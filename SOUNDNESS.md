@@ -770,12 +770,12 @@ The redraw takes the test of the image as an argument, with a hypothesis that it
 The event does not require the flag of repeated answers to be clear, so with the fork index of the forward case it covers every run that wins.
 The bound is the advantage of a discrete-logarithm solver, which runs the forger once with the same test of the image; this is the step from Game G2 to Game G3 of the source.
 
-The solver's game in VCVio draws a uniform scalar from the whole field.
-`dlogNonzeroExperiment` draws it uniformly from the nonzero scalars, as in Definition 1 of the source.
-`prEvent_dlogExperiment_eq` writes the whole-field success probability as `p_0 / n + ((n - 1) / n) * p_nonzero`, where `n` counts all scalars.
+The solver's game of the oracle framework draws the key uniformly from all scalars.
+`dlogNonzeroExperiment` (same file) draws it uniformly from the nonzero scalars, as in Definition 1 of the source.
+`prEvent_dlogExperiment_eq` writes the success probability over all scalars as `p_0 / n + ((n - 1) / n) * p_nonzero`, where `n` counts all scalars.
 Here `p_0` is the solver's probability of returning zero on the identity point, and `p_nonzero` is the same solver's success probability in the nonzero experiment.
 `prEvent_dlogExperiment_le_add_inv_card` bounds the difference in success probability between the experiments by `1 / n` in either direction.
-`prEvent_inverse_le_dlog_nonzero` therefore bounds the same forgery event by the inverse solver's nonzero experiment success probability plus `1 / n`.
+`prEvent_inverse_le_dlog_nonzero` therefore bounds the same forgery event by the success probability of the inverse solver in the nonzero experiment, plus `1 / n`.
 
 `keyOnlyAdvantage_le` (`Proofs/Secp256k1/Security/KeyOnlyBound.lean`) assembles these parts into the bound of Theorem 2 of the source, for a key-only forger with at most `q` queries to the bijection or its inverse on every key.
 The bound charges three adversaries built from the forger: the two discrete-logarithm solvers and the reduction to division resistance.
