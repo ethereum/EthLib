@@ -1157,7 +1157,7 @@ theorem initial_active_carrier_card_le
       isActiveValidator v (getCurrentEpoch x.state) = true) :
     carrier.card ≤ referenceCount x :=
   initial_active_carrier_card_le_any_fork carrier unique
-    (BeaconState.RegistryWithinLimit.indexable (x.state.validators.bound early)) active
+    (BeaconState.RegistryWithinLimit.indexable (x.state.validators.size_le early)) active
 theorem carrier_resource_count_le (carrier : Finset Nat) (a p : Nat → Nat)
     (band budgetA budgetP : Nat) (positive : 0 < band)
     (gap : ∀ i ∈ carrier, band < a i + p i)

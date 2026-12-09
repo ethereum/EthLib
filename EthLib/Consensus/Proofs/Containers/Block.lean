@@ -211,15 +211,15 @@ theorem BeaconBlockBody.sized_of_lt [LawfulSszType (BeaconBlockBody preset fork)
   -- The lists of the fork and their limits.
   have sszList : ∀ {α : Type} [SszType α] {n : Nat}, (SszType.desc (SszList α n)).countsBounded
       = (decide (n < 2 ^ 256) && (SszType.desc α).countsBounded) := rfl
-  have forkList : ∀ {α : Type} [SszType α] {n : Nat},
-      (SszType.desc (ForkList .glamsterdam fork α n)).countsBounded
+  have forkList : ∀ {α : Type} [SszType α] {n : Nat} {p : Option Nat},
+      (SszType.desc (ForkList .glamsterdam fork α n p)).countsBounded
         = (decide (n < 2 ^ 256) && (SszType.desc α).countsBounded) := by
-    intro α _ n
+    intro α _ n p
     rw [desc_forkList before]
     rfl
-  have forkBitlist : ∀ {n : Nat},
-      (SszType.desc (ForkBitlist .glamsterdam fork n)).countsBounded = decide (n < 2 ^ 256) := by
-    intro n
+  have forkBitlist : ∀ {n : Nat} {p : Option Nat},
+      (SszType.desc (ForkBitlist .glamsterdam fork n p)).countsBounded = decide (n < 2 ^ 256) := by
+    intro n p
     rw [desc_forkBitlist before]
     rfl
   have attesters : maxAttesters preset fork < 2 ^ 256 := by

@@ -884,7 +884,7 @@ theorem attestationRewards_ideal_of_lt_altair {config : Config} (before : fork <
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
   -- Before Gloas the type of the registry keeps it within its limit.
   have within : state.RegistryWithinLimit :=
-    state.validators.bound (Nat.lt_trans before (by decide))
+    state.validators.size_le (Nat.lt_trans before (by decide))
   have answered' := answered
   simp only [attestationRewards, notAltair, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
     Except.ok.injEq] at answered'

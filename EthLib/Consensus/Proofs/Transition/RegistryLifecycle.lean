@@ -983,7 +983,7 @@ theorem registryLifecycle_processRegistryUpdates
   -- Before Electra the registry is within its limit, far below `2^64`.
   have before : fork < .glamsterdam := Nat.lt_trans (Nat.lt_of_not_le electra) (by decide)
   have small : updated.validators.data.size < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt (updated.validators.bound before) (UInt64.toNat_lt _)
+    Nat.lt_of_le_of_lt (updated.validators.size_le before) (UInt64.toNat_lt _)
   refine (RegistryLifecycle.foldlM (fun _ _ _ ok => registryLifecycle_updateRegistryEntry ok)
     updatedOk).trans (foldActivateValidator_of_unassigned RegistryLifecycle RegistryLifecycle.refl
       (fun one two => one.trans two)

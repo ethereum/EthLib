@@ -200,8 +200,10 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
     if .glamsterdam ≤ fork then some ⟨ProposerPreferences⟩ else none
   | "SignedProposerPreferences", _, fork =>
     if .glamsterdam ≤ fork then some ⟨SignedProposerPreferences⟩ else none
-  | "InclusionList", _, fork => if .hegota ≤ fork then some ⟨InclusionList⟩ else none
-  | "SignedInclusionList", _, fork => if .hegota ≤ fork then some ⟨SignedInclusionList⟩ else none
+  | "InclusionList", preset, fork =>
+    if .hegota ≤ fork then some ⟨InclusionList preset⟩ else none
+  | "SignedInclusionList", preset, fork =>
+    if .hegota ≤ fork then some ⟨SignedInclusionList preset⟩ else none
   -- From Bellatrix to Fulu the names also cover the containers of the Builder and Relay APIs.
   | "ValidatorRegistrationV1", _, fork =>
     if HasBuilderApi fork then some ⟨ValidatorRegistrationV1⟩ else none

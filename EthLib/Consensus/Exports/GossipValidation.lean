@@ -260,7 +260,7 @@ def decodeGossipInput {preset : Preset} {fork : Fork} (topic : String) (input : 
     if gloas : .glamsterdam ≤ fork then return .executionPayloadBid gloas signed
     else rejectArgument none "the bids of builders travel only from Gloas"
   | "inclusion_list" =>
-    let signed ← decodeInput SignedInclusionList input.data
+    let signed ← decodeInput (SignedInclusionList preset) input.data
     if heze : .hegota ≤ fork then return .inclusionList heze signed
     else rejectArgument none "inclusion lists travel only from Heze"
   | _ => rejectArgument none s!"gossip validation of the topic {topic} is not yet specified"
@@ -333,7 +333,7 @@ def recordGossipInclusionList {preset : Preset} {fork : Fork} (store : Store pre
     Result (Store preset fork) := do
   if heze : .hegota ≤ fork then
     if topic = "inclusion_list" ∧ outcome.isAccept then
-      let signed ← decodeInput SignedInclusionList input.data
+      let signed ← decodeInput (SignedInclusionList preset) input.data
       let lists := (store.inclusionLists heze).process signed true
       return { store with inclusionLists := fun _ => lists }
   return store

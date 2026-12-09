@@ -166,7 +166,6 @@ TRANSITION: dict[str, Kind] = {
     "exitPendingWithdrawal": AssertionError,
     "parentRequestsNotEmpty": AssertionError,
     "wrongParentRequestsRoot": AssertionError,
-    "tooManyOperations": AssertionError,
     "attestationIndexAboveOne": AssertionError,
     "invalidEnvelopeSignature": AssertionError,
     "envelopeWrongBlockRoot": AssertionError,

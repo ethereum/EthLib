@@ -27,14 +27,12 @@ A topic that the configuration does not list at the fork has no type.
 
 A gossip payload has no smallest length, so only a largest length bounds it.
 
-From Gloas, the networking specification sets a size limit on the messages of some topics.
+The largest size of a type follows from the limits of its lists, progressive ones included.
 
-[EIP-7688](https://eips.ethereum.org/EIPS/eip-7688#network-message-size-bounds) asks for them.
+Two topics have a size limit of their own as well.
 
-The limits are preset values, but that of a data column sidecar follows from the largest blob limit.
-
-- Aggregates, attester slashings, data column sidecars and bids have one from Gloas.
-- Inclusion lists have one from Heze, and Heze raises the limit of a bid for its inclusion bits.
+- From Gloas, data column sidecars, with a limit that follows from the largest blob limit.
+- From Heze, inclusion lists, with a preset limit.
 
 The bound is the largest size of the type, or the size limit of the topic if that is lower.
 -/
@@ -66,7 +64,7 @@ def GossipTopic.messageDesc (preset : Preset) (fork : Fork) : GossipTopic → De
   | .executionPayload => SszType.desc (SignedExecutionPayloadEnvelope preset fork)
   | .payloadAttestationMessage => SszType.desc PayloadAttestationMessage
   | .proposerPreferences => SszType.desc SignedProposerPreferences
-  | .inclusionList => SszType.desc SignedInclusionList
+  | .inclusionList => SszType.desc (SignedInclusionList preset)
 
 /-- The SSZ type of the message of a topic at a fork, if the fork lists the topic. -/
 def topicDesc (preset : Preset) (config : Config) (fork : Fork) (topic : GossipTopic) :
@@ -75,24 +73,15 @@ def topicDesc (preset : Preset) (config : Config) (fork : Fork) (topic : GossipT
 
 /-- The size limit that the networking specification sets on the message of a topic at a fork.
 
-Aggregates, attester slashings, data column sidecars and bids have one from Gloas.
+Data column sidecars have one from Gloas, and inclusion lists from Heze.
 
-Inclusion lists have one from Heze.
+The limit of a data column sidecar follows from the largest blob limit of the configuration.
 
-The limit of a bid is that of its fork, which Heze raises for the inclusion bits.
-
-The limit of a data column sidecar follows from the largest blob limit of the configuration. -/
+The blob schedule keeps a column far below the limits of its lists, so this limit is lower. -/
 def GossipTopic.sizeLimit (preset : Preset) (config : Config) (fork : Fork) :
     GossipTopic → Option UInt64
-  | .beaconAggregateAndProof =>
-    if .glamsterdam ≤ fork then some preset.MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE else none
-  | .attesterSlashing =>
-    if .glamsterdam ≤ fork then some preset.MAX_ATTESTER_SLASHING_SIZE else none
   | .dataColumnSidecar _ =>
     if .glamsterdam ≤ fork then some (computeMaxDataColumnSidecarSize preset config) else none
-  | .executionPayloadBid =>
-    if .glamsterdam ≤ fork then some (parameters preset fork).MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE
-    else none
   | .inclusionList => if .hegota ≤ fork then some preset.MAX_SIGNED_INCLUSION_LIST_SIZE else none
   | _ => none
 

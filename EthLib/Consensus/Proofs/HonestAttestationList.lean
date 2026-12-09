@@ -333,8 +333,6 @@ The budget must leave room for the rewards of the proposer, one for each attesta
 
 From Gloas the index of each vote is its payload vote, 0 for a vote at its own slot.
 
-From Gloas each committee holds at most the largest number of attesters.
-
 From Gloas each pending payment plus the budget fits, and the buffer of roots reaches two epochs.
 
 Each honest member of each committee then holds the timely target flag of its target epoch.
@@ -373,9 +371,6 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
         vote.1.index < 2 ∧ (isAttestationSameSlot state vote.1 = .ok true → vote.1.index = 0)
       else vote.1.index = if .pectra ≤ fork then 0 else vote.2)
     (below : ∀ vote ∈ votes, vote.2 < getCommitteeCountPerSlot state vote.1.target.epoch)
-    (bounded : .glamsterdam ≤ fork → ∀ vote ∈ votes, ∀ committee,
-      getBeaconCommittee state vote.1.slot vote.2 = .ok committee →
-        committee.size ≤ maxAttesters preset fork)
     (source : ∀ vote ∈ votes, vote.1.source =
       if vote.1.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
@@ -419,10 +414,10 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
       ⟨fun vote member => And.intro (recent vote member) (And.intro (slotEpoch vote member)
         (And.intro (past vote member) (And.intro (early vote member)
           (And.intro (deadline vote member) (And.intro (indexed vote member) (And.intro
-            (below vote member) (And.intro (source vote member) (And.intro (sum vote member)
-              fun gloas => bounded gloas vote member)))))))), built⟩).imp
-      fun vote attestation ⟨⟨recent, slotEpoch, past, early, deadline, indexed, below, source, sum,
-        bounded⟩, head⟩ funds first shaped holds participation paid room => by
+            (below vote member) (And.intro (source vote member) (sum vote member)))))))),
+        built⟩).imp
+      fun vote attestation ⟨⟨recent, slotEpoch, past, early, deadline, indexed, below, source,
+        sum⟩, head⟩ funds first shaped holds participation paid room => by
       -- The committee of the vote has a value, since its honest attestation reads it.
       obtain ⟨committee, committeeOk⟩ :
           ∃ committee, getBeaconCommittee state vote.1.slot vote.2 = .ok committee := by
@@ -452,7 +447,7 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
         parentSlot roots gloasRoots slotRoom increment scaled holds participation paid room recent
         slotEpoch past early deadline
         indexed
-        below committeeOk (fun gloas => bounded gloas committee committeeOk) source
+        below committeeOk source
         (fun index signer => registered index (mem_honestSigners.mp signer).2)
         (sum committee committeeOk) proposer head
       refine ⟨middle, processed, fun index ⟨rooted, other, otherOk, inside, honestIndex⟩ => ?_⟩
@@ -478,8 +473,6 @@ The secret keys of the honest members of the committees of each slot must not su
 The active validators times the committees of each epoch must fit in 64 bits.
 
 From Gloas the index of each aggregate is its payload vote, 0 for a vote at its own slot.
-
-From Gloas the committees of each slot hold at most the largest number of attesters.
 
 From Gloas each pending payment plus the budget fits, and the buffer of roots reaches two epochs.
 
@@ -528,10 +521,6 @@ theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
         (getCommitteeCountPerSlot state data.target.epoch).toNat).mapM
       (fun position => getBeaconCommittee state data.slot position.toUInt64) = .ok committees →
         (((committees.flatMap (honestSigners honest)).map key).map (·.val)).sum ≠ 0)
-    (bounded : .glamsterdam ≤ fork → ∀ data ∈ datas, ∀ committees, (List.range
-        (getCommitteeCountPerSlot state data.target.epoch).toNat).mapM
-      (fun position => getBeaconCommittee state data.slot position.toUInt64) = .ok committees →
-        (committees.map (·.size)).sum ≤ maxAttesters preset fork)
     (proposer : ∃ index, getBeaconProposerIndex state = .ok index ∧
       index.toNat < state.validators.data.size)
     {attestations : List (Attestation preset fork)}
@@ -569,10 +558,9 @@ theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
       ⟨fun data member => And.intro (recent data member) (And.intro (slotEpoch data member)
         (And.intro (past data member) (And.intro (early data member)
           (And.intro (indexed data member) (And.intro (shuffleRoom data member)
-            (And.intro (source data member) (And.intro (sum data member)
-              fun gloas => bounded gloas data member))))))), built⟩).imp
-      fun data attestation ⟨⟨recent, slotEpoch, past, early, indexed, shuffleRoom, source, sum,
-        bounded⟩, head⟩ funds first shaped holds participation paid room => by
+            (And.intro (source data member) (sum data member))))))), built⟩).imp
+      fun data attestation ⟨⟨recent, slotEpoch, past, early, indexed, shuffleRoom, source,
+        sum⟩, head⟩ funds first shaped holds participation paid room => by
       -- The committees of the slot have values, since the aggregate reads them.
       obtain ⟨committees, committeesOk⟩ := committees_of_honestSlotAggregate electra head
       rw [← slotEpoch] at committeesOk
@@ -586,7 +574,6 @@ theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
         slotEpoch past early
         indexed
         (by rw [← slotEpoch]; exact committeesOk)
-        (fun gloas => bounded gloas committees committeesOk)
         (by rw [← slotEpoch]; exact shuffleRoom) source
         registered (sum committees committeesOk) proposer head
       refine ⟨middle, processed, fun index ⟨rooted, committeeIndex, committee, below, committeeOk,

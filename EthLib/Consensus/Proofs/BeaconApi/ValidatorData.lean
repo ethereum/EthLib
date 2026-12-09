@@ -548,9 +548,7 @@ theorem aggregateAttestation_valid_of_lt_electra {config : Config}
 
 /-- From Electra, an aggregate of distinct honest single attesters passes its indexed check.
 
-The registry must hold each signer's public key, and their secret keys must not sum to zero.
-
-From Gloas, the number of signers must fit the bound of the check. -/
+The registry must hold each signer's public key, and their secret keys must not sum to zero. -/
 theorem aggregateAttestation_valid_of_electra {config : Config}
     {state : BeaconState preset fork} {optimistic : OptimisticStore preset fork}
     {attestations : List (Attestation preset fork)} {singles : List SingleAttestation}
@@ -567,12 +565,11 @@ theorem aggregateAttestation_valid_of_electra {config : Config}
     (distinct : signers.Nodup)
     (registered : ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
-    (sum : ((signers.map key).map (·.val)).sum ≠ 0)
-    (bounded : .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork) :
+    (sum : ((signers.map key).map (·.val)).sum ≠ 0) :
     ∃ indexed, getIndexedAttestation state aggregate = .ok indexed ∧
       isValidIndexedAttestation config .bls state indexed = .ok true := by
   exact isValidIndexedAttestation_constructAggregateOfSingleAttestations electra honest distinct
-    registered sum bounded (aggregateAttestation_construct_of_electra electra built)
+    registered sum (aggregateAttestation_construct_of_electra electra built)
 
 /-- Before Electra, the construction of an aggregate never fails for an index out of range. -/
 private theorem constructAggregate_ne_indexOutOfRange {state : BeaconState preset fork}
@@ -853,8 +850,8 @@ theorem aggregateAttestation_internal_iff_faults_of_electra {state : BeaconState
             ((∃ single ∈ singles.filter (fun single =>
                 single.data = first.data ∧ single.committeeIndex = committeeIndex),
                 single.attesterIndex ∉ committee) ∨
-              -- Before Gloas, the committee has more members than the limit of an attestation.
-              (fork < .glamsterdam ∧ maxAttesters preset fork < committee.size) ∨
+              -- The committee has more members than the limit of an attestation.
+              maxAttesters preset fork < committee.size ∨
               -- The signature of such a single attestation does not decode.
               (∃ single ∈ singles.filter (fun single =>
                 single.data = first.data ∧ single.committeeIndex = committeeIndex),

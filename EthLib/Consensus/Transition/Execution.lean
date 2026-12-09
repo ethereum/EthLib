@@ -68,8 +68,8 @@ def ExecutionPayload.empty (preset : Preset) (fork : Base.Fork) :
   extraData := ⟨#[], Nat.zero_le _⟩
   baseFeePerGas := 0
   blockHash := Vector.replicate 32 0
-  transactions := ⟨#[], fun _ => Nat.zero_le _⟩
-  withdrawals _ := ⟨#[], fun _ => Nat.zero_le _⟩
+  transactions := ⟨#[], withinBound_zero _⟩
+  withdrawals _ := ⟨#[], withinBound_zero _⟩
   blobGasUsed _ := 0
   excessBlobGas _ := 0
   blockAccessList _ := ⟨#[]⟩
@@ -199,7 +199,7 @@ def BeaconBlockBody.newPayloadRequest (state : BeaconState preset fork)
   -- From Deneb, the versioned hash of each blob commitment, in order.
   versionedHashes deneb :=
     let commitments := body.blobKzgCommitments ⟨deneb, bellatrix.2⟩
-    ⟨commitments.data.map commitmentVersionedHash, by simpa using commitments.bound bellatrix.2⟩
+    ⟨commitments.data.map commitmentVersionedHash, by simpa using commitments.size_le bellatrix.2⟩
   -- From Deneb, the parent root of the latest block header, as EIP-4788 asks.
   --
   -- The header is that of this block, so the root is that of its parent.

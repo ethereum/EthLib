@@ -740,7 +740,7 @@ theorem onExecutionPayloadEnvelope_blockTimeliness {checks : SignatureChecks}
 
 /-- From Heze, an inclusion list keeps the timeliness of every block. -/
 theorem onInclusionList_blockTimeliness {checks : SignatureChecks} {heze : .hegota ≤ fork}
-    {signed : SignedInclusionList} {after : Store preset fork}
+    {signed : SignedInclusionList preset} {after : Store preset fork}
     (accepted : store.onInclusionList config checks heze signed = .ok after) :
     after.blockTimeliness = store.blockTimeliness := by
   obtain ⟨_, _, rfl⟩ := onInclusionList_ok heze accepted

@@ -106,16 +106,15 @@ private def ctorIdxOfCode : UInt32 → Nat
   | 77 => 70
   | 78 => 71
   | 79 => 72
-  | 80 => 73
-  | 81 => 74
-  | 82 => 75
-  | 83 => 76
-  | 84 => 77
-  | 85 => 78
-  | 86 => 79
-  | 87 => 80
-  | 88 => 81
-  | 89 => 82
+  | 81 => 73
+  | 82 => 74
+  | 83 => 75
+  | 84 => 76
+  | 85 => 77
+  | 86 => 78
+  | 87 => 79
+  | 88 => 80
+  | 89 => 81
   | _ => 0
 
 /-- Two errors with one code come from one constructor. -/
@@ -324,23 +323,43 @@ theorem isSlashableAttestationData_and_swap_iff {data1 data2 : AttestationData} 
     exact ⟨isSlashableAttestationData_of_double distinct sameTarget,
       isSlashableAttestationData_of_double (Ne.symm distinct) sameTarget.symm⟩
 
-/-- A valid indexed attestation has nonempty, strictly increasing indices.
+/-! ## The counts that the types of the lists bound
 
-From Gloas there are at most as many as one slot can hold. -/
+Decoding refuses a list past the limit of its type, so a decoded body holds each bound below.
+
+From Gloas no step of the state transition or of gossip checks these counts again. -/
+
+/-- From Gloas, the deposits of a block are empty. -/
+theorem Deposits.size_of_gloas {preset : Preset} {fork : Fork} (gloas : .glamsterdam ≤ fork)
+    (deposits : Deposits preset fork) :
+    deposits.data.size = 0 :=
+  Nat.le_zero.mp (le_of_forkLimit_progressive deposits.bound gloas rfl)
+
+/-- From Electra, a block holds at most `MAX_ATTESTER_SLASHINGS_ELECTRA` attester slashings. -/
+theorem AttesterSlashings.size_le {preset : Preset} {fork : Fork} (electra : .pectra ≤ fork)
+    (slashings : AttesterSlashings preset fork) :
+    slashings.data.size ≤ preset.MAX_ATTESTER_SLASHINGS_ELECTRA.toNat := by
+  simpa [parameters, electra] using slashings.size_le_limit
+
+/-- From Electra, a block holds at most `MAX_ATTESTATIONS_ELECTRA` attestations. -/
+theorem Attestations.size_le {preset : Preset} {fork : Fork} (electra : .pectra ≤ fork)
+    (attestations : Attestations preset fork) :
+    attestations.data.size ≤ preset.MAX_ATTESTATIONS_ELECTRA.toNat := by
+  simpa [parameters, electra] using attestations.size_le_limit
+
+/-- A valid indexed attestation has nonempty, strictly increasing indices. -/
 theorem isValidIndexedAttestation_indices {config : Config} {checks : SignatureChecks}
     {state : BeaconState preset fork} {attestation : IndexedAttestation preset fork}
     (valid : isValidIndexedAttestation config checks state attestation = .ok true) :
     attestation.attestingIndices.data.toList ≠ [] ∧
-      attestation.attestingIndices.data.toList.Pairwise (· < ·) ∧
-      (.glamsterdam ≤ fork →
-        attestation.attestingIndices.data.toList.length ≤ maxAttesters preset fork) := by
+      attestation.attestingIndices.data.toList.Pairwise (· < ·) := by
   simp only [isValidIndexedAttestation] at valid
   split at valid
   · simp [pure, Except.pure] at valid
   · rename_i accepted
-    simp only [not_or, not_and, Nat.not_lt, Decidable.not_not] at accepted
-    obtain ⟨nonempty, sorted, bounded⟩ := accepted
-    exact ⟨nonempty, sorted ▸ sortedSet_sorted _, bounded⟩
+    simp only [not_or, Decidable.not_not] at accepted
+    obtain ⟨nonempty, sorted⟩ := accepted
+    exact ⟨nonempty, sorted ▸ sortedSet_sorted _⟩
 
 /-- A valid indexed attestation carries the aggregate signature of its validators on its data. -/
 theorem isValidIndexedAttestation_signature {config : Config} {checks : SignatureChecks}

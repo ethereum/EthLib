@@ -82,7 +82,7 @@ theorem mem_keysAt_epoch {fork : Fork} {state : BeaconState preset fork}
       ∃ (i : Nat) (v : Validator), state.validators.data[i]? = some v ∧ v.pubkey = key ∧
         isActiveValidator v epoch = true :=
   mem_keysAt_epoch_of_indexable
-    (BeaconState.RegistryWithinLimit.indexable (state.validators.bound early)) epoch key
+    (BeaconState.RegistryWithinLimit.indexable (state.validators.size_le early)) epoch key
 
 /-- Distinct registry keys identify the boundary support with this epoch's exiting cohort.
 
@@ -140,7 +140,7 @@ theorem mem_boundary_iff {fork : Fork} (state : BeaconState preset fork)
         v.activationEpoch.toNat < (getCurrentEpoch state).toNat ∧
         v.exitEpoch.toNat = (getCurrentEpoch state).toNat) ∧ ¬ SlashedAt state key :=
   mem_boundary_iff_of_indexable state
-    (BeaconState.RegistryWithinLimit.indexable (state.validators.bound early)) unique key
+    (BeaconState.RegistryWithinLimit.indexable (state.validators.size_le early)) unique key
 
 /-- Boundary weight is at most the effective stake of the cohort exiting at this epoch.
 

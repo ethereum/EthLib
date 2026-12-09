@@ -127,11 +127,13 @@ abbrev Builders := ProgressiveList Builder
 /-- The queue of builder withdrawals, with no limit on its length. -/
 abbrev BuilderPendingWithdrawals := ProgressiveList BuilderPendingWithdrawal
 
-/-- The builder deposit requests of one execution payload, in a list type with no limit. -/
-abbrev BuilderDepositRequests := ProgressiveList BuilderDepositRequest
+/-- The builder deposit requests of one execution payload, a progressive list with a limit. -/
+abbrev BuilderDepositRequests (preset : Preset) :=
+  LimitedProgressiveList BuilderDepositRequest preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat
 
-/-- The builder exit requests of one execution payload, in a list type with no limit. -/
-abbrev BuilderExitRequests := ProgressiveList BuilderExitRequest
+/-- The builder exit requests of one execution payload, a progressive list with a limit. -/
+abbrev BuilderExitRequests (preset : Preset) :=
+  LimitedProgressiveList BuilderExitRequest preset.MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD.toNat
 
 /-- The payments of the bids of the previous epoch, then of the current epoch, one per slot.
 

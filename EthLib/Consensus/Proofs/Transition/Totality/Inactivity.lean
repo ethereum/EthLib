@@ -67,7 +67,7 @@ private theorem updateInactivityScore_exists_ok (config : Config) {hit : Array B
   obtain ⟨score, scored⟩ := nextInactivityScore_exists_ok config (hit.getD index.toNat false)
     leaking _ fits
   refine ⟨⟨scores.data.set index.toNat score inside,
-    fun before => by simpa using scores.bound before⟩, ?_, by simp,
+    by simpa using scores.bound⟩, ?_, by simp,
     fun j h h' ne => by simp [Array.getElem_set, Ne.symm ne]⟩
   simp only [updateInactivityScore, bind_ok_iff]
   refine ⟨_, rfl, ?_⟩

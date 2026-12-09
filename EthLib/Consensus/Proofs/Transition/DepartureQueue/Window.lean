@@ -243,7 +243,7 @@ private theorem exit_calls_le_window_electra {x y : ForkedBeaconState preset}
   exit_calls_le_window_electra_cap tail electra high cap _
     (fun {u _} _ contained =>
       let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-      BeaconState.RegistryWithinLimit.indexable (u.state.validators.bound uEarly))
+      BeaconState.RegistryWithinLimit.indexable (u.state.validators.size_le uEarly))
     (fun {u _} _ contained =>
       let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
       ExitRateBelow.of_max uEarly u.state) rates
@@ -1054,7 +1054,7 @@ theorem departure_charges_le_window_from {g x y : ForkedBeaconState preset}
     config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat consolidationCap
     (fun {u _} _ contained =>
       let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-      BeaconState.RegistryWithinLimit.indexable (u.state.validators.bound uEarly))
+      BeaconState.RegistryWithinLimit.indexable (u.state.validators.size_le uEarly))
     counted
     (fun {_ _} _ contained _ _ computed =>
       let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early

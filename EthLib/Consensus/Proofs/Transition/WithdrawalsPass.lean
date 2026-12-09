@@ -901,11 +901,15 @@ private theorem applyExpectedWithdrawals_ok (fits : preset.WithdrawalsFit)
   unfold applyExpectedWithdrawals
   rw [appliedOk, ok_bind, indexedOk, ok_bind]
   simp only [gloas, electra, ↓reduceDIte]
+  -- The state records the expected withdrawals, which are within their limit.
+  rw [updatePayloadExpectedWithdrawals_of_le size, ok_bind]
+  simp only [pure, Except.pure, ok_bind]
   -- The sweep of builders moves on from a start inside their registry.
   obtain ⟨swept, sweptOk, sweptValidators, sweptStart⟩ :=
     updateNextWithdrawalBuilderIndex_exists (gloas := gloas)
-      (state := updatePendingPartialWithdrawals (updateBuilderPendingWithdrawals
-        (updatePayloadExpectedWithdrawals indexed gloas expected.withdrawals) gloas
+      (state := updatePendingPartialWithdrawals (updateBuilderPendingWithdrawals { indexed with
+          payloadExpectedWithdrawals := fun _ =>
+            .ofSszList ⟨expected.withdrawals, size⟩ } gloas
         expected.processedBuilderWithdrawalsCount) electra
         expected.processedPartialWithdrawalsCount)
       (count := expected.processedBuildersSweepCount)

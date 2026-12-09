@@ -145,7 +145,7 @@ theorem gossip_size_checks_of_getInclusionList {candidates : List ByteArray}
     (h : getInclusionList candidates params = .ok answer) {config : Consensus.Config}
     (bound : MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST ≤
       config.MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST.toNat)
-    {list : Consensus.InclusionList}
+    {preset : Consensus.Preset} {list : Consensus.InclusionList preset}
     (carried : list.transactions.data.toList.map (fun tx => tx.data) =
       answer.map (·.data)) :
     list.transactionsSize ≤ config.MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST.toNat ∧

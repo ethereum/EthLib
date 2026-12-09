@@ -39,37 +39,9 @@ theorem processParentExecutionPayload_of_empty_requests {body : BeaconBlockBody 
       .error (.parentRequestsNotEmpty ((body.parentExecutionRequests gloas).count gloas)) := by
   simp [processParentExecutionPayload, empty, requests, ensure, bind, Except.bind]
 
-/-- A parent payload step succeeds only when four lists of requests fit their limits.
-
-An empty parent takes no request, and a full parent checks the four counts. -/
-theorem processParentExecutionPayload_counts {body : BeaconBlockBody preset fork}
-    (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
-    (body.parentExecutionRequests gloas).withdrawals.data.size ≤
-        preset.MAX_WITHDRAWAL_REQUESTS_PER_PAYLOAD.toNat ∧
-      (body.parentExecutionRequests gloas).consolidations.data.size ≤
-        preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat ∧
-      ((body.parentExecutionRequests gloas).builderDeposits gloas).data.size ≤
-        preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat ∧
-      ((body.parentExecutionRequests gloas).builderExits gloas).data.size ≤
-        preset.MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD.toNat := by
-  unfold processParentExecutionPayload at computed
-  dsimp only at computed
-  -- A bid that does not build on the parent bid finds the parent empty.
-  split at computed
-  · obtain ⟨_, empty, -⟩ := bind_ok_iff.mp computed
-    rw [ensure_ok_iff] at empty
-    simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, Array.isEmpty_iff] at empty
-    obtain ⟨⟨⟨⟨-, withdrawals⟩, consolidations⟩, builderDeposits⟩, exits⟩ := empty
-    simp [withdrawals, consolidations, builderDeposits, exits]
-  -- A full parent checks the root of its requests, then their four counts.
-  · simp only [bind_ok_iff, ensure_ok_iff, applyParentExecutionPayload, checkCount] at computed
-    obtain ⟨_, -, _, -, _, withdrawals, _, consolidations, _, builderDeposits, _, exits, -⟩ :=
-      computed
-    exact ⟨withdrawals, consolidations, builderDeposits, exits⟩
-
 /-- A full parent settles the payment of its builder, then runs each list of its requests in order.
 
-The checks of the counts of the requests come before, and are left out here. -/
+The types of the requests bound their counts, so no step checks them. -/
 theorem applyParentExecutionPayload_ok {requests : ExecutionRequests preset fork}
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
     ∃ settled deposited withdrawn consolidated builderDeposited exited bits,
@@ -98,7 +70,7 @@ theorem applyParentExecutionPayload_ok {requests : ExecutionRequests preset fork
         latestBlockHash := fun _ => (state.latestExecutionPayloadBid gloas).blockHash } := by
   simp only [bind_ok_iff, applyParentExecutionPayload, processParentRequests, pure, Except.pure,
     Except.ok.injEq, ← Array.foldlM_toList] at computed
-  obtain ⟨_, -, _, -, _, -, _, -, settled, settledOk, _, ⟨deposited, depositsOk,
+  obtain ⟨settled, settledOk, _, ⟨deposited, depositsOk,
     withdrawn, withdrawalsOk, consolidated, consolidationsOk, builderDeposited, buildersOk,
     exitsOk⟩, bits, written, rfl⟩ := computed
   exact ⟨settled, deposited, withdrawn, consolidated, builderDeposited, _, bits, settledOk,

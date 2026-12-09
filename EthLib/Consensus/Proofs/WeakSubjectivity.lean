@@ -418,7 +418,7 @@ theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra {config : Config}
   have notGloas : ¬ Base.Fork.glamsterdam ≤ fork :=
     Nat.not_le_of_lt (Nat.lt_trans before (by decide))
   have within : state.RegistryWithinLimit :=
-    state.validators.bound (Nat.lt_trans before (by decide))
+    state.validators.size_le (Nat.lt_trans before (by decide))
   simp only [computeWeakSubjectivityPeriod, notGloas, notElectra, ↓reduceIte,
     computeWeakSubjectivityPeriodPhase0, bind_ok_iff, mapError_ok_iff, deltaOk,
     Except.ok.injEq, exists_eq_left'] at periodOk

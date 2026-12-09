@@ -213,7 +213,7 @@ private theorem selected_call_absence {g x y : ForkedBeaconState preset}
           .ok indices := by
     by_cases early : call.before.fork < .altair
     · exact ⟨_, getActiveValidatorIndicesChecked_of_within
-        (call.cached.validators.bound (Nat.lt_trans early (by decide))) _⟩
+        (call.cached.validators.size_le (Nat.lt_trans early (by decide))) _⟩
     · rcases processJustificationAndFinalization_reads call.weighedOk with small | reads
       · exact False.elim ((Nat.not_le_of_gt call.later) small.1)
       · obtain ⟨_, previous, _, _, _, _, counted, _⟩ := reads
@@ -521,7 +521,8 @@ theorem commonSlashed_le_commonReserve {x y : ForkedBeaconState preset}
     commonSlashed x y (exitedBefore x cutoff) ≤
       ∑ i ∈ allocation.scheduled, allocation.commonReserve i :=
   commonSlashed_le_commonReserve_of_indexable allocation unique uniqueY
-    (BeaconState.RegistryWithinLimit.indexable (x.state.validators.bound early)) within finite apart
+    (BeaconState.RegistryWithinLimit.indexable (x.state.validators.size_le early)) within finite
+    apart
 end
 
 section
@@ -679,7 +680,7 @@ theorem nonreference_boundary_le {x y : ForkedBeaconState preset}
       ∑ i ∈ cuts.boundary, (effectiveAt y i - effectiveAt x i)) ≤
     2 * max (windowEdgeLoad (config := config) x high) (gainBudget (config := config) x high) :=
   nonreference_boundary_leWith cuts uniqueX uniqueY
-    (BeaconState.RegistryWithinLimit.indexable (x.state.validators.bound
+    (BeaconState.RegistryWithinLimit.indexable (x.state.validators.size_le
       (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early))) false funded
 end
 

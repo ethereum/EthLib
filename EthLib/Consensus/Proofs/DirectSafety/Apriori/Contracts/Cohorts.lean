@@ -239,7 +239,7 @@ theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1) :
     Nonempty (NewCohortCuts tail high ledger) :=
   NewCohortCuts.exists_of_indexable tail ledger high unique
-    (BeaconState.RegistryWithinLimit.indexable (y.state.validators.bound early)) twoSlots endpoint
+    (BeaconState.RegistryWithinLimit.indexable (y.state.validators.size_le early)) twoSlots endpoint
 /-- A charged key of the new cohort is active at `x` and leaves the active set by `y`.
 
 The registry at the end of the branch must fit 64-bit indices. -/
@@ -322,7 +322,7 @@ theorem NewCohortCuts.charged_cohort
         v.exitEpoch = FAR_FUTURE_EPOCH ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
         isActiveValidator w (getCurrentEpoch y.state) = false :=
   allocation.charged_cohort_of_indexable unique
-    (BeaconState.RegistryWithinLimit.indexable (y.state.validators.bound early)) member
+    (BeaconState.RegistryWithinLimit.indexable (y.state.validators.size_le early)) member
 private theorem NewCohortCuts.stopped_inputs
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
     {ledger : LedgerCuts tail} (cohort : NewCohortCuts tail high ledger)

@@ -422,8 +422,7 @@ private theorem readsAttestation_firstSeat {config : Config} {store : Store pres
     computeSigningRoot_total indexed.data (SszType.AlwaysSized.sized _) domain
   have sortedOne : sortedSet [v] = [v] := by
     simp [sortedSet, keepNew]
-  have notGloas' : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt notGloas
-  simp [isValidIndexedAttestation, single, sortedOne, notGloas', getValidator, found, getDomain,
+  simp [isValidIndexedAttestation, single, sortedOne, getValidator, found, getDomain,
     domainOk, rootOk, liftAccessor, liftSsz, SignatureChecks.acceptAll, bind, Except.bind, pure,
     Except.pure, Except.mapError]
 
@@ -564,8 +563,8 @@ theorem exists_votes_execution {anchorState : BeaconState preset fork}
   -- The attestation sets the bit of the first seat of the committee.
   let attestation : Attestation preset fork :=
     { aggregationBits :=
-        ⟨Array.ofFn fun seat : Fin committee.size => decide (seat.val = 0),
-          fun _ => by simpa using small⟩
+        .ofBitlist ⟨Array.ofFn fun seat : Fin committee.size => decide (seat.val = 0),
+          by simpa using small⟩
       data, signature := default
       committeeBits := fun electra => absurd electra (Nat.not_le_of_lt before) }
   obtain ⟨indexed, reads, single⟩ : ∃ indexed,

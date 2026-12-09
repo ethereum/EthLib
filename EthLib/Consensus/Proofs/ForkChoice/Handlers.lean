@@ -2133,7 +2133,7 @@ Its dependent block may fix the committee of its slot, and that block's state is
 In that state, advanced to the start of the lookahead, its sender sits on the committee.
 
 The sender signed it with its key in that state. -/
-theorem checkInclusionList_ok {checks : SignatureChecks} {signed : SignedInclusionList}
+theorem checkInclusionList_ok {checks : SignatureChecks} {signed : SignedInclusionList preset}
     {timely : Bool} (passed : store.checkInclusionList config checks signed = .ok timely) :
     ∃ dependentSlot start dependentState state committee,
       computeShufflingDependentSlot preset (computeEpochAtSlot preset signed.message.slot) =
@@ -2159,7 +2159,7 @@ theorem checkInclusionList_ok {checks : SignatureChecks} {signed : SignedInclusi
 
 Nothing else in the store changes. -/
 theorem onInclusionList_ok {checks : SignatureChecks} (heze : .hegota ≤ fork)
-    {signed : SignedInclusionList} {after : Store preset fork}
+    {signed : SignedInclusionList preset} {after : Store preset fork}
     (accepted : store.onInclusionList config checks heze signed = .ok after) :
     ∃ timely, store.checkInclusionList config checks signed = .ok timely ∧
       after = { store with inclusionLists := fun _ =>
@@ -2219,7 +2219,7 @@ theorem onExecutionPayloadEnvelope_frame {checks : SignatureChecks}
 
 /-- From Heze: an accepted inclusion list lowers no epoch, and keeps the blocks and their states. -/
 theorem onInclusionList_frame {checks : SignatureChecks} {heze : .hegota ≤ fork}
-    {signed : SignedInclusionList} {after : Store preset fork}
+    {signed : SignedInclusionList preset} {after : Store preset fork}
     (accepted : store.onInclusionList config checks heze signed = .ok after) :
     store.CheckpointsAdvance after ∧ after.blocks = store.blocks ∧
       after.blockStates = store.blockStates := by
@@ -2237,7 +2237,7 @@ theorem onExecutionPayloadEnvelope_sameClock {checks : SignatureChecks}
 
 /-- From Heze, an accepted inclusion list keeps the clock. -/
 theorem onInclusionList_sameClock {checks : SignatureChecks} {heze : .hegota ≤ fork}
-    {signed : SignedInclusionList} {after : Store preset fork}
+    {signed : SignedInclusionList preset} {after : Store preset fork}
     (accepted : store.onInclusionList config checks heze signed = .ok after) :
     SameClock store after := by
   obtain ⟨_, _, rfl⟩ := onInclusionList_ok heze accepted

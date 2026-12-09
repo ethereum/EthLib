@@ -272,15 +272,15 @@ theorem blockLimits_mainnet_of_body {fork : Fork} (before : fork < .glamsterdam)
       (blockWithdrawalRequests body).length ≤ BlockLimits.mainnet.withdrawals := by
   have gloas : ¬ .glamsterdam ≤ fork := Nat.not_le.mpr before
   have deposits : blockDepositCount body ≤ 16 := by
-    have bound := (body.deposits (Nat.lt_trans before (by decide))).bound before
+    have bound := (body.deposits (Nat.lt_trans before (by decide))).size_le before
     have limit : Preset.mainnet.MAX_DEPOSITS.toNat = 16 := by decide
     simpa [blockDepositCount, before, limit] using bound
   have requests : blockRequestCount body ≤ 2 ^ 13 + 2 := by
     unfold blockRequestCount
     split
     · rename_i electra
-      have d := (body.executionRequests electra).deposits.bound before
-      have c := (body.executionRequests electra).consolidations.bound before
+      have d := (body.executionRequests electra).deposits.size_le before
+      have c := (body.executionRequests electra).consolidations.size_le before
       have dl : Preset.mainnet.MAX_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat = 2 ^ 13 := by decide
       have cl : Preset.mainnet.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat = 2 := by decide
       omega
@@ -293,7 +293,8 @@ theorem blockLimits_mainnet_of_body {fork : Fork} (before : fork < .glamsterdam)
     simp only [BlockLimits.mainnet, gloas, dite_false]
     split
     · rename_i electra
-      have w := (body.executionRequests ⟨electra, Nat.lt_of_not_le gloas⟩).withdrawals.bound before
+      have w :=
+        (body.executionRequests ⟨electra, Nat.lt_of_not_le gloas⟩).withdrawals.size_le before
       have wl : Preset.mainnet.MAX_WITHDRAWAL_REQUESTS_PER_PAYLOAD.toNat = 16 := by decide
       simpa using w.trans wl.le
     · simp

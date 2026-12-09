@@ -37,12 +37,12 @@ open Base Uint64 Networking.Gossip
 variable {preset : Preset} {fork : Fork}
 
 /-- The total size of the transactions of an inclusion list, in bytes. -/
-def InclusionList.transactionsSize (list : InclusionList) : Nat :=
+def InclusionList.transactionsSize (list : InclusionList preset) : Nat :=
   (list.transactions.data.toList.map (·.data.size)).sum
 
 /-- From Heze: the checks of a signed inclusion list on its topic, at a time in milliseconds. -/
 def validateInclusionList (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (signed : SignedInclusionList) (currentTimeMs : UInt64) :
+    (store : Store preset fork) (signed : SignedInclusionList preset) (currentTimeMs : UInt64) :
     Except ForkChoiceError ValidationResult :=
   let list := signed.message
   -- IGNORE when the node holds two valid lists of the member for the slot and dependent root.
@@ -101,7 +101,7 @@ def validateInclusionList (config : Config) (checks : SignatureChecks) (seen : S
   return rejectUnless valid "invalid inclusion list signature"
 
 /-- The keys after a valid inclusion list: one more count for its slot, root and member. -/
-def Seen.recordInclusionList (seen : Seen) (signed : SignedInclusionList) : Seen :=
+def Seen.recordInclusionList (seen : Seen) (signed : SignedInclusionList preset) : Seen :=
   let list := signed.message
   { seen with
     inclusionListKeys :=

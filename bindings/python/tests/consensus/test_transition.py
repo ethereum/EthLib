@@ -14,6 +14,7 @@ from raising import raises
 from . import rejections
 from .containers import FORKS
 from .test_data_column import replacements
+from .test_gossip_validation import disagreement
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "transition"
 
@@ -160,9 +161,10 @@ def _cases() -> list[pytest.ParameterSet]:
     for pre in sorted(FILES.rglob("pre.ssz_snappy")):
         case = pre.parent
         preset, fork, runner, handler = case.relative_to(FILES).parts[:4]
+        path = case.relative_to(FILES).as_posix()
         cases.append(
             pytest.param(
-                preset, fork, f"{runner}/{handler}", case, id=case.relative_to(FILES).as_posix()
+                preset, fork, f"{runner}/{handler}", case, id=path, marks=disagreement(path)
             )
         )
     return cases
@@ -189,7 +191,10 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                         f"{runner}/{handler}",
                         case,
                         id=f"{preset}/{case.relative_to(base).as_posix()}",
-                        marks=pytest.mark.archive(name),
+                        marks=[
+                            pytest.mark.archive(name),
+                            *disagreement(f"{preset}/{case.relative_to(base).as_posix()}"),
+                        ],
                     )
                 )
     # An empty list would skip the test in silence, so a wrong path in an archive fails here.

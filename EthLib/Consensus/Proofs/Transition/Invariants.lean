@@ -1522,20 +1522,15 @@ theorem applyExpectedWithdrawals_of_partialUpdate
     S state after := by
   unfold Consensus.applyExpectedWithdrawals at computed
   simp only [bind_ok_iff] at computed
-  obtain ⟨applied, appliedOk, indexed, indexedOk, finished, sweptOk, last⟩ := computed
+  obtain ⟨applied, appliedOk, indexed, indexedOk, recorded, recordedOk, finished, sweptOk,
+    last⟩ := computed
   have one : R state applied := by
     unfold applyWithdrawals at appliedOk
     rw [← Array.foldlM_toList] at appliedOk
     exact foldlM_ok_invariant (R state)
       (fun _ _ _ prior ok => trans prior (withdraw ok)) (refl state) appliedOk
-  have queued : ∀ kept : BeaconState preset fork,
-      R kept (if gloas : .glamsterdam ≤ fork then
-        updateBuilderPendingWithdrawals
-          (updatePayloadExpectedWithdrawals kept gloas expected.withdrawals) gloas
-          expected.processedBuilderWithdrawalsCount
-      else kept) := by
-    intro kept
-    split
+  have queued : R indexed recorded := by
+    rcases recordExpectedWithdrawals_ok recordedOk with ⟨_, _, rfl⟩ | ⟨_, rfl⟩
     · exact trans (setPayload _ _) (setBuilders _ _)
     · exact refl _
   have partials : ∀ kept : BeaconState preset fork,
@@ -1557,7 +1552,7 @@ theorem applyExpectedWithdrawals_of_partialUpdate
       exact ok ▸ refl _
   exact beforePartials
     (trans one (trans (EpochFrameLaws.updateNextWithdrawalIndex_of refl setIndex indexedOk)
-      (queued _)))
+      queued))
     (afterPartials (partials _) (trans (swept _ sweptOk)
       (EpochFrameLaws.updateNextWithdrawalValidatorIndex_of setValidatorIndex last)))
 

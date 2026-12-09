@@ -70,7 +70,7 @@ inductive GossipMessage (preset : Preset) (fork : Fork) where
   | executionPayloadBid (gloas : .glamsterdam ≤ fork)
     (signed : SignedExecutionPayloadBid preset fork)
   /-- From Heze: a signed inclusion list. -/
-  | inclusionList (heze : .hegota ≤ fork) (signed : SignedInclusionList)
+  | inclusionList (heze : .hegota ≤ fork) (signed : SignedInclusionList preset)
 
 namespace GossipMessage
 

@@ -335,7 +335,7 @@ private theorem rewards_atCap (altair : .altair ≤ fork) (before : fork < .pect
     subst computed
     exact ⟨balance, held, Nat.le_add_right _ _⟩
   have inside := (Array.getElem?_eq_some_iff.mp found).1
-  have within : s.RegistryWithinLimit := s.validators.bound (Nat.lt_trans before (by decide))
+  have within : s.RegistryWithinLimit := s.validators.size_le (Nat.lt_trans before (by decide))
   obtain ⟨flagDeltas, ⟨rewards, penalties⟩, flagged, penalized, applied⟩ :=
     processRewardsAndPenalties_balances_of_altair altair genesis computed
   obtain ⟨atIndex, chained, -⟩ := applied i

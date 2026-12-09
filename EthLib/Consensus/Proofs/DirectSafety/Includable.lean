@@ -43,8 +43,9 @@ def singleAttesterSlashing (index : ValidatorIndex) (first second : AttestationD
   -- So an aggregate of one run may not verify against the registry of the other.
   --
   -- So a signature by the key alone on each data is the simplest case that suffices.
-  let indices : ForkList .glamsterdam fork ValidatorIndex (maxAttesters preset fork) :=
-    ⟨#[index], fun _ => attesters⟩
+  let indices : ForkList .glamsterdam fork ValidatorIndex (maxAttesters preset fork)
+      (some (maxAttesters preset fork)) :=
+    .ofSszList ⟨#[index], attesters⟩
   ⟨⟨indices, first, firstSignature⟩, ⟨indices, second, secondSignature⟩⟩
 
 /-- A state returns, on the slashing of a key by two signed conflicting data, what slashing returns.
@@ -93,7 +94,7 @@ theorem processAttesterSlashing_single_eq_slashValidator {config : Config}
   -- The state reads each fork version and the genesis root of its signature, so the same domain.
   refine processAttesterSlashing_eq_slashValidator_of_single rfl rfl conflict found slashable
     ⟨firstDomain, firstRoot, ?_, firstRooted, firstVerified⟩
-    ⟨secondDomain, secondRoot, ?_, secondRooted, secondVerified⟩ fun _ => attesters
+    ⟨secondDomain, secondRoot, ?_, secondRooted, secondVerified⟩
   · simp [singleAttesterSlashing, getDomain, windowFirst, rooted, firstDomained, Except.mapError]
   · simp [singleAttesterSlashing, getDomain, windowSecond, rooted, secondDomained, Except.mapError]
 

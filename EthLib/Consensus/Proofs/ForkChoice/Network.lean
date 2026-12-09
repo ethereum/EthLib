@@ -39,7 +39,7 @@ inductive Message (preset : Preset) (fork : Fork)
   /-- From Gloas, a signed envelope. -/
   | envelope (gloas : .glamsterdam ≤ fork) (signed : SignedExecutionPayloadEnvelope preset fork)
   /-- From Heze, a signed inclusion list. -/
-  | inclusionList (heze : .hegota ≤ fork) (signed : SignedInclusionList)
+  | inclusionList (heze : .hegota ≤ fork) (signed : SignedInclusionList preset)
 
 /-- The moves of the store of an honest validator, at a time and with a view.
 
@@ -109,7 +109,7 @@ inductive Handles (config : Config) (checks : SignatureChecks) (sources : BlockS
       Handles config checks sources time view store after
   /-- From Heze, the store after an inclusion list of the view. -/
   | inclusionList {after : Store preset fork} {heze : .hegota ≤ fork}
-      {signed : SignedInclusionList} :
+      {signed : SignedInclusionList preset} :
     .inclusionList heze signed ∈ view →
       store.onInclusionList config checks heze signed = .ok after →
       Handles config checks sources time view store after

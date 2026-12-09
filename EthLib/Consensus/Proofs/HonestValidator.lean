@@ -1283,7 +1283,7 @@ The member must have the public key of the secret key in that state. -/
 theorem getSignedInclusionList_ok {config : Config}
     {store : Store preset fork} {state : BeaconState preset fork} {headRoot : Root} {slot : Slot}
     {validatorIndex : ValidatorIndex} {transactions : List InclusionListTransaction}
-    {key : Signatures.SecretKey} {signed : SignedInclusionList}
+    {key : Signatures.SecretKey} {signed : SignedInclusionList preset}
     (made : getSignedInclusionList config store state headRoot slot validatorIndex transactions
       key = .ok signed)
     {validator : Validator} (registered : getValidator state validatorIndex = .ok validator)
@@ -1296,19 +1296,42 @@ theorem getSignedInclusionList_ok {config : Config}
   unfold getSignedInclusionList at made
   obtain ⟨dependentRoot, rooted, made⟩ := bind_ok_iff.mp made
   rw [mapError_ok_iff] at rooted
+  dsimp only at made
+  -- A list past the limit of the transactions is an error, so the list is within it.
+  split at made
+  case isFalse => cases made
+  rename_i within
   obtain ⟨signature, signedBy, made⟩ := bind_ok_iff.mp made
   simp only [pure, Except.pure, Except.ok.injEq] at made
   subst made
   have signs : getInclusionListSignature config state
-      { slot, validatorIndex, dependentRoot, transactions := ⟨transactions.toArray⟩ } key =
+      { slot, validatorIndex, dependentRoot, transactions := ⟨transactions.toArray, within⟩ } key =
         .ok signature := by
     revert signedBy
     cases getInclusionListSignature config state
-      { slot, validatorIndex, dependentRoot, transactions := ⟨transactions.toArray⟩ } key with
+      { slot, validatorIndex, dependentRoot, transactions := ⟨transactions.toArray, within⟩ }
+        key with
     | error e => cases e <;> simp [Except.mapError]
     | ok value => simp [Except.mapError]
   exact ⟨rooted, rfl, rfl, by simp,
     isValidInclusionListSignature_of_sign registered owned signs⟩
+
+/-- From Heze: an inclusion list with more transactions than a payload may hold is an error.
+
+It fails once the dependent root is known, before any signature. -/
+theorem getSignedInclusionList_tooManyTransactions {config : Config}
+    {store : Store preset fork} {state : BeaconState preset fork} {headRoot : Root} {slot : Slot}
+    {validatorIndex : ValidatorIndex} {transactions : List InclusionListTransaction}
+    {key : Signatures.SecretKey} {dependentRoot : Root}
+    (rooted : store.getShufflingDependentRoot headRoot (computeEpochAtSlot preset slot) =
+      .ok dependentRoot)
+    (over : preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat < transactions.length) :
+    getSignedInclusionList config store state headRoot slot validatorIndex transactions key =
+      .error (.tooManyTransactions transactions.length preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat) :=
+  by
+  simp only [getSignedInclusionList, rooted, Except.mapError, bind, Except.bind]
+  rw [dite_eq_right_of_eq_false (eq_false (by simpa using Nat.not_le_of_lt over))]
+  rfl
 
 /-- From Heze: a bid whose bits set every seat that the proposer's view sets is inclusive for it.
 

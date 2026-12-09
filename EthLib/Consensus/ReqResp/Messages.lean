@@ -389,8 +389,8 @@ instance {preset : Preset} : SszType (InclusionListsByIndicesRequest preset) :=
     (fun (slot, dependentRoot, indices) => ⟨slot, dependentRoot, indices⟩)
 
 /-- From Heze: the inclusion lists of a response, at most the request limit. -/
-abbrev SignedInclusionLists (config : Config) :=
-  SszList SignedInclusionList config.MAX_REQUEST_INCLUSION_LIST.toNat
+abbrev SignedInclusionLists (preset : Preset) (config : Config) :=
+  SszList (SignedInclusionList preset) config.MAX_REQUEST_INCLUSION_LIST.toNat
 
 /-- The message of an error response, at most 256 bytes. -/
 abbrev ErrorMessage := SszList UInt8 256

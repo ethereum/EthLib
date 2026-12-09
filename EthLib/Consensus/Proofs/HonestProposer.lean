@@ -672,12 +672,14 @@ theorem getExecutionRequestsList_eq (requests : ExecutionRequests preset fork) :
 theorem requestSlot_empty (type : UInt8) :
     requestSlot (ExecutionRequests.empty preset fork) type = (0, .ok .empty) := by
   unfold requestSlot
-  have forkList : ∀ {α : Type} [SszType α] [LawfulSszType α] {limit : Nat},
-      SszType.serialize (⟨#[], fun _ => Nat.zero_le _⟩ : ForkList .glamsterdam fork α limit) =
-        .ok .empty := fun {_ _ _ _} => SszType.serialize_deserialize deserialize_forkList_empty
-  have progressive : ∀ {α : Type} [SszType α] [LawfulSszType α],
-      SszType.serialize (⟨#[]⟩ : ProgressiveList α) = .ok .empty :=
-    fun {_ _ _} => SszType.serialize_deserialize deserialize_progressiveList_empty
+  have forkList : ∀ {α : Type} [SszType α] [LawfulSszType α] {limit : Nat}
+      {progressive : Option Nat},
+      SszType.serialize
+          (⟨#[], withinBound_zero _⟩ : ForkList .glamsterdam fork α limit progressive) =
+        .ok .empty := fun {_ _ _ _ _} => SszType.serialize_deserialize deserialize_forkList_empty
+  have progressive : ∀ {α : Type} [SszType α] [LawfulSszType α] {limit : Nat},
+      SszType.serialize (⟨#[], Nat.zero_le _⟩ : LimitedProgressiveList α limit) = .ok .empty :=
+    fun {_ _ _ _} => SszType.serialize_deserialize deserialize_limitedProgressiveList_empty
   split_ifs <;> simp [ExecutionRequests.empty, forkList, progressive]
 
 /-- Setting the list of one type changes only the slot of that type.
@@ -867,13 +869,13 @@ theorem requestSlot_bytes_of_count_eq_zero {requests : ExecutionRequests preset 
     obtain rfl : data = #[] := zero
     exact serialize_forkList_empty
   · generalize requests.builderDeposits gloas = list at zero ⊢
-    obtain ⟨data⟩ := list
+    obtain ⟨data, bound⟩ := list
     obtain rfl : data = #[] := zero
-    exact serialize_progressiveList_empty
+    exact serialize_limitedProgressiveList_empty
   · generalize requests.builderExits gloas = list at zero ⊢
-    obtain ⟨data⟩ := list
+    obtain ⟨data, bound⟩ := list
     obtain rfl : data = #[] := zero
-    exact serialize_progressiveList_empty
+    exact serialize_limitedProgressiveList_empty
 
 /-- Two requests whose slots of every request type hold the same bytes are equal. -/
 theorem eq_of_requestSlot {requests other : ExecutionRequests preset fork}

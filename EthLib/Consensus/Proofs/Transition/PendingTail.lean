@@ -261,7 +261,7 @@ private theorem pendingTail_processRegistryUpdates {config : Config}
     intro index member
     obtain ⟨position, validator, equal, found, eligible⟩ := mem_activationQueue member
     have inside := (Array.getElem?_eq_some_iff.mp found).1
-    have small := updated.validators.bound
+    have small := updated.validators.size_le
       (Nat.lt_trans (Nat.lt_of_not_le electra) (by decide : Fork.pectra < .glamsterdam))
     have exactIndex : index.toNat = position := by
       rw [← equal, Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' (by

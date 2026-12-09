@@ -192,7 +192,8 @@ theorem onExecutionPayloadEnvelope_equivocatingIndices {gloas : .glamsterdam ≤
   rfl
 
 /-- From Heze, an inclusion list keeps the equivocators. -/
-theorem onInclusionList_equivocatingIndices {heze : .hegota ≤ fork} {signed : SignedInclusionList}
+theorem onInclusionList_equivocatingIndices {heze : .hegota ≤ fork}
+    {signed : SignedInclusionList preset}
     (accepted : store.onInclusionList config checks heze signed = .ok after) :
     after.equivocatingIndices = store.equivocatingIndices := by
   obtain ⟨_, _, rfl⟩ := onInclusionList_ok heze accepted

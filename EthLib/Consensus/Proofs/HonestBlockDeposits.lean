@@ -144,7 +144,7 @@ theorem processDeposit_exists_ok (before : fork < .hegota) {state : BeaconState 
       obtain ⟨pending, pendingOk⟩ : ∃ pending,
           appendWithinLimit (middle.pendingDeposits electra) deposit = .ok pending := by
         unfold appendWithinLimit
-        rw [dite_eq_left (fun _ => by omega)]
+        rw [dite_eq_left (Serialization.Ssz.withinBound_forkLimit_none fun _ => by omega)]
         exact ⟨_, rfl⟩
       refine ⟨{ middle with pendingDeposits := fun _ => pending }, ?_, rfl, ?_, id, id⟩
       · simp only [addPendingDeposit, pendingOk, bind, Except.bind, pure, Except.pure]

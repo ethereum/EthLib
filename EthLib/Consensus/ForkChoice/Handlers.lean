@@ -794,7 +794,7 @@ def onExecutionPayloadEnvelope (checks : SignatureChecks) (sources : BlockSource
   return { recorded with payloads := fun _ => payloads }
 
 /-- From Heze: the checks of an inclusion list, which give whether it is timely. -/
-def checkInclusionList (checks : SignatureChecks) (signed : SignedInclusionList) :
+def checkInclusionList (checks : SignatureChecks) (signed : SignedInclusionList preset) :
     Except ForkChoiceError Bool := do
   let list := signed.message
   -- The slot `l` of the list is at most the current slot `c`.
@@ -845,7 +845,7 @@ def checkInclusionList (checks : SignatureChecks) (signed : SignedInclusionList)
 
 A list that fails a check is an error, and the store does not change. -/
 def onInclusionList (checks : SignatureChecks) (heze : .hegota ≤ fork)
-    (signed : SignedInclusionList) : Except ForkChoiceError (Store preset fork) := do
+    (signed : SignedInclusionList preset) : Except ForkChoiceError (Store preset fork) := do
   -- The checks, which give whether the list is timely.
   let timely ← store.checkInclusionList config checks signed
   -- The store keeps the list with its timeliness.

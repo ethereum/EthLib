@@ -740,7 +740,7 @@ private theorem bounds_of_serialize [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, htx, hw, -⟩ := each
   -- The transactions: each one is a list behind an offset of 4 bytes.
   obtain ⟨txSizes, txEach, txBounded⟩ := progressiveList_of_representable
-    (e := .progressiveList (.uint 1) none) (l := none)
+    (e := .progressiveList (.uint 1) none) (l := some preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat)
     (values := p.transactions.data.toList.map SszType.toValue) htx
   have txCount := mul_length_le_sum
     (fun v => fieldSize (.progressiveList (.uint 1) none) (txSizes v)) 4 _
@@ -748,7 +748,7 @@ private theorem bounds_of_serialize [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
       show 4 ≤ txSizes v + 4 by omega
   -- The withdrawals: each one is a container of 44 bytes.
   obtain ⟨wSizes, wEach, wBounded⟩ := progressiveList_of_representable
-    (e := SszType.desc Consensus.Withdrawal) (l := none)
+    (e := SszType.desc Consensus.Withdrawal) (l := some preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
     (values := (p.withdrawals shapella).data.toList.map SszType.toValue) hw
   have wCount := mul_length_le_sum
     (fun v => fieldSize (SszType.desc Consensus.Withdrawal) (wSizes v)) 1 _

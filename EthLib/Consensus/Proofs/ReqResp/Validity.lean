@@ -592,7 +592,7 @@ Each list has the requested slot and dependent root.
 The validator of each list holds a requested seat of the committee. -/
 theorem isValidInclusionListsByIndicesResponse_iff {preset : Preset} (config : Config)
     (request : InclusionListsByIndicesRequest preset) (committee : InclusionListCommittee preset)
-    (lists : List InclusionList) :
+    (lists : List (InclusionList preset)) :
     isValidInclusionListsByIndicesResponse config request committee lists = true ↔
       lists.length ≤ request.indices.bits.count true ∧
       lists.length ≤ config.MAX_REQUEST_INCLUSION_LIST.toNat ∧

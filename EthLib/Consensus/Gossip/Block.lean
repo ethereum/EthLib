@@ -19,7 +19,9 @@ A parent with no state failed validation, and a parent whose payload is invalid 
 
 From Gloas a block carries the bid of a builder in place of a payload.
 
-Its lists of operations and the requests of its parent payload must then be within their limits.
+The counts of its operations and of the requests of its parent payload are not checked here.
+
+Their types bound them, so a message past a bound does not decode.
 
 A block on the full parent needs the parent payload verified, and its bid must name its parent.
 
@@ -130,36 +132,6 @@ def expectedProposer (config : Config) (checks : SignatureChecks)
   -- The proposer of the slot in that state.
   (getBeaconProposerIndex state).mapError .accessor
 
-/-- From Gloas: the checks of the counts of the operations of a block, each against its limit.
-
-The types of the lists bound none of them from Gloas, so gossip checks each count. -/
-def checkBlockBodyLimits (gloas : .glamsterdam ≤ fork) (body : BeaconBlockBody preset fork) :
-    ValidationResult :=
-  -- REJECT unless the block holds at most `MAX_PROPOSER_SLASHINGS` proposer slashings.
-  (rejectUnless (body.proposerSlashings.data.size ≤ preset.MAX_PROPOSER_SLASHINGS.toNat)
-    "too many proposer slashings").andThen fun _ =>
-  -- REJECT unless it holds at most `MAX_ATTESTER_SLASHINGS_ELECTRA` attester slashings.
-  (rejectUnless (body.attesterSlashings.data.size ≤ preset.MAX_ATTESTER_SLASHINGS_ELECTRA.toNat)
-    "too many attester slashings").andThen fun _ =>
-  -- REJECT unless it holds at most `MAX_ATTESTATIONS_ELECTRA` attestations.
-  (rejectUnless (body.attestations.data.size ≤ preset.MAX_ATTESTATIONS_ELECTRA.toNat)
-    "too many attestations").andThen fun _ =>
-  -- Before Heze, REJECT unless it holds no deposit.
-  --
-  -- Heze removes the deposits of blocks.
-  (if heze : .hegota ≤ fork then .accept
-    else rejectUnless ((body.deposits (Nat.lt_of_not_le heze)).data.size == 0)
-      "block must not contain deposits").andThen fun _ =>
-  -- REJECT unless it holds at most `MAX_VOLUNTARY_EXITS` voluntary exits.
-  (rejectUnless (body.voluntaryExits.data.size ≤ preset.MAX_VOLUNTARY_EXITS.toNat)
-    "too many voluntary exits").andThen fun _ =>
-  -- REJECT unless it holds at most `MAX_BLS_TO_EXECUTION_CHANGES` changes of credentials.
-  (rejectUnless ((body.blsToExecutionChanges (Nat.le_trans (by decide) gloas)).data.size ≤
-    preset.MAX_BLS_TO_EXECUTION_CHANGES.toNat) "too many bls to execution changes").andThen fun _ =>
-  -- REJECT unless it holds at most `MAX_PAYLOAD_ATTESTATIONS` payload attestations.
-  rejectUnless ((body.payloadAttestations gloas).data.size ≤ preset.MAX_PAYLOAD_ATTESTATIONS.toNat)
-    "too many payload attestations"
-
 /-- From Gloas: the checks of a signed block on its topic, at a time in milliseconds. -/
 def validateGloasBeaconBlock (config : Config) (checks : SignatureChecks) (seen : Seen)
     (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
@@ -178,10 +150,6 @@ def validateGloasBeaconBlock (config : Config) (checks : SignatureChecks) (seen 
     (computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch).mapError .arith
   (ignoreUnless (finalizedSlot < block.slot)
     "block is not from a slot greater than the latest finalized slot").andThenM fun _ =>
-  -- REJECT unless the counts of the operations of the block are within their limits.
-  (checkBlockBodyLimits gloas block.body).andThenM fun _ =>
-  -- REJECT unless the counts of the requests of the parent payload are within their limits.
-  (checkExecutionRequestsLimits gloas (block.body.parentExecutionRequests gloas)).andThenM fun _ =>
   -- IGNORE unless the parent block is known.
   match store.blocks[block.parentRoot]? with
   | none => return .ignore "block's parent has not been seen"

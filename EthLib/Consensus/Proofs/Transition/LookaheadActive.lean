@@ -230,7 +230,7 @@ theorem LookaheadActive.proposer_active {state : BeaconState preset fork}
   · -- Before Fulu the proposer is sampled from the active indices, in a bounded registry.
     have early : fork < .glamsterdam := Nat.lt_trans (Nat.lt_of_not_le fulu) (by decide)
     exact isActiveAt_eq_true_iff.mpr ((mem_getActiveValidatorIndices
-      (state.validators.bound early)).mp (mem_getActiveValidatorIndices_of_getBeaconProposerIndex
+      (state.validators.size_le early)).mp (mem_getActiveValidatorIndices_of_getBeaconProposerIndex
         fulu ok))
 
 end EthLib.Consensus
