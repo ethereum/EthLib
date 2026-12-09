@@ -9,7 +9,7 @@ import json
 import os
 import re
 import subprocess
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,6 +25,10 @@ CHARACTERIZES = ROOT / "coverage" / "characterizes.txt"
 
 # The kinds that a page shows as a definition.
 DEFINITION_KINDS = {"def", "constant", "type", "inductive", "structure", "opaque", "instance"}
+# The kinds of definitions that a theorem is about first, before the types and constants.
+FUNCTION_KINDS = {"def", "opaque"}
+# The kinds of definitions that a theorem can be about; a statement uses an instance by notation.
+SUBJECT_KINDS = DEFINITION_KINDS - {"instance"}
 # The axioms of Lean's logic; any other axiom is worth a warning.
 STANDARD_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 # The packages whose declarations the Mathlib documentation shows, core Lean included.
@@ -311,15 +315,63 @@ class Library:
 
     # The proof modules that each specification module shows, after its own declarations.
     proofs_of: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
+    # The definition of its page that each theorem shows under, if it is about one.
+    under: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        """Record the page of each module and of each shown declaration."""
+        """Record the page of each module and of each shown declaration, then place theorems."""
         for module in sorted(self.modules):
             if self.host(module) != module:
                 self.proofs_of[self.host(module)].append(module)
         for name, d in self.decls.items():
             if self.is_shown(name):
                 self.page_of[name] = self.host(d["module"])
+        # The definitions that the module of each page declares: the subjects of its theorems.
+        subjects: dict[str, set[str]] = defaultdict(set)
+        for name, page in self.page_of.items():
+            d = self.decls[name]
+            if d["kind"] in SUBJECT_KINDS and d["module"] == page:
+                subjects[page].add(name)
+        theorems = [n for n in self.page_of if self.decls[n]["kind"] == "theorem"]
+        # How many theorems of its page mention each subject: the fewer, the more specific.
+        uses: Counter[str] = Counter(
+            c
+            for t in theorems
+            for c in set(self.decls[t].get("typeConsts", []))
+            if c in subjects[self.page_of[t]]
+        )
+        for t in theorems:
+            subject = self.subject(t, subjects[self.page_of[t]], uses)
+            if subject:
+                self.under[t] = subject
+
+    def subject(self, name: str, subjects: set[str], uses: Counter[str]) -> str | None:
+        """The definition of its page that a theorem is about, or none."""
+        d = self.decls[name]
+        # First the rule whose main contract the theorem states.
+        rule = self.characterizes.get(name)
+        if rule in subjects:
+            return rule
+        # Then the definition that the theorem is named after, such as `f` for `f_ok_iff`.
+        named = [c for c in subjects if short(name).startswith(short(c) + "_")]
+        if named:
+            return max(named, key=lambda c: len(short(c)))
+        # Then a definition that its statement mentions: a function before a type or a constant.
+        # Among them, one of its conclusion, then the one that the fewest theorems mention.
+        consts = list(dict.fromkeys(d.get("typeConsts", [])))
+        conclusion = set(consts[: d.get("conclusion", 0)])
+        mentioned = [c for c in consts if c in subjects]
+        if not mentioned:
+            return None
+        return min(
+            mentioned,
+            key=lambda c: (
+                self.decls[c]["kind"] not in FUNCTION_KINDS,
+                c not in conclusion,
+                uses[c],
+                consts.index(c),
+            ),
+        )
 
     def host(self, module: str) -> str:
         """The page of a module: the specification module that it mirrors, or its own."""
@@ -348,6 +400,10 @@ class Pages:
         """Keep the library, the source of each module and the commit that every page links to."""
         self.lib = lib
         self.sources = sources
+        # The theorems under each definition.
+        self.theorems_of: dict[str, list[str]] = defaultdict(list)
+        for t, subject in lib.under.items():
+            self.theorems_of[subject].append(t)
         self.commit = commit
 
     def href(self, name: str) -> str | None:
@@ -393,10 +449,13 @@ class Pages:
         }
 
     def definition(self, name: str, used: set[str]) -> Json:
-        """A definition with its code."""
+        """A definition with its code and the theorems of its page about it."""
         d = self.lib.decls[name]
         src = self.sources[d["module"]]
         first, last = src.lines_of(name)
+        about = sorted(self.theorems_of.get(name, []), key=self.position)
+        # The main contract of a rule comes first.
+        about.sort(key=lambda t: self.lib.characterizes.get(t) != name)
         return {
             "name": name,
             "kind": d["kind"],
@@ -404,16 +463,24 @@ class Pages:
             "axioms": axioms_note(d["axioms"]),
             "code": self.code(src, name, used, statement_only=False),
             "source": self.commit.blob(src.path, first, last),
+            "theorems": [self.theorem(t, used) for t in about],
         }
 
+    def position(self, name: str) -> tuple[bool, str, int]:
+        """Where a declaration is: the page's own module first, then its proof modules by line."""
+        module = self.lib.decls[name]["module"]
+        return module != self.lib.page_of[name], module, self.sources[module].ranges[name][0]
+
     def items(self, module: str, used: set[str]) -> list[Json]:
-        """The shown declarations of one module, in the order of its file."""
+        """The declarations of one module that show on their own, in the order of its file."""
         src = self.sources[module]
         names = sorted(
             (
                 n
                 for n in src.ranges
-                if n in self.lib.page_of and self.lib.decls[n]["module"] == module
+                if n in self.lib.page_of
+                and n not in self.lib.under
+                and self.lib.decls[n]["module"] == module
             ),
             key=lambda n: src.ranges[n][:2],
         )
@@ -445,7 +512,7 @@ class Pages:
             "doc": src.doc,
             "proofModule": is_proof_module(module),
             "items": self.items(module, used),
-            "proofs": [p for p in proofs if p["items"]],
+            "proofs": proofs,
             "source": self.commit.blob(src.path),
         }
         symbols = {}
@@ -468,8 +535,9 @@ def mirror(module: str) -> str:
 
 
 def all_items(page: Json) -> list[Json]:
-    """The declarations of a page: its own, then those of the proof modules that it shows."""
-    return page["items"] + [i for p in page["proofs"] for i in p["items"]]
+    """Every declaration of a page: its own, those of its proof modules, and those under them."""
+    items = page["items"] + [i for p in page["proofs"] for i in p["items"]]
+    return items + [t for i in items for t in i.get("theorems", [])]
 
 
 def summary(page: Json) -> Json:

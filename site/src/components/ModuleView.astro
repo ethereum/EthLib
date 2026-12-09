@@ -49,12 +49,13 @@ const axioms = [...new Set(theorems.flatMap((t) => t.axioms))];
 {page.items.map((item) => (isTheorem(item) ? <TheoremCard theorem={item} links={links} /> : <DefinitionCard item={item} links={links} />))}
 
 {
-  page.proofs.map((p) => (
+  page.proofs.filter((p) => p.items.length > 0).map((p) => (
     <section class="proofs">
       <h2 id={p.module}>
         <a class="anchor" href={`#${p.module}`}>Proofs</a>
         <a class="proofs-file" href={p.source} target="_blank" rel="noopener">{p.path}</a>
       </h2>
+      <p class="muted">The declarations of this file that are about no definition above.</p>
       {p.items.map((item) => (isTheorem(item) ? <TheoremCard theorem={item} links={links} /> : <DefinitionCard item={item} links={links} />))}
     </section>
   ))

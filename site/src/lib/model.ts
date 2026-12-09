@@ -35,6 +35,8 @@ export interface Definition {
   axioms: string[];
   code: Code;
   source: string;
+  /** The theorems of the page about this definition. */
+  theorems: Theorem[];
 }
 
 /** A proof module that mirrors the module of a page, such as `Base/Proofs/Address` for `Base/Address`. */
@@ -117,8 +119,11 @@ export const modulePath = (module: string): string => `${module.split(".").slice
 /** Whether an item of a page is a theorem rather than a definition. */
 export const isTheorem = (item: Definition | Theorem): item is Theorem => item.kind === "theorem";
 
-/** The declarations of a page: its own, then those of the proof modules that it shows. */
-export const allItems = (page: Page): (Definition | Theorem)[] => page.items.concat(page.proofs.flatMap((p) => p.items));
+/** Every declaration of a page: its own, those of its proof modules, and the theorems under them. */
+export const allItems = (page: Page): (Definition | Theorem)[] => {
+  const items = page.items.concat(page.proofs.flatMap((p) => p.items));
+  return items.concat(items.flatMap((i) => (isTheorem(i) ? [] : i.theorems)));
+};
 
 /** The last component of a name. */
 export const short = (name: string): string => name.slice(name.lastIndexOf(".") + 1);
