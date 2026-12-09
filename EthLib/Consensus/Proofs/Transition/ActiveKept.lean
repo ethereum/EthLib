@@ -604,6 +604,15 @@ private theorem blockKeeps_processParentExecutionPayload {gloas : .glamsterdam �
         blockKeeps_processVoluntaryExitRequest requestedOk).trans
         BlockKeeps.of_validators
 
+/-- From Gloas the parent payload keeps the activity up to the fixed epoch, whatever its requests.
+
+The registry does not shrink. -/
+theorem stepKeeps_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork}
+    (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
+    StepKeeps state after :=
+  (blockKeeps_processParentExecutionPayload computed).1
+
 private theorem blockKeeps_processBlockExecution {body : BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork}
     (computed : processBlockExecution config checks engine state body bellatrix = .ok after) :

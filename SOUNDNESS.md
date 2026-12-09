@@ -6458,6 +6458,12 @@ The steps then reach a state that names the proposer.
 From Altair, that is everything the attestations read; before Altair they also read the lists of pending attestations, which these steps keep but the theorem does not state.
 It has the same registry, checkpoints, block roots, flags, and committees of the previous and current epoch.
 Every budget of the state before the block bounds it too.
+From Gloas the parent payload of that block carries no request: before PQ the honest block says so, and from PQ it is an assumption of the theorem.
+`stateBeforeOperations_honestBlock_of_pq_le` runs the same steps from PQ after a full parent payload that carries execution requests.
+That payload must pass, and so must the withdrawals after it and the header.
+Both are assumptions, as the requests come from the execution layer.
+The requests set exit epochs and switch credentials, so the state reached agrees on what the attestations read with the state after the payload, not with the state before the block.
+The header, the bid and the RANDAO step still pass, since the requests never change the slashed flag, the VRF root or the leanXMSS key of a validator (`signingRecordsKept_processParentExecutionPayload`, `Consensus/Proofs/Transition/ParentRequests.lean`).
 
 `processBlock_honestBlock` (`Consensus/Proofs/HonestBlock.lean`) runs a whole honest block from Altair, Gloas, Heze and PQ included, with honest attestations built on the state at its slot.
 Those attestations are the same on the state before the operations.
@@ -6481,8 +6487,24 @@ From PQ the block carries no signature on its attestations: its STARK proof merg
 The attestation steps then accept them under the hypotheses of `foldlM_processAttestation_honestSlotAggregate` above, instead of those of the list of single attestations, and no room for deposit amounts is needed.
 An aggregate built on the state at the slot is also the one built on the state before the operations.
 It reads only the committees, their count and the attester domain, which the steps before the operations keep.
+Both theorems take as an assumption that from PQ the parent payload carries no request.
 A block holds at most 128 attestations before Electra and 8 from Electra on mainnet; which honest blocks carry which attestations is left to the assembled theorem.
 Satisfiability of the state hypotheses on a run from genesis is also left to the assembled theorem.
+
+`processBlock_honestBlock_of_pq_le` (`Consensus/Proofs/HonestBlock.lean`) runs the block of honest attestations from PQ after a full parent payload that carries execution requests.
+The parent payload and the withdrawals must pass, two assumptions.
+`processParentExecutionPayload_withinBudget` (`Consensus/Proofs/Transition/ParentRequests.lean`) carries the budget across that payload, raised by the amounts of the deposits of the block.
+A deposit request adds at most its amount to the pending deposits.
+An exit or a partial withdrawal leaves at most the larger of the churn left before and one exit churn.
+The budget bounds both when it holds the least churn and one increment.
+A switch to compounding credentials moves the excess of a validator with credentials of prefix `0x01` from its balance to a pending deposit.
+That needs the activation balance within the largest effective balance.
+The payload also keeps the sizes of the flags and of the registry, and gives no pending payment more weight.
+The committees of the recent epochs are kept, since the payload keeps the activity up to the fixed epoch (`stepKeeps_processParentExecutionPayload`).
+`getBlockStatements_eq_of_xmssPubkeys` shows that the statements of the proof of the block read the same values after the attestations.
+They read the shuffles of the recent epochs and the leanXMSS key at each position.
+The rest is as for `processBlock_honestBlock`: the attestations and the proof of the block pass, and each honest member of each committee holds the timely target flag.
+A full parent payload with requests at Gloas or Heze is still outside these theorems, since the honest block excludes it there.
 
 `processExecutionPayloadBid_exists_ok_of_xmssSign` (`Consensus/Proofs/HonestBlockInput.lean`) runs the bid of an external builder from PQ, whose index is not that of a self-built bid.
 The builder signs the bid with its leanXMSS key at a chosen leaf, from a state with the same genesis validators root, and the run's leanXMSS verifier must accept the signatures of that key at that leaf for every root.
@@ -6540,7 +6562,10 @@ From Gloas it also needs the conditions of the honest block of Gloas.
 - Each pending payment of the builders plus the budget must fit in 64 bits, since the votes add their stake to it.
 - The payload vote of each slot of the gap must be below 2, and 0 when the vote is on the block of its own slot, read on the state of the proposal.
 - The completed block must have a sized body, its withdrawals must pass after the parent payload and the header, and the state after it must be sized, so that the body and that state have roots; these are assumptions.
-  `withdraws_of_ready` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) discharges the assumption on the withdrawals from conditions on the state before the block, when the parent payload carries no request, which the honest block already requires, and the registry is not empty, since it holds the proposer; without a full parent the withdrawal step does nothing.
+  `withdraws_of_ready` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) discharges the assumption on the withdrawals from conditions on the state before the block.
+  It needs a parent payload with no request, which the honest block gives before PQ and the conditions of the proposal give from PQ.
+  It also needs a registry that is not empty, which holds since the registry holds the proposer.
+  Without a full parent the withdrawal step does nothing.
   The invariant of the transition gives four of the conditions and `BuilderDebtCovered` one, and the preset must meet `Preset.WithdrawalsFit`, as mainnet and minimal do.
   With `QueuedWithdrawalsFunded`, that each queued builder withdrawal has a positive amount, `BuilderDebtCovered` also gives that each names a builder of the registry.
   `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves `QueuedWithdrawalsFunded` and `BuilderDebtCovered` along a run from genesis, so `reachable_builderWithdrawalsInside` gives the bound on the builder index.
