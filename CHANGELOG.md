@@ -2796,11 +2796,6 @@ Not yet released.
   `Store.onPayloadAttestationMessage` (`Consensus/ForkChoice/Handlers.lean`) skips those checks for a vote from a block only before PQ; from PQ a block carries no such vote, so no outcome changes.
   `onPayloadAttestationMessage_from_block` (`Consensus/Proofs/ForkChoice/Handlers.lean`) takes `before : fork < .pq`; `onPayloadAttestationMessage_of_pq` (new) gives the same result for both values of the flag from PQ.
 
-- In Lean and Python on the PQ branch, a configuration whose `X_MAX_COMMITTEE_COUNT_PER_SLOT` is 0 is rejected (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
-  consensus-specs `pq` at [901d0903](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/_features/pq/beacon-chain.md#experimental-committee-rotation) lists `1 <= X_MAX_COMMITTEE_COUNT_PER_SLOT <= MAX_COMMITTEES_PER_SLOT_PQ` among the checks of an enabled rotation, and asks for positivity and the cap bounds when the configuration is read; EthLib reads the lower bound as one of those read checks, whether or not the rotation is enabled, as it already did for the upper bound.
-  `Config.committeeCountsValid` (`Consensus/ForkSchedule.lean`) checks `1 ≤ X_MAX_COMMITTEE_COUNT_PER_SLOT`, and the configuration bindings of `ethlib.consensus` fail with code 0 on such a value.
-  `Config.CommitteeCountsValid` (`Consensus/Proofs/Accessors.lean`) gains the first field `maxPositive`; a caller that builds it with an anonymous constructor adds one component.
-
 - In Lean on the PQ branch, the votes of the payload committee in the fork-choice store are an `Array (Option Bool)` per block, as the spec's unsized list, not a `Vector` of the store's committee size (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `ptcMajority` takes an array and reads its size; `setPtcVotes` takes the root and positions as numbers, and fails with the new `ForkChoiceError.ptcPositionOutOfRange` (code 55) on a position past the votes, as the spec's list index does.
   `setPtcVotes_ok` replaces `setPtcVotes_get_of_mem` and `setPtcVotes_get_of_not_mem`; the vote result of `onPayloadAttestationMessage` reads votes with `[i]?`; `shouldExtendPayload_of_timely` and the `isAncestor_full_getHead_of_timely` theorems take the threshold at the length of the votes.

@@ -780,16 +780,16 @@ theorem toNat_maxCommitteesPerSlot_le :
 
 /-- From PQ: bounds on the committee counts of a configuration, which its checks imply.
 
-The most committees in a slot is from one up to the number of committee bits.
+The most committees in a slot is at most the number of committee bits.
 
 Each count of the rotation is from one up to that most.
+
+With no counts, the most can be zero.
 
 No rule before PQ reads these counts.
 
 So a configuration for an earlier fork can meet them by its defaults. -/
 structure Config.CommitteeCountsValid (config : Config) (preset : Preset) : Prop where
-  /-- The most committees in a slot is at least one. -/
-  maxPositive : 1 ≤ config.X_MAX_COMMITTEE_COUNT_PER_SLOT
   /-- The most committees in a slot is at most the number of committee bits. -/
   maxFits : config.X_MAX_COMMITTEE_COUNT_PER_SLOT ≤ preset.MAX_COMMITTEES_PER_SLOT_PQ
   /-- Each count of the rotation is from one up to the most committees in a slot. -/
@@ -801,18 +801,18 @@ theorem Config.committeeCountsValid_of_check {config : Config}
     (checked : config.committeeCountsValid preset = true) : config.CommitteeCountsValid preset := by
   rw [Config.committeeCountsValid] at checked
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at checked
-  obtain ⟨⟨⟨positive, fits⟩, -⟩, each⟩ := checked
-  refine ⟨positive, fits, fun count member => ?_⟩
+  obtain ⟨⟨fits, -⟩, each⟩ := checked
+  refine ⟨fits, fun count member => ?_⟩
   have := each count member
   exact ⟨this.1.1, this.1.2⟩
 
 /-- The mainnet configuration has valid committee counts for the mainnet preset. -/
 theorem Config.committeeCountsValid_mainnet : Config.mainnet.CommitteeCountsValid Preset.mainnet :=
-  ⟨by decide, by decide, by simp [Config.mainnet]⟩
+  ⟨by decide, by simp [Config.mainnet]⟩
 
 /-- The minimal configuration has valid committee counts for the minimal preset. -/
 theorem Config.committeeCountsValid_minimal : Config.minimal.CommitteeCountsValid Preset.minimal :=
-  ⟨by decide, by decide, by simp [Config.minimal, Config.mainnet]⟩
+  ⟨by decide, by simp [Config.minimal, Config.mainnet]⟩
 
 /-- A count of the rotation, for a configuration whose counts are valid, is in range. -/
 theorem committeeCountOf_rotation {config : Config} (valid : config.CommitteeCountsValid preset)

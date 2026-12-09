@@ -375,3 +375,39 @@ def test_gas_limit_schedule_invalid(replacements: dict[str, object]) -> None:
     with raises(SszError, GAS_RULES) as error:
         consensus.compute_fork_digest("mainnet", bytes(32), FULU, replacements)
     assert error.value.code == 0
+
+
+# PQ: an enabled rotation needs X_MAX_COMMITTEE_COUNT_PER_SLOT of at least 1.
+# Each listed count is from 1 up to that most, which implies it; with no counts, 0 passes.
+
+COMMITTEE_RULES = (
+    "configuration: committee counts need distinct powers of two, each at most "
+    "X_MAX_COMMITTEE_COUNT_PER_SLOT, itself at most MAX_COMMITTEES_PER_SLOT_PQ"
+)
+
+
+def test_committee_counts_empty_with_no_most() -> None:
+    """With no committee counts, a most of 0 committees in a slot is read."""
+    replacements = {"X_MAX_COMMITTEE_COUNT_PER_SLOT": 0, "X_COMMITTEE_COUNTS": []}
+    expected = consensus.compute_fork_digest("mainnet", bytes(32), 0)
+    assert consensus.compute_fork_digest("mainnet", bytes(32), 0, replacements) == expected
+
+
+@pytest.mark.parametrize(
+    ("most", "counts"),
+    [
+        pytest.param(0, [1], id="no-most-one-count"),
+        pytest.param(0, [2, 1], id="no-most-two-counts"),
+        pytest.param(2, [4], id="count-above-most"),
+        pytest.param(17, [], id="most-above-committee-bits"),
+        pytest.param(16, [3], id="not-power-of-two"),
+        pytest.param(16, [2, 2], id="repeated-count"),
+        pytest.param(16, [0], id="zero-count"),
+    ],
+)
+def test_committee_counts_invalid(most: int, counts: list[int]) -> None:
+    """Committee counts that break a rule of PQ fail with code 0."""
+    replacements = {"X_MAX_COMMITTEE_COUNT_PER_SLOT": most, "X_COMMITTEE_COUNTS": counts}
+    with raises(SszError, COMMITTEE_RULES) as error:
+        consensus.compute_fork_digest("mainnet", bytes(32), 0, replacements)
+    assert error.value.code == 0

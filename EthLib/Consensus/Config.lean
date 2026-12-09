@@ -243,7 +243,9 @@ structure Config extends Networking.Gossip.SubnetParameters where
   AGGREGATOR_DELAY_BPS : UInt64
   /-- From PQ: the most committees in one slot, for devnets only.
 
-  It lies between one and the most committees in one slot of the preset. -/
+  It is at most the most committees in one slot of the preset.
+
+  A rotation that lists counts needs it to be at least one. -/
   X_MAX_COMMITTEE_COUNT_PER_SLOT : UInt64
   /-- From PQ: the committee counts of a rotation from genesis, for devnets only.
 
