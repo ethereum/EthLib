@@ -109,24 +109,12 @@ theorem payloadTimeMatches_of_stateTransition {full : SignedBeaconBlock preset f
       ∃ headed, processBlockHeader transitionRun.advanced full.message = .ok headed ∧
         ∃ executed, processBlockExecution config checks engine headed full.message.body range.1 =
           .ok executed := by
-    have started : ∃ start,
-        stateBeforeOperations config checks engine transitionRun.advanced full.message =
-          .ok start := by
-      have blockOk := transitionRun.block.processedOk
-      unfold processBlock at blockOk
-      split at blockOk
-      · simp only [processBlockAltair, bind_ok_iff] at blockOk
-        obtain ⟨start, startOk, _⟩ := blockOk
-        exact ⟨start, startOk⟩
-      · simp only [bind_ok_iff] at blockOk
-        obtain ⟨start, startOk, _⟩ := blockOk
-        exact ⟨start, startOk⟩
-    obtain ⟨_, startOk⟩ := started
-    obtain ⟨run, -⟩ := stateBeforeOperations_ok startOk
+    obtain ⟨blockRun, -⟩ := processBlock_ok transitionRun.block.processedOk
     -- Before Gloas no parent payload runs, so the header runs on the state at the slot.
-    have headedOk := run.headedOk
-    rw [run.parentedBefore range.2] at headedOk
-    exact ⟨run.headed, headedOk, run.executed, run.executedOk range.1⟩
+    have headedOk := blockRun.input.headedOk
+    rw [blockRun.input.parentedBefore range.2] at headedOk
+    exact ⟨blockRun.input.headed, headedOk, blockRun.input.executed,
+      blockRun.input.executedOk range.1⟩
   have headedFrame := (frame_processBlockHeader headedOk).toFrame
   -- The payload runs on a state with the slot and the time of genesis of the advanced state.
   obtain ⟨paid, paidFrame, paidOk⟩ : ∃ paid : BeaconState preset fork, Frame headed paid ∧

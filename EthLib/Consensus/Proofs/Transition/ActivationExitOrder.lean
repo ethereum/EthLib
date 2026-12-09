@@ -912,24 +912,22 @@ Each step that keeps the validators keeps the order, and so does each validator 
 private theorem processBlock {block : BeaconBlock preset fork}
     (ok : Consensus.processBlock config checks engine state block = .ok after) :
     Kept config state after := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
-  have head : Kept config state input :=
+  obtain ⟨run, rfl⟩ := processBlock_ok ok
+  have head : Kept config state run.input.result :=
     OperationsInput.step_of (Kept config) refl (fun one two => one.trans two)
       (fun _ paid => processParentExecutionPayload paid)
       blockHeader
       (fun _ executed => of_data (congrArg (·.data) (processBlockExecution_validators executed))
         (frame_processBlockExecution executed).finalized
         (frame_processBlockExecution executed).slot)
-      randao (fun _ voted => eth1Data voted) started
+      randao (fun _ voted => eth1Data voted) (.of_run run.input)
   obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of (Kept config) refl (fun one two => one.trans two) processDeposit
-      processVoluntaryExit processBlsToExecutionChange processExecutionRequests operated
-  have tail : Kept config last after := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+      processVoluntaryExit processBlsToExecutionChange processExecutionRequests run.operatedOk
+  have tail : Kept config run.operated run.result :=
+    run.syncedStep_of (Kept config) refl fun _ synced => by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
       exact of_data
-    · cases synced
-      exact refl _
   exact head.trans <| (foldlM (fun _ _ _ ok => processProposerSlashing ok) proposersOk).trans <|
     (foldlM (fun _ _ _ ok => processAttesterSlashing ok) slashingsOk).trans <|
     (foldlM (fun _ _ _ ok => of_data (congrArg (·.data) (processAttestation_registry ok).1)
