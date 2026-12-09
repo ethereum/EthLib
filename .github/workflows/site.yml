@@ -1,0 +1,325 @@
+# Publish the site that CI builds on GitHub Pages: every branch with a site, and the previews.
+#
+# - master goes to the root, and pq to branch/pq/.
+# - A passing pull request from a branch of this repository goes to pr/<number>/.
+# - A pull request from a fork goes there only when a maintainer adds the label site-preview.
+#   The workflow then publishes the head commit of that moment, once, and removes the label.
+# - The preview of a closed pull request goes.
+#
+# A preview holds only the pages that differ from its base branch; the root 404 page sends a
+# reader of any other page to the page of the base.
+#
+# GitHub Pages keeps no files between deployments, so each run starts from the files of the
+# previous deployment, which this workflow keeps as the artifact `site-pages`.
+# Each run also brings master and pq to their last passing build and drops the previews of closed
+# pull requests. So a run that GitHub cancels in its queue delays them only until the next run,
+# and a preview comes back with the next push to its pull request.
+#
+# No step runs code of a pull request: the job copies the files that CI built, with the
+# `site/publish.py` of the default branch.
+
+name: site
+
+# Both events run with a token that can write, and neither checks out the pull request.
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [ci]
+    types: [completed]
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [labeled, closed]
+  # The label and the closing of a pull request come back here, on the default branch, whose runs
+  # the environment `github-pages` accepts. A maintainer can also run it, to deploy again.
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The pull request to publish, if any.
+        required: false
+        default: ""
+      run:
+        description: The run of ci whose build it publishes.
+        required: false
+        default: ""
+      sha:
+        description: The head commit of that run.
+        required: false
+        default: ""
+      base:
+        description: The branch that the pull request goes into.
+        required: false
+        default: ""
+
+permissions: {}
+
+jobs:
+  # Decide whether there is anything to publish, outside the queue of the publication.
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # find runs of ci, and send a label or a closing back to the default branch
+      pull-requests: write # remove the label, and say why nothing is published
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      pr: ${{ steps.plan.outputs.pr }}
+      run: ${{ steps.plan.outputs.run }}
+      sha: ${{ steps.plan.outputs.sha }}
+      base: ${{ steps.plan.outputs.base }}
+
+    steps:
+      # Every value from the event reaches the shell through the environment, never the script.
+      - name: choose what to publish
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.ref }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          RUN_PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          RUN_PR_BASE: ${{ github.event.workflow_run.pull_requests[0].base.ref }}
+          INPUT_PR: ${{ inputs.pr }}
+          INPUT_RUN: ${{ inputs.run }}
+          INPUT_SHA: ${{ inputs.sha }}
+          INPUT_BASE: ${{ inputs.base }}
+        run: |
+          set -euo pipefail
+          out() { printf '%s=%s\n' "$1" "$2" >> "$GITHUB_OUTPUT"; }
+          skip() { echo "$1"; out publish false; exit 0; }
+          go() { out publish true; out pr "$1"; out run "$2"; out sha "$3"; out base "$4"; }
+          if [ "$EVENT" = workflow_dispatch ]; then
+            # Without inputs, the run only brings the site up to date and deploys it again.
+            go "$INPUT_PR" "$INPUT_RUN" "$INPUT_SHA" "$INPUT_BASE"
+          elif [ "$EVENT" = workflow_run ]; then
+            [ "$RUN_CONCLUSION" = success ] || skip "CI did not pass."
+            [ "$RUN_REPO" = "$REPO" ] || skip "A pull request from a fork needs the label site-preview."
+            if [ "$RUN_EVENT" = push ]; then
+              case "$RUN_BRANCH" in
+                master | pq) go "" "" "" "" ;;
+                *) skip "No site for the branch $RUN_BRANCH." ;;
+              esac
+            elif [ "$RUN_EVENT" = pull_request ] && [ -n "$RUN_PR" ]; then
+              go "$RUN_PR" "$RUN_ID" "$RUN_SHA" "$RUN_PR_BASE"
+            else
+              skip "Nothing to publish for this run."
+            fi
+          elif [ "$ACTION" = closed ]; then
+            gh workflow run site.yml -R "$REPO" --ref "$DEFAULT"
+            skip "The run on $DEFAULT removes the preview."
+          elif [ "$ACTION" = labeled ] && [ "$LABEL" = site-preview ]; then
+            # The label serves once: a later push needs a maintainer to add it again.
+            gh api -X DELETE "repos/$REPO/issues/$PR/labels/site-preview" > /dev/null || true
+            run=$(gh run list -R "$REPO" --workflow ci.yml --commit "$PR_SHA" --status success \
+              --json databaseId --jq '.[0].databaseId // empty')
+            if [ -z "$run" ]; then
+              gh pr comment "$PR" -R "$REPO" --body \
+                "No passing CI run of $PR_SHA yet, so the site is not published. Add the label site-preview again once CI passes."
+              skip "No passing CI run of $PR_SHA."
+            fi
+            gh workflow run site.yml -R "$REPO" --ref "$DEFAULT" \
+              -f pr="$PR" -f run="$run" -f sha="$PR_SHA" -f base="$PR_BASE"
+            skip "The run on $DEFAULT publishes the preview."
+          else
+            skip "Nothing to publish."
+          fi
+
+  publish:
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Each run changes the files of the previous one, so the runs take turns.
+    concurrency:
+      group: site-publish
+      cancel-in-progress: false
+    permissions:
+      actions: write # download the builds of ci and the last deployment, and delete older ones
+      contents: read # check out site/publish.py
+      pages: write # deploy
+      id-token: write # deploy
+      pull-requests: write # comment the link
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+
+    steps:
+      # The script of the default branch, never that of a pull request.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: site/publish.py
+          sparse-checkout-cone-mode: false
+
+      # The files of the last deployment: the newest artifact `site-pages` of a run of this
+      # workflow on an event that only the repository controls. Any other run, such as one of a
+      # pull request that changes its own workflows, can upload an artifact of that name too.
+      - name: download the published site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          pages="$RUNNER_TEMP/pages"
+          mkdir -p "$pages"
+          gh api "repos/$REPO/actions/artifacts?name=site-pages&per_page=100" --paginate \
+            --jq '.artifacts[] | select(.expired | not) | "\(.created_at) \(.id) \(.workflow_run.id)"' \
+            | sort -r > "$RUNNER_TEMP/artifacts"
+          while read -r _ id run; do
+            origin=$(gh api "repos/$REPO/actions/runs/$run" \
+              --jq '[.path, .event, .head_repository.full_name] | join(" ")')
+            case "$origin" in
+              ".github/workflows/site.yml workflow_run $REPO" | \
+              ".github/workflows/site.yml workflow_dispatch $REPO") ;;
+              *) echo "Skipping artifact $id of run $run: $origin."; continue ;;
+            esac
+            gh api "repos/$REPO/actions/artifacts/$id/zip" > "$RUNNER_TEMP/previous.zip"
+            unzip -q "$RUNNER_TEMP/previous.zip" -d "$RUNNER_TEMP/previous"
+            tar -xf "$RUNNER_TEMP/previous/artifact.tar" -C "$pages"
+            echo "Starting from the deployment of run $run."
+            exit 0
+          done < "$RUNNER_TEMP/artifacts"
+          echo "No previous deployment: starting from an empty site."
+
+      # The branches first, since a preview compares its pages with those of its base.
+      - name: update the site
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ needs.plan.outputs.pr }}
+          RUN: ${{ needs.plan.outputs.run }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          BASE: ${{ needs.plan.outputs.base }}
+        run: |
+          set -euo pipefail
+          pages="$RUNNER_TEMP/pages"
+          # The commit of a version that the site holds, or nothing.
+          published() {
+            if [ -f "$pages/versions.json" ]; then
+              jq -r --arg id "$1" '.[] | select(.id == $id) | .sha' "$pages/versions.json"
+            fi
+          }
+          # The build of one run of ci, in a fresh directory.
+          fetch() {
+            rm -rf "$RUNNER_TEMP/site"
+            gh run download "$1" -R "$REPO" -n site -D "$RUNNER_TEMP/site"
+          }
+
+          # Each branch at its last passing push, while CI keeps its build.
+          for branch in master pq; do
+            last=$(gh run list -R "$REPO" --workflow ci.yml --branch "$branch" --event push \
+              --status success --limit 1 --json databaseId,headSha \
+              --jq '.[0] | select(. != null) | "\(.databaseId) \(.headSha)"')
+            [ -n "$last" ] || continue
+            run=${last%% *}
+            sha=${last#* }
+            [ "$(published "$branch")" != "$sha" ] || continue
+            if fetch "$run"; then
+              python3 site/publish.py publish "$pages" "$RUNNER_TEMP/site" --event push \
+                --branch "$branch"
+            else
+              echo "The build of $branch at $sha has expired."
+            fi
+          done
+
+          # The preview of this run, from the passing run of ci on the chosen commit.
+          if [ -n "$PR" ]; then
+            case "$PR$RUN" in
+              *[!0-9]*) echo "Not a pull request and a run: $PR, $RUN." >&2; exit 1 ;;
+            esac
+            actual=$(gh api "repos/$REPO/actions/runs/$RUN" \
+              --jq '[.path, .conclusion, .head_sha] | join(" ")')
+            if [ "$actual" != ".github/workflows/ci.yml success $SHA" ]; then
+              echo "Run $RUN is not a passing run of ci on $SHA: $actual." >&2
+              exit 1
+            fi
+            title=$(gh pr view "$PR" -R "$REPO" --json title --jq .title)
+            fetch "$RUN"
+            python3 site/publish.py publish "$pages" "$RUNNER_TEMP/site" --event pull_request \
+              --pr "$PR" --base-ref "$BASE" --title="$title"
+          fi
+
+          # The previews of closed pull requests.
+          if [ -f "$pages/versions.json" ]; then
+            jq -r '.[] | select(.kind == "pr") | .id | ltrimstr("pr-")' "$pages/versions.json" \
+              > "$RUNNER_TEMP/previews"
+            while read -r number; do
+              state=$(gh pr view "$number" -R "$REPO" --json state --jq .state)
+              if [ "$state" != OPEN ]; then
+                python3 site/publish.py remove "$pages" "pr-$number"
+                echo "Removed the preview of pull request $number, which is $state."
+              fi
+            done < "$RUNNER_TEMP/previews"
+          fi
+
+          # A site without master would replace the live one with less.
+          if [ -z "$(published master)" ]; then
+            echo "No build of master to publish, so the live site stays as it is."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "The published site takes $(du -sh "$pages" | cut -f1)." >> "$GITHUB_STEP_SUMMARY"
+
+      # The artifact is also the starting point of the next run, so it lives long.
+      - name: upload the site
+        if: steps.update.outputs.skip != 'true'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          name: site-pages
+          path: ${{ runner.temp }}/pages
+          retention-days: 90
+
+      - name: deploy
+        id: deploy
+        if: steps.update.outputs.skip != 'true'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: site-pages
+
+      # The artifact of this run supersedes the older ones, which only take storage.
+      - name: delete older deployments
+        if: steps.update.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/artifacts?name=site-pages&per_page=100" --paginate \
+            --jq ".artifacts[] | select(.workflow_run.id != $RUN) | .id" > "$RUNNER_TEMP/older"
+          while read -r id; do
+            gh api -X DELETE "repos/$REPO/actions/artifacts/$id" > /dev/null || true
+          done < "$RUNNER_TEMP/older"
+
+      # One comment per pull request, which each publication updates.
+      - name: comment the link
+        if: steps.update.outputs.skip != 'true' && needs.plan.outputs.pr != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ needs.plan.outputs.pr }}
+          URL: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          body="<!-- site-preview -->
+          The site of this pull request: ${URL}pr/${PR}/
+
+          It shows the pages that this pull request changes, and its statement changes: ${URL}pr/${PR}/changes/"
+          gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[]
+            | select(.user.login == "github-actions[bot]")
+            | select(.body | startswith("<!-- site-preview -->")) | .id' > "$RUNNER_TEMP/ours"
+          id=$(sed -n 1p "$RUNNER_TEMP/ours")
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api "repos/$REPO/issues/$PR/comments" -f body="$body" > /dev/null
+          fi

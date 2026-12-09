@@ -450,13 +450,10 @@ theorem le_gasLeft_of_payCall {kind : CallKind} {call : CallOperands}
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork StateGasMeter}
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     extraGas ≤ GasMeter.gasLeft evm.gas := by
-  rw [payCall_eq] at h
-  split at h
-  · obtain ⟨_, h1, -⟩ := Base.bind_ok_iff.mp h
-    have := le_gasLeft_of_chargeGas charge_le_gasLeft_stateGas h1
+  rcases payCall_steps h with ⟨-, _, _, h1, -⟩ | ⟨-, h1, -⟩
+  · have := le_gasLeft_of_chargeGas charge_le_gasLeft_stateGas h1
     omega
-  · obtain ⟨_, h1, -⟩ := Base.bind_ok_iff.mp h
-    have := le_gasLeft_of_chargeGas charge_le_gasLeft_stateGas h1
+  · have := le_gasLeft_of_chargeGas charge_le_gasLeft_stateGas h1
     unfold messageCallGas messageCallGasUsing at this
     dsimp only at this
     omega
