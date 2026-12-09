@@ -49,17 +49,21 @@ instance : SszType Withdrawal :=
     (fun w => (w.index, w.validatorIndex, w.address, w.amount))
     (fun (index, validatorIndex, address, amount) => ⟨index, validatorIndex, address, amount⟩)
 
-/-- From Bellatrix: a transaction of the execution layer, as opaque bytes. -/
+/-- From Bellatrix: a transaction of the execution layer, as opaque bytes.
+
+From Gloas its length has no limit in its type. -/
 abbrev Transaction (preset : Preset) (fork : Fork) :=
-  ForkList .glamsterdam fork UInt8 preset.MAX_BYTES_PER_TRANSACTION.toNat
+  ForkList .glamsterdam fork UInt8 preset.MAX_BYTES_PER_TRANSACTION.toNat none
 
 /-- From Bellatrix: the transactions of an execution block, in their order. -/
 abbrev Transactions (preset : Preset) (fork : Fork) :=
   ForkList .glamsterdam fork (Transaction preset fork) preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat
+    (some preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat)
 
 /-- From Capella: the withdrawals of an execution block, in their order. -/
 abbrev Withdrawals (preset : Preset) (fork : Fork) :=
   ForkList .glamsterdam fork Withdrawal preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat
+    (some preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
 
 /-- From Gloas: the block access list of an execution block, as opaque bytes.
 

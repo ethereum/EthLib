@@ -44,26 +44,21 @@ def SignsAttestationAt (config : Config) (checks : SignatureChecks)
 private theorem sortedSet_singleton (index : ValidatorIndex) : sortedSet [index] = [index] := by
   simp [sortedSet, keepNew]
 
-/-- An indexed attestation of one validator, signed by its key, is valid.
-
-From Gloas the limit of attesters must be at least one. -/
+/-- An indexed attestation of one validator, signed by its key, is valid. -/
 private theorem isValidIndexedAttestation_single {config : Config} {checks : SignatureChecks}
     {state : BeaconState preset fork} {attestation : IndexedAttestation preset fork}
     {index : ValidatorIndex} {validator : Validator}
     (single : attestation.attestingIndices.data.toList = [index])
-    (bounded : .glamsterdam ≤ fork → 1 ≤ maxAttesters preset fork)
     (found : getValidator state index = .ok validator)
     (signs : SignsAttestationAt config checks state validator.pubkey attestation.data
       attestation.signature) :
     isValidIndexedAttestation config checks state attestation = .ok true := by
   obtain ⟨domain, root, domained, rooted, verifies⟩ := signs
-  have passes : ¬ ([index] = [] ∨ [index] ≠ sortedSet [index] ∨
-      (.glamsterdam ≤ fork ∧ maxAttesters preset fork < [index].length)) := by
+  have passes : ¬ ([index] = [] ∨ [index] ≠ sortedSet [index]) := by
     rw [sortedSet_singleton]
-    rintro (empty | unsorted | ⟨gloas, over⟩)
+    rintro (empty | unsorted)
     · exact List.cons_ne_nil _ _ empty
     · exact unsorted rfl
-    · exact Nat.not_lt_of_ge (bounded gloas) over
   simp only [isValidIndexedAttestation, single]
   rw [ite_eq_right passes]
   -- The key of the one index, the domain and the signing root all read as the signature needs.
@@ -105,13 +100,11 @@ theorem processAttesterSlashing_eq_slashValidator_of_single {config : Config}
       slashing.attestation1.data slashing.attestation1.signature)
     -- The second signature verifies in the same way, at the target epoch of its own data.
     (signedSecond : SignsAttestationAt config checks state validator.pubkey
-      slashing.attestation2.data slashing.attestation2.signature)
-    -- From Gloas, the limit of attesters of an indexed attestation is at least one.
-    (bounded : .glamsterdam ≤ fork → 1 ≤ maxAttesters preset fork) :
+      slashing.attestation2.data slashing.attestation2.signature) :
     processAttesterSlashing config checks state slashing =
       liftAccessor (slashValidator config state index) := by
-  have valid1 := isValidIndexedAttestation_single first bounded found signedFirst
-  have valid2 := isValidIndexedAttestation_single second bounded found signedSecond
+  have valid1 := isValidIndexedAttestation_single first found signedFirst
+  have valid2 := isValidIndexedAttestation_single second found signedSecond
   -- The validators in both attestations are the one index.
   have indices : slashingIndices slashing = [index] := by
     simp [slashingIndices, first, second, sortedSet_singleton]

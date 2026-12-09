@@ -50,11 +50,11 @@ def emptyBody (before : fork < .altair) : BeaconBlockBody preset fork where
   randaoReveal := Vector.replicate 96 0
   eth1Data := fun _ => ⟨Vector.replicate 32 0, 0, Vector.replicate 32 0⟩
   graffiti := Vector.replicate 32 0
-  proposerSlashings := ⟨#[], fun _ => by simp⟩
-  attesterSlashings := ⟨#[], fun _ => by simp⟩
-  attestations := ⟨#[], fun _ => by simp⟩
-  deposits := fun _ => ⟨#[], fun _ => by simp⟩
-  voluntaryExits := ⟨#[], fun _ => by simp⟩
+  proposerSlashings := ⟨#[], withinBound_zero _⟩
+  attesterSlashings := ⟨#[], withinBound_zero _⟩
+  attestations := ⟨#[], withinBound_zero _⟩
+  deposits := fun _ => ⟨#[], withinBound_zero _⟩
+  voluntaryExits := ⟨#[], withinBound_zero _⟩
   syncAggregate := fun since => (not_since_of_before_altair before (by decide) since).elim
   executionPayload := fun during =>
     (not_since_of_before_altair before (by decide) during.1).elim
@@ -94,8 +94,8 @@ def emptyGenesisState (config : Config) (before : fork < .altair) (genesisTime :
   eth1Data := fun _ => ⟨Vector.replicate 32 0, depositCount, eth1BlockHash⟩
   eth1DataVotes := fun _ => ⟨#[], by simp⟩
   eth1DepositIndex := fun _ => 0
-  validators := .ofData #[] fun _ => by simp
-  balances := ⟨#[], fun _ => by simp⟩
+  validators := .ofData #[] (withinBound_zero _)
+  balances := ⟨#[], withinBound_zero _⟩
   randaoMixes := .ofVector (Vector.replicate _ eth1BlockHash)
   slashings := .ofVector (Vector.replicate _ 0)
   previousEpochAttestations := fun _ => ⟨#[], by simp⟩

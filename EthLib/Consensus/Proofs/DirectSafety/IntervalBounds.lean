@@ -158,7 +158,7 @@ private theorem registry_operations_bound {fork : Fork} {s t : BeaconState prese
     split at requests
     · exact (sameSizes_processExecutionRequests requests).1
     · cases requests; rfl
-  have cap := (body.deposits (Nat.lt_trans early (by decide))).bound early
+  have cap := (body.deposits (Nat.lt_trans early (by decide))).size_le early
   simp only [Array.length_toList] at sd
   omega
 
@@ -4729,7 +4729,7 @@ theorem intervalGain_active_key {fork : Fork} (s : BeaconState preset fork)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
     v.pubkey ∈ activeKeys s ↔ isActiveValidator v (getCurrentEpoch s) = true :=
   activeKey_iff_of_indexable s
-    (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) unique i v found
+    (BeaconState.RegistryWithinLimit.indexable (s.validators.size_le early)) unique i v found
 
 private theorem intervalGain_reference_at {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)

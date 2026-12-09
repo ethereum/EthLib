@@ -1282,7 +1282,7 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
       (block.body.syncAggregate altair) = .ok t := processed ▸ run.syncedOk altair
   simp only [processOperations, gloas, ↓reduceDIte, processOperationsGloas, bind_ok_iff,
     ← Array.foldlM_toList] at operationsOk
-  obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, proposed, proposedOk, attestedSlashes,
+  obtain ⟨proposed, proposedOk, attestedSlashes,
     attestedSlashesOk, attested, attestedOk, exited, exitedOk, changed, changedOk,
     payloadOk⟩ := operationsOk
   -- The payload of the parent records a limit for each consolidation request it carries.
@@ -5134,7 +5134,7 @@ private theorem funding_epoch_early {fork : Fork} {s : BeaconState preset fork}
     all_goals simp [EpochStage.prefixStages] at member
   exact funding_no_deposit_credit
     (epochBalanceReplay_bounded matched (BeaconState.RegistryWithinLimit.indexable
-      (s.validators.bound (Nat.lt_trans early (by decide)))) ok) noDeposits
+      (s.validators.size_le (Nat.lt_trans early (by decide)))) ok) noDeposits
 
 /-- The stages before the payments, and the events of their replay.
 

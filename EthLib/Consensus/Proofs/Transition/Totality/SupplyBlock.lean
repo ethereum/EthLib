@@ -1166,9 +1166,7 @@ theorem flagSumOf_foldlM_addAttesterFlags {s : BeaconState preset fork} {total :
     have inner := flagValue_foldlM_addFlagReward reads loop
     simp only at before inner ⊢
     have moved := flagSumOf_step (base := base) (p := current)
-      (q := ⟨current.data.set index.toNat flags inside, by
-        intro early
-        simpa using current.bound early⟩)
+      (q := ⟨current.data.set index.toNat flags inside, by simpa using current.bound⟩)
       below (Array.getElem?_eq_getElem inside) (by simp)
       (fun j apart => by simp [Ne.symm apart]) inner
     omega
@@ -2196,7 +2194,8 @@ private theorem slashed_requestsStart {input last changed : BeaconState preset f
       changesOk⟩ := reached
     obtain ⟨run, rfl⟩ := processOperations_steps_of_gloas gloas computed
     -- From Gloas the block holds no deposit, so the requests start after the changes.
-    rw [Array.toList_eq_nil_iff.mpr (Array.size_eq_zero_iff.mp (run.noDeposit before))]
+    rw [Array.toList_eq_nil_iff.mpr
+      (Array.size_eq_zero_iff.mp (Deposits.size_of_gloas gloas (body.deposits before)))]
       at depositedOk
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at depositedOk
     subst depositedOk

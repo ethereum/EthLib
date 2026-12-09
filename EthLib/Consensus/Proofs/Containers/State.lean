@@ -147,7 +147,7 @@ theorem BeaconState.fieldPlace_removed_hegota :
 /-- Before Gloas, the registry holds at most the number of validators that the preset allows. -/
 theorem BeaconState.registryWithinLimit_of_lt (before : fork < .glamsterdam)
     (state : BeaconState preset fork) : state.RegistryWithinLimit :=
-  state.validators.bound before
+  state.validators.size_le before
 
 instance : NeZero JUSTIFICATION_BITS_LENGTH.toNat := ⟨by decide⟩
 

@@ -891,7 +891,9 @@ theorem partialCountsOutcome_ne_ignore {reason : String} :
 
 /-- An empty partial sidecar: no bit, no cell, no proof and no header. -/
 def emptyPartialSidecar : PartialDataColumnSidecar preset fork :=
-  ⟨⟨#[], by simp⟩, ⟨#[], by simp⟩, ⟨#[], by simp⟩, fun _ => ⟨#[], by simp⟩⟩
+  ⟨⟨#[], Serialization.Ssz.withinBound_zero _⟩, ⟨#[], Serialization.Ssz.withinBound_zero _⟩,
+    ⟨#[], Serialization.Ssz.withinBound_zero _⟩,
+    fun _ => ⟨#[], by simp⟩⟩
 
 /-- An empty partial sidecar is rejected as empty, so that reason can occur. -/
 theorem partialCountsOutcome_emptyPartialSidecar :
@@ -913,7 +915,8 @@ theorem partialCountsOutcome_header_only (before : fork < .glamsterdam) :
 theorem partialCountsOutcome_bit_without_cell :
     partialCountsOutcome
         { (emptyPartialSidecar : PartialDataColumnSidecar Preset.minimal fork) with
-          cellsPresentBitmap := ⟨#[true], fun _ => by decide⟩ } =
+          cellsPresentBitmap :=
+            ⟨#[true], Serialization.Ssz.withinBound_forkLimit_same (by decide)⟩ } =
       .reject "number of cells does not match number of set bits" :=
   partialCountsOutcome_eq_cells.mpr (by simp [emptyPartialSidecar])
 

@@ -1301,7 +1301,7 @@ private theorem balanceDrift_upgrade_active {s : ForkedBeaconState preset}
         exact (ih (fun k member => different k (List.mem_cons_of_mem j member)) rest).trans
           (reset (different j List.mem_cons_self) first)
     have excluded := balanceDrift_preActivation_excludes
-      (BeaconState.RegistryWithinLimit.indexable (state.validators.bound (by decide))) i v found
+      (BeaconState.RegistryWithinLimit.indexable (state.validators.size_le (by decide))) i v found
       activated
     have one := pass _ (by exact excluded) queued
     have second := foldlM_ok_invariant

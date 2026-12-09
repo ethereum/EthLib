@@ -169,7 +169,7 @@ theorem processAttestation_checks {attestation : Attestation preset fork}
   split at computed
   · exact absurd ‹_› (Nat.not_le_of_lt before)
   have countOk := getCommitteeCountPerSlotChecked_of_within
-    (state.validators.bound (Nat.lt_trans before (by decide))) attestation.data.target.epoch
+    (state.validators.size_le (Nat.lt_trans before (by decide))) attestation.data.target.epoch
   dsimp only at computed
   rw [countOk] at computed
   simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
@@ -207,7 +207,7 @@ theorem processAttestation_records {attestation : Attestation preset fork}
   split at computed
   · exact absurd ‹_› (Nat.not_le_of_lt before)
   have countOk := getCommitteeCountPerSlotChecked_of_within
-    (state.validators.bound (Nat.lt_trans before (by decide))) attestation.data.target.epoch
+    (state.validators.size_le (Nat.lt_trans before (by decide))) attestation.data.target.epoch
   dsimp only at computed
   rw [countOk] at computed
   simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, pure, Except.pure,
@@ -1007,7 +1007,8 @@ theorem applyDeposit_known {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32
 
 /-- A set or an append adds one entry exactly when the index is the size of the list. -/
 theorem setOrAppendList_size {switch : Base.Fork} {α : Type} {limit : Nat}
-    {list list' : ForkList switch fork α limit} {index : UInt64} {value : α}
+    {progressive : Option Nat} {list list' : ForkList switch fork α limit progressive}
+    {index : UInt64} {value : α}
     (computed : setOrAppendList list index value = .ok list') :
     list'.data.size = if index.toNat = list.data.size then list.data.size + 1
       else list.data.size := by
@@ -1027,7 +1028,8 @@ theorem setOrAppendList_size {switch : Base.Fork} {α : Type} {limit : Nat}
 
 /-- A set or an append puts the value at the index, and keeps every other entry. -/
 theorem setOrAppendList_getElem? {switch : Base.Fork} {α : Type} {limit : Nat}
-    {list list' : ForkList switch fork α limit} {index : UInt64} {value : α}
+    {progressive : Option Nat} {list list' : ForkList switch fork α limit progressive}
+    {index : UInt64} {value : α}
     (computed : setOrAppendList list index value = .ok list') (i : Nat) :
     list'.data[i]? = if i = index.toNat then some value else list.data[i]? := by
   unfold setOrAppendList at computed
@@ -1045,7 +1047,8 @@ theorem setOrAppendList_getElem? {switch : Base.Fork} {α : Type} {limit : Nat}
 
 /-- A set or an append on a rooted list adds one entry exactly when the index is its size. -/
 theorem setOrAppendRooted_size {switch : Base.Fork} {α : Type} [SszType α] {limit : Nat}
-    {list list' : RootedForkList switch fork α limit} {index : UInt64} {value : α}
+    {progressive : Option Nat} {list list' : RootedForkList switch fork α limit progressive}
+    {index : UInt64} {value : α}
     (computed : setOrAppendRooted list index value = .ok list') :
     list'.data.size = if index.toNat = list.data.size then list.data.size + 1
       else list.data.size := by
@@ -1064,17 +1067,20 @@ theorem setOrAppendRooted_size {switch : Base.Fork} {α : Type} [SszType α] {li
 
 /-- A set or an append on a rooted list has the outcome of the plain one, on the elements. -/
 theorem setOrAppendRooted_toForkList {switch : Base.Fork} {α : Type} [SszType α] {limit : Nat}
-    (list : RootedForkList switch fork α limit) (index : UInt64) (value : α) :
+    {progressive : Option Nat} (list : RootedForkList switch fork α limit progressive)
+    (index : UInt64) (value : α) :
     RootedForkList.toForkList <$> setOrAppendRooted list index value
       = setOrAppendList list.toForkList index value := by
   unfold setOrAppendRooted setOrAppendList appendWithinLimit
   by_cases atEnd : index.toNat = list.data.size
   · have atEnd' : index.toNat = list.toForkList.data.size := atEnd
-    by_cases fits : fork < switch → list.data.size + 1 ≤ limit
-    · have fits' : fork < switch → list.toForkList.data.size + 1 ≤ limit := fits
+    by_cases fits : withinBound (forkLimit switch fork limit progressive) (list.data.size + 1)
+    · have fits' : withinBound (forkLimit switch fork limit progressive)
+          (list.toForkList.data.size + 1) := fits
       rw [ite_eq_left atEnd, ite_eq_left atEnd', dite_eq_left fits, dite_eq_left fits']
       rfl
-    · have fits' : ¬(fork < switch → list.toForkList.data.size + 1 ≤ limit) := fits
+    · have fits' : ¬withinBound (forkLimit switch fork limit progressive)
+          (list.toForkList.data.size + 1) := fits
       rw [ite_eq_left atEnd, ite_eq_left atEnd', dite_eq_right fits, dite_eq_right fits']
       rfl
   · by_cases inside : index.toNat < list.data.size
@@ -1083,7 +1089,8 @@ theorem setOrAppendRooted_toForkList {switch : Base.Fork} {α : Type} [SszType �
 
 /-- A set or an append on a rooted list puts the value at the index, and keeps the rest. -/
 theorem setOrAppendRooted_getElem? {switch : Base.Fork} {α : Type} [SszType α] {limit : Nat}
-    {list list' : RootedForkList switch fork α limit} {index : UInt64} {value : α}
+    {progressive : Option Nat} {list list' : RootedForkList switch fork α limit progressive}
+    {index : UInt64} {value : α}
     (computed : setOrAppendRooted list index value = .ok list') (i : Nat) :
     list'.data[i]? = if i = index.toNat then some value else list.data[i]? := by
   have plain := setOrAppendRooted_toForkList list index value
@@ -1945,25 +1952,6 @@ structure OperationsGloasRun (config : Config) (checks : SignatureChecks)
   changed : BeaconState preset fork
   /-- The state after the payload attestations. -/
   payloadAttested : BeaconState preset fork
-  /-- Before Heze the block holds no deposit. -/
-  noDeposit : ∀ before : fork < .hegota, (body.deposits before).data.size = 0
-  /-- The block holds at most the limit of proposer slashings. -/
-  proposerSlashingsBounded :
-    body.proposerSlashings.data.size ≤ preset.MAX_PROPOSER_SLASHINGS.toNat
-  /-- The block holds at most the limit of attester slashings. -/
-  attesterSlashingsBounded :
-    body.attesterSlashings.data.size ≤ preset.MAX_ATTESTER_SLASHINGS_ELECTRA.toNat
-  /-- The block holds at most the limit of attestations. -/
-  attestationsBounded : body.attestations.data.size ≤ preset.MAX_ATTESTATIONS_ELECTRA.toNat
-  /-- The block holds at most the limit of voluntary exits. -/
-  voluntaryExitsBounded : body.voluntaryExits.data.size ≤ preset.MAX_VOLUNTARY_EXITS.toNat
-  /-- The block holds at most the limit of changes of BLS credentials. -/
-  blsToExecutionChangesBounded :
-    (body.blsToExecutionChanges (Nat.le_trans (by decide) gloas)).data.size ≤
-      preset.MAX_BLS_TO_EXECUTION_CHANGES.toNat
-  /-- The block holds at most the limit of payload attestations. -/
-  payloadAttestationsBounded :
-    (body.payloadAttestations gloas).data.size ≤ preset.MAX_PAYLOAD_ATTESTATIONS.toNat
   /-- The proposer slashings run in order. -/
   proposerSlashedOk : body.proposerSlashings.data.toList.foldlM
     (processProposerSlashing config checks) state = .ok proposerSlashed
@@ -2002,7 +1990,7 @@ theorem OperationsGloasRun.result_eq_changed {body : BeaconBlockBody preset fork
     (fun one two => two.trans one) (fun _ _ _ ok => processPayloadAttestation_eq ok)
     run.payloadAttestedOk
 
-/-- From Gloas, a successful computation of the operations passes each check and runs each list.
+/-- From Gloas, a successful computation of the operations runs each list.
 
 Its result is the state that the operations return. -/
 theorem processOperationsGloas_steps {body : BeaconBlockBody preset fork}
@@ -2010,16 +1998,11 @@ theorem processOperationsGloas_steps {body : BeaconBlockBody preset fork}
     (computed : processOperationsGloas config checks state body gloas parentSlot = .ok after) :
     ∃ run : OperationsGloasRun config checks state body gloas parentSlot, after = run.result := by
   unfold processOperationsGloas at computed
-  simp only [bind_ok_iff, checkCount, ensure_ok_iff, ← Array.foldlM_toList] at computed
-  obtain ⟨_, deposits, _, proposers, _, attesters, _, attestations, _, exits, _, changes, _,
-    payloads, proposerSlashed, proposerSlashedOk, attesterSlashed, attesterSlashedOk, attested,
+  simp only [bind_ok_iff, ← Array.foldlM_toList] at computed
+  obtain ⟨proposerSlashed, proposerSlashedOk, attesterSlashed, attesterSlashedOk, attested,
     attestedOk, exited, exitedOk, changed, changedOk, paid⟩ := computed
-  refine ⟨⟨proposerSlashed, attesterSlashed, attested, exited, changed, after, fun before => ?_,
-    proposers, attesters, attestations, exits, changes, payloads, proposerSlashedOk,
+  exact ⟨⟨proposerSlashed, attesterSlashed, attested, exited, changed, after, proposerSlashedOk,
     attesterSlashedOk, attestedOk, exitedOk, changedOk, paid⟩, rfl⟩
-  -- Before Heze the check of the deposits runs, and it passes.
-  simp only [before, ↓reduceDIte, ensure_ok_iff] at deposits
-  exact deposits
 
 /-- From Gloas: given a run, the operations of a block succeed and return its result. -/
 theorem processOperationsGloas_eq_result {body : BeaconBlockBody preset fork}
@@ -2027,19 +2010,14 @@ theorem processOperationsGloas_eq_result {body : BeaconBlockBody preset fork}
     (run : OperationsGloasRun config checks state body gloas parentSlot) :
     processOperationsGloas config checks state body gloas parentSlot = .ok run.result := by
   unfold processOperationsGloas
-  -- Before Heze the block holds no deposit, and from Heze no check of the deposits runs.
-  split <;>
-  -- Each check of a limit passes, and each fold reads its state from the run.
-  simp only [run.noDeposit, ensure, checkCount, run.proposerSlashingsBounded,
-    run.attesterSlashingsBounded, run.attestationsBounded, run.voluntaryExitsBounded,
-    run.blsToExecutionChangesBounded, run.payloadAttestationsBounded, ← Array.foldlM_toList,
-    run.proposerSlashedOk, run.attesterSlashedOk, run.attestedOk, run.exitedOk, run.changedOk,
-    ↓reduceIte, pure, Except.pure, bind, Except.bind] <;>
+  -- Each fold reads its state from the run.
+  simp only [← Array.foldlM_toList, run.proposerSlashedOk, run.attesterSlashedOk, run.attestedOk,
+    run.exitedOk, run.changedOk, bind, Except.bind]
   exact run.payloadAttestedOk
 
 /-- From Gloas, a successful step of the operations of a block is a run of the operations of Gloas.
 
-It passes each check, runs each list in order, and returns the result of the run. -/
+It runs each list in order, and returns the result of the run. -/
 theorem processOperations_steps_of_gloas (gloas : .glamsterdam ≤ fork)
     {body : BeaconBlockBody preset fork}
     (computed : processOperations config checks state body parentSlot = .ok after) :
@@ -2054,8 +2032,7 @@ theorem processOperations_no_deposit (fulu : .fusaka ≤ fork) {body : BeaconBlo
     ∀ before : fork < .hegota, (body.deposits before).data.size = 0 := by
   intro before
   by_cases gloas : .glamsterdam ≤ fork
-  · obtain ⟨run, -⟩ := processOperations_steps_of_gloas gloas computed
-    exact run.noDeposit before
+  · exact Deposits.size_of_gloas gloas (body.deposits before)
   unfold processOperations at computed
   simp only [gloas, ↓reduceDIte, bind_ok_iff, ensure_ok_iff] at computed
   rw [expectedDepositCount_of_fusaka fulu] at computed

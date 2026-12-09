@@ -121,7 +121,7 @@ private theorem addAttesterFlags_exists_ok {total base : Gwei} {earned : List UI
     based (List.finRange PARTICIPATION_FLAG_WEIGHTS.length) participation.data[index.toNat]
     numerator (by omega)
   refine ⟨⟨participation.data.set index.toNat flags inside,
-    fun before => by simpa using participation.bound before⟩, numerator', ?_, by simp, by omega⟩
+    by simpa using participation.bound⟩, numerator', ?_, by simp, by omega⟩
   simp only [addAttesterFlags, inside, ↓reduceDIte, bind, Except.bind, pure, Except.pure]
   rw [folded]
 

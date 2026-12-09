@@ -34,34 +34,36 @@ namespace EthLib.Consensus
 
 open Base Cryptography.Bls Serialization.Ssz
 
-/-- The registry of validators, with its Merkle tree before Gloas. -/
+/-- The registry of validators, with its Merkle tree before Gloas.
+
+From Gloas, this list and every other list of the state have no limit in their type. -/
 abbrev Validators (preset : Preset) (fork : Fork) :=
-  RootedForkList .glamsterdam fork Validator preset.VALIDATOR_REGISTRY_LIMIT.toNat
+  RootedForkList .glamsterdam fork Validator preset.VALIDATOR_REGISTRY_LIMIT.toNat none
 
 /-- The balance of each validator, in the order of the registry. -/
 abbrev Balances (preset : Preset) (fork : Fork) :=
-  ForkList .glamsterdam fork Gwei preset.VALIDATOR_REGISTRY_LIMIT.toNat
+  ForkList .glamsterdam fork Gwei preset.VALIDATOR_REGISTRY_LIMIT.toNat none
 
 /-- From Altair: the participation flags of each validator for one epoch. -/
 abbrev EpochParticipation (preset : Preset) (fork : Fork) :=
-  ForkList .glamsterdam fork ParticipationFlags preset.VALIDATOR_REGISTRY_LIMIT.toNat
+  ForkList .glamsterdam fork ParticipationFlags preset.VALIDATOR_REGISTRY_LIMIT.toNat none
 
 /-- From Altair: the inactivity score of each validator. -/
 abbrev InactivityScores (preset : Preset) (fork : Fork) :=
-  ForkList .glamsterdam fork UInt64 preset.VALIDATOR_REGISTRY_LIMIT.toNat
+  ForkList .glamsterdam fork UInt64 preset.VALIDATOR_REGISTRY_LIMIT.toNat none
 
 /-- From Electra: the deposits waiting for the churn. -/
 abbrev PendingDeposits (preset : Preset) (fork : Fork) :=
-  ForkList .glamsterdam fork PendingDeposit preset.PENDING_DEPOSITS_LIMIT.toNat
+  ForkList .glamsterdam fork PendingDeposit preset.PENDING_DEPOSITS_LIMIT.toNat none
 
 /-- From Electra: the partial withdrawals waiting to be paid. -/
 abbrev PendingPartialWithdrawals (preset : Preset) (fork : Fork) :=
   ForkList .glamsterdam fork PendingPartialWithdrawal
-    preset.PENDING_PARTIAL_WITHDRAWALS_LIMIT.toNat
+    preset.PENDING_PARTIAL_WITHDRAWALS_LIMIT.toNat none
 
 /-- From Electra: the consolidations waiting for their source to be withdrawable. -/
 abbrev PendingConsolidations (preset : Preset) (fork : Fork) :=
-  ForkList .glamsterdam fork PendingConsolidation preset.PENDING_CONSOLIDATIONS_LIMIT.toNat
+  ForkList .glamsterdam fork PendingConsolidation preset.PENDING_CONSOLIDATIONS_LIMIT.toNat none
 
 /-- The state of the beacon chain after a slot.
 

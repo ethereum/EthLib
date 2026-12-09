@@ -32,15 +32,12 @@ theorem sizeLimit_of_lt_gloas (early : ¬ .glamsterdam ≤ fork) :
   have notHeze : ¬ .hegota ≤ fork := fun heze => early (Nat.le_trans (by decide) heze)
   cases topic <;> simp [GossipTopic.sizeLimit.eq_def, early, notHeze]
 
-/-- Only the topics of five kinds of message have a size limit.
+/-- Only the topics of two kinds of message have a size limit.
 
-Aggregates, attester slashings, data column sidecars and bids have one from Gloas.
-
-Inclusion lists have one from Heze. -/
+Data column sidecars have one from Gloas, and inclusion lists from Heze. -/
 theorem sizeLimit_ne_none_iff :
     topic.sizeLimit preset config fork ≠ none ↔
-      .glamsterdam ≤ fork ∧ (topic = .beaconAggregateAndProof ∨ topic = .attesterSlashing ∨
-        (∃ subnet, topic = .dataColumnSidecar subnet) ∨ topic = .executionPayloadBid) ∨
+      .glamsterdam ≤ fork ∧ (∃ subnet, topic = .dataColumnSidecar subnet) ∨
         .hegota ≤ fork ∧ topic = .inclusionList := by
   cases topic <;> by_cases gloas : .glamsterdam ≤ fork <;> by_cases heze : .hegota ≤ fork <;>
     simp [GossipTopic.sizeLimit.eq_def, gloas, heze]

@@ -646,18 +646,18 @@ def getAttestingIndices (state : BeaconState preset fork) (attestation : Attesta
 
 The indices keep their given order.
 
-Before Gloas a list of indices past its limit is an error, and from Gloas the list has no limit. -/
+A list of indices past its limit is an error. -/
 def indexedAttestationOf (attestation : Attestation preset fork) (indices : List ValidatorIndex) :
     Except AccessorError (IndexedAttestation preset fork) := do
-  -- The indices, the data and the signature, with the indices within the limit before Gloas.
-  if fits : fork < .glamsterdam → indices.length ≤ maxAttesters preset fork then
-    return ⟨⟨indices.toArray, fun before => by simpa using fits before⟩, attestation.data,
+  -- The indices, the data and the signature, with the indices within the limit.
+  if fits : indices.length ≤ maxAttesters preset fork then
+    return ⟨.ofSszList ⟨indices.toArray, by simpa using fits⟩, attestation.data,
       attestation.signature⟩
   else throw (.tooManyAttesters indices.length (maxAttesters preset fork))
 
 /-- An attestation with the sorted indices of its signers in place of its bits.
 
-Before Gloas the list of indices has a limit, and from Gloas it has none. -/
+The list of indices has a limit, which a list of signers of one slot stays within. -/
 def getIndexedAttestation (state : BeaconState preset fork)
     (attestation : Attestation preset fork) :
     Except AccessorError (IndexedAttestation preset fork) := do

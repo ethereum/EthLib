@@ -123,12 +123,6 @@ def applyParentExecutionPayload (config : Config) (checks : SignatureChecks)
     Except TransitionError (BeaconState preset fork) := do
   let parentBid := state.latestExecutionPayloadBid gloas
   let parentSlot := state.latestBlockHeader.slot
-  -- Each list of requests other than deposits holds at most its limit per payload.
-  checkCount requests.withdrawals.data.size preset.MAX_WITHDRAWAL_REQUESTS_PER_PAYLOAD
-  checkCount requests.consolidations.data.size preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD
-  checkCount (requests.builderDeposits gloas).data.size
-    preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD
-  checkCount (requests.builderExits gloas).data.size preset.MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD
   -- The payment of the builder is settled before the requests run.
   let state ← settleParentPayment state gloas
   -- Then the requests of the payload run.

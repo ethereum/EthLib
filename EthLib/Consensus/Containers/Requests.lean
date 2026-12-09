@@ -135,18 +135,22 @@ instance : SszType ConsolidationRequest :=
     (fun r => (r.sourceAddress, r.sourcePubkey, r.targetPubkey))
     (fun (sourceAddress, sourcePubkey, targetPubkey) => ⟨sourceAddress, sourcePubkey, targetPubkey⟩)
 
-/-- The deposit requests of one execution block. -/
+/-- The deposit requests of one execution block.
+
+From Gloas their count has no limit in its type. -/
 abbrev DepositRequests (preset : Preset) (fork : Fork) :=
-  ForkList .glamsterdam fork DepositRequest preset.MAX_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat
+  ForkList .glamsterdam fork DepositRequest preset.MAX_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat none
 
 /-- The withdrawal requests of one execution block. -/
 abbrev WithdrawalRequests (preset : Preset) (fork : Fork) :=
   ForkList .glamsterdam fork WithdrawalRequest preset.MAX_WITHDRAWAL_REQUESTS_PER_PAYLOAD.toNat
+    (some preset.MAX_WITHDRAWAL_REQUESTS_PER_PAYLOAD.toNat)
 
 /-- The consolidation requests of one execution block. -/
 abbrev ConsolidationRequests (preset : Preset) (fork : Fork) :=
   ForkList .glamsterdam fork ConsolidationRequest
     preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat
+    (some preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat)
 
 /-- The requests of one execution block, one list for each type. -/
 structure ExecutionRequests (preset : Preset) (fork : Fork) where
@@ -157,19 +161,19 @@ structure ExecutionRequests (preset : Preset) (fork : Fork) where
   /-- The consolidation requests. -/
   consolidations : ConsolidationRequests preset fork
   /-- From Gloas: the deposit requests of builders. -/
-  builderDeposits : Since .glamsterdam fork BuilderDepositRequests
+  builderDeposits : Since .glamsterdam fork (BuilderDepositRequests preset)
   /-- From Gloas: the exit requests of builders. -/
-  builderExits : Since .glamsterdam fork BuilderExitRequests
+  builderExits : Since .glamsterdam fork (BuilderExitRequests preset)
 
 namespace ExecutionRequests
 
 /-- The requests with every list empty. -/
 def empty (preset : Preset) (fork : Fork) : ExecutionRequests preset fork where
-  deposits := ⟨#[], fun _ => Nat.zero_le _⟩
-  withdrawals := ⟨#[], fun _ => Nat.zero_le _⟩
-  consolidations := ⟨#[], fun _ => Nat.zero_le _⟩
-  builderDeposits := fun _ => ⟨#[]⟩
-  builderExits := fun _ => ⟨#[]⟩
+  deposits := ⟨#[], withinBound_zero _⟩
+  withdrawals := ⟨#[], withinBound_zero _⟩
+  consolidations := ⟨#[], withinBound_zero _⟩
+  builderDeposits := fun _ => ⟨#[], Nat.zero_le _⟩
+  builderExits := fun _ => ⟨#[], Nat.zero_le _⟩
 
 /-- The names of the fields of the requests at a fork, in their order. -/
 def names (fork : Fork) : List String :=

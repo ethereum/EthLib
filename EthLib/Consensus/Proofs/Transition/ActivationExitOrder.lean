@@ -694,7 +694,7 @@ private theorem processRegistryUpdates
     processRegistryUpdates_ok_of_lt_electra (Nat.lt_of_not_le electra) ok
   have before : fork < .glamsterdam := Nat.lt_trans (Nat.lt_of_not_le electra) (by decide)
   have small : updated.validators.data.size < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt (updated.validators.bound before) (UInt64.toNat_lt _)
+    Nat.lt_of_le_of_lt (updated.validators.size_le before) (UInt64.toNat_lt _)
   refine (foldlM (fun _ _ _ ok => updateRegistryEntry ok) first).trans
     (foldActivateValidator
       (List.Nodup.sublist (List.take_sublist _ _) (activationQueue_nodup small))
@@ -790,7 +790,7 @@ private theorem upgradeNext {pre : ForkedBeaconState preset}
       (fun _ member _ found => by
         obtain ⟨w, read, far⟩ := preActivation_waiting
           (BeaconState.RegistryWithinLimit.indexable
-            (by exact Serialization.Ssz.RootedForkList.bound _ (by decide))) member
+            (by exact Serialization.Ssz.RootedForkList.size_le _ (by decide))) member
         simp only [getValidator, read, Except.ok.injEq] at found
         subst found
         exact far) queued

@@ -29,7 +29,7 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 /-- Before Gloas, the registry holds fewer than 2^64 validators. -/
 theorem BeaconState.validators_size_lt_of_lt_glamsterdam (before : fork < .glamsterdam)
     (state : BeaconState preset fork) : state.validators.data.size < 2 ^ 64 :=
-  Nat.lt_of_le_of_lt (state.validators.bound before) (UInt64.toNat_lt _)
+  Nat.lt_of_le_of_lt (state.validators.size_le before) (UInt64.toNat_lt _)
 
 /-- Two states agree on which positions of the registry are active, in each epoch up to a bound.
 
@@ -962,7 +962,7 @@ private theorem keeps_processRegistryUpdates (before : fork < .pectra)
     activated)
   -- The queue holds only validators whose activation epoch is still the far future.
   have queued := activationEpochAt_of_mem_activationQueue
-    (updated.validators.bound (Nat.lt_trans before (by decide))) (List.mem_of_mem_take member)
+    (updated.validators.size_le (Nat.lt_trans before (by decide))) (List.mem_of_mem_take member)
   simp only [activationEpochAt, found, Except.map] at queued
   exact .inl (Except.ok.inj queued)
 

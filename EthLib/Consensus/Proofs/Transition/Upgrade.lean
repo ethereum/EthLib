@@ -1253,7 +1253,7 @@ private theorem upgradeToElectra_banded {pre : BeaconState preset .dencun}
     have inside : position < middle.validators.data.size := by
       rw [← validators]
       exact (Array.getElem?_eq_some_iff.mp seen).1
-    have small := toNat_toUInt64_of_lt (middle.validators.bound (by decide)) inside
+    have small := toNat_toUInt64_of_lt (middle.validators.size_le (by decide)) inside
     obtain ⟨_, next, _, step, kept⟩ := steps position (by simpa using inside)
     rw [List.getElem_range] at step
     exact kept.2.2 position ((queueCompoundingExcess_bands step).2.2.2 small) validator balance

@@ -311,8 +311,8 @@ private theorem processParentExecutionPayload_honest (gloas : .glamsterdam ≤ f
   · unfold processParentExecutionPayload applyParentExecutionPayload processParentRequests
     simp only [full, ne_eq, not_true_eq_false, ↓reduceIte, honest.parentRequestsRoot gloas full,
       liftSsz, ensure, deposits, withdrawals, consolidations, builderDeposits, exits,
-      Array.foldlM_empty, checkCount, Array.size_empty, settledOk, liftAccessor, writeCircular,
-      sphr, ↓reduceDIte, Nat.zero_le, Except.mapError, bind, Except.bind, pure, Except.pure]
+      Array.foldlM_empty, Array.size_empty, settledOk, liftAccessor, writeCircular,
+      sphr, ↓reduceDIte, Except.mapError, bind, Except.bind, pure, Except.pure]
   · show keptOf settled = keptOf state
     rw [settledEq]
     rfl
@@ -774,7 +774,7 @@ They need these facts:
   It checks the withdrawals and the payload against the state, and asks the execution layer.
   It is an assumption because the execution layer builds the payload.
 - From Gloas the body must be sized, so that it has a root.
-  Its lists have no limit in their type, so the size is not automatic.
+  Some of its lists have no limit in their type, so the size is not automatic.
 - From Gloas the parent payload carries no request, a restriction of the model.
 - From Gloas the withdrawals must pass after the parent payload and the header, an assumption.
   A parent with no payload skips them, so the assumption holds then.

@@ -38,10 +38,10 @@ theorem isValidDepositSignature_exists_ok (config : Config) (checks : SignatureC
 
 /-- An entry added at the end of a list with room succeeds. -/
 private theorem setOrAppendList_exists_ok {switch : Base.Fork} {α : Type} {limit : Nat}
-    (list : ForkList switch fork α limit) {index : UInt64} (value : α)
+    (list : ForkList switch fork α limit none) {index : UInt64} (value : α)
     (atEnd : index.toNat = list.data.size) (room : list.data.size + 1 ≤ limit) :
     ∃ next, setOrAppendList list index value = .ok next := by
-  simp [setOrAppendList, atEnd, appendWithinLimit, room]
+  simp [setOrAppendList, atEnd, appendWithinLimit, withinBound_forkLimit_none fun _ => room]
 
 /-- A new validator succeeds in a registry with room, with one entry per validator in each list. -/
 theorem addValidatorToRegistry_exists_ok {state : BeaconState preset fork}
@@ -62,7 +62,8 @@ theorem addValidatorToRegistry_exists_ok {state : BeaconState preset fork}
     obtain ⟨validators, validatorsOk⟩ : ∃ validators, setOrAppendRooted state.validators
         state.validators.data.size.toUInt64
         (getValidatorFromDeposit preset fork pubkey credentials amount) = .ok validators := by
-      simp [setOrAppendRooted, atEnd, Nat.succ_le_of_lt room]
+      simp [setOrAppendRooted, atEnd, withinBound_forkLimit_none (switch := .glamsterdam)
+        (fork := fork) fun _ => Nat.succ_le_of_lt room]
     obtain ⟨balances, balancesOk⟩ := setOrAppendList_exists_ok state.balances amount
       (atEnd.trans matched.symm) (by unfold BalancesMatch at matched; omega)
     obtain ⟨previous, previousOk⟩ := setOrAppendList_exists_ok

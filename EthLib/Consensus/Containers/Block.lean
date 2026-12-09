@@ -41,29 +41,35 @@ open Base Cryptography.Bls Cryptography.Kzg Serialization.Ssz
 /-- The proposer slashings of a block. -/
 abbrev ProposerSlashings (preset : Preset) (fork : Fork) :=
   ForkList .glamsterdam fork ProposerSlashing preset.MAX_PROPOSER_SLASHINGS.toNat
+    (some preset.MAX_PROPOSER_SLASHINGS.toNat)
 
 /-- The attester slashings of a block. -/
 abbrev AttesterSlashings (preset : Preset) (fork : Fork) :=
   ForkList .glamsterdam fork (AttesterSlashing preset fork)
     (parameters preset fork).MAX_ATTESTER_SLASHINGS.toNat
+    (some (parameters preset fork).MAX_ATTESTER_SLASHINGS.toNat)
 
 /-- The attestations of a block. -/
 abbrev Attestations (preset : Preset) (fork : Fork) :=
   ForkList .glamsterdam fork (Attestation preset fork)
     (parameters preset fork).MAX_ATTESTATIONS.toNat
+    (some (parameters preset fork).MAX_ATTESTATIONS.toNat)
 
-/-- The deposits of a block. -/
+/-- The deposits of a block.
+
+From Gloas a block holds none, since deposits come as requests of the execution layer. -/
 abbrev Deposits (preset : Preset) (fork : Fork) :=
-  ForkList .glamsterdam fork Deposit preset.MAX_DEPOSITS.toNat
+  ForkList .glamsterdam fork Deposit preset.MAX_DEPOSITS.toNat (some 0)
 
 /-- The voluntary exits of a block. -/
 abbrev VoluntaryExits (preset : Preset) (fork : Fork) :=
   ForkList .glamsterdam fork SignedVoluntaryExit preset.MAX_VOLUNTARY_EXITS.toNat
+    (some preset.MAX_VOLUNTARY_EXITS.toNat)
 
 /-- From Capella: the changes of withdrawal credentials of a block. -/
 abbrev BLSToExecutionChanges (preset : Preset) (fork : Fork) :=
   ForkList .glamsterdam fork SignedBLSToExecutionChange
-    preset.MAX_BLS_TO_EXECUTION_CHANGES.toNat
+    preset.MAX_BLS_TO_EXECUTION_CHANGES.toNat (some preset.MAX_BLS_TO_EXECUTION_CHANGES.toNat)
 
 /-- The body of a beacon block: the operations and data that the proposer includes.
 

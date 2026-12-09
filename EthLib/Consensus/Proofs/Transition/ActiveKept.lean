@@ -915,7 +915,7 @@ private theorem blockKeeps_processRegistryUpdates
       activated)
     -- The queue holds only validators whose activation epoch is still the far future.
     have queued := activationEpochAt_of_mem_activationQueue
-      (updated.validators.bound (Nat.lt_trans (Nat.lt_of_not_le electra) (by decide)))
+      (updated.validators.size_le (Nat.lt_trans (Nat.lt_of_not_le electra) (by decide)))
       (List.mem_of_mem_take member)
     simp only [activationEpochAt, found, Except.map] at queued
     exact .inl (Except.ok.inj queued)

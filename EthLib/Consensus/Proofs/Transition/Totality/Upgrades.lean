@@ -255,7 +255,7 @@ theorem upgradeToGloas_ok {pre : BeaconState preset .fusaka}
   obtain ⟨post, onboarded⟩ := onboardBuildersFromPendingDeposits_ok (config := config)
     (checks := checks)
     (state := { upgradeFields config pre root with ptcWindow := fun _ => window }) rfl
-    (Nat.lt_of_le_of_lt ((pre.pendingDeposits (by decide)).bound (by decide))
+    (Nat.lt_of_le_of_lt ((pre.pendingDeposits (by decide)).size_le (by decide))
       preset.PENDING_DEPOSITS_LIMIT.toNat_lt)
     funded
   refine ⟨post, ?_⟩
@@ -272,7 +272,7 @@ private theorem foldlM_addFlags_ok {fork : Fork} (flags : List UInt64) :
           if inside : index.toNat < participation.data.size then
             let old := participation.data[index.toNat]
             return ⟨participation.data.set index.toNat (flags.foldl addFlag old) inside,
-              fun before => by simpa using participation.bound before⟩
+              by simpa using participation.bound⟩
           else throw (.accessor (.indexOutOfRange index))) = .ok out := by
   intro attesters participation inside
   -- Each step sets one entry, so the size stays that of the start and each attester is in range.
@@ -367,11 +367,11 @@ theorem upgradeToAltair_exists_ok {pre : BeaconState preset .phase0}
 
 /-- An append to a list with room gives the list with the item at its end. -/
 private theorem appendWithinLimit_of_fits {fork switch : Fork} {α : Type} {limit : Nat}
-    {list : Serialization.Ssz.ForkList switch fork α limit}
-    (fits : fork < switch → list.data.size + 1 ≤ limit)
+    {progressive : Option Nat} {list : Serialization.Ssz.ForkList switch fork α limit progressive}
+    (fits : Serialization.Ssz.withinBound
+      (Serialization.Ssz.forkLimit switch fork limit progressive) (list.data.size + 1))
     (item : α) :
-    appendWithinLimit list item =
-      .ok ⟨list.data.push item, fun before => by simpa using fits before⟩ :=
+    appendWithinLimit list item = .ok ⟨list.data.push item, by simpa using fits⟩ :=
   dite_eq_left_of_eq_true (eq_true fits)
 
 /-- A validator in the registry waits as a pending deposit when the queue has room.
@@ -386,8 +386,8 @@ private theorem queuePreActivation_exists_ok {state : BeaconState preset .pectra
       (after.pendingDeposits (by decide)).data.size ≤
         (state.pendingDeposits (by decide)).data.size + 1 := by
   have balanceInside : index.toNat < state.balances.data.size := matched ▸ inside
-  have fits : Fork.pectra < .glamsterdam → (state.pendingDeposits (by decide)).data.size + 1 ≤
-      preset.PENDING_DEPOSITS_LIMIT.toNat := fun _ => room
+  have fits := Serialization.Ssz.withinBound_forkLimit_none (switch := .glamsterdam)
+    (fork := .pectra) (count := (state.pendingDeposits (by decide)).data.size + 1) fun _ => room
   have stillInside :
       index.toNat < (state.putBalance index.toNat balanceInside 0).validators.data.size := inside
   simp only [queuePreActivation, getValidator, getBalance, Array.getElem?_eq_getElem inside,
@@ -414,7 +414,7 @@ private theorem queueCompoundingExcess_exists_ok {state : BeaconState preset .pe
     split
     · have inside := (Array.getElem?_eq_some_iff.mp found).1
       have small : index < 2 ^ 64 := Nat.lt_of_lt_of_le inside
-        (Nat.le_trans (state.validators.bound (by decide))
+        (Nat.le_trans (state.validators.size_le (by decide))
           (Nat.le_of_lt preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt))
       have converted : index.toUInt64.toNat = index := by
         simpa using Nat.mod_eq_of_lt small
@@ -424,9 +424,9 @@ private theorem queueCompoundingExcess_exists_ok {state : BeaconState preset .pe
       have validatorInside : index.toUInt64.toNat < state.validators.data.size := by
         rw [converted]
         exact inside
-      have fits : Fork.pectra < .glamsterdam →
-          (state.pendingDeposits (by decide)).data.size + 1 ≤
-            preset.PENDING_DEPOSITS_LIMIT.toNat := fun _ => room
+      have fits := Serialization.Ssz.withinBound_forkLimit_none (switch := .glamsterdam)
+        (fork := .pectra) (count := (state.pendingDeposits (by decide)).data.size + 1)
+        fun _ => room
       -- A run reads the balance and the record, appends within the limit and lowers the balance.
       have read := getBalance_eq_ok_iff.mpr (Array.getElem?_eq_getElem balanceInside)
       have found := getValidator_eq_ok_iff.mpr (Array.getElem?_eq_getElem validatorInside)
@@ -620,7 +620,7 @@ theorem upgradeToElectra_exists_ok {pre : BeaconState preset .dencun}
   --
   -- It also starts the queue of deposits.
   have small : pre.validators.data.size < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt (pre.validators.bound (by decide)) (UInt64.toNat_lt _)
+    Nat.lt_of_le_of_lt (pre.validators.size_le (by decide)) (UInt64.toNat_lt _)
   have epochOne : (getCurrentEpoch pre).toNat + (1 : UInt64).toNat < 2 ^ 64 := by
     change _ + 1 < _
     omega
@@ -648,12 +648,12 @@ theorem upgradeToElectra_exists_ok {pre : BeaconState preset .dencun}
   refine bind_exists_ok_of (P := fun _ => True) ?_ fun _ _ => ?_
   · refine ((churns_exists_ok (config := config) quotient ?_ ?_).1).imp
       fun _ ok => ⟨mapError_ok_iff.mpr ok, trivial⟩
-    · exact pre.validators.bound (by decide)
+    · exact pre.validators.size_le (by decide)
     · exact summed
   refine bind_exists_ok_of (P := fun _ => True) ?_ fun _ _ => ?_
   · refine ((churns_exists_ok (config := config) quotient ?_ ?_).2).imp
       fun _ ok => ⟨mapError_ok_iff.mpr ok, trivial⟩
-    · exact pre.validators.bound (by decide)
+    · exact pre.validators.size_le (by decide)
     · exact summed
   refine bind_exists_ok_of (queuePreActivations_exists_ok _ ?_ ?_ ?_)
     fun middle ⟨matchedMiddle, sized, pending⟩ => ?_

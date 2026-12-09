@@ -12,11 +12,11 @@ It holds each value under the name of its source, so a value that a fork replace
 
 The parameters at a fork take, for each such value, the field in force at that fork.
 
-The values of Gloas come from EIP-7732 and EIP-8282, in Last Call on 2026-11-03, and EIP-7688.
+The values of Gloas come from EIP-7732 and EIP-8282, in Last Call on 2026-11-03.
 
-EIP-7688 was in Review then, and it asks for the three message size bounds without fixing them.
+The values of Heze come from EIP-7805, a Draft then.
 
-The values of Heze come from EIP-7805, a Draft then, and the same request of EIP-7688.
+From Gloas the list types declare their limits, so no preset bounds the size of a message for them.
 -/
 
 @[expose] public section
@@ -193,24 +193,12 @@ structure Preset where
   MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD : UInt64
   /-- From Gloas: the most builders that one sweep for withdrawals reads. -/
   MAX_BUILDERS_PER_WITHDRAWALS_SWEEP : UInt64
-  /-- From Gloas: the most bytes of a signed aggregate with its proof, before compression.
-
-  A list without a limit does not bound the size of the message, so a constant does.
-
-  [EIP-7688](https://eips.ethereum.org/EIPS/eip-7688#network-message-size-bounds) asks for it. -/
-  MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE : UInt64
-  /-- From Gloas: the most bytes of an attester slashing, before compression. -/
-  MAX_ATTESTER_SLASHING_SIZE : UInt64
-  /-- From Gloas: the most bytes of a signed execution payload bid, before compression. -/
-  MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE : UInt64
   /-- From Heze: the number of members of the inclusion list committee of a slot.
 
   [EIP-7805][eip7805-preset] defines it.
 
   [eip7805-preset]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#preset -/
   INCLUSION_LIST_COMMITTEE_SIZE : UInt64
-  /-- From Heze: the most bytes of a signed execution payload bid, which carries inclusion bits. -/
-  MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_HEZE : UInt64
   /-- From Heze: the most bytes of a signed inclusion list, before compression. -/
   MAX_SIGNED_INCLUSION_LIST_SIZE : UInt64
   deriving DecidableEq, Repr
@@ -308,11 +296,7 @@ def mainnet : Preset where
   MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD := 2 ^ 6
   MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD := 2 ^ 4
   MAX_BUILDERS_PER_WITHDRAWALS_SWEEP := 2 ^ 14
-  MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE := 16829
-  MAX_ATTESTER_SLASHING_SIZE := 2097616
-  MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE := 196932
   INCLUSION_LIST_COMMITTEE_SIZE := 2 ^ 4
-  MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_HEZE := 196934
   MAX_SIGNED_INCLUSION_LIST_SIZE := 41112
 
 /-- The minimal preset, which shrinks the mainnet preset for tests. -/
@@ -337,9 +321,7 @@ def minimal : Preset :=
     PENDING_CONSOLIDATIONS_LIMIT := 2 ^ 6
     MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP := 2 ^ 1
     PTC_SIZE := 2 ^ 4
-    MAX_BUILDERS_PER_WITHDRAWALS_SWEEP := 2 ^ 4
-    MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE := 1462
-    MAX_ATTESTER_SLASHING_SIZE := 131536 }
+    MAX_BUILDERS_PER_WITHDRAWALS_SWEEP := 2 ^ 4 }
 
 end Preset
 
@@ -357,10 +339,6 @@ structure Parameters where
   MAX_ATTESTER_SLASHINGS : UInt64
   /-- The most attestations in one block. -/
   MAX_ATTESTATIONS : UInt64
-  /-- From Gloas: the most bytes of a signed execution payload bid, before compression.
-
-  Before Gloas no block has a bid, and the value is that of Gloas. -/
-  MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE : UInt64
   deriving DecidableEq, Repr
 
 /-- The parameters of a preset at a fork.
@@ -373,9 +351,7 @@ Electra also lowers the most attestations and attester slashings in one block.
 
 An attestation can then cover every committee of a slot, so it grows.
 
-[EIP-7549](https://eips.ethereum.org/EIPS/eip-7549#rationale) gives these limits.
-
-Heze adds the inclusion bits of EIP-7805 to the bid, so its signed form grows by two bytes. -/
+[EIP-7549](https://eips.ethereum.org/EIPS/eip-7549#rationale) gives these limits. -/
 def parameters (preset : Preset) (fork : Fork) : Parameters where
   INACTIVITY_PENALTY_QUOTIENT :=
     if fork ≥ .bellatrix then preset.INACTIVITY_PENALTY_QUOTIENT_BELLATRIX
@@ -398,8 +374,5 @@ def parameters (preset : Preset) (fork : Fork) : Parameters where
     else preset.MAX_ATTESTER_SLASHINGS
   MAX_ATTESTATIONS :=
     if fork ≥ .pectra then preset.MAX_ATTESTATIONS_ELECTRA else preset.MAX_ATTESTATIONS
-  MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE :=
-    if fork ≥ .hegota then preset.MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_HEZE
-    else preset.MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE
 
 end EthLib.Consensus
