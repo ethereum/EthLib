@@ -3,7 +3,7 @@ module
 public import EthLib.Execution.Trie.Proof
 public import EthLib.Execution.Proofs.Trie.Order
 public import EthLib.Serialization.Proofs.Rlp.Canonical
-import EthLib.Base.Except
+import EthLib.Base.Proofs.MapM
 import EthLib.Base.Proofs.CodeInjective
 
 /-!
@@ -189,6 +189,18 @@ private theorem buildProofAux_fst (hash : ByteArray → Hash32) (fuel : Nat)
     rw [buildProofAuxM, buildProofStep_fst, patricializeAux_add_one]
     exact congrArg (fun f => patricializeStep hash f obj level) (funext fun sub => funext (ih sub))
 
+/-- Preparing a trie with a plain hash builds its tree and encodes its root. -/
+private theorem prepareProof_eq (hash : ByteArray → Hash32) (trie : Trie) :
+    prepareProof hash trie = do
+      let obj ← prepareData hash trie.data trie.secured
+      let (node, tree) ←
+        ((buildProofAuxM (m := Id) hash (longestPath obj + 1) obj 0).run).mapError .rlp
+      let encoded ← (encode (unencoded node)).mapError .rlp
+      return ⟨trie.secured, tree, encoded⟩ := by
+  simp only [prepareProof, prepareProofM, prepareData, ExceptT.run, exceptT_id_bind,
+    exceptT_id_adapt, exceptT_id_monadLift, except_bind_eq, pure, Except.pure]
+  rfl
+
 /-- A prepared trie has the root encoding of the node composition, with the same errors. -/
 theorem prepareProof_encodedRoot (hash : ByteArray → Hash32) (trie : Trie) :
     (prepareProof hash trie).map ProofTrie.encodedRoot = do
@@ -196,17 +208,16 @@ theorem prepareProof_encodedRoot (hash : ByteArray → Hash32) (trie : Trie) :
       let node ← (patricialize hash obj 0).mapError .rlp
       let encoded ← (encode (unencoded node)).mapError .rlp
       return encoded := by
-  simp only [prepareProof, prepareProofM, prepareData, ExceptT.run, exceptT_id_bind,
-    exceptT_id_adapt, exceptT_id_monadLift, except_bind_eq]
-  cases prepareDataM (m := Id) hash trie.data trie.secured with
+  rw [prepareProof_eq]
+  cases prepareData hash trie.data trie.secured with
   | error => rfl
   | ok obj =>
-    simp only [Except.bind, patricialize_eq, ← buildProofAux_fst, ExceptT.run]
+    simp only [Bind.bind, Except.bind, patricialize_eq, ← buildProofAux_fst, ExceptT.run]
     cases buildProofAuxM (m := Id) hash (longestPath obj + 1) obj 0 with
     | error => rfl
     | ok pair =>
-      cases h : encode (unencoded pair.1) <;> simp [Except.map, Except.mapError, h,
-        exceptT_id_pure]
+      cases h : encode (unencoded pair.1) <;>
+        simp [h, Except.map, Except.mapError, pure, Except.pure]
 
 /-! ## Decoding inverts `unencoded` -/
 
@@ -422,17 +433,18 @@ private def Walks (hash : ByteArray → Hash32) (obj : List (List Nibble × Byte
   ∀ fuel path, path.length < fuel →
     proofBelow hash fuel obj level path = .ok (tree.proofBelow path)
 
-/-- Encoding a child keeps its tree and the bytes of its node. -/
+/-- A proof entry holds the child encoding exactly when its parent holds the child by hash. -/
 private theorem encodeProofChild_ok {hash : ByteArray → Hash32}
-    {pair : Option InternalNode × ProofNode} {entry : Item × ByteArray × ProofNode}
+    {pair : Option InternalNode × ProofNode} {entry : Item × List ByteArray × ProofNode}
     (h : (encodeProofChildM (m := Id) hash pair).run = .ok entry) :
-    encode (unencoded pair.1) = .ok entry.2.1 ∧ pair.2 = entry.2.2 := by
+    ∃ bytes, encode (unencoded pair.1) = .ok bytes ∧
+      (if bytes.size < 32 then [] else [bytes]) = entry.2.1 ∧ pair.2 = entry.2.2 := by
   simp only [encodeProofChildM, ExceptT.run, exceptT_id_bind, exceptT_id_monadLift] at h
   cases he : encode (unencoded pair.1) with
   | error => simp [he, Except.bind] at h
   | ok bytes =>
     simp only [he, Except.bind] at h
-    split at h <;> cases h <;> exact ⟨rfl, rfl⟩
+    split at h <;> rename_i size <;> cases h <;> exact ⟨bytes, rfl, by simp [size], rfl⟩
 
 /-- Each child that a build step enters supplies its node and the proof below it. -/
 private theorem walks_buildProofStep {hash : ByteArray → Hash32}
@@ -471,28 +483,16 @@ private theorem walks_buildProofStep {hash : ByteArray → Hash32}
       cases Except.ok.inj hpair
       have ⟨hchild, hwalk⟩ := hext (level + len) (by omega)
         (by change level + len ≤ longestPath obj; simp only [List.length_drop] at hle; omega) p hp
-      have ⟨hbytes, htree⟩ := encodeProofChild_ok he
-      let segment := (key.drop level).take len
-      change ((if segment = path.take segment.length then _ else _) : Except RlpError _) =
-        .ok ((ProofNode.extension segment entry.2.1 entry.2.2).proofBelow path)
-      simp only [ProofNode.proofBelow, List.isPrefixOf_iff_prefix, List.prefix_iff_eq_take]
-      by_cases hf : segment = path.take segment.length
-      · have hlength := (List.prefix_iff_eq_take.mpr hf).length_le
-        change ((key.drop level).take len).length ≤ path.length at hlength
-        rw [hseg] at hlength
-        have hrest : (path.drop segment.length).length < fuel := by
-          simp only [List.length_drop, segment, hseg]
-          omega
-        rw [ite_eq_left hf, ite_eq_left hf]
-        change (do
-          let encoded ← encode (unencoded (← patricialize hash obj (level + segment.length)))
-          let below ← proofBelow hash fuel obj (level + segment.length) (path.drop segment.length)
-          return (if encoded.size < 32 then [] else [encoded]) ++ below : Except RlpError _) = _
-        have hs : segment.length = len := hseg
-        rw [hs] at hrest ⊢
-        rw [hchild]
-        simp only [Bind.bind, Except.bind, hbytes]
-        rw [hwalk _ _ hrest, htree]
+      have ⟨bytes, hbytes, hentryBytes, htree⟩ := encodeProofChild_ok he
+      simp only [Bind.bind, Except.bind, ProofNode.proofBelow]
+      rw [hseg]
+      by_cases hf : (key.drop level).take len = path.take len
+      · have hlength := congrArg List.length hf
+        rw [hseg, List.length_take] at hlength
+        have hrest : (path.drop len).length < fuel := by simp only [List.length_drop]; omega
+        rw [ite_eq_left hf, ite_eq_left hf, hchild]
+        simp only [hbytes]
+        rw [hwalk _ _ hrest, hentryBytes, htree]
         rfl
       · rw [ite_eq_right hf, ite_eq_right hf]
         rfl
@@ -507,10 +507,10 @@ private theorem walks_buildProofStep {hash : ByteArray → Hash32}
         simp only [List.getElem_finRange, Fin.cast_mk, Fin.eta] at hentry
         obtain ⟨p, hp, he⟩ := bind_ok_iff.mp hentry
         have ⟨hchild, hwalk⟩ := hbranch nibble p hp
-        have ⟨hbytes, htree⟩ := encodeProofChild_ok he
+        have ⟨bytes, hbytes, hentryBytes, htree⟩ := encodeProofChild_ok he
         have hrest : restOfPath.length < fuel := by simpa using hbudget
-        simp only [Bind.bind, Except.bind, hchild, hbytes, hwalk _ _ hrest, htree]
-        rfl
+        simp only [Bind.bind, Except.bind, hchild, hbytes, hwalk _ _ hrest, hentryBytes, htree]
+        simp [ProofNode.proofBelow, pure, Except.pure]
 
 /-- A build with enough budget keeps the proof of every path. -/
 private theorem walks_buildProofAux (hash : ByteArray → Hash32) (fuel : Nat)
@@ -558,28 +558,15 @@ private theorem walks_buildProofAux (hash : ByteArray → Hash32) (fuel : Nat)
 theorem getProof_of_prepareProof {hash : ByteArray → Hash32} {trie : Trie} {t : ProofTrie}
     (h : prepareProof hash trie = .ok t) (key : ByteArray) :
     getProof hash trie key = t.proof hash key := by
-  simp only [prepareProof, prepareProofM, ExceptT.run, exceptT_id_bind, exceptT_id_adapt,
-    exceptT_id_monadLift, exceptT_id_pure] at h
+  rw [prepareProof_eq] at h
+  simp only [bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at h
+  obtain ⟨obj, hd, pair, hb, encoded, he, rfl⟩ := h
+  have ⟨hn, hw⟩ := walks_buildProofAux hash _ obj 0 pair (by omega) hb
+  let path := keyPath hash trie.secured key
   rw [getProof_eq]
-  cases hd : prepareData hash trie.data trie.secured with
-  | error => simp [prepareData, ExceptT.run] at hd; simp [hd, Except.bind] at h
-  | ok obj =>
-    simp only [prepareData, ExceptT.run] at hd
-    simp only [hd, Except.bind] at h
-    cases hb : buildProofAuxM (m := Id) hash (longestPath obj + 1) obj 0 with
-    | error => simp [hb, Except.mapError] at h
-    | ok pair =>
-      simp only [hb, Except.mapError] at h
-      have ⟨hn, hw⟩ := walks_buildProofAux hash _ obj 0 pair (by omega) hb
-      cases he : encode (unencoded pair.1) with
-      | error => simp [he] at h
-      | ok encoded =>
-        simp only [he, Except.ok.injEq] at h
-        subst t
-        let path := keyPath hash trie.secured key
-        simp only [hn, he, Except.mapError, Bind.bind, Except.bind]
-        rw [hw (path.length + 1) path (by omega)]
-        rfl
+  simp only [hd, hn, he, Except.mapError, Bind.bind, Except.bind]
+  rw [hw (path.length + 1) path (by omega)]
+  rfl
 
 /-! ## The value at the end of a path -/
 

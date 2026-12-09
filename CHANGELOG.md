@@ -2607,6 +2607,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `ProofTrie.obj` (`Execution/Trie/Proof.lean`) is removed.
+  `ProofTrie.tree : ProofNode` (new, same file) holds the nodes a proof can enter.
+  After `prepareProof`, use `ProofTrie.proof` for the proof of a key.
+  It makes no hash call in a plain trie and one call to hash the key in a secured trie.
+  Proofs that unfold `getProofM` now see `prepareDataM`, `patricializeM`, the root encoding, `keyPathM` and `proofBelowM` in order, in place of `prepareProofM` and `ProofTrie.proofM`.
+
 - In Lean, `toU256_SYSTEM_ADDRESS` (`Execution/Proofs/Blocks/SystemCall/Contract.lean`) is now private, and `toU256_ne_of_ne_SYSTEM_ADDRESS` is removed.
   A system contract checks its caller with the EQ of the word `0xff…fe` and the word of the caller.
   Two new lemmas give the result of that check.
