@@ -21,8 +21,9 @@ The guard at the PQ state is not assumed.
 
 Where it fails, that drift is the unslashed active stake there.
 
-That stake bounds the stake at `x`, up to the drift before the upgrade, its exits and the
-indices that the tail slashes.
+That stake bounds the stake at `x` up to three terms.
+
+They are the drift before the upgrade, its exits, and the stake at `x` of the indices slashed.
 -/
 
 @[expose] public section
@@ -243,7 +244,7 @@ theorem stake_unslashedAt_le_indexDriftOn (reference : Finset ValidatorIndex)
     Models.stake (indexWeight x.state) (reference.filter (¬ SlashedIndex y.state ·)) ≤
       indexDriftOn reference x y +
         Models.stake (indexWeight y.state) (unslashedIndices y.state) := by
-  -- Each weight at `x` is its loss plus its weight at `y` among the recent indices of `y`.
+  -- Each weight at `x` is at most its loss plus its weight at `y` among the recent indices of `y`.
   have split : Models.stake (indexWeight x.state) (reference.filter (¬ SlashedIndex y.state ·)) ≤
       (∑ i ∈ reference.filter (¬ SlashedIndex y.state ·), (indexWeight x.state i -
           Models.supported (recentIndices y.state) (indexWeight y.state) i)) +
@@ -305,13 +306,17 @@ private theorem Run.split_enterPq {x y : ForkedBeaconState preset} (run : Run co
 open Classical in
 /-- A quorum call of a tail from `x` before PQ is bounded in advance in one of two ways.
 
-The sum is three times the a priori drift at `x`, twice the unregistered stake at `x`, and the
-bound assumed at the PQ state of the tail.
+The sum has three terms.
+
+They are three times the a priori drift at `x`, twice its unregistered stake, and the bound.
+
+The bound is the one assumed at the PQ state of the tail.
 
 Either the drift by index of the call is at most that sum.
 
-Or the unslashed active stake at `x` is at most that sum plus the stake at `x` of the indices that
-the tail slashes.
+Or the unslashed active stake at `x` is at most that sum plus a stake.
+
+That stake is the stake at `x` of the indices that the tail slashes.
 
 The call targets an epoch from `low` to `high`, and `x` is no later than the first slot of `low`.
 -/
@@ -445,6 +450,8 @@ At its PQ state, the a priori drift is at most `bound`.
 
 The guard at that state is not assumed.
 
+Where it fails, the assumption makes `bound` at least the unslashed active stake there.
+
 Then the unslashed active stake at `x` is at most three times the stake of its accountable indices.
 
 The bound adds twice a sum of three terms.
@@ -535,7 +542,7 @@ theorem accountable_safety_across_pq_crossing {g x a b : ForkedBeaconState prese
       have driftTwo := call_indexDrift_le_across shared right genesis parameters caps aligned
         twoSlots roomB keysB delays backlogB starts before guard keptB entryB two lowerTwo
         upperTwo
-      -- A tail slashes only accountable indices.
+      -- An unslashed active index of `x` that a tail slashes is accountable.
       have slashedLeft : Models.stake (indexWeight x.state)
           ((unslashedIndices x.state).filter (left.SlashingEvidenceAt ·)) ≤
           Models.stake (indexWeight x.state) ((unslashedIndices x.state).filter
