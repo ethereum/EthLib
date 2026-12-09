@@ -1,16 +1,21 @@
 module
 
+public import EthLib.Execution.Proofs.State.Tracker
 public import EthLib.Execution.FrameTransactions.KeyedNonces
-import EthLib.Execution.Proofs.State.Tracker
+import EthLib.Base.Proofs.MapM
 
 /-!
-# Proofs: keyed nonce validation, reads, accounting, isolation, and replay
+# Proofs: keyed nonces give replay protection
 
-Checking a nonce set matches the expected sequence and records reads without mutating writes.
+Consuming the nonce domain of a frame transaction writes one value into every selected slot.
 
-First-use accounting is bounded by the key count and is exact after a passing keyed check.
+That value is never the one that the stateful check asks for.
 
-Consuming keyed nonces requires the nonce manager, isolates storage, and blocks replay.
+So once a transaction with keys has consumed its domain, the same transaction fails the check.
+
+With no keys, the same holds once the account nonce has reached the sequence.
+
+It also states when the check passes, its first uses, and what consumption leaves unchanged.
 -/
 
 @[expose] public section
@@ -65,6 +70,21 @@ private theorem consumed_toNat (seq : UInt64) :
   unfold MAX_NONCE_SEQ
   split <;> omega
 
+/-- After a transaction with keys consumed its domain, each of its keys holds the consumed value.
+
+That value is the sequence plus one, or the single-use sequence itself. -/
+theorem currentNonceSeq_consumeNonceSet {fork : Fork} {state state' : TransactionState}
+    {tx : FrameTransaction} (hKeys : tx.nonceKeys ≠ [])
+    (h : consumeNonceSet fork state tx = .ok state') :
+    ∀ key ∈ tx.nonceKeys, currentNonceSeq state' tx.sender key =
+      if tx.nonceSeq.toNat = MAX_NONCE_SEQ then MAX_NONCE_SEQ else tx.nonceSeq.toNat + 1 := by
+  obtain ⟨key, keys, hcons⟩ := List.exists_cons_of_ne_nil hKeys
+  have hEmpty : tx.nonceKeys.isEmpty = false := by simp [hcons]
+  simp only [consumeNonceSet, hEmpty, Bool.false_eq_true, ↓reduceIte] at h
+  intro k hk
+  unfold currentNonceSeq
+  rw [getStorage_foldlM_setStorage _ h k hk, consumed_toNat]
+
 /-- Once a transaction with keys has consumed its domain, the same transaction fails the check.
 
 A sequential use leaves the sequence plus one, and a single-use one leaves a used key. -/
@@ -74,13 +94,7 @@ theorem checkNonceSet_consumeNonceSet_keyed {fork : Fork} {state state' : Transa
     checkNonceSet state' tx = .error (if tx.nonceSeq.toNat = MAX_NONCE_SEQ then
       .keyUsed MAX_NONCE_SEQ else .tooLow (tx.nonceSeq.toNat + 1) tx.nonceSeq.toNat) := by
   obtain ⟨key, keys, hcons⟩ := List.exists_cons_of_ne_nil hKeys
-  have hEmpty : tx.nonceKeys.isEmpty = false := by simp [hcons]
-  simp only [consumeNonceSet, hEmpty, Bool.false_eq_true, ↓reduceIte] at h
-  have hSlot := getStorage_foldlM_setStorage _ h key (by simp [hcons])
-  have hCur : currentNonceSeq state' tx.sender key =
-      if tx.nonceSeq.toNat = MAX_NONCE_SEQ then MAX_NONCE_SEQ else tx.nonceSeq.toNat + 1 := by
-    unfold currentNonceSeq
-    rw [hSlot, consumed_toNat]
+  have hCur := currentNonceSeq_consumeNonceSet hKeys h key (by simp [hcons])
   simp only [checkNonceSet, hcons, List.forIn_cons]
   by_cases hMax : tx.nonceSeq.toNat = MAX_NONCE_SEQ
   · simp only [hMax, ↓reduceIte] at hCur
@@ -105,75 +119,17 @@ theorem checkNonceSet_consumeNonceSet_legacy {fork : Fork} {state state' : Trans
   have hlt : tx.nonceSeq.toNat < (state.getAccount tx.sender).nonce + 1 := by omega
   simp [checkNonceSet, hKeys, checkSequence, hAcc, hlt, bind, Except.bind]
 
+/-- The sequence check passes exactly when the domain holds the sequence. -/
 private theorem checkSequence_eq_ok_iff (current seq : Nat) :
     checkSequence current seq = .ok () ↔ current = seq := by
   unfold checkSequence
-  by_cases h1 : seq < current
-  · simp only [h1, ↓reduceIte]
-    constructor
-    · intro h; cases h
-    · intro h; omega
-  · by_cases h2 : current < seq
-    · simp only [h1, h2, ↓reduceIte]
-      constructor
-      · intro h; cases h
-      · intro h; omega
-    · simp only [h1, h2, ↓reduceIte]
-      constructor
-      · intro _; omega
-      · intro _; trivial
+  split
+  · exact ⟨nofun, fun h => by omega⟩
+  · split
+    · exact ⟨nofun, fun h => by omega⟩
+    · exact ⟨fun _ => by omega, fun _ => rfl⟩
 
-private theorem recordNonceReads_preserves (state : TransactionState) (sender : Address)
-    (keys : List U256) :
-    (recordNonceReads state sender keys).parent = state.parent ∧
-    (recordNonceReads state sender keys).accountWrites = state.accountWrites ∧
-    (recordNonceReads state sender keys).storageWrites = state.storageWrites := by
-  induction keys generalizing state with
-  | nil => exact ⟨rfl, rfl, rfl⟩
-  | cons k ks ih =>
-    have hstep : recordNonceReads state sender (k :: ks) =
-        recordNonceReads (state.recordStorageRead NONCE_MANAGER (nonceSlot sender k)) sender ks :=
-      rfl
-    rw [hstep]
-    exact ih (state.recordStorageRead NONCE_MANAGER (nonceSlot sender k))
-
-private theorem mem_storageReads_recordNonceReads_of_mem (state : TransactionState)
-    (sender : Address) (keys : List U256) (slot : Bytes32)
-    (h : slot ∈ state.storageReads.getD NONCE_MANAGER ∅) :
-    slot ∈ (recordNonceReads state sender keys).storageReads.getD NONCE_MANAGER ∅ := by
-  induction keys generalizing state with
-  | nil => exact h
-  | cons k ks ih =>
-    have hstep : recordNonceReads state sender (k :: ks) =
-        recordNonceReads (state.recordStorageRead NONCE_MANAGER (nonceSlot sender k)) sender ks :=
-      rfl
-    rw [hstep]
-    apply ih
-    exact (TransactionState.mem_storageReads_recordStorageRead state NONCE_MANAGER NONCE_MANAGER
-      (nonceSlot sender k) slot).mpr (.inr h)
-
-private theorem mem_storageReads_recordNonceReads (state : TransactionState)
-    (sender : Address) (keys : List U256) {k : U256} (hk : k ∈ keys) :
-    nonceSlot sender k ∈
-      (recordNonceReads state sender keys).storageReads.getD NONCE_MANAGER ∅ := by
-  have hmem0 : ∀ (s : TransactionState) (slot : Bytes32),
-      slot ∈ (s.recordStorageRead NONCE_MANAGER slot).storageReads.getD NONCE_MANAGER ∅ :=
-    fun s slot => (TransactionState.mem_storageReads_recordStorageRead s NONCE_MANAGER NONCE_MANAGER
-      slot slot).mpr (.inl ⟨rfl, rfl⟩)
-  induction keys generalizing state with
-  | nil => cases hk
-  | cons hd tl ih =>
-    have hstep : recordNonceReads state sender (hd :: tl) =
-        recordNonceReads (state.recordStorageRead NONCE_MANAGER (nonceSlot sender hd)) sender tl :=
-      rfl
-    rw [hstep]
-    rcases List.mem_cons.mp hk with hEq | htl
-    · rw [hEq]
-      exact mem_storageReads_recordNonceReads_of_mem
-        (state.recordStorageRead NONCE_MANAGER (nonceSlot sender hd)) sender tl
-        (nonceSlot sender hd) (hmem0 state (nonceSlot sender hd))
-    · exact ih (state.recordStorageRead NONCE_MANAGER (nonceSlot sender hd)) htl
-
+/-- The loop over the keys passes exactly when each key meets the condition of the sequence. -/
 private theorem forIn_nonceKeys_ok_iff (state : TransactionState) (sender : Address)
     (seq : Nat) (keys : List U256) :
     (forIn (m := Except NonceError) keys PUnit.unit fun key _ => do
@@ -185,167 +141,73 @@ private theorem forIn_nonceKeys_ok_iff (state : TransactionState) (sender : Addr
     ∀ key ∈ keys,
       if seq = MAX_NONCE_SEQ then currentNonceSeq state sender key = 0
       else currentNonceSeq state sender key = seq := by
-  let body : U256 → PUnit → Except NonceError (ForInStep PUnit) := fun key _ => do
-    let current := currentNonceSeq state sender key
-    if seq = MAX_NONCE_SEQ then
-      unless current = 0 do throw (.keyUsed current)
-    else checkSequence current seq
-    pure (ForInStep.yield ())
-  change forIn (m := Except NonceError) keys PUnit.unit body = .ok () ↔ _
-  induction keys with
-  | nil =>
-    constructor
-    · intro _ _ hk; cases hk
-    · intro _; rfl
-  | cons k ks ih =>
-    rw [List.forIn_cons]
+  rw [forIn_unit_ok_iff fun key => by
+    -- No step stops the loop early.
     by_cases hmax : seq = MAX_NONCE_SEQ
-    · by_cases hz : currentNonceSeq state sender k = 0
-      · have hhead : body k PUnit.unit = .ok (ForInStep.yield ()) := by
-          dsimp only [body]
-          simp only [hmax, hz, ↓reduceIte, pure, Except.pure]
-        rw [hhead]
-        change forIn (m := Except NonceError) ks PUnit.unit body = .ok () ↔ _
-        rw [ih]
-        constructor
-        · intro hall key hmem
-          rcases List.mem_cons.mp hmem with rfl | htl
-          · simp only [hmax, ↓reduceIte]; exact hz
-          · exact hall key htl
-        · intro hall key htl
-          exact hall key (List.mem_cons_of_mem k htl)
-      · have hhead : body k PUnit.unit = .error (.keyUsed (currentNonceSeq state sender k)) := by
-          dsimp only [body]
-          simp only [hmax, hz, ↓reduceIte, bind, Except.bind, pure, Except.pure,
-            throw, MonadExcept.throw]
-          rfl
-        rw [hhead]
-        change Except.error (NonceError.keyUsed (currentNonceSeq state sender k)) = .ok () ↔ _
-        constructor
-        · intro h; cases h
-        · intro hall
-          have hk := hall k (List.mem_cons_self ..)
-          simp only [hmax, ↓reduceIte] at hk
-          exact absurd hk hz
-    · cases hc : checkSequence (currentNonceSeq state sender k) seq with
-      | error e =>
-        have hhead : body k PUnit.unit = .error e := by
-          dsimp only [body]
-          simp only [hmax, ↓reduceIte, bind, Except.bind, hc]
-        rw [hhead]
-        change Except.error e = .ok () ↔ _
-        constructor
-        · intro h; cases h
-        · intro hall
-          have hk := hall k (List.mem_cons_self ..)
-          simp only [hmax, ↓reduceIte] at hk
-          have hok := (checkSequence_eq_ok_iff (currentNonceSeq state sender k) seq).mpr hk
-          rw [hc] at hok
-          cases hok
-      | ok u =>
-        have hkEq := (checkSequence_eq_ok_iff (currentNonceSeq state sender k) seq).mp hc
-        have hhead : body k PUnit.unit = .ok (ForInStep.yield ()) := by
-          dsimp only [body]
-          simp only [hmax, ↓reduceIte, bind, Except.bind, pure, Except.pure, hc]
-        rw [hhead]
-        change forIn (m := Except NonceError) ks PUnit.unit body = .ok () ↔ _
-        rw [ih]
-        constructor
-        · intro hall key hmem
-          rcases List.mem_cons.mp hmem with rfl | htl
-          · simp only [hmax, ↓reduceIte]; exact hkEq
-          · exact hall key htl
-        · intro hall key htl
-          exact hall key (List.mem_cons_of_mem k htl)
+    · by_cases hz : currentNonceSeq state sender key = 0 <;>
+        simp [hmax, hz, bind, Except.bind, pure, Except.pure, throw, throwThe,
+          MonadExceptOf.throw]
+    · cases h : checkSequence (currentNonceSeq state sender key) seq <;>
+        simp [hmax, h, bind, Except.bind, pure, Except.pure]]
+  refine forall₂_congr fun key _ => ?_
+  by_cases hmax : seq = MAX_NONCE_SEQ
+  · by_cases hz : currentNonceSeq state sender key = 0 <;>
+      simp [hmax, hz, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+  · simp only [hmax, ↓reduceIte, ← checkSequence_eq_ok_iff]
+    cases checkSequence (currentNonceSeq state sender key) seq <;>
+      simp [bind, Except.bind, pure, Except.pure]
 
-private theorem foldlM_setStorage_isolation (sender : Address) (val : U256)
-    (keys : List U256) (state after : TransactionState)
-    (h : keys.foldlM
-      (fun s key => s.setStorage NONCE_MANAGER (nonceSlot sender key) val) state = .ok after) :
-    (∀ addr, after.getAccountOptional addr = state.getAccountOptional addr) ∧
-    (∀ addr slot, (addr ≠ NONCE_MANAGER ∨ ∀ k ∈ keys, slot ≠ nonceSlot sender k) →
-      after.getStorage addr slot = state.getStorage addr slot) := by
-  induction keys generalizing state with
-  | nil =>
-    cases h
-    exact ⟨fun _ => rfl, fun _ _ _ => rfl⟩
-  | cons hd tl ih =>
-    simp only [List.foldlM_cons, bind, Except.bind] at h
-    cases h1 : state.setStorage NONCE_MANAGER (nonceSlot sender hd) val with
-    | error e =>
-      rw [h1] at h
-      cases h
-    | ok s1 =>
-      rw [h1] at h
-      obtain ⟨hacc, hiso⟩ := ih s1 h
-      refine ⟨?_, ?_⟩
-      · intro addr
-        rw [hacc, TransactionState.getAccountOptional_setStorage h1]
-      · intro addr slot hcond
-        have htlCond : addr ≠ NONCE_MANAGER ∨ ∀ k ∈ tl, slot ≠ nonceSlot sender k := by
-          rcases hcond with hne | hall
-          · exact .inl hne
-          · exact .inr fun k hk => hall k (List.mem_cons_of_mem hd hk)
-        have hhdCond : addr ≠ NONCE_MANAGER ∨ slot ≠ nonceSlot sender hd := by
-          rcases hcond with hne | hall
-          · exact .inl hne
-          · exact .inr (hall hd (List.mem_cons_self ..))
-        rw [hiso addr slot htlCond]
-        exact TransactionState.getStorage_setStorage_of_ne h1 hhdCond
+/-- Writing one value into slots of the nonce manager keeps every account record. -/
+private theorem getAccountOptional_foldlM_setStorage {slot : U256 → Bytes32} {value : U256} :
+    ∀ (keys : List U256) {s s' : TransactionState},
+      keys.foldlM (fun s key => s.setStorage NONCE_MANAGER (slot key) value) s = .ok s' →
+      ∀ address, s'.getAccountOptional address = s.getAccountOptional address
+  | [], s, s', h, _ => by
+    simp only [List.foldlM, pure, Except.pure, Except.ok.injEq] at h
+    rw [h]
+  | key :: keys, s, s', h, address => by
+    simp only [List.foldlM, bind, Except.bind] at h
+    split at h
+    · cases h
+    · rename_i s₁ h₁
+      rw [getAccountOptional_foldlM_setStorage keys h address, getAccountOptional_setStorage h₁]
 
-private theorem foldlM_setStorage_exists (sender : Address) (val : U256)
-    (keys : List U256) (state : TransactionState)
-    (hex : (state.getAccountOptional NONCE_MANAGER).isSome = true) :
-    ∃ after, keys.foldlM
-      (fun s key => s.setStorage NONCE_MANAGER (nonceSlot sender key) val) state = .ok after := by
-  induction keys generalizing state with
-  | nil => exact ⟨state, rfl⟩
-  | cons hd tl ih =>
-    obtain ⟨s1, h1⟩ := TransactionState.exists_setStorage (nonceSlot sender hd) val hex
-    have hex1 : (s1.getAccountOptional NONCE_MANAGER).isSome = true := by
-      rw [TransactionState.getAccountOptional_setStorage h1]
-      exact hex
-    obtain ⟨after, htl⟩ := ih s1 hex1
-    refine ⟨after, ?_⟩
-    simp only [List.foldlM_cons, bind, Except.bind, h1, htl]
+/-- Writing one value into slots of an address keeps every other slot. -/
+private theorem getStorage_foldlM_setStorage_of_ne {address : Address} {slot : U256 → Bytes32}
+    {value : U256} {other : Address} {x : Bytes32} :
+    ∀ (keys : List U256) {s s' : TransactionState},
+      keys.foldlM (fun s key => s.setStorage address (slot key) value) s = .ok s' →
+      (other ≠ address ∨ ∀ key ∈ keys, x ≠ slot key) →
+      s'.getStorage other x = s.getStorage other x
+  | [], s, s', h, _ => by
+    simp only [List.foldlM, pure, Except.pure, Except.ok.injEq] at h
+    rw [h]
+  | key :: keys, s, s', h, apart => by
+    simp only [List.foldlM, bind, Except.bind] at h
+    split at h
+    · cases h
+    · rename_i s₁ h₁
+      rw [getStorage_foldlM_setStorage_of_ne keys h
+        (apart.imp_right fun hx k hk => hx k (List.mem_cons_of_mem _ hk))]
+      exact getStorage_setStorage_of_ne h₁
+        (apart.imp_right fun hx => hx key List.mem_cons_self)
 
-private theorem foldlM_setStorage_none (sender : Address) (val : U256)
-    (hd : U256) (tl : List U256) (state : TransactionState)
-    (hnone : state.getAccountOptional NONCE_MANAGER = none) :
-    (hd :: tl).foldlM
-      (fun s key => s.setStorage NONCE_MANAGER (nonceSlot sender key) val) state =
-      .error (.noAccount NONCE_MANAGER) := by
-  have herr : state.setStorage NONCE_MANAGER (nonceSlot sender hd) val =
-      .error (.noAccount NONCE_MANAGER) :=
-    (TransactionState.setStorage_eq_error_iff state NONCE_MANAGER (nonceSlot sender hd) val
-      (.noAccount NONCE_MANAGER)).mpr ⟨hnone, rfl⟩
-  simp only [List.foldlM_cons, bind, Except.bind, herr]
+/-- Writing one value into slots of the nonce manager succeeds when it has an account. -/
+private theorem foldlM_setStorage_isOk {slot : U256 → Bytes32} {value : U256} :
+    ∀ (keys : List U256) (s : TransactionState), (s.getAccountOptional NONCE_MANAGER).isSome →
+      ∃ s', keys.foldlM (fun s key => s.setStorage NONCE_MANAGER (slot key) value) s = .ok s'
+  | [], s, _ => ⟨s, rfl⟩
+  | key :: keys, s, exists_ => by
+    obtain ⟨s₁, h₁⟩ := exists_setStorage (slot key) value exists_
+    obtain ⟨s', rest⟩ := foldlM_setStorage_isOk (slot := slot) (value := value) keys s₁
+      (by rw [getAccountOptional_setStorage h₁]; exact exists_)
+    exact ⟨s', by simp only [List.foldlM_cons, bind, Except.bind, h₁, rest]⟩
 
-private theorem countFirstUses_all (state : TransactionState) (tx : FrameTransaction)
-    (hall : ∀ k ∈ tx.nonceKeys, currentNonceSeq state tx.sender k = 0) :
-    countFirstUses state tx = tx.nonceKeys.length := by
-  unfold countFirstUses
-  have hf : tx.nonceKeys.filter (fun key => decide (currentNonceSeq state tx.sender key = 0)) =
-      tx.nonceKeys := by
-    apply List.filter_eq_self.mpr
-    intro k hk
-    exact decide_eq_true (hall k hk)
-  rw [hf]
+/-- The nonce check passes exactly when its stateful condition holds, and returns its reads.
 
-private theorem countFirstUses_zero (state : TransactionState) (tx : FrameTransaction)
-    (hnone : ∀ k ∈ tx.nonceKeys, currentNonceSeq state tx.sender k ≠ 0) :
-    countFirstUses state tx = 0 := by
-  unfold countFirstUses
-  have hf : tx.nonceKeys.filter (fun key => decide (currentNonceSeq state tx.sender key = 0)) =
-      [] := by
-    apply List.filter_eq_nil_iff.mpr
-    intro k hk
-    simp only [decide_eq_true_eq]
-    exact hnone k hk
-  rw [hf]
-  rfl
+With no keys, the account nonce must equal the sequence.
 
-/-- Checking a nonce set succeeds iff the nonce or every keyed slot matches the sequence. -/
+With keys, every key must be unused for the single-use sequence, and hold the sequence otherwise. -/
 theorem checkNonceSet_eq_ok_iff (state : TransactionState) (tx : FrameTransaction)
     (after : TransactionState) :
     checkNonceSet state tx = .ok after ↔
@@ -359,86 +221,38 @@ theorem checkNonceSet_eq_ok_iff (state : TransactionState) (tx : FrameTransactio
         after = recordNonceReads state tx.sender tx.nonceKeys := by
   unfold checkNonceSet
   by_cases hemp : tx.nonceKeys.isEmpty
-  · simp only [hemp, ↓reduceIte, bind, Except.bind, pure, Except.pure]
-    cases hc : checkSequence (state.getAccount tx.sender).nonce tx.nonceSeq.toNat with
-    | error e =>
-      constructor
-      · intro h; cases h
-      · intro ⟨heq, _⟩
-        have hok := (checkSequence_eq_ok_iff _ _).mpr heq
-        rw [hc] at hok
-        cases hok
-    | ok u =>
-      have heq := (checkSequence_eq_ok_iff _ _).mp hc
-      constructor
-      · intro h
-        cases h
-        exact ⟨heq, rfl⟩
-      · intro ⟨_, rfl⟩
-        rfl
-  · simp only [hemp]
-    have hiff := forIn_nonceKeys_ok_iff state tx.sender tx.nonceSeq.toNat tx.nonceKeys
-    cases hf : (forIn (m := Except NonceError) tx.nonceKeys PUnit.unit fun key _ => do
-        let current := currentNonceSeq state tx.sender key
-        if tx.nonceSeq.toNat = MAX_NONCE_SEQ then
-          unless current = 0 do throw (.keyUsed current)
-        else checkSequence current tx.nonceSeq.toNat
-        pure (ForInStep.yield ())) with
-    | error e =>
-      simp only [bind, Except.bind, pure, Except.pure]
-      constructor
-      · intro h; cases h
-      · intro ⟨hall, _⟩
-        have hok := hiff.mpr hall
-        rw [hf] at hok
-        cases hok
-    | ok u =>
-      simp only [bind, Except.bind, pure, Except.pure]
-      have hall := hiff.mp hf
-      constructor
-      · intro h
-        cases h
-        exact ⟨hall, rfl⟩
-      · intro ⟨_, rfl⟩
-        rfl
+  · simp only [hemp, ↓reduceIte, bind_ok_iff, ← checkSequence_eq_ok_iff]
+    constructor
+    · rintro ⟨⟨⟩, hc, h⟩
+      exact ⟨hc, (Except.ok.inj h).symm⟩
+    · rintro ⟨hc, rfl⟩
+      exact ⟨(), hc, rfl⟩
+  · simp only [hemp, Bool.false_eq_true, ↓reduceIte, bind_ok_iff,
+      ← forIn_nonceKeys_ok_iff state tx.sender tx.nonceSeq.toNat tx.nonceKeys]
+    constructor
+    · rintro ⟨⟨⟩, hc, h⟩
+      exact ⟨hc, (Except.ok.inj h).symm⟩
+    · rintro ⟨hc, rfl⟩
+      exact ⟨(), hc, rfl⟩
 
-/-- A passing nonce check preserves writes and records the sender or keyed storage reads. -/
-theorem checkNonceSet_reads_and_state {state after : TransactionState} {tx : FrameTransaction}
-    (hok : checkNonceSet state tx = .ok after) :
-    after.parent = state.parent ∧
-      after.accountWrites = state.accountWrites ∧
-      after.storageWrites = state.storageWrites ∧
-      (tx.nonceKeys = [] → tx.sender ∈ after.accountReads) ∧
-      (∀ k ∈ tx.nonceKeys,
-        nonceSlot tx.sender k ∈ after.storageReads.getD NONCE_MANAGER ∅) := by
+/-- A passing nonce check without keys records the read of the sender. -/
+theorem mem_accountReads_checkNonceSet {state after : TransactionState} {tx : FrameTransaction}
+    (hok : checkNonceSet state tx = .ok after) (hKeys : tx.nonceKeys = []) :
+    tx.sender ∈ after.accountReads := by
   have hiff := (checkNonceSet_eq_ok_iff state tx after).mp hok
-  by_cases hemp : tx.nonceKeys.isEmpty
-  · simp only [hemp, ↓reduceIte] at hiff
-    rcases hiff with ⟨-, rfl⟩
-    refine ⟨rfl, rfl, rfl, ?_, ?_⟩
-    · intro _
-      exact (TransactionState.mem_accountReads_recordAccountRead state tx.sender tx.sender).mpr
-        (.inl rfl)
-    · intro k hk
-      cases hks : tx.nonceKeys with
-      | nil => rw [hks] at hk; cases hk
-      | cons _ _ => rw [hks] at hemp; cases hemp
-  · simp only [hemp] at hiff
-    rcases hiff with ⟨-, rfl⟩
-    obtain ⟨hp, ha, hs⟩ := recordNonceReads_preserves state tx.sender tx.nonceKeys
-    refine ⟨hp, ha, hs, ?_,
-      fun k hk => mem_storageReads_recordNonceReads state tx.sender tx.nonceKeys hk⟩
-    intro hnil
-    rw [hnil] at hemp
-    exact absurd rfl hemp
+  simp only [hKeys, List.isEmpty_nil, ↓reduceIte] at hiff
+  rw [hiff.2]
+  exact (TransactionState.mem_accountReads_recordAccountRead state tx.sender tx.sender).mpr
+    (.inl rfl)
 
-/-- The number of first-use keys never exceeds the total number of nonce keys. -/
+/-- At most every nonce key is a first use. -/
 theorem countFirstUses_le (state : TransactionState) (tx : FrameTransaction) :
-    countFirstUses state tx ≤ tx.nonceKeys.length := by
-  unfold countFirstUses
-  exact List.length_filter_le _ _
+    countFirstUses state tx ≤ tx.nonceKeys.length :=
+  List.length_filter_le _ _
 
-/-- After a passing keyed check, every key is a first use iff the sequence is zero or max. -/
+/-- After a passing check with keys, either every key is a first use or none is.
+
+Every key is one for sequence 0 and for the single-use sequence. -/
 theorem countFirstUses_of_checkNonceSet {state after : TransactionState} {tx : FrameTransaction}
     (hok : checkNonceSet state tx = .ok after) (hne : tx.nonceKeys ≠ []) :
     countFirstUses state tx =
@@ -450,77 +264,66 @@ theorem countFirstUses_of_checkNonceSet {state after : TransactionState} {tx : F
     | nil => exact absurd hks hne
     | cons _ _ => rfl
   simp only [hemp, Bool.false_eq_true, ↓reduceIte] at hiff
-  rcases hiff with ⟨hall, -⟩
-  by_cases hcond : tx.nonceSeq.toNat = MAX_NONCE_SEQ ∨ tx.nonceSeq.toNat = 0
-  · simp only [hcond, ↓reduceIte]
-    apply countFirstUses_all
+  have hall := hiff.1
+  unfold countFirstUses
+  split
+  · -- Every key is unused: the single-use sequence asks it, and sequence 0 is its value.
+    rename_i hcond
+    congr 1
+    refine List.filter_eq_self.mpr fun k hk => decide_eq_true ?_
+    have hcur := hall k hk
+    by_cases hmax : tx.nonceSeq.toNat = MAX_NONCE_SEQ
+    · simpa only [hmax, ↓reduceIte] using hcur
+    · simp only [hmax, ↓reduceIte] at hcur
+      omega
+  · -- Every key holds a positive sequence, so none is unused.
+    rename_i hcond
+    rw [List.length_eq_zero_iff, List.filter_eq_nil_iff]
     intro k hk
     have hcur := hall k hk
-    rcases hcond with hmax | hz
-    · simp only [hmax, ↓reduceIte] at hcur; exact hcur
-    · by_cases hmax : tx.nonceSeq.toNat = MAX_NONCE_SEQ
-      · simp only [hmax, ↓reduceIte] at hcur; exact hcur
-      · simp only [hmax, ↓reduceIte] at hcur; omega
-  · simp only [hcond, ↓reduceIte]
-    apply countFirstUses_zero
-    intro k hk
-    have hcur := hall k hk
-    have hmax : tx.nonceSeq.toNat ≠ MAX_NONCE_SEQ := fun h => hcond (.inl h)
-    have hz : tx.nonceSeq.toNat ≠ 0 := fun h => hcond (.inr h)
-    simp only [hmax, ↓reduceIte] at hcur
-    rw [hcur]
-    exact hz
+    simp only [not_or] at hcond
+    simp only [hcond.1, ↓reduceIte] at hcur
+    simp only [decide_eq_true_eq, hcur]
+    exact hcond.2
 
-/-- In keyed mode, consuming a nonce set succeeds iff the nonce manager account exists. -/
-theorem consumeNonceSet_keyed_exists_or_error {fork : Fork} (state : TransactionState)
+/-- With keys, consuming the nonce domain succeeds exactly when the nonce manager exists. -/
+theorem consumeNonceSet_keyed_isOk_iff {fork : Fork} (state : TransactionState)
     (tx : FrameTransaction) (hne : tx.nonceKeys ≠ []) :
-    ((state.getAccountOptional NONCE_MANAGER).isSome = true →
-      ∃ after, consumeNonceSet fork state tx = .ok after) ∧
-    (state.getAccountOptional NONCE_MANAGER = none →
-      consumeNonceSet fork state tx = .error (.noAccount NONCE_MANAGER)) := by
-  cases hks : tx.nonceKeys with
-  | nil => exact absurd hks hne
-  | cons hd tl =>
-    let consumedVal := BitVec.ofNat 256
-      (if tx.nonceSeq.toNat = MAX_NONCE_SEQ then MAX_NONCE_SEQ else tx.nonceSeq.toNat + 1)
-    refine ⟨?_, ?_⟩
-    · intro hex
-      obtain ⟨after, ha⟩ := foldlM_setStorage_exists tx.sender consumedVal (hd :: tl) state hex
-      refine ⟨after, ?_⟩
-      unfold consumeNonceSet
-      rw [hks]
-      simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
-      exact ha
-    · intro hnone
-      unfold consumeNonceSet
-      rw [hks]
-      simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
-      exact foldlM_setStorage_none tx.sender consumedVal hd tl state hnone
+    (∃ after, consumeNonceSet fork state tx = .ok after) ↔
+      (state.getAccountOptional NONCE_MANAGER).isSome := by
+  obtain ⟨key, keys, hcons⟩ := List.exists_cons_of_ne_nil hne
+  have hEmpty : tx.nonceKeys.isEmpty = false := by simp [hcons]
+  simp only [consumeNonceSet, hEmpty, Bool.false_eq_true, ↓reduceIte]
+  refine ⟨fun ⟨after, h⟩ => ?_, fun exists_ => foldlM_setStorage_isOk _ state exists_⟩
+  -- The first write needs the account of the nonce manager.
+  rw [hcons, List.foldlM_cons] at h
+  obtain ⟨s₁, h₁, -⟩ := bind_ok_iff.mp h
+  cases hnone : state.getAccountOptional NONCE_MANAGER with
+  | some _ => rfl
+  | none =>
+    rw [(setStorage_eq_error_iff state NONCE_MANAGER _ _ (.noAccount NONCE_MANAGER)).mpr
+      ⟨hnone, rfl⟩] at h₁
+    cases h₁
 
-/-- Consuming keyed nonces preserves accounts and unrelated slots while updating selected keys. -/
-theorem consumeNonceSet_keyed_isolation {fork : Fork} {state consumed : TransactionState}
+/-- Consuming the nonce domain with keys keeps every account record. -/
+theorem getAccountOptional_consumeNonceSet_keyed {fork : Fork} {state consumed : TransactionState}
     {tx : FrameTransaction} (hne : tx.nonceKeys ≠ [])
-    (hcon : consumeNonceSet fork state tx = .ok consumed) :
-    (∀ addr, consumed.getAccountOptional addr = state.getAccountOptional addr) ∧
-      (∀ k ∈ tx.nonceKeys,
-        currentNonceSeq consumed tx.sender k =
-          if tx.nonceSeq.toNat = MAX_NONCE_SEQ then MAX_NONCE_SEQ else tx.nonceSeq.toNat + 1) ∧
-      (∀ addr slot,
-        (addr ≠ NONCE_MANAGER ∨ ∀ k ∈ tx.nonceKeys, slot ≠ nonceSlot tx.sender k) →
-        consumed.getStorage addr slot = state.getStorage addr slot) := by
-  cases hks : tx.nonceKeys with
-  | nil => exact absurd hks hne
-  | cons hd tl =>
-    unfold consumeNonceSet at hcon
-    rw [hks] at hcon
-    simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte] at hcon
-    obtain ⟨hacc, hiso⟩ := foldlM_setStorage_isolation tx.sender _ (hd :: tl) state consumed hcon
-    have hcurAll : ∀ k ∈ hd :: tl,
-        currentNonceSeq consumed tx.sender k =
-          if tx.nonceSeq.toNat = MAX_NONCE_SEQ then MAX_NONCE_SEQ else tx.nonceSeq.toNat + 1 := by
-      intro k hk
-      unfold currentNonceSeq
-      rw [getStorage_foldlM_setStorage (hd :: tl) hcon k hk, consumed_toNat]
-    exact ⟨hacc, hcurAll, hiso⟩
+    (hcon : consumeNonceSet fork state tx = .ok consumed) (address : Address) :
+    consumed.getAccountOptional address = state.getAccountOptional address := by
+  have hEmpty : tx.nonceKeys.isEmpty = false := by
+    simpa [List.isEmpty_iff] using hne
+  simp only [consumeNonceSet, hEmpty, Bool.false_eq_true, ↓reduceIte] at hcon
+  exact getAccountOptional_foldlM_setStorage _ hcon address
+
+/-- Consuming the nonce domain with keys keeps every slot other than those of its keys. -/
+theorem getStorage_consumeNonceSet_keyed_of_ne {fork : Fork} {state consumed : TransactionState}
+    {tx : FrameTransaction} (hne : tx.nonceKeys ≠ [])
+    (hcon : consumeNonceSet fork state tx = .ok consumed) {address : Address} {slot : Bytes32}
+    (apart : address ≠ NONCE_MANAGER ∨ ∀ k ∈ tx.nonceKeys, slot ≠ nonceSlot tx.sender k) :
+    consumed.getStorage address slot = state.getStorage address slot := by
+  have hEmpty : tx.nonceKeys.isEmpty = false := by
+    simpa [List.isEmpty_iff] using hne
+  simp only [consumeNonceSet, hEmpty, Bool.false_eq_true, ↓reduceIte] at hcon
+  exact getStorage_foldlM_setStorage_of_ne _ hcon apart
 
 end EthLib.Execution.FrameTransactions
