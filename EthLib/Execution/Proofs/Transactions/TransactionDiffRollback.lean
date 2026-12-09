@@ -4,62 +4,76 @@ public import EthLib.Execution.Evm.TransactionDiff
 public import EthLib.Execution.Transactions.FrameProcess
 
 /-!
-# Proofs: event index stability across rollback and replay
+# Proofs: the events of the transaction diff across a rollback
 
-A batch rollback keeps the receipt indices of rolled-back frames while discarding their logs.
+A rollback discards the logs of the frames that it unrolls.
 
-The events of replayed receipts begin immediately after the checkpoint events in the diff.
+So the events of the receipts replayed after it follow the events from before the checkpoint.
+
+Source: [EIP-7906][eip-7906] and [EIP-8141][eip-8141].
+
+[eip-7906]: https://github.com/ethereum/EIPs/blob/25ac2920ea3a958911e380498bb7c8fbca201542/EIPS/eip-7906.md#results-ordering
+[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
 
 namespace EthLib.Execution.Transactions
 
-open EthLib.Base EthLib.Execution.Evm EthLib.Execution.Blocks
+open EthLib.Base EthLib.Execution.Evm
 
-/-- Rolling back a receipt discards all of its logs. -/
-private theorem unrolled_no_logs (receipt : FrameReceipt) :
-    (FrameReceipt.unrolled receipt).logs = [] := rfl
-
-/-- Flattening the logs of unrolled receipts yields the empty list. -/
-private theorem unrolled_logs_empty (receipts : List FrameReceipt) :
+/-- Unrolled receipts carry no logs. -/
+theorem flatten_logs_unrolled (receipts : List FrameReceipt) :
     ((receipts.map FrameReceipt.unrolled).map FrameReceipt.logs).flatten = [] := by
   induction receipts with
   | nil => rfl
   | cons receipt rest ih =>
-    simp only [List.map_cons, List.flatten_cons, unrolled_no_logs, List.nil_append, ih]
-
-/-- After rollback and replay, event counts and data read from checkpoint then replayed events. -/
-theorem eventData_after_rollback_and_replay
-    (run : FrameRun) (checkpoint : FrameCheckpoint) (replayed : List FrameReceipt)
-    (index start size : U256) :
-    let reverted := run.rollback checkpoint
-    let saved := (checkpoint.run.receipts.map FrameReceipt.logs).flatten
-    let newEvents := (replayed.map FrameReceipt.logs).flatten
-    let diff := transactionDiff reverted.state (reverted.receipts ++ replayed)
-    diff.trace 0 none (BitVec.ofNat 256 17) 0 =
-        some (BitVec.ofNat 256 (saved.length + newEvents.length)) ∧
-      diff.eventData index start size =
-        (if index.toNat < saved.length then saved[index.toNat]?
-         else newEvents[index.toNat - saved.length]?).bind fun event =>
-            if start.toNat + size.toNat ≤ event.data.size then
-              some (event.data.extract start.toNat (start.toNat + size.toNat))
-            else none := by
-  have events : (transactionDiff (run.rollback checkpoint).state
-      ((run.rollback checkpoint).receipts ++ replayed)).events =
-      (checkpoint.run.receipts.map FrameReceipt.logs).flatten ++
-        (replayed.map FrameReceipt.logs).flatten := by
-    change (((checkpoint.run.receipts ++
-      (run.receipts.drop checkpoint.first).map FrameReceipt.unrolled) ++
-      replayed).map FrameReceipt.logs).flatten = _
-    simp only [List.map_append, List.flatten_append, unrolled_logs_empty, List.append_nil]
-  dsimp only
-  constructor
-  · change (some (BitVec.ofNat 256 ((transactionDiff (run.rollback checkpoint).state
-      ((run.rollback checkpoint).receipts ++ replayed)).events.length))) = _
-    rw [events, List.length_append]
-  · unfold TransactionDiff.eventData
-    rw [events, List.getElem?_append]
+    simp only [List.map_cons, List.flatten_cons, ih, List.append_nil]
     rfl
+
+/-- A rollback keeps the logs from before the checkpoint, and only those. -/
+theorem flatten_logs_rollback (run : FrameRun) (point : FrameCheckpoint) :
+    ((run.rollback point).receipts.map FrameReceipt.logs).flatten =
+      (point.run.receipts.map FrameReceipt.logs).flatten := by
+  change ((point.run.receipts ++
+    (run.receipts.drop point.first).map FrameReceipt.unrolled).map FrameReceipt.logs).flatten = _
+  simp only [List.map_append, List.flatten_append, flatten_logs_unrolled, List.append_nil]
+
+/-- After a rollback, the events are those from before the checkpoint, then the replayed ones. -/
+theorem transactionDiff_events_rollback_append (state : State.TransactionState) (run : FrameRun)
+    (point : FrameCheckpoint) (replayed : List FrameReceipt) :
+    (transactionDiff state ((run.rollback point).receipts ++ replayed)).events =
+      (point.run.receipts.map FrameReceipt.logs).flatten ++
+        (replayed.map FrameReceipt.logs).flatten := by
+  change (((run.rollback point).receipts ++ replayed).map FrameReceipt.logs).flatten = _
+  rw [List.map_append, List.flatten_append, flatten_logs_rollback]
+
+/-- After a rollback, `TXTRACE` counts the earlier events plus the replayed ones. -/
+theorem trace_eventsCount_rollback_append (state : State.TransactionState) (run : FrameRun)
+    (point : FrameCheckpoint) (replayed : List FrameReceipt) (maxCost : Nat)
+    (payer : Option Address) :
+    (transactionDiff state ((run.rollback point).receipts ++ replayed)).trace maxCost payer
+        (BitVec.ofNat 256 0x11) 0 =
+      some (BitVec.ofNat 256 ((point.run.receipts.map FrameReceipt.logs).flatten.length +
+        (replayed.map FrameReceipt.logs).flatten.length)) := by
+  change some (BitVec.ofNat 256
+    (transactionDiff state ((run.rollback point).receipts ++ replayed)).events.length) = _
+  rw [transactionDiff_events_rollback_append, List.length_append]
+
+/-- After a rollback, `EVENTDATACOPY` reads the earlier events first, then the replayed ones. -/
+theorem eventData_rollback_append (state : State.TransactionState) (run : FrameRun)
+    (point : FrameCheckpoint) (replayed : List FrameReceipt) (index start size : U256) :
+    let saved := (point.run.receipts.map FrameReceipt.logs).flatten
+    let newEvents := (replayed.map FrameReceipt.logs).flatten
+    (transactionDiff state ((run.rollback point).receipts ++ replayed)).eventData
+        index start size =
+      (if index.toNat < saved.length then saved[index.toNat]?
+       else newEvents[index.toNat - saved.length]?).bind fun event =>
+          if start.toNat + size.toNat ≤ event.data.size then
+            some (event.data.extract start.toNat (start.toNat + size.toNat))
+          else none := by
+  unfold TransactionDiff.eventData
+  rw [transactionDiff_events_rollback_append, List.getElem?_append]
+  rfl
 
 end EthLib.Execution.Transactions
