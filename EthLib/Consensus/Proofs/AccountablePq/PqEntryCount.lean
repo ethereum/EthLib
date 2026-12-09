@@ -1,6 +1,8 @@
 module
 
+public import EthLib.Consensus.Proofs.AccountablePq.PqEntryUpgrade
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Ceiling
+public import EthLib.Consensus.Proofs.Transition.WithoutPq
 import EthLib.Consensus.Proofs.Transition.ActiveKept
 
 /-!
@@ -13,6 +15,8 @@ From Electra, the funding of the window bounds the validators given an activatio
 So the active count at the end is at most the active keys at the start plus the activations.
 
 This holds along a run that does not cross the upgrade to PQ.
+
+The upgrade to PQ adds no active validator, so the bound also holds at the PQ entry state.
 -/
 
 @[expose] public section
@@ -98,5 +102,53 @@ theorem activeCount_le_windowActivations {g x u : ForkedBeaconState preset}
   · -- From Electra, the activations of the window read the funding of the window.
     simp only [windowActivationsWith, Nat.lt_irrefl, ↓reduceIte]
     omega
+
+/-- From Electra, the active keys at the PQ entry state are at most the keys plus the activations.
+
+The keys are those active at `x`, and the activations are those of the window from `x`.
+
+The window takes the churns of Gloas, as every window from PQ does. -/
+theorem referenceCount_le_of_enterPq {g x s t : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
+    (shared : Run config checks g x) (tail : Run config checks x s)
+    (genesis : Genesis config checks g)
+    -- The preset orders its caps, and its largest effective balances are whole increments.
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- It has at least two slots per epoch, and a positive largest effective balance.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
+    -- The start is from Electra, and the slot after `s` enters PQ at `t`.
+    (electra : .pectra ≤ x.fork)
+    (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
+    (entered : .pq ≤ t.fork) {high : Nat}
+    -- The epoch of `t` is at most `high + 1`.
+    (window : (getCurrentEpoch t.state).toNat ≤ high + 1) :
+    referenceCount t ≤ referenceCount x +
+      windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
+        (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 := by
+  obtain ⟨pre, slot, post, upgraded, rfl⟩ :=
+    advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
+  have before : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
+  -- Without PQ, the branch through the slot is a run from `x` to the Heze state.
+  have counted := activeCount_le_windowActivations (config := config.withoutPq)
+    (shared.withoutPq twoSlots before) genesis.withoutPq
+    ((tail.withoutPq twoSlots early).snoc (.slot slot)) caps aligned electra true
+    (fun off => absurd off (by decide))
+    (by
+      rw [Run.legacyKeys_eq_nil _ before]
+      simp [LegacyKeyCollision])
+    (fun late => absurd late (show ¬ Fork.pq ≤ Fork.hegota by decide)) positive
+    (.of_lt_pq (show Fork.hegota < .pq by decide)) (high := high)
+    (by simpa only [getCurrentEpoch, (upgradeFrame_upgradeToPq upgraded).slot] using window)
+  -- The windows read the same deposit cap with and without PQ.
+  have same : windowActivationsWith preset config.withoutPq true (referenceCount x)
+      (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 =
+      windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
+        (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 := by
+    simp only [windowActivationsWith, Nat.lt_irrefl, ↓reduceIte]
+    rfl
+  rw [same] at counted
+  exact (referenceCount_le_activeCount _).trans
+    ((activeCount_upgradeToPq_le upgraded).trans counted)
 
 end EthLib.Consensus.DirectSafety
