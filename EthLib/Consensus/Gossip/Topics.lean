@@ -138,13 +138,22 @@ def Config.blobSidecarSubnetCount (config : Config) (fork : Fork) : UInt64 :=
 def Config.attestationSubnetCount (config : Config) (fork : Fork) : UInt64 :=
   if .pq ≤ fork then config.ATTESTATION_SUBNET_COUNT_PQ else config.ATTESTATION_SUBNET_COUNT
 
-/-- The parameters of the attestation subnets in an epoch, with the number of its fork.
+/-- The number of attestation subnets that a node subscribes to at a fork.
 
-The fork is that of the epoch, so a vote of a slot before PQ keeps the number before PQ. -/
+From PQ it is `SUBNETS_PER_NODE_PQ`, and before PQ `SUBNETS_PER_NODE`. -/
+def Config.subnetsPerNode (config : Config) (fork : Fork) : UInt64 :=
+  if .pq ≤ fork then config.SUBNETS_PER_NODE_PQ else config.SUBNETS_PER_NODE
+
+/-- The parameters of the attestation subnets in an epoch, with the numbers of its fork.
+
+They are the number of subnets and the number of subnets per node of the fork of the epoch.
+
+So a subscription for an epoch before PQ keeps the numbers before PQ. -/
 def Config.subnetParametersAt (config : Config) (epoch : Epoch) :
     Networking.Gossip.SubnetParameters :=
   { config.toSubnetParameters with
-    ATTESTATION_SUBNET_COUNT := config.attestationSubnetCount (config.forkAtEpoch epoch) }
+    ATTESTATION_SUBNET_COUNT := config.attestationSubnetCount (config.forkAtEpoch epoch)
+    SUBNETS_PER_NODE := config.subnetsPerNode (config.forkAtEpoch epoch) }
 
 /-- One topic for each subnet ID below a count, in increasing order. -/
 def subnetTopics (count : UInt64) (topic : SubnetID → GossipTopic) : List GossipTopic :=
@@ -235,7 +244,7 @@ The attestation subnets that a node subscribes to in an epoch.
 
 The swap-or-not shuffle of the preset permutes the prefix of the node ID.
 
-The number of subnets is that of the fork of the epoch.
+The number of subnets, and of subnets per node, are those of the fork of the epoch.
 -/
 def computeSubscribedSubnets (preset : Preset) (config : Config)
     (nodeId : Networking.Gossip.NodeID) (epoch : Epoch) :

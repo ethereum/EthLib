@@ -100,6 +100,7 @@ _PQ_CONFIG_SHARED: dict[str, JsonValue] = {
     "AGGREGATOR_DELAY_BPS": "500",
     "X_COMMITTEE_COUNTS": [],
     "ATTESTATION_SUBNET_COUNT_PQ": "16",
+    "SUBNETS_PER_NODE_PQ": "1",
 }
 PQ_CONFIG: dict[str, dict[str, JsonValue]] = {
     "mainnet": _PQ_CONFIG_SHARED
@@ -123,7 +124,7 @@ PQ_PRESET: dict[str, dict[str, JsonValue]] = {
     "mainnet": _PQ_PRESET_SHARED
     | {
         "MAX_COMMITTEES_PER_SLOT_PQ": "16",
-        "PTC_SIZE_PQ": "128",
+        "PTC_SIZE_PQ": "32",
         "PREREGISTRATIONS_LIMIT": "524288",
         "PREREGISTRATION_EXPIRY_EPOCHS": "8192",
         "MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE_PQ": "1054383",

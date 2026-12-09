@@ -2738,6 +2738,32 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, from PQ a node subscribes to `SUBNETS_PER_NODE_PQ` attestation subnets, as consensus-specs `pq` at [780d3d1f](https://github.com/ethereum/consensus-specs/blob/780d3d1f6f2d70e54adf277ae124a53b95011bc2/specs/_features/pq/p2p-interface.md#modified-compute_subscribed_subnets) specifies (part of [#5755](https://github.com/ethereum/EthLib/issues/5755)).
+  `Config.SUBNETS_PER_NODE_PQ` (new) is 1 on mainnet and minimal, and the spec map of the Beacon API writes it.
+  `Config.subnetsPerNode` (new) gives the count of a fork: `SUBNETS_PER_NODE_PQ` from PQ and `SUBNETS_PER_NODE` before.
+  `Config.subnetParametersAt` sets the subnets per node to `config.subnetsPerNode (config.forkAtEpoch epoch)`, where it kept `SUBNETS_PER_NODE`.
+  `computeSubscribedSubnets` and the binding `compute_subscribed_subnets` of `ethlib.consensus` return `SUBNETS_PER_NODE_PQ` subnets from PQ, once a configuration schedules PQ.
+  `computeSubscribedSubnets_ok` (`Consensus/Proofs/Gossip/Topics.lean`) reads `config.subnetsPerNode (config.forkAtEpoch epoch)` in place of `config.SUBNETS_PER_NODE`, in its `perNode` premise and in the length of the subnets.
+  Callers prove the bound for the count selected at that epoch, which before PQ is `SUBNETS_PER_NODE`.
+
+- In Lean on the PQ branch, from PQ the attester slashing topic runs its cheaper checks before either STARK check, as consensus-specs `pq` at [8b434569](https://github.com/ethereum/consensus-specs/blob/8b434569ee8b438f1670138b2832fc2cbcc4bb19/specs/_features/pq/p2p-interface.md#modified-attester_slashing) specifies ([#5966](https://github.com/ethereum/consensus-specs/pull/5966), part of [#5755](https://github.com/ethereum/EthLib/issues/5755)).
+  In `validateAttesterSlashing` (`Consensus/Gossip/Operations.lean`), after the range of the first attestation come the range of the second, the indices of each attestation, the slashable validator, then the proof of each attestation.
+  The new `checkAttestingIndices` rejects an attestation with no index, with more than `maxAttesters` indices, or with indices that are not sorted and unique, each with its own reason.
+  The spec bounds the count when it decodes the list ([#5642](https://github.com/ethereum/consensus-specs/pull/5642)); from Gloas the list type of EthLib carries no limit, so the topic checks the bound with the shape of the indices.
+  A failed proof rejects with `invalid indexed attestation 1 stark` or `invalid indexed attestation 2 stark`.
+  From PQ the topic accepts, ignores and rejects the same messages as `validateAttesterSlashingCheapFirst`, the proof-side reordering of the checks, cheapest first.
+  Only the reason of a rejection can differ (`validateAttesterSlashingCheapFirst_withoutReason`).
+  No released vector covers the rule yet.
+  `validateAttesterSlashing_eq` (`Consensus/Proofs/Gossip/Operations.lean`) takes `before : fork < .pq`; from PQ, use the new `validateAttesterSlashing_eq_of_pq`.
+  The new `checkAttestingIndices_eq_accept_iff` states that the checks of the indices pass exactly when `indicesWellShaped` holds, at every fork.
+  The new `checkAttestingIndices_cases` states that they never ignore.
+
+- In Lean and Python on the PQ branch, from PQ the payload timeliness committee of a slot has 32 members on mainnet, as consensus-specs `pq` at [b530f073](https://github.com/ethereum/consensus-specs/blob/b530f0731a41c9cc380e2ded740833fe348db4ba/presets/mainnet/pq.yaml) sets (part of [#5755](https://github.com/ethereum/EthLib/issues/5755)).
+  `Preset.mainnet.PTC_SIZE_PQ` is `2^5` in place of `2^7`; the minimal preset keeps `2^3`.
+  So on mainnet the window holds 96 committees of 32 members, one for each slot.
+  Each vote vector of the fork-choice store has 32 positions.
+  The upgrade to PQ keeps the first 32 members of each committee of the window.
+
 - In Lean and Python on the PQ branch, Hegotá runs SETSELFDELEGATE of [EIP-7851 at 2531ce09](https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md) at the opcode `0xA7`, in place of SETCODEFROM of EIP-8298, as hegota-devnet-0 does (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `setselfdelegateStep` (`Execution/Evm/Instructions/SetSelfDelegate.lean`, new; `SetCodeFrom.lean` is removed) halts in a static frame, charges 9500 gas (`OPCODE_SETSELFDELEGATE`), halts with `selfDelegateWithoutDelegation` unless the raw code of the current account is a delegation, pushes 0 for the zero address, and otherwise stores `0xef0101 ‖ delegate` under its hash, records that hash as pending, and pushes 1.
   From Hegotá, `isDelegation fork` counts `0xef0101 ‖ address` as a delegation; `delegatedAddress` takes the fork first; `isValidDelegation` stays exact `0xef0100`, so an EIP-7702 authorization, EIP-3607 and EIP-8151 reject an EIP-7851 indicator.
@@ -3748,7 +3774,7 @@ Not yet released.
   Before PQ the field is vacuous; from PQ an honest run also reveals from the seed of each proposer, which the run lemmas of `LivenessVotes.lean` and `PlausibleLivenessSteps.lean` now assume at every fork.
   The new `processRandao_ok_of_honestReveal` shows that the RANDAO step of an honest proposer passes at every fork: before PQ by its BLS signature of the epoch, under checks that verify BLS signatures, from PQ by its VRF reveal under a VRF root that commits to the seed, for a slot below `2^31`.
 
-- In Lean, from PQ the payload timeliness committee of a slot has `PTC_SIZE_PQ` members (a new preset field: 128 on mainnet, 8 on minimal) in place of `PTC_SIZE`.
+- In Lean, from PQ the payload timeliness committee of a slot has `PTC_SIZE_PQ` members (a new preset field: 32 on mainnet, 8 on minimal) in place of `PTC_SIZE`.
   `ptcSize preset fork` gives the size at a fork (`ptcSize_of_lt_pq`, `ptcSize_of_pq`), and `PayloadTimelinessCommittee`, `PayloadTimelinessCommitteeWindow` and `PtcResponse` take the fork; `computePtc` draws `ptcSize` members.
   The vote vectors of the fork-choice store have one entry for each position of the committee at the fork of the store, and a side wins a vote when it has more than half of those entries.
   `ptcMajority` takes the votes alone, and `ptcThreshold` is removed.
