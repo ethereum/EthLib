@@ -3,7 +3,7 @@ module
 public import EthLib.Base.Proofs.ByteList
 public import EthLib.Base.Proofs.Bytes
 public import EthLib.Base.Proofs.Hex
-public import EthLib.Base.Proofs.Json
+public import EthLib.Base.Proofs.Json.Object
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Cryptography.Keystore
 public import EthLib.Cryptography.Proofs.Aes.Ctr

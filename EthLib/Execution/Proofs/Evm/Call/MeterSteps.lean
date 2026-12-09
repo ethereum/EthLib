@@ -336,17 +336,10 @@ theorem payCall_keeps (rules : MeterRules Q) {kind : CallKind} {call : CallOpera
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     Q evm.gas after.gas := by
-  rw [payCall_eq] at h
-  split at h
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact rules.trans (rules.chargeGas_keeps h1)
+  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨-, h1, rfl⟩
+  · exact rules.trans (rules.chargeGas_keeps h1)
       (rules.trans (rules.chargeStateGas_keeps h2) (rules.chargeGas_keeps h3))
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact rules.chargeGas_keeps h1
+  · exact rules.chargeGas_keeps h1
 
 /-- A successful step of a call instruction keeps the relation. -/
 theorem callStep_keeps (rules : MeterRules Q)

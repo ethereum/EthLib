@@ -515,14 +515,11 @@ private theorem operationsInput_registryLoad_le {block : BeaconBlock preset fork
 theorem processBlock_registryLoad_le {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     registryLoad after ≤ registryLoad state + blockLoadBound block.body := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  have one := operationsInput_registryLoad_le started
-  have two := processOperations_registryLoad_le operated
-  have three : LoadKept last after := by
-    split at synced
-    · exact loadKeptLaws.processSyncAggregate synced
-    · cases synced
-      exact LoadKept.refl _
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  have one := operationsInput_registryLoad_le (.of_run run.input)
+  have two := processOperations_registryLoad_le run.operatedOk
+  have three : LoadKept run.operated run.result := run.syncedStep_of LoadKept LoadKept.refl
+    fun _ synced => loadKeptLaws.processSyncAggregate synced
   have four := three.registryLoad_eq
   unfold blockLoadBound
   by_cases gloas : .glamsterdam ≤ fork
@@ -593,14 +590,11 @@ Deposit requests and consolidation requests add no validator. -/
 theorem processBlock_validators_size_le {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     after.validators.data.size ≤ state.validators.data.size + blockDepositCount block.body := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  have one := started.validators_size_eq
-  have two := processOperations_size_le operated
-  have three : LoadKept last after := by
-    split at synced
-    · exact loadKeptLaws.processSyncAggregate synced
-    · cases synced
-      exact LoadKept.refl _
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  have one := (OperationsInput.of_run run.input).validators_size_eq
+  have two := processOperations_size_le run.operatedOk
+  have three : LoadKept run.operated run.result := run.syncedStep_of LoadKept LoadKept.refl
+    fun _ synced => loadKeptLaws.processSyncAggregate synced
   have four := three.1
   by_cases gloas : .glamsterdam ≤ fork
   · have none : blockDepositCount block.body = 0 := by

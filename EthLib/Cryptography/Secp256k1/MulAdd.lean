@@ -378,6 +378,10 @@ The rounded quotients come from products by the scaled constants, as in Algorith
   --
   -- Here `v_1 = (a, -b)` and `v_2 = (a + b, a)`, of determinant `a^2 + a b + b^2 = n`.
   --
+  -- In Euclid's algorithm on `n` and `lambda`, `a` is the first remainder below `sqrt(n)`.
+  --
+  -- The preceding remainder is `a + b`.
+  --
   -- So `beta_1 = k a / n` and `beta_2 = k b / n`.
   --
   -- `b_1` and `b_2` approximate `round(beta_1)` and `round(beta_2)`.

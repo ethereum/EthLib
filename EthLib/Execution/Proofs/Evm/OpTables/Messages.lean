@@ -153,22 +153,15 @@ theorem payCall_moves {kind : CallKind} {call : CallOperands}
     (above : call.value ≠ 0 → CALL_STIPEND < extraGas)
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     Moves 0 0 (subCall + (extraGas - (if call.value = 0 then 0 else CALL_STIPEND))) evm after := by
-  rw [payCall_eq] at h
-  split at h
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    refine (((chargeGas_moves h1).trans (chargeStateGas_moves h2)).trans
+  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨-, h1, rfl⟩
+  · refine (((chargeGas_moves h1).trans (chargeStateGas_moves h2)).trans
       (chargeGas_moves h3)).weaken (hp := ?_)
     rw [subCall_eq_cost_add_stipend]
     split
     · omega
     · have := above ‹_›
       omega
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    refine (chargeGas_moves h1).weaken (hp := ?_)
+  · refine (chargeGas_moves h1).weaken (hp := ?_)
     unfold messageCallGas messageCallGasUsing
     dsimp only
     by_cases hv : call.value = 0

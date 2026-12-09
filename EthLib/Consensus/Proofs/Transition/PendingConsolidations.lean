@@ -1740,8 +1740,8 @@ private theorem block
   let Kept (a b : BeaconState preset fork) : Prop := Held a → Held b
   have trans {a b c : BeaconState preset fork} (one : Kept a b) (two : Kept b c) : Kept a c :=
     two ∘ one
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
-  have head : Kept state input :=
+  obtain ⟨run, rfl⟩ := processBlock_ok ok
+  have head : Kept state run.input.result :=
     OperationsInput.step_of Kept (fun _ => id) trans
       (fun _ paid => QueueKept.parentPayload_of Kept (fun _ => id) trans
         (fun queue frame validators h =>
@@ -1768,7 +1768,7 @@ private theorem block
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
         rw [← rest] at h
         exact h)
-      started
+      (.of_run run.input)
   obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of Kept (fun _ => id) trans
       (fun deposited h => ⟨h.1.framed (QueueKept.deposit electra deposited)
@@ -1785,13 +1785,11 @@ private theorem block
         (registryLifecycle_processBlsToExecutionChange changed) (WithdrawalKept.bls changed)
         (frame_processBlsToExecutionChange changed).slot,
         h.2.kept (QueueKept.bls changed) (registryLifecycle_processBlsToExecutionChange changed)⟩)
-      (fun requested h => executionRequests h delay requested) operated
-  have tail : Kept last after := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+      (fun requested h => executionRequests h delay requested) run.operatedOk
+  have tail : Kept run.operated run.result :=
+    run.syncedStep_of Kept (fun _ => id) fun _ synced => by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
       exact fun h => ⟨h.1.framed rfl (.of_data rfl) .of_data rfl, h.2.kept rfl (.of_data rfl)⟩
-    · cases synced
-      exact id
   have p := foldlM_ok_invariant Held (fun _ _ _ h ok => ⟨h.1.framed (QueueKept.proposer ok)
     (registryLifecycle_processProposerSlashing ok) (WithdrawalKept.proposer ok)
     (frame_processProposerSlashing ok).slot,
@@ -2334,9 +2332,10 @@ theorem appendStep_processBlock {engine : ExecutionEngine preset f}
     (delay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (ok : processBlock config checks engine s block = .ok t) :
     Frame s t ∧ RegistryLifecycle s t ∧ Appends s t := by
-  obtain ⟨input, operated, started, operatedOk, -, synced⟩ := processBlock_operationsInput ok
-  have head : AppendStep s input :=
-    started.step_of AppendStep AppendStep.refl (fun one two => one.trans two)
+  obtain ⟨run, rfl⟩ := processBlock_ok ok
+  have head : AppendStep s run.input.result :=
+    (OperationsInput.of_run run.input).step_of AppendStep AppendStep.refl
+      (fun one two => one.trans two)
       (fun _ paid => QueueKept.parentPayload_of AppendStep AppendStep.refl
         (fun one two => one.trans two)
         (fun queue frame validators =>
@@ -2358,12 +2357,15 @@ theorem appendStep_processBlock {engine : ExecutionEngine preset f}
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
         exact AppendStep.of_data (frame_processEth1Data voted).toFrame (by rw [← rest])
           (fun _ => by unfold SamePendingQueue; rw [← rest]))
-  have sync : AppendStep operated t := by
-    simp only [altair, ↓reduceDIte] at synced
+  have sync : AppendStep run.operated run.result := by
+    have synced := run.syncedOk altair
     have frame := (frame_processSyncAggregate synced).toFrame
-    obtain ⟨balances, rfl⟩ := processSyncAggregate_eq synced
+    obtain ⟨balances, same⟩ := processSyncAggregate_eq synced
+    -- The result is the state after the sync aggregate, which writes only the balances.
+    dsimp only [BlockRun.result]
+    rw [same] at frame ⊢
     exact AppendStep.of_data frame rfl fun _ => rfl
-  exact head.trans <| (appendStep_processOperations delay operatedOk).trans sync
+  exact head.trans <| (appendStep_processOperations delay run.operatedOk).trans sync
 
 /-- A block from Altair keeps the frame and the lifecycle, and its queue only grows. -/
 theorem riseStep_processBlock {engine : ExecutionEngine preset f}

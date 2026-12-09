@@ -236,19 +236,32 @@ def read_fixture(path: Path) -> Fixture:
     return Fixture(method=path.parent.name, exchanges=exchanges, speconly=speconly)
 
 
-def fixture_answers(paths: Iterable[Path]) -> dict[str, dict[str, Any]]:
-    """The response of the chain to each request of the fixtures, by its text."""
+def request_text(method: str, params: list[object]) -> str:
+    """The text of a request with the id 1."""
+    return json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+
+
+def answers_of(texts: Iterable[str]) -> dict[str, dict[str, Any]]:
+    """The response of the chain to each request, by its text."""
     # Each call of `serve` replays the whole chain, then answers each request on its own.
     # So one call answers every request, whatever the order or the duplicates.
-    requests = sorted(
-        {exchange.request for path in paths for exchange in read_fixture(path).exchanges}
-    )
+    requests = sorted(set(texts))
     responses = replay_chain().serve(requests)
     answers: dict[str, dict[str, Any]] = {}
     for request, text in zip(requests, responses, strict=True):
         assert text is not None, request
         answers[request] = json.loads(text)
     return answers
+
+
+def fixture_requests(paths: Iterable[Path]) -> list[str]:
+    """The text of each request of the fixtures."""
+    return [exchange.request for path in paths for exchange in read_fixture(path).exchanges]
+
+
+def fixture_answers(paths: Iterable[Path]) -> dict[str, dict[str, Any]]:
+    """The response of the chain to each request of the fixtures, by its text."""
+    return answers_of(fixture_requests(paths))
 
 
 def with_detail(error: Mapping[str, Any], detail: str) -> dict[str, Any]:

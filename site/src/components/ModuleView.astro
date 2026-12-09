@@ -1,0 +1,100 @@
+---
+// The page of one module: its doc, its definitions with their theorems, and the other theorems.
+import type { Page } from "../lib/model";
+import { short } from "../lib/model";
+import { resolve } from "../lib/highlight";
+import { heading, linkDefinitions, markdown } from "../lib/markdown";
+import DefinitionCard from "./DefinitionCard.astro";
+import TheoremCard from "./TheoremCard.astro";
+
+interface Props {
+  page: Page;
+}
+
+const { page } = Astro.props;
+const links = linkDefinitions(page.doc);
+// A heading that only names the module, such as `Base.Uint64`, gives way to the first paragraph.
+const named = page.heading && !page.heading.startsWith("`");
+const paragraphs = page.doc.split(/\n\s*\n/);
+const title = (named ? page.heading : (paragraphs[0] ?? page.module).replace(/\n/g, " ")).replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1");
+const rest = (named ? paragraphs : paragraphs.slice(1)).join("\n\n");
+const theorems = page.items.flatMap((i) => i.theorems).concat(page.facts);
+const defs = page.items.filter((i) => ["def", "opaque"].includes(i.kind));
+const covered = defs.filter((i) => i.theorems.length > 0).length;
+const types = page.items.filter((i) => ["type", "inductive", "structure"].includes(i.kind)).length;
+const axioms = [...new Set(theorems.flatMap((t) => t.axioms))];
+const percent = defs.length ? Math.round((100 * covered) / defs.length) : 0;
+// The proofs of the module itself come first; the theorems of other domains are behind a fold.
+const mirror = page.module.split(".").slice(0, 2).join(".");
+const near = page.proofModules.filter(([name]) => name.startsWith(mirror)).slice(0, 4);
+const far = page.proofModules.filter((p) => !near.includes(p));
+---
+
+<div class="module-head">
+  <div class="eyebrow">{page.proofModule ? "Proofs" : "Specification"} · <code>{page.module}</code></div>
+  <h1 set:html={heading(title)} />
+  {rest && <div class="lede" set:html={markdown(rest, links)} />}
+  <div class="stats" data-pagefind-ignore>
+    {!page.proofModule && <div class="stat"><b>{defs.length}</b><span>{defs.length === 1 ? "definition" : "definitions"}</span></div>}
+    {types > 0 && <div class="stat"><b>{types}</b><span>{types === 1 ? "type" : "types"}</span></div>}
+    <div class="stat"><b>{theorems.length}</b><span>{theorems.length === 1 ? "theorem" : "theorems"}</span></div>
+    {
+      defs.length > 0 && (
+        <div class="stat" title={`${covered} of ${defs.length} definitions have at least one theorem`}>
+          <span class="ring" style={`--p:${percent}`} />
+          <b>{percent}%</b>
+          <span>definitions with a theorem</span>
+        </div>
+      )
+    }
+  </div>
+  <p class="trust" data-pagefind-ignore>
+    {
+      axioms.length
+        ? <>Some theorems use axioms beyond Lean's logic: {axioms.map((a) => <code class="warn">{a}</code>)}.</>
+        : theorems.length > 0 && <>Lean's kernel checks every theorem on this page, from the axioms of Lean's logic only.</>
+    }
+  </p>
+  <div class="files" data-pagefind-ignore>
+    <a href={page.source} target="_blank" rel="noopener">{page.path}</a>
+    {near.map(([name, link]) => <a href={link} target="_blank" rel="noopener">{name.split(".").join("/")}.lean</a>)}
+    {
+      far.length > 0 && (
+        <details class="files-more">
+          <summary>{far.length} more proof {far.length === 1 ? "file" : "files"}</summary>
+          {far.map(([name, link]) => <a href={link} target="_blank" rel="noopener">{name.split(".").join("/")}.lean</a>)}
+        </details>
+      )
+    }
+  </div>
+</div>
+
+{page.items.map((item) => <DefinitionCard item={item} links={links} />)}
+
+{
+  page.facts.length > 0 && (
+    <section class="facts">
+      <h2 id="facts">{page.proofModule ? "Theorems" : "Supporting facts"}</h2>
+      <p class="muted">
+        {page.proofModule
+          ? "Theorems of this module that state no property of a definition of the specification."
+          : "Theorems of the proofs of this module that state no property of a definition above."}
+      </p>
+      {page.facts.map((t) => <TheoremCard theorem={t} links={links} />)}
+    </section>
+  )
+}
+
+{
+  page.elsewhere.length > 0 && (
+    <section class="elsewhere" data-pagefind-ignore>
+      <h2>Shown with their definitions</h2>
+      <p class="muted">The other theorems of this module, each under the definition that it is about.</p>
+      <ul class="chips-list">
+        {page.elsewhere.map(([name, href]) => (
+          <li>{href ? <a class="chip" href={resolve(href)} data-c={name}>{short(name)}</a> : <span class="chip">{short(name)}</span>}</li>
+        ))}
+      </ul>
+    </section>
+  )
+}

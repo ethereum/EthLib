@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Evm.payCall_steps` (new, `Execution/Evm/Call/Instructions.lean`) states which charges a successful payment of a call makes (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  From Glamsterdam, CALL charges its extra price and memory, then the state gas of a new account, then the gas of the message.
+  Any other call charges its extra price, the gas of the message and memory at once.
+  `Evm.payCall_pays` (`Execution/Evm/Call/Instructions.lean`) reads it in place of unfolding the payment.
+  `Evm.payCall_message` and `Evm.memory_payCall` (`Execution/Proofs/Evm/Call/Instructions.lean`), `Evm.staticStep_payCall` (`StaticStep.lean`), `Evm.state_payCall` (`Reads.lean`), `Evm.MeterRules.payCall_keeps` (`MeterSteps.lean`) and `Evm.payCall_gasHeld` (`LogsPaidSteps.lean`) read it in the same way.
+  `Evm.payCall_moves` (`Execution/Proofs/Evm/OpTables/Messages.lean`) and `Evm.le_gasLeft_of_payCall` (`Covers.lean`) read it too.
+  Four private proofs in `Execution/Proofs/Evm/Call/` (`ChildGas`, `NoninterferenceRun`, `Rebuild`, `SlotSurplusCalls`) read it as well.
+  Their statements are unchanged.
+
 - In Lean, `Node.newPayloadStep_with_blocks` (new, `Engine/Proofs/Node.lean`) states that a step of `engine_newPayload` changes only the known blocks of a node (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Setting the blocks of the next node back to those of the node gives the node again.
   `Node.newPayloadStep_config` (`Engine/Proofs/Node.lean`) and the private `newPayloadStep_forkchoice` in `Engine/Proofs/Node/ReplayRuns.lean` read it in place of their own walk of the step.
@@ -2528,6 +2537,33 @@ Not yet released.
   The experiments ran before `FirstFrameCallRun.read_of` and `FirstFrameCallRun.result_of` existed, and neither lemma reads a field that either experiment changes.
   No existing statement changes.
 
+- In Lean, `BlockRun` (`Consensus/Proofs/Transition/Invariants.lean`) names the states of a successful block, each with the fact of the step that gives it ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
+  It holds the run of the steps before the operations, `input`.
+  It holds the state after the operations, `operated`, with the fact of the operations, `operatedOk`.
+  From Altair, `syncedOk` states that the sync aggregate gives the state `synced`, and before Altair, `syncedBefore` states that `synced` is `operated`.
+  `BlockRun.result` is `synced`.
+  `processBlock_ok` gives a run, and `processBlock_eq_result` takes a given run and states that the block succeeds and returns `run.result`.
+  `BlockRun.result_of_lt_altair` states that before Altair the result is `operated`.
+  `BlockRun.exists_execution` states that from Bellatrix the execution part has a run, and that the RANDAO reveal succeeds from its result.
+  `BlockRun.syncAggregate_ok` states that the step after the operations gives the result.
+  `BlockRun.syncedStep_of` carries a relation across that step, and `BlockRun.frame_syncAggregate` shows that it keeps the block frame.
+  `processBlock_folds`, `processBlock_split`, `processBlock_gloas_ok`, `processBlock_steps` and `processBlock_gloas_steps` keep their statements, and are now proved from the run.
+  44 proofs in 32 files outside `Consensus/Proofs/Transition/Invariants.lean` took `processBlock_operationsInput` apart by position.
+  `processBlock_steps` and `processBlock_gloas_steps` took `processBlock_gloas_ok` apart the same way.
+  `payloadTimeMatches_of_stateTransition` (`Consensus/Proofs/BuilderApi/Submit.lean`) unfolded the block and took its body apart.
+  `processBlock_honestBlock_of_attested` (`Consensus/Proofs/HonestBlock.lean`) built a successful block by unfolding it.
+  These 48 proofs in 34 files now cite `processBlock_ok`, at 47 call sites, or `processBlock_eq_result`, at 1.
+  `processBlock_operationsInput` then had no reader left, so it is removed (see below).
+  The experiments below ran on commit `4aecd70e`, which has the same 48 proofs.
+  In an experiment, a fork adds a Heze check between the operations and the sync aggregate, as its own function that writes nothing.
+  It fails unless the state after the operations is at the slot of the block.
+  `processBlock_operationsInput`, `processBlock_gloas_ok` and the run gained the fact of the check.
+  The check then breaks 2 proofs outside `Consensus/Proofs/Transition/Invariants.lean`, against 44 before.
+  One builds a run, so it must show that the check passes, and the other is `processBlock_gloas_ok`, whose statement gains the fact.
+  A Heze step after the sync aggregate that writes the next builder index of the withdrawals breaks 49 proofs outside `Consensus/Proofs/Transition/Invariants.lean`, 1 more than before.
+  27 of the 49 proofs that the step breaks cite `BlockRun.syncedStep_of`, which then needs one more hypothesis.
+  No existing statement changes.
+
 - In Lean, `CheckInclusionRun` (`Execution/Proofs/Transactions/Inclusion.lean`) names the values and the rules of a transaction that may enter its block ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
   It holds the sender, `sender`, with the fact of the signature, `senderOk`.
   The intrinsic gas, `intrinsicGas`, comes with the fact of the rules that need no state, `intrinsicGasOk`.
@@ -2556,6 +2592,10 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `processBlock_operationsInput` (`Consensus/Proofs/Transition/Invariants.lean`) is removed ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
+  It restated part of `BlockRun` by position, and no proof read it.
+  Migration: take the run with `obtain ⟨run, rfl⟩ := processBlock_ok computed`, then read `.of_run run.input`, `run.operatedOk`, `run.frame_syncAggregate` and `run.syncAggregate_ok`.
 
 - In Lean, `Node.executeOn_forkchoice`, `Node.executeOn_transition`, `Node.executeOn_builds`, `Node.executeOn_config`, `Node.validateChain_transition`, `Node.validateChain_forkchoice` and `Node.validateChain_builds` (`Engine/Proofs/Node.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Use `Node.executeOn_with_blocks` for a run and `Node.validateChain_with_blocks` for a validation, with `congrArg` on the field.
