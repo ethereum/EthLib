@@ -136,6 +136,7 @@ public import EthLib.Consensus.Proofs.Containers.Block
 public import EthLib.Consensus.Proofs.Containers.BuilderApi
 public import EthLib.Consensus.Proofs.Containers.Builder
 public import EthLib.Consensus.Proofs.Containers.Execution
+public import EthLib.Consensus.Proofs.Containers.Forked
 public import EthLib.Consensus.Proofs.Containers.Misc
 public import EthLib.Consensus.Proofs.Containers.Preregistration
 public import EthLib.Consensus.Proofs.Containers.ProposerPreferences
