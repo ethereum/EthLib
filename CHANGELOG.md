@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the default code of an EIP-8141 `VERIFY` frame never runs at an account whose key EIP-7851 disabled (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `executeFrame_call_of_ecdsaDisabled` (`Execution/Proofs/Transactions/IndicatorsKept.lean`, new): a frame other than a proof frame, at such an account, succeeds only when its call starts and ends with no error.
+  The default code runs only at an account whose code hash is that of the empty code, and no indicator has that hash.
+
 - In Lean on the PQ branch, from Cancun an EIP-7851 indicator once held stays held along a run of blocks, and the key stays disabled (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `HoldsAlong` (`Execution/Proofs/Blocks/IndicatorsKept.lean`, new): a property of the chain before each block of a list and after the last, for every transition that passes; `HoldsAlong.imp₂` combines two.
   `RunOutputsApart` (new) asks `BlockOutputsApart` of each block, on the chain before it.
