@@ -6504,7 +6504,8 @@ The committees of the recent epochs are kept, since the payload keeps the activi
 `getBlockStatements_eq_of_xmssPubkeys` shows that the statements of the proof of the block read the same values after the attestations.
 They read the shuffles of the recent epochs and the leanXMSS key at each position.
 The rest is as for `processBlock_honestBlock`: the attestations and the proof of the block pass, and each honest member of each committee holds the timely target flag.
-A full parent payload with requests at Gloas or Heze is still outside these theorems, since the honest block excludes it there.
+A full parent payload with requests at Gloas or Heze is outside these theorems, since the honest block excludes it there.
+From PQ the liveness theorems still assume that the parent payload carries no request (`ProposalConditions.complete`).
 
 `processExecutionPayloadBid_exists_ok_of_xmssSign` (`Consensus/Proofs/HonestBlockInput.lean`) runs the bid of an external builder from PQ, whose index is not that of a self-built bid.
 The builder signs the bid with its leanXMSS key at a chosen leaf, from a state with the same genesis validators root, and the run's leanXMSS verifier must accept the signatures of that key at that leaf for every root.
