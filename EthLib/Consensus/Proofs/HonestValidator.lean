@@ -1316,6 +1316,23 @@ theorem getSignedInclusionList_ok {config : Config}
   exact ⟨rooted, rfl, rfl, by simp,
     isValidInclusionListSignature_of_sign registered owned signs⟩
 
+/-- From Heze: an inclusion list with more transactions than a payload may hold is an error.
+
+It fails once the dependent root is known, before any signature. -/
+theorem getSignedInclusionList_tooManyTransactions {config : Config}
+    {store : Store preset fork} {state : BeaconState preset fork} {headRoot : Root} {slot : Slot}
+    {validatorIndex : ValidatorIndex} {transactions : List InclusionListTransaction}
+    {key : Signatures.SecretKey} {dependentRoot : Root}
+    (rooted : store.getShufflingDependentRoot headRoot (computeEpochAtSlot preset slot) =
+      .ok dependentRoot)
+    (over : preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat < transactions.length) :
+    getSignedInclusionList config store state headRoot slot validatorIndex transactions key =
+      .error (.tooManyTransactions transactions.length preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat) :=
+  by
+  simp only [getSignedInclusionList, rooted, Except.mapError, bind, Except.bind]
+  rw [dite_eq_right_of_eq_false (eq_false (by simpa using Nat.not_le_of_lt over))]
+  rfl
+
 /-- From Heze: a bid whose bits set every seat that the proposer's view sets is inclusive for it.
 
 The builder's own bits, computed from the same view, are such bits. -/

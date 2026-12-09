@@ -255,7 +255,7 @@ def test_attester_slashing_topic_from_gloas(fork: str, name: str, committees: in
 def test_execution_payload_bid_topic_from_gloas(fork: str, inclusion_bits: int, name: str) -> None:
     # Four 32-byte values, an address, five integers, an offset and the root of the requests.
     # Heze adds 16 inclusion bits, and the commitments of 48 bytes each come last.
-    # The size limit counts 4096 commitments on both presets.
+    # The list type counts 4096 commitments on both presets.
     bid = 4 * 32 + 20 + 5 * 8 + 4 + 32 + inclusion_bits // 8 + 4096 * 48
     # An offset and the signature come before the bid.
     bound = 4 + 96 + bid

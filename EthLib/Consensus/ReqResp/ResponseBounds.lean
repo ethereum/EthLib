@@ -31,7 +31,7 @@ An unknown version of the status or metadata protocol has no type.
 
 An error chunk carries an error message instead, which the chunk decoder bounds by itself.
 
-Two protocols also have a size limit of their own on their chunks.
+The networking specification also sets its own size limit on the chunks of two protocols.
 
 - Data column sidecars by range and by root have one from Gloas, from the largest blob limit.
 - Inclusion lists by indices have one from Heze, a preset value.

@@ -2616,7 +2616,7 @@ Not yet released.
   `MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE`, `MAX_ATTESTER_SLASHING_SIZE`, `MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE` and `MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_HEZE` leave the preset and the beacon API configuration; the gossip bound of those topics now comes from their types.
   `updatePayloadExpectedWithdrawals` fails on more than `MAX_WITHDRAWALS_PER_PAYLOAD` withdrawals, and the column builder on more cells than the limit.
   `Deposits.size_of_gloas`, `AttesterSlashings.size_le` and `Attestations.size_le` (new, `Consensus/Proofs/Transition/Block.lean`) read the counts from the types.
-  `InclusionList`, `SignedInclusionList`, `InclusionListEntry`, `InclusionListStore` and `SignedInclusionLists` take the preset, since the transactions of an inclusion list keep the limit of those of a payload; `getSignedInclusionList` fails past it.
+  `InclusionList`, `SignedInclusionList`, `InclusionListEntry`, `InclusionListStore` and `SignedInclusionLists` take the preset, since the transactions of an inclusion list keep the limit of those of a payload; `getSignedInclusionList` fails past it with `ValidatorDutyError.tooManyTransactions` (new, code 15).
   The theorems that took a Gloas bound on the attesters or the attestations drop that premise, and the honest aggregate theorems take the bound at every fork.
 
 - In Lean, `ProofTrie.obj` (`Execution/Trie/Proof.lean`) is removed.
