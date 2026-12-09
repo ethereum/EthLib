@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean on the PQ branch, leanVM's Keccak-f[1600] and Keccak-256, over which leanXMSS and leanSPHINCS verify as deployed, are those of EthLib.
   `Cryptography/Proofs/Hash/Keccak/LeanVM.lean` (new): `State.ofLeanVM` and `State.toLeanVM` match leanVM's 25 lanes with the lanes of `State` (`State.equivLeanVM`).
-  `State.ofLeanVM_keccakF1600` and `keccakF1600_eq_toLeanVM` give leanVM's permutation as `keccakF`, round by round (`State.ofLeanVM_round`).
+  `State.ofLeanVM_keccakF1600` and `keccakF1600_eq_toLeanVM` give leanVM's permutation as `keccakF`; `State.ofLeanVM_round` matches each round.
   `toList_keccak256_eq_digestBytes` gives the bytes of leanVM's Keccak-256 as those of `keccak256`.
   `HashSignatures.Xmss.verify_eq_verify_keccakF` and `HashSignatures.Sphincs.verify_eq_verify_keccakF` (`Cryptography/Proofs/HashSignatures/Keccak.lean`, new) state each verification as deployed over `keccakF`.
   `rotl_zero` (`Cryptography/Proofs/Hash/Keccak/Permutation.lean`): a rotation by 0 bits is the identity.
