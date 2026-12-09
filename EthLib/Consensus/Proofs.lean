@@ -15,6 +15,7 @@ public import EthLib.Consensus.Proofs.AccountablePq.IndexApriori
 public import EthLib.Consensus.Proofs.AccountablePq.IndexDrift
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryCount
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryExits
+public import EthLib.Consensus.Proofs.AccountablePq.PqEntryEnvelope
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryQueues
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryScore
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryUpgrade
