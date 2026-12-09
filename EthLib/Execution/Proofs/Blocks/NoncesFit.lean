@@ -239,21 +239,23 @@ theorem stateTransition_rebuild_nonce {chain : BlockChain} {block : Block fork T
     {T : BlockState → Transaction → Prop}
     (hFork : .glamsterdam ≤ fork)
     (hkeep : ∀ hashes, recentHashes chain.recent = .ok hashes →
-      KeepsFollowable (blockEnvironment chain.config hashes block.header chain.parentFork) P W T)
+      KeepsFollowable (blockEnvironment chain.config hashes block.header chain.parentFork none
+          chain.verifiers) P W T)
     (htx : ∀ hashes, recentHashes chain.recent = .ok hashes →
-      TransactionsMeet (blockEnvironment chain.config hashes block.header chain.parentFork) block
+      TransactionsMeet (blockEnvironment chain.config hashes block.header chain.parentFork none
+          chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ T)
     (hstart : P ⟨chain.state, ∅, ∅, ∅, ∅⟩) (hlength : block.transactions.length < 2 ^ 32 - 1)
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork) block
+          chain.parentFork none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
       ∀ address ∈ output.block.storageClears, W address)
     (hfit : chain.state.NoncesFit) (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork) block
+          chain.parentFork none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧

@@ -89,9 +89,10 @@ private theorem findSome_mem {l : List BlockRecord} {hash : Hash32} {r : BlockRe
 /-- The base fee of a block record is the base fee of the environment its header builds. -/
 theorem _root_.EthLib.Execution.Rpc.BlockRecord.baseFee_eq_baseFeeOf (r : BlockRecord)
     (config : ChainConfig) (hashes : List Hash32) (parentFork : Option Fork)
-    (blobGasPrice : Option Nat := none) :
+    (blobGasPrice : Option Nat := none) (verifiers : Evm.ProofVerifiers := .rejectAll) :
     r.baseFee =
-      baseFeeOf (blockEnvironment config hashes r.block.header parentFork blobGasPrice) := by
+      baseFeeOf (blockEnvironment config hashes r.block.header parentFork blobGasPrice
+        verifiers) := by
   simp [baseFeeOf, BlockRecord.baseFee, blockEnvironment]
 
 /-- A search by hash finds a transaction with that hash, at its index in a canonical block. -/
@@ -199,13 +200,13 @@ theorem Valid.applyTransaction_at {v : ChainView} {checkSeal : Bool}
       daoTransfer v.config v.canonical[i + 1].fork v.canonical[i + 1].block.header.number
         ⟨v.canonical[i].state, ∅, ∅, ∅, ∅⟩ = .ok state ∧
       startSystemCalls (blockEnvironment v.config hashes v.canonical[i + 1].block.header
-          (v.chainAt i (by omega)).parentFork)
+          (v.chainAt i (by omega)).parentFork none v.verifiers)
         v.canonical[i + 1].block.header.parentHash (.init state) = .ok body ∧
       applyTransactions (blockEnvironment v.config hashes v.canonical[i + 1].block.header
-          (v.chainAt i (by omega)).parentFork) body
+          (v.chainAt i (by omega)).parentFork none v.verifiers) body
         (v.canonical[i + 1].block.transactions.take index) = .ok before ∧
       Blocks.applyTransaction (blockEnvironment v.config hashes v.canonical[i + 1].block.header
-          (v.chainAt i (by omega)).parentFork)
+          (v.chainAt i (by omega)).parentFork none v.verifiers)
         index before tx = .ok next := by
   obtain ⟨-, result, hrun, -⟩ := hv.follows i hi
   obtain ⟨hashes, hrec, happly, -⟩ := Blocks.runBody_eq_ok.mp hrun
@@ -236,14 +237,14 @@ theorem Valid.transactionInfo_inclusion {v : ChainView} {checkSeal : Bool}
       daoTransfer v.config v.canonical[i + 1].fork v.canonical[i + 1].block.header.number
         ⟨v.canonical[i].state, ∅, ∅, ∅, ∅⟩ = .ok state ∧
       startSystemCalls (blockEnvironment v.config hashes v.canonical[i + 1].block.header
-          (v.chainAt i (by omega)).parentFork)
+          (v.chainAt i (by omega)).parentFork none v.verifiers)
         v.canonical[i + 1].block.header.parentHash (.init state) = .ok body ∧
       applyTransactions (blockEnvironment v.config hashes v.canonical[i + 1].block.header
-          (v.chainAt i (by omega)).parentFork) body
+          (v.chainAt i (by omega)).parentFork none v.verifiers) body
         (v.canonical[i + 1].block.transactions.take index) = .ok before ∧
       checkInclusion v.config.chainId
         (blockEnvironment v.config hashes v.canonical[i + 1].block.header
-            (v.chainAt i (by omega)).parentFork) before.gas
+            (v.chainAt i (by omega)).parentFork none v.verifiers) before.gas
         (.ofBlock before.block) tx = .ok inc ∧
       info.sender = inc.sender ∧ info.gasPrice = inc.gasPrice := by
   obtain ⟨sender, hash, hs, -, rfl⟩ := BlockRecord.transactionInfo_eq_ok.mp h
@@ -254,6 +255,6 @@ theorem Valid.transactionInfo_inclusion {v : ChainView} {checkSeal : Bool}
   refine ⟨hashes, state, body, before, inc, hrec, hdao, hstart, hbefore, hinc, ?_, ?_⟩
   · exact Except.ok.inj (hs.symm.trans hsender)
   · simp only [hprice, BlockRecord.baseFee_eq_baseFeeOf _ v.config hashes
-      (v.chainAt i (by omega)).parentFork]
+      (v.chainAt i (by omega)).parentFork none v.verifiers]
 
 end EthLib.Execution.Rpc.ChainView

@@ -381,7 +381,7 @@ theorem stateTransition_accessList {chain : BlockChain} {block : Block fork Tran
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork) block
+          chain.parentFork none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) := by
@@ -399,7 +399,8 @@ theorem stateTransition_accessList_covers {chain : BlockChain} {block : Block fo
     (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes env output body txOutput withdrawn,
       recentHashes chain.recent = .ok hashes ∧
-      env = blockEnvironment chain.config hashes block.header chain.parentFork ∧
+      env = blockEnvironment chain.config hashes block.header chain.parentFork none chain.verifiers
+          ∧
       applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The hash in its header is the hash of the list that the builder built after the body.
       BlockAccessList.hash output.body.builder.build =

@@ -158,7 +158,8 @@ theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
     (hFork : .glamsterdam ≤ fork) (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes env output body,
       recentHashes chain.recent = .ok hashes ∧
-      env = blockEnvironment chain.config hashes block.header chain.parentFork ∧
+      env = blockEnvironment chain.config hashes block.header chain.parentFork none chain.verifiers
+          ∧
       applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The list is the one whose hash the header commits to.
       BlockAccessList.hash output.body.builder.build =
@@ -207,7 +208,8 @@ theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
     (hFork : .glamsterdam ≤ fork) (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes env output body txOutput withdrawn,
       recentHashes chain.recent = .ok hashes ∧
-      env = blockEnvironment chain.config hashes block.header chain.parentFork ∧
+      env = blockEnvironment chain.config hashes block.header chain.parentFork none chain.verifiers
+          ∧
       applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The list is the one whose hash the header commits to.
       BlockAccessList.hash output.body.builder.build =

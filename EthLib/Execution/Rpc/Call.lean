@@ -85,7 +85,8 @@ def ChainView.headerEnvironment (v : ChainView) (r : BlockRecord) : CallEnvironm
   -- The source fixes no other field of the environment.
   --
   -- No parent fork is needed: only the start of a block reads the accounts of EIP-8253.
-  ⟨r.fork, blockEnvironment v.config (v.ancestorHashes r) r.block.header none⟩
+  ⟨r.fork, blockEnvironment v.config (v.ancestorHashes r) r.block.header none
+    (verifiers := v.verifiers)⟩
 
 /-- The choices that the source leaves to the node, for a call.
 

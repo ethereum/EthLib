@@ -60,7 +60,9 @@ open EthLib.Cryptography.Hash.Keccak (keccak256)
 
 /-! ## The chain -/
 
-/-- The chain before a block: its configuration, its state and its recent blocks. -/
+/-- The chain before a block: its configuration, its state and its recent blocks.
+
+It also holds the checks of the protocol verifiers that the node runs on its blocks. -/
 structure BlockChain where
   /-- The configuration of the chain. -/
   config : ChainConfig
@@ -68,6 +70,8 @@ structure BlockChain where
   state : State
   /-- The recent blocks, oldest first, the last block last. -/
   recent : List RecentBlock
+  /-- The checks of the protocol verifiers, which by default reject every leanSPHINCS proof. -/
+  verifiers : ProofVerifiers := .rejectAll
 
 /-- The chain after a block that passes its transition.
 
@@ -616,13 +620,15 @@ The body reads none of the header fields that it gives: the roots, the gas count
 
 Nor does it read the requests hash and the block access list hash.
 
-So a builder can run it before it fills those fields. -/
+So a builder can run it before it fills those fields.
+
+The caller supplies the checks of the protocol verifiers, by default those of the chain. -/
 def runBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork) (chain : BlockChain)
     (block : Block fork Transaction) (overrides : BodyOverrides := {})
     (blobGasPrice : Option Nat := none)
     (stateRootOf : BlockState → N Hash32 := wholeStateRoot)
-    (verifiers : ProofVerifiers := .rejectAll) : N (BodyResult fork) := do
+    (verifiers : ProofVerifiers := chain.verifiers) : N (BodyResult fork) := do
   -- The body runs in the environment of its header and of the recent hashes of the chain.
   let hashes ← liftExcept (recentHashes chain.recent)
   -- A simulation sets its base fee per blob gas here.
@@ -651,9 +657,7 @@ Nor does it read the requests hash and the block access list hash.
 
 So a builder can run it before it fills those fields.
 
-The protocol verifiers are the default ones, which reject every leanSPHINCS proof.
-
-So a frame transaction that proves a leanSPHINCS claim is invalid here. -/
+The protocol verifiers are those of the chain. -/
 def runBody (chain : BlockChain) {fork : Fork} (block : Block fork Transaction)
     (overrides : BodyOverrides := {}) (blobGasPrice : Option Nat := none) :
     Except BlockError (BodyResult fork) :=
@@ -687,12 +691,12 @@ The header must match the state root that `stateRootOf` gives, by default that o
 
 A caller that gives another function must show that it gives the root of the whole state.
 
-The caller supplies the checks of the protocol verifiers, which by default reject leanSPHINCS. -/
+The caller supplies the checks of the protocol verifiers, by default those of the chain. -/
 def stateTransitionWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork) (chain : BlockChain)
     (block : Block fork Transaction) (checkSeal : Bool := true)
     (stateRootOf : BlockState → N Hash32 := wholeStateRoot)
-    (verifiers : ProofVerifiers := .rejectAll) : N (BodyResult fork) := do
+    (verifiers : ProofVerifiers := chain.verifiers) : N (BodyResult fork) := do
   -- The fork of the block is the one that the chain activates at it.
   let active := chain.config.activeFork block.header.number block.header.timestamp.toNat
   unless active = some fork do throw (.wrongFork active fork)
@@ -718,9 +722,7 @@ The fork of the block must be the active fork of the chain at its number and its
 
 With `checkSeal` off, the proof of work is left out, as for chains that run without one.
 
-The protocol verifiers are the default ones, which reject every leanSPHINCS proof.
-
-So a frame transaction that proves a leanSPHINCS claim is invalid here. -/
+The protocol verifiers are those of the chain. -/
 def stateTransition (chain : BlockChain) {fork : Fork} (block : Block fork Transaction)
     (checkSeal : Bool := true) : Except BlockError State :=
   -- The changes of the block apply to the state of the chain.

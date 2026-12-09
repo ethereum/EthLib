@@ -220,12 +220,14 @@ theorem outputRoots_unfold {fork : Fork} (transactions : List Transaction)
 
 /-- Running the body on its chain with no observer gives the output and its roots.
 
-The state root is that of the whole state after the block. -/
+The state root is that of the whole state after the block, and the checks are those of the chain.
+-/
 theorem runBody_unfold {fork : Fork} (chain : BlockChain) (block : Block fork Transaction)
     (overrides : BodyOverrides) (blobGasPrice : Option Nat) :
     runBody chain block overrides blobGasPrice = (do
       let hashes ← recentHashes chain.recent
       let env := blockEnvironment chain.config hashes block.header chain.parentFork blobGasPrice
+        chain.verifiers
       let output ← applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ overrides
       let roots ← outputRoots block.transactions block.withdrawals output output.block.applyChanges
       return ⟨output, roots⟩) := by

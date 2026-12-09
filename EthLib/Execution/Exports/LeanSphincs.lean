@@ -2,6 +2,7 @@ module
 
 public import Statement.LeanSphincs
 public import EthLib.Execution.Exports.Transactions
+public import EthLib.Execution.Exports.Rpc
 public import EthLib.Execution.Exports.Transition
 
 /-!
@@ -20,6 +21,10 @@ This is the one C export that imports leanVM, and through it Mathlib and VCVio.
 Its own Lake library leaves it out of the shared library of the other exports.
 
 The exports here run blocks and transactions with leanVM's check, where the specification takes it.
+
+So does the JSON-RPC export, in the blocks of its chain view and in the methods that run them.
+
+The Engine API exports keep the default checks: they take no payload from Hegotá, which adds proofs.
 
 [sphincs]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/formal/Statement/LeanSphincs.lean#L654-L656
 -/
@@ -113,3 +118,40 @@ def runExport (args : PyValue) : Result PyValue :=
   pyExport (runOf .leanVM) args
 
 end EthLib.Execution.Transactions.Exports
+
+namespace EthLib.Execution.Rpc.Exports
+
+open EthLib.Exports (Result PyValue pyExport)
+
+/-- Answer requests of the execution JSON-RPC API from the chain that the arguments build.
+
+The arguments are the configuration, the state of the lowest block, and the blocks.
+
+Each block is the name of its fork and its RLP form, the lowest block first.
+
+Then come the head, safe and finalized hashes, the network ID, and whether to check the seal.
+
+Next come the block numbers whose access lists are pruned, while their blocks remain available.
+
+From Glamsterdam, the access-list methods report code 4444 for a pruned list.
+
+The last argument is the list of the texts of the requests.
+
+The configuration may give `mergeForkBlock`, the `FORK_NEXT_VALUE` of EIP-3675.
+
+When the lowest block is not block zero, `eth_config` needs `genesisHash` and `genesisTime` there.
+
+When it is block zero, both are read from it, and any given values must match.
+
+Proof frames run leanVM's leanSPHINCS check, in the blocks and in the methods that run them.
+
+It returns the text of the response to each request, in order, or none for a notification.
+
+A block that does not decode or fails its transition has the code of its block error.
+
+Any other bad input has code 0. -/
+@[export eth_rpc_serve]
+def serveExport (args : PyValue) : Result PyValue :=
+  pyExport (serveOf .leanVM) args
+
+end EthLib.Execution.Rpc.Exports

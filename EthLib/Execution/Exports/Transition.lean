@@ -53,7 +53,7 @@ def chainOf (config : PyValue) (state : ByteArray)
     ((State.Exports.ofInput state).mapError fun e => UnreadArgument.mk e.message)
   let recent ← toResult none
     ((recent.mapM (recentOf config)).mapError fun (_, m) => UnreadArgument.mk m)
-  return ⟨config, pre, recent⟩
+  return { config, state := pre, recent }
 
 /-- The accounts of a state as entries of the state root export, or the error of a missing code. -/
 def accountsItem (state : Execution.State.State) : Except Execution.State.StateError Item :=
@@ -100,13 +100,11 @@ It returns the state root, and the RLP list of the accounts of the state, as the
 def stateTransitionOf (verifiers : Evm.ProofVerifiers) (args : TransitionArgs) :
     Result (ByteArray × ByteArray) := do
   let (config, state, recent, fork, block, checkSeal) := args
-  let chain ← chainOf config state recent
+  -- The chain holds the given checks of the protocol verifiers.
+  let chain := { (← chainOf config state recent) with verifiers }
   let ⟨_, block⟩ ← blockOf chain.config fork block
-  -- The transition with the given checks of the protocol verifiers.
-  --
   -- A block that fails a check comes back as the code and the message of its block error.
-  let post ← toResult none
-    (BodyResult.post <$> stateTransitionWith .none chain block checkSeal (verifiers := verifiers))
+  let post ← toResult none (stateTransition chain block checkSeal)
   let root ← State.Exports.rootOf post
   -- An account whose code the state after the block lacks fails with the code of its state error.
   let accounts ← toResult none (accountsItem post)

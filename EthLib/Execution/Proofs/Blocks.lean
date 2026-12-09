@@ -75,5 +75,5 @@ Machine-checked properties of headers, withdrawals, blocks, receipts and the log
 
 Also the bounds of the difficulty before Paris, and how each fork delays its bomb.
 
-The theorems cover the default protocol verifiers, which reject every leanSPHINCS proof.
+The theorems hold for any checks of the protocol verifiers that the chain holds.
 -/

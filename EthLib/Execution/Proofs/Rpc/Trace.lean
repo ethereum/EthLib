@@ -303,7 +303,7 @@ theorem stateTransition_traceBlock (config : TraceConfig) {chain : BlockChain} {
   obtain ⟨state, body, txs, hdao, hsys, htxs, hrec⟩ := applyBody_receipts hBody
   have hstart :
       bodyStart chain block = .ok (blockEnvironment chain.config hashes block.header
-          chain.parentFork, body) := by
+          chain.parentFork (verifiers := chain.verifiers), body) := by
     simp only [bodyStart, hHashes, hdao, hsys, bind, Except.bind, Except.mapError, pure,
       Except.pure]
   obtain ⟨traces, ht⟩ := traceBlock_ok config hstart regular htxs
@@ -322,7 +322,7 @@ theorem stateTransition_traceBlock (config : TraceConfig) {chain : BlockChain} {
   obtain ⟨before, next, hb, -, hn, hpre⟩ := steps i hlt
   -- The trace of the block at `i` is the trace of that transaction after those before it.
   have htrace : traceTransaction config (blockEnvironment chain.config hashes block.header
-      chain.parentFork) i
+      chain.parentFork none chain.verifiers) i
       before block.transactions[i] = .ok traces[i] := by
     have hi' := hat i hi
     simp only [traceTransactionAt, traceTransactionAtWith, List.getElem?_eq_getElem hlt, hstart,

@@ -158,7 +158,7 @@ def recentTo (node : Node) (hash : Hash32) : List RecentBlock :=
 
 /-- The chain that ends at a block, with a state after it. -/
 def chainAt (node : Node) (hash : Hash32) (post : Execution.State.State) : BlockChain :=
-  ⟨node.config, post, node.recentTo hash⟩
+  { config := node.config, state := post, recent := node.recentTo hash }
 
 /-- The node that also knows a block; its entry replaces any earlier entry of that hash. -/
 def record (node : Node) (hash : Hash32) (b : KnownBlock) : Node :=

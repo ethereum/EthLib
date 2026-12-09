@@ -51,7 +51,9 @@ leanSPHINCS is leanVM's scheme, which the specification cannot import.
 
 The proofs tie a check to leanVM's verification.
 
-The bindings pass leanVM's checks to runs of blocks and transactions, not yet to RPC or Engine. -/
+The bindings pass leanVM's checks to runs of blocks and transactions, and to the JSON-RPC export.
+
+The Engine API takes no payload from Hegotá, which adds proofs, so it keeps the default. -/
 structure ProofVerifiers where
   /-- Whether a leanSPHINCS signature of a message verifies under a public key.
 

@@ -17,7 +17,9 @@ A claim of the leanSPHINCS verifier then holds exactly when leanVM's verificatio
 
 The state transition export, the run export of a transaction and the verification export pass them.
 
-The RPC and Engine exports still run the default.
+So does the JSON-RPC export.
+
+The Engine API exports keep the default: they take no payload from Hegotá.
 -/
 
 @[expose] public section
@@ -130,6 +132,11 @@ theorem stateTransitionExport_eq :
 theorem runExport_eq :
     Transactions.Exports.runExport =
       EthLib.Exports.pyExport (Transactions.Exports.runOf .leanVM) :=
+  rfl
+
+/-- The JSON-RPC export passes leanVM's checks to the chain view that it builds. -/
+theorem serveExport_eq :
+    Rpc.Exports.serveExport = EthLib.Exports.pyExport (Rpc.Exports.serveOf .leanVM) :=
   rfl
 
 end EthLib.Execution.Evm

@@ -532,7 +532,7 @@ theorem errorsMeet_stateTransition_of_plain {chain : BlockChain} {block : Block 
     -- The body must meet it in the environment from the header and each list of recent hashes.
     (body : ∀ hashes, ErrorsMeet P (applyBody chain.config
       (blockEnvironment chain.config hashes block.header
-          chain.parentFork) block ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
+          chain.parentFork none chain.verifiers) block ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     ErrorsMeet P (stateTransition chain block checkSeal) := by
   have other : ∀ {β : Type} {x : Except BlockError β}, ErrorsMeet Plain x → ErrorsMeet P x :=
     fun hx e h => plain e (hx e h).1 (hx e h).2.1 (hx e h).2.2.1 (hx e h).2.2.2
@@ -593,7 +593,7 @@ theorem errorsMeet_stateTransition {chain : BlockChain} {block : Block fork Tran
     (plain : ∀ e, (∀ x, e ≠ .aborted x) → (∀ x, e ≠ .state x) → P e)
     (body : ∀ hashes, ErrorsMeet P (applyBody chain.config
       (blockEnvironment chain.config hashes block.header
-          chain.parentFork) block ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
+          chain.parentFork none chain.verifiers) block ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     ErrorsMeet P (stateTransition chain block checkSeal) :=
   errorsMeet_stateTransition_of_plain (fun e ha hs _ _ => plain e ha hs) body
 

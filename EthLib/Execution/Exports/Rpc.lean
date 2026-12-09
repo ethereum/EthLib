@@ -179,8 +179,11 @@ def recordOf {fork : Fork} (block : Block fork Execution.Transactions.Transactio
 
 /-- The record of a block after the last record of a chain, by the state transition.
 
-The recent blocks are those of the records so far, oldest first. -/
-def nextRecord (config : ChainConfig) (checkSeal : Bool) (recent : Array RecentBlock)
+The recent blocks are those of the records so far, oldest first.
+
+The blocks run with the checks `verifiers` of the protocol verifiers. -/
+def nextRecord (verifiers : Evm.ProofVerifiers) (config : ChainConfig) (checkSeal : Bool)
+    (recent : Array RecentBlock)
     (prev : BlockRecord) (block : String × ByteArray) : Result BlockRecord := do
   let ⟨fork, block⟩ ← blockOf config block.1 block.2
   -- From Paris, the transition reads only the last 255 recent blocks, so the chain keeps those.
@@ -188,7 +191,7 @@ def nextRecord (config : ChainConfig) (checkSeal : Bool) (recent : Array RecentB
   -- Before Paris, the ommer checks read every recent block, so the chain keeps them all.
   let recent := if .paris ≤ fork then (recent.extract (recent.size - 255) recent.size).toList
     else recent.toList
-  let chain : BlockChain := ⟨config, prev.state, recent⟩
+  let chain : BlockChain := { config, state := prev.state, recent, verifiers }
   let state ← toResult s!"block {block.header.number}" (stateTransition chain block checkSeal)
   let hash ← toResult none
     (block.header.hash.mapError fun e => UnreadArgument.mk s!"block hash: {reprStr e}")
@@ -196,13 +199,14 @@ def nextRecord (config : ChainConfig) (checkSeal : Bool) (recent : Array RecentB
 
 /-- The records of the lowest block and of the blocks after it.
 
-Each block runs on the chain of the records before it. -/
-def recordsOf (config : ChainConfig) (checkSeal : Bool) (lowest : BlockRecord)
+Each block runs on the chain of the records before it, with the checks `verifiers`. -/
+def recordsOf (verifiers : Evm.ProofVerifiers) (config : ChainConfig) (checkSeal : Bool)
+    (lowest : BlockRecord)
     (rest : List (String × ByteArray)) : Result (List BlockRecord) := do
   -- The records and their recent blocks grow in place, one block at a time.
   let (records, _) ← rest.foldlM (init := (#[lowest], #[lowest.recent]))
     fun (records, recent) block => do
-      let record ← nextRecord config checkSeal recent (records.back?.getD lowest) block
+      let record ← nextRecord verifiers config checkSeal recent (records.back?.getD lowest) block
       return (records.push record, recent.push record.recent)
   return records.toList
 
@@ -234,8 +238,8 @@ def configGenesis (j : Json) : Result (Option (Hash32 × Nat)) := do
   -- The hash and timestamp must be given together; a partial or malformed context is rejected.
   | _, _ => rejectArgument none "config: genesisHash and genesisTime must be given together"
 
-/-- The chain view that its inputs build, or why they build none. -/
-def viewOf (inputs : ViewInputs) : Result ChainView := do
+/-- The chain view that its inputs build, with the checks `verifiers`, or why they build none. -/
+def viewOf (verifiers : Evm.ProofVerifiers) (inputs : ViewInputs) : Result ChainView := do
   let (config, state, blocks, (head, safeHash, finalizedHash), networkId, checkSeal) := inputs
   let configJson := config.toJson
   let genesis ← configGenesis configJson
@@ -279,7 +283,7 @@ def viewOf (inputs : ViewInputs) : Result ChainView := do
   -- It runs on the chain before it.
   --
   -- The history before the lowest block is not there.
-  let records ← recordsOf config checkSeal lowest rest
+  let records ← recordsOf verifiers config checkSeal lowest rest
   if h : records = [] then rejectArgument none "no block"
   else
     -- The head must be the last block.
@@ -294,48 +298,24 @@ def viewOf (inputs : ViewInputs) : Result ChainView := do
       networkId := networkId
       genesis := genesis
       mergeForkBlock := mergeForkBlock
-      setup := setup }
+      setup := setup
+      verifiers := verifiers }
     return view
 
-/-- The responses of the chain view that its inputs build, to the texts of requests, as text. -/
-def serveOf (args : ViewInputs × List Nat × List String) : Result (List (Option String)) := do
+/-- The responses of the chain view that its inputs build, to the texts of requests, as text.
+
+The view runs the checks `verifiers` of the protocol verifiers. -/
+def serveOf (verifiers : Evm.ProofVerifiers) (args : ViewInputs × List Nat × List String) :
+    Result (List (Option String)) := do
   -- The access lists of the named block numbers are pruned, while their blocks remain available.
   --
   -- From Glamsterdam, the access-list methods report code 4444 for a pruned list.
-  let view := (← viewOf args.1).pruneAccessLists args.2.1
+  let view := (← viewOf verifiers args.1).pruneAccessLists args.2.1
   -- Each text is read by the total reader of RFC 8259.
   --
   -- A notification, or a batch of notifications, gets none.
   return args.2.2.map fun text => (view.serve (Base.Json.ofText text)).map (·.compress)
 
-/-- Answer requests of the execution JSON-RPC API from the chain that the arguments build.
-
-The arguments are the configuration, the state of the lowest block, and the blocks.
-
-Each block is the name of its fork and its RLP form, the lowest block first.
-
-Then come the head, safe and finalized hashes, the network ID, and whether to check the seal.
-
-Next come the block numbers whose access lists are pruned, while their blocks remain available.
-
-From Glamsterdam, the access-list methods report code 4444 for a pruned list.
-
-The last argument is the list of the texts of the requests.
-
-The configuration may give `mergeForkBlock`, the `FORK_NEXT_VALUE` of EIP-3675.
-
-When the lowest block is not block zero, `eth_config` needs `genesisHash` and `genesisTime` there.
-
-When it is block zero, both are read from it, and any given values must match.
-
-It returns the text of the response to each request, in order, or none for a notification.
-
-A block that does not decode or fails its transition has the code of its block error.
-
-Any other bad input has code 0. -/
-@[export eth_rpc_serve]
-def serveExport (args : PyValue) : Result PyValue :=
-  pyExport serveOf args
 
 /-- Encode a JSON access list with the same reader and RLP codec as the query methods. -/
 def encodeBlockAccessListOf (value : PyValue) : Result ByteArray := do

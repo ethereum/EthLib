@@ -34,7 +34,9 @@ The bindings pass leanVM's verification to their runs of blocks and transactions
 
 The definitions pass it, and properties restate that.
 
-Their RPC and Engine methods still run the specification's default, which rejects every proof.
+Their JSON-RPC export passes them too.
+
+The Engine API takes no payload from Hegotá, so it keeps the default, which rejects every proof.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#protocol-verifiers
 [crate]: https://github.com/leanEthereum/leanVM/tree/f26be5b12a353776deca4bd44c5834c9bc773691/crates/lean_sphincs

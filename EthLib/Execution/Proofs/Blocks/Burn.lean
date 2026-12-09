@@ -681,16 +681,17 @@ theorem stateTransition_supply_eq {chain : BlockChain} {block : Block fork Trans
     ∃ hashes output losses,
       recentHashes chain.recent = .ok hashes ∧
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork) block
+          chain.parentFork none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The losses are the surviving burns of every system call and every transaction.
       --
       -- They also count the balances that each transaction deletes.
       BodyBurns chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork) block
+          chain.parentFork none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ output losses ∧
       -- The created wei counts withdrawals from Shapella, and block and ommer rewards before Paris.
-      post.supply + burnedWei (blockEnvironment chain.config hashes block.header chain.parentFork)
+      post.supply + burnedWei (blockEnvironment chain.config hashes block.header chain.parentFork
+          none chain.verifiers)
           output.toBodyOutput + losses.total = chain.state.supply + createdWei block := by
   obtain ⟨-, hcheck, hashes, output, _, hhashes, houtput, -, -, hpost⟩ :=
     stateTransition_eq_ok h

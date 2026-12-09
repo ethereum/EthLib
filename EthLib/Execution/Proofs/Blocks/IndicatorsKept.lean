@@ -198,7 +198,7 @@ Each of them runs where the block, on top of `chain`, runs it. -/
 def BlockOutputsApart (chain : BlockChain) (block : Block fork Transaction) : Prop :=
   ∀ hashes, recentHashes chain.recent = .ok hashes →
     BodyOutputsApart chain.config (blockEnvironment chain.config hashes block.header
-        chain.parentFork) block
+        chain.parentFork none chain.verifiers) block
       ⟨chain.state, ∅, ∅, ∅, ∅⟩
 
 /-! ## The steps that keep the indicators stored -/

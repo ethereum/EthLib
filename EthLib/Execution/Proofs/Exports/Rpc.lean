@@ -29,13 +29,15 @@ private theorem toList_extract_recent (recent : Array RecentBlock) :
   exact List.take_of_length_le (by simp)
 
 /-- The next record, on recent blocks kept in an array, is the one on all the records before. -/
-private theorem nextRecord_eq (config : ChainConfig) (checkSeal : Bool) (lowest : BlockRecord)
+private theorem nextRecord_eq (verifiers : Evm.ProofVerifiers) (config : ChainConfig)
+    (checkSeal : Bool) (lowest : BlockRecord)
     (recent : Array RecentBlock) (records : List BlockRecord)
     (hrecent : recent.toList = records.map BlockRecord.recent) (block : String × ByteArray) :
-    nextRecord config checkSeal recent (records.getLast?.getD lowest) block = (do
+    nextRecord verifiers config checkSeal recent (records.getLast?.getD lowest) block = (do
       let prev := records.getLast?.getD lowest
       let ⟨_, block⟩ ← blockOf config block.1 block.2
-      let chain : BlockChain := ⟨config, prev.state, records.map BlockRecord.recent⟩
+      let chain : BlockChain :=
+        { config, state := prev.state, recent := records.map BlockRecord.recent, verifiers }
       let state ← toResult s!"block {block.header.number}" (stateTransition chain block checkSeal)
       let hash ← toResult none
         (block.header.hash.mapError fun e => UnreadArgument.mk s!"block hash: {reprStr e}")
@@ -47,7 +49,8 @@ private theorem nextRecord_eq (config : ChainConfig) (checkSeal : Bool) (lowest 
   · -- From Paris, the chain keeps the last 255 recent blocks, and the run reads only those.
     simp only [h, ite_true, toList_extract_recent, hrecent]
     let chain : BlockChain :=
-      ⟨config, (records.getLast?.getD lowest).state, records.map BlockRecord.recent⟩
+      { config, state := (records.getLast?.getD lowest).state
+        recent := records.map BlockRecord.recent, verifiers }
     have hst := Blocks.stateTransition_drop_recent chain block checkSeal h
     have hrun := fun o p => Blocks.runBody_drop_recent chain block o p
     dsimp only [chain] at hst hrun
@@ -56,10 +59,11 @@ private theorem nextRecord_eq (config : ChainConfig) (checkSeal : Bool) (lowest 
     simp only [h, ite_false, hrecent]
 
 /-- A run over records and their recent blocks in arrays is a run over the list of records. -/
-private theorem foldlM_records (config : ChainConfig) (checkSeal : Bool) (lowest : BlockRecord)
+private theorem foldlM_records (verifiers : Evm.ProofVerifiers) (config : ChainConfig)
+    (checkSeal : Bool) (lowest : BlockRecord)
     (step : List BlockRecord → String × ByteArray → Result (List BlockRecord))
     (hstep : ∀ records block, step records block = (do
-      let record ← nextRecord config checkSeal (records.map BlockRecord.recent).toArray
+      let record ← nextRecord verifiers config checkSeal (records.map BlockRecord.recent).toArray
         (records.getLast?.getD lowest) block
       return records ++ [record]))
     (rest : List (String × ByteArray)) (records : Array BlockRecord) (recent : Array RecentBlock)
@@ -67,7 +71,8 @@ private theorem foldlM_records (config : ChainConfig) (checkSeal : Bool) (lowest
     (do
       let (records, _) ← rest.foldlM (init := (records, recent))
         fun (records, recent) block => do
-          let record ← nextRecord config checkSeal recent (records.back?.getD lowest) block
+          let record ←
+            nextRecord verifiers config checkSeal recent (records.back?.getD lowest) block
           return (records.push record, recent.push record.recent)
       return records.toList) = rest.foldlM step records.toList := by
   induction rest generalizing records recent with
@@ -83,13 +88,15 @@ private theorem foldlM_records (config : ChainConfig) (checkSeal : Bool) (lowest
 
 /-- The records of a view are those of a run over the list of all the records before each block.
 -/
-theorem recordsOf_eq (config : ChainConfig) (checkSeal : Bool) (lowest : BlockRecord)
+theorem recordsOf_eq (verifiers : Evm.ProofVerifiers) (config : ChainConfig) (checkSeal : Bool)
+    (lowest : BlockRecord)
     (rest : List (String × ByteArray)) :
-    recordsOf config checkSeal lowest rest =
+    recordsOf verifiers config checkSeal lowest rest =
       rest.foldlM (init := [lowest]) fun records block => do
         let prev := records.getLast?.getD lowest
         let ⟨_, block⟩ ← blockOf config block.1 block.2
-        let chain : BlockChain := ⟨config, prev.state, records.map BlockRecord.recent⟩
+        let chain : BlockChain :=
+        { config, state := prev.state, recent := records.map BlockRecord.recent, verifiers }
         let state ← toResult s!"block {block.header.number}" (stateTransition chain block checkSeal)
         let hash ← toResult none
           (block.header.hash.mapError fun e => UnreadArgument.mk s!"block hash: {reprStr e}")
@@ -98,10 +105,10 @@ theorem recordsOf_eq (config : ChainConfig) (checkSeal : Bool) (lowest : BlockRe
         return records ++ [record] := by
   unfold recordsOf
   -- The run starts from the lowest record and its recent block.
-  refine foldlM_records config checkSeal lowest _ ?_ rest #[lowest] #[lowest.recent] rfl
+  refine foldlM_records verifiers config checkSeal lowest _ ?_ rest #[lowest] #[lowest.recent] rfl
   intro records block
   -- Each step is the next record on all the records before it.
-  rw [nextRecord_eq config checkSeal lowest _ records rfl]
+  rw [nextRecord_eq verifiers config checkSeal lowest _ records rfl]
   simp only [bind_assoc]
 
 end EthLib.Execution.Rpc.Exports

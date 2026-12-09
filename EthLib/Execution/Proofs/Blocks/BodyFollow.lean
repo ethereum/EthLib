@@ -63,14 +63,16 @@ It is an assumption on Keccak-256: it fails only for an explicit collision.
 -/
 def IndicatorsApartIn {fork : Fork} (chain : BlockChain) (block : Block fork Transaction) : Prop :=
   .hegota ≤ fork → ∀ hashes, recentHashes chain.recent = .ok hashes →
-    TransactionsMeet (blockEnvironment chain.config hashes block.header chain.parentFork) block
+    TransactionsMeet (blockEnvironment chain.config hashes block.header chain.parentFork none
+        chain.verifiers) block
       ⟨chain.state, ∅, ∅, ∅, ∅⟩ fun before tx => IndicatorsApart tx.authorizations (.ofBlock before)
 
 /-- The transactions of the block meet the hypothesis of each, which binds only from Hegotá. -/
 theorem IndicatorsApartIn.meet {fork : Fork} {chain : BlockChain} {block : Block fork Transaction}
     (apart : IndicatorsApartIn chain block) (hashes : List Hash32)
     (hh : recentHashes chain.recent = .ok hashes) :
-    TransactionsMeet (blockEnvironment chain.config hashes block.header chain.parentFork) block
+    TransactionsMeet (blockEnvironment chain.config hashes block.header chain.parentFork none
+        chain.verifiers) block
       ⟨chain.state, ∅, ∅, ∅, ∅⟩
       fun before tx => .hegota ≤ fork → IndicatorsApart tx.authorizations (.ofBlock before) :=
   fun body hbody before item hv hf => apart hf hashes hh body hbody before item hv
@@ -88,7 +90,8 @@ theorem IndicatorsApartIn.meet_nonceManager {fork : Fork} {chain : BlockChain}
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩)
     (hashes : List Hash32) (hh : recentHashes chain.recent = .ok hashes) :
-    TransactionsMeet (blockEnvironment chain.config hashes block.header chain.parentFork) block
+    TransactionsMeet (blockEnvironment chain.config hashes block.header chain.parentFork none
+        chain.verifiers) block
       ⟨chain.state, ∅, ∅, ∅, ∅⟩
       fun before tx => (.hegota ≤ fork → IndicatorsApart tx.authorizations (.ofBlock before)) ∧
         (.provisional ≤ fork → ∀ frame, tx = .frame frame → frame.nonceKeys ≠ [] →
@@ -211,14 +214,14 @@ theorem stateTransition_rebuild_of_wipeAllowed {fork : Fork} {chain : BlockChain
     -- So no creation lands on an account with nonce 0, no code and storage.
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork) block
+          chain.parentFork none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
       ∀ address ∈ output.block.storageClears, WipeAllowed chain.state address)
     (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork) block
+          chain.parentFork none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
@@ -281,7 +284,7 @@ theorem stateTransition_rebuild_of_rebuildableBlock {fork : Fork} {chain : Block
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork) block
+          chain.parentFork none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
@@ -335,14 +338,14 @@ theorem stateTransition_rebuild_nonce_of_wipeAllowed {fork : Fork} {chain : Bloc
     (hlength : block.transactions.length < 2 ^ 32 - 1)
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork) block
+          chain.parentFork none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
       ∀ address ∈ output.block.storageClears, WipeAllowed chain.state address)
     (hfit : chain.state.NoncesFit) (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork) block
+          chain.parentFork none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
@@ -394,7 +397,7 @@ theorem stateTransition_rebuild_nonce_of_rebuildableBlock {fork : Fork} {chain :
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork) block
+          chain.parentFork none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧

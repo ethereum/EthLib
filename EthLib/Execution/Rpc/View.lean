@@ -120,6 +120,12 @@ structure ChainView where
 
   The exports pass the embedded setup. -/
   setup : Cryptography.Kzg.TrustedSetup
+  /-- The checks of the protocol verifiers that the node runs, by default rejecting leanSPHINCS.
+
+  The JSON-RPC export passes leanVM's checks.
+
+  The view of an Engine node keeps the default, since it holds no block from Hegotá. -/
+  verifiers : Evm.ProofVerifiers := .rejectAll
 
 namespace ChainView
 
@@ -138,6 +144,7 @@ def chainAt (v : ChainView) (i : Nat) (h : i < v.canonical.length) : BlockChain 
   config := v.config
   state := v.canonical[i].state
   recent := v.history ++ (v.canonical.take (i + 1)).map BlockRecord.recent
+  verifiers := v.verifiers
 
 /-- A record that the state transition gives: its block, run on a chain, gives its state.
 

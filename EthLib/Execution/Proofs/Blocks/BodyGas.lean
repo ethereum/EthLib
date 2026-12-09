@@ -422,7 +422,7 @@ theorem stateTransition_gas_lt_of_lt {chain : BlockChain} {block : Block fork Tr
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
       ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
         applyBody chain.config (blockEnvironment chain.config hashes block.header
-            chain.parentFork) block
+            chain.parentFork none chain.verifiers) block
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         -- Each receipt that its body gives has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
@@ -451,7 +451,7 @@ theorem stateTransition_gas_lt_of_gasLimit {chain : BlockChain} {block : Block f
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
       ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
         applyBody chain.config (blockEnvironment chain.config hashes block.header
-            chain.parentFork) block
+            chain.parentFork none chain.verifiers) block
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         -- Each receipt that its body gives has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
@@ -480,7 +480,7 @@ private theorem stateTransition_gas_lt_of_framesPaid {chain : BlockChain}
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
       ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
         applyBody chain.config (blockEnvironment chain.config hashes block.header
-            chain.parentFork) block
+            chain.parentFork none chain.verifiers) block
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         -- Each receipt that its body gives has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
@@ -529,7 +529,7 @@ theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block for
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
       ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
         applyBody chain.config (blockEnvironment chain.config hashes block.header
-            chain.parentFork) block
+            chain.parentFork none chain.verifiers) block
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         -- Each receipt that its body gives has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 :=
@@ -553,7 +553,7 @@ theorem stateTransition_gas_lt {chain : BlockChain} {block : Block fork Transact
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
       ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
         applyBody chain.config (blockEnvironment chain.config hashes block.header
-            chain.parentFork) block
+            chain.parentFork none chain.verifiers) block
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         -- Each receipt that its body gives has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by

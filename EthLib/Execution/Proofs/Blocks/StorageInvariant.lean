@@ -209,7 +209,7 @@ Each of them runs where the block, on top of `chain`, runs it. -/
 def BlockApart (chain : BlockChain) (block : Block fork Transaction) : Prop :=
   ∀ hashes, recentHashes chain.recent = .ok hashes →
     BodyApart code chain.config (blockEnvironment chain.config hashes block.header
-        chain.parentFork) block
+        chain.parentFork none chain.verifiers) block
       ⟨chain.state, ∅, ∅, ∅, ∅⟩
 
 /-! ## A block -/

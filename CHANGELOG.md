@@ -54,7 +54,7 @@ Not yet released.
   The exports `state_transition` and `tx_run` moved there with the same names, and run proof frames with `ProofVerifiers.leanVM` in place of `ProofVerifiers.rejectAll`; `stateTransitionOf` and `runOf` take the checks as their first argument.
   `leanSphincsVerifyExport_eq`, `leanSphincsVerifyExport_error_of_size`, `stateTransitionExport_eq` and `runExport_eq` (`Execution/Proofs/Evm/ProtocolVerifiers.lean`) tie these exports to leanVM's verification.
   `bindings/python/tests/leansphincs/test_verify.py` reads the 26 pinned cases, and flips bits of the valid ones.
-  The RPC and Engine methods still run the default checks, which reject every leanSPHINCS proof.
+  The Engine API methods keep the default checks, since they take no payload from Hegotá (`exists_acceptsFork_iff`, `buildPayload_eq_error_of_hegota_le`); the JSON-RPC export runs leanVM's checks too (below).
   `scripts/leanvm_deps.py` (new) archives the objects of the other packages that the export reaches, and `setup.py` links that archive with hidden symbols; `scripts/mathlib_cache.py modules` takes Lean files to start from.
 - In Lean on the PQ branch, a frame transaction and a transaction delete their marked accounts by one rule ([#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `Execution/Proofs/Transactions/FrameMarks.lean` (new): `processFrameTransaction_deletesMarked` (from Glamsterdam, every marked account was created in the transaction and ends with nonce 0, no code and no storage, keeping the balance it has after the two credits of the fees, `FramePaid`; every other account reads as after those credits), `processFrameTransaction_deletesNone` (from the provisional fork, the state at the end is the state after the credits), and the loop facts `executeFrame_marked`, `markSteps_created`, `markSteps_none` and `processFrameTransaction_eq_ok`.
@@ -2783,6 +2783,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, the JSON-RPC export runs leanVM's leanSPHINCS checks, in the blocks of its chain view and in the methods that run them (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `BlockChain` (`Execution/Blocks/Transition.lean`) holds the checks of the protocol verifiers, `verifiers`, which default to `ProofVerifiers.rejectAll`; `runBodyWith` and `stateTransitionWith` take them by default from the chain, so `runBody` and `stateTransition` run the checks of the chain.
+  `ChainView` (`Execution/Rpc/View.lean`) holds `verifiers` too, and `chainAt` passes them to the chain; `ChainView.headerEnvironment` and `ChainView.nextEnvironment` use the view's checks, and `bodyStart` and `simulateBlock` use those of their chain, which `chainAt` takes from the view.
+  The view of an Engine node keeps the default checks, since it holds no block from Hegotá.
+  The theorems that state the environment of a body name the checks of the chain: `runBody_unfold`, `runBody_eq_ok`, `stateTransition_eq_ok` and their users take `blockEnvironment … chain.verifiers` (after `none`, or after the blob gas price for `runBody_unfold`); `BlockRecord.baseFee_eq_baseFeeOf` takes the checks as an optional argument, and `simulateBlock_environment_baseFee` as an argument.
+  The theorems about blocks now hold for any checks that the chain holds.
+  `nextRecord`, `recordsOf`, `viewOf` and `serveOf` (`Execution/Exports/Rpc.lean`) take the checks first, and the export `rpc_serve` moved to `Execution/Exports/LeanSphincs.lean`, where it passes `ProofVerifiers.leanVM`; `serveExport_eq` (`Execution/Proofs/Evm/ProtocolVerifiers.lean`) states it.
+  `stateTransitionOf` (`Execution/Exports/Transition.lean`) puts its checks in the chain and runs `stateTransition`.
+  A `BlockChain` built with `⟨config, state, recent⟩` must now name its fields.
 - On the PQ branch, the network layer reads the type 6 as a frame transaction only from Hegotá, and only in a form that the fork has (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Before, `wireHash` and `mayBroadcastWire` decoded a frame payload at every fork, with no form check, so before the provisional fork an `ASSERT` frame was hashed and sent whole although the envelope rejects it.
   `wireHash`, `mayBroadcastFrame`, `mayBroadcastWire`, `checkPooled` and `checkPooledResponse` (`Execution/Network/Transactions.lean`, `Message.lean`) take the fork, and decode with `Transactions.decodeFramePayload`.

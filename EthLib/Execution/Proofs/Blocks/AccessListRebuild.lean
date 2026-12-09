@@ -379,10 +379,12 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
     --
     -- So does SELFDESTRUCT, which deletes the account before Glamsterdam and clears it from then.
     (hkeep : ∀ hashes, recentHashes chain.recent = .ok hashes →
-      KeepsFollowable (blockEnvironment chain.config hashes block.header chain.parentFork) P W T)
+      KeepsFollowable (blockEnvironment chain.config hashes block.header chain.parentFork none
+          chain.verifiers) P W T)
     -- Each transaction has `T` of the block state where the body runs it.
     (htx : ∀ hashes, recentHashes chain.recent = .ok hashes →
-      TransactionsMeet (blockEnvironment chain.config hashes block.header chain.parentFork) block
+      TransactionsMeet (blockEnvironment chain.config hashes block.header chain.parentFork none
+          chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ T)
     -- The state before the block has that property.
     --
@@ -391,14 +393,14 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
     -- `W` holds at each address whose storage the body wipes.
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork) block
+          chain.parentFork none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
       ∀ address ∈ output.block.storageClears, W address)
     (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork) block
+          chain.parentFork none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The hash in the header is the hash of the list that the builder built after the body.
       BlockAccessList.hash output.body.builder.build =

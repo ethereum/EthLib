@@ -182,7 +182,7 @@ theorem stateTransition_aborted {chain : BlockChain} {block : Block fork Transac
     {checkSeal : Bool} {e : EvmError}
     (hfit : chain.state.NoncesFit)
     (hwords : ∀ hashes, (blockEnvironment chain.config hashes block.header
-        chain.parentFork).WordsFit)
+        chain.parentFork none chain.verifiers).WordsFit)
     (h : stateTransition chain block checkSeal = .error (.aborted e)) :
     ∃ error, e = .state error := by
   have meets : ErrorsMeet StateAbort (stateTransition chain block checkSeal) :=

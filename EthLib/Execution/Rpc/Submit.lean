@@ -209,7 +209,9 @@ def nextEnvironment (v : ChainView) (fits : v.nextExcessBlobGas < 2 ^ 64) :
     parentBeaconBlockRoot := fun _ => 0
     slotNumber := fun _ => 0
     -- The blob schedule of the chain at that number and time.
-    blobSchedule := v.nextBlobSchedule }
+    blobSchedule := v.nextBlobSchedule
+    -- The checks of the protocol verifiers of the view.
+    verifiers := v.verifiers }
 
 /-- The hash of a submitted transaction, or the error of the check that it fails.
 
