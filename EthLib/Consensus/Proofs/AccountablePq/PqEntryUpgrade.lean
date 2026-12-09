@@ -16,7 +16,13 @@ A validator without a PQ registration exits at the current epoch.
 
 So it leaves every sum over the validators active from that epoch on.
 
-The stake active only at the previous epoch can grow, so it is not among these facts.
+A sum that a moved exit can join grows by at most the stake, or the number, of moved validators.
+
+A moved validator has no PQ data, and its exit was after the current epoch.
+
+The upgrade adds no active validator.
+
+The due consolidation credits after it are at most all credits before it.
 -/
 
 @[expose] public section
@@ -81,6 +87,31 @@ private theorem foldl_max_map_le (f g : Nat → Nat) (point : ∀ e, f e ≤ g e
   | e :: t, a, b, le => by
     simp only [List.map_cons, List.foldl_cons]
     exact foldl_max_map_le f g point t _ _ (max_le_max le (point e))
+
+/-- A pointwise bound by a sum bounds the sum of the maps by the sum of the two sums. -/
+private theorem sum_map_le_add {α : Type} (f g : α → Nat) (e : α × Nat → Nat) (l₁ l₂ : List α)
+    (len : l₁.length = l₂.length)
+    (point : ∀ i (h₁ : i < l₁.length) (h₂ : i < l₂.length), f l₁[i] ≤ g l₂[i] + e (l₂[i], i)) :
+    (l₁.map f).sum ≤ (l₂.map g).sum + (l₂.zipIdx.map e).sum := by
+  rw [← List.zipIdx_map_fst 0 l₁, ← List.zipIdx_map_fst 0 l₂, List.map_map, List.map_map,
+    List.zipIdx_map_fst, ← List.sum_map_add]
+  exact sum_zipIdx_map_le _ _ l₁ l₂ 0 len fun i h₁ h₂ => by simpa using point i h₁ h₂
+
+/-- A count is the sum of one for each element that satisfies the predicate. -/
+private theorem countP_eq_sum {α : Type} (p : α → Bool) (l : List α) :
+    l.countP p = (l.map fun a => if p a then 1 else 0).sum := by
+  induction l with
+  | nil => rfl
+  | cons a t ih => by_cases h : p a <;> simp [h, ih, Nat.add_comm]
+
+/-- A right fold of `max` over a range grows by at most a pointwise slack. -/
+private theorem foldr_max_map_le_add (f g : Nat → Nat) (m : Nat) (point : ∀ t, f t ≤ g t + m) :
+    ∀ l : List Nat, (l.map f).foldr max 0 ≤ (l.map g).foldr max 0 + m
+  | [] => Nat.zero_le _
+  | t :: l => by
+    simp only [List.map_cons, List.foldr_cons]
+    exact max_le ((point t).trans (Nat.add_le_add_right (le_max_left _ _) m))
+      ((foldr_max_map_le_add f g m point l).trans (Nat.add_le_add_right (le_max_right _ _) m))
 
 /-- The upgrade to PQ keeps the slot. -/
 private theorem slot_upgradeToPq (computed : upgradeToPq config pre = .ok after) :
@@ -405,6 +436,179 @@ theorem fundedStake_upgradeToPq_le (computed : upgradeToPq config pre = .ok afte
     rw [UInt64.lt_iff_toNat_lt] at exit
     exact Or.inl (Or.inr ⟨activation, UInt64.lt_iff_toNat_lt.mpr (by omega)⟩)
   · exact Or.inr pending
+
+/-! ## Observables that the moved exits change -/
+
+/-- Whether the upgrade to PQ moves the exit of a validator `v` at index `i` to the current epoch.
+
+It does when the validator has no PQ data and its exit epoch is after the current epoch. -/
+def upgradeMovesExit (pre : BeaconState preset .hegota) (i : Nat) (v : Validator) : Bool :=
+  (validatorPqData pre)[i.toUInt64]?.isNone && decide (getCurrentEpoch pre < v.exitEpoch)
+
+/-- The effective balance of the validators whose exit the upgrade to PQ moves.
+
+Slashed validators and validators not yet active count too. -/
+def upgradeMovedStake (pre : BeaconState preset .hegota) : Nat :=
+  (pre.validators.data.toList.zipIdx.map fun (v, i) =>
+    if upgradeMovesExit pre i v then v.effectiveBalance.toNat else 0).sum
+
+/-- The number of validators whose exit the upgrade to PQ moves. -/
+def upgradeMovedCount (pre : BeaconState preset .hegota) : Nat :=
+  pre.validators.data.toList.zipIdx.countP fun (v, i) => upgradeMovesExit pre i v
+
+/-- A migrated validator whose exit the upgrade does not move keeps its exit epoch. -/
+private theorem migrated_exit {i : Nat} {v w : Validator}
+    (holds : PqMigrated config pre i.toUInt64 v w) (stay : upgradeMovesExit pre i v = false) :
+    w.exitEpoch = v.exitEpoch := by
+  unfold PqMigrated at holds
+  split at holds
+  next => subst holds; rfl
+  next found =>
+    obtain ⟨-, rfl⟩ := holds
+    simp only [upgradeMovesExit, found, Option.isNone_none, Bool.true_and,
+      decide_eq_false_iff_not, UInt64.lt_iff_toNat_lt, Nat.not_lt] at stay
+    exact UInt64.toNat_inj.mp (by simp [UInt64.toNat_min]; omega)
+
+/-- The upgrade to PQ does not grow the number of active validators. -/
+theorem activeCount_upgradeToPq_le (computed : upgradeToPq config pre = .ok after) :
+    activeCount after ≤ activeCount pre := by
+  have size := upgradeToPq_validators_size computed
+  have count : ∀ {fork : Fork} (s : BeaconState preset fork), activeCount s =
+      ((getActiveValidatorIndices s (getCurrentEpoch s)).map fun _ => 1).sum := fun s => by
+    simp [activeCount]
+  rw [count, count, sum_map_active, sum_map_active, getCurrentEpoch_upgradeToPq computed]
+  refine sum_zipIdx_map_le _ _ _ _ 0 (by simp [size]) fun i h₁ h₂ => ?_
+  have holds := migrated_getElem computed i (by simpa using h₂) (by simpa using h₁)
+  simp only [Array.getElem_toList]
+  exact ite_le_ite (migrated_active holds _) _
+
+/-- The upgrade to PQ grows the previous-only stake by at most the moved stake. -/
+theorem previousOnlyStake_upgradeToPq_le (computed : upgradeToPq config pre = .ok after) :
+    previousOnlyStake (⟨.pq, after⟩ : ForkedBeaconState preset) ≤
+      previousOnlyStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) + upgradeMovedStake pre := by
+  have size := upgradeToPq_validators_size computed
+  have previous : getPreviousEpoch after = getPreviousEpoch pre := by
+    simp only [getPreviousEpoch, getCurrentEpoch_upgradeToPq computed]
+  unfold previousOnlyStake upgradeMovedStake
+  dsimp only
+  rw [previous, getCurrentEpoch_upgradeToPq computed]
+  refine sum_map_le_add _ _ _ _ _ (by simp [size]) fun i h₁ h₂ => ?_
+  have holds := migrated_getElem computed i (by simpa using h₂) (by simpa using h₁)
+  simp only [Array.getElem_toList]
+  generalize pre.validators.data[i] = v at holds ⊢
+  generalize after.validators.data[i] = w at holds ⊢
+  have facts := migrated_facts holds
+  cases moves : upgradeMovesExit pre i v
+  · -- An unmoved exit keeps the activity at every epoch.
+    have same : ∀ e, isActiveValidator w e = isActiveValidator v e := fun e => by
+      simp only [isActiveValidator, facts.2.2.1, migrated_exit holds moves]
+    simp only [same, facts.1, Bool.false_eq_true, ↓reduceIte, Nat.add_zero, le_refl]
+  · simp only [facts.1, ↓reduceIte]
+    split <;> omega
+
+/-- The upgrade to PQ grows the exits of two adjacent epochs by at most the moved stake. -/
+theorem adjacentExitStake_upgradeToPq_le (computed : upgradeToPq config pre = .ok after)
+    (horizon : Nat) :
+    adjacentExitStake (⟨.pq, after⟩ : ForkedBeaconState preset) horizon ≤
+      adjacentExitStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) horizon +
+        upgradeMovedStake pre := by
+  have size := upgradeToPq_validators_size computed
+  unfold adjacentExitStake upgradeMovedStake
+  dsimp only
+  rw [getCurrentEpoch_upgradeToPq computed]
+  refine foldr_max_map_le_add _ _ _ (fun t => ?_) _
+  refine sum_map_le_add _ _ _ _ _ (by simp [size]) fun i h₁ h₂ => ?_
+  have holds := migrated_getElem computed i (by simpa using h₂) (by simpa using h₁)
+  simp only [Array.getElem_toList]
+  generalize pre.validators.data[i] = v at holds ⊢
+  generalize after.validators.data[i] = w at holds ⊢
+  have facts := migrated_facts holds
+  cases moves : upgradeMovesExit pre i v
+  · simp only [migrated_exit holds moves, facts.1, Bool.false_eq_true, ↓reduceIte, Nat.add_zero,
+      le_refl]
+  · simp only [facts.1, ↓reduceIte]
+    split <;> omega
+
+/-- The upgrade to PQ grows the slashed stake not yet withdrawable by at most the moved stake. -/
+theorem slashedUnwithdrawnStake_upgradeToPq_le (computed : upgradeToPq config pre = .ok after) :
+    slashedUnwithdrawnStake (⟨.pq, after⟩ : ForkedBeaconState preset) ≤
+      slashedUnwithdrawnStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) +
+        upgradeMovedStake pre := by
+  have size := upgradeToPq_validators_size computed
+  unfold slashedUnwithdrawnStake upgradeMovedStake
+  dsimp only
+  rw [getCurrentEpoch_upgradeToPq computed]
+  refine sum_map_le_add _ _ _ _ _ (by simp [size]) fun i h₁ h₂ => ?_
+  have inside : i < pre.validators.data.size := by simpa using h₂
+  have inside' : i < after.validators.data.size := by simpa using h₁
+  have holds := migrated_getElem computed i inside inside'
+  have facts := migrated_facts holds
+  simp only [Array.getElem_toList]
+  cases moves : upgradeMovesExit pre i pre.validators.data[i]
+  · -- An unmoved exit keeps the activity, and the withdrawable epoch does not move later.
+    have same : ∀ e, isActiveValidator after.validators.data[i] e =
+        isActiveValidator pre.validators.data[i] e := fun e => by
+      simp only [isActiveValidator, facts.2.2.1, migrated_exit holds moves]
+    simp only [same, facts.1, facts.2.1, Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
+    refine ite_le_ite (fun due => ?_) _
+    simp only [Bool.and_eq_true, decide_eq_true_eq, UInt64.lt_iff_toNat_lt] at due ⊢
+    exact ⟨due.1, lt_of_lt_of_le due.2 facts.2.2.2.2.2.1⟩
+  · simp only [facts.1, ↓reduceIte]
+    split <;> omega
+
+/-- The upgrade to PQ grows the count of exited, slashable validators by at most the moved count. -/
+theorem exitedSlashableCount_upgradeToPq_le (computed : upgradeToPq config pre = .ok after) :
+    exitedSlashableCount (⟨.pq, after⟩ : ForkedBeaconState preset) ≤
+      exitedSlashableCount (⟨.hegota, pre⟩ : ForkedBeaconState preset) +
+        upgradeMovedCount pre := by
+  have size := upgradeToPq_validators_size computed
+  unfold exitedSlashableCount upgradeMovedCount
+  dsimp only
+  rw [countP_eq_sum, countP_eq_sum, countP_eq_sum, getCurrentEpoch_upgradeToPq computed]
+  refine sum_map_le_add _ _ _ _ _ (by simp [size]) fun i h₁ h₂ => ?_
+  have inside : i < pre.validators.data.size := by simpa using h₂
+  have inside' : i < after.validators.data.size := by simpa using h₁
+  have holds := migrated_getElem computed i inside inside'
+  have facts := migrated_facts holds
+  simp only [Array.getElem_toList]
+  by_cases moves : upgradeMovesExit pre i pre.validators.data[i] = true
+  · simp only [moves, ↓reduceIte]
+    split <;> omega
+  · -- An unmoved exit stays, and the withdrawable epoch does not move later.
+    simp only [migrated_exit holds (Bool.eq_false_iff.mpr moves), facts.2.1, moves]
+    refine ite_le_ite (fun due => ?_) _
+    simp only [Bool.and_eq_true, decide_eq_true_eq, UInt64.lt_iff_toNat_lt] at due ⊢
+    exact ⟨due.1, lt_of_lt_of_le due.2 facts.2.2.2.2.2.1⟩
+
+/-- After the upgrade to PQ, the due consolidation credits are at most all credits before it.
+
+A window of `2 ^ 64` epochs holds every withdrawable epoch, so it counts every credit. -/
+theorem dueConsolidationCredits_upgradeToPq_le (computed : upgradeToPq config pre = .ok after)
+    (horizon : Nat) :
+    dueConsolidationCredits (⟨.pq, after⟩ : ForkedBeaconState preset) horizon ≤
+      dueConsolidationCredits (⟨.hegota, pre⟩ : ForkedBeaconState preset) (2 ^ 64) := by
+  have size := upgradeToPq_validators_size computed
+  have late : Fork.pectra ≤ Fork.pq := by decide
+  have early : Fork.pectra ≤ Fork.hegota := by decide
+  unfold dueConsolidationCredits
+  dsimp only
+  simp only [late, early, dite_true, pendingConsolidations_upgradeToPq computed late early,
+    actualBalanceAt_upgradeToPq computed]
+  refine sum_map_le _ _ _ _ rfl fun i h₁ h₂ => ?_
+  generalize (pre.pendingConsolidations early).data.toList[i] = c
+  by_cases inside : c.sourceIndex.toNat < pre.validators.data.size
+  · rw [Array.getElem?_eq_getElem (size ▸ inside), Array.getElem?_eq_getElem inside]
+    have facts := migrated_facts (migrated_getElem computed _ inside (size ▸ inside))
+    dsimp only
+    -- Every withdrawable epoch fits 64 bits, so the window of `2 ^ 64` epochs holds it.
+    have fits := UInt64.toNat_lt_size pre.validators.data[c.sourceIndex.toNat].withdrawableEpoch
+    have due : pre.validators.data[c.sourceIndex.toNat].withdrawableEpoch.toNat ≤
+        (getCurrentEpoch pre).toNat + 2 ^ 64 + 1 := by
+      simp only [UInt64.size] at fits
+      omega
+    simp only [getCurrentEpoch_upgradeToPq computed, due, ↓reduceIte, facts.1]
+    split <;> simp
+  · rw [Array.getElem?_eq_none (by omega), Array.getElem?_eq_none (by omega)]
 
 /-! ## The flags of a window from PQ -/
 
