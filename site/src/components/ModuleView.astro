@@ -30,7 +30,7 @@ const axioms = [...new Set(theorems.flatMap((t) => t.axioms))];
   <div class="stats" data-pagefind-ignore>
     {defs.length > 0 && <div class="stat"><b>{defs.length}</b><span>{defs.length === 1 ? "definition" : "definitions"}</span></div>}
     {types > 0 && <div class="stat"><b>{types}</b><span>{types === 1 ? "type" : "types"}</span></div>}
-    <div class="stat"><b>{theorems.length}</b><span>{theorems.length === 1 ? "theorem" : "theorems"}</span></div>
+    {theorems.length > 0 && <div class="stat"><b>{theorems.length}</b><span>{theorems.length === 1 ? "theorem" : "theorems"}</span></div>}
   </div>
   <p class="trust" data-pagefind-ignore>
     {
