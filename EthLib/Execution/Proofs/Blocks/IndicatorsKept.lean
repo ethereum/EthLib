@@ -24,6 +24,10 @@ So does an account whose key is disabled, where its code is under the hash of th
 
 SETSELFDELEGATE may change the delegate of such an account, never its marker.
 
+Along a run of blocks, only the state before the first block must hold indicators as such.
+
+So an indicator once held stays held, and the key stays disabled, block after block.
+
 [EIP-7851][eip7851] makes a disabled key final.
 
 [eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#specification
@@ -522,5 +526,98 @@ theorem stateTransition_ecdsaDisabled_of_ecdsaDisabled (hfork : .dencun ≤ fork
   have holds : HoldsIndicator (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) address :=
     ⟨delegate, hashed _ hcode, _, hashed _ hcode ▸ hcode⟩
   exact stateTransition_ecdsaDisabled hfork h stored apart holds
+
+/-! ## A run of blocks -/
+
+/-- `P` holds of the chain before each block of `blocks`, and of the chain after the last block.
+
+The chain after a block whose transition passes is the chain with that block added. -/
+def HoldsAlong (P : BlockChain → Prop) :
+    BlockChain → List ((fork : Fork) × Block fork Transaction) → Prop
+  | chain, [] => P chain
+  | chain, ⟨_, block⟩ :: rest => P chain ∧ ∀ checkSeal post,
+      stateTransition chain block checkSeal = .ok post →
+        HoldsAlong P (chain.addBlock block post) rest
+
+/-- Two properties along a run of blocks give a third, where each chain with both has it. -/
+theorem HoldsAlong.imp₂ {P Q R : BlockChain → Prop} (imp : ∀ chain, P chain → Q chain → R chain) :
+    ∀ {chain : BlockChain} {blocks : List ((fork : Fork) × Block fork Transaction)},
+      HoldsAlong P chain blocks → HoldsAlong Q chain blocks → HoldsAlong R chain blocks
+  | chain, [], hp, hq => imp chain hp hq
+  | _, ⟨_, _⟩ :: _, hp, hq =>
+    ⟨imp _ hp.1 hq.1, fun checkSeal post h => HoldsAlong.imp₂ imp (hp.2 checkSeal post h)
+      (hq.2 checkSeal post h)⟩
+
+/-- No block of a run outputs or sets a code colliding with an indicator, on the chain before it.
+
+The chain before each later block is the chain after the block before it. -/
+def RunOutputsApart : BlockChain → List ((fork : Fork) × Block fork Transaction) → Prop
+  | _, [] => True
+  | chain, ⟨_, block⟩ :: rest => BlockOutputsApart chain block ∧ ∀ checkSeal post,
+      stateTransition chain block checkSeal = .ok post →
+        RunOutputsApart (chain.addBlock block post) rest
+
+/-- A run of blocks keeps each code under the hash of an indicator an indicator.
+
+No frame of a block may output a code that collides with an indicator.
+
+No authorization may store a code under the hash of one. -/
+theorem holdsAlong_indicatorsStored {chain : BlockChain}
+    {blocks : List ((fork : Fork) × Block fork Transaction)}
+    (stored : IndicatorsStored (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
+    (apart : RunOutputsApart chain blocks) :
+    HoldsAlong (fun chain => IndicatorsStored (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) chain
+      blocks := by
+  induction blocks generalizing chain with
+  | nil => exact stored
+  | cons entry rest ih =>
+    obtain ⟨fork, block⟩ := entry
+    obtain ⟨here, later⟩ := apart
+    exact ⟨stored, fun checkSeal post h =>
+      ih (stateTransition_indicatorsStored h stored here) (later checkSeal post h)⟩
+
+/-- From Cancun, a run of blocks keeps each account that holds an indicator of EIP-7851.
+
+Each code under the hash of an indicator must be an indicator before the first block.
+
+No frame of a block may output a code that collides with an indicator.
+
+No authorization may store a code under the hash of one. -/
+theorem holdsAlong_holdsIndicator {chain : BlockChain}
+    {blocks : List ((fork : Fork) × Block fork Transaction)}
+    (cancun : ∀ entry ∈ blocks, .dencun ≤ entry.1)
+    (stored : IndicatorsStored (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
+    (apart : RunOutputsApart chain blocks) {address : Address}
+    (holds : HoldsIndicator (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) address) :
+    HoldsAlong (fun chain => HoldsIndicator (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) address) chain
+      blocks := by
+  induction blocks generalizing chain with
+  | nil => exact holds
+  | cons entry rest ih =>
+    obtain ⟨fork, block⟩ := entry
+    obtain ⟨here, later⟩ := apart
+    have hfork : .dencun ≤ fork := cancun _ List.mem_cons_self
+    exact ⟨holds, fun checkSeal post h =>
+      ih (fun e he => cancun e (List.mem_cons_of_mem _ he))
+        (stateTransition_indicatorsStored h stored here) (later checkSeal post h)
+        (stateTransition_holdsIndicator hfork h stored here holds)⟩
+
+/-- From Cancun, an account that holds an indicator keeps its key disabled along a run of blocks.
+
+Each code under the hash of an indicator must be an indicator before the first block.
+
+No frame of a block may output a code that collides with an indicator.
+
+No authorization may store a code under the hash of one. -/
+theorem holdsAlong_ecdsaDisabled {chain : BlockChain}
+    {blocks : List ((fork : Fork) × Block fork Transaction)}
+    (cancun : ∀ entry ∈ blocks, .dencun ≤ entry.1)
+    (stored : IndicatorsStored (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
+    (apart : RunOutputsApart chain blocks) {address : Address}
+    (holds : HoldsIndicator (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) address) :
+    HoldsAlong (fun chain => EcdsaDisabled (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) address) chain
+      blocks :=
+  HoldsAlong.imp₂ (fun _ held kept => .of_holdsIndicator held kept)
+    (holdsAlong_holdsIndicator cancun stored apart holds) (holdsAlong_indicatorsStored stored apart)
 
 end EthLib.Execution.Blocks

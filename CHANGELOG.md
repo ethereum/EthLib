@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from Cancun an EIP-7851 indicator once held stays held along a run of blocks, and the key stays disabled (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `HoldsAlong` (`Execution/Proofs/Blocks/IndicatorsKept.lean`, new): a property of the chain before each block of a list and after the last, for every transition that passes; `HoldsAlong.imp₂` combines two.
+  `RunOutputsApart` (new) asks `BlockOutputsApart` of each block, on the chain before it.
+  `holdsAlong_indicatorsStored` (at every fork), `holdsAlong_holdsIndicator` and `holdsAlong_ecdsaDisabled` (each block from Cancun) assume `IndicatorsStored` only before the first block.
+
 - In Lean on the PQ branch, from Hegotá ECRECOVER keeps the address that it recovered when the signer vouches for the call, by [EIP-8151 at 78597b80](https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#vouched-signatures) (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `output_checkSignerCode_of_vouched` (`Execution/Proofs/Transactions/EcdsaDisabled.lean`, new): with a non-zero word at `vouchSlot` in the transient storage of the signer, and the gas for the access to the signer and its code, the check keeps the output, whatever the code of the signer.
   It pairs with `output_checkSignerCode_of_isEcdsaDisabledDelegation_of_unvouched`, which gives the empty output for an indicator of EIP-7851 with no vouch.

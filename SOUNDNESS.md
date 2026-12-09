@@ -2110,6 +2110,7 @@ With a vouch and the gas for the check, it returns the address that it recovered
 As EIP-8151 notes, only TSTORE in code that runs as the account writes that storage, so the key alone gets no address back; no theorem here states that.
 A call and a creation keep `IndicatorsStored` (`indicatorsStored_processMessage`, `Proofs/Evm/Call/IndicatorsStored.lean`), and so do a transaction, a frame transaction and a block (`processTransaction_indicatorsStored`, `processFrameTransaction_indicatorsStored`, `stateTransition_indicatorsStored`).
 So the block theorems assume `IndicatorsStored` only before the block.
+Along a run of blocks from Cancun, an account that holds an indicator keeps it and its key stays disabled, with `IndicatorsStored` assumed only before the first block (`holdsAlong_holdsIndicator`, `holdsAlong_ecdsaDisabled`).
 They also assume that no frame of the block outputs a code, other than an indicator, with the hash of an indicator, and that no authorization of EIP-7702 stores its code under such a hash (`BlockOutputsApart`, built from `OutputsApart` and `AuthorizationsApart`).
 These two fail only for an explicit collision of Keccak-256 with an indicator.
 `IndicatorsStored` before the block fails only for such a collision where each code of that state is under its own hash; no theorem here proves that of a state.
