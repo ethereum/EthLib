@@ -2546,6 +2546,10 @@ A code that a run stores is the output of a frame of a creation, or the delegati
 `NoCollision` says that no frame that the run reaches outputs a code other than that code with its hash (`Collides`).
 From Hegotá the theorems also assume that no indicator of EIP-7851 collides with that code (`IndicatorsApartFrom`), since SETSELFDELEGATE stores such an indicator under its hash.
 It does not depend on the run, so it is a hypothesis of its own, beside `NoCollision`, which reads the output of each frame (`FrameApart`).
+SETSELFDELEGATE also records a pending code hash, which a top-level frame that succeeds writes when it ends: the frame of a transaction, each frame of a frame transaction of EIP-8141, and, by a choice of the model, a system call.
+It records one only for an account whose raw code is a delegation indicator, and the code of the account is no delegation indicator (`CodeHyp`).
+So given `NoCollision`, `IndicatorsApartFrom` and `CodeHyp`, every call, and every creation at another address, keeps the account at its code with no pending code hash, even a frame that runs there (`NoPendingAt`, `Execution/Proofs/Evm/Call/NoPendingAt.lean`).
+The theorems over messages and frame transactions take no pending code hash at the account where they start, which every transaction and system call meets.
 `CallApart`, `TransactionApart`, `SystemCallApart`, `BodyApart` and `BlockApart` add that no authorization sets such a code, for a transaction, a system call, a block and a block on a chain.
 For a block that passes its transition, each of these hypotheses names the runs that it performs, from the states where it performs them, and the authorizations that its transactions list.
 For a frame transaction of EIP-8141, `FrameCallApart` and `FrameTransactionApart` read the call of each frame that the frame loop reaches, as the frame would send it, from the loop state where it is reached; `BodyApart` holds them for each frame transaction of the body.

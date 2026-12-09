@@ -67,16 +67,14 @@ inductive FramesVisit (fork : Fork) (blockEnv : BlockEnvironment fork) (env : Fr
     FramesVisit fork blockEnv env gasPrice precompiles rest (index + 1) next pos visited run →
     FramesVisit fork blockEnv env gasPrice precompiles (frame :: rest) index loop pos visited run
 
-variable (address code) in
+variable (code) in
 /-- No frame of the call of a frame outputs a code that collides with `code`.
 
 It reads the call as the frame would send it, even when the frame stops before.
 
 The call starts from the loop state `run` with the reads of the frame.
 
-The frame reads its target, then its caller when it sends value.
-
-From Hegotá, its run keeps the pending code hash at `address`. -/
+The frame reads its target, then its caller when it sends value. -/
 def FrameCallApart (blockEnv : BlockEnvironment fork) (env : FrameTxEnv) (gasPrice : Nat)
     (precompiles : Address → Option Address) (index : Nat) (frame : Frame) (run : FrameRun) :
     Prop :=
@@ -89,30 +87,27 @@ def FrameCallApart (blockEnv : BlockEnvironment fork) (env : FrameTxEnv) (gasPri
       else run.state.recordAccountRead (env.tx.resolveTarget frame))
       (frameCall fork blockEnv env gasPrice precompiles index frame run).2 []
       ((∅ : Std.ExtTreeSet Address).insert env.tx.sender) = .ok first →
-    NoCollision code first.start ∧
-      (.hegota ≤ fork → ∀ ended, processMessage fork first.message first.state first.substate
-        first.meter first.held = .ok ended → PendingKeeps address code ended.val.state)
+    NoCollision code first.start
 
-variable (address code) in
+variable (code) in
 /-- No frame of a frame transaction outputs a code that collides with `code`.
 
-It reads the call of each frame that the loop reaches, from the state where the frames start.
-
-From Hegotá, each run keeps the pending code hash at `address`. -/
+It reads the call of each frame that the loop reaches, from the state where the frames start. -/
 def FrameTransactionApart (blockEnv : BlockEnvironment fork) (env : FrameTxEnv) (gasPrice : Nat)
     (precompiles : Address → Option Address) (state : TransactionState) : Prop :=
   ∀ index frame run, FramesVisit fork blockEnv env gasPrice precompiles env.tx.frames 0
       (.start env.tx state) index frame run →
-    FrameCallApart address code blockEnv env gasPrice precompiles index frame run
+    FrameCallApart code blockEnv env gasPrice precompiles index frame run
 
 /-! ## One frame -/
 
 variable (address code Inv) in
 /-- The account at `address` holds `code` with its storage in `Inv`, in a state of `parent`.
 
-The transaction has not created it. -/
+The transaction has not created it, and no code hash is pending there. -/
 def FrameGood (parent : BlockState) (state : TransactionState) : Prop :=
-  GoodAt address code Inv state ∧ state.parent = parent ∧ address ∉ state.createdAccounts
+  GoodAt address code Inv state ∧ state.parent = parent ∧ address ∉ state.createdAccounts ∧
+    state.pendingCode[address]? = none
 
 /-- An approval keeps the invariant and the account at `address`, and the block of its state.
 
@@ -131,14 +126,20 @@ theorem FrameGood.attemptApproval (hyp : CodeHyp code) {parent : BlockState}
     (rel_of_approved (P := fun a b => b.createdAccounts = a.createdAccounts) (fun _ => rfl)
       (fun hab hbc => hbc.trans hab) TransactionState.createdAccounts_modifyState
       TransactionState.createdAccounts_modifyState TransactionState.createdAccounts_setStorage
-      h) ▸ good.2.2⟩
+      h) ▸ good.2.2.1,
+    (rel_of_approved (P := fun a b => b.pendingCode = a.pendingCode) (fun _ => rfl)
+      (fun hab hbc => hbc.trans hab) TransactionState.pendingCode_modifyState
+      TransactionState.pendingCode_modifyState TransactionState.pendingCode_setStorage
+      h) ▸ good.2.2.2⟩
 
-/-- A state with the same writes, block and created accounts keeps the invariant and the account. -/
+/-- A state with the same writes, block, created accounts and pending hashes keeps the property. -/
 theorem FrameGood.of_sameWrites {parent : BlockState} {state state' : TransactionState}
     (h : SameWrites state' state) (hp : state'.parent = state.parent)
     (hc : state'.createdAccounts = state.createdAccounts)
+    (hpend : state'.pendingCode = state.pendingCode)
     (good : FrameGood address code Inv parent state) : FrameGood address code Inv parent state' :=
-  ⟨good.1.of_keepsAt (KeepsAt.of_sameWrites h hp), hp.trans good.2.1, hc ▸ good.2.2⟩
+  ⟨good.1.of_keepsAt (KeepsAt.of_sameWrites h hp), hp.trans good.2.1, hc ▸ good.2.2.1,
+    hpend ▸ good.2.2.2⟩
 
 /-- A call with no authorization that runs at its target keeps the invariant and the account.
 
@@ -185,12 +186,16 @@ theorem FrameGood.call (hyp : CodeHyp code)
     exact hyp.hash_ne
   have fresh1 : address ∉ first.state.createdAccounts := by
     rw [createdAccounts_prepareFirstFrame hprep]
-    exact good.2.2
+    exact good.2.2.1
   -- A call runs code only at an account that holds code.
   have fr := createsFresh_processMessage hrun fun hs =>
     .inl (codeHash_prepareFirstFrame htarget hprep hs)
+  -- The run starts with no pending code hash at `address`, and SETSELFDELEGATE records none.
+  have none1 : NoPendingAt address code first.state :=
+    ⟨good1.1, by rw [pendingCode_prepareFirstFrame hprep]; exact good.2.2.2⟩
   refine ⟨goodAt_processMessage hyp indicators frames safe1 hrun far good1 (runs good.1.1),
-    (parent_processMessage hrun).trans (parent1.trans good.2.1), fun mem => ?_⟩
+    (parent_processMessage hrun).trans (parent1.trans good.2.1), fun mem => ?_,
+    (noPendingAt_processMessage hyp indicators hrun far none1).2⟩
   rcases fr.fresh address mem fresh1 with h0 | h0
   · exact hcode1 h0.2
   · exact h0.elim
@@ -211,7 +216,7 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
     {precompiles : Address → Option Address} {index : Nat} {frame : Frame} {run : FrameRun}
     {outcome : FrameOutcome} {parent : BlockState}
     (safe : env.tx.nonceKeys = [] ∨ NonceSafe address Inv)
-    (apart : FrameCallApart address code blockEnv env gasPrice precompiles index frame run)
+    (apart : FrameCallApart code blockEnv env gasPrice precompiles index frame run)
     (good : FrameGood address code Inv parent run.state)
     (h : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome) :
     FrameGood address code Inv parent outcome.run.state := by
@@ -230,20 +235,20 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
   generalize frameOrigin env frame = origin at h apart
   -- The frame reads its target, then its caller when it sends value.
   have g1 : FrameGood address code Inv parent (run.state.recordAccountRead target) :=
-    good.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
+    good.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl rfl
   generalize hs2 : (if frame.value ≠ 0 then (run.state.recordAccountRead target).recordAccountRead
     origin else run.state.recordAccountRead target) = s2 at h apart
   have g2 : FrameGood address code Inv parent s2 := by
     subst hs2
     split
-    · exact g1.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
+    · exact g1.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl rfl
     · exact g1
   -- A proof frame only reads.
   split at h
   · obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
     cases h
     obtain ⟨hw, hp, hcr⟩ := proveClaim_sameWrites hc
-    exact good.of_sameWrites hw hp hcr
+    exact good.of_sameWrites hw hp hcr (proveClaim_pendingCode hc)
   split at h
   · cases h
     exact good
@@ -266,18 +271,24 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
   · split at h
     · cases h
     · cases h
-      exact g2.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl
+      exact g2.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl rfl
   · rename_i first hprep
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     have g3 :=
-      FrameGood.call hyp indicators frames htarget safe1 hprep (apart first hprep).1 hrun g2
+      FrameGood.call hyp indicators frames htarget safe1 hprep (apart first hprep) hrun g2
     split at h
     · -- A frame that succeeds writes the pending code hashes.
       cases h
-      exact ⟨goodAt_writePendingCode g3.1 fun hf => (apart first hprep).2 hf _ hrun,
+      refine ⟨goodAt_writePendingCode g3.1 fun _ => .of_none g3.2.2.2,
         (TransactionState.parent_writePendingCode fork _).trans g3.2.1,
-        fun hmem => g3.2.2 (by
-          rwa [(TransactionState.writePendingCode_fields fork _).2.2.2.1] at hmem)⟩
+        fun hmem => g3.2.2.1 (by
+          rwa [(TransactionState.writePendingCode_fields fork _).2.2.2.1] at hmem), ?_⟩
+      -- The write clears the pending code hashes, from Hegotá.
+      by_cases hf : fork < .hegota
+      · rw [TransactionState.writePendingCode_of_lt _ hf]
+        exact g3.2.2.2
+      · rw [pendingCode_writePendingCode _ (Nat.le_of_not_lt hf)]
+        exact Std.ExtTreeMap.getElem?_empty
     · cases h
       exact g3
 
@@ -289,7 +300,7 @@ theorem FrameGood.rollback {parent : BlockState} {run : FrameRun} {point : Frame
     (gpoint : FrameGood address code Inv parent point.run.state) :
     FrameGood address code Inv parent (run.rollback point).state :=
   ⟨gpoint.1.of_keepsAt (keepsAt_restoreTxState (grun.2.1.trans gpoint.2.1.symm)), grun.2.1,
-    grun.2.2⟩
+    grun.2.2.1, gpoint.2.2.2⟩
 
 variable (address code Inv) in
 /-- The loop state, and each point that it can roll back to, keep the invariant and the account. -/
@@ -316,7 +327,7 @@ theorem runFrames_goodAt (hyp : CodeHyp code)
     ∀ (list : List Frame) (index : Nat) (loop : FrameLoop) (run : FrameRun),
       (∀ pos frame r,
         FramesVisit fork blockEnv env gasPrice precompiles list index loop pos frame r →
-        FrameCallApart address code blockEnv env gasPrice precompiles pos frame r) →
+        FrameCallApart code blockEnv env gasPrice precompiles pos frame r) →
       FrameLoopGood address code Inv parent loop →
       runFrames fork blockEnv env gasPrice precompiles list index loop = .ok run →
       FrameGood address code Inv parent run.state
@@ -425,7 +436,8 @@ No frame of the transaction may output a code that collides with `code`.
 From Hegotá, no indicator of EIP-7851 may collide with `code`.
 
 From Cancun the account is never deleted at the end, since the transaction must not have created it.
--/
+
+No code hash may be pending at `address` where the frames start. -/
 theorem processFrameTransaction_goodAt (hyp : CodeHyp code)
     (indicators : .hegota ≤ fork → IndicatorsApartFrom code)
     (frames : FramesKeepCode address code fork FrameGasMeter Inv) (hfork : .dencun ≤ fork)
@@ -433,8 +445,9 @@ theorem processFrameTransaction_goodAt (hyp : CodeHyp code)
     {fees : FrameFees} {baseFee blobBaseFee : Nat} {state : TransactionState}
     {precompiles : Address → Option Address} {out : FrameTxOutput}
     (safe : env.tx.nonceKeys = [] ∨ NonceSafe address Inv)
-    (apart : FrameTransactionApart address code blockEnv env fees.gasPrice precompiles state)
+    (apart : FrameTransactionApart code blockEnv env fees.gasPrice precompiles state)
     (good : GoodAt address code Inv state) (fresh : address ∉ state.createdAccounts)
+    (pending : state.pendingCode[address]? = none)
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .ok out) :
     GoodAt address code Inv out.state := by
@@ -442,11 +455,11 @@ theorem processFrameTransaction_goodAt (hyp : CodeHyp code)
   obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
   -- The loop starts with no batch and no prefix end.
   have grun := runFrames_goodAt (parent := state.parent) hyp indicators frames safe _ _ _ run apart
-    ⟨⟨good, rfl, fresh⟩, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩ hrun
+    ⟨⟨good, rfl, fresh, pending⟩, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩ hrun
   -- The frames mark only accounts that the transaction created, which the account is not.
   have created := (markSteps_created hfork).runFrames hfork _ _ _ run hrun
     (loopMarks_start (fun _ h => nomatch h))
-  have unmarked : address ∉ run.journal.marked := fun mem => grun.2.2 (created address mem)
+  have unmarked : address ∉ run.journal.marked := fun mem => grun.2.2.1 (created address mem)
   split at h
   · -- The payer gets the rest of the escrow, then the coinbase gets the tip.
     obtain ⟨paid, hpaid, h⟩ := bind_ok_iff.mp h
