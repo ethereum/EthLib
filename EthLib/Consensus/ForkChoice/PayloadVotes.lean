@@ -15,7 +15,7 @@ One vote says whether the payload came on time, the other whether its blob data 
 
 Each block has one entry per position of the committee, and an entry may hold no vote.
 
-A side wins when more than half of the entries of that block hold it.
+A side wins when more than `1 / D` of the entries of that block hold it, with `D` equal to 2.
 
 So the threshold reads the length of the votes of each block, as the spec does from Gloas.
 
@@ -36,14 +36,24 @@ namespace EthLib.Consensus
 
 open Base Uint64
 
-/-- Whether more than half of the votes hold a given value.
+/-- From Gloas: the denominator `D` of the threshold of the timeliness votes on a payload.
+
+A payload is on time when more than `n / D` of its `n` entries say so, rounded down. -/
+def PAYLOAD_TIMELY_THRESHOLD_DENOMINATOR : UInt64 := 2
+
+/-- From Gloas: the denominator `D` of the threshold of the data availability votes on a payload.
+
+The blob data is available when more than `n / D` of its `n` entries say so, rounded down. -/
+def DATA_AVAILABILITY_THRESHOLD_DENOMINATOR : UInt64 := 2
+
+/-- Whether more than `n / D` of the `n` votes hold a given value, for a denominator `D`.
 
 Each entry is the vote at one position of the committee, and the threshold reads their number.
 
 An entry without a vote counts for neither side. -/
-def ptcMajority (votes : Array (Option Bool)) (value : Bool) : Bool :=
-  -- The number of entries that hold the value exceeds half the number of entries, rounded down.
-  votes.size / 2 < votes.toList.countP (· == some value)
+def ptcMajority (denominator : UInt64) (votes : Array (Option Bool)) (value : Bool) : Bool :=
+  -- The number of entries that hold the value exceeds `n / D`, rounded down.
+  votes.size / denominator.toNat < votes.toList.countP (· == some value)
 
 variable {preset : Preset} {fork : Fork}
 
@@ -70,8 +80,8 @@ def payloadTimeliness (gloas : .glamsterdam ≤ fork) (root : Root) (timely : Bo
   let votes ← ptcVotes (store.payloadTimelinessVote gloas) root
   -- An unverified payload counts as late, whatever the votes.
   if !store.isPayloadVerified gloas root then return !timely
-  -- Else the asked side wins when more than half of the positions voted it.
-  return ptcMajority votes timely
+  -- Else the asked side wins when more than `n / D` of the `n` positions voted it.
+  return ptcMajority PAYLOAD_TIMELY_THRESHOLD_DENOMINATOR votes timely
 
 /-- Whether the blob data of a block counts as available, or as missing when `available` is false.
 
@@ -82,8 +92,8 @@ def payloadDataAvailability (gloas : .glamsterdam ≤ fork) (root : Root) (avail
   let votes ← ptcVotes (store.payloadDataAvailabilityVote gloas) root
   -- The data of an unverified payload counts as missing, whatever the votes.
   if !store.isPayloadVerified gloas root then return !available
-  -- Else the asked side wins when more than half of the positions voted it.
-  return ptcMajority votes available
+  -- Else the asked side wins when more than `n / D` of the `n` positions voted it.
+  return ptcMajority DATA_AVAILABILITY_THRESHOLD_DENOMINATOR votes available
 
 /-- Whether a node is the full or the empty node of a block from the slot before the current one.
 

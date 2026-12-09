@@ -5,6 +5,7 @@ public import EthLib.Consensus.ForkChoice.Handlers
 public import EthLib.Consensus.Proofs.DataAvailability.Sampling
 public import EthLib.Consensus.Proofs.ForkChoice.Head
 public import EthLib.Consensus.Proofs.Time
+import EthLib.Base.Proofs.ErrorsMeet
 import EthLib.Consensus.Proofs.Transition.StateTransition
 
 /-!
@@ -70,6 +71,40 @@ theorem setPtcVotes_ok {root : Root} {votes out : Array (Option Bool)} {value : 
             simp [later, within]
           · simp [later, same, Ne.symm same]
     · cases set
+
+/-- Setting the votes at some positions succeeds exactly when each position is within them. -/
+theorem setPtcVotes_isOk_iff {root : Root} {votes : Array (Option Bool)} {value : Bool}
+    {positions : List Nat} :
+    (∃ out, setPtcVotes root votes value positions = .ok out) ↔
+      ∀ position ∈ positions, position < votes.size := by
+  constructor
+  · rintro ⟨_, set⟩
+    exact (setPtcVotes_ok set).2.1
+  · intro inside
+    induction positions generalizing votes with
+    | nil => exact ⟨votes, rfl⟩
+    | cons first rest ih =>
+      have within : first < votes.size := inside first List.mem_cons_self
+      unfold setPtcVotes
+      simp only [within, ↓reduceDIte]
+      exact ih fun position mem => by
+        simpa using inside position (List.mem_cons_of_mem _ mem)
+
+/-- Setting the votes fails exactly at the first position past them, with that position. -/
+theorem setPtcVotes_eq_error_iff {root : Root} {votes : Array (Option Bool)} {value : Bool}
+    {positions : List Nat} {error : ForkChoiceError} :
+    setPtcVotes root votes value positions = .error error ↔
+      ∃ position, positions.find? (votes.size ≤ ·) = some position ∧
+        error = .ptcPositionOutOfRange root position := by
+  induction positions generalizing votes with
+  | nil => simp [setPtcVotes, pure, Except.pure]
+  | cons first rest ih =>
+    unfold setPtcVotes
+    by_cases within : first < votes.size
+    · simp only [within, ↓reduceDIte, ih]
+      simp [Nat.not_le.mpr within]
+    · simp only [within, ↓reduceDIte]
+      simp [Nat.not_lt.mp within, throw, throwThe, MonadExceptOf.throw, eq_comm]
 
 /-- The positions of a validator in a committee are the positions that hold it. -/
 theorem mem_ptcPositions {committee : PayloadTimelinessCommittee preset fork}
@@ -861,6 +896,26 @@ theorem recordPtcVotes_onlyPtcVotes {gloas : .glamsterdam ≤ fork}
     OnlyPtcVotes store after := by
   obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := recordPtcVotes_ok recorded
   exact ⟨_, _, rfl⟩
+
+/-- The check of a vote of the payload committee from the wire never names a vote position. -/
+theorem validatePtcMessage_ne_ptcPositionOutOfRange {checks : SignatureChecks}
+    {state : BeaconState preset fork} {message : PayloadAttestationMessage fork}
+    {bound : 0 < (ptcSize preset fork).toNat} (root : Root) (position : Nat) :
+    store.validatePtcMessage config checks state message bound ≠
+      .error (.ptcPositionOutOfRange root position) := by
+  intro failed
+  have meets : ErrorsMeet (fun e => ∀ r p, e ≠ .ptcPositionOutOfRange r p)
+      (store.validatePtcMessage config checks state message bound) := by
+    unfold validatePtcMessage getCurrentSlot
+    dsimp only
+    -- Each step fails with an error of another kind, or not at all.
+    repeat' first
+      | exact .pure _
+      | exact .throw (by simp)
+      | exact .mapError fun _ _ _ _ => by simp
+      | refine .bind ?_ fun _ _ => ?_
+      | split
+  exact meets _ failed root position rfl
 
 /-- A vote of the payload committee changes only the vote maps. -/
 theorem onPayloadAttestationMessage_onlyPtcVotes {checks : SignatureChecks}

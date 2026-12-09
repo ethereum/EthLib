@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.ForkChoice.ProposerHead
 public import EthLib.Consensus.Proofs.ForkChoice.Reachable
+import EthLib.Base.Proofs.ErrorsMeet
 
 /-!
 # Proofs: each known block of a reachable store has its entries
@@ -971,6 +972,72 @@ theorem Store.Reachable.votesSized
   | envelope _ accepted ih =>
     obtain ⟨_, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
     exact ih
+
+/-- In a store whose votes are sized, recording a vote fails only without votes for its block.
+
+So no position of the committee is past the votes of the block. -/
+theorem Store.recordPtcVotes_error_of_votesSized {store : Store preset fork}
+    {gloas : .glamsterdam ≤ fork} {data : PayloadAttestationData}
+    {positions : List (Fin (ptcSize preset fork).toNat)} {error : ForkChoiceError}
+    (sized : store.VotesSized) (failed : store.recordPtcVotes gloas data positions = .error error) :
+    error = .unknownPayloadVotes data.beaconBlockRoot := by
+  -- Each position of the committee is within votes with one entry per position.
+  have inside : ∀ votes : Array (Option Bool), votes.size = (ptcSize preset fork).toNat →
+      ∀ position ∈ positions.map (·.val), position < votes.size := by
+    intro votes size position mem
+    obtain ⟨index, -, rfl⟩ := List.mem_map.mp mem
+    rw [size]
+    exact index.isLt
+  unfold recordPtcVotes ptcVotes at failed
+  cases timely : (store.payloadTimelinessVote gloas)[data.beaconBlockRoot]? with
+  | none =>
+    simp [timely, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at failed
+    exact failed.symm
+  | some timeliness =>
+    cases available : (store.payloadDataAvailabilityVote gloas)[data.beaconBlockRoot]? with
+    | none =>
+      simp [timely, available, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+        pure, Except.pure] at failed
+      exact failed.symm
+    | some availability =>
+      obtain ⟨_, timelySet⟩ :=
+        (setPtcVotes_isOk_iff (root := data.beaconBlockRoot) (value := data.payloadPresent)).mpr
+        (inside timeliness (sized gloas _ _ (.inl timely)))
+      obtain ⟨_, availableSet⟩ :=
+        (setPtcVotes_isOk_iff (root := data.beaconBlockRoot) (value := data.blobDataAvailable)).mpr
+        (inside availability (sized gloas _ _ (.inr available)))
+      simp [timely, available, timelySet, availableSet, bind, Except.bind, pure,
+        Except.pure] at failed
+
+/-- In a reachable store, a vote of the payload committee never names a position past the votes.
+
+The positions are those of the committee, and each vote has one entry per position. -/
+theorem Store.Reachable.onPayloadAttestationMessage_ne_ptcPositionOutOfRange
+    (reachable : Store.Reachable config anchorState anchorBlock store) {checks : SignatureChecks}
+    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
+    (root : Root) (position : Nat) :
+    store.onPayloadAttestationMessage config checks gloas message isFromBlock ≠
+      .error (.ptcPositionOutOfRange root position) := by
+  intro failed
+  have meets : ErrorsMeet (fun e => ∀ r p, e ≠ .ptcPositionOutOfRange r p)
+      (store.onPayloadAttestationMessage config checks gloas message isFromBlock) := by
+    unfold Store.onPayloadAttestationMessage Store.blockState Option.elim
+    dsimp only
+    -- Each step fails with an error of another kind, or not at all.
+    --
+    -- Recording the votes fails only without votes for the block, since they are sized.
+    repeat' first
+      | exact .pure _
+      | exact .throw (by simp)
+      | exact .mapError fun _ _ _ _ => by simp
+      | exact fun _ checked r p same =>
+          Store.validatePtcMessage_ne_ptcPositionOutOfRange r p (same ▸ checked)
+      | exact fun _ recorded => by
+          rw [Store.recordPtcVotes_error_of_votesSized reachable.votesSized recorded]
+          simp
+      | refine .bind ?_ fun _ _ => ?_
+      | split
+  exact meets _ failed root position rfl
 
 /-- From Gloas, in a reachable store, each known block has its timeliness votes of the committee.
 -/

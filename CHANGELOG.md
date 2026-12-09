@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a vote of the payload committee in a reachable store never fails on a position past the votes of its block (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `Store.Reachable.onPayloadAttestationMessage_ne_ptcPositionOutOfRange` and `Store.recordPtcVotes_error_of_votesSized` (`Consensus/Proofs/ForkChoice/StoreEntries.lean`): with sized votes, recording a vote fails only without votes for the block.
+  `setPtcVotes_isOk_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`): setting the votes succeeds exactly when each position is within them; `setPtcVotes_eq_error_iff`: it fails exactly with the first position past them.
+  `Store.validatePtcMessage_ne_ptcPositionOutOfRange`: the check of a vote from the wire never fails with that error.
+
 - In Lean on the PQ branch, from PQ a block keeps the votes of the payload committee on every block that the store holds (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `addBlock_votes_of_pq` (`Consensus/Proofs/ForkChoice/Handlers.lean`): the new block gets one empty entry per position of its committee, and no other entry changes; `onBlock_votes_of_pq`: the votes on each known block stay.
   `onBlock_payloadVerdicts_of_pq` (`Consensus/Proofs/ForkChoice/StoreEntries.lean`): the timeliness and data availability verdicts on each known block stay.
@@ -2769,6 +2774,10 @@ Not yet released.
   Most of these proofs take the result to be the state after the block step, which the new step changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, the threshold of the votes of the payload committee reads the denominators `PAYLOAD_TIMELY_THRESHOLD_DENOMINATOR` and `DATA_AVAILABILITY_THRESHOLD_DENOMINATOR` (both 2, new in `Consensus/ForkChoice/PayloadVotes.lean`), as consensus-specs `pq` at [901d0903](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/gloas/fork-choice.md#constants) names them, in place of a written 2 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `ptcMajority` takes the denominator first; `ptcMajority_iff` reads it, and `ptcMajority_not_both` takes `within : denominator.toNat = 1 ∨ denominator.toNat = 2`.
+  No outcome changes.
 
 - In Lean on the PQ branch, from PQ the gossip checks of a single attestation and of an aggregate advance the voted block's state only when the target epoch is past `e + MIN_SEED_LOOKAHEAD`, for the epoch `e` of that state, as consensus-specs `pq` at [901d0903](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/_features/pq/p2p-interface.md#modified-beacon_attestation_subnet_id) does (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   They advanced it to the start of the target epoch whenever it was earlier; a failure of that advance within the lookahead no longer rejects the message.
