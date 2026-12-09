@@ -21,9 +21,9 @@ The guard at the PQ state is not assumed.
 
 Where it fails, that drift is the unslashed active stake there.
 
-That stake bounds the stake at `x` up to three terms.
+Then the stake at `x` is at most that stake plus three terms.
 
-They are the drift before the upgrade, its exits, and the stake at `x` of the indices slashed.
+They are the drift to the Heze state, twice its exits, and the stake of indices a tail slashes.
 -/
 
 @[expose] public section
@@ -306,17 +306,17 @@ private theorem Run.split_enterPq {x y : ForkedBeaconState preset} (run : Run co
 open Classical in
 /-- A quorum call of a tail from `x` before PQ is bounded in advance in one of two ways.
 
-The sum has three terms.
+Both ways use a sum of three terms.
 
-They are three times the a priori drift at `x`, twice its unregistered stake, and the bound.
+They are three times the a priori drift at `x`, twice its unregistered stake, and `bound`.
 
-The bound is the one assumed at the PQ state of the tail.
+That number is the one assumed at the PQ state of the tail.
 
 Either the drift by index of the call is at most that sum.
 
 Or the unslashed active stake at `x` is at most that sum plus a stake.
 
-That stake is the stake at `x` of the indices that the tail slashes.
+That stake is the stake at `x` of the indices that a slashing in a block of the tail names.
 
 The call targets an epoch from `low` to `high`, and `x` is no later than the first slot of `low`.
 -/
