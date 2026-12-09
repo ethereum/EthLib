@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `keccak256Indifferentiable` (new, `Cryptography/Proofs/Hash/Keccak/SpongeTight.lean`) proves the hypothesis `Keccak256Indifferentiable`.
+- In Lean, `keccak256Indifferentiable` (new, `Cryptography/Proofs/Hash/Keccak/SpongeTight.lean`) proves `Keccak256Indifferentiable`, which was a hypothesis.
   It states that Keccak-256 over a uniform permutation is indifferentiable from a random oracle.
   Its bound is the closed form of [Bertoni et al.](https://keccak.team/files/SpongeIndifferentiability.pdf), §4.3, equation (6).
   `indifferentiable_spongeHash_tight` (new, `Cryptography/Proofs/Sponge/TightIndifferentiability.lean`) gives every sponge the bound `spongeTightBound`, and `spongeTightBound_keccak256_le` (new) places it below `spongeBound 1088 512` for Keccak-256.
