@@ -1,0 +1,45 @@
+---
+// One folder: the module of the same name, if it has a page, and the modules under it.
+import Layout from "../layouts/Layout.astro";
+import ModuleView from "../components/ModuleView.astro";
+import FolderList from "../components/FolderList.astro";
+import Outline from "../components/Outline.astro";
+import { folders, type Folder } from "../lib/tree";
+import { readPage, url } from "../lib/model";
+import { firstParagraph, heading } from "../lib/markdown";
+
+export function getStaticPaths() {
+  return folders()
+    .filter((f) => f.path)
+    .map((folder) => ({ params: { path: folder.path.slice(0, -1) }, props: { folder } }));
+}
+
+interface Props {
+  folder: Folder;
+}
+
+const { folder } = Astro.props;
+const page = folder.page ? readPage(folder.module) : null;
+const parts = folder.path.slice(0, -1).split("/");
+const description = page ? firstParagraph(page.doc).replace(/\s+/g, " ") : `The modules of ${folder.module}.`;
+---
+
+<Layout title={folder.module.replace(/^EthLib\./, "")} description={description} current={folder.path} module={page ? folder.module : undefined}>
+  <nav class="crumbs" aria-label="Breadcrumb" data-pagefind-ignore>
+    <a href={url("")}>EthLib</a>
+    {parts.map((p, i) => (i === parts.length - 1 ? <span aria-current="page">{p}</span> : <a href={url(`${parts.slice(0, i + 1).join("/")}/`)}>{p}</a>))}
+  </nav>
+  {
+    page ? (
+      <ModuleView page={page} />
+    ) : (
+      <div class="module-head">
+        <div class="eyebrow">Folder · <code>{folder.module}</code></div>
+        <h1 set:html={heading(folder.title || folder.module)} />
+        <p class="lede">{folder.totals.modules} modules · {folder.totals.defs} definitions · {folder.totals.theorems} theorems</p>
+      </div>
+    )
+  }
+  {folder.children.length > 0 && <FolderList folder={folder} />}
+  {page && page.items.length + page.facts.length > 0 && <Outline page={page} slot="outline" />}
+</Layout>

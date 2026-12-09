@@ -688,13 +688,6 @@ private noncomputable def recode (window : Window) (k : Nat) :
         have hsize : 0 < window.entries := by cases window <;> decide
         omega⟩, true))
 
-private theorem WordPair.toNat_ofNat (k : Nat) (hk : k < 2^128) : (WordPair.ofNat k).toNat = k := by
-  unfold WordPair.ofNat WordPair.toNat
-  simp only [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.shiftRight_eq_div_pow]
-  have h : k / 2^64 < 2^64 := by omega
-  rw [Nat.mod_eq_of_lt h]
-  omega
-
 private theorem word_shift_right (x : UInt64) : (x >>> 1).toNat = x.toNat / 2 := by
   rw [UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow]
   rfl
@@ -899,34 +892,6 @@ private theorem recode_bound (window : Window) (k n : Nat) (hk : k ≤ scalarBou
 
 private abbrev order : Int := Fn.modulus
 
-private theorem order_pos : 0 < order := by decide
-
-/-- Round `x / n` to the nearest integer. -/
-private noncomputable def roundQuotient (x : Int) : Int :=
-  (x + (Fn.modulus : Int) / 2) / (Fn.modulus : Int)
-
-/-- Split a scalar using the lattice with basis `(a, -b)` and `(a + b, a)`.
-
-Both vectors give zero under `(u, v) -> u + lambda v` modulo `n`.
-
-The second vector comes from the preceding Euclidean remainder.
-
-Subtract the nearest basis multiples, as in Algorithm 3.74. -/
-private noncomputable def splitScalar (k : Nat) : Int × Int :=
-  let u := roundQuotient (basisA * k)
-  let v := roundQuotient (basisB * k)
-  (k - u * basisA - v * (basisA + basisB), u * basisB - v * basisA)
-
-private theorem roundQuotient_error (x : Int) :
-    -(order / 2) ≤ x - order * roundQuotient x ∧ x - order * roundQuotient x ≤ order / 2 := by
-  have h := Int.mul_ediv_add_emod (x + order / 2) order
-  have hlow := Int.emod_nonneg (x + order / 2) (Int.ne_of_gt order_pos)
-  have hhigh := Int.emod_lt_of_pos (x + order / 2) order_pos
-  have hn : order = 2 * (order / 2) + 1 := by decide
-  change -(order / 2) ≤ x - order * ((x + order / 2) / order) ∧
-    x - order * ((x + order / 2) / order) ≤ order / 2
-  omega
-
 private theorem basis_determinant : basisA * basisA + (basisA + basisB) * basisB = order := by
   decide
 
@@ -976,16 +941,6 @@ private theorem displacedScalar_smul (k : Fn) (u v : Nat) (p : curve.Point) :
   rw [natCast_zsmul, smul_eq_val_nsmul, ZMod.val_natCast_of_lt k.isLt] at h
   exact h
 
-/-- Splitting preserves the scalar's action on a group of exponent `n`. -/
-private theorem splitScalar_smul {A : Type} [AddCommGroup A] [Module (ZMod Fn.modulus) A]
-    (k : Nat) (p : A) :
-    (splitScalar k).1 • p + (splitScalar k).2 • ((lambda.val : Int) • p) =
-      (k : ZMod Fn.modulus) • p :=
-  displacedScalar_zmod_smul k (roundQuotient (basisA * k)) (roundQuotient (basisB * k)) p
-
-private theorem natAbs_le_of_bounds {x y : Int} (hlo : -y ≤ x) (hhi : x ≤ y) :
-    x.natAbs ≤ y.natAbs := by omega
-
 private theorem component_bound {component c d x y : Int} {radius : Nat}
     (h : order * component = c * x + d * y)
     (hx : x.natAbs ≤ radius) (hy : y.natAbs ≤ radius)
@@ -1001,31 +956,6 @@ private theorem component_bound {component c d x y : Int} {radius : Nat}
       Nat.add_le_add (Nat.mul_le_mul_left _ hx) (Nat.mul_le_mul_left _ hy)
     _ = (c.natAbs + d.natAbs) * radius := (Nat.add_mul _ _ _).symm
     _ < order.natAbs * 2^128 := hcoeff
-
-/-- Both signed components fit in 128 bits in magnitude. -/
-private theorem splitScalar_bound (k : Nat) :
-    (splitScalar k).1.natAbs < 2^128 ∧ (splitScalar k).2.natAbs < 2^128 := by
-  let x : Int := k
-  let u := roundQuotient (basisA * x)
-  let v := roundQuotient (basisB * x)
-  let d1 := basisA * x - order * u
-  let d2 := basisB * x - order * v
-  have hd1 := roundQuotient_error (basisA * x)
-  have hd2 := roundQuotient_error (basisB * x)
-  have hfirst : order * (splitScalar k).1 = basisA * d1 + (basisA + basisB) * d2 := by
-    change order * (x - u * basisA - v * (basisA + basisB)) =
-      basisA * (basisA * x - order * u) + (basisA + basisB) * (basisB * x - order * v)
-    rw [← basis_determinant]
-    ring
-  have hsecond : order * (splitScalar k).2 = -basisB * d1 + basisA * d2 := by
-    change order * (u * basisB - v * basisA) =
-      -basisB * (basisA * x - order * u) + basisA * (basisB * x - order * v)
-    ring
-  have hd1' : d1.natAbs ≤ (order / 2).natAbs := natAbs_le_of_bounds hd1.1 hd1.2
-  have hd2' : d2.natAbs ≤ (order / 2).natAbs := natAbs_le_of_bounds hd2.1 hd2.2
-  exact ⟨component_bound hfirst hd1' hd2' (by decide +kernel),
-    component_bound hsecond hd1' hd2' (by decide +kernel)⟩
-
 
 private theorem split_components_bound (k u v : Nat)
     (ha : ((k : Int)*basisA - order*u).natAbs ≤ (3*order/4).natAbs)
@@ -1738,14 +1668,6 @@ private theorem endomorphismTable_spec
   have h := endomorphism_spec (ht i).1
   refine ⟨h.1, ?_⟩
   rw [h.2, (ht i).2, smul_smul, smul_smul, Nat.mul_comm]
-
-private theorem signed_smul (k : Int) (P : curve.Point) :
-    k.natAbs • (if k < 0 then -P else P) = k • P := by
-  by_cases h : k < 0
-  · rw [ite_eq_left h, neg_nsmul, ← natCast_zsmul, ← neg_zsmul]
-    congr 1
-    omega
-  · rw [ite_eq_right h, ← natCast_zsmul, Int.ofNat_natAbs_of_nonneg (by omega)]
 
 private theorem generator_split_smul (l : Nat) (G : curve.Point) :
     (l % 2^128) • G + (l / 2^128) • ((2^128 : Nat) • G) = l • G := by
@@ -2961,10 +2883,6 @@ private theorem jointN_bound (s : Int × Int) (p n : Nat)
       rw [Nat.add_succ, pow_succ, mul_comm]
     rw [he] at hs
     exact jointStep_bound s _ hs
-
-private theorem jointN_small : ∀ x y : Fin 13,
-    jointN 5 ((x.val : Int)-6, (y.val : Int)-6) = (0,0) := by
-  decide +kernel
 
 private theorem joint_even (s : Int × Int) (ha : s.1 % 2 = 0) (hb : s.2 % 2 = 0) :
     jointDigit s.1 s.2 = 0 ∧ jointStep s = (s.1 / 2, s.2 / 2) := by
