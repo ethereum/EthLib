@@ -32,7 +32,9 @@ It meets the rules of a deployed code, or from Pectra it is a delegation indicat
 
 That is an indicator of EIP-7702, or from Hegotá an indicator of EIP-7851.
 
-It does not delegate to the zero address: an authorization to it clears the code. -/
+It does not delegate to the zero address.
+
+An authorization to it clears the code, and SETSELFDELEGATE to it writes nothing. -/
 def TxCodeRules (fork : Fork) (code : ByteArray) : Prop :=
   CodeRules fork code ∨ (.pectra ≤ fork ∧ isDelegation fork code = true ∧
     delegatedAddress fork code ≠ some NULL_ADDRESS)

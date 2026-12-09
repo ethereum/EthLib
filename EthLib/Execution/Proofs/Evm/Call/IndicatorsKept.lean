@@ -4,7 +4,7 @@ public import EthLib.Execution.Proofs.Evm.Call.Codes
 public import EthLib.Execution.Proofs.Evm.Call.NonceOrCode
 
 /-!
-# Proofs: every message keeps each indicator of EIP-7851
+# Proofs: every message keeps each account at an indicator of EIP-7851
 
 An account holds an indicator when its code hash is the hash of an indicator of EIP-7851.
 
@@ -15,6 +15,8 @@ A message changes the code hash only of an account that it creates.
 A creation goes only to an account with no code, so not to one that holds an indicator.
 
 SETSELFDELEGATE changes no account.
+
+SETSELFDELEGATE may change the delegate of such an account, never its marker.
 
 The write of the pending code hashes gives only hashes of indicators.
 
@@ -386,7 +388,7 @@ private theorem processMessage_indicators_induction [LawfulGasMeter Meter]
 
 /-! ## The write of the pending code hashes -/
 
-/-- The write of the pending code hashes keeps each indicator.
+/-- The write of the pending code hashes keeps each account at an indicator.
 
 Each pending hash is the hash of an indicator, and the state holds a code under it. -/
 theorem keepsIndicators_writePendingCode {tx : TransactionState} (valid : PendingCodesValid tx) :
@@ -422,7 +424,7 @@ theorem keepsIndicators_writePendingCode {tx : TransactionState} (valid : Pendin
 
 /-! ## Messages -/
 
-/-- A call keeps each indicator, whether or not it ends with an error.
+/-- A call keeps each account at an indicator, whether or not it ends with an error.
 
 No indicator may have the hash of the empty code. -/
 theorem keepsIndicators_processMessage [LawfulGasMeter Meter] (nonempty : IndicatorsNotEmpty)
@@ -433,7 +435,7 @@ theorem keepsIndicators_processMessage [LawfulGasMeter Meter] (nonempty : Indica
   ((processMessage_indicators_induction nonempty message.gas).1 message state substate meter held
     rfl ended h).1.1
 
-/-- A creation keeps each indicator, whether or not it ends with an error.
+/-- A creation keeps each account at an indicator, whether or not it ends with an error.
 
 Its address must hold no indicator, as an address with no code does.
 

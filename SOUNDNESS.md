@@ -2068,7 +2068,7 @@ These rules hold beyond one deposit, at each fork where they apply.
 A call or a creation writes only code that meets the code-size cap of its fork and, from London, the `0xEF` rule (`keepsCodeRules_processMessage`, `Proofs/Evm/Call/CodeRules.lean`).
 From Hegotá it may also write an indicator of EIP-7851 of a nonzero delegate, which SETSELFDELEGATE stores under its hash (`MessageCodeRules`); for the zero address it writes nothing.
 A transaction whose type exists at its fork writes only such code, or from Pectra a delegation indicator (`codeRules_processTransaction`, `Proofs/Transactions/CodeRules.lean`).
-That indicator is one of EIP-7702, or from Hegotá one of EIP-7851, and never delegates to the zero address, since an authorization to it clears the code (`TxCodeRules`).
+That indicator is one of EIP-7702, or from Hegotá one of EIP-7851, and never delegates to the zero address, since an authorization to it clears the code and SETSELFDELEGATE to it writes nothing (`TxCodeRules`).
 So each account whose code a valid block changes gets code that meets these rules, or from Pectra a delegation indicator (`stateTransition_codeRules`, `Proofs/Blocks/CodeRules.lean`).
 That covers the frame transactions of EIP-8141, whose frames write code only through their calls.
 From Hegotá, SETSELFDELEGATE of EIP-7851 stores an indicator under its hash and records that hash as pending, and the end of the top-level frame gives it to the account.
@@ -2080,6 +2080,8 @@ That assumption fails only for an explicit collision of Keccak-256 with an indic
 From Cancun, a transaction, a frame transaction and a block keep each account that holds an indicator (`processTransaction_holdsIndicator`, `processFrameTransaction_holdsIndicator`, `stateTransition_holdsIndicator`, in `Proofs/Transactions/IndicatorsKept.lean` and `Proofs/Blocks/IndicatorsKept.lean`).
 So a key that EIP-7851 disabled before a block stays disabled after it (`stateTransition_ecdsaDisabled`).
 These theorems assume `IndicatorsStored` before each transaction, and the last one after the block too.
+The frame-transaction and block theorems also take `IndicatorsNotEmpty`.
+SETSELFDELEGATE may change the delegate of such an account, never its marker, so the key stays disabled.
 They also assume that no authorization of EIP-7702 stores its code under the hash of an indicator (`AuthorizationsApart`).
 Each of these fails only for an explicit collision of Keccak-256 with an indicator.
 An account changes its code when it is new or when its code hash changes; a code that the state held before the block, such as one of the genesis, is out of scope.

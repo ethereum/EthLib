@@ -4,7 +4,7 @@ public import EthLib.Execution.Proofs.Blocks.AccessListRebuild
 public import EthLib.Execution.Proofs.Transactions.IndicatorsKept
 
 /-!
-# Proofs: a block keeps each indicator of EIP-7851
+# Proofs: a block keeps each account at an indicator of EIP-7851
 
 From Cancun, a block keeps each account that holds an indicator of EIP-7851.
 
@@ -12,9 +12,13 @@ Its system calls are messages, and its withdrawals change only balances.
 
 Each transaction and each frame transaction keeps the indicators.
 
-Before each transaction, the state must hold an indicator under the hash of each indicator.
+Before each transaction, each code under the hash of an indicator must be an indicator.
 
-Then a key that EIP-7851 disabled stays disabled after the block, where the same holds after it.
+Then an account that holds an indicator before the block has its key disabled after it.
+
+That needs each code under the hash of an indicator to be an indicator after the block too.
+
+SETSELFDELEGATE may change the delegate of such an account, never its marker.
 
 [EIP-7851][eip7851] makes a disabled key final.
 
@@ -111,7 +115,7 @@ private theorem holdsIndicator_systemCall (nonempty : IndicatorsNotEmpty)
     cases h
     exact holdsIndicator_processMessageCall nonempty hcall (by simp [systemMessage]) rfl holds
 
-/-- Before each transaction of the block, the state stores an indicator under each such hash.
+/-- Before each transaction of the block, each code under the hash of an indicator is one.
 
 No authorization of the transaction stores a code under the hash of an indicator.
 
@@ -124,7 +128,7 @@ def IndicatorsStoredIn (chain : BlockChain) (block : Block fork Transaction) : P
 
 /-- From Cancun, the body of a block keeps each account that holds an indicator of EIP-7851.
 
-Before each transaction, the state must store an indicator under the hash of each indicator.
+Before each transaction, each code under the hash of an indicator must be an indicator.
 
 No authorization may store a code under such a hash.
 
@@ -211,7 +215,7 @@ theorem applyBody_holdsIndicator (hfork : .dencun ≤ fork) {config : ChainConfi
 
 /-- From Cancun, a block keeps each account that holds an indicator of EIP-7851.
 
-Before each transaction, the state must store an indicator under the hash of each indicator.
+Before each transaction, each code under the hash of an indicator must be an indicator.
 
 No authorization may store a code under such a hash.
 
@@ -240,11 +244,11 @@ theorem stateTransition_holdsIndicator (hfork : .dencun ≤ fork) {chain : Block
     rw [e]
     exact (State.BlockState.getCode_applyChanges _ _).trans hcode
 
-/-- From Cancun, a key that EIP-7851 disabled stays disabled after a block.
+/-- From Cancun, an account that holds an indicator before a block has its key disabled after it.
 
 The account must hold an indicator before the block.
 
-After the block, the state must store an indicator under the hash of each indicator. -/
+After the block, each code under the hash of an indicator must be an indicator. -/
 theorem stateTransition_ecdsaDisabled (hfork : .dencun ≤ fork) {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (h : stateTransition chain block checkSeal = .ok post) (nonempty : IndicatorsNotEmpty)

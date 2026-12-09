@@ -6,13 +6,15 @@ public import EthLib.Execution.Proofs.Transactions.FrameNoAccount
 public import EthLib.Execution.Proofs.Transactions.StorageInvariant
 
 /-!
-# Proofs: a transaction keeps each indicator of EIP-7851
+# Proofs: a transaction keeps each account at an indicator of EIP-7851
 
 From Cancun, a transaction keeps each account that holds an indicator of EIP-7851.
 
 That holds for a transaction of each type, and for a frame transaction of EIP-8141.
 
-Its message keeps each indicator, and so does the write of its pending code hashes.
+Its message keeps each such account, and so does the write of its pending code hashes.
+
+SETSELFDELEGATE may change the delegate of such an account, never its marker.
 
 An authorization of EIP-7702 that such an account signs is skipped.
 
@@ -39,7 +41,7 @@ open EthLib.Execution.State
 
 variable {fork : Fork}
 
-/-- No indicator of EIP-7702 in `auths` has the hash of an indicator of EIP-7851.
+/-- No code that an authorization in `auths` sets has the hash of an indicator of EIP-7851.
 
 It is an assumption on Keccak-256: it fails only for an explicit collision.
 
@@ -309,7 +311,7 @@ private theorem holdsIndicator_runTransaction {Meter : Type} [GasMeter Meter]
 
 /-- From Cancun, a transaction keeps each account that holds an indicator of EIP-7851.
 
-Its block state must hold an indicator under the hash of each indicator.
+Each code that its block state stores under the hash of an indicator must be an indicator.
 
 No authorization of the transaction may store a code under the hash of an indicator. -/
 theorem processTransaction_holdsIndicator (hfork : .dencun ≤ fork)
