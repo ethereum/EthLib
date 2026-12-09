@@ -22,6 +22,110 @@ namespace EthLib.Cryptography.Secp256k1.Security
 
 open OracleComp OracleSpec ENNReal LazyPermutation
 
+section DLogSampling
+
+variable {F G : Type} [Field F] [DecidableEq F] [AddCommGroup G] [Module F G] [FinEnum F]
+
+/-- Draw a nonzero scalar as in Definition 1 of the source and test the solver's guess. -/
+def dlogNonzeroExperiment (g : G)
+    (adversary : DiffieHellman.DLogAdversary F G) : ProbComp Bool := do
+  -- The scalar `1` remains in the list, so the draw always has an entry.
+  let x ← uniformOutside [0] 1
+  let guess ← adversary g (x • g)
+  return decide (guess = x)
+
+variable [SampleableType F]
+
+/-- The success probability over all scalars is the weighted sum for zero and nonzero scalars. -/
+theorem prEvent_dlogExperiment_eq (g : G) (adversary : DiffieHellman.DLogAdversary F G) :
+    Pr{let b ← DiffieHellman.dlogExperiment g adversary}[b = true] =
+      (FinEnum.card F : ℝ≥0∞)⁻¹ * Pr{let guess ← adversary g 0}[guess = 0] +
+        ((FinEnum.card F - 1 : ℕ) : ℝ≥0∞) / FinEnum.card F *
+          Pr{let b ← dlogNonzeroExperiment g adversary}[b = true] := by
+  let solve (x : F) : ProbComp Bool := do
+    let guess ← adversary g (x • g)
+    return decide (guess = x)
+  -- The sampler filters the list with the enumeration's equality test.
+  let scalars :=
+    letI : DecidableEq F := FinEnum.decEq
+    (FinEnum.toList F).filter fun x => x ∉ [0]
+  have hmem (x : F) : x ∈ scalars ↔ x ≠ 0 := by simp [scalars, FinEnum.mem_toList]
+  have hne : scalars ≠ [] := List.ne_nil_of_mem ((hmem 1).2 one_ne_zero)
+  have hlen : scalars.length = FinEnum.card F - 1 := by
+    have hfilter : scalars = (FinEnum.toList F).erase 0 := by
+      rw [FinEnum.nodup_toList.erase_eq_filter]
+      unfold scalars
+      congr 1
+      funext x
+      apply Bool.eq_iff_iff.mpr
+      simp only [List.mem_singleton, decide_eq_true_eq, bne_iff_ne]
+    rw [hfilter, List.length_erase_of_mem (FinEnum.mem_toList 0)]
+    simp [FinEnum.toList]
+  have hlength : (scalars.length : ℝ≥0∞) ≠ 0 :=
+    Nat.cast_ne_zero.2 (by simpa using hne)
+  let nonzeroSum := ∑ x : {x : F // x ≠ 0}, Pr{let b ← solve x}[b = true]
+  have hall : Pr{let b ← DiffieHellman.dlogExperiment g adversary}[b = true] =
+      (FinEnum.card F : ℝ≥0∞)⁻¹ * (Pr{let guess ← adversary g 0}[guess = 0] + nonzeroSum) := by
+    change Pr{let b ← ($ᵗ F >>= solve)}[b = true] = _
+    rw [prEvent_bind_eq_sum_fintype]
+    simp only [SampleableType.prEvent_uniformSample_eq_singleton, ← FinEnum.card_eq_fintypeCard,
+      ← Finset.mul_sum, Fintype.sum_eq_add_sum_subtype_ne _ (0 : F)]
+    simp only [nonzeroSum, solve, zero_smul, prEvent_norm, decide_eq_true_eq, mul_add]
+  have hnonzero : Pr{let b ← dlogNonzeroExperiment g adversary}[b = true] =
+      (scalars.length : ℝ≥0∞)⁻¹ * nonzeroSum := by
+    change Pr{let b ← (uniformFrom scalars 1 >>= solve)}[b = true] = _
+    dsimp only [nonzeroSum]
+    rw [prEvent_bind_eq_sum_fintype, Fintype.sum_eq_add_sum_subtype_ne _ (0 : F),
+      prEvent_uniformFrom_eq_of_notMem hne 1 (by simp [hmem]), zero_mul, zero_add,
+      Finset.mul_sum]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    rw [prEvent_uniformFrom_eq_of_mem (FinEnum.nodup_toList.filter _) 1 ((hmem x).2 x.2)]
+  rw [hall, hnonzero, ← hlen, mul_add, ENNReal.div_eq_inv_mul, mul_assoc,
+    ENNReal.mul_inv_cancel_left hlength (ENNReal.natCast_ne_top _)]
+
+/-- Either success probability is at most the other plus `1 / n`, for `n` scalars. -/
+theorem prEvent_dlogExperiment_le_add_inv_card (g : G)
+    (adversary : DiffieHellman.DLogAdversary F G) :
+    let all := Pr{let b ← DiffieHellman.dlogExperiment g adversary}[b = true]
+    let nonzero := Pr{let b ← dlogNonzeroExperiment g adversary}[b = true]
+    all ≤ nonzero + (FinEnum.card F : ℝ≥0∞)⁻¹ ∧
+      nonzero ≤ all + (FinEnum.card F : ℝ≥0∞)⁻¹ := by
+  let n := FinEnum.card F
+  let zeroWeight := (n : ℝ≥0∞)⁻¹
+  let nonzeroWeight := ((n - 1 : ℕ) : ℝ≥0∞) / n
+  let pNonzero := Pr{let b ← dlogNonzeroExperiment g adversary}[b = true]
+  let pZero := Pr{let guess ← adversary g 0}[guess = 0]
+  have hn : 0 < n := by
+    dsimp [n]
+    rw [FinEnum.card_eq_fintypeCard]
+    exact Fintype.card_pos
+  have hweights : zeroWeight + nonzeroWeight = 1 := by
+    dsimp [zeroWeight, nonzeroWeight]
+    rw [← one_div, ← ENNReal.add_div, ← Nat.cast_one, ← Nat.cast_add,
+      show 1 + (n - 1) = n by omega,
+      ENNReal.div_self (Nat.cast_ne_zero.2 hn.ne') (ENNReal.natCast_ne_top _), Nat.cast_one]
+  have hnonzeroWeight : nonzeroWeight ≤ 1 := calc
+    nonzeroWeight ≤ zeroWeight + nonzeroWeight := le_add_self
+    _ = 1 := hweights
+  have hzero : pZero ≤ 1 := prEvent_le_one _
+  have hnonzero : pNonzero ≤ 1 := prEvent_le_one _
+  dsimp only
+  rw [prEvent_dlogExperiment_eq]
+  change zeroWeight * pZero + nonzeroWeight * pNonzero ≤ pNonzero + zeroWeight ∧
+    pNonzero ≤ zeroWeight * pZero + nonzeroWeight * pNonzero + zeroWeight
+  constructor
+  · calc
+      zeroWeight * pZero + nonzeroWeight * pNonzero ≤ zeroWeight * 1 + 1 * pNonzero :=
+        add_le_add (mul_le_mul_right hzero _) (mul_le_mul_left hnonzeroWeight _)
+      _ = pNonzero + zeroWeight := by simp [add_comm]
+  · calc
+      pNonzero = (zeroWeight + nonzeroWeight) * pNonzero := by rw [hweights, one_mul]
+      _ = nonzeroWeight * pNonzero + zeroWeight * pNonzero := by rw [add_mul, add_comm]
+      _ ≤ (zeroWeight * pZero + nonzeroWeight * pNonzero) + zeroWeight :=
+        add_le_add le_add_self (by simpa using mul_le_mul_right hnonzero zeroWeight)
+
+end DLogSampling
+
 variable {F G A M : Type}
 
 /-- The state of the run with redrawn inverse answers.
@@ -427,5 +531,22 @@ theorem prEvent_inverse_le_dlog {scheme : Scheme F G A M} {inImage : A → Bool}
       rw [hqe, hpeq] at h3
       simp at h3
     · exact h1 _ hc0 (by rw [hpeq, forgeryPoint_smul])
+
+/-- The chance of an inverse-pair forgery is at most the solver's nonzero-key success plus `1 / n`.
+
+The number `n` counts all scalars. -/
+theorem prEvent_inverse_le_dlog_nonzero {scheme : Scheme F G A M} {inImage : A → Bool}
+    (hImage : ∀ α, inImage α = encodesPoint scheme α)
+    (hg : scheme.g ≠ 0) (h2 : (2 : F) ≠ 0) (hsemi : scheme.SemiInjective) (hneg : scheme.EncodeNeg)
+    (adversary : KeyOnlyAdversary F G A M) :
+    Pr{let x ← liftComp ($ᵗ F : ProbComp F) (OutsideSpec A)
+       let tr ← keyOnlyOutsideRun scheme adversary (x • scheme.g)}[
+      tr.verified = true ∧
+        forgeryPoint scheme (x • scheme.g) tr.forgery ∉ tr.forward.map Prod.fst] ≤
+      Pr{let b ← dlogNonzeroExperiment scheme.g (inverseSolver scheme inImage adversary)}[
+        b = true] +
+        (FinEnum.card F : ℝ≥0∞)⁻¹ :=
+  (prEvent_inverse_le_dlog hImage hg h2 hsemi hneg adversary).trans
+    (prEvent_dlogExperiment_le_add_inv_card scheme.g (inverseSolver scheme inImage adversary)).1
 
 end EthLib.Cryptography.Secp256k1.Security
