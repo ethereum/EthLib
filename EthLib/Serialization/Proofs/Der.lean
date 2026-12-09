@@ -2005,7 +2005,7 @@ theorem validate_set_ok_iff {value : Value} (tag : value.tag = 49) :
 
 Rule 1 of BIP 62 asks for strict DER, which its section [DER encoding][bip62der] spells out.
 
-X.690 §8.3.2 forbids a leading `0x00` unless the next byte is `0x80` or more.
+X.690 §8.3.2 forbids a leading `0x00` before a byte below `0x80`.
 
 So a positive number gets a leading zero byte exactly when its first nonzero byte is `0x80` or more.
 
@@ -2111,6 +2111,8 @@ def IsScalarContent (n : Nat) (bytes : List UInt8) : Prop :=
     -- `n` is below `2 ^ (8 * length - 1)`, so the first content bit is 0.
     --
     -- One octet fewer would not hold `n` with that bit clear.
+    --
+    -- The two length bounds follow from the rest, and keep every length octet visibly short.
     1 ≤ bytes.length ∧ bytes.length ≤ 33 ∧ n < 2 ^ (8 * bytes.length - 1) ∧
     (bytes.length = 1 ∨ 2 ^ (8 * (bytes.length - 1) - 1) ≤ n)
 
