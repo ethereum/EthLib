@@ -13,6 +13,19 @@ Not yet released.
   `ethSessionOf_eq_of_activeFork` (`Execution/Proofs/Exports/Network.lean`): below PQ, the export is `ethOutcomesOf` at that fork, the loop over the events that `Execution/Exports/Session.lean` now names.
   `ethSessionOf_eq_error_of_activeFork`: a head that reaches no fork fails with code 0; `ethSessionOf_send_of_activeFork`: a first sent message is sent exactly when `sendEth` at that fork sends it.
 
+- In Lean on the PQ branch, the default code of an EIP-8141 `VERIFY` frame never runs at an account whose key EIP-7851 disabled (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `executeFrame_call_of_ecdsaDisabled` (`Execution/Proofs/Transactions/IndicatorsKept.lean`, new): a frame other than a proof frame, at such an account, succeeds only when its call starts and ends with no error.
+  The default code runs only at an account whose code hash is that of the empty code, and the state reads the empty code under that hash, which is no indicator.
+
+- In Lean on the PQ branch, from Cancun an EIP-7851 indicator once held stays held along a run of blocks, and the key stays disabled (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `HoldsAlong` (`Execution/Proofs/Blocks/IndicatorsKept.lean`, new): a property of the chain before each block of a list and after the last, for every transition that passes, and nothing past a block whose transition fails; `HoldsAlong.imp₂` combines two.
+  `RunOutputsApart` (new) asks `BlockOutputsApart` of each block, on the chain before it.
+  `holdsAlong_indicatorsStored` (at every fork), `holdsAlong_holdsIndicator` and `holdsAlong_ecdsaDisabled` (each block from Cancun) assume `IndicatorsStored` only before the first block.
+
+- In Lean on the PQ branch, the check that ECRECOVER runs from Hegotá keeps the address that it recovered when the signer vouches for the call, by [EIP-8151 at 78597b80](https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#vouched-signatures) (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `output_checkSignerCode_of_vouched` (`Execution/Proofs/Transactions/EcdsaDisabled.lean`, new): with a non-zero word at `vouchSlot` in the transient storage of the signer, and the gas for the access to the signer and its code, the check keeps the output, whatever the code of the signer.
+  It pairs with `output_checkSignerCode_of_isEcdsaDisabledDelegation_of_unvouched`, which gives the empty output for an indicator of EIP-7851 with no vouch.
+
 - In Lean on the PQ branch, a vote of the payload committee in a reachable store never fails on a position past the votes of its block (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Store.Reachable.onPayloadAttestationMessage_ne_ptcPositionOutOfRange` and `Store.recordPtcVotes_error_of_votesSized` (`Consensus/Proofs/ForkChoice/StoreEntries.lean`): with sized votes, recording a vote fails only without votes for the block.
   `setPtcVotes_exists_ok_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`): setting the votes succeeds exactly when each position is within them; `setPtcVotes_eq_error_iff`: it fails exactly with the first position past them.
@@ -53,7 +66,7 @@ Not yet released.
   Gossip validation accepts the fork PQ for the topic `attester_slashing` only.
 - On the PQ branch, the 26 leanSPHINCS verification cases of leanVM at 7784c66c, the commit that the lakefile pins, are pinned in `tests/cryptography/leansphincs/` (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
 - On the PQ branch, the Python bindings run leanVM's leanSPHINCS verification, from leanVM's statement package (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
-  `Execution/Exports/LeanSphincs.lean` (new) is the one export that imports leanVM, in a Lake library of its own, `LeanSphincsExports`; `ARCHITECTURE.md` and `scripts/check_layers.py` allow that one export.
+  `Execution/Exports/LeanSphincs.lean` (new) is the one export that imports leanVM, in a Lake library of its own, `LeanVMExports` (first named `LeanSphincsExports`); `ARCHITECTURE.md` and `scripts/check_layers.py` allow that one export.
   It defines `ProofVerifiers.leanVM`, which moved there from `Execution/Proofs/Evm/ProtocolVerifiers.lean`, and the new method `leansphincs_verify` (`ethlib.cryptography.leansphincs.verify`), which rejects an input of a wrong length with `BindingError`.
   The exports `state_transition` and `tx_run` moved there with the same names, and run proof frames with `ProofVerifiers.leanVM` in place of `ProofVerifiers.rejectAll`; `stateTransitionOf` and `runOf` take the checks as their first argument.
   `leanSphincsVerifyExport_eq`, `leanSphincsVerifyExport_error_of_size`, `stateTransitionExport_eq` and `runExport_eq` (`Execution/Proofs/Evm/ProtocolVerifiers.lean`) tie these exports to leanVM's verification.
@@ -2993,6 +3006,9 @@ Not yet released.
 
 - On the PQ branch, the Lake library `LeanSphincsExports` is now `LeanVMExports`, and the archive of leanVM's packages is now `.lake/build/lib/libEthLib_LeanVMDeps.a`, since both hold the leanXMSS exports too (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   A build that ran `lake build Exports LeanSphincsExports` runs `lake build Exports LeanVMExports`; `setup.py`, `scripts/leanvm_deps.py`, CI and the docs use the new names, and the CI cache key of the archive moves to `v2`.
+- In Lean on the PQ branch, the codes stored as EIP-7851 indicators are kept by every block, at every fork (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `applyBody_indicatorsStored` and `stateTransition_indicatorsStored` (`Execution/Proofs/Blocks/IndicatorsKept.lean`) no longer take `.dencun ≤ fork`: before Paris the DAO transfer and the rewards change only balances.
+  The clause of `BodyOutputsApart` for a transaction now covers only a transaction that is not a frame transaction (`item.1.isFrame = false`); frame transactions keep their own clause.
 
 - On the PQ branch, the list limits move into the types at PQ too, as consensus-specs `pq` at 901d0903 has them, and decoding rejects a list past its limit.
   `ValidatorPQRegistrationRequests` and `BuilderPQRegistrationRequests` (Heze), and `ValidatorPreregistrationRequests`, `BuilderPreregistrationRequests` and `VoluntaryExitRequests` (PQ), become `LimitedProgressiveList`s and take the preset.
@@ -3004,7 +3020,7 @@ Not yet released.
 - On the PQ branch, the consensus exports that check signatures verify leanXMSS signatures with leanVM from PQ, and accept every STARK proof (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   Before, their checks with the verify flag on rejected every leanXMSS signature and every proof, so a valid PQ case ran with the checks off.
   `Cryptography/Exports/LeanXmss.lean` (new) imports leanVM's statement package, and holds `xmssMessageOf`, `XMSSPubkey.toLeanVM`, `XMSSSignature.toLeanVM`, `XMSS_SIGNATURE_SIZE_toNat_eq_signatureByteCount` and `XMSSChecks.leanVM`, which moved there from `Cryptography/Proofs/Xmss/LeanVM.lean`.
-  `Engine/Exports/LeanVM.lean` (new) is the root of `LeanSphincsExports` in place of `Execution/Exports/LeanSphincs.lean`, which it imports.
+  `Engine/Exports/LeanVM.lean` (new) is the root of `LeanVMExports` in place of `Execution/Exports/LeanSphincs.lean`, which it imports.
   It defines `SignatureChecks.leanVM`: the BLS checks, with `XMSSChecks.leanVM` and a check of proofs that accepts every proof, since leanVM gives no verifier of a proof.
   The exports `consensus_process_operation`, `consensus_state_transition`, `consensus_upgrade_state`, `consensus_state_transition_across`, `consensus_state_transitions`, `consensus_state_transitions_across`, `consensus_fork_choice`, `consensus_is_optimistic_node`, `consensus_compute_new_state_root`, `consensus_gossip_validation` and `consensus_api_post` moved there with the same names, and pass `SignatureChecks.leanVM` when the verify flag is on.
   The functions behind them (`processOperationOf`, `stateTransitionOf`, `upgradeStateOf`, `stateTransitionAcrossOf`, `stateTransitionsOf`, `stateTransitionsAcrossOf`, `forkChoice`, `isOptimisticNodeOf`, `computeNewStateRootOf`, `gossipValidationOf` and `apiPostOf`, in `Consensus/Exports/`) take the checks as their first argument; `Engine/Exports/Gossip.lean` is removed.
