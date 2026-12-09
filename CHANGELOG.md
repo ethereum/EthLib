@@ -2594,7 +2594,7 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, `checkInclusion_ok` (`Execution/Proofs/Transactions/Inclusion.lean`) is removed ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
-  It restated 11 facts of `CheckInclusionRun` by position, and no proof read it.
+  It restated 11 facts of the run and its result by position, and no proof read it.
   Migration: take the run with `obtain ⟨run, rfl⟩ := checkInclusion_steps h`, then read its fields by name, such as `run.senderOk`, `run.gasOk` and `run.balanceOk`.
 
 - In Lean, `processBlock_operationsInput` (`Consensus/Proofs/Transition/Invariants.lean`) is removed ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
