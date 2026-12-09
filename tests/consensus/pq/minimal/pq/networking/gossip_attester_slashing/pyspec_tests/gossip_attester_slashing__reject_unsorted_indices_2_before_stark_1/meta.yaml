@@ -1,0 +1,10 @@
+topic: attester_slashing
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+messages:
+- {message: 
+    attester_slashing_0x34ba5e3f4ba1a36e34da15c6f5bc0f7b84e628f27661466766c0242bd07d3840,
+  expected: reject, reason: indexed attestation 2 indices are not sorted and 
+    unique}
+bls_setting: 1

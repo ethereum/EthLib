@@ -27,6 +27,12 @@ Not yet released.
   `secp256k1Verifier_eq_true_iff` (`Execution/Proofs/Evm/Secp256k1Verifier.lean`, new): a proof `v ‖ r ‖ s` is accepted exactly when it has 65 bytes, `v ≤ 1`, `s` is low, ECDSA verifies `(r, s)` under a point whose address is the key, and the point `R` that verification rebuilds is `(r, y)` with `y` of parity `v`.
   `proveWithProtocolVerifier_secp256k1_of_recover`, `_of_verify` (for every `r` with `p ≤ r + n`, under one of the two ids) and `_of_sign` give the claim once the gas covers 3000.
   `Ecdsa.recover_eq_ok_iff_verify` (`Cryptography/Proofs/Secp256k1/Recovery.lean`, new) states recovery as verification that also pins `R`.
+- On the PQ branch, `tests/consensus/pq/` holds the 123 PQ cases of consensus-specs `pq` at 901d0903, up from 19.
+  They add block operations, epoch steps, sanity and random blocks, and gossip of attester slashings.
+  `bindings/python/tests/consensus/test_pq_vectors.py` runs them all.
+  The operation export runs the handlers `voluntary_exit_request`, `validator_preregistration_request` and `builder_preregistration_request` from PQ, and `randao` at every fork.
+  The epoch export runs `preregistration_expiry` from PQ.
+  Gossip validation accepts the fork PQ for the topic `attester_slashing` only.
 - On the PQ branch, the 26 leanSPHINCS verification cases of leanVM at 7784c66c, the commit that the lakefile pins, are pinned in `tests/cryptography/leansphincs/`; no test reads them yet, since the executable leanSPHINCS check of EIP-8141 still rejects every signature (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
 - In Lean on the PQ branch, a frame transaction and a transaction delete their marked accounts by one rule ([#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `Execution/Proofs/Transactions/FrameMarks.lean` (new): `processFrameTransaction_deletesMarked` (from Glamsterdam, every marked account was created in the transaction and ends with nonce 0, no code and no storage, keeping the balance it has after the two credits of the fees, `FramePaid`; every other account reads as after those credits), `processFrameTransaction_deletesNone` (from the provisional fork, the state at the end is the state after the credits), and the loop facts `executeFrame_marked`, `markSteps_created`, `markSteps_none` and `processFrameTransaction_eq_ok`.

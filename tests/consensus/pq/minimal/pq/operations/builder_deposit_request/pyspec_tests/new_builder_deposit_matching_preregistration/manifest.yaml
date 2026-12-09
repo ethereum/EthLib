@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: builder_deposit_request
+suite: pyspec_tests
+case: new_builder_deposit_matching_preregistration

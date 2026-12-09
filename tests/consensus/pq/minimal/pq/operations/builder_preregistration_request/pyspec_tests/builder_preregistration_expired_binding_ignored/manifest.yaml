@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: builder_preregistration_request
+suite: pyspec_tests
+case: builder_preregistration_expired_binding_ignored

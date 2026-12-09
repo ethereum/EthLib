@@ -43,10 +43,10 @@ directories = [
 ]
 
 # The pq branch of consensus-specs, which no release holds yet, beside the pinned release.
-# Its vectors are generated at its pinned commit, with the change of a pull request applied.
-# tests/consensus/pq/README.md records that change and the commands.
+# Its vectors are generated at its pinned commit.
+# tests/consensus/pq/README.md records the command.
 [repositories."ethereum/consensus-specs, branch pq"]
-commit = "67c1688e9059e6a84d8217990b3fc06bb4a766a7"
+commit = "901d0903e7f59fba1243f9ad3bd8e2d490560360"
 directories = ["tests/consensus/pq"]
 
 # The master branch of consensus-specs at the merge of pull request 5975, which no release holds.

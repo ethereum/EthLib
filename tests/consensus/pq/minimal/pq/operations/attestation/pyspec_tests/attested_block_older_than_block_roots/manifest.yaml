@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: attestation
+suite: pyspec_tests
+case: attested_block_older_than_block_roots
