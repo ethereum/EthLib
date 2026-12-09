@@ -2988,6 +2988,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the codes stored as EIP-7851 indicators are kept by every block, at every fork (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `applyBody_indicatorsStored` and `stateTransition_indicatorsStored` (`Execution/Proofs/Blocks/IndicatorsKept.lean`) no longer take `.dencun ≤ fork`: before Paris the DAO transfer and the rewards move only ether.
+  The clause of `BodyOutputsApart` for a transaction now covers only a transaction that is not a frame transaction (`item.1.isFrame = false`); frame transactions keep their own clause.
+
 - On the PQ branch, the list limits move into the types at PQ too, as consensus-specs `pq` at 901d0903 has them, and decoding rejects a list past its limit.
   `ValidatorPQRegistrationRequests` and `BuilderPQRegistrationRequests` (Heze), and `ValidatorPreregistrationRequests`, `BuilderPreregistrationRequests` and `VoluntaryExitRequests` (PQ), become `LimitedProgressiveList`s and take the preset.
   `ExecutionRequests.checkPqCounts` and `ExecutionRequests.checkPqOnlyCounts` are removed with the count checks of the block body at PQ.

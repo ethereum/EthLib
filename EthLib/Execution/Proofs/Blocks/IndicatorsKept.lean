@@ -163,11 +163,11 @@ def BodyOutputsApart (config : ChainConfig) (env : BlockEnvironment fork)
       SystemCallOutputsApart env mid.block HISTORY_STORAGE_ADDRESS
         ⟨block.header.parentHash.toArray⟩) ∧
     ∀ body, startSystemCalls env block.header.parentHash (.init state) = .ok body →
-      -- Each transaction, from the body before it.
+      -- Each transaction that is not a frame transaction, from the body before it.
       (∀ before item,
         FoldVisits (fun before (tx, index) => applyBodyTransaction env index before tx)
           ⟨body, .zero, 0, [], [], []⟩ block.transactions.zipIdx before item →
-        ∀ included out,
+        item.1.isFrame = false → ∀ included out,
           checkInclusion env.chainId env before.gas (.ofBlock before.block) item.1 =
             .ok included →
           processTransaction env before.block included item.1 = .ok out →
@@ -247,40 +247,66 @@ private theorem indicatorsStored_systemCall {env : BlockEnvironment fork} {block
 
 /-! ## The body and the block -/
 
-/-- From Cancun, the body of a block keeps the indicators stored, and each indicator.
+/-- The rewards of a block keep every code. -/
+private theorem getCode_payRewards {tx tx' : TransactionState} {coinbase : Address}
+    {number : Nat} {ommers : List (Address × Nat)}
+    (h : payRewards fork tx coinbase number ommers = .ok tx') : tx'.getCode = tx.getCode := by
+  -- The rewards change only balances.
+  unfold payRewards at h
+  split at h
+  · cases h
+    rfl
+  · obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
+    refine (foldlM_ok_rel (fun a b : TransactionState => b.getCode = a.getCode) (fun _ => rfl)
+      (fun hab hbc => hbc.trans hab) (fun _ _ _ hstep => TransactionState.getCode_modifyState hstep)
+      h).trans (TransactionState.getCode_modifyState hmid)
+
+/-- The body of a block keeps the indicators stored, and from Cancun each indicator.
 
 No call may output, and no authorization may store, a code under the hash of an indicator. -/
-private theorem applyBody_kept (hfork : .dencun ≤ fork) {config : ChainConfig}
-    {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
-    {output : BlockOutput fork} (h : applyBody config env block start = .ok output)
+private theorem applyBody_kept {config : ChainConfig} {env : BlockEnvironment fork}
+    {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
+    (h : applyBody config env block start = .ok output)
     (stored : IndicatorsStored (.ofBlock start))
     (apart : BodyOutputsApart config env block start) :
     IndicatorsStored (.ofBlock output.block) ∧
-      KeepsIndicators (.ofBlock start) (.ofBlock output.block) := by
-  have hParis : Fork.paris ≤ fork := Nat.le_trans (by decide) hfork
-  -- The indicators stored, and those of the start kept.
+      (.dencun ≤ fork → KeepsIndicators (.ofBlock start) (.ofBlock output.block)) := by
+  -- The indicators stored, and from Cancun those of the start kept.
   let Q : TransactionState → Prop := fun tx =>
-    IndicatorsStored tx ∧ KeepsIndicators (.ofBlock start) tx
+    IndicatorsStored tx ∧ (.dencun ≤ fork → KeepsIndicators (.ofBlock start) tx)
   let P : BlockState → Prop := fun b => Q (.ofBlock b)
   have join : ∀ {body body' : BodyState} {tx : TransactionState}, body.join tx = .ok body' →
       Q tx → P body'.block := fun hj q =>
-    ⟨indicatorsStored_join hj q.1, fun a ha => holdsIndicator_join hj (q.2 a ha)⟩
+    ⟨indicatorsStored_join hj q.1, fun hfork a ha => holdsIndicator_join hj (q.2 hfork a ha)⟩
   have call : ∀ {b : BlockState} {target : Address} {data : ByteArray} {out : SystemCallOutput},
       P b → systemCall env b target data = .ok out →
         SystemCallOutputsApart env b target data → Q out.state := fun hb hout hapart =>
-    ⟨indicatorsStored_systemCall hout hapart hb.1, fun a ha =>
-      holdsIndicator_systemCall hb.1.notEmpty hout (hb.2 a ha)⟩
+    ⟨indicatorsStored_systemCall hout hapart hb.1, fun hfork a ha =>
+      holdsIndicator_systemCall hb.1.notEmpty hout (hb.2 hfork a ha)⟩
   obtain ⟨state, body, txs, withdrawn, requested, hState, hBody, hTxs, hW, hNotW, hRequests,
     hRewards, -⟩ := applyBody_eq_ok h
   obtain ⟨bumped, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ :=
     startSystemCalls_eq_ok hBody
   obtain ⟨hBeacon, hHistory, hRest⟩ := apart state hState bumped hBump
   obtain ⟨hTxApart, hFrameApart, hRequestApart⟩ := hRest body hBody
-  -- From Paris, there is no DAO transfer.
+  -- From Paris, there is no DAO transfer, and before it the transfer moves only ether.
   have h₀ : P state := by
-    rw [daoTransfer_of_paris_le hParis] at hState
-    cases hState
-    exact ⟨stored, .refl _⟩
+    by_cases hParis : Fork.paris ≤ fork
+    · rw [daoTransfer_of_paris_le hParis] at hState
+      cases hState
+      exact ⟨stored, fun _ => .refl _⟩
+    · refine ⟨?_, fun hfork => absurd (Nat.le_trans (by decide) hfork) hParis⟩
+      unfold daoTransfer at hState
+      split at hState
+      · obtain ⟨tx, hdao, rfl⟩ := onBlock_eq_ok hState
+        refine indicatorsStored_of_getCode (TransactionState.getCode_incorporateTxIntoBlock tx)
+          (indicatorsStored_of_getCode (fun codeHash => ?_) stored)
+        unfold applyDaoFork at hdao
+        exact congrFun (foldlM_ok_rel (fun a b : TransactionState => b.getCode = a.getCode)
+          (fun _ => rfl) (fun hab hbc => hbc.trans hab)
+          (fun _ _ _ hstep => TransactionState.getCode_moveEther hstep) hdao) codeHash
+      · cases hState
+        exact stored
   -- The system calls at the start.
   have h₁ : P body.block := by
     -- The nonces of EIP-8253 keep every code hash and every code.
@@ -289,12 +315,15 @@ private theorem applyBody_kept (hfork : .dencun ≤ fork) {config : ChainConfig}
       · exact h₀
       · exact join hJoin (bumpNonces_induction (P := Q) h₀
           (fun _ _ _ hp hm => ⟨indicatorsStored_of_getCode
-            (congrFun (TransactionState.getCode_modifyState hm)) hp.1, fun a ha =>
-              holdsIndicator_modifyState hm (fun _ _ hf => by cases hf; rfl) (hp.2 a ha)⟩)
+            (congrFun (TransactionState.getCode_modifyState hm)) hp.1, fun hfork a ha =>
+              holdsIndicator_modifyState hm (fun _ _ hf => by cases hf; rfl) (hp.2 hfork a ha)⟩)
           htx)
     have hmid : P mid.block := by
-      obtain ⟨out, hOut, hJoin⟩ := hFirst hfork
-      exact join hJoin (call hbumped hOut (hBeacon hfork))
+      by_cases hfork : .dencun ≤ fork
+      · obtain ⟨out, hOut, hJoin⟩ := hFirst hfork
+        exact join hJoin (call hbumped hOut (hBeacon hfork))
+      · rw [hNoFirst hfork]
+        exact hbumped
     by_cases hPectra : .pectra ≤ fork
     · obtain ⟨out, hOut, hJoin⟩ := hSecond hPectra
       exact join hJoin (call hmid hOut (hHistory mid hFirst hNoFirst hPectra))
@@ -306,19 +335,21 @@ private theorem applyBody_kept (hfork : .dencun ≤ fork) {config : ChainConfig}
     refine foldlM_ok_invariant_of_visits (fun before : BodyOutput fork => P before.body.block)
       (fun before item after visits hb hstep => ?_) h₁ hTxs
     obtain ⟨tx, index⟩ := item
-    rcases applyBodyTransaction_cases hstep with ⟨-, hstep⟩ | ⟨frame, rfl, -, hstep⟩
+    rcases applyBodyTransaction_cases hstep with ⟨plain, hstep⟩ | ⟨frame, rfl, -, hstep⟩
     · obtain ⟨included, out, hInclusion, hRun, -, -, hJoin⟩ := applyTransaction_eq_ok hstep
-      obtain ⟨hauths, houtputs⟩ := hTxApart before (tx, index) visits included out hInclusion hRun
+      obtain ⟨hauths, houtputs⟩ :=
+        hTxApart before (tx, index) visits plain included out hInclusion hRun
       exact join hJoin ⟨Transactions.processTransaction_indicatorsStored hRun hauths houtputs hb.1,
-        fun a ha => Transactions.processTransaction_holdsIndicator hfork hRun hb.1 hauths
-          (hb.2 a ha)⟩
+        fun hfork a ha => Transactions.processTransaction_holdsIndicator hfork hRun hb.1 hauths
+          (hb.2 hfork a ha)⟩
     · -- A frame transaction runs from the state that its checks read.
       obtain ⟨included, out, hi, ho, hJoin, -⟩ := applyFrameTransaction_eq_ok hstep
       obtain ⟨hw, hp⟩ := Transactions.checkFrameInclusion_sameWrites hi
       exact join hJoin ⟨Transactions.processFrameTransaction_indicatorsStored
         (hFrameApart before (Transaction.frame frame, index) visits frame rfl included hi)
-        (indicatorsStored_of_getCode (hw.getCode hp) hb.1) ho, fun a ha =>
-          Transactions.processFrameTransaction_holdsIndicator (hb.2 a ha) hb.1.notEmpty hi ho⟩
+        (indicatorsStored_of_getCode (hw.getCode hp) hb.1) ho, fun hfork a ha =>
+          Transactions.processFrameTransaction_holdsIndicator (hb.2 hfork a ha) hb.1.notEmpty hi
+            ho⟩
   -- The withdrawals change only balances.
   have h₃ : P withdrawn.block := by
     by_cases hShapella : .shapella ≤ fork
@@ -326,9 +357,9 @@ private theorem applyBody_kept (hfork : .dencun ≤ fork) {config : ChainConfig}
       refine join hJoin (foldlM_ok_rel (fun a b => Q a → Q b) (fun _ h => h)
         (fun hab hbc h => hbc (hab h))
         (fun _ _ _ hstep h => ⟨indicatorsStored_of_getCode
-          (congrFun (TransactionState.getCode_modifyState hstep)) h.1, fun a ha =>
+          (congrFun (TransactionState.getCode_modifyState hstep)) h.1, fun hfork a ha =>
             holdsIndicator_modifyState hstep (fun _ _ hc => by rw [Account.credit_frame hc])
-              (h.2 a ha)⟩) hTx h₂)
+              (h.2 hfork a ha)⟩) hTx h₂)
     · rw [hNotW hShapella]
       exact h₂
   -- The requests are system calls.
@@ -344,13 +375,14 @@ private theorem applyBody_kept (hfork : .dencun ≤ fork) {config : ChainConfig}
         (hRequestApart txs withdrawn hTxs hW hNotW hp s contract visits))
     · obtain ⟨rfl, -⟩ := Prod.mk.inj (hNoPectra hp)
       exact h₃
-  -- From Paris, the rewards write nothing.
-  simp only [payRewards_of_paris_le hParis] at hRewards
+  -- The rewards change only balances, and from Paris they write nothing.
   obtain ⟨tx, htx, hblock⟩ := onBlock_eq_ok hRewards
-  cases htx
   rw [hblock]
-  exact ⟨indicatorsStored_of_getCode (TransactionState.getCode_incorporateTxIntoBlock _) h₄.1,
-    fun a ha => holdsIndicator_incorporate (h₄.2 a ha)⟩
+  refine ⟨indicatorsStored_of_getCode (TransactionState.getCode_incorporateTxIntoBlock _)
+    (indicatorsStored_of_getCode (congrFun (getCode_payRewards htx)) h₄.1), fun hfork a ha => ?_⟩
+  rw [payRewards_of_paris_le (Nat.le_trans (by decide) hfork)] at htx
+  cases htx
+  exact holdsIndicator_incorporate (h₄.2 hfork a ha)
 
 /-- From Cancun, the body of a block keeps each account that holds an indicator of EIP-7851.
 
@@ -365,20 +397,20 @@ theorem applyBody_holdsIndicator (hfork : .dencun ≤ fork) {config : ChainConfi
     (stored : IndicatorsStored (.ofBlock start)) (apart : BodyOutputsApart config env block start)
     {address : Address} (holds : HoldsIndicator (.ofBlock start) address) :
     HoldsIndicator (.ofBlock output.block) address :=
-  (applyBody_kept hfork h stored apart).2 address holds
+  (applyBody_kept h stored apart).2 hfork address holds
 
-/-- From Cancun, the body of a block keeps each code under the hash of an indicator an indicator.
+/-- The body of a block keeps each code under the hash of an indicator an indicator.
 
 No frame may output a code that collides with an indicator.
 
 No authorization may store a code under the hash of one. -/
-theorem applyBody_indicatorsStored (hfork : .dencun ≤ fork) {config : ChainConfig}
+theorem applyBody_indicatorsStored {config : ChainConfig}
     {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
     {output : BlockOutput fork} (h : applyBody config env block start = .ok output)
     (stored : IndicatorsStored (.ofBlock start))
     (apart : BodyOutputsApart config env block start) :
     IndicatorsStored (.ofBlock output.block) :=
-  (applyBody_kept hfork h stored apart).1
+  (applyBody_kept h stored apart).1
 
 /-- The state after a block reads each code as the block state that it applies. -/
 private theorem getCode_ofBlock_applyChanges (block : BlockState) (codeHash : Hash32) :
@@ -415,12 +447,12 @@ theorem stateTransition_holdsIndicator (hfork : .dencun ≤ fork) {chain : Block
   rw [State.BlockState.getAccount_applyChanges output.block address]
   exact hhash
 
-/-- From Cancun, a block keeps each code under the hash of an indicator an indicator.
+/-- A block keeps each code under the hash of an indicator an indicator.
 
 No frame may output a code that collides with an indicator.
 
 No authorization may store a code under the hash of one. -/
-theorem stateTransition_indicatorsStored (hfork : .dencun ≤ fork) {chain : BlockChain}
+theorem stateTransition_indicatorsStored {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (h : stateTransition chain block checkSeal = .ok post)
     (stored : IndicatorsStored (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
@@ -428,7 +460,7 @@ theorem stateTransition_indicatorsStored (hfork : .dencun ≤ fork) {chain : Blo
     IndicatorsStored (.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩) := by
   obtain ⟨-, -, hashes, output, _, hhashes, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
   exact indicatorsStored_of_getCode (getCode_ofBlock_applyChanges _)
-    (applyBody_indicatorsStored hfork hbody stored (apart hashes hhashes))
+    (applyBody_indicatorsStored hbody stored (apart hashes hhashes))
 
 /-- From Cancun, an account that holds an indicator before a block has its key disabled after it.
 
@@ -445,7 +477,7 @@ theorem stateTransition_ecdsaDisabled (hfork : .dencun ≤ fork) {chain : BlockC
     (holds : HoldsIndicator (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) address) :
     EcdsaDisabled (.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩) address :=
   .of_holdsIndicator (stateTransition_holdsIndicator hfork h stored apart holds)
-    (stateTransition_indicatorsStored hfork h stored apart)
+    (stateTransition_indicatorsStored h stored apart)
 
 /-- A code with the marker of EIP-7851 and 23 bytes is the indicator of some delegate. -/
 private theorem eq_ecdsaDisabledIndicator {code : ByteArray}
