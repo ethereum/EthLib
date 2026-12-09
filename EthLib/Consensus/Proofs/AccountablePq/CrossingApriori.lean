@@ -13,6 +13,8 @@ The upgrade adds twice the stake of its exits, and a state after it drifts from 
 
 The exits weigh at most the unregistered stake at `x` plus that drift, if registrations are kept.
 
+Kept means for each registered index of `x` still unslashed and active at the Heze state.
+
 The drift at the PQ state is assumed at most a number, so the bound is fixed at `x` up to it.
 -/
 
@@ -28,7 +30,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- The Heze state inside the slot that enters PQ drifts by index within the a priori drift.
 
-The gap of the reference set is added, which holds unslashed indices active at `x`. -/
+The gap of the reference set is added; the set holds only unslashed indices active at `x`. -/
 theorem indexDriftOn_le_forkDrift_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (tail : Run config checks x s)
@@ -193,11 +195,14 @@ theorem upgradeExitStake_le_of_kept {x : ForkedBeaconState preset}
 
 It reads the Heze state that this slot reaches without the upgrade to PQ.
 
-That state is the one the upgrade to PQ reads. -/
+That state is the one the upgrade to PQ reads.
+
+Only a slot that enters PQ by epoch `high + 1` counts. -/
 def _root_.EthLib.Consensus.Run.RegistrationsKept {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) : Prop :=
+    (tail : Run config checks x y) (high : Nat) : Prop :=
   ∀ {s t : ForkedBeaconState preset} (ok : advanceSlotAcross config checks s = .ok t),
     tail.Contains (.slot ok) → s.fork < .pq → .pq ≤ t.fork →
+      (getCurrentEpoch t.state).toNat ≤ high + 1 →
       ∀ pre : BeaconState preset .hegota,
         advanceSlotAcross config.withoutPq checks s = .ok ⟨.hegota, pre⟩ →
           DirectSafety.RegistrationsKept x pre
@@ -206,11 +211,14 @@ def _root_.EthLib.Consensus.Run.RegistrationsKept {x y : ForkedBeaconState prese
 
 The state is the one after the slot where the branch enters PQ, and `bound` is a fixed number.
 
-The a priori bound is read at that state, so the bound is assumed here, not derived from `x`. -/
+The a priori bound is read at that state, so the bound is assumed here, not derived from `x`.
+
+Only a slot that enters PQ by epoch `high + 1` counts. -/
 def _root_.EthLib.Consensus.Run.PqEntryDriftWithin {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (high bound : Nat) : Prop :=
   ∀ {s t : ForkedBeaconState preset} (ok : advanceSlotAcross config checks s = .ok t),
     tail.Contains (.slot ok) → s.fork < .pq → .pq ≤ t.fork →
+      (getCurrentEpoch t.state).toNat ≤ high + 1 →
       forkGuardAt config t high ∧ forkDrift (config := config) t high ≤ bound
 
 /-! ## Accountable safety across PQ, bounded in advance -/
@@ -245,7 +253,7 @@ private theorem call_indexDrift_le_across {g x y : ForkedBeaconState preset}
     (backlog : (shared.append tail).ConsolidationBacklogsBounded) {low high bound : Nat}
     (starts : x.state.slot.toNat ≤ low * preset.SLOTS_PER_EPOCH.toNat)
     (before : x.fork < .pq) (guard : forkGuardAt config x high)
-    (kept : tail.RegistrationsKept) (entry : tail.PqEntryDriftWithin high bound)
+    (kept : tail.RegistrationsKept high) (entry : tail.PqEntryDriftWithin high bound)
     (call : QuorumCall (shared.append tail)) (lower : low ≤ call.target.epoch.toNat)
     (upper : call.target.epoch.toNat ≤ high) :
     indexDriftOn (unslashedIndices x.state) x call.state ≤
@@ -288,12 +296,15 @@ private theorem call_indexDrift_le_across {g x y : ForkedBeaconState preset}
       have all := backlog
       rw [split, cut, whole] at all
       exact all.prefix
-    obtain ⟨guardPq, small⟩ := entry ok member early entered
+    have windowT : (getCurrentEpoch t.state).toNat ≤ high + 1 :=
+      Nat.le_trans (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps middle.chainSteps))
+        window
+    obtain ⟨guardPq, small⟩ := entry ok member early entered windowT
     obtain ⟨hz, slot, firstDrift, drift⟩ :=
       indexDriftOn_le_of_enterPq shared first genesis parameters caps aligned twoSlots ok early
         entered middle (roomAt (Nat.le_trans (by decide) late)) keysT delays backlogT window
         guard guardPq (Finset.Subset.refl _)
-    have exits := upgradeExitStake_le_of_kept (kept ok member early entered hz slot)
+    have exits := upgradeExitStake_le_of_kept (kept ok member early entered windowT hz slot)
     rw [referenceGap_unslashedIndices] at firstDrift drift
     omega
   · -- The call is before PQ, so the branch to it does not cross PQ.
@@ -361,7 +372,8 @@ theorem accountable_safety_across_pq_crossing {g x a b : ForkedBeaconState prese
     -- The split state is before PQ, so the window through epoch `j.epoch + 1` may cross it.
     (before : x.fork < .pq)
     -- Assume that each tail keeps the PQ registrations of `x` until it enters PQ.
-    (keptA : left.RegistrationsKept) (keptB : right.RegistrationsKept)
+    (keptA : left.RegistrationsKept j.epoch.toNat)
+    (keptB : right.RegistrationsKept j.epoch.toNat)
     -- Assume that at the PQ state of each tail the guard holds and the drift is at most `bound`.
     {bound : Nat} (entryA : left.PqEntryDriftWithin j.epoch.toNat bound)
     (entryB : right.PqEntryDriftWithin j.epoch.toNat bound)
