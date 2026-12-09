@@ -73,36 +73,29 @@ REJECTIONS = {
     ),
 }
 
-# The checks of the bindings reject every leanXMSS signature and STARK proof.
-# So each case below runs with the signature checks off, though its meta file asks for them.
-# Each one holds a valid leanXMSS signature or STARK proof, with the error that the checks raise.
-UNVERIFIED = {
-    # The first indexed attestation of each slashing carries a valid STARK proof.
-    "operations/attester_slashing/target_epoch_2_pow_29": Rejection(
-        "EthLib.Consensus.TransitionError.invalidIndexedAttestation 1", 16
-    ),
-    "operations/attester_slashing/target_epoch_2_pow_53": Rejection(
-        "EthLib.Consensus.TransitionError.invalidIndexedAttestation 1", 16
-    ),
-    "operations/attester_slashing/target_epoch_max": Rejection(
-        "EthLib.Consensus.TransitionError.invalidIndexedAttestation 1", 16
-    ),
-    # The first block, at slot 1, carries the leanXMSS signature of its proposer.
+# The checks of the bindings verify leanXMSS signatures, but accept every STARK proof.
+# leanVM gives no verifier of the bytes of a proof, so these cases expect a rejection in vain.
+# Each one carries an invalid proof, and the gossip outcome that the checks give instead.
+STARK_GOSSIP = {
+    "networking/gossip_attester_slashing/gossip_attester_slashing__reject_invalid_stark_1": [
+        ("valid", None)
+    ],
+    "networking/gossip_attester_slashing/"
+    "gossip_attester_slashing__reject_invalid_stark_1_before_stark_2": [("valid", None)],
+    "networking/gossip_attester_slashing/gossip_attester_slashing__reject_invalid_stark_2": [
+        ("valid", None)
+    ],
+}
+
+# The block cases whose first block carries the leanXMSS signature of its proposer.
+# Each one comes with the error that a flipped byte of that signature raises.
+PQ_SIGNED = {
     "sanity/blocks/empty_proof_without_attestations": Rejection(
         "EthLib.Consensus.TransitionError.invalidBlockSignature 14 1", 54
     ),
     "sanity/blocks/timely_attestation_for_grandparent_uses_its_payload_availability": Rejection(
         "EthLib.Consensus.TransitionError.invalidBlockSignature 14 1", 54
     ),
-}
-
-# The gossip case whose outcome needs a STARK verifier, with the outcome that the checks give.
-# Its first indexed attestation carries a valid proof, which the checks reject.
-# The second one carries an invalid proof, which the case expects to be the reason.
-UNVERIFIED_GOSSIP = {
-    "networking/gossip_attester_slashing/gossip_attester_slashing__reject_invalid_stark_2": [
-        ("reject", "invalid indexed attestation 1 stark")
-    ],
 }
 
 
@@ -252,7 +245,7 @@ def test_case_counts() -> None:
 
 def test_tables_name_cases() -> None:
     # A case that a table names, and that the vectors lack, would never run.
-    for name in (*REJECTIONS, *UNVERIFIED, *UNVERIFIED_GOSSIP):
+    for name in (*REJECTIONS, *STARK_GOSSIP, *PQ_SIGNED):
         assert _case(name).is_dir(), name
     # Each case without a post state has its rejection.
     names = {
@@ -262,8 +255,6 @@ def test_tables_name_cases() -> None:
         if not (case / "post.ssz_snappy").exists()
     }
     assert names == set(REJECTIONS)
-    # A case of both tables would run with the checks off and still expect a rejection.
-    assert not set(UNVERIFIED) & set(REJECTIONS)
 
 
 @pytest.mark.parametrize("case", _cases("fork", "fork"))
@@ -275,13 +266,12 @@ def test_upgrade(case: Path) -> None:
 
 @pytest.mark.parametrize("case", _cases("operations"))
 def test_operation(case: Path) -> None:
-    name = _name(case)
-    verify = _verify(case) and name not in UNVERIFIED
+    verify = _verify(case)
     post = case / "post.ssz_snappy"
     if post.exists():
         assert _operation(case, verify) == _read(post)
     else:
-        _rejects(lambda: _operation(case, verify), REJECTIONS[name])
+        _rejects(lambda: _operation(case, verify), REJECTIONS[_name(case)])
 
 
 @pytest.mark.parametrize("case", _cases("epoch_processing"))
@@ -294,13 +284,12 @@ def test_epoch_step(case: Path) -> None:
 @pytest.mark.parametrize("case", [*_cases("sanity", "blocks"), *_cases("random", "random")])
 def test_blocks(case: Path) -> None:
     # Each block names the root of the state after it, and the transition checks it.
-    name = _name(case)
-    verify = _verify(case) and name not in UNVERIFIED
+    verify = _verify(case)
     post = case / "post.ssz_snappy"
     if post.exists():
         assert _block_run(case, verify) == _read(post)
     else:
-        _rejects(lambda: _block_run(case, verify), REJECTIONS[name])
+        _rejects(lambda: _block_run(case, verify), REJECTIONS[_name(case)])
 
 
 def _expected(case: Path) -> list[tuple[str, str | None]]:
@@ -315,33 +304,50 @@ def _expected(case: Path) -> list[tuple[str, str | None]]:
     [
         case
         for case in _cases("networking", "gossip_attester_slashing")
-        if case.id not in UNVERIFIED_GOSSIP
+        if case.id not in STARK_GOSSIP
     ],
 )
 def test_gossip(case: Path) -> None:
     assert _gossip(case, _verify(case)) == _expected(case)
 
 
-@pytest.mark.parametrize("name", sorted(UNVERIFIED))
-def test_signature_checks_reject_unverified(name: str) -> None:
-    # With the checks on, each case fails on its leanXMSS signature or STARK proof.
-    #
-    # The checks of the bindings hold no leanXMSS verifier, and this test fails once they hold one.
+def _flip_signature(block: bytes) -> bytes:
+    """A signed block with one byte of its signature flipped.
+
+    The signed block starts with the offset of its message, then its signature.
+    Byte 40 is a byte of the signature of each fork: of BLS, and of a chain value of leanXMSS.
+    """
+    return block[:40] + bytes([block[40] ^ 1]) + block[41:]
+
+
+@pytest.mark.parametrize("name", sorted(PQ_SIGNED))
+def test_pq_signatures_are_checked(name: str) -> None:
+    # With the checks on, the case runs to its post state in the test above.
+    # A flipped byte of the leanXMSS signature of its first block fails that block.
     case = _case(name)
     assert _verify(case)
-    run = _operation if case.parts[-4] == "operations" else _block_run
-    _rejects(lambda: run(case, True), UNVERIFIED[name])
+    blocks = _blocks(case)
+    blocks[0] = _flip_signature(blocks[0])
+    pre = _read(case / "pre.ssz_snappy")
+
+    def run(verify: bool) -> bytes:
+        return consensus.state_transitions(PRESET, "pq", pre, blocks, verify, _config(case))
+
+    _rejects(lambda: run(True), PQ_SIGNED[name])
+    # With the checks off, the same blocks give the post state.
+    # A signature is not part of the state, so it alone made the difference.
+    assert run(False) == _read(case / "post.ssz_snappy")
 
 
-@pytest.mark.parametrize("name", sorted(UNVERIFIED_GOSSIP))
-def test_unverified_gossip(name: str) -> None:
-    # With the checks on, the valid proof of the first attestation is the reason of the rejection.
+@pytest.mark.parametrize("name", sorted(STARK_GOSSIP))
+def test_stark_gossip(name: str) -> None:
+    # With the checks on, the invalid proof passes, so the slashing is valid.
     #
     # This test fails once the checks of the bindings hold a STARK verifier.
     case = _case(name)
     assert _verify(case)
     got = _gossip(case, True)
-    assert got == UNVERIFIED_GOSSIP[name]
+    assert got == STARK_GOSSIP[name]
     # The outcome differs from the expected one: the table must not copy the meta file.
     assert got != _expected(case)
 
@@ -364,15 +370,14 @@ def test_transition(case: Path) -> None:
     )
 
     def across_the_fork() -> bytes:
-        # The checks of the bindings reject every leanXMSS signature and STARK proof.
-        # So the PQ blocks run with every signature check off, BLS included.
+        # The PQ blocks run with the checks on: leanXMSS signatures are verified.
         return consensus.state_transitions_across(
             PRESET,
             "hegota",
             last_heze,
             ["pq"] * len(pq_blocks),
             pq_blocks,
-            verify=False,
+            verify=True,
             config=epochs,
         )
 
@@ -385,12 +390,10 @@ def test_transition(case: Path) -> None:
 
 def test_heze_signatures_are_checked() -> None:
     # A byte of the signature of block 3, at slot 4, flipped: the checks reject the block.
-    #
-    # The signed block starts with the offset of its message, then the 96 bytes of the signature.
     case = _case("transition/core/transition_full_last_pre_fork_payload")
     transition = _transition(case)
     blocks = list(transition.heze_blocks)
-    blocks[3] = blocks[3][:40] + bytes([blocks[3][40] ^ 1]) + blocks[3][41:]
+    blocks[3] = _flip_signature(blocks[3])
     forks = ["hegota"] * len(blocks)
     epochs = _fork_epochs(transition.fork_epoch)
     with raises(
@@ -412,18 +415,17 @@ def test_heze_signatures_are_checked() -> None:
     assert corrupted == intact
 
 
-def test_signature_checks_reject_the_pq_block() -> None:
-    # With the checks on, the first PQ block fails on its leanXMSS signature.
+def test_pq_block_signature_is_checked() -> None:
+    # A byte of the leanXMSS signature of the first PQ block flipped: the checks reject the block.
     #
-    # The checks of the bindings hold no leanXMSS verifier, and this test fails once they hold one.
-    #
-    # With them off, the transition test above runs the same block to the post state.
+    # The intact block runs to the post state in the transition test above.
     #
     # The error names the proposer and the slot of the block.
     case = _case("transition/core/transition_full_last_pre_fork_payload")
     transition = _transition(case)
-    blocks = transition.heze_blocks + transition.pq_blocks
-    forks = ["hegota"] * len(transition.heze_blocks) + ["pq"] * len(transition.pq_blocks)
+    pq_blocks = [_flip_signature(transition.pq_blocks[0]), *transition.pq_blocks[1:]]
+    blocks = transition.heze_blocks + pq_blocks
+    forks = ["hegota"] * len(transition.heze_blocks) + ["pq"] * len(pq_blocks)
     with raises(
         consensus.TransitionError, "EthLib.Consensus.TransitionError.invalidBlockSignature 61 16"
     ) as error:

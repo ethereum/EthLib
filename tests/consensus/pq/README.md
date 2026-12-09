@@ -34,12 +34,11 @@ The directory holds 123 cases in `minimal/pq/`, one subdirectory per runner and 
 
 `bindings/python/tests/consensus/test_pq_vectors.py` runs each case.
 
-The checks of the bindings verify BLS signatures.
-They reject every leanXMSS signature and STARK proof, since they hold no leanXMSS verifier.
-So the test runs each case that holds a valid leanXMSS signature or STARK proof with every signature check off.
-These cases are the PQ blocks of the transition cases, 3 attester slashings and 2 sanity cases, and the test lists them.
-It also checks that the bindings reject each of them with the checks on.
-The gossip case `gossip_attester_slashing__reject_invalid_stark_2` needs a STARK verifier to give its reason, so the test checks only the reason that the bindings give.
+The checks of the bindings verify BLS signatures, and from PQ leanXMSS signatures with leanVM's verification.
+So the test runs each case with the checks that its meta file asks for, the PQ blocks of the transition cases included.
+It also flips a byte of a leanXMSS block signature in the 2 sanity cases and in a transition case, and checks that the bindings reject the block.
+The checks accept every STARK proof, since leanVM gives no verifier of the bytes of a proof.
+So the 3 gossip cases whose reason is an invalid STARK proof give a valid outcome, and the test checks that outcome.
 
 ## How the cases were produced
 

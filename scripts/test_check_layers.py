@@ -257,23 +257,34 @@ class Rules(unittest.TestCase):
             "a C export imports only EthLib",
         )
 
-    def test_one_export_imports_leanvm(self):
-        # The export of leanSPHINCS may import leanVM's package, and only a property imports it.
-        leanvm = "EthLib.Execution.Exports.LeanSphincs"
-        tree = with_imports("EthLib.Proofs", "EthLib.Execution.Proofs.V")
-        tree[leanvm] = ["EthLib.Execution.A", "Statement.LeanSphincs"]
-        tree["EthLib.Execution.Proofs.V"] = [leanvm]
+    def test_leanvm_exports(self):
+        # The exports of leanSPHINCS and leanXMSS may import leanVM's package.
+        # Their root imports both, and only a property imports any of the three.
+        sphincs = "EthLib.Execution.Exports.LeanSphincs"
+        xmss = "EthLib.Cryptography.Exports.LeanXmss"
+        root = "EthLib.Engine.Exports.LeanVM"
+        tree = with_imports("EthLib.Proofs", "EthLib.Execution.Proofs.V", "EthLib.Engine.Proofs.W")
+        tree[sphincs] = ["EthLib.Execution.A", "Statement.LeanSphincs"]
+        tree[xmss] = ["EthLib.Cryptography.A", "Statement.LeanXmss"]
+        tree[root] = [sphincs, xmss, "EthLib.Consensus.Exports.A"]
+        tree["EthLib.Execution.Proofs.V"] = [sphincs]
+        tree["EthLib.Engine.Proofs.W"] = [root]
         self.assertEqual(Tree(tree).problems(), [])
         self.assert_fails(
             with_imports("EthLib.Execution.Exports.A", "Statement.LeanSphincs"),
             "a C export imports only EthLib",
         )
+        statement = dict(tree)
+        statement[root] = [sphincs, xmss, "Statement.LeanXmss"]
+        self.assert_fails(statement, "a C export imports only EthLib")
         mathlib = dict(tree)
-        mathlib[leanvm] = ["EthLib.Execution.A", "Mathlib.Tactic"]
+        mathlib[sphincs] = ["EthLib.Execution.A", "Mathlib.Tactic"]
         self.assert_fails(mathlib, "a C export imports only EthLib")
-        exported = dict(tree)
-        exported["EthLib.Execution.Exports.A"] = ["EthLib.Execution.A", leanvm]
-        self.assert_fails(exported, "only a property imports the export that imports leanVM")
+        for imported in (sphincs, xmss, root):
+            exported = dict(tree)
+            exported["EthLib.Engine.Exports.A"] = ["EthLib.Engine.A", imported]
+            exported["EthLib.Exports"] = ["EthLib.Execution.Exports.A", "EthLib.Engine.Exports.A"]
+            self.assert_fails(exported, "only a property imports an export that imports leanVM")
 
     def test_export_meta_imports_the_specification(self):
         tree: dict[str, list[str] | str] = dict(with_imports("EthLib.Exports"))

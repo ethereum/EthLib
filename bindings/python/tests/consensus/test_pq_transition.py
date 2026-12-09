@@ -334,13 +334,16 @@ def test_double_vote_at_target_epoch(pq_state: bytes, target_epoch: int) -> None
 
 
 def test_double_vote_with_the_checks_on(pq_state: bytes) -> None:
-    # The BLS checks reject every STARK proof, so the first attestation is invalid.
+    # The checks of the bindings accept every STARK proof, since leanVM gives no verifier of one.
+    #
+    # So a slashing whose attestations carry empty proofs gives the same state as with them off.
     slashing = attester_slashing(read_state(pq_state).slot, 0, (b"\x01" * 32, b"\x02" * 32))
-    with raises(
-        consensus.TransitionError, "EthLib.Consensus.TransitionError.invalidIndexedAttestation 1"
-    ) as error:
-        consensus.process_operation(PRESET, "pq", "attester_slashing", pq_state, slashing)
-    assert error.value.code == 16
+    checked = consensus.process_operation(PRESET, "pq", "attester_slashing", pq_state, slashing)
+    unchecked = consensus.process_operation(
+        PRESET, "pq", "attester_slashing", pq_state, slashing, verify=False
+    )
+    assert checked == unchecked
+    assert read_state(checked).validators[INDICES[0]].slashed
 
 
 def test_equal_votes_are_not_slashable(pq_state: bytes) -> None:

@@ -1,11 +1,11 @@
-"""Unit tests for the walk that lists the outside modules of the export importing leanVM."""
+"""Unit tests for the walk that lists the outside modules of the exports importing leanVM."""
 
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from leanvm_deps import LEANVM_EXPORT, outside_modules
+from leanvm_deps import LEANVM_ROOT, outside_modules
 
 
 def ilean(build: Path, module: str, imports: list[tuple[str, bool]]) -> None:
@@ -36,7 +36,7 @@ class OutsideModulesTests(unittest.TestCase):
     def test_the_walk(self) -> None:
         ilean(
             self.ethlib,
-            LEANVM_EXPORT,
+            LEANVM_ROOT,
             [("EthLib.Spec", False), ("EthLib.Meta", True), ("Statement.Sig", False)],
         )
         # An EthLib module that the export reaches: its own outside import counts too.
@@ -57,16 +57,17 @@ class OutsideModulesTests(unittest.TestCase):
         )
 
     def test_a_module_without_metadata_fails(self) -> None:
-        ilean(self.ethlib, LEANVM_EXPORT, [("Statement.Missing", False)])
+        ilean(self.ethlib, LEANVM_ROOT, [("Statement.Missing", False)])
         with self.assertRaises(SystemExit) as raised:
             outside_modules(self.root)
         self.assertEqual(
             str(raised.exception),
-            "Statement.Missing: no build directory holds Statement/Missing.ilean; build the export",
+            "Statement.Missing: no build directory holds Statement/Missing.ilean; "
+            "build the exports",
         )
 
     def test_mismatched_metadata_fails(self) -> None:
-        ilean(self.ethlib, LEANVM_EXPORT, [("Statement.Sig", False)])
+        ilean(self.ethlib, LEANVM_ROOT, [("Statement.Sig", False)])
         ilean(self.statement, "Statement.Sig", [])
         path = self.statement / "lib/lean/Statement/Sig.ilean"
         path.write_text(json.dumps({"version": 4, "module": "Statement.Sig", "directImports": []}))

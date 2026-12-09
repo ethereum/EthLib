@@ -11,6 +11,7 @@ public import EthLib.Engine.Proofs.GetBlobs
 public import EthLib.Engine.Proofs.GetPayload
 public import EthLib.Engine.Proofs.Json
 public import EthLib.Engine.Proofs.Jwt
+public import EthLib.Engine.Proofs.LeanVM
 public import EthLib.Engine.Proofs.NewPayload
 public import EthLib.Engine.Proofs.Node
 public import EthLib.Engine.Proofs.Node.Ancestry

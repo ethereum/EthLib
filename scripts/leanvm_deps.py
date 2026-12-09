@@ -1,4 +1,4 @@
-"""Archive the objects of other packages that the export importing leanVM reaches."""
+"""Archive the objects of other packages that the exports importing leanVM reach."""
 
 import argparse
 import json
@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from check_layers import LEANVM_EXPORT
+from check_layers import LEANVM_ROOT
 from mathlib_cache import manifest_entries, package_dir
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,7 +36,7 @@ def direct_imports(ilean: Path, module: str) -> list[tuple[str, bool]]:
 
 def outside_modules(root: Path) -> list[tuple[str, Path]]:
     """
-    Each module of another package that the export reaches, with its build directory.
+    Each module of another package that the exports reach, with its build directory.
 
     The walk follows the ordinary imports of EthLib, whose objects `setup.py` links on its own.
     It follows every import of another package, `meta import` included.
@@ -45,7 +45,7 @@ def outside_modules(root: Path) -> list[tuple[str, Path]]:
     """
     dirs = build_dirs(root)
     found: dict[str, Path] = {}
-    pending, seen = [LEANVM_EXPORT], set()
+    pending, seen = [LEANVM_ROOT], set()
     while pending:
         module = pending.pop()
         if module in seen:
@@ -54,7 +54,7 @@ def outside_modules(root: Path) -> list[tuple[str, Path]]:
         relative = Path(*module.split(".")).with_suffix(".ilean")
         build = next((d for d in dirs if (d / "lib" / "lean" / relative).is_file()), None)
         if build is None:
-            raise SystemExit(f"{module}: no build directory holds {relative}; build the export")
+            raise SystemExit(f"{module}: no build directory holds {relative}; build the exports")
         ethlib = module.split(".")[0] == "EthLib"
         if not ethlib:
             found[module] = build

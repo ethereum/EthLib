@@ -27,8 +27,12 @@ LAYERS = {
 AGGREGATORS = {"EthLib", "EthLib.Proofs", "EthLib.Exports"}
 # The packages of the Lean toolchain, which a specification and a C export may import.
 TOOLCHAIN = {"Init", "Std", "Lean"}
-# The one C export that may also import leanVM's statement package, and only a property imports it.
-LEANVM_EXPORT = "EthLib.Execution.Exports.LeanSphincs"
+# The C exports that may also import leanVM's statement package.
+LEANVM_EXPORTS = frozenset(
+    {"EthLib.Cryptography.Exports.LeanXmss", "EthLib.Execution.Exports.LeanSphincs"}
+)
+# The root of their Lake library, which imports them; only a property imports one of the three.
+LEANVM_ROOT = "EthLib.Engine.Exports.LeanVM"
 # The first component of the modules of leanVM's statement package.
 LEANVM_STATEMENT = "Statement"
 # The only modules that may `import all` a module outside EthLib, as BUILDING.md states.
@@ -416,13 +420,14 @@ def import_problems(module: str, imported: str) -> list[str]:
     source, target = kind(module), kind(imported)
     package = module_parts(imported)[0]
     if package != "EthLib":
-        # leanVM defines leanSPHINCS, so one export takes its verification from leanVM's package.
-        allowed = package in TOOLCHAIN or (module == LEANVM_EXPORT and package == LEANVM_STATEMENT)
+        # leanVM defines leanSPHINCS and leanXMSS, so two exports take their verification from it.
+        allowed = package in TOOLCHAIN or (module in LEANVM_EXPORTS and package == LEANVM_STATEMENT)
         if source != "property" and not allowed:
             problems.append(f"{KIND_NAMES[source]} imports only EthLib and the toolchain")
         return problems
-    if imported == LEANVM_EXPORT and source != "property":
-        problems.append("only a property imports the export that imports leanVM")
+    leanvm = imported == LEANVM_ROOT or imported in LEANVM_EXPORTS
+    if leanvm and source != "property" and module != LEANVM_ROOT:
+        problems.append("only a property imports an export that imports leanVM")
     if source == "specification" and target != "specification":
         problems.append(f"a specification never imports {KIND_NAMES[target]}")
     if (

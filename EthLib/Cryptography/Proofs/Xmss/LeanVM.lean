@@ -1,13 +1,15 @@
 module
 
 public import EthLib.Cryptography.Proofs.HashSignatures
-public import EthLib.Cryptography.Xmss.Checks
+public import EthLib.Cryptography.Exports.LeanXmss
 import LeanXmss.Codec
 
 /-!
 # Proofs: the leanXMSS checks, through leanVM
 
 A key, a message and a signature here hold the same bytes as leanVM's values.
+
+`Exports.LeanXmss` defines these values and the checks, which the consensus bindings pass.
 
 leanVM's scheme reads the fields of a key and of a signature from those bytes.
 
@@ -25,25 +27,6 @@ namespace EthLib.Cryptography.Xmss
 open Base Cryptography.HashSignatures
 
 /-! ## The bytes as leanVM's values -/
-
-/-- A message as leanVM's message: the same 32 bytes. -/
-def xmssMessageOf (message : Bytes32) : Message :=
-  ⟨message⟩
-
-/-- A key as leanVM's key: the same 32 bytes. -/
-def XMSSPubkey.toLeanVM (key : XMSSPubkey) :
-    EthLib.Cryptography.HashSignatures.Xmss.PublicKey :=
-  ⟨key.bytes⟩
-
-/-- A signature here has as many bytes as a signature of leanVM. -/
-theorem XMSS_SIGNATURE_SIZE_toNat_eq_signatureByteCount :
-    XMSS_SIGNATURE_SIZE.toNat = LeanXmss.signatureByteCount := by
-  decide
-
-/-- A signature as leanVM's signature: the same 1556 bytes. -/
-def XMSSSignature.toLeanVM (signature : XMSSSignature) :
-    EthLib.Cryptography.HashSignatures.Xmss.Signature :=
-  ⟨signature.cast XMSS_SIGNATURE_SIZE_toNat_eq_signatureByteCount⟩
 
 /-- leanVM's message holds the bytes of the message. -/
 @[simp] theorem xmssMessageOf_bytes (message : Bytes32) :
@@ -266,14 +249,6 @@ theorem XMSSSignature.getElem?_authenticationPath_toLeanVM (signature : XMSSSign
 end Layout
 
 /-! ## The checks with leanVM's verification -/
-
-/-- The checks with leanVM's leanXMSS verification of signatures, and a given check of proofs. -/
-def XMSSChecks.leanVM (verifyAggregates : Array XMSSAggregateStatement → ByteArray → Bool) :
-    XMSSChecks where
-  verify key message signature :=
-    EthLib.Cryptography.HashSignatures.Xmss.verify key.toLeanVM (xmssMessageOf message)
-      signature.toLeanVM
-  verifyAggregates := verifyAggregates
 
 /-- The signature check with leanVM's verification is leanVM's verification of the same bytes. -/
 theorem XMSSChecks.leanVM_verify

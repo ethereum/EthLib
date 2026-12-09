@@ -239,9 +239,9 @@ runtime_initialize_EthLib_EthLib_Exports(
   uint8_t builtin
 );
 
-/* The export that imports leanVM is a root of its own, outside the export root. */
+/* The exports that import leanVM have a root of their own, outside the export root. */
 extern lean_object*
-runtime_initialize_EthLib_EthLib_Execution_Exports_LeanSphincs(
+runtime_initialize_EthLib_EthLib_Engine_Exports_LeanVM(
   uint8_t builtin
 );
 
@@ -1406,14 +1406,14 @@ PyInit__native(void) {
                       "failed to initialize Lean runtime");
       return NULL;
     }
-    res = runtime_initialize_EthLib_EthLib_Execution_Exports_LeanSphincs(1);
+    res = runtime_initialize_EthLib_EthLib_Engine_Exports_LeanVM(1);
     if (lean_io_result_is_ok(res)) {
       lean_dec_ref(res);
     } else {
       lean_io_result_show_error(res);
       lean_dec(res);
       PyErr_SetString(PyExc_RuntimeError,
-                      "failed to initialize leanVM's leanSPHINCS");
+                      "failed to initialize the exports that import leanVM");
       return NULL;
     }
     lean_io_mark_end_initialization();

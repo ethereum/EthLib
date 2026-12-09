@@ -27,6 +27,8 @@ Whether a node is optimistic is read from a fork choice store, built by a run of
 An input that does not decode, an unknown name or a fork without the rule has code 0.
 
 A failed step has the code of its fork choice error, and its printed form after `optimistic sync: `.
+
+The C export of whether a node is optimistic sits in `Exports.LeanVM`, with the signature checks.
 -/
 
 public section
@@ -148,14 +150,15 @@ The head is a root and the code of the status of its payload: 0 empty, 1 full an
 An unknown status code fails with error code 0.
 
 The optimistic store holds the anchor and every block that the store accepted. -/
-def isOptimisticNodeOf (args : String × String × ByteArray × ByteArray × List ForkChoiceStep ×
+def isOptimisticNodeOf (checks : SignatureChecks)
+    (args : String × String × ByteArray × ByteArray × List ForkChoiceStep ×
     Bool × Option PyValue × List Root × Root × UInt8) : Result Bool := do
   let (name, fork, anchorState, anchorBlock, steps, verify, replacements, roots, head, code) :=
     args
   let (preset, fork) ← optimisticPresetAndFork name.toUTF8 fork.toUTF8
   let status ← payloadStatusOf code.toUInt64
   let config ← configWithValue name replacements
-  let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
+  let checks := if verify then checks else SignatureChecks.acceptAll
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
   let (store, outcomes) ← replayForkChoice config checks anchorState anchorBlock steps
@@ -173,15 +176,6 @@ def isOptimisticNodeOf (args : String × String × ByteArray × ByteArray × Lis
     { optimisticRoots := roots, head := ⟨head, status⟩,
       blocks := Std.TreeMap.ofList ((anchorRoot, anchorBlock) :: blocks) }
   toResult "optimistic sync" (isOptimisticNode config optimistic store)
-
-/-- From Bellatrix: whether a node is optimistic, after a run of fork choice steps.
-
-The first seven arguments are those of the fork choice run.
-
-Then come the optimistic roots, the root of the head of the node and the code of its status. -/
-@[export eth_consensus_is_optimistic_node]
-def isOptimisticNodeExport (args : PyValue) : Result PyValue :=
-  pyExport isOptimisticNodeOf args
 
 /-- Whether an optimistic validator may not sign under a domain type of 4 bytes. -/
 @[export eth_consensus_is_optimistic_restricted_domain]

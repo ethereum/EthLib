@@ -52,6 +52,8 @@ Each message gives `valid`, `ignore` or `reject`, and an ignore or a reject give
 An error of the fork choice, such as a head that cannot be computed, fails the whole run.
 
 An input that the export reads itself, such as a wrong length or an unknown topic, has code 0.
+
+The C export sits in `Exports.LeanVM`, which passes the signature checks.
 -/
 
 public section
@@ -337,7 +339,8 @@ def gossipCaseStore {preset : Preset} {fork : Fork} (config : Config) (checks : 
 The caller gives the block hash of the payload of an envelope.
 
 Every topic is specified here up to Heze, and the attester slashings at PQ. -/
-def gossipValidationOf (blockHashOf : {preset : Preset} → {fork : Fork} → BlockHashOf preset fork)
+def gossipValidationOf (checks : SignatureChecks)
+    (blockHashOf : {preset : Preset} → {fork : Fork} → BlockHashOf preset fork)
     (args : String × String × ByteArray × ByteArray × List GossipBlockInput ×
     Option (UInt64 × Root) × String × List GossipInput × Option PyValue × Bool) :
     Result (List (String × Option String)) := do
@@ -346,7 +349,7 @@ def gossipValidationOf (blockHashOf : {preset : Preset} → {fork : Fork} → Bl
   let preset ← presetOf name
   let fork ← forkOf fork.toUTF8 .pq
   let config ← configWithValue name replacements
-  let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
+  let checks := if verify then checks else SignatureChecks.acceptAll
   unless gossipValidationSpecified fork topic do
     rejectArgument none
       s!"gossip validation of the topic {topic} at {fork.name} is not yet specified"

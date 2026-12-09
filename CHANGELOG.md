@@ -2789,6 +2789,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, the consensus exports that check signatures verify leanXMSS signatures with leanVM from PQ, and accept every STARK proof (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  Before, their checks with the verify flag on rejected every leanXMSS signature and every proof, so a valid PQ case ran with the checks off.
+  `Cryptography/Exports/LeanXmss.lean` (new) imports leanVM's statement package, and holds `xmssMessageOf`, `XMSSPubkey.toLeanVM`, `XMSSSignature.toLeanVM`, `XMSS_SIGNATURE_SIZE_toNat_eq_signatureByteCount` and `XMSSChecks.leanVM`, which moved there from `Cryptography/Proofs/Xmss/LeanVM.lean`.
+  `Engine/Exports/LeanVM.lean` (new) is the root of `LeanSphincsExports` in place of `Execution/Exports/LeanSphincs.lean`, which it imports.
+  It defines `SignatureChecks.leanVM`: the BLS checks, with `XMSSChecks.leanVM` and a check of proofs that accepts every proof, since leanVM gives no verifier of a proof.
+  The exports `consensus_process_operation`, `consensus_state_transition`, `consensus_upgrade_state`, `consensus_state_transition_across`, `consensus_state_transitions`, `consensus_state_transitions_across`, `consensus_fork_choice`, `consensus_is_optimistic_node`, `consensus_compute_new_state_root`, `consensus_gossip_validation` and `consensus_api_post` moved there with the same names, and pass `SignatureChecks.leanVM` when the verify flag is on.
+  The functions behind them (`processOperationOf`, `stateTransitionOf`, `upgradeStateOf`, `stateTransitionAcrossOf`, `stateTransitionsOf`, `stateTransitionsAcrossOf`, `forkChoice`, `isOptimisticNodeOf`, `computeNewStateRootOf`, `gossipValidationOf` and `apiPostOf`, in `Consensus/Exports/`) take the checks as their first argument; `Engine/Exports/Gossip.lean` is removed.
+  `SignatureChecks.leanVM_verifyAt_of_lt_pq`, `SignatureChecks.leanVM_verifyAt_of_pq_le` and `SignatureChecks.leanVM_verifyAggregates` (`Engine/Proofs/LeanVM.lean`, new) state what the checks verify at each fork.
+  `test_pq_vectors.py` runs every PQ case with the checks that its meta file asks for, and flips a byte of a leanXMSS block signature in three cases.
+  Three gossip cases of invalid STARK proofs, which the checks now accept, are pinned with that outcome.
+  `ARCHITECTURE.md` and `scripts/check_layers.py` allow the two exports that import leanVM and their root; the Lake globs of `Exports` list the cryptography and Engine exports by name, and `module.c` initializes the new root.
+
 - On the PQ branch, the JSON-RPC export runs leanVM's leanSPHINCS checks, in the blocks of its chain view and in the methods that run them (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `BlockChain` (`Execution/Blocks/Transition.lean`) holds the checks of the protocol verifiers, `verifiers`, which default to `ProofVerifiers.rejectAll`; `runBodyWith` and `stateTransitionWith` take them by default from the chain, so `runBody` and `stateTransition` run the checks of the chain.
   `ChainView` (`Execution/Rpc/View.lean`) holds `verifiers` too, and `chainAt` passes them to the chain; `ChainView.headerEnvironment` and `ChainView.nextEnvironment` use the view's checks, and `bodyStart` and `simulateBlock` use those of their chain, which `chainAt` takes from the view.

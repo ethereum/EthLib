@@ -22,6 +22,8 @@ A read of the store or a fast confirmation gives a `dict`, and another step give
 A step that the store rejects gives its error as its outcome, and the run goes on.
 
 An input that the export reads itself, such as bytes that do not decode, has code 0.
+
+The C export sits in `Exports.LeanVM`, which passes the signature checks.
 -/
 
 public section
@@ -306,33 +308,16 @@ def replayForkChoice {preset : Preset} {fork : Fork} (config : Config) (checks :
 /-- The handler outcomes of each step of a fork choice case, from an anchor state and block.
 
 A step that the store rejects gives the error as its outcome, and the run goes on. -/
-def forkChoice (args : String × String × ByteArray × ByteArray × List ForkChoiceStep × Bool ×
+def forkChoice (checks : SignatureChecks)
+    (args : String × String × ByteArray × ByteArray × List ForkChoiceStep × Bool ×
     Option PyValue) : Result (List (List StepOutcome)) := do
   let (name, fork, anchorState, anchorBlock, steps, verify, replacements) := args
   let preset ← presetOf name
   let fork ← forkOf fork.toUTF8
   let config ← configWithValue name replacements
-  let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
+  let checks := if verify then checks else SignatureChecks.acceptAll
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
   return (← replayForkChoice config checks anchorState anchorBlock steps).2
-
-/-- The handler outcomes of each step of a fork choice case, from an anchor state and block.
-
-Each input gives a nonempty list of outcomes.
-
-An admitted block gives its admission, then its attestations and slashings.
-
-A rejected block gives only its error.
-
-A rejected handler changes nothing itself, and later handlers still run.
-
-An invalid verdict still applies its removal, even when the step is rejected.
-
-The arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.
-
-Then come whether the signature checks run, and replacements of values of the configuration. -/
-@[export eth_consensus_fork_choice]
-def forkChoiceExport (args : PyValue) : Result PyValue := pyExport forkChoice args
 
 end EthLib.Consensus.Exports

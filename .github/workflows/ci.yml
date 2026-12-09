@@ -94,13 +94,13 @@ jobs:
       - name: exports
         run: bash scripts/build_timing_report.sh run exports_build "$BUILD_TIMING_RESULTS" -- lake build --wfail Exports
 
-      # The one export that imports leanVM reaches part of Mathlib through leanVM and VCVio.
+      # The exports that import leanVM reach part of Mathlib through leanVM and VCVio.
       # So this step fetches only the part of the Mathlib cache that it reaches.
-      - name: fetch the Mathlib cache of the leanVM export
+      - name: fetch the Mathlib cache of the leanVM exports
         shell: bash
         run: |
           listed=$(uv run --no-project --python 3.12 python scripts/mathlib_cache.py modules \
-            EthLib/Execution/Exports/LeanSphincs.lean)
+            EthLib/Cryptography/Exports/LeanXmss.lean EthLib/Execution/Exports/LeanSphincs.lean)
           mapfile -t modules <<< "$listed"
           if [ -z "$listed" ]; then
             echo "::error::scripts/mathlib_cache.py listed no module"
@@ -122,7 +122,7 @@ jobs:
             ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-
             ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
 
-      - name: leanVM export
+      - name: leanVM exports
         run: >-
           bash scripts/build_timing_report.sh run leansphincs_build "$BUILD_TIMING_RESULTS" --
           lake build --wfail LeanSphincsExports
@@ -133,15 +133,15 @@ jobs:
           uv run --no-project --python 3.12 python scripts/mathlib_cache.py check-log
           "$BUILD_TIMING_LOG_DIR/leansphincs_build.log"
 
-      # The archive holds the objects of the other packages that the leanVM export reaches.
-      # They depend only on the toolchain, the manifest, the export and the script that lists them.
+      # The archive holds the objects of the other packages that the leanVM exports reach.
+      # They depend only on the toolchain, the manifest, the exports and the scripts that lists them.
       - name: restore the archive of leanVM's packages
         id: leanvm-deps
         if: inputs.clean_build != true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build/lib/libEthLib_LeanSphincsDeps.a
-          key: ethlib-leanvm-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py', 'scripts/mathlib_cache.py') }}
+          key: ethlib-leanvm-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Cryptography/Exports/LeanXmss.lean', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py', 'scripts/mathlib_cache.py') }}
 
       # Lake compiles each object from the C file of its module, which the caches above hold.
       - name: archive of leanVM's packages
@@ -156,7 +156,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build/lib/libEthLib_LeanSphincsDeps.a
-          key: ethlib-leanvm-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py', 'scripts/mathlib_cache.py') }}
+          key: ethlib-leanvm-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Cryptography/Exports/LeanXmss.lean', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py', 'scripts/mathlib_cache.py') }}
 
       - name: build the gas coverage runner
         run: |

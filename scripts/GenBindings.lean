@@ -514,9 +514,9 @@ unsafe def run (args : List String) : IO UInt32 := do
   let check := args.contains "--check"
   initSearchPath (← findSysroot)
   enableInitializersExecution
-  -- The export that imports leanVM has a library of its own, so the root does not import it.
+  -- The exports that import leanVM have a library of their own, so the root does not import them.
   let env ← importModules #[{ module := `EthLib.Exports },
-    { module := `EthLib.Execution.Exports.LeanSphincs }] {} (loadExts := true)
+    { module := `EthLib.Engine.Exports.LeanVM }] {} (loadExts := true)
   let files ← outputs env
   let mut stale := false
   -- Every `_types.py` of the package is generated, so each must be one that it writes.

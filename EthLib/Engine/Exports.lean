@@ -9,7 +9,6 @@ public import EthLib.Engine.Exports.ForkchoiceUpdated
 public import EthLib.Engine.Exports.GetBlobs
 public import EthLib.Engine.Exports.GetPayload
 public import EthLib.Engine.Exports.GetProof
-public import EthLib.Engine.Exports.Gossip
 public import EthLib.Engine.Exports.Jwt
 public import EthLib.Engine.Exports.NewPayload
 public import EthLib.Engine.Exports.Node
@@ -24,6 +23,10 @@ public import EthLib.Engine.Exports.TransitionConfiguration
 The C exports of the Engine API, for the Python bindings.
 
 They also hold the consensus exports that need the block hash of an execution header.
+
+Gossip validation and the publish endpoints need it too, and sit in `Exports.LeanVM`.
+
+That module checks leanXMSS signatures with leanVM, so it is not imported here.
 
 They are compiled by the `Exports` Lake library.
 

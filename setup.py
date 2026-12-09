@@ -15,9 +15,13 @@ from setuptools.command.build_ext import build_ext
 REPO_ROOT = Path(__file__).parent.resolve()
 BINDINGS = REPO_ROOT / "bindings" / "python"
 LAKE_IR = REPO_ROOT / ".lake" / "build" / "ir"
-# The one export that imports leanVM, a root of its own Lake library.
-LEANVM_EXPORT = "EthLib.Execution.Exports.LeanSphincs"
-LEANVM_SOURCE = "EthLib/Execution/Exports/LeanSphincs.lean"
+# The root of the exports that import leanVM, a Lake library of their own.
+LEANVM_ROOT = "EthLib.Engine.Exports.LeanVM"
+# The exports that import leanVM's package, where the walk of the Mathlib modules starts.
+LEANVM_SOURCES = (
+    "EthLib/Cryptography/Exports/LeanXmss.lean",
+    "EthLib/Execution/Exports/LeanSphincs.lean",
+)
 # The objects of the other packages that it reaches, which `scripts/leanvm_deps.py` archives.
 LEANVM_DEPS = REPO_ROOT / ".lake" / "build" / "lib" / "libEthLib_LeanSphincsDeps.a"
 
@@ -188,9 +192,9 @@ class LakeThenBuild(build_ext):
         if _should_run_lake():
             # Lake clones the packages, whose imports the list of Mathlib modules follows.
             subprocess.check_call(["lake", "env", "true"], cwd=str(REPO_ROOT))
-            # The export that imports leanVM needs the Mathlib modules that leanVM reaches.
+            # The exports that import leanVM need the Mathlib modules that leanVM reaches.
             listed = subprocess.check_output(
-                [sys.executable, "scripts/mathlib_cache.py", "modules", LEANVM_SOURCE],
+                [sys.executable, "scripts/mathlib_cache.py", "modules", *LEANVM_SOURCES],
                 cwd=str(REPO_ROOT),
                 text=True,
             ).split()
@@ -215,7 +219,7 @@ class LakeThenBuild(build_ext):
         native_link_args = _native_link_args(Path(self.build_temp))
         deps_objs, deps_link_args = _leanvm_deps_link(LEANVM_DEPS)
         # The EthLib objects of both roots, each once.
-        lean_objs = sorted(set(_collect_lean_objects()) | set(_collect_lean_objects(LEANVM_EXPORT)))
+        lean_objs = sorted(set(_collect_lean_objects()) | set(_collect_lean_objects(LEANVM_ROOT)))
         for ext in self.extensions:
             if str(sysroot / "include") not in ext.include_dirs:
                 ext.include_dirs.append(str(sysroot / "include"))

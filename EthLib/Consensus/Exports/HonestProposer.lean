@@ -19,6 +19,8 @@ A configuration replacement comes as a `dict`.
 The other exports take the preset and the fork named in UTF-8.
 
 An input that does not decode, an unknown name or a fork without the rule has code 0.
+
+The C export of the state root sits in `Exports.LeanVM`, which passes the signature checks.
 -/
 
 public section
@@ -74,26 +76,17 @@ def getEth1PendingDepositCountExport (args : PyValue) : Result PyValue :=
   pyExport getEth1PendingDepositCountOf args
 
 /-- The root of the state after a block, to set as its state root, as 32 bytes. -/
-def computeNewStateRootOf
+def computeNewStateRootOf (checks : SignatureChecks)
     (args : String × String × ByteArray × ByteArray × Option PyValue × Bool) :
     Result ByteArray := do
   let (name, fork, state, block, replacements, verify) := args
   let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
   let config ← configWithValue name replacements
-  let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
+  let checks := if verify then checks else SignatureChecks.acceptAll
   let state ← decodeInput (BeaconState preset fork) state
   let block ← decodeInput (BeaconBlock preset fork) block
   let root ← toResult none (computeNewStateRoot config checks (.constant true) state block)
   return ⟨root.toArray⟩
-
-/-- The root of the state after a block, to set as its state root, as 32 bytes.
-
-The signature checks of the operations run unless the last argument is false.
-
-The execution layer accepts every payload, as in the vectors. -/
-@[export eth_consensus_compute_new_state_root]
-def computeNewStateRootExport (args : PyValue) : Result PyValue :=
-  pyExport computeNewStateRootOf args
 
 /-- From Electra: the attestation on chain from network aggregates, as SSZ bytes, or none. -/
 def computeOnChainAggregateOf (args : String × String × List ByteArray) :

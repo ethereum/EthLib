@@ -49,7 +49,7 @@ require PolyFun from git "https://github.com/Verified-zkEVM/PolyFun" @
 --
 -- It imports Mathlib and VCVio.
 --
--- So only a module of the properties, or the one export of `LeanSphincsExports`, may import it.
+-- So only a module of the properties, or an export of `LeanSphincsExports`, may import it.
 --
 -- The package turns warnings into errors, also as a dependency.
 --
@@ -131,7 +131,18 @@ lean_lib «Exports» where
     .one `EthLib.Base.Exports.Echo, .one `EthLib.Base.Exports.Fin,
     .one `EthLib.Base.Exports.PyDerive, .one `EthLib.Base.Exports.PyValue,
     .one `EthLib.Base.Exports.PyValueJson,
-    .andSubmodules `EthLib.Cryptography.Exports, .andSubmodules `EthLib.Networking.Exports,
+    -- Each cryptography export by name, since the one that imports leanVM has a library below.
+    .one `EthLib.Cryptography.Exports, .one `EthLib.Cryptography.Exports.Aes,
+    .one `EthLib.Cryptography.Exports.Bip39, .one `EthLib.Cryptography.Exports.Bls,
+    .one `EthLib.Cryptography.Exports.ChaCha20Poly1305, .one `EthLib.Cryptography.Exports.Crc32,
+    .one `EthLib.Cryptography.Exports.Crc32c, .one `EthLib.Cryptography.Exports.Ethash,
+    .one `EthLib.Cryptography.Exports.Hmac, .one `EthLib.Cryptography.Exports.Keccak,
+    .one `EthLib.Cryptography.Exports.KeyDerivation, .one `EthLib.Cryptography.Exports.Keystore,
+    .one `EthLib.Cryptography.Exports.Kzg, .one `EthLib.Cryptography.Exports.PasswordKdf,
+    .one `EthLib.Cryptography.Exports.Secp256k1, .one `EthLib.Cryptography.Exports.Secp256r1,
+    .one `EthLib.Cryptography.Exports.Sha256, .one `EthLib.Cryptography.Exports.Sha512,
+    .one `EthLib.Cryptography.Exports.Tls13, .one `EthLib.Cryptography.Exports.X25519,
+    .andSubmodules `EthLib.Networking.Exports,
     -- Each execution export by name, since the one that imports leanVM has a library below.
     .one `EthLib.Execution.Exports, .one `EthLib.Execution.Exports.Blocks,
     .one `EthLib.Execution.Exports.E2hs, .one `EthLib.Execution.Exports.Era1,
@@ -143,7 +154,17 @@ lean_lib «Exports» where
     .one `EthLib.Execution.Exports.State, .one `EthLib.Execution.Exports.Transactions,
     .one `EthLib.Execution.Exports.Transition, .one `EthLib.Execution.Exports.Trie,
     .andSubmodules `EthLib.Consensus.Exports,
-    .andSubmodules `EthLib.Serialization.Exports, .andSubmodules `EthLib.Engine.Exports]
+    .andSubmodules `EthLib.Serialization.Exports,
+    -- Each Engine export by name, since the root of the exports that import leanVM is one.
+    .one `EthLib.Engine.Exports, .one `EthLib.Engine.Exports.BeaconApiEvents,
+    .one `EthLib.Engine.Exports.BuildPayload, .one `EthLib.Engine.Exports.Capabilities,
+    .one `EthLib.Engine.Exports.Errors, .one `EthLib.Engine.Exports.ExecutionEngine,
+    .one `EthLib.Engine.Exports.ForkchoiceUpdated, .one `EthLib.Engine.Exports.GetBlobs,
+    .one `EthLib.Engine.Exports.GetPayload, .one `EthLib.Engine.Exports.GetProof,
+    .one `EthLib.Engine.Exports.Jwt, .one `EthLib.Engine.Exports.NewPayload,
+    .one `EthLib.Engine.Exports.Node, .one `EthLib.Engine.Exports.Params,
+    .one `EthLib.Engine.Exports.PayloadBodies, .one `EthLib.Engine.Exports.PreparePayload,
+    .one `EthLib.Engine.Exports.TransitionConfiguration]
   -- This builds the objects that `setup.py` links.
   precompileModules := true
   -- This keeps the specification's shared library out of each export's trace.
@@ -156,9 +177,11 @@ lean_lib «Exports» where
   platformIndependent := true
   defaultFacets := #[LeanLib.leanArtsFacet, LeanLib.staticExportFacet]
 
-/-- The one C export that imports leanVM's statement package, and with it Mathlib and VCVio.
+/-- The C exports that import leanVM's statement package, and with it Mathlib and VCVio.
 
-leanVM defines leanSPHINCS, so this export takes its verification from there.
+leanVM defines leanSPHINCS and leanXMSS, so these exports take their verification from there.
+
+One root imports the module of each scheme, and holds the consensus exports that check leanXMSS.
 
 It is a library of its own, since a module of `Exports` loads the shared libraries of its imports.
 
@@ -168,7 +191,9 @@ That would build the shared libraries of Mathlib and VCVio.
 @[default_target]
 lean_lib «LeanSphincsExports» where
   requiresModuleSystem := true
-  roots := #[`EthLib.Execution.Exports.LeanSphincs]
+  roots := #[`EthLib.Engine.Exports.LeanVM]
+  globs := #[.one `EthLib.Engine.Exports.LeanVM, .one `EthLib.Execution.Exports.LeanSphincs,
+    .one `EthLib.Cryptography.Exports.LeanXmss]
   libName := "EthLib_LeanSphincsExports"
   -- Off, so that no shared library of Mathlib or VCVio is built.
   precompileModules := false

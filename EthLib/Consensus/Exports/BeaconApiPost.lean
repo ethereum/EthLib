@@ -54,6 +54,8 @@ An input that the export cannot read fails with code 0.
 Such inputs include bytes that do not decode and an endpoint that the fork does not serve.
 
 An error of the fork choice on one item fails that item, with its message.
+
+The C export sits in `Exports.LeanVM`, which passes the signature checks.
 -/
 
 public section
@@ -208,7 +210,8 @@ Each answer gives its status code, the position and the message of each item tha
 It also gives the events of the request.
 
 The caller gives the block hash of the payload of an envelope. -/
-def apiPostOf (blockHashOf : {preset : Preset} → {fork : Fork} → BlockHashOf preset fork)
+def apiPostOf (checks : SignatureChecks)
+    (blockHashOf : {preset : Preset} → {fork : Fork} → BlockHashOf preset fork)
     (args : String × String × ByteArray × ByteArray × List GossipBlockInput ×
     Option (UInt64 × Root) × List PostInput × Option PyValue × Bool) :
     Result (List (Nat × List (Nat × String) × List (String × String))) := do
@@ -217,7 +220,7 @@ def apiPostOf (blockHashOf : {preset : Preset} → {fork : Fork} → BlockHashOf
   let preset ← presetOf name
   let fork ← forkOf fork.toUTF8
   let config ← configWithValue name replacements
-  let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
+  let checks := if verify then checks else SignatureChecks.acceptAll
   let (store, statuses) ← gossipCaseStore (preset := preset) (fork := fork) config checks
     anchorState anchorBlock blocks finalized
   let setup ← toResult "fork choice" ((embeddedSetup ()).mapError ForkChoiceError.kzg)
