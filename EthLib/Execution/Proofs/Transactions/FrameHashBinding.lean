@@ -13,8 +13,8 @@ The witness hash binds the proofs that the signature hash elides, so no rule of 
 
 The sources are the [Signature Hash][sig] and [Transaction Hash][tx] sections of EIP-8141.
 
-[sig]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#signature-hash
-[tx]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#transaction-hash
+[sig]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#signature-hash
+[tx]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#transaction-hash
 -/
 
 @[expose] public section

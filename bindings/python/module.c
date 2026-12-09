@@ -224,6 +224,12 @@ runtime_initialize_EthLib_EthLib_Exports(
   uint8_t builtin
 );
 
+/* The export that imports leanVM is a root of its own, outside the export root. */
+extern lean_object*
+runtime_initialize_EthLib_EthLib_Execution_Exports_LeanSphincs(
+  uint8_t builtin
+);
+
 /* ---- Lean ↔ C marshalling helpers ------------------------------------ */
 
 lean_object*
@@ -563,6 +569,7 @@ static PyMethodDef methods[] = {
   {"secp256k1_ecdh", py_secp256k1_ecdh, METH_VARARGS, DOC_secp256k1_ecdh},
   {"secp256k1_address", py_secp256k1_address, METH_VARARGS, DOC_secp256k1_address},
   {"secp256r1_verify", py_secp256r1_verify, METH_VARARGS, DOC_secp256r1_verify},
+  {"leansphincs_verify", py_leansphincs_verify, METH_VARARGS, DOC_leansphincs_verify},
   {"enr_from_text", py_enr_from_text, METH_VARARGS, DOC_enr_from_text},
   {"noise_initialize", py_noise_initialize, METH_VARARGS, DOC_noise_initialize},
   {"noise_write_message", py_noise_write_message, METH_VARARGS, DOC_noise_write_message},
@@ -1382,6 +1389,16 @@ PyInit__native(void) {
       lean_dec(res);
       PyErr_SetString(PyExc_RuntimeError,
                       "failed to initialize Lean runtime");
+      return NULL;
+    }
+    res = runtime_initialize_EthLib_EthLib_Execution_Exports_LeanSphincs(1);
+    if (lean_io_result_is_ok(res)) {
+      lean_dec_ref(res);
+    } else {
+      lean_io_result_show_error(res);
+      lean_dec(res);
+      PyErr_SetString(PyExc_RuntimeError,
+                      "failed to initialize leanVM's leanSPHINCS");
       return NULL;
     }
     lean_io_mark_end_initialization();

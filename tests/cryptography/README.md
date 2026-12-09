@@ -79,9 +79,9 @@ They are the 26 verification cases under `crates/lean_sphincs/tests/lean_sphincs
 Three verify, nineteen are rejected signatures, and four have an input of the wrong length.
 An earlier EthLib computed them, before leanSPHINCS moved to leanVM, and the file `COMMIT` next to them in leanVM names that EthLib commit.
 Their verdicts are EthLib's, but the bytes of `verify_valid_known_answer`, and of the `zeroed` cases built from it, come from an independent implementation, as `verify/format.md` says.
-The cases are the same at the EthLib commit that EIP-8141 cites for leanSPHINCS.
+EIP-8141 names leanVM's `lean_sphincs` crate as the definition of leanSPHINCS, and `crates/lean_sphincs` is the same at the leanVM commit that it names and at this one.
 leanVM checks them against its own implementation.
-No test reads them yet: the executable leanSPHINCS check of EIP-8141 still rejects every signature, so they wait for it.
+`bindings/python/tests/leansphincs/test_verify.py` reads them through the bindings, which run leanVM's verification.
 
 ## SHA-256
 

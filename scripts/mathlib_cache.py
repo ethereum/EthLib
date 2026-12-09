@@ -36,11 +36,24 @@ BUILT = re.compile(r"\] Built ([^\s:]+)")
 HEADER_WORD = re.compile(r"(module|prelude|public|meta|import|all)\b")
 MODULE_NAME = re.compile(r"(?:«[^»]*»|[^\s«/-])+")
 
+# A `srcDir` line of a `lakefile.toml`, such as `srcDir = ".."`.
+SRC_DIR = re.compile(r'srcDir\s*=\s*"([^"]*)"')
+
+
+def manifest_entries(directory: Path) -> list[dict[str, str]]:
+    """The packages that the Lake manifest in a directory pins, each a JSON object."""
+    manifest = json.loads((directory / "lake-manifest.json").read_text(encoding="utf-8"))
+    return manifest["packages"]
+
+
+def package_name(entry: dict[str, str]) -> str:
+    """The name of a package of a manifest, without the quotes `«»` of a Lean identifier."""
+    return entry["name"].removeprefix("«").removesuffix("»")
+
 
 def manifest_packages(directory: Path) -> list[str]:
     """The names of the packages that the Lake manifest in a directory pins."""
-    manifest = json.loads((directory / "lake-manifest.json").read_text(encoding="utf-8"))
-    return [package["name"] for package in manifest["packages"]]
+    return [package_name(entry) for entry in manifest_entries(directory)]
 
 
 def cached_packages(root: Path) -> set[str]:
@@ -48,28 +61,66 @@ def cached_packages(root: Path) -> set[str]:
     return {MATHLIB, *manifest_packages(root / PACKAGES / MATHLIB)}
 
 
-def module_roots(root: Path) -> dict[str, list[str]]:
+def package_dir(root: Path, entry: dict[str, str]) -> Path:
     """
-    The packages that hold each first component of a module name.
+    The directory of a package of the manifest, which holds its Lake configuration.
 
-    A package keeps a module `A.B` in `A/B.lean` under its directory.
-    So the first component is a file or a directory at the package's top level.
+    A package from git sits in its clone, under the subdirectory that the manifest names.
+    A package from a path sits at that path.
     """
-    roots: dict[str, list[str]] = {}
-    for package in manifest_packages(root):
-        for entry in sorted((root / PACKAGES / package).iterdir()):
-            if entry.name.startswith("."):
-                continue
-            if entry.is_dir():
-                name = entry.name
-            elif entry.suffix == ".lean":
-                name = entry.stem
-            else:
-                continue
-            # A package often has both `A.lean` and `A/`.
-            holders = roots.setdefault(name, [])
-            if package not in holders:
-                holders.append(package)
+    if entry.get("type") == "path":
+        return (root / entry["dir"]).resolve()
+    return (root / PACKAGES / package_name(entry) / (entry.get("subDir") or "")).resolve()
+
+
+def source_dirs(root: Path, entry: dict[str, str]) -> list[Path]:
+    """
+    The directories that hold the modules of a package of the manifest.
+
+    Each library of a `lakefile.toml` may keep its modules in a source directory of its own.
+    Lines are read one by one: `tomllib` needs Python 3.11, and `setup.py` runs this on 3.10.
+    """
+    base = package_dir(root, entry)
+    config = base / "lakefile.toml"
+    if not config.is_file():
+        return [base]
+    # The source directory of each `[[lean_lib]]` table, `.` when the table sets none.
+    listed: list[str] = []
+    table = ""
+    for line in config.read_text(encoding="utf-8").splitlines():
+        if line.startswith("["):
+            table = line.strip()
+            if table == "[[lean_lib]]":
+                listed.append(".")
+        elif table == "[[lean_lib]]" and (match := SRC_DIR.match(line)):
+            listed[-1] = match.group(1)
+    return sorted({(base / directory).resolve() for directory in listed or ["."]})
+
+
+def module_roots(root: Path) -> dict[str, list[tuple[str, Path]]]:
+    """
+    The packages, each with its source directory, that hold each first component of a module name.
+
+    A package keeps a module `A.B` in `A/B.lean` under its source directory.
+    So the first component is a file or a directory at the top of that directory.
+    """
+    roots: dict[str, list[tuple[str, Path]]] = {}
+    for entry in manifest_entries(root):
+        package = package_name(entry)
+        for directory in source_dirs(root, entry):
+            for item in sorted(directory.iterdir()):
+                if item.name.startswith("."):
+                    continue
+                if item.is_dir():
+                    name = item.name
+                elif item.suffix == ".lean":
+                    name = item.stem
+                else:
+                    continue
+                # A package often has both `A.lean` and `A/`.
+                holders = roots.setdefault(name, [])
+                if all(holder != package for holder, _ in holders):
+                    holders.append((package, directory))
     return roots
 
 
@@ -142,14 +193,15 @@ def needed_modules(root: Path, files: list[Path]) -> list[str]:
         if not holders:
             continue
         if len(holders) > 1:
-            raise SystemExit(f"{module}: several packages hold its first component: {holders}")
-        package = holders[0]
+            names = [package for package, _ in holders]
+            raise SystemExit(f"{module}: several packages hold its first component: {names}")
+        package, directory = holders[0]
         if package in cached:
             needed.add(module)
             continue
-        path = root / PACKAGES / package / Path(*module.split(".")).with_suffix(".lean")
+        path = directory / Path(*module.split(".")).with_suffix(".lean")
         if not path.is_file():
-            raise SystemExit(f"{module}: package {package} has no file {path.relative_to(root)}")
+            raise SystemExit(f"{module}: package {package} has no file {path}")
         pending.extend(imports(header(path.read_text(encoding="utf-8"))))
     return sorted(needed)
 
@@ -162,7 +214,7 @@ def built_cached_modules(root: Path, logs: list[Path]) -> list[tuple[str, str]]:
     for log in logs:
         for match in BUILT.finditer(log.read_text(encoding="utf-8", errors="replace")):
             module = match.group(1)
-            for package in roots.get(module.split(".")[0], []):
+            for package, _ in roots.get(module.split(".")[0], []):
                 if package in cached:
                     built.add((module, package))
     return sorted(built)
@@ -175,13 +227,19 @@ def main() -> int:
         "--root", type=Path, default=ROOT, help="the repository (default: this one)"
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("modules", help="print the modules to pass to `lake exe cache get`")
+    modules = commands.add_parser(
+        "modules", help="print the modules to pass to `lake exe cache get`"
+    )
+    modules.add_argument(
+        "files", nargs="*", type=Path, help="the Lean files to start from (default: every one)"
+    )
     check = commands.add_parser("check-log", help="fail if a Lake log built a Mathlib module")
     check.add_argument("logs", nargs="+", type=Path)
     args = parser.parse_args()
 
     if args.command == "modules":
-        for module in needed_modules(args.root, lean_files(args.root)):
+        files = [args.root / path for path in args.files] or lean_files(args.root)
+        for module in needed_modules(args.root, files):
             print(module)
         return 0
     failed = False

@@ -35,6 +35,7 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
 - Ethash: the proof of work of the execution layer before Paris.
 - leanXMSS and leanSPHINCS: post-quantum hash-based signatures, which leanVM's statement package defines and EthLib only names.
   EthLib holds the bytes of leanXMSS keys and signatures, and takes their checks, the checks of their STARK proofs and their prover as arguments.
+  The bindings run leanVM's own leanSPHINCS verification for blocks and transactions, through the one export that imports leanVM.
 - The VRF tree of EIP-8530: a Keccak Merkle tree of secrets, with the check of a reveal against its root.
 
 ### Serialization
@@ -246,13 +247,17 @@ A pull request that breaks one says why in its description.
 - A property imports a model directly only if `coverage/kinds.toml` lists that property as a refinement module.
   A module that only gathers imports, an aggregator and a model are exempt.
 - A specification imports nothing outside the Lean toolchain, which ships `Init`, `Std` and `Lean`.
-  Mathlib and the probability libraries enter only in properties and models.
+  Mathlib and the probability libraries enter only in properties, in models and in the one export below.
 - No export runs specification code while it is elaborated.
   No export, and no module that an export reaches through its imports, meta-imports a module that reaches a specification.
   A specification module whose own imports are all in the Lean toolchain does not count, since it runs no other specification code.
   A specification never uses `meta import`, since an export may reach it later.
   The command that derives the Python conversions of an export runs while the export is elaborated, and its module meta-imports only the Lean toolchain.
 - A C export imports only EthLib and the Lean toolchain, and a property that it imports reaches nothing else, directly or through other properties.
+  There is one exception: `EthLib/Execution/Exports/LeanSphincs.lean` may also import leanVM's statement package, and with it Mathlib and VCVio.
+  leanVM defines leanSPHINCS, and EIP-8141 takes the scheme from leanVM.
+  So the bindings run leanVM's verification, and EthLib writes no second implementation of it.
+  No other module imports that export, except a property.
 - A construction shared by two modules is written once, in the lowest layer both can import.
   Keccak-256, which Ethash and the execution blocks both call from `EthLib/Cryptography/Hash/Keccak.lean`, is one example.
 
@@ -552,16 +557,23 @@ Update the pin in one pull request, and check every test that reads from the rep
 
 ## Packages
 
-EthLib is one Lake package, and four libraries hold its code.
+EthLib is one Lake package, and five libraries hold its code.
 
 - The library `EthLib` holds the specifications.
 - The library `Proofs` holds the properties and the models, in the `Proofs/` directory of each layer.
 - The library `Exports` holds the C exports that the Python bindings call.
+- The library `LeanSphincsExports` holds the one export that imports leanVM's statement package.
+  `Exports` precompiles its modules, so a module of `Exports` that imported leanVM would build the shared libraries of Mathlib and VCVio.
+  This library precompiles nothing, so no shared library of another package is built.
 - The library `PythonConversions` holds the Python conversion core and its law proofs, which import only that core and the Lean toolchain.
   It also holds the hex reader `Base/HexDigits.lean`, which the specification and the core share.
   Separate ownership lets both `Exports` and `Proofs` import them without a cycle between native libraries.
 
 The bindings initialize the runtime phase of `EthLib.Exports` and link the objects reached through its ordinary imports.
+They then initialize the runtime phase of the export that imports leanVM, and link its objects the same way.
+The objects of the other packages that it reaches come from one archive, which `scripts/leanvm_deps.py` builds.
+The linker takes only the members of the archive that the extension needs, and hides their symbols.
+So it discards each part of Mathlib and VCVio that the verification never calls.
 The linker hides EthLib's compile-time and legacy initializers so that their unused sections can be discarded.
 Runtime initializers and C exports remain public.
 So conversion proofs can enter through `meta import` without linking their objects into the extension.
@@ -582,12 +594,14 @@ Its test cases are in the library `ProofCoverageTest`, which `scripts/test_proof
 
 The package requires Mathlib, VCVio, a library of probabilistic computations, and PolyFun, a library that VCVio requires.
 It also requires leanVM's statement package, for its definitions of the post-quantum signature schemes leanXMSS and leanSPHINCS.
-Only the properties and the models may import these packages, or Batteries.
-A specification or an export imports nothing beyond the Lean toolchain.
-So the code that clients and the bindings run depends on no other library.
+Only the properties and the models may import these packages, or Batteries, with one exception.
+The export `EthLib/Execution/Exports/LeanSphincs.lean` imports leanVM's statement package, so that the bindings run leanVM's leanSPHINCS verification.
+Every other export, and every specification, imports nothing beyond the Lean toolchain.
+So the code that clients run depends on no other library, and the bindings depend on leanVM for leanSPHINCS alone.
 Lake still downloads these packages for a project that requires EthLib, because a requirement holds for the whole package.
-Mathlib also runs a hook on `lake update`: it builds Mathlib's `cache` tool and downloads Mathlib's build files, which the specification and the exports never use.
-A project that imports only the specification or the exports can set `MATHLIB_NO_CACHE_ON_UPDATE=1` to skip it.
+Mathlib also runs a hook on `lake update`: it builds Mathlib's `cache` tool and downloads Mathlib's build files.
+The specification and the library `Exports` never use them, but the export that imports leanVM does.
+A project that imports only the specification or `Exports` can set `MATHLIB_NO_CACHE_ON_UPDATE=1` to skip it.
 
 A model is a module under `Proofs/`, like a property.
 The rule that, among the properties, only a refinement module imports a model directly is a rule between modules, not between packages.

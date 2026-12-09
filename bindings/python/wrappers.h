@@ -350,6 +350,7 @@ PyObject* py_secp256k1_ecdh                               (PyObject* self, PyObj
 PyObject* py_secp256k1_address                            (PyObject* self, PyObject* args);
 
 PyObject* py_secp256r1_verify                             (PyObject* self, PyObject* args);
+PyObject* py_leansphincs_verify                           (PyObject* self, PyObject* args);
 
 
 PyObject* py_enr_from_text                                (PyObject* self, PyObject* args);

@@ -1,0 +1,139 @@
+"""EthLib's leanSPHINCS check against the pinned verification cases of leanVM."""
+
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+import yaml_values
+from ethlib import JsonValue
+from ethlib.cryptography import leansphincs
+from ethlib.errors import BindingError
+from json_values import as_object, as_str
+from raising import raises
+
+# The cases come from leanEthereum/leanVM, at the commit that `lakefile.lean` pins.
+# `tests/sources.toml` and `SHA256SUMS` pin them, and this test writes nothing.
+#
+# A case is three byte strings and a verdict: true, false, or null for an input of a wrong length.
+
+ROOT = Path(__file__).resolve().parents[4] / "tests" / "cryptography" / "leansphincs" / "verify"
+
+PUBLIC_KEY_LEN = 32
+MESSAGE_LEN = 32
+SIGNATURE_LEN = 7740
+
+
+def b(hex_str: str) -> bytes:
+    return bytes.fromhex(hex_str.removeprefix("0x"))
+
+
+def documents() -> list[tuple[str, JsonValue]]:
+    """The name and the document of each case."""
+    paths = sorted(ROOT.glob("*/data.yaml"))
+    assert paths, f"no cases under {ROOT}"
+    return [(path.parent.name, yaml_values.load(path)) for path in paths]
+
+
+def inputs(case: JsonValue) -> tuple[bytes, bytes, bytes]:
+    """The public key, the message and the signature of a case."""
+    fields = as_object(case, "input")
+    return (
+        b(as_str(fields, "public_key")),
+        b(as_str(fields, "message")),
+        b(as_str(fields, "signature")),
+    )
+
+
+def verdict(case: JsonValue) -> bool | None:
+    """The output of a case: whether it verifies, or None when its input is rejected."""
+    output = as_object(case)["output"]
+    assert output is None or isinstance(output, bool), output
+    return output
+
+
+def rejection(public_key: bytes, message: bytes, signature: bytes) -> str:
+    """The message of the rejection of an input of a wrong length, for its first wrong field."""
+    if len(public_key) != PUBLIC_KEY_LEN:
+        return "public key is not 32 bytes"
+    if len(message) != MESSAGE_LEN:
+        return "message is not 32 bytes"
+    assert len(signature) != SIGNATURE_LEN
+    return "signature is not 7740 bytes"
+
+
+CASES = documents()
+VALID = [inputs(case) for _, case in CASES if verdict(case) is True]
+
+
+def test_the_suite_has_its_26_cases() -> None:
+    # Three verify, nineteen are rejected signatures, and four have an input of the wrong length.
+    assert Counter(verdict(case) for _, case in CASES) == {True: 3, False: 19, None: 4}
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=name) for name, case in CASES])
+def test_verify(case: JsonValue) -> None:
+    public_key, message, signature = inputs(case)
+    expected = verdict(case)
+    if expected is None:
+        with raises(BindingError, rejection(public_key, message, signature)):
+            leansphincs.verify(public_key, message, signature)
+    else:
+        assert leansphincs.verify(public_key, message, signature) is expected
+
+
+def flip(data: bytes, index: int) -> bytes:
+    """The bytes with the lowest bit of one byte flipped."""
+    return data[:index] + bytes([data[index] ^ 1]) + data[index + 1 :]
+
+
+@pytest.mark.parametrize("index", [0, 16, 31])
+def test_a_flipped_bit_of_a_valid_key_fails(index: int) -> None:
+    # A check that rejected everything would pass the rejected cases, but not the valid ones.
+    # So each valid case verifies, and fails once one bit of its key changes.
+    for public_key, message, signature in VALID:
+        assert leansphincs.verify(public_key, message, signature)
+        assert not leansphincs.verify(flip(public_key, index), message, signature)
+
+
+@pytest.mark.parametrize("index", [0, 31])
+def test_a_flipped_bit_of_a_valid_message_fails(index: int) -> None:
+    for public_key, message, signature in VALID:
+        assert not leansphincs.verify(public_key, flip(message, index), signature)
+
+
+@pytest.mark.parametrize("index", [0, 100, 3000, SIGNATURE_LEN - 1])
+def test_a_flipped_bit_of_a_valid_signature_fails(index: int) -> None:
+    for public_key, message, signature in VALID:
+        assert not leansphincs.verify(public_key, message, flip(signature, index))
+
+
+# Inputs of wrong lengths beyond the pinned cases: longer, empty, and several fields wrong at once.
+# The first wrong field, in the order key, message, signature, names the rejection.
+WRONG_LENGTHS = [
+    pytest.param(b"\0" * 33, b"\0" * 32, b"\0" * SIGNATURE_LEN, id="long_public_key"),
+    pytest.param(b"", b"\0" * 32, b"\0" * SIGNATURE_LEN, id="empty_public_key"),
+    pytest.param(b"\0" * 32, b"\0" * 33, b"\0" * SIGNATURE_LEN, id="long_message"),
+    pytest.param(b"\0" * 32, b"", b"\0" * SIGNATURE_LEN, id="empty_message"),
+    pytest.param(b"\0" * 32, b"\0" * 32, b"", id="empty_signature"),
+    pytest.param(b"", b"", b"", id="all_empty"),
+    pytest.param(b"\0" * 32, b"", b"", id="message_and_signature"),
+]
+
+
+@pytest.mark.parametrize(("public_key", "message", "signature"), WRONG_LENGTHS)
+def test_rejects_wrong_lengths(public_key: bytes, message: bytes, signature: bytes) -> None:
+    with raises(BindingError, rejection(public_key, message, signature)):
+        leansphincs.verify(public_key, message, signature)
+
+
+def test_rejects_non_bytes() -> None:
+    # The binding takes only `bytes`, and names the argument.
+    public_key, message, signature = VALID[0]
+    with raises(TypeError, "public_key must be bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
+        leansphincs.verify(bytearray(public_key), message, signature)  # ty: ignore[invalid-argument-type]
+    with raises(TypeError, "message must be bytes"):
+        leansphincs.verify(public_key, bytearray(message), signature)  # ty: ignore[invalid-argument-type]
+    with raises(TypeError, "signature must be bytes"):
+        leansphincs.verify(public_key, message, bytearray(signature))  # ty: ignore[invalid-argument-type]

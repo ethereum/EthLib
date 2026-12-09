@@ -1,16 +1,23 @@
 module
 
 public import EthLib.Cryptography.Proofs.HashSignatures
-public import EthLib.Execution.Evm.ProtocolVerifiers
+public import EthLib.Execution.Exports.LeanSphincs
+import all EthLib.Base.Exports.Result
 
 /-!
 # The leanSPHINCS verifier with leanVM's verification
 
 The specification takes the check of leanSPHINCS from the block environment.
 
-Here the check is leanVM's verification of the same bytes, and nothing else.
+The bindings pass leanVM's checks, which `Exports.LeanSphincs` defines.
+
+Here that check is leanVM's verification of the same bytes, and nothing else.
 
 A claim of the leanSPHINCS verifier then holds exactly when leanVM's verification accepts.
+
+The state transition export, the run export of a transaction and the verification export pass them.
+
+The RPC and Engine exports still run the default.
 -/
 
 @[expose] public section
@@ -25,15 +32,6 @@ open EthLib.Execution.FrameTransactions
 theorem LEANSPHINCS_SIGNATURE_LENGTH_eq_signatureByteCount :
     LEANSPHINCS_SIGNATURE_LENGTH = _root_.Sphincs.signatureByteCount := by
   decide
-
-/-- The checks with leanVM's leanSPHINCS verification of the same bytes.
-
-They reject a string of any other length than a signature. -/
-def ProofVerifiers.leanVM : ProofVerifiers where
-  leanSphincs key message signature :=
-    if h : signature.data.size = _root_.Sphincs.signatureByteCount then
-      Sphincs.verify ⟨key⟩ ⟨message⟩ ⟨⟨signature.data, h⟩⟩
-    else false
 
 /-- With leanVM's checks, the leanSPHINCS verifier is leanVM's verification of the same bytes. -/
 theorem leanSphincsVerifier_leanVM (key message : Bytes32) (signature : Sphincs.Signature) :
@@ -87,5 +85,51 @@ theorem proveWithProtocolVerifier_rejectAll_leanSphincs (key message : Bytes32)
   have h2 : ¬LEANSPHINCS_VERIFIER = P256_VERIFIER := by decide
   simp only [proveWithProtocolVerifier, hgas, h1, h2, ite_false, leanSphincsVerifier,
     ProofVerifiers.rejectAll, Bool.and_false]
+
+/-- The verification export of the bindings gives leanVM's verification of the same bytes. -/
+theorem leanSphincsVerifyExport_eq (key message : Bytes32) (signature : Sphincs.Signature) :
+    Exports.leanSphincsVerifyExport ⟨key.toArray⟩ ⟨message.toArray⟩ ⟨signature.bytes.toArray⟩ =
+      .ok (if Sphincs.verify ⟨key⟩ ⟨message⟩ signature then 1 else 0) := by
+  have hlen : (⟨signature.bytes.toArray⟩ : ByteArray).size = LEANSPHINCS_SIGNATURE_LENGTH := by
+    rw [LEANSPHINCS_SIGNATURE_LENGTH_eq_signatureByteCount]
+    exact signature.bytes.size_toArray
+  have hkey : (⟨key.toArray⟩ : ByteArray).size = 32 := key.size_toArray
+  have hmsg : (⟨message.toArray⟩ : ByteArray).size = 32 := message.size_toArray
+  simp only [Exports.leanSphincsVerifyExport, hkey, hmsg, hlen, dite_true, ite_true]
+  rw [← leanSphincsVerifier_leanVM]
+  rfl
+
+/-- An input of a wrong length is rejected with code 0.
+
+The key and the message take 32 bytes, and the signature as many as a signature of leanVM. -/
+theorem leanSphincsVerifyExport_error_of_size (publicKey message signature : ByteArray)
+    (h : ¬(publicKey.size = 32 ∧ message.size = 32 ∧
+      signature.size = LEANSPHINCS_SIGNATURE_LENGTH)) :
+    ∃ reason, Exports.leanSphincsVerifyExport publicKey message signature = .error (0, reason) := by
+  unfold Exports.leanSphincsVerifyExport
+  by_cases hk : publicKey.size = 32
+  · by_cases hm : message.size = 32
+    · have hs : ¬signature.size = LEANSPHINCS_SIGNATURE_LENGTH := fun hs => h ⟨hk, hm, hs⟩
+      simp only [hk, hm, hs, dite_true, ite_false]
+      exact ⟨_, by simp [EthLib.Exports.rejectArgument, EthLib.Exports.toResult,
+        Except.mapError]; exact ⟨rfl, rfl⟩⟩
+    · simp only [hk, hm, dite_true, dite_false]
+      exact ⟨_, by simp [EthLib.Exports.rejectArgument, EthLib.Exports.toResult,
+        Except.mapError]; exact ⟨rfl, rfl⟩⟩
+  · simp only [hk, dite_false]
+    exact ⟨_, by simp [EthLib.Exports.rejectArgument, EthLib.Exports.toResult,
+        Except.mapError]; exact ⟨rfl, rfl⟩⟩
+
+/-- The state transition export passes leanVM's checks to the transition of the exports. -/
+theorem stateTransitionExport_eq :
+    Blocks.Exports.stateTransitionExport =
+      EthLib.Exports.pyExport (Blocks.Exports.stateTransitionOf .leanVM) :=
+  rfl
+
+/-- The run export of a transaction passes leanVM's checks to the run of the exports. -/
+theorem runExport_eq :
+    Transactions.Exports.runExport =
+      EthLib.Exports.pyExport (Transactions.Exports.runOf .leanVM) :=
+  rfl
 
 end EthLib.Execution.Evm
