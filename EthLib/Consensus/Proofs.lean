@@ -9,6 +9,7 @@ public import EthLib.Consensus.Proofs.Accessors.DrawRandomOracle
 public import EthLib.Consensus.Proofs.Accessors.SearchRandomOracle
 public import EthLib.Consensus.Proofs.Accessors.ProposerRandomOracle
 public import EthLib.Consensus.Proofs.AccountablePq.AcrossPq
+public import EthLib.Consensus.Proofs.AccountablePq.CrossingApriori
 public import EthLib.Consensus.Proofs.AccountablePq.DriftBridge
 public import EthLib.Consensus.Proofs.AccountablePq.IndexApriori
 public import EthLib.Consensus.Proofs.AccountablePq.IndexDrift
