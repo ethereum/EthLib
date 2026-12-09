@@ -15,6 +15,7 @@ public import EthLib.Cryptography.Proofs.Hash.Keccak.OneBlock
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Overwrite
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Indifferentiability
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Sponge
+public import EthLib.Cryptography.Proofs.Hash.Keccak.SpongeTight
 public import EthLib.Cryptography.Proofs.Hash.Keccak.QueryBound
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Unpad
 

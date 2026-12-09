@@ -1,0 +1,18 @@
+---
+// A page that this build does not have: it may exist in another version of the site.
+import Layout from "../layouts/Layout.astro";
+import { url } from "../lib/model";
+---
+
+<Layout title="Not found" description="This page does not exist in this version of the site.">
+  <div class="module-head">
+    <div class="eyebrow">404</div>
+    <h1>No page here</h1>
+    <p class="lede" id="missing">This version of the site has no page at this address. The module may have moved, or it may exist only on another branch.</p>
+    <p><a href={url("")}>Back to the specification</a> · or press <kbd>/</kbd> to search.</p>
+  </div>
+  <script>
+    import { fallBack } from "../scripts/fallback";
+    void fallBack();
+  </script>
+</Layout>

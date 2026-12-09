@@ -798,7 +798,6 @@ theorem processBlock_pendingSplit (before : fork < .altair) {block : BeaconBlock
       block.body.attestations.data.toList.foldlM
         (processAttestation config checks · state.latestBlockHeader.slot ·) first = .ok last ∧
       PendingFrame last after := by
-  have notAltair : ¬Fork.altair ≤ fork := Nat.not_le_of_lt before
   have notCapella : ¬Fork.shapella ≤ fork :=
     Nat.not_le_of_lt (Nat.lt_trans before (by decide : Fork.altair < Fork.shapella))
   have notElectra : ¬Fork.pectra ≤ fork :=
@@ -806,16 +805,16 @@ theorem processBlock_pendingSplit (before : fork < .altair) {block : BeaconBlock
   have notGloas : ¬Fork.glamsterdam ≤ fork :=
     Nat.not_le_of_lt (Nat.lt_trans before (by decide : Fork.altair < Fork.glamsterdam))
   have early : fork < .hegota := Nat.lt_trans before (by decide)
-  obtain ⟨_, _, started, operationsOk, -, synced⟩ := processBlock_operationsInput computed
-  simp only [notAltair, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at synced
-  subst synced
-  obtain ⟨run, rfl⟩ := started.exists_run
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  -- Before Altair no sync aggregate runs, so the block ends with the operations.
+  rw [run.result_of_lt_altair before]
+  have operationsOk := run.operatedOk
   -- Before Altair no parent payload and no execution part run.
-  have headerOk := run.headedOk
-  rw [run.parentedBefore (Nat.lt_trans before (by decide))] at headerOk
-  have randaoOk := run.revealedOk
-  rw [run.executedBefore (Nat.lt_trans before (by decide))] at randaoOk
-  have eth1Ok := run.votedOk early
+  have headerOk := run.input.headedOk
+  rw [run.input.parentedBefore (Nat.lt_trans before (by decide))] at headerOk
+  have randaoOk := run.input.revealedOk
+  rw [run.input.executedBefore (Nat.lt_trans before (by decide))] at randaoOk
+  have eth1Ok := run.input.votedOk early
   unfold processOperations at operationsOk
   simp only [notGloas, notElectra, ↓reduceDIte, bind_ok_iff, ensure_ok_iff,
     ← Array.foldlM_toList] at operationsOk
@@ -826,7 +825,7 @@ theorem processBlock_pendingSplit (before : fork < .altair) {block : BeaconBlock
   subst changesOk requestsOk
   have proposers := foldlM_ok_rel PendingFrame PendingFrame.refl PendingFrame.trans
     (fun _ _ _ ok => pendingFrame_processProposerSlashing ok) proposersOk
-  have attesters := foldlM_ok_invariant (PendingFrame run.result)
+  have attesters := foldlM_ok_invariant (PendingFrame run.input.result)
     (fun _ _ _ holds ok => holds.trans (pendingFrame_processAttesterSlashing ok)) proposers
     attestersOk
   have deposits := foldlM_ok_rel PendingFrame PendingFrame.refl PendingFrame.trans

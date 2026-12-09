@@ -239,8 +239,8 @@ theorem processTransaction_eq_error {env : BlockEnvironment fork} {block : Block
   obtain ⟨hvalid, hnonce⟩ : validateTransaction fork included.sender tx =
       .ok included.intrinsicGas ∧
       tx.nonce.toNat = ((TransactionState.ofBlock block).getAccount included.sender).nonce := by
-    obtain ⟨-, hv, -, -, -, -, -, -, hn, -⟩ := checkInclusion_ok hcheck
-    exact ⟨hv, hn⟩
+    obtain ⟨run, rfl⟩ := checkInclusion_steps hcheck
+    exact ⟨run.intrinsicGasOk, run.nonceOk⟩
   -- The inclusion check keeps the nonce of the sender below `2^64 - 1`.
   have hsender : ((TransactionState.ofBlock block).getAccount included.sender).nonce <
       MAX_NONCE := by
@@ -248,9 +248,7 @@ theorem processTransaction_eq_error {env : BlockEnvironment fork} {block : Block
     exact (validateTransaction_ok hvalid).2.2.1
   -- The gas price is at most the maximum fee, a word, since that fee covers the base fee.
   have hprice : included.gasPrice < 2 ^ 256 := by
-    obtain ⟨-, -, -, -, -, hfee, -, hgas, -⟩ := checkInclusion_ok hcheck
-    rw [hgas]
-    refine Nat.lt_of_le_of_lt (effectiveGasPrice_le_maxFeePerGas hfee) ?_
+    refine Nat.lt_of_le_of_lt (checkInclusion_gasPrice_le hcheck) ?_
     cases tx <;> exact BitVec.isLt _
   -- From Hegotá on, a transaction aborts because its fork is not yet specified.
   have hhegota : ¬.hegota ≤ fork := Nat.not_le_of_lt before

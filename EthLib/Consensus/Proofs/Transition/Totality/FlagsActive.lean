@@ -433,12 +433,13 @@ Its attestations set flags only at members of a committee of the previous or the
 theorem FlagsActive.of_processBlock {engine : ExecutionEngine preset fork}
     {block : BeaconBlock preset fork} (holds : FlagsActive state)
     (computed : processBlock config checks engine state block = .ok after) : FlagsActive after := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, processed⟩ := processBlock_ok computed
+  have started := OperationsInput.of_run run.input
   obtain ⟨proposersDone, slashingsDone, attested, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of FlagsFrame FlagsFrame.refl FlagsFrame.trans
       (flagsFrameLaws.processDeposit FlagsFrame.keep) flagsFrameLaws.processVoluntaryExit
       flagsFrameLaws.processBlsToExecutionChange
-      (flagsFrameLaws.processExecutionRequests FlagsFrame.keep) operated
+      (flagsFrameLaws.processExecutionRequests FlagsFrame.keep) run.operatedOk
   -- Before the attestations: a frame of the flags that keeps activity.
   have headFrame : FlagsFrame state slashingsDone :=
     (flagsFrame_operationsInput started).trans <|
@@ -458,10 +459,9 @@ theorem FlagsActive.of_processBlock {engine : ExecutionEngine preset fork}
       (fun _ _ _ ok => voteStep_processAttestation ok) attestedOk
   -- After them: a frame of the flags.
   have tailFrame : FlagsFrame attested after := rest.trans <| by
-    split at synced
-    · exact flagsFrameLaws.processSyncAggregate synced
-    · cases synced
-      exact FlagsFrame.refl _
+    rw [processed]
+    exact run.syncedStep_of FlagsFrame FlagsFrame.refl fun _ synced =>
+      flagsFrameLaws.processSyncAggregate synced
   have kept := activeKept_processBlock computed
   have slot := (frame_processBlock computed).slot
   have current : getCurrentEpoch after = getCurrentEpoch state := by

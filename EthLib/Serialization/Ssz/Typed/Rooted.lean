@@ -236,9 +236,11 @@ open SszType
 def leafRoot {α : Type} [SszType α] (a : α) : Bytes :=
   -- A composite element is one leaf, its root.
   --
-  -- An element of an always-sized type always has a root.
+  -- An element of a lawful type whose counts are bounded always has a root.
   --
-  -- So the zero node stands in only outside that domain.
+  -- The SSZ type of a rooted sequence asks its element type to bound its counts.
+  --
+  -- So under that type, the zero node stands in only for an element type that is not lawful.
   match root a with
   | .ok node => node
   | .error _ => zeroChunk
@@ -556,7 +558,8 @@ end RootedVector
 open RootedVector
 
 /-- `Vector[α, length]`, which reads its root from the top of its levels. -/
-instance {α : Type} [SszType α] {length : Nat} : SszType (RootedVector α length) where
+instance {α : Type} [SszType α] [SszType.CountsBounded α] {length : Nat} :
+    SszType (RootedVector α length) where
   desc := desc (Vector α length)
   toValue v := toValue v.elements
   -- A decoded vector builds its tree on the first read of the root or the first write.
@@ -566,6 +569,10 @@ instance {α : Type} [SszType α] {length : Nat} : SszType (RootedVector α leng
   -- Vector[type, N]: the root of its leaves at the depth of the capacity, with no mix-in.
   --
   -- The root is read from the top level, and the proofs show that it is the root of the vector.
+  --
+  -- A lawful element type that bounds its counts gives every element a root.
+  --
+  -- So for a lawful element type, no leaf falls back to the zero node.
   root v := .ok (topOfLevels (depthFor (leafCapacity α length)) v.levels.get)
   encode v := encode v.elements
 

@@ -153,9 +153,10 @@ theorem mixesKeptBut_processBlock {block : BeaconBlock preset fork}
   have randao : ∀ {state after : BeaconState preset fork},
       processRandao config checks state block.body = .ok after → Writes state after := fun ok =>
     ⟨mixesKeptBut_processRandao ok, (frame_processRandao ok).slot⟩
-  obtain ⟨_, last, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
   -- The steps before the operations write at most the mix of the epoch.
-  have head := started.step_of Writes Writes.refl (fun one two => one.trans two)
+  have head := (OperationsInput.of_run run.input).step_of Writes Writes.refl
+    (fun one two => one.trans two)
     (fun _ ok => Writes.of_kept ⟨(payloadInputs_processParentExecutionPayload ok).randaoMixes,
       (payloadInputs_processParentExecutionPayload ok).slot⟩)
     header
@@ -164,13 +165,10 @@ theorem mixesKeptBut_processBlock {block : BeaconBlock preset fork}
     randao
     (fun _ ok => Writes.of_kept (Kept.of_payloadInputs (payloadInputs_processEth1Data ok)))
   -- From Altair the sync aggregate keeps the mixes and the slot.
-  have tail : Writes last after := by
-    split at synced
-    · exact Writes.of_kept (Kept.of_payloadInputs (payloadInputsLaws.processSyncAggregate synced))
-    · cases synced
-      exact Writes.refl _
+  have tail : Writes run.operated run.result := run.syncedStep_of Writes Writes.refl fun _ synced =>
+    Writes.of_kept (Kept.of_payloadInputs (payloadInputsLaws.processSyncAggregate synced))
   exact head.trans <| (Writes.of_kept (Kept.of_payloadInputs
-    (payloadInputs_processOperations operatedOk))).trans tail
+    (payloadInputs_processOperations run.operatedOk))).trans tail
 
 /-! ## Committees -/
 

@@ -11,7 +11,7 @@ from ethlib.serialization import rlp
 from ethlib.serialization.rlp import Item
 from rlp_items import as_int, as_list
 
-from .chain import FIXTURES, read_fixture, replay_chain, with_detail
+from .chain import FIXTURES, answers_of, read_fixture, replay_chain, request_text, with_detail
 
 GENESIS: Final = json_values.as_object(json_values.load(FIXTURES / "genesis.json"), "config")
 
@@ -105,8 +105,7 @@ def _next_base_fee(gas_limit: int, gas_used: int, base_fee: int) -> int:
 
 
 def _serve_text(method: str, params: list[object]) -> str:
-    request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
-    (response,) = replay_chain().serve([json.dumps(request)])
+    (response,) = replay_chain().serve([request_text(method, params)])
     assert response is not None
     return response
 
@@ -116,9 +115,39 @@ def _serve(method: str, params: list[object]) -> dict[str, Any]:
 
 
 def _result(method: str, params: list[object]) -> Any:
-    answer = _serve(method, params)
+    return _result_of(_serve(method, params))
+
+
+def _result_of(answer: dict[str, Any]) -> Any:
     assert set(answer) == {"jsonrpc", "id", "result"}
     return answer["result"]
+
+
+@pytest.fixture(scope="module")
+def answers() -> dict[str, dict[str, Any]]:
+    """The response of the chain to each request of the parametrized tests, by its text."""
+    # Each call of `serve` replays the whole chain, so one call answers them all.
+    return answers_of(
+        [
+            *(
+                request_text("eth_feeHistory", ["0x1", hex(number), []])
+                for number in NEXT_BASE_FEE_BLOCKS
+            ),
+            *(request_text("eth_feeHistory", _first_value(case)) for case in RANGES),
+            *(
+                request_text("eth_feeHistory", ["0x1", "latest", percentiles])
+                for percentiles in ACCEPTED
+            ),
+            *(request_text("eth_feeHistory", _first_value(case)) for case in FAILURES),
+        ]
+    )
+
+
+def _first_value(case: pytest.ParameterSet) -> list[object]:
+    """The parameters of a request, which each case of `RANGES` and `FAILURES` gives first."""
+    params = case.values[0]
+    assert isinstance(params, list)
+    return list[object](params)
 
 
 def test_fee_history_fixture() -> None:
@@ -184,11 +213,14 @@ def test_ratio_digits() -> None:
     assert '"blobGasUsedRatio":[0.166666666666666666]' in text
 
 
-# The head of the test chain is block 60.
-@pytest.mark.parametrize("number", range(LONDON, 60))
-def test_next_base_fee(number: int) -> None:
+# Each block from London whose child is in the chain: the head of the test chain is block 60.
+NEXT_BASE_FEE_BLOCKS: Final = range(LONDON, 60)
+
+
+@pytest.mark.parametrize("number", NEXT_BASE_FEE_BLOCKS)
+def test_next_base_fee(number: int, answers: dict[str, dict[str, Any]]) -> None:
     """The base fee that a history derives for the next block is the one in its header."""
-    got = _result("eth_feeHistory", ["0x1", hex(number), []])
+    got = _result_of(answers[request_text("eth_feeHistory", ["0x1", hex(number), []])])
     assert got["baseFeePerGas"] == [hex(_header(number)[2]), hex(_header(number + 1)[2])]
 
 
@@ -253,9 +285,11 @@ RANGES = [
 
 
 @pytest.mark.parametrize(("params", "oldest", "count"), RANGES)
-def test_range(params: list[object], oldest: int, count: int) -> None:
+def test_range(
+    params: list[object], oldest: int, count: int, answers: dict[str, dict[str, Any]]
+) -> None:
     """The range ends at the newest block and holds at most the count of blocks of the node."""
-    got = _result("eth_feeHistory", params)
+    got = _result_of(answers[request_text("eth_feeHistory", params)])
     assert got["oldestBlock"] == hex(oldest)
     assert len(got["gasUsedRatio"]) == count
     assert len(got["baseFeePerGas"]) == count + 1
@@ -266,9 +300,9 @@ ACCEPTED = [[0, 100], [100.0], [2.5, 10], [0.5, 1e1, 99.99]]
 
 
 @pytest.mark.parametrize("percentiles", ACCEPTED)
-def test_percentiles_accepted(percentiles: list[float]) -> None:
+def test_percentiles_accepted(percentiles: list[float], answers: dict[str, dict[str, Any]]) -> None:
     """Percentiles from 0 to 100 that strictly increase give one reward each."""
-    got = _result("eth_feeHistory", ["0x1", "latest", percentiles])
+    got = _result_of(answers[request_text("eth_feeHistory", ["0x1", "latest", percentiles])])
     assert len(got["reward"][0]) == len(percentiles)
 
 
@@ -334,9 +368,12 @@ FAILURES = [
 
 
 @pytest.mark.parametrize(("params", "error"), FAILURES)
-def test_fee_history_failure(params: list[object], error: dict[str, object]) -> None:
+def test_fee_history_failure(
+    params: list[object], error: dict[str, object], answers: dict[str, dict[str, Any]]
+) -> None:
     """A bad percentile list or an unknown block fails with its error object."""
-    assert _serve("eth_feeHistory", params) == {"jsonrpc": "2.0", "id": 1, "error": error}
+    answer = answers[request_text("eth_feeHistory", params)]
+    assert answer == {"jsonrpc": "2.0", "id": 1, "error": error}
 
 
 def test_base_fee_takes_no_parameter() -> None:
