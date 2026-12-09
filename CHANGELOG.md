@@ -2758,6 +2758,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the EIP-7851 irreversibility over a block assumes the stored indicators only before the block (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `processTransaction_indicatorsStored`, `processFrameTransaction_indicatorsStored` and `indicatorsStored_processMessageCall` (`Execution/Proofs/Transactions/IndicatorsKept.lean`), and `applyBody_indicatorsStored` and `stateTransition_indicatorsStored` (`Execution/Proofs/Blocks/IndicatorsKept.lean`), carry `IndicatorsStored` along a run, under `TransactionOutputsApart`, `FrameOutputsApart`, `SystemCallOutputsApart`, `BodyOutputsApart` and `BlockOutputsApart` (no frame output collides with an indicator, an assumption on Keccak-256) and `AuthorizationsApart`.
+  `applyBody_holdsIndicator`, `stateTransition_holdsIndicator` and `stateTransition_ecdsaDisabled` take `IndicatorsStored` before the block and `BodyOutputsApart` or `BlockOutputsApart`, in place of `IndicatorsNotEmpty` and `IndicatorsStoredIn` (removed); `stateTransition_ecdsaDisabled` no longer takes `IndicatorsStored` after the block.
+  `stateTransition_ecdsaDisabled_of_ecdsaDisabled` (new) starts from a disabled key, where the account's code is under the hash of that code.
 - In Lean on the PQ branch, from Hegotá ECRECOVER returns a signer whose code check fails when the signer vouches for the call, by [EIP-8151 at 78597b80](https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#vouched-signatures) (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `checkSignerCode` (`Execution/Evm/Call/MessageCall.lean`) keeps the address when the transient storage of the signer holds a non-zero word at `vouchSlot` of the call data; the read costs no gas, adds no accessed address and records nothing in the block access list.
   `VOUCH_PREFIX` and `vouchSlot` (`Execution/Evm/Precompiles/Ecrecover.lean`, new): the slot is `keccak256(VOUCH_PREFIX ‖ hash ‖ v ‖ r ‖ s)` over the four words as the precompile reads them.

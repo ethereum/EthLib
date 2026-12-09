@@ -12,11 +12,13 @@ Its system calls are messages, and its withdrawals change only balances.
 
 Each transaction and each frame transaction keeps the indicators.
 
-Before each transaction, each code under the hash of an indicator must be an indicator.
+Each code under the hash of an indicator must be an indicator before the block.
+
+The block keeps that, when no call outputs and no authorization stores a code under such a hash.
 
 Then an account that holds an indicator before the block has its key disabled after it.
 
-That needs each code under the hash of an indicator to be an indicator after the block too.
+So does an account whose key is disabled, where its code is under the hash of that code.
 
 SETSELFDELEGATE may change the delegate of such an account, never its marker.
 
@@ -32,7 +34,8 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Execution.Evm
 open EthLib.Execution.State (Account BlockState State StateError TransactionState)
-open EthLib.Execution.Transactions (AuthorizationsApart EcdsaDisabled IndicatorsNotEmpty
+open EthLib.Execution.Transactions (AuthorizationsApart CallAll EcdsaDisabled IndicatorsNotEmpty
+  checkFrameInclusion checkInclusion processTransaction
   IndicatorsStored Transaction holdsIndicator_modifyState holdsIndicator_of_eq
   keepsIndicators_ofFrame)
 
@@ -115,82 +118,216 @@ private theorem holdsIndicator_systemCall (nonempty : IndicatorsNotEmpty)
     cases h
     exact holdsIndicator_processMessageCall nonempty hcall (by simp [systemMessage]) rfl holds
 
-/-- Before each transaction of the block, each code under the hash of an indicator is one.
+/-! ## The codes under the hashes of indicators -/
 
-No authorization of the transaction stores a code under the hash of an indicator.
+/-- No frame of a system call outputs a code that collides with an indicator of EIP-7851.
 
-Both are assumptions on Keccak-256: they fail only for an explicit collision. -/
-def IndicatorsStoredIn (chain : BlockChain) (block : Block fork Transaction) : Prop :=
+It runs with the gas meter of its fork.
+
+It is an assumption on Keccak-256: it fails only for an explicit collision. -/
+def SystemCallOutputsApart (env : BlockEnvironment fork) (block : BlockState) (target : Address)
+    (data : ByteArray) : Prop :=
+  (fork < .glamsterdam → CallAll (Meter := Nat) (fun reached => IndicatorsApartFrom reached.output)
+    env.chainId.toNat (systemMessage env target data) (.ofBlock block)
+    (systemSubstate env target) [] ∅) ∧
+  (.glamsterdam ≤ fork →
+    CallAll (Meter := StateGasMeter) (fun reached => IndicatorsApartFrom reached.output)
+      env.chainId.toNat (systemMessage env target data) (.ofBlock block)
+      (systemSubstate env target) [] ∅)
+
+/-- No system call and no transaction of a body outputs or sets a code under an indicator hash.
+
+Each of them runs from the block state where the body runs it.
+
+No frame outputs a code that collides with an indicator of EIP-7851.
+
+No authorization of EIP-7702 stores a code under the hash of such an indicator.
+
+Each is an assumption on Keccak-256: it fails only for an explicit collision. -/
+def BodyOutputsApart (config : ChainConfig) (env : BlockEnvironment fork)
+    (block : Block fork Transaction) (start : BlockState) : Prop :=
+  ∀ state, daoTransfer config fork block.header.number start = .ok state →
+    -- The calls run after the nonces of EIP-8253.
+    ∀ bumped, bumpBody env (.init state) = .ok bumped →
+    -- From Dencun, the call to the beacon roots contract.
+    (∀ hDencun : .dencun ≤ fork, SystemCallOutputsApart env bumped.block BEACON_ROOTS_ADDRESS
+      ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩) ∧
+    -- From Pectra, the call to the history storage contract, from the body after the first call.
+    (∀ mid : BodyState, (∀ hDencun : .dencun ≤ fork, ∃ out,
+        systemCall env bumped.block BEACON_ROOTS_ADDRESS
+          ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
+          bumped.join out.state = .ok mid) →
+      (¬.dencun ≤ fork → mid = bumped) → .pectra ≤ fork →
+      SystemCallOutputsApart env mid.block HISTORY_STORAGE_ADDRESS
+        ⟨block.header.parentHash.toArray⟩) ∧
+    ∀ body, startSystemCalls env block.header.parentHash (.init state) = .ok body →
+      -- Each transaction, from the body before it.
+      (∀ before item,
+        FoldVisits (fun before (tx, index) => applyBodyTransaction env index before tx)
+          ⟨body, .zero, 0, [], [], []⟩ block.transactions.zipIdx before item →
+        ∀ included out,
+          checkInclusion env.chainId env before.gas (.ofBlock before.block) item.1 =
+            .ok included →
+          processTransaction env before.block included item.1 = .ok out →
+          AuthorizationsApart item.1.authorizations ∧
+            Transactions.TransactionOutputsApart env before.block included item.1 out) ∧
+      -- From Hegotá, each frame transaction, from the body before it.
+      (∀ before item,
+        FoldVisits (fun before (tx, index) => applyBodyTransaction env index before tx)
+          ⟨body, .zero, 0, [], [], []⟩ block.transactions.zipIdx before item →
+        ∀ frame, item.1 = .frame frame → ∀ included,
+          checkFrameInclusion env.chainId env before.gas (.ofBlock before.block) frame =
+            .ok included →
+          Transactions.FrameOutputsApart env (included.env frame) included.fees.gasPrice some
+            included.state) ∧
+      -- From Pectra, each call to a request contract, from the body before it.
+      ∀ txs withdrawn, applyTransactions env body block.transactions = .ok txs →
+        (∀ hShapella : .shapella ≤ fork, ∃ tx,
+          withdrawalState fork txs.body.block (block.withdrawals hShapella) = .ok tx ∧
+          (txs.body.beginIndex (block.transactions.length + 1)).join tx = .ok withdrawn) →
+        (¬.shapella ≤ fork → withdrawn = txs.body.beginIndex (block.transactions.length + 1)) →
+        .pectra ≤ fork → ∀ before contract,
+          FoldVisits (readRequest env) (withdrawn, []) (requestContracts fork) before contract →
+          SystemCallOutputsApart env before.1.block contract.2 .empty
+
+/-- No system call and no transaction of a block outputs or sets a code under an indicator hash.
+
+Each of them runs where the block, on top of `chain`, runs it. -/
+def BlockOutputsApart (chain : BlockChain) (block : Block fork Transaction) : Prop :=
   ∀ hashes, recentHashes chain.recent = .ok hashes →
-    TransactionsMeet (blockEnvironment chain.config hashes block.header chain.parentFork) block
-      ⟨chain.state, ∅, ∅, ∅, ∅⟩ fun before tx =>
-        IndicatorsStored (.ofBlock before) ∧ AuthorizationsApart tx.authorizations
+    BodyOutputsApart chain.config (blockEnvironment chain.config hashes block.header
+        chain.parentFork) block
+      ⟨chain.state, ∅, ∅, ∅, ∅⟩
 
-/-- From Cancun, the body of a block keeps each account that holds an indicator of EIP-7851.
 
-Before each transaction, each code under the hash of an indicator must be an indicator.
+/-! ## The steps that keep the indicators stored -/
 
-No authorization may store a code under such a hash.
+/-- A state with the same codes keeps the indicators stored. -/
+private theorem indicatorsStored_of_getCode {a b : TransactionState}
+    (hcode : ∀ codeHash, b.getCode codeHash = a.getCode codeHash)
+    (stored : IndicatorsStored a) : IndicatorsStored b :=
+  fun delegate code hc => stored delegate code ((hcode _).symm.trans hc)
 
-No indicator may have the hash of the empty code. -/
-theorem applyBody_holdsIndicator (hfork : .dencun ≤ fork) {config : ChainConfig}
+/-- A state that joins a body keeps the indicators stored. -/
+private theorem indicatorsStored_join {body body' : BodyState} {tx : TransactionState}
+    (hj : body.join tx = .ok body') (stored : IndicatorsStored tx) :
+    IndicatorsStored (.ofBlock body'.block) := by
+  unfold BodyState.join at hj
+  obtain ⟨builder, -, hj⟩ := bind_ok_iff.mp hj
+  cases hj
+  exact indicatorsStored_of_getCode (TransactionState.getCode_incorporateTxIntoBlock tx) stored
+
+/-- A system call keeps the indicators stored.
+
+No frame of its run may output a code that collides with an indicator. -/
+private theorem indicatorsStored_systemCall {env : BlockEnvironment fork} {block : BlockState}
+    {target : Address} {data : ByteArray} {out : SystemCallOutput}
+    (h : systemCall env block target data = .ok out)
+    (apart : SystemCallOutputsApart env block target data)
+    (stored : IndicatorsStored (.ofBlock block)) : IndicatorsStored out.state := by
+  -- It is a call, so it runs the code of an account.
+  have creates : (systemMessage env target data).target = none →
+      (systemMessage env target data).codeAddress = none := fun hnone => by
+    simp [systemMessage] at hnone
+  have auths : AuthorizationsApart [] := fun _ hmem => absurd hmem List.not_mem_nil
+  rw [systemCall_unfold] at h
+  dsimp only at h
+  split at h
+  · rename_i hglam
+    obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
+    cases h
+    exact Transactions.indicatorsStored_processMessageCall creates hcall auths (apart.2 hglam)
+      stored
+  · rename_i hglam
+    obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
+    cases h
+    exact Transactions.indicatorsStored_processMessageCall creates hcall auths
+      (apart.1 (Nat.lt_of_not_le hglam)) stored
+
+/-! ## The body and the block -/
+
+/-- From Cancun, the body of a block keeps the indicators stored, and each indicator.
+
+No call may output, and no authorization may store, a code under the hash of an indicator. -/
+private theorem applyBody_kept (hfork : .dencun ≤ fork) {config : ChainConfig}
     {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
     {output : BlockOutput fork} (h : applyBody config env block start = .ok output)
-    (nonempty : IndicatorsNotEmpty)
-    (stored : TransactionsMeet env block start fun before tx =>
-      IndicatorsStored (.ofBlock before) ∧ AuthorizationsApart tx.authorizations)
-    {address : Address} (holds : HoldsIndicator (.ofBlock start) address) :
-    HoldsIndicator (.ofBlock output.block) address := by
+    (stored : IndicatorsStored (.ofBlock start))
+    (apart : BodyOutputsApart config env block start) :
+    IndicatorsStored (.ofBlock output.block) ∧
+      KeepsIndicators (.ofBlock start) (.ofBlock output.block) := by
   have hParis : Fork.paris ≤ fork := Nat.le_trans (by decide) hfork
-  let P : BlockState → Prop := fun b => HoldsIndicator (.ofBlock b) address
+  -- The indicators stored, and those of the start kept.
+  let Q : TransactionState → Prop := fun tx =>
+    IndicatorsStored tx ∧ KeepsIndicators (.ofBlock start) tx
+  let P : BlockState → Prop := fun b => Q (.ofBlock b)
+  have join : ∀ {body body' : BodyState} {tx : TransactionState}, body.join tx = .ok body' →
+      Q tx → P body'.block := fun hj q =>
+    ⟨indicatorsStored_join hj q.1, fun a ha => holdsIndicator_join hj (q.2 a ha)⟩
+  have call : ∀ {b : BlockState} {target : Address} {data : ByteArray} {out : SystemCallOutput},
+      P b → systemCall env b target data = .ok out →
+        SystemCallOutputsApart env b target data → Q out.state := fun hb hout hapart =>
+    ⟨indicatorsStored_systemCall hout hapart hb.1, fun a ha =>
+      holdsIndicator_systemCall hb.1.notEmpty hout (hb.2 a ha)⟩
   obtain ⟨state, body, txs, withdrawn, requested, hState, hBody, hTxs, hW, hNotW, hRequests,
     hRewards, -⟩ := applyBody_eq_ok h
+  obtain ⟨bumped, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ :=
+    startSystemCalls_eq_ok hBody
+  obtain ⟨hBeacon, hHistory, hRest⟩ := apart state hState bumped hBump
+  obtain ⟨hTxApart, hFrameApart, hRequestApart⟩ := hRest body hBody
   -- From Paris, there is no DAO transfer.
-  rw [daoTransfer_of_paris_le hParis] at hState
-  cases hState
+  have h₀ : P state := by
+    rw [daoTransfer_of_paris_le hParis] at hState
+    cases hState
+    exact ⟨stored, .refl _⟩
   -- The system calls at the start.
   have h₁ : P body.block := by
-    obtain ⟨bumped, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ :=
-      startSystemCalls_eq_ok hBody
     -- The nonces of EIP-8253 keep every code hash and every code.
     have hbumped : P bumped.block := by
       rcases bumpBody_eq_ok hBump with rfl | ⟨tx, htx, hJoin⟩
-      · exact holds
-      · exact holdsIndicator_join hJoin (bumpNonces_induction
-          (P := fun tx => HoldsIndicator tx address) holds
-          (fun _ _ _ hp hm => holdsIndicator_modifyState hm (fun _ _ hf => by cases hf; rfl) hp)
+      · exact h₀
+      · exact join hJoin (bumpNonces_induction (P := Q) h₀
+          (fun _ _ _ hp hm => ⟨indicatorsStored_of_getCode
+            (congrFun (TransactionState.getCode_modifyState hm)) hp.1, fun a ha =>
+              holdsIndicator_modifyState hm (fun _ _ hf => by cases hf; rfl) (hp.2 a ha)⟩)
           htx)
     have hmid : P mid.block := by
       obtain ⟨out, hOut, hJoin⟩ := hFirst hfork
-      exact holdsIndicator_join hJoin (holdsIndicator_systemCall nonempty hOut hbumped)
+      exact join hJoin (call hbumped hOut (hBeacon hfork))
     by_cases hPectra : .pectra ≤ fork
     · obtain ⟨out, hOut, hJoin⟩ := hSecond hPectra
-      exact holdsIndicator_join hJoin (holdsIndicator_systemCall nonempty hOut hmid)
+      exact join hJoin (call hmid hOut (hHistory mid hFirst hNoFirst hPectra))
     · rw [hNoSecond hPectra]
       exact hmid
-  -- The transactions, each from the block state that the hypothesis names.
+  -- The transactions, each from the block state where the body runs it.
   have h₂ : P txs.body.block := by
     rw [applyTransactions_unfold] at hTxs
     refine foldlM_ok_invariant_of_visits (fun before : BodyOutput fork => P before.body.block)
       (fun before item after visits hb hstep => ?_) h₁ hTxs
     obtain ⟨tx, index⟩ := item
-    obtain ⟨hstored, hapart⟩ := stored body hBody before (tx, index) visits
     rcases applyBodyTransaction_cases hstep with ⟨-, hstep⟩ | ⟨frame, rfl, -, hstep⟩
-    · obtain ⟨included, out, -, hRun, -, -, hJoin⟩ := applyTransaction_eq_ok hstep
-      exact holdsIndicator_join hJoin
-        (Transactions.processTransaction_holdsIndicator hfork hRun hstored hapart hb)
-    · obtain ⟨included, out, hi, ho, hJoin, -⟩ := applyFrameTransaction_eq_ok hstep
-      exact holdsIndicator_join hJoin
-        (Transactions.processFrameTransaction_holdsIndicator hb nonempty hi ho)
+    · obtain ⟨included, out, hInclusion, hRun, -, -, hJoin⟩ := applyTransaction_eq_ok hstep
+      obtain ⟨hauths, houtputs⟩ := hTxApart before (tx, index) visits included out hInclusion hRun
+      exact join hJoin ⟨Transactions.processTransaction_indicatorsStored hRun hauths houtputs hb.1,
+        fun a ha => Transactions.processTransaction_holdsIndicator hfork hRun hb.1 hauths
+          (hb.2 a ha)⟩
+    · -- A frame transaction runs from the state that its checks read.
+      obtain ⟨included, out, hi, ho, hJoin, -⟩ := applyFrameTransaction_eq_ok hstep
+      obtain ⟨hw, hp⟩ := Transactions.checkFrameInclusion_sameWrites hi
+      exact join hJoin ⟨Transactions.processFrameTransaction_indicatorsStored
+        (hFrameApart before (Transaction.frame frame, index) visits frame rfl included hi)
+        (indicatorsStored_of_getCode (hw.getCode hp) hb.1) ho, fun a ha =>
+          Transactions.processFrameTransaction_holdsIndicator (hb.2 a ha) hb.1.notEmpty hi ho⟩
   -- The withdrawals change only balances.
   have h₃ : P withdrawn.block := by
     by_cases hShapella : .shapella ≤ fork
     · obtain ⟨tx, hTx, hJoin⟩ := hW hShapella
-      refine holdsIndicator_join hJoin (foldlM_ok_rel
-        (fun a b => HoldsIndicator a address → HoldsIndicator b address) (fun _ h => h)
+      refine join hJoin (foldlM_ok_rel (fun a b => Q a → Q b) (fun _ h => h)
         (fun hab hbc h => hbc (hab h))
-        (fun _ _ _ hstep h => holdsIndicator_modifyState hstep
-          (fun _ _ hc => by rw [Account.credit_frame hc]) h) hTx h₂)
+        (fun _ _ _ hstep h => ⟨indicatorsStored_of_getCode
+          (congrFun (TransactionState.getCode_modifyState hstep)) h.1, fun a ha =>
+            holdsIndicator_modifyState hstep (fun _ _ hc => by rw [Account.credit_frame hc])
+              (h.2 a ha)⟩) hTx h₂)
     · rw [hNotW hShapella]
       exact h₂
   -- The requests are system calls.
@@ -200,10 +337,10 @@ theorem applyBody_holdsIndicator (hfork : .dencun ≤ fork) {config : ChainConfi
     · obtain ⟨_, read, -, hRead, hResult⟩ := hPectra hp
       obtain ⟨rfl, -⟩ := Prod.mk.inj hResult
       refine foldlM_ok_invariant_of_visits (fun s : BodyState × List ByteArray => P s.1.block)
-        (fun s contract s' _ hs hstep => ?_) h₃ hRead
+        (fun s contract s' visits hs hstep => ?_) h₃ hRead
       obtain ⟨out, hOut, hJoin, -⟩ := readRequest_eq_ok hstep
-      exact holdsIndicator_join hJoin
-        (holdsIndicator_systemCall nonempty (checkedSystemCall_ok hOut).2.1 hs)
+      exact join hJoin (call hs (checkedSystemCall_ok hOut).2.1
+        (hRequestApart txs withdrawn hTxs hW hNotW hp s contract visits))
     · obtain ⟨rfl, -⟩ := Prod.mk.inj (hNoPectra hp)
       exact h₃
   -- From Paris, the rewards write nothing.
@@ -211,51 +348,134 @@ theorem applyBody_holdsIndicator (hfork : .dencun ≤ fork) {config : ChainConfi
   obtain ⟨tx, htx, hblock⟩ := onBlock_eq_ok hRewards
   cases htx
   rw [hblock]
-  exact holdsIndicator_incorporate h₄
+  exact ⟨indicatorsStored_of_getCode (TransactionState.getCode_incorporateTxIntoBlock _) h₄.1,
+    fun a ha => holdsIndicator_incorporate (h₄.2 a ha)⟩
+
+/-- From Cancun, the body of a block keeps each account that holds an indicator of EIP-7851.
+
+Each code under the hash of an indicator must be an indicator at the start of the body.
+
+No call may output, and no authorization may store, a code under such a hash. -/
+theorem applyBody_holdsIndicator (hfork : .dencun ≤ fork) {config : ChainConfig}
+    {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
+    {output : BlockOutput fork} (h : applyBody config env block start = .ok output)
+    (stored : IndicatorsStored (.ofBlock start)) (apart : BodyOutputsApart config env block start)
+    {address : Address} (holds : HoldsIndicator (.ofBlock start) address) :
+    HoldsIndicator (.ofBlock output.block) address :=
+  (applyBody_kept hfork h stored apart).2 address holds
+
+/-- From Cancun, the body of a block keeps each code under the hash of an indicator an indicator.
+
+No call may output, and no authorization may store, a code under such a hash. -/
+theorem applyBody_indicatorsStored (hfork : .dencun ≤ fork) {config : ChainConfig}
+    {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
+    {output : BlockOutput fork} (h : applyBody config env block start = .ok output)
+    (stored : IndicatorsStored (.ofBlock start))
+    (apart : BodyOutputsApart config env block start) :
+    IndicatorsStored (.ofBlock output.block) :=
+  (applyBody_kept hfork h stored apart).1
+
+/-- The state after a block reads each code as the block state that it applies. -/
+private theorem getCode_ofBlock_applyChanges (block : BlockState) (codeHash : Hash32) :
+    (TransactionState.ofBlock ⟨block.applyChanges, ∅, ∅, ∅, ∅⟩).getCode codeHash =
+      (TransactionState.ofBlock block).getCode codeHash := by
+  have e : (TransactionState.ofBlock ⟨block.applyChanges, ∅, ∅, ∅, ∅⟩).getCode codeHash =
+      block.applyChanges.getCode codeHash := by
+    simp only [TransactionState.getCode, TransactionState.ofBlock]
+    split
+    · rename_i empty
+      simp [State.getCode, empty]
+    · rfl
+  rw [e]
+  exact State.BlockState.getCode_applyChanges _ _
 
 /-- From Cancun, a block keeps each account that holds an indicator of EIP-7851.
 
-Before each transaction, each code under the hash of an indicator must be an indicator.
+Each code under the hash of an indicator must be an indicator before the block.
 
-No authorization may store a code under such a hash.
-
-No indicator may have the hash of the empty code. -/
+No call may output, and no authorization may store, a code under such a hash. -/
 theorem stateTransition_holdsIndicator (hfork : .dencun ≤ fork) {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
-    (h : stateTransition chain block checkSeal = .ok post) (nonempty : IndicatorsNotEmpty)
-    (stored : IndicatorsStoredIn chain block) {address : Address}
+    (h : stateTransition chain block checkSeal = .ok post)
+    (stored : IndicatorsStored (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
+    (apart : BlockOutputsApart chain block) {address : Address}
     (holds : HoldsIndicator (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) address) :
     HoldsIndicator (.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩) address := by
   obtain ⟨-, -, hashes, output, _, hhashes, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
   obtain ⟨delegate, hhash, code, hcode⟩ :=
-    applyBody_holdsIndicator hfork hbody nonempty (stored hashes hhashes) holds
-  refine ⟨delegate, ?_, code, ?_⟩
-  · rw [State.BlockState.getAccount_applyChanges output.block address]
-    exact hhash
-  · have e : (TransactionState.ofBlock ⟨output.block.applyChanges, ∅, ∅, ∅, ∅⟩).getCode
-        (Cryptography.Hash.Keccak.keccak256 (ecdsaDisabledIndicator delegate)) =
-          output.block.applyChanges.getCode
-            (Cryptography.Hash.Keccak.keccak256 (ecdsaDisabledIndicator delegate)) := by
-      simp only [TransactionState.getCode, TransactionState.ofBlock]
-      split
-      · rename_i empty
-        simp [State.getCode, empty]
-      · rfl
-    rw [e]
-    exact (State.BlockState.getCode_applyChanges _ _).trans hcode
+    applyBody_holdsIndicator hfork hbody stored (apart hashes hhashes) holds
+  refine ⟨delegate, ?_, code, (getCode_ofBlock_applyChanges _ _).trans hcode⟩
+  rw [State.BlockState.getAccount_applyChanges output.block address]
+  exact hhash
+
+/-- From Cancun, a block keeps each code under the hash of an indicator an indicator.
+
+No call may output, and no authorization may store, a code under such a hash. -/
+theorem stateTransition_indicatorsStored (hfork : .dencun ≤ fork) {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    (h : stateTransition chain block checkSeal = .ok post)
+    (stored : IndicatorsStored (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
+    (apart : BlockOutputsApart chain block) :
+    IndicatorsStored (.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩) := by
+  obtain ⟨-, -, hashes, output, _, hhashes, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
+  exact indicatorsStored_of_getCode (getCode_ofBlock_applyChanges _)
+    (applyBody_indicatorsStored hfork hbody stored (apart hashes hhashes))
 
 /-- From Cancun, an account that holds an indicator before a block has its key disabled after it.
 
-The account must hold an indicator before the block.
+Each code under the hash of an indicator must be an indicator before the block.
 
-After the block, each code under the hash of an indicator must be an indicator. -/
+No call may output, and no authorization may store, a code under such a hash. -/
 theorem stateTransition_ecdsaDisabled (hfork : .dencun ≤ fork) {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
-    (h : stateTransition chain block checkSeal = .ok post) (nonempty : IndicatorsNotEmpty)
-    (stored : IndicatorsStoredIn chain block)
-    (storedAfter : IndicatorsStored (.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩)) {address : Address}
+    (h : stateTransition chain block checkSeal = .ok post)
+    (stored : IndicatorsStored (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
+    (apart : BlockOutputsApart chain block) {address : Address}
     (holds : HoldsIndicator (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) address) :
     EcdsaDisabled (.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩) address :=
-  .of_holdsIndicator (stateTransition_holdsIndicator hfork h nonempty stored holds) storedAfter
+  .of_holdsIndicator (stateTransition_holdsIndicator hfork h stored apart holds)
+    (stateTransition_indicatorsStored hfork h stored apart)
+
+/-- A code with the marker of EIP-7851 and 23 bytes is the indicator of some delegate. -/
+private theorem eq_ecdsaDisabledIndicator {code : ByteArray}
+    (h : isEcdsaDisabledDelegation code = true) :
+    ∃ delegate, code = ecdsaDisabledIndicator delegate := by
+  simp only [isEcdsaDisabledDelegation, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨hsize, hmark⟩ := h
+  refine ⟨⟨(code.extract 3 23).data, by simp [hsize, DELEGATION_SIZE]⟩, ?_⟩
+  -- The code is its marker, then its last 20 bytes.
+  have split : code = code.extract 0 3 ++ code.extract 3 23 := by
+    rw [ByteArray.extract_append_extract]
+    show code = code.extract 0 23
+    rw [show (23 : Nat) = code.size by rw [hsize, DELEGATION_SIZE]]
+    exact ByteArray.extract_zero_size.symm
+  rw [ecdsaDisabledIndicator, ← hmark]
+  exact split
+
+/-- From Cancun, a key disabled before a block stays disabled after it.
+
+The state before the block must keep the code of the account under the hash of that code.
+
+Each code under the hash of an indicator must be an indicator before the block.
+
+No call may output, and no authorization may store, a code under such a hash. -/
+theorem stateTransition_ecdsaDisabled_of_ecdsaDisabled (hfork : .dencun ≤ fork)
+    {chain : BlockChain} {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    (h : stateTransition chain block checkSeal = .ok post)
+    (stored : IndicatorsStored (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
+    (apart : BlockOutputsApart chain block) {address : Address}
+    (hashed : ∀ code, (TransactionState.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩).getCode
+        ((TransactionState.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩).getAccount address).codeHash =
+          .ok code →
+      ((TransactionState.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩).getAccount address).codeHash =
+        Cryptography.Hash.Keccak.keccak256 code)
+    (disabled : EcdsaDisabled (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) address) :
+    EcdsaDisabled (.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩) address := by
+  obtain ⟨code, hcode, hind⟩ := disabled
+  obtain ⟨delegate, rfl⟩ := eq_ecdsaDisabledIndicator hind
+  -- The account holds the code under its hash, so it holds an indicator.
+  have holds : HoldsIndicator (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) address :=
+    ⟨delegate, hashed _ hcode, _, hashed _ hcode ▸ hcode⟩
+  exact stateTransition_ecdsaDisabled hfork h stored apart holds
 
 end EthLib.Execution.Blocks

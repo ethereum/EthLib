@@ -2083,8 +2083,11 @@ So a key that EIP-7851 disabled before a block stays disabled after it (`stateTr
 Disabled means that the key signs no transaction and no authorization (`Proofs/Transactions/EcdsaDisabled.lean`).
 From Hegotá, ECRECOVER returns the address of such an account only when the account vouches for the call in its own transient storage, by EIP-8151 (`output_checkSignerCode_of_isEcdsaDisabledDelegation`).
 As EIP-8151 notes, only TSTORE in code that runs as the account writes that storage, so the key alone gets no address back; no theorem here states that.
-These theorems assume `IndicatorsStored` before each transaction, and the last one after the block too.
-The frame-transaction and block theorems also take `IndicatorsNotEmpty`.
+A call and a creation keep `IndicatorsStored` (`indicatorsStored_processMessage`, `Proofs/Evm/Call/IndicatorsStored.lean`), and so do a transaction, a frame transaction and a block (`processTransaction_indicatorsStored`, `processFrameTransaction_indicatorsStored`, `stateTransition_indicatorsStored`).
+So the block theorems assume `IndicatorsStored` only before the block.
+They assume that no frame of a call outputs a code that collides with an indicator (`OutputsApart`, `BlockOutputsApart`).
+The transaction theorems over accounts assume `IndicatorsStored` before the transaction, and the frame-transaction one takes `IndicatorsNotEmpty`.
+A key disabled before a block, where the account's code is under its own hash, stays disabled after it (`stateTransition_ecdsaDisabled_of_ecdsaDisabled`).
 SETSELFDELEGATE may change the delegate of such an account, never its marker, so the key stays disabled.
 They also assume that no authorization of EIP-7702 stores its code under the hash of an indicator (`AuthorizationsApart`).
 Each of these fails only for an explicit collision of Keccak-256 with an indicator.
