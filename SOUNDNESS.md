@@ -1539,6 +1539,7 @@ The theorems below tie the code to the model, and only a reader who checks the m
 `pad_injective` (`Proofs/Hash/Keccak/Basic.lean`) proves that two different messages never pad to the same string, at any positive rate.
 `digest_absorb_absorb` (`Proofs/Hash/Keccak/Hasher.lean`) proves that the incremental hasher gives Keccak-256 of the two pieces it absorbed, wherever the message is cut.
 `size_pending_lt` proves that every hasher reached from the empty one keeps fewer pending bytes than the rate, so its digest pads them into one block.
+`State.ofLeanVM_keccakF1600` and `toList_keccak256_eq_digestBytes` (`Proofs/Hash/Keccak/LeanVM.lean`) prove that leanVM's Keccak-f[1600] and Keccak-256 are those of the lane implementation, lane by lane and byte by byte.
 The Python tests (`bindings/python/tests/keccak`) check the hashes and the permutation against pinned vectors.
 
 `Proofs/Hash/Keccak/OneBlock.lean` bounds collisions and preimages of Keccak-256 on messages of at most 135 bytes.
@@ -10982,8 +10983,11 @@ No specification file imports it.
 
 leanVM's statement package defines the signature schemes leanXMSS and leanSPHINCS, and EthLib defines neither.
 The names in `EthLib/Cryptography/Proofs/HashSignatures.lean` stand for its definitions at the pinned commit.
-So a use of them trusts leanVM's definitions, and EthLib proves nothing about the two schemes yet.
-Their verification runs over leanVM's own Keccak-f[1600], and no theorem yet proves it equal to EthLib's.
+So a use of them trusts leanVM's definitions, and EthLib proves no security property of the two schemes yet.
+Their verification runs over leanVM's own Keccak-f[1600].
+`State.ofLeanVM_keccakF1600` (`EthLib/Cryptography/Proofs/Hash/Keccak/LeanVM.lean`) proves that permutation equal to EthLib's `keccakF`, lane by lane.
+So `Xmss.verify_eq_verify_keccakF` and `Sphincs.verify_eq_verify_keccakF` (`EthLib/Cryptography/Proofs/HashSignatures/Keccak.lean`) state each verification as deployed over `keccakF`.
+`toList_keccak256_eq_digestBytes` also proves that leanVM's Keccak-256 returns the bytes of EthLib's `keccak256` on every input.
 
 ### D3. The KZG trusted setup
 

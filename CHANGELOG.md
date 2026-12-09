@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, leanVM's Keccak-f[1600] and Keccak-256, over which leanXMSS and leanSPHINCS verify as deployed, are those of EthLib.
+  `Cryptography/Proofs/Hash/Keccak/LeanVM.lean` (new): `State.ofLeanVM` and `State.toLeanVM` match leanVM's 25 lanes with the lanes of `State` (`State.equivLeanVM`).
+  `State.ofLeanVM_keccakF1600` and `keccakF1600_eq_toLeanVM` give leanVM's permutation as `keccakF`, round by round (`State.ofLeanVM_round`).
+  `toList_keccak256_eq_digestBytes` gives the bytes of leanVM's Keccak-256 as those of `keccak256`.
+  `HashSignatures.Xmss.verify_eq_verify_keccakF` and `HashSignatures.Sphincs.verify_eq_verify_keccakF` (`Cryptography/Proofs/HashSignatures/Keccak.lean`, new) state each verification as deployed over `keccakF`.
+  `rotl_zero` (`Cryptography/Proofs/Hash/Keccak/Permutation.lean`): a rotation by 0 bits is the identity.
 - In Lean on the PQ branch, the secp256k1 protocol verifier of [EIP-8141 at d44d2fd4](https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#protocol-verifiers) is characterized exactly, and every signature from signing proves its claim (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `secp256k1Verifier_eq_true_iff` (`Execution/Proofs/Evm/Secp256k1Verifier.lean`, new): a proof `v ‖ r ‖ s` is accepted exactly when it has 65 bytes, `v ≤ 1`, `s` is low, ECDSA verifies `(r, s)` under a point whose address is the key, and the point `R` that verification rebuilds is `(r, y)` with `y` of parity `v`.
   `proveWithProtocolVerifier_secp256k1_of_recover`, `_of_verify` (for every `r` with `p ≤ r + n`, under one of the two ids) and `_of_sign` give the claim once the gas covers 3000.
