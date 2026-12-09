@@ -146,12 +146,18 @@ theorem detWalk_spec (used : List (Dg × E) → Bool) (vf : List (Dg × E) → S
 variable [DecidableEq Msg] [SampleableType Dg] [SampleableType E] [SampleableType C]
   [Zero Dg] [Zero E] [LawfulXor Dg] [LawfulXor E]
 
-/-- **The hash step keeps the invariant.** -/
-theorem combInv_combHash {cs : CState Dg E C Msg} {c : ACache Msg Dg E C} (hI : CombInv P iv cs c)
+/-- **The hash step keeps the facts of every run**, and those that need no collision.
+
+The simulator, the flag and the hidden paths stay, and the cache only grows.
+
+Those facts hold after it if they held before, without a hidden collision at a used capacity. -/
+theorem combHash_spec {cs : CState Dg E C Msg} {c : ACache Msg Dg E C} (hS : CombStruct P iv cs c)
     (m : Msg) {z : ((Dg × Dg) × CState Dg E C Msg) × ACache Msg Dg E C}
     (hz : z ∈ support ((simulateQ (ASpec Msg Dg E C).romImpl
-      ((combHash P iv m).run cs)).run c)) : CombInv P iv z.1.2 z.2 := by
-  obtain ⟨hS, hcond⟩ := hI
+      ((combHash P iv m).run cs)).run c)) :
+    CombStruct P iv z.1.2 z.2 ∧ z.1.2.sim = cs.sim ∧ z.1.2.bad = cs.bad ∧ c ≤ z.2 ∧
+      (∀ β, Hidden P cs.vis β → Hidden P z.1.2.vis β) ∧
+      (CombCons P iv cs c → ¬ UsedCollision P z.1.2.vis z.2 → CombCons P iv z.1.2 z.2) := by
   obtain ⟨w, c₁, d, hw, hd, hz1⟩ := combHash_support P iv m cs c hz
   obtain ⟨hcc₁, hcached, -, us, hdet⟩ := allWalk_support P _ [] iv cs.all (P.pad m) c hw
   obtain ⟨hc₁c', hd', -⟩ :=
@@ -210,16 +216,9 @@ theorem combInv_combHash {cs : CState Dg E C Msg} {c : ACache Msg Dg E C} (hI : 
     · obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp (hS.hCached β h)
       rw [cachedPathValue_mono P hcc' hv]
       simp
-  refine ⟨hS', fun hbad hEC' => ?_⟩
   have hHid : ∀ β, Hidden P cs.vis β → Hidden P cs'.vis β := fun β hβ =>
     ⟨hPath_cons_iff.mpr (Or.inr hβ.1), hβ.2⟩
-  have hEC : ¬ HiddenCollision P iv cs.vis c := by
-    rintro ⟨β, v, hβ, hv, h⟩
-    refine hEC' ⟨β, v, hHid β hβ, cachedPathValue_mono P hcc' hv, ?_⟩
-    rcases h with h | ⟨γ, w', hγ, hne, hw', hwv⟩
-    · exact Or.inl h
-    · exact Or.inr ⟨γ, w', hHid γ hγ, hne, cachedPathValue_mono P hcc' hw', hwv⟩
-  have hC := hcond hbad hEC
+  refine ⟨hS', rfl, rfl, hcc', hHid, fun hC hEC' => ?_⟩
   have hV' : VisCons cs'.sim := hC.vis
   -- The target pairs.
   set G := GEdge P iv cs' c' with hG
@@ -228,7 +227,7 @@ theorem combInv_combHash {cs : CState Dg E C Msg} {c : ACache Msg Dg E C} (hI : 
     · exact Or.inl h
     · exact Or.inr (hiddenEdge_mono hcc' hHid h)
   have hfun : ∀ x y y', G (x, y) → G (x, y') → y = y' := fun x y y' h h' =>
-    (Prod.mk.inj (gEdge_fst_inj hS' hV' hEC' h h' rfl)).2
+    (Prod.mk.inj (gEdge_fst_inj_of_not_usedCollision hS' hV' hEC' h h' rfl)).2
   -- The step into a rooted prefix is a pair of the simulator.
   have hvisEdge : ∀ i (hi : i < pm.length), pm.take (i + 1) ∈ vPaths cs.sim →
       (absorb (walkState vf [] iv pm i) pm[i], vf (pm.take (i + 1))) ∈ cs.sim.edges := by
@@ -317,6 +316,25 @@ theorem combInv_combHash {cs : CState Dg E C Msg} {c : ACache Msg Dg E C} (hI : 
         obtain rfl := cachedPathValue_eq_of_le hcc' hv₀ hv
         exact hwA _ ((hC.allMem _).mpr (Or.inr ⟨γ, G', _, _, hhid, hs₀, hv₀, rfl⟩))
   · simp [hcs', hashOut, hdig, hC.noDiff]
+
+/-- **The hash step keeps the invariant.** -/
+theorem combInv_combHash {cs : CState Dg E C Msg} {c : ACache Msg Dg E C} (hI : CombInv P iv cs c)
+    (m : Msg) {z : ((Dg × Dg) × CState Dg E C Msg) × ACache Msg Dg E C}
+    (hz : z ∈ support ((simulateQ (ASpec Msg Dg E C).romImpl
+      ((combHash P iv m).run cs)).run c)) : CombInv P iv z.1.2 z.2 := by
+  obtain ⟨hS, hcond⟩ := hI
+  obtain ⟨hS', hsim, hbad, hcc', hHid, hstep⟩ := combHash_spec hS m hz
+  refine ⟨hS', fun hbad' hEC' => hstep (hcond (hbad.symm.trans hbad') ?_)
+    (mt (hiddenCollision_of_usedCollision hS') hEC')⟩
+  -- The visible capacities and the hidden paths stay, so there was no hidden collision before.
+  rintro ⟨β, v, hβ, hv, h⟩
+  refine hEC' ⟨β, v, hHid β hβ, cachedPathValue_mono P hcc' hv, ?_⟩
+  rcases h with h | ⟨γ, w', hγ, hne, hw', hwv⟩
+  · refine Or.inl ?_
+    show v.2 ∈ knownC iv z.1.2.sim
+    rw [hsim]
+    exact h
+  · exact Or.inr ⟨γ, w', hHid γ hγ, hne, cachedPathValue_mono P hcc' hw', hwv⟩
 
 end Walk
 

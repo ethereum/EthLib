@@ -45,6 +45,80 @@ variable {Dg E C Msg : Type} [XorOp Dg] [XorOp E]
 
 variable [Zero Dg] [Zero E] [LawfulXor Dg] [LawfulXor E] [Fintype C] [FinEnum (SpongeState Dg E C)]
 
+omit [Fintype C] in
+/-- **An event is at most `C(N, 2) / |S| + δ` more likely in the real world than in the ideal one.**
+
+The game costs at most `N`, and gets a differing answer on the ideal side with chance at most `δ`.
+
+The real world draws a uniform permutation. -/
+theorem prEvent_real_le_ideal_of_diff_le {α : Type}
+    {oa : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) α} {N : ℕ}
+    (hN : WithinCost (fun m => (P.pad m).length) oa N) {δ : ℝ≥0∞}
+    (hδ : Pr{let z ← (simulateQ (foldIdeal P iv) oa).run
+              ((CState.init iv : CState Dg E C Msg), ∅)}[z.2.1.diff = true] ≤ δ)
+    (p : α → Prop) :
+    Pr{let π ← $ᵗ (Equiv.Perm (SpongeState Dg E C))
+       let a ← simulateQ (realImpl (spongeHash P iv) π) oa}[p a] ≤
+      Pr{let a ← (simulateQ (Msg →ₒ Dg).romImpl
+        ((simulateQ (idealImpl (simulator P)) oa).run' (SimState.init iv))).run' ∅}[p a] +
+        ((N.choose 2 : ℝ≥0∞) / (Fintype.card (SpongeState Dg E C) : ℕ) + δ) := by
+  -- The two sides of the combined game are identical until an answer differs.
+  have hRI := (agreeUntilBad_foldReal_foldIdeal P iv).prEvent_simulateQ_run_le_add_bad_right
+    (preservesInv_foldComb_diff P iv fun _ p => p.2) oa
+    ((CState.init iv : CState Dg E C Msg), ∅) fun z => p z.1
+  rw [prEvent_foldReal_eq_funImpl, prEvent_foldIdeal_eq_ideal] at hRI
+  rw [← FinEnum.card_eq_fintypeCard]
+  calc _ ≤ _ := prEvent_real_le_funImpl P iv hN p
+    _ ≤ _ := add_le_add hRI le_rfl
+    _ ≤ _ := by
+      rw [add_assoc]
+      exact add_le_add le_rfl ((add_comm _ _).le.trans (add_le_add le_rfl hδ))
+
+omit [Fintype C] in
+/-- **An event is at most `C(N, 2) / |S| + δ` more likely in the ideal world than in the real one.**
+
+The game costs at most `N`, and gets a differing answer on the ideal side with chance at most `δ`.
+
+The ideal world runs the simulator from `iv`. -/
+theorem prEvent_ideal_le_real_of_diff_le {α : Type}
+    {oa : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) α} {N : ℕ}
+    (hN : WithinCost (fun m => (P.pad m).length) oa N) {δ : ℝ≥0∞}
+    (hδ : Pr{let z ← (simulateQ (foldIdeal P iv) oa).run
+              ((CState.init iv : CState Dg E C Msg), ∅)}[z.2.1.diff = true] ≤ δ)
+    (p : α → Prop) :
+    Pr{let a ← (simulateQ (Msg →ₒ Dg).romImpl
+        ((simulateQ (idealImpl (simulator P)) oa).run' (SimState.init iv))).run' ∅}[p a] ≤
+      Pr{let π ← $ᵗ (Equiv.Perm (SpongeState Dg E C))
+         let a ← simulateQ (realImpl (spongeHash P iv) π) oa}[p a] +
+        ((N.choose 2 : ℝ≥0∞) / (Fintype.card (SpongeState Dg E C) : ℕ) + δ) := by
+  have hagree := agreeUntilBad_foldReal_foldIdeal P iv
+  have hIR := hagree.symm.prEvent_simulateQ_run_le_add_bad_right
+    (preservesInv_foldComb_diff P iv fun _ p => p.1) oa
+    ((CState.init iv : CState Dg E C Msg), ∅) fun z => p z.1
+  -- A differing answer has the same chance on both sides.
+  rw [hagree.prEvent_simulateQ_run_bad_eq (preservesInv_foldComb_diff P iv fun _ p => p.1)
+    (preservesInv_foldComb_diff P iv fun _ p => p.2), prEvent_foldReal_eq_funImpl,
+    prEvent_foldIdeal_eq_ideal] at hIR
+  rw [← FinEnum.card_eq_fintypeCard]
+  refine hIR.trans ?_
+  calc _ ≤ _ := add_le_add (prEvent_funImpl_le_real P iv hN p) hδ
+    _ = _ := by rw [add_assoc]
+
+omit [Fintype C] in
+/-- **The sponge is indifferentiable from a random oracle with bound `C(N, 2) / |S| + δ N`.**
+
+On the ideal side, each game of cost `N` gets a differing answer with chance `δ N` at most. -/
+theorem indifferentiable_spongeHash_of_diff_le (δ : ℕ → ℝ≥0∞)
+    (hδ : ∀ {α : Type} {oa : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) α} {N : ℕ},
+      WithinCost (fun m => (P.pad m).length) oa N →
+      Pr{let z ← (simulateQ (foldIdeal P iv) oa).run
+          ((CState.init iv : CState Dg E C Msg), ∅)}[z.2.1.diff = true] ≤ δ N) :
+    Indifferentiable (spongeHash P iv) (fun m => (P.pad m).length)
+      (fun N => (N.choose 2 : ℝ≥0∞) / (Fintype.card (SpongeState Dg E C) : ℕ) + δ N) :=
+  ⟨SimState Dg E C, SimState.init iv, simulator P, asksOnce_simulator P, fun _ _ hN =>
+    ⟨prEvent_real_le_ideal_of_diff_le P iv hN (hδ hN) _,
+      prEvent_ideal_le_real_of_diff_le P iv hN (hδ hN) _⟩⟩
+
 /-- **An event is at most the bound more likely in the real world than in the ideal world.**
 
 The game costs at most `N`, and the real world draws a uniform permutation. -/
@@ -55,20 +129,8 @@ theorem prEvent_real_le_ideal {α : Type}
        let a ← simulateQ (realImpl (spongeHash P iv) π) oa}[p a] ≤
       Pr{let a ← (simulateQ (Msg →ₒ Dg).romImpl
         ((simulateQ (idealImpl (simulator P)) oa).run' (SimState.init iv))).run' ∅}[p a] +
-        spongeIndiffBound (Fintype.card (SpongeState Dg E C)) (Fintype.card C) N := by
-  -- The two sides of the combined game are identical until an answer differs.
-  have hRI := (agreeUntilBad_foldReal_foldIdeal P iv).prEvent_simulateQ_run_le_add_bad_right
-    (preservesInv_foldComb_diff P iv fun _ p => p.2) oa
-    ((CState.init iv : CState Dg E C Msg), ∅) fun z => p z.1
-  rw [prEvent_foldReal_eq_funImpl, prEvent_foldIdeal_eq_ideal] at hRI
-  unfold spongeIndiffBound
-  rw [← FinEnum.card_eq_fintypeCard]
-  calc _ ≤ _ := prEvent_real_le_funImpl P iv hN p
-    _ ≤ _ := add_le_add hRI le_rfl
-    _ ≤ _ := by
-      rw [add_assoc]
-      exact add_le_add le_rfl
-        ((add_comm _ _).le.trans (add_le_add le_rfl (prEvent_foldIdeal_diff_le P iv hN)))
+        spongeIndiffBound (Fintype.card (SpongeState Dg E C)) (Fintype.card C) N :=
+  prEvent_real_le_ideal_of_diff_le P iv hN (prEvent_foldIdeal_diff_le P iv hN) p
 
 /-- **An event is at most the bound more likely in the ideal world than in the real world.**
 
@@ -80,24 +142,11 @@ theorem prEvent_ideal_le_real {α : Type}
         ((simulateQ (idealImpl (simulator P)) oa).run' (SimState.init iv))).run' ∅}[p a] ≤
       Pr{let π ← $ᵗ (Equiv.Perm (SpongeState Dg E C))
          let a ← simulateQ (realImpl (spongeHash P iv) π) oa}[p a] +
-        spongeIndiffBound (Fintype.card (SpongeState Dg E C)) (Fintype.card C) N := by
-  have hagree := agreeUntilBad_foldReal_foldIdeal P iv
-  have hIR := hagree.symm.prEvent_simulateQ_run_le_add_bad_right
-    (preservesInv_foldComb_diff P iv fun _ p => p.1) oa
-    ((CState.init iv : CState Dg E C Msg), ∅) fun z => p z.1
-  -- A differing answer has the same chance on both sides.
-  rw [hagree.prEvent_simulateQ_run_bad_eq (preservesInv_foldComb_diff P iv fun _ p => p.1)
-    (preservesInv_foldComb_diff P iv fun _ p => p.2), prEvent_foldReal_eq_funImpl,
-    prEvent_foldIdeal_eq_ideal] at hIR
-  unfold spongeIndiffBound
-  rw [← FinEnum.card_eq_fintypeCard]
-  refine hIR.trans ?_
-  calc _ ≤ _ := add_le_add (prEvent_funImpl_le_real P iv hN p) (prEvent_foldIdeal_diff_le P iv hN)
-    _ = _ := by rw [add_assoc]
+        spongeIndiffBound (Fintype.card (SpongeState Dg E C)) (Fintype.card C) N :=
+  prEvent_ideal_le_real_of_diff_le P iv hN (prEvent_foldIdeal_diff_le P iv hN) p
 
 /-- **The sponge is indifferentiable from a random oracle**, with the simulator from `iv`. -/
 theorem indifferentiable_spongeHash :
     Indifferentiable (spongeHash P iv) (fun m => (P.pad m).length)
       (spongeIndiffBound (Fintype.card (SpongeState Dg E C)) (Fintype.card C)) :=
-  ⟨SimState Dg E C, SimState.init iv, simulator P, asksOnce_simulator P, fun _ _ hN =>
-    ⟨prEvent_real_le_ideal P iv hN _, prEvent_ideal_le_real P iv hN _⟩⟩
+  indifferentiable_spongeHash_of_diff_le P iv _ fun hN => prEvent_foldIdeal_diff_le P iv hN
