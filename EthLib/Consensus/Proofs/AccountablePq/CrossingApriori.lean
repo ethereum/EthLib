@@ -13,7 +13,7 @@ The upgrade adds twice the stake of its exits, and a state after it drifts from 
 
 The exits weigh at most the unregistered stake at `x` plus that drift, if registrations are kept.
 
-The drift from the PQ state is named in an assumption, so the bound of a crossing window is fixed.
+The drift at the PQ state is assumed at most a number, so the bound is fixed at `x` up to it.
 -/
 
 @[expose] public section
@@ -159,11 +159,18 @@ Before Heze no index is registered, so it is the whole unslashed active stake. -
 noncomputable def unregisteredStake (x : ForkedBeaconState preset) : Nat :=
   Models.stake (indexWeight x.state) ((unslashedIndices x.state).filter (¬ PqRegisteredAt x ·))
 
-/-- Each unslashed active index of `x` registered for PQ at `x` is registered at the Heze state.
+/-- An index registered for PQ at `x` keeps its registration at the Heze state, if still counted.
 
-Registrations are not kept in general: a validator that starts to exit loses its registration. -/
+The index is unslashed and active at `x`, and it is still unslashed and active at the Heze state.
+
+A slashed index is not asked to keep its registration.
+
+Registrations are not kept in general: an exit loses its registration when it is initiated.
+
+That holds for a voluntary exit, an ejection, and an exit or consolidation by request. -/
 def RegistrationsKept (x : ForkedBeaconState preset) (pre : BeaconState preset .hegota) : Prop :=
-  ∀ i ∈ unslashedIndices x.state, PqRegisteredAt x i → PqRegistered pre i
+  ∀ i ∈ unslashedIndices x.state, PqRegisteredAt x i → i ∈ unslashedIndices pre →
+    PqRegistered pre i
 
 open Classical in
 /-- If registrations are kept, the exits of the upgrade weigh at most the unregistered stake at `x`.
@@ -178,8 +185,9 @@ theorem upgradeExitStake_le_of_kept {x : ForkedBeaconState preset}
   -- An exit inside the unslashed active set of `x` was not registered at `x`.
   intro i member
   obtain ⟨exit, fresh⟩ := Finset.mem_inter.mp member
+  obtain ⟨counted, unregistered⟩ := Finset.mem_filter.mp exit
   exact Finset.mem_filter.mpr
-    ⟨fresh, fun registered => (Finset.mem_filter.mp exit).2 (kept i fresh registered)⟩
+    ⟨fresh, fun registered => unregistered (kept i fresh registered counted)⟩
 
 /-- The branch from `x` keeps the PQ registrations of `x` until the slot where it enters PQ.
 
@@ -196,7 +204,7 @@ def _root_.EthLib.Consensus.Run.RegistrationsKept {x y : ForkedBeaconState prese
 
 /-- At the PQ state of the branch, the guard of the window holds and its a priori drift is small.
 
-The state is the one after the slot where the branch enters PQ, and `bound` is fixed in advance.
+The state is the one after the slot where the branch enters PQ, and `bound` is a fixed number.
 
 The a priori bound is read at that state, so the bound is assumed here, not derived from `x`. -/
 def _root_.EthLib.Consensus.Run.PqEntryDriftWithin {x y : ForkedBeaconState preset}
@@ -296,11 +304,11 @@ private theorem call_indexDrift_le_across {g x y : ForkedBeaconState preset}
     omega
 
 open Classical in
-/-- Accountable safety across a split at `x` before PQ, by index, with a bound fixed in advance.
+/-- Accountable safety across a split at `x` before PQ, by index, with a bound fixed at `x`.
 
 The window of the conflict may cross PQ.
 
-The bound holds under two named assumptions on each tail.
+It is fixed at `x` up to a number `bound`, under two named assumptions on each tail.
 
 Each tail keeps the PQ registrations of `x` until it enters PQ.
 
@@ -354,7 +362,7 @@ theorem accountable_safety_across_pq_crossing {g x a b : ForkedBeaconState prese
     (before : x.fork < .pq)
     -- Assume that each tail keeps the PQ registrations of `x` until it enters PQ.
     (keptA : left.RegistrationsKept) (keptB : right.RegistrationsKept)
-    -- Assume that at the PQ state of each tail the guard holds and the a priori drift is small.
+    -- Assume that at the PQ state of each tail the guard holds and the drift is at most `bound`.
     {bound : Nat} (entryA : left.PqEntryDriftWithin j.epoch.toNat bound)
     (entryB : right.PqEntryDriftWithin j.epoch.toNat bound)
     -- Each run weighs its active indices above 1.5 increments at epoch calls after epoch 1.
