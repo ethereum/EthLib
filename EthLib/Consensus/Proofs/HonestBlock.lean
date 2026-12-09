@@ -621,8 +621,10 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
     (honestBlock.syncBits altair) (honestBlock.syncSignature altair) rootedD rewardedD keysD
     withinD (frameD.balancesMatch matchedA)
   refine ⟨after, attested, marked, ?_, ?_⟩
-  · simp only [processBlock, altair, ↓reduceDIte, processBlockAltair, computed, operated, synced,
-      bind, Except.bind]
+  · obtain ⟨started, rfl⟩ := stateBeforeOperations_ok computed
+    -- From Altair the sync aggregate runs, and gives the state after the block.
+    exact processBlock_eq_result ⟨started, deposited, operated, after, fun _ => synced,
+      fun early => absurd altair (Nat.not_le_of_lt early)⟩
   -- The deposits keep the flags of the registry before them, and the sync aggregate every flag.
   · intro current position flag
     obtain ⟨flags, found, set⟩ := flag
@@ -1169,9 +1171,8 @@ theorem applySignedBlock_of_processBlock [LawfulSszType (BeaconState preset fork
         true = .ok after := by
   obtain ⟨validator, found, pubkey⟩ := owned
   -- The header step computes the root of the body of the block.
-  obtain ⟨_, _, started, -⟩ := processBlock_operationsInput processed
-  obtain ⟨run, -⟩ := started.exists_run
-  obtain ⟨bodyRoot, bodied, -⟩ := processBlockHeader_eq run.headedOk
+  obtain ⟨run, -⟩ := processBlock_ok processed
+  obtain ⟨bodyRoot, bodied, -⟩ := processBlockHeader_eq run.input.headedOk
   -- Before Gloas the preset bounds every count of the state.
   have afterSized : Sized after :=
     if before : fork < .glamsterdam then BeaconState.sized_of_lt before after

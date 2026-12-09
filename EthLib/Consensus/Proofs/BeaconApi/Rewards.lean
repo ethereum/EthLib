@@ -1786,9 +1786,8 @@ theorem processBlock_stateBeforeOperations {config : Config} {checks : Signature
       (if altair : .altair ≤ fork then
           processSyncAggregate config checks operated altair (block.body.syncAggregate altair)
         else pure operated) = .ok after := by
-  obtain ⟨start, operated, started, operatedOk, -, synced⟩ :=
-    processBlock_operationsInput applied
-  exact ⟨start, operated, stateBeforeOperations_ok_iff.mpr started, operatedOk, synced⟩
+  obtain ⟨run, rfl⟩ := processBlock_ok applied
+  exact ⟨_, _, stateBeforeOperations_eq_result run.input, run.operatedOk, run.syncAggregate_ok⟩
 
 /-- The steps that the block rewards run, named, with the parts they give. -/
 private theorem blockRewards_ok {config : Config} {checks : SignatureChecks}

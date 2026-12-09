@@ -369,39 +369,40 @@ private theorem listed_parentPayload {gloas : .glamsterdam ≤ fork}
 private theorem processBlock_listed {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine s block = .ok t) (listed : Listed s) :
     Listed t := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  have head : Listed input := started.step_of (fun a b => Listed a → Listed b) (fun _ => id)
-    (fun one two => two ∘ one) (fun _ paid => listed_parentPayload paid)
-    (fun headed => by
-      obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed
-      exact id)
-    (fun _ executed => (Kept.blockExecution executed).listed)
-    (fun revealed => by
-      obtain ⟨_, rfl⟩ := processRandao_eq revealed
-      exact id)
-    (fun _ voted held => by
-      obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
-      rw [← rest] at held
-      exact held)
-    listed
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  have head : Listed run.input.result :=
+    (OperationsInput.of_run run.input).step_of (fun a b => Listed a → Listed b) (fun _ => id)
+      (fun one two => two ∘ one) (fun _ paid => listed_parentPayload paid)
+      (fun headed => by
+        obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed
+        exact id)
+      (fun _ executed => (Kept.blockExecution executed).listed)
+      (fun revealed => by
+        obtain ⟨_, rfl⟩ := processRandao_eq revealed
+        exact id)
+      (fun _ voted held => by
+        obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
+        rw [← rest] at held
+        exact held)
+      listed
   obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of (fun a b => Listed a → Listed b) (fun _ => id)
       (fun one two => two ∘ one) (fun deposited => listed_deposit deposited)
       (fun exited => (Kept.exit (processVoluntaryExit_initiates exited)).listed)
       (fun changed => by
-        obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok changed
-        have set := run.nextOk
+        obtain ⟨changeRun, rfl⟩ := processBlsToExecutionChange_ok changed
+        have set := changeRun.nextOk
         exact (Kept.setValidator set).listed)
-      (fun requested => listed_executionRequests requested) operated
+      (fun requested => listed_executionRequests requested) run.operatedOk
   have operatedListed := rest <|
     listed_foldlM (fun _ _ _ ok => listed_attestation ok) attestedOk <|
     (Kept.foldlM (fun _ _ _ => Kept.attesterSlashing) slashingsOk).listed <|
     (Kept.foldlM (fun _ _ _ => Kept.proposerSlashing) proposersOk).listed head
-  split at synced
-  · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-    exact operatedListed
-  · cases synced
-    exact operatedListed
+  -- From Altair the sync aggregate follows, and it keeps the registry.
+  exact run.syncedStep_of (fun a b => Listed a → Listed b) (fun _ => id)
+    (fun _ synced => by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+      exact id) operatedListed
 
 /-! ### What a block keeps of the history, the deposit carry and the scores -/
 
@@ -545,9 +546,9 @@ private theorem kept_deposit {before : fork < .hegota} {deposit : Deposit}
 This holds when the block succeeds. -/
 theorem processBlock_blockKept {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine s block = .ok t) : BlockKept s t := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  have head : BlockKept s input :=
-    started.step_of BlockKept BlockKept.refl BlockKept.trans
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  have head : BlockKept s run.input.result :=
+    (OperationsInput.of_run run.input).step_of BlockKept BlockKept.refl BlockKept.trans
       (fun _ paid => kept_parentPayload paid)
       (fun headed => by
         obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed
@@ -565,19 +566,18 @@ theorem processBlock_blockKept {block : BeaconBlock preset fork}
       (fun deposited => kept_deposit deposited)
       (fun exited => (Kept.exit (processVoluntaryExit_initiates exited)).kept)
       (fun changed => by
-        obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok changed
-        have set := run.nextOk
+        obtain ⟨changeRun, rfl⟩ := processBlsToExecutionChange_ok changed
+        have set := changeRun.nextOk
         exact (Kept.setValidator set).kept)
-      (fun requested => kept_executionRequests requested) operated
+      (fun requested => kept_executionRequests requested) run.operatedOk
   have operatedKept := (head.trans
     ((BlockKept.foldlM (fun _ _ _ ok => (Kept.proposerSlashing ok).kept) proposersOk).trans
       ((BlockKept.foldlM (fun _ _ _ ok => (Kept.attesterSlashing ok).kept) slashingsOk).trans
         (BlockKept.foldlM (fun _ _ _ => kept_attestation) attestedOk)))).trans rest
-  split at synced
-  · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-    exact operatedKept.trans BlockKept.of_eq
-  · cases synced
-    exact operatedKept
+  -- From Altair the sync aggregate follows, and it keeps the registry.
+  exact operatedKept.trans <| run.syncedStep_of BlockKept BlockKept.refl fun _ synced => by
+    obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+    exact BlockKept.of_eq
 
 end Steps
 
