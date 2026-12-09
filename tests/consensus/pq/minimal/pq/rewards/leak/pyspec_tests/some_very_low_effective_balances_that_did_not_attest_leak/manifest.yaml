@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: rewards
+handler: leak
+suite: pyspec_tests
+case: some_very_low_effective_balances_that_did_not_attest_leak

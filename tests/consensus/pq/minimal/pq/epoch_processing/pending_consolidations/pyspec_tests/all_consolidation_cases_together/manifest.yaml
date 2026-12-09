@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: epoch_processing
+handler: pending_consolidations
+suite: pyspec_tests
+case: all_consolidation_cases_together

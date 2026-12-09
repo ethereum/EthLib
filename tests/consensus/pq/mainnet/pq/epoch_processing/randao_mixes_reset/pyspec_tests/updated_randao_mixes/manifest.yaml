@@ -1,0 +1,6 @@
+preset: mainnet
+fork: pq
+runner: epoch_processing
+handler: randao_mixes_reset
+suite: pyspec_tests
+case: updated_randao_mixes

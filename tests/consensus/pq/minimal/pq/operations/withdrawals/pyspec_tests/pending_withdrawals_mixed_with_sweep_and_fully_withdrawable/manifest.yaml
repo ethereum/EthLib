@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: withdrawals
+suite: pyspec_tests
+case: pending_withdrawals_mixed_with_sweep_and_fully_withdrawable

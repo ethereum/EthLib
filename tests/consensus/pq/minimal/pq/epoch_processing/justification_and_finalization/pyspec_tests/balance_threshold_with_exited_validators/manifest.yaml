@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: epoch_processing
+handler: justification_and_finalization
+suite: pyspec_tests
+case: balance_threshold_with_exited_validators

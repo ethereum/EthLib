@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: withdrawals
+suite: pyspec_tests
+case: builder_max_minus_one_plus_one_regular

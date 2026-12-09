@@ -1,0 +1,6 @@
+preset: mainnet
+fork: pq
+runner: random
+handler: random
+suite: pyspec_tests
+case: randomized_0

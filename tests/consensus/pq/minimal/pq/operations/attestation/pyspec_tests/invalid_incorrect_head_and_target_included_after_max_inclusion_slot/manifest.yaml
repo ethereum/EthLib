@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: attestation
+suite: pyspec_tests
+case: invalid_incorrect_head_and_target_included_after_max_inclusion_slot

@@ -714,7 +714,7 @@
   "The state after a block operation of a handler of the vectors, as SSZ bytes."
 
 #define DOC_consensus_process_epoch \
-  "The state after one step of the epoch transition of a handler of the vectors, as SSZ bytes."
+  "The state after the epoch transition, or one step of it named by a handler, as SSZ bytes."
 
 #define DOC_consensus_rewards_deltas \
   "The rewards and the penalties of each validator for one kind of vote, as SSZ bytes."

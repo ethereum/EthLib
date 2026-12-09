@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: sanity
+handler: blocks
+suite: pyspec_tests
+case: builder_payment_removed_when_proposer_slashes_itself

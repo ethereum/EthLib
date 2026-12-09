@@ -1,0 +1,6 @@
+preset: mainnet
+fork: pq
+runner: rewards
+handler: leak
+suite: pyspec_tests
+case: empty_leak

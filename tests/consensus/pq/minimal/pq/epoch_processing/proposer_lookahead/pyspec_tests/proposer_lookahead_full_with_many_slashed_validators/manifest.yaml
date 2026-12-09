@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: epoch_processing
+handler: proposer_lookahead
+suite: pyspec_tests
+case: proposer_lookahead_full_with_many_slashed_validators

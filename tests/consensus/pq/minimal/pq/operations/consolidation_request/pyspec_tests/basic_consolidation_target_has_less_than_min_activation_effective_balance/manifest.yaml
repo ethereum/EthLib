@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: consolidation_request
+suite: pyspec_tests
+case: basic_consolidation_target_has_less_than_min_activation_effective_balance

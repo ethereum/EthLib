@@ -12,6 +12,7 @@ public import EthLib.Execution.Proofs.Evm.Secp256k1Verifier
 public import EthLib.Execution.Proofs.Evm.Machine.Memory
 public import EthLib.Execution.Proofs.Evm.Reads
 public import EthLib.Execution.Proofs.Evm.FrameAgreement
+public import EthLib.Execution.Proofs.Evm.TransactionDiff
 public import EthLib.Execution.Proofs.Evm.FrameApproval
 public import EthLib.Execution.Proofs.Evm.ExternalCodeReads
 public import EthLib.Execution.Proofs.Evm.Noninterference

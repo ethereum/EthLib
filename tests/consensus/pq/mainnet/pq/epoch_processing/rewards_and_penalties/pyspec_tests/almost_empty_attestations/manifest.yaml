@@ -1,0 +1,6 @@
+preset: mainnet
+fork: pq
+runner: epoch_processing
+handler: rewards_and_penalties
+suite: pyspec_tests
+case: almost_empty_attestations

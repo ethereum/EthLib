@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: consolidation_request
+suite: pyspec_tests
+case: switch_to_compounding_exited_source

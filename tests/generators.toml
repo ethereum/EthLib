@@ -377,7 +377,7 @@ cases = ["**"]
 generator = "pyspec v1.7.0-beta.5"
 
 [[directories."tests/consensus/pq"]]
-cases = ["minimal/**"]
+cases = ["minimal/**", "mainnet/**"]
 generator = "pyspec pq 901d0903"
 
 [[directories."tests/consensus/heze_pq_registration"]]

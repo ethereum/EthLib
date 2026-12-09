@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: epoch_processing
+handler: registry_updates
+suite: pyspec_tests
+case: add_to_activation_queue

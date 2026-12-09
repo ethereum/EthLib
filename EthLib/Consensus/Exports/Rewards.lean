@@ -80,7 +80,7 @@ def rewardsDeltasOf
     (args : String × String × String × ByteArray × Option PyValue) :
     Result ByteArray := do
   let (name, fork, component, pre, replacements) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let state ← decodeInput (BeaconState preset fork) pre
   encodeDeltas preset (← runDeltas config component state)
@@ -99,7 +99,7 @@ def rewardsDeltasExport (args : PyValue) : Result PyValue := pyExport rewardsDel
 def rewardsDeltasBatchOf (args : String × String × Array String × ByteArray × Option PyValue) :
     Result (Array ByteArray) := do
   let (name, fork, components, pre, replacements) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let state ← decodeInput (BeaconState preset fork) pre
   components.mapM fun component => do

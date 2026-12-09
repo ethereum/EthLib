@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: parent_execution_payload
+suite: pyspec_tests
+case: process_parent_execution_payload__full_parent_settles_builder_payment

@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: epoch_processing
+handler: pending_deposits
+suite: pyspec_tests
+case: process_pending_deposits__invalid_builder_topup_with_existing_validator

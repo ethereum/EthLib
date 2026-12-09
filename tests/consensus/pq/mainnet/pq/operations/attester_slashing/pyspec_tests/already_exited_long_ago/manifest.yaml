@@ -1,0 +1,6 @@
+preset: mainnet
+fork: pq
+runner: operations
+handler: attester_slashing
+suite: pyspec_tests
+case: already_exited_long_ago

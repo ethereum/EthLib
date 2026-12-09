@@ -224,10 +224,14 @@ def transitionPresetAndFork (name fork : ByteArray) (last : Fork := .hegota) :
     Result (Preset × Fork) := do
   return (← presetOf (← nameOf name), ← forkOf fork last)
 
-/-- The state after one step of the epoch transition of a handler of the vectors. -/
+/-- The state after the epoch transition, or one step of it named by a handler of the vectors. -/
 def runEpochStep {preset : Preset} {fork : Fork} (config : Config) (handler : String)
     (state : BeaconState preset fork) : Result (BeaconState preset fork) :=
   match handler with
+  -- The whole transition, which a case checks from the state before it to the state after it.
+  --
+  -- Before PQ the deposits to new keys are checked with BLS, as the vectors expect.
+  | "epoch" => toResult none (processEpoch config .bls state)
   | "justification_and_finalization" =>
     toResult none (processJustificationAndFinalization config state)
   | "inactivity_updates" =>
@@ -273,7 +277,7 @@ def runEpochStep {preset : Preset} {fork : Fork} (config : Config) (handler : St
       toResult none (liftAccessor (processBuilderPendingPayments state gloas))
     else rejectArgument none s!"no epoch step builder_pending_payments at {fork.name}"
   | "pending_deposits" | "pending_deposits_churn" =>
-    -- The deposits to new keys are checked with BLS, as the vectors expect.
+    -- Before PQ the deposits to new keys are checked with BLS, as the vectors expect.
     if electra : .pectra ≤ fork then
       toResult none (processPendingDeposits config .bls state electra)
     else rejectArgument none s!"no epoch step pending_deposits at {fork.name}"
@@ -304,7 +308,7 @@ def processOperationOf (checks : SignatureChecks)
   toResult none ((SszType.serialize after).mapError fun e =>
     UnreadArgument.mk s!"state rejected: {reprStr e}")
 
-/-- The state after one step of the epoch transition of a handler of the vectors, as SSZ bytes. -/
+/-- The state after the epoch transition, or one step of it named by a handler, as SSZ bytes. -/
 def processEpochOf
     (args : String × String × String × ByteArray × Option PyValue) :
     Result ByteArray := do
@@ -316,11 +320,15 @@ def processEpochOf
   toResult none ((SszType.serialize after).mapError fun e =>
     UnreadArgument.mk s!"state rejected: {reprStr e}")
 
-/-- The state after one step of the epoch transition of a handler of the vectors, as SSZ bytes.
+/-- The state after the epoch transition, or one step of it named by a handler, as SSZ bytes.
 
 The preset, the configuration and the fork are named by `str`, and the handler too.
 
-The signature of a pending deposit to a new key is always checked. -/
+The handler `epoch` runs the whole transition, and each other handler one step of it.
+
+Before PQ the signature of a pending deposit to a new key is always checked.
+
+From PQ a deposit carries none. -/
 @[export eth_consensus_process_epoch]
 def processEpochExport (args : PyValue) : Result PyValue := pyExport processEpochOf args
 

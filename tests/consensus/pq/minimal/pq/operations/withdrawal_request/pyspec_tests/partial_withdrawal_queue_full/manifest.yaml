@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: withdrawal_request
+suite: pyspec_tests
+case: partial_withdrawal_queue_full

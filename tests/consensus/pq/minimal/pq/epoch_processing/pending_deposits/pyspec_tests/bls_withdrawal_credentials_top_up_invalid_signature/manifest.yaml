@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: epoch_processing
+handler: pending_deposits
+suite: pyspec_tests
+case: bls_withdrawal_credentials_top_up_invalid_signature

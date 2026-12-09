@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: sanity
+handler: blocks
+suite: pyspec_tests
+case: epoch_boundary_full_parent_gap_1_epoch

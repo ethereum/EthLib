@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: operations
+handler: attester_slashing
+suite: pyspec_tests
+case: invalid_att2_high_index

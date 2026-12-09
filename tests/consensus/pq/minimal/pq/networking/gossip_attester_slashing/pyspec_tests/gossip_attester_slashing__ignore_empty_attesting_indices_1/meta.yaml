@@ -1,0 +1,8 @@
+topic: attester_slashing
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+messages:
+- {message: 
+    attester_slashing_0x5df4cd1e9f8643b2e6afc3bbe22e6352f79f57b5c0a9383aa7b5ba04e87a76a3,
+  expected: ignore, reason: all attester slashing indices already seen}

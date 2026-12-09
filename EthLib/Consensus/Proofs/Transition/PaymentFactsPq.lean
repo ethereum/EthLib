@@ -127,16 +127,16 @@ private theorem builderBalance_upgradeToPq {pre : BeaconState preset .hegota}
   · rw [Array.getElem?_eq_none (Nat.not_lt.mp inside),
       Array.getElem?_eq_none (by rw [size]; exact Nat.not_lt.mp inside)]
 
-/-- With a positive quorum, the upgrade to PQ keeps the builder debt invariant.
+/-- With a positive quorum, the upgrade to PQ raises no builder's debt plus reserve.
 
-From PQ, a builder that has started to exit owes no pending payment.
-
-A builder that did not register may still owe the withdrawals that the upgrade queues. -/
-theorem BuilderDebtCovered.upgradeToPq (positive : preset.PaymentQuorumPositive)
+The parent payment must be fresh before the upgrade. -/
+theorem pendingBuilderTotal_add_lateBidValue_upgradeToPq_le
+    (positive : preset.PaymentQuorumPositive)
     {pre : BeaconState preset .hegota} {post : BeaconState preset .pq}
-    (holds : BuilderDebtCovered pre (by decide))
-    (upgraded : Consensus.upgradeToPq config pre = .ok post) :
-    BuilderDebtCovered post (by decide) := by
+    (fresh : ParentPaymentFresh pre (by decide))
+    (upgraded : Consensus.upgradeToPq config pre = .ok post) (index : BuilderIndex) :
+    pendingBuilderTotal post (by decide) index + lateBidValue post (by decide) index ≤
+      pendingBuilderTotal pre (by decide) index + lateBidValue pre (by decide) index := by
   have read := paymentAt_upgradeToPq upgraded
   obtain ⟨quorum, found, queue⟩ := upgradeToPq_builderPendingWithdrawals upgraded
   have least := getBuilderPaymentQuorumThreshold_pos positive found
@@ -201,83 +201,104 @@ theorem BuilderDebtCovered.upgradeToPq (positive : preset.PaymentQuorumPositive)
         exact .inl ⟨by rw [cleared], stays _ (.inr ⟨builder, builderOk, present⟩)⟩
       · simp only [present, Bool.false_eq_true, ↓reduceIte] at cleared
         exact .inr (by rw [cleared]; rfl)
-  have balance := builderBalance_upgradeToPq upgraded
+  -- The settled payments and the payments left owe at most what the payments owed.
+  have base := owedBy_settled_le (index := index) (by simp) each
+  have total : pendingBuilderTotal post (by decide) index =
+      owedBy index (pre.builderPendingWithdrawals (by decide)).data.toList +
+        owedBy index (((pre.builderPendingPayments (by decide)).elements.toList.filter
+          (settlesAtPq pre ((getBuilderPqRegistrations pre).map (·.builderPubkey)) quorum)).map
+          (·.withdrawal)) +
+        pendingPaymentsOwed post (by decide) index := by
+    rw [pendingBuilderTotal_eq, queue, owedBy_append]
+  rw [total, pendingBuilderTotal_eq]
+  unfold pendingPaymentsOwed at base ⊢
+  by_cases sameOpen : latePaymentOpen post (by decide) = latePaymentOpen pre (by decide)
+  · have late : lateBidValue post (by decide) index = lateBidValue pre (by decide) index := by
+      simp only [lateBidValue, sameOpen, bidValue, bidIndex]
+    omega
+  -- The reserve opens only when the upgrade empties the parent payment.
+  --
+  -- That payment paid the latest bid, with no weight, so it does not settle.
+  unfold latePaymentOpen at sameOpen
+  rw [position] at sameOpen
+  rcases parentFound : parentPaymentPosition pre with _ | parent
+  · simp [parentFound] at sameOpen
+  rw [parentFound] at sameOpen
+  dsimp only at sameOpen
+  rcases read parent.toNat with same | empty
+  · exact absurd (by rw [same]) sameOpen
+  rw [empty] at sameOpen
+  have amount : (paymentAt pre (by decide) parent.toNat).withdrawal.amount ≠ 0 :=
+    fun zero => sameOpen (by simp [zero, BuilderPendingPayment.empty])
+  obtain ⟨weight, pays⟩ := fresh parent parentFound
+  replace pays := pays.resolve_left amount
+  have closed : lateBidValue pre (by decide) index = 0 := by
+    simp [lateBidValue, latePaymentOpen, parentFound, amount]
+  have opened : latePaymentOpen post (by decide) = true := by
+    simp [latePaymentOpen, position, parentFound, empty, BuilderPendingPayment.empty]
+  have late : lateBidValue post (by decide) index =
+      owedBy index [(paymentAt pre (by decide) parent.toNat).withdrawal] := by
+    rw [pays]
+    simp [lateBidValue, opened, owedBy, latestBidWithdrawal, bidPayment, bidValue, bidIndex]
+  have inside : parent.toNat < 2 * preset.SLOTS_PER_EPOCH.toNat := by
+    refine Nat.lt_of_not_le fun outside => amount ?_
+    simp [paymentAt, outside, BuilderPendingPayment.empty]
+  -- Put the parent payment back, then compare position by position.
+  have refilled := owedBy_settled_le (index := index)
+    (settles := settlesAtPq pre ((getBuilderPqRegistrations pre).map (·.builderPubkey)) quorum)
+    (before := (pre.builderPendingPayments (by decide)).elements.toList)
+    (after := (post.builderPendingPayments (by decide)).elements.toList.set parent.toNat
+      (paymentAt pre (by decide) parent.toNat)) (by simp) fun k inAfter inBefore => by
+      rw [List.getElem_set]
+      split
+      · rename_i same
+        subst same
+        rw [paymentAt_of_lt inside]
+        refine .inl ⟨rfl, light _ ?_⟩
+        have heavy := weight
+        rw [paymentAt_of_lt inside] at heavy
+        exact heavy
+      · exact each k (by simpa using inAfter) inBefore
+  have moved := owedBy_set (index := index)
+    (withdrawals := (post.builderPendingPayments (by decide)).elements.toList.map
+      (·.withdrawal)) (k := parent.toNat) (by simpa using inside)
+    (paymentAt pre (by decide) parent.toNat).withdrawal
+  have gone : ((post.builderPendingPayments (by decide)).elements.toList.map
+      (·.withdrawal))[parent.toNat]'(by simpa using inside) =
+      BuilderPendingPayment.empty.withdrawal := by
+    simp only [List.getElem_map, Vector.getElem_toList]
+    exact congrArg (·.withdrawal) ((paymentAt_of_lt inside).symm.trans empty)
+  rw [gone, ← List.map_set] at moved
+  have zero : owedBy index [BuilderPendingPayment.empty.withdrawal] = 0 := by
+    simp [owedBy, BuilderPendingPayment.empty]
+  rw [late, closed]
+  omega
+
+/-- With a positive quorum, the upgrade to PQ keeps the builder debt invariant.
+
+From PQ, a builder that has started to exit owes no pending payment.
+
+A builder that did not register may still owe the withdrawals that the upgrade queues. -/
+theorem BuilderDebtCovered.upgradeToPq (positive : preset.PaymentQuorumPositive)
+    {pre : BeaconState preset .hegota} {post : BeaconState preset .pq}
+    (holds : BuilderDebtCovered pre (by decide))
+    (upgraded : Consensus.upgradeToPq config pre = .ok post) :
+    BuilderDebtCovered post (by decide) := by
+  have read := paymentAt_upgradeToPq upgraded
+  have payments := upgradeToPq_builderPendingPayments upgraded
+  -- The upgrade keeps the slot and the latest block.
+  obtain ⟨position, bidWithdrawal⟩ :
+      parentPaymentPosition post = parentPaymentPosition pre ∧
+        latestBidWithdrawal post (by decide) = latestBidWithdrawal pre (by decide) := by
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+    exact ⟨rfl, rfl⟩
   refine ⟨fun index => ?_, fun index builder present exited => ?_, fun parent parentAt => ?_,
     fun k later => ?_⟩
-  · -- The settled payments and the payments left owe at most what the payments owed.
-    have base := owedBy_settled_le (index := index) (by simp) each
-    have before := holds.covered index
-    have total : pendingBuilderTotal post (by decide) index =
-        owedBy index (pre.builderPendingWithdrawals (by decide)).data.toList +
-          owedBy index (((pre.builderPendingPayments (by decide)).elements.toList.filter
-            (settlesAtPq pre ((getBuilderPqRegistrations pre).map (·.builderPubkey)) quorum)).map
-            (·.withdrawal)) +
-          pendingPaymentsOwed post (by decide) index := by
-      rw [pendingBuilderTotal_eq, queue, owedBy_append]
-    rw [total, balance]
-    rw [pendingBuilderTotal_eq] at before
-    unfold pendingPaymentsOwed at before ⊢
-    by_cases sameOpen : latePaymentOpen post (by decide) = latePaymentOpen pre (by decide)
-    · have late : lateBidValue post (by decide) index = lateBidValue pre (by decide) index := by
-        simp only [lateBidValue, sameOpen, bidValue, bidIndex]
-      omega
-    -- The reserve opens only when the upgrade empties the parent payment.
-    --
-    -- That payment paid the latest bid, with no weight, so it does not settle.
-    unfold latePaymentOpen at sameOpen
-    rw [position] at sameOpen
-    rcases parentFound : parentPaymentPosition pre with _ | parent
-    · simp [parentFound] at sameOpen
-    rw [parentFound] at sameOpen
-    dsimp only at sameOpen
-    rcases read parent.toNat with same | empty
-    · exact absurd (by rw [same]) sameOpen
-    rw [empty] at sameOpen
-    have amount : (paymentAt pre (by decide) parent.toNat).withdrawal.amount ≠ 0 :=
-      fun zero => sameOpen (by simp [zero, BuilderPendingPayment.empty])
-    obtain ⟨weight, pays⟩ := holds.parentFresh parent parentFound
-    replace pays := pays.resolve_left amount
-    have closed : lateBidValue pre (by decide) index = 0 := by
-      simp [lateBidValue, latePaymentOpen, parentFound, amount]
-    have opened : latePaymentOpen post (by decide) = true := by
-      simp [latePaymentOpen, position, parentFound, empty, BuilderPendingPayment.empty]
-    have late : lateBidValue post (by decide) index =
-        owedBy index [(paymentAt pre (by decide) parent.toNat).withdrawal] := by
-      rw [pays]
-      simp [lateBidValue, opened, owedBy, latestBidWithdrawal, bidPayment, bidValue, bidIndex]
-    have inside : parent.toNat < 2 * preset.SLOTS_PER_EPOCH.toNat := by
-      refine Nat.lt_of_not_le fun outside => amount ?_
-      simp [paymentAt, outside, BuilderPendingPayment.empty]
-    -- Put the parent payment back, then compare position by position.
-    have refilled := owedBy_settled_le (index := index)
-      (settles := settlesAtPq pre ((getBuilderPqRegistrations pre).map (·.builderPubkey)) quorum)
-      (before := (pre.builderPendingPayments (by decide)).elements.toList)
-      (after := (post.builderPendingPayments (by decide)).elements.toList.set parent.toNat
-        (paymentAt pre (by decide) parent.toNat)) (by simp) fun k inAfter inBefore => by
-        rw [List.getElem_set]
-        split
-        · rename_i same
-          subst same
-          rw [paymentAt_of_lt inside]
-          refine .inl ⟨rfl, light _ ?_⟩
-          have heavy := weight
-          rw [paymentAt_of_lt inside] at heavy
-          exact heavy
-        · exact each k (by simpa using inAfter) inBefore
-    have moved := owedBy_set (index := index)
-      (withdrawals := (post.builderPendingPayments (by decide)).elements.toList.map
-        (·.withdrawal)) (k := parent.toNat) (by simpa using inside)
-      (paymentAt pre (by decide) parent.toNat).withdrawal
-    have gone : ((post.builderPendingPayments (by decide)).elements.toList.map
-        (·.withdrawal))[parent.toNat]'(by simpa using inside) =
-        BuilderPendingPayment.empty.withdrawal := by
-      simp only [List.getElem_map, Vector.getElem_toList]
-      exact congrArg (·.withdrawal) ((paymentAt_of_lt inside).symm.trans empty)
-    rw [gone, ← List.map_set] at moved
-    have zero : owedBy index [BuilderPendingPayment.empty.withdrawal] = 0 := by
-      simp [owedBy, BuilderPendingPayment.empty]
-    rw [late]
-    rw [closed] at before
+  · -- The upgrade raises no debt plus reserve, and keeps the balance.
+    have := pendingBuilderTotal_add_lateBidValue_upgradeToPq_le positive holds.parentFresh upgraded
+      index
+    have := holds.covered index
+    rw [builderBalance_upgradeToPq upgraded]
     omega
   · -- From PQ, the builder owes no pending payment.
     refine ⟨fun beforePq => absurd beforePq (by decide), ?_⟩
