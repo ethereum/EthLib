@@ -1,0 +1,74 @@
+---
+// The statements that this build changes, adds or removes, compared with its base branch.
+import Layout from "../layouts/Layout.astro";
+import { readChanges, short, url } from "../lib/model";
+
+const changes = readChanges();
+const link = (module: string, name: string): string => url(`${module.split(".").slice(1).join("/")}/#${name}`);
+const base = changes?.base;
+---
+
+<Layout title="Changes" description="The statements that differ from the base branch.">
+  <div class="module-head">
+    <div class="eyebrow">Changes</div>
+    <h1>Statements that differ from {base?.branch || "the base"}</h1>
+    {
+      changes && base ? (
+        <p class="lede">
+          Compared with <a href={`https://github.com/${base.repo}/commit/${base.sha}`} target="_blank" rel="noopener"><code>{base.sha.slice(0, 7)}</code></a> on <b>{base.branch}</b>.
+          A change of layout only is no change.
+        </p>
+      ) : (
+        <p class="lede">This build was not compared with another.</p>
+      )
+    }
+    {
+      changes && (
+        <div class="stats">
+          <div class="stat"><b class="ok">{changes.added.length}</b><span>added</span></div>
+          <div class="stat"><b class="warn-text">{changes.changed.length}</b><span>changed</span></div>
+          <div class="stat"><b class="bad-text">{changes.removed.length}</b><span>removed</span></div>
+        </div>
+      )
+    }
+  </div>
+  {
+    changes && changes.changed.length > 0 && (
+      <section class="changes">
+        <h2>Changed</h2>
+        {changes.changed.map((c) => (
+          <article class="change">
+            <header><span class={`kind k-${c.k}`}>{c.k}</span><a href={link(c.m, c.name)}>{short(c.name)}</a><span class="ns">{c.m}</span></header>
+            <pre class="code diff"><code>{c.diff.map(([op, text]) => (op === "=" ? text : op === "+" ? <ins>{text}</ins> : <del>{text}</del>))}</code></pre>
+          </article>
+        ))}
+      </section>
+    )
+  }
+  {
+    changes && changes.added.length > 0 && (
+      <section class="changes">
+        <h2>Added</h2>
+        {changes.added.map((c) => (
+          <article class="change">
+            <header><span class={`kind k-${c.k}`}>{c.k}</span><a href={link(c.m, c.name)}>{short(c.name)}</a><span class="ns">{c.m}</span></header>
+            <pre class="code diff"><code><ins>{c.s}</ins></code></pre>
+          </article>
+        ))}
+      </section>
+    )
+  }
+  {
+    changes && changes.removed.length > 0 && (
+      <section class="changes">
+        <h2>Removed</h2>
+        {changes.removed.map((c) => (
+          <article class="change">
+            <header><span class={`kind k-${c.k}`}>{c.k}</span><span>{short(c.name)}</span><span class="ns">{c.m}</span></header>
+            <pre class="code diff"><code><del>{c.s}</del></code></pre>
+          </article>
+        ))}
+      </section>
+    )
+  }
+</Layout>

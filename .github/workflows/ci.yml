@@ -8,7 +8,8 @@ name: ci
 
 on:
   push:
-    branches: [master]
+    # pq is the post-quantum branch: a push builds its site, which `site.yml` publishes.
+    branches: [master, pq]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -461,6 +462,48 @@ jobs:
         run: >-
           uv run --no-project --python 3.12 python scripts/mathlib_cache.py check-log
           "$BUILD_TIMING_LOG_DIR/exports_build.log" "$BUILD_TIMING_LOG_DIR/proofs_build.log"
+
+      # The site of the specification needs Node for Astro and Pagefind.
+      # The lockfile pins every package, and the cache keeps the downloads between runs.
+      - name: Set up Node
+        if: ${{ !cancelled() && steps.proofs.outcome == 'success' }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: site/.node-version
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      # The site reads the `.olean` and `.ilean` files that the build wrote, so it elaborates nothing.
+      # `publish.py target` names its directory: master at the root, pq in `branch/pq/`,
+      # and a pull request in `pr/<number>/`.
+      # A pull request and pq compare their statements with the published site of their base.
+      # A pull request builds its merge commit; its links name the head commit, which GitHub serves.
+      # `site.yml` publishes the build once this workflow passes.
+      - name: site
+        id: site
+        if: ${{ !cancelled() && steps.proofs.outcome == 'success' }}
+        env:
+          SITE_NO_CAP: "1"
+          SITE_SKIP_LAKE: "1"
+          SITE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          SITE_BRANCH: ${{ github.event.pull_request.number && format('#{0}', github.event.pull_request.number) || github.ref_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          set -a
+          # shellcheck disable=SC1090
+          source <(python3 site/publish.py target)
+          set +a
+          bash site/build.sh
+          echo "The site takes $(du -sh site/dist | cut -f1)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: upload site
+        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: site/dist
+          retention-days: 7
 
       # Elaborate each Lean file that the pull request adds or changes once more.
       # The job summary shows its time and its peak memory.
@@ -982,6 +1025,10 @@ jobs:
       # The build job runs the regressions of the Lake pipeline, which need a Lean toolchain.
       - name: scripts, unit tests
         run: uv run --no-sync python -m unittest discover -s scripts
+
+      # The tests of the site's model of the library and of its publication on GitHub Pages.
+      - name: site, unit tests
+        run: uv run --no-sync python -m unittest discover -s site
 
   soundness:
     runs-on: ubuntu-latest
