@@ -25,7 +25,7 @@ Three steps keep such an account at such an indicator:
 
 The write needs each code stored under the hash of an indicator to be an indicator.
 
-That fails only for an explicit collision of Keccak-256.
+Where each code is under its own hash, that fails only for an explicit collision of Keccak-256.
 
 A transaction and a block keep each account that holds an indicator, in their own files.
 
