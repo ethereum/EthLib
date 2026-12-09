@@ -62,9 +62,6 @@ instance : LawfulSszType SignedBeaconBlockHeader :=
 instance : SszType.AlwaysSized Checkpoint := .of_countsBounded (by decide)
 
 @[inherit_doc instAlwaysSizedCheckpoint]
-instance : SszType.AlwaysSized Validator := .of_countsBounded (by decide)
-
-@[inherit_doc instAlwaysSizedCheckpoint]
 instance : SszType.AlwaysSized AttestationData := .of_countsBounded (by decide)
 
 @[inherit_doc instAlwaysSizedCheckpoint]
