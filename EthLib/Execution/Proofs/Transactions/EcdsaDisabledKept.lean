@@ -42,24 +42,6 @@ def EcdsaDisabled (tx : TransactionState) (address : Address) : Prop :=
   ∃ code, tx.getCode (tx.getAccount address).codeHash = .ok code ∧
     isEcdsaDisabledDelegation code = true
 
-/-- Each code stored under the hash of an indicator of EIP-7851 is such an indicator.
-
-The statements over a transaction and a block assume it before each transaction.
-
-It fails only for an explicit collision of Keccak-256 with an indicator.
-
-It includes the assumption that no indicator has the hash of the empty code. -/
-def IndicatorsStored (tx : TransactionState) : Prop :=
-  ∀ delegate code, tx.getCode (keccak256 (ecdsaDisabledIndicator delegate)) = .ok code →
-    isEcdsaDisabledDelegation code = true
-
-/-- Codes stored as indicators rule out an indicator with the hash of the empty code. -/
-theorem IndicatorsStored.notEmpty {tx : TransactionState} (h : IndicatorsStored tx) :
-    IndicatorsNotEmpty := by
-  intro delegate he
-  have := h delegate .empty (by rw [he]; simp [TransactionState.getCode])
-  simp [isEcdsaDisabledDelegation, DELEGATION_SIZE] at this
-
 /-- The record of an indicator keeps every disabled key disabled. -/
 theorem ecdsaDisabled_selfDelegateState {tx : TransactionState} {address : Address}
     (authority delegate : Address) (h : EcdsaDisabled tx address) :
