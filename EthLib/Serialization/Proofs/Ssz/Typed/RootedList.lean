@@ -24,29 +24,31 @@ open Base SszType RootedForkList
 
 namespace RootedForkList
 
-variable {switch fork : Fork} {α : Type} [SszType α] {limit : Nat}
+variable {switch fork : Fork} {α : Type} [SszType α] {limit : Nat} {progressive : Option Nat}
 
 /-- The elements of the list built from an array are that array. -/
-@[simp] theorem data_ofData (data : Array α) (bound : fork < switch → data.size ≤ limit) :
+@[simp] theorem data_ofData (data : Array α)
+    (bound : withinBound (forkLimit switch fork limit progressive) data.size) :
     (ofData (switch := switch) data bound).data = data := rfl
 
 /-- The elements of the list built from a fork-chosen list are its elements. -/
-@[simp] theorem data_ofForkList (l : ForkList switch fork α limit) :
+@[simp] theorem data_ofForkList (l : ForkList switch fork α limit progressive) :
     (ofForkList l).data = l.data := rfl
 
 /-- The fork-chosen list of a list built from one is that list. -/
-@[simp] theorem toForkList_ofForkList (l : ForkList switch fork α limit) :
+@[simp] theorem toForkList_ofForkList (l : ForkList switch fork α limit progressive) :
     (ofForkList l).toForkList = l := by
   simp [toForkList]
 
 /-- The elements after a write are the elements with that one replaced. -/
-@[simp] theorem data_set (l : RootedForkList switch fork α limit) (index : Nat) (a : α)
+@[simp] theorem data_set (l : RootedForkList switch fork α limit progressive) (index : Nat) (a : α)
     (inside : index < l.data.size) : (l.set index a inside).data = l.data.set index a inside :=
   rfl
 
 /-- The elements after an append are the elements with one more at the end. -/
-@[simp] theorem data_push (l : RootedForkList switch fork α limit) (a : α)
-    (room : fork < switch → l.data.size < limit) : (l.push a room).data = l.data.push a :=
+@[simp] theorem data_push (l : RootedForkList switch fork α limit progressive) (a : α)
+    (room : withinBound (forkLimit switch fork limit progressive) (l.data.size + 1)) :
+    (l.push a room).data = l.data.push a :=
   rfl
 
 end RootedForkList
@@ -113,17 +115,19 @@ theorem hashTreeRoot_list_packed {limit : Nat} (basic : (desc α).isBasic = true
       bind, Except.bind, pure, Except.pure, packed, fit, within, word]
 
 /-- The leaves of a progressive list are those of its elements, packed or rooted. -/
-theorem hashTreeRoot_progressiveList_leaves [AlwaysSized α] (data : Array α) :
-    Ssz.hashTreeRoot (.progressiveList (desc α) none) (.seq (data.toList.map toValue))
+theorem hashTreeRoot_progressiveList_leaves [AlwaysSized α] (data : Array α) {bound : Option Nat}
+    (within : withinBound bound data.size) :
+    Ssz.hashTreeRoot (.progressiveList (desc α) bound) (.seq (data.toList.map toValue))
       = (do
           let word ← lengthWord data.size
           return mixIn (merkleizeProgressiveUnchecked (sequenceLeaves data).toList) word) := by
   rw [hashTreeRoot_unfold]
+  have checked := boundCheck_of_withinBound bound data.size within
   cases word : lengthWord data.size
-  · simp [merkleLayout, boundCheck, word, bind, Except.bind]
+  · simp [merkleLayout, checked, word, bind, Except.bind]
   by_cases basic : (desc α).isBasic
   · have packed := packElements_elementBytes basic data
-    simp [merkleLayout, sequenceLayout, basic, MerkleLayout.packing, leafChunks, boundCheck,
+    simp [merkleLayout, sequenceLayout, basic, MerkleLayout.packing, leafChunks, checked,
       serializeEach_elementBytes basic, finishLayout, bind, Except.bind, pure, Except.pure, packed,
       sequenceLeaves, word]
   · have rooted := mapM_hashTreeRoot_toValue data.toList
@@ -131,7 +135,7 @@ theorem hashTreeRoot_progressiveList_leaves [AlwaysSized α] (data : Array α) :
       apply Array.ext_getElem?
       intro index
       simp [getElem?_leafRoots]
-    simp [merkleLayout, sequenceLayout, basic, MerkleLayout.nesting, leafChunks, boundCheck,
+    simp [merkleLayout, sequenceLayout, basic, MerkleLayout.nesting, leafChunks, checked,
       slotRoot, List.mapM_map, Function.comp_def, rooted, finishLayout, bind, Except.bind, pure,
       Except.pure, leaves, sequenceLeaves, word]
 
@@ -172,61 +176,67 @@ theorem spineRoot_spineLevels (leaves : Array Bytes) :
 
 namespace RootedForkList
 
-variable {switch fork : Fork} {limit : Nat}
+variable {switch fork : Fork} {limit : Nat} {progressive : Option Nat}
 
 /-- The root of a rooted list is the root of its elements as a fork-chosen list. -/
-theorem root_eq [CountsBounded α] (l : RootedForkList switch fork α limit) :
-    root l = Ssz.hashTreeRoot (desc (RootedForkList switch fork α limit)) (toValue l) := by
+theorem root_eq [CountsBounded α] (l : RootedForkList switch fork α limit progressive) :
+    root l = Ssz.hashTreeRoot (desc (RootedForkList switch fork α limit progressive)) (toValue l) :=
+    by
   by_cases before : fork < switch
   · simp only [root, before, ite_true, desc, toValue, toForkList, not_switch_of_lt before,
       ite_false]
-    have fits := size_sequenceLeaves_le l.data (l.bound before)
+    have fits := size_sequenceLeaves_le l.data (le_of_forkLimit l.bound before)
     rw [size_sequenceLeaves] at fits
     rw [l.built, forkListLevels, ite_eq_left before, size_sequenceLeaves,
       raiseLevels_buildLevels_leaves, Nat.add_sub_cancel' (depthFor_le_depthFor fits),
       topOfLevels_eq, sequenceLeaves, leafCapacity]
     by_cases basic : (desc α).isBasic
     · rw [ite_eq_left basic, ite_eq_left basic,
-        hashTreeRoot_list_packed basic _ (l.bound before)]
+        hashTreeRoot_list_packed basic _ (le_of_forkLimit l.bound before)]
     · rw [ite_eq_right basic, ite_eq_right basic,
-        hashTreeRoot_list_leafRoots (by simpa using basic) _ (l.bound before)]
+        hashTreeRoot_list_leafRoots (by simpa using basic) _ (le_of_forkLimit l.bound before)]
   · simp only [root, before, ite_false, desc, toValue, toForkList]
     rw [ite_eq_left (show switch ≤ fork from Nat.le_of_not_lt before), l.spineBuilt,
       forkListSpine, ite_eq_right before, spineRoot_spineLevels, List.drop_zero,
-      hashTreeRoot_progressiveList_leaves]
+      hashTreeRoot_progressiveList_leaves _ (by
+        have within := l.bound
+        rwa [forkLimit_of_switch (show switch ≤ fork from Nat.le_of_not_lt before)] at within)]
 
 end RootedForkList
 
-variable {switch fork : Fork} {limit : Nat}
+variable {switch fork : Fork} {limit : Nat} {progressive : Option Nat}
 
 /-- A rooted list is lawful when its elements are lawful and bound their counts. -/
-instance [CountsBounded α] : LawfulSszType (RootedForkList switch fork α limit) where
-  wellFormed := LawfulSszType.wellFormed (α := ForkList switch fork α limit)
-  fits l := LawfulSszType.fits (α := ForkList switch fork α limit) l.toForkList
+instance [CountsBounded α] : LawfulSszType (RootedForkList switch fork α limit progressive) where
+  wellFormed := LawfulSszType.wellFormed (α := ForkList switch fork α limit progressive)
+  fits l := LawfulSszType.fits (α := ForkList switch fork α limit progressive) l.toForkList
   ofValue_toValue l := by
     change ofForkList <$>
-      (ofValue (toValue l.toForkList) : Except Err (ForkList switch fork α limit)) = .ok l
+      (ofValue (toValue l.toForkList) : Except Err (ForkList switch fork α limit progressive)) =
+        .ok l
     rw [LawfulSszType.ofValue_toValue]
     exact congrArg Except.ok (ext (data_ofForkList _))
   toValue_of_ofValue {value l} made := by
-    change ofForkList <$> (ofValue value : Except Err (ForkList switch fork α limit)) = .ok l
+    change ofForkList <$>
+      (ofValue value : Except Err (ForkList switch fork α limit progressive)) = .ok l
       at made
-    cases read : (ofValue value : Except Err (ForkList switch fork α limit)) with
+    cases read : (ofValue value : Except Err (ForkList switch fork α limit progressive)) with
     | error fault => simp [read, Functor.map, Except.map] at made
     | ok m =>
       simp only [read, Functor.map, Except.map, Except.ok.injEq] at made
       subst made
       show toValue (ofForkList m).toForkList = value
       rw [toForkList_ofForkList]
-      exact LawfulSszType.toValue_of_ofValue (α := ForkList switch fork α limit) read
+      exact LawfulSszType.toValue_of_ofValue (α := ForkList switch fork α limit progressive) read
   ofValue_ne_error {value fault} fits made := by
-    change ofForkList <$> (ofValue value : Except Err (ForkList switch fork α limit)) =
+    change ofForkList <$> (ofValue value : Except Err (ForkList switch fork α limit progressive)) =
       .error fault at made
-    cases read : (ofValue value : Except Err (ForkList switch fork α limit)) with
+    cases read : (ofValue value : Except Err (ForkList switch fork α limit progressive)) with
     | error fault =>
-      exact LawfulSszType.ofValue_ne_error (α := ForkList switch fork α limit) fits read
+      exact LawfulSszType.ofValue_ne_error (α := ForkList switch fork α limit progressive) fits read
     | ok w => simp [read, Functor.map, Except.map] at made
   root_eq := RootedForkList.root_eq
-  encode_eq l := LawfulSszType.encode_eq (α := ForkList switch fork α limit) l.toForkList
+  encode_eq l :=
+    LawfulSszType.encode_eq (α := ForkList switch fork α limit progressive) l.toForkList
 
 end EthLib.Serialization.Ssz
