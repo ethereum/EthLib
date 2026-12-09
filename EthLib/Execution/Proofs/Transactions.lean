@@ -29,11 +29,13 @@ public import EthLib.Execution.Proofs.Transactions.FrameNonceLe
 public import EthLib.Execution.Proofs.Transactions.FrameNoncesFit
 public import EthLib.Execution.Proofs.Transactions.FrameNoninterference
 public import EthLib.Execution.Proofs.Transactions.FrameRebuild
+public import EthLib.Execution.Proofs.Transactions.FrameRefund
 public import EthLib.Execution.Proofs.Transactions.FrameStateGas
 public import EthLib.Execution.Proofs.Transactions.FrameSteps
 public import EthLib.Execution.Proofs.Transactions.FrameSupply
 public import EthLib.Execution.Proofs.Transactions.FrameStorageInvariant
 public import EthLib.Execution.Proofs.Transactions.FrameValidity
+public import EthLib.Execution.Proofs.Transactions.FrameWitness
 public import EthLib.Execution.Proofs.Transactions.Funded
 public import EthLib.Execution.Proofs.Transactions.HasClaim
 public import EthLib.Execution.Proofs.Transactions.IndicatorsKept
@@ -67,6 +69,7 @@ public import EthLib.Execution.Proofs.Transactions.StorageAt
 public import EthLib.Execution.Proofs.Transactions.StorageInvariant
 public import EthLib.Execution.Proofs.Transactions.Supply
 public import EthLib.Execution.Proofs.Transactions.Types
+public import EthLib.Execution.Proofs.Transactions.TransactionDiffRollback
 public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Transactions.Unsigned
 public import EthLib.Execution.Proofs.Transactions.Validity

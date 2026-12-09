@@ -1,0 +1,100 @@
+module
+
+public import EthLib.Consensus.Containers.Block
+
+/-!
+# `Consensus.Containers.Forked`
+
+A value together with its fork, such as a block or a payload envelope.
+
+A value of any fork fits one type, so a map can hold values of several forks.
+
+The fields that every fork shares read without the fork.
+-/
+
+@[expose] public section
+
+namespace EthLib.Consensus
+
+open Base
+
+/-- A value of a type that depends on the fork, together with its fork. -/
+-- The dependent pair of the fork and the value, with named fields.
+structure Forked (α : Fork → Type) where
+  /-- The fork of the value. -/
+  fork : Fork
+  /-- The value. -/
+  value : α fork
+
+namespace Forked
+
+variable {α : Fork → Type} (forked : Forked α)
+
+/-- The value at a fork, when it is of that fork. -/
+def get? (fork : Fork) : Option (α fork) :=
+  -- The value of the same fork, cast to it; none at any other fork.
+  if same : forked.fork = fork then some (same ▸ forked.value) else none
+
+end Forked
+
+/-- A beacon block together with its fork. -/
+abbrev ForkedBeaconBlock (preset : Preset) : Type := Forked (BeaconBlock preset)
+
+namespace ForkedBeaconBlock
+
+variable {preset : Preset} (forked : ForkedBeaconBlock preset)
+
+/-- The slot of the block. -/
+def slot : Slot := forked.value.slot
+
+/-- The validator that proposed the block. -/
+def proposerIndex : ValidatorIndex := forked.value.proposerIndex
+
+/-- The root of the parent block. -/
+def parentRoot : Root := forked.value.parentRoot
+
+/-- The root of the state after the block. -/
+def stateRoot : Root := forked.value.stateRoot
+
+/-- The hash of the execution block that the bid of the block builds on. -/
+def bidParentBlockHash : Option Hash32 :=
+  -- The parent block hash of the bid in the body.
+  --
+  -- The bid exists from Gloas; before it there is none.
+  if gloas : .glamsterdam ≤ forked.fork then
+    some (forked.value.body.signedExecutionPayloadBid gloas).message.parentBlockHash
+  else none
+
+/-- The hash of the execution block that the bid of the block commits to. -/
+def bidBlockHash : Option Hash32 :=
+  -- The block hash of the bid in the body.
+  --
+  -- The bid exists from Gloas; before it there is none.
+  if gloas : .glamsterdam ≤ forked.fork then
+    some (forked.value.body.signedExecutionPayloadBid gloas).message.blockHash
+  else none
+
+end ForkedBeaconBlock
+
+/-- A payload envelope together with its fork.
+
+The specification has payload envelopes from Gloas; the type does not bound the fork. -/
+abbrev ForkedExecutionPayloadEnvelope (preset : Preset) : Type :=
+  Forked (ExecutionPayloadEnvelope preset)
+
+namespace ForkedExecutionPayloadEnvelope
+
+variable {preset : Preset} (forked : ForkedExecutionPayloadEnvelope preset)
+
+/-- The root of the beacon block whose bid the payload fulfils. -/
+def beaconBlockRoot : Root := forked.value.beaconBlockRoot
+
+/-- The root of the parent of that beacon block. -/
+def parentBeaconBlockRoot : Root := forked.value.parentBeaconBlockRoot
+
+/-- The builder of the payload. -/
+def builderIndex : BuilderIndex := forked.value.builderIndex
+
+end ForkedExecutionPayloadEnvelope
+
+end EthLib.Consensus
