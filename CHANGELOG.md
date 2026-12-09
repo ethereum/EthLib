@@ -2593,6 +2593,19 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a rooted vector and a rooted list have an SSZ type only when their element type bounds its counts ([#5559](https://github.com/ethereum/EthLib/issues/5559)).
+  Each count that the element type mixes in must have a declared limit below 2^256.
+  Without that bound, an element whose root is refused became a zero leaf, so the rooted sequence gave a root where the SSZ root is refused.
+  The zero leaf remains only for an element type that is not lawful.
+  - `SszType.CountsBounded α` (`Serialization/Ssz/Typed/Class.lean`) is new: `(desc α).countsBounded = true`.
+    The `SszType` instances of `RootedVector` and `RootedForkList` require it.
+  - The basic types, `Vector UInt8 n`, `Vector α n` of such an `α`, `Validator` and `BuilderPendingPayment` have instances.
+    A caller with another element type adds one, usually `⟨by decide⟩`.
+  - `Desc.countsBounded` and `Desc.allCountsBounded` move from `Serialization/Proofs/Ssz/Codec/RootDomain.lean` to `Serialization/Ssz/Type/Desc.lean`, with the same names and bodies.
+  - `RootedVector.root_eq`, `RootedForkList.root_eq` and the lawful instances of both types take `[CountsBounded α]` instead of `[AlwaysSized α]`.
+    A new instance in `Proofs/Ssz/Typed/Root.lean` derives `AlwaysSized α` from `CountsBounded α`.
+  - The explicit `AlwaysSized` instances of `Validator` and `BuilderPendingPayment` are removed, since that instance derives them.
+
 - In Lean, `checkInclusion_ok` (`Execution/Proofs/Transactions/Inclusion.lean`) is removed ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
   It restated 11 facts of the run and its result by position, and no proof read it.
   Migration: take the run with `obtain ⟨run, rfl⟩ := checkInclusion_steps h`, then read its fields by name, such as `run.senderOk`, `run.gasOk` and `run.balanceOk`.

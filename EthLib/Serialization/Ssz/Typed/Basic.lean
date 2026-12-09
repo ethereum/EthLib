@@ -134,6 +134,25 @@ instance (priority := high) {n : Nat} : SszType (Vector UInt8 n) where
   encode v :=
     if n ≥ 2 ^ (8 * bytesPerOffset) then .error (.offsetOverflow n) else .ok ⟨v.toArray⟩
 
+/-- A boolean mixes in no count. -/
+instance : SszType.CountsBounded Bool := ⟨rfl⟩
+
+/-- An integer mixes in no count. -/
+instance : SszType.CountsBounded UInt8 := ⟨rfl⟩
+
+@[inherit_doc instCountsBoundedUInt8] instance : SszType.CountsBounded UInt16 := ⟨rfl⟩
+
+@[inherit_doc instCountsBoundedUInt8] instance : SszType.CountsBounded UInt32 := ⟨rfl⟩
+
+@[inherit_doc instCountsBoundedUInt8] instance : SszType.CountsBounded UInt64 := ⟨rfl⟩
+
+@[inherit_doc instCountsBoundedUInt8] instance : SszType.CountsBounded (BitVec 128) := ⟨rfl⟩
+
+@[inherit_doc instCountsBoundedUInt8] instance : SszType.CountsBounded Base.U256 := ⟨rfl⟩
+
+/-- A fixed number of bytes mixes in no count. -/
+instance {n : Nat} : SszType.CountsBounded (Vector UInt8 n) := ⟨rfl⟩
+
 /-- The SSZ type of a structure around one value: the SSZ type of that value.
 
 It encodes, decodes and roots as the value inside. -/
