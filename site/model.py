@@ -333,6 +333,7 @@ class Pages:
         """Keep the library and the commit that every page links to."""
         self.lib = lib
         self.commit = commit
+        self.related = related(list(lib.sources))
 
     def href(self, name: str) -> str | None:
         """The path of a declaration from the root of the site, or its page in Mathlib's docs."""
@@ -363,6 +364,8 @@ class Pages:
         src = self.lib.sources[d["module"]]
         first, last = src.lines_of(name)
         rule = self.lib.characterizes.get(name)
+        if rule:
+            used.add(rule)
         return {
             "name": name,
             "kind": "theorem",
@@ -410,7 +413,7 @@ class Pages:
             "doc": src.doc,
             "proofModule": is_proof_module(module),
             "items": items,
-            "related": related(module, self.lib.sources),
+            "related": self.related.get(module, []),
             "source": self.commit.blob(src.path),
         }
         symbols = {}
@@ -432,12 +435,16 @@ def mirror(module: str) -> str:
     return ".".join(part for part in module.split(".") if part != "Proofs")
 
 
-def related(module: str, modules: dict[str, Any]) -> list[str]:
-    """The modules that mirror one another: a specification module and its proof modules."""
-    if is_proof_module(module):
+def related(modules: list[str]) -> dict[str, list[str]]:
+    """The modules that mirror each module: its specification, or its proof modules."""
+    out: dict[str, list[str]] = defaultdict(list)
+    known = set(modules)
+    for module in sorted(modules):
         spec = mirror(module)
-        return [spec] if spec in modules and spec != module else []
-    return sorted(m for m in modules if m != module and is_proof_module(m) and mirror(m) == module)
+        if is_proof_module(module) and spec in known and spec != module:
+            out[module].append(spec)
+            out[spec].append(module)
+    return out
 
 
 def summary(page: Json) -> Json:

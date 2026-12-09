@@ -136,7 +136,7 @@ class Placement(unittest.TestCase):
 
 
 class Related(unittest.TestCase):
-    MODULES = dict.fromkeys(
+    RELATED = model.related(
         [
             "EthLib.Base.Uint64",
             "EthLib.Base.Proofs.Uint64",
@@ -146,17 +146,14 @@ class Related(unittest.TestCase):
     )
 
     def test_specification_lists_its_proof_modules(self) -> None:
-        self.assertEqual(
-            model.related("EthLib.Base.Uint64", self.MODULES), ["EthLib.Base.Proofs.Uint64"]
-        )
+        self.assertEqual(self.RELATED["EthLib.Base.Uint64"], ["EthLib.Base.Proofs.Uint64"])
 
     def test_proof_module_links_its_specification(self) -> None:
-        self.assertEqual(
-            model.related("EthLib.Base.Proofs.Uint64", self.MODULES), ["EthLib.Base.Uint64"]
-        )
+        self.assertEqual(self.RELATED["EthLib.Base.Proofs.Uint64"], ["EthLib.Base.Uint64"])
 
     def test_proof_module_without_specification(self) -> None:
-        self.assertEqual(model.related("EthLib.Base.Proofs.Bytes", self.MODULES), [])
+        self.assertNotIn("EthLib.Base.Proofs.Bytes", self.RELATED)
+        self.assertNotIn("EthLib.Base.Proofs.Uint64.Lemmas", self.RELATED)
 
 
 class Changes(unittest.TestCase):
