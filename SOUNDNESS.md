@@ -774,7 +774,7 @@ The solver's game of the oracle framework draws the key uniformly from all scala
 `dlogNonzeroExperiment` (same file) draws it uniformly from the nonzero scalars, as in Definition 1 of the source.
 `prEvent_dlogExperiment_eq` writes the success probability over all scalars as `p_0 / n + ((n - 1) / n) * p_nonzero`, where `n` counts all scalars.
 Here `p_0` is the solver's probability of returning zero on the identity point, and `p_nonzero` is the same solver's success probability in the nonzero experiment.
-`prEvent_dlogExperiment_le_add_inv_card` bounds the difference in success probability between the experiments by `1 / n` in either direction.
+`prEvent_dlogExperiment_le_nonzero_add_inv_card` and `prEvent_dlogNonzeroExperiment_le_add_inv_card` bound the difference between the two success probabilities by `1 / n`, one direction each.
 `prEvent_inverse_le_dlog_nonzero` therefore bounds the same forgery event by the success probability of the inverse solver in the nonzero experiment, plus `1 / n`.
 
 `keyOnlyAdvantage_le` (`Proofs/Secp256k1/Security/KeyOnlyBound.lean`) assembles these parts into the bound of Theorem 2 of the source, for a key-only forger with at most `q` queries to the bijection or its inverse on every key.

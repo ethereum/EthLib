@@ -86,7 +86,7 @@ theorem prEvent_dlogExperiment_eq (g : G) (adversary : DiffieHellman.DLogAdversa
     ENNReal.mul_inv_cancel_left hlength (ENNReal.natCast_ne_top _)]
 
 /-- Either success probability is at most the other plus `1 / n`, where `n` counts the scalars. -/
-theorem prEvent_dlogExperiment_le_add_inv_card (g : G)
+private theorem prEvent_dlogExperiment_bounds (g : G)
     (adversary : DiffieHellman.DLogAdversary F G) :
     let all := Pr{let b ← DiffieHellman.dlogExperiment g adversary}[b = true]
     let nonzero := Pr{let b ← dlogNonzeroExperiment g adversary}[b = true]
@@ -125,6 +125,20 @@ theorem prEvent_dlogExperiment_le_add_inv_card (g : G)
       _ = nonzeroWeight * pNonzero + zeroWeight * pNonzero := by rw [add_mul, add_comm]
       _ ≤ (zeroWeight * pZero + nonzeroWeight * pNonzero) + zeroWeight :=
         add_le_add le_add_self (by simpa using mul_le_mul_right hnonzero zeroWeight)
+
+/-- The success over all scalars is at most the success over nonzero scalars plus `1 / n`. -/
+theorem prEvent_dlogExperiment_le_nonzero_add_inv_card (g : G)
+    (adversary : DiffieHellman.DLogAdversary F G) :
+    Pr{let b ← DiffieHellman.dlogExperiment g adversary}[b = true] ≤
+      Pr{let b ← dlogNonzeroExperiment g adversary}[b = true] + (FinEnum.card F : ℝ≥0∞)⁻¹ :=
+  (prEvent_dlogExperiment_bounds g adversary).1
+
+/-- The success over nonzero scalars is at most the success over all scalars plus `1 / n`. -/
+theorem prEvent_dlogNonzeroExperiment_le_add_inv_card (g : G)
+    (adversary : DiffieHellman.DLogAdversary F G) :
+    Pr{let b ← dlogNonzeroExperiment g adversary}[b = true] ≤
+      Pr{let b ← DiffieHellman.dlogExperiment g adversary}[b = true] + (FinEnum.card F : ℝ≥0∞)⁻¹ :=
+  (prEvent_dlogExperiment_bounds g adversary).2
 
 end DLogSampling
 
@@ -555,6 +569,7 @@ theorem prEvent_inverse_le_dlog_nonzero {scheme : Scheme F G A M} {inImage : A �
         b = true] +
         (FinEnum.card F : ℝ≥0∞)⁻¹ :=
   (prEvent_inverse_le_dlog hImage hg h2 hsemi hneg adversary).trans
-    (prEvent_dlogExperiment_le_add_inv_card scheme.g (inverseSolver scheme inImage adversary)).1
+    (prEvent_dlogExperiment_le_nonzero_add_inv_card scheme.g
+      (inverseSolver scheme inImage adversary))
 
 end EthLib.Cryptography.Secp256k1.Security
