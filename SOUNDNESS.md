@@ -2065,9 +2065,9 @@ It needs the output to hold at most 24576 bytes (EIP-170), and from London not t
 `Logic.depositCode_of_outOfGas` proves that an output too long or too dear fails the same way, out of gas.
 These rules hold beyond one deposit, at each fork where they apply.
 A call or a creation writes only code that meets the code-size cap of its fork and, from London, the `0xEF` rule (`keepsCodeRules_processMessage`, `Proofs/Evm/Call/CodeRules.lean`).
-From Hegotá it may also write an indicator of EIP-7851, which SETSELFDELEGATE stores under its hash (`MessageCodeRules`).
+From Hegotá it may also write an indicator of EIP-7851 of a nonzero delegate, which SETSELFDELEGATE stores under its hash (`MessageCodeRules`); for the zero address it writes nothing.
 A transaction whose type exists at its fork writes only such code, or from Pectra a delegation indicator (`codeRules_processTransaction`, `Proofs/Transactions/CodeRules.lean`).
-That indicator is one of EIP-7702, or from Hegotá one of EIP-7851 (`TxCodeRules`).
+That indicator is one of EIP-7702, or from Hegotá one of EIP-7851, and never delegates to the zero address, since an authorization to it clears the code (`TxCodeRules`).
 So each account whose code a valid block changes gets code that meets these rules, or from Pectra a delegation indicator (`stateTransition_codeRules`, `Proofs/Blocks/CodeRules.lean`).
 That covers the frame transactions of EIP-8141, whose frames write code only through their calls.
 From Hegotá, SETSELFDELEGATE of EIP-7851 stores an indicator under its hash and records that hash as pending, and the end of the top-level frame gives it to the account.
@@ -2076,7 +2076,11 @@ So every code hash that an account takes is written, empty or its own from befor
 SETSELFDELEGATE keeps every such account (`ecdsaDisabled_setselfdelegateStep`), and an authorization that such an account signs is skipped (`authorityAccepts_of_ecdsaDisabled`).
 The write of the pending code hashes keeps it too (`ecdsaDisabled_writePendingCode`), when each code stored under the hash of an indicator is an indicator (`IndicatorsStored`).
 That assumption fails only for an explicit collision of Keccak-256 with an indicator.
-The statement over a whole transaction or block is not proved yet.
+From Cancun, a transaction, a frame transaction and a block keep each account that holds an indicator (`processTransaction_holdsIndicator`, `processFrameTransaction_holdsIndicator`, `stateTransition_holdsIndicator`, in `Proofs/Transactions/IndicatorsKept.lean` and `Proofs/Blocks/IndicatorsKept.lean`).
+So a key that EIP-7851 disabled before a block stays disabled after it (`stateTransition_ecdsaDisabled`).
+These theorems assume `IndicatorsStored` before each transaction, and the last one after the block too.
+They also assume that no authorization of EIP-7702 stores its code under the hash of an indicator (`AuthorizationsApart`).
+Each of these fails only for an explicit collision of Keccak-256 with an indicator.
 An account changes its code when it is new or when its code hash changes; a code that the state held before the block, such as one of the genesis, is out of scope.
 `Logic.processCreateMessage_eq_ok` proves that a creation with no value and no precompile ends as its init code ends, then deposits.
 `Logic.meets_of_spec_create` proves that the runner of the interpreter meets `CreatesAs` for a specification of the init code.
@@ -2529,7 +2533,8 @@ So a code with the Keccak-256 hash of that code, stored by the run, would change
 Each theorem assumes that the runs it covers output and set no such code.
 A code that a run stores is the output of a frame of a creation, or the delegation code of an authorization.
 `NoCollision` says that no frame that the run reaches outputs a code other than that code with its hash (`Collides`).
-From Hegotá it also says that no indicator of EIP-7851 collides with that code (`FrameApart`), since SETSELFDELEGATE stores such an indicator under its hash.
+From Hegotá the theorems also assume that no indicator of EIP-7851 collides with that code (`IndicatorsApartFrom`), since SETSELFDELEGATE stores such an indicator under its hash.
+It does not depend on the run, so it is a hypothesis of its own, beside `NoCollision`, which reads the output of each frame (`FrameApart`).
 `CallApart`, `TransactionApart`, `SystemCallApart`, `BodyApart` and `BlockApart` add that no authorization sets such a code, for a transaction, a system call, a block and a block on a chain.
 For a block that passes its transition, each of these hypotheses names the runs that it performs, from the states where it performs them, and the authorizations that its transactions list.
 For a frame transaction of EIP-8141, `FrameCallApart` and `FrameTransactionApart` read the call of each frame that the frame loop reaches, as the frame would send it, from the loop state where it is reached; `BodyApart` holds them for each frame transaction of the body.

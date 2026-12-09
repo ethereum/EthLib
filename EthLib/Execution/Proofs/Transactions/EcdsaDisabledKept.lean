@@ -21,7 +21,7 @@ The write needs each code stored under the hash of an indicator to be an indicat
 
 That fails only for an explicit collision of Keccak-256.
 
-The statement over a whole transaction or block is not proved yet.
+A transaction and a block keep each account that holds an indicator, in their own files.
 
 [eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#specification
 -/
@@ -44,7 +44,7 @@ def EcdsaDisabled (tx : TransactionState) (address : Address) : Prop :=
 
 /-- Each code stored under the hash of an indicator of EIP-7851 is such an indicator.
 
-It is an invariant of the state, which no theorem here carries along a whole run.
+The statements over a transaction and a block assume it before each transaction.
 
 It fails only for an explicit collision of Keccak-256 with an indicator.
 
