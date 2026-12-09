@@ -451,10 +451,9 @@ private theorem readsAttestation_firstSeat {config : Config} {store : Store pres
     computeSigningRoot_total indexed.data (SszType.AlwaysSized.sized _) domain
   have sortedOne : sortedSet [v] = [v] := by
     simp [sortedSet, keepNew]
-  have notGloas' : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt notGloas
-  simp [isValidIndexedAttestation, bls, single, sortedOne, notGloas', getValidator, found,
-    getDomain, domainOk, rootOk, liftAccessor, liftSsz, SignatureChecks.acceptAll, bind,
-    Except.bind, pure, Except.pure, Except.mapError]
+  simp [isValidIndexedAttestation, bls, single, sortedOne, getValidator, found, getDomain,
+    domainOk, rootOk, liftAccessor, liftSsz, SignatureChecks.acceptAll, bind, Except.bind, pure,
+    Except.pure, Except.mapError]
 
 /-- The events of a witness: wait for a time, tick, send, then let time go on. -/
 def tickSendEvents {ν μ σ : Type*} (tickTime : ℕ) (v : ν) (ticked : σ) (m : μ) :
@@ -593,8 +592,8 @@ theorem exists_votes_execution {anchorState : BeaconState preset fork}
   -- The attestation sets the bit of the first seat of the committee.
   let attestation : Attestation preset fork :=
     { aggregationBits :=
-        ⟨Array.ofFn fun seat : Fin committee.size => decide (seat.val = 0),
-          fun _ => by simpa using small⟩
+        .ofBitlist ⟨Array.ofFn fun seat : Fin committee.size => decide (seat.val = 0),
+          by simpa using small⟩
       data, signature := fun _ => default
       committeeBits := fun electra => absurd electra (Nat.not_le_of_lt before) }
   obtain ⟨indexed, reads, single⟩ : ∃ indexed,

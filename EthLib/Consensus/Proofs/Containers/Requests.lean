@@ -168,7 +168,7 @@ theorem ExecutionRequests.size_pos_of_mem_typedLists {preset : Preset} {fork : F
     (bytes : list.bytes = .ok data) : 0 < data.size := by
   unfold ExecutionRequests.typedLists at mem
   have forkList := @Serialization.Ssz.forkList_size_eq_zero_iff
-  have progressive := @Serialization.Ssz.progressiveList_size_eq_zero_iff
+  have progressive := @Serialization.Ssz.limitedProgressiveList_size_eq_zero_iff
   split at mem <;> split at mem <;> split at mem <;>
     simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at mem
   -- Each list is a list of SSZ, whose bytes are empty exactly when it has no request.

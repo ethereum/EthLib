@@ -521,16 +521,16 @@ theorem registryLifecycle_processAttestation {attestation : Attestation preset f
     RegistryLifecycle state after := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at computed
-    obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes computed
-    have last : RegistryLifecycle raised after := by
-      rw [written]
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+    have last : RegistryLifecycle run.raised run.result := by
+      rw [run.result_writes]
       exact .of_data rfl
     have flagged : ∀ (current : Bool) (participation : EpochParticipation preset fork),
         RegistryLifecycle state (setEpochParticipation state current participation) := by
       intro current participation
       unfold setEpochParticipation
       split <;> exact .of_data rfl
-    exact (flagged _ _).trans ((RegistryLifecycle.increaseBalance raisedOk).trans last)
+    exact (flagged _ _).trans ((RegistryLifecycle.increaseBalance run.raisedOk).trans last)
   obtain ⟨_, _, _, _, _, recorded, _⟩ :=
     processAttestation_records (Nat.lt_of_not_le altair) computed
   have kept := recordPendingAttestation_ok recorded
@@ -1010,7 +1010,7 @@ theorem registryLifecycle_processRegistryUpdates
   -- Before Electra the registry is within its limit, far below `2^64`.
   have before : fork < .glamsterdam := Nat.lt_trans (Nat.lt_of_not_le electra) (by decide)
   have small : updated.validators.data.size < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt (updated.validators.bound before) (UInt64.toNat_lt _)
+    Nat.lt_of_le_of_lt (updated.validators.size_le before) (UInt64.toNat_lt _)
   refine (RegistryLifecycle.foldlM (fun _ _ _ ok => registryLifecycle_updateRegistryEntry ok)
     updatedOk).trans (foldActivateValidator_of_unassigned RegistryLifecycle RegistryLifecycle.refl
       (fun one two => one.trans two)
@@ -1701,15 +1701,17 @@ private theorem newUnassigned_processBlock {block : BeaconBlock preset fork}
     {engine : ExecutionEngine preset fork} (early : fork < .glamsterdam)
     (computed : processBlock config checks engine state block = .ok after) :
     UnassignedFrom state.validators.data.size after := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  have kept : UnassignedFrom state.validators.data.size last := by
-    rw [← congrArg (·.data.size) (started.validators_eq early)]
-    exact processOperations_new_validator_epochs_unassigned operated
-  split at synced
-  · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-    exact UnassignedKept.of_data (same := rfl) _ kept
-  · cases synced
-    exact kept
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  have kept : UnassignedFrom state.validators.data.size run.operated := by
+    rw [← congrArg (·.data.size) ((OperationsInput.of_run run.input).validators_eq early)]
+    exact processOperations_new_validator_epochs_unassigned run.operatedOk
+  -- From Altair the sync aggregate follows, and it keeps the registry.
+  exact run.syncedStep_of
+    (fun a b => UnassignedFrom state.validators.data.size a →
+      UnassignedFrom state.validators.data.size b) (fun _ => id)
+    (fun _ synced => by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+      exact UnassignedKept.of_data (same := rfl) _) kept
 
 /-- At every fork before PQ, a slot step leaves the validators it appends with no assigned epoch.
 

@@ -886,7 +886,7 @@ theorem attestationRewards_ideal_of_lt_altair {config : Config} (before : fork <
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
   -- Before Gloas the type of the registry keeps it within its limit.
   have within : state.RegistryWithinLimit :=
-    state.validators.bound (Nat.lt_trans before (by decide))
+    state.validators.size_le (Nat.lt_trans before (by decide))
   have answered' := answered
   simp only [attestationRewards, notAltair, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
     Except.ok.injEq] at answered'
@@ -1804,9 +1804,8 @@ theorem processBlock_stateBeforeOperations {config : Config} {checks : Signature
       (if altair : .altair ≤ fork ∧ fork < .pq then
           processSyncAggregate config checks operated altair (block.body.syncAggregate altair)
         else pure operated) = .ok after := by
-  obtain ⟨start, operated, started, operatedOk, -, synced⟩ :=
-    processBlock_operationsInput applied
-  exact ⟨start, operated, stateBeforeOperations_ok_iff.mpr started, operatedOk, synced⟩
+  obtain ⟨run, rfl⟩ := processBlock_ok applied
+  exact ⟨_, _, stateBeforeOperations_eq_result run.input, run.operatedOk, run.syncAggregate_ok⟩
 
 /-- The steps that the block rewards run, named, with the parts they give. -/
 private theorem blockRewards_ok {config : Config} {checks : SignatureChecks}

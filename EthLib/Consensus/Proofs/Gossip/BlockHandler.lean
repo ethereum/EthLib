@@ -50,52 +50,6 @@ theorem processBlock_of_onBlock {after : Store preset fork}
   obtain ⟨run, -⟩ := stateTransition_steps transition
   exact ⟨pre, run.advanced, _, found, run.advancedOk, run.advanced_slot, run.block.processedOk⟩
 
-/-- From Gloas, a new block that the block handler accepts passes the operation checks of the topic.
-
-So the topic rejects a new block for too many operations or a deposit only if the handler fails. -/
-theorem checkBlockBodyLimits_of_onBlock (gloas : .glamsterdam ≤ fork) {after : Store preset fork}
-    (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
-    (new : ¬ store.blocks.contains blockRoot)
-    (added : store.onBlock config checks sources signed = .ok after) :
-    checkBlockBodyLimits gloas signed.message.body = .accept := by
-  obtain ⟨_, _, _, -, -, -, computed⟩ := processBlock_of_onBlock root new added
-  obtain ⟨_, _, operatedOk⟩ := processBlock_operations gloas computed
-  -- From Gloas the operations step checks each count, and before Heze the absence of deposits.
-  obtain ⟨run, -⟩ := processOperations_steps_of_gloas gloas operatedOk
-  have proposers := run.proposerSlashingsBounded
-  have attesters := run.attesterSlashingsBounded
-  have attestations := run.attestationsBounded
-  have exits := run.voluntaryExitsBounded
-  have changes := run.blsToExecutionChangesBounded
-  have payloads := run.payloadAttestationsBounded
-  unfold checkBlockBodyLimits
-  simp only [andThen_eq_accept, rejectUnless_eq_accept, decide_eq_true_eq]
-  -- Each limit of the topic is the limit of the handler, so `omega` closes each count.
-  refine ⟨by omega, by omega, by omega, ?_, by omega, by omega, by omega⟩
-  -- From Heze the deposit check accepts, and before Heze the block holds no deposit.
-  split
-  · rfl
-  · simp [run.noDeposit]
-
-/-- From Gloas, a new block that the block handler accepts passes the request checks of the topic.
-
-They check the lists of requests that the block carries for its parent payload. -/
-theorem checkExecutionRequestsLimits_of_onBlock (gloas : .glamsterdam ≤ fork)
-    {after : Store preset fork} (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
-    (new : ¬ store.blocks.contains blockRoot)
-    (added : store.onBlock config checks sources signed = .ok after) :
-    checkExecutionRequestsLimits gloas (signed.message.body.parentExecutionRequests gloas) =
-      .accept := by
-  obtain ⟨_, _, _, -, -, -, computed⟩ := processBlock_of_onBlock root new added
-  obtain ⟨_, _, _, _, _, parentOk, -⟩ := processBlock_steps gloas computed
-  -- On a full parent the handler checks the counts of the requests.
-  --
-  -- An empty parent takes no request.
-  obtain ⟨withdrawals, consolidations, builderDeposits, exits, registrations⟩ :=
-    processParentExecutionPayload_counts parentOk
-  exact checkExecutionRequestsLimits_eq_accept.mpr
-    ⟨withdrawals, consolidations, builderDeposits, exits, registrations⟩
-
 /-- From Gloas, a new block that the block handler accepts passes the blob check of the topic.
 
 Its bid commits to at most the blobs per block that the epoch of the block allows. -/
@@ -465,20 +419,18 @@ theorem validateGloasBeaconBlock_reject_of_onBlock (gloas : .glamsterdam ≤ for
     cases found : getBeaconProposerIndex advanced <;>
       simp only [found, Except.ok.injEq, reduceCtorEq] at proposerOf ⊢
     exact proposerOf
-  have bodyLimits := checkBlockBodyLimits_of_onBlock gloas root new added
-  have requestLimits := checkExecutionRequestsLimits_of_onBlock gloas root new added
   have blobs := blobKzgCommitments_size_le_of_onBlock gloas root new added
   have bidParent := bidParentRoot_of_onBlock gloas root new added
   unfold validateGloasBeaconBlock at rejected
   rcases parentFound : store.blocks[signed.message.parentRoot]? with _ | parent
-  · simp only [parentFound, bodyLimits, requestLimits, bind, Except.bind, pure, Except.pure,
-      ignoreUnless_andThenM, ValidationResult.accept_andThenM] at rejected
+  · simp only [parentFound, bind, Except.bind, pure, Except.pure,
+      ignoreUnless_andThenM] at rejected
     repeat' split at rejected
     all_goals simp at rejected
   have parentSlot := parentSlot_of_onBlock linked root new added parentFound
   have bidHash := bidParentHash_of_onBlock gloas bids root new added parentFound parentKnown slots
-  simp only [start, parentKnown, parentFound, checkpoint, slots, proposerOk, bodyLimits,
-    requestLimits, blobs, bidParent, parentSlot, decide_true, beq_self_eq_true, ite_true,
+  simp only [start, parentKnown, parentFound, checkpoint, slots, proposerOk, blobs, bidParent,
+    parentSlot, decide_true, beq_self_eq_true, ite_true,
     rejectUnless, bind, Except.bind, Except.mapError, pure, Except.pure, ignoreUnless_andThenM,
     ValidationResult.accept_andThenM] at rejected
   have onHead : (Store.parentPayloadStatus signed.message parent == .full ||

@@ -338,15 +338,16 @@ theorem Step.slashed_activated {a b : ForkedBeaconState preset} (step : Step con
       obtain ⟨blockRun, done⟩ := applySignedBlock_steps ok
       have blockOk : processBlock config checks engine s signed.message = .ok t :=
         done ▸ blockRun.processedOk
-      obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput blockOk
-      have same : last.validators.data = t.validators.data := by
-        split at synced
-        · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-          rfl
-        · cases synced
-          rfl
-      have size := congrArg (·.data.size) (OperationsInput.validators_eq early started)
-      exact absurd (processOperations_new_validator_epochs_unassigned operated i w
+      obtain ⟨run, processed⟩ := processBlock_ok blockOk
+      have same : run.operated.validators.data = t.validators.data := by
+        rw [processed]
+        exact run.syncedStep_of (fun a b => a.validators.data = b.validators.data) (fun _ => rfl)
+          fun _ synced => by
+            obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+            rfl
+      have size :=
+        congrArg (·.data.size) (OperationsInput.validators_eq early (.of_run run.input))
+      exact absurd (processOperations_new_validator_epochs_unassigned run.operatedOk i w
         (by simp only at size outside ⊢; omega) (by rw [same]; exact later)).2 assigned
     | some v =>
       have unslashed : v.slashed = false := by simpa [found] using before

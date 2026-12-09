@@ -447,13 +447,11 @@ theorem Valid.logsBloom_eq {v : ChainView} {checkSeal : Bool} (hv : v.Valid chec
     (hi : i + 1 < v.canonical.length) :
     logsBloom v.canonical[i + 1].logs = v.canonical[i + 1].block.header.bloom := by
   obtain ⟨hst, result, hbody, -, hlog, -⟩ := hv.follows i hi
-  obtain ⟨-, -, hashes, output, roots, hh, hout, hroots, hchecks, -⟩ :=
-    stateTransition_eq_ok hst
-  obtain ⟨hashes', hh', hout', -⟩ := runBody_eq_ok.mp hbody
-  obtain rfl : hashes = hashes' := Except.ok.inj (hh.symm.trans hh')
-  obtain rfl : output = result.output := Except.ok.inj (hout.symm.trans hout')
+  obtain ⟨run, -⟩ := stateTransition_steps hst
+  -- The transition and the record ran the same body.
+  obtain rfl : run.body = result := Except.ok.inj (run.bodyOk.symm.trans hbody)
   rw [← hlog]
-  exact (of_outputChecks hchecks).2.2
+  exact (of_outputChecks run.outputChecksOk).2.2
 
 /-- In a valid view, take a canonical block after the lowest, and a filter.
 

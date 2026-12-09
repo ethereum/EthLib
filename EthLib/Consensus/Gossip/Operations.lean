@@ -91,9 +91,9 @@ def isSlashableIndex (state : BeaconState preset fork) (index : ValidatorIndex) 
 
 The topic runs them from PQ.
 
-They reject an attestation with no index, too many indices, or indices not sorted and unique.
+They reject an attestation with no index, or indices not sorted and unique.
 
-From Gloas the list type carries no limit, so the bound on the count stands for that limit.
+The list type bounds the count of indices, so decoding has checked it.
 
 Each reason names the attestation by its position. -/
 def checkAttestingIndices (number : Nat) (attestation : IndexedAttestation preset fork) :
@@ -102,9 +102,6 @@ def checkAttestingIndices (number : Nat) (attestation : IndexedAttestation prese
   -- REJECT unless the attestation has at least one index.
   (rejectUnless (!indices.isEmpty) s!"indexed attestation {number} has no indices").andThen
     fun _ =>
-  -- REJECT unless it has no more indices than one slot can hold.
-  (rejectUnless (decide (indices.length ≤ maxAttesters preset fork))
-    s!"indexed attestation {number} has too many indices").andThen fun _ =>
   -- REJECT unless its indices are sorted, each once.
   rejectUnless (indices == sortedSet indices)
     s!"indexed attestation {number} indices are not sorted and unique"

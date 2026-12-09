@@ -266,19 +266,20 @@ theorem applyBody_hasCodes {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     (available : HasCodes (.ofBlock start)) (h : applyBody config env block start = .ok output) :
     HasCodes (.ofBlock output.block) := by
-  obtain ⟨_, body, txs, withdrawn, requested, hdao, hsys, htxs, hWithdrawn, hStays, hreq, hrew,
-    -⟩ := applyBody_eq_ok h
+  obtain ⟨run, rfl⟩ := applyBody_steps h
   have codesTxs := applyTransactions_hasCodes
-    (startSystemCalls_hasCodes (daoTransfer_hasCodes available hdao) hsys) htxs
-  have codesWithdrawn : HasCodes (.ofBlock withdrawn.block) := by
+    (startSystemCalls_hasCodes (daoTransfer_hasCodes available run.transferredOk) run.startedOk)
+    run.txsOk
+  have codesWithdrawn : HasCodes (.ofBlock run.withdrawn.block) := by
     by_cases hShapella : .shapella ≤ fork
-    · obtain ⟨_, htx, hj⟩ := hWithdrawn hShapella
+    · obtain ⟨_, htx, hj⟩ := run.withdrawnOk hShapella
       exact BodyState.hasCodes_join hj (foldlM_ok_invariant HasCodes
         (fun _ _ _ fit step => Transactions.hasCodes_createEther step fit) codesTxs htx)
-    · rw [hStays hShapella]
+    · rw [run.withdrawnBefore hShapella]
       exact codesTxs
   exact onBlock_hasCodes (fun _ hp => payRewards_hasCodes
-    (blockRequests_hasCodes (result := (requested, _)) codesWithdrawn hreq) hp) hrew
+    (blockRequests_hasCodes (result := (run.requested, _)) codesWithdrawn run.requestedOk) hp)
+    run.rewardedOk
 
 /-! ## Failures with no missing code -/
 
@@ -412,14 +413,16 @@ The state before the block must hold every code. -/
 theorem stateTransition_hasCodes {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State} (available : chain.state.HasCodes)
     (h : stateTransition chain block checkSeal = .ok post) : post.HasCodes := by
-  obtain ⟨-, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
-  have codes := applyBody_hasCodes ((State.State.hasCodes_ofState_iff _).mpr available)
-    hbody
+  obtain ⟨run, rfl⟩ := stateTransition_steps h
+  obtain ⟨_, -, hbody, -⟩ := runBody_eq_ok.mp run.bodyOk
+  -- The state after the block is the state that the output of its body gives.
+  dsimp only [StateTransitionRun.result, BodyResult.post]
+  have codes := applyBody_hasCodes ((State.State.hasCodes_ofState_iff _).mpr available) hbody
   intro address account hacc
   obtain ⟨code, hcode⟩ := codes address
   rw [State.BlockState.getAccountOptional_applyChanges] at hacc
   rw [State.BlockState.getCode_applyChanges]
-  have : (TransactionState.ofBlock output.block).getAccount address = account := by
+  have : (TransactionState.ofBlock run.body.output.block).getAccount address = account := by
     simp [TransactionState.getAccount, hacc]
   rw [this] at hcode
   exact ⟨code, hcode⟩

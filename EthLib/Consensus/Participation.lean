@@ -69,27 +69,28 @@ def getIndexForNewValidator (state : BeaconState preset fork) :
 When the index is the size of the list, the entry is added at its end.
 
 An index past the size is an error, and so is an append to a full list. -/
-def setOrAppendList {switch : Base.Fork} {α : Type} {limit : Nat}
-    (list : ForkList switch fork α limit) (index : UInt64) (value : α) :
-    Except AccessorError (ForkList switch fork α limit) :=
+def setOrAppendList {switch : Base.Fork} {α : Type} {limit : Nat} {progressive : Option Nat}
+    (list : ForkList switch fork α limit progressive) (index : UInt64) (value : α) :
+    Except AccessorError (ForkList switch fork α limit progressive) :=
   -- An index equal to the length appends.
   if index.toNat = list.data.size then appendWithinLimit list value
   -- An index below it replaces the entry.
   else if inside : index.toNat < list.data.size then
-    .ok ⟨list.data.set index.toNat value inside, fun before => by simpa using list.bound before⟩
+    .ok ⟨list.data.set index.toNat value inside, by simpa using list.bound⟩
   else .error (.indexOutOfRange index)
 
 /-- From Altair: a rooted list with the entry at an index set, or added at its end.
 
 The rules and the errors are those of a plain list, and the tree is rehashed along one path. -/
 def setOrAppendRooted {switch : Base.Fork} {α : Type} {codec : SszType α} {limit : Nat}
-    (list : RootedForkList switch fork α limit) (index : UInt64) (value : α) :
-    Except AccessorError (RootedForkList switch fork α limit) :=
-  -- An index equal to the length appends, within the limit of the list.
+    {progressive : Option Nat} (list : RootedForkList switch fork α limit progressive)
+    (index : UInt64) (value : α) :
+    Except AccessorError (RootedForkList switch fork α limit progressive) :=
+  -- An index equal to the length appends, within the limit of the list at the fork.
   if index.toNat = list.data.size then
-    if fits : fork < switch → list.data.size + 1 ≤ limit then
-      .ok (list.push value fun before => fits before)
-    else .error (.listFull limit)
+    if fits : withinBound (forkLimit switch fork limit progressive) (list.data.size + 1) then
+      .ok (list.push value fits)
+    else .error (.listFull ((forkLimit switch fork limit progressive).getD 0))
   -- An index below it replaces the entry.
   else if inside : index.toNat < list.data.size then .ok (list.set index.toNat value inside)
   else .error (.indexOutOfRange index)

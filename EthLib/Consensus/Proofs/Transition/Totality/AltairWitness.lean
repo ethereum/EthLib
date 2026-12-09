@@ -65,22 +65,26 @@ def altairWitnessState : BeaconState Preset.mainnet .altair where
   -- The deposit index is past that one deposit.
   eth1DepositIndex := fun _ => 1
   -- The registry holds the one validator of the witness.
-  validators := .ofData #[witnessValidator] fun _ => by decide
+  validators := .ofData #[witnessValidator]
+    (Serialization.Ssz.withinBound_forkLimit_none fun _ => by decide)
   -- The validator holds `10^5` ETH.
-  balances := ⟨#[10 ^ 14], fun _ => by decide⟩
+  balances := ⟨#[10 ^ 14], Serialization.Ssz.withinBound_forkLimit_none fun _ => by decide⟩
   randaoMixes := .ofVector (Vector.replicate _ (Vector.replicate 32 0))
   slashings := .ofVector (Vector.replicate _ 0)
   previousEpochAttestations := fun before => absurd before (by decide)
   currentEpochAttestations := fun before => absurd before (by decide)
   -- No one has voted.
-  previousEpochParticipation := fun _ => ⟨#[0], fun _ => by decide⟩
-  currentEpochParticipation := fun _ => ⟨#[0], fun _ => by decide⟩
+  previousEpochParticipation := fun _ => ⟨#[0],
+    Serialization.Ssz.withinBound_forkLimit_none fun _ => by decide⟩
+  currentEpochParticipation := fun _ => ⟨#[0],
+    Serialization.Ssz.withinBound_forkLimit_none fun _ => by decide⟩
   justificationBits := ⟨Vector.replicate _ false⟩
   -- Every checkpoint is at genesis, so the chain is in the leak.
   previousJustifiedCheckpoint := ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩
   currentJustifiedCheckpoint := ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩
   finalizedCheckpoint := ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩
-  inactivityScores := fun _ => ⟨#[0], fun _ => by decide⟩
+  inactivityScores := fun _ => ⟨#[0],
+    Serialization.Ssz.withinBound_forkLimit_none fun _ => by decide⟩
   -- Both sync committees hold its key at every seat.
   currentSyncCommittee := fun _ => .of witnessCommittee
   nextSyncCommittee := fun _ => .of witnessCommittee

@@ -71,13 +71,14 @@ So a pool never refuses what the next block could include. -/
 theorem admitToPool_of_checkInclusion {env : Evm.BlockEnvironment fork} {used : BlockGas}
     {included : Included} (h : checkInclusion chainId env used state tx = .ok included) :
     admitToPool fork chainId state tx = .ok included.sender := by
-  obtain ⟨hChain, hSender, hValid, -, -, -, -, -, hContents, -, -, hNonce, hBalance, -⟩ :=
-    checkInclusion_eq_ok_iff.mp h
+  obtain ⟨run, rfl⟩ := checkInclusion_steps h
   -- The transaction alone passes, with the sender and the intrinsic gas of the block's check.
-  have alone : checkTransaction fork chainId tx = .ok (included.sender, included.intrinsicGas) := by
-    simp [checkTransaction, hChain, hSender, hValid, hContents, bind, Except.bind, pure,
-      Except.pure]
-  exact admitToPool_eq_ok_iff.mpr ⟨_, alone, by omega, hBalance⟩
+  have alone : checkTransaction fork chainId tx = .ok (run.sender, run.intrinsicGas) := by
+    simp [checkTransaction, run.chainOk, run.senderOk, run.intrinsicGasOk, run.contentsOk, bind,
+      Except.bind, pure, Except.pure]
+  -- The result holds the sender of the run.
+  dsimp only [CheckInclusionRun.result]
+  exact admitToPool_eq_ok_iff.mpr ⟨_, alone, by have := run.nonceOk; omega, run.balanceOk⟩
 
 /-- A transaction that the pool keeps, with a nonce ahead of its sender's, enters no block yet.
 
@@ -92,7 +93,10 @@ theorem admitToPool_future_nonce {sender : Address}
   have same := admitToPool_of_checkInclusion hIncluded
   rw [h] at same
   cases same
-  have hNonce := (checkInclusion_ok hIncluded).2.2.2.2.2.2.2.2.1
+  obtain ⟨run, rfl⟩ := checkInclusion_steps hIncluded
+  have hNonce := run.nonceOk
+  -- The result holds the sender of the run.
+  dsimp only [CheckInclusionRun.result] at ahead
   omega
 
 /-- A node disconnects a peer only for a transaction of a type that no fork defines. -/

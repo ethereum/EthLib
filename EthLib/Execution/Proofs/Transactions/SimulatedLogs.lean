@@ -40,9 +40,9 @@ private theorem logs_prepareFirstFrame {chainId : Nat} {message : Message fork}
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     exact ⟨rfl, rfl⟩
   | some _ =>
-    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h <;>
-    exact ⟨rfl, rfl⟩
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    -- With or without a delegate, the frame keeps both lists of logs.
+    exact run.result_of (fun _ => ⟨rfl, rfl⟩) fun _ _ _ => ⟨rfl, rfl⟩
 
 /-- The first frame of a transaction keeps the simulated logs of the substate it is given.
 

@@ -29,7 +29,7 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 /-- Before Gloas, the registry holds fewer than 2^64 validators. -/
 theorem BeaconState.validators_size_lt_of_lt_glamsterdam (before : fork < .glamsterdam)
     (state : BeaconState preset fork) : state.validators.data.size < 2 ^ 64 :=
-  Nat.lt_of_le_of_lt (state.validators.bound before) (UInt64.toNat_lt _)
+  Nat.lt_of_le_of_lt (state.validators.size_le before) (UInt64.toNat_lt _)
 
 /-- Two states agree on which positions of the registry are active, in each epoch up to a bound.
 
@@ -819,7 +819,6 @@ theorem processBlock_pendingSplit (before : fork < .altair) {block : BeaconBlock
       block.body.attestations.data.toList.foldlM
         (processAttestation config checks · state.latestBlockHeader.slot ·) first = .ok last ∧
       PendingFrame last after := by
-  have notAltair : ¬Fork.altair ≤ fork := Nat.not_le_of_lt before
   have notCapella : ¬Fork.shapella ≤ fork :=
     Nat.not_le_of_lt (Nat.lt_trans before (by decide : Fork.altair < Fork.shapella))
   have notElectra : ¬Fork.pectra ≤ fork :=
@@ -827,16 +826,16 @@ theorem processBlock_pendingSplit (before : fork < .altair) {block : BeaconBlock
   have notGloas : ¬Fork.glamsterdam ≤ fork :=
     Nat.not_le_of_lt (Nat.lt_trans before (by decide : Fork.altair < Fork.glamsterdam))
   have early : fork < .hegota := Nat.lt_trans before (by decide)
-  obtain ⟨_, _, started, operationsOk, -, synced⟩ := processBlock_operationsInput computed
-  simp only [notAltair, false_and, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at synced
-  subst synced
-  obtain ⟨run, rfl⟩ := started.exists_run
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  -- Before Altair no sync aggregate runs, so the block ends with the operations.
+  rw [run.result_of_lt_altair before]
+  have operationsOk := run.operatedOk
   -- Before Altair no parent payload and no execution part run.
-  have headerOk := run.headedOk
-  rw [run.parentedBefore (Nat.lt_trans before (by decide))] at headerOk
-  have randaoOk := run.revealedOk
-  rw [run.executedBefore (Nat.lt_trans before (by decide))] at randaoOk
-  have eth1Ok := run.votedOk early
+  have headerOk := run.input.headedOk
+  rw [run.input.parentedBefore (Nat.lt_trans before (by decide))] at headerOk
+  have randaoOk := run.input.revealedOk
+  rw [run.input.executedBefore (Nat.lt_trans before (by decide))] at randaoOk
+  have eth1Ok := run.input.votedOk early
   unfold processOperations at operationsOk
   simp only [notGloas, notElectra, ↓reduceDIte, bind_ok_iff, ensure_ok_iff,
     ← Array.foldlM_toList] at operationsOk
@@ -850,7 +849,7 @@ theorem processBlock_pendingSplit (before : fork < .altair) {block : BeaconBlock
   subst changesOk requestsOk
   have proposers := foldlM_ok_rel PendingFrame PendingFrame.refl PendingFrame.trans
     (fun _ _ _ ok => pendingFrame_processProposerSlashing ok) proposersOk
-  have attesters := foldlM_ok_invariant (PendingFrame run.result)
+  have attesters := foldlM_ok_invariant (PendingFrame run.input.result)
     (fun _ _ _ holds ok => holds.trans (pendingFrame_processAttesterSlashing ok)) proposers
     attestersOk
   have deposits := foldlM_ok_rel PendingFrame PendingFrame.refl PendingFrame.trans
@@ -867,11 +866,11 @@ theorem processAttestation_registry {parentSlot : Slot} {attestation : Attestati
     after.validators = state.validators ∧ after.randaoMixes = state.randaoMixes := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at computed
-    obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes computed
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
     -- The flags and the proposer reward leave the registry alone, and so does a payment.
-    obtain ⟨_, set⟩ := increaseBalance_ok raisedOk
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    rw [written]
+    obtain ⟨_, set⟩ := increaseBalance_ok run.raisedOk
+    obtain ⟨_, raised⟩ := setBalance_ok set
+    rw [run.result_writes, raised]
     unfold setEpochParticipation
     split <;> exact ⟨rfl, rfl⟩
   · obtain ⟨_, -, -, -, -, recorded, -⟩ :=
@@ -890,9 +889,9 @@ theorem processAttestation_slotEpoch {parentSlot : Slot} {attestation : Attestat
     computeEpochAtSlot preset attestation.data.slot = getPreviousEpoch state ∨
       computeEpochAtSlot preset attestation.data.slot = getCurrentEpoch state := by
   by_cases altair : Fork.altair ≤ fork
-  · rw [processAttestation_of_altair altair, processAttestationAltair_eq_ok_iff] at computed
-    obtain ⟨⟨recent, slotEpoch, -⟩, -⟩ := computed
-    exact slotEpoch ▸ recent
+  · rw [processAttestation_of_altair altair] at computed
+    obtain ⟨run, -⟩ := processAttestationAltair_steps computed
+    exact run.slotEpochOk ▸ run.recentOk
   · obtain ⟨recent, slotEpoch, -⟩ := processAttestation_checks (Nat.lt_of_not_le altair) computed
     exact slotEpoch ▸ recent
 
@@ -987,7 +986,7 @@ private theorem keeps_processRegistryUpdates (before : fork < .pectra)
     activated)
   -- The queue holds only validators whose activation epoch is still the far future.
   have queued := activationEpochAt_of_mem_activationQueue
-    (updated.validators.bound (Nat.lt_trans before (by decide))) (List.mem_of_mem_take member)
+    (updated.validators.size_le (Nat.lt_trans before (by decide))) (List.mem_of_mem_take member)
   simp only [activationEpochAt, found, Except.map] at queued
   exact .inl (Except.ok.inj queued)
 

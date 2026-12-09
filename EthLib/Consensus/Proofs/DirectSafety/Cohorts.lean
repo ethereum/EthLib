@@ -265,20 +265,18 @@ private theorem cohorts_block (early : fork < .pectra) {engine : ExecutionEngine
   have trans {a b c : BeaconState preset fork} (one : CohortsKept a b)
       (two : CohortsKept b c) : CohortsKept a c :=
     one.trans two
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
-  have head : CohortsKept state input :=
-    .of_data (congrArg (·.data) (OperationsInput.validators_eq before started))
+  obtain ⟨run, rfl⟩ := processBlock_ok ok
+  have head : CohortsKept state run.input.result :=
+    .of_data (congrArg (·.data) (OperationsInput.validators_eq before (.of_run run.input)))
   obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of Kept .refl trans (cohorts_deposit early)
       (fun exited => cohorts_exit (processVoluntaryExit_initiates exited))
       cohorts_credentials
-      (fun {_ _ _ electra} _ => absurd electra.1 noElectra) operated
-  have tail : CohortsKept last after := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+      (fun {_ _ _ electra} _ => absurd electra.1 noElectra) run.operatedOk
+  have tail : CohortsKept run.operated run.result :=
+    run.syncedStep_of CohortsKept .refl fun _ synced => by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
       exact .of_data rfl
-    · cases synced
-      exact .refl _
   exact head.trans <|
     (CohortsKept.foldlM (fun _ _ _ ok => cohorts_proposerSlashing ok) proposersOk).trans <|
     (CohortsKept.foldlM (fun _ _ _ ok => cohorts_attesterSlashing ok) slashingsOk).trans <|

@@ -997,7 +997,7 @@ private theorem mid_data {s n : ForkedBeaconState preset}
 /-- Before Gloas each position of the registry fits a 64-bit index. -/
 theorem indexable_of_early {x : ForkedBeaconState preset} (early : x.fork < .glamsterdam) :
     x.state.RegistryIndexable :=
-  BeaconState.RegistryWithinLimit.indexable (x.state.validators.bound early)
+  BeaconState.RegistryWithinLimit.indexable (x.state.validators.size_le early)
 
 /-- A balance ceiling, an envelope or a floor on a key's balance bounds its effective balance.
 

@@ -44,36 +44,30 @@ def SignsAttestationAt (config : Config) (checks : SignatureChecks)
 private theorem sortedSet_singleton (index : ValidatorIndex) : sortedSet [index] = [index] := by
   simp [sortedSet, keepNew]
 
-/-- The indices of an attestation of one validator are well shaped.
-
-From Gloas the limit of attesters must be at least one. -/
+/-- The indices of an attestation of one validator are well shaped. -/
 theorem indicesWellShaped_of_single {attestation : IndexedAttestation preset fork}
-    {index : ValidatorIndex} (single : attestation.attestingIndices.data.toList = [index])
-    (bounded : .glamsterdam ≤ fork → 1 ≤ maxAttesters preset fork) :
+    {index : ValidatorIndex} (single : attestation.attestingIndices.data.toList = [index]) :
     indicesWellShaped attestation = true := by
   simp only [indicesWellShaped, single]
-  exact decide_eq_true ⟨List.cons_ne_nil _ _, List.pairwise_singleton _ _, bounded⟩
+  exact decide_eq_true ⟨List.cons_ne_nil _ _, List.pairwise_singleton _ _⟩
 
 /-- An indexed attestation of one validator, signed by its key, is valid.
-
-From Gloas the limit of attesters must be at least one.
 
 This holds before PQ, while attestations carry a BLS signature. -/
 private theorem isValidIndexedAttestation_single {config : Config} {checks : SignatureChecks}
     {state : BeaconState preset fork} {attestation : IndexedAttestation preset fork}
     {index : ValidatorIndex} {validator : Validator} (before : fork < .pq)
     (single : attestation.attestingIndices.data.toList = [index])
-    (bounded : .glamsterdam ≤ fork → 1 ≤ maxAttesters preset fork)
     (found : getValidator state index = .ok validator)
     (signs : SignsAttestationAt config checks state validator.pubkey attestation.data
       (attestation.signature before)) :
     isValidIndexedAttestation config checks state attestation = .ok true := by
   obtain ⟨domain, root, domained, rooted, verifies⟩ := signs
-  have passes : ¬ ([index] = [] ∨ [index] ≠ sortedSet [index] ∨
-      (.glamsterdam ≤ fork ∧ maxAttesters preset fork < [index].length)) := fun failed => by
-    have shaped := indicesWellShaped_of_single single bounded
-    rw [indicesWellShaped_eq_false_iff.mpr (single ▸ failed)] at shaped
-    exact Bool.false_ne_true shaped
+  have passes : ¬ ([index] = [] ∨ [index] ≠ sortedSet [index]) := by
+    rw [sortedSet_singleton]
+    rintro (empty | unsorted)
+    · exact List.cons_ne_nil _ _ empty
+    · exact unsorted rfl
   simp only [isValidIndexedAttestation, single]
   rw [ite_eq_right passes]
   -- The key of the one index, the domain and the signing root all read as the signature needs.
@@ -161,13 +155,11 @@ theorem processAttesterSlashing_eq_slashValidator_of_single {config : Config}
       slashing.attestation1.data (slashing.attestation1.signature before))
     -- The second signature verifies in the same way, at the target epoch of its own data.
     (signedSecond : SignsAttestationAt config checks state validator.pubkey
-      slashing.attestation2.data (slashing.attestation2.signature before))
-    -- From Gloas, the limit of attesters of an indexed attestation is at least one.
-    (bounded : .glamsterdam ≤ fork → 1 ≤ maxAttesters preset fork) :
+      slashing.attestation2.data (slashing.attestation2.signature before)) :
     processAttesterSlashing config checks state slashing =
       liftAccessor (slashValidator config state index) := by
   exact processAttesterSlashing_eq_slashValidator_of_valid_single first second conflict
-    (isValidIndexedAttestation_single before first bounded found signedFirst)
-    (isValidIndexedAttestation_single before second bounded found signedSecond) found slashable
+    (isValidIndexedAttestation_single before first found signedFirst)
+    (isValidIndexedAttestation_single before second found signedSecond) found slashable
 
 end EthLib.Consensus

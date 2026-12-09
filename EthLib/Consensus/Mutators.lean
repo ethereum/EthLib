@@ -187,14 +187,14 @@ def initiateValidatorExit (config : Config) (state : BeaconState preset fork)
 
 /-- A list of the state with one more element at its end.
 
-Before the fork at which the list loses its limit, an append to a full list is an error. -/
-def appendWithinLimit {switch : Base.Fork} {α : Type} {limit : Nat}
-    (list : ForkList switch fork α limit) (item : α) :
-    Except AccessorError (ForkList switch fork α limit) :=
-  -- Before the fork at which the list loses its limit, the list stays within it.
-  if fits : fork < switch → list.data.size + 1 ≤ limit then
-    .ok ⟨list.data.push item, fun before => by simpa using fits before⟩
-  else .error (.listFull limit)
+An append to a list full at the fork is an error. -/
+def appendWithinLimit {switch : Base.Fork} {α : Type} {limit : Nat} {progressive : Option Nat}
+    (list : ForkList switch fork α limit progressive) (item : α) :
+    Except AccessorError (ForkList switch fork α limit progressive) :=
+  -- The list stays within its limit at the fork, if it has one.
+  if fits : withinBound (forkLimit switch fork limit progressive) (list.data.size + 1) then
+    .ok ⟨list.data.push item, by simpa using fits⟩
+  else .error (.listFull ((forkLimit switch fork limit progressive).getD 0))
 
 /-- From Electra: the state with a deposit at the end of the pending deposits.
 

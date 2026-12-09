@@ -393,14 +393,13 @@ theorem Valid.accessList_hash {v : ChainView} {checkSeal : Bool} (hv : v.Valid c
     {bal : BlockAccessList} (hb : v.canonical[i + 1].accessList = some bal) :
     BlockAccessList.hash bal = .ok (v.canonical[i + 1].block.header.blockAccessListHash hf) := by
   obtain ⟨hst, result, hbody, -, -, hkept⟩ := hv.follows i hi
-  obtain ⟨-, -, hashes, output, roots, hh, hout, -, hchecks, -⟩ := stateTransition_eq_ok hst
-  obtain ⟨hashes', hh', hout', -⟩ := runBody_eq_ok.mp hbody
-  -- The transition and the record ran the same body on the same recent hashes.
-  obtain rfl : hashes = hashes' := Except.ok.inj (hh.symm.trans hh')
-  obtain rfl : output = result.output := Except.ok.inj (hout.symm.trans hout')
+  obtain ⟨run, -⟩ := stateTransition_steps hst
+  -- The transition and the record ran the same body.
+  obtain rfl : run.body = result := Except.ok.inj (run.bodyOk.symm.trans hbody)
+  obtain ⟨_, -, hout, -⟩ := runBody_eq_ok.mp hbody
   -- The builder computes the list hash, and the output check equates it with the header.
-  obtain ⟨value, hvalue, hhash⟩ := applyBody_accessListHash hout' hf
-  have hheader := accessListHash_of_outputChecks hf hchecks
+  obtain ⟨value, hvalue, hhash⟩ := applyBody_accessListHash hout hf
+  have hheader := accessListHash_of_outputChecks hf run.outputChecksOk
   have heq : value = v.canonical[i + 1].block.header.blockAccessListHash hf :=
     Option.some.inj (hvalue.symm.trans hheader)
   rw [← hkept bal hb, heq] at hhash
@@ -413,10 +412,11 @@ theorem Valid.check_accessList {v : ChainView} {checkSeal : Bool} (hv : v.Valid 
     BlockAccessList.check bal v.canonical[i + 1].block.header.gasLimit = .ok () := by
   obtain ⟨-, result, hbody, -, -, hkept⟩ := hv.follows i hi
   obtain ⟨hashes, -, hout, -⟩ := runBody_eq_ok.mp hbody
-  obtain ⟨-, -, -, -, requested, -, -, -, -, -, -, -, hBuilder, hHash, -⟩ :=
-    applyBody_eq_ok hout
-  have hcheck := (accessListHashOf_eq_ok hHash hf).1
-  rw [← hBuilder, ← hkept bal hb] at hcheck
+  obtain ⟨run, hOutput⟩ := applyBody_steps hout
+  have hcheck := (accessListHashOf_eq_ok run.accessListHashOk hf).1
+  -- The builder of the output is the builder after the requests.
+  rw [show run.requested.builder = result.output.body.builder by rw [hOutput], ← hkept bal hb]
+    at hcheck
   exact hcheck
 
 /-- A valid executed canonical block with a retained list has both answers, bound to its header. -/

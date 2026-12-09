@@ -973,7 +973,7 @@ private theorem processRegistryUpdates
     processRegistryUpdates_ok_of_lt_electra (Nat.lt_of_not_le electra) ok
   have before : fork < .glamsterdam := Nat.lt_trans (Nat.lt_of_not_le electra) (by decide)
   have small : updated.validators.data.size < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt (updated.validators.bound before) (UInt64.toNat_lt _)
+    Nat.lt_of_le_of_lt (updated.validators.size_le before) (UInt64.toNat_lt _)
   refine (foldlM (fun _ _ _ ok => updateRegistryEntry ok) first).trans
     (foldActivateValidator
       (List.Nodup.sublist (List.take_sublist _ _) (activationQueue_nodup small))
@@ -1166,7 +1166,7 @@ private theorem upgradeNext {pre : ForkedBeaconState preset}
       (fun _ member _ found => by
         obtain ⟨w, read, far⟩ := preActivation_waiting
           (BeaconState.RegistryWithinLimit.indexable
-            (by exact Serialization.Ssz.RootedForkListWith.bound _ (by decide))) member
+            (by exact Serialization.Ssz.RootedForkList.size_le _ (by decide))) member
         simp only [getValidator, read, Except.ok.injEq] at found
         subst found
         exact far) queued
@@ -1369,25 +1369,23 @@ Each step that keeps the validators keeps the order, and so does each validator 
 private theorem processBlock {block : BeaconBlock preset fork}
     (ok : Consensus.processBlock config checks engine state block = .ok after) :
     Kept full delayed config state after := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
-  have head : Kept full delayed config state input :=
+  obtain ⟨run, rfl⟩ := processBlock_ok ok
+  have head : Kept full delayed config state run.input.result :=
     OperationsInput.step_of (Kept full delayed config) refl (fun one two => one.trans two)
       (fun _ paid => processParentExecutionPayload paid)
       blockHeader
       (fun _ executed => of_data (congrArg (·.data) (processBlockExecution_validators executed))
         (frame_processBlockExecution executed).finalized
         (frame_processBlockExecution executed).slot)
-      randao (fun _ voted => eth1Data voted) started
+      randao (fun _ voted => eth1Data voted) (.of_run run.input)
   obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of (Kept full delayed config) refl (fun one two => one.trans two)
       processDeposit
-      processVoluntaryExit processBlsToExecutionChange processExecutionRequests operated
-  have tail : Kept full delayed config last after := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+      processVoluntaryExit processBlsToExecutionChange processExecutionRequests run.operatedOk
+  have tail : Kept full delayed config run.operated run.result :=
+    run.syncedStep_of (Kept full delayed config) refl fun _ synced => by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
       exact of_data
-    · cases synced
-      exact refl _
   exact head.trans <| (foldlM (fun _ _ _ ok => processProposerSlashing ok) proposersOk).trans <|
     (foldlM (fun _ _ _ ok => processAttesterSlashing ok) slashingsOk).trans <|
     (foldlM (fun _ _ _ ok => of_data (congrArg (·.data) (processAttestation_registry ok).1)

@@ -307,8 +307,8 @@ def computeOnChainAggregate (electra : .pectra ≤ fork)
   let some first := aggregates.head? | throw .noAggregates
   -- The aggregation bits are those of each aggregate in turn.
   let bits := (aggregates.map (·.2.aggregationBits.bits)).foldl (· ++ ·) #[]
-  -- Before Gloas they fit in the limit of an attestation.
-  if bound : fork < .glamsterdam → bits.size ≤ maxAttesters preset fork then
+  -- They fit in the limit of an attestation.
+  if bound : bits.size ≤ maxAttesters preset fork then
     -- Before PQ the signature is the aggregate of their signatures.
     --
     -- At the point at infinity there is no attestation.
@@ -323,7 +323,7 @@ def computeOnChainAggregate (electra : .pectra ≤ fork)
     -- The committees of the aggregates, in order.
     let committees := aggregates.map (·.1)
     return some {
-      aggregationBits := ⟨bits, bound⟩
+      aggregationBits := .ofBitlist ⟨bits, bound⟩
       data := first.2.data
       signature
       -- Committee bit `i` is set when `i` is among them.

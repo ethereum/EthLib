@@ -121,9 +121,9 @@ private theorem env_prepareFirstFrame {chainId : Nat} {message : Message fork}
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     exact ⟨rfl, rfl⟩
   | some _ =>
-    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h <;>
-    exact ⟨rfl, rfl⟩
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    -- With or without a delegate, the frame keeps the block and the transaction.
+    exact run.result_of (fun _ => ⟨rfl, rfl⟩) fun _ _ _ => ⟨rfl, rfl⟩
 
 /-! ## The message and the run of a transaction -/
 
@@ -243,8 +243,8 @@ theorem processTransaction_eq_error {env : BlockEnvironment fork} {block : Block
   obtain ⟨hvalid, hnonce⟩ : validateTransaction fork included.sender tx =
       .ok included.intrinsicGas ∧
       tx.nonce.toNat = ((TransactionState.ofBlock block).getAccount included.sender).nonce := by
-    obtain ⟨-, hv, -, -, -, -, -, -, hn, -⟩ := checkInclusion_ok hcheck
-    exact ⟨hv, hn⟩
+    obtain ⟨run, rfl⟩ := checkInclusion_steps hcheck
+    exact ⟨run.intrinsicGasOk, run.nonceOk⟩
   -- The inclusion check keeps the nonce of the sender below `2^64 - 1`.
   have hsender : ((TransactionState.ofBlock block).getAccount included.sender).nonce <
       MAX_NONCE := by
@@ -252,9 +252,7 @@ theorem processTransaction_eq_error {env : BlockEnvironment fork} {block : Block
     exact (validateTransaction_ok hvalid).2.2.1
   -- The gas price is at most the maximum fee, a word, since that fee covers the base fee.
   have hprice : included.gasPrice < 2 ^ 256 := by
-    obtain ⟨-, -, -, -, -, hfee, -, hgas, -⟩ := checkInclusion_ok hcheck
-    rw [hgas]
-    refine Nat.lt_of_le_of_lt (effectiveGasPrice_le_maxFeePerGas hfee) ?_
+    refine Nat.lt_of_le_of_lt (checkInclusion_gasPrice_le hcheck) ?_
     cases tx <;> first | exact BitVec.isLt _ | simp [Transaction.maxFeePerGas]
   rw [processTransaction_unfold] at h
   split at h

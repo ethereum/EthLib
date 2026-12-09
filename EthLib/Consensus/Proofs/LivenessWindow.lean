@@ -442,6 +442,26 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     obtain ⟨slot, includable, -, rfl⟩ := (datasMem data).mp listed
     rw [voteDataEq]
     exact includable
+  -- The count of committees of a slot is at most the largest number, which is positive.
+  have countBelow : ∀ epoch, (getCommitteeCountPerSlot config state epoch).toNat ≤
+      (maxCommitteesPerSlot preset fork).toNat :=
+    fun epoch => toNat_getCommitteeCountPerSlot_le valid state epoch (most ▸ committeesPositive)
+  -- The committees of each slot of the window have at most the attesters of an aggregate.
+  have fitsAt : ∀ slot, IncludableSlot late gap state slot → ∀ committees, (List.range
+      (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat).mapM
+        (fun position => getBeaconCommittee config state slot position.toUInt64) =
+          .ok committees →
+      (committees.map (·.size)).sum ≤ maxAttesters preset fork := by
+    intro slot includable committees listedOk
+    -- Each committee of the slot has at most the largest size, and there are few enough.
+    have total := Base.sum_map_le (xs := committees) (f := Array.size)
+        (high := preset.MAX_VALIDATORS_PER_COMMITTEE.toNat) fun committee committeeListed => by
+      obtain ⟨position, positionListed, read⟩ := mapM_ok_mem listedOk committee committeeListed
+      exact sizesAt slot includable _ committee
+        (Uint64.toUInt64_lt_of_lt (List.mem_range.mp positionListed)) read
+    rw [mapM_ok_length listedOk, List.length_range] at total
+    simp only [maxAttesters, electra, ↓reduceIte]
+    exact total.trans (Nat.mul_comm _ _ ▸ Nat.mul_le_mul_left _ (countBelow _))
   -- Each slot of the window with an honest member has an honest aggregate.
   obtain ⟨attestations, attestationsOk⟩ := mapM_exists_ok
       (f := honestSlotAggregate electra config state honest key signing.prover signing.sinceKey
@@ -454,6 +474,7 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
       committees_exists_ok committeeOk seated positive (shuffleAt slot includable)
     exact honestSlotAggregate_exists_ok_of_pq_le valid pq committeesPositive
       (committees := committees) (by rw [voteDataEq]; exact listedOk)
+      (fitsAt slot includable committees listedOk)
       ⟨members, mem_of_mapM_getBeaconCommittee listedOk (UInt64.lt_iff_toNat_lt.mp below)
         committeeOk, List.ne_nil_of_mem (mem_honestSigners.mpr ⟨seated, honestIndex⟩)⟩
   have made := List.mapM_eq_ok_iff_forall₂.mp attestationsOk
@@ -488,30 +509,12 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
   have room := conditions.room
   have scaledLe := Nat.mul_le_mul_right
     (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) lengthFits
-  -- The count of committees of a slot is at most the largest number, which is positive.
-  have countBelow : ∀ epoch, (getCommitteeCountPerSlot config state epoch).toNat ≤
-      (maxCommitteesPerSlot preset fork).toNat :=
-    fun epoch => toNat_getCommitteeCountPerSlot_le valid state epoch (most ▸ committeesPositive)
   obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock_honestSlotAggregate
     (datas := datas) (sized := bodySized) (withdraws := withdraws)
     (noParentRequests := noParentRequests) (gloasRoots := fun _ => gloasRoots)
     (paymentRoom := conditions.paymentRoom)
-    (counted := fun _ before => absurd before notBefore)
-    (bounded := fun _ data listed committees listedOk => by
-      obtain ⟨slot, includable, -, rfl⟩ := (datasMem data).mp listed
-      rw [voteDataEq] at listedOk
-      -- Each committee of the slot has at most the largest size, and there are few enough.
-      have total := Base.sum_map_le (xs := committees) (f := Array.size)
-          (high := preset.MAX_VALIDATORS_PER_COMMITTEE.toNat) fun committee committeeListed => by
-        obtain ⟨position, positionListed, read⟩ := mapM_ok_mem listedOk committee committeeListed
-        exact sizesAt slot includable _ committee
-          (Uint64.toUInt64_lt_of_lt (List.mem_range.mp positionListed)) read
-      rw [mapM_ok_length listedOk, List.length_range] at total
-      simp only [maxAttesters, electra, ↓reduceIte]
-      exact total.trans (Nat.mul_comm _ _ ▸ Nat.mul_le_mul_left _ (countBelow _)))
     (checks := checks) (blsChecked := fun before => absurd before notBefore)
     (committed := fun _ => by rw [proposerIs]; exact committed) (inTree := fun _ => inTree)
-    (countedPq := fun _ => countedPq)
     (earlyPq := fun data listed _ => by
       have delayed := (datasIncludable data listed).2.2.1
       rw [minAttestationInclusionDelay_of_pq_le pq] at delayed

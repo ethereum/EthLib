@@ -1,0 +1,189 @@
+import Lean
+
+/-!
+Extract the declarations of the site from the files that `lake build` writes.
+
+It elaborates nothing, so one process covers every module.
+
+It writes two files of JSON lines:
+
+* `decls.jsonl`, one line per declaration of a shown module;
+* `symbols.jsonl`, one line per constant that a shown module refers to.
+
+Run it from the repository root, as `site/build.sh` does.
+-/
+
+open Lean Meta
+
+namespace Extract
+
+/-- The axioms that a constant depends on.
+
+The `.olean` file of each module records the axioms of its declarations, so no proof is read. -/
+def axiomsOf (env : Environment) (name : Name) : IO (Array Name) :=
+  (collectAxioms name : CoreM _).toIO' { fileName := "<extract>", fileMap := default } { env }
+
+/-- Run a metaprogram on the imported environment. -/
+def runMeta (env : Environment) (x : MetaM α) : IO α :=
+  (x.run' : CoreM α).toIO' { fileName := "<extract>", fileMap := default } { env }
+
+/-- The kind of a definition: an instance, a field, a type, a function or a constant.
+
+A definition whose type is a sort, such as `Slot : Type`, is a type.
+
+A definition with no argument, such as a bound of the specification, is a constant. -/
+def definitionKind (env : Environment) (name : Name) (ci : ConstantInfo) : String :=
+  if Meta.isInstanceCore env name then "instance"
+  else if (env.getProjectionFnInfo? name).isSome then "field"
+  else if ci.type.getForallBody.isSort then "type"
+  else if ci.type.isForall then "def"
+  else "constant"
+
+/-- The kind of a constant, as the site names it.
+
+Without its body, an imported theorem or a definition that its module does not expose is an axiom.
+
+Only a real axiom depends on itself, and only a theorem states a proposition. -/
+def kindOf (env : Environment) (name : Name) (ci : ConstantInfo) : IO String := do
+  match ci with
+  | .axiomInfo _ =>
+    if (← axiomsOf env name).contains name then return "axiom"
+    if ← runMeta env (Meta.isProp ci.type) then return "theorem"
+    return definitionKind env name ci
+  | .thmInfo _ => return "theorem"
+  | .defnInfo _ => return definitionKind env name ci
+  | .inductInfo info => return if isStructure env info.name then "structure" else "inductive"
+  | .ctorInfo _ => return "constructor"
+  | .recInfo _ => return "recursor"
+  | .opaqueInfo _ => return "opaque"
+  | .quotInfo _ => return "quot"
+
+/-- The doc comment of a constant, or null. -/
+def docJson (env : Environment) (name : Name) : IO Json := do
+  return match ← findDocString? env name with
+    | some d => Json.str d
+    | none => Json.null
+
+/-- The first paragraph of the doc comment of a constant, or null, for a hover. -/
+def hoverDocJson (env : Environment) (name : Name) : IO Json := do
+  return match ← findDocString? env name with
+    | some d => Json.str ((d.trimAscii.toString.splitOn "\n\n").headD "")
+    | none => Json.null
+
+/-- The signature of a constant, as a hover shows it. -/
+def signature (env : Environment) (name : Name) : IO String :=
+  runMeta env do return (← PrettyPrinter.ppSignature name).fmt.pretty 100
+
+/-- The module that declares a constant, or the empty string. -/
+def moduleOf (env : Environment) (name : Name) : String :=
+  ((env.getModuleIdxFor? name).bind (env.header.moduleNames[·]?)).map toString |>.getD ""
+
+/-- The namespaces of the types of metaprograms: macros, elaborators, parsers and simprocs. -/
+def metaNamespaces : List Name :=
+  [`Lean.Meta, `Lean.Elab, `Lean.Macro, `Lean.Parser, `Lean.PrettyPrinter, `Lean.ParserDescr,
+    `Lean.TrailingParserDescr, `Lean.Syntax]
+
+/-- A metaprogram, or a declaration that Lean generates, which the specification does not state. -/
+def isTooling (name : Name) (ci : ConstantInfo) : Bool :=
+  name.isInternalDetail ||
+    match ci.type.getForallBody.getAppFn.constName? with
+    | some head => metaNamespaces.any (·.isPrefixOf head)
+    | none => false
+
+/-- One declaration of a shown module, with what a reader of its statement needs. -/
+def declJson (env : Environment) (mod : Name) (name : Name) : IO (Option Json) := do
+  let some ci := env.find? name | return none
+  if isTooling name ci then return none
+  -- The constants of EthLib in the statement say which definitions a theorem is about.
+
+  -- Those of its conclusion come first.
+  let ethlib := (`EthLib).isPrefixOf
+  let conclusion := ci.type.getForallBody.getUsedConstants.filter ethlib
+  let others := (ci.type.getUsedConstants.filter ethlib).filter (!conclusion.contains ·)
+  return some <| Json.mkObj [
+    ("name", toString name),
+    ("module", toString mod),
+    ("kind", ← kindOf env name ci),
+    ("private", isPrivateName name),
+    ("doc", ← docJson env name),
+    ("axioms", Json.arr ((← axiomsOf env name).map (Json.str ∘ toString))),
+    ("typeConsts", Json.arr ((conclusion ++ others).map (Json.str ∘ toString))),
+    ("conclusion", conclusion.size)]
+
+/-- What a hover on a referenced constant shows. -/
+def symbolJson (env : Environment) (name : Name) : IO (Option Json) := do
+  let some ci := env.find? name | return none
+  return some <| Json.mkObj [
+    ("name", toString name),
+    ("kind", ← kindOf env name ci),
+    ("signature", ← signature env name),
+    ("doc", ← hoverDocJson env name),
+    ("module", moduleOf env name)]
+
+/-- The `.ilean` file of a module, which `lake build` writes beside its `.olean` file. -/
+def ileanPath (mod : Name) : System.FilePath :=
+  System.FilePath.mk ".lake/build/lib/lean" / System.mkFilePath (mod.components.map toString)
+    |>.addExtension "ilean"
+
+/-- The declarations of a module, and the constants that it refers to, from its `.ilean` file. -/
+def readIlean (mod : Name) : IO (Array Name × Array Name) := do
+  let ilean ← IO.ofExcept <| Json.parse (← IO.FS.readFile (ileanPath mod))
+  let decls := (ilean.getObjValD "decls").getObj?.toOption.getD {}
+  let refs := (ilean.getObjValD "references").getObj?.toOption.getD {}
+  let mut used := #[]
+  for (key, _) in refs.toArray do
+    let some ident := (Json.parse key).toOption | continue
+    let some n := (ident.getObjValD "c" |>.getObjValD "n").getStr?.toOption | continue
+    used := used.push n.toName
+  return (decls.toArray.map (·.1.toName), used)
+
+/-- Write each item of an array as one line, computed in parallel by chunks. -/
+def writeLines (path : System.FilePath) (items : Array α) (f : α → IO (Option Json)) :
+    IO Unit := do
+  let chunk := 512
+  let tasks ← (List.range ((items.size + chunk - 1) / chunk)).toArray.mapM fun i =>
+    IO.asTask do
+      let mut out := ""
+      for item in items[i * chunk:(i + 1) * chunk] do
+        if let some json ← f item then
+          out := out ++ json.compress ++ "\n"
+      return out
+  IO.FS.withFile path .write fun h => do
+    for t in tasks do
+      h.putStr (← IO.ofExcept t.get)
+
+end Extract
+
+/-- A module that the site shows: under the prefix, and not a binding export. -/
+def shown (pre : Name) (mod : Name) : Bool :=
+  pre.isPrefixOf mod && !mod.components.contains `Exports
+
+/-- Extract every module under the prefix, among the imports of the roots. -/
+unsafe def main (args : List String) : IO UInt32 := do
+  let outDir :: pre :: roots := args
+    | IO.eprintln "usage: Extract <out dir> <module prefix> <root module> ..."; return 1
+  initSearchPath (← findSysroot)
+  enableInitializersExecution
+  -- The server level loads the doc comments, and no proof.
+
+  -- Each `.olean` file records the axioms of its theorems.
+  let env ← importModules (roots.toArray.map ({ module := ·.toName })) {} (trustLevel := 1024)
+    (loadExts := true) (level := .server)
+  IO.FS.createDirAll outDir
+  -- Every module that the roots import, so that a new file needs no list to change.
+  let mods := env.header.moduleNames.filter (shown pre.toName)
+  let mut decls := #[]
+  let mut used : Std.HashSet Name := {}
+  for mod in mods do
+    let (names, refs) ← Extract.readIlean mod
+    decls := decls ++ names.map (mod, ·)
+    -- A hover may show any declaration of the site, even one that no code refers to.
+    used := (used.insertMany refs).insertMany names
+  Extract.writeLines (System.FilePath.mk outDir / "decls.jsonl") decls
+    fun (mod, name) => Extract.declJson env mod name
+  Extract.writeLines (System.FilePath.mk outDir / "symbols.jsonl") used.toArray
+    (Extract.symbolJson env)
+  IO.FS.writeFile (System.FilePath.mk outDir / "modules.json")
+    (Json.arr (mods.map (Json.str ∘ toString))).compress
+  IO.eprintln s!"extracted {mods.size} modules, {decls.size} declarations, {used.size} symbols"
+  return 0

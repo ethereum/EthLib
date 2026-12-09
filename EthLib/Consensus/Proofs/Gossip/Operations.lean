@@ -296,30 +296,19 @@ theorem validateAttesterSlashing_eq (before : fork < .pq)
 
 /-- The checks of the indices of an attestation pass exactly when the indices are well shaped.
 
-The indices are nonempty, strictly increasing and no more than one slot can hold.
-
-Before Gloas the type of the list already bounds their number. -/
+The indices are nonempty and strictly increasing; the type of the list bounds their number. -/
 theorem checkAttestingIndices_eq_accept_iff {number : Nat}
     {attestation : IndexedAttestation preset fork} :
     checkAttestingIndices number attestation = accept ↔ indicesWellShaped attestation = true := by
-  -- Before Gloas the list type bounds the count of indices.
-  have bounded : ¬ .glamsterdam ≤ fork →
-      attestation.attestingIndices.data.toList.length ≤ maxAttesters preset fork :=
-    fun early => by simpa using attestation.attestingIndices.bound (Nat.lt_of_not_le early)
   rw [← Bool.not_eq_false, indicesWellShaped_eq_false_iff]
   unfold checkAttestingIndices
-  generalize attestation.attestingIndices.data.toList = indices at bounded ⊢
+  generalize attestation.attestingIndices.data.toList = indices
   by_cases empty : indices = []
   · subst empty
     simp [rejectUnless, andThen]
   by_cases sorted : indices = sortedSet indices
-  · by_cases fits : indices.length ≤ maxAttesters preset fork
-    · simp [rejectUnless, andThen, empty, ← sorted, fits]
-    · -- Too many indices: from Gloas the shape check rejects them too.
-      have gloas := Classical.byContradiction fun early => fits (bounded early)
-      simp [rejectUnless, andThen, empty, fits, gloas, Nat.lt_of_not_le fits]
-  · by_cases fits : indices.length ≤ maxAttesters preset fork <;>
-      simp [rejectUnless, andThen, empty, sorted, fits]
+  · simp [rejectUnless, andThen, empty, ← sorted]
+  · simp [rejectUnless, andThen, empty, sorted]
 
 /-- The checks of the indices of an attestation accept or reject; they never ignore. -/
 theorem checkAttestingIndices_cases {number : Nat}

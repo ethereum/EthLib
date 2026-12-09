@@ -697,15 +697,13 @@ From PQ it takes the given STARK proof of their signatures, which an attestation
 
 The indices keep their given order.
 
-Before Gloas a list of indices past its limit is an error, and from Gloas the list has no limit. -/
+A list of indices past its limit is an error. -/
 def indexedAttestationOf (attestation : Attestation preset fork) (indices : List ValidatorIndex)
     (proof : Since .pq fork (AttestationProof preset)) :
     Except AccessorError (IndexedAttestation preset fork) := do
-  -- The indices, the data, the signature and the proof.
-  --
-  -- Before Gloas the indices are within the limit.
-  if fits : fork < .glamsterdam → indices.length ≤ maxAttesters preset fork then
-    return ⟨⟨indices.toArray, fun before => by simpa using fits before⟩, attestation.data,
+  -- The indices, the data, the signature and the proof, with the indices within the limit.
+  if fits : indices.length ≤ maxAttesters preset fork then
+    return ⟨.ofSszList ⟨indices.toArray, by simpa using fits⟩, attestation.data,
       attestation.signature, proof⟩
   else throw (.tooManyAttesters indices.length (maxAttesters preset fork))
 
@@ -713,7 +711,7 @@ def indexedAttestationOf (attestation : Attestation preset fork) (indices : List
 
 From PQ it takes the given STARK proof of their signatures.
 
-Before Gloas the list of indices has a limit, and from Gloas it has none. -/
+The list of indices has a limit, which a list of signers of one slot stays within. -/
 def getIndexedAttestation (config : Config) (state : BeaconState preset fork)
     (attestation : Attestation preset fork) (proof : Since .pq fork (AttestationProof preset)) :
     Except AccessorError (IndexedAttestation preset fork) := do

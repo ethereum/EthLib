@@ -124,7 +124,7 @@ theorem activeCount_le_countPath {g x z : ForkedBeaconState preset}
     (tail : Run config checks x z) (early : z.fork < .pectra) :
     activeCount z.state ≤ activeCountPath config (referenceCount x + scheduledActivationCount x)
       ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat) := by
-  have within := z.state.validators.bound (Nat.lt_trans early (by decide))
+  have within := z.state.validators.size_le (Nat.lt_trans early (by decide))
   have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
   have later := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
   have life := tail.registryLifecycle (.inl (Nat.lt_trans early (by decide)))

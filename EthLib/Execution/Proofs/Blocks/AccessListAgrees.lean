@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.Blocks.AccessListComplete
 public import EthLib.Execution.Proofs.Blocks.CallsAgree
 public import EthLib.Execution.Proofs.Transactions.FrameNoninterference
 public import EthLib.Execution.Proofs.Transactions.NoninterferenceRun
+import EthLib.Execution.Proofs.Transactions.Inclusion
 
 /-!
 # Proofs: each transaction and call of a block depends only on what its access list names
@@ -76,44 +77,18 @@ private theorem checkInclusion_of_sender {fork : Fork} {chainId : UInt64}
     (hCode : other.getCode (state.getAccount included.sender).codeHash =
       state.getCode (state.getAccount included.sender).codeHash) :
     checkInclusion chainId env used other tx = .ok included := by
-  have hSender : ∀ sender signed, sender = included.sender →
-      checkSender fork other sender tx signed = checkSender fork state sender tx signed := by
-    rintro _ _ rfl
-    unfold checkSender
-    dsimp only
-    rw [hAccount, hCode]
-  unfold checkInclusion at h ⊢
-  dsimp only at h ⊢
-  split at h
-  · rename_i hg
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hg)]
-    obtain ⟨_, h1, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, h2, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, h3, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, h4, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, h5, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, h6, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, h7, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, h8, h⟩ := bind_ok_iff.mp h
-    cases h
-    rw [← hSender _ _ rfl] at h8
-    simp only [h1, h2, h3, h4, h5, h6, h7, h8, bind, Except.bind]
-    rfl
-  · rename_i hg
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hg)]
-    obtain ⟨_, h1, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, h2, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, h3, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, h4, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, h5, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, h6, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, h7, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, h8, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, h9, h⟩ := bind_ok_iff.mp h
-    cases h
-    rw [← hSender _ _ rfl] at h9
-    simp only [h1, h2, h3, h4, h5, h6, h7, h8, h9, bind, Except.bind]
-    rfl
+  obtain ⟨run, rfl⟩ := checkInclusion_steps h
+  -- The other state keeps the account of the sender.
+  have hAccount' : other.getAccount run.sender = state.getAccount run.sender := hAccount
+  -- It also keeps the code under the code hash of that account.
+  have hCode' : other.getCode (state.getAccount run.sender).codeHash =
+      state.getCode (state.getAccount run.sender).codeHash := hCode
+  -- So the rules on the sender pass on the other state too, and the rest of the run carries over.
+  exact checkInclusion_eq_result { run with
+    nonceOk := hAccount' ▸ run.nonceOk
+    balanceOk := hAccount' ▸ run.balanceOk
+    codeOk := by rw [hAccount', hCode']; exact run.codeOk
+    eoaOk := hAccount' ▸ run.eoaOk }
 
 /-- A transaction that enters the body after `before` runs alike on agreeing block states.
 

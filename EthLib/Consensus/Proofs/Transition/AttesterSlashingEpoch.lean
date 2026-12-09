@@ -31,13 +31,10 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 
 /-- Whether the indices of an indexed attestation have the shape that its check asks.
 
-They are nonempty and strictly increasing.
-
-From Gloas there are at most as many as one slot can hold. -/
+They are nonempty and strictly increasing. -/
 def indicesWellShaped (attestation : IndexedAttestation preset fork) : Bool :=
   let indices := attestation.attestingIndices.data.toList
-  decide (indices ≠ [] ∧ indices.Pairwise (· < ·) ∧
-    (.glamsterdam ≤ fork → indices.length ≤ maxAttesters preset fork))
+  decide (indices ≠ [] ∧ indices.Pairwise (· < ·))
 
 /-- Strictly increasing indices are their own sorted set. -/
 theorem sortedSet_eq_self {indices : List ValidatorIndex} (sorted : indices.Pairwise (· < ·)) :
@@ -49,22 +46,16 @@ theorem indicesWellShaped_eq_false_iff {attestation : IndexedAttestation preset 
     indicesWellShaped attestation = false ↔
       (attestation.attestingIndices.data.toList = [] ∨
         attestation.attestingIndices.data.toList ≠
-          sortedSet attestation.attestingIndices.data.toList ∨
-        (.glamsterdam ≤ fork ∧
-          maxAttesters preset fork < attestation.attestingIndices.data.toList.length)) := by
+          sortedSet attestation.attestingIndices.data.toList) := by
   simp only [indicesWellShaped, decide_eq_false_iff_not, not_and]
   constructor
   · intro bad
     by_cases empty : attestation.attestingIndices.data.toList = []
     · exact .inl empty
-    by_cases sorted : attestation.attestingIndices.data.toList.Pairwise (· < ·)
-    · obtain ⟨gloas, over⟩ := Classical.not_imp.mp (bad empty sorted)
-      exact .inr (.inr ⟨gloas, Nat.lt_of_not_le over⟩)
-    · exact .inr (.inl fun same => sorted (same ▸ sortedSet_sorted _))
-  · rintro (empty | unsorted | ⟨gloas, over⟩) nonempty sorted
+    · exact .inr fun same => bad empty (same ▸ sortedSet_sorted _)
+  · rintro (empty | unsorted) nonempty sorted
     · exact absurd empty nonempty
     · exact absurd (sortedSet_eq_self sorted).symm unsorted
-    · exact fun bounded => Nat.not_le_of_lt over (bounded gloas)
 
 /-- An indexed attestation whose indices have the wrong shape is invalid, with no error. -/
 theorem isValidIndexedAttestation_of_indicesWellShaped_eq_false
@@ -147,17 +138,13 @@ theorem isValidIndexedAttestation_of_pq_le_eq (pq : .pq ≤ fork)
             message := root }]
         ⟨(attestation.proof pq).data⟩) := by
   simp only [indicesWellShaped, decide_eq_true_eq] at shaped
-  obtain ⟨nonempty, sorted, bounded⟩ := shaped
-  have glamsterdam : .glamsterdam ≤ fork := Nat.le_trans (by decide) pq
+  obtain ⟨nonempty, sorted⟩ := shaped
   have passes : ¬ (attestation.attestingIndices.data.toList = [] ∨
       attestation.attestingIndices.data.toList ≠
-        sortedSet attestation.attestingIndices.data.toList ∨
-      (.glamsterdam ≤ fork ∧
-        maxAttesters preset fork < attestation.attestingIndices.data.toList.length)) := by
-    rintro (empty | unsorted | ⟨-, over⟩)
+        sortedSet attestation.attestingIndices.data.toList) := by
+    rintro (empty | unsorted)
     · exact nonempty empty
     · exact unsorted (sortedSet_eq_self sorted).symm
-    · exact Nat.not_le_of_lt over (bounded glamsterdam)
   have notBefore : ¬fork < .pq := Nat.not_lt.mpr pq
   have attesterDomain : getDomain config state DOMAIN_BEACON_ATTESTER
       (some attestation.data.target.epoch) = .ok domain := by

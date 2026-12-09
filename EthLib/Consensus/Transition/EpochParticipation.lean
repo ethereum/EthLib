@@ -50,8 +50,7 @@ def updateInactivityScore (config : Config) (hit : Except TransitionError (Array
   if inside : index.toNat < scores.data.size then
     let score ← nextInactivityScore config (hit.getD index.toNat false) leaking
       scores.data[index.toNat]
-    return ⟨scores.data.set index.toNat score inside,
-      fun before => by simpa using scores.bound before⟩
+    return ⟨scores.data.set index.toNat score inside, by simpa using scores.bound⟩
   else throw (.accessor (.indexOutOfRange index))
 
 /-- From Altair: the state after the inactivity scores update.
@@ -83,8 +82,7 @@ def processParticipationFlagUpdates (state : BeaconState preset fork) (altair : 
   let current := state.currentEpochParticipation altair
   -- Each validator then starts the current epoch with the byte 0, no flag.
   let fresh : EpochParticipation preset fork :=
-    ⟨Array.replicate state.validators.data.size 0, fun before => by
-      simpa using state.validators.bound before⟩
+    ⟨Array.replicate state.validators.data.size 0, by simpa using state.validators.bound⟩
   { state with
     previousEpochParticipation := fun _ => current
     currentEpochParticipation := fun _ => fresh }

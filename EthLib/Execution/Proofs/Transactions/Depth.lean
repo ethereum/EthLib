@@ -54,9 +54,9 @@ private theorem depth_prepareFirstFrame {fork : Fork} {chainId : Nat} {message :
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     rfl
   | some _ =>
-    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h <;>
-    rfl
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    -- With or without a delegate, the frame keeps the depth of the message.
+    exact run.result_of (fun _ => rfl) fun _ _ _ => rfl
 
 /-- The message of a transaction starts at depth 0. -/
 private theorem depth_transactionMessage {fork : Fork} {env : BlockEnvironment fork}

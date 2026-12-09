@@ -1965,9 +1965,7 @@ theorem length_getAttestingIndices_le {state : BeaconState preset fork}
 
 /-- The check of the limit on an indexed attestation never fails.
 
-Before Gloas the signers are at most the bits, and the bits are at most the limit.
-
-From Gloas the list has no limit.
+The signers are at most the bits, and the bits are at most the limit.
 
 So the indexed form fails exactly when the signers do, with the same error. -/
 theorem getIndexedAttestation_eq_error_iff {state : BeaconState preset fork}
@@ -1984,8 +1982,8 @@ theorem getIndexedAttestation_eq_error_iff {state : BeaconState preset fork}
     split
     · simp [pure, Except.pure]
     · rename_i over
-      exact absurd (fun before => Nat.le_trans (length_getAttestingIndices_le attestersOk)
-        (attestation.aggregationBits.bound before)) over
+      exact absurd (Nat.le_trans (length_getAttestingIndices_le attestersOk)
+        attestation.aggregationBits.size_le_limit) over
 
 /-- The signers of an indexed attestation that has a value are the signers of the attestation. -/
 theorem getAttestingIndices_of_getIndexedAttestation {state : BeaconState preset fork}
@@ -2025,8 +2023,8 @@ theorem getIndexedAttestation_of_getAttestingIndices {state : BeaconState preset
   split
   · exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
   · rename_i over
-    exact absurd (fun before => Nat.le_trans (length_getAttestingIndices_le computed)
-      (attestation.aggregationBits.bound before)) over
+    exact absurd (Nat.le_trans (length_getAttestingIndices_le computed)
+      attestation.aggregationBits.size_le_limit) over
 
 /-- The proposer search returns one of the indices, when each position of the order is in range. -/
 theorem mem_of_proposerSearch {preset : Preset} {fork : Base.Fork}

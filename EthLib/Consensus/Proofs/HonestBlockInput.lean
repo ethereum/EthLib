@@ -260,16 +260,15 @@ private theorem settleParentPayment_exists {state : BeaconState preset fork}
     · exact ⟨_, rfl⟩
     · exact ⟨_, rfl⟩
 
-/-- From Gloas the PQ lists of requests that hold no request pass their checks and change nothing.
+/-- From Gloas the PQ lists of requests that hold no request change nothing.
 
 They are the PQ registrations at Heze, and the preregistrations and voluntary exits from PQ. -/
 private theorem pqRequests_of_isEmpty (gloas : .glamsterdam ≤ fork)
     {requests : ExecutionRequests preset fork} (empty : requests.isEmpty gloas = true) :
-    requests.checkPqCounts = .ok () ∧ requests.checkPqOnlyCounts = .ok () ∧
-      ∀ state : BeaconState preset fork,
-        processParentPreregistrations state requests = .ok state ∧
-        processParentPqRegistrations state requests = .ok state ∧
-        processParentVoluntaryExits config state requests = .ok state := by
+    ∀ state : BeaconState preset fork,
+      processParentPreregistrations state requests = .ok state ∧
+      processParentPqRegistrations state requests = .ok state ∧
+      processParentVoluntaryExits config state requests = .ok state := by
   simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, beq_iff_eq] at empty
   obtain ⟨⟨-, counts⟩, onlyCounts⟩ := empty
   -- From Heze the two lists of PQ registrations are empty.
@@ -287,18 +286,8 @@ private theorem pqRequests_of_isEmpty (gloas : .glamsterdam ≤ fork)
     simp only [ExecutionRequests.pqOnlyCount, pq, ↓reduceDIte] at onlyCounts
     exact ⟨Array.size_eq_zero_iff.mp (by omega), Array.size_eq_zero_iff.mp (by omega),
       Array.size_eq_zero_iff.mp (by omega)⟩
-  refine ⟨?_, ?_, fun state => ⟨?_, ?_, ?_⟩⟩
-  · unfold ExecutionRequests.checkPqCounts
-    split
-    · next heze =>
-      simp [(registrations heze).1, (registrations heze).2, checkCount, ensure, bind, Except.bind]
-    · rfl
-  · unfold ExecutionRequests.checkPqOnlyCounts
-    split
-    · next pq =>
-      simp [(pqOnly pq).1, (pqOnly pq).2.1, (pqOnly pq).2.2, checkCount, ensure, bind,
-        Except.bind]
-    · rfl
+  intro state
+  refine ⟨?_, ?_, ?_⟩
   · unfold processParentPreregistrations
     split
     · next pq =>
@@ -356,8 +345,7 @@ private theorem processParentExecutionPayload_honest {checks : SignatureChecks}
     simp [zero] at read
   obtain ⟨settled, settledOk⟩ := settleParentPayment_exists (state := state) (gloas := gloas) spe
   have requests := noRequest
-  obtain ⟨pqCounts, pqOnlyCounts, pqSteps⟩ :=
-    pqRequests_of_isEmpty (config := config) gloas requests
+  have pqSteps := pqRequests_of_isEmpty (config := config) gloas requests
   simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, Array.isEmpty_iff] at requests
   obtain ⟨⟨⟨⟨⟨⟨deposits, withdrawals⟩, consolidations⟩, builderDeposits⟩, exits⟩, -⟩, -⟩ :=
     requests
@@ -375,10 +363,9 @@ private theorem processParentExecutionPayload_honest {checks : SignatureChecks}
   -- A full parent checks the root of its requests, which are empty, then settles its payment.
   · unfold processParentExecutionPayload applyParentExecutionPayload processParentRequests
     simp only [full, ne_eq, not_true_eq_false, ↓reduceIte, honest.parentRequestsRoot gloas full,
-      ensure, deposits, withdrawals, consolidations, builderDeposits, exits, pqCounts,
-      pqOnlyCounts, preregistered, registered, exited, Array.foldlM_empty, checkCount,
-      Array.size_empty, settledOk, liftAccessor, writeCircular,
-      sphr, ↓reduceDIte, Nat.zero_le, Except.mapError, bind, Except.bind, pure, Except.pure]
+      ensure, deposits, withdrawals, consolidations, builderDeposits, exits, preregistered,
+      registered, exited, Array.foldlM_empty, Array.size_empty, settledOk, liftAccessor,
+      writeCircular, sphr, ↓reduceDIte, Except.mapError, bind, Except.bind, pure, Except.pure]
   · show keptOf settled = keptOf state
     rw [settledEq]
     rfl
@@ -896,7 +883,7 @@ They need these facts:
   It checks the withdrawals and the payload against the state, and asks the execution layer.
   It is an assumption because the execution layer builds the payload.
 - From Gloas the body must be sized, so that it has a root.
-  Its lists have no limit in their type, so the size is not automatic.
+  Some of its lists have no limit in their type, so the size is not automatic.
 - From Gloas the parent payload carries no request.
   Before PQ the block says so, and from PQ it is an assumption.
 - From Gloas the withdrawals must pass after the parent payload and the header, an assumption.

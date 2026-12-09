@@ -481,18 +481,17 @@ theorem processAttesterSlashing_eq_slashValidator_of_single_of_pq_le (pq : Fork.
       ⟨(slashing.attestation1.proof pq).data⟩ = true)
     (proved2 : checks.xmss.verifyAggregates
       #[{ pubkeys := #[validator.xmssPubkey], message := root2 }]
-      ⟨(slashing.attestation2.proof pq).data⟩ = true)
-    (bounded : 1 ≤ maxAttesters preset fork) :
+      ⟨(slashing.attestation2.proof pq).data⟩ = true) :
     processAttesterSlashing config checks state slashing =
       liftAccessor (slashValidator config state index) := by
   -- Each aggregate proof verifies on the one key, so both attestations are valid.
   refine processAttesterSlashing_eq_slashValidator_of_valid_single first second conflict ?_ ?_
     found slashable
   · rw [isValidIndexedAttestation_of_pq_le_eq pq
-      (indicesWellShaped_of_single first fun _ => bounded) (inRange_of_single first found)
+      (indicesWellShaped_of_single first) (inRange_of_single first found)
       domained1 rooted1, keys_of_single first found, proved1]
   · rw [isValidIndexedAttestation_of_pq_le_eq pq
-      (indicesWellShaped_of_single second fun _ => bounded) (inRange_of_single second found)
+      (indicesWellShaped_of_single second) (inRange_of_single second found)
       domained2 rooted2, keys_of_single second found, proved2]
 
 /-- From PQ, an attester slashing of one validator with room to slash it succeeds.
@@ -520,11 +519,11 @@ theorem processAttesterSlashing_ok_of_single_of_pq_le (pq : Fork.pq ≤ fork)
     (proved2 : checks.xmss.verifyAggregates
       #[{ pubkeys := #[validator.xmssPubkey], message := root2 }]
       ⟨(slashing.attestation2.proof pq).data⟩ = true)
-    (bounded : 1 ≤ maxAttesters preset fork) (room : SlashRoom config state validator index) :
+    (room : SlashRoom config state validator index) :
     ∃ after, processAttesterSlashing config checks state slashing = .ok after ∧
       slashedFlag after index = .ok true := by
   have same := processAttesterSlashing_eq_slashValidator_of_single_of_pq_le pq first second
-    conflict found slashable domained1 rooted1 domained2 rooted2 proved1 proved2 bounded
+    conflict found slashable domained1 rooted1 domained2 rooted2 proved1 proved2
   obtain ⟨after, slashed⟩ := slashValidator_total_of_room found room
   exact ⟨after, by rw [same, slashed, liftAccessor_ok], (slashValidator_slashedFlag slashed).1⟩
 

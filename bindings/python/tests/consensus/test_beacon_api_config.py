@@ -15,6 +15,7 @@ from .test_parameters import (
     PQ_PRESET,
     PRESET_FORKS,
     PRESETS,
+    REMOVED_AFTER_PIN,
     _load,
 )
 
@@ -36,6 +37,8 @@ def test_spec_map_is_the_files(name: str) -> None:
     expected = {}
     for fork in PRESET_FORKS:
         expected.update(_load(f"presets/{name}/{fork}.yaml"))
+    for key in REMOVED_AFTER_PIN & expected.keys():
+        del expected[key]
     expected.update(HEZE_PRESET)
     expected.update(PQ_PRESET[name])
     source = _load(f"configs/{name}.yaml")

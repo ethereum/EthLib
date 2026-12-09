@@ -126,10 +126,10 @@ theorem loadKept_processAttestation {attestation : Attestation preset fork}
   refine ⟨(sameSizes_processAttestation computed).1, ?_⟩
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at computed
-    obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes computed
-    have last : after.pendingDeposits = raised.pendingDeposits := by
-      rw [written]
-    refine last.trans ((loadKeptLaws.increaseBalance raisedOk).2.trans ?_)
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+    have last : run.result.pendingDeposits = run.raised.pendingDeposits := by
+      rw [run.result_writes]
+    refine last.trans ((loadKeptLaws.increaseBalance run.raisedOk).2.trans ?_)
     unfold setEpochParticipation
     split <;> rfl
   obtain ⟨_, _, _, _, _, recorded, _⟩ :=
@@ -479,15 +479,6 @@ private theorem operationsInput_parented {block : BeaconBlock preset fork}
         processParentExecutionPayload config checks state gloas block.body
       else pure state) = .ok parented ∧ LoadKept parented input := by
   obtain ⟨run, rfl⟩ := started.exists_run
-  -- Before Gloas no parent payload runs, so the state after it is the state itself.
-  have paidOk : (if gloas : .glamsterdam ≤ fork then
-      processParentExecutionPayload config checks state gloas block.body
-    else pure state) = .ok run.parented := by
-    split
-    · exact run.parentedOk _
-    · rename_i gloas
-      rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
-      rfl
   have header : LoadKept run.parented run.headed := by
     obtain ⟨_, _, same⟩ := processBlockHeader_eq run.headedOk
     rw [same]
@@ -508,7 +499,7 @@ private theorem operationsInput_parented {block : BeaconBlock preset fork}
       exact LoadKept.of_validators
     · rw [run.votedSkipped (Nat.le_of_not_lt early)]
       exact LoadKept.refl _
-  exact ⟨run.parented, paidOk, header.trans (execution.trans (randao.trans eth1))⟩
+  exact ⟨run.parented, run.parentedStepOk, header.trans (execution.trans (randao.trans eth1))⟩
 
 /-- From Gloas the steps before the operations raise the count by at most the parent requests.
 
@@ -538,14 +529,11 @@ private theorem operationsInput_registryLoad_le {block : BeaconBlock preset fork
 theorem processBlock_registryLoad_le {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     registryLoad after ≤ registryLoad state + blockLoadBound block.body := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  have one := operationsInput_registryLoad_le started
-  have two := processOperations_registryLoad_le operated
-  have three : LoadKept last after := by
-    split at synced
-    · exact loadKeptLaws.processSyncAggregate synced
-    · cases synced
-      exact LoadKept.refl _
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  have one := operationsInput_registryLoad_le (.of_run run.input)
+  have two := processOperations_registryLoad_le run.operatedOk
+  have three : LoadKept run.operated run.result := run.syncedStep_of LoadKept LoadKept.refl
+    fun _ synced => loadKeptLaws.processSyncAggregate synced
   have four := three.registryLoad_eq
   unfold blockLoadBound
   by_cases gloas : .glamsterdam ≤ fork
@@ -616,14 +604,11 @@ Deposit requests and consolidation requests add no validator. -/
 theorem processBlock_validators_size_le {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     after.validators.data.size ≤ state.validators.data.size + blockDepositCount block.body := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  have one := started.validators_size_eq
-  have two := processOperations_size_le operated
-  have three : LoadKept last after := by
-    split at synced
-    · exact loadKeptLaws.processSyncAggregate synced
-    · cases synced
-      exact LoadKept.refl _
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  have one := (OperationsInput.of_run run.input).validators_size_eq
+  have two := processOperations_size_le run.operatedOk
+  have three : LoadKept run.operated run.result := run.syncedStep_of LoadKept LoadKept.refl
+    fun _ synced => loadKeptLaws.processSyncAggregate synced
   have four := three.1
   by_cases gloas : .glamsterdam ≤ fork
   · have none : blockDepositCount block.body = 0 := by

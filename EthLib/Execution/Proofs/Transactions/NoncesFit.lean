@@ -286,8 +286,8 @@ theorem noncesFit_processTransaction {env : BlockEnvironment fork} {block : Stat
   obtain ⟨hvalid, hnonce⟩ : validateTransaction fork included.sender tx =
       .ok included.intrinsicGas ∧
       tx.nonce.toNat = ((TransactionState.ofBlock block).getAccount included.sender).nonce := by
-    obtain ⟨-, hv, -, -, -, -, -, -, hn, -⟩ := checkInclusion_ok hcheck
-    exact ⟨hv, hn⟩
+    obtain ⟨run, rfl⟩ := checkInclusion_steps hcheck
+    exact ⟨run.intrinsicGasOk, run.nonceOk⟩
   -- It also asks that the nonce is below the bound, so the purchase of gas keeps the bound.
   have hsender : ((TransactionState.ofBlock block).getAccount included.sender).nonce <
       MAX_NONCE := by

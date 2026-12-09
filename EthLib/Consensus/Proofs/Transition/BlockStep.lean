@@ -210,12 +210,10 @@ theorem processBlock_parts_of
         processSyncAggregate config checks last altair (block.body.syncAggregate altair)
       else pure last) = .ok after ∧
       Head state first ∧ Operations first last ∧ Tail last after := by
-  obtain ⟨first, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  refine ⟨first, last, started, operated, synced, input started, operations operated, ?_⟩
-  split at synced
-  · exact sync synced
-  · cases synced
-    exact tailRefl _
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  have started := OperationsInput.of_run run.input
+  exact ⟨_, _, started, run.operatedOk, run.syncAggregate_ok, input started,
+    operations run.operatedOk, run.syncedStep_of Tail tailRefl fun _ ok => sync ok⟩
 
 /-- A successful block preserves a relation preserved at each stage. -/
 theorem BlockOperationLaws.processBlock

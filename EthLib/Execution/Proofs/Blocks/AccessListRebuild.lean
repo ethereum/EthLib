@@ -315,55 +315,57 @@ theorem applyBody_tracks {config : ChainConfig} {env : BlockEnvironment fork}
     (hwipes : ∀ address ∈ output.block.storageClears, W address) :
     output.body.builder.Tracks start output.block := by
   have hParis : Fork.paris ≤ fork := Nat.le_trans (by decide) hDencun
-  obtain ⟨state, body, txs, withdrawn, requested, hState, hBody, hTxs, hW, hNotW, hRequests,
-    hRewards, hBuilder, -⟩ := applyBody_eq_ok h
-  rw [daoTransfer_of_paris_le hParis] at hState
-  cases hState
+  obtain ⟨run, rfl⟩ := applyBody_steps h
+  -- From Paris the DAO transfer keeps the block state at the start.
+  have hState : run.transferred = start :=
+    (Except.ok.inj ((daoTransfer_of_paris_le hParis).symm.trans run.transferredOk)).symm
+  have hBody := run.startedOk
+  rw [hState] at hBody
   -- The system calls run at position 0.
   obtain ⟨hP₁, -, hT₁, hI₁⟩ := startSystemCalls_tracks (base := start) hkeep hstart hBody
   -- The transactions run at the positions 1 to n.
   obtain ⟨hP₂, hC₂, hT₂, hI₂⟩ := applyTransactions_tracks (base := start) hkeep
-    block.transactions 0 ⟨body, .zero, 0, [], [], []⟩ txs (htx body hBody) hP₁
-    (by rw [hI₁]; exact Nat.le_refl _)
-    (by omega) hTxs
+    block.transactions 0 ⟨run.started, .zero, 0, [], [], []⟩ run.txs (htx run.started hBody) hP₁
+    (by rw [hI₁]; exact Nat.le_refl _) (by omega) run.txsOk
   -- The withdrawals and the requests run at position n + 1.
   have hn : block.transactions.length + 1 < 2 ^ 32 := by omega
-  have hlt : txs.body.builder.index < UInt32.ofNat (block.transactions.length + 1) := by
+  have hlt : run.txs.body.builder.index < UInt32.ofNat (block.transactions.length + 1) := by
     rw [UInt32.lt_iff_toNat_lt, UInt32.toNat_ofNat_of_lt' hn]
     omega
-  have hW' : P withdrawn.block ∧ ClearsLe txs.body.block withdrawn.block ∧
-      (WipesIn W withdrawn.block →
-        (txs.body.beginIndex (block.transactions.length + 1)).builder.Tracks start
-          (txs.body.beginIndex (block.transactions.length + 1)).block →
-        withdrawn.builder.Tracks start withdrawn.block) := by
+  have hW' : P run.withdrawn.block ∧ ClearsLe run.txs.body.block run.withdrawn.block ∧
+      (WipesIn W run.withdrawn.block →
+        (run.txs.body.beginIndex (block.transactions.length + 1)).builder.Tracks start
+          (run.txs.body.beginIndex (block.transactions.length + 1)).block →
+        run.withdrawn.builder.Tracks start run.withdrawn.block) := by
     by_cases hShapella : .shapella ≤ fork
-    · obtain ⟨tx, hTx, hJoin⟩ := hW hShapella
+    · obtain ⟨tx, hTx, hJoin⟩ := run.withdrawnOk hShapella
       obtain ⟨h₁, h₂, h₃, -⟩ :=
-        BodyState.join_keeps (body := txs.body.beginIndex (block.transactions.length + 1))
+        BodyState.join_keeps (body := run.txs.body.beginIndex (block.transactions.length + 1))
           (hkeep.withdrawals _ _ _ hP₂ hTx) hJoin
       exact ⟨h₁, h₂, h₃⟩
-    · rw [hNotW hShapella]
+    · rw [run.withdrawnBefore hShapella]
       exact ⟨hP₂, fun _ h => h, fun _ h => h⟩
-  have hR : ClearsLe withdrawn.block requested.block ∧
-      (WipesIn W requested.block → withdrawn.builder.Tracks start withdrawn.block →
-        requested.builder.Tracks start requested.block) := by
-    obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok hRequests
+  have hR : ClearsLe run.withdrawn.block run.requested.block ∧
+      (WipesIn W run.requested.block → run.withdrawn.builder.Tracks start run.withdrawn.block →
+        run.requested.builder.Tracks start run.requested.block) := by
+    obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok run.requestedOk
     by_cases hp : .pectra ≤ fork
     · obtain ⟨_, read, -, hRead, hResult⟩ := hPectra hp
-      obtain ⟨rfl, -⟩ := Prod.mk.inj hResult
+      rw [(Prod.mk.inj hResult).1]
       exact (readRequests_tracks hkeep hW'.1 ((readRequests_of_pectra hp).trans hRead)).2
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj (hNoPectra hp)
+    · rw [(Prod.mk.inj (hNoPectra hp)).1]
       exact ⟨fun _ h => h, fun _ h => h⟩
   -- From Paris the rewards write nothing.
+  have hRewards := run.rewardedOk
   simp only [payRewards_of_paris_le hParis] at hRewards
   obtain ⟨hacc, hsto, hclears⟩ := onBlock_pure hRewards
   -- Each block state of the body has its wipes among those at the end, which `W` allows.
-  have w₄ : WipesIn W requested.block := WipesIn.of_clearsLe hwipes hclears
-  have w₃ : WipesIn W withdrawn.block := w₄.of_clearsLe hR.1
-  have w₂ : WipesIn W txs.body.block := w₃.of_clearsLe hW'.2.1
-  have w₁ : WipesIn W body.block := w₂.of_clearsLe hC₂
+  have w₄ : WipesIn W run.requested.block := WipesIn.of_clearsLe hwipes hclears
+  have w₃ : WipesIn W run.withdrawn.block := w₄.of_clearsLe hR.1
+  have w₂ : WipesIn W run.txs.body.block := w₃.of_clearsLe hW'.2.1
+  have w₁ : WipesIn W run.started.block := w₂.of_clearsLe hC₂
   have t₂ := hT₂ w₂ (hT₁ w₁ (AccessListBuilder.Tracks.init start))
-  rw [hBuilder]
+  -- The builder of the output is the builder after the requests.
   exact (hR.2 w₄ (hW'.2.2 w₃ (BodyState.tracks_beginIndex t₂ hlt))).congr hacc hsto
 
 /-- From Glamsterdam, the list that a block commits to rebuilds the state after the block. -/
@@ -428,10 +430,14 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
         ∀ key, post.getStorage address key =
           output.body.builder.build.storageAfter address key
             (chain.state.getStorage address key) := by
-  obtain ⟨-, -, hashes, output, _, hHashes, hOutput, -, hChecks, rfl⟩ :=
-    stateTransition_eq_ok h
+  obtain ⟨run, rfl⟩ := stateTransition_steps h
+  obtain ⟨hashes, hHashes, hOutput, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨value, hValue, hHash⟩ := applyBody_accessListHash hOutput hFork
-  rw [accessListHash_of_outputChecks hFork hChecks] at hValue
+  rw [accessListHash_of_outputChecks hFork run.outputChecksOk] at hValue
+  -- The state after the block is the state that the output of its body gives.
+  dsimp only [StateTransitionRun.result, BodyResult.post]
+  -- Name the output of the body, as the rest of the proof reads it.
+  generalize run.body.output = output at hOutput hHash ⊢
   cases hValue
   have hT := applyBody_tracks (Nat.le_trans (by decide) hFork) (hkeep hashes hHashes)
     (htx hashes hHashes) hstart hlength hOutput (hwipes hashes output hHashes hOutput)

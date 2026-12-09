@@ -942,7 +942,7 @@ theorem upgradeBidToHeze_injective :
     Function.Injective (upgradeBidToHeze (preset := preset)) := by
   rintro ⟨_, _, _, _, _, _, _, _, _, _, ⟨data, bound⟩, _⟩
     ⟨_, _, _, _, _, _, _, _, _, _, ⟨data', bound'⟩, _⟩ same
-  simp only [upgradeBidToHeze, carryBid, carryList] at same
+  simp only [upgradeBidToHeze, carryBid] at same
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
   rfl
 

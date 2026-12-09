@@ -1,0 +1,37 @@
+---
+// The modules and folders under a folder, each with its totals.
+import type { Folder } from "../lib/tree";
+import { url } from "../lib/model";
+import { inline } from "../lib/markdown";
+
+interface Props {
+  folder: Folder;
+}
+
+const { folder } = Astro.props;
+const name = (f: Folder): string => f.path.split("/").at(-2) ?? "";
+---
+
+<section class="folder" data-pagefind-ignore>
+  <h2>{folder.path ? "In this folder" : "Domains"}</h2>
+  <ul class="folder-list">
+    {
+      folder.children.map((f) => (
+        <li>
+          <a class="folder-row" href={url(f.path)}>
+            <span class="folder-name">
+              {f.children.length > 0 && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></svg>}
+              {name(f)}
+              {f.page?.proof && <span class="kind k-theorem">proofs</span>}
+            </span>
+            <span class="folder-title" set:html={f.title ? inline(f.title) : `${f.totals.modules} modules`} />
+            <span class="folder-stats">
+              {f.totals.defs > 0 && <span>{f.totals.defs} defs</span>}
+              <span>{f.totals.theorems} theorems</span>
+            </span>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</section>

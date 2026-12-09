@@ -180,26 +180,27 @@ theorem applyBody_noncesFit {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     (hfit : start.NoncesFit) (h : applyBody config env block start = .ok output) :
     output.block.NoncesFit := by
-  obtain ⟨_, body, txs, withdrawn, requested, hdao, hsys, htxs, hWithdrawn, hStays, hreq, hrew,
-    -⟩ := applyBody_eq_ok h
+  obtain ⟨run, rfl⟩ := applyBody_steps h
   -- The DAO transfer changes only balances.
   --
   -- Each system call and each transaction keeps the bound.
   have fitTxs := applyTransactions_noncesFit
-    (startSystemCalls_noncesFit (daoTransfer_noncesFit hfit hdao) hsys) htxs
+    (startSystemCalls_noncesFit (daoTransfer_noncesFit hfit run.transferredOk) run.startedOk)
+    run.txsOk
   -- The withdrawals change only balances.
-  have fitWithdrawn : withdrawn.block.NoncesFit := by
+  have fitWithdrawn : run.withdrawn.block.NoncesFit := by
     by_cases hShapella : .shapella ≤ fork
-    · obtain ⟨_, htx, hj⟩ := hWithdrawn hShapella
+    · obtain ⟨_, htx, hj⟩ := run.withdrawnOk hShapella
       intro address
       rw [BodyState.getAccount_join hj,
         (TransactionState.getAccount_foldlM_createEther _ _ _ htx address).2.1]
       exact fitTxs address
-    · rw [hStays hShapella]
+    · rw [run.withdrawnBefore hShapella]
       exact fitTxs
   -- The rewards change only balances.
   exact onBlock_noncesFit (fun _ hp address => (payRewards_nonce_codeHash hp address).1)
-    (blockRequests_noncesFit (result := (requested, _)) fitWithdrawn hreq) hrew
+    (blockRequests_noncesFit (result := (run.requested, _)) fitWithdrawn run.requestedOk)
+    run.rewardedOk
 
 /-- A block that passes its transition keeps every nonce within the bound.
 
@@ -370,15 +371,15 @@ theorem applyBody_nonceChanges_le {config : ChainConfig} {env : BlockEnvironment
     (hrecord : output.body.builder.accounts[address]? = some record)
     {index : UInt32} {nonce : Nat} (hnonce : record.nonceChanges[index]? = some nonce) :
     nonce ≤ MAX_NONCE := by
-  obtain ⟨state, body, txs, withdrawn, requested, hdao, hsys, htxs, hWithdrawn, hStays, hreq, -,
-    hBuilder, -⟩ := applyBody_eq_ok h
+  obtain ⟨run, rfl⟩ := applyBody_steps h
   -- The builder starts with no record, on a block state within the bound.
-  have fitInit : BodyFits (.init state) :=
-    ⟨daoTransfer_noncesFit hfit hdao, fun _ _ _ hn => by
+  have fitInit : BodyFits (.init run.transferred) :=
+    ⟨daoTransfer_noncesFit hfit run.transferredOk, fun _ _ _ hn => by
       simp [BodyState.init, AccessListBuilder.init] at hn⟩
   -- The system calls at the start.
-  have fitSys : BodyFits body := by
-    obtain ⟨bumped, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok hsys
+  have fitSys : BodyFits run.started := by
+    obtain ⟨bumped, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ :=
+      startSystemCalls_eq_ok run.startedOk
     -- The nonces of EIP-8253 are 1, within the bound.
     have fitBumped : BodyFits bumped := by
       rcases bumpBody_eq_ok hBump with rfl | ⟨tx, htx, hjoin⟩
@@ -396,7 +397,7 @@ theorem applyBody_nonceChanges_le {config : ChainConfig} {env : BlockEnvironment
     · rw [hNoSecond hp]
       exact first
   -- The transactions, each at its own position.
-  have fitTxs : BodyFits txs.body :=
+  have fitTxs : BodyFits run.txs.body :=
     applyTransactions_invariant (fun b : BodyOutput fork => BodyFits b.body)
       (fun _ fit hstep => by
         rcases applyBodyTransaction_cases hstep with ⟨-, hstep⟩ | ⟨_, rfl, -, hstep⟩
@@ -406,33 +407,34 @@ theorem applyBody_nonceChanges_le {config : ChainConfig} {env : BlockEnvironment
         · obtain ⟨included, out, hcheck, hout, hjoin, -⟩ := applyFrameTransaction_eq_ok hstep
           exact BodyFits.join (by exact fit)
             (processFrameTransaction_noncesFit fit.1 hcheck hout) hjoin)
-      fitSys htxs
+      fitSys run.txsOk
   -- A new position keeps the block state and the records.
-  have fitBegin : BodyFits (txs.body.beginIndex (block.transactions.length + 1)) := fitTxs
+  have fitBegin : BodyFits (run.txs.body.beginIndex (block.transactions.length + 1)) := fitTxs
   -- The withdrawals change only balances.
-  have fitWithdrawn : BodyFits withdrawn := by
+  have fitWithdrawn : BodyFits run.withdrawn := by
     by_cases hShapella : .shapella ≤ fork
-    · obtain ⟨tx, htx, hj⟩ := hWithdrawn hShapella
+    · obtain ⟨tx, htx, hj⟩ := run.withdrawnOk hShapella
       refine fitBegin.join (fun address => ?_) hj
       rw [(State.TransactionState.getAccount_foldlM_createEther _ _ _ htx address).2.1]
       exact fitTxs.1 address
-    · rw [hStays hShapella]
+    · rw [run.withdrawnBefore hShapella]
       exact fitBegin
   -- The calls to the request contracts.
-  have fitRequested : BodyFits requested := by
-    obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok hreq
+  have fitRequested : BodyFits run.requested := by
+    obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok run.requestedOk
     by_cases hp : .pectra ≤ fork
     · obtain ⟨_, read, -, hread, hResult⟩ := hPectra hp
-      obtain ⟨rfl, -⟩ := Prod.mk.inj hResult
+      rw [(Prod.mk.inj hResult).1]
       refine foldlM_ok_invariant (fun st : BodyState × List ByteArray => BodyFits st.1)
         (fun st c st' fit hstep => ?_) fitWithdrawn hread
       obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok hstep
       exact BodyFits.systemCall fit (checkedSystemCall_ok hout).2.1 hjoin
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj (hNoPectra hp)
+    · rw [(Prod.mk.inj (hNoPectra hp)).1]
       exact fitWithdrawn
   -- The rewards leave the builder as the requests left it.
   refine fitRequested.2 address index nonce ?_
-  rw [← hBuilder, hrecord]
+  -- The builder of the output is the builder after the requests.
+  rw [show run.requested.builder = run.result.body.builder from rfl, hrecord]
   exact hnonce
 
 end EthLib.Execution.Blocks

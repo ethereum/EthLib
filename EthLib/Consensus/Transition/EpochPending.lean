@@ -161,12 +161,11 @@ def processPendingDeposits (config : Config) (checks : SignatureChecks)
     available state 0 0 #[] queue.data.toList
   -- The queue keeps the deposits not reached, then the postponed ones.
   let pending : PendingDeposits preset fork :=
-    ⟨pass.1.rest.toArray ++ pass.1.postponed, fun before => by
+    ⟨pass.1.rest.toArray ++ pass.1.postponed, Serialization.Ssz.withinBound_of_le (by
       have fits : pass.1.rest.length + pass.1.postponed.size ≤ queue.data.size := by
         simpa using pass.2
-      have bound := queue.bound before
       rw [Array.size_append, List.size_toArray]
-      omega⟩
+      omega) queue.bound⟩
   -- If the pass stopped at the churn, the churn not used carries over, and else none does.
   let carried ← if pass.1.churnReached then
       liftAccessor (liftArith (subChecked available pass.1.processed))

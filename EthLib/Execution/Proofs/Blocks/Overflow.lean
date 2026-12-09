@@ -132,9 +132,11 @@ private theorem supply_applyTransaction_le {env : BlockEnvironment fork} {index 
     (TransactionState.ofBlock after.block).supply ≤
       (TransactionState.ofBlock before.block).supply := by
   obtain ⟨included, out, inclusion, run, -, -, join⟩ := applyTransaction_eq_ok h
-  obtain ⟨-, valid, -, -, -, fee, -⟩ := Transactions.checkInclusion_ok inclusion
+  obtain ⟨checks, -⟩ := Transactions.checkInclusion_steps inclusion
   have := Transactions.processTransaction_supply_le
-    (Transactions.validateTransaction_ok valid).2.1 (Transactions.le_effectiveGasPrice fee) run
+    (Transactions.validateTransaction_ok
+      (Transactions.checkInclusion_validateTransaction inclusion)).2.1
+    (Transactions.le_effectiveGasPrice checks.baseFeeOk) run
   have joined := BodyState.supply_join join
   change (TransactionState.ofBlock after.block).supply = out.state.supply at joined
   omega

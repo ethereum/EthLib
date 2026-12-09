@@ -64,10 +64,10 @@ private theorem processAttestation_checked {fork : Fork} {state after : BeaconSt
       isValidIndexedAttestation config checks (if .altair ≤ fork then state else after)
         indexed = .ok true := by
   by_cases altair : Fork.altair ≤ fork
-  · rw [processAttestation_of_altair altair, processAttestationAltair_eq_ok_iff] at computed
-    obtain ⟨-, _, _, _, _, _, _, _, -, signed, -⟩ := computed
+  · rw [processAttestation_of_altair altair] at computed
+    obtain ⟨run, -⟩ := processAttestationAltair_steps computed
     simp only [altair, ↓reduceIte]
-    exact signed before
+    exact run.signedOk before
   · obtain ⟨_, _, _, _, _, _, indexed, indexedOk, validOk⟩ :=
       processAttestation_records (Nat.lt_of_not_le altair) computed
     simp only [altair, ↓reduceIte]
@@ -182,9 +182,9 @@ private theorem processAttestation_window {fork : Fork}
       attestation.data.slot.toNat + (minAttestationInclusionDelay preset fork).toNat ≤
         state.slot.toNat := by
   by_cases altair : Fork.altair ≤ fork
-  · rw [processAttestation_of_altair altair, processAttestationAltair_eq_ok_iff] at computed
-    obtain ⟨⟨recent, epoch, early, -⟩, -⟩ := computed
-    exact ⟨recent, epoch, early⟩
+  · rw [processAttestation_of_altair altair] at computed
+    obtain ⟨run, -⟩ := processAttestationAltair_steps computed
+    exact ⟨run.recentOk, run.slotEpochOk, run.delayOk⟩
   · obtain ⟨recent, epoch, early, -⟩ := processAttestation_checks (Nat.lt_of_not_le altair) computed
     -- Before Altair, and so before PQ, the least delay is `MIN_ATTESTATION_INCLUSION_DELAY`.
     rw [minAttestationInclusionDelay_of_lt_pq

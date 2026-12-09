@@ -257,10 +257,8 @@ def processPendingConsolidations (state : BeaconState preset fork) (electra : .p
   let (state, read) ← passPendingConsolidations nextEpoch state queue.data.toList
   -- The queue keeps the consolidations that the pass did not read.
   let left : PendingConsolidations preset fork :=
-    ⟨queue.data.extract read, fun before => by
-      have bound := queue.bound before
-      simp only [Array.size_extract]
-      omega⟩
+    ⟨queue.data.extract read,
+      Serialization.Ssz.withinBound_of_le (by simp only [Array.size_extract]; omega) queue.bound⟩
   return { state with pendingConsolidations := fun _ => left }
 
 end EthLib.Consensus

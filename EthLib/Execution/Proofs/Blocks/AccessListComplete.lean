@@ -323,30 +323,29 @@ theorem applyBody_covers {config : ChainConfig} {env : BlockEnvironment fork}
         ((requestContracts fork).take j).foldlM (readRequest env) (withdrawn, []) = .ok mid ∧
         checkedSystemCall env mid.1.block (requestContracts fork)[j].2 .empty = .ok out ∧
         output.body.builder.Covers out.state) := by
-  obtain ⟨state, body, txOutput, withdrawn, requested, hState, hBody, hTx, hW, hNotW, hRequests,
-    -, hBuilder, -⟩ := applyBody_eq_ok h
-  obtain ⟨hReqExt, hReqCovers⟩ := blockRequests_covers hRequests
-  rw [← hBuilder] at hReqExt hReqCovers
+  obtain ⟨run, rfl⟩ := applyBody_steps h
+  -- The requests extend the builder after the withdrawals to the builder of the output.
+  obtain ⟨hReqExt, hReqCovers⟩ := blockRequests_covers run.requestedOk
   -- The withdrawals extend the builder after the transactions, and their state is covered.
-  have hWExt : txOutput.body.builder.Extends withdrawn.builder := by
+  have hWExt : run.txs.body.builder.Extends run.withdrawn.builder := by
     by_cases hShapella : .shapella ≤ fork
-    · obtain ⟨tx, -, hJoin⟩ := hW hShapella
+    · obtain ⟨tx, -, hJoin⟩ := run.withdrawnOk hShapella
       exact (BodyState.join_covers hJoin).1
-    · rw [hNotW hShapella]
+    · rw [run.withdrawnBefore hShapella]
       exact Extends.refl _
   have hTxExt := hWExt.trans hReqExt
-  obtain ⟨hStartExt, bumped, hBump, hBumpCovers, hStart⟩ := startSystemCalls_covers hBody
-  have hBodyExt := (applyTransactions_extends hTx).trans hTxExt
-  refine ⟨state, body, txOutput, withdrawn, hState, hBody, hStartExt.trans hBodyExt,
-    ⟨bumped, hBump, fun hl => ?_, fun hDencun => ?_⟩, hTx, hTxExt, fun hS => ?_, hNotW,
-    hReqCovers⟩
+  obtain ⟨hStartExt, bumped, hBump, hBumpCovers, hStart⟩ := startSystemCalls_covers run.startedOk
+  have hBodyExt := (applyTransactions_extends run.txsOk).trans hTxExt
+  refine ⟨run.transferred, run.started, run.txs, run.withdrawn, run.transferredOk, run.startedOk,
+    hStartExt.trans hBodyExt, ⟨bumped, hBump, fun hl => ?_, fun hDencun => ?_⟩, run.txsOk, hTxExt,
+    fun hS => ?_, run.withdrawnBefore, hReqCovers⟩
   · obtain ⟨tx, htx, hJoin, hCovers⟩ := hBumpCovers hl
     exact ⟨tx, htx, hJoin, hCovers.mono hBodyExt⟩
   · obtain ⟨out, mid, hOut, hMid, hCovers, hSecond⟩ := hStart hDencun
     refine ⟨out, mid, hOut, hMid, hCovers.mono hBodyExt, fun hPectra => ?_⟩
     obtain ⟨out', hOut', hCovers'⟩ := hSecond hPectra
     exact ⟨out', hOut', hCovers'.mono hBodyExt⟩
-  · obtain ⟨tx, hTxState, hJoin⟩ := hW hS
+  · obtain ⟨tx, hTxState, hJoin⟩ := run.withdrawnOk hS
     exact ⟨tx, hTxState, hJoin, (BodyState.join_covers hJoin).2.mono hReqExt⟩
 
 /-- The builder at the end of a body covers the run of each of its transactions.
@@ -385,11 +384,12 @@ theorem stateTransition_accessList {chain : BlockChain} {block : Block fork Tran
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) := by
-  obtain ⟨-, -, hashes, output, _, hHashes, hOutput, -, hChecks, -⟩ := stateTransition_eq_ok h
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  obtain ⟨hashes, hHashes, hOutput, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨value, hValue, hHash⟩ := applyBody_accessListHash hOutput hFork
-  rw [accessListHash_of_outputChecks hFork hChecks] at hValue
+  rw [accessListHash_of_outputChecks hFork run.outputChecksOk] at hValue
   cases hValue
-  exact ⟨hashes, output, hHashes, hOutput, hHash⟩
+  exact ⟨hashes, run.body.output, hHashes, hOutput, hHash⟩
 
 /-- From Glamsterdam, a block that passes the transition commits to a list that covers its body.
 

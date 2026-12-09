@@ -424,7 +424,7 @@ private theorem queues_preActivation_fold (a b : BeaconState preset .pectra)
   have pending : ∀ index ∈ preActivationIndices a, ∃ v,
       a.validators.data[index.toNat]? = some v ∧ v.activationEpoch = FAR_FUTURE_EPOCH :=
     fun _ member => preActivation_waiting
-      (BeaconState.RegistryWithinLimit.indexable (a.validators.bound (by decide))) member
+      (BeaconState.RegistryWithinLimit.indexable (a.validators.size_le (by decide))) member
   generalize hs : preActivationIndices a = xs at ok
   rw [hs] at pending
   have run : ∀ (xs : List ValidatorIndex) (s t : BeaconState preset .pectra),
@@ -480,7 +480,7 @@ private theorem ElectraQueuesKept.total {a b : BeaconState preset .pectra}
         List.any_eq_true] at marked
       obtain ⟨index, listed, equal⟩ := marked
       have isActive := (mem_getActiveValidatorIndices (state := a)
-        (a.validators.bound (by decide))).mp listed
+        (a.validators.size_le (by decide))).mp listed
       rw [beq_iff_eq.mp equal] at isActive
       obtain ⟨v, found, act⟩ := isActive
       obtain ⟨w, hw, _, _, hb⟩ := kept.validators i v found
@@ -488,7 +488,7 @@ private theorem ElectraQueuesKept.total {a b : BeaconState preset .pectra}
     · simp [marked]
   unfold getTotalActiveBalance
   rw [epoch, checked, getActiveValidatorIndicesChecked_of_within (state := a)
-    (a.validators.bound (by decide))]
+    (a.validators.size_le (by decide))]
   simp only [bind, Except.bind]
   rw [kept.size] at sum
   simp only [getTotalBalance, kept.size, sum]

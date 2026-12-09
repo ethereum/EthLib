@@ -431,9 +431,10 @@ theorem TransactionsBurns.supply_eq {env : BlockEnvironment fork}
     subst included'
     have ho : out' = out := Except.ok.inj (run'.symm.trans run)
     subst out'
-    obtain ⟨-, -, valid, -, -, -, -, fee, -⟩ := checkInclusion_eq_ok_iff.mp inclusion
-    have supply := burns.supply_eq (validateTransaction_ok valid).2.1
-      (le_effectiveGasPrice fee)
+    obtain ⟨checks, -⟩ := checkInclusion_steps inclusion
+    have supply :=
+      burns.supply_eq (validateTransaction_ok (checkInclusion_validateTransaction inclusion)).2.1
+        (le_effectiveGasPrice checks.baseFeeOk)
     have blob := processTransaction_blockGas_blob run
     have joined := BodyState.supply_join join
     have fees : burnedWei env after = burnedWei env before + burnedFees env tx out.gasUsed := by
@@ -603,17 +604,16 @@ theorem applyBody_bodyBurns {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     (h : applyBody config env block start = .ok output) :
     ∃ losses, BodyBurns config env block start output losses := by
-  obtain ⟨dao, system, txs, withdrawn, requested, hdao, hsystem, htxs, hshapella, hnot,
-    hrequests, hrewarded, -, -, hgas, hcumulative⟩ := applyBody_eq_ok h
-  obtain ⟨startLog, startBurns⟩ := startSystemCalls_startSystemCallsBurns hsystem
-  obtain ⟨txLosses, txBurns⟩ := fold_transactionsBurns htxs
-  obtain ⟨requestLog, requestBurns⟩ := blockRequests_blockRequestsBurns hrequests
-  refine ⟨⟨startLog, txLosses, requestLog⟩,
-    dao, system, txs, withdrawn, requested, hdao, startBurns, txBurns, ?_, requestBurns,
-    hrewarded, hgas, hcumulative⟩
+  obtain ⟨run, rfl⟩ := applyBody_steps h
+  obtain ⟨startLog, startBurns⟩ := startSystemCalls_startSystemCallsBurns run.startedOk
+  obtain ⟨txLosses, txBurns⟩ := fold_transactionsBurns run.txsOk
+  obtain ⟨requestLog, requestBurns⟩ := blockRequests_blockRequestsBurns run.requestedOk
+  refine ⟨⟨startLog, txLosses, requestLog⟩, run.transferred, run.started, run.txs, run.withdrawn,
+    run.requested, run.transferredOk, startBurns, txBurns, ?_, requestBurns, run.rewardedOk, rfl,
+    rfl⟩
   split
-  · exact hshapella ‹_›
-  · exact hnot ‹_›
+  · exact run.withdrawnOk ‹_›
+  · exact run.withdrawnBefore ‹_›
 
 /-- A certificate of a block body gives the exact supply change at every fork.
 
@@ -693,12 +693,14 @@ theorem stateTransition_supply_eq {chain : BlockChain} {block : Block fork Trans
       post.supply + burnedWei (blockEnvironment chain.config hashes block.header chain.parentFork
           none chain.verifiers)
           output.toBodyOutput + losses.total = chain.state.supply + createdWei block := by
-  obtain ⟨-, hcheck, hashes, output, _, hhashes, houtput, -, -, hpost⟩ :=
-    stateTransition_eq_ok h
+  obtain ⟨run, rfl⟩ := stateTransition_steps h
+  obtain ⟨hashes, hhashes, houtput, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨losses, certificate⟩ := applyBody_bodyBurns houtput
-  refine ⟨hashes, output, losses, hhashes, houtput, certificate, ?_⟩
-  rw [hpost, ← TransactionState.supply_ofBlock, ← TransactionState.supply_ofPreState]
+  refine ⟨hashes, run.body.output, losses, hhashes, houtput, certificate, ?_⟩
+  -- The state after the block is the state that the output of its body gives.
+  dsimp only [StateTransitionRun.result, BodyResult.post]
+  rw [← TransactionState.supply_ofBlock, ← TransactionState.supply_ofPreState]
   exact certificate.supply_eq fun hparis =>
-    (validateOmmers_spec (checkBlock_validateOmmers hparis hcheck)).2.1
+    (validateOmmers_spec (checkBlock_validateOmmers hparis run.checksOk)).2.1
 
 end EthLib.Execution.Blocks

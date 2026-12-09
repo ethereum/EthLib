@@ -254,8 +254,6 @@ inductive TransitionError where
 
   It holds the root of the requests, then the root in the parent bid. -/
   | wrongParentRequestsRoot (root expected : Root)
-  /-- From Gloas: a list holds more entries than the most allowed. -/
-  | tooManyOperations (count limit : Nat)
   /-- From Gloas: an attestation has an index other than zero or one. -/
   | attestationIndexAboveOne (index : CommitteeIndex)
   /-- From Gloas: an envelope does not carry the signature of its signer.
@@ -383,7 +381,6 @@ def TransitionError.code : TransitionError → UInt32
   | .exitPendingWithdrawal _ => 77
   | .parentRequestsNotEmpty .. => 78
   | .wrongParentRequestsRoot .. => 79
-  | .tooManyOperations .. => 80
   | .attestationIndexAboveOne _ => 81
   | .invalidEnvelopeSignature .. => 82
   | .envelopeWrongBlockRoot .. => 83
@@ -462,11 +459,5 @@ def SignatureChecks.verifyAt (checks : SignatureChecks) {fork : Fork}
   if before : fork < .pq then checks.verify blsKey (packBytes signingRoot) (bls before)
   -- From PQ: the leanXMSS check of the signing root.
   else checks.xmss.verify xmssKey signingRoot (xmss (Nat.le_of_not_lt before))
-
-/-- From Gloas: the check that a list holds no more entries than the most allowed.
-
-From Gloas the lists of blocks and payloads have no type bound, so each step checks its own. -/
-def checkCount (count : Nat) (limit : UInt64) : Except TransitionError Unit :=
-  ensure (count ≤ limit.toNat) (.tooManyOperations count limit.toNat)
 
 end EthLib.Consensus

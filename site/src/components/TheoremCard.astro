@@ -1,0 +1,37 @@
+---
+// One theorem: what it claims in words, its statement, and a link to its proof.
+import type { Theorem } from "../lib/model";
+import { short } from "../lib/model";
+import { highlight, resolve } from "../lib/highlight";
+import { markdown } from "../lib/markdown";
+
+interface Props {
+  theorem: Theorem;
+  links: string;
+}
+
+const { theorem: t, links } = Astro.props;
+// The words of a name, so that a search for `ok iff` finds `addChecked_ok_iff`.
+const words = short(t.name).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2");
+---
+
+<article class="thm">
+  <header class="thm-head">
+    <h3 id={t.name}><a class="anchor" href={`#${t.name}`}>{short(t.name)}</a></h3>
+    <span class="sr-only">{words}</span>
+    {
+      t.characterizes && (
+        <span class="badge main" title="coverage/characterizes.txt names this theorem the main contract of this rule">
+          main contract of {t.characterizes[1] ? <a href={resolve(t.characterizes[1])} data-c={t.characterizes[0]}>{short(t.characterizes[0])}</a> : short(t.characterizes[0])}
+        </span>
+      )
+    }
+    {t.axioms.length > 0 && <span class="badge warn" title="Axioms beyond propext, Classical.choice and Quot.sound">uses {t.axioms.join(", ")}</span>}
+    <a class="proof" href={t.proof} target="_blank" rel="noopener" data-pagefind-ignore title="The proof on GitHub, at the commit of this build">
+      proof · {t.lines} {t.lines === 1 ? "line" : "lines"}
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg>
+    </a>
+  </header>
+  {t.doc ? <div class="claim" set:html={markdown(t.doc, links)} /> : <p class="claim none">No doc comment.</p>}
+  <div class="stmt" data-pagefind-ignore set:html={highlight(t.code)} />
+</article>

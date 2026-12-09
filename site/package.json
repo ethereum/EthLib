@@ -1,0 +1,27 @@
+{
+  "name": "ethlib-site",
+  "private": true,
+  "type": "module",
+  "description": "The site of the EthLib specification and the statements of its theorems.",
+  "scripts": {
+    "build": "astro build && pagefind --site dist",
+    "check": "astro check",
+    "dev": "astro dev"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "astro": "7.4.14",
+    "marked": "18.4.1",
+    "pagefind": "1.6.0",
+    "shiki": "4.6.1"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@types/node": "26.6.11",
+    "typescript": "6.0.3"
+  }
+}

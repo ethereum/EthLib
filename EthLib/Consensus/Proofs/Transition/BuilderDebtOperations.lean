@@ -424,11 +424,11 @@ private theorem processAttestation_eq_recordPaymentWeight {gloas : .glamsterdam 
       BuilderFrame state raised ∧
         recordPaymentWeight raised gloas data current before updated attesters = .ok after := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
-  rw [processAttestation_of_altair altair, processAttestationAltair_eq_ok_iff] at computed
-  obtain ⟨-, _, _, _, _, _, _, raised, -, -, -, -, -, -, raisedOk, recorded⟩ := computed
-  rw [dite_eq_left gloas] at recorded
-  exact ⟨raised, _, _, _, _, _,
-    builderFrame_setEpochParticipation.trans (builderFrame_increaseBalance raisedOk), recorded⟩
+  rw [processAttestation_of_altair altair] at computed
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  exact ⟨run.raised, _, _, _, _, _,
+    builderFrame_setEpochParticipation.trans (builderFrame_increaseBalance run.raisedOk),
+    run.weighedOk gloas⟩
 
 /-- From Gloas, an attestation keeps the builder debt invariant once a block has run its header.
 
@@ -442,19 +442,17 @@ theorem BuilderDebtCovered.processAttestation (positive : preset.PaymentQuorumPo
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
     BuilderDebtCovered after gloas := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
-  rw [processAttestation_of_altair altair, processAttestationAltair_eq_ok_iff] at computed
-  obtain ⟨⟨-, slotEpoch, -⟩, _, _, _, _, _, _, raised, -, -, -, -, -, -, raisedOk,
-    recorded⟩ := computed
-  rw [dite_eq_left gloas] at recorded
-  have frame : BuilderFrame state raised :=
-    builderFrame_setEpochParticipation.trans (builderFrame_increaseBalance raisedOk)
-  have epochs : getCurrentEpoch raised = getCurrentEpoch state := by
+  rw [processAttestation_of_altair altair] at computed
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  have frame : BuilderFrame state run.raised :=
+    builderFrame_setEpochParticipation.trans (builderFrame_increaseBalance run.raisedOk)
+  have epochs : getCurrentEpoch run.raised = getCurrentEpoch state := by
     unfold getCurrentEpoch
     rw [frame.slot]
   refine (holds.of_frame frame).recordPaymentWeight positive
     (by rw [frame.headerSlot, frame.slot]; exact header) (by rw [frame.slot]; exact started)
-    (fun current => ?_) recorded
-  rw [epochs, ← slotEpoch]
+    (fun current => ?_) (run.weighedOk gloas)
+  rw [epochs, ← run.slotEpochOk]
   simpa using current
 
 /-! ## The operations -/

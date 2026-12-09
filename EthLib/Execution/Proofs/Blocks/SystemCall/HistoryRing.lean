@@ -126,13 +126,10 @@ private theorem hoare_frame (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork)
           (fun _ h => h)
           fun _ h => .inl ⟨h.1, goodAt_of_writesStorage good (hat ▸ h.2.2.2)⟩
       · -- A static call from the system address is stuck at SSTORE.
-        have hc : equal (BitVec.ofNat 256 0xfffffffffffffffffffffffffffffffffffffffe)
-            message.caller.toU256 ≠ 0 := by
-          rw [hcaller, toU256_SYSTEM_ADDRESS]
-          simp [equal]
         evm_stepG [CODE, CODE_NUMBER]
         evm_stepG [CODE, CODE_NUMBER]
         evm_stepG [CODE, CODE_NUMBER]
+        rw [hcaller, equal_SYSTEM_ADDRESS_self]
         evm_stepG [CODE, CODE_NUMBER]
         evm_stepG [CODE, CODE_NUMBER]
         evm_stepG [CODE, CODE_NUMBER]
@@ -158,13 +155,10 @@ private theorem hoare_frame (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork)
         fun _ h => .inr h
     by_cases hcaller : message.caller = SYSTEM_ADDRESS
     · -- A call from the system address reads the number before it writes.
-      have hc : equal (BitVec.ofNat 256 0xfffffffffffffffffffffffffffffffffffffffe)
-          message.caller.toU256 ≠ 0 := by
-        rw [hcaller, toU256_SYSTEM_ADDRESS]
-        simp [equal]
       evm_stepG [CODE, CODE_NUMBER]
       evm_stepG [CODE, CODE_NUMBER]
       evm_stepG [CODE, CODE_NUMBER]
+      rw [hcaller, equal_SYSTEM_ADDRESS_self]
       evm_stepG [CODE, CODE_NUMBER]
       evm_stepG [CODE, CODE_NUMBER]
       evm_stepG [CODE, CODE_NUMBER]
@@ -173,10 +167,7 @@ private theorem hoare_frame (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork)
       evm_stepG [CODE, CODE_NUMBER]
       evm_stepG [CODE, CODE_NUMBER]
       exact stuck (by evm_code [CODE, CODE_NUMBER]) (by evm_code [CODE, CODE_NUMBER])
-    · have hc : equal (BitVec.ofNat 256 0xfffffffffffffffffffffffffffffffffffffffe)
-          message.caller.toU256 = 0 := by
-        rw [equal, ite_eq_right_iff]
-        exact fun e => absurd e.symm (toU256_ne_of_ne_SYSTEM_ADDRESS hcaller)
+    · have hc := equal_SYSTEM_ADDRESS_of_ne hcaller
       evm_stepG [CODE, CODE_NUMBER]
       evm_stepG [CODE, CODE_NUMBER]
       evm_stepG [CODE, CODE_NUMBER]

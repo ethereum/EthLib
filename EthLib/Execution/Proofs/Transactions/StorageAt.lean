@@ -366,9 +366,9 @@ theorem transfer_prepareFirstFrame {chainId : Nat} {message : Message fork}
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     exact ⟨rfl, rfl, rfl, fun _ => rfl⟩
   | some _ =>
-    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h <;>
-    exact ⟨rfl, rfl, rfl, nofun⟩
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    -- With or without a delegate, the frame keeps the caller, the value and the transfer.
+    exact run.result_of (fun _ => ⟨rfl, rfl, rfl, nofun⟩) fun _ _ _ => ⟨rfl, rfl, rfl, nofun⟩
 
 /-! ## The message and the transaction -/
 

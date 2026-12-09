@@ -162,7 +162,7 @@ private theorem registry_operations_bound {fork : Fork} {s t : BeaconState prese
     split at requests
     · exact (sameSizes_processExecutionRequests requests).1
     · cases requests; rfl
-  have cap := (body.deposits (Nat.lt_trans early (by decide))).bound early
+  have cap := (body.deposits (Nat.lt_trans early (by decide))).size_le early
   simp only [Array.length_toList] at sd
   omega
 
@@ -173,15 +173,14 @@ private theorem registry_block_bound {fork : Fork} {s t : BeaconState preset for
     {block : BeaconBlock preset fork} {engine : ExecutionEngine preset fork}
     (ok : processBlock config checks engine s block = .ok t) :
     t.validators.data.size ≤ s.validators.data.size + preset.MAX_DEPOSITS.toNat := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
-  have head := started.validators_size_eq
-  have tail : t.validators.data.size = last.validators.data.size := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-      rfl
-    · cases synced
-      rfl
-  have bound := registry_operations_bound operated
+  obtain ⟨run, rfl⟩ := processBlock_ok ok
+  have head := (OperationsInput.of_run run.input).validators_size_eq
+  have tail : run.result.validators.data.size = run.operated.validators.data.size :=
+    run.syncedStep_of (fun a b => b.validators.data.size = a.validators.data.size) (fun _ => rfl)
+      fun _ synced => by
+        obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+        rfl
+  have bound := registry_operations_bound run.operatedOk
   rw [head] at bound
   omega
 
@@ -4833,7 +4832,7 @@ theorem intervalGain_active_key {fork : Fork} (s : BeaconState preset fork)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
     v.pubkey ∈ activeKeys s ↔ isActiveValidator v (getCurrentEpoch s) = true :=
   activeKey_iff_of_indexable s
-    (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) unique i v found
+    (BeaconState.RegistryWithinLimit.indexable (s.validators.size_le early)) unique i v found
 
 private theorem intervalGain_reference_at {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)

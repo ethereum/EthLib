@@ -87,11 +87,10 @@ theorem processTransaction_sender_nonceAbove {env : BlockEnvironment fork} {bloc
     (h : processTransaction env block included tx = .ok out) :
     NonceAbove fork tx.nonce.toNat (out.state.getAccount included.sender) := by
   refine ⟨processTransaction_nonce_lt hcheck h, fun hd => ?_⟩
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, code, -, hcode⟩ :=
-    checkInclusion_eq_ok_iff.mp hcheck
+  obtain ⟨run, rfl⟩ := checkInclusion_steps hcheck
   refine processTransaction_codeHash_of_lt_dencun hd (checkInclusion_fork_le hcheck) h
     (.inr rfl) ?_
-  rcases hcode with hempty | ⟨hp, -⟩
+  rcases run.eoaOk with hempty | ⟨hp, -⟩
   · exact hempty
   · exact absurd hp (Nat.not_le.mpr (Nat.lt_of_lt_of_le hd (by decide)))
 
@@ -171,8 +170,8 @@ theorem applyTransactions_nonce_gt {env : BlockEnvironment fork} {body : BodySta
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp mem
   obtain ⟨before, next, hBefore, hNext, -⟩ := applyTransactions_step_of_recoverSender h hi hs
   obtain ⟨included, -, hcheck, -⟩ := applyTransaction_eq_ok hNext
-  obtain ⟨hs', -, -, -, -, -, -, -, hnonce, -⟩ := checkInclusion_ok hcheck
-  rw [hnonce, show included.sender = sender from Except.ok.inj (hs'.symm.trans hs)]
+  obtain ⟨run, -⟩ := checkInclusion_steps hcheck
+  rw [run.nonceOk, show run.sender = sender from Except.ok.inj (run.senderOk.symm.trans hs)]
   exact (applyTransactions_keepsNonces hBefore sender n above).1
 
 /-- After the transactions of a block, the sender of each is above the nonce of that one. -/
@@ -184,8 +183,9 @@ theorem applyTransactions_sender_nonceAbove {env : BlockEnvironment fork} {body 
       ((TransactionState.ofBlock output.block).getAccount sender) := by
   obtain ⟨before, next, -, hNext, hEnd⟩ := applyTransactions_step_of_recoverSender h hi hs
   obtain ⟨included, out, hcheck, hout, -, -, hjoin⟩ := applyTransaction_eq_ok hNext
-  obtain rfl : sender = included.sender :=
-    Except.ok.inj (hs.symm.trans (checkInclusion_ok hcheck).1)
+  obtain rfl : sender = included.sender := by
+    obtain ⟨run, rfl⟩ := checkInclusion_steps hcheck
+    exact Except.ok.inj (hs.symm.trans run.senderOk)
   apply hEnd
   show NonceAbove fork _ ((TransactionState.ofBlock next.body.block).getAccount _)
   rw [BodyState.getAccount_join hjoin]
@@ -201,8 +201,9 @@ theorem applyTransactions_nonce_lt {env : BlockEnvironment fork} {body : BodySta
     (transactions[i]'(Nat.lt_trans lt hi')).nonce.toNat < transactions[i'].nonce.toNat := by
   obtain ⟨before, next, hBefore, hNext, -⟩ := applyTransactions_step_of_recoverSender h hi' hs'
   obtain ⟨included, -, hcheck, -⟩ := applyTransaction_eq_ok hNext
-  obtain ⟨hs'', -, -, -, -, -, -, -, hnonce, -⟩ := checkInclusion_ok hcheck
-  rw [show included.sender = sender from Except.ok.inj (hs''.symm.trans hs')] at hnonce
+  obtain ⟨run, -⟩ := checkInclusion_steps hcheck
+  have hnonce := run.nonceOk
+  rw [show run.sender = sender from Except.ok.inj (run.senderOk.symm.trans hs')] at hnonce
   have hlen : i < (transactions.take i').length := by simp [lt, Nat.lt_trans lt hi']
   have above := applyTransactions_sender_nonceAbove hBefore hlen
     (by rw [List.getElem_take]; exact hs)
@@ -373,26 +374,25 @@ private theorem applyBody_split {config : ChainConfig} {env : BlockEnvironment f
     ∃ body txs, (ListedFresh env start → KeepsNonces fork start body.block) ∧
       applyTransactions env body block.transactions = .ok txs ∧
       KeepsNonces fork txs.block output.block := by
-  obtain ⟨_, body, txs, withdrawn, requested, hdao, hsys, htxs, hWithdrawn, hStays, hreq, hrew,
-    -⟩ := applyBody_eq_ok h
+  obtain ⟨run, rfl⟩ := applyBody_steps h
   -- The DAO transfer changes only balances, so the listed accounts stay fresh.
-  refine ⟨body, txs, fun fresh => (daoTransfer_keepsNonces hdao).trans
+  refine ⟨run.started, run.txs, fun fresh => (daoTransfer_keepsNonces run.transferredOk).trans
     (startSystemCalls_keepsNonces (fun address listed => by
       rw [← fresh address listed]
-      exact daoTransfer_nonce hdao address) hsys), htxs, ?_⟩
+      exact daoTransfer_nonce run.transferredOk address) run.startedOk), run.txsOk, ?_⟩
   -- The withdrawals change only balances.
-  have withdrawals : KeepsNonces fork txs.block withdrawn.block := by
+  have withdrawals : KeepsNonces fork run.txs.block run.withdrawn.block := by
     by_cases hShapella : .shapella ≤ fork
-    · obtain ⟨_, htx, hj⟩ := hWithdrawn hShapella
+    · obtain ⟨_, htx, hj⟩ := run.withdrawnOk hShapella
       intro address n above
       rw [BodyState.getAccount_join hj]
       obtain ⟨-, hn, hc⟩ := TransactionState.getAccount_foldlM_createEther _ _ _ htx address
       exact ⟨hn ▸ above.1, fun hd => hc.trans (above.2 hd)⟩
-    · rw [hStays hShapella]
+    · rw [run.withdrawnBefore hShapella]
       exact KeepsNonces.refl _ _
   -- The rewards change only balances.
-  exact withdrawals.trans ((blockRequests_keepsNonces (result := (requested, _)) hreq).trans
-    (onBlock_payRewards_keepsNonces hrew))
+  exact withdrawals.trans ((blockRequests_keepsNonces (result := (run.requested, _))
+    run.requestedOk).trans (onBlock_payRewards_keepsNonces run.rewardedOk))
 
 /-- The body of a block keeps every account above a nonce. -/
 theorem applyBody_keepsNonces {config : ChainConfig} {env : BlockEnvironment fork}
@@ -450,7 +450,8 @@ theorem applyBody_exists_recoverSender {config : ChainConfig} {env : BlockEnviro
   obtain ⟨_, _, -, hNext, -⟩ := (applyTransactions_keepsNonces_steps htxs).2 i hi
   obtain ⟨included, -, hcheck, -⟩ := applyTransaction_eq_ok (applyBodyTransaction_regular hNext
     (regular.imp_right fun hall => hall _ (List.getElem_mem hi))).2
-  exact ⟨included.sender, (checkInclusion_ok hcheck).1⟩
+  obtain ⟨run, -⟩ := checkInclusion_steps hcheck
+  exact ⟨run.sender, run.senderOk⟩
 
 /-! ## A chain of blocks -/
 
@@ -469,8 +470,10 @@ theorem stateTransition_body {chain : BlockChain} {block : Block fork Transactio
       env.zeroNonceAccounts = zeroNonceAccountsAt chain.config fork chain.parentFork ∧
       ∀ address, (TransactionState.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩).getAccount address =
         (TransactionState.ofBlock output.block).getAccount address := by
-  obtain ⟨-, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
-  exact ⟨_, output, hbody, rfl, State.BlockState.getAccount_applyChanges output.block⟩
+  obtain ⟨run, rfl⟩ := stateTransition_steps h
+  obtain ⟨_, -, hbody, -⟩ := runBody_eq_ok.mp run.bodyOk
+  exact ⟨_, run.body.output, hbody, rfl,
+    State.BlockState.getAccount_applyChanges run.body.output.block⟩
 
 /-- A run of blocks from a chain.
 

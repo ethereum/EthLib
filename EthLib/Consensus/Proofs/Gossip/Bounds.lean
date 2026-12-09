@@ -29,39 +29,16 @@ variable {preset : Preset} {config : Config} {fork : Base.Fork} {topic : GossipT
 /-- Before Gloas, no topic has a size limit. -/
 theorem sizeLimit_of_lt_gloas (early : ¬ .glamsterdam ≤ fork) :
     topic.sizeLimit preset config fork = none := by
-  have notPq : ¬ .pq ≤ fork := fun pq => early (Nat.le_trans (by decide) pq)
-  cases topic <;> simp [GossipTopic.sizeLimit.eq_def, early, notPq]
+  cases topic <;> simp [GossipTopic.sizeLimit.eq_def, early]
 
-/-- Only the topics of four kinds of message have a size limit, from Gloas.
+/-- Only the topic of data column sidecars has a size limit, from Gloas.
 
-They are aggregates, attester slashings, data column sidecars and bids. -/
+Its limit follows from the largest blob limit of the configuration. -/
 theorem sizeLimit_ne_none_iff :
     topic.sizeLimit preset config fork ≠ none ↔
-      .glamsterdam ≤ fork ∧ (topic = .beaconAggregateAndProof ∨ topic = .attesterSlashing ∨
-        (∃ subnet, topic = .dataColumnSidecar subnet) ∨ topic = .executionPayloadBid) := by
-  by_cases pq : .pq ≤ fork
-  · have gloas : .glamsterdam ≤ fork := Nat.le_trans (by decide) pq
-    cases topic <;> simp [GossipTopic.sizeLimit.eq_def, gloas, pq]
-  · cases topic <;> by_cases gloas : .glamsterdam ≤ fork <;>
-      simp [GossipTopic.sizeLimit.eq_def, gloas, pq]
-
-/-- From PQ, the size limit of an aggregate is its PQ value. -/
-theorem sizeLimit_beaconAggregateAndProof_of_pq (pq : .pq ≤ fork) :
-    GossipTopic.beaconAggregateAndProof.sizeLimit preset config fork =
-      some preset.MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE_PQ := by
-  simp [GossipTopic.sizeLimit.eq_def, pq]
-
-/-- From PQ, the size limit of an attester slashing is its PQ value. -/
-theorem sizeLimit_attesterSlashing_of_pq (pq : .pq ≤ fork) :
-    GossipTopic.attesterSlashing.sizeLimit preset config fork =
-      some preset.MAX_ATTESTER_SLASHING_SIZE_PQ := by
-  simp [GossipTopic.sizeLimit.eq_def, pq]
-
-/-- From PQ, the size limit of a bid is its PQ value. -/
-theorem sizeLimit_executionPayloadBid_of_pq (pq : .pq ≤ fork) :
-    GossipTopic.executionPayloadBid.sizeLimit preset config fork =
-      some preset.MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_PQ := by
-  simp [GossipTopic.sizeLimit.eq_def, pq]
+      .glamsterdam ≤ fork ∧ ∃ subnet, topic = .dataColumnSidecar subnet := by
+  cases topic <;> by_cases gloas : .glamsterdam ≤ fork <;>
+    simp [GossipTopic.sizeLimit.eq_def, gloas]
 
 /-- From Gloas, the size limit of a data column sidecar topic is the largest size of a sidecar. -/
 theorem sizeLimit_dataColumnSidecar {subnet : Networking.Gossip.SubnetID}

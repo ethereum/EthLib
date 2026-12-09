@@ -72,17 +72,22 @@ theorem WritesStorage.recordStorageRead (target : Address) (S : TransactionState
   ⟨fun _ => rfl, fun _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 /-- The word of the system address is `0xff…fe`. -/
-theorem toU256_SYSTEM_ADDRESS :
+private theorem toU256_SYSTEM_ADDRESS :
     SYSTEM_ADDRESS.toU256 = BitVec.ofNat 256 0xfffffffffffffffffffffffffffffffffffffffe := by
   apply BitVec.eq_of_toNat_eq
   rw [SYSTEM_ADDRESS, EthLib.Base.toNat_toU256_toAddressMasked]
   rfl
 
-/-- An address other than the system address has another word. -/
-theorem toU256_ne_of_ne_SYSTEM_ADDRESS {a : Address} (h : a ≠ SYSTEM_ADDRESS) :
-    a.toU256 ≠ BitVec.ofNat 256 0xfffffffffffffffffffffffffffffffffffffffe := by
-  rw [← toU256_SYSTEM_ADDRESS]
-  exact EthLib.Base.Address.toU256_injective.ne h
+/-- The caller check gives 1 for the system address. -/
+theorem equal_SYSTEM_ADDRESS_self :
+    equal (BitVec.ofNat 256 0xfffffffffffffffffffffffffffffffffffffffe) SYSTEM_ADDRESS.toU256 = 1 :=
+  ite_eq_left toU256_SYSTEM_ADDRESS.symm
+
+/-- The caller check gives 0 for any other address. -/
+theorem equal_SYSTEM_ADDRESS_of_ne {a : Address} (h : a ≠ SYSTEM_ADDRESS) :
+    equal (BitVec.ofNat 256 0xfffffffffffffffffffffffffffffffffffffffe) a.toU256 = 0 :=
+  ite_eq_right fun e =>
+    h (EthLib.Base.Address.toU256_injective (toU256_SYSTEM_ADDRESS.trans e)).symm
 
 /-- Each of the two prices of a read of storage from Berlin, 2100 and 100, is at most 2100. -/
 theorem sloadPrice_le (cold : Bool) : (if cold then 2100 else 100) ≤ 2100 := by

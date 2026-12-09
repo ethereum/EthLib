@@ -225,28 +225,14 @@ That holds when its child has at most its gas, plus its allowance. -/
 private theorem keeps_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
     StepResult.Keeps LogsRel ChildPaid evm result := by
-  unfold createStep createStepUsing at h
-  by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
-  · simp only [hs, and_self, ↓reduceIte] at h
-    cases h
-  simp only [hs, ↓reduceIte] at h
-  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨salt, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, _, _, _, _, _, _, _, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   have paid := (((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
     (popSalt_pays h4)).trans (chargeGasAndMemory_pays h5)).gasHeld
   have l5 : e5.substate.logs = evm.substate.logs :=
     ((((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
       (popWord_sameContext h3)).trans ((popSalt_eq_ok h4).2.1.trans
         (chargeGasAndMemory_sameContext h5))).logs
-  unfold genericCreateUsing at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  exact keeps_launchCreate l5 (by omega) h
+  exact keeps_launchCreate l5 (by omega) (genericCreateUsing_eq_ok h).2.2
 
 /-- A step that may send a message raises no potential.
 

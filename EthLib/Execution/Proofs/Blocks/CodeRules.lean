@@ -579,20 +579,19 @@ private theorem Carried.applyBody {pre : State} {config : ChainConfig}
     {output : BlockOutput fork}
     (carried : Carried pre fork start)
     (h : applyBody config env block start = .ok output) : Carried pre fork output.block := by
-  obtain ⟨_, body, txs, withdrawn, requested, hdao, hsys, htxs, hWithdrawn, hStays, hreq, hrew,
-    -⟩ := applyBody_eq_ok h
-  have afterTxs : Carried pre fork txs.block :=
-    ((carried.daoTransfer hdao).startSystemCalls (body0 := .init _) hsys).applyTransactions
-      htxs
-  have afterWithdrawn : Carried pre fork withdrawn.block := by
+  obtain ⟨run, rfl⟩ := applyBody_steps h
+  have afterTxs : Carried pre fork run.txs.block :=
+    ((carried.daoTransfer run.transferredOk).startSystemCalls (body0 := .init _)
+      run.startedOk).applyTransactions run.txsOk
+  have afterWithdrawn : Carried pre fork run.withdrawn.block := by
     by_cases hShapella : .shapella ≤ fork
-    · obtain ⟨_, htx, hj⟩ := hWithdrawn hShapella
-      exact Carried.join (body := txs.body.beginIndex _) afterTxs
+    · obtain ⟨_, htx, hj⟩ := run.withdrawnOk hShapella
+      exact Carried.join (body := run.txs.body.beginIndex _) afterTxs
         (keeps_foldlM_createEther htx) hj
-    · rw [hStays hShapella]
+    · rw [run.withdrawnBefore hShapella]
       exact afterTxs
-  exact (afterWithdrawn.blockRequests (result := (requested, _)) hreq).onBlock
-    (fun _ hp => keeps_payRewards hp) hrew
+  exact (afterWithdrawn.blockRequests (result := (run.requested, _)) run.requestedOk).onBlock
+    (fun _ hp => keeps_payRewards hp) run.rewardedOk
 
 /-! ## The block -/
 
@@ -612,11 +611,14 @@ theorem stateTransition_codeRules {chain : BlockChain} {fork : Fork}
       before.codeHash ≠ account.codeHash)
     {code : ByteArray} (hcode : post.getCode account.codeHash = .ok code) :
     TxCodeRules fork code := by
-  obtain ⟨-, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
+  obtain ⟨run, rfl⟩ := stateTransition_steps h
+  obtain ⟨_, -, hbody, -⟩ := runBody_eq_ok.mp run.bodyOk
+  -- The state after the block is the state that the output of its body gives.
+  dsimp only [StateTransitionRun.result, BodyResult.post] at hpost hcode
   have carried := (carried_start chain.state).applyBody hbody
   rw [State.BlockState.getAccountOptional_applyChanges] at hpost
   rw [State.BlockState.getCode_applyChanges] at hcode
-  have hacc : (TransactionState.ofBlock output.block).getAccount address = account := by
+  have hacc : (TransactionState.ofBlock run.body.output.block).getAccount address = account := by
     simp [TransactionState.getAccount, hpost]
   -- The empty code meets the rules: it has no byte.
   have empty : account.codeHash = EMPTY_CODE_HASH → TxCodeRules fork code := by
@@ -625,7 +627,8 @@ theorem stateTransition_codeRules {chain : BlockChain} {fork : Fork}
     subst hcode
     exact .inl ⟨fun _ _ => by simp, fun _ => by simp⟩
   -- A code that the block wrote meets the rules, and is read first.
-  have written : account.codeHash ∈ output.block.codeWrites → TxCodeRules fork code := by
+  have written :
+      account.codeHash ∈ run.body.output.block.codeWrites → TxCodeRules fork code := by
     intro hw
     by_cases he : account.codeHash = EMPTY_CODE_HASH
     · exact empty he

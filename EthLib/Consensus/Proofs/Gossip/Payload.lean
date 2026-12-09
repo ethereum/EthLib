@@ -25,66 +25,6 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {blockHashOf : BlockHashOf preset fork} {seen : Seen} {store : Store preset fork}
   {gloas : .glamsterdam ≤ fork}
 
-/-- The limits of the requests accept exactly when each count is within its limit. -/
-theorem checkExecutionRequestsLimits_eq_accept {requests : ExecutionRequests preset fork} :
-    checkExecutionRequestsLimits gloas requests = .accept ↔
-      requests.withdrawals.data.size ≤ preset.MAX_WITHDRAWAL_REQUESTS_PER_PAYLOAD.toNat ∧
-        requests.consolidations.data.size ≤ preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat ∧
-        (requests.builderDeposits gloas).data.size ≤
-          preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat ∧
-        (requests.builderExits gloas).data.size ≤
-          preset.MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD.toNat ∧
-        (∀ heze : .hegota ≤ fork,
-          (requests.validatorPqRegistrations heze).data.size ≤
-            preset.MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat ∧
-          (requests.builderPqRegistrations heze).data.size ≤
-            preset.MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat) ∧
-        ∀ pq : .pq ≤ fork,
-          (requests.validatorPreregistrations pq).data.size ≤
-            preset.MAX_VALIDATOR_PREREGISTRATION_REQUESTS_PER_PAYLOAD.toNat ∧
-          (requests.builderPreregistrations pq).data.size ≤
-            preset.MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD.toNat ∧
-          (requests.voluntaryExits pq).data.size ≤
-            preset.MAX_VOLUNTARY_EXIT_REQUESTS_PER_PAYLOAD.toNat := by
-  unfold checkExecutionRequestsLimits
-  by_cases heze : Fork.hegota ≤ fork
-  · by_cases pq : Fork.pq ≤ fork
-    · simp only [heze, pq, ↓reduceDIte, andThen_eq_accept, rejectUnless_eq_accept,
-        decide_eq_true_eq]
-      constructor
-      · rintro ⟨withdrawals, consolidations, deposits, exits, validators, builders,
-          validatorPre, builderPre, voluntary⟩
-        exact ⟨withdrawals, consolidations, deposits, exits, fun _ => ⟨validators, builders⟩,
-          fun _ => ⟨validatorPre, builderPre, voluntary⟩⟩
-      · rintro ⟨withdrawals, consolidations, deposits, exits, registrations, others⟩
-        exact ⟨withdrawals, consolidations, deposits, exits, (registrations trivial).1,
-          (registrations trivial).2, (others trivial).1, (others trivial).2.1,
-          (others trivial).2.2⟩
-    · simp only [heze, pq, ↓reduceDIte, andThen_eq_accept, rejectUnless_eq_accept,
-        decide_eq_true_eq]
-      constructor
-      · rintro ⟨withdrawals, consolidations, deposits, exits, validators, builders, -⟩
-        exact ⟨withdrawals, consolidations, deposits, exits, fun _ => ⟨validators, builders⟩,
-          fun later => later.elim⟩
-      · rintro ⟨withdrawals, consolidations, deposits, exits, registrations, -⟩
-        exact ⟨withdrawals, consolidations, deposits, exits, (registrations trivial).1,
-          (registrations trivial).2, trivial⟩
-  · have pq : ¬Fork.pq ≤ fork := fun pq => heze (Nat.le_trans (by decide) pq)
-    simp only [heze, ↓reduceDIte, andThen_eq_accept, rejectUnless_eq_accept, decide_eq_true_eq]
-    exact ⟨fun ⟨withdrawals, consolidations, deposits, exits, _⟩ =>
-        ⟨withdrawals, consolidations, deposits, exits, fun later => later.elim,
-          fun later => absurd later pq⟩,
-      fun ⟨withdrawals, consolidations, deposits, exits, _⟩ =>
-        ⟨withdrawals, consolidations, deposits, exits, trivial⟩⟩
-
-/-- The limits of the requests never ignore. -/
-theorem checkExecutionRequestsLimits_ne_ignore {requests : ExecutionRequests preset fork}
-    {reason : String} : checkExecutionRequestsLimits gloas requests ≠ .ignore reason := by
-  unfold checkExecutionRequestsLimits
-  by_cases heze : Fork.hegota ≤ fork <;> by_cases pq : Fork.pq ≤ fork <;>
-    simp only [heze, pq, ↓reduceDIte, ne_eq, andThen_eq_ignore, rejectUnless_ne_ignore, false_or,
-      and_false, not_false_eq_true, reduceCtorEq]
-
 /-! ## Envelopes -/
 
 section Envelope
@@ -156,10 +96,6 @@ theorem validateExecutionPayloadEnvelope_eq
         (rejectUnless (requestsRoot ==
             (block.body.signedExecutionPayloadBid gloas).message.executionRequestsRoot)
           "envelope's execution requests root does not match the bid's").andThen fun _ =>
-        (checkExecutionRequestsLimits gloas signed.message.executionRequests).andThen fun _ =>
-        (rejectUnless
-            ((signed.message.payload.withdrawals (Nat.le_trans (by decide) gloas)).data.size ≤
-              preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat) "too many withdrawals").andThen fun _ =>
         (rejectUnless (signed.message.payload.transactions.data.size ≤ maxTransactions.toNat)
           "too many transactions").andThen fun _ =>
         (rejectUnless (signed.message.payload.parentHash == state.latestBlockHash gloas)
@@ -178,8 +114,6 @@ theorem validateExecutionPayloadEnvelope_eq
     signature, bind, Except.bind, pure, Except.pure, Except.mapError, ignoreUnless_andThenM,
     ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
-  cases checkExecutionRequestsLimits gloas signed.message.executionRequests <;>
-    simp [andThenM, andThen, pure, Except.pure, apply_ite (Except.ok (ε := ForkChoiceError))]
 
 /-- Once its inputs are computed, an envelope is ignored exactly in two cases.
 
@@ -205,8 +139,8 @@ theorem validateExecutionPayloadEnvelope_ignored
         signed.message.payload.slotNumber gloas < finalizedSlot := by
   rw [validateExecutionPayloadEnvelope_eq known held finalized rooted timed withdrawn bounded
     counted expected signature]
-  simp only [Except.ok.injEq, andThen_eq_ignore, rejectUnless_ne_ignore,
-    checkExecutionRequestsLimits_ne_ignore, ignoreUnless_eq_ignore, ignoreUnless_eq_accept,
+  simp only [Except.ok.injEq, andThen_eq_ignore, rejectUnless_ne_ignore, ignoreUnless_eq_ignore,
+    ignoreUnless_eq_accept,
     and_false, or_false, exists_or, exists_and_left, exists_eq', and_true, Bool.not_eq_eq_eq_not,
     Bool.not_true, Bool.not_false, decide_eq_false_iff_not, decide_eq_true_eq, List.elem_eq_mem,
     UInt64.not_le]
@@ -243,9 +177,6 @@ theorem validateExecutionPayloadEnvelope_eq_accept
         signed.message.payload.blockHash =
           (block.body.signedExecutionPayloadBid gloas).message.blockHash ∧
         requestsRoot = (block.body.signedExecutionPayloadBid gloas).message.executionRequestsRoot ∧
-        checkExecutionRequestsLimits gloas signed.message.executionRequests = .accept ∧
-        (signed.message.payload.withdrawals (Nat.le_trans (by decide) gloas)).data.size ≤
-          preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat ∧
         signed.message.payload.transactions.data.size ≤ maxTransactions.toNat ∧
         signed.message.payload.parentHash = state.latestBlockHash gloas ∧
         signed.message.payload.timestamp = time ∧

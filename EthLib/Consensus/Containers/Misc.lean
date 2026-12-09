@@ -144,6 +144,15 @@ instance {fork : Fork} {validator : Validator} : Decidable (KeysAt fork validato
 
 end Validator
 
+/-- A validator has only fixed-size fields at every fork, so it mixes in no count. -/
+instance Validator.countsBoundedAt {fork : Fork} :
+    @SszType.CountsBounded Validator (Validator.sszAt fork) :=
+  @SszType.CountsBounded.mk Validator (Validator.sszAt fork) (by
+    show (@SszType.desc Validator (if .pq ≤ fork then sszPq else sszPhase0)).countsBounded
+    by_cases pq : .pq ≤ fork
+    · rw [ite_eq_left pq]; decide
+    · rw [ite_eq_right pq]; decide)
+
 /-- What an attestation votes for: a head block, and a source and target checkpoint. -/
 structure AttestationData where
   /-- The slot of the attestation. -/

@@ -950,7 +950,7 @@ private theorem rewardsPhase0_ineligible_balance {f : Fork}
       deltas.2.getD i 0 = 0 := by
     obtain ⟨_, _, _, _, _, _, entries⟩ :=
       getAttestationComponentDeltas_getD
-        (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) computed
+        (BeaconState.RegistryWithinLimit.indexable (s.validators.size_le early)) computed
     obtain ⟨eligible, tested, empty, _⟩ := entries i inside
     rw [equal, ineligible, Except.ok.injEq] at tested
     exact (empty tested.symm).2
@@ -965,7 +965,7 @@ private theorem rewardsPhase0_ineligible_balance {f : Fork}
     exact component computed
   have inactivityZero : inactivity.2.getD i 0 = 0 := by
     obtain ⟨_, leak, _, quiet, leaking⟩ := getInactivityPenaltyDeltas_getD_of_lt_altair
-      before (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) penalized
+      before (BeaconState.RegistryWithinLimit.indexable (s.validators.size_le early)) penalized
     cases leak with
     | false => exact quiet rfl i
     | true =>
@@ -1413,14 +1413,14 @@ private theorem PartialsAt.attestation {f : Fork} {reached : Prop}
     PartialsAt reached t := by
   by_cases altair : .altair ≤ f
   · rw [processAttestation_of_altair altair] at ok
-    obtain ⟨_, _, _, _, raisedOk, written⟩ := processAttestationAltair_writes ok
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
     have flags (participation : EpochParticipation preset f) :
         PartialsAt reached (setEpochParticipation s
           (attestation.data.target.epoch == getCurrentEpoch s) participation) := by
       unfold setEpochParticipation
       split <;> exact held
-    have paid := (flags _).increase raisedOk
-    rw [written]
+    have paid := (flags _).increase run.raisedOk
+    rw [run.result_writes]
     exact paid
   · intro electra
     exact (altair (Nat.le_trans (by decide : Fork.altair ≤ .pectra) electra)).elim
@@ -2886,7 +2886,7 @@ private theorem CapStepR.registry {f : Fork} {s t : BeaconState preset f}
     have before : f < .glamsterdam :=
       Nat.lt_trans (Nat.lt_of_not_le electra) (by decide)
     have small : middle.validators.data.size < 2 ^ 64 :=
-      Nat.lt_of_le_of_lt (middle.validators.bound before) (UInt64.toNat_lt _)
+      Nat.lt_of_le_of_lt (middle.validators.size_le before) (UInt64.toNat_lt _)
     have first : R s middle := foldlM_ok_invariant (R s)
       (fun _ _ _ previous edge => trans previous
         ⟨(CapStep.registryEntry edge).1, (CapStep.registryEntry edge).2.1,
@@ -4874,7 +4874,7 @@ private theorem preActivationIndices_waiting {a : BeaconState preset .pectra}
   obtain ⟨member, waiting⟩ := List.mem_filter.mp sorted
   have found : a.validators.data[i]? = some v := by
     simpa using List.mem_zipIdx_iff_getElem?.mp member
-  have small := toNat_toUInt64_of_lt (state := a) (a.validators.bound (by decide))
+  have small := toNat_toUInt64_of_lt (state := a) (a.validators.size_le (by decide))
     (Array.getElem?_eq_some_iff.mp found).1
   exact ⟨v, by simpa [small] using found, by simpa using waiting⟩
 

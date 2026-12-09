@@ -54,9 +54,9 @@ theorem substate_prepareFirstFrame {chainId : Nat} {message : Message fork}
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     exact ⟨rfl, rfl, htarget, rfl⟩
   | some _ =>
-    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h <;>
-    exact ⟨rfl, rfl, htarget, rfl⟩
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    -- With or without a delegate, the frame keeps these fields.
+    exact run.result_of (fun _ => ⟨rfl, rfl, htarget, rfl⟩) fun _ _ _ => ⟨rfl, rfl, htarget, rfl⟩
 
 /-- The first frame of a transaction keeps the refund counter of the substate it is given. -/
 theorem refundCounter_prepareFirstFrame {chainId : Nat} {message : Message fork}
@@ -70,9 +70,9 @@ theorem refundCounter_prepareFirstFrame {chainId : Nat} {message : Message fork}
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     rfl
   | some _ =>
-    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h <;>
-    rfl
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    -- With or without a delegate, the frame keeps the refund counter.
+    exact run.result_of (fun _ => rfl) fun _ _ _ => rfl
 
 /-- The first frame of a transaction keeps the approval context of the substate it is given. -/
 theorem frame_prepareFirstFrame {chainId : Nat} {message : Message fork}

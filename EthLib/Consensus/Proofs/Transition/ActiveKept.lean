@@ -759,21 +759,17 @@ private theorem blockKeeps_processOperations {body : BeaconBlockBody preset fork
 private theorem blockKeeps_processBlock {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     BlockKeeps state after := by
-  obtain ⟨_, last, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
   -- The steps before the operations, each of which keeps the relation.
-  have head := started.step_of BlockKeeps BlockKeeps.refl (fun one two => one.trans two)
+  have head := (OperationsInput.of_run run.input).step_of BlockKeeps BlockKeeps.refl
+    (fun one two => one.trans two)
     (fun _ ok => blockKeeps_processParentExecutionPayload ok)
     (fun ok => blockKeeps_processBlockHeader ok) (fun _ ok => blockKeeps_processBlockExecution ok)
     (fun ok => blockKeeps_processRandao ok) (fun _ ok => blockKeeps_processEth1Data ok)
   -- From Altair to Heze the sync aggregate comes last, and at the other forks nothing.
-  have tail : BlockKeeps last after := by
-    split at synced
-    · exact blockKeeps_processSyncAggregate synced
-    · cases synced
-      exact BlockKeeps.refl _
-  exact head.trans <| (blockKeeps_processOperations operatedOk).trans tail
-
-
+  have tail : BlockKeeps run.operated run.result := run.syncedStep_of BlockKeeps BlockKeeps.refl
+    fun _ synced => blockKeeps_processSyncAggregate synced
+  exact head.trans <| (blockKeeps_processOperations run.operatedOk).trans tail
 
 theorem stepKeeps_processBlock {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
@@ -938,7 +934,7 @@ private theorem blockKeeps_processRegistryUpdates
       activated)
     -- The queue holds only validators whose activation epoch is still the far future.
     have queued := activationEpochAt_of_mem_activationQueue
-      (updated.validators.bound (Nat.lt_trans (Nat.lt_of_not_le electra) (by decide)))
+      (updated.validators.size_le (Nat.lt_trans (Nat.lt_of_not_le electra) (by decide)))
       (List.mem_of_mem_take member)
     simp only [activationEpochAt, found, Except.map] at queued
     exact .inl (Except.ok.inj queued)

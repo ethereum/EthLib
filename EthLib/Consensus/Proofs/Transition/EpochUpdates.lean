@@ -582,7 +582,7 @@ theorem processRegistryUpdates_activationEpochs {config : Config}
   · intro index member
     rw [← kept.2 index]
     exact activationEpochAt_of_mem_activationQueue
-      (updated.validators.bound (Nat.lt_trans before (by decide))) (List.mem_of_mem_take member)
+      (updated.validators.size_le (Nat.lt_trans before (by decide))) (List.mem_of_mem_take member)
 
 /-- Before Electra, the limit of activations bounds each list of distinct changed indices.
 
@@ -1142,7 +1142,7 @@ theorem processSlashings_balances_of_lt_electra (before : fork < .pectra)
   subst product
   -- Before Gloas the type of the registry keeps it within its limit.
   have within : state.RegistryWithinLimit :=
-    state.validators.bound (Nat.lt_trans before (by decide))
+    state.validators.size_le (Nat.lt_trans before (by decide))
   exact ⟨total, sum, totalOk, sumOk,
     foldlM_slashingSteps_balances (LosesPenalty preset _) within.indexable
       applySlashingPenalty_balances applied⟩
@@ -1225,7 +1225,7 @@ theorem processSlashings_balances_toNat_of_lt_electra (before : fork < .pectra)
   obtain ⟨fits, value⟩ := mulChecked_ok_iff.mp product
   -- Before Gloas the type of the registry keeps it within its limit.
   have within : state.RegistryWithinLimit :=
-    state.validators.bound (Nat.lt_trans before (by decide))
+    state.validators.size_le (Nat.lt_trans before (by decide))
   have balances := foldlM_slashingSteps_balances (LosesPenaltyToNat preset _) within.indexable
     applySlashingPenalty_balances_toNat applied
   -- The cap applies to the checked product, which fits, so it is not reduced modulo `2^64`.

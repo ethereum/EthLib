@@ -253,15 +253,15 @@ theorem processAttestationAltair_targetFlag {attestation : Attestation preset fo
           else state.previousJustifiedCheckpoint) ∧
         -- The target root is the root of the block at the first slot of that epoch.
         getBlockRoot state attestation.data.target.epoch = .ok attestation.data.target.root := by
-  obtain ⟨⟨recent, -⟩, earned, _, attesters, updated, _, _, raised, earnedOk,
-    signed, -, attestersOk, fold, -, raisedOk, written⟩ :=
-    processAttestationAltair_reads computed
-  have kept :
-      recentParticipation after altair current = recentParticipation raised altair current := by
-    rw [written]
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  have kept : recentParticipation run.result altair current =
+      recentParticipation run.raised altair current := by
+    rw [run.result_writes]
     rfl
-  obtain ⟨_, set⟩ := increaseBalance_ok raisedOk
-  obtain ⟨_, rfl⟩ := setBalance_ok set
+  -- The state after the proposer reward is the state with the new flags and one balance set.
+  obtain ⟨_, set⟩ := increaseBalance_ok run.raisedOk
+  obtain ⟨_, raised⟩ := setBalance_ok set
+  rw [raised] at kept
   simp only [BeaconState.putBalance, recentParticipation] at kept
   unfold recentParticipation at flagged
   rw [kept] at flagged
@@ -269,14 +269,16 @@ theorem processAttestationAltair_targetFlag {attestation : Attestation preset fo
   have checkedForm : ∀ before : fork < .pq, ∃ indexed,
       getIndexedAttestation config state attestation (.absent before) = .ok indexed ∧
       isValidIndexedAttestation config checks state indexed = .ok true ∧
-      indexed.attestingIndices.data.toList = attesters ∧ indexed.data = attestation.data := by
+      indexed.attestingIndices.data.toList = run.attesters ∧ indexed.data = attestation.data := by
     intro before
-    obtain ⟨indexed, indexedOk, valid⟩ := signed before
+    obtain ⟨indexed, indexedOk, valid⟩ := run.signedOk before
     obtain ⟨indexed', made, listed, dataEq, -⟩ :=
-      getIndexedAttestation_of_getAttestingIndices (.absent before) attestersOk
+      getIndexedAttestation_of_getAttestingIndices (.absent before) run.attestersOk
     obtain rfl := Except.ok.inj (made.symm.trans indexedOk)
     exact ⟨indexed', made, valid, by rw [listed, List.toList_toArray], dataEq⟩
-  obtain ⟨source, -⟩ := getAttestationParticipationFlagIndices_spec earnedOk
+  obtain ⟨source, -⟩ := getAttestationParticipationFlagIndices_spec run.earnedOk
+  -- The fold is generalized over the epoch of its flags, so it is named here.
+  have fold := run.foldedOk
   generalize chosen : (attestation.data.target.epoch == getCurrentEpoch state) = same
     at fold flagged
   have moved := (foldlM_addAttesterFlags_target fold).2 position
@@ -284,19 +286,19 @@ theorem processAttestationAltair_targetFlag {attestation : Attestation preset fo
   · rcases moved (by simpa [setEpochParticipation] using flagged) with
       old | ⟨target, attester, member, place⟩
     · exact .inl (by simpa [recentParticipation] using old)
-    have root := getAttestationParticipationFlagIndices_targetRoot earnedOk target
+    have root := getAttestationParticipationFlagIndices_targetRoot run.earnedOk target
     have other : attestation.data.target.epoch ≠ getCurrentEpoch state := ne_of_beq_false chosen
-    refine .inr ⟨attesters, attestersOk, checkedForm, ⟨attester, member, place⟩,
-      recent.resolve_right other, ?_, root⟩
+    refine .inr ⟨run.attesters, run.attestersOk, checkedForm, ⟨attester, member, place⟩,
+      run.recentOk.resolve_right other, ?_, root⟩
     simpa [other] using source
   · exact .inl (by simpa [setEpochParticipation, recentParticipation] using flagged)
   · exact .inl (by simpa [setEpochParticipation, recentParticipation] using flagged)
   · rcases moved (by simpa [setEpochParticipation] using flagged) with
       old | ⟨target, attester, member, place⟩
     · exact .inl (by simpa [recentParticipation] using old)
-    have root := getAttestationParticipationFlagIndices_targetRoot earnedOk target
+    have root := getAttestationParticipationFlagIndices_targetRoot run.earnedOk target
     have here : attestation.data.target.epoch = getCurrentEpoch state := beq_iff_eq.mp chosen
-    refine .inr ⟨attesters, attestersOk, checkedForm, ⟨attester, member, place⟩,
+    refine .inr ⟨run.attesters, run.attestersOk, checkedForm, ⟨attester, member, place⟩,
       here, ?_, root⟩
     simpa [here] using source
 

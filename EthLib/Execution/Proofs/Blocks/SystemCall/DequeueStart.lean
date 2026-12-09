@@ -134,11 +134,11 @@ theorem spec_dequeue {system revert rest : Nat}
   -- The caller check of the fee path, from byte 0 to the JUMPI at byte 25.
   evm_step [hb, hl, hfee.push1, hfee.push23, ne_eq, Nat.reduceEqDiff, not_false_eq_true,
     FEE_PATH_NUMBER]
-  rw [hcaller, toU256_SYSTEM_ADDRESS]
   evm_step [hb, hl, hfee.push1, hfee.push23, ne_eq, Nat.reduceEqDiff, not_false_eq_true,
     FEE_PATH_NUMBER]
   evm_step [hb, hl, hfee.push1, hfee.push23, ne_eq, Nat.reduceEqDiff, not_false_eq_true,
     FEE_PATH_NUMBER]
+  rw [hcaller, equal_SYSTEM_ADDRESS_self]
   evm_step [hb, hl, hfee.push1, hfee.push23, ne_eq, Nat.reduceEqDiff, not_false_eq_true,
     FEE_PATH_NUMBER]
   -- The caller is the system address, so the JUMPI at byte 25 lands at `system`.

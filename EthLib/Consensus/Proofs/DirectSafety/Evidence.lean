@@ -314,7 +314,8 @@ private theorem block_backed {fork : Fork} {state after : BeaconState preset for
       ∀ i ∈ slashingIndices sl, ∀ old,
       state.validators.data[i.toNat]? = some old → evidence old.pubkey) :
     SlashedBacked evidence after := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
+  obtain ⟨run, rfl⟩ := processBlock_ok ok
+  have started := OperationsInput.of_run run.input
   obtain ⟨keptInput, sizeInput⟩ := slashedKept_operationsInput started
   -- The operations after the attestations keep the slashed flags.
   obtain ⟨proposed, slashed, attested, proposersOk, attestersOk, attestations, tail⟩ :=
@@ -322,14 +323,14 @@ private theorem block_backed {fork : Fork} {state after : BeaconState preset for
       (fun one two => one.trans two) (SlashedKept.slashedKeptLaws.processDeposit SlashedKept.keep)
       SlashedKept.slashedKeptLaws.processVoluntaryExit
       SlashedKept.slashedKeptLaws.processBlsToExecutionChange
-      (SlashedKept.slashedKeptLaws.processExecutionRequests SlashedKept.keep) operated
+      (SlashedKept.slashedKeptLaws.processExecutionRequests SlashedKept.keep) run.operatedOk
   -- The slashings of the block change flags only at the positions that they name.
   let Named (position : Nat) : Prop :=
     (∃ sl ∈ block.body.proposerSlashings.data.toList,
       sl.signedHeader1.message.proposerIndex.toNat = position) ∨
     ∃ sl ∈ block.body.attesterSlashings.data.toList, ∃ i ∈ slashingIndices sl, i.toNat = position
   have flags (position : Nat) (outside : ¬ Named position) :
-      slashedFlagAt slashed position = slashedFlagAt input position :=
+      slashedFlagAt slashed position = slashedFlagAt run.input.result position :=
     (slashedFlagAt_foldlM id slashingIndices
       (fun _ _ _ ok position => slashedFlagAt_processAttesterSlashing ok position) attestersOk
       position fun sl member i named equal => outside (.inr ⟨sl, member, i, named, equal⟩)).trans
@@ -362,10 +363,9 @@ private theorem block_backed {fork : Fork} {state after : BeaconState preset for
     attestations
   have operatedBacked := (attestedKept.trans tail) evidence slashedBacked
   -- From Altair to Heze the sync aggregate follows, and it keeps the slashed flags.
-  split at synced
-  · exact SlashedKept.slashedKeptLaws.processSyncAggregate synced evidence operatedBacked
-  · cases synced
-    exact operatedBacked
+  exact run.syncedStep_of SlashedKept SlashedKept.refl
+    (fun _ synced => SlashedKept.slashedKeptLaws.processSyncAggregate synced) evidence
+    operatedBacked
 
 /-- A validator of the state with the key is slashed. -/
 def SlashedAt {fork : Fork} (state : BeaconState preset fork) (key : BLSPubkey) : Prop :=

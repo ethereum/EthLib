@@ -745,9 +745,10 @@ private theorem processAttestation_shape {checks : SignatureChecks} {parentSlot 
       currentEpochParticipation := current, builderPendingPayments := payments } := by
   rw [processAttestation_of_altair altair] at computed
   -- The step ends with the proposer reward, and from Gloas then writes the payments.
-  obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes computed
-  obtain ⟨inside, -, rfl⟩ := increaseBalance_eq_ok_iff.mp raisedOk
-  rw [written]
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  obtain ⟨inside, -, raised⟩ := increaseBalance_eq_ok_iff.mp run.raisedOk
+  -- The state after the proposer reward is the state with the new flags and one balance set.
+  rw [run.result_writes, raised]
   unfold setEpochParticipation
   split <;> exact ⟨_, _, _, _, rfl⟩
 
@@ -777,8 +778,6 @@ The block carries the deposits that the state expects, and its other lists are e
 
 From Gloas it carries no deposit, so the deposits leave the state after the attestations.
 
-From Gloas it carries at most the largest number of attestations of a block.
-
 From PQ the check of its proof must pass after the attestations. -/
 private theorem processOperations_honest {checks : SignatureChecks}
     {state input attested deposited : BeaconState preset fork}
@@ -791,9 +790,7 @@ private theorem processOperations_honest {checks : SignatureChecks}
     (stark : ∀ pq : .pq ≤ fork, processStark config checks attested block.body pq = .ok ())
     (depositedOk : ∀ before : fork < .hegota, (block.body.deposits before).data.toList.foldlM
       (processDeposit config checks before) attested = .ok deposited)
-    (sameAtGloas : .glamsterdam ≤ fork → deposited = attested)
-    (countedGloas : .glamsterdam ≤ fork →
-      block.body.attestations.data.size ≤ (parameters preset fork).MAX_ATTESTATIONS.toNat) :
+    (sameAtGloas : .glamsterdam ≤ fork → deposited = attested) :
     processOperations config checks input block.body parentSlot = .ok deposited := by
   by_cases gloas : .glamsterdam ≤ fork
   · -- From Gloas the lists other than the attestations are empty, and so is each fold over them.
@@ -809,16 +806,6 @@ private theorem processOperations_honest {checks : SignatureChecks}
     let run : OperationsGloasRun config checks input block.body gloas parentSlot :=
       { proposerSlashed := input, attesterSlashed := input, attested := attested,
         exited := attested, changed := attested, payloadAttested := attested,
-        noDeposit := fun before => by
-          have count := counted before
-          rw [expectedDepositCount_of_fusaka fulu, Except.ok.injEq] at count
-          exact count.symm
-        proposerSlashingsBounded := by simp [honestBlock.proposerSlashings]
-        attesterSlashingsBounded := by simp [honestBlock.attesterSlashings]
-        attestationsBounded := countedGloas gloas
-        voluntaryExitsBounded := by simp [honestBlock.voluntaryExits]
-        blsToExecutionChangesBounded := by simp [changesEmpty]
-        payloadAttestationsBounded := by simp [votesEmpty]
         proposerSlashedOk := by rw [honestBlock.proposerSlashings]; rfl
         attesterSlashedOk := by rw [honestBlock.attesterSlashings]; rfl
         attestedOk := attestedOk
@@ -936,8 +923,6 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
       budget + block.body.attestations.data.toList.length * (state.validators.data.size *
         (64 * preset.baseRewardCeiling) / 448) +
           ((block.body.deposits before).data.toList.map (·.data.amount.toNat)).sum < 2 ^ 64)
-    (countedGloas : .glamsterdam ≤ fork →
-      block.body.attestations.data.size ≤ (parameters preset fork).MAX_ATTESTATIONS.toNat)
     (stark : ∀ (pq : .pq ≤ fork) (other : BeaconState preset fork),
       other.validators = state.validators → other.slot = state.slot →
       other.forkVersions = state.forkVersions →
@@ -1007,8 +992,8 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
       fun before => (kept.deposits before).trans (honestBlock.deposits before)
     by_cases gloas : .glamsterdam ≤ fork
     · -- From Gloas the block carries no deposit, so the operations end with the attestations.
-      refine ⟨attested, processOperations_honest honestBlock counted
-        attestedOk starkA (fun before => ?_) (fun _ => rfl) countedGloas, BlockFrame.refl attested,
+      refine ⟨attested, processOperations_honest honestBlock counted attestedOk starkA
+        (fun before => ?_) (fun _ => rfl), BlockFrame.refl attested,
         ParticipationKeptBelow.refl attested, rfl, ?_⟩
       · have count := counted before
         rw [expectedDepositCount_of_fusaka (Nat.le_trans (by decide) gloas),
@@ -1059,7 +1044,7 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
     have operated := processOperations_honest (parentSlot := state.latestBlockHeader.slot)
       honestBlock counted attestedOk
       (fun pq => absurd (Nat.le_trans (by decide) pq) gloas) (fun _ => depositedOk)
-      (fun later => absurd later gloas) (fun later => absurd later gloas)
+      (fun later => absurd later gloas)
     obtain ⟨frameD, belowD⟩ := foldlM_processDeposit_kept depositedOk
     refine ⟨deposited, operated, frameD, belowD,
       foldlM_processDeposit_getTotalActiveBalance depositedOk, ?_⟩
@@ -1145,25 +1130,6 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
     obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
     exact keptFlags current position flag
 
-/-- From Gloas a block holds at most the attestations of its fork, given the bound of each fork.
-
-Before PQ that bound is the one of Electra, and from PQ the one of PQ. -/
-private theorem countedGloas_of_counted {block : BeaconBlock preset fork} {α : Type}
-    {votes : List α} (lengths : block.body.attestations.data.toList.length = votes.length)
-    (counted : .glamsterdam ≤ fork → fork < .pq →
-      votes.length ≤ preset.MAX_ATTESTATIONS_ELECTRA.toNat)
-    (countedPq : .pq ≤ fork → votes.length ≤ preset.MAX_ATTESTATIONS_PQ.toNat) :
-    .glamsterdam ≤ fork →
-      block.body.attestations.data.size ≤ (parameters preset fork).MAX_ATTESTATIONS.toNat := by
-  intro gloas
-  rw [← Array.length_toList, lengths]
-  by_cases pq : .pq ≤ fork
-  · simp only [parameters, ge_iff_le, pq, ↓reduceIte]
-    exact countedPq pq
-  · have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
-    simp only [parameters, ge_iff_le, pq, electra, ↓reduceIte]
-    exact counted gloas (Nat.lt_of_not_le pq)
-
 /-- The payments of a later state meet each bound that those of the first meet.
 
 No pending payment of the later state weighs more than the one at its position in the first. -/
@@ -1216,7 +1182,7 @@ It needs these facts:
 - From Altair the inactivity scores hold one entry for each validator.
 - Before Gloas the execution part of the block must pass after its header, an assumption.
 - From Gloas the body must be sized, so that it has a root.
-  Its lists have no limit in their type, so the size is not automatic.
+  Some of its lists have no limit in their type, so the size is not automatic.
 - From Gloas the withdrawals must pass after the parent payload and the header, an assumption.
   A parent with no payload skips them, so only a full parent can fail them.
   Conditions on the state before the block give it, by a proved lemma; some are assumptions.
@@ -1226,11 +1192,6 @@ It needs these facts:
   The attestation step checks that delay from PQ.
 - From Gloas the index of each vote is its payload vote, below 2.
   A vote for the block of its own slot cannot see its payload, so its index is 0.
-- From Gloas each committee holds at most the largest number of attesters of one attestation.
-  The signature check rejects more attesters from Gloas.
-- From Gloas the block holds at most the largest number of attestations of a block.
-  The operations check that count from Gloas, since the list has no limit in its type.
-  From PQ that number is the one of PQ.
 - From PQ each honest member signs its vote by a prover, with its leanXMSS key.
   It signs at its leaf for the target epoch, any leaf it chooses.
 - From PQ each honest member of the committee of each vote owns its leanXMSS key.
@@ -1329,9 +1290,6 @@ theorem processBlock_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
     (depositRoom : fork < .pectra → ∀ before : fork < .hegota, budget + votes.length *
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) +
         ((block.body.deposits before).data.toList.map (·.data.amount.toNat)).sum < 2 ^ 64)
-    (counted : .glamsterdam ≤ fork → fork < .pq →
-      votes.length ≤ preset.MAX_ATTESTATIONS_ELECTRA.toNat)
-    (countedPq : .pq ≤ fork → votes.length ≤ preset.MAX_ATTESTATIONS_PQ.toNat)
     (recent : ∀ vote ∈ votes, vote.1.target.epoch = getPreviousEpoch state ∨
       vote.1.target.epoch = getCurrentEpoch state)
     (slotEpoch : ∀ vote ∈ votes, vote.1.target.epoch = computeEpochAtSlot preset vote.1.slot)
@@ -1346,9 +1304,6 @@ theorem processBlock_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
         vote.1.index < 2 ∧ (isAttestationSameSlot state vote.1 = .ok true → vote.1.index = 0)
       else vote.1.index = if .pectra ≤ fork then 0 else vote.2)
     (below : ∀ vote ∈ votes, vote.2 < getCommitteeCountPerSlot config state vote.1.target.epoch)
-    (bounded : .glamsterdam ≤ fork → ∀ vote ∈ votes, ∀ committee,
-      getBeaconCommittee config state vote.1.slot vote.2 = .ok committee →
-        committee.size ≤ maxAttesters preset fork)
     (source : ∀ vote ∈ votes, vote.1.source =
       if vote.1.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
@@ -1400,7 +1355,6 @@ theorem processBlock_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
     withdraws noParentRequests syncKeys roots slotRoom increment scaled incrementLe holds
     participation (by rw [lengths]; exact room)
     (fun preElectra before => by rw [lengths]; exact depositRoom preElectra before)
-    (countedGloas_of_counted lengths counted countedPq)
     -- From PQ the proof merges the proofs of the parts, whose statements are those of the block.
     (fun pq other validatorsO slotO versionsO genesisO mixesO => by
       obtain ⟨groups, stated, proved, filled, proofsOf⟩ :=
@@ -1478,8 +1432,6 @@ theorem processBlock_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
           unfold getCommitteeCountPerSlot getActiveValidatorIndices
           rw [validatorsI]
           exact below vote member)
-        (fun gloas vote member committee committeeOk => bounded gloas vote member committee
-          (by rw [← committeesI vote member]; exact committeeOk))
         (fun vote member => by
           rw [currentI, kept.currentJustified, kept.previousJustified]
           exact source vote member)
@@ -1523,10 +1475,6 @@ That proof is an input.
 The data of each aggregate meet the checks of the attestation step, with committee index zero.
 
 From Gloas that index is the payload vote instead: below 2, and 0 for a vote at its own slot.
-
-From Gloas the committees of each slot hold at most the attesters that one attestation may name.
-
-From Gloas the block holds at most the attestations that a block may hold.
 
 From Gloas each pending payment plus the budget fits, and the buffer of roots holds two epochs.
 
@@ -1629,9 +1577,6 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
     (room : budget + datas.length * (state.validators.data.size *
       (64 * preset.baseRewardCeiling) / 448) +
         state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
-    (counted : .glamsterdam ≤ fork → fork < .pq →
-      datas.length ≤ preset.MAX_ATTESTATIONS_ELECTRA.toNat)
-    (countedPq : .pq ≤ fork → datas.length ≤ preset.MAX_ATTESTATIONS_PQ.toNat)
     (recent : ∀ data ∈ datas, data.target.epoch = getPreviousEpoch state ∨
       data.target.epoch = getCurrentEpoch state)
     (slotEpoch : ∀ data ∈ datas, data.target.epoch = computeEpochAtSlot preset data.slot)
@@ -1654,11 +1599,6 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
       (fun position => getBeaconCommittee config state data.slot position.toUInt64) =
         .ok committees → fork < .pq →
         (((committees.flatMap (honestSigners honest)).map key).map (·.val)).sum ≠ 0)
-    (bounded : .glamsterdam ≤ fork → ∀ data ∈ datas, ∀ committees, (List.range
-        (getCommitteeCountPerSlot config state data.target.epoch).toNat).mapM
-      (fun position => getBeaconCommittee config state data.slot position.toUInt64) =
-        .ok committees →
-        (committees.map (·.size)).sum ≤ maxAttesters preset fork)
     (built : List.Forall₂ (fun data attestation =>
       honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data
         = .ok attestation)
@@ -1708,7 +1648,6 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
     scores sized executes withdraws noParentRequests syncKeys roots slotRoom increment scaled
     incrementLe holds participation (by rw [lengths]; exact room)
     (fun preElectra => absurd electra (Nat.not_le_of_lt preElectra))
-    (countedGloas_of_counted lengths counted countedPq)
     -- From PQ the proof merges the proofs of the parts, whose statements are those of the block.
     (fun pq other validatorsO slotO versionsO genesisO mixesO => by
       exact processStark_of_honestSlotAggregates electra pq (proves pq) (merges pq) (keyPairs pq)
@@ -1803,10 +1742,6 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
           rw [countI] at committeesOk
           simp only [committeesI data member] at committeesOk
           exact sum data member committees committeesOk)
-        (fun gloas data member committees committeesOk => by
-          rw [countI] at committeesOk
-          simp only [committeesI data member] at committeesOk
-          exact bounded gloas data member committees committeesOk)
         ⟨block.proposerIndex, proposerI, by rw [validatorsI]; exact proposerInside⟩ builtI
       refine ⟨attested, attestedOk, fun data member rooted committeeIndex committee below
         committeeOk index inside honestIndex => ?_⟩
@@ -1875,7 +1810,6 @@ theorem processBlock_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBody preset
     (room : budget + blockDepositAmount block.body + votes.length *
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) +
         state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
-    (countedPq : votes.length ≤ preset.MAX_ATTESTATIONS_PQ.toNat)
     (recent : ∀ vote ∈ votes, vote.1.target.epoch = getPreviousEpoch state ∨
       vote.1.target.epoch = getCurrentEpoch state)
     (slotEpoch : ∀ vote ∈ votes, vote.1.target.epoch = computeEpochAtSlot preset vote.1.slot)
@@ -1885,9 +1819,6 @@ theorem processBlock_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBody preset
     (indexed : ∀ vote ∈ votes,
       vote.1.index < 2 ∧ (isAttestationSameSlot state vote.1 = .ok true → vote.1.index = 0))
     (below : ∀ vote ∈ votes, vote.2 < getCommitteeCountPerSlot config state vote.1.target.epoch)
-    (bounded : ∀ vote ∈ votes, ∀ committee,
-      getBeaconCommittee config state vote.1.slot vote.2 = .ok committee →
-        committee.size ≤ maxAttesters preset fork)
     (source : ∀ vote ∈ votes, vote.1.source =
       if vote.1.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
@@ -2035,8 +1966,6 @@ theorem processBlock_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBody preset
       rw [ite_eq_left gloas, isAttestationSameSlot_congr slotI rootsI]
       exact indexed vote member)
     (fun vote member => by rw [countI vote member]; exact below vote member)
-    (fun _ vote member committee committeeOk => bounded vote member committee
-      (by rw [← committeesV vote member]; exact committeeOk))
     (fun vote member => by
       rw [currentI, kept.currentJustified, kept.previousJustified, frameP.currentJustified,
         frameP.previousJustified]
@@ -2097,10 +2026,7 @@ theorem processBlock_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBody preset
     (fun before => absurd (Nat.lt_trans before (by decide)) notBefore)
     (foldlM_processAttestation_checks altair (fun before => absurd before notBefore) attestedOk)
     (fun _ => stark) (fun before => absurd (Nat.lt_trans before (by decide)) notBefore)
-    (fun _ => rfl) (fun _ => by
-      rw [← Array.length_toList, ← built.length_eq]
-      simp only [parameters, ge_iff_le, pq, ↓reduceIte]
-      exact countedPq)
+    (fun _ => rfl)
   have notAltair : ¬ (.altair ≤ fork ∧ fork < .pq) := fun during => notBefore during.2
   refine ⟨attested, ?_, fun vote member rooted committee committeeOk index inside honestIndex => ?_⟩
   · simp only [processBlock, notAltair, ↓reduceDIte, computed, operated, bind, Except.bind]
@@ -2125,9 +2051,8 @@ private theorem exists_signingRoot_of_processBlock
         (some (computeEpochAtSlot preset block.slot)) = .ok domain ∧
       computeSigningRoot { block with stateRoot := root } domain = .ok signingRoot := by
   -- The header step computes the root of the body of the block.
-  obtain ⟨_, _, started, -⟩ := processBlock_operationsInput processed
-  obtain ⟨run, -⟩ := started.exists_run
-  obtain ⟨bodyRoot, bodied, -⟩ := processBlockHeader_eq run.headedOk
+  obtain ⟨run, -⟩ := processBlock_ok processed
+  obtain ⟨bodyRoot, bodied, -⟩ := processBlockHeader_eq run.input.headedOk
   obtain ⟨root, rooted⟩ := hashTreeRoot_total sized
   -- The block has the root of its header, so its signing root has a value.
   obtain ⟨headerRoot, headerRooted⟩ := hashTreeRoot_total (AlwaysSized.sized

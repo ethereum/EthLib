@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1478 | 15 |
-| altair | 1496 | 15 |
-| bellatrix | 1507 | 15 |
-| shapella | 1517 | 15 |
-| dencun | 1531 | 15 |
-| pectra | 1556 | 15 |
-| fusaka | 1561 | 15 |
-| glamsterdam | 1684 | 17 |
-| hegota | 1678 | 17 |
+| phase0 | 1479 | 15 |
+| altair | 1497 | 15 |
+| bellatrix | 1508 | 15 |
+| shapella | 1518 | 15 |
+| dencun | 1532 | 15 |
+| pectra | 1559 | 15 |
+| fusaka | 1564 | 15 |
+| glamsterdam | 1687 | 17 |
+| hegota | 1681 | 17 |
 <!-- end generated -->
 
 The table has no column for PQ.
@@ -784,10 +784,17 @@ The redraw takes the test of the image as an argument, with a hypothesis that it
 `prEvent_inverse_le_dlog` (`Proofs/Secp256k1/Security/InverseCase.lean`) bounds, in the key-only run with independent answers and new forward answers asked outside, the chance that the check passes on a point that was not a new forward query.
 The event does not require the flag of repeated answers to be clear, so with the fork index of the forward case it covers every run that wins.
 The bound is the advantage of a discrete-logarithm solver, which runs the forger once with the same test of the image; this is the step from Game G2 to Game G3 of the source.
-The solver's game is the discrete-logarithm game of the oracle framework, which draws the key from all scalars, while Definition 1 of the source draws it from the nonzero scalars.
-The two advantages differ by at most `1 / n`, where `n` is the number of scalars; no theorem states it.
+
+The solver's game of the oracle framework draws the key uniformly from all scalars.
+`dlogNonzeroExperiment` (same file) draws it uniformly from the nonzero scalars, as in Definition 1 of the source.
+`prEvent_dlogExperiment_eq` writes the success probability over all scalars as `p_0 / n + ((n - 1) / n) * p_nonzero`, where `n` counts all scalars.
+Here `p_0` is the solver's probability of returning zero on the identity point, and `p_nonzero` is the same solver's success probability in the nonzero experiment.
+`prEvent_dlogExperiment_le_nonzero_add_inv_card` and `prEvent_dlogNonzeroExperiment_le_add_inv_card` bound the difference between the two success probabilities by `1 / n`, one direction each.
+`prEvent_inverse_le_dlog_nonzero` therefore bounds the same forgery event by the success probability of the inverse solver in the nonzero experiment, plus `1 / n`.
+
 `keyOnlyAdvantage_le` (`Proofs/Secp256k1/Security/KeyOnlyBound.lean`) assembles these parts into the bound of Theorem 2 of the source, for a key-only forger with at most `q` queries to the bijection or its inverse on every key.
 The bound charges three adversaries built from the forger: the two discrete-logarithm solvers and the reduction to division resistance.
+Both discrete-logarithm terms use the experiment over all scalars.
 It is a bound on the key-only game only.
 `forgeAdvantage_le_noCollisionAdvantage_add_collisionAdvantage` (`Proofs/Secp256k1/Security/Collision.lean`) is the first step of Theorem 1 of the source, from Game G0 to Game G1 of Figure 4.
 It charges a forgery on a new message with the hash of a signed one to a finder of collisions built from the forger, which samples the bijection lazily.
@@ -1362,9 +1369,17 @@ The DER codec of ECDSA signatures has its own theorems (`Serialization/Proofs/De
 `exists_derByteCount` shows that such a byte count, from 1 to 33, exists for every number below `2 ^ 256`.
 So a positive number gets a leading zero byte exactly when its first nonzero byte is `0x80` or more, and zero is the single byte `0x00`.
 `decodeEcdsaScalars_eq_some_iff` proves that the reader accepts exactly the encodings of r and s in [1, 2 ^ 256), and returns them.
+`IsEcdsaSignature` states, without reading the encoder, the DER bytes of a pair r, s in [1, 2 ^ 256).
+`isEcdsaSignature_iff` proves that the encoder gives the unique byte string that meets it.
+RFC 3279 §2.2.3 places the INTEGER for r before the INTEGER for s in the SEQUENCE.
+Each INTEGER uses the shortest signed big-endian representation of its value (X.690 §8.3).
+With 1 to 33 content octets per INTEGER and three two-octet headers, the complete signature occupies 8 to 72 octets.
+All three lengths use the short form (X.690 §§8.1.3.4 and 10.1).
+`decodeEcdsaScalars_eq_some_iff_isEcdsaSignature` proves that the reader returns (r, s) exactly when the entire input has this encoding for the pair.
+`IsEcdsaSignature.unique` proves that one byte string encodes at most one pair.
+This byte specification is written for ECDSA signatures alone, and no theorem relates it to the general DER reader of the same module.
 `decodeSignature_eq_ok_iff` (`Networking/Proofs/Libp2p/PeerId.lean`) proves that the identity decoder accepts exactly the encodings of r in [1, N) and s in [1, N/2], where N is the order of the secp256k1 group, and returns r and s.
 So each accepted pair r, s has exactly one byte encoding.
-No theorem relates the encoder to an independent model of X.690.
 `verify_sign` (`Networking/Proofs/Libp2p/PeerId.lean`) proves that a signature that a secret makes verifies under the key protobuf of that secret, since signing returns a low s that the strict decoder accepts.
 
 The bindings take explicit keys and state tuples.
@@ -1554,7 +1569,7 @@ These bounds hold in the random permutation model only.
 Keccak-f[1600] is one fixed permutation, and treating it as a uniform one is a heuristic that EthLib assumes and does not prove.
 
 The bounds that model Keccak-256 as a random oracle on byte strings can be carried to the sponge over a uniform permutation.
-That carrying rests on the hypothesis below.
+That carrying rests on the indifferentiability below, which EthLib proves.
 `Proofs/Indifferentiability.lean` defines indifferentiability from a random oracle, after Definition 1 of [Bertoni, Daemen, Peeters and Van Assche](https://keccak.team/files/SpongeIndifferentiability.pdf), §2, without its bounds on running times.
 Its simulator asks the random oracle at most once per call.
 The simulator of their §4.3, Algorithm 3, does so, adapted to a 256-bit oracle that leaves it to draw the other output bits.
@@ -1565,21 +1580,29 @@ Let each hash call cost at least 1.
 `Indifferentiable.prEvent_le_add` applies indifferentiability to a computation that calls only the hash, at a cost of at most `N`.
 It runs with the hash over the permutation, or with a random oracle from an empty cache.
 Each event has chances in the two runs at most the bound for `N` apart, since the image never asks the simulator.
-`Keccak256Indifferentiable` (`Proofs/Hash/Keccak/Indifferentiability.lean`) is the hypothesis for Keccak-256.
+`Keccak256Indifferentiable` (`Proofs/Hash/Keccak/Indifferentiability.lean`) states it for Keccak-256.
 Its bound is the closed form of equation (6) of Bertoni et al.
 For a cost `N`, it is `((1 - 2^-1088) N^2 + (1 + 2^-1088) N) / 2^513`.
 Their Theorem 2 rests on the exact term of their Lemma 5, `spongeExact`.
 Their equation (6) approximates that term by the closed form, for `N` well below `2^512`.
 `spongeExact_le_spongeBound` (`Proofs/Indifferentiability.lean`) proves that the closed form bounds the exact term, at every rate, capacity and cost.
-So `keccak256Indifferentiable_of_spongeExact` derives the hypothesis from the same statement with the exact term.
-EthLib proves the hypothesis in neither form, and no theorem of the trie proofs uses it yet.
+So `keccak256Indifferentiable_of_spongeExact` derives it from the same statement with the exact term.
+`keccak256Indifferentiable` (`Proofs/Hash/Keccak/SpongeTight.lean`) proves it with the closed form, with no hypothesis beyond the uniform permutation.
+EthLib does not prove it with the exact term, and no theorem of the trie proofs uses it.
+It is the Keccak-256 instance of `indifferentiable_spongeHash_tight` (`Proofs/Sponge/TightIndifferentiability.lean`), whose simulator is the one of the weaker bound below.
+For a cost `N`, its bound is `C(N, 2) / 2^1600 + G + C(N, 2) / 2^1344`, with `G = 1 - prod_{j = 1}^{N} (1 - j / 2^512)`.
+`spongeTightBound_keccak256_le` proves that this bound is at most the closed form at the sizes of Keccak-256.
+On paper the bound is at least the exact term of Lemma 5, though no theorem here states it, so EthLib reaches the closed form and not that term.
+Its collision event charges a new state only for the capacities of the rooted states and of the recorded queries.
+They lie in a list of `e + 1` capacities for `e` pairs, one for each pair and that of the initial state, as for the sets `R` and `O` of the source's §4.1.
+`keccak256_realProb_le_spongeBound` carries a random-oracle bound to the sponge with the closed form.
 The source writes its proof for the padding of its §3.3, while Keccak-256 pads with pad10*1.
 Its §3.3 asks only for an injective padding whose last block is not zero, which pad10*1 meets.
+The proofs here are for pad10*1 itself.
 `keccak256_indifferentiable` (`Proofs/Hash/Keccak/Sponge.lean`) proves indifferentiability of the same hash with a weaker bound, with no hypothesis beyond the uniform permutation.
-For a cost `N`, its bound is `N (N - 1) / 2^1601 + (N^2 + N) / 2^512`, about twice the closed form in its capacity term, so it does not give the hypothesis.
+For a cost `N`, its bound is `N (N - 1) / 2^1601 + (N^2 + N) / 2^512`, about twice the closed form in its capacity term, so it does not give `Keccak256Indifferentiable`.
 It is the Keccak-256 instance of `indifferentiable_spongeHash` (`Proofs/Sponge/Indifferentiability.lean`), whose simulator draws every fresh answer from all states.
 `keccak256_realProb_le_spongeIndiffBound` carries a random-oracle bound to the sponge with that bound.
-Its proof is for pad10*1 itself.
 The distinguisher here asks only for 256-bit outputs of byte strings.
 The definition bounds no running time, so only random-oracle bounds that count queries alone carry over.
 

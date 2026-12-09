@@ -74,8 +74,8 @@ theorem newPayloadStep_valid_of_accepts {r : Consensus.NewPayloadRequest preset 
   -- The block of the checks extends the parent of the payload and has its block hash.
   obtain ⟨hParentHash, hHash⟩ := header_of_checkNewPayload hFork hJson hCheck
   -- On the chain, the answer is valid with the hash of the block as the latest valid hash.
-  obtain ⟨-, hBlockCheck, -⟩ := Execution.Blocks.stateTransition_eq_ok hRunBlock
-  obtain ⟨last, hLast, -, hLastHash⟩ := Execution.Blocks.checkBlock_link hBlockCheck
+  obtain ⟨run, -⟩ := Execution.Blocks.stateTransition_steps hRunBlock
+  obtain ⟨last, hLast, -, hLastHash⟩ := Execution.Blocks.checkBlock_link run.checksOk
   have hOn := newPayloadOnChain_of_stateTransition_ok hCheck hLast hLastHash
     (hTerminal' _ hLast) hRunBlock
   -- The node runs the payload on the head, its parent, or knows it as valid.

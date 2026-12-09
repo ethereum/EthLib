@@ -1238,11 +1238,12 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
       rw [runBody_unfold]
       simp only [hHashes, hReal, outputRoots_of_transactionsRoot hRoots hRoot, bind, Except.bind,
         pure, Except.pure]
-    obtain ⟨_, _, txsOut, _, _, _, _, hApply, _, _, _, _, _, _, hGasEq, _⟩ :=
-      applyBody_eq_ok hReal
+    obtain ⟨run, hOutput⟩ := applyBody_steps hReal
+    have hApply := run.txsOk
     rw [applyTransactions_eq_of_regular hall] at hApply
     have hb : output.gas.blob < 2 ^ 64 := by
-      rw [hGasEq, foldlM_blob txs 0 _ txsOut hApply]
+      -- The gas counts of the output are those of its transactions.
+      rw [hOutput, show run.result.gas = run.txs.gas from rfl, foldlM_blob txs 0 _ run.txs hApply]
       simpa [BlockGas.zero] using hBlob
     have hw : .shapella ≤ fork → roots.withdrawals.isSome := fun hs => by
       obtain ⟨r, -, hr⟩ := outputRoots_withdrawals hs hRoots

@@ -589,7 +589,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       refine honestSlotAggregate_exists_ok valid electra
         beforePq (most ▸ committeesPositive)
         (committees := committees)
-        (by rw [voteDataEq]; dsimp only; rw [sameEpoch]; exact listedOk) (fun _ => ?_)
+        (by rw [voteDataEq]; dsimp only; rw [sameEpoch]; exact listedOk) ?_
         ⟨members, mem_of_mapM_getBeaconCommittee listedOk (UInt64.lt_iff_toNat_lt.mp below)
           committeeOk, List.ne_nil_of_mem (mem_honestSigners.mpr ⟨seated, honestIndex⟩)⟩
         (fun committee committeeListed signer domain root domained rooted => ?_)
@@ -623,21 +623,13 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     have room := conditions.room
     have scaledLe := Nat.mul_le_mul_right
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) lengthFits
-    -- From Gloas the aggregates still fit in a block, and each names the committees of its slot.
-    have counted : datas.length ≤ preset.MAX_ATTESTATIONS_ELECTRA.toNat := by
-      have := lengthFits
-      simpa only [parameters, ge_iff_le, electra, notPq, ↓reduceIte] using this
     obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock_honestSlotAggregate
       (datas := datas) (sized := bodySized) (withdraws := withdraws)
       (noParentRequests := noParentRequests) (gloasRoots := gloasRoots)
-      (paymentRoom := conditions.paymentRoom) (counted := fun _ _ => counted)
-      (bounded := fun _ data listed committees listedOk => by
-        obtain ⟨slot, member, -, rfl⟩ := (datasMem data).mp listed
-        rw [voteDataEq] at listedOk
-        exact boundedSlot slot member committees listedOk)
+      (paymentRoom := conditions.paymentRoom)
       (checks := checks) (blsChecked := blsChecked)
       (committed := fun pq => absurd pq notPq) (inTree := fun pq => absurd pq notPq)
-      (countedPq := fun pq => absurd pq notPq) (earlyPq := fun _ _ pq => absurd pq notPq)
+      (earlyPq := fun _ _ pq => absurd pq notPq)
       (aggregator := .zero) (merger := .zero) (proofs := [])
       (keyPairs := fun pq => absurd pq notPq) (proves := fun pq => absurd pq notPq)
       (merges := fun pq => absurd pq notPq) (aggregated := fun pq => absurd pq notPq)
@@ -788,7 +780,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       obtain ⟨sameEpoch, before, within⟩ := (windowMem slot).mp member
       refine honestAttestation_exists_ok (committee := members)
         (fun _ => by rw [voteDataEq]; simp [electra]) (by rw [voteDataEq]; exact committeeOk)
-        (fun _ => ?_) (fun electra' => absurd electra' electra) someSigner
+        ?_ (fun electra' => absurd electra' electra) someSigner
         (fun _ domain root domained rooted =>
           conditions.committeeKeys beforePq slot committeeIndex members sameEpoch before within
             below committeeOk someSigner root
@@ -815,11 +807,9 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       (withdraws := fun gloas => absurd gloas beforeGloas)
       (gloasRoots := fun gloas => absurd gloas beforeGloas)
       (paymentRoom := fun gloas => absurd gloas beforeGloas)
-      (counted := fun gloas => absurd gloas beforeGloas)
-      (bounded := fun gloas => absurd gloas beforeGloas)
       (checks := checks) (blsChecked := blsChecked)
       (committed := fun pq => absurd pq notPq) (inTree := fun pq => absurd pq notPq)
-      (countedPq := fun pq => absurd pq notPq) (earlyPq := fun _ _ pq => absurd pq notPq)
+      (earlyPq := fun _ _ pq => absurd pq notPq)
       (aggregator := .zero) (merger := .zero) (proofs := [])
       (keyPairs := fun pq => absurd pq notPq) (proves := fun pq => absurd pq notPq)
       (merges := fun pq => absurd pq notPq) (aggregated := fun pq => absurd pq notPq)

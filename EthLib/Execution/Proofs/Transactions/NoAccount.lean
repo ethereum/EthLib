@@ -50,17 +50,18 @@ theorem codeHash_prepareFirstFrame {chainId : Nat} {message : Message fork}
       .ok first) :
     first.message.code.size ≠ 0 →
       (first.state.getAccount first.message.currentTarget).codeHash ≠ State.EMPTY_CODE_HASH := by
-  obtain ⟨_, -, _, _, code, -, -, hcode, hframe⟩ := prepareFirstFrame_call_eq_ok target h
+  obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps target h
   -- The first message of a call runs the code of its target, or of the delegate of its target.
   --
   -- When that code is not empty, the target holds code: its own, or a delegation indicator.
-  rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, hd, -, -, rfl⟩
-  · exact fun size => codeHash_ne_of_getCode hcode size
-  · have size : code.size ≠ 0 := by
+  refine run.result_of (fun _ => ?_) fun delegate _ hd => ?_
+  · exact fun size => codeHash_ne_of_getCode run.codeOk size
+  · -- The code of the recipient names the delegate, so it is a delegation indicator.
+    have size : run.code.size ≠ 0 := by
       split at hd
       · exact size_ne_zero_of_delegatedAddress hd
       · cases hd
-    exact fun _ => codeHash_ne_of_getCode hcode size
+    exact fun _ => codeHash_ne_of_getCode run.codeOk size
 
 /-- A call that runs at the address it calls starts any code at a settled address. -/
 theorem hosts_prepareFirstFrame {chainId : Nat} {message : Message fork}

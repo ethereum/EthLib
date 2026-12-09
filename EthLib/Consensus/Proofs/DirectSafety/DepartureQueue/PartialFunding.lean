@@ -818,7 +818,7 @@ private theorem partialCost_all :
     simpa only [floorPartialDebit, electra, notGloas, ↓reduceIte, ↓reduceDIte,
       computed, List.filter_true]
       using partial_withdrawals_total_le
-        (BeaconState.RegistryWithinLimit.indexable (state.validators.bound early)) computed
+        (BeaconState.RegistryWithinLimit.indexable (state.validators.size_le early)) computed
   slot ok _ _ replayed := List.sum_eq_zero fun _ member => by
     obtain ⟨e, present, rfl⟩ := List.mem_map.mp member
     simp [floorPartialDebit, slot_events_no_withdrawals_any_fork ok replayed e present]
@@ -850,7 +850,7 @@ private theorem run_indexable_of_early {x y : ForkedBeaconState preset}
     ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), tail.Contains step →
       u.state.RegistryIndexable := fun {u _} _ contained =>
   let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-  BeaconState.RegistryWithinLimit.indexable (u.state.validators.bound uEarly)
+  BeaconState.RegistryWithinLimit.indexable (u.state.validators.size_le uEarly)
 private theorem partials_entries_due_sum (calls : List (IndexedDepartureCall preset config))
     (cutoff : Nat) :
     (((calls.filterMap (·.entry)).filter

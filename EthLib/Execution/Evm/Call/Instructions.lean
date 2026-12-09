@@ -402,6 +402,34 @@ theorem payCall_eq (kind : CallKind) (call : CallOperands) (memoryCost extraGas 
         return (gas.subCall, evm)) := by
   rfl
 
+/-- A successful payment of a call makes the charges of one of its two branches.
+
+From Glamsterdam, CALL charges its extra price and memory, then state gas, then the message gas.
+
+Otherwise the call charges its extra price, the message gas and memory at once. -/
+theorem payCall_steps {kind : CallKind} {call : CallOperands}
+    {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
+    (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
+    ((fork ≥ .glamsterdam ∧ kind = .call) ∧ ∃ e1 e2,
+        let gas := messageCallGas fork call.value call.gas.toNat (GasMeter.gasLeft e2.gas) 0 0
+        chargeGas evm (extraGas + memoryCost) = .ok e1 ∧
+        chargeStateGas e1 newAccount = .ok e2 ∧
+        chargeGas e2 gas.cost = .ok after ∧ subCall = gas.subCall) ∨
+      ¬(fork ≥ .glamsterdam ∧ kind = .call) ∧
+        let gas := messageCallGas fork call.value call.gas.toNat
+          (GasMeter.gasLeft evm.gas) memoryCost extraGas
+        chargeGas evm (gas.cost + memoryCost) = .ok after ∧ subCall = gas.subCall := by
+  rw [payCall_eq] at h
+  split at h
+  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    exact .inl ⟨‹_›, e1, e2, h1, h2, h3, rfl⟩
+  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    exact .inr ⟨‹_›, h1, rfl⟩
+
 private theorem payCallUsing_eq {α : Type} (next : Nat → Evm fork Meter → Except EvmError α)
     (kind : CallKind) (call : CallOperands) (memoryCost extraGas newAccount : Nat)
     (evm : Evm fork Meter) :
@@ -741,21 +769,14 @@ theorem payCall_pays [LawfulGasMeter Meter] {kind : CallKind} {call : CallOperan
     (pos : 0 < extraGas) (above : call.value ≠ 0 → GasCosts.CALL_STIPEND < extraGas)
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     ∃ cost, subCall < cost ∧ Pays cost evm after := by
-  rw [payCall_eq] at h
-  split at h
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    refine ⟨_, ?_, ((chargeGas_pays h1).trans (chargeStateGas_pays h2)).trans (chargeGas_pays h3)⟩
+  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨-, h1, rfl⟩
+  · refine ⟨_, ?_, ((chargeGas_pays h1).trans (chargeStateGas_pays h2)).trans (chargeGas_pays h3)⟩
     rw [subCall_eq_cost_add_stipend]
     split
     · omega
     · have := above ‹_›
       omega
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    refine ⟨_, ?_, chargeGas_pays h1⟩
+  · refine ⟨_, ?_, chargeGas_pays h1⟩
     have := subCall_lt_cost (fork := fork) (gas := call.gas.toNat)
       (gasLeft := GasMeter.gasLeft evm.gas) (memoryCost := memoryCost)
       (stipend := GasCosts.CALL_STIPEND) pos above

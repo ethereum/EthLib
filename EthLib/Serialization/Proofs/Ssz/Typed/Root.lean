@@ -67,6 +67,10 @@ theorem AlwaysSized.of_countsBounded (bounded : (desc α).countsBounded = true) 
     AlwaysSized α :=
   ⟨sized_of_countsBounded bounded⟩
 
+/-- A type that bounds its counts has only sized values. -/
+instance [CountsBounded α] : AlwaysSized α :=
+  .of_countsBounded CountsBounded.bounded
+
 /-- A 32-byte value is its own root. -/
 theorem hashTreeRoot_bytes32 (root : Vector UInt8 32) : hashTreeRoot root = .ok root :=
   hashTreeRoot_ok_iff.mpr (hashTreeRoot_chunk (by simp [bytesPerChunk]))

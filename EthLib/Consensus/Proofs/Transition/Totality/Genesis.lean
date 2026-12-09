@@ -463,7 +463,7 @@ theorem initializeBeaconStateFromEth1_withinBudget {eth1BlockHash : Hash32}
   -- This candidate genesis is at Phase 0, so there are no inactivity scores.
   --
   -- It comes before Electra, so there are no pending deposits and no balances left to consume.
-  refine ⟨activated.validators.bound notGloas, matched, ?_, ?_, ?_,
+  refine ⟨activated.validators.size_le notGloas, matched, ?_, ?_, ?_,
     fun altair => absurd (Nat.lt_of_lt_of_le before altair) (Nat.lt_irrefl _),
     fun electra => absurd electra notElectra⟩
   -- The largest effective balance is the cap before Electra.

@@ -154,7 +154,7 @@ def constructAttestation (config : Config) (state : BeaconState preset fork)
     -- The signature of the data at its target epoch.
     let signature ← getAttestationSignature config state data key
     return {
-      aggregationBits := ⟨bits, fun _ => bound⟩, data, signature := fun _ => signature
+      aggregationBits := .ofBitlist ⟨bits, bound⟩, data, signature := fun _ => signature
       committeeBits := fun electra => absurd electra (Nat.not_le_of_lt before) }
   -- More bits than the limit are an error.
   else throw (.tooManyBits bits.size (maxAttesters preset fork))
@@ -218,8 +218,7 @@ def constructAggregate (config : Config) (state : BeaconState preset fork) (befo
       have bound : bits.size ≤ maxAttesters preset fork := by
         have sized := List.find?_eq_none.mp found first List.mem_cons_self
         simp only [ne_eq, decide_eq_true_eq, Decidable.not_not] at sized
-        simpa [bits, ← sized] using
-          first.aggregationBits.bound (Nat.lt_of_lt_of_le before (by decide))
+        simpa [bits, ← sized] using first.aggregationBits.size_le_limit
       -- The signature is the aggregate of the signatures of `A`, in order.
       --
       -- At the point at infinity there is no aggregate.
@@ -227,7 +226,7 @@ def constructAggregate (config : Config) (state : BeaconState preset fork) (befo
           (getAggregateSignature (Nat.lt_trans before (by decide)) (first :: rest)).mapError .bls
         | throw .aggregateAtInfinity
       return {
-        aggregationBits := ⟨bits, fun _ => bound⟩, data, signature := fun _ => signature
+        aggregationBits := .ofBitlist ⟨bits, bound⟩, data, signature := fun _ => signature
         committeeBits := fun electra => absurd electra (Nat.not_le_of_lt before) }
 
 /-- From Electra: the single attestations of a committee that vote for some data, in order. -/
@@ -277,8 +276,8 @@ def constructAggregateOfSingleAttestations (config : Config) (state : BeaconStat
         -- Bit `j` is set when the member at seat `j` of `C` is the attester of some element of `S`.
         let bits := Array.ofFn fun seat : Fin committee.size =>
           same.any (·.attesterIndex = committee[seat])
-        -- Before Gloas, the bits fit the limit of an attestation.
-        if bound : fork < .glamsterdam → bits.size ≤ maxAttesters preset fork then
+        -- The bits fit the limit of an attestation.
+        if bound : bits.size ≤ maxAttesters preset fork then
           -- The committee bits set only bit `i`.
           let committeeBits : Since .pectra fork _ := fun _ =>
             ⟨Vector.ofFn fun index : Fin (maxCommitteesPerSlot preset fork).toNat =>
@@ -286,7 +285,7 @@ def constructAggregateOfSingleAttestations (config : Config) (state : BeaconStat
           -- From PQ there is no signature: a STARK proof shows the signatures of `S`.
           if later : .pq ≤ fork then
             return {
-              aggregationBits := ⟨bits, bound⟩, data, committeeBits
+              aggregationBits := .ofBitlist ⟨bits, bound⟩, data, committeeBits
               signature := fun before => absurd later (Nat.not_le_of_lt before) }
           else
           -- Before PQ the signature is the aggregate of the signatures of `S`, in order.
@@ -296,7 +295,7 @@ def constructAggregateOfSingleAttestations (config : Config) (state : BeaconStat
           let some signature ← (blsAggregateSignatures
             (same.map (·.signature before)).toArray).mapError .bls | throw .aggregateAtInfinity
           return {
-            aggregationBits := ⟨bits, bound⟩, data, committeeBits
+            aggregationBits := .ofBitlist ⟨bits, bound⟩, data, committeeBits
             signature := fun _ => signature }
         -- More bits than the limit are an error.
         else throw (.tooManyBits bits.size (maxAttesters preset fork))

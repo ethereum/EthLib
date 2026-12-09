@@ -10,6 +10,7 @@ import pytest
 import archives
 import yaml_values
 from ethlib import JsonValue, consensus
+from ethlib.errors import EthLibError
 from ethlib.networking import snappy
 from json_values import as_bool, as_int, as_list, as_object, as_str
 from raising import raises
@@ -346,7 +347,10 @@ def disagreement(path: str) -> list[pytest.MarkDecorator]:
     listed = _disagreements().get((f"tests/{path}", None))
     if listed is None:
         return []
-    return [pytest.mark.xfail(strict=True, raises=AssertionError, reason=listed["reason"])]
+    # A case of a check that a later rule moved into decoding fails there, with an EthLib error.
+    # Its error then names no constructor that the table of rejections knows, a LookupError.
+    raised = (AssertionError, EthLibError, LookupError)
+    return [pytest.mark.xfail(strict=True, raises=raised, reason=listed["reason"])]
 
 
 def _cases() -> list[pytest.ParameterSet]:

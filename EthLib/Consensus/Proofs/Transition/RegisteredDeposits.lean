@@ -389,10 +389,10 @@ private theorem Kept.processBlock {engine : ExecutionEngine preset fork}
     (computed : Consensus.processBlock config checks engine state block = .ok after)
     (sub : ∀ data, BlockDeposit block.body data → inputs data) :
     Kept config checks inputs state after := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
   -- The steps before the operations: the parent payload from Gloas, then the header and the rest.
-  have head : Kept config checks inputs state input :=
-    started.step_of (Kept config checks inputs) Kept.refl Kept.trans
+  have head : Kept config checks inputs state run.input.result :=
+    (OperationsInput.of_run run.input).step_of (Kept config checks inputs) Kept.refl Kept.trans
       (fun _ paid => .processParentExecutionPayload paid sub)
       (fun headed => by
         obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed
@@ -407,7 +407,7 @@ private theorem Kept.processBlock {engine : ExecutionEngine preset fork}
         rw [← rest]
         exact .of_validators)
   -- The operations keep the relation, apart from the deposits and the requests.
-  have operations : Kept config checks inputs input last := by
+  have operations : Kept config checks inputs run.input.result run.operated := by
     have proposer {s t : BeaconState preset fork} {slashing : ProposerSlashing _}
         (ok : processProposerSlashing config checks s slashing = .ok t) :
         Frame s t ∧ LoadKept s t :=
@@ -420,25 +420,23 @@ private theorem Kept.processBlock {engine : ExecutionEngine preset fork}
         (fun ok => ⟨frame_processAttestation ok, loadKept_processAttestation ok⟩)
         (fun ok => ⟨(frame_processVoluntaryExit ok).toFrame, loadKeptLaws.processVoluntaryExit ok⟩)
         (fun ok => ⟨(frame_processBlsToExecutionChange ok).toFrame,
-          loadKeptLaws.processBlsToExecutionChange ok⟩) operated with
+          loadKeptLaws.processBlsToExecutionChange ok⟩) run.operatedOk with
       ⟨_, same⟩ | ⟨_, attested, deposited, changed, before, depositedOk, changes, requestsOk⟩
     · exact .of_frame same
     have deposits : Kept config checks inputs attested deposited :=
       Kept.foldlM (fun _ deposit _ member ok => .processDeposit ok
         (sub _ (.inl ⟨_, deposit, Array.mem_toList_iff.mp member, rfl⟩))) depositedOk
-    have requests : Kept config checks inputs changed last := by
+    have requests : Kept config checks inputs changed run.operated := by
       split at requestsOk
       · exact .processExecutionRequests requestsOk sub
       · simp only [pure, Except.pure, Except.ok.injEq] at requestsOk
         exact requestsOk ▸ .refl _
     exact (Kept.of_frame before).trans (deposits.trans ((Kept.of_frame changes).trans requests))
   -- From Altair to Heze the sync aggregate changes only balances.
-  have sync : Kept config checks inputs last after := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+  have sync : Kept config checks inputs run.operated run.result :=
+    run.syncedStep_of (Kept config checks inputs) Kept.refl fun _ synced => by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
       exact .of_validators
-    · cases synced
-      exact .refl _
   exact head.trans (operations.trans sync)
 
 /-! ## Epochs -/

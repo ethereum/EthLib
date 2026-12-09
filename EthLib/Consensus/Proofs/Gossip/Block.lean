@@ -311,9 +311,6 @@ theorem validateGloasBeaconBlock_eq
         (ignoreUnless (!future) "block is from a future slot").andThen fun _ =>
         (ignoreUnless (decide (finalizedSlot < signed.message.slot))
           "block is not from a slot greater than the latest finalized slot").andThen fun _ =>
-        (checkBlockBodyLimits gloas signed.message.body).andThen fun _ =>
-        (checkExecutionRequestsLimits gloas
-          (signed.message.body.parentExecutionRequests gloas)).andThen fun _ =>
         (rejectUnless valid "invalid proposer signature").andThen fun _ =>
         (ignoreUnless (!(Store.parentPayloadStatus signed.message parent == .full) ||
             store.isPayloadVerified gloas signed.message.parentRoot)
@@ -337,10 +334,6 @@ theorem validateGloasBeaconBlock_eq
     proposerOf, bidOf, bind, Except.bind, pure, Except.pure, Except.mapError, ignoreUnless_andThenM,
     ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
-  cases checkBlockBodyLimits gloas signed.message.body <;>
-    cases checkExecutionRequestsLimits gloas (signed.message.body.parentExecutionRequests gloas) <;>
-    simp only [ValidationResult.andThenM, ValidationResult.andThen, pure, Except.pure,
-      apply_ite (Except.ok (ε := ForkChoiceError))]
 
 /-- From Gloas a block is valid exactly when every check passes, once its inputs are computed. -/
 theorem validateGloasBeaconBlock_eq_accept
@@ -360,11 +353,7 @@ theorem validateGloasBeaconBlock_eq_accept
     (bidOf : (signed.message.body.signedExecutionPayloadBid gloas).message = bid) :
     validateGloasBeaconBlock config checks seen store gloas signed currentTimeMs = .ok accept ↔
       (signed.message.slot, signed.message.proposerIndex) ∉ seen.proposerSlots ∧
-        future = false ∧ finalizedSlot < signed.message.slot ∧
-        checkBlockBodyLimits gloas signed.message.body = accept ∧
-        checkExecutionRequestsLimits gloas
-          (signed.message.body.parentExecutionRequests gloas) = accept ∧
-        valid = true ∧
+        future = false ∧ finalizedSlot < signed.message.slot ∧ valid = true ∧
         (Store.parentPayloadStatus signed.message parent = .full →
           store.isPayloadVerified gloas signed.message.parentRoot = true) ∧
         parent.slot < signed.message.slot ∧ finalizedBlock = store.finalizedCheckpoint.root ∧
@@ -395,10 +384,7 @@ theorem isPayloadVerified_of_validateGloasBeaconBlock
     simp only [known, full, verified, beq_self_eq_true, Bool.not_true, Bool.false_or,
       ignoreUnless_andThenM, rejectUnless_andThenM, bind, Except.bind] at accepted
     revert accepted
-    generalize checkExecutionRequestsLimits gloas _ = requestLimits
-    cases checkBlockBodyLimits gloas signed.message.body <;> cases requestLimits <;>
-      simp only [ValidationResult.andThenM] <;>
-      repeat' (first | split | intro)
+    repeat' (first | split | intro)
     all_goals simp_all [pure, Except.pure, Except.mapError]
   · rfl
 

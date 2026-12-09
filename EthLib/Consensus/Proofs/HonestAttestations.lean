@@ -232,7 +232,7 @@ private theorem filter_attestations_eq {config : Config} {before : fork < .pectr
 
 Before Electra the data names the committee.
 
-The committee has a value, and before Gloas it fits the bits of an attestation.
+The committee has a value, and it fits the bits of an attestation.
 
 From Electra its index is below the largest number of committees of a slot.
 
@@ -250,7 +250,7 @@ theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
     {committeeIndex : CommitteeIndex} {committee : Array ValidatorIndex}
     (indexed : ¬.pectra ≤ fork → data.index = committeeIndex)
     (committeeOk : getBeaconCommittee config state data.slot committeeIndex = .ok committee)
-    (fits : fork < .glamsterdam → committee.size ≤ maxAttesters preset fork)
+    (fits : committee.size ≤ maxAttesters preset fork)
     (below : .pectra ≤ fork → committeeIndex < maxCommitteesPerSlot preset fork)
     (someSigner : honestSigners honest committee ≠ [])
     (apart : fork < .pq → ∀ domain root,
@@ -307,13 +307,13 @@ theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
         rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
         exact made.imp fun index single made => mapError_ok_iff.mp
           ((signs _).symm.trans ((constructSingleAttestation_spec made).2.2.2.1 before))
-      rcases fault with ⟨single, member, outside⟩ | ⟨earlier, above⟩ |
+      rcases fault with ⟨single, member, outside⟩ | above |
         ⟨before, error, failedAggregate⟩ | ⟨before, infinity⟩
       · -- The attester of a single attestation is an honest member of the committee.
         obtain ⟨index, signer, made⟩ := exists_mem_of_forall₂ made.flip member
         obtain ⟨attester, -⟩ := constructSingleAttestation_spec made
         exact outside (attester ▸ (mem_honestSigners.mp signer).1)
-      · exact Nat.not_le_of_lt above (fits earlier)
+      · exact Nat.not_le_of_lt above fits
       · -- So they aggregate.
         obtain ⟨signature, aggregated⟩ :=
           Signatures.aggregate_sign_exists_ok (keysSigned before) nonempty
@@ -332,8 +332,7 @@ theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
     -- Before Electra the data names the committee, and the committee fits the bits.
     have committeeOk' : getBeaconCommittee config state data.slot data.index = .ok committee :=
       indexed electra ▸ committeeOk
-    have fitted : committee.size ≤ maxAttesters preset fork :=
-      fits (Nat.lt_trans before (by decide))
+    have fitted : committee.size ≤ maxAttesters preset fork := fits
     obtain ⟨attestations, mapped⟩ := mapM_exists_ok (xs := honestSigners honest committee)
       (f := fun index => constructAttestation config state before data index (key index))
       fun index signer => constructAttestation_exists_ok committeeOk'
@@ -557,7 +556,7 @@ Before PQ the secret keys of the honest members must not sum to zero.
 
 From Gloas the index of the data is the payload vote, 0 for a vote at its own slot.
 
-From Gloas the committee is at most the largest number of attesters, and each payment has room.
+From Gloas each payment has room.
 
 From Gloas the buffer of block roots reaches two epochs back.
 
@@ -596,7 +595,6 @@ theorem processAttestation_honestAttestation {budget scoreBound : Nat}
       else data.index = if .pectra ≤ fork then 0 else committeeIndex)
     (below : committeeIndex < getCommitteeCountPerSlot config state data.target.epoch)
     (committeeOk : getBeaconCommittee config state data.slot committeeIndex = .ok committee)
-    (bounded : .glamsterdam ≤ fork → committee.size ≤ maxAttesters preset fork)
     (source : data.source = if data.target.epoch = getCurrentEpoch state then
         state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
@@ -624,9 +622,6 @@ theorem processAttestation_honestAttestation {budget scoreBound : Nat}
       isAttestationSameSlot state data = .ok true → data.index = 0 := fun gloas same => by
     rw [ite_eq_left gloas] at indexed
     exact indexed.2 same
-  -- The honest signers are members of the committee, each named once.
-  have signersLe : (honestSigners honest committee).length ≤ committee.size :=
-    ((List.dedup_sublist _).length_le.trans (List.length_filter_le _ _)).trans (by simp)
   have described := fun electra => honestAttestation_spec (config := config) electra built
   by_cases electra : .pectra ≤ fork
   · -- The bits of the committee are set exactly at its honest members.
@@ -654,8 +649,7 @@ theorem processAttestation_honestAttestation {budget scoreBound : Nat}
         (by rw [kept]; exact made) (fun _ => List.nodup_dedup _)
         (fun early index member => (registered index member).imp fun _ found =>
           ⟨found.1, found.2 early⟩)
-        sum (fun _ gloas => signersLe.trans (bounded gloas))
-        (fun pq => (never pq).elim) (fun pq => (never pq).elim) built
+        sum (fun pq => (never pq).elim) (fun pq => (never pq).elim) built
         (fun pq => (never pq).elim)).1 beforePq
     -- The bits of the committee mark an honest signer, so the committee has an attester.
     obtain ⟨attesters, attestersOk⟩ := committeeAttesters_ok

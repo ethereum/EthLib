@@ -395,18 +395,10 @@ theorem payCall_message {kind : CallKind} {call : CallOperands}
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     after.message = evm.message := by
-  rw [payCall_eq] at h
-  split at h
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    obtain ⟨_, -, h2⟩ := Base.bind_ok_iff.mp h2
-    cases h2
-    exact (chargeGas_sameContext h3).message.trans (chargeGas_sameContext h1).message
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (chargeGas_sameContext h1).message
+  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨-, h1, rfl⟩
+  · exact (chargeGas_sameContext h3).message.trans
+      ((chargeStateGas_sameContext h2).message.trans (chargeGas_sameContext h1).message)
+  · exact (chargeGas_sameContext h1).message
 
 /-- A call fails with an error that does not abort the run in three cases only, in this order.
 
@@ -738,16 +730,9 @@ theorem memory_payCall {kind : CallKind} {call : CallOperands}
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     after.memory = evm.memory := by
-  rw [payCall_eq] at h
-  split at h
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    rw [memory_chargeGas h3, memory_chargeStateGas h2, memory_chargeGas h1]
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact memory_chargeGas h1
+  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨-, h1, rfl⟩
+  · rw [memory_chargeGas h3, memory_chargeStateGas h2, memory_chargeGas h1]
+  · exact memory_chargeGas h1
 
 /-- A call keeps the size of memory a multiple of 32, and so does the caller after the callee.
 

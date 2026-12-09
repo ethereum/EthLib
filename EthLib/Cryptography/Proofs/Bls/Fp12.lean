@@ -198,25 +198,6 @@ theorem norm_mul (a b : Fp12) : norm (a * b) = norm a * norm b := by
 /-! ## `v` is not a square, so the norm is zero only at zero -/
 
 open scoped EthLib.Cryptography.Bls.Fp in
-private theorem sq_ne_two_zmod (z : ZMod Fp.modulus) : z * z ≠ 2 := by
-  -- If `z^2 = 2`, then `2^((p-1)/2) = z^(p-1) = 1`, which the kernel refutes.
-  intro h
-  have h2 : z ^ 2 = ((2 : Nat) : ZMod Fp.modulus) := by
-    have h2' : (2 : ZMod Fp.modulus) = ((2 : Nat) : ZMod Fp.modulus) := rfl
-    rw [← h2']
-    linear_combination h
-  have hz : z ≠ 0 := by
-    intro hz0
-    rw [hz0] at h
-    revert h; decide
-  have hfermat : z ^ (Fp.modulus - 1) = 1 :=
-    ZMod.pow_card_sub_one_eq_one hz
-  rw [show Fp.modulus - 1 = 2 * ((Fp.modulus - 1) / 2) by decide,
-    pow_mul, h2] at hfermat
-  exact PowMod.natCast_pow_div_ne_one Fp.modulus 2 2
-    (by decide +kernel) hfermat
-
-open scoped EthLib.Cryptography.Bls.Fp in
 /-- If `u^2 = 2 w^2` in `Fp`, then `w = 0`, because 2 is not a square. -/
 theorem sq_eq_two_mul_sq_zmod {u w nxi : ZMod Fp.modulus}
     (hnxi : nxi = 2) (h : u * u = w * w * nxi) : w = 0 := by
@@ -225,7 +206,7 @@ theorem sq_eq_two_mul_sq_zmod {u w nxi : ZMod Fp.modulus}
   rw [hnxi] at h
   have hsq : (u * w⁻¹) * (u * w⁻¹) = 2 := by
     linear_combination (w⁻¹ * w⁻¹) * h + 2 * (w * w⁻¹ + 1) * hinv
-  exact sq_ne_two_zmod (u * w⁻¹) hsq
+  exact Fp.sq_ne_two (u * w⁻¹) hsq
 
 private theorem sq_eq_v_mul_sq {x y : Fp6} (h : x * x = y * y * Fp6.v) : y = 0 := by
   -- Two norms, to `Fp2` and then to `Fp`, send `v` to `2`.

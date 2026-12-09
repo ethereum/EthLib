@@ -1,0 +1,26 @@
+---
+// The home page: what the site shows, the totals, and the domains of the specification.
+import Layout from "../layouts/Layout.astro";
+import FolderList from "../components/FolderList.astro";
+import { tree } from "../lib/tree";
+
+const root = tree();
+const t = root.totals;
+---
+
+<Layout title="Specification and theorems" description="The EthLib specification of Ethereum, with the statement of every theorem that Lean's kernel checks about it." wide>
+  <div class="hero">
+    <div class="eyebrow">EthLib</div>
+    <h1>The specification of Ethereum, and what is proven about it</h1>
+    <div class="lede">
+      <p>Each page shows one file of the library, in the order of the file: the definitions of the specification, and the statements of the theorems that its proofs establish.</p>
+      <p>Lean's kernel checks every proof, so the pages show statements only. Each theorem links to its proof at the commit of this build.</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>{t.modules.toLocaleString("en")}</b><span>modules</span></div>
+      <div class="stat"><b>{t.defs.toLocaleString("en")}</b><span>definitions</span></div>
+      <div class="stat"><b>{t.theorems.toLocaleString("en")}</b><span>theorems</span></div>
+    </div>
+  </div>
+  <FolderList folder={root} />
+</Layout>

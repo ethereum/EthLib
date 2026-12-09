@@ -160,12 +160,13 @@ theorem stateTransition_supply_le_of_lt_glamsterdam {chain : BlockChain}
       post.supply + headerBurnedWei (blockEnvironment chain.config hashes block.header
           chain.parentFork none chain.verifiers)
           block.header ≤ chain.state.supply + createdWei block := by
-  obtain ⟨hashes, output, hHashes, hOutput, hle⟩ :=
-    stateTransition_supply_le h
-  obtain ⟨-, -, hashes', output', _, hHashes', hOutput', -, hChecks, -⟩ :=
-    stateTransition_eq_ok h
+  obtain ⟨hashes, output, hHashes, hOutput, hle⟩ := stateTransition_supply_le h
+  obtain ⟨transitionRun, -⟩ := stateTransition_steps h
+  obtain ⟨hashes', hHashes', hOutput', -⟩ := runBody_eq_ok.mp transitionRun.bodyOk
   cases Except.ok.inj (hHashes'.symm.trans hHashes)
-  cases Except.ok.inj (hOutput'.symm.trans hOutput)
+  -- The transition ran the same body, so its output checks hold of the same output.
+  have hChecks := transitionRun.outputChecksOk
+  rw [Except.ok.inj (hOutput'.symm.trans hOutput)] at hChecks
   refine ⟨hashes, hHashes, ?_⟩
   suffices burned : burnedWei (blockEnvironment chain.config hashes block.header chain.parentFork
       none chain.verifiers)
@@ -174,12 +175,12 @@ theorem stateTransition_supply_le_of_lt_glamsterdam {chain : BlockChain}
         block.header by
     rwa [← burned]
   -- The gas of the body is the gas used that its receipts add up, with no state gas.
-  obtain ⟨-, _, txs, -, -, -, -, hTxs, -, -, -, -, -, -, hGas, hCumulative⟩ :=
-    applyBody_eq_ok hOutput
-  have hExecution := applyTransactions_execution_of_lt hFork hTxs
-  have hState := applyTransactions_state_of_lt hFork hTxs
-  have hUsed : output.cumulativeGasUsed = block.header.gasUsed := by
-    rw [← (of_outputChecks hChecks).1, BlockGas.gasUsed, hGas, hState, hExecution, hCumulative]
+  obtain ⟨bodyRun, rfl⟩ := applyBody_steps hOutput
+  have hExecution := applyTransactions_execution_of_lt hFork bodyRun.txsOk
+  have hState := applyTransactions_state_of_lt hFork bodyRun.txsOk
+  have hUsed : bodyRun.result.cumulativeGasUsed = block.header.gasUsed := by
+    -- The gas counts and the gas used of the output are those of its transactions.
+    rw [← (of_outputChecks hChecks).1, BlockGas.gasUsed, hState, hExecution]
     exact (Nat.max_eq_left (Nat.zero_le _)).symm
   -- The burned fees are the base fee per gas times the gas used after the refunds.
   --

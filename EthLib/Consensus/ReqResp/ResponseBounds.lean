@@ -30,9 +30,7 @@ An unknown version of the status or metadata protocol has no type.
 
 An error chunk carries an error message instead, which the chunk decoder bounds by itself.
 
-From Gloas, the networking specification also sets a size limit on the chunks of some protocols.
-
-[EIP-7688](https://eips.ethereum.org/EIPS/eip-7688#network-message-size-bounds) asks for them.
+The networking specification also sets its own size limit on the chunks of two protocols.
 
 Data column sidecars by range and by root have one from Gloas, from the largest blob limit.
 

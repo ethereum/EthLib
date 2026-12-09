@@ -49,7 +49,8 @@ theorem applyTransactions_blob_le {env : BlockEnvironment fork} {body : BodyStat
   intro index before after tx _ hBefore hStep
   rcases applyBodyTransaction_cases hStep with ⟨-, hStep⟩ | ⟨frame, rfl, -, hStep⟩
   · obtain ⟨included, out, hIncluded, hOut, hGas, -⟩ := applyTransaction_eq_ok hStep
-    have hFits := (checkInclusion_eq_ok_iff.mp hIncluded).2.2.2.2.2
+    obtain ⟨run, rfl⟩ := checkInclusion_steps hIncluded
+    have hFits := run.blobGasOk
     rw [hGas, BlockGas.add, processTransaction_blockGas_blob hOut]
     dsimp only
     omega
@@ -70,10 +71,11 @@ theorem applyTransactions_execution_le_of_lt {env : BlockEnvironment fork} {body
     before.gas.execution ≤ env.gasLimit) ?_ (Nat.zero_le _) h
   intro index before after tx hExecution hStep
   obtain ⟨included, out, hIncluded, hOut, hGas, -⟩ := applyTransaction_eq_ok hStep
-  obtain ⟨-, -, hValid, hFits, -⟩ := checkInclusion_eq_ok_iff.mp hIncluded
+  obtain ⟨run, -⟩ := checkInclusion_steps hIncluded
+  have hFits := run.gasOk
   rw [executionCapacity_of_lt hlt] at hFits
-  have hTx :=
-    processTransaction_blockGas_execution_le_of_lt hlt (validateTransaction_ok hValid).2.1 hOut
+  have hTx := processTransaction_blockGas_execution_le_of_lt hlt
+    (validateTransaction_ok (checkInclusion_validateTransaction hIncluded)).2.1 hOut
   rw [hGas, BlockGas.add]
   dsimp only
   omega
@@ -120,8 +122,10 @@ theorem applyTransactions_execution_le_of_glamsterdam {env : BlockEnvironment fo
   intro index before after tx _ hExecution hStep
   rcases applyBodyTransaction_cases hStep with ⟨-, hStep⟩ | ⟨frame, rfl, -, hStep⟩
   · obtain ⟨included, out, hIncluded, hOut, hGas, -⟩ := applyTransaction_eq_ok hStep
-    obtain ⟨-, -, hValid, hFits, -⟩ := checkInclusion_eq_ok_iff.mp hIncluded
-    have hTx := processTransaction_blockGas_execution_le_of_glamsterdam hGlam hValid hOut
+    obtain ⟨run, -⟩ := checkInclusion_steps hIncluded
+    have hFits := run.gasOk
+    have hTx := processTransaction_blockGas_execution_le_of_glamsterdam hGlam
+      (checkInclusion_validateTransaction hIncluded) hOut
     rw [hGas, BlockGas.add]
     dsimp only
     omega
@@ -145,9 +149,9 @@ theorem applyTransactions_state_le_of_glamsterdam {env : BlockEnvironment fork}
   intro index before after tx _ hState hStep
   rcases applyBodyTransaction_cases hStep with ⟨-, hStep⟩ | ⟨frame, rfl, -, hStep⟩
   · obtain ⟨included, out, hIncluded, hOut, hGas, -⟩ := applyTransaction_eq_ok hStep
-    obtain ⟨-, -, -, -, hFits, -⟩ := checkInclusion_eq_ok_iff.mp hIncluded
+    obtain ⟨run, rfl⟩ := checkInclusion_steps hIncluded
     have hTx := processTransaction_blockGas_state_le_of_glamsterdam hGlam hOut
-    have hFits := hFits hGlam
+    have hFits := run.stateGasOk hGlam
     rw [hGas, BlockGas.add]
     dsimp only
     omega
@@ -216,9 +220,10 @@ theorem applyTransactions_txGas_le {env : BlockEnvironment fork} {body : BodySta
     ⟨frame, rfl, -⟩ | ⟨_, _, included, hIncluded⟩
   · -- A frame transaction has no gas limit of its own.
     exact Nat.zero_le _
-  obtain ⟨-, -, -, hFits, hState, -⟩ := checkInclusion_eq_ok_iff.mp hIncluded
+  obtain ⟨run, -⟩ := checkInclusion_steps hIncluded
+  have hFits := run.gasOk
   by_cases hGlam : .glamsterdam ≤ fork
-  · have := hState hGlam
+  · have := run.stateGasOk hGlam
     omega
   · rw [executionCapacity_of_lt (Nat.lt_of_not_le hGlam)] at hFits
     omega
@@ -232,7 +237,7 @@ theorem applyTransactions_txGas_le_of_fusaka {env : BlockEnvironment fork} {body
   rcases applyTransactions_checkInclusion h tx htx with
     ⟨frame, rfl, -⟩ | ⟨_, _, included, hIncluded⟩
   · exact Nat.zero_le _
-  exact validateTransaction_gas_le_of_fusaka hFork (checkInclusion_eq_ok_iff.mp hIncluded).2.2.1
+  exact validateTransaction_gas_le_of_fusaka hFork (checkInclusion_validateTransaction hIncluded)
 
 /-- Each transaction of a body that runs has a type that exists at the fork of its block. -/
 theorem applyTransactions_fork_le {env : BlockEnvironment fork} {body : BodyState}
@@ -250,7 +255,8 @@ theorem applyTransactions_fork_le {env : BlockEnvironment fork} {body : BodyStat
 theorem stateTransition_fork_le {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
     ∀ tx ∈ block.transactions, tx.fork ≤ fork := by
-  obtain ⟨-, -, hashes, output, roots, -, hApply, -⟩ := stateTransition_eq_ok h
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  obtain ⟨_, -, hApply, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨state, body, txs, -, -, hTxs, -⟩ := applyBody_receipts hApply
   exact applyTransactions_fork_le hTxs
 
@@ -258,7 +264,8 @@ theorem stateTransition_fork_le {chain : BlockChain} {block : Block fork Transac
 theorem stateTransition_txGas_le {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
     ∀ tx ∈ block.transactions, tx.gas.toNat ≤ block.header.gasLimit := by
-  obtain ⟨-, -, hashes, output, roots, -, hApply, -⟩ := stateTransition_eq_ok h
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  obtain ⟨_, -, hApply, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨state, body, txs, -, -, hTxs, -⟩ := applyBody_receipts hApply
   exact applyTransactions_txGas_le hTxs
 
@@ -332,7 +339,7 @@ theorem applyTransactions_cumulativeGasUsed_le_sum {env : BlockEnvironment fork}
       obtain ⟨-, hStep⟩ := applyBodyTransaction_regular hStep
         (regular.imp_right fun hall => hall _ (List.fst_mem_of_mem_zipIdx mem))
       obtain ⟨included, out, hIncluded, hOut, -, hCumulative, -⟩ := applyTransaction_eq_ok hStep
-      have hMin := (validateTransaction_ok (checkInclusion_eq_ok_iff.mp hIncluded).2.2.1).2.1
+      have hMin := (validateTransaction_ok (checkInclusion_validateTransaction hIncluded)).2.1
       have hUsed := processTransaction_gasUsed_le_gas hMin hOut
       omega) h
   -- The fold pairs each transaction with its index, which the sum ignores.
@@ -404,8 +411,8 @@ theorem stateTransition_gasLimit_mul_lt {chain : BlockChain} {block : Block fork
     {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
     ∃ parent, chain.recent.getLast? = some parent ∧ 1024 * block.header.gasLimit <
       1025 * Fees.GasLimit.parentGasLimitForCheck parent.fork fork parent.header.gasLimit := by
-  obtain ⟨-, hCheck, -⟩ := stateTransition_eq_ok h
-  obtain ⟨parent, hLast, hFork, hHead⟩ := checkBlock_checkHeader hCheck
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  obtain ⟨parent, hLast, hFork, hHead⟩ := checkBlock_checkHeader run.checksOk
   obtain ⟨-, -, -, -, hLimit, -⟩ := checkHeader_eq_ok_iff.mp hHead
   exact ⟨parent, hLast, Fees.GasLimit.mul_lt_of_checkGasLimit hLimit⟩
 
@@ -426,14 +433,15 @@ theorem stateTransition_gas_lt_of_lt {chain : BlockChain} {block : Block fork Tr
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         -- Each receipt that its body gives has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
-  obtain ⟨-, -, hashes, output, roots, hHashes, hApply, -⟩ := stateTransition_eq_ok h
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  obtain ⟨hashes, hHashes, hApply, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨parent, hLast, hRule⟩ := stateTransition_gasLimit_mul_lt h
   have hGas : block.header.gasLimit < 2 ^ 64 := by
     have hBound := hParent parent hLast
     omega
   obtain ⟨state, body, txs, -, -, hTxs, hReceipts⟩ := applyBody_receipts hApply
   refine ⟨fun tx htx => Nat.lt_of_le_of_lt (applyTransactions_txGas_le hTxs tx htx) hGas,
-    hashes, output, hHashes, hApply, fun p hp => ?_⟩
+    hashes, run.body.output, hHashes, hApply, fun p hp => ?_⟩
   rw [hReceipts] at hp
   exact Nat.lt_of_le_of_lt (applyTransactions_cumulativeGasUsed_le_of_lt hlt hTxs p hp) hGas
 
@@ -484,12 +492,13 @@ private theorem stateTransition_gas_lt_of_framesPaid {chain : BlockChain}
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         -- Each receipt that its body gives has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
-  obtain ⟨-, hCheck, hashes, output, roots, hHashes, hApply, -⟩ := stateTransition_eq_ok h
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  obtain ⟨hashes, hHashes, hApply, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨state, body, txs, -, -, hTxs, hReceipts⟩ := applyBody_receipts hApply
   have hCap := applyTransactions_txGas_le_of_fusaka hFork hTxs
   simp only [GasCosts.TX_MAX_TOTAL_GAS_LIMIT] at hCap
   -- At most 8 MiB of transactions, each weighing below `2^37`, sum below `2^64`.
-  have hCount := length_transactions_le_of_checkBlock hFork hCheck
+  have hCount := length_transactions_le_of_checkBlock hFork run.checksOk
   have hWeight : ∀ tx ∈ block.transactions,
       (if tx.isFrame then frameGasBound else tx.gas.toNat) ≤ frameGasBound := by
     intro tx htx
@@ -512,7 +521,7 @@ private theorem stateTransition_gas_lt_of_framesPaid {chain : BlockChain}
       GasCosts.STATE_BYTES_PER_NEW_ACCOUNT, GasCosts.STATE_BYTES_PER_STORAGE_SET,
       GasCosts.CPSB] at this ⊢
     omega
-  refine ⟨fun tx htx => ?_, hashes, output, hHashes, hApply, fun p hp => ?_⟩
+  refine ⟨fun tx htx => ?_, hashes, run.body.output, hHashes, hApply, fun p hp => ?_⟩
   · have hTx := hCap tx htx
     omega
   · rw [hReceipts] at hp

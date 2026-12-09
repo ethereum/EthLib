@@ -200,16 +200,16 @@ private theorem processAttestation {attestation : Attestation preset fork} {pare
     SameSyncCommittees state after := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok
-    obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes ok
-    have last : SameSyncCommittees raised after := by
-      rw [written]
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
+    have last : SameSyncCommittees run.raised run.result := by
+      rw [run.result_writes]
       exact ⟨rfl, rfl, rfl⟩
     have flags : ∀ (current : Bool) (participation : EpochParticipation preset fork),
         SameSyncCommittees state (setEpochParticipation state current participation) := by
       intro current participation
       unfold setEpochParticipation
       split <;> exact ⟨rfl, rfl, rfl⟩
-    exact (flags _ _).trans ((of_writes (writesRegistry_increaseBalance raisedOk)).trans last)
+    exact (flags _ _).trans ((of_writes (writesRegistry_increaseBalance run.raisedOk)).trans last)
   obtain ⟨_, _, _, _, _, recorded, _⟩ := processAttestation_records (Nat.lt_of_not_le altair) ok
   have kept := recordPendingAttestation_ok recorded
   split at kept <;>
@@ -289,19 +289,17 @@ private theorem processBlock {block : BeaconBlock preset fork}
     {engine : ExecutionEngine preset fork}
     (ok : Consensus.processBlock config checks engine state block = .ok after) :
     SameSyncCommittees state after := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
-  have head : SameSyncCommittees state input :=
+  obtain ⟨run, rfl⟩ := processBlock_ok ok
+  have head : SameSyncCommittees state run.input.result :=
     OperationsInput.step_of SameSyncCommittees .refl (fun one two => one.trans two)
       (fun _ paid => processParentExecutionPayload paid) processBlockHeader
       (fun _ executed => processBlockExecution executed) processRandao
-      (fun _ voted => processEth1Data voted) started
-  have tail : SameSyncCommittees last after := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+      (fun _ voted => processEth1Data voted) (.of_run run.input)
+  have tail : SameSyncCommittees run.operated run.result :=
+    run.syncedStep_of SameSyncCommittees .refl fun _ synced => by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
       exact .refl _
-    · cases synced
-      exact .refl _
-  exact head.trans ((processOperations operated).1.trans tail)
+  exact head.trans ((processOperations run.operatedOk).1.trans tail)
 
 private theorem applyDeltas {rewards penalties : Array Gwei} {index : Nat}
     (ok : Consensus.applyDeltas rewards penalties state index = .ok after) :

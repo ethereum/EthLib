@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Preset
 public import EthLib.Consensus.Types
 public import EthLib.Cryptography.Xmss.Types
 public import EthLib.Serialization.Ssz.Typed.Collections
@@ -112,11 +113,15 @@ structure VoluntaryExitRequest where
 instance : SszType VoluntaryExitRequest :=
   .container ["pubkey"] (fun r => r.pubkey) (fun pubkey => ⟨pubkey⟩)
 
-/-- From PQ: the validator preregistration requests of one execution payload. -/
-abbrev ValidatorPreregistrationRequests := ProgressiveList ValidatorPreregistrationRequest
+/-- From PQ: the validator preregistration requests of one execution payload, with a limit. -/
+abbrev ValidatorPreregistrationRequests (preset : Preset) :=
+  LimitedProgressiveList ValidatorPreregistrationRequest
+    preset.MAX_VALIDATOR_PREREGISTRATION_REQUESTS_PER_PAYLOAD.toNat
 
-/-- From PQ: the builder preregistration requests of one execution payload. -/
-abbrev BuilderPreregistrationRequests := ProgressiveList BuilderPreregistrationRequest
+/-- From PQ: the builder preregistration requests of one execution payload, with a limit. -/
+abbrev BuilderPreregistrationRequests (preset : Preset) :=
+  LimitedProgressiveList BuilderPreregistrationRequest
+    preset.MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD.toNat
 
 /-- From PQ: the validator preregistrations that the state keeps. -/
 abbrev ValidatorPreregistrations := ProgressiveList ValidatorPreregistration
@@ -124,7 +129,8 @@ abbrev ValidatorPreregistrations := ProgressiveList ValidatorPreregistration
 /-- From PQ: the builder preregistrations that the state keeps. -/
 abbrev BuilderPreregistrations := ProgressiveList BuilderPreregistration
 
-/-- From PQ: the voluntary exit requests of one execution payload. -/
-abbrev VoluntaryExitRequests := ProgressiveList VoluntaryExitRequest
+/-- From PQ: the voluntary exit requests of one execution payload, with a limit. -/
+abbrev VoluntaryExitRequests (preset : Preset) :=
+  LimitedProgressiveList VoluntaryExitRequest preset.MAX_VOLUNTARY_EXIT_REQUESTS_PER_PAYLOAD.toNat
 
 end EthLib.Consensus

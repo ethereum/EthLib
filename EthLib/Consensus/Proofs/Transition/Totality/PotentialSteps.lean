@@ -1198,32 +1198,32 @@ theorem attestation_potential {s t : BeaconState preset fork} {parentSlot : Slot
       supplyPotential t epoch + balanceSum s ≤ supplyPotential s epoch + balanceSum t := by
   by_cases altair : .altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok
-    obtain ⟨-, _, _, _, updated, _, _, raised, -, -, -, -, -, -, raisedOk, written⟩ :=
-      processAttestationAltair_reads ok
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
     -- Writing the flags keeps the potential and the balances.
     have flags : (setEpochParticipation s (attestation.data.target.epoch == getCurrentEpoch s)
-        updated).validators = s.validators ∧
+        run.updated).validators = s.validators ∧
         (setEpochParticipation s (attestation.data.target.epoch == getCurrentEpoch s)
-          updated).balances = s.balances ∧
+          run.updated).balances = s.balances ∧
         (setEpochParticipation s (attestation.data.target.epoch == getCurrentEpoch s)
-          updated).slashings = s.slashings ∧
+          run.updated).slashings = s.slashings ∧
         (setEpochParticipation s (attestation.data.target.epoch == getCurrentEpoch s)
-          updated).pendingDeposits = s.pendingDeposits := by
+          run.updated).pendingDeposits = s.pendingDeposits := by
       unfold setEpochParticipation
       split <;> exact ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨validators, slashings, pending, bound⟩ := increaseBalance_potential raisedOk epoch
-    have summed := balanceSum_increaseBalance raisedOk
+    obtain ⟨validators, slashings, pending, bound⟩ := increaseBalance_potential run.raisedOk epoch
+    have summed := balanceSum_increaseBalance run.raisedOk
     have start := supplyPotential_congr flags.1 flags.2.1 flags.2.2.1 flags.2.2.2 epoch
     have startSum : balanceSum (setEpochParticipation s
-        (attestation.data.target.epoch == getCurrentEpoch s) updated) = balanceSum s := by
+        (attestation.data.target.epoch == getCurrentEpoch s) run.updated) = balanceSum s := by
       unfold balanceSum
       rw [flags.2.1]
     -- Weighing a payment from Gloas changes only the pending payments of builders.
-    have last : t.validators = raised.validators ∧ t.balances = raised.balances ∧
-        t.slashings = raised.slashings ∧ t.pendingDeposits = raised.pendingDeposits := by
-      rw [written]
+    have last : run.result.validators = run.raised.validators ∧
+        run.result.balances = run.raised.balances ∧ run.result.slashings = run.raised.slashings ∧
+        run.result.pendingDeposits = run.raised.pendingDeposits := by
+      rw [run.result_writes]
       exact ⟨rfl, rfl, rfl, rfl⟩
-    have lastSum : balanceSum t = balanceSum raised := by
+    have lastSum : balanceSum run.result = balanceSum run.raised := by
       unfold balanceSum
       rw [last.2.1]
     refine ⟨by rw [last.1, validators, flags.1], by rw [last.2.2.1, slashings, flags.2.2.1],

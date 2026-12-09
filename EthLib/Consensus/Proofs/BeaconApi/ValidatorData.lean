@@ -554,8 +554,6 @@ Before PQ its indexed form passes the BLS check of the indexed attestation.
 
 There the registry must hold each signer's public key, and their secret keys must not sum to zero.
 
-From Gloas, the number of signers must fit the bound of the check.
-
 From PQ its STARK proof passes the check of its statements, which gossip runs.
 
 Blocks check the same statements against the merged proof of the block.
@@ -582,7 +580,6 @@ theorem aggregateAttestation_valid_of_electra {config : Config}
     (registered : fork < .pq → ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (sum : fork < .pq → ((signers.map key).map (·.val)).sum ≠ 0)
-    (bounded : fork < .pq → .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
     (keyPairs : ∀ pq : .pq ≤ fork, ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧
         ∀ root,
@@ -599,7 +596,7 @@ theorem aggregateAttestation_valid_of_electra {config : Config}
         getAttestationStatements config state pq aggregate = .ok statements ∧
           checks.verifyAggregates statements ⟨(proof pq).data⟩ = true :=
   isValidIndexedAttestation_constructAggregateOfSingleAttestations electra honest distinct
-    registered sum bounded keyPairs proves (aggregateAttestation_construct_of_electra electra built)
+    registered sum keyPairs proves (aggregateAttestation_construct_of_electra electra built)
     proved
 
 /-- Before Electra, the construction of an aggregate never fails for an index out of range. -/
@@ -888,8 +885,8 @@ theorem aggregateAttestation_internal_iff_faults_of_electra {state : BeaconState
             -- A single attestation of the committee with that data has an attester outside it.
             ((∃ single ∈ committeeSingles first.data committeeIndex singles,
                 single.attesterIndex ∉ committee) ∨
-              -- Before Gloas, the committee has more members than the limit of an attestation.
-              (fork < .glamsterdam ∧ maxAttesters preset fork < committee.size) ∨
+              -- The committee has more members than the limit of an attestation.
+              maxAttesters preset fork < committee.size ∨
               -- The signature of such a single attestation does not decode.
               (∃ before : fork < .pq, ∃ single ∈ committeeSingles first.data committeeIndex singles,
                 ∃ error, G2.uncompress (single.signature before) = .error error) ∨

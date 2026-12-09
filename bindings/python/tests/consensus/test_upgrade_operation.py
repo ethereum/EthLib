@@ -68,11 +68,13 @@ def test_truncated_input_is_rejected(container, error):
 
 
 def test_indices_above_the_fulu_limit_are_rejected():
-    # The minimal preset bounds the indices at 2048 * 4 = 8192 at Fulu, and Gloas has no bound.
+    # The minimal preset bounds the indices at 2048 * 4 = 8192 at Fulu and at Gloas.
     # The fixed part is the offset of the indices, the data of 128 bytes and the signature of 96.
     data = (228).to_bytes(4, "little") + bytes(224) + bytes(8 * 8193)
-    consensus.ssz_static("minimal", FORKS["gloas"], "IndexedAttestation", data)
-    with raises(SszError, "input rejected: EthLib.Serialization.Ssz.Err.overLimit 8192 8193"):
+    message = "input rejected: EthLib.Serialization.Ssz.Err.overLimit 8192 8193"
+    with raises(SszError, message):
+        consensus.ssz_static("minimal", FORKS["gloas"], "IndexedAttestation", data)
+    with raises(SszError, message):
         consensus.upgrade_operation("minimal", "IndexedAttestation", data)
 
 

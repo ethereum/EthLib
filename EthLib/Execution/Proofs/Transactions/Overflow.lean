@@ -171,9 +171,9 @@ theorem processTransaction_ne_balanceOverflow {fork : Fork} {env : BlockEnvironm
     (checked : checkInclusion chainId env used (.ofBlock block) tx = .ok included)
     (room : SupplyRoom fork (TransactionState.ofBlock block).supply) (address : Address) :
     processTransaction env block included tx ≠ .error (.state (.balanceOverflow address)) := by
-  obtain ⟨-, valid, -, -, -, fee, -⟩ := checkInclusion_ok checked
-  have hMin := (validateTransaction_ok valid).2.1
-  have hPrice := le_effectiveGasPrice fee
+  obtain ⟨run, -⟩ := checkInclusion_steps checked
+  have hMin := (validateTransaction_ok (checkInclusion_validateTransaction checked)).2.1
+  have hPrice := le_effectiveGasPrice run.baseFeeOk
   rw [processTransaction_unfold]
   split
   · exact runTransaction_ne_balanceOverflow hMin hPrice room address

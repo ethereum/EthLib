@@ -246,11 +246,11 @@ A list with a limit before the switch fork and a progressive list from it on, wi
 The codec that its type names encodes the elements and gives the leaves of the tree.
 -/
 structure RootedForkListWith (switch fork : Fork) (α : Type) (codec : SszType α) (limit : Nat)
-    where
+    (progressive : Option Nat) where
   /-- The elements, in order. -/
   data : Array α
-  /-- Before the switch, the count stays within the limit. -/
-  bound : fork < switch → data.size ≤ limit
+  /-- The count stays within the limit at the fork, if there is one. -/
+  bound : withinBound (forkLimit switch fork limit progressive) data.size
   /-- Before the switch, the levels of the tree, from the leaves up to the top node. -/
   levels : Deferred (List (Array Bytes))
   /-- The levels are those of the tree over the leaves of the elements. -/
@@ -261,19 +261,29 @@ structure RootedForkListWith (switch fork : Fork) (α : Type) (codec : SszType �
   spineBuilt : spine.get = forkListSpine switch fork (sequenceLeaves data)
 
 /-- A rooted fork-chosen list whose elements encode by the codec of their type. -/
-abbrev RootedForkList (switch fork : Fork) (α : Type) [codec : SszType α] (limit : Nat) :=
-  RootedForkListWith switch fork α codec limit
+abbrev RootedForkList (switch fork : Fork) (α : Type) [codec : SszType α] (limit : Nat)
+    (progressive : Option Nat) :=
+  RootedForkListWith switch fork α codec limit progressive
 
 namespace RootedForkList
 
 -- The codec is implicit, so that a list whose type names another codec keeps it.
 --
--- Such a list is written `@RootedForkList switch fork α codec limit`, so its operations stay here.
+-- Such a list is written `@RootedForkList switch fork α codec limit progressive`.
+--
+-- So its operations stay here.
 variable {switch fork : Fork} {α : Type} {codec : SszType α} {limit : Nat}
+  {progressive : Option Nat}
+
+/-- Before the switch, a rooted list stays within its limit. -/
+theorem size_le (l : RootedForkList switch fork α limit progressive) (before : fork < switch) :
+    l.data.size ≤ limit :=
+  le_of_forkLimit l.bound before
 
 /-- A list with the levels of its trees, built from the leaves up on their first read. -/
-def ofData (data : Array α) (bound : fork < switch → data.size ≤ limit) :
-    RootedForkList switch fork α limit :=
+def ofData (data : Array α)
+    (bound : withinBound (forkLimit switch fork limit progressive) data.size) :
+    RootedForkList switch fork α limit progressive :=
   -- Only one of the two holds trees, so only that one is built.
   ⟨data, bound,
     if fork < switch then .later fun _ => forkListLevels switch fork (sequenceLeaves data)
@@ -284,16 +294,19 @@ def ofData (data : Array α) (bound : fork < switch → data.size ≤ limit) :
     split <;> simp_all [forkListSpine]⟩
 
 /-- The fork-chosen list with the same elements, without its tree. -/
-def toForkList (l : RootedForkList switch fork α limit) : ForkList switch fork α limit :=
+def toForkList (l : RootedForkList switch fork α limit progressive) :
+    ForkList switch fork α limit progressive :=
   ⟨l.data, l.bound⟩
 
 /-- A fork-chosen list with the levels of its trees. -/
-def ofForkList (l : ForkList switch fork α limit) : RootedForkList switch fork α limit :=
+def ofForkList (l : ForkList switch fork α limit progressive) :
+    RootedForkList switch fork α limit progressive :=
   ofData l.data l.bound
 
 /-- The list with the element at an index replaced, its tree rehashed along one path. -/
-def set (l : RootedForkList switch fork α limit) (index : Nat) (a : α)
-    (inside : index < l.data.size := by get_elem_tactic) : RootedForkList switch fork α limit :=
+def set (l : RootedForkList switch fork α limit progressive) (index : Nat) (a : α)
+    (inside : index < l.data.size := by get_elem_tactic) :
+    RootedForkList switch fork α limit progressive :=
   -- Read the trees before the write, so that the write finds the elements unshared.
   let levels := l.levels.get
   let spine := l.spine.get
@@ -332,8 +345,9 @@ Before the switch, a new leaf that the tree cannot hold first grows the tree by 
 
 From the switch on, a leaf past the last spine tree opens a new tree.
 -/
-def push (l : RootedForkList switch fork α limit) (a : α)
-    (room : fork < switch → l.data.size < limit) : RootedForkList switch fork α limit :=
+def push (l : RootedForkList switch fork α limit progressive) (a : α)
+    (room : withinBound (forkLimit switch fork limit progressive) (l.data.size + 1)) :
+    RootedForkList switch fork α limit progressive :=
   let size := l.data.size
   let depth := depthFor (leafCount α size)
   -- Every read of the old list comes first, so that the append finds the elements unshared.
@@ -349,7 +363,7 @@ def push (l : RootedForkList switch fork α limit) (a : α)
     apply sequenceLeaves_write (by simp [data]) (.inr ⟨by simp [data], rfl⟩)
     intro other differ
     simp only [data, Array.getElem?_push, ite_eq_right differ]
-  ⟨data, fun early => by simpa [data] using Nat.succ_le_of_lt (room early),
+  ⟨data, by simpa [data] using room,
     -- Before the switch, the tree first grows to the depth of the new leaf count, by zero subtrees.
     .now (if before then updateLevels 0 (leafIndex α size) node
       (raiseLevels depth levels (depthFor (leafCount α (size + 1)) - depth))
@@ -371,7 +385,8 @@ def push (l : RootedForkList switch fork α limit) (a : α)
         Nat.sub_zero]⟩
 
 /-- Two rooted lists with the same elements are the same, since the elements fix the trees. -/
-theorem ext {l m : RootedForkList switch fork α limit} (same : l.data = m.data) : l = m := by
+theorem ext {l m : RootedForkList switch fork α limit progressive} (same : l.data = m.data) :
+    l = m := by
   cases l with
   | mk data bound levels built spine spineBuilt =>
     cases m with
@@ -381,9 +396,10 @@ theorem ext {l m : RootedForkList switch fork α limit} (same : l.data = m.data)
       cases Deferred.ext (spineBuilt.trans spineBuilt'.symm)
       rfl
 
-instance [DecidableEq α] : DecidableEq (RootedForkList switch fork α limit) := fun l m =>
-  if same : l.data = m.data then isTrue (ext same)
-  else isFalse fun equal => same (equal ▸ rfl)
+instance [DecidableEq α] : DecidableEq (RootedForkList switch fork α limit progressive) :=
+  fun l m =>
+    if same : l.data = m.data then isTrue (ext same)
+    else isFalse fun equal => same (equal ▸ rfl)
 
 end RootedForkList
 
@@ -398,12 +414,16 @@ From the switch on, it folds the tops of the spine trees.
 
 Either way, the length is mixed in last.
 -/
-instance {switch fork : Fork} {α : Type} {codec : SszType α} {limit : Nat} :
-    SszType (RootedForkList switch fork α limit) where
-  desc := desc (ForkList switch fork α limit)
+instance {switch fork : Fork} {α : Type} {codec : SszType α} [@SszType.CountsBounded α codec]
+    {limit : Nat} {progressive : Option Nat} :
+    SszType (RootedForkList switch fork α limit progressive) where
+  desc := desc (ForkList switch fork α limit progressive)
   toValue l := toValue l.toForkList
   -- A decoded list builds its trees on the first read of the root or the first write.
   ofValue value := ofForkList <$> ofValue value
+  -- A lawful element type that bounds its counts gives every element a root.
+  --
+  -- So for a lawful element type, no leaf falls back to the zero node.
   root l := do
     -- List[type, N]: `H(r || len)`, `r` the root of the leaves at the depth of the capacity.
     --

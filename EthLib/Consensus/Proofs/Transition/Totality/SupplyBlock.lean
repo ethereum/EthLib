@@ -1201,9 +1201,7 @@ theorem flagSumOf_foldlM_addAttesterFlags {s : BeaconState preset fork} {total :
     have inner := flagValue_foldlM_addFlagReward reads loop
     simp only at before inner ⊢
     have moved := flagSumOf_step (base := base) (p := current)
-      (q := ⟨current.data.set index.toNat flags inside, by
-        intro early
-        simpa using current.bound early⟩)
+      (q := ⟨current.data.set index.toNat flags inside, by simpa using current.bound⟩)
       below (Array.getElem?_eq_getElem inside) (by simp)
       (fun j apart => by simp [Ne.symm apart]) inner
     omega
@@ -1276,25 +1274,26 @@ private theorem rise_attestation (altair : .altair ≤ fork) {first s t : Beacon
       Rise ((potential altair first perIncrement t -
         potential altair first perIncrement s) / 448) s t := by
   rw [processAttestation_of_altair altair] at computed
-  obtain ⟨-, earned, read, attesters, updated, numerator, proposer, raised, -, -, readOk, -,
-    folded, -, raisedOk, written⟩ := processAttestationAltair_reads computed
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
   have flags := flagSum_foldlM_addAttesterFlags
-    (fun _ _ ok => baseAt_of_getBaseReward altair validators (reads _ · readOk) ok) folded
+    (fun _ _ ok => baseAt_of_getBaseReward altair validators (reads _ · run.totalOk) ok)
+    run.foldedOk
   dsimp only at flags
-  have raisedFacts := increase_facts raisedOk
+  have raisedFacts := increase_facts run.raisedOk
   -- Weighing a payment from Gloas changes only the pending payments of builders.
-  have tail : t.previousEpochParticipation = raised.previousEpochParticipation ∧
-      t.currentEpochParticipation = raised.currentEpochParticipation ∧
-      t.slashings = raised.slashings ∧ supply t = supply raised := by
-    rw [written]
+  have tail : run.result.previousEpochParticipation = run.raised.previousEpochParticipation ∧
+      run.result.currentEpochParticipation = run.raised.currentEpochParticipation ∧
+      run.result.slashings = run.raised.slashings ∧ supply run.result = supply run.raised := by
+    rw [run.result_writes]
     exact ⟨rfl, rfl, rfl, rfl⟩
   -- Raising the balance of the proposer keeps the flags.
-  have kept : raised.previousEpochParticipation = (setEpochParticipation s
-        (attestation.data.target.epoch == getCurrentEpoch s) updated).previousEpochParticipation ∧
-      raised.currentEpochParticipation = (setEpochParticipation s
+  have kept : run.raised.previousEpochParticipation = (setEpochParticipation s
         (attestation.data.target.epoch == getCurrentEpoch s)
-          updated).currentEpochParticipation := by
-    obtain ⟨_, set⟩ := increaseBalance_ok raisedOk
+          run.updated).previousEpochParticipation ∧
+      run.raised.currentEpochParticipation = (setEpochParticipation s
+        (attestation.data.target.epoch == getCurrentEpoch s)
+          run.updated).currentEpochParticipation := by
+    obtain ⟨_, set⟩ := increaseBalance_ok run.raisedOk
     obtain ⟨_, same⟩ := setBalance_ok set
     rw [same]
     exact ⟨rfl, rfl⟩
@@ -1303,13 +1302,13 @@ private theorem rise_attestation (altair : .altair ≤ fork) {first s t : Beacon
   rw [UInt64.toNat_div, denominator] at raisedFacts
   -- Writing the flags keeps the supply and the slashed balances.
   have written : supply (setEpochParticipation s
-      (attestation.data.target.epoch == getCurrentEpoch s) updated) = supply s ∧
+      (attestation.data.target.epoch == getCurrentEpoch s) run.updated) = supply s ∧
       (setEpochParticipation s (attestation.data.target.epoch == getCurrentEpoch s)
-        updated).slashings = s.slashings := by
+        run.updated).slashings = s.slashings := by
     unfold setEpochParticipation
     split <;> exact ⟨rfl, rfl⟩
-  have moved : numerator.toNat + potential altair first perIncrement s ≤
-      potential altair first perIncrement t := by
+  have moved : run.numerator.toNat + potential altair first perIncrement s ≤
+      potential altair first perIncrement run.result := by
     simp only [potential_eq]
     rw [tail.1, tail.2.1, kept.1, kept.2]
     by_cases current : (attestation.data.target.epoch == getCurrentEpoch s) = true
@@ -1321,8 +1320,8 @@ private theorem rise_attestation (altair : .altair ≤ fork) {first s t : Beacon
       omega
   refine ⟨by omega, Rise.of_le (tail.2.2.1.trans (raisedFacts.1.trans written.2)) ?_⟩
   rw [tail.2.2.2, raisedFacts.2, written.1]
-  have := Nat.div_le_div_right (c := 448) (show numerator.toNat ≤
-    potential altair first perIncrement t -
+  have := Nat.div_le_div_right (c := 448) (show run.numerator.toNat ≤
+    potential altair first perIncrement run.result -
       potential altair first perIncrement s by omega)
   omega
 
@@ -1870,12 +1869,11 @@ private theorem attestation_slashings {s t : BeaconState preset fork} {parentSlo
     t.slashings = s.slashings := by
   by_cases altair : .altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok
-    obtain ⟨-, _, _, _, updated, _, _, raised, -, -, -, -, -, -, raisedOk, written⟩ :=
-      processAttestationAltair_reads ok
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
     -- Weighing a payment from Gloas changes only the pending payments of builders.
-    have last : t.slashings = raised.slashings := by
-      rw [written]
-    rw [last, (increase_facts raisedOk).1]
+    have last : run.result.slashings = run.raised.slashings := by
+      rw [run.result_writes]
+    rw [last, (increase_facts run.raisedOk).1]
     -- Writing the flags keeps the slashings.
     unfold setEpochParticipation
     split <;> rfl
@@ -1947,17 +1945,24 @@ theorem attestations_supply_le {engine : ExecutionEngine preset fork}
       balanceSum first + pendingDepositSum first +
         (flagRewardWeight preset (blockPerIncrement preset state) after -
           flagRewardWeight preset (blockPerIncrement preset state) state) / 448 := by
-  obtain ⟨input', last, started', operated, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, processed⟩ := processBlock_ok computed
   -- The attestations keep the slashed balances.
   have slashed := slashedBalanceSum_eq_of_slashings (attestations_slashings attestedOk)
-  cases operationsInput_unique started' started
+  cases operationsInput_unique (.of_run run.input) started
   obtain ⟨proposersDone', first', attested', proposersOk', slashingsOk', attestedOk', -, -,
-    tailKept⟩ := rise_operations operated
+    tailKept⟩ := rise_operations run.operatedOk
   cases proposersOk'.symm.trans proposersOk
   cases slashingsOk'.symm.trans slashingsOk
   cases attestedOk'.symm.trans attestedOk
   by_cases altair : .altair ≤ fork
-  · -- The weight reads the effective balances, which the steps before the attestations keep.
+  · -- The sync aggregate before PQ gives the state after the block.
+    have synced : (if during : .altair ≤ fork ∧ fork < .pq then
+        processSyncAggregate config checks run.operated during
+          (block.body.syncAggregate during)
+      else pure run.operated) = .ok after := by
+      rw [processed]
+      exact run.syncAggregate_ok
+    -- The weight reads the effective balances, which the steps before the attestations keep.
     obtain ⟨steady, flags⟩ := attestationsStart_same started proposersOk slashingsOk
     -- The tail of the block keeps the flags of the registry at the attestations.
     obtain ⟨-, ends⟩ := syncStep_rise computed synced
@@ -1992,16 +1997,23 @@ private theorem processBlock_rise {engine : ExecutionEngine preset fork}
       -- The rewards of the attestations are below the rise of the weight of the flags over 448.
       Rise (blockDepositAmount block.body + (high - low) / 448 + syncRewardCap preset state)
         state after := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, processed⟩ := processBlock_ok computed
+  have started := OperationsInput.of_run run.input
   -- A slashing moves at most the whistleblower reward into the balances, beyond its penalty.
   obtain ⟨proposersDone, first, attested, proposersOk, slashingsOk, attestedOk, slashed, tail,
-    tailKept⟩ := rise_operations operated
+    tailKept⟩ := rise_operations run.operatedOk
   -- Every other step of a block moves balances out of the supply, or within it.
   have head := rise_operationsInput started
   -- A block brings in the amounts of its deposits and of its deposit requests.
   rw [blockDepositAmount_eq]
   by_cases altair : .altair ≤ fork
   · -- Before PQ the sync committee members that sign earn a fixed reward.
+    have synced : (if during : .altair ≤ fork ∧ fork < .pq then
+        processSyncAggregate config checks run.operated during
+          (block.body.syncAggregate during)
+      else pure run.operated) = .ok after := by
+      rw [processed]
+      exact run.syncAggregate_ok
     --
     -- The proposer earns a share of it.
     obtain ⟨syncRise, ends⟩ := syncStep_rise computed synced
@@ -2023,8 +2035,10 @@ private theorem processBlock_rise {engine : ExecutionEngine preset fork}
     · have whole := head.trans (slashed.trans ((votes.trans tail).trans syncRise))
       refine whole.mono (Nat.le_of_eq ?_)
       omega
-  · simp only [altair, false_and, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at synced
-    subst synced
+  · -- Before Altair no sync aggregate runs, so the block ends with the operations.
+    have same : after = run.operated :=
+      processed.trans (run.result_of_lt_altair (Nat.lt_of_not_le altair))
+    subst same
     have votes := rise_attestations_of_lt (Nat.lt_of_not_le altair) attestedOk
     refine ⟨0, 0, ?_, Nat.le_refl _, ?_, Nat.zero_le _, ?_⟩
     · simp [flagRewardWeight, altair]
@@ -2153,18 +2167,16 @@ theorem processBlock_participationKept {engine : ExecutionEngine preset fork}
           .ok attested ∧
       attested.validators.data.size ≤ after.validators.data.size ∧
       ParticipationKeptBelow attested after := by
-  obtain ⟨input, last, started, operated, frame, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
   obtain ⟨_, first, attested, proposersOk, slashingsOk, attestedOk, -, -, tail⟩ :=
-    rise_operations operated
-  obtain ⟨steady, kept⟩ := attestationsStart_same started proposersOk slashingsOk
-  have synced : ParticipationKept last after := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+    rise_operations run.operatedOk
+  obtain ⟨steady, kept⟩ := attestationsStart_same (.of_run run.input) proposersOk slashingsOk
+  have synced : ParticipationKept run.operated run.result :=
+    run.syncedStep_of ParticipationKept ParticipationKept.refl fun _ synced => by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
       exact ⟨rfl, rfl⟩
-    · cases synced
-      exact ParticipationKept.refl _
-  exact ⟨first, attested, steady.2.2, kept, attestedOk, Nat.le_trans tail.1 frame.registryGrows,
-    tail.2.2.trans synced.below tail.1⟩
+  exact ⟨first, attested, steady.2.2, kept, attestedOk,
+    Nat.le_trans tail.1 run.frame_syncAggregate.registryGrows, tail.2.2.trans synced.below tail.1⟩
 
 /-- A withdrawal request keeps the balances. -/
 theorem processWithdrawalRequest_balances {s t : BeaconState preset fork}
@@ -2240,7 +2252,8 @@ private theorem slashed_requestsStart {input last changed : BeaconState preset f
       changesOk⟩ := reached
     obtain ⟨run, rfl⟩ := processOperations_steps_of_gloas gloas computed
     -- From Gloas the block holds no deposit, so the requests start after the changes.
-    rw [Array.toList_eq_nil_iff.mpr (Array.size_eq_zero_iff.mp (run.noDeposit before))]
+    rw [Array.toList_eq_nil_iff.mpr
+      (Array.size_eq_zero_iff.mp (Deposits.size_of_gloas gloas (body.deposits before)))]
       at depositedOk
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at depositedOk
     subst depositedOk
@@ -2283,11 +2296,11 @@ theorem processBlock_supply_le_cap_of_requestsStart {engine : ExecutionEngine pr
         (slashedBalanceSum after - slashedBalanceSum state) /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
         blockRewardCap preset state := by
-  obtain ⟨input', last, started', operated, -, synced⟩ := processBlock_operationsInput computed
-  cases operationsInput_unique started' started
+  obtain ⟨run, processed⟩ := processBlock_ok computed
+  cases operationsInput_unique (.of_run run.input) started
   obtain ⟨proposersDone, first, attested, proposersOk, slashingsOk, attestedOk, slashed, -,
-    -⟩ := rise_operations operated
-  have changedLe := slashed_requestsStart operated reached
+    -⟩ := rise_operations run.operatedOk
+  have changedLe := slashed_requestsStart run.operatedOk reached
   obtain ⟨proposersDone', first', attested', deposited, exited, proposersOk', slashingsOk',
     attestedOk', depositedOk, exitsOk, changesOk⟩ := reached
   cases proposersOk.symm.trans proposersOk'
@@ -2301,9 +2314,16 @@ theorem processBlock_supply_le_cap_of_requestsStart {engine : ExecutionEngine pr
   -- The attestations pay at most the cap on the flags, and the slashed balances grow after.
   obtain ⟨votes, ends⟩ : Rise (2 * (effectiveBalanceSum state /
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat) * blockPerIncrement preset state * 54 / 448)
-      first attested ∧ slashedBalanceSum last ≤ slashedBalanceSum after := by
+      first attested ∧ slashedBalanceSum run.operated ≤ slashedBalanceSum after := by
     by_cases altair : .altair ≤ fork
-    · obtain ⟨syncRise, -⟩ := syncStep_rise computed synced
+    · -- The sync aggregate before PQ gives the state after the block.
+      have synced : (if during : .altair ≤ fork ∧ fork < .pq then
+          processSyncAggregate config checks run.operated during
+            (block.body.syncAggregate during)
+        else pure run.operated) = .ok after := by
+        rw [processed]
+        exact run.syncAggregate_ok
+      obtain ⟨syncRise, -⟩ := syncStep_rise computed synced
       obtain ⟨steady, -⟩ := attestationsStart_same started proposersOk slashingsOk
       obtain ⟨-, -, votes⟩ := rise_attestations altair
         (fun total value totalAt =>
@@ -2313,8 +2333,10 @@ theorem processBlock_supply_le_cap_of_requestsStart {engine : ExecutionEngine pr
       rw [← steady.effectiveBalanceSum_eq]
       exact Nat.div_le_div_right (Nat.le_trans (Nat.sub_le _ _)
         (potential_le altair first (blockPerIncrement preset state) attested))
-    · simp only [altair, false_and, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at synced
-      subst synced
+    · -- Before Altair no sync aggregate runs, so the block ends with the operations.
+      have same : after = run.operated :=
+        processed.trans (run.result_of_lt_altair (Nat.lt_of_not_le altair))
+      subst same
       exact ⟨(rise_attestations_of_lt (Nat.lt_of_not_le altair) attestedOk).mono
         (Nat.zero_le _), Nat.le_refl _⟩
   have whole := head.trans (slashed.trans (votes.trans (deposits.trans (exits.trans changes))))

@@ -65,8 +65,6 @@ Its attesters must permute distinct signers, whose keys the registry holds.
 
 The signature must verify under those keys, on the signing root of the data.
 
-From Gloas, the number of signers must also fit the bound of the check.
-
 This holds before PQ, while attestations carry a BLS signature. -/
 theorem isValidIndexedAttestation_of_fastAggregateVerify {config : Config}
     {state : BeaconState preset fork} {data : AttestationData}
@@ -76,7 +74,6 @@ theorem isValidIndexedAttestation_of_fastAggregateVerify {config : Config}
     (computed : getAttestingIndices config state attestation = .ok indices)
     (sameData : attestation.data = data) (permuted : indices.Perm signers)
     (nonempty : signers ≠ [])
-    (bounded : .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
     (registered : ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (domained :
@@ -123,16 +120,11 @@ theorem isValidIndexedAttestation_of_fastAggregateVerify {config : Config}
   have readIndices : indexed.attestingIndices.data.toList = indices := by
     rw [sameIndices]
   rw [readIndices]
-  have passes : ¬ (indices = [] ∨ indices ≠ sortedSet indices ∨
-      (.glamsterdam ≤ fork ∧ maxAttesters preset fork < indices.length)) := by
+  have passes : ¬ (indices = [] ∨ indices ≠ sortedSet indices) := by
     intro bad
-    rcases bad with empty | unsorted | ⟨gloas, over⟩
+    rcases bad with empty | unsorted
     · exact nonemptyIndices empty
     · exact unsorted fixed
-    · have lengthBound : indices.length ≤ maxAttesters preset fork := by
-        rw [permuted.length_eq]
-        exact bounded gloas
-      exact Nat.not_lt_of_ge lengthBound over
   rw [ite_eq_right passes, dite_eq_left before, keysOf]
   simpa only [indexedData, sameData, domained, rooted, liftAccessor, liftSsz, Except.mapError,
     bind, Except.bind, pure, Except.pure, SignatureChecks.bls, indexedSignature]
@@ -149,7 +141,6 @@ private theorem indexed_attestation_of_aggregate {config : Config}
     (computed : getAttestingIndices config state attestation = .ok indices)
     (sameData : attestation.data = data) (permuted : indices.Perm signers)
     (nonempty : signers ≠ [])
-    (bounded : .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
     (registered : ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (domained :
@@ -163,7 +154,7 @@ private theorem indexed_attestation_of_aggregate {config : Config}
     ∃ indexed, getIndexedAttestation config state attestation (.absent before) = .ok indexed ∧
       isValidIndexedAttestation config .bls state indexed = .ok true :=
   isValidIndexedAttestation_of_fastAggregateVerify before computed sameData permuted nonempty
-    bounded registered domained rooted (Signatures.fastAggregateVerify_aggregate_of_forall₂
+    registered domained rooted (Signatures.fastAggregateVerify_aggregate_of_forall₂
       signed (by simpa using nonempty) sum aggregated)
 
 /-- Before Electra, an aggregate of distinct honest attesters passes the indexed signature check.
@@ -222,11 +213,8 @@ theorem isValidIndexedAttestation_constructAggregate {config : Config}
     exact honest.imp fun _ _ made =>
       sign_of_getAttestationSignature domained rooted
         (constructAttestation_spec made).choose_spec.2.2.2.2
-  have bounded : .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork := by
-    intro gloas
-    exact False.elim (Nat.not_le_of_lt before (le_trans (by decide) gloas))
-  apply indexed_attestation_of_aggregate bls computed sameData permuted nonempty bounded
-    registered domained rooted signed sum
+  apply indexed_attestation_of_aggregate bls computed sameData permuted nonempty registered
+    domained rooted signed sum
   rw [getAggregateSignature, blsAggregateSignatures_eq_ok_some_iff] at aggregateSignature
   simpa only [List.map_map, Function.comp_def] using aggregateSignature.1
 
@@ -520,8 +508,6 @@ Before PQ its indexed form passes the BLS check of the indexed attestation.
 
 There the registry must hold each signer's public key, and their secret keys must not sum to zero.
 
-From Gloas, the number of signers must fit the bound of the check.
-
 From PQ its STARK proof passes the check of its statements, which gossip runs.
 
 Blocks check the same statements against the merged proof of the block.
@@ -545,7 +531,6 @@ theorem isValidIndexedAttestation_constructAggregateOfSingleAttestations {config
     (registered : fork < .pq → ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     (sum : fork < .pq → ((signers.map key).map (·.val)).sum ≠ 0)
-    (bounded : fork < .pq → .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
     (keyPairs : ∀ pq : .pq ≤ fork, ∀ index ∈ signers, ∃ validator,
       getValidator state index = .ok validator ∧
         ∀ root,
@@ -570,7 +555,6 @@ theorem isValidIndexedAttestation_constructAggregateOfSingleAttestations {config
   have registered := registered before
   have sum := sum before
   have distinct := distinct before
-  have bounded := bounded before
   -- Before PQ the proof is absent.
   obtain rfl : proof = .absent before := funext fun pq => absurd before (Nat.not_lt_of_le pq)
   obtain ⟨_, _, _, _, _, sameData, _, aggregateSignature⟩ :=
@@ -608,8 +592,8 @@ theorem isValidIndexedAttestation_constructAggregateOfSingleAttestations {config
     rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
     exact honest.imp fun _ _ made => sign_of_getAttestationSignature domained rooted
       ((constructSingleAttestation_spec made).2.2.2.1 before)
-  apply indexed_attestation_of_aggregate before computed sameData permuted nonempty bounded
-    registered domained rooted signed sum
+  apply indexed_attestation_of_aggregate before computed sameData permuted nonempty registered
+    domained rooted signed sum
   simpa only [List.map_map, Function.comp_def] using aggregateSignature
 
 /-- The topic's committee check accepts an honest aggregate exactly when its other checks pass.
@@ -707,7 +691,6 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
       getValidator state validatorIndex = .ok validator ∧
         validator.pubkey = Signatures.skToPk (key validatorIndex))
     (sum : ((signers.map key).map (·.val)).sum ≠ 0)
-    (bounded : .glamsterdam ≤ fork → signers.length ≤ maxAttesters preset fork)
     (built : constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .ok signed.message.aggregate)
     (rootOf : SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
@@ -748,7 +731,7 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
   obtain ⟨indexed, indexedOf, signature⟩ :=
     (isValidIndexedAttestation_constructAggregateOfSingleAttestations (aggregator := .zero)
       (checks := .rejectAll) (proof := .absent bls) electra honest (fun _ => distinct)
-      (fun _ => registered) (fun _ => sum) (fun _ => bounded) (fun pq => (never pq).elim)
+      (fun _ => registered) (fun _ => sum) (fun pq => (never pq).elim)
       (fun pq => (never pq).elim) built
       (fun pq => (never pq).elim)).1 bls
   simpa using validateAggregateInCommittee_eq_accept bls rootOf head clock committeeOf

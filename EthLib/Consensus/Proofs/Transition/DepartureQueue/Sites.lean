@@ -2466,7 +2466,7 @@ private theorem step_indexedTrace_sites {x y : ForkedBeaconState preset}
           exits.filterMap (·.entry) :=
   step_indexedTrace_sites_cap step electra
     (BeaconState.RegistryWithinLimit.indexable
-      (x.state.validators.bound (Nat.lt_of_le_of_lt step.chainStep.fork_le early)))
+      (x.state.validators.size_le (Nat.lt_of_le_of_lt step.chainStep.fork_le early)))
     targetElectra (.of_lt_pq (Nat.lt_trans early (by decide))) cap _
     (ExitRateBelow.of_max (Nat.lt_of_le_of_lt step.chainStep.fork_le early) x.state) rates
 
@@ -2614,7 +2614,7 @@ private theorem run_indexedTrace_sites {x y : ForkedBeaconState preset}
     (.of_lt_pq (Nat.lt_trans early (by decide))) cap _
     (fun {u _} _ contained =>
       let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-      BeaconState.RegistryWithinLimit.indexable (u.state.validators.bound uEarly))
+      BeaconState.RegistryWithinLimit.indexable (u.state.validators.size_le uEarly))
     (fun {u _} _ contained =>
       let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
       ExitRateBelow.of_max uEarly u.state) rates
@@ -2695,7 +2695,7 @@ theorem Run.departureCharges_epoch_ge_start_of_lt_glamsterdam {x y : ForkedBeaco
   Run.departureCharges_epoch_ge_start_of_indexable tail
     (.of_lt_pq (Nat.lt_trans early (by decide))) fun {u _} _ contained =>
     let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-    BeaconState.RegistryWithinLimit.indexable (u.state.validators.bound uEarly)
+    BeaconState.RegistryWithinLimit.indexable (u.state.validators.size_le uEarly)
 
 private theorem blockConsolidationSites_prefix {fork : Fork}
     {engine : ExecutionEngine preset fork} {s : BeaconState preset fork}
@@ -2875,7 +2875,7 @@ private theorem block_exit_sites {fork : Fork} (electra : .pectra ≤ fork)
         exitChurnLimit config site = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   obtain ⟨_, calls, cons, witnessed⟩ := block_departure_sites electra
-    (BeaconState.RegistryWithinLimit.indexable (s.validators.bound early)) ok
+    (BeaconState.RegistryWithinLimit.indexable (s.validators.size_le early)) ok
   exact ⟨calls, cons, witnessed.coverage, witnessed.exitTrace, witnessed.partials,
     witnessed.consolidationTrace, witnessed.consolidationEntries, witnessed.consolidationSources,
     witnessed.exitSources⟩

@@ -1329,7 +1329,7 @@ private theorem balanceDrift_upgrade_active {s : ForkedBeaconState preset}
         exact (ih (fun k member => different k (List.mem_cons_of_mem j member)) rest).trans
           (reset (different j List.mem_cons_self) first)
     have excluded := balanceDrift_preActivation_excludes
-      (BeaconState.RegistryWithinLimit.indexable (state.validators.bound (by decide))) i v found
+      (BeaconState.RegistryWithinLimit.indexable (state.validators.size_le (by decide))) i v found
       activated
     have one := pass _ (by exact excluded) queued
     have second := foldlM_ok_invariant
@@ -2134,9 +2134,10 @@ private theorem admissionFunded_block {f : Fork} {s t : BeaconState preset f}
       ∀ key ∈ (s.currentSyncCommittee altair).value.pubkeys.toList, key ∈ validatorKeys s)
     (ok : processBlock config checks engine s block = .ok t) :
     AdmissionFunded s.validators.data.size t := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
+  obtain ⟨run, rfl⟩ := processBlock_ok ok
+  have started := OperationsInput.of_run run.input
   have head (altair : .altair ≤ f ∧ f < .pq) :
-      input.currentSyncCommittee altair = s.currentSyncCommittee altair :=
+      run.input.result.currentSyncCommittee altair = s.currentSyncCommittee altair :=
     OperationsInput.step_of (fun a b : BeaconState preset f =>
         b.currentSyncCommittee altair = a.currentSyncCommittee altair) (fun _ => rfl)
       (fun one two => two.trans one)
@@ -2149,20 +2150,20 @@ private theorem admissionFunded_block {f : Fork} {s t : BeaconState preset f}
       (fun _ voted => by obtain ⟨_, _, rest⟩ := processEth1Data_eq voted; rw [← rest])
       started
   have frame := frame_operationsInput started
-  have funded := admissionFunded_operations (frame.balancesMatch matched) operated
+  have funded := admissionFunded_operations (frame.balancesMatch matched) run.operatedOk
   rw [started.validators_size_eq] at funded
-  split at synced
-  · rename_i altair
-    apply admissionFunded_sync funded ?_ synced
+  by_cases altair : .altair ≤ f ∧ f < .pq
+  · apply admissionFunded_sync funded ?_ (run.syncedOk altair)
     intro key member index indexed
     apply balanceDrift_indexOfPubkey_lt ?_ indexed
     apply balanceDrift_old_key
-      (frame.pubkeysPrefix.trans (frame_processOperations operated).pubkeysPrefix)
+      (frame.pubkeysPrefix.trans (frame_processOperations run.operatedOk).pubkeysPrefix)
     apply keys altair key
-    have same : last.currentSyncCommittee altair = s.currentSyncCommittee altair := by
-      rw [processOperations_currentSyncCommittee altair operated, head altair]
+    have same : run.operated.currentSyncCommittee altair = s.currentSyncCommittee altair := by
+      rw [processOperations_currentSyncCommittee altair run.operatedOk, head altair]
     simpa only [same, Vector.toList_toArray] using (Array.mem_toList_iff.mpr member)
-  · cases synced
+  -- Before Altair and from PQ no sync aggregate runs, so the result is the operated state.
+  · rw [show run.result = run.operated from run.syncedBefore altair]
     exact funded
 
 private theorem admissionFunded_pendingDeposits {f : Fork} {s t : BeaconState preset f}

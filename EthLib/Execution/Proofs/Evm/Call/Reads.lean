@@ -213,17 +213,10 @@ theorem state_payCall {kind : CallKind} {call : CallOperands}
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     after.state = evm.state := by
-  rw [payCall_eq] at h
-  split at h
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (chargeGas_sameContext h3).state.trans
+  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨-, h1, rfl⟩
+  · exact (chargeGas_sameContext h3).state.trans
       ((chargeStateGas_sameContext h2).state.trans (chargeGas_sameContext h1).state)
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (chargeGas_sameContext h1).state
+  · exact (chargeGas_sameContext h1).state
 
 private theorem state_skipCall {evm after : Evm fork Meter} {gas reservoir : Nat}
     (h : skipCall evm gas reservoir = .ok after) : after.state = evm.state := by

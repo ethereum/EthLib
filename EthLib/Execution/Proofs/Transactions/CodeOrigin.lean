@@ -102,17 +102,14 @@ theorem keepsCodeOrigin_prepareFirstFrame {chainId : Nat}
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     exact keepsCodeOrigin_recordAccountRead _ _
   | some target =>
-    obtain ⟨done, hdone, s1, _, _, hs1, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
-    have vdone := keepsCodeOrigin_applyAuthorizations hdone
-    have v1 : KeepsCodeOrigin fork state s1 := by
-      rw [hs1]
-      split
-      · exact vdone.trans (keepsCodeOrigin_recordAccountRead _ _)
-      · exact vdone
-    have v2 : KeepsCodeOrigin fork state (s1.recordAccountRead target) :=
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    have vdone := keepsCodeOrigin_applyAuthorizations run.doneOk
+    -- The read of the recipient, if the call makes one, only records a read.
+    have v1 : KeepsCodeOrigin fork state run.read :=
+      run.read_of (vdone.trans (keepsCodeOrigin_recordAccountRead _ _)) vdone
+    have v2 : KeepsCodeOrigin fork state (run.read.recordAccountRead target) :=
       v1.trans (keepsCodeOrigin_recordAccountRead _ _)
-    rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩
-    · exact v2
-    · exact v2.trans (keepsCodeOrigin_recordAccountRead _ _)
+    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
+    exact run.result_of (fun _ => v2) fun _ _ _ => v2.trans (keepsCodeOrigin_recordAccountRead _ _)
 
 end EthLib.Execution.Transactions

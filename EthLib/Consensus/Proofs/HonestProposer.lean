@@ -736,12 +736,14 @@ theorem getExecutionRequestsList_eq (requests : ExecutionRequests preset fork) :
 theorem requestSlot_empty (type : UInt8) :
     requestSlot (ExecutionRequests.empty preset fork) type = (0, .ok .empty) := by
   unfold requestSlot
-  have forkList : ∀ {α : Type} [SszType α] [LawfulSszType α] {limit : Nat},
-      SszType.serialize (⟨#[], fun _ => Nat.zero_le _⟩ : ForkList .glamsterdam fork α limit) =
-        .ok .empty := fun {_ _ _ _} => SszType.serialize_deserialize deserialize_forkList_empty
-  have progressive : ∀ {α : Type} [SszType α] [LawfulSszType α],
-      SszType.serialize (⟨#[]⟩ : ProgressiveList α) = .ok .empty :=
-    fun {_ _ _} => SszType.serialize_deserialize deserialize_progressiveList_empty
+  have forkList : ∀ {α : Type} [SszType α] [LawfulSszType α] {limit : Nat}
+      {progressive : Option Nat},
+      SszType.serialize
+          (⟨#[], withinBound_zero _⟩ : ForkList .glamsterdam fork α limit progressive) =
+        .ok .empty := fun {_ _ _ _ _} => SszType.serialize_deserialize deserialize_forkList_empty
+  have progressive : ∀ {α : Type} [SszType α] [LawfulSszType α] {limit : Nat},
+      SszType.serialize (⟨#[], Nat.zero_le _⟩ : LimitedProgressiveList α limit) = .ok .empty :=
+    fun {_ _ _ _} => SszType.serialize_deserialize deserialize_limitedProgressiveList_empty
   simp [ExecutionRequests.empty, forkList, progressive]
 
 /-- Setting the deposit requests keeps the slot of every other type. -/
@@ -773,7 +775,7 @@ private theorem requestSlot_setConsolidations (requests : ExecutionRequests pres
 
 /-- Setting the builder deposit requests keeps the slot of every other type. -/
 private theorem requestSlot_setBuilderDeposits (requests : ExecutionRequests preset fork)
-    (list : BuilderDepositRequests) {other : UInt8}
+    (list : BuilderDepositRequests preset) {other : UInt8}
     (ne : other ≠ BUILDER_DEPOSIT_REQUEST_TYPE[0]) :
     requestSlot { requests with builderDeposits := fun _ => list } other =
       requestSlot requests other := by
@@ -782,7 +784,7 @@ private theorem requestSlot_setBuilderDeposits (requests : ExecutionRequests pre
 
 /-- Setting the builder exit requests keeps the slot of every other type. -/
 private theorem requestSlot_setBuilderExits (requests : ExecutionRequests preset fork)
-    (list : BuilderExitRequests) {other : UInt8}
+    (list : BuilderExitRequests preset) {other : UInt8}
     (ne : other ≠ BUILDER_EXIT_REQUEST_TYPE[0]) :
     requestSlot { requests with builderExits := fun _ => list } other =
       requestSlot requests other := by
@@ -791,7 +793,7 @@ private theorem requestSlot_setBuilderExits (requests : ExecutionRequests preset
 
 /-- Setting the validator PQ registration requests keeps the slot of every other type. -/
 private theorem requestSlot_setValidatorPqRegistrations (requests : ExecutionRequests preset fork)
-    (list : ValidatorPQRegistrationRequests) {other : UInt8}
+    (list : ValidatorPQRegistrationRequests preset) {other : UInt8}
     (ne : other ≠ VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE[0]) :
     requestSlot { requests with validatorPqRegistrations := fun _ => list } other =
       requestSlot requests other := by
@@ -800,7 +802,7 @@ private theorem requestSlot_setValidatorPqRegistrations (requests : ExecutionReq
 
 /-- Setting the builder PQ registration requests keeps the slot of every other type. -/
 private theorem requestSlot_setBuilderPqRegistrations (requests : ExecutionRequests preset fork)
-    (list : BuilderPQRegistrationRequests) {other : UInt8}
+    (list : BuilderPQRegistrationRequests preset) {other : UInt8}
     (ne : other ≠ BUILDER_PQ_REGISTRATION_REQUEST_TYPE[0]) :
     requestSlot { requests with builderPqRegistrations := fun _ => list } other =
       requestSlot requests other := by
@@ -809,7 +811,7 @@ private theorem requestSlot_setBuilderPqRegistrations (requests : ExecutionReque
 
 /-- Setting the validator preregistration requests keeps the slot of every other type. -/
 private theorem requestSlot_setValidatorPreregistrations
-    (requests : ExecutionRequests preset fork) (list : ValidatorPreregistrationRequests)
+    (requests : ExecutionRequests preset fork) (list : ValidatorPreregistrationRequests preset)
     {other : UInt8} (ne : other ≠ VALIDATOR_PREREGISTRATION_REQUEST_TYPE[0]) :
     requestSlot { requests with validatorPreregistrations := fun _ => list } other =
       requestSlot requests other := by
@@ -818,7 +820,7 @@ private theorem requestSlot_setValidatorPreregistrations
 
 /-- Setting the builder preregistration requests keeps the slot of every other type. -/
 private theorem requestSlot_setBuilderPreregistrations
-    (requests : ExecutionRequests preset fork) (list : BuilderPreregistrationRequests)
+    (requests : ExecutionRequests preset fork) (list : BuilderPreregistrationRequests preset)
     {other : UInt8} (ne : other ≠ BUILDER_PREREGISTRATION_REQUEST_TYPE[0]) :
     requestSlot { requests with builderPreregistrations := fun _ => list } other =
       requestSlot requests other := by
@@ -827,7 +829,8 @@ private theorem requestSlot_setBuilderPreregistrations
 
 /-- Setting the voluntary exit requests keeps the slot of every other type. -/
 private theorem requestSlot_setVoluntaryExits (requests : ExecutionRequests preset fork)
-    (list : VoluntaryExitRequests) {other : UInt8} (ne : other ≠ VOLUNTARY_EXIT_REQUEST_TYPE[0]) :
+    (list : VoluntaryExitRequests preset) {other : UInt8}
+    (ne : other ≠ VOLUNTARY_EXIT_REQUEST_TYPE[0]) :
     requestSlot { requests with voluntaryExits := fun _ => list } other =
       requestSlot requests other := by
   unfold requestSlot
@@ -1172,33 +1175,33 @@ theorem requestSlot_bytes_of_count_eq_zero {requests : ExecutionRequests preset 
     obtain rfl : data = #[] := zero
     exact serialize_forkList_empty
   · generalize requests.builderDeposits gloas = list at zero ⊢
-    obtain ⟨data⟩ := list
+    obtain ⟨data, bound⟩ := list
     obtain rfl : data = #[] := zero
-    exact serialize_progressiveList_empty
+    exact serialize_limitedProgressiveList_empty
   · generalize requests.builderExits gloas = list at zero ⊢
-    obtain ⟨data⟩ := list
+    obtain ⟨data, bound⟩ := list
     obtain rfl : data = #[] := zero
-    exact serialize_progressiveList_empty
+    exact serialize_limitedProgressiveList_empty
   · generalize requests.validatorPqRegistrations heze = list at zero ⊢
-    obtain ⟨data⟩ := list
+    obtain ⟨data, bound⟩ := list
     obtain rfl : data = #[] := zero
-    exact serialize_progressiveList_empty
+    exact serialize_limitedProgressiveList_empty
   · generalize requests.builderPqRegistrations heze = list at zero ⊢
-    obtain ⟨data⟩ := list
+    obtain ⟨data, bound⟩ := list
     obtain rfl : data = #[] := zero
-    exact serialize_progressiveList_empty
+    exact serialize_limitedProgressiveList_empty
   · generalize requests.validatorPreregistrations pq = list at zero ⊢
-    obtain ⟨data⟩ := list
+    obtain ⟨data, bound⟩ := list
     obtain rfl : data = #[] := zero
-    exact serialize_progressiveList_empty
+    exact serialize_limitedProgressiveList_empty
   · generalize requests.builderPreregistrations pq = list at zero ⊢
-    obtain ⟨data⟩ := list
+    obtain ⟨data, bound⟩ := list
     obtain rfl : data = #[] := zero
-    exact serialize_progressiveList_empty
+    exact serialize_limitedProgressiveList_empty
   · generalize requests.voluntaryExits pq = list at zero ⊢
-    obtain ⟨data⟩ := list
+    obtain ⟨data, bound⟩ := list
     obtain rfl : data = #[] := zero
-    exact serialize_progressiveList_empty
+    exact serialize_limitedProgressiveList_empty
 
 /-- Two requests whose slots of every request type hold the same bytes are equal. -/
 theorem eq_of_requestSlot {requests other : ExecutionRequests preset fork}

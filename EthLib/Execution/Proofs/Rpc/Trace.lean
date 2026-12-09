@@ -208,7 +208,8 @@ private theorem foldlM_applyBodyTransaction {fork : Fork} {env : BlockEnvironmen
     -- A transaction that passes the checks of one call is no frame transaction.
     have hnf : tx.isFrame = false := by
       obtain ⟨included, -, hinc, -⟩ := applyTransaction_eq_ok h1
-      exact validateTransaction_not_frame (checkInclusion_ok hinc).2.1
+      obtain ⟨run, -⟩ := checkInclusion_steps hinc
+      exact validateTransaction_not_frame run.intrinsicGasOk
     rw [applyBodyTransaction_of_not_frame _ _ _ _ hnf]
     exact bind_ok_iff.mpr ⟨mid, h1, foldlM_applyBodyTransaction rest mid out h2⟩
 
@@ -299,7 +300,8 @@ theorem stateTransition_traceBlock (config : TraceConfig) {chain : BlockChain} {
       ∀ (since : .byzantium ≤ fork) i (hi : i < traces.length),
         result.output.receipts[i]?.bind (·.2.outcome?) =
           some (.status since (!traces[i].failed)) := by
-  obtain ⟨-, -, hashes, output, roots, hHashes, hBody, hRoots, -, -⟩ := stateTransition_eq_ok h
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  obtain ⟨hashes, hHashes, hBody, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨state, body, txs, hdao, hsys, htxs, hrec⟩ := applyBody_receipts hBody
   have hstart :
       bodyStart chain block = .ok (blockEnvironment chain.config hashes block.header
@@ -308,7 +310,7 @@ theorem stateTransition_traceBlock (config : TraceConfig) {chain : BlockChain} {
       Except.pure]
   obtain ⟨traces, ht⟩ := traceBlock_ok config hstart regular htxs
   obtain ⟨hlen, hat⟩ := traceBlock_eq_ok config ht
-  refine ⟨traces, ⟨output, roots⟩, ht, runBody_eq_ok.mpr ⟨hashes, hHashes, hBody, hRoots⟩, ?_, ?_⟩
+  refine ⟨traces, run.body, ht, run.bodyOk, ?_, ?_⟩
   · rw [hrec, applyTransactions_receipts_length htxs, hlen]
   intro since i hi
   have hlt : i < block.transactions.length := hlen ▸ hi
@@ -335,7 +337,7 @@ theorem stateTransition_traceBlock (config : TraceConfig) {chain : BlockChain} {
     rw [hnr, List.getElem?_append_right (Nat.le_of_eq hbl), hbl, Nat.sub_self]
     rfl
   obtain ⟨rest, hrest⟩ := hpre
-  show (output.receipts[i]?).bind (·.2.outcome?) = _
+  show (run.body.output.receipts[i]?).bind (·.2.outcome?) = _
   rw [hrec, ← hrest, List.getElem?_append_left (by rw [hnr]; simp [hbl]), hget]
   simp [hout]
 

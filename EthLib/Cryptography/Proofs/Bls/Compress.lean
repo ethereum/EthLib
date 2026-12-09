@@ -583,28 +583,14 @@ private theorem cube_add_four_ne_zero_zmod (x : ZMod Fp.modulus) :
     x * x * x + 4 ≠ 0 := by
   -- The kernel shows that `-4` is not a cube modulo `p`:
   -- - `p - 1` is divisible by 3, so the cubes form a subgroup of index 3 in the nonzero residues.
-  -- - By Euler's criterion for cubes, `a` is a cube if and only if `a^((p - 1) / 3) = 1`.
+  -- - By Euler's criterion for cubes, a nonzero cube `a` must satisfy `a^((p - 1) / 3) = 1`.
   -- - The kernel evaluates `(-4)^((p - 1) / 3) mod p` and finds a value other than 1.
   intro h
-  -- Rewrite the root as a cube: x^3 = -4, with -4 written as the natural number p - 4.
-  have h3 : x ^ 3 = ((Fp.modulus - 4 : Nat) : ZMod Fp.modulus) := by
-    have h4 : (-4 : ZMod Fp.modulus) = ((Fp.modulus - 4 : Nat) : ZMod Fp.modulus) := by decide
-    rw [← h4]
-    linear_combination h
-  -- x = 0 would give 4 = 0, which fails modulo p.
-  have hx : x ≠ 0 := by
-    intro hx0
-    rw [hx0] at h
-    revert h; decide
-  -- Fermat's little theorem: x^(p - 1) = 1 for nonzero x.
-  have hfermat : x ^ (Fp.modulus - 1) = 1 :=
-    ZMod.pow_card_sub_one_eq_one hx
-  -- Group the exponent as 3 * ((p - 1) / 3), so x^(p - 1) = (x^3)^((p - 1) / 3) = (-4)^((p - 1) / 3).
-  rw [show Fp.modulus - 1 = 3 * ((Fp.modulus - 1) / 3) by decide,
-    pow_mul, h3] at hfermat
-  -- The kernel computes (-4)^((p - 1) / 3) mod p by square-and-multiply and finds it is not 1.
-  exact PowMod.natCast_pow_div_ne_one Fp.modulus (Fp.modulus - 4) 3
-    (by decide +kernel) hfermat
+  -- `-4` is the natural number `p - 4` modulo `p`.
+  have h4 : ((Fp.modulus - 4 : Nat) : ZMod Fp.modulus) = -4 := by decide
+  -- The root gives `x^3 = p - 4`, which the kernel's power refutes.
+  exact PowMod.pow_ne_natCast 3 (Fp.modulus - 4) (by decide) (by rw [h4]; decide)
+    (by decide +kernel) x (by rw [h4]; linear_combination h)
 
 /-- The curve right-hand side `x^3 + 4` never vanishes over the base field.
 

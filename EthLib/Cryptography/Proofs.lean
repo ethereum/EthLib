@@ -46,6 +46,10 @@ public import EthLib.Cryptography.Proofs.Sponge.Switch
 public import EthLib.Cryptography.Proofs.Sponge.Bound
 public import EthLib.Cryptography.Proofs.Sponge.Agree
 public import EthLib.Cryptography.Proofs.Sponge.Indifferentiability
+public import EthLib.Cryptography.Proofs.Sponge.Potential
+public import EthLib.Cryptography.Proofs.Sponge.TightInv
+public import EthLib.Cryptography.Proofs.Sponge.TightBound
+public import EthLib.Cryptography.Proofs.Sponge.TightIndifferentiability
 public import EthLib.Cryptography.Proofs.TaggedLazyPermutation
 public import EthLib.Cryptography.Proofs.ProgrammedPermutation
 public import EthLib.Cryptography.Proofs.Secp256k1

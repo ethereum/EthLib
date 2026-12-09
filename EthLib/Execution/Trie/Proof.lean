@@ -236,50 +236,46 @@ def verifyProof (hash : ByteArray → Hash32) (root : Hash32) (secured : Bool) (
   else
     .error (.unusedNodes unused.length)
 
-/-- The proof below the node of `obj` at `level`, for the rest `path` of a key.
+/-- A node as its proofs see it: the children that a path enters, and the encodings it lists. -/
+inductive ProofNode where
+  /-- No node, or a leaf: a path ends here. -/
+  | terminal
+  /-- The run, the encoding of the child when the extension holds it by hash, and the child. -/
+  | extension (segment : List Nibble) (encoded : Option ByteArray) (child : ProofNode)
+  /-- For each next nibble: the encoding of the child when held by hash, and the child. -/
+  | branch (encoded : Fin 16 → Option ByteArray) (children : Fin 16 → ProofNode)
 
-It lists the encoding of each node on the path that its parent holds by hash.
+/-- The encodings below a node that the proof of the rest `path` of a key lists. -/
+def ProofNode.proofBelow : ProofNode → List Nibble → List ByteArray
+  | .terminal, _ => []
+  -- An extension that the path follows, then its child.
+  | .extension segment encoded child, path =>
+    if segment = path.take segment.length then
+      encoded.toList ++ child.proofBelow (path.drop segment.length)
+    else []
+  -- A branch, then the child `u(j)` of the next nibble `j`.
+  | .branch _ _, [] => []
+  | .branch encoded children, nibble :: rest =>
+    (encoded nibble).toList ++ (children nibble).proofBelow rest
 
-The budget counts the nodes on the path, and one more than the length of `path` is enough. -/
-def proofBelowM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) :
-    Nat → List (List Nibble × ByteArray) → Nat → List Nibble → ExceptT RlpError m (List ByteArray)
-  | 0, _, _, _ => pure []
-  | fuel + 1, obj, level, path => do
-    -- The proof of the child that the path enters, the keys `sub` at `deeper`.
-    let child (sub : List (List Nibble × ByteArray)) (deeper : Nat) (restOfPath : List Nibble) := do
-      let encoded ← encode (unencoded (← patricializeM hash sub deeper))
-      let below ← proofBelowM hash fuel sub deeper restOfPath
-      -- A child with `||RLP(c(I, i))|| < 32` sits inside its parent, so the proof lists no node.
-      return (if encoded.size < 32 then [] else [encoded]) ++ below
-    match ← patricializeM hash obj level with
-    -- An extension that the path follows, then its child.
-    | some (.extension keySegment _) =>
-      if keySegment = path.take keySegment.length then
-        child obj (level + keySegment.length) (path.drop keySegment.length)
-      else
-        return []
-    -- A branch, then the child `u(j)` of the next nibble `j`.
-    | some (.branch _ _) =>
-      match path with
-      | [] => return []
-      | nibble :: restOfPath =>
-        child (obj.filter fun (key, _) => key[level]? = some nibble) (level + 1) restOfPath
-    -- No node or a leaf: the path ends here.
-    | _ => return []
+/-- A branch from the encoding held by hash, if any, and the proof node of each child. -/
+def ProofNode.ofChildren (children : Vector (Option ByteArray × ProofNode) 16) : ProofNode :=
+  .branch (fun i => children[i].1) (fun i => children[i].2)
 
-/-- The proof below a node, with a plain hash. -/
-def proofBelow (hash : ByteArray → Hash32) (fuel : Nat) (obj : List (List Nibble × ByteArray))
-    (level : Nat) (path : List Nibble) : Except RlpError (List ByteArray) :=
-  (proofBelowM (m := Id) hash fuel obj level path).run
+/-- The node composition with its proof nodes, with a budget of `fuel` levels of nested calls. -/
+def proofTreeAuxM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) :
+    Nat → List (List Nibble × ByteArray) → Nat →
+      ExceptT RlpError m (Option InternalNode × ProofNode)
+  -- As in the node composition, a nested call past the budget gives no node.
+  | 0 => composeStepM hash .terminal .extension .ofChildren fun _ _ => pure (none, .terminal)
+  | fuel + 1 => composeStepM hash .terminal .extension .ofChildren (proofTreeAuxM hash fuel)
 
-/-- A trie ready for the proofs of its keys.
-
-Its keys are paths, and its root node is encoded, once for all the keys. -/
+/-- A trie ready for the proofs of its keys: its root encoding and its proof nodes. -/
 structure ProofTrie where
   /-- Whether the trie hashes its keys. -/
   secured : Bool
-  /-- The paths of the keys, each with its value. -/
-  obj : List (List Nibble × ByteArray)
+  /-- The root node as its proofs see it. -/
+  tree : ProofNode
   /-- `RLP(c(I, 0))`, the encoding of the root node. -/
   encodedRoot : ByteArray
 
@@ -288,9 +284,9 @@ def prepareProofM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) 
     ExceptT TrieError m ProofTrie := do
   let obj ← prepareDataM hash trie.data trie.secured
   -- EIP-1186: each proof starts with `RLP(c(I, 0))`, the root node.
-  let rootNode ← (patricializeM hash obj 0).adapt .rlp
+  let (rootNode, tree) ← (proofTreeAuxM hash (longestPath obj + 1) obj 0).adapt .rlp
   let encoded ← ((encode (unencoded rootNode)).mapError .rlp : Except TrieError ByteArray)
-  return ⟨trie.secured, obj, encoded⟩
+  return ⟨trie.secured, tree, encoded⟩
 
 /-- A trie ready for the proofs of its keys, with a plain hash. -/
 def prepareProof (hash : ByteArray → Hash32) (trie : Trie) : Except TrieError ProofTrie :=
@@ -301,8 +297,7 @@ def ProofTrie.proofM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash3
     (key : ByteArray) : ExceptT TrieError m (List ByteArray) := do
   let path ← ExceptT.lift (keyPathM hash t.secured key)
   -- Then each node on the path of the key that its parent holds by hash.
-  let below ← (proofBelowM hash (path.length + 1) t.obj 0 path).adapt .rlp
-  return t.encodedRoot :: below
+  return t.encodedRoot :: t.tree.proofBelow path
 
 /-- The proof of one key, with a plain hash. -/
 def ProofTrie.proof (hash : ByteArray → Hash32) (t : ProofTrie) (key : ByteArray) :

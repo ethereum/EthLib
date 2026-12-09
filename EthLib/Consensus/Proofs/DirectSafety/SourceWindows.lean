@@ -185,7 +185,7 @@ theorem funding_window_of_steps {x y : ForkedBeaconState preset}
     Models.stake (effectiveWeight y.state) (activeKeys y.state) ≤
       activeStakeWindow (config := config) x high events :=
   funding_window_of_stepsWith tail false (fun _ => early) delay
-    (BeaconState.RegistryWithinLimit.indexable (y.state.validators.bound early)) unique high
+    (BeaconState.RegistryWithinLimit.indexable (y.state.validators.size_le early)) unique high
     endEpoch events replayed
     (fun pre step before _ added ok => stepBound pre step (before rfl) added ok)
 

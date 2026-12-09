@@ -55,7 +55,7 @@ variable {preset : Preset} {fork : Base.Fork}
 theorem aggregationBits_size_le (attestation : Attestation preset fork)
     (before : fork < .pectra) :
     attestation.aggregationBits.bits.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat := by
-  have bound := attestation.aggregationBits.bound (Nat.lt_trans before (by decide))
+  have bound := attestation.aggregationBits.size_le_limit
   have notElectra : ¬Fork.pectra ≤ fork := fun le =>
     Nat.lt_irrefl _ (Nat.lt_of_lt_of_le before le)
   simpa [maxAttesters, notElectra] using bound
@@ -107,8 +107,8 @@ def addAttesterFlags (state : BeaconState preset fork) (total : Gwei) (earned : 
     -- Each flag in order of index.
     let (flags, numerator) ← (List.finRange PARTICIPATION_FLAG_WEIGHTS.length).foldlM
       (addFlagReward state total earned index) (participation.data[index.toNat], numerator)
-    return (⟨participation.data.set index.toNat flags inside,
-      fun before => by simpa using participation.bound before⟩, numerator)
+    return (⟨participation.data.set index.toNat flags inside, by simpa using participation.bound⟩,
+      numerator)
   else throw (.accessor (.indexOutOfRange index))
 
 /-- From Altair: the state with the flags of the current epoch, or else of the previous epoch.
@@ -465,9 +465,9 @@ def addValidatorToRegistry (state : BeaconState preset fork) (pubkey : BLSPubkey
         validators :=
           state.validators.push
             (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount extras)
-            fun _ => fits.1
-        balances :=
-          ⟨state.balances.data.push amount, fun _ => by simp only [Array.size_push]; omega⟩ }
+            (withinBound_forkLimit_none fun _ => fits.1)
+        balances := ⟨state.balances.data.push amount,
+          withinBound_forkLimit_none fun _ => by simp only [Array.size_push]; omega⟩ }
     else .error (.registryFull preset.VALIDATOR_REGISTRY_LIMIT.toNat)
 
 /-- From PQ: whether a deposit is accepted without a signature check, since it carries none. -/
@@ -795,28 +795,20 @@ def processStark (config : Config) (checks : SignatureChecks) (state : BeaconSta
 
 The requests of the execution layer run with the parent payload, as [EIP-7732] specifies.
 
+The type of each list of the body bounds its count, so decoding checks every count.
+
+Before Heze that bound leaves the deposits of a block empty.
+
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
 -/
 def processOperationsGloas (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (body : BeaconBlockBody preset fork)
     (gloas : .glamsterdam ≤ fork) (parentSlot : Slot) :
     Except TransitionError (BeaconState preset fork) := do
-  -- Before Heze the block holds no deposit.
-  (if before : fork < .hegota then
-      ensure ((body.deposits before).data.size = 0)
-        (.wrongDepositCount (body.deposits before).data.size 0)
-    else pure ())
   -- From PQ the block holds no voluntary exit, no change of credentials and no payload vote.
   --
-  -- Their limits and their steps then have nothing to check.
+  -- Their steps then have nothing to run.
   let payloadAttestations := body.payloadVotes
-  -- Each list holds at most its limit per block, a check that EIP-7688 asks of a progressive list.
-  checkCount body.proposerSlashings.data.size preset.MAX_PROPOSER_SLASHINGS
-  checkCount body.attesterSlashings.data.size preset.MAX_ATTESTER_SLASHINGS_ELECTRA
-  checkCount body.attestations.data.size (parameters preset fork).MAX_ATTESTATIONS
-  checkCount body.exits.size preset.MAX_VOLUNTARY_EXITS
-  checkCount body.credentialChanges.size preset.MAX_BLS_TO_EXECUTION_CHANGES
-  checkCount payloadAttestations.size preset.MAX_PAYLOAD_ATTESTATIONS
   -- The proposer slashings, the attester slashings, then the attestations.
   let state ← body.proposerSlashings.data.foldlM (processProposerSlashing config checks) state
   let state ← body.attesterSlashings.data.foldlM (processAttesterSlashing config checks) state

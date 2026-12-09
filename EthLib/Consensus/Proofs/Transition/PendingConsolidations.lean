@@ -263,16 +263,16 @@ private theorem attestation {attestation : Attestation preset fork} {parentSlot 
     QueueKept state after := by
   rw [processAttestation_of_altair (show .altair ≤ fork from Nat.le_trans (by decide) electra)]
     at ok
-  obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes ok
-  have last : QueueKept raised after := by
-    rw [written]
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
+  have last : QueueKept run.raised run.result := by
+    rw [run.result_writes]
     rfl
   have flagged : ∀ (current : Bool) (participation : EpochParticipation preset fork),
       QueueKept state (setEpochParticipation state current participation) := by
     intro current participation
     unfold setEpochParticipation
     split <;> rfl
-  exact (flagged _ _).trans ((increase raisedOk).trans last)
+  exact (flagged _ _).trans ((increase run.raisedOk).trans last)
 
 private theorem withdrawals {capella : .shapella ≤ fork}
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
@@ -1873,8 +1873,8 @@ private theorem processBlock_kept (framed : KeepsFrame Held) (electra : .pectra 
   let Kept (a b : BeaconState preset fork) : Prop := Held a → Held b
   have trans {a b c : BeaconState preset fork} (one : Kept a b) (two : Kept b c) : Kept a c :=
     two ∘ one
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
-  have head : Kept state input :=
+  obtain ⟨run, rfl⟩ := processBlock_ok ok
+  have head : Kept state run.input.result :=
     OperationsInput.step_of Kept (fun _ => id) trans
       (fun _ paid => QueueKept.parentPayload_of Kept (fun _ => id) trans
         (fun queue frame validators => framed queue
@@ -1902,7 +1902,7 @@ private theorem processBlock_kept (framed : KeepsFrame Held) (electra : .pectra 
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
         rw [← rest]
         exact framed rfl (.of_data rfl) .of_data rfl)
-      started
+      (.of_run run.input)
   obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of Kept (fun _ => id) trans
       (fun deposited => framed (QueueKept.deposit electra deposited)
@@ -1915,13 +1915,12 @@ private theorem processBlock_kept (framed : KeepsFrame Held) (electra : .pectra 
       (fun changed => framed (QueueKept.bls changed)
         (registryLifecycle_processBlsToExecutionChange changed) (WithdrawalKept.bls changed)
         (frame_processBlsToExecutionChange changed).slot)
-      (fun requested h => processExecutionRequests_kept Held request framed h requested) operated
-  have tail : Kept last after := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+      (fun requested h => processExecutionRequests_kept Held request framed h requested)
+      run.operatedOk
+  have tail : Kept run.operated run.result :=
+    run.syncedStep_of Kept (fun _ => id) fun _ synced => by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
       exact framed rfl (.of_data rfl) .of_data rfl
-    · cases synced
-      exact id
   have p := foldlM_ok_invariant Held (fun _ _ _ h ok => framed (QueueKept.proposer ok)
     (registryLifecycle_processProposerSlashing ok) (WithdrawalKept.proposer ok)
     (frame_processProposerSlashing ok).slot h) (head holds) proposersOk
@@ -3065,9 +3064,10 @@ theorem appendStep_processBlock {engine : ExecutionEngine preset f}
     (delay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (ok : processBlock config checks engine s block = .ok t) :
     Frame s t ∧ RegistryLifecycle s t ∧ Appends s t := by
-  obtain ⟨input, operated, started, operatedOk, -, synced⟩ := processBlock_operationsInput ok
-  have head : AppendStep s input :=
-    started.step_of AppendStep AppendStep.refl (fun one two => one.trans two)
+  obtain ⟨run, rfl⟩ := processBlock_ok ok
+  have head : AppendStep s run.input.result :=
+    (OperationsInput.of_run run.input).step_of AppendStep AppendStep.refl
+      (fun one two => one.trans two)
       (fun _ paid => QueueKept.parentPayload_of AppendStep AppendStep.refl
         (fun one two => one.trans two)
         (fun queue frame validators =>
@@ -3091,14 +3091,12 @@ theorem appendStep_processBlock {engine : ExecutionEngine preset f}
         exact AppendStep.of_data (frame_processEth1Data voted).toFrame (by rw [← rest])
           (fun _ => by unfold SamePendingQueue; rw [← rest]))
   -- From Altair to Heze the sync aggregate comes last, and at the other forks nothing.
-  have sync : AppendStep operated t := by
-    split at synced
-    · have frame := (frame_processSyncAggregate synced).toFrame
+  have sync : AppendStep run.operated run.result :=
+    run.syncedStep_of AppendStep AppendStep.refl fun _ synced => by
+      have frame := (frame_processSyncAggregate synced).toFrame
       obtain ⟨balances, rfl⟩ := processSyncAggregate_eq synced
       exact AppendStep.of_data frame rfl fun _ => rfl
-    · cases synced
-      exact AppendStep.refl _
-  exact head.trans <| (appendStep_processOperations delay operatedOk).trans sync
+  exact head.trans <| (appendStep_processOperations delay run.operatedOk).trans sync
 
 /-- A block keeps the frame and the lifecycle, and its queue only grows, at every fork. -/
 theorem riseStep_processBlock {engine : ExecutionEngine preset f}

@@ -238,14 +238,14 @@ private theorem same_attestation {s t : BeaconState preset fork}
     t.slashings = s.slashings := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at ok
-    obtain ⟨updated, _, _, _, raisedOk, written⟩ := processAttestationAltair_writes ok
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
     have flagged : (setEpochParticipation s
-        (attestation.data.target.epoch == getCurrentEpoch s) updated).slashings =
+        (attestation.data.target.epoch == getCurrentEpoch s) run.updated).slashings =
           s.slashings := by
       unfold setEpochParticipation
       split <;> rfl
-    have raised := (same_increase raisedOk).trans flagged
-    rw [written]
+    have raised := (same_increase run.raisedOk).trans flagged
+    rw [run.result_writes]
     exact raised
   · obtain ⟨_, _, _, _, _, recorded, _⟩ := processAttestation_records (Nat.lt_of_not_le altair) ok
     have kept := recordPendingAttestation_ok recorded
@@ -517,8 +517,8 @@ private theorem processBlock_slashings {engine : ExecutionEngine preset fork}
       block.body.attesterSlashings.data.toList.foldlM (processAttesterSlashing config checks)
         proposersDone = .ok slashingsDone ∧
       Kept slashingsDone after := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  have head := Kept.operationsInput started
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  have head := Kept.operationsInput (.of_run run.input)
   obtain ⟨_, slashingsDone, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of Kept Kept.refl Kept.trans
       (fun deposited => ⟨same_deposit deposited, effectiveKept_processDeposit deposited,
@@ -526,22 +526,19 @@ private theorem processBlock_slashings {engine : ExecutionEngine preset fork}
       (fun exited => ⟨slashings_initiateValidatorExit (processVoluntaryExit_initiates exited),
         effectiveKept_voluntaryExit exited, (frame_processVoluntaryExit exited).toFrame⟩)
       (fun changed => by
-        obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok changed
-        have set := run.nextOk
+        obtain ⟨changeRun, rfl⟩ := processBlsToExecutionChange_ok changed
+        have set := changeRun.nextOk
         exact ⟨same_setValidator set, effectiveKept_blsChange changed,
           (frame_processBlsToExecutionChange changed).toFrame⟩)
-      (fun requested => Kept.executionRequests requested) operated
-  have tail : Kept last after := by
-    split at synced
-    · have frame := (frame_processSyncAggregate synced).toFrame
-      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-      exact ⟨rfl, effectiveKept_data rfl, frame⟩
-    · cases synced
-      exact Kept.refl _
+      (fun requested => Kept.executionRequests requested) run.operatedOk
+  have tail : Kept run.operated run.result := run.syncedStep_of Kept Kept.refl fun _ synced => by
+    have frame := (frame_processSyncAggregate synced).toFrame
+    obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+    exact ⟨rfl, effectiveKept_data rfl, frame⟩
   have later := (Kept.foldlM (fun _ _ _ ok => ⟨same_attestation ok,
       effectiveKept_data (congrArg (·.data) (processAttestation_registry ok).1),
       frame_processAttestation ok⟩) attestedOk).trans (rest.trans tail)
-  exact ⟨input, _, slashingsDone, head.1, head.2, proposersOk, slashingsOk, later⟩
+  exact ⟨_, _, slashingsDone, head.1, head.2, proposersOk, slashingsOk, later⟩
 
 /-- A block does not raise the slashed balances plus the effective balances not yet slashed.
 

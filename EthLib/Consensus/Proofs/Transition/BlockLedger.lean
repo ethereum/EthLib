@@ -719,7 +719,8 @@ private theorem applyExpectedWithdrawals_validators {capella : .shapella ≤ for
     t.validators = s.validators := by
   unfold applyExpectedWithdrawals at computed
   simp only [bind_ok_iff] at computed
-  obtain ⟨applied, appliedOk, indexed, indexedOk, finished, sweptOk, last⟩ := computed
+  obtain ⟨applied, appliedOk, indexed, indexedOk, recorded, recordedOk, finished, sweptOk,
+    last⟩ := computed
   have one : applied.validators = s.validators := by
     unfold applyWithdrawals at appliedOk
     rw [← Array.foldlM_toList] at appliedOk
@@ -750,18 +751,12 @@ private theorem applyExpectedWithdrawals_validators {capella : .shapella ≤ for
     · cases ok
       rfl
   have three := swept _ sweptOk
+  have recordedSame : recorded.validators = indexed.validators := by
+    rcases recordExpectedWithdrawals_ok recordedOk with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;> rfl
   have queued : (if electra : .pectra ≤ fork then
-      updatePendingPartialWithdrawals (if gloas : .glamsterdam ≤ fork then
-        updateBuilderPendingWithdrawals
-          (updatePayloadExpectedWithdrawals indexed gloas expected.withdrawals) gloas
-          expected.processedBuilderWithdrawalsCount
-      else indexed) electra expected.processedPartialWithdrawalsCount
-    else if gloas : .glamsterdam ≤ fork then
-        updateBuilderPendingWithdrawals
-          (updatePayloadExpectedWithdrawals indexed gloas expected.withdrawals) gloas
-          expected.processedBuilderWithdrawalsCount
-      else indexed).validators = indexed.validators := by
-    split <;> split <;> rfl
+      updatePendingPartialWithdrawals recorded electra expected.processedPartialWithdrawalsCount
+    else recorded).validators = indexed.validators := by
+    split <;> exact recordedSame
   have four : t.validators = finished.validators := by
     unfold updateNextWithdrawalValidatorIndex at last
     simp only [bind_ok_iff] at last
@@ -1548,7 +1543,7 @@ theorem ledger_processExecutionRequests {body : BeaconBlockBody preset fork}
   simp only [processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at computed
   obtain ⟨deposited, deposits, withdrawn, withdrawals, consolidations⟩ := computed
   obtain ⟨conv, ledger, card⟩ := ledger_requests deposits withdrawals consolidations
-  have bound := (body.executionRequests electra).consolidations.bound electra.2
+  have bound := (body.executionRequests electra).consolidations.size_le electra.2
   refine ⟨conv, ledger, ?_⟩
   simp only [Array.length_toList] at card
   omega
@@ -1566,7 +1561,7 @@ theorem ledger_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     (computed : processParentExecutionPayload config checks s gloas body = .ok t) :
     ∃ conv : Finset ValidatorIndex, Ledger s t ∅ conv 0 0 0 ∧
       conv.card ≤ preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat := by
-  have bound := (processParentExecutionPayload_counts computed).2.1
+  have bound := (body.parentExecutionRequests gloas).consolidations.size_le_limit
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
     ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
       validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
@@ -1920,16 +1915,16 @@ theorem indexKept_processAttestation {attestation : Attestation preset fork}
     IndexKept s t := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at computed
-    obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes computed
-    have last : IndexKept raised t := by
-      rw [written]
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+    have last : IndexKept run.raised run.result := by
+      rw [run.result_writes]
       rfl
     have flags : ∀ (current : Bool) (participation : EpochParticipation preset fork),
         IndexKept s (setEpochParticipation s current participation) := by
       intro current participation
       unfold setEpochParticipation
       split <;> rfl
-    exact (flags _ _).trans ((indexKept_increaseBalance raisedOk).trans last)
+    exact (flags _ _).trans ((indexKept_increaseBalance run.raisedOk).trans last)
   obtain ⟨_, _, _, _, _, recorded, _⟩ :=
     processAttestation_records (Nat.lt_of_not_le altair) computed
   have kept := recordPendingAttestation_ok recorded

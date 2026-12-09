@@ -210,17 +210,17 @@ theorem Valid.applyTransaction_at {v : ChainView} {checkSeal : Bool}
         index before tx = .ok next := by
   obtain ⟨-, result, hrun, -⟩ := hv.follows i hi
   obtain ⟨hashes, hrec, happly, -⟩ := Blocks.runBody_eq_ok.mp hrun
-  obtain ⟨state, body, txs, -, -, hdao, hstart, htxs, -⟩ := Blocks.applyBody_eq_ok happly
+  obtain ⟨run, -⟩ := Blocks.applyBody_steps happly
   have hlt : index < v.canonical[i + 1].block.transactions.length :=
     (List.getElem?_eq_some_iff.mp htx).1
   obtain ⟨-, hsteps⟩ := Blocks.applyTransactions_steps (fun _ _ => True) (fun _ => trivial)
-    (fun _ _ => trivial) (fun _ => trivial) htxs
+    (fun _ _ => trivial) (fun _ => trivial) run.txsOk
   obtain ⟨before, next, hbefore, hnext, -⟩ := hsteps index hlt
   have hget : v.canonical[i + 1].block.transactions[index] = tx :=
     Option.some.inj ((List.getElem?_eq_getElem hlt).symm.trans htx)
   rw [hget] at hnext
-  exact ⟨hashes, state, body, before, next, hrec, hdao, hstart, hbefore,
-    (Blocks.applyBodyTransaction_regular hnext regular).2⟩
+  exact ⟨hashes, run.transferred, run.started, before, next, hrec, run.transferredOk,
+    run.startedOk, hbefore, (Blocks.applyBodyTransaction_regular hnext regular).2⟩
 
 /-- In a valid view, the run of a canonical block after the lowest checked each transaction.
 
@@ -251,10 +251,10 @@ theorem Valid.transactionInfo_inclusion {v : ChainView} {checkSeal : Bool}
   obtain ⟨hashes, state, body, before, next, hrec, hdao, hstart, hbefore, hnext⟩ :=
     hv.applyTransaction_at hi htx (.inr (Transactions.recoverSender_not_frame hs))
   obtain ⟨inc, -, hinc, -⟩ := Blocks.applyTransaction_eq_ok hnext
-  obtain ⟨hsender, -, -, -, -, -, -, hprice, -⟩ := checkInclusion_ok hinc
-  refine ⟨hashes, state, body, before, inc, hrec, hdao, hstart, hbefore, hinc, ?_, ?_⟩
-  · exact Except.ok.inj (hs.symm.trans hsender)
-  · simp only [hprice, BlockRecord.baseFee_eq_baseFeeOf _ v.config hashes
+  obtain ⟨run, rfl⟩ := checkInclusion_steps hinc
+  refine ⟨hashes, state, body, before, _, hrec, hdao, hstart, hbefore, hinc, ?_, ?_⟩
+  · exact Except.ok.inj (hs.symm.trans run.senderOk)
+  · simp only [BlockRecord.baseFee_eq_baseFeeOf _ v.config hashes
       (v.chainAt i (by omega)).parentFork none v.verifiers]
 
 end EthLib.Execution.Rpc.ChainView

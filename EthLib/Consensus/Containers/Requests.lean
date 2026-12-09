@@ -16,7 +16,9 @@ From Electra: the requests that an execution block passes to the beacon chain, a
 
 [EIP-7251] adds consolidations, and queues deposits and partial withdrawals by their balance.
 
-From Gloas the request lists have no limit in their type, as [EIP-7688] specifies.
+From Gloas the request lists are progressive, as [EIP-7688] specifies.
+
+Each keeps its limit, except the deposit requests, which have none.
 
 Gloas also adds the deposit and exit requests of builders, as [EIP-8282] specifies.
 
@@ -202,30 +204,38 @@ instance : SszType BuilderPQRegistration :=
   .container ["builder_pubkey", "pq_data"] (fun r => (r.builderPubkey, r.pqData))
     (fun (builderPubkey, pqData) => ⟨builderPubkey, pqData⟩)
 
-/-- From Heze: the validator PQ registration requests of one execution payload, with no limit. -/
-abbrev ValidatorPQRegistrationRequests := ProgressiveList ValidatorPQRegistrationRequest
+/-- From Heze: the validator PQ registration requests of one execution payload, with a limit. -/
+abbrev ValidatorPQRegistrationRequests (preset : Preset) :=
+  LimitedProgressiveList ValidatorPQRegistrationRequest
+    preset.MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat
 
 /-- From Heze: the PQ data of validators, at most one entry for each, with no limit. -/
 abbrev ValidatorPQRegistrations := ProgressiveList ValidatorPQRegistration
 
-/-- From Heze: the builder PQ registration requests of one execution payload, with no limit. -/
-abbrev BuilderPQRegistrationRequests := ProgressiveList BuilderPQRegistrationRequest
+/-- From Heze: the builder PQ registration requests of one execution payload, with a limit. -/
+abbrev BuilderPQRegistrationRequests (preset : Preset) :=
+  LimitedProgressiveList BuilderPQRegistrationRequest
+    preset.MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat
 
 /-- From Heze: the PQ data of builders, at most one entry for each, with no limit. -/
 abbrev BuilderPQRegistrations := ProgressiveList BuilderPQRegistration
 
-/-- The deposit requests of one execution block. -/
+/-- The deposit requests of one execution block.
+
+From Gloas their count has no limit in its type. -/
 abbrev DepositRequests (preset : Preset) (fork : Fork) :=
-  ForkList .glamsterdam fork DepositRequest preset.MAX_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat
+  ForkList .glamsterdam fork DepositRequest preset.MAX_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat none
 
 /-- The withdrawal requests of one execution block. -/
 abbrev WithdrawalRequests (preset : Preset) (fork : Fork) :=
   ForkList .glamsterdam fork WithdrawalRequest preset.MAX_WITHDRAWAL_REQUESTS_PER_PAYLOAD.toNat
+    (some preset.MAX_WITHDRAWAL_REQUESTS_PER_PAYLOAD.toNat)
 
 /-- The consolidation requests of one execution block. -/
 abbrev ConsolidationRequests (preset : Preset) (fork : Fork) :=
   ForkList .glamsterdam fork ConsolidationRequest
     preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat
+    (some preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat)
 
 /-- The requests of one execution block, one list for each type. -/
 structure ExecutionRequests (preset : Preset) (fork : Fork) where
@@ -236,34 +246,34 @@ structure ExecutionRequests (preset : Preset) (fork : Fork) where
   /-- The consolidation requests. -/
   consolidations : ConsolidationRequests preset fork
   /-- From Gloas: the deposit requests of builders. -/
-  builderDeposits : Since .glamsterdam fork BuilderDepositRequests
+  builderDeposits : Since .glamsterdam fork (BuilderDepositRequests preset)
   /-- From Gloas: the exit requests of builders. -/
-  builderExits : Since .glamsterdam fork BuilderExitRequests
+  builderExits : Since .glamsterdam fork (BuilderExitRequests preset)
   /-- From Heze: the PQ registration requests of validators. -/
-  validatorPqRegistrations : Since .hegota fork ValidatorPQRegistrationRequests
+  validatorPqRegistrations : Since .hegota fork (ValidatorPQRegistrationRequests preset)
   /-- From Heze: the PQ registration requests of builders. -/
-  builderPqRegistrations : Since .hegota fork BuilderPQRegistrationRequests
+  builderPqRegistrations : Since .hegota fork (BuilderPQRegistrationRequests preset)
   /-- From PQ: the preregistration requests of validators. -/
-  validatorPreregistrations : Since .pq fork ValidatorPreregistrationRequests
+  validatorPreregistrations : Since .pq fork (ValidatorPreregistrationRequests preset)
   /-- From PQ: the preregistration requests of builders. -/
-  builderPreregistrations : Since .pq fork BuilderPreregistrationRequests
+  builderPreregistrations : Since .pq fork (BuilderPreregistrationRequests preset)
   /-- From PQ: the voluntary exit requests of validators. -/
-  voluntaryExits : Since .pq fork VoluntaryExitRequests
+  voluntaryExits : Since .pq fork (VoluntaryExitRequests preset)
 
 namespace ExecutionRequests
 
 /-- The requests with every list empty. -/
 def empty (preset : Preset) (fork : Fork) : ExecutionRequests preset fork where
-  deposits := ⟨#[], fun _ => Nat.zero_le _⟩
-  withdrawals := ⟨#[], fun _ => Nat.zero_le _⟩
-  consolidations := ⟨#[], fun _ => Nat.zero_le _⟩
-  builderDeposits := fun _ => ⟨#[]⟩
-  builderExits := fun _ => ⟨#[]⟩
-  validatorPqRegistrations := fun _ => ⟨#[]⟩
-  builderPqRegistrations := fun _ => ⟨#[]⟩
-  validatorPreregistrations := fun _ => ⟨#[]⟩
-  builderPreregistrations := fun _ => ⟨#[]⟩
-  voluntaryExits := fun _ => ⟨#[]⟩
+  deposits := ⟨#[], withinBound_zero _⟩
+  withdrawals := ⟨#[], withinBound_zero _⟩
+  consolidations := ⟨#[], withinBound_zero _⟩
+  builderDeposits := fun _ => ⟨#[], Nat.zero_le _⟩
+  builderExits := fun _ => ⟨#[], Nat.zero_le _⟩
+  validatorPqRegistrations := fun _ => ⟨#[], Nat.zero_le _⟩
+  builderPqRegistrations := fun _ => ⟨#[], Nat.zero_le _⟩
+  validatorPreregistrations := fun _ => ⟨#[], Nat.zero_le _⟩
+  builderPreregistrations := fun _ => ⟨#[], Nat.zero_le _⟩
+  voluntaryExits := fun _ => ⟨#[], Nat.zero_le _⟩
 
 /-- The names of the fields of the requests at a fork, in their order. -/
 def names (fork : Fork) : List String :=

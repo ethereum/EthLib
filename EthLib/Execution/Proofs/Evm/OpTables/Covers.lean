@@ -520,13 +520,10 @@ theorem le_gasLeft_of_payCall {kind : CallKind} {call : CallOperands}
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork StateGasMeter}
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     extraGas ≤ GasMeter.gasLeft evm.gas := by
-  rw [payCall_eq] at h
-  split at h
-  · obtain ⟨_, h1, -⟩ := Base.bind_ok_iff.mp h
-    have := le_gasLeft_of_chargeGas charge_le_gasLeft_stateGas h1
+  rcases payCall_steps h with ⟨-, _, _, h1, -⟩ | ⟨-, h1, -⟩
+  · have := le_gasLeft_of_chargeGas charge_le_gasLeft_stateGas h1
     omega
-  · obtain ⟨_, h1, -⟩ := Base.bind_ok_iff.mp h
-    have := le_gasLeft_of_chargeGas charge_le_gasLeft_stateGas h1
+  · have := le_gasLeft_of_chargeGas charge_le_gasLeft_stateGas h1
     unfold messageCallGas messageCallGasUsing at this
     dsimp only at this
     omega
@@ -571,15 +568,7 @@ theorem callStep_covers {kind : CallKind} {evm : Evm fork StateGasMeter}
 theorem createStep_covers {create2 : Bool} {evm : Evm fork StateGasMeter}
     {result : StepResult fork StateGasMeter} (h : createStep create2 evm = .ok result) :
     createBaseCost fork ≤ GasMeter.gasLeft evm.gas := by
-  unfold createStep createStepUsing at h
-  by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
-  · simp [hs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
-  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h5, -⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, h1, h2, h3, h4, h5, -⟩ := createStepUsing_steps h
   have := pops_coversMemory ((gas_popSalt h4).trans ((gas_popWord h3).trans
     ((gas_popWord h2).trans (gas_popWord h1)))) h5
   omega

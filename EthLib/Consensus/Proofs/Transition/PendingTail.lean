@@ -261,7 +261,7 @@ private theorem pendingTail_processRegistryUpdates {config : Config}
     intro index member
     obtain ⟨position, validator, equal, found, eligible⟩ := mem_activationQueue member
     have inside := (Array.getElem?_eq_some_iff.mp found).1
-    have small := updated.validators.bound
+    have small := updated.validators.size_le
       (Nat.lt_trans (Nat.lt_of_not_le electra) (by decide : Fork.pectra < .glamsterdam))
     have exactIndex : index.toNat = position := by
       rw [← equal, Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' (by
@@ -517,9 +517,10 @@ private theorem pendingTail_processBlock {config : Config} {checks : SignatureCh
     (run : processBlock config checks engine source block = .ok after)
     (finite : boundary < FAR_FUTURE_EPOCH) (tail : PendingTail count boundary source) :
     PendingTail count boundary after := by
-  obtain ⟨input, operated, started, operations, _, synced⟩ := processBlock_operationsInput run
-  have inputTail : PendingTail count boundary input :=
-    started.step_of (fun s t => PendingTail count boundary s → PendingTail count boundary t)
+  obtain ⟨blockRun, rfl⟩ := processBlock_ok run
+  have inputTail : PendingTail count boundary blockRun.input.result :=
+    (OperationsInput.of_run blockRun.input).step_of
+      (fun s t => PendingTail count boundary s → PendingTail count boundary t)
       (fun _ tail => tail) (fun one two tail => two (one tail))
       (fun _ ok => processParentExecutionPayload_step_of
         (fun s t => PendingTail count boundary s → PendingTail count boundary t)
@@ -540,13 +541,13 @@ private theorem pendingTail_processBlock {config : Config} {checks : SignatureCh
       (fun _ voted tail => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
         exact pendingTail_of_validators (by rw [← rest]) tail) tail
-  have same : after.validators = operated.validators := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-      rfl
-    · cases synced; rfl
+  have same : blockRun.result.validators = blockRun.operated.validators :=
+    blockRun.syncedStep_of (fun a b => b.validators = a.validators) (fun _ => rfl)
+      fun _ synced => by
+        obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+        rfl
   exact pendingTail_of_validators (congrArg (·.data) same)
-    (pendingTail_processOperations operations finite inputTail)
+    (pendingTail_processOperations blockRun.operatedOk finite inputTail)
 
 /-- Every non-registry stage preserves the pending tail, including intervening epoch stages. -/
 private theorem pendingTail_epochStage {config : Config} {checks : SignatureChecks}

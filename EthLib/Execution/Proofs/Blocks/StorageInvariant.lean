@@ -260,27 +260,28 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
       P b → systemCall env b target data = .ok out →
         SystemCallApart code env b target data → GoodAt address code Inv out.state :=
     fun hb hout hapart => goodAt_systemCall hyp indicators frames framesState hout hapart hb
-  obtain ⟨state, body, txs, withdrawn, requested, hState, hBody, hTxs, hW, hNotW, hRequests,
-    hRewards, -⟩ := applyBody_eq_ok h
+  obtain ⟨run, rfl⟩ := applyBody_steps h
   obtain ⟨bumped, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ :=
-    startSystemCalls_eq_ok hBody
-  obtain ⟨hBeacon, hHistory, hRest⟩ := apart state hState bumped hBump
-  obtain ⟨hTxApart, hFrameApart, hRequestApart⟩ := hRest body hBody
+    startSystemCalls_eq_ok run.startedOk
+  obtain ⟨hBeacon, hHistory, hRest⟩ := apart run.transferred run.transferredOk bumped hBump
+  obtain ⟨hTxApart, hFrameApart, hRequestApart⟩ := hRest run.started run.startedOk
   -- The DAO transfer.
-  have h₀ : P state := by
+  have h₀ : P run.transferred := by
+    have hState := run.transferredOk
     unfold daoTransfer at hState
     split at hState
     · exact goodAt_onBlock (fun _ _ => keepsAt_applyDaoFork hyp) hState good
-    · cases hState
+    · -- With no transfer the block state is the one at the start.
+      rw [← (Except.ok.inj hState : start = run.transferred)]
       exact good
   -- The system calls at the start.
-  have h₁ : P body.block := by
+  have h₁ : P run.started.block := by
     -- The nonces of EIP-8253 keep every code hash and every storage.
     have hbumped : P bumped.block := by
       rcases bumpBody_eq_ok hBump with rfl | ⟨tx, htx, hJoin⟩
       · exact h₀
       · exact goodAt_join (h₀.of_keepsAt (bumpNonces_induction
-          (P := KeepsAt address code (.ofBlock state)) (KeepsAt.refl _)
+          (P := KeepsAt address code (.ofBlock run.transferred)) (KeepsAt.refl _)
           (fun _ _ _ hp hm => hp.trans (keepsAt_modifyState hyp (fun _ _ hf => by cases hf; rfl)
             hm)) htx)) hJoin
     have hmid : P mid.block := by
@@ -295,7 +296,8 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
     · rw [hNoSecond hPectra]
       exact hmid
   -- The transactions.
-  have h₂ : P txs.body.block := by
+  have h₂ : P run.txs.body.block := by
+    have hTxs := run.txsOk
     rw [applyTransactions_unfold] at hTxs
     refine foldlM_ok_invariant_of_visits (fun before : BodyOutput fork => P before.body.block)
       (fun before item after visits hb hstep => ?_) h₁ hTxs
@@ -331,27 +333,28 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
         (hb.of_keepsAt (KeepsAt.of_sameWrites hw hp)) fresh
         (by rw [Transactions.checkFrameInclusion_pendingCode hi]; rfl) ho) hJoin
   -- The withdrawals.
-  have h₃ : P withdrawn.block := by
+  have h₃ : P run.withdrawn.block := by
     by_cases hShapella : .shapella ≤ fork
-    · obtain ⟨tx, hTx, hJoin⟩ := hW hShapella
+    · obtain ⟨tx, hTx, hJoin⟩ := run.withdrawnOk hShapella
       exact goodAt_join (h₂.of_keepsAt (keepsAt_foldlM_createEther hyp _ _ hTx)) hJoin
-    · rw [hNotW hShapella]
+    · rw [run.withdrawnBefore hShapella]
       exact h₂
   -- The requests.
-  have h₄ : P requested.block := by
-    obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok hRequests
+  have h₄ : P run.requested.block := by
+    obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok run.requestedOk
     by_cases hp : .pectra ≤ fork
     · obtain ⟨_, read, -, hRead, hResult⟩ := hPectra hp
-      obtain ⟨rfl, -⟩ := Prod.mk.inj hResult
+      rw [(Prod.mk.inj hResult).1]
       refine foldlM_ok_invariant_of_visits (fun s : BodyState × List ByteArray => P s.1.block)
         (fun s contract s' visits hs hstep => ?_) h₃ hRead
       obtain ⟨out, hOut, hJoin, -⟩ := readRequest_eq_ok hstep
       exact goodAt_join (call hs (checkedSystemCall_ok hOut).2.1
-        (hRequestApart txs withdrawn hTxs hW hNotW hp s contract visits)) hJoin
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj (hNoPectra hp)
+        (hRequestApart run.txs run.withdrawn run.txsOk run.withdrawnOk run.withdrawnBefore hp s
+          contract visits)) hJoin
+    · rw [(Prod.mk.inj (hNoPectra hp)).1]
       exact h₃
   -- The rewards.
-  exact goodAt_onBlock (fun _ _ => keepsAt_payRewards hyp) hRewards h₄
+  exact goodAt_onBlock (fun _ _ => keepsAt_payRewards hyp) run.rewardedOk h₄
 
 /-- From Cancun, a block that passes its transition keeps the invariant and the account.
 
@@ -381,7 +384,12 @@ theorem goodAt_stateTransition {chain : BlockChain} {block : Block fork Transact
     (apart : BlockApart code chain block)
     (good : GoodAt address code Inv (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     GoodAt address code Inv (.ofBlock ⟨post, ∅, ∅, ∅, ∅⟩) := by
-  obtain ⟨-, -, hashes, output, _, hhashes, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
+  obtain ⟨run, rfl⟩ := stateTransition_steps h
+  obtain ⟨hashes, hhashes, hbody, -⟩ := runBody_eq_ok.mp run.bodyOk
+  -- The state after the block is the state that the output of its body gives.
+  dsimp only [StateTransitionRun.result, BodyResult.post]
+  -- Name the output of the body, as the rest of the proof reads it.
+  generalize run.body.output = output at hbody ⊢
   obtain ⟨⟨hhash, hcode⟩, hinv⟩ :=
     goodAt_applyBody hyp hfork frames framesState indicators framesFrame nonceSafe hbody
       (apart hashes hhashes) good

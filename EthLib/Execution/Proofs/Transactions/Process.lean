@@ -195,8 +195,15 @@ theorem prepareFirstFrame_of_applyAuthorizations {target : Address} {c : ByteArr
     split
     · exact hdelegate (‹_ ∧ _›).1
     · rfl
-  simp only [prepareFirstFrame, htarget, hdone, hvalue, bind, Except.bind, pure, Except.pure,
-    Except.mapError, ne_eq, not_true_eq_false, false_and, and_false, ↓reduceIte, hcode', hnone]
+  -- A call that moves no ether keeps the state of `done`, pays no state gas and names no delegate.
+  --
+  -- With no delegate, the meter and the code of the recipient stand in for those of a delegate.
+  exact prepareFirstFrame_call_eq_result
+    { targetOk := htarget, done, doneOk := hdone, read := done.state, readOk := by simp [hvalue],
+      meter := GasMeter.commit done.meter, meterOk := by simp [hvalue], code := c,
+      codeOk := hcode', delegate := none, delegateOk := hnone,
+      charged := GasMeter.commit done.meter, chargedOk := nofun, delegateCode := c,
+      delegateCodeOk := nofun }
 
 omit [LawfulGasMeter Meter] in
 /-- When the authorizations of a call fail, its first frame fails with the same error and state. -/
@@ -315,23 +322,25 @@ theorem meter_prepareFirstFrame (commit : ∀ meter : Meter, Q meter (GasMeter.c
     · rw [hmeter]
       exact refl _
   | some target =>
-    obtain ⟨done, hdone, _, meter, _, -, hmeter, -, hframe⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
     -- The authorizations charge the meter, which is then committed.
-    have hdone := trans (meter_applyAuthorizations refl trans charge chargeState hdone) (commit _)
+    have hdone :=
+      trans (meter_applyAuthorizations refl trans charge chargeState run.doneOk) (commit _)
     -- A call that moves ether can pay the state gas of a new account.
-    have hcharged : Q (GasMeter.start message.gas message.reservoir) meter := by
+    have hcharged : Q (GasMeter.start message.gas message.reservoir) run.meter := by
+      have hmeter := run.meterOk
       split at hmeter
       · exact trans hdone (chargeState hmeter)
       · rw [hmeter]
         exact hdone
-    rcases hframe with ⟨-, rfl⟩ | ⟨_, meter', _, -, hmeter', -, rfl⟩
-    · exact hcharged
+    -- The frame starts with that meter, or with the meter after the access to a delegate.
+    refine run.result_of (fun _ => hcharged) fun delegate named _ => ?_
     -- The access to a delegate can be charged.
-    · split at hmeter'
-      · exact trans hcharged (charge hmeter')
-      · rw [hmeter']
-        exact hcharged
+    have hmeter' := run.chargedOk delegate named
+    split at hmeter'
+    · exact trans hcharged (charge hmeter')
+    · rw [hmeter']
+      exact hcharged
 
 omit [LawfulGasMeter Meter] refl trans charge chargeState in
 /-- The message of the first frame holds exactly the gas that its meter holds. -/
@@ -345,8 +354,9 @@ theorem gas_prepareFirstFrame {chainId : Nat} {message : Message fork}
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     rfl
   | some _ =>
-    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h <;> rfl
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    -- With or without a delegate, the message of the frame holds the gas of its meter.
+    exact run.result_of (fun _ => rfl) fun _ _ _ => rfl
 
 omit [LawfulGasMeter Meter] refl trans charge chargeState in
 /-- The state of the first frame has read the address that the message runs at.
@@ -366,8 +376,9 @@ theorem currentRead_prepareFirstFrame {chainId : Nat} {message : Message fork}
     exact Std.ExtTreeSet.mem_insert_self
   | some target =>
     obtain rfl := recipient target htarget
-    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h <;>
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    -- With or without a delegate, the frame starts from a state that has read the recipient.
+    refine run.result_of (fun _ => ?_) fun _ _ _ => ?_ <;>
     simp [FirstFrame.ofMeter, State.TransactionState.recordAccountRead, Std.ExtTreeSet.mem_insert]
 
 end Meter

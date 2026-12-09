@@ -117,17 +117,16 @@ theorem funded_prepareFirstFrame {chainId : Nat} {message : Message fork}
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     exact Funded.of_balance funded rfl rfl rfl (read _ _ _)
   | some target =>
-    obtain ⟨done, hdone, read0, _, _, hread, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
-    have hauth := balance_foldlM_applyAuthorization message.caller hdone
-    have base : (read0.getAccount message.caller).balance =
-        (state.getAccount message.caller).balance := by
-      rw [hread]
-      split
-      · exact (read _ _ _).trans hauth
-      · exact hauth
-    rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩
-    · exact Funded.of_balance funded rfl rfl rfl ((read _ _ _).trans base)
-    · exact Funded.of_balance funded rfl rfl rfl ((read _ _ _).trans ((read _ _ _).trans base))
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    have hauth := balance_foldlM_applyAuthorization message.caller run.doneOk
+    -- The read of the recipient, if the call makes one, keeps the balance of the caller.
+    have base : (run.read.getAccount message.caller).balance =
+        (state.getAccount message.caller).balance :=
+      run.read_of ((read _ _ _).trans hauth) hauth
+    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
+    exact run.result_of (fun _ => Funded.of_balance funded rfl rfl rfl ((read _ _ _).trans base))
+      fun _ _ _ =>
+        Funded.of_balance funded rfl rfl rfl ((read _ _ _).trans ((read _ _ _).trans base))
 
 /-- A message whose caller holds its value never fails for a balance below an amount. -/
 theorem processMessageCall_ne_insufficientBalance [LawfulGasMeter Meter]
@@ -227,9 +226,10 @@ theorem processTransaction_ne_insufficientBalance {fork : Fork} {env : BlockEnvi
     processTransaction env block included tx ≠ .error (.state (.insufficientBalance address)) := by
   -- The checks ask the sender to hold its most costly fee and its value.
   have funds := checkInclusion_no_overdraw checked
-  obtain ⟨-, -, -, hBlob, -, -, -, hPrice, -⟩ := checkInclusion_ok checked
-  -- The fee it pays is at most that: the price per gas and per blob gas are at most their maxima.
-  rw [hPrice, hBlob] at funds
+  -- The check returns the result of a run, so the fee is at the effective gas price.
+  --
+  -- Its blob gas is that of the transaction.
+  obtain ⟨run, rfl⟩ := checkInclusion_steps checked
   rw [processTransaction_unfold]
   split
   · exact runTransaction_ne_insufficientBalance funds address

@@ -41,17 +41,22 @@ variable {preset : Preset} {fork : Fork}
 
 /-- The SSZ types of the fields that exist at a fork, in their order.
 
-Before Gloas the lists have the limits of the preset, and from Gloas they are progressive. -/
+Before Gloas the lists have the limits of the preset, and from Gloas they are progressive.
+
+From Gloas the transactions and the withdrawals keep their limits, and a transaction has none. -/
 def fieldDescs (preset : Preset) (fork : Fork) : List Desc :=
   [desc Hash32, desc ExecutionAddress, desc Bytes32, desc Bytes32,
     desc (Vector UInt8 preset.BYTES_PER_LOGS_BLOOM.toNat), desc Bytes32, desc UInt64,
     desc UInt64, desc UInt64, desc UInt64, desc (SszList UInt8 preset.MAX_EXTRA_DATA_BYTES.toNat),
     desc U256, desc Hash32,
-    if .glamsterdam ≤ fork then desc (ProgressiveList (ProgressiveList UInt8))
+    if .glamsterdam ≤ fork then
+      desc (LimitedProgressiveList (ProgressiveList UInt8)
+        preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat)
     else desc (SszList (SszList UInt8 preset.MAX_BYTES_PER_TRANSACTION.toNat)
       preset.MAX_TRANSACTIONS_PER_PAYLOAD.toNat)] ++
   (if .shapella ≤ fork then
-    [if .glamsterdam ≤ fork then desc (ProgressiveList Withdrawal)
+    [if .glamsterdam ≤ fork then
+        desc (LimitedProgressiveList Withdrawal preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
       else desc (SszList Withdrawal preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)]
     else []) ++
   (if .dencun ≤ fork then [desc UInt64, desc UInt64] else []) ++
@@ -70,9 +75,7 @@ def fieldValues (payload : ExecutionPayload preset fork) : List Value :=
   (if present : .glamsterdam ≤ fork then
     [toValue (payload.blockAccessList present), toValue (payload.slotNumber present)] else [])
 
-/-- The SSZ type of a payload at a fork: the container of its fields, progressive from Gloas.
-
-From Gloas its lists have no limit. -/
+/-- The SSZ type of a payload at a fork: the container of its fields, progressive from Gloas. -/
 def fieldsDesc (preset : Preset) (fork : Fork) : Desc :=
   if .glamsterdam ≤ fork then
     .progressiveContainer activeFields (names fork) (fieldDescs preset fork)

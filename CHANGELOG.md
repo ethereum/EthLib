@@ -242,6 +242,58 @@ Not yet released.
   `typedBytes_injective` (new, `Execution/Proofs/Transactions/Envelope.lean`) shows that the type byte, then a payload, determines the payload.
   No rule of validity is needed, since the witness hash binds the proofs that the signature hash elides.
 
+- In Lean, `keccak256Indifferentiable` (new, `Cryptography/Proofs/Hash/Keccak/SpongeTight.lean`) proves `Keccak256Indifferentiable`, which was a hypothesis.
+  It states that Keccak-256 over a uniform permutation is indifferentiable from a random oracle.
+  Its bound is the closed form of [Bertoni et al.](https://keccak.team/files/SpongeIndifferentiability.pdf), §4.3, equation (6).
+  `indifferentiable_spongeHash_tight` (new, `Cryptography/Proofs/Sponge/TightIndifferentiability.lean`) gives every sponge the bound `spongeTightBound`, and `spongeTightBound_keccak256_le` (new) places it below `spongeBound 1088 512` for Keccak-256.
+  `keccak256_realProb_le_spongeBound` (new) carries a random-oracle bound on Keccak-256 to the uniform permutation with the closed form.
+  The proof charges a new state only for the used capacities (`usedC`, new, `Cryptography/Proofs/Sponge/Inv.lean`) and bounds the collisions with a product potential (`capPot`, new, `Cryptography/Proofs/Sponge/Potential.lean`).
+  `sv_cap_inj`, `unrooted_ne_node`, `gEdge_snd_inj`, `node_inj`, `gEdge_fst_inj`, `lookup_all` and `lookup_swap_all` read new versions that assume no collision at a used capacity, such as `sv_cap_inj_of_not_usedCollision`.
+  `chain_eq_of_path` reads `chain_eq_of_path_of_nodup`, and `combInv_fwd_rooted` reads `combCons_fwd_rooted`.
+  `combInv_combHash` reads `combHash_spec`, and `prEvent_foldIdeal_diff_le` reads `prEvent_foldIdeal_diff_le_visRun`.
+  `prEvent_real_le_ideal`, `prEvent_ideal_le_real` and `indifferentiable_spongeHash` read their `_of_diff_le` versions, and `keccak256_indifferentiable` reads `keccak256_indifferentiable_of_spongeHash`.
+  The lemmas that they read are all new.
+  `spongeBound_eq_ofReal` is now public.
+  The statements of the existing theorems do not change.
+
+- In Lean, `Evm.payCall_steps` (new, `Execution/Evm/Call/Instructions.lean`) states which charges a successful payment of a call makes (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  From Glamsterdam, CALL charges its extra price and memory, then the state gas of a new account, then the gas of the message.
+  Any other call charges its extra price, the gas of the message and memory at once.
+  `Evm.payCall_pays` (`Execution/Evm/Call/Instructions.lean`) reads it in place of unfolding the payment.
+  `Evm.payCall_message` and `Evm.memory_payCall` (`Execution/Proofs/Evm/Call/Instructions.lean`), `Evm.staticStep_payCall` (`StaticStep.lean`), `Evm.state_payCall` (`Reads.lean`), `Evm.MeterRules.payCall_keeps` (`MeterSteps.lean`) and `Evm.payCall_gasHeld` (`LogsPaidSteps.lean`) read it in the same way.
+  `Evm.payCall_moves` (`Execution/Proofs/Evm/OpTables/Messages.lean`) and `Evm.le_gasLeft_of_payCall` (`Covers.lean`) read it too.
+  Four private proofs in `Execution/Proofs/Evm/Call/` (`ChildGas`, `NoninterferenceRun`, `Rebuild`, `SlotSurplusCalls`) read it as well.
+  Their statements are unchanged.
+
+- In Lean, `Node.newPayloadStep_with_blocks` (new, `Engine/Proofs/Node.lean`) states that a step of `engine_newPayload` changes only the known blocks of a node (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  Setting the blocks of the next node back to those of the node gives the node again.
+  `Node.newPayloadStep_config` (`Engine/Proofs/Node.lean`) and the private `newPayloadStep_forkchoice` in `Engine/Proofs/Node/ReplayRuns.lean` read it in place of their own walk of the step.
+  `Node.executeOn_with_blocks`, `Node.validateChain_with_blocks` and `Node.validateHead_with_blocks` (new, same file) state the same of a run, a validation and the validation of an update.
+  `Node.validateChain_config`, `Node.validateHead_transition`, `Node.validateHead_forkchoice`, `Node.forkchoiceUpdatedStep_builds` and `Node.forkchoiceUpdatedStep_config` read them in place of their own walk.
+  The statements of these readers do not change.
+
+- In Lean, `StateBeforeOperationsRun.parentedStepOk` (new, `Consensus/Proofs/Transition/StateTransition.lean`) gives the state after the parent payload step of a block from its run.
+  Before Gloas the step returns the input state; from Gloas it processes the parent payload.
+  `stateBeforeOperations_eq_result` and the private proofs `block_floor`, `block_partialLedger` (`EffectiveFall.lean`) and `operationsInput_parented` (`Totality/RegistryLoadBlock.lean`) read it with no change to their statements.
+
+- In Lean, `PowMod.pow_ne_natCast` (new, `Cryptography/Proofs/PowMod.lean`) states that `b` has no `k`-th root modulo a prime `p`, by the easy half of Euler's criterion (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  If `k` divides `p - 1`, `b` is nonzero modulo `p` and `b^((p - 1) / k) mod p` is not 1, then no `z` has `z^k = b`.
+  `AltBn128.cube_ne_neg_three` (`Cryptography/Proofs/AltBn128/Order.lean`), `Secp256k1.cube_ne_neg_seven` (`Cryptography/Proofs/Secp256k1/Order.lean`) and `Bls.G1Rotation.not_dvd_of_nonresidue` (`Cryptography/Proofs/Bls/G1Rotation.lean`) read it in place of their own copy of the argument.
+  Three private proofs in `Cryptography/Proofs/Bls/` (`Compress`, `Fp6`, `G2Validity`) read it too.
+  `Bls.Fp.sq_ne_two` (new, `Cryptography/Proofs/Bls/FpZMod.lean`) reads it to state that 2 is not a square modulo the BLS prime.
+  It replaces the private copies of that fact in `Fp12` and `Isogeny`.
+  The statements of the other theorems do not change.
+
+- In Lean, `Evm.createStepUsing_steps` (new, `Execution/Evm/Call/Create.lean`) states that a successful step of CREATE or CREATE2, with any handler, pops its operands, charges and runs the paid creation (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  It charges at least the base price of a creation and extends memory if needed.
+  `Evm.genericCreateUsing_eq_ok` moves from `Execution/Proofs/Evm/Call/Create.lean` to `Execution/Evm/Call/Create.lean`, with an unchanged full name and statement, since the library proof `Evm.genericCreate_decreases` reads it.
+  `Evm.createStep_decreases` (`Execution/Evm/Call/Create.lean`) reads the new lemma in place of unfolding the step.
+  `Evm.createStepUsing_eq_ok` (`Execution/Proofs/Evm/Call/Create.lean`), `Evm.MeterRules.createStep_keeps` (`Execution/Proofs/Evm/Call/MeterSteps.lean`), `Evm.createStep_covers` (`Execution/Proofs/Evm/OpTables/Covers.lean`) and `Evm.createStep_follows` (`Execution/Proofs/Evm/OpTables/Messages.lean`) read it in the same way.
+  Five private proofs in `Execution/Proofs/Evm/Call/` (`ChildGas`, `Halts`, `LogsPaid`, `NoninterferenceRun`, `SlotSurplusCalls`) read it too.
+  Six of the ten proofs that unfolded the step split `genericCreateUsing` by hand, and now read the moved lemma in place of that split.
+  They are `Evm.MeterRules.createStep_keeps`, `Evm.createStep_follows` and the private proofs of `ChildGas`, `Halts`, `LogsPaid` and `SlotSurplusCalls`.
+  The statements of the theorems that contain them do not change.
+
 - In Lean, `isActiveAt_of_getPendingAttestingIndices` (`Consensus/Proofs/Transition/Totality/FlagsActive.lean`) is now public, with an unchanged statement (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   It states that each signer of a pending attestation is active at the epoch of its slot.
   `PendingWellFormed.signer_active` reads it in place of a private copy of the same fact, which is removed.
@@ -2787,7 +2839,157 @@ Not yet released.
   A Heze step after the block step and before the state root check, as its own function that can fail and returns the state with its historical roots written, breaks 141 proofs outside `Consensus/Proofs/Transition/StateTransition.lean`, against 152 before.
   Most of these proofs take the result to be the state after the block step, which the new step changes.
 
+- In Lean, `AttestationAltairRun` (`Consensus/Proofs/Transition/Operations.lean`) names the values of a successful attestation from Altair, each with the step that gives it ([#5794](https://github.com/ethereum/EthLib/issues/5794)).
+  It holds the facts of the five checks, `recentOk`, `slotEpochOk`, `delayOk`, `deadlineOk` and `committeesOk`.
+  It holds the earned flags `earned`, the indexed form `indexed`, the total active balance `total`, the attesters `attesters`, the new flags `updated` with the numerator `numerator`, the proposer `proposer`, and the state after the proposer reward `raised`.
+  Each comes with the fact of the step that gives it, `earnedOk`, `indexedOk`, `totalOk`, `attestersOk`, `foldedOk`, `proposerOk` and `raisedOk`, and `validOk` states that the signature check of the indexed form is true.
+  From Gloas, `weighedOk` states that the weighing of the builder payment gives the state `weighed`, and before Gloas, `weighedBefore` states that `weighed` is `raised`.
+  `AttestationAltairRun.result` is `weighed`.
+  `AttestationAltairRun.result_writes` states that the result is `raised` with only the pending payments of the builders written.
+  `AttestationAltairRun.weigh_ok` states that the last step gives the result: the weighing from Gloas, a plain return before.
+  `processAttestationAltair_steps` gives a run, and `processAttestationAltair_eq_result` takes a given run and states that the attestation succeeds and returns `run.result`.
+  `processAttestationAltair_eq_ok_iff`, `processAttestationAltair_reads`, `processAttestationAltair_writes`, `processAttestationAltair_reads_of_lt_gloas` and `sameSizes_processAttestationAltair` keep their statements, and are now proved from the run.
+  36 proofs in 31 files outside `Consensus/Proofs/Transition/Operations.lean` took `processAttestationAltair_eq_ok_iff`, `processAttestationAltair_reads` or `processAttestationAltair_writes` apart by position.
+  1 more proof built a successful attestation through `processAttestationAltair_eq_ok_iff`.
+  These 37 proofs now cite `processAttestationAltair_steps` or `processAttestationAltair_eq_result`.
+  The experiments below ran on commit `bda72f9f`, where 32 of these proofs existed.
+  In an experiment, a fork adds a Heze read between the attesters and their flags, as its own function.
+  It reads the validator of each attester, so it can fail, and it writes nothing.
+  The equivalence, the reads and the run gain the fact of the read.
+  The read then breaks 1 proof outside `Consensus/Proofs/Transition/Operations.lean`, against 15 before.
+  That proof builds a run, so it must also show that the read succeeds.
+  A Heze step after the weighing of the payment, as its own function that writes the next builder index of the withdrawals, breaks 5 proofs outside `Consensus/Proofs/Transition/Operations.lean`, as many as before.
+  2 of them read the weighing of the payment as the last step, 2 state a frame that keeps that index, and 1 builds a run.
+  No existing statement changes.
+
+- In Lean, `ApplyBodyRun` (`Execution/Proofs/Blocks/Transition.lean`) names the values of a successful block body ([#5794](https://github.com/ethereum/EthLib/issues/5794)).
+  It holds the block state after the DAO transfer, `transferred`, the body after the system calls at the start, `started`, and the output of the transactions, `txs`.
+  It then holds the body after the withdrawals, `withdrawn`, the body after the requests, `requested`, with the requests, `requests`, the block state after the rewards, `rewarded`, and the hash of the block access list, `accessListHash`.
+  Each comes with the fact of the step that gives it, such as `transferredOk` and `txsOk`.
+  Before Shapella, `withdrawnBefore` states that the body after the withdrawals is the body after the transactions, at the next position.
+  The run takes the overrides of a simulation, which the transactions and the check of the block access list read.
+  `ApplyBodyRun.result` is the output of the transactions, with the body after the requests, the block state after the rewards, the requests and the hash.
+  `applyBody_steps` gives a run, and `applyBody_eq_result` takes a given run and states that the body succeeds and returns `run.result`.
+  14 proofs outside `Execution/Proofs/Blocks/Transition.lean` took `applyBody_eq_ok` apart by position, at 14 call sites in 13 files.
+  They now cite `applyBody_steps`, and read the run by name.
+  `applyBody_eq_ok` and `applyBody_toBodyOutput`, which unfolded the body, and `applyBody_receipts` and `applyBody_accessListHash` are now proved from the run.
+  In an experiment on commit `bda72f9fe`, a fork adds a Hegotá check of the output of the transactions, as its own function.
+  The run gains the fact of the check.
+  The check then breaks 1 proof outside `Execution/Proofs/Blocks/Transition.lean`, against 14 before.
+  That proof, `errorsMeet_applyBody` in `Execution/Proofs/Blocks/Failures.lean`, states which errors the body can give, so it unfolds the body.
+  A Hegotá step after the requests, as its own function that writes the block state, breaks 11 proofs outside `Execution/Proofs/Blocks/Transition.lean`, against 15 before.
+  10 of them start the rewards from the body after the requests, or take its builder as the builder of the output, and the new step sits between the two.
+  No existing statement changes.
+
+- In Lean, `StateTransitionRun` (`Execution/Proofs/Blocks/Transition.lean`) names what a block that passes the execution state transition gives, with the fact of each step ([#5794](https://github.com/ethereum/EthLib/issues/5794)).
+  `beforeHegota` states that the fork of the block is before Hegotá, and `activeOk` that the chain activates that fork at the block.
+  `checksOk` states that the checks of the block pass.
+  It holds what the body gives, `body`, with the fact that the body and its roots succeed, `bodyOk`.
+  `outputChecksOk` states that the header passes the checks against that output and those roots.
+  `StateTransitionRun.result` is the state that the body gives.
+  `stateTransition_steps` gives a run, and `stateTransition_eq_result` takes a given run and states that the transition succeeds and returns `run.result`.
+  `stateTransition_eq_ok` and `stateTransition_of_runBody` keep their statements, and are now proved from the run.
+  In that file, `stateTransition_parent` and `of_stateTransition` took `stateTransition_eq_ok` apart by position, and now read the run.
+  31 proofs in 23 files outside `Execution/Proofs/Blocks/Transition.lean` took `stateTransition_eq_ok` apart by position, at 31 call sites.
+  They now cite `stateTransition_steps`, and read the steps of the body through `runBody_eq_ok` where they need them.
+  In an experiment on commit `bda72f9f`, a fork lifts the bound that makes the transition fail from Hegotá, and restates the contracts without it.
+  That alone then breaks 4 proofs outside `Execution/Proofs/Blocks/Transition.lean`, against 35 before.
+  With a Hegotá check of the block after its own checks, as its own function that can fail, it breaks 5, against 20 before.
+  A Hegotá step after the body and before the roots writes the block state, as its own function that can fail.
+  With it, the change breaks 31, against 46 before.
+  25 of the 31 proofs that the step breaks cite `runBody_eq_ok`, whose statement gains a value and a fact from the step.
+  No existing statement changes.
+
+- In Lean, `FirstFrameCallRun` (`Execution/Proofs/Transactions/FirstFrame.lean`) names the values that a call computes before its first frame runs ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
+  It holds the fact that the message is a call to its recipient, `targetOk`, and what the authorizations of EIP-7702 leave, `done`.
+  It holds the state after them and the read of the recipient if the call moves ether, `read`.
+  It then holds the meter after the state gas of a new account, `meter`, and the code of the recipient, `code`.
+  Next comes the delegate that this code names, if any, `delegate`.
+  With a delegate, the meter after the access to it, `charged`, and its code, `delegateCode`, follow, and nothing constrains them without one.
+  Each comes with the fact of the step that gives it, such as `doneOk` and `delegateOk`.
+  `FirstFrameCallRun.result` is the frame of the recipient, or with a delegate the frame of the delegate.
+  `FirstFrameCallRun.read_of` states that a property holds after the read of the recipient when it holds after the authorizations, with and without that read.
+  `FirstFrameCallRun.result_of` states that a property holds for the frame when it holds for the frame of the recipient and for the frame of each delegate that its code names.
+  `prepareFirstFrame_call_steps` gives a run, and `prepareFirstFrame_call_eq_result` takes a given run and states that the preparation succeeds and returns `run.result`.
+  28 proofs outside `Execution/Proofs/Transactions/FirstFrame.lean` took `prepareFirstFrame_call_eq_ok` apart by position, at 28 call sites in 22 files.
+  They now cite `prepareFirstFrame_call_steps` and `FirstFrameCallRun.result_of`, and read the run by name.
+  12 of those 28 proofs also cite `FirstFrameCallRun.read_of`.
+  No proof built a successful preparation through `prepareFirstFrame_call_eq_ok`.
+  1 more proof, `prepareFirstFrame_of_applyAuthorizations` (`Execution/Proofs/Transactions/Process.lean`), built one by unfolding the preparation, and now cites `prepareFirstFrame_call_eq_result`.
+  `prepareFirstFrame_call_eq_ok` is now proved from the run.
+  In an experiment on commit `4aecd70e`, a fork adds a Hegotá check after the authorizations, as its own function that can fail and writes nothing.
+  The run gains the fact of the check.
+  In another, it adds a Hegotá charge of the meter after the read of the recipient, as its own function.
+  The run gains the meter after that charge.
+  The check then breaks 8 proofs outside `Execution/Proofs/Transactions/FirstFrame.lean`, against 36 before, and the charge breaks 6, against 33.
+  The 8 proofs that the check breaks are `prepareFirstFrame_of_applyAuthorizations` and 7 that unfold the preparation.
+  Those 7 state how it fails, or equate it with another form of it.
+  The 6 proofs that the charge breaks are 4 of those 7, `prepareFirstFrame_of_applyAuthorizations` and `meter_prepareFirstFrame`.
+  The experiments ran before `FirstFrameCallRun.read_of` and `FirstFrameCallRun.result_of` existed, and neither lemma reads a field that either experiment changes.
+  No existing statement changes.
+
+- In Lean, `BlockRun` (`Consensus/Proofs/Transition/Invariants.lean`) names the states of a successful block, each with the fact of the step that gives it ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
+  It holds the run of the steps before the operations, `input`.
+  It holds the state after the operations, `operated`, with the fact of the operations, `operatedOk`.
+  From Altair, `syncedOk` states that the sync aggregate gives the state `synced`, and before Altair, `syncedBefore` states that `synced` is `operated`.
+  `BlockRun.result` is `synced`.
+  `processBlock_ok` gives a run, and `processBlock_eq_result` takes a given run and states that the block succeeds and returns `run.result`.
+  `BlockRun.result_of_lt_altair` states that before Altair the result is `operated`.
+  `BlockRun.exists_execution` states that from Bellatrix the execution part has a run, and that the RANDAO reveal succeeds from its result.
+  `BlockRun.syncAggregate_ok` states that the step after the operations gives the result.
+  `BlockRun.syncedStep_of` carries a relation across that step, and `BlockRun.frame_syncAggregate` shows that it keeps the block frame.
+  `processBlock_folds`, `processBlock_split`, `processBlock_gloas_ok`, `processBlock_steps` and `processBlock_gloas_steps` keep their statements, and are now proved from the run.
+  44 proofs in 32 files outside `Consensus/Proofs/Transition/Invariants.lean` took `processBlock_operationsInput` apart by position.
+  `processBlock_steps` and `processBlock_gloas_steps` took `processBlock_gloas_ok` apart the same way.
+  `payloadTimeMatches_of_stateTransition` (`Consensus/Proofs/BuilderApi/Submit.lean`) unfolded the block and took its body apart.
+  `processBlock_honestBlock_of_attested` (`Consensus/Proofs/HonestBlock.lean`) built a successful block by unfolding it.
+  These 48 proofs in 34 files now cite `processBlock_ok`, at 47 call sites, or `processBlock_eq_result`, at 1.
+  `processBlock_operationsInput` then had no reader left, so it is removed (see below).
+  The experiments below ran on commit `4aecd70e`, which has the same 48 proofs.
+  In an experiment, a fork adds a Heze check between the operations and the sync aggregate, as its own function that writes nothing.
+  It fails unless the state after the operations is at the slot of the block.
+  `processBlock_operationsInput`, `processBlock_gloas_ok` and the run gained the fact of the check.
+  The check then breaks 2 proofs outside `Consensus/Proofs/Transition/Invariants.lean`, against 44 before.
+  One builds a run, so it must show that the check passes, and the other is `processBlock_gloas_ok`, whose statement gains the fact.
+  A Heze step after the sync aggregate that writes the next builder index of the withdrawals breaks 49 proofs outside `Consensus/Proofs/Transition/Invariants.lean`, 1 more than before.
+  27 of the 49 proofs that the step breaks cite `BlockRun.syncedStep_of`, which then needs one more hypothesis.
+  No existing statement changes.
+
+- In Lean, `CheckInclusionRun` (`Execution/Proofs/Transactions/Inclusion.lean`) names the values and the rules of a transaction that may enter its block ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
+  It holds the sender, `sender`, with the fact of the signature, `senderOk`.
+  The intrinsic gas, `intrinsicGas`, comes with the fact of the rules that need no state, `intrinsicGasOk`.
+  The code of the sender, `code`, comes with the fact of its read, `codeOk`.
+  Each other rule of the check has its fact, from `chainOk` to `eoaOk`.
+  `CheckInclusionRun.result` is what the check returns, with the effective gas price at the base fee of the block and the blob gas of the transaction.
+  `CheckInclusionRun.checkBlockGas_ok` and `CheckInclusionRun.checkSender_ok` state that the checks of the gas left in the block and of the sender pass.
+  `CheckInclusionRun.validateTransaction_of_lt_glamsterdam` states that before Glamsterdam the rules that need no state give the intrinsic gas with any sender, as the check runs them with a stand-in.
+  `checkInclusion_steps` gives a run, and `checkInclusion_eq_result` takes a given run and states that the check succeeds and returns `run.result`.
+  `checkInclusion_validateTransaction` states that the rules that need no state pass with the sender that the check returns, and give its intrinsic gas.
+  25 proofs outside `Execution/Proofs/Transactions/Inclusion.lean` took apart by position `checkInclusion_ok`, at 14 call sites, or `checkInclusion_eq_ok_iff`, at 12, in 13 files.
+  None built a successful check through `checkInclusion_eq_ok_iff`.
+  1 more proof, `checkInclusion_of_sender` (`Execution/Proofs/Blocks/AccessListAgrees.lean`), unfolded the check and read its body.
+  The 25 proofs that took those statements apart now cite `checkInclusion_steps` and read the run by name, or cite `checkInclusion_validateTransaction`, and 5 of them cite both.
+  `checkInclusion_of_sender` now takes the run from `checkInclusion_steps`, builds the run on the other state and cites `checkInclusion_eq_result`.
+  Outside that file, the proofs now cite `checkInclusion_steps` at 24 call sites, `checkInclusion_validateTransaction` at 7 and `checkInclusion_eq_result` at 1.
+  `checkInclusion_eq_ok_iff` is now proved from the run, and `checkInclusion_ok`, with no reader left, is removed (see below).
+  In an experiment on commit `4aecd70e`, a fork adds a Hegotá check after the fee checks and before the rules on the sender.
+  The check is its own function, and writes nothing.
+  The run gains the fact of the check.
+  The check then breaks 3 proofs outside `Execution/Proofs/Transactions/Inclusion.lean`, against 8 before.
+  Those 3 proofs unfold the check with a sender that a simulation gives, which the run does not describe.
+  A Hegotá read of a value of the sender, right after the sender, with its check, breaks 5 proofs outside that file, against 16 before.
+  Of those 5 proofs, the 2 that the first experiment does not break are `checkInclusion_ne_missingCode`, which states which errors the check can give, and `checkInclusion_of_sender`.
+  That second proof must show that the new read gives the same value on another state.
+  No existing statement changes.
+
 ### Changes that break callers
+
+- On the PQ branch, the list limits move into the types at PQ too, as consensus-specs `pq` at 901d0903 has them, and decoding rejects a list past its limit.
+  `ValidatorPQRegistrationRequests` and `BuilderPQRegistrationRequests` (Heze), and `ValidatorPreregistrationRequests`, `BuilderPreregistrationRequests` and `VoluntaryExitRequests` (PQ), become `LimitedProgressiveList`s and take the preset.
+  `ExecutionRequests.checkPqCounts` and `ExecutionRequests.checkPqOnlyCounts` are removed with the count checks of the block body at PQ.
+  The presets `MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE_PQ`, `MAX_ATTESTER_SLASHING_SIZE_PQ` and `MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_PQ` are removed, with their beacon API entries and the size limits of their gossip topics.
+  The attester slashing topic no longer rejects an attestation for too many indices, since its type bounds them.
+  `Attestations.size_le` takes `fork < .pq`, and `Attestations.size_le_of_pq_le` (new) gives `MAX_ATTESTATIONS_PQ` from PQ.
 
 - On the PQ branch, the consensus exports that check signatures verify leanXMSS signatures with leanVM from PQ, and accept every STARK proof (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   Before, their checks with the verify flag on rejected every leanXMSS signature and every proof, so a valid PQ case ran with the checks off.
@@ -2946,6 +3148,70 @@ Not yet released.
   From PQ it owes no pending payment, but it may still owe queued withdrawals and the reserve of the late path, which the upgrade to PQ leaves to a builder that did not register.
   `pendingPaymentsOwed` is what the pending payments of a builder owe.
   `ForkedPaymentFacts.processUpgrades` takes a positive payment quorum; it and `ForkedPaymentFacts.advanceSlotAcross` no longer take that the upgrades do not cross into PQ, and `ForkedPaymentFacts.chainStep`, `Run.paymentFacts` and `reachable_builderWithdrawalsInside` no longer take that the state is before PQ.
+- In Lean and Python, from Gloas a progressive list of a block, a payload, an attestation, a column or an inclusion list keeps a limit, and decoding refuses a list past it (#5829).
+  `ForkList`, `ForkBitlist` and `RootedForkList` (`Serialization/Ssz/Typed/`) take the limit of the progressive side as a new parameter `progressive : Option Nat`, and their `bound` reads `forkLimit`.
+  `ForkList.size_le`, `ForkList.size_le_limit` and `withinBound_forkLimit_none` (new) give and build the bounds; a list of the state takes `none`.
+  The deposits of a Gloas block have the limit 0, a transaction and the deposit requests have none, and every other list keeps its limit from before Gloas.
+  `BuilderDepositRequests`, `BuilderExitRequests` and `PayloadAttestations` become `LimitedProgressiveList`s, so the first two take the preset.
+  The operations, the parent payload and gossip no longer check these counts: `checkCount`, `TransitionError.tooManyOperations` (code 80), `checkBlockBodyLimits` and `checkExecutionRequestsLimits` are removed, and so is the Gloas length clause of `isValidIndexedAttestation`.
+  `MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE`, `MAX_ATTESTER_SLASHING_SIZE`, `MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE` and `MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_HEZE` leave the preset and the beacon API configuration; the gossip bound of those topics now comes from their types.
+  `updatePayloadExpectedWithdrawals` fails on more than `MAX_WITHDRAWALS_PER_PAYLOAD` withdrawals, and the column builder on more cells than the limit.
+  `Deposits.size_of_gloas`, `AttesterSlashings.size_le` and `Attestations.size_le` (new, `Consensus/Proofs/Transition/Block.lean`) read the counts from the types.
+  `InclusionList`, `SignedInclusionList`, `InclusionListEntry`, `InclusionListStore` and `SignedInclusionLists` take the preset, since the transactions of an inclusion list keep the limit of those of a payload; `getSignedInclusionList` fails past it with `ValidatorDutyError.tooManyTransactions` (new, code 15).
+  The theorems that took a Gloas bound on the attesters or the attestations drop that premise, and the honest aggregate theorems take the bound at every fork.
+
+- In Lean, `ProofTrie.obj` (`Execution/Trie/Proof.lean`) is removed.
+  `ProofTrie.tree : ProofNode` (new, same file) holds the root node as its proofs see it: along each path, the encodings that a proof lists.
+  `prepareProof` builds it in the same pass as the root node, and `ProofTrie.proof` walks it.
+  A proof then makes no hash call when the trie keeps its keys, and one call, on the key, in a secured trie.
+  `getProof` is still `prepareProof` followed by `ProofTrie.proof`.
+  `getProof` then costs about one node composition, not one per node on its path, and `ProofTrie.proof` on a prepared trie only walks the path.
+  `ProofTrie.proof` no longer fails: `prepareProof` finds every encoding error.
+  Proofs that unfold `prepareProofM` see `proofTreeAuxM` in place of `patricializeM`, and proofs that unfold `ProofTrie.proofM` see `ProofNode.proofBelow` in place of `proofBelowM`.
+  `proofBelowM` is removed, and `proofBelow` moves to `Execution/Proofs/Trie/Proof.lean`.
+  It recomposes each node from the keys, and only `getProof_eq` and the range proofs state it.
+  `evalWithAnswerFn_proofBelowM` (`Execution/Proofs/Trie/RandomOracle.lean`) is removed with it.
+  No other theorem statement changes.
+
+- In Lean, the node composition step is one definition, `composeStepM` (`Execution/Trie/Root.lean`), that builds a value beside each node.
+  `patricializeStepM` is that step with nothing beside each node, and `proofTreeAuxM` is the step with the proof node beside each node.
+  How a parent holds a child is `encodeChildM` (same file).
+  It also returns the encoding of a child held by hash, and `encodeInternalNodeM` is its first component.
+  Proofs that unfold `patricializeStepM` or `encodeInternalNodeM` see these definitions.
+  `encodeInternalNode_eq`, `patricializeStep_cons_cons` and the random-oracle lemmas keep their statements.
+
+- In Lean, `toU256_SYSTEM_ADDRESS` (`Execution/Proofs/Blocks/SystemCall/Contract.lean`) is now private, and `toU256_ne_of_ne_SYSTEM_ADDRESS` is removed.
+  A system contract checks its caller with the EQ of the word `0xff…fe` and the word of the caller.
+  Two new lemmas give the result of that check.
+  `equal_SYSTEM_ADDRESS_self` gives 1 for the system address, and `equal_SYSTEM_ADDRESS_of_ne` gives 0 for any other address.
+  Migration: read the result of EQ with one of them, such as `rw [hcaller, equal_SYSTEM_ADDRESS_self]` after the EQ step.
+
+- In Lean, a rooted vector and a rooted list have an SSZ type only when their element type bounds its counts ([#5559](https://github.com/ethereum/EthLib/issues/5559)).
+  Each count that the element type mixes in must have a declared limit below 2^256.
+  Without that bound, an element whose root is refused became a zero leaf, so the rooted sequence gave a root where the SSZ root is refused.
+  The zero leaf remains only for an element type that is not lawful.
+  - `SszType.CountsBounded α` (`Serialization/Ssz/Typed/Class.lean`) is new: `(desc α).countsBounded = true`.
+    The `SszType` instances of `RootedVector` and `RootedForkList` require it.
+  - The basic types, `Vector UInt8 n`, `Vector α n` of such an `α`, `Validator` and `BuilderPendingPayment` have instances.
+    A caller with another element type adds one, usually `⟨by decide⟩`.
+  - `Desc.countsBounded` and `Desc.allCountsBounded` move from `Serialization/Proofs/Ssz/Codec/RootDomain.lean` to `Serialization/Ssz/Type/Desc.lean`, with the same names and bodies.
+  - `RootedVector.root_eq`, `RootedForkList.root_eq` and the lawful instances of both types take `[CountsBounded α]` instead of `[AlwaysSized α]`.
+    A new instance in `Proofs/Ssz/Typed/Root.lean` derives `AlwaysSized α` from `CountsBounded α`.
+  - The explicit `AlwaysSized` instances of `Validator` and `BuilderPendingPayment` are removed, since that instance derives them.
+
+- In Lean, `checkInclusion_ok` (`Execution/Proofs/Transactions/Inclusion.lean`) is removed ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
+  It restated 11 facts of the run and its result by position, and no proof read it.
+  Migration: take the run with `obtain ⟨run, rfl⟩ := checkInclusion_steps h`, then read its fields by name, such as `run.senderOk`, `run.gasOk` and `run.balanceOk`.
+
+- In Lean, `processBlock_operationsInput` (`Consensus/Proofs/Transition/Invariants.lean`) is removed ([#5830](https://github.com/ethereum/EthLib/issues/5830)).
+  It restated part of `BlockRun` by position, and no proof read it.
+  Migration: take the run with `obtain ⟨run, rfl⟩ := processBlock_ok computed`, then read `.of_run run.input`, `run.operatedOk`, `run.frame_syncAggregate` and `run.syncAggregate_ok`.
+
+- In Lean, `Node.executeOn_forkchoice`, `Node.executeOn_transition`, `Node.executeOn_builds`, `Node.executeOn_config`, `Node.validateChain_transition`, `Node.validateChain_forkchoice` and `Node.validateChain_builds` (`Engine/Proofs/Node.lean`) are removed (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  Use `Node.executeOn_with_blocks` for a run and `Node.validateChain_with_blocks` for a validation, with `congrArg` on the field.
+  Each states that the step changes only the known blocks, so it gives every removed equation.
+  `Node.validateChain_config` keeps its statement.
+
 - In Lean and Python, the custody requirement of a node skips a validator index outside the registry, as consensus-specs#5918 asks, in place of failing (part of [#3633](https://github.com/ethereum/EthLib/issues/3633)).
   `EthLib.Consensus.totalEffectiveBalance` and `EthLib.Consensus.getValidatorsCustodyRequirement` (`Consensus/HonestProposer.lean`) add no balance for such an index, where they failed with `ProposerError.accessor`; a repeated index is still counted again.
   `EthLib.Consensus.totalEffectiveBalance_eq_ok_iff` (`Consensus/Proofs/HonestProposer.lean`) loses its first conjunct, that every index is in the registry; its sum, unchanged, already counts such an index as zero.
@@ -4533,7 +4799,7 @@ Not yet released.
   It also states that the address has code or a nonce.
   `stepWithCharges_collision` (`Execution/Proofs/Evm/Interpreter.lean`) states that a step that gives a collision ran CREATE or CREATE2.
   `skippedCreateFrame_of_collision` (`Execution/Proofs/Rpc/CallTracer.lean`) states the whole frame, with that address.
-  `createStepUsing_eq_ok` and `genericCreateUsing_eq_ok` (`Execution/Proofs/Evm/Call/Create.lean`) state `createStep_eq_ok` and `genericCreate_eq_ok` for any handler.
+  `createStepUsing_eq_ok` (`Execution/Proofs/Evm/Call/Create.lean`) and `genericCreateUsing_eq_ok` (`Execution/Evm/Call/Create.lean`) state `createStep_eq_ok` and `genericCreate_eq_ok` for any handler.
   Migration: match `.collision address burned` where you matched `.collision burned`, and give a handler of a creation a pair `(address, burned)`.
 
 - In Lean, the balances of a block and of a branch inside one epoch are read at every fork, not only from Electra.

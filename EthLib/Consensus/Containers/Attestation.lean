@@ -16,7 +16,7 @@ From Electra one attestation covers several committees of a slot, as [EIP-7549] 
 
 Its bits then run over all those committees, and a bit vector says which committees take part.
 
-From Gloas the bits and the indices have no limit in their type.
+From Gloas the bits and the indices are progressive lists, and they keep their limit.
 
 An attestation and its indexed form are then progressive containers, as [EIP-7688] specifies.
 
@@ -61,7 +61,8 @@ From PQ it carries no signature: a STARK proof elsewhere shows the signatures of
 -/
 structure Attestation (preset : Preset) (fork : Fork) where
   /-- One bit for each member of the committees, in committee order, set when it signed. -/
-  aggregationBits : ForkBitlist .glamsterdam fork (maxAttesters preset fork)
+  aggregationBits :
+    ForkBitlist .glamsterdam fork (maxAttesters preset fork) (some (maxAttesters preset fork))
   /-- What the validators vote for. -/
   data : AttestationData
   /-- Before PQ: the aggregate signature of the validators whose bit is set. -/
@@ -100,7 +101,9 @@ From PQ it carries a STARK proof of their signatures, as [EIP-8530][eip-8530] sp
 -/
 structure IndexedAttestation (preset : Preset) (fork : Fork) where
   /-- The indices of the validators that signed. -/
-  attestingIndices : ForkList .glamsterdam fork ValidatorIndex (maxAttesters preset fork)
+  attestingIndices :
+    ForkList .glamsterdam fork ValidatorIndex (maxAttesters preset fork)
+      (some (maxAttesters preset fork))
   /-- What the validators vote for. -/
   data : AttestationData
   /-- Before PQ: the aggregate signature of those validators. -/
@@ -197,7 +200,9 @@ instance {preset : Preset} {fork : Fork} : SszType (SignedAggregateAndProof pres
 /-- From Gloas: an attestation of Fulu in its Gloas form, with the same bits and fields. -/
 def Attestation.upgradeToGloas {preset : Preset} (pre : Attestation preset .fusaka) :
     Attestation preset .glamsterdam where
-  aggregationBits := ⟨pre.aggregationBits.bits, fun before => absurd before (by decide)⟩
+  -- Fulu and Gloas share the limit on the bits.
+  aggregationBits := ⟨pre.aggregationBits.bits,
+    withinBound_forkLimit_same pre.aggregationBits.size_le_limit⟩
   data := pre.data
   signature := fun _ => pre.signature (by decide)
   committeeBits := fun _ => pre.committeeBits (by decide)
@@ -205,7 +210,9 @@ def Attestation.upgradeToGloas {preset : Preset} (pre : Attestation preset .fusa
 /-- From Gloas: an indexed attestation of Fulu in its Gloas form, with the same indices. -/
 def IndexedAttestation.upgradeToGloas {preset : Preset} (pre : IndexedAttestation preset .fusaka) :
     IndexedAttestation preset .glamsterdam where
-  attestingIndices := ⟨pre.attestingIndices.data, fun before => absurd before (by decide)⟩
+  -- Fulu and Gloas share the limit on the indices.
+  attestingIndices := ⟨pre.attestingIndices.data,
+    withinBound_forkLimit_same pre.attestingIndices.size_le_limit⟩
   data := pre.data
   signature := fun _ => pre.signature (by decide)
   proof := fun later => absurd later (by decide)

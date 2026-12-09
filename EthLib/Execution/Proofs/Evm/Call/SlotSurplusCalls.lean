@@ -219,22 +219,14 @@ private theorem payCall_slotSurplus (hfork : .glamsterdam ≤ fork) {kind : Call
     {evm after : Evm fork StateGasMeter} (hnew : kind ≠ .call → newAccount = 0)
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     after.error = evm.error ∧ slotSurplus evm + newAccount ≤ slotSurplus after := by
-  rw [payCall_eq] at h
-  split at h
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    -- Two charges of execution gas, and between them the state gas of the new account.
+  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨hcall, h1, rfl⟩
+  · -- Two charges of execution gas, and between them the state gas of the new account.
     have k1 := surplusKept_chargeGas h1
     -- A call charges the state gas of a new account when it makes one.
     have k2 := slotSurplus_chargeStateGas h2
     have k3 := surplusKept_chargeGas h3
     exact ⟨k3.1.trans (k2.1.trans k1.1), by have := k1.2; have := k3.2; omega⟩
-  · rename_i hcall
-    obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    -- Any call other than CALL pays no state gas.
+  · -- Any call other than CALL pays no state gas.
     rw [hnew fun hk => hcall ⟨hfork, hk⟩]
     have k1 := surplusKept_chargeGas h1
     exact ⟨k1.1, by have := k1.2; omega⟩
@@ -419,16 +411,7 @@ private theorem createStep_paysSlots {create2 : Bool} {evm : Evm fork StateGasMe
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (h : createStep create2 evm = .ok result) :
     StepResult.Keeps PaysSlots ChildPays evm result := by
-  unfold createStep createStepUsing at h
-  by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
-  · simp only [hs, and_self, ↓reduceIte] at h
-    cases h
-  simp only [hs, ↓reduceIte] at h
-  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨salt, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, _, _, _, _, _, e3, e4, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   -- The pop of the salt keeps the surplus and the context.
   have m4 : SurplusKept e3 e4 ∧ SameContext e3 e4 := by
     unfold popSalt at h4
@@ -446,12 +429,7 @@ private theorem createStep_paysSlots {create2 : Bool} {evm : Evm fork StateGasMe
   have hcode5 : HasNonceOrCode e5.state e5.message.currentTarget := by
     rw [c5.state, c5.message]
     exact hcode
-  unfold genericCreateUsing at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  exact launchCreate_paysSlots running k5 hcode5 h
+  exact launchCreate_paysSlots running k5 hcode5 (genericCreateUsing_eq_ok h).2.2
 
 /-- From Glamsterdam, each call and creation pays for its slots, given what its messages pay.
 

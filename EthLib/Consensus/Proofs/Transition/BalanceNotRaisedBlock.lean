@@ -503,16 +503,16 @@ private theorem fixed_processAttestation {attestation : Attestation preset fork}
     FixedZ state after := by
   by_cases altair : Fork.altair ≤ fork
   · rw [processAttestation_of_altair altair] at computed
-    obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes computed
-    have last : FixedZ raised after := by
-      rw [written]
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+    have last : FixedZ run.raised run.result := by
+      rw [run.result_writes]
       exact FixedZ.of_eq
     have flags : ∀ (current : Bool) (participation : EpochParticipation preset fork),
         FixedZ state (setEpochParticipation state current participation) := by
       intro current participation
       unfold setEpochParticipation
       split <;> exact FixedZ.of_eq
-    exact (flags _ _).trans ((fixed_increaseBalance raisedOk).trans last)
+    exact (flags _ _).trans ((fixed_increaseBalance run.raisedOk).trans last)
   obtain ⟨_, _, _, _, _, recorded, _⟩ :=
     processAttestation_records (Nat.lt_of_not_le altair) computed
   have kept := recordPendingAttestation_ok recorded
@@ -1309,49 +1309,49 @@ private theorem down_processBlock
     (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (block.body.deposits before).data,
       deposit.data.pubkey ≠ validator.pubkey) :
     BalanceDown index state after := by
-  obtain ⟨_, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  obtain ⟨run, rfl⟩ := started.exists_run
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
   -- From Gloas the payload of the parent runs first, and keeps the fields and the keys.
-  have paid : BalanceDown index state run.parented ∧ BlockFixed state run.parented ∧
-      validatorKeys state <+: validatorKeys run.parented := by
+  have paid : BalanceDown index state run.input.parented ∧ BlockFixed state run.input.parented ∧
+      validatorKeys state <+: validatorKeys run.input.parented := by
     by_cases gloas : .glamsterdam ≤ fork
-    · have paidOk := run.parentedOk gloas
+    · have paidOk := run.input.parentedOk gloas
       exact ⟨(down_processParentExecutionPayload paidOk).1,
         (down_processParentExecutionPayload (index := index) paidOk).2,
         (frame_processParentExecutionPayload paidOk).pubkeysPrefix⟩
-    · rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
+    · rw [run.input.parentedBefore (Nat.lt_of_not_le gloas)]
       exact ⟨BalanceDown.refl _ _, BlockFixed.refl _, List.prefix_refl _⟩
   -- The header reads the proposer of the block, and the later steps keep it.
-  have read := processBlockHeader_proposer run.headedOk
-  have before : Kept index run.parented run.result := by
-    refine (kept_processBlockHeader run.headedOk).trans (Kept.trans ?_
-      ((kept_processRandao run.revealedOk).trans ?_))
+  have read := processBlockHeader_proposer run.input.headedOk
+  have before : Kept index run.input.parented run.input.result := by
+    refine (kept_processBlockHeader run.input.headedOk).trans (Kept.trans ?_
+      ((kept_processRandao run.input.revealedOk).trans ?_))
     · by_cases bellatrix : .bellatrix ≤ fork
-      · exact kept_processBlockExecution (run.executedOk bellatrix)
-      · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
+      · exact kept_processBlockExecution (run.input.executedOk bellatrix)
+      · rw [run.input.executedBefore (Nat.lt_of_not_le bellatrix)]
         exact Kept.refl _ _
     · by_cases early : fork < .hegota
-      · exact kept_processEth1Data (run.votedOk early)
-      · rw [StateBeforeOperationsRun.result, run.votedSkipped (Nat.le_of_not_lt early)]
+      · exact kept_processEth1Data (run.input.votedOk early)
+      · rw [StateBeforeOperationsRun.result,
+          run.input.votedSkipped (Nat.le_of_not_lt early)]
         exact Kept.refl _ _
   obtain ⟨now, atNow, sameKey⟩ :=
     validators_getElem?_of_validatorKeys_prefix (paid.2.2.trans before.2.2) found
-  have kept := before.trans (kept_processOperations apart operated
+  have kept := before.trans (kept_processOperations apart run.operatedOk
     ((Steady.proposer apart before.2.1).trans read) notProposer atNow
     (by rw [sameKey]; exact undeposited))
   refine paid.1.trans (kept.1.trans ?_)
   -- From Altair to Heze the sync aggregate reads the committee and proposer of the state before.
-  split at synced
-  · rename_i during
-    obtain ⟨final, atFinal, finalKey⟩ :=
+  by_cases altair : .altair ≤ fork ∧ fork < .pq
+  · obtain ⟨final, atFinal, finalKey⟩ :=
       validators_getElem?_of_validatorKeys_prefix (paid.2.2.trans kept.2.2) found
-    have committee : last.currentSyncCommittee = state.currentSyncCommittee :=
+    have committee : run.operated.currentSyncCommittee = state.currentSyncCommittee :=
       kept.2.1.1.2.2.trans paid.2.1.2.2.1
-    refine down_processSyncAggregate synced ((Steady.proposer apart kept.2.1).trans read)
-      notProposer atFinal ?_
+    refine down_processSyncAggregate (run.syncedOk altair)
+      ((Steady.proposer apart kept.2.1).trans read) notProposer atFinal ?_
     rw [committee, finalKey]
-    exact unsigned during
-  · cases synced
+    exact unsigned altair
+  -- Before Altair and from PQ no sync aggregate runs, so the result is the operated state.
+  · rw [show run.result = run.operated from run.syncedBefore altair]
     exact BalanceDown.refl _ _
 
 /-- A block raises no balance of a validator that it does not credit.
@@ -1486,10 +1486,10 @@ theorem scoresKept_processBlock {block : BeaconBlock preset fork}
       ∀ (altair : .altair ≤ fork) (i : Nat) (v : UInt64),
         (after.inactivityScores altair).data[i]? = some v →
           (state.inactivityScores altair).data[i]? = some v ∨ v = 0 := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
   -- The steps before the operations write no score but a zero, and keep the registry or grow it.
-  have before : BlockScored state input ∧ ScoreZero state input :=
-    started.step_of (fun s t => BlockScored s t ∧ ScoreZero s t)
+  have before : BlockScored state run.input.result ∧ ScoreZero state run.input.result :=
+    (OperationsInput.of_run run.input).step_of (fun s t => BlockScored s t ∧ ScoreZero s t)
       (fun s => ⟨BlockScored.refl s, ScoreZero.refl s⟩)
       (fun one two => ⟨one.1.trans two.1, one.2.trans two.2⟩)
       (fun _ ok => ⟨(fixedZ_processParentExecutionPayload (index := 0) ok).1.2.2.2.2.2,
@@ -1508,21 +1508,19 @@ theorem scoresKept_processBlock {block : BeaconBlock preset fork}
         exact ⟨BlockScored.of_eq rfl rfl, ScoreZero.of_scores rfl⟩)
   refine ⟨fun index inside => ?_, fun later i v found => ?_⟩
   · -- From Altair to Heze the sync aggregate changes only the balances.
-    have synced : BlockScored last after := by
-      split at synced
-      · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+    have synced : BlockScored run.operated run.result :=
+      run.syncedStep_of BlockScored BlockScored.refl fun _ synced => by
+        obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
         exact BlockScored.of_eq rfl rfl
-      · cases synced
-        exact BlockScored.refl _
-    exact ((before.1.trans (fixed_processOperations operated).2.2.2.2).trans synced).2 index inside
+    exact ((before.1.trans (fixed_processOperations run.operatedOk).2.2.2.2).trans synced).2 index
+      inside
   · -- A new validator takes the score zero, and no other step writes a score.
-    have synced : ScoreZero last after := by
-      split at synced
-      · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+    have synced : ScoreZero run.operated run.result :=
+      run.syncedStep_of ScoreZero ScoreZero.refl fun _ synced => by
+        obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
         exact ScoreZero.of_scores rfl
-      · cases synced
-        exact ScoreZero.of_scores rfl
-    exact (before.2.trans ((fixedZ_processOperations operated).2.trans synced)) later i v found
+    exact (before.2.trans ((fixedZ_processOperations run.operatedOk).2.trans synced)) later i v
+      found
 
 /-- A block keeps the inactivity score at each position of the registry before it.
 

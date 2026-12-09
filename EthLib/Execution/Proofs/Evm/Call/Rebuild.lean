@@ -1479,18 +1479,11 @@ private theorem rebuildStep_payCall {block : BlockState} {kind : CallKind} {call
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     RebuildStep block evm after := by
-  rw [payCall_eq] at h
-  split at h
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact ((RebuildStep.of_sameContext (chargeGas_sameContext h1)).trans
+  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨-, h1, rfl⟩
+  · exact ((RebuildStep.of_sameContext (chargeGas_sameContext h1)).trans
       (.of_sameContext (chargeStateGas_sameContext h2))).trans
       (.of_sameContext (chargeGas_sameContext h3))
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact .of_sameContext (chargeGas_sameContext h1)
+  · exact .of_sameContext (chargeGas_sameContext h1)
 
 omit [GasMeter Meter] in
 private theorem rebuildStep_popCallOperands {block : BlockState} {kind : CallKind}

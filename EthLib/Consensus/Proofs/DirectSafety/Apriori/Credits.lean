@@ -200,43 +200,47 @@ private theorem attestation_flagPotential {f : Fork} {u u' : BeaconState preset 
       flagPotential previous current base ⟨f, u'⟩ := by
   rw [processAttestation_of_altair altair] at ok
   -- The step ends with the proposer reward, then from Gloas writes only the builder payments.
-  obtain ⟨⟨recent, slotEpoch, -⟩, earned, total, attesters, updated, numerator, proposer,
-    after, earnedOk, -, totalOk, attestersOk, flagsOk, -, raised, final⟩ :=
-    processAttestationAltair_reads ok
-  rw [final]
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
+  rw [run.result_writes]
+  -- The flags of the epoch are generalized below, so the fact of the fold is named here.
+  have flagsOk := run.foldedOk
   -- The credit is the numerator over `448`, rounding down.
-  have value : attestationCredit config u att parent = .ok (numerator /
+  have value : attestationCredit config u att parent = .ok (run.numerator /
       ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR / PROPOSER_WEIGHT)).toNat := by
-    simp only [attestationCredit, altair, ↓reduceDIte, liftAccessor, earnedOk, totalOk,
-      attestersOk, Except.mapError, bind, Except.bind, flagsOk]
+    simp only [attestationCredit, altair, ↓reduceDIte, liftAccessor, run.earnedOk, run.totalOk,
+      run.attestersOk, Except.mapError, bind, Except.bind, flagsOk]
     rfl
   obtain rfl := Except.ok.inj (credited.symm.trans value)
-  have scaled : 448 * (numerator /
+  have scaled : 448 * (run.numerator /
       ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR / PROPOSER_WEIGHT)).toNat ≤
-      numerator.toNat := by
+      run.numerator.toNat := by
     rw [UInt64.toNat_div, show ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
       PROPOSER_WEIGHT : UInt64).toNat = 448 from rfl, Nat.mul_comm]
     exact Nat.div_mul_le_self _ _
-  obtain ⟨_, set⟩ := increaseBalance_ok raised
-  obtain ⟨_, rfl⟩ := setBalance_ok set
-  have distinct := getAttestingIndices_nodup attestersOk
+  obtain ⟨_, set⟩ := increaseBalance_ok run.raisedOk
+  -- The state after the proposer reward is the state with the new flags and one balance set.
+  obtain ⟨_, raised⟩ := setBalance_ok set
+  rw [raised]
+  have distinct := getAttestingIndices_nodup run.attestersOk
   -- Each attester is in a committee of the target, so it is active at the target.
-  have active (a : ValidatorIndex) (member : a ∈ attesters) :
+  have active (a : ValidatorIndex) (member : a ∈ run.attesters) :
       a ∈ getActiveValidatorIndices u att.data.target.epoch := by
     obtain ⟨_, _, _, committeeOk, inCommittee⟩ :=
-      exists_mem_getBeaconCommittee_of_getAttestingIndices attestersOk member
-    rw [slotEpoch]
+      exists_mem_getBeaconCommittee_of_getAttestingIndices run.attestersOk member
+    rw [run.slotEpochOk]
     exact mem_getActiveValidatorIndices_of_getBeaconCommittee committeeOk inCommittee
-  have reads (keys : Finset ValidatorIndex) (inKeys : ∀ a ∈ attesters, a ∈ keys)
+  have reads (keys : Finset ValidatorIndex) (inKeys : ∀ a ∈ run.attesters, a ∈ keys)
       (side : ∀ a ∈ keys, a ∈ previous ∨ a ∈ current) :
-      ∀ a ∈ attesters, ∀ reward, getBaseReward u total a = .ok reward → reward.toNat ≤ base a :=
-    fun a member reward rewardOk => based total a reward (side a (inKeys a member)) totalOk rewardOk
+      ∀ a ∈ run.attesters, ∀ reward, getBaseReward u run.total a = .ok reward →
+        reward.toNat ≤ base a :=
+    fun a member reward rewardOk =>
+      based run.total a reward (side a (inKeys a member)) run.totalOk rewardOk
   simp only [flagPotential, altair, ↓reduceDIte, BeaconState.putBalance]
   by_cases chosen : (att.data.target.epoch == getCurrentEpoch u) = true
   · -- The attestation sets flags of the current epoch.
     have target : att.data.target.epoch = getCurrentEpoch u := beq_iff_eq.mp chosen
     simp only [chosen, ↓reduceIte] at flagsOk
-    have inKeys (a : ValidatorIndex) (member : a ∈ attesters) : a ∈ current :=
+    have inKeys (a : ValidatorIndex) (member : a ∈ run.attesters) : a ∈ current :=
       currentActive a (target ▸ active a member)
     have gain := participation_gain distinct flagsOk current base inKeys
       (reads current inKeys fun _ member => .inr member)
@@ -245,9 +249,9 @@ private theorem attestation_flagPotential {f : Fork} {u u' : BeaconState preset 
     omega
   · -- The attestation sets flags of the previous epoch.
     have target : att.data.target.epoch = getPreviousEpoch u :=
-      recent.resolve_right fun same => chosen (beq_iff_eq.mpr same)
+      run.recentOk.resolve_right fun same => chosen (beq_iff_eq.mpr same)
     simp only [chosen, Bool.false_eq_true, ↓reduceIte] at flagsOk
-    have inKeys (a : ValidatorIndex) (member : a ∈ attesters) : a ∈ previous :=
+    have inKeys (a : ValidatorIndex) (member : a ∈ run.attesters) : a ∈ previous :=
       previousActive a (target ▸ active a member)
     have gain := participation_gain distinct flagsOk previous base inKeys
       (reads previous inKeys fun _ member => .inl member)

@@ -621,7 +621,9 @@ theorem Valid.buyGas_receiptInfos {v : ChainView} {checkSeal : Bool}
   obtain ⟨hashes, state, body, before, next, hrec, hdao, hstart, hbefore, hnext⟩ :=
     hv.applyTransaction_at hi htx (.inr (Transactions.recoverSender_not_frame hs))
   obtain ⟨inc, out, hinc, hout, -⟩ := Blocks.applyTransaction_eq_ok hnext
-  have hincs : inc.sender = sender := Except.ok.inj ((checkInclusion_ok hinc).1.symm.trans hs)
+  have hincs : inc.sender = sender := by
+    obtain ⟨run, rfl⟩ := checkInclusion_steps hinc
+    exact Except.ok.inj (run.senderOk.symm.trans hs)
   obtain ⟨bought, hbought⟩ := processTransaction_buyGas hout
   rw [hincs] at hbought
   rw [hsender]
@@ -634,7 +636,8 @@ theorem Valid.buyGas_receiptInfos {v : ChainView} {checkSeal : Bool}
         v.canonical[i + 1].block.header (v.chainAt i (by omega)).parentFork none v.verifiers)) tx +
       Fees.BlobBaseFee.calculateTotalBlobGas tx * blobGasPriceOf (blockEnvironment v.config hashes
         v.canonical[i + 1].block.header (v.chainAt i (by omega)).parentFork none v.verifiers) := by
-    have hnf := validateTransaction_not_frame (checkInclusion_ok hinc).2.1
+    obtain ⟨run, -⟩ := checkInclusion_steps hinc
+    have hnf := validateTransaction_not_frame run.intrinsicGasOk
     rw [hprice, hbase, hblob]
     rcases tx with t | t | t | t | t | t
     case frame => simp [Transaction.isFrame] at hnf

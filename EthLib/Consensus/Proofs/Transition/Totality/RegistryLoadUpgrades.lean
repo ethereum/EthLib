@@ -305,7 +305,7 @@ theorem upgradeToElectra_registryLoad_le {pre : BeaconState preset .dencun}
   simp only [upgradeToElectra, bind_ok_iff] at computed
   obtain ⟨_, -, _, -, _, -, _, -, middle, queued, compounded⟩ := computed
   have small : pre.validators.data.size < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt (pre.validators.bound (by decide)) (UInt64.toNat_lt _)
+    Nat.lt_of_le_of_lt (pre.validators.size_le (by decide)) (UInt64.toNat_lt _)
   -- Each validator not yet active waits as a pending deposit of its whole balance.
   --
   -- Its balance becomes zero, so it has no balance above the activation balance to queue too.

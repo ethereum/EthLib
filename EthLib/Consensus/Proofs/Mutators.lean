@@ -916,7 +916,7 @@ theorem getBalance_setBalance_self {state after : BeaconState preset fork}
 
 /-- An append within the limit adds the element at the end. -/
 theorem appendWithinLimit_data {switch : Base.Fork} {α : Type} {limit : Nat}
-    {list after : ForkList switch fork α limit} {item : α}
+    {progressive : Option Nat} {list after : ForkList switch fork α limit progressive} {item : α}
     (computed : appendWithinLimit list item = .ok after) : after.data = list.data.push item := by
   unfold appendWithinLimit at computed
   split at computed

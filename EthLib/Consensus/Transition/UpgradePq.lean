@@ -101,7 +101,7 @@ def computePendingDeposits (pre : BeaconState preset .hegota) (validators : Arra
     | some (_, validator) =>
       { deposit with pubkey := requestPubkey validator.xmssPubkey }
     | none => deposit,
-    fun before => absurd before (by decide)⟩
+    withinBound_forkLimit_none fun before => absurd before (by decide)⟩
 
 /-- The builders of a Heze state, at PQ.
 
@@ -175,7 +175,8 @@ def upgradePqFields (config : Config) (pre : BeaconState preset .hegota)
     eth1Data := fun before => absurd before (by decide)
     eth1DataVotes := fun before => absurd before (by decide)
     eth1DepositIndex := fun before => absurd before (by decide)
-    validators := RootedForkList.ofData validators fun before => absurd before (by decide)
+    validators := RootedForkList.ofData validators
+      (withinBound_forkLimit_none fun before => absurd before (by decide))
     balances := carryList (by decide) pre.balances
     randaoMixes := pre.randaoMixes
     slashings := pre.slashings
@@ -216,7 +217,7 @@ def upgradePqFields (config : Config) (pre : BeaconState preset .hegota)
     latestExecutionPayloadBid := fun _ =>
       carryBid (by decide) (pre.latestExecutionPayloadBid (by decide))
     payloadExpectedWithdrawals := fun _ =>
-      carryList (by decide) (pre.payloadExpectedWithdrawals (by decide))
+      carryLimited (pre.payloadExpectedWithdrawals (by decide))
     ptcWindow := fun _ => ptcWindow
     validatorPqRegistrations := fun during => absurd during.2 (by decide)
     builderPqRegistrations := fun during => absurd during.2 (by decide)

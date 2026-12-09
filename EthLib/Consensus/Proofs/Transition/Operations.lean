@@ -171,7 +171,7 @@ theorem processAttestation_checks {attestation : Attestation preset fork}
   split at computed
   · exact absurd ‹_› (Nat.not_le_of_lt before)
   have countOk := getCommitteeCountPerSlotChecked_of_within (config := config)
-    (state.validators.bound (Nat.lt_trans before (by decide))) attestation.data.target.epoch
+    (state.validators.size_le (Nat.lt_trans before (by decide))) attestation.data.target.epoch
   dsimp only at computed
   rw [countOk] at computed
   simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
@@ -210,7 +210,7 @@ theorem processAttestation_records {attestation : Attestation preset fork}
   split at computed
   · exact absurd ‹_› (Nat.not_le_of_lt before)
   have countOk := getCommitteeCountPerSlotChecked_of_within (config := config)
-    (state.validators.bound (Nat.lt_trans before (by decide))) attestation.data.target.epoch
+    (state.validators.size_le (Nat.lt_trans before (by decide))) attestation.data.target.epoch
   dsimp only at computed
   rw [countOk] at computed
   simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, pure, Except.pure,
@@ -619,6 +619,193 @@ theorem processAttestation_of_altair {state : BeaconState preset fork} {config :
       processAttestationAltair config checks state attestation altair parentSlot := by
   simp [processAttestation, altair]
 
+/-- From Altair, the checks and the values of a successful attestation, each value with its step.
+
+It writes the flags of its target epoch, then raises the balance of the proposer.
+
+From Gloas it then weighs a builder payment. -/
+structure AttestationAltairRun (config : Config) (checks : SignatureChecks)
+    (state : BeaconState preset fork) (attestation : Attestation preset fork)
+    (altair : .altair ≤ fork) (parentSlot : Slot) where
+  /-- The target epoch is the previous or the current epoch of the state before the attestation. -/
+  recentOk : attestation.data.target.epoch = getPreviousEpoch state ∨
+    attestation.data.target.epoch = getCurrentEpoch state
+  /-- The target epoch is the epoch of the slot of the attestation. -/
+  slotEpochOk : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot
+  /-- The attestation slot plus the least inclusion delay is at most the slot of the state. -/
+  delayOk : attestation.data.slot.toNat + (minAttestationInclusionDelay preset fork).toNat ≤
+    state.slot.toNat
+  /-- The check of the inclusion deadline passes on the state before the attestation. -/
+  deadlineOk : checkInclusionDeadline state attestation.data.slot = .ok ()
+  /-- The check of the committees and the bits passes on the state before the attestation. -/
+  committeesOk : checkAttestationCommittees config state attestation = .ok ()
+  /-- The indices of the participation flags that the attestation earns. -/
+  earned : List UInt64
+  /-- The reading of the earned flags, from the state before the attestation, succeeds. -/
+  earnedOk : getAttestationParticipationFlagIndices state attestation.data
+    (state.slot - attestation.data.slot) parentSlot = .ok earned
+  /-- Before PQ the indexing succeeds and the signature check of the indexed form is true.
+
+  From PQ the attestation carries no signature, and the proof of the block shows it. -/
+  signedOk : ∀ before : fork < .pq, ∃ indexed,
+    getIndexedAttestation config state attestation (.absent before) = .ok indexed ∧
+    isValidIndexedAttestation config checks state indexed = .ok true
+  /-- The total active balance. -/
+  total : Gwei
+  /-- The reading of the total active balance, from the state before the attestation, succeeds. -/
+  totalOk : getTotalActiveBalance state = .ok total
+  /-- The attesters of the attestation. -/
+  attesters : List ValidatorIndex
+  /-- The reading of the attesters, from the state before the attestation, succeeds. -/
+  attestersOk : getAttestingIndices config state attestation = .ok attesters
+  /-- The flags of the target epoch after the flags of each attester are added. -/
+  updated : EpochParticipation preset fork
+  /-- The sum of the rewards of the new flags. -/
+  numerator : Gwei
+  /-- Adding the flags of each attester, from the flags of the target epoch before, succeeds. -/
+  foldedOk : attesters.foldlM (addAttesterFlags state total earned)
+    ((if attestation.data.target.epoch == getCurrentEpoch state then
+      state.currentEpochParticipation altair
+    else state.previousEpochParticipation altair), 0) = .ok (updated, numerator)
+  /-- The proposer of the slot. -/
+  proposer : ValidatorIndex
+  /-- The proposer, read from the state before the attestation, since the new flags keep it. -/
+  proposerOk : getBeaconProposerIndex state = .ok proposer
+  /-- The state after the proposer reward. -/
+  raised : BeaconState preset fork
+  /-- The proposer reward succeeds from the state with the new flags. -/
+  raisedOk : increaseBalance (setEpochParticipation state
+      (attestation.data.target.epoch == getCurrentEpoch state) updated) proposer
+    (numerator / ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
+      PROPOSER_WEIGHT)) = .ok raised
+  /-- The last state: after the weighing from Gloas, and after the proposer reward before. -/
+  weighed : BeaconState preset fork
+  /-- From Gloas, the weighing of the payment succeeds from the state after the proposer reward. -/
+  weighedOk : ∀ gloas : .glamsterdam ≤ fork, recordPaymentWeight raised gloas attestation.data
+    (attestation.data.target.epoch == getCurrentEpoch state)
+    (if attestation.data.target.epoch == getCurrentEpoch state then
+      state.currentEpochParticipation altair
+    else state.previousEpochParticipation altair) updated attesters = .ok weighed
+  /-- Before Gloas no payment is weighed, so the last state is the one after the proposer reward. -/
+  weighedBefore : fork < .glamsterdam → weighed = raised
+
+/-- The state after an attestation: the state after the weighing of the payment, if one runs. -/
+abbrev AttestationAltairRun.result {attestation : Attestation preset fork}
+    {altair : .altair ≤ fork}
+    (run : AttestationAltairRun config checks state attestation altair parentSlot) :
+    BeaconState preset fork :=
+  run.weighed
+
+/-- After the proposer reward, an attestation writes only the pending payments of the builders. -/
+theorem AttestationAltairRun.result_writes {attestation : Attestation preset fork}
+    {altair : .altair ≤ fork}
+    (run : AttestationAltairRun config checks state attestation altair parentSlot) :
+    run.result =
+      { run.raised with builderPendingPayments := run.result.builderPendingPayments } := by
+  by_cases gloas : .glamsterdam ≤ fork
+  -- From Gloas the weighing of a payment writes only the pending payments.
+  · exact recordPaymentWeight_eq (run.weighedOk gloas)
+  -- Before Gloas the result is the state after the proposer reward.
+  · have kept : run.result = run.raised := run.weighedBefore (Nat.lt_of_not_le gloas)
+    rw [kept]
+
+/-- The last step of a run gives its result: the weighing from Gloas, a plain return before. -/
+theorem AttestationAltairRun.weigh_ok {attestation : Attestation preset fork}
+    {altair : .altair ≤ fork}
+    (run : AttestationAltairRun config checks state attestation altair parentSlot) :
+    (if gloas : .glamsterdam ≤ fork then
+      recordPaymentWeight run.raised gloas attestation.data
+        (attestation.data.target.epoch == getCurrentEpoch state)
+        (if attestation.data.target.epoch == getCurrentEpoch state then
+          state.currentEpochParticipation altair
+        else state.previousEpochParticipation altair) run.updated run.attesters
+    else pure run.raised) = .ok run.result := by
+  split
+  · exact run.weighedOk _
+  · rename_i gloas
+    rw [AttestationAltairRun.result, run.weighedBefore (Nat.lt_of_not_le gloas)]
+    rfl
+
+/-- From Altair, a successful attestation gives a run whose result is the state it returns.
+
+The weighing of the payment runs from Gloas. -/
+theorem processAttestationAltair_steps {attestation : Attestation preset fork}
+    {altair : .altair ≤ fork}
+    (computed :
+      processAttestationAltair config checks state attestation altair parentSlot = .ok after) :
+    ∃ run : AttestationAltairRun config checks state attestation altair parentSlot,
+      after = run.result := by
+  unfold processAttestationAltair at computed
+  by_cases before : fork < .pq
+  · simp only [before, ↓reduceDIte, bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftArith,
+      mapError_ok_iff, addChecked_ok_iff, getBeaconProposerIndex_setEpochParticipation,
+      Prod.exists] at computed
+    obtain ⟨_, recent, _, slotEpoch, earliest, ⟨_, sum⟩, _, included, _, deadline, _,
+      committees, earned, earnedOk, indexed, indexedOk, valid, validOk, _, validTrue, total,
+      totalOk, attesters, attestersOk, updated, numerator, folded, proposer, proposerOk,
+      raised, raisedOk, final⟩ := computed
+    -- The signature check returned true.
+    subst validTrue
+    refine ⟨⟨recent, slotEpoch, ?_, deadline, committees, earned, earnedOk,
+      fun _ => ⟨indexed, indexedOk, validOk⟩, total, totalOk, attesters, attestersOk, updated,
+      numerator, folded, proposer, proposerOk, raised, raisedOk, after, fun gloas => ?_,
+      fun early => ?_⟩, rfl⟩
+    -- The earliest slot of inclusion is the sum without overflow.
+    · rw [← sum]
+      exact UInt64.le_iff_toNat_le.mp included
+    -- A step under a fork bound runs on one side of the bound, and keeps the state on the other.
+    · simpa only [gloas, ↓reduceDIte] using final
+    · have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
+      simp only [notGloas, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at final
+      exact final.symm
+  · simp only [before, ↓reduceDIte, bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftArith,
+      mapError_ok_iff, addChecked_ok_iff, getBeaconProposerIndex_setEpochParticipation,
+      Prod.exists] at computed
+    obtain ⟨_, recent, _, slotEpoch, earliest, ⟨_, sum⟩, _, included, _, deadline, _,
+      committees, earned, earnedOk, total, totalOk, attesters, attestersOk, updated, numerator,
+      folded, proposer, proposerOk, raised, raisedOk, final⟩ := computed
+    -- From PQ there is no signature to check.
+    refine ⟨⟨recent, slotEpoch, ?_, deadline, committees, earned, earnedOk,
+      fun later => absurd later before, total, totalOk, attesters, attestersOk, updated,
+      numerator, folded, proposer, proposerOk, raised, raisedOk, after, fun gloas => ?_,
+      fun early => ?_⟩, rfl⟩
+    · rw [← sum]
+      exact UInt64.le_iff_toNat_le.mp included
+    · simpa only [gloas, ↓reduceDIte] using final
+    · have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
+      simp only [notGloas, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at final
+      exact final.symm
+
+/-- Given a run, an attestation from Altair succeeds and returns its result. -/
+theorem processAttestationAltair_eq_result {attestation : Attestation preset fork}
+    {altair : .altair ≤ fork}
+    (run : AttestationAltairRun config checks state attestation altair parentSlot) :
+    processAttestationAltair config checks state attestation altair parentSlot =
+      .ok run.result := by
+  -- The earliest slot of inclusion is at most the slot of the state, so it fits in 64 bits.
+  have fits : attestation.data.slot.toNat + (minAttestationInclusionDelay preset fork).toNat <
+      2 ^ 64 := Nat.lt_of_le_of_lt run.delayOk state.slot.toNat_lt
+  unfold processAttestationAltair
+  by_cases before : fork < .pq
+  · obtain ⟨indexed, indexedOk, validOk⟩ := run.signedOk before
+    simp only [before, ↓reduceDIte, bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftArith,
+      mapError_ok_iff, addChecked_ok_iff, getBeaconProposerIndex_setEpochParticipation,
+      Prod.exists]
+    refine ⟨(), run.recentOk, (), run.slotEpochOk, _, ⟨fits, toNat_add_of_lt fits⟩, (), ?_, (),
+      run.deadlineOk, (), run.committeesOk, run.earned, run.earnedOk, indexed, indexedOk,
+      true, validOk, (), rfl, run.total, run.totalOk, run.attesters, run.attestersOk,
+      run.updated, run.numerator, run.foldedOk, run.proposer, run.proposerOk, run.raised,
+      run.raisedOk, run.weigh_ok⟩
+    exact UInt64.le_iff_toNat_le.mpr (by rw [toNat_add_of_lt fits]; exact run.delayOk)
+  · simp only [before, ↓reduceDIte, bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftArith,
+      mapError_ok_iff, addChecked_ok_iff, getBeaconProposerIndex_setEpochParticipation,
+      Prod.exists]
+    refine ⟨(), run.recentOk, (), run.slotEpochOk, _, ⟨fits, toNat_add_of_lt fits⟩, (), ?_, (),
+      run.deadlineOk, (), run.committeesOk, run.earned, run.earnedOk, run.total, run.totalOk,
+      run.attesters, run.attestersOk, run.updated, run.numerator, run.foldedOk, run.proposer,
+      run.proposerOk, run.raised, run.raisedOk, run.weigh_ok⟩
+    exact UInt64.le_iff_toNat_le.mpr (by rw [toNat_add_of_lt fits]; exact run.delayOk)
+
 /-- From Altair, an attestation passes exactly when its checks pass and each step succeeds.
 
 It writes the flags of its target epoch, then raises the balance of the proposer.
@@ -673,82 +860,30 @@ theorem processAttestationAltair_eq_ok_iff {attestation : Attestation preset for
               state.currentEpochParticipation altair
             else state.previousEpochParticipation altair) updated attesters = .ok after
         else raised = after := by
-  unfold processAttestationAltair
-  by_cases before : fork < .pq
-  · simp only [before, ↓reduceDIte, bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftArith,
-      mapError_ok_iff, addChecked_ok_iff, getBeaconProposerIndex_setEpochParticipation, Prod.exists]
-    constructor
-    · rintro ⟨_, recent, _, slotEpoch, earliest, ⟨fits, sum⟩, _, early, _, deadline, _,
-        committees, earned, earnedOk, indexed, indexedOk, valid, validOk, _, validTrue, total,
-        totalOk, attesters, attestersOk, updated, numerator, folded, proposer, proposerOk,
-        raised, raisedOk, final⟩
-      -- The signature check returned true.
-      subst validTrue
-      refine ⟨⟨recent, slotEpoch, ?_, deadline, committees⟩, earned, total, attesters,
-        updated, numerator, proposer, raised, earnedOk, fun _ => ⟨indexed, indexedOk, validOk⟩,
-        totalOk, attestersOk, folded, proposerOk, raisedOk, ?_⟩
-      -- The earliest slot of inclusion is the sum without overflow.
-      · rw [← sum]
-        exact UInt64.le_iff_toNat_le.mp early
-      -- The last step is the weight of the payment from Gloas, and a plain return before.
-      · split at final
-        · rename_i gloas
-          simpa only [gloas, ↓reduceDIte] using final
-        · rename_i gloas
-          simp only [gloas, ↓reduceDIte]
-          simpa [pure, Except.pure] using final
-    · rintro ⟨⟨recent, slotEpoch, early, deadline, committees⟩, earned, total, attesters,
-        updated, numerator, proposer, raised, earnedOk, signed, totalOk, attestersOk,
-        folded, proposerOk, raisedOk, final⟩
-      obtain ⟨indexed, indexedOk, validOk⟩ := signed trivial
-      -- The earliest slot of inclusion is at most the slot of the state, so it fits in 64 bits.
-      have fits : attestation.data.slot.toNat + (minAttestationInclusionDelay preset fork).toNat <
-          2 ^ 64 := Nat.lt_of_le_of_lt early state.slot.toNat_lt
-      refine ⟨(), recent, (), slotEpoch, _, ⟨fits, toNat_add_of_lt fits⟩, (), ?_, (), deadline,
-        (), committees, earned, earnedOk, indexed, indexedOk, true, validOk, (), rfl, total,
-        totalOk, attesters, attestersOk, updated, numerator, folded, proposer, proposerOk,
-        raised, raisedOk, ?_⟩
-      · exact UInt64.le_iff_toNat_le.mpr (by rwa [toNat_add_of_lt fits])
-      -- The last step is the weight of the payment from Gloas, and a plain return before.
-      · split
-        · rename_i gloas
-          simpa only [gloas, ↓reduceDIte] using final
-        · rename_i gloas
-          simp only [gloas, ↓reduceDIte] at final
-          simp [final, pure, Except.pure]
-  · simp only [before, ↓reduceDIte, bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftArith,
-      mapError_ok_iff, addChecked_ok_iff, getBeaconProposerIndex_setEpochParticipation, Prod.exists]
-    constructor
-    · rintro ⟨_, recent, _, slotEpoch, earliest, ⟨fits, sum⟩, _, early, _, deadline, _,
-        committees, earned, earnedOk, total, totalOk, attesters, attestersOk,
-        updated, numerator, folded, proposer, proposerOk, raised, raisedOk, final⟩
-      -- From PQ there is no signature to check.
-      refine ⟨⟨recent, slotEpoch, ?_, deadline, committees⟩, earned, total, attesters,
-        updated, numerator, proposer, raised, earnedOk, fun pq => pq.elim,
-        totalOk, attestersOk, folded, proposerOk, raisedOk, ?_⟩
-      · rw [← sum]
-        exact UInt64.le_iff_toNat_le.mp early
-      · split at final
-        · rename_i gloas
-          simpa only [gloas, ↓reduceDIte] using final
-        · rename_i gloas
-          simp only [gloas, ↓reduceDIte]
-          simpa [pure, Except.pure] using final
-    · rintro ⟨⟨recent, slotEpoch, early, deadline, committees⟩, earned, total, attesters,
-        updated, numerator, proposer, raised, earnedOk, -, totalOk, attestersOk,
-        folded, proposerOk, raisedOk, final⟩
-      have fits : attestation.data.slot.toNat + (minAttestationInclusionDelay preset fork).toNat <
-          2 ^ 64 := Nat.lt_of_le_of_lt early state.slot.toNat_lt
-      refine ⟨(), recent, (), slotEpoch, _, ⟨fits, toNat_add_of_lt fits⟩, (), ?_, (), deadline,
-        (), committees, earned, earnedOk, total, totalOk, attesters, attestersOk,
-        updated, numerator, folded, proposer, proposerOk, raised, raisedOk, ?_⟩
-      · exact UInt64.le_iff_toNat_le.mpr (by rwa [toNat_add_of_lt fits])
-      · split
-        · rename_i gloas
-          simpa only [gloas, ↓reduceDIte] using final
-        · rename_i gloas
-          simp only [gloas, ↓reduceDIte] at final
-          simp [final, pure, Except.pure]
+  constructor
+  · intro computed
+    obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+    refine ⟨⟨run.recentOk, run.slotEpochOk, run.delayOk, run.deadlineOk, run.committeesOk⟩,
+      run.earned, run.total, run.attesters, run.updated, run.numerator, run.proposer,
+      run.raised, run.earnedOk, run.signedOk, run.totalOk, run.attestersOk, run.foldedOk,
+      run.proposerOk, run.raisedOk, ?_⟩
+    -- The last step is the weighing of the payment from Gloas, and a plain return before.
+    split
+    · exact run.weighedOk _
+    · rename_i gloas
+      exact (run.weighedBefore (Nat.lt_of_not_le gloas)).symm
+  · rintro ⟨⟨recent, slotEpoch, delay, deadline, committees⟩, earned, total, attesters,
+      updated, numerator, proposer, raised, earnedOk, signed, totalOk, attestersOk,
+      folded, proposerOk, raisedOk, final⟩
+    -- The facts are those of a run whose last state is the state after the attestation.
+    refine processAttestationAltair_eq_result ⟨recent, slotEpoch, delay, deadline, committees,
+      earned, earnedOk, signed, total, totalOk, attesters, attestersOk, updated, numerator,
+      folded, proposer, proposerOk, raised, raisedOk, after, fun gloas => ?_, fun early => ?_⟩
+    -- The last step is the weighing of the payment from Gloas, and a plain return before.
+    · simpa only [gloas, ↓reduceDIte] using final
+    · have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
+      simp only [notGloas, ↓reduceDIte] at final
+      exact final.symm
 
 /-- From Altair, an attestation that passes meets its checks, and each of its reads succeeds.
 
@@ -784,17 +919,11 @@ theorem processAttestationAltair_reads {attestation : Attestation preset fork}
           PROPOSER_WEIGHT)) = .ok raised ∧
       -- The steps after the proposer reward write only the pending payments.
       after = { raised with builderPendingPayments := after.builderPendingPayments } := by
-  obtain ⟨checked, earned, total, attesters, updated, numerator, proposer, raised,
-    earnedOk, signed, totalOk, attestersOk, folded, proposerOk, raisedOk, final⟩ :=
-    processAttestationAltair_eq_ok_iff.mp computed
-  refine ⟨checked, earned, total, attesters, updated, numerator, proposer, raised,
-    earnedOk, signed, totalOk, attestersOk, folded, proposerOk, raisedOk, ?_⟩
-  split at final
-  -- From Gloas the weight of a payment writes only the pending payments.
-  · exact recordPaymentWeight_eq final
-  -- Before Gloas the step ends with the proposer reward.
-  · subst final
-    rfl
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  exact ⟨⟨run.recentOk, run.slotEpochOk, run.delayOk, run.deadlineOk, run.committeesOk⟩,
+    run.earned, run.total, run.attesters, run.updated, run.numerator, run.proposer,
+    run.raised, run.earnedOk, run.signedOk, run.totalOk, run.attestersOk, run.foldedOk,
+    run.proposerOk, run.raisedOk, run.result_writes⟩
 
 /-- From Altair, an attestation writes the flags of its target epoch and raises one balance.
 
@@ -808,9 +937,8 @@ theorem processAttestationAltair_writes {attestation : Attestation preset fork}
           (attestation.data.target.epoch == getCurrentEpoch state) updated) proposer reward =
         .ok raised ∧
       after = { raised with builderPendingPayments := after.builderPendingPayments } := by
-  obtain ⟨-, _, _, _, updated, _, proposer, raised, -, -, -, -, -, -, raisedOk, written⟩ :=
-    processAttestationAltair_reads computed
-  exact ⟨updated, proposer, _, raised, raisedOk, written⟩
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  exact ⟨run.updated, run.proposer, _, run.raised, run.raisedOk, run.result_writes⟩
 
 /-- Before Gloas, an attestation that passes meets its checks, and each of its reads succeeds.
 
@@ -845,17 +973,17 @@ theorem processAttestationAltair_reads_of_lt_gloas {attestation : Attestation pr
           (attestation.data.target.epoch == getCurrentEpoch state) updated) proposer
         (numerator / ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
           PROPOSER_WEIGHT)) = .ok after := by
-  obtain ⟨checked, earned, total, attesters, updated, numerator, proposer, raised,
-    earnedOk, signed, totalOk, attestersOk, folded, proposerOk, raisedOk, final⟩ :=
-    processAttestationAltair_eq_ok_iff.mp computed
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
   -- Before Gloas the step returns the state after the proposer reward.
-  have notGloas : ¬.glamsterdam ≤ fork := Nat.not_le_of_lt early
-  rw [dite_eq_right notGloas] at final
-  subst final
+  have kept : run.result = run.raised := run.weighedBefore early
+  rw [kept]
   -- Before Gloas, and so before PQ, the least inclusion delay is `MIN_ATTESTATION_INCLUSION_DELAY`.
-  rw [minAttestationInclusionDelay_of_lt_pq (Nat.lt_trans early (by decide))] at checked
-  exact ⟨checked, earned, total, attesters, updated, numerator, proposer, earnedOk,
-    signed, totalOk, attestersOk, folded, proposerOk, raisedOk⟩
+  have delay := run.delayOk
+  rw [minAttestationInclusionDelay_of_lt_pq (Nat.lt_trans early (by decide))] at delay
+  exact ⟨⟨run.recentOk, run.slotEpochOk, delay, run.deadlineOk, run.committeesOk⟩,
+    run.earned, run.total, run.attesters, run.updated, run.numerator, run.proposer,
+    run.earnedOk, run.signedOk, run.totalOk, run.attestersOk, run.foldedOk,
+    run.proposerOk, run.raisedOk⟩
 
 /-- From Altair, an attestation keeps the sizes of the registry and the balances. -/
 theorem sameSizes_processAttestationAltair {attestation : Attestation preset fork}
@@ -863,9 +991,10 @@ theorem sameSizes_processAttestationAltair {attestation : Attestation preset for
     (computed :
       processAttestationAltair config checks state attestation altair parentSlot = .ok after) :
     SameSizes state after := by
-  obtain ⟨_, _, _, _, raisedOk, written⟩ := processAttestationAltair_writes computed
-  have raised := (sameSizes_setEpochParticipation _ _).trans (sameSizes_increaseBalance raisedOk)
-  rw [written]
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  have raised :=
+    (sameSizes_setEpochParticipation _ _).trans (sameSizes_increaseBalance run.raisedOk)
+  rw [run.result_writes]
   exact raised
 
 theorem sameSizes_processAttestation {attestation : Attestation preset fork}
@@ -986,7 +1115,8 @@ theorem applyDeposit_known {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32
 
 /-- A set or an append adds one entry exactly when the index is the size of the list. -/
 theorem setOrAppendList_size {switch : Base.Fork} {α : Type} {limit : Nat}
-    {list list' : ForkList switch fork α limit} {index : UInt64} {value : α}
+    {progressive : Option Nat} {list list' : ForkList switch fork α limit progressive}
+    {index : UInt64} {value : α}
     (computed : setOrAppendList list index value = .ok list') :
     list'.data.size = if index.toNat = list.data.size then list.data.size + 1
       else list.data.size := by
@@ -1006,7 +1136,8 @@ theorem setOrAppendList_size {switch : Base.Fork} {α : Type} {limit : Nat}
 
 /-- A set or an append puts the value at the index, and keeps every other entry. -/
 theorem setOrAppendList_getElem? {switch : Base.Fork} {α : Type} {limit : Nat}
-    {list list' : ForkList switch fork α limit} {index : UInt64} {value : α}
+    {progressive : Option Nat} {list list' : ForkList switch fork α limit progressive}
+    {index : UInt64} {value : α}
     (computed : setOrAppendList list index value = .ok list') (i : Nat) :
     list'.data[i]? = if i = index.toNat then some value else list.data[i]? := by
   unfold setOrAppendList at computed
@@ -1024,7 +1155,9 @@ theorem setOrAppendList_getElem? {switch : Base.Fork} {α : Type} {limit : Nat}
 
 /-- A set or an append on a rooted list adds one entry exactly when the index is its size. -/
 theorem setOrAppendRooted_size {switch : Base.Fork} {α : Type} {codec : SszType α}
-    {limit : Nat} {list list' : RootedForkList switch fork α limit} {index : UInt64} {value : α}
+    {limit : Nat}
+    {progressive : Option Nat} {list list' : RootedForkList switch fork α limit progressive}
+    {index : UInt64} {value : α}
     (computed : setOrAppendRooted list index value = .ok list') :
     list'.data.size = if index.toNat = list.data.size then list.data.size + 1
       else list.data.size := by
@@ -1044,17 +1177,20 @@ theorem setOrAppendRooted_size {switch : Base.Fork} {α : Type} {codec : SszType
 /-- A set or an append on a rooted list has the outcome of the plain one, on the elements. -/
 theorem setOrAppendRooted_toForkList {switch : Base.Fork} {α : Type} {codec : SszType α}
     {limit : Nat}
-    (list : RootedForkList switch fork α limit) (index : UInt64) (value : α) :
+    {progressive : Option Nat} (list : RootedForkList switch fork α limit progressive)
+    (index : UInt64) (value : α) :
     RootedForkList.toForkList <$> setOrAppendRooted list index value
       = setOrAppendList list.toForkList index value := by
   unfold setOrAppendRooted setOrAppendList appendWithinLimit
   by_cases atEnd : index.toNat = list.data.size
   · have atEnd' : index.toNat = list.toForkList.data.size := atEnd
-    by_cases fits : fork < switch → list.data.size + 1 ≤ limit
-    · have fits' : fork < switch → list.toForkList.data.size + 1 ≤ limit := fits
+    by_cases fits : withinBound (forkLimit switch fork limit progressive) (list.data.size + 1)
+    · have fits' : withinBound (forkLimit switch fork limit progressive)
+          (list.toForkList.data.size + 1) := fits
       rw [ite_eq_left atEnd, ite_eq_left atEnd', dite_eq_left fits, dite_eq_left fits']
       rfl
-    · have fits' : ¬(fork < switch → list.toForkList.data.size + 1 ≤ limit) := fits
+    · have fits' : ¬withinBound (forkLimit switch fork limit progressive)
+          (list.toForkList.data.size + 1) := fits
       rw [ite_eq_left atEnd, ite_eq_left atEnd', dite_eq_right fits, dite_eq_right fits']
       rfl
   · by_cases inside : index.toNat < list.data.size
@@ -1063,7 +1199,9 @@ theorem setOrAppendRooted_toForkList {switch : Base.Fork} {α : Type} {codec : S
 
 /-- A set or an append on a rooted list puts the value at the index, and keeps the rest. -/
 theorem setOrAppendRooted_getElem? {switch : Base.Fork} {α : Type} {codec : SszType α}
-    {limit : Nat} {list list' : RootedForkList switch fork α limit} {index : UInt64} {value : α}
+    {limit : Nat}
+    {progressive : Option Nat} {list list' : RootedForkList switch fork α limit progressive}
+    {index : UInt64} {value : α}
     (computed : setOrAppendRooted list index value = .ok list') (i : Nat) :
     list'.data[i]? = if i = index.toNat then some value else list.data[i]? := by
   have plain := setOrAppendRooted_toForkList list index value
@@ -2038,24 +2176,6 @@ structure OperationsGloasRun (config : Config) (checks : SignatureChecks)
   changed : BeaconState preset fork
   /-- The state after the payload attestations. -/
   payloadAttested : BeaconState preset fork
-  /-- Before Heze the block holds no deposit. -/
-  noDeposit : ∀ before : fork < .hegota, (body.deposits before).data.size = 0
-  /-- The block holds at most the limit of proposer slashings. -/
-  proposerSlashingsBounded :
-    body.proposerSlashings.data.size ≤ preset.MAX_PROPOSER_SLASHINGS.toNat
-  /-- The block holds at most the limit of attester slashings. -/
-  attesterSlashingsBounded :
-    body.attesterSlashings.data.size ≤ preset.MAX_ATTESTER_SLASHINGS_ELECTRA.toNat
-  /-- The block holds at most the limit of attestations of its fork. -/
-  attestationsBounded :
-    body.attestations.data.size ≤ (parameters preset fork).MAX_ATTESTATIONS.toNat
-  /-- The block holds at most the limit of voluntary exits. -/
-  voluntaryExitsBounded : body.exits.size ≤ preset.MAX_VOLUNTARY_EXITS.toNat
-  /-- The block holds at most the limit of changes of BLS credentials. -/
-  blsToExecutionChangesBounded :
-    body.credentialChanges.size ≤ preset.MAX_BLS_TO_EXECUTION_CHANGES.toNat
-  /-- The block holds at most the limit of payload attestations. -/
-  payloadAttestationsBounded : body.payloadVotes.size ≤ preset.MAX_PAYLOAD_ATTESTATIONS.toNat
   /-- The proposer slashings run in order. -/
   proposerSlashedOk : body.proposerSlashings.data.toList.foldlM
     (processProposerSlashing config checks) state = .ok proposerSlashed
@@ -2096,7 +2216,7 @@ theorem OperationsGloasRun.result_eq_changed {body : BeaconBlockBody preset fork
     (fun one two => two.trans one) (fun _ _ _ ok => processPayloadAttestation_eq ok)
     run.payloadAttestedOk
 
-/-- From Gloas, a successful computation of the operations passes each check and runs each list.
+/-- From Gloas, a successful computation of the operations runs each list.
 
 Its result is the state that the operations return. -/
 theorem processOperationsGloas_steps {body : BeaconBlockBody preset fork}
@@ -2104,30 +2224,20 @@ theorem processOperationsGloas_steps {body : BeaconBlockBody preset fork}
     (computed : processOperationsGloas config checks state body gloas parentSlot = .ok after) :
     ∃ run : OperationsGloasRun config checks state body gloas parentSlot, after = run.result := by
   unfold processOperationsGloas at computed
-  -- Before Heze the check of the deposits runs, and it passes.
-  have noDeposit {u : Unit} (deposits : (if before : fork < .hegota then
-      ensure ((body.deposits before).data.size = 0)
-        (TransitionError.wrongDepositCount (body.deposits before).data.size 0)
-    else pure ()) = .ok u) (before : fork < .hegota) : (body.deposits before).data.size = 0 := by
-    simpa only [before, ↓reduceDIte, ensure_ok_iff] using deposits
   by_cases pq : .pq ≤ fork
-  · simp only [pq, ↓reduceDIte, bind_ok_iff, checkCount, ensure_ok_iff,
-      processBlsToExecutionChanges, ← Array.foldlM_toList] at computed
-    obtain ⟨_, deposits, _, proposers, _, attesters, _, attestations, _, exits, _, changes, _,
-      payloads, proposerSlashed, proposerSlashedOk, attesterSlashed, attesterSlashedOk, attested,
+  · simp only [pq, ↓reduceDIte, bind_ok_iff, processBlsToExecutionChanges,
+      ← Array.foldlM_toList] at computed
+    obtain ⟨proposerSlashed, proposerSlashedOk, attesterSlashed, attesterSlashedOk, attested,
       attestedOk, ⟨⟩, stark, exited, exitedOk, changed, changedOk, paid⟩ := computed
     exact ⟨⟨proposerSlashed, attesterSlashed, attested, exited, changed, after,
-      noDeposit deposits, proposers, attesters, attestations, exits, changes, payloads,
       proposerSlashedOk, attesterSlashedOk, attestedOk, fun _ => stark, exitedOk, changedOk,
       paid⟩, rfl⟩
-  · simp only [pq, ↓reduceDIte, bind_ok_iff, checkCount, ensure_ok_iff,
-      processBlsToExecutionChanges, ← Array.foldlM_toList] at computed
-    obtain ⟨_, deposits, _, proposers, _, attesters, _, attestations, _, exits, _, changes, _,
-      payloads, proposerSlashed, proposerSlashedOk, attesterSlashed, attesterSlashedOk, attested,
+  · simp only [pq, ↓reduceDIte, bind_ok_iff, processBlsToExecutionChanges,
+      ← Array.foldlM_toList] at computed
+    obtain ⟨proposerSlashed, proposerSlashedOk, attesterSlashed, attesterSlashedOk, attested,
       attestedOk, exited, exitedOk, changed, changedOk, paid⟩ := computed
     -- Before PQ no proof is checked.
     exact ⟨⟨proposerSlashed, attesterSlashed, attested, exited, changed, after,
-      noDeposit deposits, proposers, attesters, attestations, exits, changes, payloads,
       proposerSlashedOk, attesterSlashedOk, attestedOk, fun later => absurd later pq, exitedOk,
       changedOk, paid⟩, rfl⟩
 
@@ -2138,21 +2248,17 @@ theorem processOperationsGloas_eq_result {body : BeaconBlockBody preset fork}
     processOperationsGloas config checks state body gloas parentSlot = .ok run.result := by
   unfold processOperationsGloas
   -- From PQ the proof of the block passes, and before PQ no proof is checked.
-  by_cases pq : .pq ≤ fork <;> simp only [pq, ↓reduceDIte]
-  -- Before Heze the block holds no deposit, and from Heze no check of the deposits runs.
-  all_goals split <;>
-  -- Each check of a limit passes, and each fold reads its state from the run.
-  simp only [run.noDeposit, ensure, checkCount, run.proposerSlashingsBounded,
-    run.attesterSlashingsBounded, run.attestationsBounded, run.voluntaryExitsBounded,
-    run.blsToExecutionChangesBounded, run.payloadAttestationsBounded,
-    processBlsToExecutionChanges, ← Array.foldlM_toList,
+  --
+  -- Each fold reads its state from the run.
+  by_cases pq : .pq ≤ fork <;>
+  simp only [pq, ↓reduceDIte, processBlsToExecutionChanges, ← Array.foldlM_toList,
     run.proposerSlashedOk, run.attesterSlashedOk, run.attestedOk, run.starkOk, run.exitedOk,
-    run.changedOk, ↓reduceIte, pure, Except.pure, bind, Except.bind] <;>
+    run.changedOk, bind, Except.bind] <;>
   exact run.payloadAttestedOk
 
 /-- From Gloas, a successful step of the operations of a block is a run of the operations of Gloas.
 
-It passes each check, runs each list in order, and returns the result of the run. -/
+It runs each list in order, and returns the result of the run. -/
 theorem processOperations_steps_of_gloas (gloas : .glamsterdam ≤ fork)
     {body : BeaconBlockBody preset fork}
     (computed : processOperations config checks state body parentSlot = .ok after) :
@@ -2167,8 +2273,7 @@ theorem processOperations_no_deposit (fulu : .fusaka ≤ fork) {body : BeaconBlo
     ∀ before : fork < .hegota, (body.deposits before).data.size = 0 := by
   intro before
   by_cases gloas : .glamsterdam ≤ fork
-  · obtain ⟨run, -⟩ := processOperations_steps_of_gloas gloas computed
-    exact run.noDeposit before
+  · exact Deposits.size_of_gloas gloas (body.deposits before)
   unfold processOperations at computed
   simp only [gloas, ↓reduceDIte, bind_ok_iff, ensure_ok_iff] at computed
   rw [expectedDepositCount_of_fusaka fulu] at computed

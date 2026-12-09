@@ -404,19 +404,21 @@ def updatePendingPartialWithdrawals (state : BeaconState preset fork) (electra :
   let queue := state.pendingPartialWithdrawals electra
   -- The queue without its first `count` entries, those that were read.
   let rest : PendingPartialWithdrawals preset fork :=
-    ⟨queue.data.extract count.toNat queue.data.size, fun before => by
-      have := queue.bound before
-      simp only [Array.size_extract]
-      omega⟩
+    ⟨queue.data.extract count.toNat queue.data.size,
+      withinBound_of_le (by simp only [Array.size_extract]; omega) queue.bound⟩
   { state with pendingPartialWithdrawals := fun _ => rest }
 
-/-- From Gloas: the state that records the withdrawals that the next payload must carry. -/
+/-- From Gloas: the state that records the withdrawals that the next payload must carry.
+
+The list holds at most `MAX_WITHDRAWALS_PER_PAYLOAD` withdrawals, and more is an error. -/
 def updatePayloadExpectedWithdrawals (state : BeaconState preset fork)
-    (gloas : .glamsterdam ≤ fork) (withdrawals : Array Withdrawal) : BeaconState preset fork :=
+    (withdrawals : Array Withdrawal) :
+    Except AccessorError (BeaconState preset fork) :=
   -- The next payload must carry exactly these withdrawals, as EIP-7732 specifies.
-  { state with
-    payloadExpectedWithdrawals := fun _ =>
-      ⟨withdrawals, fun before => absurd gloas (Nat.not_le_of_lt before)⟩ }
+  if within : withdrawals.size ≤ preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat then
+    .ok { state with
+      payloadExpectedWithdrawals := fun _ => .ofSszList ⟨withdrawals, within⟩ }
+  else .error (.listFull preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
 
 /-- From Gloas: the state without the queued builder withdrawals that were read. -/
 def updateBuilderPendingWithdrawals (state : BeaconState preset fork)
@@ -459,11 +461,10 @@ def applyExpectedWithdrawals (state : BeaconState preset fork) (capella : .shape
   -- From Gloas the state records the withdrawals for the next payload.
   --
   -- The queued builder withdrawals that were read then leave the queue.
-  let state := if gloas : .glamsterdam ≤ fork then
-      updateBuilderPendingWithdrawals
-        (updatePayloadExpectedWithdrawals state gloas expected.withdrawals) gloas
-        expected.processedBuilderWithdrawalsCount
-    else state
+  let state ← (if gloas : .glamsterdam ≤ fork then do
+      let state ← updatePayloadExpectedWithdrawals state expected.withdrawals
+      pure (updateBuilderPendingWithdrawals state gloas expected.processedBuilderWithdrawalsCount)
+    else pure state)
   -- From Electra, so do the queued partial withdrawals that were read.
   let state := if electra : .pectra ≤ fork then
       updatePendingPartialWithdrawals state electra expected.processedPartialWithdrawalsCount

@@ -754,12 +754,12 @@ theorem frame_processAttestationAltair {attestation : Attestation preset fork}
     (computed :
       processAttestationAltair config checks state attestation altair parentSlot = .ok after) :
     Frame state after := by
-  obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes computed
-  have last : Frame raised after := by
-    rw [written]
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  have last : Frame run.raised run.result := by
+    rw [run.result_writes]
     exact Frame.of_validators ⟨rfl, rfl⟩
   exact (frame_setEpochParticipation _ _).trans
-    ((frame_increaseBalance raisedOk).toFrame.trans last)
+    ((frame_increaseBalance run.raisedOk).toFrame.trans last)
 
 theorem frame_processAttestation {attestation : Attestation preset fork}
     {parentSlot : Slot}
@@ -1645,20 +1645,15 @@ theorem applyExpectedWithdrawals_of_partialUpdate
     S state after := by
   unfold Consensus.applyExpectedWithdrawals at computed
   simp only [bind_ok_iff] at computed
-  obtain ⟨applied, appliedOk, indexed, indexedOk, finished, sweptOk, last⟩ := computed
+  obtain ⟨applied, appliedOk, indexed, indexedOk, recorded, recordedOk, finished, sweptOk,
+    last⟩ := computed
   have one : R state applied := by
     unfold applyWithdrawals at appliedOk
     rw [← Array.foldlM_toList] at appliedOk
     exact foldlM_ok_invariant (R state)
       (fun _ _ _ prior ok => trans prior (withdraw ok)) (refl state) appliedOk
-  have queued : ∀ kept : BeaconState preset fork,
-      R kept (if gloas : .glamsterdam ≤ fork then
-        updateBuilderPendingWithdrawals
-          (updatePayloadExpectedWithdrawals kept gloas expected.withdrawals) gloas
-          expected.processedBuilderWithdrawalsCount
-      else kept) := by
-    intro kept
-    split
+  have queued : R indexed recorded := by
+    rcases recordExpectedWithdrawals_ok recordedOk with ⟨_, _, rfl⟩ | ⟨_, rfl⟩
     · exact trans (setPayload _ _) (setBuilders _ _)
     · exact refl _
   have partials : ∀ kept : BeaconState preset fork,
@@ -1680,7 +1675,7 @@ theorem applyExpectedWithdrawals_of_partialUpdate
       exact ok ▸ refl _
   exact beforePartials
     (trans one (trans (EpochFrameLaws.updateNextWithdrawalIndex_of refl setIndex indexedOk)
-      (queued _)))
+      queued))
     (afterPartials (partials _) (trans (swept _ sweptOk)
       (EpochFrameLaws.updateNextWithdrawalValidatorIndex_of setValidatorIndex last)))
 
@@ -2438,6 +2433,145 @@ theorem OperationsInput.validators_size_eq {engine : ExecutionEngine preset fork
     (fun ok => (sameSizes_processRandao ok).1)
     (fun _ ok => (sameSizes_processEth1Data ok).1)
 
+/-- What a block gives: the run of the steps before its operations, then each later state.
+
+Each later state comes with the fact of the step that gives it. -/
+structure BlockRun (config : Config) (checks : SignatureChecks)
+    (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
+    (block : BeaconBlock preset fork) where
+  /-- The run of the steps before the operations, from the state before the block. -/
+  input : StateBeforeOperationsRun config checks engine state block
+  /-- The state after the operations. -/
+  operated : BeaconState preset fork
+  /-- At every fork, the operations succeed from the state after the steps before them. -/
+  operatedOk :
+    -- They read the slot of the parent from the latest block header before the block.
+    processOperations config checks input.result block.body state.latestBlockHeader.slot =
+      .ok operated
+  /-- The last state: after the sync aggregate from Altair to Heze, else after the operations. -/
+  synced : BeaconState preset fork
+  /-- From Altair to Heze, the sync aggregate succeeds from the state after the operations. -/
+  syncedOk : ∀ altair : .altair ≤ fork ∧ fork < .pq,
+    processSyncAggregate config checks operated altair (block.body.syncAggregate altair) =
+      .ok synced
+  /-- Before Altair and from PQ no sync aggregate runs, and the last state is the operated one. -/
+  syncedBefore : ¬(.altair ≤ fork ∧ fork < .pq) → synced = operated
+
+/-- The state after a block: the state after the sync aggregate, if one runs. -/
+abbrev BlockRun.result {block : BeaconBlock preset fork}
+    (run : BlockRun config checks engine state block) : BeaconState preset fork :=
+  -- From Altair to Heze the sync aggregate gives it, and elsewhere the operations do.
+  run.synced
+
+/-- Before Altair, the result of a run is the state after the operations. -/
+theorem BlockRun.result_of_lt_altair {block : BeaconBlock preset fork}
+    (run : BlockRun config checks engine state block) (before : fork < .altair) :
+    run.result = run.operated :=
+  run.syncedBefore fun altair => absurd altair.1 (Nat.not_le_of_lt before)
+
+/-- From PQ, the result of a run is the state after the operations. -/
+theorem BlockRun.result_of_pq_le {block : BeaconBlock preset fork}
+    (run : BlockRun config checks engine state block) (pq : .pq ≤ fork) :
+    run.result = run.operated :=
+  run.syncedBefore fun altair => absurd pq (Nat.not_le_of_lt altair.2)
+
+/-- From Bellatrix, the execution part of a block has a run, whose result is the state after it.
+
+The RANDAO reveal succeeds from that result. -/
+theorem BlockRun.exists_execution {block : BeaconBlock preset fork}
+    (run : BlockRun config checks engine state block) (bellatrix : .bellatrix ≤ fork) :
+    ∃ execution : BlockExecutionRun config checks engine run.input.headed block.body bellatrix,
+      run.input.executed = execution.result ∧
+      processRandao config checks execution.result block.body = .ok run.input.revealed := by
+  obtain ⟨execution, executed⟩ := processBlockExecution_ok (run.input.executedOk bellatrix)
+  -- The RANDAO reveal succeeds from the result of the run of the execution part.
+  have revealedOk := run.input.revealedOk
+  rw [executed] at revealedOk
+  exact ⟨execution, executed, revealedOk⟩
+
+/-- A successful block gives a run whose result is the state it returns.
+
+The sync aggregate runs from Altair to Heze. -/
+theorem processBlock_ok {block : BeaconBlock preset fork}
+    (computed : processBlock config checks engine state block = .ok after) :
+    ∃ run : BlockRun config checks engine state block, after = run.result := by
+  -- A block is its Altair steps from Altair, and its earlier steps before.
+  unfold processBlock at computed
+  -- Split at the fork.
+  split at computed
+  · rename_i altair
+    -- The Altair steps: the steps before the operations, the operations, the sync aggregate.
+    unfold processBlockAltair at computed
+    -- Name the state after each step.
+    simp only [bind_ok_iff] at computed
+    obtain ⟨_, startedOk, operated, operatedOk, syncedOk⟩ := computed
+    obtain ⟨input, rfl⟩ := stateBeforeOperations_ok startedOk
+    -- From Altair to Heze the sync aggregate runs, and gives the state after the block.
+    exact ⟨⟨input, operated, operatedOk, after, fun _ => syncedOk,
+      fun notSynced => absurd altair notSynced⟩, rfl⟩
+  · rename_i altair
+    -- Name the state after each step.
+    simp only [bind_ok_iff] at computed
+    obtain ⟨_, startedOk, operatedOk⟩ := computed
+    obtain ⟨input, rfl⟩ := stateBeforeOperations_ok startedOk
+    -- Before Altair the operations give the state after the block.
+    exact ⟨⟨input, after, operatedOk, after, fun later => absurd later altair, fun _ => rfl⟩, rfl⟩
+
+/-- Given a run, the block succeeds and returns the result of the run. -/
+theorem processBlock_eq_result {block : BeaconBlock preset fork}
+    (run : BlockRun config checks engine state block) :
+    processBlock config checks engine state block = .ok run.result := by
+  -- A block is its Altair steps from Altair, and its earlier steps before.
+  unfold processBlock
+  -- Split at the fork.
+  split
+  · rename_i altair
+    -- Each step succeeds with the state that the run names.
+    simp only [processBlockAltair, stateBeforeOperations_eq_result run.input, run.operatedOk,
+      run.syncedOk altair, bind, Except.bind]
+  · rename_i altair
+    -- Before Altair and from PQ the result is the state after the operations.
+    rw [show run.result = run.operated from run.syncedBefore altair]
+    -- Each step succeeds with the state that the run names.
+    simp only [stateBeforeOperations_eq_result run.input, run.operatedOk, bind, Except.bind]
+
+/-- Given a run, the step after the operations gives its result.
+
+That step is the sync aggregate from Altair to Heze, and at the other forks nothing. -/
+theorem BlockRun.syncAggregate_ok {block : BeaconBlock preset fork}
+    (run : BlockRun config checks engine state block) :
+    (if altair : .altair ≤ fork ∧ fork < .pq then
+        processSyncAggregate config checks run.operated altair (block.body.syncAggregate altair)
+      else pure run.operated) = .ok run.result := by
+  split
+  · exact run.syncedOk _
+  · rename_i altair
+    -- Before Altair and from PQ the result is the state after the operations.
+    rw [show run.result = run.operated from run.syncedBefore altair]
+    rfl
+
+/-- A relation holds from the state after the operations to the result of a run.
+
+It must hold of each state to itself, and across the sync aggregate.
+
+The sync aggregate runs from Altair to Heze. -/
+theorem BlockRun.syncedStep_of {block : BeaconBlock preset fork}
+    (step : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, step s s)
+    (sync : ∀ {s t} (altair : .altair ≤ fork ∧ fork < .pq),
+      processSyncAggregate config checks s altair (block.body.syncAggregate altair) = .ok t →
+        step s t)
+    (run : BlockRun config checks engine state block) : step run.operated run.result := by
+  by_cases altair : .altair ≤ fork ∧ fork < .pq
+  · exact sync altair (run.syncedOk altair)
+  -- Before Altair and from PQ the result is the state after the operations.
+  · rw [show run.result = run.operated from run.syncedBefore altair]
+    exact refl _
+
+/-- From the state after the operations to the result of a run, a block keeps its frame. -/
+theorem BlockRun.frame_syncAggregate {block : BeaconBlock preset fork}
+    (run : BlockRun config checks engine state block) : BlockFrame run.operated run.result :=
+  run.syncedStep_of BlockFrame BlockFrame.refl fun _ ok => frame_processSyncAggregate ok
+
 /-- A block runs the steps of its operations input, then its operations, then a block frame.
 
 The operations read the parent slot from the latest block header before the block.
@@ -2451,23 +2585,8 @@ theorem processBlock_operationsInput {block : BeaconBlock preset fork}
       (if altair : .altair ≤ fork ∧ fork < .pq then
           processSyncAggregate config checks last altair (block.body.syncAggregate altair)
         else pure last) = .ok after := by
-  unfold processBlock at computed
-  split at computed
-  · rename_i altair
-    unfold processBlockAltair at computed
-    simp only [bind_ok_iff] at computed
-    obtain ⟨_, startedOk, _, operatedOk, synced⟩ := computed
-    obtain ⟨run, rfl⟩ := stateBeforeOperations_ok startedOk
-    refine ⟨_, _, .of_run run, operatedOk, frame_processSyncAggregate synced, ?_⟩
-    simp only [altair]
-    exact synced
-  · rename_i altair
-    simp only [bind_ok_iff] at computed
-    obtain ⟨_, startedOk, operationsOk⟩ := computed
-    obtain ⟨run, rfl⟩ := stateBeforeOperations_ok startedOk
-    refine ⟨_, _, .of_run run, operationsOk, BlockFrame.refl _, ?_⟩
-    simp only [altair, ↓reduceDIte]
-    rfl
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  exact ⟨_, _, .of_run run.input, run.operatedOk, run.frame_syncAggregate, run.syncAggregate_ok⟩
 
 /-- A block runs the steps of its operations input, then three folds, then a block frame.
 
@@ -2488,11 +2607,11 @@ theorem processBlock_folds {block : BeaconBlock preset fork}
         (processAttestation config checks · state.latestBlockHeader.slot ·) slashingsDone =
         .ok attested ∧
       BlockFrame attested after := by
-  obtain ⟨input, last, started, operated, tail, -⟩ := processBlock_operationsInput computed
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
   obtain ⟨proposersDone, slashingsDone, attested, proposersOk, slashingsOk, attestedOk, rest⟩ :=
-    processOperations_folds operated
-  exact ⟨input, proposersDone, slashingsDone, attested, started, proposersOk, slashingsOk,
-    attestedOk, rest.trans tail⟩
+    processOperations_folds run.operatedOk
+  exact ⟨_, proposersDone, slashingsDone, attested, .of_run run.input, proposersOk, slashingsOk,
+    attestedOk, rest.trans run.frame_syncAggregate⟩
 
 /-- A block is a block frame, its operations, then a block frame.
 
@@ -2502,8 +2621,8 @@ theorem processBlock_split {block : BeaconBlock preset fork}
     ∃ first last, BlockFrame state first ∧
       processOperations config checks first block.body state.latestBlockHeader.slot = .ok last ∧
       BlockFrame last after := by
-  obtain ⟨input, last, started, operated, tail, -⟩ := processBlock_operationsInput computed
-  exact ⟨input, last, frame_operationsInput started, operated, tail⟩
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  exact ⟨_, _, frame_operationsInput (.of_run run.input), run.operatedOk, run.frame_syncAggregate⟩
 
 /-- The operations of a block form a frame. -/
 theorem frame_processOperations {body : BeaconBlockBody preset fork} {parentSlot : Slot}

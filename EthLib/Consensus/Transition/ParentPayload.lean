@@ -56,6 +56,7 @@ So a deposit never meets a preregistration of its key from its own payload.
 namespace EthLib.Consensus
 
 open Base Serialization.Ssz.SszType
+open Serialization.Ssz (withinBound_forkLimit_none withinBound_forkLimit_same)
 
 variable {preset : Preset} {fork : Base.Fork}
 
@@ -105,26 +106,28 @@ def ExecutionRequests.count (requests : ExecutionRequests preset fork)
 A list that the fork lacks is dropped, and a list that the requests lack is empty. -/
 def ExecutionRequests.toFork (requests : ExecutionRequests preset fork) (target : Base.Fork)
     (gloas : .glamsterdam ≤ target) : ExecutionRequests preset target where
-  -- The lists of every fork keep their requests; the fork bounds none of them from Gloas.
-  deposits := ⟨requests.deposits.data, fun before => absurd gloas (Nat.not_le_of_lt before)⟩
-  withdrawals := ⟨requests.withdrawals.data, fun before => absurd gloas (Nat.not_le_of_lt before)⟩
-  consolidations :=
-    ⟨requests.consolidations.data, fun before => absurd gloas (Nat.not_le_of_lt before)⟩
+  -- The lists of every fork keep their requests, within the limits that every fork shares.
+  deposits := ⟨requests.deposits.data,
+    withinBound_forkLimit_none fun before => absurd gloas (Nat.not_le_of_lt before)⟩
+  withdrawals :=
+    ⟨requests.withdrawals.data, withinBound_forkLimit_same requests.withdrawals.size_le_limit⟩
+  consolidations := ⟨requests.consolidations.data,
+    withinBound_forkLimit_same requests.consolidations.size_le_limit⟩
   -- Each list from a later fork keeps its requests where the requests have it, else it is empty.
   builderDeposits := fun _ =>
-    if since : .glamsterdam ≤ fork then requests.builderDeposits since else ⟨#[]⟩
+    if since : .glamsterdam ≤ fork then requests.builderDeposits since else ⟨#[], Nat.zero_le _⟩
   builderExits := fun _ =>
-    if since : .glamsterdam ≤ fork then requests.builderExits since else ⟨#[]⟩
+    if since : .glamsterdam ≤ fork then requests.builderExits since else ⟨#[], Nat.zero_le _⟩
   validatorPqRegistrations := fun _ =>
-    if since : .hegota ≤ fork then requests.validatorPqRegistrations since else ⟨#[]⟩
+    if since : .hegota ≤ fork then requests.validatorPqRegistrations since else ⟨#[], Nat.zero_le _⟩
   builderPqRegistrations := fun _ =>
-    if since : .hegota ≤ fork then requests.builderPqRegistrations since else ⟨#[]⟩
+    if since : .hegota ≤ fork then requests.builderPqRegistrations since else ⟨#[], Nat.zero_le _⟩
   validatorPreregistrations := fun _ =>
-    if since : .pq ≤ fork then requests.validatorPreregistrations since else ⟨#[]⟩
+    if since : .pq ≤ fork then requests.validatorPreregistrations since else ⟨#[], Nat.zero_le _⟩
   builderPreregistrations := fun _ =>
-    if since : .pq ≤ fork then requests.builderPreregistrations since else ⟨#[]⟩
+    if since : .pq ≤ fork then requests.builderPreregistrations since else ⟨#[], Nat.zero_le _⟩
   voluntaryExits := fun _ =>
-    if since : .pq ≤ fork then requests.voluntaryExits since else ⟨#[]⟩
+    if since : .pq ≤ fork then requests.voluntaryExits since else ⟨#[], Nat.zero_le _⟩
 
 /-- From Gloas: the position of the pending payment of the block at a slot, if it has one.
 
@@ -231,31 +234,6 @@ def processParentRequests (config : Config) (checks : SignatureChecks)
   -- From PQ the voluntary exit requests run last.
   processParentVoluntaryExits config state requests
 
-/-- From Heze: the checks of the counts of the PQ registration requests, each against its limit.
-
-Before Heze there is nothing to check. -/
-def ExecutionRequests.checkPqCounts (requests : ExecutionRequests preset fork) :
-    Except TransitionError Unit :=
-  if heze : .hegota ≤ fork then do
-    checkCount (requests.validatorPqRegistrations heze).data.size
-      preset.MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD
-    checkCount (requests.builderPqRegistrations heze).data.size
-      preset.MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD
-  else pure ()
-
-/-- From PQ: the checks of the counts of the preregistration and voluntary exit requests.
-
-Before PQ there is nothing to check. -/
-def ExecutionRequests.checkPqOnlyCounts (requests : ExecutionRequests preset fork) :
-    Except TransitionError Unit :=
-  if pq : .pq ≤ fork then do
-    checkCount (requests.validatorPreregistrations pq).data.size
-      preset.MAX_VALIDATOR_PREREGISTRATION_REQUESTS_PER_PAYLOAD
-    checkCount (requests.builderPreregistrations pq).data.size
-      preset.MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD
-    checkCount (requests.voluntaryExits pq).data.size preset.MAX_VOLUNTARY_EXIT_REQUESTS_PER_PAYLOAD
-  else pure ()
-
 /-- From Gloas: the state after the payload of a full parent, given its requests.
 
 A builder whose payment is still pending cannot exit by a request of the same payload. -/
@@ -265,14 +243,6 @@ def applyParentExecutionPayload (config : Config) (checks : SignatureChecks)
     Except TransitionError (BeaconState preset fork) := do
   let parentBid := state.latestExecutionPayloadBid gloas
   let parentSlot := state.latestBlockHeader.slot
-  -- Each list of requests other than deposits holds at most its limit per payload.
-  checkCount requests.withdrawals.data.size preset.MAX_WITHDRAWAL_REQUESTS_PER_PAYLOAD
-  checkCount requests.consolidations.data.size preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD
-  checkCount (requests.builderDeposits gloas).data.size
-    preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD
-  checkCount (requests.builderExits gloas).data.size preset.MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD
-  requests.checkPqCounts
-  requests.checkPqOnlyCounts
   -- The payment of the builder is settled before the requests run.
   let state ← settleParentPayment state gloas
   -- Then the requests of the payload run.

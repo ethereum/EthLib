@@ -65,6 +65,18 @@ REPLACED = (
     "MAX_ATTESTATIONS",
 )
 
+# The size bounds of gossip messages that the pinned release still lists.
+# Later the list types of those messages took their limits, and the bounds were removed.
+# EthLib follows the later rule, so it holds none of them.
+REMOVED_AFTER_PIN = frozenset(
+    {
+        "MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE",
+        "MAX_ATTESTER_SLASHING_SIZE",
+        "MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE",
+        "MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_HEZE",
+    }
+)
+
 # A suffixed preset value that is a new value, not a replacement.
 # From Electra, it is the largest effective balance of a compounding validator.
 # MIN_ACTIVATION_BALANCE takes the other role of MAX_EFFECTIVE_BALANCE.
@@ -110,7 +122,6 @@ PQ_CONFIG: dict[str, dict[str, JsonValue]] = {
 }
 
 # Preset values of PQ, which the pinned release does not hold yet either.
-# The three message bounds are sized for leanXMSS signatures of 1556 bytes.
 _PQ_PRESET_SHARED: dict[str, JsonValue] = {
     "MIN_ATTESTATION_INCLUSION_DELAY_PQ": "2",
     "MAX_STARK_PROOF_SIZE": "1048576",
@@ -118,7 +129,6 @@ _PQ_PRESET_SHARED: dict[str, JsonValue] = {
     "MAX_VALIDATOR_PREREGISTRATION_REQUESTS_PER_PAYLOAD": "64",
     "MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD": "4",
     "MAX_VOLUNTARY_EXIT_REQUESTS_PER_PAYLOAD": "16",
-    "MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_PQ": "198392",
 }
 PQ_PRESET: dict[str, dict[str, JsonValue]] = {
     "mainnet": _PQ_PRESET_SHARED
@@ -127,8 +137,6 @@ PQ_PRESET: dict[str, dict[str, JsonValue]] = {
         "PTC_SIZE_PQ": "32",
         "PREREGISTRATIONS_LIMIT": "524288",
         "PREREGISTRATION_EXPIRY_EPOCHS": "8192",
-        "MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE_PQ": "1054383",
-        "MAX_ATTESTER_SLASHING_SIZE_PQ": "2621720",
     },
     "minimal": _PQ_PRESET_SHARED
     | {
@@ -136,8 +144,6 @@ PQ_PRESET: dict[str, dict[str, JsonValue]] = {
         "PTC_SIZE_PQ": "8",
         "PREREGISTRATIONS_LIMIT": "64",
         "PREREGISTRATION_EXPIRY_EPOCHS": "8",
-        "MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE_PQ": "1051310",
-        "MAX_ATTESTER_SLASHING_SIZE_PQ": "2228504",
     },
 }
 
@@ -161,7 +167,18 @@ def _canonical(value):
 
 
 def _preset_files(name: str) -> dict[str, dict[str, JsonValue]]:
-    return {fork: _load(f"presets/{name}/{fork}.yaml") for fork in PRESET_FORKS}
+    files = {fork: _load(f"presets/{name}/{fork}.yaml") for fork in PRESET_FORKS}
+    return {
+        fork: {key: value for key, value in values.items() if key not in REMOVED_AFTER_PIN}
+        for fork, values in files.items()
+    }
+
+
+def test_removed_values_are_in_the_pinned_files() -> None:
+    """Each value dropped after the pin is in a pinned preset, so the list names no stale key."""
+    for name in PRESETS:
+        pinned = {key for fork in FORKS for key in _load(f"presets/{name}/{fork}.yaml")}
+        assert pinned >= REMOVED_AFTER_PIN
 
 
 def test_files_match_their_digests() -> None:

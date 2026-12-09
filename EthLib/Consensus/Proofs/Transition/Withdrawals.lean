@@ -631,6 +631,54 @@ theorem updateNextWithdrawalBuilderIndex_frame {state after : BeaconState preset
     obtain ⟨_, _, rfl⟩ := computed
     exact ⟨⟨rfl, rfl⟩, rfl⟩
 
+/-- From Gloas, a record of the expected withdrawals within their limit sets that field only. -/
+theorem updatePayloadExpectedWithdrawals_ok {state after : BeaconState preset fork}
+    {withdrawals : Array Withdrawal}
+    (computed : updatePayloadExpectedWithdrawals state withdrawals = .ok after) :
+    ∃ within : withdrawals.size ≤ preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat,
+      after = { state with
+        payloadExpectedWithdrawals := fun _ => .ofSszList ⟨withdrawals, within⟩ } :=
+  by
+  unfold updatePayloadExpectedWithdrawals at computed
+  split at computed
+  · cases computed
+    exact ⟨‹_›, rfl⟩
+  · cases computed
+
+/-- From Gloas, expected withdrawals within their limit are recorded. -/
+theorem updatePayloadExpectedWithdrawals_of_le {state : BeaconState preset fork}
+    {withdrawals : Array Withdrawal}
+    (within : withdrawals.size ≤ preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat) :
+    updatePayloadExpectedWithdrawals state withdrawals = .ok { state with
+      payloadExpectedWithdrawals := fun _ => .ofSszList ⟨withdrawals, within⟩ } :=
+  dite_eq_left within
+
+/-- From Gloas, the expected withdrawals are recorded, and the builder withdrawals read leave.
+
+Before Gloas the step keeps the state. -/
+theorem recordExpectedWithdrawals_ok {state after : BeaconState preset fork}
+    {expected : ExpectedWithdrawals}
+    (computed : (if gloas : .glamsterdam ≤ fork then do
+        let state ← updatePayloadExpectedWithdrawals state expected.withdrawals
+        pure (updateBuilderPendingWithdrawals state gloas expected.processedBuilderWithdrawalsCount)
+      else pure state) = .ok after) :
+    (∃ (gloas : .glamsterdam ≤ fork) (within : expected.withdrawals.size ≤
+        preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat),
+      after = updateBuilderPendingWithdrawals { state with
+          payloadExpectedWithdrawals := fun _ =>
+            .ofSszList ⟨expected.withdrawals, within⟩ }
+        gloas expected.processedBuilderWithdrawalsCount) ∨
+      (¬ .glamsterdam ≤ fork ∧ after = state) := by
+  split at computed
+  · rename_i gloas
+    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨recorded, recordedOk, rfl⟩ := computed
+    obtain ⟨within, rfl⟩ := updatePayloadExpectedWithdrawals_ok recordedOk
+    exact .inl ⟨gloas, within, rfl⟩
+  · rename_i before
+    cases computed
+    exact .inr ⟨before, rfl⟩
+
 /-- Applying the expected withdrawals keeps the sizes.
 
 From Gloas the state then records exactly the withdrawals applied. -/
@@ -641,24 +689,31 @@ theorem applyExpectedWithdrawals_frame {state after : BeaconState preset fork}
       (after.payloadExpectedWithdrawals gloas).data = expected.withdrawals := by
   unfold applyExpectedWithdrawals at computed
   simp only [bind_ok_iff] at computed
-  obtain ⟨applied, appliedOk, indexed, indexedOk, swept, sweptOk, last⟩ := computed
+  obtain ⟨applied, appliedOk, indexed, indexedOk, recorded, recordedOk, swept, sweptOk, last⟩ :=
+    computed
   have one := sameSizes_applyWithdrawals appliedOk
   have two := updateNextWithdrawalIndex_frame indexedOk
   have four := updateNextWithdrawalValidatorIndex_frame last
-  have three : SameSizes indexed swept ∧ ∀ gloas : .glamsterdam ≤ fork,
+  have recordedFrame : SameSizes indexed recorded ∧ ∀ gloas : .glamsterdam ≤ fork,
+      (recorded.payloadExpectedWithdrawals gloas).data = expected.withdrawals := by
+    rcases recordExpectedWithdrawals_ok recordedOk with ⟨_, _, rfl⟩ | ⟨before, rfl⟩
+    · exact ⟨⟨rfl, rfl⟩, fun _ => rfl⟩
+    · exact ⟨SameSizes.refl _, fun gloas => absurd gloas before⟩
+  have three : SameSizes recorded swept ∧ ∀ gloas : .glamsterdam ≤ fork,
       (swept.payloadExpectedWithdrawals gloas).data = expected.withdrawals := by
     split at sweptOk
     · have frame := updateNextWithdrawalBuilderIndex_frame sweptOk
-      refine ⟨SameSizes.trans ?_ frame.1, fun _ => ?_⟩
+      refine ⟨SameSizes.trans ?_ frame.1, fun gloas => ?_⟩
       · split <;> exact ⟨rfl, rfl⟩
-      · rw [frame.2]
+      · rw [frame.2, ← recordedFrame.2 gloas]
         split <;> rfl
     · rename_i before
       simp only [pure, Except.pure, Except.ok.injEq] at sweptOk
       subst sweptOk
       refine ⟨?_, fun gloas => absurd gloas before⟩
       split <;> exact ⟨rfl, rfl⟩
-  refine ⟨one.trans (two.1.trans (three.1.trans four.1)), fun gloas => ?_⟩
+  refine ⟨one.trans (two.1.trans (recordedFrame.1.trans (three.1.trans four.1))),
+    fun gloas => ?_⟩
   rw [four.2]
   exact three.2 gloas
 
@@ -1029,7 +1084,8 @@ private theorem applyExpectedWithdrawals_after {state after : BeaconState preset
           expected.processedBuilderWithdrawalsCount.toNat := by
   unfold applyExpectedWithdrawals at computed
   simp only [bind_ok_iff] at computed
-  obtain ⟨applied, appliedOk, indexed, indexedOk, swept, sweptOk, last⟩ := computed
+  obtain ⟨applied, appliedOk, indexed, indexedOk, recorded, recordedOk, swept, sweptOk, last⟩ :=
+    computed
   refine ⟨applied, appliedOk, ?_⟩
   -- Recording the next withdrawal index changes none of the four fields.
   have one : indexed.balances = applied.balances ∧ indexed.builders = applied.builders ∧
@@ -1061,18 +1117,19 @@ private theorem applyExpectedWithdrawals_after {state after : BeaconState preset
       ∀ gloas : .glamsterdam ≤ fork, (swept.builderPendingWithdrawals gloas).data.toList =
         (indexed.builderPendingWithdrawals gloas).data.toList.drop
           expected.processedBuilderWithdrawalsCount.toNat := by
-    by_cases gloas : .glamsterdam ≤ fork
+    rcases recordExpectedWithdrawals_ok recordedOk with ⟨gloas, within, rfl⟩ | ⟨gloas, rfl⟩
     · have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
       simp only [gloas, electra, ↓reduceDIte] at sweptOk
       have queue : ((updatePendingPartialWithdrawals
-          (updateBuilderPendingWithdrawals
-            (updatePayloadExpectedWithdrawals indexed gloas expected.withdrawals) gloas
-            expected.processedBuilderWithdrawalsCount) electra
+          (updateBuilderPendingWithdrawals { indexed with
+              payloadExpectedWithdrawals := fun _ =>
+                .ofSszList ⟨expected.withdrawals, within⟩ }
+            gloas expected.processedBuilderWithdrawalsCount) electra
           expected.processedPartialWithdrawalsCount).builderPendingWithdrawals gloas).data.toList =
           (indexed.builderPendingWithdrawals gloas).data.toList.drop
             expected.processedBuilderWithdrawalsCount.toNat := by
         simp only [updatePendingPartialWithdrawals, updateBuilderPendingWithdrawals,
-          updatePayloadExpectedWithdrawals, Array.toList_extract, List.extract_eq_take_drop]
+          Array.toList_extract, List.extract_eq_take_drop]
         exact List.take_of_length_le (by simp)
       rcases moved gloas _ _ _ sweptOk with rfl | ⟨_, rfl⟩
       · exact ⟨rfl, rfl, rfl, fun _ => queue⟩

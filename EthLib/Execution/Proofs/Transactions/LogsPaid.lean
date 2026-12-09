@@ -39,9 +39,9 @@ private theorem logs_prepareFirstFrame {Meter : Type} [GasMeter Meter] {chainId 
     obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     rfl
   | some _ =>
-    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h <;>
-    rfl
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    -- With or without a delegate, the frame keeps the logs of the substate.
+    exact run.result_of (fun _ => rfl) fun _ _ _ => rfl
 
 /-- The first frame of a message holds at most its gas, when a commit raises no gas held. -/
 private theorem gasHeld_prepareFirstFrame {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]

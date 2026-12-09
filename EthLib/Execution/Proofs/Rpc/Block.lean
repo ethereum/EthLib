@@ -332,7 +332,8 @@ theorem Valid.exists_recoverSender {v : ChainView} {checkSeal : Bool}
     hv.applyTransaction_at hi (index := index) (by rw [List.getElem?_eq_getElem hlt, hget])
       regular
   obtain ⟨inc, -, hinc, -⟩ := Blocks.applyTransaction_eq_ok hnext
-  exact ⟨inc.sender, (checkInclusion_ok hinc).1⟩
+  obtain ⟨run, -⟩ := checkInclusion_steps hinc
+  exact ⟨run.sender, run.senderOk⟩
 
 /-- Each frame transaction of a canonical block after the lowest has a signature hash.
 
@@ -392,7 +393,8 @@ theorem Valid.exists_rawBlock_of_fusaka_le {v : ChainView} {checkSeal : Bool}
     (hf : .fusaka ≤ v.canonical[i + 1].fork) :
     ∃ raw, v.canonical[i + 1].rawBlock = .ok raw ∧ raw.size ≤ Blocks.MAX_RLP_BLOCK_SIZE := by
   obtain ⟨hst, -⟩ := hv.follows i hi
-  obtain ⟨-, hcheck, -⟩ := Blocks.stateTransition_eq_ok hst
+  obtain ⟨run, -⟩ := Blocks.stateTransition_steps hst
+  have hcheck := run.checksOk
   unfold Blocks.checkBlock at hcheck
   obtain ⟨items, hitems, hcheck⟩ := EthLib.Base.bind_ok_iff.mp hcheck
   obtain ⟨_, hsize, -⟩ := EthLib.Base.bind_ok_iff.mp hcheck

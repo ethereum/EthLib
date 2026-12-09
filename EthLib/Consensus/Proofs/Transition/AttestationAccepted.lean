@@ -123,7 +123,7 @@ private theorem addAttesterFlags_exists_ok {total base : Gwei} {earned : List UI
     based (List.finRange PARTICIPATION_FLAG_WEIGHTS.length) participation.data[index.toNat]
     numerator (by omega)
   refine ⟨⟨participation.data.set index.toNat flags inside,
-    fun before => by simpa using participation.bound before⟩, numerator', ?_, by simp, by omega⟩
+    by simpa using participation.bound⟩, numerator', ?_, by simp, by omega⟩
   simp only [addAttesterFlags, inside, ↓reduceDIte, bind, Except.bind, pure, Except.pure]
   rw [folded]
 
@@ -657,29 +657,34 @@ theorem processAttestation_paymentRoom {attestation : Attestation preset fork}
   intro gloas position inside
   have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
   rw [processAttestation_of_altair altair] at computed
-  obtain ⟨-, earned, total, attesters, updated, numerator, proposer, raised, -, -, -,
-    attestersOk, folded, -, raisedOk, final⟩ := processAttestationAltair_eq_ok_iff.mp computed
-  rw [dite_eq_left gloas] at final
+  obtain ⟨run, result⟩ := processAttestationAltair_steps computed
+  -- From Gloas the weighing gives the state after.
+  --
+  -- The proof generalizes over the epoch of the flags, so it names the facts that read it.
+  have final : _ = Except.ok run.result := run.weighedOk gloas
+  rw [← result] at final
+  have folded := run.foldedOk
+  have raisedOk := run.raisedOk
   generalize (attestation.data.target.epoch == getCurrentEpoch state) = current
     at final folded raisedOk
   -- The attesters are distinct validators of the registry, and no byte loses a flag.
-  have registered := lt_size_of_getAttestingIndices attestersOk
-  have distinct := getAttestingIndices_nodup attestersOk
+  have registered := lt_size_of_getAttestingIndices run.attestersOk
+  have distinct := getAttestingIndices_nodup run.attestersOk
   obtain ⟨-, kept⟩ := foldlM_addAttesterFlags_zero folded
   obtain ⟨raisedInside, -, raisedEq⟩ := increaseBalance_eq_ok_iff.mp raisedOk
   have shaped := recordPaymentWeight_eq final
   -- The step keeps the registry and the payments up to the weight, and writes one list of flags.
-  have raisedValidators : raised.validators = state.validators := by
+  have raisedValidators : run.raised.validators = state.validators := by
     rw [raisedEq]
     cases current <;> rfl
-  have raisedPayments : raised.builderPendingPayments = state.builderPendingPayments := by
+  have raisedPayments : run.raised.builderPendingPayments = state.builderPendingPayments := by
     rw [raisedEq]
     cases current <;> rfl
   have validators : after.validators = state.validators := by
     rw [shaped]
     exact raisedValidators
   have flags : ∀ epoch, recentParticipation after altair epoch =
-      if epoch = current then updated else recentParticipation state altair epoch := by
+      if epoch = current then run.updated else recentParticipation state altair epoch := by
     intro epoch
     rw [shaped, raisedEq]
     cases current <;> cases epoch <;> rfl
@@ -699,7 +704,7 @@ theorem processAttestation_paymentRoom {attestation : Attestation preset fork}
     rw [side] at earlier
     -- The payment gains at most the balances of the new attesters.
     obtain ⟨sameSlot, sameOk⟩ := recordPaymentWeight_sameSlot final
-    have found : (raised.builderPendingPayments gloas)[
+    have found : (run.raised.builderPendingPayments gloas)[
         attestationPaymentPosition preset current attestation.data.slot]? =
         some (state.builderPendingPayments gloas)[
           attestationPaymentPosition preset current attestation.data.slot] := by
@@ -714,9 +719,9 @@ theorem processAttestation_paymentRoom {attestation : Attestation preset fork}
       rw [Serialization.Ssz.RootedVector.getElem?_eq, Vector.getElem?_eq_getElem inside] at weighed
       exact Option.some.inj weighed
     rw [read]
-    have bound := paymentWeight_add_unflagged_le (state := raised) kept distinct
+    have bound := paymentWeight_add_unflagged_le (state := run.raised) kept distinct
       (by rw [raisedValidators]; exact registered)
-    rw [unflagged raised raisedValidators, unflagged raised raisedValidators] at bound
+    rw [unflagged run.raised raisedValidators, unflagged run.raised raisedValidators] at bound
     have recent : recentParticipation state altair current = (if current = true then
         state.currentEpochParticipation altair else state.previousEpochParticipation altair) := rfl
     rw [recent] at earlier

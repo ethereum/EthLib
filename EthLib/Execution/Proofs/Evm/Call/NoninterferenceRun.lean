@@ -96,16 +96,9 @@ private theorem stack_payCall {kind : CallKind} {call : CallOperands}
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     after.stack = evm.stack := by
-  rw [payCall_eq] at h
-  split at h
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (stack_chargeGas h3).trans ((stack_chargeStateGas h2).trans (stack_chargeGas h1))
-  · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact stack_chargeGas h1
+  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨-, h1, rfl⟩
+  · exact (stack_chargeGas h3).trans ((stack_chargeStateGas h2).trans (stack_chargeGas h1))
+  · exact stack_chargeGas h1
 
 /-- The frame that a step leaves to send a message holds fewer words than the frame before. -/
 private def ShortCaller (evm : Evm fork Meter) : StepResult fork Meter → Prop
@@ -222,17 +215,9 @@ private theorem shortCaller_launchCreate {evm before : Evm fork Meter} {value : 
 private theorem shortCaller_createStep {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
     ShortCaller evm result := by
-  unfold createStep createStepUsing at h
-  by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
-  · simp [hs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
-  obtain ⟨⟨value, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨start, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨size, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨salt, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨paid, h5, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, _, _, _, _, _, e3, e4, paid, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   obtain ⟨⟨word, -, s4⟩, -, -⟩ := popSalt_eq_ok h4
-  obtain ⟨-, -, hlaunch⟩ := genericCreate_eq_ok h
+  obtain ⟨-, -, hlaunch⟩ := genericCreateUsing_eq_ok h
   refine shortCaller_launchCreate ?_ hlaunch
   have s5 : paid.stack = e4.stack := by
     obtain ⟨e, he, hr⟩ := Base.bind_ok_iff.mp h5
