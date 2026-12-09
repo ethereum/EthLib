@@ -946,7 +946,9 @@ theorem stateBeforeOperations_honestBlock [LawfulSszType (BeaconBlockBody preset
     withdraws noParentRequests
   exact ⟨input, computed, proposer, kept⟩
 
-/-- From PQ the steps of an honest block before its operations pass whatever its parent requests.
+/-- From PQ the steps of an honest block before its operations pass after any parent payload.
+
+That payload must pass, and so must the withdrawals after it, two assumptions.
 
 The state they reach names the proposer.
 

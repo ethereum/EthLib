@@ -1821,11 +1821,13 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
       (marked data member rooted committeeIndex committee below committeeOk index inside
         honestIndex)⟩
 
-/-- From PQ, an honest block with honest attestations passes whatever its parent requests.
+/-- From PQ, an honest block with honest attestations passes after any parent payload that passes.
 
 Each honest member of each committee then holds the timely target flag of its target epoch.
 
 That needs the state to hold the target root for the first slot of that epoch.
+
+The parent payload and the withdrawals after it must pass, two assumptions.
 
 It needs the facts of the theorem on honest attestations from PQ, the budget raised by deposits. -/
 theorem processBlock_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBody preset fork)]
