@@ -148,10 +148,7 @@ theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fo
     Spec fork (At code message 0 [] .empty gas state substate returnData) Q := by
   have hb := hc.byte
   have hl : ∀ i, i < 143 → i < code.size := fun _ h => hc.lt_size h
-  have hc' : equal (BitVec.ofNat 256 0xfffffffffffffffffffffffffffffffffffffffe)
-      message.caller.toU256 = 0 := by
-    rw [equal, ite_eq_right_iff]
-    exact fun e => absurd e.symm (toU256_ne_of_ne_SYSTEM_ADDRESS hcaller)
+  have hc' := equal_SYSTEM_ADDRESS_of_ne hcaller
   evm_step [hb, hl, hc.push1, hc.push23, hc.push26, ne_eq, Nat.reduceEqDiff, not_false_eq_true,
     FEE_PATH_NUMBER]
   evm_step [hb, hl, hc.push1, hc.push23, hc.push26, ne_eq, Nat.reduceEqDiff, not_false_eq_true,

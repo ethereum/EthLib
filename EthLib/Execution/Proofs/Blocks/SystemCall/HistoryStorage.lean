@@ -128,9 +128,9 @@ theorem specG_set (hfork : .shapella ≤ fork)
         state evm.state := by
   have hscale := one_le_storageGasScale fork
   evm_stepG [CODE, CODE_NUMBER]
-  rw [hcaller, toU256_SYSTEM_ADDRESS]
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
+  rw [hcaller, equal_SYSTEM_ADDRESS_self]
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
@@ -269,10 +269,7 @@ theorem specG_get (hfork : .shapella ≤ fork)
       -- Its state reads as the state it starts from.
       (Answer state (getHash message.blockEnv.number
         (storageOf state message.currentTarget) message.data)) := by
-  have hc : equal (BitVec.ofNat 256 0xfffffffffffffffffffffffffffffffffffffffe)
-      message.caller.toU256 = 0 := by
-    rw [equal, ite_eq_right_iff]
-    exact fun e => absurd e.symm (toU256_ne_of_ne_SYSTEM_ADDRESS hcaller)
+  have hc := equal_SYSTEM_ADDRESS_of_ne hcaller
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
@@ -364,10 +361,7 @@ theorem specG_reads (hfork : .shapella ≤ fork)
     (hgas : 5000 ≤ gas) :
     SpecG fork (At CODE message 0 [] .empty gas state substate returnData)
       fun evm => TransactionState.ReadsAs evm.state state := by
-  have hc : equal (BitVec.ofNat 256 0xfffffffffffffffffffffffffffffffffffffffe)
-      message.caller.toU256 = 0 := by
-    rw [equal, ite_eq_right_iff]
-    exact fun e => absurd e.symm (toU256_ne_of_ne_SYSTEM_ADDRESS hcaller)
+  have hc := equal_SYSTEM_ADDRESS_of_ne hcaller
   -- Each way out of the code answers, and an answer reads as the state.
   have load : ∀ {n : U256} {g : Nat}, 2300 ≤ g →
       SpecG fork (At CODE message 54 [n] .empty g state substate returnData)
