@@ -532,7 +532,7 @@ theorem keccak256Over_eq_spongeHash :
 
 /-- **Indifferentiability of the abstract sponge carries to Keccak-256**, with the same bound.
 
-The sponge is the one of Keccak-256: its padding, the zero state, and the bound on the cost. -/
+The sponge is the one of Keccak-256: its padding, the zero state, and one call per padded block. -/
 theorem keccak256_indifferentiable_of_spongeHash {ε : ℕ → ℝ≥0∞}
     (h : Indifferentiable (spongeHash keccakPadding (((0, 0), 0) : SpongeState256))
       (fun m => (keccakPadding.pad m).length) ε) :

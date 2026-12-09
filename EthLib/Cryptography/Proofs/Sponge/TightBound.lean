@@ -86,7 +86,7 @@ section Rest
 
 variable {Dg E C Msg : Type} [SampleableType Dg] [SampleableType E] [SampleableType C]
 
-/-- The rate rest and the capacity of a uniform state hit a list `L` with chance `|L| / |E x C|`. -/
+/-- A uniform state's rate rest and capacity hit a list `L` with chance at most `|L| / |E x C|`. -/
 theorem prEvent_rest_mem_le [Fintype E] [Fintype C] [DecidableEq E] [DecidableEq C]
     (L : List (E × C)) :
     Pr{let t ← $ᵗ (SpongeState Dg E C)}[(t.1.2, t.2) ∈ L] ≤
@@ -103,7 +103,9 @@ theorem prEvent_rest_mem_le [Fintype E] [Fintype C] [DecidableEq E] [DecidableEq
 
 variable [DecidableEq Dg] [DecidableEq E] [DecidableEq Msg]
 
-/-- A path value that the oracle on paths has not answered hits a list with chance `|L| / |E x C|`.
+/-- An unanswered path value hits a list `L` with chance at most `|L| / |E x C|`.
+
+The oracle on paths has not answered the path.
 
 It compares the rate rest and the capacity of the value with the list. -/
 theorem prEvent_pathValue_rest_le [Fintype E] [Fintype C] [DecidableEq C]

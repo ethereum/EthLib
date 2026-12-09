@@ -187,7 +187,7 @@ A hidden collision needs only the capacities that a rooted state or a recorded q
 
 /-- The used capacities: those of the rooted states, then those of the recorded queries.
 
-They are the sets `R` and `O` of [Bertoni et al., 2008][sponge], §4.1.
+They are the capacities of the sets `R` and `O` of [Bertoni et al., 2008][sponge], §4.1.
 
 [sponge]: https://keccak.team/files/SpongeIndifferentiability.pdf -/
 def usedC (σ : SimState Dg E C) : List C :=

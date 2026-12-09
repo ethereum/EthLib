@@ -6,9 +6,13 @@ public import EthLib.Cryptography.Proofs.Sponge.TightIndifferentiability
 /-!
 # Proofs: Keccak-256 behaves as a random oracle, with the bound of Bertoni et al.
 
-At the sizes of Keccak-256, the tight sponge bound is below their closed form, equation (6).
+At the sizes of Keccak-256, the product sponge bound is below equation (6).
+
+That equation is the closed form of [Bertoni et al.][sponge], §4.3.
 
 So Keccak-256 over a uniform permutation behaves as a random oracle with that closed form.
+
+[sponge]: https://keccak.team/files/SpongeIndifferentiability.pdf
 -/
 
 @[expose] public section
