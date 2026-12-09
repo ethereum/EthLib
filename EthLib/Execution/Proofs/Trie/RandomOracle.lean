@@ -191,19 +191,55 @@ theorem evalWithAnswerFn_prepareDataM (f : QueryImpl HashOracle Id) (secured : B
         evalWithAnswerFn_keyPathM, evalWithAnswerFn_exceptT_pure]
       rfl
 
-/-- Holding a node, run against a table, holds it with that table as the hash. -/
-theorem evalWithAnswerFn_encodeInternalNodeM (f : QueryImpl HashOracle Id)
+/-- Holding a child, run against a table, holds it with that table as the hash. -/
+theorem evalWithAnswerFn_encodeChildM (f : QueryImpl HashOracle Id)
     (node : Option InternalNode) :
-    evalWithAnswerFn f (encodeInternalNodeM queryHash node).run =
-      encodeInternalNode (fun x => f x) node := by
-  rw [encodeInternalNode_eq]
-  simp only [encodeInternalNodeM, evalWithAnswerFn_exceptT_bind,
-    evalWithAnswerFn_exceptT_liftExcept]
+    evalWithAnswerFn f (encodeChildM queryHash node).run =
+      (encodeChildM (m := Id) (fun x => f x) node).run := by
+  rw [encodeChild_eq]
+  simp only [encodeChildM, evalWithAnswerFn_exceptT_bind, evalWithAnswerFn_exceptT_liftExcept]
   cases Serialization.Rlp.encode (unencoded node) with
   | error => rfl
   | ok encoded =>
     by_cases hsize : encoded.size < 32 <;>
       simp only [Except.bind, Bind.bind, hsize, ↓reduceIte] <;> rfl
+
+/-- Holding a node, run against a table, holds it with that table as the hash. -/
+theorem evalWithAnswerFn_encodeInternalNodeM (f : QueryImpl HashOracle Id)
+    (node : Option InternalNode) :
+    evalWithAnswerFn f (encodeInternalNodeM queryHash node).run =
+      encodeInternalNode (fun x => f x) node := by
+  simp only [encodeInternalNodeM, evalWithAnswerFn_exceptT_bind, evalWithAnswerFn_encodeChildM,
+    evalWithAnswerFn_exceptT_pure]
+  simp only [encodeInternalNode, encodeInternalNodeM, ExceptT.run, exceptT_id_bind,
+    exceptT_id_pure]
+
+/-- A step that builds a value beside each node, run against a table, is the step with that table.
+
+The nested calls must run to the nested calls of the plain step. -/
+theorem evalWithAnswerFn_composeStepM {β : Type} (f : QueryImpl HashOracle Id) (empty : β)
+    (extension : List Nibble → Option ByteArray → β → β)
+    (branch : Vector (Option ByteArray × β) 16 → β)
+    {recurse : List (List Nibble × ByteArray) → Nat →
+      ExceptT Serialization.Rlp.RlpError (OracleComp HashOracle) (Option InternalNode × β)}
+    {recurse' : List (List Nibble × ByteArray) → Nat →
+      ExceptT Serialization.Rlp.RlpError Id (Option InternalNode × β)}
+    (hrecurse : ∀ obj level, evalWithAnswerFn f (recurse obj level).run = (recurse' obj level).run)
+    (obj : List (List Nibble × ByteArray)) (level : Nat) :
+    evalWithAnswerFn f (composeStepM queryHash empty extension branch recurse obj level).run =
+      (composeStepM (fun x => f x) empty extension branch recurse' obj level).run := by
+  match obj with
+  | [] => rfl
+  | [_] => rfl
+  | first :: second :: rest =>
+    simp only [composeStepM]
+    split
+    · simp only [evalWithAnswerFn_exceptT_bind, hrecurse, evalWithAnswerFn_encodeChildM,
+        evalWithAnswerFn_exceptT_pure]
+      simp only [ExceptT.run, exceptT_id_bind, exceptT_id_pure]
+    · simp only [evalWithAnswerFn_exceptT_bind, hrecurse, evalWithAnswerFn_encodeChildM,
+        evalWithAnswerFn_exceptT_pure, evalWithAnswerFn_mapMVector]
+      simp only [ExceptT.run, exceptT_id_bind, exceptT_id_pure, mapMVector_run]
 
 /-- One step of the composition, run against a table, is the step with that table as the hash.
 
@@ -217,19 +253,13 @@ theorem evalWithAnswerFn_patricializeStepM (f : QueryImpl HashOracle Id)
     (obj : List (List Nibble × ByteArray)) (level : Nat) :
     evalWithAnswerFn f (patricializeStepM queryHash recurse obj level).run =
       patricializeStep (fun x => f x) recurse' obj level := by
-  match obj with
-  | [] => rfl
-  | [_] => rfl
-  | first :: second :: rest =>
-    rw [patricializeStep_cons_cons]
-    simp only [patricializeStepM]
-    split
-    · simp only [evalWithAnswerFn_exceptT_bind, hrecurse, evalWithAnswerFn_encodeInternalNodeM,
-        evalWithAnswerFn_exceptT_pure]
-      rfl
-    · simp only [evalWithAnswerFn_exceptT_bind, hrecurse, evalWithAnswerFn_encodeInternalNodeM,
-        evalWithAnswerFn_exceptT_pure, evalWithAnswerFn_mapMVector]
-      rfl
+  simp only [patricializeStep, patricializeStepM, evalWithAnswerFn_exceptT_bind,
+    evalWithAnswerFn_exceptT_pure]
+  rw [evalWithAnswerFn_composeStepM f _ _ _ (recurse' := fun sub deeper => do
+    return (← (recurse' sub deeper : ExceptT _ Id _), ())) fun sub deeper => by
+      simp only [evalWithAnswerFn_exceptT_bind, hrecurse, evalWithAnswerFn_exceptT_pure]
+      simp only [ExceptT.run, exceptT_id_bind, exceptT_id_pure]]
+  simp only [ExceptT.run, exceptT_id_bind, exceptT_id_pure]
 
 /-- The composition with a budget, run against a table, is the composition with that table. -/
 theorem evalWithAnswerFn_patricializeAuxM (f : QueryImpl HashOracle Id) :
@@ -277,6 +307,25 @@ theorem evalWithAnswerFn_proofBelowM (f : QueryImpl HashOracle Id) :
           evalWithAnswerFn_exceptT_pure]
         rfl
 
+/-- The composition with its proof nodes, run against a table, is the one with that table. -/
+theorem evalWithAnswerFn_proofTreeAuxM (f : QueryImpl HashOracle Id) :
+    (fuel : Nat) → (obj : List (List Nibble × ByteArray)) → (level : Nat) →
+      evalWithAnswerFn f (proofTreeAuxM queryHash fuel obj level).run =
+        (proofTreeAuxM (m := Id) (fun x => f x) fuel obj level).run
+  | 0 => evalWithAnswerFn_composeStepM f _ _ _ (fun _ _ => rfl)
+  | fuel + 1 =>
+    evalWithAnswerFn_composeStepM f _ _ _ (evalWithAnswerFn_proofTreeAuxM f fuel)
+
+/-- A trie prepared for proofs, run against a table, is the trie prepared with that table. -/
+theorem evalWithAnswerFn_prepareProofM (f : QueryImpl HashOracle Id) (trie : Trie) :
+    evalWithAnswerFn f (prepareProofM queryHash trie).run = prepareProof (fun x => f x) trie := by
+  simp only [prepareProofM, evalWithAnswerFn_exceptT_bind, evalWithAnswerFn_prepareDataM,
+    evalWithAnswerFn_exceptT_adapt, evalWithAnswerFn_proofTreeAuxM,
+    evalWithAnswerFn_exceptT_liftExcept, evalWithAnswerFn_exceptT_pure]
+  simp only [prepareProof, prepareProofM, prepareData, ExceptT.run, exceptT_id_bind,
+    exceptT_id_adapt, exceptT_id_monadLift]
+  rfl
+
 /-- The trie root, run against a full answer table, is the root with that table as the hash. -/
 theorem evalWithAnswerFn_rootM (f : QueryImpl HashOracle Id) (trie : Trie) :
     evalWithAnswerFn f (rootM queryHash trie).run = root (fun x => f x) trie := by
@@ -289,13 +338,12 @@ theorem evalWithAnswerFn_rootM (f : QueryImpl HashOracle Id) (trie : Trie) :
 /-- The proof of a key, run against a full answer table, is the proof with that table. -/
 theorem evalWithAnswerFn_getProofM (f : QueryImpl HashOracle Id) (trie : Trie) (key : ByteArray) :
     evalWithAnswerFn f (getProofM queryHash trie key).run = getProof (fun x => f x) trie key := by
-  simp only [getProofM, evalWithAnswerFn_exceptT_bind,
-    evalWithAnswerFn_prepareDataM,
-    evalWithAnswerFn_exceptT_lift, evalWithAnswerFn_keyPathM, evalWithAnswerFn_exceptT_adapt,
-    evalWithAnswerFn_patricializeM, evalWithAnswerFn_exceptT_liftExcept,
-    evalWithAnswerFn_proofBelowM, evalWithAnswerFn_exceptT_pure]
-  rw [getProof_eq]
-  simp only [bind, Except.bind, Except.mapError, pure, Except.pure]
+  simp only [getProofM, ProofTrie.proofM, evalWithAnswerFn_exceptT_bind,
+    evalWithAnswerFn_prepareProofM, evalWithAnswerFn_exceptT_lift, evalWithAnswerFn_keyPathM,
+    evalWithAnswerFn_exceptT_pure]
+  simp only [getProof, getProofM, ProofTrie.proofM, ExceptT.run, exceptT_id_bind, exceptT_id_lift,
+    exceptT_id_pure]
+  rfl
 
 /-- A replayed run of queries on a list caches every input of the list. -/
 theorem cached_of_mapM_queryHash {cache : HashOracle.QueryCache} :

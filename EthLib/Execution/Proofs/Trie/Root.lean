@@ -28,6 +28,22 @@ The definitions take a hash that may answer in a monad.
 With a plain hash they run in the identity monad, and each step reads as a plain computation.
 -/
 
+/-- Holding a child and keeping the encoding of a child held by hash, with a plain hash. -/
+theorem encodeChild_eq (hash : ByteArray → Hash32) (node : Option InternalNode) :
+    (encodeChildM (m := Id) hash node).run = (do
+      let encoded ← encode (unencoded node)
+      if encoded.size < 32 then
+        return (unencoded node, none)
+      else
+        return (.bytes ⟨(hash encoded).toArray⟩, some encoded) :
+        Except RlpError (Item × Option ByteArray)) := by
+  unfold encodeChildM
+  simp only [ExceptT.run, exceptT_id_bind, exceptT_id_pure, exceptT_id_monadLift]
+  cases encode (unencoded node) with
+  | error => rfl
+  | ok encoded =>
+    by_cases h : encoded.size < 32 <;> simp only [h, Except.bind, Bind.bind, ↓reduceIte] <;> rfl
+
 /-- Holding a node, with a plain hash. -/
 theorem encodeInternalNode_eq (hash : ByteArray → Hash32) (node : Option InternalNode) :
     encodeInternalNode hash node = do
@@ -36,8 +52,11 @@ theorem encodeInternalNode_eq (hash : ByteArray → Hash32) (node : Option Inter
         return unencoded node
       else
         return .bytes ⟨(hash encoded).toArray⟩ := by
-  unfold encodeInternalNode encodeInternalNodeM
-  cases encode (unencoded node) <;> rfl
+  unfold encodeInternalNode encodeInternalNodeM encodeChildM
+  simp only [ExceptT.run, exceptT_id_bind, exceptT_id_pure, exceptT_id_monadLift, except_bind_eq]
+  cases encode (unencoded node) with
+  | error => rfl
+  | ok encoded => by_cases h : encoded.size < 32 <;> simp [h, Except.bind] <;> rfl
 
 /-- The vector map in the identity monad with errors is the vector map with errors. -/
 theorem mapMVector_run {α β ε : Type} (f : α → Except ε β) :
@@ -51,6 +70,57 @@ theorem mapMVector_run {α β ε : Type} (f : α → Except ε β) :
     funext y
     generalize mapMVector f rest = r
     cases r <;> rfl
+
+/-- Projecting each result of a vector map is the vector map of the projected results. -/
+theorem mapMVector_map {α γ δ ε : Type} (f : α → Except ε γ) (h : α → Except ε δ) (p : γ → δ)
+    (hp : ∀ x, (f x).map p = h x) (xs : List α) :
+    (mapMVector f xs).map (Vector.map p) = mapMVector h xs := by
+  induction xs with
+  | nil => simp [mapMVector, pure, Except.pure, Except.map, Vector.map]
+  | cons x xs ih =>
+    simp only [mapMVector, ← hp x, ← ih, Bind.bind, Except.bind]
+    cases f x <;> cases mapMVector f xs <;>
+      simp [Except.map, Vector.map, Vector.toList, pure, Except.pure]
+
+/-- Binding the result of a bind binds each result of the first computation. -/
+private theorem except_bind_assoc {ε α β γ : Type} (x : Except ε α) (f : α → Except ε β)
+    (g : β → Except ε γ) : (x.bind f).bind g = x.bind fun a => (f a).bind g := by
+  cases x <;> rfl
+
+/-- Binding a success applies the continuation. -/
+private theorem except_ok_bind {ε α β : Type} (a : α) (f : α → Except ε β) :
+    (Except.ok a : Except ε α).bind f = f a := rfl
+
+/-- The node of a branch step depends only on the references of its children. -/
+private theorem branch_ref {α β R : Type} (f : α → Except RlpError (Item × Option ByteArray × β))
+    (h : α → Except RlpError Item) (hp : ∀ x, (f x).map Prod.fst = h x) (xs : List α)
+    (hlen : xs.length = 16) (k : Vector Item 16 → R) :
+    ((mapMVector f xs).bind fun children => Except.ok (k ((children.cast hlen).map (·.1)))) =
+      (mapMVector h xs).bind fun subnodes => pure (k (subnodes.cast hlen)) := by
+  rw [← mapMVector_map f h Prod.fst hp xs]
+  cases mapMVector f xs <;> rfl
+
+/-- Two branch steps whose children have the same references give the same node. -/
+private theorem branch_fst {α β γ δ R : Type}
+    (f : α → Except RlpError (Item × Option ByteArray × β))
+    (g : α → Except RlpError (Item × Option ByteArray × γ))
+    (hfg : ∀ x, (f x).map Prod.fst = (g x).map Prod.fst) (xs : List α)
+    (hlen : xs.length = 16) (k : Vector Item 16 → R)
+    (b : Vector (Item × Option ByteArray × β) 16 → δ) :
+    ((mapMVector f xs).bind fun children =>
+      Except.ok (k ((children.cast hlen).map (·.1)), b (children.cast hlen))).map Prod.fst =
+      (mapMVector g xs).bind fun children => Except.ok (k ((children.cast hlen).map (·.1))) := by
+  have hmap := mapMVector_map f (fun x => (g x).map Prod.fst) Prod.fst hfg xs
+  rw [← mapMVector_map g (fun x => (g x).map Prod.fst) Prod.fst (fun _ => rfl) xs] at hmap
+  revert hmap
+  cases mapMVector f xs <;> cases mapMVector g xs <;> intro hmap
+  · cases hmap
+    rfl
+  · cases hmap
+  · cases hmap
+  · rename_i a b
+    have hab : a.map Prod.fst = b.map Prod.fst := Except.ok.inj hmap
+    exact congrArg (fun v => Except.ok (k (v.cast hlen))) hab
 
 /-- No key gives no node. -/
 theorem patricializeStep_nil (hash : ByteArray → Hash32)
@@ -89,9 +159,63 @@ theorem patricializeStep_cons_cons (hash : ByteArray → Hash32)
           (List.finRange 16)
         return some (.branch (subnodes.cast (by simp)) value) : Except RlpError _) := by
   obtain ⟨key, value⟩ := first
-  simp only [patricializeStep, patricializeStepM, ExceptT.run, exceptT_id_bind, exceptT_id_pure,
-    mapMVector_run, except_bind_eq]
-  split <;> rfl
+  simp only [patricializeStep, patricializeStepM, composeStepM, ExceptT.run, exceptT_id_bind,
+    exceptT_id_pure, mapMVector_run, except_bind_eq, except_bind_assoc, except_ok_bind]
+  split
+  · generalize recurse _ _ = child
+    cases child with
+    | error => rfl
+    | ok child =>
+      unfold encodeInternalNode encodeInternalNodeM
+      simp only [ExceptT.run, exceptT_id_bind, exceptT_id_pure, Except.bind]
+      cases encodeChildM (m := Id) hash child <;> rfl
+  · rw [except_bind_assoc]
+    simp only [except_ok_bind]
+    refine branch_ref _ _ (fun nibble => ?_) _ _
+      (fun subnodes => some (InternalNode.branch subnodes _))
+    generalize recurse _ _ = child
+    cases child with
+    | error => rfl
+    | ok child =>
+      unfold encodeInternalNode encodeInternalNodeM
+      simp only [ExceptT.run, exceptT_id_bind, exceptT_id_pure, Except.bind]
+      cases encodeChildM (m := Id) hash child <;> rfl
+
+/-- A step that builds a value beside each node gives the node of the plain step. -/
+theorem composeStep_fst {β : Type} (hash : ByteArray → Hash32) (empty : β)
+    (extension : List Nibble → Option ByteArray → β → β)
+    (branch : Vector (Option ByteArray × β) 16 → β)
+    (recurse : List (List Nibble × ByteArray) → Nat →
+      ExceptT RlpError Id (Option InternalNode × β))
+    (obj : List (List Nibble × ByteArray)) (level : Nat) :
+    (composeStepM hash empty extension branch recurse obj level).run.map Prod.fst =
+      patricializeStep hash (fun sub deeper => (recurse sub deeper).run.map Prod.fst) obj
+        level := by
+  match obj with
+  | [] | [_] => rfl
+  | (key, value) :: second :: rest =>
+    simp only [patricializeStep, patricializeStepM, composeStepM, ExceptT.run, exceptT_id_bind,
+      exceptT_id_pure, mapMVector_run]
+    split
+    · generalize recurse _ _ = child
+      cases child with
+      | error => rfl
+      | ok child =>
+        simp only [Except.map, Except.bind]
+        cases encodeChildM (m := Id) hash child.1 <;> rfl
+    · rw [except_bind_assoc]
+      simp only [except_ok_bind]
+      refine branch_fst _ _ (fun nibble => ?_) _ _
+        (fun subnodes => some (InternalNode.branch subnodes
+          (((key, value) :: second :: rest).foldl
+            (fun value (key, keyValue) => if key.length = level then keyValue else value) .empty)))
+        (fun children => branch (children.map (·.2)))
+      generalize recurse _ _ = child
+      cases child with
+      | error => rfl
+      | ok child =>
+        simp only [Except.map, Except.bind]
+        cases encodeChildM (m := Id) hash child.1 <;> rfl
 
 /-- A budget of zero makes every nested call give no node. -/
 theorem patricializeAux_zero (hash : ByteArray → Hash32) (obj : List (List Nibble × ByteArray))

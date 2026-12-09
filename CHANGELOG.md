@@ -2608,10 +2608,20 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, `ProofTrie.obj` (`Execution/Trie/Proof.lean`) is removed.
-  `ProofTrie.tree : ProofNode` (new, same file) holds the nodes a proof can enter.
-  After `prepareProof`, use `ProofTrie.proof` for the proof of a key.
-  It makes no hash call in a plain trie and one call to hash the key in a secured trie.
-  Proofs that unfold `getProofM` now see `prepareDataM`, `patricializeM`, the root encoding, `keyPathM` and `proofBelowM` in order, in place of `prepareProofM` and `ProofTrie.proofM`.
+  `ProofTrie.tree : ProofNode` (new, same file) holds the root node as its proofs see it: along each path, the encodings that a proof lists.
+  `prepareProof` builds it in the same pass as the root node, and `ProofTrie.proof` walks it.
+  A proof then makes no hash call when the trie keeps its keys, and one call, on the key, in a secured trie.
+  `getProof` is still `prepareProof` followed by `ProofTrie.proof`, so one proof costs about one node composition, not one per node on its path.
+  `ProofTrie.proof` no longer fails with an RLP error: `prepareProof` finds every encoding error.
+  Proofs that unfold `prepareProofM` see `proofTreeAuxM` in place of `patricializeM`, and proofs that unfold `ProofTrie.proofM` see `ProofNode.proofBelow` in place of `proofBelowM`.
+  No theorem statement changes.
+
+- In Lean, the node composition step is one definition, `composeStepM` (`Execution/Trie/Root.lean`), that builds a value beside each node.
+  `patricializeStepM` is that step with nothing beside each node, and `proofTreeAuxM` is the step with the proof node beside each node.
+  How a parent holds a child is `encodeChildM` (same file).
+  It also returns the encoding of a child held by hash, and `encodeInternalNodeM` is its first component.
+  Proofs that unfold `patricializeStepM` or `encodeInternalNodeM` see these definitions.
+  `encodeInternalNode_eq`, `patricializeStep_cons_cons` and the random-oracle lemmas keep their statements.
 
 - In Lean, `toU256_SYSTEM_ADDRESS` (`Execution/Proofs/Blocks/SystemCall/Contract.lean`) is now private, and `toU256_ne_of_ne_SYSTEM_ADDRESS` is removed.
   A system contract checks its caller with the EQ of the word `0xff…fe` and the word of the caller.

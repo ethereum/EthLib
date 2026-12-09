@@ -70,21 +70,26 @@ def unencoded : Option InternalNode → Item
   -- A branch: `(u(0), u(1), ..., u(15), v)`, the 16 children, then the value.
   | some (.branch subnodes value) => .list (subnodes.toList ++ [.bytes value])
 
-/-- How a parent holds a node: `n` of the Yellow Paper, with a hash that may answer in a monad.
+/-- How a parent holds a node: `n` of the Yellow Paper, with the encoding of a node held by hash.
 
 - An encoding shorter than 32 bytes is held as the node's RLP structure, inside the parent.
-- A longer encoding is held as its hash. -/
-def encodeInternalNodeM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32)
-    (node : Option InternalNode) : ExceptT RlpError m Item := do
+- A longer encoding is held as its hash, and the encoding comes back beside the hash. -/
+def encodeChildM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32)
+    (node : Option InternalNode) : ExceptT RlpError m (Item × Option ByteArray) := do
   let encoded ← encode (unencoded node)
   -- `n(𝔍, i) = c(𝔍, i)` if `||RLP(c(𝔍, i))|| < 32`.
   --
   -- The case `n(∅, i) = ()` falls here, since `RLP(()) = 0x80` has one byte.
   if encoded.size < 32 then
-    return unencoded node
+    return (unencoded node, none)
   -- `n(𝔍, i) = KEC(RLP(c(𝔍, i)))` otherwise.
   else
-    return .bytes ⟨(← hash encoded).toArray⟩
+    return (.bytes ⟨(← hash encoded).toArray⟩, some encoded)
+
+/-- How a parent holds a node: `n` of the Yellow Paper, with a hash that may answer in a monad. -/
+def encodeInternalNodeM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32)
+    (node : Option InternalNode) : ExceptT RlpError m Item := do
+  return (← encodeChildM hash node).1
 
 /-- How a parent holds a node: `n` of the Yellow Paper, with a plain hash. -/
 def encodeInternalNode (hash : ByteArray → Hash32) (node : Option InternalNode) :
@@ -109,22 +114,27 @@ def commonPrefixLength : List Nibble → List Nibble → Nat
   | a :: restA, b :: restB => if a = b then commonPrefixLength restA restB + 1 else 0
   | _, _ => 0
 
-/-- One step of the node composition, with each nested step made through `recurse`.
+/-- One step of the node composition, with a value of type `β` built beside each node.
 
-`obj` lists the full path of each key with its value.
-
-The first `level` nibbles of every path are already consumed. -/
-def patricializeStepM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32)
-    (recurse : List (List Nibble × ByteArray) → Nat → ExceptT RlpError m (Option InternalNode)) :
-    List (List Nibble × ByteArray) → Nat → ExceptT RlpError m (Option InternalNode)
-  -- With no key, there is no node.
+That value comes from the values beside the children and the encodings held by hash. -/
+def composeStepM {m : Type → Type} [Monad m] {β : Type} (hash : ByteArray → m Hash32)
+    (empty : β) (extension : List Nibble → Option ByteArray → β → β)
+    (branch : Vector (Option ByteArray × β) 16 → β)
+    (recurse : List (List Nibble × ByteArray) → Nat →
+      ExceptT RlpError m (Option InternalNode × β)) :
+    List (List Nibble × ByteArray) → Nat → ExceptT RlpError m (Option InternalNode × β)
+  -- `obj` lists the full path of each key with its value.
+  --
+  -- The first `level` nibbles of every path are already consumed.
+  --
+  -- With no key, there is no node, and `empty` is built beside it.
   --
   -- No key: no node, held by a parent as `n(∅, i) = ()`, and so `TRIE(∅) = KEC(RLP(()))`.
-  | [], _ => pure none
-  -- With one key, the node is a leaf.
+  | [], _ => pure (none, empty)
+  -- With one key, the node is a leaf, and `empty` is built beside it.
   --
   -- `||𝔍|| = 1`: a leaf with the rest of the one path, and its value.
-  | [(key, value)], level => pure (some (.leaf (key.drop level) value))
+  | [(key, value)], level => pure (some (.leaf (key.drop level) value), empty)
   | obj@((arbitraryKey, _) :: _ :: _), level => do
     let substring := arbitraryKey.drop level
     -- `j - i`: the length of the longest run of nibbles after `i = level` that every path shares.
@@ -135,8 +145,11 @@ def patricializeStepM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash
     --
     -- `i ≠ j`, since `j - i > 0`: an extension consumes the run, and holds `n(𝔍, j)`.
     if 0 < prefixLength then
-      let subnode ← encodeInternalNodeM hash (← recurse obj (level + prefixLength))
-      return some (.extension (substring.take prefixLength) subnode)
+      let child ← recurse obj (level + prefixLength)
+      let held ← encodeChildM hash child.1
+      -- `extension` builds from the run, the encoding of a child held by hash and its value.
+      return (some (.extension (substring.take prefixLength) held.1),
+        extension (substring.take prefixLength) held.2 child.2)
     -- Otherwise the node is a branch, with one child for each next nibble.
     else
       -- `v = I_1` for the key with `||I_0|| = i`, or `()` when no key ends here.
@@ -144,11 +157,28 @@ def patricializeStepM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash
         obj.foldl (fun value (key, keyValue) => if key.length = level then keyValue else value)
           .empty
       -- `u(j) = n({I ∈ 𝔍 : I_0[i] = j}, i + 1)` for each nibble `j`, in order.
-      let subnodes ← mapMVector (fun nibble => do
-          encodeInternalNodeM hash
-            (← recurse (obj.filter fun (key, _) => key[level]? = some nibble) (level + 1)))
+      let children ← mapMVector (fun nibble => do
+          let child ← recurse (obj.filter fun (key, _) => key[level]? = some nibble) (level + 1)
+          let held ← encodeChildM hash child.1
+          return (held.1, held.2, child.2))
         (List.finRange 16)
-      return some (.branch (subnodes.cast (by simp)) value)
+      let children : Vector _ 16 := children.cast (by simp)
+      -- `branch` builds from the encoding held by hash and the value of each child.
+      return (some (.branch (children.map (·.1)) value), branch (children.map (·.2)))
+
+/-- One step of the node composition, with each nested step made through `recurse`.
+
+`obj` lists the full path of each key with its value.
+
+The first `level` nibbles of every path are already consumed. -/
+def patricializeStepM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32)
+    (recurse : List (List Nibble × ByteArray) → Nat → ExceptT RlpError m (Option InternalNode))
+    (obj : List (List Nibble × ByteArray)) (level : Nat) :
+    ExceptT RlpError m (Option InternalNode) := do
+  -- The step that builds nothing beside each node.
+  let built ← composeStepM hash () (fun _ _ _ => ()) (fun _ => ())
+    (fun sub deeper => do return (← recurse sub deeper, ())) obj level
+  return built.1
 
 /-- One step of the node composition, with a plain hash. -/
 def patricializeStep (hash : ByteArray → Hash32)
