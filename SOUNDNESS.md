@@ -2077,20 +2077,21 @@ So every code hash that an account takes is written, empty or its own from befor
 `Proofs/Transactions/EcdsaDisabledKept.lean` proves that the steps that could give a disabled ECDSA key its authority back keep the account at an indicator of EIP-7851.
 SETSELFDELEGATE keeps every such account (`ecdsaDisabled_setselfdelegateStep`), and an authorization that such an account signs is skipped (`authorityAccepts_of_ecdsaDisabled`).
 The write of the pending code hashes keeps it too (`ecdsaDisabled_writePendingCode`), when each code stored under the hash of an indicator is an indicator (`IndicatorsStored`).
-That assumption fails only for an explicit collision of Keccak-256 with an indicator.
+Where each code is under its own hash, that assumption fails only for an explicit collision of Keccak-256 with an indicator.
 From Cancun, a transaction, a frame transaction and a block keep each account that holds an indicator (`processTransaction_holdsIndicator`, `processFrameTransaction_holdsIndicator`, `stateTransition_holdsIndicator`, in `Proofs/Transactions/IndicatorsKept.lean` and `Proofs/Blocks/IndicatorsKept.lean`).
-So a key that EIP-7851 disabled before a block stays disabled after it (`stateTransition_ecdsaDisabled`).
+So an account that holds an indicator of EIP-7851 before a block has its key disabled after it (`stateTransition_ecdsaDisabled`).
 Disabled means that the key signs no transaction and no authorization (`Proofs/Transactions/EcdsaDisabled.lean`).
+For a frame transaction, that holds because the default code runs only at an account with no code; no theorem here states that.
 From Hegotá, ECRECOVER returns the address of such an account only when the account vouches for the call in its own transient storage, by EIP-8151 (`output_checkSignerCode_of_isEcdsaDisabledDelegation`).
 As EIP-8151 notes, only TSTORE in code that runs as the account writes that storage, so the key alone gets no address back; no theorem here states that.
 A call and a creation keep `IndicatorsStored` (`indicatorsStored_processMessage`, `Proofs/Evm/Call/IndicatorsStored.lean`), and so do a transaction, a frame transaction and a block (`processTransaction_indicatorsStored`, `processFrameTransaction_indicatorsStored`, `stateTransition_indicatorsStored`).
 So the block theorems assume `IndicatorsStored` only before the block.
-They assume that no frame of a call outputs a code that collides with an indicator (`OutputsApart`, `BlockOutputsApart`).
-The transaction theorems over accounts assume `IndicatorsStored` before the transaction, and the frame-transaction one takes `IndicatorsNotEmpty`.
-A key disabled before a block, where the account's code is under its own hash, stays disabled after it (`stateTransition_ecdsaDisabled_of_ecdsaDisabled`).
+They also assume that no frame of the block outputs a code, other than an indicator, with the hash of an indicator, and that no authorization of EIP-7702 stores its code under such a hash (`BlockOutputsApart`, built from `OutputsApart` and `AuthorizationsApart`).
+These two fail only for an explicit collision of Keccak-256 with an indicator.
+`IndicatorsStored` before the block fails only for such a collision where each code of that state is under its own hash; no theorem here proves that of a state.
+`processTransaction_holdsIndicator` assumes `IndicatorsStored` before the transaction; `processFrameTransaction_holdsIndicator` takes only `IndicatorsNotEmpty`, which fails only for a collision with the empty code.
+A key disabled before a block stays disabled after it, where the state before the block holds the account's code under its own hash (`stateTransition_ecdsaDisabled_of_ecdsaDisabled`); that condition is on the state, not on Keccak-256.
 SETSELFDELEGATE may change the delegate of such an account, never its marker, so the key stays disabled.
-They also assume that no authorization of EIP-7702 stores its code under the hash of an indicator (`AuthorizationsApart`).
-Each of these fails only for an explicit collision of Keccak-256 with an indicator.
 An account changes its code when it is new or when its code hash changes; a code that the state held before the block, such as one of the genesis, is out of scope.
 `Logic.processCreateMessage_eq_ok` proves that a creation with no value and no precompile ends as its init code ends, then deposits.
 `Logic.meets_of_spec_create` proves that the runner of the interpreter meets `CreatesAs` for a specification of the init code.

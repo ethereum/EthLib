@@ -28,7 +28,9 @@ A creation goes only to an address with no code, so never to such an account.
 
 A transaction also keeps each code under the hash of an indicator an indicator.
 
-That needs no authorization to store, and no frame to output, a code under such a hash.
+That needs no authorization to store a code under such a hash.
+
+No frame may output a code that collides with an indicator.
 
 [EIP-7851][eip7851] makes a disabled key final.
 
@@ -432,7 +434,7 @@ theorem processFrameTransaction_holdsIndicator
 
 /-! ## The codes under the hashes of indicators -/
 
-/-- No frame of the message of a transaction, with the meter `Meter`, collides with an indicator.
+/-- No frame of the message of a transaction, with meter `Meter`, outputs an indicator collision.
 
 The indicators are those of EIP-7851.
 
@@ -588,7 +590,9 @@ theorem processTransaction_indicatorsStored {env : BlockEnvironment fork}
 
 It reads the call of each frame that the loop reaches, from the state where the frames start.
 
-The call starts from the loop state with the reads of the frame. -/
+The call starts from the loop state with the reads of the frame.
+
+It is an assumption on Keccak-256: it fails only for an explicit collision. -/
 def FrameOutputsApart (blockEnv : BlockEnvironment fork) (env : FrameTxEnv) (gasPrice : Nat)
     (precompiles : Address → Option Address) (state : TransactionState) : Prop :=
   ∀ index frame run, FramesVisit fork blockEnv env gasPrice precompiles env.tx.frames 0

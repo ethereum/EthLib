@@ -14,7 +14,9 @@ Each transaction and each frame transaction keeps the indicators.
 
 Each code under the hash of an indicator must be an indicator before the block.
 
-The block keeps that, when no call outputs and no authorization stores a code under such a hash.
+The block keeps that, when no frame outputs a code that collides with an indicator.
+
+No authorization may store a code under the hash of one either.
 
 Then an account that holds an indicator before the block has its key disabled after it.
 
@@ -135,7 +137,7 @@ def SystemCallOutputsApart (env : BlockEnvironment fork) (block : BlockState) (t
       env.chainId.toNat (systemMessage env target data) (.ofBlock block)
       (systemSubstate env target) [] ∅)
 
-/-- No system call and no transaction of a body outputs or sets a code under an indicator hash.
+/-- No system call and no transaction of a body outputs or sets a code colliding with an indicator.
 
 Each of them runs from the block state where the body runs it.
 
@@ -190,7 +192,7 @@ def BodyOutputsApart (config : ChainConfig) (env : BlockEnvironment fork)
           FoldVisits (readRequest env) (withdrawn, []) (requestContracts fork) before contract →
           SystemCallOutputsApart env before.1.block contract.2 .empty
 
-/-- No system call and no transaction of a block outputs or sets a code under an indicator hash.
+/-- No system call and no transaction of a block outputs or sets a code colliding with an indicator.
 
 Each of them runs where the block, on top of `chain`, runs it. -/
 def BlockOutputsApart (chain : BlockChain) (block : Block fork Transaction) : Prop :=
@@ -198,7 +200,6 @@ def BlockOutputsApart (chain : BlockChain) (block : Block fork Transaction) : Pr
     BodyOutputsApart chain.config (blockEnvironment chain.config hashes block.header
         chain.parentFork) block
       ⟨chain.state, ∅, ∅, ∅, ∅⟩
-
 
 /-! ## The steps that keep the indicators stored -/
 
@@ -355,7 +356,9 @@ private theorem applyBody_kept (hfork : .dencun ≤ fork) {config : ChainConfig}
 
 Each code under the hash of an indicator must be an indicator at the start of the body.
 
-No call may output, and no authorization may store, a code under such a hash. -/
+No frame may output a code that collides with an indicator.
+
+No authorization may store a code under the hash of one. -/
 theorem applyBody_holdsIndicator (hfork : .dencun ≤ fork) {config : ChainConfig}
     {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
     {output : BlockOutput fork} (h : applyBody config env block start = .ok output)
@@ -366,7 +369,9 @@ theorem applyBody_holdsIndicator (hfork : .dencun ≤ fork) {config : ChainConfi
 
 /-- From Cancun, the body of a block keeps each code under the hash of an indicator an indicator.
 
-No call may output, and no authorization may store, a code under such a hash. -/
+No frame may output a code that collides with an indicator.
+
+No authorization may store a code under the hash of one. -/
 theorem applyBody_indicatorsStored (hfork : .dencun ≤ fork) {config : ChainConfig}
     {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
     {output : BlockOutput fork} (h : applyBody config env block start = .ok output)
@@ -393,7 +398,9 @@ private theorem getCode_ofBlock_applyChanges (block : BlockState) (codeHash : Ha
 
 Each code under the hash of an indicator must be an indicator before the block.
 
-No call may output, and no authorization may store, a code under such a hash. -/
+No frame may output a code that collides with an indicator.
+
+No authorization may store a code under the hash of one. -/
 theorem stateTransition_holdsIndicator (hfork : .dencun ≤ fork) {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (h : stateTransition chain block checkSeal = .ok post)
@@ -410,7 +417,9 @@ theorem stateTransition_holdsIndicator (hfork : .dencun ≤ fork) {chain : Block
 
 /-- From Cancun, a block keeps each code under the hash of an indicator an indicator.
 
-No call may output, and no authorization may store, a code under such a hash. -/
+No frame may output a code that collides with an indicator.
+
+No authorization may store a code under the hash of one. -/
 theorem stateTransition_indicatorsStored (hfork : .dencun ≤ fork) {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (h : stateTransition chain block checkSeal = .ok post)
@@ -425,7 +434,9 @@ theorem stateTransition_indicatorsStored (hfork : .dencun ≤ fork) {chain : Blo
 
 Each code under the hash of an indicator must be an indicator before the block.
 
-No call may output, and no authorization may store, a code under such a hash. -/
+No frame may output a code that collides with an indicator.
+
+No authorization may store a code under the hash of one. -/
 theorem stateTransition_ecdsaDisabled (hfork : .dencun ≤ fork) {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (h : stateTransition chain block checkSeal = .ok post)
@@ -458,7 +469,9 @@ The state before the block must keep the code of the account under the hash of t
 
 Each code under the hash of an indicator must be an indicator before the block.
 
-No call may output, and no authorization may store, a code under such a hash. -/
+No frame may output a code that collides with an indicator.
+
+No authorization may store a code under the hash of one. -/
 theorem stateTransition_ecdsaDisabled_of_ecdsaDisabled (hfork : .dencun ≤ fork)
     {chain : BlockChain} {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (h : stateTransition chain block checkSeal = .ok post)
