@@ -41,5 +41,5 @@ const description = page ? firstParagraph(page.doc).replace(/\s+/g, " ") : `The 
     )
   }
   {folder.children.length > 0 && <FolderList folder={folder} />}
-  {page && page.items.length + page.facts.length > 0 && <Outline page={page} slot="outline" />}
+  {page && page.items.length > 0 && <Outline page={page} slot="outline" />}
 </Layout>

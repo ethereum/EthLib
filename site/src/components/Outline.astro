@@ -19,11 +19,9 @@ const { page } = Astro.props;
           <a href={`#${i.name}`} data-target={i.name}>
             <span class={`dot k-${i.kind}`} />
             {short(i.name)}
-            {i.theorems.length > 0 && <span class="count">{i.theorems.length}</span>}
           </a>
         </li>
       ))
     }
-    {page.facts.length > 0 && <li><a href="#facts" data-target="facts"><span class="dot k-theorem" />{page.proofModule ? "Theorems" : "Supporting facts"}<span class="count">{page.facts.length}</span></a></li>}
   </ol>
 </nav>

@@ -5,7 +5,6 @@ export interface Totals {
   modules: number;
   defs: number;
   theorems: number;
-  covered: number;
 }
 
 export interface Folder {
@@ -25,13 +24,12 @@ const add = (a: Totals, b: Totals): Totals => ({
   modules: a.modules + b.modules,
   defs: a.defs + b.defs,
   theorems: a.theorems + b.theorems,
-  covered: a.covered + b.covered,
 });
 
 const own = (page: Summary | null): Totals =>
   page
-    ? { modules: 1, defs: page.defs, theorems: page.theorems, covered: page.covered }
-    : { modules: 0, defs: 0, theorems: 0, covered: 0 };
+    ? { modules: 1, defs: page.defs, theorems: page.theorems }
+    : { modules: 0, defs: 0, theorems: 0 };
 
 let root: Folder | undefined;
 
@@ -76,7 +74,5 @@ export function folders(): Folder[] {
   return out;
 }
 
-/** The share of definitions with at least one theorem, as a whole percentage. */
-export const coverage = (t: Totals): number => (t.defs ? Math.round((100 * t.covered) / t.defs) : 0);
 
 export type { Summary };

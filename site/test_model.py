@@ -1,4 +1,4 @@
-"""Tests of `model.py`: the statement of a theorem, the subject it attaches to, and the changes."""
+"""Tests of `model.py`: the statement of a theorem, the page that shows it, and the changes."""
 
 import unittest
 from typing import Any
@@ -98,95 +98,62 @@ class SkipDoc(unittest.TestCase):
         self.assertEqual(model.skip_doc("  def x := 1", 0), 2)
 
 
-def decl(
-    name: str, kind: str, module: str, consts: tuple[str, ...] = (), conclusion: int = 0
-) -> dict[str, Any]:
+def decl(name: str, kind: str, module: str, *, private: bool = False) -> dict[str, Any]:
     """A declaration as the extractor writes it."""
     return {
         "name": name,
         "kind": kind,
         "module": module,
-        "private": False,
+        "private": private,
         "doc": None,
         "axioms": [],
-        "typeConsts": list(consts),
-        "conclusion": conclusion,
-        "parts": [],
     }
 
 
-def library(*decls: dict[str, Any], characterizes: dict[str, str] | None = None) -> model.Library:
-    """A library of declarations without sources; attaching needs none."""
-    return model.Library({d["name"]: d for d in decls}, {}, {}, characterizes or {})
+def library(*decls: dict[str, Any]) -> model.Library:
+    """A library of declarations without sources; placing them needs none."""
+    return model.Library({d["name"]: d for d in decls}, {}, {}, {})
 
 
-class Attach(unittest.TestCase):
+class Placement(unittest.TestCase):
     SPEC = "EthLib.Consensus.Rules"
     PROOFS = "EthLib.Consensus.Proofs.Rules"
 
-    def test_named_definition_first(self) -> None:
+    def test_theorem_stays_in_its_module(self) -> None:
         lib = library(
             decl("EthLib.f", "def", self.SPEC),
-            decl("EthLib.g", "def", self.SPEC),
-            decl("EthLib.g_ok", "theorem", self.PROOFS, ("EthLib.f", "EthLib.g"), 2),
+            decl("EthLib.f_ok", "theorem", self.PROOFS),
         )
-        self.assertEqual(lib.about["EthLib.g"], ["EthLib.g_ok"])
-        self.assertEqual(lib.also["EthLib.g_ok"], ["EthLib.f"])
+        self.assertEqual(lib.page_of, {"EthLib.f": self.SPEC, "EthLib.f_ok": self.PROOFS})
 
-    def test_rarest_function_before_a_common_one(self) -> None:
-        common = [decl(f"EthLib.c{i}", "theorem", self.PROOFS, ("EthLib.epoch",)) for i in range(5)]
+    def test_private_and_tooling_kinds_are_left_out(self) -> None:
         lib = library(
-            decl("EthLib.epoch", "def", self.SPEC),
-            decl("EthLib.slash", "def", self.SPEC),
-            *common,
-            decl("EthLib.t", "theorem", self.PROOFS, ("EthLib.epoch", "EthLib.slash"), 1),
+            decl("EthLib.t", "theorem", self.PROOFS, private=True),
+            decl("EthLib.f", "def", self.SPEC, private=True),
+            decl("EthLib.x", "field", self.SPEC),
         )
-        self.assertIn("EthLib.t", lib.about["EthLib.slash"])
+        self.assertEqual(lib.page_of, {})
 
-    def test_function_before_type_and_constant(self) -> None:
-        lib = library(
-            decl("EthLib.State", "structure", self.SPEC),
-            decl("EthLib.LIMIT", "constant", self.SPEC),
-            decl("EthLib.step", "def", self.SPEC),
-            decl(
-                "EthLib.t", "theorem", self.PROOFS, ("EthLib.State", "EthLib.LIMIT", "EthLib.step")
-            ),
-        )
-        self.assertEqual(lib.about["EthLib.step"], ["EthLib.t"])
-        # The types add nothing to the list of what else the theorem is about.
-        self.assertEqual(lib.also["EthLib.t"], ["EthLib.LIMIT"])
 
-    def test_own_domain_before_a_helper_of_another(self) -> None:
-        lib = library(
-            decl("EthLib.Base.add", "def", "EthLib.Base.Uint64"),
-            decl("EthLib.Consensus.epoch", "def", self.SPEC),
-            *[
-                decl(f"EthLib.c{i}", "theorem", self.PROOFS, ("EthLib.Consensus.epoch",))
-                for i in range(3)
-            ],
-            decl("EthLib.t", "theorem", self.PROOFS, ("EthLib.Base.add", "EthLib.Consensus.epoch")),
-        )
-        self.assertIn("EthLib.t", lib.about["EthLib.Consensus.epoch"])
+class Related(unittest.TestCase):
+    RELATED = model.related(
+        [
+            "EthLib.Base.Uint64",
+            "EthLib.Base.Proofs.Uint64",
+            "EthLib.Base.Proofs.Uint64.Lemmas",
+            "EthLib.Base.Proofs.Bytes",
+        ]
+    )
 
-    def test_claim_of_main_contract_wins(self) -> None:
-        lib = library(
-            decl("EthLib.f", "def", self.SPEC),
-            decl("EthLib.g", "def", self.SPEC),
-            decl("EthLib.g_ok", "theorem", self.PROOFS, ("EthLib.f", "EthLib.g")),
-            characterizes={"EthLib.g_ok": "EthLib.f"},
-        )
-        self.assertEqual(lib.about["EthLib.f"], ["EthLib.g_ok"])
+    def test_specification_lists_its_proof_modules(self) -> None:
+        self.assertEqual(self.RELATED["EthLib.Base.Uint64"], ["EthLib.Base.Proofs.Uint64"])
 
-    def test_no_subject_goes_to_the_proof_module(self) -> None:
-        lib = library(decl("EthLib.t", "theorem", self.PROOFS))
-        self.assertEqual(lib.facts[self.PROOFS], ["EthLib.t"])
-        self.assertEqual(lib.page_of["EthLib.t"], self.PROOFS)
+    def test_proof_module_links_its_specification(self) -> None:
+        self.assertEqual(self.RELATED["EthLib.Base.Proofs.Uint64"], ["EthLib.Base.Uint64"])
 
-    def test_private_theorem_is_left_out(self) -> None:
-        hidden = decl("EthLib.t", "theorem", self.PROOFS, ("EthLib.f",))
-        hidden["private"] = True
-        lib = library(decl("EthLib.f", "def", self.SPEC), hidden)
-        self.assertNotIn("EthLib.f", lib.about)
+    def test_proof_module_without_specification(self) -> None:
+        self.assertNotIn("EthLib.Base.Proofs.Bytes", self.RELATED)
+        self.assertNotIn("EthLib.Base.Proofs.Uint64.Lemmas", self.RELATED)
 
 
 class Changes(unittest.TestCase):

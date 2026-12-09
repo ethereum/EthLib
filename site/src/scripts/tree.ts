@@ -1,8 +1,8 @@
 // The tree of modules in the sidebar, loaded once from `nav.json` and opened at the current page.
 import { $, base, escape } from "./dom";
 
-/** A module of `nav.json`: path, title, proof module, definitions, theorems, covered definitions. */
-type Entry = [string, string, 0 | 1, number, number, number];
+/** A module of `nav.json`: path, title, proof module, definitions, theorems. */
+type Entry = [string, string, 0 | 1, number, number];
 
 interface Node {
   name: string;

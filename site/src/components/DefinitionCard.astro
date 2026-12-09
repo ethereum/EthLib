@@ -1,10 +1,9 @@
 ---
-// One definition of the specification, its code, and every theorem about it.
+// One definition of the specification and its code.
 import type { Definition } from "../lib/model";
 import { short } from "../lib/model";
 import { highlight } from "../lib/highlight";
-import { markdown, inline, firstParagraph } from "../lib/markdown";
-import TheoremCard from "./TheoremCard.astro";
+import { markdown } from "../lib/markdown";
 
 interface Props {
   item: Definition;
@@ -12,14 +11,9 @@ interface Props {
 }
 
 const { item, links } = Astro.props;
-// A long list shows its first theorems, and the rest on demand.
-const SHOWN = 6;
-const shown = item.theorems.slice(0, SHOWN);
-const rest = item.theorems.slice(SHOWN);
 const lines = item.code.text.split("\n").length;
 const namespace = item.name.slice(0, item.name.lastIndexOf("."));
 const kindLabel: Record<string, string> = { inductive: "type", structure: "structure", type: "type" };
-const countable = ["def", "opaque"].includes(item.kind);
 const words = short(item.name).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2");
 ---
 
@@ -39,35 +33,4 @@ const words = short(item.name).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1
     <Fragment set:html={highlight(item.code)} />
     {lines > 24 && <button class="expand" type="button">Show all {lines} lines</button>}
   </div>
-  {
-    item.parts.length > 0 && (
-      <dl class="parts">
-        {item.parts.map((p) => (
-          <div>
-            <dt><code>{short(p.name)}</code></dt>
-            <dd set:html={p.doc ? inline(firstParagraph(p.doc)) : ""} />
-          </div>
-        ))}
-      </dl>
-    )
-  }
-  {
-    item.theorems.length > 0 ? (
-      <div class="props">
-        <div class="props-title">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
-          {item.theorems.length} {item.theorems.length === 1 ? "theorem" : "theorems"} about <code>{short(item.name)}</code>
-        </div>
-        {shown.map((t) => <TheoremCard theorem={t} links={links} />)}
-        {rest.length > 0 && (
-          <details class="more">
-            <summary>{rest.length} more {rest.length === 1 ? "theorem" : "theorems"}</summary>
-            {rest.map((t) => <TheoremCard theorem={t} links={links} />)}
-          </details>
-        )}
-      </div>
-    ) : (
-      countable && <p class="props-none" data-pagefind-ignore>No theorem states a property of <code>{short(item.name)}</code> yet.</p>
-    )
-  }
 </section>
