@@ -3338,6 +3338,8 @@ touched pectra EthLib.Consensus.ConsensusVersion.ofName?
 touched fusaka EthLib.Consensus.ConsensusVersion.ofName?
 touched glamsterdam EthLib.Consensus.ConsensusVersion.ofName?
 touched hegota EthLib.Consensus.ConsensusVersion.ofName?
+touched glamsterdam EthLib.Consensus.DATA_AVAILABILITY_THRESHOLD_DENOMINATOR
+touched hegota EthLib.Consensus.DATA_AVAILABILITY_THRESHOLD_DENOMINATOR
 touched phase0 EthLib.Consensus.DEPOSIT_CONTRACT_LIMIT
 touched altair EthLib.Consensus.DEPOSIT_CONTRACT_LIMIT
 touched bellatrix EthLib.Consensus.DEPOSIT_CONTRACT_LIMIT
@@ -5673,6 +5675,8 @@ touched pectra EthLib.Consensus.PAYLOAD_STATUS_VALID
 touched fusaka EthLib.Consensus.PAYLOAD_STATUS_VALID
 touched glamsterdam EthLib.Consensus.PAYLOAD_STATUS_VALID
 touched hegota EthLib.Consensus.PAYLOAD_STATUS_VALID
+touched glamsterdam EthLib.Consensus.PAYLOAD_TIMELY_THRESHOLD_DENOMINATOR
+touched hegota EthLib.Consensus.PAYLOAD_TIMELY_THRESHOLD_DENOMINATOR
 touched phase0 EthLib.Consensus.PROPOSER_WEIGHT
 touched altair EthLib.Consensus.PROPOSER_WEIGHT
 touched bellatrix EthLib.Consensus.PROPOSER_WEIGHT
@@ -7986,6 +7990,15 @@ touched pectra EthLib.Consensus.Store.validateTargetEpochAgainstCurrentTime
 touched fusaka EthLib.Consensus.Store.validateTargetEpochAgainstCurrentTime
 touched glamsterdam EthLib.Consensus.Store.validateTargetEpochAgainstCurrentTime
 touched hegota EthLib.Consensus.Store.validateTargetEpochAgainstCurrentTime
+touched phase0 EthLib.Consensus.Store.voteState
+touched altair EthLib.Consensus.Store.voteState
+touched bellatrix EthLib.Consensus.Store.voteState
+touched shapella EthLib.Consensus.Store.voteState
+touched dencun EthLib.Consensus.Store.voteState
+touched pectra EthLib.Consensus.Store.voteState
+touched fusaka EthLib.Consensus.Store.voteState
+touched glamsterdam EthLib.Consensus.Store.voteState
+touched hegota EthLib.Consensus.Store.voteState
 touched phase0 EthLib.Consensus.Store.weighNode
 touched altair EthLib.Consensus.Store.weighNode
 touched bellatrix EthLib.Consensus.Store.weighNode

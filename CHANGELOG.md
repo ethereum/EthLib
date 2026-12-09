@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a vote of the payload committee in a reachable store never fails on a position past the votes of its block (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `Store.Reachable.onPayloadAttestationMessage_ne_ptcPositionOutOfRange` and `Store.recordPtcVotes_error_of_votesSized` (`Consensus/Proofs/ForkChoice/StoreEntries.lean`): with sized votes, recording a vote fails only without votes for the block.
+  `setPtcVotes_exists_ok_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`): setting the votes succeeds exactly when each position is within them; `setPtcVotes_eq_error_iff`: it fails exactly with the first position past them.
+  `Store.validatePtcMessage_ne_ptcPositionOutOfRange` (`Consensus/Proofs/ForkChoice/Handlers.lean`): the check of a vote from the wire never fails with that error.
+
 - In Lean on the PQ branch, from PQ a block keeps the votes of the payload committee on every block that the store holds (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `addBlock_votes_of_pq` (`Consensus/Proofs/ForkChoice/Handlers.lean`): the new block gets one empty entry per position of its committee, and no other entry changes; `onBlock_votes_of_pq`: the votes on each known block stay.
   `onBlock_payloadVerdicts_of_pq` (`Consensus/Proofs/ForkChoice/StoreEntries.lean`): the timeliness and data availability verdicts on each known block stay.
@@ -2777,6 +2782,24 @@ Not yet released.
   Most of these proofs take the result to be the state after the block step, which the new step changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, the threshold of the votes of the payload committee reads the denominators `PAYLOAD_TIMELY_THRESHOLD_DENOMINATOR` and `DATA_AVAILABILITY_THRESHOLD_DENOMINATOR` (both 2, new in `Consensus/ForkChoice/PayloadVotes.lean`), as consensus-specs `pq` at [901d0903](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/gloas/fork-choice.md#constants) names them, in place of a written 2 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `ptcMajority` takes the denominator first; `ptcMajority_iff` reads it, and `ptcMajority_not_both` takes `within : denominator.toNat = 1 ∨ denominator.toNat = 2`.
+  No outcome changes.
+
+- In Lean on the PQ branch, from PQ the gossip checks of a single attestation and of an aggregate advance the voted block's state only when the target epoch is past `e + MIN_SEED_LOOKAHEAD`, for the epoch `e` of that state, as consensus-specs `pq` at [901d0903](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/_features/pq/p2p-interface.md#modified-beacon_attestation_subnet_id) does (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  They advanced it to the start of the target epoch whenever it was earlier; within the lookahead they now read the block's own state, as the spec does.
+  `Store.voteState` (`Consensus/Gossip/Attestation.lean`, new) gives that state, and is `Store.blockStateAtEpoch` before PQ (`voteState_of_lt_pq`); `voteState_of_within` gives the block's own state within the lookahead, and `voteState_of_past` the advanced state past it.
+  `validateSingleAttestation_eq`, `_eq_accept`, `_ignored`, `validateAggregateInCommittee_eq`, `_eq_accept`, `_ignored` (`Consensus/Proofs/Gossip/Attestation.lean`) and the two `validateAggregateInCommittee_constructAggregate…_eq_accept` theorems (`Consensus/Proofs/HonestAggregateSignatures.lean`) take their `head` premise on `Store.voteState`; `validateAggregateInCommittee_eq_accessors` reads `Store.voteState` in its right-hand side.
+
+- In Lean on the PQ branch, from PQ a vote of the payload committee is always checked as one from the wire: its slot is the current slot and its signature verifies, whatever `isFromBlock` says (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `Store.onPayloadAttestationMessage` (`Consensus/ForkChoice/Handlers.lean`) skips those checks for a vote from a block only before PQ; from PQ a block carries no such vote, so no outcome changes.
+  `onPayloadAttestationMessage_from_block` (`Consensus/Proofs/ForkChoice/Handlers.lean`) takes `before : fork < .pq`; `onPayloadAttestationMessage_of_pq` (new) gives the same result for both values of the flag from PQ.
+
+- In Lean and Python on the PQ branch, a configuration whose `X_MAX_COMMITTEE_COUNT_PER_SLOT` is 0 is rejected (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  consensus-specs `pq` at [901d0903](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/_features/pq/beacon-chain.md#experimental-committee-rotation) lists `1 <= X_MAX_COMMITTEE_COUNT_PER_SLOT <= MAX_COMMITTEES_PER_SLOT_PQ` among the checks of an enabled rotation, and asks for positivity and the cap bounds when the configuration is read; EthLib reads the lower bound as one of those read checks, whether or not the rotation is enabled, as it already did for the upper bound.
+  `Config.committeeCountsValid` (`Consensus/ForkSchedule.lean`) checks `1 ≤ X_MAX_COMMITTEE_COUNT_PER_SLOT`, and the configuration bindings of `ethlib.consensus` fail with code 0 on such a value.
+  `Config.CommitteeCountsValid` (`Consensus/Proofs/Accessors.lean`) gains the first field `maxPositive`; a caller that builds it with an anonymous constructor adds one component.
 
 - In Lean on the PQ branch, the votes of the payload committee in the fork-choice store are an `Array (Option Bool)` per block, as the spec's unsized list, not a `Vector` of the store's committee size (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `ptcMajority` takes an array and reads its size; `setPtcVotes` takes the root and positions as numbers, and fails with the new `ForkChoiceError.ptcPositionOutOfRange` (code 55) on a position past the votes, as the spec's list index does.

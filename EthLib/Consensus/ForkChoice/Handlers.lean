@@ -630,7 +630,9 @@ def recordPtcVotes (gloas : .glamsterdam ≤ fork) (data : PayloadAttestationDat
 
 The store must hold the state after the block that the vote names.
 
-A vote from a block skips the checks of the wire, since the block checked it. -/
+Before PQ, a vote from a block skips the checks of the wire, since the block checked it.
+
+From PQ a vote always comes from the wire, so both checks run whatever the flag says. -/
 def onPayloadAttestationMessage (checks : SignatureChecks) (gloas : .glamsterdam ≤ fork)
     (message : PayloadAttestationMessage fork) (isFromBlock : Bool) :
     Except ForkChoiceError (Store preset fork) := do
@@ -642,7 +644,9 @@ def onPayloadAttestationMessage (checks : SignatureChecks) (gloas : .glamsterdam
   let positions := ptcPositions ptc message.validatorIndex
   let first ← positions.head?.elim (throw (.notInPtc message.validatorIndex)) pure
   -- A vote from the wire is for the current slot, with a valid signature.
-  let () ← if isFromBlock then pure () else
+  --
+  -- Before PQ a vote from a block skips this, and from PQ every vote is from the wire.
+  let () ← if isFromBlock ∧ fork < .pq then pure () else
     store.validatePtcMessage config checks state message first.pos
   -- The vote sets both votes of the validator, at each of its positions.
   store.recordPtcVotes gloas message.data positions
