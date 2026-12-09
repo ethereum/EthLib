@@ -2558,9 +2558,9 @@ Not yet released.
   In an experiment, a fork adds a Heze check between the operations and the sync aggregate, as its own function that writes nothing.
   It fails unless the state after the operations is at the slot of the block.
   `processBlock_operationsInput`, `processBlock_gloas_ok` and the run gain the fact of the check.
-  The check then breaks 2 proofs outside that file, against 44 before.
+  The check then breaks 2 proofs outside `Consensus/Proofs/Transition/Invariants.lean`, against 44 before.
   One builds a run, so it must show that the check passes, and the other is `processBlock_gloas_ok`, whose statement gains the fact.
-  A Heze step after the sync aggregate that writes the next builder index of the withdrawals breaks 49 proofs outside `Invariants.lean`, 1 more than before.
+  A Heze step after the sync aggregate that writes the next builder index of the withdrawals breaks 49 proofs outside `Consensus/Proofs/Transition/Invariants.lean`, 1 more than before.
   27 of the 49 proofs that the step breaks cite `BlockRun.syncedStep_of`, which then needs one more hypothesis.
   No existing statement changes.
 
