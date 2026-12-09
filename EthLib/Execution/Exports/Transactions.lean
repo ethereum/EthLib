@@ -30,11 +30,11 @@ A rejection comes back as the code and the message of its error.
 
 The message of an error names the rule that failed, so a test can match it.
 
-A proof frame runs with the default checks of the protocol verifiers.
+The run of a transaction takes the checks of the protocol verifiers.
 
-They reject every leanSPHINCS proof for this reason:
+Its export sits in `Exports.LeanSphincs`, which passes leanVM's checks.
 
-leanVM's verification would link its proof libraries into the extension.
+The trace rejects a frame transaction, so it runs no proof frame.
 -/
 
 public section
@@ -352,16 +352,23 @@ def runFrame {fork : Fork} (chainId : UInt64) (env : Evm.BlockEnvironment fork)
            gasUsed := out.settlement.gasUsed, succeeded := none
            receipt := fun _ => .frame inc.since out.settlement.gasUsed out.payer out.receipts }
 
+/-- The arguments of a run: the fork, the chain ID, the transaction, the state and the block. -/
+abbrev RunArgs := String × UInt64 × ByteArray × ByteArray × ByteArray
+
 /-- Run one transaction on a state, in a block with no transaction before.
 
+`verifiers` are the checks of the protocol verifiers that proof frames run.
+
 The state takes the form of the state root export, and the block is a list of ten items. -/
-def runOf (args : String × UInt64 × ByteArray × ByteArray × ByteArray) : Result RunResult := do
+def runOf (verifiers : Evm.ProofVerifiers) (args : RunArgs) : Result RunResult := do
   let (fork, chainId, tx, state, env) := args
   -- The run holds up to Hegotá and at the provisional fork.
   let (fork, tx) ← decodeAt executionForkOfName fork.toUTF8 tx
   let pre ← toResult none (State.Exports.ofInput state)
   let env ← toResult none ((decode env >>= ofEnvironmentItem fork chainId).mapError
     fun e => UnreadArgument.mk s!"block environment rejected: {rlpMessage e}")
+  -- The block runs proof frames with the given checks of the protocol verifiers.
+  let env := { env with verifiers }
   let block : State.BlockState := ⟨pre, ∅, ∅, ∅, ∅⟩
   -- EIP-8141: a frame transaction runs by its own rules, as in a block.
   let out ← match tx with
@@ -379,29 +386,6 @@ def runOf (args : String × UInt64 × ByteArray × ByteArray × ByteArray) : Res
   return (⟨root.toArray⟩, Cryptography.Hash.Keccak.keccak256 logs, out.gasUsed, out.succeeded,
     receipt, accounts)
 
-/-- Run one transaction on a state, in a block with no transaction before.
-
-The arguments are the name of the fork, the chain ID, the transaction, the state and the block.
-
-The state takes the form of the state root export, and the block is a list of ten items.
-
-A transaction that may not enter the block fails with the code of its inclusion error.
-
-An error that aborts the run has the code of its state error, or 0.
-
-It returns the state root, the hash of the encoding of the logs, the gas used and the success.
-
-A frame transaction has no success, since each of its frames has a status.
-
-Then come the bytes of the receipt, and the accounts of the state after it.
-
-Each account comes with its code and its storage.
-
-The state after it has no beneficiary reward, since a block pays that. -/
-@[export eth_tx_run]
-def runExport (args : PyValue) : Result PyValue :=
-  pyExport runOf args
-
 /-- A JSON object on one line, with its fields in the order given. -/
 def objectLine (fields : List (String × Lean.Json)) : String :=
   "{" ++ ",".intercalate (fields.map fun (k, v) => (Lean.Json.str k).compress ++ ":" ++
@@ -410,8 +394,7 @@ def objectLine (fields : List (String × Lean.Json)) : String :=
 /-- The trace of one transaction in the lines of EIP-3155, run as the run export runs it.
 
 The logger records what the lines require, as their configuration says. -/
-def traceEip3155Of (args : String × UInt64 × ByteArray × ByteArray × ByteArray) :
-    Result (List String) := do
+def traceEip3155Of (args : RunArgs) : Result (List String) := do
   let (fork, chainId, tx, state, env) := args
   let (fork, tx) ← decodeAt executionForkOfName fork.toUTF8 tx
   let pre ← toResult none (State.Exports.ofInput state)

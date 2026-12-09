@@ -16,9 +16,29 @@ Each takes a 32-byte key, a 32-byte message and a proof, and checks one signatur
 
 [EIP-8141][eip-8141] defines them, with their gas.
 
-leanSPHINCS is leanVM's scheme, so the block environment supplies its check.
+leanSPHINCS is leanVM's scheme: the [`lean_sphincs` crate][crate] of leanVM defines it.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#protocol-verifiers
+EIP-8141 names that crate.
+
+No EIP specifies leanSPHINCS on its own, so EthLib takes leanVM as its source.
+
+The verification is `Sphincs.verifyWithKeccak` of leanVM's [statement package][sphincs].
+
+That package sits in the same repository.
+
+The crate is the same at the commit of leanVM that the lakefile pins.
+
+The specification cannot import that package, so the block environment supplies the check.
+
+The bindings pass leanVM's verification to their runs of blocks and transactions.
+
+The definitions pass it, and properties restate that.
+
+Their RPC and Engine methods still run the specification's default, which rejects every proof.
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#protocol-verifiers
+[crate]: https://github.com/leanEthereum/leanVM/tree/f26be5b12a353776deca4bd44c5834c9bc773691/crates/lean_sphincs
+[sphincs]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/formal/Statement/LeanSphincs.lean#L654-L656
 -/
 
 @[expose] public section

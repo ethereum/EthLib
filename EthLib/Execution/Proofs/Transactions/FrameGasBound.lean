@@ -13,7 +13,7 @@ So the gas that the payer pays for is at most the inclusion anchor of the transa
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#gas-accounting
 -/
 
 @[expose] public section

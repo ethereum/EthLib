@@ -44,7 +44,7 @@ Source: [`Paper.tex` at `efc5f9a`][yp].
 [eip1559]: https://eips.ethereum.org/EIPS/eip-1559#specification
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [eip8037]: https://eips.ethereum.org/EIPS/eip-8037#transaction-validation
-[eip8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#frame-transaction
+[eip8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#frame-transaction
 -/
 
 @[expose] public section

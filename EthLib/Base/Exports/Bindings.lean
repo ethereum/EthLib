@@ -951,6 +951,8 @@ def bindings : List Binding := [
   ⟨"secp256r1_verify", `EthLib.Cryptography.Secp256r1.verify,
     "(public_key: bytes, msg_hash: bytes, signature: bytes) -> bool",
     [`EthLib.Cryptography.Secp256r1.Secp256r1Error], some "Secp256r1Error"⟩,
+  ⟨"leansphincs_verify", `EthLib.Execution.Evm.Exports.leanSphincsVerifyExport,
+    "(public_key: bytes, message: bytes, signature: bytes) -> bool", [], some "BindingError"⟩,
   ⟨"enr_from_text", `EthLib.Networking.Enr.fromText,
     "(text: str) -> bytes",
     [`EthLib.Networking.Enr.EnrError], some "EnrError"⟩,

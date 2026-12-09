@@ -2,7 +2,6 @@
 
 import re
 import sys
-import tomllib
 from collections import Counter, deque
 from collections.abc import Iterable, Mapping, Sequence, Set as AbstractSet
 from functools import cache
@@ -28,6 +27,10 @@ LAYERS = {
 AGGREGATORS = {"EthLib", "EthLib.Proofs", "EthLib.Exports"}
 # The packages of the Lean toolchain, which a specification and a C export may import.
 TOOLCHAIN = {"Init", "Std", "Lean"}
+# The one C export that may also import leanVM's statement package, and only a property imports it.
+LEANVM_EXPORT = "EthLib.Execution.Exports.LeanSphincs"
+# The first component of the modules of leanVM's statement package.
+LEANVM_STATEMENT = "Statement"
 # The only modules that may `import all` a module outside EthLib, as BUILDING.md states.
 TOOLCHAIN_HOME = ("EthLib", "Base", "Proofs", "Toolchain")
 # The first tier of Cryptography: hashes and Merkle trees, which import no other part of it.
@@ -413,9 +416,13 @@ def import_problems(module: str, imported: str) -> list[str]:
     source, target = kind(module), kind(imported)
     package = module_parts(imported)[0]
     if package != "EthLib":
-        if source != "property" and package not in TOOLCHAIN:
+        # leanVM defines leanSPHINCS, so one export takes its verification from leanVM's package.
+        allowed = package in TOOLCHAIN or (module == LEANVM_EXPORT and package == LEANVM_STATEMENT)
+        if source != "property" and not allowed:
             problems.append(f"{KIND_NAMES[source]} imports only EthLib and the toolchain")
         return problems
+    if imported == LEANVM_EXPORT and source != "property":
+        problems.append("only a property imports the export that imports leanVM")
     if source == "specification" and target != "specification":
         problems.append(f"a specification never imports {KIND_NAMES[target]}")
     if (
@@ -448,6 +455,9 @@ class KindsError(ValueError):
 
 def read_kinds(text: str) -> Kinds:
     """The declarations of a kinds file, or a `KindsError` that says what is wrong."""
+    # Imported here, since `setup.py` imports this module through `mathlib_cache` on Python 3.10.
+    import tomllib
+
     try:
         declared: dict[str, object] = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:

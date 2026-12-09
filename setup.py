@@ -4,6 +4,7 @@ import json
 import os
 import platform
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,11 @@ from setuptools.command.build_ext import build_ext
 REPO_ROOT = Path(__file__).parent.resolve()
 BINDINGS = REPO_ROOT / "bindings" / "python"
 LAKE_IR = REPO_ROOT / ".lake" / "build" / "ir"
+# The one export that imports leanVM, a root of its own Lake library.
+LEANVM_EXPORT = "EthLib.Execution.Exports.LeanSphincs"
+LEANVM_SOURCE = "EthLib/Execution/Exports/LeanSphincs.lean"
+# The objects of the other packages that it reaches, which `scripts/leanvm_deps.py` archives.
+LEANVM_DEPS = REPO_ROOT / ".lake" / "build" / "lib" / "libEthLib_LeanSphincsDeps.a"
 
 
 def _lean_sysroot() -> Path | None:
@@ -29,9 +35,9 @@ def _lean_sysroot() -> Path | None:
     return Path(out)
 
 
-def _collect_lean_objects() -> list[str]:
+def _collect_lean_objects(root: str = "EthLib.Exports") -> list[str]:
     """
-    The objects in the runtime import graph of `EthLib.Exports`.
+    The EthLib objects in the runtime import graph of the module `root`.
 
     Lean's `.ilean` records distinguish ordinary imports from `meta import`.
 
@@ -42,7 +48,7 @@ def _collect_lean_objects() -> list[str]:
     Unreachable objects left by a proof build or by a moved module then cannot enter the link.
     """
     objects = []
-    pending = ["EthLib.Exports"]
+    pending = [root]
     visited = set()
     while pending:
         module = pending.pop()
@@ -69,7 +75,7 @@ def _collect_lean_objects() -> list[str]:
 
 
 def _should_run_lake() -> bool:
-    """Whether `setup.py` runs `lake build Exports` before collecting objects."""
+    """Whether `setup.py` runs Lake and the archive script before collecting objects."""
     return os.environ.get("ETHLIB_SKIP_LAKE") != "1"
 
 
@@ -130,6 +136,19 @@ def _native_link_args(build_temp: Path) -> list[str]:
     return ["-Wl,-Bsymbolic", "-Wl,--gc-sections", f"-Wl,--version-script={exports.resolve()}"]
 
 
+def _leanvm_deps_link(archive: Path) -> tuple[list[str], list[str]]:
+    """
+    The extra objects and link arguments that take the members of the archive of leanVM's packages.
+
+    The linker takes only the members that a kept part of the extension needs.
+
+    Their symbols stay hidden, so the linker discards the parts that nothing calls.
+    """
+    if platform.system() == "Darwin":
+        return [], [f"-Wl,-load_hidden,{archive}"]
+    return [str(archive)], [f"-Wl,--exclude-libs,{archive.name}"]
+
+
 def _lean_runtime_link(sysroot: Path) -> tuple[list[str], list[str], list[str]]:
     """
     The extra objects, library directories and libraries that link the Lean runtime.
@@ -167,7 +186,24 @@ class LakeThenBuild(build_ext):
         # Build the exports, their specification imports and their conversion proofs.
         # CI jobs that download pre-built spec and export artifacts set `ETHLIB_SKIP_LAKE=1`.
         if _should_run_lake():
-            subprocess.check_call(["lake", "build", "Exports"], cwd=str(REPO_ROOT))
+            # Lake clones the packages, whose imports the list of Mathlib modules follows.
+            subprocess.check_call(["lake", "env", "true"], cwd=str(REPO_ROOT))
+            # The export that imports leanVM needs the Mathlib modules that leanVM reaches.
+            listed = subprocess.check_output(
+                [sys.executable, "scripts/mathlib_cache.py", "modules", LEANVM_SOURCE],
+                cwd=str(REPO_ROOT),
+                text=True,
+            ).split()
+            # With no module, the cache tool would fetch the whole of Mathlib.
+            if not listed:
+                raise RuntimeError("scripts/mathlib_cache.py listed no Mathlib module")
+            subprocess.check_call(["lake", "exe", "cache", "get", *listed], cwd=str(REPO_ROOT))
+            subprocess.check_call(
+                ["lake", "build", "Exports", "LeanSphincsExports"], cwd=str(REPO_ROOT)
+            )
+            subprocess.check_call([sys.executable, "scripts/leanvm_deps.py"], cwd=str(REPO_ROOT))
+        if not LEANVM_DEPS.is_file():
+            raise RuntimeError(f"the archive of leanVM's packages is missing: {LEANVM_DEPS}")
         sysroot = _lean_sysroot()
         if sysroot is None:
             raise RuntimeError(
@@ -177,11 +213,16 @@ class LakeThenBuild(build_ext):
         # At metadata time (e.g. `uv build --sdist`) Lean may not be installed.
         runtime_objs, library_dirs, libraries = _lean_runtime_link(sysroot)
         native_link_args = _native_link_args(Path(self.build_temp))
+        deps_objs, deps_link_args = _leanvm_deps_link(LEANVM_DEPS)
+        # The EthLib objects of both roots, each once.
+        lean_objs = sorted(set(_collect_lean_objects()) | set(_collect_lean_objects(LEANVM_EXPORT)))
         for ext in self.extensions:
             if str(sysroot / "include") not in ext.include_dirs:
                 ext.include_dirs.append(str(sysroot / "include"))
-            ext.extra_objects = _collect_lean_objects() + runtime_objs
-            ext.extra_link_args = list(ext.extra_link_args or []) + native_link_args
+            ext.extra_objects = lean_objs + deps_objs + runtime_objs
+            ext.extra_link_args = (
+                list(ext.extra_link_args or []) + native_link_args + deps_link_args
+            )
             for d in library_dirs:
                 if d not in ext.library_dirs:
                     ext.library_dirs.append(d)
@@ -234,6 +275,7 @@ def _make_extension() -> Extension:
             "bindings/python/keystore.c",
             "bindings/python/secp256k1.c",
             "bindings/python/secp256r1.c",
+            "bindings/python/leansphincs.c",
             "bindings/python/precompile.c",
             "bindings/python/enr.c",
             "bindings/python/state.c",

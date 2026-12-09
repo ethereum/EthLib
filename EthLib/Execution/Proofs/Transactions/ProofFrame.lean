@@ -16,7 +16,7 @@ The pure context of a contract verifier runs only the opcodes that the EIP admit
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#proof-frames
+[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#proof-frames
 -/
 
 @[expose] public section

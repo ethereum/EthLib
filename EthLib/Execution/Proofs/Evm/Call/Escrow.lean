@@ -13,7 +13,7 @@ So the supply plus the escrow that the approval context holds stays the same, by
 
 A message that fails gives back the supply it started from.
 
-[e8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#behavior
+[e8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section

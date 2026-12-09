@@ -13,6 +13,7 @@ __all__ = [
     "keccak",
     "keystore",
     "kzg",
+    "leansphincs",
     "secp256k1",
     "secp256r1",
     "sha256",
