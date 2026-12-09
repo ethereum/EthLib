@@ -90,7 +90,9 @@ abbrev TransitionArgs :=
 
 `verifiers` are the checks of the protocol verifiers that proof frames run.
 
-It is the transition of the specification with these checks, and with the default ones it is the one without.
+It is the transition of the specification with these checks.
+
+With the default checks, it is the transition that takes none.
 
 Without the seal check, the proof of work is left out, as for test chains that run without one.
 

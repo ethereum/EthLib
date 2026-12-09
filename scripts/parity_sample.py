@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # A test of this script checks that they define every native function that those runners reach.
 LEAN_ROOTS = (
     "EthLib.Execution.Exports",
+    # The export that imports leanVM runs blocks and transactions, and no other root imports it.
+    "EthLib.Execution.Exports.LeanSphincs",
     "EthLib.Engine.Exports.NewPayload",
     "EthLib.Cryptography.Exports.Keccak",
     "EthLib.Serialization.Exports.Rlp",

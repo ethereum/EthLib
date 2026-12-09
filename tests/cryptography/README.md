@@ -79,7 +79,7 @@ They are the 26 verification cases under `crates/lean_sphincs/tests/lean_sphincs
 Three verify, nineteen are rejected signatures, and four have an input of the wrong length.
 An earlier EthLib computed them, before leanSPHINCS moved to leanVM, and the file `COMMIT` next to them in leanVM names that EthLib commit.
 Their verdicts are EthLib's, but the bytes of `verify_valid_known_answer`, and of the `zeroed` cases built from it, come from an independent implementation, as `verify/format.md` says.
-[EIP-8141 at `8f987970`](https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#protocol-verifiers) names leanVM's `lean_sphincs` crate at `f26be5b1` as the definition of leanSPHINCS, and that crate is the same at this commit.
+EIP-8141 names leanVM's `lean_sphincs` crate as the definition of leanSPHINCS, and the commit of the crate that it names holds the same crate as this one.
 leanVM checks them against its own implementation.
 `bindings/python/tests/leansphincs/test_verify.py` reads them through the bindings, which run leanVM's verification.
 
