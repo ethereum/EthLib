@@ -313,19 +313,28 @@ theorem vsize_visF (t : (GameSpec (SpongeState Dg E C) Msg Dg).Domain)
     rw [h1, List.map_cons, List.sum_cons]
     omega
 
+omit [XorOp Dg] [XorOp E] [DecidableEq C] [Fintype C] in
+/-- A new path value meets an event of its rate rest and capacity at most as a uniform state. -/
+theorem prEvent_pathValue_le (β : List (Dg × E)) (c : ACache Msg Dg E C) (h : c (.inr β) = none)
+    (q : E × C → Prop) {ε : ℝ≥0∞}
+    (hq : Pr{let t ← $ᵗ (SpongeState Dg E C)}[q (t.1.2, t.2)] ≤ ε) :
+    Pr{let w ← (simulateQ (ASpec Msg Dg E C).romImpl (pathValue P β)).run c}[
+      q (w.1.1.2, w.1.2)] ≤ ε := by
+  rcases hm : P.unpad β with _ | m
+  · rw [pathValue_run_fresh_none P hm c h, bind_pure_comp, prEvent_map]
+    exact hq
+  · rw [pathValue_run_fresh_some P hm c h]
+    refine prEvent_bind_le_of_forall_le _ _ _ fun w => ?_
+    rw [bind_pure_comp, prEvent_map]
+    exact hq
+
 omit [XorOp Dg] [XorOp E] in
 /-- The capacity of a new path value lands in a list with chance at most its length over `|C|`. -/
 theorem prEvent_pathValue_cap_le (β : List (Dg × E)) (c : ACache Msg Dg E C) (h : c (.inr β) = none)
     (L : List C) :
     Pr{let w ← (simulateQ (ASpec Msg Dg E C).romImpl (pathValue P β)).run c}[w.1.2 ∈ L] ≤
-      L.length / (Fintype.card C : ℝ≥0∞) := by
-  rcases hm : P.unpad β with _ | m
-  · rw [pathValue_run_fresh_none P hm c h, bind_pure_comp, prEvent_map]
-    exact prEvent_cap_mem_le L
-  · rw [pathValue_run_fresh_some P hm c h]
-    refine prEvent_bind_le_of_forall_le _ _ _ fun w => ?_
-    rw [bind_pure_comp, prEvent_map]
-    exact prEvent_cap_mem_le L
+      L.length / (Fintype.card C : ℝ≥0∞) :=
+  prEvent_pathValue_le P β c h (fun ec => ec.2 ∈ L) (prEvent_cap_mem_le L)
 
 omit [Fintype C] in
 /-- The step of the simulator at a new rooted state asks the value of its path. -/

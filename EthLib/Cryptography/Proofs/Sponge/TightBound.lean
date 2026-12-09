@@ -112,14 +112,8 @@ theorem prEvent_pathValue_rest_le [Fintype E] [Fintype C] [DecidableEq C]
     (P : Padding Msg (Dg × E)) (β : List (Dg × E)) (c : ACache Msg Dg E C)
     (h : c (.inr β) = none) (L : List (E × C)) :
     Pr{let w ← (simulateQ (ASpec Msg Dg E C).romImpl (pathValue P β)).run c}[
-      (w.1.1.2, w.1.2) ∈ L] ≤ L.length / (Fintype.card (E × C) : ℝ≥0∞) := by
-  rcases hm : P.unpad β with _ | m
-  · rw [pathValue_run_fresh_none P hm c h, bind_pure_comp, prEvent_map]
-    exact prEvent_rest_mem_le L
-  · rw [pathValue_run_fresh_some P hm c h]
-    refine prEvent_bind_le_of_forall_le _ _ _ fun w => ?_
-    rw [bind_pure_comp, prEvent_map]
-    exact prEvent_rest_mem_le L
+      (w.1.1.2, w.1.2) ∈ L] ≤ L.length / (Fintype.card (E × C) : ℝ≥0∞) :=
+  prEvent_pathValue_le P β c h (· ∈ L) (prEvent_rest_mem_le L)
 
 end Rest
 
