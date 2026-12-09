@@ -1,7 +1,6 @@
 ---
 // The modules and folders under a folder, each with its totals.
 import type { Folder } from "../lib/tree";
-import { coverage } from "../lib/tree";
 import { url } from "../lib/model";
 import { inline } from "../lib/markdown";
 
@@ -29,7 +28,6 @@ const name = (f: Folder): string => f.path.split("/").at(-2) ?? "";
             <span class="folder-stats">
               {f.totals.defs > 0 && <span>{f.totals.defs} defs</span>}
               <span>{f.totals.theorems} theorems</span>
-              {f.totals.defs > 0 && <span class="bar" style={`--p:${coverage(f.totals)}`} title={`${coverage(f.totals)}% of definitions have a theorem`} />}
             </span>
           </a>
         </li>

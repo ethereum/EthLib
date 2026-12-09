@@ -78,16 +78,6 @@ def signature (env : Environment) (name : Name) : IO String :=
 def moduleOf (env : Environment) (name : Name) : String :=
   ((env.getModuleIdxFor? name).bind (env.header.moduleNames[·]?)).map toString |>.getD ""
 
-/-- The constructors of an inductive type, or the fields of a structure, with their doc comments. -/
-def partsJson (env : Environment) : ConstantInfo → IO Json
-  | .inductInfo info => do
-    let names := match getStructureInfo? env info.name with
-      | some s => s.fieldNames.map (info.name ++ ·)
-      | none => info.ctors.toArray
-    return Json.arr <| ← names.mapM fun n => do
-      return Json.mkObj [("name", toString n), ("doc", ← docJson env n)]
-  | _ => return Json.arr #[]
-
 /-- The namespaces of the types of metaprograms: macros, elaborators, parsers and simprocs. -/
 def metaNamespaces : List Name :=
   [`Lean.Meta, `Lean.Elab, `Lean.Macro, `Lean.Parser, `Lean.PrettyPrinter, `Lean.ParserDescr,
@@ -104,23 +94,13 @@ def isTooling (name : Name) (ci : ConstantInfo) : Bool :=
 def declJson (env : Environment) (mod : Name) (name : Name) : IO (Option Json) := do
   let some ci := env.find? name | return none
   if isTooling name ci then return none
-  -- The constants of the statement say which definitions a theorem is about.
-
-  -- Those of its conclusion come first, and only those of EthLib can be a subject.
-  let ethlib := (`EthLib).isPrefixOf
-  let conclusion := ci.type.getForallBody.getUsedConstants.filter ethlib
-  let others := (ci.type.getUsedConstants.filter ethlib).filter (!conclusion.contains ·)
-  let consts := conclusion ++ others
   return some <| Json.mkObj [
     ("name", toString name),
     ("module", toString mod),
     ("kind", ← kindOf env name ci),
     ("private", isPrivateName name),
     ("doc", ← docJson env name),
-    ("axioms", Json.arr ((← axiomsOf env name).map (Json.str ∘ toString))),
-    ("typeConsts", Json.arr (consts.map (Json.str ∘ toString))),
-    ("conclusion", conclusion.size),
-    ("parts", ← partsJson env ci)]
+    ("axioms", Json.arr ((← axiomsOf env name).map (Json.str ∘ toString)))]
 
 /-- What a hover on a referenced constant shows. -/
 def symbolJson (env : Environment) (name : Name) : IO (Option Json) := do

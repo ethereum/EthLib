@@ -318,16 +318,11 @@ It has three steps:
 
 ### Where a theorem appears
 
-A theorem appears under the one definition that it is about, which `site/model.py` chooses in this order:
+Each page shows one module, with its definitions and theorems in the order of its file.
+So a theorem appears only on the page of the module that declares it, as in the repository.
 
-- the definition that `coverage/characterizes.txt` names for it;
-- the definition that the theorem is named after, such as `addChecked` for `addChecked_ok_iff`;
-- the functions that its statement mentions, before the constants and the types;
-- among them, those of the theorem's own domain, then the rarest, since a function that many statements mention says the least about one of them.
-
-So a new theorem appears on the right page without any annotation.
-A theorem that mentions no definition appears in the supporting facts of the specification module that its proof module mirrors, or else of its own module.
-The other definitions that a theorem mentions link to it under "also about".
+A specification module links to the proof modules that mirror it, such as `Base/Proofs/Uint64` for `Base/Uint64`, and each of those links back.
+A theorem that `coverage/characterizes.txt` names as the main contract of a rule carries a badge that links to the rule.
 
 ### Branches and previews
 

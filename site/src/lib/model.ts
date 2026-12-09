@@ -17,15 +17,13 @@ export interface Code {
 
 export interface Theorem {
   name: string;
+  kind: "theorem";
   doc: string | null;
   /** The axioms beyond those of Lean's logic. */
   axioms: string[];
   code: Code;
-  /** The other definitions that the statement mentions, with their links. */
-  also: [string, string | null][];
-  /** The rule whose main contract the theorem states, if `coverage/characterizes.txt` says so. */
-  characterizes: string | null;
-  module: string;
+  /** The rule whose main contract the theorem states, with its link, if `coverage/characterizes.txt` says so. */
+  characterizes: [string, string | null] | null;
   proof: string;
   lines: number;
 }
@@ -36,10 +34,7 @@ export interface Definition {
   doc: string | null;
   axioms: string[];
   code: Code;
-  /** The constructors of an inductive type, or the fields of a structure. */
-  parts: { name: string; doc: string | null }[];
   source: string;
-  theorems: Theorem[];
 }
 
 export interface Page {
@@ -48,10 +43,10 @@ export interface Page {
   heading: string;
   doc: string;
   proofModule: boolean;
-  items: Definition[];
-  facts: Theorem[];
-  elsewhere: [string, string | null][];
-  proofModules: [string, string][];
+  /** The definitions and theorems of the module, in the order of its file. */
+  items: (Definition | Theorem)[];
+  /** The modules that mirror this one, with their paths: its specification, or its proofs. */
+  related: [string, string][];
   source: string;
 }
 
@@ -62,7 +57,6 @@ export interface Summary {
   defs: number;
   types: number;
   theorems: number;
-  covered: number;
   axioms: string[];
 }
 
@@ -110,6 +104,9 @@ export const readChanges = (): Changes | null =>
 
 /** The path of a module inside the site, without the `EthLib` prefix: `Base/Uint64/`. */
 export const modulePath = (module: string): string => `${module.split(".").slice(1).join("/")}/`;
+
+/** Whether an item of a page is a theorem rather than a definition. */
+export const isTheorem = (item: Definition | Theorem): item is Theorem => item.kind === "theorem";
 
 /** The last component of a name. */
 export const short = (name: string): string => name.slice(name.lastIndexOf(".") + 1);

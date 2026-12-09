@@ -19,7 +19,13 @@ const words = short(t.name).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2
   <header class="thm-head">
     <h3 id={t.name}><a class="anchor" href={`#${t.name}`}>{short(t.name)}</a></h3>
     <span class="sr-only">{words}</span>
-    {t.characterizes && <span class="badge main" title="coverage/characterizes.txt names this theorem the main contract of its rule">main contract</span>}
+    {
+      t.characterizes && (
+        <span class="badge main" title="coverage/characterizes.txt names this theorem the main contract of this rule">
+          main contract of {t.characterizes[1] ? <a href={resolve(t.characterizes[1])} data-c={t.characterizes[0]}>{short(t.characterizes[0])}</a> : short(t.characterizes[0])}
+        </span>
+      )
+    }
     {t.axioms.length > 0 && <span class="badge warn" title="Axioms beyond propext, Classical.choice and Quot.sound">uses {t.axioms.join(", ")}</span>}
     <a class="proof" href={t.proof} target="_blank" rel="noopener" data-pagefind-ignore title="The proof on GitHub, at the commit of this build">
       proof · {t.lines} {t.lines === 1 ? "line" : "lines"}
@@ -28,14 +34,4 @@ const words = short(t.name).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2
   </header>
   {t.doc ? <div class="claim" set:html={markdown(t.doc, links)} /> : <p class="claim none">No doc comment.</p>}
   <div class="stmt" data-pagefind-ignore set:html={highlight(t.code)} />
-  {
-    t.also.length > 0 && (
-      <footer class="thm-foot" data-pagefind-ignore>
-        <span>Also about</span>
-        {t.also.map(([name, href]) =>
-          href ? <a class="chip" href={resolve(href)} data-c={name}>{short(name)}</a> : <span class="chip">{short(name)}</span>,
-        )}
-      </footer>
-    )
-  }
 </article>
