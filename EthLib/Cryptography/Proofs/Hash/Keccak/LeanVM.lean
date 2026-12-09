@@ -69,6 +69,8 @@ theorem State.ofLeanVM_round (a : KeccakState) (rc : UInt64) :
     State.ofLeanVM (LeanVM.Semantics.Keccak.round a rc) =
       iotaWith rc (chi (lambda (State.ofLeanVM a))) := by
   -- leanVM proves its round equal to a form with each lane written out, as EthLib's steps are.
+  --
+  -- leanVM keeps that lemma in a module for compiled speed, so a bump of its pin must keep it.
   rw [LeanVM.Fast.Keccak.round_eq_roundLanes]
   unfold LeanVM.Fast.Keccak.roundLanes lambda rho
   -- EthLib's ρ rotates lane `(0, 0)` by 0, and leanVM leaves it as it is.
