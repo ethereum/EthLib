@@ -19,11 +19,13 @@ from rlp_items import as_bytes, as_list
 from .chain import (
     FIXTURES,
     ReplayChain,
+    answers_of,
     block_hash,
     check_call_frame,
-    fixture_answers,
+    fixture_requests,
     read_fixture,
     replay_chain,
+    request_text,
     with_detail,
 )
 
@@ -229,8 +231,35 @@ SERVED: Final = sorted(
 
 @pytest.fixture(scope="module")
 def answers() -> dict[str, dict[str, Any]]:
-    """The response of the view to each request of the served fixtures, by its text."""
-    return fixture_answers(SERVED)
+    """The response of the view to each served or parametrized request, by its text."""
+    # Each call of `serve` replays the whole chain, so one call answers them all.
+    return answers_of([*fixture_requests(SERVED), *_parametrized_requests()])
+
+
+def _parametrized_requests() -> list[str]:
+    """The request of each case of the parametrized tests that read `answers`."""
+    return [
+        *(_case_request(*case.values[:2]) for case in UNKNOWN),
+        *(_case_request("eth_getLogs", [case.values[0]]) for case in BAD_FILTERS),
+        *(_case_request(*case.values[:2]) for case in BAD_ACCOUNT_QUERIES),
+        *(
+            request_text(method, [{"from": _FROM, "to": _TO, **fields}, block])
+            for _, method, fields, block, _ in REQUEST_RULES
+        ),
+    ]
+
+
+def _case_request(method: object, params: object) -> str:
+    """The request of a case, whose method and parameters pytest keeps untyped."""
+    assert isinstance(method, str)
+    assert isinstance(params, list)
+    return request_text(method, list[object](params))
+
+
+def _error_of(answer: dict[str, Any]) -> dict[str, Any]:
+    """The answer, which must be an error."""
+    assert set(answer) == {"jsonrpc", "id", "error"}
+    return answer
 
 
 def test_every_method_has_fixtures() -> None:
@@ -295,9 +324,7 @@ def _answer(text: str) -> Any:
 
 
 def _error(text: str) -> dict[str, Any]:
-    answer = _answer(text)
-    assert set(answer) == {"jsonrpc", "id", "error"}
-    return answer
+    return _error_of(_answer(text))
 
 
 def _transaction_hash(block: rpc.ChainBlock, index: int) -> bytes:
@@ -617,10 +644,11 @@ UNKNOWN = [
 
 
 @pytest.mark.parametrize(("method", "params", "data"), UNKNOWN)
-def test_raw_unknown(method: str, params: list[object], data: str) -> None:
+def test_raw_unknown(
+    method: str, params: list[object], data: str, answers: dict[str, dict[str, Any]]
+) -> None:
     """A raw getter has the code -32001 for what the view does not hold."""
-    request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
-    answer = _error(json.dumps(request))
+    answer = _error_of(answers[request_text(method, params)])
     assert answer["error"] == {"code": -32001, "message": f"Resource not found: {data}"}
 
 
@@ -718,10 +746,12 @@ BAD_FILTERS = [
 
 
 @pytest.mark.parametrize(("log_filter", "code"), BAD_FILTERS)
-def test_bad_filter(log_filter: dict[str, str], code: int) -> None:
+def test_bad_filter(
+    log_filter: dict[str, str], code: int, answers: dict[str, dict[str, Any]]
+) -> None:
     """The method rejects each bad filter with the expected error code."""
-    request = {"jsonrpc": "2.0", "id": 1, "method": "eth_getLogs", "params": [log_filter]}
-    assert _error(json.dumps(request))["error"]["code"] == code
+    answer = _error_of(answers[request_text("eth_getLogs", [log_filter])])
+    assert answer["error"]["code"] == code
 
 
 def test_filter_of_five_topic_positions() -> None:
@@ -801,10 +831,11 @@ CODE_MESSAGES: Final = {-32001: "Resource not found", -32602: "Invalid params"}
 
 
 @pytest.mark.parametrize(("method", "params", "code", "data"), BAD_ACCOUNT_QUERIES)
-def test_bad_account_query(method: str, params: list[object], code: int, data: str) -> None:
+def test_bad_account_query(
+    method: str, params: list[object], code: int, data: str, answers: dict[str, dict[str, Any]]
+) -> None:
     """The view rejects each bad account query with the expected error."""
-    request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
-    error = _error(json.dumps(request))["error"]
+    error = _error_of(answers[request_text(method, params)])["error"]
     assert error == with_detail({"code": code, "message": CODE_MESSAGES[code]}, data)
 
 
@@ -976,24 +1007,53 @@ ESTIMATED: Final = [
 ]
 
 
-@pytest.mark.parametrize("request_text", ESTIMATED)
-def test_estimate_is_least(request_text: str) -> None:
-    """The call completes with the estimate as its gas limit, and fails with one gas less."""
-    params = json.loads(request_text)["params"]
-    transaction, rest = params[0], params[1:]
-    estimate = int(_call("eth_estimateGas", params), 16)
-    _call("eth_call", [{**transaction, "gas": hex(estimate)}, *rest])
-    answer = _error(
-        json.dumps(
-            {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "eth_call",
-                "params": [{**transaction, "gas": hex(estimate - 1)}, *rest],
-            }
+# The answer of an estimate, then those of the call at the estimate and one gas below, if any.
+Estimated = tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any] | None]
+
+
+def _estimate_text(case: pytest.ParameterSet) -> str:
+    """The request text of a case of `ESTIMATED`."""
+    text = case.values[0]
+    assert isinstance(text, str)
+    return text
+
+
+@pytest.fixture(scope="module")
+def estimated(answers: dict[str, dict[str, Any]]) -> dict[str, Estimated]:
+    """For each request of `ESTIMATED`, by its text, its answer and those of the two calls."""
+    # Each estimate is a request of a served fixture, so `answers` already holds it.
+    estimates = {text: answers[text] for text in map(_estimate_text, ESTIMATED)}
+    # The calls at each estimate and one gas below all come in one more call of `serve`.
+    calls: dict[str, tuple[str, str]] = {}
+    for text, answer in estimates.items():
+        if "result" not in answer:
+            continue
+        transaction, *rest = json.loads(text)["params"]
+        estimate = int(answer["result"], 16)
+        calls[text] = (
+            request_text("eth_call", [{**transaction, "gas": hex(estimate)}, *rest]),
+            request_text("eth_call", [{**transaction, "gas": hex(estimate - 1)}, *rest]),
         )
-    )
-    assert answer["error"]["code"] in {800, 801}
+    call_answers = answers_of(call for pair in calls.values() for call in pair)
+    result: dict[str, Estimated] = {}
+    for text, answer in estimates.items():
+        if text in calls:
+            at, below = calls[text]
+            result[text] = (answer, call_answers[at], call_answers[below])
+        else:
+            result[text] = (answer, None, None)
+    return result
+
+
+@pytest.mark.parametrize("estimate_request", ESTIMATED)
+def test_estimate_is_least(estimate_request: str, estimated: dict[str, Estimated]) -> None:
+    """The call completes with the estimate as its gas limit, and fails with one gas less."""
+    estimate, at, below = estimated[estimate_request]
+    assert set(estimate) == {"jsonrpc", "id", "result"}
+    assert at is not None
+    assert set(at) == {"jsonrpc", "id", "result"}
+    assert below is not None
+    assert _error_of(below)["error"]["code"] in {800, 801}
 
 
 def _blockhash_code(back: int) -> str:
@@ -1507,10 +1567,15 @@ REQUEST_RULES: Final = [
     ("method", "fields", "block", "expected"),
     [pytest.param(*case[1:], id=case[0]) for case in REQUEST_RULES],
 )
-def test_request_rule(method: str, fields: dict[str, object], block: str, expected: object) -> None:
+def test_request_rule(
+    method: str,
+    fields: dict[str, object],
+    block: str,
+    expected: object,
+    answers: dict[str, dict[str, Any]],
+) -> None:
     """Each request of the fixture gets the answer of the fixture, or its error code."""
-    params = [{"from": _FROM, "to": _TO, **fields}, block]
-    answer = _answer(json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}))
+    answer = answers[request_text(method, [{"from": _FROM, "to": _TO, **fields}, block])]
     # A rejection is compared whole, so that it names the rule that rejects the request.
     if isinstance(expected, dict) and "code" in expected:
         assert answer["error"] == expected

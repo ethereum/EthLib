@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Evm.payCall_steps` (new, `Execution/Evm/Call/Instructions.lean`) states which charges a successful payment of a call makes (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  From Glamsterdam, CALL charges its extra price and memory, then the state gas of a new account, then the gas of the message.
+  Any other call charges its extra price, the gas of the message and memory at once.
+  `Evm.payCall_pays` (`Execution/Evm/Call/Instructions.lean`) reads it in place of unfolding the payment.
+  `Evm.payCall_message` and `Evm.memory_payCall` (`Execution/Proofs/Evm/Call/Instructions.lean`), `Evm.staticStep_payCall` (`StaticStep.lean`), `Evm.state_payCall` (`Reads.lean`), `Evm.MeterRules.payCall_keeps` (`MeterSteps.lean`) and `Evm.payCall_gasHeld` (`LogsPaidSteps.lean`) read it in the same way.
+  `Evm.payCall_moves` (`Execution/Proofs/Evm/OpTables/Messages.lean`) and `Evm.le_gasLeft_of_payCall` (`Covers.lean`) read it too.
+  Four private proofs in `Execution/Proofs/Evm/Call/` (`ChildGas`, `NoninterferenceRun`, `Rebuild`, `SlotSurplusCalls`) read it as well.
+  Their statements are unchanged.
+
 - In Lean, `Node.newPayloadStep_with_blocks` (new, `Engine/Proofs/Node.lean`) states that a step of `engine_newPayload` changes only the known blocks of a node (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Setting the blocks of the next node back to those of the node gives the node again.
   `Node.newPayloadStep_config` (`Engine/Proofs/Node.lean`) and the private `newPayloadStep_forkchoice` in `Engine/Proofs/Node/ReplayRuns.lean` read it in place of their own walk of the step.
