@@ -127,7 +127,6 @@ The conditions are these:
 - Each signature verifies in the attester domain that the state reads at its target epoch.
 - The validator is slashable at the epoch of the state.
   It is active, not slashed and not yet withdrawable.
-- From Gloas, the limit of attesters of an indexed attestation is at least one.
 
 Then the state accepts the slashing exactly when it can slash the validator.
 
