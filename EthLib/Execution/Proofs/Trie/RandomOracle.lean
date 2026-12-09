@@ -289,7 +289,7 @@ theorem evalWithAnswerFn_rootM (f : QueryImpl HashOracle Id) (trie : Trie) :
 /-- The proof of a key, run against a full answer table, is the proof with that table. -/
 theorem evalWithAnswerFn_getProofM (f : QueryImpl HashOracle Id) (trie : Trie) (key : ByteArray) :
     evalWithAnswerFn f (getProofM queryHash trie key).run = getProof (fun x => f x) trie key := by
-  simp only [getProofM, prepareProofM, ProofTrie.proofM, evalWithAnswerFn_exceptT_bind,
+  simp only [getProofM, evalWithAnswerFn_exceptT_bind,
     evalWithAnswerFn_prepareDataM,
     evalWithAnswerFn_exceptT_lift, evalWithAnswerFn_keyPathM, evalWithAnswerFn_exceptT_adapt,
     evalWithAnswerFn_patricializeM, evalWithAnswerFn_exceptT_liftExcept,
