@@ -5,15 +5,15 @@ public import EthLib.Execution.Transactions.FrameProcess
 /-!
 # Proofs: atomic batch failure and resumption in EIP-8141
 
-Replacing a skipped frame keeps execution unchanged when it preserves the batch-boundary flag.
+A skipped frame can be swapped for any frame with the same batch flag.
 
-A failed frame in an open batch rolls back and skips through the closing frame.
+A failing frame of an open batch rolls the batch back, and the rest of the batch is skipped.
 
-Execution then resumes on the suffix with the batch cleared.
+The frames then resume after the batch, with no batch open.
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -24,13 +24,12 @@ open EthLib.Base
 open EthLib.Execution.Evm
 open EthLib.Execution.FrameTransactions
 
-/-- Replacing a skipped frame keeps execution unchanged if it keeps the batch-boundary flag.
+variable {fork : Fork} {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
+  {precompiles : Address → Option Address}
 
-Requires `loop.skip = true`. -/
-theorem runFrames_skip_replacement
-    (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
-    (gasPrice : Nat) (precompiles : Address → Option Address)
-    (first second : Frame) (rest : List Frame) (index : Nat) (loop : FrameLoop)
+/-- While the loop skips, the next frame can be swapped for one with the same batch flag. -/
+theorem runFrames_skip_replacement {first second : Frame} {rest : List Frame} {index : Nat}
+    {loop : FrameLoop}
     (skipping : loop.skip = true)
     (sameBoundary : first.flags.atomicBatch = second.flags.atomicBatch) :
     runFrames fork blockEnv env gasPrice precompiles (first :: rest) index loop =
@@ -39,14 +38,11 @@ theorem runFrames_skip_replacement
   by_cases opens : second.flags.atomicBatch = true ∧ loop.batch = none <;>
     simp [opens, skipping]
 
-/-- A failed open batch skips every frame through the closing frame and resumes the suffix.
+/-- While the loop skips, each frame through the first one without the batch flag is skipped.
 
-The suffix resumes at the next index with one skipped receipt for each discarded frame. -/
-theorem runFrames_resume_after_failed_batch
-    (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
-    (gasPrice : Nat) (precompiles : Address → Option Address)
-    (skipped : List Frame) (closing : Frame) (suffix : List Frame)
-    (index : Nat) (loop : FrameLoop)
+The suffix resumes after that frame, with no batch, no skip, and one skipped receipt per frame. -/
+theorem runFrames_resume_after_failed_batch {skipped : List Frame} {closing : Frame}
+    {suffix : List Frame} {index : Nat} {loop : FrameLoop}
     (skipping : loop.skip = true)
     (interior : ∀ frame ∈ skipped, frame.flags.atomicBatch = true)
     (boundary : closing.flags.atomicBatch = false) :
@@ -68,31 +64,32 @@ theorem runFrames_resume_after_failed_batch
     conv =>
       lhs
       rw [runFrames.eq_2]
-    -- Opening a batch keeps `run`, `skip`, and `prefixEnd`, and `closing` clears `batch`.
+    -- Opening a batch changes only the open batch, which the closing frame clears later.
     by_cases hopen : loop.batch.isNone = true
     · simp only [inner, hopen, and_self, ↓reduceIte, skipping]
-      rw [ih (index + 1) { loop with
+      rw [ih (index := index + 1) (loop := { loop with
         run := { loop.run with receipts := loop.run.receipts ++ [skippedReceipt] }
         batch := some ⟨index, loop.run⟩
-        skip := true } rfl tailInterior]
+        skip := true }) rfl tailInterior]
       rw [show index + 1 + (skipped.length + 1) = index + (skipped.length + 1 + 1) by omega]
       simp [List.replicate_succ, List.append_assoc]
     · simp only [inner, hopen, and_false, Bool.false_eq_true, ↓reduceIte, skipping]
-      rw [ih (index + 1) { loop with
+      rw [ih (index := index + 1) (loop := { loop with
         run := { loop.run with receipts := loop.run.receipts ++ [skippedReceipt] }
-        skip := true } rfl tailInterior]
+        skip := true }) rfl tailInterior]
       rw [show index + 1 + (skipped.length + 1) = index + (skipped.length + 1 + 1) by omega]
       simp [List.replicate_succ, List.append_assoc]
 
-/-- After the validation prefix, a failed frame in an open batch rolls back and resumes the suffix.
+/-- After the validation prefix, a failing batch frame rolls the batch back and resumes the suffix.
 
-Every frame through the closing frame gets a skipped receipt, and the batch clears. -/
-theorem runFrames_resume_after_execution_failure
-    (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
-    (gasPrice : Nat) (precompiles : Address → Option Address)
-    (failed closing : Frame) (skipped suffix : List Frame)
-    (index : Nat) (loop : FrameLoop) (batchPoint : FrameCheckpoint)
-    (outcome : FrameOutcome)
+The frames that ran in the batch keep unrolled receipts.
+
+Each later frame through the closing frame gets a skipped receipt, and the batch and the skip clear.
+
+Proof, `VERIFY` and `ASSERT` frames are left out, since their failure ends the loop. -/
+theorem runFrames_resume_after_execution_failure {failed closing : Frame}
+    {skipped suffix : List Frame} {index : Nat} {loop : FrameLoop} {batchPoint : FrameCheckpoint}
+    {outcome : FrameOutcome}
     (running : loop.skip = false) (opened : loop.batch = some batchPoint)
     (afterPrefix : loop.prefixEnd.isSome = true)
     (insideBatch : failed.flags.atomicBatch = true)
@@ -104,15 +101,17 @@ theorem runFrames_resume_after_execution_failure
     (failure : outcome.receipt.status = .failure)
     (interior : ∀ frame ∈ skipped, frame.flags.atomicBatch = true)
     (boundary : closing.flags.atomicBatch = false) :
-    let refundedReceipts := applyRefunds outcome.run.receipts outcome.run.st.refunds
-    let rolled :=
-      { outcome.run with receipts := refundedReceipts ++ [outcome.receipt] }.rollback batchPoint
     runFrames fork blockEnv env gasPrice precompiles (failed :: (skipped ++ closing :: suffix))
         index loop =
       runFrames fork blockEnv env gasPrice precompiles suffix (index + 1 + (skipped.length + 1))
         { loop with
-          run := { rolled with
-            receipts := rolled.receipts ++ List.replicate (skipped.length + 1) skippedReceipt }
+          -- The rollback restores the checkpoint, except for the state and the receipts.
+          run := { batchPoint.run with
+            state := outcome.run.state.restoreTxState batchPoint.run.state
+            receipts := batchPoint.run.receipts ++
+              ((applyRefunds outcome.run.receipts outcome.run.st.refunds ++
+                [outcome.receipt]).drop batchPoint.first).map FrameReceipt.unrolled ++
+              List.replicate (skipped.length + 1) skippedReceipt }
           batch := none
           skip := false } := by
   dsimp only
@@ -124,18 +123,23 @@ theorem runFrames_resume_after_execution_failure
     lhs
     rw [runFrames.eq_2]
   obtain ⟨prefixPoint, hprefix⟩ := Option.isSome_iff_exists.mp afterPrefix
-  simp [insideBatch, opened, running, allowed, executes, failure, notProof, notVerify,
-    notAssert, hprefix, bind, Except.bind, Except.mapError]
+  simp only [insideBatch, opened, Option.isNone_some, Bool.false_eq_true, and_false, ↓reduceIte,
+    running, Bool.not_eq_eq_eq_not, Bool.not_true, allowed, bind, Except.bind, Except.mapError,
+    executes, notProof, failure, and_true, notVerify, notAssert, Option.isSome_some, hprefix,
+    false_and, List.map_drop, List.map_append, List.map_cons, List.map_nil, List.append_assoc]
+  -- The rest of the batch is skipped from the rolled back run.
   have resumes :=
-    runFrames_resume_after_failed_batch fork blockEnv env gasPrice precompiles skipped closing
-      suffix (index + 1)
+    runFrames_resume_after_failed_batch (fork := fork) (blockEnv := blockEnv) (env := env)
+      (gasPrice := gasPrice) (precompiles := precompiles) (skipped := skipped)
+      (closing := closing) (suffix := suffix) (index := index + 1) (loop :=
       { loop with
         run := { outcome.run with
           receipts := applyRefunds outcome.run.receipts outcome.run.st.refunds ++
             [outcome.receipt] }.rollback batchPoint
-        skip := true }
+        skip := true })
       rfl interior boundary
-  dsimp [FrameRun.rollback] at resumes ⊢
-  simpa [opened, hprefix, List.append_assoc] using resumes
+  dsimp only [FrameRun.rollback] at resumes ⊢
+  simpa only [List.map_drop, List.map_append, List.map_cons, List.map_nil, opened, hprefix,
+    List.append_assoc] using resumes
 
 end EthLib.Execution.Transactions
