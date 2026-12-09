@@ -531,7 +531,9 @@ theorem stateTransition_ecdsaDisabled_of_ecdsaDisabled (hfork : .dencun ≤ fork
 
 /-- `P` holds of the chain before each block of `blocks`, and of the chain after the last block.
 
-The chain after a block whose transition passes is the chain with that block added. -/
+The chain after a block whose transition passes is the chain with that block added.
+
+Past a block whose transition fails, nothing is claimed. -/
 def HoldsAlong (P : BlockChain → Prop) :
     BlockChain → List ((fork : Fork) × Block fork Transaction) → Prop
   | chain, [] => P chain
@@ -550,7 +552,9 @@ theorem HoldsAlong.imp₂ {P Q R : BlockChain → Prop} (imp : ∀ chain, P chai
 
 /-- No block of a run outputs or sets a code colliding with an indicator, on the chain before it.
 
-The chain before each later block is the chain after the block before it. -/
+The chain before each later block is the chain after the block before it.
+
+Past a block whose transition fails, nothing is asked. -/
 def RunOutputsApart : BlockChain → List ((fork : Fork) × Block fork Transaction) → Prop
   | _, [] => True
   | chain, ⟨_, block⟩ :: rest => BlockOutputsApart chain block ∧ ∀ checkSeal post,

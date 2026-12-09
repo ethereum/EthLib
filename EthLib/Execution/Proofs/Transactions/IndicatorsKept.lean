@@ -34,7 +34,7 @@ No frame may output a code that collides with an indicator.
 
 The default code of a `VERIFY` frame runs only at an account with no code.
 
-So a frame at an account whose key is disabled succeeds only by a call that runs its code.
+So a frame at an account whose key is disabled succeeds only by its call, which runs its delegate.
 
 [EIP-7851][eip7851] makes a disabled key final.
 
@@ -894,7 +894,7 @@ theorem processFrameTransaction_indicatorsStored {blockEnv : BlockEnvironment fo
 
 /-! ## The default code of a frame -/
 
-/-- A frame at an account whose key is disabled succeeds only by a call that runs.
+/-- A frame at an account whose key is disabled succeeds only when its call ends with no error.
 
 The default code of a `VERIFY` frame runs only at an account with no code, so never there.
 

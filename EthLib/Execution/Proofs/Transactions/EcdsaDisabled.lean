@@ -171,13 +171,13 @@ theorem output_checkSignerCode_of_isEcdsaDisabledDelegation_of_unvouched {fork :
   (output_checkSignerCode_of_isEcdsaDisabledDelegation hcode hd h).resolve_right
     fun vouched => vouched.1 unvouched
 
-/-- From Hegotá, ECRECOVER keeps the address that it recovered when the signer vouches for the call.
+/-- The check that ECRECOVER runs from Hegotá keeps the address when the signer vouches for a call.
 
 The signer holds a non-zero word at the slot of the call in its own transient storage.
 
 The frame must pay for the access to the signer and its code.
 
-Whatever the code of the signer, the check then keeps the output, as for an indicator of EIP-7851. -/
+The check then keeps the output, whatever the code of the signer, an indicator of EIP-7851 too. -/
 theorem output_checkSignerCode_of_vouched {fork : Fork} {Meter : Type} [GasMeter Meter]
     {signer : Address} {evm after : Evm fork Meter}
     (vouched : evm.state.getTransientStorage signer
