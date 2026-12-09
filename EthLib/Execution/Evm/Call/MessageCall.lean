@@ -188,7 +188,8 @@ theorem checkSignerCode_eq_ok {signer : Address} {evm after : Evm fork Meter}
         cases h
         simp [hd, recordAccountRead]
       · rename_i hd
-        split at h <;> rename_i hv <;> cases h <;> simp [hd, recordAccountRead] at hv ⊢ <;> simp [hv]
+        split at h <;> rename_i hv <;> cases h <;> simp [hd, recordAccountRead] at hv ⊢ <;>
+          simp [hv]
 
 /-- The check of the code of the account that signed ends with no more gas than its frame. -/
 theorem gasHeld_checkSignerCode_le [LawfulGasMeter Meter] {signer : Address}

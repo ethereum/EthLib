@@ -386,9 +386,11 @@ def IndicatorsNotEmpty : Prop :=
 
 /-- Each code stored under the hash of an indicator of EIP-7851 is such an indicator.
 
-The statements over a run assume it at its start, and prove it after each step.
+The statements over a transaction and a block assume it before each transaction.
 
-It fails only for an explicit collision of Keccak-256 with an indicator.
+A message keeps it when no frame of its run outputs a code that collides with an indicator.
+
+Where each code is under its own hash, it fails only for an explicit collision of Keccak-256.
 
 It includes the assumption that no indicator has the hash of the empty code. -/
 def IndicatorsStored (tx : TransactionState) : Prop :=

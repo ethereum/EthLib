@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, every call and creation keeps each code under the hash of an EIP-7851 indicator an indicator (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `indicatorsStored_processMessage` and `indicatorsStored_processCreateMessage` (`Execution/Proofs/Evm/Call/IndicatorsStored.lean`, new) keep `IndicatorsStored`, whether or not the message ends with an error, under `OutputsApart`: no frame of the run outputs a code that collides with an indicator, an assumption on Keccak-256.
+  `IndicatorsStored` and `IndicatorsStored.notEmpty` move from `Execution/Proofs/Transactions/EcdsaDisabledKept.lean` to `Execution/Proofs/State/CodeAvailability.lean`, in the same namespace.
 - In Lean on the PQ branch, from PQ an honest block passes after a parent payload that may carry execution requests (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processBlock_honestBlock_of_pq_le` (`Consensus/Proofs/HonestBlock.lean`, new) runs the block of honest attestations from PQ, with the parent payload and the withdrawals as assumptions, and flags each honest member of each committee.
   `stateBeforeOperations_honestBlock_of_pq_le` (`Consensus/Proofs/HonestBlockInput.lean`, new) runs the steps before the operations after such a payload, and keeps what the attestations read of the state after it.

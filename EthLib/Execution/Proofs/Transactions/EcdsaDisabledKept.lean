@@ -7,7 +7,7 @@ public import EthLib.Execution.Proofs.Transactions.EcdsaDisabled
 /-!
 # Proofs: a disabled ECDSA key stays disabled
 
-From Hegotá, an account whose code is an indicator of EIP-7851 has no ECDSA authority left.
+From Hegotá, an account whose code is an indicator of EIP-7851 loses its ECDSA authority.
 
 Its key signs no transaction and no authorization of EIP-7702.
 

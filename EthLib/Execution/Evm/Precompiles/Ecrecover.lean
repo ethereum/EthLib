@@ -18,6 +18,8 @@ It returns the address that signed a 32-byte hash, so contracts can check signat
 A rejected signature gives empty output, and the call still succeeds.
 
 From Hegotá, the frame that runs it also checks the code of the account that signed.
+
+A signer whose code fails the check may vouch for a call at a slot of its transient storage.
 -/
 
 @[expose] public section

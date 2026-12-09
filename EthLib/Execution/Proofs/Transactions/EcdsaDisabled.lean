@@ -14,14 +14,16 @@ This file proves the three rules of validation of that EIP, and the rule of EIP-
 
 - a transaction that such an account signs fails its inclusion check;
 - an authorization that such an account signs is skipped;
-- ECRECOVER returns nothing for such an account, unless its own code vouched for the call;
+- ECRECOVER returns nothing for such an account, unless code running as it vouched for the call;
 - each such indicator is still a delegation, so calls run its delegate.
 
 [EIP-7851][eip7851] states the rules of validation.
 
 [EIP-8151][eip8151] keeps the address only for empty code or an indicator of EIP-7702.
 
-It keeps it too when the account vouches in its transient storage, which only its own code writes.
+It keeps it too when the account vouches in its transient storage.
+
+As EIP-8151 notes, only code running as the account writes there; no theorem here proves it.
 
 [eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#validation
 [eip8151]: https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#modified-ecrecover-behavior
@@ -136,7 +138,8 @@ theorem output_checkSignerCode_of_isEcdsaDisabledDelegation {fork : Fork} {Meter
         split <;> rfl
       -- A read of an account changes no account and no code.
       have hr : accountCode (recordAccountRead { (accessAddress evm signer).2 with gas := g }
-          signer) signer = (evm.state.getCode (evm.state.getAccount signer).codeHash).mapError .state := by
+          signer) signer =
+            (evm.state.getCode (evm.state.getAccount signer).codeHash).mapError .state := by
         rw [← hs]
         rfl
       rw [hr, hcode] at hc
