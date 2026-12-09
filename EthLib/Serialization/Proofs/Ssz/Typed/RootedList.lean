@@ -199,7 +199,7 @@ end RootedForkList
 
 variable {switch fork : Fork} {limit : Nat}
 
-/-- A rooted list is lawful when its elements are, their counts bounded. -/
+/-- A rooted list is lawful when its elements are lawful and bound their counts. -/
 instance [CountsBounded α] : LawfulSszType (RootedForkList switch fork α limit) where
   wellFormed := LawfulSszType.wellFormed (α := ForkList switch fork α limit)
   fits l := LawfulSszType.fits (α := ForkList switch fork α limit) l.toForkList
