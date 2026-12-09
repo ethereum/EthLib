@@ -66,7 +66,7 @@ def hashTreeRoot (a : α) : Except Err (Vector UInt8 32) := do
 /--
 A type that declares a limit below 2^256 for every count that its values mix in.
 
-The root of a value of such a type refuses no count, since every count fits its length word.
+The root of a value of a lawful such type refuses no count, since every count fits its length word.
 -/
 class CountsBounded (α : Type) [SszType α] : Prop where
   /-- Every count of the type has a declared limit below 2^256. -/

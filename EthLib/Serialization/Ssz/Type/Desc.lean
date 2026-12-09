@@ -196,7 +196,7 @@ mutual
 /--
 Whether a declared limit below 2^256 bounds every count that a value of the type mixes in.
 
-The root of a value of such a type never refuses a count, since every count fits its length word.
+The root of a value that fits such a type refuses no count: each count fits its length word.
 -/
 def Desc.countsBounded : Desc → Bool
   | .byteList limit | .bitList limit => decide (limit < 2 ^ 256)
