@@ -110,21 +110,40 @@ def decl(name: str, kind: str, module: str, *, private: bool = False) -> dict[st
     }
 
 
-def library(*decls: dict[str, Any]) -> model.Library:
-    """A library of declarations without sources; placing them needs none."""
-    return model.Library({d["name"]: d for d in decls}, {}, {}, {})
+def library(*decls: dict[str, Any], modules: tuple[str, ...] = ()) -> model.Library:
+    """A library of declarations whose modules have no source; placing them needs none."""
+    names = {d["module"] for d in decls} | set(modules)
+    return model.Library({d["name"]: d for d in decls}, {}, names, {})
 
 
 class Placement(unittest.TestCase):
     SPEC = "EthLib.Consensus.Rules"
     PROOFS = "EthLib.Consensus.Proofs.Rules"
 
-    def test_theorem_stays_in_its_module(self) -> None:
+    def test_mirrored_proofs_show_on_the_specification_page(self) -> None:
         lib = library(
             decl("EthLib.f", "def", self.SPEC),
             decl("EthLib.f_ok", "theorem", self.PROOFS),
         )
-        self.assertEqual(lib.page_of, {"EthLib.f": self.SPEC, "EthLib.f_ok": self.PROOFS})
+        self.assertEqual(lib.page_of, {"EthLib.f": self.SPEC, "EthLib.f_ok": self.SPEC})
+        self.assertEqual(lib.proofs_of, {self.SPEC: [self.PROOFS]})
+
+    def test_proofs_without_a_specification_keep_their_page(self) -> None:
+        lib = library(
+            decl("EthLib.f", "def", self.SPEC),
+            decl("EthLib.t", "theorem", "EthLib.Consensus.Proofs.Rules.Lemmas"),
+        )
+        self.assertEqual(lib.page_of["EthLib.t"], "EthLib.Consensus.Proofs.Rules.Lemmas")
+        self.assertEqual(lib.proofs_of, {})
+
+    def test_a_theorem_about_a_definition_of_another_file_stays_in_its_file(self) -> None:
+        lib = library(
+            decl("EthLib.Base.Address.toU256", "def", "EthLib.Base.Address"),
+            decl("EthLib.coinbase_rule", "theorem", "EthLib.Execution.Proofs.Evm.Environment"),
+        )
+        self.assertEqual(
+            lib.page_of["EthLib.coinbase_rule"], "EthLib.Execution.Proofs.Evm.Environment"
+        )
 
     def test_private_and_tooling_kinds_are_left_out(self) -> None:
         lib = library(
@@ -133,27 +152,6 @@ class Placement(unittest.TestCase):
             decl("EthLib.x", "field", self.SPEC),
         )
         self.assertEqual(lib.page_of, {})
-
-
-class Related(unittest.TestCase):
-    RELATED = model.related(
-        [
-            "EthLib.Base.Uint64",
-            "EthLib.Base.Proofs.Uint64",
-            "EthLib.Base.Proofs.Uint64.Lemmas",
-            "EthLib.Base.Proofs.Bytes",
-        ]
-    )
-
-    def test_specification_lists_its_proof_modules(self) -> None:
-        self.assertEqual(self.RELATED["EthLib.Base.Uint64"], ["EthLib.Base.Proofs.Uint64"])
-
-    def test_proof_module_links_its_specification(self) -> None:
-        self.assertEqual(self.RELATED["EthLib.Base.Proofs.Uint64"], ["EthLib.Base.Uint64"])
-
-    def test_proof_module_without_specification(self) -> None:
-        self.assertNotIn("EthLib.Base.Proofs.Bytes", self.RELATED)
-        self.assertNotIn("EthLib.Base.Proofs.Uint64.Lemmas", self.RELATED)
 
 
 class Changes(unittest.TestCase):

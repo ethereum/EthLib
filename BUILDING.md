@@ -318,10 +318,12 @@ It has three steps:
 
 ### Where a theorem appears
 
-Each page shows one module, with its definitions and theorems in the order of its file.
-So a theorem appears only on the page of the module that declares it, as in the repository.
+Each page shows one specification module, with its definitions and theorems in the order of its file.
+After them comes each proof module that mirrors it, whose name is the same without `Proofs`, such as `Base/Proofs/Address` for `Base/Address`.
+A proof module that mirrors no specification module has a page of its own.
 
-A specification module links to the proof modules that mirror it, such as `Base/Proofs/Uint64` for `Base/Uint64`, and each of those links back.
+So a theorem appears on exactly one page, next to the file that declares it, and never on the page of a definition that it only uses.
+`site/model.py` fails when a declaration would appear on no page or on two.
 A theorem that `coverage/characterizes.txt` names as the main contract of a rule carries a badge that links to the rule.
 
 ### Branches and previews

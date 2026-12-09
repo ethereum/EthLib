@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -298,20 +299,34 @@ def read_characterizations() -> dict[str, str]:
 
 @dataclass
 class Library:
-    """Every extracted declaration, each shown on the page of the module that declares it."""
+    """Every extracted declaration, on the page of its module or of the module that it mirrors."""
 
     decls: dict[str, Json]
     symbols: dict[str, Json]
-    sources: dict[str, Source]
+    # The modules that the site shows.
+    modules: Collection[str]
     characterizes: dict[str, str]
     # The page of each declaration that a page shows.
     page_of: dict[str, str] = field(default_factory=dict)
 
+    # The proof modules that each specification module shows, after its own declarations.
+    proofs_of: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
+
     def __post_init__(self) -> None:
-        """Record the page of each shown declaration: the module that declares it."""
+        """Record the page of each module and of each shown declaration."""
+        for module in sorted(self.modules):
+            if self.host(module) != module:
+                self.proofs_of[self.host(module)].append(module)
         for name, d in self.decls.items():
             if self.is_shown(name):
-                self.page_of[name] = d["module"]
+                self.page_of[name] = self.host(d["module"])
+
+    def host(self, module: str) -> str:
+        """The page of a module: the specification module that it mirrors, or its own."""
+        spec = mirror(module)
+        if is_proof_module(module) and spec != module and spec in self.modules:
+            return spec
+        return module
 
     def is_shown(self, name: str) -> bool:
         """Whether a page shows a declaration: a public definition or theorem."""
@@ -329,11 +344,11 @@ def axioms_note(axioms: list[str]) -> list[str]:
 class Pages:
     """Render the JSON of each page, with links that resolve inside one build of the site."""
 
-    def __init__(self, lib: Library, commit: Commit) -> None:
-        """Keep the library and the commit that every page links to."""
+    def __init__(self, lib: Library, sources: dict[str, Source], commit: Commit) -> None:
+        """Keep the library, the source of each module and the commit that every page links to."""
         self.lib = lib
+        self.sources = sources
         self.commit = commit
-        self.related = related(list(lib.sources))
 
     def href(self, name: str) -> str | None:
         """The path of a declaration from the root of the site, or its page in Mathlib's docs."""
@@ -361,7 +376,7 @@ class Pages:
     def theorem(self, name: str, used: set[str]) -> Json:
         """A theorem as its card shows it: the statement, never the proof."""
         d = self.lib.decls[name]
-        src = self.lib.sources[d["module"]]
+        src = self.sources[d["module"]]
         first, last = src.lines_of(name)
         rule = self.lib.characterizes.get(name)
         if rule:
@@ -380,7 +395,7 @@ class Pages:
     def definition(self, name: str, used: set[str]) -> Json:
         """A definition with its code."""
         d = self.lib.decls[name]
-        src = self.lib.sources[d["module"]]
+        src = self.sources[d["module"]]
         first, last = src.lines_of(name)
         return {
             "name": name,
@@ -391,20 +406,37 @@ class Pages:
             "source": self.commit.blob(src.path, first, last),
         }
 
-    def page(self, module: str) -> tuple[Json, Json]:
-        """The JSON of one page, and the symbols that its hovers show."""
-        src = self.lib.sources[module]
-        used: set[str] = set()
-        # The declarations of the module, in the order of its file.
+    def items(self, module: str, used: set[str]) -> list[Json]:
+        """The shown declarations of one module, in the order of its file."""
+        src = self.sources[module]
         names = sorted(
-            (n for n in src.ranges if self.lib.page_of.get(n) == module),
+            (
+                n
+                for n in src.ranges
+                if n in self.lib.page_of and self.lib.decls[n]["module"] == module
+            ),
             key=lambda n: src.ranges[n][:2],
         )
-        items = [
+        return [
             self.theorem(n, used)
             if self.lib.decls[n]["kind"] == "theorem"
             else self.definition(n, used)
             for n in names
+        ]
+
+    def page(self, module: str) -> tuple[Json, Json]:
+        """The JSON of one page, and the symbols that its hovers show."""
+        src = self.sources[module]
+        used: set[str] = set()
+        # The proof modules that mirror this module, each with its declarations.
+        proofs = [
+            {
+                "module": p,
+                "path": self.sources[p].path,
+                "source": self.commit.blob(self.sources[p].path),
+                "items": self.items(p, used),
+            }
+            for p in self.lib.proofs_of.get(module, [])
         ]
         page = {
             "module": module,
@@ -412,8 +444,8 @@ class Pages:
             "heading": src.heading,
             "doc": src.doc,
             "proofModule": is_proof_module(module),
-            "items": items,
-            "related": self.related.get(module, []),
+            "items": self.items(module, used),
+            "proofs": [p for p in proofs if p["items"]],
             "source": self.commit.blob(src.path),
         }
         symbols = {}
@@ -435,22 +467,16 @@ def mirror(module: str) -> str:
     return ".".join(part for part in module.split(".") if part != "Proofs")
 
 
-def related(modules: list[str]) -> dict[str, list[str]]:
-    """The modules that mirror each module: its specification, or its proof modules."""
-    out: dict[str, list[str]] = defaultdict(list)
-    known = set(modules)
-    for module in sorted(modules):
-        spec = mirror(module)
-        if is_proof_module(module) and spec in known and spec != module:
-            out[module].append(spec)
-            out[spec].append(module)
-    return out
+def all_items(page: Json) -> list[Json]:
+    """The declarations of a page: its own, then those of the proof modules that it shows."""
+    return page["items"] + [i for p in page["proofs"] for i in p["items"]]
 
 
 def summary(page: Json) -> Json:
     """What the navigation and the index show of a page."""
-    theorems = [i for i in page["items"] if i["kind"] == "theorem"]
-    defs = [i for i in page["items"] if i["kind"] in {"def", "opaque"}]
+    items = all_items(page)
+    theorems = [i for i in items if i["kind"] == "theorem"]
+    defs = [i for i in items if i["kind"] in {"def", "opaque"}]
     title = page["heading"] if not page["heading"].startswith("`") else ""
     first = page["doc"].split("\n\n")[0].replace("\n", " ")
     return {
@@ -458,7 +484,7 @@ def summary(page: Json) -> Json:
         "title": REFERENCE_LINK.sub(r"\1", title or first),
         "proof": page["proofModule"],
         "defs": len(defs),
-        "types": sum(1 for i in page["items"] if i["kind"] in {"inductive", "structure"}),
+        "types": sum(1 for i in items if i["kind"] in {"inductive", "structure"}),
         "theorems": len(theorems),
         "axioms": sorted({a for t in theorems for a in t["axioms"]}),
     }
@@ -493,7 +519,7 @@ def statements(pages: list[Json]) -> dict[str, Json]:
     """Every statement and definition of the build, which a later build compares with its own."""
     out: dict[str, Json] = {}
     for page in pages:
-        for item in page["items"]:
+        for item in all_items(page):
             out[item["name"]] = {"k": item["kind"], "m": page["module"], "s": item["code"]["text"]}
     return out
 
@@ -557,20 +583,16 @@ def main() -> None:
     decls = {d["name"]: d for d in read_lines(args.data / "decls.jsonl")}
     symbols = {s["name"]: s for s in read_lines(args.data / "symbols.jsonl")}
     sources = {m: Source(m) for m in modules}
-    lib = Library(decls, symbols, sources, read_characterizations())
+    lib = Library(decls, symbols, sources.keys(), read_characterizations())
     commit = read_commit()
-    render = Pages(lib, commit)
+    render = Pages(lib, sources, commit)
     (args.out / "pages").mkdir(parents=True, exist_ok=True)
     (args.out / "symbols").mkdir(parents=True, exist_ok=True)
-    rendered = [render.page(module) for module in modules]
-    written = [(page, syms) for page, syms in rendered if page["items"]]
-    shown = {page["module"] for page, _ in written}
+    # A proof module that mirrors a specification module shows on its page, not on one of its own.
+    rendered = [render.page(module) for module in modules if lib.host(module) == module]
+    written = [(page, syms) for page, syms in rendered if all_items(page)]
     texts: dict[str, str] = {}
     for page, syms in written:
-        # A link to a related module only when that module has a page.
-        page["related"] = [
-            [m, "/".join(m.split(".")[1:]) + "/"] for m in page["related"] if m in shown
-        ]
         module = page["module"]
         text, syms_text = json.dumps(page, ensure_ascii=False), json.dumps(syms, ensure_ascii=False)
         (args.out / "pages" / f"{module}.json").write_text(text)
@@ -579,6 +601,12 @@ def main() -> None:
     pages = [page for page, _ in written]
     nav = [summary(p) for p in pages]
     head = statements(pages)
+    # Every shown declaration has exactly one place on the site.
+    lost = sorted(set(lib.page_of) - set(head))
+    if lost:
+        raise SystemExit(f"{len(lost)} declarations have no page, such as {', '.join(lost[:3])}.")
+    if sum(len(all_items(p)) for p in pages) != len(head):
+        raise SystemExit("A declaration shows on two pages.")
     # The title of each module without a page, such as `EthLib.Consensus`, for its folder.
     titles = {m: title(sources[m]) for m in modules if m not in texts and title(sources[m])}
     site = {"git": commit.json(), "nav": nav, "titles": titles}

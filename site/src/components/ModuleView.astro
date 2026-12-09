@@ -1,7 +1,7 @@
 ---
-// The page of one module: its doc, then its definitions and theorems in the order of its file.
+// The page of one module: its doc, its declarations in the order of its file, then those of its proof modules.
 import type { Page } from "../lib/model";
-import { isTheorem, url } from "../lib/model";
+import { allItems, isTheorem } from "../lib/model";
 import { heading, linkDefinitions, markdown } from "../lib/markdown";
 import DefinitionCard from "./DefinitionCard.astro";
 import TheoremCard from "./TheoremCard.astro";
@@ -17,9 +17,10 @@ const named = page.heading && !page.heading.startsWith("`");
 const paragraphs = page.doc.split(/\n\s*\n/);
 const title = (named ? page.heading : (paragraphs[0] ?? page.module).replace(/\n/g, " ")).replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1");
 const rest = (named ? paragraphs : paragraphs.slice(1)).join("\n\n");
-const theorems = page.items.filter(isTheorem);
-const defs = page.items.filter((i) => ["def", "opaque"].includes(i.kind));
-const types = page.items.filter((i) => ["type", "inductive", "structure"].includes(i.kind)).length;
+const items = allItems(page);
+const theorems = items.filter(isTheorem);
+const defs = items.filter((i) => ["def", "opaque"].includes(i.kind));
+const types = items.filter((i) => ["type", "inductive", "structure"].includes(i.kind)).length;
 const axioms = [...new Set(theorems.flatMap((t) => t.axioms))];
 ---
 
@@ -41,15 +42,20 @@ const axioms = [...new Set(theorems.flatMap((t) => t.axioms))];
   </p>
   <div class="files" data-pagefind-ignore>
     <a href={page.source} target="_blank" rel="noopener">{page.path}</a>
-    {
-      page.related.length > 0 && (
-        <span class="related">
-          {page.proofModule ? "Specification:" : "Proofs:"}
-          {page.related.map(([name, path]) => <a href={url(path)}>{name.split(".").slice(1).join("/")}</a>)}
-        </span>
-      )
-    }
+    {page.proofs.map((p) => <a href={p.source} target="_blank" rel="noopener">{p.path}</a>)}
   </div>
 </div>
 
 {page.items.map((item) => (isTheorem(item) ? <TheoremCard theorem={item} links={links} /> : <DefinitionCard item={item} links={links} />))}
+
+{
+  page.proofs.map((p) => (
+    <section class="proofs">
+      <h2 id={p.module}>
+        <a class="anchor" href={`#${p.module}`}>Proofs</a>
+        <a class="proofs-file" href={p.source} target="_blank" rel="noopener">{p.path}</a>
+      </h2>
+      {p.items.map((item) => (isTheorem(item) ? <TheoremCard theorem={item} links={links} /> : <DefinitionCard item={item} links={links} />))}
+    </section>
+  ))
+}

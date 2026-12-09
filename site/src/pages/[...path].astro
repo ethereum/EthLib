@@ -5,7 +5,7 @@ import ModuleView from "../components/ModuleView.astro";
 import FolderList from "../components/FolderList.astro";
 import Outline from "../components/Outline.astro";
 import { folders, type Folder } from "../lib/tree";
-import { readPage, url } from "../lib/model";
+import { allItems, readPage, url } from "../lib/model";
 import { firstParagraph, heading } from "../lib/markdown";
 
 export function getStaticPaths() {
@@ -41,5 +41,5 @@ const description = page ? firstParagraph(page.doc).replace(/\s+/g, " ") : `The 
     )
   }
   {folder.children.length > 0 && <FolderList folder={folder} />}
-  {page && page.items.length > 0 && <Outline page={page} slot="outline" />}
+  {page && allItems(page).length > 0 && <Outline page={page} slot="outline" />}
 </Layout>
