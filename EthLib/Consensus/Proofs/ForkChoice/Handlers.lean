@@ -879,11 +879,11 @@ theorem onPayloadAttestationMessage_onlyPtcVotes {checks : SignatureChecks}
   · simp only [bind_ok_iff] at accepted
     obtain ⟨_, _, _, _, accepted⟩ := accepted
     -- Both kinds of vote end with the same record of the votes.
-    cases isFromBlock
-    · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok_iff] at accepted
+    split at accepted
+    · exact recordPtcVotes_onlyPtcVotes (by simpa using accepted)
+    · simp only [bind_ok_iff] at accepted
       obtain ⟨_, -, accepted⟩ := accepted
       exact recordPtcVotes_onlyPtcVotes accepted
-    · exact recordPtcVotes_onlyPtcVotes (by simpa using accepted)
 
 /-- From Gloas, a vote of the payload committee keeps the clock. -/
 theorem onPayloadAttestationMessage_sameClock {checks : SignatureChecks}
@@ -2021,12 +2021,12 @@ theorem onPayloadAttestationMessage_of_other_slot {checks : SignatureChecks}
   simp [onPayloadAttestationMessage, blockState, found, other, bind, Except.bind, pure,
     Except.pure]
 
-/-- A vote of the payload committee from a block does not read the signature checks. -/
+/-- Before PQ, a vote of the payload committee from a block does not read the signature checks. -/
 theorem onPayloadAttestationMessage_from_block {checks checks' : SignatureChecks}
-    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} :
+    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} (before : fork < .pq) :
     store.onPayloadAttestationMessage config checks gloas message true =
       store.onPayloadAttestationMessage config checks' gloas message true := by
-  simp [onPayloadAttestationMessage]
+  simp [onPayloadAttestationMessage, before]
 
 /-- An accepted vote of the payload committee for the slot of its block sets its votes.
 
@@ -2062,11 +2062,11 @@ theorem onPayloadAttestationMessage_votes {checks : SignatureChecks}
   replace accepted :
       store.recordPtcVotes gloas message.data (ptcPositions ptc message.validatorIndex) =
         .ok after := by
-    cases isFromBlock
-    · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok_iff] at accepted
+    split at accepted
+    · simpa using accepted
+    · simp only [bind_ok_iff] at accepted
       obtain ⟨_, -, accepted⟩ := accepted
       exact accepted
-    · simpa using accepted
   obtain ⟨_, _, timeliness, availability, _, _, timelySet, availableSet, rfl⟩ :=
     recordPtcVotes_ok accepted
   refine ⟨ptc, timeliness, availability, same ▸ ptcOk, nonempty, by simp, by simp,

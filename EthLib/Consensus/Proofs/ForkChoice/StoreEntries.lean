@@ -205,11 +205,11 @@ private theorem onPayloadAttestationMessage_keeps {checks : SignatureChecks}
     exact .refl _
   · simp only [bind_ok_iff] at accepted
     obtain ⟨_, _, _, _, accepted⟩ := accepted
-    cases isFromBlock
-    · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok_iff] at accepted
+    split at accepted
+    · exact recordPtcVotes_keeps (by simpa using accepted)
+    · simp only [bind_ok_iff] at accepted
       obtain ⟨_, -, accepted⟩ := accepted
       exact recordPtcVotes_keeps accepted
-    · exact recordPtcVotes_keeps (by simpa using accepted)
 
 private theorem notifyPtcMessages_keeps {checks : SignatureChecks}
     {gloas : .glamsterdam ≤ fork} {state : BeaconState preset fork}
@@ -888,11 +888,11 @@ private theorem onPayloadAttestationMessage_votesSized {a after : Store preset f
     exact sized
   · simp only [bind_ok_iff] at accepted
     obtain ⟨_, _, _, _, accepted⟩ := accepted
-    cases isFromBlock
-    · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok_iff] at accepted
+    split at accepted
+    · exact recordPtcVotes_votesSized (by simpa using accepted) sized
+    · simp only [bind_ok_iff] at accepted
       obtain ⟨_, -, accepted⟩ := accepted
       exact recordPtcVotes_votesSized accepted sized
-    · exact recordPtcVotes_votesSized (by simpa using accepted) sized
 
 private theorem notifyPtcMessages_votesSized {a after : Store preset fork}
     {checks : SignatureChecks} {gloas : .glamsterdam ≤ fork} {state : BeaconState preset fork}

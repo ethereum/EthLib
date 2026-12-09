@@ -2770,6 +2770,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, from PQ a vote of the payload committee is always checked as one from the wire: its slot is the current slot and its signature verifies, whatever `isFromBlock` says (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `Store.onPayloadAttestationMessage` (`Consensus/ForkChoice/Handlers.lean`) skips those checks for a vote from a block only before PQ; from PQ a block carries no such vote, so no outcome changes.
+  `onPayloadAttestationMessage_from_block` (`Consensus/Proofs/ForkChoice/Handlers.lean`) takes `before : fork < .pq`.
+
 - In Lean and Python on the PQ branch, a configuration whose `X_MAX_COMMITTEE_COUNT_PER_SLOT` is 0 is rejected, as consensus-specs `pq` at [901d0903](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/_features/pq/beacon-chain.md#experimental-committee-rotation) asks on reading the configuration (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Config.committeeCountsValid` (`Consensus/ForkSchedule.lean`) checks `1 ≤ X_MAX_COMMITTEE_COUNT_PER_SLOT`, and the configuration bindings of `ethlib.consensus` fail with code 0 on such a value.
   `Config.CommitteeCountsValid` (`Consensus/Proofs/Accessors.lean`) gains the first field `maxPositive`; a caller that builds it with an anonymous constructor adds one component.
