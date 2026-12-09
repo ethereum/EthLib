@@ -1011,11 +1011,18 @@ ESTIMATED: Final = [
 Estimated = tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any] | None]
 
 
+def _estimate_text(case: pytest.ParameterSet) -> str:
+    """The request text of a case of `ESTIMATED`."""
+    text = case.values[0]
+    assert isinstance(text, str)
+    return text
+
+
 @pytest.fixture(scope="module")
 def estimated(answers: dict[str, dict[str, Any]]) -> dict[str, Estimated]:
     """For each request of `ESTIMATED`, by its text, its answer and those of the two calls."""
     # Each estimate is a request of a served fixture, so `answers` already holds it.
-    estimates = {text: answers[text] for text in (str(case.values[0]) for case in ESTIMATED)}
+    estimates = {text: answers[text] for text in map(_estimate_text, ESTIMATED)}
     # The calls at each estimate and one gas below all come in one more call of `serve`.
     calls: dict[str, tuple[str, str]] = {}
     for text, answer in estimates.items():
