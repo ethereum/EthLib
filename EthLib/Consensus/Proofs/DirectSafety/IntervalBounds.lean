@@ -1496,7 +1496,7 @@ private theorem intervalLoss_sites_justification {fork : Fork}
     intervalLoss_SiteStep ⟨fork, s⟩ ⟨fork, t⟩ := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok ok
   · exact .refl _
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     rw [← rest]
     exact ⟨.of_data rfl, rfl, id, id, Nat.le_refl _, .of_data rfl⟩
 
@@ -1725,7 +1725,7 @@ private theorem intervalLoss_sites_epoch {fork : Fork} {s : BeaconState preset f
     exact lateHeld.carry (fun t ok => by
       obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok ok
       · exact .refl _ _
-      · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+      · have rest := weighJustificationAndFinalization_frame weighed
         rw [← rest]
         exact .of_data rfl) step
   case inactivity =>

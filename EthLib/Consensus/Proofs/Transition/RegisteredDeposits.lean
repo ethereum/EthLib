@@ -478,7 +478,7 @@ private theorem Kept.epochStage {stage : EpochStage} {state after : BeaconState 
     simp only [EpochStage.Edge] at edge
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok edge
     · exact .refl _
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       exact .of_validators (by rw [← rest]) (by rw [← rest])
   case pendingDeposits =>
     simp only [EpochStage.Edge] at edge

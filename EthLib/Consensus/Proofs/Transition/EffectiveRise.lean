@@ -928,7 +928,7 @@ private theorem pending_slotJustification {f : Fork} {s c j : BeaconState preset
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
   rcases processJustificationAndFinalization_ok justifiedOk with rfl | ⟨_, _, _, weighed⟩
   · exact ⟨rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     exact ⟨congrArg (·.previousEpochAttestations) rest, congrArg (·.currentEpochAttestations) rest,
       congrArg (·.slot) rest, congrArg (·.validators) rest⟩
 

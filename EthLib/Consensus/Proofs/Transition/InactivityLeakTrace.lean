@@ -210,7 +210,7 @@ theorem leakEpoch_processEpoch (altair : .altair ≤ fork)
   · have scores : justified.inactivityScores = state.inactivityScores := by
       obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok justifiedOk
       · rfl
-      · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+      · have rest := weighJustificationAndFinalization_frame weighed
         rw [← rest]
     rw [← scores]
     exact atScore

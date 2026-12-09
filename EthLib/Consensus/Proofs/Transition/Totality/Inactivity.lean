@@ -141,7 +141,8 @@ theorem processJustificationAndFinalization_finalizedSettled {after : BeaconStat
   have second := UInt64.le_trans ordered.2 settled
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · exact first
-  · obtain ⟨_, _, finalized, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · obtain ⟨_, _, finalized, -⟩ := weighJustificationAndFinalization_checkpoints weighed
+    have rest := weighJustificationAndFinalization_frame weighed
     have slot : after.slot = state.slot := by rw [← rest]
     unfold FinalizedSettled getPreviousEpoch getCurrentEpoch at *
     rw [slot]
@@ -159,7 +160,7 @@ theorem processJustificationAndFinalization_inactivityScores {after : BeaconStat
     after.inactivityScores = state.inactivityScores := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · rfl
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     rw [← rest]
 
 /-- The delay of finality is the previous epoch less the finalized one, without an error.

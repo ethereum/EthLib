@@ -463,7 +463,7 @@ private theorem cohorts_epoch (early : fork < .pectra)
       refine ⟨edge.validators_eq ⟨nofun, nofun, nofun⟩, ?_⟩
       obtain same | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok edge
       · subst same; rfl
-      · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+      · have rest := weighJustificationAndFinalization_frame weighed
         rw [← rest]
     case inactivity =>
       refine ⟨edge.validators_eq ⟨nofun, nofun, nofun⟩, ?_⟩

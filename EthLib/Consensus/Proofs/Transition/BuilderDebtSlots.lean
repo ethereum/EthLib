@@ -124,7 +124,7 @@ theorem processEpoch_builderSplit {gloas : .glamsterdam ≤ fork}
   have justifiedFrame : BuilderFrame state justified := by
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok justifiedOk
     · exact BuilderFrame.refl _
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       exact ⟨by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest],
         by rw [← rest]⟩
   have rotated : BuilderFrame rooted (processParticipationFlagUpdates rooted altair) :=

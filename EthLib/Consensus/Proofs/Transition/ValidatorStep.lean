@@ -3963,7 +3963,7 @@ private theorem CapStep.epochEdge {f : Fork} {a b : BeaconState preset f} {k : E
     first
     | (obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok edge
        · rfl
-       · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+       · have rest := weighJustificationAndFinalization_frame weighed
          rw [← rest])
     | (split at edge
        · rw [processInactivityUpdates_frame edge]

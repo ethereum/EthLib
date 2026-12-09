@@ -347,7 +347,7 @@ theorem voterEpoch_processEpoch (altair : .altair ≤ fork)
       justified.previousEpochParticipation = state.previousEpochParticipation := by
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok justifiedEq
     · exact ⟨rfl, rfl, rfl, rfl⟩
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       exact ⟨by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest]⟩
   -- Finality does not advance, so the state after justification leaks.
   obtain ⟨justified', justifiedOk', advanced⟩ :=

@@ -3099,7 +3099,7 @@ theorem processJustificationAndFinalization_keeps
       after.currentEpochParticipation = state.currentEpochParticipation := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     exact ⟨by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest],
       by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest]⟩
 
@@ -3172,7 +3172,8 @@ theorem processJustificationAndFinalization_invariant (ordered : CheckpointsOrde
   obtain same | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · subst same
     exact ⟨ordered', finalized, UInt64.le_trans settled previous, rfl, rfl, rfl⟩
-  · obtain ⟨_, current, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · obtain ⟨_, current, _, -⟩ := weighJustificationAndFinalization_checkpoints weighed
+    have rest := weighJustificationAndFinalization_frame weighed
     refine ⟨ordered', finalized, ?_, by rw [← rest], by rw [← rest], by rw [← rest]⟩
     rcases current with same | same | same
     · rw [same]
