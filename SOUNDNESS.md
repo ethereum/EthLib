@@ -769,10 +769,17 @@ The redraw takes the test of the image as an argument, with a hypothesis that it
 `prEvent_inverse_le_dlog` (`Proofs/Secp256k1/Security/InverseCase.lean`) bounds, in the key-only run with independent answers and new forward answers asked outside, the chance that the check passes on a point that was not a new forward query.
 The event does not require the flag of repeated answers to be clear, so with the fork index of the forward case it covers every run that wins.
 The bound is the advantage of a discrete-logarithm solver, which runs the forger once with the same test of the image; this is the step from Game G2 to Game G3 of the source.
-The solver's game is the discrete-logarithm game of the oracle framework, which draws the key from all scalars, while Definition 1 of the source draws it from the nonzero scalars.
-The two advantages differ by at most `1 / n`, where `n` is the number of scalars; no theorem states it.
+
+The solver's game of the oracle framework draws the key uniformly from all scalars.
+`dlogNonzeroExperiment` (same file) draws it uniformly from the nonzero scalars, as in Definition 1 of the source.
+`prEvent_dlogExperiment_eq` writes the success probability over all scalars as `p_0 / n + ((n - 1) / n) * p_nonzero`, where `n` counts all scalars.
+Here `p_0` is the solver's probability of returning zero on the identity point, and `p_nonzero` is the same solver's success probability in the nonzero experiment.
+`prEvent_dlogExperiment_le_nonzero_add_inv_card` and `prEvent_dlogNonzeroExperiment_le_add_inv_card` bound the difference between the two success probabilities by `1 / n`, one direction each.
+`prEvent_inverse_le_dlog_nonzero` therefore bounds the same forgery event by the success probability of the inverse solver in the nonzero experiment, plus `1 / n`.
+
 `keyOnlyAdvantage_le` (`Proofs/Secp256k1/Security/KeyOnlyBound.lean`) assembles these parts into the bound of Theorem 2 of the source, for a key-only forger with at most `q` queries to the bijection or its inverse on every key.
 The bound charges three adversaries built from the forger: the two discrete-logarithm solvers and the reduction to division resistance.
+Both discrete-logarithm terms use the experiment over all scalars.
 It is a bound on the key-only game only.
 `forgeAdvantage_le_noCollisionAdvantage_add_collisionAdvantage` (`Proofs/Secp256k1/Security/Collision.lean`) is the first step of Theorem 1 of the source, from Game G0 to Game G1 of Figure 4.
 It charges a forgery on a new message with the hash of a signed one to a finder of collisions built from the forger, which samples the bijection lazily.
