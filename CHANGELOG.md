@@ -2752,8 +2752,8 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean on the PQ branch, `HonestBlock.parentRequests` (`Consensus/Proofs/HonestBlockInput.lean`) holds from Gloas to Heze, where it held from Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
-  From PQ the parent payload of an honest block may carry execution requests.
+- In Lean on the PQ branch, `HonestBlock.parentRequests` (`Consensus/Proofs/HonestBlockInput.lean`) holds from Gloas to Heze, and from PQ on an empty parent only, where it held from Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  From PQ the full parent payload of an honest block may carry execution requests.
   `stateBeforeOperations_honestBlock`, `stateBeforeOperations_honestBlock_deposits`, `processBlock_honestBlock` and `processBlock_honestBlock_honestSlotAggregate` take `noParentRequests`: from PQ the parent payload carries no request.
   Callers before PQ pass it by the fork, and callers from PQ pass the field they held.
   `ProposalConditions.complete` (`Consensus/Proofs/LivenessBlock.lean`) gives the same fact with the honest block, so the liveness theorems keep their statements.

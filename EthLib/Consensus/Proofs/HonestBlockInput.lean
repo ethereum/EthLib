@@ -64,7 +64,7 @@ The restrictions are these:
 - From Gloas the proposer builds its own payload, so a bid of another builder is not covered.
 - From Gloas to Heze the block carries no request of the parent payload.
   On a full parent, that parent payload must then have had no request.
-  From PQ the parent payload may carry requests. -/
+  From PQ a full parent payload may carry requests. -/
 structure HonestBlock (config : Config) (state : BeaconState preset fork)
     (key : Signatures.SecretKey) (vrfSeed : Bytes32) (block : BeaconBlock preset fork) :
     Prop where
@@ -151,9 +151,13 @@ structure HonestBlock (config : Config) (state : BeaconState preset fork)
         .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot
   /-- From Gloas to Heze it carries no request of the parent payload, a restriction of the model.
 
-  With the root above, a full parent must then have a payload with no request. -/
-  parentRequests : ∀ during : .glamsterdam ≤ fork ∧ fork < .pq,
-    (block.body.parentExecutionRequests during.1).isEmpty during.1 = true
+  With the root above, a full parent must then have a payload with no request.
+
+  From PQ it carries none on an empty parent, as the parent payload step demands. -/
+  parentRequests : ∀ gloas : .glamsterdam ≤ fork,
+    (fork < .pq ∨ (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
+        (state.latestExecutionPayloadBid gloas).blockHash) →
+      (block.body.parentExecutionRequests gloas).isEmpty gloas = true
   /-- From Gloas to Heze it carries no payload attestation. -/
   payloadAttestations : ∀ gloas : .glamsterdam ≤ fork ∧ fork < .pq,
     (block.body.payloadAttestations gloas).data = #[]
@@ -664,7 +668,7 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
     by_cases gloas : .glamsterdam ≤ fork
     · obtain ⟨parented, ok, kept, inputs, weights, hash⟩ :=
         processParentExecutionPayload_honest gloas honest (if before : fork < .pq then
-          honest.parentRequests ⟨gloas, before⟩
+          honest.parentRequests gloas (.inl before)
         else noParentRequests gloas (Nat.le_of_not_lt before))
       exact ⟨parented, by simp only [gloas, ↓reduceDIte]; exact ok, kept, inputs,
         fun _ => weights, fun _ => hash⟩
