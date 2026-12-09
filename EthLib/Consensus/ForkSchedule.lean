@@ -188,14 +188,15 @@ def blobScheduleValid (preset : Preset) (config : Config) : Bool :=
 
 /-- From PQ: whether the committee counts of a configuration pass the checks made on reading it.
 
-The most committees in a slot is at most the number of committee bits of the preset.
+The most committees in a slot is from one up to the number of committee bits of the preset.
 
 Each count of the rotation is a power of two, from one up to that most, and no count repeats.
 
 The checks on the genesis state of a rotation are not made here. -/
 def committeeCountsValid (preset : Preset) (config : Config) : Bool :=
-  -- The most committees in a slot fits the committee bits.
-  config.X_MAX_COMMITTEE_COUNT_PER_SLOT ≤ preset.MAX_COMMITTEES_PER_SLOT_PQ &&
+  -- The most committees in a slot is at least one, and fits the committee bits.
+  1 ≤ config.X_MAX_COMMITTEE_COUNT_PER_SLOT &&
+    config.X_MAX_COMMITTEE_COUNT_PER_SLOT ≤ preset.MAX_COMMITTEES_PER_SLOT_PQ &&
     -- No count repeats.
     decide config.X_COMMITTEE_COUNTS.Nodup &&
     config.X_COMMITTEE_COUNTS.all fun count =>
