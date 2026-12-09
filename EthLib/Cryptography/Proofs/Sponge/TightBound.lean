@@ -678,14 +678,6 @@ noncomputable def visEnd (s : VState Dg E C Msg × ACache Msg Dg E C) : ℝ≥0�
   capPot (Fintype.card C) (s.1.1.edges.length + 1) (hashedBlocks P s.1) +
     (hashedBlocks P s.1 : ℝ≥0∞) * (s.1.1.edges.length / (Fintype.card (E × C) : ℝ≥0∞))
 
-omit [DecidableEq Dg] [DecidableEq E] [DecidableEq C] [DecidableEq Msg] [SampleableType Dg]
-  [SampleableType E] [SampleableType C] [Fintype E] [Fintype C] [Zero Dg] [Zero E] [LawfulXor Dg]
-  [LawfulXor E] in
-/-- The first state of the simulator is consistent. -/
-theorem visCons_init : VisCons (SimState.init iv : SimState Dg E C) :=
-  ⟨by simp [SimState.init], by simp [SimState.init], by simp [SimState.init],
-    by simp [SimState.init]⟩
-
 omit [Fintype E] [Fintype C] [Zero Dg] [Zero E] [LawfulXor Dg] [LawfulXor E] in
 /-- An outcome of a visible step projects onto an outcome of the simulator step. -/
 theorem mem_support_idealT_of_visF (t : (GameSpec (SpongeState Dg E C) Msg Dg).Domain)

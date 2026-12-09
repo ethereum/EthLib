@@ -106,6 +106,11 @@ structure VisCons (σ : SimState Dg E C) : Prop where
   /-- A recorded pair is rooted, or its query has no rooted capacity. -/
   vClass : ∀ e ∈ σ.edges, RootedEdge σ e ∨ ∀ p ∈ σ.chains, p.1.2 ≠ e.1.2
 
+/-- The first state of the simulator is consistent. -/
+theorem visCons_init (iv : SpongeState Dg E C) : VisCons (SimState.init iv : SimState Dg E C) :=
+  ⟨by simp [SimState.init], by simp [SimState.init], by simp [SimState.init],
+    by simp [SimState.init]⟩
+
 /-- The facts of the combined game that hold until a collision. -/
 structure CombCons (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C) (cs : CState Dg E C Msg)
     (c : ACache Msg Dg E C) : Prop where

@@ -597,19 +597,9 @@ variable [XorOp Dg] [XorOp E] [DecidableEq Dg] [DecidableEq E] [DecidableEq C]
 omit [DecidableEq Dg] [DecidableEq E] [DecidableEq C] [DecidableEq Msg] [SampleableType Dg]
   [SampleableType E] [SampleableType C] in
 /-- The first state satisfies the invariant for the tight bound. -/
-theorem combInvUsed_init : CombInvUsed P iv (CState.init iv : CState Dg E C Msg) ∅ := by
-  refine ⟨⟨List.mem_singleton_self _, fun p hp => ?_, fun p hp hne => ?_, fun β hβ => ?_⟩,
-    fun hV _ => ⟨hV, fun e => ?_, rfl⟩⟩
-  · simp only [CState.init, SimState.init, List.mem_singleton] at hp
-    subst hp
-    simp [svC]
-  · simp only [CState.init, SimState.init, List.mem_singleton] at hp
-    subst hp
-    exact absurd rfl hne
-  · simp [CState.init, HPath] at hβ
-  · simp only [CState.init, SimState.init, GEdge, List.not_mem_nil, false_or, false_iff]
-    rintro ⟨β, B, s, v, hβ, -⟩
-    simp [Hidden, CState.vis, HPath] at hβ
+theorem combInvUsed_init : CombInvUsed P iv (CState.init iv : CState Dg E C Msg) ∅ :=
+  ⟨(combInv_init P iv).1, fun _ _ => (combInv_init P iv).2 rfl fun ⟨_, _, hβ, _⟩ => by
+    simp [CState.init, Hidden, CState.vis, HPath] at hβ⟩
 
 variable [Zero Dg] [Zero E] [LawfulXor Dg] [LawfulXor E]
 

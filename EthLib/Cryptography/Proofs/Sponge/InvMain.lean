@@ -28,9 +28,7 @@ omit [DecidableEq Dg] [DecidableEq E] [DecidableEq C] [DecidableEq Msg] [Samplea
 /-- The first state satisfies the invariant. -/
 theorem combInv_init : CombInv P iv (CState.init iv : CState Dg E C Msg) ∅ := by
   refine ⟨⟨List.mem_singleton_self _, fun p hp => ?_, fun p hp hne => ?_, fun β hβ => ?_⟩,
-    fun _ _ => ⟨⟨by simp [CState.init, SimState.init], by simp [CState.init, SimState.init],
-      by simp [CState.init, SimState.init], by simp [CState.init, SimState.init]⟩,
-      fun e => ?_, rfl⟩⟩
+    fun _ _ => ⟨visCons_init iv, fun e => ?_, rfl⟩⟩
   · simp only [CState.init, SimState.init, List.mem_singleton] at hp
     subst hp
     simp [svC]
