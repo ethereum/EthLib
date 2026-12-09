@@ -159,17 +159,6 @@ theorem fwdOut_unrooted_diff {cs : CState Dg E C Msg} {x : SpongeState Dg E C}
   rw [hA]
   exact (by simp : (cs.diff || decide (u ≠ u)) = cs.diff)
 
-/-- The inverse step keeps the hashed messages. -/
-theorem invOut_hashed (cs : CState Dg E C Msg) (y u : SpongeState Dg E C) :
-    (invOut iv cs y u).2.hashed = cs.hashed := rfl
-
-/-- A new inverse query records its pair in the simulator. -/
-theorem invOut_new_sim {cs : CState Dg E C Msg} {y : SpongeState Dg E C} (u : SpongeState Dg E C)
-    (hx : (cs.sim.edges.map Prod.swap).lookup y = none) :
-    (invOut iv cs y u).2.sim = cs.sim.record u y := by
-  delta invOut visInv
-  rw [hx]
-
 /-- An inverse query that the full view lacks adds its pair to the full view. -/
 theorem invOut_new_all {cs : CState Dg E C Msg} {y : SpongeState Dg E C} (u : SpongeState Dg E C)
     (hA : (cs.all.map Prod.swap).lookup y = none) :
@@ -320,13 +309,7 @@ theorem combInvUsed_invOut (hI : CombInvUsed P iv cs c) (y : SpongeState Dg E C)
   · -- A new inverse query.
     have hsim := invOut_new_sim (iv := iv) u hx
     have hhashed := invOut_hashed (iv := iv) cs y u
-    have hS' : CombStruct P iv (invOut iv cs y u).2 c := by
-      refine ⟨?_, ?_, fun p hp hne => ?_, hhashed ▸ hS.hCached⟩
-      · rw [hsim]; exact hS.root
-      · rw [hsim]; exact hS.chainVal
-      · rw [hsim] at hp ⊢
-        obtain ⟨q, hq, B, h1, h2⟩ := hS.chainEdge p hp hne
-        exact ⟨q, hq, B, h1, List.mem_cons_of_mem _ h2⟩
+    have hS' : CombStruct P iv (invOut iv cs y u).2 c := combStruct_invOut_new u hS hx
     refine ⟨hS', fun hVis' hEC' => ?_⟩
     have hVis : VisCons cs.sim := VisCons.of_record (x := u) (y := y) (hsim ▸ hVis')
     -- Hidden paths are those of the record step.
