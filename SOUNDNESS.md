@@ -6460,8 +6460,8 @@ It has the same registry, checkpoints, block roots, flags, and committees of the
 Every budget of the state before the block bounds it too.
 From Gloas the parent payload of that block carries no request: before PQ the honest block says so, and from PQ it is an assumption of the theorem.
 `stateBeforeOperations_honestBlock_of_pq_le` runs the same steps from PQ after a full parent payload that carries execution requests.
-That payload must pass, and so must the withdrawals after it and the header.
-Both are assumptions, as the requests come from the execution layer.
+That payload must pass, and so must the withdrawals after it and after the header.
+Both are assumptions, as the requests come from the execution layer; the header passes by proof.
 The requests set exit epochs and switch credentials, so the state reached agrees on what the attestations read with the state after the payload, not with the state before the block.
 The header, the bid and the RANDAO step still pass, since the requests never change the slashed flag, the VRF root or the leanXMSS key of a validator (`signingRecordsKept_processParentExecutionPayload`, `Consensus/Proofs/Transition/ParentRequests.lean`).
 

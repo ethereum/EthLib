@@ -959,7 +959,7 @@ theorem stateBeforeOperations_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBo
       validator.slashed = false ∧ validator.vrfRoot = computeVrfRoot vrfSeed)
     (inTree : state.slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat)
     (fresh : state.latestBlockHeader.slot < state.slot) (sized : SszType.Sized block.body)
-    -- The parent payload passes, and so do the withdrawals after it and the header.
+    -- The parent payload passes, and so do the withdrawals after it and after the header.
     (paid : processParentExecutionPayload config checks state gloas block.body = .ok parented)
     (withdraws : ∀ headed, processBlockHeader parented block = .ok headed → ∃ withdrawn,
       processWithdrawals headed (Nat.le_trans (by decide) gloas)

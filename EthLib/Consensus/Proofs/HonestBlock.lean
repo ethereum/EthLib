@@ -1850,7 +1850,7 @@ theorem processBlock_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBody preset
     (sized : SszType.Sized block.body)
     -- The parent payload passes on the state before the block, an assumption.
     (paid : processParentExecutionPayload config checks state gloas block.body = .ok parented)
-    -- The withdrawals after it and the header pass, an assumption too.
+    -- The withdrawals pass after it and after the header, an assumption too.
     (withdraws : ∀ headed, processBlockHeader parented block = .ok headed → ∃ withdrawn,
       processWithdrawals headed (Nat.le_trans (by decide) gloas)
         (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn)
