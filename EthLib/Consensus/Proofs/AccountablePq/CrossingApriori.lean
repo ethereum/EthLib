@@ -170,7 +170,7 @@ A slashed index is not asked to keep its registration.
 Registrations are not kept in general: an exit loses its registration when it is initiated.
 
 That holds for a voluntary exit, an ejection, and an exit or consolidation by request. -/
-def RegistrationsKept (x : ForkedBeaconState preset) (pre : BeaconState preset .hegota) : Prop :=
+def RegistrationsKeptAt (x : ForkedBeaconState preset) (pre : BeaconState preset .hegota) : Prop :=
   ∀ i ∈ unslashedIndices x.state, PqRegisteredAt x i → i ∈ unslashedIndices pre →
     PqRegistered pre i
 
@@ -179,7 +179,7 @@ open Classical in
 
 The drift by index from `x` to the Heze state is added. -/
 theorem upgradeExitStake_le_of_kept {x : ForkedBeaconState preset}
-    {pre : BeaconState preset .hegota} (kept : RegistrationsKept x pre) :
+    {pre : BeaconState preset .hegota} (kept : RegistrationsKeptAt x pre) :
     upgradeExitStake pre ≤
       unregisteredStake x + indexDriftOn (unslashedIndices x.state) x ⟨.hegota, pre⟩ := by
   refine (upgradeExitStake_le pre (unslashedIndices x.state) x).trans
@@ -205,7 +205,7 @@ def _root_.EthLib.Consensus.Run.RegistrationsKept {x y : ForkedBeaconState prese
       (getCurrentEpoch t.state).toNat ≤ high + 1 →
       ∀ pre : BeaconState preset .hegota,
         advanceSlotAcross config.withoutPq checks s = .ok ⟨.hegota, pre⟩ →
-          DirectSafety.RegistrationsKept x pre
+          RegistrationsKeptAt x pre
 
 /-- At the PQ state of the branch, the guard of the window holds and its a priori drift is small.
 
@@ -321,7 +321,9 @@ The window of the conflict may cross PQ.
 
 It is fixed at `x` up to a number `bound`, under two named assumptions on each tail.
 
-Each tail keeps the PQ registrations of `x` until it enters PQ.
+Both read only a slot of the tail that enters PQ by epoch `j.epoch + 1`.
+
+The tail keeps the PQ registrations of the indices of `x` still unslashed and active then.
 
 At its PQ state, the guard holds and the a priori drift is at most `bound`.
 
@@ -330,6 +332,8 @@ Then the unslashed active stake at `x` is at most three times the stake of its a
 The bound adds twice a sum of three terms.
 
 They are three times the a priori drift at `x`, twice the unregistered stake at `x`, and `bound`.
+
+It says nothing unless less than a quarter of the unslashed active stake at `x` is unregistered.
 
 Before Heze no index is registered, so the bound then says nothing.
 
@@ -371,10 +375,14 @@ theorem accountable_safety_across_pq_crossing {g x a b : ForkedBeaconState prese
     (j : Checkpoint)
     -- The split state is before PQ, so the window through epoch `j.epoch + 1` may cross it.
     (before : x.fork < .pq)
-    -- Assume that each tail keeps the PQ registrations of `x` until it enters PQ.
+    -- Assume that each tail keeps the PQ registrations of `x` still counted when it enters PQ.
+    --
+    -- This reads only a slot that enters PQ by epoch `j.epoch + 1`.
     (keptA : left.RegistrationsKept j.epoch.toNat)
     (keptB : right.RegistrationsKept j.epoch.toNat)
     -- Assume that at the PQ state of each tail the guard holds and the drift is at most `bound`.
+    --
+    -- This reads only a PQ state by epoch `j.epoch + 1`.
     {bound : Nat} (entryA : left.PqEntryDriftWithin j.epoch.toNat bound)
     (entryB : right.PqEntryDriftWithin j.epoch.toNat bound)
     -- Each run weighs its active indices above 1.5 increments at epoch calls after epoch 1.
