@@ -245,11 +245,17 @@ def ptcPositions (committee : PayloadTimelinessCommittee preset fork)
   -- Each position whose member is the validator.
   (List.finRange _).filter (committee[·] = validator)
 
-/-- The votes of a payload committee on one payload, with a value at the given positions. -/
-def setPtcVotes {n : Nat} (votes : Vector (Option Bool) n) (positions : List (Fin n))
-    (value : Bool) : Vector (Option Bool) n :=
-  -- The vote at each position becomes the value.
-  positions.foldl (fun votes position => votes.set position.val (some value) position.isLt) votes
+/-- The votes of a payload committee on one payload, with a value at the given positions.
+
+A position past the votes of the block is an error. -/
+def setPtcVotes (root : Root) (votes : Array (Option Bool)) (value : Bool) :
+    List Nat → Except ForkChoiceError (Array (Option Bool))
+  | [] => pure votes
+  -- The vote at each position becomes the value, in turn.
+  | position :: rest =>
+    if within : position < votes.size then
+      setPtcVotes root (votes.set position (some value) within) value rest
+    else throw (.ptcPositionOutOfRange root position)
 
 /-- The state of a dependent block at the first slot of a lookahead.
 
@@ -598,7 +604,7 @@ def validatePtcMessage (checks : SignatureChecks) (state : BeaconState preset fo
 
 /-- The store with both votes of a payload vote at the given positions, for its block.
 
-The store must hold votes for that block. -/
+The store must hold votes for that block, with each position within them. -/
 def recordPtcVotes (gloas : .glamsterdam ≤ fork) (data : PayloadAttestationData)
     (positions : List (Fin (ptcSize preset fork).toNat)) :
     Except ForkChoiceError (Store preset fork) := do
@@ -607,13 +613,15 @@ def recordPtcVotes (gloas : .glamsterdam ≤ fork) (data : PayloadAttestationDat
   -- At each position, the first records whether the payload is present.
   --
   -- The second records whether its blob data is available.
-  let timeliness ← ptcVotes (store.payloadTimelinessVote gloas) data.beaconBlockRoot
-  let availability ← ptcVotes (store.payloadDataAvailabilityVote gloas) data.beaconBlockRoot
+  let root := data.beaconBlockRoot
+  let positions := positions.map (·.val)
+  let timeliness ← ptcVotes (store.payloadTimelinessVote gloas) root
+  let availability ← ptcVotes (store.payloadDataAvailabilityVote gloas) root
+  let timeliness ← setPtcVotes root timeliness data.payloadPresent positions
+  let availability ← setPtcVotes root availability data.blobDataAvailable positions
   -- The new maps are built here, once, so that a read of a field does not insert again.
-  let timelinessVotes := (store.payloadTimelinessVote gloas).insert
-    data.beaconBlockRoot (setPtcVotes timeliness positions data.payloadPresent)
-  let availabilityVotes := (store.payloadDataAvailabilityVote gloas).insert
-    data.beaconBlockRoot (setPtcVotes availability positions data.blobDataAvailable)
+  let timelinessVotes := (store.payloadTimelinessVote gloas).insert root timeliness
+  let availabilityVotes := (store.payloadDataAvailabilityVote gloas).insert root availability
   return { store with
     payloadTimelinessVote := fun _ => timelinessVotes
     payloadDataAvailabilityVote := fun _ => availabilityVotes }
@@ -763,7 +771,7 @@ def recordBlockPtcVotes (checks : SignatureChecks) (signed : SignedBeaconBlock p
     Except ForkChoiceError (Store preset fork) :=
   if gloas : .glamsterdam ≤ fork then
     -- No vote yet at any position, on the timeliness and on the data availability of the block.
-    let noVotes := Vector.replicate (ptcSize preset fork).toNat none
+    let noVotes := Array.replicate (ptcSize preset fork).toNat none
     let timelinessVotes := (store.payloadTimelinessVote gloas).insert blockRoot noVotes
     let availabilityVotes := (store.payloadDataAvailabilityVote gloas).insert blockRoot noVotes
     let store := { store with

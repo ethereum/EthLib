@@ -167,7 +167,7 @@ def importGossipBlock {preset : Preset} {fork : Fork} (config : Config)
       ForkChoiceError.transition)
   let store := { store with blockStates := store.blockStates.insert root state }
   if gloas : .glamsterdam ≤ fork then
-    let noVotes := Vector.replicate (ptcSize preset fork).toNat none
+    let noVotes := Array.replicate (ptcSize preset fork).toNat none
     let timeliness := (store.payloadTimelinessVote gloas).insert root noVotes
     let availability := (store.payloadDataAvailabilityVote gloas).insert root noVotes
     return ({ store with

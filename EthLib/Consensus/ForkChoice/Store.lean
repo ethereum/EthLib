@@ -241,6 +241,10 @@ inductive ForkChoiceError where
 
   The error gives the dependent root of the block, then that of the target. -/
   | shufflingMismatch (blockDependentRoot targetDependentRoot : Root)
+  /-- A vote of the payload committee names a position past the votes of its block in the store.
+
+  The error gives the root of the block, then the position. -/
+  | ptcPositionOutOfRange (root : Root) (position : Nat)
   deriving Repr
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -295,6 +299,7 @@ def ForkChoiceError.code : ForkChoiceError → UInt32
   | .invalidPayloadAttestation .. => 42
   | .supportDiscountAboveMaximum _ => 53
   | .shufflingMismatch .. => 54
+  | .ptcPositionOutOfRange .. => 55
 
 /-- A root or a hash in hex, for the message of an error. -/
 def ForkChoiceError.hex {n : Nat} (bytes : Vector UInt8 n) : String :=
@@ -376,6 +381,8 @@ instance : ToString ForkChoiceError where
     | .shufflingMismatch blockDependentRoot targetDependentRoot =>
       s!"the block has the shuffling dependent root {hex blockDependentRoot}, " ++
         s!"its attestation's target {hex targetDependentRoot}"
+    | .ptcPositionOutOfRange root position =>
+      s!"no payload committee vote at position {position} for the block {hex root}"
 
 variable (preset : Preset) (fork : Fork)
 
@@ -413,12 +420,14 @@ structure Store where
   unrealizedJustifications : Std.TreeMap Root Checkpoint
   /-- The verified payload of each block whose payload has arrived. -/
   payloads : Since .glamsterdam fork (Std.TreeMap Root (ExecutionPayloadEnvelope preset fork))
-  /-- The vote of each member of the payload committee on whether the payload came on time. -/
-  payloadTimelinessVote :
-    Since .glamsterdam fork (Std.TreeMap Root (Vector (Option Bool) (ptcSize preset fork).toNat))
-  /-- The vote of each member of the payload committee on whether the blob data is available. -/
-  payloadDataAvailabilityVote :
-    Since .glamsterdam fork (Std.TreeMap Root (Vector (Option Bool) (ptcSize preset fork).toNat))
+  /-- The vote of each member of the payload committee on whether the payload came on time.
+
+  Each block has one entry per position of the payload committee at the fork of the store. -/
+  payloadTimelinessVote : Since .glamsterdam fork (Std.TreeMap Root (Array (Option Bool)))
+  /-- The vote of each member of the payload committee on whether the blob data is available.
+
+  Each block has one entry per position of the payload committee at the fork of the store. -/
+  payloadDataAvailabilityVote : Since .glamsterdam fork (Std.TreeMap Root (Array (Option Bool)))
 
 variable {preset fork}
 
@@ -445,8 +454,8 @@ def getForkchoiceStore (config : Config) (anchorState : BeaconState preset fork)
   --
   -- From Gloas the anchor is timely for the deadline of the payload committee.
   let ptcTimeliness := Std.TreeMap.empty.insert anchorRoot true
-  let noVotes : Std.TreeMap Root (Vector (Option Bool) (ptcSize preset fork).toNat) :=
-    Std.TreeMap.empty.insert anchorRoot (Vector.replicate _ none)
+  let noVotes : Std.TreeMap Root (Array (Option Bool)) :=
+    Std.TreeMap.empty.insert anchorRoot (Array.replicate (ptcSize preset fork).toNat none)
   return {
     timeMs, genesisTimeMs
     justifiedCheckpoint := checkpoint

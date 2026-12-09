@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from PQ a block keeps the votes of the payload committee on every block that the store holds (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `onBlock_votes_of_pq` and `addBlock_votes_of_pq` (`Consensus/Proofs/ForkChoice/Handlers.lean`): the new block gets one empty vote per position of its committee, and no other entry changes.
+  `onBlock_payloadVerdicts_of_pq` (`Consensus/Proofs/ForkChoice/StoreEntries.lean`): the timeliness and data availability verdicts on each known block stay.
+  `ptcMajority_iff` (`Consensus/Proofs/ForkChoice/PayloadVotes.lean`) reads the threshold at the length of the votes; `setPtcVotes_ok`, `recordPtcVotes_ok`, `SameVotes` and its frame lemmas are new too.
+  `Store.VotesSized` and `Store.Reachable.votesSized` (`StoreEntries.lean`): in a reachable store each vote has one entry per position of the committee at the fork of the store; `ptcCounts_le_of_reachable` (`Consensus/Proofs/BeaconApi/Debug.lean`) uses it.
+
 - In Lean on the PQ branch, from PQ an honest block passes after a parent payload that may carry execution requests (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   `processBlock_honestBlock_of_pq_le` (`Consensus/Proofs/HonestBlock.lean`, new) runs the block of honest attestations from PQ, with the parent payload and the withdrawals as assumptions, and flags each honest member of each committee.
   `stateBeforeOperations_honestBlock_of_pq_le` (`Consensus/Proofs/HonestBlockInput.lean`, new) runs the steps before the operations after such a payload, and keeps what the attestations read of the state after it.
@@ -2754,6 +2760,11 @@ Not yet released.
   Most of these proofs take the result to be the state after the block step, which the new step changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, the votes of the payload committee in the fork-choice store are an `Array (Option Bool)` per block, as the spec's unsized list, not a `Vector` of the store's committee size (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `ptcMajority` takes an array and reads its size; `setPtcVotes` takes the root and positions as numbers, and fails with the new `ForkChoiceError.ptcPositionOutOfRange` (code 55) on a position past the votes, as the spec's list index does.
+  `setPtcVotes_ok` replaces `setPtcVotes_get_of_mem` and `setPtcVotes_get_of_not_mem`; the vote result of `onPayloadAttestationMessage` reads votes with `[i]?`; `shouldExtendPayload_of_timely` and the `isAncestor_full_getHead_of_timely` theorems take the threshold at the length of the votes.
+  `ptcCounts_le` (`Consensus/Proofs/BeaconApi/Debug.lean`) takes `store.VotesSized`.
 
 - In Lean on the PQ branch, `HonestBlock.parentRequests` (`Consensus/Proofs/HonestBlockInput.lean`) holds from Gloas to Heze, and from PQ on an empty parent only, where it held from Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
   From PQ the full parent payload of an honest block may carry execution requests.

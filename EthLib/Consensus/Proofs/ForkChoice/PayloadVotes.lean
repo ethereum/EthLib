@@ -24,8 +24,14 @@ open Base Uint64
 
 variable {preset : Preset} {fork : Fork}
 
+/-- A side wins when more than half of the entries of the votes hold it, at their own length. -/
+theorem ptcMajority_iff {votes : Array (Option Bool)} {value : Bool} :
+    ptcMajority votes value = true ↔
+      votes.size / 2 < votes.toList.countP (· == some value) := by
+  simp [ptcMajority]
+
 /-- No vote has two winning sides. -/
-theorem ptcMajority_not_both {n : Nat} (votes : Vector (Option Bool) n) :
+theorem ptcMajority_not_both (votes : Array (Option Bool)) :
     ¬ (ptcMajority votes true = true ∧ ptcMajority votes false = true) := by
   rintro ⟨yes, no⟩
   simp only [ptcMajority, decide_eq_true_eq] at yes no
@@ -36,7 +42,7 @@ theorem ptcMajority_not_both {n : Nat} (votes : Vector (Option Bool) n) :
     List.countP_mono_left fun vote _ isFalse => by
       simp only [beq_iff_eq] at isFalse
       simp [isFalse]
-  simp only [Vector.length_toList] at total
+  simp only [Array.length_toList] at total
   omega
 
 namespace Store
@@ -52,7 +58,7 @@ theorem payloadTimeliness_of_unknown {gloas : .glamsterdam ≤ fork} {root : Roo
 
 /-- A payload that the store has not verified is late, whatever the votes. -/
 theorem payloadTimeliness_of_not_verified {gloas : .glamsterdam ≤ fork} {root : Root}
-    {timely : Bool} {votes : Vector (Option Bool) (ptcSize preset fork).toNat}
+    {timely : Bool} {votes : Array (Option Bool)}
     (found : (store.payloadTimelinessVote gloas)[root]? = some votes)
     (unverified : store.isPayloadVerified gloas root = false) :
     store.payloadTimeliness gloas root timely = .ok !timely := by
@@ -60,7 +66,7 @@ theorem payloadTimeliness_of_not_verified {gloas : .glamsterdam ≤ fork} {root 
 
 /-- For a verified payload, the side of the vote with more than half of the committee wins. -/
 theorem payloadTimeliness_of_verified {gloas : .glamsterdam ≤ fork} {root : Root}
-    {timely : Bool} {votes : Vector (Option Bool) (ptcSize preset fork).toNat}
+    {timely : Bool} {votes : Array (Option Bool)}
     (found : (store.payloadTimelinessVote gloas)[root]? = some votes)
     (verified : store.isPayloadVerified gloas root = true) :
     store.payloadTimeliness gloas root timely =
@@ -90,7 +96,7 @@ theorem payloadDataAvailability_of_unknown {gloas : .glamsterdam ≤ fork} {root
 
 /-- The data of a payload that the store has not verified is missing, whatever the votes. -/
 theorem payloadDataAvailability_of_not_verified {gloas : .glamsterdam ≤ fork} {root : Root}
-    {available : Bool} {votes : Vector (Option Bool) (ptcSize preset fork).toNat}
+    {available : Bool} {votes : Array (Option Bool)}
     (found : (store.payloadDataAvailabilityVote gloas)[root]? = some votes)
     (unverified : store.isPayloadVerified gloas root = false) :
     store.payloadDataAvailability gloas root available = .ok !available := by
@@ -99,7 +105,7 @@ theorem payloadDataAvailability_of_not_verified {gloas : .glamsterdam ≤ fork} 
 
 /-- For a verified payload, the side of the data vote with more than half of the committee wins. -/
 theorem payloadDataAvailability_of_verified {gloas : .glamsterdam ≤ fork} {root : Root}
-    {available : Bool} {votes : Vector (Option Bool) (ptcSize preset fork).toNat}
+    {available : Bool} {votes : Array (Option Bool)}
     (found : (store.payloadDataAvailabilityVote gloas)[root]? = some votes)
     (verified : store.isPayloadVerified gloas root = true) :
     store.payloadDataAvailability gloas root available =
@@ -189,7 +195,7 @@ theorem shouldExtendPayload_of_unknown_timeliness {gloas : .glamsterdam ≤ fork
 /-- A payload that passes the first checks but has no availability votes is an error. -/
 theorem shouldExtendPayload_of_unknown_availability {gloas : .glamsterdam ≤ fork} {root : Root}
     {block : BeaconBlock preset fork} {next : Slot}
-    {timelyVotes : Vector (Option Bool) (ptcSize preset fork).toNat}
+    {timelyVotes : Array (Option Bool)}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified gloas root = true)

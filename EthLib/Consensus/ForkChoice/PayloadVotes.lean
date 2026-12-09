@@ -13,11 +13,13 @@ The payload committee of a slot votes on each payload twice.
 
 One vote says whether the payload came on time, the other whether its blob data is available.
 
-A side wins a vote when more than half of the committee casts it.
+Each block has one entry per position of the committee, and an entry may hold no vote.
 
-The store holds the blocks of one fork, so each block has the votes of the committee at that fork.
+A side wins when more than half of the entries of that block hold it.
 
-So a block before PQ, with the threshold of its larger committee, is never in a store at PQ.
+So the threshold reads the length of the votes of each block, as the spec does from Gloas.
+
+The store holds one fork, so each block has the entries of the committee at that fork.
 
 A node trusts these votes only for a payload that it has verified itself.
 
@@ -37,9 +39,9 @@ open Base Uint64
 The votes have one entry for each position of the committee of a slot.
 
 An entry without a vote counts for neither side. -/
-def ptcMajority {n : Nat} (votes : Vector (Option Bool) n) (value : Bool) : Bool :=
-  -- For `n` entries, the number of entries that hold the value exceeds `floor(n / 2)`.
-  n / 2 < votes.toList.countP (· == some value)
+def ptcMajority (votes : Array (Option Bool)) (value : Bool) : Bool :=
+  -- The number of entries that hold the value exceeds half the number of entries, rounded down.
+  votes.size / 2 < votes.toList.countP (· == some value)
 
 variable {preset : Preset} {fork : Fork}
 
@@ -50,8 +52,8 @@ variable (config : Config) (store : Store preset fork)
 /-- The votes of the payload committee for a block, from one of the two vote maps.
 
 The store must hold them. -/
-def ptcVotes (votes : Std.TreeMap Root (Vector (Option Bool) (ptcSize preset fork).toNat))
-    (root : Root) : Except ForkChoiceError (Vector (Option Bool) (ptcSize preset fork).toNat) :=
+def ptcVotes (votes : Std.TreeMap Root (Array (Option Bool))) (root : Root) :
+    Except ForkChoiceError (Array (Option Bool)) :=
   -- The votes that the map holds for the root, and an error if it holds none.
   match votes[root]? with
   | some found => return found

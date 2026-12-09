@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.BeaconApi.Debug
 public import EthLib.Consensus.Proofs.ForkChoice.Head
+public import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Base.Proofs.FilterM
 import EthLib.Base.Proofs.List
 
@@ -696,33 +697,55 @@ theorem nodeView_ptcCounts {tally : Except ForkChoiceError VoteTally} {node : Fo
   obtain ⟨_, -, _, -, _, -, _, -, rfl⟩ := made
   rfl
 
-/-- Each count is at most the size of the committee.
+/-- Each count is at most the size of the committee, when each vote has an entry per position.
 
 The votes for on time are among the recorded votes. -/
-theorem ptcCounts_le (root : Root) :
+theorem ptcCounts_le (sized : store.VotesSized) (root : Root) :
     (ptcCounts store config root).1.toNat ≤ (ptcSize preset fork).toNat ∧
       (ptcCounts store config root).2.1 ≤ (ptcCounts store config root).1 ∧
       (ptcCounts store config root).2.2.toNat ≤ (ptcSize preset fork).toNat := by
   by_cases gloas : .glamsterdam ≤ fork
   · by_cases gloasBlock : isGloasBlock store config root = true
     · simp only [ptcCounts, gloas, ↓reduceDIte, gloasBlock, ↓reduceIte]
-      generalize ((store.payloadTimelinessVote gloas)[root]?).getD _ = timely
+      have timelyFits : (((store.payloadTimelinessVote gloas)[root]?).getD
+          (Array.replicate (ptcSize preset fork).toNat none)).size ≤
+            (ptcSize preset fork).toNat := by
+        cases found : (store.payloadTimelinessVote gloas)[root]? with
+        | none => simp
+        | some votes => exact (sized gloas root votes (.inl found)).le
+      have availableFits : (((store.payloadDataAvailabilityVote gloas)[root]?).getD
+          (Array.replicate (ptcSize preset fork).toNat none)).size ≤
+            (ptcSize preset fork).toNat := by
+        cases found : (store.payloadDataAvailabilityVote gloas)[root]? with
+        | none => simp
+        | some votes => exact (sized gloas root votes (.inr found)).le
+      generalize ((store.payloadTimelinessVote gloas)[root]?).getD _ = timely at timelyFits ⊢
       generalize ((store.payloadDataAvailabilityVote gloas)[root]?).getD _ = available
+        at availableFits ⊢
       have fits := (ptcSize preset fork).toNat_lt
       have voted := List.countP_le_length (p := (·.isSome)) (l := timely.toList)
       have yes : timely.toList.countP (· == some true) ≤ timely.toList.countP (·.isSome) :=
         List.countP_mono_left fun x _ h => by simp_all
       have availableYes := List.countP_le_length (p := (· == some true)) (l := available.toList)
-      simp only [Vector.length_toList] at voted availableYes
+      simp only [Array.length_toList] at voted availableYes
       refine ⟨?_, ?_, ?_⟩
-      · exact Nat.le_trans UInt64.toNat_ofNat_le voted
+      · exact Nat.le_trans UInt64.toNat_ofNat_le (Nat.le_trans voted timelyFits)
       · rw [UInt64.le_iff_toNat_le]
         simp only [UInt64.toNat_ofNat']
         rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
         exact yes
-      · exact Nat.le_trans UInt64.toNat_ofNat_le availableYes
+      · exact Nat.le_trans UInt64.toNat_ofNat_le (Nat.le_trans availableYes availableFits)
     · simp [ptcCounts, gloas, gloasBlock]
   · simp [ptcCounts, gloas]
+
+/-- In a reachable store each count is at most the size of the committee. -/
+theorem ptcCounts_le_of_reachable {anchorState : BeaconState preset fork}
+    {anchorBlock : BeaconBlock preset fork}
+    (reachable : Store.Reachable config anchorState anchorBlock store) (root : Root) :
+    (ptcCounts store config root).1.toNat ≤ (ptcSize preset fork).toNat ∧
+      (ptcCounts store config root).2.1 ≤ (ptcCounts store config root).1 ∧
+      (ptcCounts store config root).2.2.toNat ≤ (ptcSize preset fork).toNat :=
+  ptcCounts_le reachable.votesSized root
 
 /-- In a store before Gloas the three counts are zero. -/
 theorem ptcCounts_preGloas (before : fork < .glamsterdam) (root : Root) :
