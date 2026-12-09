@@ -518,7 +518,7 @@ theorem keptOrWipedEmpty_processMessageCall_of_away {chainId : Nat} {message : M
     (codeless : CodelessAtZero address state auths)
     (keys : KeyedNoncesElsewhere address message.txEnv ∨ substate.frame.payer.isSome)
     (pending : .hegota ≤ fork → state.pendingCode = ∅)
-    (apart : .hegota ≤ fork → IndicatorsNotEmpty) :
+    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty) :
     KeptOrWipedEmpty address state output.state ∧
       (address ∉ substate.accountsToDelete → address ∉ output.accountsToDelete) := by
   rw [processMessageCall_unfold] at h
@@ -567,7 +567,7 @@ theorem keptOrWipedEmpty_processMessageCall_of_away {chainId : Nat} {message : M
       split
       · exact k
       · exact k.trans (keptOrWipedEmpty_writePendingCode fun hf _ _ hp =>
-        (valid hf).ne_empty (apart hf) hp)
+        (valid hf).ne_empty (nonempty hf) hp)
     split at h
     · rename_i hnone
       rw [hnone] at hfar
@@ -623,7 +623,7 @@ theorem keptOrWipedEmpty_runTransaction_of_away {env : BlockEnvironment fork}
     (h : runTransaction Meter env block included tx = .ok out)
     (away : TransactionAway Meter address env block included tx out)
     (codeless : CodelessAtZero address (.ofBlock block) tx.authorizations)
-    (apart : .hegota ≤ fork → IndicatorsNotEmpty) :
+    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty) :
     KeptOrWipedEmpty address (.ofBlock block) out.state := by
   obtain ⟨target, bought, message, output, settled, run⟩ := runTransaction_eq_ok h
   have far := away run
@@ -643,7 +643,7 @@ theorem keptOrWipedEmpty_runTransaction_of_away {env : BlockEnvironment fork}
   obtain ⟨km, unmarked⟩ := keptOrWipedEmpty_processMessageCall_of_away houtput far hfunded
     (fun hn => codeAddress_transactionMessage (message := message) hmessage hn) hcodeless
     (.inl (.of_none (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hmessage])))
-    (fun _ => (pendingCode_buyGas hbought).trans rfl) apart
+    (fun _ => (pendingCode_buyGas hbought).trans rfl) nonempty
   -- The transaction starts with no account to delete.
   have hmarks := unmarked (by simp [startSubstate, Substate.empty])
   exact kb.trans (km.trans ((keptOrWipedEmpty_settleGas hsettle).trans
@@ -667,12 +667,13 @@ theorem keptOrWipedEmpty_processTransaction_of_away {env : BlockEnvironment fork
     (awayState : .glamsterdam ≤ fork →
       TransactionAway StateGasMeter address env block included tx out)
     (codeless : CodelessAtZero address (.ofBlock block) tx.authorizations)
-    (apart : .hegota ≤ fork → IndicatorsNotEmpty) :
+    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty) :
     KeptOrWipedEmpty address (.ofBlock block) out.state := by
   by_cases hglam : .glamsterdam ≤ fork
   · rw [processTransaction_of_glamsterdam hglam ] at h
-    exact keptOrWipedEmpty_runTransaction_of_away h (awayState hglam) codeless apart
+    exact keptOrWipedEmpty_runTransaction_of_away h (awayState hglam) codeless nonempty
   · rw [processTransaction_of_lt_glamsterdam (Nat.lt_of_not_le hglam)] at h
-    exact keptOrWipedEmpty_runTransaction_of_away h (away (Nat.lt_of_not_le hglam)) codeless apart
+    exact keptOrWipedEmpty_runTransaction_of_away h (away (Nat.lt_of_not_le hglam)) codeless
+      nonempty
 
 end EthLib.Execution.Transactions

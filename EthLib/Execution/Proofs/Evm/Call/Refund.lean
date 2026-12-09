@@ -147,9 +147,9 @@ theorem frameStepRules_refundKept :
     .of_keepsPlain (stepRules_keepsPlain.incrementNonce evm state hn h) fun hc => by
       unfold clearedSurplus clearedRefund nonceOrCodeClearedSlots
       rw [nonceOrCodeSlots_incrementNonce slotsOf_clearedSlots hc h]
-  selfDelegate hf evm delegate code hc hd :=
+  selfDelegate hf evm delegate code hc hd hz :=
     -- A pending indicator changes no account, slot or refund.
-    .of_eq (stepRules_keepsPlain.selfDelegate hf evm delegate code hc hd) rfl
+    .of_eq (stepRules_keepsPlain.selfDelegate hf evm delegate code hc hd hz) rfl
       (nonceOrCodeClearedSlots_selfDelegateState _ _ _)
 
 /-- The end of a successful SELFDESTRUCT keeps the refund: it adds a refund and clears no slot. -/
@@ -707,11 +707,12 @@ private theorem frameStepRules_frameRefund :
       frameRefund_of (K.incrementNonce evm state hn h) (C.incrementNonce evm state hn h).1
         (C.incrementNonce evm state hn h).2
         fun address => ((stepRules_keptOrWipedEmpty address).incrementNonce evm state hn h).2
-    selfDelegate := fun hf evm delegate code hc hd =>
-      frameRefund_of (K.selfDelegate hf evm delegate code hc hd)
-        (C.selfDelegate hf evm delegate code hc hd).1 (C.selfDelegate hf evm delegate code hc hd).2
+    selfDelegate := fun hf evm delegate code hc hd hz =>
+      frameRefund_of (K.selfDelegate hf evm delegate code hc hd hz)
+        (C.selfDelegate hf evm delegate code hc hd hz).1
+        (C.selfDelegate hf evm delegate code hc hd hz).2
         fun address =>
-          ((stepRules_keptOrWipedEmpty address).selfDelegate hf evm delegate code hc hd).2 }
+          ((stepRules_keptOrWipedEmpty address).selfDelegate hf evm delegate code hc hd hz).2 }
 
 /-- The end of a successful SELFDESTRUCT keeps the relation. -/
 private theorem frameRefund_finishSelfdestruct {beneficiary : Address} {refund : Nat}
@@ -1137,7 +1138,7 @@ private theorem frameStepRules_counterLe (hfork : fork < .istanbul) :
   tstore _ _ _ _ := Int.le_refl _
   log _ _ hsub _ _ := by rw [CounterLe, hsub]
   incrementNonce _ _ _ _ := Int.le_refl _
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
 

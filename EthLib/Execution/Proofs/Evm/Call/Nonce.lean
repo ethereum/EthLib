@@ -212,7 +212,7 @@ theorem stepRules_nonceLe :
   selfdestruct _ _ h := nonceLe_finishSelfdestruct h
   -- A creation raises the nonce of the creator.
   incrementNonce _ _ _ h := nonceLe_incrementNonce h
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact NonceLe.refl _

@@ -321,7 +321,7 @@ theorem stepRules_supplyLe :
     SupplyLe.of_eq (TransactionState.supply_incrementNonce h)
       (TransactionState.createdAccounts_modifyState h)
   -- A pending indicator keeps the supply.
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact SupplyLe.of_eq rfl rfl
@@ -336,7 +336,7 @@ theorem ordinaryStepRules_supply :
   tstore _ _ _ _ := rfl
   log _ hs _ _ _ := by rw [hs]
   incrementNonce _ _ _ h := TransactionState.supply_incrementNonce h
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     rfl
@@ -387,8 +387,8 @@ theorem stepRules_supply_le :
   log log hs hsub hm hc := (stepRules_supplyLe.log log hs hsub hm hc).1
   selfdestruct beneficiary refund h := (stepRules_supplyLe.selfdestruct beneficiary refund h).1
   incrementNonce evm state hn h := (stepRules_supplyLe.incrementNonce evm state hn h).1
-  selfDelegate hf evm delegate code hc hd :=
-    (stepRules_supplyLe.selfDelegate hf evm delegate code hc hd).1
+  selfDelegate hf evm delegate code hc hd hz :=
+    (stepRules_supplyLe.selfDelegate hf evm delegate code hc hd hz).1
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-! ## Messages -/

@@ -271,7 +271,7 @@ theorem stepRules_keptOrWipedEmpty (address : Address) :
   log _ hs _ hm _ := ⟨hm, fun _ => by rw [hs]; exact .refl _ _⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, keptOrWipedEmpty_finishSelfdestruct h⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keptOrWipedEmpty_incrementNonce h⟩
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact ⟨rfl, fun _ => .refl _ _⟩
@@ -294,7 +294,7 @@ theorem stepRules_payerKept :
     obtain ⟨-, st, -, rfl⟩ := finishSelfdestruct_eq_ok h
     exact hp
   incrementNonce _ _ _ _ hp := hp
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact fun hp => hp

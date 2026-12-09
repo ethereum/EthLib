@@ -67,7 +67,7 @@ private theorem stepRules_logsMatch (hfork : fork ≥ .glamsterdam) :
     rw [h]
   selfdestruct _ _ h := logsMatch_finishSelfdestruct hfork h
   incrementNonce _ _ _ _ h := h
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact fun h => h

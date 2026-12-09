@@ -40,7 +40,7 @@ theorem stepRules_accessesLe :
     obtain ⟨-, _, -, rfl⟩ := finishSelfdestruct_eq_ok h
     exact ⟨fun _ h => h, fun _ _ h => h⟩
   incrementNonce _ _ _ _ := .refl _
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact .refl _

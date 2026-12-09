@@ -545,7 +545,7 @@ theorem stepRules_keepsCodeOrigin :
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := keepsCodeOrigin_finishSelfdestruct h
   incrementNonce _ _ _ h := .incrementNonce h
-  selfDelegate _ evm delegate _ _ _ := .selfDelegate evm.state evm.message.currentTarget delegate
+  selfDelegate _ evm delegate _ _ _ _ := .selfDelegate evm.state evm.message.currentTarget delegate
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE keeps the origin of the code hashes. -/

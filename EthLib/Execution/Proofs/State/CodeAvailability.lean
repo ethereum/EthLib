@@ -386,10 +386,10 @@ def IndicatorsNotEmpty : Prop :=
 
 /-- A valid pending code hash is not the hash of the empty code, when no indicator has it. -/
 theorem PendingCodesValid.ne_empty {state : TransactionState} (valid : PendingCodesValid state)
-    (apart : IndicatorsNotEmpty) {address : Address} {codeHash : Hash32}
+    (nonempty : IndicatorsNotEmpty) {address : Address} {codeHash : Hash32}
     (h : state.pendingCode[address]? = some codeHash) : codeHash ≠ EMPTY_CODE_HASH := by
   obtain ⟨⟨delegate, rfl⟩, -⟩ := valid address codeHash h
-  exact apart delegate
+  exact nonempty delegate
 
 /-- Valid pending code hashes name code that the state holds. -/
 theorem PendingCodesValid.held {state : TransactionState} (valid : PendingCodesValid state) :

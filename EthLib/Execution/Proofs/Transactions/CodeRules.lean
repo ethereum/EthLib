@@ -30,18 +30,22 @@ open EthLib.Execution.State (BlockState TransactionState)
 
 It meets the rules of a deployed code, or from Pectra it is a delegation indicator.
 
-That is an indicator of EIP-7702, or from Hegotá an indicator of EIP-7851. -/
+That is an indicator of EIP-7702, or from Hegotá an indicator of EIP-7851.
+
+It does not delegate to the zero address: an authorization to it clears the code. -/
 def TxCodeRules (fork : Fork) (code : ByteArray) : Prop :=
-  CodeRules fork code ∨ (.pectra ≤ fork ∧ isDelegation fork code = true)
+  CodeRules fork code ∨ (.pectra ≤ fork ∧ isDelegation fork code = true ∧
+    delegatedAddress fork code ≠ some NULL_ADDRESS)
 
 /-- A code that a message may write may be written by a transaction.
 
 From Hegotá, an indicator of EIP-7851 is a delegation. -/
 theorem txCodeRules_of_messageCodeRules {fork : Fork} {code : ByteArray}
     (h : MessageCodeRules fork code) : TxCodeRules fork code :=
-  h.imp_right fun ⟨hf, delegate, hd⟩ => ⟨Nat.le_trans (by decide) hf,
+  h.imp_right fun ⟨hf, delegate, hz, hd⟩ => ⟨Nat.le_trans (by decide) hf,
     hd ▸ isDelegation_of_isEcdsaDisabledDelegation hf
-      (isEcdsaDisabledDelegation_ecdsaDisabledIndicator delegate)⟩
+      (isEcdsaDisabledDelegation_ecdsaDisabledIndicator delegate),
+    by rw [hd, delegatedAddress_ecdsaDisabledIndicator hf]; exact fun e => hz (Option.some.inj e)⟩
 
 section
 
@@ -58,7 +62,10 @@ private theorem txCodeRules_delegationCode (hp : .pectra ≤ fork) (auth : Autho
   split
   -- A delegation to the null address writes the empty code, which meets the rules.
   · exact .inl ⟨fun _ _ => by simp, fun _ => by simp⟩
-  · exact .inr ⟨hp, by simp [isDelegation, isValidDelegation_delegationIndicator]⟩
+  · rename_i hz
+    refine .inr ⟨hp, by simp [isDelegation, isValidDelegation_delegationIndicator], ?_⟩
+    rw [delegatedAddress_delegationIndicator]
+    exact fun e => hz (Option.some.inj e)
 
 /-- From Pectra, an authorization that sets the code of its authority keeps the rules. -/
 private theorem keepsCodeRules_delegate (hp : .pectra ≤ fork) {state state' : TransactionState}

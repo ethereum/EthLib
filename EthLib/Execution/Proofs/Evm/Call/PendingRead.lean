@@ -110,8 +110,8 @@ theorem stepRules_pendingRel : StepRules fork (PendingRel (fork := fork) (Meter 
   incrementNonce evm state hn h := .of_state rfl (stepRules_readsLe.incrementNonce evm state hn h)
     (TransactionState.pendingCode_modifyState h)
   -- The new pending indicator is that of the account of the frame, which it has read.
-  selfDelegate hf evm delegate code hc hd := by
-    refine ⟨rfl, stepRules_readsLe.selfDelegate hf evm delegate code hc hd, fun hc hp x hx => ?_⟩
+  selfDelegate hf evm delegate code hc hd hz := by
+    refine ⟨rfl, stepRules_readsLe.selfDelegate hf evm delegate code hc hd hz, fun hc hp x hx => ?_⟩
     simp only [pendingCode_selfDelegateState] at hx
     have hr := (selfDelegateState_fields evm.state evm.message.currentTarget delegate).2.2.2.2.2.2.1
     dsimp only

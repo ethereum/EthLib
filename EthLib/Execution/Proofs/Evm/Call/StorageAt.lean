@@ -91,7 +91,7 @@ theorem stepRules_keptOrWiped (address : Address) :
   log _ hs _ hm _ := ⟨hm, fun _ => by rw [hs]; exact .refl _ _⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, fun _ => keptOrWiped_finishSelfdestruct h⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keptOrWiped_incrementNonce h⟩
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact ⟨rfl, fun _ => .refl _ _⟩
@@ -211,7 +211,7 @@ theorem readRel_processMessage_induction (address : Address) (n : Nat) :
         by rw [hs]; exact .inl (.refl _ _)⟩
       incrementNonce := fun _ _ _ h => ⟨rfl, TransactionState.parent_incrementNonce h,
         readsLe_modifyState h, .inl (keptOrWiped_incrementNonce h)⟩
-      selfDelegate := fun _ evm delegate _ _ _ => by
+      selfDelegate := fun _ evm delegate _ _ _ _ => by
         obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
         rw [e]
         exact ⟨rfl, rfl, ⟨fun _ h => h, fun _ _ h => h⟩, .inl (.refl _ _)⟩

@@ -34,11 +34,11 @@ variable {fork : Fork}
 
 Each pending hash is that of an indicator of EIP-7851, which is not the hash of the empty code. -/
 private theorem keepsNonceOrCode_writePendingCode {tx : TransactionState}
-    (valid : PendingCodesValid tx) (apart : IndicatorsNotEmpty) :
+    (valid : PendingCodesValid tx) (nonempty : IndicatorsNotEmpty) :
     KeepsNonceOrCode tx (tx.writePendingCode fork) :=
   TransactionState.writePendingCode_induction (P := KeepsNonceOrCode tx) fork
     (.refl _)
-    (fun _ _ _ hp hk => hk.trans (keepsNonceOrCode_adoptCode (valid.ne_empty apart hp)))
+    (fun _ _ _ hp hk => hk.trans (keepsNonceOrCode_adoptCode (valid.ne_empty nonempty hp)))
     (fun _ hk => hk.trans (keepsNonceOrCode_of_getAccountOptional fun _ => rfl))
 
 /-- The state of a finished frame keeps each nonce or code of the state before its run. -/
@@ -47,7 +47,7 @@ private theorem keepsNonceOrCode_ofFrame [GasMeter Meter] {start : TransactionSt
     {refund : Nat} {touched : Std.ExtTreeSet Address}
     (hk : KeepsNonceOrCode start evm.state)
     (valid : .hegota ≤ fork → PendingCodesValid evm.state)
-    (apart : .hegota ≤ fork → IndicatorsNotEmpty) :
+    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty) :
     KeepsNonceOrCode start (CallOutput.ofFrame evm refund touched).state := by
   rw [state_ofFrame]
   split
@@ -56,7 +56,7 @@ private theorem keepsNonceOrCode_ofFrame [GasMeter Meter] {start : TransactionSt
     · rw [TransactionState.writePendingCode_of_lt _ hlt]
       exact hk
     · exact hk.trans (keepsNonceOrCode_writePendingCode (valid (Nat.not_lt.mp hlt))
-        (apart (Nat.not_lt.mp hlt)))
+        (nonempty (Nat.not_lt.mp hlt)))
 
 /-- From Spurious Dragon, the message of a transaction keeps a nonce or code at every address.
 
@@ -70,7 +70,7 @@ theorem processMessageCall_hasNonceOrCode {Meter : Type} [GasMeter Meter] [Lawfu
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output)
     (hpending : .hegota ≤ fork → state.pendingCode = ∅)
-    (apart : .hegota ≤ fork → IndicatorsNotEmpty)
+    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty)
     {address : Address} (hnc : HasNonceOrCode state address) :
     HasNonceOrCode output.state address := by
   rw [processMessageCall_unfold] at h
@@ -88,13 +88,13 @@ theorem processMessageCall_hasNonceOrCode {Meter : Type} [GasMeter Meter] [Lawfu
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
     refine (keepsNonceOrCode_ofFrame (keepsNonceOrCode_processCreateMessage hfork hrun)
-      (fun hh => pendingCodesValid_processCreateMessage hrun ?_) apart).2 address kept
+      (fun hh => pendingCodesValid_processCreateMessage hrun ?_) nonempty).2 address kept
     exact pendingCodesValid_of_pendingCode_eq_empty
       ((pendingCode_prepareFirstFrame hfirst).trans (hpending hh))
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
     refine (keepsNonceOrCode_ofFrame (keepsNonceOrCode_processMessage hfork hrun)
-      (fun hh => pendingCodesValid_processMessage hrun ?_) apart).2 address kept
+      (fun hh => pendingCodesValid_processMessage hrun ?_) nonempty).2 address kept
     exact pendingCodesValid_of_pendingCode_eq_empty
       ((pendingCode_prepareFirstFrame hfirst).trans (hpending hh))
 
@@ -158,7 +158,7 @@ private theorem hasNonceOrCode_runTransaction {Meter : Type} [GasMeter Meter]
     [LawfulGasMeter Meter] (hfork : .provisional ≤ fork) {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
     (h : runTransaction Meter env block included tx = .ok out)
-    (apart : .hegota ≤ fork → IndicatorsNotEmpty)
+    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty)
     {address : Address} (hnc : HasNonceOrCode (.ofBlock block) address) :
     HasNonceOrCode out.state address := by
   rw [runTransaction_unfold] at h
@@ -183,7 +183,7 @@ private theorem hasNonceOrCode_runTransaction {Meter : Type} [GasMeter Meter]
       unfold TransactionState.getAccount
       rw [(sameOutside_buyGas hbought address (by simpa using hs)).1]
   have ho := processMessageCall_hasNonceOrCode (Nat.le_trans (by decide) hfork) houtput
-    (fun _ => (pendingCode_buyGas hbought).trans rfl) apart hb
+    (fun _ => (pendingCode_buyGas hbought).trans rfl) nonempty hb
   -- The settlement of gas keeps every nonce and every code.
   have hs : HasNonceOrCode settled address := by
     obtain ⟨-, hn, hc, -⟩ := settleGas_accounts hsettle address
@@ -205,12 +205,12 @@ From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 theorem processTransaction_hasNonceOrCode (hfork : .provisional ≤ fork)
     {env : BlockEnvironment fork} {block : BlockState} {included : Included} {tx : Transaction}
     {out : TransactionOutput} (h : processTransaction env block included tx = .ok out)
-    (apart : .hegota ≤ fork → IndicatorsNotEmpty) {address : Address}
+    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty) {address : Address}
     (hnc : HasNonceOrCode (.ofBlock block) address) :
     HasNonceOrCode out.state address := by
   rw [processTransaction_unfold] at h
   split at h
-  · exact hasNonceOrCode_runTransaction hfork h apart hnc
-  · exact hasNonceOrCode_runTransaction hfork h apart hnc
+  · exact hasNonceOrCode_runTransaction hfork h nonempty hnc
+  · exact hasNonceOrCode_runTransaction hfork h nonempty hnc
 
 end EthLib.Execution.Transactions

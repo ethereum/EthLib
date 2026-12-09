@@ -185,7 +185,7 @@ theorem stepRules_hasCodes :
   incrementNonce _ _ _ h := codesKept_of (TransactionState.parent_incrementNonce h)
     (hasCodes_incrementNonce h) (hasPreCodes_modifyState h) (pendingCodesValid_modifyState h)
   -- The indicator is stored under its hash, which becomes pending, and no account changes.
-  selfDelegate _ evm delegate _ _ _ := codesKept_selfDelegateState evm.state _ delegate
+  selfDelegate _ evm delegate _ _ _ _ := codesKept_selfDelegateState evm.state _ delegate
   incorporate h := by
     rw [state_incorporateChild]
     exact h

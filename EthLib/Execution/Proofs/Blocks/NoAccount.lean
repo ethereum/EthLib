@@ -72,16 +72,16 @@ private def ManagerReady (block : Block fork Transaction) (state : BlockState) :
 
 From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
-    (block : Block fork Transaction) (apart : .hegota ≤ fork → Transactions.IndicatorsNotEmpty) :
+    (block : Block fork Transaction) (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty) :
     BodyLeaves config env block (¬Absent ·) (ManagerReady block) (fun _ => True)
       (fun _ => True) where
   plain _ ha hs _ _ := StateErrorOf.not_plain ha hs
   -- Each step before the withdrawals keeps the nonce or code of the nonce manager.
   dao_inv _ _ ready h hf keyed := daoTransfer_hasNonceOrCode h (ready hf keyed)
   start_inv _ _ ready h hf keyed :=
-    startSystemCalls_hasNonceOrCode h apart (ready hf keyed)
+    startSystemCalls_hasNonceOrCode h nonempty (ready hf keyed)
   transaction_inv _ _ _ _ ready h hf keyed :=
-    applyTransaction_hasNonceOrCode hf h apart (ready hf keyed)
+    applyTransaction_hasNonceOrCode hf h nonempty (ready hf keyed)
   dao _ _ := StateErrorOf.not_state fun _ => foldlM_ne_error_of_step (fun _ _ h => by
     rcases TransactionState.error_moveEther h with h | h <;> cases h) _ _
   start _ _ := StateErrorOf.not_aborted fun a =>
@@ -111,7 +111,7 @@ Each frame keeps it.
 
 From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 private theorem frameLeaves (env : BlockEnvironment fork) (block : Block fork Transaction)
-    (apart : .hegota ≤ fork → Transactions.IndicatorsNotEmpty) :
+    (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty) :
     FrameLeaves env block (¬Absent ·) (ManagerReady block) (fun _ => True) where
   inclusion _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
   invalid _ _ _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
@@ -128,11 +128,11 @@ private theorem frameLeaves (env : BlockEnvironment fork) (block : Block fork Tr
         · exact .inl (Transactions.checkFrameTransaction_nonceKeys
             (Transactions.checkFrameInclusion_ok hcheck).1 (Nat.lt_of_not_le late))
       exact Transactions.processFrameTransaction_ne_noAccount (Nat.le_trans (by decide) hf) nm
-        apart hcheck a he
+        nonempty hcheck a he
     · cases hc
   out _ _ _ _ _ _ _ _ _ := trivial
   inv _ _ _ _ _ _ ready h hf' keyed :=
-    applyFrameTransaction_hasNonceOrCode h apart (ready hf' keyed)
+    applyFrameTransaction_hasNonceOrCode h nonempty (ready hf' keyed)
 
 /-- The body of a block never fails with the state error for an absent account.
 
@@ -158,14 +158,14 @@ theorem applyBody_ne_noAccount (config : ChainConfig) (env : BlockEnvironment fo
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceManagerReady start)
     -- From Hegotá, no indicator of EIP-7851 has the hash of the empty code.
-    (apart : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
+    (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
     (address : Address) :
     applyBody config env block start ≠ .error (.aborted (.state (.noAccount address))) ∧
       applyBody config env block start ≠ .error (.state (.noAccount address)) :=
-  ⟨fun h => (leaves config env block apart).errorsMeet_applyBody (frameLeaves env block apart)
+  ⟨fun h => (leaves config env block nonempty).errorsMeet_applyBody (frameLeaves env block nonempty)
     nonceManager _ h ⟨address, .inl rfl⟩,
-    fun h => (leaves config env block apart).errorsMeet_applyBody
-      (frameLeaves env block apart) nonceManager _ h ⟨address, .inr rfl⟩⟩
+    fun h => (leaves config env block nonempty).errorsMeet_applyBody
+      (frameLeaves env block nonempty) nonceManager _ h ⟨address, .inr rfl⟩⟩
 
 /-- The transition of a block never fails with the state error for an absent account.
 
@@ -190,13 +190,13 @@ theorem stateTransition_ne_noAccount (chain : BlockChain) (block : Block fork Tr
       (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
       NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩)
     -- From Hegotá, no indicator of EIP-7851 has the hash of the empty code.
-    (apart : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
+    (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
     (checkSeal : Bool) (address : Address) :
     stateTransition chain block checkSeal ≠ .error (.aborted (.state (.noAccount address))) ∧
       stateTransition chain block checkSeal ≠ .error (.state (.noAccount address)) := by
   have fails : ErrorsMeet (¬Absent ·) (stateTransition chain block checkSeal) :=
     errorsMeet_stateTransition (fun _ ha hs => StateErrorOf.not_plain ha hs)
-      fun _ => (leaves _ _ _ apart).errorsMeet_applyBody (frameLeaves _ _ apart) nonceManager
+      fun _ => (leaves _ _ _ nonempty).errorsMeet_applyBody (frameLeaves _ _ nonempty) nonceManager
   exact ⟨fun h => fails _ h ⟨address, .inl rfl⟩, fun h => fails _ h ⟨address, .inr rfl⟩⟩
 
 end EthLib.Execution.Blocks

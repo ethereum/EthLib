@@ -553,7 +553,7 @@ private theorem stepRules_apartKept :
   incrementNonce _ _ _ h := apartKept_of_same (TransactionState.parent_incrementNonce h)
     (TransactionState.pendingCode_modifyState h) (congrFun (TransactionState.getCode_modifyState h))
   -- The new pending code hash is that of an indicator of EIP-7851, stored under it.
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     refine ⟨(selfDelegateState_fields _ _ _).1, fun _ v address codeHash hpend stored hread => ?_⟩
     have hind : isValidDelegation (ecdsaDisabledIndicator delegate) = false :=
       isValidDelegation_eq_false_of_isEcdsaDisabledDelegation

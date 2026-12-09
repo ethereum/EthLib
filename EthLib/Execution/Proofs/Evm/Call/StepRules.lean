@@ -80,11 +80,13 @@ structure FrameStepRules (fork : Fork) (R : Evm fork Meter → Evm fork Meter �
 
   The record stores the indicator of the delegate under its hash.
 
-  It then records that hash as pending for the account of the frame. -/
+  It then records that hash as pending for the account of the frame.
+
+  The delegate is not the zero address, for which SETSELFDELEGATE records nothing. -/
   selfDelegate : .hegota ≤ fork →
     ∀ (evm : Evm fork Meter) (delegate : Address) (code : ByteArray),
     evm.state.getCode (evm.state.getAccount evm.message.currentTarget).codeHash = .ok code →
-    isDelegation fork code = true →
+    isDelegation fork code = true → delegate ≠ NULL_ADDRESS →
     R evm { evm with state := selfDelegateState evm.state evm.message.currentTarget delegate }
 
 /-- The rules for a relation `R` of two frames to hold of every step other than SELFDESTRUCT.
@@ -136,7 +138,7 @@ theorem stepRules_messageCode :
   log _ _ _ hm hc := ⟨hm, hc⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, code_finishSelfdestruct h⟩
   incrementNonce _ _ _ _ := ⟨rfl, rfl⟩
-  selfDelegate _ _ _ _ _ _ := ⟨rfl, rfl⟩
+  selfDelegate _ _ _ _ _ _ _ := ⟨rfl, rfl⟩
   incorporate _ := ⟨message_incorporateChild _ _, code_incorporateChild _ _⟩
 
 /-- APPROVE never succeeds in a frame of no frame transaction. -/
@@ -224,12 +226,12 @@ theorem setselfdelegateStep (rules : FrameStepRules fork R) {evm after : Evm for
   obtain ⟨-, word, e1, e2, code, h1, h2, hc, hd, h⟩ := setselfdelegateStep_eq_ok h
   -- The pop and the charge keep the context.
   have c2 : SameContext evm e2 := (popWord_sameContext h1).trans (chargeGas_sameContext h2)
-  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨-, e3, h3, rfl⟩
+  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨hz, e3, h3, rfl⟩
   -- The zero address changes nothing.
   · exact rules.static ((StaticStep.of_sameContext (c2.trans (pushWord_sameContext h3))).advance)
   -- Any other address records its indicator.
   · have key := rules.selfDelegate hfork e2 (toAddressMasked word) code
-      (Base.mapError_ok_iff.mp hc) hd
+      (Base.mapError_ok_iff.mp hc) hd hz
     exact rules.trans (rules.static (.of_sameContext c2)) (rules.trans key
       (rules.static (.advance (.of_sameContext (pushWord_sameContext h3)))))
 
@@ -664,8 +666,8 @@ theorem and {S : Evm fork Meter → Evm fork Meter → Prop} (r : StepRules fork
     ⟨r.selfdestruct beneficiary refund h, s.selfdestruct beneficiary refund h⟩
   incrementNonce evm state hn h :=
     ⟨r.incrementNonce evm state hn h, s.incrementNonce evm state hn h⟩
-  selfDelegate hf evm delegate code hc hd :=
-    ⟨r.selfDelegate hf evm delegate code hc hd, s.selfDelegate hf evm delegate code hc hd⟩
+  selfDelegate hf evm delegate code hc hd hz :=
+    ⟨r.selfDelegate hf evm delegate code hc hd hz, s.selfDelegate hf evm delegate code hc hd hz⟩
   incorporate h := ⟨r.incorporate h.1, s.incorporate h.2⟩
 
 /-- A successful SELFDESTRUCT keeps the relation. -/

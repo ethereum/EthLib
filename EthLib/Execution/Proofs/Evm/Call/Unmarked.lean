@@ -74,7 +74,7 @@ theorem stepRules_unmarked (address : Address) :
       · exact hx hin
     · exact hx
   incrementNonce _ _ _ _ := ⟨id, fun _ hx => hx⟩
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact ⟨id, fun _ hx => hx⟩

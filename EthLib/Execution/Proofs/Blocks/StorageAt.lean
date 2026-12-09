@@ -62,7 +62,7 @@ theorem keptOrWipedEmpty_systemCall_of_away {env : BlockEnvironment fork}
     (awayState : .glamsterdam ≤ fork → Transactions.CallAway (Meter := StateGasMeter) address
       env.chainId.toNat (systemMessage env target data) (.ofBlock block) (systemSubstate env target)
       [] ∅)
-    (apart : .hegota ≤ fork → Transactions.IndicatorsNotEmpty) :
+    (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty) :
     KeptOrWipedEmpty address (.ofBlock block) out.state := by
   -- The message of the call moves no value, creates nothing and has no authorization.
   have funded : SenderHasNonce address (systemMessage env target data) (.ofBlock block) :=
@@ -79,12 +79,12 @@ theorem keptOrWipedEmpty_systemCall_of_away {env : BlockEnvironment fork}
     obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
     cases h
     exact (Transactions.keptOrWipedEmpty_processMessageCall_of_away hcall (awayState hglam) funded
-      creates codeless (.inl (.of_none rfl)) (fun _ => rfl) apart).1
+      creates codeless (.inl (.of_none rfl)) (fun _ => rfl) nonempty).1
   · rename_i hglam
     obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
     cases h
     exact (Transactions.keptOrWipedEmpty_processMessageCall_of_away hcall
       (away (Nat.lt_of_not_le hglam)) funded creates codeless (.inl (.of_none rfl))
-      (fun _ => rfl) apart).1
+      (fun _ => rfl) nonempty).1
 
 end EthLib.Execution.Blocks

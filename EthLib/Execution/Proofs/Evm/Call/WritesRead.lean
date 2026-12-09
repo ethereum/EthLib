@@ -230,7 +230,7 @@ theorem stepRules_writesRead (frame : Option FrameView) :
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
     exact w.selfdestructTransfer hst
   incrementNonce _ _ _ h w := w.modifyState h
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact fun w => ⟨w.account, w.slot⟩
