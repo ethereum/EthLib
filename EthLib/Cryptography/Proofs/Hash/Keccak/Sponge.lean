@@ -178,9 +178,13 @@ theorem card_spongeState256 : Fintype.card SpongeState256 = 2 ^ 1600 := by
 theorem natCard_spongeState256 : Nat.card SpongeState256 = 2 ^ 1600 :=
   Nat.card_eq_fintype_card.trans card_spongeState256
 
-/-- The capacity of Keccak-256 has `2^512` values, counted without an enumeration. -/
-theorem natCard_bitVec512 : Nat.card (BitVec 512) = 2 ^ 512 := by
+/-- The bit vectors of length `n` have `2^n` values, counted without an enumeration. -/
+theorem natCard_bitVec (n : ℕ) : Nat.card (BitVec n) = 2 ^ n := by
   rw [Nat.card_eq_fintype_card, ← FinEnum.card_eq_fintypeCard, FinEnum.card_bitVec]
+
+/-- The capacity of Keccak-256 has `2^512` values, counted without an enumeration. -/
+theorem natCard_bitVec512 : Nat.card (BitVec 512) = 2 ^ 512 :=
+  natCard_bitVec 512
 
 /-- The Keccak state and the sponge state of Keccak-256 are in bijection, lane by lane. -/
 def spongeEquiv : State ≃ SpongeState256 where

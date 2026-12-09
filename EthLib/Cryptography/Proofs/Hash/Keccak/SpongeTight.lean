@@ -119,10 +119,6 @@ theorem spongeTightBound_keccak256_le (N : ℕ) :
 
 /-! ## Indifferentiability -/
 
-/-- The rest of the rate of Keccak-256 has `2^832` values. -/
-theorem natCard_bitVec832 : Nat.card (BitVec 832) = 2 ^ 832 := by
-  rw [Nat.card_eq_fintype_card, ← FinEnum.card_eq_fintypeCard, FinEnum.card_bitVec]
-
 /-- **Keccak-256 is indifferentiable from a random oracle with the tight sponge bound.** -/
 theorem keccak256_indifferentiable_spongeTightBound :
     Indifferentiable (fun π msg => Id.run (keccak256With (fun S => pure (π S)) msg))
@@ -131,7 +127,7 @@ theorem keccak256_indifferentiable_spongeTightBound :
     (indifferentiable_spongeHash_tight keccakPadding ((0, 0), 0))
   -- The bound of the instance is at the sizes of the state, the capacity and the rate rest.
   rw [Fintype.card_eq_nat_card, Fintype.card_eq_nat_card, Fintype.card_eq_nat_card,
-    natCard_spongeState256, natCard_bitVec512, Nat.card_prod, natCard_bitVec832,
+    natCard_spongeState256, natCard_bitVec512, Nat.card_prod, natCard_bitVec 832,
     natCard_bitVec512] at h
   exact h
 
