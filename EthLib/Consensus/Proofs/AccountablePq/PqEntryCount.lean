@@ -33,7 +33,11 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 The keys are those active at the start, and the activations are those of the window from it.
 
-The run does not cross the upgrade to PQ, and it ends by epoch `high + 1`. -/
+The run does not cross the upgrade to PQ, and it ends by epoch `high + 1`.
+
+It assumes that no two keys of the run to the start derive one legacy key at the upgrade to PQ.
+
+It also assumes that at PQ the withdrawal delay is positive. -/
 theorem activeCount_le_windowActivations {g x u : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a run from `x` reaches `u`.
     (shared : Run config checks g x) (genesis : Genesis config checks g)
@@ -44,7 +48,7 @@ theorem activeCount_le_windowActivations {g x u : ForkedBeaconState preset}
     (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → u.fork < .glamsterdam)
     -- Assume that no two keys of the run to `x` derive one legacy key at the upgrade to PQ.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
-    -- At PQ the withdrawal delay is positive, and the largest effective balance is positive.
+    -- Assume that at PQ the withdrawal delay is positive; the largest effective balance is too.
     (delay : .pq ≤ u.fork → config.WithdrawalDelayPositive)
     (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
     -- The run does not cross PQ, and it ends by epoch `high + 1`.
@@ -109,7 +113,7 @@ theorem activeCount_le_windowActivations {g x u : ForkedBeaconState preset}
 
 The keys are those active at `x`, and the activations are those of the window from `x`.
 
-The window takes the churns of Gloas, since the run to the PQ entry state crosses Gloas. -/
+The window takes the churns of Gloas, since the run to the PQ entry state reaches Gloas. -/
 theorem referenceCount_le_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (tail : Run config checks x s)
