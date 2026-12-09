@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a block and a payload envelope can be held with their fork, the first step of a fork-choice store over every fork (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  These are new definitions; no caller breaks.
+  `Forked` (`Consensus/Containers/Forked.lean`, new) pairs a value of a type that depends on the fork with its fork, so one map can hold values of several forks; `ForkedBeaconBlock` and `ForkedExecutionPayloadEnvelope` are its instances for blocks and envelopes.
+  `Forked.get?` gives the value at a fork when it is of that fork; `get?_self`, `get?_fork`, `get?_eq_none`, `get?_eq_none_iff`, `isSome_get?_iff` and `get?_eq_some_iff` (`Consensus/Proofs/Containers/Forked.lean`, new) characterize it.
+  The fields that every fork shares read without the fork: `slot`, `proposerIndex`, `parentRoot` and `stateRoot` of a block, and `beaconBlockRoot`, `parentBeaconBlockRoot` and `builderIndex` of an envelope, each with a `_mk` lemma for a value of a known fork.
+  `bidParentBlockHash` and `bidBlockHash` give the hashes of the bid of a block from Gloas, and none before (`_mk`, `_mk_of_lt`, `isSome_..._iff`).
+
 - In Lean on the PQ branch, a vote of the payload committee in a reachable store never fails on a position past the votes of its block (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Store.Reachable.onPayloadAttestationMessage_ne_ptcPositionOutOfRange` and `Store.recordPtcVotes_error_of_votesSized` (`Consensus/Proofs/ForkChoice/StoreEntries.lean`): with sized votes, recording a vote fails only without votes for the block.
   `setPtcVotes_exists_ok_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`): setting the votes succeeds exactly when each position is within them; `setPtcVotes_eq_error_iff`: it fails exactly with the first position past them.
