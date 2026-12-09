@@ -236,42 +236,6 @@ def verifyProof (hash : ByteArray → Hash32) (root : Hash32) (secured : Bool) (
   else
     .error (.unusedNodes unused.length)
 
-/-- The proof below the node of `obj` at `level`, for the rest `path` of a key.
-
-It lists the encoding of each node on the path that its parent holds by hash.
-
-The budget counts the nodes on the path, and one more than the length of `path` is enough. -/
-def proofBelowM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) :
-    Nat → List (List Nibble × ByteArray) → Nat → List Nibble → ExceptT RlpError m (List ByteArray)
-  | 0, _, _, _ => pure []
-  | fuel + 1, obj, level, path => do
-    -- The proof of the child that the path enters, the keys `sub` at `deeper`.
-    let child (sub : List (List Nibble × ByteArray)) (deeper : Nat) (restOfPath : List Nibble) := do
-      let encoded ← encode (unencoded (← patricializeM hash sub deeper))
-      let below ← proofBelowM hash fuel sub deeper restOfPath
-      -- A child with `||RLP(c(I, i))|| < 32` sits inside its parent, so the proof lists no node.
-      return (if encoded.size < 32 then [] else [encoded]) ++ below
-    match ← patricializeM hash obj level with
-    -- An extension that the path follows, then its child.
-    | some (.extension keySegment _) =>
-      if keySegment = path.take keySegment.length then
-        child obj (level + keySegment.length) (path.drop keySegment.length)
-      else
-        return []
-    -- A branch, then the child `u(j)` of the next nibble `j`.
-    | some (.branch _ _) =>
-      match path with
-      | [] => return []
-      | nibble :: restOfPath =>
-        child (obj.filter fun (key, _) => key[level]? = some nibble) (level + 1) restOfPath
-    -- No node or a leaf: the path ends here.
-    | _ => return []
-
-/-- The proof below a node, with a plain hash. -/
-def proofBelow (hash : ByteArray → Hash32) (fuel : Nat) (obj : List (List Nibble × ByteArray))
-    (level : Nat) (path : List Nibble) : Except RlpError (List ByteArray) :=
-  (proofBelowM (m := Id) hash fuel obj level path).run
-
 /-- A node as its proofs see it: the children that a path enters, and the encodings it lists. -/
 inductive ProofNode where
   /-- No node, or a leaf: a path ends here. -/

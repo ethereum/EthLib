@@ -70,7 +70,9 @@ def unencoded : Option InternalNode → Item
   -- A branch: `(u(0), u(1), ..., u(15), v)`, the 16 children, then the value.
   | some (.branch subnodes value) => .list (subnodes.toList ++ [.bytes value])
 
-/-- How a parent holds a node: `n` of the Yellow Paper, with the encoding of a node held by hash.
+/-- How a parent holds a node: `n` of the Yellow Paper, with a hash that may answer in a monad.
+
+It also returns the encoding of a node held by hash.
 
 - An encoding shorter than 32 bytes is held as the node's RLP structure, inside the parent.
 - A longer encoding is held as its hash, and the encoding comes back beside the hash. -/
@@ -127,7 +129,7 @@ def composeStepM {m : Type → Type} [Monad m] {β : Type} (hash : ByteArray →
   --
   -- The first `level` nibbles of every path are already consumed.
   --
-  -- With no key, there is no node, and `empty` is built beside it.
+  -- With no key, `empty` is built beside the node.
   --
   -- No key: no node, held by a parent as `n(∅, i) = ()`, and so `TRIE(∅) = KEC(RLP(()))`.
   | [], _ => pure (none, empty)

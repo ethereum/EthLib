@@ -25,7 +25,37 @@ namespace EthLib.Execution.Trie
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
-/-! ## The plain-hash instances -/
+/-! ## The proof below a node, recomputed from the keys -/
+
+/-- The proof below the node of `obj` at `level`, for the rest `path` of a key.
+
+It recomposes each node on the path from the keys, and it is the form that the theorems state. -/
+def proofBelow (hash : ByteArray → Hash32) :
+    Nat → List (List Nibble × ByteArray) → Nat → List Nibble → Except RlpError (List ByteArray)
+  -- The budget counts the nodes on the path, and one more than the length of `path` is enough.
+  | 0, _, _, _ => pure []
+  | fuel + 1, obj, level, path => do
+    -- The proof of the child that the path enters, the keys `sub` at `deeper`.
+    let child (sub : List (List Nibble × ByteArray)) (deeper : Nat) (restOfPath : List Nibble) := do
+      let encoded ← encode (unencoded (← patricialize hash sub deeper))
+      let below ← proofBelow hash fuel sub deeper restOfPath
+      -- A child with `||RLP(c(𝔍, i))|| < 32` sits inside its parent, so the proof lists no node.
+      return (if encoded.size < 32 then [] else [encoded]) ++ below
+    match ← patricialize hash obj level with
+    -- An extension that the path follows, then its child.
+    | some (.extension keySegment _) =>
+      if keySegment = path.take keySegment.length then
+        child obj (level + keySegment.length) (path.drop keySegment.length)
+      else
+        return []
+    -- A branch, then the child `u(j)` of the next nibble `j`.
+    | some (.branch _ _) =>
+      match path with
+      | [] => return []
+      | nibble :: restOfPath =>
+        child (obj.filter fun (key, _) => key[level]? = some nibble) (level + 1) restOfPath
+    -- No node or a leaf: the path ends here.
+    | _ => return []
 
 /-- A budget of zero gives an empty proof. -/
 theorem proofBelow_zero (hash : ByteArray → Hash32) (obj : List (List Nibble × ByteArray))
@@ -52,9 +82,7 @@ theorem proofBelow_succ (hash : ByteArray → Hash32) (fuel : Nat)
         | [] => return []
         | nibble :: restOfPath =>
           child (obj.filter fun (key, _) => key[level]? = some nibble) (level + 1) restOfPath
-      | _ => return [] : Except RlpError _) := by
-  simp only [proofBelow, proofBelowM, ExceptT.run, exceptT_id_bind, exceptT_id_pure,
-    exceptT_id_monadLift, except_bind_eq]
+      | _ => return [] : Except RlpError _) :=
   rfl
 
 /-- Below an extension that the path follows, the proof holds the child, then the proof below it.

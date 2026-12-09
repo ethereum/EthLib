@@ -2611,10 +2611,14 @@ Not yet released.
   `ProofTrie.tree : ProofNode` (new, same file) holds the root node as its proofs see it: along each path, the encodings that a proof lists.
   `prepareProof` builds it in the same pass as the root node, and `ProofTrie.proof` walks it.
   A proof then makes no hash call when the trie keeps its keys, and one call, on the key, in a secured trie.
-  `getProof` is still `prepareProof` followed by `ProofTrie.proof`, so one proof costs about one node composition, not one per node on its path.
-  `ProofTrie.proof` no longer fails with an RLP error: `prepareProof` finds every encoding error.
+  `getProof` is still `prepareProof` followed by `ProofTrie.proof`.
+  `getProof` then costs about one node composition, not one per node on its path, and `ProofTrie.proof` on a prepared trie only walks the path.
+  `ProofTrie.proof` no longer fails: `prepareProof` finds every encoding error.
   Proofs that unfold `prepareProofM` see `proofTreeAuxM` in place of `patricializeM`, and proofs that unfold `ProofTrie.proofM` see `ProofNode.proofBelow` in place of `proofBelowM`.
-  No theorem statement changes.
+  `proofBelowM` is removed, and `proofBelow` moves to `Execution/Proofs/Trie/Proof.lean`.
+  It recomposes each node from the keys, and only `getProof_eq` and the range proofs state it.
+  `evalWithAnswerFn_proofBelowM` (`Execution/Proofs/Trie/RandomOracle.lean`) is removed with it.
+  No other theorem statement changes.
 
 - In Lean, the node composition step is one definition, `composeStepM` (`Execution/Trie/Root.lean`), that builds a value beside each node.
   `patricializeStepM` is that step with nothing beside each node, and `proofTreeAuxM` is the step with the proof node beside each node.

@@ -276,37 +276,6 @@ theorem evalWithAnswerFn_patricializeM (f : QueryImpl HashOracle Id)
       patricialize (fun x => f x) obj level :=
   evalWithAnswerFn_patricializeAuxM f _ obj level
 
-/-- The proof below a node, run against a table, is the proof with that table as the hash. -/
-theorem evalWithAnswerFn_proofBelowM (f : QueryImpl HashOracle Id) :
-    (fuel : Nat) → (obj : List (List Nibble × ByteArray)) → (level : Nat) → (path : List Nibble) →
-      evalWithAnswerFn f (proofBelowM queryHash fuel obj level path).run =
-        proofBelow (fun x => f x) fuel obj level path
-  | 0, _, _, _ => rfl
-  | fuel + 1, obj, level, path => by
-    rw [proofBelow_succ]
-    simp only [proofBelowM, evalWithAnswerFn_exceptT_bind, evalWithAnswerFn_patricializeM]
-    -- Both sides bind the same node, then follow the same child.
-    show Except.bind _ _ = Except.bind _ _
-    congr 1
-    funext node
-    rcases node with _ | (⟨_, _⟩ | ⟨keySegment, _⟩ | ⟨_, _⟩)
-    · rfl
-    · rfl
-    · dsimp only
-      split
-      · simp only [evalWithAnswerFn_exceptT_bind, evalWithAnswerFn_patricializeM,
-          evalWithAnswerFn_exceptT_liftExcept, evalWithAnswerFn_proofBelowM f fuel,
-          evalWithAnswerFn_exceptT_pure]
-        rfl
-      · rfl
-    · cases path with
-      | nil => rfl
-      | cons nibble restOfPath =>
-        simp only [evalWithAnswerFn_exceptT_bind, evalWithAnswerFn_patricializeM,
-          evalWithAnswerFn_exceptT_liftExcept, evalWithAnswerFn_proofBelowM f fuel,
-          evalWithAnswerFn_exceptT_pure]
-        rfl
-
 /-- The composition with its proof nodes, run against a table, is the one with that table. -/
 theorem evalWithAnswerFn_proofTreeAuxM (f : QueryImpl HashOracle Id) :
     (fuel : Nat) → (obj : List (List Nibble × ByteArray)) → (level : Nat) →
