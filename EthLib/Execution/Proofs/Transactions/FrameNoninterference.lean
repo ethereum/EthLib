@@ -25,7 +25,7 @@ The sets play the part of a block access list in [EIP-7928, Scope and Inclusion]
 The frames follow [EIP-8141][eip-8141].
 
 [bal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion
-[eip-8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section

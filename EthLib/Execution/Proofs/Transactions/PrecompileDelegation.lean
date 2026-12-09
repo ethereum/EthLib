@@ -17,7 +17,7 @@ From Hegotá, a delegation to a protocol verifier is followed the same way, and 
 Sources: [EIP-7702, Delegation indicator][eip7702] and [EIP-8141, Protocol verifiers][eip8141].
 
 [eip7702]: https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator
-[eip8141]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#protocol-verifiers
+[eip8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#protocol-verifiers
 -/
 
 @[expose] public section
