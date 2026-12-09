@@ -236,3 +236,8 @@
 - name: "github_actions"
   color: "000000"
   description: "Pull requests that update GitHub Actions code"
+
+# A maintainer adds it to publish the site of a pull request from a fork; site.yml removes it.
+- name: "site-preview"
+  color: "0e8a16"
+  description: "Publish the site of this pull request once"

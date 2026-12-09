@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Base.Json
+public import EthLib.Base.Json.Text
 
 /-!
 # JSON fields of a JWT

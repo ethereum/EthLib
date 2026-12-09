@@ -282,3 +282,80 @@ No check raises it, so a pull request that upgrades the toolchain raises it to t
 
 Only the library `EthLib` has pages, not `Proofs`, `Exports` or `PythonConversions`.
 Most of the output documents `Init`, `Lean`, `Lake` and `Std`, which doc-gen4 always includes.
+
+## The site of statements
+
+The site shows each definition of the specification with the theorems that state its properties.
+A reader can check what is proven without reading a proof.
+The kernel checks the proofs, so a theorem shows its statement only, and a definition shows its code without the proofs that its recursion terminates.
+Each theorem shows its doc comment, its statement and any axiom beyond the three of Lean's logic.
+It links to its proof on GitHub, at the commit of the build.
+A name in the code links to the page that defines it, on this site or in the documentation of Mathlib, and hovering it shows its signature.
+
+```bash
+site/build.sh
+cd site && npx astro preview
+```
+
+The script needs Node, at the version in `site/.node-version`, and a built library.
+With `SITE_SKIP_LAKE=1` it skips `lake build`, and with `SITE_NO_CAP=1` it runs without the memory cap, as CI does.
+
+### How the site is built
+
+The build reads only what `lake build` writes, so it elaborates no file again.
+It has three steps:
+
+1. `site/extract/Extract.lean` imports every module of `EthLib` and of the proof libraries that `lakefile.lean` lists.
+   It imports them at the `server` level, which loads the doc comments without the proof bodies.
+   The `.olean` files give the kind, the doc comment, the signature and the axioms of each declaration.
+   The `.ilean` files give the range of each declaration and the position of each name that it refers to.
+2. `site/model.py` turns these into one JSON page per module, in `site/.build/model`.
+   It fails when no root imports a tracked module, so a new proof library cannot drop pages silently.
+3. Astro renders the pages into `site/dist`, Shiki colors the Lean code, and Pagefind indexes every page for search.
+   `npm run check` checks the TypeScript of the front end first, under its strictest settings.
+
+`site/test_model.py` and `site/test_publish.py` test the model and the publication, and CI runs them next to the unit tests of the scripts.
+
+### Where a theorem appears
+
+A theorem appears under the one definition that it is about, which `site/model.py` chooses in this order:
+
+- the definition that `coverage/characterizes.txt` names for it;
+- the definition that the theorem is named after, such as `addChecked` for `addChecked_ok_iff`;
+- the functions that its statement mentions, before the constants and the types;
+- among them, those of the theorem's own domain, then the rarest, since a function that many statements mention says the least about one of them.
+
+So a new theorem appears on the right page without any annotation.
+A theorem that mentions no definition appears in the supporting facts of the specification module that its proof module mirrors, or else of its own module.
+The other definitions that a theorem mentions link to it under "also about".
+
+### Branches and previews
+
+CI builds the site after the proofs, on `master`, on `pq` and on every pull request, and keeps it as the `site` artifact of the run for 7 days.
+The workflow `site.yml` then publishes it with GitHub Pages:
+
+- `master` is the root of the site, and `pq` is `branch/pq/`, whose changes page lists the statements that differ from `master`;
+- a passing pull request from a branch of this repository goes to `pr/<number>/`, and a comment gives its link;
+- a pull request from a fork goes there only when a maintainer adds the label `site-preview`, once per label;
+- the preview of a closed pull request goes.
+
+The site of a fork runs on the domain of the repository, so a maintainer reads the change before adding the label.
+The version switcher at the top of every page lists the branches and the previews, from `versions.json` at the root.
+
+A preview keeps only the pages that differ from its base branch, and its changes page lists the statements that it adds, changes or removes.
+The root `404.html` sends a reader of any other page of a preview to the same page of the base, with a banner that says so.
+GitHub Pages serves at most 1 GB, so above 950 MB the oldest previews go first.
+
+GitHub Pages keeps no files between deployments.
+So each run of `site.yml` starts from the files of the previous deployment, which it keeps for 90 days as the artifact `site-pages`.
+It takes that artifact only from its own runs on the default branch, since a pull request can upload an artifact of any name.
+Each run then brings `master` and `pq` to their last passing build, adds its preview if it has one, and removes the previews of closed pull requests.
+So a run that GitHub drops from its queue delays the branches only until the next run.
+A run that has no build of `master` to show deploys nothing, so the live site never loses its root.
+
+The label and the closing of a pull request start `site.yml` again on the default branch, since by default the environment `github-pages` accepts deployments only from there.
+A build comes from code that a pull request controls, so `site/publish.py` checks the paths, the commit and the date that it gives before it uses them.
+To add a branch, add it to `BRANCHES` in `site/publish.py`, to the two lists of branches in `site.yml`, and to the push branches of `ci.yml`.
+
+The repository needs one setting: in Settings, Pages, the source is "GitHub Actions".
+After a change of settings, running `site.yml` by hand deploys the site again.

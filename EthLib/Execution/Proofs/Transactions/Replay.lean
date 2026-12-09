@@ -61,12 +61,12 @@ private theorem prepareFirstFrame_nonce_code {chainId : Nat} {message : Message 
   | some target =>
     refine ⟨nofun, fun hp t ht => ?_⟩
     cases ht
-    obtain ⟨_, -, _, _, _, -, -, hcode, ⟨-, rfl⟩ | ⟨_, _, _, hdel, -, -, rfl⟩⟩ :=
-      prepareFirstFrame_call_eq_ok htarget h
-    · exact hcode
-    · -- Before Pectra, no code names a delegate.
-      have hnot : ¬fork ≥ .pectra := Nat.not_le.mpr hp
-      simp only [hnot, ↓reduceIte, reduceCtorEq] at hdel
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    -- The frame runs the code of the recipient, or of the delegate that this code names.
+    refine run.result_of (fun _ => run.codeOk) fun delegate _ hdel => ?_
+    -- Before Pectra, no code names a delegate.
+    have hnot : ¬fork ≥ .pectra := Nat.not_le.mpr hp
+    simp only [hnot, ↓reduceIte, reduceCtorEq] at hdel
 
 /-- The message of a transaction keeps or raises a nonce above 0, and never marks its account.
 

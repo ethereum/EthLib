@@ -44,17 +44,21 @@ theorem processMessageCall_of_delegatedPrecompile {target delegate precompile : 
       .ok output) :
     output.error = none ∧ output.output = .empty := by
   have hpectra : fork ≥ .pectra := hfork
-  obtain ⟨done, -, read, meter, code0, -, -, hcode0, hframe⟩ :=
-    prepareFirstFrame_call_eq_ok htarget hfirst
-  -- The code that the preparation read is the code of the recipient in the frame.
-  rcases hframe with ⟨hnone, rfl⟩ | ⟨delegate', meter', code', hsome, -, -, rfl⟩
-  · simp only [FirstFrame.ofMeter, State.TransactionState.getAccount_recordAccountRead,
+  obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget hfirst
+  -- Name the read of the code of the recipient, as the rest of the proof rewrites it.
+  have hcode0 := run.codeOk
+  -- Split on the frame, whose code read is the code of the recipient in the frame.
+  revert hcode hfirst
+  refine run.result_of (fun hnone _ hcode => ?_) fun delegate' _ hsome hfirst hcode => ?_
+  · -- Without a delegate, the code of the recipient names none, against the hypothesis.
+    simp only [FirstFrame.ofMeter, State.TransactionState.getAccount_recordAccountRead,
       State.TransactionState.getCode_recordAccountRead] at hcode hcode0
-    obtain rfl : code0 = code := Except.ok.inj (hcode0.symm.trans hcode)
+    rw [Except.ok.inj (hcode0.symm.trans hcode)] at hnone
     simp [hpectra, hdel] at hnone
-  · simp only [FirstFrame.ofMeter, State.TransactionState.getAccount_recordAccountRead,
+  · -- With a delegate, the code of the recipient names it, so it is `delegate`.
+    simp only [FirstFrame.ofMeter, State.TransactionState.getAccount_recordAccountRead,
       State.TransactionState.getCode_recordAccountRead] at hcode hcode0
-    obtain rfl : code0 = code := Except.ok.inj (hcode0.symm.trans hcode)
+    rw [Except.ok.inj (hcode0.symm.trans hcode)] at hsome
     obtain rfl : delegate' = delegate := by simpa [hpectra, hdel] using hsome.symm
     rw [processMessageCall_unfold, hfirst] at h
     simp only [htarget] at h

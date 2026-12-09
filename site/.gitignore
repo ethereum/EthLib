@@ -1,0 +1,4 @@
+.build/
+.astro/
+dist/
+node_modules/

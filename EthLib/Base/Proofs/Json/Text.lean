@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Base.Json
+public import EthLib.Base.Json.Text
 
 /-!
 # Proofs: reading a JSON text from a position

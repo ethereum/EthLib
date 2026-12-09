@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Base.Json.Document
-public import EthLib.Base.Proofs.Json
+public import EthLib.Base.Proofs.Json.Object
 public import EthLib.Base.Proofs.Json.Escape
 public import EthLib.Base.Proofs.Json.Number
 public import Std.Data.TreeMap.Raw.Lemmas
