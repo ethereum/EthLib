@@ -154,7 +154,7 @@ theorem stepRules_noncesFit :
   selfdestruct _ _ h := NoncesFit.of_nonceLe (nonceLe_finishSelfdestruct_rev h)
   -- CREATE and CREATE2 raise the nonce of the creator only when it is below the bound.
   incrementNonce _ _ hn h hfit := noncesFit_incrementNonce hfit hn h
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact fun h => h

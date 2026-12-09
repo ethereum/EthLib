@@ -353,8 +353,11 @@ The message must output or set no code that collides with `code`.
 
 The transaction must not have created the account yet, and then it does not create it.
 
+From Hegotá, no indicator of EIP-7851 may collide with `code`.
+
 In a frame transaction with nonce keys, `Inv` must survive the writes of keyed-nonce slots. -/
 theorem goodAt_processMessageCall (hyp : CodeHyp code)
+    (indicators : .hegota ≤ fork → IndicatorsApartFrom code)
     (frames : FramesKeepCode address code fork Meter Inv) {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
@@ -404,7 +407,7 @@ theorem goodAt_processMessageCall (hyp : CodeHyp code)
         absurd ((substate_prepareFirstFrame hfirst).2.2.1.trans hnone) (runs1 hat).2
       have fr := createsFresh_processCreateMessage hrun
       rw [hnone] at far
-      have good2 := goodAt_processCreateMessage hyp frames safe1 hrun far
+      have good2 := goodAt_processCreateMessage hyp indicators frames safe1 hrun far
         ((hcodeAddress hnone).trans (creates hnone)) good1 hne
       refine ⟨?_, fun mem => ?_⟩
       · rw [state_ofFrame]
@@ -422,7 +425,7 @@ theorem goodAt_processMessageCall (hyp : CodeHyp code)
       have fr := createsFresh_processMessage hrun fun hs =>
         .inl (codeHash_prepareFirstFrame (by rw [hsome, ← recipient t hsome]) hfirst hs)
       rw [hsome] at far
-      have good2 := goodAt_processMessage hyp frames safe1 hrun far good1 runs1
+      have good2 := goodAt_processMessage hyp indicators frames safe1 hrun far good1 runs1
       refine ⟨?_, fun mem => ?_⟩
       · rw [state_ofFrame]
         split
@@ -437,8 +440,11 @@ theorem goodAt_processMessageCall (hyp : CodeHyp code)
 
 Each call that runs `code` at `address` must keep them.
 
-It runs with the gas meter `Meter`, and outputs or sets no code that collides with `code`. -/
+It runs with the gas meter `Meter`, and outputs or sets no code that collides with `code`.
+
+From Hegotá, no indicator of EIP-7851 may collide with `code`. -/
 theorem goodAt_runTransaction (hyp : CodeHyp code)
+    (indicators : .hegota ≤ fork → IndicatorsApartFrom code)
     (frames : FramesKeepCode address code fork Meter Inv) (hfork : .dencun ≤ fork)
     {env : BlockEnvironment fork} {block : State.BlockState} {included : Included}
     {tx : Transaction} {out : TransactionOutput}
@@ -485,7 +491,7 @@ theorem goodAt_runTransaction (hyp : CodeHyp code)
             Message fork).codeAddress = none :=
     fun hnone => codeAddress_transactionMessage (message := message) hmessage hnone
   obtain ⟨good2, fresh2⟩ :=
-    goodAt_processMessageCall hyp frames
+    goodAt_processMessageCall hyp indicators frames
       (.of_none (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hmessage]))
       recipient creates houtput far good1 fresh
   have good3 : GoodAt address code Inv settled := good2.of_keepsAt (keepsAt_settleGas hyp hsettle)
@@ -516,8 +522,11 @@ def TransactionApart (env : BlockEnvironment fork) (block : State.BlockState)
 
 Each call that runs `code` at `address` must keep them, with the gas meter of the fork.
 
-The transaction must output or set no code that collides with `code`. -/
+The transaction must output or set no code that collides with `code`.
+
+From Hegotá, no indicator of EIP-7851 may collide with `code`. -/
 theorem goodAt_processTransaction (hyp : CodeHyp code)
+    (indicators : .hegota ≤ fork → IndicatorsApartFrom code)
     (hfork : .dencun ≤ fork)
     (frames : fork < .glamsterdam → FramesKeepCode address code fork Nat Inv)
     (framesState : .glamsterdam ≤ fork → FramesKeepCode address code fork StateGasMeter Inv)
@@ -528,9 +537,9 @@ theorem goodAt_processTransaction (hyp : CodeHyp code)
     (good : GoodAt address code Inv (.ofBlock block)) : GoodAt address code Inv out.state := by
   by_cases hglam : .glamsterdam ≤ fork
   · rw [processTransaction_of_glamsterdam hglam ] at h
-    exact goodAt_runTransaction hyp (framesState hglam) hfork h (apart.2 hglam) good
+    exact goodAt_runTransaction hyp indicators (framesState hglam) hfork h (apart.2 hglam) good
   · rw [processTransaction_of_lt_glamsterdam (Nat.lt_of_not_le hglam)] at h
-    exact goodAt_runTransaction hyp (frames (Nat.lt_of_not_le hglam)) hfork h
+    exact goodAt_runTransaction hyp indicators (frames (Nat.lt_of_not_le hglam)) hfork h
       (apart.1 (Nat.lt_of_not_le hglam)) good
 
 end EthLib.Execution.Transactions

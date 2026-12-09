@@ -306,9 +306,9 @@ private theorem frameStepRules_held : FrameStepRules fork (Held (fork := fork)) 
       fun x => ((stepRules_keptOrWipedEmpty x).log log hs hsub hm hc).2
     incrementNonce := fun evm state hn h => conv (T.incrementNonce evm state hn h)
       fun x => ((stepRules_keptOrWipedEmpty x).incrementNonce evm state hn h).2
-    selfDelegate := fun hf evm delegate code hc hd =>
-      conv (T.selfDelegate hf evm delegate code hc hd)
-        fun x => ((stepRules_keptOrWipedEmpty x).selfDelegate hf evm delegate code hc hd).2 }
+    selfDelegate := fun hf evm delegate code hc hd hz =>
+      conv (T.selfDelegate hf evm delegate code hc hd hz)
+        fun x => ((stepRules_keptOrWipedEmpty x).selfDelegate hf evm delegate code hc hd hz).2 }
 
 /-- The end of a successful SELFDESTRUCT keeps the relation. -/
 private theorem held_finishSelfdestruct {beneficiary : Address} {refund : Nat}

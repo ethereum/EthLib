@@ -158,7 +158,7 @@ theorem frameStepRules_escrow (cost : Nat) :
   incrementNonce evm state hn h :=
     ⟨by rw [ordinaryStepRules_supply.incrementNonce evm state hn h],
       stepRules_parent.incrementNonce evm state hn h⟩
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact ⟨rfl, rfl⟩

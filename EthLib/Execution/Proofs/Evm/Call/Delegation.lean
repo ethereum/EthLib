@@ -97,4 +97,21 @@ theorem isEcdsaDisabledDelegation_ecdsaDisabledIndicator (address : Address) :
   simp only [isEcdsaDisabledDelegation, hsize, Bool.and_eq_true, decide_eq_true_eq, true_and]
   exact ByteArray.extract_append_eq_left rfl
 
+/-- From Hegotá, the indicator of EIP-7851 of an address gives that address back. -/
+theorem delegatedAddress_ecdsaDisabledIndicator {fork : Fork} (hfork : .hegota ≤ fork)
+    (address : Address) :
+    delegatedAddress fork (ecdsaDisabledIndicator address) = some address := by
+  have hd := isDelegation_of_isEcdsaDisabledDelegation hfork
+    (isEcdsaDisabledDelegation_ecdsaDisabledIndicator address)
+  simp only [delegatedAddress, hd, ↓reduceDIte, Option.some.injEq]
+  apply Vector.ext
+  intro i hi
+  rw [Vector.getElem_ofFn]
+  show (ecdsaDisabledIndicator address)[3 + i]'_ = address[i]
+  simp only [ecdsaDisabledIndicator]
+  rw [ByteArray.getElem_append_right (by show 3 ≤ 3 + i; omega)]
+  simp only [ECDSA_DISABLED_MARKER, ByteArray.size, Array.size, List.length,
+    Nat.add_sub_cancel_left]
+  rfl
+
 end EthLib.Execution.Evm

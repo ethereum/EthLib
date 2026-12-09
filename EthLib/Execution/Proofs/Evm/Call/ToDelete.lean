@@ -157,7 +157,7 @@ theorem stepRules_deletesCreated (hfork : .dencun ≤ fork) :
   log _ hs hsub _ _ := .of_eq (by rw [hs]) (by rw [hsub])
   selfdestruct _ _ h := deletesCreated_finishSelfdestruct hfork h
   incrementNonce _ _ _ h := .of_eq (TransactionState.createdAccounts_modifyState h) rfl
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact .of_eq rfl rfl
@@ -361,7 +361,7 @@ theorem stepRules_noNewMarks (hfork : .provisional ≤ fork) :
   log _ _ hsub _ _ x hx := by rw [hsub] at hx; exact hx
   selfdestruct _ _ h x hx := (finishSelfdestruct_keeps_of_provisional hfork h) ▸ hx
   incrementNonce _ _ _ _ x hx := hx
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact fun x hx => hx

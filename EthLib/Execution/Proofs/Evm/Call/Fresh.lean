@@ -150,7 +150,7 @@ theorem stepRules_noNewCode :
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, (noNewCode_finishSelfdestruct h).but _⟩
   incrementNonce _ _ _ h :=
     ⟨rfl, (noNewCode_modifyState (fun _ _ hf => by cases hf; rfl) h).but _⟩
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact ⟨rfl, (NoNewCode.of_getAccount rfl fun _ => rfl).but _⟩
@@ -298,8 +298,8 @@ theorem stepRules_createsFresh :
     selfdestruct := fun beneficiary refund h => conv (T.selfdestruct beneficiary refund h)
     incrementNonce := fun evm state hn h =>
       conv (T.incrementNonce evm state hn h)
-    selfDelegate := fun hf evm delegate code hc hd =>
-      conv (T.selfDelegate hf evm delegate code hc hd)
+    selfDelegate := fun hf evm delegate code hc hd hz =>
+      conv (T.selfDelegate hf evm delegate code hc hd hz)
     incorporate := fun h =>
       ⟨message_incorporateChild _ _, by rw [state_incorporateChild]; exact h.2⟩ }
 

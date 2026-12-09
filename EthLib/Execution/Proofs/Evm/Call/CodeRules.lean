@@ -46,9 +46,12 @@ def CodeRules (fork : Fork) (code : ByteArray) : Prop :=
 
 /-- A code that a message may write at `fork`.
 
-It meets the rules of a deployed code, or from Hegotá it is an indicator of EIP-7851. -/
+It meets the rules of a deployed code, or from Hegotá it is an indicator of EIP-7851.
+
+Its delegate is not the zero address, for which SETSELFDELEGATE writes nothing. -/
 def MessageCodeRules (fork : Fork) (code : ByteArray) : Prop :=
-  CodeRules fork code ∨ (.hegota ≤ fork ∧ ∃ delegate, code = ecdsaDisabledIndicator delegate)
+  CodeRules fork code ∨ (.hegota ≤ fork ∧
+    ∃ delegate, delegate ≠ NULL_ADDRESS ∧ code = ecdsaDisabledIndicator delegate)
 
 /-- Each code that the second state has written is written in the first, or meets `P`. -/
 def KeepsCodeRules (P : ByteArray → Prop) (tx tx' : TransactionState) : Prop :=
@@ -140,9 +143,10 @@ private theorem codeWrites_selfdestructTransfer {tx tx' : TransactionState}
 
 /-- Each write of a step keeps the rules of the written codes.
 
-From Hegotá, the predicate must hold of every indicator of EIP-7851. -/
+From Hegotá, the predicate must hold of every indicator of EIP-7851 of a nonzero delegate. -/
 theorem stepRules_keepsCodeRules (P : ByteArray → Prop)
-    (indicators : .hegota ≤ fork → ∀ delegate, P (ecdsaDisabledIndicator delegate)) :
+    (indicators : .hegota ≤ fork → ∀ delegate, delegate ≠ NULL_ADDRESS →
+      P (ecdsaDisabledIndicator delegate)) :
     StepRules fork (fun a b : Evm fork Meter => KeepsCodeRules P a.state b.state) where
   trans := KeepsCodeRules.trans
   static h := by
@@ -156,7 +160,7 @@ theorem stepRules_keepsCodeRules (P : ByteArray → Prop)
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
     exact .of_codeWrites (codeWrites_selfdestructTransfer hst)
   incrementNonce _ _ _ h := .of_codeWrites (codeWrites_modifyState h)
-  selfDelegate hf _ delegate _ _ _ := .selfDelegate (indicators hf delegate) _
+  selfDelegate hf _ delegate _ _ _ hz := .selfDelegate (indicators hf delegate hz) _
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- A successful APPROVE writes no code, so it keeps the rules of the written codes. -/
@@ -271,8 +275,8 @@ private theorem keepsCodeRules_induction [LawfulGasMeter Meter] (n : Nat) :
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         KeepsCodeRules (MessageCodeRules fork) state ended.val.state) :=
-  (stepRules_keepsCodeRules (MessageCodeRules fork) fun hf delegate =>
-      .inr ⟨hf, delegate, rfl⟩).processMessage_of_approve
+  (stepRules_keepsCodeRules (MessageCodeRules fork) fun hf delegate hz =>
+      .inr ⟨hf, delegate, hz, rfl⟩).processMessage_of_approve
     keepsCodeRules_approveStep
     (M := fun _ state _ _ ended => KeepsCodeRules (MessageCodeRules fork) state ended.state)
     (fun hentry hrun => keepsCodeRules_rollbackOnError

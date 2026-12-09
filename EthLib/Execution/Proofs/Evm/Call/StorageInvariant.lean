@@ -47,22 +47,23 @@ structure CodeHyp (code : ByteArray) : Prop where
 def Collides (code other : ByteArray) : Prop :=
   other ≠ code ∧ keccak256 other = keccak256 code
 
+/-- No indicator of EIP-7851 collides with `code`.
+
+It is an assumption on Keccak-256: it fails only for an explicit collision.
+
+From Hegotá, SETSELFDELEGATE of EIP-7851 stores such an indicator under its hash. -/
+def IndicatorsApartFrom (code : ByteArray) : Prop :=
+  ∀ delegate, ¬Collides code (ecdsaDisabledIndicator delegate)
+
 /-- A frame outputs no code that collides with `code`.
-
-From Hegotá, no indicator of EIP-7851 collides with `code` either.
-
-SETSELFDELEGATE stores such an indicator under its hash.
 
 It fails only for an explicit collision of Keccak-256. -/
 def FrameApart (code : ByteArray) (reached : Evm fork Meter) : Prop :=
-  ¬Collides code reached.output ∧
-    (.hegota ≤ fork → ∀ delegate, ¬Collides code (ecdsaDisabledIndicator delegate))
+  ¬Collides code reached.output
 
 /-- No frame that a run from `start` reaches outputs a code that collides with `code`.
 
-Each code that a creation deposits is the output of such a frame.
-
-From Hegotá, no indicator of EIP-7851 collides with `code` either. -/
+Each code that a creation deposits is the output of such a frame. -/
 def NoCollision (code : ByteArray) (start : BurnStart fork Meter) : Prop :=
   ReachesAll (FrameApart code) start
 
@@ -336,7 +337,7 @@ theorem keepsAt_selfDelegateState (hyp : CodeHyp code) (authority delegate : Add
 
 From Hegotá, no indicator of EIP-7851 may collide with `code`. -/
 theorem stepRules_keepsAt (hyp : CodeHyp code)
-    (indicators : .hegota ≤ fork → ∀ delegate, ¬Collides code (ecdsaDisabledIndicator delegate)) :
+    (indicators : .hegota ≤ fork → IndicatorsApartFrom code) :
     StepRules fork (fun a b : Evm fork Meter => b.message = a.message ∧
       (a.message.currentTarget ≠ address → KeepsAt address code a.state b.state)) where
   trans hab hbc := ⟨hbc.1.trans hab.1, fun hne =>
@@ -350,7 +351,7 @@ theorem stepRules_keepsAt (hyp : CodeHyp code)
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
     exact keepsAt_selfdestructTransfer hyp hst⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keepsAt_incrementNonce hyp h⟩
-  selfDelegate hf evm delegate _ _ _ :=
+  selfDelegate hf evm delegate _ _ _ _ :=
     ⟨rfl, fun _ => keepsAt_selfDelegateState hyp _ delegate (indicators hf delegate)⟩
   incorporate h := ⟨message_incorporateChild _ _, fun hne => by
     rw [state_incorporateChild]
@@ -567,8 +568,11 @@ Its runner must keep them over each message that it runs.
 
 No frame that the run reaches may output a code that collides with `code`.
 
+From Hegotá, no indicator of EIP-7851 may collide with `code`.
+
 In a frame transaction with nonce keys, `Inv` must survive the writes of keyed-nonce slots. -/
-theorem goodAt_runFrame (hyp : CodeHyp code) {bound : Nat}
+theorem goodAt_runFrame (hyp : CodeHyp code)
+    (indicators : .hegota ≤ fork → IndicatorsApartFrom code) {bound : Nat}
     {runChild : MessageRunner fork Meter bound}
     (runs : RunnerEnsures (ChildRelByKind (CallGood address code Inv)
       (CreateGood address code Inv)) runChild)
@@ -578,8 +582,6 @@ theorem goodAt_runFrame (hyp : CodeHyp code) {bound : Nat}
     (apart : NoCollision code (.frame evm))
     (h : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok after) :
     GoodAt address code Inv after.state := by
-  -- From Hegotá, no indicator of EIP-7851 collides with the code.
-  have indicators := (apart evm (.here evm)).2
   let T := stepRules_keepsAt (fork := fork) (Meter := Meter) (address := address) hyp indicators
   -- A frame at another account keeps the invariant, at each step and at APPROVE.
   let G : Evm fork Meter → Evm fork Meter → Prop := fun a b => b.message = a.message ∧
@@ -596,7 +598,7 @@ theorem goodAt_runFrame (hyp : CodeHyp code) {bound : Nat}
       tstore := fun e a k v => conv (T.tstore e a k v)
       log := fun l hs hsub hm hc => conv (T.log l hs hsub hm hc)
       incrementNonce := fun e st hn h => conv (T.incrementNonce e st hn h)
-      selfDelegate := fun hf e d c hc hd => conv (T.selfDelegate hf e d c hc hd)
+      selfDelegate := fun hf e d c hc hd hz => conv (T.selfDelegate hf e d c hc hd hz)
       incorporate := fun h => ⟨message_incorporateChild _ _, fun hs hne g => by
         rw [state_incorporateChild]
         exact h.2 hs hne g⟩
@@ -695,7 +697,7 @@ theorem goodAt_depositCode (hyp : CodeHyp code) {message : Message fork}
         simp [precompileAddress, hcode]
       have plain : message.codeAddress.filter (isProtocolVerifier fork) = none := by
         simp [hcode]
-      have hout := (apart evm (run.reaches_of_call selected plain herr)).1
+      have hout := apart evm (run.reaches_of_call selected plain herr)
       rw [hmessage] at hs
       exact hgood.of_keepsAt (keepsAt_setCode hyp hs (Ne.symm hne) hout)
   · have hs : after.state = evm.state.restoreTxState state := by
@@ -713,8 +715,11 @@ Each frame that runs `code` at `address` must keep them.
 
 No frame of the run may output a code that collides with `code`.
 
+From Hegotá, no indicator of EIP-7851 may collide with `code`.
+
 In a frame transaction with nonce keys, `Inv` must survive the writes of keyed-nonce slots. -/
 theorem goodAt_processMessage_induction (hyp : CodeHyp code)
+    (indicators : .hegota ≤ fork → IndicatorsApartFrom code)
     (frames : FramesKeepCode address code fork Meter Inv) (n : Nat) :
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
@@ -769,7 +774,7 @@ theorem goodAt_processMessage_induction (hyp : CodeHyp code)
     subst he
     by_cases hat : message.currentTarget = address
     · exact frames runs hat (hruns hat).1 (hruns hat).2 hpre hs good apart' h herr
-    · exact goodAt_runFrame hyp runs hs hat good apart' h
+    · exact goodAt_runFrame hyp indicators runs hs hat good apart' h
   · -- A call ends in its frame, or in the state it is sent from after a failure.
     obtain ⟨hmessage, hp, ⟨log, run⟩, hgood⟩ := hrun
     have hparent : ended.state.parent = state.parent := hp.trans (parent_entered hentry)
@@ -805,8 +810,11 @@ The call must start where the account holds `code`, and run it if it goes there.
 
 No frame of its run may output a code that collides with `code`.
 
+From Hegotá, no indicator of EIP-7851 may collide with `code`.
+
 In a frame transaction with nonce keys, `Inv` must survive the writes of keyed-nonce slots. -/
 theorem goodAt_processMessage (hyp : CodeHyp code)
+    (indicators : .hegota ≤ fork → IndicatorsApartFrom code)
     (frames : FramesKeepCode address code fork Meter Inv) {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
@@ -815,8 +823,8 @@ theorem goodAt_processMessage (hyp : CodeHyp code)
     (apart : NoCollision code (.call message state substate meter))
     (good : GoodAt address code Inv state) (runs : RunsCode address code message) :
     GoodAt address code Inv ended.val.state :=
-  ((goodAt_processMessage_induction hyp frames message.gas).1 message state substate meter held
-    rfl ended h).2.2.2 safe apart good runs
+  ((goodAt_processMessage_induction hyp indicators frames message.gas).1 message state substate
+    meter held rfl ended h).2.2.2 safe apart good runs
 
 /-- A creation elsewhere that returns a frame keeps the invariant and the code of `address`.
 
@@ -826,8 +834,11 @@ It must run the code of no account, and no frame of its run may output a code th
 
 It holds at every fork, whether or not the frame of the creation halts with an error.
 
+From Hegotá, no indicator of EIP-7851 may collide with `code`.
+
 In a frame transaction with nonce keys, `Inv` must survive the writes of keyed-nonce slots. -/
 theorem goodAt_processCreateMessage (hyp : CodeHyp code)
+    (indicators : .hegota ≤ fork → IndicatorsApartFrom code)
     (frames : FramesKeepCode address code fork Meter Inv) {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
@@ -837,7 +848,7 @@ theorem goodAt_processCreateMessage (hyp : CodeHyp code)
     (hcode : message.codeAddress = none)
     (good : GoodAt address code Inv state) (hne : message.currentTarget ≠ address) :
     GoodAt address code Inv ended.val.state :=
-  ((goodAt_processMessage_induction hyp frames message.gas).2 message state substate meter held
-    rfl ended h).2.2 safe apart hcode good hne
+  ((goodAt_processMessage_induction hyp indicators frames message.gas).2 message state substate
+    meter held rfl ended h).2.2 safe apart hcode good hne
 
 end EthLib.Execution.Evm

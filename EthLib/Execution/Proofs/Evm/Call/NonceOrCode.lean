@@ -45,7 +45,7 @@ theorem stepRules_keepsNonceOrCode :
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
     exact keepsNonceOrCode_selfdestructTransfer hst
   incrementNonce _ _ _ h := keepsNonceOrCode_incrementNonce h
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact keepsNonceOrCode_of_getAccountOptional fun _ => rfl

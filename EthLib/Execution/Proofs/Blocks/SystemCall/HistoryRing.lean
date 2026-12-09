@@ -234,6 +234,7 @@ theorem ring_of_reaches {chain chain' : BlockChain}
     (fun _ _ _ h hg => absurd h.2.1 (Nat.not_lt.mpr hg))
     (fun _ _ _ h hg _ => absurd (Nat.lt_of_lt_of_le h.2.1 (by decide)) (Nat.not_lt.mpr hg))
     (fun _ _ _ h => h.2.2)
+    (fun _ _ _ h hg => absurd (Nat.lt_of_lt_of_le h.2.1 (by decide)) (Nat.not_lt.mpr hg))
     (fun _ _ _ h hg => absurd (Nat.lt_of_lt_of_le h.2.1 (by decide)) (Nat.not_lt.mpr hg)) start
 
 end EthLib.Execution.Blocks.HistoryStorage

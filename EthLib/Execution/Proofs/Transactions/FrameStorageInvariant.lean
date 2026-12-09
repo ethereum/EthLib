@@ -146,8 +146,11 @@ Each call that runs `code` at `address` must keep them, with the gas meter of fr
 
 In a frame transaction with nonce keys, `Inv` must survive the writes of keyed-nonce slots.
 
-No frame of its run may output a code that collides with `code`. -/
+No frame of its run may output a code that collides with `code`.
+
+From Hegotá, no indicator of EIP-7851 may collide with `code`. -/
 theorem FrameGood.call (hyp : CodeHyp code)
+    (indicators : .hegota ≤ fork → IndicatorsApartFrom code)
     (frames : FramesKeepCode address code fork FrameGasMeter Inv) {parent : BlockState}
     {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork FrameGasMeter} {evm used}
@@ -186,7 +189,7 @@ theorem FrameGood.call (hyp : CodeHyp code)
   -- A call runs code only at an account that holds code.
   have fr := createsFresh_processMessage hrun fun hs =>
     .inl (codeHash_prepareFirstFrame htarget hprep hs)
-  refine ⟨goodAt_processMessage hyp frames safe1 hrun far good1 (runs good.1.1),
+  refine ⟨goodAt_processMessage hyp indicators frames safe1 hrun far good1 (runs good.1.1),
     (parent_processMessage hrun).trans (parent1.trans good.2.1), fun mem => ?_⟩
   rcases fr.fresh address mem fresh1 with h0 | h0
   · exact hcode1 h0.2
@@ -198,8 +201,11 @@ Each call that runs `code` at `address` must keep them, with the gas meter of fr
 
 With nonce keys, `Inv` must survive the writes of keyed-nonce slots.
 
-The call of the frame must output no code that collides with `code`. -/
+The call of the frame must output no code that collides with `code`.
+
+From Hegotá, no indicator of EIP-7851 may collide with `code`. -/
 theorem executeFrame_goodAt (hyp : CodeHyp code)
+    (indicators : .hegota ≤ fork → IndicatorsApartFrom code)
     (frames : FramesKeepCode address code fork FrameGasMeter Inv)
     {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
     {precompiles : Address → Option Address} {index : Nat} {frame : Frame} {run : FrameRun}
@@ -263,7 +269,8 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
       exact g2.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl
   · rename_i first hprep
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-    have g3 := FrameGood.call hyp frames htarget safe1 hprep (apart first hprep).1 hrun g2
+    have g3 :=
+      FrameGood.call hyp indicators frames htarget safe1 hprep (apart first hprep).1 hrun g2
     split at h
     · -- A frame that succeeds writes the pending code hashes.
       cases h
@@ -297,8 +304,11 @@ Each call that runs `code` at `address` must keep them, with the gas meter of fr
 
 With nonce keys, `Inv` must survive the writes of keyed-nonce slots.
 
-No frame of the call of a frame that the loop reaches may output a code that collides. -/
+No frame of the call of a frame that the loop reaches may output a code that collides.
+
+From Hegotá, no indicator of EIP-7851 may collide with `code`. -/
 theorem runFrames_goodAt (hyp : CodeHyp code)
+    (indicators : .hegota ≤ fork → IndicatorsApartFrom code)
     (frames : FramesKeepCode address code fork FrameGasMeter Inv)
     {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
     {precompiles : Address → Option Address} {parent : BlockState}
@@ -334,7 +344,7 @@ theorem runFrames_goodAt (hyp : CodeHyp code)
     by_cases hskip : loop.skip = true
     -- A frame of a failed batch never runs.
     · simp only [hskip, ↓reduceIte] at unfolded
-      refine runFrames_goodAt hyp frames safe rest (index + 1) _ run
+      refine runFrames_goodAt hyp indicators frames safe rest (index + 1) _ run
         (fun pos f r hv => apart pos f r (.tail unfolded hv)) ?_ ((unfolded rest).symm.trans h0)
       unfold FrameLoopGood at v1 ⊢
       split
@@ -350,7 +360,7 @@ theorem runFrames_goodAt (hyp : CodeHyp code)
     obtain ⟨outcome, hout, -⟩ := bind_ok_iff.mp ((unfolded rest).symm.trans h0)
     replace unfolded := fun more => (unfolded more).trans (by rw [hout])
     have vout : FrameGood address code Inv parent outcome.run.state := by
-      refine executeFrame_goodAt hyp frames safe ?_ ?_ (mapError_ok_iff.mp hout)
+      refine executeFrame_goodAt hyp indicators frames safe ?_ ?_ (mapError_ok_iff.mp hout)
       · have ap := apart index frame _ .here
         rw [← hrun0] at ap
         exact ap
@@ -374,7 +384,7 @@ theorem runFrames_goodAt (hyp : CodeHyp code)
       · exact vout.rollback (v1.2.2 _ ‹_›)
       · exact vout
     replace unfolded := fun more => (unfolded more).trans (ite_eq_right hass)
-    refine runFrames_goodAt hyp frames safe rest (index + 1) _ run
+    refine runFrames_goodAt hyp indicators frames safe rest (index + 1) _ run
       (fun pos f r hv => apart pos f r (.tail unfolded hv)) ?_ ((unfolded rest).symm.trans h0)
     -- The validation prefix may end here, at the loop state.
     have prefixEnd : ∀ l : FrameLoop, FrameLoopGood address code Inv parent l →
@@ -412,9 +422,12 @@ With nonce keys, `Inv` must survive the writes of keyed-nonce slots, since an ap
 
 No frame of the transaction may output a code that collides with `code`.
 
+From Hegotá, no indicator of EIP-7851 may collide with `code`.
+
 From Cancun the account is never deleted at the end, since the transaction must not have created it.
 -/
 theorem processFrameTransaction_goodAt (hyp : CodeHyp code)
+    (indicators : .hegota ≤ fork → IndicatorsApartFrom code)
     (frames : FramesKeepCode address code fork FrameGasMeter Inv) (hfork : .dencun ≤ fork)
     {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
     {fees : FrameFees} {baseFee blobBaseFee : Nat} {state : TransactionState}
@@ -428,7 +441,7 @@ theorem processFrameTransaction_goodAt (hyp : CodeHyp code)
   unfold processFrameTransaction at h
   obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
   -- The loop starts with no batch and no prefix end.
-  have grun := runFrames_goodAt (parent := state.parent) hyp frames safe _ _ _ run apart
+  have grun := runFrames_goodAt (parent := state.parent) hyp indicators frames safe _ _ _ run apart
     ⟨⟨good, rfl, fresh⟩, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩ hrun
   -- The frames mark only accounts that the transaction created, which the account is not.
   have created := (markSteps_created hfork).runFrames hfork _ _ _ run hrun

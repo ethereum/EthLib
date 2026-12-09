@@ -49,7 +49,7 @@ theorem stepRules_toDeleteLe : StepRules fork (ToDeleteLe (fork := fork) (Meter 
     · exact Std.ExtTreeSet.mem_insert.mpr (.inr hx)
     · exact hx
   incrementNonce _ _ _ _ _ hx := hx
-  selfDelegate _ evm delegate _ _ _ := by
+  selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
     exact fun _ hx => hx
