@@ -231,10 +231,7 @@ SERVED: Final = sorted(
 
 @pytest.fixture(scope="module")
 def answers() -> dict[str, dict[str, Any]]:
-    """The response of the view to each request that the tests know before they run, by its text.
-
-    These are the requests of the served fixtures and of the parametrized tests that read it.
-    """
+    """The response of the view to each served or parametrized request, by its text."""
     # Each call of `serve` replays the whole chain, so one call answers them all.
     return answers_of([*fixture_requests(SERVED), *_parametrized_requests()])
 
