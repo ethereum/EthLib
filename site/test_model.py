@@ -98,7 +98,15 @@ class SkipDoc(unittest.TestCase):
         self.assertEqual(model.skip_doc("  def x := 1", 0), 2)
 
 
-def decl(name: str, kind: str, module: str, *, private: bool = False) -> dict[str, Any]:
+def decl(
+    name: str,
+    kind: str,
+    module: str,
+    consts: tuple[str, ...] = (),
+    conclusion: int = 0,
+    *,
+    private: bool = False,
+) -> dict[str, Any]:
     """A declaration as the extractor writes it."""
     return {
         "name": name,
@@ -107,13 +115,15 @@ def decl(name: str, kind: str, module: str, *, private: bool = False) -> dict[st
         "private": private,
         "doc": None,
         "axioms": [],
+        "typeConsts": list(consts),
+        "conclusion": conclusion,
     }
 
 
-def library(*decls: dict[str, Any], modules: tuple[str, ...] = ()) -> model.Library:
+def library(*decls: dict[str, Any], characterizes: dict[str, str] | None = None) -> model.Library:
     """A library of declarations whose modules have no source; placing them needs none."""
-    names = {d["module"] for d in decls} | set(modules)
-    return model.Library({d["name"]: d for d in decls}, {}, names, {})
+    names = {d["module"] for d in decls}
+    return model.Library({d["name"]: d for d in decls}, {}, names, characterizes or {})
 
 
 class Placement(unittest.TestCase):
@@ -152,6 +162,114 @@ class Placement(unittest.TestCase):
             decl("EthLib.x", "field", self.SPEC),
         )
         self.assertEqual(lib.page_of, {})
+
+
+class Under(unittest.TestCase):
+    SPEC = "EthLib.Base.Address"
+    PROOFS = "EthLib.Base.Proofs.Address"
+
+    def definitions(self) -> list[dict[str, Any]]:
+        """The definitions of the page: a type, a constant and two functions."""
+        return [
+            decl("EthLib.Base.Address", "type", self.SPEC),
+            decl("EthLib.Base.SIZE", "constant", self.SPEC),
+            decl("EthLib.Base.Address.toU256", "def", self.SPEC),
+            decl("EthLib.Base.toAddressMasked", "def", self.SPEC),
+        ]
+
+    def test_named_definition_first(self) -> None:
+        lib = library(
+            *self.definitions(),
+            decl(
+                "EthLib.Base.toAddressMasked_toU256",
+                "theorem",
+                self.PROOFS,
+                ("EthLib.Base.toAddressMasked", "EthLib.Base.Address.toU256"),
+                1,
+            ),
+        )
+        self.assertEqual(
+            lib.under["EthLib.Base.toAddressMasked_toU256"], "EthLib.Base.toAddressMasked"
+        )
+
+    def test_function_before_type_and_constant(self) -> None:
+        lib = library(
+            *self.definitions(),
+            decl(
+                "EthLib.Base.Address.toNat_lt",
+                "theorem",
+                self.PROOFS,
+                ("EthLib.Base.SIZE", "EthLib.Base.Address", "EthLib.Base.Address.toU256"),
+                2,
+            ),
+        )
+        self.assertEqual(lib.under["EthLib.Base.Address.toNat_lt"], "EthLib.Base.Address.toU256")
+
+    def test_conclusion_before_hypotheses(self) -> None:
+        lib = library(
+            *self.definitions(),
+            decl(
+                "EthLib.Base.t",
+                "theorem",
+                self.PROOFS,
+                ("EthLib.Base.toAddressMasked", "EthLib.Base.Address.toU256"),
+                1,
+            ),
+        )
+        self.assertEqual(lib.under["EthLib.Base.t"], "EthLib.Base.toAddressMasked")
+
+    def test_most_specific_function(self) -> None:
+        common = [
+            decl(f"EthLib.Base.c{i}", "theorem", self.PROOFS, ("EthLib.Base.Address.toU256",))
+            for i in range(3)
+        ]
+        lib = library(
+            *self.definitions(),
+            *common,
+            decl(
+                "EthLib.Base.t",
+                "theorem",
+                self.PROOFS,
+                ("EthLib.Base.Address.toU256", "EthLib.Base.toAddressMasked"),
+            ),
+        )
+        self.assertEqual(lib.under["EthLib.Base.t"], "EthLib.Base.toAddressMasked")
+
+    def test_main_contract_wins(self) -> None:
+        lib = library(
+            *self.definitions(),
+            decl(
+                "EthLib.Base.toAddressMasked_spec",
+                "theorem",
+                self.PROOFS,
+                ("EthLib.Base.toAddressMasked",),
+            ),
+            characterizes={"EthLib.Base.toAddressMasked_spec": "EthLib.Base.Address.toU256"},
+        )
+        self.assertEqual(
+            lib.under["EthLib.Base.toAddressMasked_spec"], "EthLib.Base.Address.toU256"
+        )
+
+    def test_definition_of_another_page_is_no_subject(self) -> None:
+        lib = library(
+            *self.definitions(),
+            decl(
+                "EthLib.Execution.coinbase_rule",
+                "theorem",
+                "EthLib.Execution.Proofs.Environment",
+                ("EthLib.Base.Address.toU256",),
+                1,
+            ),
+        )
+        self.assertNotIn("EthLib.Execution.coinbase_rule", lib.under)
+        self.assertEqual(
+            lib.page_of["EthLib.Execution.coinbase_rule"], "EthLib.Execution.Proofs.Environment"
+        )
+
+    def test_theorem_about_no_definition_stays_in_its_section(self) -> None:
+        lib = library(*self.definitions(), decl("EthLib.Base.t", "theorem", self.PROOFS))
+        self.assertNotIn("EthLib.Base.t", lib.under)
+        self.assertEqual(lib.page_of["EthLib.Base.t"], self.SPEC)
 
 
 class Changes(unittest.TestCase):

@@ -94,13 +94,21 @@ def isTooling (name : Name) (ci : ConstantInfo) : Bool :=
 def declJson (env : Environment) (mod : Name) (name : Name) : IO (Option Json) := do
   let some ci := env.find? name | return none
   if isTooling name ci then return none
+  -- The constants of EthLib in the statement say which definitions a theorem is about.
+
+  -- Those of its conclusion come first.
+  let ethlib := (`EthLib).isPrefixOf
+  let conclusion := ci.type.getForallBody.getUsedConstants.filter ethlib
+  let others := (ci.type.getUsedConstants.filter ethlib).filter (!conclusion.contains ·)
   return some <| Json.mkObj [
     ("name", toString name),
     ("module", toString mod),
     ("kind", ← kindOf env name ci),
     ("private", isPrivateName name),
     ("doc", ← docJson env name),
-    ("axioms", Json.arr ((← axiomsOf env name).map (Json.str ∘ toString)))]
+    ("axioms", Json.arr ((← axiomsOf env name).map (Json.str ∘ toString))),
+    ("typeConsts", Json.arr ((conclusion ++ others).map (Json.str ∘ toString))),
+    ("conclusion", conclusion.size)]
 
 /-- What a hover on a referenced constant shows. -/
 def symbolJson (env : Environment) (name : Name) : IO (Option Json) := do
