@@ -19,7 +19,10 @@ The drift at the PQ state is assumed at most a number, so the bound is fixed at 
 
 The guard at the PQ state is not assumed.
 
-Where it fails, that drift is the unslashed active stake there, which also bounds the stake at `x`.
+Where it fails, that drift is the unslashed active stake there.
+
+That stake bounds the stake at `x`, up to the drift before the upgrade, its exits and the
+indices that the tail slashes.
 -/
 
 @[expose] public section
@@ -300,15 +303,15 @@ private theorem Run.split_enterPq {x y : ForkedBeaconState preset} (run : Run co
   | block => exact absurd held missing
 
 open Classical in
-/-- A quorum call of a tail from `x` before PQ drifts within a bound fixed in advance.
+/-- A quorum call of a tail from `x` before PQ is bounded in advance in one of two ways.
 
-The bound is three times the a priori drift at `x`, plus twice the unregistered stake at `x`.
+The sum is three times the a priori drift at `x`, twice the unregistered stake at `x`, and the
+bound assumed at the PQ state of the tail.
 
-It adds the bound assumed at the PQ state of the tail.
+Either the drift by index of the call is at most that sum.
 
-Otherwise the guard fails at that state.
-
-Then the unslashed active stake at `x` is at most that bound plus the indices that the tail slashes.
+Or the unslashed active stake at `x` is at most that sum plus the stake at `x` of the indices that
+the tail slashes.
 
 The call targets an epoch from `low` to `high`, and `x` is no later than the first slot of `low`.
 -/
@@ -438,7 +441,9 @@ Both read only a slot of the tail that enters PQ by epoch `j.epoch + 1`.
 
 The tail keeps the PQ registrations of the indices of `x` still unslashed and active then.
 
-At its PQ state, the a priori drift is at most `bound`; the guard there is not assumed.
+At its PQ state, the a priori drift is at most `bound`.
+
+The guard at that state is not assumed.
 
 Then the unslashed active stake at `x` is at most three times the stake of its accountable indices.
 
@@ -550,13 +555,8 @@ theorem accountable_safety_across_pq_crossing {g x a b : ForkedBeaconState prese
       rcases driftOne with driftOne | driftOne <;> rcases driftTwo with driftTwo | driftTwo <;>
         omega
     · -- The a priori drift is then the whole unslashed active stake at `x`.
-      have uniqueX := shared.pubkeysDistinct_of_keys genesis
-        (Run.not_legacyKeyCollision_prefix _ _ keysA)
-      have total := stake_eq_driftWith_of_not_guard (config := config)
-        (reachesGloas config x j.epoch.toNat) x j.epoch.toNat guard
-      rw [unslashedKeys_eq_image uniqueX, stake_image_keyAt uniqueX _ fun i member =>
-        lt_size_of_mem_recentIndices (unslashedIndices_subset_recentIndices _ member)] at total
-      unfold forkDrift
+      have total := forkDrift_eq_stake_of_not_guard shared genesis
+        (Run.not_legacyKeyCollision_prefix _ _ keysA) guard
       omega
   · exact .inr hashes
 
