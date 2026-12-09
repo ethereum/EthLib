@@ -475,8 +475,9 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     exact aggregated data attestation (datasIncludable data listed) built
   have proven := List.mapM_eq_ok_iff_forall₂.mp proofsOk
   obtain ⟨proof, proofOk⟩ := merged datas proofs datasIncludable datasOrdered countedPq proven
-  obtain ⟨engine, block, honestBlock, carried, proofEq, executes, deposited, registryRoom,
-    pendingRoom, -, bodySized, withdraws, afterSized⟩ := conditions.complete attestations
+  obtain ⟨engine, block, honestBlock, noParentRequests, carried, proofEq, executes, deposited,
+    registryRoom, pendingRoom, -, bodySized, withdraws, afterSized⟩ :=
+      conditions.complete attestations
       (by rw [attestationsLength]; exact lengthFits) (fun _ => proof)
   have proposerIs : block.proposerIndex = proposer :=
     Except.ok.inj (honestBlock.proposer.symm.trans proposed)
@@ -493,7 +494,8 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     fun epoch => toNat_getCommitteeCountPerSlot_le valid state epoch (most ▸ committeesPositive)
   obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock_honestSlotAggregate
     (datas := datas) (sized := bodySized) (withdraws := withdraws)
-    (gloasRoots := fun _ => gloasRoots) (paymentRoom := conditions.paymentRoom)
+    (noParentRequests := noParentRequests) (gloasRoots := fun _ => gloasRoots)
+    (paymentRoom := conditions.paymentRoom)
     (counted := fun _ before => absurd before notBefore)
     (bounded := fun _ data listed committees listedOk => by
       obtain ⟨slot, includable, -, rfl⟩ := (datasMem data).mp listed

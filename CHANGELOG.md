@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from PQ an honest block passes after a parent payload that may carry execution requests (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  `processBlock_honestBlock_of_pq_le` (`Consensus/Proofs/HonestBlock.lean`, new) runs the block of honest attestations from PQ, with the parent payload and the withdrawals as assumptions, and flags each honest member of each committee.
+  `stateBeforeOperations_honestBlock_of_pq_le` (`Consensus/Proofs/HonestBlockInput.lean`, new) runs the steps before the operations after such a payload, and keeps what the attestations read of the state after it.
+  `Consensus/Proofs/Transition/ParentRequests.lean` (new): `processParentExecutionPayload_withinBudget` carries the budget across a full parent payload, raised by `blockDepositAmount`.
+  It also keeps the sizes of the flags and of the registry, and no pending payment gains weight.
+  The module also holds `SigningRecordsKept` and `signingRecordsKept_processParentExecutionPayload` (the slashed flag, the VRF root and the leanXMSS key of each validator stay), `exitChurnLimit_le_of_withinBudget` and `settleParentPayment_weight_le`, which was private in `HonestBlockInput.lean`.
+  `stepKeeps_processParentExecutionPayload` (`Consensus/Proofs/Transition/ActiveKept.lean`) gives the activity across the payload.
+  `honestAttestation_eq_of_committees` and `getBlockStatements_eq_of_xmssPubkeys` (`Consensus/Proofs/HonestBlock.lean`) compare two states by their committees, shuffles and leanXMSS keys, not by their registries.
 - In Lean on the PQ branch, leanVM's Keccak-f[1600] and Keccak-256, over which leanXMSS and leanSPHINCS verify as deployed, are those of EthLib.
   `Cryptography/Proofs/Hash/Keccak/LeanVM.lean` (new): `State.ofLeanVM` and `State.toLeanVM` match leanVM's 25 lanes with the lanes of `State` (`State.equivLeanVM`).
   `State.ofLeanVM_keccakF1600` and `keccakF1600_eq_toLeanVM` give leanVM's permutation as `keccakF`; `State.ofLeanVM_round` matches each round.
@@ -2743,6 +2751,13 @@ Not yet released.
   Most of these proofs take the result to be the state after the block step, which the new step changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, `HonestBlock.parentRequests` (`Consensus/Proofs/HonestBlockInput.lean`) holds from Gloas to Heze, and from PQ on an empty parent only, where it held from Gloas (part of [#5627](https://github.com/ethereum/EthLib/issues/5627)).
+  From PQ the full parent payload of an honest block may carry execution requests.
+  `stateBeforeOperations_honestBlock`, `stateBeforeOperations_honestBlock_deposits`, `processBlock_honestBlock` and `processBlock_honestBlock_honestSlotAggregate` take `noParentRequests`: from PQ the parent payload carries no request.
+  Callers before PQ pass it by the fork, and callers from PQ pass the field they held.
+  `ProposalConditions.complete` (`Consensus/Proofs/LivenessBlock.lean`) gives the same fact with the honest block, so the liveness theorems keep their statements.
+  A caller that builds `complete` or takes it apart handles one more component, right after the honest block.
 
 - In Lean and Python on the PQ branch, from PQ a node subscribes to `SUBNETS_PER_NODE_PQ` attestation subnets, as consensus-specs `pq` at [780d3d1f](https://github.com/ethereum/consensus-specs/blob/780d3d1f6f2d70e54adf277ae124a53b95011bc2/specs/_features/pq/p2p-interface.md#modified-compute_subscribed_subnets) specifies (part of [#5755](https://github.com/ethereum/EthLib/issues/5755)).
   `Config.SUBNETS_PER_NODE_PQ` (new) is 1 on mainnet and minimal, and the spec map of the Beacon API writes it.

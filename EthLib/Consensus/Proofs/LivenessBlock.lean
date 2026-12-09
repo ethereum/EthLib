@@ -165,12 +165,16 @@ structure ProposalConditions (config : Config) (checks : SignatureChecks)
 
   - Every count of its body fits in 256 bits, since the body is a progressive container.
   - The withdrawals pass after its parent payload and its header; only a full parent can fail them.
-  - Every count of the state after it fits in 256 bits, an assumption, so that it has a root. -/
+  - Every count of the state after it fits in 256 bits, an assumption, so that it has a root.
+
+  From PQ the block also carries no request of the parent payload, as before PQ. -/
   complete : ∀ attestations : List (Attestation preset fork),
     attestations.length ≤ (parameters preset fork).MAX_ATTESTATIONS.toNat →
     ∀ proof : Since .pq fork (AttestationProof preset),
     ∃ (engine : ExecutionEngine preset fork) (block : BeaconBlock preset fork),
       HonestBlock config state (key proposer) (vrfSeed proposer) block ∧
+      (∀ gloas : .glamsterdam ≤ fork, .pq ≤ fork →
+        (block.body.parentExecutionRequests gloas).isEmpty gloas = true) ∧
       block.body.attestations.data.toList = attestations ∧
       (∀ pq : .pq ≤ fork, block.body.proof pq = proof pq) ∧
       (fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
@@ -607,8 +611,9 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       have capacity := conditions.capacity
       rw [ite_eq_left electra, Nat.mul_one] at capacity
       exact datasLength.trans capacity
-    obtain ⟨engine, block, honestBlock, carried, -, executes, proven, registryRoom, pendingRoom,
-      -, bodySized, withdraws, afterSized⟩ := conditions.complete attestations
+    obtain ⟨engine, block, honestBlock, noParentRequests, carried, -, executes, proven,
+      registryRoom, pendingRoom, -, bodySized, withdraws, afterSized⟩ :=
+        conditions.complete attestations
         (by rw [attestationsLength]; exact lengthFits) (Since.absent beforePq)
     have proposerIs := proposerEq block honestBlock
     have honestBlock' : HonestBlock config state (key block.proposerIndex)
@@ -623,7 +628,8 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       have := lengthFits
       simpa only [parameters, ge_iff_le, electra, notPq, ↓reduceIte] using this
     obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock_honestSlotAggregate
-      (datas := datas) (sized := bodySized) (withdraws := withdraws) (gloasRoots := gloasRoots)
+      (datas := datas) (sized := bodySized) (withdraws := withdraws)
+      (noParentRequests := noParentRequests) (gloasRoots := gloasRoots)
       (paymentRoom := conditions.paymentRoom) (counted := fun _ _ => counted)
       (bounded := fun _ data listed committees listedOk => by
         obtain ⟨slot, member, -, rfl⟩ := (datasMem data).mp listed
@@ -792,8 +798,8 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       exact conditions.committeeSizes slot committeeIndex members sameEpoch below committeeOk
     have made := List.mapM_eq_ok_iff_forall₂.mp attestationsOk
     have attestationsLength : attestations.length = votes.length := mapM_ok_length attestationsOk
-    obtain ⟨engine, block, honestBlock, carried, -, executes, proven, registryRoom, pendingRoom,
-      depositRoom, -⟩ := conditions.complete attestations
+    obtain ⟨engine, block, honestBlock, noParentRequests, carried, -, executes, proven,
+      registryRoom, pendingRoom, depositRoom, -⟩ := conditions.complete attestations
         (by rw [attestationsLength]; exact lengthFits) (Since.absent beforePq)
     have proposerIs := proposerEq block honestBlock
     have honestBlock' : HonestBlock config state (key block.proposerIndex)
@@ -804,6 +810,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     have scaledLe := Nat.mul_le_mul_right
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) lengthFits
     obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock (votes := votes)
+      (noParentRequests := noParentRequests)
       (sized := fun gloas => absurd gloas beforeGloas)
       (withdraws := fun gloas => absurd gloas beforeGloas)
       (gloasRoots := fun gloas => absurd gloas beforeGloas)
