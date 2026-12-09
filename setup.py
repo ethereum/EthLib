@@ -186,12 +186,17 @@ class LakeThenBuild(build_ext):
         # Build the exports, their specification imports and their conversion proofs.
         # CI jobs that download pre-built spec and export artifacts set `ETHLIB_SKIP_LAKE=1`.
         if _should_run_lake():
+            # Lake clones the packages, whose imports the list of Mathlib modules follows.
+            subprocess.check_call(["lake", "env", "true"], cwd=str(REPO_ROOT))
             # The export that imports leanVM needs the Mathlib modules that leanVM reaches.
             listed = subprocess.check_output(
-                [sys.executable, "scripts/mathlib_cache.py", "modules", f"{LEANVM_SOURCE}"],
+                [sys.executable, "scripts/mathlib_cache.py", "modules", LEANVM_SOURCE],
                 cwd=str(REPO_ROOT),
                 text=True,
             ).split()
+            # With no module, the cache tool would fetch the whole of Mathlib.
+            if not listed:
+                raise RuntimeError("scripts/mathlib_cache.py listed no Mathlib module")
             subprocess.check_call(["lake", "exe", "cache", "get", *listed], cwd=str(REPO_ROOT))
             subprocess.check_call(
                 ["lake", "build", "Exports", "LeanSphincsExports"], cwd=str(REPO_ROOT)

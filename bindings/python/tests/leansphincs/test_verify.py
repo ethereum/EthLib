@@ -108,9 +108,32 @@ def test_a_flipped_bit_of_a_valid_signature_fails(index: int) -> None:
         assert not leansphincs.verify(public_key, message, flip(signature, index))
 
 
+# Inputs of wrong lengths beyond the pinned cases: longer, empty, and several fields wrong at once.
+# The first wrong field, in the order key, message, signature, names the rejection.
+WRONG_LENGTHS = [
+    pytest.param(b"\0" * 33, b"\0" * 32, b"\0" * SIGNATURE_LEN, id="long_public_key"),
+    pytest.param(b"", b"\0" * 32, b"\0" * SIGNATURE_LEN, id="empty_public_key"),
+    pytest.param(b"\0" * 32, b"\0" * 33, b"\0" * SIGNATURE_LEN, id="long_message"),
+    pytest.param(b"\0" * 32, b"", b"\0" * SIGNATURE_LEN, id="empty_message"),
+    pytest.param(b"\0" * 32, b"\0" * 32, b"", id="empty_signature"),
+    pytest.param(b"", b"", b"", id="all_empty"),
+    pytest.param(b"\0" * 32, b"", b"", id="message_and_signature"),
+]
+
+
+@pytest.mark.parametrize(("public_key", "message", "signature"), WRONG_LENGTHS)
+def test_rejects_wrong_lengths(public_key: bytes, message: bytes, signature: bytes) -> None:
+    with raises(BindingError, rejection(public_key, message, signature)):
+        leansphincs.verify(public_key, message, signature)
+
+
 def test_rejects_non_bytes() -> None:
-    # The binding takes only `bytes`.
+    # The binding takes only `bytes`, and names the argument.
     public_key, message, signature = VALID[0]
-    with raises(TypeError, "signature must be bytes"):
+    with raises(TypeError, "public_key must be bytes"):
         # A wrong type on purpose: the test asserts the runtime rejection.
+        leansphincs.verify(bytearray(public_key), message, signature)  # ty: ignore[invalid-argument-type]
+    with raises(TypeError, "message must be bytes"):
+        leansphincs.verify(public_key, bytearray(message), signature)  # ty: ignore[invalid-argument-type]
+    with raises(TypeError, "signature must be bytes"):
         leansphincs.verify(public_key, message, bytearray(signature))  # ty: ignore[invalid-argument-type]

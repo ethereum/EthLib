@@ -5,7 +5,6 @@ import json
 import re
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 from check_layers import imports
@@ -37,6 +36,9 @@ BUILT = re.compile(r"\] Built ([^\s:]+)")
 HEADER_WORD = re.compile(r"(module|prelude|public|meta|import|all)\b")
 MODULE_NAME = re.compile(r"(?:«[^»]*»|[^\s«/-])+")
 
+# A `srcDir` line of a `lakefile.toml`, such as `srcDir = ".."`.
+SRC_DIR = re.compile(r'^srcDir\s*=\s*"([^"]*)"', re.MULTILINE)
+
 
 def manifest_entries(directory: Path) -> list[dict[str, str]]:
     """The packages that the Lake manifest in a directory pins, each a JSON object."""
@@ -59,25 +61,40 @@ def cached_packages(root: Path) -> set[str]:
     return {MATHLIB, *manifest_packages(root / PACKAGES / MATHLIB)}
 
 
+def package_dir(root: Path, entry: dict[str, str]) -> Path:
+    """
+    The directory of a package of the manifest, which holds its Lake configuration.
+
+    A package from git sits in its clone, under the subdirectory that the manifest names.
+    A package from a path sits at that path.
+    """
+    if entry.get("type") == "path":
+        return (root / entry["dir"]).resolve()
+    return root / PACKAGES / package_name(entry) / (entry.get("subDir") or "")
+
+
 def source_dirs(root: Path, entry: dict[str, str]) -> list[Path]:
     """
     The directories that hold the modules of a package of the manifest.
 
-    A package from git sits in its clone, under the subdirectory that the manifest names.
-    A package from a path sits at that path.
-    A library of a `lakefile.toml` may keep its modules in a source directory of its own.
+    Each library of a `lakefile.toml` may keep its modules in a source directory of its own.
+    Lines are read one by one: `tomllib` needs Python 3.11, and `setup.py` runs this on 3.10.
     """
-    if entry.get("type") == "path":
-        base = root / entry["dir"]
-    else:
-        base = root / PACKAGES / package_name(entry) / (entry.get("subDir") or "")
+    base = package_dir(root, entry)
     config = base / "lakefile.toml"
-    if config.is_file():
-        libraries = tomllib.loads(config.read_text(encoding="utf-8")).get("lean_lib", [])
-        listed = {library["srcDir"] for library in libraries if "srcDir" in library}
-        if listed:
-            return [(base / directory).resolve() for directory in sorted(listed)]
-    return [base]
+    if not config.is_file():
+        return [base]
+    # The source directory of each `[[lean_lib]]` table, `.` when the table sets none.
+    listed: list[str] = []
+    table = ""
+    for line in config.read_text(encoding="utf-8").splitlines():
+        if line.startswith("["):
+            table = line.strip()
+            if table == "[[lean_lib]]":
+                listed.append(".")
+        elif table == "[[lean_lib]]" and (match := SRC_DIR.match(line)):
+            listed[-1] = match.group(1)
+    return sorted({(base / directory).resolve() for directory in listed or ["."]})
 
 
 def module_roots(root: Path) -> dict[str, list[tuple[str, Path]]]:

@@ -198,6 +198,10 @@ jobs:
           listed=$(uv run --no-project --python 3.12 python scripts/mathlib_cache.py modules \
             EthLib/Execution/Exports/LeanSphincs.lean)
           mapfile -t modules <<< "$listed"
+          if [ -z "$listed" ]; then
+            echo "::error::scripts/mathlib_cache.py listed no module"
+            exit 1
+          fi
           lake exe cache get "${modules[@]}"
 
       # The dependency builds that the `proofs` jobs of `ci.yml` save, read only.

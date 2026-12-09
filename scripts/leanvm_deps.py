@@ -6,9 +6,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+from check_layers import LEANVM_EXPORT
+from mathlib_cache import manifest_entries, package_dir
+
 ROOT = Path(__file__).resolve().parent.parent
-# The one C export that imports leanVM, as `ARCHITECTURE.md` names it.
-LEANVM_EXPORT = "EthLib.Execution.Exports.LeanSphincs"
 # The archive that `setup.py` links, beside the static libraries of the exports.
 ARCHIVE = Path(".lake/build/lib/libEthLib_LeanSphincsDeps.a")
 # The packages of the Lean toolchain, whose code the shared runtime of Lean holds.
@@ -19,26 +20,27 @@ CHUNK = 500
 
 def build_dirs(root: Path) -> list[Path]:
     """The build directory of EthLib, then those of each package of its Lake manifest."""
-    manifest = json.loads((root / "lake-manifest.json").read_text(encoding="utf-8"))
-    packages = root / manifest.get("packagesDir", ".lake/packages")
-    dirs = [root / ".lake" / "build"]
-    for package in manifest["packages"]:
-        if package["type"] == "path":
-            base = root / package["dir"]
-        else:
-            base = packages / package["name"] / (package.get("subDir") or "")
-        dirs.append(base.resolve() / ".lake" / "build")
-    return dirs
+    return [root / ".lake" / "build"] + [
+        package_dir(root, entry) / ".lake" / "build" for entry in manifest_entries(root)
+    ]
+
+
+def direct_imports(ilean: Path, module: str) -> list[tuple[str, bool]]:
+    """Each import of a module, with whether it is a `meta import`, from its `.ilean` file."""
+    metadata = json.loads(ilean.read_text(encoding="utf-8"))
+    if metadata.get("version") != 5 or metadata.get("module") != module:
+        raise SystemExit(f"{ilean}: unsupported or mismatched Lean import metadata")
+    # Lean v4.36.0, Lean/Data/Lsp/Internal.lean, `ImportInfo.toJson`.
+    return [(imported, meta) for imported, _private, _all, meta in metadata["directImports"]]
 
 
 def outside_modules(root: Path) -> list[tuple[str, Path]]:
     """
     Each module of another package that the export reaches, with its build directory.
 
-    The walk reads the imports of each module from its `.ilean` file.
-    It follows the ordinary imports of EthLib, whose objects `setup.py` links on its own.
+    The walk follows the ordinary imports of EthLib, whose objects `setup.py` links on its own.
     It follows every import of another package, `meta import` included.
-    Some runtime initializers of those packages read values of a module that they meta-import.
+    A runtime initializer of such a package can read a value of a module that it meta-imports.
     The archive must then hold that module, though the linker takes it only if a kept part needs it.
     """
     dirs = build_dirs(root)
@@ -52,15 +54,11 @@ def outside_modules(root: Path) -> list[tuple[str, Path]]:
         relative = Path(*module.split(".")).with_suffix(".ilean")
         build = next((d for d in dirs if (d / "lib" / "lean" / relative).is_file()), None)
         if build is None:
-            raise SystemExit(
-                f"{module}: no build directory holds {relative}; build the export first"
-            )
+            raise SystemExit(f"{module}: no build directory holds {relative}; build the export")
         ethlib = module.split(".")[0] == "EthLib"
         if not ethlib:
             found[module] = build
-        metadata = json.loads((build / "lib" / "lean" / relative).read_text(encoding="utf-8"))
-        # Lean v4.36.0, Lean/Data/Lsp/Internal.lean, `ImportInfo.toJson`.
-        for imported, _private, _all, meta in metadata["directImports"]:
+        for imported, meta in direct_imports(build / "lib" / "lean" / relative, module):
             package = imported.split(".")[0]
             if package == "EthLib":
                 if ethlib and not meta:
@@ -97,12 +95,17 @@ def main() -> int:
     archive.parent.mkdir(parents=True, exist_ok=True)
     archive.unlink(missing_ok=True)
     # Many objects share a file name, so `q` appends each one where `r` would replace it.
+    # GNU `ar` reads `qS` and `qs` as `r`, so neither modifier is given.
     # A few hundred at a time keep the command line short on every platform.
     for start in range(0, len(objects), CHUNK):
         chunk = [str(path) for path in objects[start : start + CHUNK]]
         subprocess.run(["ar", "qc", str(archive), *chunk], check=True)
     # The linker reads the index of the symbols to pick the members that it needs.
     subprocess.run(["ranlib", str(archive)], check=True)
+    # A member that replaced another of the same name would leave its symbols out.
+    members = subprocess.run(["ar", "t", str(archive)], capture_output=True, text=True, check=True)
+    if len(members.stdout.splitlines()) != len(objects):
+        raise SystemExit(f"{ARCHIVE} holds fewer members than the {len(objects)} objects")
     print(f"{len(objects)} objects in {ARCHIVE}")
     return 0
 
