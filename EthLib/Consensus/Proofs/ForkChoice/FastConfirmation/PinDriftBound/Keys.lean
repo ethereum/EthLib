@@ -1847,7 +1847,7 @@ theorem blockStep_noConsolidations {f : Fork} {s t : BeaconState preset f}
 
 The pending deposits of an epoch are the only deposit events of the replay. -/
 private theorem epochReplay_quiet {f : Fork} {s : BeaconState preset f}
-    {post : BalanceReplay preset f} (early : f < .pq)
+    {post : BalanceReplay preset f}
     (ok : epochBalanceReplay (config := config) (checks := checks) s = .ok post) :
     Quiet post.2 := by
   refine (epochBalanceReplay_trace ok).transport
@@ -1875,8 +1875,8 @@ private theorem epochReplay_quiet {f : Fork} {s : BeaconState preset f}
       · exact held e old sourceEq
       · obtain rfl := List.mem_singleton.mp new
         intro i v found exited withdrawable
-        exact PinDrift.Internal.processPendingDeposits_exited_balance early depositedOk found
-          exited withdrawable
+        exact PinDrift.Internal.processPendingDeposits_exited_balance depositedOk found exited
+          withdrawable
     · cases step; exact held
   case pendingConsolidations =>
     split at step
@@ -1890,11 +1890,9 @@ private theorem epochReplay_quiet {f : Fork} {s : BeaconState preset f}
     · cases step; exact held
   all_goals simp [EpochStage.prefixStages] at member
 
-/-- The deposit events of a slot step leave the balance of an exiting key alone.
-
-The step ends before PQ. -/
+/-- The deposit events of a slot step leave the balance of an exiting key alone. -/
 private theorem slot_quiet {x y : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks x = .ok y) (beforePq : y.fork < .pq)
+    (ok : advanceSlotAcross config checks x = .ok y)
     {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events) :
     Quiet events := by
   obtain ⟨advanced, cached, crossings, -, -, -, crossingOk, split⟩ :=
@@ -1905,9 +1903,7 @@ private theorem slot_quiet {x y : ForkedBeaconState preset}
   · exact crossed
   · intro e member sourceEq
     rcases List.mem_append.mp member with old | new
-    · have xEarly : x.fork < .pq :=
-        Nat.lt_of_le_of_lt (Step.slot ok).chainStep.fork_le beforePq
-      exact epochReplay_quiet xEarly recordOk e old sourceEq
+    · exact epochReplay_quiet recordOk e old sourceEq
     · exact crossed e new sourceEq
 
 /-- A deposit event of a run raises no balance, or it is an epoch's deposit event of a slot step.
@@ -1972,7 +1968,7 @@ theorem run_located {x y : ForkedBeaconState preset} (tail : Run config checks x
             exact .inl (PinDrift.Internal.blockStep_unconditional inFork addedOk e new sourceEq)
           | slot ok =>
             exact .inr ⟨_, _, ok, added, .last pre _, addedOk, new,
-              slot_quiet ok beforePq addedOk e new sourceEq⟩
+              slot_quiet ok addedOk e new sourceEq⟩
       · rcases List.mem_append.mp member with old | new
         · exact liftSlot e (priorSlot e old sourceEq)
         · cases step with

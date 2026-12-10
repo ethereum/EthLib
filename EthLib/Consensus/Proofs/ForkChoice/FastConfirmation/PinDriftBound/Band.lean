@@ -921,33 +921,104 @@ namespace PinDrift.Internal
 
 /-! ## Credits to exiting keys -/
 
-/-- A pending deposit leaves a balance alone unless its key is first found at that position.
+/-- A pending deposit leaves a balance and a validator alone unless its key first finds them.
 
-The validators only grow at the end. -/
+A new validator goes at the end of the registry. -/
 private theorem applyPendingDeposit_frame {s s' : BeaconState preset fork}
-    {deposit : PendingDeposit}
-    (altair : .altair ≤ fork) (early : fork < .pq)
+    {deposit : PendingDeposit} (altair : .altair ≤ fork)
     (computed : applyPendingDeposit config checks s deposit = .ok s') {i : ℕ}
     (inside : i < s.validators.data.size)
-    (other : s.validators.data.findIdx? (·.pubkey == deposit.pubkey) ≠ some i) :
+    (other : s.validators.data.findIdx? (·.pubkey == depositRegistryKey fork deposit.pubkey) ≠
+      some i) :
     s'.balances.data[i]? = s.balances.data[i]? ∧
-      ∃ suffix : List Validator,
-        s'.validators.data.toList = s.validators.data.toList ++ suffix := by
-  cases hf : s.validators.data.findIdx? (·.pubkey == deposit.pubkey) with
-  | some j =>
-    have ne : i ≠ j := fun same => other (same ▸ hf)
-    exact ⟨(applyPendingDeposit_known_balances early hf computed).2 i ne, [], by
-      rw [(applyPendingDeposit_known_registry (by rwa [depositRegistryKey_of_lt_pq early])
-        computed).1, List.append_nil]⟩
+      s'.validators.data[i]? = s.validators.data[i]? := by
+  cases found : s.validators.data.findIdx? (·.pubkey == depositRegistryKey fork deposit.pubkey)
+    with
+  | some position =>
+    -- A top-up raises the balance at the position of the key only.
+    have ne : i ≠ position := fun same => other (same ▸ found)
+    exact ⟨applyPendingDeposit_known_others found computed i ne,
+      by rw [(applyPendingDeposit_known_registry found computed).1]⟩
   | none =>
-    refine ⟨DirectSafety.Apriori.Internal.applyPendingDeposit_absent_balances altair
-      (by rwa [depositRegistryKey_of_lt_pq early]) computed inside, ?_⟩
+    refine ⟨DirectSafety.Apriori.Internal.applyPendingDeposit_absent_balances altair found
+      computed inside, ?_⟩
     rcases applyPendingDeposit_cases computed with rfl | ⟨_, raised⟩ | ⟨_, added⟩
-    · exact ⟨[], by simp⟩
-    · exact ⟨[], by rw [increaseBalance_validators raised, List.append_nil]⟩
-    · exact ⟨[getValidatorFromDeposit preset fork deposit.pubkey deposit.withdrawalCredentials
-        deposit.amount (depositExtras config s deposit)],
-        by rw [addValidatorToRegistry_validators_eq_push added, Array.toList_push]⟩
+    · rfl
+    · rw [increaseBalance_validators raised]
+    · rw [addValidatorToRegistry_validators_eq_push added, Array.getElem?_push_lt inside,
+        Array.getElem?_eq_getElem inside]
+
+/-- A pass over pending deposits leaves a balance alone while its key exits and is not withdrawn.
+
+The pass postpones each deposit whose key first finds that validator. -/
+private theorem passPendingDeposits_exited_balance (altair : .altair ≤ fork) {i : ℕ}
+    {v : Validator} (exited : v.exitEpoch.toNat < 2 ^ 64 - 1) {nextEpoch : Epoch}
+    (held : nextEpoch.toNat ≤ v.withdrawableEpoch.toNat) {stop : PendingDeposit → Bool}
+    {available : Gwei} :
+    ∀ {deposits : List PendingDeposit} {s : BeaconState preset fork} {processed : Gwei}
+      {count : ℕ} {postponed : Array PendingDeposit} {pass},
+      passPendingDeposits config checks stop nextEpoch available s processed count postponed
+        deposits = .ok pass →
+      s.validators.data[i]? = some v →
+      pass.1.state.balances.data[i]? = s.balances.data[i]? ∧
+        pass.1.state.validators.data[i]? = some v
+  | [], _, _, _, _, _, computed, at_i => by
+    simp only [passPendingDeposits, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    exact ⟨rfl, at_i⟩
+  | deposit :: rest, s, processed, count, postponed, pass, computed, at_i => by
+    unfold passPendingDeposits at computed
+    split at computed
+    · simp only [pure, Except.pure, Except.ok.injEq] at computed
+      subst computed
+      exact ⟨rfl, at_i⟩
+    simp only [bind_ok_iff, pure, Except.pure] at computed
+    obtain ⟨⟨exits, withdrawn⟩, statusOk, computed⟩ := computed
+    dsimp only at computed
+    have inside : i < s.validators.data.size := (Array.getElem?_eq_some_iff.mp at_i).1
+    -- A deposit whose key first finds the position reads that it exits and is not withdrawn.
+    have target (hit : s.validators.data.findIdx?
+        (·.pubkey == depositRegistryKey fork deposit.pubkey) = some i) :
+        exits = true ∧ withdrawn = false := by
+      have status := depositTargetStatus_of_ok (liftAccessor_ok.mp statusOk)
+      simp only [Array.find?_eq_bind_findIdx?_getElem?, hit, Option.bind_some, at_i,
+        Prod.mk.injEq] at status
+      obtain ⟨rfl, rfl⟩ := status
+      exact ⟨decide_eq_true exited, decide_eq_false (by omega)⟩
+    -- A deposit applied there goes to another position, so it keeps this one.
+    have applied {t : BeaconState preset fork}
+        (step : applyPendingDeposit config checks s deposit = .ok t)
+        (cond : exits = false ∨ withdrawn = true) :
+        t.balances.data[i]? = s.balances.data[i]? ∧ t.validators.data[i]? = some v := by
+      obtain ⟨kept, same⟩ := applyPendingDeposit_frame altair step inside fun hit => by
+        obtain ⟨one, two⟩ := target hit
+        rcases cond with c | c <;> simp [one, two] at c
+      exact ⟨kept, same.trans at_i⟩
+    split at computed
+    · rename_i isWithdrawn
+      obtain ⟨t, step, next, recurse, ret⟩ := bind_ok_iff.mp computed |>.imp fun _ =>
+        And.imp_right bind_ok_iff.mp
+      obtain rfl := (Except.ok.inj ret)
+      obtain ⟨one, at_t⟩ := applied step (.inr isWithdrawn)
+      obtain ⟨two, final⟩ := passPendingDeposits_exited_balance altair exited held recurse at_t
+      exact ⟨two.trans one, final⟩
+    split at computed
+    · -- A deposit to a validator that exits and is not withdrawn waits.
+      obtain ⟨next, recurse, ret⟩ := bind_ok_iff.mp computed
+      obtain rfl := (Except.ok.inj ret)
+      have final := passPendingDeposits_exited_balance altair exited held recurse at_i
+      exact final
+    rename_i notExits
+    obtain ⟨total, -, rest⟩ := bind_ok_iff.mp computed
+    split at rest
+    · obtain rfl := (Except.ok.inj rest)
+      exact ⟨rfl, at_i⟩
+    obtain ⟨t, step, next, recurse, ret⟩ := bind_ok_iff.mp rest |>.imp fun _ =>
+      And.imp_right bind_ok_iff.mp
+    obtain rfl := (Except.ok.inj ret)
+    obtain ⟨one, at_t⟩ := applied step (.inl (by simpa using notExits))
+    obtain ⟨two, final⟩ := passPendingDeposits_exited_balance altair exited held recurse at_t
+    exact ⟨two.trans one, final⟩
 
 /-- From Electra, the pending deposits of an epoch leave a key's balance alone.
 
@@ -955,57 +1026,21 @@ This holds while the key exits and is not yet withdrawable.
 
 The deposit queue postpones deposits to such a key. -/
 theorem processPendingDeposits_exited_balance {state after : BeaconState preset fork}
-    {electra : .pectra ≤ fork} (early : fork < .pq)
+    {electra : .pectra ≤ fork}
     (computed : processPendingDeposits config checks state electra = .ok after)
     {i : ℕ} {v : Validator} (found : state.validators.data[i]? = some v)
     (exited : v.exitEpoch.toNat < 2 ^ 64 - 1)
     (held : (getCurrentEpoch state).toNat < v.withdrawableEpoch.toNat) :
     after.balances.data[i]? = state.balances.data[i]? := by
-  obtain ⟨read, rest, next, pending, carried, -, -, -, folded, rfl⟩ :=
-    processPendingDeposits_postponed_epochs early computed
-  have inside : i < state.validators.data.size := (Array.getElem?_eq_some_iff.mp found).1
-  have vAt : state.validators.data[i] = v := (Array.getElem?_eq_some_iff.mp found).2
-  let P : BeaconState preset fork → Prop := fun s =>
-    s.balances.data[i]? = state.balances.data[i]? ∧
-      ∃ suffix : List Validator, s.validators.data.toList = state.validators.data.toList ++ suffix
-  have final : P next := by
-    refine foldlM_ok_invariant_of_mem P (fun s d s' member ⟨bal, suffix, pre⟩ step => ?_)
-      ⟨rfl, [], by simp⟩ folded
-    have sizeV : state.validators.data.size ≤ s.validators.data.size := by
-      have := congrArg List.length pre
-      simp only [Array.length_toList, List.length_append] at this
-      omega
-    have get : ∀ j (hj : j < state.validators.data.size) (hs : j < s.validators.data.size),
-        s.validators.data[j] = state.validators.data[j] := by
-      intro j hj hs
-      have := congrArg (·[j]?) pre
-      rw [List.getElem?_append_left (by rw [Array.length_toList]; exact hj),
-        Array.getElem?_toList, Array.getElem?_toList, Array.getElem?_eq_getElem hs,
-        Array.getElem?_eq_getElem hj] at this
-      exact Option.some.inj this
-    -- The deposit does not go to position `i`: its key would find `v`, which is postponed.
-    have other : s.validators.data.findIdx? (·.pubkey == d.pubkey) ≠ some i := by
-      intro hit
-      obtain ⟨h, hitMatch, before⟩ := Array.findIdx?_eq_some_iff_getElem.mp hit
-      have atI : s.validators.data[i] = v := (get i inside h).trans vAt
-      have firstMatch : state.validators.data.find? (·.pubkey == d.pubkey) = some v := by
-        rw [← Array.find?_toList, List.find?_eq_some_iff_getElem]
-        refine ⟨atI ▸ hitMatch, i, by rw [Array.length_toList]; exact inside,
-          by simp [vAt], fun j hj => ?_⟩
-        have hjs : j < state.validators.data.size := by omega
-        have := before j hj
-        rw [get j hjs (by omega)] at this
-        simpa using this
-      have kept := (List.mem_filter.mp member).2
-      rw [firstMatch] at kept
-      simp only [Option.any_some, Bool.not_eq_true', Bool.and_eq_false_iff,
-        decide_eq_false_iff_not] at kept
-      omega
-    obtain ⟨bal', suffix', pre2⟩ := applyPendingDeposit_frame
-      (Nat.le_trans (show Fork.altair ≤ Fork.pectra by decide) electra) early step
-      (Nat.lt_of_lt_of_le inside sizeV) other
-    exact ⟨bal'.trans bal, suffix ++ suffix', by rw [pre2, pre, List.append_assoc]⟩
-  exact final.1
+  obtain ⟨nextEpoch, churn, available, finalizedSlot, pass, nextOk, churnOk, availableOk,
+    finalizedOk, passed, -, balances, -, -⟩ :=
+    processPendingDeposits_pass computed
+  -- The pass reads the epoch after the current one.
+  have next := (addChecked_ok_iff.mp (mapError_ok_iff.mp nextOk)).2
+  have one : (1 : UInt64).toNat = 1 := rfl
+  rw [balances]
+  exact (passPendingDeposits_exited_balance (Nat.le_trans (by decide) electra) exited
+    (by omega) passed found).1
 
 end PinDrift.Internal
 
