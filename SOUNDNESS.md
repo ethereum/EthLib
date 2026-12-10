@@ -5864,7 +5864,25 @@ Both theorems compare two messages that the run signs.
 A signed message is compared with a vote or block of the starting or an imported file only through its record.
 A record holds a slot or epochs and maybe a signing root, not the message.
 The theorems on the record below cover that comparison.
-No theorem shows that the signer implements the check of `MaySign` (`Consensus/Proofs/ForkChoice/HonestDuties.lean`).
+`notSlashable_or_collision_of_attestationSignerCovers` extends the vote theorem to a vote that a run accounts for.
+The run signs that vote, or its starting file records the vote's epochs with the vote's signing root or with no root.
+It also accounts for a vote whose source is at most, and whose target is before, those of each vote of the key in the starting file, when it holds one.
+Such a vote and a vote that the run signs are not slashable together, or the search returns a SHA-256 collision on their signing data.
+The check counts a record without a signing root as a different vote from every new vote.
+This follows the null root of the EIP's advice for complete databases.
+So the run's check excludes both kinds of slashing with it, and no collision is needed.
+For a vote older than the whole starting file, `isSlashableAttestationData_eq_false_of_importAndSignAttestations` gives the same with no collision.
+`maySign_notSlashable_or_collision_of_importAndSignAttestations` (`Consensus/Proofs/ForkChoice/HonestSigner.lean`) applies this to the last clause of `MaySign` (`Consensus/Proofs/ForkChoice/HonestDuties.lean`).
+Let the run account for each vote of the validator in its view.
+Let the root that the caller supplies for each vote be its signing root in a domain that depends only on the vote.
+Then the clause holds for a vote that the run signs.
+Otherwise the search returns a SHA-256 collision on the signing data of that vote and of one vote in the view.
+No theorem relates the signer to the other clauses of `MaySign`: the committee, the deadline, the store clauses and honest vote data.
+The premise is an assumption: no theorem shows that a node's view holds only votes that its signer accounts for.
+It fails on real inputs in at least two ways.
+A starting file that `toMinimal` writes, the minimal strategy as EthLib takes it, records one root-less vote with the largest source and the largest target of the key.
+Those may come from two different votes, so a vote of the view with the largest target and a smaller source is not covered.
+A vote recorded only in a file that the run imports partway through is not covered.
 
 When the node hash is a random oracle, `prEvent_signingRoot_le_two_pow` (`Consensus/Proofs/SigningRandomOracle.lean`) bounds the chance of finding two different messages of one type with one signing root whose counts fit their words, with the signing roots computed by the oracle.
 The collision theorems above compute the signing roots with SHA-256, while this bound computes them with the oracle, so no theorem composes the signer theorems with this bound.
