@@ -491,14 +491,15 @@ def set (v : RootedVector α length) (index : Nat) (a : α)
 
 /-- The leaves of the tree, read from its first level. -/
 def leaves (v : RootedVector α length) : Array Bytes :=
-  -- The levels always start with the leaves, so the fallback is never taken.
-  v.levels.get.headD (sequenceLeaves v.elements.toArray)
+  v.levels.get.head (by
+    rw [v.built]
+    cases depthFor (leafCapacity α length) <;> simp [buildLevels])
 
 /-- The first level of the tree holds the leaves of the elements. -/
 theorem leaves_eq (v : RootedVector α length) :
     v.leaves = sequenceLeaves v.elements.toArray := by
   unfold leaves
-  rw [v.built]
+  rw [List.head_eq_iff_head?_eq_some, v.built]
   cases depthFor (leafCapacity α length) <;> rfl
 
 /-- The elements after the first `count`, then the fresh elements, so that the length stays. -/
