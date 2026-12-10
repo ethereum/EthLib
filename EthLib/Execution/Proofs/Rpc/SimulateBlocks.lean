@@ -942,7 +942,7 @@ private theorem applyTransaction_simulated_gas {fork : Fork} {env : Evm.BlockEnv
     after.gas.execution ≤ env.gasLimit ∧ after.gas.state ≤ env.gasLimit := by
   obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
   have hIncluded := txRun.includedOk
-  -- The simulation gives the sender, and lifts only the cap on gas, which the gas limit meets.
+  -- The simulation gives the sender, and lifts only the cap on gas, which the transaction meets.
   rw [hs, hl, checkInclusion_totalGasCap hGas] at hIncluded
   have hRun := txRun.outOk
   -- The simulation lifts only the cap on gas, and keeps each precompile.
