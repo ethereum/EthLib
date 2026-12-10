@@ -91,11 +91,12 @@ theorem stateFork_mem_forkSchedule_of_resolveStateId {checks : SignatureChecks}
         .ok genesis)
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨genesisFork, genesis⟩
       ⟨fork, anchorState⟩)
-    {stateId : StateId} {root : Root} {state : BeaconState preset fork}
+    {stateId : StateId} {root : Root} {state : ForkedBeaconState preset}
     (resolved : resolveStateId config fork store stateId = some (root, state)) :
-    stateFork state ∈ forkSchedule config :=
-  stateFork_mem_forkSchedule_of_reachable reachable initialized steps
-    (blockStates_of_resolveStateId resolved)
+    stateFork state.state ∈ forkSchedule config := by
+  have stored := blockStates_of_resolveStateId resolved
+  obtain ⟨value, rfl⟩ := reachable.blockState_of_fork stored
+  exact stateFork_mem_forkSchedule_of_reachable reachable initialized steps stored
 
 end BeaconApi
 

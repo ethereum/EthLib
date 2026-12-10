@@ -549,14 +549,14 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
     (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
-    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
     (maximumOk :
       ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
@@ -564,7 +564,8 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
     (supportOk : ((e.world n).state u).scoreFromTally fork
       (((e.world n).state u).tallyVotes fork source)
       ⟨root, .pending⟩ = .ok support)
-    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config head source root =
+    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config fork
+        head source root =
       .ok discount)
     (adversaryOk : ((e.world n).state u).getAdversarialWeight config head source root =
       .ok adversary)
@@ -735,23 +736,25 @@ public theorem Execution.honestHeadsCover_of_viableAt [DecidablePred (· ∈ J)]
         have := UInt64.lt_iff_toNat_lt.mp (UInt64.lt_of_lt_of_le rootEarly slotLe)
         simp only [ForkedBeaconBlock.slot_mk] at strict
         exact ⟨current, justifiedBlock, currentOk, justifiedFound, by omega⟩
-      obtain ⟨state, stateOk⟩ := Store.checkpointState_justified_of_getHead tree
+      obtain ⟨justifiedForked, stateOk⟩ := Store.checkpointState_justified_of_getHead tree
         receiverHeadOk viable notJustified justifiedEarly
       -- The receiver's head holds its state, so each window before the current slot reads.
       obtain ⟨headBlock, headFound, -⟩ := Store.slot_le_of_isAncestor justifiedFound
         (Store.isAncestor_getHead receiverHeadOk)
       have receiverReached := e.reachable
         (fun a ha => (start a ha) ▸ Store.ReachableAt.anchor anchored) k w receiver
+      obtain ⟨state, rfl⟩ :=
+        receiverReached.checkpointState_of_fork (Store.checkpointState_ok_iff.mp stateOk)
       obtain ⟨_, atFork⟩ := receiverReached.block_of_fork headFound
       obtain ⟨headState, headStateFound, -, -⟩ :=
         receiverReached.blockStatesFromParents (atFork ▸ headFound)
       have windowsOk : ∀ current high, ((e.world k).state w).getCurrentSlot config = .ok current →
           high < current → ∃ participants,
-            ((e.world k).state w).getCommitteesBetweenSlots config fork receiverHead.root
+            ((e.world k).state w).getCommitteesBetweenSlots config receiverHead.root
               first high =
               .ok participants :=
         fun _ _ currentOk before => Store.getCommitteesBetweenSlots_exists fit
-          (Store.blockState_ok_iff.mpr headStateFound)
+          headStateFound
           ((registries w receiver k highK).1 _ headState headStateFound) currentOk before
       -- The ceiling and the parameter bound give the receiver's proposer score.
       obtain ⟨score, scoreOk⟩ := computeProposerScore_exists scoreFits positive
@@ -888,14 +891,14 @@ public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (�
     (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
-    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
     (maximumOk :
       ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
@@ -903,7 +906,8 @@ public theorem Execution.honestHeadsCover_of_historical_anchor [DecidablePred (�
     (supportOk : ((e.world n).state u).scoreFromTally fork
       (((e.world n).state u).tallyVotes fork source)
       ⟨root, .pending⟩ = .ok support)
-    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config head source root =
+    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config fork
+        head source root =
       .ok discount)
     (adversaryOk : ((e.world n).state u).getAdversarialWeight config head source root =
       .ok adversary)
@@ -1045,14 +1049,14 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
     (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
-    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
     (maximumOk :
       ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
@@ -1060,7 +1064,8 @@ public theorem Execution.honestHeadsCover_of_signed_justification [DecidablePred
     (supportOk : ((e.world n).state u).scoreFromTally fork
       (((e.world n).state u).tallyVotes fork source)
       ⟨root, .pending⟩ = .ok support)
-    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config head source root =
+    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config fork
+        head source root =
       .ok discount)
     (adversaryOk : ((e.world n).state u).getAdversarialWeight config head source root =
       .ok adversary)
@@ -1215,14 +1220,14 @@ public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· 
     (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
-    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
     (maximumOk :
       ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
@@ -1230,7 +1235,8 @@ public theorem Execution.honestHeadsCover_of_byzantine_bound [DecidablePred (· 
     (supportOk : ((e.world n).state u).scoreFromTally fork
       (((e.world n).state u).tallyVotes fork source)
       ⟨root, .pending⟩ = .ok support)
-    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config head source root =
+    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config fork
+        head source root =
       .ok discount)
     (adversaryOk : ((e.world n).state u).getAdversarialWeight config head source root =
       .ok adversary)
@@ -1364,7 +1370,7 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     (supportOk : ((e.world n).state u).scoreFromTally fork
       (((e.world n).state u).tallyVotes fork source)
       ⟨root, .pending⟩ = .ok support)
-    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config head.root source
+    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config fork head.root source
       root = .ok discount)
     (adversaryOk : ((e.world n).state u).getAdversarialWeight config head.root source root =
       .ok adversary)
@@ -1547,14 +1553,14 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
     (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
-    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
     (maximumOk :
       ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
@@ -1562,7 +1568,8 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
     (supportOk : ((e.world n).state u).scoreFromTally fork
       (((e.world n).state u).tallyVotes fork source)
       ⟨root, .pending⟩ = .ok support)
-    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config head source root =
+    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config fork
+        head source root =
       .ok discount)
     (adversaryOk : ((e.world n).state u).getAdversarialWeight config head source root =
       .ok adversary)
@@ -1721,14 +1728,14 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
     (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
-    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
     (maximumOk :
       ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
@@ -1736,7 +1743,8 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
     (supportOk : ((e.world n).state u).scoreFromTally fork
       (((e.world n).state u).tallyVotes fork source)
       ⟨root, .pending⟩ = .ok support)
-    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config head source root =
+    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config fork
+        head source root =
       .ok discount)
     (adversaryOk : ((e.world n).state u).getAdversarialWeight config head source root =
       .ok adversary)

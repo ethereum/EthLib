@@ -64,7 +64,8 @@ variable (store : Store preset)
 /-- The validators whose votes the store counts for a node, from a state.
 
 They are active and not slashed in that state, and their latest vote counts for the node. -/
-def supportersOf (state : BeaconState preset fork) (node : ForkChoiceNode) :
+def supportersOf (fork : Fork) {stateFork : Fork} (state : BeaconState preset stateFork)
+    (node : ForkChoiceNode) :
     Finset ValidatorIndex :=
   (((unslashedActiveBalances state).filter (store.voteCountsFor fork node ·.1)).map (·.1)).toFinset
 
@@ -75,9 +76,10 @@ variable {store}
 A validator weighs its effective balance in the state.
 
 Each position of the state's registry must fit a 64-bit index. -/
-theorem stake_supportersOf_eq_sum {node : ForkChoiceNode} {state : BeaconState preset fork}
+theorem stake_supportersOf_eq_sum {node : ForkChoiceNode} {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     (indexable : state.RegistryIndexable) :
-    stake (fun v => balanceAt state v.toNat) (store.supportersOf state node) =
+    stake (fun v => balanceAt state v.toNat) (store.supportersOf fork state node) =
       ((unslashedActiveBalances state).map fun entry =>
         if store.voteCountsFor fork node entry.1 then entry.2.toNat else 0).sum := by
   set entries := unslashedActiveBalances state
@@ -122,15 +124,18 @@ theorem stake_supportersOf_eq_sum {node : ForkChoiceNode} {state : BeaconState p
 A validator weighs its effective balance in the state.
 
 Each position of the state's registry must fit a 64-bit index. -/
-theorem stake_supportersOf {node : ForkChoiceNode} {state : BeaconState preset fork}
+theorem stake_supportersOf {node : ForkChoiceNode} {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {score : Gwei} (indexable : state.RegistryIndexable)
     (computed : store.getAttestationScore fork node state = .ok score) :
-    stake (fun v => balanceAt state v.toNat) (store.supportersOf state node) = score.toNat := by
+    stake (fun v => balanceAt state v.toNat) (store.supportersOf fork state node) =
+      score.toNat := by
   rw [stake_supportersOf_eq_sum indexable, store.getAttestationScore_toNat_eq_sum computed]
 
 /-- The vote of each supporter of a node counts for that node. -/
-theorem voteCountsFor_of_mem_supportersOf {state : BeaconState preset fork}
-    {node : ForkChoiceNode} {v : ValidatorIndex} (member : v ∈ store.supportersOf state node) :
+theorem voteCountsFor_of_mem_supportersOf {stateFork : Fork}
+    {state : BeaconState preset stateFork}
+    {node : ForkChoiceNode} {v : ValidatorIndex} (member : v ∈ store.supportersOf fork state node) :
     store.voteCountsFor fork node v = true := by
   simp only [supportersOf, List.mem_toFinset, List.mem_map, List.mem_filter] at member
   obtain ⟨⟨index, gwei⟩, ⟨-, counts⟩, rfl⟩ := member
@@ -139,9 +144,10 @@ theorem voteCountsFor_of_mem_supportersOf {state : BeaconState preset fork}
 /-- A supporter is active in the state that it counts in.
 
 Each position of the state's registry must fit a 64-bit index. -/
-theorem isActiveAt_of_mem_supportersOf {state : BeaconState preset fork} {node : ForkChoiceNode}
+theorem isActiveAt_of_mem_supportersOf {stateFork : Fork}
+    {state : BeaconState preset stateFork} {node : ForkChoiceNode}
     {v : ValidatorIndex} (indexable : state.RegistryIndexable)
-    (member : v ∈ store.supportersOf state node) :
+    (member : v ∈ store.supportersOf fork state node) :
     isActiveAt state (getCurrentEpoch state) v.toNat = true := by
   simp only [supportersOf, List.mem_toFinset, List.mem_map, List.mem_filter] at member
   obtain ⟨⟨index, gwei⟩, ⟨inside, -⟩, rfl⟩ := member

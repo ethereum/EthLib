@@ -189,9 +189,9 @@ def commonAncestorSlot (fork : Fork) (store : Store preset) (node : ForkChoiceNo
 def headEvent (config : Config) (store : Store preset)
     (optimistic : OptimisticStore preset fork) (genesisRoot : Root)
     (previousSlot : Slot) (head : ForkChoiceNode) : Except ChainEventError HeadEvent := do
-  -- The head block and its post state, which the store holds.
+  -- The head block and its post state at its own fork, which the store holds.
   let block ← (store.block head.root).mapError .forkChoice
-  let state ← (store.blockState fork head.root).mapError .forkChoice
+  let ⟨_, state⟩ ← (store.forkedBlockState head.root).mapError .forkChoice
   -- The source: epoch is the epoch of the slot of the head block.
   let epoch := computeEpochAtSlot preset block.slot
   -- The fork of the head block, by its epoch.

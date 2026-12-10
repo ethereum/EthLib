@@ -47,7 +47,7 @@ def HonestTargetVotes
     ((e.world n).state u).getCurrentSlot config = .ok slot →
     computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok epochStart →
     subChecked slot 1 = .ok lastSlot →
-    ((e.world n).state u).getCommitteesBetweenSlots config fork head epochStart lastSlot =
+    ((e.world n).state u).getCommitteesBetweenSlots config head epochStart lastSlot =
       .ok participants →
     ∃ voters : Finset ValidatorIndex,
       (∀ v ∈ voters, v ∈ J ∧
@@ -68,7 +68,7 @@ theorem quorum_of_count {u : ValidatorIndex} {n margin : ℕ}
       ((e.world n).state u).getCurrentStoreEpoch config = .ok target.epoch ∧
       computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok first ∧
       subChecked slot 1 = .ok last ∧
-      ((e.world n).state u).getCommitteesBetweenSlots config fork head first last =
+      ((e.world n).state u).getCommitteesBetweenSlots config head first last =
         .ok participants ∧
       ((e.world n).state u).getCheckpointBlock fork head target.epoch = .ok target.root ∧
       (∀ v ∈ voters, v ∈ J ∧
@@ -122,7 +122,7 @@ theorem quorum_of_no_conflicting_checkpoint {u : ValidatorIndex} {n margin : ℕ
         ((e.world n).state u).getCurrentStoreEpoch config = .ok target.epoch ∧
         computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok first ∧
         subChecked slot 1 = .ok last ∧
-        ((e.world n).state u).getCommitteesBetweenSlots config fork head first last =
+        ((e.world n).state u).getCommitteesBetweenSlots config head first last =
           .ok participants ∧
         ((e.world n).state u).getCheckpointBlock fork head target.epoch = .ok target.root ∧
         (∀ v ∈ voters, v ∈ J ∧
@@ -160,7 +160,7 @@ theorem quorum_of_current_target {u : ValidatorIndex} {n margin : ℕ}
       ((e.world n).state u).getCurrentStoreEpoch config = .ok target.epoch ∧
       computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok first ∧
       subChecked slot 1 = .ok last ∧
-      ((e.world n).state u).getCommitteesBetweenSlots config fork head first last =
+      ((e.world n).state u).getCommitteesBetweenSlots config head first last =
         .ok participants ∧
       ((e.world n).state u).getCheckpointBlock fork head target.epoch = .ok target.root ∧
       (∀ v ∈ voters, v ∈ J ∧

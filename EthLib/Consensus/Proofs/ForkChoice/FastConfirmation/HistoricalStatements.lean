@@ -82,7 +82,7 @@ def ValidatedDutyVotes (last : Nat) : Prop :=
         ((e.world n).state v).storeTargetCheckpointState config fork checks
           attestation.data.target =
           .ok withTarget →
-        withTarget.checkpointState fork attestation.data.target = .ok targetState →
+        withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
         checkAttestationCommittees config targetState attestation = .ok ()
 
 /-- Honest assignment duties agree with the committee windows read from each eligible head. -/
@@ -94,7 +94,7 @@ def AssignmentWindowAgreement (last : Nat) : Prop :=
     (∀ headState, ((e.world k).state w).blockState fork head.root = .ok headState →
       (getCurrentEpoch headState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
         (computeEpochAtSlot preset first).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) →
-    ((e.world k).state w).getCommitteesBetweenSlots config fork head.root first finish =
+    ((e.world k).state w).getCommitteesBetweenSlots config head.root first finish =
       .ok participants →
     ∀ v ∈ J, v ∈ participants ↔ ∃ slot committeeIndex, first ≤ slot ∧ slot ≤ finish ∧
       assignment.committee v slot = some committeeIndex
@@ -114,9 +114,10 @@ def SourceWindowReadsAbove (parentRoot : Root) (parent : ForkedBeaconBlock prese
     ((e.world k).state w).isAncestor fork head ⟨parentRoot, .pending⟩ = .ok true →
     ((e.world k).state w).getCurrentSlot config = .ok current →
     addChecked parent.slot 1 = .ok first → subChecked current 1 = .ok finish →
-    ((e.world k).state w).checkpointState fork
-      ((e.world k).state w).justifiedCheckpoint = .ok state →
-    ((e.world k).state w).computeCommitteeWeightBetweenSlots config head.root state first finish =
+    ((e.world k).state w).checkpointState
+      ((e.world k).state w).justifiedCheckpoint = .ok ⟨fork, state⟩ →
+    ((e.world k).state w).computeCommitteeWeightBetweenSlots config head.root
+        state first finish =
       .ok maximum →
     ∃ sourceMaximum,
       ((e.world k).state w).computeCommitteeWeightBetweenSlots config head.root source first
@@ -154,7 +155,7 @@ def VoteInHeadWindow (config : Config) (store : Store preset) (parentRoot : Root
     store.getCurrentStoreEpoch config = .ok epoch ∧
     epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2 ∧
     addChecked parent.slot 1 = .ok first ∧ subChecked current 1 = .ok finish ∧
-    store.getCommitteesBetweenSlots config fork head.root first finish = .ok members ∧
+    store.getCommitteesBetweenSlots config head.root first finish = .ok members ∧
     store.VoteOrigin config v attestation ∧
     store.isAncestor fork ⟨attestation.data.beaconBlockRoot, .pending⟩ ⟨parentRoot, .pending⟩ =
       .ok true ∧
@@ -212,13 +213,15 @@ def WindowMarginDriftNear (parentRoot : Root) (parent : ForkedBeaconBlock preset
     ((e.world k).state w).getCheckpointBlock fork ((e.world k).state w).justifiedCheckpoint.root
       checkpoint.epoch = .ok checkpoint.root →
     addChecked parent.slot 1 = .ok first → subChecked current 1 = .ok finish →
-    ((e.world k).state w).checkpointState fork
-      ((e.world k).state w).justifiedCheckpoint = .ok state →
+    ((e.world k).state w).checkpointState
+      ((e.world k).state w).justifiedCheckpoint = .ok ⟨fork, state⟩ →
     computeProposerScore config state = .ok score →
     computeProposerScore config source = .ok sourceScore →
-    ((e.world k).state w).computeCommitteeWeightBetweenSlots config head.root state first finish =
+    ((e.world k).state w).computeCommitteeWeightBetweenSlots config head.root
+        state first finish =
       .ok maximum →
-    ((e.world k).state w).computeCommitteeWeightBetweenSlots config head.root source first finish =
+    ((e.world k).state w).computeCommitteeWeightBetweenSlots config head.root
+        source first finish =
       .ok sourceMaximum →
     ∀ p q : Finset ValidatorIndex, (∀ v ∈ p, v ∈ J) → (∀ v ∈ q, v ∈ J) →
     let sourceWeight := fun v => if v ∈ ((unslashedActiveBalances source).map (·.1)).toFinset
@@ -306,7 +309,8 @@ def ActiveStakeAtMost (cap : Nat) (state : BeaconState preset fork) : Prop :=
 /-- Every honest checkpoint state read before the deadline has active stake at most the cap. -/
 def CheckpointStakeCeiling (cap last : Nat) : Prop :=
   ∀ w ∈ J, ∀ k checkpoint state, (e.world k).time ≤ last →
-    ((e.world k).state w).checkpointState fork checkpoint = .ok state → ActiveStakeAtMost cap state
+    ((e.world k).state w).checkpointState checkpoint = .ok ⟨fork, state⟩ →
+      ActiveStakeAtMost cap state
 
 /-! ## From Gloas: honest registries stay within the limit -/
 
@@ -317,8 +321,8 @@ def HonestRegistriesWithinLimit (last : ℕ) : Prop :=
   ∀ w ∈ J, ∀ k, (e.world k).time ≤ last →
     HeldRegistriesWithinLimit ((e.world k).state w) fork ∧
     ∀ state : BeaconState preset fork,
-      ((e.world k).state w).checkpointState fork ((e.world k).state w).justifiedCheckpoint =
-        .ok state → state.RegistryWithinLimit
+      ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint =
+        .ok ⟨fork, state⟩ → state.RegistryWithinLimit
 
 /-- Honest registries stay within the limit at every fork when they do from Gloas.
 
@@ -371,7 +375,7 @@ On minimal at the near exit reserve, it fails at full churn of exits, even with 
 def SourceWindowReserveWith (store : Store preset) (head : Root)
     (source : BeaconState preset fork) (first last : Slot) (reserve : ℕ) : Prop :=
   ∀ low high participants, first ≤ low → low ≤ high → high ≤ last →
-    store.getCommitteesBetweenSlots config fork head low high = .ok participants →
+    store.getCommitteesBetweenSlots config head low high = .ok participants →
     -- Each window's Byzantine stake plus half the reserve is within its threshold share.
     --
     -- That share is of the window's active stake.
@@ -400,7 +404,7 @@ def WindowExitBoundWith (config : Config) (store : Store preset)
     computeStartSlotAtEpoch preset epoch = .ok epochStart →
     addChecked epochStart preset.SLOTS_PER_EPOCH = .ok next →
     subChecked next 1 = .ok epochEnd → first ≤ epochStart → epochEnd ≤ last →
-    store.getCommitteesBetweenSlots config fork head epochStart epochEnd = .ok epochMembers →
+    store.getCommitteesBetweenSlots config head epochStart epochEnd = .ok epochMembers →
     stake (fun v => balanceAt source v.toNat)
       {v ∈ activeVoters source | v ∉ epochMembers} ≤ reserve
 
@@ -640,10 +644,10 @@ def LateDutyMajority (parentEpoch : Epoch) (first last : Nat) : Prop :=
     UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →
     ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch →
     parentEpoch.toNat + 2 < epoch.toNat →
-    ((e.world k).state w).checkpointState fork
-      ((e.world k).state w).justifiedCheckpoint = .ok state →
+    ((e.world k).state w).checkpointState
+      ((e.world k).state w).justifiedCheckpoint = .ok ⟨fork, state⟩ →
     LateMargin preset config genesisTimeMs assignment J first (e.world k).time state
-      (((e.world k).state w).boostScore config fork)
+      (((e.world k).state w).boostScore config)
 
 /-- The receiver can relate the root to each earlier finalized checkpoint in its current store. -/
 def ReceiverFinalityCovers (w : ValidatorIndex) (k : Nat) (root : Root)

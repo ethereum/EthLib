@@ -47,7 +47,7 @@ theorem onBlock_proposerBoostRoot_cases {checks : SignatureChecks}
       Bool.false_eq_true] at added
     unfold addBlock at added
     simp only [bind_ok_iff] at added
-    obtain ⟨_, _, read, -, voted, vote, recorded, record, boosted, boost, final⟩ := added
+    obtain ⟨_, _, -, -, read, -, voted, vote, recorded, record, boosted, boost, final⟩ := added
     rw [computePulledUpTip_boost final, updateCheckpoints_boost]
     obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
     -- The record reads the clock of the store, and the boost update reads the record.
@@ -195,6 +195,8 @@ theorem ProposalAt.contains_of_synchronous {Δ : ℕ} (sync : e.Synchronous Δ)
 
 The assumptions on the store before it holds the block are those of the head theorems.
 
+There the head is the head under the rules of the fork of the slot's epoch.
+
 Later in the slot, parents lie below children, the block is boosted, and no held block is on it. -/
 theorem boosted_leaf_of_proposal {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -212,9 +214,12 @@ theorem boosted_leaf_of_proposal {anchor : Store preset}
     -- Before it holds the block, in the slot, nothing is boosted.
     --
     -- Then its head and the parent of the block have one dependent root for the epoch.
+    --
+    -- That head is the one under the rules of the fork of the slot's epoch.
     (headed : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
       ((e.world m).state u).getCurrentSlot config = .ok slot →
-      (∃ head dependent, ((e.world m).state u).getHead config fork = .ok head ∧
+      (∃ head dependent, ((e.world m).state u).getHead config
+            (config.forkAtEpoch (computeEpochAtSlot preset slot)) = .ok head ∧
           ((e.world m).state u).getShufflingDependentRoot fork head.root
             (computeEpochAtSlot preset slot) = .ok dependent ∧
           ((e.world m).state u).getShufflingDependentRoot fork signed.message.parentRoot
@@ -312,6 +317,8 @@ It assumes that until then, in the slot, nothing is boosted.
 
 It assumes that then the head shares the dependent root of the parent of the block.
 
+That head is the head under the rules of the fork of the slot's epoch.
+
 It assumes that later in the slot the votes against the block weigh less than the boost. -/
 theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -329,9 +336,12 @@ theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store pr
     -- Before it holds the block, in the slot, nothing is boosted.
     --
     -- Then its head and the parent of the block have one dependent root for the epoch.
+    --
+    -- That head is the one under the rules of the fork of the slot's epoch.
     (headed : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
       ((e.world m).state u).getCurrentSlot config = .ok slot →
-      (∃ head dependent, ((e.world m).state u).getHead config fork = .ok head ∧
+      (∃ head dependent, ((e.world m).state u).getHead config
+            (config.forkAtEpoch (computeEpochAtSlot preset slot)) = .ok head ∧
           ((e.world m).state u).getShufflingDependentRoot fork head.root
             (computeEpochAtSlot preset slot) = .ok dependent ∧
           ((e.world m).state u).getShufflingDependentRoot fork signed.message.parentRoot
@@ -341,12 +351,13 @@ theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store pr
     {k : ℕ} (later : k₀ ≤ k) (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
     -- An assumption on roots: no block that the store holds has the parent root of the anchor.
     (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none)
-    {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {score : Gwei}
-    (justifiedState : ((e.world k).state u).checkpointState fork
-      ((e.world k).state u).justifiedCheckpoint = .ok state)
+    {stateFork : Fork} {state : BeaconState preset stateFork} {nodes : List ForkChoiceNode}
+    {score : Gwei}
+    (justifiedState : ((e.world k).state u).checkpointState
+      ((e.world k).state u).justifiedCheckpoint = .ok ⟨stateFork, state⟩)
     (tree : ((e.world k).state u).getFilteredNodeTree config fork = .ok nodes)
     (viable : ⟨root, .pending⟩ ∈ nodes)
-    (proposerScore : ((e.world k).state u).getProposerScore config fork = .ok score)
+    (proposerScore : ((e.world k).state u).getProposerScore config = .ok score)
     -- The votes against the block weigh less than the boost.
     (light : ∀ lower, ((e.world k).state u).stakeAgainst lower state root < score.toNat)
     {head : ForkChoiceNode} (found : ((e.world k).state u).getHead config fork = .ok head) :
@@ -380,9 +391,12 @@ theorem getHead_root_eq_of_proposal_of_gloas (gloas : .glamsterdam ≤ fork)
     -- Before it holds the block, in the slot, nothing is boosted.
     --
     -- Then its head and the parent of the block have one dependent root for the epoch.
+    --
+    -- That head is the one under the rules of the fork of the slot's epoch.
     (headed : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
       ((e.world m).state u).getCurrentSlot config = .ok slot →
-      (∃ head dependent, ((e.world m).state u).getHead config fork = .ok head ∧
+      (∃ head dependent, ((e.world m).state u).getHead config
+            (config.forkAtEpoch (computeEpochAtSlot preset slot)) = .ok head ∧
           ((e.world m).state u).getShufflingDependentRoot fork head.root
             (computeEpochAtSlot preset slot) = .ok dependent ∧
           ((e.world m).state u).getShufflingDependentRoot fork signed.message.parentRoot
@@ -392,14 +406,15 @@ theorem getHead_root_eq_of_proposal_of_gloas (gloas : .glamsterdam ≤ fork)
     {k : ℕ} (later : k₀ ≤ k) (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
     -- An assumption on roots: no block that the store holds has the parent root of the anchor.
     (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none)
-    {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {score : Gwei}
-    (justifiedState : ((e.world k).state u).checkpointState fork
-      ((e.world k).state u).justifiedCheckpoint = .ok state)
+    {stateFork : Fork} {state : BeaconState preset stateFork} {nodes : List ForkChoiceNode}
+    {score : Gwei}
+    (justifiedState : ((e.world k).state u).checkpointState
+      ((e.world k).state u).justifiedCheckpoint = .ok ⟨stateFork, state⟩)
     (tree : ((e.world k).state u).getFilteredNodeTree config fork = .ok nodes)
     (viable : ⟨root, .pending⟩ ∈ nodes)
     -- The boost applies, which from Gloas also asks the parent of the block.
     (applies : ((e.world k).state u).shouldApplyProposerBoost config fork = .ok true)
-    (proposerScore : ((e.world k).state u).getProposerScore config fork = .ok score)
+    (proposerScore : ((e.world k).state u).getProposerScore config = .ok score)
     -- An assumption on the proposer: it built on the node of the parent that the store extends.
     --
     -- That asks something only of a parent from the previous slot.
@@ -409,7 +424,7 @@ theorem getHead_root_eq_of_proposal_of_gloas (gloas : .glamsterdam ≤ fork)
         .ok extend →
       extend = (Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent == .full))
     -- The votes against the pending node of the block weigh less than the boost.
-    (light : ∀ lower, ((e.world k).state u).stakeAgainstNode lower state root < score.toNat)
+    (light : ∀ lower, ((e.world k).state u).stakeAgainstNode fork lower state root < score.toNat)
     {head : ForkChoiceNode} (found : ((e.world k).state u).getHead config fork = .ok head) :
     head.root = root := by
   obtain ⟨lower, boosted, leaf⟩ := boosted_leaf_of_proposal anchored anchorSlot start honest
@@ -475,6 +490,8 @@ It assumes that the receiver is up to date after the delay and before the deadli
 
 It assumes that the block handler of the receiver then accepts the block.
 
+Before the receiver holds the block, its head is under the rules of the fork of the slot's epoch.
+
 Later in the slot, the votes against the block must weigh less than the boost. -/
 theorem getHead_eq_of_synchronous_proposal (before : fork < .glamsterdam)
     {anchor : Store preset}
@@ -502,9 +519,12 @@ theorem getHead_eq_of_synchronous_proposal (before : fork < .glamsterdam)
     -- An assumption on the head, before the receiver holds the block, in the slot.
     --
     -- The head and the parent have one dependent root for the epoch.
+    --
+    -- That head is the one under the rules of the fork of the slot's epoch.
     (onDependent : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
       ((e.world m).state u).getCurrentSlot config = .ok slot →
-      ∃ head dependent, ((e.world m).state u).getHead config fork = .ok head ∧
+      ∃ head dependent, ((e.world m).state u).getHead config
+          (config.forkAtEpoch (computeEpochAtSlot preset slot)) = .ok head ∧
         ((e.world m).state u).getShufflingDependentRoot fork head.root
           (computeEpochAtSlot preset slot) = .ok dependent ∧
         ((e.world m).state u).getShufflingDependentRoot fork signed.message.parentRoot
@@ -513,12 +533,13 @@ theorem getHead_eq_of_synchronous_proposal (before : fork < .glamsterdam)
     {k : ℕ} (later : k₀ ≤ k) (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
     -- An assumption on roots: no block that the store holds has the parent root of the anchor.
     (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none)
-    {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {score : Gwei}
-    (justifiedState : ((e.world k).state u).checkpointState fork
-      ((e.world k).state u).justifiedCheckpoint = .ok state)
+    {stateFork : Fork} {state : BeaconState preset stateFork} {nodes : List ForkChoiceNode}
+    {score : Gwei}
+    (justifiedState : ((e.world k).state u).checkpointState
+      ((e.world k).state u).justifiedCheckpoint = .ok ⟨stateFork, state⟩)
     (tree : ((e.world k).state u).getFilteredNodeTree config fork = .ok nodes)
     (viable : ⟨root, .pending⟩ ∈ nodes)
-    (proposerScore : ((e.world k).state u).getProposerScore config fork = .ok score)
+    (proposerScore : ((e.world k).state u).getProposerScore config = .ok score)
     -- The votes against the block weigh less than the boost.
     (light : ∀ lower, ((e.world k).state u).stakeAgainst lower state root < score.toNat)
     {head : ForkChoiceNode} (found : ((e.world k).state u).getHead config fork = .ok head) :
@@ -543,6 +564,8 @@ theorem getHead_eq_of_synchronous_proposal (before : fork < .glamsterdam)
 /-- From Gloas, under synchrony, a timely honest block heads an honest store, or roots collide.
 
 The receiver is up to date after the delay and before the deadline, and accepts the block there.
+
+Before the receiver holds the block, its head is under the rules of the fork of the slot's epoch.
 
 The boost applies, and the proposer built on the node of the parent that the store extends.
 
@@ -573,9 +596,12 @@ theorem getHead_root_eq_of_synchronous_proposal_of_gloas (gloas : .glamsterdam �
     -- An assumption on the head, before the receiver holds the block, in the slot.
     --
     -- The head and the parent have one dependent root for the epoch.
+    --
+    -- That head is the one under the rules of the fork of the slot's epoch.
     (onDependent : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
       ((e.world m).state u).getCurrentSlot config = .ok slot →
-      ∃ head dependent, ((e.world m).state u).getHead config fork = .ok head ∧
+      ∃ head dependent, ((e.world m).state u).getHead config
+          (config.forkAtEpoch (computeEpochAtSlot preset slot)) = .ok head ∧
         ((e.world m).state u).getShufflingDependentRoot fork head.root
           (computeEpochAtSlot preset slot) = .ok dependent ∧
         ((e.world m).state u).getShufflingDependentRoot fork signed.message.parentRoot
@@ -584,14 +610,15 @@ theorem getHead_root_eq_of_synchronous_proposal_of_gloas (gloas : .glamsterdam �
     {k : ℕ} (later : k₀ ≤ k) (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
     -- An assumption on roots: no block that the store holds has the parent root of the anchor.
     (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none)
-    {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {score : Gwei}
-    (justifiedState : ((e.world k).state u).checkpointState fork
-      ((e.world k).state u).justifiedCheckpoint = .ok state)
+    {stateFork : Fork} {state : BeaconState preset stateFork} {nodes : List ForkChoiceNode}
+    {score : Gwei}
+    (justifiedState : ((e.world k).state u).checkpointState
+      ((e.world k).state u).justifiedCheckpoint = .ok ⟨stateFork, state⟩)
     (tree : ((e.world k).state u).getFilteredNodeTree config fork = .ok nodes)
     (viable : ⟨root, .pending⟩ ∈ nodes)
     -- The boost applies, which from Gloas also asks the parent of the block.
     (applies : ((e.world k).state u).shouldApplyProposerBoost config fork = .ok true)
-    (proposerScore : ((e.world k).state u).getProposerScore config fork = .ok score)
+    (proposerScore : ((e.world k).state u).getProposerScore config = .ok score)
     -- An assumption on the proposer: it built on the node of the parent that the store extends.
     (decided : ∀ parent extend,
       ((e.world k).state u).blocks[signed.message.parentRoot]? = some parent →
@@ -599,7 +626,7 @@ theorem getHead_root_eq_of_synchronous_proposal_of_gloas (gloas : .glamsterdam �
         .ok extend →
       extend = (Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent == .full))
     -- The votes against the pending node of the block weigh less than the boost.
-    (light : ∀ lower, ((e.world k).state u).stakeAgainstNode lower state root < score.toNat)
+    (light : ∀ lower, ((e.world k).state u).stakeAgainstNode fork lower state root < score.toNat)
     {head : ForkChoiceNode} (found : ((e.world k).state u).getHead config fork = .ok head) :
     -- Otherwise the receiver holds another block at the root of the block: a collision.
     head.root = root ∨

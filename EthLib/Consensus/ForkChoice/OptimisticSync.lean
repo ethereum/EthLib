@@ -278,16 +278,18 @@ From Gloas it reads the payload that the bid of the block builds on.
 
 Unlike the check of a node, a payload that no known block names counts as not optimistic.
 
-The anchor's parent payload is such a payload, and optimistic sync may take it as valid. -/
-def isPendingOptimistic (root : Root) (block : BeaconBlock preset fork) : Bool :=
-  if gloas : .glamsterdam ≤ fork then
-    -- From Gloas, the payload that the bid builds on.
-    store.isOptimisticPayload gloas
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
+The anchor's parent payload is such a payload, and optimistic sync may take it as valid.
+
+The block is read at its own fork. -/
+def isPendingOptimistic (root : Root) (block : ForkedBeaconBlock preset) : Bool :=
+  match block.bidParentBlockHash with
+  -- From Gloas, the payload that the bid builds on, which only a store from Gloas tracks.
+  | some parentBlockHash =>
+    if gloas : .glamsterdam ≤ fork then store.isOptimisticPayload gloas parentBlockHash else false
   -- From Bellatrix to Fulu, the block itself.
-  else if .bellatrix ≤ fork then store.isOptimistic root
-  -- Before Bellatrix, no block.
-  else false
+  | none => if .bellatrix ≤ block.fork then store.isOptimistic root
+    -- Before Bellatrix, no block.
+    else false
 
 /-- Whether the head of the node is optimistic, the first case of an optimistic node.
 

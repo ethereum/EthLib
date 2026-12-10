@@ -76,11 +76,11 @@ def MemberObligations [DecidablePred (· ∈ J)] (u : ValidatorIndex) (n : ℕ) 
     subChecked block.slot 1 = .ok beforeBlock →
     ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum →
-    ((e.world n).state u).getCommitteesBetweenSlots config fork head first beforeBlock =
+    ((e.world n).state u).getCommitteesBetweenSlots config head first beforeBlock =
       .ok parentParticipants →
     ((e.world n).state u).scoreFromTally fork (((e.world n).state u).tallyVotes fork source)
       ⟨member, .pending⟩ = .ok support →
-    ((e.world n).state u).computeEmptySlotSupportDiscount config head source member =
+    ((e.world n).state u).computeEmptySlotSupportDiscount config fork head source member =
       .ok discount →
     ((e.world n).state u).getAdversarialWeight config head source member = .ok adversary →
     -- The member's margin then exceeds the committee weight, the boost and the adversary's weight.
@@ -142,8 +142,8 @@ def CallObligations [DecidablePred (· ∈ J)] (margin limit : ℕ) (u : Validat
     ((e.world n).state u).getCurrentSlot config = .ok slot →
     ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot head.root slot
       start →
-    ((e.world n).state u).checkpointState fork after.currentEpochObservedJustifiedCheckpoint =
-      .ok source →
+    ((e.world n).state u).checkpointState after.currentEpochObservedJustifiedCheckpoint =
+      .ok ⟨fork, source⟩ →
     ((e.world n).state u).getAncestorRoots head.root start =
       .ok (chain ++ after.confirmedRoot :: later) →
     -- They are the count bounds, which carry the call's pin reserve on top of the margin.
@@ -179,7 +179,8 @@ The other hypotheses are those of the store-level form of the lemmas. -/
 theorem Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed
     (slots : 0 < config.SLOT_DURATION_MS)
     (start : ∀ u ∈ J, ∀ v ∈ (e.start u).equivocatingIndices, v ∉ J) (n : ℕ) {u : ValidatorIndex}
-    (receiver : u ∈ J) {head root : Root} {balanceSource : BeaconState preset fork}
+    (receiver : u ∈ J) {head root : Root}
+    {stateFork : Fork} {balanceSource : BeaconState preset stateFork}
     {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : ForkedBeaconBlock preset}
     {participants : Std.TreeSet ValidatorIndex}
     {proposerScore maximumSupport discount adversary : Gwei}
@@ -190,20 +191,23 @@ theorem Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed
     (boostOk : computeProposerScore config balanceSource = .ok proposerScore)
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
-    (maximumOk : ((e.world n).state u).computeCommitteeWeightBetweenSlots config head balanceSource
+    (maximumOk : ((e.world n).state u).computeCommitteeWeightBetweenSlots config
+        head balanceSource
       firstSlot lastSlot = .ok maximumSupport)
-    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config head balanceSource
+    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config fork
+        head balanceSource
       root = .ok discount)
     (adversaryOk : ((e.world n).state u).getAdversarialWeight config head balanceSource root =
       .ok adversary)
-    (rangeOk : ((e.world n).state u).computeAdversarialWeight config head balanceSource startSlot
+    (rangeOk : ((e.world n).state u).computeAdversarialWeight config head
+        balanceSource startSlot
       lastSlot = .ok adversary)
     (participantsOk :
-      ((e.world n).state u).getCommitteesBetweenSlots config fork head startSlot lastSlot =
+      ((e.world n).state u).getCommitteesBetweenSlots config head startSlot lastSlot =
       .ok participants)
     (confirmed : ((e.world n).state u).isOneConfirmed config (optimistic n) head balanceSource
       (((e.world n).state u).tallyVotes fork balanceSource) root = .ok true)
-    (supportersIn : ∀ v ∈ ((e.world n).state u).supportersOf balanceSource ⟨root, .pending⟩,
+    (supportersIn : ∀ v ∈ ((e.world n).state u).supportersOf fork balanceSource ⟨root, .pending⟩,
       v ∈ participants)
     (aligned : EffectiveBalancesAligned balanceSource)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
@@ -212,7 +216,7 @@ theorem Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed
       config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat 100) :
     maximumSupport.toNat + proposerScore.toNat <
       discount.toNat + 2 * stake (fun v => balanceAt balanceSource v.toNat)
-        {v ∈ ((e.world n).state u).supportersOf balanceSource ⟨root, .pending⟩ | v ∈ J} :=
+        {v ∈ ((e.world n).state u).supportersOf fork balanceSource ⟨root, .pending⟩ | v ∈ J} :=
   Store.lt_two_mul_honest_supportersOf_of_isOneConfirmed indexable slotOk blockOk parentOk boostOk
     firstOk lastOk maximumOk discountOk adversaryOk rangeOk participantsOk confirmed supportersIn
     -- The store-level form of Lemmas 4 and 3 assumes that no known equivocator is honest.
@@ -414,7 +418,7 @@ private theorem root_recent {store : Store preset}
   · obtain ⟨rootBlock, rootFound, rfl⟩ := found_of_blockEpoch rootOk
     have current := forward.block_epoch_le_current slots anchorSlot slotOk rootFound
     have voting : ∃ voteSource : Checkpoint, ∃ r,
-        store.getVotingSource config fork r = .ok voteSource ∧
+        store.getVotingSource config r = .ok voteSource ∧
         (computeEpochAtSlot preset slot).toNat ≤ voteSource.epoch.toNat + 2 := by
       rcases branches with ⟨-, -, ⟨voteSource, voteOk, voteLe, -⟩, -⟩ | ⟨-, -, older⟩
       · exact ⟨voteSource, _, voteOk, voteLe⟩
@@ -1196,10 +1200,12 @@ private theorem facts_step (ctx : CallsCtx (e := e) anchor u events firstSlot li
   have hE : (computeEpochAtSlot preset slotN).toNat =
       (firstSlot.toNat + i) / preset.SLOTS_PER_EPOCH.toNat := by
     simp [computeEpochAtSlot, UInt64.toNat_div, slotNNat]
-  rcases result with same | ⟨-, checked, source, chain, later, -, walked, confirmed⟩
+  rcases result with same | ⟨-, checked, source, chain, later, sourceOk, walked, confirmed⟩
   · rw [same]
     exact startFacts
-  · exact root_recent (ctx.forward n) ctx.sound ctx.positive ctx.slots
+  · obtain ⟨source, rfl⟩ :=
+      (ctx.forward n).reachable.checkpointState_of_fork (Store.checkpointState_ok_iff.mp sourceOk)
+    exact root_recent (ctx.forward n) ctx.sound ctx.positive ctx.slots
       (UInt64.le_of_eq ctx.anchorSlot) slotOk hE cb startFacts checked walked
       (confirmed _ (by simp))
 
@@ -1387,7 +1393,7 @@ private theorem source_within {Δ : ℕ} {anchor : Store preset} {limit : ℕ}
     (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
     {n : ℕ} (nBound : (e.world n).time ≤ limit) {checkpoint : Checkpoint}
     {source : BeaconState preset fork}
-    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     {parent : Root} {parentBlock : ForkedBeaconBlock preset}
     (parentOk : ((e.world n).state u).block parent = .ok parentBlock)
     (notAfter : checkpoint.epoch.toNat ≤ (computeEpochAtSlot preset parentBlock.slot).toNat) :
@@ -1444,8 +1450,8 @@ theorem walk_inputs [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset
       head.root slot start)
     (checked : ((e.world n).state u).FastConfirmationChecked fork config after head.root start
       after.confirmedRoot)
-    (sourceOk : ((e.world n).state u).checkpointState fork
-      after.currentEpochObservedJustifiedCheckpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState
+      after.currentEpochObservedJustifiedCheckpoint = .ok ⟨fork, source⟩)
     (walked : ((e.world n).state u).getAncestorRoots head.root start =
       .ok (chain ++ after.confirmedRoot :: later))
     (confirmedAll : ∀ member ∈ chain ++ [after.confirmedRoot],
@@ -1628,8 +1634,8 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset}
       head.root slot start)
     (checked : ((e.world n).state u).FastConfirmationChecked fork config after head.root start
       after.confirmedRoot)
-    (sourceOk : ((e.world n).state u).checkpointState fork
-      after.currentEpochObservedJustifiedCheckpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState
+      after.currentEpochObservedJustifiedCheckpoint = .ok ⟨fork, source⟩)
     (walked : ((e.world n).state u).getAncestorRoots head.root start =
       .ok (chain ++ after.confirmedRoot :: later))
     (confirmedAll : ∀ member ∈ chain ++ [after.confirmedRoot],
@@ -1760,10 +1766,10 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset}
   have discountLe := UInt64.le_iff_toNat_le.mp
     (Store.computeEmptySlotSupportDiscount_le blockOk parentOk firstOk lastOk maximumOk
       discountOk (blocksLe _ _ blockFound))
-  obtain ⟨v, supporter, honest⟩ : ∃ v ∈ ((e.world n).state u).supportersOf source
+  obtain ⟨v, supporter, honest⟩ : ∃ v ∈ ((e.world n).state u).supportersOf fork source
       ⟨after.confirmedRoot, .pending⟩, v ∈ J := by
     by_contra absent
-    have empty : {v ∈ ((e.world n).state u).supportersOf source
+    have empty : {v ∈ ((e.world n).state u).supportersOf fork source
         ⟨after.confirmedRoot, .pending⟩ | v ∈ J} = ∅ := by
       apply Finset.eq_empty_iff_forall_notMem.mpr
       intro v member
@@ -1918,8 +1924,8 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
     (headOk : ((e.world n).state u).getHead config fork = .ok head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
     -- The balance source is the state of the call's observed justified checkpoint.
-    (sourceOk : ((e.world n).state u).checkpointState fork
-      after.currentEpochObservedJustifiedCheckpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState
+      after.currentEpochObservedJustifiedCheckpoint = .ok ⟨fork, source⟩)
     -- The members lie on the head's chain, from just above the base.
     (walked : ((e.world n).state u).getAncestorRoots head.root base = .ok (members ++ later))
     (confirmedAll : ∀ member ∈ members,
@@ -2143,8 +2149,8 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
       head.root slot start)
     (checked : ((e.world n).state u).FastConfirmationChecked fork config after head.root start
       after.confirmedRoot)
-    (sourceOk : ((e.world n).state u).checkpointState fork
-      after.currentEpochObservedJustifiedCheckpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState
+      after.currentEpochObservedJustifiedCheckpoint = .ok ⟨fork, source⟩)
     (walked : ((e.world n).state u).getAncestorRoots head.root start =
       .ok (chain ++ after.confirmedRoot :: later))
     (confirmedAll : ∀ member ∈ chain ++ [after.confirmedRoot],

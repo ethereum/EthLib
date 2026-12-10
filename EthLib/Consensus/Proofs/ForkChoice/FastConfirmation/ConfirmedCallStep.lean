@@ -897,6 +897,9 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
     · exact .inl facts.1
     · exact .inr bad
     · exact .inl inv
+  -- The source of balances is a state of the anchor's fork.
+  obtain ⟨source, rfl⟩ := (ctx.toCallsCtx.forward n).reachable.checkpointState_of_fork
+    (Store.checkpointState_ok_iff.mp sourceOk)
   -- A walk: the start's facts, then the walk's inputs, holding, coverage and invariant.
   have startBoth : (CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n start0 ∧
       HonestHeadsCover (e := e) start0 (e.world n).time (limit + 1)) ∨
@@ -1409,8 +1412,8 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
     (headOk : ((e.world n).state u).getHead config fork = .ok head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
     -- The balance source is the state of the call's observed justified checkpoint.
-    (sourceOk : ((e.world n).state u).checkpointState fork
-      after.currentEpochObservedJustifiedCheckpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState
+      after.currentEpochObservedJustifiedCheckpoint = .ok ⟨fork, source⟩)
     -- The members lie on the head's chain, from just above the base.
     (walked : ((e.world n).state u).getAncestorRoots head.root base = .ok (members ++ later))
     (confirmedAll : ∀ member ∈ members,

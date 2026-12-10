@@ -292,8 +292,9 @@ private theorem duty_of_active {anchor : Store preset} {time : ℕ}
     · exact (registries gloas u caller k kBound) _ _ (Store.blockState_ok_iff.mp headStateOk)
     · exact BeaconState.registryWithinLimit_of_lt (Nat.lt_of_not_le gloas) headState
   obtain ⟨participants, read⟩ := Store.getCommitteesBetweenSlots_exists (first := first) fit
-    headStateOk within slotOk past
-  have member := Store.mem_getCommitteesBetweenSlots_of_active fit.valid positive read headStateOk
+    (Store.blockState_ok_iff.mp headStateOk) within slotOk past
+  have member := Store.mem_getCommitteesBetweenSlots_of_active fit.valid positive read
+    (Store.blockState_ok_iff.mp headStateOk)
     (by omega) (by rw [← nextNat, ← boundaryNat]; omega) activeAt
   have epochBoundary := computeEpochAtSlot_computeStartSlotAtEpoch
     (UInt64.lt_iff_toNat_lt.mpr positive) boundaryOk
@@ -609,7 +610,7 @@ private def JustifiedTestAbove (store : Store preset) (fork : Fork) (config : Co
     ∀ (tip : Root) (source : Checkpoint) (epoch : Epoch),
       store.isAncestor fork ⟨tip, .pending⟩ ⟨top, .pending⟩ = .ok true →
       store.getCurrentStoreEpoch config = .ok epoch →
-      store.getVotingSource config fork tip = .ok source →
+      store.getVotingSource config tip = .ok source →
       store.justifiedCheckpoint.epoch = GENESIS_EPOCH ∨
         source.epoch = store.justifiedCheckpoint.epoch ∨ epoch.toNat ≤ source.epoch.toNat + 2
 

@@ -711,12 +711,12 @@ The store must be linked before the payload.
 The model starts at the justified block, over the view of the viable nodes that stay. -/
 theorem Linked.getHead_eq_ghost_of_onInvalidPayload {config : Config} {orphanParent : Root}
     {block : BeaconBlock preset fork} {latestValidHash : Option Hash32}
-    {after : Store preset} {state : BeaconState preset fork}
+    {after : Store preset} {stateFork : Fork} {state : BeaconState preset stateFork}
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     (linked : store.Linked fork orphanParent)
     (invalidated : store.onInvalidPayload block latestValidHash = .ok after)
     (before : fork < .glamsterdam) (noBoost : after.proposerBoostRoot = Vector.replicate 32 0)
-    (justifiedState : after.checkpointState fork after.justifiedCheckpoint = .ok state)
+    (justifiedState : after.checkpointState after.justifiedCheckpoint = .ok ⟨stateFork, state⟩)
     (tree : after.getFilteredNodeTree config fork = .ok nodes)
     (found : after.getHead config fork = .ok head) :
     Models.ForkChoice.ghost (voters state) (balanceAt state)
@@ -733,16 +733,16 @@ The model starts at the justified block, over the view of the viable nodes that 
 The boost is one more vote, for the boosted block, and its stake is the score of the boost. -/
 theorem Linked.getHead_eq_ghost_withBoost_of_onInvalidPayload {config : Config}
     {orphanParent : Root} {block : BeaconBlock preset fork} {latestValidHash : Option Hash32}
-    {after : Store preset} {state : BeaconState preset fork}
+    {after : Store preset} {stateFork : Fork} {state : BeaconState preset stateFork}
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     (linked : store.Linked fork orphanParent)
     (invalidated : store.onInvalidPayload block latestValidHash = .ok after)
     (before : fork < .glamsterdam)
-    (justifiedState : after.checkpointState fork after.justifiedCheckpoint = .ok state)
+    (justifiedState : after.checkpointState after.justifiedCheckpoint = .ok ⟨stateFork, state⟩)
     (tree : after.getFilteredNodeTree config fork = .ok nodes)
     (found : after.getHead config fork = .ok head) :
     Models.ForkChoice.ghost (voters state).insertNone
-      (Models.ForkChoice.boostStake (balanceAt state) (after.boostScore config fork))
+      (Models.ForkChoice.boostStake (balanceAt state) (after.boostScore config))
       ((view (linked.onInvalidPayload invalidated).parentsBelow nodes).withBoost after.boostedRoot)
       rootValue (some after.justifiedCheckpoint.root) = some head.root :=
   Store.getHead_eq_ghost_withBoost _ before justifiedState tree found

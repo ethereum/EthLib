@@ -675,10 +675,16 @@ The committees share one shuffle of the epoch of the slot, computed once.
 
 From Electra, an attestation that names no committee computes no shuffle.
 
+The committees come from the state, read at its own fork, which may differ.
+
+EthLib's choice: so does their count, where the source counts them by the rules of the current fork.
+
+The two differ only between a state before PQ and the rules of PQ.
+
 [EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#consensus-layer
 -/
-def getAttestingIndices (config : Config) (state : BeaconState preset fork)
-    (attestation : Attestation preset fork) :
+def getAttestingIndices (config : Config) {stateFork : Base.Fork}
+    (state : BeaconState preset stateFork) (attestation : Attestation preset fork) :
     Except AccessorError (List ValidatorIndex) :=
   -- The rule reads no committee for an empty list, so it reads no shuffle either.
   if ∃ electra : .pectra ≤ fork, getCommitteeIndices (attestation.committeeBits electra) = [] then
@@ -712,8 +718,9 @@ def indexedAttestationOf (attestation : Attestation preset fork) (indices : List
 From PQ it takes the given STARK proof of their signatures.
 
 The list of indices has a limit, which a list of signers of one slot stays within. -/
-def getIndexedAttestation (config : Config) (state : BeaconState preset fork)
-    (attestation : Attestation preset fork) (proof : Since .pq fork (AttestationProof preset)) :
+def getIndexedAttestation (config : Config) {stateFork : Base.Fork}
+    (state : BeaconState preset stateFork) (attestation : Attestation preset fork)
+    (proof : Since .pq fork (AttestationProof preset)) :
     Except AccessorError (IndexedAttestation preset fork) := do
   indexedAttestationOf attestation (← getAttestingIndices config state attestation) proof
 

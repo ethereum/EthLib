@@ -367,7 +367,7 @@ private theorem addBlock_maps {fork : Fork} {a after : Store preset} {checks : S
       ∀ r, KeyIn after r → KeyIn a r ∨ (r = blockRoot ∧ .glamsterdam ≤ fork) := by
   unfold addBlock at added
   simp only [bind_ok_iff] at added
-  obtain ⟨state, -, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
+  obtain ⟨state, -, -, -, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
   obtain ⟨c0, p0, k0⟩ := recordBlockPtcVotes_maps vote
   obtain ⟨c1, p1, k1⟩ := recordBlockTimeliness_maps record
   have tail := (updateProposerBoostRoot_sameMaps boost).trans

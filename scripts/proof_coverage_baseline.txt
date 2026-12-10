@@ -7451,6 +7451,15 @@ touched glamsterdam EthLib.Consensus.Store.firstInvalidBlock
 touched hegota EthLib.Consensus.Store.firstInvalidBlock
 touched glamsterdam EthLib.Consensus.Store.firstInvalidPayload
 touched hegota EthLib.Consensus.Store.firstInvalidPayload
+touched phase0 EthLib.Consensus.Store.forkedBlockState
+touched altair EthLib.Consensus.Store.forkedBlockState
+touched bellatrix EthLib.Consensus.Store.forkedBlockState
+touched shapella EthLib.Consensus.Store.forkedBlockState
+touched dencun EthLib.Consensus.Store.forkedBlockState
+touched pectra EthLib.Consensus.Store.forkedBlockState
+touched fusaka EthLib.Consensus.Store.forkedBlockState
+touched glamsterdam EthLib.Consensus.Store.forkedBlockState
+touched hegota EthLib.Consensus.Store.forkedBlockState
 touched phase0 EthLib.Consensus.Store.getAdversarialWeight
 touched altair EthLib.Consensus.Store.getAdversarialWeight
 touched bellatrix EthLib.Consensus.Store.getAdversarialWeight

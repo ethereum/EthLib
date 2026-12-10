@@ -1698,7 +1698,8 @@ theorem attesterShuffle_ok_of_getBeaconCommittee {state : BeaconState preset for
 /-- With a shuffle that has a value, an attestation shows the signers cut from that shuffle.
 
 The shuffle is that of the epoch of its slot, with its count of committees per slot. -/
-theorem getAttestingIndices_of_attesterShuffle {state : BeaconState preset fork}
+theorem getAttestingIndices_of_attesterShuffle {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {attestation : Attestation preset fork} {active : Array ValidatorIndex}
     {shuffled : Array UInt64}
     (shuffleOk : attesterShuffle state (computeEpochAtSlot preset attestation.data.slot) =
@@ -1736,7 +1737,8 @@ theorem getAttestingIndices_of_lt_electra (before : fork < .pectra)
 /-- The signers of an attestation are none, or are cut from a shuffle of its epoch with a value.
 
 The shuffle is that of the epoch of its slot, with its count of committees per slot. -/
-theorem getAttestingIndices_ok {state : BeaconState preset fork}
+theorem getAttestingIndices_ok {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {attestation : Attestation preset fork} {attesters : List ValidatorIndex}
     (computed : getAttestingIndices config state attestation = .ok attesters) :
     attesters = [] ∨ ∃ active shuffled,
@@ -1765,7 +1767,8 @@ From Electra its index is one of the committee bits, as [EIP-7549] specifies.
 
 [EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#consensus-layer
 -/
-theorem exists_mem_getBeaconCommittee_of_getAttestingIndices {state : BeaconState preset fork}
+theorem exists_mem_getBeaconCommittee_of_getAttestingIndices {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {attestation : Attestation preset fork} {attesters : List ValidatorIndex}
     (computed : getAttestingIndices config state attestation = .ok attesters)
     {attester : ValidatorIndex} (mem : attester ∈ attesters) :
@@ -1837,7 +1840,8 @@ theorem exists_mem_getBeaconCommittee_of_getAttestingIndices {state : BeaconStat
       mem_of_committeeAttesters listedOk (mem_sortedSet.mp mem)⟩
 
 /-- Each validator that an attestation shows as a signer is active in the epoch of its slot. -/
-theorem mem_getActiveValidatorIndices_of_getAttestingIndices {state : BeaconState preset fork}
+theorem mem_getActiveValidatorIndices_of_getAttestingIndices {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {attestation : Attestation preset fork} {attesters : List ValidatorIndex}
     (computed : getAttestingIndices config state attestation = .ok attesters)
     {attester : ValidatorIndex} (mem : attester ∈ attesters) :
@@ -1848,7 +1852,8 @@ theorem mem_getActiveValidatorIndices_of_getAttestingIndices {state : BeaconStat
   exact mem_getActiveValidatorIndices_of_getBeaconCommittee committeeOk inCommittee
 
 /-- The validators that an attestation shows as signers increase strictly. -/
-theorem getAttestingIndices_sorted {state : BeaconState preset fork}
+theorem getAttestingIndices_sorted {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {attestation : Attestation preset fork} {attesters : List ValidatorIndex}
     (computed : getAttestingIndices config state attestation = .ok attesters) :
     attesters.Pairwise (· < ·) := by
@@ -1933,7 +1938,8 @@ theorem length_committeesAttestersOf {slot : Slot} {bits : Array Bool} {perSlot 
       omega
 
 /-- The validators that an attestation shows as signers are at most its bits. -/
-theorem length_getAttestingIndices_le {state : BeaconState preset fork}
+theorem length_getAttestingIndices_le {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {attestation : Attestation preset fork} {attesters : List ValidatorIndex}
     (computed : getAttestingIndices config state attestation = .ok attesters) :
     attesters.length ≤ attestation.aggregationBits.bits.size := by
@@ -1968,7 +1974,8 @@ theorem length_getAttestingIndices_le {state : BeaconState preset fork}
 The signers are at most the bits, and the bits are at most the limit.
 
 So the indexed form fails exactly when the signers do, with the same error. -/
-theorem getIndexedAttestation_eq_error_iff {state : BeaconState preset fork}
+theorem getIndexedAttestation_eq_error_iff {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {attestation : Attestation preset fork} {proof : Since .pq fork (AttestationProof preset)}
     {error : AccessorError} :
     getIndexedAttestation config state attestation proof = .error error ↔
@@ -1986,7 +1993,8 @@ theorem getIndexedAttestation_eq_error_iff {state : BeaconState preset fork}
         attestation.aggregationBits.size_le_limit) over
 
 /-- The signers of an indexed attestation that has a value are the signers of the attestation. -/
-theorem getAttestingIndices_of_getIndexedAttestation {state : BeaconState preset fork}
+theorem getAttestingIndices_of_getIndexedAttestation {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {attestation : Attestation preset fork} {proof : Since .pq fork (AttestationProof preset)}
     {indexed : IndexedAttestation preset fork}
     (computed : getIndexedAttestation config state attestation proof = .ok indexed) :
@@ -2002,7 +2010,8 @@ theorem getAttestingIndices_of_getIndexedAttestation {state : BeaconState preset
   · cases computed
 
 /-- The indices of an indexed attestation increase strictly, as its validity check asks. -/
-theorem getIndexedAttestation_sorted {state : BeaconState preset fork}
+theorem getIndexedAttestation_sorted {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {attestation : Attestation preset fork} {proof : Since .pq fork (AttestationProof preset)}
     {indexed : IndexedAttestation preset fork}
     (computed : getIndexedAttestation config state attestation proof = .ok indexed) :
@@ -2012,7 +2021,8 @@ theorem getIndexedAttestation_sorted {state : BeaconState preset fork}
   exact getAttestingIndices_sorted attestersOk
 
 /-- When the signers of an attestation have a value, its indexed form lists them in order. -/
-theorem getIndexedAttestation_of_getAttestingIndices {state : BeaconState preset fork}
+theorem getIndexedAttestation_of_getAttestingIndices {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {attestation : Attestation preset fork} (proof : Since .pq fork (AttestationProof preset))
     {attesters : List ValidatorIndex}
     (computed : getAttestingIndices config state attestation = .ok attesters) :

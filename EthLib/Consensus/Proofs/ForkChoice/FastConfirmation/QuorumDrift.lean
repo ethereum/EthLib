@@ -960,11 +960,11 @@ theorem Execution.justifiedRun_of_sourceOnParentChain {anchor : Store preset}
     -- The call's source is a checkpoint on the parent's chain, recent for the parent.
     {checkpoint : Checkpoint} {source : BeaconState preset fork} {parentRoot : Root}
     {parent : ForkedBeaconBlock preset}
-    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     (onChain : SourceOnParentChain ((e.world n).state u) fork checkpoint parentRoot parent)
     {state : BeaconState preset fork} {epoch : Epoch}
-    (stateOk : ((e.world k).state w).checkpointState fork
-      ((e.world k).state w).justifiedCheckpoint = .ok state)
+    (stateOk : ((e.world k).state w).checkpointState
+      ((e.world k).state w).justifiedCheckpoint = .ok ⟨fork, state⟩)
     -- An assumption on the receiver's store: its justified block's chain reads the source's block.
     --
     -- Without it, the justified block can be an earlier ancestor of the source's block.

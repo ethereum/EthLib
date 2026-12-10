@@ -250,8 +250,7 @@ FORK_CHOICE: dict[int, tuple[str, Kind]] = {
     # So no case of the source reaches these errors.
     56: ("blockOfOtherFork", None),
     57: ("blockStateOfOtherFork", None),
-    58: ("checkpointStateOfOtherFork", None),
-    # Codes 59 and 60 are retired: payloads and votes are read at their own fork.
+    # Codes 58 to 60 are retired: checkpoint states, payloads and votes are read at their own fork.
 }
 
 # The table of each error type whose constructors a message names.

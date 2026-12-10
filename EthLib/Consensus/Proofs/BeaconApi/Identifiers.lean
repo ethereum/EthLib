@@ -299,14 +299,14 @@ theorem resolveBlockId_slot {config : Config} {store : Store preset} {slot : Slo
 
 /-- A state that an identifier names is one that the store keeps, under the root of its block. -/
 theorem blockStates_of_resolveStateId {config : Config} {store : Store preset}
-    {stateId : StateId} {root : Root} {state : BeaconState preset fork}
-    (resolved : resolveStateId config fork store stateId = some (root, state)) :
-    store.blockStates[root]? = some ⟨fork, state⟩ := by
-  have after {named : Root} (found : stateAfter fork store named = some (root, state)) :
-      store.blockStates[root]? = some ⟨fork, state⟩ := by
+    {stateId : StateId} {root : Root} {forked : ForkedBeaconState preset}
+    (resolved : resolveStateId config fork store stateId = some (root, forked)) :
+    store.blockStates[root]? = some forked := by
+  have after {named : Root} (found : stateAfter store named = some (root, forked)) :
+      store.blockStates[root]? = some forked := by
     simp only [stateAfter, Option.map_eq_some_iff, Prod.mk.injEq] at found
     obtain ⟨_, kept, rfl, rfl⟩ := found
-    exact Store.blockState?_eq_some_iff.mp kept
+    exact kept
   cases stateId <;> simp only [resolveStateId, Option.bind_eq_some_iff] at resolved
   all_goals first
     | exact after resolved

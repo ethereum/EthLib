@@ -282,8 +282,7 @@ theorem Store.ForwardReachableWith.active_or_newlyActive_of_voteOrigin {checks :
   -- The voter is in a committee of the target epoch, so active then in the target state.
   obtain ⟨stored, index, committee, storedFound, -, committeeOk, member⟩ :=
     origin.exists_mem_committee
-  simp only [targetFound, Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and]
-      at storedFound
+  simp only [targetFound, Option.some.injEq] at storedFound
   subst storedFound
   have activeAtTarget := mem_getActiveValidatorIndices_of_getBeaconCommittee committeeOk member
   obtain ⟨_, _, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee committeeOk

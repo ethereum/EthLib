@@ -593,28 +593,31 @@ Before PQ its indexed form, which lists the attesters, passes the signature chec
 theorem onAttestation_steps {checks : SignatureChecks} {attestation : Attestation preset fork}
     {source : AttestationSource fork} {after : Store preset}
     (attested : store.onAttestation config checks attestation source = .ok after) :
-    ∃ stored targetState attesters,
+    ∃ stored target attesters,
       store.validateOnAttestation config attestation source.isFromBlock = .ok () ∧
       store.validateBlockShuffling attestation source = .ok () ∧
       store.storeTargetCheckpointState config fork checks attestation.data.target = .ok stored ∧
-      stored.checkpointState fork attestation.data.target = .ok targetState ∧
-      checkAttestationCommittees config targetState attestation = .ok () ∧
-      getAttestingIndices config targetState attestation = .ok attesters ∧
+      stored.checkpointState attestation.data.target = .ok target ∧
+      checkAttestationCommittees config target.state attestation = .ok () ∧
+      getAttestingIndices config target.state attestation = .ok attesters ∧
       attesters ≠ [] ∧
       (∀ before : fork < .pq, ∃ indexed,
-        getIndexedAttestation config targetState attestation (.absent before) = .ok indexed ∧
-        isValidIndexedAttestation config checks targetState indexed = .ok true ∧
+        getIndexedAttestation config target.state attestation (.absent before) = .ok indexed ∧
+        isValidIndexedAttestation config checks target.state indexed = .ok true ∧
         indexed.attestingIndices.data.toList = attesters) ∧
       after = stored.updateLatestMessages attesters attestation := by
   unfold onAttestation at attested
   simp only [bind_ok_iff] at attested
-  obtain ⟨passed, validated, shuffled, shuffledOk, stored, storing, targetState, found, _, mapped,
-    attested⟩ := attested
+  obtain ⟨passed, validated, shuffled, shuffledOk, stored, storing, ⟨targetFork, targetState⟩,
+    found, attested⟩ := attested
+  simp only at attested
+  obtain ⟨_, mapped, attested⟩ := attested
   cases passed
   cases shuffled
   have committees : checkAttestationCommittees config targetState attestation = .ok () := by
-    cases g : checkAttestationCommittees config targetState attestation <;>
-      simp_all [Except.mapError]
+    cases g : checkAttestationCommittees config targetState attestation with
+    | error e => simp [g, Except.mapError] at mapped
+    | ok u => rfl
   by_cases before : fork < .pq
   · -- Before PQ the attesters are those of the indexed form, whose signature passes.
     simp only [before, ↓reduceDIte, bind_ok_iff] at attested
@@ -629,7 +632,8 @@ theorem onAttestation_steps {checks : SignatureChecks} {attestation : Attestatio
       -- A valid indexed attestation has one attester at least.
       have nonempty := (isValidIndexedAttestation_indices signed).1
       rw [listed, List.toList_toArray] at nonempty
-      refine ⟨stored, targetState, attesters, validated, shuffledOk, storing, found, committees,
+      refine ⟨stored, ⟨targetFork, targetState⟩, attesters, validated, shuffledOk, storing,
+          found, committees,
         attestersOk, nonempty, fun _ => ⟨indexed, mapError_ok_iff.mp indexedOk, signed,
           by rw [listed, List.toList_toArray]⟩, ?_⟩
       rw [← attested, listed, List.toList_toArray]
@@ -641,7 +645,8 @@ theorem onAttestation_steps {checks : SignatureChecks} {attestation : Attestatio
     · simp [throw, throwThe, MonadExceptOf.throw, Functor.map, Except.map] at attested
     · rename_i nonempty
       simp only [pure, Except.pure, Except.ok.injEq] at attested
-      exact ⟨stored, targetState, attesters, validated, shuffledOk, storing, found, committees,
+      exact ⟨stored, ⟨targetFork, targetState⟩, attesters, validated, shuffledOk, storing,
+          found, committees,
         mapError_ok_iff.mp attestersOk, nonempty, fun pq => absurd pq before, attested.symm⟩
 
 /-- From PQ an attestation from a block that the store takes has the shuffling of its target.
@@ -757,17 +762,18 @@ theorem onAttesterSlashing_eq_ok_iff {checks : SignatureChecks}
     {slashing : AttesterSlashing preset fork} {after : Store preset} :
     store.onAttesterSlashing config checks slashing = .ok after ↔
       isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data = true ∧
-      (∃ state, store.blockState fork store.justifiedCheckpoint.root = .ok state ∧
-        isValidIndexedAttestation config checks state slashing.attestation1 = .ok true ∧
-        isValidIndexedAttestation config checks state slashing.attestation2 = .ok true) ∧
+      (∃ forked, store.forkedBlockState store.justifiedCheckpoint.root = .ok forked ∧
+        isValidIndexedAttestation config checks forked.state slashing.attestation1 = .ok true ∧
+        isValidIndexedAttestation config checks forked.state slashing.attestation2 = .ok true) ∧
       after = store.addEquivocators slashing := by
   unfold onAttesterSlashing validateOnAttesterSlashing
   cases slashable : isSlashableAttestationData slashing.attestation1.data
     slashing.attestation2.data <;>
     simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind, pure, Except.pure]
-  cases found : store.blockState fork store.justifiedCheckpoint.root with
+  cases found : store.forkedBlockState store.justifiedCheckpoint.root with
   | error _ => simp
-  | ok state =>
+  | ok forked =>
+    rcases forked with ⟨stateFork, state⟩
     simp only [Except.ok.injEq, exists_eq_left']
     cases first : isValidIndexedAttestation config checks state slashing.attestation1 with
     | error _ => simp [Except.mapError]
@@ -1484,7 +1490,8 @@ theorem addBlock_ok {checks : SignatureChecks} {sources : BlockSources preset fo
         after.blockStates[blockRoot]? = some ⟨fork, state⟩ := by
   unfold addBlock at added
   simp only [bind_ok_iff] at added
-  obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
+  obtain ⟨state, valid, -, -, head, -, voted, vote, recorded, record, boosted,
+      boost, added⟩ := added
   obtain ⟨le0, b0, bs0⟩ := (recordBlockPtcVotes_onlyPtcVotes vote).frame
   obtain ⟨le1, b1, bs1, -⟩ := recordBlockTimeliness_frame record
   obtain ⟨le2, b2, bs2, -⟩ := updateProposerBoostRoot_frame boost
@@ -1591,7 +1598,7 @@ theorem addBlock_votes_of_pq {checks : SignatureChecks} {sources : BlockSources 
         blockRoot (Array.replicate (ptcSize preset fork).toNat none) := by
   unfold addBlock at added
   simp only [bind_ok_iff] at added
-  obtain ⟨_, -, _, -, _, vote, _, record, _, boost, added⟩ := added
+  obtain ⟨_, -, -, -, _, -, _, vote, _, record, _, boost, added⟩ := added
   obtain ⟨t0, a0⟩ := recordBlockPtcVotes_of_pq pq vote gloas
   obtain ⟨t1, a1⟩ := recordBlockTimeliness_sameVotes record gloas
   obtain ⟨t2, a2⟩ := updateProposerBoostRoot_sameVotes boost gloas
@@ -1662,7 +1669,8 @@ theorem onBlock_insert {checks : SignatureChecks} {sources : BlockSources preset
     Bool.false_eq_true] at added
   unfold addBlock at added
   simp only [bind_ok_iff] at added
-  obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
+  obtain ⟨state, valid, -, -, head, -, voted, vote, recorded, record, boosted,
+      boost, added⟩ := added
   obtain ⟨-, b0, bs0⟩ := (recordBlockPtcVotes_onlyPtcVotes vote).frame
   obtain ⟨-, b1, bs1, -⟩ := recordBlockTimeliness_frame record
   obtain ⟨-, b2, bs2, -⟩ := updateProposerBoostRoot_frame boost
@@ -1740,7 +1748,8 @@ theorem onBlock_sameClock {checks : SignatureChecks} {sources : BlockSources pre
       Bool.false_eq_true] at added
     unfold addBlock at added
     simp only [bind_ok_iff] at added
-    obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
+    obtain ⟨state, valid, -, -, head, -, voted, vote, recorded, record, boosted,
+        boost, added⟩ := added
     obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
     have first := (recordBlockTimeliness_frame record).2.2.2.1
     have second := (updateProposerBoostRoot_frame boost).2.2.2.1
@@ -2051,8 +2060,8 @@ theorem onAttestation_committees {checks : SignatureChecks}
     {attestation : Attestation preset fork} {source : AttestationSource fork}
     {after : Store preset}
     (attested : store.onAttestation config checks attestation source = .ok after) :
-    ∃ targetState, after.checkpointStates[attestation.data.target]? = some ⟨fork, targetState⟩ ∧
-      checkAttestationCommittees config targetState attestation = .ok () := by
+    ∃ target, after.checkpointStates[attestation.data.target]? = some target ∧
+      checkAttestationCommittees config target.state attestation = .ok () := by
   obtain ⟨stored, targetState, -, -, -, -, found, committees, -, -, -, rfl⟩ :=
     onAttestation_steps attested
   exact ⟨targetState, by simpa [updateLatestMessages] using checkpointState_ok_iff.mp found,
@@ -2073,9 +2082,9 @@ theorem onAttestation_voted {checks : SignatureChecks} {attestation : Attestatio
     (sameFork : ∀ (i : ValidatorIndex) (m : ForkedLatestMessage),
       store.latestMessages[i]? = some m → m.fork = fork)
     (attested : store.onAttestation config checks attestation source = .ok after) :
-    ∃ targetState indexed,
-      after.checkpointStates[attestation.data.target]? = some ⟨fork, targetState⟩ ∧
-      getIndexedAttestation config targetState attestation proof = .ok indexed ∧
+    ∃ target indexed,
+      after.checkpointStates[attestation.data.target]? = some target ∧
+      getIndexedAttestation config target.state attestation proof = .ok indexed ∧
       ∀ i ∈ indexed.attestingIndices.data.toList, i ∉ after.equivocatingIndices →
         ∃ m : LatestMessage fork, after.latestMessages[i]? = some ⟨fork, m⟩ ∧
           (LatestMessage.ofAttestation attestation).rank ≤ m.rank := by

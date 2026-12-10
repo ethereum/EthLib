@@ -285,9 +285,10 @@ theorem getNodeChildren_ok_of_known {root : Root} {status : PayloadStatus}
     · simp [Store.block, found, bind, Except.bind, pure, Except.pure]
     · exact ⟨_, rfl⟩
 
-/-- The tally of the justified state, when the store holds that state. -/
-theorem justifiedTally_of_state {state : BeaconState preset fork}
-    (justifiedState : store.checkpointState fork store.justifiedCheckpoint = .ok state) :
+/-- The tally of the justified state under the rules of a fork, when the store holds it. -/
+theorem justifiedTally_of_state (fork : Fork) {stateFork : Fork}
+    {state : BeaconState preset stateFork}
+    (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok ⟨stateFork, state⟩) :
     (store.justifiedTally fork) = .ok (store.tallyVotes fork state) := by
   simp [justifiedTally, justifiedState, bind, Except.bind, pure, Except.pure]
 
@@ -805,13 +806,13 @@ theorem heaviestChild_ok_of_getHeadFrom (before : fork < .glamsterdam)
 
 /-- A viable child of a visited parent has a successful justified-state score read. -/
 theorem getAttestationScore_ok_of_getHead (before : fork < .glamsterdam)
-    {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
-    {root : Root} {block parent justified : ForkedBeaconBlock preset}
+    {stateFork : Fork} {state : BeaconState preset stateFork} {nodes : List ForkChoiceNode}
+    {head : ForkChoiceNode} {root : Root} {block parent justified : ForkedBeaconBlock preset}
     (known : store.blocks[root]? = some block)
     (parentKnown : store.blocks[block.parentRoot]? = some parent)
     (justifiedKnown : store.blocks[store.justifiedCheckpoint.root]? = some justified)
     (below : justified.slot ≤ parent.slot)
-    (stateOk : store.checkpointState fork store.justifiedCheckpoint = .ok state)
+    (stateOk : store.checkpointState store.justifiedCheckpoint = .ok ⟨stateFork, state⟩)
     (tree : store.getFilteredNodeTree config fork = .ok nodes)
     (viable : (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes)
     (parentAbove : store.isAncestor fork head ⟨block.parentRoot, .pending⟩ = .ok true)
@@ -836,7 +837,7 @@ theorem getAttestationScore_ok_of_getHead (before : fork < .glamsterdam)
       by simpa using viable⟩
   obtain ⟨weighed, _, weightOk⟩ := exists_mem_of_mapM_ok weightedOk member
   have weightOk := (weighNode_ok_iff.mp weightOk).2.1
-  simp only [getWeight, notGloas, ↓reduceIte, justifiedTally_of_state stateOk,
+  simp only [getWeight, notGloas, ↓reduceIte, justifiedTally_of_state fork stateOk,
     bind, Except.bind, pure, Except.pure, Bool.false_eq_true] at weightOk
   cases scoreOk : store.scoreFromTally fork (store.tallyVotes fork state) ⟨root, .pending⟩ with
   | error error => simp [scoreOk] at weightOk
@@ -881,7 +882,7 @@ theorem checkpointState_justified_of_getHead
       store.getCurrentSlot config = .ok current ∧
       store.blocks[store.justifiedCheckpoint.root]? = some justifiedBlock ∧
       justifiedBlock.slot.toNat + 1 < current.toNat) :
-    ∃ state, store.checkpointState fork store.justifiedCheckpoint = .ok state := by
+    ∃ forked, store.checkpointState store.justifiedCheckpoint = .ok forked := by
   have walk : store.filterNodeTree config fork ⟨store.justifiedCheckpoint.root, .pending⟩ =
       .ok nodes := tree
   have nonemptyNodes : nodes.isEmpty = false := by
@@ -917,7 +918,7 @@ theorem checkpointState_justified_of_getHead
     (List.mem_filter.mpr ⟨childMem, by simpa using childIn⟩)
   -- Weighing the child forces the tally of the justified state.
   have weightOk := (weighNode_ok_iff.mp weighedOk).2.1
-  cases stateOk : store.checkpointState fork store.justifiedCheckpoint with
+  cases stateOk : store.checkpointState store.justifiedCheckpoint with
   | ok state => exact ⟨state, rfl⟩
   | error e =>
   by_cases gloas : .glamsterdam ≤ fork

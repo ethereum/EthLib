@@ -616,7 +616,7 @@ theorem Store.exists_storeTargetCheckpointState {store : Store preset}
     (computed : store.computeCheckpointState config fork checks target = .ok state) :
     ∃ withTarget targetState,
       store.storeTargetCheckpointState config fork checks target = .ok withTarget ∧
-      withTarget.checkpointState fork target = .ok targetState := by
+      withTarget.checkpointState target = .ok ⟨fork, targetState⟩ := by
   by_cases cached : store.checkpointStates.contains target
   · have member := Std.TreeMap.contains_iff_mem.mp cached
     have present := Std.TreeMap.mem_iff_isSome_getElem?.mp member
@@ -641,7 +641,7 @@ theorem VoteAt.accepted_of_target_known {anchor : Store preset}
     (committees : ∀ withTarget targetState,
       ((e.world n).state v).storeTargetCheckpointState config fork checks attestation.data.target =
         .ok withTarget →
-      withTarget.checkpointState fork attestation.data.target = .ok targetState →
+      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
       checkAttestationCommittees config targetState attestation = .ok ())
     (nBound : (e.world n).time ≤ last) (kBound : (e.world k).time ≤ last)
     {targetBlock : ForkedBeaconBlock preset}
@@ -720,7 +720,7 @@ theorem VoteAt.accepted_at_slot_of_payloadVote {anchor : Store preset}
     (committees : ∀ withTarget targetState,
       ((e.world n).state v).storeTargetCheckpointState config fork checks attestation.data.target =
         .ok withTarget →
-      withTarget.checkpointState fork attestation.data.target = .ok targetState →
+      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
       checkAttestationCommittees config targetState attestation = .ok ())
     (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok current)
     (recent : attestation.data.target.epoch = computeEpochAtSlot preset current ∨
@@ -768,7 +768,7 @@ theorem VoteAt.accepted_at_next_slot_of_payloadVote {anchor : Store preset}
     (committees : ∀ withTarget targetState,
       ((e.world n).state v).storeTargetCheckpointState config fork checks attestation.data.target =
         .ok withTarget →
-      withTarget.checkpointState fork attestation.data.target = .ok targetState →
+      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
       checkAttestationCommittees config targetState attestation = .ok ())
     (dataSlot : attestation.data.slot = slot)
     (nextOk : addChecked slot 1 = .ok next)
@@ -874,7 +874,7 @@ theorem VoteAt.accepted_at_next_slot (preGloas : fork < .glamsterdam) {anchor : 
     (committees : ∀ withTarget targetState,
       ((e.world n).state v).storeTargetCheckpointState config fork checks attestation.data.target =
         .ok withTarget →
-      withTarget.checkpointState fork attestation.data.target = .ok targetState →
+      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
       checkAttestationCommittees config targetState attestation = .ok ())
     (dataSlot : attestation.data.slot = slot)
     (nextOk : addChecked slot 1 = .ok next)
@@ -915,7 +915,7 @@ theorem VoteAt.recorded_at_slot {Δ : ℕ} (sync : e.Synchronous Δ)
     (committees : ∀ withTarget targetState,
       ((e.world n).state v).storeTargetCheckpointState config fork checks attestation.data.target =
         .ok withTarget →
-      withTarget.checkpointState fork attestation.data.target = .ok targetState →
+      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
       checkAttestationCommittees config targetState attestation = .ok ())
     (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok current)
     (recent : attestation.data.target.epoch = computeEpochAtSlot preset current ∨
@@ -983,7 +983,7 @@ theorem VoteAt.recorded_at_next_slot {Δ : ℕ} (sync : e.Synchronous Δ)
     (committees : ∀ withTarget targetState,
       ((e.world n).state v).storeTargetCheckpointState config fork checks attestation.data.target =
         .ok withTarget →
-      withTarget.checkpointState fork attestation.data.target = .ok targetState →
+      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
       checkAttestationCommittees config targetState attestation = .ok ())
     (dataSlot : attestation.data.slot = slot)
     (nextOk : addChecked slot 1 = .ok next)

@@ -452,7 +452,7 @@ private theorem eq_target_or_later_duty_of_pin
     (callOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
     (firstOk : computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok first)
     (lastOk : subChecked slot 1 = .ok last)
-    (participantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork head.root
+    (participantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head.root
       first last =
       .ok participants)
     (epoch : ((e.world k).state w).justifiedCheckpoint.epoch = computeEpochAtSlot preset slot)
@@ -737,7 +737,7 @@ private theorem justified_comparable_of_pin {anchor : Store preset} {Δ time T :
       (firstOk : computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok first)
       (lastOk : subChecked slot 1 = .ok last)
       (participantsOk :
-        ((e.world n).state u).getCommitteesBetweenSlots config fork head.root first last =
+        ((e.world n).state u).getCommitteesBetweenSlots config head.root first last =
         .ok participants)
       (read : ((e.world n).state u).getCheckpointBlock fork head.root target'.epoch =
         .ok target'.root)

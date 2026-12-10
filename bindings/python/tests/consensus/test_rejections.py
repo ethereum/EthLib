@@ -154,5 +154,4 @@ def test_uncaught_constructors():
         "ForkChoiceError.supportDiscountAboveMaximum",
         "ForkChoiceError.blockOfOtherFork",
         "ForkChoiceError.blockStateOfOtherFork",
-        "ForkChoiceError.checkpointStateOfOtherFork",
     }

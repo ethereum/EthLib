@@ -752,13 +752,14 @@ That needs the anchor block at or before the slot of the anchor state.
 It also needs the parent root of the anchor to name no known block.
 
 The model starts at the justified block, over the view of the viable nodes. -/
-theorem ReachableAt.getHead_eq_ghost {state : BeaconState preset fork}
+theorem ReachableAt.getHead_eq_ghost {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     (reachable : ReachableAt config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
     (before : fork < .glamsterdam) (noBoost : store.proposerBoostRoot = Vector.replicate 32 0)
-    (justifiedState : store.checkpointState fork store.justifiedCheckpoint = .ok state)
+    (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok ⟨stateFork, state⟩)
     (tree : store.getFilteredNodeTree config fork = .ok nodes)
     (found : store.getHead config fork = .ok head) :
     ghost (voters state) (balanceAt state) (view (reachable.parentsBelow anchorSlot unknown) nodes)
@@ -766,18 +767,19 @@ theorem ReachableAt.getHead_eq_ghost {state : BeaconState preset fork}
   Store.getHead_eq_ghost _ before noBoost justifiedState tree found
 
 /-- Before Gloas, the head of a reachable store is the head of LMD-GHOST with the boost. -/
-theorem ReachableAt.getHead_eq_ghost_withBoost {state : BeaconState preset fork}
+theorem ReachableAt.getHead_eq_ghost_withBoost {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     (reachable : ReachableAt config anchorState anchorBlock store)
     -- The anchor block must sit at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The parent root of the anchor must name no known block.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none) (before : fork < .glamsterdam)
-    (justifiedState : store.checkpointState fork store.justifiedCheckpoint = .ok state)
+    (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok ⟨stateFork, state⟩)
     (tree : store.getFilteredNodeTree config fork = .ok nodes)
     (found : store.getHead config fork = .ok head) :
     -- The boost is one more vote, for the boosted block, and its stake is the score of the boost.
-    ghost (voters state).insertNone (boostStake (balanceAt state) (store.boostScore config fork))
+    ghost (voters state).insertNone (boostStake (balanceAt state) (store.boostScore config))
       -- The model runs over the view of the viable nodes.
       ((view (reachable.parentsBelow anchorSlot unknown) nodes).withBoost store.boostedRoot)
       -- The model starts at the justified block.
@@ -785,7 +787,8 @@ theorem ReachableAt.getHead_eq_ghost_withBoost {state : BeaconState preset fork}
   Store.getHead_eq_ghost_withBoost _ before justifiedState tree found
 
 /-- From Gloas, the head of a reachable store is the head of LMD-GHOST over nodes with the boost. -/
-theorem ReachableAt.getHead_eq_ghost_withBoost_of_gloas {state : BeaconState preset fork}
+theorem ReachableAt.getHead_eq_ghost_withBoost_of_gloas {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     (reachable : ReachableAt config anchorState anchorBlock store)
     -- The anchor block must sit at or before the slot of the anchor state.
@@ -796,7 +799,7 @@ theorem ReachableAt.getHead_eq_ghost_withBoost_of_gloas {state : BeaconState pre
     --
     -- So no viable block, the justified block included, may sit at the slot before the current one.
     (noDecision : ∀ n ∈ nodes, store.isPreviousSlotPayloadDecision config n = .ok false)
-    (justifiedState : store.checkpointState fork store.justifiedCheckpoint = .ok state)
+    (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok ⟨stateFork, state⟩)
     -- Some node must be viable.
     (tree : store.getFilteredNodeTree config fork = .ok nodes) (someViable : nodes ≠ [])
     (found : store.getHead config fork = .ok head) :

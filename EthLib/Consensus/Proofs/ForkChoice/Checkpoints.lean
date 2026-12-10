@@ -300,7 +300,8 @@ theorem onBlock_ordered_finalized {checks : SignatureChecks}
     have forward := (addBlock_ok added).1.2
     unfold addBlock at added
     simp only [bind_ok_iff] at added
-    obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
+    obtain ⟨state, valid, -, -, head, -, voted, vote, recorded, record, boosted,
+        boost, added⟩ := added
     obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
     obtain ⟨pre, found, -, -, transition⟩ := validateOnBlock_ok valid
     have invariant := (stateTransition_invariant (holds found) transition).1
@@ -435,7 +436,8 @@ theorem onBlock_checkpointStates_latestMessages {checks : SignatureChecks}
       Bool.false_eq_true] at added
     unfold addBlock at added
     simp only [bind_ok_iff] at added
-    obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
+    obtain ⟨state, valid, -, -, head, -, voted, vote, recorded, record, boosted,
+        boost, added⟩ := added
     obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
     have recordedKept : recorded.checkpointStates = store.checkpointStates ∧
         recorded.latestMessages = store.latestMessages := by
@@ -846,7 +848,8 @@ theorem onBlock_pulledUp {before after : Store preset} {checks : SignatureChecks
   obtain ⟨blockFields, -, state', -, -, stateFields⟩ := Store.onBlock_insert hashed fresh original
   unfold Store.addBlock at added
   simp only [bind_ok_iff] at added
-  obtain ⟨state, transitioned, head, _, voted, vote, recorded, record, boosted, boost, added⟩ :=
+  obtain ⟨state, transitioned, -, -, head, _, voted, vote, recorded, record, boosted,
+      boost, added⟩ :=
     added
   obtain ⟨_, _, rfl⟩ := Store.recordBlockPtcVotes_onlyPtcVotes vote
   obtain ⟨-, recordBlocks, recordStates, recordClock, recordSame, -⟩ :=
@@ -1150,7 +1153,8 @@ theorem Store.ReachableAt.justified_le_of_blockState (anchor : Invariant anchorS
         exact ih
       · unfold Store.addBlock at added
         simp only [bind_ok_iff] at added
-        obtain ⟨state, _, head, _, voted, vote, recorded, record, boosted, boost, added⟩ := added
+        obtain ⟨state, _, -, -, head, _, voted, vote, recorded, record, boosted,
+            boost, added⟩ := added
         obtain ⟨_, _, bs0⟩ := (Store.recordBlockPtcVotes_onlyPtcVotes vote).frame
         obtain ⟨_, _, bs1, _⟩ := Store.recordBlockTimeliness_frame record
         obtain ⟨_, _, bs2, _⟩ := Store.updateProposerBoostRoot_frame boost
@@ -1311,21 +1315,6 @@ theorem Store.ReachableAt.getPulledUpHeadState_aligned (anchor : Invariant ancho
     EffectiveBalancesAligned state :=
   (reachable.getPulledUpHeadState_invariant anchor pulled).aligned maxAligned
 
-/-- The state of a checkpoint of a reachable store has whole effective balances.
-
-This is the source of balances of the confirmation of a block.
-
-The anchor state must keep the invariant of the state transition.
-
-The largest effective balances of the preset must be whole numbers of increments. -/
-theorem Store.ReachableAt.checkpointState_aligned (anchor : Invariant anchorState)
-    (reachable : Store.ReachableAt config anchorState anchorBlock store)
-    (maxAligned : MaxEffectiveBalancesAligned preset) {checkpoint : Checkpoint}
-    {state : BeaconState preset fork} (found : store.checkpointState fork checkpoint = .ok state) :
-    EffectiveBalancesAligned state :=
-  ((reachable.checkpointStatesHold anchor) (Store.checkpointState_ok_iff.mp found)).aligned
-    maxAligned
-
 /-- The store built from the anchor has each checkpoint state from its block. -/
 private theorem Store.CheckpointStatesFromBlocks.anchor {allowed : SignatureChecks → Prop}
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
@@ -1472,6 +1461,22 @@ theorem Store.ReachableAt.checkpointState_of_fork
   | envelope _ accepted ih =>
     obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
     exact ih found
+
+/-- The state of a checkpoint of a reachable store has whole effective balances.
+
+This is the source of balances of the confirmation of a block.
+
+The anchor state must keep the invariant of the state transition.
+
+The largest effective balances of the preset must be whole numbers of increments. -/
+theorem Store.ReachableAt.checkpointState_aligned (anchor : Invariant anchorState)
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
+    (maxAligned : MaxEffectiveBalancesAligned preset) {checkpoint : Checkpoint}
+    {state : ForkedBeaconState preset} (found : store.checkpointState checkpoint = .ok state) :
+    EffectiveBalancesAligned state.state := by
+  have held := Store.checkpointState_ok_iff.mp found
+  obtain ⟨value, rfl⟩ := reachable.checkpointState_of_fork held
+  exact ((reachable.checkpointStatesHold anchor) held).aligned maxAligned
 
 /-- Each latest vote of a reachable store is a vote of the anchor's fork. -/
 theorem Store.ReachableAt.latestMessage_of_fork

@@ -73,11 +73,11 @@ def withParsed {α : Type} (parsed : Except BeaconApi.ErrorMessage α)
   | .ok id => .found (answer id)
   | .error error => .refused error.code.toUInt32 error.message
 
-/-- What a state identifier names, as a read with no validator. -/
+/-- What a state identifier names, as a read with no validator, and the state with its fork. -/
 def stateRead {preset : Preset} (fork : Fork) (config : Config) (store : Store preset)
-    (id : BeaconApi.StateId) : Option (ApiRead × BeaconState preset fork) :=
-  (BeaconApi.resolveStateId config fork store id).map fun (root, state) =>
-    (⟨root, state.slot, BeaconApi.isFinalizedRoot fork store root, none⟩, state)
+    (id : BeaconApi.StateId) : Option (ApiRead × ForkedBeaconState preset) :=
+  (BeaconApi.resolveStateId config fork store id).map fun (root, forked) =>
+    (⟨root, forked.state.slot, BeaconApi.isFinalizedRoot fork store root, none⟩, forked)
 
 /-- The answer to a query against a store. -/
 def answerQuery {preset : Preset} (fork : Fork) (config : Config) (store : Store preset) :
@@ -92,8 +92,9 @@ def answerQuery {preset : Preset} (fork : Fork) (config : Config) (store : Store
     let ids := do
       return (← BeaconApi.parseStateId stateText, ← BeaconApi.parseValidatorId fork validatorText)
     withParsed ids fun (stateId, validatorId) =>
-      (stateRead fork config store stateId).bind fun (read, state) =>
-        (BeaconApi.resolveValidatorId state validatorId).map fun index =>
+      -- The validator is found in the state at its own fork.
+      (stateRead fork config store stateId).bind fun (read, forked) =>
+        (BeaconApi.resolveValidatorId forked.state validatorId).map fun index =>
           { read with index := some index }
 
 /-- The fork choice case that builds a store: the preset, the fork, the anchor and the steps.

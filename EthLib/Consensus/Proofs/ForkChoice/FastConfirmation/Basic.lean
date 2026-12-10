@@ -244,7 +244,7 @@ variable {config : Config} {store : Store preset} {optimistic : OptimisticStore 
 
 /-- A range that starts after it ends weighs nothing. -/
 theorem computeCommitteeWeightBetweenSlots_of_gt {head : Root}
-    {balanceSource : BeaconState preset fork} {startSlot endSlot : Slot}
+    {stateFork : Fork} {balanceSource : BeaconState preset stateFork} {startSlot endSlot : Slot}
     (empty : endSlot < startSlot) :
     store.computeCommitteeWeightBetweenSlots config head balanceSource startSlot endSlot =
       .ok 0 := by
@@ -253,7 +253,7 @@ theorem computeCommitteeWeightBetweenSlots_of_gt {head : Root}
 
 /-- A range that covers a whole epoch weighs the total active balance of the source. -/
 theorem computeCommitteeWeightBetweenSlots_of_covered {head : Root}
-    {balanceSource : BeaconState preset fork} {startSlot endSlot : Slot}
+    {stateFork : Fork} {balanceSource : BeaconState preset stateFork} {startSlot endSlot : Slot}
     (covered : isFullValidatorSetCovered preset startSlot endSlot = .ok true) :
     store.computeCommitteeWeightBetweenSlots config head balanceSource startSlot endSlot =
       (getTotalActiveBalance balanceSource).mapError .accessor := by
@@ -286,7 +286,7 @@ theorem computeCommitteeWeightBetweenSlots_of_covered {head : Root}
 /-- A range of slots that starts after it ends has no members of its committees. -/
 theorem getCommitteesBetweenSlots_of_gt {head : Root} {startSlot endSlot : Slot}
     (empty : endSlot < startSlot) :
-    store.getCommitteesBetweenSlots config fork head startSlot endSlot = .ok ∅ := by
+    store.getCommitteesBetweenSlots config head startSlot endSlot = .ok ∅ := by
   have below : endSlot.toNat + 1 < 2 ^ 64 := by
     have := UInt64.lt_iff_toNat_lt.mp empty
     have := startSlot.toNat_lt
@@ -312,7 +312,7 @@ theorem lt_of_mem_getCommitteesBetweenSlots {head : Root} {low high firstSlot la
     {participants : Std.TreeSet ValidatorIndex} {v : ValidatorIndex}
     (firstOk : Uint64.addChecked low 1 = .ok firstSlot)
     (lastOk : Uint64.subChecked high 1 = .ok lastSlot)
-    (participantsOk : store.getCommitteesBetweenSlots config fork head firstSlot lastSlot =
+    (participantsOk : store.getCommitteesBetweenSlots config head firstSlot lastSlot =
       .ok participants)
     (member : v ∈ participants) : low < high := by
   refine UInt64.not_le.mp fun notLower => ?_
@@ -328,11 +328,13 @@ theorem lt_of_mem_getCommitteesBetweenSlots {head : Root} {low high firstSlot la
 
 /-- The members that come with a committee weight are those of the committees of its range. -/
 theorem getCommitteesBetweenSlots_of_computeCommitteeWeightAndMembers {head : Root}
-    {balanceSource : BeaconState preset fork} {startSlot endSlot : Slot} {weight : Gwei}
+    {stateFork : Fork} {balanceSource : BeaconState preset stateFork}
+    {startSlot endSlot : Slot} {weight : Gwei}
     {participants : Std.TreeSet ValidatorIndex}
-    (computed : store.computeCommitteeWeightAndMembers config head balanceSource startSlot endSlot =
+    (computed : store.computeCommitteeWeightAndMembers config head balanceSource
+        startSlot endSlot =
       .ok (weight, some participants)) :
-    store.getCommitteesBetweenSlots config fork head startSlot endSlot = .ok participants := by
+    store.getCommitteesBetweenSlots config head startSlot endSlot = .ok participants := by
   simp only [computeCommitteeWeightAndMembers] at computed
   split at computed
   · simp [pure, Except.pure] at computed
@@ -352,8 +354,8 @@ theorem getCommitteesBetweenSlots_of_computeCommitteeWeightAndMembers {head : Ro
 Both ranges start at one slot. -/
 theorem mem_getCommitteesBetweenSlots_of_le {head : Root} {startSlot shortEnd endSlot : Slot}
     {short long : Std.TreeSet ValidatorIndex}
-    (shortOk : store.getCommitteesBetweenSlots config fork head startSlot shortEnd = .ok short)
-    (longOk : store.getCommitteesBetweenSlots config fork head startSlot endSlot = .ok long)
+    (shortOk : store.getCommitteesBetweenSlots config head startSlot shortEnd = .ok short)
+    (longOk : store.getCommitteesBetweenSlots config head startSlot endSlot = .ok long)
     (le : shortEnd ≤ endSlot) {v : ValidatorIndex} (member : v ∈ short) : v ∈ long := by
   simp only [getCommitteesBetweenSlots, bind_ok_iff, mapError_ok_iff] at shortOk longOk
   obtain ⟨afterShort, afterShortOk, shortOk⟩ := shortOk
@@ -372,16 +374,17 @@ theorem mem_getCommitteesBetweenSlots_of_le {head : Root} {startSlot shortEnd en
 
 The index of the committee must be below the count of committees per slot of the epoch of the slot.
 -/
-theorem mem_getSlotCommittee {head : Root} {slot : Slot} {headState : BeaconState preset fork}
+theorem mem_getSlotCommittee {head : Root} {slot : Slot}
+    {stateFork : Fork} {headState : BeaconState preset stateFork}
     {index : CommitteeIndex} {committee : Array ValidatorIndex}
     {members : Std.TreeSet ValidatorIndex} {validator : ValidatorIndex}
-    (computed : store.getSlotCommittee config fork head slot = .ok members)
-    (stateOk : store.blockState fork head = .ok headState)
+    (computed : store.getSlotCommittee config head slot = .ok members)
+    (stateOk : store.blockStates[head]? = some ⟨stateFork, headState⟩)
     (below : index < getCommitteeCountPerSlot config headState (computeEpochAtSlot preset slot))
     (committeeOk : getBeaconCommittee config headState slot index = .ok committee)
     (member : validator ∈ committee) :
     validator ∈ members := by
-  simp only [getSlotCommittee, stateOk, bind, Except.bind] at computed
+  simp only [getSlotCommittee, forkedBlockState_ok_iff.mpr stateOk, bind, Except.bind] at computed
   have back : index.toNat.toUInt64 = index := UInt64.ofNat_toNat
   refine (mem_foldlM_add_iff (fun _ _ => mem_array_foldl_insert) computed).mpr
     (.inr ⟨index.toNat, ?_, committee, ?_, member⟩)
@@ -392,9 +395,9 @@ theorem mem_getSlotCommittee {head : Root} {slot : Slot} {headState : BeaconStat
 /-- A successful read of a range reads every slot inside it. -/
 theorem getSlotCommittee_ok_of_getCommitteesBetweenSlots {head : Root} {first last : Slot}
     {members : Std.TreeSet ValidatorIndex}
-    (read : store.getCommitteesBetweenSlots config fork head first last = .ok members)
+    (read : store.getCommitteesBetweenSlots config head first last = .ok members)
     {slot : Slot} (low : first ≤ slot) (high : slot ≤ last) :
-    ∃ committee, store.getSlotCommittee config fork head slot = .ok committee := by
+    ∃ committee, store.getSlotCommittee config head slot = .ok committee := by
   unfold getCommitteesBetweenSlots at read
   obtain ⟨after, afterOk, folded⟩ := bind_ok_iff.mp read
   obtain ⟨offset, inside, same⟩ :=
@@ -408,8 +411,8 @@ theorem getSlotCommittee_ok_of_getCommitteesBetweenSlots {head : Root} {first la
 theorem getCommitteesBetweenSlots_ok_of_slots {head : Root} {first last after : Slot}
     (afterOk : Uint64.addChecked last 1 = .ok after)
     (slots : ∀ slot, first ≤ slot → slot ≤ last →
-      ∃ committee, store.getSlotCommittee config fork head slot = .ok committee) :
-    ∃ members, store.getCommitteesBetweenSlots config fork head first last = .ok members := by
+      ∃ committee, store.getSlotCommittee config head slot = .ok committee) :
+    ∃ members, store.getCommitteesBetweenSlots config head first last = .ok members := by
   unfold getCommitteesBetweenSlots
   simp only [afterOk, Except.mapError, bind, Except.bind]
   apply foldlM_exists_ok_of_invariant (P := fun _ => True)
@@ -422,17 +425,17 @@ theorem getCommitteesBetweenSlots_ok_of_slots {head : Root} {first last after : 
 
 /-- The committees of a slot read from a held head state whose registry and seed fit. -/
 private theorem getSlotCommittee_exists (valid : config.CommitteeCountsValid preset)
-    {head : Root} {headState : BeaconState preset fork}
-    {slot : Slot} (stateOk : store.blockState fork head = .ok headState)
+    {head : Root} {stateFork : Fork} {headState : BeaconState preset stateFork}
+    {slot : Slot} (stateOk : store.blockStates[head]? = some ⟨stateFork, headState⟩)
     (seedRoom : (computeEpochAtSlot preset slot).toNat +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (few : headState.validators.data.size ≤ 2 ^ 40)
     (committeeRoom : (headState.validators.data.size + 1) *
-      ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+      ((maxCommitteesPerSlot preset stateFork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) :
-    ∃ committee, store.getSlotCommittee config fork head slot = .ok committee := by
-  simp only [getSlotCommittee, stateOk, bind, Except.bind]
+    ∃ committee, store.getSlotCommittee config head slot = .ok committee := by
+  simp only [getSlotCommittee, forkedBlockState_ok_iff.mpr stateOk, bind, Except.bind]
   apply foldlM_exists_ok_of_invariant (P := fun _ => True)
   · intro acc index inside _
     -- Each index of the fold is below the count of committees of the slot.
@@ -449,11 +452,13 @@ private theorem getSlotCommittee_exists (valid : config.CommitteeCountsValid pre
 /-- Every committee window that ends before the current slot reads, from a held head state.
 
 The registry of that state stays within its limit, and the parameter bounds hold. -/
-theorem getCommitteesBetweenSlots_exists {head : Root} {headState : BeaconState preset fork}
+theorem getCommitteesBetweenSlots_exists {head : Root}
+    {stateFork : Fork} {headState : BeaconState preset stateFork}
     {first last current : Slot} (fit : config.CommitteeWindowsFit preset)
-    (stateOk : store.blockState fork head = .ok headState) (within : headState.RegistryWithinLimit)
+    (stateOk : store.blockStates[head]? = some ⟨stateFork, headState⟩)
+    (within : headState.RegistryWithinLimit)
     (currentOk : store.getCurrentSlot config = .ok current) (before : last < current) :
-    ∃ participants, store.getCommitteesBetweenSlots config fork head first last =
+    ∃ participants, store.getCommitteesBetweenSlots config head first last =
         .ok participants := by
   have currentLe := computeSlotAtTimeMs_le (mapError_ok_iff.mp currentOk)
   have lastLt := UInt64.lt_iff_toNat_lt.mp before
@@ -476,10 +481,10 @@ theorem getCommitteesBetweenSlots_exists {head : Root} {headState : BeaconState 
 /-- A range contains exactly the members of the committees that the rule reads for its slots. -/
 theorem mem_getCommitteesBetweenSlots_iff {head : Root} {first last : Slot}
     {members : Std.TreeSet ValidatorIndex}
-    (read : store.getCommitteesBetweenSlots config fork head first last = .ok members)
+    (read : store.getCommitteesBetweenSlots config head first last = .ok members)
     (v : ValidatorIndex) :
     v ∈ members ↔ ∃ slot, first ≤ slot ∧ slot ≤ last ∧ ∃ committee,
-      store.getSlotCommittee config fork head slot = .ok committee ∧ v ∈ committee := by
+      store.getSlotCommittee config head slot = .ok committee ∧ v ∈ committee := by
   unfold getCommitteesBetweenSlots at read
   obtain ⟨after, afterOk, folded⟩ := bind_ok_iff.mp read
   have afterOk := mapError_ok_iff.mp afterOk
@@ -498,12 +503,13 @@ theorem mem_getCommitteesBetweenSlots_iff {head : Root} {first last : Slot}
 The index of the committee must be below the count of committees per slot of the epoch of the slot.
 -/
 theorem mem_getCommitteesBetweenSlots {head : Root} {startSlot endSlot slot : Slot}
-    {participants : Std.TreeSet ValidatorIndex} {headState : BeaconState preset fork}
+    {participants : Std.TreeSet ValidatorIndex}
+    {stateFork : Fork} {headState : BeaconState preset stateFork}
     {index : CommitteeIndex} {committee : Array ValidatorIndex} {validator : ValidatorIndex}
-    (computed : store.getCommitteesBetweenSlots config fork head startSlot endSlot =
+    (computed : store.getCommitteesBetweenSlots config head startSlot endSlot =
       .ok participants)
     (low : startSlot ≤ slot) (high : slot ≤ endSlot)
-    (stateOk : store.blockState fork head = .ok headState)
+    (stateOk : store.blockStates[head]? = some ⟨stateFork, headState⟩)
     (below : index < getCommitteeCountPerSlot config headState (computeEpochAtSlot preset slot))
     (committeeOk : getBeaconCommittee config headState slot index = .ok committee)
     (member : validator ∈ committee) :
@@ -524,12 +530,13 @@ So the checked products of the epoch fit, and its committees hold all its active
 The committee counts of the configuration must be valid, though only PQ reads them. -/
 theorem mem_getCommitteesBetweenSlots_of_active (valid : config.CommitteeCountsValid preset)
     {head : Root} {startSlot endSlot : Slot}
-    {participants : Std.TreeSet ValidatorIndex} {headState : BeaconState preset fork}
+    {participants : Std.TreeSet ValidatorIndex}
+    {stateFork : Fork} {headState : BeaconState preset stateFork}
     {epoch : Epoch} {validator : ValidatorIndex}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    (computed : store.getCommitteesBetweenSlots config fork head startSlot endSlot =
+    (computed : store.getCommitteesBetweenSlots config head startSlot endSlot =
       .ok participants)
-    (stateOk : store.blockState fork head = .ok headState)
+    (stateOk : store.blockStates[head]? = some ⟨stateFork, headState⟩)
     (low : startSlot.toNat ≤ epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (high : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ endSlot.toNat + 1)
     (active : validator ∈ getActiveValidatorIndices headState epoch) :
@@ -563,7 +570,7 @@ theorem mem_getCommitteesBetweenSlots_of_active (valid : config.CommitteeCountsV
   -- The rule read every committee of that slot, the last one included.
   obtain ⟨members, membersOk⟩ :=
     getSlotCommittee_ok_of_getCommitteesBetweenSlots computed lastLow lastHigh
-  simp only [getSlotCommittee, stateOk, bind, Except.bind] at membersOk
+  simp only [getSlotCommittee, forkedBlockState_ok_iff.mpr stateOk, bind, Except.bind] at membersOk
   have perPos := UInt64.le_iff_toNat_le.mp
     (one_le_getCommitteeCountPerSlot valid headState (computeEpochAtSlot preset lastSlot))
   obtain ⟨committee, committeeOk⟩ := foldlM_forall_of_ok
@@ -632,31 +639,34 @@ theorem mem_getCommitteesBetweenSlots_of_active (valid : config.CommitteeCountsV
 
 /-- Two head states with the same committees of a slot's epoch read the same members for it. -/
 theorem getSlotCommittee_congr {store other : Store preset} {head otherHead : Root}
-    {headState otherState : BeaconState preset fork} {slot : Slot}
-    (stateOk : store.blockState fork head = .ok headState)
-    (otherOk : other.blockState fork otherHead = .ok otherState)
+    {stateFork otherFork : Fork} {headState : BeaconState preset stateFork}
+    {otherState : BeaconState preset otherFork} {slot : Slot}
+    (stateOk : store.blockStates[head]? = some ⟨stateFork, headState⟩)
+    (otherOk : other.blockStates[otherHead]? = some ⟨otherFork, otherState⟩)
     (kept : CommitteesKept config (computeEpochAtSlot preset slot) headState otherState)
     (count : getCommitteeCountPerSlot config otherState (computeEpochAtSlot preset slot) =
       getCommitteeCountPerSlot config headState (computeEpochAtSlot preset slot)) :
-    other.getSlotCommittee config fork otherHead slot =
-        store.getSlotCommittee config fork head slot := by
-  simp only [Store.getSlotCommittee, stateOk, otherOk, bind, Except.bind, count]
+    other.getSlotCommittee config otherHead slot =
+        store.getSlotCommittee config head slot := by
+  simp only [Store.getSlotCommittee, Store.forkedBlockState_ok_iff.mpr stateOk,
+    Store.forkedBlockState_ok_iff.mpr otherOk, bind, Except.bind, count]
   exact foldlM_congr_mem _ _ fun index _ acc => by rw [kept slot index.toUInt64 rfl]
 
 /-- Two head states with the same committees on the epochs of a range read the same members.
 
 The range runs from its first to its last slot, both included. -/
 theorem getCommitteesBetweenSlots_congr {store other : Store preset}
-    {head otherHead : Root} {headState otherState : BeaconState preset fork}
+    {head otherHead : Root} {stateFork otherFork : Fork} {headState : BeaconState preset stateFork}
+    {otherState : BeaconState preset otherFork}
     {first last : Slot}
-    (stateOk : store.blockState fork head = .ok headState)
-    (otherOk : other.blockState fork otherHead = .ok otherState)
+    (stateOk : store.blockStates[head]? = some ⟨stateFork, headState⟩)
+    (otherOk : other.blockStates[otherHead]? = some ⟨otherFork, otherState⟩)
     (agree : ∀ slot, first ≤ slot → slot ≤ last →
       CommitteesKept config (computeEpochAtSlot preset slot) headState otherState ∧
       getCommitteeCountPerSlot config otherState (computeEpochAtSlot preset slot) =
         getCommitteeCountPerSlot config headState (computeEpochAtSlot preset slot)) :
-    other.getCommitteesBetweenSlots config fork otherHead first last =
-      store.getCommitteesBetweenSlots config fork head first last := by
+    other.getCommitteesBetweenSlots config otherHead first last =
+      store.getCommitteesBetweenSlots config head first last := by
   unfold getCommitteesBetweenSlots
   cases afterOk : (Uint64.addChecked last 1).mapError ForkChoiceError.arith with
   | error _ => rfl
@@ -672,9 +682,10 @@ theorem getCommitteesBetweenSlots_congr {store other : Store preset}
 
 That holds for every input, errors included, so reading the members once changes nothing. -/
 theorem computeAdversarialWeight_eq_spec {config : Config} {head : Root}
-    {balanceSource : BeaconState preset fork} {startSlot endSlot : Slot} :
+    {stateFork : Fork} {balanceSource : BeaconState preset stateFork} {startSlot endSlot : Slot} :
     store.computeAdversarialWeight config head balanceSource startSlot endSlot = (do
-      let w ← store.computeCommitteeWeightBetweenSlots config head balanceSource startSlot endSlot
+      let w ← store.computeCommitteeWeightBetweenSlots config head balanceSource
+          startSlot endSlot
       let s ← (Uint64.mulChecked (w / 100) config.CONFIRMATION_BYZANTINE_THRESHOLD).mapError .arith
       let e ← store.getEquivocationScore config head balanceSource startSlot endSlot
       return Uint64.saturatingSub s e) := by
@@ -693,7 +704,7 @@ theorem computeAdversarialWeight_eq_spec {config : Config} {head : Root}
 
 This serves the case of arXiv 2405.00549v4, Definition 5, with no empty slot. -/
 theorem computeAdversarialWeight_of_gt {config : Config} {head : Root}
-    {balanceSource : BeaconState preset fork} {startSlot endSlot : Slot}
+    {stateFork : Fork} {balanceSource : BeaconState preset stateFork} {startSlot endSlot : Slot}
     (empty : endSlot < startSlot) :
     store.computeAdversarialWeight config head balanceSource startSlot endSlot = .ok 0 := by
   have noMember : (∅ : Std.TreeSet ValidatorIndex).toList = [] := rfl

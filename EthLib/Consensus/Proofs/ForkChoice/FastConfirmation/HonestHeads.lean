@@ -44,7 +44,7 @@ private theorem UpToDate.checkpointState_of_accepted {time : ℕ}
     (seen : .attestation attestation ∈ view)
     (accepted : store.onAttestation config checks attestation .wire = .ok after)
     (reads : ReadsAttestation config checks store attestation indexed) :
-    ∃ state, store.checkpointState fork attestation.data.target = .ok state := by
+    ∃ state, store.checkpointState attestation.data.target = .ok ⟨fork, state⟩ := by
   have fixed : after = store := upToDate.2 after (.attestation seen accepted)
   obtain ⟨withTarget, stored, result⟩ := Store.onAttestation_eq_of_reads accepted reads
   obtain ⟨withTarget', targetState, stored', found, -⟩ := reads
@@ -81,7 +81,7 @@ private theorem getVotingSource_le
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) {epoch : Epoch}
     (epochOk : store.getCurrentStoreEpoch config = .ok epoch) {root : Root}
     {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block) :
-    ∃ source, store.getVotingSource config fork root = .ok source ∧ source.epoch ≤ epoch := by
+    ∃ source, store.getVotingSource config root = .ok source ∧ source.epoch ≤ epoch := by
   have reachable := forward.reachable
   have holds : store.StatesHold fork := (reachable.ordered sound).2
   -- A held state's justification, pulled up or not, is no later than its epoch.
@@ -110,7 +110,7 @@ private theorem getVotingSource_le
     · exact pulledLe stateFound pulledOk
   · obtain ⟨_, atFork⟩ := reachable.block_of_fork found
     obtain ⟨state, stateFound, -⟩ := reachable.blockStatesFromParents (atFork ▸ found)
-    simp only [Store.blockState_ok_iff.mpr stateFound, pure, Except.pure]
+    simp only [Store.forkedBlockState_ok_iff.mpr stateFound, pure, Except.pure]
     refine ⟨_, rfl, ?_⟩
     exact UInt64.le_trans (UInt64.le_trans (holds stateFound).settled (getPreviousEpoch_le state))
       (forward.blockState_epoch_le_current slots anchorSlot epochOk _ _ stateFound)
@@ -267,8 +267,8 @@ private theorem Execution.justifiedState_of_anchor {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) {w : ValidatorIndex} (honest : w ∈ J) (k : ℕ)
     (early : ((e.world k).state w).justifiedCheckpoint.epoch ≤ anchor.justifiedCheckpoint.epoch) :
-    ∃ state, ((e.world k).state w).checkpointState fork ((e.world k).state w).justifiedCheckpoint =
-      .ok state := by
+    ∃ state, ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint =
+      .ok ⟨fork, state⟩ := by
   have initial : (e.world 0).state w = anchor := by
     rw [e.world_zero]
     exact start w honest
@@ -318,9 +318,9 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
     (∀ w ∈ J, ∀ k, (e.world k).time ≤ last →
       UpToDate config checks sources (e.world k).time ((e.world k).view w)
         ((e.world k).state w) →
-      ∃ state, ((e.world k).state w).checkpointState fork
+      ∃ state, ((e.world k).state w).checkpointState
           ((e.world k).state w).justifiedCheckpoint =
-        .ok state) ∨
+        .ok ⟨fork, state⟩) ∨
     HonestCollision (e := e) last ∨
     HistoricalDirectSafetyEvidence (e := e) pre last := by
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
@@ -496,9 +496,9 @@ private theorem Execution.filteredTree_of_justifiedState {anchor : Store preset}
     {w : ValidatorIndex} (hw : w ∈ J) (k : ℕ)
     (unknown : ((e.world k).state w).blocks[anchorBlock.parentRoot]? = none)
     {state : BeaconState preset fork}
-    (stateOk : ((e.world k).state w).checkpointState fork
+    (stateOk : ((e.world k).state w).checkpointState
       ((e.world k).state w).justifiedCheckpoint =
-      .ok state) :
+      .ok ⟨fork, state⟩) :
     Store.ForwardReachable config anchorState anchorBlock ((e.world k).state w) ∧
       ∃ nodes, ((e.world k).state w).getFilteredNodeTree config fork = .ok nodes := by
   have reached := e.forwardReachableWith
@@ -726,8 +726,8 @@ private theorem Execution.heldFinalized_read {anchor : Store preset}
 /-- Each honest store's justified state registers the active equivocators of its held blocks. -/
 private def HonestActiveEquivocatorsRegistered (last : ℕ) : Prop :=
   ∀ w ∈ J, ∀ k (state : BeaconState preset fork), (e.world k).time ≤ last →
-    ((e.world k).state w).checkpointState fork
-      ((e.world k).state w).justifiedCheckpoint = .ok state →
+    ((e.world k).state w).checkpointState
+      ((e.world k).state w).justifiedCheckpoint = .ok ⟨fork, state⟩ →
     ActiveEquivocatorsRegistered ((e.world k).state w) state
 
 /-- Honest justified states register the equivocators active in held blocks, or evidence holds.
@@ -816,8 +816,8 @@ It is an assumption on the run, and a cap at least the supply of ether satisfies
 -/
 def CheckpointHeadWeightCeiling (cap last : ℕ) : Prop :=
   ∀ w ∈ J, ∀ k (state : BeaconState preset fork), (e.world k).time ≤ last →
-    ((e.world k).state w).checkpointState fork
-      ((e.world k).state w).justifiedCheckpoint = .ok state →
+    ((e.world k).state w).checkpointState
+      ((e.world k).state w).justifiedCheckpoint = .ok ⟨fork, state⟩ →
     ((e.world k).state w).HeadWeightAtMost cap state
 
 /-- From Gloas, an up-to-date honest store up to `last` has a head.

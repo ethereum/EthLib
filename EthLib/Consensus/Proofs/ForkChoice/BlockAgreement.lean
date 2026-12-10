@@ -342,7 +342,7 @@ theorem Execution.targetState_fixedChecks {anchor : Store preset}
     {target : Checkpoint} {withTarget : Store preset} {state : BeaconState preset fork}
     (stored : ((e.world k).state w).storeTargetCheckpointState config fork checks target =
       .ok withTarget)
-    (read : withTarget.checkpointState fork target = .ok state) :
+    (read : withTarget.checkpointState target = .ok ⟨fork, state⟩) :
     ∃ base slot, ((e.world k).state w).blockStates[target.root]? = some ⟨fork, base⟩ ∧
       computeStartSlotAtEpoch preset target.epoch = .ok slot ∧
       lookaheadState config checks base slot = .ok state := by
@@ -372,10 +372,10 @@ theorem Execution.targetStates_eq_or_collision {anchor : Store preset}
     {left right : BeaconState preset fork}
     (leftStored : ((e.world n).state u).storeTargetCheckpointState config fork checks target =
       .ok leftStore)
-    (leftRead : leftStore.checkpointState fork target = .ok left)
+    (leftRead : leftStore.checkpointState target = .ok ⟨fork, left⟩)
     (rightStored : ((e.world k).state w).storeTargetCheckpointState config fork checks target =
       .ok rightStore)
-    (rightRead : rightStore.checkpointState fork target = .ok right) : left = right ∨
+    (rightRead : rightStore.checkpointState target = .ok ⟨fork, right⟩) : left = right ∨
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ last ∧ (e.world m).time ≤ last ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by

@@ -213,27 +213,30 @@ def blockOfStateRoot (store : Store preset) (stateRoot : Root) : Option Root :=
   -- The first block, in the order of roots, whose state root field is the root.
   (store.blocks.toList.find? fun (_, block) => block.stateRoot = stateRoot).map (·.1)
 
-/-- The root of a block and the state after it, when the store holds that state at its fork. -/
-def stateAfter (fork : Base.Fork) (store : Store preset) (root : Root) :
-    Option (Root × BeaconState preset fork) :=
-  (store.blockState? fork root).map (root, ·)
+/-- The root of a block and the state after it, with its fork, when the store holds that state. -/
+def stateAfter (store : Store preset) (root : Root) : Option (Root × ForkedBeaconState preset) :=
+  store.blockStates[root]?.map (root, ·)
 
-/-- The state that an identifier names in the store, with the root of the block it follows. -/
+/-- The state that an identifier names, with its fork and the root of the block it follows.
+
+The given fork is the one whose rules find the head and walk the chain.
+
+The state keeps its own fork, which can version the answer. -/
 def resolveStateId (config : Config) (fork : Base.Fork) (store : Store preset) :
-    StateId → Option (Root × BeaconState preset fork)
+    StateId → Option (Root × ForkedBeaconState preset)
   -- A word names the state after the block that the same block identifier names.
-  | .head => (resolveBlockId config fork store .head).bind (stateAfter fork store)
-  | .genesis => (resolveBlockId config fork store .genesis).bind (stateAfter fork store)
+  | .head => (resolveBlockId config fork store .head).bind (stateAfter store)
+  | .genesis => (resolveBlockId config fork store .genesis).bind (stateAfter store)
   -- EthLib's choice: the state after the checkpoint block, not the checkpoint state.
-  | .finalized => (resolveBlockId config fork store .finalized).bind (stateAfter fork store)
+  | .finalized => (resolveBlockId config fork store .finalized).bind (stateAfter store)
   -- EthLib's choice: the state after the block of the justified checkpoint, as for finalized.
-  | .justified => stateAfter fork store store.justifiedCheckpoint.root
+  | .justified => stateAfter store store.justifiedCheckpoint.root
   -- EthLib's choice: the state after the block at the slot, so a slot with no block names none.
-  | .slot slot => (resolveBlockId config fork store (.slot slot)).bind (stateAfter fork store)
+  | .slot slot => (resolveBlockId config fork store (.slot slot)).bind (stateAfter store)
   -- EthLib's choice: the state after the first block whose state root field is the root.
   --
   -- So the root of a state after empty slots names none.
-  | .root root => (blockOfStateRoot store root).bind (stateAfter fork store)
+  | .root root => (blockOfStateRoot store root).bind (stateAfter store)
 
 /-- The index of the entry that an identifier names in a registry at a fork, or none.
 

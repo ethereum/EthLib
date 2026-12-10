@@ -293,7 +293,8 @@ The count reads the validators in order, and checks for each counted vote that i
 It returns the first error, from finding the node of a vote or from checking that it descends.
 
 It returns an overflow when the sum leaves 64 bits. -/
-theorem getAttestationScore_eq_fold (node : ForkChoiceNode) (state : BeaconState preset fork) :
+theorem getAttestationScore_eq_fold (node : ForkChoiceNode) {stateFork : Fork}
+    (state : BeaconState preset stateFork) :
     store.getAttestationScore fork node state = (do
       let total ← (unslashedActiveBalances state).foldlM (init := 0)
           fun (total : Nat) (index, balance) =>
@@ -374,7 +375,8 @@ Those are the votes of the validators active and not slashed in the given state.
 The check that the node of each such vote descends from the node passes too.
 
 A validator without a message, or an equivocator, has no such vote. -/
-theorem getAttestationScore_checked {node : ForkChoiceNode} {state : BeaconState preset fork}
+theorem getAttestationScore_checked {node : ForkChoiceNode} {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {score : Gwei} (computed : store.getAttestationScore fork node state = .ok score) :
     ∀ entry ∈ unslashedActiveBalances state, ∀ message,
       store.latestMessages[entry.1]? = some message →
@@ -405,7 +407,7 @@ It is the sum of the balances whose vote counts, or an overflow.
 
 The validators are those active and not slashed in the given state. -/
 theorem getAttestationScore_eq_of_checked {node : ForkChoiceNode}
-    {state : BeaconState preset fork}
+    {stateFork : Fork} {state : BeaconState preset stateFork}
     (checked : ∀ entry ∈ unslashedActiveBalances state, ∀ message,
       store.latestMessages[entry.1]? = some message →
       store.equivocatingIndices.contains entry.1 = false →
@@ -457,7 +459,7 @@ theorem getAttestationScore_eq_of_checked {node : ForkChoiceNode}
 
 The validators are those active and not slashed in the given state. -/
 theorem getAttestationScore_toNat_eq_sum {node : ForkChoiceNode}
-    {state : BeaconState preset fork} {score : Gwei}
+    {stateFork : Fork} {state : BeaconState preset stateFork} {score : Gwei}
     (computed : store.getAttestationScore fork node state = .ok score) :
     score.toNat = ((unslashedActiveBalances state).map fun entry =>
       if store.voteCountsFor fork node entry.1 then entry.2.toNat else 0).sum := by

@@ -67,7 +67,7 @@ theorem Execution.mem_supportersOf_of_latest_signed {anchor : Store preset}
     (known : ((e.world k).state w).blocks[root]? = some rootBlock)
     (aboveAnchor : anchorBlock.slot ≤ rootBlock.slot) {state : BeaconState preset fork}
     (active : v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset) :
-    v ∈ ((e.world k).state w).supportersOf state ⟨root, .pending⟩ ∨
+    v ∈ ((e.world k).state w).supportersOf fork state ⟨root, .pending⟩ ∨
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ last ∧ (e.world m).time ≤ last ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by
@@ -284,7 +284,7 @@ theorem Execution.latest_rank_of_voteAt {Δ time : ℕ} (dutyCtx : DutyCtx (e :=
     (committees : ∀ withTarget targetState,
       ((e.world n).state v).storeTargetCheckpointState config fork checks attestation.data.target =
         .ok withTarget →
-      withTarget.checkpointState fork attestation.data.target = .ok targetState →
+      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
       checkAttestationCommittees config targetState attestation = .ok ())
     {slotTime followingTime : UInt64}
     (nextSlotOk : addChecked slot 1 = .ok followingSlot)
@@ -487,7 +487,7 @@ theorem Execution.mem_supportersOf_of_duty_interval_core {Δ first time : ℕ}
     (active : v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset)
     (duty : ∃ slot committeeIndex, begin ≤ slot ∧ slot < next ∧
       assignment.committee v slot = some committeeIndex) :
-    (v ∈ ((e.world k).state w).supportersOf state ⟨root, .pending⟩ ∨
+    (v ∈ ((e.world k).state w).supportersOf fork state ⟨root, .pending⟩ ∨
       ((e.world k).state w).isAncestor fork
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩
         ⟨root, .pending⟩ = .ok true) ∨
@@ -592,7 +592,7 @@ private theorem Execution.mem_supportersOf_of_duty_epoch_core {Δ first time : �
     (active : v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset)
     (duty : ∃ slot committeeIndex, begin ≤ slot ∧ slot < next ∧
       assignment.committee v slot = some committeeIndex) :
-    (v ∈ ((e.world k).state w).supportersOf state ⟨root, .pending⟩ ∨
+    (v ∈ ((e.world k).state w).supportersOf fork state ⟨root, .pending⟩ ∨
       ((e.world k).state w).isAncestor fork
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩
         ⟨root, .pending⟩ = .ok true) ∨
@@ -651,9 +651,9 @@ private theorem justified_registry_within_limit {anchor : Store preset} {time : 
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     {u : ValidatorIndex} (honest : u ∈ J) {j : ℕ} (before : (e.world j).time ≤ time)
     {state : BeaconState preset fork}
-    (stateOk : ((e.world j).state u).checkpointState fork
+    (stateOk : ((e.world j).state u).checkpointState
       ((e.world j).state u).justifiedCheckpoint =
-      .ok state) :
+      .ok ⟨fork, state⟩) :
     state.RegistryWithinLimit := by
   by_cases gloas : .glamsterdam ≤ fork
   · have forward := e.forwardReachable
@@ -753,7 +753,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch {Δ first time : ℕ}
     (active : v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset)
     (duty : ∃ slot committeeIndex, begin ≤ slot ∧ slot < next ∧
       assignment.committee v slot = some committeeIndex) :
-    (v ∈ ((e.world k).state w).supportersOf state ⟨root, .pending⟩ ∨
+    (v ∈ ((e.world k).state w).supportersOf fork state ⟨root, .pending⟩ ∨
       ((e.world k).state w).isAncestor fork
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩
         ⟨root, .pending⟩ = .ok true) ∨
@@ -1009,9 +1009,9 @@ private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ first time :
     (known : ((e.world k).state w).blocks[root]? = some block)
     {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     -- Each position of the justified state's registry must fit a 64-bit index.
-    (stateOk : ((e.world k).state w).checkpointState fork
+    (stateOk : ((e.world k).state w).checkpointState
       ((e.world k).state w).justifiedCheckpoint =
-      .ok state) (indexable : state.RegistryIndexable)
+      .ok ⟨fork, state⟩) (indexable : state.RegistryIndexable)
     (tree : ((e.world k).state w).getFilteredNodeTree config fork = .ok nodes)
     (coverage : ((e.world k).state w).isAncestor fork
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
@@ -1026,7 +1026,7 @@ private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ first time :
       VotesInSlots e begin next ∧
       Models.stake (fun v => balanceAt state v.toNat)
           ((unslashedActiveBalances state).map (·.1)).toFinset +
-          ((e.world k).state w).boostScore config fork <
+          ((e.world k).state w).boostScore config <
         2 * Models.stake (fun v => balanceAt state v.toNat)
           {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset | v ∈ J ∧
             ∃ slot committeeIndex, begin ≤ slot ∧ slot < next ∧
@@ -1065,7 +1065,7 @@ private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ first time :
   have supported : ∀ v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset, v ∈ J →
       (∃ slot committeeIndex, begin ≤ slot ∧ slot < next ∧
         assignment.committee v slot = some committeeIndex) →
-      v ∈ ((e.world k).state w).supportersOf state ⟨root, .pending⟩ := by
+      v ∈ ((e.world k).state w).supportersOf fork state ⟨root, .pending⟩ := by
     intro v active honest duty
     rcases e.mem_supportersOf_of_duty_epoch_core dutyCtx anchorCtx started
       chain nonzero votes beginOk nextOk
@@ -1146,9 +1146,9 @@ theorem Execution.isAncestor_getHead_of_duty_epoch {Δ first time : ℕ}
       ((e.world k).state w))
     (known : ((e.world k).state w).blocks[root]? = some block)
     {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
-    (stateOk : ((e.world k).state w).checkpointState fork
+    (stateOk : ((e.world k).state w).checkpointState
       ((e.world k).state w).justifiedCheckpoint =
-      .ok state)
+      .ok ⟨fork, state⟩)
     (tree : ((e.world k).state w).getFilteredNodeTree config fork = .ok nodes)
     (coverage : ((e.world k).state w).isAncestor fork
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
@@ -1163,7 +1163,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch {Δ first time : ℕ}
       VotesInSlots e begin next ∧
       Models.stake (fun v => balanceAt state v.toNat)
           ((unslashedActiveBalances state).map (·.1)).toFinset +
-          ((e.world k).state w).boostScore config fork <
+          ((e.world k).state w).boostScore config <
         2 * Models.stake (fun v => balanceAt state v.toNat)
           {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset | v ∈ J ∧
             ∃ slot committeeIndex, begin ≤ slot ∧ slot < next ∧
@@ -1275,7 +1275,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time :
     (active : v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset)
     (duty : ∃ slot committeeIndex, begin ≤ slot ∧ slot < next ∧
       assignment.committee v slot = some committeeIndex) :
-    ((v ∈ ((e.world k).state w).supportersOf state ⟨root, .pending⟩ ∨
+    ((v ∈ ((e.world k).state w).supportersOf fork state ⟨root, .pending⟩ ∨
       ((e.world k).state w).isAncestor fork
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩
         ⟨root, .pending⟩ = .ok true) ∨
@@ -1380,9 +1380,9 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time
       ((e.world k).state w))
     (known : ((e.world k).state w).blocks[root]? = some block)
     {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
-    (stateOk : ((e.world k).state w).checkpointState fork
+    (stateOk : ((e.world k).state w).checkpointState
       ((e.world k).state w).justifiedCheckpoint =
-      .ok state)
+      .ok ⟨fork, state⟩)
     (tree : ((e.world k).state w).getFilteredNodeTree config fork = .ok nodes)
     (coverage : ((e.world k).state w).isAncestor fork
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
@@ -1397,7 +1397,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time
       VotesInSlots e begin next ∧
       Models.stake (fun v => balanceAt state v.toNat)
           ((unslashedActiveBalances state).map (·.1)).toFinset +
-          ((e.world k).state w).boostScore config fork <
+          ((e.world k).state w).boostScore config <
         2 * Models.stake (fun v => balanceAt state v.toNat)
           {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset | v ∈ J ∧
             ∃ slot committeeIndex, begin ≤ slot ∧ slot < next ∧

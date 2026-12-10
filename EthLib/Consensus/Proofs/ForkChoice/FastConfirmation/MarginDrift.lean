@@ -149,7 +149,7 @@ private theorem weight_of_partial {head : Root} {state : BeaconState preset fork
     (whole : ¬ isFullValidatorSetCovered preset first finish = .ok true)
     (weightOk : store.computeCommitteeWeightBetweenSlots config head state first finish =
       .ok weight) :
-    ∃ participants, store.getCommitteesBetweenSlots config fork head first finish =
+    ∃ participants, store.getCommitteesBetweenSlots config head first finish =
         .ok participants ∧
       weight.toNat = max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
         (∑ i ∈ participants.toList.toFinset.image (·.toNat), activeBalanceAt state i) := by
@@ -202,7 +202,8 @@ private theorem weight_of_partial {head : Root} {state : BeaconState preset fork
 Both weights read the same committees, from the head's chain. -/
 theorem computeCommitteeWeightBetweenSlots_le_add_activeRise {head : Root}
     {before after : BeaconState preset fork} {first finish : Slot} {weight beforeWeight : Gwei}
-    (afterOk : store.computeCommitteeWeightBetweenSlots config head after first finish = .ok weight)
+    (afterOk : store.computeCommitteeWeightBetweenSlots config head after first
+        finish = .ok weight)
     (beforeOk : store.computeCommitteeWeightBetweenSlots config head before first finish =
       .ok beforeWeight) :
     weight.toNat ≤ beforeWeight.toNat + activeRise before after := by
@@ -258,7 +259,7 @@ theorem Execution.windowMarginDriftNear_of_runDriftReserve {anchor : Store prese
     -- The call's source is a checkpoint on the parent's chain, recent for the parent.
     {checkpoint : Checkpoint} {source : BeaconState preset fork} {parentRoot : Root}
     {parent : ForkedBeaconBlock preset}
-    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     (onChain : SourceOnParentChain ((e.world n).state u) fork checkpoint parentRoot parent)
     {shift : ℕ}
     (reserve : RunDriftReserve (config := config) (checks := checks) (J := J) source shift) :

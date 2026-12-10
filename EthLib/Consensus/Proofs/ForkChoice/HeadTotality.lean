@@ -90,7 +90,8 @@ private theorem getAttestationScore_exists
     ∃ score, store.getAttestationScore fork node state = .ok score ∧
       score.toNat ≤ stake (fun v => balanceAt state v.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ∧
-      score.toNat = stake (fun v => balanceAt state v.toNat) (store.supportersOf state node) := by
+      score.toNat =
+        stake (fun v => balanceAt state v.toNat) (store.supportersOf fork state node) := by
   -- Each counted vote names a held block, so its check can be computed.
   have checked : ∀ entry ∈ unslashedActiveBalances state, ∀ message,
       store.latestMessages[entry.1]? = some message →
@@ -327,7 +328,7 @@ private theorem ReachableAt.boostHeld {anchorState : BeaconState preset fork}
       Bool.false_eq_true] at added
     unfold addBlock at added
     simp only [bind_ok_iff] at added
-    obtain ⟨state, -, head, -, recorded, recordedOk, timed, timedOk, boosted, boostedOk,
+    obtain ⟨state, -, -, -, head, -, recorded, recordedOk, timed, timedOk, boosted, boostedOk,
       pulledOk⟩ := added
     obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes recordedOk
     have tBoost := recordBlockTimeliness_boost timedOk
@@ -385,7 +386,7 @@ theorem getWeight_exists (before : fork < .glamsterdam)
     -- The proposer boost must fit the cap of `2 * 10^17` Gwei.
     (fits : config.ProposerScoreFits preset (2 * 10 ^ 17)) {state : BeaconState preset fork}
     -- The store must hold the state of the justified checkpoint.
-    (stateOk : store.checkpointState fork store.justifiedCheckpoint = .ok state)
+    (stateOk : store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, state⟩)
     -- That state must have active stake at most `2 * 10^17` Gwei.
     (bounded : stake (fun v => balanceAt state v.toNat)
       (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤ 2 * 10 ^ 17)
@@ -401,7 +402,7 @@ theorem getWeight_exists (before : fork < .glamsterdam)
   obtain ⟨votes, votesOk, votesLe, -⟩ := getAttestationScore_exists (config := config) forward
     anchorSlot unknown found (BeaconState.registryWithinLimit_of_lt before state) (by omega)
   have scoreOk : store.scoreFromTally fork (store.tallyVotes fork state) node = .ok votes := votesOk
-  rw [justifiedTally_of_state stateOk]
+  rw [justifiedTally_of_state fork stateOk]
   by_cases zero : store.proposerBoostRoot = Vector.replicate 32 0
   · exact ⟨votes, by simp [getWeight, notGloas, zero, scoreOk, bind, Except.bind, pure,
       Except.pure]⟩
@@ -414,7 +415,7 @@ theorem getWeight_exists (before : fork < .glamsterdam)
   obtain ⟨proposer, proposerOk⟩ := computeProposerScore_exists fits positive
     (BeaconState.registryWithinLimit_of_lt before state) bounded
   have proposerLe := computeProposerScore_le proposerOk
-  have getOk : store.getProposerScore config fork = .ok proposer := by
+  have getOk : store.getProposerScore config = .ok proposer := by
     simp [getProposerScore, stateOk, proposerOk, bind, Except.bind]
   have sumLt : votes.toNat + proposer.toNat < 2 ^ 64 := by omega
   cases d
@@ -440,7 +441,7 @@ theorem getHead_exists (before : fork < .glamsterdam) {anchorState : BeaconState
     -- The viable nodes must be computed.
     (tree : store.getFilteredNodeTree config fork = .ok nodes) {state : BeaconState preset fork}
     -- The store must hold the state of the justified checkpoint.
-    (stateOk : store.checkpointState fork store.justifiedCheckpoint = .ok state)
+    (stateOk : store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, state⟩)
     -- That state must have active stake at most `2 * 10^17` Gwei.
     (bounded : stake (fun v => balanceAt state v.toNat)
       (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤ 2 * 10 ^ 17) :
@@ -659,7 +660,7 @@ private theorem isHeadWeak_exists {anchorState : BeaconState preset fork}
     -- The head reads must fit.
     (weights : config.HeadWeightsFit preset (2 * 10 ^ 17)) {state : BeaconState preset fork}
     -- The store must hold the state of its justified checkpoint.
-    (stateOk : store.checkpointState fork store.justifiedCheckpoint = .ok state)
+    (stateOk : store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, state⟩)
     -- That state and each held state must have their registry within the limit.
     (within : state.RegistryWithinLimit) (held : HeldRegistriesWithinLimit store fork)
     -- The active stake of that state must be at most `2 * 10^17` Gwei.
@@ -726,7 +727,7 @@ private theorem isHeadWeak_exists {anchorState : BeaconState preset fork}
       (committees.flatMap Array.toList) =
         stake (fun v => balanceAt state v.toNat) members.toFinset := by
     rw [equivocatorWeight_eq, stake, List.sum_toFinset _ (distinct.filter _)]
-  have apart : Disjoint (store.supportersOf state ⟨root, .pending⟩) members.toFinset := by
+  have apart : Disjoint (store.supportersOf fork state ⟨root, .pending⟩) members.toFinset := by
     rw [Finset.disjoint_left]
     intro v supporter equivocator
     simp only [supportersOf, List.mem_toFinset, List.mem_map, List.mem_filter] at supporter
@@ -746,8 +747,10 @@ private theorem isHeadWeak_exists {anchorState : BeaconState preset fork}
       exact List.mem_toFinset.mpr ((mem_getActiveValidatorIndices within).mpr
         ⟨validator, atIndex, active⟩)
     · exact .inr (List.elem_iff.mp (List.mem_filter.mp (List.mem_toFinset.mp equivocator)).2)
-  exact ⟨_, isHeadWeak_ok_iff.mpr ⟨state, threshold, headState, block, votes, committees,
-    justifiedFound, thresholdOk, headFound, found, votesOk, mapped, known, by omega, rfl⟩⟩
+  exact ⟨_, isHeadWeak_ok_iff.mpr ⟨⟨fork, state⟩, threshold, ⟨fork, headState⟩, block, votes,
+    committees,
+    justifiedFound, thresholdOk, headFound, found, votesOk, mapped, known,
+        by dsimp only; omega, rfl⟩⟩
 
 /-! ## From Gloas: the weight of a held node -/
 
@@ -760,7 +763,7 @@ private theorem shouldApplyProposerBoost_exists {anchorState : BeaconState prese
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
     (fit : config.CommitteeWindowsFit preset)
     (weights : config.HeadWeightsFit preset (2 * 10 ^ 17)) {state : BeaconState preset fork}
-    (stateOk : store.checkpointState fork store.justifiedCheckpoint = .ok state)
+    (stateOk : store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, state⟩)
     (within : state.RegistryWithinLimit) (held : HeldRegistriesWithinLimit store fork)
     (bounded : stake (fun v => balanceAt state v.toNat)
       (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤ 2 * 10 ^ 17)
@@ -828,7 +831,7 @@ theorem getWeight_exists_of_gloas {anchorState : BeaconState preset fork}
     -- The head reads must fit that cap too.
     (weights : config.HeadWeightsFit preset (2 * 10 ^ 17)) {state : BeaconState preset fork}
     -- The store must hold the state of the justified checkpoint.
-    (stateOk : store.checkpointState fork store.justifiedCheckpoint = .ok state)
+    (stateOk : store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, state⟩)
     -- That state and each held state must have their registries within the limit.
     (within : state.RegistryWithinLimit) (held : HeldRegistriesWithinLimit store fork)
     -- Each set of active or known equivocating validators of that state weighs at most the cap.
@@ -850,10 +853,10 @@ theorem getWeight_exists_of_gloas {anchorState : BeaconState preset fork}
     weights stateOk within held bounded heads registered
   obtain ⟨proposer, proposerOk⟩ := computeProposerScore_exists fits fit.positive within bounded
   have proposerLe := computeProposerScore_le proposerOk
-  have getOk : store.getProposerScore config fork = .ok proposer := by
+  have getOk : store.getProposerScore config = .ok proposer := by
     simp [getProposerScore, stateOk, proposerOk, bind, Except.bind]
   have sumLt : votes.toNat + proposer.toNat < 2 ^ 64 := by omega
-  rw [justifiedTally_of_state stateOk]
+  rw [justifiedTally_of_state fork stateOk]
   simp only [getWeight, gloas, ↓reduceIte, decided, scoreOk, applyOk, bind,
     Except.bind]
   split
@@ -891,7 +894,7 @@ theorem getHead_exists_of_gloas (gloas : .glamsterdam ≤ fork)
     -- The viable nodes must be computed.
     (tree : store.getFilteredNodeTree config fork = .ok nodes) {state : BeaconState preset fork}
     -- The store must hold the state of the justified checkpoint.
-    (stateOk : store.checkpointState fork store.justifiedCheckpoint = .ok state)
+    (stateOk : store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, state⟩)
     -- That state must have its registry within the limit.
     --
     -- Each held state must have its registry within the limit too.

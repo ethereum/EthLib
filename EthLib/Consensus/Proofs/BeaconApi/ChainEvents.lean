@@ -82,17 +82,17 @@ private theorem chainEvents_head_event {config : Config}
 private theorem headEvent_spec {config : Config} {store : Store preset}
     {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
     (made : headEvent config store optimistic genesisRoot previous head = .ok event) :
-    ∃ state, store.blockState fork head.root = .ok state ∧ event.block = head.root ∧
+    ∃ state, store.forkedBlockState head.root = .ok state ∧ event.block = head.root ∧
       event.fork = config.forkAtEpoch (computeEpochAtSlot preset event.slot) ∧
       event.payloadStatus = viewStatus store config fork head ∧
-      dependentRoot state 1 (computeEpochAtSlot preset event.slot) genesisRoot =
+      dependentRoot state.state 1 (computeEpochAtSlot preset event.slot) genesisRoot =
         .ok event.currentEpochDependentRoot ∧
-      dependentRoot state 0 (computeEpochAtSlot preset event.slot) genesisRoot =
+      dependentRoot state.state 0 (computeEpochAtSlot preset event.slot) genesisRoot =
         .ok event.nextEpochDependentRoot ∧
       event.executionOptimistic = isNodeExecutionOptimistic optimistic head := by
   unfold headEvent at made
   rcases h1 : store.block head.root with _ | block <;>
-    rcases h2 : store.blockState fork head.root with _ | state <;>
+    rcases h2 : store.forkedBlockState head.root with _ | ⟨stateFork, state⟩ <;>
     simp only [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure,
       reduceCtorEq] at made
   rcases h3 : dependentRoot state 1 (computeEpochAtSlot preset block.slot) genesisRoot
@@ -101,7 +101,7 @@ private theorem headEvent_spec {config : Config} {store : Store preset}
       with _ | next <;>
     simp only [h3, h4, reduceCtorEq, Except.ok.injEq] at made
   subst made
-  exact ⟨state, rfl, rfl, rfl, rfl, h3, h4, rfl⟩
+  exact ⟨⟨stateFork, state⟩, rfl, rfl, rfl, rfl, h3, h4, rfl⟩
 
 /-- A head event reads the slot of its head block, which the store holds. -/
 private theorem headEvent_block {config : Config} {store : Store preset}
@@ -110,7 +110,7 @@ private theorem headEvent_block {config : Config} {store : Store preset}
     ∃ block, store.blocks[head.root]? = some block ∧ event.slot = block.slot := by
   unfold headEvent at made
   rcases h1 : store.block head.root with _ | block <;>
-    rcases h2 : store.blockState fork head.root with _ | state <;>
+    rcases h2 : store.forkedBlockState head.root with _ | ⟨stateFork, state⟩ <;>
     simp only [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure,
       reduceCtorEq] at made
   rcases h3 : dependentRoot state 1 (computeEpochAtSlot preset block.slot) genesisRoot
@@ -279,12 +279,12 @@ theorem chainEvents_dependent_roots_duties {config : Config}
     {genesisRoot : Root} {before after : Store preset} {events : List ChainEvent}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : HeadEvent} (listed : .head event ∈ events) :
-    ∃ state, after.blockState fork event.block = .ok state ∧
-      (∀ indices envelope, dutiesResponse config state .attester
+    ∃ state, after.forkedBlockState event.block = .ok state ∧
+      (∀ indices envelope, dutiesResponse config state.state .attester
           (computeEpochAtSlot preset event.slot) indices genesisRoot = .ok envelope →
         envelope.dependentRoot = some event.currentEpochDependentRoot) ∧
       ((computeEpochAtSlot preset event.slot).toNat + 1 < 2 ^ 64 →
-        ∀ indices envelope, dutiesResponse config state .attester
+        ∀ indices envelope, dutiesResponse config state.state .attester
           (computeEpochAtSlot preset event.slot + 1) indices genesisRoot = .ok envelope →
         envelope.dependentRoot = some event.nextEpochDependentRoot) := by
   obtain ⟨head, previous, -, made⟩ := chainEvents_head_event made listed
@@ -305,8 +305,8 @@ theorem chainEvents_ptc_root_at_fork {config : Config}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : HeadEvent} (listed : .head event ∈ events)
     (atFork : computeEpochAtSlot preset event.slot = config.GLOAS_FORK_EPOCH) :
-    ∃ state, after.blockState fork event.block = .ok state ∧
-      ∀ indices envelope, dutiesResponse config state .ptc config.GLOAS_FORK_EPOCH indices
+    ∃ state, after.forkedBlockState event.block = .ok state ∧
+      ∀ indices envelope, dutiesResponse config state.state .ptc config.GLOAS_FORK_EPOCH indices
           genesisRoot = .ok envelope →
         envelope.dependentRoot = some event.nextEpochDependentRoot := by
   obtain ⟨head, previous, -, made⟩ := chainEvents_head_event made listed

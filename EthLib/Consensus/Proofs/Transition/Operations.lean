@@ -325,6 +325,7 @@ theorem attestationCommitteesSize_cons (data : AttestationData) (bits : Array Bo
 
 The count is that of the committees in each slot of the target epoch. -/
 theorem lt_getCommitteeCountPerSlot_of_checkAttestationCommittees
+    {stateFork : Base.Fork} {state : BeaconState preset stateFork}
     {attestation : Attestation preset fork} {index : CommitteeIndex}
     (checked : checkAttestationCommittees config state attestation = .ok ())
     (named : if electra : .pectra ≤ fork then
@@ -377,6 +378,7 @@ That committee is one of the slot of the attestation.
 
 Its index is below the count of committees in each slot of the target epoch. -/
 theorem exists_mem_getBeaconCommittee_of_checkAttestationCommittees
+    {stateFork : Base.Fork} {state : BeaconState preset stateFork}
     {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
     {validator : ValidatorIndex} {proof : Since .pq fork (AttestationProof preset)}
     (checked : checkAttestationCommittees config state attestation = .ok ())

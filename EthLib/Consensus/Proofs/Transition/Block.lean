@@ -381,7 +381,8 @@ theorem Attestations.size_le_of_pq_le {preset : Preset} {fork : Fork} (pq : .pq 
 
 /-- A valid indexed attestation has nonempty, strictly increasing indices. -/
 theorem isValidIndexedAttestation_indices {config : Config} {checks : SignatureChecks}
-    {state : BeaconState preset fork} {attestation : IndexedAttestation preset fork}
+    {stateFork : Fork}
+    {state : BeaconState preset stateFork} {attestation : IndexedAttestation preset fork}
     (valid : isValidIndexedAttestation config checks state attestation = .ok true) :
     attestation.attestingIndices.data.toList ≠ [] ∧
       attestation.attestingIndices.data.toList.Pairwise (· < ·) := by

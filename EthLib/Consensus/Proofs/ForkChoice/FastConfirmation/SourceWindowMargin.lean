@@ -266,9 +266,10 @@ private theorem committeesKept_of_parentState {caller receiver : Store preset}
 private theorem weight_le_activeMembers {store : Store preset} {head : Root}
     {source : BeaconState preset fork} {first last : Slot} {weight : Gwei}
     {participants : Std.TreeSet ValidatorIndex}
-    (participantsOk : store.getCommitteesBetweenSlots config fork head first last =
+    (participantsOk : store.getCommitteesBetweenSlots config head first last =
       .ok participants)
-    (weightOk : store.computeCommitteeWeightBetweenSlots config head source first last = .ok weight)
+    (weightOk : store.computeCommitteeWeightBetweenSlots config head source first
+        last = .ok weight)
     (notCovered : isFullValidatorSetCovered preset first last = .ok false) :
     weight.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
       (stake (fun v => balanceAt source v.toNat) (Store.activeMembers source participants)) := by
@@ -329,7 +330,7 @@ private theorem supportersOf_mem_range_of_near_parent {checks : SignatureChecks}
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {head root : Root} {block parent : ForkedBeaconBlock preset}
-    {balanceSource : BeaconState preset fork}
+    {stateFork : Fork} {balanceSource : BeaconState preset stateFork}
     {currentSlot startSlot lastSlot : Slot} {participants : Std.TreeSet ValidatorIndex}
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     (blockOk : store.block root = .ok block)
@@ -340,9 +341,9 @@ private theorem supportersOf_mem_range_of_near_parent {checks : SignatureChecks}
     (descends : store.isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
     (near : (computeEpochAtSlot preset currentSlot).toNat ≤
       (computeEpochAtSlot preset parent.slot).toNat + 1)
-    (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot lastSlot =
+    (participantsOk : store.getCommitteesBetweenSlots config head startSlot lastSlot =
       .ok participants) :
-    ∀ v ∈ store.supportersOf balanceSource ⟨root, .pending⟩, v ∈ participants := by
+    ∀ v ∈ store.supportersOf fork balanceSource ⟨root, .pending⟩, v ∈ participants := by
   intro v supporter
   have found : store.blocks[root]? = some block := Store.block_ok_iff.mp blockOk
   -- The vote of the supporter comes from an attestation of a slot of the range.
@@ -392,13 +393,14 @@ private theorem supportersOf_mem_range_of_near_parent {checks : SignatureChecks}
       (computeEpochAtSlot preset currentSlot).toNat := by
     exact epoch_le_of_slot_le _ _ headNat
   -- The target state and the head state agree on the committees of the vote.
-  obtain ⟨targetState, index, committee, targetFound, below, committeeOk, member⟩ :=
+  obtain ⟨targetForked, index, committee, targetFound, below, committeeOk, member⟩ :=
     origin.exists_mem_committee
+  obtain ⟨targetState, rfl⟩ := reached.reachable.checkpointState_of_fork targetFound
   obtain ⟨kept, count⟩ := reached.committeesKept_of_voteOrigin anchorSlot minLookahead
     maxLookahead (by omega) parentFound headParent origin votedRoot voteParent (by omega)
     targetFound headFound (by omega)
   exact Store.mem_getCommitteesBetweenSlots participantsOk low high
-    (Store.blockState_ok_iff.mpr headFound) (count ▸ below)
+    headFound (count ▸ below)
     ((kept _ _ rfl).trans committeeOk) member
 
 /-- A caller margin needs a nonempty window: `first ≤ last`. -/
@@ -416,7 +418,7 @@ private theorem first_le_last_of_margin {checks : SignatureChecks}
     (lastOk : subChecked slot 1 = .ok last)
     (supportOk : store.scoreFromTally fork (store.tallyVotes fork source)
       ⟨root, .pending⟩ = .ok support)
-    (discountOk : store.computeEmptySlotSupportDiscount config head source root = .ok discount)
+    (discountOk : store.computeEmptySlotSupportDiscount config fork head source root = .ok discount)
     (margin : maximum.toNat + boost.toNat + 2 * adversary.toNat + shift <
       discount.toNat + 2 * support.toNat) :
     first ≤ last := by
@@ -435,7 +437,7 @@ private theorem first_le_last_of_margin {checks : SignatureChecks}
     have := UInt64.lt_iff_toNat_lt.mp lower
     rw [UInt64.le_iff_toNat_le]
     omega
-  have noSupport : ∀ v ∈ store.supportersOf source ⟨root, .pending⟩, False := by
+  have noSupport : ∀ v ∈ store.supportersOf fork source ⟨root, .pending⟩, False := by
     intro v member
     obtain ⟨attestation, _, _, starts, ends⟩ :=
       reached.forwardReachable.votesHaveOrigins.slot_mem_range_of_mem_supportersOf
@@ -468,7 +470,7 @@ private theorem first_le_last_of_margin {checks : SignatureChecks}
     apply UInt64.toNat_inj.mp
     omega
   have zeroDiscount : discount = 0 := by
-    have computed : store.computeEmptySlotSupportDiscount config head source root = .ok 0 := by
+    have computed : store.computeEmptySlotSupportDiscount config fork head source root = .ok 0 := by
       simp only [Store.computeEmptySlotSupportDiscount, blockOk, parentOk, firstOk,
         Except.mapError, bind, Except.bind, same, ↓reduceIte, pure, Except.pure]
     exact Except.ok.inj (discountOk.symm.trans computed)
@@ -560,13 +562,13 @@ private theorem caller_margin_sets {checks : SignatureChecks}
     (adversaryOk : store.getAdversarialWeight config head source root = .ok adversary) :
     ∃ startSlot advParticipants, ∃ I : Finset ValidatorIndex,
       first ≤ startSlot ∧ (startSlot ≤ last ∨ Store.activeMembers source advParticipants = ∅) ∧
-      store.getCommitteesBetweenSlots config fork head startSlot last = .ok advParticipants ∧
+      store.getCommitteesBetweenSlots config head startSlot last = .ok advParticipants ∧
       support.toNat = stake (fun v => balanceAt source v.toNat)
-        (store.supportersOf source ⟨root, .pending⟩) ∧
-      store.supportersOf source ⟨root, .pending⟩ ⊆ Store.activeMembers source advParticipants ∧
+        (store.supportersOf fork source ⟨root, .pending⟩) ∧
+      store.supportersOf fork source ⟨root, .pending⟩ ⊆ Store.activeMembers source advParticipants ∧
       I ⊆ Store.activeMembers source advParticipants ∧
       (∀ v ∈ I, v ∈ store.equivocatingIndices) ∧
-      Disjoint (store.supportersOf source ⟨root, .pending⟩) I ∧
+      Disjoint (store.supportersOf fork source ⟨root, .pending⟩) I ∧
       config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat *
           stake (fun v => balanceAt source v.toNat) (Store.activeMembers source advParticipants) ≤
         100 * (adversary.toNat + stake (fun v => balanceAt source v.toNat) I) := by
@@ -613,9 +615,9 @@ private theorem caller_margin_sets {checks : SignatureChecks}
 /-- A successful window reads every window inside it. -/
 private theorem window_ok_of_inside {store : Store preset} {head : Root}
     {first last low high : Slot} {members : Std.TreeSet ValidatorIndex}
-    (read : store.getCommitteesBetweenSlots config fork head first last = .ok members)
+    (read : store.getCommitteesBetweenSlots config head first last = .ok members)
     (lowLe : first ≤ low) (highLe : high ≤ last) :
-    ∃ inner, store.getCommitteesBetweenSlots config fork head low high = .ok inner ∧
+    ∃ inner, store.getCommitteesBetweenSlots config head low high = .ok inner ∧
       ∀ v ∈ inner, v ∈ members := by
   -- The end of the outer window has a successor, so the inner end has one too.
   have outer := read
@@ -636,9 +638,9 @@ private theorem window_ok_of_inside {store : Store preset} {head : Root}
 /-- The members of a window are those of its two halves, split after a middle slot. -/
 private theorem mem_window_split {store : Store preset} {head : Root}
     {first middle next last : Slot} {members left right : Std.TreeSet ValidatorIndex}
-    (read : store.getCommitteesBetweenSlots config fork head first last = .ok members)
-    (leftOk : store.getCommitteesBetweenSlots config fork head first middle = .ok left)
-    (rightOk : store.getCommitteesBetweenSlots config fork head next last = .ok right)
+    (read : store.getCommitteesBetweenSlots config head first last = .ok members)
+    (leftOk : store.getCommitteesBetweenSlots config head first middle = .ok left)
+    (rightOk : store.getCommitteesBetweenSlots config head next last = .ok right)
     (nextOk : addChecked middle 1 = .ok next) (middleLe : middle ≤ last) (firstLe : first ≤ next)
     (v : ValidatorIndex) :
     v ∈ members ↔ v ∈ left ∨ v ∈ right := by
@@ -662,12 +664,13 @@ private theorem window_weight_le {store : Store preset} {head : Root}
     {window : Std.TreeSet ValidatorIndex} {exitAllowance : ℕ}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (firstOk : addChecked parentSlot 1 = .ok first)
-    (windowOk : store.getCommitteesBetweenSlots config fork head first last = .ok window)
-    (weightOk : store.computeCommitteeWeightBetweenSlots config head source first last = .ok weight)
+    (windowOk : store.getCommitteesBetweenSlots config head first last = .ok window)
+    (weightOk : store.computeCommitteeWeightBetweenSlots config head source first
+        last = .ok weight)
     (exit : Models.Network.WindowExitBoundWith config store source head first last exitAllowance) :
     ∃ finish members, finish ≤ last ∧
       (computeEpochAtSlot preset finish).toNat ≤ (computeEpochAtSlot preset parentSlot).toNat + 1 ∧
-      store.getCommitteesBetweenSlots config fork head first finish = .ok members ∧
+      store.getCommitteesBetweenSlots config head first finish = .ok members ∧
       (weight.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
           (stake (fun v => balanceAt source v.toNat) (Store.activeMembers source members)) ∨
         isFullValidatorSetCovered preset first finish = .ok true ∧
@@ -871,8 +874,8 @@ private theorem covered_of_le {first finish last after : Slot}
 private theorem activeMembers_mono_of_window {store : Store preset} {head : Root}
     {source : BeaconState preset fork} {lowA highA lowB highB : Slot}
     {A B : Std.TreeSet ValidatorIndex}
-    (readA : store.getCommitteesBetweenSlots config fork head lowA highA = .ok A)
-    (readB : store.getCommitteesBetweenSlots config fork head lowB highB = .ok B)
+    (readA : store.getCommitteesBetweenSlots config head lowA highA = .ok A)
+    (readB : store.getCommitteesBetweenSlots config head lowB highB = .ok B)
     (low : lowB ≤ lowA) (high : highA ≤ highB) :
     Store.activeMembers source A ⊆ Store.activeMembers source B := by
   intro v member
@@ -1055,7 +1058,7 @@ private theorem exists_dutyVote_of_signed {Δ time : ℕ}
         ∀ withTarget targetState,
           ((e.world n).state v).storeTargetCheckpointState config fork checks duty.data.target =
             .ok withTarget →
-          withTarget.checkpointState fork duty.data.target = .ok targetState →
+          withTarget.checkpointState duty.data.target = .ok ⟨fork, targetState⟩ →
           checkAttestationCommittees config targetState duty = .ok () := by
   -- The signer signed at the deadline of a duty of the slot of the vote.
   obtain ⟨signer, -, committee, assigned, deadlineOk, -, -, honestData, -⟩ :=
@@ -1221,7 +1224,7 @@ private theorem latest_rank_of_signed {Δ time : ℕ}
 /-- A supporter of a store is active and not slashed in its source of balances. -/
 private theorem active_of_mem_supportersOf {store : Store preset}
     {state : BeaconState preset fork} {node : ForkChoiceNode} {v : ValidatorIndex}
-    (member : v ∈ store.supportersOf state node) :
+    (member : v ∈ store.supportersOf fork state node) :
     v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset := by
   simp only [Store.supportersOf, List.mem_toFinset, List.mem_map, List.mem_filter] at member
   obtain ⟨entry, ⟨inList, -⟩, rfl⟩ := member
@@ -1521,8 +1524,8 @@ private theorem caller_supporter_reaches {Δ time : ℕ}
     (known : ((e.world k).state w).blocks[root]? = some ⟨fork, block⟩)
     (finality : ReceiverFinalityCovers (e := e) w k root block)
     {source : BeaconState preset fork}
-    (supporter : v ∈ ((e.world n).state u).supportersOf source ⟨root, .pending⟩) :
-    (v ∈ ((e.world k).state w).supportersOf source ⟨root, .pending⟩ ∨
+    (supporter : v ∈ ((e.world n).state u).supportersOf fork source ⟨root, .pending⟩) :
+    (v ∈ ((e.world k).state w).supportersOf fork source ⟨root, .pending⟩ ∨
       ((e.world k).state w).isAncestor fork
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩
         ⟨root, .pending⟩ = .ok true) ∨
@@ -1653,7 +1656,7 @@ private theorem honest_unslashedActive_of_checkpointState {time : ℕ}
     (start : ∀ w ∈ J, e.start w = anchor) {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
     (callerTime : (e.world n).time ≤ time) {checkpoint : Checkpoint}
     {source : BeaconState preset fork}
-    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     {participants : Std.TreeSet ValidatorIndex} {v : ValidatorIndex} (honest : v ∈ J)
     (member : v ∈ Store.activeMembers source participants) :
     v ∈ ((unslashedActiveBalances source).map (·.1)).toFinset := by
@@ -1727,17 +1730,17 @@ private theorem caller_parent_voter_reaches {Δ : ℕ}
     {first beforeBlock : Slot} (firstOk : addChecked parent.slot 1 = .ok first)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
     {parentParticipants participants : Std.TreeSet ValidatorIndex}
-    (callerParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork
+    (callerParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config
       head.root first
       beforeBlock = .ok parentParticipants)
-    (participantsOk : ((e.world k).state w).getCommitteesBetweenSlots config fork
+    (participantsOk : ((e.world k).state w).getCommitteesBetweenSlots config
       receiverHead.root first
       beforeBlock = .ok participants)
     {source : BeaconState preset fork}
-    (voter : v ∈ ((e.world n).state u).parentVotersOf source parentParticipants ⟨fork, block⟩
+    (voter : v ∈ ((e.world n).state u).parentVotersOf fork source parentParticipants ⟨fork, block⟩
       parent) :
-    (v ∈ ((e.world k).state w).supportersOf source ⟨root, .pending⟩ ∨
-      v ∈ ((e.world k).state w).parentVotersOf source participants ⟨fork, block⟩ parent ∨
+    (v ∈ ((e.world k).state w).supportersOf fork source ⟨root, .pending⟩ ∨
+      v ∈ ((e.world k).state w).parentVotersOf fork source participants ⟨fork, block⟩ parent ∨
       ((e.world k).state w).isAncestor fork
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩
         ⟨root, .pending⟩ = .ok true) ∨
@@ -2039,12 +2042,12 @@ private theorem receiver_window_member_reaches {Δ time : ℕ}
         (computeEpochAtSlot preset slot).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {window : Std.TreeSet ValidatorIndex}
     (windowOk :
-      ((e.world k).state w).getCommitteesBetweenSlots config fork receiverHead.root slot finish =
+      ((e.world k).state w).getCommitteesBetweenSlots config receiverHead.root slot finish =
       .ok window)
     {source : BeaconState preset fork}
     (active : v ∈ ((unslashedActiveBalances source).map (·.1)).toFinset)
     (member : v ∈ window) :
-    (v ∈ ((e.world k).state w).supportersOf source ⟨root, .pending⟩ ∨
+    (v ∈ ((e.world k).state w).supportersOf fork source ⟨root, .pending⟩ ∨
       ((e.world k).state w).isAncestor fork
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩
         ⟨root, .pending⟩ = .ok true) ∨
@@ -2114,8 +2117,8 @@ private theorem committee_reads_agree
     {first last : Slot} (above : parent.slot ≤ first)
     (lastNear : (computeEpochAtSlot preset last).toNat ≤
       (computeEpochAtSlot preset parent.slot).toNat + 1) :
-    ((e.world k).state w).getCommitteesBetweenSlots config fork receiverHead first last =
-      ((e.world n).state u).getCommitteesBetweenSlots config fork callerHead first last := by
+    ((e.world k).state w).getCommitteesBetweenSlots config receiverHead first last =
+      ((e.world n).state u).getCommitteesBetweenSlots config callerHead first last := by
   have reached := fun a ha i => e.reachable
     (fun a ha => (start a ha) ▸ Store.ReachableAt.anchor anchored) i a ha
   have forward := fun a ha i => e.forwardReachable
@@ -2149,8 +2152,8 @@ private theorem committee_reads_agree
   have receiverEpoch := epochOf _ _
     ((forward w receiver k).slot_le_of_blockState_of_getCurrentSlot receiverStateFound
       receiverCurrentOk)
-  refine Store.getCommitteesBetweenSlots_congr (Store.blockState_ok_iff.mpr callerStateFound)
-    (Store.blockState_ok_iff.mpr receiverStateFound) fun slot low high => ?_
+  refine Store.getCommitteesBetweenSlots_congr callerStateFound
+    receiverStateFound fun slot low high => ?_
   have parentSlot := epoch_le_of_slot_le (preset := preset) parent.slot slot
     (UInt64.le_iff_toNat_le.mp (UInt64.le_trans above low))
   have slotLast := epoch_le_of_slot_le (preset := preset) slot last (UInt64.le_iff_toNat_le.mp high)
@@ -2200,8 +2203,8 @@ private theorem not_parentVoter_of_supporter {store : Store preset}
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (lower : parent.slot < block.slot) {source : BeaconState preset fork}
     {participants : Std.TreeSet ValidatorIndex} {v : ValidatorIndex}
-    (supporter : v ∈ store.supportersOf source ⟨root, .pending⟩)
-    (voter : v ∈ store.parentVotersOf source participants block parent) : False := by
+    (supporter : v ∈ store.supportersOf fork source ⟨root, .pending⟩)
+    (voter : v ∈ store.parentVotersOf fork source participants block parent) : False := by
   obtain ⟨message, supported, latest, -, supportedOk, descends⟩ :=
     store.exists_of_voteCountsFor (Store.voteCountsFor_of_mem_supportersOf supporter)
   obtain ⟨-, -, -, message', supported', latest', supportedOk', isParent⟩ :=
@@ -2231,20 +2234,20 @@ private theorem window_reserves_and_weight [DecidablePred (· ∈ J)] {n : ℕ}
     (nonempty : first ≤ last) (firstStart : first ≤ startSlot) (lastLe : last ≤ receiverLast)
     (startCases : startSlot ≤ last ∨ Store.activeMembers source advParticipants = ∅)
     (finishLe : finish ≤ receiverLast)
-    (advOk : ((e.world n).state u).getCommitteesBetweenSlots config fork callerHead startSlot last =
+    (advOk : ((e.world n).state u).getCommitteesBetweenSlots config callerHead startSlot last =
       .ok advParticipants)
-    (wcCaller : ((e.world n).state u).getCommitteesBetweenSlots config fork callerHead first last =
+    (wcCaller : ((e.world n).state u).getCommitteesBetweenSlots config callerHead first last =
       .ok wcParticipants)
-    (xCaller : ((e.world n).state u).getCommitteesBetweenSlots config fork callerHead slot finish =
+    (xCaller : ((e.world n).state u).getCommitteesBetweenSlots config callerHead slot finish =
       .ok xParticipants)
-    (wcReceiver : receiverStore.getCommitteesBetweenSlots config fork receiverHead first last =
+    (wcReceiver : receiverStore.getCommitteesBetweenSlots config receiverHead first last =
       .ok wcParticipants)
-    (xReceiver : receiverStore.getCommitteesBetweenSlots config fork receiverHead slot finish =
+    (xReceiver : receiverStore.getCommitteesBetweenSlots config receiverHead slot finish =
       .ok xParticipants)
-    (membersOk : receiverStore.getCommitteesBetweenSlots config fork receiverHead first finish =
+    (membersOk : receiverStore.getCommitteesBetweenSlots config receiverHead first finish =
       .ok members)
     (vRead : startSlot ≤ last → last < finish → ∃ vParticipants,
-      ((e.world n).state u).getCommitteesBetweenSlots config fork callerHead startSlot finish =
+      ((e.world n).state u).getCommitteesBetweenSlots config callerHead startSlot finish =
         .ok vParticipants)
     (maximumOk :
       ((e.world n).state u).computeCommitteeWeightBetweenSlots config callerHead source first
@@ -2425,14 +2428,14 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
     (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
-    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
     (maximumOk :
       ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
@@ -2440,7 +2443,8 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
     (supportOk : ((e.world n).state u).scoreFromTally fork
       (((e.world n).state u).tallyVotes fork source)
       ⟨root, .pending⟩ = .ok support)
-    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config head source root =
+    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config fork
+        head source root =
       .ok discount)
     (adversaryOk : ((e.world n).state u).getAdversarialWeight config head source root =
       .ok adversary)
@@ -2486,16 +2490,16 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
     (receiverHeadOk : ((e.world k).state w).getHead config fork = .ok receiverHead)
     (receiverParent : ((e.world k).state w).isAncestor fork receiverHead
       ⟨block.parentRoot, .pending⟩ = .ok true)
-    (stateOk : ((e.world k).state w).checkpointState fork
+    (stateOk : ((e.world k).state w).checkpointState
       ((e.world k).state w).justifiedCheckpoint =
-      .ok state)
+      .ok ⟨fork, state⟩)
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
     (receiverEpochOk : ((e.world k).state w).getCurrentStoreEpoch config = .ok receiverEpoch)
     (receiverNear : receiverEpoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2)
     (receiverLastOk : subChecked current 1 = .ok receiverLast)
-    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config fork receiverHead.root first
+    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config receiverHead.root first
       receiverLast = .ok window)
-    (participantsOk : ((e.world k).state w).getCommitteesBetweenSlots config fork
+    (participantsOk : ((e.world k).state w).getCommitteesBetweenSlots config
       receiverHead.root first
       beforeBlock = .ok participants)
     (exit : WindowExitBoundWith config
@@ -2509,19 +2513,20 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
       (∃ receiverMaximum sourceMaximum sourceScore,
         ((e.world k).state w).computeCommitteeWeightBetweenSlots config receiverHead.root state
           first receiverLast = .ok receiverMaximum ∧
-        ((e.world k).state w).computeCommitteeWeightBetweenSlots config receiverHead.root source
+        ((e.world k).state w).computeCommitteeWeightBetweenSlots config
+            receiverHead.root source
           first receiverLast = .ok sourceMaximum ∧
         computeProposerScore config source = .ok sourceScore ∧
         sourceMaximum.toNat + sourceScore.toNat + shift <
           2 * Models.stake (fun v =>
             if v ∈ ((unslashedActiveBalances source).map (·.1)).toFinset
             then balanceAt source v.toNat else 0)
-            {v ∈ ((e.world k).state w).supportersOf source ⟨root, .pending⟩ | v ∈ J} +
+            {v ∈ ((e.world k).state w).supportersOf fork source ⟨root, .pending⟩ | v ∈ J} +
           Models.stake (fun v =>
             if v ∈ ((unslashedActiveBalances source).map (·.1)).toFinset
             then balanceAt source v.toNat else 0)
-            {v ∈ ((e.world k).state w).parentVotersOf source participants ⟨fork, block⟩ parent |
-              v ∈ J}) ∨
+            {v ∈ ((e.world k).state w).parentVotersOf fork source participants ⟨fork, block⟩
+              parent | v ∈ J}) ∨
       HonestCollision (e := e) time ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
@@ -2663,7 +2668,7 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
   -- The caller's window, read by both heads.
   obtain ⟨wcParticipants, wcReceiver, -⟩ :=
     inside (UInt64.le_refl first) lastBefore
-  have wcCaller : callerStore.getCommitteesBetweenSlots config fork callerHead.root first last =
+  have wcCaller : callerStore.getCommitteesBetweenSlots config callerHead.root first last =
       .ok wcParticipants := by
     rw [← agreeReads firstAbove (by
       have := epoch_le_of_slot_le (preset := preset) last slot (by omega)
@@ -2682,7 +2687,7 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
   -- The Byzantine stake of a caller window is within its share.
   have byzantineOf : ∀ {low high : Slot} {A : Std.TreeSet ValidatorIndex},
       first ≤ low → high ≤ receiverLast →
-      callerStore.getCommitteesBetweenSlots config fork callerHead.root low high = .ok A →
+      callerStore.getCommitteesBetweenSlots config callerHead.root low high = .ok A →
       (low ≤ high ∨ Store.activeMembers source A = ∅) →
       100 * stake (fun v => balanceAt source v.toNat) {v ∈ Store.activeMembers source A | v ∉ J} ≤
         config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat *
@@ -2715,13 +2720,13 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
   have parentSlotLe : parent.slot ≤ slot := UInt64.le_trans firstAbove slotAbove
   -- The new members of the receiver's window, read by both heads.
   obtain ⟨xParticipants, xReceiver, -⟩ := inside slotAbove finishLe
-  have xCaller : callerStore.getCommitteesBetweenSlots config fork callerHead.root slot finish =
+  have xCaller : callerStore.getCommitteesBetweenSlots config callerHead.root slot finish =
       .ok xParticipants := by
     rw [← agreeReads parentSlotLe finishNear]
     exact xReceiver
   -- Honest caller supporters support the root at the receiver.
-  have supportersReach : {v ∈ callerStore.supportersOf source ⟨root, .pending⟩ | v ∈ J} ⊆
-      {v ∈ receiverStore.supportersOf source ⟨root, .pending⟩ | v ∈ J} := by
+  have supportersReach : {v ∈ callerStore.supportersOf fork source ⟨root, .pending⟩ | v ∈ J} ⊆
+      {v ∈ receiverStore.supportersOf fork source ⟨root, .pending⟩ | v ∈ J} := by
     intro v member
     obtain ⟨supporter, honest⟩ := Finset.mem_filter.mp member
     exact Finset.mem_filter.mpr ⟨main (caller_supporter_reaches
@@ -2732,9 +2737,11 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
       supporter), honest⟩
   -- Honest caller parent voters support the root or vote for the parent at the receiver.
   have parentReach :
-      {v ∈ callerStore.parentVotersOf source parentParticipants ⟨fork, block⟩ parent | v ∈ J} ⊆
-        {v ∈ receiverStore.supportersOf source ⟨root, .pending⟩ | v ∈ J} ∪
-          {v ∈ receiverStore.parentVotersOf source participants ⟨fork, block⟩ parent | v ∈ J} := by
+      {v ∈ callerStore.parentVotersOf fork source parentParticipants ⟨fork, block⟩ parent |
+        v ∈ J} ⊆
+        {v ∈ receiverStore.supportersOf fork source ⟨root, .pending⟩ | v ∈ J} ∪
+          {v ∈ receiverStore.parentVotersOf fork source participants ⟨fork, block⟩ parent |
+            v ∈ J} := by
     intro v member
     obtain ⟨voter, honest⟩ := Finset.mem_filter.mp member
     rcases caller_parent_voter_reaches ring votes dutyCtx windows
@@ -2750,15 +2757,16 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
     · exact absurd justified notJustified
     · exact absurd collision notCollision
   -- A caller supporter is no parent voter.
-  have callerApart : Disjoint {v ∈ callerStore.supportersOf source ⟨root, .pending⟩ | v ∈ J}
-      {v ∈ callerStore.parentVotersOf source parentParticipants ⟨fork, block⟩ parent | v ∈ J} :=
+  have callerApart : Disjoint {v ∈ callerStore.supportersOf fork source ⟨root, .pending⟩ | v ∈ J}
+      {v ∈ callerStore.parentVotersOf fork source parentParticipants ⟨fork, block⟩ parent |
+        v ∈ J} :=
     Finset.disjoint_left.mpr fun v supporter voter =>
       not_parentVoter_of_supporter found parentFound parentBelow
         (Finset.mem_filter.mp supporter).1 (Finset.mem_filter.mp voter).1
   have advIn := activeMembers_mono_of_window (source := source) advOk wcCaller firstStart
     (UInt64.le_refl last)
   have parentIn :
-      {v ∈ callerStore.parentVotersOf source parentParticipants ⟨fork, block⟩ parent | v ∈ J} ⊆
+      {v ∈ callerStore.parentVotersOf fork source parentParticipants ⟨fork, block⟩ parent | v ∈ J} ⊆
         Store.activeMembers source wcParticipants := by
     intro v member
     obtain ⟨inside, ⟨validator, validatorFound, -, active⟩, -⟩ :=
@@ -2797,7 +2805,7 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
   -- Honest new members of the receiver's window support the root there.
   have newReach : {v ∈ Store.activeMembers source xParticipants \
       Store.activeMembers source advParticipants | v ∈ J} ⊆
-        {v ∈ receiverStore.supportersOf source ⟨root, .pending⟩ | v ∈ J} := by
+        {v ∈ receiverStore.supportersOf fork source ⟨root, .pending⟩ | v ∈ J} := by
     intro v member
     obtain ⟨inX, honest⟩ := Finset.mem_filter.mp member
     have inXm := (Finset.mem_sdiff.mp inX).1
@@ -2863,14 +2871,14 @@ public theorem Execution.source_surplus_or_historical_evidence [DecidablePred (�
     (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
-    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
     (maximumOk :
       ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
@@ -2878,7 +2886,8 @@ public theorem Execution.source_surplus_or_historical_evidence [DecidablePred (�
     (supportOk : ((e.world n).state u).scoreFromTally fork
       (((e.world n).state u).tallyVotes fork source)
       ⟨root, .pending⟩ = .ok support)
-    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config head source root =
+    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config fork
+        head source root =
       .ok discount)
     (adversaryOk : ((e.world n).state u).getAdversarialWeight config head source root =
       .ok adversary)
@@ -2925,16 +2934,16 @@ public theorem Execution.source_surplus_or_historical_evidence [DecidablePred (�
     (receiverHeadOk : ((e.world k).state w).getHead config fork = .ok receiverHead)
     (receiverParent : ((e.world k).state w).isAncestor fork receiverHead
       ⟨block.parentRoot, .pending⟩ = .ok true)
-    (stateOk : ((e.world k).state w).checkpointState fork
+    (stateOk : ((e.world k).state w).checkpointState
       ((e.world k).state w).justifiedCheckpoint =
-      .ok state)
+      .ok ⟨fork, state⟩)
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
     (receiverEpochOk : ((e.world k).state w).getCurrentStoreEpoch config = .ok receiverEpoch)
     (receiverNear : receiverEpoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2)
     (receiverLastOk : subChecked current 1 = .ok receiverLast)
-    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config fork receiverHead.root first
+    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config receiverHead.root first
       receiverLast = .ok window)
-    (participantsOk : ((e.world k).state w).getCommitteesBetweenSlots config fork
+    (participantsOk : ((e.world k).state w).getCommitteesBetweenSlots config
       receiverHead.root first
       beforeBlock = .ok participants)
     (exit : WindowExitBound (config := config) ((e.world k).state w) source receiverHead.root
@@ -2945,19 +2954,20 @@ public theorem Execution.source_surplus_or_historical_evidence [DecidablePred (�
       (∃ receiverMaximum sourceMaximum sourceScore,
         ((e.world k).state w).computeCommitteeWeightBetweenSlots config receiverHead.root state
           first receiverLast = .ok receiverMaximum ∧
-        ((e.world k).state w).computeCommitteeWeightBetweenSlots config receiverHead.root source
+        ((e.world k).state w).computeCommitteeWeightBetweenSlots config
+            receiverHead.root source
           first receiverLast = .ok sourceMaximum ∧
         computeProposerScore config source = .ok sourceScore ∧
         sourceMaximum.toNat + sourceScore.toNat + shift <
           2 * Models.stake (fun v =>
             if v ∈ ((unslashedActiveBalances source).map (·.1)).toFinset
             then balanceAt source v.toNat else 0)
-            {v ∈ ((e.world k).state w).supportersOf source ⟨root, .pending⟩ | v ∈ J} +
+            {v ∈ ((e.world k).state w).supportersOf fork source ⟨root, .pending⟩ | v ∈ J} +
           Models.stake (fun v =>
             if v ∈ ((unslashedActiveBalances source).map (·.1)).toFinset
             then balanceAt source v.toNat else 0)
-            {v ∈ ((e.world k).state w).parentVotersOf source participants ⟨fork, block⟩ parent |
-              v ∈ J}) ∨
+            {v ∈ ((e.world k).state w).parentVotersOf fork source participants ⟨fork, block⟩
+              parent | v ∈ J}) ∨
       -- The direct-safety evidence is relative to the anchor, and its drift counts from the anchor.
       --
       -- With enough churn since the anchor, it holds with no accountable key.
@@ -3001,7 +3011,8 @@ public theorem Execution.honest_vote_of_caller_margin [DecidablePred (· ∈ J)]
     (supportOk : ((e.world n).state u).scoreFromTally fork
       (((e.world n).state u).tallyVotes fork source)
       ⟨root, .pending⟩ = .ok support)
-    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config head source root =
+    (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config fork
+        head source root =
       .ok discount)
     (adversaryOk : ((e.world n).state u).getAdversarialWeight config head source root =
       .ok adversary)
@@ -3093,10 +3104,11 @@ public theorem Execution.honest_vote_of_caller_margin [DecidablePred (· ∈ J)]
   -- Without an honest supporter, the Byzantine supporters are paid by the adversary.
   --
   -- So the adversary pays for every supporter, against the margin.
-  have supporter : ∃ v ∈ ((e.world n).state u).supportersOf source ⟨root, .pending⟩, v ∈ J := by
+  have supporter :
+      ∃ v ∈ ((e.world n).state u).supportersOf fork source ⟨root, .pending⟩, v ∈ J := by
     by_contra none
-    have noHonest : {v ∈ ((e.world n).state u).supportersOf source ⟨root, .pending⟩ | v ∉ J} =
-        ((e.world n).state u).supportersOf source ⟨root, .pending⟩ :=
+    have noHonest : {v ∈ ((e.world n).state u).supportersOf fork source ⟨root, .pending⟩ | v ∉ J} =
+        ((e.world n).state u).supportersOf fork source ⟨root, .pending⟩ :=
       Finset.filter_true_of_mem fun v member honest => none ⟨v, member, honest⟩
     have byzantine := ForkChoice.byzantine_support_add_le (w := fun v => balanceAt source v.toNat)
       (J := J) supIn equivIn apart dishonest

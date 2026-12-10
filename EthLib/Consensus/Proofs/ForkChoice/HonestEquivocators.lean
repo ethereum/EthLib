@@ -153,7 +153,8 @@ theorem onBlock_equivocatingIndices {signed : SignedBeaconBlock preset fork}
       Bool.false_eq_true] at added
     unfold addBlock at added
     simp only [bind_ok_iff] at added
-    obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
+    obtain ⟨state, valid, -, -, head, -, voted, vote, recorded, record, boosted,
+        boost, added⟩ := added
     obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
     rw [computePulledUpTip_equivocatingIndices added, updateCheckpoints_equivocatingIndices,
       updateProposerBoostRoot_equivocatingIndices boost,

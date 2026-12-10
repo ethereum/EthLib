@@ -136,11 +136,11 @@ Both come from the justified state. -/
 theorem isParentStrong_ok_iff {root : Root} {strong : Bool} :
     store.isParentStrong config fork root = .ok strong ↔
       ∃ justified threshold block votes,
-        store.checkpointStates[store.justifiedCheckpoint]? = some ⟨fork, justified⟩ ∧
-        calculateCommitteeFraction justified config.REORG_PARENT_WEIGHT_THRESHOLD =
+        store.checkpointStates[store.justifiedCheckpoint]? = some justified ∧
+        calculateCommitteeFraction justified.state config.REORG_PARENT_WEIGHT_THRESHOLD =
           .ok threshold ∧
         store.blocks[root]? = some block ∧
-        store.getAttestationScore fork ⟨block.parentRoot, .pending⟩ justified = .ok votes ∧
+        store.getAttestationScore fork ⟨block.parentRoot, .pending⟩ justified.state = .ok votes ∧
         strong = decide (threshold < votes) := by
   simp only [isParentStrong, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
     checkpointState_ok_iff, block_ok_iff]
@@ -201,13 +201,14 @@ theorem isProposerEquivocation_ok_iff {root : Root} {equivocation : Bool} :
 
 /-- A sum over the validators of two lists adds the sums over each list. -/
 private theorem equivocatorWeight_append {equivocators : List ValidatorIndex}
-    {state : BeaconState preset fork} {first second : List ValidatorIndex} :
+    {stateFork : Fork} {state : BeaconState preset stateFork} {first second : List ValidatorIndex} :
     equivocatorWeight equivocators state (first ++ second) =
       equivocatorWeight equivocators state first + equivocatorWeight equivocators state second := by
   simp [equivocatorWeight]
 
 /-- One step of the walk over a committee in the weak test. -/
-private abbrev equivocatorStep (store : Store preset) (state : BeaconState preset fork)
+private abbrev equivocatorStep (store : Store preset) {stateFork : Fork}
+    (state : BeaconState preset stateFork)
     (validator : ValidatorIndex) (weight : Nat) : Except ForkChoiceError (ForInStep Nat) :=
   if store.equivocatingIndices.contains validator = true then do
     let known ← Except.mapError ForkChoiceError.accessor (getValidator state validator)
@@ -217,7 +218,8 @@ private abbrev equivocatorStep (store : Store preset) (state : BeaconState prese
 /-- A walk over validators adds the balances of the equivocators.
 
 It succeeds exactly when the state holds each of them. -/
-private theorem forIn_equivocators_ok_iff {state : BeaconState preset fork}
+private theorem forIn_equivocators_ok_iff {stateFork : Fork}
+    {state : BeaconState preset stateFork}
     {validators : List ValidatorIndex} {start stop : Nat} :
     forIn validators start (equivocatorStep store state) = .ok stop ↔
       (∀ validator ∈ validators, store.equivocatingIndices.contains validator = true →
@@ -255,7 +257,9 @@ private theorem forIn_equivocators_ok_iff {state : BeaconState preset fork}
 /-- A walk over the committees of some indices adds the balances of their equivocators.
 
 It succeeds exactly when each committee is found, each equivocator is known, and the sum fits. -/
-private theorem forIn_committees_ok_iff {state justified : BeaconState preset fork} {slot : Slot}
+private theorem forIn_committees_ok_iff {stateFork justifiedFork : Fork}
+    {state : BeaconState preset stateFork} {justified : BeaconState preset justifiedFork}
+    {slot : Slot}
     {indices : List Nat} {start stop : Nat} (small : start < 2 ^ 64) :
     forIn indices start (fun (index weight : Nat) => do
         let committee ← Except.mapError ForkChoiceError.accessor
@@ -324,29 +328,30 @@ private theorem forIn_committees_ok_iff {state justified : BeaconState preset fo
 theorem isHeadWeak_ok_iff {root : Root} {weak : Bool} :
     store.isHeadWeak config fork root = .ok weak ↔
       ∃ justified threshold state block votes committees,
-        store.checkpointStates[store.justifiedCheckpoint]? = some ⟨fork, justified⟩ ∧
-        calculateCommitteeFraction justified config.REORG_HEAD_WEIGHT_THRESHOLD = .ok threshold ∧
-        store.blockStates[root]? = some ⟨fork, state⟩ ∧
+        store.checkpointStates[store.justifiedCheckpoint]? = some justified ∧
+        calculateCommitteeFraction justified.state config.REORG_HEAD_WEIGHT_THRESHOLD =
+          .ok threshold ∧
+        store.blockStates[root]? = some state ∧
         store.blocks[root]? = some block ∧
         -- Its votes and the balances of its equivocators come from the justified state.
-        store.getAttestationScore fork ⟨root, .pending⟩ justified = .ok votes ∧
+        store.getAttestationScore fork ⟨root, .pending⟩ justified.state = .ok votes ∧
         -- Its equivocators are those of the committees of its slot, in the state of the head.
         (List.range
-            (getCommitteeCountPerSlot config state
+            (getCommitteeCountPerSlot config state.state
               (computeEpochAtSlot preset block.slot)).toNat).mapM
-          (fun index => getBeaconCommittee config state block.slot index.toUInt64) =
+          (fun index => getBeaconCommittee config state.state block.slot index.toUInt64) =
             .ok committees ∧
         -- The justified state must hold each equivocator.
         (∀ validator ∈ committees.flatMap Array.toList,
           store.equivocatingIndices.contains validator = true →
-            justified.validators.data[validator.toNat]?.isSome) ∧
+            justified.state.validators.data[validator.toNat]?.isSome) ∧
         -- The weight must fit in 64 bits.
-        votes.toNat + equivocatorWeight store.equivocatingIndices justified
+        votes.toNat + equivocatorWeight store.equivocatingIndices justified.state
           (committees.flatMap Array.toList) < 2 ^ 64 ∧
-        weak = decide (votes.toNat + equivocatorWeight store.equivocatingIndices justified
+        weak = decide (votes.toNat + equivocatorWeight store.equivocatingIndices justified.state
             (committees.flatMap Array.toList) < threshold.toNat) := by
   simp only [isHeadWeak, bind_ok_iff, pure, Except.pure, Except.ok.injEq, checkpointState_ok_iff,
-    blockState_ok_iff, block_ok_iff]
+    forkedBlockState_ok_iff, block_ok_iff]
   constructor
   · rintro ⟨justified, known, threshold, computed, state, stateKnown, block, blockKnown, votes,
       score, weight, walk, rfl⟩

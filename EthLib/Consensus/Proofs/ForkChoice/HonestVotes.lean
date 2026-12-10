@@ -43,6 +43,26 @@ theorem Execution.exists_maySign_of_signed {n : ℕ} {m : Message preset fork}
   · exact (fresh earlier (e.view_subset_sent k v seen) carried).elim
   · exact ⟨k, before, duty⟩
 
+/-- The state that the target step of a reachable store keeps for a checkpoint is of its fork. -/
+theorem _root_.EthLib.Consensus.Store.ReachableAt.storeTargetCheckpointState_of_fork
+    {store stored : Store preset} {target : Checkpoint} {forked : ForkedBeaconState preset}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
+    (storing : store.storeTargetCheckpointState config fork checks target = .ok stored)
+    (read : stored.checkpointState target = .ok forked) :
+    ∃ value : BeaconState preset fork, forked = ⟨fork, value⟩ := by
+  have held := Store.checkpointState_ok_iff.mp read
+  unfold Store.storeTargetCheckpointState at storing
+  split at storing
+  · simp only [pure, Except.pure, Except.ok.injEq] at storing
+    subst storing
+    exact reachable.checkpointState_of_fork held
+  · simp only [bind_ok_iff] at storing
+    obtain ⟨computed, -, storing⟩ := storing
+    simp only [pure, Except.pure, Except.ok.injEq] at storing
+    subst storing
+    simp only [Std.TreeMap.getElem?_insert_self, Option.some.injEq] at held
+    exact ⟨computed, held.symm⟩
+
 /-- One attestation witnesses both the signature and the accepted origin of a latest vote. -/
 theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -64,8 +84,8 @@ theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset}
       (messages : t.latestMessages = s.latestMessages)
       (blocks : ∀ {r : Root} {b : ForkedBeaconBlock preset},
         s.blocks[r]? = some b → t.blocks[r]? = some b)
-      (states : ∀ {c : Checkpoint} {st : BeaconState preset fork},
-        s.checkpointStates[c]? = some ⟨fork, st⟩ → t.checkpointStates[c]? = some ⟨fork, st⟩)
+      (states : ∀ {c : Checkpoint} {st : ForkedBeaconState preset},
+        s.checkpointStates[c]? = some st → t.checkpointStates[c]? = some st)
       (clock : ∀ {slot}, s.getCurrentSlot config = .ok slot →
         ∃ later, t.getCurrentSlot config = .ok later ∧ slot ≤ later) : Origin view t := by
     intro validator latest found
@@ -101,6 +121,8 @@ theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset}
       ⟨same, origin, stored, target, attesters, storing, targetOk, attestersOk, nonempty, signed,
         member⟩
     · exact keepOld previous
+    -- The store reads the state of the target at its own fork.
+    obtain ⟨target, rfl⟩ := reachable.storeTargetCheckpointState_of_fork storing targetOk
     -- The store reads an indexed form of the attesters, with the data of the attestation.
     obtain ⟨indexed, reads, listed, dataSame⟩ : ∃ indexed,
         ReadsAttestation config checks store a indexed ∧
@@ -146,8 +168,8 @@ theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset}
       apply extend
       have reachable := e.reachable
         (fun w hw => (start w hw) ▸ Store.ReachableAt.anchor anchored) n u receiver
-      have states := fun {c : Checkpoint} {st : BeaconState preset fork}
-        (known : ((e.world n).state u).checkpointStates[c]? = some ⟨fork, st⟩) =>
+      have states := fun {c : Checkpoint} {st : ForkedBeaconState preset}
+        (known : ((e.world n).state u).checkpointStates[c]? = some st) =>
         handles.checkpointStates_of_found known
       cases handles with
       | tick timeLe fits ticked =>

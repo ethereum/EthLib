@@ -28,7 +28,9 @@ variable {preset : Preset} {fork : Fork} (config : Config) (checks : SignatureCh
 
 /-- A store reads an attestation as an indexed attestation, as its handler of attestations does.
 
-The store takes the state of the target, and reads the indices that the bits name there.
+The store takes the state of the target at the fork of the attestation.
+
+It reads the indices that the bits name there.
 
 Before PQ the indexed attestation must be valid there, signature included.
 
@@ -37,7 +39,7 @@ def ReadsAttestation (store : Store preset) (attestation : Attestation preset fo
     (indexed : IndexedAttestation preset fork) : Prop :=
   ∃ withTarget targetState,
     store.storeTargetCheckpointState config fork checks attestation.data.target = .ok withTarget ∧
-      withTarget.checkpointState fork attestation.data.target = .ok targetState ∧
+      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ ∧
       (∀ before : fork < .pq,
         getIndexedAttestation config targetState attestation (.absent before) = .ok indexed ∧
           isValidIndexedAttestation config checks targetState indexed = .ok true) ∧
@@ -266,14 +268,14 @@ def Votes {J : Set ValidatorIndex} (stable : ℕ)
     -- It never commits a slashable offence.
     ∃ n attestation indexed, VoteAt e v slot committeeIndex time n attestation indexed
 
-/-- The committee check succeeds whenever the store successfully reads the target state.
+/-- The committee check passes whenever the store reads the target state at the attestation's fork.
 
 This condition does not require the target cache operations themselves to succeed. -/
 def VoteCommittees (store : Store preset)
     (attestation : Attestation preset fork) : Prop :=
   ∀ withTarget targetState,
     store.storeTargetCheckpointState config fork checks attestation.data.target = .ok withTarget →
-    withTarget.checkpointState fork attestation.data.target = .ok targetState →
+    withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
     checkAttestationCommittees config targetState attestation = .ok ()
 
 /-- Assigned honest validators vote in the half-open slot interval `[first, last)`.
@@ -329,7 +331,7 @@ private theorem computeSlotAtTimeMs_inside {config : Config} {genesisTimeMs due 
 The clock of the store is in epoch zero, and both checkpoints are the anchor. -/
 theorem getHead_anchor_of_epoch {config : Config} {store : Store preset}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {anchorRoot : Root} (before : fork < .glamsterdam)
+    {anchorRoot : Root} {rules : Fork} (before : rules < .glamsterdam)
     (blocks : store.blocks =
       (∅ : Std.TreeMap Root (ForkedBeaconBlock preset)).insert anchorRoot ⟨fork, anchorBlock⟩)
     (states : store.blockStates =
@@ -338,27 +340,28 @@ theorem getHead_anchor_of_epoch {config : Config} {store : Store preset}
     (finalized : store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
     (epoch : store.getCurrentStoreEpoch config = .ok 0) (stateZero : anchorState.slot = 0)
     (blockZero : anchorBlock.slot = 0) (parent : anchorBlock.parentRoot ≠ anchorRoot) :
-    store.getHead config fork = .ok ⟨anchorRoot, .pending⟩ := by
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+    store.getHead config rules = .ok ⟨anchorRoot, .pending⟩ := by
+  have notGloas : ¬ .glamsterdam ≤ rules := Nat.not_le_of_lt before
   have epochZero : getCurrentEpoch anchorState = 0 := by
     simp [getCurrentEpoch, computeEpochAtSlot, stateZero]
   -- The anchor block is not its own parent, so it has no child.
-  have children : store.getNodeChildren fork ⟨anchorRoot, .pending⟩ = .ok [] := by
+  have children : store.getNodeChildren rules ⟨anchorRoot, .pending⟩ = .ok [] := by
     simp [Store.getNodeChildren, notGloas, blocks, pure, Except.pure,
       Std.TreeMap.getElem?_insert]
     exact parent
-  have ancestor : store.getAncestor fork ⟨anchorRoot, .pending⟩ 0 = .ok ⟨anchorRoot, .pending⟩ :=
+  have ancestor : store.getAncestor rules ⟨anchorRoot, .pending⟩ 0 = .ok ⟨anchorRoot, .pending⟩ :=
     Store.getAncestor_of_le (block := ⟨fork, anchorBlock⟩) (by simp [blocks]) (by simp [blockZero])
   -- Both checkpoints sit at the genesis epoch, so the anchor is a viable leaf.
-  have viable : store.isViableLeaf config fork ⟨anchorRoot, .pending⟩ = .ok true := by
-    simp [Store.isViableLeaf, epoch, Store.getVotingSource, Store.blockState, Store.block, blocks,
-      states, Store.getCheckpointBlock, ancestor, justified, finalized, epochZero, GENESIS_EPOCH,
+  have viable : store.isViableLeaf config rules ⟨anchorRoot, .pending⟩ = .ok true := by
+    simp [Store.isViableLeaf, epoch, Store.getVotingSource, Store.forkedBlockState, Store.block,
+      blocks, states, Store.getCheckpointBlock, ancestor, justified, finalized,
+          epochZero, GENESIS_EPOCH,
       computeStartSlotAtEpoch, Uint64.mulChecked, bind, Except.bind, pure, Except.pure,
       Except.mapError, blockZero, computeEpochAtSlot]
-  have tree : store.getFilteredNodeTree config fork = .ok [⟨anchorRoot, .pending⟩] := by
+  have tree : store.getFilteredNodeTree config rules = .ok [⟨anchorRoot, .pending⟩] := by
     rw [Store.getFilteredNodeTree, justified, Store.filterNodeTree]
     simp [children, viable, bind, Except.bind, pure, Except.pure]
-  have none : store.heaviestChild config fork (store.justifiedTally fork) [⟨anchorRoot, .pending⟩]
+  have none : store.heaviestChild config rules (store.justifiedTally rules) [⟨anchorRoot, .pending⟩]
       ⟨anchorRoot, .pending⟩ = .ok none := by
     simp [Store.heaviestChild, children, chooseHeaviest, bind, Except.bind, pure, Except.pure]
   rw [Store.getHead, tree]
@@ -412,7 +415,7 @@ private theorem readsAttestation_firstSeat {config : Config} {store : Store pres
       store.storeTargetCheckpointState config fork .acceptAll attestation.data.target =
         .ok store := by
     simp [Store.storeTargetCheckpointState, contains, pure, Except.pure]
-  have stateOk : store.checkpointState fork attestation.data.target = .ok state := by
+  have stateOk : store.checkpointState attestation.data.target = .ok ⟨fork, state⟩ := by
     simp [Store.checkpointState, stored, pure, Except.pure]
   -- The bits set the first seat alone, which the validator holds.
   obtain ⟨seated, member⟩ := Array.getElem?_eq_some_iff.mp first

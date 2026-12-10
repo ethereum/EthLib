@@ -76,9 +76,9 @@ theorem stateRoot_blockStates (reachable : Store.ReachableAt config anchorState 
 /-- In a reachable store, a state named by its root has that root. -/
 theorem stateRoot_resolveStateId_root
     (reachable : Store.ReachableAt config anchorState anchorBlock store)
-    {root blockRoot : Root} {state : BeaconState preset fork}
+    {root blockRoot : Root} {state : ForkedBeaconState preset}
     (resolved : resolveStateId config fork store (.root root) = some (blockRoot, state)) :
-    stateRoot state = .ok root := by
+    stateRoot state.state = .ok root := by
   simp only [resolveStateId, blockOfStateRoot, stateAfter, Option.bind_eq_some_iff,
     Option.map_eq_some_iff] at resolved
   obtain ⟨found, ⟨⟨key, block⟩, hfind, rfl⟩, stateFound, eq⟩ := resolved
@@ -88,7 +88,8 @@ theorem stateRoot_resolveStateId_root
   obtain ⟨hst, pair⟩ := eq
   simp only [Prod.mk.injEq] at pair
   obtain ⟨-, rfl⟩ := pair
-  have := stateRoot_blockStates reachable ((Store.blockState?_eq_some_iff).1 hst) mem
+  obtain ⟨value, rfl⟩ := reachable.blockState_of_fork hst
+  have := stateRoot_blockStates reachable hst mem
   have hr : block.stateRoot = root := of_decide_eq_true hroot
   rw [hr] at this
   exact this

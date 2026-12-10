@@ -46,9 +46,10 @@ instance : ExportError BeaconApi.ChunkError where
 def apiLightClientBootstrapOf (args : StoreCaseArgs (Option PyValue × Root)) :
     Result PyValue := do
   let (name, fork, anchorState, anchorBlock, steps, verify, replacements, root) := args
-  let ⟨_, fork, _, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
+  let ⟨_, _, _, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
   let config ← configWithValue name replacements
-  let envelope ← toResult none (BeaconApi.bootstrapResponse config fork store root)
+  -- The answer is versioned by the fork of the block, not by the fork of the case.
+  let envelope ← toResult none (BeaconApi.bootstrapAnswer config store root)
   return PyValue.ofJson envelope.toJson
 
 /-- The JSON response of the bootstrap endpoint, as a `dict`.
@@ -66,9 +67,11 @@ def apiLightClientBootstrapExport (args : PyValue) : Result PyValue :=
 def apiLightClientBootstrapSszOf (args : StoreCaseArgs (Option PyValue × Root)) :
     Result ByteArray := do
   let (name, fork, anchorState, anchorBlock, steps, verify, replacements, root) := args
-  let ⟨_, fork, _, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
+  let ⟨_, _, _, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
   let config ← configWithValue name replacements
-  toResult none do BeaconApi.apiSszOr500 (← BeaconApi.bootstrapFor config fork store root)
+  -- The bootstrap is at the fork of the block, not at the fork of the case.
+  toResult none do
+    BeaconApi.apiSszOr500 (← BeaconApi.bootstrapAtBlockFork config store root).2
 
 /-- The SSZ body of the bootstrap answer, as `bytes`.
 

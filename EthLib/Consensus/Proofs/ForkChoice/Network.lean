@@ -147,9 +147,9 @@ theorem Handles.checkpointStates_of_found {checks : SignatureChecks}
     {sources : BlockSources preset fork} {time : ℕ} {view : Set (Message preset fork)}
     {store after : Store preset}
     (handles : Handles config checks sources time view store after)
-    {checkpoint : Checkpoint} {state : BeaconState preset fork}
-    (found : store.checkpointStates[checkpoint]? = some ⟨fork, state⟩) :
-    after.checkpointStates[checkpoint]? = some ⟨fork, state⟩ := by
+    {checkpoint : Checkpoint} {state : ForkedBeaconState preset}
+    (found : store.checkpointStates[checkpoint]? = some state) :
+    after.checkpointStates[checkpoint]? = some state := by
   cases handles with
   | tick _ _ step => exact (Store.onTick_checkpointStates_latestMessages step).1 ▸ found
   | block _ step => exact (Store.onBlock_checkpointStates_latestMessages step).1 ▸ found

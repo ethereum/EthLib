@@ -481,7 +481,7 @@ def storeTargetCheckpointState (fork : Fork) (checks : SignatureChecks) (target 
     Except ForkChoiceError (Store preset) := do
   -- A checkpoint whose state the store holds keeps it.
   --
-  -- A state of another fork counts as held too, and a read of it at the fork of a rule is an error.
+  -- A state of another fork counts as held too, and the rules read it at its own fork.
   if store.checkpointStates.contains target then return store
   let state ← store.computeCheckpointState config fork checks target
   return { store with checkpointStates := store.checkpointStates.insert target ⟨fork, state⟩ }
@@ -523,7 +523,8 @@ def onAttestation (checks : SignatureChecks) (attestation : Attestation preset f
   store.validateBlockShuffling attestation source
   -- The state of its target checkpoint, stored once.
   let store ← store.storeTargetCheckpointState config fork checks attestation.data.target
-  let targetState ← store.checkpointState fork attestation.data.target
+  -- That state is read at its own fork.
+  let ⟨_, targetState⟩ ← store.checkpointState attestation.data.target
   -- Its committees are those of its slot, one bit for each member, read in that state.
   (checkAttestationCommittees config targetState attestation).mapError .transition
   if before : fork < .pq then
@@ -552,8 +553,8 @@ def validateOnAttesterSlashing (checks : SignatureChecks)
   -- The data of the two attestations break a slashing condition of Casper FFG.
   unless isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data do
     throw (.notSlashable slashing.attestation1.data slashing.attestation2.data)
-  -- Both attestations are valid in the state of the justified block.
-  let state ← store.blockState fork store.justifiedCheckpoint.root
+  -- Both attestations are valid in the state of the justified block, read at its own fork.
+  let ⟨_, state⟩ ← store.forkedBlockState store.justifiedCheckpoint.root
   unless ← (isValidIndexedAttestation config checks state slashing.attestation1).mapError
       .transition do
     throw (.invalidIndexedAttestation slashing.attestation1.data)
@@ -804,8 +805,8 @@ def addBlock (checks : SignatureChecks) (sources : BlockSources preset fork)
     Except ForkChoiceError (Store preset) := do
   -- The block passes its checks, with the state after it.
   let state ← store.validateOnBlock config checks sources signed blockRoot
-  -- The head before the block, for the boost.
-  let head ← store.getHead config fork
+  -- The head before the block, for the boost, under the rules of the fork of the current epoch.
+  let head ← store.getHead config (config.forkAtEpoch (← store.getCurrentStoreEpoch config))
   -- The store keeps the block and the state after it.
   let store := { store with
     blocks := store.blocks.insert blockRoot ⟨fork, signed.message⟩

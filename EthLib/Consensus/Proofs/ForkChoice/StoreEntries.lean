@@ -316,7 +316,8 @@ private theorem addBlock_entries {checks : SignatureChecks} {sources : BlockSour
       after.payloads = a.payloads := by
   unfold addBlock at added
   simp only [bind_ok_iff] at added
-  obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
+  obtain ⟨state, valid, -, -, head, -, voted, vote, recorded, record, boosted,
+      boost, added⟩ := added
   obtain ⟨k1, v1⟩ := recordBlockPtcVotes_entries vote
   obtain ⟨k2, t2, p2, o2, s2⟩ := recordBlockTimeliness_entries record
   have k3 := updateProposerBoostRoot_keeps boost
@@ -581,7 +582,7 @@ theorem addBlock_blockTimeliness {checks : SignatureChecks} {sources : BlockSour
         some (decide (current = signed.message.slot ∧ time < due)) := by
   unfold addBlock at added
   simp only [bind_ok_iff] at added
-  obtain ⟨state, -, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
+  obtain ⟨state, -, -, -, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
   -- The steps after the record keep the timeliness.
   have tail := (updateProposerBoostRoot_keeps boost).trans
     ((updateCheckpoints_keeps _ _).trans (computePulledUpTip_entries added).1)
@@ -975,7 +976,7 @@ private theorem onBlock_votesSized {a after : Store preset} {checks : SignatureC
         Bool.false_eq_true] at added
       unfold addBlock at added
       simp only [bind_ok_iff] at added
-      obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ :=
+      obtain ⟨state, valid, -, -, head, -, voted, vote, recorded, record, boosted, boost, added⟩ :=
         added
       have voted := recordBlockPtcVotes_votesSized vote
         (sized.of_sameVotes (fun _ => ⟨rfl, rfl⟩))

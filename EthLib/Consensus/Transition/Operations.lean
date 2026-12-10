@@ -184,11 +184,18 @@ From Electra its committee bits name the committees, as [EIP-7549] specifies.
 
 From Gloas its index is its vote on the payload, as [EIP-7732] specifies.
 
+The committees come from the state, read at its own fork, which may differ.
+
+EthLib's choice: so does their count, where the source counts them by the rules of the current fork.
+
+The two differ only between a state before PQ and the rules of PQ.
+
 [EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#consensus-layer
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
 -/
-def checkAttestationCommittees (config : Config) (state : BeaconState preset fork)
-    (attestation : Attestation preset fork) : Except TransitionError Unit := do
+def checkAttestationCommittees (config : Config) {stateFork : Base.Fork}
+    (state : BeaconState preset stateFork) (attestation : Attestation preset fork) :
+    Except TransitionError Unit := do
   let data := attestation.data
   let bits := attestation.aggregationBits.bits
   if electra : .pectra ≤ fork then

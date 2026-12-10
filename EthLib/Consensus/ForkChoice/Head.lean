@@ -184,8 +184,11 @@ def groupVotes (fork : Fork) : List (ValidatorIndex × Gwei) → List ForkChoice
 
 One pass over the validators sums the balances of the votes for each supported node.
 
-No equivocator counts. -/
-def tallyVotes (fork : Fork) (state : BeaconState preset fork) : VoteTally :=
+No equivocator counts.
+
+The state is read at its own fork, and the votes under the rules of the given fork. -/
+def tallyVotes (fork : Fork) {stateFork : Fork} (state : BeaconState preset stateFork) :
+    VoteTally :=
   -- One pass over the unslashed active validators of the state.
   let (nodes, sums, failure) := store.groupVotes fork (unslashedActiveBalances state) [] ∅
   { groups := nodes.map fun node => (node, sums.getD node 0), failure }
@@ -209,32 +212,38 @@ def scoreFromTally (fork : Fork) (tally : VoteTally) (node : ForkChoiceNode) :
 
 /-- The votes for a node: the effective balance of the validators that vote in its subtree.
 
-Only the validators active and not slashed in the given state count, and no equivocator does. -/
-def getAttestationScore (fork : Fork) (node : ForkChoiceNode) (state : BeaconState preset fork) :
-    Except ForkChoiceError Gwei :=
+Only the validators active and not slashed in the given state count, and no equivocator does.
+
+The state is read at its own fork, and the votes under the rules of the given fork. -/
+def getAttestationScore (fork : Fork) (node : ForkChoiceNode) {stateFork : Fork}
+    (state : BeaconState preset stateFork) : Except ForkChoiceError Gwei :=
   -- The tally of the state, read for the node.
   store.scoreFromTally fork (store.tallyVotes fork state) node
 
 /-- The votes that count in the justified state, or an error when the store holds no such state.
 
-The head computation builds it once, and every weight it compares reads it. -/
+The head computation builds it once, and every weight it compares reads it.
+
+The state is read at its own fork, as the source reads it whatever the fork of the rule. -/
 def justifiedTally (fork : Fork) : Except ForkChoiceError VoteTally :=
   -- The tally of the state of the justified checkpoint.
-  return store.tallyVotes fork (← store.checkpointState fork store.justifiedCheckpoint)
+  return store.tallyVotes fork (← store.checkpointState store.justifiedCheckpoint).state
 
-/-- The boost of a timely block, from the state of the justified checkpoint. -/
-def getProposerScore (fork : Fork) : Except ForkChoiceError Gwei := do
+/-- The boost of a timely block, from the state of the justified checkpoint at its own fork. -/
+def getProposerScore : Except ForkChoiceError Gwei := do
   -- The boost computed on the state of the justified checkpoint.
-  computeProposerScore config (← store.checkpointState fork store.justifiedCheckpoint)
+  computeProposerScore config (← store.checkpointState store.justifiedCheckpoint).state
 
 /-- Whether a head holds less weight than a share of a committee.
 
-Its weight counts its votes in the justified state, and every equivocator of its committees. -/
+Its weight counts its votes in the justified state, and every equivocator of its committees.
+
+The justified state and the state after the head are each read at their own fork. -/
 def isHeadWeak (fork : Fork) (headRoot : Root) : Except ForkChoiceError Bool := do
   -- The threshold is `REORG_HEAD_WEIGHT_THRESHOLD` percent of a committee, in the justified state.
-  let justifiedState ← store.checkpointState fork store.justifiedCheckpoint
+  let ⟨_, justifiedState⟩ ← store.checkpointState store.justifiedCheckpoint
   let reorgThreshold ← calculateCommitteeFraction justifiedState config.REORG_HEAD_WEIGHT_THRESHOLD
-  let headState ← store.blockState fork headRoot
+  let ⟨_, headState⟩ ← store.forkedBlockState headRoot
   let headBlock ← store.block headRoot
   let epoch := computeEpochAtSlot preset headBlock.slot
   -- The weight of the head starts at the votes for its pending node in the justified state.
@@ -243,6 +252,10 @@ def isHeadWeak (fork : Fork) (headRoot : Root) : Except ForkChoiceError Bool := 
   -- It adds the effective balance of each equivocator in the committees of the head's slot.
   --
   -- The committees come from the state after the head, and the balances from the justified state.
+  --
+  -- EthLib's choice: the count of committees follows the fork of the state after the head.
+  --
+  -- The source counts them by the rules of the current fork, which differ only across PQ.
   for index in List.range (getCommitteeCountPerSlot config headState epoch).toNat do
     let committee ←
       (getBeaconCommittee config headState headBlock.slot index.toUInt64).mapError .accessor
@@ -311,12 +324,14 @@ def getWeight (fork : Fork) (tally : Except ForkChoiceError VoteTally) (node : F
   -- It adds to a node from which the boosted block descends.
   let proposerScore ←
     if ← store.isAncestor fork ⟨store.proposerBoostRoot, .pending⟩ node then
-      store.getProposerScore config fork
+      store.getProposerScore config
     else pure 0
   (addChecked attestationScore proposerScore).mapError .arith
 
-/-- The source that a vote for a block would carry if the block were the head. -/
-def getVotingSource (fork : Fork) (blockRoot : Root) : Except ForkChoiceError Checkpoint := do
+/-- The source that a vote for a block would carry if the block were the head.
+
+The state after the block is read at its own fork. -/
+def getVotingSource (blockRoot : Root) : Except ForkChoiceError Checkpoint := do
   let block ← store.block blockRoot
   let currentEpoch ← store.getCurrentStoreEpoch config
   -- A block of an earlier epoch has its justification pulled up to the end of its epoch.
@@ -326,7 +341,7 @@ def getVotingSource (fork : Fork) (blockRoot : Root) : Except ForkChoiceError Ch
     | none => throw (.unknownUnrealizedJustification blockRoot)
   -- A block of the current epoch has the current justified checkpoint of its state.
   else
-    return (← store.blockState fork blockRoot).currentJustifiedCheckpoint
+    return (← store.forkedBlockState blockRoot).state.currentJustifiedCheckpoint
 
 /-- The children of a node.
 
@@ -363,7 +378,7 @@ def nodeRank (node : ForkChoiceNode) : Nat :=
 /-- Whether a leaf agrees with the justified and finalized checkpoints of the store. -/
 def isViableLeaf (fork : Fork) (node : ForkChoiceNode) : Except ForkChoiceError Bool := do
   let currentEpoch ← store.getCurrentStoreEpoch config
-  let votingSource ← store.getVotingSource config fork node.root
+  let votingSource ← store.getVotingSource config node.root
   -- Let `e` be the current epoch and `v` the epoch of the voting source of the leaf.
   --
   -- `v` is the epoch of the justified checkpoint, or `e ≤ v + 2`.

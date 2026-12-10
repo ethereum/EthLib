@@ -209,7 +209,7 @@ theorem nodeView_parentRoot {tally : Except ForkChoiceError VoteTally} {node : F
     (linked : parentLink store fork node = some parent) : view.parentRoot = parent.root := by
   simp only [nodeView, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
   obtain ⟨block, blockOk, _, -, _, -, _, -, rfl⟩ := made
-  rw [Store.blockAt_ok_iff] at blockOk
+  rw [Store.block_ok_iff] at blockOk
   simp only [parentLink, blockOk, Option.bind_eq_bind, Option.bind_some] at linked
   -- A shown node is from a block of Gloas, or is pending.
   have shownNode := (mem_viewNodes.mp shown).2
@@ -233,13 +233,13 @@ theorem nodeView_parentRoot {tally : Except ForkChoiceError VoteTally} {node : F
 Its block hash and its validity both read that status. -/
 theorem nodeView_execution {tally : Except ForkChoiceError VoteTally} {node : ForkChoiceNode}
     {view : ForkChoiceNodeView} (made : nodeView config store optimistic tally node = .ok view) :
-    ∃ block, store.blocks[node.root]? = some ⟨fork, block⟩ ∧
-      view.executionBlockHash = nodeBlockHash (viewStatus store config fork node) block ∧
+    ∃ block, store.blocks[node.root]? = some block ∧
+      view.executionBlockHash = nodeBlockHash (viewStatus store config fork node) block.value ∧
       nodeValidity optimistic ⟨node.root, viewStatus store config fork node⟩ =
         .ok view.validity := by
   simp only [nodeView, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
   obtain ⟨block, blockOk, _, -, _, -, _, validityOk, rfl⟩ := made
-  exact ⟨block, Store.blockAt_ok_iff.mp blockOk, rfl, validityOk⟩
+  exact ⟨block, Store.block_ok_iff.mp blockOk, rfl, validityOk⟩
 
 /-- Under a rule before Gloas the views are one per block, in the order of roots, and each is full.
 -/

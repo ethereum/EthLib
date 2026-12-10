@@ -272,8 +272,9 @@ def nodeView (config : Config) (store : Store preset)
     (optimistic : OptimisticStore preset fork) (tally : Except ForkChoiceError VoteTally)
     (node : ForkChoiceNode) :
     Except ForkChoiceError ForkChoiceNodeView := do
-  let block ← store.blockAt fork node.root
-  let state ← store.blockState fork node.root
+  -- The block and the state after it, each at its own fork.
+  let block ← store.block node.root
+  let ⟨_, state⟩ ← store.forkedBlockState node.root
   let status := viewStatus store config fork node
   -- The source: for an empty or a full node from Gloas, the parent root is the block root.
   --
@@ -301,7 +302,7 @@ def nodeView (config : Config) (store : Store preset)
     weight := ← store.getWeight config fork tally node
     -- The execution block that the node ends at follows the status that the API names.
     validity := ← nodeValidity optimistic ⟨node.root, status⟩
-    executionBlockHash := nodeBlockHash status block
+    executionBlockHash := nodeBlockHash status block.value
     payloadAttesterCount := attesters
     payloadAvailabilityYesCount := timely
     payloadDataAvailabilityYesCount := available }

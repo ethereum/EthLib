@@ -256,7 +256,7 @@ theorem includedVotes_votingSource_ge {config : Config} {checks : SignatureCheck
         ∀ v ∈ voters, (slashedFlagAt W v.toNat).getD false = false) :
     ∀ (tip : Root) (source : Checkpoint),
       store.isAncestor fork ⟨tip, .pending⟩ ⟨seed, .pending⟩ = .ok true →
-      store.getVotingSource config fork tip = .ok source →
+      store.getVotingSource config tip = .ok source →
       target.epoch ≤ source.epoch := by
   intro tip source tipAbove sourceOk
   have realizedLeSource {root tip : Root} {block : ForkedBeaconBlock preset}
@@ -264,7 +264,7 @@ theorem includedVotes_votingSource_ge {config : Config} {checks : SignatureCheck
       (held : store.blocks[root]? = some block)
         (stored : store.blockStates[root]? = some ⟨fork, base⟩)
       (above : store.isAncestor fork ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true)
-      (read : store.getVotingSource config fork tip = .ok source) :
+      (read : store.getVotingSource config tip = .ok source) :
       base.currentJustifiedCheckpoint.epoch ≤ source.epoch :=
     reachable.realized_le_source sound (UInt64.le_of_eq anchorSlot) held stored above read
   rcases seedVotes with realizedSeed | seedVotes

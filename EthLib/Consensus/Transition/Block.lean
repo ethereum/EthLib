@@ -163,10 +163,20 @@ The message of that statement is the signing root of its data.
 
 An index that names no validator is an error.
 
+The keys and the domain come from the state, read at its own fork, which may differ.
+
+The domain takes the fork versions of that state, as the source's domain does.
+
+EthLib's choice: from PQ, a state before PQ gives the zero leanXMSS key.
+
+The proof is checked against that key.
+
+The source reads that key unguarded, so it leaves that case open.
+
 [eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs
 -/
-def isValidIndexedAttestation (config : Config) (checks : SignatureChecks)
-    (state : BeaconState preset fork) (attestation : IndexedAttestation preset fork) :
+def isValidIndexedAttestation (config : Config) (checks : SignatureChecks) {stateFork : Base.Fork}
+    (state : BeaconState preset stateFork) (attestation : IndexedAttestation preset fork) :
     Except TransitionError Bool := do
   let indices := attestation.attestingIndices.data.toList
   -- The indices are nonempty and strictly increasing: sorted, with each index once.

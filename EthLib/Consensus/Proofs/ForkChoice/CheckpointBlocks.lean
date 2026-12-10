@@ -598,7 +598,8 @@ private theorem Tracked.onBlock {config : Config} {checks : SignatureChecks}
       Bool.false_eq_true] at added
     unfold addBlock at added
     simp only [bind_ok_iff] at added
-    obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
+    obtain ⟨state, valid, -, -, head, -, voted, vote, recorded, record, boosted,
+        boost, added⟩ := added
     obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
     have unknown : store.blocks[blockRoot]? = none := by
       rw [Std.TreeMap.contains_eq_isSome_getElem?] at known
@@ -950,7 +951,7 @@ theorem Store.ForwardReachable.registriesWithinLimit_of_room {config : Config}
     (inHorizon : epoch ≤ horizon) (room : AnchorRegistryRoom preset anchorState horizon) :
     HeldRegistriesWithinLimit store fork ∧
     ∀ state : BeaconState preset fork,
-      store.checkpointState fork store.justifiedCheckpoint = .ok state →
+      store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, state⟩ →
         state.RegistryWithinLimit := by
   -- The store's clock reads a slot, so slots have a positive duration.
   have slots : 0 < config.SLOT_DURATION_MS := by
@@ -1214,7 +1215,8 @@ private theorem resetAge_block {sources : BlockSources preset fork} {s t : Store
       ↓reduceIte, Bool.false_eq_true] at added
     unfold Store.addBlock at added
     simp only [bind_ok_iff] at added
-    obtain ⟨state, valid, head, _, voted, vote, recorded, record, boosted, boost, pulled⟩ := added
+    obtain ⟨state, valid, -, -, head, _, voted, vote, recorded, record, boosted, boost,
+        pulled⟩ := added
     obtain ⟨pre, preFound, _, _, transition⟩ := Store.validateOnBlock_ok valid
     have stateBound := finalized_transition_bound ((reached.ordered sound).2 preFound)
       (finalized_states_bound sound reached preFound) transition

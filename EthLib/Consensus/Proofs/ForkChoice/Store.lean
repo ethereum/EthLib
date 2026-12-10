@@ -172,17 +172,22 @@ theorem blockState_ok_iff {root : Root} {state : BeaconState preset fork} :
       simp [pure, Except.pure]
     · simp [throw, throwThe, MonadExceptOf.throw, same]
 
-/-- The checkpoint state lookup at the fork of the rule succeeds exactly when it is held there. -/
-theorem checkpointState_ok_iff {checkpoint : Checkpoint} {state : BeaconState preset fork} :
-    store.checkpointState fork checkpoint = .ok state ↔
-      store.checkpointStates[checkpoint]? = some ⟨fork, state⟩ := by
+/-- The checkpoint state lookup succeeds exactly when the store holds that state. -/
+theorem checkpointState_ok_iff {checkpoint : Checkpoint} {forked : ForkedBeaconState preset} :
+    store.checkpointState checkpoint = .ok forked ↔
+      store.checkpointStates[checkpoint]? = some forked := by
   unfold Store.checkpointState
-  rcases h : store.checkpointStates[checkpoint]? with _ | ⟨f, s⟩
+  rcases store.checkpointStates[checkpoint]? with _ | f
   · simp [throw, throwThe, MonadExceptOf.throw]
-  · by_cases same : f = fork
-    · subst same
-      simp [pure, Except.pure]
-    · simp [throw, throwThe, MonadExceptOf.throw, same]
+  · simp [pure, Except.pure]
+
+/-- The forked block state lookup succeeds exactly when the store holds that state. -/
+theorem forkedBlockState_ok_iff {root : Root} {forked : ForkedBeaconState preset} :
+    store.forkedBlockState root = .ok forked ↔ store.blockStates[root]? = some forked := by
+  unfold Store.forkedBlockState
+  rcases store.blockStates[root]? with _ | f
+  · simp [throw, throwThe, MonadExceptOf.throw]
+  · simp [pure, Except.pure]
 
 /-- The optional state read gives a state exactly when the store holds it at its fork. -/
 theorem blockState?_eq_some_iff {root : Root} {state : BeaconState preset fork} :
@@ -209,14 +214,6 @@ theorem blockState_of_otherFork {root : Root} {forked : ForkedBeaconState preset
     (held : store.blockStates[root]? = some forked) (other : forked.fork ≠ fork) :
     store.blockState fork root = .error (.blockStateOfOtherFork root forked.fork) := by
   simp [Store.blockState, held, ForkedBeaconState.get?_eq_none _ other, throw, throwThe,
-    MonadExceptOf.throw]
-
-/-- A checkpoint state held at another fork reads as an error that names its fork. -/
-theorem checkpointState_of_otherFork {checkpoint : Checkpoint} {forked : ForkedBeaconState preset}
-    (held : store.checkpointStates[checkpoint]? = some forked) (other : forked.fork ≠ fork) :
-    store.checkpointState fork checkpoint =
-      .error (.checkpointStateOfOtherFork checkpoint forked.fork) := by
-  simp [Store.checkpointState, held, ForkedBeaconState.get?_eq_none _ other, throw, throwThe,
     MonadExceptOf.throw]
 
 /-- Under the rules of a fork before Gloas, a parent is pending. -/

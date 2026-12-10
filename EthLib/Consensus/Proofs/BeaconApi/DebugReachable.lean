@@ -48,10 +48,8 @@ private theorem forkChoiceResponse_exists_ok_of_nodes
     obtain ⟨state, stateFound, -⟩ := forward.reachable.blockStatesFromParents (atFork ▸ found)
     obtain ⟨w, wOk⟩ := weight node block found
     obtain ⟨v, vOk⟩ := validity node mem
-    have atBlock : store.blockAt fork node.root = .ok value :=
-      Store.blockAt_ok_iff.mpr (atFork ▸ found)
-    simp [nodeView, atBlock, Store.blockState, stateFound, wOk, vOk, bind, Except.bind, pure,
-      Except.pure]
+    simp [nodeView, Store.block, found, Store.forkedBlockState, stateFound, wOk, vOk, bind,
+      Except.bind, pure, Except.pure]
   obtain ⟨views, viewsOk⟩ := views
   simp [forkChoiceResponse, viewsOk, Except.mapError, bind, Except.bind, pure, Except.pure]
 
@@ -69,7 +67,7 @@ theorem forkChoiceResponse_exists_ok (before : fork < .glamsterdam)
     -- The proposer boost must fit the cap of `2 * 10^17` Gwei.
     (fits : config.ProposerScoreFits preset (2 * 10 ^ 17)) {state : BeaconState preset fork}
     -- The store must hold the state of the justified checkpoint.
-    (stateOk : store.checkpointState fork store.justifiedCheckpoint = .ok state)
+    (stateOk : store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, state⟩)
     -- That state must have active stake at most `2 * 10^17` Gwei.
     (bounded : stake (fun v => balanceAt state v.toNat)
       (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤ 2 * 10 ^ 17) :
@@ -97,7 +95,7 @@ theorem forkChoiceResponse_exists_ok_of_gloas (gloas : .glamsterdam ≤ fork)
     -- The head reads must fit that cap too.
     (weights : config.HeadWeightsFit preset (2 * 10 ^ 17)) {state : BeaconState preset fork}
     -- The store must hold the state of the justified checkpoint.
-    (stateOk : store.checkpointState fork store.justifiedCheckpoint = .ok state)
+    (stateOk : store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, state⟩)
     -- That state must have its registry within the limit.
     --
     -- Each held state must have its registry within the limit too.

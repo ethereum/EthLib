@@ -25,9 +25,21 @@ The store holds the blocks, states, votes and payloads of every fork, each with 
 
 Each rule takes the fork whose rules run.
 
-No rule crosses an upgrade yet: each reads the states that it needs at its own fork.
+The head, the boost, the reorg checks and the attestation handlers read states at their own fork.
 
-The spec reads them at their own fork, and upgrades a state in its slot processing.
+So do the sources of balances of the fast confirmation rule.
+
+Each reads the fields that every fork has.
+
+No rule crosses an upgrade yet: the state of a parent is read at the fork of its child.
+
+The gossip checks and the attestation data still read their state at the rules fork.
+
+So do the pulled-up head and the execution block hash of the fast confirmation rule.
+
+A later step makes them cross the upgrade.
+
+The spec upgrades a state in its slot processing.
 
 That is a limit of the model, which a later step removes.
 
@@ -307,10 +319,6 @@ inductive ForkChoiceError where
 
   The error gives the root of the block, then the fork of the state. -/
   | blockStateOfOtherFork (root : Root) (fork : Fork)
-  /-- The state of the checkpoint is of another fork than the rule that reads it.
-
-  The error gives the checkpoint, then the fork of the state. -/
-  | checkpointStateOfOtherFork (checkpoint : Checkpoint) (fork : Fork)
   deriving Repr
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -319,7 +327,7 @@ The code ignores the arguments of the constructor, which the message carries.
 
 A new constructor takes a new code, so that each code keeps its meaning.
 
-The codes 43 to 52, 59 and 60 are retired, and no constructor takes them again. -/
+The codes 43 to 52 and 58 to 60 are retired, and no constructor takes them again. -/
 def ForkChoiceError.code : ForkChoiceError → UInt32
   | .anchorStateMismatch .. => 1
   | .unknownBlock _ => 2
@@ -368,7 +376,6 @@ def ForkChoiceError.code : ForkChoiceError → UInt32
   | .ptcPositionOutOfRange .. => 55
   | .blockOfOtherFork .. => 56
   | .blockStateOfOtherFork .. => 57
-  | .checkpointStateOfOtherFork .. => 58
 
 /-- A root or a hash in hex, for the message of an error. -/
 def ForkChoiceError.hex {n : Nat} (bytes : Vector UInt8 n) : String :=
@@ -455,9 +462,6 @@ instance : ToString ForkChoiceError where
     | .blockOfOtherFork root fork => s!"the block {hex root} is of the other fork {fork.name}"
     | .blockStateOfOtherFork root fork =>
       s!"the state after the block {hex root} is of the other fork {fork.name}"
-    | .checkpointStateOfOtherFork checkpoint fork =>
-      s!"the state for the checkpoint at epoch {checkpoint.epoch}, root {hex checkpoint.root}, " ++
-        s!"is of the other fork {fork.name}"
 
 variable (preset : Preset) (fork : Fork)
 
@@ -604,18 +608,21 @@ def blockAt (fork : Fork) (root : Root) : Except ForkChoiceError (BeaconBlock pr
   | some value => return value
   | none => throw (.blockOfOtherFork root block.fork)
 
-/-- The state of a checkpoint at the fork of a rule, or an error for none or another fork. -/
-def checkpointState (fork : Fork) (checkpoint : Checkpoint) :
-    Except ForkChoiceError (BeaconState preset fork) :=
+/-- The state of a checkpoint, with its fork, or an error when the store holds none.
+
+A rule reads it at its own fork, for the fields that every fork has. -/
+def checkpointState (checkpoint : Checkpoint) : Except ForkChoiceError (ForkedBeaconState preset) :=
   match store.checkpointStates[checkpoint]? with
-  | some forked =>
-    -- The state, when it is of the fork of the rule.
-    --
-    -- A state of another fork is an error.
-    match forked.get? fork with
-    | some state => return state
-    | none => throw (.checkpointStateOfOtherFork checkpoint forked.fork)
+  | some forked => return forked
   | none => throw (.unknownCheckpointState checkpoint)
+
+/-- The state after a block, with its fork, or an error when the store holds none.
+
+A rule reads it at its own fork, for the fields that every fork has. -/
+def forkedBlockState (root : Root) : Except ForkChoiceError (ForkedBeaconState preset) :=
+  match store.blockStates[root]? with
+  | some forked => return forked
+  | none => throw (.unknownBlockState root)
 
 /-- The state after a block at the fork of a rule, or an error for none or another fork. -/
 def blockState (fork : Fork) (root : Root) : Except ForkChoiceError (BeaconState preset fork) :=

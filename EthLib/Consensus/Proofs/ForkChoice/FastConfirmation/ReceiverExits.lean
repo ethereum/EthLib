@@ -128,7 +128,7 @@ private theorem windowExitBoundWith_of_activeKept {config : Config}
     have endNat := (subChecked_ok_iff.mp endOk)
     simp only [UInt64.toNat_one] at endNat
     exact absurd (Store.mem_getCommitteesBetweenSlots_of_active valid (store := store) positive
-      membersOk headOk (by omega) (by rw [Nat.succ_mul]; omega)
+      membersOk (Store.blockState_ok_iff.mp headOk) (by omega) (by rw [Nat.succ_mul]; omega)
       (mem_getActiveValidatorIndices_of_isActiveAt active)) member.2
 
 /-- The balance source of a call is a checkpoint on the parent's chain, recent for the parent.
@@ -164,7 +164,7 @@ private theorem Execution.headRun_of_sourceOnParentChain {anchor : Store preset}
       ((e.world k).state w).blocks[r]? = some right → left = right)
     {checkpoint : Checkpoint} {source : BeaconState preset fork} {parentRoot : Root}
     {parent : ForkedBeaconBlock preset}
-    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     (parentOk : ((e.world n).state u).block parentRoot = .ok parent)
     (onChain : SourceOnParentChain ((e.world n).state u) fork checkpoint parentRoot parent)
     {head : ForkChoiceNode}
@@ -253,7 +253,7 @@ theorem Execution.receiverWindowExitsNear_of_sourceOnParentChain
     {time : ℕ} {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
     (callerTime : (e.world n).time ≤ time) {checkpoint : Checkpoint}
     {source : BeaconState preset fork} {block parent : ForkedBeaconBlock preset} {first : Slot}
-    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     -- The source state's registry is within the limit.
     --
     -- From Gloas the type of the registry does not give it.
@@ -329,7 +329,7 @@ theorem Execution.sourceWindowReadsAbove_of_sourceOnParentChain
     {time : ℕ} {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
     (callerTime : (e.world n).time ≤ time) {checkpoint : Checkpoint}
     {source : BeaconState preset fork} {parentRoot : Root} {parent : ForkedBeaconBlock preset}
-    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     -- The source state's registry is within the limit.
     (within : source.RegistryWithinLimit)
     (parentOk : ((e.world n).state u).block parentRoot = .ok parent)

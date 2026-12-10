@@ -111,7 +111,7 @@ variable {store : Store preset} {first second : BeaconState preset fork}
 /-- A supporter is a validator of the registry that is active, not slashed and counted. -/
 private theorem mem_supportersOf_iff {state : BeaconState preset fork} {node : ForkChoiceNode}
     {v : ValidatorIndex} (indexable : state.RegistryIndexable) :
-    v ∈ store.supportersOf state node ↔
+    v ∈ store.supportersOf fork state node ↔
       ∃ validator, state.validators.data[v.toNat]? = some validator ∧
       isActiveValidator validator (getCurrentEpoch state) = true ∧ validator.slashed = false ∧
       store.voteCountsFor fork node v = true := by
@@ -138,10 +138,11 @@ theorem stake_honest_supportersOf_eq_of_staticPair [DecidablePred (· ∈ J)]
     (indexableFirst : first.RegistryIndexable) (indexableSecond : second.RegistryIndexable)
     (staticFirst : StaticPair J ref first) (staticSecond : StaticPair J ref second)
     (node : ForkChoiceNode) :
-    stake (fun v => balanceAt first v.toNat) {v ∈ store.supportersOf first node | v ∈ J} =
-      stake (fun v => balanceAt second v.toNat) {v ∈ store.supportersOf second node | v ∈ J} := by
-  have same : {v ∈ store.supportersOf first node | v ∈ J} =
-      {v ∈ store.supportersOf second node | v ∈ J} := by
+    stake (fun v => balanceAt first v.toNat) {v ∈ store.supportersOf fork first node | v ∈ J} =
+      stake (fun v => balanceAt second v.toNat)
+        {v ∈ store.supportersOf fork second node | v ∈ J} := by
+  have same : {v ∈ store.supportersOf fork first node | v ∈ J} =
+      {v ∈ store.supportersOf fork second node | v ∈ J} := by
     ext v
     simp only [Finset.mem_filter, and_congr_left_iff]
     intro hv
@@ -159,9 +160,9 @@ Each position of both registries must fit a 64-bit index. -/
 theorem stake_supportersOf_le_of_staticPair (indexable : state.RegistryIndexable)
     (indexableRef : ref.RegistryIndexable) (static : StaticPair J ref state)
     (node : ForkChoiceNode) :
-    stake (fun v => balanceAt state v.toNat) (store.supportersOf state node) ≤
-      stake (fun v => balanceAt ref v.toNat) (store.supportersOf ref node) := by
-  have subset : store.supportersOf state node ⊆ store.supportersOf ref node := by
+    stake (fun v => balanceAt state v.toNat) (store.supportersOf fork state node) ≤
+      stake (fun v => balanceAt ref v.toNat) (store.supportersOf fork ref node) := by
+  have subset : store.supportersOf fork state node ⊆ store.supportersOf fork ref node := by
     intro v member
     obtain ⟨validator, found, active, slashed, counts⟩ :=
       (mem_supportersOf_iff indexable).mp member
