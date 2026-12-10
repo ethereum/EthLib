@@ -16,17 +16,11 @@ import EthLib.Consensus.Proofs.Transition.Upgrade
 /-!
 # Proofs: every builder key passes key validation
 
-`Run.builderKeysValid`: with the BLS checks, a run keeps every key of the builder registry valid.
+With the BLS checks, a run keeps every key of the builder registry valid.
 
-A key enters the registry only with a deposit whose signature verifies under it.
-
-A builder deposit request checks it under the builder deposit domain.
-
-The upgrade to Gloas checks it under the deposit domain, for each pending deposit that it onboards.
+A key joins the registry only through a deposit whose signature verifies under that key.
 
 Every other step keeps the key at each position of the registry.
-
-A state before Gloas has no builder registry, so a run from it keeps every builder key valid.
 -/
 
 @[expose] public section
@@ -49,7 +43,7 @@ theorem of_lt (state : BeaconState preset fork) (early : fork < .glamsterdam) :
     BuilderKeysValid state :=
   fun gloas => absurd gloas (Nat.not_le_of_lt early)
 
-/-- A state with the key of each position of the registry keeps their validity. -/
+/-- A state with the same key at each position of the registry keeps the validity. -/
 theorem of_keys {state after : BeaconState preset fork} (held : BuilderKeysValid state)
     (keys : ∀ gloas : .glamsterdam ≤ fork, ∀ i : Nat,
       ((after.builders gloas).data[i]?).map (·.pubkey) =
@@ -118,7 +112,7 @@ theorem processBuilderDepositRequest {state after : BeaconState preset fork}
   · cases computed
     exact held
   split at computed
-  · -- A new key joins only when the signature verifies under it.
+  · -- A new key joins only when the signature verifies under it, in the builder deposit domain.
     simp only [bind_ok_iff] at computed
     obtain ⟨accepted, acceptedOk, computed⟩ := computed
     split at computed
@@ -212,7 +206,7 @@ theorem onboardDeposit {validatorKeys : List BLSPubkey}
     obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
     cases computed
     exact held.putBuilder_same _ rfl
-  · -- A new key joins only when the signature verifies under it.
+  · -- A new key joins only when the signature verifies under it, in the deposit domain.
     obtain ⟨accepted, acceptedOk, computed⟩ := bind_ok_iff.mp computed
     split at computed
     · rename_i yes

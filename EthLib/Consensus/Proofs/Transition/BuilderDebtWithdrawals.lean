@@ -326,7 +326,7 @@ private theorem getExpectedWithdrawals_builder (gloas : .glamsterdam ≤ fork)
 
 /-! ## What the step keeps -/
 
-/-- What a step keeps of the builders: the size, each exit epoch and each key. -/
+/-- What a step keeps of the builders: the size, each withdrawable epoch and each key. -/
 private def BuildersKept (gloas : .glamsterdam ≤ fork) (state after : BeaconState preset fork) :
     Prop :=
   (after.builders gloas).data.size = (state.builders gloas).data.size ∧

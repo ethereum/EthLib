@@ -10558,20 +10558,7 @@ The caller must supply the genesis from deposits and the BLS checks.
 Beyond the genesis succeeding, its block hash, its timestamp and its deposits are unconstrained, and it need not pass `isValidGenesisState`.
 Of the signatures of the run, only those of deposits for new keys matter.
 A top-up of a key already in the registry adds no validator key.
-`KeysValid` reads only the validators; `BuilderKeysValid` (`Consensus/Proofs/Transition/BuilderKeys.lean`) states the same of the keys of the Gloas builder registry.
-`Run.builderKeysValid` (same file) proves it at the end of a run with the BLS signature checks whose start has valid builder keys.
-A start before Gloas, such as a Phase 0 genesis, has no builder registry, so it meets that premise (`BuilderKeysValid.of_lt`).
-A builder key enters the registry only through `addBuilderToRegistry`, in one of two steps, each after a signature check under the key.
-A builder deposit request (`processBuilderDepositRequest`) checks `isValidBuilderDepositSignature`, under the builder deposit domain, for a key that names no builder yet.
-The upgrade to Gloas (`onboardDeposit`) checks `isValidDepositSignature`, under the deposit domain, for each pending deposit with builder credentials whose key names no builder yet.
-By `keyValidatePoint_of_isValidDepositMessageSignature`, a signature that either check accepts verifies only under a key that passes validation.
-A new builder may take the position of a builder whose withdrawable epoch is at most the current epoch and whose balance is zero, and then that position holds the new key.
-Every other step keeps the key at each position of the builder registry: top-ups, exits and withdrawals write only other fields of a builder, and the upgrade to Heze carries the registry.
-The proof reads no other check of those two steps.
-It does not read the builder credential prefix, or the lookup `findBuilderByPubkey`: a key that names no builder needs only the signature, and a known key stays as it is.
-It does not read which position `addBuilderToRegistry` picks (`getIndexForNewBuilder`, `isReusableBuilder`), the 64-bit overflow checks of the index, the balance and the withdrawable epoch of a top-up, or the amount, of which no minimum is read.
-In the upgrade it does not read whether the key names a validator or a pending deposit kept so far.
-No theorem proves the converse: that a builder registry whose keys pass validation comes from such a run.
+`KeysValid` reads only the validators.
 With `SignatureChecks.acceptAll` a deposit with any key joins, so without the BLS checks the key premise of the draws can fail.
 For example, the key `0xc0` followed by 47 zero bytes encodes the point at infinity, which key validation rejects.
 The run theorems still take the premise as a hypothesis; for a run from such a genesis, a caller can discharge it with these theorems.
@@ -10580,6 +10567,25 @@ The next epoch plus the length of the history of mixes must fit in 64 bits, and 
 The preset must give a sync committee of at least one member.
 The keys of an empty committee have no aggregate, so with no member the update would fail at every period.
 `drawFits_presets`, `seedLookahead_lt_presets` and `syncCommitteeSize_ne_zero_presets` prove the three facts on the preset for mainnet and minimal.
+
+`BuilderKeysValid` (`Consensus/Proofs/Transition/BuilderKeys.lean`) states that every key of the Gloas builder registry passes key validation, as `KeysValid` states of the validators.
+`Run.builderKeysValid` (same file) proves it at the end of a run with the BLS signature checks whose start has valid builder keys.
+A start before Gloas, such as a Phase 0 genesis, has no builder registry, so it meets that premise (`BuilderKeysValid.of_lt`).
+A builder key enters the registry only through `addBuilderToRegistry`, in one of two steps, each after a signature check under the key.
+A builder deposit request (`processBuilderDepositRequest`) checks `isValidBuilderDepositSignature`, under the builder deposit domain, for a key that names no builder yet.
+The upgrade to Gloas (`onboardDeposit`) checks `isValidDepositSignature`, under the deposit domain, for each pending deposit with builder credentials whose key names no builder yet.
+By `keyValidatePoint_of_isValidDepositMessageSignature`, a signature that either check accepts verifies only under a key that passes validation.
+A new builder may take the position of a builder whose withdrawable epoch is at most the current epoch and whose balance is zero, and then that position holds the new key.
+Every other step keeps the key at each position of the builder registry.
+Top-ups, exits and withdrawals write only other fields of a builder, and the upgrade to Heze carries the registry.
+The proof reads no other check of those two steps.
+It does not read the builder credential prefix, or the lookup `findBuilderByPubkey`: a key that names no builder needs only the signature, and a known key stays as it is.
+It does not read which position `addBuilderToRegistry` picks (`getIndexForNewBuilder`, `isReusableBuilder`), or the 64-bit overflow checks of the index, the balance and the withdrawable epoch of a top-up.
+It does not read the amount; neither step checks a minimum.
+In the upgrade it does not read whether the key names a validator or a pending deposit kept so far.
+No theorem proves the converse: that a builder registry whose keys pass validation comes from such a run.
+No theorem takes `BuilderKeysValid` as a premise.
+It states key validation only: it does not state that builder keys are distinct, or that they differ from validator keys.
 
 From Gloas, builder payment settlement succeeds when an epoch has at least six slots.
 The registry must also be within its limit, and the sum of effective balances below `2^64`.
