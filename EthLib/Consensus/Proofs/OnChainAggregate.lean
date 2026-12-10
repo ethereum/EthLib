@@ -6,10 +6,11 @@ import EthLib.Base.Proofs.Forall2
 import EthLib.Consensus.Proofs.Accessors
 import EthLib.Consensus.Proofs.BeaconApi.Pool
 import EthLib.Consensus.Proofs.Signing
+import EthLib.Consensus.Proofs.Transition.Operations
 import EthLib.Cryptography.Proofs.Bls.AggregatePerm
 
 /-!
-# Proofs: from Electra, the on-chain aggregate of network aggregates passes the indexed check
+# Proofs: from Electra, the on-chain aggregate of network aggregates passes their checks
 
 A proposer joins network aggregates of one data into one attestation.
 
@@ -17,7 +18,7 @@ Each network aggregate names one committee, with one bit per member of it.
 
 The committees differ, and no validator attests in two of the aggregates.
 
-When each passes the indexed check at a state, so does that attestation, at the same state.
+When each passes the indexed check or the committee check at a state, so does that attestation.
 
 The source is the on-chain aggregate of the Electra honest validator guide.
 -/
@@ -144,6 +145,72 @@ private theorem mem_getAttestingIndices_of_single (electra : .pectra ≤ fork)
     subst hereOk'
     exact member
 
+/-! ## The committees of the on-chain aggregate -/
+
+/-- From Electra, the committees of an on-chain aggregate are those of its sorted aggregates.
+
+Each network aggregate names one committee, and their committees differ.
+
+Each sorted aggregate then names its key alone, and the aggregate names the keys in order. -/
+private theorem committees_of_ordered {electra : .pectra ≤ fork}
+    {networkAggregates : List (Attestation preset fork)} {attestation : Attestation preset fork}
+    {ordered : List (CommitteeIndex × Attestation preset fork)}
+    -- Each network aggregate names one committee.
+    (one : ∀ aggregate ∈ networkAggregates,
+      ∃ index, getCommitteeIndices (aggregate.committeeBits electra) = [index])
+    -- Their committees differ.
+    (distinct :
+      (networkAggregates.flatMap fun aggregate =>
+        getCommitteeIndices (aggregate.committeeBits electra)).Nodup)
+    (joined : computeOnChainAggregate electra networkAggregates = .ok (some attestation))
+    -- The sorted aggregates of `computeOnChainAggregate_spec`, with their keys.
+    (permuted : (ordered.map (·.2)).Perm networkAggregates)
+    (sorted : ordered.Pairwise (fun a b => a.1 ≤ b.1))
+    (heads : ∀ keyed ∈ ordered,
+      (getCommitteeIndices (keyed.2.committeeBits electra)).head? = some keyed.1) :
+    (∀ keyed ∈ ordered, getCommitteeIndices (keyed.2.committeeBits electra) = [keyed.1]) ∧
+      getCommitteeIndices (attestation.committeeBits electra) = ordered.map (·.1) := by
+  have inNetwork : ∀ keyed ∈ ordered, keyed.2 ∈ networkAggregates :=
+    fun keyed member => permuted.mem_iff.mp (List.mem_map_of_mem member)
+  have named : ∀ keyed ∈ ordered,
+      getCommitteeIndices (keyed.2.committeeBits electra) = [keyed.1] := by
+    intro keyed member
+    obtain ⟨index, single⟩ := one keyed.2 (inNetwork keyed member)
+    have head := heads keyed member
+    rw [single, List.head?_cons, Option.some.injEq] at head
+    rw [single, head]
+  -- The committees of the aggregates increase strictly.
+  have flat : ordered.flatMap (fun keyed => getCommitteeIndices (keyed.2.committeeBits electra)) =
+      ordered.map (·.1) :=
+    (List.flatMap_congr named).trans (List.flatMap_pure_eq_map Prod.fst ordered)
+  have keysNodup : (ordered.map (·.1)).Nodup := by
+    have reordered : (ordered.map (·.2)).flatMap (fun aggregate =>
+        getCommitteeIndices (aggregate.committeeBits electra)) =
+        ordered.flatMap fun keyed => getCommitteeIndices (keyed.2.committeeBits electra) := by
+      simp [List.flatMap_map]
+    rw [← flat, ← reordered]
+    exact (permuted.flatMap_right _).nodup_iff.mpr distinct
+  have increasing : (ordered.map (·.1)).Pairwise (· < ·) :=
+    ((List.pairwise_map.mpr sorted).and keysNodup).imp fun ⟨le, ne⟩ => UInt64.lt_of_le_of_ne le ne
+  -- The committee bits mark exactly those committees, so they name them in order.
+  refine ⟨named, List.Pairwise.eq_of_mem_iff (getCommitteeIndices_sorted _
+    (Nat.le_of_lt (UInt64.toNat_lt _))) increasing fun index => ?_⟩
+  rw [BeaconApi.mem_getCommitteeIndices_iff (Nat.le_of_lt (UInt64.toNat_lt _)), List.mem_map]
+  constructor
+  · rintro ⟨below, set⟩
+    obtain ⟨aggregate, member, head⟩ :=
+      (committeeBits_computeOnChainAggregate joined ⟨index.toNat, below⟩).mp set
+    obtain ⟨keyed, keyedMember, rfl⟩ := List.mem_map.mp (permuted.mem_iff.mpr member)
+    rw [named keyed keyedMember, List.head?_cons, Option.some.injEq] at head
+    exact ⟨keyed, keyedMember, by simpa using head⟩
+  · rintro ⟨keyed, keyedMember, rfl⟩
+    have below := lt_of_mem_getCommitteeIndices
+      ((named keyed keyedMember) ▸ List.mem_singleton_self keyed.1)
+    refine ⟨below, (committeeBits_computeOnChainAggregate joined ⟨keyed.1.toNat, below⟩).mpr
+      ⟨keyed.2, inNetwork keyed keyedMember, ?_⟩⟩
+    rw [named keyed keyedMember]
+    simp
+
 /-! ## The on-chain aggregate -/
 
 /-- From Electra, the on-chain aggregate of network aggregates passes the indexed check.
@@ -230,49 +297,15 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
     computeOnChainAggregate_spec joined
   have inNetwork : ∀ keyed ∈ ordered, keyed.2 ∈ networkAggregates :=
     fun keyed member => permuted.mem_iff.mp (List.mem_map_of_mem member)
-  have named : ∀ keyed ∈ ordered,
-      getCommitteeIndices (keyed.2.committeeBits electra) = [keyed.1] := by
-    intro keyed member
-    obtain ⟨index, -, one, -, -⟩ := single keyed.2 (inNetwork keyed member)
-    have head := heads keyed member
-    rw [one, List.head?_cons, Option.some.injEq] at head
-    rw [one, head]
+  -- Each sorted aggregate names its key alone, and the aggregate names the keys in order.
+  obtain ⟨named, committeesEq⟩ := committees_of_ordered
+    (fun aggregate member => by
+      obtain ⟨index, -, one, -, -⟩ := single aggregate member
+      exact ⟨index, one⟩)
+    distinct joined permuted sorted heads
   have firstMember : first ∈ ordered := List.mem_of_head? firstHead
   have attestationData : attestation.data = data :=
     firstData.trans (sameData first.2 (inNetwork first firstMember))
-  -- The committees of the aggregates increase strictly.
-  have flat : ordered.flatMap (fun keyed => getCommitteeIndices (keyed.2.committeeBits electra)) =
-      ordered.map (·.1) :=
-    (List.flatMap_congr named).trans (List.flatMap_pure_eq_map Prod.fst ordered)
-  have keysNodup : (ordered.map (·.1)).Nodup := by
-    have reordered : (ordered.map (·.2)).flatMap (fun aggregate =>
-        getCommitteeIndices (aggregate.committeeBits electra)) =
-        ordered.flatMap fun keyed => getCommitteeIndices (keyed.2.committeeBits electra) := by
-      simp [List.flatMap_map]
-    rw [← flat, ← reordered]
-    exact (permuted.flatMap_right _).nodup_iff.mpr distinct
-  have increasing : (ordered.map (·.1)).Pairwise (· < ·) :=
-    ((List.pairwise_map.mpr sorted).and keysNodup).imp fun ⟨le, ne⟩ => UInt64.lt_of_le_of_ne le ne
-  -- The committee bits mark exactly those committees, so they name them in order.
-  have committeesEq : getCommitteeIndices (attestation.committeeBits electra) =
-      ordered.map (·.1) := by
-    refine List.Pairwise.eq_of_mem_iff (getCommitteeIndices_sorted _
-      (Nat.le_of_lt (UInt64.toNat_lt _))) increasing fun index => ?_
-    rw [BeaconApi.mem_getCommitteeIndices_iff (Nat.le_of_lt (UInt64.toNat_lt _)), List.mem_map]
-    constructor
-    · rintro ⟨below, set⟩
-      obtain ⟨aggregate, member, head⟩ :=
-        (committeeBits_computeOnChainAggregate joined ⟨index.toNat, below⟩).mp set
-      obtain ⟨keyed, keyedMember, rfl⟩ := List.mem_map.mp (permuted.mem_iff.mpr member)
-      rw [named keyed keyedMember, List.head?_cons, Option.some.injEq] at head
-      exact ⟨keyed, keyedMember, by simpa using head⟩
-    · rintro ⟨keyed, keyedMember, rfl⟩
-      have below := lt_of_mem_getCommitteeIndices
-        ((named keyed keyedMember) ▸ List.mem_singleton_self keyed.1)
-      refine ⟨below, (committeeBits_computeOnChainAggregate joined ⟨keyed.1.toNat, below⟩).mpr
-        ⟨keyed.2, inNetwork keyed keyedMember, ?_⟩⟩
-      rw [named keyed keyedMember]
-      simp
   -- The shuffle of the epoch of the slot has a value, since a committee is read from it.
   obtain ⟨index, committee, -, committeeOk, -⟩ := single first.2 (inNetwork first firstMember)
   obtain ⟨active, shuffled, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee committeeOk
@@ -348,5 +381,163 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
     exact (network first.2 (inNetwork first firstMember)).2.1 nothing
   · obtain ⟨keyed, keyedMember, inside⟩ := List.mem_flatMap.mp inside
     exact (network keyed.2 (inNetwork keyed keyedMember)).2.2.1 validator inside
+
+/-- From Electra, network aggregates of distinct committees of one slot share no attester.
+
+This is the condition of `isValidIndexedAttestation_of_computeOnChainAggregate` that no validator
+attests in two of the aggregates. -/
+theorem nodup_flatten_of_distinct_committees {electra : .pectra ≤ fork}
+    {networkAggregates : List (Attestation preset fork)} {signers : List (List ValidatorIndex)}
+    {data : AttestationData}
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- The active validators of the epoch of the slot, times its committees, fit in 64 bits.
+    (fits : (getActiveValidatorIndices state (computeEpochAtSlot preset data.slot)).length *
+      ((getCommitteeCountPerSlot state (computeEpochAtSlot preset data.slot)).toNat *
+        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    -- The network aggregates share one data.
+    (sameData : ∀ aggregate ∈ networkAggregates, aggregate.data = data)
+    -- Each committee that one of them names is below the count of committees of the slot.
+    --
+    -- `lt_getCommitteeCountPerSlot_of_checkAttestationCommittees` gives it from the committee
+    -- check, when the epoch of the target is that of the slot.
+    (below : ∀ aggregate ∈ networkAggregates,
+      ∀ index ∈ getCommitteeIndices (aggregate.committeeBits electra),
+        index < getCommitteeCountPerSlot state (computeEpochAtSlot preset data.slot))
+    -- Their committees differ.
+    (distinct :
+      (networkAggregates.flatMap fun aggregate =>
+        getCommitteeIndices (aggregate.committeeBits electra)).Nodup)
+    -- The attesters of each, at the state.
+    (attesters : List.Forall₂ (fun aggregate indices =>
+      getAttestingIndices state aggregate = .ok indices) networkAggregates signers) :
+    signers.flatten.Nodup := by
+  induction attesters with
+  | nil => exact List.nodup_nil
+  | @cons aggregate indices aggregates rest computed tail ih =>
+    rw [List.flatMap_cons, List.nodup_append] at distinct
+    rw [List.flatten_cons, List.nodup_append]
+    refine ⟨(getAttestingIndices_sorted computed).imp UInt64.ne_of_lt,
+      ih (fun other member => sameData other (List.mem_cons_of_mem _ member))
+        (fun other member => below other (List.mem_cons_of_mem _ member)) distinct.2.1, ?_⟩
+    intro validator here validator' there same
+    subst same
+    -- The validator is in a committee that each of the two aggregates names.
+    obtain ⟨others, othersMember, there⟩ := List.mem_flatten.mp there
+    obtain ⟨other, otherMember, otherComputed⟩ := exists_mem_of_forall₂ tail.flip othersMember
+    obtain ⟨index, committee, named, committeeOk, inCommittee⟩ :=
+      exists_mem_getBeaconCommittee_of_getAttestingIndices computed here
+    obtain ⟨index', committee', named', committeeOk', inCommittee'⟩ :=
+      exists_mem_getBeaconCommittee_of_getAttestingIndices otherComputed there
+    rw [dite_eq_left electra] at named named'
+    rw [sameData aggregate List.mem_cons_self] at committeeOk
+    rw [sameData other (List.mem_cons_of_mem _ otherMember)] at committeeOk'
+    -- Two committees of one slot that share a member are one committee.
+    have same := (eq_of_mem_getBeaconCommittee within rfl
+      (below aggregate List.mem_cons_self index named)
+      (below other (List.mem_cons_of_mem _ otherMember) index' named') fits committeeOk
+      committeeOk' inCommittee inCommittee').2
+    subst same
+    exact distinct.2.2 index named index (List.mem_flatMap.mpr ⟨other, otherMember, named'⟩) rfl
+
+/-- From Electra, committees whose bits sit as blocks one after the other each pass.
+
+Each block, read alone with its one committee, passes the walk with its own size.
+
+The walk over all the committees then reaches the size of the bits. -/
+private theorem attestationCommitteesSize_blocks {data : AttestationData} {bits : Array Bool}
+    (blocks : List (CommitteeIndex × Array Bool))
+    (good : ∀ block ∈ blocks,
+      attestationCommitteesSize state data block.2 [block.1] 0 = .ok block.2.size)
+    {before : List Bool} (split : bits.toList = before ++ blocks.flatMap (·.2.toList)) :
+    attestationCommitteesSize state data bits (blocks.map (·.1)) before.length =
+      .ok bits.size := by
+  induction blocks generalizing before with
+  | nil =>
+    have lengths := congrArg List.length split
+    simp only [Array.length_toList, List.flatMap_nil, List.append_nil] at lengths
+    rw [List.map_nil, attestationCommitteesSize_nil, lengths]
+  | cons block rest ih =>
+    have alone := good block List.mem_cons_self
+    rw [attestationCommitteesSize_cons] at alone
+    obtain ⟨count, countOk, alone⟩ := bind_ok_iff.mp alone
+    obtain ⟨⟨⟩, belowOk, alone⟩ := bind_ok_iff.mp alone
+    obtain ⟨committee, committeeOk, alone⟩ := bind_ok_iff.mp alone
+    obtain ⟨here, hereOk, alone⟩ := bind_ok_iff.mp alone
+    obtain ⟨⟨⟩, someOk, alone⟩ := bind_ok_iff.mp alone
+    rw [attestationCommitteesSize_nil, Except.ok.injEq, Nat.zero_add] at alone
+    rw [List.flatMap_cons, ← List.append_assoc] at split
+    -- The block sits inside the bits, so its committee has the same attesters there.
+    have inBits := committeeAttesters_block split alone.symm
+    have rest' := ih (fun other member => good other (List.mem_cons_of_mem _ member)) split
+    simp only [List.length_append, Array.length_toList, ← alone] at rest'
+    rw [List.map_cons, attestationCommitteesSize_cons]
+    simp only [bind, Except.bind] at countOk belowOk committeeOk hereOk someOk ⊢
+    simp only [countOk, belowOk, committeeOk, inBits, hereOk, someOk, rest']
+
+/-- From Electra, the on-chain aggregate of network aggregates passes the committee check.
+
+With `isValidIndexedAttestation_of_computeOnChainAggregate`, this gives the hypotheses
+`committees` and `valid` of `processAttestation_exists_ok`, which takes `.altair ≤ fork`. -/
+theorem checkAttestationCommittees_of_computeOnChainAggregate {electra : .pectra ≤ fork}
+    {networkAggregates : List (Attestation preset fork)} {data : AttestationData}
+    {attestation : Attestation preset fork}
+    -- The network aggregates share one data.
+    (sameData : ∀ aggregate ∈ networkAggregates, aggregate.data = data)
+    -- Each network aggregate names one committee.
+    (one : ∀ aggregate ∈ networkAggregates,
+      ∃ index, getCommitteeIndices (aggregate.committeeBits electra) = [index])
+    -- Their committees differ.
+    (distinct :
+      (networkAggregates.flatMap fun aggregate =>
+        getCommitteeIndices (aggregate.committeeBits electra)).Nodup)
+    -- Each passes the committee check at the state.
+    (checked : ∀ aggregate ∈ networkAggregates,
+      checkAttestationCommittees state aggregate = .ok ())
+    (joined : computeOnChainAggregate electra networkAggregates = .ok (some attestation)) :
+    checkAttestationCommittees state attestation = .ok () := by
+  obtain ⟨ordered, permuted, sorted, heads, bitsEq, -, -, first, firstHead, firstData⟩ :=
+    computeOnChainAggregate_spec joined
+  have inNetwork : ∀ keyed ∈ ordered, keyed.2 ∈ networkAggregates :=
+    fun keyed member => permuted.mem_iff.mp (List.mem_map_of_mem member)
+  obtain ⟨named, committeesEq⟩ :=
+    committees_of_ordered one distinct joined permuted sorted heads
+  have firstMember : first ∈ ordered := List.mem_of_head? firstHead
+  have attestationData : attestation.data = data :=
+    firstData.trans (sameData first.2 (inNetwork first firstMember))
+  -- Each sorted aggregate passes the index check of the data, and its own committee alone.
+  have each : ∀ keyed ∈ ordered,
+      (if .glamsterdam ≤ fork then data.index < 2 else data.index = 0) ∧
+      attestationCommitteesSize state data keyed.2.aggregationBits.bits [keyed.1] 0 =
+        .ok keyed.2.aggregationBits.bits.size := by
+    intro keyed member
+    have passed := checked keyed.2 (inNetwork keyed member)
+    unfold checkAttestationCommittees at passed
+    rw [dite_eq_left electra, named keyed member, sameData keyed.2 (inNetwork keyed member)]
+      at passed
+    -- The check is the index check, then the walk, then the length of the bits.
+    cases sizeOk : attestationCommitteesSize state data keyed.2.aggregationBits.bits [keyed.1] 0
+    all_goals by_cases gloas : Fork.glamsterdam ≤ fork
+    all_goals by_cases two : data.index < 2
+    all_goals by_cases zero : data.index = 0
+    all_goals simp_all [ensure, bind, Except.bind]
+  -- The bits of the aggregate are the blocks of the network aggregates, in their order.
+  have split : attestation.aggregationBits.bits.toList =
+      [] ++ (ordered.map fun keyed => (keyed.1, keyed.2.aggregationBits.bits)).flatMap
+        (·.2.toList) := by
+    rw [bitsEq, foldl_append_toList]
+    simp [List.flatMap_map]
+  have walked := attestationCommitteesSize_blocks _
+    (fun block member => by
+      obtain ⟨keyed, keyedMember, rfl⟩ := List.mem_map.mp member
+      exact (each keyed keyedMember).2) split
+  rw [List.map_map, List.length_nil] at walked
+  unfold checkAttestationCommittees
+  rw [dite_eq_left electra, committeesEq, attestationData]
+  simp only [Function.comp_def] at walked
+  -- The index check reads the shared data, and the walk reaches the length of the bits.
+  have index := (each first firstMember).1
+  by_cases gloas : Fork.glamsterdam ≤ fork
+  all_goals simp_all [ensure, bind, Except.bind]
 
 end EthLib.Consensus
