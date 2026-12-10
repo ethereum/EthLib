@@ -311,14 +311,14 @@ theorem processEffectiveBalanceUpdates_induction (P : BeaconState preset fork �
 
 /-! ## Registry updates and slashings -/
 
-/-- Joining the activation queue sets the activation eligibility epoch only.
-
-An eligible validator gets the epoch after the current one, and any other keeps its own. -/
+/-- Joining the activation queue sets the activation eligibility epoch only. -/
 theorem queueForActivation_ok {validator queued : Validator}
     (computed : queueForActivation state validator = .ok queued) :
     ∃ epoch, queued = { validator with activationEligibilityEpoch := epoch } ∧
+      -- An eligible validator gets the epoch after the current one.
       (isEligibleForActivationQueue preset fork validator = true →
         epoch.toNat = (getCurrentEpoch state).toNat + 1) ∧
+      -- Any other validator keeps its own epoch.
       (isEligibleForActivationQueue preset fork validator = false →
         epoch = validator.activationEligibilityEpoch) := by
   unfold queueForActivation at computed
