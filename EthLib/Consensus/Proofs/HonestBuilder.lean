@@ -263,4 +263,86 @@ theorem verifyExecutionPayloadEnvelopeSignature_of_sign {config : Config}
     signed.signature) = .ok true
   exact congrArg Except.ok verifies
 
+/-! ## The whole check of an envelope -/
+
+/-- From Gloas: the payload that an honest execution layer builds for the slot of a state.
+
+It carries the payload attributes of the slot: its time, its number and the expected withdrawals.
+
+The execution layer then accepts the request of the envelope. -/
+structure HonestPayloadBuild (config : Config) (engine : ExecutionEngine preset fork)
+    (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+    (envelope : ExecutionPayloadEnvelope preset fork) : Prop where
+  /-- The timestamp is the time of the slot of the state. -/
+  timestamp : computeTimeAtSlot config state.genesisTime state.slot = .ok envelope.payload.timestamp
+  /-- The slot number is the slot of the state. -/
+  slot : envelope.payload.slotNumber gloas = state.slot
+  /-- The withdrawals are those that the state expects. -/
+  withdrawals : envelope.payload.withdrawals (Nat.le_trans (by decide) gloas) =
+    state.payloadExpectedWithdrawals gloas
+  /-- Their count fits the word of their root, as `ExecutionPayload.header_total` asks. -/
+  withdrawalsSized : SszType.Sized (envelope.payload.withdrawals (Nat.le_trans (by decide) gloas))
+  /-- The execution layer accepts the request with the commitments of the bid of the state. -/
+  accepted : ∀ bound, engine.verifyAndNotifyNewPayload (envelope.newPayloadRequest
+    (state.latestExecutionPayloadBid gloas).blobKzgCommitments.data bound) = .ok true
+
+/-- From Gloas: the signed envelope of an honest builder passes every check of an envelope.
+
+The block of its bid passes its steps and commits to the root of the state after it.
+
+The execution layer builds the payload honestly for that state. -/
+theorem verifyExecutionPayloadEnvelope_of_honestPayloadBuild {config : Config}
+    {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
+    {pre post : BeaconState preset fork} (gloas : .glamsterdam ≤ fork)
+    {block : BeaconBlock preset fork} {payload : ExecutionPayload preset fork}
+    {requests : ExecutionRequests preset fork}
+    {blobKzgCommitments : BlobKZGCommitments preset fork} {slot : Slot}
+    {feeRecipient : ExecutionAddress} {builderIndex : BuilderIndex} {value : Gwei}
+    {inclusionListBits : Since .hegota fork (InclusionListBits preset)}
+    {envelope : ExecutionPayloadEnvelope preset fork} {key : Signatures.SecretKey}
+    {signature : BLSSignature}
+    (built : getExecutionPayloadBid state payload requests blobKzgCommitments slot feeRecipient
+      builderIndex value inclusionListBits =
+        .ok (block.body.signedExecutionPayloadBid gloas).message)
+    (processed : processBlock config checks engine pre block = .ok post)
+    (committed : SszType.hashTreeRoot post = .ok block.stateRoot)
+    (enveloped : getExecutionPayloadEnvelope block gloas payload requests = .ok envelope)
+    (honest : HonestPayloadBuild config engine post gloas envelope)
+    -- The blob schedule allows at most the commitments that a request holds.
+    --
+    -- `getBlobParameters_le_of_blobScheduleValid` gives this for a valid schedule.
+    (fits : (config.getBlobParameters (getCurrentEpoch post)).maxBlobsPerBlock ≤
+      preset.MAX_BLOB_COMMITMENTS_PER_BLOCK)
+    -- The builder signs with the key of the signer of the envelope.
+    (owned : envelopeSignerKey post gloas envelope.builderIndex = .ok (Signatures.skToPk key))
+    (signedBy : getExecutionPayloadEnvelopeSignature config post envelope key = .ok signature) :
+    verifyExecutionPayloadEnvelope config .bls engine post gloas ⟨envelope, signature⟩ =
+      .ok () := by
+  obtain ⟨⟨stateRoot, stateRooted, blockRooted⟩, parentRoot, builder, randao, gasLimit, blockHash,
+    requestsRoot, -, parentHash⟩ :=
+    getExecutionPayloadEnvelope_checks gloas built processed committed enveloped
+  have signatureOk := verifyExecutionPayloadEnvelopeSignature_of_sign (state := post) gloas
+    (signed := ⟨envelope, signature⟩) owned signedBy
+  -- The bid passed its blob limit in a state of the slot of the state after the block.
+  obtain ⟨_, _, _, _, _, _, _, _, bidOk, slotKept, -, -, -⟩ :=
+    processBlock_steps gloas processed
+  obtain ⟨-, size, -⟩ := checkExecutionPayloadBid_ok_iff.mp (processExecutionPayloadBid_ok bidOk).1
+  have bidSlot := (payloadInputs_processExecutionPayloadBid bidOk).slot
+  have kept := latestExecutionPayloadBid_processBlock gloas processed
+  have bound : (post.latestExecutionPayloadBid gloas).blobKzgCommitments.data.size ≤
+      preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat := by
+    rw [kept]
+    refine Nat.le_trans size (UInt64.le_iff_toNat_le.mp ?_)
+    dsimp only at bidSlot
+    rwa [getCurrentEpoch, ← bidSlot, ← slotKept]
+  -- The expected withdrawals have a root, which the payload's withdrawals share.
+  have fieldSized := honest.withdrawalsSized
+  rw [honest.withdrawals] at fieldSized
+  obtain ⟨withdrawalsRoot, withdrawalsRooted⟩ := SszType.hashTreeRoot_total fieldSized
+  unfold verifyExecutionPayloadEnvelope
+  simp only [signatureOk, ensure, liftSsz, stateRooted, blockRooted, parentRoot, builder, randao,
+    gasLimit, blockHash, requestsRoot, honest.slot, parentHash, honest.timestamp,
+    honest.withdrawals, withdrawalsRooted, bound, honest.accepted bound, bind, Except.bind,
+    Except.mapError, liftAccessor, liftArith, ↓reduceIte, ↓reduceDIte]
+
 end EthLib.Consensus
