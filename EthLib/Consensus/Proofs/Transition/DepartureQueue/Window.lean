@@ -1480,7 +1480,7 @@ The step runs on the state that caches the roots of the slot after the end of th
 Its churn term is at most twice the bound of the stake behind the churn term at that end.
 
 The run starts from Electra, and each of its charges is at most `big`. -/
-theorem LinkWithChurn.le_of_run {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+theorem _root_.EthLib.Consensus.LinkWithChurn.le_of_run {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (cap big : Nat)
     (rates : ∀ site ∈ tail.consolidationSites,
