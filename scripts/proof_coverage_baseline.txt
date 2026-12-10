@@ -10903,6 +10903,15 @@ touched pectra EthLib.Consensus.isEligibleForActivation
 touched fusaka EthLib.Consensus.isEligibleForActivation
 touched glamsterdam EthLib.Consensus.isEligibleForActivation
 touched hegota EthLib.Consensus.isEligibleForActivation
+touched phase0 EthLib.Consensus.isEligibleForActivationQueue
+touched altair EthLib.Consensus.isEligibleForActivationQueue
+touched bellatrix EthLib.Consensus.isEligibleForActivationQueue
+touched shapella EthLib.Consensus.isEligibleForActivationQueue
+touched dencun EthLib.Consensus.isEligibleForActivationQueue
+touched pectra EthLib.Consensus.isEligibleForActivationQueue
+touched fusaka EthLib.Consensus.isEligibleForActivationQueue
+touched glamsterdam EthLib.Consensus.isEligibleForActivationQueue
+touched hegota EthLib.Consensus.isEligibleForActivationQueue
 touched pectra EthLib.Consensus.isEligibleForPartialWithdrawals
 touched fusaka EthLib.Consensus.isEligibleForPartialWithdrawals
 touched glamsterdam EthLib.Consensus.isEligibleForPartialWithdrawals
