@@ -237,9 +237,9 @@ theorem upgradeToGloas {pre : BeaconState preset .fusaka} {after : BeaconState p
   rw [← Array.foldlM_toList] at foldedOk
   -- The registry starts empty, and each pending deposit keeps the validity.
   have empty : BuilderKeysValid
-      { upgradeFields config pre root with ptcWindow := fun _ => window } := by
+      { upgradeGloasFields config pre root with ptcWindow := fun _ => window } := by
     intro gloas builder member
-    simp [upgradeFields] at member
+    simp [upgradeGloasFields] at member
   have onboardedValid := foldlM_ok_invariant (fun pair => BuilderKeysValid pair.1)
     (fun _ _ _ before ok => before.onboardDeposit ok) empty foldedOk
   exact onboardedValid.of_eq rfl
