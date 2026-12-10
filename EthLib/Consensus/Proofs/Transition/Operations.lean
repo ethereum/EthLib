@@ -354,16 +354,7 @@ theorem committeeAttesters_block {bits block : Array Bool} {before after : List 
   unfold committeeAttesters
   rw [ite_eq_right (by omega), ite_eq_right (by omega)]
   congr 1
-  -- Two maps that agree on each member of a list filter it alike.
-  have congruence : ∀ {α β : Type} {f g : α → Option β} (l : List α),
-      (∀ x ∈ l, f x = g x) → l.filterMap f = l.filterMap g := by
-    intro α β f g l same
-    induction l with
-    | nil => rfl
-    | cons x rest ih =>
-      simp only [List.filterMap_cons, same x List.mem_cons_self,
-        ih fun y member => same y (List.mem_cons_of_mem _ member)]
-  refine congruence _ fun ⟨member, seat⟩ inside => ?_
+  refine Base.filterMap_congr fun ⟨member, seat⟩ inside => ?_
   have below : seat < committee.size := by
     have := (List.mem_zipIdx inside).2.1
     simpa using this
