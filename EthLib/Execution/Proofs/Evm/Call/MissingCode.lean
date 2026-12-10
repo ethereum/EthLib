@@ -421,8 +421,10 @@ private theorem noMiss_setselfdelegateOpStep [LawfulGasMeter Meter] {op : Op}
   · exact NoMiss.of_ne fun c h => by
       simp [throw, throwThe, MonadExceptOf.throw] at h
   split
-  · no_miss
-  · no_miss
+  · exact NoMiss.of_ne fun c h => by
+      simp [throw, throwThe, MonadExceptOf.throw] at h
+  · refine ErrorsMeet.bind (noMiss_chargeGas _ _) fun _ _ => ?_
+    no_miss
 
 /-- Each instruction of a frame transaction has no missing code.
 

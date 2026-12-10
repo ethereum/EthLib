@@ -36,14 +36,14 @@ def stackWords (op : Op) (immediate : UInt8) : Option (Nat × Nat) :=
   -- EIP-7939 gives CLZ one word in and one out.
   | .iszero | .not | .clz | .balance | .calldataload | .extcodesize | .extcodehash | .blockhash
   | .blobhash | .mload | .sload | .tload => some (1, 1)
-  -- EIP-7851 gives SETSELFDELEGATE one word in, the delegate, and one out, whether it recorded.
-  | .setselfdelegate => some (1, 1)
   -- EIP-7843 gives SLOTNUM no word in and one out, as the other reads of the block.
   | .address | .origin | .caller | .callvalue | .calldatasize | .codesize | .gasprice
   | .returndatasize | .coinbase | .timestamp | .number | .prevrandao | .gaslimit | .chainid
   | .selfbalance | .basefee | .blobbasefee | .slotnum | .pc | .msize | .gas | .push _ =>
     some (0, 1)
   | .pop | .jump | .selfdestruct => some (1, 0)
+  -- EIP-7851 gives SETSELFDELEGATE one word in, the delegate, and none out: it ends the frame.
+  | .setselfdelegate => some (1, 0)
   | .mstore | .mstore8 | .sstore | .jumpi | .tstore | .«return» | .revert => some (2, 0)
   | .calldatacopy | .codecopy | .returndatacopy | .mcopy => some (3, 0)
   | .extcodecopy => some (4, 0)
@@ -130,8 +130,8 @@ def constantGas (fork : Fork) (op : Op) : Nat :=
   | .codecopy => OPCODE_CODECOPY_BASE
   | .gasprice => OPCODE_GASPRICE
   | .extcodesize | .extcodecopy => externalBaseCost fork false
-  -- EIP-7851: `SETSELFDELEGATE_GAS` for each attempt.
-  | .setselfdelegate => OPCODE_SETSELFDELEGATE
+  -- EIP-7851: `SETSELFDELEGATE_ACCESS_GAS` for each attempt, and the write on top.
+  | .setselfdelegate => SETSELFDELEGATE_ACCESS_GAS
   | .returndatasize => OPCODE_RETURNDATASIZE
   | .returndatacopy => OPCODE_RETURNDATACOPY_BASE
   | .extcodehash => extcodehashCost fork false

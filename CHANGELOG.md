@@ -3063,6 +3063,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, SETSELFDELEGATE follows [EIP-7851 at 3e077bf4](https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate), which hegota-devnet-0 pins (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  The instruction ends its frame as RETURN with no output does, and pushes nothing: its stack shape is now one word in and none out.
+  It costs `SETSELFDELEGATE_ACCESS_GAS` (100) for each attempt, plus `SETSELFDELEGATE_WRITE_GAS` (9000) when the new indicator differs from the pending one of the account, or from its code when none is pending (`selfDelegateWriteGas`, `selfDelegateChanges`, new).
+  A zero delegate halts with the new error `selfDelegateToZero`, where it pushed 0 before.
+  `OPCODE_SETSELFDELEGATE` (9500) is removed; `SETSELFDELEGATE_ACCESS_GAS` and `SETSELFDELEGATE_WRITE_GAS` replace it.
+  `selfDelegateState` moves from `Execution/Proofs/Evm/Instructions/SetSelfDelegate.lean` to `Execution/Evm/Instructions/SetSelfDelegate.lean`.
+  `setselfdelegateStep_eq_ok` now gives the second charge and the end of the frame, and has no case for the zero delegate; `setselfdelegateStep_follows` states `FollowsTables 1 0 SETSELFDELEGATE_ACCESS_GAS`, `setselfdelegateStep_fails` states `FailsByTables 1 0`, and `setselfdelegateStep_covers` bounds the access price.
+
 - In Lean and Python on the PQ branch, a validator PQ registration request of Heze again needs compounding credentials, as the `pq` branch of consensus-specs at 901d0903e and EIP-8483 at 430e1563 require (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   A request for a validator with credentials of prefix `0x01` changes nothing (`processValidatorPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
   `processValidatorPqRegistrationRequest_cases`, `ValidatorPqRegistrationFrom`, `ValidatorPqRefreshReady`, `processValidatorPqRegistrationRequest_handoff` and `processValidatorPqRegistrationRequest_registrations_ok` state `hasCompoundingWithdrawalCredential` where they stated `hasExecutionWithdrawalCredential`.

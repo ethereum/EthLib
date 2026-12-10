@@ -469,8 +469,8 @@ private theorem cls_setselfdelegateOpStep [LawfulGasMeter Meter] {op : Op}
   split
   · exact Cls.throw nofun
   split
-  · exact Cls.bind (cls_pushWord _ _) fun _ _ => Cls.pure _
-  · exact Cls.bind (cls_pushWord _ _) fun _ _ => Cls.pure _
+  · exact Cls.throw nofun
+  · exact Cls.bind (cls_chargeGas _ _) fun _ _ => Cls.pure _
 
 /-- Whether a frame runs a frame transaction with nonce keys, and the nonce manager has no account.
 
