@@ -450,7 +450,7 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
   have receiverRead := transport _ _ finalLeTarget targetRead
   -- From Gloas the vote's index names the payload of its head, which then reaches the receiver.
   have payload : ∀ gloas : .glamsterdam ≤ fork,
-      ((e.world arrival).state w).validatePayloadVote gloas attestation headBlock = .ok () := by
+      ((e.world arrival).state w).validatePayloadVote attestation headBlock = .ok () := by
     intro gloas
     rcases vote.validatePayloadVote_or_collision sync gloas anchored
         hv hw (start v hv) (start w hw) (by rw [← nTime]; exact late) arrivalBound

@@ -813,12 +813,12 @@ theorem recordBlockTimeliness_ptc {root : Root} {after : Store preset fork}
     ∃ block current time deadline, store.blocks[root]? = some block ∧
       store.getCurrentSlot config = .ok current ∧ store.getTimeIntoSlotMs config = .ok time ∧
       getPayloadAttestationDueMs config = .ok deadline ∧
-      (after.ptcTimeliness gloas)[root]? =
+      after.ptcTimeliness[root]? =
         some (decide (current = block.slot ∧ time < deadline)) := by
   unfold recordBlockTimeliness at recorded
   simp only [bind_ok_iff, pure, Except.pure] at recorded
   obtain ⟨block, found, time, timeOk, _, _, current, currentOk, recorded⟩ := recorded
-  simp only [gloas, ↓reduceDIte, bind_ok_iff, Except.ok.injEq, mapError_ok_iff] at recorded
+  simp only [gloas, ↓reduceIte, bind_ok_iff, Except.ok.injEq, mapError_ok_iff] at recorded
   obtain ⟨deadline, deadlineOk, rfl⟩ := recorded
   exact ⟨block, current, time, deadline, block_ok_iff.mp found, currentOk, timeOk, deadlineOk,
     by simp⟩
@@ -865,32 +865,31 @@ theorem OnlyPtcVotes.frame {a b : Store preset fork} (only : OnlyPtcVotes a b) :
 /-- Recording a payload vote finds both votes of its block, and sets the vote at its positions.
 
 The store after holds both votes of the block so set. -/
-theorem recordPtcVotes_ok {gloas : .glamsterdam ≤ fork}
+theorem recordPtcVotes_ok
     {data : PayloadAttestationData} {positions : List (Fin (ptcSize preset fork).toNat)}
     {after : Store preset fork}
-    (recorded : store.recordPtcVotes gloas data positions = .ok after) :
+    (recorded : store.recordPtcVotes data positions = .ok after) :
     ∃ timeliness availability timelinessSet availabilitySet,
-      (store.payloadTimelinessVote gloas)[data.beaconBlockRoot]? = some timeliness ∧
-      (store.payloadDataAvailabilityVote gloas)[data.beaconBlockRoot]? = some availability ∧
+      store.payloadTimelinessVote[data.beaconBlockRoot]? = some timeliness ∧
+      store.payloadDataAvailabilityVote[data.beaconBlockRoot]? = some availability ∧
       setPtcVotes data.beaconBlockRoot timeliness data.payloadPresent (positions.map (·.val)) =
         .ok timelinessSet ∧
       setPtcVotes data.beaconBlockRoot availability data.blobDataAvailable
         (positions.map (·.val)) = .ok availabilitySet ∧
       after = { store with
-        payloadTimelinessVote := fun _ =>
-          (store.payloadTimelinessVote gloas).insert data.beaconBlockRoot timelinessSet
-        payloadDataAvailabilityVote := fun _ =>
-          (store.payloadDataAvailabilityVote gloas).insert data.beaconBlockRoot
+        payloadTimelinessVote :=
+          store.payloadTimelinessVote.insert data.beaconBlockRoot timelinessSet
+        payloadDataAvailabilityVote := store.payloadDataAvailabilityVote.insert data.beaconBlockRoot
             availabilitySet } := by
   unfold recordPtcVotes at recorded
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at recorded
   obtain ⟨timeliness, timelyOk, availability, availableOk, timelinessSet, timelySet,
     availabilitySet, availableSet, rfl⟩ := recorded
-  have timelyFound : (store.payloadTimelinessVote gloas)[data.beaconBlockRoot]? =
+  have timelyFound : store.payloadTimelinessVote[data.beaconBlockRoot]? =
       some timeliness := by
     unfold ptcVotes at timelyOk
     split at timelyOk <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
-  have availableFound : (store.payloadDataAvailabilityVote gloas)[data.beaconBlockRoot]? =
+  have availableFound : store.payloadDataAvailabilityVote[data.beaconBlockRoot]? =
       some availability := by
     unfold ptcVotes at availableOk
     split at availableOk <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
@@ -898,10 +897,10 @@ theorem recordPtcVotes_ok {gloas : .glamsterdam ≤ fork}
     timelySet, availableSet, rfl⟩
 
 /-- Recording the votes of a payload vote changes only the vote maps. -/
-theorem recordPtcVotes_onlyPtcVotes {gloas : .glamsterdam ≤ fork}
+theorem recordPtcVotes_onlyPtcVotes
     {data : PayloadAttestationData} {positions : List (Fin (ptcSize preset fork).toNat)}
     {after : Store preset fork}
-    (recorded : store.recordPtcVotes gloas data positions = .ok after) :
+    (recorded : store.recordPtcVotes data positions = .ok after) :
     OnlyPtcVotes store after := by
   obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := recordPtcVotes_ok recorded
   exact ⟨_, _, rfl⟩
@@ -1005,15 +1004,15 @@ theorem validateParentPayload_ok_iff {block : BeaconBlock preset fork}
     store.validateParentPayload block = .ok () ↔
       ∃ parent, store.blocks[block.parentRoot]? = some parent ∧
         (parentPayloadStatus fork ⟨fork, block⟩ parent = .full →
-          store.isPayloadVerified gloas block.parentRoot = true) := by
+          store.isPayloadVerified block.parentRoot = true) := by
   unfold validateParentPayload isParentNodeFull getParentPayloadStatus
   cases found : store.blocks[block.parentRoot]? with
   | none =>
     simp [gloas, Store.block, found, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
   | some parent =>
-    cases verified : store.isPayloadVerified gloas block.parentRoot <;>
+    cases verified : store.isPayloadVerified block.parentRoot <;>
       by_cases full : parentPayloadStatus fork ⟨fork, block⟩ parent = .full <;>
-      simp [gloas, Store.block, found, verified, full, bind, Except.bind, pure, Except.pure,
+      simp [gloas, Store.block, found, full, bind, Except.bind, pure, Except.pure,
         throw, throwThe, MonadExceptOf.throw]
 
 /-- A new block that passes the checks has a known parent, and its data is available.
@@ -1497,11 +1496,11 @@ theorem addBlock_ok {checks : SignatureChecks} {sources : BlockSources preset fo
     rw [bs3, updateCheckpoints_blockStates, bs2, bs1, bs0]
     simp
 
-/-- Two stores have the same votes of the payload committee, in both vote maps. -/
+/-- From Gloas, two stores have the same votes of the payload committee, in both vote maps. -/
 def SameVotes (before after : Store preset fork) : Prop :=
-  ∀ gloas : .glamsterdam ≤ fork,
-    after.payloadTimelinessVote gloas = before.payloadTimelinessVote gloas ∧
-      after.payloadDataAvailabilityVote gloas = before.payloadDataAvailabilityVote gloas
+  .glamsterdam ≤ fork →
+    after.payloadTimelinessVote = before.payloadTimelinessVote ∧
+      after.payloadDataAvailabilityVote = before.payloadDataAvailabilityVote
 
 /-- Recording the timeliness of a block keeps the votes. -/
 theorem recordBlockTimeliness_sameVotes {root : Root} {after : Store preset fork}
@@ -1560,9 +1559,9 @@ theorem recordBlockPtcVotes_of_pq {checks : SignatureChecks}
     {state : BeaconState preset fork} {after : Store preset fork} (pq : .pq ≤ fork)
     (recorded : store.recordBlockPtcVotes config checks signed blockRoot state = .ok after)
     (gloas : .glamsterdam ≤ fork) :
-    after.payloadTimelinessVote gloas = (store.payloadTimelinessVote gloas).insert blockRoot
+    after.payloadTimelinessVote = store.payloadTimelinessVote.insert blockRoot
         (Array.replicate (ptcSize preset fork).toNat none) ∧
-      after.payloadDataAvailabilityVote gloas = (store.payloadDataAvailabilityVote gloas).insert
+      after.payloadDataAvailabilityVote = store.payloadDataAvailabilityVote.insert
         blockRoot (Array.replicate (ptcSize preset fork).toNat none) := by
   have none : signed.message.body.payloadVotes = #[] := by
     have notDuring : ¬ (.glamsterdam ≤ fork ∧ fork < .pq) := fun ⟨_, lt⟩ =>
@@ -1582,9 +1581,9 @@ theorem addBlock_votes_of_pq {checks : SignatureChecks} {sources : BlockSources 
     {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {after : Store preset fork}
     (pq : .pq ≤ fork) (added : store.addBlock config checks sources signed blockRoot = .ok after)
     (gloas : .glamsterdam ≤ fork) :
-    after.payloadTimelinessVote gloas = (store.payloadTimelinessVote gloas).insert blockRoot
+    after.payloadTimelinessVote = store.payloadTimelinessVote.insert blockRoot
         (Array.replicate (ptcSize preset fork).toNat none) ∧
-      after.payloadDataAvailabilityVote gloas = (store.payloadDataAvailabilityVote gloas).insert
+      after.payloadDataAvailabilityVote = store.payloadDataAvailabilityVote.insert
         blockRoot (Array.replicate (ptcSize preset fork).toNat none) := by
   unfold addBlock at added
   simp only [bind_ok_iff] at added
@@ -1626,9 +1625,9 @@ theorem onBlock_votes_of_pq {checks : SignatureChecks} {sources : BlockSources p
     {signed : SignedBeaconBlock preset fork} {after : Store preset fork} {root : Root}
     (pq : .pq ≤ fork) (accepted : store.onBlock config checks sources signed = .ok after)
     (known : store.blocks.contains root) (gloas : .glamsterdam ≤ fork) :
-    (after.payloadTimelinessVote gloas)[root]? = (store.payloadTimelinessVote gloas)[root]? ∧
-      (after.payloadDataAvailabilityVote gloas)[root]? =
-        (store.payloadDataAvailabilityVote gloas)[root]? := by
+    after.payloadTimelinessVote[root]? = store.payloadTimelinessVote[root]? ∧
+      after.payloadDataAvailabilityVote[root]? =
+        store.payloadDataAvailabilityVote[root]? := by
   unfold onBlock at accepted
   simp only [bind_ok_iff, mapError_ok_iff] at accepted
   obtain ⟨blockRoot, -, accepted⟩ := accepted
@@ -1976,7 +1975,7 @@ theorem validateOnAttestation_ok {attestation : Attestation preset fork} {isFrom
     ∃ current, store.getCurrentSlot config = .ok current ∧ attestation.data.slot < current := by
   unfold validateOnAttestation at valid
   cases isFromBlock <;> by_cases gloas : Fork.glamsterdam ≤ fork <;>
-    simp only [gloas, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte, bind_ok_iff,
+    simp only [gloas, Bool.false_eq_true, ↓reduceIte, bind_ok_iff,
       ite_throw_bind_ok, ite_throw_ok] at valid
   · obtain ⟨-, -, epoch, -, -, voted, votedOk, notFuture, -, -, checkpoint, checkpointOk, same,
       due, dueOk, current, currentOk, notLate⟩ := valid
@@ -2086,16 +2085,16 @@ theorem onAttestation_voted {checks : SignatureChecks} {attestation : Attestatio
   · rw [listed, List.toList_toArray] at voted
     exact foldl_recordVote _ _ (fun m held => sameFork i m (kept ▸ held)) voted honest
 
-/-- From Gloas the vote of an attestation on the payload passes exactly in three cases.
+/-- The vote of an attestation on the payload passes exactly in three cases.
 
 Its index is 0 or 1, it is 0 in the slot of the block, and 1 only with a verified payload. -/
-theorem validatePayloadVote_ok_iff {gloas : .glamsterdam ≤ fork}
+theorem validatePayloadVote_ok_iff
     {attestation : Attestation preset fork} {voted : ForkedBeaconBlock preset} :
-    store.validatePayloadVote gloas attestation voted = .ok () ↔
+    store.validatePayloadVote attestation voted = .ok () ↔
       (attestation.data.index = 0 ∨ attestation.data.index = 1) ∧
       (voted.slot = attestation.data.slot → attestation.data.index = 0) ∧
       (attestation.data.index = 1 →
-        store.isPayloadVerified gloas attestation.data.beaconBlockRoot = true) := by
+        store.isPayloadVerified attestation.data.beaconBlockRoot = true) := by
   unfold validatePayloadVote
   dsimp only
   have failed : ∀ {e : ForkChoiceError}, (throw e : Except ForkChoiceError Unit) ≠ .ok () :=
@@ -2121,7 +2120,7 @@ theorem validatePayloadVote_ok_iff {gloas : .glamsterdam ≤ fork}
   · exact Classical.byContradiction fun range =>
       bad ⟨fun h => range (.inl h), fun h => range (.inr h)⟩
   · exact Classical.byContradiction fun ne => same ⟨slot, ne⟩
-  · cases verified : store.isPayloadVerified gloas attestation.data.beaconBlockRoot
+  · cases verified : store.isPayloadVerified attestation.data.beaconBlockRoot
     · exact absurd ⟨one, by simp [verified]⟩ unverified
     · rfl
 
@@ -2163,8 +2162,8 @@ theorem onPayloadAttestationMessage_votes {checks : SignatureChecks}
       .ok after) :
     ∃ ptc timeliness availability, getPtc config state gloas message.data.slot = .ok ptc ∧
       ptcPositions ptc message.validatorIndex ≠ [] ∧
-      (after.payloadTimelinessVote gloas)[message.data.beaconBlockRoot]? = some timeliness ∧
-      (after.payloadDataAvailabilityVote gloas)[message.data.beaconBlockRoot]? =
+      after.payloadTimelinessVote[message.data.beaconBlockRoot]? = some timeliness ∧
+      after.payloadDataAvailabilityVote[message.data.beaconBlockRoot]? =
         some availability ∧
       ∀ position ∈ ptcPositions ptc message.validatorIndex,
         timeliness[position.val]? = some (some message.data.payloadPresent) ∧
@@ -2180,7 +2179,7 @@ theorem onPayloadAttestationMessage_votes {checks : SignatureChecks}
     simp [empty, throw, throwThe, MonadExceptOf.throw] at firstOk
   -- Both kinds of vote end with the same record of the votes.
   replace accepted :
-      store.recordPtcVotes gloas message.data (ptcPositions ptc message.validatorIndex) =
+      store.recordPtcVotes message.data (ptcPositions ptc message.validatorIndex) =
         .ok after := by
     split at accepted
     · simpa using accepted
@@ -2217,8 +2216,9 @@ theorem onExecutionPayloadEnvelope_ok {checks : SignatureChecks}
         (state.latestExecutionPayloadBid gloas) = .ok () ∧
       -- The envelope passes its checks against that state.
       verifyExecutionPayloadEnvelope config checks sources.engine state gloas signed = .ok () ∧
-      after = { store with payloads := fun _ =>
-        (store.payloads gloas).insert signed.message.beaconBlockRoot ⟨fork, signed.message⟩ } := by
+      after = { store with
+        payloads :=
+          store.payloads.insert signed.message.beaconBlockRoot ⟨fork, signed.message⟩ } := by
   unfold onExecutionPayloadEnvelope at accepted
   simp only [bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
   obtain ⟨state, found, available, data, checked, verified, rfl⟩ := accepted
@@ -2238,8 +2238,9 @@ theorem onExecutionPayloadEnvelope_of_ok {checks : SignatureChecks}
     (verified : verifyExecutionPayloadEnvelope config checks sources.engine state gloas signed =
       .ok ()) :
     store.onExecutionPayloadEnvelope config checks sources gloas signed =
-      .ok { store with payloads := fun _ =>
-        (store.payloads gloas).insert signed.message.beaconBlockRoot ⟨fork, signed.message⟩ } := by
+      .ok { store with
+        payloads :=
+          store.payloads.insert signed.message.beaconBlockRoot ⟨fork, signed.message⟩ } := by
   simp [onExecutionPayloadEnvelope, blockState_ok_iff.mpr found, data, verified, Except.mapError,
     bind, Except.bind, pure, Except.pure]
 
@@ -2284,7 +2285,7 @@ theorem onExecutionPayloadEnvelope_verified {checks : SignatureChecks}
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset fork}
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after) :
-    after.isPayloadVerified gloas signed.message.beaconBlockRoot = true := by
+    after.isPayloadVerified signed.message.beaconBlockRoot = true := by
   obtain ⟨_, _, _, _, rfl⟩ := onExecutionPayloadEnvelope_ok accepted
   simp [isPayloadVerified]
 
@@ -2294,8 +2295,8 @@ theorem onExecutionPayloadEnvelope_isPayloadVerified_iff {checks : SignatureChec
     {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset fork}
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after)
     (root : Root) :
-    after.isPayloadVerified gloas root = true ↔
-      store.isPayloadVerified gloas root = true ∨ root = signed.message.beaconBlockRoot := by
+    after.isPayloadVerified root = true ↔
+      store.isPayloadVerified root = true ∨ root = signed.message.beaconBlockRoot := by
   obtain ⟨_, _, _, _, rfl⟩ := onExecutionPayloadEnvelope_ok accepted
   by_cases same : root = signed.message.beaconBlockRoot
   · subst same

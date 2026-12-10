@@ -87,7 +87,7 @@ def Store.isBidCompatibleWithHead (config : Config) (store : Store preset fork)
   -- Otherwise the bid builds on the head block itself.
   if bid.parentBlockRoot != head.root then return false
   -- When a proposer would build on the full head, the bid builds on the payload of the head.
-  if ← store.shouldBuildOnFull gloas head bid.slot then
+  if ← store.shouldBuildOnFull head bid.slot then
     return bid.parentBlockHash == headBid.blockHash
   -- Else it builds on the payload that the head block builds on.
   return onParentPayload
@@ -135,7 +135,7 @@ def builderMayExit (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
   -- The check applies only to a bid on the block hash of the latest bid of the state.
   if bid.parentBlockHash != (state.latestExecutionPayloadBid gloas).blockHash then return false
   -- The payload is the envelope that the store keeps for the parent block, of its own fork.
-  let envelope ← store.payload gloas bid.parentBlockRoot
+  let envelope ← store.payload bid.parentBlockRoot
   -- Its requests, converted to the fork of the bid, ask the builder to exit.
   --
   -- The fork of the bid keys the exit: from PQ the last 32 bytes of each key, for any envelope.

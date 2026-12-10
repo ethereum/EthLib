@@ -125,10 +125,10 @@ The envelope was verified when it arrived, so the store keeps it by the root of 
 def importGossipEnvelope {preset : Preset} {fork : Fork} (store : Store preset fork)
     (root : Root) (bytes : ByteArray) : Result (Store preset fork) := do
   if bytes.isEmpty then return store
-  if gloas : .glamsterdam ≤ fork then
+  if .glamsterdam ≤ fork then
     let signed ← decodeInput (SignedExecutionPayloadEnvelope preset fork) bytes
-    let payloads := (store.payloads gloas).insert root ⟨fork, signed.message⟩
-    return { store with payloads := fun _ => payloads }
+    let payloads := store.payloads.insert root ⟨fork, signed.message⟩
+    return { store with payloads := payloads }
   else rejectArgument none "a block has the envelope of a payload only from Gloas"
 
 /-- The store and the statuses after a block that follows the anchor.
@@ -157,9 +157,9 @@ def importGossipBlock {preset : Preset} {fork : Fork} (config : Config)
   let store := if input.kind = 3 then store
     else
       let store := { store with blockTimeliness := store.blockTimeliness.insert root !input.late }
-      if gloas : .glamsterdam ≤ fork then
-        let ptc := (store.ptcTimeliness gloas).insert root !input.late
-        { store with ptcTimeliness := fun _ => ptc }
+      if .glamsterdam ≤ fork then
+        let ptc := store.ptcTimeliness.insert root !input.late
+        { store with ptcTimeliness := ptc }
       else store
   let store ← importGossipEnvelope store root input.envelope
   if input.kind ≠ 0 then return (store, statuses)
@@ -168,13 +168,13 @@ def importGossipBlock {preset : Preset} {fork : Fork} (config : Config)
     ((stateTransition config checks (.constant true) parentState signed).mapError
       ForkChoiceError.transition)
   let store := { store with blockStates := store.blockStates.insert root ⟨fork, state⟩ }
-  if gloas : .glamsterdam ≤ fork then
+  if .glamsterdam ≤ fork then
     let noVotes := Array.replicate (ptcSize preset fork).toNat none
-    let timeliness := (store.payloadTimelinessVote gloas).insert root noVotes
-    let availability := (store.payloadDataAvailabilityVote gloas).insert root noVotes
+    let timeliness := store.payloadTimelinessVote.insert root noVotes
+    let availability := store.payloadDataAvailabilityVote.insert root noVotes
     return ({ store with
-      payloadTimelinessVote := fun _ => timeliness
-      payloadDataAvailabilityVote := fun _ => availability }, statuses)
+      payloadTimelinessVote := timeliness
+      payloadDataAvailabilityVote := availability }, statuses)
   else return (store, statuses)
 
 /-- Whether gossip validation of a topic is specified here at a fork.

@@ -55,7 +55,7 @@ where
     | some parent =>
       -- The child builds on the payload of its parent, so the store holds that payload.
       if parentPayloadStatus fork child parent = .full then do
-        let envelope ← store.payload gloas child.parentRoot
+        let envelope ← store.payload child.parentRoot
         -- EIP-1559 bounds the next gas limit by that of the parent payload, read at its own fork.
         (maxGasLimitAfter envelope.gasLimit).mapError .arith
       -- Else the walk goes to the parent, whose slot is lower.

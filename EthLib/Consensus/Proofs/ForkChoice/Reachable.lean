@@ -798,13 +798,13 @@ theorem Reachable.getHead_eq_ghost_withBoost_of_gloas {state : BeaconState prese
     (found : store.getHead config = .ok head) :
     ghost (voters state).insertNone
       -- The boost is one more vote, and its stake is the score of the boost.
-      (boostStake (balanceAt state) (store.boostScoreOfGloas config gloas))
+      (boostStake (balanceAt state) (store.boostScoreOfGloas config))
       -- The model runs over the view of the viable nodes.
       ((nodeView (reachable.parentsBelow anchorSlot unknown) nodes).withBoost
         -- The vote of the boost is for the pending node of the boosted block.
         --
         -- The vote is absent when the boost does not apply.
-        (store.boostedNode config gloas)) nodeOrder
+        (store.boostedNode config)) nodeOrder
       -- The model starts at the pending node of the justified block.
       (some store.justifiedCheckpoint.root, none) = head.toModel :=
   Store.getHead_eq_ghost_withBoost_of_gloas _ gloas noDecision justifiedState tree someViable found

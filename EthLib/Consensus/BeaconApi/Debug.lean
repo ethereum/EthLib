@@ -105,8 +105,8 @@ def isTreeNode (node : ForkChoiceNode) : Bool :=
   -- Its block must be in the store.
   store.blocks.contains node.root &&
     -- From Gloas, a full node needs the verified payload of its block.
-    if gloas : .glamsterdam ≤ fork then
-      node.payloadStatus != .full || store.isPayloadVerified gloas node.root
+    if .glamsterdam ≤ fork then
+      node.payloadStatus != .full || store.isPayloadVerified node.root
     -- Before Gloas the node is pending, which stands for the block with its payload.
     else node.payloadStatus == .pending
 
@@ -115,9 +115,9 @@ def blockNodes (root : Root) : List ForkChoiceNode :=
   -- The source: one node per pair of a block root and a payload status.
   --
   -- From Gloas: the pending and empty nodes, then the full node once the payload is verified.
-  if gloas : .glamsterdam ≤ fork then
+  if .glamsterdam ≤ fork then
     ⟨root, .pending⟩ :: ⟨root, .empty⟩ ::
-      if store.isPayloadVerified gloas root then [⟨root, .full⟩] else []
+      if store.isPayloadVerified root then [⟨root, .full⟩] else []
   -- The source: before Gloas a block has a single node, which the API calls full.
   --
   -- EthLib keeps it as the pending node, and the view shows it as full.
@@ -205,13 +205,13 @@ def ptcCounts (config : Config) (root : Root) : UInt64 × UInt64 × UInt64 :=
   -- The source: counts per position of the committee, so a member with two seats counts twice.
   --
   -- The source: the counts are the same for all nodes of a block.
-  if gloas : .glamsterdam ≤ fork then
+  if .glamsterdam ≤ fork then
     -- The source: zero for a block before Gloas, whatever the fork of the store.
     if isGloasBlock store config root then
       -- A block without recorded votes has no vote at any position.
       let noVotes := Array.replicate (ptcSize preset fork).toNat (none : Option Bool)
-      let timely := ((store.payloadTimelinessVote gloas)[root]?).getD noVotes
-      let available := ((store.payloadDataAvailabilityVote gloas)[root]?).getD noVotes
+      let timely := (store.payloadTimelinessVote[root]?).getD noVotes
+      let available := (store.payloadDataAvailabilityVote[root]?).getD noVotes
       -- The positions with a recorded vote.
       --
       -- A vote records both of its answers, so the positions of the timeliness votes are those.

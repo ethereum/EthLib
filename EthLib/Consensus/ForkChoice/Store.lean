@@ -455,8 +455,11 @@ instance : ToString ForkChoiceError where
 
 variable (preset : Preset) (fork : Fork)
 
-/-- The store of the fork choice at one fork. -/
-structure Store where
+/-- The store of the fork choice, whose rules run at one fork.
+
+No field depends on that fork; the blocks, states, votes and payloads carry their own. -/
+-- The fork parameter only marks the fork whose rules run.
+structure Store (preset : Preset) (fork : Fork) where
   /-- The time, in milliseconds since the Unix epoch. -/
   timeMs : UInt64
   /-- The time of genesis, in milliseconds since the Unix epoch. -/
@@ -479,24 +482,32 @@ structure Store where
   blockStates : Std.TreeMap Root (ForkedBeaconState preset)
   /-- Whether each block arrived in its slot before the attestation deadline. -/
   blockTimeliness : Std.TreeMap Root Bool
-  /-- Whether each block arrived in its slot before the deadline of the payload committee. -/
-  ptcTimeliness : Since .glamsterdam fork (Std.TreeMap Root Bool)
+  /-- Whether each block arrived in its slot before the deadline of the payload committee.
+
+  In a store that the handlers build, it is empty before Gloas. -/
+  ptcTimeliness : Std.TreeMap Root Bool
   /-- The state at each checkpoint, with its fork and the checkpoint's epoch processed. -/
   checkpointStates : Std.TreeMap Checkpoint (ForkedBeaconState preset) Checkpoint.compare
   /-- The latest vote of each validator, with its fork. -/
   latestMessages : Std.TreeMap ValidatorIndex ForkedLatestMessage
   /-- The unrealized justified checkpoint of each block. -/
   unrealizedJustifications : Std.TreeMap Root Checkpoint
-  /-- The verified payload of each block whose payload has arrived, with its fork. -/
-  payloads : Since .glamsterdam fork (Std.TreeMap Root (ForkedExecutionPayloadEnvelope preset))
+  /-- The verified payload of each block whose payload has arrived, with its fork.
+
+  In a store that the handlers build, it is empty before Gloas. -/
+  payloads : Std.TreeMap Root (ForkedExecutionPayloadEnvelope preset)
   /-- The vote of each member of the payload committee on whether the payload came on time.
 
-  In a store that the handlers build, each block has one entry per position of the committee. -/
-  payloadTimelinessVote : Since .glamsterdam fork (Std.TreeMap Root (Array (Option Bool)))
+  In a store that the handlers build, it is empty before Gloas.
+
+  From Gloas, in such a store, each block has one entry per position of the committee. -/
+  payloadTimelinessVote : Std.TreeMap Root (Array (Option Bool))
   /-- The vote of each member of the payload committee on whether the blob data is available.
 
-  In a store that the handlers build, each block has one entry per position of the committee. -/
-  payloadDataAvailabilityVote : Since .glamsterdam fork (Std.TreeMap Root (Array (Option Bool)))
+  In a store that the handlers build, it is empty before Gloas.
+
+  From Gloas, in such a store, each block has one entry per position of the committee. -/
+  payloadDataAvailabilityVote : Std.TreeMap Root (Array (Option Bool))
 
 variable {preset fork}
 
@@ -519,12 +530,16 @@ def getForkchoiceStore (config : Config) (anchorState : BeaconState preset fork)
   -- The time of the store is the start of the slot of the anchor state, in milliseconds.
   let genesisTimeMs := secondsToMilliseconds anchorState.genesisTime
   let timeMs ← (computeTimeAtSlotMs config genesisTimeMs anchorState.slot).mapError .arith
-  -- The maps of the fields from Gloas are built here, once, so that a read does not build them.
-  --
   -- From Gloas the anchor is timely for the deadline of the payload committee.
-  let ptcTimeliness := Std.TreeMap.empty.insert anchorRoot true
+  --
+  -- Before Gloas the maps of the payload committee are empty.
+  let ptcTimeliness : Std.TreeMap Root Bool :=
+    if .glamsterdam ≤ fork then Std.TreeMap.empty.insert anchorRoot true else ∅
+  -- From Gloas the anchor has no committee vote yet: one empty entry per position.
   let noVotes : Std.TreeMap Root (Array (Option Bool)) :=
-    Std.TreeMap.empty.insert anchorRoot (Array.replicate (ptcSize preset fork).toNat none)
+    if .glamsterdam ≤ fork then
+      Std.TreeMap.empty.insert anchorRoot (Array.replicate (ptcSize preset fork).toNat none)
+    else ∅
   return {
     timeMs, genesisTimeMs
     justifiedCheckpoint := checkpoint
@@ -537,13 +552,13 @@ def getForkchoiceStore (config : Config) (anchorState : BeaconState preset fork)
     blockStates := Std.TreeMap.empty.insert anchorRoot ⟨fork, anchorState⟩
     -- From Gloas the anchor is timely for the attestation deadline.
     blockTimeliness := if .glamsterdam ≤ fork then Std.TreeMap.empty.insert anchorRoot true else ∅
-    ptcTimeliness := fun _ => ptcTimeliness
+    ptcTimeliness
     checkpointStates := Std.TreeMap.empty.insert checkpoint ⟨fork, anchorState⟩
     latestMessages := ∅
     unrealizedJustifications := Std.TreeMap.empty.insert anchorRoot checkpoint
-    payloads := fun _ => ∅
-    payloadTimelinessVote := fun _ => noVotes
-    payloadDataAvailabilityVote := fun _ => noVotes }
+    payloads := ∅
+    payloadTimelinessVote := noVotes
+    payloadDataAvailabilityVote := noVotes }
 
 namespace Store
 
@@ -611,21 +626,21 @@ def blockState? (root : Root) : Option (BeaconState preset fork) :=
   -- EthLib's choice: a state of another fork reads as none, as if the store held no state.
   (store.blockState root).toOption
 
-/-- From Gloas: the verified payload of a block, with its fork, or an error when there is none.
+/-- The verified payload of a block, with its fork, or an error when there is none.
 
 A rule reads the payload at its own fork. -/
-def payload (gloas : .glamsterdam ≤ fork) (root : Root) :
+def payload (root : Root) :
     Except ForkChoiceError (ForkedExecutionPayloadEnvelope preset) :=
-  match (store.payloads gloas)[root]? with
+  match store.payloads[root]? with
   | some envelope => return envelope
   | none => throw (.payloadNotVerified root)
 
-/-- Whether the store holds the verified payload of the block with a root, from Gloas. -/
-def isPayloadVerified (gloas : .glamsterdam ≤ fork) (root : Root) : Bool :=
+/-- Whether the store holds the verified payload of the block with a root. -/
+def isPayloadVerified (root : Root) : Bool :=
   -- The root is a key of the verified payloads.
   --
   -- EthLib's choice: this presence check counts a payload of any fork, as the source's check does.
-  (store.payloads gloas).contains root
+  store.payloads.contains root
 
 /-- The status of the payload of a parent that a child builds on, under the rules of a fork. -/
 def parentPayloadStatus (fork : Fork) (block parent : ForkedBeaconBlock preset) : PayloadStatus :=

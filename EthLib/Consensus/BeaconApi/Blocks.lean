@@ -340,14 +340,14 @@ def envelopeNotFound : ErrorMessage :=
 The store keeps envelopes without their signatures, so the signed envelope is an input.
 
 Its signature is not checked; the caller vouches for it. -/
-def payloadEnvelopeOf (store : Store preset fork) (root : Root)
+def payloadEnvelopeOf {storeFork : Fork} (store : Store preset storeFork) (root : Root)
     (signed : SignedExecutionPayloadEnvelope preset fork) :
     Except ErrorMessage (SignedExecutionPayloadEnvelope preset fork) :=
-  if gloas : .glamsterdam ≤ fork then
-    -- The envelope that the store holds for the block.
+  if .glamsterdam ≤ fork then
+    -- The envelope that the store holds for the block, at the fork of the given envelope.
     --
-    -- EthLib's choice: an envelope of another fork is not found, as if the store held none.
-    match (store.payloads gloas)[root]?.bind (·.get? fork) with
+    -- The answer carries that fork as its version, so a held envelope of another fork is not found.
+    match store.payloads[root]?.bind (·.get? fork) with
     | some stored =>
       -- The given message must have the root of that envelope, else code 404.
       match SszType.hashTreeRoot signed.message, SszType.hashTreeRoot stored with
@@ -360,13 +360,13 @@ def payloadEnvelopeOf (store : Store preset fork) (root : Root)
   else .error envelopeNotFound
 
 /-- The response of the envelope endpoint, without the two flags that come from the store. -/
-def payloadEnvelopeResponse (store : Store preset fork) (root : Root)
+def payloadEnvelopeResponse {storeFork : Fork} (store : Store preset storeFork) (root : Root)
     (signed : SignedExecutionPayloadEnvelope preset fork) : Except ErrorMessage ApiEnvelope :=
   -- The source: the version of the fork, and the signed envelope as data.
   versioned fork (payloadEnvelopeOf store root signed)
 
 /-- The SSZ body of the envelope answer: the signed envelope. -/
-def payloadEnvelopeSsz (store : Store preset fork) (root : Root)
+def payloadEnvelopeSsz {storeFork : Fork} (store : Store preset storeFork) (root : Root)
     (signed : SignedExecutionPayloadEnvelope preset fork) : Except ErrorMessage ByteArray :=
   -- The source: the SSZ bytes of the signed envelope.
   payloadEnvelopeOf store root signed >>= apiSszOr500

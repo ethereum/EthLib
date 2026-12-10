@@ -37,7 +37,7 @@ theorem mem_treeNodes {node : ForkChoiceNode} :
   obtain ⟨root, status⟩ := node
   simp only [treeNodes, List.mem_flatMap, Std.TreeMap.mem_keys, isTreeNode, blockNodes]
   by_cases gloas : .glamsterdam ≤ fork
-  · simp only [gloas, ↓reduceDIte, List.mem_cons, ForkChoiceNode.mk.injEq, Bool.and_eq_true,
+  · simp only [gloas, ↓reduceIte, List.mem_cons, ForkChoiceNode.mk.injEq, Bool.and_eq_true,
       Std.TreeMap.contains_iff_mem]
     constructor
     · rintro ⟨a, mem, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | full⟩
@@ -56,7 +56,7 @@ theorem mem_treeNodes {node : ForkChoiceNode} :
       · simp only [bne_self_eq_false, Bool.false_or] at allowed
         exact .inr (.inr (by simp [allowed]))
       · exact .inl ⟨rfl, rfl⟩
-  · simp only [gloas, ↓reduceDIte, List.mem_singleton, ForkChoiceNode.mk.injEq,
+  · simp only [gloas, ↓reduceIte, List.mem_singleton, ForkChoiceNode.mk.injEq,
       Bool.and_eq_true, Std.TreeMap.contains_iff_mem, beq_iff_eq]
     constructor
     · rintro ⟨a, mem, rfl, rfl⟩
@@ -79,7 +79,7 @@ theorem treeParent_eq_some_iff {node parent : ForkChoiceNode}
   simp only [treeParent, Option.filter_eq_some_iff, parentLink, found, Option.bind_eq_bind,
     Option.bind_some]
   by_cases gloas : .glamsterdam ≤ fork
-  · simp only [gloas, ↓reduceDIte] at allowed
+  · simp only [gloas, ↓reduceIte] at allowed
     by_cases pending : status = .pending
     · rw [ite_eq_right (by simp [pending])]
       subst pending
@@ -113,7 +113,7 @@ theorem treeParent_eq_some_iff {node parent : ForkChoiceNode}
           subst parentRoot built
           simp [parentFound, pure]
     · rw [ite_eq_left ⟨gloas, pending⟩]
-      have own : ⟨root, status⟩ ∈ (⟨root, .empty⟩ :: if store.isPayloadVerified gloas root then
+      have own : ⟨root, status⟩ ∈ (⟨root, .empty⟩ :: if store.isPayloadVerified root then
           [⟨root, .full⟩] else [] : List ForkChoiceNode) := by
         cases status
         · exact List.mem_cons_self
@@ -144,7 +144,7 @@ theorem treeParent_eq_some_iff {node parent : ForkChoiceNode}
           rfl
         · exact absurd ((Store.mem_getNodeChildren_of_gloas gloas parentPending childrenOk).mp
             mem).1 pending
-  · simp only [gloas, ↓reduceDIte, beq_iff_eq] at allowed
+  · simp only [gloas, ↓reduceIte, beq_iff_eq] at allowed
     subst allowed
     have before : fork < .glamsterdam := Nat.lt_of_not_le gloas
     rw [ite_eq_right (by simp [gloas])]
@@ -162,7 +162,7 @@ theorem treeParent_eq_some_iff {node parent : ForkChoiceNode}
       subst otherFound
       refine ⟨?_, parentTree⟩
       obtain ⟨parentRoot', parentStatus⟩ := parent
-      simp only [isTreeNode, gloas, ↓reduceDIte, Bool.and_eq_true, beq_iff_eq] at parentTree
+      simp only [isTreeNode, gloas, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at parentTree
       obtain ⟨parentKnown, rfl⟩ := parentTree
       rw [Std.TreeMap.contains_eq_isSome_getElem?, Option.isSome_iff_exists] at parentKnown
       obtain ⟨parentBlock, parentFound⟩ := parentKnown
@@ -249,7 +249,7 @@ theorem nodeViews_preGloas_full (before : fork < .glamsterdam)
   have all : viewNodes store config = treeNodes store := by
     refine List.filter_eq_self.mpr fun node mem => ?_
     have tree := mem_treeNodes.mp mem
-    simp only [isTreeNode, later, ↓reduceDIte, Bool.and_eq_true, beq_iff_eq] at tree
+    simp only [isTreeNode, later, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at tree
     simp [isViewNode, tree.2]
   unfold nodeViews at made
   rw [all] at made
@@ -278,18 +278,18 @@ theorem nodeViews_preGloas_full (before : fork < .glamsterdam)
 From Gloas a full node needs the verified payload, and before Gloas the node must be pending. -/
 private theorem isTreeNode_of_known {node : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     (found : store.blocks[node.root]? = some block)
-    (allowed : if gloas : .glamsterdam ≤ fork then
-      node.payloadStatus ≠ .full ∨ store.isPayloadVerified gloas node.root = true
+    (allowed : if .glamsterdam ≤ fork then
+      node.payloadStatus ≠ .full ∨ store.isPayloadVerified node.root = true
       else node.payloadStatus = .pending) :
     isTreeNode store node = true := by
   simp only [isTreeNode, Bool.and_eq_true, Std.TreeMap.contains_eq_isSome_getElem?, found,
     Option.isSome_some, true_and]
   split
   · rename_i gloas
-    simp only [gloas, ↓reduceDIte] at allowed
+    simp only [gloas] at allowed
     simpa [bne_iff_ne] using allowed
   · rename_i gloas
-    simp only [gloas, ↓reduceDIte] at allowed
+    simp only [gloas] at allowed
     simpa using allowed
 
 /-- The block of a node of the tree is known. -/
@@ -675,7 +675,7 @@ theorem nodeViews_gloas_block (gloas : .glamsterdam ≤ fork) {views : List Fork
     {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block)
     (late : .glamsterdam ≤ blockFork config block) :
     (views.filter (·.blockRoot = root)).map (·.payloadStatus) =
-      .pending :: .empty :: if store.isPayloadVerified gloas root then [.full] else [] := by
+      .pending :: .empty :: if store.isPayloadVerified root then [.full] else [] := by
   have known : root ∈ store.blocks := Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp [found])
   have isGloas : isGloasBlock store config root = true := by
     simp [isGloasBlock, found, gloas, late]
@@ -684,7 +684,7 @@ theorem nodeViews_gloas_block (gloas : .glamsterdam ≤ fork) {views : List Fork
     List.filter_eq_self.mpr fun node mem => by
       simp [isViewNode, root_of_mem_blockNodes mem, isGloas]
   rw [all]
-  simp only [blockNodes, gloas, ↓reduceDIte]
+  simp only [blockNodes, gloas, ↓reduceIte]
   split <;> simp [viewStatus, isGloas]
 
 /-- A view gives the three counts of the payload committee for its block. -/
@@ -706,21 +706,21 @@ theorem ptcCounts_le (sized : store.VotesSized) (root : Root) :
       (ptcCounts store config root).2.2.toNat ≤ (ptcSize preset fork).toNat := by
   by_cases gloas : .glamsterdam ≤ fork
   · by_cases gloasBlock : isGloasBlock store config root = true
-    · simp only [ptcCounts, gloas, ↓reduceDIte, gloasBlock, ↓reduceIte]
-      have timelyFits : (((store.payloadTimelinessVote gloas)[root]?).getD
+    · simp only [ptcCounts, gloas, ↓reduceIte, gloasBlock, ↓reduceIte]
+      have timelyFits : ((store.payloadTimelinessVote[root]?).getD
           (Array.replicate (ptcSize preset fork).toNat none)).size ≤
             (ptcSize preset fork).toNat := by
-        cases found : (store.payloadTimelinessVote gloas)[root]? with
+        cases found : store.payloadTimelinessVote[root]? with
         | none => simp
         | some votes => exact (sized gloas root votes (.inl found)).le
-      have availableFits : (((store.payloadDataAvailabilityVote gloas)[root]?).getD
+      have availableFits : ((store.payloadDataAvailabilityVote[root]?).getD
           (Array.replicate (ptcSize preset fork).toNat none)).size ≤
             (ptcSize preset fork).toNat := by
-        cases found : (store.payloadDataAvailabilityVote gloas)[root]? with
+        cases found : store.payloadDataAvailabilityVote[root]? with
         | none => simp
         | some votes => exact (sized gloas root votes (.inr found)).le
-      generalize ((store.payloadTimelinessVote gloas)[root]?).getD _ = timely at timelyFits ⊢
-      generalize ((store.payloadDataAvailabilityVote gloas)[root]?).getD _ = available
+      generalize (store.payloadTimelinessVote[root]?).getD _ = timely at timelyFits ⊢
+      generalize (store.payloadDataAvailabilityVote[root]?).getD _ = available
         at availableFits ⊢
       have fits := (ptcSize preset fork).toNat_lt
       have voted := List.countP_le_length (p := (·.isSome)) (l := timely.toList)

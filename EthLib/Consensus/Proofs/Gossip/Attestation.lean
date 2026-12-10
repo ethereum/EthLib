@@ -176,15 +176,15 @@ theorem attestationPayloadOutcome_eq_accept {data : AttestationData}
     (known : store.block data.beaconBlockRoot = .ok voted) :
     attestationPayloadOutcome store statuses data = .ok accept ↔
       (voted.slot = data.slot → data.index = 0) ∧
-        (data.index = 1 → store.isPayloadVerified gloas data.beaconBlockRoot = true ∧
+        (data.index = 1 → store.isPayloadVerified data.beaconBlockRoot = true ∧
           statuses.get data.beaconBlockRoot ≠ PAYLOAD_STATUS_NOT_VALIDATED ∧
           statuses.get data.beaconBlockRoot ≠ PAYLOAD_STATUS_INVALIDATED) := by
   unfold attestationPayloadOutcome
-  simp only [gloas, dite_true, known, bind, Except.bind, rejectUnless_andThenM,
+  simp only [gloas, known, bind, Except.bind, rejectUnless_andThenM,
     ignoreUnless_andThenM, pure, Except.pure]
   by_cases same : voted.slot = data.slot <;> by_cases one : data.index = 1 <;>
     by_cases zero : data.index = 0 <;>
-    by_cases verifiedRoot : store.isPayloadVerified gloas data.beaconBlockRoot = true <;>
+    by_cases verifiedRoot : store.isPayloadVerified data.beaconBlockRoot = true <;>
     by_cases optimistic : statuses.get data.beaconBlockRoot = PAYLOAD_STATUS_NOT_VALIDATED <;>
     by_cases invalid : statuses.get data.beaconBlockRoot = PAYLOAD_STATUS_INVALIDATED <;>
     simp_all [ignoreUnless, rejectUnless, ValidationResult.andThen]
@@ -197,7 +197,7 @@ theorem validatePayloadVote_of_attestationPayloadOutcome {attestation : Attestat
     (known : store.block attestation.data.beaconBlockRoot = .ok voted)
     (index : isValidDataIndex fork attestation.data.index = true)
     (accepted : attestationPayloadOutcome store statuses attestation.data = .ok accept) :
-    store.validatePayloadVote gloas attestation voted = .ok () := by
+    store.validatePayloadVote attestation voted = .ok () := by
   rw [isValidDataIndex_of_gloas gloas] at index
   obtain ⟨sameSlot, verified⟩ := (attestationPayloadOutcome_eq_accept gloas known).mp accepted
   unfold Store.validatePayloadVote

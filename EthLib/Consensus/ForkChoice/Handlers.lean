@@ -389,7 +389,7 @@ The index of the attestation is that vote: 1 when the payload is present, else 0
 
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
 -/
-def validatePayloadVote (gloas : .glamsterdam ≤ fork) (attestation : Attestation preset fork)
+def validatePayloadVote (attestation : Attestation preset fork)
     (voted : ForkedBeaconBlock preset) : Except ForkChoiceError Unit :=
   let index := attestation.data.index
   -- The index is 0 or 1.
@@ -398,7 +398,7 @@ def validatePayloadVote (gloas : .glamsterdam ≤ fork) (attestation : Attestati
   else if voted.slot = attestation.data.slot ∧ index ≠ 0 then
     throw (.sameSlotPayloadVote attestation.data.beaconBlockRoot)
   -- An index of 1 needs the payload of the block verified in the store.
-  else if index = 1 ∧ !store.isPayloadVerified gloas attestation.data.beaconBlockRoot then
+  else if index = 1 ∧ !store.isPayloadVerified attestation.data.beaconBlockRoot then
     throw (.payloadNotVerified attestation.data.beaconBlockRoot)
   else pure ()
 
@@ -447,7 +447,7 @@ def validateOnAttestation (attestation : Attestation preset fork) (isFromBlock :
   if attestation.data.slot < voted.slot then
     throw (.futureVote attestation.data.beaconBlockRoot attestation.data.slot voted.slot)
   -- From Gloas the index is a valid vote on the payload of the voted block.
-  if gloas : .glamsterdam ≤ fork then store.validatePayloadVote gloas attestation voted
+  if .glamsterdam ≤ fork then store.validatePayloadVote attestation voted
   -- The target is the checkpoint block of the chain of the vote, at the target epoch.
   let checkpointRoot ← store.getCheckpointBlock attestation.data.beaconBlockRoot target.epoch
   if target.root ≠ checkpointRoot then
@@ -612,7 +612,7 @@ def validatePtcMessage (checks : SignatureChecks) (state : BeaconState preset fo
 /-- The store with both votes of a payload vote at the given positions, for its block.
 
 The store must hold votes for that block, with each position within them. -/
-def recordPtcVotes (gloas : .glamsterdam ≤ fork) (data : PayloadAttestationData)
+def recordPtcVotes (data : PayloadAttestationData)
     (positions : List (Fin (ptcSize preset fork).toNat)) :
     Except ForkChoiceError (Store preset fork) := do
   -- The votes on the timeliness and the data availability of the payload of the block.
@@ -622,16 +622,16 @@ def recordPtcVotes (gloas : .glamsterdam ≤ fork) (data : PayloadAttestationDat
   -- The second records whether its blob data is available.
   let root := data.beaconBlockRoot
   let positions := positions.map (·.val)
-  let timeliness ← ptcVotes (store.payloadTimelinessVote gloas) root
-  let availability ← ptcVotes (store.payloadDataAvailabilityVote gloas) root
+  let timeliness ← ptcVotes store.payloadTimelinessVote root
+  let availability ← ptcVotes store.payloadDataAvailabilityVote root
   let timeliness ← setPtcVotes root timeliness data.payloadPresent positions
   let availability ← setPtcVotes root availability data.blobDataAvailable positions
   -- The new maps are built here, once, so that a read of a field does not insert again.
-  let timelinessVotes := (store.payloadTimelinessVote gloas).insert root timeliness
-  let availabilityVotes := (store.payloadDataAvailabilityVote gloas).insert root availability
+  let timelinessVotes := store.payloadTimelinessVote.insert root timeliness
+  let availabilityVotes := store.payloadDataAvailabilityVote.insert root availability
   return { store with
-    payloadTimelinessVote := fun _ => timelinessVotes
-    payloadDataAvailabilityVote := fun _ => availabilityVotes }
+    payloadTimelinessVote := timelinessVotes
+    payloadDataAvailabilityVote := availabilityVotes }
 
 /-- The store after a vote of a member of the payload committee, from Gloas.
 
@@ -656,7 +656,7 @@ def onPayloadAttestationMessage (checks : SignatureChecks) (gloas : .glamsterdam
   let () ← if isFromBlock ∧ fork < .pq then pure () else
     store.validatePtcMessage config checks state message first.pos
   -- The vote sets both votes of the validator, at each of its positions.
-  store.recordPtcVotes gloas message.data positions
+  store.recordPtcVotes message.data positions
 
 /-- The store after the votes of the payload committee that a block carries, from Gloas.
 
@@ -690,11 +690,11 @@ def recordBlockTimeliness (root : Root) : Except ForkChoiceError (Store preset f
   let isTimely := isCurrentSlot ∧ timeIntoSlotMs < attestationThresholdMs
   let store := { store with blockTimeliness := store.blockTimeliness.insert root (decide isTimely) }
   -- From Gloas, also whether it came before the payload attestations were due.
-  if gloas : .glamsterdam ≤ fork then
+  if .glamsterdam ≤ fork then
     let ptcThresholdMs ← (getPayloadAttestationDueMs config).mapError .arith
     let isPtcTimely := isCurrentSlot ∧ timeIntoSlotMs < ptcThresholdMs
-    let ptcTimeliness := (store.ptcTimeliness gloas).insert root (decide isPtcTimely)
-    return { store with ptcTimeliness := fun _ => ptcTimeliness }
+    let ptcTimeliness := store.ptcTimeliness.insert root (decide isPtcTimely)
+    return { store with ptcTimeliness := ptcTimeliness }
   else return store
 
 /-- From Gloas: whether a block may be the last block at or before a slot, on some branch.
@@ -728,10 +728,10 @@ def updateProposerBoostRoot (head root : Root) : Except ForkChoiceError (Store p
 
 Before Gloas a block holds its own payload, and the check passes. -/
 def validateParentPayload (block : BeaconBlock preset fork) : Except ForkChoiceError Unit :=
-  if gloas : .glamsterdam ≤ fork then do
+  if .glamsterdam ≤ fork then do
     -- A block that builds on the full parent node needs the payload of the parent verified.
     let full ← store.isParentNodeFull ⟨fork, block⟩
-    if full ∧ !store.isPayloadVerified gloas block.parentRoot then
+    if full ∧ !store.isPayloadVerified block.parentRoot then
       throw (.payloadNotVerified block.parentRoot)
   else pure ()
 
@@ -783,11 +783,11 @@ def recordBlockPtcVotes (checks : SignatureChecks) (signed : SignedBeaconBlock p
   if gloas : .glamsterdam ≤ fork then
     -- No vote yet at any position, on the timeliness and on the data availability of the block.
     let noVotes := Array.replicate (ptcSize preset fork).toNat none
-    let timelinessVotes := (store.payloadTimelinessVote gloas).insert blockRoot noVotes
-    let availabilityVotes := (store.payloadDataAvailabilityVote gloas).insert blockRoot noVotes
+    let timelinessVotes := store.payloadTimelinessVote.insert blockRoot noVotes
+    let availabilityVotes := store.payloadDataAvailabilityVote.insert blockRoot noVotes
     let store := { store with
-      payloadTimelinessVote := fun _ => timelinessVotes
-      payloadDataAvailabilityVote := fun _ => availabilityVotes }
+      payloadTimelinessVote := timelinessVotes
+      payloadDataAvailabilityVote := availabilityVotes }
     -- The votes of the committee that the block carries then go through their handler.
     --
     -- From PQ the block carries none.
@@ -846,8 +846,8 @@ def onExecutionPayloadEnvelope (checks : SignatureChecks) (sources : BlockSource
   (verifyExecutionPayloadEnvelope config checks sources.engine state gloas signed).mapError
     .transition
   -- The store keeps the envelope, by the root of its block.
-  let payloads := (store.payloads gloas).insert root ⟨fork, signed.message⟩
-  return { store with payloads := fun _ => payloads }
+  let payloads := store.payloads.insert root ⟨fork, signed.message⟩
+  return { store with payloads := payloads }
 
 end Store
 

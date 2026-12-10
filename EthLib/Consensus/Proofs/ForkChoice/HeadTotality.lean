@@ -100,7 +100,7 @@ private theorem getAttestationScore_exists
     obtain ⟨attestation, rfl, origin⟩ := forward.votesHaveOrigins latest
     obtain ⟨voted, votedFound, -⟩ := origin.voted
     obtain ⟨supported, supportedOk⟩ := getSupportedNode_exists (store := store)
-      (message := LatestMessage.ofAttestation attestation) votedFound
+      (message := ⟨fork, LatestMessage.ofAttestation attestation⟩) votedFound
     obtain ⟨d, dOk⟩ := isAncestor_ok_of_orphans_le
       (forward.reachable.parentsBelow anchorSlot unknown) found
       (fun _ _ f orphan => forward.reachable.orphans_le anchorSlot f orphan found)
@@ -510,29 +510,29 @@ private theorem shouldExtendPayload_ok {anchorState : BeaconState preset fork}
     {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block) {current : Slot}
     (currentOk : store.getCurrentSlot config = .ok current)
     (previous : addChecked block.slot 1 = .ok current) :
-    ∃ extend, store.shouldExtendPayload config gloas root = .ok extend := by
+    ∃ extend, store.shouldExtendPayload config root = .ok extend := by
   have contains : store.blocks.contains root := by
     rw [Std.TreeMap.contains_eq_isSome_getElem?, found]; rfl
   obtain ⟨timely, timelyFound⟩ :=
     Option.isSome_iff_exists.mp (reachable.payloadTimelinessVote_isSome contains gloas)
   obtain ⟨available, availableFound⟩ :=
     Option.isSome_iff_exists.mp (reachable.payloadDataAvailabilityVote_isSome contains gloas)
-  have timelyRead : ptcVotes (store.payloadTimelinessVote gloas) root = .ok timely := by
+  have timelyRead : ptcVotes store.payloadTimelinessVote root = .ok timely := by
     simp [ptcVotes, timelyFound, pure, Except.pure]
   have availableRead :
-      ptcVotes (store.payloadDataAvailabilityVote gloas) root = .ok available := by
+      ptcVotes store.payloadDataAvailabilityVote root = .ok available := by
     simp [ptcVotes, availableFound, pure, Except.pure]
-  have timelyOk : ∀ b, ∃ v, store.payloadTimeliness gloas root b = .ok v := by
+  have timelyOk : ∀ b, ∃ v, store.payloadTimeliness root b = .ok v := by
     intro b
     unfold payloadTimeliness
     rw [timelyRead]
-    by_cases verified : store.isPayloadVerified gloas root <;>
+    by_cases verified : store.isPayloadVerified root <;>
       simp [verified, bind, Except.bind, pure, Except.pure]
-  have availableOk : ∀ b, ∃ v, store.payloadDataAvailability gloas root b = .ok v := by
+  have availableOk : ∀ b, ∃ v, store.payloadDataAvailability root b = .ok v := by
     intro b
     unfold payloadDataAvailability
     rw [availableRead]
-    by_cases verified : store.isPayloadVerified gloas root <;>
+    by_cases verified : store.isPayloadVerified root <;>
       simp [verified, bind, Except.bind, pure, Except.pure]
   obtain ⟨t, tOk⟩ := timelyOk true
   obtain ⟨a, aOk⟩ := availableOk true
@@ -546,11 +546,11 @@ private theorem shouldExtendPayload_ok {anchorState : BeaconState preset fork}
   unfold shouldExtendPayload
   simp only [block_ok_iff.mpr found, previous, currentOk, Except.mapError, bind, Except.bind,
     ne_eq, not_true_eq_false, ↓reduceIte]
-  by_cases verified : store.isPayloadVerified gloas root = true
+  by_cases verified : store.isPayloadVerified root = true
   · simp only [verified, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     have tail : ∃ extend, (do
-        let payloadIsTimely ← store.payloadTimeliness gloas root true
-        let payloadDataIsAvailable ← store.payloadDataAvailability gloas root true
+        let payloadIsTimely ← store.payloadTimeliness root true
+        let payloadDataIsAvailable ← store.payloadDataAvailability root true
         if payloadIsTimely && payloadDataIsAvailable then return true
         if store.proposerBoostRoot = Vector.replicate 32 0 then return true
         let proposerBlock ← store.block store.proposerBoostRoot
@@ -582,7 +582,7 @@ private theorem tiebreaker_exists_of_gloas {anchorState : BeaconState preset for
     ∃ t, store.tiebreaker config node = .ok t := by
   obtain ⟨current, currentOk, nextOk, decided⟩ :=
     isPreviousSlotPayloadDecision_ok forward anchorSlot slots found
-  simp only [tiebreaker, gloas, ↓reduceDIte, getPayloadStatusTiebreaker, decided, bind,
+  simp only [tiebreaker, gloas, ↓reduceIte, getPayloadStatusTiebreaker, decided, bind,
     Except.bind]
   split
   · rename_i decision
@@ -766,11 +766,11 @@ private theorem shouldApplyProposerBoost_exists {anchorState : BeaconState prese
       (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤ 2 * 10 ^ 17)
     (heads : store.HeadWeightAtMost (2 * 10 ^ 17) state)
     (registered : ActiveEquivocatorsRegistered store state) :
-    ∃ apply, store.shouldApplyProposerBoost config gloas = .ok apply := by
+    ∃ apply, store.shouldApplyProposerBoost config = .ok apply := by
   rcases forward.reachable.boostHeld with zero | ⟨block, parent, found, parentFound⟩
-  · exact ⟨false, shouldApplyProposerBoost_of_zero gloas zero⟩
+  · exact ⟨false, shouldApplyProposerBoost_of_zero zero⟩
   by_cases zero : store.proposerBoostRoot = Vector.replicate 32 0
-  · exact ⟨false, shouldApplyProposerBoost_of_zero gloas zero⟩
+  · exact ⟨false, shouldApplyProposerBoost_of_zero zero⟩
   -- The slot after each held block fits in 64 bits.
   have nextFits : ∀ (root : Root) (other : ForkedBeaconBlock preset),
       store.blocks[root]? = some other → other.slot.toNat + 1 < 2 ^ 64 := by
@@ -782,7 +782,7 @@ private theorem shouldApplyProposerBoost_exists {anchorState : BeaconState prese
   --
   -- It asks only when that parent is from the slot just before the boosted block.
   by_cases old : parent.slot.toNat + 1 < block.slot.toNat
-  · exact ⟨true, shouldApplyProposerBoost_of_old_parent gloas zero found parentFound old⟩
+  · exact ⟨true, shouldApplyProposerBoost_of_old_parent zero found parentFound old⟩
   -- That test adds the equivocators of the parent's committees to its votes.
   --
   -- So the justified state must cap each set of validators active or known to equivocate.
@@ -793,15 +793,15 @@ private theorem shouldApplyProposerBoost_exists {anchorState : BeaconState prese
   obtain ⟨weak, weakOk⟩ := isHeadWeak_exists forward anchorSlot unknown fit weights stateOk within
     held bounded heads registered parentFound
   cases weak
-  · exact ⟨true, shouldApplyProposerBoost_of_not_weak gloas zero found parentFound
+  · exact ⟨true, shouldApplyProposerBoost_of_not_weak zero found parentFound
       (by omega) fits weakOk⟩
   -- After a weak parent, every held block has its timeliness for the payload committee.
   classical
   refine ⟨decide (∀ (root : Root) (other : ForkedBeaconBlock preset),
-      store.blocks[root]? = some other → (store.ptcTimeliness gloas)[root]? = some true →
+      store.blocks[root]? = some other → store.ptcTimeliness[root]? = some true →
       other.proposerIndex = parent.proposerIndex →
       other.slot.toNat + 1 = block.slot.toNat → root = block.parentRoot),
-    (shouldApplyProposerBoost_eq_ok_iff gloas).mpr (.inr ⟨zero, block, parent, found,
+    shouldApplyProposerBoost_eq_ok_iff.mpr (.inr ⟨zero, block, parent, found,
       parentFound, fits, .inr ⟨by omega, .inr ⟨weakOk, fun root other otherFound => ?_,
         decide_eq_true_iff⟩⟩⟩)⟩
   have contains : store.blocks.contains root := by
@@ -854,7 +854,7 @@ theorem getWeight_exists_of_gloas {anchorState : BeaconState preset fork}
     simp [getProposerScore, stateOk, proposerOk, bind, Except.bind]
   have sumLt : votes.toNat + proposer.toNat < 2 ^ 64 := by omega
   rw [justifiedTally_of_state stateOk]
-  simp only [getWeight, gloas, ↓reduceIte, ↓reduceDIte, decided, scoreOk, applyOk, bind,
+  simp only [getWeight, gloas, ↓reduceIte, decided, scoreOk, applyOk, bind,
     Except.bind]
   split
   · exact ⟨_, rfl⟩
@@ -862,7 +862,7 @@ theorem getWeight_exists_of_gloas {anchorState : BeaconState preset fork}
   · exact ⟨_, rfl⟩
   -- The boost applies only to a boosted block, which the store holds.
   rcases forward.reachable.boostHeld with zero | ⟨boostBlock, -, boostFound, -⟩
-  · rw [shouldApplyProposerBoost_of_zero gloas zero, Except.ok.injEq] at applyOk
+  · rw [shouldApplyProposerBoost_of_zero zero, Except.ok.injEq] at applyOk
     subst applyOk
     simp_all
   obtain ⟨d, dOk⟩ := isAncestor_ok_of_orphans_le

@@ -255,9 +255,9 @@ def isHeadWeak (headRoot : Root) : Except ForkChoiceError Bool := do
 /-- Whether a block of the store arrived before the deadline of the payload committee.
 
 The store must hold that timeliness. -/
-def ptcTimely (gloas : .glamsterdam ≤ fork) (root : Root) : Except ForkChoiceError Bool :=
+def ptcTimely (root : Root) : Except ForkChoiceError Bool :=
   -- The timeliness that the store recorded for the block.
-  match (store.ptcTimeliness gloas)[root]? with
+  match store.ptcTimeliness[root]? with
   | some timely => return timely
   | none => throw (.unknownBlockTimeliness root)
 
@@ -267,7 +267,7 @@ Every block of the store is tested, so each must have its timeliness.
 
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#fork-choice-changes
 -/
-def shouldApplyProposerBoost (gloas : .glamsterdam ≤ fork) : Except ForkChoiceError Bool := do
+def shouldApplyProposerBoost : Except ForkChoiceError Bool := do
   -- Without a boosted block the boost does not apply; else `s` is the slot of that block.
   if store.proposerBoostRoot = Vector.replicate 32 0 then return false
   let block ← store.block store.proposerBoostRoot
@@ -284,7 +284,7 @@ def shouldApplyProposerBoost (gloas : .glamsterdam ≤ fork) : Except ForkChoice
   --
   -- It arrived in its slot before the deadline of the payload committee.
   let equivocations ← store.blocks.toList.filterM fun (root, other) => do
-    if !(← store.ptcTimely gloas root) || other.proposerIndex ≠ parent.proposerIndex then
+    if !(← store.ptcTimely root) || other.proposerIndex ≠ parent.proposerIndex then
       return false
     return (← (addChecked other.slot 1).mapError .arith) = slot && root ≠ parentRoot
   return equivocations.isEmpty
@@ -303,7 +303,7 @@ def getWeight (tally : Except ForkChoiceError VoteTally) (node : ForkChoiceNode)
   -- The votes for the node, Gasper's weight of Definition 3.4.
   let attestationScore ← store.scoreFromTally (← tally) node
   -- The boost needs a boosted block, and from Gloas the consent of its parent.
-  let boost ← if gloas : .glamsterdam ≤ fork then store.shouldApplyProposerBoost config gloas
+  let boost ← if .glamsterdam ≤ fork then store.shouldApplyProposerBoost config
     else pure (store.proposerBoostRoot ≠ Vector.replicate 32 0)
   if !boost then return attestationScore else
   -- It adds to a node from which the boosted block descends.
@@ -333,9 +333,9 @@ def getNodeChildren (node : ForkChoiceNode) : Except ForkChoiceError (List ForkC
   -- From Gloas a pending node has the empty node of its block as a child.
   --
   -- It also has the full node when the store has verified the payload.
-  if gloas : .glamsterdam ≤ fork ∧ node.payloadStatus = .pending then
+  if .glamsterdam ≤ fork ∧ node.payloadStatus = .pending then
     return ⟨node.root, .empty⟩ ::
-      if store.isPayloadVerified gloas.1 node.root then [⟨node.root, .full⟩] else []
+      if store.isPayloadVerified node.root then [⟨node.root, .full⟩] else []
   else
     -- The known blocks whose parent is the node's block.
     let built := store.blocks.toList.filter fun (_, block) => block.parentRoot = node.root
@@ -402,7 +402,7 @@ def getFilteredNodeTree : Except ForkChoiceError (List ForkChoiceNode) :=
 
 Before Gloas the order has no tiebreaker, so every node gets 0 and only weight and root count. -/
 def tiebreaker (node : ForkChoiceNode) : Except ForkChoiceError UInt8 :=
-  if gloas : .glamsterdam ≤ fork then store.getPayloadStatusTiebreaker config gloas node
+  if .glamsterdam ≤ fork then store.getPayloadStatusTiebreaker config node
   else pure 0
 
 /-- A node with its weight from the given tally, and its tiebreaker. -/

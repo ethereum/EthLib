@@ -142,34 +142,38 @@ theorem getSupportedNode_of_lt {message : ForkedLatestMessage} (before : fork < 
   have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   simp [getSupportedNode, later, pure, Except.pure]
 
-/-- From Gloas a vote from the slot of its known block supports the pending node of the block. -/
-theorem getSupportedNode_of_same_slot {message : LatestMessage fork}
-    {block : ForkedBeaconBlock preset} (gloas : .glamsterdam ≤ fork)
-    (found : store.blocks[message.root]? = some block)
-    (notLater : message.slot gloas ≤ block.slot) :
-    store.getSupportedNode ⟨fork, message⟩ = .ok ⟨message.root, .pending⟩ := by
-  simp [getSupportedNode, gloas, ForkedLatestMessage.slot?_mk gloas, Store.block, found,
-    UInt64.not_lt.mpr notLater, bind, Except.bind, pure, Except.pure]
+/-- From Gloas a vote with a slot no later than its known block supports the pending node. -/
+theorem getSupportedNode_of_same_slot {message : ForkedLatestMessage}
+    {block : ForkedBeaconBlock preset} {slot : Slot} (gloas : .glamsterdam ≤ fork)
+    (hasSlot : message.slot? = some slot) (found : store.blocks[message.root]? = some block)
+    (notLater : slot ≤ block.slot) :
+    store.getSupportedNode message = .ok ⟨message.root, .pending⟩ := by
+  simp [getSupportedNode, gloas, hasSlot, Store.block, found, UInt64.not_lt.mpr notLater, bind,
+    Except.bind, pure, Except.pure]
 
-/-- From Gloas a vote from a later slot than its known block supports the full or the empty node.
+/-- From Gloas a vote with a later slot than its known block supports the full or the empty node.
 
-It is full when the vote says that the payload is present. -/
-theorem getSupportedNode_of_lt_slot {message : LatestMessage fork}
-    {block : ForkedBeaconBlock preset} (gloas : .glamsterdam ≤ fork)
-    (found : store.blocks[message.root]? = some block) (later : block.slot < message.slot gloas) :
-    store.getSupportedNode ⟨fork, message⟩ =
-      .ok ⟨message.root, if message.payloadPresent gloas then .full else .empty⟩ := by
-  simp [getSupportedNode, gloas, ForkedLatestMessage.slot?_mk gloas, Store.block, found, later,
-    ForkedLatestMessage.payloadPresent_mk gloas, bind, Except.bind, pure, Except.pure]
+Its payload vote says which. -/
+theorem getSupportedNode_of_lt_slot {message : ForkedLatestMessage}
+    {block : ForkedBeaconBlock preset} {slot : Slot} (gloas : .glamsterdam ≤ fork)
+    (hasSlot : message.slot? = some slot) (found : store.blocks[message.root]? = some block)
+    (later : block.slot < slot) :
+    store.getSupportedNode message =
+      .ok ⟨message.root, if message.payloadPresent then .full else .empty⟩ := by
+  simp [getSupportedNode, gloas, hasSlot, Store.block, found, later, bind, Except.bind, pure,
+    Except.pure]
 
-/-- A vote at the fork of the store for a held block supports a node. -/
-theorem getSupportedNode_exists {message : LatestMessage fork}
+/-- A vote of any fork for a held block supports a node. -/
+theorem getSupportedNode_exists {message : ForkedLatestMessage}
     {block : ForkedBeaconBlock preset} (found : store.blocks[message.root]? = some block) :
-    ∃ node, store.getSupportedNode ⟨fork, message⟩ = .ok node := by
+    ∃ node, store.getSupportedNode message = .ok node := by
   by_cases gloas : .glamsterdam ≤ fork
-  · by_cases lt : block.slot < message.slot gloas
-    · exact ⟨_, getSupportedNode_of_lt_slot gloas found lt⟩
-    · exact ⟨_, getSupportedNode_of_same_slot gloas found (UInt64.not_lt.mp lt)⟩
+  · cases hasSlot : message.slot? with
+    | none => exact ⟨_, getSupportedNode_of_slot?_none gloas hasSlot⟩
+    | some slot =>
+      by_cases lt : block.slot < slot
+      · exact ⟨_, getSupportedNode_of_lt_slot gloas hasSlot found lt⟩
+      · exact ⟨_, getSupportedNode_of_same_slot gloas hasSlot found (UInt64.not_lt.mp lt)⟩
   · exact ⟨_, getSupportedNode_of_lt (Nat.lt_of_not_le gloas)⟩
 
 /-- A supported node descends from a pending node exactly as the vote's block does, at every fork.
@@ -184,12 +188,13 @@ theorem isAncestor_getSupportedNode {message : ForkedLatestMessage} {node : Fork
       at supported
     rw [← supported]
 
-/-- From Gloas a vote for a block the store does not hold supports no node. -/
-theorem getSupportedNode_of_unknown {message : LatestMessage fork} (gloas : .glamsterdam ≤ fork)
+/-- From Gloas a vote with a slot, for a block the store does not hold, supports no node. -/
+theorem getSupportedNode_of_unknown {message : ForkedLatestMessage} {slot : Slot}
+    (gloas : .glamsterdam ≤ fork) (hasSlot : message.slot? = some slot)
     (missing : store.blocks[message.root]? = none) :
-    store.getSupportedNode ⟨fork, message⟩ = .error (.unknownBlock message.root) := by
-  simp [getSupportedNode, gloas, ForkedLatestMessage.slot?_mk gloas, Store.block, missing, bind,
-    Except.bind, throw, throwThe, MonadExceptOf.throw]
+    store.getSupportedNode message = .error (.unknownBlock message.root) := by
+  simp [getSupportedNode, gloas, hasSlot, Store.block, missing, bind, Except.bind, throw,
+    throwThe, MonadExceptOf.throw]
 
 /-- Before Gloas the children of a node are the pending nodes of the known blocks built on it.
 
@@ -199,7 +204,7 @@ theorem mem_getNodeChildren {node child : ForkChoiceNode} {children : List ForkC
     child ∈ children ↔ child.payloadStatus = .pending ∧
       ∃ block, store.blocks[child.root]? = some block ∧ block.parentRoot = node.root := by
   have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
-  simp only [getNodeChildren, later, false_and, ↓reduceDIte, ↓reduceIte, pure, Except.pure,
+  simp only [getNodeChildren, later, false_and, ↓reduceIte, pure, Except.pure,
     Except.ok.injEq] at found
   subst found
   obtain ⟨root, status⟩ := child
@@ -217,7 +222,7 @@ The full node is there only when the store has verified the payload. -/
 theorem getNodeChildren_of_pending {node : ForkChoiceNode} (gloas : .glamsterdam ≤ fork)
     (pending : node.payloadStatus = .pending) :
     store.getNodeChildren node = .ok (⟨node.root, .empty⟩ ::
-      if store.isPayloadVerified gloas node.root then [⟨node.root, .full⟩] else []) := by
+      if store.isPayloadVerified node.root then [⟨node.root, .full⟩] else []) := by
   simp [getNodeChildren, gloas, pending, pure, Except.pure]
 
 /-- From Gloas the children of an empty or full node are the pending nodes of known blocks.
@@ -231,7 +236,7 @@ theorem mem_getNodeChildren_of_gloas {node child : ForkChoiceNode}
       ∃ block parent, store.blocks[child.root]? = some block ∧ block.parentRoot = node.root ∧
         store.blocks[node.root]? = some parent ∧
         parentPayloadStatus fork block parent = node.payloadStatus := by
-  simp only [getNodeChildren, gloas, notPending, and_false, ↓reduceDIte, true_and] at found
+  simp only [getNodeChildren, gloas, notPending, and_false, ↓reduceIte, true_and] at found
   obtain ⟨root, status⟩ := child
   split at found
   · rw [bind_ok_iff] at found
@@ -304,9 +309,9 @@ theorem getWeight_of_payloadDecision {node : ForkChoiceNode} (gloas : .glamsterd
 The node must not be a payload decision of the previous slot. -/
 theorem getWeight_of_not_boost {node : ForkChoiceNode} (gloas : .glamsterdam ≤ fork)
     (decision : store.isPreviousSlotPayloadDecision config node = .ok false)
-    (noBoost : store.shouldApplyProposerBoost config gloas = .ok false) :
+    (noBoost : store.shouldApplyProposerBoost config = .ok false) :
     store.getWeight config tally node = tally >>= (store.scoreFromTally · node) := by
-  simp only [getWeight, gloas, ↓reduceIte, ↓reduceDIte, decision, noBoost, bind, Except.bind]
+  simp only [getWeight, gloas, ↓reduceIte, decision, noBoost, bind, Except.bind]
   cases tally with
   | error e => rfl
   | ok votes =>
@@ -388,9 +393,9 @@ private theorem filterM_entries_isEmpty_iff {β ε : Type} {test : Root × β �
     rw [← none]
     exact ⟨fun same => ⟨all, by rw [same]⟩, fun ⟨_, same⟩ => Bool.eq_iff_iff.mpr same.symm⟩
 
-/-- Whether the boost applies, from Gloas, on the blocks of the store and their timeliness. -/
-theorem shouldApplyProposerBoost_eq_ok_iff {apply : Bool} (gloas : .glamsterdam ≤ fork) :
-    store.shouldApplyProposerBoost config gloas = .ok apply ↔
+/-- Whether the boost applies, on the blocks of the store and their timeliness. -/
+theorem shouldApplyProposerBoost_eq_ok_iff {apply : Bool} :
+    store.shouldApplyProposerBoost config = .ok apply ↔
       -- Without a boosted block it does not apply.
       store.proposerBoostRoot = Vector.replicate 32 0 ∧ apply = false ∨
       -- Otherwise the store must hold the boosted block and a parent that is not in the last slot.
@@ -409,7 +414,7 @@ theorem shouldApplyProposerBoost_eq_ok_iff {apply : Bool} (gloas : .glamsterdam 
                 -- That timeliness is the one for the payload committee.
                 (∀ (root : Root) (other : ForkedBeaconBlock preset),
                   store.blocks[root]? = some other →
-                  ∃ timely, (store.ptcTimeliness gloas)[root]? = some timely ∧
+                  ∃ timely, store.ptcTimeliness[root]? = some timely ∧
                     -- A timely block of the parent's proposer must not be in the last slot either.
                     (timely = true → other.proposerIndex = parent.proposerIndex →
                       other.slot.toNat + 1 < 2 ^ 64)) ∧
@@ -418,7 +423,7 @@ theorem shouldApplyProposerBoost_eq_ok_iff {apply : Bool} (gloas : .glamsterdam 
                 -- The boost then applies exactly when each such block is the parent itself.
                 (apply = true ↔ ∀ (root : Root) (other : ForkedBeaconBlock preset),
                   store.blocks[root]? = some other →
-                  (store.ptcTimeliness gloas)[root]? = some true →
+                  store.ptcTimeliness[root]? = some true →
                   other.proposerIndex = parent.proposerIndex →
                   other.slot.toNat + 1 = block.slot.toNat → root = block.parentRoot))) := by
   by_cases zero : store.proposerBoostRoot = Vector.replicate 32 0
@@ -466,16 +471,16 @@ theorem shouldApplyProposerBoost_eq_ok_iff {apply : Bool} (gloas : .glamsterdam 
   simp only [ne_eq, zero, not_false_eq_true, true_and, false_and, false_or, Option.some.injEq]
   refine filterM_entries_isEmpty_iff
     (fun root (other : ForkedBeaconBlock preset) => ∃ timely,
-      (store.ptcTimeliness gloas)[root]? = some timely ∧
+      store.ptcTimeliness[root]? = some timely ∧
         (timely = true → other.proposerIndex = parent.proposerIndex →
           other.slot.toNat + 1 < 2 ^ 64))
     (fun root (other : ForkedBeaconBlock preset) =>
-      (store.ptcTimeliness gloas)[root]? = some true ∧
+      store.ptcTimeliness[root]? = some true ∧
         other.proposerIndex = parent.proposerIndex ∧ other.slot.toNat + 1 = block.slot.toNat ∧
           root ≠ block.parentRoot) ?_ |>.trans ?_
   · intro root other passes
     simp only [ptcTimely]
-    cases timeliness : (store.ptcTimeliness gloas)[root]? with
+    cases timeliness : store.ptcTimeliness[root]? with
     | none => simp [throw, throwThe, MonadExceptOf.throw]
     | some timely =>
       by_cases same : other.proposerIndex = parent.proposerIndex
@@ -505,32 +510,32 @@ theorem shouldApplyProposerBoost_eq_ok_iff {apply : Bool} (gloas : .glamsterdam 
         exact ⟨all, verdict⟩
 
 /-- Without a boosted block the boost does not apply. -/
-theorem shouldApplyProposerBoost_of_zero (gloas : .glamsterdam ≤ fork)
+theorem shouldApplyProposerBoost_of_zero
     (noBoost : store.proposerBoostRoot = Vector.replicate 32 0) :
-    store.shouldApplyProposerBoost config gloas = .ok false :=
-  (shouldApplyProposerBoost_eq_ok_iff gloas).mpr (.inl ⟨noBoost, rfl⟩)
+    store.shouldApplyProposerBoost config = .ok false :=
+  shouldApplyProposerBoost_eq_ok_iff.mpr (.inl ⟨noBoost, rfl⟩)
 
 /-- The boost applies when the parent is older than the slot before the boosted block. -/
 theorem shouldApplyProposerBoost_of_old_parent {block parent : ForkedBeaconBlock preset}
-    (gloas : .glamsterdam ≤ fork) (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
+    (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
     (found : store.blocks[store.proposerBoostRoot]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (old : parent.slot.toNat + 1 < block.slot.toNat) :
-    store.shouldApplyProposerBoost config gloas = .ok true :=
-  (shouldApplyProposerBoost_eq_ok_iff gloas).mpr <| .inr ⟨boosted, block, parent, found,
+    store.shouldApplyProposerBoost config = .ok true :=
+  shouldApplyProposerBoost_eq_ok_iff.mpr <| .inr ⟨boosted, block, parent, found,
     parentFound, Nat.lt_trans old block.slot.toNat_lt, .inl ⟨old, rfl⟩⟩
 
 /-- The boost applies when the parent of the boosted block is not weak.
 
 The parent is at most one slot older than the boosted block. -/
 theorem shouldApplyProposerBoost_of_not_weak {block parent : ForkedBeaconBlock preset}
-    (gloas : .glamsterdam ≤ fork) (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
+    (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
     (found : store.blocks[store.proposerBoostRoot]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (recent : block.slot.toNat ≤ parent.slot.toNat + 1) (fits : parent.slot.toNat + 1 < 2 ^ 64)
     (notWeak : store.isHeadWeak config block.parentRoot = .ok false) :
-    store.shouldApplyProposerBoost config gloas = .ok true :=
-  (shouldApplyProposerBoost_eq_ok_iff gloas).mpr <| .inr ⟨boosted, block, parent, found,
+    store.shouldApplyProposerBoost config = .ok true :=
+  shouldApplyProposerBoost_eq_ok_iff.mpr <| .inr ⟨boosted, block, parent, found,
     parentFound, fits, .inr ⟨recent, .inl ⟨notWeak, rfl⟩⟩⟩
 
 /-- A weighed node is the node, its weight and its tiebreaker. -/
@@ -1126,9 +1131,9 @@ The start must have its payload verified, if it is full. -/
 private theorem getHeadFrom_full_verified (gloas : .glamsterdam ≤ fork)
     {nodes : List ForkChoiceNode} :
     ∀ {start head : ForkChoiceNode},
-      (start.payloadStatus = .full → store.isPayloadVerified gloas start.root = true) →
+      (start.payloadStatus = .full → store.isPayloadVerified start.root = true) →
       store.getHeadFrom config tally nodes start = .ok head →
-      head.payloadStatus = .full → store.isPayloadVerified gloas head.root = true := by
+      head.payloadStatus = .full → store.isPayloadVerified head.root = true := by
   intro start
   induction start using Store.getHeadFrom.induct store with
   | _ start ih =>
@@ -1171,7 +1176,7 @@ private theorem getHeadFrom_full_verified (gloas : .glamsterdam ≤ fork)
 /-- From Gloas, a full head of a store is a node whose payload the store has verified. -/
 theorem isPayloadVerified_of_getHead (gloas : .glamsterdam ≤ fork) {head : ForkChoiceNode}
     (found : store.getHead config = .ok head) (full : head.payloadStatus = .full) :
-    store.isPayloadVerified gloas head.root = true := by
+    store.isPayloadVerified head.root = true := by
   unfold Store.getHead at found
   cases tree : store.getFilteredNodeTree config with
   | error e => simp [tree, bind, Except.bind] at found
@@ -1198,14 +1203,14 @@ theorem isPreviousSlotPayloadDecision_of_previous {root : Root} {status : Payloa
 The walk then takes its full node exactly when the payload extends, and its empty node otherwise.
 
 Both nodes weigh nothing and have the same root, so the tiebreaker decides. -/
-theorem heaviestChild_of_previousSlot {gloas : .glamsterdam ≤ fork}
+theorem heaviestChild_of_previousSlot (gloas : .glamsterdam ≤ fork)
     {nodes : List ForkChoiceNode} {root : Root} {block : ForkedBeaconBlock preset} {next : Slot}
     {extend : Bool} (found : store.blocks[root]? = some block)
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
-    (verified : store.isPayloadVerified gloas root = true)
+    (verified : store.isPayloadVerified root = true)
     (emptyIn : ⟨root, .empty⟩ ∈ nodes) (fullIn : ⟨root, .full⟩ ∈ nodes)
-    (extendOk : store.shouldExtendPayload config gloas root = .ok extend) :
+    (extendOk : store.shouldExtendPayload config root = .ok extend) :
     store.heaviestChild config tally nodes ⟨root, .pending⟩ =
       .ok (some ⟨root, if extend then .full else .empty⟩) := by
   have emptyDecision := isPreviousSlotPayloadDecision_of_previous (status := .empty) found nextOk

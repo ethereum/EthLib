@@ -316,7 +316,7 @@ theorem validateGloasBeaconBlock_eq
           "block is not from a slot greater than the latest finalized slot").andThen fun _ =>
         (rejectUnless valid "invalid proposer signature").andThen fun _ =>
         (ignoreUnless (!(Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent == .full) ||
-            store.isPayloadVerified gloas signed.message.parentRoot)
+            store.isPayloadVerified signed.message.parentRoot)
           "parent payload is not verified").andThen fun _ =>
         (rejectUnless (decide (parent.slot < signed.message.slot))
           "block is not from a higher slot than its parent").andThen fun _ =>
@@ -360,7 +360,7 @@ theorem validateGloasBeaconBlock_eq_accept
       (signed.message.slot, signed.message.proposerIndex) ∉ seen.proposerSlots ∧
         future = false ∧ finalizedSlot < signed.message.slot ∧ valid = true ∧
         (Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent = .full →
-          store.isPayloadVerified gloas signed.message.parentRoot = true) ∧
+          store.isPayloadVerified signed.message.parentRoot = true) ∧
         parent.slot < signed.message.slot ∧ finalizedBlock = store.finalizedCheckpoint.root ∧
         bid.blobKzgCommitments.data.size ≤
           (config.getBlobParameters
@@ -383,8 +383,8 @@ theorem isPayloadVerified_of_validateGloasBeaconBlock
     (full : Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent = .full)
     (accepted : validateGloasBeaconBlock config checks seen store gloas signed currentTimeMs =
       .ok accept) :
-    store.isPayloadVerified gloas signed.message.parentRoot = true := by
-  cases verified : store.isPayloadVerified gloas signed.message.parentRoot
+    store.isPayloadVerified signed.message.parentRoot = true := by
+  cases verified : store.isPayloadVerified signed.message.parentRoot
   · unfold validateGloasBeaconBlock at accepted
     simp only [known, full, verified, beq_self_eq_true, Bool.not_true, Bool.false_or,
       ignoreUnless_andThenM, rejectUnless_andThenM, bind, Except.bind] at accepted

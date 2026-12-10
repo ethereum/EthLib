@@ -1590,7 +1590,7 @@ private theorem caller_supporter_reaches {Δ time : ℕ}
     have check : receiverStore.voteCountsFor ⟨root, .pending⟩ v = true := by
       apply Store.voteCountsFor_of_check _ receivedOk (by simpa using notCounted)
       obtain ⟨node, nodeOk⟩ := Store.getSupportedNode_exists (store := receiverStore)
-        (message := LatestMessage.ofAttestation attestation) tipFound
+        (message := ⟨fork, LatestMessage.ofAttestation attestation⟩) tipFound
       simp only [nodeOk, bind, Except.bind, Store.isAncestor_getSupportedNode nodeOk]
       exact receiverDescends
     simp only [List.mem_toFinset, List.mem_map] at active

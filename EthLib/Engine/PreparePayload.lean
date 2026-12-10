@@ -191,9 +191,9 @@ def payloadParentGloas (config : Config) (checks : SignatureChecks) (store : Sto
   -- The view of the committee on the parent can change until that slot.
   --
   -- So the proposer should prepare again once the votes of the committee on the parent are in.
-  if ← (store.shouldBuildOnFull gloas head state.slot).mapError .forkChoice then
+  if ← (store.shouldBuildOnFull head state.slot).mapError .forkChoice then
     -- The payload that the store holds for the block of the head; none is an error.
-    let envelope ← (store.payload gloas head.root).mapError .forkChoice
+    let envelope ← (store.payload head.root).mapError .forkChoice
     -- That payload applies to a copy of the state, before the withdrawals are computed.
     --
     -- A payload from before the fork has its requests converted to the fork of the state.

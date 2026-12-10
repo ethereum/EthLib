@@ -264,23 +264,23 @@ The payload was not yet verified then. -/
 theorem Execution.exists_envelope_of_verified
     (e : Execution (forkChoice config checks sources signed sends) J)
     (gloas : .glamsterdam ≤ fork) {v : ν} {n : ℕ} {root : Root}
-    (verified : ((e.world n).state v).isPayloadVerified gloas root = true) :
-    (e.start v).isPayloadVerified gloas root = true ∨
+    (verified : ((e.world n).state v).isPayloadVerified root = true) :
+    (e.start v).isPayloadVerified root = true ∨
       ∃ i, i < n ∧ ∃ envelope : SignedExecutionPayloadEnvelope preset fork, ∃ after,
         .envelope gloas envelope ∈ (e.world i).view v ∧
         envelope.message.beaconBlockRoot = root ∧
-        ((e.world i).state v).isPayloadVerified gloas root = false ∧
+        ((e.world i).state v).isPayloadVerified root = false ∧
         ((e.world i).state v).onExecutionPayloadEnvelope config checks sources gloas envelope =
           .ok after := by
   induction n with
   | zero => exact .inl verified
   | succ n ih =>
-    by_cases held : ((e.world n).state v).isPayloadVerified gloas root = true
+    by_cases held : ((e.world n).state v).isPayloadVerified root = true
     · rcases ih held with old | ⟨i, lt, rest⟩
       · exact .inl old
       · exact .inr ⟨i, Nat.lt_succ_of_lt lt, rest⟩
     -- A step that keeps the payloads cannot verify a new one.
-    have kept {s t : Store preset fork} (same : t.payloads gloas = s.payloads gloas)
+    have kept {s t : Store preset fork} (same : t.payloads = s.payloads)
         (old : s = (e.world n).state v) (new : t = (e.world (n + 1)).state v) : False := by
       subst s t
       apply held
@@ -290,13 +290,13 @@ theorem Execution.exists_envelope_of_verified
     rcases e.state_succ n v with same | ⟨_, moved⟩
     · exact absurd (same ▸ verified) held
     cases moved with
-    | tick _ _ h => exact (kept (Store.onTick_payloads h gloas) rfl rfl).elim
-    | block _ h => exact (kept (Store.onBlock_payloads h gloas) rfl rfl).elim
-    | blockAttestation _ _ _ _ h => exact (kept (Store.onAttestation_payloads h gloas) rfl rfl).elim
+    | tick _ _ h => exact (kept (Store.onTick_payloads h) rfl rfl).elim
+    | block _ h => exact (kept (Store.onBlock_payloads h) rfl rfl).elim
+    | blockAttestation _ _ _ _ h => exact (kept (Store.onAttestation_payloads h) rfl rfl).elim
     | blockAttesterSlashing _ _ _ _ h =>
-      exact (kept (Store.onAttesterSlashing_payloads h gloas) rfl rfl).elim
-    | attestation _ h => exact (kept (Store.onAttestation_payloads h gloas) rfl rfl).elim
-    | attesterSlashing _ h => exact (kept (Store.onAttesterSlashing_payloads h gloas) rfl rfl).elim
+      exact (kept (Store.onAttesterSlashing_payloads h) rfl rfl).elim
+    | attestation _ h => exact (kept (Store.onAttestation_payloads h) rfl rfl).elim
+    | attesterSlashing _ h => exact (kept (Store.onAttesterSlashing_payloads h) rfl rfl).elim
     | payloadAttestation _ h =>
       obtain ⟨_, _, same⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes h
       exact (kept (by rw [same]) rfl rfl).elim
@@ -587,11 +587,11 @@ theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
       .envelope gloas signed ∈ (e.world k).view u →
       ((e.world k).state u).onExecutionPayloadEnvelope config checks sources gloas signed =
         .ok after →
-      ((e.world k).state u).isPayloadVerified gloas signed.message.beaconBlockRoot = true)
-    {root : Root} (verified : ((e.world n).state v).isPayloadVerified gloas root = true)
+      ((e.world k).state u).isPayloadVerified signed.message.beaconBlockRoot = true)
+    {root : Root} (verified : ((e.world n).state v).isPayloadVerified root = true)
     -- The receiver holds the state of the payload's block.
     (held : ∃ state, ((e.world k).state u).blockStates[root]? = some ⟨fork, state⟩) :
-    ((e.world k).state u).isPayloadVerified gloas root = true ∨ HonestCollision (e := e) last := by
+    ((e.world k).state u).isPayloadVerified root = true ∨ HonestCollision (e := e) last := by
   rcases e.blocksAgree_or_collision last with agree | collision
   swap
   · exact .inr collision
@@ -602,7 +602,7 @@ theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
     initial | ⟨i, before, envelope, _, mem, rfl, -, handled⟩
   · obtain ⟨_, -, -, -, fields⟩ := getForkchoiceStore_fields anchored
     rw [startSender] at initial
-    simp [Store.isPayloadVerified, (fields gloas).2.1] at initial
+    simp [Store.isPayloadVerified, fields.2.1] at initial
   have iTime : (e.world i).time ≤ (e.world n).time := e.monotone_time (Nat.le_of_lt before)
   have ordered : i ≤ k := by
     by_contra! after

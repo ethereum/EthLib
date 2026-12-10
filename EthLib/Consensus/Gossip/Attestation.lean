@@ -130,7 +130,7 @@ def voteAncestryOutcome (store : Store preset fork) (root : Root) (target : Chec
 /-- From Gloas: the checks of the payload that a vote sees, once its other checks pass. -/
 def attestationPayloadOutcome (store : Store preset fork) (statuses : PayloadStatuses)
     (data : AttestationData) : Except ForkChoiceError ValidationResult := do
-  if gloas : .glamsterdam ≤ fork then
+  if .glamsterdam ≤ fork then
     -- REJECT when the vote is in the slot of its block and its index is not 0.
     --
     -- The payload of that block cannot be there yet.
@@ -142,7 +142,7 @@ def attestationPayloadOutcome (store : Store preset fork) (statuses : PayloadSta
     -- IGNORE unless the payload of the block is seen and verified.
     --
     -- A vote of index 1 is ignored until that payload has been seen, as EIP-7732 specifies.
-    (ignoreUnless (store.isPayloadVerified gloas data.beaconBlockRoot)
+    (ignoreUnless (store.isPayloadVerified data.beaconBlockRoot)
       "execution payload envelope has not been seen").andThenM fun _ =>
     -- The status of the payload, not validated when the node holds none.
     let status := statuses.get data.beaconBlockRoot

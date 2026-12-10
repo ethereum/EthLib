@@ -128,19 +128,19 @@ namespace Store
 
 variable {store : Store preset fork}
 
-/-- From Gloas the payload read succeeds exactly when the store holds it, with its fork. -/
-theorem payload_ok_iff {gloas : .glamsterdam ≤ fork} {root : Root}
+/-- The payload read succeeds exactly when the store holds it, with its fork. -/
+theorem payload_ok_iff {root : Root}
     {envelope : ForkedExecutionPayloadEnvelope preset} :
-    store.payload gloas root = .ok envelope ↔ (store.payloads gloas)[root]? = some envelope := by
+    store.payload root = .ok envelope ↔ store.payloads[root]? = some envelope := by
   unfold Store.payload
-  rcases h : (store.payloads gloas)[root]? with _ | e
+  rcases h : store.payloads[root]? with _ | e
   · simp [throw, throwThe, MonadExceptOf.throw]
   · simp [pure, Except.pure]
 
-/-- From Gloas a root without a verified payload reads as the error that names it. -/
-theorem payload_of_none {gloas : .glamsterdam ≤ fork} {root : Root}
-    (absent : (store.payloads gloas)[root]? = none) :
-    store.payload gloas root = .error (.payloadNotVerified root) := by
+/-- A root without a verified payload reads as the error that names it. -/
+theorem payload_of_none {root : Root}
+    (absent : store.payloads[root]? = none) :
+    store.payload root = .error (.payloadNotVerified root) := by
   simp [Store.payload, absent, throw, throwThe, MonadExceptOf.throw]
 
 /-- The lookup of a block succeeds exactly when the store holds it. -/
@@ -1056,7 +1056,9 @@ theorem getForkchoiceStore_timeMs {config : Config} {anchorState : BeaconState p
   subst store
   exact ⟨rfl, time⟩
 
-/-- A new store holds no vote, and holds the timeliness of its anchor from Gloas only.
+/-- A new store holds no vote, and from Gloas the timeliness and committee entries of its anchor.
+
+Before Gloas those maps are empty.
 
 From Gloas the anchor is timely for the attestation deadline and for the committee deadline.
 
@@ -1068,18 +1070,20 @@ theorem getForkchoiceStore_fields {config : Config} {anchorState : BeaconState p
       store.latestMessages = ∅ ∧
       store.blockTimeliness =
         (if .glamsterdam ≤ fork then (∅ : Std.TreeMap Root Bool).insert anchorRoot true else ∅) ∧
-      ∀ gloas : .glamsterdam ≤ fork,
-        store.ptcTimeliness gloas = (∅ : Std.TreeMap Root Bool).insert anchorRoot true ∧
-        store.payloads gloas = ∅ ∧
-        store.payloadTimelinessVote gloas = (∅ : Std.TreeMap Root _).insert anchorRoot
-          (Array.replicate (ptcSize preset fork).toNat none) ∧
-        store.payloadDataAvailabilityVote gloas = (∅ : Std.TreeMap Root _).insert anchorRoot
-          (Array.replicate (ptcSize preset fork).toNat none) := by
+      store.ptcTimeliness =
+        (if .glamsterdam ≤ fork then (∅ : Std.TreeMap Root Bool).insert anchorRoot true else ∅) ∧
+      store.payloads = ∅ ∧
+      store.payloadTimelinessVote =
+        (if .glamsterdam ≤ fork then (∅ : Std.TreeMap Root _).insert anchorRoot
+          (Array.replicate (ptcSize preset fork).toNat none) else ∅) ∧
+      store.payloadDataAvailabilityVote =
+        (if .glamsterdam ≤ fork then (∅ : Std.TreeMap Root _).insert anchorRoot
+          (Array.replicate (ptcSize preset fork).toNat none) else ∅) := by
   obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
   simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
     pure, Except.pure] at made
   subst store
-  exact ⟨anchorRoot, blockRoot, rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+  exact ⟨anchorRoot, blockRoot, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- A new store holds one unrealized justification: the anchor checkpoint, for the anchor block. -/
 theorem getForkchoiceStore_unrealizedJustifications {config : Config}

@@ -398,14 +398,14 @@ theorem getHead_root_eq_of_proposal_of_gloas (gloas : .glamsterdam ≤ fork)
     (tree : ((e.world k).state u).getFilteredNodeTree config = .ok nodes)
     (viable : ⟨root, .pending⟩ ∈ nodes)
     -- The boost applies, which from Gloas also asks the parent of the block.
-    (applies : ((e.world k).state u).shouldApplyProposerBoost config gloas = .ok true)
+    (applies : ((e.world k).state u).shouldApplyProposerBoost config = .ok true)
     (proposerScore : ((e.world k).state u).getProposerScore config = .ok score)
     -- An assumption on the proposer: it built on the node of the parent that the store extends.
     --
     -- That asks something only of a parent from the previous slot.
     (decided : ∀ parent extend,
       ((e.world k).state u).blocks[signed.message.parentRoot]? = some parent →
-      ((e.world k).state u).shouldExtendPayload config gloas signed.message.parentRoot =
+      ((e.world k).state u).shouldExtendPayload config signed.message.parentRoot =
         .ok extend →
       extend = (Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent == .full))
     -- The votes against the pending node of the block weigh less than the boost.
@@ -590,12 +590,12 @@ theorem getHead_root_eq_of_synchronous_proposal_of_gloas (gloas : .glamsterdam �
     (tree : ((e.world k).state u).getFilteredNodeTree config = .ok nodes)
     (viable : ⟨root, .pending⟩ ∈ nodes)
     -- The boost applies, which from Gloas also asks the parent of the block.
-    (applies : ((e.world k).state u).shouldApplyProposerBoost config gloas = .ok true)
+    (applies : ((e.world k).state u).shouldApplyProposerBoost config = .ok true)
     (proposerScore : ((e.world k).state u).getProposerScore config = .ok score)
     -- An assumption on the proposer: it built on the node of the parent that the store extends.
     (decided : ∀ parent extend,
       ((e.world k).state u).blocks[signed.message.parentRoot]? = some parent →
-      ((e.world k).state u).shouldExtendPayload config gloas signed.message.parentRoot =
+      ((e.world k).state u).shouldExtendPayload config signed.message.parentRoot =
         .ok extend →
       extend = (Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent == .full))
     -- The votes against the pending node of the block weigh less than the boost.

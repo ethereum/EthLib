@@ -294,7 +294,7 @@ def envelopeEvent? (store : Store preset fork) (optimistic : Root → Bool)
     Option (ObjectEvent preset fork) :=
   let root := envelope.beaconBlockRoot
   -- EthLib's reading: a payload that the store already holds gives no payload event.
-  if (store.payloads gloas).contains root then none
+  if store.payloads.contains root then none
   else some (.executionPayload gloas (payloadEvent gloas envelope) (optimistic root))
 
 /-- From Gloas: the store after an envelope, and the payload event when its payload is new. -/

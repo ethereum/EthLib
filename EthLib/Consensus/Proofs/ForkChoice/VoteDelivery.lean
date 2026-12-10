@@ -580,8 +580,8 @@ private theorem validateOnAttestation_of_facts {store : Store preset fork}
     (targetKnown : store.blocks[attestation.data.target.root]? = some target)
     (votedKnown : store.blocks[attestation.data.beaconBlockRoot]? = some voted)
     (notFuture : voted.slot ≤ attestation.data.slot)
-    (payload : ∀ gloas : .glamsterdam ≤ fork,
-      store.validatePayloadVote gloas attestation voted = .ok ())
+    (payload : .glamsterdam ≤ fork →
+      store.validatePayloadVote attestation voted = .ok ())
     (checkpoint : store.getCheckpointBlock attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok attestation.data.target.root)
     (past : attestation.data.slot < current) :
@@ -730,8 +730,8 @@ theorem VoteAt.accepted_at_slot_of_payloadVote {anchor : Store preset fork}
     (votedKnown : ((e.world arrival).state w).blocks[attestation.data.beaconBlockRoot]? =
       some voted)
     (notFuture : voted.slot ≤ attestation.data.slot)
-    (payload : ∀ gloas : .glamsterdam ≤ fork,
-      ((e.world arrival).state w).validatePayloadVote gloas attestation voted = .ok ())
+    (payload : .glamsterdam ≤ fork →
+      ((e.world arrival).state w).validatePayloadVote attestation voted = .ok ())
     (checkpoint : ((e.world arrival).state w).getCheckpointBlock attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok attestation.data.target.root) :
     ((∃ after, ((e.world arrival).state w).onAttestation config checks attestation .wire =
@@ -776,8 +776,8 @@ theorem VoteAt.accepted_at_next_slot_of_payloadVote {anchor : Store preset fork}
     (votedKnown : ((e.world arrival).state w).blocks[attestation.data.beaconBlockRoot]? =
       some voted)
     (notFuture : voted.slot ≤ slot)
-    (payload : ∀ gloas : .glamsterdam ≤ fork,
-      ((e.world arrival).state w).validatePayloadVote gloas attestation voted = .ok ())
+    (payload : .glamsterdam ≤ fork →
+      ((e.world arrival).state w).validatePayloadVote attestation voted = .ok ())
     (checkpoint : ((e.world arrival).state w).getCheckpointBlock attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok attestation.data.target.root) :
     ((∃ after, ((e.world arrival).state w).onAttestation config checks attestation .wire =
@@ -817,11 +817,11 @@ theorem VoteAt.validatePayloadVote_or_collision {Δ : ℕ} (sync : e.Synchronous
       .envelope gloas signed ∈ (e.world arrival).view w →
       ((e.world arrival).state w).onExecutionPayloadEnvelope config checks sources gloas signed =
         .ok after →
-      ((e.world arrival).state w).isPayloadVerified gloas signed.message.beaconBlockRoot = true)
+      ((e.world arrival).state w).isPayloadVerified signed.message.beaconBlockRoot = true)
     {voted : ForkedBeaconBlock preset}
     (votedKnown : ((e.world arrival).state w).blocks[attestation.data.beaconBlockRoot]? =
       some voted) :
-    ((e.world arrival).state w).validatePayloadVote gloas attestation voted = .ok () ∨
+    ((e.world arrival).state w).validatePayloadVote attestation voted = .ok () ∨
       HonestCollision (e := e) last := by
   rcases e.blocksAgree_or_collision last with agree | collision
   swap
@@ -1353,7 +1353,7 @@ At each event `k` whose time is past that start, the floor holds or honest store
 
 That vote is signed by the validator and need not be the duty vote.
 
-It assumes the premises of the boundary form, with the finalized read at each such boundary event. -/
+It assumes the premises of the boundary form, with the finalized read at each boundary event. -/
 theorem Execution.latest_signed_of_prompt
     (votes : VotesInSlots e s next) (duty : assignment.committee v s = some c)
     (started : e.startTime ≤ d)

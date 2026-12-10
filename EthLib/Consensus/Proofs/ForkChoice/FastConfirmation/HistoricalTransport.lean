@@ -630,13 +630,15 @@ private theorem mem_window_of_mem_nodeSupporters {since last n : Nat} {u : Valid
     by_cases same : attestation.data.beaconBlockRoot = parentRoot
     · by_contra notLater
       have pending := Store.getSupportedNode_of_same_slot gloas
-        (message := LatestMessage.ofAttestation attestation)
+        (message := ⟨fork, LatestMessage.ofAttestation attestation⟩)
+        (ForkedLatestMessage.slot?_mk gloas _)
         (by simpa [LatestMessage.ofAttestation, same] using parentFound)
         (by simpa [LatestMessage.ofAttestation] using UInt64.not_lt.mp notLater)
       rw [supportedOk, Except.ok.injEq] at pending
       subst pending
       apply strict
-      have top : (ForkChoiceNode.toModel ⟨(LatestMessage.ofAttestation attestation).root,
+      have top : (ForkChoiceNode.toModel
+          ⟨ForkedLatestMessage.root ⟨fork, LatestMessage.ofAttestation attestation⟩,
           .pending⟩) = (some parentRoot, none) := by
         simp [ForkChoiceNode.toModel, LatestMessage.ofAttestation, same, PayloadStatus.toStatus]
       rw [top] at above
@@ -845,7 +847,7 @@ private theorem sibling_bound_of_window_margin [DecidablePred (· ∈ J)]
       ∀ i ∈ supporters (Store.voters state) (Store.nodeView lower nodes) c, i.toUInt64 ∈ members)
     (shortInside : ∀ v ∈ participants, v ∈ members)
     -- The boost is at most the score.
-    (boostLe : store.boostScoreOfGloas config gloas ≤ score)
+    (boostLe : store.boostScoreOfGloas config ≤ score)
     -- The margin counts the window, the score, twice the honest supporters and the parent voters.
     --
     -- Those parent voters are honest too.
@@ -872,20 +874,20 @@ private theorem sibling_bound_of_window_margin [DecidablePred (· ∈ J)]
       (Store.nodeTree lower).IsChild c p → (Store.nodeTree lower).IsChild d p →
       (Store.nodeTree lower).Ancestor c (some root, none) → d ≠ c →
       weight (Store.voters state).insertNone
-          (boostStake (balanceAt state) (store.boostScoreOfGloas config gloas))
-          ((Store.nodeView lower nodes).withBoost (store.boostedNode config gloas)) d <
+          (boostStake (balanceAt state) (store.boostScoreOfGloas config))
+          ((Store.nodeView lower nodes).withBoost (store.boostedNode config)) d <
         weight (Store.voters state).insertNone
-          (boostStake (balanceAt state) (store.boostScoreOfGloas config gloas))
-          ((Store.nodeView lower nodes).withBoost (store.boostedNode config gloas)) c ∧
+          (boostStake (balanceAt state) (store.boostScoreOfGloas config))
+          ((Store.nodeView lower nodes).withBoost (store.boostedNode config)) c ∧
       -- The margin also gives the path child positive weight.
       0 < weight (Store.voters state).insertNone
-          (boostStake (balanceAt state) (store.boostScoreOfGloas config gloas))
-          ((Store.nodeView lower nodes).withBoost (store.boostedNode config gloas)) c := by
+          (boostStake (balanceAt state) (store.boostScoreOfGloas config))
+          ((Store.nodeView lower nodes).withBoost (store.boostedNode config)) c := by
   classical
   set G := Store.nodeView lower nodes with hG
-  set boost := store.boostScoreOfGloas config gloas
+  set boost := store.boostScoreOfGloas config
   let wb := fun x => weight (Store.voters state).insertNone (boostStake (balanceAt state) boost)
-    (G.withBoost (store.boostedNode config gloas)) x
+    (G.withBoost (store.boostedNode config)) x
   set guard := fun v : ValidatorIndex =>
     if v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset then balanceAt state v.toNat else 0
     with hguard
@@ -1024,7 +1026,7 @@ private theorem sibling_bound_of_window_margin [DecidablePred (· ∈ J)]
         obtain ⟨voter, m, vote, up⟩ := sup
         exact ⟨voter, m, vote, targetChild.ancestor.trans up⟩
       · exact (Finset.mem_filter.mp inM).2
-    have bound := totalBound (store.boostedNode config gloas) boost (N := Pend) (window := W)
+    have bound := totalBound (store.boostedNode config) boost (N := Pend) (window := W)
       midChild siblingIsChild distinct
       (fun i member => by
         rcases Finset.mem_union.mp member with inC | inD
@@ -1045,7 +1047,7 @@ private theorem sibling_bound_of_window_margin [DecidablePred (· ∈ J)]
     subst cTarget
     have lowerBound : stake guard S ≤ wb target :=
       (guardLe S).trans ((stake_le_of_mem_supporters G supportInside).trans (boostedLe target))
-    have bound := totalBound (store.boostedNode config gloas) boost (N := V) (window := W)
+    have bound := totalBound (store.boostedNode config) boost (N := V) (window := W)
       targetChild siblingIsChild distinct
       (fun i member => by
         rcases Finset.mem_union.mp member with inC | inD
@@ -1387,7 +1389,7 @@ public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
         lastOk window low ne member)
       (fun v member => Store.mem_getCommitteesBetweenSlots_of_le shortWindow window shortBefore
         member)
-      ((Store.boostScoreOfGloas_le_boostScore gloas).trans boostBound) margin
+      (Store.boostScoreOfGloas_le_boostScore.trans boostBound) margin
     -- A supporter's counted vote puts the block before the current slot.
     obtain ⟨supporter, supporterIn, -⟩ := Finset.exists_ne_zero_of_sum_ne_zero
       (Nat.pos_iff_ne_zero.mp positiveS)

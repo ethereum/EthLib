@@ -345,13 +345,15 @@ private theorem bind_get?_eq_some_iff {held : Option (ForkedExecutionPayloadEnve
     held.bind (·.get? fork) = some stored ↔ held = some ⟨fork, stored⟩ := by
   cases held <;> simp [Forked.get?_eq_some_iff]
 
-/-- An envelope answer is the given envelope, whose message has the root of the stored one. -/
-theorem payloadEnvelopeOf_ok {store : Store preset fork} {root : Root}
+/-- An envelope answer is the given envelope, whose message has the root of the stored one.
+
+The store holds that envelope at the fork of the given one. -/
+theorem payloadEnvelopeOf_ok {storeFork : Fork} {store : Store preset storeFork} {root : Root}
     {signed answer : SignedExecutionPayloadEnvelope preset fork}
     (computed : payloadEnvelopeOf store root signed = .ok answer) :
-    answer = signed ∧ ∃ (gloas : .glamsterdam ≤ fork)
+    answer = signed ∧ ∃ (_ : .glamsterdam ≤ fork)
       (stored : ExecutionPayloadEnvelope preset fork) (held : Root),
-        (store.payloads gloas)[root]? = some ⟨fork, stored⟩ ∧
+        store.payloads[root]? = some ⟨fork, stored⟩ ∧
         Serialization.Ssz.SszType.hashTreeRoot stored = .ok held ∧
         Serialization.Ssz.SszType.hashTreeRoot signed.message = .ok held := by
   unfold payloadEnvelopeOf at computed
@@ -370,28 +372,32 @@ theorem payloadEnvelopeOf_ok {store : Store preset fork} {root : Root}
     · cases computed
   · cases computed
 
+/-- A held envelope of another fork than the given one gives the error with code 404. -/
+theorem payloadEnvelopeOf_of_otherFork {storeFork : Fork} {store : Store preset storeFork}
+    {root : Root} {signed : SignedExecutionPayloadEnvelope preset fork}
+    {held : ForkedExecutionPayloadEnvelope preset} (found : store.payloads[root]? = some held)
+    (other : held.fork ≠ fork) :
+    payloadEnvelopeOf store root signed = .error envelopeNotFound := by
+  by_cases gloas : .glamsterdam ≤ fork
+  · simp [payloadEnvelopeOf, gloas, found, Forked.get?_eq_none _ other]
+  · simp [payloadEnvelopeOf, gloas]
+
 /-- From Gloas, the envelope answer is the given envelope when the store holds its message.
 
 The two messages must have the same root. -/
-theorem payloadEnvelopeOf_of_stored {store : Store preset fork} {root : Root}
+theorem payloadEnvelopeOf_of_stored {storeFork : Fork} {store : Store preset storeFork}
+    {root : Root}
     {signed : SignedExecutionPayloadEnvelope preset fork} (gloas : .glamsterdam ≤ fork)
     {stored : ExecutionPayloadEnvelope preset fork} {held : Root}
-    (found : (store.payloads gloas)[root]? = some ⟨fork, stored⟩)
+    (found : store.payloads[root]? = some ⟨fork, stored⟩)
     (storedRoot : Serialization.Ssz.SszType.hashTreeRoot stored = .ok held)
     (givenRoot : Serialization.Ssz.SszType.hashTreeRoot signed.message = .ok held) :
     payloadEnvelopeOf store root signed = .ok signed := by
   simp [payloadEnvelopeOf, gloas, found, storedRoot, givenRoot, Forked.get?_self]
 
-/-- From Gloas, an envelope that the store holds at another fork gives the error with code 404. -/
-theorem payloadEnvelopeOf_of_otherFork {store : Store preset fork} {root : Root}
-    {signed : SignedExecutionPayloadEnvelope preset fork} (gloas : .glamsterdam ≤ fork)
-    {forked : ForkedExecutionPayloadEnvelope preset}
-    (held : (store.payloads gloas)[root]? = some forked) (other : forked.fork ≠ fork) :
-    payloadEnvelopeOf store root signed = .error envelopeNotFound := by
-  simp [payloadEnvelopeOf, gloas, held, Forked.get?_eq_none _ other]
-
 /-- Before Gloas, the envelope endpoint gives the error with code 404. -/
-theorem payloadEnvelopeOf_before_gloas {store : Store preset fork} {root : Root}
+theorem payloadEnvelopeOf_before_gloas {storeFork : Fork} {store : Store preset storeFork}
+    {root : Root}
     {signed : SignedExecutionPayloadEnvelope preset fork} (early : fork < .glamsterdam) :
     payloadEnvelopeOf store root signed = .error envelopeNotFound := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le.2 early

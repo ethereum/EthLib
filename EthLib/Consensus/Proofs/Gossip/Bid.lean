@@ -135,7 +135,7 @@ theorem isBidCompatibleWithHead_eq_ok_iff {bid : ExecutionPayloadBid preset fork
           store.isProposerEquivocation head.root = .ok equivocated ∧
           (compatible = true ↔ next = bid.slot ∧ (late = true ∨ equivocated = true))
       else if bid.parentBlockRoot ≠ head.root then compatible = false
-      else ∃ full, store.shouldBuildOnFull gloas head bid.slot = .ok full ∧
+      else ∃ full, store.shouldBuildOnFull head bid.slot = .ok full ∧
         (compatible = true ↔ bid.parentBlockHash =
           if full then (headBlock.body.signedExecutionPayloadBid gloas).message.blockHash
           else (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) := by
@@ -165,7 +165,7 @@ theorem isBidCompatibleWithHead_eq_ok_iff {bid : ExecutionPayloadBid preset fork
       simpa using onParent
     rw [ite_eq_right_of_eq_false _ _ (eq_false onParent), notBoth]
     by_cases onHead : bid.parentBlockRoot = head.root
-    · cases computed : store.shouldBuildOnFull gloas head bid.slot with
+    · cases computed : store.shouldBuildOnFull head bid.slot with
       | error e => simp [onHead]
       | ok full => cases full <;> cases compatible <;> simp [onHead]
     · cases compatible <;> simp [onHead]
@@ -282,7 +282,7 @@ theorem builderMayExit_eq_ok_iff {state : BeaconState preset fork}
     builderMayExit store gloas state bid builder = .ok exiting ↔
       if bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash then
         ∃ envelope : ForkedExecutionPayloadEnvelope preset,
-          (store.payloads gloas)[bid.parentBlockRoot]? = some envelope ∧
+          store.payloads[bid.parentBlockRoot]? = some envelope ∧
           (exiting = true ↔
             ∃ request ∈ ((envelope.executionRequestsAt fork gloas).builderExits gloas).data,
               builderExitRegistryKey fork request.pubkey = builder.pubkey ∧
@@ -291,7 +291,7 @@ theorem builderMayExit_eq_ok_iff {state : BeaconState preset fork}
   unfold builderMayExit ExecutionRequests.exitsBuilder
   by_cases latest : bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash
   · simp only [latest, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-    cases stored : (store.payloads gloas)[bid.parentBlockRoot]? with
+    cases stored : store.payloads[bid.parentBlockRoot]? with
     | none => simp [Store.payload_of_none stored, bind, Except.bind]
     | some envelope =>
       simp only [Store.payload_ok_iff.mpr stored, bind, Except.bind, pure, Except.pure,
@@ -312,12 +312,12 @@ theorem builderMayExit_eq_error_iff {state : BeaconState preset fork}
     {bid : ExecutionPayloadBid preset fork} {builder : Builder} {e : ForkChoiceError} :
     builderMayExit store gloas state bid builder = .error e ↔
       bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash ∧
-        (store.payloads gloas)[bid.parentBlockRoot]? = none ∧
+        store.payloads[bid.parentBlockRoot]? = none ∧
           e = .payloadNotVerified bid.parentBlockRoot := by
   unfold builderMayExit
   by_cases latest : bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash
   · simp only [latest, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, true_and]
-    cases stored : (store.payloads gloas)[bid.parentBlockRoot]? with
+    cases stored : store.payloads[bid.parentBlockRoot]? with
     | none =>
       simp [Store.payload_of_none stored, Functor.map, Except.map, eq_comm]
     | some envelope =>
@@ -478,7 +478,7 @@ theorem exists_envelope_of_validateExecutionPayloadBid_eq_accept
         (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder ∧
         (signed.message.parentBlockHash = (advanced.latestExecutionPayloadBid gloas).blockHash →
           ∃ envelope : ForkedExecutionPayloadEnvelope preset,
-            (store.payloads gloas)[signed.message.parentBlockRoot]? = some envelope ∧
+            store.payloads[signed.message.parentBlockRoot]? = some envelope ∧
             ∀ request ∈ ((envelope.executionRequestsAt fork gloas).builderExits gloas).data,
               builderExitRegistryKey fork request.pubkey = builder.pubkey →
                 request.sourceAddress ≠ builder.executionAddress) := by

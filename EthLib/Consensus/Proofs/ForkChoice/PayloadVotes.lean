@@ -52,37 +52,37 @@ namespace Store
 variable {config : Config} {store : Store preset fork}
 
 /-- Without the votes of a block, its payload has no timeliness. -/
-theorem payloadTimeliness_of_unknown {gloas : .glamsterdam ≤ fork} {root : Root} {timely : Bool}
-    (missing : (store.payloadTimelinessVote gloas)[root]? = none) :
-    store.payloadTimeliness gloas root timely = .error (.unknownPayloadVotes root) := by
+theorem payloadTimeliness_of_unknown {root : Root} {timely : Bool}
+    (missing : store.payloadTimelinessVote[root]? = none) :
+    store.payloadTimeliness root timely = .error (.unknownPayloadVotes root) := by
   simp [payloadTimeliness, ptcVotes, missing, bind, Except.bind, throw, throwThe,
     MonadExceptOf.throw]
 
 /-- A payload that the store has not verified is late, whatever the votes. -/
-theorem payloadTimeliness_of_not_verified {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem payloadTimeliness_of_not_verified {root : Root}
     {timely : Bool} {votes : Array (Option Bool)}
-    (found : (store.payloadTimelinessVote gloas)[root]? = some votes)
-    (unverified : store.isPayloadVerified gloas root = false) :
-    store.payloadTimeliness gloas root timely = .ok !timely := by
+    (found : store.payloadTimelinessVote[root]? = some votes)
+    (unverified : store.isPayloadVerified root = false) :
+    store.payloadTimeliness root timely = .ok !timely := by
   simp [payloadTimeliness, ptcVotes, found, unverified, bind, Except.bind, pure, Except.pure]
 
 /-- For a verified payload, the side with more than `n / D` of the `n` entries of the votes wins. -/
-theorem payloadTimeliness_of_verified {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem payloadTimeliness_of_verified {root : Root}
     {timely : Bool} {votes : Array (Option Bool)}
-    (found : (store.payloadTimelinessVote gloas)[root]? = some votes)
-    (verified : store.isPayloadVerified gloas root = true) :
-    store.payloadTimeliness gloas root timely =
+    (found : store.payloadTimelinessVote[root]? = some votes)
+    (verified : store.isPayloadVerified root = true) :
+    store.payloadTimeliness root timely =
       .ok (ptcMajority PAYLOAD_TIMELY_THRESHOLD_DENOMINATOR votes timely) := by
   simp [payloadTimeliness, ptcVotes, found, verified, bind, Except.bind, pure, Except.pure]
 
 /-- No payload is both on time and late. -/
-theorem payloadTimeliness_not_both {gloas : .glamsterdam ≤ fork} {root : Root}
-    {onTime late : Bool} (timelyOk : store.payloadTimeliness gloas root true = .ok onTime)
-    (lateOk : store.payloadTimeliness gloas root false = .ok late) : ¬ (onTime ∧ late) := by
-  cases found : (store.payloadTimelinessVote gloas)[root]? with
+theorem payloadTimeliness_not_both {root : Root}
+    {onTime late : Bool} (timelyOk : store.payloadTimeliness root true = .ok onTime)
+    (lateOk : store.payloadTimeliness root false = .ok late) : ¬ (onTime ∧ late) := by
+  cases found : store.payloadTimelinessVote[root]? with
   | none => simp [payloadTimeliness_of_unknown found] at timelyOk
   | some votes =>
-    cases verified : store.isPayloadVerified gloas root
+    cases verified : store.isPayloadVerified root
     · rw [payloadTimeliness_of_not_verified found verified, Except.ok.injEq] at timelyOk
       simp [← timelyOk]
     · rw [payloadTimeliness_of_verified found verified, Except.ok.injEq] at timelyOk lateOk
@@ -90,40 +90,40 @@ theorem payloadTimeliness_not_both {gloas : .glamsterdam ≤ fork} {root : Root}
       exact ptcMajority_not_both votes (.inr rfl)
 
 /-- Without the votes of a block, its blob data has no availability. -/
-theorem payloadDataAvailability_of_unknown {gloas : .glamsterdam ≤ fork} {root : Root}
-    {available : Bool} (missing : (store.payloadDataAvailabilityVote gloas)[root]? = none) :
-    store.payloadDataAvailability gloas root available = .error (.unknownPayloadVotes root) := by
+theorem payloadDataAvailability_of_unknown {root : Root}
+    {available : Bool} (missing : store.payloadDataAvailabilityVote[root]? = none) :
+    store.payloadDataAvailability root available = .error (.unknownPayloadVotes root) := by
   simp [payloadDataAvailability, ptcVotes, missing, bind, Except.bind, throw, throwThe,
     MonadExceptOf.throw]
 
 /-- The data of a payload that the store has not verified is missing, whatever the votes. -/
-theorem payloadDataAvailability_of_not_verified {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem payloadDataAvailability_of_not_verified {root : Root}
     {available : Bool} {votes : Array (Option Bool)}
-    (found : (store.payloadDataAvailabilityVote gloas)[root]? = some votes)
-    (unverified : store.isPayloadVerified gloas root = false) :
-    store.payloadDataAvailability gloas root available = .ok !available := by
+    (found : store.payloadDataAvailabilityVote[root]? = some votes)
+    (unverified : store.isPayloadVerified root = false) :
+    store.payloadDataAvailability root available = .ok !available := by
   simp [payloadDataAvailability, ptcVotes, found, unverified, bind, Except.bind, pure,
     Except.pure]
 
 /-- For a verified payload, the side with more than `n / D` of the `n` data votes wins. -/
-theorem payloadDataAvailability_of_verified {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem payloadDataAvailability_of_verified {root : Root}
     {available : Bool} {votes : Array (Option Bool)}
-    (found : (store.payloadDataAvailabilityVote gloas)[root]? = some votes)
-    (verified : store.isPayloadVerified gloas root = true) :
-    store.payloadDataAvailability gloas root available =
+    (found : store.payloadDataAvailabilityVote[root]? = some votes)
+    (verified : store.isPayloadVerified root = true) :
+    store.payloadDataAvailability root available =
       .ok (ptcMajority DATA_AVAILABILITY_THRESHOLD_DENOMINATOR votes available) := by
   simp [payloadDataAvailability, ptcVotes, found, verified, bind, Except.bind, pure, Except.pure]
 
 /-- No blob data is both available and missing. -/
-theorem payloadDataAvailability_not_both {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem payloadDataAvailability_not_both {root : Root}
     {present missing : Bool}
-    (presentOk : store.payloadDataAvailability gloas root true = .ok present)
-    (missingOk : store.payloadDataAvailability gloas root false = .ok missing) :
+    (presentOk : store.payloadDataAvailability root true = .ok present)
+    (missingOk : store.payloadDataAvailability root false = .ok missing) :
     ¬ (present ∧ missing) := by
-  cases found : (store.payloadDataAvailabilityVote gloas)[root]? with
+  cases found : store.payloadDataAvailabilityVote[root]? with
   | none => simp [payloadDataAvailability_of_unknown found] at presentOk
   | some votes =>
-    cases verified : store.isPayloadVerified gloas root
+    cases verified : store.isPayloadVerified root
     · rw [payloadDataAvailability_of_not_verified found verified, Except.ok.injEq] at presentOk
       simp [← presentOk]
     · rw [payloadDataAvailability_of_verified found verified, Except.ok.injEq] at presentOk
@@ -132,78 +132,78 @@ theorem payloadDataAvailability_not_both {gloas : .glamsterdam ≤ fork} {root :
       exact ptcMajority_not_both votes (.inr rfl)
 
 /-- A proposer never asks the pending node of its head whether to build on the full node. -/
-theorem shouldBuildOnFull_of_pending {gloas : .glamsterdam ≤ fork} {head : ForkChoiceNode}
+theorem shouldBuildOnFull_of_pending {head : ForkChoiceNode}
     {slot : Slot} (pending : head.payloadStatus = .pending) :
-    store.shouldBuildOnFull gloas head slot = .error (.pendingNode head.root) := by
+    store.shouldBuildOnFull head slot = .error (.pendingNode head.root) := by
   simp [shouldBuildOnFull, pending, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
 /-- A payload of the previous slot that the store has not verified is not extended. -/
-theorem shouldExtendPayload_of_not_verified {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem shouldExtendPayload_of_not_verified {root : Root}
     {block : ForkedBeaconBlock preset} {next : Slot}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
-    (unverified : store.isPayloadVerified gloas root = false) :
-    store.shouldExtendPayload config gloas root = .ok false := by
+    (unverified : store.isPayloadVerified root = false) :
+    store.shouldExtendPayload config root = .ok false := by
   simp [shouldExtendPayload, Store.block, found, nextOk, current, unverified, Except.mapError,
     bind, Except.bind, pure, Except.pure]
 
 /-- A block that the store does not hold has no payload to extend. -/
-theorem shouldExtendPayload_of_unknown {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem shouldExtendPayload_of_unknown {root : Root}
     (missing : store.blocks[root]? = none) :
-    store.shouldExtendPayload config gloas root = .error (.unknownBlock root) := by
+    store.shouldExtendPayload config root = .error (.unknownBlock root) := by
   simp [shouldExtendPayload, Store.block, missing, throw, throwThe, MonadExceptOf.throw, bind,
     Except.bind]
 
 /-- A block at the last slot has no next slot, so the rule overflows before it reads the clock. -/
-theorem shouldExtendPayload_of_last_slot {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem shouldExtendPayload_of_last_slot {root : Root}
     {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block)
     (last : block.slot.toNat = 2 ^ 64 - 1) :
-    store.shouldExtendPayload config gloas root = .error (.arith .overflow) := by
+    store.shouldExtendPayload config root = .error (.arith .overflow) := by
   have overflow : addChecked block.slot 1 = .error .overflow := by
     simp [addChecked, last]
   simp [shouldExtendPayload, Store.block, found, overflow, Except.mapError, bind, Except.bind,
     pure, Except.pure]
 
 /-- For a held block whose next slot fits, an error of the clock is the error of the rule. -/
-theorem shouldExtendPayload_of_clock_error {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem shouldExtendPayload_of_clock_error {root : Root}
     {block : ForkedBeaconBlock preset} {next : Slot} {e : ForkChoiceError}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (clock : store.getCurrentSlot config = .error e) :
-    store.shouldExtendPayload config gloas root = .error e := by
+    store.shouldExtendPayload config root = .error e := by
   simp [shouldExtendPayload, Store.block, found, nextOk, clock, Except.mapError, bind,
     Except.bind, pure, Except.pure]
 
 /-- A block whose next slot is not the current slot is an error: it is not of the previous slot. -/
-theorem shouldExtendPayload_of_not_previous_slot {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem shouldExtendPayload_of_not_previous_slot {root : Root}
     {block : ForkedBeaconBlock preset} {next current : Slot}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (clock : store.getCurrentSlot config = .ok current) (other : next ≠ current) :
-    store.shouldExtendPayload config gloas root =
+    store.shouldExtendPayload config root =
       .error (.notPreviousSlot root block.slot current) := by
   simp [shouldExtendPayload, Store.block, found, nextOk, clock, other, Except.mapError, bind,
     Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 /-- A payload that passes the first checks but has no timeliness votes is an error. -/
-theorem shouldExtendPayload_of_unknown_timeliness {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem shouldExtendPayload_of_unknown_timeliness {root : Root}
     {block : ForkedBeaconBlock preset} {next : Slot}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
-    (verified : store.isPayloadVerified gloas root = true)
-    (missing : (store.payloadTimelinessVote gloas)[root]? = none) :
-    store.shouldExtendPayload config gloas root = .error (.unknownPayloadVotes root) := by
+    (verified : store.isPayloadVerified root = true)
+    (missing : store.payloadTimelinessVote[root]? = none) :
+    store.shouldExtendPayload config root = .error (.unknownPayloadVotes root) := by
   simp [shouldExtendPayload, Store.block, found, nextOk, current, verified,
     payloadTimeliness_of_unknown missing, Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- A payload that passes the first checks but has no availability votes is an error. -/
-theorem shouldExtendPayload_of_unknown_availability {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem shouldExtendPayload_of_unknown_availability {root : Root}
     {block : ForkedBeaconBlock preset} {next : Slot}
     {timelyVotes : Array (Option Bool)}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
-    (verified : store.isPayloadVerified gloas root = true)
-    (timelyFound : (store.payloadTimelinessVote gloas)[root]? = some timelyVotes)
-    (missing : (store.payloadDataAvailabilityVote gloas)[root]? = none) :
-    store.shouldExtendPayload config gloas root = .error (.unknownPayloadVotes root) := by
+    (verified : store.isPayloadVerified root = true)
+    (timelyFound : store.payloadTimelinessVote[root]? = some timelyVotes)
+    (missing : store.payloadDataAvailabilityVote[root]? = none) :
+    store.shouldExtendPayload config root = .error (.unknownPayloadVotes root) := by
   simp [shouldExtendPayload, Store.block, found, nextOk, current, verified,
     payloadTimeliness_of_verified timelyFound verified,
     payloadDataAvailability_of_unknown missing, Except.mapError, bind, Except.bind, pure,
@@ -212,14 +212,14 @@ theorem shouldExtendPayload_of_unknown_availability {gloas : .glamsterdam ≤ fo
 /-- Once the votes are read, the rule is the votes, then the boosted block.
 
 The answers `timely` and `available` are those of the two votes of the committee. -/
-theorem shouldExtendPayload_of_votes {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem shouldExtendPayload_of_votes {root : Root}
     {block : ForkedBeaconBlock preset} {next : Slot} {timely available : Bool}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
-    (verified : store.isPayloadVerified gloas root = true)
-    (timelyOk : store.payloadTimeliness gloas root true = .ok timely)
-    (availableOk : store.payloadDataAvailability gloas root true = .ok available) :
-    store.shouldExtendPayload config gloas root =
+    (verified : store.isPayloadVerified root = true)
+    (timelyOk : store.payloadTimeliness root true = .ok timely)
+    (availableOk : store.payloadDataAvailability root true = .ok available) :
+    store.shouldExtendPayload config root =
       -- Votes that both pass, or no boosted block, extend the payload.
       if (timely && available) = true ∨ store.proposerBoostRoot = Vector.replicate 32 0 then
         .ok true
@@ -234,78 +234,78 @@ theorem shouldExtendPayload_of_votes {gloas : .glamsterdam ≤ fork} {root : Roo
       timelyOk, availableOk, votes, Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- Votes that both pass, or no boosted block, extend a payload that passes the first checks. -/
-theorem shouldExtendPayload_of_votes_or_no_boost {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem shouldExtendPayload_of_votes_or_no_boost {root : Root}
     {block : ForkedBeaconBlock preset} {next : Slot} {timely available : Bool}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
-    (verified : store.isPayloadVerified gloas root = true)
-    (timelyOk : store.payloadTimeliness gloas root true = .ok timely)
-    (availableOk : store.payloadDataAvailability gloas root true = .ok available)
+    (verified : store.isPayloadVerified root = true)
+    (timelyOk : store.payloadTimeliness root true = .ok timely)
+    (availableOk : store.payloadDataAvailability root true = .ok available)
     (passed : (timely && available) = true ∨ store.proposerBoostRoot = Vector.replicate 32 0) :
-    store.shouldExtendPayload config gloas root = .ok true := by
+    store.shouldExtendPayload config root = .ok true := by
   rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk,
     ite_eq_left_of_eq_true _ _ (eq_true passed)]
 
 /-- A boosted block that the store does not hold is an error, once the votes do not decide. -/
-theorem shouldExtendPayload_of_unknown_boost {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem shouldExtendPayload_of_unknown_boost {root : Root}
     {block : ForkedBeaconBlock preset} {next : Slot} {timely available : Bool}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
-    (verified : store.isPayloadVerified gloas root = true)
-    (timelyOk : store.payloadTimeliness gloas root true = .ok timely)
-    (availableOk : store.payloadDataAvailability gloas root true = .ok available)
+    (verified : store.isPayloadVerified root = true)
+    (timelyOk : store.payloadTimeliness root true = .ok timely)
+    (availableOk : store.payloadDataAvailability root true = .ok available)
     (failed : (timely && available) = false)
     (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
     (missing : store.blocks[store.proposerBoostRoot]? = none) :
-    store.shouldExtendPayload config gloas root =
+    store.shouldExtendPayload config root =
       .error (.unknownBlock store.proposerBoostRoot) := by
   rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk]
   simp [failed, boosted, Store.block, missing, throw, throwThe, MonadExceptOf.throw, bind,
     Except.bind]
 
 /-- A payload that passes the first checks is extended when the boosted block builds elsewhere. -/
-theorem shouldExtendPayload_of_boost_elsewhere {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem shouldExtendPayload_of_boost_elsewhere {root : Root}
     {block proposerBlock : ForkedBeaconBlock preset} {next : Slot} {timely available : Bool}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
-    (verified : store.isPayloadVerified gloas root = true)
-    (timelyOk : store.payloadTimeliness gloas root true = .ok timely)
-    (availableOk : store.payloadDataAvailability gloas root true = .ok available)
+    (verified : store.isPayloadVerified root = true)
+    (timelyOk : store.payloadTimeliness root true = .ok timely)
+    (availableOk : store.payloadDataAvailability root true = .ok available)
     (proposerFound : store.blocks[store.proposerBoostRoot]? = some proposerBlock)
     (elsewhere : proposerBlock.parentRoot ≠ root) :
-    store.shouldExtendPayload config gloas root = .ok true := by
+    store.shouldExtendPayload config root = .ok true := by
   rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk]
   split
   · rfl
   · simp [Store.block, proposerFound, elsewhere, bind, Except.bind, pure, Except.pure]
 
 /-- When the votes do not decide and a boosted child exists, it decides by its parent's status. -/
-theorem shouldExtendPayload_of_boost_child {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem shouldExtendPayload_of_boost_child {root : Root}
     {block proposerBlock : ForkedBeaconBlock preset} {next : Slot} {timely available : Bool}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
-    (verified : store.isPayloadVerified gloas root = true)
-    (timelyOk : store.payloadTimeliness gloas root true = .ok timely)
-    (availableOk : store.payloadDataAvailability gloas root true = .ok available)
+    (verified : store.isPayloadVerified root = true)
+    (timelyOk : store.payloadTimeliness root true = .ok timely)
+    (availableOk : store.payloadDataAvailability root true = .ok available)
     (failed : (timely && available) = false)
     (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
     (proposerFound : store.blocks[store.proposerBoostRoot]? = some proposerBlock)
     (child : proposerBlock.parentRoot = root) :
-    store.shouldExtendPayload config gloas root = store.isParentNodeFull proposerBlock := by
+    store.shouldExtendPayload config root = store.isParentNodeFull proposerBlock := by
   rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk]
   simp [failed, boosted, Store.block, proposerFound, child, bind, Except.bind, pure, Except.pure]
 
 /-- Outside a decision on the previous slot's payload, the tiebreaker is the status number. -/
-theorem getPayloadStatusTiebreaker_of_not_decision {gloas : .glamsterdam ≤ fork}
+theorem getPayloadStatusTiebreaker_of_not_decision
     {node : ForkChoiceNode}
     (notDecision : store.isPreviousSlotPayloadDecision config node = .ok false) :
-    store.getPayloadStatusTiebreaker config gloas node = .ok node.payloadStatus.code := by
+    store.getPayloadStatusTiebreaker config node = .ok node.payloadStatus.code := by
   simp [getPayloadStatusTiebreaker, notDecision, bind, Except.bind, pure, Except.pure]
 
 /-- The tiebreaker of a node is at most 2. -/
-theorem getPayloadStatusTiebreaker_le {gloas : .glamsterdam ≤ fork} {node : ForkChoiceNode}
+theorem getPayloadStatusTiebreaker_le {node : ForkChoiceNode}
     {tiebreaker : UInt8}
-    (computed : store.getPayloadStatusTiebreaker config gloas node = .ok tiebreaker) :
+    (computed : store.getPayloadStatusTiebreaker config node = .ok tiebreaker) :
     tiebreaker ≤ 2 := by
   unfold getPayloadStatusTiebreaker at computed
   cases decision : store.isPreviousSlotPayloadDecision config node with
@@ -321,7 +321,7 @@ theorem getPayloadStatusTiebreaker_le {gloas : .glamsterdam ≤ fork} {node : Fo
       · simp only [pure, Except.pure, Except.ok.injEq] at computed
         subst computed
         decide
-      · cases extend : store.shouldExtendPayload config gloas node.root with
+      · cases extend : store.shouldExtendPayload config node.root with
         | error e => simp [extend] at computed
         | ok extendIt =>
           cases extendIt <;>

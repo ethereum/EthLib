@@ -246,16 +246,16 @@ theorem payloadAttributesEventOfHeadGloas_withdrawals {config : Config}
     (advanced : proposalState config checks head slot = .ok state)
     (made : payloadAttributesEventOfHeadGloas config checks store node head slot forks safe
       finalized feeRecipient targetGasLimit = .ok event) :
-    (store.shouldBuildOnFull forks.1 node state.slot = .ok true ∧
+    (store.shouldBuildOnFull node state.slot = .ok true ∧
         ∃ (envelope : ForkedExecutionPayloadEnvelope preset) (base : BeaconState preset fork),
-          (store.payloads forks.1)[node.root]? = some envelope ∧
+          store.payloads[node.root]? = some envelope ∧
           applyParentExecutionPayload config checks state forks.1
               (envelope.executionRequestsAt fork forks.1) = .ok base ∧
           ∃ expected,
             getExpectedWithdrawals base (Nat.le_trans (by decide) forks.1) = .ok expected ∧
             event.attributes.withdrawals (Nat.le_trans (by decide) forks.1) =
               expected.withdrawals.toList.map executionWithdrawal) ∨
-      (store.shouldBuildOnFull forks.1 node state.slot = .ok false ∧
+      (store.shouldBuildOnFull node state.slot = .ok false ∧
         event.attributes.withdrawals (Nat.le_trans (by decide) forks.1) =
           (state.payloadExpectedWithdrawals forks.1).data.toList.map executionWithdrawal) := by
   unfold payloadAttributesEventOfHeadGloas at made

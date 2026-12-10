@@ -141,7 +141,7 @@ theorem Execution.mem_supportersOf_of_latest_signed {anchor : Store preset fork}
         simp_all
       rwa [headEq] at descends
   obtain ⟨supported, supportedOk⟩ := Store.getSupportedNode_exists
-    (message := LatestMessage.ofAttestation attestation) tipKnown
+    (message := ⟨fork, LatestMessage.ofAttestation attestation⟩) tipKnown
   have check : ((e.world k).state w).voteCountsFor ⟨root, .pending⟩ v = true := by
     apply Store.voteCountsFor_of_check _ latest (by simpa using counted)
     simp only [supportedOk, bind, Except.bind]

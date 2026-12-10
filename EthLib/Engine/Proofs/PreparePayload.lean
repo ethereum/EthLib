@@ -610,15 +610,15 @@ The state then stays, with the withdrawals that it records. -/
 theorem payloadParentGloas_eq_ok {withdrawals : Array Consensus.Withdrawal} {headBlockHash : Hash32}
     (computed : payloadParentGloas config checks store head state gloas =
       .ok (base, withdrawals, headBlockHash)) :
-    (store.shouldBuildOnFull gloas head state.slot = .ok true ∧
+    (store.shouldBuildOnFull head state.slot = .ok true ∧
         headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash ∧
         ∃ envelope : ForkedExecutionPayloadEnvelope preset,
-          (store.payloads gloas)[head.root]? = some envelope ∧
+          store.payloads[head.root]? = some envelope ∧
           applyParentExecutionPayload config checks state gloas
               (envelope.executionRequestsAt fork gloas) = .ok base ∧
           ∃ expected, getExpectedWithdrawals base (Nat.le_trans (by decide) gloas) = .ok expected ∧
             withdrawals = expected.withdrawals) ∨
-      (store.shouldBuildOnFull gloas head state.slot = .ok false ∧
+      (store.shouldBuildOnFull head state.slot = .ok false ∧
         headBlockHash = (state.latestExecutionPayloadBid gloas).parentBlockHash ∧ base = state ∧
         withdrawals = (state.payloadExpectedWithdrawals gloas).data) := by
   unfold payloadParentGloas at computed
@@ -694,7 +694,7 @@ private theorem processParentExecutionPayload_of_payloadParentGloas
     (parentHash : (body.signedExecutionPayloadBid gloas).message.parentBlockHash = headBlockHash)
     (requests : headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
       ∀ envelope : ForkedExecutionPayloadEnvelope preset,
-        (store.payloads gloas)[head.root]? = some envelope →
+        store.payloads[head.root]? = some envelope →
         body.parentExecutionRequests gloas = envelope.executionRequestsAt fork gloas)
     (parent : processParentExecutionPayload config checks state gloas body = .ok after) :
     after = base := by
@@ -730,7 +730,7 @@ private theorem withdrawals_of_prepareExecutionPayloadGloas
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = headBlockHash)
     (requests : headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
       ∀ envelope : ForkedExecutionPayloadEnvelope preset,
-        (store.payloads gloas)[head.root]? = some envelope →
+        store.payloads[head.root]? = some envelope →
         block.body.parentExecutionRequests gloas = envelope.executionRequestsAt fork gloas)
     (parent : processParentExecutionPayload config checks state gloas block.body = .ok parented)
     (headed : processBlockHeader parented block = .ok header)
@@ -788,7 +788,7 @@ theorem latestBlockHash_of_prepareExecutionPayloadGloas {safe finalized : Hash32
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = update.headBlockHash)
     (requests : update.headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
       ∀ envelope : ForkedExecutionPayloadEnvelope preset,
-        (store.payloads gloas)[head.root]? = some envelope →
+        store.payloads[head.root]? = some envelope →
         block.body.parentExecutionRequests gloas = envelope.executionRequestsAt fork gloas)
     (parent : processParentExecutionPayload config checks state gloas block.body = .ok parented)
     (headed : processBlockHeader parented block = .ok header)
@@ -822,7 +822,7 @@ theorem payloadExpectedWithdrawals_of_prepareExecutionPayloadGloas {safe finaliz
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = update.headBlockHash)
     (requests : update.headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
       ∀ envelope : ForkedExecutionPayloadEnvelope preset,
-        (store.payloads gloas)[head.root]? = some envelope →
+        store.payloads[head.root]? = some envelope →
         block.body.parentExecutionRequests gloas = envelope.executionRequestsAt fork gloas)
     (parent : processParentExecutionPayload config checks state gloas block.body = .ok parented)
     (headed : processBlockHeader parented block = .ok header)
@@ -856,7 +856,7 @@ theorem slot_of_prepareExecutionPayloadGloas {safe finalized : Hash32}
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = update.headBlockHash)
     (requests : update.headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
       ∀ envelope : ForkedExecutionPayloadEnvelope preset,
-        (store.payloads gloas)[head.root]? = some envelope →
+        store.payloads[head.root]? = some envelope →
         block.body.parentExecutionRequests gloas = envelope.executionRequestsAt fork gloas)
     (parent : processParentExecutionPayload config checks state gloas block.body = .ok parented)
     (headed : processBlockHeader parented block = .ok header)
@@ -894,7 +894,7 @@ theorem parentRoot_of_prepareExecutionPayloadGloas {safe finalized : Hash32}
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = update.headBlockHash)
     (requests : update.headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
       ∀ envelope : ForkedExecutionPayloadEnvelope preset,
-        (store.payloads gloas)[head.root]? = some envelope →
+        store.payloads[head.root]? = some envelope →
         block.body.parentExecutionRequests gloas = envelope.executionRequestsAt fork gloas)
     (parent : processParentExecutionPayload config checks state gloas block.body = .ok parented)
     (headed : processBlockHeader parented block = .ok header) (deneb : .dencun ≤ fork) :
@@ -949,7 +949,7 @@ theorem checkExecutionPayloadBid_of_prepareExecutionPayloadGloas {safe finalized
       getBlockRootAtSlot state (state.slot - 1) = .ok root)
     (parentRequests : update.headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
       ∀ envelope : ForkedExecutionPayloadEnvelope preset,
-        (store.payloads gloas)[head.root]? = some envelope →
+        store.payloads[head.root]? = some envelope →
         block.body.parentExecutionRequests gloas = envelope.executionRequestsAt fork gloas)
     (parent : processParentExecutionPayload config checks state gloas block.body = .ok parented)
     (headed : processBlockHeader parented block = .ok header)

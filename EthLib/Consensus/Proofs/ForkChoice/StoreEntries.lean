@@ -33,12 +33,12 @@ private abbrev Keeps (a b : Store preset fork) : Prop :=
   (∀ r : Root, (a.unrealizedJustifications[r]?).isSome →
       (b.unrealizedJustifications[r]?).isSome) ∧
     (∀ r : Root, (a.blockTimeliness[r]?).isSome → (b.blockTimeliness[r]?).isSome) ∧
-    ∀ gloas : .glamsterdam ≤ fork,
-      (∀ r : Root, ((a.ptcTimeliness gloas)[r]?).isSome → ((b.ptcTimeliness gloas)[r]?).isSome) ∧
-      (∀ r : Root, ((a.payloadTimelinessVote gloas)[r]?).isSome →
-        ((b.payloadTimelinessVote gloas)[r]?).isSome) ∧
-      (∀ r : Root, ((a.payloadDataAvailabilityVote gloas)[r]?).isSome →
-        ((b.payloadDataAvailabilityVote gloas)[r]?).isSome)
+    (.glamsterdam ≤ fork →
+      (∀ r : Root, (a.ptcTimeliness[r]?).isSome → (b.ptcTimeliness[r]?).isSome) ∧
+      (∀ r : Root, (a.payloadTimelinessVote[r]?).isSome →
+        (b.payloadTimelinessVote[r]?).isSome) ∧
+      (∀ r : Root, (a.payloadDataAvailabilityVote[r]?).isSome →
+        (b.payloadDataAvailabilityVote[r]?).isSome))
 
 private theorem Keeps.refl (a : Store preset fork) : Keeps a a :=
   ⟨fun _ h => h, fun _ h => h, fun _ =>
@@ -54,9 +54,9 @@ private theorem Keeps.trans {a b c : Store preset fork} (ab : Keeps a b) (bc : K
 private theorem Keeps.of_fields {a b : Store preset fork}
     (unrealized : b.unrealizedJustifications = a.unrealizedJustifications)
     (timeliness : b.blockTimeliness = a.blockTimeliness)
-    (ptc : ∀ g, b.ptcTimeliness g = a.ptcTimeliness g)
-    (timelyVote : ∀ g, b.payloadTimelinessVote g = a.payloadTimelinessVote g)
-    (availableVote : ∀ g, b.payloadDataAvailabilityVote g = a.payloadDataAvailabilityVote g) :
+    (ptc : b.ptcTimeliness = a.ptcTimeliness)
+    (timelyVote : b.payloadTimelinessVote = a.payloadTimelinessVote)
+    (availableVote : b.payloadDataAvailabilityVote = a.payloadDataAvailabilityVote) :
     Keeps a b := by
   refine ⟨fun r h => ?_, fun r h => ?_, fun g => ⟨fun r h => ?_, fun r h => ?_, fun r h => ?_⟩⟩
   · rwa [unrealized]
@@ -67,21 +67,21 @@ private theorem Keeps.of_fields {a b : Store preset fork}
 
 /-- A store that keeps those keys and leaves its maps of timeliness and of payloads as they are. -/
 private abbrev Fixes (a b : Store preset fork) : Prop :=
-  Keeps a b ∧ b.blockTimeliness = a.blockTimeliness ∧ ∀ g, b.payloads g = a.payloads g
+  Keeps a b ∧ b.blockTimeliness = a.blockTimeliness ∧ b.payloads = a.payloads
 
-private theorem Fixes.refl (a : Store preset fork) : Fixes a a := ⟨.refl _, rfl, fun _ => rfl⟩
+private theorem Fixes.refl (a : Store preset fork) : Fixes a a := ⟨.refl _, rfl, rfl⟩
 
 private theorem Fixes.trans {a b c : Store preset fork} (ab : Fixes a b) (bc : Fixes b c) :
     Fixes a c :=
-  ⟨ab.1.trans bc.1, bc.2.1.trans ab.2.1, fun g => (bc.2.2 g).trans (ab.2.2 g)⟩
+  ⟨ab.1.trans bc.1, bc.2.1.trans ab.2.1, bc.2.2.trans ab.2.2⟩
 
 private theorem Fixes.of_fields {a b : Store preset fork}
     (unrealized : b.unrealizedJustifications = a.unrealizedJustifications)
     (timeliness : b.blockTimeliness = a.blockTimeliness)
-    (ptc : ∀ g, b.ptcTimeliness g = a.ptcTimeliness g)
-    (timelyVote : ∀ g, b.payloadTimelinessVote g = a.payloadTimelinessVote g)
-    (availableVote : ∀ g, b.payloadDataAvailabilityVote g = a.payloadDataAvailabilityVote g)
-    (payloads : ∀ g, b.payloads g = a.payloads g := by intros; rfl) :
+    (ptc : b.ptcTimeliness = a.ptcTimeliness)
+    (timelyVote : b.payloadTimelinessVote = a.payloadTimelinessVote)
+    (availableVote : b.payloadDataAvailabilityVote = a.payloadDataAvailabilityVote)
+    (payloads : b.payloads = a.payloads := by rfl) :
     Fixes a b :=
   ⟨Keeps.of_fields unrealized timeliness ptc timelyVote availableVote, timeliness, payloads⟩
 
@@ -104,12 +104,12 @@ variable {config : Config} {a : Store preset fork}
 private theorem updateCheckpoints_keeps (justified finalized : Checkpoint) :
     Fixes a (a.updateCheckpoints justified finalized) := by
   rw [updateCheckpoints_eq]
-  exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  exact Fixes.of_fields rfl rfl rfl rfl rfl
 
 private theorem updateUnrealizedCheckpoints_keeps (justified finalized : Checkpoint) :
     Fixes a (a.updateUnrealizedCheckpoints justified finalized) := by
   rw [updateUnrealizedCheckpoints_eq]
-  exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  exact Fixes.of_fields rfl rfl rfl rfl rfl
 
 private theorem onTickPerSlot_keeps {timeMs : UInt64} {after : Store preset fork}
     (ticked : a.onTickPerSlot config timeMs = .ok after) : Fixes a after := by
@@ -121,11 +121,11 @@ private theorem onTickPerSlot_keeps {timeMs : UInt64} {after : Store preset fork
       split at ticked
       · simp only [pure, Except.pure, Except.ok.injEq] at ticked
         subst ticked
-        exact (Fixes.of_fields (by rfl) (by rfl) (fun _ => by rfl) (fun _ => by rfl)
-          (fun _ => by rfl)).trans (updateCheckpoints_keeps _ _)
+        exact (Fixes.of_fields (by rfl) (by rfl) (by rfl) (by rfl)
+          (by rfl)).trans (updateCheckpoints_keeps _ _)
       · simp only [pure, Except.pure, Except.ok.injEq] at ticked
         subst ticked
-        exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+        exact Fixes.of_fields rfl rfl rfl rfl rfl
 
 private theorem catchUp_keeps {tickSlot : Slot} {start after : Store preset fork}
     (caught : catchUp config start tickSlot = .ok after) : Fixes start after := by
@@ -163,7 +163,7 @@ private theorem storeTargetCheckpointState_keeps {checks : SignatureChecks} {tar
     obtain ⟨_, _, stored⟩ := stored
     simp only [pure, Except.pure, Except.ok.injEq] at stored
     subst stored
-    exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+    exact Fixes.of_fields rfl rfl rfl rfl rfl
 
 private theorem onAttestation_keeps {checks : SignatureChecks}
     {attestation : Attestation preset fork} {source : AttestationSource fork}
@@ -172,7 +172,7 @@ private theorem onAttestation_keeps {checks : SignatureChecks}
     Fixes a after := by
   obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   exact (storeTargetCheckpointState_keeps storing).trans (Fixes.of_fields (by rfl) (by rfl)
-    (fun _ => by rfl) (fun _ => by rfl) (fun _ => by rfl))
+    (by rfl) (by rfl) (by rfl))
 
 private theorem onAttesterSlashing_keeps {checks : SignatureChecks}
     {slashing : AttesterSlashing preset fork} {after : Store preset fork}
@@ -181,16 +181,16 @@ private theorem onAttesterSlashing_keeps {checks : SignatureChecks}
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at slashed
   obtain ⟨_, _, slashed⟩ := slashed
   subst slashed
-  exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  exact Fixes.of_fields rfl rfl rfl rfl rfl
 
-private theorem recordPtcVotes_keeps {gloas : .glamsterdam ≤ fork}
+private theorem recordPtcVotes_keeps
     {data : PayloadAttestationData} {positions : List (Fin (ptcSize preset fork).toNat)}
     {after : Store preset fork}
-    (recorded : a.recordPtcVotes gloas data positions = .ok after) : Fixes a after := by
+    (recorded : a.recordPtcVotes data positions = .ok after) : Fixes a after := by
   obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := recordPtcVotes_ok recorded
   exact ⟨⟨fun _ h => h, fun _ h => h, fun g =>
     ⟨fun _ h => h, fun _ h => isSome_insert_of h, fun _ h => isSome_insert_of h⟩⟩, rfl,
-      fun _ => rfl⟩
+      rfl⟩
 
 private theorem onPayloadAttestationMessage_keeps {checks : SignatureChecks}
     {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
@@ -233,9 +233,9 @@ private theorem recordBlockPtcVotes_entries {checks : SignatureChecks}
     {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
     {state : BeaconState preset fork} {after : Store preset fork}
     (recorded : a.recordBlockPtcVotes config checks signed blockRoot state = .ok after) :
-    Fixes a after ∧ ∀ gloas : .glamsterdam ≤ fork,
-      ((after.payloadTimelinessVote gloas)[blockRoot]?).isSome ∧
-        ((after.payloadDataAvailabilityVote gloas)[blockRoot]?).isSome := by
+    Fixes a after ∧ (.glamsterdam ≤ fork →
+      (after.payloadTimelinessVote[blockRoot]?).isSome ∧
+        (after.payloadDataAvailabilityVote[blockRoot]?).isSome) := by
   unfold recordBlockPtcVotes at recorded
   split at recorded
   · dsimp only at recorded
@@ -244,7 +244,7 @@ private theorem recordBlockPtcVotes_entries {checks : SignatureChecks}
       (kept.1.2.2 g).2.2 _ isSome_insert_self⟩⟩
     exact ⟨⟨fun _ h => h, fun _ h => h, fun g =>
       ⟨fun _ h => h, fun _ h => isSome_insert_of h, fun _ h => isSome_insert_of h⟩⟩, rfl,
-        fun _ => rfl⟩
+        rfl⟩
   · simp only [pure, Except.pure, Except.ok.injEq] at recorded
     subst recorded
     exact ⟨.refl _, fun g => absurd g ‹_›⟩
@@ -252,9 +252,9 @@ private theorem recordBlockPtcVotes_entries {checks : SignatureChecks}
 private theorem recordBlockTimeliness_entries {root : Root} {after : Store preset fork}
     (recorded : a.recordBlockTimeliness config root = .ok after) :
     Keeps a after ∧ (after.blockTimeliness[root]?).isSome ∧
-      (∀ gloas : .glamsterdam ≤ fork, ((after.ptcTimeliness gloas)[root]?).isSome) ∧
+      (.glamsterdam ≤ fork → (after.ptcTimeliness[root]?).isSome) ∧
       (∀ r, r ≠ root → after.blockTimeliness[r]? = a.blockTimeliness[r]?) ∧
-      ∀ g, after.payloads g = a.payloads g := by
+      after.payloads = a.payloads := by
   unfold recordBlockTimeliness at recorded
   simp only [bind_ok_iff, pure, Except.pure] at recorded
   obtain ⟨_, _, _, _, _, _, _, _, recorded⟩ := recorded
@@ -265,13 +265,13 @@ private theorem recordBlockTimeliness_entries {root : Root} {after : Store prese
       ⟨fun _ h => isSome_insert_of h, fun _ h => h, fun _ h => h⟩⟩,
       isSome_insert_self,
       fun g => isSome_insert_self, fun r ne => by simp [getElem?_insert_root, Ne.symm ne],
-      fun _ => rfl⟩
+      rfl⟩
   · cases recorded
     exact ⟨⟨fun _ h => h, fun _ h => isSome_insert_of h, fun g =>
       ⟨fun _ h => h, fun _ h => h, fun _ h => h⟩⟩,
       isSome_insert_self,
       fun g => absurd g ‹_›, fun r ne => by simp [getElem?_insert_root, Ne.symm ne],
-      fun _ => rfl⟩
+      rfl⟩
 
 private theorem updateProposerBoostRoot_keeps {head root : Root} {after : Store preset fork}
     (updated : a.updateProposerBoostRoot config head root = .ok after) : Fixes a after := by
@@ -282,7 +282,7 @@ private theorem updateProposerBoostRoot_keeps {head root : Root} {after : Store 
   simp only [bind_ok_iff, pure_bind] at updated
   obtain ⟨_, _, _, _, _, _, updated⟩ := updated
   split at updated <;> simp only [pure, Except.pure, Except.ok.injEq] at updated <;>
-    subst updated <;> exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+    subst updated <;> exact Fixes.of_fields rfl rfl rfl rfl rfl
 
 private theorem computePulledUpTip_entries {root : Root} {after : Store preset fork}
     (pulled : a.computePulledUpTip config root = .ok after) :
@@ -293,7 +293,7 @@ private theorem computePulledUpTip_entries {root : Root} {after : Store preset f
   have ins : ∀ (s : Store preset fork) (cp : Checkpoint),
       Fixes s { s with unrealizedJustifications := s.unrealizedJustifications.insert root cp } :=
     fun s cp => ⟨⟨fun _ h => isSome_insert_of h, fun _ h => h, fun _ => ⟨fun _ h => h,
-      fun _ h => h, fun _ h => h⟩⟩, rfl, fun _ => rfl⟩
+      fun _ h => h, fun _ h => h⟩⟩, rfl, rfl⟩
   split at pulled <;> simp only [pure, Except.pure, Except.ok.injEq] at pulled <;> subst pulled
   · exact ⟨(ins _ _).trans ((updateUnrealizedCheckpoints_keeps _ _).trans
       (updateCheckpoints_keeps _ _)), (updateCheckpoints_keeps _ _).1.1 _
@@ -306,11 +306,11 @@ private theorem addBlock_entries {checks : SignatureChecks} {sources : BlockSour
     (added : a.addBlock config checks sources signed blockRoot = .ok after) :
     Keeps a after ∧ (after.unrealizedJustifications[blockRoot]?).isSome ∧
       (after.blockTimeliness[blockRoot]?).isSome ∧
-      (∀ gloas : .glamsterdam ≤ fork, ((after.ptcTimeliness gloas)[blockRoot]?).isSome ∧
-        ((after.payloadTimelinessVote gloas)[blockRoot]?).isSome ∧
-        ((after.payloadDataAvailabilityVote gloas)[blockRoot]?).isSome) ∧
+      (.glamsterdam ≤ fork → (after.ptcTimeliness[blockRoot]?).isSome ∧
+        (after.payloadTimelinessVote[blockRoot]?).isSome ∧
+        (after.payloadDataAvailabilityVote[blockRoot]?).isSome) ∧
       (∀ r, r ≠ blockRoot → after.blockTimeliness[r]? = a.blockTimeliness[r]?) ∧
-      ∀ g, after.payloads g = a.payloads g := by
+      after.payloads = a.payloads := by
   unfold addBlock at added
   simp only [bind_ok_iff] at added
   obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
@@ -319,13 +319,13 @@ private theorem addBlock_entries {checks : SignatureChecks} {sources : BlockSour
   have k3 := updateProposerBoostRoot_keeps boost
   obtain ⟨k5, u5⟩ := computePulledUpTip_entries added
   have tail := k3.trans ((updateCheckpoints_keeps _ _).trans k5)
-  refine ⟨(Fixes.of_fields (by rfl) (by rfl) (fun _ => by rfl) (fun _ => by rfl)
-      (fun _ => by rfl)).1.trans (k1.1.trans (k2.trans tail.1)), u5, tail.1.2.1 _ t2,
-      fun g => ?_, fun r ne => ?_, fun g => ?_⟩
+  refine ⟨(Fixes.of_fields (by rfl) (by rfl) (by rfl) (by rfl)
+      (by rfl)).1.trans (k1.1.trans (k2.trans tail.1)), u5, tail.1.2.1 _ t2,
+      fun g => ?_, fun r ne => ?_, ?_⟩
   · exact ⟨(tail.1.2.2 g).1 _ (p2 g), ((k2.trans tail.1).2.2 g).2.1 _ (v1 g).1,
       ((k2.trans tail.1).2.2 g).2.2 _ (v1 g).2⟩
   · rw [tail.2.1, o2 r ne, k1.2.1]
-  · exact ((tail.2.2 g).trans (s2 g)).trans (k1.2.2 g)
+  · exact (tail.2.2.trans s2).trans k1.2.2
 
 /-- The block handler keeps the store, or gives the new block each of its entries. -/
 private theorem onBlock_entries {checks : SignatureChecks} {sources : BlockSources preset fork}
@@ -335,11 +335,11 @@ private theorem onBlock_entries {checks : SignatureChecks} {sources : BlockSourc
       after.blocks = a.blocks.insert blockRoot ⟨fork, signed.message⟩ ∧
       (after.unrealizedJustifications[blockRoot]?).isSome ∧
       (after.blockTimeliness[blockRoot]?).isSome ∧
-      (∀ gloas : .glamsterdam ≤ fork, ((after.ptcTimeliness gloas)[blockRoot]?).isSome ∧
-        ((after.payloadTimelinessVote gloas)[blockRoot]?).isSome ∧
-        ((after.payloadDataAvailabilityVote gloas)[blockRoot]?).isSome) ∧
+      (.glamsterdam ≤ fork → (after.ptcTimeliness[blockRoot]?).isSome ∧
+        (after.payloadTimelinessVote[blockRoot]?).isSome ∧
+        (after.payloadDataAvailabilityVote[blockRoot]?).isSome) ∧
       (∀ r, r ≠ blockRoot → after.blockTimeliness[r]? = a.blockTimeliness[r]?) ∧
-      ¬ a.blocks.contains blockRoot ∧ ∀ g, after.payloads g = a.payloads g := by
+      ¬ a.blocks.contains blockRoot ∧ after.payloads = a.payloads := by
   cases root : SszType.hashTreeRoot signed.message with
   | error e => simp [onBlock, root, bind, Except.bind, Except.mapError] at added
   | ok blockRoot =>
@@ -379,9 +379,9 @@ private abbrev Entries (anchorBlock : BeaconBlock preset fork) (store : Store pr
   (store.unrealizedJustifications[root]?).isSome ∧
     ((store.blockTimeliness[root]?).isSome ∨
       (fork < .glamsterdam ∧ SszType.hashTreeRoot anchorBlock = .ok root)) ∧
-    ∀ gloas : .glamsterdam ≤ fork, ((store.ptcTimeliness gloas)[root]?).isSome ∧
-      ((store.payloadTimelinessVote gloas)[root]?).isSome ∧
-      ((store.payloadDataAvailabilityVote gloas)[root]?).isSome
+    (.glamsterdam ≤ fork → (store.ptcTimeliness[root]?).isSome ∧
+      (store.payloadTimelinessVote[root]?).isSome ∧
+      (store.payloadDataAvailabilityVote[root]?).isSome)
 
 private theorem Entries.mono {anchorBlock : BeaconBlock preset fork} {b : Store preset fork}
     {root : Root} (kept : Keeps a b) (entries : Entries anchorBlock a root) :
@@ -419,8 +419,9 @@ private theorem Reachable.entries_aux {anchorState : BeaconState preset fork}
         simp only [g, ↓reduceIte]
         exact isSome_insert_self
       · exact .inr ⟨(Nat.lt_of_not_ge g : fork.ctorIdx < Fork.glamsterdam.ctorIdx), hashed⟩
-    · obtain ⟨ptc, -, timely, available⟩ := fields g
+    · obtain ⟨ptc, -, timely, available⟩ := fields
       rw [ptc, timely, available]
+      simp only [g, ↓reduceIte]
       exact ⟨isSome_insert_self, isSome_insert_self, isSome_insert_self⟩
   | tick _ ticked ih =>
     obtain ⟨-, -, blocks, -⟩ := onTick_frame ticked
@@ -498,18 +499,18 @@ private theorem Reachable.anchor_untimely {anchorState : BeaconState preset fork
 
 /-- A tick keeps the verified payloads. -/
 theorem onTick_payloads {timeMs : UInt64} {after : Store preset fork}
-    (ticked : store.onTick config timeMs = .ok after) (gloas : .glamsterdam ≤ fork) :
-    after.payloads gloas = store.payloads gloas :=
-  (onTick_keeps ticked).2.2 gloas
+    (ticked : store.onTick config timeMs = .ok after) :
+    after.payloads = store.payloads :=
+  (onTick_keeps ticked).2.2
 
 /-- A block keeps the verified payloads. -/
 theorem onBlock_payloads {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork} {after : Store preset fork}
-    (added : store.onBlock config checks sources signed = .ok after)
-    (gloas : .glamsterdam ≤ fork) : after.payloads gloas = store.payloads gloas := by
+    (added : store.onBlock config checks sources signed = .ok after) :
+    after.payloads = store.payloads := by
   rcases onBlock_entries added with same | ⟨-, -, -, -, -, -, -, -, kept⟩
   · rw [same]
-  · exact kept gloas
+  · exact kept
 
 /-- From PQ a block keeps the verdicts of the payload committee on each block that the store holds.
 
@@ -519,28 +520,28 @@ theorem onBlock_payloadVerdicts_of_pq {checks : SignatureChecks}
     {after : Store preset fork} {root : Root} (pq : .pq ≤ fork)
     (accepted : store.onBlock config checks sources signed = .ok after)
     (known : store.blocks.contains root) (gloas : .glamsterdam ≤ fork) (value : Bool) :
-    after.payloadTimeliness gloas root value = store.payloadTimeliness gloas root value ∧
-      after.payloadDataAvailability gloas root value =
-        store.payloadDataAvailability gloas root value := by
+    after.payloadTimeliness root value = store.payloadTimeliness root value ∧
+      after.payloadDataAvailability root value =
+        store.payloadDataAvailability root value := by
   obtain ⟨timeliness, availability⟩ := onBlock_votes_of_pq pq accepted known gloas
-  have verified : after.isPayloadVerified gloas root = store.isPayloadVerified gloas root := by
-    simp only [isPayloadVerified, onBlock_payloads accepted gloas]
+  have verified : after.isPayloadVerified root = store.isPayloadVerified root := by
+    simp only [isPayloadVerified, onBlock_payloads accepted]
   simp only [payloadTimeliness, payloadDataAvailability, ptcVotes, timeliness, availability,
     verified, and_self]
 
 /-- An attestation keeps the verified payloads. -/
 theorem onAttestation_payloads {checks : SignatureChecks} {attestation : Attestation preset fork}
     {source : AttestationSource fork} {after : Store preset fork}
-    (attested : store.onAttestation config checks attestation source = .ok after)
-    (gloas : .glamsterdam ≤ fork) : after.payloads gloas = store.payloads gloas :=
-  (onAttestation_keeps attested).2.2 gloas
+    (attested : store.onAttestation config checks attestation source = .ok after) :
+    after.payloads = store.payloads :=
+  (onAttestation_keeps attested).2.2
 
 /-- An attester slashing keeps the verified payloads. -/
 theorem onAttesterSlashing_payloads {checks : SignatureChecks}
     {slashing : AttesterSlashing preset fork} {after : Store preset fork}
-    (slashed : store.onAttesterSlashing config checks slashing = .ok after)
-    (gloas : .glamsterdam ≤ fork) : after.payloads gloas = store.payloads gloas :=
-  (onAttesterSlashing_keeps slashed).2.2 gloas
+    (slashed : store.onAttesterSlashing config checks slashing = .ok after) :
+    after.payloads = store.payloads :=
+  (onAttesterSlashing_keeps slashed).2.2
 
 /-- Recording the timeliness of a held block reads the clock of the store.
 
@@ -646,19 +647,19 @@ namespace Store
 
 When the block builds on that parent's full node, the parent's payload is verified. -/
 private abbrev ParentsVerifiedOrAnchor (anchorBlock : BeaconBlock preset fork)
-    (store : Store preset fork) (gloas : .glamsterdam ≤ fork) : Prop :=
+    (store : Store preset fork) : Prop :=
   ∀ (root : Root) (block : ForkedBeaconBlock preset), store.blocks[root]? = some block →
     block = ⟨fork, anchorBlock⟩ ∨ ∃ parent, store.blocks[block.parentRoot]? = some parent ∧
       (parentPayloadStatus fork block parent = .full →
-        store.isPayloadVerified gloas block.parentRoot = true)
+        store.isPayloadVerified block.parentRoot = true)
 
 /-- A step that keeps the blocks and every verified payload keeps the invariant. -/
-private theorem ParentsVerifiedOrAnchor.of_kept {gloas : .glamsterdam ≤ fork}
-    {store after : Store preset fork} (holds : ParentsVerifiedOrAnchor anchorBlock store gloas)
+private theorem ParentsVerifiedOrAnchor.of_kept
+    {store after : Store preset fork} (holds : ParentsVerifiedOrAnchor anchorBlock store)
     (blocks : after.blocks = store.blocks)
-    (kept : ∀ root, store.isPayloadVerified gloas root = true →
-      after.isPayloadVerified gloas root = true) :
-    ParentsVerifiedOrAnchor anchorBlock after gloas := by
+    (kept : ∀ root, store.isPayloadVerified root = true →
+      after.isPayloadVerified root = true) :
+    ParentsVerifiedOrAnchor anchorBlock after := by
   intro root block found
   rw [blocks] at found
   rcases holds root block found with same | ⟨parent, parentFound, verified⟩
@@ -666,15 +667,15 @@ private theorem ParentsVerifiedOrAnchor.of_kept {gloas : .glamsterdam ≤ fork}
   · exact .inr ⟨parent, blocks ▸ parentFound, fun full => kept _ (verified full)⟩
 
 /-- A block at a new root whose parent payload passed its check keeps the invariant. -/
-private theorem ParentsVerifiedOrAnchor.insert {gloas : .glamsterdam ≤ fork}
+private theorem ParentsVerifiedOrAnchor.insert (gloas : .glamsterdam ≤ fork)
     {store after : Store preset fork} {root : Root} {block : BeaconBlock preset fork}
-    (holds : ParentsVerifiedOrAnchor anchorBlock store gloas)
+    (holds : ParentsVerifiedOrAnchor anchorBlock store)
     (fresh : store.blocks[root]? = none)
     (blocks : after.blocks = store.blocks.insert root ⟨fork, block⟩)
-    (payloads : after.payloads gloas = store.payloads gloas)
+    (payloads : after.payloads = store.payloads)
     (checked : store.validateParentPayload block = .ok ()) :
-    ParentsVerifiedOrAnchor anchorBlock after gloas := by
-  have sameVerified : ∀ r, after.isPayloadVerified gloas r = store.isPayloadVerified gloas r :=
+    ParentsVerifiedOrAnchor anchorBlock after := by
+  have sameVerified : ∀ r, after.isPayloadVerified r = store.isPayloadVerified r :=
     fun r => by simp only [isPayloadVerified, payloads]
   -- A held parent is not at the new root, so the insertion keeps it.
   have keepsParent : ∀ {r : Root} {p : ForkedBeaconBlock preset}, store.blocks[r]? = some p →
@@ -704,8 +705,8 @@ The store must hold no block at the anchor's parent root. -/
 theorem Store.Reachable.fullParentsVerified
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (absent : store.blocks[anchorBlock.parentRoot]? = none)
-    (gloas : .glamsterdam ≤ fork) : store.FullParentsVerified gloas := by
-  have holds : Store.ParentsVerifiedOrAnchor anchorBlock store gloas := by
+    (gloas : .glamsterdam ≤ fork) : store.FullParentsVerified := by
+  have holds : Store.ParentsVerifiedOrAnchor anchorBlock store := by
     clear absent
     induction reachable with
     | anchor made =>
@@ -717,19 +718,19 @@ theorem Store.Reachable.fullParentsVerified
       · simp at found
     | tick _ ticked ih =>
       exact ih.of_kept (onTick_frame ticked).2.2.1
-        fun r v => by simpa [isPayloadVerified, onTick_payloads ticked gloas] using v
+        fun r v => by simpa [isPayloadVerified, onTick_payloads ticked] using v
     | block _ added ih =>
       rcases onBlock_same_or_insert added with same | ⟨blockRoot, root, fresh, blocks, -⟩
       · exact same ▸ ih
-      · exact ih.insert fresh blocks (onBlock_payloads added gloas)
+      · exact ih.insert (gloas := gloas) fresh blocks (onBlock_payloads added)
           (onBlock_validateParentPayload root
             (by simp [Std.TreeMap.contains_eq_isSome_getElem?, fresh]) added)
     | attestation _ attested ih =>
       exact ih.of_kept (onAttestation_frame attested).2.1
-        fun r v => by simpa [isPayloadVerified, onAttestation_payloads attested gloas] using v
+        fun r v => by simpa [isPayloadVerified, onAttestation_payloads attested] using v
     | attesterSlashing _ slashed ih =>
       exact ih.of_kept (onAttesterSlashing_frame slashed).2.1
-        fun r v => by simpa [isPayloadVerified, onAttesterSlashing_payloads slashed gloas] using v
+        fun r v => by simpa [isPayloadVerified, onAttesterSlashing_payloads slashed] using v
     | payloadAttestation _ voted ih =>
       obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
       exact ih
@@ -746,20 +747,20 @@ theorem Store.Reachable.fullParentsVerified
     subst parentFound'
     exact verified full
 
-/-- From Gloas, each verified payload of a reachable store is a payload of the store's fork. -/
+/-- Each verified payload of a reachable store is a payload of the store's fork. -/
 theorem Store.Reachable.payload_of_fork
     (reachable : Store.Reachable config anchorState anchorBlock store)
-    (gloas : .glamsterdam ≤ fork) {root : Root} {envelope : ForkedExecutionPayloadEnvelope preset}
-    (found : (store.payloads gloas)[root]? = some envelope) :
+    {root : Root} {envelope : ForkedExecutionPayloadEnvelope preset}
+    (found : store.payloads[root]? = some envelope) :
     ∃ value : ExecutionPayloadEnvelope preset fork, envelope = ⟨fork, value⟩ := by
   induction reachable generalizing root envelope with
   | anchor made =>
     obtain ⟨_, -, -, -, fields⟩ := getForkchoiceStore_fields made
-    simp [(fields gloas).2.1] at found
-  | tick _ ticked ih => exact ih (onTick_payloads ticked gloas ▸ found)
-  | block _ added ih => exact ih (onBlock_payloads added gloas ▸ found)
-  | attestation _ attested ih => exact ih (onAttestation_payloads attested gloas ▸ found)
-  | attesterSlashing _ slashed ih => exact ih (onAttesterSlashing_payloads slashed gloas ▸ found)
+    simp [fields.2.1] at found
+  | tick _ ticked ih => exact ih (onTick_payloads ticked ▸ found)
+  | block _ added ih => exact ih (onBlock_payloads added ▸ found)
+  | attestation _ attested ih => exact ih (onAttestation_payloads attested ▸ found)
+  | attesterSlashing _ slashed ih => exact ih (onAttesterSlashing_payloads slashed ▸ found)
   | payloadAttestation _ voted ih =>
     obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
     exact ih found
@@ -806,14 +807,14 @@ theorem Store.Reachable.blockTimeliness_anchor
 theorem Store.Reachable.ptcTimeliness_isSome
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
     (known : store.blocks.contains root) (gloas : .glamsterdam ≤ fork) :
-    ((store.ptcTimeliness gloas)[root]?).isSome :=
+    (store.ptcTimeliness[root]?).isSome :=
   ((reachable.entries_aux known).2.2 gloas).1
 
-/-- Each vote of the store has one entry per position of the committee at the fork of the store. -/
+/-- From Gloas, each vote of the store has one entry per position of the committee. -/
 def Store.VotesSized (store : Store preset fork) : Prop :=
-  ∀ (gloas : .glamsterdam ≤ fork) (root : Root) (votes : Array (Option Bool)),
-    ((store.payloadTimelinessVote gloas)[root]? = some votes ∨
-      (store.payloadDataAvailabilityVote gloas)[root]? = some votes) →
+  .glamsterdam ≤ fork → ∀ (root : Root) (votes : Array (Option Bool)),
+    (store.payloadTimelinessVote[root]? = some votes ∨
+      store.payloadDataAvailabilityVote[root]? = some votes) →
       votes.size = (ptcSize preset fork).toNat
 
 namespace Store
@@ -825,14 +826,14 @@ private theorem VotesSized.of_sameVotes {a b : Store preset fork} (same : SameVo
   exact sized g root votes found
 
 /-- Inserting a sized vote of each kind at a root keeps the votes sized. -/
-private theorem VotesSized.insert {a : Store preset fork} {gloas : .glamsterdam ≤ fork}
+private theorem VotesSized.insert {a : Store preset fork}
     {root : Root} {timeliness availability : Array (Option Bool)} (sized : a.VotesSized)
     (timelySize : timeliness.size = (ptcSize preset fork).toNat)
     (availableSize : availability.size = (ptcSize preset fork).toNat) :
-    VotesSized { a with
-      payloadTimelinessVote := fun _ => (a.payloadTimelinessVote gloas).insert root timeliness
-      payloadDataAvailabilityVote := fun _ =>
-        (a.payloadDataAvailabilityVote gloas).insert root availability } := by
+    VotesSized ({ a with
+      payloadTimelinessVote := a.payloadTimelinessVote.insert root timeliness
+      payloadDataAvailabilityVote := a.payloadDataAvailabilityVote.insert root availability } :
+        Store preset fork) := by
   intro g r votes found
   simp only [getElem?_insert_root] at found
   rcases found with found | found <;> split at found
@@ -888,17 +889,18 @@ private theorem onAttesterSlashing_sameVotes {a after : Store preset fork}
   exact fun _ => ⟨rfl, rfl⟩
 
 private theorem recordPtcVotes_votesSized {a after : Store preset fork}
-    {gloas : .glamsterdam ≤ fork} {data : PayloadAttestationData}
+    {data : PayloadAttestationData}
     {positions : List (Fin (ptcSize preset fork).toNat)}
-    (recorded : a.recordPtcVotes gloas data positions = .ok after) (sized : a.VotesSized) :
+    (recorded : a.recordPtcVotes data positions = .ok after) (sized : a.VotesSized) :
     after.VotesSized := by
   obtain ⟨timeliness, availability, _, _, timelyFound, availableFound, timelySet, availableSet,
     rfl⟩ := recordPtcVotes_ok recorded
-  refine sized.insert ?_ ?_
+  intro g
+  refine sized.insert ?_ ?_ g
   · rw [(setPtcVotes_ok timelySet).1]
-    exact sized gloas _ _ (.inl timelyFound)
+    exact sized g _ _ (.inl timelyFound)
   · rw [(setPtcVotes_ok availableSet).1]
-    exact sized gloas _ _ (.inr availableFound)
+    exact sized g _ _ (.inr availableFound)
 
 private theorem onPayloadAttestationMessage_votesSized {a after : Store preset fork}
     {checks : SignatureChecks} {gloas : .glamsterdam ≤ fork}
@@ -983,9 +985,9 @@ theorem Store.Reachable.votesSized
   | anchor made =>
     obtain ⟨_, -, -, -, fields⟩ := getForkchoiceStore_fields made
     intro g root votes found
-    obtain ⟨-, -, timely, available⟩ := fields g
+    obtain ⟨-, -, timely, available⟩ := fields
     rw [timely, available] at found
-    simp only [getElem?_insert_root, Std.TreeMap.getElem?_emptyc] at found
+    simp only [g, ↓reduceIte, getElem?_insert_root, Std.TreeMap.getElem?_emptyc] at found
     rcases found with found | found <;> split at found <;> cases found <;>
       exact Array.size_replicate
   | tick _ ticked ih => exact Store.onTick_votesSized ticked ih
@@ -1002,9 +1004,9 @@ theorem Store.Reachable.votesSized
 
 So no position of the committee is past the votes of the block. -/
 theorem Store.recordPtcVotes_error_of_votesSized {store : Store preset fork}
-    {gloas : .glamsterdam ≤ fork} {data : PayloadAttestationData}
+    (gloas : .glamsterdam ≤ fork) {data : PayloadAttestationData}
     {positions : List (Fin (ptcSize preset fork).toNat)} {error : ForkChoiceError}
-    (sized : store.VotesSized) (failed : store.recordPtcVotes gloas data positions = .error error) :
+    (sized : store.VotesSized) (failed : store.recordPtcVotes data positions = .error error) :
     error = .unknownPayloadVotes data.beaconBlockRoot := by
   -- Each position of the committee is within votes with one entry per position.
   have inside : ∀ votes : Array (Option Bool), votes.size = (ptcSize preset fork).toNat →
@@ -1014,12 +1016,12 @@ theorem Store.recordPtcVotes_error_of_votesSized {store : Store preset fork}
     rw [size]
     exact index.isLt
   unfold recordPtcVotes ptcVotes at failed
-  cases timely : (store.payloadTimelinessVote gloas)[data.beaconBlockRoot]? with
+  cases timely : store.payloadTimelinessVote[data.beaconBlockRoot]? with
   | none =>
     simp [timely, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at failed
     exact failed.symm
   | some timeliness =>
-    cases available : (store.payloadDataAvailabilityVote gloas)[data.beaconBlockRoot]? with
+    cases available : store.payloadDataAvailabilityVote[data.beaconBlockRoot]? with
     | none =>
       simp [timely, available, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
         pure, Except.pure] at failed
@@ -1060,7 +1062,8 @@ theorem Store.Reachable.onPayloadAttestationMessage_ne_ptcPositionOutOfRange
       | exact fun _ checked r p same =>
           Store.validatePtcMessage_ne_ptcPositionOutOfRange r p (same ▸ checked)
       | exact fun _ recorded => by
-          rw [Store.recordPtcVotes_error_of_votesSized reachable.votesSized recorded]
+          rw [Store.recordPtcVotes_error_of_votesSized (gloas := gloas) reachable.votesSized
+            recorded]
           simp
       | refine .bind ?_ fun _ _ => ?_
       | split
@@ -1071,7 +1074,7 @@ theorem Store.Reachable.onPayloadAttestationMessage_ne_ptcPositionOutOfRange
 theorem Store.Reachable.payloadTimelinessVote_isSome
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
     (known : store.blocks.contains root) (gloas : .glamsterdam ≤ fork) :
-    ((store.payloadTimelinessVote gloas)[root]?).isSome :=
+    (store.payloadTimelinessVote[root]?).isSome :=
   ((reachable.entries_aux known).2.2 gloas).2.1
 
 /-- From Gloas, in a reachable store, each known block has its availability votes of the committee.
@@ -1079,7 +1082,7 @@ theorem Store.Reachable.payloadTimelinessVote_isSome
 theorem Store.Reachable.payloadDataAvailabilityVote_isSome
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
     (known : store.blocks.contains root) (gloas : .glamsterdam ≤ fork) :
-    ((store.payloadDataAvailabilityVote gloas)[root]?).isSome :=
+    (store.payloadDataAvailabilityVote[root]?).isSome :=
   ((reachable.entries_aux known).2.2 gloas).2.2
 
 /-- In a reachable store, each known block has an unrealized justified checkpoint. -/

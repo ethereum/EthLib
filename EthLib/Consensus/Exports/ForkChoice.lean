@@ -71,9 +71,9 @@ def storeRead {preset : Preset} {fork : Fork} (config : Config) (store : Store p
   let votes ← match read.root with
     | none => pure (none, none)
     | some root =>
-      if gloas : .glamsterdam ≤ fork then
-        let timeliness ← Store.ptcVotes (store.payloadTimelinessVote gloas) root
-        let availability ← Store.ptcVotes (store.payloadDataAvailabilityVote gloas) root
+      if .glamsterdam ≤ fork then
+        let timeliness ← Store.ptcVotes store.payloadTimelinessVote root
+        let availability ← Store.ptcVotes store.payloadDataAvailabilityVote root
         pure (some timeliness.toList, some availability.toList)
       else throw (.forkNotYetSpecified fork)
   return {

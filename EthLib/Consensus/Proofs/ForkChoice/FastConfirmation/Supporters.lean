@@ -263,13 +263,13 @@ theorem isAncestor_getHead_of_duty_support
           bind, Except.bind, pure, Except.pure, Except.mapError]
     have counted := stake_le_weight_of_gloas lower gloas indexable known (nodes := nodes)
       (fun v => v ∈ J ∧ duty v) fun v active ⟨honest, dutied⟩ => supported v active honest dutied
-    have boosts := boostScoreOfGloas_le_boostScore (store := store) (config := config) gloas
+    have boosts := boostScoreOfGloas_le_boostScore (store := store) (config := config)
     have notEmpty : ¬ (.glamsterdam ≤ fork ∧ nodes.isEmpty = true) :=
       fun ⟨_, empty⟩ => List.ne_nil_of_mem viable (List.isEmpty_iff.mp empty)
     have headFrom := headOk
     simp only [getHead, tree, notEmpty, ↓reduceIte, bind, Except.bind] at headFrom
     have majority' : Models.stake (balanceAt state) (voters state) +
-        store.boostScoreOfGloas config gloas <
+        store.boostScoreOfGloas config <
       2 * Models.ForkChoice.weight (voters state) (balanceAt state) (nodeView lower nodes)
         (⟨root, .pending⟩ : ForkChoiceNode).toModel := by
       rw [total]
@@ -278,7 +278,7 @@ theorem isAncestor_getHead_of_duty_support
       (start := ⟨store.justifiedCheckpoint.root, .pending⟩) lower gloas tree stateOk viable
       (.refl _) (closed _ viable).1 (fun n nIn _ above => noDecision n nIn above)
       (fun _ _ _ _ _ _ _ cChild dChild toward other =>
-        (siblingBound_of_majority lower gloas majority' cChild dChild toward other).imp_left
+        (siblingBound_of_majority lower majority' cChild dChild toward other).imp_left
           fun beats _ => beats)
       headFrom
   have before : fork < .glamsterdam := Nat.lt_of_not_le gloas

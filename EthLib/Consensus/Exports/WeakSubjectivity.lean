@@ -63,10 +63,10 @@ def storeAtTime (preset : Preset) (fork : Fork) (genesisTimeMs timeMs : UInt64) 
   { timeMs, genesisTimeMs, justifiedCheckpoint := zero, finalizedCheckpoint := zero,
     unrealizedJustifiedCheckpoint := zero, unrealizedFinalizedCheckpoint := zero,
     proposerBoostRoot := Vector.replicate 32 0, equivocatingIndices := [], blocks := {},
-    blockStates := {}, blockTimeliness := {}, ptcTimeliness := fun _ => {},
+    blockStates := {}, blockTimeliness := {}, ptcTimeliness := {},
     checkpointStates := {}, latestMessages := {}, unrealizedJustifications := {},
-    payloads := fun _ => {}, payloadTimelinessVote := fun _ => {},
-    payloadDataAvailabilityVote := fun _ => {} }
+    payloads := {}, payloadTimelinessVote := {},
+    payloadDataAvailabilityVote := {} }
 
 /-- Whether a checkpoint is within the weak subjectivity period of its state, at a time. -/
 def isWithinWeakSubjectivityPeriodOf

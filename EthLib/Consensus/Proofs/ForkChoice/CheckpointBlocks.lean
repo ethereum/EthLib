@@ -1272,7 +1272,7 @@ private theorem resetAge_block {sources : BlockSources preset fork} {s t : Store
         (getCurrentEpoch anchorState).toNat ∨ endState.finalizedCheckpoint.epoch.toNat + 1 ≤
           (computeEpochAtSlot preset current).toNat := by
       omega
-    have unrealizedAge := resetAge_update_unrealized
+    have unrealizedAge := resetAge_update_unrealized (fork := fork)
       (s := { (boosted.updateCheckpoints state.currentJustifiedCheckpoint state.finalizedCheckpoint)
         with unrealizedJustifications :=
           ((boosted.updateCheckpoints state.currentJustifiedCheckpoint state.finalizedCheckpoint

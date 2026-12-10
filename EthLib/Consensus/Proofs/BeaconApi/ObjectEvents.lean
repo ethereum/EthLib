@@ -188,7 +188,7 @@ theorem eventsOfEnvelopeImport_ok {gloas : .glamsterdam ≤ fork}
       .ok (after, events)) :
     store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after ∧
       events = (envelopeEvent? store optimistic gloas signed.message).toList ∧
-      after.isPayloadVerified gloas signed.message.beaconBlockRoot = true := by
+      after.isPayloadVerified signed.message.beaconBlockRoot = true := by
   unfold eventsOfEnvelopeImport at imported
   rcases handled : store.onExecutionPayloadEnvelope config checks sources gloas signed with
     error | stored
@@ -213,11 +213,11 @@ The event names the payload of the envelope and the optimistic flag of its block
 theorem envelopeEvent?_eq_some {gloas : .glamsterdam ≤ fork}
     {envelope : ExecutionPayloadEnvelope preset fork} {event : ObjectEvent preset fork} :
     envelopeEvent? store optimistic gloas envelope = some event ↔
-      (store.payloads gloas).contains envelope.beaconBlockRoot = false ∧
+      store.payloads.contains envelope.beaconBlockRoot = false ∧
         event = .executionPayload gloas (payloadEvent gloas envelope)
           (optimistic envelope.beaconBlockRoot) := by
   unfold envelopeEvent?
-  cases h : (store.payloads gloas).contains envelope.beaconBlockRoot
+  cases h : store.payloads.contains envelope.beaconBlockRoot
   · simp only [h, Bool.false_eq_true, ↓reduceIte, Option.some.injEq, true_and]
     exact ⟨Eq.symm, Eq.symm⟩
   · simp [h]
