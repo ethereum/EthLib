@@ -1108,14 +1108,9 @@ private theorem stepKeeps_queuePreActivation {electra : .pectra ≤ fork} {index
 private theorem stepKeeps_queueCompoundingExcess {electra : .pectra ≤ fork} {index : Nat}
     (computed : queueCompoundingExcess state electra index = .ok after) :
     StepKeeps state after := by
-  unfold queueCompoundingExcess at computed
-  split at computed
-  · split at computed
-    · exact (blockKeeps_queueExcessActiveBalance (liftAccessor_ok.mp computed)).1
-    · cases computed
-      exact StepKeeps.refl _
-  · cases computed
-    exact StepKeeps.refl _
+  rcases queueCompoundingExcess_cases computed with rfl | ⟨_, -, -, queueOk⟩
+  · exact StepKeeps.refl _
+  · exact (blockKeeps_queueExcessActiveBalance queueOk).1
 
 /-- The upgrade to Electra keeps activity up to the current epoch plus `MAX_SEED_LOOKAHEAD`. -/
 private theorem activeKept_upgradeToElectra {pre : BeaconState preset .dencun}

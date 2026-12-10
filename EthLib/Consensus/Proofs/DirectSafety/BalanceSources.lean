@@ -716,14 +716,9 @@ theorem electra_upgrade_debit (s : BeaconState preset .dencun) (t : BeaconState 
     omega
   have compound (s t : BeaconState preset .pectra) (i : Nat)
       (ok : queueCompoundingExcess s (by decide) i = .ok t) : bound s t := by
-    unfold queueCompoundingExcess at ok
-    split at ok
-    · split at ok
-      · exact excess s t _ (liftAccessor_ok.mp ok)
-      · cases ok
-        simp [bound, balanceCredits, balanceDebits]
-    · cases ok
-      simp [bound, balanceCredits, balanceDebits]
+    rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
+    · simp [bound, balanceCredits, balanceDebits]
+    · exact excess s t _ queueOk
   have fold {α : Type} (f : BeaconState preset .pectra → α →
       Except TransitionError (BeaconState preset .pectra))
       (step : ∀ s t a, f s a = .ok t → bound s t)

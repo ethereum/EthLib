@@ -386,21 +386,34 @@ theorem electraKept_queuePreActivation {fork : Fork} {state after : BeaconState 
   obtain ⟨_, rfl⟩ := setValidatorAt_ok set₂
   exact ⟨sizes₁.trans (sizes₂.trans ⟨rfl, rfl⟩), rfl, rfl, flags⟩
 
+/-- A successful queueing of a compounding excess keeps the state, or queues the excess.
+
+It queues it when the index names a validator with compounding credentials. -/
+theorem queueCompoundingExcess_cases {fork : Fork} {state after : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : Nat}
+    (computed : queueCompoundingExcess state electra index = .ok after) :
+    after = state ∨ ∃ validator, state.validators.data[index]? = some validator ∧
+      hasCompoundingWithdrawalCredential validator = true ∧
+      queueExcessActiveBalance state electra index.toUInt64 = .ok after := by
+  unfold queueCompoundingExcess at computed
+  split at computed
+  · rename_i validator found
+    split at computed
+    · exact .inr ⟨validator, found, by assumption, liftAccessor_ok.mp computed⟩
+    · cases computed
+      exact .inl rfl
+  · cases computed
+    exact .inl rfl
+
 theorem electraKept_queueCompoundingExcess {fork : Fork} {state after : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : Nat}
     (computed : queueCompoundingExcess state electra index = .ok after) :
     ElectraKept state after := by
-  unfold queueCompoundingExcess at computed
-  split at computed
-  · split at computed
-    · have queued := liftAccessor_ok.mp computed
-      refine ⟨sameSizes_queueExcessActiveBalance queued, ?_⟩
-      obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queued
-      exact ⟨rfl, rfl, fun _ => rfl⟩
-    · cases computed
-      exact ⟨SameSizes.refl _, rfl, rfl, fun _ => rfl⟩
-  · cases computed
-    exact ⟨SameSizes.refl _, rfl, rfl, fun _ => rfl⟩
+  rcases queueCompoundingExcess_cases computed with rfl | ⟨_, -, -, queued⟩
+  · exact ⟨SameSizes.refl _, rfl, rfl, fun _ => rfl⟩
+  · refine ⟨sameSizes_queueExcessActiveBalance queued, ?_⟩
+    obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queued
+    exact ⟨rfl, rfl, fun _ => rfl⟩
 
 /-- Queueing a validator that is not yet active keeps its key and its flag.
 

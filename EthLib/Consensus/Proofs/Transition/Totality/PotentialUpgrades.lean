@@ -246,63 +246,56 @@ private theorem queueCompoundingExcess_step {state after : BeaconState preset .p
     supplyPotential after epoch + slashedExcess after ≤
         supplyPotential state epoch + slashedExcess state ∧
       after.validators = state.validators := by
-  unfold queueCompoundingExcess at computed
-  split at computed
-  · rename_i validator read
-    split at computed
-    · rename_i compounding
-      obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps (liftAccessor_ok.mp computed)
-      have inside := (Array.getElem?_eq_some_iff.mp read).1
-      -- The registry is within its limit, so the index names the position.
-      have small : index.toUInt64.toNat = index :=
-        toNat_toUInt64_of_lt (BeaconState.registryWithinLimit_of_lt (by decide) state) inside
-      by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
-      · obtain ⟨insideBalance, lowered⟩ := setBalance_ok (run.loweredOk above)
-        have readBalance := getBalance_eq_ok_iff.mp run.balanceOk
-        have result : run.result = { state.putBalance _ insideBalance preset.MIN_ACTIVATION_BALANCE
-            with pendingDeposits := fun _ => run.pending } := by
-          simp only [QueueExcessActiveBalanceRun.result, above, ↓reduceIte, lowered]
-        rw [result]
-        refine ⟨?_, rfl⟩
-        have below := UInt64.lt_iff_toNat_lt.mp above
-        -- The excess above the least balance to activate waits as a pending deposit.
-        have pendingSum : pendingDepositSum { state.putBalance _ insideBalance
-              preset.MIN_ACTIVATION_BALANCE with pendingDeposits := fun _ => run.pending } =
-            pendingDepositSum state +
-              (run.balance.toNat - preset.MIN_ACTIVATION_BALANCE.toNat) := by
-          rw [pendingDepositSum_of_electra (by decide), pendingDepositSum_of_electra (by decide)]
-          simp only [appendWithinLimit_data (run.pendingOk above), Array.toList_push,
-            pendingAmount, List.map_append, List.sum_append, List.map_cons, List.map_nil,
-            List.sum_cons, List.sum_nil, Nat.add_zero]
-          rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt above)]
-        rw [supplyPotential_add_slashedExcess, supplyPotential_add_slashedExcess, pendingSum]
-        have terms := upgradeTerms_add_le (state := state) (epoch := epoch) (index := index)
-          (after := { state.putBalance _ insideBalance preset.MIN_ACTIVATION_BALANCE
-            with pendingDeposits := fun _ => run.pending })
-          (amount := run.balance.toNat - preset.MIN_ACTIVATION_BALANCE.toNat) rfl inside
-          (fun j other => by
-            refine ⟨rfl, ?_⟩
-            simp only [BeaconState.putBalance, Array.getElem?_set, small]
-            rw [ite_eq_right (Ne.symm other)])
-          (by
-            unfold upgradeTermAt
-            simp only [BeaconState.putBalance, Array.getElem?_set, small, ite_true, read]
-            rw [small] at readBalance insideBalance
-            simp only [readBalance, Option.map_some, Option.getD_some]
-            exact upgradeTerm_compounding validator _ epoch compounding
-              (capped validator (Array.mem_of_getElem? read)) below)
-        have : slashedBalanceSum { state.putBalance _ insideBalance
+  rcases queueCompoundingExcess_cases computed with rfl | ⟨validator, read, compounding, queueOk⟩
+  · exact ⟨le_rfl, rfl⟩
+  · obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps queueOk
+    have inside := (Array.getElem?_eq_some_iff.mp read).1
+    -- The registry is within its limit, so the index names the position.
+    have small : index.toUInt64.toNat = index :=
+      toNat_toUInt64_of_lt (BeaconState.registryWithinLimit_of_lt (by decide) state) inside
+    by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+    · obtain ⟨insideBalance, lowered⟩ := setBalance_ok (run.loweredOk above)
+      have readBalance := getBalance_eq_ok_iff.mp run.balanceOk
+      have result : run.result = { state.putBalance _ insideBalance preset.MIN_ACTIVATION_BALANCE
+          with pendingDeposits := fun _ => run.pending } := by
+        simp only [QueueExcessActiveBalanceRun.result, above, ↓reduceIte, lowered]
+      rw [result]
+      refine ⟨?_, rfl⟩
+      have below := UInt64.lt_iff_toNat_lt.mp above
+      -- The excess above the least balance to activate waits as a pending deposit.
+      have pendingSum : pendingDepositSum { state.putBalance _ insideBalance
             preset.MIN_ACTIVATION_BALANCE with pendingDeposits := fun _ => run.pending } =
-            slashedBalanceSum state := rfl
-        omega
-      · have result : run.result = state := by
-          simp only [QueueExcessActiveBalanceRun.result, above, ↓reduceIte]
-        rw [result]
-        exact ⟨le_rfl, rfl⟩
-    · cases computed
+          pendingDepositSum state +
+            (run.balance.toNat - preset.MIN_ACTIVATION_BALANCE.toNat) := by
+        rw [pendingDepositSum_of_electra (by decide), pendingDepositSum_of_electra (by decide)]
+        simp only [appendWithinLimit_data (run.pendingOk above), Array.toList_push,
+          pendingAmount, List.map_append, List.sum_append, List.map_cons, List.map_nil,
+          List.sum_cons, List.sum_nil, Nat.add_zero]
+        rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt above)]
+      rw [supplyPotential_add_slashedExcess, supplyPotential_add_slashedExcess, pendingSum]
+      have terms := upgradeTerms_add_le (state := state) (epoch := epoch) (index := index)
+        (after := { state.putBalance _ insideBalance preset.MIN_ACTIVATION_BALANCE
+          with pendingDeposits := fun _ => run.pending })
+        (amount := run.balance.toNat - preset.MIN_ACTIVATION_BALANCE.toNat) rfl inside
+        (fun j other => by
+          refine ⟨rfl, ?_⟩
+          simp only [BeaconState.putBalance, Array.getElem?_set, small]
+          rw [ite_eq_right (Ne.symm other)])
+        (by
+          unfold upgradeTermAt
+          simp only [BeaconState.putBalance, Array.getElem?_set, small, ite_true, read]
+          rw [small] at readBalance insideBalance
+          simp only [readBalance, Option.map_some, Option.getD_some]
+          exact upgradeTerm_compounding validator _ epoch compounding
+            (capped validator (Array.mem_of_getElem? read)) below)
+      have : slashedBalanceSum { state.putBalance _ insideBalance
+          preset.MIN_ACTIVATION_BALANCE with pendingDeposits := fun _ => run.pending } =
+          slashedBalanceSum state := rfl
+      omega
+    · have result : run.result = state := by
+        simp only [QueueExcessActiveBalanceRun.result, above, ↓reduceIte]
+      rw [result]
       exact ⟨le_rfl, rfl⟩
-  · cases computed
-    exact ⟨le_rfl, rfl⟩
 
 /-- Queueing the validators not yet active never raises the potential plus the slashed queue.
 
