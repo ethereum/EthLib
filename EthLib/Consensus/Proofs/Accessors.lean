@@ -694,8 +694,7 @@ theorem active_current_or_before_of_active_previous (state : BeaconState preset 
       isActiveValidator v (getCurrentEpoch state - 1) = true := by
   have previous := getPreviousEpoch_toNat state
   by_cases zero : (getCurrentEpoch state).toNat = 0
-  · have same : getPreviousEpoch state = getCurrentEpoch state := UInt64.toNat_inj.mp (by omega)
-    exact Or.inl (same ▸ active)
+  · exact Or.inl (getPreviousEpoch_eq_of_genesis zero ▸ active)
   · have one : (1 : UInt64) ≤ getCurrentEpoch state :=
       UInt64.le_iff_toNat_le.mpr (by simp; omega)
     have same : getPreviousEpoch state = getCurrentEpoch state - 1 := UInt64.toNat_inj.mp (by

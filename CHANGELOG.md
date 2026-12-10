@@ -15,6 +15,7 @@ Not yet released.
   `exitTerm_le` (new, same file) bounds the stake that leaves the active set at any epoch by the departure queues, and `churnTerm_le` now follows from it.
   `stake_sdiff_activeSetAt_le_of_run` and `slack_le_of_mem_justifyingBalances` (new, `Transition/FfgSlackChurn.lean`) bound the slack of a checkpoint along a chain, under each of its weights, by those queues.
   `exists_exitEpoch_eq_of_mem_sdiff_active_next` (new, `Transition/FfgJustification.lean`) gives the exit of a validator active in one epoch and not the next, and the lemma for the previous and the current epoch follows from it.
+  `getPreviousEpoch_eq_of_genesis` (new, `Consensus/Proofs/Accessors.lean`) gives the previous epoch as the current one at epoch zero.
   `le_activityFixedEpoch` moves from `ForkChoice/CommitteeAgreement.lean` to `Transition/Committees.lean`, with the same name.
 
 - In Lean, `Run.syncCommittee_aggregate` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) shows that in every state `x` of a run from genesis with `altair : .altair ≤ x.fork`, the aggregate key of the current and of the next sync committee is the aggregate of its keys (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
