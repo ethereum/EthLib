@@ -486,7 +486,6 @@ public import EthLib.Consensus.Proofs.Transition.Totality.Upgrades
 public import EthLib.Consensus.Proofs.Transition.Totality.UpgradePq
 public import EthLib.Consensus.Proofs.Transition.Upgrade
 public import EthLib.Consensus.Proofs.Transition.UpgradeHysteresis
-public import EthLib.Consensus.Proofs.Transition.PqPtcVotes
 public import EthLib.Consensus.Proofs.Transition.UpgradePq
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.BuilderPayments
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.Builders
