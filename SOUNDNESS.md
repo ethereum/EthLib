@@ -7084,13 +7084,9 @@ The rise is zero for a key whose effective balance does not grow after its exit 
 The first is the validator's balance at `w` above its charge.
 The second is the sum of the increases of its balance from one state of the run to the next (`pathCredits`), before or after the charge.
 Those increases come from every source that credits a balance: epoch rewards, sync committee rewards, proposer and whistleblower rewards, deposits that create or top up the validator (those of a block before Electra, and from Electra the pending deposits, including the excess balance that a switch to compounding credentials or the upgrade to Electra queues back), and pending consolidations whose balance moves into it.
-Each of those steps credits through `increaseBalance`: `applyDeltas`, `applySyncReward`, `processAttestationAltair`, `slashValidator`, `applyPendingDeposit` and `passPendingConsolidations`.
-A deposit that creates the validator instead registers it with its balance, through `addValidatorToRegistry`.
 The bound needs no premise, and holds at every fork.
 `Run.departureRise_le` (same file) adds, when `w` is reached from genesis and the preset orders its caps, the cap of the validator at `x` less the charge, and takes the lesser of the two for each charge.
 The cap term holds for every source, and is zero when the charge is at least the validator's cap at `x`.
-It reads `Run.effectiveBalance_capped` (`Consensus/Proofs/Transition/ValidatorCaps.lean`), which needs both premises: a state that no run reaches from genesis may hold an effective balance above its cap.
-A caller discharges the order of the caps with `CapOrder.mainnet` or `CapOrder.minimal`.
 From the state after the charging step, the cap stays the same within one fork: it never falls (`Run.validatorCap_mono`), and a validator with an exit cannot switch to compounding credentials (`Run.compounding_of_exit_assigned`).
 The charging step itself can switch the validator before it assigns the exit.
 For example, a block's requests can switch a 0x01 validator and then consolidate it into another.
