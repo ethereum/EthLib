@@ -2715,6 +2715,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `ExecutionConfig.readSchedule` and `ExecutionConfig.scheduleJson` (`Base/ExecutionConfig.lean`) are renamed `readBlobSchedule` and `blobScheduleJson`, since each reads or writes one blob schedule.
+  No body and no statement changes.
+
 - In Lean, consensus definitions whose names did not say what they compute are renamed, with the lemmas whose names contain them.
   No body and no statement changes.
   - `forkOfDigest` (`Consensus/ForkDigest.lean`) becomes `firstEpochOfDigest`, since it returns an epoch, not a fork.
