@@ -192,6 +192,12 @@ theorem ActiveKept.getActiveValidatorIndices_eq {post : Base.Fork} {bound epoch 
     getActiveValidatorIndices_eq_range state epoch (Nat.le_max_right other.validators.data.size _)]
   exact filterMap_congr fun index _ => by rw [kept epoch le index]
 
+/-- Two states with the same activity in an epoch have the same count of committees per slot. -/
+theorem ActiveKept.getCommitteeCountPerSlot_eq {post : Base.Fork} {bound epoch : Epoch}
+    {other : BeaconState preset post} (kept : ActiveKept bound state other) (le : epoch ≤ bound) :
+    getCommitteeCountPerSlot other epoch = getCommitteeCountPerSlot state epoch := by
+  rw [getCommitteeCountPerSlot, getCommitteeCountPerSlot, kept.getActiveValidatorIndices_eq le]
+
 /-- Every active position of a registry fits in 64 bits, read by position or by activity. -/
 private theorem activePositionsFit_iff {post : Base.Fork} (state : BeaconState preset post)
     (epoch : Epoch) :

@@ -386,6 +386,21 @@ theorem getCommitteeAssignment_sound {state : BeaconState preset fork} {epoch : 
     · simp [member, pure, Except.pure] at step
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
+/-- An assignment is for an epoch at most one after the current epoch of its state. -/
+theorem epoch_le_of_getCommitteeAssignment {state : BeaconState preset fork} {epoch : Epoch}
+    {validatorIndex : ValidatorIndex} {assignment : Array ValidatorIndex × CommitteeIndex × Slot}
+    (assigned : getCommitteeAssignment state epoch validatorIndex = .ok (some assignment)) :
+    epoch.toNat ≤ (getCurrentEpoch state).toNat + 1 := by
+  rw [getCommitteeAssignment_eq] at assigned
+  obtain ⟨next, nextOk, rest⟩ := bind_ok_iff.mp assigned
+  obtain ⟨-, sum⟩ := addChecked_ok_iff.mp (mapError_ok_iff.mp nextOk)
+  split at rest
+  · rename_i within
+    have := UInt64.le_iff_toNat_le.mp within
+    rw [UInt64.toNat_one] at sum
+    omega
+  · cases rest
+
 /-- A committee assignment is the only committee of the epoch that holds the validator.
 
 Take a committee of a slot of the epoch, with an index below the committees of a slot.

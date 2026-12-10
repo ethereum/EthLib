@@ -15,14 +15,16 @@ An honest aggregator takes that index from its committee assignment.
 
 That index is below the count of committees of a slot, in the state of the assignment.
 
-Block processing reads it in its own state, equal when both descend from a state fixing the epoch.
+Block processing reads the count in its own state.
+
+The count is the same in both states when chain steps reach them from one state.
 -/
 
 @[expose] public section
 
 namespace EthLib.Consensus
 
-open Base Uint64
+open Base
 
 variable {preset : Preset} {fork : Base.Fork}
 
@@ -104,44 +106,26 @@ theorem lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations
   rw [List.mem_singleton.mp member]
   exact below
 
-/-- An assignment is for an epoch at most one after the current epoch of its state. -/
-theorem epoch_le_of_getCommitteeAssignment {state : BeaconState preset fork} {epoch : Epoch}
-    {validatorIndex : ValidatorIndex} {assignment : Array ValidatorIndex × CommitteeIndex × Slot}
-    (assigned : getCommitteeAssignment state epoch validatorIndex = .ok (some assignment)) :
-    epoch.toNat ≤ (getCurrentEpoch state).toNat + 1 := by
-  rw [getCommitteeAssignment_eq] at assigned
-  obtain ⟨next, nextOk, rest⟩ := bind_ok_iff.mp assigned
-  obtain ⟨-, sum⟩ := addChecked_ok_iff.mp (mapError_ok_iff.mp nextOk)
-  split at rest
-  · rename_i within
-    have := UInt64.le_iff_toNat_le.mp within
-    rw [UInt64.toNat_one] at sum
-    omega
-  · cases rest
+/-- Two states that chain steps reach from one state have the same count of committees per slot.
 
-/-- Two states that chain steps reach from one state have the same count of committees in an epoch.
-
-The count is the number of committees of a slot.
-
-The epoch must be at most the fixed epoch of the common state, which fixes its activity.
+The epoch must be at most the current epoch of the common state plus `MAX_SEED_LOOKAHEAD`.
 -/
-theorem getCommitteeCountPerSlot_eq_of_common {config : Config} {checks : SignatureChecks}
+theorem getCommitteeCountPerSlot_eq_of_chainSteps {config : Config} {checks : SignatureChecks}
     {base duty last : ForkedBeaconState preset} {epoch : Epoch}
     (fixed : epoch ≤ activityFixedEpoch base.state)
     (toDuty : Relation.ReflTransGen (ChainStep config checks) base duty)
     (toLast : Relation.ReflTransGen (ChainStep config checks) base last) :
-    getCommitteeCountPerSlot last.state epoch = getCommitteeCountPerSlot duty.state epoch := by
-  rw [getCommitteeCountPerSlot, getCommitteeCountPerSlot,
-    (activeKept_of_chainSteps toLast).getActiveValidatorIndices_eq fixed,
-    (activeKept_of_chainSteps toDuty).getActiveValidatorIndices_eq fixed]
+    getCommitteeCountPerSlot last.state epoch = getCommitteeCountPerSlot duty.state epoch :=
+  ((activeKept_of_chainSteps toLast).getCommitteeCountPerSlot_eq fixed).trans
+    ((activeKept_of_chainSteps toDuty).getCommitteeCountPerSlot_eq fixed).symm
 
-/-- Before Electra, an honest aggregate has its index below the count in a state of a block.
+/-- Before Electra, an honest aggregate has its index below the count in a later state of its chain.
 
 The count is the number of committees of a slot, in the target epoch of the aggregate.
 
-The state of the assignment and the state of the block come by chain steps from one state.
+Chain steps reach the state of the assignment and that later state from one state.
 
-That common state must fix the activity of the target epoch.
+The target epoch must be at most the current epoch of that state plus `MAX_SEED_LOOKAHEAD`.
 -/
 theorem index_lt_of_constructAggregate_of_chainSteps {config : Config}
     {checks : SignatureChecks} {dutyState state aggregateState : BeaconState preset fork}
@@ -162,16 +146,15 @@ theorem index_lt_of_constructAggregate_of_chainSteps {config : Config}
   obtain ⟨target, below⟩ :=
     index_lt_of_constructAggregate_getCommitteeAssignment assigned atSlot made built
   rw [target] at below ⊢
-  rw [getCommitteeCountPerSlot_eq_of_common fixed toDuty toLast]
-  exact below
+  rwa [getCommitteeCountPerSlot_eq_of_chainSteps fixed toDuty toLast]
 
-/-- From Electra, an honest aggregate names indices below the count in a state of a block.
+/-- From Electra, an honest aggregate names indices below the count in a later state of its chain.
 
 The count is the number of committees of a slot, in the target epoch of the aggregate.
 
-The state of the assignment and the state of the block come by chain steps from one state.
+Chain steps reach the state of the assignment and that later state from one state.
 
-That common state must fix the activity of the target epoch.
+The target epoch must be at most the current epoch of that state plus `MAX_SEED_LOOKAHEAD`.
 -/
 theorem lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_chainSteps
     {config : Config} {checks : SignatureChecks}
@@ -195,7 +178,6 @@ theorem lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_
   obtain ⟨target, below⟩ := lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations
     electra assigned atSlot made built
   rw [target] at below ⊢
-  rw [getCommitteeCountPerSlot_eq_of_common fixed toDuty toLast]
-  exact below
+  rwa [getCommitteeCountPerSlot_eq_of_chainSteps fixed toDuty toLast]
 
 end EthLib.Consensus
