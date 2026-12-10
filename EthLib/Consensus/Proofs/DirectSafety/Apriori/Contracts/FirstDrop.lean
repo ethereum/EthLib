@@ -826,13 +826,13 @@ private def PotentialFloor {x y : ForkedBeaconState preset} (tail : Run config c
 
 /-- A slot step that crosses an epoch ends within the bands of hysteresis.
 
-It holds on one fork, or from Fulu through any later upgrade.
+It holds on one fork, or from Electra through any later upgrade before PQ.
 
 It assumes a positive increment within the upward band. -/
-private theorem hysteresis_of_crossing_slot_from_fulu {m n : ForkedBeaconState preset}
+theorem hysteresis_of_crossing_slot_from_electra {m n : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks m = .ok n) (within : PqUncrossed m.fork n.fork)
     (bands : preset.IncrementWithinUpwardBand)
-    (stable : n.fork ≤ m.fork ∨ .fusaka ≤ m.fork)
+    (stable : n.fork ≤ m.fork ∨ .pectra ≤ m.fork)
     (crossing : (getCurrentEpoch m.state).toNat < (getCurrentEpoch n.state).toNat) :
     Hysteresis n.state := by
   -- This generalizes the shared crossing-slot lemma of the effective balances.
@@ -843,11 +843,10 @@ private theorem hysteresis_of_crossing_slot_from_fulu {m n : ForkedBeaconState p
     (by simpa only [getCurrentEpoch_toNat] using crossing)
   have slot : n.state.slot = next.slot := processUpgrades_slot upgraded
   have banded := hysteresis_of_advanceSlot bands advanced (slot ▸ boundary)
-  rcases stable with fixed | fulu
+  rcases stable with fixed | electra
   · obtain rfl := processUpgrades_eq_of_fork_le upgraded fixed
     exact banded
-  · have electra : Fork.pectra ≤ m.fork := Nat.le_trans (by decide) fulu
-    have target : Fork.pectra ≤ n.fork := Nat.le_trans electra
+  · have target : Fork.pectra ≤ n.fork := Nat.le_trans electra
       (processUpgrades_fork_le (forked := ⟨m.fork, next⟩) upgraded)
     obtain ⟨validators, balances, -⟩ :=
       processUpgrades_retained_data (s := ⟨m.fork, next⟩) electra within upgraded target
@@ -1165,7 +1164,8 @@ private theorem FloorTrace.run_of_le_cap_with_potential
           omega
         have ok := slot_of_crossing step crossing
         have succ := (ChainStep.slot ok).epoch_le_succ
-        have hyst := hysteresis_of_crossing_slot_from_fulu ok stepWithin bands stable crossing
+        have hyst := hysteresis_of_crossing_slot_from_electra ok stepWithin bands
+          (stable.imp_right (Nat.le_trans (by decide))) crossing
         have matched : n.state.balances.data.size = n.state.validators.data.size :=
           reachable_balancesMatch (shared.append (pre.snoc step)) genesis
         have insideN : i.toNat < n.state.validators.data.size :=

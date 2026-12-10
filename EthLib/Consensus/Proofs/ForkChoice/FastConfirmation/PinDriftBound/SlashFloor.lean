@@ -22,7 +22,7 @@ open Base Uint64 Models DirectSafety DirectSafety.Apriori.Internal
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- Epochs cannot decrease, so a step inside a same-epoch run starts in that epoch. -/
-private theorem step_start_epoch_eq {m n a b : ForkedBeaconState preset}
+theorem step_start_epoch_eq {m n a b : ForkedBeaconState preset}
     (r : Run config checks m n) (same : getCurrentEpoch n.state = getCurrentEpoch m.state)
     (step : Step config checks a b) (member : r.Contains step) :
     getCurrentEpoch a.state = getCurrentEpoch m.state := by
@@ -32,7 +32,7 @@ private theorem step_start_epoch_eq {m n a b : ForkedBeaconState preset}
     (currentEpoch_le_of_chainSteps before.chainSteps)
 
 /-- A final step can cross the boundary, but it still starts in the prefix's epoch. -/
-private theorem snoc_step_start_epoch_eq {m z n a b : ForkedBeaconState preset}
+theorem snoc_step_start_epoch_eq {m z n a b : ForkedBeaconState preset}
     (pre : Run config checks m z) (last : Step config checks z n)
     (same : getCurrentEpoch z.state = getCurrentEpoch m.state)
     (step : Step config checks a b) (member : (pre.snoc last).Contains step) :

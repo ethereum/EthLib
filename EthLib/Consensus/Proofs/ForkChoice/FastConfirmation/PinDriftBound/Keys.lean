@@ -3864,15 +3864,14 @@ private theorem Ctx.inside {g x m n : ForkedBeaconState preset} {high : ℕ}
     (effectiveAt m i) Q Bq
   omega
 
-/-- Right after an epoch transition, the effective balance of a key is within the band.
+/-- At a state reached from genesis within the bands of hysteresis, a key is within the band.
 
-The band lies above its balance. -/
-private theorem Ctx.hyst_start {g x m : ForkedBeaconState preset} {high : ℕ}
-    (c : Ctx config checks g x high) (hm : Run config checks x m)
-    (hyst : Hysteresis m.state) {i : ℕ} {val : Validator}
-    (found : m.state.validators.data[i]? = some val) :
+Its effective balance is at most its balance plus the downward band. -/
+theorem hysteresis_key {g m : ForkedBeaconState preset} (run : Run config checks g m)
+    (genesis : Genesis (config := config) (checks := checks) g) (hyst : Hysteresis m.state)
+    {i : ℕ} {val : Validator} (found : m.state.validators.data[i]? = some val) :
     effectiveAt m i ≤ actualBalanceAt m i + preset.downwardBand := by
-  have matched := (run_justified_separated (c.shared.append hm) c.genesis).1.balancesMatch
+  have matched := (run_justified_separated run genesis).1.balancesMatch
   have lt : i < m.state.validators.data.size := (Array.getElem?_eq_some_iff.mp found).1
   have lt' : i < m.state.balances.data.size := by
     unfold BalancesMatch at matched
@@ -4097,7 +4096,8 @@ private theorem Ctx.inv_step {g x z y q p' m : ForkedBeaconState preset} {high :
     (.inl pPq)).validators i v0 found0
   have lt : getCurrentEpoch q.state < getCurrentEpoch p'.state :=
     UInt64.lt_iff_toNat_lt.mpr (by omega)
-  refine ⟨claim', Ctx.hyst_start c (hz.append (rm.append (ins.snoc (Step.slot ok)))) ?_ found'⟩
+  refine ⟨claim', hysteresis_key
+    (c.shared.append (hz.append (rm.append (ins.snoc (Step.slot ok))))) c.genesis ?_ found'⟩
   by_cases fixed : p'.fork ≤ q.fork
   · exact EthLib.Consensus.hysteresis_of_crossing_slot ok c.bands (.inl fixed)
       (UInt64.lt_iff_toNat_lt.mp lt)

@@ -41,6 +41,30 @@ open Base Apriori Apriori.Internal
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
+/-- At a state of a supported branch from Electra, the total is at most the last ceiling.
+
+The run to that state is supported too, with the same flag. -/
+theorem total_le_ceiling_of_prefix {gloas : Bool} {g x u y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (pre : Run config checks x u) (post : Run config checks u y)
+    {high : Nat} (supported : Apriori.Internal.SupportedWith gloas shared (pre.append post) high)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (electra : .pectra ≤ x.fork) :
+    (gloas = false → u.fork < .glamsterdam) ∧ ∀ {total : Gwei},
+      getTotalActiveBalance u.state = .ok total →
+        total.toNat ≤ stakeCeilingAtWith config gloas x high (driftHorizon x high + 1) := by
+  have head := supported.prefix
+  refine ⟨head.2.2.2.2.1, fun read => ?_⟩
+  obtain ⟨current, -, -⟩ := ceilingFloor_electraWith shared pre high gloas head twoSlots electra
+  have unit := Apriori.Internal.ceiling_unit_of_guardWith shared head.1 head.guard.sharedKeys
+    head.2.2.2.1 electra head.2.2.2.2.2.2.1
+  have mono := ceilingAtWith_mono (config := config) electra gloas high
+  -- The epoch of the state is at most `high + 1`, so its index is within the window.
+  have index : ix x u ≤ driftHorizon x high + 1 := by
+    have endEpoch := head.2.2.2.2.2.1
+    unfold ix driftHorizon
+    omega
+  exact Apriori.Internal.total_le_of_read read (unit.trans (mono (Nat.zero_le _)))
+    (current.trans (mono index))
+
 /-- Where a step of a supported branch from Electra starts, the total is at most the last ceiling.
 
 The run to that state is supported too, with the same flag. -/
@@ -57,19 +81,7 @@ private theorem total_le_ceiling_of_contains {gloas : Bool} {g x y u w : ForkedB
     rw [same, Run.append_assoc]
     rfl
   rw [← joined] at supported
-  have head := supported.prefix
-  refine ⟨head.2.2.2.2.1, fun read => ?_⟩
-  obtain ⟨current, -, -⟩ := ceilingFloor_electraWith shared pre high gloas head twoSlots electra
-  have unit := Apriori.Internal.ceiling_unit_of_guardWith shared head.1 head.guard.sharedKeys
-    head.2.2.2.1 electra head.2.2.2.2.2.2.1
-  have mono := ceilingAtWith_mono (config := config) electra gloas high
-  -- The epoch of the state is at most `high + 1`, so its index is within the window.
-  have index : ix x u ≤ driftHorizon x high + 1 := by
-    have endEpoch := head.2.2.2.2.2.1
-    unfold ix driftHorizon
-    omega
-  exact Apriori.Internal.total_le_of_read read (unit.trans (mono (Nat.zero_le _)))
-    (current.trans (mono index))
+  exact total_le_ceiling_of_prefix shared pre _ supported twoSlots electra
 
 /-- On a supported branch from Electra, the churns of the branch are at most those of the ceiling.
 

@@ -757,7 +757,7 @@ private theorem syncFold_floor {j : Nat} {reward proposerReward : Nat} {chosen :
 /-- From Altair to Heze, the sync aggregate lowers the balance of a validator by a bounded amount.
 
 That amount is at most the participant reward for each of its seats in the current committee. -/
-private theorem syncAggregate_floor {f : Fork} {s t : BeaconState preset f}
+theorem syncAggregate_floor {f : Fork} {s t : BeaconState preset f}
     {altair : .altair ≤ f ∧ f < .pq} {aggregate : SyncAggregate preset}
     (computed : processSyncAggregate config checks s altair aggregate = .ok t)
     {index : Nat} {validator : Validator} (found : s.validators.data[index]? = some validator) :

@@ -15,6 +15,8 @@ public import EthLib.Consensus.Proofs.AccountablePq.IndexApriori
 public import EthLib.Consensus.Proofs.AccountablePq.IndexDrift
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryAdjacent
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryCount
+public import EthLib.Consensus.Proofs.AccountablePq.PqEntryCohort
+public import EthLib.Consensus.Proofs.AccountablePq.PqEntryCohortFloor
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryCredits
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryCohortQueue
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryExits
@@ -321,6 +323,7 @@ public import EthLib.Consensus.Proofs.Transition.ConsolidationWindow
 public import EthLib.Consensus.Proofs.Transition.DepositCarry
 public import EthLib.Consensus.Proofs.Transition.EffectiveFall
 public import EthLib.Consensus.Proofs.Transition.EffectiveRise
+public import EthLib.Consensus.Proofs.Transition.EligibilityGrant
 public import EthLib.Consensus.Proofs.Transition.EpochJustification
 public import EthLib.Consensus.Proofs.Transition.EpochParticipation
 public import EthLib.Consensus.Proofs.Transition.EpochPending

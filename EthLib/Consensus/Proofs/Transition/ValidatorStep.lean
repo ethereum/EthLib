@@ -92,21 +92,41 @@ def ScheduledEligibleBalance {f : Fork} (s : BeaconState preset f)
         ∃ balance, s.balances.data[i]? = some balance ∧ v.effectiveBalance ≤ balance) ∧
       v.slashed = false
 
-/-- A scheduled key without an exit keeps its activation reserve until it becomes active. -/
+/-- A scheduled key without an exit keeps its activation reserve until it becomes active.
+
+The keys in scope activate after `cutoff`, and those that activate after `fund` are funded. -/
 private def ScheduledFree {f : Fork} (s : BeaconState preset f)
-    (cutoff : Nat := (getCurrentEpoch s).toNat) : Prop :=
+    (cutoff : Nat := (getCurrentEpoch s).toNat)
+    (fund : Nat := (getCurrentEpoch s).toNat + 1) : Prop :=
   ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v → v.exitEpoch = FAR_FUTURE_EPOCH →
     cutoff < v.activationEpoch.toNat → v.activationEpoch ≠ FAR_FUTURE_EPOCH →
     preset.MAX_EFFECTIVE_BALANCE ≤ v.effectiveBalance ∧
-      ((getCurrentEpoch s).toNat + 1 < v.activationEpoch.toNat →
+      (fund < v.activationEpoch.toNat →
         ∃ balance, s.balances.data[i]? = some balance ∧ v.effectiveBalance ≤ balance) ∧
       v.slashed = false
 
+private theorem ScheduledFree.mono {f : Fork} {s : BeaconState preset f}
+    {cutoff cutoff' fund fund' : Nat} (held : ScheduledFree s cutoff fund)
+    (later : cutoff ≤ cutoff') (funded : fund ≤ fund') : ScheduledFree s cutoff' fund' := by
+  intro i v found exit future assigned
+  obtain ⟨minimum, funding, unslashed⟩ :=
+    held i v found exit (Nat.lt_of_le_of_lt later future) assigned
+  exact ⟨minimum, fun distant => funding (Nat.lt_of_le_of_lt funded distant), unslashed⟩
+
+private theorem ScheduledFree.carry {f h : Fork}
+    {s : BeaconState preset f} {t : BeaconState preset h} {cutoff fund : Nat}
+    (held : ScheduledFree s cutoff fund)
+    (validators : t.validators.data = s.validators.data)
+    (balances : t.balances.data = s.balances.data) :
+    ScheduledFree t cutoff fund := by
+  intro i v found exit future assigned
+  rw [balances]
+  exact held i v (validators ▸ found) exit future assigned
+
 private theorem ScheduledFree.restrict {f : Fork} {s : BeaconState preset f}
     {before after : Nat} (held : ScheduledFree s before) (later : before ≤ after) :
-    ScheduledFree s after := by
-  intro i v found exit future assigned
-  exact held i v found exit (Nat.lt_of_le_of_lt later future) assigned
+    ScheduledFree s after :=
+  held.mono later (Nat.le_refl _)
 
 private theorem ScheduledFree.reframe {f h : Fork}
     {s : BeaconState preset f} {t : BeaconState preset h} {before after : Nat}
@@ -114,14 +134,8 @@ private theorem ScheduledFree.reframe {f h : Fork}
     (forward : (getCurrentEpoch s).toNat ≤ (getCurrentEpoch t).toNat)
     (validators : t.validators.data = s.validators.data)
     (balances : t.balances.data = s.balances.data) :
-    ScheduledFree t after := by
-  intro i v found exit future assigned
-  obtain ⟨minimum, funding, unslashed⟩ := held
-    i v (validators ▸ found) exit (Nat.lt_of_le_of_lt later future) assigned
-  refine ⟨minimum, ?_, unslashed⟩
-  intro distant
-  obtain ⟨b, located, low⟩ := funding (by omega)
-  exact ⟨b, by rw [balances]; exact located, low⟩
+    ScheduledFree t after :=
+  (held.carry validators balances).mono later (Nat.succ_le_succ forward)
 
 /-- A validator that exits before it activates, is not slashed, and can withdraw at the epoch.
 
@@ -508,6 +522,24 @@ private theorem updatedEffectiveBalance_minimum {cap balance effective result : 
           (UInt64.le_iff_toNat_le.mp funded)
     · exact UInt64.le_iff_toNat_le.mp capped
 
+private theorem ScheduledFree.transferAt {f h : Fork}
+    {s : BeaconState preset f} {t : BeaconState preset h} {cutoff fund : Nat}
+    (held : ScheduledFree s cutoff fund)
+    (same : t.validators.data = s.validators.data)
+    (balances : ∀ (i : Nat) (v : Validator) (b : Gwei),
+      s.validators.data[i]? = some v → v.exitEpoch = FAR_FUTURE_EPOCH →
+      fund < v.activationEpoch.toNat →
+      v.activationEpoch ≠ FAR_FUTURE_EPOCH → s.balances.data[i]? = some b →
+      v.effectiveBalance ≤ b →
+      ∃ c, t.balances.data[i]? = some c ∧ v.effectiveBalance ≤ c) :
+    ScheduledFree t cutoff fund := by
+  intro i v found exit future assigned
+  have before := same ▸ found
+  obtain ⟨minimum, funding, unslashed⟩ := held i v before exit future assigned
+  refine ⟨minimum, fun distant => ?_, unslashed⟩
+  obtain ⟨b, read, low⟩ := funding distant
+  exact balances i v b before exit distant assigned read low
+
 private theorem ScheduledFree.transfer {f h : Fork}
     {s : BeaconState preset f} {t : BeaconState preset h}
     (held : ScheduledFree s)
@@ -520,19 +552,8 @@ private theorem ScheduledFree.transfer {f h : Fork}
       v.effectiveBalance ≤ b →
       ∃ c, t.balances.data[i]? = some c ∧ v.effectiveBalance ≤ c) :
     ScheduledFree t := by
-  intro i v found exit future assigned
-  have before := same ▸ found
-  have pending : (getCurrentEpoch s).toNat < v.activationEpoch.toNat :=
-    Nat.lt_of_le_of_lt (UInt64.le_iff_toNat_le.mp forward) future
-  obtain ⟨minimum, funding, unslashed⟩ :=
-    held i v before exit pending assigned
-  refine ⟨minimum, ?_, unslashed⟩
-  intro distant
-  have pendingFar : (getCurrentEpoch s).toNat + 1 < v.activationEpoch.toNat := by
-    have mono := UInt64.le_iff_toNat_le.mp forward
-    omega
-  obtain ⟨b, read, low⟩ := funding pendingFar
-  exact balances i v b before exit pendingFar assigned read low
+  have mono := UInt64.le_iff_toNat_le.mp forward
+  exact (held.transferAt same balances).mono mono (Nat.succ_le_succ mono)
 
 private theorem ScheduledFree.increase {f : Fork}
     {s t : BeaconState preset f} {index amount : UInt64}
@@ -574,6 +595,25 @@ private theorem ScheduledFree.decrease {f : Fork}
   simpa [BeaconState.putBalance, Serialization.Ssz.RootedForkList.data_set,
     Array.getElem?_set, different] using read
 
+private theorem ScheduledFree.setBalanceAt {f : Fork}
+    {s t : BeaconState preset f} {index amount : UInt64} {cutoff fund : Nat}
+    (held : ScheduledFree s cutoff fund)
+    (floor : ∀ v, s.validators.data[index.toNat]? = some v →
+      cutoff < v.activationEpoch.toNat → v.activationEpoch ≠ FAR_FUTURE_EPOCH →
+      v.effectiveBalance ≤ amount)
+    (ok : s.setBalance index amount = .ok t) : ScheduledFree t cutoff fund := by
+  obtain ⟨inside, rfl⟩ := setBalance_ok ok
+  intro i v found exit future assigned
+  obtain ⟨minimum, funding, unslashed⟩ := held i v found exit future assigned
+  refine ⟨minimum, fun distant => ?_, unslashed⟩
+  by_cases same : index.toNat = i
+  · subst i
+    exact ⟨amount, by simp [BeaconState.putBalance], floor v found future assigned⟩
+  · obtain ⟨b, read, low⟩ := funding distant
+    refine ⟨b, ?_, low⟩
+    simpa [BeaconState.putBalance, Serialization.Ssz.RootedForkList.data_set,
+      Array.getElem?_set, same] using read
+
 private theorem ScheduledFree.setBalance {f : Fork}
     {s t : BeaconState preset f} {index amount : UInt64}
     (held : ScheduledFree s)
@@ -581,16 +621,10 @@ private theorem ScheduledFree.setBalance {f : Fork}
       getCurrentEpoch s < v.activationEpoch → v.activationEpoch ≠ FAR_FUTURE_EPOCH →
       v.effectiveBalance ≤ amount)
     (ok : s.setBalance index amount = .ok t) : ScheduledFree t := by
-  obtain ⟨inside, rfl⟩ := setBalance_ok ok
-  apply held.transfer (t := s.putBalance index.toNat inside amount) (UInt64.le_refl _) rfl
-  intro i v b found _ distant assigned read low
-  by_cases same : index.toNat = i
-  · subst i
-    exact ⟨amount, by simp [BeaconState.putBalance],
-      floor v found (UInt64.lt_iff_toNat_lt.mpr (by omega)) assigned⟩
-  · refine ⟨b, ?_, low⟩
-    simpa [BeaconState.putBalance, Serialization.Ssz.RootedForkList.data_set,
-      Array.getElem?_set, same] using read
+  have result := held.setBalanceAt
+    (fun v found future assigned => floor v found (UInt64.lt_iff_toNat_lt.mpr future) assigned) ok
+  obtain ⟨_, rfl⟩ := setBalance_ok ok
+  exact result
 
 private theorem ScheduledFree.effective {f : Fork}
     {s t : BeaconState preset f} {i : Nat} {v : Validator} {balance result : Gwei}
@@ -2949,11 +2983,11 @@ private theorem CapStep.excess {f : Fork} {s t : BeaconState preset f}
           v.effectiveBalance ≤ preset.MIN_ACTIVATION_BALANCE) →
         UnassignedEligibleBalance t) ∧
       t.pendingPartialWithdrawals = s.pendingPartialWithdrawals ∧
-      (ScheduledFree s →
+      (∀ cutoff fund, ScheduledFree s cutoff fund →
         (∀ v, s.validators.data[i.toNat]? = some v →
-          getCurrentEpoch s < v.activationEpoch → v.activationEpoch ≠ FAR_FUTURE_EPOCH →
+          cutoff < v.activationEpoch.toNat → v.activationEpoch ≠ FAR_FUTURE_EPOCH →
           v.effectiveBalance ≤ preset.MIN_ACTIVATION_BALANCE) →
-        ScheduledFree t) := by
+        ScheduledFree t cutoff fund) := by
   obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps ok
   have frame := run.result_writes
   by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
@@ -2970,13 +3004,12 @@ private theorem CapStep.excess {f : Fork} {s t : BeaconState preset f}
       exact (held.setBalance retained set).transfer
         (by rw [frame, lowered]; exact UInt64.le_refl _) (by rw [validators])
         (fun _ _ b _ _ _ read low => ⟨b, by rw [balances]; exact read, low⟩)
-    · intro held retained
-      exact (held.setBalance (fun v found future assigned => retained v found future assigned)
-        set).transfer (by rw [frame, lowered]; exact UInt64.le_refl _) (by rw [validators])
+    · intro cutoff fund held retained
+      exact (held.setBalanceAt retained set).transferAt (by rw [validators])
         (fun _ _ b _ _ _ _ read low => ⟨b, by rw [balances]; exact read, low⟩)
   -- Without an excess the state stays.
   · rw [run.result_of_not_lt above]
-    exact ⟨CapStepR.refl _, fun held _ => held, rfl, fun held _ => held⟩
+    exact ⟨CapStepR.refl _, fun held _ => held, rfl, fun _ _ held _ => held⟩
 
 private theorem preKeyCharge_excess {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {index : ValidatorIndex} (candidate : Nat → Bool)
@@ -3076,13 +3109,17 @@ private theorem CapStep.compounding {f : Fork} {s t : BeaconState preset f}
     rw [getValidator_eq_getValidatorAt] at foundAt
     have setAt := set
     rw [setValidator_eq_setValidatorAt] at setAt
-    refine scheduled (held.setValidatorAt_kept foundAt setAt rfl rfl rfl id) ?_
+    have forward := UInt64.le_iff_toNat_le.mp cap.forward
+    refine (scheduled (getCurrentEpoch middle).toNat _
+      (held.setValidatorAt_kept foundAt setAt rfl rfl rfl id) ?_).mono forward
+      (Nat.succ_le_succ forward)
     intro w located future _
     obtain ⟨inside, rfl⟩ := setValidator_ok set
     simp only [BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set,
       Array.getElem?_set_self, Option.some.injEq] at located
     subst w
-    exact (UInt64.not_le.mpr future (active v (getValidator_eq_ok_iff.mp found))).elim
+    exact (UInt64.not_le.mpr (UInt64.lt_iff_toNat_lt.mpr future)
+      (active v (getValidator_eq_ok_iff.mp found))).elim
 
 private theorem CapStepR.setExecutionCredentials {f : Fork} {s t : BeaconState preset f}
     {i : Nat} {v : Validator} {address : ExecutionAddress}
@@ -4458,6 +4495,164 @@ private theorem CapStep.epochEdge {f : Fork} {a b : BeaconState preset f} {k : E
        · exact edge ▸ rfl)
     | (obtain ⟨_, _, rfl⟩ := EpochStage.edge_preregistrationExpiry edge; rfl)
 
+private theorem processPendingDeposits_entries {f : Fork} {s t : BeaconState preset f}
+    {electra : .pectra ≤ f} (ok : processPendingDeposits config checks s electra = .ok t) :
+    ∀ (j : Nat) (v : Validator), s.validators.data[j]? = some v → t.validators.data[j]? = some v :=
+  processPendingDeposits_of
+    (fun a b => ∀ (j : Nat) (v : Validator),
+      a.validators.data[j]? = some v → b.validators.data[j]? = some v)
+    (fun _ _ _ => id) (fun one two j v found => two j v (one j v found))
+    (fun credited => by
+      rcases applyPendingDeposit_cases credited with rfl | ⟨_, raised⟩ | ⟨_, added⟩
+      · exact fun _ _ => id
+      · intro j v found
+        rw [increaseBalance_validators raised]
+        exact found
+      · intro j v found
+        have inside := (Array.getElem?_eq_some_iff.mp found).1
+        rw [addValidatorToRegistry_validators_eq_push added, Array.getElem?_push_lt inside,
+          ← Array.getElem?_eq_getElem inside]
+        exact found)
+    (fun _ _ _ _ _ found => found) ok
+
+/-- Each key without an activation epoch at `s`, assigned one after the epoch of `s`, is funded.
+
+It keeps its activation reserve and a balance above its effective balance, if it has no exit. -/
+private def FreshFunded {f : Fork} (s a : BeaconState preset f) : Prop :=
+  ∀ (i : Nat) (u v : Validator), s.validators.data[i]? = some u →
+    u.activationEpoch = FAR_FUTURE_EPOCH → a.validators.data[i]? = some v →
+    v.exitEpoch = FAR_FUTURE_EPOCH → v.activationEpoch ≠ FAR_FUTURE_EPOCH →
+    (getCurrentEpoch s).toNat < v.activationEpoch.toNat →
+    preset.MAX_EFFECTIVE_BALANCE ≤ v.effectiveBalance ∧
+      (∃ b, a.balances.data[i]? = some b ∧ v.effectiveBalance ≤ b) ∧ v.slashed = false
+
+private theorem FreshFunded.transfer {f : Fork} {s a b : BeaconState preset f}
+    (held : FreshFunded s a)
+    (present : ∀ (i : Nat) (u : Validator), s.validators.data[i]? = some u →
+      ∃ w, a.validators.data[i]? = some w)
+    (kept : ∀ (j : Nat) (v : Validator), a.validators.data[j]? = some v →
+      b.validators.data[j]? = some v)
+    (balances : ∀ (j : Nat) (v : Validator) (x : Gwei), a.validators.data[j]? = some v →
+      v.exitEpoch = FAR_FUTURE_EPOCH → (getCurrentEpoch s).toNat < v.activationEpoch.toNat →
+      v.slashed = false → a.balances.data[j]? = some x → v.effectiveBalance ≤ x →
+      ∃ y, b.balances.data[j]? = some y ∧ v.effectiveBalance ≤ y) :
+    FreshFunded s b := by
+  intro i u v found unassigned located exit assigned future
+  obtain ⟨w, read⟩ := present i u found
+  obtain rfl : w = v := Option.some.inj ((kept i w read).symm.trans located)
+  obtain ⟨minimum, ⟨x, owned, low⟩, unslashed⟩ :=
+    held i u w found unassigned read exit assigned future
+  exact ⟨minimum, balances i w x read exit future unslashed owned low, unslashed⟩
+
+private theorem FreshFunded.same {f : Fork} {s a b : BeaconState preset f}
+    (held : FreshFunded s a)
+    (present : ∀ (i : Nat) (u : Validator), s.validators.data[i]? = some u →
+      ∃ w, a.validators.data[i]? = some w)
+    (validators : b.validators.data = a.validators.data)
+    (balances : b.balances.data = a.balances.data) : FreshFunded s b :=
+  held.transfer present (fun _ _ found => validators ▸ found)
+    (fun _ _ x _ _ _ _ read low => ⟨x, balances ▸ read, low⟩)
+
+/-- The registry updates fund each key that they activate after the epoch, from its reserve. -/
+private theorem FreshFunded.registry {f : Fork} {s a b : BeaconState preset f}
+    (ok : processRegistryUpdates config a = .ok b)
+    (same : a.validators.data = s.validators.data)
+    (funded : UnassignedEligibleBalance a)
+    (reserve : ScheduledFree b (getCurrentEpoch s).toNat) : FreshFunded s b := by
+  intro i u v found unassigned located exit assigned future
+  obtain ⟨minimum, -, unslashed⟩ := reserve i v located exit future assigned
+  have before : a.validators.data[i]? = some u := same ▸ found
+  obtain ⟨w, read, lifecycle⟩ := (registryLifecycle_processRegistryUpdates ok).validators i u before
+  obtain rfl : w = v := Option.some.inj (read.symm.trans located)
+  obtain ⟨w', read', _, effective, _, _⟩ := (processRegistryUpdates_kept ok).1 i u before
+  obtain rfl : w' = w := Option.some.inj (read'.symm.trans read)
+  -- The key had no exit before the step either, since an assigned exit stays.
+  have unset : u.exitEpoch = FAR_FUTURE_EPOCH := by
+    by_contra exited
+    exact exited ((lifecycle.exitEpoch exited).symm.trans exit)
+  obtain ⟨⟨x, owned, low⟩, -, -⟩ := funded.reserve i u before (.inl unset) unassigned
+  refine ⟨minimum, ⟨x, ?_, effective ▸ low⟩, unslashed⟩
+  rw [processRegistryUpdates_balances ok]
+  exact owned
+
+private theorem FreshFunded.effective {f : Fork} {s a b : BeaconState preset f} {i : Nat}
+    {v : Validator} {balance result : Gwei} (held : FreshFunded s a)
+    (aligned : preset.MAX_EFFECTIVE_BALANCE % preset.EFFECTIVE_BALANCE_INCREMENT = 0)
+    (caps : ∀ v ∈ a.validators.data,
+      preset.MAX_EFFECTIVE_BALANCE ≤ withdrawalMaxEffectiveBalance preset f v)
+    (found : getValidatorAt a i = .ok v) (read : getBalanceAt a i = .ok balance)
+    (scalar : updatedEffectiveBalance preset (withdrawalMaxEffectiveBalance preset f v)
+      balance v.effectiveBalance = .ok result)
+    (set : a.setValidatorAt i { v with effectiveBalance := result } = .ok b) :
+    FreshFunded s b := by
+  obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
+  intro j u w origin unassigned located exit assigned future
+  simp only [BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set,
+    Array.getElem?_set] at located
+  split at located
+  · rename_i equal
+    subst j
+    cases located
+    obtain ⟨minimum, ⟨x, owned, funded⟩, unslashed⟩ := held i u v origin unassigned
+      (getValidatorAt_eq_ok_iff.mp found) exit assigned future
+    have equal := Option.some.inj (owned.symm.trans (getBalanceAt_eq_ok_iff.mp read))
+    subst x
+    refine ⟨updatedEffectiveBalance_minimum aligned minimum (UInt64.le_trans minimum funded)
+      (caps v (mem_of_getValidatorAt found)) scalar, ⟨balance, owned, ?_⟩, unslashed⟩
+    rcases updatedEffectiveBalance_eq_or_le scalar with rfl | ⟨lower, _⟩
+    · exact funded
+    · exact lower
+  · exact held j u w origin unassigned located exit assigned future
+
+private theorem FreshFunded.effectiveUpdates {f : Fork} {s a b : BeaconState preset f}
+    (ok : processEffectiveBalanceUpdates a = .ok b)
+    (aligned : preset.MAX_EFFECTIVE_BALANCE % preset.EFFECTIVE_BALANCE_INCREMENT = 0)
+    (caps : ∀ {h : Fork} (v : Validator),
+      preset.MAX_EFFECTIVE_BALANCE ≤ withdrawalMaxEffectiveBalance preset h v)
+    (held : FreshFunded s a) : FreshFunded s b := by
+  refine processEffectiveBalanceUpdates_induction (fun t => FreshFunded s t) ?_ held ok
+  intro middle i final previous ok
+  simp only [updateEffectiveBalance, bind_ok_iff, liftAccessor_ok] at ok
+  obtain ⟨v, found, balance, read, next, changed, set⟩ := ok
+  exact previous.effective aligned (fun v _ => caps v) found read changed set
+
+/-- The pending deposits never lower a balance. -/
+private theorem processPendingDeposits_balance_le {f : Fork} {s t : BeaconState preset f}
+    {electra : .pectra ≤ f} (ok : processPendingDeposits config checks s electra = .ok t)
+    (matched : BalancesMatch s) (j : Nat) (x : Gwei) (read : s.balances.data[j]? = some x) :
+    ∃ y, t.balances.data[j]? = some y ∧ x ≤ y := by
+  refine (processPendingDeposits_of
+    (fun a b => BalancesMatch a → BalancesMatch b ∧ ∀ (j : Nat) (x : Gwei),
+      a.balances.data[j]? = some x → ∃ y, b.balances.data[j]? = some y ∧ x ≤ y)
+    (fun _ held => ⟨held, fun _ x read => ⟨x, read, UInt64.le_refl _⟩⟩)
+    (fun one two held => ⟨(two (one held).1).1, fun j x read => by
+      obtain ⟨y, middle, first⟩ := (one held).2 j x read
+      obtain ⟨z, last, second⟩ := (two (one held).1).2 j y middle
+      exact ⟨z, last, UInt64.le_trans first second⟩⟩)
+    (fun credited held => ⟨(applyPendingDeposit_kept credited).1 held, ?_⟩)
+    (fun _ _ _ held => ⟨held, fun _ x read => ⟨x, read, UInt64.le_refl _⟩⟩) ok matched).2 j x read
+  rcases applyPendingDeposit_cases credited with rfl | ⟨index, raised⟩ | ⟨_, added⟩
+  · exact fun _ x read => ⟨x, read, UInt64.le_refl _⟩
+  · obtain ⟨inside, fits, rfl⟩ := increaseBalance_eq_ok_iff.mp raised
+    intro j x read
+    by_cases same : j = index.toNat
+    · subst j
+      have equal := Option.some.inj ((Array.getElem?_eq_getElem inside).symm.trans read)
+      subst x
+      refine ⟨_, by simp [BeaconState.putBalance]; rfl, ?_⟩
+      apply UInt64.le_iff_toNat_le.mpr
+      rw [Uint64.toNat_add_of_lt fits]
+      omega
+    · refine ⟨x, ?_, UInt64.le_refl _⟩
+      simpa [BeaconState.putBalance, Serialization.Ssz.RootedForkList.data_set,
+        Array.getElem?_set, Ne.symm same] using read
+  · intro j x read
+    have inside := (Array.getElem?_eq_some_iff.mp read).1
+    refine ⟨x, ?_, UInt64.le_refl _⟩
+    rw [(addValidatorToRegistry_push added held).2, Array.getElem?_push_lt inside,
+      ← Array.getElem?_eq_getElem inside]
+    exact read
+
 private theorem CapStep.epoch_of {f : Fork} {s t : BeaconState preset f}
     (Q : List EpochStage → BeaconState preset f → Prop)
     (start : Q EpochStage.epochStages s)
@@ -4536,6 +4731,17 @@ private theorem CapStep.epoch_of {f : Fork} {s t : BeaconState preset f}
         each k rest a b edge held.1.1 held.1.2.1 held.1.2.2.2.2 held.2⟩)
   exact ⟨whole.1.1, whole.1.2.2.1, whole.1.2.2.2.2, whole.2⟩
 
+/-- The rewards come before the registry updates, and those before the later balance stages. -/
+private theorem epochStages_registry_order {k : EpochStage} {rest : List EpochStage}
+    (schedule : (k :: rest) <:+ EpochStage.epochStages) :
+    (.registry ∈ rest → k ≠ .registry ∧ k ≠ .pendingDeposits ∧ k ≠ .effectiveBalances) ∧
+      (k = .registry → .effectiveBalances ∈ rest) ∧ (k = .rewards → .registry ∈ rest) := by
+  simp only [EpochStage.epochStages, EpochStage.prefixStages, EpochStage.middleStages,
+    EpochStage.tailStages, List.cons_append, List.nil_append, List.suffix_cons_iff,
+    List.suffix_nil, List.cons.injEq, reduceCtorEq] at schedule
+  repeat' rcases schedule with ⟨rfl, rfl⟩ | schedule
+  all_goals decide
+
 private theorem CapStepR.epoch {f : Fork} {s t : BeaconState preset f}
     (ok : processEpoch config checks s = .ok t) :
     CapStepR config s t ∧ (∀ c, PartialsAt c s → PartialsAt c t) ∧
@@ -4552,7 +4758,13 @@ private theorem CapStepR.epoch {f : Fork} {s t : BeaconState preset f}
         (∀ {h : Fork} (v : Validator),
           preset.MAX_EFFECTIVE_BALANCE ≤ withdrawalMaxEffectiveBalance preset h v) →
         TargetsAt True s → UnassignedEligibleBalance s → ScheduledFree s →
-          ScheduledFree t ((getCurrentEpoch s).toNat + 1)) := by
+          ScheduledFree t ((getCurrentEpoch s).toNat + 1)) ∧
+      (Invariant s → getCurrentEpoch s < FAR_FUTURE_EPOCH →
+        preset.MAX_EFFECTIVE_BALANCE ≤ preset.MIN_ACTIVATION_BALANCE →
+        MaxEffectiveBalancesAligned preset →
+        (∀ {h : Fork} (v : Validator),
+          preset.MAX_EFFECTIVE_BALANCE ≤ withdrawalMaxEffectiveBalance preset h v) →
+        TargetsAt True s → UnassignedEligibleBalance s → ScheduledFree s → FreshFunded s t) := by
   classical
   let Q (rest : List EpochStage) (a : BeaconState preset f) :=
     rest <:+ EpochStage.epochStages ∧ a.slot = s.slot ∧
@@ -4565,20 +4777,105 @@ private theorem CapStepR.epoch {f : Fork} {s t : BeaconState preset f}
       TargetsAt True s → UnassignedEligibleBalance s → ScheduledFree s →
         a.RegistryIndexable ∧ a.finalizedCheckpoint.epoch ≤ getCurrentEpoch s ∧
         ScheduledFree a ((getCurrentEpoch s).toNat +
-          if EpochStage.effectiveBalances ∈ rest then 0 else 1))
+          if EpochStage.effectiveBalances ∈ rest then 0 else 1)) ∧
+    (EpochStage.registry ∈ rest → a.validators.data = s.validators.data) ∧
+    (Invariant s → getCurrentEpoch s < FAR_FUTURE_EPOCH →
+      preset.MAX_EFFECTIVE_BALANCE ≤ preset.MIN_ACTIVATION_BALANCE →
+      MaxEffectiveBalancesAligned preset →
+      (∀ {h : Fork} (v : Validator),
+        preset.MAX_EFFECTIVE_BALANCE ≤ withdrawalMaxEffectiveBalance preset h v) →
+      TargetsAt True s → UnassignedEligibleBalance s → ScheduledFree s →
+        EpochStage.registry ∉ rest → FreshFunded s a)
   have initial : Q EpochStage.epochStages s := by
-    refine ⟨List.suffix_rfl, rfl, fun _ => ⟨rfl, rfl⟩, ?_⟩
+    refine ⟨List.suffix_rfl, rfl, fun _ => ⟨rfl, rfl⟩, ?_, fun _ => rfl,
+      fun _ _ _ _ _ _ _ _ outside => absurd (by decide) outside⟩
     intro valid _ _ _ _ _ _ held
     refine ⟨valid.registryIndexable,
       UInt64.le_trans valid.ordered.1 (UInt64.le_trans valid.ordered.2
         (UInt64.le_trans valid.settled (getPreviousEpoch_le s))), ?_⟩
     simpa [EpochStage.epochStages, EpochStage.prefixStages, EpochStage.middleStages] using held
   have whole := CapStep.epoch_of Q initial (fun k rest a b edge previous matched funded state => by
-    obtain ⟨schedule, slot, first, carried⟩ := state
+    obtain ⟨schedule, slot, first, carried, unregistered, fresh⟩ := state
     have scheduleStep := epoch_schedule_step edge first
     have slotStep := edge.slot_eq
+    have order := epochStages_registry_order schedule
     refine ⟨(List.suffix_cons k rest).trans schedule, slotStep.trans slot,
-      scheduleStep.1, ?_⟩
+      scheduleStep.1, ?_, ?_, ?_⟩
+    rotate_left
+    · intro later
+      rw [edge.validators_eq (order.1 later)]
+      exact unregistered (List.mem_cons_of_mem _ later)
+    · intro valid finite activation aligned caps targets unassigned held outside
+      have present : ∀ (i : Nat) (u : Validator), s.validators.data[i]? = some u →
+          ∃ w, a.validators.data[i]? = some w := fun i u found =>
+        let ⟨w, read, _⟩ := previous.monotone i u found
+        ⟨w, read⟩
+      obtain ⟨indexable, checkpoint, reserve⟩ := carried valid finite activation aligned caps
+        targets unassigned held
+      have epochA : getCurrentEpoch a = getCurrentEpoch s := by
+        simp only [getCurrentEpoch, slot]
+      by_cases registered : k = .registry
+      · subst k
+        have input : ScheduledFree a := by
+          simpa only [List.mem_cons, order.2.1 rfl, or_true, ↓reduceIte, Nat.add_zero,
+            getCurrentEpoch, slot] using reserve
+        have output := (CapStepR.registry edge).2.2.2.2 activation
+          (UInt64.lt_of_le_of_lt checkpoint finite)
+          (funded valid.registryIndexable activation aligned.1 caps valid.balancesMatch
+            targets.old unassigned) input
+        exact FreshFunded.registry edge (unregistered (List.mem_cons_self ..))
+          (funded valid.registryIndexable activation aligned.1 caps valid.balancesMatch
+            targets.old unassigned)
+          (by simpa only [getCurrentEpoch, slotStep, slot] using output)
+      have prior := fresh valid finite activation aligned caps targets unassigned held
+        (by simp only [List.mem_cons, not_or]; exact ⟨Ne.symm registered, outside⟩)
+      cases k
+      case registry => exact absurd rfl registered
+      case rewards => exact absurd (order.2.2 rfl) outside
+      case slashings =>
+        have same : b.validators = a.validators := by rw [processSlashings_frame edge]
+        refine prior.transfer present (fun _ _ found => by rw [same]; exact found) ?_
+        intro j v x found _ _ unslashed read low
+        exact ⟨x, slashings_unslashed_balance indexable edge found unslashed read, low⟩
+      case pendingDeposits =>
+        simp only [EpochStage.Edge] at edge
+        split at edge
+        · refine prior.transfer present (processPendingDeposits_entries edge) ?_
+          intro j v x _ _ _ _ read low
+          obtain ⟨y, located, rose⟩ :=
+            processPendingDeposits_balance_le edge (matched valid.balancesMatch) j x read
+          exact ⟨y, located, UInt64.le_trans low rose⟩
+        · subst b
+          exact prior
+      case pendingConsolidations =>
+        simp only [EpochStage.Edge] at edge
+        split at edge
+        · rename_i electra
+          have sources := previous.targetsAt True targets
+          refine prior.transfer present (fun _ _ found => by
+            rw [(processPendingConsolidations_kept edge).1]; exact found) ?_
+          intro j v x found _ future _ read low
+          have excluded (entry : PendingConsolidation)
+              (member : entry ∈ (a.pendingConsolidations electra).data) :
+              entry.sourceIndex.toNat ≠ j := by
+            intro same
+            obtain ⟨w, located, _, active⟩ := sources electra entry (by simpa using member)
+              entry.sourceIndex (by simp)
+            rw [same, found, Option.some.injEq] at located
+            subst w
+            have bound := UInt64.le_iff_toNat_le.mp (active trivial)
+            rw [epochA] at bound
+            omega
+          obtain ⟨now, located, rose⟩ :=
+            processPendingConsolidations_balanceNotLowered edge excluded x read
+          exact ⟨now, located, UInt64.le_trans low rose⟩
+        · subst b
+          exact prior
+      case effectiveBalances => exact FreshFunded.effectiveUpdates edge aligned.1 caps prior
+      all_goals
+        obtain ⟨validators, balances, _⟩ :=
+          edge.records ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
+        exact prior.same present (congrArg (·.data) validators) (congrArg (·.data) balances)
     · intro valid finite activation aligned caps targets unassigned held
       obtain ⟨indexable, checkpoint, reserve⟩ := carried valid finite activation aligned caps
         targets unassigned held
@@ -4655,8 +4952,10 @@ private theorem CapStepR.epoch {f : Fork} {s t : BeaconState preset f}
           simpa only [before, ↓reduceIte] using output) ok
   exact ⟨whole.1, whole.2.1, whole.2.2.1, by
     intro valid finite activation aligned caps targets unassigned held
-    exact (whole.2.2.2.2.2.2 valid finite activation aligned caps targets unassigned
-      held).2.2⟩
+    exact (whole.2.2.2.2.2.2.1 valid finite activation aligned caps targets unassigned
+      held).2.2, fun valid finite activation aligned caps targets unassigned held =>
+    whole.2.2.2.2.2.2.2.2 valid finite activation aligned caps targets unassigned held
+      (by simp)⟩
 
 private theorem CapStepR.slot {f : Fork} {s t : BeaconState preset f}
     (ok : advanceSlot config checks s = .ok t) :
@@ -4674,7 +4973,20 @@ private theorem CapStepR.slot {f : Fork} {s t : BeaconState preset f}
         (∀ {h : Fork} (v : Validator),
           preset.MAX_EFFECTIVE_BALANCE ≤ withdrawalMaxEffectiveBalance preset h v) →
         TargetsAt True s → UnassignedEligibleBalance s → ScheduledFree s →
-          ScheduledFree t) := by
+          ScheduledFree t) ∧
+      (Invariant s → getCurrentEpoch s < FAR_FUTURE_EPOCH →
+        preset.MAX_EFFECTIVE_BALANCE ≤ preset.MIN_ACTIVATION_BALANCE →
+        MaxEffectiveBalancesAligned preset →
+        (∀ {h : Fork} (v : Validator),
+          preset.MAX_EFFECTIVE_BALANCE ≤ withdrawalMaxEffectiveBalance preset h v) →
+        TargetsAt True s → UnassignedEligibleBalance s → ScheduledFree s →
+          ScheduledFree t ((getCurrentEpoch s).toNat + 1) ((getCurrentEpoch s).toNat + 1)) ∧
+      (Invariant s → getCurrentEpoch s < FAR_FUTURE_EPOCH →
+        preset.MAX_EFFECTIVE_BALANCE ≤ preset.MIN_ACTIVATION_BALANCE →
+        MaxEffectiveBalancesAligned preset →
+        (∀ {h : Fork} (v : Validator),
+          preset.MAX_EFFECTIVE_BALANCE ≤ withdrawalMaxEffectiveBalance preset h v) →
+        TargetsAt True s → UnassignedEligibleBalance s → ScheduledFree s → FreshFunded s t) := by
   have later := (runKept_advanceSlot ok).later
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
@@ -4683,7 +4995,7 @@ private theorem CapStepR.slot {f : Fork} {s t : BeaconState preset f}
   rw [cachedEq] at cache advance
   have cachedInvariant := (frame_processSlot cache).invariant
   obtain ⟨boundary, advance⟩ | ⟨_, unchanged⟩ := epochIfLast_cases advance
-  · obtain ⟨step, partials, funded, scheduled⟩ := CapStepR.epoch advance
+  · obtain ⟨step, partials, funded, scheduled, fresh⟩ := CapStepR.epoch advance
     have same : run.epoched.slot = s.slot := by
       obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame advance
       rw [frame.slot, processJustificationAndFinalization_slot justifiedOk]
@@ -4697,7 +5009,7 @@ private theorem CapStepR.slot {f : Fork} {s t : BeaconState preset f}
       withdrawal := step.withdrawal
       appended := step.appended
       frozen := step.frozen
-      targetsAt := ?_ }, ?_, ?_, ?_⟩
+      targetsAt := ?_ }, ?_, ?_, ?_, ?_, ?_⟩
     · intro c held
       refine (step.targetsAt c held).transfer (.of_data rfl) ?_ (fun _ _ => id)
       have : getCurrentEpoch run.epoched = getCurrentEpoch s := by
@@ -4720,6 +5032,14 @@ private theorem CapStepR.slot {f : Fork} {s t : BeaconState preset f}
       have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
       exact reserve.reframe (by simpa only [getCurrentEpoch_toNat] using Nat.le_of_eq epochs.symm)
         (by simp only [getCurrentEpoch_toNat, same]; omega) rfl rfl
+    · intro valid finite activation aligned caps targets unassigned held
+      have reserve := scheduled (cachedInvariant valid) finite activation aligned caps
+        targets unassigned held
+      have epoch : (getCurrentEpoch run.epoched).toNat = (getCurrentEpoch s).toNat := by
+        simp only [getCurrentEpoch_toNat, same]
+      exact (reserve.carry rfl rfl).mono (Nat.le_refl _) (Nat.le_of_eq (by rw [epoch]))
+    · intro valid finite activation aligned caps targets unassigned held
+      exact fresh (cachedInvariant valid) finite activation aligned caps targets unassigned held
   · rw [AdvanceSlotRun.result, unchanged]
     exact ⟨{
       capped := id
@@ -4736,7 +5056,10 @@ private theorem CapStepR.slot {f : Fork} {s t : BeaconState preset f}
       fun _ _ _ _ _ _ held => held.transfer later rfl
         (fun _ _ b _ _ _ read low => ⟨b, read, low⟩),
       fun _ _ _ _ _ _ _ held => held.transfer later rfl
-        (fun _ _ b _ _ _ _ read low => ⟨b, read, low⟩)⟩
+        (fun _ _ b _ _ _ _ read low => ⟨b, read, low⟩),
+      fun _ _ _ _ _ _ _ held => (held.carry rfl rfl).mono (Nat.le_succ _) (Nat.le_refl _),
+      fun _ _ _ _ _ _ _ _ _ _ _ found unassigned located _ assigned =>
+        absurd ((Option.some.inj (found.symm.trans located)) ▸ unassigned) assigned⟩
 
 private theorem CapStep.carry {f h : Fork} {s : BeaconState preset f}
     {t : BeaconState preset h} (same : t.validators.data = s.validators.data)
@@ -4912,13 +5235,13 @@ private theorem queuePreActivation_fold_assigned (a b : BeaconState preset .pect
   exact ⟨sameZ, balanceZ.trans balanceU⟩
 
 private theorem ScheduledFree.preActivation {a b : BeaconState preset .pectra}
-    (held : ScheduledFree a) (slot : b.slot = a.slot)
+    {cutoff fund : Nat} (held : ScheduledFree a cutoff fund)
     (size : b.validators.data.size = a.validators.data.size)
     (kept : ∀ (j : Nat) (v : Validator), a.validators.data[j]? = some v →
       ∃ w, b.validators.data[j]? = some w ∧ w.activationEpoch = v.activationEpoch ∧
         (v.activationEpoch ≠ FAR_FUTURE_EPOCH →
           w = v ∧ b.balances.data[j]? = a.balances.data[j]?)) :
-    ScheduledFree b := by
+    ScheduledFree b cutoff fund := by
   intro j w located exit future assigned
   have outside : j < a.validators.data.size := by
     have := (Array.getElem?_eq_some_iff.mp located).1
@@ -4928,29 +5251,25 @@ private theorem ScheduledFree.preActivation {a b : BeaconState preset .pectra}
   obtain ⟨u, locatedU, epoch, keep⟩ := kept j _ read
   obtain rfl := Option.some.inj (located.symm.trans locatedU)
   obtain ⟨same, balances⟩ := keep (epoch ▸ assigned)
-  have cur : getCurrentEpoch b = getCurrentEpoch a := by simp only [getCurrentEpoch, slot]
-  have future' : (getCurrentEpoch a).toNat < a.validators.data[j].activationEpoch.toNat := by
-    rw [← cur, ← epoch]
-    exact future
   obtain ⟨minimum, funding, unslashed⟩ :=
-    held j _ read (same ▸ exit) future' (epoch ▸ assigned)
+    held j _ read (same ▸ exit) (epoch ▸ future) (epoch ▸ assigned)
   subst same
   refine ⟨minimum, fun distant => ?_, unslashed⟩
-  obtain ⟨balance, located, low⟩ := funding (by rw [← cur]; exact distant)
+  obtain ⟨balance, located, low⟩ := funding distant
   exact ⟨balance, by rw [balances]; exact located, low⟩
 
 private theorem ScheduledFree.compoundingExcess {config : Config}
     {a b : BeaconState preset .pectra}
-    {index : Nat} (held : ScheduledFree a)
+    {index : Nat} {cutoff fund : Nat} (held : ScheduledFree a cutoff fund)
     (bound : ∀ v ∈ a.validators.data, v.effectiveBalance ≤ preset.MIN_ACTIVATION_BALANCE)
     (ok : queueCompoundingExcess a (by decide) index = .ok b) :
-    ScheduledFree b ∧ ∀ v ∈ b.validators.data,
+    ScheduledFree b cutoff fund ∧ ∀ v ∈ b.validators.data,
       v.effectiveBalance ≤ preset.MIN_ACTIVATION_BALANCE := by
   unfold queueCompoundingExcess at ok
   split at ok
   · split at ok
     · have excess := liftAccessor_ok.mp ok
-      exact ⟨(CapStep.excess (config := config) excess).2.2.2 held
+      exact ⟨(CapStep.excess (config := config) excess).2.2.2 cutoff fund held
           (fun v found _ _ => bound v (Array.mem_of_getElem? found)),
         fun w member => bound w
           (by rw [queueExcessActiveBalance_validators excess] at member; exact member)⟩
@@ -5144,7 +5463,10 @@ private theorem CapStepR.upgrade {s : ForkedBeaconState preset}
         UnassignedEligibleBalance s.state → UnassignedEligibleBalance t.val.state) ∧
       ((.pectra ≤ t.val.fork → ∀ v ∈ s.state.validators.data,
           v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset s.fork v) →
-        ScheduledFree s.state → ScheduledFree t.val.state) := by
+        ScheduledFree s.state → ScheduledFree t.val.state) ∧
+      (t.val.fork < .pq → ∀ cutoff fund, (.pectra ≤ t.val.fork → ∀ v ∈ s.state.validators.data,
+          v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset s.fork v) →
+        ScheduledFree s.state cutoff fund → ScheduledFree t.val.state cutoff fund) := by
   have frame := upgradeFrame_upgradeNext ok
   obtain ⟨fork, state⟩ := s
   cases fork <;>
@@ -5165,25 +5487,30 @@ private theorem CapStepR.upgrade {s : ForkedBeaconState preset}
           change (getCurrentEpoch state).toNat ≤ (getCurrentEpoch _).toNat
           rw [getCurrentEpoch, getCurrentEpoch, show _ = state.slot from frame.slot])
         (upgradeToAltair_spec upgraded).1
+        (upgradeToAltair_spec upgraded).2.1,
+      fun _ _ _ _ held => held.carry (upgradeToAltair_spec upgraded).1
         (upgradeToAltair_spec upgraded).2.1⟩
   · subst ok
     exact ⟨CapStep.carry rfl caps (by change Fork.altair ≤ .bellatrix; decide),
       fun _ _ impossible => (by decide : ¬ Fork.pectra ≤ .bellatrix) impossible |>.elim,
       (fun _ held => held.transfer (UInt64.le_refl _) rfl
         (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)),
-      fun _ held => held.reframe (Nat.le_refl _) (Nat.le_refl _) rfl rfl⟩
+      fun _ held => held.reframe (Nat.le_refl _) (Nat.le_refl _) rfl rfl,
+      fun _ _ _ _ held => held⟩
   · subst ok
     exact ⟨CapStep.carry rfl caps (by change Fork.bellatrix ≤ .shapella; decide),
       fun _ _ impossible => (by decide : ¬ Fork.pectra ≤ .shapella) impossible |>.elim,
       (fun _ held => held.transfer (UInt64.le_refl _) rfl
         (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)),
-      fun _ held => held.reframe (Nat.le_refl _) (Nat.le_refl _) rfl rfl⟩
+      fun _ held => held.reframe (Nat.le_refl _) (Nat.le_refl _) rfl rfl,
+      fun _ _ _ _ held => held⟩
   · subst ok
     exact ⟨CapStep.carry rfl caps (by change Fork.shapella ≤ .dencun; decide),
       fun _ _ impossible => (by decide : ¬ Fork.pectra ≤ .dencun) impossible |>.elim,
       (fun _ held => held.transfer (UInt64.le_refl _) rfl
         (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)),
-      fun _ held => held.reframe (Nat.le_refl _) (Nat.le_refl _) rfl rfl⟩
+      fun _ held => held.reframe (Nat.le_refl _) (Nat.le_refl _) rfl rfl,
+      fun _ _ _ _ held => held⟩
   · obtain ⟨_, upgraded, rfl⟩ := ok
     simp only [upgradeToElectra, bind_ok_iff] at upgraded
     obtain ⟨_, _, _, _, _, _, _, _, middle, queued, compounded⟩ := upgraded
@@ -5228,13 +5555,30 @@ private theorem CapStepR.upgrade {s : ForkedBeaconState preset}
           · cases computed; exact ⟨CapStepR.refl _, id, (fun _ => id), rfl⟩
         · cases computed; exact ⟨CapStepR.refl _, id, (fun _ => id), rfl⟩))
       ⟨CapStepR.refl _, id, (fun _ => id), rfl⟩ compounded
+    have general := fun (cutoff fund : Nat)
+        (cappedAll : .pectra ≤ Fork.pectra → ∀ v ∈ state.validators.data,
+          v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset .dencun v)
+        (held : ScheduledFree state cutoff fund) =>
+      have bound : ∀ v ∈ state.validators.data,
+          v.effectiveBalance ≤ preset.MIN_ACTIVATION_BALANCE := fun v member =>
+        UInt64.le_trans (cappedAll (by decide) v member) (by
+          simpa [withdrawalMaxEffectiveBalance, show ¬ Fork.pectra ≤ .dencun by decide]
+            using caps.activation)
+      have kept := queuePreActivation_fold_assigned _ _ queued
+      have waiting := ScheduledFree.preActivation (held.carry rfl rfl) kept.2.1 kept.2.2
+      (foldlM_ok_invariant (fun b => ScheduledFree b cutoff fund ∧
+        ∀ v ∈ b.validators.data, v.effectiveBalance ≤ preset.MIN_ACTIVATION_BALANCE)
+        (fun _ _ _ previous computed =>
+          ScheduledFree.compoundingExcess (config := config) previous.1 previous.2
+            computed)
+        ⟨waiting, queuedStep.2.1 bound⟩ compounded).1
     refine ⟨(CapStep.carry (s := state) (by rfl)
       caps (by decide) (by rfl)
       (by intro _ fulu; exact (by decide : ¬ Fork.fusaka ≤ .pectra) fulu |>.elim)
       (by intro _ _ electra entry member
           simp [carryFields, show ¬ Fork.pectra ≤ .dencun by decide] at member)).trans
         (queuedStep.1.trans compoundedStep.1), ?_, ?_,
-        ?_⟩
+        ?_, fun _ => general⟩
     · intro _ _ electra entry member
       rw [compoundedStep.2.2.2, queuedStep.2.2.2] at member
       simp [carryFields, show ¬ Fork.pectra ≤ .dencun by decide] at member
@@ -5249,22 +5593,10 @@ private theorem CapStepR.upgrade {s : ForkedBeaconState preset}
         (queuedStep.2.2.1 bound (held.transfer (UInt64.le_refl _) rfl
           (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)))
     · intro cappedAll held
-      have capped := cappedAll (show Fork.pectra ≤ .pectra by decide)
-      have bound : ∀ v ∈ state.validators.data,
-          v.effectiveBalance ≤ preset.MIN_ACTIVATION_BALANCE := by
-        intro v member
-        exact UInt64.le_trans (capped v member) (by
-          simpa [withdrawalMaxEffectiveBalance, show ¬ Fork.pectra ≤ .dencun by decide]
-            using caps.activation)
-      have kept := queuePreActivation_fold_assigned _ _ queued
-      have waiting := ScheduledFree.preActivation
-        (held.reframe (Nat.le_refl _) (Nat.le_refl _) rfl rfl) kept.1 kept.2.1 kept.2.2
-      exact (foldlM_ok_invariant (fun b => ScheduledFree b ∧
-        ∀ v ∈ b.validators.data, v.effectiveBalance ≤ preset.MIN_ACTIVATION_BALANCE)
-        (fun _ _ _ previous computed =>
-          ScheduledFree.compoundingExcess (config := config) previous.1 previous.2
-            computed)
-        ⟨waiting, queuedStep.2.1 bound⟩ compounded).1
+      refine (general _ _ cappedAll held).mono (Nat.le_of_eq ?_)
+        (Nat.succ_le_succ (Nat.le_of_eq ?_)) <;>
+      · change (getCurrentEpoch state).toNat = (getCurrentEpoch _).toNat
+        rw [getCurrentEpoch, getCurrentEpoch, show _ = state.slot from frame.slot]
   · obtain ⟨_, upgraded, rfl⟩ := ok
     refine ⟨CapStep.carry (upgradeToFulu_spec upgraded).1
       caps (by change Fork.pectra ≤ .fusaka; decide) frame.slot
@@ -5277,7 +5609,9 @@ private theorem CapStepR.upgrade {s : ForkedBeaconState preset}
               exact UInt64.le_refl _)
           (upgradeToFulu_spec upgraded).1
           (fun _ _ b _ _ _ _ read low => ⟨b, by
-            rw [(upgradeToFulu_spec upgraded).2.1]; exact read, low⟩)⟩
+            rw [(upgradeToFulu_spec upgraded).2.1]; exact read, low⟩),
+        fun _ _ _ _ held => held.carry (upgradeToFulu_spec upgraded).1
+          (upgradeToFulu_spec upgraded).2.1⟩
     · obtain ⟨lookahead, initialized, final⟩ := bind_ok_iff.mp upgraded
       cases final
       intro _ i member
@@ -5317,7 +5651,8 @@ private theorem CapStepR.upgrade {s : ForkedBeaconState preset}
       fun _ held => held.transfer forward same (fun _ _ b _ _ _ read low => ⟨b, by
         rw [balances]; exact read, low⟩),
       fun _ held => held.transfer forward same (fun _ _ b _ _ _ _ read low => ⟨b, by
-        rw [balances]; exact read, low⟩)⟩
+        rw [balances]; exact read, low⟩),
+      fun _ _ _ _ held => held.carry same balances⟩
     · have before : entry ∈ (state.pendingConsolidations (by decide)).data.toList := by
         rw [← queue]; exact member
       obtain ⟨v, found, assigned, active⟩ := held
@@ -5345,7 +5680,8 @@ private theorem CapStepR.upgrade {s : ForkedBeaconState preset}
       fun _ held => held.transfer forward same (fun _ _ b _ _ _ read low => ⟨b, by
         rw [balances]; exact read, low⟩),
       fun _ held => held.transfer forward same (fun _ _ b _ _ _ _ read low => ⟨b, by
-        rw [balances]; exact read, low⟩)⟩
+        rw [balances]; exact read, low⟩),
+      fun _ _ _ _ held => held.carry same balances⟩
     · have before : entry ∈ (state.pendingConsolidations (by decide)).data.toList := by
         rw [← queue]; exact member
       obtain ⟨v, found, assigned, active⟩ := held
@@ -5361,7 +5697,8 @@ private theorem CapStepR.upgrade {s : ForkedBeaconState preset}
         fun reach => UInt64.le_trans (active reach) forward⟩
   · obtain ⟨_, upgraded, rfl⟩ := ok
     obtain ⟨step, partials, funded, scheduled⟩ := CapStepR.toPq upgraded
-    exact ⟨step, partials, fun _ => funded, fun _ => scheduled⟩
+    exact ⟨step, partials, fun _ => funded, fun _ => scheduled,
+      fun early => absurd early (by change ¬ Fork.pq < Fork.pq; decide)⟩
 
 private theorem preKeyCharge_upgrade {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
@@ -5446,12 +5783,15 @@ private theorem CapStep.upgrades {s t : ForkedBeaconState preset}
         preKeyCharge candidate t.state i ≤ preKeyCharge candidate s.state i) ∧
       ((.pectra ≤ t.fork → ∀ v ∈ s.state.validators.data,
           v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset s.fork v) →
-        ScheduledFree s.state → ScheduledFree t.state) := by
+        ScheduledFree s.state → ScheduledFree t.state) ∧
+      (t.fork < .pq → ∀ cutoff fund, (.pectra ≤ t.fork → ∀ v ∈ s.state.validators.data,
+          v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset s.fork v) →
+        ScheduledFree s.state cutoff fund → ScheduledFree t.state cutoff fund) := by
   fun_induction processUpgrades config checks s generalizing t with
   | case1 s due ih =>
     obtain ⟨next, nextOk, rest⟩ := bind_ok_iff.mp ok
-    obtain ⟨last, assigned, retained, charge, reserve⟩ := ih next rest
-    obtain ⟨first, partials, funded, scheduled⟩ := CapStepR.upgrade caps nextOk
+    obtain ⟨last, assigned, retained, charge, reserve, general⟩ := ih next rest
+    obtain ⟨first, partials, funded, scheduled, carried⟩ := CapStepR.upgrade caps nextOk
     exact ⟨first.trans last,
       (fun c => assigned c ∘ partials c),
       (fun capped => retained (first.capped capped) ∘ funded capped),
@@ -5460,11 +5800,15 @@ private theorem CapStep.upgrades {s t : ForkedBeaconState preset}
           (preKeyCharge_upgrade nextOk electra candidate i),
       fun capped => reserve
           (fun reached => first.capped (capped reached)) ∘
-        scheduled (fun reached => capped (Nat.le_trans reached last.forks))⟩
+        scheduled (fun reached => capped (Nat.le_trans reached last.forks)),
+      fun early cutoff fund capped => general early cutoff fund
+          (fun reached => first.capped (capped reached)) ∘
+        carried (Nat.lt_of_le_of_lt last.forks early) cutoff fund
+          (fun reached => capped (Nat.le_trans reached last.forks))⟩
   | case2 s notDue =>
     cases ok
     exact ⟨CapStepR.refl _, fun _ => id, (fun _ => id), (fun _ _ _ => Nat.le_refl _),
-      fun _ => id⟩
+      fun _ => id, fun _ _ _ _ => id⟩
 
 private theorem CapStep.step {s t : ForkedBeaconState preset}
     (step : Step config checks s t)
@@ -5641,8 +5985,8 @@ private theorem run_scheduled_walk {g x : ForkedBeaconState preset}
         obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
         have slot := CapStepR.slot slotOk
         have upgrade := CapStep.upgrades caps upgrades
-        exact upgrade.2.2.2.2 (fun _ => slot.1.capped capped)
-          (slot.2.2.2 valid finiteA caps.activation aligned
+        exact upgrade.2.2.2.2.1 (fun _ => slot.1.capped capped)
+          (slot.2.2.2.1 valid finiteA caps.activation aligned
             (minimum_cap caps)
             (first.targetsAt True targets)
             (funded genesis aligned finiteA) (held finiteA))) (Nat.le_refl _)
@@ -5687,6 +6031,55 @@ theorem run_unassigned_eligible_balance {g x : ForkedBeaconState preset}
     UnassignedEligibleBalance x.state :=
   (run_eligible_balance run genesis caps aligned finite).1
 
+/-- A slot step keeps the reserve of each key without an exit that activates two epochs on.
+
+The two epochs count from the start of the step, so a crossing step keeps them one epoch on. -/
+theorem run_slot_scheduled_reserve {g s t : ForkedBeaconState preset}
+    (run : Run config checks g s) (genesis : Genesis (config := config) (checks := checks) g)
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    (ok : advanceSlotAcross config checks s = .ok t) (early : t.fork < .pq)
+    (finite : getCurrentEpoch s.state < FAR_FUTURE_EPOCH)
+    {i : Nat} {w : Validator} (found : t.state.validators.data[i]? = some w)
+    (exit : w.exitEpoch = FAR_FUTURE_EPOCH) (assigned : w.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    (distant : (getCurrentEpoch s.state).toNat + 1 < w.activationEpoch.toNat) :
+    preset.MAX_EFFECTIVE_BALANCE ≤ w.effectiveBalance ∧
+      (∃ b, t.state.balances.data[i]? = some b ∧ w.effectiveBalance ≤ b) ∧
+      w.slashed = false := by
+  obtain ⟨first, -, invariant, funded⟩ := CapStepR.run run caps
+  have valid := invariant genesis.invariant
+  have capped := first.capped genesis.effectiveBalance_capped
+  obtain ⟨-, targets⟩ := genesis_reached_queues True genesis
+  obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
+  have slot := CapStepR.slot slotOk
+  have reserve := (CapStep.upgrades caps upgrades).2.2.2.2.2 early _ _
+    (fun _ => slot.1.capped capped)
+    (slot.2.2.2.2.1 valid finite caps.activation aligned (minimum_cap caps)
+      (first.targetsAt True targets) (funded genesis aligned finite)
+      (run_scheduled_walk run genesis caps aligned finite).2)
+  obtain ⟨minimum, funding, unslashed⟩ := reserve i w found exit distant assigned
+  exact ⟨minimum, funding distant, unslashed⟩
+
+/-- A slot that assigns a future activation epoch to a key leaves it funded.
+
+The key has no exit, a full reserve, a balance at least its effective balance, and no slashing. -/
+theorem run_advance_fresh_reserve {g s : ForkedBeaconState preset} {t : BeaconState preset s.fork}
+    (run : Run config checks g s) (genesis : Genesis (config := config) (checks := checks) g)
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    (ok : advanceSlot config checks s.state = .ok t)
+    (finite : getCurrentEpoch s.state < FAR_FUTURE_EPOCH)
+    {i : Nat} {u v : Validator} (before : s.state.validators.data[i]? = some u)
+    (unassigned : u.activationEpoch = FAR_FUTURE_EPOCH) (found : t.validators.data[i]? = some v)
+    (exit : v.exitEpoch = FAR_FUTURE_EPOCH) (assigned : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    (future : (getCurrentEpoch s.state).toNat < v.activationEpoch.toNat) :
+    preset.MAX_EFFECTIVE_BALANCE ≤ v.effectiveBalance ∧
+      (∃ b, t.balances.data[i]? = some b ∧ v.effectiveBalance ≤ b) ∧ v.slashed = false := by
+  obtain ⟨first, -, invariant, funded⟩ := CapStepR.run run caps
+  obtain ⟨-, targets⟩ := genesis_reached_queues True genesis
+  exact (CapStepR.slot ok).2.2.2.2.2 (invariant genesis.invariant) finite caps.activation aligned
+    (minimum_cap caps) (first.targetsAt True targets) (funded genesis aligned finite)
+    (run_scheduled_walk run genesis caps aligned finite).2 i u v before unassigned found exit
+    assigned future
+
 /-- An assigned key kept as it was, at the same epoch, keeps its charge. -/
 private theorem preKeyCharge_assigned {f : Fork} {s t : BeaconState preset f}
     (candidate : Nat → Bool) {i : Nat} {v : Validator}
@@ -5701,26 +6094,6 @@ private theorem preKeyCharge_assigned {f : Fork} {s t : BeaconState preset f}
 /-- The pending deposits keep each validator at its index.
 
 They only append new ones. -/
-private theorem processPendingDeposits_entries {f : Fork} {s t : BeaconState preset f}
-    {electra : .pectra ≤ f} (ok : processPendingDeposits config checks s electra = .ok t) :
-    ∀ (j : Nat) (v : Validator), s.validators.data[j]? = some v → t.validators.data[j]? = some v :=
-  processPendingDeposits_of
-    (fun a b => ∀ (j : Nat) (v : Validator),
-      a.validators.data[j]? = some v → b.validators.data[j]? = some v)
-    (fun _ _ _ => id) (fun one two j v found => two j v (one j v found))
-    (fun credited => by
-      rcases applyPendingDeposit_cases credited with rfl | ⟨_, raised⟩ | ⟨_, added⟩
-      · exact fun _ _ => id
-      · intro j v found
-        rw [increaseBalance_validators raised]
-        exact found
-      · intro j v found
-        have inside := (Array.getElem?_eq_some_iff.mp found).1
-        rw [addValidatorToRegistry_validators_eq_push added, Array.getElem?_push_lt inside,
-          ← Array.getElem?_eq_getElem inside]
-        exact found)
-    (fun _ _ _ _ _ found => found) ok
-
 private theorem preKeyCharge_pending {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} (candidate : Nat → Bool)
     (ok : processPendingDeposits config checks s electra = .ok t)
@@ -6270,7 +6643,7 @@ theorem CapStep.epoch {f : Fork} {s t : BeaconState preset f}
           preset.MAX_EFFECTIVE_BALANCE ≤ withdrawalMaxEffectiveBalance preset h v) →
         AssignedTargets s → UnassignedEligibleBalance s → ScheduledEligibleBalance s →
           ScheduledEligibleBalance t ((getCurrentEpoch s).toNat + 1)) := by
-  obtain ⟨step, partials, funded, scheduled⟩ := CapStepR.epoch ok
+  obtain ⟨step, partials, funded, scheduled, -⟩ := CapStepR.epoch ok
   exact ⟨step.toCapStep, fun held => (partials False held.at).old, funded,
     fun valid finite activation aligned caps _ unassigned held early =>
       scheduled valid finite activation aligned caps
@@ -6293,7 +6666,7 @@ theorem CapStep.slot {f : Fork} {s t : BeaconState preset f}
           preset.MAX_EFFECTIVE_BALANCE ≤ withdrawalMaxEffectiveBalance preset h v) →
         AssignedTargets s → UnassignedEligibleBalance s → ScheduledEligibleBalance s →
           ScheduledEligibleBalance t) := by
-  obtain ⟨step, partials, funded, scheduled⟩ := CapStepR.slot ok
+  obtain ⟨step, partials, funded, scheduled, -, -⟩ := CapStepR.slot ok
   exact ⟨step.toCapStep, fun held => (partials False held.at).old, funded,
     fun valid finite activation aligned caps _ unassigned held early =>
       scheduled valid finite activation aligned caps
@@ -6312,7 +6685,7 @@ theorem CapStep.upgrade {s : ForkedBeaconState preset}
           v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset s.fork v) →
         UnassignedEligibleBalance s.state → UnassignedEligibleBalance t.val.state) ∧
       (ScheduledEligibleBalance s.state → ScheduledEligibleBalance t.val.state) := by
-  obtain ⟨step, partials, funded, scheduled⟩ := CapStepR.upgrade caps ok
+  obtain ⟨step, partials, funded, scheduled, -⟩ := CapStepR.upgrade caps ok
   exact ⟨step.toCapStep, fun held => (partials False held.at).old, funded,
     fun held early =>
       scheduled (fun reached => (Nat.not_le_of_lt early reached).elim)

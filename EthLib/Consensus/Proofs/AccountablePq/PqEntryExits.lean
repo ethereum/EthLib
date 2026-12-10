@@ -83,7 +83,7 @@ def slashedExitStake (u : ForkedBeaconState preset) (last : Nat) : Nat :=
     else 0).sum
 
 /-- A sum over a list of validators is a sum over its positions. -/
-private theorem sum_map_eq_sum_range (vs : List Validator) (f : Validator → Nat) :
+theorem sum_map_eq_sum_range (vs : List Validator) (f : Validator → Nat) :
     (vs.map f).sum = ∑ i ∈ Finset.range vs.length, (vs[i]?.map f).getD 0 := by
   rw [← funding_sum_zipIdx vs (fun v _ => f v)]
   conv_lhs => rw [← List.zipIdx_map_fst 0 vs, List.map_map]
@@ -92,7 +92,7 @@ private theorem sum_map_eq_sum_range (vs : List Validator) (f : Validator → Na
 /-- Before PQ, an assigned exit at the end of a run was assigned at its start or charged by it.
 
 A validator that the run appends enters with no exit, so its exit is charged too. -/
-private theorem exit_origin {x u : ForkedBeaconState preset} (head : Run config checks x u)
+theorem exit_origin {x u : ForkedBeaconState preset} (head : Run config checks x u)
     (early : u.fork < .pq) (i : Nat) (v : Validator)
     (found : u.state.validators.data[i]? = some v) (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     (∃ old, x.state.validators.data[i]? = some old ∧ old.exitEpoch = v.exitEpoch) ∨
@@ -489,7 +489,7 @@ private theorem key_mem_gain {x u : ForkedBeaconState preset} (head : Run config
       omega
 
 /-- The loss of a position active and unslashed at `x`, and zero for any other position. -/
-private noncomputable def lossAt (x : ForkedBeaconState preset)
+noncomputable def lossAt (x : ForkedBeaconState preset)
     (events : List (BalanceEvent preset)) (i : Nat) : Nat :=
   match x.state.validators.data[i]? with
   | none => 0
@@ -498,7 +498,7 @@ private noncomputable def lossAt (x : ForkedBeaconState preset)
     else 0
 
 /-- The losses of any set of positions are at most the loss correction. -/
-private theorem lossAt_sum_le {x : ForkedBeaconState preset}
+theorem lossAt_sum_le {x : ForkedBeaconState preset}
     (indexable : x.state.RegistryIndexable) (events : List (BalanceEvent preset))
     (positions : Finset Nat) :
     ∑ i ∈ positions, lossAt x events i ≤ lossCorrection x events := by
@@ -1018,7 +1018,7 @@ private theorem gainBudgetWith_withoutPq (gloas : Bool) (x : ForkedBeaconState p
     p, i, c, cc, e, ec, cf, dc, ps, a, sc, sf, w, ef, delay]
 
 /-- The loss budget reads no PQ fork epoch. -/
-private theorem lossBudgetWith_withoutPq (gloas : Bool) (x : ForkedBeaconState preset)
+theorem lossBudgetWith_withoutPq (gloas : Bool) (x : ForkedBeaconState preset)
     (high : Nat) :
     lossBudgetWith (config := config.withoutPq) gloas x high =
       lossBudgetWith (config := config) gloas x high := by

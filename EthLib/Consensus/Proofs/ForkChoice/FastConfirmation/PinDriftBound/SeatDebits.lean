@@ -26,7 +26,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 /-- The participant reward at a state is at most the envelope of a total.
 
 The total of the state is within three halves of that total. -/
-private theorem syncReward_le_envelope {fork : Fork} {s : BeaconState preset fork}
+theorem syncReward_le_envelope {fork : Fork} {s : BeaconState preset fork}
     {reward T : Gwei} (rewardOk : syncParticipantReward s = .ok reward)
     (totalOk : getTotalActiveBalance s = .ok T) (total : ℕ) (band : 2 * T.toNat ≤ 3 * total) :
     reward.toNat ≤ PinTerms.syncEnvelope preset total := by

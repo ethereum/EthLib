@@ -2254,7 +2254,7 @@ private theorem FloorTrace.block_slashing {fork : Fork} {s t : BeaconState prese
         rfl, rfl, rfl, by simp [unmarked, afterFlag, finalFlag]⟩
 
 /-- The block handler reads the recorded operation and the fold's first-occurrence budget. -/
-private theorem FloorTrace.block_event {fork : Fork} {s t : BeaconState preset fork}
+theorem FloorTrace.block_event {fork : Fork} {s t : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     {due : upgradeDue config ⟨fork, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
