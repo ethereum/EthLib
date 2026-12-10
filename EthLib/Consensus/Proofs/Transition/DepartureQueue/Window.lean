@@ -1317,6 +1317,60 @@ theorem _root_.EthLib.Consensus.Run.departureRise_le {g x y : ForkedBeaconState 
     simp only [effectiveAt, found, Option.map_some, Option.getD_some]
     omega
 
+/-- How far the effective balances at the start exceed the charges at the chosen exit epochs.
+
+Each term is the effective balance at the start less the charge, and a rise counts as zero.
+
+The charge is the effective balance before the step that assigns the exit. -/
+def _root_.EthLib.Consensus.Run.departureDrop {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (keep : Nat → Prop) [DecidablePred keep] : Nat :=
+  ((tail.departureCharges.filter fun c => keep c.epoch).map fun c =>
+    effectiveAt x c.index - c.amount).sum
+
+/-- Before Gloas, validators that a run sends to chosen exit epochs weigh at most its charges there.
+
+Any weight is allowed, so each charged validator also adds how far its weight exceeds its charge. -/
+theorem _root_.EthLib.Consensus.Run.chargedExitStake_le {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (keep : Nat → Prop) [DecidablePred keep] (weight : Nat → Nat)
+    (members : Finset ValidatorIndex)
+    -- Each member exits at a chosen epoch at the end of the run, and at none at the start.
+    (charged : ∀ i ∈ members, (∃ v, y.state.validators.data[i.toNat]? = some v ∧
+        v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧ keep v.exitEpoch.toNat) ∧
+      ¬∃ old, x.state.validators.data[i.toNat]? = some old ∧ keep old.exitEpoch.toNat) :
+    Models.stake (fun i => weight i.toNat) members ≤
+      ((tail.departureCharges.filter fun c => keep c.epoch).map (·.amount)).sum +
+      ((tail.departureCharges.filter fun c => keep c.epoch).map fun c =>
+        weight c.index - c.amount).sum := by
+  classical
+  let chosen := tail.departureCharges.filter fun c => keep c.epoch
+  -- Every member has a charge at a chosen epoch, with its own position.
+  have covered : ∀ i ∈ members, i.toNat ∈ (chosen.map (·.index)).toFinset := by
+    intro i member
+    obtain ⟨⟨v, found, assigned, kept⟩, fresh⟩ := charged i member
+    rcases tail.departure_origin_of_lt_glamsterdam early i.toNat v found assigned with
+      ⟨old, oldFound, same⟩ | ⟨charge, present, index, chargeEpoch⟩
+    · exact absurd ⟨old, oldFound, by rw [same]; exact kept⟩ fresh
+    · simp only [List.mem_toFinset, List.mem_map]
+      exact ⟨charge, List.mem_filter.mpr ⟨present, by simp [chargeEpoch, kept]⟩, index⟩
+  -- A run charges each position once, so the charged positions sum without repeats.
+  have unique : (chosen.map (·.index)).Nodup :=
+    (departureCharges_run_indices tail).sublist (List.Sublist.map _ List.filter_sublist)
+  unfold Models.stake
+  rw [← Finset.sum_image (f := weight) (fun _ _ _ _ same => UInt64.toNat_inj.mp same)]
+  calc
+    _ ≤ ∑ n ∈ (chosen.map (·.index)).toFinset, weight n :=
+      Finset.sum_le_sum_of_subset (fun n member => by
+        obtain ⟨i, inside, rfl⟩ := Finset.mem_image.mp member
+        exact covered i inside)
+    _ = (chosen.map fun c => weight c.index).sum := by
+      rw [List.sum_toFinset _ unique, List.map_map]
+      rfl
+    -- Each charged weight is its charge plus its excess.
+    _ ≤ (chosen.map (·.amount)).sum + (chosen.map fun c => weight c.index - c.amount).sum := by
+      rw [← List.sum_map_add]
+      exact List.sum_le_sum fun c _ => by omega
+
 /-- Before Gloas, take validators that exit at one epoch at the end of a run.
 
 Their stake at the end is at most that of those already exiting there at the start.
@@ -1340,47 +1394,17 @@ theorem _root_.EthLib.Consensus.Run.exitingStake_le {x y : ForkedBeaconState pre
   let weight := fun i : ValidatorIndex => balanceAt y.state i.toNat
   let inherited := exiting.filter fun i =>
     ∃ old, x.state.validators.data[i.toNat]? = some old ∧ old.exitEpoch.toNat = target
-  let charged := tail.departureCharges.filter fun c => c.epoch = target
-  -- Every other member has a charge at the epoch, with its own position.
-  have covered : ∀ i ∈ exiting \ inherited, i.toNat ∈ (charged.map (·.index)).toFinset := by
-    intro i member
-    simp only [Finset.mem_sdiff, inherited, Finset.mem_filter, not_and] at member
-    obtain ⟨v, found, assigned, epoch⟩ := exits i member.1
-    rcases tail.departure_origin_of_lt_glamsterdam early i.toNat v found assigned with
-      ⟨old, oldFound, same⟩ | ⟨charge, present, index, chargeEpoch⟩
-    · exact absurd ⟨old, oldFound, by rw [same, epoch]⟩ (member.2 member.1)
-    · simp only [List.mem_toFinset, List.mem_map]
-      exact ⟨charge, List.mem_filter.mpr ⟨present, by simp [chargeEpoch, epoch]⟩, index⟩
-  -- A run charges each position once, so the charged positions sum without repeats.
-  have unique : (charged.map (·.index)).Nodup :=
-    (departureCharges_run_indices tail).sublist (List.Sublist.map _ List.filter_sublist)
+  -- The other members are charged at the epoch; the two reads of an effective balance agree.
   have others : Models.stake weight (exiting \ inherited) ≤
-      (charged.map fun c => balanceAt y.state c.index).sum := by
-    unfold Models.stake
-    rw [← Finset.sum_image (f := fun n => balanceAt y.state n)
-      (fun _ _ _ _ same => UInt64.toNat_inj.mp same)]
-    calc
-      _ ≤ ∑ n ∈ (charged.map (·.index)).toFinset, balanceAt y.state n :=
-        Finset.sum_le_sum_of_subset (fun n member => by
-          obtain ⟨i, inside, rfl⟩ := Finset.mem_image.mp member
-          exact covered i inside)
-      _ = _ := by rw [List.sum_toFinset _ unique, List.map_map]; rfl
-  -- Each charged balance is its charge plus its rise.
-  have split : (charged.map fun c => balanceAt y.state c.index).sum ≤
-      (charged.map (·.amount)).sum + tail.departureRise (· = target) := by
-    unfold Run.departureRise
-    change _ ≤ (charged.map (·.amount)).sum +
-      (charged.map fun c => effectiveAt y c.index - c.amount).sum
-    rw [← List.sum_map_add]
-    -- The two reads of an effective balance are one definition.
-    exact List.sum_le_sum fun c _ => by
-      change effectiveAt y c.index ≤ _
-      omega
+      ((tail.departureCharges.filter fun c => c.epoch = target).map (·.amount)).sum +
+        tail.departureRise (· = target) :=
+    tail.chargedExitStake_le early (· = target) (balanceAt y.state) _ fun i member => by
+      simp only [Finset.mem_sdiff, inherited, Finset.mem_filter, not_and] at member
+      exact ⟨exits i member.1, member.2 member.1⟩
   have parts := Models.stake_add_stake_sdiff (w := weight) inherited exiting
   rw [Finset.sdiff_eq_empty_iff_subset.mpr (Finset.filter_subset _ _), Models.stake_empty]
     at parts
-  change Models.stake weight exiting ≤
-    Models.stake weight inherited + (charged.map (·.amount)).sum + tail.departureRise (· = target)
+  change Models.stake weight exiting ≤ Models.stake weight inherited + _ + _
   omega
 
 /-- Before Gloas, a run from Electra bounds the stake behind the churn term at its end.
