@@ -6,51 +6,42 @@ public import EthLib.Base.Fork
 /-!
 # `Base.ChainConfig`
 
-A chain configuration says when each fork activates on an execution chain.
-
-It also gives the blob parameters that a fork or an activation of the chain sets.
+When each fork activates on an execution chain, and which blob parameters hold.
 -/
 
 @[expose] public section
 
 namespace EthLib.Base
 
-/-- The blob gas of one blob.
+/-- The blob gas of one blob, from [EIP-4844][eip-4844].
 
-Source: [EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#parameters). -/
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#parameters -/
 def GAS_PER_BLOB : Nat := 2 ^ 17
 
-/-- The blob parameters of one fork, or of one change that a chain configures.
+/-- The blob parameters of a fork, or of a change that a chain configures.
 
-Source: [EIP-7892](https://eips.ethereum.org/EIPS/eip-7892#blob-base-fee-computations).
+[EIP-7892][eip-7892] makes them chain configuration, changeable at any activation.
 
-[EIP-7892][eip-7892] makes them chain configuration.
-
-So a chain can change them at an activation of its own.
-
-[EIP-7840][eip-7840] names them in the configuration file of a client.
+[EIP-7840][eip-7840] names them in a client's configuration file.
 
 [eip-7840]: https://eips.ethereum.org/EIPS/eip-7840#specification
 [eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#blob-schedule-configuration -/
 structure BlobSchedule where
-  /-- The blobs per block that the fee aims for, a 64-bit integer as EIP-7892 types it. -/
+  /-- The blobs per block that the fee aims for, 64-bit as in EIP-7892. -/
   target : UInt64
-  /-- The most blobs a block may carry, a 64-bit integer as EIP-7892 types it. -/
+  /-- The most blobs a block may carry, 64-bit as in EIP-7892. -/
   max : UInt64
-  /-- The excess that multiplies the fee by about e, unbounded as EIP-7892 types it. -/
+  /-- The update fraction `F`, unbounded as in [EIP-7892][eip-7892].
+
+  The blob base fee is about `min_fee * e^(excess / F)`.
+
+  [eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#blob-base-fee-computations -/
   baseFeeUpdateFraction : Nat
-  -- The bounds below exclude the schedules that would divide by 0 or subtract below 0.
-  --
-  -- They also keep the blob gas of a full block below `2^64`.
-  --
-  -- For a schedule written in numbers, `decide` proves them.
-  /-- The target is at most the maximum, so the subtraction `max - target` never truncates. -/
+  /-- The target is at most the maximum, so `max - target` never truncates. -/
   target_le_max : target ≤ max := by decide
   /-- The maximum is positive, so the reserve price rule never divides by 0. -/
   max_pos : 0 < max := by decide
-  /-- The blob gas of `max` blobs is below `2^64`.
-
-  A header holds the blob gas of its block in 64 bits, as [EIP-4844][eip-4844] sets.
+  /-- The blob gas of a full block fits the 64-bit header field of [EIP-4844][eip-4844].
 
   So the blob gas of the target and of the maximum never overflows 64 bits.
 
@@ -62,83 +53,85 @@ structure BlobSchedule where
   baseFeeUpdateFraction_pos : 0 < baseFeeUpdateFraction := by decide
   deriving Repr, DecidableEq
 
-/-- The blob schedule with a target, a maximum and an update fraction, if they meet its bounds.
-
-Every reader of a blob schedule builds it with this function. -/
+/-- The blob schedule of three numbers, or none if they break its bounds. -/
 def BlobSchedule.ofNat? (target max baseFeeUpdateFraction : Nat) : Option BlobSchedule :=
-  -- The target must be at most the maximum, and the maximum and the fraction must be positive.
-  --
-  -- The blob gas of the maximum must be below `2^64`, so neither number reaches `2^64`.
+  -- Accept the numbers only if they meet the four bounds of a schedule.
   if h : target ≤ max ∧ 0 < max ∧ GAS_PER_BLOB * max < 2 ^ 64 ∧ 0 < baseFeeUpdateFraction then
-    -- The blob gas bound keeps the maximum, and so the target, below `2^64`.
-    have hmax : max < 2 ^ 64 := Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left max (by decide)) h.2.2.1
+    -- The maximum is below `2^64`, since `2^17 * max` already is.
+    have hmax : max < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left max (by decide)) h.2.2.1
+    -- So the maximum keeps its value in 64 bits.
     have toNat_max : (UInt64.ofNat max).toNat = max := UInt64.toNat_ofNat_of_lt' hmax
+    -- The target is at most the maximum, so it keeps its value too.
     have toNat_target : (UInt64.ofNat target).toNat = target :=
       UInt64.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt h.1 hmax)
-    some { target := .ofNat target, max := .ofNat max, baseFeeUpdateFraction
-           target_le_max := by rw [UInt64.le_iff_toNat_le, toNat_target, toNat_max]; exact h.1
-           max_pos := by rw [UInt64.lt_iff_toNat_lt, toNat_max]; exact h.2.1
-           maxBlobGas_lt := by rw [toNat_max]; exact h.2.2.1
-           baseFeeUpdateFraction_pos := h.2.2.2 }
+    some {
+      -- Both counts become 64-bit integers without loss.
+      target := .ofNat target
+      max := .ofNat max
+      -- The update fraction stays unbounded.
+      baseFeeUpdateFraction
+      -- Each bound on the 64-bit counts is the checked bound on the numbers.
+      target_le_max := by rw [UInt64.le_iff_toNat_le, toNat_target, toNat_max]; exact h.1
+      max_pos := by rw [UInt64.lt_iff_toNat_lt, toNat_max]; exact h.2.1
+      maxBlobGas_lt := by rw [toNat_max]; exact h.2.2.1
+      baseFeeUpdateFraction_pos := h.2.2.2 }
+  -- Numbers that break a bound give no schedule.
   else none
 
-/-- The bound of the block number or timestamp of an activation that a configuration gives.
+/-- `2^64`: the bound that readers impose on activation block numbers and timestamps.
 
 The fork identifier of [EIP-2124][eip-2124] and [EIP-6122][eip-6122] holds each as a `uint64`.
 
-So no fork identifier can encode an activation of `2^64` or more, as a passed fork or as the next.
+So no fork identifier can encode an activation of `2^64` or more, as a passed or a next fork.
 
-No EIP bounds a fork block or time itself, so the bound is a choice that SOUNDNESS.md records.
+No EIP bounds a fork block or time itself, so the bound is EthLib's choice, in SOUNDNESS.md.
 
 [eip-2124]: https://eips.ethereum.org/EIPS/eip-2124#specification
 [eip-6122]: https://eips.ethereum.org/EIPS/eip-6122#specification -/
 abbrev ACTIVATION_BOUND : Nat := 2 ^ 64
 
-/-- The point of an execution chain from which a fork is active.
+/-- When a fork activates: by block or by time, as [EIP-6953][eip-6953] describes.
 
-[EIP-6953](https://eips.ethereum.org/EIPS/eip-6953#specification) describes both triggers. -/
+[eip-6953]: https://eips.ethereum.org/EIPS/eip-6953#specification -/
 inductive Activation where
-  /-- The fork is active from the block with this number on. -/
+  /-- Active from the block with this number on. -/
   | block (number : Nat)
-  /-- The fork is active in each block whose timestamp is at least this many seconds.
-
-  Forks activate this way from Shapella on. -/
+  /-- Active in each block with a timestamp of at least this many seconds, from Shapella on. -/
   | time (timestamp : Nat)
   deriving DecidableEq, Repr
 
 namespace Activation
 
-/-- Whether a block, with its number and its timestamp, has reached an activation. -/
+/-- Whether a block, given its number and timestamp, has reached the activation. -/
 def reached : Activation → (number timestamp : Nat) → Bool
-  -- A block number is reached by that block and every later one.
+  -- Reached by that block and every later one.
   | block n, number, _ => n ≤ number
-  -- A timestamp is reached by every block at or after it.
+  -- Reached by every block at or after that time.
   | time t, _, timestamp => t ≤ timestamp
 
 /-- One activation comes no later than another along a chain.
 
-A block number and a timestamp are different units, so a rule orders the two kinds.
-
-Forks by timestamp come at or after forks by block, by the additional rules of [EIP-6122][eip-6122].
+Every fork by timestamp comes at or after every fork by block, by [EIP-6122][eip-6122].
 
 [eip-6122]: https://eips.ethereum.org/EIPS/eip-6122#additional-rules -/
 def le : Activation → Activation → Prop
-  -- Two forks by block: block numbers grow along a chain, so the lower number comes first.
+  -- Two forks by block: the lower number comes first.
   | block m, block n => m ≤ n
-  -- A fork by block comes before every fork by timestamp, as EIP-6122 requires.
+  -- A fork by block comes no later than every fork by timestamp.
   | block _, time _ => True
-  -- So a fork by timestamp never comes before a fork by block.
+  -- A fork by timestamp never comes before a fork by block.
   | time _, block _ => False
-  -- Two forks by timestamp: timestamps grow along a chain, so the earlier one comes first.
+  -- Two forks by timestamp: the earlier time comes first.
   | time s, time t => s ≤ t
 
 instance : LE Activation := ⟨le⟩
 
-/-- Whether one activation comes no later than another, decided case by case as the order is. -/
+/-- The order of activations is decidable, case by case. -/
 instance : (a b : Activation) → Decidable (a ≤ b)
   -- Two forks by block compare their numbers.
   | block m, block n => Nat.decLe m n
-  -- A fork by block always comes first, by EIP-6122.
+  -- A fork by block always comes no later.
   | block _, time _ => isTrue trivial
   -- A fork by timestamp never comes before a fork by block.
   | time _, block _ => isFalse id
@@ -147,33 +140,19 @@ instance : (a b : Activation) → Decidable (a ≤ b)
 
 end Activation
 
-/-- The chain ID, deposit contract, fork activations and blob schedules of an execution chain. -/
+/-- The configuration of an execution chain. -/
 structure ChainConfig where
-  /-- The chain ID that a transaction signs, as EIP-155 introduces.
-
-  It is a 64-bit number. -/
+  /-- The 64-bit chain ID that a transaction signs, from EIP-155. -/
   chainId : UInt64
-  /-- The address of the deposit contract of the chain.
-
-  From Pectra, its deposit logs give the deposit requests of a block, as EIP-6110 configures. -/
+  /-- The deposit contract, whose logs give a block's deposit requests from Pectra on (EIP-6110). -/
   depositContractAddress : Address
-  /-- Each fork of the chain with its activation, in the order of the timeline.
+  /-- Each fork with its activation, in timeline order.
 
-  The forks of the consensus layer alone activate by epoch, so the list never holds them. -/
+  Consensus-only forks activate by epoch, so they are absent. -/
   activations : List (Fork × Activation)
-  /-- The blob schedules that the chain sets itself, each with its fork and activation, in order.
+  /-- The chain's own blob schedules of [EIP-7892][eip-7892], in order, each with its activation.
 
-  [EIP-7892][eip-7892] lets a chain set its own blob parameters from an activation.
-
-  A schedule holds from its activation until the activation of the next one.
-
-  Before the first one, each fork keeps the schedule that its EIPs give.
-
-  A configuration file keys each schedule by the name of its fork, as [EIP-7840][eip-7840] does.
-
-  So two forks that activate at one time keep their schedules apart.
-
-  A schedule that a chain sets at an activation of no fork of the timeline has no fork.
+  Each carries its fork, if any, as [EIP-7840][eip-7840] keys it, so forks at one time stay apart.
 
   [eip-7840]: https://eips.ethereum.org/EIPS/eip-7840#specification
   [eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration -/
@@ -182,9 +161,7 @@ structure ChainConfig where
 
 namespace ChainConfig
 
-/-- The configuration lists its forks in the order of the timeline.
-
-[EIP-6122][eip-6122] puts forks by timestamp after forks by block.
+/-- The forks and blob schedules are listed in timeline order, as [EIP-6122][eip-6122] orders them.
 
 [eip-6122]: https://eips.ethereum.org/EIPS/eip-6122#additional-rules
 -/
@@ -193,52 +170,45 @@ def Ordered (config : ChainConfig) : Prop :=
   --
   -- So Petersburg never activates before Constantinople, a case that EIP-1716 sets apart.
   config.activations.Pairwise (fun x y => x.1 < y.1 ∧ x.2 ≤ y.2) ∧
-    -- Each blob schedule also activates no earlier than the schedules before it.
+    -- Each blob schedule activates no earlier than the previous ones.
     config.blobSchedules.Pairwise fun x y => x.2.1 ≤ y.2.1
 
 instance (config : ChainConfig) : Decidable config.Ordered :=
   inferInstanceAs (Decidable (List.Pairwise _ _ ∧ List.Pairwise _ _))
 
-/-- Whether no fork by block number comes after a fork by timestamp in the order of the forks.
+/-- Whether no fork by timestamp precedes a fork by block, as [EIP-6122][eip-6122] requires.
 
-[EIP-6122](https://eips.ethereum.org/EIPS/eip-6122#additional-rules) requires this order. -/
+[eip-6122]: https://eips.ethereum.org/EIPS/eip-6122#additional-rules -/
 def activationsOrdered (activations : List (Fork × Activation)) : Bool :=
-  -- For each fork by block number, every fork before it in the order is by block number too.
+  -- Check each fork by block, and let each fork by timestamp pass.
   activations.all fun (g, b) => !(b matches .block _) ||
+    -- Every fork earlier than it in the timeline must be by block too.
     activations.all fun (f, a) => a matches .block _ || !decide (f < g)
 
-/-- The active fork at a block: the latest fork whose activation the block has reached.
+/-- The latest fork whose activation the block has reached, or none.
 
-Two forks can activate at one block, and then the later fork is active.
+Of two forks at one block the later wins, as [EIP-1716][eip-1716] requires for Petersburg.
 
-[EIP-1716](https://eips.ethereum.org/EIPS/eip-1716) requires this for Petersburg.
-
-No fork is active at a block that has reached no activation. -/
+[eip-1716]: https://eips.ethereum.org/EIPS/eip-1716 -/
 def activeFork (config : ChainConfig) (number timestamp : Nat) : Option Fork :=
-  -- Fold from the last fork, keeping the latest reached fork in the order of the forks.
+  -- Fold from the end, keeping the latest reached fork.
   config.activations.foldr (init := none) fun (fork, activation) later =>
     if activation.reached number timestamp then
       match later with
-      -- A later fork already reached wins, as Petersburg wins over Constantinople.
+      -- A later reached fork wins, as Petersburg wins over Constantinople.
       | some other => if fork ≤ other then some other else some fork
       | none => some fork
     else later
 
-/-- The blob schedule that a chain sets itself at a block.
+/-- The last blob schedule in the list whose activation the block has reached, if any.
 
-It is the last one in the list whose activation the block has reached.
-
-None holds at a block that has reached no activation of a blob schedule. -/
+Without one, the block's fork uses the schedule of its EIPs. -/
 def blobScheduleAt (config : ChainConfig) (number timestamp : Nat) : Option BlobSchedule :=
-  -- Search from the end, so the last reached schedule in the list wins.
-  --
-  -- Two schedules can activate at one block, and then the later one in the list holds.
+  -- Search from the end, so of two schedules at one block the later one holds.
   (config.blobSchedules.reverse.find? fun entry => entry.2.1.reached number timestamp).map
     (·.2.2)
 
-/-- The configuration of Ethereum mainnet, from Frontier to BPO2.
-
-Mainnet sets no blob schedule of its own: each fork keeps the schedule of its EIPs.
+/-- Ethereum mainnet, from Frontier to BPO2, with no blob schedule of its own.
 
 Sources:
 
@@ -263,7 +233,7 @@ def mainnet : ChainConfig where
   depositContractAddress := #v[0x00, 0x00, 0x00, 0x00, 0x21, 0x9a, 0xb5, 0x40, 0x35, 0x6c, 0xbb,
     0x83, 0x9c, 0xbe, 0x05, 0x30, 0x3d, 0x77, 0x05, 0xfa]
   activations := [
-    -- Frontier holds from the genesis block on.
+    -- Frontier from genesis.
     (.frontier, .block 0),
     -- Homestead to Gray Glacier activate at the blocks of EIP-6953.
     (.homestead, .block 1150000),
@@ -271,7 +241,7 @@ def mainnet : ChainConfig where
     (.tangerineWhistle, .block 2463000),
     (.spuriousDragon, .block 2675000),
     (.byzantium, .block 4370000),
-    -- Petersburg activates at the block of Constantinople, and takes precedence.
+    -- Petersburg shares the block of Constantinople and takes precedence.
     (.constantinople, .block 7280000),
     (.petersburg, .block 7280000),
     (.istanbul, .block 9069000),
@@ -291,15 +261,13 @@ def mainnet : ChainConfig where
     (.bpo1, .time 1765290071),
     (.bpo2, .time 1767747671)]
 
-/-- The configuration of the Hoodi test network, from Frontier to Glamsterdam.
+/-- The Hoodi test network, from Frontier to Glamsterdam, with no blob schedule of its own.
 
-The [genesis file][hoodi] gives every value.
+Every value comes from its [genesis file][hoodi].
 
-The genesis file times Glamsterdam, and the Hoodi row of [EIP-7773][eip-7773] gives it no time.
+The Hoodi row of [EIP-7773][eip-7773] gives Glamsterdam no time, so the genesis file does.
 
-Hoodi sets no blob schedule of its own.
-
-Fusaka keeps the schedule of Pectra, and Glamsterdam that of BPO2.
+Fusaka keeps the blob schedule of Pectra, and Glamsterdam that of BPO2.
 
 [hoodi]: https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json
 [eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#activation
@@ -310,8 +278,7 @@ def hoodi : ChainConfig where
   depositContractAddress := #v[0x00, 0x00, 0x00, 0x00, 0x21, 0x9a, 0xb5, 0x40, 0x35, 0x6c, 0xbb,
     0x83, 0x9c, 0xbe, 0x05, 0x30, 0x3d, 0x77, 0x05, 0xfa]
   activations := [
-    -- Every fork up to London activates at block 0.
-    -- The DAO fork and the forks that only delay the difficulty bomb are absent.
+    -- Every fork up to London at block 0, without the DAO fork and the bomb delays.
     (.frontier, .block 0),
     (.homestead, .block 0),
     (.tangerineWhistle, .block 0),
@@ -322,28 +289,24 @@ def hoodi : ChainConfig where
     (.istanbul, .block 0),
     (.berlin, .block 0),
     (.london, .block 0),
-    -- The terminal total difficulty is 0, so Paris activates at block 0 too.
+    -- The terminal total difficulty is 0, so Paris is at block 0 too.
     (.paris, .block 0),
-    -- Shapella and Dencun activate at time 0, so Hoodi starts with the rules of Dencun.
+    -- Shapella and Dencun at time 0, so Hoodi starts under Dencun.
     (.shapella, .time 0),
     (.dencun, .time 0),
-    -- The meta EIPs EIP-7600 and EIP-7607 give the same times to the later forks.
-    --
-    -- They give those of BPO1 and BPO2 too.
+    -- The same times as the meta EIPs EIP-7600 and EIP-7607, BPO1 and BPO2 included.
     (.pectra, .time 1742999832),
     (.fusaka, .time 1761677592),
     (.bpo1, .time 1762365720),
     (.bpo2, .time 1762955544),
-    -- The time of the key `amsterdamTime`.
+    -- The genesis key `amsterdamTime`.
     (.glamsterdam, .time 1797361944)]
 
-/-- The configuration of the Sepolia test network, from Frontier to Glamsterdam.
+/-- The Sepolia test network, from Frontier to Glamsterdam, with no blob schedule of its own.
 
-Sepolia sets no blob schedule of its own.
+Each blob schedule of its genesis file is the one of its fork's EIPs.
 
-Each schedule of its genesis file is the one that the EIPs of its fork give.
-
-Fusaka keeps the schedule of Pectra, and Glamsterdam that of BPO2.
+Fusaka keeps the blob schedule of Pectra, and Glamsterdam that of BPO2.
 
 Sources:
 
@@ -368,9 +331,7 @@ def sepolia : ChainConfig where
   depositContractAddress := #v[0x7f, 0x02, 0xc3, 0xe3, 0xc9, 0x8b, 0x13, 0x30, 0x55, 0xb8, 0xb3,
     0x48, 0xb2, 0xac, 0x62, 0x56, 0x69, 0xed, 0x29, 0x5d]
   activations := [
-    -- Every fork up to London activates at block 0.
-    --
-    -- The DAO fork and the forks that only delay the difficulty bomb are absent.
+    -- Every fork up to London at block 0, without the DAO fork and the bomb delays.
     (.frontier, .block 0),
     (.homestead, .block 0),
     (.tangerineWhistle, .block 0),
@@ -381,11 +342,11 @@ def sepolia : ChainConfig where
     (.istanbul, .block 0),
     (.berlin, .block 0),
     (.london, .block 0),
-    -- The last proof-of-work block is block 1450408, so Paris activates at the next one.
+    -- The last proof-of-work block is 1450408, so Paris is at the next one.
     --
-    -- The merge netsplit block of the genesis file enters only the fork identifier.
+    -- The genesis file's merge netsplit block enters only the fork identifier.
     (.paris, .block 1450409),
-    -- Each later fork activates at the time of the genesis file.
+    -- Each later fork at the time of the genesis file.
     (.shapella, .time 1677557088),
     (.dencun, .time 1706655072),
     (.pectra, .time 1741159776),
