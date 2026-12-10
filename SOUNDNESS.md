@@ -6496,8 +6496,9 @@ The run to the state of the weight is a premise for the same reason as above: no
 The theorem leaves two terms unbounded.
 The first is twice the stake at `x` of the reference validators that the state of the weight records as slashed.
 The second is the stake, under the weight, of the validators of the set of the checkpoint that the state of the weight records as slashed, among them those already slashed at `x` that are still active.
-`accountableKeys` makes a key accountable when a block of either tail applies a slashing that names it, so the drift charges neither term, but an on-chain slashing need not be an offence of the model.
-A key slashed before `x` is not accountable there either; it is the case of the second term.
+The drift charges neither term, since it reads only keys unslashed at the state of the weight: `referenceLoss` skips a key slashed there, and `recentKeys` holds only unslashed keys.
+Direct safety charges such keys through `accountableKeys` instead, when a block of either tail applies a slashing that names them, but an on-chain slashing need not be an offence of the model.
+The second term covers every validator of the set slashed at the state of the weight, not only those slashed at `x`: a validator slashed after `x` is out of the key sets of the drift, and its effective balance can still rise, for example by a top-up deposit.
 For example, a reference validator that proposes two blocks at one slot is slashed by a proposer slashing, which schedules its exit; it cast no attestation, so no two of its votes conflict.
 Once it has left the active set, the change charges twice its stake at `x`, and the drift charges nothing for its key.
 Likewise, a validator slashed before `x` and still active in the epoch of the checkpoint joins the set from a reference weight of zero, and the drift does not charge it.

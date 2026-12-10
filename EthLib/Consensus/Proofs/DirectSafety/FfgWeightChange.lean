@@ -10,23 +10,15 @@ import EthLib.Consensus.Proofs.Transition.Committees
 /-!
 # Proofs: the drift bounds the change of the weights of a checkpoint along a chain
 
-`change_le_stateDrift` bounds the change from the unslashed active set of `x` to a set of `y`.
+`change_le_forkDrift_of_mem_justifyingBalances` bounds the change term by the drift, at every fork.
 
-The set is the active set of an epoch of the later state `y`.
+The change term is that of the slack links of the FFG refinement; two slashed terms stay open.
 
-The weights are the effective balances of each state.
+The drift is that of direct safety, which reads the effective balances of the keys.
 
-Joins count once and leaves twice, and so do gains and losses of weight.
+The model with weights is Gasper §8.6.
 
-The bound is the drift of direct safety from `x` to `y`, which reads keys.
-
-Two terms for the validators that `y` records as slashed stay open.
-
-`change_le_forkDrift_of_mem_justifyingBalances` applies it to each weight of a checkpoint.
-
-The checkpoint lies along a chain, and the bound is the a priori drift of the window at every fork.
-
-That is the change term of the accountable safety theorem with slack links.
+The paper is [arXiv 2003.03052v3](https://arxiv.org/abs/2003.03052v3).
 -/
 
 @[expose] public section
@@ -324,21 +316,17 @@ end Bridge
 
 /-- Each weight of a checkpoint along a chain changes from that of `x` by at most the drift.
 
-The change starts from the unslashed set of `x`, and the drift is the a priori one at every fork.
-
-The weight is the effective balances of a state whose epoch step may justify the checkpoint.
-
-A branch from `x` to that state, after a run from genesis, bounds the change by its window.
-
-Twice the stake of the unslashed set of `x` that the state records as slashed stays open.
-
-So does the stake under the weight of the validators of the set that it records as slashed. -/
+The drift is the a priori one of the window, at every fork, and two slashed terms stay open. -/
 theorem change_le_forkDrift_of_mem_justifyingBalances {β : Type*} {block : Root → β}
     {first last : ForkedBeaconState preset} {c : Models.Ffg.Checkpoint β}
     {weights : ValidatorIndex → ℕ}
+    -- The weight is the effective balances of a state whose epoch step may justify the checkpoint.
     (member : weights ∈ justifyingBalances config checks block first last c) :
     ∃ forked, Relation.ReflTransGen (ChainStep config checks) first forked ∧
       weights = (fun i => balanceAt forked.state i.toNat) ∧
+      -- A run from genesis reaches `x`, and a branch continues it to that state.
+      --
+      -- The reference is the unslashed set of `x`, weighed by its effective balances.
       ∀ {g x : ForkedBeaconState preset} (_shared : Run config checks g x)
         (_tail : Run config checks x forked) (_genesis : Genesis config checks g)
         (_parameters : Parameters preset) (_caps : CapOrder preset)
@@ -354,6 +342,9 @@ theorem change_le_forkDrift_of_mem_justifyingBalances {β : Type*} {block : Root
             (unslashedSetAt x.state \ activeSetAt last.state c.epoch) +
           weightChange (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
             weights (activeSetAt last.state c.epoch) ≤
+        -- Twice the stake of the reference that the state records as slashed stays open.
+        --
+        -- So does the stake under the weight of the validators of the set slashed there.
         Apriori.forkDrift (config := config) x high +
           2 * stake (fun i => balanceAt x.state i.toNat)
             (slashedIn forked.state (unslashedSetAt x.state)) +
