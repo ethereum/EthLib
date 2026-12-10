@@ -10360,6 +10360,10 @@ By `keyValidatePoint_of_isValidDepositSignature`, the key of such a deposit pass
 These go one way.
 They cover only the states that the steps of such a run reach, with the stages of an epoch after them.
 The caller must supply the genesis from deposits and the BLS checks.
+Beyond the genesis succeeding, its block hash, its timestamp and its deposits are unconstrained, and it need not pass `isValidGenesisState`.
+Of the signatures of the run, only those of deposits for new keys matter.
+A top-up of a key already in the registry checks no signature and adds no key.
+The keys of the Gloas builder registry are not covered: `KeysValid` reads only the validators.
 With `SignatureChecks.acceptAll` a deposit with any key joins, so the premise can fail for real inputs.
 A run that starts from a state other than such a genesis still takes the premise.
 The registry holds at most `2^40` validators.
