@@ -7,15 +7,17 @@ import EthLib.Consensus.Proofs.Churn
 import EthLib.Base.Proofs.Uint64
 
 /-!
-# Proofs: deposit, PQ registration, and exit lifecycle of a new validator
+# Proofs: deposit, PQ registration and exit of a new validator at Heze
 
-A compounding deposit creates a validator at the end of the registry without adding a registration.
+At Heze a compounding deposit adds a validator at the end of the registry, and no registration.
 
-Its PQ registration request appends that entry, and initiating its exit removes exactly that entry.
+Its PQ registration request then appends its registration.
 
-Source: [EIP-8483][eip-8483].
+Starting its exit removes exactly that registration.
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/875fcf6d084c096195fec170310514444f537133/EIPS/eip-8483.md
+[EIP-8483][eip-8483] defines the registration request.
+
+[eip-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#consensus-layer
 -/
 
 @[expose] public section
@@ -90,7 +92,7 @@ private theorem findFinIdx?_validatorIndex_eq_none {registrations : Array Valida
   have inside := absent r member
   omega
 
-/-- A PQ registration request for an unregistered authorized validator appends its entry. -/
+/-- At Heze a registration request of an unregistered, authorized validator appends its entry. -/
 theorem processValidatorPqRegistrationRequest_registrations_ok
     {state : BeaconState preset fork} (heze : .hegota ≤ fork ∧ fork < .pq)
     {request : ValidatorPQRegistrationRequest} {pos : Fin state.validators.data.size}
@@ -218,9 +220,13 @@ theorem initiateValidatorExit_registrations {config : Config}
         rw [queuedEq, removeValidatorPqRegistration, kept]
       rw [setValidator_registrations set, queuedRegs]
 
-/-- A deposit creates a compounding validator, its PQ registration appends it, and exit removes it.
+/-- At Heze the exit of a new compounding validator undoes its PQ registration.
 
-Each step preserves the exact registration array transition from pre-deposit to post-exit. -/
+Its deposit adds it with no registration, and its registration request appends one.
+
+Its exit, run right after with no step between, brings back the registrations before the deposit.
+
+The theorem assumes that every registration names a validator of the registry. -/
 theorem pq_registration_deposit_lifecycle {config : Config} {checks : SignatureChecks}
     {state afterDeposit exited : BeaconState preset fork}
     (heze : .hegota ≤ fork ∧ fork < .pq)
