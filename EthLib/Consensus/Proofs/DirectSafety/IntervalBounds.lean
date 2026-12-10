@@ -765,6 +765,75 @@ theorem departure_charges_le_funded_window {g x y : ForkedBeaconState preset}
   departure_charges_le_funded_windowWith shared tail genesis caps divisors false (fun _ => early)
     (fun _ late => absurd late (Nat.not_le_of_lt early)) high endEpoch events replayed
 
+/-- The funded bound on the departures charged by epoch `high + 1` holds for a run of any length.
+
+A step that starts after epoch `high + 1` charges each departure past it, so the run is cut there.
+
+The window still reads the balance events of the steps that start by epoch `high + 1`. -/
+theorem departure_charges_le_funded_window_of_any_end {g x y : ForkedBeaconState preset}
+    -- The run starts at a state `x` reached from genesis and ends at a state `y` before Gloas.
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its caps and has positive divisors.
+    --
+    -- Both presets do.
+    (caps : CapOrder preset) (divisors : preset.DivisorsPositive)
+    (early : y.fork < .glamsterdam) (high : Nat)
+    -- That replay succeeds for every run that ends before Gloas.
+    (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
+    ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum ≤
+      queueCarry x high + driftHorizon x high *
+        (if x.fork < .pectra then max 1 (countChurn (config := config) x high) *
+          preset.MAX_EFFECTIVE_BALANCE.toNat else 0) +
+      exitHorizon (config := config) x high * exitRate (config := config) x high events +
+      consolidationHorizon (config := config) x high *
+        consolidationRate (preset := preset) (config := config)
+          (activeStakeWindow (config := config) x high events) := by
+  by_cases short : (getCurrentEpoch y.state).toNat ≤ high + 1
+  · exact departure_charges_le_funded_window shared tail genesis caps divisors early high short
+      events replayed
+  by_cases started : (getCurrentEpoch x.state).toNat ≤ high + 1
+  swap
+  · -- Every charge of the run is past `high + 1`, so none is counted.
+    have none : tail.departureCharges.filter (fun c => c.epoch ≤ high + 1) = [] :=
+      List.filter_eq_nil_iff.mpr fun charge member => by
+        have := tail.departureCharges_epoch_lookahead early charge member
+        simp only [decide_eq_true_eq]
+        omega
+    simp [none]
+  -- Cut the run at the last state of epoch `high + 1`.
+  obtain ⟨z, pre, post, cut, rfl⟩ := Run.exists_epoch_split tail (high + 1) started (by omega)
+  have zEarly : z.fork < .glamsterdam :=
+    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
+  -- The steps after the cut charge every departure past `high + 1`.
+  have later : post.departureCharges.filter (fun c => c.epoch ≤ high + 1) = [] :=
+    List.filter_eq_nil_iff.mpr fun charge member => by
+      have := post.departureCharges_epoch_lookahead early charge member
+      simp only [decide_eq_true_eq]
+      omega
+  rw [Run.departureCharges_append, List.filter_append, later, List.append_nil]
+  -- The window of the cut run reads a prefix of the balance events.
+  obtain ⟨before, beforeOk, first⟩ := Run.balanceEvents_prefix pre post high events replayed
+  have bound := departure_charges_le_funded_window shared pre genesis caps divisors zEarly high
+    (by omega) before beforeOk
+  -- A prefix of the events funds no more stake, so each rate is at most that of all the events.
+  have funded : activeStakeWindow (config := config) x high before ≤
+      activeStakeWindow (config := config) x high events := by
+    obtain ⟨rest, rfl⟩ := first
+    exact activeStakeWindowWith_le_append false x high before rest
+  have exits : exitRate (config := config) x high before ≤
+      exitRate (config := config) x high events := by
+    unfold exitRate activationExitRate
+    split
+    · exact Apriori.Internal.exit_churn_mono (max_le_max_left _ funded)
+    · exact Nat.le_refl _
+  have consolidations := consolidationRateWith_mono (preset := preset) (config := config) false
+    funded
+  simp only [consolidationRateWith_false] at consolidations
+  have := Nat.mul_le_mul_left (exitHorizon (config := config) x high) exits
+  have := Nat.mul_le_mul_left (consolidationHorizon (config := config) x high) consolidations
+  omega
+
 /-! ## Source bounds over a selected execution interval
 
 The bounds use the concrete balance replay and its funding lemmas.

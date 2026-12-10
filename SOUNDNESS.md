@@ -4428,7 +4428,11 @@ From Electra at `x`, the exit queue is charged the activation and exit churn of 
 A window that starts before Electra charges `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` there instead.
 It assumes that the second run ends at an epoch of at most `high + 1`, and that `tail.balanceEvents high` replays the balance events of the run.
 `Run.balanceEvents_ok` shows that this replay succeeds for every run that ends before Gloas, so the second assumption always holds for some events.
-The first assumption is a real restriction: no theorem yet cuts a longer run at `high + 1`, so for such a run `departure_charges_le_window` with its assumed cap is still the bound.
+`departure_charges_le_funded_window_of_any_end` drops the first assumption: the same bound holds for a second run of any length that ends before Gloas.
+It cuts the run at the last state of epoch `high + 1`.
+Each departure that a step charges lands past the seed lookahead of the epoch where the step starts (`departureCharges_epoch_lookahead`).
+So a step after the cut adds no charge by `high + 1`.
+The window of the cut run reads a prefix of the same events, which funds no more stake.
 From Gloas to before Heze, `gloasBlockBalanceReplay_result` shows that the replay of every block that the transition accepts succeeds and ends at the state after it.
 That replay records the payload of the parent as one event, charged with the excess of its switches to compounding credentials.
 No bound reads these Gloas events yet, so every bound of this section still needs a run that ends before Gloas.
