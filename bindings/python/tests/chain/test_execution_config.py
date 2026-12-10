@@ -178,14 +178,14 @@ def test_bad_entry_refused(entry: dict[str, object], code: int, fault: str) -> N
 
 
 @pytest.mark.parametrize("time", ["1747387400", 2**64], ids=["text", "2^64"])
-def test_time_not_number_refused(time: object) -> None:
+def test_fork_time_invalid_refused(time: object) -> None:
     """A time that is not a natural number below 2^64 is refused."""
     with raises(chain.ChainError, f"{PREFIX}forkTimeInvalid (EthLib.Base.Fork.fusaka)") as error:
         chain.execution_blob_schedule(BASE, {**EXAMPLE, "osakaTime": time}, 0, 0)
     assert error.value.code == FORK_TIME_INVALID
 
 
-def test_schedules_not_object_refused() -> None:
+def test_blob_schedule_not_object_refused() -> None:
     """Blob schedules that are not an object are refused."""
     with raises(chain.ChainError, f"{PREFIX}blobScheduleNotObject") as error:
         chain.execution_blob_schedule(BASE, {**EXAMPLE, "blobSchedule": []}, 0, 0)

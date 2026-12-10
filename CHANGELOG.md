@@ -2658,7 +2658,7 @@ Not yet released.
   `notObject` becomes `configNotObject`, `schedulesNotObject` becomes `blobScheduleNotObject` and `timeNotNumber` becomes `forkTimeInvalid`.
   `scheduleMalformed`, `scheduleOutOfBounds` and `scheduleWithoutTime` become `blobEntryMalformed`, `blobEntryOutOfBounds` and `blobEntryWithoutTime`.
   `notOrdered` becomes `forksNotOrdered`.
-  The Python messages carry the new names; the codes 1 to 7 stay the same.
+  The Python messages and `bindings/contract/contract.json` carry the new names; the codes 1 to 7 stay the same.
 
 - In Lean, `getForkchoiceStore_anchor` (`Consensus/Proofs/ForkChoice/Store.lean`) is removed ([#5869](https://github.com/ethereum/EthLib/issues/5869)).
   It restated the facts of `ForkchoiceAnchorRun` by position, and no proof read it.
