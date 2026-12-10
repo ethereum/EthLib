@@ -449,7 +449,7 @@ theorem newPayloadOnChain_of_not_parent {transition : TransitionConfiguration}
     cases hP : parent.header.hash <;>
       simp_all [newPayloadOnChain, bind, Except.bind, pure, Except.pure, Except.toOption]
 
-/-- A payload whose active fork no version of the method takes fails as an unsupported fork.
+/-- A payload whose active fork this version does not take fails as an unsupported fork.
 
 The parameters must decode, and the requests must pass their check, which comes first. -/
 theorem checkNewPayload_eq_error_of_not_acceptsFork {config : ChainConfig} {version : Nat}
@@ -473,7 +473,7 @@ theorem checkNewPayload_eq_error_of_not_acceptsFork {config : ChainConfig} {vers
     rw [ite_eq_left (hValid rs rfl), hFork]
     exact dite_eq_right hn
 
-/-- On a chain, a payload whose active fork no version takes fails as an unsupported fork. -/
+/-- On a chain, a payload at a fork this version does not take fails as an unsupported fork. -/
 theorem newPayloadOnChain_eq_error_of_not_acceptsFork {transition : TransitionConfiguration}
     {totalDifficulty : Nat} {chain : BlockChain} {version : Nat} {params : Lean.Json}
     {any : Json.AnyPayload} {amsterdam hashes beacon requests} {fork : Fork}
