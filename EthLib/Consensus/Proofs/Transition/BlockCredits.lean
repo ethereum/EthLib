@@ -371,11 +371,6 @@ section KeptSteps
 
 variable {fork : Fork} {s t : BeaconState preset fork}
 
-private theorem Kept.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
-    (each : ∀ a x b, step a x = .ok b → Kept a b) {items : List α}
-    (computed : items.foldlM step s = .ok t) : Kept s t :=
-  foldlM_ok_rel Kept Kept.refl Kept.trans each computed
-
 private theorem kept_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks s slashing = .ok t) : Kept s t :=
   ⟨(frame_processProposerSlashing computed).toFrame, payloadInputs_processProposerSlashing computed,
