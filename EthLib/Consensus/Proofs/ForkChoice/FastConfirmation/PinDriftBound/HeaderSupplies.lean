@@ -52,7 +52,7 @@ theorem Step.slashed_activated_any_fork {a b : ForkedBeaconState preset}
   -- A step appends its new keys unassigned, so it does not append a slashed key.
   | none =>
     have outside := Array.getElem?_eq_none_iff.mp found
-    exact absurd (step.new_validators_unassigned_any_fork i w outside later).2
+    exact absurd (step.new_validators_unassigned i w outside later).2
       (capped.appended delay i w outside later slashed)
   -- A key unslashed at the start gets an exit with its flag, so it was activated by then.
   | some v =>
@@ -692,7 +692,7 @@ theorem created_first_state (h : Setting config checks g split fin pulled anc co
   obtain ⟨vn, foundN⟩ : ∃ vn, ns.validators.data[v.toNat]? = some vn :=
     ⟨_, Array.getElem?_eq_getElem presentN⟩
   -- a step that appends the key leaves it unassigned, so it is funded and unslashed there
-  obtain ⟨far, -⟩ := Step.new_validators_unassigned_any_fork step v.toNat vn
+  obtain ⟨far, -⟩ := Step.new_validators_unassigned step v.toNat vn
     (Nat.le_of_not_lt sizeM) foundN
   have finite : getCurrentEpoch ns < FAR_FUTURE_EPOCH :=
     UInt64.lt_iff_toNat_lt.mpr (by

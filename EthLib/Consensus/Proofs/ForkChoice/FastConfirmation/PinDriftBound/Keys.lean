@@ -2833,7 +2833,7 @@ theorem Run.charge_of_exit {x y : ForkedBeaconState preset}
       (Array.getElem?_eq_some_iff.mp found).1
     have read := Array.getElem?_eq_getElem arrived
     have pending :=
-      (step.new_validators_unassigned_any_fork i _ (Nat.le_of_not_lt absent) read).2
+      (step.new_validators_unassigned i _ (Nat.le_of_not_lt absent) read).2
     obtain ⟨c, member, index, epoch⟩ :=
       post.departure_charge_of_assigned i _ v read found pending assigned
     exact ⟨c, by rw [Run.departureCharges_append]; exact List.mem_append_right _ member, index,

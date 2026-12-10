@@ -1327,12 +1327,11 @@ def _root_.EthLib.Consensus.Run.departureDrop {x y : ForkedBeaconState preset}
   ((tail.departureCharges.filter fun c => keep c.epoch).map fun c =>
     effectiveAt x c.index - c.amount).sum
 
-/-- Before Gloas, validators that a run sends to chosen exit epochs weigh at most its charges there.
+/-- Validators that a run sends to chosen exit epochs weigh at most its charges there.
 
 Any weight is allowed, so each charged validator also adds how far its weight exceeds its charge. -/
 theorem _root_.EthLib.Consensus.Run.chargedExitStake_le {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
-    (keep : Nat → Prop) [DecidablePred keep] (weight : Nat → Nat)
+    (tail : Run config checks x y) (keep : Nat → Prop) [DecidablePred keep] (weight : Nat → Nat)
     (members : Finset ValidatorIndex)
     -- Each member exits at a chosen epoch at the end of the run, and at none chosen at the start.
     (charged : ∀ i ∈ members, (∃ v, y.state.validators.data[i.toNat]? = some v ∧
@@ -1348,7 +1347,7 @@ theorem _root_.EthLib.Consensus.Run.chargedExitStake_le {x y : ForkedBeaconState
   have covered : ∀ i ∈ members, i.toNat ∈ (chosen.map (·.index)).toFinset := by
     intro i member
     obtain ⟨⟨v, found, assigned, kept⟩, fresh⟩ := charged i member
-    rcases tail.departure_origin_of_lt_glamsterdam early i.toNat v found assigned with
+    rcases tail.exit_inherited_or_charged i.toNat v found assigned with
       ⟨old, oldFound, same⟩ | ⟨charge, present, index, chargeEpoch⟩
     · exact absurd ⟨old, oldFound, by rw [same]; exact kept⟩ fresh
     · simp only [List.mem_toFinset, List.mem_map]
@@ -1371,13 +1370,13 @@ theorem _root_.EthLib.Consensus.Run.chargedExitStake_le {x y : ForkedBeaconState
       rw [← List.sum_map_add]
       exact List.sum_le_sum fun c _ => by omega
 
-/-- Before Gloas, take validators that exit at one epoch at the end of a run.
+/-- Take validators that exit at one epoch at the end of a run.
 
 Their stake at the end is at most that of those already exiting there at the start.
 
 The charges and the rise at that epoch make up the rest. -/
 theorem _root_.EthLib.Consensus.Run.exitingStake_le {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam) (target : Nat)
+    (tail : Run config checks x y) (target : Nat)
     (exiting : Finset ValidatorIndex)
     -- Each member exits at the epoch at the end of the run.
     (exits : ∀ i ∈ exiting, ∃ v, y.state.validators.data[i.toNat]? = some v ∧
@@ -1398,7 +1397,7 @@ theorem _root_.EthLib.Consensus.Run.exitingStake_le {x y : ForkedBeaconState pre
   have others : Models.stake weight (exiting \ inherited) ≤
       ((tail.departureCharges.filter fun c => c.epoch = target).map (·.amount)).sum +
         tail.departureRise (· = target) :=
-    tail.chargedExitStake_le early (· = target) (balanceAt y.state) _ fun i member => by
+    tail.chargedExitStake_le (· = target) (balanceAt y.state) _ fun i member => by
       simp only [Finset.mem_sdiff, inherited, Finset.mem_filter, not_and] at member
       exact ⟨exits i member.1, member.2 member.1⟩
   have parts := Models.stake_add_stake_sdiff (w := weight) inherited exiting
@@ -1442,7 +1441,7 @@ theorem exitTerm_le {x y : ForkedBeaconState preset} (tail : Run config checks x
       -- The rise of the effective balances charged at that epoch.
       tail.departureRise (· = next.toNat) := by
   -- Each validator of the term exits at `next`.
-  have stake := tail.exitingStake_le early next.toNat _ fun i member => by
+  have stake := tail.exitingStake_le next.toNat _ fun i member => by
     obtain ⟨v, found, exit⟩ :=
       exists_exitEpoch_eq_of_mem_sdiff_active_next
         (BeaconState.RegistryWithinLimit.indexable (y.state.validators.size_le early)) succ member
