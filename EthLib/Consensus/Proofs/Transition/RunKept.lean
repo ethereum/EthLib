@@ -273,10 +273,8 @@ theorem RunKept.committees_count (run : RunKept state after) {epoch : Epoch}
     (inRing : (getCurrentEpoch after).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
     CommitteesKept epoch state after ∧
-      getCommitteeCountPerSlot after epoch = getCommitteeCountPerSlot state epoch := by
-  refine ⟨run.committeesKept final fixed inRing, ?_⟩
-  unfold getCommitteeCountPerSlot
-  rw [run.active.getActiveValidatorIndices_eq fixed]
+      getCommitteeCountPerSlot after epoch = getCommitteeCountPerSlot state epoch :=
+  ⟨run.committeesKept final fixed inRing, run.active.getCommitteeCountPerSlot_eq fixed⟩
 
 /-- Two runs from one state agree on the committees of an epoch, and on their count per slot.
 

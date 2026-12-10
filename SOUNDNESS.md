@@ -5579,11 +5579,22 @@ The index of the aggregate is then below the count of its target epoch.
 `lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations` does the same from Electra, for each committee that the committee bits name.
 `target_epoch_eq_of_getCommitteeAssignment` shows that the target epoch of that data is the epoch of the assignment.
 The count is read in the state of the assignment, while block processing reads it in its own state.
-No theorem shows that the two states give the same count.
-An argument without a theorem says that they agree on one chain.
-An activation or an exit set in an epoch takes effect at least `MAX_SEED_LOOKAHEAD + 1` epochs later.
-So the active validators of an epoch are fixed `MAX_SEED_LOOKAHEAD` epochs before it.
-The state of a duty is at most one epoch before the target, and block processing at most one after it.
+The two states give the same count when chain steps reach both of them from one common state.
+`getCommitteeCountPerSlot_eq_of_chainSteps` shows this, through `ActiveKept.getCommitteeCountPerSlot_eq`.
+A step keeps the active validators of each epoch up to the current epoch plus `MAX_SEED_LOOKAHEAD` of the state it starts from.
+So the theorems ask that the target epoch be at most the current epoch of the common state plus `MAX_SEED_LOOKAHEAD`.
+For an honest validator the common state can be the head state from which the duty state is computed.
+The duty state is that state advanced by empty slots.
+A block that includes the aggregate starts from a state that later blocks reach from it.
+`epoch_le_of_getCommitteeAssignment` puts the target epoch at most one after the current epoch of the duty state.
+`MAX_SEED_LOOKAHEAD` is 4 on mainnet and minimal.
+So the condition holds when the duty state is at most `MAX_SEED_LOOKAHEAD - 1` epochs after the head state.
+No theorem derives that from the network model.
+`index_lt_of_constructAggregate_of_chainSteps` and `lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_chainSteps` carry the two bounds above to the state that the block starts from.
+They do not reach the state inside the block where the attestation is checked, after the earlier operations of the block.
+A block on another branch, which does not descend from the common state, is not covered.
+The duty state, the attestation data and the aggregate must be at one fork.
+So a duty computed from a state of the previous fork is not covered.
 `constructSyncCommitteeContribution_spec` states the bits of a contribution.
 The bit of a seat is set when its key is the key of the validator of a message on the slot and the root.
 `fastAggregateVerify_getAggregateSignature` shows that honest signatures of attestations on one message aggregate to a signature that the fast aggregate verification accepts.
