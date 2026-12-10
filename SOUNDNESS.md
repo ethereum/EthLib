@@ -4660,7 +4660,8 @@ Each active validator outside the committees so far is then in one of those comm
 This is an inclusion: no theorem yet shows that the committees still to come hold no member of those so far.
 For the target of the current epoch the rule reads the balances from the pulled-up state of the head.
 That is the head state unless the head state is from an earlier epoch than the store.
-When it is the head state, the hypothesis on the active validators holds outright, at the current epoch of the head state.
+In a forward-reachable store no block state is after the current slot (`Store.ForwardReachable.slot_le_of_blockState_of_getCurrentSlot`, `Consensus/Proofs/ForkChoice/BlockStates.lean`).
+So when the pulled-up state is the head state, the head state is in the epoch of the store, and the hypothesis on the active validators holds outright.
 Otherwise the pulled-up state is the head state advanced to the current epoch, and no theorem yet shows that its active validators are active in the head state in that epoch.
 No theorem yet shows that the read of the committees still to come succeeds, and no theorem on the target uses the bound yet.
 Each member of the committees must also be in the source of balances, or the rule fails; no theorem bounds the epochs between that source and the range.
@@ -4982,7 +4983,7 @@ It asks that the honest unslashed validators outside the committees so far hold 
 Three parts of that stake count as not honest: the Byzantine validators, the slashed honest validators, and the excess of the total over the active stake.
 The rule rounds the weight still to vote down to a whole percent, which only lowers its count, so the rounding adds no term.
 A theorem places the active validators outside the committees so far in the committees of the slots still to come, under the conditions of the weight bound of the honest support above.
-This theorem does not use it.
+The theorem described here does not use it.
 The rule checks none of these; they are assumptions on the run.
 The theorem takes an anchored store from an anchor state with `Invariant` and a positive slot duration, at every fork.
 It takes two seed lookaheads of at least one epoch, and a ring of mixes longer than the minimum lookahead plus one.

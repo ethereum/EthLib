@@ -521,6 +521,8 @@ theorem sub_computeCommitteeWeightBetweenSlots_le_remaining {head : Root}
     (weightOk : store.computeCommitteeWeightBetweenSlots head balanceSource startSlot endSlot =
       .ok weight)
     -- The slots still to come follow the range up to a last slot.
+    --
+    -- The rule does not read their committees, so their read is a hypothesis.
     (next : nextSlot.toNat = endSlot.toNat + 1)
     (remainingOk : store.getCommitteesBetweenSlots head nextSlot lastSlot = .ok remaining)
     -- The epoch has at least one slot, and the range and the slots to come hold all of them.

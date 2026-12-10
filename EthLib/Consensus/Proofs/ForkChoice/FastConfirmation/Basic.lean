@@ -611,7 +611,7 @@ theorem mem_getCommitteesBetweenSlots_of_active {head : Root} {startSlot endSlot
 
 /-- A validator active in an epoch and outside the committees of a range is in those after it.
 
-The committees are read in the state of the head.
+The committees and the active validators come from the state of the head.
 
 The range and the slots after it, together, hold every slot of the epoch. -/
 theorem mem_getCommitteesBetweenSlots_of_not_mem {head : Root}
