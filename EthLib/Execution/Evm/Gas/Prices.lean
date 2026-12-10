@@ -134,8 +134,10 @@ def CALL_VALUE : Nat := 9000
 
 From Glamsterdam, the price to send value with a call is this plus the stipend. -/
 def ACCOUNT_WRITE : Nat := 9000
-/-- The price of each attempt of SETSELFDELEGATE, `SETSELFDELEGATE_GAS` of EIP-7851. -/
-def OPCODE_SETSELFDELEGATE : Nat := 9500
+/-- The price of each attempt of SETSELFDELEGATE, by EIP-7851: a warm access of EIP-8038. -/
+def SETSELFDELEGATE_ACCESS_GAS : Nat := WARM_ACCESS
+/-- The price of a new indicator of EIP-7851: an account write of EIP-8038. -/
+def SETSELFDELEGATE_WRITE_GAS : Nat := ACCOUNT_WRITE
 /-- The extra price of a call that creates an account, `G_newaccount`. -/
 def NEW_ACCOUNT : Nat := 25000
 

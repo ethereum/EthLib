@@ -229,7 +229,7 @@ def toByte : Op → UInt8
   | .dupn => 0xe6
   | .swapn => 0xe7
   | .exchange => 0xe8
-  -- EIP-7851 leaves its byte to be chosen, and hegota-devnet-0 gives it 0xa7, provisionally.
+  -- EIP-7851 gives SETSELFDELEGATE the byte 0xa7.
   | .setselfdelegate => 0xa7
   | .create => 0xf0
   | .call => 0xf1

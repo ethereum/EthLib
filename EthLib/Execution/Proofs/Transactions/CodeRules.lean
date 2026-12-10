@@ -34,7 +34,7 @@ That is an indicator of EIP-7702, or from Hegotá an indicator of EIP-7851.
 
 It does not delegate to the zero address.
 
-An authorization to it clears the code, and SETSELFDELEGATE to it writes nothing. -/
+An authorization to it clears the code, and SETSELFDELEGATE to it halts. -/
 def TxCodeRules (fork : Fork) (code : ByteArray) : Prop :=
   CodeRules fork code ∨ (.pectra ≤ fork ∧ isDelegation fork code = true ∧
     delegatedAddress fork code ≠ some NULL_ADDRESS)

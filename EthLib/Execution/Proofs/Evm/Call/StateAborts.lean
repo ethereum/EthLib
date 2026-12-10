@@ -284,8 +284,8 @@ private theorem fine_setselfdelegateOpStep [LawfulGasMeter Meter] {op : Op}
   split
   · exact ErrorsMeet.throw trivial
   split
-  · exact ErrorsMeet.bind (fine_pushWord _ _) fun _ _ => ErrorsMeet.pure _
-  · exact ErrorsMeet.bind (fine_pushWord _ _) fun _ _ => ErrorsMeet.pure _
+  · exact ErrorsMeet.throw trivial
+  · exact ErrorsMeet.bind (fine_chargeGas _ _) fun _ _ => ErrorsMeet.pure _
 
 /-- Each instruction of a frame transaction is fine. -/
 private theorem fine_frameStep [LawfulGasMeter Meter] {op : Op}

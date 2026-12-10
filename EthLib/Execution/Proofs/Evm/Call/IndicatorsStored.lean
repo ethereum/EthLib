@@ -22,7 +22,7 @@ That is an assumption on Keccak-256: it fails only for an explicit collision.
 
 [EIP-7851][eip7851] makes a disabled key final.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#specification
+[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#specification
 -/
 
 @[expose] public section

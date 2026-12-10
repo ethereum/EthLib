@@ -1199,47 +1199,22 @@ private theorem selfdestructStep_keeps :
 private def selfDelegateTail (fork : Base.Fork) (word : U256) (code : ByteArray)
     (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) :=
   if !isDelegation fork code then throw .selfDelegateWithoutDelegation
-  else if toAddressMasked word = NULL_ADDRESS then do
-    let evm ← pushWord evm 0
-    return advance evm
+  else if toAddressMasked word = NULL_ADDRESS then throw .selfDelegateToZero
   else do
+    let authority := evm.message.currentTarget
     let indicator := ecdsaDisabledIndicator (toAddressMasked word)
-    let state := (evm.state.storeCode indicator).setPendingCode evm.message.currentTarget
-      (Cryptography.Hash.Keccak.keccak256 indicator)
-    let evm ← pushWord { evm with state } 1
-    return advance evm
+    let evm ← chargeGas evm (selfDelegateWriteGas evm.state authority code indicator)
+    let state := selfDelegateState evm.state authority (toAddressMasked word)
+    return { evm with state, output := .empty, running := false }
 
 private theorem setselfdelegateStep_eq (evm : Evm fork Meter) : setselfdelegateStep fork evm = (do
     if evm.message.isStatic then throw .writeInStaticContext
     let (word, evm) ← popWord evm
-    let evm ← chargeGas evm GasCosts.OPCODE_SETSELFDELEGATE
+    let evm ← chargeGas evm GasCosts.SETSELFDELEGATE_ACCESS_GAS
     let code ← accountCode evm evm.message.currentTarget
     selfDelegateTail fork word code evm) := by
   unfold setselfdelegateStep selfDelegateTail
   rfl
-
-omit [GasMeter Meter] in
-/-- A push and an advance move a replaced state through, and keep agreeing states. -/
-private theorem pushAdvance_keeps {evm : Evm fork Meter} {tx other : State.TransactionState}
-    (hag : AgreesOn account slot code tx other) (x : U256) :
-    (∀ err, (pushWord { evm with state := tx } x >>= fun e => pure (advance e)) = .error err →
-        (pushWord { evm with state := other } x >>= fun e => pure (advance e)) = .error err) ∧
-      ∀ a1, (pushWord { evm with state := tx } x >>= fun e => pure (advance e)) = .ok a1 →
-        ∃ a2, (pushWord { evm with state := other } x >>= fun e => pure (advance e)) = .ok a2 ∧
-          FrameAgrees account slot code a1 a2 := by
-  have hp := pushWord_withState { evm with state := tx } other x
-  rw [show ({ evm with state := other } : Evm fork Meter) =
-    { ({ evm with state := tx } : Evm fork Meter) with state := other } from rfl, hp]
-  rcases hpush : pushWord { evm with state := tx } x with e | p
-  · exact ⟨fun _ h => by cases h; rfl, fun _ h => by cases h⟩
-  · refine ⟨fun _ h => ?_, fun a1 h => ?_⟩
-    · simp only [Base.ok_bind, pure, Except.pure, reduceCtorEq] at h
-    simp only [Base.ok_bind, pure, Except.pure, Except.ok.injEq] at h
-    simp only [Base.map_ok, Base.ok_bind, pure, Except.pure, Except.ok.injEq]
-    subst h
-    refine ⟨_, rfl, rfl, ?_⟩
-    rw [show (advance p).state = tx from (pushWord_sameContext hpush).state]
-    exact hag
 
 omit [GasMeter Meter] in
 private theorem keeps_of_error_pair
@@ -1267,7 +1242,7 @@ private theorem setselfdelegateStep_keeps :
   · refine keeps_of_error_pair (error := er) ?_ ?_ <;>
       simp [setselfdelegateStep_eq, static, popWord_withState, hp, bind, Except.bind, Functor.map,
         Except.map]
-  rcases hg : chargeGas f1 GasCosts.OPCODE_SETSELFDELEGATE with er | f2
+  rcases hg : chargeGas f1 GasCosts.SETSELFDELEGATE_ACCESS_GAS with er | f2
   · refine keeps_of_error_pair (error := er) ?_ ?_ <;>
       simp [setselfdelegateStep_eq, static, popWord_withState, hp, chargeGas_withState, hg, bind,
         Except.bind, Functor.map, Except.map]
@@ -1310,15 +1285,34 @@ private theorem setselfdelegateStep_keeps :
   simp only [hnd, Bool.false_eq_true, ↓reduceIte]
   by_cases hz : toAddressMasked word = NULL_ADDRESS
   · simp only [hz, ↓reduceIte]
-    obtain ⟨he, ho⟩ := pushAdvance_keeps (evm := f2) hag 0
-    exact ⟨fun err h _ => he err h, fun a1 h _ => ho a1 h⟩
-  · simp only [hz, ↓reduceIte]
-    -- Both frames store the same indicator and record it as pending.
-    obtain ⟨he, ho⟩ := pushAdvance_keeps (evm := f2)
-      ((hag.storeCode (ecdsaDisabledIndicator (toAddressMasked word))).setPendingCode
-        f2.message.currentTarget
-        (Cryptography.Hash.Keccak.keccak256 (ecdsaDisabledIndicator (toAddressMasked word)))) 1
-    exact ⟨fun err h _ => he err h, fun a1 h _ => ho a1 h⟩
+    exact ⟨fun _ h _ => h, fun _ h => by simp [throw, throwThe, MonadExceptOf.throw] at h⟩
+  simp only [hz, ↓reduceIte]
+  -- Both frames pay the same write: they have the same pending code hashes.
+  have hgas : selfDelegateWriteGas s f2.message.currentTarget bytes
+      (ecdsaDisabledIndicator (toAddressMasked word)) =
+      selfDelegateWriteGas f2.state f2.message.currentTarget bytes
+        (ecdsaDisabledIndicator (toAddressMasked word)) := by
+    unfold selfDelegateWriteGas selfDelegateChanges
+    rw [hag.tracker.pendingCode]
+  rw [hgas, chargeGas_withState f2 s]
+  rcases hw : chargeGas f2 (selfDelegateWriteGas f2.state f2.message.currentTarget bytes
+      (ecdsaDisabledIndicator (toAddressMasked word))) with er | g
+  · refine ⟨fun err h _ => ?_, fun a1 h _ => ?_⟩
+    · simp only [Functor.map, Except.map, bind, Except.bind] at h ⊢
+      exact h
+    · simp only [bind, Except.bind] at h
+      cases h
+  refine ⟨fun err h _ => ?_, fun a1 h _ => ?_⟩
+  · simp only [bind, Except.bind, pure, Except.pure] at h
+    cases h
+  simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  -- Both frames store the same indicator and record it as pending.
+  refine ⟨_, rfl, rfl, ?_⟩
+  rw [(chargeGas_sameContext hw).state]
+  exact (hag.storeCode (ecdsaDisabledIndicator (toAddressMasked word))).setPendingCode
+    f2.message.currentTarget
+    (Cryptography.Hash.Keccak.keccak256 (ecdsaDisabledIndicator (toAddressMasked word)))
 
 private theorem accountStep_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}

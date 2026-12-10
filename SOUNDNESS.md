@@ -2090,9 +2090,9 @@ It needs the output to hold at most 24576 bytes (EIP-170), and from London not t
 `Logic.depositCode_of_outOfGas` proves that an output too long or too dear fails the same way, out of gas.
 These rules hold beyond one deposit, at each fork where they apply.
 A call or a creation writes only code that meets the code-size cap of its fork and, from London, the `0xEF` rule (`keepsCodeRules_processMessage`, `Proofs/Evm/Call/CodeRules.lean`).
-From Hegotá it may also write an indicator of EIP-7851 of a nonzero delegate, which SETSELFDELEGATE stores under its hash (`MessageCodeRules`); for the zero address it writes nothing.
+From Hegotá it may also write an indicator of EIP-7851 of a nonzero delegate, which SETSELFDELEGATE stores under its hash (`MessageCodeRules`); for the zero address it halts.
 A transaction whose type exists at its fork writes only such code, or from Pectra a delegation indicator (`codeRules_processTransaction`, `Proofs/Transactions/CodeRules.lean`).
-That indicator is one of EIP-7702, or from Hegotá one of EIP-7851, and never delegates to the zero address, since an authorization to it clears the code and SETSELFDELEGATE to it writes nothing (`TxCodeRules`).
+That indicator is one of EIP-7702, or from Hegotá one of EIP-7851, and never delegates to the zero address, since an authorization to it clears the code and SETSELFDELEGATE to it halts (`TxCodeRules`).
 So each account whose code a valid block changes gets code that meets these rules, or from Pectra a delegation indicator (`stateTransition_codeRules`, `Proofs/Blocks/CodeRules.lean`).
 That covers the frame transactions of EIP-8141, whose frames write code only through their calls.
 From Hegotá, SETSELFDELEGATE of EIP-7851 stores an indicator under its hash and records that hash as pending, and the end of the top-level frame gives it to the account.
@@ -2581,7 +2581,9 @@ A code that a run stores is the output of a frame of a creation, or the delegati
 `NoCollision` says that no frame that the run reaches outputs a code other than that code with its hash (`Collides`).
 From Hegotá the theorems also assume that no indicator of EIP-7851 collides with that code (`IndicatorsApartFrom`), since SETSELFDELEGATE stores such an indicator under its hash.
 It does not depend on the run, so it is a hypothesis of its own, beside `NoCollision`, which reads the output of each frame (`FrameApart`).
-SETSELFDELEGATE also records a pending code hash, which a top-level frame that succeeds writes when it ends: the frame of a transaction, each frame of a frame transaction of EIP-8141, and, by a choice of the model, a system call.
+SETSELFDELEGATE also records a pending code hash, which a top-level frame that succeeds writes when it ends: the frame of a transaction, each frame of a frame transaction of EIP-8141, and a system call, as EIP-7851 states.
+
+SETSELFDELEGATE charges its write when the new indicator differs from the pending one, which the state keeps by its Keccak-256 hash (`selfDelegateChanges`); it compares hashes there, so it departs from the text of EIP-7851 only if two of its indicators collide.
 It records one only for an account whose raw code is a delegation indicator, and the code of the account is no delegation indicator (`CodeHyp`).
 So given `NoCollision`, `IndicatorsApartFrom` and `CodeHyp`, every call, and every creation at another address, keeps the account at its code with no pending code hash, even a frame that runs there (`NoPendingAt`, `Execution/Proofs/Evm/Call/NoPendingAt.lean`).
 The theorems over messages and frame transactions take no pending code hash at the account where they start, which every transaction and system call meets.

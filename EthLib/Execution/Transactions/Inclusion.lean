@@ -235,7 +235,7 @@ Its ECDSA key, which signs the transaction, may no longer sign for it.
 
 A sender that no signature names, as in a simulation, may have code, which is then not read.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#validation
+[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#validation
 -/
 def checkSender (fork : Fork) (state : TransactionState) (sender : Address) (tx : Transaction)
     (signed : Bool := true) (skipNonce : Bool := false) : Except InclusionError Unit := do

@@ -439,10 +439,10 @@ theorem frameStep_covers {op : Op}
       omega
   · cases hf
 
-/-- SETSELFDELEGATE had the gas left for its price. -/
+/-- SETSELFDELEGATE had the gas left for its access price. -/
 theorem setselfdelegateStep_covers {evm after : Evm fork StateGasMeter}
     (h : setselfdelegateStep fork evm = .ok after) :
-    OPCODE_SETSELFDELEGATE ≤ GasMeter.gasLeft evm.gas := by
+    SETSELFDELEGATE_ACCESS_GAS ≤ GasMeter.gasLeft evm.gas := by
   unfold setselfdelegateStep at h
   by_cases hs : evm.message.isStatic = true
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h

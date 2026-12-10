@@ -3071,6 +3071,14 @@ Not yet released.
   `frameIntrinsicGas_ok`, `frameContentBytes_append`, `frameContentBytes_ge`, `frameContentBytes_congr`, `encode_frame_size_withData` and `FRAME_TX_INTRINSIC_COST_le_floorBaseGas` are new, with `size_le_encode_bytes_size`, `encode_bytes_size_congr`, `joinEncodings_size_congr` and `encode_list_size_congr` (`Serialization/Proofs/Rlp/Bound.lean`).
   `calldataFloor_ge_frames` and `processFrameTransaction_frames_le_gasUsed` count 499520 gas per frame of 7804 data bytes or more, where they counted 499931; `sphincsSizedFrames_le_33` keeps its bound of 33.
 
+- In Lean on the PQ branch, SETSELFDELEGATE follows [EIP-7851 at 3e077bf4](https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate), which hegota-devnet-0 pins (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  The instruction ends its frame as RETURN with no output does, and pushes nothing: its stack shape is now one word in and none out.
+  It costs `SETSELFDELEGATE_ACCESS_GAS` (100) for each attempt, plus `SETSELFDELEGATE_WRITE_GAS` (9000) when the new indicator differs from the pending one of the account, or from its code when none is pending (`selfDelegateWriteGas`, `selfDelegateChanges`, new).
+  A zero delegate halts with the new error `selfDelegateToZero`, where it pushed 0 before.
+  `OPCODE_SETSELFDELEGATE` (9500) is removed; `SETSELFDELEGATE_ACCESS_GAS` and `SETSELFDELEGATE_WRITE_GAS` replace it.
+  `selfDelegateState` moves from `Execution/Proofs/Evm/Instructions/SetSelfDelegate.lean` to `Execution/Evm/Instructions/SetSelfDelegate.lean`.
+  `setselfdelegateStep_eq_ok` now gives the second charge and the end of the frame, and has no case for the zero delegate; `setselfdelegateStep_follows` states `FollowsTables 1 0 SETSELFDELEGATE_ACCESS_GAS`, `setselfdelegateStep_fails` states `FailsByTables 1 0`, and `setselfdelegateStep_covers` bounds the access price.
+
 - In Lean and Python on the PQ branch, removing a PQ registration of Heze moves the last registration into its place and drops the last place, as consensus-specs#5978 does (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   It removes the first registration of the validator or of the builder key, and before kept the order of the others (`swapRemoveFirst`, `removeValidatorPqRegistration`, `removeBuilderPqRegistration`).
   `initiateValidatorExit_registrations` and `queueConsolidation_validatorPqRegistrations` state the registrations after the exit with `swapRemoveFirst` in place of a filter.

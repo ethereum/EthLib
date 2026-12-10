@@ -351,13 +351,10 @@ theorem stateRel_selfdestructStep {evm after : Evm fork FrameGasMeter} (he : evm
 /-- SETSELFDELEGATE spends only execution gas. -/
 theorem stateRel_setselfdelegateStep {evm after : Evm fork FrameGasMeter} (he : evm.error = none)
     (h : setselfdelegateStep fork evm = .ok after) : StateRel allowance evm after := by
-  obtain ⟨-, word, e1, e2, code, h1, h2, -, -, h⟩ := setselfdelegateStep_eq_ok h
-  have pre : GasSpent evm e2 := (gasSpent_popWord h1).trans (gasSpent_chargeGas h2)
-  refine stateRel_of_gasSpent ?_ he
-  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨-, e3, h3, rfl⟩
-  · exact (pre.trans (gasSpent_pushWord h3) :)
-  · have q := gasSpent_pushWord h3
-    exact (pre.trans q :)
+  obtain ⟨-, word, e1, e2, code, e3, h1, h2, -, -, -, h3, rfl⟩ := setselfdelegateStep_eq_ok h
+  have pre : GasSpent evm e3 :=
+    ((gasSpent_popWord h1).trans (gasSpent_chargeGas h2)).trans (gasSpent_chargeGas h3)
+  exact stateRel_of_gasSpent (pre :) he
 
 /-! ## The instructions of a frame transaction -/
 

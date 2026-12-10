@@ -312,19 +312,6 @@ private theorem eventdatacopyStep_bridge :
   rintro _ _ rfl
   exact Sim.pure (Tracks.advance (by keep) 1)
 
-/-- A write of the pending code hash of an address keeps the relation of the frames. -/
-private theorem tracks_setPendingCode {start low : Evm fork Nat} {meter m : StateGasMeter}
-    (t : Tracks start meter low (withStateGas low m)) (address : Base.Address)
-    (codeHash : Base.Hash32) (code : ByteArray) :
-    Tracks start meter
-      { low with state := (low.state.storeCode code).setPendingCode address codeHash }
-      (withStateGas
-        { low with state := (low.state.storeCode code).setPendingCode address codeHash } m) := by
-  obtain ⟨⟨m', below, heq⟩, keeps, hc, hf, hp, he⟩ := t
-  have hm : m = m' := congrArg (fun e => e.gas) heq
-  subst hm
-  exact ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩
-
 /-- SETSELFDELEGATE runs alike under the state gas meter. -/
 private theorem setselfdelegateStep_bridge :
     Bridge (fork := fork) 1 (setselfdelegateStep fork) (setselfdelegateStep fork) :=
@@ -340,11 +327,14 @@ private theorem setselfdelegateStep_bridge :
   refine (Tracks.accountCode (by keep) _).bind ?_
   rintro code _ rfl
   refine Sim.ite (fun _ => Sim.throw) fun _ => ?_
-  refine Sim.ite (fun _ => ?_) fun _ => ?_
-  · refine (Tracks.pushWord (by keep) _).bind fun _ _ t => ?_
-    exact Sim.pure (t.advance 1)
-  · refine ((tracks_setPendingCode (by keep) _ _ _).pushWord _).bind fun _ _ t => ?_
-    exact Sim.pure (t.advance 1)
+  refine Sim.ite (fun _ => Sim.throw) fun _ => ?_
+  -- The write reads only the state, which both frames share.
+  simp only [state_withStateGas]
+  refine (Tracks.chargeGas (by keep) _).bind fun _ _ t => ?_
+  split_tracks t
+  -- The frame ends: the record of the indicator, no output and no more running.
+  exact Sim.pure ⟨⟨meter, below, rfl⟩, keeps, hc, hf, fun h => by simp at h, fun h => he ▸ h,
+    fun h => by simp at h⟩
 
 /-- An approval from an empty pool halts, or ends alike from any pool, which it then keeps. -/
 private theorem attemptApproval_of_empty (state : State.TransactionState) (view : FrameView)

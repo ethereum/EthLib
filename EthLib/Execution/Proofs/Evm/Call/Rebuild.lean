@@ -84,7 +84,7 @@ From Hegotá, SETSELFDELEGATE stores an indicator of [EIP-7851][eip7851] under i
 
 Its marker differs from that of EIP-7702, so the stored code is no delegation of EIP-7702.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
 -/
 def DelegationsHaveNonce (fork : Fork) (tx : TransactionState) : Prop :=
   (fork < .hegota → DelegationHashesHaveNonce tx) ∧ (.hegota ≤ fork → DelegationCodesHaveNonce tx)
@@ -1374,15 +1374,13 @@ private theorem RebuildState.selfDelegateState {block : BlockState} {tx : Transa
 private theorem rebuildStep_setselfdelegateStep {block : BlockState} {evm after : Evm fork Meter}
     (h : setselfdelegateStep fork evm = .ok after) :
     RebuildStep block evm after := by
-  obtain ⟨-, word, e1, e2, code, h1, h2, -, -, h⟩ := setselfdelegateStep_eq_ok h
-  have p2 : RebuildStep block evm e2 :=
+  obtain ⟨-, word, e1, e2, code, e3, h1, h2, -, -, -, h3, rfl⟩ := setselfdelegateStep_eq_ok h
+  have p3 : RebuildStep block evm e3 :=
     (RebuildStep.of_sameContext (popWord_sameContext h1)).trans
-      (.of_sameContext (chargeGas_sameContext h2))
-  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨-, e3, h3, rfl⟩
-  · exact (p2.trans (.of_sameContext (pushWord_sameContext h3))).advance
-  · -- The pushed word follows the record of the indicator.
-    refine RebuildStep.advance (RebuildStep.trans ?_ (.of_sameContext (pushWord_sameContext h3)))
-    exact p2.trans ⟨fun v => v.selfDelegateState _ _, rfl, rfl⟩
+      ((RebuildStep.of_sameContext (chargeGas_sameContext h2)).trans
+        (.of_sameContext (chargeGas_sameContext h3)))
+  -- The end of the frame follows the record of the indicator.
+  exact p3.trans ⟨fun v => v.selfDelegateState _ _, rfl, rfl⟩
 
 /-- APPROVE keeps the rebuild property, if keyed nonces find the nonce manager ready.
 
