@@ -10,6 +10,8 @@ The message of a transaction, its run and its run at a fork take an observer of 
 With no observer, in the monad of errors, each one unfolds to a body with no lifts.
 
 Proofs that read that body rewrite with these equations.
+
+It also reads the fields of the output of a frame.
 -/
 
 @[expose] public section
@@ -157,8 +159,9 @@ theorem ofFrame_of_error {fork : Fork} {evm : Evm fork Meter} (failed : evm.erro
         evm.error, evm.output, GasMeter.stateGasUsed evm.gas⟩ := by
   simp only [CallOutput.ofFrame, failed, ↓reduceIte]
 
-/-- The output of a frame that succeeds keeps its logs, accounts to delete and refund counter.
--/
+/-- The output of a frame that succeeds adds its refund counter, cut at zero, and keeps its logs.
+
+It also keeps its accounts to delete, and takes the given touched accounts. -/
 theorem ofFrame_of_ok {fork : Fork} {evm : Evm fork Meter} (ok : evm.error = none)
     (refund : Nat) (touched : Std.ExtTreeSet Address) :
     CallOutput.ofFrame evm refund touched =
