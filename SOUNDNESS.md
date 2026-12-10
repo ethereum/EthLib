@@ -6992,7 +6992,7 @@ The second is the sum of the increases of its balance from one state of the run 
 Those increases come from every source that credits a balance: epoch rewards, sync committee rewards, proposer and whistleblower rewards, deposits that top the validator up (those of a block before Electra, and the pending deposits from Electra), and pending consolidations whose balance moves into it.
 The bound needs no premise, and holds at every fork.
 `Run.departureRise_le` (same file) adds, on a run from genesis with the caps of the preset in order, the cap of the validator at the end of the run less the charge, and takes the lesser of the two for each charge.
-The cap term holds for every source, and is zero for a validator charged at its cap.
+The cap term holds for every source, and is zero when the charge is at least the validator's cap at the end of the run.
 From the state after the charging step, the cap stays the same within one fork: a validator with an exit cannot switch to compounding credentials (`Run.compounding_of_exit_assigned`).
 The charging step itself can switch the validator before it assigns the exit.
 For example, a block's requests can switch a 0x01 validator and then consolidate it into another.
