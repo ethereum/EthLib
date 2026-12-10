@@ -308,7 +308,9 @@ theorem processValidatorPqRegistrationRequest_handoff {s : BeaconState preset fo
       let next ← processValidatorPqRegistrationRequest s heze acquire
       processValidatorPqRegistrationRequest next heze release) = .ok refreshed := by
   intro refreshed
-  have first := refreshReplace_of_ready (item := (slotA, a, release)) ready
+  have first : processValidatorPqRegistrationRequest s heze release =
+      .ok (refreshReplace s heze (slotA, a, release)) :=
+    refreshReplace_of_ready (item := (slotA, a, release)) ready
   -- The registration of `a` is at `slotA`, and it holds the key that `b` asks for.
   obtain ⟨bound, owner, -⟩ := Array.findIdx?_eq_some_iff_getElem.mp ready.2.1
   have oldKey := (held slotA bound).mpr rfl
@@ -316,24 +318,35 @@ theorem processValidatorPqRegistrationRequest_handoff {s : BeaconState preset fo
   have skipped := processValidatorPqRegistrationRequest_of_held authorized
     (Array.getElem_mem bound) (beq_iff_eq.mp owner ▸ apart) oldKey
   -- After it, no registration holds that key, and `b` keeps its registration at `slotB`.
-  have readyB : ValidatorPqRefreshReady refreshed heze slotB b acquire := by
+  have readyB : ValidatorPqRefreshReady (refreshReplace s heze (slotA, a, release)) heze slotB b
+      acquire := by
     refine ⟨authorized, ?_, fun entry member => ?_⟩
     · have same := congrArg (fun indices : Array ValidatorIndex => indices.findIdx? (· == b))
         (indices_after_refreshReplace (item := (slotA, a, release)) ready)
       simpa only [Array.findIdx?_map, Function.comp_def, slotted] using same
-    · obtain ⟨j, inside, rfl⟩ := Array.mem_iff_getElem.mp member
-      have within : j < (s.validatorPqRegistrations heze).data.size := by
-        simpa [refreshed] using inside
-      by_cases here : j = slotA
-      · subst here
-        -- The new key of `a` is not the key of `b`, since `a`'s old registration holds that one.
-        simp only [refreshed, Array.getElem_setIfInBounds_self]
+    · change entry ∈ (s.validatorPqRegistrations heze).data.setIfInBounds slotA
+        ⟨a, release.pqData⟩ at member
+      obtain ⟨j, inside, rfl⟩ := Array.mem_iff_getElem.mp member
+      have within : j < (s.validatorPqRegistrations heze).data.size := by simpa using inside
+      rw [Array.getElem_setIfInBounds within]
+      split
+      · -- The new key of `a` is not the key of `b`, since the old one of `a` is that key.
+        rename_i here
+        subst here
         exact fun same => ready.2.2 _ (Array.getElem_mem bound) (oldKey.trans same.symm)
-      · simp only [refreshed, Array.getElem_setIfInBounds_ne (Ne.symm here)]
-        exact fun same => here ((held j within).mp same)
-  have second := refreshReplace_of_ready (item := (slotB, b, acquire)) readyB
-  exact ⟨by simpa only [first, bind, Except.bind] using second,
-    by simpa only [skipped, bind, Except.bind] using first⟩
+      · rename_i here
+        exact fun same => here ((held j within).mp same).symm
+  have second : processValidatorPqRegistrationRequest (refreshReplace s heze (slotA, a, release))
+      heze acquire =
+        .ok (refreshReplace (refreshReplace s heze (slotA, a, release)) heze (slotB, b, acquire)) :=
+    refreshReplace_of_ready (item := (slotB, b, acquire)) readyB
+  change (_ = Except.ok (refreshReplace (refreshReplace s heze (slotA, a, release)) heze
+      (slotB, b, acquire))) ∧ (_ = Except.ok (refreshReplace s heze (slotA, a, release)))
+  constructor
+  · simp only [first, bind, Except.bind]
+    exact second
+  · simp only [skipped, bind, Except.bind]
+    exact first
 
 /-- The parent payload step gives one result whichever order fills its validator requests.
 
