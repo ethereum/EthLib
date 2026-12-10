@@ -188,7 +188,8 @@ theorem processBlock {state after : BeaconState preset fork} (held : BuilderKeys
     exact parentedValid.of_eq rfl
   -- The withdrawals write only balances of builders.
   have withdrawnValid : BuilderKeysValid withdrawn :=
-    headedValid.of_keys fun gloas' i => processWithdrawals_builderKeys (gloas := gloas') withdrawnOk i
+    headedValid.of_keys fun gloas' i =>
+      processWithdrawals_builderKeys (gloas := gloas') withdrawnOk i
   have biddedValid := withdrawnValid.of_eq (processExecutionPayloadBid_builders gloas biddedOk)
   have votedValid := biddedValid.of_eq votedFrame.builders
   have operatedValid := votedValid.of_eq (processOperations_builders gloas operatedOk)
