@@ -4603,7 +4603,7 @@ It also assumes that the effective balances of those validators are whole number
 It replaces that assumption with an invariant of the state: each effective balance of the source of balances is a whole number of increments.
 It also assumes that the increment of the preset is a whole number of 100 Gwei, as 10^9 Gwei is.
 `Store.Reachable.checkpointState_aligned` and `Store.Reachable.getPulledUpHeadState_aligned` (`Consensus/Proofs/ForkChoice/Checkpoints.lean`) derive the invariant for each checkpoint state and each pulled-up state of the head of a reachable store.
-They need the anchor state to satisfy `Invariant`, and the largest effective balances of the preset to be whole numbers of increments (`MaxEffectiveBalancesAligned`), as mainnet and minimal are.
+They need the anchor state to keep the invariant of the state transition (`Invariant`), and the largest effective balances of the preset to be whole numbers of increments (`MaxEffectiveBalancesAligned`), as mainnet and minimal are.
 `lt_two_mul_honest_supportersOf_of_isOneConfirmed` also assumes that each supporter of the block is a member of the committees of the range.
 The store checks a vote against the committees in the state of its target, while the rule reads them in the state of the head.
 In a store with a forward clock, `Store.ForwardReachable.votesHaveOrigins` gives each latest vote the facts of its attestation.
@@ -6619,15 +6619,16 @@ The registry must hold the key of every honest validator.
 Before Deneb, each attestation of the list must be at most one epoch older than the block.
 The steps of a block before its attestations, and the capacity of a block, are not covered here.
 Satisfiability on a run from genesis is left to the assembled theorem.
-`exists_counted_quorum` (`Consensus/Proofs/PlausibleLivenessSteps.lean`) takes an honest run from a state `x` to a state `z` before Gloas, at the last slot of an epoch one or two epochs after that of `x`.
-Under its premises, a set that the justification test counts for the target holds two thirds of the active stake at `z`.
-Among them, the honest members of the other slots of that epoch hold the flag (`VotesGathered`), and, at `x`, three times the honest stake without one slot's share covers twice the active stake plus the margin.
-`exists_counted_quorum_fork` states the same at every fork.
-From Gloas it also assumes that the registry at `z` has at most 2^40 keys, and it uses the fork forms of the guard and the margin.
 `foldlM_processAttestation_honestSlotAggregate` runs a list of honest aggregates of slots in the same way, from Electra.
 It shares the proof of the list form, so the bookkeeping of the budget and of the flags is written once.
 Each aggregate asks the hypotheses of `processAttestation_honestSlotAggregate` for its slot, and the budget leaves room for one reward for each aggregate.
 Each honest member of each committee of each slot of the list then holds the timely target flag.
+
+`exists_counted_quorum` (`Consensus/Proofs/PlausibleLivenessSteps.lean`) takes an honest run from a state `x` to a state `z` from Altair and before Gloas, at the last slot of an epoch one or two epochs after that of `x`.
+Under its premises, a set that the justification test counts for the target holds at least two thirds of the active stake at `z`.
+Its premises include the flag of each honest member of the other slots of that epoch (`VotesGathered`), and, at `x`, three times the honest stake without one slot's share covering twice the active stake plus the margin.
+`exists_counted_quorum_fork` states the same at every fork from Altair.
+From Gloas it also assumes that the registry at `z` has at most 2^40 keys, and it uses the fork forms of the guard and the margin.
 
 `stateBeforeOperations_honestBlock` (`Consensus/Proofs/HonestBlockInput.lean`) runs the steps of an honest block before its operations, before Gloas.
 The honest block is at the slot of the state, names the proposer of that slot, and builds on the latest block header.
