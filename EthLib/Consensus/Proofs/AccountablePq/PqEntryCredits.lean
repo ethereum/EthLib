@@ -22,7 +22,7 @@ When each consolidation backlog fits the delay of unregistered validators, it mo
 
 Then each source due at the PQ entry state was due at `x`, or a request of the branch queued it.
 
-The gain budget funds a source due at `x`, through the payments that follow each unit of balance.
+The gain budget funds a source due at `x`, through the tokens that its consolidation payments hold.
 
 A source that the branch queued counts its charge, and its rise fits the gain and loss budgets.
 -/
@@ -267,8 +267,9 @@ private theorem credits_le_of_supported {gloas : Bool} {g x y : ForkedBeaconStat
     simpa only [QueueErasure, pendingQueue, electraY, ↓reduceDIte] using named
   have queueX : pendingQueue x = (x.state.pendingConsolidations electra).data.toList := by
     simp only [pendingQueue, electra, ↓reduceDIte]
-  -- Each due credit is at most the tokens held at its source, the charge of its exit by
-  -- epoch `high + 3`, and the loss of that charge.
+  -- Each due credit is at most the tokens held at its source, plus a charge and its loss.
+  --
+  -- The charge is that of the exit of the source by epoch `high + 3`.
   let window := tail.departureCharges.filter fun c => decide (c.epoch ≤ high + 3)
   let extra (i : Nat) :=
     ((window.filter fun c => decide (c.index = i)).map (·.amount)).sum + lossAt x events i
@@ -408,9 +409,9 @@ private theorem credits_le_of_supported {gloas : Bool} {g x y : ForkedBeaconStat
   rw [Finset.sum_add_distrib, Finset.sum_add_distrib] at summed
   omega
 
-/-- The upgrade to PQ keeps the due credits when no pending source moves into the window.
+/-- The upgrade to PQ does not raise the due credits when it moves no pending source into them.
 
-Each unslashed pending source withdraws by the epoch plus the delay of unregistered validators. -/
+Assume that each unslashed pending source withdraws by the epoch plus the unregistered delay. -/
 private theorem dueConsolidationCredits_upgradeToPq_le_of_fits {pre : BeaconState preset .hegota}
     {post : BeaconState preset .pq} (upgraded : upgradeToPq config pre = .ok post)
     (horizon : Nat)
@@ -454,9 +455,11 @@ private theorem dueConsolidationCredits_upgradeToPq_le_of_fits {pre : BeaconStat
 
 /-- From Electra, the credits due at the PQ entry state are at most a bound read at `x`.
 
-Each consolidation backlog of the run fits the delay of unregistered validators.
+It assumes that each consolidation backlog of the run fits the delay of unregistered validators.
 
-The bound is the gain budget, the loss budget, and the bound of both queues. -/
+The bound is the gain budget, the loss budget, and the bound of both queues.
+
+They take the churns of Gloas. -/
 theorem dueConsolidationCredits_le_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (tail : Run config checks x s)

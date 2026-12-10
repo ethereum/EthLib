@@ -566,7 +566,7 @@ private theorem charged_unset {x u : ForkedBeaconState preset} (head : Run confi
 
 /-- A position active at `x` and charged by the run loses at most its charge, down to its amount.
 
-The charged validator must be unslashed at the site of its charge, where it has no exit.
+The charged validator is unslashed at each state of the run where it has no exit.
 
 The run starts at a state reached from genesis, and ends before PQ and by epoch `high + 1`. -/
 private theorem charge_fall_le_keyLoss_of_site {g x u : ForkedBeaconState preset}
