@@ -221,10 +221,12 @@ theorem onboardDeposit {validatorKeys : List BLSPubkey}
       cases computed
       exact held.addBuilderToRegistry
         (keyValidatePoint_of_isValidDepositMessageSignature acceptedOk) addedOk
-    · repeat' first
-        | (cases computed; exact held)
-        | (split at computed)
-        | (obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed)
+    -- Otherwise the deposit stays in the queue or is dropped, and the state is kept.
+    · split at computed
+      · cases computed
+        exact held
+      obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+      split at computed <;> cases computed <;> exact held
 
 /-- With the BLS checks, the upgrade to Gloas makes every builder key valid. -/
 theorem upgradeToGloas {pre : BeaconState preset .fusaka} {after : BeaconState preset .glamsterdam}
