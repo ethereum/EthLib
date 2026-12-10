@@ -2657,6 +2657,7 @@ Not yet released.
 - In Lean, `getForkchoiceStore_anchor` (`Consensus/Proofs/ForkChoice/Store.lean`) is removed ([#5869](https://github.com/ethereum/EthLib/issues/5869)).
   It restated the facts of `ForkchoiceAnchorRun` by position, and no proof read it.
   Migration: take the run with `obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made`, then read `anchorRun.anchorRoot`, `anchorRun.anchorRootOk`, `anchorRun.blocksOk`, `anchorRun.blockStatesOk` and the four checkpoint facts by name.
+  A proof that compares the root with another hashing of the anchor block cites `anchorRun.anchorRoot_eq` with that hashing.
 
 - In Lean, the lawful map interface `DMap` (`Base/DMap.lean`) is removed, with its lemmas (`Base/Proofs/DMap.lean`).
   Only the Keccak and sponge proofs that #5469 removed used it.

@@ -870,7 +870,7 @@ theorem getForkchoiceStore_ok {config : Config} {anchorState : BeaconState prese
   simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
     pure, Except.pure] at made
   subst store
-  -- The maps of blocks and of block states hold one entry each, at the root of the anchor block.
+  -- The maps of blocks and of block states hold the anchor at the root of the anchor block.
   exact ⟨⟨anchorRoot, blockRoot, by simp, by simp, rfl, rfl, rfl, rfl⟩⟩
 
 /-- A new store knows only its anchor block, and only the anchor state. -/
