@@ -56,9 +56,17 @@ if TYPE_CHECKING:
         message = discv5.decode_message(b"")
         if message["type"] == 4:
             assert_type(message["records"], list[bytes | None])
+        # An entry is told apart by its type.
         entry = dnsdisc.parse_entry("enrtree-branch:")
-        if entry["type"] == "branch":
+        assert_type(entry, dnsdisc.Entry)
+        if entry["type"] == "root":
+            assert_type(entry["seq"], int)
+        elif entry["type"] == "branch":
             assert_type(entry["hashes"], list[bytes])
+        elif entry["type"] == "link":
+            assert_type(entry["key"], bytes)
+        else:
+            assert_type(entry["record"], bytes)
         assert_type(discv5.read_whoareyou(b"", b"")["challenge_data"], bytes)
         assert_type(discv5.open_handshake(b"", b"", b"", b"", b"")["keys"], discv5.SessionKeys)
         # A read of the store is told apart from a fast confirmation by its head.

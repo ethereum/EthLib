@@ -3890,6 +3890,7 @@ Not yet released.
 - In Python, the results with a fixed set of keys are `TypedDict` records, where they were `dict` or `dict[str, Any]`.
   `lake exe gen-bindings` writes them from the Lean table of bindings.
   `discv5.decode_packet` returns a `discv5.Packet`, told apart by its `flag`, `discv5.decode_message` a `discv5.Message`, told apart by its `type`, `discv5.read_whoareyou` a `discv5.Challenge` and `discv5.open_handshake` a `discv5.Handshake`.
+  `dnsdisc.parse_entry` returns a `dnsdisc.Entry`, told apart by its `type`: a `RootEntry`, a `BranchEntry`, a `LinkEntry` or an `EnrEntry`.
   `consensus.fork_choice` gives each read as a `consensus.StepRead`: a `StoreRead` or a `FastConfirmationRead`, which `consensus.is_store_read` tells apart.
   An `ApiAnswer` holds an `ApiRead`.
   `consensus.remote_signer_public_keys` returns `list[str]`, and the arguments that take any JSON value are typed `object`.

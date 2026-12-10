@@ -70,10 +70,7 @@ def _hash(text: str) -> bytes:
     # The 16 bytes of a hash name, as a branch of that one hash reads them.
     branch = dnsdisc.parse_entry(f"enrtree-branch:{dnsdisc.subdomain(text)}")
     assert branch["type"] == "branch"
-    hash_ = branch["hashes"][0]
-    if not isinstance(hash_, bytes):
-        raise TypeError(f"expected the bytes of a hash, got {hash_!r}")
-    return hash_
+    return branch["hashes"][0]
 
 
 def test_hash_met_twice_is_read_once() -> None:
