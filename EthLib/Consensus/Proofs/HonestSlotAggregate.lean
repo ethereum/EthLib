@@ -172,36 +172,6 @@ private theorem committeesAttestersOf_honest {honest : Finset ValidatorIndex} {s
 
 /-! ## The committee bits of the aggregate -/
 
-/-- The indices of the set bits from a start increase strictly, and are at least the start. -/
-private theorem filterMap_zipIdx_increasing (bits : List Bool) (start : Nat)
-    (small : start + bits.length ≤ 2 ^ 64) :
-    ((bits.zipIdx start).filterMap fun (bit, index) =>
-        if bit then some index.toUInt64 else none).Pairwise (· < ·) ∧
-      ∀ index ∈ (bits.zipIdx start).filterMap (fun (bit, index) =>
-        if bit then some index.toUInt64 else none), start ≤ index.toNat := by
-  induction bits generalizing start with
-  | nil => simp
-  | cons bit rest ih =>
-    obtain ⟨increasing, above⟩ := ih (start + 1) (by simp at small; omega)
-    have startNat : start.toUInt64.toNat = start := by
-      have lt : start < 2 ^ 64 := by simp at small; omega
-      rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' lt]
-    rw [List.zipIdx_cons, List.filterMap_cons]
-    cases bit with
-    | false =>
-      refine ⟨increasing, fun index member => ?_⟩
-      have := above index member
-      omega
-    | true =>
-      refine ⟨List.pairwise_cons.mpr ⟨fun index member => ?_, increasing⟩, fun index member => ?_⟩
-      · rw [UInt64.lt_iff_toNat_lt, startNat]
-        have := above index member
-        omega
-      · rcases List.mem_cons.mp member with rfl | member
-        · rw [startNat]
-        · have := above index member
-          omega
-
 /-- From Electra, committee bits that mark strictly increasing positions name those positions. -/
 private theorem getCommitteeIndices_ofFn_contains {count : UInt64} {positions : List Nat}
     (increasing : positions.Pairwise (· < ·))
@@ -396,13 +366,6 @@ private theorem selected_spec {honest : Finset ValidatorIndex} {slot : Slot} {co
         (·.2)
     rwa [seconds] at sub
 
-/-- Joining arrays from an accumulator gives the accumulator, then each array in turn. -/
-private theorem foldl_append_toList {α β : Type} (f : α → Array β) (l : List α) (acc : Array β) :
-    ((l.map f).foldl (· ++ ·) acc).toList = acc.toList ++ l.flatMap fun x => (f x).toList := by
-  induction l generalizing acc with
-  | nil => simp
-  | cons x rest ih => simp [ih]
-
 /-- The honest signers of committees are some of their members, in order. -/
 private theorem flatMap_honestSigners_sublist (honest : Finset ValidatorIndex)
     (committees : List (Array ValidatorIndex)) :
@@ -412,19 +375,6 @@ private theorem flatMap_honestSigners_sublist (honest : Finset ValidatorIndex)
   | cons committee rest ih =>
     rw [List.flatMap_cons, List.flatMap_cons]
     exact ((List.dedup_sublist _).trans List.filter_sublist).append ih
-
-/-- From Electra, the committees that committee bits name are below their number. -/
-private theorem lt_of_mem_getCommitteeIndices {count : Nat}
-    {bits : Serialization.Ssz.Bitvector count} {index : CommitteeIndex}
-    (member : index ∈ getCommitteeIndices bits) : index.toNat < count := by
-  unfold getCommitteeIndices at member
-  simp only [List.mem_filterMap, Option.ite_none_right_eq_some, Option.some.injEq,
-    List.mem_zipIdx_iff_getElem?, Prod.exists] at member
-  obtain ⟨bit, position, found, -, rfl⟩ := member
-  have inside := (List.getElem?_eq_some_iff.mp found).1
-  simp only [Vector.length_toList] at inside
-  rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']
-  exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) inside
 
 /-! ## The honest attestations of the committees -/
 

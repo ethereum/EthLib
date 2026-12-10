@@ -32,47 +32,6 @@ namespace Signatures
 
 open EthLib.Base
 
-/-- The scalar equation of a verification fixes the signature scalar. -/
-private theorem eq_of_verify_scalars (c a b : Fr) (h : 1 * c + -a * b = 0) :
-    c = a * b := by
-  linear_combination h
-
-/-- The scalars of an honest signature satisfy the verification equation. -/
-private theorem verify_scalars (a b : Fr) : 1 * (a * b) + -a * b = 0 := by
-  ring
-
-/-- The core verification accepts exactly the signatures that decode to `(a * b) • g2`.
-
-Here the key validates to a representative of `a • g1`, and the message hashes to `b • g2`. -/
-theorem coreVerify_iff {pk : Vector UInt8 48} {sig : Vector UInt8 96} {msg dst : ByteArray}
-    {P : G1} {Q : G2} {a b : Fr} (hP : G1.keyValidatePoint pk = .ok P) (hPa : G1.Represents P a)
-    (hQ : HashToCurve.hashToG2 msg dst = .ok Q) (hb : G2.Represents Q b) :
-    coreVerify (packBytes pk) msg (packBytes sig) dst = true ↔
-      ∃ R, G2.uncompress sig = .ok R ∧ G2.Represents R (a * b) := by
-  unfold coreVerify
-  rw [exactBytes?_packBytes sig]
-  dsimp only
-  cases hu : G2.uncompress sig with
-  | error e => exact iff_of_false (fun h => by cases h) (fun ⟨R, hR, _⟩ => by cases hR)
-  | ok R =>
-    have hRv := G2.valid_of_uncompress hu
-    -- Rewrite every discriminant first, or the kernel evaluates the hash on a variable message.
-    rw [exactBytes?_packBytes]
-    dsimp only
-    rw [hP, hQ]
-    dsimp only
-    constructor
-    · intro h
-      rw [Bool.and_eq_true] at h
-      obtain ⟨c, hc⟩ := (signatureSubgroupCheck_iff hRv).mp h.1
-      have hs := (pairingLaws.two_pairs G1.represents_generator hc hPa.neg hb).mp h.2
-      exact ⟨R, rfl, eq_of_verify_scalars c a b hs ▸ hc⟩
-    · rintro ⟨R', hR', hrep⟩
-      obtain rfl : R = R' := Except.ok.inj hR'
-      rw [show signatureSubgroupCheck R = true from (signatureSubgroupCheck_iff hRv).mpr ⟨_, hrep⟩,
-        Bool.true_and]
-      exact (pairingLaws.two_pairs G1.represents_generator hrep hPa.neg hb).mpr (verify_scalars a b)
-
 /-- A signature that passes the core verification has 96 bytes. -/
 private theorem signature_of_coreVerify {pk msg sig dst : ByteArray}
     (h : coreVerify pk msg sig dst = true) : ∃ w : Vector UInt8 96, packBytes w = sig := by
@@ -80,29 +39,6 @@ private theorem signature_of_coreVerify {pk msg sig dst : ByteArray}
   cases hw : exactBytes? 96 sig with
   | none => rw [hw] at h; cases h
   | some w => exact ⟨w, packBytes_of_exactBytes? hw⟩
-
-/-- A key that passes the core verification passes key validation. -/
-private theorem keyValidatePoint_of_coreVerify {pk msg sig dst : ByteArray}
-    (h : coreVerify pk msg sig dst = true) :
-    ∃ v, packBytes v = pk ∧ ∃ P, G1.keyValidatePoint v = .ok P := by
-  unfold coreVerify at h
-  -- A signature of another length than 96 bytes fails the verification.
-  split at h
-  · cases h
-  split at h
-  · cases h
-  -- A key of another length than 48 bytes fails the verification.
-  cases hx : exactBytes? 48 pk with
-  | none => rw [hx] at h; simp at h
-  | some v =>
-    refine ⟨v, packBytes_of_exactBytes? hx, ?_⟩
-    cases hk : G1.keyValidatePoint v with
-    | ok P => exact ⟨P, rfl⟩
-    | error e =>
-      rw [hx] at h
-      dsimp only at h
-      rw [hk] at h
-      simp at h
 
 /-- A key that passes the verification of a signature passes key validation (§2.7, §3.3). -/
 theorem keyValidatePoint_of_verify {pk : BLSPubkey} {msg : ByteArray} {sig : BLSSignature}

@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.HonestAggregation
 public import EthLib.Consensus.Transition.Block
 import EthLib.Cryptography.Proofs.Bls.AggregatePerm
 import EthLib.Consensus.Proofs.Gossip.Attestation
+import EthLib.Consensus.Proofs.Transition.Block
 import EthLib.Base.Proofs.Forall2
 import Mathlib.Data.List.Sort
 
@@ -59,9 +60,72 @@ theorem sign_of_getAttestationSignature {config : Config} {state : BeaconState p
 
 /-- An attestation passes its indexed check when its signature verifies under its signers' keys.
 
-Its attesters must permute distinct signers, whose keys the registry holds.
+Its attesters must permute signers, whose keys the registry holds.
 
 The signature must verify under those keys, on the signing root of the data. -/
+theorem isValidIndexedAttestation_of_fastAggregateVerify_pubkeys {config : Config}
+    {state : BeaconState preset fork} {data : AttestationData}
+    {attestation : Attestation preset fork} {indices signers : List ValidatorIndex}
+    {pubkey : ValidatorIndex → BLSPubkey} {domain : Domain} {root : Root}
+    (computed : getAttestingIndices state attestation = .ok indices)
+    (sameData : attestation.data = data) (permuted : indices.Perm signers)
+    (nonempty : signers ≠ [])
+    (registered : ∀ index ∈ signers, ∃ validator,
+      getValidator state index = .ok validator ∧ validator.pubkey = pubkey index)
+    (domained :
+      getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain)
+    (rooted : computeSigningRoot data domain = .ok root)
+    (verifies : Signatures.fastAggregateVerify (signers.map pubkey).toArray
+      (Base.packBytes root) attestation.signature = true) :
+    ∃ indexed, getIndexedAttestation state attestation = .ok indexed ∧
+      isValidIndexedAttestation config .bls state indexed = .ok true := by
+  obtain ⟨indexed, indexedOf, sameIndices, indexedData, indexedSignature⟩ :=
+    getIndexedAttestation_of_getAttestingIndices computed
+  -- The indexed attestation sorts its validator indices before reading their keys.
+  have ordered := getAttestingIndices_sorted computed
+  have fixed : indices = sortedSet indices :=
+    ordered.eq_of_mem_iff (sortedSet_sorted _) fun _ => mem_sortedSet.symm
+  have nonemptyIndices : indices ≠ [] := by
+    intro empty
+    exact nonempty (empty ▸ permuted.symm).eq_nil
+  have keysOf : indices.toArray.mapM (fun index => do
+      return (← liftAccessor (getValidator state index)).pubkey) =
+        .ok ((indices.map pubkey).toArray) := by
+    rw [Array.mapM_eq_mapM_toList]
+    have mapped := mapM_eq_ok_map (xs := indices)
+      (f := fun index => do
+        return (← liftAccessor (getValidator state index)).pubkey)
+      (g := pubkey) fun index member => by
+        obtain ⟨validator, found, owned⟩ :=
+          registered index (permuted.mem_iff.mp member)
+        simp only [found, liftAccessor, Except.mapError, bind, Except.bind, pure, Except.pure,
+          owned]
+    rw [mapped]
+    rfl
+  -- In that order, the keys are a permutation of the signers' keys.
+  --
+  -- Fast aggregate verification does not depend on that order.
+  have verifiesSorted : Signatures.fastAggregateVerify ((indices.map pubkey).toArray)
+      (Base.packBytes root) attestation.signature = true :=
+    (Signatures.fastAggregateVerify_perm (permuted.map pubkey) _ _).trans verifies
+  refine ⟨indexed, indexedOf, ?_⟩
+  unfold isValidIndexedAttestation
+  have readIndices : indexed.attestingIndices.data.toList = indices := by
+    rw [sameIndices]
+  rw [readIndices]
+  have passes : ¬ (indices = [] ∨ indices ≠ sortedSet indices) := by
+    intro bad
+    rcases bad with empty | unsorted
+    · exact nonemptyIndices empty
+    · exact unsorted fixed
+  rw [ite_eq_right passes, keysOf]
+  simpa only [indexedData, sameData, domained, rooted, liftAccessor, liftSsz, Except.mapError,
+    bind, Except.bind, pure, Except.pure, SignatureChecks.bls, indexedSignature]
+    using congrArg (Except.ok (ε := TransitionError)) verifiesSorted
+
+/-- An attestation passes its indexed check when its signature verifies under its signers' keys.
+
+Here the registered key of each signer is the public key of its secret key. -/
 theorem isValidIndexedAttestation_of_fastAggregateVerify {config : Config}
     {state : BeaconState preset fork} {data : AttestationData}
     {attestation : Attestation preset fork} {indices signers : List ValidatorIndex}
@@ -77,53 +141,51 @@ theorem isValidIndexedAttestation_of_fastAggregateVerify {config : Config}
     (verifies : Signatures.fastAggregateVerify ((signers.map key).map Signatures.skToPk).toArray
       (Base.packBytes root) attestation.signature = true) :
     ∃ indexed, getIndexedAttestation state attestation = .ok indexed ∧
-      isValidIndexedAttestation config .bls state indexed = .ok true := by
-  obtain ⟨indexed, indexedOf, sameIndices, indexedData, indexedSignature⟩ :=
+      isValidIndexedAttestation config .bls state indexed = .ok true :=
+  isValidIndexedAttestation_of_fastAggregateVerify_pubkeys (pubkey := fun index =>
+    Signatures.skToPk (key index)) computed sameData permuted nonempty registered domained rooted
+    (by simpa only [List.map_map, Function.comp_def] using verifies)
+
+/-- With the BLS checks, an indexed attestation that passes its check has a signature that verifies.
+
+Its attesters are nonempty, and the registry holds the key of each.
+
+The signature verifies under their keys, in their order, on the signing root of the data. -/
+theorem fastAggregateVerify_of_isValidIndexedAttestation {config : Config}
+    {state : BeaconState preset fork} {attestation : Attestation preset fork}
+    {indexed : IndexedAttestation preset fork}
+    (indexedOk : getIndexedAttestation state attestation = .ok indexed)
+    (valid : isValidIndexedAttestation config .bls state indexed = .ok true) :
+    ∃ indices pubkeys domain root, getAttestingIndices state attestation = .ok indices ∧
+      indices ≠ [] ∧
+      List.Forall₂ (fun index pubkey => ∃ validator,
+        getValidator state index = .ok validator ∧ validator.pubkey = pubkey) indices pubkeys ∧
+      getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch) =
+        .ok domain ∧
+      computeSigningRoot attestation.data domain = .ok root ∧
+      Signatures.fastAggregateVerify pubkeys.toArray (Base.packBytes root) attestation.signature =
+        true := by
+  obtain ⟨indices, computed, indexedOk⟩ := bind_ok_iff.mp indexedOk
+  obtain ⟨indexed', indexedOk', sameIndices, indexedData, indexedSignature⟩ :=
     getIndexedAttestation_of_getAttestingIndices computed
-  -- The indexed attestation sorts its validator indices before reading their keys.
-  have ordered := getAttestingIndices_sorted computed
-  have fixed : indices = sortedSet indices :=
-    ordered.eq_of_mem_iff (sortedSet_sorted _) fun _ => mem_sortedSet.symm
-  have nonemptyIndices : indices ≠ [] := by
-    intro empty
-    exact nonempty (empty ▸ permuted.symm).eq_nil
-  have keysOf : indices.toArray.mapM (fun index => do
-      return (← liftAccessor (getValidator state index)).pubkey) =
-        .ok ((indices.map fun index => Signatures.skToPk (key index)).toArray) := by
-    rw [Array.mapM_eq_mapM_toList]
-    have mapped := mapM_eq_ok_map (xs := indices)
-      (f := fun index => do
-        return (← liftAccessor (getValidator state index)).pubkey)
-      (g := fun index => Signatures.skToPk (key index)) fun index member => by
-        obtain ⟨validator, found, owned⟩ :=
-          registered index (permuted.mem_iff.mp member)
-        simp only [found, liftAccessor, Except.mapError, bind, Except.bind, pure, Except.pure,
-          owned]
-    rw [mapped]
-    rfl
-  -- In that order, the keys are a permutation of the signers' keys in the order of their votes.
-  --
-  -- Fast aggregate verification does not depend on that order.
-  have permutes := Signatures.fastAggregateVerify_skToPk_perm (permuted.map key)
-    (Base.packBytes root) attestation.signature
-  have verifiesSorted : Signatures.fastAggregateVerify
-      ((indices.map fun index => Signatures.skToPk (key index)).toArray)
-      (Base.packBytes root) attestation.signature = true := by
-    simpa only [List.map_map, Function.comp_def] using permutes.trans verifies
-  refine ⟨indexed, indexedOf, ?_⟩
-  unfold isValidIndexedAttestation
-  have readIndices : indexed.attestingIndices.data.toList = indices := by
-    rw [sameIndices]
-  rw [readIndices]
-  have passes : ¬ (indices = [] ∨ indices ≠ sortedSet indices) := by
-    intro bad
-    rcases bad with empty | unsorted
-    · exact nonemptyIndices empty
-    · exact unsorted fixed
-  rw [ite_eq_right passes, keysOf]
-  simpa only [indexedData, sameData, domained, rooted, liftAccessor, liftSsz, Except.mapError,
-    bind, Except.bind, pure, Except.pure, SignatureChecks.bls, indexedSignature]
-    using congrArg (Except.ok (ε := TransitionError)) verifiesSorted
+  obtain rfl : indexed = indexed' := by
+    unfold getIndexedAttestation at indexedOk'
+    rw [computed, ok_bind] at indexedOk'
+    exact Except.ok.inj (indexedOk.symm.trans indexedOk')
+  -- The check passes on nonempty indices, and on a signature under the keys of those indices.
+  have nonempty := (isValidIndexedAttestation_indices valid).1
+  obtain ⟨pubkeys, domain, root, keysOk, domained, rooted, verifies⟩ :=
+    isValidIndexedAttestation_signature valid
+  rw [sameIndices, List.toList_toArray] at nonempty keysOk
+  rw [indexedData] at domained rooted
+  rw [indexedSignature] at verifies
+  rw [Array.mapM_eq_mapM_toList, List.toList_toArray] at keysOk
+  obtain ⟨keys, keysOk', rfl⟩ := map_ok_iff.mp keysOk
+  refine ⟨indices, keys, domain, root, computed, nonempty, ?_, domained, rooted,
+    by simpa only [SignatureChecks.bls, Array.toArray_toList] using verifies⟩
+  refine List.mapM_eq_ok_iff_forall₂.mp keysOk' |>.imp fun index pubkey step => ?_
+  obtain ⟨validator, found, named⟩ := bind_ok_iff.mp step
+  exact ⟨validator, mapError_ok_iff.mp found, Except.ok.inj named⟩
 
 /-- Attesters that permute distinct honest signers give an indexed form that passes its check. -/
 private theorem indexed_attestation_of_aggregate {config : Config}

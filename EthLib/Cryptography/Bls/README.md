@@ -200,7 +200,7 @@ Honest signatures, proofs of possession and aggregates verify
 The core verification accepts exactly one kind of signature.
 Let the key validate to a representative of `a * g_1`, and the message hash to one of `b * g_2`.
 Then a signature passes exactly when it decodes to a representative of `(a * b) * g_2`
-(`coreVerify_iff`, `SignaturesUnique.lean`).
+(`coreVerify_iff`, `SignaturesCorrect.lean`).
 So a key and a message have at most one signature that verifies, byte for byte (`verify_unique`).
 
 **The map to G1.**
