@@ -14,7 +14,7 @@ The bound needs a list that holds every header call of the runs.
 
 Hashing each listed message and the game's final hash call give `q + H + 1` hash calls.
 
-Source: built on the one-key game of [Boneh, Lynn, Shacham](https://hovav.net/ucsd/dist/sigs.pdf), §3.
+Source: after the one-key game of [Boneh, Lynn, Shacham](https://hovav.net/ucsd/dist/sigs.pdf), §3.
 -/
 
 @[expose] public section
