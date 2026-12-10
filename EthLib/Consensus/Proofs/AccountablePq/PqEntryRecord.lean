@@ -11,6 +11,8 @@ public import EthLib.Consensus.Proofs.AccountablePq.PqEntryScore
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntrySlashed
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntrySources
 
+import all EthLib.Consensus.Proofs.AccountablePq.PqEntryUpgrade
+
 /-!
 # The record of the PQ entry state, read at the split state
 
@@ -156,6 +158,48 @@ noncomputable def pqEntryBound (config : Config) (x : ForkedBeaconState preset)
 
 /-! ## The record bounds the PQ entry state -/
 
+/-- The upgrade to PQ keeps the withdrawable epoch of a slashed validator. -/
+private theorem withdrawableEpoch_of_migrated {pre : BeaconState preset .hegota}
+    {index : ValidatorIndex} {v w : Validator} (holds : PqMigrated config pre index v w)
+    (slashed : v.slashed = true) : w.withdrawableEpoch = v.withdrawableEpoch := by
+  unfold PqMigrated at holds
+  split at holds
+  · subst holds
+    rfl
+  · obtain ⟨-, rfl⟩ := holds
+    simp [slashed]
+
+/-- The upgrade to PQ keeps the slashed stake not yet withdrawable. -/
+private theorem slashedLockedStake_upgradeToPq {pre : BeaconState preset .hegota}
+    {post : BeaconState preset .pq} (upgraded : upgradeToPq config pre = .ok post) :
+    slashedLockedStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) =
+      slashedLockedStake (⟨.pq, post⟩ : ForkedBeaconState preset) := by
+  have size := upgradeToPq_validators_size upgraded
+  unfold slashedLockedStake
+  dsimp only
+  rw [getCurrentEpoch_upgradeToPq upgraded]
+  congr 1
+  refine List.ext_getElem (by simp [size]) fun i h₁ h₂ => ?_
+  simp only [List.getElem_map, Array.getElem_toList]
+  have inside : i < pre.validators.data.size := by simpa using h₁
+  have inside' : i < post.validators.data.size := by simpa using h₂
+  have holds := migrated_getElem upgraded i inside inside'
+  obtain ⟨balance, flag, -⟩ := migrated_facts holds
+  simp only [balance, flag]
+  -- A slashed validator keeps its withdrawable epoch.
+  by_cases slashed : pre.validators.data[i].slashed = true
+  · simp only [withdrawableEpoch_of_migrated holds slashed]
+  · simp [slashed]
+
+/-- A value of a list is at most the right fold of `max` over the list. -/
+private theorem le_foldr_max (f : Nat → Nat) :
+    ∀ {l : List Nat} {a : Nat}, a ∈ l → f a ≤ (l.map f).foldr max 0
+  | b :: l, a, member => by
+    simp only [List.map_cons, List.foldr_cons]
+    rcases List.mem_cons.mp member with rfl | rest
+    · exact le_max_left _ _
+    · exact (le_foldr_max f rest).trans (le_max_right _ _)
+
 open Classical in
 /-- The record bounds the state where a branch from `x` enters PQ.
 
@@ -200,7 +244,152 @@ theorem pqEntryRecord_bounds {g x s t : ForkedBeaconState preset}
       ((unslashedIndices x.state).filter ((first.snoc (.slot ok)).SlashingEvidenceAt ·)) ≤ s0)
     (fewAtT : namedStake t.state ((first.snoc (.slot ok)).SlashingEvidenceAt ·) ≤ s0) :
     (pqEntryRecord config x high s0).Bounds (config := config) t high := by
-  sorry
+  have before : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps first.chainSteps) early
+  let whole := (shared.append first).snoc (.slot ok)
+  have holdsX := (run_justified_separated shared genesis).1
+  have holdsT := (run_justified_separated whole genesis).1
+  -- Without PQ, the slot ends at the Heze state `pre` that the upgrade to PQ reads.
+  obtain ⟨pre, post, slot, upgraded, same, drift⟩ :=
+    indexDriftOn_le_forkDrift_of_enterPq shared first genesis parameters caps aligned twoSlots
+      ok early entered room window guard (Finset.Subset.refl _)
+  rw [referenceGap_unslashedIndices] at drift
+  let heze := (shared.withoutPq twoSlots before).append
+    ((first.withoutPq twoSlots early).snoc (.slot slot))
+  have holdsPre := (run_justified_separated heze genesis.withoutPq).1
+  -- The counts and the funding at `t`.
+  have keysT := activeCount_add_scheduled_le_of_enterPq shared first genesis caps aligned
+    twoSlots positive electra ok early entered window
+  have referenceT := referenceCount_le_of_enterPq shared first genesis caps aligned twoSlots
+    positive electra ok early entered window
+  have fundingT := unassignedPreStake_add_fundingCarry_le_of_enterPq shared first genesis caps
+    aligned twoSlots electra ok early entered window
+  have scheduledT : scheduledActivationCount t ≤ entryKeys config x high :=
+    (Nat.le_add_left _ _).trans keysT
+  -- The slashed stake at `t` is within the caps slashed at `x` and the stake the branch slashes.
+  have slashedT : slashedLockedStake t ≤ entrySlashed x s0 := by
+    have named := slashedStake_le_of_slot shared first genesis caps delay electra ok
+    unfold entrySlashed
+    omega
+  have preActiveT : preActiveStake t ≤ entryPreActive config x high :=
+    preActiveStake_le_of_enterPq shared first genesis caps aligned twoSlots positive electra ok
+      early entered window
+  -- The Heze state has the slashed stake, the unassigned stake and the schedule of `t`.
+  have slashedPre : slashedLockedStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) ≤
+      entrySlashed x s0 := by
+    rw [slashedLockedStake_upgradeToPq upgraded, ← same]
+    exact slashedT
+  have preActivePre : preActiveStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) ≤
+      entryPreActive config x high := by
+    have split := preActiveStake_le_of_run heze genesis.withoutPq caps
+    have unassigned := unassignedPreStake_upgradeToPq upgraded
+    have scheduled := scheduledActivationCount_upgradeToPq upgraded
+    rw [← same] at unassigned scheduled
+    rw [← unassigned, ← scheduled] at split
+    have scaled := Nat.mul_le_mul_left preset.largestEffectiveBalance scheduledT
+    unfold entryPreActive entryFunding
+    omega
+  -- The moved stake is within the unregistered stake, the drift and the two stakes above.
+  have movedPre : upgradeMovedStake pre ≤ entryMoved config x high s0 := by
+    have moved := upgradeMovedStake_le pre holdsPre.registryIndexable holdsPre.exitsOrdered
+    have exits := upgradeExitStake_le_of_kept (kept pre slot)
+    unfold entryMoved
+    omega
+  have movedSplit := upgradeMovedPreviousStake_add_fresh pre
+  -- The scheduled exits and the stake active only at the previous epoch.
+  have exitsT : scheduledExitStake t (driftHorizon t high) ≤
+      entryScheduledExits config x high + entrySlashed x s0 := by
+    have scheduled := scheduledExitStake_le_of_enterPq shared first genesis parameters caps
+      aligned twoSlots bands electra ok early entered room window below guard
+    have slashedExits := slashedExitStake_le_slashed t (high + 3) holdsT.exitsOrdered
+    unfold entryScheduledExits
+    omega
+  have previousT : previousOnlyStake t ≤ entryPreviousOnly config x high s0 := by
+    have previous := previousOnlyStake_le_moved_of_enterPq shared first genesis parameters caps
+      aligned twoSlots bands electra ok early entered room window below guard slot
+    unfold entryPreviousOnly
+    omega
+  refine ⟨?unslashed, referenceT, scheduledT, ?pending, ?carry, ?inactive, ?funded, ?score,
+    ?slack, ?penalised, exitsT, ?partials, ?queued, ?exitCarry, ?consolidationCarry, preActiveT,
+    ?cappedExcess, ?credits, ?sourceExcess, ?adjacent, previousT, ?cohort⟩
+  case unslashed =>
+    -- The unslashed stake at `t`, by key, is its stake by index.
+    have unique := whole.pubkeysDistinct_of_keys genesis keys
+    have image : Models.stake (effectiveWeight t.state) (unslashedKeys t.state) =
+        Models.stake (indexWeight t.state) (unslashedIndices t.state) := by
+      rw [unslashedKeys_eq_image unique, stake_image_keyAt unique _ fun i member =>
+        lt_size_of_mem_recentIndices (unslashedIndices_subset_recentIndices _ member)]
+    have inside := Models.stake_mono (w := effectiveWeight t.state)
+      (Finset.filter_subset (¬ SlashedAt t.state ·) (activeKeys t.state))
+    change Models.stake (effectiveWeight t.state) (unslashedKeys t.state) ≤
+      Models.stake (effectiveWeight t.state) (activeKeys t.state) at inside
+    have lost := stake_unslashedIndices_le_of_enterPq shared first genesis parameters caps aligned
+      twoSlots ok early entered room window guard kept
+    show _ - s0 - _ ≤ _
+    unfold slashedActiveStake referenceStake
+    omega
+  case pending =>
+    show _ ≤ entryFunding config x high
+    unfold entryFunding
+    omega
+  case carry =>
+    show _ ≤ entryFunding config x high
+    unfold entryFunding
+    omega
+  case inactive =>
+    have count := exitedSlashableCount_le_of_enterPq shared first genesis caps aligned twoSlots
+      positive electra ok early entered window
+    show _ ≤ _ + entryKeys config x high + _ + _
+    unfold entryKeys
+    omega
+  case funded =>
+    have funded := fundedStake_add_fundingCarry_le_of_enterPq shared first genesis parameters caps
+      aligned twoSlots electra ok early entered room window guard
+    have previous := previousOnlyStake_le_of_enterPq shared first genesis parameters caps aligned
+      twoSlots electra ok early entered room window guard
+    show _ ≤ 2 * _
+    omega
+  case score =>
+    have score := startInactivityScore_le_of_run holdsX (first.snoc (.slot ok)) electra
+    have epochs := Nat.mul_le_mul_left config.INACTIVITY_SCORE_BIAS.toNat
+      (Nat.sub_le_sub_right window (getCurrentEpoch x.state).toNat)
+    exact score.trans (Nat.add_le_add_left epochs _)
+  case slack =>
+    exact startSlack_le_of_enterPq shared first genesis caps aligned twoSlots positive bands
+      activation electra ok early entered window
+  case penalised =>
+    exact (slashedUnwithdrawnStake_le_slashed t).trans slashedT
+  case partials =>
+    exact duePartialWithdrawals_le_of_enterPq shared first genesis parameters caps aligned
+      twoSlots electra ok early entered room window guard
+  case queued =>
+    exact queueCarry_le_of_enterPq shared first genesis parameters caps aligned twoSlots electra
+      ok early entered room window guard
+  case exitCarry =>
+    exact (balanceCarries_le_of_enterPq shared first genesis parameters caps aligned twoSlots
+      electra ok early entered room window guard).1
+  case consolidationCarry =>
+    exact (balanceCarries_le_of_enterPq shared first genesis parameters caps aligned twoSlots
+      electra ok early entered room window guard).2
+  case cappedExcess =>
+    exact initialCappedExcess_le_of_enterPq shared first genesis caps aligned twoSlots positive
+      bands activation electra ok early entered window
+  case credits =>
+    exact dueConsolidationCredits_le_of_enterPq shared first genesis parameters caps aligned
+      twoSlots bands electra ok early entered room window below backlog guard
+  case sourceExcess =>
+    exact pendingSourceExcess_le_of_enterPq (shared.append first) genesis caps bands activation
+      ok early entered high
+  case adjacent =>
+    have adjacent := adjacentExitStake_le_of_enterPq (shared.append first) genesis twoSlots ok
+      early entered slot (driftHorizon t high)
+    have fresh := upgradeMovedFreshStake_le pre holdsPre.registryIndexable holdsPre.exitsOrdered
+    have moved := upgradeMovedStake_le pre holdsPre.registryIndexable holdsPre.exitsOrdered
+    show _ ≤ _ + entryPreviousOnly config x high s0 + entryPreActive config x high +
+      entryMoved config x high s0
+    omega
+  case cohort =>
+    exact exitCohortGrowth_le_of_enterPq shared first genesis parameters caps aligned twoSlots
+      bands electra ok early entered room window below guard floor
 
 open Classical in
 /-- Under the guards of the record, the drift at the PQ entry state is within the bound.
@@ -248,6 +437,17 @@ theorem forkDrift_le_pqEntryBound {g x s t : ForkedBeaconState preset}
       ((unslashedIndices x.state).filter ((first.snoc (.slot ok)).SlashingEvidenceAt ·)) ≤ s0)
     (fewAtT : namedStake t.state ((first.snoc (.slot ok)).SlashingEvidenceAt ·) ≤ s0) :
     forkDrift (config := config) t high ≤ pqEntryBound config x high s0 := by
-  sorry
+  have bounds := pqEntryRecord_bounds shared first genesis parameters caps aligned twoSlots positive
+    bands activation delay electra ok early entered room window below keys backlog guard floor
+    kept fewAtX fewAtT
+  -- The epoch of `t` is at least that of `x`, so its horizon is within the window from `x`.
+  have later := UInt64.le_iff_toNat_le.mp
+    (currentEpoch_le_of_chainSteps (first.snoc (.slot ok)).chainSteps)
+  have horizon : driftHorizon t high ≤ driftHorizon x high := by
+    unfold driftHorizon
+    omega
+  have envelope := forkDrift_le_envelope (config := config) (pqEntryRecord config x high s0)
+    bounds entered (guards _ horizon)
+  exact envelope.trans (le_foldr_max _ (List.mem_range.mpr (by omega)))
 
 end EthLib.Consensus.DirectSafety
