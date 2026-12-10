@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Transactions.Envelope
 public import EthLib.Execution.Proofs.Trie.Binding
 public import EthLib.Serialization.Proofs.Rlp.RoundTrip
+import EthLib.Base.Proofs.Bytes
 
 /-!
 # Proofs: the hash of a frame transaction binds the transaction
@@ -92,45 +93,17 @@ theorem claim_append_proof (data : ByteArray) :
     data.extract 0 PROOF_CLAIM_LENGTH ++ data.extract PROOF_CLAIM_LENGTH data.size = data := by
   simp [ByteArray.extract_zero_max_size]
 
-/-- A fold that appends chunks appends them after its start. -/
-private theorem foldl_append_chunks {n : Nat} (l : List (Vector UInt8 n)) (acc : ByteArray) :
-    l.foldl (fun acc d => acc ++ ⟨d.toArray⟩) acc =
-      acc ++ l.foldl (fun acc d => acc ++ ⟨d.toArray⟩) .empty := by
-  induction l generalizing acc with
-  | nil => simp [ByteArray.append_empty]
-  | cons a l ih =>
-    simp only [List.foldl_cons]
-    rw [ih (acc ++ _), ih (ByteArray.empty ++ _), ByteArray.empty_append, ByteArray.append_assoc]
-
 /-- Two lists of chunks of one positive length that join to the same bytes are equal. -/
 theorem eq_of_foldl_append_chunks_eq {n : Nat} (hn : 0 < n) : ∀ {l1 l2 : List (Vector UInt8 n)},
     l1.foldl (fun (acc : ByteArray) d => acc ++ ⟨d.toArray⟩) .empty =
-      l2.foldl (fun (acc : ByteArray) d => acc ++ ⟨d.toArray⟩) .empty → l1 = l2
-  | [], [], _ => rfl
-  | [], b :: l2, h => by
-    -- The empty list joins to no bytes, and any other list to at least `n`.
-    rw [List.foldl_cons, foldl_append_chunks l2, ByteArray.empty_append] at h
-    have := congrArg ByteArray.size h
-    simp only [List.foldl_nil, ByteArray.size_empty, ByteArray.size_append] at this
-    have hb : (⟨b.toArray⟩ : ByteArray).size = n := Vector.size_toArray b
-    omega
-  | a :: l1, [], h => by
-    rw [List.foldl_cons, foldl_append_chunks l1, ByteArray.empty_append] at h
-    have := congrArg ByteArray.size h
-    simp only [List.foldl_nil, ByteArray.size_empty, ByteArray.size_append] at this
-    have ha : (⟨a.toArray⟩ : ByteArray).size = n := Vector.size_toArray a
-    omega
-  | a :: l1, b :: l2, h => by
-    rw [List.foldl_cons, List.foldl_cons, foldl_append_chunks _ (ByteArray.empty ++ _),
-      foldl_append_chunks _ (ByteArray.empty ++ _), ByteArray.empty_append,
-      ByteArray.empty_append] at h
-    -- The first chunks have one length, so they are the first `n` bytes of both sides.
-    have hs : (⟨a.toArray⟩ : ByteArray).size = (⟨b.toArray⟩ : ByteArray).size :=
-      (Vector.size_toArray a).trans (Vector.size_toArray b).symm
-    have hab := ByteArray.append_inj_left h hs
-    rw [hab, ByteArray.append_right_inj] at h
-    have hv : a = b := Vector.toArray_inj.mp (congrArg ByteArray.data hab)
-    rw [hv, eq_of_foldl_append_chunks_eq hn h]
+      l2.foldl (fun (acc : ByteArray) d => acc ++ ⟨d.toArray⟩) .empty → l1 = l2 := by
+  intro l1 l2 h
+  -- The chunks join to the same bytes, so their byte arrays agree one by one.
+  have hmap := EthLib.Base.map_eq_of_foldl_append_eq (f := fun d : Vector UInt8 n => ⟨d.toArray⟩)
+    hn (fun d => Vector.size_toArray d) h
+  -- A chunk is determined by its byte array.
+  exact (List.map_inj_right fun a b hab => Vector.toArray_inj.mp (congrArg ByteArray.data hab)).mp
+    hmap
 
 /-! ## Elided frames -/
 
