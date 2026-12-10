@@ -300,12 +300,12 @@ theorem resolveBlockId_slot {config : Config} {store : Store preset fork} {slot 
 theorem blockStates_of_resolveStateId {config : Config} {store : Store preset fork}
     {stateId : StateId} {root : Root} {state : BeaconState preset fork}
     (resolved : resolveStateId config store stateId = some (root, state)) :
-    store.blockStates[root]? = some state := by
+    store.blockStates[root]? = some ⟨fork, state⟩ := by
   have after {named : Root} (found : stateAfter store named = some (root, state)) :
-      store.blockStates[root]? = some state := by
+      store.blockStates[root]? = some ⟨fork, state⟩ := by
     simp only [stateAfter, Option.map_eq_some_iff, Prod.mk.injEq] at found
     obtain ⟨_, kept, rfl, rfl⟩ := found
-    exact kept
+    exact Store.blockState?_eq_some_iff.mp kept
   cases stateId <;> simp only [resolveStateId, Option.bind_eq_some_iff] at resolved
   all_goals first
     | exact after resolved

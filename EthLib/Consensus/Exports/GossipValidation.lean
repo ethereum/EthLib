@@ -167,7 +167,7 @@ def importGossipBlock {preset : Preset} {fork : Fork} (config : Config)
   let state ← toResult "fork choice"
     ((stateTransition config checks (.constant true) parentState signed).mapError
       ForkChoiceError.transition)
-  let store := { store with blockStates := store.blockStates.insert root state }
+  let store := { store with blockStates := store.blockStates.insert root ⟨fork, state⟩ }
   if gloas : .glamsterdam ≤ fork then
     let noVotes := Array.replicate (ptcSize preset fork).toNat none
     let timeliness := (store.payloadTimelinessVote gloas).insert root noVotes
@@ -329,8 +329,8 @@ def gossipCaseStore {preset : Preset} {fork : Fork} (config : Config) (checks : 
     (store, statuses) ← importGossipBlock config checks store statuses input
   if let some (epoch, root) := finalized then
     let checkpoint : Checkpoint := { epoch, root }
-    let blockStates := store.blockStates.map fun _ state =>
-      { state with finalizedCheckpoint := checkpoint }
+    let blockStates := store.blockStates.map fun _ forked =>
+      ⟨forked.fork, { forked.state with finalizedCheckpoint := checkpoint }⟩
     store := { store with finalizedCheckpoint := checkpoint, blockStates }
   return (store, statuses)
 

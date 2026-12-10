@@ -1,11 +1,11 @@
 module
 
-public import EthLib.Consensus.Containers.Block
+public import EthLib.Consensus.Containers.State
 
 /-!
 # `Consensus.Containers.Forked`
 
-A value together with its fork, such as a block or a payload envelope.
+A value together with its fork, such as a block, a state or a payload envelope.
 
 A value of any fork fits one type, so a map can hold values of several forks.
 
@@ -77,6 +77,26 @@ def bidBlockHash : Option Hash32 :=
   else none
 
 end ForkedBeaconBlock
+
+/-- A beacon state together with its fork. -/
+-- A structure of its own rather than an instance of `Forked`: its field `state` keeps its readers.
+structure ForkedBeaconState (preset : Preset) where
+  /-- The fork of the state. -/
+  fork : Fork
+  /-- The state. -/
+  state : BeaconState preset fork
+
+namespace ForkedBeaconState
+
+variable {preset : Preset} (forked : ForkedBeaconState preset)
+
+/-- The state as a value with its fork. -/
+def toForked : Forked (BeaconState preset) := ⟨forked.fork, forked.state⟩
+
+/-- The state at a fork, when it is of that fork. -/
+def get? (fork : Fork) : Option (BeaconState preset fork) := forked.toForked.get? fork
+
+end ForkedBeaconState
 
 /-- A payload envelope together with its fork.
 

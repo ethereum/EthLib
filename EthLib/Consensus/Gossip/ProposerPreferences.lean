@@ -116,7 +116,9 @@ def validateProposerPreferences (config : Config) (checks : SignatureChecks) (se
   -- IGNORE unless the dependent block has a state, since a block without one failed validation.
   match store.blockStates[preferences.dependentRoot]? with
   | none => return .ignore "dependent block failed validation"
-  | some dependentState => do
+  | some _ => do
+  -- The state at the fork of the store; one of another fork is an error, not a verdict.
+  let dependentState ← store.blockState preferences.dependentRoot
   -- Let `d` be the dependent slot of `e`.
   --
   -- REJECT unless the dependent block is at a slot at most `d`.

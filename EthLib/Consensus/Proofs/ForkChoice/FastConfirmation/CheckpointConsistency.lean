@@ -50,9 +50,9 @@ def JustifiedPinned (anchorEpoch : Epoch) (margin first last : ℕ) : Prop :=
     -- Before then, it reads the anchor state instead.
     ∀ (target : Checkpoint) (anc fin : BeaconState preset fork),
     ((e.world n).state u).getCurrentTarget config head = .ok target →
-    ((e.world n).state u).blockStates[target.root]? = some anc →
+    ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ →
     (getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
-      ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some fin) →
+      ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩) →
     (anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState) →
     -- The set is active in the pulled-up head state.
     (∀ v ∈ voters, v ∈ J ∧ v ∈ activeVoters state) →
@@ -87,9 +87,9 @@ def ReservedTargetVotes (margin : ℕ) (u : ValidatorIndex) (n : ℕ) (head : Ro
   ∀ (pulled anc fin : BeaconState preset fork) (target : Checkpoint),
     ((e.world n).state u).getPulledUpHeadState config head = .ok pulled →
     ((e.world n).state u).getCurrentTarget config head = .ok target →
-    ((e.world n).state u).blockStates[target.root]? = some anc →
+    ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ →
     (getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
-      ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some fin) →
+      ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩) →
     (anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState) →
     HonestTargetVotes e (margin + pinReserve config pulled anc fin) u n head
 
@@ -164,9 +164,9 @@ private theorem Execution.target_eq_or_unseen_signer (slots : 0 < config.SLOT_DU
     (totalOk : getTotalActiveBalance state = .ok total)
     (epochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch)
     (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target)
-    (ancOk : ((e.world n).state u).blockStates[target.root]? = some anc)
+    (ancOk : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩)
     (finRead : getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
-      ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some fin)
+      ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩)
     (finAnchor : anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState)
     (afterAnchor : anchorEpoch < epoch) (targetEpoch : target.epoch = epoch)
     (members : ∀ v ∈ voters, v ∈ J ∧ v ∈ activeVoters state ∧
@@ -249,7 +249,7 @@ private theorem exists_blockState_of_currentTarget {u : ValidatorIndex} {n : ℕ
     (reachable : Store.Reachable config anchorState anchorBlock ((e.world n).state u))
     (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target) :
     ∃ anc : BeaconState preset fork,
-      ((e.world n).state u).blockStates[target.root]? = some anc := by
+      ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ := by
   obtain ⟨epoch, checkpoint, _, read, rfl⟩ := Store.getCurrentTarget_eq_ok_iff.mp targetOk
   obtain ⟨_, block, _, held, _, _⟩ := Store.isAncestor_of_getCheckpointBlock read
   obtain ⟨value, atFork⟩ := reachable.block_of_fork held
@@ -263,10 +263,11 @@ theorem Store.Reachable.finalizedState_of_blockState {store : Store preset fork}
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (params : DirectSafety.Parameters preset) (nonzero : HeldStateRootsNonzero store)
-    {root : Root} {anc : BeaconState preset fork} (ancOk : store.blockStates[root]? = some anc) :
+    {root : Root} {anc : BeaconState preset fork}
+      (ancOk : store.blockStates[root]? = some ⟨fork, anc⟩) :
     ∃ fin : BeaconState preset fork,
       (getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
-        store.blockStates[anc.finalizedCheckpoint.root]? = some fin) ∧
+        store.blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩) ∧
       (anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState) ∧
       (getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
         -- The block of the state reads that finalized block at the checkpoint's epoch.
@@ -296,9 +297,9 @@ private theorem targetVotes_of_reserved {u : ValidatorIndex} {n margin : ℕ} {h
     {pulled anc fin : BeaconState preset fork} {target : Checkpoint}
     (pulledOk : ((e.world n).state u).getPulledUpHeadState config head = .ok pulled)
     (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target)
-    (ancOk : ((e.world n).state u).blockStates[target.root]? = some anc)
+    (ancOk : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩)
     (finRead : getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
-      ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some fin)
+      ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩)
     (finAnchor : anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState) :
     HonestTargetVotes e (margin + pinReserve config pulled anc fin) u n head := by
   intro state support target' slot epochStart lastSlot participants stateOk supportOk targetOk'
@@ -325,9 +326,9 @@ private theorem pinned_count {u : ValidatorIndex} {n margin : ℕ} {head : Root}
       ∀ {pulled anc fin : BeaconState preset fork} {target : Checkpoint},
         ((e.world n).state u).getPulledUpHeadState config head = .ok pulled →
         ((e.world n).state u).getCurrentTarget config head = .ok target →
-        ((e.world n).state u).blockStates[target.root]? = some anc →
+        ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ →
         (getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
-          ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some fin) →
+          ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩) →
         (anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState) →
         M = margin + pinReserve config pulled anc fin := by
   cases pulledOk : ((e.world n).state u).getPulledUpHeadState config head with
@@ -457,15 +458,15 @@ private theorem eq_target_or_later_duty_of_pin
     (honest : ∀ v ∈ voters, v ∈ J)
     (quorum : total.toNat + M < 3 * stake (fun v => balanceAt state v.toNat) voters)
     (countMargin : ∀ anc fin : BeaconState preset fork,
-      ((e.world n).state u).blockStates[target.root]? = some anc →
+      ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ →
       (getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
-        ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some fin) →
+        ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩) →
       (anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState) →
       M = margin + pinReserve config state anc fin)
     (pin : ∀ anc fin : BeaconState preset fork,
-      ((e.world n).state u).blockStates[target.root]? = some anc →
+      ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ →
       (getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
-        ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some fin) →
+        ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩) →
       (anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState) →
       total.toNat + (margin + pinReserve config state anc fin) <
         3 * stake (fun v => balanceAt state v.toNat) voters →
@@ -552,9 +553,9 @@ private theorem justified_comparable_of_pin {anchor : Store preset fork} {Δ tim
       ((e.world n).state u).getPulledUpHeadState config head.root = .ok state →
       getTotalActiveBalance state = .ok total →
       ((e.world n).state u).getCurrentTarget config head.root = .ok target →
-      ((e.world n).state u).blockStates[target.root]? = some anc →
+      ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ →
       (getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
-        ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some fin) →
+        ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩) →
       (anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState) →
       anchorEpoch < callerEpoch → target.epoch = callerEpoch →
       (∀ v ∈ voters, v ∈ J ∧ v ∈ activeVoters state ∧

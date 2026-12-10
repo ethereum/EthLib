@@ -73,12 +73,12 @@ private theorem Store.ForwardReachableWith.runs_of_voteOrigin {checks : Signatur
     (origin : store.VoteOrigin config validator attestation)
     (votedRoot : voted.root = attestation.data.beaconBlockRoot)
     (voteDescends : store.isAncestor voted ⟨root, .pending⟩ = .ok true)
-    (targetFound : store.checkpointStates[attestation.data.target]? = some targetState)
-    (headFound : store.blockStates[head]? = some headState)
-    (baseFound : store.blockStates[attestation.data.target.root]? = some base)
+    (targetFound : store.checkpointStates[attestation.data.target]? = some ⟨fork, targetState⟩)
+    (headFound : store.blockStates[head]? = some ⟨fork, headState⟩)
+    (baseFound : store.blockStates[attestation.data.target.root]? = some ⟨fork, base⟩)
     (startOk : computeStartSlotAtEpoch preset attestation.data.target.epoch = .ok start) :
     (block.slot ≤ start ∧ ∃ common targetBlock,
-        store.blockStates[root]? = some common ∧
+        store.blockStates[root]? = some ⟨fork, common⟩ ∧
         store.blocks[attestation.data.target.root]? = some targetBlock ∧
         targetBlock.slot ≤ start ∧ RunKept common base ∧ RunKept common headState ∧
         (targetBlock = ⟨fork, anchorBlock⟩ → RunKept base headState)) ∨
@@ -166,9 +166,9 @@ theorem Store.ForwardReachableWith.committeesKept_of_voteOrigin {checks : Signat
     -- The epoch of the vote is at most one after the epoch of that block.
     (near : (computeEpochAtSlot preset attestation.data.slot).toNat ≤
       (computeEpochAtSlot preset block.slot).toNat + 1)
-    (targetFound : store.checkpointStates[attestation.data.target]? = some targetState)
+    (targetFound : store.checkpointStates[attestation.data.target]? = some ⟨fork, targetState⟩)
     -- The fast confirmation rule reads the committees of the vote's slot in the head state.
-    (headFound : store.blockStates[head]? = some headState)
+    (headFound : store.blockStates[head]? = some ⟨fork, headState⟩)
     -- The head state must be before the mix that the seed of the epoch reads is written again.
     (headInRing : (getCurrentEpoch headState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset attestation.data.slot).toNat +
@@ -206,7 +206,8 @@ theorem Store.ForwardReachableWith.committeesKept_of_voteOrigin {checks : Signat
           (le_activityFixedEpoch maxLookahead (by omega)) headInRing
       · -- Otherwise the target state is at the slot of the target block, the start.
         obtain ⟨kept, keptFound, -, notAnchor⟩ := reachable.blockStatesFromParents targetBlockFound
-        rw [baseFound, Option.some.injEq] at keptFound
+        simp only [baseFound, Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and]
+            at keptFound
         subst keptFound
         obtain ⟨_, _, _, _, -, message, -, transition⟩ := notAnchor anchor
         have atStart : targetState.slot = start := UInt64.le_antisymm
@@ -243,8 +244,8 @@ theorem Store.ForwardReachableWith.active_or_newlyActive_of_voteOrigin {checks :
     (horizon : attestation.data.target.epoch.toNat ≤
       (computeEpochAtSlot preset block.slot).toNat + 2)
     (before : previous.toNat + 1 = attestation.data.target.epoch.toNat)
-    (targetFound : store.checkpointStates[attestation.data.target]? = some targetState)
-    (headFound : store.blockStates[head]? = some headState) :
+    (targetFound : store.checkpointStates[attestation.data.target]? = some ⟨fork, targetState⟩)
+    (headFound : store.blockStates[head]? = some ⟨fork, headState⟩) :
     validator ∈ getActiveValidatorIndices headState previous ∨
       ∃ voter : Validator, targetState.validators.data[validator.toNat]? = some voter ∧
         voter.activationEpoch = attestation.data.target.epoch := by
@@ -281,7 +282,8 @@ theorem Store.ForwardReachableWith.active_or_newlyActive_of_voteOrigin {checks :
   -- The voter is in a committee of the target epoch, so active then in the target state.
   obtain ⟨stored, index, committee, storedFound, -, committeeOk, member⟩ :=
     origin.exists_mem_committee
-  rw [targetFound, Option.some.injEq] at storedFound
+  simp only [targetFound, Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and]
+      at storedFound
   subst storedFound
   have activeAtTarget := mem_getActiveValidatorIndices_of_getBeaconCommittee committeeOk member
   obtain ⟨_, _, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee committeeOk

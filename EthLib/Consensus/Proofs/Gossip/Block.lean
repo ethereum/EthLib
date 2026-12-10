@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Gossip.Block
 public import EthLib.Networking.Proofs.Gossip.Validation
+public import EthLib.Consensus.Proofs.ForkChoice.Store
 
 /-!
 # Proofs: the outcomes of the block topic
@@ -152,7 +153,7 @@ theorem validateBeaconBlock_eq (gloas : ¬ .glamsterdam ≤ fork)
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
-    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
@@ -184,7 +185,9 @@ theorem validateBeaconBlock_eq (gloas : ¬ .glamsterdam ≤ fork)
         rejectUnless (signed.message.proposerIndex == expected)
           "block proposer_index does not match expected proposer") := by
   unfold validateBeaconBlock
-  simp only [gloas, dite_false, clock, start, known, parentKnown, head, found, signature,
+  have parentKnownRead := Store.blockState_ok_iff.mpr parentKnown
+  simp only [gloas, dite_false, clock, start, known, parentKnown, parentKnownRead,
+    head, found, signature,
     payloadChecks, checkpoint, proposerOf, bind, Except.bind, pure, Except.pure, Except.mapError,
     ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
@@ -202,7 +205,7 @@ theorem validateBeaconBlock_ignored (gloas : ¬ .glamsterdam ≤ fork)
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
-    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
@@ -233,7 +236,7 @@ theorem validateBeaconBlock_eq_accept (gloas : ¬ .glamsterdam ≤ fork)
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
-    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
@@ -293,7 +296,7 @@ theorem validateGloasBeaconBlock_eq
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
-    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
@@ -330,7 +333,9 @@ theorem validateGloasBeaconBlock_eq
             bid.parentBlockHash == advanced.latestBlockHash gloas)
           "bid does not build on the parent's execution head") := by
   unfold validateGloasBeaconBlock
-  simp only [clock, start, known, parentKnown, head, found, signature, checkpoint, slots,
+  have parentKnownRead := Store.blockState_ok_iff.mpr parentKnown
+  simp only [clock, start, known, parentKnown, parentKnownRead,
+    head, found, signature, checkpoint, slots,
     proposerOf, bidOf, bind, Except.bind, pure, Except.pure, Except.mapError, ignoreUnless_andThenM,
     ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
@@ -340,7 +345,7 @@ theorem validateGloasBeaconBlock_eq_accept
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
-    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER

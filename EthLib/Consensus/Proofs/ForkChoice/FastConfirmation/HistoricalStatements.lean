@@ -29,7 +29,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 /-- The state is held by the store or obtained by processing slots toward a held child. -/
 def CountedState (store : Store preset fork) (config : Config)
     (state : BeaconState preset fork) : Prop :=
-  ∃ (root : Root) (base : BeaconState preset fork), store.blockStates[root]? = some base ∧
+  ∃ (root : Root) (base : BeaconState preset fork), store.blockStates[root]? = some ⟨fork, base⟩ ∧
     (state = base ∨ ∃ (checks : SignatureChecks) (slot : Slot) (childRoot : Root)
       (child : ForkedBeaconBlock preset), store.blocks[childRoot]? = some child ∧
       child.parentRoot = root ∧ slot ≤ child.slot ∧
@@ -173,7 +173,7 @@ def NewlyActiveVotersInHeadWindow (parentRoot : Root) (first last : Nat) : Prop 
     ∀ parent members v attestation (targetState : BeaconState preset fork) (voter : Validator),
     VoteInHeadWindow config ((e.world k).state w) parentRoot parent members v attestation →
     (computeEpochAtSlot preset parent.slot).toNat + 2 = attestation.data.target.epoch.toNat →
-    ((e.world k).state w).checkpointStates[attestation.data.target]? = some targetState →
+    ((e.world k).state w).checkpointStates[attestation.data.target]? = some ⟨fork, targetState⟩ →
     targetState.validators.data[v.toNat]? = some voter →
     voter.activationEpoch = attestation.data.target.epoch →
     v ∈ members
@@ -659,21 +659,21 @@ def ReceiverFinalityCovers (w : ValidatorIndex) (k : Nat) (root : Root)
 def HeldStatesBeforeUpgrade (last : Nat) : Prop :=
   ∀ w ∈ J, ∀ k, (e.world k).time ≤ last → ∀ next ∈ config.nextFork fork,
     ∀ (root : Root) (state : BeaconState preset fork),
-    ((e.world k).state w).blockStates[root]? = some state →
+    ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
     state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat
 
 /-- Every run to a held state meets direct safety's stake floor at the selected epoch horizon. -/
 def HeldRunStakeFloor {g : ForkedBeaconState preset}
     (pre : Run config checks g ⟨fork, anchorState⟩) (horizon : Epoch) (last : Nat) : Prop :=
   ∀ w ∈ J, ∀ k, (e.world k).time ≤ last → ∀ (root : Root) (state : BeaconState preset fork),
-    ((e.world k).state w).blockStates[root]? = some state →
+    ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
     ∀ tail : Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩,
     DirectSafety.EnoughStake (pre.append tail) horizon.toNat
 
 /-- Eligible held terminal states have more than three halves of one balance increment in stake. -/
 def HeldTerminalStakeFloor (horizon : Epoch) (last : Nat) : Prop :=
   ∀ w ∈ J, ∀ k, (e.world k).time ≤ last → ∀ (root : Root) (state : BeaconState preset fork),
-    ((e.world k).state w).blockStates[root]? = some state →
+    ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
     (getCurrentEpoch state).toNat ≤ horizon.toNat + 1 →
     GENESIS_EPOCH + 1 < getCurrentEpoch state →
     3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
@@ -697,8 +697,8 @@ def HistoricalDirectSafetyEvidence {g : ForkedBeaconState preset}
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
       (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
       (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
-      (∃ r : Root, ((e.world i).state w).blockStates[r]? = some stateA) ∧
-      (∃ r : Root, ((e.world k).state w).blockStates[r]? = some stateB) ∧
+      (∃ r : Root, ((e.world i).state w).blockStates[r]? = some ⟨fork, stateA⟩) ∧
+      (∃ r : Root, ((e.world k).state w).blockStates[r]? = some ⟨fork, stateB⟩) ∧
       -- A terminal view of the first state has the store's earlier finalized checkpoint.
       va.state.finalizedCheckpoint = ((e.world i).state w).finalizedCheckpoint ∧
       -- A terminal view of the second state has the store's later justified checkpoint.
@@ -741,8 +741,8 @@ def CrossStoreJustifiedEvidence {g : ForkedBeaconState preset}
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
       (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
       (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
-      (∃ r : Root, ((e.world i).state a).blockStates[r]? = some stateA) ∧
-      (∃ r : Root, ((e.world j).state b).blockStates[r]? = some stateB) ∧
+      (∃ r : Root, ((e.world i).state a).blockStates[r]? = some ⟨fork, stateA⟩) ∧
+      (∃ r : Root, ((e.world j).state b).blockStates[r]? = some ⟨fork, stateB⟩) ∧
       -- For each store, a terminal view of a held state has that store's checkpoint.
       --
       -- The checkpoint is the current justified field of the view.
@@ -765,8 +765,8 @@ def HeldStateFinalityEvidence {g : ForkedBeaconState preset}
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
       (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
       (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
-      (∃ r : Root, ((e.world i).state a).blockStates[r]? = some stateA) ∧
-      (∃ r : Root, ((e.world j).state b).blockStates[r]? = some stateB) ∧
+      (∃ r : Root, ((e.world i).state a).blockStates[r]? = some ⟨fork, stateA⟩) ∧
+      (∃ r : Root, ((e.world j).state b).blockStates[r]? = some ⟨fork, stateB⟩) ∧
       -- A terminal view of the first state has the finalized checkpoint.
       va.state.finalizedCheckpoint = ((e.world i).state a).finalizedCheckpoint ∧
       -- The second state is the view, with the same current justified checkpoint.
@@ -810,8 +810,8 @@ def CrossStoreDirectSafetyEvidence {g : ForkedBeaconState preset}
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
       (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
       (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
-      (∃ r : Root, ((e.world i).state a).blockStates[r]? = some stateA) ∧
-      (∃ r : Root, ((e.world j).state b).blockStates[r]? = some stateB) ∧
+      (∃ r : Root, ((e.world i).state a).blockStates[r]? = some ⟨fork, stateA⟩) ∧
+      (∃ r : Root, ((e.world j).state b).blockStates[r]? = some ⟨fork, stateB⟩) ∧
       -- A terminal view of the first state has the first store's finalized checkpoint.
       va.state.finalizedCheckpoint = ((e.world i).state a).finalizedCheckpoint ∧
       -- A terminal view of the second state has the second checkpoint.

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Gossip.Payload
 public import EthLib.Consensus.Proofs.Containers.Forked
+public import EthLib.Consensus.Proofs.ForkChoice.Store
 public import EthLib.Networking.Proofs.Gossip.Validation
 
 /-!
@@ -61,7 +62,7 @@ It also needs the highest gas limit of the payload and the most transactions it 
 -/
 theorem validateExecutionPayloadEnvelope_eq
     (known : store.blocks[signed.message.beaconBlockRoot]? = some ⟨fork, block⟩)
-    (held : store.blockStates[signed.message.beaconBlockRoot]? = some state)
+    (held : store.blockStates[signed.message.beaconBlockRoot]? = some ⟨fork, state⟩)
     (finalized : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (rooted : SszType.hashTreeRoot signed.message.executionRequests = .ok requestsRoot)
     (timed : computeTimeAtSlot config state.genesisTime block.slot = .ok time)
@@ -111,7 +112,8 @@ theorem validateExecutionPayloadEnvelope_eq
           "payload's block hash is not computed correctly").andThen fun _ =>
         rejectUnless valid "invalid envelope signature") := by
   unfold validateExecutionPayloadEnvelope
-  simp only [known, Forked.get?_self, held, finalized, rooted, timed, withdrawn, bounded,
+  have heldRead := Store.blockState_ok_iff.mpr held
+  simp only [known, Forked.get?_self, held, heldRead, finalized, rooted, timed, withdrawn, bounded,
     counted, expected, signature, bind, Except.bind, pure, Except.pure, Except.mapError,
     ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
@@ -122,7 +124,7 @@ Its builder has a valid envelope for its block already, or its slot is before th
 -/
 theorem validateExecutionPayloadEnvelope_ignored
     (known : store.blocks[signed.message.beaconBlockRoot]? = some ⟨fork, block⟩)
-    (held : store.blockStates[signed.message.beaconBlockRoot]? = some state)
+    (held : store.blockStates[signed.message.beaconBlockRoot]? = some ⟨fork, state⟩)
     (finalized : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (rooted : SszType.hashTreeRoot signed.message.executionRequests = .ok requestsRoot)
     (timed : computeTimeAtSlot config state.genesisTime block.slot = .ok time)
@@ -151,7 +153,7 @@ theorem validateExecutionPayloadEnvelope_ignored
 /-- Once its inputs are computed, an envelope is valid exactly when every check passes. -/
 theorem validateExecutionPayloadEnvelope_eq_accept
     (known : store.blocks[signed.message.beaconBlockRoot]? = some ⟨fork, block⟩)
-    (held : store.blockStates[signed.message.beaconBlockRoot]? = some state)
+    (held : store.blockStates[signed.message.beaconBlockRoot]? = some ⟨fork, state⟩)
     (finalized : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (rooted : SszType.hashTreeRoot signed.message.executionRequests = .ok requestsRoot)
     (timed : computeTimeAtSlot config state.genesisTime block.slot = .ok time)
@@ -208,7 +210,22 @@ theorem validateExecutionPayloadEnvelope_of_failed
     (failed : store.blockStates[signed.message.beaconBlockRoot]? = none) :
     validateExecutionPayloadEnvelope config checks blockHashOf seen store gloas signed =
       .ok (.reject "envelope's block failed validation") := by
-  simp [validateExecutionPayloadEnvelope, fresh, known, failed, pure, Except.pure]
+  simp [validateExecutionPayloadEnvelope, fresh, known, failed, pure,
+    Except.pure]
+
+/-- EthLib's choice: an envelope whose block is held at another fork is rejected.
+
+The seen keys are checked first. -/
+theorem validateExecutionPayloadEnvelope_of_otherFork
+    (fresh : (signed.message.beaconBlockRoot, signed.message.builderIndex) ∉
+      seen.executionPayloadEnvelopes)
+    {held : ForkedBeaconBlock preset}
+    (known : store.blocks[signed.message.beaconBlockRoot]? = some held)
+    (other : held.fork ≠ fork) :
+    validateExecutionPayloadEnvelope config checks blockHashOf seen store gloas signed =
+      .ok (.reject "envelope's block is of another fork") := by
+  simp [validateExecutionPayloadEnvelope, fresh, known, Forked.get?_eq_none held other, pure,
+    Except.pure]
 
 end Envelope
 
@@ -217,7 +234,8 @@ end Envelope
 section PayloadAttestation
 
 variable {message : PayloadAttestationMessage fork} {currentTimeMs : UInt64} {current : Bool}
-  {block : ForkedBeaconBlock preset} {blockState state : BeaconState preset fork}
+  {block : ForkedBeaconBlock preset} {blockState : ForkedBeaconState preset}
+  {state : BeaconState preset fork}
   {validator : Validator} {committee : PayloadTimelinessCommittee preset fork} {valid : Bool}
 
 /-- From Gloas, a vote whose member has a valid vote at its slot already is ignored. -/

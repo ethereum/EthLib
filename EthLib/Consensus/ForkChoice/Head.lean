@@ -121,18 +121,6 @@ namespace Store
 
 variable (config : Config) (store : Store preset fork)
 
-/-- The state of a checkpoint, or an error when the store holds none. -/
-def checkpointState (checkpoint : Checkpoint) : Except ForkChoiceError (BeaconState preset fork) :=
-  match store.checkpointStates[checkpoint]? with
-  | some state => return state
-  | none => throw (.unknownCheckpointState checkpoint)
-
-/-- The state after a known block, or an error when the store holds none. -/
-def blockState (root : Root) : Except ForkChoiceError (BeaconState preset fork) :=
-  match store.blockStates[root]? with
-  | some state => return state
-  | none => throw (.unknownBlockState root)
-
 /-- The node that a latest vote supports.
 
 From Gloas the store must hold the block of the vote. -/
@@ -325,9 +313,7 @@ def getVotingSource (blockRoot : Root) : Except ForkChoiceError Checkpoint := do
     | none => throw (.unknownUnrealizedJustification blockRoot)
   -- A block of the current epoch has the current justified checkpoint of its state.
   else
-    match store.blockStates[blockRoot]? with
-    | some state => return state.currentJustifiedCheckpoint
-    | none => throw (.unknownBlockState blockRoot)
+    return (← store.blockState blockRoot).currentJustifiedCheckpoint
 
 /-- The children of a node.
 

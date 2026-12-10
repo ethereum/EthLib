@@ -8,6 +8,7 @@ public import EthLib.Consensus.Proofs.LightClient.Execution
 public import EthLib.Consensus.Proofs.LightClient.FullNode
 public import EthLib.Consensus.Proofs.BeaconApi.Responses
 public import EthLib.Consensus.Proofs.LightClient.Upgrade
+import EthLib.Consensus.Proofs.ForkChoice.Store
 import EthLib.Consensus.Proofs.BeaconApi.Encoding
 import EthLib.Consensus.Proofs.Containers.Forked
 import EthLib.Serialization.Proofs.Ssz.Typed.Bounds
@@ -338,7 +339,7 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     {store : Store preset fork} {root : Root} {block : BeaconBlock preset fork}
     {state : BeaconState preset fork} {bootstrap : LightClientBootstrap preset fork}
     (held : store.blocks[root]? = some ⟨fork, block⟩)
-    (heldState : store.blockStates[root]? = some state)
+    (heldState : store.blockStates[root]? = some ⟨fork, state⟩)
     (rooted : SszType.hashTreeRoot block = .ok root)
     (stated : SszType.hashTreeRoot state = .ok block.stateRoot)
     -- The schedule puts the forks from Capella to Heze in order.
@@ -351,7 +352,8 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     (served : bootstrapFor config store root = .ok bootstrap) :
     ∃ lightClient, initializeLightClientStore config root bootstrap = .ok lightClient := by
   unfold bootstrapFor at served
-  simp only [held, heldState, ForkedBeaconBlock.slot_mk, Forked.get?_self] at served
+  have heldState' := Store.blockState?_eq_some_iff.mpr heldState
+  simp only [held, heldState', ForkedBeaconBlock.slot_mk, Forked.get?_self] at served
   -- The node serves only a block of the fork that the schedule gives at its slot.
   have scheduled : config.forkAtEpoch (computeEpochAtSlot preset block.slot) = fork := by
     by_contra other
@@ -475,7 +477,9 @@ theorem bootstrapFor_of_missing {config : Config} {store : Store preset fork} {r
     bootstrapFor config store root = .error (noBootstrap root) := by
   unfold bootstrapFor
   split
-  · simp_all
+  · rcases missing with absent | absent
+    · simp_all
+    · simp_all [Store.blockState?_of_none]
   · rfl
 
 /-- A root whose post state is before Altair gets the error with code 404 that names it.
@@ -487,9 +491,10 @@ It needs the epoch of that state to be before the Altair fork epoch.
 It holds for a store of any fork and under any schedule. -/
 theorem bootstrapFor_of_lt_altair {config : Config} {store : Store preset fork}
     {root : Root} {state : BeaconState preset fork}
-    (heldState : store.blockStates[root]? = some state)
+    (heldState : store.blockStates[root]? = some ⟨fork, state⟩)
     (early : computeEpochAtSlot preset state.slot < config.ALTAIR_FORK_EPOCH) :
     bootstrapFor config store root = .error (noBootstrap root) := by
+  have heldState' := Store.blockState?_eq_some_iff.mpr heldState
   cases held : store.blocks[root]? with
   | none => exact bootstrapFor_of_missing (.inl held)
   | some forked =>
@@ -497,21 +502,21 @@ theorem bootstrapFor_of_lt_altair {config : Config} {store : Store preset fork}
       UInt64.not_le.mpr early
     -- A block of another fork gets the error whatever the schedule says.
     cases fetched : forked.get? fork with
-    | none => simp [bootstrapFor, held, heldState, fetched]
+    | none => simp [bootstrapFor, held, heldState', fetched]
     | some block =>
     obtain rfl := Forked.get?_eq_some_iff.mp fetched
     by_cases scheduled : config.forkAtEpoch (computeEpochAtSlot preset block.slot) = fork
     · by_cases altair : .altair ≤ fork
       · by_cases early : fork < .pq
-        · simp [bootstrapFor, held, heldState, scheduled, createLightClientBootstrap,
+        · simp [bootstrapFor, held, heldState', scheduled, createLightClientBootstrap,
             LightClientError.specifiedFork, LightClientError.beforePq, altair, early,
             Base.ensure, notStarted, bind, Except.bind, Except.mapError]
-        · simp [bootstrapFor, held, heldState, scheduled, createLightClientBootstrap,
+        · simp [bootstrapFor, held, heldState', scheduled, createLightClientBootstrap,
             LightClientError.specifiedFork, LightClientError.beforePq, altair, early, bind,
             Except.bind, Except.mapError]
-      · simp [bootstrapFor, held, heldState, scheduled, createLightClientBootstrap,
+      · simp [bootstrapFor, held, heldState', scheduled, createLightClientBootstrap,
           LightClientError.specifiedFork, altair, bind, Except.bind, Except.mapError]
-    · simp [bootstrapFor, held, heldState, scheduled]
+    · simp [bootstrapFor, held, heldState', scheduled]
 
 /-- On the mainnet and minimal presets, every encoding of a bootstrap stays below `2^32` bytes. -/
 theorem lightClientBootstrap_maxSize_lt (presets : preset = .mainnet ∨ preset = .minimal) :

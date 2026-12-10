@@ -86,8 +86,8 @@ private theorem getVotingSource_le
   have holds : store.StatesHold := (reachable.ordered sound).2
   -- A held state's justification, pulled up or not, is no later than its epoch.
   have pulledLe : ∀ {r : Root} {state pulled : BeaconState preset fork},
-      store.blockStates[r]? = some state → processJustificationAndFinalization config state =
-        .ok pulled →
+      store.blockStates[r]? = some ⟨fork, state⟩ →
+        processJustificationAndFinalization config state = .ok pulled →
       pulled.currentJustifiedCheckpoint.epoch ≤ epoch := fun stateFound pulledOk =>
     UInt64.le_trans (processJustificationAndFinalization_invariant (holds stateFound).ordered
       (holds stateFound).settled pulledOk).2.2.1
@@ -110,7 +110,7 @@ private theorem getVotingSource_le
     · exact pulledLe stateFound pulledOk
   · obtain ⟨_, atFork⟩ := reachable.block_of_fork found
     obtain ⟨state, stateFound, -⟩ := reachable.blockStatesFromParents (atFork ▸ found)
-    simp only [stateFound]
+    simp only [Store.blockState_ok_iff.mpr stateFound, pure, Except.pure]
     refine ⟨_, rfl, ?_⟩
     exact UInt64.le_trans (UInt64.le_trans (holds stateFound).settled (getPreviousEpoch_le state))
       (forward.blockState_epoch_le_current slots anchorSlot epochOk _ _ stateFound)
@@ -253,8 +253,8 @@ variable {e : Execution (honestForkChoice config checks sources anchorState anch
 /-- A store keeps the state of each checkpoint at every later event. -/
 private theorem Execution.checkpointStates_of_le (w : ValidatorIndex) {n k : ℕ} (later : n ≤ k)
     {checkpoint : Checkpoint} {state : BeaconState preset fork}
-    (found : ((e.world n).state w).checkpointStates[checkpoint]? = some state) :
-    ((e.world k).state w).checkpointStates[checkpoint]? = some state := by
+    (found : ((e.world n).state w).checkpointStates[checkpoint]? = some ⟨fork, state⟩) :
+    ((e.world k).state w).checkpointStates[checkpoint]? = some ⟨fork, state⟩ := by
   induction k, later using Nat.le_induction with
   | base => exact found
   | succ k _ ih =>
@@ -283,7 +283,7 @@ private theorem Execution.justifiedState_of_anchor {anchor : Store preset fork}
   obtain ⟨anchorRoot', hashed', states⟩ := getForkchoiceStore_checkpointStates anchored
   rw [hashed, Except.ok.injEq] at hashed'
   subst hashed'
-  have held : anchor.checkpointStates[anchor.justifiedCheckpoint]? = some anchorState := by
+  have held : anchor.checkpointStates[anchor.justifiedCheckpoint]? = some ⟨fork, anchorState⟩ := by
     rw [states, justified]
     simp
   refine ⟨anchorState, ?_⟩
@@ -587,7 +587,7 @@ private theorem finalized_read_of_held {store : Store preset fork}
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (nonzero : Serialization.Ssz.SszType.hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0))
     {root : Root} {state : BeaconState preset fork}
-    (held : store.blockStates[root]? = some state)
+    (held : store.blockStates[root]? = some ⟨fork, state⟩)
     (own : getCurrentEpoch anchorState < store.finalizedCheckpoint.epoch →
       store.finalizedCheckpoint = state.finalizedCheckpoint ∨
         ∃ pulled, processJustificationAndFinalization config state = .ok pulled ∧
@@ -628,7 +628,7 @@ private theorem Execution.heldFinalized_read {anchor : Store preset fork}
     (reachable : ∀ i, Store.Reachable config anchorState anchorBlock ((e.world i).state w)) (n : ℕ)
     (unknown : ∀ k ≤ n, ((e.world k).state w).blocks[anchorBlock.parentRoot]? = none)
     {root : Root} {state : BeaconState preset fork}
-    (held : ((e.world n).state w).blockStates[root]? = some state) :
+    (held : ((e.world n).state w).blockStates[root]? = some ⟨fork, state⟩) :
     ∃ i ≤ n, ((e.world i).state w).getCheckpointBlock root
         ((e.world i).state w).finalizedCheckpoint.epoch =
           .ok ((e.world i).state w).finalizedCheckpoint.root ∧
@@ -645,7 +645,7 @@ private theorem Execution.heldFinalized_read {anchor : Store preset fork}
     rw [start, finalized]
     exact UInt64.lt_irrefl _
   | succ n ih =>
-    by_cases old : ((e.world n).state w).blockStates[root]? = some state
+    by_cases old : ((e.world n).state w).blockStates[root]? = some ⟨fork, state⟩
     · obtain ⟨i, le, rest⟩ := ih (fun k le => unknown k (Nat.le_succ_of_le le)) old
       exact ⟨i, Nat.le_succ_of_le le, rest⟩
     refine ⟨n + 1, Nat.le_refl _, ?_, ((reachable (n + 1)).ordered_finalized sound).2 held⟩

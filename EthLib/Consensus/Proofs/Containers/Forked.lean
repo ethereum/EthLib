@@ -117,6 +117,30 @@ theorem bidBlockHash_mk_of_lt (before : fork < .glamsterdam) :
 
 end ForkedBeaconBlock
 
+namespace ForkedBeaconState
+
+variable {preset : Preset} {fork : Fork}
+
+/-- A state reads back at its own fork. -/
+@[simp]
+theorem get?_self (state : BeaconState preset fork) :
+    (⟨fork, state⟩ : ForkedBeaconState preset).get? fork = some state := by
+  simp [get?, toForked]
+
+/-- A state reads as none at any other fork. -/
+@[simp]
+theorem get?_eq_none (forked : ForkedBeaconState preset) (other : forked.fork ≠ fork) :
+    forked.get? fork = none := by
+  exact Forked.get?_eq_none forked.toForked other
+
+/-- A state reads as a given state exactly when it is that state paired with the fork. -/
+theorem get?_eq_some_iff {forked : ForkedBeaconState preset} {state : BeaconState preset fork} :
+    forked.get? fork = some state ↔ forked = ⟨fork, state⟩ := by
+  obtain ⟨other, value⟩ := forked
+  simp only [get?, toForked, Forked.get?_eq_some_iff, Forked.mk.injEq, mk.injEq]
+
+end ForkedBeaconState
+
 namespace ForkedExecutionPayloadEnvelope
 
 variable {preset : Preset} {fork : Fork} (envelope : ExecutionPayloadEnvelope preset fork)

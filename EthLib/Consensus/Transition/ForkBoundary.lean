@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Containers.Forked
 public import EthLib.Consensus.Transition.StateTransition
 public import EthLib.Consensus.Transition.Upgrade
 public import EthLib.Consensus.Transition.UpgradePq
@@ -25,13 +26,6 @@ namespace EthLib.Consensus
 open Base
 
 variable {preset : Preset}
-
-/-- A beacon state together with its fork. -/
-structure ForkedBeaconState (preset : Preset) where
-  /-- The fork of the state. -/
-  fork : Fork
-  /-- The state. -/
-  state : BeaconState preset fork
 
 /-- The state upgraded to the next consensus fork, which is always a later fork.
 

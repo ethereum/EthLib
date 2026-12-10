@@ -55,7 +55,7 @@ theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset fork
     (atBegin : (e.world n).time = begin.toNat) (within : (e.world n).time ≤ time)
     {root : Root} {block : ForkedBeaconBlock preset} {rootState : BeaconState preset fork}
     (known : ((e.world n).state u).blocks[root]? = some block)
-    (stored : ((e.world n).state u).blockStates[root]? = some rootState)
+    (stored : ((e.world n).state u).blockStates[root]? = some ⟨fork, rootState⟩)
     (recent : (computeEpochAtSlot preset slot).toNat ≤
       rootState.currentJustifiedCheckpoint.epoch.toNat + 2)
     (vote : ∃ v ∈ J, ∃ i, (e.world i).time ≤ (e.world n).time ∧ ∃ m ∈ (e.world i).sent, ∃ data,

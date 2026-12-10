@@ -136,7 +136,7 @@ Both come from the justified state. -/
 theorem isParentStrong_ok_iff {root : Root} {strong : Bool} :
     store.isParentStrong config root = .ok strong ↔
       ∃ justified threshold block votes,
-        store.checkpointStates[store.justifiedCheckpoint]? = some justified ∧
+        store.checkpointStates[store.justifiedCheckpoint]? = some ⟨fork, justified⟩ ∧
         calculateCommitteeFraction justified config.REORG_PARENT_WEIGHT_THRESHOLD =
           .ok threshold ∧
         store.blocks[root]? = some block ∧
@@ -324,9 +324,9 @@ private theorem forIn_committees_ok_iff {state justified : BeaconState preset fo
 theorem isHeadWeak_ok_iff {root : Root} {weak : Bool} :
     store.isHeadWeak config root = .ok weak ↔
       ∃ justified threshold state block votes committees,
-        store.checkpointStates[store.justifiedCheckpoint]? = some justified ∧
+        store.checkpointStates[store.justifiedCheckpoint]? = some ⟨fork, justified⟩ ∧
         calculateCommitteeFraction justified config.REORG_HEAD_WEIGHT_THRESHOLD = .ok threshold ∧
-        store.blockStates[root]? = some state ∧
+        store.blockStates[root]? = some ⟨fork, state⟩ ∧
         store.blocks[root]? = some block ∧
         -- Its votes and the balances of its equivocators come from the justified state.
         store.getAttestationScore ⟨root, .pending⟩ justified = .ok votes ∧

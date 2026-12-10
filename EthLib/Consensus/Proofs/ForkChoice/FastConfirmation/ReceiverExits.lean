@@ -169,7 +169,7 @@ private theorem Execution.headRun_of_sourceOnParentChain {anchor : Store preset 
     (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
     {head : ForkChoiceNode}
     (descends : ((e.world k).state w).isAncestor head ⟨parentRoot, .pending⟩ = .ok true) :
-    ∃ headState, ((e.world k).state w).blockStates[head.root]? = some headState ∧
+    ∃ headState, ((e.world k).state w).blockStates[head.root]? = some ⟨fork, headState⟩ ∧
       RunKept source headState ∧ getCurrentEpoch source = checkpoint.epoch := by
   have reached (a : ValidatorIndex) (honest : a ∈ J) (i : ℕ) :=
     e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) i a honest

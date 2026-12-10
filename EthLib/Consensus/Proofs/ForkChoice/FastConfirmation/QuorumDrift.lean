@@ -206,7 +206,7 @@ private theorem held_beforeFork {horizon : Epoch}
         (∀ next ∈ config.nextFork fork,
       slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)) ∧
     ∀ (root : Root) (state : BeaconState preset fork),
-      store.blockStates[root]? = some state →
+      store.blockStates[root]? = some ⟨fork, state⟩ →
         (∀ next ∈ config.nextFork fork,
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) := by
   obtain ⟨current, currentOk, -, statesLe⟩ :=
@@ -261,10 +261,10 @@ private theorem RunsTo.ofReach {first second : BeaconState preset fork}
 private theorem run_of_held (forward : Store.ForwardReachableWith config checks anchorState
       anchorBlock store)
     (before : ∀ (root : Root) (state : BeaconState preset fork),
-      store.blockStates[root]? = some state → (∀ next ∈ config.nextFork fork,
+      store.blockStates[root]? = some ⟨fork, state⟩ → (∀ next ∈ config.nextFork fork,
         state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat))
     {root : Root} {state : BeaconState preset fork}
-    (stored : store.blockStates[root]? = some state) :
+    (stored : store.blockStates[root]? = some ⟨fork, state⟩) :
     Nonempty (Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩) :=
   forward.reachable.nonempty_run_of_blockState forward.blockStatesFromParents
     (fun next member root state stored => before root state stored next member) stored
@@ -295,9 +295,9 @@ private theorem lookahead_runsTo (anchorSlot : anchorBlock.slot = anchorState.sl
     (forward : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     {checkpoint : Checkpoint} {start : Slot} {base : BeaconState preset fork}
     (startOk : computeStartSlotAtEpoch preset checkpoint.epoch = .ok start)
-    (baseFound : store.blockStates[checkpoint.root]? = some base)
+    (baseFound : store.blockStates[checkpoint.root]? = some ⟨fork, base⟩)
     {root : Root} {rootState state : BeaconState preset fork}
-    (stored : store.blockStates[root]? = some rootState)
+    (stored : store.blockStates[root]? = some ⟨fork, rootState⟩)
     (read : store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root)
     (reach : state = rootState ∨ ∃ slot, processSlots config checks rootState slot = .ok state)
     (later : start ≤ state.slot) :
@@ -315,7 +315,7 @@ private theorem lookahead_runsTo (anchorSlot : anchorBlock.slot = anchorState.sl
     have before := UInt64.not_le.mp far
     obtain rfl : root = checkpoint.root :=
       eq_of_getCheckpointBlock read startOk rootFound (UInt64.le_of_lt before)
-    obtain rfl : base = rootState := Option.some.inj (baseFound.symm.trans stored)
+    obtain rfl : base = rootState := by simpa using baseFound.symm.trans stored
     have baseBelow : base.slot < start :=
       (forward.reachable.blockState_slot_eq anchorSlot rootFound stored) ▸ before
     rcases reach with rfl | ⟨slot, processed⟩
@@ -404,7 +404,7 @@ private theorem call_lookahead_run
     {head : Root} {pulled anc : BeaconState preset fork} {target : Checkpoint}
     (pulledOk : ((e.world n).state u).getPulledUpHeadState config head = .ok pulled)
     (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target)
-    (held : ((e.world n).state u).blockStates[target.root]? = some anc) :
+    (held : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩) :
     getCurrentEpoch pulled = target.epoch ∧
       (∀ slot : Slot, slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ target.epoch.toNat →
         (∀ next ∈ config.nextFork fork,
@@ -482,7 +482,7 @@ private theorem call_runs
     {head : Root} {pulled anc : BeaconState preset fork} {target : Checkpoint}
     (pulledOk : ((e.world n).state u).getPulledUpHeadState config head = .ok pulled)
     (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target)
-    (held : ((e.world n).state u).blockStates[target.root]? = some anc) :
+    (held : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩) :
     getCurrentEpoch pulled = target.epoch ∧
       (∀ slot : Slot, slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ target.epoch.toNat →
         (∀ next ∈ config.nextFork fork,
@@ -541,11 +541,11 @@ private theorem runs_of_call
     -- The call is the pulled-up head state and the current target of an honest store.
     (pulledOk : ((e.world n).state u).getPulledUpHeadState config head = .ok pulled)
     (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target)
-    (held : ((e.world n).state u).blockStates[target.root]? = some anc)
+    (held : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩)
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (receiveTime : (e.world k).time ≤ limit)
     -- The receiver state is on the chain of a block of another honest store.
     {root : Root} {rootState state : BeaconState preset fork}
-    (stored : ((e.world k).state w).blockStates[root]? = some rootState)
+    (stored : ((e.world k).state w).blockStates[root]? = some ⟨fork, rootState⟩)
     -- The checkpoint block of that chain for the target's epoch is the target.
     (read : ((e.world k).state w).getCheckpointBlock root target.epoch = .ok target.root)
     (reach : state = rootState ∨ ∃ slot, processSlots config .bls rootState slot = .ok state)
@@ -643,9 +643,9 @@ theorem setting_runs_of_call
     {head : Root} {pulled anc fin : BeaconState preset fork} {target : Checkpoint}
     (pulledOk : ((e.world n).state u).getPulledUpHeadState config head = .ok pulled)
     (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target)
-    (held : ((e.world n).state u).blockStates[target.root]? = some anc)
+    (held : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩)
     (finHeld : getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
-      ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some fin)
+      ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩)
     (finAnchor : anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState)
     (ancRead : getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
       ((e.world n).state u).getCheckpointBlock target.root anc.finalizedCheckpoint.epoch =
@@ -655,7 +655,7 @@ theorem setting_runs_of_call
       ((e.world n).state u).blocks[r]? = some left →
       ((e.world k).state w).blocks[r]? = some right → left = right)
     {root : Root} {rootState counted : BeaconState preset fork}
-    (stored : ((e.world k).state w).blockStates[root]? = some rootState)
+    (stored : ((e.world k).state w).blockStates[root]? = some ⟨fork, rootState⟩)
     (reach : counted = rootState ∨ ∃ slot, processSlots config .bls rootState slot = .ok counted)
     (finRead : getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
       ((e.world k).state w).getCheckpointBlock root anc.finalizedCheckpoint.epoch =

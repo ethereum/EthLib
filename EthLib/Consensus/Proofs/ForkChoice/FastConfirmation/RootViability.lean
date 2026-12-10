@@ -61,7 +61,7 @@ def CallRolloverRead (u : ValidatorIndex) (n : ℕ) (head : Root) (last : ℕ) :
 It restricts the runs in scope: the rule does not check it. -/
 def AcceptedRealizedRecent (store : Store preset fork) (roots : List Root) : Prop :=
   ∀ root ∈ roots, ∃ (block : ForkedBeaconBlock preset) (state : BeaconState preset fork),
-    store.blocks[root]? = some block ∧ store.blockStates[root]? = some state ∧
+    store.blocks[root]? = some block ∧ store.blockStates[root]? = some ⟨fork, state⟩ ∧
     (computeEpochAtSlot preset block.slot).toNat ≤
       state.currentJustifiedCheckpoint.epoch.toNat + 1
 
@@ -73,7 +73,7 @@ def AcceptedRealizedHead (store : Store preset fork) (config : Config) (head : R
   ∀ root ∈ roots, ∀ epoch (block : ForkedBeaconBlock preset),
     store.getCurrentStoreEpoch config = .ok epoch → store.blocks[root]? = some block →
     computeEpochAtSlot preset block.slot < epoch →
-    ∃ headState : BeaconState preset fork, store.blockStates[head]? = some headState ∧
+    ∃ headState : BeaconState preset fork, store.blockStates[head]? = some ⟨fork, headState⟩ ∧
       store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true ∧
       computeEpochAtSlot preset block.slot ≤ headState.currentJustifiedCheckpoint.epoch
 
@@ -119,7 +119,7 @@ def TargetIncluded (limit : ℕ) : Prop :=
       -- The seed reads the target.
       (∃ (seed : Root) (seedBlock : ForkedBeaconBlock preset) (seedState : BeaconState preset fork),
         ((e.world k).state w).blocks[seed]? = some seedBlock ∧
-        ((e.world k).state w).blockStates[seed]? = some seedState ∧
+        ((e.world k).state w).blockStates[seed]? = some ⟨fork, seedState⟩ ∧
         ((e.world k).state w).isAncestor ⟨seed, .pending⟩ ⟨root, .pending⟩ = .ok true ∧
         target.epoch ≤ computeEpochAtSlot preset seedBlock.slot ∧
         (computeEpochAtSlot preset seedBlock.slot).toNat < target.epoch.toNat + 2 ∧
@@ -1058,7 +1058,7 @@ private theorem late_previous_receiver_source {anchor : Store preset fork} {Δ t
     (anchorGenesis : secondsToMilliseconds anchorState.genesisTime = genesisTimeMs)
     (heldReads : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time →
       (e.world j).time ≤ time → ∀ (r : Root) (st : BeaconState preset fork),
-      ((e.world j).state b).blockStates[r]? = some st →
+      ((e.world j).state b).blockStates[r]? = some ⟨fork, st⟩ →
       getCurrentEpoch anchorState < st.currentJustifiedCheckpoint.epoch →
       ((e.world i).state a).finalizedCheckpoint.epoch ≤ st.currentJustifiedCheckpoint.epoch →
       ((e.world j).state b).getCheckpointBlock st.currentJustifiedCheckpoint.root
@@ -1571,7 +1571,7 @@ private theorem late_current_receiver_source {anchor : Store preset fork} {Δ ti
       (Store.isAncestor_trans rootFound originHeldK seedAbove rootAboveOriginK)
   -- The voters are active at the target epoch in each state above the seed.
   have active : ∀ (P : Root) (Ps : BeaconState preset fork),
-      ((e.world k).state w).blockStates[P]? = some Ps →
+      ((e.world k).state w).blockStates[P]? = some ⟨fork, Ps⟩ →
       ((e.world k).state w).isAncestor ⟨P, .pending⟩ ⟨seed, .pending⟩ = .ok true →
       ∀ v ∈ voters, v ∈ getActiveValidatorIndices Ps target.epoch := by
     intro P Ps stored above v member
@@ -1586,7 +1586,7 @@ private theorem late_current_receiver_source {anchor : Store preset fork} {Δ ti
     exact act
   -- A counted state above the seed weighs the voters at two thirds, unslashed.
   have quorum : ∀ (P : Root) (Ps W : BeaconState preset fork) (totalW : Gwei),
-      ((e.world k).state w).blockStates[P]? = some Ps →
+      ((e.world k).state w).blockStates[P]? = some ⟨fork, Ps⟩ →
       ((e.world k).state w).isAncestor ⟨P, .pending⟩ ⟨seed, .pending⟩ = .ok true →
       CountedState ((e.world k).state w) config W →
       (W = Ps ∨ ∃ slot, processSlots config checks Ps slot = .ok W) →
@@ -1666,7 +1666,7 @@ private theorem receiver_source_above_root {anchor : Store preset fork} {Δ time
     (included : TargetIncluded (e := e) time)
     (heldReads : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time →
       (e.world j).time ≤ time → ∀ (r : Root) (st : BeaconState preset fork),
-      ((e.world j).state b).blockStates[r]? = some st →
+      ((e.world j).state b).blockStates[r]? = some ⟨fork, st⟩ →
       getCurrentEpoch anchorState < st.currentJustifiedCheckpoint.epoch →
       ((e.world i).state a).finalizedCheckpoint.epoch ≤ st.currentJustifiedCheckpoint.epoch →
       ((e.world j).state b).getCheckpointBlock st.currentJustifiedCheckpoint.root
@@ -1765,7 +1765,7 @@ private theorem finalized_read_above_root {anchor : Store preset fork} {Δ time 
     (signed : JustifiedHonestlySigned (e := e) anchorEpoch 0 time)
     (heldReads : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time →
       (e.world j).time ≤ time → ∀ (r : Root) (st : BeaconState preset fork),
-      ((e.world j).state b).blockStates[r]? = some st →
+      ((e.world j).state b).blockStates[r]? = some ⟨fork, st⟩ →
       getCurrentEpoch anchorState < st.currentJustifiedCheckpoint.epoch →
       ((e.world i).state a).finalizedCheckpoint.epoch ≤ st.currentJustifiedCheckpoint.epoch →
       ((e.world j).state b).getCheckpointBlock st.currentJustifiedCheckpoint.root
@@ -1911,7 +1911,7 @@ private theorem root_mem_filtered_of_reads {anchor : Store preset fork} {Δ time
     (included : TargetIncluded (e := e) time)
     (heldReads : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time →
       (e.world j).time ≤ time → ∀ (r : Root) (st : BeaconState preset fork),
-      ((e.world j).state b).blockStates[r]? = some st →
+      ((e.world j).state b).blockStates[r]? = some ⟨fork, st⟩ →
       getCurrentEpoch anchorState < st.currentJustifiedCheckpoint.epoch →
       ((e.world i).state a).finalizedCheckpoint.epoch ≤ st.currentJustifiedCheckpoint.epoch →
       ((e.world j).state b).getCheckpointBlock st.currentJustifiedCheckpoint.root

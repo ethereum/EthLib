@@ -114,9 +114,9 @@ def PinGuarded (last : ℕ) : Prop :=
     ((e.world n).state u).getHead config = .ok node →
     ((e.world n).state u).getPulledUpHeadState config node.root = .ok pulled →
     ((e.world n).state u).getCurrentTarget config node.root = .ok target →
-    ((e.world n).state u).blockStates[target.root]? = some anc →
+    ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ →
     (getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
-      ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some fin) →
+      ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩) →
     (anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState) →
     (getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat ≤
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat →

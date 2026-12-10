@@ -1214,16 +1214,16 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time :
     (pre : Run config checks g ⟨fork, anchorState⟩) (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (early : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ next ∈ config.nextFork fork, ∀ (root : Root) (state : BeaconState preset fork),
-      ((e.world k).state w).blockStates[root]? = some state →
+      ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (enough : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ (root : Root) (state : BeaconState preset fork),
-      ((e.world k).state w).blockStates[root]? = some state →
+      ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
       ∀ tail : Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩,
       DirectSafety.EnoughStake (pre.append tail) horizon.toNat)
     (heldEnough : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ (root : Root) (state : BeaconState preset fork),
-      ((e.world k).state w).blockStates[root]? = some state →
+      ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
       (getCurrentEpoch state).toNat ≤ horizon.toNat + 1 →
       GENESIS_EPOCH + 1 < getCurrentEpoch state →
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
@@ -1286,8 +1286,8 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time :
         (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
         (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
         (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
-        (∃ rootA : Root, ((e.world i).state w).blockStates[rootA]? = some stateA) ∧
-        (∃ rootB : Root, ((e.world k).state w).blockStates[rootB]? = some stateB) ∧
+        (∃ rootA : Root, ((e.world i).state w).blockStates[rootA]? = some ⟨fork, stateA⟩) ∧
+        (∃ rootB : Root, ((e.world k).state w).blockStates[rootB]? = some ⟨fork, stateB⟩) ∧
         va.state.finalizedCheckpoint = ((e.world i).state w).finalizedCheckpoint ∧
         vb.state.currentJustifiedCheckpoint = ((e.world k).state w).justifiedCheckpoint ∧
         -- 3 times the accountable stake plus twice the drift covers the unslashed reference stake.
@@ -1330,16 +1330,16 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time
     (pre : Run config checks g ⟨fork, anchorState⟩) (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (early : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ next ∈ config.nextFork fork, ∀ (root : Root) (state : BeaconState preset fork),
-      ((e.world k).state w).blockStates[root]? = some state →
+      ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (enough : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ (root : Root) (state : BeaconState preset fork),
-      ((e.world k).state w).blockStates[root]? = some state →
+      ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
       ∀ tail : Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩,
       DirectSafety.EnoughStake (pre.append tail) horizon.toNat)
     (heldEnough : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ (root : Root) (state : BeaconState preset fork),
-      ((e.world k).state w).blockStates[root]? = some state →
+      ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
       (getCurrentEpoch state).toNat ≤ horizon.toNat + 1 →
       GENESIS_EPOCH + 1 < getCurrentEpoch state →
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
@@ -1410,8 +1410,8 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time
         (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
         (va : DirectSafety.TerminalView config ⟨fork, stateA⟩)
         (vb : DirectSafety.TerminalView config ⟨fork, stateB⟩),
-        (∃ rootA : Root, ((e.world i).state w).blockStates[rootA]? = some stateA) ∧
-        (∃ rootB : Root, ((e.world k).state w).blockStates[rootB]? = some stateB) ∧
+        (∃ rootA : Root, ((e.world i).state w).blockStates[rootA]? = some ⟨fork, stateA⟩) ∧
+        (∃ rootB : Root, ((e.world k).state w).blockStates[rootB]? = some ⟨fork, stateB⟩) ∧
         va.state.finalizedCheckpoint = ((e.world i).state w).finalizedCheckpoint ∧
         vb.state.currentJustifiedCheckpoint = ((e.world k).state w).justifiedCheckpoint ∧
         -- 3 times the accountable stake plus twice the drift covers the unslashed reference stake.

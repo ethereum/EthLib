@@ -224,13 +224,13 @@ private theorem committeesKept_of_parentState {caller receiver : Store preset fo
     {parentState callerState receiverState : BeaconState preset fork}
     (callerParent : caller.blocks[parentRoot]? = some parent)
     (receiverParent : receiver.blocks[parentRoot]? = some parent)
-    (callerParentState : caller.blockStates[parentRoot]? = some parentState)
-    (receiverParentState : receiver.blockStates[parentRoot]? = some parentState)
+    (callerParentState : caller.blockStates[parentRoot]? = some ⟨fork, parentState⟩)
+    (receiverParentState : receiver.blockStates[parentRoot]? = some ⟨fork, parentState⟩)
     (callerDescends : caller.isAncestor ⟨callerHead, .pending⟩ ⟨parentRoot, .pending⟩ = .ok true)
     (receiverDescends :
       receiver.isAncestor ⟨receiverHead, .pending⟩ ⟨parentRoot, .pending⟩ = .ok true)
-    (callerFound : caller.blockStates[callerHead]? = some callerState)
-    (receiverFound : receiver.blockStates[receiverHead]? = some receiverState)
+    (callerFound : caller.blockStates[callerHead]? = some ⟨fork, callerState⟩)
+    (receiverFound : receiver.blockStates[receiverHead]? = some ⟨fork, receiverState⟩)
     {epoch : Epoch}
     (near : epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 1)
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)

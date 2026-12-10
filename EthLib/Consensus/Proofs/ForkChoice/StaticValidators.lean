@@ -52,11 +52,11 @@ structure StaticPair (J : Set ValidatorIndex) (ref state : BeaconState preset fo
 
 /-- Every state that a store holds, for a block or a checkpoint, agrees with the reference.
 
-So the assumption relates the reference state and each state that a store holds. -/
+So the assumption relates the reference state and each state that a store holds at its fork. -/
 def StaticStore (J : Set ValidatorIndex) (ref : BeaconState preset fork)
     (store : Store preset fork) : Prop :=
-  (∀ (root : Root) state, store.blockStates[root]? = some state → StaticPair J ref state) ∧
-    ∀ (checkpoint : Checkpoint) state, store.checkpointStates[checkpoint]? = some state →
+  (∀ (root : Root) state, store.blockStates[root]? = some ⟨fork, state⟩ → StaticPair J ref state) ∧
+    ∀ (checkpoint : Checkpoint) state, store.checkpointStates[checkpoint]? = some ⟨fork, state⟩ →
       StaticPair J ref state
 
 variable {J : Set ValidatorIndex} {ref state : BeaconState preset fork}

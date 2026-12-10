@@ -42,7 +42,7 @@ theorem processBlock_of_onBlock {after : Store preset fork}
     -- So the block must be new for the handler to run the block step on it.
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
-    ∃ pre advanced computed, store.blockStates[signed.message.parentRoot]? = some pre ∧
+    ∃ pre advanced computed, store.blockStates[signed.message.parentRoot]? = some ⟨fork, pre⟩ ∧
       processSlots config checks pre signed.message.slot = .ok advanced ∧
       advanced.slot = signed.message.slot ∧
       processBlock config checks sources.engine advanced signed.message = .ok computed := by
@@ -102,7 +102,7 @@ theorem parentState_of_onBlock {after : Store preset fork}
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
-    ∃ parentState, store.blockStates[signed.message.parentRoot]? = some parentState := by
+    ∃ parentState, store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩ := by
   obtain ⟨pre, -, -, stored, -⟩ := processBlock_of_onBlock root new added
   exact ⟨pre, stored⟩
 
@@ -118,12 +118,13 @@ theorem expectedProposer_of_onBlock {after : Store preset fork}
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after)
     {parentState : BeaconState preset fork}
-    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState) :
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩) :
     expectedProposer config checks parentState signed.message.slot =
       .ok signed.message.proposerIndex := by
   obtain ⟨pre, advanced, _, stored, slots, -, computed⟩ := processBlock_of_onBlock root new added
   -- The topic and the handler read the same state of the parent.
-  obtain rfl : pre = parentState := Option.some.inj (stored.symm.trans parentKnown)
+  obtain rfl : pre = parentState :=
+    eq_of_heq (ForkedBeaconState.mk.inj (Option.some.inj (stored.symm.trans parentKnown))).2
   by_cases gloas : .glamsterdam ≤ fork
   · obtain ⟨_, _, _, _, _, parentOk, headedOk, -⟩ := processBlock_steps gloas computed
     -- The header step checks the same proposer, on the parent state advanced to that slot.
@@ -204,7 +205,7 @@ theorem payloadTimestamp_of_onBlock (capella : .shapella ≤ fork) (before : for
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after)
     {keptRoot : Root} {kept : BeaconState preset fork}
-    (keptFound : store.blockStates[keptRoot]? = some kept) :
+    (keptFound : store.blockStates[keptRoot]? = some ⟨fork, kept⟩) :
     computeTimeAtSlot config kept.genesisTime signed.message.slot =
       .ok (signed.message.body.executionPayload
         ⟨Nat.le_trans (by decide) capella, before⟩).timestamp := by
@@ -231,14 +232,15 @@ theorem bidParentHash_of_onBlock (gloas : .glamsterdam ≤ fork) {after : Store 
     (added : store.onBlock config checks sources signed = .ok after)
     {parent : ForkedBeaconBlock preset} {parentState advanced : BeaconState preset fork}
     (parentKnown : store.blocks[signed.message.parentRoot]? = some parent)
-    (stateKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    (stateKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
     (advancedOk : processSlots config checks parentState signed.message.slot = .ok advanced)
     (empty : Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent ≠ .full) :
     (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
       advanced.latestBlockHash gloas := by
   obtain ⟨pre, advanced', _, stored, slots, -, computed⟩ := processBlock_of_onBlock root new added
   -- The handler reads the same parent state, and the slots advance it to the same state.
-  have samePre : parentState = pre := Option.some.inj (stateKnown.symm.trans stored)
+  have samePre : parentState = pre :=
+    eq_of_heq (ForkedBeaconState.mk.inj (Option.some.inj (stateKnown.symm.trans stored))).2
   subst samePre
   have sameAdvanced : advanced = advanced' := Except.ok.inj (advancedOk.symm.trans slots)
   subst sameAdvanced
@@ -286,7 +288,7 @@ theorem bidParentHash_of_onBlock (gloas : .glamsterdam ≤ fork) {after : Store 
 /-- The head state is a state that the store keeps. -/
 theorem Store.exists_blockStates_of_headState {state : BeaconState preset fork}
     (head : store.headState config = .ok state) :
-    ∃ headRoot : Root, store.blockStates[headRoot]? = some state := by
+    ∃ headRoot : Root, store.blockStates[headRoot]? = some ⟨fork, state⟩ := by
   unfold Store.headState at head
   obtain ⟨_, -, found⟩ := bind_ok_iff.mp head
   exact ⟨_, Store.blockState_ok_iff.mp found⟩
@@ -302,7 +304,8 @@ theorem payloadOutcome_reject_of_onBlock (before : fork < .glamsterdam)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after)
     {keptRoot : Root} {kept : BeaconState preset fork}
-    (keptFound : store.blockStates[keptRoot]? = some kept) {status : PayloadValidationStatus}
+    (keptFound : store.blockStates[keptRoot]? = some ⟨fork, kept⟩)
+    {status : PayloadValidationStatus}
     {reason : String}
     (rejected : payloadOutcome config kept before signed.message status = .ok (.reject reason)) :
     .bellatrix ≤ fork ∧ fork < .shapella ∧ reason = "incorrect execution payload timestamp" := by
@@ -347,7 +350,8 @@ theorem validateBeaconBlock_reject_of_onBlock_of_lt_gloas (before : fork < .glam
   have proposerOf := expectedProposer_of_onBlock root new added parentKnown
   have blobs := blobCountWithinLimit_of_onBlock before root new added
   unfold validateBeaconBlock at rejected
-  simp only [gloas, dite_false, start, parentKnown, checkpoint, proposerOf, blobs, bind,
+  have parentRead := Store.blockState_ok_iff.mpr parentKnown
+  simp only [gloas, dite_false, start, parentKnown, parentRead, checkpoint, proposerOf, blobs, bind,
     Except.bind, Except.mapError, pure, Except.pure, ignoreUnless_andThenM,
     rejectUnless_andThenM] at rejected
   -- An unknown parent makes the block ignored.
@@ -429,7 +433,9 @@ theorem validateGloasBeaconBlock_reject_of_onBlock (gloas : .glamsterdam ≤ for
     all_goals simp at rejected
   have parentSlot := parentSlot_of_onBlock linked root new added parentFound
   have bidHash := bidParentHash_of_onBlock gloas bids root new added parentFound parentKnown slots
-  simp only [start, parentKnown, parentFound, checkpoint, slots, proposerOk, blobs, bidParent,
+  have parentRead := Store.blockState_ok_iff.mpr parentKnown
+  simp only [start, parentKnown, parentRead,
+    parentFound, checkpoint, slots, proposerOk, blobs, bidParent,
     parentSlot, decide_true, beq_self_eq_true, ite_true,
     rejectUnless, bind, Except.bind, Except.mapError, pure, Except.pure, ignoreUnless_andThenM,
     ValidationResult.accept_andThenM] at rejected

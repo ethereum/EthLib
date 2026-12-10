@@ -84,8 +84,8 @@ private theorem relation_of_checkpoint_lookahead {config : Config} {checks : Sig
     (found : store.blocks[root]? = some block)
     (startOk : computeStartSlotAtEpoch preset checkpoint.epoch = .ok start)
     (bound : start ≤ max block.slot target)
-    (baseFound : store.blockStates[checkpoint.root]? = some base)
-    (sourceFound : store.blockStates[root]? = some source)
+    (baseFound : store.blockStates[checkpoint.root]? = some ⟨fork, base⟩)
+    (sourceFound : store.blockStates[root]? = some ⟨fork, source⟩)
     (advanced : lookaheadState config checks source target = .ok after) :
     ∃ boundary, lookaheadState config checks base start = .ok boundary ∧ R boundary after := by
   by_cases atBlock : start ≤ block.slot
@@ -102,7 +102,8 @@ private theorem relation_of_checkpoint_lookahead {config : Config} {checks : Sig
       Store.getAncestor_of_le (node := ⟨root, .pending⟩) found (UInt64.le_of_lt below),
       bind, Except.bind,
       pure, Except.pure] using walk
-  rw [rootEq, baseFound, Option.some.injEq] at sourceFound
+  rw [rootEq, baseFound] at sourceFound
+  simp only [Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and] at sourceFound
   subst source
   have targetBound : start ≤ target := by
     have := UInt64.le_iff_toNat_le.mp bound
@@ -135,8 +136,8 @@ private theorem pendingTailRun_checkpointPrefix {config : Config} {checks : Sign
     (found : store.blocks[root]? = some block)
     (startOk : computeStartSlotAtEpoch preset checkpoint.epoch = .ok start)
     (atOrAfter : start ≤ max block.slot slot)
-    (baseFound : store.blockStates[checkpoint.root]? = some base)
-    (sourceFound : store.blockStates[root]? = some source)
+    (baseFound : store.blockStates[checkpoint.root]? = some ⟨fork, base⟩)
+    (sourceFound : store.blockStates[root]? = some ⟨fork, source⟩)
     (advanced : lookaheadState config checks source slot = .ok after)
     (finite : epoch < FAR_FUTURE_EPOCH) :
     ∃ boundary, lookaheadState config checks base start = .ok boundary ∧
@@ -169,13 +170,13 @@ private theorem registry_of_checkpointPrefix {config : Config} {checks : Signatu
     (found : store.blocks[root]? = some block)
     (startOk : computeStartSlotAtEpoch preset checkpoint.epoch = .ok start)
     (bound : start ≤ max block.slot target)
-    (baseFound : store.blockStates[root]? = some base)
+    (baseFound : store.blockStates[root]? = some ⟨fork, base⟩)
     (advanced : lookaheadState config checks base target = .ok cached)
     (sourceRun : lookaheadState config checks source sourceTarget = .ok advancedSource)
     (sourceWalk : store.getCheckpointBlock sourceRoot checkpoint.epoch = .ok checkpoint.root)
     (sourceBlockFound : store.blocks[sourceRoot]? = some sourceBlock)
     (sourceBound : start ≤ max sourceBlock.slot sourceTarget)
-    (sourceFound : store.blockStates[sourceRoot]? = some source)
+    (sourceFound : store.blockStates[sourceRoot]? = some ⟨fork, source⟩)
     (finalized : advancedSource.finalizedCheckpoint.epoch ≤ checkpoint.epoch)
     (finite : checkpoint.epoch < FAR_FUTURE_EPOCH) :
     ∀ epoch position, isActiveAt advancedSource epoch position = true →
@@ -1532,13 +1533,13 @@ private theorem registry_of_honest_block {store : Store preset fork}
         .ok store.finalizedCheckpoint.root)
     (found : store.blocks[root]? = some block)
     (bound : start ≤ max block.slot target)
-    (baseFound : store.blockStates[root]? = some base)
+    (baseFound : store.blockStates[root]? = some ⟨fork, base⟩)
     (advanced : lookaheadState config checks base target = .ok cached)
     (sourceWalk : store.getCheckpointBlock sourceRoot
       store.finalizedCheckpoint.epoch =
         .ok store.finalizedCheckpoint.root)
     (sourceBlockFound : store.blocks[sourceRoot]? = some sourceBlock)
-    (sourceFound : store.blockStates[sourceRoot]? = some source)
+    (sourceFound : store.blockStates[sourceRoot]? = some ⟨fork, source⟩)
     (sourceBound : start ≤ sourceBlock.slot)
     (finite : store.finalizedCheckpoint.epoch < FAR_FUTURE_EPOCH) :
     ∀ epoch position, isActiveAt source epoch position = true →
@@ -1647,11 +1648,11 @@ public theorem _root_.EthLib.Consensus.Store.ForwardReachableWith.registered_of_
     (found : store.blocks[root]? = some block)
     (startOk : computeStartSlotAtEpoch preset checkpoint.epoch = .ok start)
     (bound : start ≤ max block.slot target)
-    (baseFound : store.blockStates[root]? = some base)
+    (baseFound : store.blockStates[root]? = some ⟨fork, base⟩)
     (advanced : lookaheadState config checks base target = .ok cached)
     (sourceWalk : store.getCheckpointBlock sourceRoot checkpoint.epoch = .ok checkpoint.root)
     (sourceBlockFound : store.blocks[sourceRoot]? = some sourceBlock)
-    (sourceFound : store.blockStates[sourceRoot]? = some source)
+    (sourceFound : store.blockStates[sourceRoot]? = some ⟨fork, source⟩)
     (finalized : source.finalizedCheckpoint.epoch ≤ checkpoint.epoch)
     {position : Nat} {validator : Validator}
     (registered : source.validators.data[position]? = some validator)
@@ -1737,7 +1738,7 @@ private theorem registry_of_genesis_window {anchor : Store preset fork}
     (genesis : ((e.world n).state u).finalizedCheckpoint.epoch = GENESIS_EPOCH)
     (unknown : ((e.world n).state u).blocks[anchorBlock.parentRoot]? = none)
     (headFound : ((e.world n).state u).blocks[head.root]? = some headBlock)
-    (headStateFound : ((e.world n).state u).blockStates[head.root]? = some headState)
+    (headStateFound : ((e.world n).state u).blockStates[head.root]? = some ⟨fork, headState⟩)
     (cached : ((e.world n).state u).checkpointState
       ((e.world n).state u).justifiedCheckpoint = .ok state)
     (window : ((e.world n).state u).getCommitteesBetweenSlots config head.root first last =
@@ -1790,7 +1791,7 @@ private theorem registry_of_nongenesis_window {anchor : Store preset fork}
     (headRead : ((e.world n).state u).getHead config = .ok head)
     (different : head.root ≠ ((e.world n).state u).justifiedCheckpoint.root)
     (notGenesis : ((e.world n).state u).finalizedCheckpoint.epoch ≠ GENESIS_EPOCH)
-    (headStateFound : ((e.world n).state u).blockStates[head.root]? = some headState)
+    (headStateFound : ((e.world n).state u).blockStates[head.root]? = some ⟨fork, headState⟩)
     {parent : ForkedBeaconBlock preset} {parentRoot : Root}
     (parentFound : ((e.world n).state u).blocks[parentRoot]? = some parent)
     (unknown : ((e.world n).state u).blocks[anchorBlock.parentRoot]? = none)
@@ -1827,7 +1828,8 @@ private theorem registry_of_nongenesis_window {anchor : Store preset fork}
     rw [UInt64.le_iff_toNat_le, UInt64.toNat_max]
     exact Nat.le_trans le (Nat.le_max_right _ _)
   by_cases same : head.root = ((e.world n).state u).finalizedCheckpoint.root
-  · rw [same, boundaryBaseFound, Option.some.injEq] at headStateFound
+  · rw [same, boundaryBaseFound] at headStateFound
+    simp only [Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and] at headStateFound
     subst headState
     obtain ⟨boundaryState, boundaryRun, run⟩ := relation_of_checkpoint_lookahead
       RunKept RunKept.refl (fun one two => one.trans two)
@@ -1911,7 +1913,7 @@ public theorem Execution.notSlashed_checkpointState {anchor : Store preset fork}
     (anchored : ∀ w ∈ J, e.start w = anchor)
     {u : ValidatorIndex} (honest : u ∈ J) {n : ℕ}
     (flags : ∀ (root : Root) (base : BeaconState preset fork),
-      ((e.world n).state u).blockStates[root]? = some base →
+      ((e.world n).state u).blockStates[root]? = some ⟨fork, base⟩ →
       ∀ v ∈ J, (slashedFlagAt base v.toNat).getD false = false)
     {checkpoint : Checkpoint} {state : BeaconState preset fork}
     (read : ((e.world n).state u).checkpointState checkpoint = .ok state) :

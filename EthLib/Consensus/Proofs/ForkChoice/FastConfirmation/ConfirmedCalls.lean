@@ -152,9 +152,9 @@ def CallObligations [DecidablePred (· ∈ J)] (margin limit : ℕ) (u : Validat
       isStartSlotAtEpoch preset slot = .ok false →
       ((e.world n).state u).getPulledUpHeadState config head.root = .ok pulled →
       ((e.world n).state u).getCurrentTarget config head.root = .ok target →
-      ((e.world n).state u).blockStates[target.root]? = some anc →
+      ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ →
       (getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
-        ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some fin) →
+        ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩) →
       (anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState) →
       TargetCountBounds (e := e) (margin + pinReserve config pulled anc fin) u n head.root) ∧
     -- They include the realized justification guards of the accepted roots.

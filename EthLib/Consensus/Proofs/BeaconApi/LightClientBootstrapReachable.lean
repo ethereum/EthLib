@@ -64,12 +64,14 @@ theorem bootstrapFor_valid_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNa
     | none =>
       rw [bootstrapFor_of_missing (.inr heldState)] at served
       cases served
-    | some state =>
+    | some forkedState =>
+      obtain ⟨state, rfl⟩ := reachable.blockState_of_fork heldState
+      have readState := Store.blockState?_eq_some_iff.mpr heldState
       obtain ⟨other, block⟩ := forked
       -- A block held at another fork gets no bootstrap.
       by_cases same : other = fork
       swap
-      · simp [bootstrapFor, held, heldState, Forked.get?_eq_none (forked := ⟨other, block⟩) same]
+      · simp [bootstrapFor, held, readState, Forked.get?_eq_none (forked := ⟨other, block⟩) same]
           at served
       subst same
       -- The store holds the block under its own root.
@@ -107,7 +109,7 @@ theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     (hezePq : config.HEZE_FORK_EPOCH ≤ config.PQ_FORK_EPOCH)
     {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
     (held : store.blocks[root]? = some ⟨fork, block⟩)
-    (heldState : store.blockStates[root]? = some state)
+    (heldState : store.blockStates[root]? = some ⟨fork, state⟩)
     -- That state is from the Altair fork epoch on.
     (fromAltair : config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot)
     -- The schedule gives the fork of the store at the slot of the block, a fork before PQ.
@@ -137,7 +139,8 @@ theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     altair early fromAltair (atBlock.trans slotHeld.symm)
     headed (same ▸ BeaconBlock.hashTreeRoot_header bodyHeld) layout
   refine ⟨bootstrap, ?_⟩
-  simp [bootstrapFor, held, heldState, scheduled, created, Except.mapError]
+  simp [bootstrapFor, held, Store.blockState?_eq_some_iff.mpr heldState, scheduled, created,
+    Except.mapError]
 
 /-- A reachable store gives a root the error with code 404 that names it in one case only.
 
@@ -167,7 +170,7 @@ theorem bootstrapFor_error_iff_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.
     {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
     -- The store holds the block at its fork, and the post state of the root.
     (held : store.blocks[root]? = some ⟨fork, block⟩)
-    (heldState : store.blockStates[root]? = some state)
+    (heldState : store.blockStates[root]? = some ⟨fork, state⟩)
     -- That state is from the Altair fork epoch on.
     (fromAltair : config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot)
     -- The store is of a fork before PQ, which has no sync committee.
@@ -181,7 +184,7 @@ theorem bootstrapFor_error_iff_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.
     rw [served] at refused
     cases refused
   · intro other
-    simp [bootstrapFor, held, heldState, other]
+    simp [bootstrapFor, held, Store.blockState?_eq_some_iff.mpr heldState, other]
 
 /-- After an invalid payload, a root whose block stays keeps its bootstrap answer. -/
 theorem bootstrapFor_onInvalidPayload {invalid : BeaconBlock preset fork}
@@ -192,7 +195,8 @@ theorem bootstrapFor_onInvalidPayload {invalid : BeaconBlock preset fork}
   rcases Store.onInvalidPayload_blocks_blockStates invalidated root with ⟨blocks, states⟩ |
     ⟨gone, -⟩
   · unfold bootstrapFor
-    rw [blocks, states]
+    rw [blocks]
+    simp only [Store.blockState?, Store.blockState, states]
   · simp [Std.TreeMap.contains_eq_isSome_getElem?, gone] at kept
 
 /-- A bootstrap served after an invalid payload on a reachable store starts a light client.

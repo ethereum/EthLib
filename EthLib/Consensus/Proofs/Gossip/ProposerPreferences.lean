@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Gossip.ProposerPreferences
+public import EthLib.Consensus.Proofs.ForkChoice.Store
 public import EthLib.Consensus.Proofs.HonestValidator
 public import EthLib.Networking.Proofs.Gossip.Validation
 
@@ -61,7 +62,7 @@ theorem validateProposerPreferences_eq_accept
       (computeEpochAtSlot preset signed.message.proposalSlot) = .ok start)
     (clockFuture : store.isFutureSlot config start currentTimeMs = .ok future)
     (known : store.blocks[signed.message.dependentRoot]? = some block)
-    (held : store.blockStates[signed.message.dependentRoot]? = some dependentState)
+    (held : store.blockStates[signed.message.dependentRoot]? = some ⟨fork, dependentState⟩)
     (dependent : computeShufflingDependentSlot preset
       (computeEpochAtSlot preset signed.message.proposalSlot) = .ok dependentSlot)
     (checked : store.isValidDependentRoot config signed.message.dependentRoot dependentSlot =
@@ -77,7 +78,9 @@ theorem validateProposerPreferences_eq_accept
         past = false ∧ future = false ∧ block.slot ≤ dependentSlot ∧ possible = true ∧
         proposer = signed.message.validatorIndex ∧ valid = true := by
   unfold validateProposerPreferences
-  simp only [clockPast, started, clockFuture, known, held, dependent, checked, advanced, named,
+  have heldRead := Store.blockState_ok_iff.mpr held
+  simp only [clockPast, started, clockFuture, known, held, heldRead,
+    dependent, checked, advanced, named,
     signature, bind, Except.bind, pure, Except.pure, Except.mapError]
   simp only [ignoreUnless, rejectUnless, andThenM]
   repeat' split

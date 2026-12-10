@@ -2137,8 +2137,8 @@ theorem blockRewards_error_of_fromParents {config : Config}
     {block : BeaconBlock preset fork}
     (found : store.blocks[root]? = some ⟨fork, block⟩) (imported : block ≠ anchorBlock) :
     ∃ parentState checks engine advanced state, ∃ signed : SignedBeaconBlock preset fork,
-      allowed checks ∧ signed.message = block ∧ store.blockStates[root]? = some state ∧
-      store.blockStates[block.parentRoot]? = some parentState ∧
+      allowed checks ∧ signed.message = block ∧ store.blockStates[root]? = some ⟨fork, state⟩ ∧
+      store.blockStates[block.parentRoot]? = some ⟨fork, parentState⟩ ∧
       stateTransition config checks engine parentState signed true = .ok state ∧
       processSlots config checks parentState block.slot = .ok advanced ∧
       ∀ error, blockRewards config checks engine advanced block = .error error →
@@ -2162,8 +2162,8 @@ theorem blockRewards_error_of_reachable {config : Config} {anchorState : BeaconS
     {block : BeaconBlock preset fork}
     (found : store.blocks[root]? = some ⟨fork, block⟩) (imported : block ≠ anchorBlock) :
     ∃ parentState checks engine advanced state, ∃ signed : SignedBeaconBlock preset fork,
-      signed.message = block ∧ store.blockStates[root]? = some state ∧
-      store.blockStates[block.parentRoot]? = some parentState ∧
+      signed.message = block ∧ store.blockStates[root]? = some ⟨fork, state⟩ ∧
+      store.blockStates[block.parentRoot]? = some ⟨fork, parentState⟩ ∧
       stateTransition config checks engine parentState signed true = .ok state ∧
       processSlots config checks parentState block.slot = .ok advanced ∧
       ∀ error, blockRewards config checks engine advanced block = .error error →
@@ -2182,8 +2182,8 @@ theorem blockRewards_error_of_forwardReachableWith {config : Config} {checks : S
     {root : Root} {block : BeaconBlock preset fork}
     (found : store.blocks[root]? = some ⟨fork, block⟩) (imported : block ≠ anchorBlock) :
     ∃ parentState engine advanced state, ∃ signed : SignedBeaconBlock preset fork,
-      signed.message = block ∧ store.blockStates[root]? = some state ∧
-      store.blockStates[block.parentRoot]? = some parentState ∧
+      signed.message = block ∧ store.blockStates[root]? = some ⟨fork, state⟩ ∧
+      store.blockStates[block.parentRoot]? = some ⟨fork, parentState⟩ ∧
       stateTransition config checks engine parentState signed true = .ok state ∧
       processSlots config checks parentState block.slot = .ok advanced ∧
       ∀ error, blockRewards config checks engine advanced block = .error error →

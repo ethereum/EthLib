@@ -211,10 +211,10 @@ private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : �
       omega
     · exact UInt64.lt_iff_toNat_lt.mp lt
   have heldAtN {root : Root} {state : BeaconState preset fork}
-      (stored : ((e.world m).state u).blockStates[root]? = some state) :
+      (stored : ((e.world m).state u).blockStates[root]? = some ⟨fork, state⟩) :
       ∃ block, ((e.world m).state u).blocks[root]? = some block ∧
         ((e.world n).state u).blocks[root]? = some block ∧
-        ((e.world n).state u).blockStates[root]? = some state := by
+        ((e.world n).state u).blockStates[root]? = some ⟨fork, state⟩ := by
     obtain ⟨block, known⟩ := reachedM.known_of_blockState stored
     have knownN := e.blocks_of_le order known
     obtain ⟨_, atFork⟩ := reachedN.block_of_fork knownN

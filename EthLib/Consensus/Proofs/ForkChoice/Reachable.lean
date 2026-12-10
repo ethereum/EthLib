@@ -44,7 +44,7 @@ A known block with an unknown parent has a given parent root, that of the anchor
 Each known parent sits at an earlier slot than its child. -/
 structure Linked (store : Store preset fork) (orphanParent : Root) : Prop where
   stateAfter : ∀ (root : Root) (state : BeaconState preset fork),
-    store.blockStates[root]? = some state →
+    store.blockStates[root]? = some ⟨fork, state⟩ →
       ∃ block, store.blocks[root]? = some block ∧ block.slot ≤ state.slot
   orphan : ∀ (root : Root) (block : ForkedBeaconBlock preset), store.blocks[root]? = some block →
     store.blocks[block.parentRoot]? = none → block.parentRoot = orphanParent
@@ -66,10 +66,10 @@ Its root must differ from the given parent root. -/
 theorem Linked.insert {root : Root} {block : ForkedBeaconBlock preset}
     {pre state : BeaconState preset fork} (linked : store.Linked orphanParent)
     (new : store.blocks[root]? = none) (notOrphanParent : root ≠ orphanParent)
-    (parentState : store.blockStates[block.parentRoot]? = some pre)
+    (parentState : store.blockStates[block.parentRoot]? = some ⟨fork, pre⟩)
     (earlier : pre.slot < block.slot) (atSlot : state.slot = block.slot)
     (blocks : after.blocks = store.blocks.insert root block)
-    (states : after.blockStates = store.blockStates.insert root state) :
+    (states : after.blockStates = store.blockStates.insert root ⟨fork, state⟩) :
     after.Linked orphanParent := by
   obtain ⟨parent, parentFound, parentLe⟩ := linked.stateAfter _ _ parentState
   have parentNe : block.parentRoot ≠ root := fun same => by
@@ -79,7 +79,8 @@ theorem Linked.insert {root : Root} {block : ForkedBeaconBlock preset}
   · rw [states, getElem?_insert_root] at found
     rw [blocks, getElem?_insert_root]
     by_cases same : root = r
-    · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
+    · simp only [same, ↓reduceIte, Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq,
+        true_and] at found ⊢
       exact ⟨block, rfl, found ▸ atSlot ▸ UInt64.le_refl _⟩
     · simp only [same, ↓reduceIte] at found ⊢
       exact linked.stateAfter r s found
@@ -137,7 +138,8 @@ theorem linked_getForkchoiceStore {config : Config} {anchorState : BeaconState p
   refine ⟨fun r s found => ?_, fun r b found _ => ?_, fun r b p found parentOf => ?_⟩
   · rw [states, getElem?_insert_root] at found
     by_cases same : anchorRoot = r
-    · simp only [same, ↓reduceIte, Option.some.injEq] at found
+    · simp only [same, ↓reduceIte, Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq,
+        true_and] at found
       refine ⟨⟨fork, anchorBlock⟩, ?_, found ▸ anchorSlot⟩
       rw [blocks, getElem?_insert_root]
       simp [same]
@@ -154,9 +156,9 @@ theorem onBlock_same_or_insert {config : Config} {checks : SignatureChecks}
     after = store ∨ ∃ blockRoot, SszType.hashTreeRoot signed.message = .ok blockRoot ∧
       store.blocks[blockRoot]? = none ∧
       after.blocks = store.blocks.insert blockRoot ⟨fork, signed.message⟩ ∧
-      ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
+      ∃ pre state, store.blockStates[signed.message.parentRoot]? = some ⟨fork, pre⟩ ∧
         stateTransition config checks sources.engine pre signed true = .ok state ∧
-        after.blockStates = store.blockStates.insert blockRoot state := by
+        after.blockStates = store.blockStates.insert blockRoot ⟨fork, state⟩ := by
   cases root : SszType.hashTreeRoot signed.message with
   | error e =>
     simp [onBlock, root, bind, Except.bind, Except.mapError] at added
@@ -271,7 +273,7 @@ theorem Reachable.root (reachable : Reachable config anchorState anchorBlock sto
 /-- A reachable store keeps a state only for a known block. -/
 theorem Reachable.known_of_blockState
     (reachable : Reachable config anchorState anchorBlock store) {root : Root}
-    {state : BeaconState preset fork} (found : store.blockStates[root]? = some state) :
+    {state : ForkedBeaconState preset} (found : store.blockStates[root]? = some state) :
     ∃ block, store.blocks[root]? = some block := by
   induction reachable generalizing root state with
   | anchor made =>
@@ -319,6 +321,33 @@ theorem Reachable.known_of_blockState
       exact ⟨_, rfl⟩
     · simp only [same, ↓reduceIte] at found ⊢
       exact ih found
+
+/-- Each state after a block of a reachable store is a state of the store's fork. -/
+theorem Reachable.blockState_of_fork
+    (reachable : Reachable config anchorState anchorBlock store) {root : Root}
+    {state : ForkedBeaconState preset} (found : store.blockStates[root]? = some state) :
+    ∃ value : BeaconState preset fork, state = ⟨fork, value⟩ := by
+  induction reachable generalizing root state with
+  | anchor made =>
+    obtain ⟨_, -, -, states⟩ := getForkchoiceStore_maps made
+    rw [states, getElem?_insert_root] at found
+    split at found
+    · exact ⟨anchorState, (Option.some.inj found).symm⟩
+    · simp at found
+  | tick _ ticked ih => exact ih ((onTick_frame ticked).2.2.2 ▸ found)
+  | attestation _ attested ih => exact ih ((onAttestation_frame attested).2.2.1 ▸ found)
+  | attesterSlashing _ slashed ih => exact ih ((onAttesterSlashing_frame slashed).2.2.1 ▸ found)
+  | payloadAttestation _ voted ih =>
+    exact ih ((onPayloadAttestationMessage_onlyPtcVotes voted).frame.2.2 ▸ found)
+  | envelope _ accepted ih => exact ih ((onExecutionPayloadEnvelope_frame accepted).2.2 ▸ found)
+  | block _ added ih =>
+    rcases onBlock_same_or_insert added with same | ⟨_, -, -, -, _, _, -, -, states⟩
+    · subst same
+      exact ih found
+    · rw [states, getElem?_insert_root] at found
+      split at found
+      · exact ⟨_, (Option.some.inj found).symm⟩
+      · exact ih found
 
 /-- A reachable store keeps no state at a root without a known block. -/
 theorem Reachable.blockState_eq_none
@@ -400,8 +429,9 @@ theorem Reachable.parentsBelow (reachable : Reachable config anchorState anchorB
 /-- All the states that the store keeps have one genesis time. -/
 def OneGenesisTime (store : Store preset fork) : Prop :=
   ∀ {root other : Root} {state otherState : BeaconState preset fork},
-    store.blockStates[root]? = some state → store.blockStates[other]? = some otherState →
-      state.genesisTime = otherState.genesisTime
+    store.blockStates[root]? = some ⟨fork, state⟩ →
+      store.blockStates[other]? = some ⟨fork, otherState⟩ →
+        state.genesisTime = otherState.genesisTime
 
 /-- Each state that the store keeps has a block at its root.
 
@@ -409,12 +439,13 @@ From Gloas the latest bid of the state has the block hash of the bid of that blo
 
 Otherwise the latest block hash of the state is the block hash of its latest bid. -/
 def StatesKeepBids (store : Store preset fork) : Prop :=
-  ∀ {root : Root} {state : BeaconState preset fork}, store.blockStates[root]? = some state →
-    ∃ block : BeaconBlock preset fork, store.blocks[root]? = some ⟨fork, block⟩ ∧
-      ∀ gloas : .glamsterdam ≤ fork,
-        (state.latestExecutionPayloadBid gloas).blockHash =
-            (block.body.signedExecutionPayloadBid gloas).message.blockHash ∨
-          state.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).blockHash
+  ∀ {root : Root} {state : BeaconState preset fork},
+    store.blockStates[root]? = some ⟨fork, state⟩ →
+      ∃ block : BeaconBlock preset fork, store.blocks[root]? = some ⟨fork, block⟩ ∧
+        ∀ gloas : .glamsterdam ≤ fork,
+          (state.latestExecutionPayloadBid gloas).blockHash =
+              (block.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+            state.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).blockHash
 
 /-- A store with the same states keeps one genesis time. -/
 private theorem OneGenesisTime.of_states (one : store.OneGenesisTime)
@@ -436,12 +467,13 @@ theorem Reachable.oneGenesisTime (reachable : Reachable config anchorState ancho
   | @anchor st made =>
     obtain ⟨anchorRoot, -, -, states⟩ := getForkchoiceStore_maps made
     -- The only state is the anchor state.
-    have only : ∀ {r : Root} {s : BeaconState preset fork}, st.blockStates[r]? = some s →
+    have only : ∀ {r : Root} {s : BeaconState preset fork}, st.blockStates[r]? = some ⟨fork, s⟩ →
         s = anchorState := by
       intro r s found
       rw [states, getElem?_insert_root] at found
       by_cases same : anchorRoot = r
-      · simp only [same, ↓reduceIte, Option.some.injEq] at found
+      · simp only [same, ↓reduceIte, Option.some.injEq,
+            ForkedBeaconState.mk.injEq, heq_eq_eq, true_and] at found
         exact found.symm
       · simp [same] at found
     intro _ _ _ _ found otherFound
@@ -460,11 +492,12 @@ theorem Reachable.oneGenesisTime (reachable : Reachable config anchorState ancho
     · exact same ▸ holds
     -- Each state after the block has the genesis time of the parent state.
     have sameGenesis : ∀ {r : Root} {kept : BeaconState preset fork},
-        after.blockStates[r]? = some kept → kept.genesisTime = pre.genesisTime := by
+        after.blockStates[r]? = some ⟨fork, kept⟩ → kept.genesisTime = pre.genesisTime := by
       intro r kept found
       rw [states, getElem?_insert_root] at found
       by_cases same : blockRoot = r
-      · simp only [same, ↓reduceIte, Option.some.injEq] at found
+      · simp only [same, ↓reduceIte, Option.some.injEq,
+            ForkedBeaconState.mk.injEq, heq_eq_eq, true_and] at found
         exact found ▸ stateTransition_genesisTime transition
       · simp only [same, ↓reduceIte] at found
         exact holds found parentState
@@ -496,7 +529,8 @@ theorem Reachable.statesKeepBids (reachable : Reachable config anchorState ancho
     rw [states, getElem?_insert_root] at found
     rw [blocks, getElem?_insert_root]
     by_cases same : anchorRoot = r
-    · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
+    · simp only [same, ↓reduceIte, Option.some.injEq,
+          ForkedBeaconState.mk.injEq, heq_eq_eq, true_and] at found ⊢
       exact ⟨anchorBlock, rfl, found ▸ anchorBid⟩
     · simp [same] at found
   | tick _ ticked holds =>
@@ -522,7 +556,8 @@ theorem Reachable.statesKeepBids (reachable : Reachable config anchorState ancho
     rw [states, getElem?_insert_root] at found
     rw [blocks, getElem?_insert_root]
     by_cases same : blockRoot = r
-    · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
+    · simp only [same, ↓reduceIte, Option.some.injEq,
+          ForkedBeaconState.mk.injEq, heq_eq_eq, true_and] at found ⊢
       obtain ⟨run, rfl⟩ := stateTransition_steps transition
       -- A block leaves its own bid as the latest bid of the state after it.
       exact ⟨_, rfl, fun gloas =>
@@ -539,7 +574,7 @@ Each state belongs to a known block, at or after the slot of that block.
 A known block with an unknown parent sits at or below every known block. -/
 private structure OrphansLow (store : Store preset fork) : Prop where
   stateAfter : ∀ (root : Root) (state : BeaconState preset fork),
-    store.blockStates[root]? = some state →
+    store.blockStates[root]? = some ⟨fork, state⟩ →
       ∃ block, store.blocks[root]? = some block ∧ block.slot ≤ state.slot
   orphansLe : ∀ (root other : Root) (block otherBlock : ForkedBeaconBlock preset),
     store.blocks[root]? = some block → store.blocks[block.parentRoot]? = none →
@@ -576,7 +611,8 @@ private theorem Reachable.orphansLow (reachable : Reachable config anchorState a
     refine ⟨fun r s found => ?_, fun r o b ob found _ otherFound => ?_⟩
     · rw [states, getElem?_insert_root] at found
       by_cases same : anchorRoot = r
-      · simp only [same, ↓reduceIte, Option.some.injEq] at found
+      · simp only [same, ↓reduceIte, Option.some.injEq,
+            ForkedBeaconState.mk.injEq, heq_eq_eq, true_and] at found
         refine ⟨⟨fork, anchorBlock⟩, ?_, found ▸ anchorSlot⟩
         rw [blocks, getElem?_insert_root]
         simp [same]
@@ -612,7 +648,8 @@ private theorem Reachable.orphansLow (reachable : Reachable config anchorState a
     · rw [states, getElem?_insert_root] at found
       rw [blocks, getElem?_insert_root]
       by_cases same : blockRoot = r
-      · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
+      · simp only [same, ↓reduceIte, Option.some.injEq,
+            ForkedBeaconState.mk.injEq, heq_eq_eq, true_and] at found ⊢
         exact ⟨⟨fork, signed.message⟩, rfl, found ▸ atSlot ▸ UInt64.le_refl _⟩
       · simp only [same, ↓reduceIte] at found ⊢
         exact holds.stateAfter r s found

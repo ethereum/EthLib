@@ -150,7 +150,7 @@ private theorem produceAttestationData_spec {config : Config} {store : Store pre
   cases hb : store.blocks[head.root]? with
   | none => simp [hb] at produced
   | some block =>
-    cases hs : store.blockStates[head.root]? with
+    cases hs : store.blockState? head.root with
     | none => simp [hb, hs] at produced
     | some headState =>
       simp only [hb, hs, bind_ok_iff, checkNodeVerified] at produced
@@ -278,9 +278,9 @@ theorem produceAttestationData_internal_iff {config : Config} {store : Store pre
       -- The first steps find the head of the store, then the block and the state of that head.
       (∃ fault, store.getHead config = .error fault) ∨
       ∃ head, store.getHead config = .ok head ∧
-        (store.blocks[head.root]? = none ∨ store.blockStates[head.root]? = none ∨
+        (store.blocks[head.root]? = none ∨ store.blockState? head.root = none ∨
           ∃ block headState, store.blocks[head.root]? = some block ∧
-            store.blockStates[head.root]? = some headState ∧
+            store.blockStates[head.root]? = some ⟨fork, headState⟩ ∧
             -- The next step reads the current slot of the store, and needs a verified head block.
             isNodeExecutionOptimistic optimistic head = false ∧
             ((∃ fault, store.getCurrentSlot config = .error fault) ∨
@@ -305,10 +305,12 @@ theorem produceAttestationData_internal_iff {config : Config} {store : Store pre
     cases store.blocks[head.root]? with
     | none => simp [internalError]
     | some block =>
-      cases store.blockStates[head.root]? with
+      cases hs : store.blockState? head.root with
       | none => simp [internalError]
       | some headState =>
-        simp only [reduceCtorEq, false_or, Option.some.injEq, exists_and_left, exists_eq_left']
+        have stored := Store.blockState?_eq_some_iff.mp hs
+        simp only [stored, reduceCtorEq, false_or, Option.some.injEq, exists_and_left,
+          ForkedBeaconState.mk.injEq, heq_eq_eq, true_and, exists_eq_left']
         unfold checkNodeVerified
         cases isNodeExecutionOptimistic optimistic head with
         | true => simp [optimisticBlock]

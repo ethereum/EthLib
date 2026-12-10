@@ -44,17 +44,17 @@ theorem Execution.exists_signed_of_blocks
       ∃ signedBlock : SignedBeaconBlock preset fork, ∃ pre state,
         .block signedBlock ∈ (e.world n).view u ∧ ⟨fork, signedBlock.message⟩ = block ∧
         SszType.hashTreeRoot signedBlock.message = .ok root ∧
-        ((e.world n).state u).blockStates[block.parentRoot]? = some pre ∧
+        ((e.world n).state u).blockStates[block.parentRoot]? = some ⟨fork, pre⟩ ∧
         stateTransition config checks sources.engine pre signedBlock true = .ok state ∧
-        ((e.world n).state u).blockStates[root]? = some state := by
+        ((e.world n).state u).blockStates[root]? = some ⟨fork, state⟩ := by
   let P (view : Set (Message preset fork)) (s : Store preset fork) : Prop :=
     ∀ r b, s.blocks[r]? = some b →
       ((e.start u).blocks[r]? = some b ∧ s.blockStates[r]? = (e.start u).blockStates[r]?) ∨
       ∃ sb pre post parent, .block sb ∈ view ∧ ⟨fork, sb.message⟩ = b ∧
         SszType.hashTreeRoot sb.message = .ok r ∧
-        s.blocks[b.parentRoot]? = some parent ∧ s.blockStates[b.parentRoot]? = some pre ∧
+        s.blocks[b.parentRoot]? = some parent ∧ s.blockStates[b.parentRoot]? = some ⟨fork, pre⟩ ∧
         stateTransition config checks sources.engine pre sb true = .ok post ∧
-        s.blockStates[r]? = some post
+        s.blockStates[r]? = some ⟨fork, post⟩
   have maps {v v' : Set (Message preset fork)} {s t : Store preset fork}
       (h : P v s) (incl : v ⊆ v') (blocks : t.blocks = s.blocks)
       (states : t.blockStates = s.blockStates) : P v' t := by
@@ -153,8 +153,8 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
     (sameBlocks : ∀ (root : Root) left right, ((e.world n).state u).blocks[root]? = some left →
       ((e.world k).state w).blocks[root]? = some right → left = right)
     {root : Root} {left right : BeaconState preset fork}
-    (leftFound : ((e.world n).state u).blockStates[root]? = some left)
-    (rightFound : ((e.world k).state w).blockStates[root]? = some right) :
+    (leftFound : ((e.world n).state u).blockStates[root]? = some ⟨fork, left⟩)
+    (rightFound : ((e.world k).state w).blockStates[root]? = some ⟨fork, right⟩) :
     left = right := by
   have keep {v : ν} {r : Root} {b : ForkedBeaconBlock preset}
       (known : (e.start v).blocks[r]? = some b) (i : ℕ) :
@@ -220,7 +220,7 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
       have rightKept := keep (v := w) (startSecond.symm ▸ initial) k
       rw [startFirst] at leftKept
       rw [startSecond] at rightKept
-      exact Option.some.inj (leftFound.symm.trans (leftKept.trans
+      simpa using (leftFound.symm.trans (leftKept.trans
         (rightKept.symm.trans rightFound)))
     | none =>
       rcases e.exists_signed_of_blocks lbFound with old | lnew
@@ -231,8 +231,8 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
         cases old.1
       obtain ⟨lsb, lp, ls, _, lmsg, _, lpFound, lt, lsFound⟩ := lnew
       obtain ⟨rsb, rp, rs, _, rmsg, _, rpFound, rt, rsFound⟩ := rnew
-      have leq := Option.some.inj (lsFound.symm.trans leftFound)
-      have req := Option.some.inj (rsFound.symm.trans rightFound)
+      have leq : ls = left := by simpa using lsFound.symm.trans leftFound
+      have req : rs = right := by simpa using rsFound.symm.trans rightFound
       subst ls
       subst rs
       obtain ⟨earlier, atSlot⟩ := stateTransition_slot lt
@@ -322,8 +322,8 @@ theorem Execution.checkpointStates_fixedChecks {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ u ∈ J, e.start u = anchor) {u : ValidatorIndex} (honest : u ∈ J) {n : ℕ}
     {target : Checkpoint} {state : BeaconState preset fork}
-    (found : ((e.world n).state u).checkpointStates[target]? = some state) :
-    ∃ base slot, ((e.world n).state u).blockStates[target.root]? = some base ∧
+    (found : ((e.world n).state u).checkpointStates[target]? = some ⟨fork, state⟩) :
+    ∃ base slot, ((e.world n).state u).blockStates[target.root]? = some ⟨fork, base⟩ ∧
       computeStartSlotAtEpoch preset target.epoch = .ok slot ∧
       lookaheadState config checks base slot = .ok state := by
   have forward := e.forwardReachableWith
@@ -343,7 +343,7 @@ theorem Execution.targetState_fixedChecks {anchor : Store preset fork}
     (stored : ((e.world k).state w).storeTargetCheckpointState config checks target =
       .ok withTarget)
     (read : withTarget.checkpointState target = .ok state) :
-    ∃ base slot, ((e.world k).state w).blockStates[target.root]? = some base ∧
+    ∃ base slot, ((e.world k).state w).blockStates[target.root]? = some ⟨fork, base⟩ ∧
       computeStartSlotAtEpoch preset target.epoch = .ok slot ∧
       lookaheadState config checks base slot = .ok state := by
   unfold Store.storeTargetCheckpointState at stored
@@ -499,7 +499,8 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
     obtain ⟨other, otherFound, _⟩ := reached.blockStatesFromParents pk
     have states : pre = other := e.blockStates_eq anchored startSender
       startReceiver (agree i (Nat.le_of_lt before)) preFound otherFound
-    have otherPre : ((e.world k).state u).blockStates[sb.message.parentRoot]? = some pre := by
+    have otherPre :
+        ((e.world k).state u).blockStates[sb.message.parentRoot]? = some ⟨fork, pre⟩ := by
       rw [states]
       exact otherFound
     have parentCheck : ((e.world k).state u).validateParentPayload sb.message = .ok () :=
@@ -589,7 +590,7 @@ theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
       ((e.world k).state u).isPayloadVerified gloas signed.message.beaconBlockRoot = true)
     {root : Root} (verified : ((e.world n).state v).isPayloadVerified gloas root = true)
     -- The receiver holds the state of the payload's block.
-    (held : ∃ state, ((e.world k).state u).blockStates[root]? = some state) :
+    (held : ∃ state, ((e.world k).state u).blockStates[root]? = some ⟨fork, state⟩) :
     ((e.world k).state u).isPayloadVerified gloas root = true ∨ HonestCollision (e := e) last := by
   rcases e.blocksAgree_or_collision last with agree | collision
   swap

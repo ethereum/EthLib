@@ -43,7 +43,7 @@ private theorem counted_stake_large {anchor : Store preset fork} {g : ForkedBeac
     (terminal : HeldTerminalStakeFloor (e := e) horizon last)
     {w : ValidatorIndex} (honest : w ∈ J) {k : ℕ} (bound : (e.world k).time ≤ last)
     {root : Root} {base counted : BeaconState preset fork}
-    (held : ((e.world k).state w).blockStates[root]? = some base)
+    (held : ((e.world k).state w).blockStates[root]? = some ⟨fork, base⟩)
     (shape : counted = base ∨
       ∃ (state : BeaconState preset fork) (childRoot : Root) (child : ForkedBeaconBlock preset),
         ((e.world k).state w).blocks[childRoot]? = some child ∧ child.parentRoot = root ∧
@@ -60,7 +60,7 @@ private theorem counted_stake_large {anchor : Store preset fork} {g : ForkedBeac
   have reached := e.forwardReachableWith
     (fun u hu => (start u hu) ▸ Store.ForwardReachableWith.anchor anchored) k w honest
   have early : ∀ next ∈ config.nextFork fork, ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
-      ((e.world k).state w).blockStates[root]? = some state →
+      ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat :=
     fun next scheduled root state found =>
       heldEarly w honest k bound next scheduled root state found
@@ -120,7 +120,7 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
     --
     -- That bound must hold for each state that the store counts in.
     (fewCounted : ∀ (root : Root) (base state : BeaconState preset fork) (total : Gwei),
-      ((e.world k).state w).blockStates[root]? = some base →
+      ((e.world k).state w).blockStates[root]? = some ⟨fork, base⟩ →
       (state = base ∨ ∃ (slot : Slot) (childRoot : Root) (child : ForkedBeaconBlock preset),
         ((e.world k).state w).blocks[childRoot]? = some child ∧ child.parentRoot = root ∧
         slot ≤ child.slot ∧ processSlots config checks base slot = .ok state) →
@@ -262,7 +262,8 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
   have stateBound := reached.forwardReachable.blockState_epoch_le_current slots
     (UInt64.le_of_eq anchorSlot) epochOk
   have insideHeld : ∀ {r : Root} {s : BeaconState preset fork},
-      ((e.world k).state w).blockStates[r]? = some s → (getCurrentEpoch s).toNat ≤ horizon.toNat :=
+      ((e.world k).state w).blockStates[r]? = some ⟨fork, s⟩ →
+        (getCurrentEpoch s).toNat ≤ horizon.toNat :=
     fun found => Nat.le_trans (UInt64.le_iff_toNat_le.mp (stateBound _ _ found))
       (UInt64.le_iff_toNat_le.mp horizonBound)
   have few : ∀ total, getTotalActiveBalance counted = .ok total →

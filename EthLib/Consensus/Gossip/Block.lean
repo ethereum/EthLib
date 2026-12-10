@@ -157,7 +157,9 @@ def validateGloasBeaconBlock (config : Config) (checks : SignatureChecks) (seen 
   -- REJECT unless the parent has a state, since a parent without one failed validation.
   match store.blockStates[block.parentRoot]? with
   | none => return .reject "block's parent is invalid"
-  | some parentState => do
+  | some _ => do
+  -- The state at the fork of the store; one of another fork is an error, not a verdict.
+  let parentState ← store.blockState block.parentRoot
   -- REJECT unless the proposer index names a validator of the state after the head.
   let state ← store.headState config
   match state.validators.data[block.proposerIndex.toNat]? with
@@ -236,7 +238,9 @@ def validateBeaconBlock (config : Config) (checks : SignatureChecks) (seen : See
   -- A parent without a state failed validation, and the outcome depends on its payload.
   match store.blockStates[block.parentRoot]? with
   | none => parentWithoutStateOutcome store before block.body status
-  | some parentState => do
+  | some _ => do
+  -- The state at the fork of the store; one of another fork is an error, not a verdict.
+  let parentState ← store.blockState block.parentRoot
   -- From Capella, IGNORE when the payload of the parent is invalid.
   (ignoreUnless (!(decide (.shapella ≤ fork)) || status != PAYLOAD_STATUS_INVALIDATED)
     "block's parent is valid and its payload is invalid").andThenM fun _ => do
