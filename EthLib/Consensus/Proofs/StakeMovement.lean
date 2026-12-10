@@ -94,6 +94,49 @@ private theorem mem_keysAt {fork : Fork} {s : BeaconState preset fork}
   simp only [keysAt, List.mem_toFinset, List.mem_filterMap]
   exact ⟨i, member, by simp [found]⟩
 
+/-- A validator slashed at `x` has a cap along a run at most its cap at `x`.
+
+The run does not cross Electra.
+
+The slashing assigned an exit, so the credentials of the validator stay as they were. -/
+theorem slashed_cap_le_cap {g x w : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a run continues it to `w`.
+    (shared : Run config checks g x) (tail : Run config checks x w)
+    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The run starts from Electra, or ends before it.
+    (regime : .pectra ≤ x.fork ∨ w.fork < .pectra)
+    -- The withdrawal delay is positive, so a slashing assigns an exit.
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) {i : Nat} {vx vw : Validator}
+    -- The validator at position `i` is `vx` at `x` and `vw` at `w`, and it is slashed at `x`.
+    (fx : x.state.validators.data[i]? = some vx) (fw : w.state.validators.data[i]? = some vw)
+    (slashed : vx.slashed = true) :
+    withdrawalMaxEffectiveBalance preset w.fork vw ≤
+      withdrawalMaxEffectiveBalance preset x.fork vx := by
+  have assigned := run_slashed_exit_assigned shared genesis caps
+    delay i vx fx slashed
+  obtain ⟨u, read, credentials⟩ :=
+    tail.compounding_of_exit_assigned caps i vx fx assigned
+  rw [fw] at read
+  cases read
+  -- The cap at `w` is at most the cap at `x`, on either side of Electra.
+  rcases regime with electra | before
+  · have later : Fork.pectra ≤ w.fork :=
+      Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)
+    simp only [withdrawalMaxEffectiveBalance, later, electra, ↓reduceIte,
+      getMaxEffectiveBalance]
+    by_cases compound : hasCompoundingWithdrawalCredential vw = true
+    · simp only [compound, credentials compound, ↓reduceIte]
+      exact UInt64.le_refl _
+    · simp only [compound, Bool.false_eq_true, ↓reduceIte]
+      split
+      · exact caps.compounding
+      · exact UInt64.le_refl _
+  · have xBefore := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) before
+    have wNot : ¬ Fork.pectra ≤ w.fork := Nat.not_le_of_gt before
+    have xNot : ¬ Fork.pectra ≤ x.fork := Nat.not_le_of_gt xBefore
+    simp only [withdrawalMaxEffectiveBalance, wNot, xNot, ↓reduceIte]
+    exact UInt64.le_refl _
+
 /-- A validator slashed at `x` stays within its cap at `x`, when a slashing assigns an exit. -/
 private theorem slashed_effective_le_cap {g x w : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x w)
@@ -103,35 +146,9 @@ private theorem slashed_effective_le_cap {g x w : ForkedBeaconState preset}
     (fx : x.state.validators.data[i]? = some vx) (fw : w.state.validators.data[i]? = some vw)
     (slashed : vx.slashed = true) :
     vw.effectiveBalance.toNat ≤ (withdrawalMaxEffectiveBalance preset x.fork vx).toNat := by
-  -- The slashing assigned an exit, so the credentials of the validator stay as they were.
-  have assigned := run_slashed_exit_assigned shared genesis caps
-    delay i vx fx slashed
-  obtain ⟨u, read, credentials⟩ :=
-    tail.compounding_of_exit_assigned caps i vx fx assigned
-  rw [fw] at read
-  cases read
   have cap := (shared.append tail).effectiveBalance_capped genesis caps vw
       (Array.mem_of_getElem? fw)
-  -- The cap at `w` is at most the cap at `x`, on either side of Electra.
-  have kept : withdrawalMaxEffectiveBalance preset w.fork vw ≤
-      withdrawalMaxEffectiveBalance preset x.fork vx := by
-    rcases regime with electra | before
-    · have later : Fork.pectra ≤ w.fork :=
-        Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)
-      simp only [withdrawalMaxEffectiveBalance, later, electra, ↓reduceIte,
-        getMaxEffectiveBalance]
-      by_cases compound : hasCompoundingWithdrawalCredential vw = true
-      · simp only [compound, credentials compound, ↓reduceIte]
-        exact UInt64.le_refl _
-      · simp only [compound, Bool.false_eq_true, ↓reduceIte]
-        split
-        · exact caps.compounding
-        · exact UInt64.le_refl _
-    · have xBefore := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) before
-      have wNot : ¬ Fork.pectra ≤ w.fork := Nat.not_le_of_gt before
-      have xNot : ¬ Fork.pectra ≤ x.fork := Nat.not_le_of_gt xBefore
-      simp only [withdrawalMaxEffectiveBalance, wNot, xNot, ↓reduceIte]
-      exact UInt64.le_refl _
+  have kept := slashed_cap_le_cap shared tail genesis caps regime delay fx fw slashed
   exact (UInt64.le_iff_toNat_le.mp cap).trans (UInt64.le_iff_toNat_le.mp kept)
 
 /-- The caps of the slashed entries are their active stake and their room.

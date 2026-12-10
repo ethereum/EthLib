@@ -142,7 +142,9 @@ noncomputable def pqEntryRecord (config : Config) (x : ForkedBeaconState preset)
   consolidationCarry := entryConsolidationCarry config x high
   preActive := entryPreActive config x high
   cappedExcess := initialCappedExcess x + gainBudgetWith (config := config) true x high +
-    entryActivations config x high * preset.upwardBand
+    lossBudgetWith (config := config) true x high +
+    entryActivations config x high * preset.upwardBand + slashedCaps x +
+    preset.upwardBand * (s0 / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + lightActiveCount x)
   credits := gainBudgetWith (config := config) true x high +
     lossBudgetWith (config := config) true x high + queueChargeBound config true x high
   sourceExcess := preset.upwardBand * (pendingConsolidationCount x +
@@ -395,7 +397,7 @@ theorem pqEntryRecord_bounds {g x s t : ForkedBeaconState preset}
   case slack =>
     -- The slack grows by the losses and the activations, plus the slashed stake at `t`.
     have slack := startSlack_le_growth_of_enterPq shared first genesis parameters caps aligned
-      twoSlots positive bands activation delay electra ok early entered room window below guard
+      twoSlots positive bands activation electra ok early entered room window guard
     show _ ≤ _ + _ + entryActivations config x high * _ + _
     unfold entryActivations
     omega
@@ -415,7 +417,7 @@ theorem pqEntryRecord_bounds {g x s t : ForkedBeaconState preset}
       electra ok early entered room window guard).2
   case cappedExcess =>
     exact initialCappedExcess_le_growth_of_enterPq shared first genesis parameters caps aligned
-      twoSlots positive bands activation delay electra ok early entered room window below guard
+      twoSlots positive bands activation delay electra ok early entered room window guard fewAtX
   case credits =>
     exact dueConsolidationCredits_le_of_enterPq shared first genesis parameters caps aligned
       twoSlots bands electra ok early entered room window below backlog guard
@@ -435,7 +437,7 @@ theorem pqEntryRecord_bounds {g x s t : ForkedBeaconState preset}
       bands electra ok early entered room window below guard floor
   case base =>
     exact slashableBase_le_of_enterPq shared first genesis parameters caps aligned twoSlots
-      positive bands activation delay electra ok early entered room window below guard
+      delay electra ok early entered room window guard
 
 open Classical in
 /-- Under the guards of the record, the drift at the PQ entry state is within the bound.

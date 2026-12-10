@@ -222,6 +222,31 @@ private theorem queueChargeBound_withoutPq (gloas : Bool) (x : ForkedBeaconState
   rfl
 
 open Apriori.Internal in
+/-- On a supported branch from Electra, the release ends with a reserve cut at the end.
+
+The cut is read at the epoch of the end, and its tokens fit the gain budget. -/
+private theorem reserveCut_of_supported {gloas : Bool} {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    (supported : Apriori.Internal.SupportedWith gloas shared tail high)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (electra : .pectra ≤ x.fork)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    ∃ (owned : Ownership) (final : List TaggedEntry),
+      ReserveCut x high y (getCurrentEpoch y.state) (final.map (·.entry)) owned ∧
+        QueueErasure final (pendingQueue y) ∧
+        owned.issued.card ≤ gainBudgetWith (config := config) gloas x high := by
+  obtain ⟨calls, final, consumed, paidTags, selected, payments, fresh, tags, _, chosen, actual⟩ :=
+    selectedInputs_of_run reservedReplay_slotStep blockReplay_proved shared tail high supported
+      twoSlots events replayed electra
+  obtain ⟨ledger, -⟩ := (LedgerCuts.ofStops tail fun i => Classical.choice
+    (Stop.exists tail i)).roundLedger_closed_electraWith gloas shared supported electra twoSlots
+  obtain ⟨_, _, owned, _, _, ⟨_, _, history, _⟩, _, _, _, _, _, issued, _⟩ :=
+    releaseProducer_of_block blockReplay_proved (fun _ _ _ => depositExits_provedWith) g x y
+      shared tail high supported twoSlots events replayed electra selected payments paidTags
+      actual chosen final consumed calls fresh tags ledger
+  obtain ⟨cut, erasure⟩ := reservedReplay_finalCut history
+  exact ⟨owned, final, cut, erasure, issued⟩
+
+open Apriori.Internal in
 /-- On a supported branch from Electra before PQ, the due credits at its end are bounded. -/
 private theorem credits_le_of_supported {gloas : Bool} {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
@@ -238,16 +263,8 @@ private theorem credits_le_of_supported {gloas : Bool} {g x y : ForkedBeaconStat
     omega
   obtain ⟨events, replayed, -⟩ := shared.balanceEvents_bounded_any_fork tail genesis high
   -- The release of the branch ends with an ownership that the gain budget funds.
-  obtain ⟨calls, final, consumed, paidTags, selected, payments, fresh, tags, _, chosen, actual⟩ :=
-    selectedInputs_of_run reservedReplay_slotStep blockReplay_proved shared tail high supported
-      twoSlots events replayed electra
-  obtain ⟨ledger, -⟩ := (LedgerCuts.ofStops tail fun i => Classical.choice
-    (Stop.exists tail i)).roundLedger_closed_electraWith gloas shared supported electra twoSlots
-  obtain ⟨_, _, owned, _, _, ⟨_, _, history, _⟩, _, _, _, _, _, issued, _⟩ :=
-    releaseProducer_of_block blockReplay_proved (fun _ _ _ => depositExits_provedWith) g x y
-      shared tail high supported twoSlots events replayed electra selected payments paidTags
-      actual chosen final consumed calls fresh tags ledger
-  obtain ⟨cut, erasure⟩ := reservedReplay_finalCut history
+  obtain ⟨owned, final, cut, erasure, issued⟩ :=
+    reserveCut_of_supported shared tail supported twoSlots electra replayed
   have loss := lossCorrection_le_lossBudgetWith shared tail supported twoSlots bands replayed
   have charges := departureCharges_le_of_supported shared tail supported twoSlots electra
   have electraY : .pectra ≤ y.fork := Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)

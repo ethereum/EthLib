@@ -128,7 +128,7 @@ Then the added term is about 0.16 of the stake for a window of 2 epochs from `x`
 
 It is about 0.30 for 10 epochs and 0.71 for 32, and it exceeds the stake past about 47.
 
-At 4 epochs, each 0.1% of the stake in `s0` adds about 0.07, and each 1% unregistered 0.14.
+At 4 epochs, each 0.1% of the stake in `s0` adds about 0.08, and each 1% unregistered 0.14.
 
 Before Heze no index is registered, so the bound then says nothing.
 

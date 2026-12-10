@@ -7,9 +7,16 @@ import all EthLib.Consensus.Proofs.DirectSafety.IntervalBounds
 import all EthLib.Consensus.Proofs.DirectSafety.LeakFloor
 import all EthLib.Consensus.Proofs.DirectSafety.LossBudgetFork
 import all EthLib.Consensus.Proofs.DirectSafety.Apriori.Ceiling
+-- The base bound uses the private credit split of the whistleblower bound.
+import all EthLib.Consensus.Proofs.DirectSafety.Apriori.Whistleblower
 -- They also use the private hysteresis at the PQ entry state, counts and upgrade facts.
 import all EthLib.Consensus.Proofs.AccountablePq.PqEntryCount
 import all EthLib.Consensus.Proofs.AccountablePq.PqEntryUpgrade
+import all EthLib.Consensus.Proofs.AccountablePq.PqEntryExits
+-- The excess bound uses the private reserve cut at the end of a supported branch.
+import all EthLib.Consensus.Proofs.AccountablePq.PqEntryCredits
+-- They also use the cap of a key slashed at `x` along a run.
+import EthLib.Consensus.Proofs.StakeMovement
 
 /-!
 # The growth from the split state of the slack, the excess and the base
@@ -436,7 +443,7 @@ private theorem fresh_card_le_of_enterPq {g x s t : ForkedBeaconState preset}
 
 The growth is the loss budget of the window and one downward band per activation of the window.
 
-The slashed keys add at most their stake. -/
+The slashed keys add at most their effective stake at the PQ entry state. -/
 theorem startSlack_le_growth_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (tail : Run config checks x s)
@@ -451,17 +458,14 @@ theorem startSlack_le_growth_of_enterPq {g x s t : ForkedBeaconState preset}
     (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
     -- One increment is within the upward band, and the activation balance within the cap.
     (bands : preset.IncrementWithinUpwardBand) (activation : ActivationWithinMaxEffective preset)
-    -- The withdrawal delay is positive.
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- The start is from Electra, and the slot after `s` enters PQ at `t`.
     (electra : .pectra ≤ x.fork)
     (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
     (entered : .pq ≤ t.fork)
     -- Assume that the registry at `t` has at most `2^40` keys.
     (room : t.state.validators.data.size ≤ 2 ^ 40) {high : Nat}
-    -- The epoch of `t` is at most `high + 1`, and the window ends before the far future.
+    -- The epoch of `t` is at most `high + 1`.
     (window : (getCurrentEpoch t.state).toNat ≤ high + 1)
-    (below : high + 3 < FAR_FUTURE_EPOCH.toNat)
     -- The guard of the window holds at `x` and `high`.
     (guard : forkGuardAt config x high) :
     startSlack t ≤ startSlack x + lossBudgetWith (config := config) true x high +
@@ -614,9 +618,22 @@ theorem startSlack_le_growth_of_enterPq {g x s t : ForkedBeaconState preset}
   change startSlack t ≤ _ + slashedLockedStake t
   omega
 
+/-- The number of keys active at `x` with an effective balance below one increment. -/
+def lightActiveCount (x : ForkedBeaconState preset) : Nat :=
+  x.state.validators.data.toList.countP fun v =>
+    isActiveValidator v (getCurrentEpoch x.state) &&
+      decide (v.effectiveBalance.toNat < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+
+open Classical in
 /-- From Electra, the capped excess at the PQ entry state is at most that at `x` plus its growth.
 
-The growth is the gain budget of the window and one upward band per activation of the window. -/
+The growth is the gain and loss budgets of the window, and one upward band per activation.
+
+A key slashed at `x` adds at most its cap there.
+
+A key that the branch slashes adds one upward band per increment of its stake at `x`.
+
+Each key active at `x` with less than one increment adds one upward band. -/
 theorem initialCappedExcess_le_growth_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (tail : Run config checks x s)
@@ -639,17 +656,275 @@ theorem initialCappedExcess_le_growth_of_enterPq {g x s t : ForkedBeaconState pr
     (entered : .pq ≤ t.fork)
     -- Assume that the registry at `t` has at most `2^40` keys.
     (room : t.state.validators.data.size ≤ 2 ^ 40) {high : Nat}
-    -- The epoch of `t` is at most `high + 1`, and the window ends before the far future.
+    -- The epoch of `t` is at most `high + 1`.
     (window : (getCurrentEpoch t.state).toNat ≤ high + 1)
-    (below : high + 3 < FAR_FUTURE_EPOCH.toNat)
     -- The guard of the window holds at `x` and `high`.
-    (guard : forkGuardAt config x high) :
+    (guard : forkGuardAt config x high) {s0 : Nat}
+    -- The unslashed active indices of `x` that the branch slashes weigh at most `s0` at `x`.
+    (few : Models.stake (indexWeight x.state)
+      ((unslashedIndices x.state).filter ((tail.snoc (.slot crossing)).SlashingEvidenceAt ·)) ≤
+        s0) :
     initialCappedExcess t ≤ initialCappedExcess x + gainBudgetWith (config := config) true x high +
+      lossBudgetWith (config := config) true x high +
       windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
           (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 *
-        preset.upwardBand := by
-  sorry
+        preset.upwardBand +
+      slashedCaps x +
+      preset.upwardBand *
+        (s0 / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + lightActiveCount x) := by
+  classical
+  have count := fresh_card_le_of_enterPq shared tail genesis caps aligned twoSlots positive electra
+    crossing early entered window
+  obtain ⟨hyst, matched⟩ := hysteresis_of_enterPq (shared.append tail) genesis caps bands
+    activation crossing early entered
+  have invariantT := (run_justified_separated ((shared.append tail).snoc (.slot crossing))
+    genesis).1
+  have indexableX := (run_justified_separated shared genesis).1.registryIndexable
+  -- The branch through the slot that enters PQ keeps the exits and the slashings.
+  have keptPq := (tail.snoc (.slot crossing)).exitStep caps
+  obtain ⟨pre, slot, post, upgraded, same⟩ :=
+    advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
+  have supported := heze_supported_of_enterPq shared tail genesis parameters caps aligned twoSlots
+    crossing early entered slot upgraded same room window guard
+  subst same
+  have before : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
+  have heze : Fork.hegota < .pq := by decide
+  have epoch : getCurrentEpoch post = getCurrentEpoch pre := getCurrentEpoch_upgradeToPq upgraded
+  -- Without PQ, the branch through the slot is a run from `x` to the Heze state.
+  let sharedW := shared.withoutPq twoSlots before
+  let branch := (tail.withoutPq twoSlots early).snoc (.slot slot)
+  obtain ⟨events, replayed⟩ := branch.balanceEvents_ok_any_fork high
+  -- The release of the branch ends with a reserve cut, whose tokens the gain budget funds.
+  obtain ⟨owned, final, cut, -, issued⟩ :=
+    reserveCut_of_supported sharedW branch supported twoSlots electra replayed
+  have loss := lossCorrection_le_lossBudgetWith sharedW branch supported twoSlots bands replayed
+  rw [gainBudgetWith_withoutPq] at issued
+  rw [lossBudgetWith_withoutPq] at loss
+  obtain ⟨genesisW, -, -, -, -, endEpoch, -, -, pq⟩ := id supported
+  let t : ForkedBeaconState preset := ⟨.pq, post⟩
+  change ((activeSet t).filter (· ∉ activeSet x)).card ≤ _ at count
+  let excessAt (u : ForkedBeaconState preset) (n : Nat) := Internal.potential u n - effectiveAt u n
+  let capped (v : Validator) :=
+    if v.slashed && decide (getCurrentEpoch x.state < v.withdrawableEpoch) then
+      (withdrawalMaxEffectiveBalance preset x.fork v).toNat
+    else 0
+  -- The unslashed keys active at `x` that the branch slashes, read as positions.
+  let named := ((unslashedIndices x.state).filter
+    ((tail.snoc (.slot crossing)).SlashingEvidenceAt ·)).image UInt64.toNat
+  let light (n : Nat) :=
+    if effectiveAt x n < preset.EFFECTIVE_BALANCE_INCREMENT.toNat then preset.upwardBand else 0
+  let charge (n : Nat) := if n ∈ named then
+      preset.upwardBand * (effectiveAt x n / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) + light n
+    else 0
+  have atT : initialCappedExcess t = ∑ n ∈ activeSet t, excessAt t n :=
+    Internal.active_sum_eq t invariantT.registryIndexable (excessAt t)
+  have capsSum : slashedCaps x = ∑ n ∈ Finset.range x.state.validators.data.toList.length,
+      (x.state.validators.data.toList[n]?.map capped).getD 0 :=
+    sum_map_eq_sum_range _ capped
+  -- Each active key at `t` is charged its loss and tokens, a band, its cap, or its stake at `x`.
+  have point : ∀ n ∈ activeSet t, excessAt t n ≤
+      ((lossAt x events n + (Apriori.Internal.held owned n).card) +
+        (if n ∈ activeSet x then 0 else preset.upwardBand)) +
+      (x.state.validators.data.toList[n]?.map capped).getD 0 + charge n := by
+    intro n member
+    obtain ⟨w, atT, activeT⟩ := Internal.active_position _ invariantT.registryIndexable member
+    obtain ⟨v, atH, slashedEq, -, activeH⟩ := migrated_at upgraded atT
+    replace activeH := activeH _ activeT
+    change isActiveValidator w (getCurrentEpoch post) = true at activeT
+    rw [epoch] at activeH
+    -- At `t` every key is within the bands, so its excess is at most the upward band.
+    have within : excessAt t n ≤ preset.upwardBand := by
+      obtain ⟨b, read⟩ : ∃ b, post.balances.data[n]? = some b :=
+        ⟨_, Array.getElem?_eq_getElem
+          (by rw [matched]; exact (Array.getElem?_eq_some_iff.mp atT).1)⟩
+      simp only [excessAt, Internal.potential, effectiveAt, actualBalanceAt, t, atT, read,
+        Option.map_some, Option.getD_some]
+      by_cases below : w.effectiveBalance < withdrawalMaxEffectiveBalance preset .pq w
+      · have up := hyst.up n w b atT read below
+        omega
+      · have atCap := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp below)
+        omega
+    by_cases inX : n ∈ activeSet x
+    swap
+    · -- A key not active at `x` is charged one band.
+      simp only [inX, ↓reduceIte]
+      omega
+    obtain ⟨u, atX, activeX⟩ := Internal.active_position x indexableX inX
+    have listX : x.state.validators.data.toList[n]? = some u := by simpa using atX
+    rw [listX, Option.map_some, Option.getD_some]
+    simp only [inX, ↓reduceIte, Nat.add_zero]
+    have numeric := toNat_toUInt64_of_indexable indexableX (Array.getElem?_eq_some_iff.mp atX).1
+    cases slashedX : u.slashed with
+    | true =>
+      -- A key slashed at `x` keeps its exit, so it was not withdrawable at `x`.
+      have assigned := run_slashed_exit_assigned shared genesis caps delay n u atX slashedX
+      have same := ((keptPq.withdrawal n u w atX atT).1 slashedX assigned).2.2
+      have ordered := invariantT.exitsOrdered w (Array.mem_of_getElem? atT)
+      have late : getCurrentEpoch t.state < w.withdrawableEpoch := by
+        simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at activeT
+        exact UInt64.lt_of_lt_of_le activeT.2 ordered
+      have open_ : getCurrentEpoch x.state < u.withdrawableEpoch :=
+        same ▸ UInt64.lt_of_le_of_lt keptPq.forward late
+      -- Its excess is at most its cap at `t`, which is at most its cap at `x`.
+      have cap := UInt64.le_iff_toNat_le.mp (slashed_cap_le_cap shared (tail.snoc (.slot crossing))
+        genesis caps (.inl electra) delay atX atT slashedX)
+      have cappedU : capped u = (withdrawalMaxEffectiveBalance preset x.fork u).toNat := by
+        simp [capped, slashedX, open_]
+      change (withdrawalMaxEffectiveBalance preset .pq w).toNat ≤ _ at cap
+      have bounded : excessAt t n ≤ (withdrawalMaxEffectiveBalance preset .pq w).toNat := by
+        simp only [excessAt, Internal.potential, effectiveAt, t, atT, Option.map_some,
+          Option.getD_some]
+        omega
+      rw [cappedU]
+      omega
+    | false =>
+      have cappedU : capped u = 0 := by simp [capped, slashedX]
+      rw [cappedU]
+      cases slashedW : w.slashed with
+      | true =>
+        -- The branch slashed a key unslashed at `x`, so its index is named.
+        have evidence := ((tail.snoc (.slot crossing)).slashed_evidenceAt n.toUInt64 w
+          (by rw [numeric]; exact atT) slashedW).resolve_left fun ⟨z, atZ, flag⟩ => by
+            rw [numeric, atX] at atZ
+            cases atZ
+            simp [slashedX] at flag
+        have namedN : n ∈ named := by
+          refine Finset.mem_image.mpr ⟨n.toUInt64, ?_, numeric⟩
+          simp only [unslashedIndices, Finset.mem_filter, List.mem_toFinset]
+          refine ⟨⟨(mem_getActiveValidatorIndices_of_indexable indexableX).mpr
+            ⟨u, by rw [numeric]; exact atX, activeX⟩, u, by rw [numeric]; exact atX, slashedX⟩,
+            evidence⟩
+        simp only [charge, namedN, ↓reduceIte, light]
+        by_cases heavy : effectiveAt x n < preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+        · -- A light key is charged one band.
+          simp only [heavy, ↓reduceIte]
+          omega
+        · -- A heavy key is charged at least one band, one per increment of its stake.
+          simp only [heavy, ↓reduceIte, Nat.add_zero]
+          rcases Nat.eq_zero_or_pos preset.EFFECTIVE_BALANCE_INCREMENT.toNat with zero | pos
+          · have none : preset.upwardBand = 0 := by
+              simp only [Preset.upwardBand, UInt64.toNat_div, zero, Nat.zero_div, Nat.zero_mul]
+            omega
+          · have one : 1 ≤ effectiveAt x n / preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
+              (Nat.le_div_iff_mul_le pos).mpr (by omega)
+            have scaled := Nat.mul_le_mul_left preset.upwardBand one
+            omega
+      | false =>
+        -- A key unslashed at both ends rises over its stake at `x` by the tokens it holds.
+        have unslashedH : v.slashed = false := by rw [← slashedEq]; exact slashedW
+        -- Its effective balance falls by at most its loss.
+        have fall := effectiveFall_le_keyLoss_any_fork sharedW branch genesisW caps aligned pq.1
+          high endEpoch replayed n.toUInt64 u v (by rw [numeric]; exact atX)
+          (by rw [numeric]; exact atH) activeX activeH unslashedH
+        rw [numeric] at fall
+        have sameP := potential_upgradeToPq upgraded n
+        have sameE := effectiveAt_upgradeToPq upgraded n
+        set y : ForkedBeaconState preset := ⟨.hegota, pre⟩
+        have lossEq : lossAt x events n = keyLoss x n events := by
+          simp [lossAt, atX, activeX, slashedX]
+        have supportedV : Apriori.Internal.SupportedAt (getCurrentEpoch pre) v :=
+          ⟨unslashedH, .inl activeH⟩
+        have effY : effectiveAt y n = v.effectiveBalance.toNat := by
+          simp [effectiveAt, y, atH]
+        have potentialY : Internal.potential y n = max v.effectiveBalance.toNat
+            (min (actualBalanceAt y n) (withdrawalMaxEffectiveBalance preset y.fork v).toNat) := by
+          simp [Internal.potential, y, atH]
+        have rise : Internal.potential y n ≤
+            effectiveAt x n + (Apriori.Internal.held owned n).card := by
+          by_cases reference : Apriori.Internal.NewReference x n
+          · -- A key with no exit at `x` holds tokens for its rise over its original.
+            have unretired : n ∉ owned.retired := fun retired =>
+              (cut.2.1 n retired v atH).1 _ (UInt64.le_refl _) supportedV
+            have bound := cut.2.2.2.1 n reference unretired ⟨v, atH, .inl supportedV⟩
+            have original := (cut.2.2.1 n).1
+            omega
+          · -- A key with an exit at `x` holds endpoint tokens for its rise over its stake.
+            have exitSet : u.exitEpoch ≠ FAR_FUTURE_EPOCH := fun far => reference (by
+              simp [Apriori.Internal.NewReference, atX, activeX, slashedX, far])
+            have bound := cut.2.2.2.2.1 n u v atX activeX slashedX exitSet atH
+              ⟨_, UInt64.le_refl _, supportedV⟩
+            have inter := Finset.card_le_card (Finset.inter_subset_left
+              (s₁ := Apriori.Internal.held owned n) (s₂ := owned.endpoint))
+            rw [effY] at bound
+            omega
+        change Internal.potential t n - effectiveAt t n ≤ _
+        rw [sameP, sameE]
+        omega
+  have summed := Finset.sum_le_sum point
+  rw [Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_add_distrib,
+    Finset.sum_add_distrib] at summed
+  -- The losses fit the loss correction, and the tokens those that the cut issued.
+  have losses := lossAt_sum_le indexableX events (activeSet t)
+  have tokens := sum_held_le owned (activeSet t)
+  -- The new keys add one band each.
+  have fresh : ∑ n ∈ activeSet t, (if n ∈ activeSet x then 0 else preset.upwardBand) =
+      ((activeSet t).filter (· ∉ activeSet x)).card * preset.upwardBand := by
+    rw [Finset.sum_ite, Finset.sum_const_zero, Finset.sum_const, smul_eq_mul, Nat.zero_add]
+  have freshLe := Nat.mul_le_mul_right preset.upwardBand count
+  -- The caps are those of positions of the registry at `x`.
+  have capsLe : ∑ n ∈ activeSet t, (x.state.validators.data.toList[n]?.map capped).getD 0 ≤
+      slashedCaps x := by
+    rw [capsSum]
+    refine Finset.sum_le_sum_of_ne_zero fun n _ nonzero => Finset.mem_range.mpr ?_
+    by_contra outside
+    exact nonzero (by simp [List.getElem?_eq_none (Nat.le_of_not_lt outside)])
+  -- The slashed keys add their stake at `x`, in increments, or one band when it is light.
+  have chargeLe : ∑ n ∈ activeSet t, charge n ≤
+      preset.upwardBand * (s0 / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + lightActiveCount x) := by
+    let slashedHere := (unslashedIndices x.state).filter
+      ((tail.snoc (.slot crossing)).SlashingEvidenceAt ·)
+    let lightHere := slashedHere.filter
+      fun i => effectiveAt x i.toNat < preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+    -- The charge is paid only by the named positions, which are the slashed indices.
+    have restricted : ∑ n ∈ activeSet t, charge n ≤ ∑ i ∈ slashedHere,
+        (preset.upwardBand * (effectiveAt x i.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) +
+          light i.toNat) := by
+      have imaged : ∑ n ∈ named, (preset.upwardBand *
+            (effectiveAt x n / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) + light n) =
+          ∑ i ∈ slashedHere, (preset.upwardBand *
+            (effectiveAt x i.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) + light i.toNat) :=
+        Finset.sum_image fun i _ j _ same => UInt64.toNat_inj.mp same
+      rw [← imaged]
+      simp only [charge]
+      rw [Finset.sum_ite_mem]
+      exact Finset.sum_le_sum_of_subset Finset.inter_subset_right
+    -- The increments of the stake are at most the increments of its sum.
+    have increments := Apriori.Internal.sum_div_le slashedHere (fun i => effectiveAt x i.toNat)
+      preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+    have weighed : ∑ i ∈ slashedHere, effectiveAt x i.toNat ≤ s0 := few
+    have stake := Nat.div_le_div_right (c := preset.EFFECTIVE_BALANCE_INCREMENT.toNat) weighed
+    -- The light slashed indices are positions of light active keys at `x`.
+    have lights : ∑ i ∈ slashedHere, light i.toNat = lightHere.card * preset.upwardBand := by
+      simp only [light]
+      rw [Finset.sum_ite, Finset.sum_const_zero, Finset.sum_const, smul_eq_mul, Nat.add_zero]
+    have counted : lightHere.card ≤ lightActiveCount x := by
+      unfold lightActiveCount
+      rw [countP_eq_card_positions, ← Finset.card_image_of_injective _ fun i j same =>
+        UInt64.toNat_inj.mp same]
+      refine Finset.card_le_card fun n member => ?_
+      obtain ⟨i, chosen, rfl⟩ := Finset.mem_image.mp member
+      obtain ⟨inSlashed, isLight⟩ := Finset.mem_filter.mp chosen
+      obtain ⟨inUnslashed, -⟩ := Finset.mem_filter.mp inSlashed
+      obtain ⟨inActive, -⟩ := Finset.mem_filter.mp inUnslashed
+      obtain ⟨v, found, active⟩ :=
+        (mem_getActiveValidatorIndices_of_indexable indexableX).mp (List.mem_toFinset.mp inActive)
+      have inside := (Array.getElem?_eq_some_iff.mp found).1
+      refine Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by simpa using inside), ?_⟩
+      have weight : effectiveAt x i.toNat = v.effectiveBalance.toNat := by
+        simp [effectiveAt, found]
+      simp only [Array.getElem?_toList, found, Option.any_some, active, Bool.true_and,
+        decide_eq_true_eq]
+      omega
+    rw [Finset.sum_add_distrib, ← Finset.mul_sum, lights] at restricted
+    have scaled := Nat.mul_le_mul_left preset.upwardBand (increments.trans stake)
+    have lighter := Nat.mul_le_mul_right preset.upwardBand counted
+    rw [Nat.mul_add]
+    rw [Nat.mul_comm (lightActiveCount x)] at lighter
+    omega
+  rw [atT]
+  omega
 
+open Apriori.Internal in
 /-- From Electra, the slashable base at the PQ entry state is at most a sum of four terms.
 
 They are the last ceiling of the window, the base at `x`, the gain budget, and the funding.
@@ -663,12 +938,9 @@ theorem slashableBase_le_of_enterPq {g x s t : ForkedBeaconState preset}
     --
     -- Its largest effective balances are whole numbers of increments.
     --
-    -- It has at least two slots per epoch, and a positive largest effective balance.
+    -- It has at least two slots per epoch.
     (parameters : Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
-    -- One increment is within the upward band, and the activation balance within the cap.
-    (bands : preset.IncrementWithinUpwardBand) (activation : ActivationWithinMaxEffective preset)
     -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- The start is from Electra, and the slot after `s` enters PQ at `t`.
@@ -677,9 +949,8 @@ theorem slashableBase_le_of_enterPq {g x s t : ForkedBeaconState preset}
     (entered : .pq ≤ t.fork)
     -- Assume that the registry at `t` has at most `2^40` keys.
     (room : t.state.validators.data.size ≤ 2 ^ 40) {high : Nat}
-    -- The epoch of `t` is at most `high + 1`, and the window ends before the far future.
+    -- The epoch of `t` is at most `high + 1`.
     (window : (getCurrentEpoch t.state).toNat ≤ high + 1)
-    (below : high + 3 < FAR_FUTURE_EPOCH.toNat)
     -- The guard of the window holds at `x` and `high`.
     (guard : forkGuardAt config x high) :
     slashableBase t ≤
@@ -687,6 +958,44 @@ theorem slashableBase_le_of_enterPq {g x s t : ForkedBeaconState preset}
         gainBudgetWith (config := config) true x high +
         (unassignedPreStake x + fundingCarry x +
           depositCapFor config true * driftHorizon x high) := by
-  sorry
+  obtain ⟨pre, slot, post, upgraded, same⟩ :=
+    advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
+  have supported := heze_supported_of_enterPq shared tail genesis parameters caps aligned twoSlots
+    crossing early entered slot upgraded same room window guard
+  subst same
+  have before : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
+  -- Without PQ, the branch through the slot is a run from `x` to the Heze state.
+  let sharedW := shared.withoutPq twoSlots before
+  let branch := (tail.withoutPq twoSlots early).snoc (.slot slot)
+  obtain ⟨genesisW, _, _, _, _, endEpoch, guardW, _, pq⟩ := id supported
+  obtain ⟨events, replayed⟩ := branch.balanceEvents_ok_any_fork high
+  have heze : Fork.hegota < .pq := by decide
+  -- The base at the Heze state is the base at `x` and the funding credits of the branch.
+  have base := run_base_bound sharedW genesisW branch caps electra delay pq.1
+    (absurd · (Nat.not_le_of_lt heze)) (absurd · (Nat.not_le_of_lt heze)) high endEpoch replayed
+  rw [fundCredit_sum] at base
+  -- The rewards and the sync credits fit the issuance, and the deposits the carry and the flow.
+  have issued := issuance_electraWith sharedW branch high true supported twoSlots electra replayed
+  have deposited := depositExits_provedWith sharedW branch high supported twoSlots electra events
+    replayed
+  -- The slashing credits are the other credits, which fit the whistleblower allowance.
+  have other := otherCredit_le_allowanceAtWith_electra sharedW genesisW branch caps aligned electra
+    true (fun off => absurd off (by decide)) pq.1 pq.sharedKeys pq.2.2.1 pq.2.2.2 twoSlots high
+    endEpoch guardW replayed issued (Nat.le_of_add_right_le deposited)
+  rw [otherCredit_sum_electra sharedW branch genesisW pq.1 pq.2.2.1 pq.2.2.2 electra delay
+    replayed] at other
+  change slashCredits events ≤ whistleblowerAllowanceAtWith (config := config.withoutPq) true x high
+    at other
+  have upgrade := slashableBase_upgradeToPq_le upgraded
+  -- The gain budget holds the carry, the flow, the issuance and the allowance.
+  have gain : fundingCarry x + ((List.range (driftHorizon x high + 1)).map
+        (exitFlowAtWith (config := config.withoutPq) true x high)).sum +
+      windowIssuanceWith (config := config.withoutPq) true x high +
+      whistleblowerAllowanceAtWith (config := config.withoutPq) true x high ≤
+      gainBudgetWith (config := config) true x high := by
+    rw [← gainBudgetWith_withoutPq]
+    unfold gainBudgetWith activationBudgetWith creditBudgetWith
+    omega
+  omega
 
 end EthLib.Consensus.DirectSafety
