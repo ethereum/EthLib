@@ -4427,8 +4427,11 @@ It takes a run from a state `x` to a state `y` before Gloas, and an epoch `e` at
 It weighs each validator by its effective balance at `x`, as `accountable_safety_of_weakSubjectivityPeriod` does, so a validator outside the registry of `x` weighs zero.
 The reference set is the active set of `x` at its epoch, and the changed set is the active set of `y` at `e`.
 The stake that joined is at most `pendingStake x`: the stake of the validators of `x` that are not active at its epoch and whose exit epoch there is after it.
+These are the validators that `preActiveStake x` (`Consensus/Proofs/DirectSafety/Apriori/Bound.lean`) counts, but `pendingStake x` weighs each by its effective balance alone, where `preActiveStake x` takes the larger of that and its balance up to its cap.
 The stake that left is at most the sum of three parts.
 The first is `inheritedExitStake x e`, the stake of the validators active at `x` whose exit epoch at `x` is at most `e`.
+When `e` is after the epoch of `x`, it reads the same validators and effective balances as `scheduledExitStake x (e - epoch x - 1)` (same file as `preActiveStake`).
+At the epoch of `x` it is zero, because an active validator's exit epoch is after that epoch.
 The second is the sum of the run's charges whose exit epoch is at most `e`.
 The third is `Run.departureDrop`: for each of those charges, how far the effective balance at `x` exceeds the charge.
 The charge is the effective balance before the step that assigns the exit, so the drop compares `x` with that step; `Run.departureRise` compares the charge with the end of the run instead.
