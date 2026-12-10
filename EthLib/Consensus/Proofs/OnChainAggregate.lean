@@ -384,8 +384,7 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
 
 /-- From Electra, network aggregates of distinct committees of one slot share no attester.
 
-This is the condition of `isValidIndexedAttestation_of_computeOnChainAggregate` that no validator
-attests in two of the aggregates. -/
+It gives the `disjoint` premise of `isValidIndexedAttestation_of_computeOnChainAggregate`. -/
 theorem nodup_flatten_of_distinct_committees {electra : .pectra ≤ fork}
     {networkAggregates : List (Attestation preset fork)} {signers : List (List ValidatorIndex)}
     {data : AttestationData}
@@ -399,8 +398,9 @@ theorem nodup_flatten_of_distinct_committees {electra : .pectra ≤ fork}
     (sameData : ∀ aggregate ∈ networkAggregates, aggregate.data = data)
     -- Each committee that one of them names is below the count of committees of the slot.
     --
-    -- `lt_getCommitteeCountPerSlot_of_checkAttestationCommittees` gives it from the committee
-    -- check, when the epoch of the target is that of the slot.
+    -- `lt_getCommitteeCountPerSlot_of_checkAttestationCommittees` gives it from the check.
+    --
+    -- That bound reads the epoch of the target, which must be the epoch of the slot.
     (below : ∀ aggregate ∈ networkAggregates,
       ∀ index ∈ getCommitteeIndices (aggregate.committeeBits electra),
         index < getCommitteeCountPerSlot state (computeEpochAtSlot preset data.slot))
@@ -477,8 +477,10 @@ private theorem attestationCommitteesSize_blocks {data : AttestationData} {bits 
 
 /-- From Electra, the on-chain aggregate of network aggregates passes the committee check.
 
-With `isValidIndexedAttestation_of_computeOnChainAggregate`, this gives the hypotheses
-`committees` and `valid` of `processAttestation_exists_ok`, which takes `.altair ≤ fork`. -/
+With `isValidIndexedAttestation_of_computeOnChainAggregate`, it gives two premises of a theorem.
+
+They are `committees` and `valid` of `processAttestation_exists_ok`, which needs `.altair ≤ fork`.
+-/
 theorem checkAttestationCommittees_of_computeOnChainAggregate {electra : .pectra ≤ fork}
     {networkAggregates : List (Attestation preset fork)} {data : AttestationData}
     {attestation : Attestation preset fork}
