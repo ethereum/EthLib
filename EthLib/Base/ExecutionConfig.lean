@@ -92,13 +92,13 @@ def readTime (j : Json) (fork : Fork) (name : String) : Except ConfigError (Opti
     | .error _ => throw (.forkTimeInvalid fork)
 
 /-- The blob schedule of one entry: its target, maximum and update fraction. -/
-def readSchedule (fork : Fork) (v : Json) : Except ConfigError BlobSchedule :=
+def readBlobSchedule (fork : Fork) (v : Json) : Except ConfigError BlobSchedule :=
   match v.getObjValAs? Nat "target", v.getObjValAs? Nat "max",
       v.getObjValAs? Nat "baseFeeUpdateFraction" with
   | .ok target, .ok max, .ok fraction =>
-    -- The three numbers must meet the bounds of a schedule, which keep the first two in 64 bits.
+    -- The three numbers must meet the bounds of a blob schedule, which keep two of them in 64 bits.
     match BlobSchedule.ofNat target max fraction with
-    | .ok schedule => pure schedule
+    | .ok blobSchedule => pure blobSchedule
     | .error reason => throw (.blobEntryOutOfBounds fork reason)
   | _, _, _ => throw (.blobEntryMalformed fork)
 
@@ -114,7 +114,7 @@ def blobScheduleOf (config : ChainConfig) (fork : Fork) : Option BlobSchedule :=
   config.blobSchedules.findSome? fun (f, _, s) => if f = some fork then some s else none
 
 /-- The time and the blob schedule of one fork, from the file and the base. -/
-def readFork (base : ChainConfig) (j schedules : Json) (fork : Fork) (name : String) :
+def readFork (base : ChainConfig) (j blobScheduleObject : Json) (fork : Fork) (name : String) :
     Except ConfigError (Option Nat × Option BlobSchedule) := do
   -- The time of the file, else the time of the base.
   --
@@ -125,14 +125,14 @@ def readFork (base : ChainConfig) (j schedules : Json) (fork : Fork) (name : Str
   -- The entry of the fork, from Dencun on.
   --
   -- Blob schedules start at Dencun, as in the object of EIP-7840, so an earlier entry is ignored.
-  let schedule ← if .dencun ≤ fork then
-      match schedules.getObjVal? name with
+  let blobSchedule ← if .dencun ≤ fork then
+      match blobScheduleObject.getObjVal? name with
       | .error _ => pure none
-      | .ok v => some <$> readSchedule fork v
+      | .ok v => some <$> readBlobSchedule fork v
     else pure none
   -- An entry needs a time for its fork: without one, it would have no activation.
-  if time.isNone ∧ schedule.isSome then throw (.blobEntryWithoutTime fork)
-  return (time, schedule)
+  if time.isNone ∧ blobSchedule.isSome then throw (.blobEntryWithoutTime fork)
+  return (time, blobSchedule)
 
 /-- A chain configuration, with the fork times and blob schedules of a configuration file.
 
@@ -143,14 +143,15 @@ The base gives the chain ID, the deposit contract and the forks by block number.
 It also gives the time of a fork that the file does not time. -/
 def readExecutionConfig (base : ChainConfig) (j : Json) : Except ConfigError ChainConfig := do
   unless j matches .obj _ do throw .configNotObject
-  -- An absent schedule object reads as null, which holds no entry.
-  let schedules := j.getObjValD "blobSchedule"
-  unless (schedules matches .obj _) || (schedules matches .null) do throw .blobScheduleNotObject
+  -- An absent blob schedule object reads as null, which holds no entry.
+  let blobScheduleObject := j.getObjValD "blobSchedule"
+  unless (blobScheduleObject matches .obj _) || (blobScheduleObject matches .null) do
+    throw .blobScheduleNotObject
   -- The time and the entry of each named fork, in the order of the timeline.
   --
   -- A name in the file that no fork has is ignored.
   let read ← forkNames.mapM fun (fork, name) => do
-    return (fork, ← readFork base j schedules fork name)
+    return (fork, ← readFork base j blobScheduleObject fork name)
   let config : ChainConfig := { base with
     -- The forks by block number of the base, then the named forks by time.
     -- Last come the forks by time of the base that have no name in a file.
@@ -161,16 +162,16 @@ def readExecutionConfig (base : ChainConfig) (j : Json) : Except ConfigError Cha
     --
     -- The blob schedules come from the file, and replace those of the base.
     --
-    -- A fork without an entry keeps the schedule before it.
+    -- A fork without an entry keeps the blob schedule before it.
     --
-    -- For example, Fusaka keeps the schedule of Pectra on Hoodi.
+    -- For example, Fusaka keeps the blob schedule of Pectra on Hoodi.
     --
-    -- EIP-7892 asks a fork that changes the schedule for an entry:
+    -- EIP-7892 asks a fork that changes the blob schedule for an entry:
     -- https://eips.ethereum.org/EIPS/eip-7892#blob-schedule-configuration
     --
-    -- A file without one gives that fork the schedule before it.
-    blobSchedules := read.filterMap fun (fork, time, schedule) =>
-      match time, schedule with
+    -- A file without one gives that fork the blob schedule before it.
+    blobSchedules := read.filterMap fun (fork, time, blobSchedule) =>
+      match time, blobSchedule with
       | some t, some s => some (some fork, .time t, s)
       | _, _ => none }
   -- The forks of the result must activate in the order of the timeline.
@@ -178,7 +179,7 @@ def readExecutionConfig (base : ChainConfig) (j : Json) : Except ConfigError Cha
   return config
 
 /-- The entry of a blob schedule: its target, maximum and update fraction, as JSON numbers. -/
-def scheduleJson (s : BlobSchedule) : Json :=
+def blobScheduleJson (s : BlobSchedule) : Json :=
   Json.mkObj [("target", toJson s.target.toNat), ("max", toJson s.max.toNat),
     ("baseFeeUpdateFraction", toJson s.baseFeeUpdateFraction)]
 
@@ -188,18 +189,18 @@ Reading what it writes gives back a writable configuration.
 
 The base of that read keeps only the forks by block number.
 
-A schedule takes the activation of its fork, which the file gives by time only. -/
+A blob schedule takes the activation of its fork, which the file gives by time only. -/
 def writeExecutionConfig (config : ChainConfig) : Json :=
   Json.mkObj <|
-    -- One entry for each named fork that keeps a schedule: the first one kept with that fork.
+    -- One entry for each named fork that keeps a blob schedule: the first one kept with that fork.
     --
-    -- A schedule without a fork, or of a fork with no name, is left out.
+    -- A blob schedule without a fork, or of a fork with no name, is left out.
     --
-    -- So is a later schedule of the same fork.
+    -- So is a later blob schedule of the same fork.
     --
-    -- The reader ignores an entry before Dencun, so a schedule of Shanghai does not read back.
+    -- The reader ignores an entry before Dencun, so a blob schedule of Shanghai does not read back.
     ("blobSchedule", Json.mkObj (forkNames.filterMap fun (fork, name) =>
-      (blobScheduleOf config fork).map fun s => (name, scheduleJson s))) ::
+      (blobScheduleOf config fork).map fun s => (name, blobScheduleJson s))) ::
     -- One time key for each named fork that activates by time.
     --
     -- The time of a fork with no name in a file is left out.
@@ -208,12 +209,12 @@ def writeExecutionConfig (config : ChainConfig) : Json :=
 
 /-- A configuration that a configuration file holds whole, so that the writer loses nothing. -/
 def Writable (config : ChainConfig) : Prop :=
-  -- Its forks and schedules are in the order of the timeline.
+  -- Its forks and blob schedules are in the order of the timeline.
   config.Ordered ∧
   -- Each fork that activates by time has a name in a file, and a time below `2^64`.
   (∀ f t, (f, Activation.time t) ∈ config.activations →
     f ∈ forkNames.map Prod.fst ∧ t < ACTIVATION_BOUND) ∧
-  -- Each schedule belongs to a fork, in the order of the forks.
+  -- Each blob schedule belongs to a fork, in the order of the forks.
   config.blobSchedules.Pairwise (fun x y => ∀ f g, x.1 = some f → y.1 = some g → f < g) ∧
   -- Each belongs to a fork from Dencun on, and activates with it, by time.
   (∀ g a s, (g, a, s) ∈ config.blobSchedules →
