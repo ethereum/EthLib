@@ -217,7 +217,7 @@ The stages start from a state of a run from a Phase 0 genesis of deposits.
 
 The roots of the slot of that state are cached first.
 
-This is the key premise of the draws at the cached state, without its fork and period conditions
+This is the key premise of the draws at the cached state, without its fork and period conditions.
 
 That premise reads states that slots reach, so a caller first extends the run over those slots. -/
 theorem Run.keysValid_of_readyStages {g x : ForkedBeaconState preset} {eth1BlockHash : Hash32}

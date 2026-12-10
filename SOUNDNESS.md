@@ -4602,8 +4602,8 @@ It also assumes that the effective balances of those validators are whole number
 `lt_two_mul_honest_supportersOf_of_isOneConfirmed` (`Consensus/Proofs/ForkChoice/FastConfirmation/Sets.lean`) builds the supporters, the equivocators and the committee members from the store, and their stakes are the store's numbers.
 It replaces that assumption with an invariant of the state: each effective balance of the source of balances is a whole number of increments.
 It also assumes that the increment of the preset is a whole number of 100 Gwei, as 10^9 Gwei is.
-No theorem yet derives that from the state transition.
-The update of effective balances keeps it, but the other steps and the upgrades have no proof.
+`Store.Reachable.checkpointState_aligned` and `Store.Reachable.getPulledUpHeadState_aligned` (`Consensus/Proofs/ForkChoice/Checkpoints.lean`) derive the invariant for each checkpoint state and each pulled-up state of the head of a reachable store.
+They need the anchor state to keep `Invariant`, and the largest effective balances of the preset to be whole numbers of increments (`MaxEffectiveBalancesAligned`), as mainnet and minimal are.
 It also assumes that each supporter of the block is a member of the committees of the range.
 The store checks a vote against the committees in the state of its target, while the rule reads them in the state of the head.
 In a store with a forward clock, `Store.ForwardReachable.votesHaveOrigins` gives each latest vote the facts of its attestation.
@@ -6619,7 +6619,11 @@ The registry must hold the key of every honest validator.
 Before Deneb, each attestation of the list must be at most one epoch older than the block.
 The steps of a block before its attestations, and the capacity of a block, are not covered here.
 Satisfiability on a run from genesis is left to the assembled theorem.
-No theorem yet shows that the stake of those members reaches two thirds at the end of the epoch.
+`exists_counted_quorum` (`Consensus/Proofs/PlausibleLivenessSteps.lean`) takes an honest run from a state `x` before Gloas to the last slot of an epoch one or two epochs after that of `x`.
+There a set that the justification test counts for the target holds two thirds of the active stake.
+It assumes that the honest members of the other slots of that epoch hold the flag (`VotesGathered`).
+It also assumes that, at `x`, three times the honest stake without one slot's share covers twice the active stake plus the margin.
+`exists_counted_quorum_fork` states the same at every fork.
 `foldlM_processAttestation_honestSlotAggregate` runs a list of honest aggregates of slots in the same way, from Electra.
 It shares the proof of the list form, so the bookkeeping of the budget and of the flags is written once.
 Each aggregate asks the hypotheses of `processAttestation_honestSlotAggregate` for its slot, and the budget leaves room for one reward for each aggregate.
@@ -7080,9 +7084,13 @@ The rise is zero for a key whose effective balance does not grow after its exit 
 The first is the validator's balance at `w` above its charge.
 The second is the sum of the increases of its balance from one state of the run to the next (`pathCredits`), before or after the charge.
 Those increases come from every source that credits a balance: epoch rewards, sync committee rewards, proposer and whistleblower rewards, deposits that create or top up the validator (those of a block before Electra, and from Electra the pending deposits, including the excess balance that a switch to compounding credentials or the upgrade to Electra queues back), and pending consolidations whose balance moves into it.
+Each of those steps credits through `increaseBalance`: `applyDeltas`, `applySyncReward`, `processAttestationAltair`, `slashValidator`, `applyPendingDeposit` and `passPendingConsolidations`.
+A deposit that creates the validator instead registers it with its balance, through `addValidatorToRegistry`.
 The bound needs no premise, and holds at every fork.
 `Run.departureRise_le` (same file) adds, when `w` is reached from genesis and the preset orders its caps, the cap of the validator at `x` less the charge, and takes the lesser of the two for each charge.
 The cap term holds for every source, and is zero when the charge is at least the validator's cap at `x`.
+It reads `Run.effectiveBalance_capped` (`Consensus/Proofs/Transition/ValidatorCaps.lean`), which needs both premises: a state that no run reaches from genesis may hold an effective balance above its cap.
+A caller discharges the order of the caps with `CapOrder.mainnet` or `CapOrder.minimal`.
 From the state after the charging step, the cap stays the same within one fork: it never falls (`Run.validatorCap_mono`), and a validator with an exit cannot switch to compounding credentials (`Run.compounding_of_exit_assigned`).
 The charging step itself can switch the validator before it assigns the exit.
 For example, a block's requests can switch a 0x01 validator and then consolidate it into another.
