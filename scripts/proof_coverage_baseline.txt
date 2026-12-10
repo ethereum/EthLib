@@ -2287,6 +2287,9 @@ touched pectra EthLib.Consensus.BeaconApi.viewStatus
 touched fusaka EthLib.Consensus.BeaconApi.viewStatus
 touched glamsterdam EthLib.Consensus.BeaconApi.viewStatus
 touched hegota EthLib.Consensus.BeaconApi.viewStatus
+touched dencun EthLib.Consensus.BeaconBlock.bidCommitments
+touched pectra EthLib.Consensus.BeaconBlock.bidCommitments
+touched fusaka EthLib.Consensus.BeaconBlock.bidCommitments
 touched glamsterdam EthLib.Consensus.BeaconBlock.bidCommitments
 touched hegota EthLib.Consensus.BeaconBlock.bidCommitments
 touched phase0 EthLib.Consensus.BeaconBlock.genesis

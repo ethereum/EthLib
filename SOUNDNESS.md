@@ -90,9 +90,9 @@ The report itself also prints the number of rules at each fork.
 | altair | 1426 | 14 |
 | bellatrix | 1437 | 14 |
 | shapella | 1447 | 14 |
-| dencun | 1460 | 14 |
-| pectra | 1486 | 14 |
-| fusaka | 1492 | 14 |
+| dencun | 1461 | 14 |
+| pectra | 1487 | 14 |
+| fusaka | 1493 | 14 |
 | glamsterdam | 1605 | 16 |
 | hegota | 1592 | 16 |
 <!-- end generated -->
@@ -1871,9 +1871,13 @@ Before Gloas it also needs one blob per commitment.
 `verifyDataColumnSidecarKzgProofs_of_getDataColumnSidecars` shows that the batch check accepts each sidecar of the column builder.
 For a well-formed setup, it needs cells, proofs and commitments that come from the same blobs, in order.
 Those commitments are the carried ones before Gloas, and those of the bid from Gloas.
-No theorem states yet that a built sidecar passes its shape check, which also needs at least one blob.
-Before Gloas that check needs at most the blob limit at the epoch of the header.
-From Gloas it needs as many rows as the commitments of the bid, which the builder does not check.
+`verifyDataColumnSidecar_eq_true_iff_of_getDataColumnSidecars` shows when a sidecar of the column builder passes its shape check.
+A built sidecar always comes from at least one row, has an index below `NUMBER_OF_COLUMNS`, and holds one cell and one proof per row (`shape_of_mem_getDataColumnSidecars`).
+So it passes exactly when two conditions hold, and the builder checks neither of them.
+Before Gloas there are at most as many rows as the blob limit at the epoch of the header.
+From Gloas the bid holds one commitment per row.
+`verifyDataColumnSidecar_of_getDataColumnSidecarsFromBlock` shows that the sidecars of a block pass under the same two conditions.
+There the limit is at the epoch of the block, and the commitments are those of its bid.
 
 A node can build column sidecars itself: by rebuilding the data from at least half of the columns, or from the blobs that its execution layer returns for a block.
 It must then treat them as if gossip had sent them.
