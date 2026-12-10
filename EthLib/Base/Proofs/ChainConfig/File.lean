@@ -10,15 +10,11 @@ import EthLib.Base.Proofs.List
 import EthLib.Base.Proofs.MapM
 
 /-!
-# Proofs: the fork times and blob schedules of a configuration file
+# Proofs: the configuration file of a client
 
-Reading what the writer wrote gives the configuration back, when a file can hold it whole.
+What the writer wrote reads back whole, and mainnet, Hoodi and Sepolia can be written.
 
-A file holds mainnet, Hoodi and Sepolia whole.
-
-After a file is read, the blob schedule at a block is the latest entry that the block reached.
-
-The forks of a configuration that the reader gives are in the order of the timeline.
+What the reader gives is ordered, with the latest entry reached as its blob schedule.
 
 Two errors of the reader with one code come from one constructor.
 -/

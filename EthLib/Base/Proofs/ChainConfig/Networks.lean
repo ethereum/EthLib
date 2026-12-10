@@ -15,7 +15,7 @@ namespace EthLib.Base
 
 namespace ChainConfig
 
-variable {config : ChainConfig} {n t : Nat} {f : Fork}
+variable {n t : Nat} {f : Fork}
 
 /-! ## Mainnet -/
 

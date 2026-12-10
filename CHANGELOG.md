@@ -2733,7 +2733,8 @@ Not yet released.
   The namespace `EthLib.Base.ExecutionConfig` becomes `EthLib.Base.ChainConfig.File`: `readExecutionConfig` becomes `File.read`, `writeExecutionConfig` becomes `File.write`, and `ConfigError` becomes `File.Error`.
   The theorems `readExecutionConfig_write`, `readExecutionConfig_ordered` and `ConfigError.code_injective` become `File.read_write`, `File.read_ordered` and `File.Error.code_injective`.
   The Python messages of the file reader and `bindings/contract/contract.json` name the error `EthLib.Base.ChainConfig.File.Error`; its codes stay 1 to 7.
-  No other declaration changes its name, body or statement.
+  No other declaration changes its name or statement; in the reader, a local variable is renamed.
+  Seven importers now import only the module they need, such as `ChainConfig/Basic` or `ChainConfig/Networks`.
 
 - In Lean, declarations of the execution layer whose names did not say what they hold are renamed.
   No definition body and no theorem statement changes, other than the names.

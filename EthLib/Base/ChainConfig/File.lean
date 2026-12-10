@@ -147,7 +147,7 @@ def read (base : ChainConfig) (j : Json) : Except Error ChainConfig := do
   -- A name in the file that no fork has is ignored.
   --
   -- A fork that the file does not time keeps the time of the base.
-  let read ← forkNames.mapM fun (fork, name) => do
+  let forks ← forkNames.mapM fun (fork, name) => do
     return (fork, ← readFork base j blobScheduleObject fork name)
   -- The chain ID and the deposit contract stay those of the base.
   let config : ChainConfig := { base with
@@ -155,7 +155,7 @@ def read (base : ChainConfig) (j : Json) : Except Error ChainConfig := do
     --
     -- Last come the forks by time of the base that have no name in a file.
     activations := base.activations.filter (fun (_, a) => a matches .block _) ++
-      read.filterMap (fun (fork, time, _) => time.map fun t => (fork, .time t)) ++
+      forks.filterMap (fun (fork, time, _) => time.map fun t => (fork, .time t)) ++
       base.activations.filter fun (f, a) => a matches .time _ ∧ f ∉ forkNames.map Prod.fst
     -- Each entry of the file, activated at the time of its fork.
     --
@@ -169,7 +169,7 @@ def read (base : ChainConfig) (j : Json) : Except Error ChainConfig := do
     -- https://eips.ethereum.org/EIPS/eip-7892#blob-schedule-configuration
     --
     -- A file without one gives that fork the blob schedule before it.
-    blobSchedules := read.filterMap fun (fork, time, blobSchedule) =>
+    blobSchedules := forks.filterMap fun (fork, time, blobSchedule) =>
       match time, blobSchedule with
       | some t, some s => some (some fork, .time t, s)
       | _, _ => none }
