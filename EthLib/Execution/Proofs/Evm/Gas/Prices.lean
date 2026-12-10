@@ -169,6 +169,11 @@ theorem gasSchedule_of_glamsterdam_le {fork : Fork} (h : fork ≥ .glamsterdam) 
   dsimp only [gasSchedule]
   simp [h, WARM_ACCESS, COLD_STORAGE_ACCESS, STORAGE_WRITE]
 
+/-- From Glamsterdam, a floor token costs 16 gas, as EIP-7976 sets it. -/
+theorem TX_DATA_TOKEN_FLOOR_of_glamsterdam_le {fork : Fork} (h : fork ≥ .glamsterdam) :
+    (gasSchedule fork).TX_DATA_TOKEN_FLOOR = 16 := by
+  simp [gasSchedule, h]
+
 /-- The price to access and write the account of a creation is 12000, as EIP-8038 lists it. -/
 theorem createAccess_eq : CREATE_ACCESS = 12000 := by
   decide
