@@ -767,7 +767,9 @@ theorem departure_charges_le_funded_window {g x y : ForkedBeaconState preset}
 
 /-- The funded bound on the departures charged by epoch `high + 1` holds for a run of any length.
 
-A step that starts after epoch `high + 1` charges each departure past it, so the run is cut there.
+A step that starts at epoch `high + 1` or later charges each departure past it.
+
+So the run is cut at the last state of that epoch.
 
 The window still reads the balance events of the steps that start by epoch `high + 1`. -/
 theorem departure_charges_le_funded_window_of_any_end {g x y : ForkedBeaconState preset}
