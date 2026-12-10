@@ -88,16 +88,16 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1527 | 16 |
-| altair | 1545 | 16 |
-| bellatrix | 1556 | 16 |
-| shapella | 1566 | 16 |
-| dencun | 1580 | 16 |
-| pectra | 1607 | 16 |
-| fusaka | 1612 | 16 |
-| glamsterdam | 1726 | 18 |
-| hegota | 1720 | 18 |
-| pq | 1709 | 18 |
+| phase0 | 1527 | 19 |
+| altair | 1545 | 19 |
+| bellatrix | 1556 | 19 |
+| shapella | 1566 | 19 |
+| dencun | 1580 | 19 |
+| pectra | 1607 | 19 |
+| fusaka | 1612 | 19 |
+| glamsterdam | 1727 | 22 |
+| hegota | 1721 | 22 |
+| pq | 1711 | 22 |
 <!-- end generated -->
 
 EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.
@@ -10394,6 +10394,24 @@ The derived key is public once the BLS key is, so anyone can deposit to it first
 A legacy deposit sent after that tops up the validator or builder that the first deposit made, and the amount goes to the withdrawal credentials of that first deposit, or for a builder to its execution address.
 A preregistration of the derived key with other credentials instead makes the legacy deposit change nothing, and its amount is credited to no validator or builder (`usePreregistration`, `useBuilderPreregistration`, `Consensus/Transition/Preregistrations.lean` and `Consensus/Transition/BuilderRequests.lean`).
 [EIPs#12817](https://github.com/ethereum/EIPs/pull/12817), still open, proposes to credit a legacy top-up only when the credentials match, or for a builder the execution address.
+
+A Heze deposit whose key field starts with the zero prefix of a leanXMSS key, and whose withdrawal credentials are not BLS credentials, is processed in two ways, by the side of the upgrade to PQ where it is applied.
+At Heze its key is no valid BLS key, since a compressed key sets the top bit of its first byte, so the [signature check](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/heze/beacon-chain.md#modified-apply_pending_deposit) rejects it and the deposit changes nothing.
+If it is still pending at the upgrade, [`compute_pending_deposits`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/fork.md#new-compute_pending_deposits) keeps it unchanged, since no validator has its key.
+At PQ [`is_legacy_pubkey`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#new-is_legacy_pubkey) reads it as a leanXMSS deposit, and [`apply_pending_deposit`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#modified-apply_pending_deposit) adds a validator with no signature check, which takes the first bytes of its signature field as its VRF root.
+[EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#pending-deposit-migration) states instead that a pending deposit for a new validator keeps its BLS key and is processed as a legacy deposit, and the note above [`compute_pending_deposits`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/fork.md#new-compute_pending_deposits) says the same, so the specification disagrees with itself.
+The `pq` branch of consensus-specs at `ba67f6b` keeps the rule above, and so does EthLib: `pendingDeposit_requestPubkey_diverges` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) proves each step.
+The outcome of one deposit thus depends on when it is applied.
+The key after the prefix may be another person's leanXMSS key, if that key is known before the fork.
+Such a pending deposit never meets the preregistration check, which runs only on requests, so it fixes the credentials of that key's validator, as a PQ deposit request does for a key with no preregistration.
+The prefix is 16 zero bytes and the root 32 bytes in EthLib's tree, and 12 and 36 bytes at `ba67f6b`; the case is the same.
+
+From PQ, a legacy deposit request meets the preregistration of the leanXMSS key derived from its BLS key.
+[`process_deposit_request`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#modified-process_deposit_request) compares its withdrawal credentials and the leading bytes of its signature field with the record, and uses the record up when both match.
+Yet [`compute_deposit_vrf_root`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#new-compute_deposit_vrf_root) gives the validator of a legacy deposit the root derived from its BLS key, whatever its signature field holds.
+So such a validator takes the preregistered root only when that root equals the derived one, and the check compares bytes that the validator never uses as its root.
+The validator of a legacy deposit to a new key exits at once and never proposes, so the root it holds is not read.
+The `pq` branch of consensus-specs at `ba67f6b` has this rule, and so does EthLib: `legacyDeposit_preregistration_diverges` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) states it for every request that the record lets through.
 
 A creation at an address that holds storage but no code and nonce 0 has two readings.
 [EIP-7610](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-7610.md#specification), in Last Call, makes it fail at every fork, but no fork activates it: Glamsterdam declined it ([EIP-7773 at `f9976e6`](https://github.com/ethereum/EIPs/blob/f9976e6848a26919b98369d5ed21dc2d5fd7aca1/EIPS/eip-7773.md#declined-for-inclusion)).
