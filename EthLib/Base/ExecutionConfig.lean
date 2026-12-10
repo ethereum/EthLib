@@ -134,14 +134,9 @@ def readFork (base : ChainConfig) (j blobScheduleObject : Json) (fork : Fork) (n
   if time.isNone ∧ blobSchedule.isSome then throw (.blobEntryWithoutTime fork)
   return (time, blobSchedule)
 
-/-- A chain configuration, with the fork times and blob schedules of a configuration file.
-
-The file is the object that holds these keys, which a genesis file nests under `config`.
-
-The base gives the chain ID, the deposit contract and the forks by block number.
-
-It also gives the time of a fork that the file does not time. -/
+/-- A base chain configuration, updated with the fork times and blob schedules of a file. -/
 def readExecutionConfig (base : ChainConfig) (j : Json) : Except ConfigError ChainConfig := do
+  -- The file is a JSON object, the one that a genesis file nests under `config`.
   unless j matches .obj _ do throw .configNotObject
   -- An absent blob schedule object reads as null, which holds no entry.
   let blobScheduleObject := j.getObjValD "blobSchedule"
@@ -150,10 +145,14 @@ def readExecutionConfig (base : ChainConfig) (j : Json) : Except ConfigError Cha
   -- The time and the entry of each named fork, in the order of the timeline.
   --
   -- A name in the file that no fork has is ignored.
+  --
+  -- A fork that the file does not time keeps the time of the base.
   let read ← forkNames.mapM fun (fork, name) => do
     return (fork, ← readFork base j blobScheduleObject fork name)
+  -- The chain ID and the deposit contract stay those of the base.
   let config : ChainConfig := { base with
     -- The forks by block number of the base, then the named forks by time.
+    --
     -- Last come the forks by time of the base that have no name in a file.
     activations := base.activations.filter (fun (_, a) => a matches .block _) ++
       read.filterMap (fun (fork, time, _) => time.map fun t => (fork, .time t)) ++
