@@ -385,6 +385,7 @@ public import EthLib.Consensus.Proofs.Transition.PendingIncluders
 public import EthLib.Consensus.Proofs.Transition.PendingTail
 public import EthLib.Consensus.Proofs.Transition.PqPtcSelection
 public import EthLib.Consensus.Proofs.Transition.PqRegistrations
+public import EthLib.Consensus.Proofs.Transition.PqRegistrationInterchange
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationRefresh
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationSuppression
 public import EthLib.Consensus.Proofs.Transition.Preregistrations
