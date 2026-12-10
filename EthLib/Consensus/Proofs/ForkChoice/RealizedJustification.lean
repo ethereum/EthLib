@@ -395,9 +395,9 @@ private theorem Store.Reachable.storeBelow {store : Store preset fork}
     (sound : Invariant anchorState) : StoreBelow (getCurrentEpoch anchorState).toNat store := by
   induction reachable with
   | anchor made =>
-    obtain ⟨_, _, _, _, _, finalized, _, unrealizedFinalized⟩ := getForkchoiceStore_anchor made
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made
     unfold StoreBelow PairBelow
-    rw [finalized, unrealizedFinalized]
+    rw [anchorRun.finalizedCheckpointOk, anchorRun.unrealizedFinalizedCheckpointOk]
     exact ⟨.inl (Nat.le_refl _), .inl (Nat.le_refl _)⟩
   | tick _ ticked ih =>
     obtain ⟨_, caught, -, caughtUp, ticked⟩ := Store.onTick_ok ticked
@@ -513,8 +513,8 @@ theorem Store.Reachable.justified_epoch_le_unrealized {store : Store preset fork
     store.justifiedCheckpoint.epoch ≤ store.unrealizedJustifiedCheckpoint.epoch := by
   induction reachable with
   | anchor made =>
-    obtain ⟨_, -, -, -, justified, -, pending, -⟩ := getForkchoiceStore_anchor made
-    rw [justified, pending]
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made
+    rw [anchorRun.justifiedCheckpointOk, anchorRun.unrealizedJustifiedCheckpointOk]
     exact UInt64.le_refl _
   | tick _ ticked ih =>
     obtain ⟨same, justified⟩ := Store.onTick_unrealizedJustifiedCheckpoint ticked

@@ -396,10 +396,10 @@ public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
       (fun a ha => (start a ha) ▸ Store.ForwardReachable.anchor anchored)
     obtain ⟨current, currentOk, -, -⟩ := (forward k w receiver).slots_le_current slots
       (UInt64.le_of_eq anchorSlot)
-    obtain ⟨anchorRoot, -, -, -, anchorJustified, -⟩ := getForkchoiceStore_anchor anchored
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
     have anchorLt : anchorEpoch < ((e.world k).state w).justifiedCheckpoint.epoch := by
       have callEpochs := (inputs.2.2.2.2.2 _ callerEpochOk).2
-      rw [← anchorEpochOk, anchorJustified]
+      rw [← anchorEpochOk, anchorRun.justifiedCheckpointOk]
       exact UInt64.lt_trans callEpochs late
     have signer := signedAll w receiver k current (Nat.zero_le _) (atTime ▸ high) upToDate
       currentOk anchorLt
@@ -1383,8 +1383,8 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     omega
   -- Honest validators sign each justified checkpoint after the anchor's epoch.
   have afterAnchor : getCurrentEpoch anchorState ≤ anchorEpoch := by
-    obtain ⟨_, -, -, -, anchorJustified, -⟩ := getForkchoiceStore_anchor anchored
-    rw [← anchorEpochOk, anchorJustified]
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
+    rw [← anchorEpochOk, anchorRun.justifiedCheckpointOk]
     exact UInt64.le_refl _
   have signedAll := Execution.justifiedHonestlySigned anchored start anchorSlot anchorHeader
     anchorZero slots parameters delay genesis pre roots absent heldEarly bounded enough terminal

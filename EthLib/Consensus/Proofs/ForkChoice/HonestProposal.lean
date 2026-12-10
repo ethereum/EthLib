@@ -959,10 +959,13 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
   set v := signed.message.proposerIndex with vDef
   set parentRoot := signed.message.parentRoot with parentRootDef
   obtain ⟨anchorRoot, blockRooted, blocks, states⟩ := getForkchoiceStore_maps anchored
-  obtain ⟨anchorRoot', blockRooted', -, -, justified, finalized, -, -⟩ :=
-    getForkchoiceStore_anchor anchored
-  rw [blockRooted, Except.ok.injEq] at blockRooted' onAnchor
-  subst blockRooted' onAnchor
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
+  have justified := anchorRun.justifiedCheckpointOk
+  have finalized := anchorRun.finalizedCheckpointOk
+  -- The root of the anchor run is the root that the hashing of the anchor block gives.
+  rw [anchorRun.anchorRoot_eq blockRooted] at justified finalized
+  rw [blockRooted, Except.ok.injEq] at onAnchor
+  subst onAnchor
   -- The anchor sits at slot zero, so the clock of the store starts at genesis.
   have clock : store.timeMs = store.genesisTimeMs := by
     have timeOk := (getForkchoiceStore_timeMs anchored).2

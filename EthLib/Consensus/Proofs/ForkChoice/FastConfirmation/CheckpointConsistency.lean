@@ -627,8 +627,9 @@ private theorem justified_comparable_of_pin {anchor : Store preset fork} {Δ tim
       (UInt64.le_of_eq anchorSlot) currentEpochOk).1
     (bounded w receiver k _ kBound currentEpochOk)
   -- The receiver's justification is after the anchor: the anchor's block is below every block.
-  obtain ⟨anchorRoot, hashed, -, -, aj, -⟩ := getForkchoiceStore_anchor anchored
-  have anchorEq : anchorEpoch = getCurrentEpoch anchorState := by rw [← anchorOk, aj]
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
+  have anchorEq : anchorEpoch = getCurrentEpoch anchorState := by
+    rw [← anchorOk, anchorRun.justifiedCheckpointOk]
   have afterAnchor : anchorEpoch < ((e.world k).state w).justifiedCheckpoint.epoch := by
     have finalLower : getCurrentEpoch anchorState ≤
         ((e.world k).state w).finalizedCheckpoint.epoch := by
@@ -646,9 +647,9 @@ private theorem justified_comparable_of_pin {anchor : Store preset fork} {Δ tim
       rw [start w receiver]
     have same := selected w receiver w receiver k 0 kBound zeroBound _ _ (.inl rfl) (.inl rfl)
       (by rw [zeroJ, eq, anchorOk]) cpHorizon
-    rw [same, zeroJ, aj] at jk
+    rw [same, zeroJ, anchorRun.justifiedCheckpointOk] at jk
     obtain ⟨r, hr, held⟩ := rr.anchor_known
-    cases Except.ok.inj (hr.symm.trans hashed)
+    cases anchorRun.anchorRoot_eq hr
     rw [held, Option.some.injEq] at jk
     subst jb
     exact UInt64.not_le.mpr baseStrict (sr.anchorSlot_le (UInt64.le_of_eq anchorSlot) sk)

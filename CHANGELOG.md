@@ -2630,7 +2630,34 @@ Not yet released.
   It breaks the same 4 proofs outside `Consensus/Proofs/Transition/EpochJustification.lean`, against 32 before.
   No existing statement changes.
 
+- In Lean, `ForkchoiceAnchorRun` (`Consensus/Proofs/ForkChoice/Store.lean`) names what a new store of the fork choice holds at its anchor ([#5869](https://github.com/ethereum/EthLib/issues/5869)).
+  It holds the root of the anchor block, `anchorRoot`, with the fact of its hashing, `anchorRootOk`.
+  It holds the facts that the store holds the anchor block and the anchor state at that root, `blocksOk` and `blockStatesOk`.
+  Each of the four checkpoints of the store has its fact, from `justifiedCheckpointOk` to `unrealizedFinalizedCheckpointOk`.
+  `ForkchoiceAnchorRun.anchorRoot_eq` states that a root that the hashing of the anchor block gives is the root of the run.
+  `getForkchoiceStore_ok` gives a run for a new store.
+  The run states facts of a given store and has no result, so it has no converse.
+  33 proofs in 14 files outside `Consensus/Proofs/ForkChoice/Store.lean` took `getForkchoiceStore_anchor` apart by position, at 35 call sites.
+  None built a store through it.
+  They now cite `getForkchoiceStore_ok` at 35 call sites and `ForkchoiceAnchorRun.anchorRoot_eq` at 13, and read the run by name.
+  13 of the 33 proofs cite both.
+  `getForkchoiceStore_anchor` then had no reader left, so it is removed (see below).
+  In an experiment on commit `c8e3e7c8`, a fork adds a Heze field to the store, set at the anchor.
+  `getForkchoiceStore_anchor` and the run gained its fact, between the block states and the checkpoints.
+  The field then breaks no proof outside `Consensus/Proofs/ForkChoice/Store.lean`, against 32 before.
+  In another experiment, the fork adds a Heze check of the anchor after its root, as its own function that can fail and writes nothing.
+  `getForkchoiceStore_anchor` and the run gained the fact of the check after the fact of the root.
+  The check then breaks 4 proofs outside `Consensus/Proofs/ForkChoice/Store.lean`, against 36 before.
+  3 of those proofs unfold the new store to read its proposer boost root or its equivocating indices, which the run leaves out.
+  The fourth builds a store.
+  No statement that stays changes.
+
 ### Changes that break callers
+
+- In Lean, `getForkchoiceStore_anchor` (`Consensus/Proofs/ForkChoice/Store.lean`) is removed ([#5869](https://github.com/ethereum/EthLib/issues/5869)).
+  It restated the facts of `ForkchoiceAnchorRun` by position, and no proof read it.
+  Migration: take the run with `obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made`, then read `anchorRun.anchorRoot`, `anchorRun.anchorRootOk`, `anchorRun.blocksOk`, `anchorRun.blockStatesOk` and the four checkpoint facts by name.
+  A proof that compares the root with another hashing of the anchor block cites `anchorRun.anchorRoot_eq` with that hashing.
 
 - In Lean, the lawful map interface `DMap` (`Base/DMap.lean`) is removed, with its lemmas (`Base/Proofs/DMap.lean`).
   Only the Keccak and sponge proofs that #5469 removed used it.

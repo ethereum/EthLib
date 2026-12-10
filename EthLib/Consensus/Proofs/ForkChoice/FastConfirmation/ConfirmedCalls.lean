@@ -701,8 +701,8 @@ theorem observed_epoch_le_justified
   rcases call_observed_origin ctx calls with anchorCase | ⟨j, m, fcr', after', earlier, current,
       call', -, earlierOk, currentOk, slotLt, epochLt, same⟩
   · -- The anchor's finalized checkpoint is at the anchor epoch, which every store has reached.
-    obtain ⟨anchorRoot, -, -, -, -, finalizedEq, -, -⟩ := getForkchoiceStore_anchor ctx.anchored
-    rw [anchorCase, finalizedEq]
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok ctx.anchored
+    rw [anchorCase, anchorRun.finalizedCheckpointOk]
     exact UInt64.le_trans reachedW.anchor_le_finalized (reachedW.finalized_le_justified ctx.sound)
   -- The earlier call's start is more than a delay before this call's start.
   obtain ⟨slotM, beginM, slotMOk, -, beginMOk, timeM⟩ := ctx.atSlots j m call'.1
@@ -779,8 +779,8 @@ theorem observed_epoch_le_justified_of_finality
   rcases call_observed_origin ctx calls with anchorCase | ⟨j, m, fcr', after', -, -, call', lt,
       -, -, -, -, same⟩
   · -- The anchor's finalized epoch is at most every honest finalized epoch.
-    obtain ⟨anchorRoot, -, -, -, -, finalizedEq, -, -⟩ := getForkchoiceStore_anchor ctx.anchored
-    rw [anchorCase, finalizedEq] at older
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok ctx.anchored
+    rw [anchorCase, anchorRun.finalizedCheckpointOk] at older
     exact absurd reachedW.anchor_le_finalized (UInt64.not_le.mpr older)
   -- Otherwise the earlier call's unrealized justified root reads the finalized checkpoint.
   have nBound : (e.world n).time ≤ limit := afterCall.trans bounded
@@ -829,16 +829,15 @@ theorem justified_eq_observed (ctx : CallsCtx (e := e) anchor u events firstSlot
   rcases call_observed_origin ctx calls with anchorCase | ⟨j, m, fcr', after', -, -, call', lt,
       -, -, -, -, same⟩
   · -- At the anchor's epoch, the receiver's justified checkpoint is the anchor checkpoint.
-    obtain ⟨anchorRoot, anchorHashed, -, -, -, finalizedEq, -, -⟩ :=
-      getForkchoiceStore_anchor ctx.anchored
-    rw [anchorCase, finalizedEq] at sameEpoch ⊢
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok ctx.anchored
+    rw [anchorCase, anchorRun.finalizedCheckpointOk] at sameEpoch ⊢
     have notZero := anchorState_hash_nonzero ctx.anchored ctx.start ctx.roots receiver bounded
     rcases reachedW.checkpoints_known ctx.sound (UInt64.le_of_eq ctx.anchorSlot) ctx.positive
         ctx.window (checkpoint := ((e.world k).state w).justifiedCheckpoint) (by simp) with
       ⟨-, hashed, -⟩ | ⟨later, -⟩ | zero
     · have epochEq : ((e.world k).state w).justifiedCheckpoint.epoch =
           getCurrentEpoch anchorState := sameEpoch
-      rw [← epochEq, ← Except.ok.inj (hashed.symm.trans anchorHashed)]
+      rw [← epochEq, anchorRun.anchorRoot_eq hashed]
     · rw [sameEpoch] at later
       exact (UInt64.lt_irrefl _ later).elim
     · exact (notZero zero).elim
@@ -949,20 +948,20 @@ private theorem anchor_recent (ctx : CallsCtx (e := e) anchor u events firstSlot
     (bound : (e.world n).time ≤ limit) (E : ℕ) :
     Recent ((e.world n).state u) E anchor.finalizedCheckpoint
       anchor.finalizedCheckpoint.root := by
-  obtain ⟨anchorRoot, hashed, -, -, -, finEq, ujEq, -⟩ := getForkchoiceStore_anchor ctx.anchored
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok ctx.anchored
   have reached := (ctx.forward n).reachable
   have mono := e.anchor_unrealized_le ctx.start ctx.caller n
-  rw [ujEq] at mono
+  rw [anchorRun.unrealizedJustifiedCheckpointOk] at mono
   have mono := UInt64.le_iff_toNat_le.mp mono
   dsimp only at mono
-  rw [finEq]
+  rw [anchorRun.finalizedCheckpointOk]
   intro be beOk rec
-  obtain rfl := anchor_epoch reached ctx.anchorSlot hashed beOk
+  obtain rfl := anchor_epoch reached ctx.anchorSlot anchorRun.anchorRootOk beOk
   obtain ⟨key, keyHash, aFound⟩ := reached.anchor_known
-  obtain rfl : key = anchorRoot := Except.ok.inj (keyHash.symm.trans hashed)
+  obtain rfl : key = anchorRun.anchorRoot := (anchorRun.anchorRoot_eq keyHash).symm
   dsimp only
   exact ⟨by omega, by omega, reached.getCheckpointBlock_anchor ctx.anchorSlot
-    ctx.anchorBoundary (ctx.absent u ctx.caller n bound) aFound hashed⟩
+    ctx.anchorBoundary (ctx.absent u ctx.caller n bound) aFound anchorRun.anchorRootOk⟩
 
 /-- A finalized start within one epoch of the call is the anchor root.
 
@@ -980,7 +979,7 @@ private theorem finalized_recent (ctx : CallsCtx (e := e) anchor u events firstS
   have epochOk : ((e.world n).state u).getCurrentStoreEpoch config =
       .ok (computeEpochAtSlot preset slot) := by
     simp [Store.getCurrentStoreEpoch, slotOk, bind, Except.bind, pure, Except.pure]
-  obtain ⟨anchorRoot, hashed, -, -, -, finEq, -, -⟩ := getForkchoiceStore_anchor ctx.anchored
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok ctx.anchored
   intro be beOk rec
   by_cases same : ((e.world n).state u).finalizedCheckpoint = anchor.finalizedCheckpoint
   swap
@@ -991,7 +990,8 @@ private theorem finalized_recent (ctx : CallsCtx (e := e) anchor u events firstS
     obtain rfl := Except.ok.inj (beOk.symm.trans read)
     omega
   · rw [same] at beOk ⊢
-    have beEq := anchor_epoch reached ctx.anchorSlot hashed (by rw [finEq] at beOk; exact beOk)
+    have beEq := anchor_epoch reached ctx.anchorSlot anchorRun.anchorRootOk
+      (by rw [anchorRun.finalizedCheckpointOk] at beOk; exact beOk)
     subst beEq
     rw [cAnchor (by omega)]
     exact anchor_recent ctx bound E _ beOk rec
@@ -1034,7 +1034,7 @@ private theorem start_recent (ctx : CallsCtx (e := e) anchor u events firstSlot 
           after.currentEpochObservedJustifiedCheckpoint start := by
   have forward := ctx.forward n
   have reached := forward.reachable
-  obtain ⟨anchorRoot, hashed, -, -, -, finEq, -, -⟩ := getForkchoiceStore_anchor ctx.anchored
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok ctx.anchored
   have before := UInt64.lt_iff_toNat_lt.mp ctx.anchorEpochBefore
   simp only [computeEpochAtSlot, UInt64.toNat_div] at before
   obtain ⟨slotN, slotNOk, slotNNat, -⟩ := call_slot ctx calls.1
@@ -1091,7 +1091,7 @@ private theorem start_recent (ctx : CallsCtx (e := e) anchor u events firstSlot 
         after.currentEpochObservedJustifiedCheckpoint = anchor.finalizedCheckpoint) := by
     rcases rel with ⟨cEq, -⟩ |
         ⟨j, m, fcr', rfl, prevCall, mn, mb, ⟨cb, ca, -⟩, ⟨-, cEq, eEq⟩ | ⟨-, cEq, eEq⟩⟩
-    · rw [cEq, finEq]
+    · rw [cEq, anchorRun.finalizedCheckpointOk]
       exact ⟨by dsimp only; omega, fun _ => rfl⟩
     · obtain ⟨slotM, slotMOk, slotMNat, -⟩ := call_slot ctx prevCall.1
       have epochM : ((e.world m).state u).getCurrentStoreEpoch config =
@@ -1142,12 +1142,12 @@ private theorem start_recent (ctx : CallsCtx (e := e) anchor u events firstSlot 
       rcases reachedM.checkpoints_known ctx.sound (UInt64.le_of_eq ctx.anchorSlot) ctx.positive
           ctx.window (checkpoint := ((e.world m).state u).unrealizedJustifiedCheckpoint)
           (by simp) with ⟨epochEq, hash, -⟩ | ⟨lt, -⟩ | zero
-      · have rootEq := Except.ok.inj (hash.symm.trans hashed)
-        have same : after.currentEpochObservedJustifiedCheckpoint = anchor.finalizedCheckpoint :=
+      · have same : after.currentEpochObservedJustifiedCheckpoint = anchor.finalizedCheckpoint :=
           calc after.currentEpochObservedJustifiedCheckpoint
               = ⟨((e.world m).state u).unrealizedJustifiedCheckpoint.epoch,
                   ((e.world m).state u).unrealizedJustifiedCheckpoint.root⟩ := by rw [cEq]
-            _ = anchor.finalizedCheckpoint := by rw [epochEq, rootEq, finEq]
+            _ = anchor.finalizedCheckpoint := by
+              rw [epochEq, ← anchorRun.anchorRoot_eq hash, anchorRun.finalizedCheckpointOk]
         rw [same]
         exact anchor_recent ctx bound _
       · rw [← cEq] at lt

@@ -219,9 +219,9 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
   · exact .inr collision
   left
   obtain ⟨node, nodeOk, rfl⟩ := headRead
-  obtain ⟨anchorRoot, -, -, -, anchorJustified, -⟩ := getForkchoiceStore_anchor anchored
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
   have anchorEpochEq : getCurrentEpoch anchorState = anchorEpoch := by
-    rw [← anchorEpochOk, anchorJustified]
+    rw [← anchorEpochOk, anchorRun.justifiedCheckpointOk]
   have later : getCurrentEpoch anchorState <
       ((e.world k).state w).justifiedCheckpoint.epoch := by
     rw [anchorEpochEq, justifiedEpoch]
