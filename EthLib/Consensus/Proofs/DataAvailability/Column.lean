@@ -514,6 +514,96 @@ theorem getDataColumnSidecarsFromBlock_root {preset : Preset} {fork : Fork}
   rw [slots, roots]
   exact ⟨rooted, rfl⟩
 
+open Cryptography.Kzg in
+/-- A sidecar of the column builder passes its shape check exactly when two premises hold. -/
+theorem verifyDataColumnSidecar_getDataColumnSidecars_iff {preset : Preset} {config : Config}
+    {fork : Fork} {header : Until .glamsterdam fork SignedBeaconBlockHeader}
+    {commitments : Until .glamsterdam fork (BlobKZGCommitments preset fork)}
+    {branch : Until .glamsterdam fork
+      (Vector Bytes32 preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat)}
+    {root : Since .glamsterdam fork Root} {slot : Since .glamsterdam fork Slot}
+    {bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)}
+    {rows : List (Array Cell × Array KZGProof)} {sidecars : List (DataColumnSidecar preset fork)}
+    (built : getDataColumnSidecars preset header commitments branch root slot rows = .ok sidecars)
+    {sidecar : DataColumnSidecar preset fork} (member : sidecar ∈ sidecars) :
+    verifyDataColumnSidecar preset config sidecar bidCommitments = true ↔
+      -- Before Gloas, the rows number at most the blob limit at the epoch of the header.
+      (∀ beforeGloas : fork < .glamsterdam, rows.length ≤
+        (config.getBlobParameters
+          (computeEpochAtSlot preset (header beforeGloas).message.slot)).maxBlobsPerBlock.toNat) ∧
+      -- From Gloas, the bid holds one commitment per row.
+      (∀ gloas : .glamsterdam ≤ fork, (bidCommitments gloas).data.size = rows.length) := by
+  obtain ⟨lengths, entries⟩ := getDataColumnSidecars_spec built
+  obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
+  obtain ⟨indexed, cellsOf, proofsOf, carriedOf, headerOf, -⟩ := entries i inside
+  -- A sidecar exists, so there is a row, and `i` is a column index.
+  have filled : rows ≠ [] := fun empty => by
+    simp only [lengths, empty, ↓reduceIte] at inside
+    exact Nat.not_lt_zero _ inside
+  have column : i < preset.NUMBER_OF_COLUMNS.toNat := by
+    simpa only [lengths, filled, ↓reduceIte] using inside
+  -- The column has one cell and one proof per row.
+  have cells := congrArg List.length cellsOf
+  have proofs := congrArg List.length proofsOf
+  simp only [List.length_map, Array.length_toList] at cells proofs
+  have positive : rows.length ≠ 0 := by simpa using filled
+  have small : i.toUInt64.toNat = i := by
+    rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt'
+      (Nat.lt_trans column (UInt64.toNat_lt preset.NUMBER_OF_COLUMNS))]
+  have index : sidecars[i].index < preset.NUMBER_OF_COLUMNS := by
+    rw [indexed, UInt64.lt_iff_toNat_lt, small]
+    exact column
+  unfold verifyDataColumnSidecar DataColumnSidecar.commitments
+  simp only [cells, proofs, index, decide_true, Bool.true_and]
+  by_cases beforeGloas : fork < .glamsterdam
+  · -- Before Gloas the sidecar carries the commitments, one per row.
+    have count : (commitments beforeGloas).data.size = rows.length :=
+      (getDataColumnSidecars_length_of_lt_glamsterdam beforeGloas built).symm
+    have later : ¬.glamsterdam ≤ fork := not_glamsterdam_le beforeGloas
+    simp [beforeGloas, carriedOf, headerOf, count, positive, later]
+  · -- From Gloas the cells answer to the commitments of the bid, with no limit.
+    have gloas := not_lt_glamsterdam beforeGloas
+    simp only [beforeGloas, ↓reduceDIte, IsEmpty.forall_iff, true_and]
+    constructor
+    · intro passed _
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at passed
+      exact passed.1.2.symm
+    · intro same
+      simp [same gloas, positive]
+
+open Cryptography.Kzg in
+/-- Each sidecar built from a block passes its shape check.
+
+From Gloas, its cells answer to the commitments of the bid of the block. -/
+theorem verifyDataColumnSidecar_of_getDataColumnSidecarsFromBlock {preset : Preset}
+    {config : Config} {fork : Fork} (deneb : .dencun ≤ fork)
+    {signed : SignedBeaconBlock preset fork} {rows : List (Array Cell × Array KZGProof)}
+    {sidecars : List (DataColumnSidecar preset fork)}
+    -- Before Gloas, the rows number at most the blob limit at the epoch of the block.
+    (limit : fork < .glamsterdam → rows.length ≤
+      (config.getBlobParameters
+        (computeEpochAtSlot preset signed.message.slot)).maxBlobsPerBlock.toNat)
+    -- From Gloas, the bid of the block holds one commitment per row.
+    (bid : ∀ gloas : .glamsterdam ≤ fork,
+      (signed.message.bidCommitments gloas).data.size = rows.length)
+    (built : getDataColumnSidecarsFromBlock deneb signed rows = .ok sidecars) :
+    ∀ sidecar ∈ sidecars,
+      verifyDataColumnSidecar preset config sidecar signed.message.bidCommitments = true := by
+  unfold getDataColumnSidecarsFromBlock at built
+  split at built
+  · rename_i beforeGloas
+    obtain ⟨header, headed, built⟩ := bind_ok_iff.mp built
+    obtain ⟨_, -, built⟩ := bind_ok_iff.mp built
+    -- The header carries the slot of the block.
+    have slot : header.message.slot = signed.message.slot := by
+      rw [(signedHeader_eq_ok_iff.mp headed).2]
+    exact fun _ member => (verifyDataColumnSidecar_getDataColumnSidecars_iff built member).mpr
+      ⟨fun _ => slot ▸ limit beforeGloas, bid⟩
+  · rename_i later
+    obtain ⟨_, -, built⟩ := bind_ok_iff.mp built
+    exact fun _ member => (verifyDataColumnSidecar_getDataColumnSidecars_iff built member).mpr
+      ⟨fun before => absurd before later, bid⟩
+
 section Inclusion
 
 variable {preset : Preset} {fork : Fork}
