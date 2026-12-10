@@ -2,7 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Builders
-import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
+import EthLib.Consensus.Proofs.Transition.DepositKeys
 import EthLib.Consensus.Proofs.Transition.BuilderRequests
 import EthLib.Consensus.Proofs.Transition.BuilderDebtBlock
 import EthLib.Consensus.Proofs.Transition.BuilderDebtBid
