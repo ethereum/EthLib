@@ -110,7 +110,7 @@ def encodePayloadBody : Payload → Except Error (List UInt8)
   -- RFC 9846 §4.3.3: `SignatureScheme supported_signature_algorithms<2..2^16-2>;`.
   | .signatureAlgorithms algorithms => encodeCodePoints 2 2 65534 algorithms
   -- RFC 9846 §4.3.8, KeyShareClientHello: `KeyShareEntry client_shares<0..2^16-1>;`.
-  | .clientKeyShare shares => encodeItems 2 0 65535 encodeKeyShare shares
+  | .clientKeyShare shares => encodePrefixedEntries 2 0 65535 encodeKeyShare shares
   -- RFC 9846 §4.3.8, KeyShareServerHello: `KeyShareEntry server_share;`.
   | .serverKeyShare share => encodeKeyShare share
   -- RFC 9846 §4.3.8, KeyShareHelloRetryRequest: `NamedGroup selected_group;`.
@@ -119,7 +119,7 @@ def encodePayloadBody : Payload → Except Error (List UInt8)
   --
   -- Each name is `opaque ProtocolName<1..2^8-1>;`.
   | .alpn protocols =>
-    encodeItems 2 2 65535 (fun data => encodeBlob 1 1 255 data.data.toList) protocols
+    encodePrefixedEntries 2 2 65535 (fun data => encodeBlob 1 1 255 data.data.toList) protocols
   -- RFC 9001 §8.2: the version of QUIC in use defines the value, so the bytes pass through.
   | .quicTransportParameters data => .ok data.data.toList
 
@@ -131,25 +131,25 @@ def readAlpnName : Reader ByteArray := do
 /-- Read a payload form, without interpreting algorithm identifiers or QUIC parameters. -/
 def readPayload : PayloadForm → Reader Payload
   -- RFC 9846 §4.3.1: `ProtocolVersion versions<2..254>;`.
-  | .supportedVersions => return .supportedVersions (← items 1 2 254 codePoint)
+  | .supportedVersions => return .supportedVersions (← prefixedEntries 1 2 254 codePoint)
   -- RFC 9846 §4.3.1: `ProtocolVersion selected_version;`.
   | .selectedVersion => return .selectedVersion (← codePoint)
   -- RFC 9846 §4.3.7: `NamedGroup named_group_list<2..2^16-1>;`.
   --
   -- An odd length leaves a partial `NamedGroup`, which §3.4 makes illegal.
-  | .supportedGroups => return .supportedGroups (← items 2 2 65535 codePoint)
+  | .supportedGroups => return .supportedGroups (← prefixedEntries 2 2 65535 codePoint)
   -- RFC 9846 §4.3.3: `SignatureScheme supported_signature_algorithms<2..2^16-2>;`.
-  | .signatureAlgorithms => return .signatureAlgorithms (← items 2 2 65534 codePoint)
+  | .signatureAlgorithms => return .signatureAlgorithms (← prefixedEntries 2 2 65534 codePoint)
   -- RFC 9846 §4.3.8: `KeyShareEntry client_shares<0..2^16-1>;`.
   --
   -- It MAY be empty if the client is requesting a HelloRetryRequest; the codec accepts it always.
-  | .clientKeyShare => return .clientKeyShare (← items 2 0 65535 readKeyShare)
+  | .clientKeyShare => return .clientKeyShare (← prefixedEntries 2 0 65535 readKeyShare)
   -- RFC 9846 §4.3.8: `KeyShareEntry server_share;`.
   | .serverKeyShare => return .serverKeyShare (← readKeyShare)
   -- RFC 9846 §4.3.8: `NamedGroup selected_group;`.
   | .retryKeyShare => return .retryKeyShare (← codePoint)
   -- RFC 7301 §3.1: `ProtocolName protocol_name_list<2..2^16-1>`.
-  | .alpn => return .alpn (← items 2 2 65535 readAlpnName)
+  | .alpn => return .alpn (← prefixedEntries 2 2 65535 readAlpnName)
   -- RFC 9001 §8.2: the whole of the extension data, kept opaque.
   | .quicTransportParameters => fun input => .ok (.quicTransportParameters input.toByteArray, [])
 

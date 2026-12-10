@@ -65,7 +65,7 @@ theorem complete_keySchedule (config : Config) (expected : Option ByteArray) (st
 /-- ALPN rejects a parsed client offer without the libp2p application protocol. -/
 theorem serverClientHello_alpn (config : Config) (state : State) (hello : ClientHello)
     (input : FlightMessage) (protocols : List ByteArray)
-    (parsed : alpn hello.extensions = .ok protocols) (missing : libp2p ∉ protocols) :
+    (parsed : alpn hello.extensions = .ok protocols) (missing : libp2pAlpn ∉ protocols) :
     serverClientHello config state hello input = .error .noApplicationProtocol := by
   simp [serverClientHello, parsed, ensure, missing, bind, Except.bind]
 
@@ -74,7 +74,7 @@ theorem serverStep_alpn (config : Config) (state : State) (hello : ClientHello)
     (input : FlightMessage) (protocols : List ByteArray)
     (phase : state.phase = .clientHello)
     (message : readMessage .initial input = .ok (.clientHello hello))
-    (parsed : alpn hello.extensions = .ok protocols) (missing : libp2p ∉ protocols) :
+    (parsed : alpn hello.extensions = .ok protocols) (missing : libp2pAlpn ∉ protocols) :
     serverStep config state input = .error .noApplicationProtocol := by
   simp [serverStep, phase, message, serverClientHello_alpn config state hello input protocols
     parsed missing, bind, Except.bind]
@@ -114,7 +114,7 @@ theorem clientStep_rejects_sha384 (config : Config) (expected : ByteArray) (stat
 theorem checkFinished_eq_ok_iff (server : Bool) (state : State) (value : ByteArray) :
     checkFinished server state value = .ok () ↔
       ∃ negotiated verifyData, state.negotiated = some negotiated ∧
-        finished (if server then negotiated.secrets.serverHandshake
+        finishedVerifyData (if server then negotiated.secrets.serverHandshake
           else negotiated.secrets.clientHandshake) state.transcript.bytes =
             .ok verifyData ∧ value = packBytes verifyData := by
   simp only [checkFinished, bind_ok_iff, ensure_ok_iff, saved_eq_ok_iff, mapError_ok_iff]
@@ -143,7 +143,8 @@ theorem clientStep_certificateVerify (config : Config) (expected : ByteArray) (s
     (phase : state.phase = .serverCertificateVerify)
     (message : readMessage .handshake input = .ok (.certificateVerify algorithm signature))
     (accepted : clientStep config expected state input = .ok step) :
-    ∃ hello offered, state.hello = some hello ∧ signatures hello.extensions = .ok offered ∧
+    ∃ hello offered, state.hello = some hello ∧
+      offeredSignatureSchemes hello.extensions = .ok offered ∧
       algorithm ∈ offered ∧ algorithm ∈ config.policy.signatureSchemes ∧
         algorithm.val = 0x0403 ∧ ∃ peer,
           authenticate config (some expected) state.peerChain = .ok peer ∧
@@ -165,7 +166,8 @@ theorem serverStep_certificateVerify (config : Config) (state : State) (input : 
     (phase : state.phase = .clientCertificateVerify)
     (message : readMessage .handshake input = .ok (.certificateVerify algorithm signature))
     (accepted : serverStep config state input = .ok step) :
-    ∃ request offered, state.request = some request ∧ signatures request.extensions = .ok offered ∧
+    ∃ request offered, state.request = some request ∧
+      offeredSignatureSchemes request.extensions = .ok offered ∧
       algorithm ∈ offered ∧ algorithm ∈ config.policy.signatureSchemes ∧
         algorithm.val = 0x0403 ∧ ∃ peer,
           authenticate config none state.peerChain = .ok peer ∧
@@ -188,7 +190,7 @@ theorem clientStep_finished_eq (config : Config) (expected : ByteArray) (state :
     (message : readMessage .handshake input = .ok (.finished value))
     (accepted : clientStep config expected state input = .ok step) :
     ∃ negotiated verifyData, state.negotiated = some negotiated ∧
-      finished negotiated.secrets.serverHandshake state.transcript.bytes =
+      finishedVerifyData negotiated.secrets.serverHandshake state.transcript.bytes =
         .ok verifyData ∧ value = packBytes verifyData := by
   have final : clientFinished config expected state value input = .ok step := by
     simpa only [clientStep, phase, message, bind, Except.bind] using accepted
@@ -203,7 +205,7 @@ theorem serverStep_finished_eq (config : Config) (state : State) (input : Flight
     (message : readMessage .handshake input = .ok (.finished value))
     (accepted : serverStep config state input = .ok step) :
     ∃ negotiated verifyData, state.negotiated = some negotiated ∧
-      finished negotiated.secrets.clientHandshake state.transcript.bytes =
+      finishedVerifyData negotiated.secrets.clientHandshake state.transcript.bytes =
         .ok verifyData ∧ value = packBytes verifyData := by
   simp only [serverStep, phase, bind_ok_iff, message, Except.ok.injEq] at accepted
   obtain ⟨_, rfl, accepted⟩ := accepted
@@ -216,7 +218,7 @@ theorem serverStep_finished_eq (config : Config) (state : State) (input : Flight
 theorem checkFinished_rejects (server : Bool) (state : State) (negotiated : Negotiated)
     (value : ByteArray) (verifyData : Vector UInt8 32)
     (stored : state.negotiated = some negotiated)
-    (computed : finished (if server then negotiated.secrets.serverHandshake
+    (computed : finishedVerifyData (if server then negotiated.secrets.serverHandshake
         else negotiated.secrets.clientHandshake) state.transcript.bytes = .ok verifyData)
     (different : value ≠ packBytes verifyData) :
     checkFinished server state value = .error .decryptError := by
@@ -268,8 +270,8 @@ theorem clientStep_ticket (config : Config) (expected : ByteArray) (state : Stat
   rw [show body.data.toList.length = body.size by simp] at read
   have whole : Wire.exact readFrame input.data.data.toList = .ok (4, body.data.toList) := by
     simp [← framed, Wire.exact, read, bind, Except.bind, pure, Except.pure]
-  simp [clientStep, phase, receiveTicket, checkInput, checkLevel, level, small, whole, wire, ensure,
-    Except.mapError, bind, Except.bind, pure, Except.pure]
+  simp [clientStep, phase, receiveTicket, checkInput, checkLevel, level, small, whole,
+    liftWireError, ensure, Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- A normal server flight cannot report an authenticated completion before the client replies. -/
 private theorem serverFlight_completion (config : Config) (state : State) (hello : ClientHello)

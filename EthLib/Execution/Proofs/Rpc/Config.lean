@@ -198,7 +198,7 @@ theorem ChainView.configReport_eq_ok {v : ChainView} {r : ConfigReport}
     -- The schedule has blob schedules at forks.
     ∃ s, v.forkIdSchedule? = some s ∧ configBlobsAtForks s = true ∧
       -- The head has passed its fork blocks.
-      s.blocks.all (· ≤ v.head.block.header.number) = true ∧
+      s.forkBlocks.all (· ≤ v.head.block.header.number) = true ∧
       -- The current configuration is at the last fork time the head has reached.
       configObject s v.head.block.header.number
         (configCurrentTime s v.head.block.header.timestamp.toNat) = .ok r.current ∧
@@ -220,7 +220,7 @@ theorem ChainView.configReport_eq_ok {v : ChainView} {r : ConfigReport}
   · simp [hs, throw, throwThe, MonadExceptOf.throw] at made
   · rw [hs] at made
     by_cases hb : configBlobsAtForks s = true
-    · by_cases hp : s.blocks.all (· ≤ v.head.block.header.number) = true
+    · by_cases hp : s.forkBlocks.all (· ≤ v.head.block.header.number) = true
       case neg =>
         simp [hb, hp, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at made
       refine ⟨s, rfl, hb, hp, ?_⟩
@@ -255,7 +255,7 @@ theorem ChainView.configReport_eq_ok {v : ChainView} {r : ConfigReport}
 /-- A future fork time of the report is exactly a supported fork time after the head. -/
 theorem mem_configFutureTimes {s : Schedule} {number timestamp time : Nat} :
     time ∈ configFutureTimes s number timestamp ↔
-      time ∈ s.times ∧ timestamp < time ∧ configSupported s number time = true := by
+      time ∈ s.forkTimes ∧ timestamp < time ∧ configSupported s number time = true := by
   simp [configFutureTimes]
 
 /-- The next and last configurations are both present or both absent. -/
@@ -270,7 +270,7 @@ theorem ChainView.configReport_next_eq_none_iff {v : ChainView} {r : ConfigRepor
 theorem configCurrentTime_le (s : Schedule) (timestamp : Nat) :
     configCurrentTime s timestamp ≤ timestamp := by
   unfold configCurrentTime
-  have mem := List.getLast_mem (l := 0 :: s.times.filter (· ≤ timestamp)) (by simp)
+  have mem := List.getLast_mem (l := 0 :: s.forkTimes.filter (· ≤ timestamp)) (by simp)
   rcases List.mem_cons.1 mem with h | h
   · rw [h]
     exact Nat.zero_le _

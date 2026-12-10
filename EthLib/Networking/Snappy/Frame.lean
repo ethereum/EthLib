@@ -286,7 +286,7 @@ It is the inverse that proofs, tests and bindings use, not a compressor.
 
 The encoder writes uncompressed chunks only.
 -/
-def encodeFramesLiteral (data : ByteArray) : ByteArray :=
+def encodeFramesUncompressed (data : ByteArray) : ByteArray :=
   -- §1 and §4.1: the stream identifier chunk first, then the data chunks back-to-back.
   ⟨(streamIdentifier ++ encodeChunks uncompressedChunk data.data.toList data.size).toArray⟩
 

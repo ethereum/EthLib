@@ -97,7 +97,7 @@ theorem receive_pong_unsolicited {node : Local} {now : Nat} {state : PeerState}
     {address : Address} {received : Received} {recipient : Endpoint} {hash : Vector UInt8 32}
     {expiration : Nat} {enrSeq : Option UInt64}
     (pong : received.packet = .pong recipient hash expiration enrSeq)
-    (other : (state (received.sender, address.ip)).lastPing ≠ some hash) :
+    (other : (state (received.sender, address.ip)).lastPingHash ≠ some hash) :
     receive node now state address received = (state, []) := by
   unfold receive
   split
@@ -126,7 +126,7 @@ theorem proven_receive_pong {node : Local} {now later : Nat} {state : PeerState}
     {address : Address} {received : Received} {recipient : Endpoint} {hash : Vector UInt8 32}
     {expiration : Nat} {enrSeq : Option UInt64}
     (pong : received.packet = .pong recipient hash expiration enrSeq) (fresh : now ≤ expiration)
-    (sent : (state (received.sender, address.ip)).lastPing = some hash) (from_ : now ≤ later)
+    (sent : (state (received.sender, address.ip)).lastPingHash = some hash) (from_ : now ≤ later)
     (within : later ≤ now + ENDPOINT_PROOF_SECONDS) :
     proven later (receive node now state address received).1 (received.sender, address.ip) =
       true := by
@@ -175,13 +175,13 @@ theorem receive_other {node : Local} {now : Nat} {state : PeerState} {address : 
 
 Either the node was proven before, or the packet is such a Pong, signed by that key, received now.
 -/
-theorem lastPong_receive {node : Local} {now time : Nat} {state : PeerState}
+theorem lastPongTime_receive {node : Local} {now time : Nat} {state : PeerState}
     {address : Address} {other : Remote} {received : Received}
-    (h : ((receive node now state address received).1 other).lastPong = some time) :
-    (state other).lastPong = some time ∨
+    (h : ((receive node now state address received).1 other).lastPongTime = some time) :
+    (state other).lastPongTime = some time ∨
       (other = (received.sender, address.ip) ∧ time = now ∧ received.packet.expired now = false ∧
         match received.packet with
-        | .pong _ hash _ _ => (state (received.sender, address.ip)).lastPing = some hash
+        | .pong _ hash _ _ => (state (received.sender, address.ip)).lastPingHash = some hash
         | _ => False) := by
   unfold receive at h
   by_cases expired : received.packet.expired now = true
@@ -227,7 +227,7 @@ def PongAt (node : Local) (events : List Event) (remote : Remote) (time : Nat) :
   ∃ before after address packet, events = before ++ .received time address packet :: after ∧
     (packet.sender, address.ip) = remote ∧ packet.packet.expired time = false ∧
     match packet.packet with
-    | .pong _ hash _ _ => (run node before remote).lastPing = some hash
+    | .pong _ hash _ _ => (run node before remote).lastPingHash = some hash
     | _ => False
 
 /-- The state after a run and one more event is the state after that event. -/
@@ -237,7 +237,7 @@ theorem run_append_event (node : Local) (events : List Event) (event : Event) :
 
 /-- A Pong that the node records along a run is a matching Pong of that run. -/
 theorem pongAt_of_run {node : Local} {remote : Remote} {time : Nat} :
-    (events : List Event) → (run node events remote).lastPong = some time →
+    (events : List Event) → (run node events remote).lastPongTime = some time →
       PongAt node events remote time := by
   intro events
   induction events using List.reverseRecOn with
@@ -246,7 +246,7 @@ theorem pongAt_of_run {node : Local} {remote : Remote} {time : Nat} :
     intro h
     rw [run_append_event] at h
     -- A Pong found before the event is still in the run.
-    have earlier (old : (run node events remote).lastPong = some time) :
+    have earlier (old : (run node events remote).lastPongTime = some time) :
         PongAt node (events ++ [event]) remote time := by
       obtain ⟨before, after, address, packet, split, signer, fresh, matching⟩ := ih old
       exact ⟨before, after ++ [event], address, packet, by simp [split], signer, fresh, matching⟩
@@ -258,7 +258,7 @@ theorem pongAt_of_run {node : Local} {remote : Remote} {time : Nat} :
         simpa [step, sendPing, PeerState.set] using h
       · simpa [step, sendPing, PeerState.set, same] using h
     | received now other packet =>
-      rcases lastPong_receive h with old | ⟨rfl, rfl, fresh, matching⟩
+      rcases lastPongTime_receive h with old | ⟨rfl, rfl, fresh, matching⟩
       · exact earlier old
       · exact ⟨events, [], other, packet, rfl, rfl, fresh, matching⟩
 

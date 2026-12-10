@@ -192,7 +192,7 @@ def readRequiredAt {α : Type} (fork : Fork) (key : ConsensusKey)
   else return none
 
 /-- The consensus entries of a record at a fork, with `count` attestation subnets. -/
-def readEntries (count : UInt64) (fork : Fork) (r : Enr) :
+def readConsensusEntries (count : UInt64) (fork : Fork) (r : Enr) :
     Except EntryError (ConsensusEntries count) := do
   -- Every record carries `eth2` at every fork, the SSZ encoding of its three fields.
   let some eth2 ← readSsz EnrForkId r .eth2 | throw (.missing .eth2)

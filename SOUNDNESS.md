@@ -1164,7 +1164,7 @@ These results establish no cryptographic security.
 The no-PSK SHA-256 schedule takes a shared secret and encoded transcripts from its caller.
 `keySchedule_ok` and `keySchedule_eq_ok_iff` (`Networking/Proofs/Quic/Tls.lean`) prove that it succeeds and state its seven secret derivations.
 `keySchedule_congr_hash` proves that the schedule reads each transcript only through its SHA-256 hash.
-`finished_ok` and `deriveSecret_ok` prove that the Finished value and Derive-Secret succeed, the latter for every label within the bounds of §7.1.
+`finishedVerifyData_ok` and `deriveSecret_ok` prove that the Finished value and Derive-Secret succeed, the latter for every label within the bounds of §7.1.
 The Python suite checks the secrets and Finished values of RFC 8448 §3.
 The schedule's results do not cover message parsing, negotiation, peer authentication or the Diffie-Hellman exchange.
 The schedule does not check the shared secret, and the SHA-384 schedule of TLS_AES_256_GCM_SHA384 is absent.
@@ -3061,7 +3061,7 @@ So the readers of an answer and of a slot reject an object with another key, eve
 
 ### The RLPx session
 
-`receive` (`Networking/Devp2p/Session.lean`) follows an RLPx session after the handshake, frame by frame.
+`receiveFrame` (`Networking/Devp2p/Session.lean`) follows an RLPx session after the handshake, frame by frame.
 It follows ["p2p" Capability](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#p2p-capability), [Message Encoding](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#message-encoding) and [Message ID-based Multiplexing](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#message-id-based-multiplexing) in `rlpx.md`.
 Before the peer's Hello, only Hello and Disconnect pass, and Hello opens the session.
 The Hello must name the static key that the RLPx handshake authenticated; `rlpx.md` does not say so.
@@ -3074,11 +3074,11 @@ An ID from `0x10` on goes to the shared capability that holds it, and `route` gi
 An ID of more than 8 bytes then fails on its length before its value is read, so a long ID costs no big-number decoding.
 Every message ID in use is far below that bound.
 
-`receive_beforeHello`, `receive_hello_active`, `receive_hello_unexpectedIdentity`, `receive_ping` and `receive_closed` (`Networking/Proofs/Devp2p/Session.lean`) state these steps.
-`receive_hello_of_respond` joins the two.
+`receiveFrame_beforeHello`, `receiveFrame_hello_active`, `receiveFrame_hello_unexpectedIdentity`, `receiveFrame_ping` and `receiveFrame_closed` (`Networking/Proofs/Devp2p/Session.lean`) state these steps.
+`receiveFrame_hello_of_respond` joins the two.
 The key that the recipient's handshake returns is the one that `initiator-pubk` of `auth` encodes, and a Hello that names another key gets that Disconnect.
 `exists_readAuth_of_respond` and `encodePublicKey_readAuth` (`Networking/Proofs/Rlpx/Handshake.lean`) state that link, and `remote_of_respond` that after an honest `auth` the key is the initiator's static public key.
-`route_negotiate` states that each ID a shared capability holds routes to it, and `route_negotiate_of_lt` that no ID below `0x10` does.
+`route_sharedMessageOffsets` states that each ID a shared capability holds routes to it, and `route_sharedMessageOffsets_of_lt` that no ID below `0x10` does.
 `route_injective` states that two IDs never route to one place, and `route_comm` that both peers route every ID the same way.
 `Message.ofItem_eq_ok_iff` (`Networking/Proofs/Devp2p/P2p.lean`) states that a message is read only from its own ID and its own items, and that only Hello takes further items after its fields.
 `Hello.ofItem_eq_ok_iff` states that Hello is read from a list exactly when the list starts with the items of its five fields, whatever items follow, as EIP-8 asks.
@@ -3226,7 +3226,7 @@ When the node sends Neighbors or an ENRResponse to an address, the key that sign
 That Pong came at most 12 hours earlier.
 That Pong had not expired when it arrived.
 That Pong carried the hash of the node's last Ping to that key at the IP address at that moment.
-`proven_of_receive` and `lastPong_receive` are its two steps for one packet.
+`proven_of_receive` and `lastPongTime_receive` are its two steps for one packet.
 `receive_expired`, `receive_pong_unsolicited` and `receive_ping` state the other steps.
 `proven_ping_pong` states that the Pong for a Ping proves the endpoint to the node that sent the Ping.
 `receive_other` states that a packet changes only what the node keeps of its sender's key at its IP address.
@@ -3247,20 +3247,20 @@ The node's own Ping after 12 hours without contact, which the source says "shoul
 
 ### The session states of a discv5 node
 
-`step` (`Networking/Discv5/Node.lean`) follows a discv5 node through the packets that it receives, and `sendRequest` through the requests that it sends.
+`receivePacket` (`Networking/Discv5/Node.lean`) follows a discv5 node through the packets that it receives, and `sendRequest` through the requests that it sends.
 It follows [Sessions to Session Cache](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-theory.md#sessions) of `discv5-theory.md`, with the handshake of `Discv5/Handshake.lean`.
 The node keeps its sessions and the WHOAREYOU challenges that it sent by node ID and endpoint, and its pending requests by endpoint.
 Each step takes the time in milliseconds.
 Every random value, such as an ID nonce, a masking IV or an ephemeral key, is an input of the step.
 
-`step_resend` (`Networking/Proofs/Discv5/Node.lean`) states that while a challenge is pending, a message that no session opens gets the same WHOAREYOU, byte for byte.
+`receivePacket_resend` (`Networking/Proofs/Discv5/Node.lean`) states that while a challenge is pending, a message that no session opens gets the same WHOAREYOU, byte for byte.
 `receiveMessage_resend` states that a second such message before the challenge expires gets the WHOAREYOU of the first.
-`step_endpoint` states that a message from an endpoint with no session and no challenge gets a new WHOAREYOU, whatever the peer holds at other endpoints.
+`receivePacket_endpoint` states that a message from an endpoint with no session and no challenge gets a new WHOAREYOU, whatever the peer holds at other endpoints.
 `receiveHandshake_expired` states that a handshake packet that comes once its challenge has expired is ignored.
-`size_step_le` states that a step keeps at most `MAX_SESSIONS` sessions and `MAX_CHALLENGES` challenges, and `size_sendRequest_le` the same for a request.
+`size_receivePacket_le` states that a received packet keeps at most `MAX_SESSIONS` sessions and `MAX_CHALLENGES` challenges, and `size_sendRequest_le` the same for a request.
 `putSession_full` states that a new session in a full cache takes the place of the least recently used one: no session has an earlier time of use.
 `getElem?_putChallenge_of_ne` states that a new challenge keeps the challenges of every other peer while the store has room, so a forged node ID cannot cancel one.
-`step_whoareyou_unsolicited` states that a WHOAREYOU that mirrors no pending request changes nothing, and `receiveHandshake_unchallenged` the same for a handshake packet with no stored challenge.
+`receivePacket_whoareyou_unsolicited` states that a WHOAREYOU that mirrors no pending request changes nothing, and `receiveHandshake_unchallenged` the same for a handshake packet with no stored challenge.
 `getElem?_challenges_receiveHandshake` states that a handshake that opens removes the challenge it answers.
 `receiveHandshake_replay` follows from it.
 In the state right after such a handshake, any handshake packet under the same session key changes nothing and gets no answer.
@@ -3774,7 +3774,7 @@ The theorems in `Networking/Proofs/Gossip/Scoring.lean` state these properties.
 - A step adds a promise for each IWANT that it sends, on an ID that the IWANT asks for, with a lawful choice (`promise_mem`).
 - Breaking the promises adds exactly one to the behaviour penalty of a peer for each of its promises past its deadline (`breakPromises_count`, `breakPromises_penalty`), and a first delivery of the ID fulfils it (`apply_first_promises`).
   The scored heartbeat breaks them after its events (`scored_heartbeat_eq`).
-- `P₆` counts the connected peers of the table on the IP address of the peer (`counters_ipColocated`).
+- `P₆` counts the connected peers of the table on the IP address of the peer (`countersWithColocation_ipColocated`).
 - A peer that reconnects within `RetainScore` of its disconnection gets its counters back (`connect_disconnect`, `connect_retained`), and one after it starts from the default counters (`connect_expired`).
 - A decay keeps the counters of each peer still remembered, each decayed (`decay_entry`).
   It forgets a peer disconnected for `RetainScore` or longer, and its promises (`decay_expired`).
@@ -3863,7 +3863,7 @@ A Ping with SYN gets a Ping with ACK and the same value, and a Go Away from the 
 `send_window` proves that the data sent on a stream is at most 256 KiB plus the deltas of the Window Updates without RST received on it.
 The table keeps the open streams by ID, and a stream leaves it once both directions are closed: by FIN each way, or by a RST of either side.
 Each side keeps the highest ID that it opened, and a stream whose ID is at or below the mark of its opener and that is not in the table is closed.
-`closed_of_fin` and `closed_of_rst` prove that FIN both ways, or any RST, closes a stream, and `closed_iff` states which IDs are closed: those outside the table that some opening by the same side reached.
+`isClosedId_of_fin` and `isClosedId_of_rst` prove that FIN both ways, or any RST, closes a stream, and `isClosedId_iff` states which IDs are closed: those outside the table that some opening by the same side reached.
 
 The source leaves several cases open, and each refused one gets its own error.
 Data beyond the window of the receiver is `windowExceeded`, though the source says only to track the window and names no reaction.
@@ -4232,7 +4232,7 @@ So it counts the epochs of the blob schedule.
 `computeForkDigest_of_lt_nextForkEpoch` (`Consensus/Proofs/Enr.lean`) states that the digest is the same at every epoch from the current one up to the next fork epoch.
 A next digest epoch that is the first epoch of no consensus fork is a BPO epoch.
 `nextForkVersion_of_nextDigestEpoch` states that before such an epoch, the next version is the current one.
-`readEntries_consensusPairs` states that a node reading a record built from these pairs, at the writer's fork, gets back the values written.
+`readConsensusEntries_consensusPairs` states that a node reading a record built from these pairs, at the writer's fork, gets back the values written.
 `lookup_cgc_of_consensusPairs` and `lookup_nfd_of_consensusPairs` state that once Fulu has an epoch, such a record holds `cgc` and `nfd` at every epoch, as the Fulu text requires.
 `mayDisconnect_of_lt` states that with the same digest, a node never disconnects before the earlier of the two next fork epochs.
 `mayDisconnect_of_le` states that it may from then on, when the entries differ.

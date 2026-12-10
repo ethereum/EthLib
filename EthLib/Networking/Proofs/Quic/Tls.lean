@@ -99,11 +99,11 @@ theorem keySchedule_congr_hash (shared hello hello' server server' : ByteArray)
   simp only [keySchedule, deriveSecret, hhello, hserver]
 
 /-- The Finished value of RFC 9846 §4.5.3 exists for every SHA-256 traffic secret and transcript. -/
-theorem finished_ok (secret : Secret) (transcript : ByteArray) :
-    ∃ output, finished secret transcript = .ok output := by
+theorem finishedVerifyData_ok (secret : Secret) (transcript : ByteArray) :
+    ∃ output, finishedVerifyData secret transcript = .ok output := by
   obtain ⟨key, hk⟩ := Tls13.expandLabel_ok secret "finished".toUTF8 .empty 32
     (by simp; decide) (by decide) (by decide)
   refine ⟨Hmac.hmacSha256 (packBytes key) (packBytes (Sha256.hash32 transcript)), ?_⟩
-  simp only [finished, hk, bind, Except.bind, pure, Except.pure]
+  simp only [finishedVerifyData, hk, bind, Except.bind, pure, Except.pure]
 
 end EthLib.Networking.Quic.Tls

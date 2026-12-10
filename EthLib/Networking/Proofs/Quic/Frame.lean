@@ -105,7 +105,7 @@ theorem decodeBody_encodeBodyList (frame : Frame) (rest : List UInt8) (valid : f
   | ack a =>
     rcases a with ⟨largest, delay, firstRange, rs, ecn⟩
     have countBound : rs.length < 2 ^ 62 := valid.1
-    cases ecn <;> simp [ack, countBound]
+    cases ecn <;> simp [ackFields, countBound]
   | resetStream id code size => simp
   | stopSending id code => simp
   | crypto offset data =>

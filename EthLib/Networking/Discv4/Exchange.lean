@@ -43,9 +43,9 @@ structure Address where
 /-- What a node remembers of one node at one IP address. -/
 structure Peer where
   /-- The hash of the most recent Ping that the node sent to it there, if any. -/
-  lastPing : Option (Vector UInt8 32)
-  /-- The time of the last Pong that it signed from there, with the hash of the node's Ping then. -/
-  lastPong : Option Nat
+  lastPingHash : Option (Vector UInt8 32)
+  /-- The time of the last Pong that it signed from there and that carried the hash of that Ping. -/
+  lastPongTime : Option Nat
   deriving DecidableEq
 
 /-- A node of the network: its public key, and the IP address that its packets come from. -/
@@ -83,7 +83,7 @@ def proven (now : Nat) (state : PeerState) (remote : Remote) : Bool :=
   -- A proof by the address alone would let any key that forges that address draw answers to it.
   --
   -- The UDP port is left out: a large answer floods the IP address, whatever its port.
-  match (state remote).lastPong with
+  match (state remote).lastPongTime with
   -- That Pong came within the last 12 hours; 12 hours exactly still counts.
   | some time => time ≤ now && now ≤ time + ENDPOINT_PROOF_SECONDS
   -- No such Pong, so the sender is not verified.
@@ -112,7 +112,7 @@ decreasing_by simp only [List.length_drop, MAX_NEIGHBORS] at *; omega
 /-- The state after the node sends a Ping with a hash to a node at an IP address. -/
 def sendPing (state : PeerState) (remote : Remote) (hash : Vector UInt8 32) : PeerState :=
   -- The node keeps the hash of its most recent Ping, which a Pong must carry.
-  state.set remote { state remote with lastPing := some hash }
+  state.set remote { state remote with lastPingHash := some hash }
 
 /-- The expiration of a packet; an ENRResponse has none. -/
 def Packet.expiration? : Packet → Option Nat
@@ -152,9 +152,9 @@ def receive (node : Local) (now : Nat) (state : PeerState) (address : Address)
     --
     -- That Ping went to the key that signed the Pong, at the IP address that the Pong came from.
     | .pong _ hash _ _ =>
-      if (state (received.sender, address.ip)).lastPing = some hash then
+      if (state (received.sender, address.ip)).lastPingHash = some hash then
         (state.set (received.sender, address.ip)
-          { state (received.sender, address.ip) with lastPong := some now }, [])
+          { state (received.sender, address.ip) with lastPongTime := some now }, [])
       -- Implementations should ignore pongs without the hash of the most recent ping.
       else (state, [])
     -- FindNode: Neighbors with the closest nodes to `target`, only from a verified sender.

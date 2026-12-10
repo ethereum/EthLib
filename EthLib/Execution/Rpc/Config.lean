@@ -99,7 +99,7 @@ def configBlobsAtForks (s : Schedule) : Bool :=
   s.config.blobSchedules.all fun (_, activation, _) =>
     match activation with
     | .block n => n == 0
-    | .time t => t ≤ s.genesisTime || s.times.contains t
+    | .time t => t ≤ s.genesisTime || s.forkTimes.contains t
 
 /-- Whether the activation time of a fork is known: it activates by time or at block zero. -/
 def configTimeKnown (config : ChainConfig) (fork : Fork) : Bool :=
@@ -114,7 +114,7 @@ def configTimeKnown (config : ChainConfig) (fork : Fork) : Bool :=
 It is zero when the head has reached no fork time after genesis. -/
 def configCurrentTime (s : Schedule) (timestamp : Nat) : Nat :=
   -- EIP-7910: 0 for genesis, else the last fork time at or before the head.
-  (0 :: s.times.filter (· ≤ timestamp)).getLast (by simp)
+  (0 :: s.forkTimes.filter (· ≤ timestamp)).getLast (by simp)
 
 /-- The parameters of one reported configuration.
 
@@ -198,7 +198,7 @@ def configFutureTimes (s : Schedule) (number timestamp : Nat) : List Nat :=
   -- The fork times after the head whose forks EthLib supports, so a later fork is left out.
   --
   -- A fork at a block after genesis has no time, so it is never among them, as EIP-7910 asks.
-  s.times.filter fun time => timestamp < time && configSupported s number time
+  s.forkTimes.filter fun time => timestamp < time && configSupported s number time
 
 /-- A named address table as a JSON object, which orders its names alphabetically. -/
 def configAddressesJson (entries : List (String × Address)) : Json :=
@@ -263,7 +263,7 @@ def configReport (v : ChainView) : Except RpcError ConfigReport := do
   -- EthLib's choice: the head has passed every fork block, the Merge one included, else -32603.
   --
   -- The Merge one is the block that stands for Paris in the fork ID, by EIP-3675.
-  unless s.blocks.all (· ≤ v.head.block.header.number) do
+  unless s.forkBlocks.all (· ≤ v.head.block.header.number) do
     throw (internalError.toRpcError (some "eth_config: fork block not reached"))
   let number := v.head.block.header.number
   let timestamp := v.head.block.header.timestamp.toNat

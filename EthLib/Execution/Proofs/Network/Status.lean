@@ -131,7 +131,8 @@ theorem checkStatus_own {version : EthVersion} {s : Schedule} {number timestamp 
     {r : BlockRange} (hr : r.earliest ≤ r.latest) :
     checkStatus version s number timestamp
       (.eth69 version.number networkId genesis (s.forkId number timestamp) r) = .ok () := by
-  simp [checkStatus, Status.version, Status.forkId, s.validate_forkId_self number timestamp hs hn,
+  simp [checkStatus, Status.version, Status.forkId,
+    s.validatePeerForkId_forkId_self number timestamp hs hn,
     BlockRange.Valid, hr, Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- A Status of the eth/69 form gets one verdict for all the ranges in order that it may carry.
@@ -154,13 +155,14 @@ The conditions do not read the network ID or the genesis hash. -/
 theorem checkStatus_eq_ok_iff {version : EthVersion} {s : Schedule} {number timestamp : Nat}
     {status : Status} :
     checkStatus version s number timestamp status = .ok () ↔
-      status.version = version.number ∧ s.validate number timestamp status.forkId = .ok () ∧
+      status.version = version.number ∧
+        s.validatePeerForkId number timestamp status.forkId = .ok () ∧
         match status with
         | .eth68 .. => True
         | .eth69 _ _ _ _ r => r.earliest ≤ r.latest := by
   unfold checkStatus
   by_cases hv : status.version = version.number
-  · cases hf : s.validate number timestamp status.forkId with
+  · cases hf : s.validatePeerForkId number timestamp status.forkId with
     | error e => simp [hv, Except.mapError, bind, Except.bind]
     | ok u =>
       cases status with

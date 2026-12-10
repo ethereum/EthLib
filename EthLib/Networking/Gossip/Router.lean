@@ -149,7 +149,7 @@ inductive ScoreEvent where
 /-- What the router sends, delivers and names for the score on one step, each list in order.
 
 Floodsub peers are not modelled, so the router never sends to them. -/
-structure Out where
+structure RouterOutput where
   /-- The valid new messages, each with a peer it is forwarded to. -/
   forward : List (PeerId × Message) := []
   /-- The messages sent in answer to an IWANT, each with the peer that asked. -/
@@ -163,7 +163,7 @@ structure Out where
   deriving DecidableEq
 
 /-- The RPCs to send, one per message and one per control message, in the order of the fields. -/
-def Out.rpcs (out : Out) : List (PeerId × Rpc) :=
+def RouterOutput.rpcs (out : RouterOutput) : List (PeerId × Rpc) :=
   (out.forward ++ out.answers).map (fun (q, m) => (q, { publish := [m] })) ++
     out.control.map fun (q, c) => (q, { control := c })
 
@@ -211,8 +211,9 @@ def relaysTo (p : GossipsubParameters) (now : Nat) (s : RouterState) (id : Messa
 
 /-- The router after one published message of an RPC: what it records, delivers and forwards. -/
 def receiveMessage (p : GossipsubParameters) (msgId : Message → MessageId)
-    (validate : Message → ValidationResult) (now : Nat) (src : PeerId) (acc : RouterState × Out)
-    (m : Message) : RouterState × Out :=
+    (validate : Message → ValidationResult) (now : Nat) (src : PeerId)
+    (acc : RouterState × RouterOutput)
+    (m : Message) : RouterState × RouterOutput :=
   let (s, out) := acc
   let id := msgId m
   -- Message Processing: a message in the seen cache was processed before, and is skipped.
@@ -270,7 +271,7 @@ def remainingSeconds (now ends : Nat) : UInt64 :=
 
 The caller passes the extension of a backoff, in milliseconds. -/
 def receiveGraft (p : GossipsubParameters) (backoffMs now : Nat) (src : PeerId)
-    (acc : RouterState × Out) (g : Graft) : RouterState × Out :=
+    (acc : RouterState × RouterOutput) (g : Graft) : RouterState × RouterOutput :=
   let (s, out) := acc
   let t := g.topicId
   let mesh := peersOf s.mesh t
@@ -392,7 +393,8 @@ def wantedIds (seen : SeenCache) (now ttlMs : Nat) (ids : List ByteArray) : List
 
 The router reads the state before the IHAVEs and IWANTs of the RPC. -/
 def receiveIHave (p : GossipsubParameters) (c : ClientChoices) (now : Nat) (src : PeerId)
-    (s : RouterState) (acc : GossipCounts × Out) (h : IHave) : GossipCounts × Out :=
+    (s : RouterState) (acc : GossipCounts × RouterOutput) (h : IHave) :
+    GossipCounts × RouterOutput :=
   let (k, out) := acc
   let n := countOf k.ihaves src
   -- Spam Protection Measures: the IHAVEs of a peer are capped per heartbeat, and others ignored.
@@ -419,8 +421,9 @@ def receiveIHave (p : GossipsubParameters) (c : ClientChoices) (now : Nat) (src 
 /-- The counts and output after the router reads one ID of an IWANT, from the peer that sent it.
 
 The router answers with the message of the ID, if the cache holds it. -/
-def answerId (c : ClientChoices) (src : PeerId) (s : RouterState) (acc : GossipCounts × Out)
-    (id : MessageId) : GossipCounts × Out :=
+def answerId (c : ClientChoices) (src : PeerId) (s : RouterState)
+    (acc : GossipCounts × RouterOutput)
+    (id : MessageId) : GossipCounts × RouterOutput :=
   let (k, out) := acc
   -- Message Processing: each requested message present in the message cache.
   match s.mcache.get id with
@@ -438,8 +441,9 @@ def answerId (c : ClientChoices) (src : PeerId) (s : RouterState) (acc : GossipC
 /-- The counts and output after one IWANT of an RPC: the messages it names that the cache holds.
 
 The router reads the state before the IHAVEs and IWANTs of the RPC. -/
-def receiveIWant (c : ClientChoices) (src : PeerId) (s : RouterState) (acc : GossipCounts × Out)
-    (w : IWant) : GossipCounts × Out :=
+def receiveIWant (c : ClientChoices) (src : PeerId) (s : RouterState)
+    (acc : GossipCounts × RouterOutput)
+    (w : IWant) : GossipCounts × RouterOutput :=
   -- Message Processing: the messages go to the peer that sent the IWANT.
   --
   -- EthLib answers in the order asked, each ID once, and never an ID that is not 20 bytes.
@@ -486,7 +490,7 @@ So every result holds for every choice that a client makes for them. -/
 def receiveRpc (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBackoffMs : Nat)
     (standing : PeerId → Standing)
     (msgId : Message → MessageId) (validate : Message → ValidationResult) (now : Nat)
-    (src : PeerId) (rpc : Rpc) (s : RouterState) : RouterState × Out :=
+    (src : PeerId) (rpc : Rpc) (s : RouterState) : RouterState × RouterOutput :=
   -- Score Thresholds: below the graylist threshold, the peer is graylisted and its RPCs ignored.
   --
   -- Explicit Peering Agreements: the RPCs of an explicit peer are always accepted.
@@ -560,7 +564,7 @@ def extendBackoff (backoff : List ((String × PeerId) × Nat)) (topic : String) 
 
 /-- The router after this node joins a topic, and the GRAFTs it sends. -/
 def join (p : GossipsubParameters) (sel : Select) (standing : PeerId → Standing) (now : Nat)
-    (topic : String) (s : RouterState) : RouterState × Out :=
+    (topic : String) (s : RouterState) : RouterState × RouterOutput :=
   -- Joining a topic already joined changes nothing.
   if topic ∈ s.topics then (s, {}) else
   -- EthLib takes only peers that this node may GRAFT: not explicit, score not negative, no backoff.
@@ -586,7 +590,8 @@ def join (p : GossipsubParameters) (sel : Select) (standing : PeerId → Standin
     { control := mesh.map (·, graftOf topic), events := mesh.map (·, .graft topic) })
 
 /-- The router after this node leaves a topic, and the PRUNEs it sends. -/
-def leave (c : ClientChoices) (now : Nat) (topic : String) (s : RouterState) : RouterState × Out :=
+def leave (c : ClientChoices) (now : Nat) (topic : String) (s : RouterState) :
+    RouterState × RouterOutput :=
   -- Leaving a topic not joined changes nothing.
   if topic ∉ s.topics then (s, {}) else
   let mesh := peersOf s.mesh topic
@@ -641,7 +646,7 @@ def publishPeers (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
 /-- The router after this node publishes a message, and where the message goes. -/
 def publish (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
     (standing : PeerId → Standing) (msgId : Message → MessageId) (now : Nat) (m : Message)
-    (s : RouterState) : RouterState × Out :=
+    (s : RouterState) : RouterState × RouterOutput :=
   let id := msgId m
   -- EthLib does not publish again a message whose ID is in the seen cache.
   if s.seen.contains now (p.seen_ttl * 1000) id then (s, {}) else
@@ -796,7 +801,7 @@ def gossipOf (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
 /-- The router after a peer disconnects, and the events of its departures from the meshes.
 
 It keeps the backoffs of the peer, the counts of its gossip and its explicit peering. -/
-def disconnect (q : PeerId) (s : RouterState) : RouterState × Out :=
+def disconnect (q : PeerId) (s : RouterState) : RouterState × RouterOutput :=
   -- Peering State: the router tracks the known peers, its mesh and its fanout.
   --
   -- The source does not say what a disconnection does; EthLib forgets the peer in all three.
@@ -813,7 +818,7 @@ def disconnect (q : PeerId) (s : RouterState) : RouterState × Out :=
 
 /-- The router after one heartbeat, and the control messages it sends. -/
 def heartbeat (p : GossipsubParameters) (c : ClientChoices) (sel : Select) (rank : Rank)
-    (standing : PeerId → Standing) (now : Nat) (s : RouterState) : RouterState × Out :=
+    (standing : PeerId → Standing) (now : Nat) (s : RouterState) : RouterState × RouterOutput :=
   -- Mesh Maintenance, for each topic that this node joined.
   --
   -- EthLib drops the meshes of topics not joined, with no PRUNE and no event of the score.

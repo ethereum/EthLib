@@ -176,9 +176,9 @@ def decodePayload (maxPayloadSize typeMin typeBound : UInt64) (bs : ByteArray) :
 /-- A payload that decodes to `data`: its length as a varint, then uncompressed Snappy frames.
 
 It is the inverse that proofs, tests and bindings use, not a compressor. -/
-def encodePayloadLiteral (data : ByteArray) : ByteArray :=
+def encodePayloadUncompressed (data : ByteArray) : ByteArray :=
   -- The varint of the SSZ length, then the framed stream of the SSZ bytes.
-  ⟨(Varint.encode (UInt64.ofNat data.size)).toArray⟩ ++ Snappy.encodeFramesLiteral data
+  ⟨(Varint.encode (UInt64.ofNat data.size)).toArray⟩ ++ Snappy.encodeFramesUncompressed data
 
 /-- A payload that decodes to `data`: its length as a varint, then a stream that compresses.
 
@@ -229,9 +229,9 @@ def decodeResponseChunk (maxPayloadSize : UInt64) (contextBytes : Nat) (typeMin 
 /-- A response chunk that decodes to `chunk`, with its payload in uncompressed Snappy frames.
 
 It is the inverse that proofs, tests and bindings use, not a compressor. -/
-def encodeResponseChunkLiteral (chunk : ResponseChunk) : ByteArray :=
+def encodeResponseChunkUncompressed (chunk : ResponseChunk) : ByteArray :=
   -- The response code, the context bytes, then the payload.
-  ⟨#[chunk.code.toByte]⟩ ++ chunk.context ++ encodePayloadLiteral chunk.payload
+  ⟨#[chunk.code.toByte]⟩ ++ chunk.context ++ encodePayloadUncompressed chunk.payload
 
 /-- A response chunk that decodes to `chunk`, with its payload in a stream that compresses.
 

@@ -25,9 +25,9 @@ open EthLib.Networking.Encoding
 /-- Reading a varint back from its encoding returns it, and the bytes after it. -/
 theorem readVarint_encode (v : UInt64) (rest : List UInt8) :
     readVarint (Varint.encode v ++ rest) = .ok (v, rest) := by
-  have hlt : v.toNat < Varint.groupSize ^ Varint.maxLength := by
+  have hlt : v.toNat < Varint.radix ^ Varint.maxLength := by
     have := v.toNat_lt_size
-    simp only [UInt64.size, Varint.groupSize, Varint.payloadBits, Varint.maxLength] at *
+    simp only [UInt64.size, Varint.radix, Varint.payloadBits, Varint.maxLength] at *
     omega
   have hg : Varint.groups Varint.maxLength (Varint.encode v) = .ok (Varint.encode v) :=
     Proofs.Encoding.Varint.groups_encodeAux (by decide) hlt

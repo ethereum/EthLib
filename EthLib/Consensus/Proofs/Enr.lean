@@ -164,7 +164,7 @@ theorem nextForkVersion_of_nextDigestEpoch {config : Config} {genesisValidatorsR
 /-- A record built from the consensus pairs of a node reads back its entries at the node's fork.
 
 The sync committee subnets read back from Altair, the custody group count and `nfd` from Fulu. -/
-theorem readEntries_consensusPairs {config : Config} {genesisValidatorsRoot : Root}
+theorem readConsensusEntries_consensusPairs {config : Config} {genesisValidatorsRoot : Root}
     {epoch : Epoch} {count : UInt64} [NeZero count.toNat] {attnets : Attnets count}
     {syncnets : Syncnets} {cgc : UInt64} {pairs : List (ByteArray × Serialization.Rlp.Item)}
     {eth2 : EnrForkId} {nfd : ForkDigest} {sk : Fn} {seq : UInt64} {r : Enr}
@@ -172,7 +172,7 @@ theorem readEntries_consensusPairs {config : Config} {genesisValidatorsRoot : Ro
     (heth2 : enrForkId config genesisValidatorsRoot epoch = .ok eth2)
     (hnfd : nextForkDigest config genesisValidatorsRoot epoch = .ok nfd)
     (hr : makeRecordV4 sk seq pairs = .ok r) :
-    readEntries count (config.consensusForkAtEpoch epoch) r = .ok ⟨eth2, some attnets,
+    readConsensusEntries count (config.consensusForkAtEpoch epoch) r = .ok ⟨eth2, some attnets,
       if .altair ≤ config.consensusForkAtEpoch epoch then some syncnets else none,
       if .fusaka ≤ config.consensusForkAtEpoch epoch then some cgc else none,
       if .fusaka ≤ config.consensusForkAtEpoch epoch then some nfd else none⟩ := by
@@ -190,7 +190,7 @@ theorem readEntries_consensusPairs {config : Config} {genesisValidatorsRoot : Ro
     by simp [writesFuluEntries, hf]
   -- The sync committee subnets have four bits, so their bitvector reads back.
   have : NeZero SYNC_COMMITTEE_SUBNET_COUNT := ⟨by decide⟩
-  apply readEntries_eq_ok_iff.mpr
+  apply readConsensusEntries_eq_ok_iff.mpr
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   -- Each key appears once among the pairs, which a comparison of byte literals shows.
   · have l := look .eth2

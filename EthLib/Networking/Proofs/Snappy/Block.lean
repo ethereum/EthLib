@@ -29,9 +29,9 @@ The preamble is a little-endian varint (§1). -/
 theorem readPreamble_encode {n : Nat} (rest : List UInt8) (hn : n ≤ maxUncompressedLength) :
     readPreamble (EthLib.Networking.Encoding.Varint.encodeAux n preambleMaxLength ++ rest) =
       .ok (n, rest) := by
-  have hn' : n < Encoding.Varint.groupSize ^ preambleMaxLength := by
+  have hn' : n < Encoding.Varint.radix ^ preambleMaxLength := by
     simp only [maxUncompressedLength] at hn
-    simp only [Encoding.Varint.groupSize, Encoding.Varint.payloadBits, preambleMaxLength]
+    simp only [Encoding.Varint.radix, Encoding.Varint.payloadBits, preambleMaxLength]
     omega
   have hlen := Encoding.Varint.length_encodeAux_le n preambleMaxLength
   have hidx := Encoding.Varint.findIdx_encodeAux rest (by decide) hn' hlen

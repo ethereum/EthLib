@@ -138,7 +138,8 @@ During the handshake the secret is the sender's handshake traffic secret, the ba
 The transcript ends before the Finished message being computed.
 
 Comparing a received value with this one is left to the caller. -/
-def finished (trafficSecret : Secret) (transcript : ByteArray) : Except Tls13.Error Secret := do
+def finishedVerifyData (trafficSecret : Secret) (transcript : ByteArray) :
+    Except Tls13.Error Secret := do
   -- `finished_key = HKDF-Expand-Label(BaseKey, "finished", "", Hash.length)`, with 32 bytes.
   let key ← Tls13.expandLabel trafficSecret "finished".toUTF8 .empty 32
   -- `verify_data = HMAC(finished_key, Transcript-Hash(...))`, with HMAC-SHA-256.

@@ -94,7 +94,7 @@ Each pair gives the client secret first.
 
 The no-PSK schedule and transcript boundaries are those of RFC 9846 §7.1. -/
 @[export eth_quic_tls_key_schedule]
-def scheduleExport (args : PyValue) : Result PyValue :=
+def keyScheduleExport (args : PyValue) : Result PyValue :=
   pyExport (fun (sharedSecret, helloTranscript, serverTranscript) => do
     let s ← toResult none (Tls.keySchedule sharedSecret helloTranscript serverTranscript)
     return (s.early, s.handshake, s.main, s.clientHandshake, s.serverHandshake,
@@ -113,7 +113,8 @@ def deriveExport (args : PyValue) : Result PyValue :=
 During the handshake the secret is the sender's handshake traffic secret. -/
 @[export eth_quic_tls_finished]
 def finishedExport (args : PyValue) : Result PyValue :=
-  pyExport (fun (secret, transcript) => toResult none (Tls.finished secret transcript)) args
+  pyExport (fun (secret, transcript) => toResult none
+    (Tls.finishedVerifyData secret transcript)) args
 
 open EthLib.Exports (ToPy FromPy LawfulPy PlainPy toPy fromPy)
 open scoped EthLib.Exports.FinAsInt
