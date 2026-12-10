@@ -921,22 +921,25 @@ def keccak512 (msg : ByteArray) : Vector UInt8 DIGEST_LEN_512 :=
 SHAKE256 is the sponge of Keccak-256 with the suffix `1111`, read to any number of bytes. -/
 
 /-- `Trunc_r(S)` at the rate of 136 bytes: the bytes of lanes 0 to 16, least significant first. -/
-def Internal.rateBytes (S : State) : ByteArray :=
+def Internal.rateBytes (S : State) : Vector UInt8 RATE_256 :=
   ⟨([S.a0, S.a1, S.a2, S.a3, S.a4, S.a5, S.a6, S.a7, S.a8, S.a9, S.a10, S.a11, S.a12, S.a13,
-    S.a14, S.a15, S.a16].flatMap Internal.bytesOfLane).toArray⟩
+    S.a14, S.a15, S.a16].flatMap Internal.bytesOfLane).toArray, by
+    simp [Internal.bytesOfLane, RATE_256]⟩
 
-/-- `n` blocks of FIPS 202 §4, Algorithm 8, steps 8 and 10, from the state `S`, after `Z`.
+/-- `n` blocks of FIPS 202 §4, Algorithm 8, steps 8 and 10, from the state `S`.
 
-Each block appends `Trunc_r(S)` to `Z`, and a next block first applies `S = f(S)`. -/
-def Internal.squeezeBlocks : Nat → State → ByteArray → ByteArray
-  | 0, _, Z => Z
-  | 1, S, Z => Z ++ Internal.rateBytes S
-  | n + 2, S, Z => Internal.squeezeBlocks (n + 1) (keccakF S) (Z ++ Internal.rateBytes S)
+Each block is `Trunc_r(S)`, and a next block first applies `S = f(S)`. -/
+def Internal.squeezeBlocks : (n : Nat) → State → Vector UInt8 (RATE_256 * n)
+  | 0, _ => #v[]
+  | 1, S => Internal.rateBytes S
+  | n + 2, S =>
+    (Internal.rateBytes S ++ Internal.squeezeBlocks (n + 1) (keccakF S)).cast (by
+      simp only [Nat.mul_succ]; omega)
 
 /-- SHAKE256 of FIPS 202 §6.2, read to `d` bytes: `SHAKE256(M, d) = KECCAK[512](M || 1111, d)`.
 
 The rate is `r = 1600 - 512 = 1088` bits, 136 bytes, as for Keccak-256. -/
-def shake256 (msg : ByteArray) (d : Nat) : ByteArray :=
+def shake256 (msg : ByteArray) (d : Nat) : Vector UInt8 d :=
   -- Algorithm 8, steps 1 to 6: absorb `M || 1111`, padded, so the first padding byte is 0x1F.
   let S := Id.run
     (Internal.spongeAbsorb (fun S => pure (keccakF S)) RATE_256 msg.size (Internal.laneAt msg)
@@ -944,11 +947,12 @@ def shake256 (msg : ByteArray) (d : Nat) : ByteArray :=
   -- Steps 7 to 10: `Z = Trunc_r(S) || Trunc_r(f(S)) || ...`, one block per 136 bytes asked for.
   --
   -- Step 9: the output is `Trunc_d(Z)`, its first `d` bytes.
-  (Internal.squeezeBlocks ((d + RATE_256 - 1) / RATE_256) S .empty).extract 0 d
+  ((Internal.squeezeBlocks ((d + RATE_256 - 1) / RATE_256) S).extract 0 d).cast (by
+    simp only [RATE_256]; omega)
 
 /-- The first 36 bytes of SHAKE256 of a byte string, `SHAKE256(M, 288)`. -/
 def shake256To36 (msg : ByteArray) : Vector UInt8 36 :=
-  Vector.ofFn fun i => (shake256 msg 36).get! i
+  shake256 msg 36
 
 /-! ## Incremental hashing
 

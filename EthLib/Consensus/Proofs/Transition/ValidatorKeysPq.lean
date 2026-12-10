@@ -15,7 +15,9 @@ So the keys before it are no prefix of the keys after it.
 
 The keys stay distinct along a run from genesis at every fork.
 
-The only exception is two BLS keys that derive one legacy leanXMSS key, a collision of SHAKE256 at 36 bytes.
+The only exception is two BLS keys that derive one legacy leanXMSS key.
+
+That is a collision of SHAKE256 at 36 bytes.
 
 Heze keeps the PQ registrations free of two equal keys.
 
@@ -85,7 +87,9 @@ It assumes that no two validators share a key before it.
 
 It also assumes that the registrations hold distinct keys; only that part of the bundle is used.
 
-Otherwise two different keys before it derive one legacy key, which is a collision of SHAKE256 at 36 bytes.
+Otherwise two different keys before it derive one legacy key.
+
+That is a collision of SHAKE256 at 36 bytes.
 -/
 theorem upgradeToPq_pubkeysDistinct {pre : BeaconState preset .hegota}
     {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after)

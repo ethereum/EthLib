@@ -42,7 +42,7 @@ A length above `2^24` bytes is rejected, so that a call cannot ask for an unboun
 def shake256 (data : ByteArray) (length : UInt64) : Result ByteArray := do
   if length.toNat > 2 ^ 24 then
     rejectArgument none s!"SHAKE256: at most 16777216 bytes of output, got {length.toNat}"
-  return EthLib.Cryptography.Hash.Keccak.shake256 data length.toNat
+  return ⟨(EthLib.Cryptography.Hash.Keccak.shake256 data length.toNat).toArray⟩
 
 /-- Keccak-f[1600] of a 200-byte state string, as a 200-byte state string.
 

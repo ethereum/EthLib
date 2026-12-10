@@ -45,7 +45,7 @@ def computeVrfSecret (vrfSeed : Bytes32) (index : UInt64) : Bytes36 :=
     (VRF_SECRET_DOMAIN ++ ⟨vrfSeed.toArray⟩ ++ ⟨(ByteOrder.toLE 8 batch.toNat).toArray⟩)
     (offset + 36)
   -- The 36 bytes from the offset on.
-  Vector.ofFn fun i => secrets.get! (offset + i.val)
+  (secrets.extract offset (offset + 36)).cast (by omega)
 
 /-- The leaves of the tree of a seed: leaf `j` commits to the secret at `j`.
 
