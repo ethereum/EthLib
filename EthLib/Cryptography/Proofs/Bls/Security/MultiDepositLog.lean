@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiDepositBytes
-public import EthLib.Cryptography.Proofs.Bls.Security.MultiKey
+public import EthLib.Cryptography.Proofs.Bls.Security.MultiKeyLog
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 import EthLib.Base.Proofs.MapM
 import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
@@ -22,12 +22,17 @@ open OracleComp OracleSpec
 
 variable {n : ℕ} {D : Type} [DecidableEq D]
 
+/-- The message signing request of a query of the game, if it is one. -/
+def MultiByteSpec.signRequest : (Deposit.MultiByteSpec n D).Domain → Option (Fin n × ByteArray)
+  | .inl _ => none
+  | .inr (.inl _) => none
+  | .inr (.inr (j, .inl m)) => some (j, m)
+  | .inr (.inr (_, .inr _)) => none
+
 /-- The message signing requests of a log of the game's queries, in order. -/
 def MultiByteSpec.signRequests (log : QueryLog (Deposit.MultiByteSpec n D)) :
     List (Fin n × ByteArray) :=
-  log.filterMap fun entry => match entry.1 with
-    | .inr (.inr (j, .inl m)) => some (j, m)
-    | _ => none
+  log.filterMap fun entry => MultiByteSpec.signRequest entry.1
 
 /-- Coins lifted into the game leave its state alone. -/
 theorem run_multiImpl_liftM (a : Fin n → Scalar) {α : Type} (p : ProbComp α)
@@ -84,20 +89,22 @@ theorem signed_of_mem_support_query (a : Fin n → Scalar)
       (query (spec := unifSpec) k : ProbComp (Fin (k + 1)))) at hb
     simp only [support_map, Set.mem_image, Prod.mk.injEq] at hb
     obtain ⟨_, -, -, rfl⟩ := hb
-    simp [MultiByteSpec.signRequests]
+    simp [MultiByteSpec.signRequests, MultiByteSpec.signRequest]
   · simp [Deposit.multiEncodingImpl, Deposit.multiImpl] at hw
     obtain ⟨_, b, hb, rfl⟩ := hw
     obtain ⟨z, hz, hzb⟩ := mem_support_multiOnMsg hb
     rw [Prod.mk.injEq] at hzb
     obtain ⟨-, rfl⟩ := hzb
-    simpa [MultiByteSpec.signRequests] using signed_of_mem_support_multiHash hz
+    simpa [MultiByteSpec.signRequests, MultiByteSpec.signRequest] using
+      signed_of_mem_support_multiHash hz
   · simp [Deposit.multiEncodingImpl, StateT.run] at hw
     split at hw
     · simp only [simulateQ_map, simulateQ_spec_query] at hw
       change w ∈ support (StateT.run (_ <$> Deposit.multiDepHash g2 _) st) at hw
       rw [StateT.run_map, support_map] at hw
       obtain ⟨z, hz, rfl⟩ := hw
-      simp [MultiByteSpec.signRequests, msg_of_mem_support_multiDepHash hz]
+      simp [MultiByteSpec.signRequests, MultiByteSpec.signRequest,
+        msg_of_mem_support_multiDepHash hz]
     · split at hw
       · simp only [simulateQ_pure] at hw
         change w ∈ support (StateT.run (pure _ : StateT
@@ -105,27 +112,29 @@ theorem signed_of_mem_support_query (a : Fin n → Scalar)
           (ByteArray × List ((ByteArray × D) × Scalar))) st) at hw
         rw [StateT.run_pure, support_pure, Set.mem_singleton_iff] at hw
         subst hw
-        simp [MultiByteSpec.signRequests]
+        simp [MultiByteSpec.signRequests, MultiByteSpec.signRequest]
       · simp only [simulateQ_map] at hw
         change w ∈ support (StateT.run (_ <$> simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
           (liftM ($ᵗ Scalar : ProbComp Scalar) :
             OracleComp (Deposit.MultiGroupSpec n D) Scalar)) st) at hw
         rw [StateT.run_map, run_multiImpl_liftM, support_map, support_map] at hw
         obtain ⟨_, ⟨_, -, rfl⟩, rfl⟩ := hw
-        simp [MultiByteSpec.signRequests]
+        simp [MultiByteSpec.signRequests, MultiByteSpec.signRequest]
   · simp [Deposit.multiEncodingImpl, Deposit.multiImpl] at hw
     obtain ⟨_, b, hb, rfl⟩ := hw
     obtain ⟨z, hz, hzb⟩ := mem_support_multiOnMsg hb
     rw [Prod.mk.injEq] at hzb
     obtain ⟨-, rfl⟩ := hzb
-    simpa [MultiByteSpec.signRequests] using signed_of_mem_support_multiSign hz
+    simpa [MultiByteSpec.signRequests, MultiByteSpec.signRequest] using
+      signed_of_mem_support_multiSign hz
   · simp [Deposit.multiEncodingImpl, Deposit.multiImpl] at hw
     obtain ⟨_, b, hb, rfl⟩ := hw
     change _ ∈ support ((fun z => (a j • z.1, z.2)) <$>
       (Deposit.multiDepHash g2 (a j • g1, d)).run st) at hb
     simp only [support_map, Set.mem_image, Prod.mk.injEq] at hb
     obtain ⟨z, hz, -, rfl⟩ := hb
-    simp [MultiByteSpec.signRequests, msg_of_mem_support_multiDepHash hz]
+    simp [MultiByteSpec.signRequests, MultiByteSpec.signRequest,
+      msg_of_mem_support_multiDepHash hz]
 
 /-- A logged run of the game adds the logged message signing requests to the signed list. -/
 theorem signed_of_mem_support_withQueryLog (a : Fin n → Scalar) {α : Type}
@@ -138,20 +147,21 @@ theorem signed_of_mem_support_withQueryLog (a : Fin n → Scalar) {α : Type}
     (hz : z ∈ support ((simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
       ((simulateQ (Deposit.multiEncodingImpl n D) oa.withQueryLog).run c)).run st)) :
     z.2.msg.signed = st.msg.signed ++ MultiByteSpec.signRequests z.1.1.2 := by
-  induction oa using OracleComp.inductionOn generalizing c st z with
-  | pure x =>
-    simp at hz
-    subst hz
-    simp [MultiByteSpec.signRequests]
-  | query_bind t k ih =>
-    rw [withQueryLog_bind, withQueryLog_query, bind_assoc] at hz
-    simp only [pure_bind, simulateQ_bind, simulateQ_map, StateT.run_bind, StateT.run_map,
-      support_bind, support_map, Set.mem_iUnion, Set.mem_image] at hz
-    obtain ⟨w, hw, v, hv, rfl⟩ := hz
-    rw [ih w.1.1 w.1.2 w.2 hv, signed_of_mem_support_query a t c st hw, List.append_assoc]
-    rw [show (Prod.map id (fun x => [⟨t, w.1.1⟩] ++ x) v.1.1).2 = [⟨t, w.1.1⟩] ++ v.1.1.2 from rfl]
-    unfold MultiByteSpec.signRequests
-    rw [List.filterMap_append]
+  -- The run through both layers is a run on the cache and the state together.
+  have h := list_of_mem_support_run_withQueryLog
+    (fun oa s => (fun z => (z.1.1, (z.1.2, z.2))) <$>
+      (simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
+        ((simulateQ (Deposit.multiEncodingImpl n D) oa).run s.1)).run s.2)
+    (fun x s => by simp)
+    (fun oa f s => by
+      simp only [simulateQ_bind, StateT.run_bind, map_bind, bind_map_left])
+    (fun s => s.2.msg.signed) MultiByteSpec.signRequest
+    (fun t s w hw => by
+      rw [support_map] at hw
+      obtain ⟨w', hw', rfl⟩ := hw
+      exact signed_of_mem_support_query a t s.1 s.2 hw')
+    oa (c, st) (z := (z.1.1, (z.1.2, z.2))) (by rw [support_map]; exact ⟨z, hz, rfl⟩)
+  exact h
 
 /-- The deposit hash calls of a list in the group game. -/
 noncomputable def depQueries (l : List (G1Sub × D × G2Sub)) :

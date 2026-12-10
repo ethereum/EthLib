@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.DirectSafety.SignedAggregateForgery
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiDepositLog
+import EthLib.Consensus.Proofs.DirectSafety.SignedForgeryStep
 
 /-!
 # Proofs: an aggregate call of two runs that wins at the oracle's hashes gives a forger
@@ -318,42 +319,20 @@ private theorem TwoRunsAggregateOnlyAdversary.pickCall_wins {pks : Fin n → Byt
         (depTableHashes st (f.depositPairs c)).map G2Sub.encode))
     pick.call ∈ calls f ∧ pick.Wins pks st.msg.signed (st.msg.tableHash g2 pick.call.2.1)
       (depTableHashes st (f.depositPairs pick.call)) := by
-  set g := fun c : Array BLSPubkey × ByteArray × BLSSignature =>
-    (G2Sub.encode (st.msg.tableHash g2 c.2.1),
-      (depTableHashes st (f.depositPairs c)).map G2Sub.encode)
   intro pick
-  -- The listed calls zipped with their hashes pair each call with its hashes.
-  have hzip : (calls f).zip ((calls f).map g) = (calls f).map fun c => (c, g c) := by
-    simpa using List.zip_map' (f := id) (g := g) (l := calls f)
-  have key : ∀ e ∈ (calls f).zip ((calls f).map g), e.2 = g e.1 ∧ e.1 ∈ calls f := by
-    intro e he
-    rw [hzip] at he
-    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp he
-    exact ⟨rfl, hc⟩
-  -- An entry wins exactly when its call wins with the table's hashes.
-  have hentry : ∀ e ∈ (calls f).zip ((calls f).map g),
-      TwoRunsAggregateOnlyAdversary.entryWins pks (Deposit.MultiByteSpec.signRequests log) f e =
-        true ↔
-        ({ f with call := e.1 } : TwoRunsAggregateForgery preset).Wins pks st.msg.signed
-          (st.msg.tableHash g2 e.1.2.1) (depTableHashes st (f.depositPairs e.1)) := by
-    intro e he
-    unfold TwoRunsAggregateOnlyAdversary.entryWins
-    rw [decide_eq_true_iff, (key e he).1, hsig]
-    simp only [g, decodeSignature_encode, Option.getD_some, List.map_map, Function.comp_def]
-    simp
-  have entry : (call, g call) ∈ (calls f).zip ((calls f).map g) := by
-    rw [hzip]
-    exact List.mem_map_of_mem hmem
-  cases hf : ((calls f).zip ((calls f).map g)).find?
-      (TwoRunsAggregateOnlyAdversary.entryWins pks (Deposit.MultiByteSpec.signRequests log) f) with
-  | none =>
-    rw [List.find?_eq_none] at hf
-    exact absurd ((hentry _ entry).2 hw) (hf _ entry)
-  | some e =>
-    have he := List.mem_of_find?_eq_some hf
-    have hwin := (hentry e he).1 (List.find?_some hf)
-    simp only [pick, TwoRunsAggregateOnlyAdversary.pickCall, hf, Option.map_some, Option.getD_some]
-    exact ⟨(key e he).2, hwin⟩
+  obtain ⟨e, hf, he, hwin⟩ := find?_zip_map_of_mem (calls f)
+    (fun c => (G2Sub.encode (st.msg.tableHash g2 c.2.1),
+      (depTableHashes st (f.depositPairs c)).map G2Sub.encode))
+    (TwoRunsAggregateOnlyAdversary.entryWins pks (Deposit.MultiByteSpec.signRequests log) f)
+    (fun c => ({ f with call := c } : TwoRunsAggregateForgery preset).Wins pks st.msg.signed
+      (st.msg.tableHash g2 c.2.1) (depTableHashes st (f.depositPairs c)))
+    (fun c _ => by
+      unfold TwoRunsAggregateOnlyAdversary.entryWins
+      rw [decide_eq_true_iff, hsig]
+      simp only [decodeSignature_encode, Option.getD_some, List.map_map, Function.comp_def]
+      simp) hmem hw
+  simp only [pick, TwoRunsAggregateOnlyAdversary.pickCall, hf, Option.map_some, Option.getD_some]
+  exact ⟨he, hwin⟩
 
 /-- The pick is a listed call, or the default call, which has no keys. -/
 private theorem TwoRunsAggregateOnlyAdversary.pickCall_call_mem (pks : Fin n → ByteArray)

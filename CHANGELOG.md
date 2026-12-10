@@ -48,6 +48,8 @@ Not yet released.
   A forger that outputs only the runs (`TwoRunsAggregateOnlyAdversary`, new) meets the event `WinsAtTable` (new) with at most the deposit game's bound at `q + H + 1` message and `qD + 2 * K` deposit hash calls.
   `TwoRunsAggregateOnlyAdversary.withCalls` (new) is the forger of that bound: it hashes each call of a list that holds every aggregate call, and each of its keys' deposit pairs.
   `Cryptography/Proofs/Bls/Security/MultiDepositLog.lean` (new) holds the facts of the deposit game that the step reads: `MultiByteSpec.signRequests` and `signed_of_mem_support_withQueryLog` for the logged signing requests, the byte-to-group passthrough lemmas `run_simulateQ_depQuery`, `run_simulateQ_depQueries` and `run_simulateQ_msgQuery`, `depQueries`, `mem_support_depQueries`, `mem_support_msgQuery` and `length_decodeDepositKeys_le`, with the step lemmas `run_multiImpl_liftM`, `mem_support_multiOnMsg`, `msg_of_mem_support_multiDepHash` and `signed_of_mem_support_query`.
+  `list_of_mem_support_run_withQueryLog` (new, `Cryptography/Proofs/Bls/Security/MultiKeyLog.lean`) states once the induction that both logged signed-list lemmas share, and `find?_zip_map_of_mem` (new, `Consensus/Proofs/DirectSafety/SignedForgeryStep.lean`) the pick argument that both forger steps share.
+  `MultiSpec.signRequests` and `MultiByteSpec.signRequests` now read the new selectors `MultiSpec.signRequest` and `MultiByteSpec.signRequest`, with the same values.
   No existing statement changes.
 
 - In Lean, for an attester slashing built from two aggregates that runs accepted, its failure at a slashing state is characterized, and an accepted one slashes every slashable validator in both (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

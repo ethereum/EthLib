@@ -160,6 +160,24 @@ private theorem mem_support_hashCalls (a : Fin n → Scalar)
   refine ⟨?_, h2, h4, h5⟩
   simp [h1, MultiState.tableHash]
 
+/-- When a listed item satisfies `P`, the first entry of the items zipped with their `g` that
+passes `p` exists, and its item is listed and satisfies `P`.
+
+The test `p` on the entry of an item agrees with `P` on that item. -/
+theorem find?_zip_map_of_mem {α β : Type} (l : List α) (g : α → β) (p : α × β → Bool)
+    (P : α → Prop) (hp : ∀ c ∈ l, p (c, g c) = true ↔ P c) {c : α} (hc : c ∈ l) (hP : P c) :
+    ∃ e, (l.zip (l.map g)).find? p = some e ∧ e.1 ∈ l ∧ P e.1 := by
+  have hzip : l.zip (l.map g) = l.map fun c => (c, g c) := by
+    simpa using List.zip_map' (f := id) (g := g) (l := l)
+  rw [hzip]
+  cases hf : (l.map fun c => (c, g c)).find? p with
+  | none =>
+    rw [List.find?_eq_none] at hf
+    exact absurd ((hp c hc).2 hP) (hf _ (List.mem_map_of_mem hc))
+  | some e =>
+    obtain ⟨c', hc', rfl⟩ := List.mem_map.mp (List.mem_of_find?_eq_some hf)
+    exact ⟨_, rfl, hc', (hp c' hc').1 (List.find?_some hf)⟩
+
 /-- When a listed call wins with the table's hash, the forger's pick is a listed call that wins.
 -/
 private theorem TwoRunsOnlyAdversary.pickCall_wins {pks : Fin n → ByteArray}
@@ -175,50 +193,17 @@ private theorem TwoRunsOnlyAdversary.pickCall_wins {pks : Fin n → ByteArray}
         G2Sub.encode (st.tableHash g2 c.2.1))).Wins pks st.signed (st.tableHash g2
           (pickCall pks calls ((r, log), (calls r).map fun c =>
             G2Sub.encode (st.tableHash g2 c.2.1))).call.2.1) := by
-  set f := fun c : BLSPubkey × ByteArray × BLSSignature => G2Sub.encode (st.tableHash g2 c.2.1)
-  -- An entry of the listed calls zipped with their hashes is a listed call and its hash.
-  have key : ∀ (l : List (BLSPubkey × ByteArray × BLSSignature)) e, e ∈ l.zip (l.map f) →
-      e.2 = f e.1 ∧ e.1 ∈ l := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons c l ih =>
-      intro e he
-      simp only [List.map_cons, List.zip_cons_cons, List.mem_cons] at he
-      rcases he with rfl | he
-      · simp
-      · exact ⟨(ih e he).1, List.mem_cons_of_mem _ (ih e he).2⟩
-  have entry : ∀ (l : List (BLSPubkey × ByteArray × BLSSignature)) c, c ∈ l →
-      (c, f c) ∈ l.zip (l.map f) := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons c' l ih =>
-      intro c hc
-      simp only [List.map_cons, List.zip_cons_cons, List.mem_cons] at hc ⊢
-      rcases hc with rfl | hc
-      · exact Or.inl rfl
-      · exact Or.inr (ih c hc)
-  -- An entry wins exactly when its call wins with the table's hash.
-  have hentry : ∀ e ∈ (calls r).zip ((calls r).map f),
-      entryWins pks (MultiSpec.signRequests log) r e = true ↔
-      ({ r with call := e.1 } : TwoRunsForgery preset).Wins pks st.signed
-        (st.tableHash g2 e.1.2.1) := by
-    classical
-    intro e he
-    unfold entryWins
-    rw [decide_eq_true_iff, (key _ e he).1, decodeSignature_encode, hsig]
-    rfl
-  cases hf : ((calls r).zip ((calls r).map f)).find?
-      (entryWins pks (MultiSpec.signRequests log) r) with
-  | none =>
-    rw [List.find?_eq_none] at hf
-    exact absurd ((hentry _ (entry _ call hmem)).2 hw) (hf _ (entry _ call hmem))
-  | some e =>
-    have he := List.mem_of_find?_eq_some hf
-    have hwin := (hentry e he).1 (List.find?_some hf)
-    simp only [pickCall, hf, Option.map_some, Option.getD_some]
-    exact ⟨(key _ e he).2, hwin⟩
+  classical
+  obtain ⟨e, hf, he, hwin⟩ := find?_zip_map_of_mem (calls r)
+    (fun c => G2Sub.encode (st.tableHash g2 c.2.1)) (entryWins pks (MultiSpec.signRequests log) r)
+    (fun c => ({ r with call := c } : TwoRunsForgery preset).Wins pks st.signed
+      (st.tableHash g2 c.2.1))
+    (fun c _ => by
+      unfold entryWins
+      rw [decide_eq_true_iff, decodeSignature_encode, hsig]
+      rfl) hmem hw
+  simp only [pickCall, hf, Option.map_some, Option.getD_some]
+  exact ⟨he, hwin⟩
 
 /-! ## The bound -/
 
