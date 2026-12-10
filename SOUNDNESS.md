@@ -6501,6 +6501,7 @@ For example, a reference validator that proposes two blocks at one slot is slash
 Once it has left the active set, the change charges twice its stake at `x`, and the drift charges nothing for its key.
 Likewise, a validator slashed before `x` and still active in the epoch of the checkpoint joins the set from a reference weight of zero, and the drift does not charge it.
 No theorem bounds the stake that the slashings of a window remove or keep; such a bound would need the number of slashings that the blocks of the window can carry, or another budget.
+No theorem outside its module uses the bound yet: none combines it with the slack bound above into `accountable_safety_of_change_slack`.
 
 `accountable_safety_dynamic` (`AccountableSafety.lean`) is Gasper Theorem 8.3.
 It takes two finalized checkpoints whose blocks conflict.
