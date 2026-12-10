@@ -13,6 +13,9 @@ FORKS = {
     "heze": "hegota",
 }
 
+# The forks of the vectors, by their names in the source, with PQ from the pq branch of the source.
+CASE_FORKS = {**FORKS, "pq": "pq"}
+
 # Each container that EthLib defines, with the first fork at which EthLib holds it.
 # It also gives the first fork at which EthLib does not hold it.
 # At that fork, the fork drops it, or EthLib does not hold its form yet.

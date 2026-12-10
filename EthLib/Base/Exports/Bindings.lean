@@ -1752,6 +1752,31 @@ def bindings : List Binding := [
       "config: dict[str, Any] | None, verify: bool) -> " ++
       "list[tuple[int, list[tuple[int, str]], list[tuple[str, str]]]]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
+  ⟨"consensus_pyspec_stark_process_operation",
+    `EthLib.Engine.Exports.pyspecStarkProcessOperationExport,
+    "(name: str, fork: str, handler: str, pre: bytes, operation: bytes, " ++
+      "config: dict[str, Any] | None, verify: bool, execution_valid: bool) -> bytes",
+    [`EthLib.Consensus.TransitionError], some "TransitionError"⟩,
+  ⟨"consensus_pyspec_stark_state_transitions",
+    `EthLib.Engine.Exports.pyspecStarkStateTransitionsExport,
+    "(name: str, fork: str, pre: bytes, blocks: list[bytes], config: dict[str, Any] | None, " ++
+      "verify: bool) -> bytes",
+    [`EthLib.Consensus.TransitionError], some "TransitionError"⟩,
+  ⟨"consensus_pyspec_stark_fork_choice", `EthLib.Engine.Exports.pyspecStarkForkChoiceExport,
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None) " ++
+      "-> list[list[StepRead | ForkChoiceError | None]]",
+    [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
+  ⟨"consensus_pyspec_stark_gossip_validation",
+    `EthLib.Engine.Exports.pyspecStarkGossipValidationExport,
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "blocks: list[tuple[int, int | None, bytes] | " ++
+      "tuple[int, int | None, bytes, bytes | None] | " ++
+      "tuple[int, int | None, bytes, bytes | None, bool]], " ++
+      "finalized: tuple[int, bytes] | None, topic: str, " ++
+      "messages: list[tuple[int, int, bytes] | tuple[int, int, bytes, str]], " ++
+      "config: dict[str, Any] | None, verify: bool) -> list[tuple[str, str | None]]",
+    [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_gossip_event", `EthLib.Consensus.Exports.apiGossipEventExport,
     "(name: str, fork: str, topic: str, data: bytes) -> tuple[str, str] | None",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,

@@ -516,7 +516,8 @@ unsafe def run (args : List String) : IO UInt32 := do
   enableInitializersExecution
   -- The exports that import leanVM have a library of their own, so the root does not import them.
   let env ← importModules #[{ module := `EthLib.Exports },
-    { module := `EthLib.Engine.Exports.LeanVM }] {} (loadExts := true)
+    { module := `EthLib.Engine.Exports.LeanVM }, { module := `EthLib.Engine.Exports.PyspecStark }]
+    {} (loadExts := true)
   let files ← outputs env
   let mut stale := false
   -- Every `_types.py` of the package is generated, so each must be one that it writes.

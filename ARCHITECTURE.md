@@ -259,7 +259,9 @@ A pull request that breaks one says why in its description.
   leanVM also defines leanXMSS, the signature scheme of the PQ fork of the consensus layer.
   So the bindings run leanVM's verification, and EthLib writes no second implementation of either scheme.
   Their root `EthLib/Engine/Exports/LeanVM.lean` imports both, with the consensus exports that check leanXMSS.
-  No other module imports one of these three exports, except a property.
+  A second root, `EthLib/Engine/Exports/PyspecStark.lean`, imports that root.
+  It runs four of its exports with the stand-in for STARK proofs that the PQ vectors were made with, and only the tests of those vectors call it.
+  No other module imports one of these four exports, except a property.
 - A construction shared by two modules is written once, in the lowest layer both can import.
   Keccak-256, which Ethash and the execution blocks both call from `EthLib/Cryptography/Hash/Keccak.lean`, is one example.
 

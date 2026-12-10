@@ -74,8 +74,12 @@ So the test runs each case with the checks that its meta file asks for, the PQ b
 Each block case that runs with the checks on is run again with a byte of the signature of its first block flipped.
 The bindings must then reject that block.
 
-The checks accept every STARK proof, since leanVM gives no verifier of the bytes of a proof.
-So 10 minimal cases whose proof is invalid are expected to fail until the bindings hold one: 3 gossip cases and 7 attester slashings.
+The source proves no signature with a STARK.
+Its tests use a stand-in, `tests/core/pyspec/eth_consensus_specs/utils/stark.py`: a proof is the signature of each key of each statement, end to end.
+The default checks of the bindings accept every STARK proof, since leanVM gives no verifier of the bytes of a proof.
+So the test runs the operation, block and gossip cases with that stand-in in place of the check of proofs, through the exports of `bindings/python/tests/consensus/pyspec_stark.py`.
+The stand-in is no STARK, and no function of the package uses it.
+Under the default checks, the 10 minimal cases whose proof is invalid are expected to fail until the bindings verify a STARK: 3 gossip cases and 7 attester slashings.
 
 ## How the cases were produced
 

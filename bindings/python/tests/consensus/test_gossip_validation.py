@@ -1,9 +1,10 @@
 """The gossip validation of EthLib against the gossip validation vectors."""
 
 import hashlib
+from collections.abc import Sequence
 from functools import cache
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, Protocol, TypedDict
 
 import pytest
 
@@ -15,7 +16,7 @@ from ethlib.networking import snappy
 from json_values import as_bool, as_int, as_list, as_object, as_str
 from raising import raises
 
-from .containers import FORKS
+from .containers import CASE_FORKS, FORKS
 from .test_data_column import replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "gossip"
@@ -68,6 +69,30 @@ MESSAGE_TOPICS = {
     "proposer_preferences": "proposer_preferences",
     "execution_payload_envelope": "execution_payload",
 }
+
+
+class GossipRun(Protocol):
+    """A validation of the messages of a case: the export of the package, or one like it."""
+
+    def __call__(
+        self,
+        name: str,
+        fork: str,
+        anchor_state: bytes,
+        anchor_block: bytes,
+        topic: str,
+        messages: Sequence[tuple[int, int, bytes] | tuple[int, int, bytes, str]],
+        verify: bool = True,
+        config: dict[str, Any] | None = None,
+        blocks: Sequence[
+            tuple[int, int | None, bytes]
+            | tuple[int, int | None, bytes, bytes | None]
+            | tuple[int, int | None, bytes, bytes | None, bool]
+        ]
+        | None = None,
+        finalized: tuple[int, bytes] | None = None,
+    ) -> list[tuple[str, str | None]]: ...
+
 
 # The statuses of a payload, as the specification numbers them.
 _STATUSES = {"VALID": 0, "INVALIDATED": 1, "NOT_VALIDATED": 2}
@@ -285,12 +310,17 @@ def case_store(preset: str, fork: str, case: Path, meta: GossipMeta) -> CaseStor
     finalized = None
     if checkpoint is not None:
         # A checkpoint names its root, or the signed block whose message has the root.
-        # The message of a signed block starts after its 4-byte offset and its signature.
+        # The message of a signed block starts at the 4-byte offset that the block opens with.
+        # The signature before it has the size of the scheme of the fork.
+        signed = b"" if "root" in checkpoint else read(case, checkpoint["block"])
         root = (
             bytes.fromhex(checkpoint["root"][2:])
             if "root" in checkpoint
             else consensus.ssz_static(
-                preset, FORKS[fork], "BeaconBlock", read(case, checkpoint["block"])[100:]
+                preset,
+                CASE_FORKS[fork],
+                "BeaconBlock",
+                signed[int.from_bytes(signed[:4], "little") :],
             )[0]
         )
         finalized = (checkpoint["epoch"], root)
@@ -310,8 +340,10 @@ def case_store(preset: str, fork: str, case: Path, meta: GossipMeta) -> CaseStor
     }
 
 
-def run_case(preset: str, fork: str, case: Path) -> None:
-    """Validate the messages of a case in turn, and compare each outcome and reason."""
+def gossip_outcomes(
+    preset: str, fork: str, case: Path, run: GossipRun
+) -> tuple[list[tuple[str, str | None]], list[tuple[str, str | None]]]:
+    """The outcome and reason of each message of a case, as a run gives them and as expected."""
     meta = gossip_meta(case)
     if meta["topic"] == "partial_data_column_sidecar":
         messages = _partial_messages(case, meta)
@@ -325,14 +357,22 @@ def run_case(preset: str, fork: str, case: Path) -> None:
             )
             for message in meta["messages"]
         ]
-    outcomes = consensus.gossip_validation(
+    outcomes = run(
         name=preset,
-        fork=FORKS[fork],
+        fork=CASE_FORKS[fork],
         topic=meta["topic"],
         messages=messages,
         **case_store(preset, fork, case, meta),
     )
     expected = [(message["expected"], message.get("reason")) for message in meta["messages"]]
+    return outcomes, expected
+
+
+def run_case(
+    preset: str, fork: str, case: Path, run: GossipRun = consensus.gossip_validation
+) -> None:
+    """Validate the messages of a case in turn, and compare each outcome and reason."""
+    outcomes, expected = gossip_outcomes(preset, fork, case, run)
     assert outcomes == expected
 
 

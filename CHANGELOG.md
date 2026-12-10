@@ -3070,6 +3070,10 @@ Not yet released.
   The light client exports reject PQ with `pq has no light client`, code 0, where they said that PQ was not yet specified.
   `eth_consensus_gossip_topics` gives the topics of PQ.
   At PQ these exports verify leanXMSS signatures with leanVM, and accept every STARK proof.
+- In Lean and Python on the PQ branch, `EthLib/Engine/Exports/PyspecStark.lean` (new), a second root of `LeanVMExports`, holds four exports for the tests of the PQ vectors.
+  They run `process_operation`, `state_transitions`, `fork_choice` and `gossip_validation` with the stand-in for STARK proofs of the vectors' source in place of the check of proofs (`pyspecStarkStandIn`, `pyspecStarkChecks`).
+  The stand-in is no STARK; no function of the `ethlib` package calls these exports, and `bindings/python/tests/consensus/pyspec_stark.py` wraps them for the tests.
+  The 10 PQ cases with an invalid STARK proof now pass with the stand-in; under the default checks they stay strict xfails.
 
 - In Lean and Python on the PQ branch, a validator PQ registration request of Heze again needs compounding credentials, as the `pq` branch of consensus-specs at 901d0903e and EIP-8483 at 430e1563 require (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   A request for a validator with credentials of prefix `0x01` changes nothing (`processValidatorPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).

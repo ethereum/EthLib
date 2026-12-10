@@ -245,6 +245,12 @@ runtime_initialize_EthLib_EthLib_Engine_Exports_LeanVM(
   uint8_t builtin
 );
 
+/* The exports with the STARK stand-in of the PQ vectors have a second root, which imports it. */
+extern lean_object*
+runtime_initialize_EthLib_EthLib_Engine_Exports_PyspecStark(
+  uint8_t builtin
+);
+
 /* ---- Lean ↔ C marshalling helpers ------------------------------------ */
 
 lean_object*
@@ -868,6 +874,14 @@ static PyMethodDef methods[] = {
     DOC_consensus_gossip_validation},
   {"consensus_api_post", py_consensus_api_post, METH_VARARGS,
    DOC_consensus_api_post},
+  {"consensus_pyspec_stark_process_operation", py_consensus_pyspec_stark_process_operation,
+   METH_VARARGS, DOC_consensus_pyspec_stark_process_operation},
+  {"consensus_pyspec_stark_state_transitions", py_consensus_pyspec_stark_state_transitions,
+   METH_VARARGS, DOC_consensus_pyspec_stark_state_transitions},
+  {"consensus_pyspec_stark_fork_choice", py_consensus_pyspec_stark_fork_choice, METH_VARARGS,
+   DOC_consensus_pyspec_stark_fork_choice},
+  {"consensus_pyspec_stark_gossip_validation", py_consensus_pyspec_stark_gossip_validation,
+   METH_VARARGS, DOC_consensus_pyspec_stark_gossip_validation},
   {"consensus_api_gossip_event", py_consensus_api_gossip_event, METH_VARARGS,
    DOC_consensus_api_gossip_event},
   {"consensus_initialize_genesis", py_consensus_initialize_genesis, METH_VARARGS,
@@ -1414,6 +1428,16 @@ PyInit__native(void) {
       lean_dec(res);
       PyErr_SetString(PyExc_RuntimeError,
                       "failed to initialize the exports that import leanVM");
+      return NULL;
+    }
+    res = runtime_initialize_EthLib_EthLib_Engine_Exports_PyspecStark(1);
+    if (lean_io_result_is_ok(res)) {
+      lean_dec_ref(res);
+    } else {
+      lean_io_result_show_error(res);
+      lean_dec(res);
+      PyErr_SetString(PyExc_RuntimeError,
+                      "failed to initialize the exports with the STARK stand-in");
       return NULL;
     }
     lean_io_mark_end_initialization();

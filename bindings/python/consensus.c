@@ -894,6 +894,11 @@ extern lean_object* eth_consensus_light_client_sync(lean_object* args);
 extern lean_object* eth_consensus_fork_choice(lean_object* args);
 extern lean_object* eth_consensus_gossip_validation(lean_object* args);
 extern lean_object* eth_consensus_api_post(lean_object* args);
+/* For the tests of the PQ vectors: four exports above, with the STARK stand-in of the vectors. */
+extern lean_object* eth_consensus_pyspec_stark_process_operation(lean_object* args);
+extern lean_object* eth_consensus_pyspec_stark_state_transitions(lean_object* args);
+extern lean_object* eth_consensus_pyspec_stark_fork_choice(lean_object* args);
+extern lean_object* eth_consensus_pyspec_stark_gossip_validation(lean_object* args);
 extern lean_object* eth_consensus_api_gossip_event(lean_object* args);
 extern lean_object* eth_consensus_block_to_light_client_header(lean_object* args);
 extern lean_object* eth_consensus_light_client_update_proofs(lean_object* args);
@@ -1877,6 +1882,41 @@ py_consensus_api_post(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_consensus_api_post, args, 9, FORK_CHOICE_ERROR);
+}
+
+PyObject*
+py_consensus_pyspec_stark_process_operation(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(
+    eth_consensus_pyspec_stark_process_operation, args, 8, TRANSITION_ERROR);
+}
+
+PyObject*
+py_consensus_pyspec_stark_state_transitions(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(
+    eth_consensus_pyspec_stark_state_transitions, args, 6, TRANSITION_ERROR);
+}
+
+PyObject*
+py_consensus_pyspec_stark_fork_choice(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_consensus_pyspec_stark_fork_choice, args, 7, FORK_CHOICE_ERROR);
+}
+
+PyObject*
+py_consensus_pyspec_stark_gossip_validation(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(
+    eth_consensus_pyspec_stark_gossip_validation, args, 10, FORK_CHOICE_ERROR);
 }
 
 PyObject*

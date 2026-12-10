@@ -17,6 +17,8 @@ BINDINGS = REPO_ROOT / "bindings" / "python"
 LAKE_IR = REPO_ROOT / ".lake" / "build" / "ir"
 # The root of the exports that import leanVM, a Lake library of their own.
 LEANVM_ROOT = "EthLib.Engine.Exports.LeanVM"
+# The second root of that library: the exports with the STARK stand-in of the PQ vectors.
+LEANVM_TEST_ROOT = "EthLib.Engine.Exports.PyspecStark"
 # The exports that import leanVM's package, where the walk of the Mathlib modules starts.
 LEANVM_SOURCES = (
     "EthLib/Cryptography/Exports/LeanXmss.lean",
@@ -216,8 +218,9 @@ class LakeThenBuild(build_ext):
         runtime_objs, library_dirs, libraries = _lean_runtime_link(sysroot)
         native_link_args = _native_link_args(Path(self.build_temp))
         deps_objs, deps_link_args = _leanvm_deps_link(LEANVM_DEPS)
-        # The EthLib objects of both roots, each once.
-        lean_objs = sorted(set(_collect_lean_objects()) | set(_collect_lean_objects(LEANVM_ROOT)))
+        # The EthLib objects of the three roots, each once.
+        roots = ("EthLib.Exports", LEANVM_ROOT, LEANVM_TEST_ROOT)
+        lean_objs = sorted({obj for root in roots for obj in _collect_lean_objects(root)})
         for ext in self.extensions:
             if str(sysroot / "include") not in ext.include_dirs:
                 ext.include_dirs.append(str(sysroot / "include"))
