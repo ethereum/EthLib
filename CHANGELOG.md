@@ -71,6 +71,7 @@ Not yet released.
 - In Lean on the PQ branch, the secp256k1 protocol verifier of [EIP-8141 at 8f987970](https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#protocol-verifiers) is characterized exactly, and every signature from signing proves its claim (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `secp256k1Verifier_eq_true_iff` (`Execution/Proofs/Evm/Secp256k1Verifier.lean`, new): a proof `v ‖ r ‖ s` is accepted exactly when it has 65 bytes, `v ≤ 1`, `s` is low, ECDSA verifies `(r, s)` under a point whose address is the key, and the point `R` that verification rebuilds is `(r, y)` with `y` of parity `v`.
   `proveWithProtocolVerifier_secp256k1_of_recover`, `_of_verify` (for every `r` with `p ≤ r + n`, under one of the two ids) and `_of_sign` give the claim once the gas covers 3000.
+  `isLowS_of_secp256k1Verifier` (new) reads the low `s` from an accepted proof, and `proveWithProtocolVerifier_secp256k1_iff` (new, `Execution/Proofs/Transactions/ProofFrame.lean`) states that the claim holds exactly when the gas covers 3000 and the verifier accepts.
   `Ecdsa.recover_eq_ok_iff_verify` (`Cryptography/Proofs/Secp256k1/Recovery.lean`, new) states recovery as verification that also pins `R`.
 - On the PQ branch, `tests/consensus/pq/` holds the 123 PQ cases of consensus-specs `pq` at 901d0903, up from 19.
   They add block operations, epoch steps, sanity and random blocks, and gossip of attester slashings.

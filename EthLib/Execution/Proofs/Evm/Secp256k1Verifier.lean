@@ -122,6 +122,15 @@ theorem secp256k1Verifier_size_key {key msg : Bytes32} {proof : ByteArray}
   obtain ⟨hsize, -, -, qx, qy, hkey, -⟩ := (secp256k1Verifier_eq_true_iff key msg proof).mp h
   exact ⟨hsize, address qx qy, hkey⟩
 
+/-- The secp256k1 verifier accepts only a proof whose `s` is at most half the curve order.
+
+So of a signature `(r, s)` and its twin `(r, n - s)`, it accepts at most one. -/
+theorem isLowS_of_secp256k1Verifier {key msg : Bytes32} {proof : ByteArray}
+    (h : secp256k1Verifier key msg proof = true) :
+    Ecdsa.isLowS (claimWord proof 33).toNat = true := by
+  obtain ⟨-, -, low, -⟩ := (secp256k1Verifier_eq_true_iff key msg proof).mp h
+  exact low
+
 /-! ## Completeness from recovery, verification and signing -/
 
 /-- A low-`s` signature that recovers a key proves its claim once the gas covers the price.
