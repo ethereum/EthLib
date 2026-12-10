@@ -212,9 +212,9 @@ theorem _root_.EthLib.Consensus.Run.departure_baseline
     · obtain ⟨charge, member, index, _⟩ := charged
       exact False.elim ((List.find?_eq_none.mp selected charge member) (by simp [index]))
 
-/-- Before Gloas, every assigned exit at the end of a run was inherited or charged.
+/-- Before Gloas, every assigned exit at the end of a run was assigned at its start or charged.
 
-A validator that the run appends has no exit when it joins, so a later step charges it. -/
+The charge has the position of the validator and its exit epoch. -/
 theorem _root_.EthLib.Consensus.Run.departure_origin_of_lt_glamsterdam
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (early : y.fork < .glamsterdam) (i : Nat) (v : Validator)

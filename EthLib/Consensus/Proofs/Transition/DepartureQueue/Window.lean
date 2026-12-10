@@ -303,11 +303,11 @@ theorem departure_charges_le_window_electra_cap {x y : ForkedBeaconState preset}
   exact (departureCharges_le_calls (departureCharges_run_indices tail) matched (high + 1)).trans
     bound
 
-/-- From Electra, the departures that a run charges at one exit epoch fit one churn per queue.
+/-- From Electra, the charges of a run at one exit epoch are at most a term per queue.
 
-Each queue adds one straddling call, unless it is already at that epoch at `x`.
+A queue at `x` before that epoch adds its churn cap and `big`, one at it adds its churn left.
 
-The exit churn where each step starts is at most `exitCap`, and each charge at most `big`. -/
+A queue past it adds nothing, and each charge must be at most `big`. -/
 theorem departure_charges_at_epoch_le {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (target cap exitCap big : Nat)
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
@@ -1213,7 +1213,9 @@ theorem departure_charges_le_window {g x y : ForkedBeaconState preset}
 
 /-! ## The stake that leaves at one epoch -/
 
-/-- Every charge of a run from a state reached from genesis is at most the Electra cap. -/
+/-- Every charge of a run from a state reached from genesis is at most the Electra cap.
+
+The preset must order its caps. -/
 theorem _root_.EthLib.Consensus.Run.departureCharge_amount_le {g w x : ForkedBeaconState preset}
     (suffix : Run config checks w x) (shared : Run config checks g w)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset) :
@@ -1245,21 +1247,17 @@ theorem _root_.EthLib.Consensus.Run.departureCharge_amount_le {g w x : ForkedBea
         · cases added
 
 
-/-- How far the effective balances of the validators that a run charges at one exit epoch rise.
+/-- How far the effective balances that a run charges at one exit epoch rise by its end.
 
-Each charge reads the effective balance before the step that assigns the exit.
-
-The rise reads it at the end of the run. -/
+Each term is the effective balance at the end less the charge, and a fall counts as zero. -/
 def _root_.EthLib.Consensus.Run.departureRise {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (target : Nat) : Nat :=
   ((tail.departureCharges.filter fun c => c.epoch = target).map fun c =>
     balanceAt y.state c.index - c.amount).sum
 
-/-- Before Gloas, the stake that exits at one epoch at the end of a run is bounded by its charges.
+/-- Before Gloas, take validators that exit at one epoch at the end of a run.
 
-The validators that already exit there at the start of the run count apart.
-
-The others count the charges of the run at that epoch and the rise of the charged balances. -/
+Their stake is at most that of those exiting there at the start, the charges and the rise. -/
 theorem _root_.EthLib.Consensus.Run.exitingStake_le {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (early : y.fork < .glamsterdam) (target : Nat)
     (exiting : Finset ValidatorIndex)
@@ -1318,11 +1316,11 @@ theorem _root_.EthLib.Consensus.Run.exitingStake_le {x y : ForkedBeaconState pre
     Models.stake weight inherited + (charged.map (·.amount)).sum + tail.departureRise target
   omega
 
-/-- Before Gloas, the churn term of a justification step is bounded by the departures of a run.
+/-- Before Gloas, a run from Electra bounds the churn term of a justification step.
 
 The term is the stake of the validators active in the previous epoch and not in the current one.
 
-The run starts from Electra, and each of its charges is at most `big`. -/
+The bound is the sum of the parts of the statement, and each charge must be at most `big`. -/
 theorem churnTerm_le {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
     -- An epoch has at least two slots, so the current epoch is not the far future.
