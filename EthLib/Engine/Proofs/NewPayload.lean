@@ -190,9 +190,13 @@ theorem validRequests_iff : ∀ {requests : List ByteArray},
       · rintro ⟨hSize, -⟩
         exact absurd (hSize r (by simp)) hr
 
-/-- Successful block requests satisfy the Prague Engine API's request list rules.
+/-- At every fork, the requests that a block collects pass the request check of the Engine API.
 
-These rules apply to `engine_getPayloadV4` output and `engine_newPayloadV4` input. -/
+Before Pectra they are empty.
+
+The check is that of [`engine_newPayloadV4`][v4] and its later versions.
+
+[v4]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/prague.md#engine_newpayloadv4 -/
 theorem validRequests_of_blockRequests {fork : Fork} {depositContract : Address}
     {env : BlockEnvironment fork} {body body' : BodyState} {logs : List Log}
     {requests : List ByteArray}
@@ -212,7 +216,7 @@ theorem validRequests_of_blockRequests {fork : Fork} {depositContract : Address}
       · exact (mem_requestList hr).1
       · exact hReadSize r hr
     refine validRequests_iff.mpr ⟨hSize, ?_⟩
-    -- The Engine list omits entries with empty data, as does the EIP-7685 header commitment.
+    -- The Engine list omits entries with empty data, as does the header commitment of EIP-7685.
     have hTypes :
         ((requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2).map (·.data[0]?)).Sublist
           (some DEPOSIT_REQUEST_TYPE :: ((requestContracts fork).map Prod.fst).map some) := by
