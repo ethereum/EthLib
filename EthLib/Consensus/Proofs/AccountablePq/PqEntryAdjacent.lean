@@ -27,9 +27,11 @@ Those of the first epoch were active only at the previous epoch, or moved by the
 
 A validator that exits later is active there, so a scheduled exit, or neither active nor exited.
 
-The moved stake is at most the unslashed active stake that did not register, the slashed stake
+The moved stake is at most the unslashed active stake that did not register, plus two terms.
 
-not yet withdrawable, and the stake neither active nor exited, all read before the upgrade.
+They are the slashed stake not yet withdrawable and the stake neither active nor exited.
+
+All three are read before the upgrade.
 -/
 
 @[expose] public section
@@ -664,7 +666,9 @@ The bound is that of the scheduled exits, read at `x`.
 
 It adds the slashed stake not yet withdrawable at the PQ entry state.
 
-It also adds the stake whose exit the upgrade moves, read at the Heze state that the upgrade reads. -/
+It also adds the stake whose exit the upgrade moves.
+
+That stake is read at the Heze state that the upgrade reads. -/
 theorem previousOnlyStake_le_moved_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (tail : Run config checks x s)
@@ -751,9 +755,9 @@ theorem previousOnlyStake_le_moved_of_enterPq {g x s t : ForkedBeaconState prese
 
 /-- The exits of two adjacent epochs of the window at the PQ entry state are bounded there.
 
-The bound is the scheduled exits, the stake active only at the previous epoch, and the stake
+The bound is the scheduled exits and the stake active only at the previous epoch.
 
-neither active nor exited, all at the PQ entry state.
+It also counts the stake neither active nor exited, all at the PQ entry state.
 
 It adds the stake whose exit the upgrade moves, read at the Heze state that the upgrade reads. -/
 theorem adjacentExitStake_le_of_enterPq {g s t : ForkedBeaconState preset}
@@ -871,14 +875,15 @@ theorem adjacentExitStake_le_of_enterPq {g s t : ForkedBeaconState preset}
 
 /-- The moved stake is at most three terms read at the Heze state that the upgrade to PQ reads.
 
-They are the unslashed active stake without a PQ registration, the slashed stake not yet
+The first is the unslashed active stake without a PQ registration.
 
-withdrawable, and the stake neither active nor exited. -/
+The others are the slashed stake not yet withdrawable and the stake neither active nor exited. -/
 theorem upgradeMovedStake_le (pre : BeaconState preset .hegota)
     -- Each position fits 64 bits, and each validator withdraws no earlier than it exits.
     (indexable : pre.RegistryIndexable) (ordered : ExitsOrdered pre) :
     upgradeMovedStake pre ≤
-      upgradeExitStake pre + slashedUnwithdrawableStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) +
+      upgradeExitStake pre +
+        slashedUnwithdrawableStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) +
         preActiveStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) := by
   classical
   let S := (unslashedIndices pre).filter (¬ PqRegistered pre ·)
