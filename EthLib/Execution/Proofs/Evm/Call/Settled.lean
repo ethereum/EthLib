@@ -174,15 +174,10 @@ theorem settledLe_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     SettledLe fork tx tx' := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (settledLe_moveEther h1).trans (settledLe_setAccountBalance h)
-    · cases h
-      exact settledLe_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (settledLe_createEther h1).trans (settledLe_setAccountBalance h)
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (settledLe_moveEther h1).trans (settledLe_setAccountBalance h)
+  · exact settledLe_moveEther h1
+  · exact (settledLe_createEther h1).trans (settledLe_setAccountBalance h)
 
 /-- A successful preparation of a creation keeps every settled account. -/
 theorem settledLe_prepareCreation {tx tx' : TransactionState} {address : Address}

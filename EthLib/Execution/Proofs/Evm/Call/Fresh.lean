@@ -87,15 +87,10 @@ private theorem noNewCode_selfdestructTransfer {tx tx' : TransactionState}
   have hset : ∀ {a b : TransactionState} {address : Address} {amount : U256},
       a.setAccountBalance fork address amount = .ok b → NoNewCode a b :=
     fun h => noNewCode_modifyState (fun _ _ hf => by cases hf; rfl) h
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (noNewCode_moveEther h1).trans (hset h)
-    · cases h
-      exact noNewCode_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (noNewCode_modifyState (fun _ _ hf => by rw [State.Account.credit_frame hf]) h1).trans
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (noNewCode_moveEther h1).trans (hset h)
+  · exact noNewCode_moveEther h1
+  · exact (noNewCode_modifyState (fun _ _ hf => by rw [State.Account.credit_frame hf]) h1).trans
       (hset h)
 
 omit [GasMeter Meter] in

@@ -87,6 +87,37 @@ theorem refund_selfdestruct_of_london (london : fork ≥ .london) :
 
 /-! ## The ether -/
 
+/-- A successful transfer of SELFDESTRUCT takes one of three paths. -/
+theorem selfdestructTransfer_eq_ok {state after : TransactionState}
+    {originator beneficiary : Address}
+    (h : selfdestructTransfer fork state originator beneficiary = .ok after) :
+    -- From Cancun, the balance of the originator moves to the beneficiary.
+    (fork ≥ .dencun ∧ ∃ moved,
+        state.moveEther fork originator beneficiary (state.getAccount originator).balance =
+          .ok moved ∧
+        -- Before Glamsterdam, an originator created in the transaction then has a balance of 0.
+        ((fork < .glamsterdam ∧ originator ∈ moved.createdAccounts) ∧
+            moved.setAccountBalance fork originator 0 = .ok after ∨
+          -- Otherwise, the result is the state after the move.
+          ¬(fork < .glamsterdam ∧ originator ∈ moved.createdAccounts) ∧ after = moved)) ∨
+      -- Before Cancun, the beneficiary gains the balance of the originator.
+      --
+      -- Then the balance of the originator is set to 0.
+      (¬fork ≥ .dencun ∧ ∃ credited,
+        state.createEther fork beneficiary (state.getAccount originator).balance =
+          .ok credited ∧
+        credited.setAccountBalance fork originator 0 = .ok after) := by
+  unfold selfdestructTransfer at h
+  dsimp only at h
+  split at h
+  · obtain ⟨moved, hmove, h⟩ := Base.bind_ok_iff.mp h
+    split at h
+    · exact .inl ⟨‹_›, moved, hmove, .inl ⟨‹_›, h⟩⟩
+    · cases h
+      exact .inl ⟨‹_›, after, hmove, .inr ⟨‹_›, rfl⟩⟩
+  · obtain ⟨credited, hcredit, h⟩ := Base.bind_ok_iff.mp h
+    exact .inr ⟨‹_›, credited, hcredit, h⟩
+
 /-- From Glamsterdam, the transfer of SELFDESTRUCT moves the whole balance, and nothing more.
 
 So SELFDESTRUCT burns no ether, by EIP-8246. -/
@@ -228,20 +259,15 @@ theorem accountReads_selfdestructTransfer {tx tx' : State.TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     tx'.accountReads = (tx.accountReads.insert originator).insert beneficiary := by
-  unfold selfdestructTransfer at h
-  dsimp only at h
-  split at h
-  · obtain ⟨mid, hmove, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨hmid, -⟩ := State.TransactionState.reads_moveEther hmove
-    split at h
-    · obtain ⟨hset, -⟩ := State.TransactionState.reads_setAccountBalance h
-      rw [hset, hmid]
-      ext a
-      simp [Std.ExtTreeSet.mem_insert, or_left_comm]
-    · cases h
-      exact hmid
-  · obtain ⟨mid, hcreate, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨hmid, -⟩ := State.TransactionState.reads_createEther hcreate
+  rcases selfdestructTransfer_eq_ok h with
+    ⟨-, mid, hmove, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, hcreate, h⟩
+  · obtain ⟨hmid, -⟩ := State.TransactionState.reads_moveEther hmove
+    obtain ⟨hset, -⟩ := State.TransactionState.reads_setAccountBalance h
+    rw [hset, hmid]
+    ext a
+    simp [Std.ExtTreeSet.mem_insert, or_left_comm]
+  · exact (State.TransactionState.reads_moveEther hmove).1
+  · obtain ⟨hmid, -⟩ := State.TransactionState.reads_createEther hcreate
     obtain ⟨hset, -⟩ := State.TransactionState.reads_setAccountBalance h
     rw [hset, hmid]
     ext a

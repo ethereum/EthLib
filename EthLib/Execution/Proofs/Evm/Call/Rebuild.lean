@@ -543,17 +543,12 @@ theorem RebuildState.selfdestructTransfer {block : BlockState} {tx tx' : Transac
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     RebuildState block tx' ∧ KeepsNonceOrCode tx tx' := by
   refine ⟨?_, keepsNonceOrCode_selfdestructTransfer h⟩
-  unfold Evm.selfdestructTransfer at h
-  dsimp only at h
-  split at h
-  · obtain ⟨moved, hm, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨v1, k1⟩ := valid.moveEther hnc hm
-    split at h
-    · exact (v1.setAccountBalance (k1.2 originator hnc) h).1
-    · cases h
-      exact v1
-  · obtain ⟨credited, hc, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨v1, k1⟩ := valid.createEther hc
+  rcases selfdestructTransfer_eq_ok h with
+    ⟨-, moved, hm, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, credited, hc, h⟩
+  · obtain ⟨v1, k1⟩ := valid.moveEther hnc hm
+    exact (v1.setAccountBalance (k1.2 originator hnc) h).1
+  · exact (valid.moveEther hnc hm).1
+  · obtain ⟨v1, k1⟩ := valid.createEther hc
     exact (v1.setAccountBalance (k1.2 originator hnc) h).1
 
 /-- Wiping the storage of a deployable address and marking it created keeps the rebuild property. -/

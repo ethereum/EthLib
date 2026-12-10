@@ -200,15 +200,10 @@ theorem keepsAt_setCode (hyp : CodeHyp code) {other : Address} {code' : ByteArra
 theorem keepsAt_selfdestructTransfer (hyp : CodeHyp code) {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     KeepsAt address code tx tx' := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (keepsAt_moveEther hyp h1).trans (keepsAt_setAccountBalance hyp h)
-    · cases h
-      exact keepsAt_moveEther hyp h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (keepsAt_createEther hyp h1).trans (keepsAt_setAccountBalance hyp h)
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (keepsAt_moveEther hyp h1).trans (keepsAt_setAccountBalance hyp h)
+  · exact keepsAt_moveEther hyp h1
+  · exact (keepsAt_createEther hyp h1).trans (keepsAt_setAccountBalance hyp h)
 
 omit [GasMeter Meter] in
 /-- A state that only adds reads keeps the account that holds `code`. -/

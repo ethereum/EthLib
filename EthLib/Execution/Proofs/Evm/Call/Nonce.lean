@@ -145,15 +145,10 @@ theorem nonceLe_touchAccount (tx : TransactionState) (address : Address) :
 theorem nonceLe_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') : NonceLe tx tx' := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (nonceLe_moveEther h1).trans (nonceLe_setAccountBalance h)
-    · cases h
-      exact nonceLe_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (nonceLe_createEther h1).trans (nonceLe_setAccountBalance h)
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (nonceLe_moveEther h1).trans (nonceLe_setAccountBalance h)
+  · exact nonceLe_moveEther h1
+  · exact (nonceLe_createEther h1).trans (nonceLe_setAccountBalance h)
 
 /-- A successful preparation of a creation keeps or raises every nonce. -/
 theorem nonceLe_prepareCreation {tx tx' : TransactionState} {address : Address}

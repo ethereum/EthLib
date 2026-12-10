@@ -62,16 +62,11 @@ theorem keptOrWipedEmpty_selfdestructTransfer {originator beneficiary : Address}
     {tx tx' : TransactionState} (h : selfdestructTransfer fork tx originator beneficiary = .ok tx')
     (hne : originator ≠ address) : KeptOrWipedEmpty address tx tx' := by
   have hout : address ∉ [originator] := by simpa using Ne.symm hne
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    have moved := keptOrWipedEmpty_moveEther h1 fun hs => absurd hs hne
-    split at h
-    · exact moved.trans (.of_sameOutside (sameOutside_setAccountBalance h) hout)
-    · cases h
-      exact moved
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (keptOrWipedEmpty_createEther h1).trans
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (keptOrWipedEmpty_moveEther h1 fun hs => absurd hs hne).trans
+      (.of_sameOutside (sameOutside_setAccountBalance h) hout)
+  · exact keptOrWipedEmpty_moveEther h1 fun hs => absurd hs hne
+  · exact (keptOrWipedEmpty_createEther h1).trans
       (.of_sameOutside (sameOutside_setAccountBalance h) hout)
 
 omit [GasMeter Meter] in

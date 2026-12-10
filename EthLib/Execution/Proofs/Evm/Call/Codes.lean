@@ -34,30 +34,20 @@ private theorem hasCodes_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') (available : HasCodes tx) :
     HasCodes tx' := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact hasCodes_setAccountBalance h (hasCodes_moveEther h1 available)
-    · cases h
-      exact hasCodes_moveEther h1 available
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact hasCodes_setAccountBalance h (hasCodes_createEther h1 available)
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact hasCodes_setAccountBalance h (hasCodes_moveEther h1 available)
+  · exact hasCodes_moveEther h1 available
+  · exact hasCodes_setAccountBalance h (hasCodes_createEther h1 available)
 
 /-- A successful move of the balance of a destroyed account keeps every pre-transaction code. -/
 private theorem hasPreCodes_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx')
     (available : HasPreCodes tx) : HasPreCodes tx' := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact hasPreCodes_modifyState h (hasPreCodes_moveEther h1 available)
-    · cases h
-      exact hasPreCodes_moveEther h1 available
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact hasPreCodes_modifyState h (hasPreCodes_modifyState h1 available)
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact hasPreCodes_modifyState h (hasPreCodes_moveEther h1 available)
+  · exact hasPreCodes_moveEther h1 available
+  · exact hasPreCodes_modifyState h (hasPreCodes_modifyState h1 available)
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT keeps the code of each account available.

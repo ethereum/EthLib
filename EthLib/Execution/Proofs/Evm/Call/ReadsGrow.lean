@@ -102,15 +102,10 @@ private theorem readsLe_setStorage {tx tx' : TransactionState} {address : Addres
 private theorem readsLe_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') : tx.ReadsLe tx' := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (readsLe_moveEther h1).trans (readsLe_modifyState h)
-    · cases h
-      exact readsLe_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (readsLe_modifyState h1).trans (readsLe_modifyState h)
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (readsLe_moveEther h1).trans (readsLe_modifyState h)
+  · exact readsLe_moveEther h1
+  · exact (readsLe_modifyState h1).trans (readsLe_modifyState h)
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT keeps every read. -/

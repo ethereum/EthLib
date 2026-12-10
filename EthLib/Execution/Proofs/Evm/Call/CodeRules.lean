@@ -90,16 +90,11 @@ private theorem codeWrites_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     tx'.codeWrites = tx.codeWrites := by
-  unfold Evm.selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (codeWrites_modifyState h).trans
-        (codeWrites_moveEther h1)
-    · cases h
-      exact codeWrites_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (codeWrites_modifyState h).trans
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (codeWrites_modifyState h).trans
+      (codeWrites_moveEther h1)
+  · exact codeWrites_moveEther h1
+  · exact (codeWrites_modifyState h).trans
       (codeWrites_modifyState h1)
 
 /-- Each write of a step keeps the rules of the written codes, for every predicate. -/

@@ -73,16 +73,11 @@ theorem createdAccounts_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     tx'.createdAccounts = tx.createdAccounts := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (TransactionState.createdAccounts_modifyState h).trans
-        (TransactionState.createdAccounts_moveEther h1)
-    · cases h
-      exact TransactionState.createdAccounts_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (TransactionState.createdAccounts_modifyState h).trans
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (TransactionState.createdAccounts_modifyState h).trans
+      (TransactionState.createdAccounts_moveEther h1)
+  · exact TransactionState.createdAccounts_moveEther h1
+  · exact (TransactionState.createdAccounts_modifyState h).trans
       (TransactionState.createdAccounts_modifyState h1)
 
 omit [GasMeter Meter] in
