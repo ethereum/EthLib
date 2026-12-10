@@ -1541,14 +1541,9 @@ private theorem ExitsSame.queueCompoundingExcess {f : Fork} {first : BeaconState
     (kept : ExitsSame first state)
     (computed : queueCompoundingExcess state electra index = .ok after) :
     ExitsSame first after := by
-  unfold Consensus.queueCompoundingExcess at computed
-  split at computed
-  · split at computed
-    · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp computed)
-      exact kept
-    · cases computed
-      exact kept
-  · cases computed
+  rcases queueCompoundingExcess_cases computed with rfl | ⟨_, -, -, queued⟩
+  · exact kept
+  · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queued
     exact kept
 
 /-- The upgrade to Electra keeps every exit. -/

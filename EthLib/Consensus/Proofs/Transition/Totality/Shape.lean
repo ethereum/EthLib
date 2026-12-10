@@ -375,14 +375,9 @@ private theorem QueueKept.queuePreActivation {s t : BeaconState preset fork}
 private theorem QueueKept.queueCompoundingExcess {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : Nat}
     (computed : queueCompoundingExcess s electra index = .ok t) : QueueKept s t := by
-  unfold Consensus.queueCompoundingExcess at computed
-  split at computed
-  · split at computed
-    · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp computed)
-      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    · cases computed
-      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  · cases computed
+  rcases queueCompoundingExcess_cases computed with rfl | ⟨_, -, -, queued⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queued
     exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The upgrade to the next fork keeps the shape of the state.

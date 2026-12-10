@@ -442,14 +442,9 @@ theorem EpochFrameLaws.queueCompoundingExcess {fork : Fork}
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {index : Nat}
     (computed : Consensus.queueCompoundingExcess state electra index = .ok after) :
     R state after := by
-  unfold Consensus.queueCompoundingExcess at computed
-  split at computed
-  · split at computed
-    · exact laws.queueExcessActiveBalance keep (liftAccessor_ok.mp computed)
-    · cases computed
-      exact laws.refl _
-  · cases computed
-    exact laws.refl _
+  rcases queueCompoundingExcess_cases computed with rfl | ⟨_, -, -, queued⟩
+  · exact laws.refl _
+  · exact laws.queueExcessActiveBalance keep queued
 
 /-- Queueing a validator that is not yet active changes no exit epoch.
 

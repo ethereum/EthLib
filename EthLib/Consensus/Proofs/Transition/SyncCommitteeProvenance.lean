@@ -521,12 +521,9 @@ private theorem queuePreActivation {electra : .pectra ≤ fork} {index : Validat
 private theorem queueCompoundingExcess {electra : .pectra ≤ fork} {index : Nat}
     (ok : Consensus.queueCompoundingExcess state electra index = .ok after) :
     SameSyncCommittees state after := by
-  unfold Consensus.queueCompoundingExcess at ok
-  split at ok
-  · split at ok
-    · exact of_writes (writesRegistry_queueExcessActiveBalance (liftAccessor_ok.mp ok))
-    · cases ok; exact .refl _
-  · cases ok; exact .refl _
+  rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queued⟩
+  · exact .refl _
+  · exact of_writes (writesRegistry_queueExcessActiveBalance queued)
 
 end SameSyncCommittees
 
