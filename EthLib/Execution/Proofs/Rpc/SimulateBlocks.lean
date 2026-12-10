@@ -9,7 +9,7 @@ public import EthLib.Execution.Proofs.Transactions.Overrides
 public import EthLib.Execution.Proofs.Transactions.Process
 public import EthLib.Execution.Proofs.Transactions.StateGas
 public import EthLib.Execution.Proofs.Transactions.Unsigned
-import EthLib.Base.Proofs.ChainConfig
+import EthLib.Base.Proofs.ChainConfig.Basic
 import EthLib.Execution.Proofs.Blocks.BodyGas
 public import EthLib.Execution.Proofs.Blocks.Unfold
 

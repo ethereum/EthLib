@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Base.ByteOrder
-public import EthLib.Base.ChainConfig
+public import EthLib.Base.ChainConfig.Networks
 public import EthLib.Base.Hash32
 public import EthLib.Cryptography.Hash.Crc.Crc32
 public import EthLib.Serialization.Rlp.Codec

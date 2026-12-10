@@ -571,7 +571,7 @@ ACCOUNT_ANSWER = {
         pytest.param(
             ChainError,
             1,
-            "execution config: EthLib.Base.ExecutionConfig.ConfigError.configNotObject",
+            "execution config: EthLib.Base.ChainConfig.File.Error.configNotObject",
             # A wrong type on purpose: the test asserts the runtime rejection.
             lambda: chain.execution_blob_schedule(CONFIG, 5, 0, 0),  # ty: ignore[invalid-argument-type]
             id="chain-execution-config",

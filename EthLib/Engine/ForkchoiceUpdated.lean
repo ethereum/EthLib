@@ -2,7 +2,7 @@ module
 
 public import EthLib.Base.ByHash
 public import EthLib.Base.ByteOrder
-public import EthLib.Base.ChainConfig
+public import EthLib.Base.ChainConfig.Basic
 public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Engine.Json
 public import EthLib.Engine.TransitionConfiguration

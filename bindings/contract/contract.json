@@ -17552,7 +17552,7 @@
    "operation": "EthLib.Base.ChainConfig.Exports.executionBlobScheduleExport",
    "method": "execution_blob_schedule",
    "errors":
-   [{"type": "EthLib.Base.ExecutionConfig.ConfigError",
+   [{"type": "EthLib.Base.ChainConfig.File.Error",
      "codes":
      [{"constructor": "configNotObject", "code": 1},
       {"constructor": "blobScheduleNotObject", "code": 2},

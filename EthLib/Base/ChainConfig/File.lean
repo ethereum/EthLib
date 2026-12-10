@@ -1,10 +1,10 @@
 module
 
-public import EthLib.Base.ChainConfig
+public import EthLib.Base.ChainConfig.Basic
 public import Lean.Data.Json
 
 /-!
-# `Base.ExecutionConfig`
+# `Base.ChainConfig.File`
 
 The fork times and blob schedules of a chain, as the configuration file of a client gives them.
 
@@ -18,7 +18,7 @@ The fork times and blob schedules of a chain, as the configuration file of a cli
 
 @[expose] public section
 
-namespace EthLib.Base.ExecutionConfig
+namespace EthLib.Base.ChainConfig.File
 
 open Lean (Json ToJson toJson)
 
@@ -46,7 +46,7 @@ def forkNames : List (Fork × String) := [
 ]
 
 /-- Why a configuration file cannot be read. -/
-inductive ConfigError where
+inductive Error where
   /-- The file is not a JSON object. -/
   | configNotObject
   /-- The blob schedules are present, not null, and not a JSON object. -/
@@ -68,7 +68,7 @@ inductive ConfigError where
   deriving DecidableEq, Repr
 
 /-- The code of an error at the C boundary, one for each constructor. -/
-def ConfigError.code : ConfigError → UInt32
+def Error.code : Error → UInt32
   | .configNotObject => 1
   | .blobScheduleNotObject => 2
   | .forkTimeInvalid _ => 3
@@ -82,7 +82,7 @@ def ConfigError.code : ConfigError → UInt32
 A JSON number reads as a natural number when it has no fraction part.
 
 So `1e3` reads as 1000, and `1000.0` is refused. -/
-def readTime (j : Json) (fork : Fork) (name : String) : Except ConfigError (Option Nat) :=
+def readTime (j : Json) (fork : Fork) (name : String) : Except Error (Option Nat) :=
   -- The key of a fork's time is its name followed by `Time`, such as `cancunTime`.
   match j.getObjVal? (name ++ "Time") with
   | .error _ => pure none
@@ -92,7 +92,7 @@ def readTime (j : Json) (fork : Fork) (name : String) : Except ConfigError (Opti
     | .error _ => throw (.forkTimeInvalid fork)
 
 /-- The blob schedule of one entry: its target, maximum and update fraction. -/
-def readBlobSchedule (fork : Fork) (v : Json) : Except ConfigError BlobSchedule :=
+def readBlobSchedule (fork : Fork) (v : Json) : Except Error BlobSchedule :=
   match v.getObjValAs? Nat "target", v.getObjValAs? Nat "max",
       v.getObjValAs? Nat "baseFeeUpdateFraction" with
   | .ok target, .ok max, .ok fraction =>
@@ -115,7 +115,7 @@ def blobScheduleOf (config : ChainConfig) (fork : Fork) : Option BlobSchedule :=
 
 /-- The time and the blob schedule of one fork, from the file and the base. -/
 def readFork (base : ChainConfig) (j blobScheduleObject : Json) (fork : Fork) (name : String) :
-    Except ConfigError (Option Nat × Option BlobSchedule) := do
+    Except Error (Option Nat × Option BlobSchedule) := do
   -- The time of the file, else the time of the base.
   --
   -- The file may leave out a time that the base gives.
@@ -135,7 +135,7 @@ def readFork (base : ChainConfig) (j blobScheduleObject : Json) (fork : Fork) (n
   return (time, blobSchedule)
 
 /-- A base chain configuration, updated with the fork times and blob schedules of a file. -/
-def readExecutionConfig (base : ChainConfig) (j : Json) : Except ConfigError ChainConfig := do
+def read (base : ChainConfig) (j : Json) : Except Error ChainConfig := do
   -- The file is a JSON object, the one that a genesis file nests under `config`.
   unless j matches .obj _ do throw .configNotObject
   -- An absent blob schedule object reads as null, which holds no entry.
@@ -147,7 +147,7 @@ def readExecutionConfig (base : ChainConfig) (j : Json) : Except ConfigError Cha
   -- A name in the file that no fork has is ignored.
   --
   -- A fork that the file does not time keeps the time of the base.
-  let read ← forkNames.mapM fun (fork, name) => do
+  let forks ← forkNames.mapM fun (fork, name) => do
     return (fork, ← readFork base j blobScheduleObject fork name)
   -- The chain ID and the deposit contract stay those of the base.
   let config : ChainConfig := { base with
@@ -155,7 +155,7 @@ def readExecutionConfig (base : ChainConfig) (j : Json) : Except ConfigError Cha
     --
     -- Last come the forks by time of the base that have no name in a file.
     activations := base.activations.filter (fun (_, a) => a matches .block _) ++
-      read.filterMap (fun (fork, time, _) => time.map fun t => (fork, .time t)) ++
+      forks.filterMap (fun (fork, time, _) => time.map fun t => (fork, .time t)) ++
       base.activations.filter fun (f, a) => a matches .time _ ∧ f ∉ forkNames.map Prod.fst
     -- Each entry of the file, activated at the time of its fork.
     --
@@ -169,7 +169,7 @@ def readExecutionConfig (base : ChainConfig) (j : Json) : Except ConfigError Cha
     -- https://eips.ethereum.org/EIPS/eip-7892#blob-schedule-configuration
     --
     -- A file without one gives that fork the blob schedule before it.
-    blobSchedules := read.filterMap fun (fork, time, blobSchedule) =>
+    blobSchedules := forks.filterMap fun (fork, time, blobSchedule) =>
       match time, blobSchedule with
       | some t, some s => some (some fork, .time t, s)
       | _, _ => none }
@@ -189,7 +189,7 @@ Reading what it writes gives back a writable configuration.
 The base of that read keeps only the forks by block number.
 
 A blob schedule takes the activation of its fork, which the file gives by time only. -/
-def writeExecutionConfig (config : ChainConfig) : Json :=
+def write (config : ChainConfig) : Json :=
   Json.mkObj <|
     -- One entry for each named fork that keeps a blob schedule: the first one kept with that fork.
     --
@@ -219,4 +219,4 @@ def Writable (config : ChainConfig) : Prop :=
   (∀ g a s, (g, a, s) ∈ config.blobSchedules →
     ∃ f t, g = some f ∧ .dencun ≤ f ∧ a = .time t ∧ (f, Activation.time t) ∈ config.activations)
 
-end EthLib.Base.ExecutionConfig
+end EthLib.Base.ChainConfig.File

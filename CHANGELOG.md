@@ -2727,6 +2727,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the chain configuration moves to a folder, one module per part, and `Base/ExecutionConfig.lean` becomes `Base/ChainConfig/File.lean`.
+  `Base/ChainConfig.lean` imports `ChainConfig/BlobSchedule`, `ChainConfig/Activation`, `ChainConfig/Basic`, `ChainConfig/Networks` and `ChainConfig/File`, so its importers see every declaration they saw before.
+  The proofs follow under `Base/Proofs/ChainConfig/`, and `Base/Proofs/ChainConfig.lean` imports them all.
+  The namespace `EthLib.Base.ExecutionConfig` becomes `EthLib.Base.ChainConfig.File`: `readExecutionConfig` becomes `File.read`, `writeExecutionConfig` becomes `File.write`, and `ConfigError` becomes `File.Error`.
+  The theorems `readExecutionConfig_write`, `readExecutionConfig_ordered` and `ConfigError.code_injective` become `File.read_write`, `File.read_ordered` and `File.Error.code_injective`.
+  The Python messages of the file reader and `bindings/contract/contract.json` name the error `EthLib.Base.ChainConfig.File.Error`; its codes stay 1 to 7.
+  No other declaration changes its name or statement; in the reader, a local variable is renamed.
+  Seven importers now import only the module they need, such as `ChainConfig/Basic` or `ChainConfig/Networks`.
+
 - In Lean, declarations of the execution layer whose names did not say what they hold are renamed.
   No definition body and no theorem statement changes, other than the names.
   The lemmas whose names hold an old name are renamed the same way.
