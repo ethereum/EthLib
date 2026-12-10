@@ -6879,7 +6879,7 @@ Otherwise the validator is already slashed there.
 After a slashing that succeeds, the validator at that index still has the key and is slashed, in the state right after that operation.
 The theorem does not carry the flag to the state after the block.
 When the validator is already slashed at the turn, the theorem shows that the slashing fails there, and so does the block.
-When the conflict and signature checks pass there, `processAttesterSlashing_eq_noneSlashed_iff` places the failure at the last check of `processAttesterSlashing`.
+When the conflict and validity checks of both attestations pass there, `processAttesterSlashing_eq_noneSlashed_iff` places the failure at the last check of `processAttesterSlashing`.
 It is conditional on that inclusion; it does not show that a proposer includes the slashing, or that the block passes its other checks.
 
 When the block is in the next epoch, the theorem takes three assumptions.
