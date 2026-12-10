@@ -363,8 +363,9 @@ theorem le_size_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat}
   have := le_ceil32_add_expandBy evm.memory.size ranges r hr hnz
   rwa [ceil32_of_mod hmod] at this
 
-/-- After a charge for gas and memory that leaves its size a multiple of 32, memory holds every
-range that is not empty. -/
+/-- After a charge for gas and memory, memory holds every range that is not empty.
+
+The charge must leave the size of memory a multiple of 32. -/
 theorem le_size_chargeGasAndMemory_of_mod {evm after : Evm fork Meter} {cost : Nat}
     {ranges : List (U256 × U256)} (hmod : after.memory.size % 32 = 0)
     (h : chargeGasAndMemory evm cost ranges = .ok after) :
@@ -382,8 +383,9 @@ theorem le_size_chargeGasAndMemory_of_mod {evm after : Evm fork Meter} {cost : N
 
 /-- A write of the range that a charge for gas and memory covers keeps the size of memory.
 
-The charge must leave the size a multiple of 32, and the value must have as many bytes as the
-range has. -/
+The charge must leave the size a multiple of 32.
+
+The value must have as many bytes as the range has. -/
 theorem size_memoryWrite_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat}
     {start size : U256} {value : ByteArray} (hmod : after.memory.size % 32 = 0)
     (h : chargeGasAndMemory evm cost [(start, size)] = .ok after)

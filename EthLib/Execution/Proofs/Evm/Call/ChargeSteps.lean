@@ -34,8 +34,9 @@ It must hold of each part of such an instruction. -/
 structure ChargeRules (R : Evm fork Meter → Evm fork Meter → Prop) : Prop where
   /-- The relation is transitive. -/
   trans : ∀ {a b c}, R a b → R b c → R a c
-  /-- A step that only adds reads and accesses, and keeps the meter, the error and a size of
-  memory that is a multiple of 32, keeps it.
+  /-- A step that only adds reads and accesses, and keeps the meter and the error, keeps it.
+
+  It must also keep the size of memory when that size is a multiple of 32.
 
   Pops, pushes, moves of the program counter, writes inside memory and a halt are such steps. -/
   static : ∀ {a b}, StaticStep a b → b.gas = a.gas → b.error = a.error →
@@ -68,8 +69,9 @@ theorem refl (rules : ChargeRules R) (evm : Evm fork Meter) : R evm evm :=
 
 /-- A related step followed by a step that keeps the context, the meter and the error is related.
 
-That second step keeps the message, the state, the substate, the code, the meter, the error and
-a size of memory that is a multiple of 32. -/
+That second step keeps the message, the state, the substate, the code, the meter and the error.
+
+It keeps the size of memory when that size is a multiple of 32. -/
 theorem post (rules : ChargeRules R) {a b c : Evm fork Meter} (hab : R a b)
     (same : SameContext b c := by exact ⟨rfl, rfl, rfl, rfl⟩) (gas : c.gas = b.gas := by rfl)
     (error : c.error = b.error := by rfl)
@@ -108,7 +110,8 @@ theorem chargeGasAndMemory_keeps (rules : ChargeRules R) {evm after : Evm fork M
 theorem accessAddress_keeps (rules : ChargeRules R) (evm : Evm fork Meter) (address : Address) :
     R evm (accessAddress evm address).2 := by
   obtain ⟨_, h⟩ := accessAddress_snd evm address
-  exact rules.static (staticStep_accessAddress evm address) (by rw [h]) (by rw [h]) fun _ => by rw [h]
+  exact rules.static (staticStep_accessAddress evm address) (by rw [h]) (by rw [h])
+    fun _ => by rw [h]
 
 /-- An access to a slot keeps the relation. -/
 theorem accessStorageKey_keeps (rules : ChargeRules R) (evm : Evm fork Meter) (address : Address)
@@ -461,8 +464,8 @@ theorem returndatacopyStep_keeps (rules : ChargeRules R) {evm after : Evm fork M
     have grow : chargeGasAndMemory e3
         (GasCosts.OPCODE_RETURNDATACOPY_BASE +
           GasCosts.OPCODE_RETURNDATACOPY_PER_WORD * wordCount size.toNat)
-        [(start, size)] = .ok { e4 with
-          memory := memoryExtend e4.memory (extendMemory e3.memory.size [(start, size)]).expandBy } := by
+        [(start, size)] = .ok { e4 with memory :=
+          memoryExtend e4.memory (extendMemory e3.memory.size [(start, size)]).expandBy } := by
       simp only [chargeGasAndMemory, h4]
       rfl
     refine rules.post (rules.trans (rules.popWord_keeps h1)

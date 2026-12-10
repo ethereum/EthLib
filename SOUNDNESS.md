@@ -10487,9 +10487,13 @@ A chain configuration or a test can still start from any excess.
 Fast implementations keep gas, memory offsets and the call depth in machine integers, and their shortcuts hold only under bounds on the gas of a frame.
 From Fusaka, a valid transaction gives its message at most `2^24` execution gas, unless a simulation without validation lifts it (`allocateGas_execution_le_txMax`, `Proofs/Transactions/Depth.lean`).
 From Berlin, a call or a creation pays at least 100 gas and passes on at most all but one 64th of the rest (`gas_le_of_step_eq_child`, `Proofs/Evm/Call/ChildGas.lean`).
-So from Fusaka every frame of a transaction that runs code holds at most `2^24` execution gas and is at depth 501 or less, so the depth check of a call or a creation never fires (`processTransactionWith_inv_of_fusaka`).
+So from Fusaka every frame of a transaction that runs code holds at most `2^24` execution gas, with the price of its memory, and is at depth 501 or less, so the depth check of a call or a creation never fires (`processTransactionWith_inv_of_fusaka`).
 A range of memory that is not empty halts its frame out of gas past 2,941,344 bytes, when the frame holds at most `2^24` gas with the price of its memory (`chargeGasAndMemory_eq_error_of_txMax`, `Proofs/Evm/Gas/MemoryBound.lean`).
-That the gas a frame holds plus the price of its memory stays within the gas of its message is not yet proved, so the two bounds are not joined.
+At each step of its run, a frame holds at most the gas of its message, with the price of its memory (`step_keepsPotential` and `processMessage_framePotential`, `Proofs/Evm/Call/MemoryPaid.lean`).
+That proof needs the size of memory to be a multiple of 32, which every frame keeps from its empty start, and it holds at every fork and for every lawful meter.
+So from Fusaka no frame of such a transaction has more than 2,941,344 bytes of memory, and a range past that halts its frame (`processTransactionWith_inv_of_fusaka_memory`).
+The bound is one way: no theorem shows that a frame can reach 2,941,344 bytes, and the bound leaves out the linear part of the price.
+A simulation that lifts the cap of `2^24` loses the bound in bytes, but each frame still holds at most the gas of its message with the price of its memory.
 From Berlin, the same frame bound holds with the gas of the transaction in place of `2^24` (`processTransactionWith_inv_of_gasAtDepth`), so the depth bound grows with that gas.
 Before Fusaka no rule caps the gas of a transaction, only the gas limit of its block, which EthLib accepts up to any value.
 Before Berlin no theorem bounds the gas or the depth of a frame beyond the limit of 1024.

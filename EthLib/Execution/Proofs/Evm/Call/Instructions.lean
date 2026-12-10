@@ -709,6 +709,37 @@ theorem memory_payCall {kind : CallKind} {call : CallOperands}
   · rw [memory_chargeGas h3, memory_chargeStateGas h2, memory_chargeGas h1]
   · exact memory_chargeGas h1
 
+/-- A call pays the gas it passes on and the price of the growth of memory.
+
+A call with value also pays the part of the price of the value beyond the stipend.
+
+The extra price must cover the price of the value. -/
+theorem payCall_gasHeld_le [LawfulGasMeter Meter] {kind : CallKind} {call : CallOperands}
+    {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
+    (above : callValueCost fork call.value ≤ extraGas)
+    (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
+    GasMeter.gasHeld after.gas + subCall + memoryCost +
+        (if call.value = 0 then 0 else callValueCost fork call.value - CALL_STIPEND) ≤
+      GasMeter.gasHeld evm.gas := by
+  rcases payCall_steps h with ⟨-, e1, e2, h1, h2, h3, rfl⟩ | ⟨-, h1, rfl⟩
+  · have paid := (((chargeGas_pays h1).trans (chargeStateGas_pays h2)).trans
+      (chargeGas_pays h3)).gasHeld
+    rw [subCall_eq_cost_add_stipend]
+    by_cases hv : call.value = 0
+    · simp only [hv, ↓reduceIte] at paid ⊢
+      omega
+    · have := stipend_lt_callValueCost (fork := fork) hv
+      simp only [hv, ↓reduceIte] at paid ⊢
+      omega
+  · have paid := (chargeGas_pays h1).gasHeld
+    simp only [messageCallGas, messageCallGasUsing] at paid ⊢
+    by_cases hv : call.value = 0
+    · simp only [hv, ↓reduceIte] at paid ⊢
+      omega
+    · have := stipend_lt_callValueCost (fork := fork) hv
+      simp only [hv, ↓reduceIte] at paid ⊢
+      omega
+
 /-- A call keeps the size of memory a multiple of 32, and so does the caller after the callee.
 
 The call grows memory for its input and output ranges before the callee runs.
