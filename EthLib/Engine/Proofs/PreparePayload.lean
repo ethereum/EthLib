@@ -21,6 +21,8 @@ A block whose payload follows that update passes the checks of its parent, mix a
 From Gloas, a bid built from such a payload passes the checks of its parent hash and parent root.
 
 It passes the check of its mix too.
+
+A payload with the attributes' time, slot number and withdrawals fits the state after its block.
 -/
 
 @[expose] public section
@@ -733,7 +735,8 @@ private theorem withdrawals_of_prepareExecutionPayloadGloas
       .ok (base, withdrawals, headBlockHash))
     (distinct : (state.latestExecutionPayloadBid gloas).blockHash ≠
       (state.latestExecutionPayloadBid gloas).parentBlockHash)
-    (linked : state.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).parentBlockHash)
+    (linked : headBlockHash ≠ (state.latestExecutionPayloadBid gloas).blockHash →
+      state.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).parentBlockHash)
     (parentHash :
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = headBlockHash)
     (requests : headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
@@ -763,7 +766,8 @@ private theorem withdrawals_of_prepareExecutionPayloadGloas
     subst recordedOk
     exact ⟨(congrFun kept.latestBlockHash gloas).trans ((congrFun hashKept gloas).trans hash),
       recordedData⟩
-  · have empty : isParentBlockFull header gloas = false := by
+  · have linked := linked (Ne.symm distinct)
+    have empty : isParentBlockFull header gloas = false := by
       simp only [isParentBlockFull, hashKept, bidKept, linked, beq_eq_false_iff_ne, ne_eq]
       exact fun same => distinct same.symm
     rw [processWithdrawals_of_parentEmpty payload gloas empty, Except.ok.injEq] at withdrawn
@@ -801,8 +805,8 @@ theorem latestBlockHash_of_prepareExecutionPayloadGloas {safe finalized : Hash32
     (withdrawn : processWithdrawals header capella payload = .ok after) :
     after.latestBlockHash gloas = update.headBlockHash := by
   obtain ⟨_, _, computed, -⟩ := prepareExecutionPayloadGloas_eq_ok prepared
-  exact (withdrawals_of_prepareExecutionPayloadGloas computed distinct linked parentHash requests
-    parent headed withdrawn).1
+  exact (withdrawals_of_prepareExecutionPayloadGloas computed distinct (fun _ => linked)
+    parentHash requests parent headed withdrawn).1
 
 /-- Such a block records the withdrawals of the attributes, as the execution layer reads them.
 
@@ -835,8 +839,8 @@ theorem payloadExpectedWithdrawals_of_prepareExecutionPayloadGloas {safe finaliz
     (after.payloadExpectedWithdrawals gloas).data.toList.map executionWithdrawal =
       attributes.withdrawals capella := by
   obtain ⟨_, _, computed, -, -, -, -, -, carried, -⟩ := prepareExecutionPayloadGloas_eq_ok prepared
-  rw [carried, (withdrawals_of_prepareExecutionPayloadGloas computed distinct linked parentHash
-    requests parent headed withdrawn).2]
+  rw [carried, (withdrawals_of_prepareExecutionPayloadGloas computed distinct (fun _ => linked)
+    parentHash requests parent headed withdrawn).2]
 
 /-- Such a block meets the time, the mix and the slot of the attributes in the state it reaches.
 
@@ -876,6 +880,76 @@ theorem slot_of_prepareExecutionPayloadGloas {safe finalized : Hash32}
   have kept := payloadInputs_processWithdrawals withdrawn
   refine ⟨by rw [slotted, kept.slot], by rw [kept.slot, kept.genesisTime]; exact timed, ?_⟩
   simpa [getRandaoMix, getCurrentEpoch, kept.slot, kept.randaoMixes] using mixed
+
+/-- A payload with the time, slot number and withdrawals of the attributes fits its slot.
+
+It fits the state after a block that builds on the head and passes block processing.
+
+The hashes of the latest bid differ, and the count of the expected withdrawals fits its word. -/
+theorem envelopePayloadForSlot_of_prepareExecutionPayloadGloas {safe finalized : Hash32}
+    {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64} {update : ForkchoiceState}
+    {attributes : PayloadAttributes fork} {checks : SignatureChecks}
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    {post : BeaconState preset fork} {envelope : ExecutionPayloadEnvelope preset fork}
+    (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe finalized
+      feeRecipient targetGasLimit = .ok (update, attributes))
+    -- Assumed: the hashes of the latest bid differ.
+    (distinct : (state.latestExecutionPayloadBid gloas).blockHash ≠
+      (state.latestExecutionPayloadBid gloas).parentBlockHash)
+    -- The block builds its bid on the head.
+    (parentHash :
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = update.headBlockHash)
+    -- From a full parent it carries the requests of the payload that the store holds.
+    (requests : update.headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
+      ∀ envelope, (store.payloads gloas)[head.root]? = some envelope →
+        block.body.parentExecutionRequests gloas = envelope.executionRequests)
+    -- The block passes block processing from the state of the proposer.
+    (processed : processBlock config checks engine state block = .ok post)
+    -- Assumed: the payload carries the time, the slot number and the withdrawals of the attributes.
+    (timed : envelope.payload.timestamp = attributes.timestamp)
+    (slotted : envelope.payload.slotNumber gloas = attributes.slotNumber gloas)
+    (carried : (envelope.payload.withdrawals (Nat.le_trans (by decide) gloas)).data.toList.map
+      executionWithdrawal = attributes.withdrawals (Nat.le_trans (by decide) gloas))
+    -- Assumed: the count of the expected withdrawals fits the word mixed into their root.
+    (sized : Serialization.Ssz.SszType.Sized (post.payloadExpectedWithdrawals gloas)) :
+    EnvelopePayloadForSlot config post gloas envelope := by
+  obtain ⟨parented, header, withdrawn, payload, parent, headed, withdrawnOk, slotKept, timeKept,
+    recordKept⟩ := payloadExpectedWithdrawals_processBlock gloas processed
+  obtain ⟨slot, time, -⟩ := slot_of_prepareExecutionPayloadGloas prepared distinct parentHash
+    requests parent headed withdrawnOk
+  obtain ⟨_, _, computed, -, -, -, -, -, attributed, -⟩ :=
+    prepareExecutionPayloadGloas_eq_ok prepared
+  -- On an empty parent, block processing links the latest block hash to the latest bid.
+  have linked (empty : update.headBlockHash ≠ (state.latestExecutionPayloadBid gloas).blockHash) :
+      state.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).parentBlockHash := by
+    rw [latestBlockHash_of_parentEmpty_processBlock gloas processed (parentHash ▸ empty),
+      parentHash]
+    obtain ⟨-, full, -⟩ | ⟨-, chosen, -⟩ := payloadParentGloas_eq_ok computed
+    · exact absurd full empty
+    · exact chosen
+  have recorded : (withdrawn.payloadExpectedWithdrawals gloas).data.toList.map
+      executionWithdrawal = attributes.withdrawals (Nat.le_trans (by decide) gloas) := by
+    rw [attributed, (withdrawals_of_prepareExecutionPayloadGloas computed distinct linked
+      parentHash requests parent headed withdrawnOk).2]
+  rw [← carried, ← recordKept] at recorded
+  -- The execution layer reads each withdrawal field by field, so the lists agree.
+  have same : (envelope.payload.withdrawals (Nat.le_trans (by decide) gloas)).data =
+      (post.payloadExpectedWithdrawals gloas).data :=
+    Array.toList_inj.mp
+      ((List.map_inj_right fun _ _ => (executionWithdrawal_injective ·)).mp recorded.symm)
+  refine ⟨?_, ?_, ?_, sized⟩
+  · rw [timed, timeKept, slotKept]
+    exact time
+  · rw [slotted, slot, slotKept]
+  · -- A list is its elements, since its bound is a proof.
+    revert same
+    generalize envelope.payload.withdrawals _ = paid
+    generalize post.payloadExpectedWithdrawals gloas = expected
+    intro same
+    cases paid
+    cases expected
+    cases same
+    rfl
 
 /-- Such a block names the parent root of the attributes as its parent.
 
