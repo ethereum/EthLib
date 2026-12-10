@@ -450,20 +450,23 @@ theorem processValidatorPqRegistrationRequest_cases {heze : .hegota ≤ fork ∧
         simp only [Bool.false_eq_true, ↓reduceIte] at h
         exact Or.inl ((Except.ok.injEq _ _).mp h).symm
 
-/-- A builder PQ registration request keeps the state, or writes the registration of its key. -/
-private theorem processBuilderPqRegistrationRequest_cases {heze : .hegota ≤ fork ∧ fork < .pq}
+/-- A builder PQ registration request keeps the state, or writes the registration of its key.
+
+It writes only when no registration has the PQ data of the request. -/
+theorem processBuilderPqRegistrationRequest_cases {heze : .hegota ≤ fork ∧ fork < .pq}
     {request : BuilderPQRegistrationRequest}
     (h : processBuilderPqRegistrationRequest state heze request = .ok after) :
     after = state ∨
-      after = { state with builderPqRegistrations := fun _ =>
-          ⟨(state.builderPqRegistrations heze).data.push
-            ⟨request.builderPubkey, request.pqData⟩⟩ } ∨
-        ∃ f : Fin (state.builderPqRegistrations heze).data.size,
-          (state.builderPqRegistrations heze).data.findFinIdx?
-              (·.builderPubkey == request.builderPubkey) = some f ∧
-            after = { state with builderPqRegistrations := fun _ =>
-              ⟨(state.builderPqRegistrations heze).data.set f
-                ⟨request.builderPubkey, request.pqData⟩⟩ } := by
+      (state.builderPqRegistrations heze).data.any (·.pqData == request.pqData) = false ∧
+        (after = { state with builderPqRegistrations := fun _ =>
+            ⟨(state.builderPqRegistrations heze).data.push
+              ⟨request.builderPubkey, request.pqData⟩⟩ } ∨
+          ∃ f : Fin (state.builderPqRegistrations heze).data.size,
+            (state.builderPqRegistrations heze).data.findFinIdx?
+                (·.builderPubkey == request.builderPubkey) = some f ∧
+              after = { state with builderPqRegistrations := fun _ =>
+                ⟨(state.builderPqRegistrations heze).data.set f
+                  ⟨request.builderPubkey, request.pqData⟩⟩ }) := by
   dsimp only [processBuilderPqRegistrationRequest] at h
   have gloas : .glamsterdam ≤ fork := Nat.le_trans (by decide) heze.1
   cases hfind : findBuilderByPubkey state gloas request.builderPubkey with
@@ -509,11 +512,11 @@ private theorem processBuilderPqRegistrationRequest_cases {heze : .hegota ≤ fo
             | none =>
               rw [hslot] at h
               dsimp only at h
-              exact Or.inr (Or.inl ((Except.ok.injEq _ _).mp h).symm)
+              exact Or.inr ⟨hanyF, Or.inl ((Except.ok.injEq _ _).mp h).symm⟩
             | some found =>
               rw [hslot] at h
               dsimp only at h
-              exact Or.inr (Or.inr ⟨found, rfl, ((Except.ok.injEq _ _).mp h).symm⟩)
+              exact Or.inr ⟨hanyF, Or.inr ⟨found, rfl, ((Except.ok.injEq _ _).mp h).symm⟩⟩
         · have haddrF :
               ((state.builders gloas).data[pos].executionAddress ==
                 request.sourceAddress) = false :=
@@ -627,7 +630,7 @@ theorem processBuilderPqRegistrationRequest_provenance {heze : .hegota ≤ fork 
       (∀ e ∈ (state.builderPqRegistrations heze).data,
         e ∈ (after.builderPqRegistrations heze).data ∨
           e.builderPubkey = request.builderPubkey) := by
-  rcases processBuilderPqRegistrationRequest_cases computed with rfl | rfl | ⟨f, slot, rfl⟩
+  rcases processBuilderPqRegistrationRequest_cases computed with rfl | ⟨-, rfl | ⟨f, slot, rfl⟩⟩
   · exact ⟨fun _ he => .inl he, fun _ he => .inl he⟩
   · refine ⟨fun e he => ?_, fun e he => .inl (Array.mem_push.mpr (.inl he))⟩
     rcases Array.mem_push.mp he with he | rfl

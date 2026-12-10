@@ -40,51 +40,10 @@ theorem processBuilderPqRegistrationRequest_step
         after.builders = state.builders ∧
         (⟨request.builderPubkey, request.pqData⟩ : BuilderPQRegistration) ∈
           (after.builderPqRegistrations heze).data) := by
-  let gloas : .glamsterdam ≤ fork := Nat.le_trans (by decide) heze.1
-  unfold processBuilderPqRegistrationRequest at step
-  dsimp only [bind, Except.bind, pure, Except.pure] at step
-  cases hFound : findBuilderByPubkey state gloas request.builderPubkey with
-  | none =>
-    rw [hFound] at step
-    exact Or.inl (Except.ok.inj step).symm
-  | some position =>
-    rw [hFound] at step
-    dsimp only [bind, Except.bind] at step
-    cases hIndex : liftAccessor (liftArith (Uint64.ofNatChecked position.val)) with
-    | error err =>
-      rw [hIndex] at step
-      cases step
-    | ok index =>
-      rw [hIndex] at step
-      dsimp only at step
-      by_cases hExit :
-          ((state.builders gloas).data[position].withdrawableEpoch == FAR_FUTURE_EPOCH) = true
-      · rw [ite_eq_left hExit] at step
-        by_cases hAddr :
-            ((state.builders gloas).data[position].executionAddress ==
-              request.sourceAddress) = true
-        · rw [ite_eq_left hAddr] at step
-          cases hPresent : ((state.builderPqRegistrations heze).data.any
-            (·.pqData == request.pqData)) with
-          | true =>
-            rw [ite_eq_left hPresent] at step
-            exact Or.inl (Except.ok.inj step).symm
-          | false =>
-            rw [ite_eq_right (by rw [hPresent]; decide)] at step
-            cases hEntry : (state.builderPqRegistrations heze).data.findFinIdx?
-                (·.builderPubkey == request.builderPubkey) with
-            | none =>
-              rw [hEntry] at step
-              cases step
-              exact Or.inr ⟨rfl, rfl, Array.mem_push.mpr (Or.inr rfl)⟩
-            | some found =>
-              rw [hEntry] at step
-              cases step
-              exact Or.inr ⟨rfl, rfl, Array.mem_set found.isLt⟩
-        · rw [ite_eq_right hAddr] at step
-          exact Or.inl (Except.ok.inj step).symm
-      · rw [ite_eq_right hExit] at step
-        exact Or.inl (Except.ok.inj step).symm
+  rcases processBuilderPqRegistrationRequest_cases step with rfl | ⟨absent, rfl | ⟨found, _, rfl⟩⟩
+  · exact Or.inl rfl
+  · exact Or.inr ⟨absent, rfl, Array.mem_push.mpr (Or.inr rfl)⟩
+  · exact Or.inr ⟨absent, rfl, Array.mem_set found.isLt⟩
 
 /-- A builder request for already registered PQ data leaves the state unchanged. -/
 private theorem builderRegistration_noChange_of_present
