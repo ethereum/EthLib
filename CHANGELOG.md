@@ -2735,6 +2735,31 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, names of `Networking` that could mean several things now say which one they mean.
+  Each definition keeps its body, and each theorem keeps its statement; only the names change.
+  The C exports and the Python names are unchanged.
+  - `Discv5.SessionKey` becomes `Discv5.SessionCacheKey`, the key of the session and challenge caches, and its field `id` becomes `nodeId`.
+  - `Discv5.step` becomes `Discv5.receivePacket`, and its lemmas `step_*` become `receivePacket_*`.
+  - The fields `Discv4.Peer.lastPing` and `Discv4.Peer.lastPong` become `lastPingHash` and `lastPongTime`, and `lastPong_receive` becomes `lastPongTime_receive`.
+  - `Devp2p.Schedule.validate` becomes `Devp2p.Schedule.validatePeerForkId`, and its lemmas `validate_*` become `validatePeerForkId_*`.
+  - `Devp2p.Schedule.blocks` and `Devp2p.Schedule.times` become `forkBlocks` and `forkTimes`, with their lemmas `mem_forkBlocks` and `mem_forkTimes`.
+  - `Devp2p.receive` becomes `Devp2p.receiveFrame`, and `Devp2p.negotiate` becomes `Devp2p.sharedMessageOffsets`, with their lemmas.
+  - `Devp2p.Exports.scheduleOf` becomes `Devp2p.Exports.encodeSchedule`, and `Quic.Exports.scheduleExport` becomes `Quic.Exports.keyScheduleExport`.
+  - `DnsDisc.seqOf`, `signatureOf`, `hashesOf` and `branchOf` become `parseSeq`, `parseSignature`, `parseHashes` and `parseBranch`, with their lemmas.
+  - `Enr.readEntries` becomes `Enr.readConsensusEntries`, with its lemmas.
+  - `Encoding.Varint.groupSize` becomes `Encoding.Varint.radix`, and `groupSize_eq` becomes `radix_eq`.
+  - `Gossip.Out` becomes `Gossip.RouterOutput`.
+  - `Gossip.ScoreState.counters` becomes `countersWithColocation`, with its lemmas, and `Gossip.ScoreState.onIp` becomes `peersOnIp`.
+  - `Gossip.TopicScoreParams.value` becomes `scoreBeforeTopicWeight`, and `Gossip.ScoreParams.window` becomes `meshDeliveriesWindow`.
+  - The field `Gossip.ScoredRouter.score` becomes `scoreState`, and the field `Gossip.ScoringChoices.params` becomes `scoreParams`.
+  - `Libp2p.Tls.der` becomes `Libp2p.Tls.liftDerError`, and `der_ok_iff` becomes `liftDerError_ok_iff`.
+  - `Libp2p.Yamux.Session.closed` becomes `Session.isClosedId`, with its lemmas, and `Libp2p.Yamux.ackBacklog` becomes `maxAckBacklog`.
+  - `Quic.Tls.finished` becomes `Quic.Tls.finishedVerifyData`, and `finished_ok` becomes `finishedVerifyData_ok`.
+  - In `Quic.Tls.Handshake`, `selectedVersion` becomes `checkSelectedVersion`, `signatures` becomes `offeredSignatureSchemes`, `receive` becomes `appendReceived`, `wire` becomes `liftWireError`, and `libp2p` becomes `libp2pAlpn`.
+  - `Quic.Tls.Wire.items` and `encodeItems` become `prefixedEntries` and `encodePrefixedEntries`, with their lemmas.
+  - The reader `Quic.Frame.ack` becomes `Quic.Frame.ackFields`, apart from the constructor `Frame.ack`.
+  - `Snappy.encodeFramesLiteral`, `ReqResp.encodePayloadLiteral` and `ReqResp.encodeResponseChunkLiteral` become `encodeFramesUncompressed`, `encodePayloadUncompressed` and `encodeResponseChunkUncompressed`, with their lemmas and the export `Snappy.Exports.encodeFramesUncompressedExport`.
+
 - In Lean, the chain configuration moves to a folder, one module per part, and `Base/ExecutionConfig.lean` becomes `Base/ChainConfig/File.lean`.
   `Base/ChainConfig.lean` imports `ChainConfig/BlobSchedule`, `ChainConfig/Activation`, `ChainConfig/Basic`, `ChainConfig/Networks` and `ChainConfig/File`, so its importers see every declaration they saw before.
   The proofs follow under `Base/Proofs/ChainConfig/`, and `Base/Proofs/ChainConfig.lean` imports them all.

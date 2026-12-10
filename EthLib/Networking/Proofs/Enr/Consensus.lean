@@ -63,9 +63,9 @@ A node accepts a record exactly when each entry reads at the fork, and the entri
 
 The `eth2` entry must be present.
 -/
-theorem readEntries_eq_ok_iff {count : UInt64} {fork : Fork} {r : Enr}
+theorem readConsensusEntries_eq_ok_iff {count : UInt64} {fork : Fork} {r : Enr}
     {e : ConsensusEntries count} :
-    readEntries count fork r = .ok e ↔
+    readConsensusEntries count fork r = .ok e ↔
       readSsz EnrForkId r .eth2 = .ok (some e.eth2) ∧
         readSsz (Attnets count) r .attnets = .ok e.attnets ∧
         readAt fork .syncnets (readSsz Syncnets r .syncnets) = .ok e.syncnets ∧
@@ -73,7 +73,7 @@ theorem readEntries_eq_ok_iff {count : UInt64} {fork : Fork} {r : Enr}
         readRequiredAt fork .nfd (readSsz (Vector UInt8 4) r .nfd) = .ok e.nfd := by
   constructor
   · intro h
-    simp only [readEntries] at h
+    simp only [readConsensusEntries] at h
     obtain ⟨eth2?, he, h⟩ := bind_ok_iff.mp h
     cases eth2? with
     | none => simp [throw, throwThe, MonadExceptOf.throw] at h
@@ -86,30 +86,32 @@ theorem readEntries_eq_ok_iff {count : UInt64} {fork : Fork} {r : Enr}
       subst h
       exact ⟨he, ha, hs, hc, hn⟩
   · rintro ⟨he, ha, hs, hc, hn⟩
-    simp only [readEntries, he, ha, hs, hc, hn, bind, Except.bind, pure, Except.pure]
+    simp only [readConsensusEntries, he, ha, hs, hc, hn, bind, Except.bind, pure, Except.pure]
 
 /-- The entries that a node reads, from the values of each step. -/
-theorem readEntries_ok {count : UInt64} {fork : Fork} {r : Enr}
+theorem readConsensusEntries_ok {count : UInt64} {fork : Fork} {r : Enr}
     {e : ConsensusEntries count}
-    (h : readEntries count fork r = .ok e) :
+    (h : readConsensusEntries count fork r = .ok e) :
     readAt fork .syncnets (readSsz Syncnets r .syncnets) = .ok e.syncnets ∧
       readRequiredAt fork .cgc (readCgc r) = .ok e.cgc ∧
       readRequiredAt fork .nfd (readSsz (Vector UInt8 4) r .nfd) = .ok e.nfd :=
-  (readEntries_eq_ok_iff.mp h).2.2
+  (readConsensusEntries_eq_ok_iff.mp h).2.2
 
 /-- Before Altair, a node reads no sync committee subnets. -/
-theorem readEntries_syncnets {count : UInt64} {fork : Fork} {r : Enr}
+theorem readConsensusEntries_syncnets {count : UInt64} {fork : Fork} {r : Enr}
     {e : ConsensusEntries count}
-    (h : readEntries count fork r = .ok e) (hf : fork < .altair) : e.syncnets = none :=
-  readAt_before (readEntries_ok h).1 hf
+    (h : readConsensusEntries count fork r = .ok e) (hf : fork < .altair) : e.syncnets = none :=
+  readAt_before (readConsensusEntries_ok h).1 hf
 
 /-- From Fulu on, a record that a node accepts has a custody group count and a next fork digest.
 
 A record without them is rejected. -/
-theorem readEntries_fulu {count : UInt64} {fork : Fork} {r : Enr}
+theorem readConsensusEntries_fulu {count : UInt64} {fork : Fork} {r : Enr}
     {e : ConsensusEntries count}
-    (h : readEntries count fork r = .ok e) (hf : .fusaka ≤ fork) : e.cgc.isSome ∧ e.nfd.isSome :=
-  ⟨readRequiredAt_isSome (readEntries_ok h).2.1 hf, readRequiredAt_isSome (readEntries_ok h).2.2 hf⟩
+    (h : readConsensusEntries count fork r = .ok e) (hf : .fusaka ≤ fork) :
+    e.cgc.isSome ∧ e.nfd.isSome :=
+  ⟨readRequiredAt_isSome (readConsensusEntries_ok h).2.1 hf,
+    readRequiredAt_isSome (readConsensusEntries_ok h).2.2 hf⟩
 
 /-- A key that the fork does not require yet reads as absent. -/
 theorem readRequiredAt_before {α : Type} {fork : Fork} {key : ConsensusKey}
@@ -193,10 +195,10 @@ In a record that a node accepts, it reads a custody group count exactly from Ful
 
 The count is the number whose RLP scalar the `cgc` entry holds.
 -/
-theorem readEntries_cgc_eq_some_iff {count : UInt64} {fork : Fork} {r : Enr}
-    {e : ConsensusEntries count} (h : readEntries count fork r = .ok e) {n : UInt64} :
+theorem readConsensusEntries_cgc_eq_some_iff {count : UInt64} {fork : Fork} {r : Enr}
+    {e : ConsensusEntries count} (h : readConsensusEntries count fork r = .ok e) {n : UInt64} :
     e.cgc = some n ↔ .fusaka ≤ fork ∧ lookup r .cgc = some (.scalar n.toNat) := by
-  have hc := (readEntries_ok h).2.1
+  have hc := (readConsensusEntries_ok h).2.1
   constructor
   · intro hn
     rw [hn] at hc
@@ -213,10 +215,11 @@ In a record that a node accepts, it reads a next fork digest exactly from Fulu o
 
 The digest is the four bytes of the `nfd` entry.
 -/
-theorem readEntries_nfd_eq_some_iff {count : UInt64} {fork : Fork} {r : Enr}
-    {e : ConsensusEntries count} (h : readEntries count fork r = .ok e) {d : Vector UInt8 4} :
+theorem readConsensusEntries_nfd_eq_some_iff {count : UInt64} {fork : Fork} {r : Enr}
+    {e : ConsensusEntries count} (h : readConsensusEntries count fork r = .ok e)
+    {d : Vector UInt8 4} :
     e.nfd = some d ↔ .fusaka ≤ fork ∧ lookup r .nfd = some (.bytes ⟨d.toArray⟩) := by
-  have hn := (readEntries_ok h).2.2
+  have hn := (readConsensusEntries_ok h).2.2
   constructor
   · intro hd
     rw [hd] at hn
@@ -229,10 +232,12 @@ theorem readEntries_nfd_eq_some_iff {count : UInt64} {fork : Fork} {r : Enr}
     exact Except.ok.inj hr
 
 /-- Before Fulu, a record that a node accepts has no custody group count and no next fork digest. -/
-theorem readEntries_before_fulu {count : UInt64} {fork : Fork} {r : Enr}
-    {e : ConsensusEntries count} (h : readEntries count fork r = .ok e) (hf : fork < .fusaka) :
+theorem readConsensusEntries_before_fulu {count : UInt64} {fork : Fork} {r : Enr}
+    {e : ConsensusEntries count} (h : readConsensusEntries count fork r = .ok e)
+    (hf : fork < .fusaka) :
     e.cgc = none ∧ e.nfd = none :=
-  ⟨readRequiredAt_before (readEntries_ok h).2.1 hf, readRequiredAt_before (readEntries_ok h).2.2 hf⟩
+  ⟨readRequiredAt_before (readConsensusEntries_ok h).2.1 hf,
+    readRequiredAt_before (readConsensusEntries_ok h).2.2 hf⟩
 
 /-! ## Error codes -/
 

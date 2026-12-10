@@ -210,7 +210,7 @@ structure Step where
   completion : Option Completion
 
 /-- The ALPN protocol name that the ALPN section of libp2p TLS fixes. -/
-def libp2p : ByteArray := "libp2p".toUTF8
+def libp2pAlpn : ByteArray := "libp2p".toUTF8
 
 /-- The two implemented SHA-256 suites; other transcript hashes are unavailable. -/
 def supportedSuite (suite : CodePoint) : Bool :=
@@ -222,7 +222,7 @@ def supportedSuite (suite : CodePoint) : Bool :=
 /-- Map a codec error to its alert: unexpected message, protocol version, or a malformed field.
 
 RFC 9846 §§4 and 6.2 name the alerts. -/
-def wire {α : Type} (value : Except Wire.Error α) : Except Error α :=
+def liftWireError {α : Type} (value : Except Wire.Error α) : Except Error α :=
   value.mapError fun
     -- §6.2: an inappropriate message, such as the wrong handshake message, is unexpected_message.
     | .messageType _ | .retry => .unexpectedMessage
@@ -255,7 +255,7 @@ def payload (form : PayloadForm) (extensions : List Extension) : Except Error Pa
   -- §6.2: a message without an extension it must carry is missing_extension.
   let value ← required (.missingExtension form.type) (extension form.type extensions)
   -- The extension data holds the structure of the form, and nothing after it.
-  wire (decodePayload form value)
+  liftWireError (decodePayload form value)
 
 /-- Read an ALPN list without selecting a protocol, RFC 7301 §3.1. -/
 def alpn (extensions : List Extension) : Except Error (List ByteArray) := do
@@ -264,7 +264,7 @@ def alpn (extensions : List Extension) : Except Error (List ByteArray) := do
   -- So the endpoint closes the connection with no_application_protocol.
   let value ← required .noApplicationProtocol (extension PayloadForm.alpn.type extensions)
   -- RFC 7301 §3.1: `ProtocolName protocol_name_list<2..2^16-1>`.
-  match ← wire (decodePayload .alpn value) with
+  match ← liftWireError (decodePayload .alpn value) with
   | .alpn protocols => return protocols
   | _ => throw .decodeError
 
@@ -276,7 +276,7 @@ def groups (extensions : List Extension) : Except Error (List CodePoint) := do
   | _ => throw .decodeError
 
 /-- Read offered signature schemes, RFC 9846 §4.3.3. -/
-def signatures (extensions : List Extension) : Except Error (List CodePoint) := do
+def offeredSignatureSchemes (extensions : List Extension) : Except Error (List CodePoint) := do
   -- §4.3.3: `SignatureScheme supported_signature_algorithms<2..2^16-2>;`.
   match ← payload .signatureAlgorithms extensions with
   | .signatureAlgorithms values => return values
@@ -359,7 +359,7 @@ def validateConfig (config : Config) : Except Error Unit := do
   ensure (Crypto.publicKeyMatches config.signingKey peer.certificate.spki = true) .configuration
 
 /-- Build a typed payload's extension, checking its presentation bounds. -/
-def encodedPayload (value : Payload) : Except Error Extension := wire (encodePayload value)
+def encodedPayload (value : Payload) : Except Error Extension := liftWireError (encodePayload value)
 
 /-- Encode a complete outgoing handshake message, then retain those exact transcript bytes. -/
 def emit (state : State) (level : Level) (message : Message) :
@@ -367,16 +367,16 @@ def emit (state : State) (level : Level) (message : Message) :
   -- RFC 9846 §4: the handshake type, the uint24 length, then the body.
   --
   -- With SHA-256, `Hash.length` is 32, the length of Finished.
-  let data ← wire (encode 32 message)
+  let data ← liftWireError (encode 32 message)
   -- §4.1: the transcript takes the message exactly as sent, its header included.
-  let transcript ← wire (state.transcript.append data)
+  let transcript ← liftWireError (state.transcript.append data)
   -- RFC 9001 §4.1.3: TLS hands the bytes to QUIC with their encryption level.
   return ({ state with transcript }, ⟨level, data⟩)
 
 /-- Preserve an accepted incoming message byte for byte, RFC 9846 §4.1. -/
-def receive (state : State) (input : FlightMessage) : Except Error State := do
+def appendReceived (state : State) (input : FlightMessage) : Except Error State := do
   -- §4.1: the transcript takes the message exactly as received, its header included.
-  return { state with transcript := ← wire (state.transcript.append input.data) }
+  return { state with transcript := ← liftWireError (state.transcript.append input.data) }
 
 /-- Check that a message arrived at its required QUIC encryption level, RFC 9001 §4. -/
 def checkLevel (expected : Level) (input : FlightMessage) : Except Error Unit := do
@@ -404,7 +404,7 @@ def checkInput (expected : Level) (input : FlightMessage) : Except Error Unit :=
 def readMessage (expected : Level) (input : FlightMessage) : Except Error Message := do
   checkInput expected input
   -- RFC 9846 §4: exactly one handshake message, with the 32-byte Finished of SHA-256.
-  wire (Wire.exact (decodeList 32) input.data.data.toList)
+  liftWireError (Wire.exact (decodeList 32) input.data.data.toList)
 
 /-- Empty saved inputs before either endpoint receives a message. -/
 def initialState (phase : Phase) : State := ⟨phase, {}, none, none, none, [], none⟩
@@ -426,7 +426,7 @@ def makeClientHello (config : Config) : Except Error ClientHello := do
     -- §§4.3.7 and 4.3.3: the groups and signature schemes of the policy, in its order.
     .supportedGroups config.policy.groups, .signatureAlgorithms config.policy.signatureSchemes,
     -- §4.3.8: the key shares; libp2p tls.md, ALPN: the one protocol name libp2p.
-    .clientKeyShare keyShares, .alpn [libp2p],
+    .clientKeyShare keyShares, .alpn [libp2pAlpn],
     -- RFC 9001 §8.2: endpoints MUST send the QUIC transport parameters extension.
     .quicTransportParameters config.transportParameters].mapM encodedPayload
   -- §4.2.2: the random, an empty legacy session ID, the cipher suites, then the extensions.
@@ -544,16 +544,16 @@ def pskIdentities (extensions : List Extension) : Except Error (List ByteArray) 
       return name.toByteArray
     let reader : Wire.Reader (List ByteArray) := do
       -- §4.3.11, OfferedPsks: `PskIdentity identities<7..2^16-1>;`.
-      let identities ← items 2 7 65535 identity
+      let identities ← prefixedEntries 2 7 65535 identity
       -- `PskBinderEntry binders<33..2^16-1>;`, each `opaque PskBinderEntry<32..255>;`.
-      let binders ← items 2 33 65535 (blob 1 32 255)
+      let binders ← prefixedEntries 2 33 65535 (blob 1 32 255)
       -- §4.3.11: one binder for each identity, in the same order.
       --
       -- §4.3.11 names no alert for a mismatch; EthLib takes illegal_parameter.
       require (identities.length = binders.length) .constant
       return identities
     -- The extension data is one OfferedPsks, and nothing after it.
-    wire (Wire.exact reader psk.data.data.toList)
+    liftWireError (Wire.exact reader psk.data.data.toList)
 
 /-- Check the PSK offer's framing while declining to select it, RFC 9846 §§4.3.9 and 4.3.11. -/
 def checkPskOffer (extensions : List Extension) : Except Error Unit := do
@@ -561,7 +561,7 @@ def checkPskOffer (extensions : List Extension) : Except Error Unit := do
   | none => pure ()
   | some modes =>
     -- §4.3.9: `PskKeyExchangeMode ke_modes<1..255>;`, one byte per mode.
-    let _ ← wire (Wire.exact (Wire.blob 1 1 255) modes.data.data.toList)
+    let _ ← liftWireError (Wire.exact (Wire.blob 1 1 255) modes.data.data.toList)
     pure ()
   match extension 41 extensions with
   -- §4.3.10: a client that sends early data MUST supply the pre-shared key extension too.
@@ -614,7 +614,7 @@ def checkClientHello (config : Config) (hello : ClientHello) : Except Error Unit
   -- §4.3.3: a server that authenticates with a certificate needs signature algorithms.
   --
   -- Without them it MUST abort with missing_extension.
-  let _ ← signatures hello.extensions
+  let _ ← offeredSignatureSchemes hello.extensions
   -- RFC 9001 §8.2: a ClientHello without QUIC transport parameters is missing_extension.
   let _ ← payload .quicTransportParameters hello.extensions
   -- §§4.3.9 to 4.3.11: a PSK offer is well formed, though never selected.
@@ -655,7 +655,7 @@ def checkSecondHello (first second : ClientHello) (retry : Retry) : Except Error
     ensure (extension 51 first.extensions = extension 51 second.extensions) .illegalParameter
 
 /-- Read and validate the selected TLS version before other ServerHello checks, RFC 9846 §4.3.1. -/
-def selectedVersion (extensions : List Extension) : Except Error Unit := do
+def checkSelectedVersion (extensions : List Extension) : Except Error Unit := do
   -- §4.3.1: clients MUST check for this extension before the rest of the message.
   --
   -- Appendix E.1: without it, the server chose TLS 1.2 or older, a protocol_version alert.
@@ -751,7 +751,7 @@ def sendFinished (server : Bool) (state : State) : Except Error (State × Flight
   -- §4.5.3: the finished key is `HKDF-Expand-Label(BaseKey, "finished", "", Hash.length)`.
   --
   -- §4.5.3: the verify data is the HMAC, under that key, of the transcript hash so far.
-  let value ← (finished secret state.transcript.bytes).mapError
+  let value ← (finishedVerifyData secret state.transcript.bytes).mapError
     fun _ => Error.configuration
   emit state .handshake (.finished (packBytes value))
 
@@ -778,7 +778,7 @@ def checkFinished (server : Bool) (state : State) (value : ByteArray) : Except E
   let secret := if server then negotiated.secrets.serverHandshake
     else negotiated.secrets.clientHandshake
   -- §4.5.3: the expected verify data, over the transcript before this Finished.
-  let expected ← (finished secret state.transcript.bytes).mapError
+  let expected ← (finishedVerifyData secret state.transcript.bytes).mapError
     fun _ => Error.configuration
   -- §4.5.3: incorrect contents MUST terminate the connection with decrypt_error.
   ensure (value = packBytes expected) .decryptError
@@ -824,7 +824,7 @@ def serverFlight (config : Config) (state : State) (hello : ClientHello)
   -- §4.4.1: EncryptedExtensions follows ServerHello immediately, at the Handshake level.
   --
   -- RFC 7301 §3.1: it names exactly one protocol, libp2p; RFC 9001 §8.2: the transport parameters.
-  let extensions ← [Payload.alpn [libp2p],
+  let extensions ← [Payload.alpn [libp2pAlpn],
     .quicTransportParameters config.transportParameters].mapM encodedPayload
   let (state, ee) ← emit state .handshake (.encryptedExtensions extensions)
   -- libp2p tls.md, Handshake Protocol: servers MUST require client authentication.
@@ -838,7 +838,7 @@ def serverFlight (config : Config) (state : State) (hello : ClientHello)
   -- Appendix A.2: Send Certificate + CertificateVerify.
   let (state, certificate) ← emit state .handshake (certificateMessage config)
   -- §4.5.2: the server signs with an algorithm of the client's signature algorithms.
-  let offered ← signatures hello.extensions
+  let offered ← offeredSignatureSchemes hello.extensions
   let (state, cv) ← sendCertificateVerify config true offered state
   -- Appendix A.2: Send Finished, keyed by the server handshake traffic secret (§4.5).
   let (state, sf) ← sendFinished true state
@@ -856,7 +856,7 @@ def serverClientHello (config : Config) (state : State) (hello : ClientHello)
   --
   -- RFC 7301 §3.2: it SHALL respond with no_application_protocol.
   let protocols ← alpn hello.extensions
-  ensure (libp2p ∈ protocols) .noApplicationProtocol
+  ensure (libp2pAlpn ∈ protocols) .noApplicationProtocol
   checkClientHello config hello
   let offeredGroups ← groups hello.extensions
   let keyShares ← shares hello.extensions
@@ -878,7 +878,7 @@ def serverClientHello (config : Config) (state : State) (hello : ClientHello)
     -- §4.2.4 names no alert for the server; EthLib takes illegal_parameter.
     ensure (suite = retry.suite ∧ retry.group = some group) .illegalParameter
   -- Appendix A.2: Recv ClientHello, then RECVD_CH.
-  let state ← receive state input
+  let state ← appendReceived state input
   match keyShares.find? (fun share => share.group == group) with
   -- A share of the selected group: Select parameters, then NEGOTIATED.
   | some share => serverFlight config { state with hello := some hello } hello suite group share
@@ -905,7 +905,7 @@ def retryGroup (extensions : List Extension) : Except Error (Option CodePoint) :
   | none => return none
   | some value =>
     -- §4.3.8, KeyShareHelloRetryRequest: `NamedGroup selected_group;`.
-    match ← wire (decodePayload .retryKeyShare value) with
+    match ← liftWireError (decodePayload .retryKeyShare value) with
     | .retryKeyShare group => return some group
     | _ => throw .decodeError
 
@@ -915,7 +915,7 @@ def retryCookie (extensions : List Extension) : Except Error (Option Extension) 
   | none => return none
   | some value =>
     -- §4.3.2: `opaque cookie<1..2^16-1>;`, and nothing after it.
-    let _ ← wire (Wire.exact (Wire.blob 2 1 65535) value.data.data.toList)
+    let _ ← liftWireError (Wire.exact (Wire.blob 2 1 65535) value.data.data.toList)
     return some value
 
 /-- Respond to one effective retry while retaining the first ClientHello's other fields. -/
@@ -949,7 +949,7 @@ def clientRetry (config : Config) (state : State) (hello : ClientHello)
   let extensions := extensions ++ cookie.toList
   let hello := { hello with extensions }
   -- §4.1: the transcript replaces ClientHello1 with its hash, then takes the retry.
-  let state ← receive state input
+  let state ← appendReceived state input
   let retry : Retry := ⟨server.cipherSuite, group, cookie⟩
   -- Appendix A.1: Recv HelloRetryRequest, back to START, then Send ClientHello and WAIT_SH.
   let (state, message) ← emit { state with hello := some hello, retry := some retry }
@@ -962,7 +962,7 @@ def clientServerHello (config : Config) (state : State) (server : ServerHello)
   -- §4.3.1: after the server random tells the two forms apart, check supported versions first.
   --
   -- Both forms check it alike, so it runs here before the random.
-  selectedVersion server.extensions
+  checkSelectedVersion server.extensions
   let hello ← saved state.hello
   -- §4.2.3: an echo of another session ID, or a suite that was not offered, is illegal_parameter.
   ensure (server.legacySessionIdEcho = hello.legacySessionId ∧
@@ -1003,7 +1003,7 @@ def clientServerHello (config : Config) (state : State) (server : ServerHello)
     let shared ← (Crypto.sharedSecret share.group secret share.keyExchange).mapError
       Error.crypto
     -- Appendix A.1: Recv ServerHello, then K_recv = handshake (§7.1).
-    let state ← receive state input
+    let state ← appendReceived state input
     let state ← negotiate state server.cipherSuite share.group shared
     -- Appendix A.1: WAIT_EE.
     return ⟨{ state with phase := .encryptedExtensions }, [], none⟩
@@ -1019,11 +1019,11 @@ def clientEncryptedExtensions (state : State) (extensions : List Extension)
   -- RFC 7301 §3.1: the list holds exactly one name, and libp2p tls.md fixes it to libp2p.
   --
   -- RFC 9001 §8.1: any other selection is the error 0x0178.
-  ensure (protocols = [libp2p]) .noApplicationProtocol
+  ensure (protocols = [libp2pAlpn]) .noApplicationProtocol
   -- RFC 9001 §8.2: EncryptedExtensions without QUIC transport parameters is missing_extension.
   let _ ← payload .quicTransportParameters extensions
   -- Appendix A.1: Recv EncryptedExtensions, then WAIT_CERT_CR.
-  let state ← receive state input
+  let state ← appendReceived state input
   -- libp2p tls.md, Handshake Protocol: servers MUST require client authentication.
   --
   -- So only CertificateRequest may follow.
@@ -1041,13 +1041,13 @@ def clientCertificateRequest (config : Config) (state : State) (request : Certif
   -- §4.4.2 names no alert; EthLib takes illegal_parameter.
   ensure (request.context = ByteArray.empty) .illegalParameter
   -- §4.4.2: the signature algorithms extension MUST be specified.
-  let offered ← signatures request.extensions
+  let offered ← offeredSignatureSchemes request.extensions
   -- §4.5.2: the client will sign with one of them.
   --
   -- EthLib checks the overlap here, before the server Certificate; none is handshake_failure.
   let _ ← select config.policy.signatureSchemes offered
   -- Appendix A.1: Recv CertificateRequest, then WAIT_CERT.
-  let state ← receive state input
+  let state ← appendReceived state input
   return ⟨{ state with phase := .serverCertificate, request := some request }, [], none⟩
 
 /-- Verify server Finished, then send the client's Certificate, CertificateVerify and Finished. -/
@@ -1056,12 +1056,12 @@ def clientFinished (config : Config) (expected : ByteArray) (state : State)
   -- §4.5.3: the server Finished, over the transcript through server CertificateVerify.
   checkFinished true state value
   -- Appendix A.1: Recv Finished at WAIT_FINISHED; RFC 9001 §8.3 drops EndOfEarlyData.
-  let state ← receive state input
+  let state ← appendReceived state input
   -- §7.1: the application traffic secrets take ClientHello...server Finished.
   let state ← serverBoundary state
   -- §4.5.2: the client signs with an algorithm of CertificateRequest.
   let request ← saved state.request
-  let offered ← signatures request.extensions
+  let offered ← offeredSignatureSchemes request.extensions
   -- Appendix A.1: Send Certificate + CertificateVerify, at K_send = handshake.
   let (state, certificate) ← emit state .handshake (certificateMessage config)
   let (state, cv) ← sendCertificateVerify config false offered state
@@ -1084,7 +1084,7 @@ def receiveTicket (input : FlightMessage) : Except Error Unit := do
   -- This client closes instead, as during the handshake.
   checkInput .application input
   -- RFC 9846 §4: one handshake message, whose type and length delimit it.
-  let (kind, _) ← wire (Wire.exact readFrame input.data.data.toList)
+  let (kind, _) ← liftWireError (Wire.exact readFrame input.data.data.toList)
   -- RFC 9001 §4.4: a post-handshake CertificateRequest (13) is a PROTOCOL_VIOLATION.
   if kind = 13 then throw .protocolViolation
   -- Only NewSessionTicket (4) is ignored here.
@@ -1126,7 +1126,7 @@ def clientStep (config : Config) (expected : ByteArray) (state : State)
       let hello ← saved state.hello
       let state ← receiveCertificate config (some expected) hello.extensions state certificate
       -- Recv Certificate, then WAIT_CV.
-      let state ← receive state input
+      let state ← appendReceived state input
       return ⟨{ state with phase := .serverCertificateVerify }, [], none⟩
     | _ => throw .unexpectedMessage
   -- WAIT_CV: the server CertificateVerify.
@@ -1135,11 +1135,11 @@ def clientStep (config : Config) (expected : ByteArray) (state : State)
     | .certificateVerify algorithm signature =>
       -- §4.5.2: the server signs with an algorithm of the client's signature algorithms.
       let hello ← saved state.hello
-      let offered ← signatures hello.extensions
+      let offered ← offeredSignatureSchemes hello.extensions
       -- §4.5.2: the signature covers the transcript through Certificate, so it is checked first.
       checkCertificateVerify config (some expected) true offered state algorithm signature
       -- Recv CertificateVerify, then WAIT_FINISHED.
-      let state ← receive state input
+      let state ← appendReceived state input
       return ⟨{ state with phase := .serverFinished }, [], none⟩
     | _ => throw .unexpectedMessage
   -- WAIT_FINISHED: server Finished, then the second flight of the client.
@@ -1179,7 +1179,7 @@ def serverStep (config : Config) (state : State) (input : FlightMessage) : Excep
       let request ← saved state.request
       let state ← receiveCertificate config none request.extensions state certificate
       -- Recv Certificate, then WAIT_CV.
-      let state ← receive state input
+      let state ← appendReceived state input
       return ⟨{ state with phase := .clientCertificateVerify }, [], none⟩
     | _ => throw .unexpectedMessage
   -- WAIT_CV: the client CertificateVerify.
@@ -1188,10 +1188,10 @@ def serverStep (config : Config) (state : State) (input : FlightMessage) : Excep
     | .certificateVerify algorithm signature =>
       -- §4.5.2: the client signs with an algorithm of CertificateRequest.
       let request ← saved state.request
-      let offered ← signatures request.extensions
+      let offered ← offeredSignatureSchemes request.extensions
       checkCertificateVerify config none false offered state algorithm signature
       -- Recv CertificateVerify, then WAIT_FINISHED.
-      let state ← receive state input
+      let state ← appendReceived state input
       return ⟨{ state with phase := .clientFinished }, [], none⟩
     | _ => throw .unexpectedMessage
   -- WAIT_FINISHED: client Finished.
@@ -1201,7 +1201,7 @@ def serverStep (config : Config) (state : State) (input : FlightMessage) : Excep
       -- §4.5.3: the client Finished, over the transcript through client CertificateVerify.
       checkFinished false state value
       -- Recv Finished, then K_recv = application and CONNECTED.
-      let state ← receive state input
+      let state ← appendReceived state input
       complete config none state []
     | _ => throw .unexpectedMessage
   -- CONNECTED.

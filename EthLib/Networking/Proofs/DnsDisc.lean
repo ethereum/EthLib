@@ -109,15 +109,15 @@ theorem Hash.toText_of_ofText {cs : List Char} {h : Hash} (hh : Hash.ofText cs =
     rw [Hash.toText, same, Base32.encodeList_of_decodeList hd]
 
 /-- A signature reads back from its base64 text. -/
-theorem signatureOf_encodeList (sig : Vector UInt8 65) :
-    signatureOf (Base64.encodeList sig.toList) = .ok sig := by
-  simp [signatureOf, Base64.decodeList_encodeList, Except.mapError, bind, Except.bind,
+theorem parseSignature_encodeList (sig : Vector UInt8 65) :
+    parseSignature (Base64.encodeList sig.toList) = .ok sig := by
+  simp [parseSignature, Base64.decodeList_encodeList, Except.mapError, bind, Except.bind,
     Vector.toList]
 
 /-- The base64 text of a signature is the only text that reads as that signature. -/
-theorem encodeList_of_signatureOf {cs : List Char} {sig : Vector UInt8 65}
-    (h : signatureOf cs = .ok sig) : Base64.encodeList sig.toList = cs := by
-  simp only [signatureOf, bind_ok_iff] at h
+theorem encodeList_of_parseSignature {cs : List Char} {sig : Vector UInt8 65}
+    (h : parseSignature cs = .ok sig) : Base64.encodeList sig.toList = cs := by
+  simp only [parseSignature, bind_ok_iff] at h
   obtain ⟨bytes, hb, hx⟩ := h
   cases hd : Base64.decodeList 0 cs with
   | error e => simp [hd, Except.mapError] at hb
@@ -129,18 +129,18 @@ theorem encodeList_of_signatureOf {cs : List Char} {sig : Vector UInt8 65}
     rw [same, Base64.encodeList_decodeList _ _ hd]
 
 /-- A sequence number reads back from its decimal text. -/
-theorem seqOf_repr (n : Nat) : seqOf (Nat.repr n).toList = .ok n := by
+theorem parseSeq_repr (n : Nat) : parseSeq (Nat.repr n).toList = .ok n := by
   -- The digits of the decimal form give back the number.
   have digits : Nat.ofDigitChars 10 (Nat.repr n).toList 0 = n := by
     rw [Nat.toList_repr]
     exact Nat.ofDigitChars_toDigits (by decide) (by decide)
-  simp only [seqOf, digits, ↓reduceIte]
+  simp only [parseSeq, digits, ↓reduceIte]
   rfl
 
 /-- The decimal text of a sequence number is the only text that reads as that number. -/
-theorem repr_of_seqOf {cs : List Char} {n : Nat} (h : seqOf cs = .ok n) :
+theorem repr_of_parseSeq {cs : List Char} {n : Nat} (h : parseSeq cs = .ok n) :
     (Nat.repr n).toList = cs := by
-  unfold seqOf at h
+  unfold parseSeq at h
   by_cases same : Nat.toDigits 10 (Nat.ofDigitChars 10 cs 0) = cs
   · simp only [Nat.toList_repr, same, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
     rw [← h, Nat.toList_repr]
@@ -173,7 +173,7 @@ theorem Root.parseFields_toText (r : Root) :
     omega
   simp only [Root.parseFields, List.append_assoc, List.take_left' he, List.drop_left' he,
     Hash.ofText_toText, dropPrefix?_append, List.take_left' hl, List.drop_left' hl, bind,
-    Except.bind, hlen, List.take_left', List.drop_left', seqOf_repr, signatureOf_encodeList]
+    Except.bind, hlen, List.take_left', List.drop_left', parseSeq_repr, parseSignature_encodeList]
   rfl
 
 /-- The text after the prefix of a root that reads as a root is the rest of its text. -/
@@ -200,8 +200,8 @@ theorem Root.toText_of_parseFields {rest : List Char} {r : Root}
   rw [← List.take_append_drop HASH_TEXT_SIZE rest, ← Hash.toText_of_ofText he,
     eq_append_of_dropPrefix? h2, ← List.take_append_drop HASH_TEXT_SIZE rest2,
     ← Hash.toText_of_ofText hl, eq_append_of_dropPrefix? h3,
-    ← List.take_append_drop tail rest3, ← repr_of_seqOf hs, eq_append_of_dropPrefix? h4,
-    ← encodeList_of_signatureOf hg]
+    ← List.take_append_drop tail rest3, ← repr_of_parseSeq hs, eq_append_of_dropPrefix? h4,
+    ← encodeList_of_parseSignature hg]
   simp only [Root.toText, signedText, List.append_assoc]
 
 /-! ## URLs -/
@@ -253,11 +253,11 @@ theorem hashesText_eq_nil {hs : List Hash} (h : hashesText hs = []) : hs = [] :=
   | _ :: _ :: _, h => simp [hashesText] at h
 
 /-- A non-empty list of hashes reads back from its text. -/
-theorem hashesOf_hashesText : (hs : List Hash) → hs ≠ [] → hashesOf (hashesText hs) = .ok hs
+theorem parseHashes_hashesText : (hs : List Hash) → hs ≠ [] → parseHashes (hashesText hs) = .ok hs
   | [], h => absurd rfl h
   | [x], _ => by
     have hx := Hash.length_toText x
-    rw [hashesOf]
+    rw [parseHashes]
     simp only [hashesText, List.take_of_length_le (Nat.le_of_eq hx), Hash.ofText_toText]
     split
     · rfl
@@ -267,10 +267,10 @@ theorem hashesOf_hashesText : (hs : List Hash) → hs ≠ [] → hashesOf (hashe
       exact absurd (List.drop_of_length_le (Nat.le_of_eq hx)) other
   | x :: y :: more, _ => by
     have hx := Hash.length_toText x
-    have ih := hashesOf_hashesText (y :: more) (by simp)
+    have ih := parseHashes_hashesText (y :: more) (by simp)
     have ht : hashesText (x :: y :: more) = x.toText ++ ',' :: hashesText (y :: more) := by
       simp [hashesText]
-    rw [hashesOf]
+    rw [parseHashes]
     simp only [ht, List.take_left' hx, Hash.ofText_toText]
     split
     · rename_i hd
@@ -283,9 +283,9 @@ theorem hashesOf_hashesText : (hs : List Hash) → hs ≠ [] → hashesOf (hashe
       exact absurd (by rw [ht, List.drop_left' hx]) (other _)
 
 /-- A text that reads as hashes reads as at least one. -/
-theorem ne_nil_of_hashesOf {cs : List Char} {hs : List Hash} (h : hashesOf cs = .ok hs) :
+theorem ne_nil_of_parseHashes {cs : List Char} {hs : List Hash} (h : parseHashes cs = .ok hs) :
     hs ≠ [] := by
-  rw [hashesOf, bind_ok_iff] at h
+  rw [parseHashes, bind_ok_iff] at h
   obtain ⟨x, -, h⟩ := h
   split at h
   · cases h
@@ -297,9 +297,9 @@ theorem ne_nil_of_hashesOf {cs : List Char} {hs : List Hash} (h : hashesOf cs = 
   · cases h
 
 /-- The text of hashes is the only text that reads as those hashes. -/
-theorem hashesText_of_hashesOf {cs : List Char} {hs : List Hash} (h : hashesOf cs = .ok hs) :
+theorem hashesText_of_parseHashes {cs : List Char} {hs : List Hash} (h : parseHashes cs = .ok hs) :
     hashesText hs = cs := by
-  rw [hashesOf, bind_ok_iff] at h
+  rw [parseHashes, bind_ok_iff] at h
   obtain ⟨x, hx, h⟩ := h
   have first := Hash.toText_of_ofText hx
   split at h
@@ -315,8 +315,8 @@ theorem hashesText_of_hashesOf {cs : List Char} {hs : List Hash} (h : hashesOf c
       have := congrArg List.length hd
       simp only [List.length_drop, List.length_cons] at this
       omega
-    have tail := hashesText_of_hashesOf hmore
-    obtain ⟨y, ys, rfl⟩ := List.exists_cons_of_ne_nil (ne_nil_of_hashesOf hmore)
+    have tail := hashesText_of_parseHashes hmore
+    obtain ⟨y, ys, rfl⟩ := List.exists_cons_of_ne_nil (ne_nil_of_parseHashes hmore)
     -- The first hash, a comma, and the text of the others.
     rw [← List.take_append_drop HASH_TEXT_SIZE cs, hd, ← first, ← tail]
     simp [hashesText]
@@ -324,22 +324,22 @@ theorem hashesText_of_hashesOf {cs : List Char} {hs : List Hash} (h : hashesOf c
 termination_by cs.length
 
 /-- The hashes of a branch read back from their text. -/
-theorem branchOf_hashesText (hs : List Hash) : branchOf (hashesText hs) = .ok hs := by
+theorem parseBranch_hashesText (hs : List Hash) : parseBranch (hashesText hs) = .ok hs := by
   by_cases empty : hs = []
   · subst empty
     rfl
   · have text : hashesText hs ≠ [] := fun h => empty (hashesText_eq_nil h)
-    simp only [branchOf, text, ↓reduceIte, hashesOf_hashesText hs empty]
+    simp only [parseBranch, text, ↓reduceIte, parseHashes_hashesText hs empty]
 
 /-- The text of the hashes of a branch is the only text that reads as those hashes. -/
-theorem hashesText_of_branchOf {cs : List Char} {hs : List Hash} (h : branchOf cs = .ok hs) :
+theorem hashesText_of_parseBranch {cs : List Char} {hs : List Hash} (h : parseBranch cs = .ok hs) :
     hashesText hs = cs := by
-  unfold branchOf at h
+  unfold parseBranch at h
   split at h
   · rename_i empty
     cases h
     simp [hashesText, empty]
-  · exact hashesText_of_hashesOf h
+  · exact hashesText_of_parseHashes h
 
 /-- The name of an entry has 26 characters. -/
 theorem length_subdomain (text : String) : (subdomain text).length = HASH_TEXT_SIZE := by
@@ -361,7 +361,7 @@ theorem Entry.parse_toText {e : Entry} {text : String} (h : e.toText = .ok text)
     simp only [Entry.toText, pure, Except.pure, Except.ok.injEq] at h
     subst h
     simp only [Entry.parse, String.toList_ofList, dropPrefix_root_branch, dropPrefix?_append,
-      branchOf_hashesText]
+      parseBranch_hashesText]
     rfl
   | link url =>
     simp only [Entry.toText, pure, Except.pure, Except.ok.injEq] at h
@@ -407,12 +407,12 @@ theorem Entry.toText_of_parse {text : String} {e : Entry} (h : Entry.parse text 
       rfl
   split at h
   · rename_i rest hd
-    cases hp : branchOf rest with
+    cases hp : parseBranch rest with
     | error err => simp [hp, Functor.map, Except.map] at h
     | ok hashes =>
       simp only [hp, Functor.map, Except.map, Except.ok.injEq] at h
       subst h
-      simp only [Entry.toText, hashesText_of_branchOf hp, ← eq_append_of_dropPrefix? hd,
+      simp only [Entry.toText, hashesText_of_parseBranch hp, ← eq_append_of_dropPrefix? hd,
         String.ofList_toList]
       rfl
   split at h

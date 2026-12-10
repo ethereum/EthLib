@@ -44,12 +44,13 @@ instance : Std.LawfulEqOrd Endpoint where
   compare_self := Std.ReflCmp.compare_self (cmp := compareLex _ _)
 
 /-- The order of session keys is transitive, as an order by node ID and then by endpoint. -/
-instance : Std.TransOrd SessionKey :=
+instance : Std.TransOrd SessionCacheKey :=
   inferInstanceAs
-    (Std.TransCmp (compareLex (compareOn SessionKey.id) (compareOn SessionKey.endpoint)))
+    (Std.TransCmp (compareLex (compareOn SessionCacheKey.nodeId)
+      (compareOn SessionCacheKey.endpoint)))
 
 /-- Two session keys that compare equal are equal. -/
-instance : Std.LawfulEqOrd SessionKey where
+instance : Std.LawfulEqOrd SessionCacheKey where
   eq_of_compare {a b} h := by
     obtain ⟨i, e⟩ := a
     obtain ⟨j, f⟩ := b
@@ -59,7 +60,7 @@ instance : Std.LawfulEqOrd SessionKey where
     simp_all
   compare_self :=
     Std.ReflCmp.compare_self
-      (cmp := compareLex (compareOn SessionKey.id) (compareOn SessionKey.endpoint))
+      (cmp := compareLex (compareOn SessionCacheKey.nodeId) (compareOn SessionCacheKey.endpoint))
 
 /-- The fold of the oldest step over a list ends on the start or on an entry of the list.
 
@@ -145,8 +146,9 @@ theorem oldest_spec {κ α : Type} [Ord κ] [Std.TransOrd κ] [Std.LawfulEqOrd �
   exact below (key, other) (Std.TreeMap.mem_toList_iff_getElem?_eq_some.mpr h)
 
 /-- A session stored in the cache is there right after, with the time it was used. -/
-theorem getElem?_putSession_self (sessions : Std.TreeMap SessionKey (Session × Nat)) (now : Nat)
-    (key : SessionKey) (session : Session) :
+theorem getElem?_putSession_self (sessions : Std.TreeMap SessionCacheKey (Session × Nat))
+    (now : Nat)
+    (key : SessionCacheKey) (session : Session) :
     (putSession sessions now key session)[key]? = some (session, now) := by
   unfold putSession
   split
@@ -154,8 +156,8 @@ theorem getElem?_putSession_self (sessions : Std.TreeMap SessionKey (Session × 
   · split <;> exact Std.TreeMap.getElem?_insert_self
 
 /-- The session cache never holds more than `MAX_SESSIONS` sessions. -/
-theorem size_putSession_le {sessions : Std.TreeMap SessionKey (Session × Nat)} {now : Nat}
-    {key : SessionKey} {session : Session} (bounded : sessions.size ≤ MAX_SESSIONS) :
+theorem size_putSession_le {sessions : Std.TreeMap SessionCacheKey (Session × Nat)} {now : Nat}
+    {key : SessionCacheKey} {session : Session} (bounded : sessions.size ≤ MAX_SESSIONS) :
     (putSession sessions now key session).size ≤ MAX_SESSIONS := by
   unfold putSession
   split
@@ -189,11 +191,11 @@ theorem size_putSession_le {sessions : Std.TreeMap SessionKey (Session × Nat)} 
 /-- A new key in a full cache evicts the least recently used session.
 
 No session of the cache has an earlier time of use. -/
-theorem putSession_full {sessions : Std.TreeMap SessionKey (Session × Nat)} {now : Nat}
-    {key : SessionKey} {session : Session} (absent : key ∉ sessions)
+theorem putSession_full {sessions : Std.TreeMap SessionCacheKey (Session × Nat)} {now : Nat}
+    {key : SessionCacheKey} {session : Session} (absent : key ∉ sessions)
     (full : MAX_SESSIONS ≤ sessions.size) :
     ∃ old used, sessions[old]? = some used ∧
-      (∀ (other : SessionKey) (entry : Session × Nat), sessions[other]? = some entry →
+      (∀ (other : SessionCacheKey) (entry : Session × Nat), sessions[other]? = some entry →
         used.2 ≤ entry.2) ∧
       putSession sessions now key session = (sessions.erase old).insert key (session, now) := by
   have cap : MAX_SESSIONS = 1024 := rfl
@@ -204,8 +206,8 @@ theorem putSession_full {sessions : Std.TreeMap SessionKey (Session × Nat)} {no
   rw [ite_eq_right (by simp only [not_or, Nat.not_lt]; exact ⟨absent, full⟩), hold]
 
 /-- A new challenge, once stored, is the challenge of its peer at its endpoint. -/
-theorem getElem?_putChallenge_self (challenges : Std.TreeMap SessionKey SentChallenge)
-    (key : SessionKey) (challenge : SentChallenge) :
+theorem getElem?_putChallenge_self (challenges : Std.TreeMap SessionCacheKey SentChallenge)
+    (key : SessionCacheKey) (challenge : SentChallenge) :
     (putChallenge challenges key challenge)[key]? = some challenge := by
   unfold putChallenge
   split
@@ -213,8 +215,9 @@ theorem getElem?_putChallenge_self (challenges : Std.TreeMap SessionKey SentChal
   · split <;> exact Std.TreeMap.getElem?_insert_self
 
 /-- The store of challenges never holds more than `MAX_CHALLENGES` challenges. -/
-theorem size_putChallenge_le {challenges : Std.TreeMap SessionKey SentChallenge}
-    {key : SessionKey} {challenge : SentChallenge} (bounded : challenges.size ≤ MAX_CHALLENGES) :
+theorem size_putChallenge_le {challenges : Std.TreeMap SessionCacheKey SentChallenge}
+    {key : SessionCacheKey} {challenge : SentChallenge}
+    (bounded : challenges.size ≤ MAX_CHALLENGES) :
     (putChallenge challenges key challenge).size ≤ MAX_CHALLENGES := by
   have cap : MAX_CHALLENGES = 1024 := rfl
   unfold putChallenge
@@ -249,8 +252,8 @@ theorem size_putChallenge_le {challenges : Std.TreeMap SessionKey SentChallenge}
 
 So a packet with a forged node ID can take the place of another peer's challenge only by eviction.
 -/
-theorem getElem?_putChallenge_of_ne {challenges : Std.TreeMap SessionKey SentChallenge}
-    {key other : SessionKey} {challenge : SentChallenge} (differ : other ≠ key)
+theorem getElem?_putChallenge_of_ne {challenges : Std.TreeMap SessionCacheKey SentChallenge}
+    {key other : SessionCacheKey} {challenge : SentChallenge} (differ : other ≠ key)
     (room : challenges.size < MAX_CHALLENGES) :
     (putChallenge challenges key challenge)[other]? = challenges[other]? := by
   unfold putChallenge
@@ -258,7 +261,7 @@ theorem getElem?_putChallenge_of_ne {challenges : Std.TreeMap SessionKey SentCha
   simp [Std.LawfulEqCmp.compare_eq_iff_eq, Ne.symm differ]
 
 /-- A pending challenge is the one stored for its peer at its endpoint, and it has not expired. -/
-theorem challenge?_eq_some {state : NodeState} {now : Nat} {key : SessionKey}
+theorem challenge?_eq_some {state : NodeState} {now : Nat} {key : SessionCacheKey}
     {challenge : SentChallenge} :
     state.challenge? now key = some challenge ↔
       state.challenges[key]? = some challenge ∧ challenge.live now = true := by
@@ -278,7 +281,7 @@ theorem challenge?_eq_some {state : NodeState} {now : Nat} {key : SessionKey}
     simp [none_]
 
 /-- An expired challenge is not pending. -/
-theorem challenge?_expired {state : NodeState} {now : Nat} {key : SessionKey}
+theorem challenge?_expired {state : NodeState} {now : Nat} {key : SessionCacheKey}
     {challenge : SentChallenge} (stored : state.challenges[key]? = some challenge)
     (expired : challenge.sentAt + HANDSHAKE_TIMEOUT ≤ now) :
     state.challenge? now key = none := by
@@ -299,7 +302,7 @@ theorem sealInSession_next {node : Local} {rand : Randoms} {peer : NodeId}
 
 /-- Answering in a session keeps the keys of the session stored under that key, and its side. -/
 theorem answerIn_keys (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
-    (key : SessionKey) (session : Session) (plaintext : ByteArray)
+    (key : SessionCacheKey) (session : Session) (plaintext : ByteArray)
     (stored : state.session? key = some session) :
     ((answerIn node rand now state key session plaintext).1.session? key).map
         (fun s => (s.incomingKey, s.outgoingKey)) =
@@ -379,14 +382,14 @@ theorem decode_sealInSession {node : Local} {rand : Randoms} {peer : NodeId}
 /-! ## Challenges -/
 
 /-- No session of a peer at an endpoint opens a packet: there is none, or its key fails. -/
-def NoOpen (state : NodeState) (key : SessionKey) (packet : Packet) : Prop :=
+def NoOpen (state : NodeState) (key : SessionCacheKey) (packet : Packet) : Prop :=
   ∀ session, state.session? key = some session →
     (openPacket SessionError.packet SessionError.decryption session.incomingKey packet).toOption =
       none
 
 /-- While a challenge is pending and no session opens a message, it gets that WHOAREYOU again. -/
 theorem receiveMessage_pending {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
-    {key : SessionKey} {nonce : Vector UInt8 12} {packet : Packet} {challenge : SentChallenge}
+    {key : SessionCacheKey} {nonce : Vector UInt8 12} {packet : Packet} {challenge : SentChallenge}
     (noOpen : NoOpen state key packet)
     (pending : state.challenge? now key = some challenge) :
     receiveMessage node rand now state key nonce packet = (state, [challenge.packet]) := by
@@ -400,11 +403,11 @@ The node stores the challenge, sent now.
 
 The sessions that the peer holds at other endpoints play no part, since keys are per endpoint. -/
 theorem receiveMessage_new {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
-    {key : SessionKey} {nonce : Vector UInt8 12} {packet : Packet}
+    {key : SessionCacheKey} {nonce : Vector UInt8 12} {packet : Packet}
     {whoareyou challengeData : ByteArray}
     (noOpen : NoOpen state key packet)
     (noChallenge : state.challenge? now key = none)
-    (made : makeWhoareyou key.id rand.maskingIv nonce rand.idNonce (node.knownSeq key.id) =
+    (made : makeWhoareyou key.nodeId rand.maskingIv nonce rand.idNonce (node.knownSeq key.nodeId) =
       .ok (whoareyou, challengeData)) :
     receiveMessage node rand now state key nonce packet =
       ({ state with
@@ -418,14 +421,15 @@ theorem receiveMessage_new {node : Local} {rand : Randoms} {now : Nat} {state : 
 
 The second step may have other random values and another nonce, and it changes nothing. -/
 theorem receiveMessage_resend {node : Local} {rand rand' : Randoms} {now later : Nat}
-    {state state' : NodeState} {key : SessionKey} {nonce nonce' : Vector UInt8 12}
+    {state state' : NodeState} {key : SessionCacheKey} {nonce nonce' : Vector UInt8 12}
     {packet packet' : Packet} {whoareyou : ByteArray}
     (noOpen : NoOpen state key packet) (noOpen' : NoOpen state key packet')
     (noChallenge : state.challenge? now key = none)
     (soon : later < now + HANDSHAKE_TIMEOUT)
     (first : receiveMessage node rand now state key nonce packet = (state', [whoareyou])) :
     receiveMessage node rand' later state' key nonce' packet' = (state', [whoareyou]) := by
-  cases hm : makeWhoareyou key.id rand.maskingIv nonce rand.idNonce (node.knownSeq key.id) with
+  cases hm : makeWhoareyou key.nodeId rand.maskingIv nonce rand.idNonce
+    (node.knownSeq key.nodeId) with
   | error e =>
     -- A WHOAREYOU that cannot be made sends nothing, unlike the first step.
     have silent : receiveMessage node rand now state key nonce packet = (state, []) := by
@@ -464,14 +468,14 @@ theorem receiveWhoareyou_other_nonce {node : Local} {rand : Randoms} {now : Nat}
 
 So a handshake packet sent again, while no new challenge is stored, opens nothing. -/
 theorem receiveHandshake_unchallenged {node : Local} {rand : Randoms} {now : Nat}
-    {state : NodeState} {key : SessionKey} {record bytes : ByteArray}
+    {state : NodeState} {key : SessionCacheKey} {record bytes : ByteArray}
     (noChallenge : state.challenge? now key = none) :
     receiveHandshake node rand now state key record bytes = (state, []) := by
   simp [receiveHandshake, noChallenge]
 
 /-- A handshake packet that comes once the challenge of its endpoint has expired is ignored. -/
 theorem receiveHandshake_expired {node : Local} {rand : Randoms} {now : Nat}
-    {state : NodeState} {key : SessionKey} {record bytes : ByteArray}
+    {state : NodeState} {key : SessionCacheKey} {record bytes : ByteArray}
     {challenge : SentChallenge}
     (stored : state.challenges[key]? = some challenge)
     (expired : challenge.sentAt + HANDSHAKE_TIMEOUT ≤ now) :
@@ -480,17 +484,17 @@ theorem receiveHandshake_expired {node : Local} {rand : Randoms} {now : Nat}
 
 /-- Answering in a session keeps the stored challenges. -/
 theorem answerIn_challenges (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
-    (key : SessionKey) (session : Session) (plaintext : ByteArray) :
+    (key : SessionCacheKey) (session : Session) (plaintext : ByteArray) :
     (answerIn node rand now state key session plaintext).1.challenges = state.challenges := by
   simp only [answerIn]
   split <;> (try split) <;> rfl
 
 /-- A handshake that opens removes the challenge it answers from the store. -/
 theorem getElem?_challenges_receiveHandshake {node : Local} {rand : Randoms} {now : Nat}
-    {state : NodeState} {key : SessionKey} {record bytes : ByteArray}
+    {state : NodeState} {key : SessionCacheKey} {record bytes : ByteArray}
     {challenge : SentChallenge} {srcKey : Point} {received : HandshakeReceived}
     (stored : state.challenge? now key = some challenge)
-    (known : (node.publicKeyOf key.id <|> recordKey key.id record) = some srcKey)
+    (known : (node.publicKeyOf key.nodeId <|> recordKey key.nodeId record) = some srcKey)
     (opens : openHandshake node.staticKey challenge.challengeData node.nodeId srcKey bytes =
       .ok received) :
     (receiveHandshake node rand now state key record bytes).1.challenges[key]? = none := by
@@ -502,10 +506,10 @@ theorem getElem?_challenges_receiveHandshake {node : Local} {rand : Randoms} {no
 
 So the same packet, sent again as the next packet, at any time, opens no second session. -/
 theorem receiveHandshake_replay {node : Local} {rand rand' : Randoms} {now later : Nat}
-    {state : NodeState} {key : SessionKey} {record bytes record' bytes' : ByteArray}
+    {state : NodeState} {key : SessionCacheKey} {record bytes record' bytes' : ByteArray}
     {challenge : SentChallenge} {srcKey : Point} {received : HandshakeReceived}
     (stored : state.challenge? now key = some challenge)
-    (known : (node.publicKeyOf key.id <|> recordKey key.id record) = some srcKey)
+    (known : (node.publicKeyOf key.nodeId <|> recordKey key.nodeId record) = some srcKey)
     (opens : openHandshake node.staticKey challenge.challengeData node.nodeId srcKey bytes =
       .ok received) :
     let next := (receiveHandshake node rand now state key record bytes).1
@@ -517,15 +521,15 @@ theorem receiveHandshake_replay {node : Local} {rand rand' : Randoms} {now later
 /-! ## Steps -/
 
 /-- While a challenge is pending, a message packet that no session opens gets that WHOAREYOU. -/
-theorem step_resend {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+theorem receivePacket_resend {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
     {endpoint : Endpoint} {bytes : ByteArray} {packet : Packet} {srcId : NodeId}
     {challenge : SentChallenge}
     (decoded : Packet.decode node.nodeId bytes = .ok packet)
     (message : packet.header.authdata = .message srcId)
     (noOpen : NoOpen state ⟨srcId, endpoint⟩ packet)
     (pending : state.challenge? now ⟨srcId, endpoint⟩ = some challenge) :
-    step node rand now state endpoint bytes = (state, [challenge.packet]) := by
-  simp only [step, decoded, message]
+    receivePacket node rand now state endpoint bytes = (state, [challenge.packet]) := by
+  simp only [receivePacket, decoded, message]
   exact receiveMessage_pending noOpen pending
 
 /-- A message packet from an endpoint where the peer has no session gets a new WHOAREYOU.
@@ -533,7 +537,7 @@ theorem step_resend {node : Local} {rand : Randoms} {now : Nat} {state : NodeSta
 The node stores the challenge, sent now.
 
 The sessions of the peer at other endpoints play no part. -/
-theorem step_endpoint {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+theorem receivePacket_endpoint {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
     {endpoint : Endpoint} {bytes : ByteArray} {packet : Packet} {srcId : NodeId}
     {whoareyou challengeData : ByteArray}
     (decoded : Packet.decode node.nodeId bytes = .ok packet)
@@ -542,31 +546,31 @@ theorem step_endpoint {node : Local} {rand : Randoms} {now : Nat} {state : NodeS
     (noChallenge : state.challenge? now ⟨srcId, endpoint⟩ = none)
     (made : makeWhoareyou srcId rand.maskingIv packet.header.nonce rand.idNonce
       (node.knownSeq srcId) = .ok (whoareyou, challengeData)) :
-    step node rand now state endpoint bytes =
+    receivePacket node rand now state endpoint bytes =
       ({ state with
           challenges :=
             putChallenge state.challenges ⟨srcId, endpoint⟩ ⟨whoareyou, challengeData, now⟩ },
         [whoareyou]) := by
-  simp only [step, decoded, message]
+  simp only [receivePacket, decoded, message]
   refine receiveMessage_new (fun session h => ?_) noChallenge made
   simp [noSession] at h
 
 /-- A WHOAREYOU packet from an endpoint with no pending request changes nothing. -/
-theorem step_whoareyou_unsolicited {node : Local} {rand : Randoms} {now : Nat}
+theorem receivePacket_whoareyou_unsolicited {node : Local} {rand : Randoms} {now : Nat}
     {state : NodeState} {endpoint : Endpoint} {bytes : ByteArray} {packet : Packet}
     {idNonce : Vector UInt8 16} {enrSeq : UInt64}
     (decoded : Packet.decode node.nodeId bytes = .ok packet)
     (isWhoareyou : packet.header.authdata = .whoareyou idNonce enrSeq)
     (noRequest : state.requests[endpoint]? = none) :
-    step node rand now state endpoint bytes = (state, []) := by
-  simp only [step, decoded, isWhoareyou]
+    receivePacket node rand now state endpoint bytes = (state, []) := by
+  simp only [receivePacket, decoded, isWhoareyou]
   exact receiveWhoareyou_unsolicited noRequest
 
 /-! ## Bounds -/
 
 /-- Answering in a session keeps the session cache within `MAX_SESSIONS`. -/
 theorem size_answerIn_le {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
-    {key : SessionKey} {session : Session} {plaintext : ByteArray}
+    {key : SessionCacheKey} {session : Session} {plaintext : ByteArray}
     (bounded : state.sessions.size ≤ MAX_SESSIONS) :
     (answerIn node rand now state key session plaintext).1.sessions.size ≤ MAX_SESSIONS := by
   unfold answerIn
@@ -576,15 +580,15 @@ theorem size_answerIn_le {node : Local} {rand : Randoms} {now : Nat} {state : No
     · exact size_putSession_le bounded
     · exact bounded
 
-/-- A step keeps the session cache and the store of challenges within their bounds. -/
-theorem size_step_le {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+/-- A received packet keeps the session cache and the store of challenges within their bounds. -/
+theorem size_receivePacket_le {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
     {endpoint : Endpoint} {bytes : ByteArray}
     (sessions : state.sessions.size ≤ MAX_SESSIONS)
     (challenges : state.challenges.size ≤ MAX_CHALLENGES) :
-    (step node rand now state endpoint bytes).1.sessions.size ≤ MAX_SESSIONS ∧
-      (step node rand now state endpoint bytes).1.challenges.size ≤ MAX_CHALLENGES := by
+    (receivePacket node rand now state endpoint bytes).1.sessions.size ≤ MAX_SESSIONS ∧
+      (receivePacket node rand now state endpoint bytes).1.challenges.size ≤ MAX_CHALLENGES := by
   -- Each branch keeps a store, stores one session, stores one challenge, or erases one.
-  unfold step receiveMessage receiveWhoareyou receiveHandshake
+  unfold receivePacket receiveMessage receiveWhoareyou receiveHandshake
   dsimp only
   repeat' split
   all_goals first
@@ -599,7 +603,7 @@ theorem size_step_le {node : Local} {rand : Randoms} {now : Nat} {state : NodeSt
 /-- A request keeps the session cache within `MAX_SESSIONS` and leaves the challenges as they are.
 -/
 theorem size_sendRequest_le {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
-    {key : SessionKey} {unknownKey : Cryptography.Aes.Key .aes128} {plaintext : ByteArray}
+    {key : SessionCacheKey} {unknownKey : Cryptography.Aes.Key .aes128} {plaintext : ByteArray}
     (sessions : state.sessions.size ≤ MAX_SESSIONS) :
     (sendRequest node rand now state key unknownKey plaintext).1.sessions.size ≤ MAX_SESSIONS ∧
       (sendRequest node rand now state key unknownKey plaintext).1.challenges =
@@ -633,14 +637,14 @@ theorem handshake_agree {nodeA nodeB : Local} {randA randB : Randoms} {nowA nowB
       .ok (whoareyou, challengeData))
     (kept : stateB.challenge? nowB ⟨nodeA.nodeId, endpointA⟩ =
       some ⟨whoareyou, challengeData, sentAt⟩)
-    (stepA : step nodeA randA nowA stateA endpointB whoareyou = (stateA', [handshake]))
-    (stepB : step nodeB randB nowB stateB endpointA handshake = (stateB', replies))
+    (stepA : receivePacket nodeA randA nowA stateA endpointB whoareyou = (stateA', [handshake]))
+    (stepB : receivePacket nodeB randB nowB stateB endpointA handshake = (stateB', replies))
     (sessionA : stateA'.session? ⟨nodeB.nodeId, endpointB⟩ = some session) :
     (stateB'.session? ⟨nodeA.nodeId, endpointA⟩).map
         (fun s => (s.incomingKey, s.outgoingKey)) =
       some (session.outgoingKey, session.incomingKey) := by
   obtain ⟨-, readA⟩ := Proofs.Discv5.Session.readWhoareyou_makeWhoareyou made
-  simp only [step, decode_makeWhoareyou made] at stepA
+  simp only [receivePacket, decode_makeWhoareyou made] at stepA
   simp only [receiveWhoareyou, pending, readA, ite_true, toB, keyOfB] at stepA
   split at stepA
   · rename_i packet keys sealed
@@ -651,9 +655,9 @@ theorem handshake_agree {nodeA nodeB : Local} {randA randB : Randoms} {nowA nowB
     subst sessionA
     obtain ⟨signature, ephemeral, message, decodedB⟩ := decode_sealHandshake sealed
     have opened := Proofs.Discv5.Handshake.openHandshake_sealHandshake sealed
-    simp only [step, decodedB, receiveHandshake, kept, keyOfA, Option.orElse_eq_orElse,
+    simp only [receivePacket, decodedB, receiveHandshake, kept, keyOfA, Option.orElse_eq_orElse,
       Option.orElse_eq_or, Option.some_or, opened] at stepB
-    let keyA : SessionKey := ⟨nodeA.nodeId, endpointA⟩
+    let keyA : SessionCacheKey := ⟨nodeA.nodeId, endpointA⟩
     have answered := answerIn_keys nodeB randB nowB
       { stateB with
         sessions := putSession stateB.sessions nowB keyA ⟨keys, false, 0⟩

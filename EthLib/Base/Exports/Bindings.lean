@@ -596,7 +596,7 @@ def gossipOutRecord : PythonRecord := ⟨gossipTypesModule, "OutValue",
   [("forward", "list[tuple[bytes, MessageValue]]"), ("answers", "list[tuple[bytes, MessageValue]]"),
     ("control", "list[tuple[bytes, ControlValue]]"), ("delivered", "list[MessageValue]"),
     ("events", "list[tuple[bytes, ScoreEvent]]")],
-  some `EthLib.Networking.Gossip.Out⟩
+  some `EthLib.Networking.Gossip.RouterOutput⟩
 
 /-- Every Python type that the generator writes, in the order of definition. -/
 def pythonTypes : List PythonType := [.alias noiseCipherAlias, .alias noiseStateAlias,
@@ -2166,7 +2166,7 @@ def bindings : List Binding := [
   ⟨"mainnet_fork_id", `EthLib.Networking.Devp2p.Exports.mainnetForkIdExport,
     "(number: int, timestamp: int) -> tuple[bytes, int]",
     [], some "ForkIdError"⟩,
-  ⟨"fork_id_validate", `EthLib.Networking.Devp2p.Schedule.validate,
+  ⟨"fork_id_validate", `EthLib.Networking.Devp2p.Schedule.validatePeerForkId,
     "(schedule: bytes, number: int, timestamp: int, remote: bytes) -> bool",
     [`EthLib.Networking.Devp2p.ForkIdError], some "ForkIdError"⟩,
   ⟨"eth_message_decode", `EthLib.Execution.Network.Exports.decodeExport,
@@ -2263,7 +2263,7 @@ def bindings : List Binding := [
     "(stream: bytes) -> bytes",
     [`EthLib.Networking.Snappy.SnappyError, `EthLib.Networking.Snappy.FrameError],
     some "SnappyError"⟩,
-  ⟨"snappy_encode_frames_literal", `EthLib.Networking.Snappy.encodeFramesLiteral,
+  ⟨"snappy_encode_frames_literal", `EthLib.Networking.Snappy.encodeFramesUncompressed,
     "(data: bytes) -> bytes",
     [], none⟩,
   ⟨"snappy_encode_frames", `EthLib.Networking.Snappy.encodeFrames,
@@ -2307,7 +2307,7 @@ def bindings : List Binding := [
     `EthLib.Networking.Quic.Tls.Handshake.Exports.serverStepExport,
     "(config: TlsConfig, state: TlsState, message: TlsFlightMessage) -> TlsStep",
     [`EthLib.Networking.Quic.Tls.Handshake.Error], some "TlsStepError"⟩,
-  ⟨"quic_tls_key_schedule", `EthLib.Networking.Quic.Exports.scheduleExport,
+  ⟨"quic_tls_key_schedule", `EthLib.Networking.Quic.Exports.keyScheduleExport,
     "(shared_secret: bytes, hello_transcript: bytes, server_transcript: bytes) -> " ++
       "tuple[bytes, bytes, bytes, bytes, bytes, bytes, bytes]",
     [`EthLib.Cryptography.Hash.Tls13.Error], some "Tls13Error"⟩,

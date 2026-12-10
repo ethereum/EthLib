@@ -259,7 +259,7 @@ def messageOffsets (length : Capability → Nat) : List Capability → Nat → L
   | c :: cs, offset => (c, offset) :: messageOffsets length cs (offset + length c)
 
 /-- The message ID offsets of the shared capabilities, from `0x10` on. -/
-def negotiate (length : Capability → Nat) (ours theirs : List Capability) :
+def sharedMessageOffsets (length : Capability → Nat) (ours theirs : List Capability) :
     List (Capability × Nat) :=
   -- IDs `0x00` to `0x0f` are reserved for the p2p capability, so the first one is `0x10`.
   messageOffsets length (sharedCapabilities ours theirs) BASE_PROTOCOL_LENGTH

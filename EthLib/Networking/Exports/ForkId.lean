@@ -108,7 +108,7 @@ def mainnetForkIdExport (args : PyValue) : Result PyValue :=
 Each fork is its name, its kind, 0 for a block and 1 for a time, and its block or time.
 
 The kind is written as given, and the reader of a schedule rejects any other. -/
-def scheduleOf (args : ByteArray × Nat × Option Nat × List (String × Nat × Nat)) :
+def encodeSchedule (args : ByteArray × Nat × Option Nat × List (String × Nat × Nat)) :
     Result ByteArray := do
   let (hash, time, merge, forks) := args
   let item : Item := .list [.bytes hash, Codec.toItem time, .list (merge.toList.map Codec.toItem),
@@ -126,7 +126,7 @@ Each fork is its name, its kind, 0 for a block and 1 for a time, and its block o
 It and the encoder of a fork identifier write RLP from typed Python values. -/
 @[export eth_fork_id_schedule]
 def scheduleExport (args : PyValue) : Result PyValue :=
-  pyExport scheduleOf args
+  pyExport encodeSchedule args
 
 /-- The RLP fork identifier `[FORK_HASH, FORK_NEXT]`. -/
 def encodeOf (args : Vector UInt8 4 × UInt64) : Result ByteArray := do
@@ -148,6 +148,6 @@ def validateExport (schedule : ByteArray) (number timestamp : UInt64) (remote : 
   let s ← readSchedule schedule
   let .ok (id : ForkId) := Codec.decode remote |
     rejectArgument none "remote is not an RLP fork identifier"
-  toResult none ((s.validate number.toNat timestamp.toNat id).map fun _ => true)
+  toResult none ((s.validatePeerForkId number.toNat timestamp.toNat id).map fun _ => true)
 
 end EthLib.Networking.Devp2p.Exports
