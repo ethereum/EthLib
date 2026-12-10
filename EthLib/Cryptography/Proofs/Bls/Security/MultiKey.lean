@@ -47,8 +47,9 @@ def MultiState.init : MultiState n F M := ⟨[], [], 0⟩
 def MultiState.toState (i : Fin n) (st : MultiState n F M) : State F M :=
   ⟨st.table, (st.signed.filter (·.1 = i)).map Prod.snd, st.calls⟩
 
-/-- The oracle's hash of a message, read from the table of a state; zero for a message not in it.
--/
+/-- The oracle's hash of a message, read from the table of a state.
+
+A message not in the table gets the zero scalar times the generator. -/
 def MultiState.tableHash [DecidableEq M] [Zero F] [SMul F G₂] (g₂ : G₂) (st : MultiState n F M)
     (m : M) : G₂ :=
   scalarLookup m st.table • g₂
