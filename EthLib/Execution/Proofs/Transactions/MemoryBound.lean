@@ -6,9 +6,11 @@ public import EthLib.Execution.Proofs.Transactions.Depth
 /-!
 # Proofs: from Fusaka, no frame of a transaction has more than 2,941,344 bytes of memory
 
-From Fusaka, a frame of a valid transaction holds at most `2^24` gas with the price of its memory.
+The rule is the cap of `2^24` gas on a transaction of [EIP-7825][eip7825], with the price of memory.
 
-That price bounds the size of memory, and a range past the bound halts its frame out of gas.
+Derived here: each frame holds at most that gas with the price of its memory, which bounds the size.
+
+[eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 -/
 
 @[expose] public section

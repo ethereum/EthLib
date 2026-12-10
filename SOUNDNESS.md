@@ -10492,7 +10492,7 @@ A range of memory that is not empty halts its frame out of gas past 2,941,344 by
 At each step of its run, a frame holds at most the gas of its message, with the price of its memory (`step_keepsPotential` and `processMessage_framePotential`, `Proofs/Evm/Call/MemoryPaid.lean`).
 That proof needs the size of memory to be a multiple of 32, which every frame keeps from its empty start, and it holds at every fork and for every lawful meter.
 So from Fusaka no frame of such a transaction has more than 2,941,344 bytes of memory, and a range past that halts its frame (`processTransactionWith_inv_of_fusaka_memory`, `Proofs/Transactions/MemoryBound.lean`).
-The bound is one way: no theorem shows that a frame can reach 2,941,344 bytes, and the bound leaves out the linear part of the price.
+The bound is one way: no theorem shows that a frame can reach 2,941,344 bytes.
 A simulation that lifts the cap of `2^24` loses the bound in bytes, but each frame still holds at most the gas of its message with the price of its memory.
 From Berlin, the same frame bound holds with the gas of the transaction in place of `2^24` (`processTransactionWith_inv_of_gasAtDepth`), so the depth bound grows with that gas.
 Before Fusaka no rule caps the gas of a transaction, only the gas limit of its block, which EthLib accepts up to any value.

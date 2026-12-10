@@ -8,15 +8,14 @@ public import EthLib.Execution.Proofs.Evm.MemorySize
 /-!
 # Proofs: the gas of a frame and the price of its memory stay within the gas of its message
 
-The potential of a frame is the gas it holds, plus the price of its memory.
+The rules are the price `C_mem` and growth `M` of memory, Appendix H.1 of the [Yellow Paper][yp].
 
-Memory is aligned when its size is a multiple of 32.
+The gas that a message gets follows [EIP-150][eip150].
 
-From a frame with aligned memory, no step raises the potential.
+Derived here: from aligned memory, no step raises the gas held plus the price of memory.
 
-A call or a creation pays the gas of its message beyond the potential of the frame that sends it.
-
-So the frame that ends a message has at most the gas that the message starts with.
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
+[eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
 -/
 
 @[expose] public section
