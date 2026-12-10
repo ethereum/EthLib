@@ -100,9 +100,10 @@ def blobScheduleOfJson (j : Json) : Result (Option Fork × Activation × BlobSch
   let some max := max.getNat?.toOption | rejectArgument none "a blob schedule has no maximum"
   let some fraction := fraction.getNat?.toOption
     | rejectArgument none "a blob schedule has no fraction"
-  let some schedule := BlobSchedule.ofNat? target max fraction
-    | rejectArgument none ("a blob schedule needs target ≤ max, 0 < max, " ++
-        "0 < update fraction and a blob gas of max below 2^64")
+  -- A schedule out of bounds names the first bound it breaks.
+  let schedule ← match BlobSchedule.ofNat target max fraction with
+    | .ok schedule => pure schedule
+    | .error reason => rejectArgument none s!"a blob schedule breaks a bound: {reprStr reason}"
   return (fork, ← activationOf kind n, schedule)
 
 /-- The deposit contract address of a configuration: `0x` and forty hex digits. -/
@@ -203,7 +204,8 @@ def activeForkExport (args : PyValue) : Result PyValue := pyExport activeForkOf 
 /-- A refused configuration file reaches Python with its code and its printed error. -/
 instance : ExportError ExecutionConfig.ConfigError where
   code := ExecutionConfig.ConfigError.code
-  message := reprStr
+  -- One line, however long: the default width would break the error with its arguments.
+  message e := (repr e).pretty 1000
 
 /-- A base configuration given as JSON, merged with the keys of a configuration file.
 

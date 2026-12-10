@@ -239,7 +239,7 @@ private theorem readSchedule_scheduleJson (fork : Fork) (s : BlobSchedule) :
     getObjValD_mkObj (value := Lean.toJson s.max.toNat) d (by simp),
     getObjValD_mkObj (value := Lean.toJson s.baseFeeUpdateFraction) d (by simp),
     getNat?_toJson, getNat?_toJson, getNat?_toJson]
-  simp only [BlobSchedule.ofNat?_toNat]
+  simp only [BlobSchedule.ofNat_toNat]
   rfl
 
 /-- Two forks with one name are one fork. -/

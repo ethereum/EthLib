@@ -133,11 +133,12 @@ The header check needs no fork for a schedule, so none carries one. -/
 def blobSchedulesOf (entries : List (Nat × Nat × Nat × Nat)) :
     Result (List (Option Fork × Activation × BlobSchedule)) :=
   entries.mapM fun (time, target, max, fraction) =>
-    match BlobSchedule.ofNat? target max fraction with
-    | some schedule => pure (none, .time time, schedule)
-    -- No error type covers a blob schedule of the binding, so its code is 0.
-    | none => rejectArgument none <| "a blob schedule needs target ≤ max, 0 < max, " ++
-        "0 < update fraction and a blob gas of max below 2^64"
+    match BlobSchedule.ofNat target max fraction with
+    | .ok schedule => pure (none, .time time, schedule)
+    -- No error code covers a blob schedule of the binding, so its code is 0.
+    --
+    -- The message names the first bound that the schedule breaks.
+    | .error reason => rejectArgument none s!"a blob schedule breaks a bound: {reprStr reason}"
 
 /-- The arguments of a header check.
 
