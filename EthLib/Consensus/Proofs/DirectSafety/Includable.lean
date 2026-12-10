@@ -20,6 +20,8 @@ Signed direct safety finds keys that signed two conflicting attestation data.
 It does not show that a state could slash them.
 
 This module builds that slashing for a key that signed each data alone.
+
+When the validator of the key is already slashed, that slashing fails, and so does its block.
 -/
 
 @[expose] public section

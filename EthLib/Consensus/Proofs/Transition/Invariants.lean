@@ -32,6 +32,8 @@ The fourth one means the next epoch transition cannot lower the finalized epoch.
 
 The finalized epoch then never decreases.
 
+A block also fails when an attester slashing fails after the steps before it succeed.
+
 The fifth one needs the largest effective balances of the preset to be whole numbers of increments.
 
 Most steps form a frame.

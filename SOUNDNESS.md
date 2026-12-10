@@ -6853,9 +6853,13 @@ The general case is in `Consensus/Proofs/Transition/AttesterSlashingAccepted.lea
 `processAttesterSlashing_slashable_of_ok` shows that any accepted attester slashing names a validator in both attestations.
 That validator was slashable at the epoch of the state before the slashing.
 Let the two data conflict and both attestations be valid.
+Validity reads the signature checks that the caller passes, so with `SignatureChecks.acceptAll` it verifies no signature.
+The state need not be one that a run reaches.
 Then `processAttesterSlashing_eq_noneSlashed_iff` shows that the slashing fails at its last check exactly when no validator in both is slashable.
 Under the same conditions, when some validator in both is slashable, the slashing succeeds or fails with another error.
 `processBlock_ne_ok_of_processAttesterSlashing` (`Consensus/Proofs/Transition/Invariants.lean`) shows that a block fails when the steps before one of its attester slashings succeed and that slashing fails at the state they reach.
+That is `processBlock`, which reads neither the proposer's signature nor the state root.
+The theorem constrains nothing after that slashing.
 Slashing can fail on checked arithmetic (exit queue, withdrawable epoch, slashings sum, balances) or on the proposer lookup.
 `slashValidator_total_of_room` (`Consensus/Proofs/Transition/Totality/SlashValidator.lean`) shows that it succeeds on a state with room for each of those steps (`SlashRoom`), with the proposer as whistleblower; the room is sufficient, not necessary.
 `slashValidator_total_of_block` (`Consensus/Proofs/Transition/Totality/ChainBlock.lean`) derives that room inside a block and returns the success of slashing.
