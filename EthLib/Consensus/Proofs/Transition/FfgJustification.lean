@@ -122,7 +122,8 @@ theorem exists_exitEpoch_eq_of_mem_sdiff_active_next (indexable : state.Registry
       (getActiveValidatorIndices state next).toFinset) :
     ∃ validator, state.validators.data[index.toNat]? = some validator ∧
       validator.exitEpoch = next := by
-  simp only [Finset.mem_sdiff, List.mem_toFinset, mem_getActiveValidatorIndices_of_indexable indexable] at member
+  simp only [Finset.mem_sdiff, List.mem_toFinset,
+    mem_getActiveValidatorIndices_of_indexable indexable] at member
   obtain ⟨⟨validator, found, active⟩, inactive⟩ := member
   refine ⟨validator, found, ?_⟩
   simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
