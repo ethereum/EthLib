@@ -18,7 +18,7 @@ So no item has two accepted encodings, and two decoders that follow this specifi
 
 namespace EthLib.Serialization.Rlp
 
-open EthLib.Base (byteArray_eq_of_toList byteArray_getElem_eq_get!)
+open EthLib.Base (byteArray_eq_of_toList)
 
 /-- What an accepted length in the long form is made of. -/
 theorem readLongLength_ok {input : ByteArray} {pos stop : Nat} {kind kind' : PayloadKind}
@@ -52,7 +52,7 @@ theorem readLongLength_ok {input : ByteArray} {pos stop : Nat} {kind kind' : Pay
             subst hb0
             rw [extract_toList_cons input pos (pos + k) (by omega) hEnd] at hb
             simp only [List.head?_cons, Option.mem_def, Option.some.injEq] at hb
-            exact hHead (by simpa only [byteArray_getElem_eq_get!] using hb)
+            exact hHead (by simpa only [← getElem!_pos] using hb)
 
 /-- The long prefix of a length, from its first byte and its `k` length bytes. -/
 theorem lengthPrefix_long_toList (kind : PayloadKind) (length k : Nat) (lengthBytes : List UInt8)
@@ -170,21 +170,21 @@ theorem readItem_canonical {input : ByteArray} {pos stop : Nat} (hStop : stop �
   case neg =>
     -- No byte is left, so there is no item.
     simp [hPos, Except.map] at h
-  simp only [byteArray_getElem_eq_get!, hPos, dite_true] at h
+  simp only [← getElem!_pos, hPos, dite_true] at h
   have hCons := extract_toList_cons input pos stop hPos hStop
-  by_cases hLow : input.get! pos < 0x80
+  by_cases hLow : input[pos]! < 0x80
   · -- A single byte below `0x80` is its own encoding.
     simp only [hLow, ite_true, Except.map, Except.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    refine ⟨⟨#[input.get! pos]⟩, ?_, ?_⟩
-    · have hSingle : isSingleLowByte ⟨#[input.get! pos]⟩ = true := by
-        show (if h : 1 = 1 then decide (input.get! pos < 0x80) else false) = true
+    refine ⟨⟨#[input[pos]!]⟩, ?_, ?_⟩
+    · have hSingle : isSingleLowByte ⟨#[input[pos]!]⟩ = true := by
+        show (if h : 1 = 1 then decide (input[pos]! < 0x80) else false) = true
         simp [hLow]
       simp [encode, encodeBytes, hSingle]
     · rw [extract_toList_cons input pos (pos + 1) (by omega) (by omega),
         extract_toList_of_le input (pos + 1) (pos + 1) (Nat.le_refl _)]
   simp only [hLow, ite_false] at h
-  cases hRP : readPrefix input (input.get! pos) (pos + 1) stop with
+  cases hRP : readPrefix input input[pos]! (pos + 1) stop with
   | error err =>
     rw [hRP] at h
     simp [bind, Except.bind, Except.map] at h
@@ -218,8 +218,8 @@ theorem readItem_canonical {input : ByteArray} {pos stop : Nat} (hStop : stop �
       -- A byte string that the decoder reads is not one byte below `0x80`.
       --
       -- So the encoding writes it with that prefix.
-      by_cases hOne : length = 1 ∧ pos + 1 + k < input.size ∧ input.get! (pos + 1 + k) < 0x80
-      · simp [hOne, Except.map] at h
+      by_cases hOne : length = 1 ∧ pos + 1 + k < input.size ∧ input[pos + 1 + k]! < 0x80
+      · simp [hOne, Except.map, -getElem!_pos] at h
       simp only [hOne, dite_false, Except.map, Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       -- A payload that is not one low byte encodes as the bytes read.

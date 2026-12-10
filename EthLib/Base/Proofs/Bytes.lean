@@ -9,136 +9,14 @@ The bytes of a fixed-size object have its length, and reading them returns the o
 
 The module also covers the exclusive or of byte strings, and the bytes of joins and slices.
 
-It covers loops over the bytes of a string too, and reads and writes of one byte.
+It covers reads and writes of one byte too.
+
+It ends with facts about byte arrays that Lean core lacks, such as loops over their bytes.
 -/
 
 @[expose] public section
 
 namespace EthLib.Base
-
-/-- A bounded byte read agrees with the defaulting read at the same index. -/
-theorem byteArray_getElem_eq_get! (bytes : ByteArray) (index : Nat) (inside : index < bytes.size) :
-    bytes[index]'inside = bytes.get! index := by
-  change bytes.data[index] = bytes.data[index]!
-  exact (getElem!_pos bytes.data index inside).symm
-
-/-- A defaulting write inside the array is read back by the defaulting read. -/
-theorem byteArray_get!_set!_self (b : ByteArray) {j : Nat} (v : UInt8)
-    (hj : j < b.size) : (b.set! j v).get! j = v := by
-  show (b.data.setIfInBounds j v)[j]! = v
-  rw [getElem!_pos (b.data.setIfInBounds j v) j
-    (by rw [Array.size_setIfInBounds]; exact hj), Array.getElem_setIfInBounds_self]
-
-/-- A defaulting write leaves every other byte unchanged. -/
-theorem byteArray_get!_set!_ne (b : ByteArray) {i j : Nat} (v : UInt8)
-    (hne : i ≠ j) : (b.set! j v).get! i = b.get! i := by
-  show (b.data.setIfInBounds j v)[i]! = b.data[i]!
-  by_cases hi : i < b.data.size
-  · rw [getElem!_pos (b.data.setIfInBounds j v) i
-        (by rw [Array.size_setIfInBounds]; exact hi),
-      getElem!_pos b.data i hi, Array.getElem_setIfInBounds_ne hi (fun hh => hne hh.symm)]
-  · rw [getElem!_neg (b.data.setIfInBounds j v) i
-        (by rw [Array.size_setIfInBounds]; exact hi),
-      getElem!_neg b.data i hi]
-
-/-- Bytes built from an array have the size of that array. -/
-@[simp] theorem byteArray_size_mk (a : Array UInt8) : (ByteArray.mk a).size = a.size := rfl
-
-/-- A read of bytes built from an array is the read of that array. -/
-@[simp] theorem byteArray_getElem_mk (a : Array UInt8) (i : Nat)
-    (inside : i < (ByteArray.mk a).size) :
-    (ByteArray.mk a)[i] = a[i]'inside :=
-  rfl
-
-/-- Bytes built from an empty array are the empty bytes. -/
-@[simp] theorem byteArray_mk_empty : ByteArray.mk #[] = .empty := rfl
-
-/-- Joining bytes built from two arrays gives the bytes built from the joined arrays. -/
-@[simp] theorem byteArray_mk_append_mk (a b : Array UInt8) :
-    ByteArray.mk a ++ ByteArray.mk b = ByteArray.mk (a ++ b) :=
-  ByteArray.ext ByteArray.data_append
-
-/-- A slice of bytes built from an array is built from the same slice of that array. -/
-@[simp] theorem byteArray_mk_extract (a : Array UInt8) (start stop : Nat) :
-    (ByteArray.mk a).extract start stop = ByteArray.mk (a.extract start stop) :=
-  ByteArray.ext ByteArray.data_extract
-
-/-- A slice from the start that reaches the end is the whole of the bytes. -/
-theorem byteArray_extract_eq_self_of_le {b : ByteArray} {stop : Nat} (h : b.size ≤ stop) :
-    b.extract 0 stop = b :=
-  ByteArray.ext (by rw [ByteArray.data_extract]; exact Array.extract_eq_self_of_le h)
-
-/-- The slice of a join that covers its first part is that part. -/
-@[simp] theorem byteArray_extract_append_size (a b : ByteArray) : (a ++ b).extract 0 a.size = a :=
-  ByteArray.extract_append_eq_left rfl
-
-/-- The slice of a join that starts past a front and covers the next part is that part. -/
-@[simp] theorem byteArray_extract_append_append_size (a b c : ByteArray) :
-    (a ++ (b ++ c)).extract a.size (a.size + b.size) = b := by
-  -- Past the front, the slice reads the rest, where the part comes first.
-  simpa using ByteArray.extract_append_size_add (a := a) (b := b ++ c) (i := 0) (j := b.size)
-
-/-- An optional read of bytes is the same read of the array that holds them. -/
-theorem byteArray_getElem?_eq_data (b : ByteArray) (i : Nat) : b[i]? = b.data[i]? := by
-  -- Both reads test the same bound, since the bytes and their array have one size.
-  by_cases h : i < b.size
-  · rw [getElem?_pos b i h, getElem?_pos b.data i h]; rfl
-  · rw [getElem?_neg b i h, getElem?_neg b.data i h]
-
-/-- An optional read of bytes built from an array is the read of that array. -/
-@[simp] theorem byteArray_getElem?_mk (a : Array UInt8) (i : Nat) :
-    (ByteArray.mk a)[i]? = a[i]? :=
-  byteArray_getElem?_eq_data _ i
-
-/-- A read of joined bytes reads the first part below its size, and the second part past it. -/
-theorem byteArray_getElem?_append (a b : ByteArray) (i : Nat) :
-    (a ++ b)[i]? = if i < a.size then a[i]? else b[i - a.size]? := by
-  simp only [byteArray_getElem?_eq_data, ByteArray.data_append, Array.getElem?_append]
-  rfl
-
-/-- A read of a slice reads the bytes from its start, while the index stays inside the slice. -/
-theorem byteArray_getElem?_extract (b : ByteArray) (start stop i : Nat) :
-    (b.extract start stop)[i]? = if i < min stop b.size - start then b[start + i]? else none := by
-  simp only [byteArray_getElem?_eq_data, ByteArray.data_extract, Array.getElem?_extract]
-  rfl
-
-/-- Two arrays of one size are equal when their defaulting reads agree inside them. -/
-theorem byteArray_ext_get! {a b : ByteArray} (hsz : a.size = b.size)
-    (h : ∀ i, i < a.size → a.get! i = b.get! i) : a = b := by
-  apply ByteArray.ext
-  apply Array.ext hsz
-  intro i hi1 hi2
-  have := h i hi1
-  rwa [show a.get! i = a.data[i]! from rfl, show b.get! i = b.data[i]! from rfl,
-    getElem!_pos a.data i hi1, getElem!_pos b.data i hi2] at this
-
-/-- Writing the same position twice keeps only the second write. -/
-theorem byteArray_set!_set! (b : ByteArray) (j : Nat) (u v : UInt8) :
-    (b.set! j u).set! j v = b.set! j v := by
-  -- Compare the two arrays byte by byte.
-  refine byteArray_ext_get! (by rw [ByteArray.size_set!, ByteArray.size_set!,
-    ByteArray.size_set!]) (fun i hi => ?_)
-  rw [ByteArray.size_set!, ByteArray.size_set!] at hi
-  by_cases hij : i = j
-  -- At the written position both sides hold the second value.
-  · subst hij
-    rw [byteArray_get!_set!_self _ _ (by rw [ByteArray.size_set!]; exact hi),
-      byteArray_get!_set!_self _ _ hi]
-  -- Elsewhere both sides hold the original byte.
-  · rw [byteArray_get!_set!_ne _ _ hij, byteArray_get!_set!_ne _ _ hij,
-      byteArray_get!_set!_ne _ _ hij]
-
-/-- Writing a byte back to where it was read leaves the array unchanged. -/
-theorem byteArray_set!_get!_self (b : ByteArray) {j : Nat} (hj : j < b.size) :
-    b.set! j (b.get! j) = b := by
-  -- Compare the two arrays byte by byte.
-  refine byteArray_ext_get! (ByteArray.size_set! b j _) (fun i hi => ?_)
-  rw [ByteArray.size_set!] at hi
-  by_cases hij : i = j
-  -- At the written position the new byte is the old byte.
-  · subst hij; exact byteArray_get!_set!_self b _ hj
-  -- Elsewhere nothing changed.
-  · exact byteArray_get!_set!_ne b _ hij
 
 /-- A fixed-size object serializes to exactly its own length. -/
 @[simp] theorem size_packBytes {n : Nat} (v : Vector UInt8 n) :
@@ -446,12 +324,116 @@ theorem byteAtOrZero_xorByteArray (a b : ByteArray) (j : Nat) :
   · simp [hj, UInt8.xor_assoc]
   · simp [hj, byteAtOrZero_of_size_le (Nat.le_of_not_lt hj)]
 
-/-! ## A loop over the bytes -/
+/-! ## Facts about byte arrays missing from Lean core -/
+
+/-- Bytes built from an array have the size of that array. -/
+@[simp] theorem byteArray_size_mk (a : Array UInt8) : (ByteArray.mk a).size = a.size := rfl
+
+/-- A read of bytes built from an array is the read of that array. -/
+@[simp] theorem byteArray_getElem_mk (a : Array UInt8) (i : Nat)
+    (inside : i < (ByteArray.mk a).size) :
+    (ByteArray.mk a)[i] = a[i]'inside :=
+  rfl
+
+/-- Bytes built from an empty array are the empty bytes. -/
+@[simp] theorem byteArray_mk_empty : ByteArray.mk #[] = .empty := rfl
+
+/-- Joining bytes built from two arrays gives the bytes built from the joined arrays. -/
+@[simp] theorem byteArray_mk_append_mk (a b : Array UInt8) :
+    ByteArray.mk a ++ ByteArray.mk b = ByteArray.mk (a ++ b) :=
+  ByteArray.ext ByteArray.data_append
+
+/-- A slice of bytes built from an array is built from the same slice of that array. -/
+@[simp] theorem byteArray_mk_extract (a : Array UInt8) (start stop : Nat) :
+    (ByteArray.mk a).extract start stop = ByteArray.mk (a.extract start stop) :=
+  ByteArray.ext ByteArray.data_extract
+
+-- The two slices below are cases of lemmas of Lean core, in a form that `simp` can use.
+
+/-- The slice of a join that covers its first part is that part. -/
+@[simp] theorem byteArray_extract_append_size (a b : ByteArray) : (a ++ b).extract 0 a.size = a :=
+  ByteArray.extract_append_eq_left rfl
+
+/-- The slice of a join that starts past a front and covers the next part is that part. -/
+@[simp] theorem byteArray_extract_append_append_size (a b c : ByteArray) :
+    (a ++ (b ++ c)).extract a.size (a.size + b.size) = b := by
+  -- Past the front, the slice reads the rest, where the part comes first.
+  simpa using ByteArray.extract_append_size_add (a := a) (b := b ++ c) (i := 0) (j := b.size)
+
+/-- An optional read of bytes is the same read of the array that holds them. -/
+theorem byteArray_getElem?_eq_data (b : ByteArray) (i : Nat) : b[i]? = b.data[i]? := by
+  -- Both reads test the same bound, since the bytes and their array have one size.
+  by_cases h : i < b.size
+  · rw [getElem?_pos b i h, getElem?_pos b.data i h]; rfl
+  · rw [getElem?_neg b i h, getElem?_neg b.data i h]
+
+/-- An optional read of bytes built from an array is the read of that array. -/
+@[simp] theorem byteArray_getElem?_mk (a : Array UInt8) (i : Nat) :
+    (ByteArray.mk a)[i]? = a[i]? :=
+  byteArray_getElem?_eq_data _ i
+
+/-- A read of joined bytes reads the first part below its size, and the second part past it. -/
+theorem byteArray_getElem?_append (a b : ByteArray) (i : Nat) :
+    (a ++ b)[i]? = if i < a.size then a[i]? else b[i - a.size]? := by
+  simp only [byteArray_getElem?_eq_data, ByteArray.data_append, Array.getElem?_append]
+  rfl
+
+/-- The defaulting read of a byte array is its defaulting index read. -/
+private theorem get!_eq_getElem! (b : ByteArray) (i : Nat) : b.get! i = b[i]! := by
+  change b.data[i]! = b[i]!
+  by_cases h : i < b.size
+  · rw [getElem!_pos b.data i h, getElem!_pos b i h]; rfl
+  · rw [getElem!_neg b.data i h, getElem!_neg b i h]
+
+/-- A defaulting write inside the array is read back by the defaulting read. -/
+theorem byteArray_get!_set!_self (b : ByteArray) {j : Nat} (v : UInt8)
+    (hj : j < b.size) : (b.set! j v).get! j = v := by
+  rw [get!_eq_getElem!, ByteArray.getElem!_set!_self _ _ _ hj]
+
+/-- A defaulting write leaves every other byte unchanged. -/
+theorem byteArray_get!_set!_ne (b : ByteArray) {i j : Nat} (v : UInt8)
+    (hne : i ≠ j) : (b.set! j v).get! i = b.get! i := by
+  rw [get!_eq_getElem!, get!_eq_getElem!, ByteArray.getElem!_set!_ne _ _ _ _ (Ne.symm hne)]
+
+/-- Two arrays of one size are equal when their defaulting reads agree inside them. -/
+theorem byteArray_ext_get! {a b : ByteArray} (hsz : a.size = b.size)
+    (h : ∀ i, i < a.size → a.get! i = b.get! i) : a = b :=
+  ByteArray.ext_getElem hsz fun i hi1 hi2 => by
+    have same := h i hi1
+    rwa [get!_eq_getElem!, get!_eq_getElem!, getElem!_pos a i hi1, getElem!_pos b i hi2] at same
+
+/-- Writing the same position twice keeps only the second write. -/
+theorem byteArray_set!_set! (b : ByteArray) (j : Nat) (u v : UInt8) :
+    (b.set! j u).set! j v = b.set! j v := by
+  -- Compare the two arrays byte by byte.
+  refine byteArray_ext_get! (by rw [ByteArray.size_set!, ByteArray.size_set!,
+    ByteArray.size_set!]) (fun i hi => ?_)
+  rw [ByteArray.size_set!, ByteArray.size_set!] at hi
+  by_cases hij : i = j
+  -- At the written position both sides hold the second value.
+  · subst hij
+    rw [byteArray_get!_set!_self _ _ (by rw [ByteArray.size_set!]; exact hi),
+      byteArray_get!_set!_self _ _ hi]
+  -- Elsewhere both sides hold the original byte.
+  · rw [byteArray_get!_set!_ne _ _ hij, byteArray_get!_set!_ne _ _ hij,
+      byteArray_get!_set!_ne _ _ hij]
+
+/-- Writing a byte back to where it was read leaves the array unchanged. -/
+theorem byteArray_set!_get!_self (b : ByteArray) {j : Nat} (hj : j < b.size) :
+    b.set! j (b.get! j) = b := by
+  -- Compare the two arrays byte by byte.
+  refine byteArray_ext_get! (ByteArray.size_set! b j _) (fun i hi => ?_)
+  rw [ByteArray.size_set!] at hi
+  by_cases hij : i = j
+  -- At the written position the new byte is the old byte.
+  · subst hij; exact byteArray_get!_set!_self b _ hj
+  -- Elsewhere nothing changed.
+  · exact byteArray_get!_set!_ne b _ hij
 
 /-- A loop over a buffer with `i` bytes left runs as a loop over the last `i` bytes of its list.
 
 With `i + 1` bytes left, it reads byte `size - 1 - i`. -/
-theorem forIn_loop_eq_forIn_drop {β : Type} {m : Type → Type} [Monad m] [LawfulMonad m]
+private theorem forIn_loop_eq_forIn_drop {β : Type} {m : Type → Type} [Monad m] [LawfulMonad m]
     (as : ByteArray) (f : UInt8 → β → m (ForInStep β)) :
     ∀ (i : Nat) (h : i ≤ as.size) (b : β),
       ByteArray.forIn.loop as f i h b = forIn (as.data.toList.drop (as.size - i)) b f := by
@@ -530,10 +512,6 @@ theorem byteArray_extract_foldl_append {parts : List ByteArray} {width : Nat}
         ih (fun r hr => hsizes r (List.mem_cons_of_mem _ hr)) (start ++ part) i
           (Nat.lt_of_succ_lt_succ hi)
 
-end EthLib.Base
-
-namespace EthLib.Base
-
 /-- Packing the list view of a byte array recovers that array. -/
 @[simp] theorem toByteArray_data_toList (bytes : ByteArray) :
     bytes.data.toList.toByteArray = bytes := by
@@ -557,11 +535,5 @@ theorem byteArray_mk_toArray_toList (bytes : ByteArray) :
 /-- Two byte arrays with the same list of bytes are equal. -/
 theorem byteArray_eq_of_toList {a b : ByteArray} (h : a.data.toList = b.data.toList) : a = b :=
   ByteArray.ext (Array.toList_inj.mp h)
-
-/-- A vector of four entries is the vector of its four entries. -/
-theorem vector_four {α : Type} (v : Vector α 4) : v = #v[v[0], v[1], v[2], v[3]] := by
-  ext i hi
-  match i, hi with
-  | 0, _ | 1, _ | 2, _ | 3, _ => rfl
 
 end EthLib.Base
