@@ -17554,13 +17554,13 @@
    "errors":
    [{"type": "EthLib.Base.ExecutionConfig.ConfigError",
      "codes":
-     [{"constructor": "notObject", "code": 1},
-      {"constructor": "schedulesNotObject", "code": 2},
-      {"constructor": "timeNotNumber", "code": 3},
-      {"constructor": "scheduleMalformed", "code": 4},
-      {"constructor": "scheduleOutOfBounds", "code": 5},
-      {"constructor": "scheduleWithoutTime", "code": 6},
-      {"constructor": "notOrdered", "code": 7}]}],
+     [{"constructor": "configNotObject", "code": 1},
+      {"constructor": "blobScheduleNotObject", "code": 2},
+      {"constructor": "forkTimeInvalid", "code": 3},
+      {"constructor": "blobEntryMalformed", "code": 4},
+      {"constructor": "blobEntryOutOfBounds", "code": 5},
+      {"constructor": "blobEntryWithoutTime", "code": 6},
+      {"constructor": "forksNotOrdered", "code": 7}]}],
    "error_class": "ChainError",
    "docstring":
    "The blob schedule of a chain at a block, from a base configuration and a configuration file.\n\nThe arguments are the base and the file as `dict`, the block number and the timestamp."},
