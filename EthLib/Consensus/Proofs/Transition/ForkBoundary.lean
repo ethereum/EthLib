@@ -194,6 +194,108 @@ theorem stateTransitionAcross_ok {fork : Fork} {engine : ExecutionEngine preset 
     exact ⟨advanced, slotsOk, applied⟩
   · simp [same, throw, throwThe, MonadExceptOf.throw] at applied
 
+/-- When the next slot is not the first of an epoch, one slot runs as in the fork of the state. -/
+theorem advanceSlotAcross_of_not_first {fork : Fork} {state : BeaconState preset fork}
+    (inside : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat ≠ 0) :
+    advanceSlotAcross config checks ⟨fork, state⟩ =
+      (advanceSlot config checks state).map (ForkedBeaconState.mk fork) := by
+  unfold advanceSlotAcross
+  cases advanced : advanceSlot config checks state with
+  | error => rfl
+  | ok after =>
+    have notDue : upgradeDue config (⟨fork, after⟩ : ForkedBeaconState preset) = false :=
+      upgradeDue_of_not_first fun zero => inside (by
+        have := congrArg UInt64.toNat zero
+        rw [UInt64.toNat_mod, advanceSlot_slot advanced] at this
+        simpa using this)
+    simp [bind, Except.bind, Except.map, processUpgrades_of_not_due notDue]
+
+/-- A block one slot after its state, away from the first slot of an epoch, crosses no upgrade. -/
+theorem stateTransitionAcross_of_next_slot {fork : Fork} {engine : ExecutionEngine preset fork}
+    {state : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
+    {validateResult : Bool} (consensus : fork.consensus = fork)
+    (next : signed.message.slot.toNat = state.slot.toNat + 1)
+    (inside : signed.message.slot.toNat % preset.SLOTS_PER_EPOCH.toNat ≠ 0) :
+    stateTransitionAcross config checks engine ⟨fork, state⟩ signed validateResult =
+      stateTransition config checks engine state signed validateResult := by
+  have later : state.slot < signed.message.slot := UInt64.lt_iff_toNat_lt.mpr (by omega)
+  have step := advanceSlotAcross_of_not_first (config := config) (checks := checks)
+    (state := state) (by rw [← next]; exact inside)
+  have slots : processSlotsAcross config checks ⟨fork, state⟩ signed.message.slot =
+      (processSlots config checks state signed.message.slot).map (ForkedBeaconState.mk fork) := by
+    unfold processSlotsAcross processSlots
+    simp only [ensure, later, ↓reduceIte, show signed.message.slot.toNat - state.slot.toNat = 1 by
+      omega, advanceSlotsAcross, advanceSlots, step]
+    cases advanceSlot config checks state <;>
+      simp [bind, Except.bind, Except.map, pure, Except.pure]
+  unfold stateTransitionAcross stateTransition
+  rw [slots]
+  cases processSlots config checks state signed.message.slot <;>
+    simp [bind, Except.bind, Except.map, consensus]
+
+/-- The slots never move the state to an earlier fork. -/
+theorem advanceSlotsAcross_fork_le :
+    ∀ {count : Nat} {forked after : ForkedBeaconState preset},
+      advanceSlotsAcross config checks count forked = .ok after → forked.fork ≤ after.fork
+  | 0, _, _, computed => by
+    cases computed
+    exact Nat.le_refl _
+  | count + 1, forked, after, computed => by
+    simp only [advanceSlotsAcross, bind_ok_iff] at computed
+    obtain ⟨middle, step, rest⟩ := computed
+    simp only [advanceSlotAcross, bind_ok_iff] at step
+    obtain ⟨_, -, upgraded⟩ := step
+    have first := processUpgrades_fork_le upgraded
+    exact Nat.le_trans first (advanceSlotsAcross_fork_le rest)
+
+/-- Slots that end at the fork they start from run as in that fork, with no upgrade. -/
+theorem processSlotsAcross_same {fork : Fork} {state after : BeaconState preset fork}
+    {slot : Slot}
+    (computed : processSlotsAcross config checks ⟨fork, state⟩ slot = .ok ⟨fork, after⟩) :
+    processSlots config checks state slot = .ok after := by
+  have loop : ∀ (count : Nat) (state after : BeaconState preset fork),
+      advanceSlotsAcross config checks count ⟨fork, state⟩ = .ok ⟨fork, after⟩ →
+        advanceSlots config checks count state = .ok after := by
+    intro count
+    induction count with
+    | zero =>
+      intro state after computed
+      simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq,
+        ForkedBeaconState.mk.injEq, heq_eq_eq, true_and] at computed
+      subst computed
+      rfl
+    | succ count more =>
+      intro state after computed
+      simp only [advanceSlotsAcross, bind_ok_iff] at computed
+      obtain ⟨middle, step, rest⟩ := computed
+      simp only [advanceSlotAcross, bind_ok_iff] at step
+      obtain ⟨advanced, advancedOk, upgraded⟩ := step
+      -- The fork of the middle state lies between the fork of the state and itself.
+      have stays := advanceSlotsAcross_fork_le rest
+      obtain rfl := processUpgrades_eq_of_fork_le upgraded stays
+      simp only [advanceSlots, advancedOk, bind, Except.bind]
+      exact more advanced after rest
+  unfold processSlotsAcross at computed
+  unfold processSlots
+  by_cases later : state.slot < slot
+  · simp only [ensure, later, ↓reduceIte, bind, Except.bind] at computed ⊢
+    exact loop _ state after computed
+  · simp [ensure, later, bind, Except.bind] at computed
+
+/-- A block on a state of its own fork ran the transition of that fork, with no upgrade.
+
+The block is of the fork that the state has after its slots, and upgrades only move forward. -/
+theorem stateTransition_of_stateTransitionAcross {fork : Fork}
+    {engine : ExecutionEngine preset fork} {state : BeaconState preset fork}
+    {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
+    {after : BeaconState preset fork}
+    (computed :
+      stateTransitionAcross config checks engine ⟨fork, state⟩ signed validateResult = .ok after) :
+    stateTransition config checks engine state signed validateResult = .ok after := by
+  obtain ⟨advanced, slots, applied⟩ := stateTransitionAcross_ok computed
+  simp only [stateTransition, processSlotsAcross_same slots, bind, Except.bind]
+  exact applied
+
 /-- A valid block is of a consensus fork, so never of BPO1 to BPO5 nor of the execution layer alone.
 
 The check of its fork rejects every other fork, whatever the state. -/

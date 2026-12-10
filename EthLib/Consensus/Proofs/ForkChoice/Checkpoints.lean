@@ -245,16 +245,23 @@ theorem onExecutionPayloadEnvelope_ordered {checks : SignatureChecks}
   obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
   exact ordered
 
-/-- A block keeps the state of each block within the invariant. -/
+/-- A block keeps the state of each block within the invariant.
+
+The parent's state must be of the block's fork. -/
 theorem onBlock_statesHold {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
     (holds : store.StatesHold fork)
+    (parentAt : ∀ {pre : ForkedBeaconState preset},
+      store.blockStates[signed.message.parentRoot]? = some pre → pre.fork = fork)
     (added : store.onBlock config checks sources signed = .ok after) :
     after.StatesHold fork := by
-  obtain same | ⟨blockRoot, -, -, -, pre, state, found, transition, states⟩ :=
+  obtain same | ⟨blockRoot, -, -, -, ⟨parentFork, pre⟩, state, found, transition, states⟩ :=
     onBlock_same_or_insert added
   · subst same
     exact holds
+  -- The parent's state is of the fork of the block, so the slots cross no upgrade.
+  obtain rfl : fork = parentFork := (parentAt found).symm
+  replace transition := stateTransition_of_stateTransitionAcross transition
   intro root kept keptFound
   rw [states, Std.TreeMap.getElem?_insert] at keptFound
   split at keptFound
@@ -275,10 +282,14 @@ private theorem held_finalized_of_frame
         state.finalizedCheckpoint.epoch ≤ after.finalizedCheckpoint.epoch :=
   fun found => UInt64.le_trans (holds (states ▸ found)) later.epoch_le
 
-/-- A block keeps checkpoint order and any bound on the finality of its held states. -/
+/-- A block keeps checkpoint order and any bound on the finality of its held states.
+
+This holds when the parent's state is of the block's fork. -/
 theorem onBlock_ordered_finalized {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
     (ordered : store.EpochsOrdered) (holds : store.StatesHold fork)
+    (parentAt : ∀ {pre : ForkedBeaconState preset},
+      store.blockStates[signed.message.parentRoot]? = some pre → pre.fork = fork)
     (added : store.onBlock config checks sources signed = .ok after) :
     after.EpochsOrdered ∧
       ((∀ {root : Root} {state : BeaconState preset fork},
@@ -303,7 +314,10 @@ theorem onBlock_ordered_finalized {checks : SignatureChecks}
     obtain ⟨state, valid, -, -, head, -, voted, vote, recorded, record, boosted,
         boost, added⟩ := added
     obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
-    obtain ⟨pre, found, -, -, transition⟩ := validateOnBlock_ok valid
+    obtain ⟨⟨parentFork, pre⟩, found, -, -, transition⟩ := validateOnBlock_ok valid
+    -- The parent's state is of the fork of the block, so the slots cross no upgrade.
+    obtain rfl : fork = parentFork := (parentAt found).symm
+    replace transition := stateTransition_of_stateTransitionAcross transition
     have invariant := (stateTransition_invariant (holds found) transition).1
     have recordedOrdered : recorded.EpochsOrdered :=
       ordered.of_checkpoints (recordBlockTimeliness_frame record).2.2.2.2.1
@@ -342,12 +356,16 @@ theorem onBlock_ordered_finalized {checks : SignatureChecks}
       omega
     · exact UInt64.le_trans (bounded keptFound) forward.epoch_le
 
-/-- A block keeps the checkpoints ordered, when each state of the store keeps the invariant. -/
+/-- A block keeps the checkpoints ordered, when each state of the store keeps the invariant.
+
+This holds when the parent's state is of the block's fork. -/
 theorem onBlock_ordered {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
     (ordered : store.EpochsOrdered) (holds : store.StatesHold fork)
+    (parentAt : ∀ {pre : ForkedBeaconState preset},
+      store.blockStates[signed.message.parentRoot]? = some pre → pre.fork = fork)
     (added : store.onBlock config checks sources signed = .ok after) : after.EpochsOrdered :=
-  (onBlock_ordered_finalized ordered holds added).1
+  (onBlock_ordered_finalized ordered holds parentAt added).1
 
 /-- Replacing the checkpoints keeps the states of the checkpoints and the latest votes. -/
 private theorem updateCheckpoints_checkpointStates_latestMessages
@@ -1038,9 +1056,10 @@ theorem Store.ReachableAt.ordered_finalized (anchor : Invariant anchorState)
       Store.StatesHold.of_eq ih.1.2 (Store.onTick_frame ticked).2.2.2⟩,
       Store.held_finalized_of_frame ih.2
         (Store.onTick_frame ticked).2.2.2 (Store.onTick_frame ticked).2.1.2⟩
-  | block _ added ih =>
-    have result := Store.onBlock_ordered_finalized ih.1.1 ih.1.2 added
-    exact ⟨⟨result.1, Store.onBlock_statesHold ih.1.2 added⟩, result.2 ih.2⟩
+  | block reach added ih =>
+    have result := Store.onBlock_ordered_finalized ih.1.1 ih.1.2 reach.fork_of_blockState added
+    exact ⟨⟨result.1, Store.onBlock_statesHold ih.1.2 reach.fork_of_blockState added⟩,
+      result.2 ih.2⟩
   | attestation _ attested ih =>
     exact ⟨⟨Store.onAttestation_ordered ih.1.1 attested,
       Store.StatesHold.of_eq ih.1.2 (Store.onAttestation_frame attested).2.2.1⟩,

@@ -31,17 +31,19 @@ So do the sources of balances of the fast confirmation rule.
 
 Each reads the fields that every fork has.
 
-No rule crosses an upgrade yet: the state of a parent is read at the fork of its child.
+The block handler and the consensus check of the Beacon API run from the state of the parent.
+
+That state crosses the upgrades on the way, as the spec upgrades a state in its slot processing.
+
+A vote of the payload committee reads the state after the block it names, at that state's fork.
 
 The gossip checks and the attestation data still read their state at the rules fork.
+
+So does the computation of the target state of an attestation.
 
 So do the pulled-up head and the execution block hash of the fast confirmation rule.
 
 A later step makes them cross the upgrade.
-
-The spec upgrades a state in its slot processing.
-
-That is a limit of the model, which a later step removes.
 
 A node of the fork choice is a block root with a payload status.
 

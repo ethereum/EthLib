@@ -10,7 +10,11 @@ public import EthLib.Consensus.Proofs.Transition.Slot
 /-!
 # Proofs: the stores that the handlers reach
 
-A store is reachable when the handlers build it from an anchor.
+A store is reachable when the handlers build it from an anchor, each at the fork of the anchor.
+
+A store reachable from one anchor holds states of one fork only.
+
+So no result on reachable stores covers a block that crosses an upgrade.
 
 In a reachable store, each known parent sits at an earlier slot than its child.
 
@@ -157,8 +161,8 @@ theorem onBlock_same_or_insert {config : Config} {checks : SignatureChecks}
     after = store ∨ ∃ blockRoot, SszType.hashTreeRoot signed.message = .ok blockRoot ∧
       store.blocks[blockRoot]? = none ∧
       after.blocks = store.blocks.insert blockRoot ⟨fork, signed.message⟩ ∧
-      ∃ pre state, store.blockStates[signed.message.parentRoot]? = some ⟨fork, pre⟩ ∧
-        stateTransition config checks sources.engine pre signed true = .ok state ∧
+      ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
+        stateTransitionAcross config checks sources.engine pre signed true = .ok state ∧
         after.blockStates = store.blockStates.insert blockRoot ⟨fork, state⟩ := by
   cases root : SszType.hashTreeRoot signed.message with
   | error e =>
@@ -193,6 +197,8 @@ theorem onBlock_blocks_of_found {config : Config} {checks : SignatureChecks}
 /-- A store that the handlers build from an anchor block and the state after it.
 
 Every handler runs at the fork of the anchor.
+
+So such a store holds states of that one fork only, and no result on it covers a crossing.
 
 A store with a forward clock has the same cases, with a tick that never sets the time back. -/
 inductive ReachableAt (config : Config) (anchorState : BeaconState preset fork)
@@ -352,6 +358,51 @@ theorem ReachableAt.blockState_of_fork
       · exact ⟨_, (Option.some.inj found).symm⟩
       · exact ih found
 
+/-- Each state after a block of a reachable store has the anchor's fork. -/
+theorem ReachableAt.fork_of_blockState
+    (reachable : ReachableAt config anchorState anchorBlock store) {root : Root}
+    {state : ForkedBeaconState preset} (found : store.blockStates[root]? = some state) :
+    state.fork = fork := by
+  obtain ⟨_, rfl⟩ := reachable.blockState_of_fork found
+  rfl
+
+/-- In a reachable store, a block that passes the checks ran the transition of the anchor's fork.
+
+The state after its parent is of that fork, so the slots up to the block cross no upgrade. -/
+theorem ReachableAt.validateOnBlock_at
+    (reachable : ReachableAt config anchorState anchorBlock store) {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
+    {blockRoot : Root} {state : BeaconState preset fork}
+    (valid : store.validateOnBlock config checks sources signed blockRoot = .ok state) :
+    ∃ pre, store.blockStates[signed.message.parentRoot]? = some ⟨fork, pre⟩ ∧
+      store.validateParentPayload signed.message = .ok () ∧
+      validateDataAvailability config sources signed.message blockRoot = .ok () ∧
+      stateTransition config checks sources.engine pre signed true = .ok state := by
+  obtain ⟨pre, found, parent, available, transition⟩ := validateOnBlock_ok valid
+  obtain ⟨value, rfl⟩ := reachable.blockState_of_fork found
+  exact ⟨value, found, parent, available, stateTransition_of_stateTransitionAcross transition⟩
+
+/-- In a reachable store, a block leaves it as it was, or enters it with the state after it.
+
+That state is the one the transition of the anchor's fork computes from the parent's state. -/
+theorem ReachableAt.same_or_insert_of_onBlock
+    (reachable : ReachableAt config anchorState anchorBlock store) {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
+    (added : store.onBlock config checks sources signed = .ok after) :
+    after = store ∨ ∃ blockRoot, SszType.hashTreeRoot signed.message = .ok blockRoot ∧
+      store.blocks[blockRoot]? = none ∧
+      after.blocks = store.blocks.insert blockRoot ⟨fork, signed.message⟩ ∧
+      ∃ pre state, store.blockStates[signed.message.parentRoot]? = some ⟨fork, pre⟩ ∧
+        stateTransition config checks sources.engine pre signed true = .ok state ∧
+        after.blockStates = store.blockStates.insert blockRoot ⟨fork, state⟩ := by
+  rcases onBlock_same_or_insert added with same | ⟨blockRoot, hashed, fresh, blocks, rest⟩
+  · exact .inl same
+  obtain ⟨pre, state, found, transition, states⟩ := rest
+  -- Every state of the store is of the anchor's fork, so the slots cross no upgrade.
+  obtain ⟨value, rfl⟩ := reachable.blockState_of_fork found
+  exact .inr ⟨blockRoot, hashed, fresh, blocks, value, state, found,
+    stateTransition_of_stateTransitionAcross transition, states⟩
+
 /-- Each block of a reachable store is a block of the anchor's fork. -/
 theorem ReachableAt.block_of_fork
     (reachable : ReachableAt config anchorState anchorBlock store) {root : Root}
@@ -421,8 +472,8 @@ theorem ReachableAt.linked (reachable : ReachableAt config anchorState anchorBlo
   | envelope _ accepted holds =>
     obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
     exact holds.imp (·.of_maps blocks states) (blocks ▸ ·)
-  | @block before after checks sources signed _ added holds =>
-    rcases onBlock_same_or_insert added with same | ⟨blockRoot, -, new, blocks, inserted⟩
+  | @block before after checks sources signed reach added holds =>
+    rcases reach.same_or_insert_of_onBlock added with same | ⟨blockRoot, -, new, blocks, inserted⟩
     · exact same ▸ holds
     obtain ⟨pre, state, parentState, transition, states⟩ := inserted
     have contains : ∀ root, before.blocks.contains root → after.blocks.contains root := by
@@ -525,8 +576,8 @@ theorem ReachableAt.oneGenesisTime (reachable : ReachableAt config anchorState a
     exact holds.of_states (onPayloadAttestationMessage_onlyPtcVotes voted).frame.2.2
   | envelope _ accepted holds =>
     exact holds.of_states (onExecutionPayloadEnvelope_frame accepted).2.2
-  | @block before after checks sources signed _ added holds =>
-    rcases onBlock_same_or_insert added with
+  | @block before after checks sources signed reach added holds =>
+    rcases reach.same_or_insert_of_onBlock added with
       same | ⟨blockRoot, -, -, -, pre, state, parentState, transition, states⟩
     · exact same ▸ holds
     -- Each state after the block has the genesis time of the parent state.
@@ -587,8 +638,8 @@ theorem ReachableAt.statesKeepBids (reachable : ReachableAt config anchorState a
   | envelope _ accepted holds =>
     obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
     exact holds.of_maps blocks states
-  | @block before after checks sources signed _ added holds =>
-    rcases onBlock_same_or_insert added with
+  | @block before after checks sources signed reach added holds =>
+    rcases reach.same_or_insert_of_onBlock added with
       same | ⟨blockRoot, -, -, blocks, pre, state, -, transition, states⟩
     · exact same ▸ holds
     intro r kept found
@@ -674,8 +725,8 @@ private theorem ReachableAt.orphansLow
   | envelope _ accepted holds =>
     obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
     exact holds.of_maps blocks states
-  | @block before after checks sources signed _ added holds =>
-    rcases onBlock_same_or_insert added with same | ⟨blockRoot, -, new, blocks, inserted⟩
+  | @block before after checks sources signed reach added holds =>
+    rcases reach.same_or_insert_of_onBlock added with same | ⟨blockRoot, -, new, blocks, inserted⟩
     · exact same ▸ holds
     obtain ⟨pre, state, parentState, transition, states⟩ := inserted
     obtain ⟨parent, parentFound, parentLe⟩ := holds.stateAfter _ _ parentState

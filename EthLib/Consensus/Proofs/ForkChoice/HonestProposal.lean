@@ -916,7 +916,8 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
     {sources : BlockSources preset fork} (assignment : Assignment preset)
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
     (stateZero : anchorState.slot = 0) (blockZero : anchorBlock.slot = 0)
-    (before : fork < .bellatrix) (genesisRules : config.forkAtEpoch 0 < .glamsterdam)
+    (before : fork < .bellatrix) (consensus : fork.consensus = fork)
+    (genesisRules : config.forkAtEpoch 0 < .glamsterdam)
     {signed : SignedBeaconBlock preset fork} (slotOne : signed.message.slot = 1)
     (onAnchor : SszType.hashTreeRoot anchorBlock = .ok signed.message.parentRoot)
     (parent : anchorBlock.parentRoot ≠ signed.message.parentRoot) {root : Root}
@@ -1066,12 +1067,20 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
       computeStartSlotAtEpoch, Uint64.mulChecked, Uint64.saturatingSub, bind, Except.bind, pure,
       Except.pure]
   have accepted : ∃ after, ticked.onBlock config .acceptAll sources signed = .ok after := by
+    -- The block is in the first epoch, after the anchor's slot, so it crosses no upgrade.
+    have across : stateTransitionAcross config .acceptAll sources.engine ⟨fork, anchorState⟩
+        signed = .ok post := by
+      have epochsNat : 1 < preset.SLOTS_PER_EPOCH.toNat := UInt64.lt_iff_toNat_lt.mp epochs
+      rw [stateTransitionAcross_of_next_slot consensus
+        (by simp [slotOne, stateZero]) (by simp [slotOne, Nat.mod_eq_of_lt epochsNat])]
+      exact transition
     -- The block passes its checks, on the anchor state.
     have valid : ticked.validateOnBlock config .acceptAll sources signed root = .ok post := by
-      simp [Store.validateOnBlock, Store.blockState, tickedStates, Store.validateParentPayload,
+      simp [Store.validateOnBlock, Store.forkedBlockState, tickedStates, across,
+        ForkedBeaconState.get?_self, Store.validateParentPayload,
         notGloas', tickedSlot, slotOne, tickedFinalized, epochZero, computeStartSlotAtEpoch,
         Uint64.mulChecked, Store.getCheckpointBlock, anchorAncestor, validateDataAvailability,
-        notDeneb, ← parentRootDef, transition, bind, Except.bind, pure, Except.pure,
+        notDeneb, ← parentRootDef, bind, Except.bind, pure, Except.pure,
         Except.mapError]
       -- The merge check runs only at Bellatrix.
       intro same
@@ -1372,6 +1381,8 @@ theorem exists_proposes_execution {anchorState : BeaconState preset fork}
     (stateZero : anchorState.slot = 0) (blockZero : anchorBlock.slot = 0)
     -- The fork is before Bellatrix.
     (before : fork < .bellatrix)
+    -- The fork is a consensus fork, not one of the execution layer alone.
+    (consensus : fork.consensus = fork)
     -- The fork of epoch zero in the schedule is before Gloas, for the head of its first block.
     (genesisRules : config.forkAtEpoch 0 < .glamsterdam) {signed : SignedBeaconBlock preset fork}
     -- The block is at slot one.
@@ -1414,8 +1425,8 @@ theorem exists_proposes_execution {anchorState : BeaconState preset fork}
       ∀ n, Store.ReachableAt config anchorState anchorBlock
         ((e.world n).state signed.message.proposerIndex) := by
   obtain ⟨e, startTime, start, sends, names, proposal, duty, sync, reachable, -⟩ :=
-    exists_takes_execution assignment anchored stateZero blockZero before genesisRules slotOne
-      onAnchor parent rooted fresh transition noAttestations noSlashings slots epochs
+    exists_takes_execution assignment anchored stateZero blockZero before consensus genesisRules
+      slotOne onAnchor parent rooted fresh transition noAttestations noSlashings slots epochs
           dueOk positive le_rfl
       (by have := UInt64.lt_iff_toNat_lt.mp slots; simp at this; omega) fits
   exact ⟨e, startTime, start, sends, names, proposal, duty, sync, reachable⟩
@@ -1438,6 +1449,8 @@ theorem exists_synchronous_receiver_execution {anchorState : BeaconState preset 
     (stateZero : anchorState.slot = 0) (blockZero : anchorBlock.slot = 0)
     -- The fork is before Bellatrix.
     (before : fork < .bellatrix)
+    -- The fork is a consensus fork, not one of the execution layer alone.
+    (consensus : fork.consensus = fork)
     -- The fork of epoch zero in the schedule is before Gloas, for the head of its first block.
     (genesisRules : config.forkAtEpoch 0 < .glamsterdam) {signed : SignedBeaconBlock preset fork}
     -- The block is at slot one.
@@ -1494,8 +1507,8 @@ theorem exists_synchronous_receiver_execution {anchorState : BeaconState preset 
     Nat.lt_trans fast (UInt64.lt_iff_toNat_lt.mp inSlot)
   obtain ⟨e, -, start, -, -, proposal, -, sync, -, time, upToDate, accepted, unique, shared⟩ :=
     exists_takes_execution (L := store.genesisTimeMs.toNat + config.SLOT_DURATION_MS.toNat + Δ)
-      assignment anchored stateZero blockZero before genesisRules slotOne onAnchor parent
-      rooted fresh transition noAttestations noSlashings slots epochs dueOk positive
+      assignment anchored stateZero blockZero before consensus genesisRules slotOne onAnchor
+      parent rooted fresh transition noAttestations noSlashings slots epochs dueOk positive
           (by omega) (by omega)
       (by omega)
   -- The sixth event is after the delay, before the deadline, and up to date.

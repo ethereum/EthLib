@@ -423,7 +423,7 @@ private theorem Store.ReachableAt.storeBelow {store : Store preset}
       simp only [bind_ok_iff] at added
       obtain ⟨state, valid, -, -, head, _, voted, vote, recorded, record, boosted, boost, pulled⟩ :=
         added
-      obtain ⟨pre, preFound, _, _, transition⟩ := Store.validateOnBlock_ok valid
+      obtain ⟨pre, preFound, _, _, transition⟩ := reached.validateOnBlock_at valid
       obtain ⟨preBelow, preLinked⟩ := reached.states_finalBelow sound preFound
       have stateBelow := (stateTransition_keeps ((reached.ordered sound).2 preFound) preBelow
         preLinked transition).1

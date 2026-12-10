@@ -639,10 +639,11 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset}
     · simp at initial
   simp only [Forked.mk.injEq, heq_eq_eq, true_and] at message
   simp only [ForkedBeaconBlock.parentRoot_mk] at preHeld
-  simp only [parentHeld, Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and]
-      at preHeld
+  rw [parentHeld, Option.some.injEq] at preHeld
   subst preHeld
-  obtain ⟨transitionRun, -⟩ := stateTransition_steps transitioned
+  -- The parent's state is of the store fork, so the slots cross no upgrade.
+  obtain ⟨transitionRun, -⟩ :=
+    stateTransition_steps (stateTransition_of_stateTransitionAcross transitioned)
   have slotsOk' := transitionRun.advancedOk
   have blockOk := transitionRun.block.processedOk
   rw [message] at slotsOk' blockOk

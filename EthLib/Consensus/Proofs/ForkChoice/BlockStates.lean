@@ -119,7 +119,7 @@ private theorem Store.BlockStatesFromParents.onBlock {allowed : SignatureChecks 
     (ih : prior.BlockStatesFromParents config allowed anchorState anchorBlock)
     (added : prior.onBlock config checks sources signed = .ok after) :
     after.BlockStatesFromParents config allowed anchorState anchorBlock := by
-  rcases Store.onBlock_same_or_insert added with
+  rcases previous.same_or_insert_of_onBlock added with
     same | ⟨blockRoot, hashed, fresh, blocks, pre, state, preFound, transition, states⟩
   · subst same
     exact ih
@@ -339,9 +339,9 @@ theorem Store.ForwardReachable.slot_le_of_blockState_of_getCurrentSlot
     -- The clock of an honest node only moves forward.
     obtain ⟨later, laterOk, laterLe⟩ := Store.exists_getCurrentSlot_onTick_ge forward ticked slotOk
     exact ⟨later, laterOk, UInt64.le_trans le laterLe⟩
-  | block _ added ih =>
+  | block reach added ih =>
     -- A block from the future is refused, and the state of a new block is at its slot.
-    rcases Store.onBlock_same_or_insert added with
+    rcases reach.reachable.same_or_insert_of_onBlock added with
       same | ⟨blockRoot, hashed, fresh, -, pre, newState, -, transition, states⟩
     · subst same
       exact ih

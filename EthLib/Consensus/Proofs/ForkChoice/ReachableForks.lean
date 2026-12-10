@@ -242,18 +242,21 @@ private theorem onPayloadAttestationMessage_noNewVotes {fork : Fork} {a after : 
     NoNewVotes a after := by
   unfold onPayloadAttestationMessage at accepted
   simp only [bind_ok_iff] at accepted
-  obtain ⟨_, _, accepted⟩ := accepted
+  obtain ⟨⟨_, _⟩, _, accepted⟩ := accepted
+  dsimp only at accepted
   split at accepted
   · simp only [pure, Except.pure, Except.ok.injEq] at accepted
     subst accepted
     exact .refl _
-  · simp only [bind_ok_iff] at accepted
-    obtain ⟨_, _, _, _, accepted⟩ := accepted
-    split at accepted
-    · exact recordPtcVotes_noNewVotes (by simpa using accepted)
+  · split at accepted
     · simp only [bind_ok_iff] at accepted
-      obtain ⟨_, -, accepted⟩ := accepted
-      exact recordPtcVotes_noNewVotes accepted
+      obtain ⟨_, _, _, _, accepted⟩ := accepted
+      split at accepted
+      · exact recordPtcVotes_noNewVotes (by simpa using accepted)
+      · simp only [bind_ok_iff] at accepted
+        obtain ⟨_, -, accepted⟩ := accepted
+        exact recordPtcVotes_noNewVotes accepted
+    · simp [throw, throwThe, MonadExceptOf.throw] at accepted
 
 /-- A vote of the payload committee adds no key to the deadlines or to the vote maps. -/
 private theorem onPayloadAttestationMessage_keyIn {fork : Fork} {a after : Store preset}

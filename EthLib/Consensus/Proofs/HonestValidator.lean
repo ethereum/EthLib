@@ -1403,8 +1403,8 @@ theorem validatePtcMessage_getPayloadAttestationMessageSignature
     isValidIndexedPayloadAttestation_getPayloadAttestationMessageSignature signed found keyed
       (ptcSize_of_lt_pq (preset := preset) before ▸ bound)
   unfold Store.validatePtcMessage
-  simp only [current, bind, Except.bind, ne_eq, not_true_eq_false, ite_false, dite_eq_left before,
-    valid, Except.mapError, pure, Except.pure]
+  simp only [current, bind, Except.bind, ne_eq, not_true_eq_false, ite_false, before,
+    ↓reduceDIte, valid, Except.mapError, pure, Except.pure]
   rfl
 
 /-- From PQ: a signed payload attestation of the current slot passes the wire checks.

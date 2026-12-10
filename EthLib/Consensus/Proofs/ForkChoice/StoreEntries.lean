@@ -184,8 +184,8 @@ private theorem onAttesterSlashing_keeps {checks : SignatureChecks}
   subst slashed
   exact Fixes.of_fields rfl rfl rfl rfl rfl
 
-private theorem recordPtcVotes_keeps
-    {data : PayloadAttestationData} {positions : List (Fin (ptcSize preset fork).toNat)}
+private theorem recordPtcVotes_keeps {positionFork : Fork}
+    {data : PayloadAttestationData} {positions : List (Fin (ptcSize preset positionFork).toNat)}
     {after : Store preset}
     (recorded : a.recordPtcVotes data positions = .ok after) : Fixes fork a after := by
   obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := recordPtcVotes_ok recorded
@@ -200,18 +200,21 @@ private theorem onPayloadAttestationMessage_keeps {checks : SignatureChecks}
       .ok after) : Fixes fork a after := by
   unfold onPayloadAttestationMessage at accepted
   simp only [bind_ok_iff] at accepted
-  obtain ⟨_, _, accepted⟩ := accepted
+  obtain ⟨⟨_, _⟩, _, accepted⟩ := accepted
+  dsimp only at accepted
   split at accepted
   · simp only [pure, Except.pure, Except.ok.injEq] at accepted
     subst accepted
     exact .refl _
-  · simp only [bind_ok_iff] at accepted
-    obtain ⟨_, _, _, _, accepted⟩ := accepted
-    split at accepted
-    · exact recordPtcVotes_keeps (by simpa using accepted)
+  · split at accepted
     · simp only [bind_ok_iff] at accepted
-      obtain ⟨_, -, accepted⟩ := accepted
-      exact recordPtcVotes_keeps accepted
+      obtain ⟨_, _, _, _, accepted⟩ := accepted
+      split at accepted
+      · exact recordPtcVotes_keeps (by simpa using accepted)
+      · simp only [bind_ok_iff] at accepted
+        obtain ⟨_, -, accepted⟩ := accepted
+        exact recordPtcVotes_keeps accepted
+    · simp [throw, throwThe, MonadExceptOf.throw] at accepted
 
 private theorem notifyPtcMessages_keeps {checks : SignatureChecks}
     {gloas : .glamsterdam ≤ fork} {state : BeaconState preset fork}
@@ -896,9 +899,9 @@ private theorem onAttesterSlashing_sameVotes {a after : Store preset}
   subst slashed
   exact fun _ => ⟨rfl, rfl⟩
 
-private theorem recordPtcVotes_votesSized {a after : Store preset}
+private theorem recordPtcVotes_votesSized {a after : Store preset} {positionFork : Fork}
     {data : PayloadAttestationData}
-    {positions : List (Fin (ptcSize preset fork).toNat)}
+    {positions : List (Fin (ptcSize preset positionFork).toNat)}
     (recorded : a.recordPtcVotes data positions = .ok after) (sized : a.VotesSized fork) :
     after.VotesSized fork := by
   obtain ⟨timeliness, availability, _, _, timelyFound, availableFound, timelySet, availableSet,
@@ -917,18 +920,21 @@ private theorem onPayloadAttestationMessage_votesSized {a after : Store preset}
       .ok after) (sized : a.VotesSized fork) : after.VotesSized fork := by
   unfold onPayloadAttestationMessage at accepted
   simp only [bind_ok_iff] at accepted
-  obtain ⟨_, _, accepted⟩ := accepted
+  obtain ⟨⟨_, _⟩, _, accepted⟩ := accepted
+  dsimp only at accepted
   split at accepted
   · simp only [pure, Except.pure, Except.ok.injEq] at accepted
     subst accepted
     exact sized
-  · simp only [bind_ok_iff] at accepted
-    obtain ⟨_, _, _, _, accepted⟩ := accepted
-    split at accepted
-    · exact recordPtcVotes_votesSized (by simpa using accepted) sized
+  · split at accepted
     · simp only [bind_ok_iff] at accepted
-      obtain ⟨_, -, accepted⟩ := accepted
-      exact recordPtcVotes_votesSized accepted sized
+      obtain ⟨_, _, _, _, accepted⟩ := accepted
+      split at accepted
+      · exact recordPtcVotes_votesSized (by simpa using accepted) sized
+      · simp only [bind_ok_iff] at accepted
+        obtain ⟨_, -, accepted⟩ := accepted
+        exact recordPtcVotes_votesSized accepted sized
+    · simp [throw, throwThe, MonadExceptOf.throw] at accepted
 
 private theorem notifyPtcMessages_votesSized {a after : Store preset}
     {checks : SignatureChecks} {gloas : .glamsterdam ≤ fork} {state : BeaconState preset fork}
@@ -1059,7 +1065,16 @@ theorem Store.ReachableAt.onPayloadAttestationMessage_ne_ptcPositionOutOfRange
   intro failed
   have meets : ErrorsMeet (fun e => ∀ r p, e ≠ .ptcPositionOutOfRange r p)
       (store.onPayloadAttestationMessage config checks gloas message isFromBlock) := by
-    unfold Store.onPayloadAttestationMessage Store.blockState Option.elim
+    unfold Store.onPayloadAttestationMessage
+    refine .bind ?_ fun ⟨stateFork, state⟩ found => ?_
+    · unfold Store.forkedBlockState
+      split
+      · exact .pure _
+      · exact .throw (by simp)
+    -- The state of the block is of the fork of the anchor, as every state of the store.
+    obtain rfl : stateFork = fork :=
+      reachable.fork_of_blockState (Store.forkedBlockState_ok_iff.mp found)
+    unfold Option.elim
     dsimp only
     -- Each step fails with an error of another kind, or not at all.
     --

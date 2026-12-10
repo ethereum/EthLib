@@ -34,7 +34,9 @@ variable {ν κ : Type*} [DecidableEq ν] {config : Config} {checks : SignatureC
   {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
   {J : Set ν}
 
-/-- A held block is initial or has a signed transition witness in the holder's view. -/
+/-- A held block is initial or has a signed transition witness in the holder's view.
+
+The witness runs from the parent's state, across the upgrades. -/
 theorem Execution.exists_signed_of_blocks
     (e : Execution (forkChoice config checks sources signed sends) J) {u : ν}
     {n : ℕ} {root : Root} {block : ForkedBeaconBlock preset}
@@ -44,16 +46,16 @@ theorem Execution.exists_signed_of_blocks
       ∃ signedBlock : SignedBeaconBlock preset fork, ∃ pre state,
         .block signedBlock ∈ (e.world n).view u ∧ ⟨fork, signedBlock.message⟩ = block ∧
         SszType.hashTreeRoot signedBlock.message = .ok root ∧
-        ((e.world n).state u).blockStates[block.parentRoot]? = some ⟨fork, pre⟩ ∧
-        stateTransition config checks sources.engine pre signedBlock true = .ok state ∧
+        ((e.world n).state u).blockStates[block.parentRoot]? = some pre ∧
+        stateTransitionAcross config checks sources.engine pre signedBlock true = .ok state ∧
         ((e.world n).state u).blockStates[root]? = some ⟨fork, state⟩ := by
   let P (view : Set (Message preset fork)) (s : Store preset) : Prop :=
     ∀ r b, s.blocks[r]? = some b →
       ((e.start u).blocks[r]? = some b ∧ s.blockStates[r]? = (e.start u).blockStates[r]?) ∨
       ∃ sb pre post parent, .block sb ∈ view ∧ ⟨fork, sb.message⟩ = b ∧
         SszType.hashTreeRoot sb.message = .ok r ∧
-        s.blocks[b.parentRoot]? = some parent ∧ s.blockStates[b.parentRoot]? = some ⟨fork, pre⟩ ∧
-        stateTransition config checks sources.engine pre sb true = .ok post ∧
+        s.blocks[b.parentRoot]? = some parent ∧ s.blockStates[b.parentRoot]? = some pre ∧
+        stateTransitionAcross config checks sources.engine pre sb true = .ok post ∧
         s.blockStates[r]? = some ⟨fork, post⟩
   have maps {v v' : Set (Message preset fork)} {s t : Store preset}
       (h : P v s) (incl : v ⊆ v') (blocks : t.blocks = s.blocks)
@@ -229,8 +231,15 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
       rcases e.exists_signed_of_blocks rbFound with old | rnew
       · rw [startSecond, initial] at old
         cases old.1
-      obtain ⟨lsb, lp, ls, _, lmsg, _, lpFound, lt, lsFound⟩ := lnew
-      obtain ⟨rsb, rp, rs, _, rmsg, _, rpFound, rt, rsFound⟩ := rnew
+      obtain ⟨lsb, ⟨lpFork, lp⟩, ls, _, lmsg, _, lpFound, lt, lsFound⟩ := lnew
+      obtain ⟨rsb, ⟨rpFork, rp⟩, rs, _, rmsg, _, rpFound, rt, rsFound⟩ := rnew
+      -- Both parents' states are of the store fork, so neither run crosses an upgrade.
+      have first := e.reachable_of_start (startFirst ▸ Store.ReachableAt.anchor anchored) n
+      have second := e.reachable_of_start (startSecond ▸ Store.ReachableAt.anchor anchored) k
+      obtain rfl : fork = lpFork := (first.fork_of_blockState lpFound).symm
+      obtain rfl : fork = rpFork := (second.fork_of_blockState rpFound).symm
+      replace lt := stateTransition_of_stateTransitionAcross lt
+      replace rt := stateTransition_of_stateTransitionAcross rt
       have leq : ls = left := by simpa using lsFound.symm.trans leftFound
       have req : rs = right := by simpa using rsFound.symm.trans rightFound
       subst ls
@@ -493,7 +502,8 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
     subst msg
     have memN := e.monotone_view v (Nat.le_of_lt before) mem
     have memK := sync.2.2 n k ordered v honest u receiver (.block sb) memN late
-    obtain ⟨pre, preFound, _, _, _⟩ := Store.validateOnBlock_ok valid
+    have sender := e.reachable_of_start (startSender ▸ Store.ReachableAt.anchor anchored) i
+    obtain ⟨pre, preFound, _, _, _⟩ := sender.validateOnBlock_at valid
     have reached := e.reachable_of_start (startReceiver ▸ Store.ReachableAt.anchor anchored) k
     obtain ⟨parent, rfl⟩ := reached.block_of_fork pk
     obtain ⟨other, otherFound, _⟩ := reached.blockStatesFromParents pk

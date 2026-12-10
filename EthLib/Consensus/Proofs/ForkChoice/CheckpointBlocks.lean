@@ -1217,7 +1217,7 @@ private theorem resetAge_block {sources : BlockSources preset fork} {s t : Store
     simp only [bind_ok_iff] at added
     obtain ⟨state, valid, -, -, head, _, voted, vote, recorded, record, boosted, boost,
         pulled⟩ := added
-    obtain ⟨pre, preFound, _, _, transition⟩ := Store.validateOnBlock_ok valid
+    obtain ⟨pre, preFound, _, _, transition⟩ := reached.validateOnBlock_at valid
     have stateBound := finalized_transition_bound ((reached.ordered sound).2 preFound)
       (finalized_states_bound sound reached preFound) transition
     have stateSlot := (stateTransition_slot transition).2

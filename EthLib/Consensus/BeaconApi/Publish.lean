@@ -129,15 +129,17 @@ def publish (context : SubmitContext preset fork) (seen : Seen) (level : Broadca
 /-- The consensus checks of a block: the transition from the state after its parent. -/
 def blockConsensus (context : SubmitContext preset fork) (sources : BlockSources preset fork)
     (signed : SignedBeaconBlock preset fork) : Except ForkChoiceError Unit := do
-  -- The state after the parent of the block.
-  let state ← context.store.blockState fork signed.message.parentRoot
+  -- The state after the parent of the block, with its fork, which may be earlier.
+  let state ← context.store.forkedBlockState signed.message.parentRoot
   -- The source: every signature and every field of the block, except the payload transactions.
   --
   -- The transition checks the signatures, the fields and the state root of the block.
   --
   -- Its execution layer gives no verdict on the payload, whose transactions the source leaves out.
-  discard <| (stateTransition context.config context.checks (consensusEngine sources.engine)
-    state signed true).mapError .transition
+  --
+  -- The slots up to the block run with the upgrades on the way.
+  discard <| (stateTransitionAcross context.config context.checks
+    (consensusEngine sources.engine) state signed true).mapError .transition
 
 /-- Whether the store holds a rival of a block, which then fails the highest level. -/
 def blockHasRival (store : Store preset) (block : BeaconBlock preset fork) : Bool :=

@@ -4,7 +4,7 @@ public import EthLib.Consensus.Containers.PowBlock
 public import EthLib.Consensus.DataAvailability.Column
 public import EthLib.Consensus.ForkChoice.Head
 public import EthLib.Consensus.Transition.EpochJustification
-public import EthLib.Consensus.Transition.StateTransition
+public import EthLib.Consensus.Transition.ForkBoundary
 
 /-!
 # `Consensus.ForkChoice.Handlers`
@@ -585,22 +585,31 @@ From PQ blocks no longer carry the votes of the committee, as [EIP-8530][eip-853
 
 So there is no indexed vote, and the leanXMSS check verifies the signature of the validator.
 
+The state may be of an earlier fork than the vote.
+
+EthLib's choice: a vote before PQ on a state from PQ fails.
+
 [eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#removed-features
 -/
-def validatePtcMessage (checks : SignatureChecks) (state : BeaconState preset fork)
-    (message : PayloadAttestationMessage fork) (bound : 0 < (ptcSize preset fork).toNat) :
-    Except ForkChoiceError Unit := do
+def validatePtcMessage {stateFork : Fork} (checks : SignatureChecks)
+    (state : BeaconState preset stateFork) (message : PayloadAttestationMessage fork)
+    (bound : 0 < (ptcSize preset stateFork).toNat) : Except ForkChoiceError Unit := do
   -- The vote is for the current slot.
   let currentSlot ← store.getCurrentSlot config
   if message.data.slot ≠ currentSlot then
     throw (.ptcVoteNotCurrent message.data.slot currentSlot)
   let valid ← if before : fork < .pq then
-    -- Before PQ, its signature is valid as an indexed vote with the validator as its only signer.
-    let indexed : IndexedPayloadAttestation preset :=
-      ⟨⟨#[message.validatorIndex], by
-          simpa [ptcSize_of_lt_pq before] using Nat.succ_le_of_lt bound⟩, message.data,
-        message.signature before⟩
-    (isValidIndexedPayloadAttestation config checks state indexed).mapError .transition
+    -- EthLib's choice: a vote before PQ checks against a state before PQ, else it fails.
+    --
+    -- Committees before PQ all have the same size, so the bound holds for the indexed vote.
+    if stateBefore : stateFork < .pq then
+      -- Its signature is valid as an indexed vote with the validator as its only signer.
+      let indexed : IndexedPayloadAttestation preset :=
+        ⟨⟨#[message.validatorIndex], by
+            simpa [ptcSize_of_lt_pq stateBefore] using Nat.succ_le_of_lt bound⟩, message.data,
+          message.signature before⟩
+      (isValidIndexedPayloadAttestation config checks state indexed).mapError .transition
+    else throw (.blockStateOfOtherFork message.data.beaconBlockRoot stateFork)
   else do
     -- From PQ, the validator signed the vote under `DOMAIN_PTC_ATTESTER` at the epoch of its slot.
     let validator ← (getValidator state message.validatorIndex).mapError .accessor
@@ -638,28 +647,39 @@ def recordPtcVotes (data : PayloadAttestationData)
 
 /-- The store after a vote of a member of the payload committee, from Gloas.
 
-The store must hold the state after the block that the vote names.
+The store must hold the state after the block that the vote names, at a fork from Gloas.
+
+That state is read at its own fork.
+
+It is earlier than the fork of the vote when a block of a later fork carries votes for its parent.
 
 Before PQ, a vote from a block skips the checks of the wire, since the block checked it.
 
-From PQ a vote always comes from the wire, so both checks run whatever the flag says. -/
-def onPayloadAttestationMessage (checks : SignatureChecks) (gloas : .glamsterdam ≤ fork)
+From PQ a vote always comes from the wire, so both checks run whatever the flag says.
+
+The rule exists from Gloas, but the committee is read at the fork of that state. -/
+def onPayloadAttestationMessage (checks : SignatureChecks) (_gloas : .glamsterdam ≤ fork)
     (message : PayloadAttestationMessage fork) (isFromBlock : Bool) :
     Except ForkChoiceError (Store preset) := do
+  -- The state after the block that the vote names, at its own fork.
+  let root := message.data.beaconBlockRoot
+  let ⟨stateFork, state⟩ ← store.forkedBlockState root
   -- A vote for another slot than that of the block it names changes nothing.
-  let state ← store.blockState fork message.data.beaconBlockRoot
   if message.data.slot ≠ state.slot then pure store else
-  -- The validator holds at least one position in the committee of that slot.
-  let ptc ← (getPtc config state gloas message.data.slot).mapError .accessor
-  let positions := ptcPositions ptc message.validatorIndex
-  let first ← positions.head?.elim (throw (.notInPtc message.validatorIndex)) pure
-  -- A vote from the wire is for the current slot, with a valid signature.
-  --
-  -- Before PQ a vote from a block skips this, and from PQ every vote is from the wire.
-  let () ← if isFromBlock ∧ fork < .pq then pure () else
-    store.validatePtcMessage config checks state message first.pos
-  -- The vote sets both votes of the validator, at each of its positions.
-  store.recordPtcVotes message.data positions
+  -- The state keeps the committees from Gloas.
+  if stateGloas : .glamsterdam ≤ stateFork then
+    -- The validator holds at least one position in the committee of that slot.
+    let ptc ← (getPtc config state stateGloas message.data.slot).mapError .accessor
+    let positions := ptcPositions ptc message.validatorIndex
+    let first ← positions.head?.elim (throw (.notInPtc message.validatorIndex)) pure
+    -- A vote from the wire is for the current slot, with a valid signature.
+    --
+    -- Before PQ a vote from a block skips this, and from PQ every vote is from the wire.
+    let () ← if isFromBlock ∧ fork < .pq then pure () else
+      store.validatePtcMessage config checks state message first.pos
+    -- The vote sets both votes of the validator, at each of its positions.
+    store.recordPtcVotes message.data positions
+  else throw (.blockStateOfOtherFork root stateFork)
 
 /-- The store after the votes of the payload committee that a block carries, from Gloas.
 
@@ -740,13 +760,15 @@ def validateParentPayload (block : BeaconBlock preset fork) : Except ForkChoiceE
       throw (.payloadNotVerified block.parentRoot)
   else pure ()
 
-/-- Check a new signed block, and return the state after it. -/
+/-- Check a new signed block, and return the state after it.
+
+The state after the parent may be of an earlier fork: the transition upgrades it on the way. -/
 def validateOnBlock (checks : SignatureChecks) (sources : BlockSources preset fork)
     (signed : SignedBeaconBlock preset fork) (blockRoot : Root) :
     Except ForkChoiceError (BeaconState preset fork) := do
   let block := signed.message
-  -- The state after the parent is known.
-  let preState ← store.blockState fork block.parentRoot
+  -- The state after the parent is known, with its fork.
+  let preState ← store.forkedBlockState block.parentRoot
   -- From Gloas, a block that builds on the payload of its parent needs that payload kept.
   store.validateParentPayload block
   -- The block is not from the future: its slot is at most the current slot.
@@ -764,13 +786,26 @@ def validateOnBlock (checks : SignatureChecks) (sources : BlockSources preset fo
   -- At Deneb, Electra and Fulu its data is available.
   validateDataAvailability config sources block blockRoot
   -- The state transition accepts the block, with its signatures and its state root.
+  --
+  -- It runs the slots up to the block, with the upgrades on the way, as the source's slots do.
   let state ←
-    (stateTransition config checks sources.engine preState signed true).mapError .transition
+    (stateTransitionAcross config checks sources.engine preState signed true).mapError .transition
   -- At Bellatrix the block with the first payload of the chain follows a terminal block.
   if bellatrix : fork = .bellatrix then
     have range : .bellatrix ≤ fork ∧ fork < .glamsterdam := by subst bellatrix; decide
-    if isMergeTransitionBlock preState block.body range then
-      validateMergeBlock config sources.powBlock block range
+    let mergeBlock : Bool := match preState.get? fork with
+      | some parentState => isMergeTransitionBlock parentState block.body range
+      -- EthLib's choice: a parent state before Bellatrix has no payload header.
+      --
+      -- The source reads that header unguarded, so it leaves that case open.
+      --
+      -- The upgrade to Bellatrix sets the empty header, and the slots keep it.
+      --
+      -- So the block is the merge block when its payload is not empty.
+      --
+      -- A parent of a later fork has already failed the transition.
+      | none => block.body.executionPayload range != .empty preset fork
+    if mergeBlock then validateMergeBlock config sources.powBlock block range
   return state
 
 /-- From Gloas: the store with no vote yet of the payload committee on a new block.
