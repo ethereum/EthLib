@@ -4182,14 +4182,14 @@ A chain younger than the window of block requests needs that exception, since it
 `backfillBlock_ok` states the checks of one block, and `mem_backfillBlocks` that each backfilled block passed them.
 `chain_backfillFromAnchor` shows that the backfilled blocks, followed by the anchor block, form a chain in increasing order of slot.
 `isValidBlocksByRangeResponse_of_backfillFromAnchor` composes the backfill with the blocks above the anchor.
-Its node holds the blocks that `backfillFromAnchor` returns, then an anchor block, then the blocks above it.
-The anchor block must have the parent root and the slot of the latest block header of the anchor state.
+The blocks of its node are exactly the blocks that `backfillFromAnchor` returns, then an anchor block, then the blocks above it.
+The anchor block must have exactly the parent root and the slot of the latest block header of the anchor state.
 The blocks above it must form a chain in increasing order of slot that starts from the anchor block.
 In that chain each block names the one before it as its parent.
-Then every answer of `serveBlocksByRange` over those blocks passes the response check of `isValidBlocksByRangeResponse`, at any fork.
+Then each list of blocks that `serveBlocksByRange` answers from those blocks passes the response check of `isValidBlocksByRangeResponse`, at any fork.
 This holds in one direction only: a valid answer says nothing of the backfill.
-The chain above the anchor is a hypothesis; no theorem derives it from the blocks of the store or from the fork choice.
-The signature of the anchor block is not checked, neither by the backfill nor by this theorem; the node is assumed to hold it already.
+The caller must supply the chain above the anchor; no theorem derives it from the blocks of the store or from the fork choice.
+No premise concerns the signature of the anchor block, and `backfillFromAnchor` checks only the blocks below it.
 The key comes from the anchor state, which keeps every validator that ever joined, so an earlier proposer has its key there.
 
 From Fulu, the status of a node gives its earliest available slot: the slot of its earliest block.

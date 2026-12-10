@@ -387,23 +387,22 @@ theorem chain_backfillFromAnchor {config : Config} {checks : SignatureChecks}
       ResponseBlock.slotsAscending (blocks ++ [anchor]) = true :=
   chain_backfillBlocks computed named atSlot
 
-/-- **A node that holds its backfill, its anchor block and a chain above serves valid answers.**
+/-- **A node whose blocks are its backfill, an anchor block and a chain above serves valid lists.**
 
-Its blocks are those that `backfillFromAnchor` returns, the anchor block, then the blocks above.
-
-Nothing here checks the signature of the anchor block, which the backfill does not check either. -/
+Each list of blocks that it serves by range is a valid response at the fork. -/
 theorem isValidBlocksByRangeResponse_of_backfillFromAnchor {config : Config}
     {checks : SignatureChecks} {anchorState : BeaconState preset fork}
     {signedBlocks : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)}
     {backfilled above : List ResponseBlock} {anchor : ResponseBlock} {servedFork : Base.Fork}
     {history : BlockHistory} {request : BeaconBlocksByRangeRequest} {answer : List ResponseBlock}
     (computed : backfillFromAnchor config checks anchorState signedBlocks = .ok backfilled)
-    -- The anchor block has the parent root and the slot of the anchor state's latest block header.
+    -- The anchor block has exactly the parent root and the slot of the anchor state's header.
     (named : anchor.parentRoot = anchorState.latestBlockHeader.parentRoot)
     (atSlot : anchor.slot = anchorState.latestBlockHeader.slot)
     -- The blocks above the anchor block form a chain in increasing order of slot from it.
     (aboveLinked : ResponseBlock.parentsLinked (anchor :: above) = true)
     (aboveAscending : ResponseBlock.slotsAscending (anchor :: above) = true)
+    -- The node's blocks are exactly the backfill, the anchor block, then the blocks above.
     (held : history.blocks = backfilled ++ anchor :: above)
     (served : serveBlocksByRange config servedFork history request = .blocks answer) :
     isValidBlocksByRangeResponse config servedFork request answer = true := by
