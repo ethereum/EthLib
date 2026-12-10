@@ -1406,6 +1406,57 @@ theorem _root_.EthLib.Consensus.Run.exitingStake_le {x y : ForkedBeaconState pre
   change Models.stake weight exiting ≤ Models.stake weight inherited + _ + _
   omega
 
+/-- At every fork, a run from Electra bounds the stake that leaves the active set at an epoch.
+
+It is the stake, at the end of the run, of the validators active in one epoch and not the next.
+
+Each charge of the run must be at most `big`, and each exit churn it reads at most `exitCap`. -/
+theorem exitTerm_le_of_rates {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (electra : .pectra ≤ x.fork) (cap exitCap big : Nat)
+    -- Each step of the run starts with 64-bit registry positions.
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable)
+    -- So does the end of the run.
+    (endIndexable : y.state.RegistryIndexable)
+    -- The exit churn at the start of each step is at most `exitCap`.
+    (exitRates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → ∀ rate : Gwei,
+        exitChurnLimitAtFork config u.state = .ok rate → rate.toNat ≤ exitCap)
+    -- The consolidation churn where each site of the run reads it is at most `cap`.
+    (rates : ∀ site ∈ tail.consolidationSites,
+      ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
+        getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap)
+    (bounded : ∀ charge ∈ tail.departureCharges, charge.amount ≤ big)
+    -- The epoch `next` follows `epoch` and is before the far future.
+    {epoch next : Epoch} (succ : next.toNat = epoch.toNat + 1) (notFar : next ≠ FAR_FUTURE_EPOCH) :
+    Models.stake (fun i => balanceAt y.state i.toNat)
+        ((getActiveValidatorIndices y.state epoch).toFinset \
+          (getActiveValidatorIndices y.state next).toFinset) ≤
+      -- The validators that already exit at `next` at the start of the run.
+      Models.stake (fun i => balanceAt y.state i.toNat)
+        (((getActiveValidatorIndices y.state epoch).toFinset \
+          (getActiveValidatorIndices y.state next).toFinset).filter
+            fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
+              old.exitEpoch.toNat = next.toNat) +
+      -- One exit churn and one straddling call, the exit churn left at that epoch, or nothing.
+      (if (x.state.earliestExitEpoch electra).toNat < next.toNat then exitCap + big
+        else if (x.state.earliestExitEpoch electra).toNat = next.toNat then
+          (x.state.exitBalanceToConsume electra).toNat else 0) +
+      -- The same for the consolidation queue, with its churn at most `cap`.
+      (if (x.state.earliestConsolidationEpoch electra).toNat < next.toNat then cap + big
+        else if (x.state.earliestConsolidationEpoch electra).toNat = next.toNat then
+          (x.state.consolidationBalanceToConsume electra).toNat else 0) +
+      -- The rise of the effective balances charged at that epoch.
+      tail.departureRise (· = next.toNat) := by
+  -- Each validator of the term exits at `next`.
+  have stake := tail.exitingStake_le next.toNat _ fun i member => by
+    obtain ⟨v, found, exit⟩ :=
+      exists_exitEpoch_eq_of_mem_sdiff_active_next endIndexable succ member
+    exact ⟨v, found, exit ▸ notFar, by rw [exit]⟩
+  have charges := departure_charges_at_epoch_le tail electra next.toNat cap exitCap big
+    indexable exitRates rates bounded
+  omega
+
 /-- Before Gloas, a run from Electra bounds the stake that leaves the active set at an epoch.
 
 It is the stake, at the end of the run, of the validators active in one epoch and not the next.
@@ -1439,23 +1490,16 @@ theorem exitTerm_le {x y : ForkedBeaconState preset} (tail : Run config checks x
         else if (x.state.earliestConsolidationEpoch electra).toNat = next.toNat then
           (x.state.consolidationBalanceToConsume electra).toNat else 0) +
       -- The rise of the effective balances charged at that epoch.
-      tail.departureRise (· = next.toNat) := by
-  -- Each validator of the term exits at `next`.
-  have stake := tail.exitingStake_le next.toNat _ fun i member => by
-    obtain ⟨v, found, exit⟩ :=
-      exists_exitEpoch_eq_of_mem_sdiff_active_next
-        (BeaconState.RegistryWithinLimit.indexable (y.state.validators.size_le early)) succ member
-    exact ⟨v, found, exit ▸ notFar, by rw [exit]⟩
+      tail.departureRise (· = next.toNat) :=
   -- Before Gloas the exit churn is at most its cap, and every registry position fits 64 bits.
-  have charges := departure_charges_at_epoch_le tail electra next.toNat cap
-    config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat big
+  exitTerm_le_of_rates tail electra cap config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat big
     (fun {u _} _ contained =>
       let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
       BeaconState.RegistryWithinLimit.indexable (u.state.validators.size_le uEarly))
+    (BeaconState.RegistryWithinLimit.indexable (y.state.validators.size_le early))
     (fun {u _} _ contained =>
       let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-      ExitRateBelow.of_max uEarly u.state) rates bounded
-  omega
+      ExitRateBelow.of_max uEarly u.state) rates bounded succ notFar
 
 /-- Before Gloas, a run from Electra bounds the stake behind the churn term at its end.
 
