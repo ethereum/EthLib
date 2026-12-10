@@ -2439,6 +2439,10 @@ From the provisional fork, `processFrameTransaction_deletesNone` proves that a f
 `processFrameTransaction_hasNonceOrCode` (`Execution/Proofs/Transactions/FrameNoAccount.lean`) proves that an account with a nonce or code in the block keeps one, since no call creates it and so no frame marks it.
 These facts do not say that a given SELFDESTRUCT survives a later rollback: an atomic batch that fails, or a failed `ASSERT` frame, drops the marks of the frames it rolls back.
 
+`processFrameTransaction_transient_noninterference` (`Execution/Proofs/Transactions/FrameTransientStorage.lean`) compares two input states that agree after their transient storage is cleared.
+The frame transaction returns the same error or the same result after clearing the transient storage of each returned state.
+The result includes the receipts, gas settlement, logs and the state after fee payment and deletion of marked accounts.
+
 The facts of `Logic/GasMono.lean` and `Logic/LessGas.lean` are for the one-counter meter, the meter of every fork before Glamsterdam.
 `Logic.addGas k` adds `k` to the gas of a frame.
 `Logic.RunMono` says that an instruction, on each frame, fails or gives a frame `b`.
