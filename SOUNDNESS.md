@@ -4181,7 +4181,15 @@ The genesis block has no proposer, so EthLib does not check its signature; its r
 A chain younger than the window of block requests needs that exception, since its backfill reaches genesis.
 `backfillBlock_ok` states the checks of one block, and `mem_backfillBlocks` that each backfilled block passed them.
 `chain_backfillFromAnchor` shows that the backfilled blocks, followed by the anchor block, form a chain in increasing order of slot.
-So the backfilled part of the blocks of a node meets the hypotheses of `isValidBlocksByRangeResponse_of_serveBlocksByRange`; no theorem composes it with the blocks above the anchor.
+`isValidBlocksByRangeResponse_of_backfillFromAnchor` composes the backfill with the blocks above the anchor.
+Its node holds the blocks that `backfillFromAnchor` returns, then an anchor block, then the blocks above it.
+The anchor block must have the parent root and the slot of the latest block header of the anchor state.
+The blocks above it must form a chain in increasing order of slot that starts from the anchor block.
+In that chain each block names the one before it as its parent.
+Then every answer of `serveBlocksByRange` over those blocks passes the response check of `isValidBlocksByRangeResponse`, at any fork.
+This holds in one direction only: a valid answer says nothing of the backfill.
+The chain above the anchor is a hypothesis; no theorem derives it from the blocks of the store or from the fork choice.
+The signature of the anchor block is not checked, neither by the backfill nor by this theorem; the node is assumed to hold it already.
 The key comes from the anchor state, which keeps every validator that ever joined, so an earlier proposer has its key there.
 
 From Fulu, the status of a node gives its earliest available slot: the slot of its earliest block.
