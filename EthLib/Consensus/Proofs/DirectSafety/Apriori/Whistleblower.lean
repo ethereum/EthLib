@@ -496,24 +496,6 @@ private theorem slashableBase_eq (u : ForkedBeaconState preset) :
   | some v =>
     simp only [pooled, found, Option.map_some, Option.getD_some]
 
-/-- The balance at the end of a path is at most the balance at its start and its increases. -/
-theorem balance_le_pathCredits (i : Nat) :
-    ∀ (path : List (ForkedBeaconState preset)) (a b : ForkedBeaconState preset),
-      path.head? = some a → path.getLast? = some b →
-        actualBalanceAt b i ≤ actualBalanceAt a i + pathCredits i path
-  | [], _, _, first, _ => by simp at first
-  | [c], a, b, first, last => by
-    simp only [List.head?_cons, Option.some.injEq, List.getLast?_singleton] at first last
-    subst first last
-    omega
-  | c :: d :: rest, a, b, first, last => by
-    simp only [List.head?_cons, Option.some.injEq] at first
-    subst first
-    have tail := balance_le_pathCredits i (d :: rest) d b rfl
-      (by simpa [List.getLast?_cons_cons] using last)
-    simp only [pathCredits]
-    omega
-
 /-- The events of one step, read as the events of the one-step run. -/
 theorem single_balanceEvents {u v : ForkedBeaconState preset}
     (step : Step config checks u v) {events : List (BalanceEvent preset)}

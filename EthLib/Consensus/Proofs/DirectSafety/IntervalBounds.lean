@@ -2666,42 +2666,6 @@ private theorem replay_electra_deposit_epoch {g x y : ForkedBeaconState preset}
     · exact intervalLoss_step_deposit_epoch step
         (run_justified_separated (shared.append pre) genesis).1 addedOk event added deposit electra
 
-/-- A departure charge of a run splits the run at the step that assigns its exit.
-
-Before that step the validator has no exit epoch, and after it the charged one.
-
-The charge holds the effective balance before the step. -/
-theorem _root_.EthLib.Consensus.Run.departure_charge_site {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (charge : DepartureCharge)
-    (member : charge ∈ tail.departureCharges) :
-    ∃ a b, ∃ pre : Run config checks x a, ∃ step : Step config checks a b,
-      ∃ post : Run config checks b y, (pre.snoc step).append post = tail ∧
-        ∃ v w, a.state.validators.data[charge.index]? = some v ∧
-          b.state.validators.data[charge.index]? = some w ∧
-          v.exitEpoch = FAR_FUTURE_EPOCH ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
-          charge.amount = v.effectiveBalance.toNat ∧ charge.epoch = w.exitEpoch.toNat := by
-  induction tail with
-  | nil => simp [Run.departureCharges] at member
-  | @snoc a b pre step ih =>
-    rcases List.mem_append.mp member with old | added
-    · obtain ⟨first, last, initial, call, remaining, equal, witness⟩ := ih old
-      refine ⟨first, last, initial, call, remaining.snoc step, ?_, witness⟩
-      simp only [Run.append, equal]
-    · obtain ⟨⟨v, i⟩, found, charged⟩ := List.mem_filterMap.mp added
-      have found : a.state.validators.data[i]? = some v := by
-        simpa only [List.mem_zipIdx_iff_getElem?, Array.getElem?_toList] using found
-      dsimp only at charged
-      split at charged
-      · cases charged
-      · rename_i w located
-        split at charged
-        · rename_i assigned
-          cases Option.some.inj charged
-          simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at assigned
-          exact ⟨a, b, pre, step, .nil, rfl, v, w, found, located,
-            assigned.1, assigned.2, rfl, rfl⟩
-        · cases charged
-
 /-- The reference loss as a sum over the active indices of the reference state.
 
 An index whose validator is slashed at the reference or at the later state contributes nothing. -/

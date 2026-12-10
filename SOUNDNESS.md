@@ -6465,7 +6465,7 @@ The last is the rise of the effective balances that the run charges at the epoch
 A charge reads the effective balance when the exit is assigned, and that balance may still rise until the exit: by rewards below the cap, or by a pending consolidation into a validator that later exits.
 Without the rise, `Run.exitingStake_le` would be false: one charged effective balance that rises after its charge breaks it.
 `churnTerm_le` could then fail when, in addition, a queue spends all that it may spend at the epoch.
-The rise is a term of the statement, not a bound: no theorem bounds it, as this section says of the rise in the exit carry of the weak subjectivity margin.
+The rise stays a term of the statement; `Run.departureRise_le`, in the weak subjectivity section, bounds it for each charge.
 With no rise, no exits at the epoch at `x`, and both queues at `x` before the epoch, the stake is at most the two churns and two straddling calls.
 Each straddling call counts at most a bound `big` that the caller supplies on every charge; `Run.departureCharge_amount_le` gives `MAX_EFFECTIVE_BALANCE_ELECTRA` when `x` is reached from genesis and the preset orders its caps.
 `departure_charges_at_epoch_le` (same file) gives the bound of the charges, and `Run.exitingStake_le` adds the other two parts.
@@ -6986,8 +6986,21 @@ The caps on the exit and consolidation churns where each step of the run starts 
 When the queues were filled at churns at most the rates of the envelope, that last term is zero.
 If the stake fell before `x`, as in a leak, the caps exceed the rates, and the carry grows by the difference for each queued epoch.
 The rise is zero for a key whose effective balance does not grow after its exit is assigned; rewards of a compounding key and a pending consolidation into a key that later exits make it grow.
-No theorem bounds the rise.
-`source_safety_of_weakSubjectivityPeriod_of_settled` (same file) puts the loss budget and this bound in the excess of the margin.
+`Run.departureRise_le_credits` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the rise of each charge by two terms, read at the start `w` of the run and along it.
+The first is the validator's balance at `w` above its charge.
+The second is the sum of the increases of its balance from one state of the run to the next (`pathCredits`), before or after the charge.
+Those increases come from every source that credits a balance: epoch rewards, sync committee rewards, proposer and whistleblower rewards, deposits that create or top up the validator (those of a block before Electra, and from Electra the pending deposits, including the excess balance that a switch to compounding credentials or the upgrade to Electra queues back), and pending consolidations whose balance moves into it.
+The bound needs no premise, and holds at every fork.
+`Run.departureRise_le` (same file) adds, when `w` is reached from genesis and the preset orders its caps, the cap of the validator at `x` less the charge, and takes the lesser of the two for each charge.
+The cap term holds for every source, and is zero when the charge is at least the validator's cap at `x`.
+From the state after the charging step, the cap stays the same within one fork: it never falls (`Run.validatorCap_mono`), and a validator with an exit cannot switch to compounding credentials (`Run.compounding_of_exit_assigned`).
+The charging step itself can switch the validator before it assigns the exit.
+For example, a block's requests can switch a 0x01 validator and then consolidate it into another.
+The cap at the end is then `MAX_EFFECTIVE_BALANCE_ELECTRA` for a charge read under a cap of `MIN_ACTIVATION_BALANCE`.
+The cap also changes at a fork: at the upgrade to Electra, a validator whose credentials already carry the 0x02 prefix sees its cap rise from `MAX_EFFECTIVE_BALANCE` to `MAX_EFFECTIVE_BALANCE_ELECTRA`.
+No theorem bounds the increases by churn.
+In particular a consolidation into a charged validator moves at most the source's effective balance, which the source pays as its own consolidation charge, but no theorem relates the two, so the consolidations stay in the increases.
+`source_safety_of_weakSubjectivityPeriod_of_settled` (`DirectSafety/ExitCarry.lean`) puts the loss budget and this bound in the excess of the margin.
 `source_safety_of_weakSubjectivityPeriod_before_electra` (`DirectSafety/WeakSubjectivity.lean`) gives the same bound from a state `x` before Electra, with the Phase 0 period.
 `sourceDrift_le_countEnvelope` splits the envelope into three churns `c` per epoch, with `c` the churn of validators at `x` times `MAX_EFFECTIVE_BALANCE`, and an excess, `countEnvelopeExcess`.
 Exits take two count churns per epoch, and activations the third.

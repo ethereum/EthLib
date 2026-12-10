@@ -1258,6 +1258,65 @@ def _root_.EthLib.Consensus.Run.departureRise {x y : ForkedBeaconState preset}
   ((tail.departureCharges.filter fun c => keep c.epoch).map fun c =>
     effectiveAt y c.index - c.amount).sum
 
+/-- A charged effective balance rises by at most its balance above the charge and its increases.
+
+The balance is read at the start of the run, and the increases along the whole run. -/
+private theorem departureRise_charge_le {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (charge : DepartureCharge)
+    (member : charge ∈ tail.departureCharges) :
+    effectiveAt y charge.index - charge.amount ≤
+      (actualBalanceAt x charge.index - charge.amount) +
+        pathCredits charge.index tail.balancePath := by
+  -- The step that assigns the exit splits the run, and reads the charge before it.
+  obtain ⟨a, b, pre, step, post, split, v, -, atA, -, -, -, amount, -⟩ :=
+    tail.departure_charge_site charge member
+  have whole : pre.append ((Run.nil.snoc step).append post) = tail := by
+    rw [Run.append_assoc]
+    exact split
+  -- From the step on, the effective balance rises by its excess balance and the increases.
+  have gain := effective_gain_from_balance ((Run.nil.snoc step).append post) charge.index
+    (Array.getElem?_eq_some_iff.mp atA).1
+  have charged : effectiveAt a charge.index = charge.amount := by
+    simp only [effectiveAt, atA, Option.map_some, Option.getD_some, amount]
+  -- Up to the step, the balance rises by at most the increases.
+  have grown := balance_le_pathCredits charge.index pre.balancePath x a
+    (Run.balancePath_ends pre).1 (Run.balancePath_ends pre).2
+  have credits := Run.pathCredits_append pre ((Run.nil.snoc step).append post) charge.index
+  rw [whole] at credits
+  omega
+
+/-- The charged effective balances rise by at most their excess balances and increases.
+
+Each balance is read at the start of the run, and the increases along the whole run. -/
+theorem _root_.EthLib.Consensus.Run.departureRise_le_credits {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (keep : Nat → Prop) [DecidablePred keep] :
+    tail.departureRise keep ≤ ((tail.departureCharges.filter fun c => keep c.epoch).map fun c =>
+      (actualBalanceAt x c.index - c.amount) + pathCredits c.index tail.balancePath).sum :=
+  List.sum_le_sum fun c member =>
+    departureRise_charge_le tail c (List.mem_filter.mp member).1
+
+/-- After a state reached from genesis, the charged effective balances also stay within their caps.
+
+Each charge rises by at most its cap at the end less the charge, and its excess and increases. -/
+theorem _root_.EthLib.Consensus.Run.departureRise_le {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (caps : CapOrder preset) (tail : Run config checks x y) (keep : Nat → Prop)
+    [DecidablePred keep] :
+    tail.departureRise keep ≤ ((tail.departureCharges.filter fun c => keep c.epoch).map fun c =>
+      min ((((y.state.validators.data[c.index]?).map fun v =>
+          (withdrawalMaxEffectiveBalance preset y.fork v).toNat).getD 0) - c.amount)
+        ((actualBalanceAt x c.index - c.amount) + pathCredits c.index tail.balancePath)).sum := by
+  refine List.sum_le_sum fun c member => le_min ?_
+    (departureRise_charge_le tail c (List.mem_filter.mp member).1)
+  -- Every effective balance of a state reached from genesis is at most its cap.
+  cases found : y.state.validators.data[c.index]? with
+  | none => simp [effectiveAt, found]
+  | some v =>
+    have capped := UInt64.le_iff_toNat_le.mp ((shared.append tail).effectiveBalance_capped
+      genesis caps v (Array.mem_of_getElem? found))
+    simp only [effectiveAt, found, Option.map_some, Option.getD_some]
+    omega
+
 /-- Before Gloas, take validators that exit at one epoch at the end of a run.
 
 Their stake at the end is at most that of those already exiting there at the start.

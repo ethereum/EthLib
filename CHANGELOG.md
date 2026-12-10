@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Run.departureRise_le` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the rise of the effective balances that a run charges (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  When the start of the run is reached from genesis and the preset orders its caps, each charge rises by at most the lesser of two terms.
+  The first is its cap at the end less the charge; the second is its balance at the start above the charge plus the increases of its balance along the run.
+  `Run.departureRise_le_credits` (new, same file) gives the second term alone, with no premise.
+  The rise is the open term of `churnTerm_le` and of `exitCarryBound`; the new theorems bound it from outside.
+  `pathCredits_append` and `Run.pathCredits_append` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`) split the increases of a path and of a run.
+  `Run.departure_charge_site` moves from `DirectSafety/IntervalBounds.lean` to `Transition/DepartureQueue/Charges.lean`.
+  `balance_le_pathCredits` moves from `DirectSafety.Apriori.Internal` to `EthLib.Consensus`, in `Transition/EffectiveKept.lean`.
+
 - In Lean, `churnTerm_le` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the stake behind the churn term of a justification step before Gloas, at the end of a run (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The term is the stake of the validators active in the previous epoch and not in the current one, which all exit at the current epoch when the registry stays within the limit of the preset.
   A run from a state `x` from Electra bounds it by the validators already exiting there at `x`, a term per queue (one churn and one straddling call when the queue at `x` is before that epoch, the churn left there when it is at it, nothing after), and the rise of the charged effective balances (`Run.departureRise`, new).
@@ -1595,7 +1604,7 @@ Not yet released.
   It takes a step with a positive withdrawal delay.
   The pin's drift bound reads it for the source of a pending consolidation.
 
-- `Run.departure_charge_site` splits a run at the step that assigns the exit of a departure charge, with the validator before and after that step.
+- `Run.departure_charge_site` (`Consensus/Proofs/Transition/DepartureQueue/Charges.lean`) splits a run at the step that assigns the exit of a departure charge, with the validator before and after that step.
   The pin's drift bound reads it for the activation of a key whose exit a counting state charges.
 
 - `Run.exit_activation_gap` shows that an assigned exit in a run from genesis comes at least the seed lookahead and one epoch after the activation.
@@ -2029,7 +2038,7 @@ Not yet released.
 - `DirectSafety.Apriori.Internal.single_balanceEvents` reads the events of one step as the events of the one-step run.
   The pin's step bounds read it.
 
-- `DirectSafety.Apriori.Internal.balance_le_pathCredits` says that the balance at the end of a path of states is at most the balance at its start and the increases between its states.
+- `balance_le_pathCredits` (`Consensus/Proofs/Transition/EffectiveKept.lean`) says that the balance at the end of a path of states is at most the balance at its start and the increases between its states.
   The pin's step bounds read it.
 
 - `DirectSafety.Apriori.Internal.recordFold_plain` says that a recorded fold ends at the state of the fold of its actions.
