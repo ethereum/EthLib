@@ -12,9 +12,8 @@ Not yet released.
 - In Lean, `Run.consolidationCredits_le_charges` (new, `Consensus/Proofs/DirectSafety/ConsolidationCharges.lean`) bounds the consolidation credits of a run by the departure charges of their sources (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Each charge adds the source's balance at the start above it and the source's increases along the run; each entry pending at the start adds the larger of its source's effective balance and balance there, and the source's increases.
   It takes a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` and `PendingSources` at the start of the run.
-  `ConsolidationQueueRise.Appends` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) now also states that each new source was active and had no exit at the start of the block, and that the new sources are distinct.
   `upgradeNext_pending` (same file) is now public, and its case for the Electra upgrade also receives that the state before it is before Electra.
-  `pendingQueue` moves from `DirectSafety.Apriori.Internal` to `EthLib.Consensus.DirectSafety`, in `DirectSafety/ConsolidationPool.lean`, with `consolidationCredits_append` and `consolidationCredits_eq_zero` (new).
+  `consolidationCredits_append` and `consolidationCredits_eq_zero` (new, `DirectSafety/ConsolidationPool.lean`) split and clear the consolidation credits of a list of events.
   `departureRise_charge_le` (`Transition/DepartureQueue/Window.lean`) and `effectiveKept_pendingDeposits` (`Transition/EffectiveKept.lean`) are now public, and `Step.mem_departureCharges` (new, `Transition/DepartureQueue/Charges.lean`) gives the charge of each exit that a step assigns.
 
 - In Lean, `envelopePayloadForSlot_of_prepareExecutionPayloadGloas` (new, `Engine/Proofs/PreparePayload.lean`) derives `EnvelopePayloadForSlot` for a payload that carries the time, the slot number and the withdrawals of the attributes of `prepareExecutionPayloadGloas` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
@@ -2708,6 +2707,11 @@ Not yet released.
   No statement that stays changes.
 
 ### Changes that break callers
+
+- `ConsolidationQueueRise.Appends` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) states more: each new source was active at the current epoch and had no exit at the start of the block, and the new sources are distinct (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  A caller that builds an `Appends` must prove these facts, and a caller that destructures it gets two more components and a fourth fact for each new entry.
+  `Run.consolidationCredits_le_charges` reads them.
+- `DirectSafety.Apriori.Internal.pendingQueue` becomes `DirectSafety.pendingQueue`, in `DirectSafety/ConsolidationPool.lean`, with the same definition; a caller outside the `DirectSafety` namespace must use the new name.
 
 - In Lean, `ExecutionConfig.scheduleOf` (`Base/ExecutionConfig.lean`) is renamed `ExecutionConfig.blobScheduleOf`, the blob schedule that a configuration keeps for a fork.
 

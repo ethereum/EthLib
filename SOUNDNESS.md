@@ -7130,8 +7130,8 @@ So each charge counts with the bound of its rise from `Run.departureRise_le_cred
 An entry enters the queue only through `queueConsolidation`, in a request of `processConsolidationRequest`.
 The same request assigns the exit of the source, so its step charges the source at its effective balance before the step.
 A request that the checks of `processConsolidationRequest` reject queues no entry and assigns no exit.
-The proof reads two of those checks: the source is active, and its exit is unset.
-It uses none of the others: that the two keys differ, the queue limit and the churn limit.
+The proof reads three of those checks: the source key names a validator, the source is active, and its exit is unset.
+It uses none of the others: that the two keys differ and the target key names a validator, the queue limit and the churn limit.
 Nor does it use the credentials and address of the source, the compounding credentials, activity and exit of the target, the shard committee period or the pending withdrawals of the source.
 It takes two premises.
 The first is a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`, which `decide` proves for `Config.mainnet` and `Config.minimal`.
