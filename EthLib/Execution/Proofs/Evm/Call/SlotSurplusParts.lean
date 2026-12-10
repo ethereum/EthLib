@@ -64,10 +64,17 @@ theorem surplusKept_of_staticStep {a b : Evm fork StateGasMeter} (h : StaticStep
 /-- Each part of an instruction that charges only execution gas keeps the surplus. -/
 theorem surplusKept_chargeRules : ChargeRules (fork := fork) SurplusKept where
   trans := SurplusKept.trans
-  static := surplusKept_of_staticStep
+  static h gas error _ := surplusKept_of_staticStep h gas error
   charge h := by
     -- A charge of execution gas keeps the net state gas and the state.
     obtain ⟨-, rfl⟩ := StateGasMeter.charge_eq_ok_iff.mp h
+    exact ⟨rfl, le_rfl⟩
+  chargeMemory h := by
+    -- The charge of execution gas keeps the surplus, and the growth of memory leaves it alone.
+    obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    obtain ⟨_, hm, rfl⟩ := chargeGas_eq_ok_iff_charge.mp hc
+    obtain ⟨-, rfl⟩ := StateGasMeter.charge_eq_ok_iff.mp hm
     exact ⟨rfl, le_rfl⟩
   tstore _ _ _ _ := ⟨rfl, le_rfl⟩
   log _ _ := ⟨rfl, le_rfl⟩

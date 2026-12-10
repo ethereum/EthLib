@@ -34,13 +34,18 @@ It must hold of each part of such an instruction. -/
 structure ChargeRules (R : Evm fork Meter → Evm fork Meter → Prop) : Prop where
   /-- The relation is transitive. -/
   trans : ∀ {a b c}, R a b → R b c → R a c
-  /-- A step that only adds reads and accesses, and keeps the meter and the error, keeps it.
+  /-- A step that only adds reads and accesses, and keeps the meter, the error and a size of
+  memory that is a multiple of 32, keeps it.
 
-  Pops, pushes, moves of the program counter, the growth of memory and a halt are such steps. -/
-  static : ∀ {a b}, StaticStep a b → b.gas = a.gas → b.error = a.error → R a b
+  Pops, pushes, moves of the program counter, writes inside memory and a halt are such steps. -/
+  static : ∀ {a b}, StaticStep a b → b.gas = a.gas → b.error = a.error →
+    (a.memory.size % 32 = 0 → b.memory.size = a.memory.size) → R a b
   /-- A charge of execution gas keeps the relation. -/
   charge : ∀ {a : Evm fork Meter} {gas : Meter} {amount : Nat},
     GasMeter.charge a.gas amount = .ok gas → R a { a with gas }
+  /-- A charge of a price and of the growth of memory, with that growth, keeps the relation. -/
+  chargeMemory : ∀ {a b : Evm fork Meter} {cost : Nat} {ranges : List (U256 × U256)},
+    chargeGasAndMemory a cost ranges = .ok b → R a b
   /-- A write of transient storage keeps the relation. -/
   tstore : ∀ (evm : Evm fork Meter) (address : Address) (key : Bytes32) (value : U256),
     R evm { evm with state := evm.state.setTransientStorage address key value }
@@ -59,15 +64,18 @@ variable {R : Evm fork Meter → Evm fork Meter → Prop}
 
 /-- Every frame is related to itself. -/
 theorem refl (rules : ChargeRules R) (evm : Evm fork Meter) : R evm evm :=
-  rules.static (.refl evm) rfl rfl
+  rules.static (.refl evm) rfl rfl fun _ => rfl
 
 /-- A related step followed by a step that keeps the context, the meter and the error is related.
 
-That second step keeps the message, the state, the substate, the code, the meter and the error. -/
+That second step keeps the message, the state, the substate, the code, the meter, the error and
+a size of memory that is a multiple of 32. -/
 theorem post (rules : ChargeRules R) {a b c : Evm fork Meter} (hab : R a b)
     (same : SameContext b c := by exact ⟨rfl, rfl, rfl, rfl⟩) (gas : c.gas = b.gas := by rfl)
-    (error : c.error = b.error := by rfl) : R a c :=
-  rules.trans hab (rules.static (.of_sameContext same) gas error)
+    (error : c.error = b.error := by rfl)
+    (size : b.memory.size % 32 = 0 → c.memory.size = b.memory.size := by exact fun _ => rfl) :
+    R a c :=
+  rules.trans hab (rules.static (.of_sameContext same) gas error size)
 
 /-- A pop keeps the relation. -/
 theorem popWord_keeps (rules : ChargeRules R) {evm after : Evm fork Meter} {x : U256}
@@ -93,32 +101,31 @@ theorem chargeGas_keeps (rules : ChargeRules R) {evm after : Evm fork Meter} {am
 /-- A charge of a price and of the growth of memory keeps the relation. -/
 theorem chargeGasAndMemory_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
     {cost : Nat} {ranges : List (U256 × U256)}
-    (h : chargeGasAndMemory evm cost ranges = .ok after) : R evm after := by
-  obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.chargeGas_keeps hc)
+    (h : chargeGasAndMemory evm cost ranges = .ok after) : R evm after :=
+  rules.chargeMemory h
 
 /-- An access to an address keeps the relation. -/
 theorem accessAddress_keeps (rules : ChargeRules R) (evm : Evm fork Meter) (address : Address) :
     R evm (accessAddress evm address).2 := by
   obtain ⟨_, h⟩ := accessAddress_snd evm address
-  exact rules.static (staticStep_accessAddress evm address) (by rw [h]) (by rw [h])
+  exact rules.static (staticStep_accessAddress evm address) (by rw [h]) (by rw [h]) fun _ => by rw [h]
 
 /-- An access to a slot keeps the relation. -/
 theorem accessStorageKey_keeps (rules : ChargeRules R) (evm : Evm fork Meter) (address : Address)
     (key : Bytes32) : R evm (accessStorageKey evm address key).2 := by
   obtain ⟨_, h⟩ := accessStorageKey_snd evm address key
   exact rules.static (staticStep_accessStorageKey evm address key) (by rw [h]) (by rw [h])
+    fun _ => by rw [h]
 
 /-- A record of the read of an account keeps the relation. -/
 theorem recordAccountRead_keeps (rules : ChargeRules R) (evm : Evm fork Meter)
     (address : Address) : R evm (recordAccountRead evm address) :=
-  rules.static (staticStep_recordAccountRead evm address) rfl rfl
+  rules.static (staticStep_recordAccountRead evm address) rfl rfl fun _ => rfl
 
 /-- A record of the read of a slot keeps the relation. -/
 theorem recordStorageRead_keeps (rules : ChargeRules R) (evm : Evm fork Meter)
     (address : Address) (key : Bytes32) : R evm (recordStorageRead evm address key) :=
-  rules.static (staticStep_recordStorageRead evm address key) rfl rfl
+  rules.static (staticStep_recordStorageRead evm address key) rfl rfl fun _ => rfl
 
 /-- The pops of the topics of a log keep the relation. -/
 theorem popTopics_keeps (rules : ChargeRules R) {evm after : Evm fork Meter} {n : Nat}
@@ -377,6 +384,8 @@ theorem mstoreStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
   cases h
   exact rules.post (rules.trans (rules.popWord_keeps h1)
     (rules.trans (rules.popWord_keeps h2) (rules.chargeGasAndMemory_keeps h3)))
+    (size := fun hmod => by
+      simp only [advance]; exact size_memoryWrite_chargeGasAndMemory hmod h3 (size_wordBytes _))
 
 /-- MSTORE8 keeps the relation. -/
 theorem mstore8Step_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
@@ -387,17 +396,30 @@ theorem mstore8Step_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
   cases h
   exact rules.post (rules.trans (rules.popWord_keeps h1)
     (rules.trans (rules.popWord_keeps h2) (rules.chargeGasAndMemory_keeps h3)))
+    (size := fun hmod => by
+      simp only [advance]; exact size_memoryWrite_chargeGasAndMemory hmod h3 rfl)
 
 /-- MCOPY keeps the relation. -/
 theorem mcopyStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
     (h : mcopyStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨dst, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨src, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨length, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
+  refine rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
     (rules.trans (rules.popWord_keeps h3) (rules.chargeGasAndMemory_keeps h4))))
+    (size := fun hmod => size_memoryWrite_of_fit fun hz => ?_)
+  -- Both ranges fit in memory after the charge, so the copy writes within memory.
+  have hnz : length ≠ 0 := by
+    rintro rfl
+    exact hz (by simp [memoryReadBytes])
+  have fs := le_size_chargeGasAndMemory_of_mod hmod h4 (src, length) (by simp) hnz
+  have fd := le_size_chargeGasAndMemory_of_mod hmod h4 (dst, length)
+    (List.mem_cons_of_mem _ (by simp)) hnz
+  simp only at fs fd
+  rw [size_memoryReadBytes fs]
+  exact fd
 
 /-- CALLDATALOAD keeps the relation. -/
 theorem calldataloadStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
@@ -420,21 +442,38 @@ theorem copyToMemory_keeps (rules : ChargeRules R) {base : Nat} {source : ByteAr
   cases h
   exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
     (rules.trans (rules.popWord_keeps h3) (rules.chargeGasAndMemory_keeps h4))))
+    (size := fun hmod => by
+      simp only [advance]
+      exact size_memoryWrite_chargeGasAndMemory hmod h4 (by simp [size_bufferBytes]))
 
 /-- RETURNDATACOPY keeps the relation. -/
 theorem returndatacopyStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
     (h : returndatacopyStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-  have paid := rules.trans (rules.popWord_keeps h1)
-    (rules.trans (rules.popWord_keeps h2)
-      (rules.trans (rules.popWord_keeps h3) (rules.chargeGas_keeps h4)))
+  obtain ⟨⟨start, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨offset, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨size, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
   split at h
   · cases h
-  · cases h
-    exact rules.post paid
+  · rename_i inside
+    cases h
+    -- The charge and the growth of memory after the bound are one charge for gas and memory.
+    have grow : chargeGasAndMemory e3
+        (GasCosts.OPCODE_RETURNDATACOPY_BASE +
+          GasCosts.OPCODE_RETURNDATACOPY_PER_WORD * wordCount size.toNat)
+        [(start, size)] = .ok { e4 with
+          memory := memoryExtend e4.memory (extendMemory e3.memory.size [(start, size)]).expandBy } := by
+      simp only [chargeGasAndMemory, h4]
+      rfl
+    refine rules.post (rules.trans (rules.popWord_keeps h1)
+      (rules.trans (rules.popWord_keeps h2)
+        (rules.trans (rules.popWord_keeps h3) (rules.chargeGasAndMemory_keeps grow))))
+      (size := fun hmod => size_memoryWrite_of_fit fun hz => ?_)
+    have hnz : size ≠ 0 := by
+      rintro rfl
+      exact hz (by simp [memoryReadBytes])
+    rw [size_memoryReadBytes (Nat.le_of_not_gt inside)]
+    exact le_size_chargeGasAndMemory_of_mod hmod grow (start, size) (by simp) hnz
 
 /-- Each instruction that moves bytes to or from memory keeps the relation. -/
 theorem memoryDataStep_keeps (rules : ChargeRules R) {op : Op}
@@ -567,6 +606,9 @@ theorem extcodecopyStep_keeps (rules : ChargeRules R) {evm after : Evm fork Mete
     (rules.trans (rules.popWord_keeps h3) (rules.trans (rules.popWord_keeps h4)
       (rules.trans (rules.accessAddress_keeps _ _)
         (rules.trans (rules.chargeGasAndMemory_keeps h5) (rules.recordAccountRead_keeps _ _)))))))
+    (size := fun hmod => by
+      simp only [advance, recordAccountRead]
+      exact size_memoryWrite_chargeGasAndMemory hmod h5 (by simp [size_bufferBytes]))
 
 /-- EXTCODEHASH keeps the relation. -/
 theorem extcodehashStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}

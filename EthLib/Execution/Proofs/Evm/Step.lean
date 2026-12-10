@@ -363,6 +363,36 @@ theorem le_size_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat}
   have := le_ceil32_add_expandBy evm.memory.size ranges r hr hnz
   rwa [ceil32_of_mod hmod] at this
 
+/-- After a charge for gas and memory that leaves its size a multiple of 32, memory holds every
+range that is not empty. -/
+theorem le_size_chargeGasAndMemory_of_mod {evm after : Evm fork Meter} {cost : Nat}
+    {ranges : List (U256 × U256)} (hmod : after.memory.size % 32 = 0)
+    (h : chargeGasAndMemory evm cost ranges = .ok after) :
+    ∀ r ∈ ranges, r.2 ≠ 0 → r.1.toNat + r.2.toNat ≤ after.memory.size := by
+  intro r hr hnz
+  rw [memory_chargeGasAndMemory h, size_memoryExtend] at hmod ⊢
+  have cover := le_ceil32_add_expandBy evm.memory.size ranges r hr hnz
+  have aligned := ceil32_add_expandBy_mod evm.memory.size ranges
+  have above := le_ceil32 evm.memory.size
+  have below : ceil32 evm.memory.size < evm.memory.size + 32 := by
+    unfold ceil32 WORD_BYTES
+    split <;> omega
+  -- Both sums are multiples of 32 less than 32 apart, so the size was already rounded.
+  omega
+
+/-- A write of the range that a charge for gas and memory covers keeps the size of memory.
+
+The charge must leave the size a multiple of 32, and the value must have as many bytes as the
+range has. -/
+theorem size_memoryWrite_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat}
+    {start size : U256} {value : ByteArray} (hmod : after.memory.size % 32 = 0)
+    (h : chargeGasAndMemory evm cost [(start, size)] = .ok after)
+    (hsize : value.size = size.toNat) :
+    (memoryWrite after.memory start.toNat value).size = after.memory.size :=
+  size_memoryWrite_of_fit fun hz =>
+    hsize ▸ le_size_chargeGasAndMemory_of_mod hmod h (start, size) (by simp)
+      (fun e => hz (by simp only at e; rw [hsize, e]; rfl))
+
 /-- A charge for gas and memory keeps every byte of memory. -/
 theorem byteAtOrZero_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat}
     {ranges : List (U256 × U256)} (h : chargeGasAndMemory evm cost ranges = .ok after) (i : Nat) :
