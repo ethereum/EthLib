@@ -865,6 +865,33 @@ theorem isViableLeaf_finalized {config : Config} {node : ForkChoiceNode}
   · exact .inl genesis
   · exact .inr (same ▸ checkpointOk)
 
+/-- A node that passes the viable-leaf test meets one of three cases.
+
+The justified epoch of the store is the genesis epoch, or the voting source has that epoch.
+
+Otherwise the current epoch is at most two after the epoch of the voting source. -/
+theorem isViableLeaf_justified {config : Config} {node : ForkChoiceNode} {source : Checkpoint}
+    {current : Epoch} (viable : store.isViableLeaf config node = .ok true)
+    (sourceOk : store.getVotingSource config node.root = .ok source)
+    (currentOk : store.getCurrentStoreEpoch config = .ok current) :
+    store.justifiedCheckpoint.epoch = GENESIS_EPOCH ∨
+      source.epoch = store.justifiedCheckpoint.epoch ∨
+      current.toNat ≤ source.epoch.toNat + 2 := by
+  unfold isViableLeaf at viable
+  simp only [currentOk, sourceOk, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
+    exists_eq_left'] at viable
+  split at viable
+  · rename_i cases
+    rcases cases with genesis | same
+    · exact .inl genesis
+    · exact .inr (.inl same)
+  · simp only [bind_ok_iff, mapError_ok_iff] at viable
+    obtain ⟨bound, boundOk, _, ⟨⟩, _, -, done⟩ := viable
+    simp only [Except.ok.injEq, Bool.and_eq_true, decide_eq_true_eq] at done
+    obtain ⟨fits, sum⟩ := Uint64.addChecked_ok_iff.mp boundOk
+    have le := UInt64.le_iff_toNat_le.mp done.1
+    exact .inr (.inr (by simp only [UInt64.toNat_ofNat] at sum fits; omega))
+
 /-! ## The order of roots
 
 A tie between two children goes to the greater root, read as a big-endian number.
