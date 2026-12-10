@@ -6439,11 +6439,15 @@ For the current epoch the term is zero.
 For the previous epoch, `exists_exitEpoch_eq_of_mem_sdiff_active` shows that it counts only validators that exit at the current epoch, when the registry stays within the limit of the preset.
 The theorem reads the unchecked active indices, and the bound makes each index equal to its registry position.
 `churnTerm_le` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds that stake, before Gloas, by a run from a state `x` from Electra to the state of the step.
-It bounds it by the sum of four parts.
-The first is the stake of the validators that already exit at the current epoch at `x`.
+The state `x` need not be reached from genesis.
+The stake weighs the effective balances of the state of the step, as the link does.
+The theorem also takes at least two slots per epoch, so that the current epoch is not the far future, and a registry within the preset's limit at the state of the step.
+It bounds the stake by the sum of four parts.
+The first is the stake of the validators that already exit at the current epoch at `x`, which the theorem leaves unbounded.
 The second and third are one per queue.
 A queue at `x` before the epoch adds one churn and one straddling call, a queue at the epoch adds the churn left there, and a queue past it adds nothing.
-The exit churn is at most `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` before Gloas; the consolidation churn where each step of the run reads it is a cap `cap` that the caller supplies.
+The exit churn is at most `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` before Gloas; the consolidation churn at each site where the run reads it is at most a cap `cap` that the caller supplies.
+The theorem does not bound the queue state at `x`: its earliest epochs and its churn left are free.
 The last is the rise of the effective balances that the run charges at the epoch, from the charge to the step (`Run.departureRise`).
 A charge reads the effective balance when the exit is assigned, and from Electra a compounding validator may still gain rewards until it exits.
 Without the rise, `Run.exitingStake_le` is false, and `churnTerm_le` fails whenever a queue spends its whole potential at the epoch.
