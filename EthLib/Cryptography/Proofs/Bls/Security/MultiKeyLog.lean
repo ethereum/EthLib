@@ -19,12 +19,46 @@ open OracleComp OracleSpec
 
 variable {n : ℕ}
 
+/-- The signing request of a query of the game, if it is one. -/
+def MultiSpec.signRequest {M G₂ : Type} : (MultiSpec n M G₂).Domain → Option (Fin n × M)
+  | .inr (.inr request) => some request
+  | _ => none
+
 /-- The signing requests of a log of the game's queries, in order. -/
 def MultiSpec.signRequests {M G₂ : Type} (log : QueryLog (MultiSpec n M G₂)) :
     List (Fin n × M) :=
-  log.filterMap fun entry => match entry.1 with
-    | .inr (.inr request) => some request
-    | _ => none
+  log.filterMap fun entry => MultiSpec.signRequest entry.1
+
+/-- A run that lists what a selector reads in each query lists it for a logged run, in order.
+
+The run is any function to `ProbComp` that respects `pure` and bind, such as a stateful run.
+
+Each query must add to the list what the selector reads in its own log entry. -/
+theorem list_of_mem_support_run_withQueryLog {ι : Type} {spec : OracleSpec ι} {S R : Type}
+    (run : ∀ {α : Type}, OracleComp spec α → S → ProbComp (α × S))
+    (run_pure : ∀ {α : Type} (x : α) (s : S), run (pure x) s = pure (x, s))
+    (run_bind : ∀ {α β : Type} (oa : OracleComp spec α) (f : α → OracleComp spec β) (s : S),
+      run (oa >>= f) s = run oa s >>= fun p => run (f p.1) p.2)
+    (list : S → List R) (select : spec.Domain → Option R)
+    (step : ∀ (t : spec.Domain) (s : S) (w : spec.Range t × S),
+      w ∈ support (run (liftM (OracleSpec.query t) : OracleComp spec _) s) →
+        list w.2 = list s ++ ([⟨t, w.1⟩] : QueryLog spec).filterMap fun e => select e.1)
+    {α : Type} (oa : OracleComp spec α) (s : S) {z : (α × QueryLog spec) × S}
+    (hz : z ∈ support (run oa.withQueryLog s)) :
+    list z.2 = list s ++ z.1.2.filterMap fun e => select e.1 := by
+  induction oa using OracleComp.inductionOn generalizing s z with
+  | pure x =>
+    rw [withQueryLog_pure, run_pure, support_pure, Set.mem_singleton_iff] at hz
+    subst hz
+    simp
+  | query_bind t k ih =>
+    rw [withQueryLog_bind, withQueryLog_query, bind_assoc] at hz
+    simp only [pure_bind, map_eq_bind_pure_comp, run_bind, Function.comp_apply, run_pure,
+      support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hz
+    obtain ⟨w, hw, v, hv, rfl⟩ := hz
+    rw [ih w.1 w.2 hv, step t s w hw, List.append_assoc]
+    show _ = list s ++ List.filterMap _ ([⟨t, w.1⟩] ++ v.1.2)
+    rw [List.filterMap_append]
 
 /-- One query of the game adds its request to the signed list when it is a signing request. -/
 theorem signed_of_mem_support_query (a : Fin n → Scalar)
@@ -38,15 +72,16 @@ theorem signed_of_mem_support_query (a : Fin n → Scalar)
     change w ∈ support ((·, st) <$> (query (spec := unifSpec) k : ProbComp (Fin (k + 1)))) at hw
     rw [support_map] at hw
     obtain ⟨_, -, rfl⟩ := hw
-    simp [MultiSpec.signRequests]
+    simp [MultiSpec.signRequests, MultiSpec.signRequest]
   · simp only [simulateQ_HasQuery_query, multiEncodingImpl, simulateQ_map, StateT.run_map,
       support_map, Set.mem_image] at hw
     obtain ⟨b, hb, rfl⟩ := hw
-    simpa [MultiSpec.signRequests] using signed_of_mem_support_multiHash hb
+    rw [signed_of_mem_support_multiHash hb]
+    exact (List.append_nil _).symm
   · simp only [simulateQ_HasQuery_query, multiEncodingImpl, simulateQ_map, StateT.run_map,
       support_map, Set.mem_image] at hw
     obtain ⟨b, hb, rfl⟩ := hw
-    simpa [MultiSpec.signRequests] using signed_of_mem_support_multiSign hb
+    exact (signed_of_mem_support_multiSign (w := b) hb :)
 
 /-- A logged run of the game adds the logged signing requests to the signed list. -/
 theorem signed_of_mem_support_withQueryLog (a : Fin n → Scalar) {α : Type}
@@ -54,22 +89,12 @@ theorem signed_of_mem_support_withQueryLog (a : Fin n → Scalar) {α : Type}
     {z : (α × QueryLog (MultiSpec n ByteArray ByteArray)) × MultiState n Scalar ByteArray}
     (hz : z ∈ support ((simulateQ (multiImpl g2 a) (simulateQ (multiEncodingImpl n)
       oa.withQueryLog)).run st)) :
-    z.2.signed = st.signed ++ MultiSpec.signRequests z.1.2 := by
-  induction oa using OracleComp.inductionOn generalizing st z with
-  | pure x =>
-    simp at hz
-    subst hz
-    simp [MultiSpec.signRequests]
-  | query_bind t k ih =>
-    rw [withQueryLog_bind, withQueryLog_query, bind_assoc] at hz
-    simp only [pure_bind, simulateQ_bind, simulateQ_map, StateT.run_bind, StateT.run_map,
-      support_bind, support_map, Set.mem_iUnion, Set.mem_image] at hz
-    obtain ⟨w, hw, v, hv, rfl⟩ := hz
-    have hfirst := signed_of_mem_support_query a t st hw
-    rw [ih w.1 w.2 hv, hfirst, List.append_assoc]
-    rw [show (Prod.map id (fun x => [⟨t, w.1⟩] ++ x) v.1).2 = [⟨t, w.1⟩] ++ v.1.2 from rfl]
-    unfold MultiSpec.signRequests
-    rw [List.filterMap_append]
+    z.2.signed = st.signed ++ MultiSpec.signRequests z.1.2 :=
+  list_of_mem_support_run_withQueryLog
+    (fun oa s => (simulateQ (multiImpl g2 a) (simulateQ (multiEncodingImpl n) oa)).run s)
+    (fun x s => by simp) (fun oa f s => by simp [simulateQ_bind, StateT.run_bind])
+    (fun st => st.signed) MultiSpec.signRequest
+    (fun t s w hw => signed_of_mem_support_query a t s hw) oa st hz
 
 /-- Logging the queries leaves the game's outputs and states as they were. -/
 theorem map_run_withQueryLog (a : Fin n → Scalar) {α : Type}
