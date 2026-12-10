@@ -122,53 +122,6 @@ private theorem toBlock_extraData {f : Fork} {p : ExecutionPayload f}
 
 /-! ## The checks of the method on decoded parameters -/
 
-/-- A payload that passes the checks has its block at the active fork of its decoded structure.
-
-The block comes from the payload at that fork, with the decoded root, requests, list and slot.
-
-Its blob transactions carry the decoded versioned hashes, when they are given. -/
-private theorem of_checkNewPayload_ok {config : ChainConfig} {version : Nat}
-    {params : Lean.Json} {any : Json.AnyPayload} {amsterdam : Option (ByteArray × UInt64)}
-    {hashes : Option (List Cryptography.Kzg.VersionedHash)} {beaconRoot : Option Hash32}
-    {requests : Option (List ByteArray)}
-    (hDecode : newPayloadParams version params =
-      .ok (any, amsterdam, hashes, beaconRoot, requests))
-    {checked : CheckedBlock version}
-    (h : checkNewPayload config version params = .ok (.ok checked)) :
-    config.activeFork any.common.blockNumber.toNat any.common.timestamp.toNat =
-        some checked.fork ∧
-      ∃ (payload : ExecutionPayload checked.fork) (beacon : Since .dencun checked.fork Hash32)
-        (lists : Since .pectra checked.fork (List ByteArray))
-        (accessList : Since .glamsterdam checked.fork ByteArray)
-        (slot : Since .glamsterdam checked.fork UInt64),
-        any.atFork checked.fork = .ok payload ∧
-        Json.since "parentBeaconBlockRoot" beaconRoot = .ok beacon ∧
-        Json.since "executionRequests" requests = .ok lists ∧
-        Json.since "blockAccessList" (amsterdam.map (·.1)) = .ok accessList ∧
-        Json.since "slotNumber" (amsterdam.map (·.2)) = .ok slot ∧
-        payload.toBlock beacon lists accessList slot = .ok checked.block ∧
-        ∀ hs, hashes = some hs →
-          checked.block.blobVersionedHashes = hs := by
-  unfold checkNewPayload at h
-  rw [hDecode] at h
-  dsimp only at h
-  -- Walk every step: a failing step contradicts the result, and each value read is kept.
-  repeat' (first
-    | (cases h; done)
-    | (have step := bind_ok_iff.mp h
-       clear h
-       obtain ⟨_, step, h⟩ := step
-       try cases step)
-    | split at h)
-  -- Each success gives the block of the payload, with every value read on the way.
-  all_goals
-    cases h
-    refine ⟨by assumption, _, _, _, _, _, by assumption, by assumption, by assumption,
-      by assumption, by assumption, by assumption, fun hs e => ?_⟩
-    -- The hashes, when given, passed their check.
-    subst e
-    simp_all
-
 /-- From Bellatrix to Gloas, the checks of the method read the written JSON of a request.
 
 A block that they give is the block of the payload, with the request lists and hashes of the model.
@@ -270,7 +223,7 @@ private theorem json_route {r : Consensus.NewPayloadRequest preset fork}
     obtain ⟨x, hx, -⟩ := bind_ok_iff.mp hC'
     obtain ⟨any', hDec, hAt, hNum, hTime⟩ :=
       decode (extraData_le_of_newPayloadParams_json fiveA dencunA hx)
-    obtain ⟨hActive, pl, beacon, lists, acc, slot, hPl, hB, hL, hA, hS, hBlock, hH⟩ :=
+    obtain ⟨hActive, -, pl, beacon, lists, acc, slot, hPl, hB, hL, hA, hS, hBlock, hH⟩ :=
       of_checkNewPayload_ok hDec hC
     rw [hNum, hTime] at hActive
     refine ⟨requests, hReq, payloadBlock_eq_some_iff.mpr

@@ -316,6 +316,18 @@ theorem blobGasUsed_of_outputChecks {header : Header fork} {output : BlockOutput
       (List.mem_singleton_self _)))
   exact of_decide_eq_true (all _ blob)
 
+/-- From Pectra, passing output checks give the requests hash of the header. -/
+theorem requestsHash_of_outputChecks {header : Header fork} {output : BlockOutput fork}
+    {roots : OutputRoots} (hf : .pectra ≤ fork)
+    (h : firstFailure (outputChecks header output roots) = .ok ()) :
+    requestsHash output.requests = header.requestsHash hf := by
+  apply of_decide_eq_true
+  -- The requests check is one of the output checks from Pectra.
+  exact (firstFailure_eq_ok_iff _).mp h
+    (decide (requestsHash output.requests = header.requestsHash hf),
+      .wrongRequestsHash (header.requestsHash hf) (requestsHash output.requests))
+    (by simp [outputChecks, hf])
+
 /-! ## The block access list -/
 
 /-- Before Glamsterdam, a body gives no block access list. -/
