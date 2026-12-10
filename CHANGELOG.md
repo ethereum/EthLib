@@ -2732,6 +2732,19 @@ Not yet released.
 
   Migration: use the new names, and rename the lemmas the same way, such as `exitQueue_eq` to `exitEpochAndUpdateChurnAtFork_eq`.
 
+- In Lean, seventeen names of `EthLib/Cryptography` now say what they compute, with their bodies unchanged.
+  The lemmas named after them follow, such as `Merkle.multiproofRoot_binding` and `Keystore.readString_str`.
+  - `Merkle.verify` becomes `Merkle.multiproofRoot`: it returns the rebuilt root, and checks nothing.
+  - `Montgomery.reduce` becomes `Montgomery.finalSubtract`, the conditional subtraction of `p`, which is not a Montgomery reduction.
+  - `Hash.Hmac.hmac32` becomes `Hash.Hmac.hmacSha256`, beside `Hash.Hmac.hmacSha512`, and `Hash.Hmac.hmac` becomes `Hash.Hmac.hmacSha256Bytes`.
+  - `Hash.Pbkdf2.pbkdf2` becomes `Hash.Pbkdf2.pbkdf2Sha256`, beside `Hash.Pbkdf2.pbkdf2Sha512`.
+  - `Bls.G1.mulModulus` becomes `Bls.G1.mulGroupOrder`: it multiplies by the group order `r`, not by the modulus of the base field.
+  - `SafeGcd.check` becomes `SafeGcd.checkedInverse`, `SafeGcd.candidate` becomes `SafeGcd.inverseCandidate`, and `Secp256k1.Inverse.checkMontgomery` becomes `Secp256k1.Inverse.checkedInverse`.
+  - `Secp256k1.MulAdd.zeroElement` becomes `Secp256k1.MulAdd.isZeroElement`, a test.
+  - The JSON readers of `Keystore` take the prefix of their siblings `readPath` and `readUuid`: `field`, `string`, `number`, `bytes`, `fixed` and `optionalField` become `readField`, `readString`, `readNat`, `readHexBytes`, `readFixedBytes` and `readOptionalField`, and `object` becomes `requireObject`.
+
+  The Python functions `hmac_sha256` and `pbkdf2_sha256` keep their names.
+
 - In Lean, `ConsolidationQueueRise.Appends` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) states more: each new source was active at the current epoch, had no exit at the start of the block if it was in the registry there, and the new sources are distinct (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   A caller that builds an `Appends` must prove these facts, and a caller that destructures it gets two more components and a fourth fact for each new entry.
   `Run.consolidationCredits_le_charges` reads them.

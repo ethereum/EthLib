@@ -103,7 +103,7 @@ theorem finished_ok (secret : Secret) (transcript : ByteArray) :
     ∃ output, finished secret transcript = .ok output := by
   obtain ⟨key, hk⟩ := Tls13.expandLabel_ok secret "finished".toUTF8 .empty 32
     (by simp; decide) (by decide) (by decide)
-  refine ⟨Hmac.hmac32 (packBytes key) (packBytes (Sha256.hash32 transcript)), ?_⟩
+  refine ⟨Hmac.hmacSha256 (packBytes key) (packBytes (Sha256.hash32 transcript)), ?_⟩
   simp only [finished, hk, bind, Except.bind, pure, Except.pure]
 
 end EthLib.Networking.Quic.Tls

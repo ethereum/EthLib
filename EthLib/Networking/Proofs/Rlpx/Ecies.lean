@@ -66,7 +66,7 @@ theorem split_parts {α : Type} (a b c d : List α) (ha : a.length = EPHEMERAL_K
 /-- The tag is one HMAC-SHA-256 output, 32 bytes. -/
 theorem size_tag (macKey : ByteArray) (iv : Aes.Block) (c sharedMac : ByteArray) :
     (tag macKey iv c sharedMac).size = TAG_SIZE :=
-  Hash.Hmac.hmac_size _ _
+  Hash.Hmac.hmacSha256Bytes_size _ _
 
 /--
 How the recipient reads `R || iv || c || d`, for a point `R` other than `O`.

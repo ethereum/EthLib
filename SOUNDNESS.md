@@ -118,8 +118,8 @@ With such a hash, the verifier must check `j < 2^h` and the path length itself (
 An empty path and a tree of height 0 are not covered.
 
 A multiproof opens several nodes at once, with the helper nodes their paths need (`Merkle/Multiproof.lean`).
-`verify_complete` (`Proofs/Merkle/Multiproof/Basic.lean`) shows that an honest multiproof rebuilds the root.
-`verify_binding` (`Proofs/Merkle/Multiproof/Binding.lean`) is about two accepted multiproofs for the same positions and root.
+`multiproofRoot_complete` (`Proofs/Merkle/Multiproof/Basic.lean`) shows that an honest multiproof rebuilds the root.
+`multiproofRoot_binding` (`Proofs/Merkle/Multiproof/Binding.lean`) is about two accepted multiproofs for the same positions and root.
 The opened positions are distinct and lie in the tree, and none is an ancestor of another.
 Each list of values has one value per position.
 They open the same values, or `findMultiproofCollision` returns a collision of the node hash.
@@ -243,7 +243,7 @@ It rebuilds nothing for a request whose indices and helper indices number more t
 The adversary wins when the two lists of leaves differ, each has one leaf per index, and both rebuilds reach one root.
 A win needs no count of the helper nodes, so it also covers multiproofs that the check refuses for that count.
 `collision_of_extractMultiproofs` shows that every win leaves two different cached inputs with one answer.
-Its proof applies `verify_binding` (`Cryptography/Proofs/Merkle/Multiproof/Binding.lean`) to a table that agrees with the cache, and takes the pairs that `findMultiproofCollision` returns.
+Its proof applies `multiproofRoot_binding` (`Cryptography/Proofs/Merkle/Multiproof/Binding.lean`) to a table that agrees with the cache, and takes the pairs that `findMultiproofCollision` returns.
 Each pair is one that its own rebuild hashed, by `findMultiproofCollision_recorded`.
 A rebuild replayed from the cache caches every pair it hashes, by `rebuild_go_of_replay` (`Cryptography/Proofs/Merkle/RandomOracle/Multiproof.lean`).
 `prEvent_experimentWith_le` then gives `prEvent_multiproofWins_le`, which bounds a win by `Q^2 / N`.

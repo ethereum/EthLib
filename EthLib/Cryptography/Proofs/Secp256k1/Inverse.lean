@@ -32,12 +32,12 @@ namespace Inverse
 
 open Secp256k1.Montgomery in
 /-- The checked candidate in Montgomery form reads back as the Euclidean inverse. -/
-theorem toFin_checkMontgomery (c : Option Montgomery) (a : Montgomery) :
-    toFin (checkMontgomery c a) = Fin.inverse (toFin a) := by
+theorem toFin_checkedInverse (c : Option Montgomery) (a : Montgomery) :
+    toFin (checkedInverse c a) = Fin.inverse (toFin a) := by
   cases c with
   | none => exact toFin_ofFin _
   | some b =>
-    simp only [checkMontgomery]
+    simp only [checkedInverse]
     split
     · rename_i h
       -- `b a = 1` in the field, so `b` reads back as the inverse of `a`.
@@ -71,7 +71,7 @@ namespace Montgomery
 
 /-- The inverse reads back as the Euclidean inverse, for every input. -/
 theorem toFin_inv (a : Montgomery) : toFin a.inv = Fin.inverse (toFin a) :=
-  Inverse.toFin_checkMontgomery _ a
+  Inverse.toFin_checkedInverse _ a
 
 end Montgomery
 

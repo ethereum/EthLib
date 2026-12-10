@@ -410,7 +410,7 @@ The five-word jumps give a candidate, which a check keeps only when it is the in
 /-- A candidate for `a^(-1) mod m`, or `none` for `a = 0` or when the jumps run out.
 
 A modulus that is even or not below `2^256`, or an input not below it, may give a wrong one. -/
-@[inline] def candidate (m a : Nat) : Option Nat :=
+@[inline] def inverseCandidate (m a : Nat) : Option Nat :=
   -- `0` has no inverse.
   if a = 0 then none
   else
@@ -423,7 +423,7 @@ A modulus that is even or not below `2^256`, or an input not below it, may give 
 /-- The candidate when it is the inverse of `a` mod `m`, or else the Euclidean inverse.
 
 A candidate below `m` whose product with `a` is `1` mod `m` is accepted. -/
-@[inline] def check {m : Nat} [NeZero m] (c : Option Nat) (a : Fin m) : Fin m :=
+@[inline] def checkedInverse {m : Nat} [NeZero m] (c : Option Nat) (a : Fin m) : Fin m :=
   match c with
   -- No candidate: the extended Euclidean algorithm gives the inverse.
   | none => Fin.inverse a
@@ -437,6 +437,6 @@ A candidate below `m` whose product with `a` is `1` mod `m` is accepted. -/
 
 The divsteps give a candidate, and the Euclidean inverse replaces one that fails the check. -/
 @[inline] def inverseFin {m : Nat} [NeZero m] (a : Fin m) : Fin m :=
-  check (candidate m a.val) a
+  checkedInverse (inverseCandidate m a.val) a
 
 end EthLib.Cryptography.SafeGcd

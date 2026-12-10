@@ -105,7 +105,7 @@ def tag (macKey : ByteArray) (iv : Aes.Block) (c sharedMac : ByteArray) : ByteAr
   -- The handshake passes `auth-size` and `ack-size` as `AUTHDATA`, so the tag covers `s`.
   --
   -- It is written last, after `iv || c`, just before the tag is computed.
-  Hash.Hmac.hmac (Hash.Sha256.hash macKey) (⟨iv.toArray⟩ ++ c ++ sharedMac)
+  Hash.Hmac.hmacSha256Bytes (Hash.Sha256.hash macKey) (⟨iv.toArray⟩ ++ c ++ sharedMac)
 
 /--
 The ciphertext `R || iv || c || d` of `m` to the public key `recipient`.

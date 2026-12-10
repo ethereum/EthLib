@@ -48,10 +48,10 @@ def basisB : Int := 0xe4437ed6010e88286f547fa90abfe4c3
 def WordPair.toNat (pair : WordPair) : Nat := pair.lo.toNat + pair.hi.toNat * 2^64
 
 /-- A canonical residue is zero exactly when all four words are zero. -/
-theorem zeroElement_eq_true (x : Montgomery) : zeroElement x = true ↔ x = 0 := by
+theorem isZeroElement_eq_true (x : Montgomery) : isZeroElement x = true ↔ x = 0 := by
   obtain ⟨⟨a,b,c,d⟩, h⟩ := x
   rw [show (0 : Montgomery) = ⟨⟨0,0,0,0⟩, by decide⟩ from rfl]
-  simp only [zeroElement, Bool.and_eq_true, beq_iff_eq, and_assoc,
+  simp only [isZeroElement, Bool.and_eq_true, beq_iff_eq, and_assoc,
     Word64.Montgomery.mk.injEq, Word64.Raw.mk.injEq]
 
 
@@ -1939,7 +1939,7 @@ private theorem signedPoint_eq_fields (q : Coordinates) (neg : Bool) :
 private theorem sign_fixed_eq (z : Montgomery) (p q : Coordinates) (negative : Bool) :
     addFixed z p q negative = addFixed z p (signedPoint negative q) false := by
   rw [signedPoint_eq_fields]
-  simp only [addFixed, zeroElement_eq_true, Bool.false_eq_true, ↓reduceIte]
+  simp only [addFixed, isZeroElement_eq_true, Bool.false_eq_true, ↓reduceIte]
 
 section
 
@@ -2005,7 +2005,7 @@ private theorem addCommon_eq_addWeighted {p : Coordinates}
     (hp : p.z ≠ 0) (qx qy : Montgomery) :
     addCommon p qx qy = addWeighted p p.x p.y p.z
       (qx * (p.z * p.z) - p.x) (qy * p.z * (p.z * p.z) - p.y) := by
-  simp only [addCommon, zeroElement_eq_true, ite_eq_right hp, Montgomery.square_eq_mul,
+  simp only [addCommon, isZeroElement_eq_true, ite_eq_right hp, Montgomery.square_eq_mul,
     addWeighted]
 
 private theorem montgomery_one_mul (x : Montgomery) : (1 : Montgomery) * x = x := by
@@ -2029,10 +2029,10 @@ private theorem addFixed_eq_addWeighted {z : Montgomery} {p q : Coordinates}
       (q.x * ((p.z * z) * (p.z * z)) - p.x * (q.z * q.z))
       (q.y * (p.z * z) * ((p.z * z) * (p.z * z)) - p.y * q.z * (q.z * q.z)) := by
   by_cases hq1 : q.z = 1
-  · simp only [addFixed, zeroElement_eq_true, Bool.false_eq_true, ite_false, ite_eq_right hp,
+  · simp only [addFixed, isZeroElement_eq_true, Bool.false_eq_true, ite_false, ite_eq_right hp,
       hq1, ite_eq_right montgomery_one_ne_zero, ite_true, Montgomery.square_eq_mul,
       addWeighted, montgomery_mul_one, montgomery_mul_assoc]
-  · simp only [addFixed, zeroElement_eq_true, Bool.false_eq_true, ite_false, ite_eq_right hp,
+  · simp only [addFixed, isZeroElement_eq_true, Bool.false_eq_true, ite_false, ite_eq_right hp,
       ite_eq_right hq, ite_eq_right hq1, Montgomery.square_eq_mul,
       addWeighted, montgomery_mul_assoc]
 
@@ -2098,7 +2098,7 @@ private theorem addCommon_spec_of_z_zero
       change v = 1 at hqz
       rw [hqz]
   have he : addCommon p q.x q.y = (⟨q.x, q.y, 1⟩ : Coordinates) := by
-    simp only [addCommon, zeroElement_eq_true]
+    simp only [addCommon, isZeroElement_eq_true]
     exact ite_eq_left hpz
   rw [he, hq']
   exact hq
@@ -2244,7 +2244,7 @@ private theorem addFixed_spec {z : Montgomery} {p q : Coordinates} {P Q : curve.
   by_cases hpz : p.z = 0
   · have hP : P = 0 := hp.2.symm.trans (groupValue_of_z_zero ((restore_zero_iff p hz).2 hpz))
     rw [hP, zero_add]
-    simp only [addFixed, zeroElement_eq_true, Bool.false_eq_true, ↓reduceIte, ite_eq_left hpz]
+    simp only [addFixed, isZeroElement_eq_true, Bool.false_eq_true, ↓reduceIte, ite_eq_left hpz]
     have he : (⟨qs.x, qs.y, qs.z⟩ : Coordinates) = qs := by cases qs; rfl
     rw [he]
     exact restore_scaleNumerators hqs hz
@@ -2252,7 +2252,7 @@ private theorem addFixed_spec {z : Montgomery} {p q : Coordinates} {P Q : curve.
     · have hQ := hqs.2.symm.trans (groupValue_of_z_zero hqz)
       rw [hQ, add_zero]
       have he : addFixed z p qs false = p := by
-        simp only [addFixed, zeroElement_eq_true, ite_eq_right hpz, ite_eq_left hqz]
+        simp only [addFixed, isZeroElement_eq_true, ite_eq_right hpz, ite_eq_left hqz]
       rw [he]
       exact hp
     · exact addFixed_spec_of_z_ne_zero hz hpz hqz hp hqs
@@ -2313,8 +2313,8 @@ private theorem coAdd_sum_eq (px py qx qy z : Montgomery) (hh : qx-px ≠ 0) :
   let x' := Montgomery.square r - (v+h3) - v
   let x := Montgomery.square r - h3 - (v+v)
   have hd : addCommon p qx qy = addFromDifferences px py 1 h r := by
-    dsimp only [addCommon, zeroElement_eq_true, p, Coords.x, Coords.y, Coords.z]
-    simp only [zeroElement_eq_true, ite_eq_right montgomery_one_ne_zero,
+    dsimp only [addCommon, isZeroElement_eq_true, p, Coords.x, Coords.y, Coords.z]
+    simp only [isZeroElement_eq_true, ite_eq_right montgomery_one_ne_zero,
       Montgomery.square_eq_mul,
       montgomery_mul_one, h, r, ite_eq_right hh]
   change restoreZ ((coAdd p q).2.2*z) (coAdd p q).1 = restoreZ z (addCommon p qx qy)

@@ -21,8 +21,9 @@ The pads act byte by byte, as steps (2) and (5) of the RFC XOR the key block wit
 namespace EthLib.Cryptography.Hash.Hmac
 
 /-- Every tag is 32 bytes long, whatever the key and the message. -/
-@[simp] theorem hmac_size (key message : ByteArray) : (hmac key message).size = 32 :=
-  (hmac32 key message).size_toArray
+@[simp] theorem hmacSha256Bytes_size (key message : ByteArray) :
+    (hmacSha256Bytes key message).size = 32 :=
+  (hmacSha256 key message).size_toArray
 
 /-- The SHA-256 hash of HMAC is SHA-256. -/
 @[simp] theorem SHA256_hash (message : ByteArray) :
@@ -86,9 +87,10 @@ theorem mac_append_zeros {H : HashFunction} {key : ByteArray} {n : Nat}
   rw [blockKey_append_zeros h]
 
 /-- Zero bytes appended to a key of at most `B` bytes leave the HMAC-SHA-256 tag unchanged. -/
-theorem hmac_append_zeros {key : ByteArray} {n : Nat} (h : key.size + n ≤ Sha256.BLOCK_SIZE_BYTES)
-    (message : ByteArray) : hmac (key ++ ⟨Array.replicate n 0⟩) message = hmac key message := by
-  unfold hmac hmac32
+theorem hmacSha256Bytes_append_zeros {key : ByteArray} {n : Nat}
+    (h : key.size + n ≤ Sha256.BLOCK_SIZE_BYTES) (message : ByteArray) :
+    hmacSha256Bytes (key ++ ⟨Array.replicate n 0⟩) message = hmacSha256Bytes key message := by
+  unfold hmacSha256Bytes hmacSha256
   rw [mac_append_zeros (H := SHA256) h]
 
 /-! ## The pads -/

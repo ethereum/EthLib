@@ -322,10 +322,10 @@ def scrypt (password salt : ByteArray) (n r p length : Nat) : Except ScryptError
   if length = 0 then throw .emptyOutput
   if Pbkdf2.MAX_LENGTH < length then throw (.outputTooLong length)
   -- Step 1: `B[0] || ... || B[p - 1] = PBKDF2-HMAC-SHA256 (P, S, 1, p * 128 * r)`.
-  let expanded ← (Pbkdf2.pbkdf2 password salt 1 (p * 128 * r)).mapError ScryptError.pbkdf2
+  let expanded ← (Pbkdf2.pbkdf2Sha256 password salt 1 (p * 128 * r)).mapError ScryptError.pbkdf2
   -- Step 2: `B[i] = scryptROMix (r, B[i], N)` for `i = 0 to p - 1`.
   let mixed ← mixBlocks expanded n r p 0 ByteArray.empty
   -- Step 3: `DK = PBKDF2-HMAC-SHA256 (P, B[0] || ... || B[p - 1], 1, dkLen)`.
-  (Pbkdf2.pbkdf2 password mixed 1 length).mapError ScryptError.pbkdf2
+  (Pbkdf2.pbkdf2Sha256 password mixed 1 length).mapError ScryptError.pbkdf2
 
 end EthLib.Cryptography.Hash.Scrypt

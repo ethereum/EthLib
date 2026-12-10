@@ -49,7 +49,7 @@ The input keying material is secret, and this function makes no constant-time cl
 -/
 def extract (salt ikm : ByteArray) : ByteArray :=
   -- `PRK = HMAC-Hash(salt, IKM)`.
-  hmac salt ikm
+  hmacSha256Bytes salt ikm
 
 /--
 The blocks `T(i)` to `T(i + count - 1)` of RFC 5869 §2.3, concatenated.
@@ -58,7 +58,7 @@ def expandBlocks (prk info previous : ByteArray) (i : Nat) : (count : Nat) → B
   | 0 => ByteArray.empty
   | count + 1 =>
     -- `T(i) = HMAC-Hash(PRK, T(i-1) | info | i)`, with the counter as a single octet.
-    let t := hmac prk (previous ++ info ++ ⟨#[UInt8.ofNat i]⟩)
+    let t := hmacSha256Bytes prk (previous ++ info ++ ⟨#[UInt8.ofNat i]⟩)
     -- `T = T(1) | T(2) | ...`.
     t ++ expandBlocks prk info t (i + 1) count
 
@@ -85,9 +85,9 @@ theorem expandBlocks_size (prk info previous : ByteArray) (i count : Nat) :
   induction count generalizing previous i with
   | zero => rfl
   | succ count ih =>
-    have hmac_size (key message : ByteArray) : (hmac key message).size = 32 :=
-      (hmac32 key message).size_toArray
-    simp only [expandBlocks, ByteArray.size_append, hmac_size, ih, HASH_LEN,
+    have hmacSha256Bytes_size (key message : ByteArray) : (hmacSha256Bytes key message).size = 32 :=
+      (hmacSha256 key message).size_toArray
+    simp only [expandBlocks, ByteArray.size_append, hmacSha256Bytes_size, ih, HASH_LEN,
       Sha256.DIGEST_SIZE_BYTES]
     omega
 

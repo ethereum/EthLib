@@ -42,7 +42,7 @@ With `R = 2^256 = 2^32 + 977 mod p`, it is `(2^32 + 977)^3`, which is below `p`.
 private def montgomeryCube : Montgomery := ⟨⟨0x2bb1e33795f671, 0x100000b73, 0, 0⟩, by decide⟩
 
 /-- The candidate when its product with `a` is one, or else the Euclidean inverse. -/
-@[inline] def checkMontgomery (c : Option Montgomery) (a : Montgomery) : Montgomery :=
+@[inline] def checkedInverse (c : Option Montgomery) (a : Montgomery) : Montgomery :=
   -- The extended Euclidean algorithm on the plain residue, returned in Montgomery form.
   let fallback := fun () => Montgomery.ofFin (Fin.inverse a.toFin)
   match c with
@@ -73,7 +73,7 @@ A Montgomery product by `R^3` turns that into `a^(-1) R`, the stored form of the
   let c := SafeGcd.Signed.inverse (fun w => Inverse.montgomeryCube * Inverse.finishWords w) p
     Montgomery.inverseComplement 13 w.words
   -- The Euclidean inverse replaces a candidate that fails the check.
-  Inverse.checkMontgomery c a
+  Inverse.checkedInverse c a
 
 /-- The inverse of `a`, which sends `0` to `0`.
 
