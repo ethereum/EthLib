@@ -311,7 +311,7 @@ theorem processEffectiveBalanceUpdates_induction (P : BeaconState preset fork �
 
 /-! ## Registry updates and slashings -/
 
-/-- Joining the activation queue sets the activation eligibility epoch only. -/
+/-- Joining the activation queue changes at most the activation eligibility epoch. -/
 theorem queueForActivation_ok {validator queued : Validator}
     (computed : queueForActivation state validator = .ok queued) :
     ∃ epoch, queued = { validator with activationEligibilityEpoch := epoch } ∧
