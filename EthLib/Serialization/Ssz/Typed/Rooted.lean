@@ -99,6 +99,16 @@ def buildLevels (height : Nat) (level : Array Bytes) : Nat → List (Array Bytes
   -- Each level above pairs up the one below, so `d` levels above the leaves reach depth `d`.
   | above + 1 => level :: buildLevels (height + 1) (pairUp height level) above
 
+/-- The levels always start with the given level. -/
+theorem head?_buildLevels (height : Nat) (level : Array Bytes) (above : Nat) :
+    (buildLevels height level above).head? = some level := by
+  cases above <;> rfl
+
+/-- The levels are never empty. -/
+theorem buildLevels_ne_nil (height : Nat) (level : Array Bytes) (above : Nat) :
+    buildLevels height level above ≠ [] := by
+  cases above <;> nofun
+
 /--
 A level with the entry at a position replaced by a node.
 
@@ -491,16 +501,13 @@ def set (v : RootedVector α length) (index : Nat) (a : α)
 
 /-- The leaves of the tree, read from its first level. -/
 def leaves (v : RootedVector α length) : Array Bytes :=
-  v.levels.get.head (by
-    rw [v.built]
-    cases depthFor (leafCapacity α length) <;> simp [buildLevels])
+  v.levels.get.head (by rw [v.built]; exact buildLevels_ne_nil _ _ _)
 
 /-- The first level of the tree holds the leaves of the elements. -/
 theorem leaves_eq (v : RootedVector α length) :
     v.leaves = sequenceLeaves v.elements.toArray := by
   unfold leaves
-  rw [List.head_eq_iff_head?_eq_some, v.built]
-  cases depthFor (leafCapacity α length) <;> rfl
+  rw [List.head_eq_iff_head?_eq_some, v.built, head?_buildLevels]
 
 /-- The elements after the first `count`, then the fresh elements, so that the length stays. -/
 def shiftElements (v : RootedVector α length) {count : Nat} (fresh : Vector α count)
