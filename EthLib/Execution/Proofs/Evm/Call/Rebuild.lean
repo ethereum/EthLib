@@ -930,6 +930,69 @@ theorem RebuildState.setCode {block : BlockState} {tx tx' : TransactionState}
       (fun account hf => by cases hf; exact .inl hnonce)
       (fun account hf h0 => by cases hf; exact absurd h0 (Nat.pos_iff_ne_zero.mp hnonce))
 
+/-- From Hegotá, setting the code of an account to an indicator of EIP-7851 keeps the property.
+
+The account may have nonce 0, since that indicator is no delegation of EIP-7702.
+
+The hash of the indicator must differ from that of the empty code. -/
+theorem RebuildState.setCode_ecdsaDisabledIndicator {block : BlockState}
+    {tx tx' : TransactionState} {address delegate : Address} (hfork : .hegota ≤ fork)
+    (hne : keccak256 (ecdsaDisabledIndicator delegate) ≠ EMPTY_CODE_HASH)
+    (valid : RebuildState fork block tx)
+    (h : tx.setCode fork address (ecdsaDisabledIndicator delegate) = .ok tx') :
+    RebuildState fork block tx' := by
+  have hset := h
+  have hind : isValidDelegation (ecdsaDisabledIndicator delegate) = false :=
+    isValidDelegation_eq_false_of_isEcdsaDisabledDelegation
+      (isEcdsaDisabledDelegation_ecdsaDisabledIndicator delegate)
+  -- Each returned code keeps its hash: the indicator is stored under its own.
+  have hcode : ∀ hash bytes, tx'.getCode hash = .ok bytes → keccak256 bytes = hash := by
+    intro hash bytes hread
+    by_cases heq : hash = keccak256 (ecdsaDisabledIndicator delegate)
+    · subst heq
+      rw [TransactionState.getCode_setCode_self h hne, Except.ok.injEq] at hread
+      subst hread
+      rfl
+    · rw [TransactionState.getCode_setCode_of_ne h heq] at hread
+      exact valid.code hash bytes hread
+  dsimp only [TransactionState.setCode, TransactionState.storeCode] at h
+  split at h
+  · exact absurd (by assumption) hne
+  · let mid : TransactionState :=
+      { tx with
+        codeWrites :=
+          tx.codeWrites.insert (keccak256 (ecdsaDisabledIndicator delegate))
+            (ecdsaDisabledIndicator delegate) }
+    have hmidcode : mid.getCode (keccak256 (ecdsaDisabledIndicator delegate)) =
+        .ok (ecdsaDisabledIndicator delegate) := by
+      rw [← TransactionState.getCode_modifyState h]
+      exact TransactionState.getCode_setCode_self hset hne
+    -- The stored code is no delegation of EIP-7702, and every other code stays.
+    have hstored : .hegota ≤ fork → DelegationCodesHaveNonce mid := by
+      intro hfork other hn
+      obtain ⟨old, hold, hv⟩ := valid.delegations.2 hfork other hn
+      rw [← TransactionState.getCode_modifyState h]
+      by_cases heq : (mid.getAccount other).codeHash = keccak256 (ecdsaDisabledIndicator delegate)
+      · rw [heq, TransactionState.getCode_setCode_self hset hne]
+        exact ⟨_, rfl, hind⟩
+      · rw [TransactionState.getCode_setCode_of_ne hset heq]
+        exact ⟨old, hold, hv⟩
+    have hmid : RebuildState fork block mid :=
+      ⟨⟨valid.parent,
+        fun hash bytes hread => by
+          rw [← TransactionState.getCode_modifyState h] at hread
+          exact hcode hash bytes hread,
+        valid.plain, valid.clears, ⟨valid.delegations.1, hstored⟩⟩,
+        valid.created⟩
+    -- The account keeps its nonce and gains code, which is no delegation of EIP-7702.
+    exact hmid.modifyState_of_hasNonceOrCode h
+      (fun account hf => by cases hf; exact Nat.le_refl _)
+      (fun account hf => by cases hf; exact .inr hne)
+      (fun account hf _ => by
+        cases hf
+        exact .inr ⟨fun hlt => absurd hlt (Nat.not_lt_of_le hfork),
+          fun _ => ⟨_, hmidcode, hind⟩⟩)
+
 /-- An adoption keeps the property, if the account keeps a nonce or code and holds no indicator.
 
 The adopted hash must rule out an indicator for an account with nonce 0. -/

@@ -18,7 +18,7 @@ A rollback returns to an earlier state, whose nonces are at least those of the s
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -73,6 +73,8 @@ theorem frameSteps_nonceLe (start : TransactionState) {blockEnv : BlockEnvironme
     ⟨(TransactionState.writePendingCode_induction (P := NonceLe start) fork valid.1
       (fun t a c _ ht => ht.trans (nonceLe_adoptCode t a c)) (fun t ht => ht)),
       (TransactionState.parent_writePendingCode fork _).trans valid.2⟩
+  setDelegate _ _ valid h :=
+    ⟨valid.1.trans (nonceLe_setCode h), (TransactionState.parent_setCode h).trans valid.2⟩
   restore vrun vpoint _ :=
     -- The rollback reads every account of the earlier state.
     ⟨vpoint.1.trans (nonceLe_restoreTxState (vrun.2.trans vpoint.2.symm)),
@@ -122,6 +124,8 @@ theorem frameSteps_createdFresh (start : TransactionState) {blockEnv : BlockEnvi
       ⟨N.writePending valid.1 hprep hrun hnone vrun.1,
         fun a ha => vrun.2 a (by
           rwa [(TransactionState.writePendingCode_fields fork _).2.2.2.1] at ha)⟩
+    setDelegate hf hz valid h := ⟨N.setDelegate hf hz valid.1 h,
+      fun a ha => valid.2 a (by rwa [TransactionState.createdAccounts_setCode h] at ha)⟩
     restore vrun vpoint _ :=
       ⟨⟨vpoint.1.1.trans (nonceLe_restoreTxState (vrun.1.2.trans vpoint.1.2.symm)), vrun.1.2⟩,
         vrun.2⟩ }

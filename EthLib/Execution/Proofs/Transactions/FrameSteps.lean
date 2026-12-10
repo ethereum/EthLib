@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.Evm.Call.MessageCall
 public import EthLib.Execution.Proofs.Evm.Instructions.FrameData
 public import EthLib.Execution.Proofs.Transactions.FirstFrame
 public import EthLib.Execution.Proofs.Transactions.Noninterference
+public import EthLib.Execution.Proofs.Transactions.SetDelegate
 public import EthLib.Execution.Transactions.FrameInclusion
 public import EthLib.Execution.Transactions.FrameProcess
 
@@ -28,7 +29,7 @@ Each abort of the frames comes from one of these steps, on a state with the prop
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -294,6 +295,10 @@ structure FrameSteps (fork : Fork) (blockEnv : BlockEnvironment fork) (env : Fra
       .ok ended →
     ended.val.error = none → P ended.val.state →
     P (ended.val.state.writePendingCode fork)
+  /-- From Hegotá, the indicator that the set-delegate operation writes for the sender keeps it. -/
+  setDelegate : ∀ {state state' : TransactionState} {delegate : Address}, .hegota ≤ fork →
+    delegate ≠ NULL_ADDRESS → P state →
+    state.setCode fork env.tx.sender (ecdsaDisabledIndicator delegate) = .ok state' → P state'
   /-- A rollback to an earlier state with the property, from a state with it, keeps it.
 
   The state holds every read of the earlier one. -/
@@ -314,6 +319,7 @@ theorem always : FrameSteps fork blockEnv env gasPrice precompiles fun _ => True
   approve _ _ _ := trivial
   call _ _ _ := trivial
   writePending _ _ _ _ _ := trivial
+  setDelegate _ _ _ _ := trivial
   restore _ _ _ := trivial
 
 /-! ## One frame -/
@@ -370,8 +376,26 @@ theorem executeFrame (steps : FrameSteps fork blockEnv env gasPrice precompiles 
     have v3 := steps.call v2 hprep hrun
     split at h
     · rename_i hnone
-      cases h
-      exact steps.writePending v2 hprep hrun (Option.isNone_iff_eq_none.mp hnone) v3
+      have v4 := steps.writePending v2 hprep hrun (Option.isNone_iff_eq_none.mp hnone) v3
+      split at h
+      -- The set-delegate operation writes the indicator, or rolls back to before the call.
+      · rename_i hruns
+        have back : s2.ReadsLe evm.state := (framePrepare_rel TransactionState.ReadsLe.refl
+          (fun hab hbc => hab.trans hbc)
+          (fun _ _ => (TransactionState.ReadsMore.recordAccountRead _ _).readsLe) hprep).trans
+          (readsLe_processMessage hrun)
+        split at h
+        · cases h
+          exact steps.restore v3 v2 back
+        · cases h
+          exact steps.restore v3 v2 back
+        · cases h
+        · rename_i hw
+          cases h
+          obtain ⟨_, hzero, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
+          exact steps.setDelegate (hegota_le_of_runsSetDelegate hruns) hzero v4 hset
+      · cases h
+        exact v4
     · cases h
       exact v3
 
@@ -392,6 +416,7 @@ theorem readsLe (base : TransactionState) :
     (fun _ _ => (TransactionState.ReadsMore.recordAccountRead _ _).readsLe) hprep).trans
     (readsLe_processMessage hrun))
   writePending _ _ _ _ valid := valid.trans (readsLe_writePendingCode _)
+  setDelegate _ _ valid h := valid.trans (readsLe_setCode h)
   restore valid _ _ := ⟨valid.accountReads, valid.storageReads⟩
 
 /-- One frame holds every read of the loop state before it. -/
@@ -511,7 +536,17 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
   · rename_i first hprep
     rcases bind_eq_error h with h | ⟨_, -, h⟩
     · exact .inr (.inl ⟨_, _, _, _, v2, pays, .inr ⟨first, hprep, h⟩⟩)
-    · split at h <;> cases h
+    · split at h
+      · split at h
+        · split at h
+          · cases h
+          · cases h
+          -- The set-delegate operation never aborts.
+          · rename_i habort
+            exact absurd habort (setDelegateOperation_ne_aborted _ _ _ _ _ _)
+          · cases h
+        · cases h
+      · cases h
 
 /-! ## The loop -/
 

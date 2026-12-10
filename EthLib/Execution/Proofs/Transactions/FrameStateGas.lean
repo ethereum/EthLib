@@ -20,7 +20,7 @@ Each message does, at every fork, for a transaction of at most 16 nonce keys.
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#frame-gas-pools
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#frame-gas-pools
 -/
 
 @[expose] public section
@@ -264,8 +264,7 @@ theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStateP
   · rename_i first hfirst
     obtain ⟨ended, hrun, h⟩ := bind_ok_iff.mp h
     split at h
-    · cases h
-      -- The call of the frame starts with the state gas of the frame, and its execution gas.
+    · -- The call of the frame starts with the state gas of the frame, and its execution gas.
       obtain ⟨hbase, hpool, hgas⟩ :=
         prepareFirstFrame_frameMeter (target := env.tx.resolveTarget frame) rfl hfirst
       change first.meter.baseline = frame.limits.state.toNat at hbase
@@ -285,6 +284,32 @@ theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStateP
           min first.meter.pool first.meter.baseline := by
         rw [Nat.le_min]
         omega
+      split at h
+      -- The set-delegate operation records none when it rolls back.
+      --
+      -- Its write pays its state gas within the ratio of the execution gas that it charges.
+      · split at h
+        · cases h
+          exact Nat.zero_le _
+        · cases h
+          exact Nat.zero_le _
+        · cases h
+        · rename_i hw
+          cases h
+          obtain ⟨_, -, -, hwrite, -, hcharge, hpool', -⟩ := setDelegateOperation_eq_written hw
+          have hmul2 : frameStateRatio * SETSELFDELEGATE_WRITE_GAS ≤
+              frameStateRatio * GasMeter.gasLeft ended.val.gas := Nat.mul_le_mul_left _ hwrite
+          have hc : NEW_ACCOUNT_STATE_GAS + AUTH_BASE_STATE_GAS ≤
+              frameStateRatio * SETSELFDELEGATE_WRITE_GAS := by
+            simp [frameStateRatio_eq, NEW_ACCOUNT_STATE_GAS, AUTH_BASE_STATE_GAS,
+              STATE_BYTES_PER_NEW_ACCOUNT, STATE_BYTES_PER_AUTH_BASE, CPSB,
+              SETSELFDELEGATE_WRITE_GAS, ACCOUNT_WRITE]
+          have hle : (if (ended.val.state.writePendingCode fork).isAccountAlive env.tx.sender then
+              0 else NEW_ACCOUNT_STATE_GAS) ≤ NEW_ACCOUNT_STATE_GAS := by
+            split <;> omega
+          dsimp only [GasMeter.reservoir, GasMeter.gasLeft] at hpool' hcharge hmul2 ⊢
+          omega
+      cases h
       dsimp only [GasMeter.reservoir]
       omega
     · cases h

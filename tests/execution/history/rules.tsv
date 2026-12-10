@@ -1767,6 +1767,7 @@ Execution.FrameTransactions.MAX_FRAMES	-	64
 Execution.FrameTransactions.MAX_NONCE_KEYS	-	16
 Execution.FrameTransactions.MAX_NONCE_SEQ	-	18446744073709551615
 Execution.FrameTransactions.PROOF_CLAIM_LENGTH	-	64
+Execution.FrameTransactions.SET_DELEGATE_DATA_LENGTH	-	24
 Execution.History.E2HS_BLOCKS	-	8192
 Execution.History.MAX_ERA1_BLOCKS	-	8192
 Execution.History.MAX_HEADER_LENGTH	-	2048

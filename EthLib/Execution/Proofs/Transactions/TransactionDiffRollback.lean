@@ -13,7 +13,7 @@ So the events of the receipts replayed after it follow the events from before th
 Source: [EIP-7906][eip-7906] and [EIP-8141][eip-8141].
 
 [eip-7906]: https://github.com/ethereum/EIPs/blob/25ac2920ea3a958911e380498bb7c8fbca201542/EIPS/eip-7906.md#results-ordering
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section

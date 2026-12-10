@@ -2095,7 +2095,8 @@ From Hegotá it may also write an indicator of EIP-7851 of a nonzero delegate, w
 A transaction whose type exists at its fork writes only such code, or from Pectra a delegation indicator (`codeRules_processTransaction`, `Proofs/Transactions/CodeRules.lean`).
 That indicator is one of EIP-7702, or from Hegotá one of EIP-7851, and never delegates to the zero address, since an authorization to it clears the code and SETSELFDELEGATE to it halts (`TxCodeRules`).
 So each account whose code a valid block changes gets code that meets these rules, or from Pectra a delegation indicator (`stateTransition_codeRules`, `Proofs/Blocks/CodeRules.lean`).
-That covers the frame transactions of EIP-8141, whose frames write code only through their calls.
+That covers the frame transactions of EIP-8141, whose frames write code through their calls.
+From Hegotá, the set-delegate operation of their default code also writes code: an indicator of EIP-7851 of a nonzero delegate, at the sender (`setDelegateOperation_eq_written`, `Proofs/Transactions/SetDelegate.lean`).
 From Hegotá, SETSELFDELEGATE of EIP-7851 stores an indicator under its hash and records that hash as pending, and the end of the top-level frame gives it to the account.
 So every code hash that an account takes is written, empty or its own from before (`HashFrom`, `Proofs/Evm/Call/CodeOrigin.lean`), and the statement over blocks keeps its form at every fork.
 `Proofs/Transactions/EcdsaDisabledKept.lean` proves that the steps that could give a disabled ECDSA key its authority back keep the account at an indicator of EIP-7851.
@@ -2107,6 +2108,7 @@ So an account that holds an indicator of EIP-7851 before a block has its key dis
 Disabled means that the key signs no transaction and no authorization (`Proofs/Transactions/EcdsaDisabled.lean`).
 For a frame transaction, that holds because the default code runs only at an account with no code.
 A frame at such an account succeeds only when its call to the account starts and ends with no error, never by the default code (`executeFrame_call_of_ecdsaDisabled`).
+The set-delegate operation never runs at such an account (`runsSetDelegate_eq_false_of_ecdsaDisabled`), and it leaves the key of the sender disabled (`ecdsaDisabled_of_setDelegateOperation`).
 From Hegotá, ECRECOVER returns the address of a signer whose code is neither empty nor an indicator of EIP-7702 only when the signer vouches for the call in its own transient storage, by EIP-8151 (`output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation`).
 An indicator of EIP-7851 is such code, so the same holds for such an account (`output_checkSignerCode_of_isEcdsaDisabledDelegation`).
 With a vouch and the gas for the check, it returns the address that it recovered, whatever the code of the signer (`output_checkSignerCode_of_vouched`).

@@ -205,8 +205,18 @@ private theorem executeFrame_receipt {blockEnv : BlockEnvironment fork} {env : F
       exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
   · obtain ⟨⟨evm, used⟩, -, h⟩ := bind_ok_iff.mp h
     split at h
-    · cases h
-      exact ⟨rfl, Nat.sub_le _ _, Nat.sub_le _ _⟩
+    · split at h
+      -- The set-delegate operation rolls back, or charges both pools from what is left.
+      · split at h
+        · cases h
+          exact ⟨rfl, Nat.sub_le _ _, Nat.zero_le _⟩
+        · cases h
+          exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
+        · cases h
+        · cases h
+          exact ⟨rfl, Nat.sub_le _ _, Nat.sub_le _ _⟩
+      · cases h
+        exact ⟨rfl, Nat.sub_le _ _, Nat.sub_le _ _⟩
     · cases h
       exact ⟨rfl, Nat.sub_le _ _, Nat.zero_le _⟩
 

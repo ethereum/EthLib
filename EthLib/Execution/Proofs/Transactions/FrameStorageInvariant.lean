@@ -22,7 +22,7 @@ No frame of the transaction may output another code with the Keccak-256 hash of 
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -231,7 +231,7 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
   unfold executeFrame at h
   dsimp only at h
   unfold FrameCallApart at apart
-  generalize env.tx.resolveTarget frame = target at h apart
+  generalize htg : env.tx.resolveTarget frame = target at h apart
   generalize frameOrigin env frame = origin at h apart
   -- The frame reads its target, then its caller when it sends value.
   have g1 : FrameGood address code Inv parent (run.state.recordAccountRead target) :=
@@ -278,17 +278,47 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
       FrameGood.call hyp indicators frames htarget safe1 hprep (apart first hprep) hrun g2
     split at h
     · -- A frame that succeeds writes the pending code hashes.
-      cases h
-      refine ⟨goodAt_writePendingCode g3.1 fun _ => .of_none g3.2.2.2,
-        (TransactionState.parent_writePendingCode fork _).trans g3.2.1,
-        fun hmem => g3.2.2.1 (by
-          rwa [(TransactionState.writePendingCode_fields fork _).2.2.2.1] at hmem), ?_⟩
-      -- The write clears the pending code hashes, from Hegotá.
-      by_cases hf : fork < .hegota
-      · rw [TransactionState.writePendingCode_of_lt _ hf]
-        exact g3.2.2.2
-      · rw [pendingCode_writePendingCode _ (Nat.le_of_not_lt hf)]
-        exact Std.ExtTreeMap.getElem?_empty
+      have g4 : FrameGood address code Inv parent (evm.state.writePendingCode fork) := by
+        refine ⟨goodAt_writePendingCode g3.1 fun _ => .of_none g3.2.2.2,
+          (TransactionState.parent_writePendingCode fork _).trans g3.2.1,
+          fun hmem => g3.2.2.1 (by
+            rwa [(TransactionState.writePendingCode_fields fork _).2.2.2.1] at hmem), ?_⟩
+        -- The write clears the pending code hashes, from Hegotá.
+        by_cases hf : fork < .hegota
+        · rw [TransactionState.writePendingCode_of_lt _ hf]
+          exact g3.2.2.2
+        · rw [pendingCode_writePendingCode _ (Nat.le_of_not_lt hf)]
+          exact Std.ExtTreeMap.getElem?_empty
+      split at h
+      -- The set-delegate operation rolls back to `s2`, or writes an indicator for the sender.
+      · rename_i hr
+        have back : FrameGood address code Inv parent (evm.state.restoreTxState s2) :=
+          ⟨g2.1.of_keepsAt (keepsAt_restoreTxState (g3.2.1.trans g2.2.1.symm)), g3.2.1,
+            g3.2.2.1, g2.2.2.2⟩
+        split at h
+        · cases h
+          exact back
+        · cases h
+          exact back
+        · cases h
+        · rename_i hw
+          cases h
+          obtain ⟨_, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
+          -- The sender has no code, so it is not the account that holds `code`.
+          have hne : address ≠ env.tx.sender := by
+            intro he
+            have hs : target = env.tx.sender := htg.symm.trans (sender_of_runsSetDelegate hr).2
+            have hc := codeHash_of_runsSetDelegate hr
+            have hh := g1.1.1.1
+            rw [he, ← hs, hc] at hh
+            exact hyp.hash_ne hh.symm
+          exact ⟨g4.1.of_keepsAt (keepsAt_setCode hyp hset hne
+              (indicators (hegota_le_of_runsSetDelegate hr) _)),
+            (TransactionState.parent_setCode hset).trans g4.2.1,
+            by rw [TransactionState.createdAccounts_setCode hset]; exact g4.2.2.1,
+            by rw [TransactionState.pendingCode_setCode hset]; exact g4.2.2.2⟩
+      · cases h
+        exact g4
     · cases h
       exact g3
 

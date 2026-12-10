@@ -414,7 +414,7 @@ The writes are admitted: they halt anyway, as in any static call.
 
 STATICCALL is admitted, and its step checks that it calls an allowed precompile.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#pure-context
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#pure-context
 -/
 def pureAdmitted : Op → Bool
   -- Arithmetic, comparisons, bits and hashing: `0x00` to `0x0b`, `0x10` to `0x1e`, `0x20`.
