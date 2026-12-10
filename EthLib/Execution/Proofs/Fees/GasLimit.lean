@@ -3,12 +3,13 @@ module
 public import EthLib.Execution.Fees.GasLimit
 public import EthLib.Base.Proofs.Fork
 public import EthLib.Base.Proofs.GasLimit
-import EthLib.Base.Proofs.Uint64
 
 /-!
 # Proofs: the gas limit rule
 
 The theorems bound how far the rule lets blocks move the gas limit.
+
+The highest limit after a parent's limit is the greatest that the rule accepts.
 
 They also show that a gas limit toward a target follows the rule.
 -/
@@ -29,24 +30,25 @@ theorem checkGasLimit_iff (gasLimit parentGasLimit : Nat) :
   exact ⟨fun ⟨a, b, c⟩ => ⟨of_decide_eq_true a, of_decide_eq_true b, of_decide_eq_true c⟩,
     fun ⟨a, b, c⟩ => ⟨decide_eq_true a, decide_eq_true b, decide_eq_true c⟩⟩
 
-/-- For a parent of at least 5000, a successful bound is the greatest limit the rule accepts. -/
-theorem checkGasLimit_and_le_of_maxGasLimitAfter {parent high : UInt64}
+/-- After a parent's limit of at least 5000, the rule accepts the highest limit. -/
+theorem checkGasLimit_of_maxGasLimitAfter {parent high : UInt64}
     (hParent : LIMIT_MINIMUM ≤ parent.toNat) (hMax : Base.maxGasLimitAfter parent = .ok high) :
-    checkGasLimit high.toNat parent.toNat = true ∧
-      ∀ candidate : Nat, checkGasLimit candidate parent.toNat = true → candidate ≤ high.toNat := by
-  have hHigh : high.toNat = parent.toNat + (parent.toNat / 1024 - 1) := by
-    unfold Base.maxGasLimitAfter at hMax
-    have hSum := (Base.Uint64.addChecked_ok_iff.mp hMax).2
-    simpa only [Base.Uint64.toNat_saturatingSub, UInt64.toNat_div, UInt64.reduceToNat] using hSum
+    checkGasLimit high.toNat parent.toNat = true := by
+  rw [checkGasLimit_iff, Base.toNat_of_maxGasLimitAfter hMax]
   unfold LIMIT_MINIMUM at hParent
-  -- A positive adjustment puts the bound exactly one below the strict upper limit.
-  have hDelta : 0 < parent.toNat / 1024 := by omega
-  constructor
-  · rw [checkGasLimit_iff, hHigh]
-    omega
-  · intro candidate hCandidate
-    have hUpper := ((checkGasLimit_iff _ _).mp hCandidate).1
-    omega
+  -- A parent's limit of at least 5000 has a positive 1024th.
+  --
+  -- So the highest limit is exactly one below the strict upper bound of the rule.
+  have : 0 < parent.toNat / 1024 := by omega
+  omega
+
+/-- Every limit that the rule accepts is at most the highest limit after the parent's. -/
+theorem le_of_maxGasLimitAfter_of_checkGasLimit {parent high : UInt64} {candidate : Nat}
+    (hMax : Base.maxGasLimitAfter parent = .ok high)
+    (h : checkGasLimit candidate parent.toNat = true) : candidate ≤ high.toNat := by
+  have := Base.toNat_of_maxGasLimitAfter hMax
+  have := ((checkGasLimit_iff _ _).mp h).1
+  omega
 
 /-- One block multiplies the gas limit by less than `1025 / 1024`. -/
 theorem mul_lt_of_checkGasLimit {gasLimit parentGasLimit : Nat}

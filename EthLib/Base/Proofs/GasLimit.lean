@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.GasLimit
+import EthLib.Base.Proofs.Uint64
 
 /-!
 # Proofs: the gas limit toward a target
@@ -8,6 +9,8 @@ public import EthLib.Base.GasLimit
 The gas limit toward a target stays within one step of the parent's limit.
 
 A target within that step is the gas limit itself.
+
+The highest limit after a parent's limit is that limit plus one step.
 -/
 
 @[expose] public section
@@ -36,5 +39,13 @@ theorem gasLimitToward_of_le_of_le {parentGasLimit target : Nat}
   split
   · omega
   · split <;> omega
+
+/-- A highest limit that fits in 64 bits is the parent's limit plus one step. -/
+theorem toNat_of_maxGasLimitAfter {parentGasLimit high : UInt64}
+    (h : maxGasLimitAfter parentGasLimit = .ok high) :
+    high.toNat = parentGasLimit.toNat + (parentGasLimit.toNat / 1024 - 1) := by
+  unfold maxGasLimitAfter at h
+  have sum := (Uint64.addChecked_ok_iff.mp h).2
+  simpa only [Uint64.toNat_saturatingSub, UInt64.toNat_div, UInt64.reduceToNat] using sum
 
 end EthLib.Base
