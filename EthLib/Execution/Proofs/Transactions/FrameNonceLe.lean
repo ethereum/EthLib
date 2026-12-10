@@ -144,7 +144,7 @@ theorem processFrameTransaction_nonceLe {blockEnv : BlockEnvironment fork}
   have hnone : ∀ address, address ∉ included.state.createdAccounts := fun address => by
     rw [checkFrameInclusion_createdAccounts hcheck]
     simp [TransactionState.ofBlock]
-  obtain ⟨run, payer, paid, hrun, -, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
+  obtain ⟨run, paid, hrun, -, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
   obtain ⟨-, keeps, -⟩ := hpaid.facts
   have vrun := (frameSteps_createdFresh included.state).runFrames _ _ _ run hrun
     (FrameSteps.loopHas_start ⟨⟨NonceLe.refl _, rfl⟩, fun a ha => .inl ha⟩)

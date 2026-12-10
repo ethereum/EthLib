@@ -12,7 +12,7 @@ At settlement, the payer gets the refund and the coinbase gets the tip under [EI
 
 The deletion of marked accounts preserves these balances under [EIP-8246][eip-8246].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#transaction-settlement
 [eip-8246]: https://github.com/ethereum/EIPs/blob/f1ade090fd315895461fc3e249cb1a675aeb55a9/EIPS/eip-8246.md#specification
 -/
 
@@ -30,9 +30,7 @@ open EthLib.Execution.Transactions
 
 When the payer is the coinbase, its account receives both credits.
 
-The fees use the charge recorded in the body's cumulative gas.
-
-The deletion of marked accounts preserves each balance. -/
+The fees use the gas that the transaction adds to the cumulative gas of the block. -/
 theorem applyFrameTransaction_feeBalances {fork : Fork} {env : BlockEnvironment fork}
     {index : Nat} {before after : BodyOutput fork} {tx : FrameTransaction}
     {overrides : BodyOverrides}

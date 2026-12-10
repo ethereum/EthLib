@@ -420,7 +420,7 @@ theorem processFrameTransaction_holdsIndicator
         rw [checkFrameInclusion_createdAccounts hcheck]
         simp [TransactionState.ofBlock]⟩,
       holdsIndicator_of_eq (by rw [hw.getAccount hp]) (hw.getCode hp) holds⟩
-  obtain ⟨run, payer, paid, hrun, -, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
+  obtain ⟨run, paid, hrun, -, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
   -- The frames keep the indicator, and never create the account.
   have vrun := (frameSteps_holdsIndicator block address nonempty hfork).runFrames _ _ _ run
     hrun (FrameSteps.loopHas_start vin)
@@ -881,7 +881,7 @@ theorem processFrameTransaction_indicatorsStored {blockEnv : BlockEnvironment fo
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .ok out) :
     IndicatorsStored out.state := by
-  obtain ⟨run, payer, paid, hrun, -, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
+  obtain ⟨run, paid, hrun, -, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
   -- The loop starts with no batch and no prefix end.
   have vrun := runFrames_frameStored (parent := state.parent) _ _ _ run apart
     ⟨⟨stored, rfl⟩, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩ hrun

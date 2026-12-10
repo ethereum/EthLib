@@ -367,9 +367,9 @@ theorem FramePaid.facts {out : FrameTxOutput} {payer : Address} {state paid : Tr
 
 /-- The two credits add the refund to the payer and the tip to the coinbase in wei.
 
-When both names refer to the same account, that account gets both credits.
+When the payer is the coinbase, its account gets both credits.
 
-The escrow fits in a word. -/
+It assumes that the escrow fits in a 256-bit word. -/
 theorem FramePaid.balance {out : FrameTxOutput} {payer : Address} {state paid : TransactionState}
     (h : FramePaid fork blockEnv env baseFee blobBaseFee out payer state paid)
     (hcap : env.maxCost < 2 ^ 256) (address : Address) :
@@ -395,8 +395,14 @@ theorem FramePaid.balance {out : FrameTxOutput} {payer : Address} {state paid : 
   dsimp only
   rw [tip, refund]
 
--- Keep the payer in the frame result available to the fee balance proof.
-private theorem processFrameTransaction_eq_ok_payer {state : TransactionState} {out : FrameTxOutput}
+/-- A frame transaction that runs: its frames, its two credits and the deletion of its marks.
+
+The frames run to `run` and approve the payer that the output records.
+
+The credits of that payer and of the coinbase lead to `paid`.
+
+The marked accounts of `run` are then deleted from `paid`, which gives the state at the end. -/
+theorem processFrameTransaction_eq_ok {state : TransactionState} {out : FrameTxOutput}
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .ok out) :
     ∃ (run : FrameRun) (paid : TransactionState),
@@ -417,28 +423,11 @@ private theorem processFrameTransaction_eq_ok_payer {state : TransactionState} {
       ⟨mid, mapError_ok_iff.mp hmid, mapError_ok_iff.mp hpaid⟩, mapError_ok_iff.mp hdeleted⟩
   · cases h
 
-/-- A frame transaction that runs: its frames, its two credits and the deletion of its marks.
-
-The frames run to `run`, and the credits of the payer and the coinbase lead to `paid`.
-
-The marked accounts of `run` are then deleted from `paid`, which gives the state at the end. -/
-theorem processFrameTransaction_eq_ok {state : TransactionState} {out : FrameTxOutput}
-    (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
-      precompiles = .ok out) :
-    ∃ (run : FrameRun) (payer : Address) (paid : TransactionState),
-      Transactions.runFrames fork blockEnv env fees.gasPrice precompiles env.tx.frames 0
-          (.start env.tx state) = .ok run ∧
-      run.st.payer = some payer ∧
-      FramePaid fork blockEnv env baseFee blobBaseFee out payer run.state paid ∧
-      deleteMarkedAccounts fork paid run.journal.marked = .ok out.state := by
-  obtain ⟨run, paid, hrun, hpayer, hpaid, hdel⟩ := processFrameTransaction_eq_ok_payer h
-  exact ⟨run, out.payer, paid, hrun, hpayer, hpaid, hdel⟩
-
-/-- From Glamsterdam, a successful frame transaction credits its payer and the coinbase.
+/-- From Glamsterdam, a frame transaction that runs credits its payer and the coinbase.
 
 Each final balance is the balance after the frames plus the applicable credits in wei.
 
-The escrow fits in a word. The deletion of the marked accounts keeps each balance. -/
+It assumes that the escrow fits in a 256-bit word. -/
 theorem processFrameTransaction_feeBalances (hfork : .glamsterdam ≤ fork)
     {state : TransactionState} {out : FrameTxOutput}
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
@@ -453,8 +442,9 @@ theorem processFrameTransaction_feeBalances (hfork : .glamsterdam ≤ fork)
           (run.state.getAccount address).balance.toNat +
           (if out.payer = address then split.payerRefund else 0) +
           (if blockEnv.coinbase = address then split.priorityFee else 0) := by
-  obtain ⟨run, paid, hrun, hpayer, hpaid, hdel⟩ := processFrameTransaction_eq_ok_payer h
+  obtain ⟨run, paid, hrun, hpayer, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
   refine ⟨run, hrun, hpayer, fun address => ?_⟩
+  -- From Glamsterdam, by EIP-8246, the deletion of the marked accounts keeps each balance.
   have hbalance : (out.state.getAccount address).balance = (paid.getAccount address).balance := by
     by_cases hmem : address ∈ run.journal.marked
     · rw [(deleteMarkedAccounts_clears hfork hdel hmem).1]
@@ -489,11 +479,11 @@ theorem processFrameTransaction_deletesMarked (hfork : .glamsterdam ≤ fork)
             { paid.getAccount address with nonce := 0, codeHash := EMPTY_CODE_HASH } ∧
           ∀ key, out.state.getStorage address key = 0) ∧
       SameOutside run.journal.marked.toList paid out.state := by
-  obtain ⟨run, payer, paid, hrun, hpayer, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
+  obtain ⟨run, paid, hrun, hpayer, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
   -- The frames mark only accounts created in the transaction, which starts with none created.
   have created := (markSteps_created (Nat.le_trans (by decide) hfork)).runFrames
     (Nat.le_trans (by decide) hfork) _ _ _ run hrun (loopMarks_start (fun _ h => nomatch h))
-  exact ⟨run, payer, paid, hrun, hpayer, hpaid, created,
+  exact ⟨run, out.payer, paid, hrun, hpayer, hpaid, created,
     fun _ mem => deleteMarkedAccounts_clears hfork hdel mem, sameOutside_deleteMarkedAccounts hdel⟩
 
 /-- From the provisional fork, a frame transaction deletes no account.
@@ -509,7 +499,7 @@ theorem processFrameTransaction_deletesNone (hfork : .provisional ≤ fork)
       run.st.payer = some payer ∧
       (∀ address, address ∉ run.journal.marked) ∧
       FramePaid fork blockEnv env baseFee blobBaseFee out payer run.state out.state := by
-  obtain ⟨run, payer, paid, hrun, hpayer, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
+  obtain ⟨run, paid, hrun, hpayer, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
   have none := (markSteps_none hfork).runFrames (Nat.le_trans (by decide) hfork) _ _ _ run hrun
     (loopMarks_start (fun _ h => Std.ExtTreeSet.not_mem_empty h))
   -- With no mark, the deletion keeps the state.
@@ -522,6 +512,6 @@ theorem processFrameTransaction_deletesNone (hfork : .provisional ≤ fork)
   unfold deleteMarkedAccounts at hdel
   rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList, hnil] at hdel
   cases hdel
-  exact ⟨run, payer, hrun, hpayer, none, hpaid⟩
+  exact ⟨run, out.payer, hrun, hpayer, none, hpaid⟩
 
 end EthLib.Execution.Transactions
