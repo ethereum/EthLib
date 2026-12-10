@@ -994,7 +994,7 @@ theorem getPtc_of_cutPtcWindow {post : Base.Fork} {config : Config}
       ptcWindowPosition config after slot = ptcWindowPosition config state slot := by
     unfold ptcWindowPosition committeeWindowPosition getCurrentEpoch
     rw [sameSlot]
-  obtain ⟨-, window⟩ := cutPtcWindow_ok_iff.mp cut
+  obtain ⟨_, window⟩ := cutPtcWindow_ok_iff.mp cut
   unfold getPtc
   rw [samePosition, window]
   simp only [bind, Except.bind, RootedVector.ofVector, Vector.getElem?_map, sameSlot]
