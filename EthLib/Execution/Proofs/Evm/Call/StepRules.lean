@@ -82,7 +82,7 @@ structure FrameStepRules (fork : Fork) (R : Evm fork Meter → Evm fork Meter �
 
   It then records that hash as pending for the account of the frame.
 
-  The delegate is not the zero address, for which SETSELFDELEGATE records nothing. -/
+  The delegate is not the zero address, for which SETSELFDELEGATE halts. -/
   selfDelegate : .hegota ≤ fork →
     ∀ (evm : Evm fork Meter) (delegate : Address) (code : ByteArray),
     evm.state.getCode (evm.state.getAccount evm.message.currentTarget).codeHash = .ok code →
@@ -223,17 +223,16 @@ theorem tstoreStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
 /-- A successful SETSELFDELEGATE, which exists from Hegotá, keeps the relation. -/
 theorem setselfdelegateStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
     (hfork : .hegota ≤ fork) (h : Evm.setselfdelegateStep fork evm = .ok after) : R evm after := by
-  obtain ⟨-, word, e1, e2, code, h1, h2, hc, hd, h⟩ := setselfdelegateStep_eq_ok h
-  -- The pop and the charge keep the context.
-  have c2 : SameContext evm e2 := (popWord_sameContext h1).trans (chargeGas_sameContext h2)
-  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨hz, e3, h3, rfl⟩
-  -- The zero address changes nothing.
-  · exact rules.static ((StaticStep.of_sameContext (c2.trans (pushWord_sameContext h3))).advance)
-  -- Any other address records its indicator.
-  · have key := rules.selfDelegate hfork e2 (toAddressMasked word) code
-      (Base.mapError_ok_iff.mp hc) hd hz
-    exact rules.trans (rules.static (.of_sameContext c2)) (rules.trans key
-      (rules.static (.advance (.of_sameContext (pushWord_sameContext h3)))))
+  obtain ⟨-, word, e1, e2, code, e3, h1, h2, hc, hd, hz, h3, rfl⟩ := setselfdelegateStep_eq_ok h
+  -- The pop and the charges keep the context.
+  have c3 : SameContext evm e3 :=
+    (popWord_sameContext h1).trans ((chargeGas_sameContext h2).trans (chargeGas_sameContext h3))
+  have e23 := chargeGas_sameContext h3
+  -- The record of the indicator, then the end of the frame.
+  have key := rules.selfDelegate hfork e3 (toAddressMasked word) code
+    (by rw [e23.state, e23.message]; exact Base.mapError_ok_iff.mp hc) hd hz
+  exact rules.trans (rules.static (.of_sameContext c3)) (rules.trans key
+    (rules.static (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩)))
 
 /-- Each successful instruction that gives the next frame keeps the relation.
 

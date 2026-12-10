@@ -29,7 +29,7 @@ Where each code is under its own hash, that fails only for an explicit collision
 
 A transaction and a block keep each account that holds an indicator, in their own files.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#specification
+[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#specification
 -/
 
 @[expose] public section
@@ -76,26 +76,11 @@ theorem indicatorsStored_selfDelegateState {tx : TransactionState}
 theorem ecdsaDisabled_setselfdelegateStep {evm after : Evm fork Meter}
     (h : setselfdelegateStep fork evm = .ok after) {address : Address}
     (disabled : EcdsaDisabled evm.state address) : EcdsaDisabled after.state address := by
-  obtain ⟨-, word, e1, e2, code, h1, h2, -, -, h⟩ := setselfdelegateStep_eq_ok h
-  have s1 : e1.state = evm.state := by
-    obtain ⟨⟨y, st⟩, -, h⟩ := Base.bind_ok_iff.mp h1
-    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨-, rfl⟩ := h
-    rfl
-  have s2 : e2.state = evm.state := by
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h2
-    cases h
-    exact s1
-  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨-, e3, h3, rfl⟩
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h3
-    cases h
-    simp only [advance, s2]
-    exact disabled
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h3
-    cases h
-    simp only [advance]
-    rw [s2]
-    exact ecdsaDisabled_selfDelegateState _ _ disabled
+  obtain ⟨-, word, e1, e2, code, e3, h1, h2, -, -, -, h3, rfl⟩ := setselfdelegateStep_eq_ok h
+  have s3 : e3.state = evm.state := ((popWord_sameContext h1).trans
+    ((chargeGas_sameContext h2).trans (chargeGas_sameContext h3))).state
+  rw [s3]
+  exact ecdsaDisabled_selfDelegateState _ _ disabled
 
 /-- The write of the pending code hashes keeps every disabled key disabled.
 

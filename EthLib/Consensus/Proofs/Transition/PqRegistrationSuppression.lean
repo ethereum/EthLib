@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Transition.ParentPayload
 import EthLib.Base.Proofs.Uint64
+import EthLib.Consensus.Proofs.Mutators
 import EthLib.Consensus.Proofs.Transition.PqRegistrations
 import EthLib.Consensus.Proofs.Transition.Requests
 
@@ -29,13 +30,15 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config}
   {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {sourceIndex : ValidatorIndex}
   {source : Validator} {targetIndex : ValidatorIndex}
 
-/-- Queueing a consolidation removes the PQ registrations of its source and keeps the others. -/
+/-- Queueing a consolidation removes the first PQ registration of its source.
+
+The last registration takes its place. -/
 theorem queueConsolidation_validatorPqRegistrations
     (computed :
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
     after.validatorPqRegistrations =
-      (fun heze => ⟨(state.validatorPqRegistrations heze).data.filter
-        (·.validatorIndex != sourceIndex)⟩) := by
+      (fun heze => ⟨swapRemoveFirst (state.validatorPqRegistrations heze).data
+        (·.validatorIndex == sourceIndex)⟩) := by
   obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
   obtain ⟨_, hwritten⟩ := setValidator_ok run.writtenOk
   rw [ConsolidationRun.result, removeValidatorPqRegistration, hwritten]
@@ -95,27 +98,33 @@ theorem processParentPqRegistrations_unregistered {heze : .hegota ≤ fork ∧ f
     cases at_
     exact exiting open_
 
-/-- Queueing a consolidation leaves no PQ registration of its source. -/
+/-- Queueing a consolidation leaves no PQ registration of its source.
+
+The registrations before have distinct owners, so the source has at most one. -/
 theorem queueConsolidation_unregistered {heze : .hegota ≤ fork ∧ fork < .pq}
+    (owners : ((state.validatorPqRegistrations heze).data.toList.map (·.validatorIndex)).Nodup)
     (computed :
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
     ∀ r ∈ (after.validatorPqRegistrations heze).data, r.validatorIndex ≠ sourceIndex := by
   intro r member
   rw [queueConsolidation_validatorPqRegistrations computed] at member
-  exact bne_iff_ne.mp (Array.mem_filter.mp member).2
+  exact ne_of_mem_swapRemoveFirst owners member
 
 /-- With a nonzero withdrawability delay, a queued consolidation blocks a new registration.
 
-PQ registration requests run directly on the state that follows skip its source. -/
+PQ registration requests run directly on the state that follows skip its source.
+
+The registrations before have distinct owners. -/
 theorem queueConsolidation_suppresses_pqRegistration {heze : .hegota ≤ fork ∧ fork < .pq}
     {requests : ExecutionRequests preset fork} {final : BeaconState preset fork}
     (delay : config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY ≠ 0)
+    (owners : ((state.validatorPqRegistrations heze).data.toList.map (·.validatorIndex)).Nodup)
     (computed :
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after)
     (registered : processParentPqRegistrations after requests = .ok final) :
     ∀ r ∈ (final.validatorPqRegistrations heze).data, r.validatorIndex ≠ sourceIndex := by
   obtain ⟨validator, found, exiting⟩ := queueConsolidation_source_exiting delay computed
   exact processParentPqRegistrations_unregistered found exiting
-    (queueConsolidation_unregistered computed) registered
+    (queueConsolidation_unregistered owners computed) registered
 
 end EthLib.Consensus

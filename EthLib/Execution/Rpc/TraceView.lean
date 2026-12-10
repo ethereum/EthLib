@@ -113,6 +113,7 @@ def stepErrorText : EvmError → String
   | .unknownBlockHash _ => "block hash unknown"
   | .unavailable => "value unavailable"
   | .selfDelegateWithoutDelegation => "self delegate without delegation"
+  | .selfDelegateToZero => "self delegate to the zero address"
   | .impureInstruction _ => "instruction outside the pure context"
   | .protocolVerifierCall _ => "call to a protocol verifier"
 

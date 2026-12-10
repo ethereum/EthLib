@@ -34,9 +34,11 @@ def pqVrfRoot (pqData : Vector UInt8 64) : Root :=
 
 /-- At Heze: the state after a validator PQ registration request.
 
-The validator must not have started to exit, and must have compounding credentials.
+The validator must not have started to exit.
 
-A validator with credentials of prefix `0x01` must first switch to compounding ones ([EIP-8483]).
+Its credentials must name an execution address: prefix `0x01` or `0x02`.
+
+[EIP-8483] accepts only `0x02`; EthLib follows the later consensus rule, which takes both.
 
 The request comes from the address of those credentials.
 
@@ -55,8 +57,8 @@ def processValidatorPqRegistrationRequest (state : BeaconState preset fork)
   let validator := state.validators.data[position]
   -- The validator has not started to exit.
   unless validator.exitEpoch == FAR_FUTURE_EPOCH do return state
-  -- Its credentials are compounding.
-  unless hasCompoundingWithdrawalCredential validator do return state
+  -- Its credentials name an execution address.
+  unless hasExecutionWithdrawalCredential validator do return state
   -- Their last 20 bytes are the source address of the request.
   unless credentialAddress validator.withdrawalCredentials == request.sourceAddress do
     return state

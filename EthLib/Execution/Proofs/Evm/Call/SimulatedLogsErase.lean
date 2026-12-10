@@ -698,7 +698,7 @@ private theorem setselfdelegateOpStep_keeps {op : Op}
     obtain ⟨word, e1⟩ := r
     simp only [Functor.map, Except.map, bind, Except.bind]
     rw [chargeGas_prepend]
-    cases hc : chargeGas e1 GasCosts.OPCODE_SETSELFDELEGATE with
+    cases hc : chargeGas e1 GasCosts.SETSELFDELEGATE_ACCESS_GAS with
     | error e => rfl
     | ok e2 =>
       simp only [Functor.map, Except.map]
@@ -713,19 +713,12 @@ private theorem setselfdelegateOpStep_keeps {op : Op}
         simp only [hd, Bool.false_eq_true, ↓reduceIte]
         by_cases hz : Base.toAddressMasked word = NULL_ADDRESS
         · simp only [hz, ite_true]
-          rw [pushWord_prepend]
-          cases pushWord e2 0 <;> rfl
+          rfl
         simp only [hz, ↓reduceIte]
-        generalize
-          (e2.state.storeCode (ecdsaDisabledIndicator (Base.toAddressMasked word))).setPendingCode
-          e2.message.currentTarget
-          (Cryptography.Hash.Keccak.keccak256 (ecdsaDisabledIndicator (Base.toAddressMasked word)))
-          = S
-        have hm : ({ e2 with state := S, substate := (e2.prependSimulatedLogs logs).substate } :
-            Evm fork Meter) =
-            ({ e2 with state := S }).prependSimulatedLogs logs := rfl
-        rw [hm, pushWord_prepend]
-        cases pushWord { e2 with state := S } 1 <;> rfl
+        -- The write reads only the state, and the end of the frame keeps the substate.
+        rw [chargeGas_prepend]
+        cases chargeGas e2 (selfDelegateWriteGas e2.state e2.message.currentTarget code
+          (ecdsaDisabledIndicator (Base.toAddressMasked word))) <;> rfl
 
 /-- Each instruction of a frame transaction keeps the logs in front. -/
 private theorem frameStep_keeps {op : Op}

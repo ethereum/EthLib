@@ -74,6 +74,8 @@ inductive EvmError where
   | unavailable
   /-- SETSELFDELEGATE runs for an account whose code is not a delegation indicator. -/
   | selfDelegateWithoutDelegation
+  /-- SETSELFDELEGATE names the zero address as its delegate. -/
+  | selfDelegateToZero
   /-- A verifier in a proof frame runs an instruction that its pure context forbids. -/
   | impureInstruction (code : UInt8)
   /-- A message calls a protocol verifier, which only a proof frame evaluates. -/
@@ -113,6 +115,7 @@ def EvmError.reprPrec : EvmError → Nat → Std.Format
     evmErrorFormat "unknownBlockHash" [namedArg "number" number] p
   | .unavailable, p => evmErrorFormat "unavailable" [] p
   | .selfDelegateWithoutDelegation, p => evmErrorFormat "selfDelegateWithoutDelegation" [] p
+  | .selfDelegateToZero, p => evmErrorFormat "selfDelegateToZero" [] p
   | .impureInstruction code, p => evmErrorFormat "impureInstruction" [namedArg "code" code] p
   | .protocolVerifierCall address, p =>
     evmErrorFormat "protocolVerifierCall" [namedArg "address" address] p

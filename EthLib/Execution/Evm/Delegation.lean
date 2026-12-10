@@ -22,7 +22,7 @@ That key then authorizes no transaction and no authorization of EIP-7702.
 
 That is [EIP-7851][eip7851], whose indicators run as those of EIP-7702.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#specification
+[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#specification
 -/
 
 @[expose] public section
@@ -33,7 +33,7 @@ open EthLib.Base
 
 /-- The zero address: twenty zero bytes.
 
-An authorization to it clears the code of its authority, and SETSELFDELEGATE to it does nothing.
+An authorization to it clears the code of its authority, and SETSELFDELEGATE to it halts.
 -/
 def NULL_ADDRESS : Address := Vector.replicate 20 0
 

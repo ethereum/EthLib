@@ -228,12 +228,9 @@ theorem setselfdelegateOpStep_keeps (rules : MeterRules Q) {op : Op}
     Q evm.gas after.gas := by
   cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
   subst hf
-  obtain ⟨-, word, e1, e2, code, h1, h2, -, -, h⟩ := setselfdelegateStep_eq_ok h
-  have pre : Q evm.gas e2.gas := rules.trans (rules.popWord_keeps h1) (rules.chargeGas_keeps h2)
-  rcases h with ⟨-, e3, h3, rfl⟩ | ⟨-, e3, h3, rfl⟩
-  · exact (rules.trans pre (rules.pushWord_keeps h3) :)
-  · have q := rules.pushWord_keeps h3
-    exact (rules.trans pre q :)
+  obtain ⟨-, word, e1, e2, code, e3, h1, h2, -, -, -, h3, rfl⟩ := setselfdelegateStep_eq_ok h
+  exact (rules.trans (rules.trans (rules.popWord_keeps h1) (rules.chargeGas_keeps h2))
+    (rules.chargeGas_keeps h3) :)
 
 /-! ## The instructions of a frame transaction -/
 

@@ -48,7 +48,7 @@ theorem processValidatorPqRegistrationRequest_with_builderRegistrations
       | false => rfl
       | true =>
         try dsimp only
-        cases hasCompoundingWithdrawalCredential state.validators.data[position] with
+        cases hasExecutionWithdrawalCredential state.validators.data[position] with
         | false => rfl
         | true =>
           try dsimp only

@@ -438,7 +438,7 @@ def setCode (fork : Fork) (tx : TransactionState) (address : Address) (code : By
 
 From Hegotá, SETSELFDELEGATE records it, and a later step writes it, by [EIP-7851][eip7851].
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
 -/
 def setPendingCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
     TransactionState :=
@@ -450,7 +450,7 @@ A hash that is already its code hash writes nothing, and so does an address with
 
 [EIP-7851][eip7851] writes a pending indicator so, at no gas and with no way to fail.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
 -/
 def adoptCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
     TransactionState :=
@@ -467,9 +467,9 @@ def adoptCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
 
 A top-level frame that succeeds does this when it ends.
 
-That is the frame of a transaction, or a frame of a frame transaction, as EIP-7851 names them.
+That is the frame of a transaction, a frame of a frame transaction, or a system call.
 
-A system call commits the same way, a choice beyond the text of the EIP.
+EIP-7851 names these three.
 
 The writes come before the deletions of the end of the transaction. -/
 def writePendingCode (fork : Fork) (tx : TransactionState) : TransactionState :=
