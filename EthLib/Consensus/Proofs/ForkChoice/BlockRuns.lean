@@ -6,6 +6,7 @@ public import EthLib.Consensus.Proofs.Transition.RunKept
 public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Transition.Totality.EpochBounds
 import EthLib.Consensus.Proofs.Transition.ForkBoundary
+import EthLib.Consensus.Proofs.Transition.PaymentReleaseRoom
 import EthLib.Consensus.Proofs.Transition.Totality.RegistryLoadBlock
 import EthLib.Consensus.Proofs.Containers.State
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
@@ -405,11 +406,7 @@ theorem registryWithinLimit_of_anchorRoom {anchor state : BeaconState preset for
 
 /-- From Gloas, a step that keeps the fork adds at most one epoch of pending deposits per epoch.
 
-A slot runs no upgrade, since the fork is kept.
-
-A block adds no validator: from Gloas it has no legacy deposits, and its deposit requests queue.
-
-Builder deposits join the registry of builders, not that of validators. -/
+It is a step of a chain inside that fork. -/
 private theorem step_validators_size_le_of_gloas {checks : SignatureChecks}
     {m y : ForkedBeaconState preset}
     (step : Step config checks m y) (gloas : .glamsterdam ≤ m.fork) (same : y.fork ≤ m.fork) :
@@ -417,27 +414,12 @@ private theorem step_validators_size_le_of_gloas {checks : SignatureChecks}
       y.state.validators.data.size ≤ m.state.validators.data.size +
         ((getCurrentEpoch y.state).toNat - (getCurrentEpoch m.state).toNat) *
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
-  cases step with
-  | slot ok =>
-    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-    have kept := processUpgrades_eq_of_fork_le upgraded same
-    subst kept
-    refine ⟨?_, advanceSlot_validators_size_le advancedOk⟩
-    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, advanceSlot_slot advancedOk]
-    exact Nat.div_le_div_right (Nat.le_succ _)
-  | block engine signed _ ok =>
-    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-    have blockOk := blockRun.processedOk
-    have grow := processBlock_validators_size_le blockOk
-    have none : blockDepositCount signed.message.body = 0 := by
-      unfold blockDepositCount
-      exact dite_eq_right_of_eq_false (eq_false (Nat.not_lt_of_le gloas))
-    have sameEpoch : getCurrentEpoch _ = getCurrentEpoch _ :=
-      congrArg (computeEpochAtSlot preset) (processBlock_slot blockOk)
-    -- The result of the run is the state after the block.
-    dsimp only [ApplySignedBlockRun.result] at sameEpoch ⊢
-    rw [sameEpoch]
-    exact ⟨Nat.le_refl _, by omega⟩
+  have chain := step.chainStep
+  obtain ⟨_, _⟩ := m
+  obtain ⟨_, _⟩ := y
+  -- The fork never moves back, so both ends are at the same fork.
+  obtain rfl := Fork.ctorIdx_injective (Nat.le_antisymm same chain.fork_le)
+  exact ChainStep.validators_size_le_of_gloas gloas chain
 
 /-- From Gloas, a run that keeps its fork adds at most one epoch of pending deposits per epoch. -/
 theorem run_validators_size_le_of_gloas {checks : SignatureChecks}
@@ -481,10 +463,7 @@ theorem Step.new_validators_unassigned_any_fork {checks : SignatureChecks}
     intro i w large found
     have gloas : Fork.glamsterdam ≤ _ := Nat.le_of_not_lt early
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-    have grow := processBlock_validators_size_le blockRun.processedOk
-    have none : blockDepositCount signed.message.body = 0 := by
-      unfold blockDepositCount
-      exact dite_eq_right_of_eq_false (eq_false (Nat.not_lt_of_le gloas))
+    have grow := processBlock_validators_size_le_of_gloas gloas blockRun.processedOk
     have inside := (Array.getElem?_eq_some_iff.mp found).1
     dsimp only [ApplySignedBlockRun.result] at inside large
     omega

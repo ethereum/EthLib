@@ -607,4 +607,17 @@ theorem processBlock_validators_size_le {block : BeaconBlock preset fork}
   · simp only [gloas, ↓reduceIte] at two
     omega
 
+/-- From Gloas, a block adds no validator.
+
+It applies no deposit of the deposit contract, and its deposit requests only queue. -/
+theorem processBlock_validators_size_le_of_gloas (gloas : .glamsterdam ≤ fork)
+    {block : BeaconBlock preset fork}
+    (computed : processBlock config checks engine state block = .ok after) :
+    after.validators.data.size ≤ state.validators.data.size := by
+  have grown := processBlock_validators_size_le computed
+  have none : blockDepositCount block.body = 0 := by
+    unfold blockDepositCount
+    exact dite_eq_right_of_eq_false (eq_false (Nat.not_lt_of_le gloas))
+  omega
+
 end EthLib.Consensus

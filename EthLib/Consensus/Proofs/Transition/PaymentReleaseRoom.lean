@@ -34,6 +34,28 @@ open Base
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
 
+/-- From Gloas, one step of a chain inside one fork bounds the growth of the validators.
+
+It adds at most one epoch's pending deposits for each epoch it crosses.
+
+A slot adds validators only at an epoch end, and a block adds none. -/
+theorem ChainStep.validators_size_le_of_gloas (gloas : .glamsterdam ≤ fork)
+    {state after : BeaconState preset fork}
+    (step : ChainStep config checks ⟨fork, state⟩ ⟨fork, after⟩) :
+    (getCurrentEpoch state).toNat ≤ (getCurrentEpoch after).toNat ∧
+      after.validators.data.size ≤ state.validators.data.size +
+        ((getCurrentEpoch after).toNat - (getCurrentEpoch state).toNat) *
+          preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
+  rcases step.slot_or_block with computed | ⟨_, block, computed⟩
+  · refine ⟨?_, advanceSlot_validators_size_le computed⟩
+    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, advanceSlot_slot computed]
+    exact Nat.div_le_div_right (Nat.le_succ _)
+  · have epochs : getCurrentEpoch after = getCurrentEpoch state :=
+      congrArg (computeEpochAtSlot preset) (processBlock_slot computed)
+    have grown := processBlock_validators_size_le_of_gloas gloas computed
+    rw [epochs]
+    exact ⟨Nat.le_refl _, by omega⟩
+
 /-- From Gloas, one step of a chain inside one fork grows the registries by bounded amounts.
 
 A slot keeps the builders and the latest block header, and adds validators only at an epoch end.
@@ -56,39 +78,27 @@ private theorem ChainStep.registries_le {gloas : .glamsterdam ≤ fork}
           after.latestBlockHeader.slot = after.slot ∧ after.slot = state.slot ∧
           (after.builders gloas).data.size ≤ (state.builders gloas).data.size +
             preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat)) := by
+  obtain ⟨epochs, grown⟩ := ChainStep.validators_size_le_of_gloas gloas step
+  have product : ((getCurrentEpoch after).toNat - (getCurrentEpoch state).toNat) *
+      preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat + (getCurrentEpoch state).toNat *
+        preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat =
+      (getCurrentEpoch after).toNat * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
+    rw [← Nat.add_mul, Nat.sub_add_cancel epochs]
+  refine ⟨epochs, by omega, ?_⟩
   rcases step.slot_or_block with computed | ⟨_, block, computed⟩
   · have moved := advanceSlot_slot computed
-    have epochs : (getCurrentEpoch state).toNat ≤ (getCurrentEpoch after).toNat := by
-      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, moved]
-      exact Nat.div_le_div_right (Nat.le_succ _)
-    have grown := advanceSlot_validators_size_le computed
-    have split := Nat.sub_add_cancel epochs
-    have product : ((getCurrentEpoch after).toNat - (getCurrentEpoch state).toNat) *
-        preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat + (getCurrentEpoch state).toNat *
-          preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat =
-        (getCurrentEpoch after).toNat * preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
-      rw [← Nat.add_mul, split]
     obtain ⟨_, -, header⟩ := advanceSlot_latestBlockHeader computed
     have headerSlot : after.latestBlockHeader.slot = state.latestBlockHeader.slot := by
       rw [header]
       split <;> rfl
-    refine ⟨epochs, by omega, by omega, .inl ⟨headerSlot, ?_⟩⟩
+    refine ⟨by omega, .inl ⟨headerSlot, ?_⟩⟩
     rw [advanceSlot_builders gloas computed]
   · have same := processBlock_slot computed
-    have epochs : getCurrentEpoch after = getCurrentEpoch state :=
-      congrArg (computeEpochAtSlot preset) same
-    -- From Gloas a block applies no deposit of the deposit contract.
-    have none : blockDepositCount block.body = 0 := by
-      unfold blockDepositCount
-      exact dite_eq_right_of_eq_false (eq_false (Nat.not_lt_of_le gloas))
-    have grown := processBlock_validators_size_le computed
     obtain ⟨atSlot, newer, -⟩ := processBlock_parentRoot computed
     obtain ⟨_, -, header⟩ := latestBlockHeader_processBlock computed
     have headerSlot : after.latestBlockHeader.slot = after.slot := by
       rw [header, same, atSlot]
-    rw [epochs]
-    refine ⟨Nat.le_refl _, by omega, by rw [same], .inr ⟨?_, headerSlot, same,
-      processBlock_builders_le gloas computed⟩⟩
+    refine ⟨by rw [same], .inr ⟨?_, headerSlot, same, processBlock_builders_le gloas computed⟩⟩
     rw [← atSlot]
     exact UInt64.lt_iff_toNat_lt.mp newer
 
