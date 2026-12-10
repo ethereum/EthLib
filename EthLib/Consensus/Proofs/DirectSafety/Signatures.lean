@@ -711,6 +711,17 @@ private theorem CheckSite.deposited {g a : ForkedBeaconState preset} {eth1BlockH
   rw [same]
   exact kept.subset member
 
+/-- A key that a read of the keys of some indices returns is a key of the registry. -/
+private theorem mem_validatorKeys_of_mapM_getValidator {fork : Fork}
+    {state : BeaconState preset fork} {indices : List ValidatorIndex} {keys : Array BLSPubkey}
+    (read : (indices.toArray.mapM fun index => do
+        return (← liftAccessor (getValidator state index)).pubkey) = .ok keys)
+    {key : BLSPubkey} (member : key ∈ keys) : key ∈ validatorKeys state := by
+  obtain ⟨index, -, found⟩ := Base.array_mapM_ok_mem read key member
+  simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at found
+  obtain ⟨validator, found, rfl⟩ := found
+  exact List.mem_map.mpr ⟨validator, Array.mem_toList_iff.mpr (mem_of_getValidator found), rfl⟩
+
 /-- Take an accepted aggregate check of an indexed attestation in a run from genesis.
 
 Each of its keys is the key of a deposit of the run.
@@ -731,11 +742,7 @@ theorem aggregateCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash
         data.signature = .ok true := by
   obtain ⟨_, c, _, _, keysOk, _, _, _⟩ := hcall
   -- The key is read from the registry of the state that the check reads.
-  obtain ⟨index, -, read⟩ := Base.array_mapM_ok_mem keysOk key hkey
-  simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at read
-  obtain ⟨validator, found, rfl⟩ := read
-  have member : validator.pubkey ∈ validatorKeys c.checked :=
-    List.mem_map.mpr ⟨validator, Array.mem_toList_iff.mpr (mem_of_getValidator found), rfl⟩
+  have member := mem_validatorKeys_of_mapM_getValidator keysOk hkey
   -- The steps from the state before the block to that state keep the keys.
   have keys : validatorKeys c.checked = validatorKeys c.before :=
     (validatorKeys_eq_of_prefix_size c.site.frame.pubkeysPrefix c.site.sameSizes.1).trans
@@ -797,11 +804,7 @@ theorem payloadAttestationCalls_deposited {g a : ForkedBeaconState preset}
         data.signature = .ok true := by
   obtain ⟨c, _, _, keysOk, _⟩ := hcall
   -- The key is read from the registry of the state that the check reads.
-  obtain ⟨index, -, read⟩ := Base.array_mapM_ok_mem keysOk key hkey
-  simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at read
-  obtain ⟨validator, found, rfl⟩ := read
-  have member : validator.pubkey ∈ validatorKeys c.checked :=
-    List.mem_map.mpr ⟨validator, Array.mem_toList_iff.mpr (mem_of_getValidator found), rfl⟩
+  have member := mem_validatorKeys_of_mapM_getValidator keysOk hkey
   -- The payload attestations keep the state, so that state is the one after the operations.
   obtain ⟨_, _, -, earlier⟩ := c.visits
   have checkedEq : c.checked = c.operations.result :=
@@ -819,7 +822,7 @@ theorem payloadAttestationCalls_deposited {g a : ForkedBeaconState preset}
     exact computed.symm
   refine c.deposited_after initialized ?_
   rw [after]
-  show validator.pubkey ∈ validatorKeys blockRun.processed
+  show key ∈ validatorKeys blockRun.processed
   rw [processed]
   exact block.frame_syncAggregate.pubkeysPrefix.subset
     (by rw [operated, ← checkedEq]; exact member)
