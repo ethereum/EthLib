@@ -184,7 +184,7 @@ private theorem executeFrame_receipt {blockEnv : BlockEnvironment fork} {env : F
     exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
   rename_i haccess
   have ha := Nat.le_of_not_gt haccess
-  -- A VERIFY frame without code runs the default code, whose only execution charge is the access.
+  -- A VERIFY frame without code runs the default code: it is charged the access, or halts.
   split at h
   · split at h
     · cases h
@@ -442,7 +442,7 @@ theorem processFrameTransaction_receipts_le_limits
 
 /-- The settled execution gas is the intrinsic gas and that of the receipts, held to the floor.
 
-It needs the anchor of the transaction to be that of its static rules. -/
+It needs the transaction to pass its checks, and its anchor to be that of its static rules. -/
 theorem processFrameTransaction_executionGas
     {chainId : UInt64}
     (hCheck : checkFrameTransaction fork chainId env.tx = .ok validation)

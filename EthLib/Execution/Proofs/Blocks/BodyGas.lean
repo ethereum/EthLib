@@ -373,7 +373,7 @@ theorem applyFrameTransaction_gasUsed_le {env : BlockEnvironment fork} {index : 
   simp only [frameGasBound, Nat.add_mul, Nat.one_mul]
   omega
 
-/-- An included frame transaction adds to the block the gas that its frame receipts record.
+/-- The gas that an included frame transaction adds to the block, from its frame receipts.
 
 Each frame receipt stays within the execution and state limits of its frame.
 
