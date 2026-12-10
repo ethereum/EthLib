@@ -289,6 +289,29 @@ theorem isValidIndexedPayloadAttestation_eq_ok_true_iff {config : Config}
           ⟨all, domain, root, found, rooted, verified⟩,
         fun ⟨_, domain, root, found, rooted, verified⟩ => ⟨domain, found, root, rooted, verified⟩⟩
 
+/-- An accepted indexed vote has the call that its check made.
+
+The keys of its signers, the domain and the signing root are computed as the check computes them.
+
+The aggregate check accepts those keys on that root and the signature. -/
+theorem isValidIndexedPayloadAttestation_call {config : Config} {checks : SignatureChecks}
+    {state : BeaconState preset fork} {attestation : IndexedPayloadAttestation preset}
+    (valid : isValidIndexedPayloadAttestation config checks state attestation = .ok true) :
+    ∃ keys domain root,
+      (attestation.attestingIndices.data.toList.toArray.mapM fun index => do
+          return (← liftAccessor (getValidator state index)).pubkey) = .ok keys ∧
+        getDomain config state DOMAIN_PTC_ATTESTER
+            (some (computeEpochAtSlot preset attestation.data.slot)) = .ok domain ∧
+        computeSigningRoot attestation.data domain = .ok root ∧
+        checks.fastAggregateVerify keys (packBytes root) attestation.signature = true := by
+  obtain ⟨-, -, inside, domain, root, domainOk, rootOk, verified⟩ :=
+    isValidIndexedPayloadAttestation_eq_ok_true_iff.mp valid
+  -- Each index names a validator, so the keys are read.
+  refine ⟨_, domain, root, ?_, domainOk, rootOk, verified⟩
+  rw [Array.mapM_eq_mapM_toList, List.toList_toArray,
+    mapM_getValidator_pubkey_eq_ok_iff.mpr ⟨inside, rfl⟩]
+  rfl
+
 /-- A payload attestation changes nothing in the state. -/
 theorem processPayloadAttestation_eq {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
