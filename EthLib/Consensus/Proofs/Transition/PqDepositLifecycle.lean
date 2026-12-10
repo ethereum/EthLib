@@ -101,7 +101,7 @@ theorem processValidatorPqRegistrationRequest_registrations_ok
     (hv : state.validators.data[index.toNat]? = some validator)
     (convert : ofNatChecked pos.val = .ok index)
     (exiting : validator.exitEpoch = FAR_FUTURE_EPOCH)
-    (execCred : hasExecutionWithdrawalCredential validator = true)
+    (compCred : hasCompoundingWithdrawalCredential validator = true)
     (address : credentialAddress validator.withdrawalCredentials = request.sourceAddress)
     (fresh : (state.validatorPqRegistrations heze).data.any
       (fun r => pqKey r.pqData == pqKey request.pqData) = false)
@@ -117,8 +117,8 @@ theorem processValidatorPqRegistrationRequest_registrations_ok
     (Array.getElem?_eq_some_iff.mp atPosEq).2
   have hitAt : (state.validators.data[pos].exitEpoch == FAR_FUTURE_EPOCH) = true := by
     rw [atPos, exiting]; rfl
-  have hitExec : hasExecutionWithdrawalCredential (state.validators.data[pos]) = true := by
-    rw [atPos]; exact execCred
+  have hitComp : hasCompoundingWithdrawalCredential (state.validators.data[pos]) = true := by
+    rw [atPos]; exact compCred
   have hitAddress :
       (credentialAddress (state.validators.data[pos]).withdrawalCredentials ==
         request.sourceAddress) = true := by
@@ -143,7 +143,7 @@ theorem processValidatorPqRegistrationRequest_registrations_ok
   dsimp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure, Except.pure]
   rw [hitAt]
   simp only [↓reduceIte]
-  rw [hitExec]
+  rw [hitComp]
   simp only [↓reduceIte]
   rw [hitAddress]
   simp only [↓reduceIte]
@@ -305,10 +305,9 @@ theorem pq_registration_deposit_lifecycle {config : Config} {checks : SignatureC
     have exitEpoch : (getValidatorFromDeposit preset fork deposit.pubkey
         deposit.withdrawalCredentials deposit.amount DepositExtras.none).exitEpoch =
           FAR_FUTURE_EPOCH := rfl
-    have execCred : hasExecutionWithdrawalCredential (getValidatorFromDeposit preset fork
+    have compCred : hasCompoundingWithdrawalCredential (getValidatorFromDeposit preset fork
         deposit.pubkey deposit.withdrawalCredentials deposit.amount DepositExtras.none) = true := by
-      simp [getValidatorFromDeposit, hasExecutionWithdrawalCredential,
-        hasCompoundingWithdrawalCredential, compound]
+      simp [getValidatorFromDeposit, hasCompoundingWithdrawalCredential, compound]
     have addr : credentialAddress (getValidatorFromDeposit preset fork deposit.pubkey
         deposit.withdrawalCredentials deposit.amount DepositExtras.none).withdrawalCredentials =
           request.sourceAddress := by
@@ -328,7 +327,7 @@ theorem pq_registration_deposit_lifecycle {config : Config} {checks : SignatureC
       (state := afterDeposit) heze (request := request) (pos := pos) (index := index)
       (validator := getValidatorFromDeposit preset fork deposit.pubkey
         deposit.withdrawalCredentials deposit.amount DepositExtras.none)
-      hpos hv (by rw [posNat]; exact fits) exitEpoch execCred addr
+      hpos hv (by rw [posNat]; exact fits) exitEpoch compCred addr
       (by rw [keptDeposit]; exact freshKey) absentAfter
     refine ⟨keptDeposit, accepted, indexNat, ?_⟩
     -- The exit removes the entry that the registration appended.

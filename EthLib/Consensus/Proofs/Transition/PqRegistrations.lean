@@ -16,7 +16,7 @@ They keep the validator keys, the builder data and the owners of the registratio
 
 Each registration they add or replace is the one that a request names, as [EIP-8483] allows.
 
-A validator gets one only before its exit starts, from the address of its execution credentials.
+A validator gets one only before its exit starts, from the address of its compounding credentials.
 
 [EIP-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#replacing-instead-of-dropping-existing-registrations
 -/
@@ -350,7 +350,7 @@ theorem processParentPqRegistrations_distinct {requests : ExecutionRequests pres
 
 /-- A validator PQ registration request keeps the state, or writes one registration of its owner.
 
-That validator has not started to exit, and its execution credentials name the source address.
+That validator has not started to exit, and its compounding credentials name the source address.
 
 The registration replaces the one of its validator, or joins the end. -/
 theorem processValidatorPqRegistrationRequest_cases {heze : .hegota ≤ fork ∧ fork < .pq}
@@ -361,7 +361,7 @@ theorem processValidatorPqRegistrationRequest_cases {heze : .hegota ≤ fork ∧
         findValidatorByPubkey state request.validatorPubkey = some pos ∧
           Uint64.ofNatChecked pos.val = .ok index ∧
           state.validators.data[pos].exitEpoch = FAR_FUTURE_EPOCH ∧
-          hasExecutionWithdrawalCredential state.validators.data[pos] = true ∧
+          hasCompoundingWithdrawalCredential state.validators.data[pos] = true ∧
           credentialAddress state.validators.data[pos].withdrawalCredentials =
             request.sourceAddress ∧
           (after = { state with validatorPqRegistrations := fun _ =>
@@ -395,7 +395,7 @@ theorem processValidatorPqRegistrationRequest_cases {heze : .hegota ≤ fork ∧
       · rw [hexit] at h
         simp only [↓reduceIte] at h
         by_cases hcomp :
-            hasExecutionWithdrawalCredential (state.validators.data[pos]) = true
+            hasCompoundingWithdrawalCredential (state.validators.data[pos]) = true
         · rw [hcomp] at h
           simp only [↓reduceIte] at h
           by_cases haddr :
@@ -438,7 +438,7 @@ theorem processValidatorPqRegistrationRequest_cases {heze : .hegota ≤ fork ∧
             simp only [Bool.false_eq_true, ↓reduceIte] at h
             exact Or.inl ((Except.ok.injEq _ _).mp h).symm
         · have hcompF :
-              hasExecutionWithdrawalCredential (state.validators.data[pos]) = false :=
+              hasCompoundingWithdrawalCredential (state.validators.data[pos]) = false :=
             Bool.eq_false_iff.mpr hcomp
           rw [hcompF] at h
           simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -539,7 +539,7 @@ private theorem mem_set_of_ne {α : Type} {xs : Array α} {i : Nat} {hi : i < xs
 
 Its key finds that validator first, which has not started to exit.
 
-The execution credentials of the validator name the source address of the request.
+The compounding credentials of the validator name the source address of the request.
 
 The check that no other validator holds the key is in the distinct keys above. -/
 def ValidatorPqRegistrationFrom (state : BeaconState preset fork)
@@ -548,7 +548,7 @@ def ValidatorPqRegistrationFrom (state : BeaconState preset fork)
     (findValidatorByPubkey state request.validatorPubkey).map (·.val) =
       some registration.validatorIndex.toNat ∧
     ∃ validator, state.validators.data[registration.validatorIndex.toNat]? = some validator ∧
-      validator.exitEpoch = FAR_FUTURE_EPOCH ∧ hasExecutionWithdrawalCredential validator = true ∧
+      validator.exitEpoch = FAR_FUTURE_EPOCH ∧ hasCompoundingWithdrawalCredential validator = true ∧
       credentialAddress validator.withdrawalCredentials = request.sourceAddress
 
 /-- With the same validator registry, a public key finds the same position. -/
@@ -565,9 +565,9 @@ private theorem ValidatorPqRegistrationFrom.of_validators_eq {s u : BeaconState 
     {registration : ValidatorPQRegistration}
     (written : ValidatorPqRegistrationFrom u request registration) :
     ValidatorPqRegistrationFrom s request registration := by
-  obtain ⟨data, found, validator, at_, exit, execution, source⟩ := written
+  obtain ⟨data, found, validator, at_, exit, compounding, source⟩ := written
   refine ⟨data, (findValidatorByPubkey_val_of_validators_eq same _).symm.trans found, validator,
-    ?_, exit, execution, source⟩
+    ?_, exit, compounding, source⟩
   rw [← same]
   exact at_
 
@@ -587,13 +587,13 @@ theorem processValidatorPqRegistrationRequest_provenance {heze : .hegota ≤ for
           (findValidatorByPubkey state request.validatorPubkey).map (·.val) =
             some e.validatorIndex.toNat) := by
   rcases processValidatorPqRegistrationRequest_cases computed with
-    rfl | ⟨pos, index, found, hidx, exit, execution, source, written⟩
+    rfl | ⟨pos, index, found, hidx, exit, compounding, source, written⟩
   · exact ⟨fun _ he => .inl he, fun _ he => .inl he⟩
   have hidxNat : index.toNat = pos.val := (Uint64.ofNatChecked_ok_iff.mp hidx).2
   -- The written registration is the one of the validator that the key finds.
   have from_ : ValidatorPqRegistrationFrom state request ⟨index, request.pqData⟩ :=
     ⟨rfl, by rw [found, hidxNat]; rfl, state.validators.data[pos],
-      by rw [hidxNat]; exact Array.getElem?_eq_getElem pos.isLt, exit, execution, source⟩
+      by rw [hidxNat]; exact Array.getElem?_eq_getElem pos.isLt, exit, compounding, source⟩
   rcases written with rfl | ⟨f, slot, rfl⟩
   · refine ⟨fun e he => ?_, fun e he => .inl (Array.mem_push.mpr (.inl he))⟩
     rcases Array.mem_push.mp he with he | rfl

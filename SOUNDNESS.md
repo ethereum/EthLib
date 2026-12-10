@@ -10377,11 +10377,9 @@ At the fork to Gloas, a pending deposit with builder credentials and a valid sig
 EthLib follows the later rule of the consensus layer, which keeps the two registries apart, as [EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#motivation) describes.
 [EIPs#12627](https://github.com/ethereum/EIPs/pull/12627), still open, brings that rule to EIP-7732.
 
-From Heze, a validator whose withdrawal credentials have the prefix `0x01` can register PQ data (`processValidatorPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
-[EIP-8483 at `430e1563`](https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials) still accepts only the prefix `0x02`.
-EthLib follows the later rule of the consensus layer, which accepts both prefixes ([consensus-specs `bfc0d92d6`](https://github.com/ethereum/consensus-specs/blob/bfc0d92d6f4e025a8c0e46269cee16bdf3ddd977/specs/heze/beacon-chain.md#new-process_validator_pq_registration_request)).
-The `pq` branch of consensus-specs, at [`901d0903e`](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/heze/beacon-chain.md#new-process_validator_pq_registration_request), the pin of `tests/consensus/pq`, still requires `0x02` at Heze; no pinned vector reaches the difference.
-A later switch to compounding credentials leaves the registrations as they are (`switchToCompoundingValidator`, `Consensus/Mutators.lean`).
+From Heze, only a validator whose withdrawal credentials have the prefix `0x02` can register PQ data (`processValidatorPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
+The `pq` branch of consensus-specs at [`901d0903e`](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/heze/beacon-chain.md#new-process_validator_pq_registration_request) and [EIP-8483 at `430e1563`](https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials) both require it, and EthLib on its `pq` branch follows them.
+The master branch of consensus-specs also accepts the prefix `0x01` since [consensus-specs#5975](https://github.com/ethereum/consensus-specs/pull/5975).
 
 From PQ, a legacy deposit names the leanXMSS key derived from its BLS key, and no signature is checked.
 [EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests) states only what a legacy deposit to a new key does; a legacy deposit to a known key keeps the earlier top-up rule, which sets no condition on its withdrawal credentials.

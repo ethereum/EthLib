@@ -34,17 +34,18 @@ def pqVrfRoot (pqData : Vector UInt8 64) : Root :=
 
 /-- At Heze: the state after a validator PQ registration request.
 
-The validator must not have started to exit.
+The validator must not have started to exit, and must have compounding credentials.
 
-Its credentials must name an execution address: prefix `0x01` or `0x02`.
-
-The pinned EIP accepts only `0x02`; EthLib follows the later consensus rule, which takes both.
+A validator with credentials of prefix `0x01` must first switch to compounding ones ([EIP-8483]).
 
 The request comes from the address of those credentials.
 
 No other validator has registered the key of the request.
 
-So a validator can keep its key and change the rest of its data. -/
+So a validator can keep its key and change the rest of its data.
+
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials
+-/
 def processValidatorPqRegistrationRequest (state : BeaconState preset fork)
     (heze : .hegota ≤ fork ∧ fork < .pq) (request : ValidatorPQRegistrationRequest) :
     Except TransitionError (BeaconState preset fork) := do
@@ -54,8 +55,8 @@ def processValidatorPqRegistrationRequest (state : BeaconState preset fork)
   let validator := state.validators.data[position]
   -- The validator has not started to exit.
   unless validator.exitEpoch == FAR_FUTURE_EPOCH do return state
-  -- Its credentials name an execution address.
-  unless hasExecutionWithdrawalCredential validator do return state
+  -- Its credentials are compounding.
+  unless hasCompoundingWithdrawalCredential validator do return state
   -- Their last 20 bytes are the source address of the request.
   unless credentialAddress validator.withdrawalCredentials == request.sourceAddress do
     return state
