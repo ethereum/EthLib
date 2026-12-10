@@ -34,7 +34,7 @@ The beacon chain asks the execution layer to check a payload with a new payload 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 [EIP-7688]: https://eips.ethereum.org/EIPS/eip-7688#converted-types
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/05c188b0d3a1181b7c2d24331ce8cf2db4089c1a/EIPS/eip-8483.md#consensus-layer
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#consensus-layer
 [EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md#consensus-layer
 -/
 
@@ -148,9 +148,7 @@ instance : SszType ConsolidationRequest :=
 
 The data has 72 bytes, room for a post-quantum public key and a RANDAO commitment.
 
-The PQ fork reads a 36-byte leanXMSS key, then a 36-byte VRF root.
-
-[EIP-8483] gives 68 bytes, with 32 bytes after the key, so its records do not decode here. -/
+The PQ fork reads a 36-byte leanXMSS key, then a 36-byte VRF root. -/
 structure ValidatorPQRegistrationRequest where
   /-- The address that sent the request. -/
   sourceAddress : ExecutionAddress

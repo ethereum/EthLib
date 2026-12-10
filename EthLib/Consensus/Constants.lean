@@ -261,14 +261,14 @@ def BUILDER_EXIT_REQUEST_TYPE : Vector UInt8 1 := #v[0x04]
 
 [EIP-8483] takes `0x05`, the value that Heze fixes.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/05c188b0d3a1181b7c2d24331ce8cf2db4089c1a/EIPS/eip-8483.md#consensus-layer -/
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#consensus-layer -/
 def VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x05]
 
 /-- From Heze: the type of a builder PQ registration request.
 
 [EIP-8483] takes `0x06`, the value that Heze fixes.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/05c188b0d3a1181b7c2d24331ce8cf2db4089c1a/EIPS/eip-8483.md#consensus-layer -/
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#consensus-layer -/
 def BUILDER_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x06]
 
 /-- From PQ: the type of a validator preregistration request.

@@ -17,7 +17,7 @@ Starting its exit removes exactly that registration.
 
 [EIP-8483][eip-8483] defines the registration request.
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/05c188b0d3a1181b7c2d24331ce8cf2db4089c1a/EIPS/eip-8483.md#consensus-layer
+[eip-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#consensus-layer
 -/
 
 @[expose] public section

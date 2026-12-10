@@ -22,7 +22,7 @@ The other values of PQ are provisional, since no EIP fixes them yet.
 
 From Gloas the list types declare their limits, so no preset bounds the size of a message for them.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/05c188b0d3a1181b7c2d24331ce8cf2db4089c1a/EIPS/eip-8483.md#consensus-layer
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#consensus-layer
 -/
 
 @[expose] public section
