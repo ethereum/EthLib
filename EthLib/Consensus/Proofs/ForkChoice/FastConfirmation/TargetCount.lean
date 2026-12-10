@@ -231,9 +231,11 @@ def TargetCountBounds [DecidablePred (· ∈ J)] (margin : ℕ) (u : ValidatorIn
 
 /-- The bounds of a count follow from the honest share of the stake outside the committees so far.
 
-That share is Assumption 2 for the slots still to come.
+It stands in for Assumption 2 on the slots still to come.
 
-The Byzantine, the slashed and the floor of the total count as not honest in it. -/
+Those validators are not shown to be in the committees of those slots.
+
+The Byzantine, the slashed and the total's excess over the active stake count as not honest. -/
 theorem TargetCountBounds.of_remaining [DecidablePred (· ∈ J)] {margin : ℕ} {u : ValidatorIndex}
     {n : ℕ} {head : Root}
     (bounds : ∀ (state : BeaconState preset fork) (total soFar : Gwei)

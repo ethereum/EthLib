@@ -455,13 +455,15 @@ theorem stake_le_computeCommitteeWeightBetweenSlots {head : Root}
   rw [participantsOk, Except.ok.injEq] at readOk
   exact readOk ▸ (inside v member).1
 
-/-- A total less the store's weight of the committees of a range is at most an active stake.
+/-- A total less the store's weight of the committees of a range is at most a stake plus an excess.
 
 The state that gives the balances also gives the active validators, at its current epoch.
 
 The checked read of those validators must succeed.
 
-That stake is of those validators outside the committees, plus the total's excess over it.
+The stake is of those validators outside the committees.
+
+The excess is what the total exceeds the stake of all of them by.
 -/
 theorem sub_computeCommitteeWeightBetweenSlots_le {head : Root}
     {balanceSource : BeaconState preset fork} {startSlot endSlot : Slot}
