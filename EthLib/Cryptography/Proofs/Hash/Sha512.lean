@@ -113,7 +113,7 @@ def scheduleWindow (block : ByteArray) (start t : Nat) : Window :=
     word 8, word 9, word 10, word 11, word 12, word 13, word 14, word 15⟩
 
 /-- The first window holds the words of the block, FIPS 180-4 §6.4.2, step 1. -/
-private theorem ofBlock_eq_window (block : ByteArray) (start : Nat)
+theorem ofBlock_eq_scheduleWindow (block : ByteArray) (start : Nat)
     (whole : start + 128 ≤ block.size) :
     Window.ofBlock block start whole = scheduleWindow block start 0 := by
   -- Each of the sixteen words reads eight bytes of the block.
@@ -138,6 +138,7 @@ private def shift (w : Window) : Window :=
   ⟨w.w1, w.w2, w.w3, w.w4, w.w5, w.w6, w.w7, w.w8, w.w9, w.w10, w.w11, w.w12, w.w13, w.w14, w.w15,
     w.w0 + smallSigma0 w.w1 + w.w9 + smallSigma1 w.w14⟩
 
+/-- One shift moves the window of model words one word on. -/
 private theorem shift_window (block : ByteArray) (start t : Nat) :
     shift (scheduleWindow block start t) = scheduleWindow block start (t + 1) := by
   have last (input : Vector Spec.Word 16) : Spec.messageWord input (t + 16) =
@@ -154,7 +155,8 @@ private theorem shift_window (block : ByteArray) (start t : Nat) :
   simpa only [UInt64.toBitVec_add, UInt64.toBitVec_ofBitVec, smallSigma0_toBitVec,
     smallSigma1_toBitVec, Nat.add_zero] using (last (Spec.inputWords block start)).symm
 
-private theorem next_window (block : ByteArray) (start t : Nat) :
+/-- The window update gives the next sixteen words of the schedule. -/
+theorem next_scheduleWindow (block : ByteArray) (start t : Nat) :
     (scheduleWindow block start t).next = scheduleWindow block start (t + 16) := by
   have shifts (n : Nat) :
       Nat.repeat shift n (scheduleWindow block start t) = scheduleWindow block start (t + n) := by
@@ -178,7 +180,7 @@ theorem message_schedule_eq_spec (block : ByteArray) (start : Nat)
     w = ref 0 ∧ w.next = ref 16 ∧ w.next.next = ref 32 ∧
       w.next.next.next = ref 48 ∧ w.next.next.next.next = ref 64 := by
   dsimp only
-  simp only [ofBlock_eq_window, next_window, Nat.reduceAdd, and_self]
+  simp only [ofBlock_eq_scheduleWindow, next_scheduleWindow, Nat.reduceAdd, and_self]
 
 /-! ## The padding -/
 
