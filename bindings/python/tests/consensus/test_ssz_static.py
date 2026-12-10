@@ -214,7 +214,7 @@ def test_unknown_container():
 
 @pytest.mark.parametrize(
     "container, size",
-    [("ValidatorPQRegistrationRequest", 132), ("BuilderPQRegistrationRequest", 100)],
+    [("ValidatorPQRegistrationRequest", 140), ("BuilderPQRegistrationRequest", 104)],
 )
 def test_pq_registration_request_size(container, size):
     # EIP-8483 gives each request the fixed size of the record of its predeploy contract.

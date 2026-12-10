@@ -125,6 +125,9 @@
 #define DOC_keccak512 \
   "Keccak-512 of a byte string, `KECCAK[1024](N, 512)` of FIPS 202 §5.2:"
 
+#define DOC_shake256 \
+  "The first `length` bytes of SHAKE256 of a message of any length, FIPS 202 §6.2."
+
 #define DOC_ethash_cache_size \
   "The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.2."
 
@@ -297,7 +300,7 @@
   "Whether `(r, s)` is a valid signature on the hash integer `e` under the public key `q`."
 
 #define DOC_leansphincs_verify \
-  "leanSPHINCS verification of a signature of a message under a public key, by leanVM."
+  "leanSPHINCS verification of a signature of a message under a public key, as EIP-8141 sizes it."
 
 #define DOC_enr_from_text \
   "The record of a text form."

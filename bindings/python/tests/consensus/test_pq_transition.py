@@ -108,13 +108,13 @@ POSITIONS = positions(pq_fields(PRESET))
 
 
 # A validator at PQ:
-# - the leanXMSS key, the VRF root and the withdrawal credentials, 32 bytes each;
+# - the leanXMSS key and the VRF root, 36 bytes each, then the 32-byte withdrawal credentials;
 # - the effective balance, then the slashed flag;
 # - four epochs, the exit and withdrawable epochs last.
-VALIDATOR_SIZE = 3 * 32 + 8 + 1 + 4 * 8
-EFFECTIVE_BALANCE_OFFSET = 96
-SLASHED_OFFSET = 104
-EXIT_EPOCH_OFFSET = 121
+VALIDATOR_SIZE = 2 * 36 + 32 + 8 + 1 + 4 * 8
+EFFECTIVE_BALANCE_OFFSET = 2 * 36 + 32
+SLASHED_OFFSET = EFFECTIVE_BALANCE_OFFSET + 8
+EXIT_EPOCH_OFFSET = SLASHED_OFFSET + 1 + 2 * 8
 
 # The validators that both votes hold, and so the validators that the slashing names.
 INDICES = (0, 1, 2, 3)
@@ -369,8 +369,8 @@ DROPPED_AT_PQ = {
     "sync_aggregate": 100,
     "bls_to_execution_change": 172,
     "payload_attestation": 140,
-    "validator_pq_registration_request": 132,
-    "builder_pq_registration_request": 100,
+    "validator_pq_registration_request": 140,
+    "builder_pq_registration_request": 104,
 }
 
 
@@ -452,8 +452,8 @@ BLOCK_CALLS: dict[str, Callable[[bytes, bytes], bytes]] = {
 
 @pytest.mark.parametrize("export", sorted(BLOCK_CALLS))
 def test_block_exports_read_a_pq_block(heze_state: bytes, pq_state: bytes, export: str) -> None:
-    # A signed block has a fixed part of 1560 bytes at PQ and 100 at Heze: the PQ form was read.
-    message = "input rejected: EthLib.Serialization.Ssz.Err.scopeTooSmall 1560 0"
+    # A signed block has a fixed part of 1898 bytes at PQ and 100 at Heze: the PQ form was read.
+    message = "input rejected: EthLib.Serialization.Ssz.Err.scopeTooSmall 1898 0"
     with raises(consensus.TransitionError, message) as error:
         BLOCK_CALLS[export](heze_state, pq_state)
     assert error.value.code == 0

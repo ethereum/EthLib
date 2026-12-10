@@ -1770,6 +1770,16 @@
    "docstring":
    "Keccak-512 of a byte string, `KECCAK[1024](N, 512)` of FIPS 202 §5.2:\n\n`KECCAK[c](N, d) = SPONGE[KECCAK-p[1600, 24], pad10*1, 1600 - c](N, d)`\n\nSo `c = 1024`, `d = 512`, and `r = 1600 - c = 576` bits, that is 72 bytes.\n\nUnlike SHA3-512 of §6.1, the message `N` gets no `01` suffix before the padding."},
   {"summary":
+   "The first `length` bytes of SHAKE256 of a message of any length, FIPS 202 §6.2.",
+   "signature": "(data: bytes, length: int) -> bytes",
+   "sequence_reader": null,
+   "operation": "EthLib.Cryptography.Hash.Exports.shake256",
+   "method": "shake256",
+   "errors": [],
+   "error_class": "KeccakError",
+   "docstring":
+   "The first `length` bytes of SHAKE256 of a message of any length, FIPS 202 §6.2.\n\nA length above `2^24` bytes is rejected, so that a call cannot ask for an unbounded output."},
+  {"summary":
    "The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.2.",
    "signature": "(block_number: int) -> int",
    "sequence_reader": null,
@@ -2643,7 +2653,7 @@
    "docstring":
    "Whether `(r, s)` is a valid signature on the hash integer `e` under the public key `q`.\n\nIt is the verifying operation of SEC 1 v2 §4.1.4, that of every curve of cofactor 1.\n\n`e` acts mod `n`, like every scalar.\n\nThe signature is valid when `R = (e / s) G + (r / s) q` is not `O` and its `x` is `r` mod `n`."},
   {"summary":
-   "leanSPHINCS verification of a signature of a message under a public key, by leanVM.",
+   "leanSPHINCS verification of a signature of a message under a public key, as EIP-8141 sizes it.",
    "signature": "(public_key: bytes, message: bytes, signature: bytes) -> bool",
    "sequence_reader": null,
    "operation": "EthLib.Execution.Evm.Exports.leanSphincsVerifyExport",
@@ -2651,7 +2661,7 @@
    "errors": [],
    "error_class": "BindingError",
    "docstring":
-   "leanSPHINCS verification of a signature of a message under a public key, by leanVM.\n\nThe key and the message are 32 bytes each, and the signature 7740 bytes.\n\nBytes of any other length are rejected with code 0."},
+   "leanSPHINCS verification of a signature of a message under a public key, as EIP-8141 sizes it.\n\nThe key and the message are 32 bytes each, and the signature 7740 bytes.\n\nNo leanVM definition at the pinned commit gives that scheme, so the answer is 0 for every signature.\n\nBytes of any other length are rejected with code 0."},
   {"summary": "The record of a text form.",
    "signature": "(text: str) -> bytes",
    "sequence_reader": null,

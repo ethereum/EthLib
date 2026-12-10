@@ -221,6 +221,10 @@ def keccak512(data: bytes, /) -> bytes:
     """Keccak-512 of a byte string, `KECCAK[1024](N, 512)` of FIPS 202 §5.2:"""
     ...
 
+def shake256(data: bytes, length: int, /) -> bytes:
+    """The first `length` bytes of SHAKE256 of a message of any length, FIPS 202 §6.2."""
+    ...
+
 def ethash_cache_size(block_number: int, /) -> int:
     """The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.2."""
     ...
@@ -450,7 +454,7 @@ def secp256r1_verify(public_key: bytes, msg_hash: bytes, signature: bytes, /) ->
     ...
 
 def leansphincs_verify(public_key: bytes, message: bytes, signature: bytes, /) -> bool:
-    """leanSPHINCS verification of a signature of a message under a public key, by leanVM."""
+    """leanSPHINCS verification of a signature of a message under a public key, as EIP-8141 sizes it."""
     ...
 
 def enr_from_text(text: str, /) -> bytes:

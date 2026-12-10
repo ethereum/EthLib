@@ -1,5 +1,6 @@
 """The Beacon API answers that read the registries of a state, against a hand-made registry."""
 
+import hashlib
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -7,7 +8,6 @@ from typing import Any
 import pytest
 
 from ethlib import consensus
-from ethlib.cryptography import keccak
 from ethlib.networking import snappy
 from raising import raises
 
@@ -345,35 +345,37 @@ def _pq_query(ids: list[str] | None = None) -> dict[str, Any]:
 
 
 def test_pq_builder_by_leanxmss_key() -> None:
-    """From PQ a 32-byte leanXMSS key names its builder, and a 48-byte key names none."""
+    """From PQ a 36-byte leanXMSS key names its builder, and a 48-byte key names none."""
     entries = _pq_query()["data"]
     assert [entry["index"] for entry in entries] == ["0", "1", "2"]
     keys = [entry["builder"]["pubkey"] for entry in entries]
     # No builder registered a key at Heze, so each takes the key derived from its BLS key.
-    # That is Keccak-256 of the 48-byte BLS key followed by the byte 0x00 (EIP-8530).
+    # That is the first 36 bytes of SHAKE256 of the 48-byte BLS key followed by the byte 0x00.
     for (builder, _), key in zip(BUILDERS, keys, strict=True):
         bls = bytes.fromhex(builder["pubkey"].removeprefix("0x"))
-        assert key == "0x" + keccak.keccak256(bls + b"\x00").hex()
+        assert key == "0x" + hashlib.shake_256(bls + b"\x00").hexdigest(36)
     for i, key in enumerate(keys):
         assert _pq_query([key]) == {"data": [entries[i]]}
         assert _pq_query([key.upper().replace("0X", "0x")]) == {"data": [entries[i]]}
     assert _pq_query([keys[2], "0", keys[2]]) == {"data": [entries[0], entries[2]]}
-    # The BLS key of a builder, and the 48-byte form of 16 zero bytes then its key, name none.
-    request_form = "0x" + "00" * 16 + keys[1].removeprefix("0x")
+    # The BLS key of a builder, and the 48-byte form of 12 zero bytes then its key, name none.
+    request_form = "0x" + "00" * 12 + keys[1].removeprefix("0x")
     assert _pq_query([BUILDERS[1][0]["pubkey"], request_form]) == {"data": []}
-    # An unknown 32-byte key names none either, with no error.
-    assert _pq_query(["0x" + "ee" * 32]) == {"data": []}
+    # An unknown 36-byte key names none either, with no error.
+    assert _pq_query(["0x" + "ee" * 36]) == {"data": []}
 
 
-@pytest.mark.parametrize("text", ["0x" + "ee" * 32, "0x" + "ee" * 31, "0x" + "ee" * 33])
+@pytest.mark.parametrize("text", ["0x" + "ee" * 36, "0x" + "ee" * 35, "0x" + "ee" * 37])
 def test_leanxmss_key_before_pq(text: str) -> None:
-    """Before PQ a 32-byte key is no builder ID, nor is a key of another length."""
+    """Before PQ a 36-byte key is no builder ID, nor is a key of another length."""
     with raises(consensus.ConsensusError, f"Invalid builder ID: {text}") as error:
         _query("builders", [text])
     assert error.value.code == 400
 
 
-@pytest.mark.parametrize("text", ["0x" + "ee" * 31, "0x" + "ee" * 33, "0x" + "ee" * 47, "foo"])
+@pytest.mark.parametrize(
+    "text", ["0x" + "ee" * 32, "0x" + "ee" * 35, "0x" + "ee" * 37, "0x" + "ee" * 47, "foo"]
+)
 def test_bad_builder_id_at_pq(text: str) -> None:
     with raises(consensus.ConsensusError, f"Invalid builder ID: {text}") as error:
         _pq_query([text])
@@ -388,15 +390,15 @@ def _pq_validators() -> list[dict[str, Any]]:
 
 
 def test_pq_validator_by_leanxmss_key() -> None:
-    """From PQ a 32-byte leanXMSS key names its validator, and a 48-byte key names none."""
+    """From PQ a 36-byte leanXMSS key names its validator, and a 48-byte key names none."""
     entries = _pq_validators()
     assert [entry["index"] for entry in entries] == [str(i) for i in range(len(REGISTRY))]
     keys = [entry["validator"]["pubkey"] for entry in entries]
     # No validator registered a key at Heze, so each takes the key derived from its BLS key.
-    # That is Keccak-256 of the 48-byte BLS key followed by the byte 0x00 (EIP-8530).
+    # That is the first 36 bytes of SHAKE256 of the 48-byte BLS key followed by the byte 0x00.
     for i, key in enumerate(keys):
         bls = bytes.fromhex(_pubkey(i).removeprefix("0x"))
-        assert key == "0x" + keccak.keccak256(bls + b"\x00").hex()
+        assert key == "0x" + hashlib.shake_256(bls + b"\x00").hexdigest(36)
     for i, key in enumerate(keys):
         assert _pq_registry("validators", [key]) == {"data": [entries[i]]}
         assert _pq_registry("validators", [key.upper().replace("0X", "0x")]) == {
@@ -404,15 +406,15 @@ def test_pq_validator_by_leanxmss_key() -> None:
         }
         assert _pq_registry("validator", [key]) == {"data": entries[i]}
     assert _pq_registry("validators", [keys[4], "1", keys[4]]) == {"data": [entries[1], entries[4]]}
-    # The BLS key of a validator, and the 48-byte form of 16 zero bytes then its key, name none.
-    request_form = "0x" + "00" * 16 + keys[2].removeprefix("0x")
+    # The BLS key of a validator, and the 48-byte form of 12 zero bytes then its key, name none.
+    request_form = "0x" + "00" * 12 + keys[2].removeprefix("0x")
     assert _pq_registry("validators", [_pubkey(2), request_form]) == {"data": []}
-    for text in [_pubkey(2), request_form, "0x" + "ee" * 32]:
+    for text in [_pubkey(2), request_form, "0x" + "ee" * 36]:
         with raises(consensus.ConsensusError, "Validator not found") as error:
             _pq_registry("validator", [text])
         assert error.value.code == 404
-    # An unknown 32-byte key names none either, with no error.
-    assert _pq_registry("validators", ["0x" + "ee" * 32]) == {"data": []}
+    # An unknown 36-byte key names none either, with no error.
+    assert _pq_registry("validators", ["0x" + "ee" * 36]) == {"data": []}
 
 
 def test_pq_balances_and_identities_by_leanxmss_key() -> None:
@@ -423,7 +425,7 @@ def test_pq_balances_and_identities_by_leanxmss_key() -> None:
     assert _pq_registry("validator_balances", [keys[3], "0"]) == {
         "data": [balances[0], balances[3]]
     }
-    # From PQ the key of an identity is the 32-byte leanXMSS key.
+    # From PQ the key of an identity is the 36-byte leanXMSS key.
     identities = [
         {
             "index": entry["index"],
@@ -437,7 +439,7 @@ def test_pq_balances_and_identities_by_leanxmss_key() -> None:
 
 
 def test_pq_ssz_bodies() -> None:
-    """From PQ an identity in the SSZ body holds the 32-byte leanXMSS key."""
+    """From PQ an identity in the SSZ body holds the 36-byte leanXMSS key."""
     entries = _pq_validators()
     keys = [entry["validator"]["pubkey"] for entry in entries]
     balances = consensus.api_validator_balances_ssz("minimal", "pq", _pq_state(), ids=[keys[2]])
@@ -456,16 +458,18 @@ def test_pq_ssz_bodies() -> None:
     assert ssz("minimal", "pq", _pq_state()) == body(list(range(len(REGISTRY))))
 
 
-@pytest.mark.parametrize("text", ["0x" + "ee" * 32, "0x" + "ee" * 31, "0x" + "ee" * 33])
+@pytest.mark.parametrize("text", ["0x" + "ee" * 36, "0x" + "ee" * 35, "0x" + "ee" * 37])
 @pytest.mark.parametrize("query", ["validators", "validator", "validator_balances"])
 def test_validator_leanxmss_key_before_pq(query: str, text: str) -> None:
-    """Before PQ a 32-byte key is no validator ID, nor is a key of another length."""
+    """Before PQ a 36-byte key is no validator ID, nor is a key of another length."""
     with raises(consensus.ConsensusError, f"Invalid validator ID: {text}") as error:
         _query(query, [text])
     assert error.value.code == 400
 
 
-@pytest.mark.parametrize("text", ["0x" + "ee" * 31, "0x" + "ee" * 33, "0x" + "ee" * 47, "foo"])
+@pytest.mark.parametrize(
+    "text", ["0x" + "ee" * 32, "0x" + "ee" * 35, "0x" + "ee" * 37, "0x" + "ee" * 47, "foo"]
+)
 @pytest.mark.parametrize("query", ["validators", "validator", "validator_identities"])
 def test_bad_validator_id_at_pq(query: str, text: str) -> None:
     with raises(consensus.ConsensusError, f"Invalid validator ID: {text}") as error:
@@ -478,7 +482,7 @@ def test_validator_ids_at_heze() -> None:
     heze = consensus.upgrade_state("minimal", "hegota", _state("gloas"))
     answer = consensus.api_registry_query("minimal", "hegota", heze, "validators", ids=[_pubkey(3)])
     assert [entry["index"] for entry in answer["data"]] == ["3"]
-    text = "0x" + "ee" * 32
+    text = "0x" + "ee" * 36
     with raises(consensus.ConsensusError, f"Invalid validator ID: {text}") as error:
         consensus.api_registry_query("minimal", "hegota", heze, "validators", ids=[text])
     assert error.value.code == 400
@@ -490,7 +494,7 @@ def test_builder_ids_at_heze() -> None:
     key = BUILDERS[2][0]["pubkey"]
     answer = consensus.api_registry_query("minimal", "hegota", heze, "builders", ids=[key, "1"])
     assert [entry["index"] for entry in answer["data"]] == ["1", "2"]
-    text = "0x" + "ee" * 32
+    text = "0x" + "ee" * 36
     with raises(consensus.ConsensusError, f"Invalid builder ID: {text}") as error:
         consensus.api_registry_query("minimal", "hegota", heze, "builders", ids=[text])
     assert error.value.code == 400

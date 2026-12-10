@@ -279,6 +279,7 @@ PyObject* py_sha256                                       (PyObject* self, PyObj
 PyObject* py_sha512                                       (PyObject* self, PyObject* args);
 PyObject* py_keccak256                                    (PyObject* self, PyObject* args);
 PyObject* py_keccak512                                    (PyObject* self, PyObject* args);
+PyObject* py_shake256                                     (PyObject* self, PyObject* args);
 PyObject* py_ethash_cache_size                            (PyObject* self, PyObject* args);
 PyObject* py_ethash_dataset_size                          (PyObject* self, PyObject* args);
 PyObject* py_ethash_seed                                  (PyObject* self, PyObject* args);

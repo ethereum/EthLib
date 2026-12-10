@@ -733,13 +733,13 @@ def test_stand_in_reads_every_byte_of_a_proof(edit: Callable[[bytes], bytes]) ->
 
 # A byte in each field of a leanXMSS signature, as a byte of the signed block.
 # The signed block starts with the 4-byte offset of its message, then its signature.
-# The signature holds the 4-byte leaf index, the 16-byte randomizer, then 64 chain values.
-# Each chain value has 16 bytes, and the path follows them.
+# The signature holds the 4-byte leaf index, the 18-byte randomizer, then 72 chain values.
+# Each chain value has 18 bytes, and the path follows them.
 XMSS_FIELD_BYTES = {
     "leaf_index": 4,
     "randomizer": 4 + 4,
     "chain_value": 40,
-    "path": 4 + 4 + 16 + 64 * 16,
+    "path": 4 + 4 + 18 + 72 * 18,
 }
 
 

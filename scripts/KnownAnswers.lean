@@ -90,7 +90,7 @@ def depositPubkeys (root : System.FilePath) : IO Tally := do
     let ok := Id.run do
       let some raw := (field yaml "key").bind hexBytes | return false
       let some key := Base.exactArray? 48 raw.data | return false
-      let agrees (name : String) (bytes : Base.Bytes32) :=
+      let agrees (name : String) (bytes : Base.Bytes36) :=
         field yaml name == some (Base.hexString bytes.toList)
       return field yaml "legacy" == some (toString (Consensus.isLegacyPubkey key)) &&
         agrees "xmss" (Consensus.computeLegacyXmssPubkey key).bytes &&

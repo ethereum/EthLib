@@ -192,9 +192,9 @@ computes = "the known-answer files of the Keccak team, whose program is not in t
 version = "KeccakKAT-3.zip (January 2011)"
 source = "bindings/python/tests/keccak/kat/README.md"
 
-[generators."Foundry cast keccak"]
-computes = "Keccak-256 of the literal key and domain bytes in each deposit key case"
-version = "cast 1.10.0"
+[generators."OpenSSL dgst shake256"]
+computes = "the first 36 bytes of SHAKE256 of the literal key and domain bytes in each deposit key case"
+version = "OpenSSL 3.5.5"
 source = "tests/consensus/deposit_pubkey/README.md"
 
 [generators."NIST CAVS"]
@@ -556,7 +556,7 @@ generator = "RFC 9380 proof of concept"
 
 [[directories."tests/consensus/deposit_pubkey"]]
 cases = ["*/data.yaml"]
-generator = "Foundry cast keccak"
+generator = "OpenSSL dgst shake256"
 
 [[directories."tests/cryptography/keccak"]]
 cases = ["hash/hash_case_short_len_*/**", "hash/hash_case_long_len_*/**", "hash_512/**", "permutation/**"]

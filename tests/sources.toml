@@ -217,7 +217,7 @@ commit = "9a1fbe8edadebea223f47102f1913b8026c23a1c"
 [repositories."libp2p/specs"]
 commit = "5f432e114507f910297e3c1093c0b9e0eed9a1f6"
 
-# The leanSPHINCS verification cases, byte for byte, at the commit of leanVM that the lakefile pins.
+# The leanSPHINCS verification cases, byte for byte, at this commit of leanVM.
 # The leanSPHINCS signing case is a signature by its Python bindings, built at that commit.
 [repositories."leanEthereum/leanVM"]
 commit = "7784c66c30b7dd8e06423058190a7cb4f73511ef"
@@ -337,7 +337,7 @@ sha256 = "f8e44a31ebf0a6d0734dcb301b0716e2c77f3ae18ed0cab0870fbcc2ca55616f"
 
 # The pinned vector directories whose cases come from no repository, with their source.
 [other]
-"tests/consensus/deposit_pubkey" = "Locally chosen 48-byte deposit keys and their domain-tagged Keccak-256 digests"
+"tests/consensus/deposit_pubkey" = "Locally chosen 48-byte deposit keys and their domain-tagged SHAKE256 digests"
 "tests/execution/sepolia" = "The Sepolia header with the TERMINAL_BLOCK_HASH of config.yaml, read from the chain"
 "tests/cryptography/keystore" = "Unicode Character Database 16.0.0, UnicodeData.txt and NormalizationTest.txt"
 "tests/cryptography/hash_to_curve" = "RFC 9380, Appendices J.10.1, K.1 and K.2"
