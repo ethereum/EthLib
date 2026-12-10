@@ -563,15 +563,27 @@ end State
 
 end PqEntryEnvelope
 
-open PqEntryEnvelope in
-/-- The guard of the record gives the guard of the window at a state that it bounds.
+/-- A window from a PQ state has no epoch before Electra. -/
+theorem preElectraEpochs_of_pq {x : ForkedBeaconState preset} (pq : .pq ≤ x.fork)
+    (high : Nat) :
+    preElectraEpochs config x high = 0 := by
+  simp [preElectraEpochs, show ¬ x.fork < .pectra from fun early =>
+    absurd (Nat.lt_of_le_of_lt pq early) (by decide)]
 
-The window has no epoch before Electra and takes the churns of Gloas. -/
+/-- A window from a PQ state reaches Gloas. -/
+theorem reachesGloas_of_pq {x : ForkedBeaconState preset} (pq : .pq ≤ x.fork) (high : Nat) :
+    reachesGloas config x high = true := by
+  simp [reachesGloas, show Fork.glamsterdam ≤ x.fork from Nat.le_trans (by decide) pq]
+
+open PqEntryEnvelope in
+/-- The guard of the record gives the guard of the window at a PQ state that it bounds. -/
 theorem forkGuardAt_of_ceilings {x : ForkedBeaconState preset} {high : Nat}
-    (R : PqEntryCeilings) (bounds : R.Bounds (config := config) x high)
-    (noPre : preElectraEpochs config x high = 0) (gloas : reachesGloas config x high = true)
+    (R : PqEntryCeilings) (bounds : R.Bounds (config := config) x high) (pq : .pq ≤ x.fork)
     (guard : R.Guard (preset := preset) (config := config) (driftHorizon x high)) :
     forkGuardAt config x high := by
+  -- From PQ the window has no epoch before Electra and takes the churns of Gloas.
+  have noPre := preElectraEpochs_of_pq (config := config) pq high
+  have gloas := reachesGloas_of_pq (config := config) pq high
   unfold forkGuardAt aprioriGuardAtWith
   rw [gloas, noPre]
   exact guard_le bounds.unslashed bounds.penalised bounds.count bounds.score
@@ -579,17 +591,17 @@ theorem forkGuardAt_of_ceilings {x : ForkedBeaconState preset} {high : Nat}
     (departureAt_le R bounds) bounds.inactive bounds.funded guard
 
 open PqEntryEnvelope in
-/-- Under the guard of the record, the drift of the window at a state it bounds is within it.
-
-The window has no epoch before Electra and takes the churns of Gloas. -/
+/-- Under the guard of the record, the drift of the window at a PQ state it bounds is within it. -/
 theorem forkDrift_le_envelope {x : ForkedBeaconState preset} {high : Nat}
-    (R : PqEntryCeilings) (bounds : R.Bounds (config := config) x high)
-    (electra : .pectra ≤ x.fork) (noPre : preElectraEpochs config x high = 0)
-    (gloas : reachesGloas config x high = true)
+    (R : PqEntryCeilings) (bounds : R.Bounds (config := config) x high) (pq : .pq ≤ x.fork)
     (guard : R.Guard (preset := preset) (config := config) (driftHorizon x high)) :
     forkDrift (config := config) x high ≤
       R.envelope (preset := preset) (config := config) (driftHorizon x high) := by
-  have guardAt := forkGuardAt_of_ceilings R bounds noPre gloas guard
+  -- From PQ the window has no epoch before Electra and takes the churns of Gloas.
+  have electra : .pectra ≤ x.fork := Nat.le_trans (by decide) pq
+  have noPre := preElectraEpochs_of_pq (config := config) pq high
+  have gloas := reachesGloas_of_pq (config := config) pq high
+  have guardAt := forkGuardAt_of_ceilings R bounds pq guard
   unfold forkGuardAt at guardAt
   rw [gloas] at guardAt
   have clauses := guard

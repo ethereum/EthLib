@@ -222,6 +222,56 @@ private theorem heze_rates_of_enterPq {g x s t : ForkedBeaconState preset}
     obtain ⟨_, _, step, contained, -, same⟩ := consolidationSite_rate_any_fork run site member
     exact rates step contained rate (same rate computed)
 
+/-- From Electra, the balance carries of both queues at the PQ entry state are bounded at `x`.
+
+Each is at most the larger of its carry at `x` and its churn bound at the last ceiling.
+
+The churn bound is the exit cap for the exit queue, and the consolidation churn for the other.
+
+It assumes at most `2^40` keys at the PQ entry state, under the guard of the window at `x`. -/
+theorem balanceCarries_le_of_enterPq {g x s t : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
+    (shared : Run config checks g x) (tail : Run config checks x s)
+    (genesis : Genesis config checks g)
+    -- The preset meets the parameters of the bound and orders its caps.
+    --
+    -- Its largest effective balances are whole numbers of increments.
+    --
+    -- It has at least two slots per epoch.
+    (parameters : Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The start is from Electra, and the slot after `s` enters PQ at `t`.
+    (electra : .pectra ≤ x.fork)
+    (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
+    (entered : .pq ≤ t.fork)
+    -- Assume that the registry at `t` has at most `2^40` keys.
+    (room : t.state.validators.data.size ≤ 2 ^ 40) {high : Nat}
+    -- The epoch of `t` is at most `high + 1`, and the guard of the window holds at `x` and `high`.
+    (window : (getCurrentEpoch t.state).toNat ≤ high + 1)
+    (guard : forkGuardAt config x high) :
+    exitBalanceCarry t ≤
+        max (exitBalanceCarry x) (exitCapFor preset config true
+          (stakeCeilingAtWith config true x high (driftHorizon x high + 1))) ∧
+      consolidationBalanceCarry t ≤
+        max (consolidationBalanceCarry x) (consolidationChurnFor preset config true
+          (stakeCeilingAtWith config true x high (driftHorizon x high + 1))) := by
+  obtain ⟨pre, slot, post, upgraded, same⟩ :=
+    advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
+  obtain ⟨indexable, exitRates, siteRates, -⟩ := heze_rates_of_enterPq shared tail genesis
+    parameters caps aligned twoSlots electra crossing early entered slot upgraded same room window
+    guard
+  subst same
+  -- Without PQ, the branch through the slot is a run to the Heze state, which keeps both queues.
+  obtain ⟨exits, consolidations⟩ := queueCarry_le_of_tail
+    ((tail.withoutPq twoSlots early).snoc (.slot slot)) electra
+    (.of_lt_pq (show Fork.hegota < .pq by decide)) _ _ indexable exitRates siteRates
+  -- The upgrade to PQ keeps both balances to consume.
+  obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+  have notBefore : .pectra ≤ Fork.pq := by decide
+  simp only [exitBalanceCarry, consolidationBalanceCarry, electra, notBefore,
+    ↓reduceDIte] at exits consolidations ⊢
+  exact ⟨exits, consolidations⟩
+
 /-- From Electra, the queue carry at the PQ entry state is at most a bound read at `x`.
 
 The two carries at `t`, each counted when its queue opens by `high + 1`, fit a sum over the queues.
@@ -256,20 +306,12 @@ theorem queueCarry_le_of_enterPq {g x s t : ForkedBeaconState preset}
         (stakeCeilingAtWith config true x high (driftHorizon x high + 1))) +
       max (consolidationBalanceCarry x) (consolidationChurnFor preset config true
         (stakeCeilingAtWith config true x high (driftHorizon x high + 1))) := by
-  obtain ⟨pre, slot, post, upgraded, same⟩ :=
-    advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
-  obtain ⟨indexable, exitRates, siteRates, -⟩ := heze_rates_of_enterPq shared tail genesis
-    parameters caps aligned twoSlots electra crossing early entered slot upgraded same room window
-    guard
-  subst same
-  -- Without PQ, the branch through the slot is a run to the Heze state, which keeps both queues.
-  obtain ⟨exits, consolidations⟩ := queueCarry_le_of_tail
-    ((tail.withoutPq twoSlots early).snoc (.slot slot)) electra
-    (.of_lt_pq (show Fork.hegota < .pq by decide)) _ _ indexable exitRates siteRates
-  rw [queueCarry_upgradeToPq upgraded]
-  have notBefore : .pectra ≤ Fork.hegota := by decide
-  simp only [queueCarry, exitBalanceCarry, consolidationBalanceCarry, electra, notBefore,
-    ↓reduceDIte] at exits consolidations ⊢
+  obtain ⟨exits, consolidations⟩ := balanceCarries_le_of_enterPq shared tail genesis parameters
+    caps aligned twoSlots electra crossing early entered room window guard
+  -- Each carry counts in the queue carry at most as it is.
+  have late : .pectra ≤ t.fork := Nat.le_trans (by decide) entered
+  simp only [queueCarry, exitBalanceCarry, consolidationBalanceCarry, late, electra,
+    dite_true] at exits consolidations ⊢
   split <;> split <;> omega
 
 /-- The sum of the values of the entries that pass a test is the sum over those entries. -/

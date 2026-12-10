@@ -28,6 +28,8 @@ The PQ entry state is at the first slot of an epoch.
 So its effective balances are within the bands of hysteresis around its balances.
 
 So its slack is at most one downward band per key of that bound.
+
+Its capped excess is at most one upward band per key of that bound.
 -/
 
 @[expose] public section
@@ -350,6 +352,57 @@ theorem startSlack_le_of_hysteresis (x : ForkedBeaconState preset)
       omega
   simpa [startSlack, activeCount] using List.sum_le_length_nsmul _ _ each
 
+/-- Within the bands of hysteresis, the capped excess is at most the upward band per active key.
+
+The registry and the balances must have the same length. -/
+theorem initialCappedExcess_le_of_hysteresis (x : ForkedBeaconState preset)
+    -- The effective balances at `x` are within the bands of hysteresis.
+    (bands : Hysteresis x.state)
+    -- The registry and the balances have the same length.
+    (matched : x.state.balances.data.size = x.state.validators.data.size) :
+    initialCappedExcess x ≤ activeCount x.state * preset.upwardBand := by
+  -- Below its cap a key has its balance within the upward band, and at its cap no excess.
+  have each : ∀ term ∈ (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map
+      (fun i => Internal.potential x i.toNat - effectiveAt x i.toNat),
+      term ≤ preset.upwardBand := by
+    intro term member
+    obtain ⟨i, -, rfl⟩ := List.mem_map.mp member
+    cases found : x.state.validators.data[i.toNat]? with
+    | none => simp [Internal.potential, found]
+    | some v =>
+      obtain ⟨b, read⟩ : ∃ b, x.state.balances.data[i.toNat]? = some b :=
+        ⟨_, Array.getElem?_eq_getElem
+          (by rw [matched]; exact (Array.getElem?_eq_some_iff.mp found).1)⟩
+      simp only [Internal.potential, effectiveAt, actualBalanceAt, found, read, Option.map_some,
+        Option.getD_some]
+      by_cases below : v.effectiveBalance < withdrawalMaxEffectiveBalance preset x.fork v
+      · have up := bands.up _ v b found read below
+        omega
+      · have atCap := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp below)
+        omega
+  simpa [initialCappedExcess, activeCount] using List.sum_le_length_nsmul _ _ each
+
+/-- The PQ entry state is within the bands of hysteresis, with as many balances as keys.
+
+It is at the first slot of an epoch, since the upgrade to PQ is due there. -/
+private theorem hysteresis_of_enterPq {g s t : ForkedBeaconState preset}
+    (run : Run config checks g s) (genesis : Genesis config checks g)
+    (caps : CapOrder preset) (bands : preset.IncrementWithinUpwardBand)
+    (activation : ActivationWithinMaxEffective preset)
+    (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
+    (entered : .pq ≤ t.fork) :
+    Hysteresis t.state ∧ t.state.balances.data.size = t.state.validators.data.size := by
+  -- The slot that enters PQ ends at the first slot of an epoch, since an upgrade is due there.
+  have first : t.state.slot % preset.SLOTS_PER_EPOCH = 0 := by
+    obtain ⟨advanced, -, upgraded⟩ := bind_ok_iff.mp crossing
+    rw [processUpgrades_slot upgraded]
+    by_contra inside
+    rw [processUpgrades_of_not_due (upgradeDue_of_not_first inside)] at upgraded
+    obtain rfl := Except.ok.inj upgraded
+    exact absurd entered (Nat.not_le_of_lt early)
+  exact ⟨hysteresis_of_run_slot genesis bands caps activation run crossing first,
+    (run_justified_separated (run.snoc (.slot crossing)) genesis).1.balancesMatch⟩
+
 /-- From Electra, the slack at the PQ entry state is at most a downward band per key of a bound.
 
 The PQ entry state is at the first slot of an epoch, so its effective balances are within the bands.
@@ -382,22 +435,43 @@ theorem startSlack_le_of_enterPq {g x s t : ForkedBeaconState preset}
       windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
         (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0) *
       preset.downwardBand := by
-  -- The slot that enters PQ ends at the first slot of an epoch, since an upgrade is due there.
-  have first : t.state.slot % preset.SLOTS_PER_EPOCH = 0 := by
-    obtain ⟨advanced, -, upgraded⟩ := bind_ok_iff.mp crossing
-    rw [processUpgrades_slot upgraded]
-    by_contra inside
-    rw [processUpgrades_of_not_due (upgradeDue_of_not_first inside)] at upgraded
-    obtain rfl := Except.ok.inj upgraded
-    exact absurd entered (Nat.not_le_of_lt early)
-  have bands := hysteresis_of_run_slot genesis bands caps activation (shared.append tail) crossing
-    first
-  have matched :=
-    (run_justified_separated ((shared.append tail).snoc (.slot crossing)) genesis).1.balancesMatch
-  change t.state.balances.data.size = t.state.validators.data.size at matched
+  obtain ⟨bands, matched⟩ := hysteresis_of_enterPq (shared.append tail) genesis caps bands
+    activation crossing early entered
   -- The active count at `t` is at most the active count plus the scheduled activations.
   have count := (Nat.le_add_right _ _).trans (activeCount_add_scheduled_le_of_enterPq shared tail
     genesis caps aligned twoSlots positive electra crossing early entered window)
   exact (startSlack_le_of_hysteresis t bands matched).trans (Nat.mul_le_mul_right _ count)
+
+/-- From Electra, the capped excess at the PQ entry state is at most an upward band per key.
+
+The keys are those of the bound of the slack, and the conditions are the same. -/
+theorem initialCappedExcess_le_of_enterPq {g x s t : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
+    (shared : Run config checks g x) (tail : Run config checks x s)
+    (genesis : Genesis config checks g)
+    -- The preset orders its caps, and its largest effective balances are whole increments.
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- It has at least two slots per epoch, and a positive largest effective balance.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
+    -- One increment is within the upward band, and the activation balance within the cap.
+    (bands : preset.IncrementWithinUpwardBand) (activation : ActivationWithinMaxEffective preset)
+    -- The start is from Electra, and the slot after `s` enters PQ at `t`.
+    (electra : .pectra ≤ x.fork)
+    (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
+    (entered : .pq ≤ t.fork) {high : Nat}
+    -- The epoch of `t` is at most `high + 1`.
+    (window : (getCurrentEpoch t.state).toNat ≤ high + 1) :
+    initialCappedExcess t ≤ (referenceCount x +
+      windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
+        (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0) *
+      preset.upwardBand := by
+  obtain ⟨bands, matched⟩ := hysteresis_of_enterPq (shared.append tail) genesis caps bands
+    activation crossing early entered
+  -- The active count at `t` is at most the active count plus the scheduled activations.
+  have count := (Nat.le_add_right _ _).trans (activeCount_add_scheduled_le_of_enterPq shared tail
+    genesis caps aligned twoSlots positive electra crossing early entered window)
+  exact (initialCappedExcess_le_of_hysteresis t bands matched).trans
+    (Nat.mul_le_mul_right _ count)
 
 end EthLib.Consensus.DirectSafety

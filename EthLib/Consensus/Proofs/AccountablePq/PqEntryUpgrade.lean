@@ -610,16 +610,4 @@ theorem dueConsolidationCredits_upgradeToPq_le (computed : upgradeToPq config pr
     split <;> simp
   · rw [Array.getElem?_eq_none (by omega), Array.getElem?_eq_none (by omega)]
 
-/-! ## The flags of a window from PQ -/
-
-/-- A window from a PQ state reaches Gloas. -/
-theorem reachesGloas_of_pq (s : BeaconState preset .pq) (high : Nat) :
-    reachesGloas config (⟨.pq, s⟩ : ForkedBeaconState preset) high = true := by
-  simp [reachesGloas, show Fork.glamsterdam ≤ Fork.pq by decide]
-
-/-- A window from a PQ state has no epoch before Electra. -/
-theorem preElectraEpochs_of_pq (s : BeaconState preset .pq) (high : Nat) :
-    preElectraEpochs config (⟨.pq, s⟩ : ForkedBeaconState preset) high = 0 := by
-  simp [preElectraEpochs, show ¬ Fork.pq < Fork.pectra by decide]
-
 end EthLib.Consensus.DirectSafety
