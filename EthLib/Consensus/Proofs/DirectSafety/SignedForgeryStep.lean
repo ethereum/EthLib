@@ -6,9 +6,13 @@ public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 /-!
 # Proofs: a failed header check of two runs gives a forger, with the calls' hashes counted
 
-A forger that outputs two runs from one state fails the check on a header call only rarely.
+The check rarely accepts a header call of two runs that no honest key signed.
 
-The step to a forgery hashes each listed call's message, so the forger makes `q + H` hash calls.
+The game reads the hash of each message from the random oracle.
+
+The bound needs a list that holds every header call of the runs.
+
+Hashing each listed message and the game's final hash call give `q + H + 1` hash calls.
 
 Source: the one-key game of [Boneh, Lynn, Shacham](https://hovav.net/ucsd/dist/sigs.pdf), §3.
 -/
@@ -54,7 +58,7 @@ noncomputable def tableHash (st : MultiState n Scalar ByteArray) (message : Byte
 
 /-- The game for the secret scalars `a`: the forger's runs, then the hash of each listed call.
 
-It records whether the single check with the oracle's hash fails on the header calls. -/
+It records whether the single check with the oracle's hash accepts an unsigned header call. -/
 noncomputable def twoRunsFailExperimentAt (adversary : TwoRunsOnlyAdversary preset n)
     (calls : TwoRuns preset → List (BLSPubkey × ByteArray × BLSSignature))
     (a : Fin n → Scalar) : ProbComp (Bool × MultiState n Scalar ByteArray) := by
@@ -105,7 +109,7 @@ noncomputable def entryWins (pks : Fin n → ByteArray) (signed : List (Fin n ×
   exact decide (({ r with call := entry.1 } : TwoRunsForgery preset).Wins pks signed
     ((decodeSignature entry.2).getD 0))
 
-/-- The first listed call that wins with its hash and the logged requests, or any call if none.
+/-- The first listed call that wins with its hash and the logged requests, or the default call.
 -/
 noncomputable def pickCall (pks : Fin n → ByteArray)
     (calls : TwoRuns preset → List (BLSPubkey × ByteArray × BLSSignature))
@@ -315,7 +319,7 @@ private theorem pickCall_wins {pks : Fin n → ByteArray}
 
 /-! ## The bound -/
 
-/-- **The single check with the random oracle rarely fails on a header call of two runs.**
+/-- **With the random oracle, the single check rarely accepts an unsigned header call of two runs.**
 
 Within `q` hash calls and `H` listed calls, the bound is `n * (q + H + 1)` co-CDH advantages. -/
 theorem twoRunsFailProbability_le_coCdhAdvantage [NeZero n]
@@ -324,7 +328,7 @@ theorem twoRunsFailProbability_le_coCdhAdvantage [NeZero n]
     -- The list of each pair of runs the forger can output holds every header call of the runs.
     (hcalls : ∀ a, ∀ z ∈ support (adversary.runAt a), ∀ call ∈ z.1.headerCalls, call ∈ calls z.1)
     {q H : ℕ} (hq : TwoRunsOnlyHashCallBound adversary q)
-    -- The list has at most `H` calls; `withCalls` hashes each and then makes the final call.
+    -- The list has at most `H` calls; each costs one hash call, and the game makes one more.
     (hH : ∀ a, ∀ z ∈ support (adversary.runAt a), (calls z.1).length ≤ H) :
     twoRunsFailProbability adversary calls ≤
       n * ((q + H + 1 : ℕ) * coCdhAdvantage Scalar g1 g2
