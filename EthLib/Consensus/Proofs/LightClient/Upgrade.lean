@@ -280,7 +280,7 @@ theorem LightClientHeader.isValidLightClientHeader_toGloas {config : Config} {po
     -- The new branch first proves the block hash inside the execution header.
     --
     -- It then climbs as the old branch did.
-    exact computeMerkleProof_append _ gindexConcat_payloadHeaderBlockHash.1 (by decide)
+    exact computeMerkleProof_append _ gindexConcat_payloadHeaderBlockHash_deneb (by decide)
       (by decide) (ExecutionPayloadHeader.nodeRoot_blockHash (by decide) (by decide) _)
       (ExecutionPayloadHeader.hashTreeRoot_untyped (.inr rfl) _
         (LightClientError.liftRoot_ok.mp rooted)) (LightClientError.liftRoot_ok.mp proved)
@@ -303,7 +303,7 @@ theorem LightClientHeader.isValidLightClientHeader_toGloas {config : Config} {po
     -- The new branch first proves the block hash inside the execution header.
     --
     -- It then climbs as the old branch did.
-    exact computeMerkleProof_append _ gindexConcat_payloadHeaderBlockHash.2 (by decide)
+    exact computeMerkleProof_append _ gindexConcat_payloadHeaderBlockHash_capella (by decide)
       (by decide) (ExecutionPayloadHeader.nodeRoot_blockHash (by decide) (by decide) _)
       (ExecutionPayloadHeader.hashTreeRoot_untyped (.inl rfl) _
         (LightClientError.liftRoot_ok.mp rooted)) (LightClientError.liftRoot_ok.mp proved)

@@ -410,15 +410,28 @@ private theorem climbBranch_cons_size {index level : Nat} {node sibling : Bytes}
 
 /-- A branch that verifies at a joined index verifies its back part from the middle node.
 
-The front part has the depth of the inner index, and climbs from the leaf to the middle node.
+The outer index is at least two, and the front part is as deep as the inner index.
+
+The front part climbs from the leaf to the middle node.
 
 The back part then climbs from that node to the root, at the outer index. -/
 theorem verifyMerkleProof_of_append {leaf root : Bytes} {inner outer : List Bytes}
     {innerIndex outerIndex index : Nat}
-    (joined : gindexConcat outerIndex innerIndex = .ok index) (innerTwo : 2 ≤ innerIndex)
+    (joined : gindexConcat outerIndex innerIndex = .ok index)
     (outerTwo : 2 ≤ outerIndex) (innerLength : inner.length = Nat.log2 innerIndex)
     (verified : verifyMerkleProof leaf (inner ++ outer) index root = .ok true) :
     verifyMerkleProof (climbBranch innerIndex 0 leaf inner) outer outerIndex root = .ok true := by
+  obtain ⟨-, innerOne, value⟩ := gindexConcat_facts joined
+  rcases Nat.lt_or_ge innerIndex 2 with small | innerTwo
+  · -- An inner index of one is the middle node itself: the front is empty, and the joined index
+    -- is the outer one.
+    obtain rfl : innerIndex = 1 := by omega
+    obtain rfl : inner = [] := List.eq_nil_of_length_eq_zero (by simpa using innerLength)
+    have zero : Nat.log2 1 = 0 := by decide
+    rw [zero, Nat.pow_zero, Nat.mul_one, Nat.sub_self, Nat.add_zero] at value
+    subst value
+    rw [List.nil_append] at verified
+    rwa [climbBranch_nil]
   obtain ⟨-, widths, built⟩ := (verifyMerkleProof_eq_true_iff ..).mp verified
   obtain ⟨length, climbed⟩ := calculateMerkleRootUnchecked_shape built
   have outerLength : outer.length = Nat.log2 outerIndex := by

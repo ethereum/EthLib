@@ -498,17 +498,21 @@ theorem executionBlockHashGindex_eq {preset : Preset} {fork : Fork}
   simp [SszType.getGeneralizedIndex, executionBlockHashGindex_eq_of_lt (preset := preset) capella
     beforeGloas, Except.toOption]
 
-/-- The block hash of a payload header joins the payload in the body at the indices of the forks. -/
-theorem gindexConcat_payloadHeaderBlockHash :
+/-- From Deneb, the payload node joined with the block hash of a payload header is node 812. -/
+theorem gindexConcat_payloadHeaderBlockHash_deneb :
     gindexConcat EXECUTION_PAYLOAD_GINDEX (payloadHeaderBlockHashGindex .pectra) =
-        .ok EXECUTION_BLOCK_HASH_GINDEX_DENEB ∧
-      gindexConcat EXECUTION_PAYLOAD_GINDEX (payloadHeaderBlockHashGindex .shapella) =
-        .ok EXECUTION_BLOCK_HASH_GINDEX := by
+      .ok EXECUTION_BLOCK_HASH_GINDEX_DENEB := by
   have deneb : Nat.log2 44 = 5 := by decide +kernel
+  simp +decide [gindexConcat, gindexDepth, payloadHeaderBlockHashGindex, EXECUTION_PAYLOAD_GINDEX,
+    EXECUTION_BLOCK_HASH_GINDEX_DENEB, deneb, bind, Except.bind, pure, Except.pure]
+
+/-- In Capella, the payload node joined with the block hash of a payload header is node 412. -/
+theorem gindexConcat_payloadHeaderBlockHash_capella :
+    gindexConcat EXECUTION_PAYLOAD_GINDEX (payloadHeaderBlockHashGindex .shapella) =
+      .ok EXECUTION_BLOCK_HASH_GINDEX := by
   have capella : Nat.log2 28 = 4 := by decide +kernel
   simp +decide [gindexConcat, gindexDepth, payloadHeaderBlockHashGindex, EXECUTION_PAYLOAD_GINDEX,
-    EXECUTION_BLOCK_HASH_GINDEX_DENEB, EXECUTION_BLOCK_HASH_GINDEX, deneb, capella, bind,
-    Except.bind, pure, Except.pure]
+    EXECUTION_BLOCK_HASH_GINDEX, capella, bind, Except.bind, pure, Except.pure]
 
 /-- A node at the depth of the leaves of a container is the root of the field there.
 

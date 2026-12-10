@@ -1050,31 +1050,28 @@ private theorem getLcExecutionRoot_climbs {config : Config} (gloas : .glamsterda
   -- The joined index is that of the payload, then of the block hash in its header.
   --
   -- The header is that of Deneb at a slot from Deneb, and of Capella before.
-  obtain ⟨payloadFork, gindex, inner, depth, forked, chosen, joined, innerTwo, innerDepth,
+  obtain ⟨payloadFork, gindex, inner, depth, forked, chosen, joined, innerDepth,
       innerLow, deep, joinedDepth⟩ : ∃ (payloadFork : Fork) (gindex inner depth : Nat),
       (if config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot then
         Fork.dencun else .shapella) = payloadFork ∧
       (if config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot then
         EXECUTION_BLOCK_HASH_GINDEX_DENEB else EXECUTION_BLOCK_HASH_GINDEX) = gindex ∧
-      gindexConcat EXECUTION_PAYLOAD_GINDEX inner = .ok gindex ∧ 2 ≤ inner ∧
+      gindexConcat EXECUTION_PAYLOAD_GINDEX inner = .ok gindex ∧
       Nat.log2 inner = depth ∧ inner % 2 ^ depth = 12 ∧
       (if .dencun ≤ payloadFork then 5 else 4) = depth ∧ Nat.log2 gindex = 4 + depth := by
-    have concat := gindexConcat_payloadHeaderBlockHash
     by_cases deneb : config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot
     · refine ⟨.dencun, EXECUTION_BLOCK_HASH_GINDEX_DENEB, 44, 5, by simp [deneb],
-        by simp [deneb], ?_, by decide, by decide +kernel, by decide, by decide,
-        by unfold EXECUTION_BLOCK_HASH_GINDEX_DENEB; decide +kernel⟩
-      exact concat.1
+        by simp [deneb], gindexConcat_payloadHeaderBlockHash_deneb, by decide +kernel, by decide,
+        by decide, by unfold EXECUTION_BLOCK_HASH_GINDEX_DENEB; decide +kernel⟩
     · refine ⟨.shapella, EXECUTION_BLOCK_HASH_GINDEX, 28, 4, by simp [deneb],
-        by simp [deneb], ?_, by decide, by decide +kernel, by decide, by decide,
-        by unfold EXECUTION_BLOCK_HASH_GINDEX; decide +kernel⟩
-      exact concat.2
+        by simp [deneb], gindexConcat_payloadHeaderBlockHash_capella, by decide +kernel, by decide,
+        by decide, by unfold EXECUTION_BLOCK_HASH_GINDEX; decide +kernel⟩
   rw [forked, deep]
   rw [chosen] at climbs
   -- The branch verifies at the joined index, by its last nodes, and the nodes before are zero.
   have gindexTwo : 2 ≤ gindex := by
     have := (gindexConcat_facts joined).2.2
-    have := Nat.mul_le_mul_right (2 ^ Nat.log2 inner) (show 1 ≤ EXECUTION_PAYLOAD_GINDEX by decide)
+    have := Nat.mul_le_mul_right (2 ^ Nat.log2 inner) (show 2 ≤ EXECUTION_PAYLOAD_GINDEX by decide)
     have := Nat.two_pow_pos (Nat.log2 inner)
     omega
   obtain ⟨-, verified⟩ := (isValidNormalizedMerkleBranch_iff gindexTwo).mp climbs
@@ -1093,7 +1090,7 @@ private theorem getLcExecutionRoot_climbs {config : Config} (gloas : .glamsterda
   have split : tail = tail.take depth ++ branch.drop (branch.length - 4) := by
     rw [← dropped, List.take_append_drop]
   rw [split, List.map_append] at verified
-  have middle := verifyMerkleProof_of_append joined innerTwo (by decide)
+  have middle := verifyMerkleProof_of_append joined (by decide)
     (by simp [tail, innerDepth]; omega) verified
   -- The rebuilt root is that middle node, read at the index of the block hash in its header.
   have slice : branch.extract (branch.length - (4 + depth)) (branch.length - 4) =
@@ -1132,6 +1129,8 @@ private theorem getLcExecutionRoot_climbs {config : Config} (gloas : .glamsterda
     exact middle
 
 /-- From Gloas, a valid header of a block from Capella to Fulu rebuilds the root of its payload.
+
+The header is not the empty one.
 
 Take a body from Capella to Fulu whose root is the body root, with the header of its payload.
 
