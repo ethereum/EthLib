@@ -176,6 +176,22 @@ theorem frameIntrinsicGas_floor_bounds {fork : Fork} {tx : FrameTransaction}
         hprice
       exact Nat.add_le_add_left (Nat.le_trans h1 h2) (frameBaseGas tx)
 
+/-- The call data floor is at least the base gas plus 4 floor tokens per byte of frame data. -/
+theorem frameIntrinsicGas_calldataFloor_ge {fork : Fork} {tx : FrameTransaction}
+    {g : FrameIntrinsicGas} (h : frameIntrinsicGas fork tx = .ok g) :
+    frameBaseGas tx + (gasSchedule fork).TX_DATA_TOKEN_FLOOR *
+        (TX_DATA_TOKEN_STANDARD * (tx.frames.map fun f => f.data.size).sum) ≤
+      g.calldataFloor := by
+  unfold frameIntrinsicGas at h
+  cases hn : nonceCalldata fork tx with
+  | error e => simp [hn, bind, Except.bind] at h
+  | ok nd =>
+    simp only [hn, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    -- The nonce bytes only add floor tokens.
+    exact Nat.add_le_add_left
+      (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (Nat.le_add_right _ _))) _
+
 /-- Two forks on the same side of the provisional fork price the same nonce bytes. -/
 theorem nonceCalldata_congr {fork1 fork2 : Fork}
     (same : .provisional ≤ fork1 ↔ .provisional ≤ fork2) (tx : FrameTransaction) :

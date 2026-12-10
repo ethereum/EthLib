@@ -353,6 +353,40 @@ theorem processFrameTransaction_stateGas
     rfl
   · cases h
 
+/-- A frame transaction settles its anchor and floor, for some unused gas and refund. -/
+theorem processFrameTransaction_settlement
+    (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
+      precompiles = .ok out) :
+    ∃ unused refund, out.settlement = settleFrameGas env.standardGasLimit
+      validation.intrinsic.calldataFloor unused refund out.settlement.stateGas := by
+  unfold processFrameTransaction at h
+  obtain ⟨run, -, h⟩ := bind_ok_iff.mp h
+  split at h
+  · obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+    cases h
+    exact ⟨_, _, rfl⟩
+  · cases h
+
+/-- The settled gas used is never below the call data floor. -/
+theorem calldataFloor_le_settleFrameGas_gasUsed
+    (standardGasLimit calldataFloor unused refund stateGas : Nat) :
+    calldataFloor ≤
+      (settleFrameGas standardGasLimit calldataFloor unused refund stateGas).gasUsed := by
+  unfold settleFrameGas
+  dsimp only
+  omega
+
+/-- A frame transaction that runs uses at least the floor of its validation. -/
+theorem processFrameTransaction_calldataFloor_le_gasUsed
+    (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
+      precompiles = .ok out) :
+    validation.intrinsic.calldataFloor ≤ out.settlement.gasUsed := by
+  obtain ⟨unused, refund, hs⟩ := processFrameTransaction_settlement h
+  rw [hs]
+  exact calldataFloor_le_settleFrameGas_gasUsed _ _ _ _ _
+
 /-- The gas that the payer pays for is at most the anchor, or the floor plus the state limits. -/
 theorem processFrameTransaction_gasUsed_le
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
@@ -361,18 +395,7 @@ theorem processFrameTransaction_gasUsed_le
       max env.standardGasLimit (validation.intrinsic.calldataFloor + stateLimits env.tx) := by
   have hle := processFrameTransaction_stateGas_le h
   have heq := processFrameTransaction_stateGas h
-  have hsettle : ∃ unused refund, out.settlement = settleFrameGas env.standardGasLimit
-      validation.intrinsic.calldataFloor unused refund out.settlement.stateGas := by
-    unfold processFrameTransaction at h
-    obtain ⟨run, -, h⟩ := bind_ok_iff.mp h
-    split at h
-    · obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
-      obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
-      obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-      cases h
-      exact ⟨_, _, rfl⟩
-    · cases h
-  obtain ⟨unused, refund, hs⟩ := hsettle
+  obtain ⟨unused, refund, hs⟩ := processFrameTransaction_settlement h
   have hb := settleFrameGas_gasUsed_le_max env.standardGasLimit validation.intrinsic.calldataFloor
     unused refund out.settlement.stateGas
   rw [← hs] at hb
