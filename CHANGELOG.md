@@ -44,6 +44,12 @@ Not yet released.
   `latestBlockHash_of_parentEmpty_processBlock` (new, same file) shows that from Gloas a block on an empty parent builds its bid on the latest block hash before it.
   No existing theorem statement changes.
 
+- In Lean, `DirectSafety.twoRunsAggregateFailProbability_le_coCdhAdvantage` (new, `Consensus/Proofs/DirectSafety/SignedAggregateForgeryStep.lean`) bounds how often an aggregate call of two runs from a Phase 0 deposit genesis passes the checks at the oracle's hashes for an honest key that never signed (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  A forger that outputs only the runs (`TwoRunsAggregateOnlyAdversary`, new) meets the event `WinsAtTable` (new) with at most the deposit game's bound at `q + H + 1` message and `qD + 2 * K` deposit hash calls.
+  `TwoRunsAggregateOnlyAdversary.withCalls` (new) is the forger of that bound: it hashes each call of a list that holds every aggregate call, and each of its keys' deposit pairs.
+  `Cryptography/Proofs/Bls/Security/MultiDepositLog.lean` (new) holds the facts of the deposit game that the step reads: `MultiByteSpec.signRequests` and `signed_of_mem_support_withQueryLog` for the logged signing requests, the byte-to-group passthrough lemmas `run_simulateQ_depQuery`, `run_simulateQ_depQueries` and `run_simulateQ_msgQuery`, `depQueries`, `mem_support_depQueries`, `mem_support_msgQuery` and `length_decodeDepositKeys_le`, with the step lemmas `run_multiImpl_liftM`, `mem_support_multiOnMsg`, `msg_of_mem_support_multiDepHash` and `signed_of_mem_support_query`.
+  No existing statement changes.
+
 - In Lean, for an attester slashing built from two aggregates that runs accepted, its failure at a slashing state is characterized, and an accepted one slashes every slashable validator in both (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `isValidIndexedAttestation_of_signerKeys` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`) carries the validity of an indexed attestation to a state where each signer keeps its key.
   That state must read the same fork version at the target epoch and have the same genesis validators root.

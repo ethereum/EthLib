@@ -1,7 +1,9 @@
 module
 
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiDepositBytes
+public import EthLib.Cryptography.Proofs.Bls.Security.MultiKey
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
+import EthLib.Base.Proofs.MapM
 import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
 
 /-!
@@ -42,33 +44,17 @@ theorem run_multiImpl_liftM (a : Fin n → Scalar) {α : Type} (p : ProbComp α)
   rfl
 
 omit [DecidableEq D] in
-/-- A message hash call of the game keeps the signed list. -/
-theorem signed_of_mem_support_multiHash {m : ByteArray}
+/-- A step on the message part of the game keeps the deposit part of the state. -/
+theorem mem_support_multiOnMsg {α : Type}
+    {step : StateT (Security.MultiState n Scalar ByteArray) ProbComp α}
     {st : Deposit.MultiState n Scalar G1Sub D ByteArray}
-    {w : G2Sub × Deposit.MultiState n Scalar G1Sub D ByteArray}
-    (hw : w ∈ support ((Deposit.multiOnMsg (multiHash (n := n) (F := Scalar) g2 m)).run st)) :
-    w.2.msg.signed = st.msg.signed := by
-  change w ∈ support ((fun z => (z.1, { st with msg := z.2 })) <$>
-    ((fun z => (z.1, { st.msg with table := z.2.table, calls := z.2.calls })) <$>
-      hash g2 m ⟨st.msg.table, [], st.msg.calls⟩)) at hw
-  simp only [support_map, Set.mem_image] at hw
-  obtain ⟨_, ⟨z, -, rfl⟩, rfl⟩ := hw
-  rfl
-
-omit [DecidableEq D] in
-/-- A message signing request of the game is added to the signed list. -/
-theorem signed_of_mem_support_multiSign {a : Fin n → Scalar} {j : Fin n} {m : ByteArray}
-    {st : Deposit.MultiState n Scalar G1Sub D ByteArray}
-    {w : G2Sub × Deposit.MultiState n Scalar G1Sub D ByteArray}
-    (hw : w ∈ support ((Deposit.multiOnMsg (multiSign (n := n) g2 a (j, m))).run st)) :
-    w.2.msg.signed = st.msg.signed ++ [(j, m)] := by
-  change w ∈ support ((fun z => (z.1, { st with msg := z.2 })) <$>
-    ((fun z => (a j • z.1, { z.2 with signed := z.2.signed ++ [(j, m)] })) <$>
-      ((fun z => (z.1, { st.msg with table := z.2.table, calls := z.2.calls })) <$>
-        hash g2 m ⟨st.msg.table, [], st.msg.calls⟩))) at hw
-  simp only [support_map, Set.mem_image] at hw
-  obtain ⟨_, ⟨_, ⟨z, -, rfl⟩, rfl⟩, rfl⟩ := hw
-  rfl
+    {w : α × Deposit.MultiState n Scalar G1Sub D ByteArray}
+    (hw : w ∈ support ((Deposit.multiOnMsg step).run st)) :
+    ∃ z ∈ support (step.run st.msg), w = (z.1, { st with msg := z.2 }) := by
+  change w ∈ support ((fun z => (z.1, { st with msg := z.2 })) <$> step st.msg) at hw
+  rw [support_map] at hw
+  obtain ⟨z, hz, rfl⟩ := hw
+  exact ⟨z, hz, rfl⟩
 
 /-- A deposit hash call of the game keeps the message part of the state. -/
 theorem msg_of_mem_support_multiDepHash {p : G1Sub × D}
@@ -101,7 +87,10 @@ theorem signed_of_mem_support_query (a : Fin n → Scalar)
     simp [MultiByteSpec.signRequests]
   · simp [Deposit.multiEncodingImpl, Deposit.multiImpl] at hw
     obtain ⟨_, b, hb, rfl⟩ := hw
-    simpa [MultiByteSpec.signRequests] using signed_of_mem_support_multiHash hb
+    obtain ⟨z, hz, hzb⟩ := mem_support_multiOnMsg hb
+    rw [Prod.mk.injEq] at hzb
+    obtain ⟨-, rfl⟩ := hzb
+    simpa [MultiByteSpec.signRequests] using signed_of_mem_support_multiHash hz
   · simp [Deposit.multiEncodingImpl, StateT.run] at hw
     split at hw
     · simp only [simulateQ_map, simulateQ_spec_query] at hw
@@ -126,7 +115,10 @@ theorem signed_of_mem_support_query (a : Fin n → Scalar)
         simp [MultiByteSpec.signRequests]
   · simp [Deposit.multiEncodingImpl, Deposit.multiImpl] at hw
     obtain ⟨_, b, hb, rfl⟩ := hw
-    simpa [MultiByteSpec.signRequests] using signed_of_mem_support_multiSign hb
+    obtain ⟨z, hz, hzb⟩ := mem_support_multiOnMsg hb
+    rw [Prod.mk.injEq] at hzb
+    obtain ⟨-, rfl⟩ := hzb
+    simpa [MultiByteSpec.signRequests] using signed_of_mem_support_multiSign hz
   · simp [Deposit.multiEncodingImpl, Deposit.multiImpl] at hw
     obtain ⟨_, b, hb, rfl⟩ := hw
     change _ ∈ support ((fun z => (a j • z.1, z.2)) <$>
@@ -269,23 +261,10 @@ omit [DecidableEq D] in
 /-- Decoding the keys of a forgery keeps at most as many keys. -/
 theorem length_decodeDepositKeys_le (l : List (ByteArray × D × ByteArray)) :
     (Deposit.decodeDepositKeys l).length ≤ l.length := by
-  -- An `Option` map that succeeds keeps the length.
-  have hlen : ∀ (l : List (ByteArray × D × ByteArray)) r,
-      l.mapM (fun k => (decodeKey k.1).map fun x => (x, k.2.1, (decodeSignature k.2.2).getD 0)) =
-        some r → r.length = l.length := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons k rest ih =>
-      intro r hr
-      simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-        Option.pure_def, Option.some.injEq] at hr
-      obtain ⟨x, -, rs, hrs, rfl⟩ := hr
-      simp [ih rs hrs]
   unfold Deposit.decodeDepositKeys
   cases h : l.mapM
       (fun k => (decodeKey k.1).map fun x => (x, k.2.1, (decodeSignature k.2.2).getD 0)) with
   | none => simp
-  | some r => simp [hlen l r h]
+  | some r => simp [EthLib.Base.mapM_some_length h]
 
 end EthLib.Cryptography.Bls.Security.Deposit

@@ -61,11 +61,6 @@ noncomputable def hashAggregateCall (f : TwoRunsAggregateForgery preset)
       (.inr (.inl (.inr (G1Sub.encode k.1, k.2.1))))
   return (h, hs)
 
-/-- The oracle's message hash, read from the table of a state; zero for a message not in it. -/
-noncomputable def msgTableHash (st : Deposit.MultiState n Scalar G1Sub DepositPayload ByteArray)
-    (message : ByteArray) : G2Sub :=
-  scalarLookup message st.msg.table • g2
-
 /-- The oracle's hashes of a call's deposit pairs, read from the table of a state. -/
 noncomputable def depTableHashes (st : Deposit.MultiState n Scalar G1Sub DepositPayload ByteArray)
     (pairs : List (G1Sub × DepositPayload × G2Sub)) : List G2Sub :=
@@ -79,7 +74,7 @@ Its deposits pass the byte check, and its aggregate passes the byte fast aggrega
 def WinsAtTable (f : TwoRunsAggregateForgery preset) (pks : Fin n → ByteArray)
     (st : Deposit.MultiState n Scalar G1Sub DepositPayload ByteArray) : Prop :=
   ∃ call, ({ f with call := call } : TwoRunsAggregateForgery preset).Wins pks st.msg.signed
-    (msgTableHash st call.2.1) (depTableHashes st (f.depositPairs call))
+    (st.msg.tableHash g2 call.2.1) (depTableHashes st (f.depositPairs call))
 
 /-- The game for the secret scalars `a`: the forger's runs, then the hashes of each listed call.
 
@@ -126,20 +121,22 @@ noncomputable def TwoRunsAggregateOnlyAdversary.logged
   return (p, hashes)
 
 /-- Whether a listed call wins with its decoded hashes and the logged requests. -/
-noncomputable def aggregateEntryWins (pks : Fin n → ByteArray) (signed : List (Fin n × ByteArray))
+noncomputable def TwoRunsAggregateOnlyAdversary.entryWins (pks : Fin n → ByteArray)
+    (signed : List (Fin n × ByteArray))
     (f : TwoRunsAggregateForgery preset)
     (entry : (Array BLSPubkey × ByteArray × BLSSignature) × ByteArray × List ByteArray) : Bool :=
   decide (({ f with call := entry.1 } : TwoRunsAggregateForgery preset).Wins pks signed
     ((decodeSignature entry.2.1).getD 0) (entry.2.2.map fun h => (decodeSignature h).getD 0))
 
 /-- The forger's runs with the first listed call that wins, or any call if none. -/
-noncomputable def pickAggregateCall (pks : Fin n → ByteArray)
+noncomputable def TwoRunsAggregateOnlyAdversary.pickCall (pks : Fin n → ByteArray)
     (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature))
     (x : (TwoRunsAggregateForgery preset × QueryLog (Deposit.MultiByteSpec n DepositPayload)) ×
       List (ByteArray × List ByteArray)) : TwoRunsAggregateForgery preset :=
   { x.1.1 with
     call := ((((calls x.1.1).zip x.2).find?
-      (aggregateEntryWins pks (Deposit.MultiByteSpec.signRequests x.1.2) x.1.1)).map
+      (TwoRunsAggregateOnlyAdversary.entryWins pks
+        (Deposit.MultiByteSpec.signRequests x.1.2) x.1.1)).map
         Prod.fst).getD default }
 
 /-- The forger that hashes each listed call and its deposit pairs, then outputs the first winner.
@@ -148,7 +145,7 @@ noncomputable def TwoRunsAggregateOnlyAdversary.withCalls
     (adversary : TwoRunsAggregateOnlyAdversary preset n)
     (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature)) :
     TwoRunsAggregateAdversary preset n where
-  main pks := pickAggregateCall pks calls <$> adversary.logged calls pks
+  main pks := TwoRunsAggregateOnlyAdversary.pickCall pks calls <$> adversary.logged calls pks
 
 /-! ## What the game records -/
 
@@ -202,7 +199,7 @@ private theorem mem_support_groupHashAggregateCalls (a : Fin n → Scalar)
       p ∈ support ((simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
         (l.mapM (groupHashAggregateCall f))).run st) →
       p.1 = l.map (fun call =>
-        (msgTableHash p.2 call.2.1, depTableHashes p.2 (f.depositPairs call))) ∧
+        (p.2.msg.tableHash g2 call.2.1, depTableHashes p.2 (f.depositPairs call))) ∧
       (∀ call ∈ l, (∃ i s, lookup call.2.1 p.2.msg.table = some (i, s)) ∧
         ∀ k ∈ f.depositPairs call, ∃ i s, lookup (k.1, k.2.1) p.2.dep.table = some (i, s)) ∧
       (∃ r, p.2.msg.table = st.msg.table ++ r) ∧ (∃ r, p.2.dep.table = st.dep.table ++ r) ∧
@@ -270,7 +267,7 @@ private theorem mem_support_logged (adversary : TwoRunsAggregateOnlyAdversary pr
         Deposit.MultiState.init)) :
     ∃ st1, (y.1.1.1, st1) ∈ support (adversary.runAt a) ∧
       y.2.msg.signed = Deposit.MultiByteSpec.signRequests y.1.1.2 ∧
-      y.1.2 = (calls y.1.1.1).map (fun c => (G2Sub.encode (msgTableHash y.2 c.2.1),
+      y.1.2 = (calls y.1.1.1).map (fun c => (G2Sub.encode (y.2.msg.tableHash g2 c.2.1),
         (depTableHashes y.2 (y.1.1.1.depositPairs c)).map G2Sub.encode)) ∧
       (∀ c ∈ calls y.1.1.1, (∃ i s, lookup c.2.1 y.2.msg.table = some (i, s)) ∧
         ∀ k ∈ y.1.1.1.depositPairs c, ∃ i s, lookup (k.1, k.2.1) y.2.dep.table = some (i, s)) ∧
@@ -308,21 +305,22 @@ private theorem mem_support_logged (adversary : TwoRunsAggregateOnlyAdversary pr
 
 /-- When a listed call wins with the table's hashes, the forger's pick is a listed call that wins.
 -/
-private theorem pickAggregateCall_wins {pks : Fin n → ByteArray}
+private theorem TwoRunsAggregateOnlyAdversary.pickCall_wins {pks : Fin n → ByteArray}
     {calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature)}
     {f : TwoRunsAggregateForgery preset} {log : QueryLog (Deposit.MultiByteSpec n DepositPayload)}
     {st : Deposit.MultiState n Scalar G1Sub DepositPayload ByteArray}
     (hsig : Deposit.MultiByteSpec.signRequests log = st.msg.signed)
     {call : Array BLSPubkey × ByteArray × BLSSignature} (hmem : call ∈ calls f)
     (hw : ({ f with call := call } : TwoRunsAggregateForgery preset).Wins pks st.msg.signed
-      (msgTableHash st call.2.1) (depTableHashes st (f.depositPairs call))) :
-    let pick := pickAggregateCall pks calls ((f, log), (calls f).map fun c =>
-      (G2Sub.encode (msgTableHash st c.2.1),
+      (st.msg.tableHash g2 call.2.1) (depTableHashes st (f.depositPairs call))) :
+    let pick := TwoRunsAggregateOnlyAdversary.pickCall pks calls ((f, log), (calls f).map fun c =>
+      (G2Sub.encode (st.msg.tableHash g2 c.2.1),
         (depTableHashes st (f.depositPairs c)).map G2Sub.encode))
-    pick.call ∈ calls f ∧ pick.Wins pks st.msg.signed (msgTableHash st pick.call.2.1)
+    pick.call ∈ calls f ∧ pick.Wins pks st.msg.signed (st.msg.tableHash g2 pick.call.2.1)
       (depTableHashes st (f.depositPairs pick.call)) := by
   set g := fun c : Array BLSPubkey × ByteArray × BLSSignature =>
-    (G2Sub.encode (msgTableHash st c.2.1), (depTableHashes st (f.depositPairs c)).map G2Sub.encode)
+    (G2Sub.encode (st.msg.tableHash g2 c.2.1),
+      (depTableHashes st (f.depositPairs c)).map G2Sub.encode)
   intro pick
   -- The listed calls zipped with their hashes pair each call with its hashes.
   have hzip : (calls f).zip ((calls f).map g) = (calls f).map fun c => (c, g c) := by
@@ -334,11 +332,12 @@ private theorem pickAggregateCall_wins {pks : Fin n → ByteArray}
     exact ⟨rfl, hc⟩
   -- An entry wins exactly when its call wins with the table's hashes.
   have hentry : ∀ e ∈ (calls f).zip ((calls f).map g),
-      aggregateEntryWins pks (Deposit.MultiByteSpec.signRequests log) f e = true ↔
+      TwoRunsAggregateOnlyAdversary.entryWins pks (Deposit.MultiByteSpec.signRequests log) f e =
+        true ↔
         ({ f with call := e.1 } : TwoRunsAggregateForgery preset).Wins pks st.msg.signed
-          (msgTableHash st e.1.2.1) (depTableHashes st (f.depositPairs e.1)) := by
+          (st.msg.tableHash g2 e.1.2.1) (depTableHashes st (f.depositPairs e.1)) := by
     intro e he
-    unfold aggregateEntryWins
+    unfold TwoRunsAggregateOnlyAdversary.entryWins
     rw [decide_eq_true_iff, (key e he).1, hsig]
     simp only [g, decodeSignature_encode, Option.getD_some, List.map_map, Function.comp_def]
     simp
@@ -346,26 +345,27 @@ private theorem pickAggregateCall_wins {pks : Fin n → ByteArray}
     rw [hzip]
     exact List.mem_map_of_mem hmem
   cases hf : ((calls f).zip ((calls f).map g)).find?
-      (aggregateEntryWins pks (Deposit.MultiByteSpec.signRequests log) f) with
+      (TwoRunsAggregateOnlyAdversary.entryWins pks (Deposit.MultiByteSpec.signRequests log) f) with
   | none =>
     rw [List.find?_eq_none] at hf
     exact absurd ((hentry _ entry).2 hw) (hf _ entry)
   | some e =>
     have he := List.mem_of_find?_eq_some hf
     have hwin := (hentry e he).1 (List.find?_some hf)
-    simp only [pick, pickAggregateCall, hf, Option.map_some, Option.getD_some]
+    simp only [pick, TwoRunsAggregateOnlyAdversary.pickCall, hf, Option.map_some, Option.getD_some]
     exact ⟨(key e he).2, hwin⟩
 
 /-- The pick is a listed call, or the default call, which has no keys. -/
-private theorem pickAggregateCall_call_mem (pks : Fin n → ByteArray)
+private theorem TwoRunsAggregateOnlyAdversary.pickCall_call_mem (pks : Fin n → ByteArray)
     (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature))
     (x : (TwoRunsAggregateForgery preset × QueryLog (Deposit.MultiByteSpec n DepositPayload)) ×
       List (ByteArray × List ByteArray)) :
-    (pickAggregateCall pks calls x).call ∈ calls x.1.1 ∨
-      (pickAggregateCall pks calls x).call = default := by
-  unfold pickAggregateCall
+    (TwoRunsAggregateOnlyAdversary.pickCall pks calls x).call ∈ calls x.1.1 ∨
+      (TwoRunsAggregateOnlyAdversary.pickCall pks calls x).call = default := by
+  unfold TwoRunsAggregateOnlyAdversary.pickCall
   cases hf : ((calls x.1.1).zip x.2).find?
-      (aggregateEntryWins pks (Deposit.MultiByteSpec.signRequests x.1.2) x.1.1) with
+      (TwoRunsAggregateOnlyAdversary.entryWins pks
+        (Deposit.MultiByteSpec.signRequests x.1.2) x.1.1) with
   | none => exact .inr rfl
   | some e => exact .inl (List.of_mem_zip (List.mem_of_find?_eq_some hf)).1
 
@@ -375,10 +375,10 @@ private theorem length_depositPairs_pick_le {pks : Fin n → ByteArray}
     (x : (TwoRunsAggregateForgery preset × QueryLog (Deposit.MultiByteSpec n DepositPayload)) ×
       List (ByteArray × List ByteArray)) {K : ℕ}
     (hK : ((calls x.1.1).map fun call => call.1.size).sum ≤ K) :
-    (x.1.1.depositPairs (pickAggregateCall pks calls x).call).length ≤ K := by
+    (x.1.1.depositPairs (TwoRunsAggregateOnlyAdversary.pickCall pks calls x).call).length ≤ K := by
   refine (Deposit.length_decodeDepositKeys_le _).trans ?_
   simp only [TwoRunsAggregateForgery.toDepositAggregate, List.length_map, Array.length_toList]
-  rcases pickAggregateCall_call_mem pks calls x with h | h
+  rcases TwoRunsAggregateOnlyAdversary.pickCall_call_mem pks calls x with h | h
   · exact (List.le_sum_of_mem (List.mem_map_of_mem h)).trans hK
   · rw [h]
     exact Nat.zero_le _
@@ -440,13 +440,15 @@ theorem twoRunsAggregateFailProbability_le_coCdhAdvantage [NeZero n]
     obtain ⟨call, hw⟩ := hwin
     have hmem : call ∈ calls y.1.1.1.1 := hcalls a _ hrun call hw.1
     have hx : y.1.1 = ((y.1.1.1.1, y.1.1.1.2), (calls y.1.1.1.1).map fun c =>
-        (G2Sub.encode (msgTableHash y.2 c.2.1),
+        (G2Sub.encode (y.2.msg.tableHash g2 c.2.1),
           (depTableHashes y.2 (y.1.1.1.1.depositPairs c)).map G2Sub.encode)) :=
       Prod.ext rfl hhash
-    obtain ⟨hpmem, hpwin⟩ := pickAggregateCall_wins (pks := fun j => G1Sub.encode (a j • g1))
+    obtain ⟨hpmem, hpwin⟩ := TwoRunsAggregateOnlyAdversary.pickCall_wins
+      (pks := fun j => G1Sub.encode (a j • g1))
       (calls := calls) hsig.symm hmem hw
     rw [← hx] at hpmem hpwin
-    set pick := pickAggregateCall (fun j => G1Sub.encode (a j • g1)) calls y.1.1
+    set pick :=
+      TwoRunsAggregateOnlyAdversary.pickCall (fun j => G1Sub.encode (a j • g1)) calls y.1.1
     obtain ⟨⟨i, s, hmsg⟩, hdeps⟩ := hlook pick.call hpmem
     refine le_trans (prEvent_le_one _) (ge_of_eq ?_)
     simp only [simulateQ_pure, StateT.run_pure]
@@ -465,8 +467,8 @@ theorem twoRunsAggregateFailProbability_le_coCdhAdvantage [NeZero n]
       exact lookup_append_of_some r2 hmsg
     rw [hmsg', Option.some.injEq, Prod.mk.injEq] at hl2
     obtain ⟨-, rfl⟩ := hl2
-    have hh : w2.1 = msgTableHash y.2 pick.call.2.1 := by
-      rw [hw2v, msgTableHash, scalarLookup, hmsg]
+    have hh : w2.1 = y.2.msg.tableHash g2 pick.call.2.1 := by
+      rw [hw2v, MultiState.tableHash, scalarLookup, hmsg]
     have hhs : w1.1 = depTableHashes y.2 (y.1.1.1.1.depositPairs pick.call) := by
       rw [hw1v, depTableHashes]
       refine List.map_congr_left fun k hk => ?_
@@ -504,7 +506,7 @@ theorem twoRunsAggregateFailProbability_le_coCdhAdvantage [NeZero n]
     have hpick := length_depositPairs_pick_le (pks := fun j => G1Sub.encode (a j • g1))
       (calls := calls) y.1.1 hK1
     obtain ⟨-, -, -, hm1, hc1⟩ := Deposit.mem_support_depQueries a
-      (y.1.1.1.1.depositPairs (pickAggregateCall _ calls y.1.1).call) y.2 hw1
+      (y.1.1.1.1.depositPairs (TwoRunsAggregateOnlyAdversary.pickCall _ calls y.1.1).call) y.2 hw1
     obtain ⟨-, -, -, hc2, hd2⟩ := Deposit.mem_support_msgQuery a _ w1.2 hw2
     dsimp only at hc hd hq1 hqD hH1 hK1
     constructor
