@@ -8,13 +8,14 @@ import EthLib.Base.Proofs.MapM
 
 Validator and builder PQ registration requests read and write disjoint registries.
 
-Batches of both kinds therefore succeed independently and commute to the same state.
+So a batch of one kind succeeds after a batch of the other kind exactly when it succeeds alone.
 
-Source: [EIP-8483][eip-8483].
+Two batches that both succeed from one state then reach one state in either order.
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/875fcf6d084c096195fec170310514444f537133/EIPS/eip-8483.md
+[EIP-8483][eip-8483] defines the two kinds of registration requests.
+
+[eip-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#consensus-layer
 -/
-
 @[expose] public section
 
 namespace EthLib.Consensus
@@ -105,10 +106,44 @@ private theorem foldlM_map_update {S A E : Type} (step : S → A → Except E S)
     | error _ => rfl
     | ok middle => exact ih middle
 
-/-- Validator and builder registration batches succeed independently and commute.
+/-- A validator batch does not read or write the builder registrations.
 
-Neither kind reads the registry written by the other, so both orders reach the same state. -/
-theorem pqRegistration_batches_interchange
+It fails on the same request whatever the builder registrations are. -/
+theorem foldlM_processValidatorPqRegistrationRequest_with_builderRegistrations
+    (heze : .hegota ≤ fork ∧ fork < .pq) (requests : List ValidatorPQRegistrationRequest)
+    (state : BeaconState preset fork)
+    (registrations : During .hegota .pq fork BuilderPQRegistrations) :
+    requests.foldlM (fun s request => processValidatorPqRegistrationRequest s heze request)
+        { state with builderPqRegistrations := registrations } =
+      (requests.foldlM (fun s request => processValidatorPqRegistrationRequest s heze request)
+        state).map (fun after => { after with builderPqRegistrations := registrations }) :=
+  foldlM_map_update (fun s request => processValidatorPqRegistrationRequest s heze request)
+    (fun s => { s with builderPqRegistrations := registrations })
+    (fun s request =>
+      processValidatorPqRegistrationRequest_with_builderRegistrations s heze request registrations)
+    requests state
+
+/-- A builder batch does not read or write the validator registrations.
+
+It fails on the same request whatever the validator registrations are. -/
+theorem foldlM_processBuilderPqRegistrationRequest_with_validatorRegistrations
+    (heze : .hegota ≤ fork ∧ fork < .pq) (requests : List BuilderPQRegistrationRequest)
+    (state : BeaconState preset fork)
+    (registrations : During .hegota .pq fork ValidatorPQRegistrations) :
+    requests.foldlM (fun s request => processBuilderPqRegistrationRequest s heze request)
+        { state with validatorPqRegistrations := registrations } =
+      (requests.foldlM (fun s request => processBuilderPqRegistrationRequest s heze request)
+        state).map (fun after => { after with validatorPqRegistrations := registrations }) :=
+  foldlM_map_update (fun s request => processBuilderPqRegistrationRequest s heze request)
+    (fun s => { s with validatorPqRegistrations := registrations })
+    (fun s request =>
+      processBuilderPqRegistrationRequest_with_validatorRegistrations s heze request registrations)
+    requests state
+
+/-- Two batches of the two kinds that succeed from one state reach one state in either order.
+
+Each batch also succeeds after the other. -/
+theorem foldlM_processPqRegistrationRequests_comm
     {state validatorAfter builderAfter : BeaconState preset fork}
     (heze : .hegota ≤ fork ∧ fork < .pq)
     (validatorRequests : List ValidatorPQRegistrationRequest)
@@ -124,46 +159,28 @@ theorem pqRegistration_batches_interchange
         processBuilderPqRegistrationRequest s heze request) validatorAfter = .ok after ∧
       validatorRequests.foldlM (fun s request =>
         processValidatorPqRegistrationRequest s heze request) builderAfter = .ok after := by
+  -- Each batch writes only the registrations of its kind.
   let V : BeaconState preset fork → BeaconState preset fork → Prop := fun s t =>
     ∃ registrations, t = { s with validatorPqRegistrations := registrations }
   let B : BeaconState preset fork → BeaconState preset fork → Prop := fun s t =>
     ∃ registrations, t = { s with builderPqRegistrations := registrations }
-  have vRefl : ∀ s, V s s := fun s => ⟨s.validatorPqRegistrations, rfl⟩
-  have bRefl : ∀ s, B s s := fun s => ⟨s.builderPqRegistrations, rfl⟩
-  have vTrans : ∀ {s t u}, V s t → V t u → V s u := by
-    rintro s t u ⟨_, rfl⟩ ⟨registrations, rfl⟩
-    exact ⟨registrations, rfl⟩
-  have bTrans : ∀ {s t u}, B s t → B t u → B s u := by
-    rintro s t u ⟨_, rfl⟩ ⟨registrations, rfl⟩
-    exact ⟨registrations, rfl⟩
   have vFrame : V state validatorAfter :=
-    foldlM_ok_rel V vRefl vTrans
+    foldlM_ok_rel V (fun s => ⟨s.validatorPqRegistrations, rfl⟩)
+      (by rintro s t u ⟨_, rfl⟩ ⟨registrations, rfl⟩; exact ⟨registrations, rfl⟩)
       (fun _ _ _ computed => processValidatorPqRegistrationRequest_eq computed) validatorOk
   have bFrame : B state builderAfter :=
-    foldlM_ok_rel B bRefl bTrans
+    foldlM_ok_rel B (fun s => ⟨s.builderPqRegistrations, rfl⟩)
+      (by rintro s t u ⟨_, rfl⟩ ⟨registrations, rfl⟩; exact ⟨registrations, rfl⟩)
       (fun _ _ _ computed => processBuilderPqRegistrationRequest_eq computed) builderOk
   obtain ⟨validators, rfl⟩ := vFrame
   obtain ⟨builders, rfl⟩ := bFrame
+  -- Each batch then runs on the other's result as it ran alone.
   let joined : BeaconState preset fork :=
     { state with validatorPqRegistrations := validators, builderPqRegistrations := builders }
   refine ⟨joined, ?_, ?_⟩
-  · have move := foldlM_map_update
-      (fun (s : BeaconState preset fork) request =>
-        processBuilderPqRegistrationRequest s heze request)
-      (fun s => { s with validatorPqRegistrations := validators })
-      (fun s request =>
-        processBuilderPqRegistrationRequest_with_validatorRegistrations s heze request validators)
-      builderRequests state
-    rw [move, builderOk]
+  · rw [foldlM_processBuilderPqRegistrationRequest_with_validatorRegistrations, builderOk]
     rfl
-  · have move := foldlM_map_update
-      (fun (s : BeaconState preset fork) request =>
-        processValidatorPqRegistrationRequest s heze request)
-      (fun s => { s with builderPqRegistrations := builders })
-      (fun s request =>
-        processValidatorPqRegistrationRequest_with_builderRegistrations s heze request builders)
-      validatorRequests state
-    rw [move, validatorOk]
+  · rw [foldlM_processValidatorPqRegistrationRequest_with_builderRegistrations, validatorOk]
     rfl
 
 end EthLib.Consensus
