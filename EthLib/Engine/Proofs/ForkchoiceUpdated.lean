@@ -36,7 +36,7 @@ variable {transition : TransitionConfiguration} {tree : PayloadTree} {finalized 
 
 /-- Each hash of the ancestors of a block is held by the tree. -/
 theorem lookup_of_mem_ancestors {fuel : Nat} {start h : Hash32}
-    (hMem : h ∈ ancestors tree fuel start) : ∃ p, tree.lookup h = some p := by
+    (hMem : h ∈ ancestors tree fuel start) : ∃ p, tree[h]? = some p := by
   induction fuel generalizing start with
   | zero => simp [ancestors] at hMem
   | succ fuel ih =>
@@ -49,10 +49,11 @@ theorem lookup_of_mem_ancestors {fuel : Nat} {start h : Hash32}
     · simp at hMem
 
 /-- A block that the tree holds is the first block of its chain. -/
-theorem chainOf_head {h : Hash32} {p : KnownPayload} (hp : tree.lookup h = some p) :
+theorem chainOf_head {h : Hash32} {p : KnownPayload} (hp : tree[h]? = some p) :
     (chainOf tree h).head? = some h := by
   have hLen : 0 < tree.size :=
-    ByHash.length_le_size (hashes := [h]) (by simp) (by simp [hp])
+    ByHash.length_le_size (hashes := [h]) (by simp) fun _ hx =>
+    Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp at hx; simp [hx, hp])
   obtain ⟨n, hn⟩ : ∃ n, tree.size = n + 1 := ⟨tree.size - 1, by omega⟩
   simp [chainOf, hn, ancestors, hp]
 
@@ -60,12 +61,12 @@ theorem chainOf_head {h : Hash32} {p : KnownPayload} (hp : tree.lookup h = some 
 theorem findOnChain_eq {β : Type} (test : Hash32 → KnownPayload → Option β) (fuel : Nat)
     (hash : Hash32) :
     findOnChain tree test fuel hash =
-      (ancestors tree fuel hash).findSome? fun h => (tree.lookup h).bind (test h) := by
+      (ancestors tree fuel hash).findSome? fun h => (tree[h]?).bind (test h) := by
   induction fuel generalizing hash with
   | zero => rfl
   | succ fuel ih =>
     unfold findOnChain ancestors
-    cases hp : tree.lookup hash with
+    cases hp : tree[hash]? with
     | none => rfl
     | some p =>
       cases ht : test hash p with
@@ -74,21 +75,21 @@ theorem findOnChain_eq {β : Type} (test : Hash32 → KnownPayload → Option β
 
 /-- The latest valid block is the first valid block of the chain. -/
 theorem latestValid_eq (h : Hash32) :
-    latestValid tree h = (chainOf tree h).find? fun x => (tree.lookup x).any (·.valid) := by
+    latestValid tree h = (chainOf tree h).find? fun x => (tree[x]?).any (·.valid) := by
   unfold latestValid chainOf
   rw [findOnChain_eq]
   generalize ancestors tree tree.size h = l
   induction l with
   | nil => rfl
   | cons x rest ih =>
-    cases hp : tree.lookup x with
+    cases hp : tree[x]? with
     | none => simp [hp, ih]
     | some p => cases hv : p.valid <;> simp [hp, hv, ih]
 
 /-- The latest totals of proof of work are the first totals on the chain. -/
 theorem latestPow_eq (h : Hash32) :
     latestPow tree h =
-      (chainOf tree h).findSome? fun x => (tree.lookup x).bind (·.powTotalDifficulty) := by
+      (chainOf tree h).findSome? fun x => (tree[x]?).bind (·.powTotalDifficulty) := by
   unfold latestPow chainOf
   rw [findOnChain_eq]
 
@@ -97,7 +98,7 @@ theorem onChainOf_eq (top hash : Hash32) :
     onChainOf tree top hash = (chainOf tree top).contains hash := by
   unfold onChainOf chainOf
   rw [findOnChain_eq]
-  have hHeld : ∀ x ∈ ancestors tree tree.size top, ∃ p, tree.lookup x = some p :=
+  have hHeld : ∀ x ∈ ancestors tree tree.size top, ∃ p, tree[x]? = some p :=
     fun _ hx => lookup_of_mem_ancestors hx
   generalize ancestors tree tree.size top = l at hHeld
   induction l with
@@ -112,7 +113,7 @@ theorem onChainOf_eq (top hash : Hash32) :
 
 /-- The latest valid block of a chain is a valid block of that chain. -/
 theorem latestValid_spec {h v : Hash32} (hv : latestValid tree h = some v) :
-    v ∈ chainOf tree h ∧ (tree.lookup v).any (·.valid) = true := by
+    v ∈ chainOf tree h ∧ (tree[v]?).any (·.valid) = true := by
   rw [latestValid_eq] at hv
   have hValid := List.find?_some hv
   exact ⟨List.mem_of_find?_eq_some hv, hValid⟩
@@ -123,8 +124,8 @@ Every block between the head and it is invalid. -/
 theorem latestValid_eq_some_iff {h v : Hash32} :
     latestValid tree h = some v ↔
       ∃ (i : Nat) (hi : i < (chainOf tree h).length), (chainOf tree h)[i] = v ∧
-        (tree.lookup v).any (·.valid) = true ∧
-        ∀ (j : Nat) (hj : j < i), (tree.lookup (chainOf tree h)[j]).any (·.valid) = false := by
+        (tree[v]?).any (·.valid) = true ∧
+        ∀ (j : Nat) (hj : j < i), (tree[(chainOf tree h)[j]]?).any (·.valid) = false := by
   rw [latestValid_eq]
   rw [List.find?_eq_some_iff_getElem]
   constructor
@@ -135,19 +136,19 @@ theorem latestValid_eq_some_iff {h v : Hash32} :
 
 /-- A chain has no latest valid block exactly when none of its blocks is valid. -/
 theorem latestValid_eq_none_iff {h : Hash32} :
-    latestValid tree h = none ↔ ∀ x ∈ chainOf tree h, (tree.lookup x).any (·.valid) = false := by
+    latestValid tree h = none ↔ ∀ x ∈ chainOf tree h, (tree[x]?).any (·.valid) = false := by
   rw [latestValid_eq]
   simp [List.find?_eq_none]
 
 /-- Each block of the ancestors of a block, after the first, is the parent of the one before. -/
 theorem getElem?_succ_ancestors {fuel : Nat} {start b : Hash32} {i : Nat}
     (h : (ancestors tree fuel start)[i + 1]? = some b) :
-    ∃ a p, (ancestors tree fuel start)[i]? = some a ∧ tree.lookup a = some p ∧
+    ∃ a p, (ancestors tree fuel start)[i]? = some a ∧ tree[a]? = some p ∧
       b = p.parentHash := by
   induction fuel generalizing start i with
   | zero => simp [ancestors] at h
   | succ fuel ih =>
-    cases hp : tree.lookup start with
+    cases hp : tree[start]? with
     | none => simp [ancestors, hp] at h
     | some p =>
       simp only [ancestors, hp, List.getElem?_cons_succ] at h ⊢
@@ -159,7 +160,7 @@ theorem getElem?_succ_ancestors {fuel : Nat} {start b : Hash32} {i : Nat}
         | zero => simp [hf, ancestors] at h
         | succ fuel' =>
           rw [hf] at h
-          cases hq : tree.lookup p.parentHash with
+          cases hq : tree[p.parentHash]? with
           | none => simp [ancestors, hq] at h
           | some q => simp [ancestors, hq] at h; exact h.symm
       | succ i =>
@@ -168,7 +169,7 @@ theorem getElem?_succ_ancestors {fuel : Nat} {start b : Hash32} {i : Nat}
 
 /-- Each block of the chain of a block, after the first, is the parent of the one before. -/
 theorem getElem?_succ_chainOf {h b : Hash32} {i : Nat} (hb : (chainOf tree h)[i + 1]? = some b) :
-    ∃ a p, (chainOf tree h)[i]? = some a ∧ tree.lookup a = some p ∧ b = p.parentHash :=
+    ∃ a p, (chainOf tree h)[i]? = some a ∧ tree[a]? = some p ∧ b = p.parentHash :=
   getElem?_succ_ancestors hb
 
 /-- The latest valid hash of a block is zero, or a valid payload of its chain.
@@ -176,14 +177,14 @@ theorem getElem?_succ_chainOf {h b : Hash32} {i : Nat} (hb : (chainOf tree h)[i 
 So it is never the hash of a held block of proof of work, unless that hash is zero. -/
 theorem latestValidHash_spec {h v : Hash32} (hv : latestValidHash tree h = some v) :
     v = ZERO_HASH ∨
-      v ∈ chainOf tree h ∧ ∃ p, tree.lookup v = some p ∧ p.valid = true ∧ p.isPow = false := by
+      v ∈ chainOf tree h ∧ ∃ p, tree[v]? = some p ∧ p.valid = true ∧ p.isPow = false := by
   unfold latestValidHash at hv
   cases hl : latestValid tree h with
   | none => simp [hl] at hv
   | some w =>
     simp only [hl, Option.map_some, Option.some.injEq] at hv
     obtain ⟨hmem, hvalid⟩ := latestValid_spec hl
-    cases hk : tree.lookup w with
+    cases hk : tree[w]? with
     | none => simp [hk] at hvalid
     | some p =>
       by_cases hpow : p.isPow = true
@@ -199,13 +200,13 @@ theorem latestValidHash_spec {h v : Hash32} (hv : latestValidHash tree h = some 
 -/
 theorem latestValidHash_eq_some_iff {h v : Hash32} :
     latestValidHash tree h = some v ↔ ∃ w p, latestValid tree h = some w ∧
-      tree.lookup w = some p ∧ v = if p.isPow then ZERO_HASH else w := by
+      tree[w]? = some p ∧ v = if p.isPow then ZERO_HASH else w := by
   unfold latestValidHash
   cases hl : latestValid tree h with
   | none => simp
   | some w =>
     obtain ⟨-, hvalid⟩ := latestValid_spec hl
-    cases hk : tree.lookup w with
+    cases hk : tree[w]? with
     | none => simp [hk] at hvalid
     | some p =>
       simp only [Option.map_some, hk, Option.any_some, Option.some.injEq]
@@ -219,13 +220,13 @@ theorem latestValidHash_eq_some_iff {h v : Hash32} :
 
 /-- The latest valid hash is zero when the latest valid block is of proof of work. -/
 theorem latestValidHash_of_isPow {h v : Hash32} {p : KnownPayload}
-    (hv : latestValid tree h = some v) (hp : tree.lookup v = some p) (hPow : p.isPow = true) :
+    (hv : latestValid tree h = some v) (hp : tree[v]? = some p) (hPow : p.isPow = true) :
     latestValidHash tree h = some ZERO_HASH := by
   simp [latestValidHash, hv, hp, hPow]
 
 /-- On the chain of a held block of proof of work, the most recent such block is itself. -/
 theorem latestPow_of_lookup {h : Hash32} {p : KnownPayload} {totals : Nat × Nat}
-    (hp : tree.lookup h = some p) (hPow : p.powTotalDifficulty = some totals) :
+    (hp : tree[h]? = some p) (hPow : p.powTotalDifficulty = some totals) :
     latestPow tree h = some totals := by
   have hc := chainOf_head (tree := tree) hp
   obtain ⟨rest, hrest⟩ : ∃ rest, chainOf tree h = h :: rest := by
@@ -238,16 +239,18 @@ theorem latestPow_of_lookup {h : Hash32} {p : KnownPayload} {totals : Nat × Nat
 
 /-- A tree that holds two distinct blocks has at least two entries. -/
 theorem two_le_size_of_lookup {a b : Hash32} {p q : KnownPayload}
-    (ha : tree.lookup a = some p) (hb : tree.lookup b = some q) (hne : a ≠ b) :
+    (ha : tree[a]? = some p) (hb : tree[b]? = some q) (hne : a ≠ b) :
     2 ≤ tree.size :=
-  ByHash.length_le_size (hashes := [a, b]) (by simp [hne]) (by simp [ha, hb])
+  ByHash.length_le_size (hashes := [a, b]) (by simp [hne]) fun _ hx =>
+    Std.TreeMap.mem_iff_isSome_getElem?.mpr
+      (by simp at hx; rcases hx with rfl | rfl <;> simp [ha, hb])
 
 /-- On the chain of a held payload, the latest totals of proof of work are those of its parent.
 
 The tree must hold the parent, as a block of proof of work. -/
 theorem latestPow_of_parent {h : Hash32} {p q : KnownPayload} {totals : Nat × Nat}
-    (hp : tree.lookup h = some p) (hPayload : p.powTotalDifficulty = none)
-    (hq : tree.lookup p.parentHash = some q) (hPow : q.powTotalDifficulty = some totals) :
+    (hp : tree[h]? = some p) (hPayload : p.powTotalDifficulty = none)
+    (hq : tree[p.parentHash]? = some q) (hPow : q.powTotalDifficulty = some totals) :
     latestPow tree h = some totals := by
   have hne : h ≠ p.parentHash := by
     rintro rfl
@@ -260,7 +263,7 @@ theorem latestPow_of_parent {h : Hash32} {p q : KnownPayload} {totals : Nat × N
 
 /-- The check on the chain of a held block of proof of work is the check of that block. -/
 theorem chainPassesTerminalCheck_of_lookup {h : Hash32} {p : KnownPayload}
-    {totalDifficulty parentTotalDifficulty : Nat} (hp : tree.lookup h = some p)
+    {totalDifficulty parentTotalDifficulty : Nat} (hp : tree[h]? = some p)
     (hPow : p.powTotalDifficulty = some (totalDifficulty, parentTotalDifficulty)) :
     chainPassesTerminalCheck transition tree h =
       isTerminalPowBlock transition totalDifficulty parentTotalDifficulty := by
@@ -269,9 +272,9 @@ theorem chainPassesTerminalCheck_of_lookup {h : Hash32} {p : KnownPayload}
 /-- The update is syncing exactly when the tree does not hold the head. -/
 theorem forkchoiceUpdated_syncing_iff {result : PayloadStatus × Option Hash32}
     (h : forkchoiceUpdated transition tree finalized state = .ok result) :
-    result.1.status = .syncing ↔ tree.lookup state.headBlockHash = none := by
+    result.1.status = .syncing ↔ tree[state.headBlockHash]? = none := by
   unfold forkchoiceUpdated at h
-  cases hp : tree.lookup state.headBlockHash with
+  cases hp : tree[state.headBlockHash]? with
   | none =>
     simp only [hp, pure, Except.pure, Except.ok.injEq] at h
     subst h
@@ -288,7 +291,7 @@ theorem forkchoiceUpdated_syncing_iff {result : PayloadStatus × Option Hash32}
 
 The head does not change. -/
 theorem forkchoiceUpdated_of_not_terminal {p : KnownPayload}
-    (hp : tree.lookup state.headBlockHash = some p)
+    (hp : tree[state.headBlockHash]? = some p)
     (hTerminal : chainPassesTerminalCheck transition tree state.headBlockHash = false) :
     forkchoiceUpdated transition tree finalized state =
       .ok (⟨.invalid, some ZERO_HASH⟩, none) := by
@@ -299,7 +302,7 @@ theorem forkchoiceUpdated_of_not_terminal {p : KnownPayload}
 The head does not change. -/
 theorem forkchoiceUpdated_of_pow_not_terminal {p : KnownPayload}
     {totalDifficulty parentTotalDifficulty : Nat}
-    (hp : tree.lookup state.headBlockHash = some p)
+    (hp : tree[state.headBlockHash]? = some p)
     (hPow : p.powTotalDifficulty = some (totalDifficulty, parentTotalDifficulty))
     (hTerminal : isTerminalPowBlock transition totalDifficulty parentTotalDifficulty = false) :
     forkchoiceUpdated transition tree finalized state =
@@ -312,8 +315,8 @@ theorem forkchoiceUpdated_of_pow_not_terminal {p : KnownPayload}
 Its latest valid hash is zero, and the head does not change. -/
 theorem forkchoiceUpdated_of_parent_not_terminal {p q : KnownPayload}
     {totalDifficulty parentTotalDifficulty : Nat}
-    (hp : tree.lookup state.headBlockHash = some p) (hPayload : p.powTotalDifficulty = none)
-    (hq : tree.lookup p.parentHash = some q)
+    (hp : tree[state.headBlockHash]? = some p) (hPayload : p.powTotalDifficulty = none)
+    (hq : tree[p.parentHash]? = some q)
     (hPow : q.powTotalDifficulty = some (totalDifficulty, parentTotalDifficulty))
     (hTerminal : isTerminalPowBlock transition totalDifficulty parentTotalDifficulty = false) :
     forkchoiceUpdated transition tree finalized state =
@@ -334,14 +337,14 @@ theorem forkchoiceUpdated_valid {result : PayloadStatus × Option Hash32}
     (h : forkchoiceUpdated transition tree finalized state = .ok result)
     (hValid : result.1.status = .valid)
     (hAbove : belowFinalized tree finalized state.headBlockHash = false) :
-    (∃ p, tree.lookup state.headBlockHash = some p ∧ p.valid = true) ∧
+    (∃ p, tree[state.headBlockHash]? = some p ∧ p.valid = true) ∧
       chainPassesTerminalCheck transition tree state.headBlockHash = true ∧
       zeroAfterTransition tree finalized state = false ∧
       result = (⟨.valid, some state.headBlockHash⟩, some state.headBlockHash) ∧
       onChain tree state.headBlockHash state.safeBlockHash = true ∧
       onChain tree state.headBlockHash state.finalizedBlockHash = true := by
   unfold forkchoiceUpdated at h
-  cases hp : tree.lookup state.headBlockHash with
+  cases hp : tree[state.headBlockHash]? with
   | none =>
     simp only [hp, pure, Except.pure, Except.ok.injEq] at h
     subst h
@@ -373,7 +376,7 @@ Its chain must pass the terminal block check.
 
 Neither the safe nor the finalized block of the request is checked. -/
 theorem forkchoiceUpdated_of_belowFinalized {p : KnownPayload}
-    (hp : tree.lookup state.headBlockHash = some p) (hValid : p.valid = true)
+    (hp : tree[state.headBlockHash]? = some p) (hValid : p.valid = true)
     (hTerminal : chainPassesTerminalCheck transition tree state.headBlockHash = true)
     (hBelow : belowFinalized tree finalized state.headBlockHash = true) :
     forkchoiceUpdated transition tree finalized state =
@@ -388,12 +391,12 @@ This is the answer of step 2, with the head as the latest valid block. -/
 theorem forkchoiceUpdated_valid_none_iff {result : PayloadStatus × Option Hash32} :
     (forkchoiceUpdated transition tree finalized state = .ok result ∧
         result.1.status = .valid ∧ result.2 = none) ↔
-      (∃ p, tree.lookup state.headBlockHash = some p ∧ p.valid = true) ∧
+      (∃ p, tree[state.headBlockHash]? = some p ∧ p.valid = true) ∧
         chainPassesTerminalCheck transition tree state.headBlockHash = true ∧
         belowFinalized tree finalized state.headBlockHash = true ∧
         result = (⟨.valid, some state.headBlockHash⟩, none) := by
   unfold forkchoiceUpdated
-  cases hp : tree.lookup state.headBlockHash with
+  cases hp : tree[state.headBlockHash]? with
   | none =>
     simp [pure, Except.pure]
     rintro rfl
@@ -429,14 +432,14 @@ theorem forkchoiceUpdated_valid_none_iff {result : PayloadStatus × Option Hash3
 
 Its chain must pass the terminal block check. -/
 theorem forkchoiceUpdated_of_invalid {p : KnownPayload}
-    (hp : tree.lookup state.headBlockHash = some p) (hInvalid : p.valid = false)
+    (hp : tree[state.headBlockHash]? = some p) (hInvalid : p.valid = false)
     (hTerminal : chainPassesTerminalCheck transition tree state.headBlockHash = true) :
     forkchoiceUpdated transition tree finalized state =
       .ok (⟨.invalid, latestValidHash tree state.headBlockHash⟩, none) := by
   simp [forkchoiceUpdated, hp, hInvalid, hTerminal, pure, Except.pure]
 
 /-- An update of a head that the tree does not hold is syncing, and the head does not change. -/
-theorem forkchoiceUpdated_of_unknown (hNone : tree.lookup state.headBlockHash = none) :
+theorem forkchoiceUpdated_of_unknown (hNone : tree[state.headBlockHash]? = none) :
     forkchoiceUpdated transition tree finalized state = .ok (⟨.syncing, none⟩, none) := by
   simp [forkchoiceUpdated, hNone, pure, Except.pure]
 
@@ -448,7 +451,7 @@ The head must not be below the known finalized block.
 
 Zero hashes are allowed only until the transition block is finalized. -/
 theorem forkchoiceUpdated_of_onChain {p : KnownPayload}
-    (hp : tree.lookup state.headBlockHash = some p) (hValid : p.valid = true)
+    (hp : tree[state.headBlockHash]? = some p) (hValid : p.valid = true)
     (hTerminal : chainPassesTerminalCheck transition tree state.headBlockHash = true)
     (hAbove : belowFinalized tree finalized state.headBlockHash = false)
     (hZero : zeroAfterTransition tree finalized state = false)
@@ -465,7 +468,7 @@ The head is valid, and its chain passes the terminal block check.
 
 The head is not below the known finalized block. -/
 theorem forkchoiceUpdated_zero_after_transition {p : KnownPayload}
-    (hp : tree.lookup state.headBlockHash = some p) (hValid : p.valid = true)
+    (hp : tree[state.headBlockHash]? = some p) (hValid : p.valid = true)
     (hTerminal : chainPassesTerminalCheck transition tree state.headBlockHash = true)
     (hAbove : belowFinalized tree finalized state.headBlockHash = false)
     (hTransition : transitionFinalized tree finalized = true)
@@ -489,14 +492,14 @@ The error is then that of an invalid forkchoice state. -/
 theorem forkchoiceUpdated_eq_error_iff {e : EngineError} :
     forkchoiceUpdated transition tree finalized state = .error e ↔
       e = .invalidForkchoiceState state.safeBlockHash state.finalizedBlockHash ∧
-        ∃ p, tree.lookup state.headBlockHash = some p ∧ p.valid = true ∧
+        ∃ p, tree[state.headBlockHash]? = some p ∧ p.valid = true ∧
           chainPassesTerminalCheck transition tree state.headBlockHash = true ∧
           belowFinalized tree finalized state.headBlockHash = false ∧
           (zeroAfterTransition tree finalized state = true ∨
             ¬(onChain tree state.headBlockHash state.safeBlockHash = true ∧
               onChain tree state.headBlockHash state.finalizedBlockHash = true)) := by
   unfold forkchoiceUpdated
-  cases hp : tree.lookup state.headBlockHash with
+  cases hp : tree[state.headBlockHash]? with
   | none => simp [pure, Except.pure]
   | some p =>
     by_cases hT : chainPassesTerminalCheck transition tree state.headBlockHash = true
@@ -719,7 +722,7 @@ theorem forkchoiceUpdatedCall_of_no_head {version : Nat}
 /-- An applied head is the head that the update names, and a valid block that the tree holds. -/
 theorem valid_of_forkchoiceUpdated {status : PayloadStatus} {head : Hash32}
     (hf : forkchoiceUpdated transition tree finalized state = .ok (status, some head)) :
-    head = state.headBlockHash ∧ ∃ known, tree.lookup head = some known ∧ known.valid = true := by
+    head = state.headBlockHash ∧ ∃ known, tree[head]? = some known ∧ known.valid = true := by
   unfold forkchoiceUpdated at hf
   split at hf
   · simp [pure, Except.pure] at hf
@@ -735,7 +738,7 @@ theorem valid_of_forkchoiceUpdated {status : PayloadStatus} {head : Hash32}
 /-- An applied head is a head that the tree holds. -/
 theorem exists_lookup_of_forkchoiceUpdated {status : PayloadStatus} {head : Hash32}
     (hf : forkchoiceUpdated transition tree finalized state = .ok (status, some head)) :
-    ∃ known, tree.lookup head = some known :=
+    ∃ known, tree[head]? = some known :=
   let ⟨_, known, hk, _⟩ := valid_of_forkchoiceUpdated hf
   ⟨known, hk⟩
 
@@ -773,7 +776,7 @@ theorem forkchoiceUpdatedCall_of_attributes {version : Nat}
     {decoded : Σ f, PayloadAttributes f}
     (hs : forkchoiceStateOfJson stateJson = .ok s)
     (hf : forkchoiceUpdated transition tree finalized s = .ok (status, some head))
-    (hk : tree.lookup head = some known)
+    (hk : tree[head]? = some known)
     (ha : payloadAttributesOfVersion version (.obj kvs) = .ok decoded) :
     forkchoiceUpdatedCall config transition version tree finalized (.arr #[stateJson, .obj kvs]) =
       (checkAttributes config version known decoded).map
@@ -1301,7 +1304,7 @@ theorem forkchoiceUpdatedCall_ok_cases {version : Nat} {params : Lean.Json}
       forkchoiceUpdated transition tree finalized state = .ok (status, head) ∧ r.1 = status ∧
       (r.2 = (head, none) ∨
         ∃ j h' known decoded a, attributes = some j ∧ head = some h' ∧
-          payloadAttributesOfVersion version j = .ok decoded ∧ tree.lookup h' = some known ∧
+          payloadAttributesOfVersion version j = .ok decoded ∧ tree[h']? = some known ∧
           checkAttributes config version known decoded = .ok a ∧
           r = (status, some h', some a)) := by
   unfold forkchoiceUpdatedCall at h
@@ -1326,7 +1329,7 @@ theorem forkchoiceUpdatedCall_ok_cases {version : Nat} {params : Lean.Json}
       cases hd : payloadAttributesOfVersion version j with
       | error e => simp [hd] at h
       | ok v =>
-        cases hk : tree.lookup h' with
+        cases hk : tree[h']? with
         | none =>
           simp only [hd, hk, pure, Except.pure, Except.ok.injEq] at h
           subst h
@@ -1361,7 +1364,7 @@ theorem forkchoiceUpdatedResponse_payloadId {version : Nat} {params : Lean.Json}
       ∃ state j status head known decoded a,
         forkchoiceUpdatedParams version params = .ok (state, some j) ∧
         forkchoiceUpdated transition tree finalized state = .ok (status, some head) ∧
-        tree.lookup head = some known ∧
+        tree[head]? = some known ∧
         payloadAttributesOfVersion version j = .ok decoded ∧
         checkAttributes config version known decoded = .ok a ∧
         id = payloadId head a.2 := by
@@ -1518,7 +1521,7 @@ theorem forkchoiceUpdatedCall_payloadAttributesJson {version : Nat} {fork e : Fo
     {s : ForkchoiceState} {status : PayloadStatus} {known : KnownPayload}
     (a : PayloadAttributes fork) (custody : Option (Vector UInt8 16))
     (hUpdate : forkchoiceUpdated transition tree finalized s = .ok (status, some s.headBlockHash))
-    (hKnown : tree.lookup s.headBlockHash = some known)
+    (hKnown : tree[s.headBlockHash]? = some known)
     (hTime : known.timestamp < a.timestamp.toNat)
     (hFork : config.activeFork (known.number + 1) a.timestamp.toNat = some e)
     (hTakes : attributesTakeFork version e = true)
@@ -1567,7 +1570,7 @@ theorem forkchoiceUpdatedCall_payloadAttributesJson_of_gloas {fork : Fork}
     {status : PayloadStatus}
     {known : KnownPayload} (a : PayloadAttributes fork) (custody : Option (Vector UInt8 16))
     (hUpdate : forkchoiceUpdated transition tree finalized s = .ok (status, some s.headBlockHash))
-    (hKnown : tree.lookup s.headBlockHash = some known)
+    (hKnown : tree[s.headBlockHash]? = some known)
     (hTime : known.timestamp < a.timestamp.toNat)
     (hFork : config.activeFork (known.number + 1) a.timestamp.toNat = some .glamsterdam) :
     ∃ a' : PayloadAttributes .glamsterdam,
@@ -1596,7 +1599,7 @@ theorem forkchoiceUpdatedCall_payloadAttributesJson_of_heze {fork : Fork}
     (heze : .hegota ≤ fork) {s : ForkchoiceState} {status : PayloadStatus}
     {known : KnownPayload} (a : PayloadAttributes fork) (custody : Option (Vector UInt8 16))
     (hUpdate : forkchoiceUpdated transition tree finalized s = .ok (status, some s.headBlockHash))
-    (hKnown : tree.lookup s.headBlockHash = some known)
+    (hKnown : tree[s.headBlockHash]? = some known)
     (hTime : known.timestamp < a.timestamp.toNat)
     (hFork : config.activeFork (known.number + 1) a.timestamp.toNat = some .hegota) :
     ∃ a' : PayloadAttributes .hegota,

@@ -45,7 +45,7 @@ An older block is not accepted, and its total difficulty is at least its difficu
 
 The total that it records for its parent is then its own total minus its difficulty. -/
 def Consistent (node : Node) : Prop :=
-  ∀ hash b, node.blocks.lookup hash = some b →
+  ∀ (hash : Hash32) b, node.blocks[hash]? = some b →
     b.block.header.hash = .ok hash ∧
       (.paris ≤ b.block.fork ∨ b.validity.isAccepted = false ∧
         ∃ total, b.powTotalDifficulty = some (total, total - b.block.header.difficulty) ∧
@@ -72,10 +72,10 @@ theorem consistent_of_start {config : ChainConfig} {transition : TransitionConfi
       intro pow hp other b hb
       by_cases hne : other = hash
       · subst hne
-        simp only [ByHash.lookup_insert_self, Option.some.injEq] at hb
+        simp only [Std.TreeMap.getElem?_insert_self, Option.some.injEq] at hb
         subst hb
         exact ⟨hh, hp.imp_right fun h => ⟨rfl, h⟩⟩
-      · simp [ByHash.lookup_insert_of_ne _ _ hne] at hb
+      · simp [ByHash.getElem?_insert_of_ne _ _ hne] at hb
     by_cases hp : anchor.fork < .paris
     · by_cases hd : anchor.header.difficulty ≤ total
       · simp only [hp, hd, ↓reduceIte, Option.bind_eq_bind, Option.bind_some,
@@ -102,7 +102,7 @@ private theorem Consistent.record {hash : Hash32} {b : KnownBlock} (hc : node.Co
   intro other c hl
   by_cases hne : other = hash
   · subst hne
-    simp only [Node.record, ByHash.lookup_insert_self, Option.some.injEq] at hl
+    simp only [Node.record, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at hl
     subst hl
     exact ⟨hHash, .inl hFork⟩
   · rw [record_lookup_of_ne _ _ hne] at hl
@@ -274,7 +274,7 @@ theorem build_of_forkchoiceUpdatedBuildStep {builder : Builder} {status : Payloa
     ∃ state j decoded post b, forkchoiceUpdatedParams version params = .ok (state, some j) ∧
       payloadAttributesOfVersion version j = .ok decoded ∧
       next.forkchoice.headBlockHash = state.headBlockHash ∧
-      next.blocks.lookup state.headBlockHash = some b ∧ b.validity = .valid post ∧
+      next.blocks[state.headBlockHash]? = some b ∧ b.validity = .valid post ∧
       buildPayloadOnChain (next.chainAt state.headBlockHash post) version decoded
         (builder decoded).1 (builder decoded).2 = .ok ⟨stored.fork, stored.built⟩ := by
   obtain ⟨state, j, decoded, post, b, hp, hd, hb, hv, -, hbuild⟩ :=
@@ -348,7 +348,7 @@ theorem newPayloadStep_of_getPayloadStep {builder : Builder} {status : PayloadSt
     (hNone : node.builds.lookup pid = none)
     (hGet : (next.getPayloadStep setup version' pid).1 = .ok r)
     (accepts : acceptsFork version'' r.stored.fork = true)
-    (hKnown : ∀ b, next.blocks.lookup r.payload.blockHash = some b → b.validity ≠ .invalid) :
+    (hKnown : ∀ b, next.blocks[r.payload.blockHash]? = some b → b.validity ≠ .invalid) :
     ∃ state j decoded attributes, forkchoiceUpdatedParams version params = .ok (state, some j) ∧
       payloadAttributesOfVersion version j = .ok decoded ∧
       PayloadAttributes.atFork decoded r.stored.fork = some attributes ∧
@@ -440,7 +440,7 @@ theorem newPayloadStep_of_getPayloadStep {builder : Builder} {status : PayloadSt
     · simp [passesTerminalCheck, hP]
     · have htd : next.totalDifficulty state.headBlockHash = total := by
         simp [totalDifficulty, hb, hPow]
-      have hTree : next.tree.lookup state.headBlockHash = some b.toKnownPayload := by
+      have hTree : next.tree[state.headBlockHash]? = some b.toKnownPayload := by
         rw [tree_lookup, hb]
         rfl
       rw [chainPassesTerminalCheck_of_lookup hTree hPow] at hT
