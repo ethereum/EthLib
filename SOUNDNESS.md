@@ -1472,9 +1472,10 @@ The seed does not check the checksum or the words of the sentence, since BIP-39 
 `derive_eq_ok_iff` and `derive_size` (`Cryptography/Proofs/Hash/Pbkdf2.lean`) state PBKDF2 over HMAC for any hash, and the SHA-256 and SHA-512 instances inherit them.
 The SHA-512 proofs (`Cryptography/Proofs/Hash/Sha512.lean`) derive the 80 round constants and the initial hash value from the roots of the first primes.
 They also state the sizes of the padding and of the digest.
-`message_schedule_eq_spec` proves that the five windows hold the 80 words of FIPS 180-4 §6.4.2, step 1.
-It applies at any byte offset with at least 128 bytes remaining.
-Agreement of the full SHA-512 hash with a bit-level model remains open.
+The code computes the message schedule of a block sixteen words at a time, in five windows.
+`message_schedule_eq_spec` proves that these windows hold the 80 words of FIPS 180-4 §6.4.2, step 1, computed by its recurrence over 64-bit bit vectors.
+It applies to any 128 bytes of a byte array, from any offset.
+No theorem relates the rounds, the compression or the hash of SHA-512 to a bit-level model of FIPS 180-4, as `hash_eq_spec` does for SHA-256.
 The Python suite checks SHA-512 against the short-message, long-message and Monte Carlo files of NIST CAVP.
 It checks HMAC-SHA-512 and PBKDF2-HMAC-SHA-512 against Wycheproof, and the seed against the 288 vectors that BIP-39 links.
 It checks the sentence of an entropy and its reverse against the 24 English vectors that BIP-39 links.
