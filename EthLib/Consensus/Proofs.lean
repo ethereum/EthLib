@@ -384,6 +384,7 @@ public import EthLib.Consensus.Proofs.Transition.PaymentReleaseWithdrawals
 public import EthLib.Consensus.Proofs.Transition.PendingConsolidations
 public import EthLib.Consensus.Proofs.Transition.PendingIncluders
 public import EthLib.Consensus.Proofs.Transition.PendingTail
+public import EthLib.Consensus.Proofs.Transition.PqBuilderRegistrationReplay
 public import EthLib.Consensus.Proofs.Transition.PqPtcSelection
 public import EthLib.Consensus.Proofs.Transition.PqRegistrations
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationInterchange
