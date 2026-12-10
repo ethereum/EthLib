@@ -946,6 +946,17 @@ theorem getPtcAssignment_sound {config : Config} {state : BeaconState preset for
     not_mem_of_findPtcSlot_lt (epochSlots_pairwise sloted) found earlier
       (mem_epochSlots_of_epoch positive sloted earlierEpoch) before⟩
 
+/-- From Gloas: a payload timeliness assignment needs the last epoch of the lookahead in 64 bits. -/
+theorem getPtcAssignment_fits {config : Config} {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {validatorIndex : ValidatorIndex}
+    {assignment : Option Slot}
+    (h : getPtcAssignment config state gloas epoch validatorIndex = .ok assignment) :
+    (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64 := by
+  unfold getPtcAssignment at h
+  obtain ⟨_, lastOk, -⟩ := bind_ok_iff.mp h
+  rw [mapError_ok_iff] at lastOk
+  exact (addChecked_ok_iff.mp lastOk).1
+
 /-- From Gloas: a validator without a payload timeliness assignment is in no committee of the epoch.
 
 An epoch must have at least one slot. -/
@@ -1220,6 +1231,48 @@ theorem validatePtcMessage_getPayloadAttestationMessageSignature
   unfold Store.validatePtcMessage
   simp only [current, bind, Except.bind, ne_eq, not_true_eq_false, ite_false, valid,
     Except.mapError, pure, Except.pure]
+  rfl
+
+/-- From Gloas: the handler takes a signed payload attestation message of a committee member.
+
+The message is for the current slot and names a known block of that slot.
+
+Its validator holds a seat in the committee of that slot, as the state of the block reads it.
+
+In the state of the block, the public key of the validator is that of the secret key.
+
+The validator signs under that state.
+
+Then the handler reduces to recording the message's votes at each position of the validator. -/
+theorem onPayloadAttestationMessage_getPayloadAttestationMessageSignature
+    {config : Config} {store : Store preset fork} {gloas : .glamsterdam ≤ fork}
+    {state : BeaconState preset fork} {message : PayloadAttestationMessage}
+    {key : Signatures.SecretKey} {signature : BLSSignature}
+    (known : store.blockStates[message.data.beaconBlockRoot]? = some state)
+    (atSlot : message.data.slot = state.slot) {ptc : PayloadTimelinessCommittee preset}
+    (seated : getPtc config state gloas message.data.slot = .ok ptc)
+    (member : message.validatorIndex ∈ ptc.toList)
+    (signed : getPayloadAttestationMessageSignature config state message key = .ok signature)
+    {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
+    (keyed : validator.pubkey = Signatures.skToPk key)
+    (current : store.getCurrentSlot config = .ok message.data.slot) :
+    store.onPayloadAttestationMessage config .bls gloas { message with signature } false =
+      store.recordPtcVotes gloas message.data (ptcPositions ptc message.validatorIndex) := by
+  -- The seat gives a first position, which bounds the size of the committee.
+  obtain ⟨index, inside, seat⟩ := List.getElem_of_mem member
+  have position : (⟨index, by simpa using inside⟩ : Fin preset.PTC_SIZE.toNat) ∈
+      ptcPositions ptc message.validatorIndex := by
+    simp [ptcPositions, ← seat]
+  obtain ⟨first, rest, positions⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_mem position)
+  have valid := validatePtcMessage_getPayloadAttestationMessageSignature (store := store)
+    signed found keyed first.pos current
+  have stateOk : store.blockState message.data.beaconBlockRoot = .ok state := by
+    simp [Store.blockState, known, pure, Except.pure]
+  unfold Store.onPayloadAttestationMessage
+  rw [atSlot] at seated
+  simp only [stateOk, atSlot, seated, positions, valid, bind, Except.bind, ne_eq,
+    not_true_eq_false, ↓reduceIte, Except.mapError, List.head?_cons, Option.elim, pure,
+    Except.pure]
   rfl
 
 /-- The root of preferences reads only the root of the genesis validators of the state. -/

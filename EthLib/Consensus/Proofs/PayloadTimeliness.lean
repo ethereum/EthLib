@@ -555,6 +555,200 @@ theorem getPtc_exists {config : Config} {state : BeaconState preset fork}
   simp only [getPtc, positionOk, bind, Except.bind, Vector.getElem?_eq_getElem positionLt]
   rfl
 
+/-- The position of a slot in the window, by the epoch of the slot.
+
+The epoch of the slot is from the Gloas fork epoch on.
+
+For the previous epoch, the position is the index of the slot in its epoch.
+
+Otherwise the epoch runs from the current one to the last epoch of the lookahead.
+
+The position then adds one epoch of slots for each epoch after the previous one.
+
+That last epoch of the lookahead then fits in 64 bits. -/
+theorem ptcWindowPosition_sound {config : Config} {state : BeaconState preset fork} {slot : Slot}
+    {position : UInt64} (computed : ptcWindowPosition config state slot = .ok position) :
+    config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset slot ∧
+      ((computeEpochAtSlot preset slot).toNat + 1 = (getCurrentEpoch state).toNat ∧
+          position.toNat = slot.toNat % preset.SLOTS_PER_EPOCH.toNat ∨
+        (getCurrentEpoch state).toNat ≤ (computeEpochAtSlot preset slot).toNat ∧
+          (computeEpochAtSlot preset slot).toNat ≤
+            (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat ∧
+          (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64 ∧
+          position.toNat = ((computeEpochAtSlot preset slot).toNat -
+            (getCurrentEpoch state).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat +
+            slot.toNat % preset.SLOTS_PER_EPOCH.toNat) := by
+  by_cases forkLe : config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset slot
+  case neg =>
+    simp [ptcWindowPosition, forkLe, throw, throwThe, MonadExceptOf.throw, bind,
+      Except.bind] at computed
+  refine ⟨forkLe, ?_⟩
+  by_cases lt : computeEpochAtSlot preset slot < getCurrentEpoch state
+  · have ltNat := UInt64.lt_iff_toNat_lt.mp lt
+    by_cases next : computeEpochAtSlot preset slot + 1 = getCurrentEpoch state
+    · simp [ptcWindowPosition, forkLe, lt, next, pure, Except.pure] at computed
+      subst computed
+      refine .inl ⟨?_, UInt64.toNat_mod _ _⟩
+      have := (getCurrentEpoch state).toNat_lt
+      rw [← next, Uint64.toNat_add_of_lt (by simp; omega)]
+      rfl
+    · simp [ptcWindowPosition, forkLe, lt, next, throw, throwThe, MonadExceptOf.throw, bind,
+        Except.bind] at computed
+  · have current := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp lt)
+    simp only [ptcWindowPosition, forkLe, lt, liftArith, ↓reduceIte] at computed
+    obtain ⟨last, lastOk, computed⟩ := bind_ok_iff.mp computed
+    rw [mapError_ok_iff] at lastOk
+    split at computed
+    case isFalse => simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at computed
+    rename_i within
+    obtain ⟨offset, offsetOk, computed⟩ := bind_ok_iff.mp computed
+    rw [mapError_ok_iff, bind_ok_iff] at offsetOk
+    obtain ⟨plusOne, plusOneOk, offsetOk⟩ := offsetOk
+    rw [mapError_ok_iff] at computed
+    obtain ⟨lastFits, lastNat⟩ := addChecked_ok_iff.mp lastOk
+    have withinNat := UInt64.le_iff_toNat_le.mp within
+    have plusOneNat := (addChecked_ok_iff.mp plusOneOk).2
+    have offsetNat := (mulChecked_ok_iff.mp offsetOk).2
+    have positionNat := (addChecked_ok_iff.mp computed).2
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.not_lt.mp lt)] at plusOneNat
+    rw [plusOneNat] at offsetNat
+    rw [offsetNat, UInt64.toNat_mod] at positionNat
+    refine .inr ⟨current, by omega, lastFits, ?_⟩
+    rw [positionNat]
+    rfl
+
+/-- Two states of one current epoch give a slot the same position in the window. -/
+theorem ptcWindowPosition_ok_of_epoch {config : Config} {post : Base.Fork}
+    {state : BeaconState preset fork}
+    {other : BeaconState preset post} {slot : Slot} {position : UInt64}
+    (same : getCurrentEpoch other = getCurrentEpoch state)
+    (computed : ptcWindowPosition config other slot = .ok position) :
+    ptcWindowPosition config state slot = .ok position := by
+  unfold ptcWindowPosition at computed ⊢
+  rw [same] at computed
+  revert computed
+  generalize AccessorError.ptcSlotOutOfRange slot other.slot = one
+  generalize AccessorError.ptcSlotOutOfRange slot state.slot = two
+  intro computed
+  simp only [bind, Except.bind, throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
+    at computed ⊢
+  split at computed
+  case isFalse => cases computed
+  rename_i forkLe
+  simp only [forkLe, ↓reduceIte] at computed ⊢
+  split at computed
+  · rename_i lt
+    simp only [lt, ↓reduceIte] at computed ⊢
+    split at computed
+    · rename_i next
+      simpa only [next, ↓reduceIte] using computed
+    · cases computed
+  · rename_i lt
+    simp only [lt, ↓reduceIte] at computed ⊢
+    split at computed
+    · cases computed
+    split at computed
+    · rename_i within
+      simpa only [within, ↓reduceIte] using computed
+    · cases computed
+
+/-- A committee that the window gives a slot sits at the position of the slot in the window. -/
+theorem getPtc_ok {config : Config} {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {slot : Slot}
+    {committee : PayloadTimelinessCommittee preset}
+    (computed : getPtc config state gloas slot = .ok committee) :
+    ∃ position, ptcWindowPosition config state slot = .ok position ∧
+      ∃ inside : position.toNat <
+          (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat,
+        (state.ptcWindow gloas).elements[position.toNat] = committee := by
+  unfold getPtc at computed
+  obtain ⟨position, positionOk, computed⟩ := bind_ok_iff.mp computed
+  refine ⟨position, positionOk, ?_⟩
+  split at computed
+  · rename_i found
+    obtain ⟨inside, found⟩ := Vector.getElem?_eq_some_iff.mp found
+    cases computed
+    exact ⟨inside, found⟩
+  · cases computed
+
+/-- Two states with one current epoch and one window give each slot the same committee. -/
+theorem getPtc_ok_of_window {config : Config} {post : Base.Fork} {state : BeaconState preset fork}
+    {other : BeaconState preset post} {gloas : .glamsterdam ≤ fork}
+    {gloas' : .glamsterdam ≤ post} {slot : Slot} {committee : PayloadTimelinessCommittee preset}
+    (same : getCurrentEpoch other = getCurrentEpoch state)
+    (window : other.ptcWindow gloas' = state.ptcWindow gloas)
+    (computed : getPtc config other gloas' slot = .ok committee) :
+    getPtc config state gloas slot = .ok committee := by
+  obtain ⟨position, positionOk, inside, found⟩ := getPtc_ok computed
+  rw [window] at found
+  simp only [getPtc, ptcWindowPosition_ok_of_epoch same positionOk, bind, Except.bind,
+    Vector.getElem?_eq_getElem inside, found]
+  rfl
+
+/-- Across the shift of the window, a slot that both windows cover keeps its committee.
+
+The shift drops the first epoch of committees and draws one new last epoch.
+
+The state `other` is one epoch after the shift, with the shifted window.
+
+The epoch of the slot must be at most the last epoch of the lookahead before the shift.
+
+That epoch and the length of the window must fit in 64 bits. -/
+theorem getPtc_ok_of_processPtcWindow {config : Config} {post : Base.Fork}
+    {state moved : BeaconState preset fork}
+    {other : BeaconState preset post} {gloas : .glamsterdam ≤ fork}
+    {gloas' : .glamsterdam ≤ post} {slot : Slot} {committee : PayloadTimelinessCommittee preset}
+    (move : processPtcWindow state gloas = .ok moved)
+    (window : other.ptcWindow gloas' = moved.ptcWindow gloas)
+    (next : (getCurrentEpoch other).toNat = (getCurrentEpoch state).toNat + 1)
+    (lookahead : (computeEpochAtSlot preset slot).toNat ≤
+      (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    (fits : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
+    (windowFits :
+      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    (computed : getPtc config other gloas' slot = .ok committee) :
+    getPtc config state gloas slot = .ok committee := by
+  obtain ⟨position, positionOk, inside, found⟩ := getPtc_ok computed
+  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat :=
+    Nat.pos_of_ne_zero fun zero => by simp [zero] at inside
+  obtain ⟨forkLe, recent⟩ := ptcWindowPosition_sound positionOk
+  -- In the window before the shift, the slot sits one epoch of slots later.
+  have current : getCurrentEpoch state ≤ computeEpochAtSlot preset slot := by
+    rw [UInt64.le_iff_toNat_le]
+    omega
+  obtain ⟨before, beforeOk, beforeNat⟩ :=
+    ptcWindowPosition_of_le (state := state) positive forkLe current lookahead fits windowFits
+  have shifted : before.toNat = position.toNat + preset.SLOTS_PER_EPOCH.toNat := by
+    rcases recent with ⟨_, positionNat⟩ | ⟨_, _, _, positionNat⟩
+    · rw [beforeNat, positionNat]
+      have : (computeEpochAtSlot preset slot).toNat - (getCurrentEpoch state).toNat = 0 := by
+        omega
+      rw [this]
+      omega
+    · rw [beforeNat, positionNat]
+      have : (computeEpochAtSlot preset slot).toNat - (getCurrentEpoch state).toNat =
+          (computeEpochAtSlot preset slot).toNat - (getCurrentEpoch other).toNat + 1 := by
+        omega
+      rw [this, Nat.succ_mul]
+      omega
+  have kept : position.toNat + preset.SLOTS_PER_EPOCH.toNat <
+      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat := by
+    rw [← shifted, beforeNat]
+    have spread : ((computeEpochAtSlot preset slot).toNat - (getCurrentEpoch state).toNat + 1) *
+        preset.SLOTS_PER_EPOCH.toNat + preset.SLOTS_PER_EPOCH.toNat ≤
+        (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat := by
+      rw [← Nat.succ_mul]
+      exact Nat.mul_le_mul_right _ (by omega)
+    have := Nat.mod_lt slot.toNat positive
+    omega
+  have moveSpec := (processPtcWindow_spec move).1 position.toNat kept
+  rw [window] at found
+  simp only [getPtc, beforeOk, bind, Except.bind]
+  rw [Vector.getElem?_eq_getElem (by omega)]
+  simp only [shifted]
+  rw [← found]
+  exact congrArg (fun c => Except.ok c) moveSpec.symm
+
 /-- Initializing the window computes each committee after the previous epoch as that of its slot.
 
 The committees of an epoch share its two seeds, its shuffle and its count of committees per slot.
