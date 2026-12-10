@@ -14,9 +14,11 @@ A frame transaction runs every proof frame before any other frame, and rejects a
 
 So any `HASCLAIM` query that holds in an accepted transaction comes from a proved claim.
 
-At a protocol verifier, the frame's limit covered warm access, and the verifier check passed.
+At a protocol verifier, the frame's limit covered the warm access, and the verifier check passed.
 
-An included match passes secp256k1 or P-256 directly, and leanSPHINCS under leanVM's check.
+In an included transaction, the secp256k1 and P-256 verifiers accept the proof.
+
+At the leanSPHINCS verifier under leanVM's check, the proof is a verifying signature.
 
 Source: [EIP-8141, Proof Frames][proof-frames] and [EIP-8141, `HASCLAIM`][hasclaim].
 
@@ -239,7 +241,9 @@ theorem processFrameTransaction_hasClaim_of_isProtocolVerifier {fork : Fork}
   exact ⟨env.tx.frames[i]'hi, List.getElem_mem hi, hmode, htarget, hkey, hmsg,
     hholds.1, hholds.2⟩
 
-/-- In an included transaction, a `HASCLAIM` match at a protocol verifier passed the check. -/
+/-- In an included transaction, a `HASCLAIM` match at a protocol verifier passed the check.
+
+Its frame's limit covered warm access. -/
 theorem checkFrameInclusion_hasClaim_of_isProtocolVerifier {fork : Fork} {chainId : UInt64}
     {blockEnv : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
     {tx : FrameTransaction} {included : FrameIncluded fork}
