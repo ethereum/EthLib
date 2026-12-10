@@ -36,7 +36,7 @@ open EthLib.Execution.State
 
 /-! ## The claims of a transaction -/
 
-/-- A claim holds exactly when a proof frame of the transaction states it.
+/-- `HASCLAIM` answers true exactly when a proof frame of the transaction states the claim.
 
 The frame names the verifier as its target, and its key and message are those of the claim. -/
 theorem FrameTxEnv.hasClaim_eq_true_iff {env : FrameTxEnv} {verifier key msg : U256} :
