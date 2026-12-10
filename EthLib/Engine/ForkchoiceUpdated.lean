@@ -125,7 +125,7 @@ def onChainOf (tree : PayloadTree) (top hash : Hash32) : Bool :=
   (findOnChain tree (fun h _ => if h = hash then some () else none) tree.size top).isSome
 
 /-- The most recent valid block on the chain of a block, if any. -/
-def latestValid (tree : PayloadTree) (hash : Hash32) : Option Hash32 :=
+def latestValidOnChain (tree : PayloadTree) (hash : Hash32) : Option Hash32 :=
   -- Payload validation, step 3: the ancestor that is `VALID`, below ancestors that are `INVALID`.
   --
   -- The chain runs from the block down, so its first valid block is that ancestor.
@@ -143,7 +143,7 @@ def latestValidHash (tree : PayloadTree) (hash : Hash32) : Option Hash32 :=
   -- It is `0x00..00` when that ancestor is a PoW block.
   --
   -- It is `null` when no such ancestor is known.
-  (latestValid tree hash).map fun v => if (tree[v]?).any (·.isPow) then ZERO_HASH else v
+  (latestValidOnChain tree hash).map fun v => if (tree[v]?).any (·.isPow) then ZERO_HASH else v
 
 /-- The totals of the most recent block of proof of work on the chain of a block, if any. -/
 def latestPow (tree : PayloadTree) (hash : Hash32) : Option (Nat × Nat) :=
@@ -191,7 +191,7 @@ def zeroAfterTransition (tree : PayloadTree) (finalized : Option Hash32)
     (state.safeBlockHash == ZERO_HASH || state.finalizedBlockHash == ZERO_HASH)
 
 /-- Whether a block of the forkchoice state is zero or on the chain of the head. -/
-def onChain (tree : PayloadTree) (head hash : Hash32) : Bool :=
+def zeroOrOnChainOf (tree : PayloadTree) (head hash : Hash32) : Bool :=
   -- A zero hash passes here, and the check of zero hashes after the transition runs apart.
   --
   -- Otherwise the block is the head or one of the ancestors of the head that the tree holds.
@@ -258,8 +258,8 @@ def forkchoiceUpdated (transition : TransitionConfiguration) (tree : PayloadTree
     else if zeroAfterTransition tree finalized state then
       throw (.invalidForkchoiceState state.safeBlockHash state.finalizedBlockHash)
     -- Step 5: the safe and the finalized block belong to the chain of the `VALID` head.
-    else if onChain tree state.headBlockHash state.safeBlockHash &&
-        onChain tree state.headBlockHash state.finalizedBlockHash then
+    else if zeroOrOnChainOf tree state.headBlockHash state.safeBlockHash &&
+        zeroOrOnChainOf tree state.headBlockHash state.finalizedBlockHash then
       -- Step 7: the head is `VALID`, and so is a nonzero finalized block, as its ancestor.
       --
       -- So the state is updated to the head.
@@ -297,9 +297,9 @@ def forkchoiceStateOfJson (j : Json) : Decode ForkchoiceState := do
   let get := field "forkchoiceState" fs
   -- `ForkchoiceStateV1`: each of the three hashes is `DATA` of 32 bytes.
   return {
-    headBlockHash := ← fixed "headBlockHash" 32 (← get "headBlockHash")
-    safeBlockHash := ← fixed "safeBlockHash" 32 (← get "safeBlockHash")
-    finalizedBlockHash := ← fixed "finalizedBlockHash" 32 (← get "finalizedBlockHash") }
+    headBlockHash := ← fixedBytes "headBlockHash" 32 (← get "headBlockHash")
+    safeBlockHash := ← fixedBytes "safeBlockHash" 32 (← get "safeBlockHash")
+    finalizedBlockHash := ← fixedBytes "finalizedBlockHash" 32 (← get "finalizedBlockHash") }
 
 /-- The forkchoice state as JSON, with its three hashes. -/
 def forkchoiceStateJson (state : ForkchoiceState) : Json :=
@@ -351,7 +351,7 @@ def attributesFields : Nat → List String
 /-- The fork whose payload attributes have the fields of a version of their structure.
 
 Version 0 reads as 1, and a version above 5 reads as 5. -/
-def attributesFork : Nat → Fork
+def attributesForkOfVersion : Nat → Fork
   -- Version 1 is that of Paris, 2 of Shapella, 3 of Dencun, 4 of Glamsterdam and 5 of Hegotá.
   | 0 | 1 => .paris
   | 2 => .shapella
@@ -370,7 +370,7 @@ def optionalField {α : Type} (fs : List (String × Json)) (name : String)
 
 The attributes are those of the fork of that version. -/
 def payloadAttributesOfJson (version : Nat) (j : Json) :
-    Decode (PayloadAttributes (attributesFork version)) := do
+    Decode (PayloadAttributes (attributesForkOfVersion version)) := do
   -- A field whose value is `null` counts as absent.
   let fs ← fields "payloadAttributes" j
   -- The attributes match the structure of the version: each of its fields, and no other.
@@ -381,23 +381,24 @@ def payloadAttributesOfJson (version : Nat) (j : Json) :
     -- `PayloadAttributesV1`: `timestamp` is a `QUANTITY` of 64 bits.
     timestamp := ← uint64 "timestamp" (← get "timestamp")
     -- `PayloadAttributesV1`: `prevRandao` is `DATA` of 32 bytes.
-    prevRandao := ← fixed "prevRandao" 32 (← get "prevRandao")
+    prevRandao := ← fixedBytes "prevRandao" 32 (← get "prevRandao")
     -- `PayloadAttributesV1`: `suggestedFeeRecipient` is `DATA` of 20 bytes.
     suggestedFeeRecipient := ← address "suggestedFeeRecipient" (← get "suggestedFeeRecipient")
     -- `PayloadAttributesV2` adds `withdrawals`, an array of `WithdrawalV1`.
-    withdrawals := ← since "withdrawals"
+    withdrawals := ← sinceOfOption "withdrawals"
       (← optionalField fs "withdrawals" (array "withdrawals" withdrawal))
     -- `PayloadAttributesV3` adds `parentBeaconBlockRoot`, `DATA` of 32 bytes.
-    parentBeaconBlockRoot := ← since "parentBeaconBlockRoot"
-      (← optionalField fs "parentBeaconBlockRoot" (fixed "parentBeaconBlockRoot" 32))
+    parentBeaconBlockRoot := ← sinceOfOption "parentBeaconBlockRoot"
+      (← optionalField fs "parentBeaconBlockRoot" (fixedBytes "parentBeaconBlockRoot" 32))
     -- `PayloadAttributesV4` adds `slotNumber` and `targetGasLimit`, each a `QUANTITY` of 64 bits.
-    slotNumber := ← since "slotNumber" (← optionalField fs "slotNumber" (uint64 "slotNumber"))
-    targetGasLimit := ← since "targetGasLimit"
+    slotNumber := ← sinceOfOption "slotNumber"
+        (← optionalField fs "slotNumber" (uint64 "slotNumber"))
+    targetGasLimit := ← sinceOfOption "targetGasLimit"
       (← optionalField fs "targetGasLimit" (uint64 "targetGasLimit"))
     -- `PayloadAttributesV5` adds `inclusionListTransactions`, an array of `DATA`.
     --
     -- Each entry is any byte string, and one that does not decode as a transaction still reads.
-    inclusionListTransactions := ← since "inclusionListTransactions"
+    inclusionListTransactions := ← sinceOfOption "inclusionListTransactions"
       (← optionalField fs "inclusionListTransactions" inclusionListOfJson) }
 
 /-- Payload attributes as JSON, with the fields of their fork's structure, versions 1 to 5. -/
@@ -437,7 +438,8 @@ def payloadAttributesOfVersion (version : Nat) (j : Json) :
     Except EngineError (Σ fork, PayloadAttributes fork) :=
   -- Version 3, step 2.1, and versions 4 and 5, step 1.1: the attributes match the structure.
   match (attributesVersions version).findSome?
-      (fun v => (payloadAttributesOfJson v j).toOption.map fun a => ⟨attributesFork v, a⟩) with
+      (fun v => (payloadAttributesOfJson v j).toOption.map fun a =>
+          ⟨attributesForkOfVersion v, a⟩) with
   | some attributes => .ok attributes
   -- Otherwise `-38003`, and a field of the right name with a value of the wrong form fails too.
   --
@@ -456,7 +458,7 @@ def custodyColumnsOfJson : Json → Decode (Option (Vector UInt8 16))
   -- Version 4, parameter 3: `null` when the consensus layer gives no custody set.
   | .null => pure none
   -- Version 4, step 3.1: a value other than `null` is `DATA` of 16 bytes, or `-32602`.
-  | j => some <$> fixed "custodyColumns" 16 j
+  | j => some <$> fixedBytes "custodyColumns" 16 j
 
 /-- The parameters of a version of the method.
 
@@ -751,7 +753,7 @@ def forkchoiceUpdatedResponseOfJson (j : Json) :
   -- Response: the status is one of the three that the method answers.
   unless status.status.restricted do invalid "payloadStatus: not a status of the method"
   -- Response: `payloadId` is `DATA` of 8 bytes or `null`, and EthLib reads a missing one as `null`.
-  let id ← Json.lift ((fs.lookup "payloadId").mapM (fixed "payloadId" 8))
+  let id ← Json.lift ((fs.lookup "payloadId").mapM (fixedBytes "payloadId" 8))
   return (status, validationError, id)
 
 /-- The response of version 5 as JSON: a payload status of version 2, and the ID or `null`.

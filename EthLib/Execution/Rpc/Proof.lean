@@ -89,8 +89,8 @@ def accountProofOfJson (j : Json) : Read AccountProof := do
     address := ← address "address" (← field "address")
     nonce := ← quantity "nonce" 64 (← field "nonce")
     balance := BitVec.ofNat 256 (← quantity "balance" 256 (← field "balance"))
-    codeHash := ← fixed "codeHash" 32 (← field "codeHash")
-    storageHash := ← fixed "storageHash" 32 (← field "storageHash")
+    codeHash := ← fixedBytes "codeHash" 32 (← field "codeHash")
+    storageHash := ← fixedBytes "storageHash" 32 (← field "storageHash")
     accountProof := ← proofNodes "accountProof" (← field "accountProof")
     storageProof := ← array "storageProof" storageProofOfJson (← field "storageProof") }
 

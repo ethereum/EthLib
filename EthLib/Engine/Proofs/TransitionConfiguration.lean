@@ -41,7 +41,7 @@ theorem transitionConfigurationOfJson_json (c : TransitionConfiguration) :
     (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
   unfold transitionConfigurationOfJson transitionConfigurationJson
   simp only [hfs, hex, r1, r2, r3, quantity_toDigits _ c.terminalTotalDifficulty.isLt,
-    fixed_dataJson, uint64_toDigits, Json.liftM_ok, bind, Except.bind, ite_true, pure,
+    fixedBytes_dataJson, uint64_toDigits, Json.liftM_ok, bind, Except.bind, ite_true, pure,
     Except.pure, BitVec.ofNat_toNat, BitVec.setWidth_eq]
 
 /-- A JSON value reads as a configuration exactly when it is an object of the form below.
@@ -72,7 +72,8 @@ theorem transitionConfigurationOfJson_eq_ok_iff {j : Lean.Json} {c : TransitionC
       ["terminalTotalDifficulty", "terminalBlockHash", "terminalBlockNumber"] = true
   · rw [and_iff_right hex]
     simp only [hex, ↓reduceIte, bind_ok_iff, Json.liftM_eq_ok_iff, field_eq_ok_iff,
-      quantity_eq_ok_iff, fixed_false_eq_ok_iff, uint64_eq_ok_iff_quantityJson, pure, Except.pure,
+      quantity_eq_ok_iff, fixedBytes_false_eq_ok_iff, uint64_eq_ok_iff_quantityJson,
+          pure, Except.pure,
       Except.ok.injEq]
     obtain ⟨t, h, n⟩ := c
     constructor

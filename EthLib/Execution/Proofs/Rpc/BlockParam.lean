@@ -45,7 +45,7 @@ private theorem hash32_name (what : String) (t : BlockTag) (h : Hash32) :
     hash32 what (.str t.name) ≠ .ok h := by
   intro he
   unfold hash32 at he
-  rw [fixed_false_eq_ok_iff] at he
+  rw [fixedBytes_false_eq_ok_iff] at he
   have he := congrArg String.toList (Lean.Json.str.inj he)
   rw [toList_hexString] at he
   exact name_ne_hex t _ he
@@ -254,7 +254,7 @@ theorem blockNumberOrTagOrHash_hash (what : String) (h : Hash32) (c : Bool) :
     have := (hmem p).mp hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at this
     rcases this with rfl | rfl <;> simp
-  have hx : hash32 what (dataJson h.toList) = .ok h := fixed_hexString what 32 h false
+  have hx : hash32 what (dataJson h.toList) = .ok h := fixedBytes_hexString what 32 h false
   unfold blockNumberOrTagOrHash
   rw [blockParamJson, hobj]
   simp only [hnone, hh, hc, hall, requireCanonical, hx]
@@ -268,7 +268,7 @@ theorem hash32_quantityJson_of_lt (what : String) {n : Nat} (hn : n < 2 ^ 252) :
   | ok v =>
     exfalso
     unfold hash32 at h
-    rw [fixed_false_eq_ok_iff] at h
+    rw [fixedBytes_false_eq_ok_iff] at h
     have h := congrArg String.toList (Lean.Json.str.inj h)
     unfold quantityJson at h
     rw [String.toList_append, toList_hexString, String.toList_ofList] at h
@@ -300,7 +300,7 @@ theorem blockNumberOrTagOrHash_number (what : String) {n : Nat}
 /-- A hash written as a bare string reads as that hash, without the flag. -/
 theorem blockNumberOrTagOrHash_hashString (what : String) (h : Hash32) :
     blockNumberOrTagOrHash what (dataJson h.toList) = .ok (.hash h false) := by
-  have hx : hash32 what (.str (hexString h.toList)) = .ok h := fixed_hexString what 32 h false
+  have hx : hash32 what (.str (hexString h.toList)) = .ok h := fixedBytes_hexString what 32 h false
   unfold blockNumberOrTagOrHash
   simp only [dataJson]
   rw [hx]

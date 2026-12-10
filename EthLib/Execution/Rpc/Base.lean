@@ -32,7 +32,7 @@ def byte (what : String) (j : Json) : Read UInt8 := do
   if digits.size = 0 ∨ digits.size > 2 then reject s!"{what}: not one or two hex digits" else
   let mut value : UInt8 := 0
   for c in digits do
-    match hexValue false c with
+    match asciiHexValue false c with
     | some d => value := 16 * value + d
     | none => reject s!"{what}: not a hex digit"
   return value
@@ -84,28 +84,28 @@ def ratioJson (places num den : Nat) : Json :=
   if digits = 0 then .num 0 else .num ⟨(digits : Nat), places⟩
 
 /-- Four bytes. -/
-def bytes4 (what : String) (j : Json) : Read (Vector UInt8 4) := fixed what 4 j
+def bytes4 (what : String) (j : Json) : Read (Vector UInt8 4) := fixedBytes what 4 j
 
 /-- Eight bytes. -/
-def bytes8 (what : String) (j : Json) : Read (Vector UInt8 8) := fixed what 8 j
+def bytes8 (what : String) (j : Json) : Read (Vector UInt8 8) := fixedBytes what 8 j
 
 /-- Sixteen bytes. -/
-def bytes16 (what : String) (j : Json) : Read (Vector UInt8 16) := fixed what 16 j
+def bytes16 (what : String) (j : Json) : Read (Vector UInt8 16) := fixedBytes what 16 j
 
 /-- Thirty-two bytes. -/
-def bytes32 (what : String) (j : Json) : Read (Vector UInt8 32) := fixed what 32 j
+def bytes32 (what : String) (j : Json) : Read (Vector UInt8 32) := fixedBytes what 32 j
 
 /-- Forty-eight bytes. -/
-def bytes48 (what : String) (j : Json) : Read (Vector UInt8 48) := fixed what 48 j
+def bytes48 (what : String) (j : Json) : Read (Vector UInt8 48) := fixedBytes what 48 j
 
 /-- Sixty-five bytes. -/
-def bytes65 (what : String) (j : Json) : Read (Vector UInt8 65) := fixed what 65 j
+def bytes65 (what : String) (j : Json) : Read (Vector UInt8 65) := fixedBytes what 65 j
 
 /-- Ninety-six bytes. -/
-def bytes96 (what : String) (j : Json) : Read (Vector UInt8 96) := fixed what 96 j
+def bytes96 (what : String) (j : Json) : Read (Vector UInt8 96) := fixedBytes what 96 j
 
 /-- Two hundred and fifty-six bytes. -/
-def bytes256 (what : String) (j : Json) : Read (Vector UInt8 256) := fixed what 256 j
+def bytes256 (what : String) (j : Json) : Read (Vector UInt8 256) := fixedBytes what 256 j
 
 /-- A storage slot: at most 64 lowercase hex digits, read as a number on 32 big-endian bytes. -/
 def bytesMax32 (what : String) (j : Json) : Read Bytes32 := do
@@ -114,12 +114,12 @@ def bytesMax32 (what : String) (j : Json) : Read Bytes32 := do
   if digits.size > 64 then reject s!"{what}: more than 64 hex digits" else
   let mut value := 0
   for c in digits do
-    match hexValue false c with
+    match asciiHexValue false c with
     | some d => value := 16 * value + d.toNat
     | none => reject s!"{what}: not a hex digit"
   return Base.ByteOrder.toBE 32 value
 
 /-- A hash of 32 bytes. -/
-def hash32 (what : String) (j : Json) : Read Hash32 := fixed what 32 j
+def hash32 (what : String) (j : Json) : Read Hash32 := fixedBytes what 32 j
 
 end EthLib.Execution.Rpc

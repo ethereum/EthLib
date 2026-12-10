@@ -131,7 +131,7 @@ theorem nodeRoot_progressive_leaf {shape : Desc} {value : Value} {layout : Merkl
   -- The chosen progressive segment has a power-of-two capacity, giving its exact bounded-tree height.
   have height : depthFor stop.capacity = stop.depth := by rw [capacity, depthFor_pow]
   have depthPositive : Nat.log2 (progressiveChunkGindex ordinal) ≠ 0 := by
-    have recursion := levelOf_parent named
+    have recursion := gindexDepthOf_parent named
     change Nat.log2 (progressiveChunkGindex ordinal) = _ at recursion
     omega
   have nesting := shape.nesting_pos

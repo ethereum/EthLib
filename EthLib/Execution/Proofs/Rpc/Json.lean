@@ -99,7 +99,7 @@ theorem withdrawal_withdrawalJson (w : Blocks.Withdrawal) :
     withdrawal (withdrawalJson w) = .ok w := by
   obtain ⟨fs, hfs, hx, h1, h2, h3, h4⟩ := fields_withdrawalJson w
   exact withdrawal_eq_ok_iff.mpr ⟨fs, hfs, hx, _, _, _, _, h1, h2, h3, h4,
-    uint64_toDigits _ _, uint64_toDigits _ _, fixed_hexString _ 20 _ true, uint64_toDigits _ _⟩
+    uint64_toDigits _ _, uint64_toDigits _ _, fixedBytes_hexString _ 20 _ true, uint64_toDigits _ _⟩
 
 /-- The decoder of lists of withdrawals reads back the encoding of any list of withdrawals. -/
 theorem array_withdrawal_listJson (what : String) (ws : List Blocks.Withdrawal) :
@@ -115,7 +115,7 @@ theorem array_withdrawal_listJson (what : String) (ws : List Blocks.Withdrawal) 
 /-- The decoder of versioned hashes reads back the encoding of any versioned hash. -/
 theorem versionedHash_versionedHashJson (what : String) (h : Cryptography.Kzg.VersionedHash) :
     versionedHash what (versionedHashJson h) = .ok h := by
-  rw [versionedHash, versionedHashJson, fixed_dataJson]
+  rw [versionedHash, versionedHashJson, fixedBytes_dataJson]
   rfl
 
 /-- A versioned hash decodes exactly from `0x` and the 64 lowercase hex digits of its bytes. -/
@@ -123,8 +123,8 @@ theorem versionedHash_eq_ok_iff {what : String} {j : Lean.Json}
     {h : Cryptography.Kzg.VersionedHash} :
     versionedHash what j = .ok h ↔ j = .str (hexString h.bytes.toList) := by
   obtain ⟨b⟩ := h
-  rw [versionedHash, ← fixed_false_eq_ok_iff (what := what)]
-  cases fixed what 32 j false <;>
+  rw [versionedHash, ← fixedBytes_false_eq_ok_iff (what := what)]
+  cases fixedBytes what 32 j false <;>
     simp [Functor.map, Except.map, Cryptography.Kzg.VersionedHash.mk.injEq]
 
 /-- A list of versioned hashes decodes exactly from the array of the strings of its items. -/

@@ -108,7 +108,7 @@ namespace Interchange
 /-- A 64-bit integer that the file writes reads back as itself. -/
 theorem readUInt64_uint64Json (path : String) (value : UInt64) :
     readUInt64 path (uint64Json value) = .ok value := by
-  simp only [readUInt64, uint64Json, Serialization.Ssz.decimal, readString, bind, Except.bind]
+  simp only [readUInt64, uint64Json, Serialization.Ssz.decimalJson, readString, bind, Except.bind]
   rw [Serialization.Ssz.readNat_str]
   simp [Base.Uint64.ofNat?_toNat]
 
@@ -299,7 +299,7 @@ theorem distinct_toJson (interchange : Interchange) : Distinct interchange.toJso
 /-- An integer as the file writes it is its own rebuilt document. -/
 @[simp] theorem canonical_uint64Json (value : UInt64) :
     canonical (uint64Json value) = uint64Json value := by
-  simp [uint64Json, Serialization.Ssz.decimal]
+  simp [uint64Json, Serialization.Ssz.decimalJson]
 
 /-- Bytes as the file writes them are their own rebuilt document. -/
 @[simp] theorem canonical_bytesJson {size : Nat} (bytes : Vector UInt8 size) :

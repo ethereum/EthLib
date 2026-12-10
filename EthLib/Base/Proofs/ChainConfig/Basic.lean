@@ -172,11 +172,11 @@ theorem blobScheduleAt_append_of_reached {g : Option Fork} {a : Activation} {s :
   simp [blobScheduleAt, hr]
 
 /-- The forks are ordered exactly when no fork by block is later than a fork by timestamp. -/
-theorem activationsOrdered_eq_true_iff {activations : List (Fork × Activation)} :
-    activationsOrdered activations = true ↔
+theorem blockForksPrecedeTimeForks_eq_true_iff {activations : List (Fork × Activation)} :
+    blockForksPrecedeTimeForks activations = true ↔
       ∀ f t g n, (f, Activation.time t) ∈ activations → (g, Activation.block n) ∈ activations →
         ¬ f < g := by
-  simp only [activationsOrdered, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+  simp only [blockForksPrecedeTimeForks, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
     decide_eq_false_iff_not, Prod.forall]
   constructor
   · intro h f t g n hf hg
@@ -196,9 +196,9 @@ theorem activationsOrdered_eq_true_iff {activations : List (Fork × Activation)}
 /-- A chain whose forks are in the order of the timeline passes the order check of EIP-6122.
 
 A fork by timestamp activates no earlier than any fork before it, so no fork by block follows it. -/
-theorem activationsOrdered_of_ordered (ordered : config.Ordered) :
-    activationsOrdered config.activations = true := by
-  rw [activationsOrdered_eq_true_iff]
+theorem blockForksPrecedeTimeForks_of_ordered (ordered : config.Ordered) :
+    blockForksPrecedeTimeForks config.activations = true := by
+  rw [blockForksPrecedeTimeForks_eq_true_iff]
   obtain ⟨pairwise, -⟩ := ordered
   intro f t g n hf hg earlier
   generalize config.activations = activations at pairwise hf hg

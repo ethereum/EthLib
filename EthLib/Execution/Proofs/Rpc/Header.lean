@@ -46,7 +46,7 @@ theorem names_headerFields {fork : Fork} (hash : Hash32) (h : Header fork) :
 /-- The reader of hashes reads back a hash that its writer writes. -/
 private theorem hash32_hash32Json (what : String) (x : Hash32) :
     hash32 what (hash32Json x) = .ok x :=
-  fixed_dataJson what x false
+  fixedBytes_dataJson what x false
 
 /-- The fields of a header have distinct names. -/
 theorem names_distinct_headerFields {fork : Fork} (hash : Hash32) (h : Header fork) :
@@ -185,8 +185,8 @@ theorem headerOfJson_headerJson {fork : Fork} {h : Header fork} {j : Lean.Json}
     s4, s5, s6, s7, s8, Base.ok_bind, hash32_hash32Json, address_dataJson, uint_quantityJson,
     uint256_quantityJson, bytes_dataJson]
   have b1 : bytes256 "logsBloom" (dataJson h.bloom.toList) = .ok h.bloom :=
-    fixed_dataJson _ _ false
-  have b2 : bytes8 "nonce" (dataJson h.nonce.toList) = .ok h.nonce := fixed_dataJson _ _ false
+    fixedBytes_dataJson _ _ false
+  have b2 : bytes8 "nonce" (dataJson h.nonce.toList) = .ok h.nonce := fixedBytes_dataJson _ _ false
   simp only [b1, b2, Base.ok_bind, hh, ite_true]
   rfl
 

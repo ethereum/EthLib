@@ -70,13 +70,13 @@ structure KnownBlock where
   validity : Validity
 
 /-- A known block as a recent block of a chain: its fork, its header and its ommers. -/
-def KnownBlock.block (b : KnownBlock) : RecentBlock :=
+def KnownBlock.toRecentBlock (b : KnownBlock) : RecentBlock :=
   ⟨b.full.1, b.full.2.header, b.full.2.ommers⟩
 
 /-- A known block as the forkchoice update reads it: its parent, validity, number and time. -/
 def KnownBlock.toKnownPayload (b : KnownBlock) : KnownPayload :=
-  ⟨b.block.header.parentHash, b.validity.isValid, b.block.header.number,
-    b.block.header.timestamp.toNat, b.powTotalDifficulty⟩
+  ⟨b.toRecentBlock.header.parentHash, b.validity.isValid, b.toRecentBlock.header.number,
+    b.toRecentBlock.header.timestamp.toNat, b.powTotalDifficulty⟩
 
 /-- An execution node, as the Engine API sees it. -/
 structure Node where
@@ -111,7 +111,7 @@ namespace Node
 There is no node when the header has no hash, or commits to another body or other ommers.
 
 There is none either when a total is below the difficulty. -/
-def start (config : ChainConfig) (transition : TransitionConfiguration) (anchor : RecentBlock)
+def ofAnchor (config : ChainConfig) (transition : TransitionConfiguration) (anchor : RecentBlock)
     (post : Execution.State.State) (totalDifficulty : Nat) : Option Node := do
   let hash ← anchor.header.hash.toOption
   -- The node keeps the block with an empty body, so its header must commit to it and its ommers.
@@ -133,15 +133,15 @@ def start (config : ChainConfig) (transition : TransitionConfiguration) (anchor 
            forkchoice := ⟨hash, ZERO_HASH, ZERO_HASH⟩, finalized := none, builds := [] }
 
 /-- The tree of the known blocks, as the forkchoice update reads it. -/
-def tree (node : Node) : PayloadTree :=
+def payloadTree (node : Node) : PayloadTree :=
   node.blocks.map fun _ b => b.toKnownPayload
 
 /-- The builds, as the request for a payload reads them. -/
-def store (node : Node) : PayloadStore :=
+def payloadStore (node : Node) : PayloadStore :=
   fun id => node.builds.lookup id
 
 /-- The state after a known valid block. -/
-def validState (node : Node) (hash : Hash32) : Option Execution.State.State :=
+def validPostState (node : Node) (hash : Hash32) : Option Execution.State.State :=
   match node.blocks[hash]? with
   | some ⟨_, _, .valid post⟩ => some post
   | _ => none
@@ -154,7 +154,8 @@ def totalDifficulty (node : Node) (hash : Hash32) : Nat :=
 
 The block hashes that a block reads need only the last 255 blocks before it. -/
 def recentTo (node : Node) (hash : Hash32) : List RecentBlock :=
-  ((ancestors node.tree 255 hash).filterMap fun h => (node.blocks[h]?).map (·.block)).reverse
+  ((ancestors node.payloadTree 255 hash).filterMap fun h => (node.blocks[h]?).map
+      (·.toRecentBlock)).reverse
 
 /-- The chain that ends at a block, with a state after it. -/
 def chainAt (node : Node) (hash : Hash32) (post : Execution.State.State) : BlockChain :=
@@ -191,7 +192,8 @@ def executeOn (node : Node) (hash : Hash32) (block : (fork : Fork) × Block fork
     (.ok (status, reason), node.recordExecution hash block status next)
 
 /-- The answer to a payload that the node does not know as valid or invalid, by its parent. -/
-def onParent (node : Node) (hash : Hash32) (block : (fork : Fork) × Block fork Transaction)
+def newPayloadOnParent (node : Node) (hash : Hash32)
+    (block : (fork : Fork) × Block fork Transaction)
     (version : Nat) (params : Json) :
     Except EngineError (PayloadStatus × Option PayloadError) × Node :=
   -- `engine_newPayloadV1`, step 6: `ACCEPTED`, with no latest valid hash.
@@ -217,7 +219,7 @@ def onParent (node : Node) (hash : Hash32) (block : (fork : Fork) × Block fork 
   --
   -- That hash is zero when that block is of proof of work.
   | some ⟨_, _, .invalid⟩ =>
-    (.ok (⟨.invalid, latestValidHash node.tree parent⟩, none),
+    (.ok (⟨.invalid, latestValidHash node.payloadTree parent⟩, none),
       node.record hash ⟨block, none, .invalid⟩)
   -- Step 6 of the method: a payload whose parent is unknown lacks requisite data, so it is syncing.
   | none => (.ok (⟨.syncing, none⟩, none), node)
@@ -244,9 +246,10 @@ def newPayloadStep (node : Node) (version : Nat) (params : Json) :
       -- A known valid payload is valid, with its own hash as the latest valid hash.
       | some ⟨_, _, .valid _⟩ => (.ok (⟨.valid, some hash⟩, none), node)
       -- A known invalid payload is invalid, with the latest valid block of its chain.
-      | some ⟨_, _, .invalid⟩ => (.ok (⟨.invalid, latestValidHash node.tree hash⟩, none), node)
+      | some ⟨_, _, .invalid⟩ =>
+          (.ok (⟨.invalid, latestValidHash node.payloadTree hash⟩, none), node)
       -- Any other payload, even one that the node keeps as accepted, gets the answer of its parent.
-      | _ => node.onParent hash ⟨checked.fork, checked.block⟩ version params
+      | _ => node.newPayloadOnParent hash ⟨checked.fork, checked.block⟩ version params
 
 /-- The node after it validates the accepted blocks of the chain that ends at a block. -/
 def validateChain (node : Node) : Nat → Hash32 → Node
@@ -291,19 +294,20 @@ def applyForkchoice (node : Node) (state : ForkchoiceState) : Node :=
       else some state.finalizedBlockHash }
 
 /-- The forkchoice state that an update applies, if it applies its head. -/
-def appliedState (node : Node) (version : Nat) (params : Json) : Option ForkchoiceState :=
+def appliedForkchoiceState (node : Node) (version : Nat) (params : Json) : Option ForkchoiceState :=
   match forkchoiceUpdatedParams version params with
   | .ok (state, _) =>
-    match Engine.forkchoiceUpdated node.transition node.tree node.finalized state with
+    match Engine.forkchoiceUpdated node.transition node.payloadTree node.finalized state with
     | .ok (_, some _) => some state
     | _ => none
   | .error _ => none
 
 /-- An update on a node whose head is validated: the response, and the next node. -/
-def updateStep (node : Node) (version : Nat) (params : Json) :
+def forkchoiceUpdatedOnValidatedHead (node : Node) (version : Nat) (params : Json) :
     Except EngineError (PayloadStatus × Option PayloadId) × Node :=
   -- The response is that of the method on the tree of the known blocks and the finalized block.
-  let answer := forkchoiceUpdatedCall node.config node.transition version node.tree node.finalized
+  let answer := forkchoiceUpdatedCall node.config node.transition version
+      node.payloadTree node.finalized
     params
   -- `engine_forkchoiceUpdatedV1`, step 7: the node applies the state whenever it applies the head.
   --
@@ -312,7 +316,7 @@ def updateStep (node : Node) (version : Nat) (params : Json) :
   -- Step 6 lets a node refuse a too deep reorganization with `-38006`, and this node never does.
   --
   -- It keeps the state after every valid block, so it takes a reorganization of any depth.
-  let next := match node.appliedState version params with
+  let next := match node.appliedForkchoiceState version params with
     | some state => node.applyForkchoice state
     | none => node
   (forkchoiceUpdatedResponse <$> answer, next)
@@ -329,7 +333,7 @@ def forkchoiceUpdatedStep (node : Node) (version : Nat) (params : Json) :
   -- Step 4: the update then applies nothing.
   if node.headAccepted version params then (.ok (⟨.syncing, none⟩, none), node)
   -- Otherwise the update runs on the validated node.
-  else node.updateStep version params
+  else node.forkchoiceUpdatedOnValidatedHead version params
 
 /-- What the builder of a node chooses for the attributes of a build: its choices and transactions.
 
@@ -348,7 +352,7 @@ def storeBuild (node : Node) (builder : Builder) (version : Nat) (params : Json)
     --
     -- The head is the head of the request, which the update applied, with the state after it.
     | .ok (state, some j) =>
-      match payloadAttributesOfVersion version j, node.validState state.headBlockHash with
+      match payloadAttributesOfVersion version j, node.validPostState state.headBlockHash with
       | .ok decoded, some post =>
         -- Step 2 starts from no transaction, and step 3 leaves the update of the set to the node.
         --
@@ -383,7 +387,7 @@ The trusted setup checks the proofs of the blobs, from version 3. -/
 def getPayloadStep (node : Node) (setup : TrustedSetup) (version : Nat) (id : PayloadId) :
     Except GetPayloadError GetPayloadResponse × Node :=
   -- A request for a payload reads the builds, and leaves the node as it was.
-  (getPayload node.config setup node.store version id, node)
+  (getPayload node.config setup node.payloadStore version id, node)
 
 end Node
 

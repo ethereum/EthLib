@@ -100,22 +100,23 @@ theorem getElem?_cellsAt (p : PooledBlob) (indices : List (Fin CELLS_PER_EXT_BLO
   simp [cellsAt]
 
 /-- Version 4 answers the cells at the indices exactly when the pool holds a cell of the blob. -/
-theorem toV4_eq_some_iff (p : PooledBlob) (indices : List (Fin CELLS_PER_EXT_BLOB))
+theorem toCellsAndProofsV1_eq_some_iff (p : PooledBlob) (indices : List (Fin CELLS_PER_EXT_BLOB))
     (x : BlobCellsAndProofsV1) :
-    p.toV4 indices = some x ↔ p.holdsCell = true ∧ x.cells = p.cellsAt indices := by
+    p.toCellsAndProofsV1 indices = some x ↔ p.holdsAnyCell = true ∧ x.cells =
+        p.cellsAt indices := by
   rcases x with ⟨cells⟩
-  unfold toV4
-  by_cases hh : p.holdsCell = true
+  unfold toCellsAndProofsV1
+  by_cases hh : p.holdsAnyCell = true
   · simp only [hh, ↓reduceIte, Option.some.injEq, BlobCellsAndProofsV1.mk.injEq, true_and]
     exact eq_comm
   · simp only [Bool.not_eq_true] at hh
     simp [hh]
 
 /-- Version 4 is absent exactly when the pool holds none of the cells of the blob. -/
-theorem toV4_eq_none_iff (p : PooledBlob) (indices : List (Fin CELLS_PER_EXT_BLOB)) :
-    p.toV4 indices = none ↔ p.holdsCell = false := by
-  unfold toV4
-  cases p.holdsCell <;> simp
+theorem toCellsAndProofsV1_eq_none_iff (p : PooledBlob) (indices : List (Fin CELLS_PER_EXT_BLOB)) :
+    p.toCellsAndProofsV1 indices = none ↔ p.holdsAnyCell = false := by
+  unfold toCellsAndProofsV1
+  cases p.holdsAnyCell <;> simp
 
 end PooledBlob
 
@@ -275,7 +276,7 @@ theorem getBlobsV3_length {pool : BlobPool} {hashes : List VersionedHash}
 theorem getBlobsV4_eq (pool : BlobPool) (hashes : List VersionedHash) (bits : CellBitarray) :
     getBlobsV4 pool hashes bits = (checkRequestSize pool.maxRequest hashes.length).map fun _ =>
       if pool.serving then
-        some (hashes.map fun h => (pool.lookup h).bind (·.toV4 (selectedCells bits)))
+        some (hashes.map fun h => (pool.lookup h).bind (·.toCellsAndProofsV1 (selectedCells bits)))
       else none := by
   cases hc : checkRequestSize pool.maxRequest hashes.length <;>
     cases hs : pool.serving <;>
@@ -298,7 +299,7 @@ An entry is `null` when the pool holds nothing of that blob. -/
 theorem getBlobsV4_eq_some {pool : BlobPool} {hashes : List VersionedHash} {bits : CellBitarray}
     {l : List (Option BlobCellsAndProofsV1)}
     (h : getBlobsV4 pool hashes bits = .ok (some l)) :
-    l = hashes.map fun h => (pool.lookup h).bind (·.toV4 (selectedCells bits)) := by
+    l = hashes.map fun h => (pool.lookup h).bind (·.toCellsAndProofsV1 (selectedCells bits)) := by
   rw [getBlobsV4_eq] at h
   cases hc : checkRequestSize pool.maxRequest hashes.length <;> simp only [hc, Except.map] at h
   · cases h
@@ -348,10 +349,11 @@ theorem getBlobsParams_eq_ok_iff {version : Nat} {params : Lean.Json} {hashes : 
             (w := "versioned hash")]
         cases hh : Serialization.JsonRpc.array "hashes"
           (Execution.Rpc.versionedHash "versioned hash") h <;>
-          cases hb : Serialization.JsonRpc.fixed "indices_bitarray" CELL_BITARRAY_BYTES b false <;>
+          cases hb : Serialization.JsonRpc.fixedBytes "indices_bitarray"
+              CELL_BITARRAY_BYTES b false <;>
           cases bits <;>
           simp [hh, hb, bind, Except.bind, pure, Except.pure,
-            ← Serialization.JsonRpc.fixed_false_eq_ok_iff (what := "indices_bitarray")]
+            ← Serialization.JsonRpc.fixedBytes_false_eq_ok_iff (what := "indices_bitarray")]
       | _ :: _ :: _ :: _ => simp [bind, Except.bind, pure, Except.pure]
     · simp only [hv, decide_false, Nat.not_le.mp hv, false_and, or_false, true_and]
       match xs with
@@ -383,16 +385,16 @@ theorem getBlobsParams_json {version : Nat} (hashes : List VersionedHash)
 private theorem proofOfJson_dataJson (p : KZGProof) :
     proofOfJson (Serialization.JsonRpc.dataJson p.bytes.toList) = .ok p := by
   unfold proofOfJson
-  rw [Serialization.JsonRpc.fixed_dataJson]
+  rw [Serialization.JsonRpc.fixedBytes_dataJson]
   rfl
 
 /-- A proof decodes exactly from the JSON string of its bytes. -/
 private theorem proofOfJson_eq_ok_iff {j : Lean.Json} {p : KZGProof} :
     proofOfJson j = .ok p ↔ j = .str (hexString p.bytes.toList) := by
   obtain ⟨b⟩ := p
-  rw [← Serialization.JsonRpc.fixed_false_eq_ok_iff (what := "proof") (n := 48)]
+  rw [← Serialization.JsonRpc.fixedBytes_false_eq_ok_iff (what := "proof") (n := 48)]
   unfold proofOfJson
-  rcases h : Serialization.JsonRpc.fixed "proof" 48 j with e | v <;>
+  rcases h : Serialization.JsonRpc.fixedBytes "proof" 48 j with e | v <;>
     simp [Functor.map, Except.map]
 
 /-- A blob and its proof read back from their JSON. -/
@@ -410,7 +412,8 @@ theorem blobAndProofV1OfJson_json (x : BlobAndProofV1) :
   have r2 := Serialization.JsonRpc.field_of_perm (what := "blobAndProof") hp hd
     (List.mem_cons_of_mem _ (List.mem_cons_self ..))
   unfold blobAndProofV1OfJson blobAndProofV1Json
-  simp only [bind, Except.bind, hfs, hex, ite_true, r1, r2, Serialization.JsonRpc.fixed_dataJson,
+  simp only [bind, Except.bind, hfs, hex, ite_true, r1, r2,
+      Serialization.JsonRpc.fixedBytes_dataJson,
     proofOfJson_dataJson, pure, Except.pure]
 
 /-- A blob and the proofs of its cells read back from their JSON. -/
@@ -428,7 +431,8 @@ theorem blobAndProofV2OfJson_json (x : BlobAndProofV2) :
   have r2 := Serialization.JsonRpc.field_of_perm (what := "blobAndProof") hp hd
     (List.mem_cons_of_mem _ (List.mem_cons_self ..))
   unfold blobAndProofV2OfJson blobAndProofV2Json
-  simp only [bind, Except.bind, hfs, hex, ite_true, r1, r2, Serialization.JsonRpc.fixed_dataJson,
+  simp only [bind, Except.bind, hfs, hex, ite_true, r1, r2,
+      Serialization.JsonRpc.fixedBytes_dataJson,
     Serialization.JsonRpc.array_listJson_of _ proofOfJson_dataJson, Vector.toArray_toList,
     exactArray_toArray, pure, Except.pure]
 
@@ -451,7 +455,7 @@ theorem blobAndProofV1OfJson_eq_ok_iff {j : Lean.Json} {x : BlobAndProofV1} :
   by_cases hex : Serialization.JsonRpc.hasExactly fs ["blob", "proof"] = true
   · rw [and_iff_right hex]
     simp only [hex, ↓reduceIte, bind_ok_iff, Serialization.JsonRpc.field_eq_ok_iff,
-      Serialization.JsonRpc.fixed_false_eq_ok_iff, proofOfJson_eq_ok_iff, pure, Except.pure,
+      Serialization.JsonRpc.fixedBytes_false_eq_ok_iff, proofOfJson_eq_ok_iff, pure, Except.pure,
       Except.ok.injEq]
     obtain ⟨blob, proof⟩ := x
     constructor
@@ -485,7 +489,7 @@ theorem blobAndProofV2OfJson_eq_ok_iff {j : Lean.Json} {x : BlobAndProofV2} :
   by_cases hex : Serialization.JsonRpc.hasExactly fs ["blob", "proofs"] = true
   · rw [and_iff_right hex]
     simp only [hex, ↓reduceIte, bind_ok_iff, Serialization.JsonRpc.field_eq_ok_iff,
-      Serialization.JsonRpc.fixed_false_eq_ok_iff,
+      Serialization.JsonRpc.fixedBytes_false_eq_ok_iff,
       Serialization.JsonRpc.array_eq_ok_iff_of fun _ _ => proofOfJson_eq_ok_iff]
     obtain ⟨blob, proofs⟩ := x
     constructor
@@ -505,14 +509,14 @@ theorem blobAndProofV2OfJson_eq_ok_iff {j : Lean.Json} {x : BlobAndProofV2} :
   · simp [hex, bind, Except.bind, Serialization.JsonRpc.reject]
 
 /-- A list of optional byte strings of a size reads back from its encoding as data. -/
-private theorem array_nullable_fixed_listJson {n : Nat} (what w : String)
+private theorem array_nullable_fixedBytes_listJson {n : Nat} (what w : String)
     (l : List (Option (Vector UInt8 n))) :
     Serialization.JsonRpc.array what (Serialization.JsonRpc.nullable
-      (Serialization.JsonRpc.fixed w n))
+      (Serialization.JsonRpc.fixedBytes w n))
       (Serialization.JsonRpc.listJson (Serialization.JsonRpc.optionJson
         (Serialization.JsonRpc.dataJson ·.toList)) l) = .ok l :=
   Serialization.JsonRpc.array_listJson_of what (Serialization.JsonRpc.nullable_optionJson
-    (fun v => Serialization.JsonRpc.fixed_dataJson w v false)
+    (fun v => Serialization.JsonRpc.fixedBytes_dataJson w v false)
     (fun _ => Base.Toolchain.Json.isNull_str _)) l
 
 /-- A list of optional proofs reads back from its encoding as data. -/
@@ -571,7 +575,7 @@ theorem blobCellsOfJson_json (x : BlobCellsAndProofsV1) :
   unfold blobCellsOfJson blobCellsJson
   rw [c1, c2]
   simp only [bind, Except.bind, hfs, hex, ite_true, r1, r2,
-    array_nullable_fixed_listJson, array_nullable_proofOfJson_listJson,
+    array_nullable_fixedBytes_listJson, array_nullable_proofOfJson_listJson,
     List.length_map, pure, Except.pure, mapM_cellAndProof]
 
 /-- A value that reads as optional is `null` exactly when it reads as absent. -/
@@ -614,7 +618,8 @@ theorem blobCellsOfJson_nulls {j : Lean.Json} {x : BlobCellsAndProofsV1}
   rcases hc : Serialization.JsonRpc.field "blobCells" fs "blob_cells" with e | cj
   · simp [hf, hex, hc, bind, Except.bind] at h
   rcases hc2 : Serialization.JsonRpc.array "blob_cells"
-    (Serialization.JsonRpc.nullable (Serialization.JsonRpc.fixed "cell" BYTES_PER_CELL)) cj with
+    (Serialization.JsonRpc.nullable
+        (Serialization.JsonRpc.fixedBytes "cell" BYTES_PER_CELL)) cj with
     e | cl
   · simp [hf, hex, hc, hc2, bind, Except.bind] at h
   rcases hp : Serialization.JsonRpc.field "blobCells" fs "proofs" with e | pj

@@ -1373,16 +1373,16 @@ They must discard handshake state after an error.
 
 ### Engine API authentication
 
-`Jwt.check_build_of_size` (`Engine/Proofs/Jwt.lean`) proves that a token built with a 32-byte secret passes with that secret at clocks within 60 seconds of its issued-at time.
-`Jwt.within_eq_true_iff_of_nonneg` and `Jwt.within_eq_true_iff_of_neg` give the clock comparison of the issued-at time in full, one for each sign of the exponent of the date.
+`Jwt.acceptsToken_build_of_size` (`Engine/Proofs/Jwt.lean`) proves that a token built with a 32-byte secret passes with that secret at clocks within 60 seconds of its issued-at time.
+`Jwt.issuedAtWithinWindow_eq_true_iff_of_nonneg` and `Jwt.issuedAtWithinWindow_eq_true_iff_of_neg` give the clock comparison of the issued-at time in full, one for each sign of the exponent of the date.
 For a negative exponent the statement scales the bounds instead of dividing the date, so it is the exact comparison.
 They prove correct the two shortcuts that avoid expanding a huge exponent, where a test can run the shortcut but cannot compute the value it replaces.
 The builder validates the JSON it generates, and `Jwt.build_eq_ok` proves that this validation never fails.
 `Jwt.authenticate_eq_error_of_tag_ne` proves that a token whose tag differs from the HS256 tag of its parts is refused before any JSON is read.
-`Jwt.compact_signature_of_check` proves that an accepted token is the compact form of its parts with their HS256 tag under the secret.
+`Jwt.compact_signature_of_acceptsToken` proves that an accepted token is the compact form of its parts with their HS256 tag under the secret.
 So the clock check accepts no other tag part for those parts.
 Keeping a party without the secret away from the reader also assumes HMAC unforgeability, and a captured token can be replayed within its 60 seconds.
-`Jwt.check_eq_false_of_algorithm_ne` proves rejection when the decoded algorithm differs from HS256.
+`Jwt.acceptsToken_eq_false_of_algorithm_ne` proves rejection when the decoded algorithm differs from HS256.
 The JSON reader of the tokens is the one in Base, and the Unicode escape of [RFC 8259 §7](https://www.rfc-editor.org/rfc/rfc8259#section-7) has its own theorems (`Base/Proofs/Json/Escape.lean`).
 `Base.Json.hex4_eq_some_iff` proves that four hex digits, in either letter case, name the number they write in base 16.
 `Base.Json.hex4_eq_none_of_length_lt` proves that fewer than four characters are no escape.
@@ -7410,12 +7410,12 @@ A payload and its block determine each other.
 `toBlock_shape` gives that shape: no ommers, a difficulty and a nonce of zero, and the RANDAO mix in place of the mix digest.
 
 The checks of `engine_newPayload` answer by the version of the method and the fork of the payload.
-`exists_acceptsFork_iff` (`Proofs/NewPayload.lean`) shows that some version takes a fork exactly when the fork is from Paris on.
-`acceptsFork_eq_true_iff` gives the forks of each version.
+`exists_acceptsNewPayloadFork_iff` (`Proofs/NewPayload.lean`) shows that some version takes a fork exactly when the fork is from Paris on.
+`acceptsNewPayloadFork_eq_true_iff` gives the forks of each version.
 From version 3, a version takes the forks from the one that adds its last parameter, and none from the one that adds the next.
 Those parameters are the blob hashes and the beacon root of Dencun, and the requests of Pectra.
 Then come the payload of Glamsterdam with its access list and slot, and the inclusion list of Hegotá.
-So version 6 takes Hegotá alone (`acceptsFork_six_iff`), and version 5 takes Glamsterdam alone (`acceptsFork_five_iff`), as the Bogota update of version 5 asks.
+So version 6 takes Hegotá alone (`acceptsNewPayloadFork_six_iff`), and version 5 takes Glamsterdam alone (`acceptsNewPayloadFork_five_iff`), as the Bogota update of version 5 asks.
 Version 2 takes Paris and Shapella, and version 1 Paris alone.
 `acceptsGetPayloadFork_eq_true_iff` (`Proofs/GetPayload.lean`) states the same rule for the payloads that `engine_getPayload` returns.
 Its fields are the bundle of Dencun, the requests of Pectra, the cell proofs of Fusaka, and the access list and the slot of Glamsterdam.
@@ -7467,7 +7467,7 @@ Its data is the value under `data`, `null` included, and none when the member is
 A withdrawal, and a list of withdrawals, decode back from their encodings (`withdrawal_withdrawalJson`, `array_withdrawal_listJson`, `Execution/Proofs/Rpc/Json.lean`).
 An input that a shared reader rejects is an invalid parameter of the Engine API, for the same reason (`liftM_error`, `liftM_eq_ok_iff`, `Engine/Proofs/Json.lean`).
 A payload of version 4 decodes exactly when it holds the fields of version 4 and each part decodes (`payloadV4_eq_ok_iff`).
-A field that appears at a fork decodes exactly when it is present from that fork on and absent before (`exists_since_iff`, `Proofs/ExecutionEngine.lean`).
+A field that appears at a fork decodes exactly when it is present from that fork on and absent before (`exists_sinceOfOption_iff`, `Proofs/ExecutionEngine.lean`).
 So a decoded payload takes a fork exactly when its version is that of the fork (`exists_atFork_iff_of_anyPayload`).
 Version 1 takes the forks before Shapella, version 2 takes Shapella and version 3 takes the forks from Dencun.
 
@@ -7589,9 +7589,9 @@ The theorems about `engine_forkchoiceUpdated` are in `Proofs/ForkchoiceUpdated.l
 `forkchoiceUpdated_valid` shows that a valid answer selects a valid head that the execution layer holds, with its safe and finalized blocks on its chain.
 The chain of that head also passes the terminal block check, and its safe and finalized hashes are not zero after the transition.
 The exception is step 2 of the method, which `forkchoiceUpdated_of_belowFinalized` covers.
-`onChain_of_forkchoiceUpdated` shows that an applied head is the head that the state names, and `mem_chainOf_of_onChain` that a nonzero safe or finalized hash then names a block of its chain.
+`zeroOrOnChainOf_of_forkchoiceUpdated` shows that an applied head is the head that the state names, and `mem_chainOf_of_zeroOrOnChainOf` that a nonzero safe or finalized hash then names a block of its chain.
 A valid head below the finalized block that the execution layer knows, whose chain passes the terminal block check, is `VALID` there, and the head does not change.
-`forkchoiceUpdated_of_invalid` gives the answer for an invalid head, and `latestValid_eq_some_iff` with `getElem?_succ_chainOf` shows that its latest valid block is the valid ancestor nearest the head.
+`forkchoiceUpdated_of_invalid` gives the answer for an invalid head, and `latestValidOnChain_eq_some_iff` with `getElem?_succ_chainOf` shows that its latest valid block is the valid ancestor nearest the head.
 That block gives the latest valid hash, which is zero when the block is of proof of work, as step 3 of payload validation requires (`latestValidHash_eq_some_iff`, `latestValidHash_spec`).
 
 The tree that the execution layer knows may hold blocks of proof of work, each with its total difficulty and that of its parent.
@@ -7684,22 +7684,22 @@ Such a parent is valid elsewhere, or accepted itself.
 A payload sent again while accepted gets the answer of its parent again, so it runs once its parent is the head (`newPayloadStep_of_fresh`).
 A payload whose parent is unknown is `SYNCING` (`newPayloadStep_syncing_of_unknown_parent`), and a payload that fails the checks before execution gets their answer and changes nothing (`newPayloadStep_of_checkNewPayload_invalid`).
 Those checks also read the other parameters of the request, so the node does not record such a payload.
-`validState_of_newPayloadStep` shows that a `VALID` payload is then known as valid under its own hash.
+`validPostState_of_newPayloadStep` shows that a `VALID` payload is then known as valid under its own hash.
 `forkchoiceUpdatedStep_ne_syncing_of_newPayloadStep` shows that the next update, with that payload as the head, is not `SYNCING`.
 An update first runs the accepted blocks of the chain of its head, oldest first, each with its own request on the chain of its parent, as step 4 of `engine_forkchoiceUpdatedV1` asks.
 A block whose parent is then invalid is recorded as invalid too, by step 1 of payload validation.
-That validation keeps every valid block valid and the forkchoice state as it was (`validateHead_validState`, `validateHead_forkchoice`).
+That validation keeps every valid block valid and the forkchoice state as it was (`validateHead_validPostState`, `validateHead_forkchoice`).
 A head that stays accepted, because its run or that of an ancestor aborted, is `SYNCING` (`forkchoiceUpdatedStep_of_headAccepted`).
 An aborted run is `SYNCING` in `engine_newPayload` too.
 Otherwise `forkchoiceUpdatedStep_answer` gives the response of the update on the tree of the validated node, and `getPayloadStep_eq` the answer of a request for a payload on its builds.
-After that validation, an update applies its forkchoice state when it applies its head, even when its payload attributes then fail, as step 8 of the method asks (`forkchoiceUpdatedStep_of_applied`, `updateStep_of_applied`).
-Otherwise the validated node does not change (`updateStep_of_not_applied`).
+After that validation, an update applies its forkchoice state when it applies its head, even when its payload attributes then fail, as step 8 of the method asks (`forkchoiceUpdatedStep_of_applied`, `forkchoiceUpdatedOnValidatedHead_of_applied`).
+Otherwise the validated node does not change (`forkchoiceUpdatedOnValidatedHead_of_not_applied`).
 `forkchoiceUpdatedStep_head_valid` shows that an update keeps the forkchoice state, or makes a block that the node knows as valid its head.
 The function of `engine_getPayload` takes a snapshot of builds; the node fills its builds with the update that builds (`forkchoiceUpdatedBuildStep`).
 The source leaves the transactions and the choices of a build to the node, so a builder of the node gives them.
 An update that answers a payload ID, with no build under it, builds with the attributes of its request on the chain of the head that it applied, and stores the result under that ID.
-`store_of_forkchoiceUpdatedBuildStep` shows that the stored build is that build, so the theorems on a build on a chain, such as `buildPayload_fields` and `newPayloadOnChain_of_buildPayload`, hold for the payload of that ID.
-A stored build stays, so a second update with the same payload ID keeps it, as step 6 of payload building asks (`forkchoiceUpdatedBuildStep_store_of_some`).
+`payloadStore_of_forkchoiceUpdatedBuildStep` shows that the stored build is that build, so the theorems on a build on a chain, such as `buildPayload_fields` and `newPayloadOnChain_of_buildPayload`, hold for the payload of that ID.
+A stored build stays, so a second update with the same payload ID keeps it, as step 6 of payload building asks (`forkchoiceUpdatedBuildStep_payloadStore_of_some`).
 A build that fails stores nothing, so a request for its ID answers `-38001`, although the update answered the ID; the model decides so, and step 2 of payload building recommends an empty build first, which the builder can choose.
 From Glamsterdam, a build also gives its block access list: the RLP form of the list that the run of its body records.
 `blockAccessList_of_buildPayload` (`Proofs/BuildPayload.lean`) shows that the header of the built block commits to that list.
@@ -7708,7 +7708,7 @@ The stored build has no blobs, so a request from version 3 fails for a build wit
 `newPayloadStep_of_getPayloadStep` (`Proofs/Node/Proposal.lean`) composes the update, the request for its payload ID and `engine_newPayload` into one `VALID` answer, with the payload's own hash.
 The payload sits on the head of the update, and carries the timestamp, the RANDAO mix, the withdrawals, the parent beacon block root and the slot of its attributes.
 The theorem asks that the node be consistent, with each known block under its own hash and sound totals of proof of work.
-`Reachable.consistent` shows that every node the steps reach from a consistent node is consistent, and `consistent_of_start` that a starting node is.
+`Reachable.consistent` shows that every node the steps reach from a consistent node is consistent, and `consistent_of_ofAnchor` that a starting node is.
 It also assumes that the node not know the block of the build as invalid.
 The parameters of `engine_newPayload` are the payload of the response, with the versioned hashes of its bundle, the parent beacon block root and the requests.
 From Glamsterdam, the access list and the slot of the build come with the payload.
@@ -7723,7 +7723,7 @@ It takes a chain that passes the terminal block check; otherwise the update answ
 On a node reached from a starting block, the latest valid block of the chain of a known invalid block that fails that check is of proof of work, so its latest valid hash is that zero hash too.
 An invalid head of such a node descends through invalid blocks to its latest valid block, and the update answers the latest valid hash of the head (`forkchoiceUpdatedStep_of_invalid_head_of_grounded`, `Proofs/Node/LatestValid.lean`).
 On a node reached from a starting block, `forkchoiceUpdatedStep_of_newPayloadStep_invalid` shows that every later update to a payload that passed the checks before execution and was answered `INVALID` answers `INVALID` with the same latest valid hash and leaves the node as it was.
-It rests on an invariant that every node reached from a starting block keeps (`Grounded`, `Proofs/Node/Grounded.lean`, `grounded_of_start`, `Reachable.grounded`).
+It rests on an invariant that every node reached from a starting block keeps (`Grounded`, `Proofs/Node/Grounded.lean`, `grounded_of_ofAnchor`, `Reachable.grounded`).
 An invalid block descends through invalid blocks, without repeat, to a valid block.
 A valid block from Paris on sits on a valid parent, which is terminal if it is of proof of work, unless the node knows no block of proof of work.
 The latest valid hash of a known invalid block therefore never changes (`Reachable.latestValidHash`).
@@ -7739,16 +7739,16 @@ The RPC export runs a body with the same function (`BlockRecord.ofRun`).
 `mem_view_iff` (`Proofs/Node/View.lean`) shows that the view holds exactly the valid blocks of the node.
 `lookup_of_mem_view` shows that each is the kept block, with the kept state after it.
 `canonical_hashes_of_view` shows that its canonical chain is the chain of the head, so the theorems on the tags of the last forkchoice update apply to it.
-There is no view when a body fails to run again; `view_of_start` shows that a node that starts from a block has a view, for a block whose header hash is not its own parent hash.
+There is no view when a body fails to run again; `view_of_ofAnchor` shows that a node that starts from a block has a view, for a block whose header hash is not its own parent hash.
 A body that ran once runs again on a node reached from a starting block (`validRecord_isSome`, `Proofs/Node/Replay.lean`).
 The chain that ends at a valid block stays the same in every later node (`Reachable.chainAt_eq`, `Proofs/Node/Ancestry.lean`), so the record of a valid block, with its receipts and logs, is the same in every later node (`Reachable.validRecord_eq`).
 Such a node has a view under any network ID and trusted setup (`view_isSome`).
 These theorems assume that the last node they read knows no block under the parent hash of its starting block.
 The node records a block only when it knows its parent, so a block under that hash would close a cycle of block hashes, which EthLib cannot rule out without an assumption on Keccak.
-The assumption also excludes a starting block whose header hash is its own parent hash, as `view_of_start` does.
+The assumption also excludes a starting block whose header hash is its own parent hash, as `view_of_ofAnchor` does.
 Step 4 of payload validation asks that validation be idempotent: a payload answered `VALID` never becomes `INVALID`, nor the reverse.
 Each step keeps every block that the node knows as valid or invalid, and the configuration (`newPayloadStep_lookup`, `forkchoiceUpdatedStep_lookup`, `newPayloadStep_config`).
-So every node that the steps reach from a node keeps them too (`Reachable.lookup`, `Reachable.validState`, `Reachable.invalid`, `Reachable.config`).
+So every node that the steps reach from a node keeps them too (`Reachable.lookup`, `Reachable.validPostState`, `Reachable.invalid`, `Reachable.config`).
 A request whose checks before execution pass, once answered `VALID`, is `VALID` again with its own hash in every node reached after (`newPayloadStep_valid_again`).
 Once answered `INVALID`, it is `INVALID` again, with the latest valid hash of its chain (`newPayloadStep_invalid_again`, `newPayloadStep_invalid_known`).
 The checks before execution read the whole request, such as the expected blob hashes, so the same block sent with other parameters can still fail them, and that answer is not recorded.
