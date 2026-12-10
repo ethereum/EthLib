@@ -240,7 +240,7 @@ theorem processEpoch_total_of_lt_altair {config : Config} {checks : SignatureChe
       justified.currentEpochAttestations = state.currentEpochAttestations := by
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok justifiedOk
     · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       rw [← rest]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨slot1, validators1, balances1, mixes1, slashings1, roots1, previous1, current1⟩ := kept1

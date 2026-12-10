@@ -2614,6 +2614,22 @@ Not yet released.
   That second proof must show that the new read gives the same value on another state.
   No existing statement changes.
 
+- In Lean, `weighJustificationAndFinalization_frame` (`Consensus/Proofs/Transition/EpochJustification.lean`) states that weighing the votes changes nothing but the bits of justification and the three checkpoints ([#5869](https://github.com/ethereum/EthLib/issues/5869)).
+  It is the last fact of `weighJustificationAndFinalization_checkpoints`, in the same form.
+  27 proofs in 22 files outside `Consensus/Proofs/Transition/EpochJustification.lean` took `weighJustificationAndFinalization_checkpoints` apart by position to read that fact.
+  1 more proof, `SameSyncCommittees.processJustificationAndFinalization` (`Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`), unfolded the weighing and read its body.
+  These 28 proofs now cite `weighJustificationAndFinalization_frame`.
+  3 of them, `processJustificationAndFinalization_finalizedSettled`, `processJustificationAndFinalization_slackBits` and `processJustificationAndFinalization_invariant`, read another fact too, and also cite `weighJustificationAndFinalization_checkpoints`.
+  13 other proofs read only the first three facts, and are unchanged.
+  Outside `Consensus/Proofs/Transition/EpochJustification.lean`, the proofs cited `weighJustificationAndFinalization_checkpoints` at 41 call sites, and now cite `weighJustificationAndFinalization_frame` at 28 and `weighJustificationAndFinalization_checkpoints` at 17.
+  In an experiment on commit `c8e3e7c8`, a fork adds a Heze step at the end of the weighing, as its own function that writes the next builder index of the withdrawals.
+  `weighJustificationAndFinalization_checkpoints` gains the fact of that field before its last fact, and its last fact and `weighJustificationAndFinalization_frame` name one more field.
+  The step then breaks 5 proofs outside `Consensus/Proofs/Transition/EpochJustification.lean`, against 33 before.
+  4 of those 5 unfold the weighing, and the fifth reads that index after an epoch transition.
+  In another experiment, a Heze check that the new finalized epoch is at most the current epoch, as its own function that writes nothing, gives `weighJustificationAndFinalization_checkpoints` that bound before its last fact.
+  It breaks the same 4 proofs outside `Consensus/Proofs/Transition/EpochJustification.lean`, against 32 before.
+  No existing statement changes.
+
 ### Changes that break callers
 
 - In Lean, the lawful map interface `DMap` (`Base/DMap.lean`) is removed, with its lemmas (`Base/Proofs/DMap.lean`).

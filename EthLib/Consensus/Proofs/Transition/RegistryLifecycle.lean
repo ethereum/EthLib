@@ -208,7 +208,7 @@ theorem EpochStage.Edge.records {stage : EpochStage} {s t : BeaconState preset f
   case justification =>
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok edge
     · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       rw [← rest]
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   case inactivity =>

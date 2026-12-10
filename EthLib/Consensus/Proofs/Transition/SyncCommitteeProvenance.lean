@@ -505,9 +505,8 @@ private theorem processJustificationAndFinalization
     SameSyncCommittees state after := by
   rcases processJustificationAndFinalization_ok ok with rfl | ⟨_, _, _, weighed⟩
   · exact .refl _
-  · simp only [weighJustificationAndFinalization, bind_ok_iff, liftAccessor_ok,
-      pure, Except.pure, Except.ok.injEq] at weighed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := weighed
+  · -- The weighing writes only the three checkpoints and the bits of justification.
+    rw [← weighJustificationAndFinalization_frame weighed]
     exact ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem queuePreActivation {electra : .pectra ≤ fork} {index : ValidatorIndex}

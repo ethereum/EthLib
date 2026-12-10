@@ -165,7 +165,8 @@ theorem processJustificationAndFinalization_slackBits
   -- Within the step, after the shift, bit `i` stands for the epoch `i` before the current one.
   obtain ⟨threshold, previousWeight, currentWeight, thresholdOk, previousOk, currentOk, newCurrent,
     newPrevious, newOlder, -, finalizedCases⟩ := weighJustificationAndFinalization_bits weighed
-  obtain ⟨previousJustified, -, -, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  obtain ⟨previousJustified, -, -, -⟩ := weighJustificationAndFinalization_checkpoints weighed
+  have rest := weighJustificationAndFinalization_frame weighed
   -- The step keeps the slot and the buffer of roots.
   have rootsEq : ∀ epoch, getBlockRoot after epoch = getBlockRoot state epoch := by
     obtain ⟨-, roots, -⟩ := processJustificationAndFinalization_keeps computed
@@ -404,7 +405,7 @@ theorem advanceSlot_slackBits
     have justifiedSlot : justified.slot = run.cached.slot := by
       rcases processJustificationAndFinalization_ok justifiedOk with same | ⟨_, _, _, weighed⟩
       · rw [same]
-      · obtain ⟨-, -, -, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+      · have rest := weighJustificationAndFinalization_frame weighed
         rw [← rest]
     obtain ⟨-, justifiedRoots, -⟩ := processJustificationAndFinalization_keeps justifiedOk
     have justifiedReads :

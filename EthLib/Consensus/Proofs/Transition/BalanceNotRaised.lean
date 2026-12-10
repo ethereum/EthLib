@@ -806,7 +806,7 @@ private theorem processEpochAltair_walk {altair : .altair ≤ fork}
       justified.pendingConsolidations = state.pendingConsolidations := by
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok justifiedEq
     · exact ⟨rfl, rfl, rfl, rfl⟩
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       exact ⟨by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest]⟩
   -- The scores and the rewards keep the registry and both queues.
   have scoredFrame := processInactivityUpdates_frame scoredEq

@@ -2078,7 +2078,7 @@ private theorem justification_same {f : Fork} {s t : BeaconState preset f}
       t.inactivityScores = s.inactivityScores := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok ok
   · exact ⟨rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     exact ⟨by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest]⟩
 
 /-- Inside one epoch, a run keeps each inactivity score of its first state. -/

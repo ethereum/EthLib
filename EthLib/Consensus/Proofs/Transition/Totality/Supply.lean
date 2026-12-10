@@ -409,7 +409,7 @@ theorem measure_le_of_head {config : Config} {checks : SignatureChecks}
       justified.pendingDeposits = state.pendingDeposits := by
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok justifiedEq
     · exact ⟨rfl, rfl⟩
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       exact ⟨by rw [← rest], by rw [← rest]⟩
   have scoredFrame := processInactivityUpdates_frame scoredEq
   have field {α : Type} (read : BeaconState preset fork → α)

@@ -133,7 +133,7 @@ theorem processEpoch_earliestConsolidationEpoch {config : Config} {checks : Sign
   case justification =>
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok edge
     · rfl
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       rw [← rest]
   case payments =>
     split at edge

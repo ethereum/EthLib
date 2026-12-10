@@ -1141,7 +1141,7 @@ private theorem EpochStage.Edge.consolidationEarliest {stage : EpochStage}
   case justification =>
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok edge
     · rfl
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       rw [← rest]
   case payments =>
     simp only [EpochStage.Edge] at edge

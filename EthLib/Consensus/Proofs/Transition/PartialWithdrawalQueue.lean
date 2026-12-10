@@ -466,7 +466,7 @@ theorem justification_departureQueues {fork : Fork} {s t : BeaconState preset fo
     departureQueues electra t = departureQueues electra s := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok ok
   · rfl
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     rw [← rest]
     rfl
 

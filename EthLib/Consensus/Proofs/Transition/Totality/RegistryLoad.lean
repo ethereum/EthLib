@@ -145,7 +145,7 @@ theorem loadKept_justification
     (computed : processJustificationAndFinalization state = .ok after) : LoadKept state after := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · exact ⟨rfl, rfl⟩
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     exact ⟨by rw [← rest], by rw [← rest]⟩
 
 /-- The builder payments keep the registry size and the queue. -/

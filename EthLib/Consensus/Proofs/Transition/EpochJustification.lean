@@ -169,6 +169,19 @@ theorem weighJustificationAndFinalization_checkpoints {total previous current : 
       · exact .inr (.inl rfl)
       · exact .inl rfl
 
+/-- Weighing the votes changes nothing but the bits of justification and the three checkpoints.
+
+They are the previous justified, the current justified and the finalized checkpoint. -/
+theorem weighJustificationAndFinalization_frame {total previous current : Gwei}
+    (computed : weighJustificationAndFinalization state total previous current = .ok after) :
+    { after with
+      previousJustifiedCheckpoint := state.previousJustifiedCheckpoint,
+      currentJustifiedCheckpoint := state.currentJustifiedCheckpoint,
+      justificationBits := state.justificationBits,
+      finalizedCheckpoint := state.finalizedCheckpoint } = state :=
+  -- The frame is the last fact of the contract of the weighing.
+  (weighJustificationAndFinalization_checkpoints computed).2.2.2
+
 /-- A rule of finalization applies only when its epochs are justified and its gap matches. -/
 theorem finalizes_eq_true {justified : Bool} {source gap currentEpoch : Epoch}
     (computed : finalizes justified source gap currentEpoch = .ok true) :
@@ -472,7 +485,7 @@ theorem processJustificationAndFinalization_eq
       finalizedCheckpoint := after.finalizedCheckpoint } := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · rfl
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     rw [← rest]
 
 /-- Justification and finalization keep the slot. -/
@@ -481,7 +494,7 @@ theorem processJustificationAndFinalization_slot
     after.slot = state.slot := by
   rcases processJustificationAndFinalization_ok computed with rfl | ⟨_, _, _, weighed⟩
   · rfl
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     rw [← rest]
 
 /-- Justification and finalization keep the current justified checkpoint, or justify a recent one.
@@ -544,7 +557,7 @@ theorem sameSizes_processJustificationAndFinalization
   obtain same | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok computed
   · subst same
     exact SameSizes.refl _
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     rw [← rest]
     exact SameSizes.refl _
 

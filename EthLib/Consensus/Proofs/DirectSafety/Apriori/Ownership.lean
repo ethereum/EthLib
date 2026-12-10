@@ -760,7 +760,7 @@ private theorem reserveCut_justification {fork : Fork} {s t : BeaconState preset
     ReserveCut x high ⟨fork, t⟩ epoch suffix owned := by
   obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok ok
   · exact reserve
-  · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+  · have rest := weighJustificationAndFinalization_frame weighed
     rw [← rest] at reserve
     simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt,
       getCurrentEpoch, pendingQueue] using reserve
@@ -839,7 +839,7 @@ theorem reservedFrame_justification {fork : Fork} {s t : BeaconState preset fork
   have sameQueue : pendingQueue ⟨fork, t⟩ = pendingQueue ⟨fork, s⟩ := by
     obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok ok
     · rfl
-    · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
+    · have rest := weighJustificationAndFinalization_frame weighed
       rw [← rest]
       rfl
   have identity : OwnedFrame owned owned :=
