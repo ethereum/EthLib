@@ -63,6 +63,8 @@ theorem effectiveBalance_le_of_leakRun (altair : .altair ≤ fork)
     --
     -- A switch to compounding then raises the cap of the validator above its balance.
     --
+    -- Only the order of the activation balance and the compounding cap is read.
+    --
     -- Both hold for the mainnet and minimal presets.
     --
     -- The order fails only for a preset whose activation balance exceeds the compounding cap.

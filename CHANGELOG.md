@@ -2607,6 +2607,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the run of an inactivity leak no longer assumes that the largest effective balance of an absent validator stays fixed.
+  `effectiveBalance_le_of_leakRun` and `twoThirds_of_leakRun` (`Consensus/Proofs/Transition/InactivityLeakRun.lean`) and `twoThirds_of_leakRun_start` (`InactivityLeakVoterRun.lean`) drop `largest`, `capped` and `largestAligned`.
+  They take `caps : CapOrder preset` and `aligned : MaxEffectiveBalancesAligned preset`, which `CapOrder.mainnet`, `CapOrder.minimal`, `maxEffectiveBalancesAligned_mainnet` and `maxEffectiveBalancesAligned_minimal` discharge.
+  Their `startAbove` compares the effective balance with the cap of the validator at the start of the run.
+  A switch to compounding may raise that cap during the run.
+  It also lowers the balance to at most the activation balance, so the update of the effective balance reads the same value.
+  `updatedEffectiveBalance_of_le` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) gives the same update for two caps at least the balance.
+  `withdrawalMaxEffectiveBalance_of_compounding` (new, `Consensus/Proofs/Accessors.lean`) reads the cap from whether the credentials compound.
+  `down_processBlock_parts` (new, `Consensus/Proofs/Transition/BalanceNotRaisedBlock.lean`) also bounds the balance after the payload of the parent and after the operations.
+  `switch_processBlock` and `quietSteps_switch` (new, `Consensus/Proofs/Transition/InactivityLeakBetween.lean`) state that, from Electra, a block or a series of quiet steps keeps whether a validator compounds, or leaves its balance at most the activation balance.
+
 - In Lean and Python, from Gloas a progressive list of a block, a payload, an attestation, a column or an inclusion list keeps a limit, and decoding refuses a list past it (#5829).
   `ForkList`, `ForkBitlist` and `RootedForkList` (`Serialization/Ssz/Typed/`) take the limit of the progressive side as a new parameter `progressive : Option Nat`, and their `bound` reads `forkLimit`.
   `ForkList.size_le`, `ForkList.size_le_limit` and `withinBound_forkLimit_none` (new) give and build the bounds; a list of the state takes `none`.

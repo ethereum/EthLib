@@ -4486,6 +4486,7 @@ That request also lowers the balance to at most the activation balance, and noth
 So the update of the effective balance reads the same value as with the cap at the start.
 This needs the activation balance at most the compounding cap (`CapOrder`), and caps aligned to the increment.
 Both hold for the mainnet and minimal presets.
+The order fails only for a preset whose activation balance exceeds the compounding cap; no shipped preset does.
 `twoThirds_of_leakRun` applies that run to each absent validator.
 Either some epoch of the run does not leak or raises the finalized epoch, or the voters hold two thirds of the active stake at the end.
 The first case is the expected one on mainnet when the voters vote: they should reach two thirds before the bound, and finality should resume; no theorem shows this.
