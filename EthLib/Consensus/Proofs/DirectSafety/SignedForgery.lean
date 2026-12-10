@@ -47,6 +47,10 @@ structure TwoRuns (preset : Preset) where
   /-- The right run, from the split. -/
   right : Run config checks split rightEnd
 
+/-- The header calls of the two runs: the checks of slashed headers in either run. -/
+def TwoRuns.headerCalls (r : TwoRuns preset) : Set (BLSPubkey × ByteArray × BLSSignature) :=
+  verifyCalls (r.shared.append r.left) ∪ verifyCalls (r.shared.append r.right)
+
 /-- The output of a forger: two runs from one state, under checks the win does not read, and a call.
 -/
 structure TwoRunsForgery (preset : Preset) extends TwoRuns preset where
@@ -65,7 +69,7 @@ The signed list holds each signing request, with the key that signed and the mes
 def TwoRunsForgery.Wins (f : TwoRunsForgery preset) (pks : Fin n → ByteArray)
     (signed : List (Fin n × ByteArray)) (h : G2Sub) : Prop :=
   -- The call is a header call of one of the two runs.
-  f.call ∈ verifyCalls (f.shared.append f.left) ∪ verifyCalls (f.shared.append f.right) ∧
+  f.call ∈ f.headerCalls ∧
     -- It names an honest key, and no honest key with those bytes signed its message.
     (∃ j, pks j = packBytes f.call.1.bytes) ∧
     (∀ j, pks j = packBytes f.call.1.bytes → (j, f.call.2.1) ∉ signed) ∧
@@ -135,7 +139,7 @@ It wins with the hash `H` of its message. -/
 theorem exists_wins_of_not_verifySoundOn (f : TwoRunsForgery preset) (pks : Fin n → ByteArray)
     (signed : List (Fin n × ByteArray)) (H : ByteArray → G2Sub)
     (hfail : ¬(hashChecks H).VerifySoundOn
-      (· ∈ verifyCalls (f.shared.append f.left) ∪ verifyCalls (f.shared.append f.right))
+      (· ∈ f.headerCalls)
       (HonestSigned pks signed)) :
     ∃ call, ({ f with call := call } : TwoRunsForgery preset).Wins pks signed (H call.2.1) := by
   simp only [SignatureChecks.VerifySoundOn, not_forall] at hfail
@@ -150,7 +154,7 @@ It wins with the hash to `G2` of its message in place of the oracle's. -/
 theorem exists_wins_of_not_bls_verifySoundOn (f : TwoRunsForgery preset)
     (pks : Fin n → ByteArray) (signed : List (Fin n × ByteArray))
     (hfail : ¬SignatureChecks.bls.VerifySoundOn
-      (· ∈ verifyCalls (f.shared.append f.left) ∪ verifyCalls (f.shared.append f.right))
+      (· ∈ f.headerCalls)
       (HonestSigned pks signed)) :
     ∃ call, ({ f with call := call } : TwoRunsForgery preset).Wins pks signed
       (hashPoint call.2.1) :=

@@ -47,6 +47,12 @@ def MultiState.init : MultiState n F M := ⟨[], [], 0⟩
 def MultiState.toState (i : Fin n) (st : MultiState n F M) : State F M :=
   ⟨st.table, (st.signed.filter (·.1 = i)).map Prod.snd, st.calls⟩
 
+/-- The oracle's hash of a message, read from the table of a state; zero for a message not in it.
+-/
+def MultiState.tableHash [DecidableEq M] [Zero F] [SMul F G₂] (g₂ : G₂) (st : MultiState n F M)
+    (m : M) : G₂ :=
+  scalarLookup m st.table • g₂
+
 variable [DecidableEq M] [CommRing F] [SampleableType F] [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup G₂] [Module F G₂]
 
@@ -69,6 +75,47 @@ def multiImpl (g₂ : G₂) (a : Fin n → F) :
   | .inl k => fun st => (·, st) <$> (query (spec := unifSpec) k : ProbComp (Fin (k + 1)))
   | .inr (.inl m) => (multiHash g₂ m : StateT (MultiState n F M) ProbComp G₂)
   | .inr (.inr request) => (multiSign g₂ a request : StateT (MultiState n F M) ProbComp G₂)
+
+/-- A hash call of the game is the hash call of the game against one key, on no signed message. -/
+theorem multiHash_run (g₂ : G₂) (m : M) (st : MultiState n F M) :
+    (multiHash g₂ m).run st =
+      (fun z => (z.1, { st with table := z.2.table, calls := z.2.calls })) <$>
+        hash g₂ m ⟨st.table, [], st.calls⟩ :=
+  rfl
+
+/-- The game answers a hash query with its hash call. -/
+theorem run_query_hash (g₂ : G₂) (a : Fin n → F) (m : M) (st : MultiState n F M) :
+    (simulateQ (multiImpl g₂ a) (query (spec := MultiSpec n M G₂) (.inr (.inl m)))).run st =
+      (multiHash g₂ m).run st := by
+  simp only [simulateQ_HasQuery_query]
+  rfl
+
+/-- A hash call of the game keeps the signed list. -/
+theorem signed_of_mem_support_multiHash {g₂ : G₂} {m : M} {st : MultiState n F M}
+    {w : G₂ × MultiState n F M} (hw : w ∈ support ((multiHash g₂ m).run st)) :
+    w.2.signed = st.signed := by
+  rw [multiHash_run, support_map] at hw
+  obtain ⟨z, -, rfl⟩ := hw
+  rfl
+
+/-- A signing request of the game is added to the signed list. -/
+theorem signed_of_mem_support_multiSign {g₂ : G₂} {a : Fin n → F} {request : Fin n × M}
+    {st : MultiState n F M} {w : G₂ × MultiState n F M}
+    (hw : w ∈ support ((multiSign g₂ a request).run st)) :
+    w.2.signed = st.signed ++ [request] := by
+  change w ∈ support ((fun z => (a request.1 • z.1,
+    { z.2 with signed := z.2.signed ++ [request] })) <$> (multiHash g₂ request.2).run st) at hw
+  rw [support_map] at hw
+  obtain ⟨z, hz, rfl⟩ := hw
+  exact congrArg (· ++ [request]) (signed_of_mem_support_multiHash hz)
+
+/-- A hash query of a message in the table answers its entry and adds one call. -/
+theorem run_query_hash_of_lookup_some (g₂ : G₂) (a : Fin n → F) {m : M} {st : MultiState n F M}
+    {i : ℕ} {s : F} (h : lookup m st.table = some (i, s)) :
+    (simulateQ (multiImpl g₂ a) (query (spec := MultiSpec n M G₂) (.inr (.inl m)))).run st =
+      pure (s • g₂, { st with calls := st.calls + 1 }) := by
+  rw [run_query_hash, multiHash_run, hash_of_lookup_some (st := ⟨st.table, [], st.calls⟩) h,
+    map_pure]
 
 /-- The adversary's run on the public keys, then the hash call that verification makes. -/
 def multiRun (adversary : MultiAdversary n G₁ G₂ M) (pks : Fin n → G₁) :
