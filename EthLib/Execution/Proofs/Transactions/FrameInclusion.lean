@@ -120,4 +120,28 @@ theorem checkFrameInclusion_error {fork : Fork} {chainId : UInt64} {env : BlockE
     cases h
     exact .inl ⟨_, rfl⟩
 
+/-- The gas check of a block passes at every point that has used no more of each gas. -/
+theorem checkGasCapacity_mono {fork : Fork} {env : BlockEnvironment fork}
+    {used used' : BlockGas} {execution state blob : Nat}
+    (hx : used'.execution ≤ used.execution) (hs : used'.state ≤ used.state)
+    (hb : used'.blob ≤ used.blob)
+    (h : checkGasCapacity env used execution state blob = .ok ()) :
+    checkGasCapacity env used' execution state blob = .ok () := by
+  obtain ⟨h1, h2, h3⟩ := checkGasCapacity_ok_iff.mp h
+  exact checkGasCapacity_ok_iff.mpr ⟨by omega, by omega, by omega⟩
+
+/-- A frame transaction admissible after `used` is admissible with the same result after `used'`.
+
+Each dimension of `used'` must be at most the corresponding dimension of `used`. -/
+theorem checkFrameInclusion_of_le_used {fork : Fork} {chainId : UInt64}
+    {env : BlockEnvironment fork} {used used' : BlockGas} {state : TransactionState}
+    {tx : FrameTransaction} {included : FrameIncluded fork}
+    (hx : used'.execution ≤ used.execution) (hs : used'.state ≤ used.state)
+    (hb : used'.blob ≤ used.blob)
+    (h : checkFrameInclusion chainId env used state tx = .ok included) :
+    checkFrameInclusion chainId env used' state tx = .ok included := by
+  obtain ⟨-, h1, h2, h3⟩ := checkFrameInclusion_ok h
+  exact checkFrameInclusion_of_checkGasCapacity h
+    (checkGasCapacity_mono hx hs hb (checkGasCapacity_ok_iff.mpr ⟨h1, h2, h3⟩))
+
 end EthLib.Execution.Transactions
