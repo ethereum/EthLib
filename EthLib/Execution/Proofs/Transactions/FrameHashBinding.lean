@@ -308,4 +308,66 @@ theorem frameTransactionHash_binding {tx1 tx2 : FrameTransaction} {d : Hash32}
   · exact .inl (FrameTransaction.eq_of_itemWith helided hf)
   · exact .inr (.inr (.inr (.inr collision)))
 
+/-- Equal elided frame items give equal elided items at every zipped pair. -/
+private theorem elided_eq_of_zip {l1 l2 : List Frame}
+    (h : l1.map elidedFrameItem = l2.map elidedFrameItem) :
+    ∀ p ∈ List.zip l1 l2, elidedFrameItem p.1 = elidedFrameItem p.2 := by
+  induction l1 generalizing l2 with
+  | nil =>
+    intro p hp
+    cases l2 with
+    | nil => cases hp
+    | cons _ _ => simp at h
+  | cons f rest ih =>
+    cases l2 with
+    | nil => simp at h
+    | cons g rest2 =>
+      simp only [List.map_cons, List.cons.injEq] at h
+      intro p hp
+      cases hp with
+      | head => exact h.1
+      | tail _ hp => exact ih h.2 p hp
+
+/-- Equal signature hashes bind elided fields, claims, and proof sizes up to a Keccak collision. -/
+theorem frameSignatureHash_binding {tx1 tx2 : FrameTransaction} {s : Hash32}
+    (h1 : frameSignatureHash tx1 = .ok s) (h2 : frameSignatureHash tx2 = .ok s) :
+    ((tx1.chainId = tx2.chainId ∧ tx1.nonceKeys = tx2.nonceKeys ∧
+      tx1.nonceSeq = tx2.nonceSeq ∧ tx1.sender = tx2.sender ∧
+      tx1.frames.map elidedFrameItem = tx2.frames.map elidedFrameItem ∧
+      tx1.fees = tx2.fees ∧ tx1.blobVersionedHashes = tx2.blobVersionedHashes) ∧
+    (∀ p ∈ List.zip tx1.frames tx2.frames, p.1.mode = .proof →
+      p.1.data.extract 0 PROOF_CLAIM_LENGTH = p.2.data.extract 0 PROOF_CLAIM_LENGTH ∧
+      (p.1.data.extract PROOF_CLAIM_LENGTH p.1.data.size).size =
+        (p.2.data.extract PROOF_CLAIM_LENGTH p.2.data.size).size)) ∨
+    (∃ q1 q2 : ByteArray,
+      encode (tx1.itemWith elidedFrameItem) = .ok q1 ∧
+      encode (tx2.itemWith elidedFrameItem) = .ok q2 ∧
+      Trie.IsCollision keccak256 (typedBytes FRAME_TX_TYPE q1, typedBytes FRAME_TX_TYPE q2)) := by
+  obtain ⟨q1, hq1, hsq1⟩ := exists_encode_of_frameSignatureHash h1
+  obtain ⟨q2, hq2, hsq2⟩ := exists_encode_of_frameSignatureHash h2
+  by_cases hsig : typedBytes FRAME_TX_TYPE q1 = typedBytes FRAME_TX_TYPE q2
+  case neg => exact .inr ⟨q1, q2, hq1, hq2, hsig, hsq1.trans hsq2.symm⟩
+  have hqq := typedBytes_injective _ hsig
+  subst hqq
+  have helided := encode_injective _ _ _ hq1 hq2
+  have hframes := FrameTransaction.frameItems_eq_of_itemWith helided
+  -- Recover the non-frame transaction fields by equating both transactions on empty frames.
+  have htx : { tx1 with frames := [] } = { tx2 with frames := [] } := by
+    apply FrameTransaction.eq_of_itemWith (g := elidedFrameItem)
+    · unfold FrameTransaction.itemWith at helided ⊢
+      simp only [Item.list.injEq, List.cons.injEq] at helided
+      obtain ⟨hc, hk, hn, hs, -, hfee, hb, -⟩ := helided
+      rw [hc, hk, hn, hs, hfee, hb]
+    · rfl
+  obtain ⟨hcid, hnk, hns, hsd, -, hfe, hbv⟩ := FrameTransaction.mk.inj htx
+  refine .inl ⟨⟨hcid, hnk, hns, hsd, hframes, hfe, hbv⟩, ?_⟩
+  intro p hp hmode
+  have hitem := elided_eq_of_zip hframes p hp
+  have hmode2 : p.2.mode = .proof := (mode_eq_of_elidedFrameItem hitem).symm.trans hmode
+  unfold elidedFrameItem at hitem
+  rw [ite_eq_left hmode, ite_eq_left hmode2] at hitem
+  have hx := Item.list.inj (Frame.dataItem_eq_of_itemWith hitem)
+  simp only [List.cons.injEq] at hx
+  exact ⟨Codec.toItem_injective hx.1, EthLib.Serialization.Rlp.scalar_injective _ _ hx.2.1⟩
+
 end EthLib.Execution.Transactions
