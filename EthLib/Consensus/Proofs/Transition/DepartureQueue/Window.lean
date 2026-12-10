@@ -1295,10 +1295,9 @@ theorem _root_.EthLib.Consensus.Run.departureRise_le_credits {x y : ForkedBeacon
   List.sum_le_sum fun c member =>
     departureRise_charge_le tail c (List.mem_filter.mp member).1
 
-/-- On a run from genesis, the charged effective balances also rise by at most their caps.
+/-- After a state reached from genesis, the charged effective balances also stay within their caps.
 
-Each charge rises by at most the lesser of its cap at the end less the charge and the bound above.
--/
+Each charge rises by at most its cap at the end less the charge, and its excess and increases. -/
 theorem _root_.EthLib.Consensus.Run.departureRise_le {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (caps : CapOrder preset) (tail : Run config checks x y) (keep : Nat → Prop)

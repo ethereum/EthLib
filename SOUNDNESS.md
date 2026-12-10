@@ -6989,18 +6989,18 @@ The rise is zero for a key whose effective balance does not grow after its exit 
 `Run.departureRise_le_credits` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the rise of each charge by two terms, read at the start `w` of the run and along it.
 The first is the validator's balance at `w` above its charge.
 The second is the sum of the increases of its balance from one state of the run to the next (`pathCredits`), before or after the charge.
-Those increases come from every source that credits a balance: epoch rewards, sync committee rewards, proposer and whistleblower rewards, deposits that top the validator up (those of a block before Electra, and the pending deposits from Electra), and pending consolidations whose balance moves into it.
+Those increases come from every source that credits a balance: epoch rewards, sync committee rewards, proposer and whistleblower rewards, deposits that create or top up the validator (those of a block before Electra, and from Electra the pending deposits, including the excess balance that a switch to compounding credentials or the upgrade to Electra queues back), and pending consolidations whose balance moves into it.
 The bound needs no premise, and holds at every fork.
-`Run.departureRise_le` (same file) adds, on a run from genesis with the caps of the preset in order, the cap of the validator at the end of the run less the charge, and takes the lesser of the two for each charge.
-The cap term holds for every source, and is zero when the charge is at least the validator's cap at the end of the run.
-From the state after the charging step, the cap stays the same within one fork: a validator with an exit cannot switch to compounding credentials (`Run.compounding_of_exit_assigned`).
+`Run.departureRise_le` (same file) adds, when `w` is reached from genesis and the preset orders its caps, the cap of the validator at `x` less the charge, and takes the lesser of the two for each charge.
+The cap term holds for every source, and is zero when the charge is at least the validator's cap at `x`.
+From the state after the charging step, the cap stays the same within one fork: it never falls (`Run.validatorCap_mono`), and a validator with an exit cannot switch to compounding credentials (`Run.compounding_of_exit_assigned`).
 The charging step itself can switch the validator before it assigns the exit.
 For example, a block's requests can switch a 0x01 validator and then consolidate it into another.
 The cap at the end is then `MAX_EFFECTIVE_BALANCE_ELECTRA` for a charge read under a cap of `MIN_ACTIVATION_BALANCE`.
-At the upgrade to Electra a compounding validator's cap rises from `MAX_EFFECTIVE_BALANCE` to `MAX_EFFECTIVE_BALANCE_ELECTRA`.
+The cap also changes at a fork: at the upgrade to Electra, a validator whose credentials already carry the 0x02 prefix sees its cap rise from `MAX_EFFECTIVE_BALANCE` to `MAX_EFFECTIVE_BALANCE_ELECTRA`.
 No theorem bounds the increases by churn.
 In particular a consolidation into a charged validator moves at most the source's effective balance, which the source pays as its own consolidation charge, but no theorem relates the two, so the consolidations stay in the increases.
-`source_safety_of_weakSubjectivityPeriod_of_settled` (same file) puts the loss budget and this bound in the excess of the margin.
+`source_safety_of_weakSubjectivityPeriod_of_settled` (`DirectSafety/ExitCarry.lean`) puts the loss budget and this bound in the excess of the margin.
 `source_safety_of_weakSubjectivityPeriod_before_electra` (`DirectSafety/WeakSubjectivity.lean`) gives the same bound from a state `x` before Electra, with the Phase 0 period.
 `sourceDrift_le_countEnvelope` splits the envelope into three churns `c` per epoch, with `c` the churn of validators at `x` times `MAX_EFFECTIVE_BALANCE`, and an excess, `countEnvelopeExcess`.
 Exits take two count churns per epoch, and activations the third.

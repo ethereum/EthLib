@@ -10,10 +10,13 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `Run.departureRise_le` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the rise of the effective balances that a run charges (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  Each charge rises by at most the lesser of its cap at the end less the charge, and its balance at the start above the charge plus the increases of its balance along the run.
+  When the start of the run is reached from genesis and the preset orders its caps, each charge rises by at most the lesser of two terms.
+  The first is its cap at the end less the charge; the second is its balance at the start above the charge plus the increases of its balance along the run.
   `Run.departureRise_le_credits` (new, same file) gives the second term alone, with no premise.
-  The rise is the open term of `churnTerm_le` and of `exitCarryBound`, whose statements do not change.
+  The rise is the open term of `churnTerm_le` and of `exitCarryBound`; the new theorems bound it from outside.
   `pathCredits_append` and `Run.pathCredits_append` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`) split the increases of a path and of a run.
+  `Run.departure_charge_site` moves from `DirectSafety/IntervalBounds.lean` to `Transition/DepartureQueue/Charges.lean`.
+  `balance_le_pathCredits` moves from `DirectSafety.Apriori.Internal` to `EthLib.Consensus`, in `Transition/EffectiveKept.lean`.
 
 - In Lean, `churnTerm_le` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the stake behind the churn term of a justification step before Gloas, at the end of a run (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The term is the stake of the validators active in the previous epoch and not in the current one, which all exit at the current epoch when the registry stays within the limit of the preset.
