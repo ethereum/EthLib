@@ -74,17 +74,16 @@ theorem HonestVoteData.target_and_source {store : Store preset fork}
   have stateBound : headState.slot ≤ slot :=
     forward.slot_le_of_blockState_of_getCurrentSlot stored current
   -- The state of the vote is the head state, advanced to the slot when it is older.
-  have holds : Invariant state ∧ state.slot = slot := by
+  have atSlot := lookaheadState_slot stateBound advanced
+  have holds : Invariant state := by
     unfold lookaheadState at advanced
     split at advanced
-    · have run := mapError_ok_iff.mp advanced
-      exact ⟨(processSlots_invariant headHolds run).1, (processSlots_slot run).2⟩
-    · simp only [pure, Except.pure, Except.ok.injEq] at advanced
-      subst state
-      exact ⟨headHolds, UInt64.le_antisymm stateBound (UInt64.not_lt.mp ‹_›)⟩
+    · exact (processSlots_invariant headHolds (mapError_ok_iff.mp advanced)).1
+    · cases advanced
+      exact headHolds
   obtain ⟨-, -, -, -, source, epoch⟩ := getAttestationData_eq_ok_iff.mp made
-  refine ⟨by rw [epoch, getCurrentEpoch, holds.2], ?_⟩
-  have settled := UInt64.le_iff_toNat_le.mp holds.1.settled
+  refine ⟨by rw [epoch, getCurrentEpoch, atSlot], ?_⟩
+  have settled := UInt64.le_iff_toNat_le.mp holds.settled
   rw [getPreviousEpoch_toNat] at settled
   rw [source, epoch]
   omega
