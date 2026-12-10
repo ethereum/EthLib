@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalStatements
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.Sets
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.TargetVotes
 public import EthLib.Consensus.Proofs.ForkChoice.VoteOrigins
@@ -468,7 +469,9 @@ private theorem Execution.mem_window_of_target_or_stale {anchor : Store preset}
 
 /-- Honest validators hold the count that the rule makes for the target, with a margin.
 
-The count follows from a bound on the Byzantine stake. -/
+The count follows from a bound on the Byzantine stake.
+
+It assumes that no upgrade falls within the horizon of the honest stores. -/
 theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· ∈ J)]
     {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -497,13 +500,24 @@ theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· �
     --
     -- The stake is read in the pulled-up state of the head.
     (bounds : TargetCountBounds (e := e) margin u n head)
-    -- The next fork, if any, starts after the current epoch of the store.
-    (forkWindow : ∀ slot, ((e.world n).state u).getCurrentSlot config = .ok slot →
-      ∀ next ∈ config.nextFork fork, (computeEpochAtSlot preset slot).toNat < next.2.toNat) :
+    -- The epochs of the honest stores stay within a horizon.
+    {horizon : Epoch} (epochs : HonestStoreEpochsBounded (e := e) horizon limit)
+    -- The next fork, if any, starts after the horizon.
+    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat) :
     HonestTargetVotes e margin u n head := by
   classical
   intro stateFork state support target slot epochStart lastSlot participants stateOk supportOk
     targetOk slotOk startOk lastOk participantsOk
+  -- The current epoch is within the horizon, which is before the next fork.
+  have slotWindow : ∀ next ∈ config.nextFork fork,
+      (computeEpochAtSlot preset slot).toNat < next.2.toNat := by
+    intro next scheduled
+    have epochOk : ((e.world n).state u).getCurrentStoreEpoch config =
+        .ok (computeEpochAtSlot preset slot) := by
+      simp [Store.getCurrentStoreEpoch, slotOk, bind, Except.bind, pure, Except.pure]
+    have := UInt64.le_iff_toNat_le.mp (epochs u caller n _ bounded epochOk)
+    have := forkWindow next scheduled
+    omega
   obtain ⟨node, headRead, rfl⟩ := headOk
   obtain ⟨total, soFar, epochStart', lastSlot', score, adversary, totalOk, startOk', lastOk',
     soFarOk, scoreOk, adversaryOk, supportEq⟩ :=
@@ -576,7 +590,7 @@ theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· �
     exact Store.mem_activeMembers.mpr
       ⟨Execution.mem_window_of_target_or_stale anchored start anchorSlot minLookahead
         maxLookahead ring stale caller bounded headRead slotOk startOk lastOk participantsOk
-        currentTarget origin (forkWindow slot slotOk),
+        currentTarget origin slotWindow,
         countedFound v (List.mem_toFinset.mp (Finset.mem_filter.mp member).1)⟩
   -- The Byzantine cap covers counted Byzantine voters and the disjoint known equivocators.
   obtain ⟨weight, equivocation, weightOk, equivocationOk⟩ :=

@@ -1363,7 +1363,6 @@ structure StepCtx {g : ForkedBeaconState preset}
   scoreFits : config.ProposerScoreFits preset (2 * 10 ^ 17)
   parameters : DirectSafety.Parameters preset
   genesis : Genesis config checks g
-  heldEarly : HeldStatesBeforeUpgrade (e := e) limit
   enough : HeldRunStakeFloor (e := e) pre horizon limit
   terminal : HeldTerminalStakeFloor (e := e) horizon limit
   pinned : JustifiedPinned (e := e) anchorEpoch 0 0 limit
@@ -1482,14 +1481,7 @@ theorem walk_inputs [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset
     exact Execution.honestTargetVotes_of_byzantineStakeAtMost ctx.anchored ctx.start
       (UInt64.le_of_eq ctx.anchorSlot) ctx.sound ctx.maxAligned ctx.slots
       ctx.minLookahead maxLookahead (by have := ctx.ring; omega) ctx.stale ctx.increment ctx.caller
-      nBound ⟨head, headOk, rfl⟩ bounds fun current currentOk next scheduled => by
-        -- The current epoch is within the horizon, which is before the next fork.
-        have epochOk : ((e.world n).state u).getCurrentStoreEpoch config =
-            .ok (computeEpochAtSlot preset current) := by
-          simp [Store.getCurrentStoreEpoch, currentOk, bind, Except.bind, pure, Except.pure]
-        have := UInt64.le_iff_toNat_le.mp (ctx.bounded u ctx.caller n _ nBound epochOk)
-        have := forkWindow next scheduled
-        omega
+      nBound ⟨head, headOk, rfl⟩ bounds ctx.bounded forkWindow
   · -- The start's checked target is covered up to `limit + 1`, so up to the next instant.
     intro epoch currentOk startOk
     obtain ⟨k, before, origin, rootOk, originOk, below, checkedOrigin, cover⟩ :=
@@ -1813,7 +1805,9 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset}
   rcases Execution.rootHeld_of_honest_vote (keys := keys) pre ctx.sync ctx.slots ctx.fits
       ctx.admitted ctx.prompt ctx.anchored ctx.sound ctx.anchorSlot
       ctx.anchorBoundary ctx.start ctx.bounded ctx.roots ctx.absent ctx.parameters ctx.genesis
-      ctx.heldEarly ctx.enough ctx.terminal ctx.caller beginOk timeEq nBound blockFound
+      (e.heldStatesBeforeUpgrade_of_bounded ctx.anchored ctx.start ctx.anchorSlot ctx.slots
+        ctx.fit.positive forkWindow ctx.bounded)
+      ctx.enough ctx.terminal ctx.caller beginOk timeEq nBound blockFound
       stateFound recency vote with
     holds | collision | evidence
   · exact .inl holds
@@ -2210,7 +2204,7 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
     (e.rootViableAt_of_checked_or_evidence (keys := keys) pre ctx.toDutyCtx ctx.votes ctx.windows
       ctx.fit ctx.ring ctx.incrementPositive ctx.toAnchorCtx ctx.anchorEpochOk ctx.bounded
       forkWindow ctx.roots ctx.absent ctx.pinned ctx.signedAll good.quorum ctx.unslashed
-      ctx.terminal ctx.anchorGenesis ctx.parameters ctx.genesis ctx.heldEarly ctx.enough
+      ctx.terminal ctx.anchorGenesis ctx.parameters ctx.genesis ctx.enough
       ctx.included ctx.ceiling ctx.scoreFits ctx.weights ctx.supply ctx.caller upToDate slotOk
       beginOk timeEq headOk inputs walked recent realizedHead startCovers holds T low high covers
       ctx.room).resolve_right

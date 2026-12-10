@@ -1046,7 +1046,6 @@ theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· �
     (floor : HeldTerminalStakeFloor (e := e) horizon time)
     (anchorGenesis : secondsToMilliseconds anchorState.genesisTime = genesisTimeMs)
     (params : DirectSafety.Parameters preset) (genesis : Genesis config checks g)
-    (upgrade : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (included : TargetIncluded (e := e) time)
     -- The caller's head read rests on the proposer-score bound.
@@ -1086,6 +1085,9 @@ theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· �
       HistoricalDirectSafetyEvidence (e := e) pre time ∨
         HeldStateFinalityEvidence (e := e) pre time ∨
           CrossStoreJustifiedEvidence (e := e) pre time := by
+  -- Honest stores hold only states before the next fork, from the horizon.
+  have upgrade := e.heldStatesBeforeUpgrade_of_bounded anchorCtx.anchored anchorCtx.start
+    anchorCtx.anchorSlot dutyCtx.slots fit.positive forkWindow inHorizon
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   have sound := (DirectSafety.run_justified_separated pre genesis).1
@@ -1096,7 +1098,7 @@ theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· �
   · rcases e.rootInFilteredTree_of_checked (keys := keys) pre ⟨sync, slots, admitted, fits, prompt⟩
         votes windows fit ring ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ sound anchorOk
         inHorizon forkWindow room roots
-        anchorParent pinned signed drift unslashed floor anchorGenesis params genesis upgrade
+        anchorParent pinned signed drift unslashed floor anchorGenesis params genesis
         enough included caller upToDate atSlot headOk rollover inputs walk realized realizedHead
         low high startCovers covers receiver atTime ready tree descends strict with
       member | collision | held | cross

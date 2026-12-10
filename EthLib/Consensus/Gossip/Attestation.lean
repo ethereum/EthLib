@@ -86,6 +86,8 @@ From PQ that state has keys, actives and a domain that the upgrade changes.
 
 A state that reaches another fork than the topic's is an error, as for the state of the epoch.
 
+The source advances the state without upgrading it, and checks it whatever its fork.
+
 The handler of attestations reads such a target state at its own fork instead. -/
 def Store.voteState (config : Config) (fork : Fork) (checks : SignatureChecks)
     (store : Store preset)

@@ -860,7 +860,6 @@ theorem Execution.justified_comparable_of_checked {anchor : Store preset} {Δ ti
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (absent : AnchorParentAbsent (e := e) time) (genesis : Genesis config checks g)
     (pre : Run config checks g ⟨fork, anchorState⟩) (keys : ¬ LegacyKeyCollision pre.legacyKeys)
-    (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
     (pins : JustifiedPinned (e := e) anchorEpoch margin 0 time)
@@ -892,6 +891,9 @@ theorem Execution.justified_comparable_of_checked {anchor : Store preset} {Δ ti
       ((e.world k).state w).isAncestor fork ⟨root, .pending⟩
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true) ∨
       HonestCollision (e := e) time ∨ CrossStoreJustifiedEvidence (e := e) pre time := by
+  -- Honest stores hold only states before the next fork, from the horizon.
+  have heldEarly := e.heldStatesBeforeUpgrade_of_bounded anchored start anchorSlot slots
+    (by have := params.slots; omega) window bounded
   rcases e.blocksAgree_or_collision time with agree | collision
   swap
   · exact .inr (.inl collision)

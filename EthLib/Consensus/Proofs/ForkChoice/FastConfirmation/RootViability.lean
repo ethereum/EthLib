@@ -2083,7 +2083,6 @@ theorem Execution.rootInFilteredTree_of_checked [DecidablePred (· ∈ J)]
     (floor : HeldTerminalStakeFloor (e := e) horizon time)
     (anchorGenesis : secondsToMilliseconds anchorState.genesisTime = genesisTimeMs)
     (params : DirectSafety.Parameters preset) (genesis : Genesis config checks g)
-    (upgrade : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (included : TargetIncluded (e := e) time)
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
@@ -2115,6 +2114,9 @@ theorem Execution.rootInFilteredTree_of_checked [DecidablePred (· ∈ J)]
     (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes ∨ HonestCollision (e := e) time ∨
       HeldStateFinalityEvidence (e := e) pre time ∨
         CrossStoreJustifiedEvidence (e := e) pre time := by
+  -- Honest stores hold only states before the next fork, from the horizon.
+  have upgrade := e.heldStatesBeforeUpgrade_of_bounded anchorCtx.anchored anchorCtx.start
+    anchorCtx.anchorSlot dutyCtx.slots fit.positive forkWindow inHorizon
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   have positive := fit.positive

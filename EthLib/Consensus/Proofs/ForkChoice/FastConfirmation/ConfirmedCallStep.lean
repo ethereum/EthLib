@@ -1147,7 +1147,7 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
       admitted, half, long, window, maxAligned, incrementPositive, votes, fits, prompt,
       windows, fit, anchored, sound, anchorSlot, anchorBoundary, start,
       anchorEpochOk, increment, bounded, roots, unslashed, ceiling, scoreFits, parameters,
-      genesis, heldEarly, enough, terminal, absent, pinned := pinnedRun, signedAll,
+      genesis, enough, terminal, absent, pinned := pinnedRun, signedAll,
       included, stale, reference, caller,
       confirmationEpoch, anchorEpochBefore, upToDate, atSlots }
   -- Honest justified checkpoints agree, or the cross-store justified evidence holds.

@@ -339,7 +339,6 @@ public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
     (anchorGenesis : secondsToMilliseconds anchorState.genesisTime = genesisTimeMs)
     (parameters : DirectSafety.Parameters preset) (genesis : Genesis config checks g)
-    (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (included : TargetIncluded (e := e) time)
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
@@ -389,7 +388,7 @@ public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
     have route := (e.justified_comparable_of_checked
       (keys := keys) anchored sound anchorSlot anchorBoundary
       start slots fits windows parameters incrementPositive anchorEpochOk bounded forkWindow roots
-      absent genesis pre heldEarly enough terminal pinned signedAll caller callerUpToDate atSlot
+      absent genesis pre enough terminal pinned signedAll caller callerUpToDate atSlot
       headOk callerEpochOk inputs low high startCovers covers holds receiver atTime upToDate hdOk
       early).resolve_right (not_or.mpr ⟨collide, cross⟩)
     refine (route_of_split route fun above different => ?_).imp_right fun inTree => ⟨inTree, early⟩
@@ -398,7 +397,7 @@ public theorem Execution.rootViableAt_of_checked [DecidablePred (· ∈ J)]
         bounded forkWindow
         room roots
         absent pinned signedAll quorumDrift unslashed terminal anchorGenesis
-        parameters genesis heldEarly enough included caller callerUpToDate atSlot headOk
+        parameters genesis enough included caller callerUpToDate atSlot headOk
         rollover inputs walked realized realizedHead low high startCovers covers receiver atTime
         upToDate tree above different).resolve_right
         (not_or.mpr ⟨collide, not_or.mpr ⟨evidence, cross⟩⟩)
@@ -468,7 +467,6 @@ public theorem Execution.rootViableAt_of_checked_or_evidence [DecidablePred (· 
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
     (anchorGenesis : secondsToMilliseconds anchorState.genesisTime = genesisTimeMs)
     (parameters : DirectSafety.Parameters preset) (genesis : Genesis config checks g)
-    (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (included : TargetIncluded (e := e) time)
     -- The caller's head read rests on the proposer-score bound.
@@ -505,6 +503,9 @@ public theorem Execution.rootViableAt_of_checked_or_evidence [DecidablePred (· 
       HistoricalDirectSafetyEvidence (e := e) pre time ∨
         HeldStateFinalityEvidence (e := e) pre time ∨
           CrossStoreJustifiedEvidence (e := e) pre time := by
+  -- Honest stores hold only states before the next fork, from the horizon.
+  have heldEarly := e.heldStatesBeforeUpgrade_of_bounded anchorCtx.anchored anchorCtx.start
+    anchorCtx.anchorSlot dutyCtx.slots fit.positive forkWindow bounded
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   have sound := (DirectSafety.run_justified_separated pre genesis).1
@@ -516,7 +517,7 @@ public theorem Execution.rootViableAt_of_checked_or_evidence [DecidablePred (· 
         incrementPositive anchorCtx sound anchorEpochOk bounded
         forkWindow roots absent pinned signedAll quorumDrift unslashed terminal anchorGenesis
         parameters
-        genesis heldEarly enough included caller callerUpToDate slotOk beginOk timeEq headOk
+        genesis enough included caller callerUpToDate slotOk beginOk timeEq headOk
         rollover inputs walked realized realizedHead startCovers holds T low high covers room with
       viable | collision | held | cross
     · exact .inl viable
@@ -1421,7 +1422,6 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g)
     (pre : Run config checks g ⟨fork, anchorState⟩) (keys : ¬ LegacyKeyCollision pre.legacyKeys)
-    (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
     (headDescends : ((e.world n).state u).isAncestor fork ⟨head.root, .pending⟩ ⟨root, .pending⟩ =
@@ -1469,6 +1469,9 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
       HonestCollision (e := e) time ∨ HistoricalDirectSafetyEvidence (e := e) pre time ∨
       CrossStoreJustifiedEvidence (e := e) pre time ∨
         HeldStateFinalityEvidence (e := e) pre time := by
+  -- Honest stores hold only states before the next fork, from the horizon.
+  have heldEarly := e.heldStatesBeforeUpgrade_of_bounded anchorCtx.anchored anchorCtx.start
+    anchorCtx.anchorSlot dutyCtx.slots fit.positive forkWindow bounded
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
@@ -1549,7 +1552,7 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
   exact (e.rootViableAt_of_checked_or_evidence (keys := keys) pre dutyCtx votes
       windows fit ring incrementPositive anchorCtx anchorEpochOk
       bounded forkWindow roots absent pinned signedAll quorumDrift unslashed terminal anchorGenesis
-      parameters genesis heldEarly enough included ceiling scoreFits weights supply caller
+      parameters genesis enough included ceiling scoreFits weights supply caller
       callerUpToDate slotOk beginOk timeEq headOk inputs walked realized realizedHead startCovers
       holds T low high covers room).resolve_right
     (not_or.mpr ⟨collide, not_or.mpr ⟨historical, not_or.mpr ⟨heldEvidence, crossJustified⟩⟩⟩)
@@ -1635,7 +1638,6 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
     (keys : ¬ LegacyKeyCollision pre.legacyKeys)
-    (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
     (headDescends : ((e.world n).state u).isAncestor fork ⟨head, .pending⟩
@@ -1707,7 +1709,7 @@ public theorem Execution.honestHeadsCover_of_checked_call [DecidablePred (· ∈
       registry aligned increment supportOk discountOk adversaryOk marginLt callerTime reserve
       reference referenceTime referenceUpToDate referenceSlotOk finishOk bounded forkWindow roots
       unslashed
-      parameters genesis pre heldEarly enough terminal headDescends historicalBelow callerEpochOk
+      parameters genesis pre enough terminal headDescends historicalBelow callerEpochOk
       historicalEpochOk near absent anchorEpochOk pinned anchorHeader anchorZero delay byzantine
       included quorumDrift anchorGenesis incrementPositive headOk inputs walked realized
       realizedHead startCovers ceiling scoreFits with
@@ -1816,7 +1818,6 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
     (keys : ¬ LegacyKeyCollision pre.legacyKeys)
-    (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
     (headDescends : ((e.world n).state u).isAncestor fork ⟨head, .pending⟩
@@ -1887,7 +1888,7 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
       increment supportOk discountOk adversaryOk marginLt callerTime sourceReads drift reserve
       reference referenceTime referenceUpToDate referenceSlotOk finishOk bounded forkWindow roots
       unslashed
-      ceiling scoreFits parameters genesis pre heldEarly enough terminal headDescends
+      ceiling scoreFits parameters genesis pre enough terminal headDescends
       historicalBelow callerEpochOk historicalEpochOk near epochStartOk epochStartTimeOk
       historyCovers absent parentCovers fit anchorEpochOk pinned anchorHeader anchorZero delay
       byzantine included quorumDrift anchorGenesis incrementPositive headOk headEq inputs walked
@@ -1903,7 +1904,7 @@ public theorem Execution.rootViable_of_checked_call [DecidablePred (· ∈ J)] {
       registry aligned increment supportOk discountOk adversaryOk marginLt callerTime reserve
       reference referenceTime referenceUpToDate referenceSlotOk finishOk bounded forkWindow roots
       unslashed
-      parameters genesis pre heldEarly enough terminal headDescends historicalBelow callerEpochOk
+      parameters genesis pre enough terminal headDescends historicalBelow callerEpochOk
       historicalEpochOk near absent anchorEpochOk pinned anchorHeader anchorZero delay byzantine
       included quorumDrift anchorGenesis incrementPositive headOk inputs walked realized
       realizedHead startCovers ceiling scoreFits with
