@@ -10351,7 +10351,22 @@ The draw accepts it on every pass over the candidates, so the committee fills wi
 That form also needs the products of the draw to fit in 64 bits (`DrawFits`), and the committee size times the registry size to stay below `2^64`.
 Without such a validator, whether the draw ends before its counter reaches `2^64` depends on the hashes.
 In the random oracle model, `prEvent_querySearch_fails_le` (`Consensus/Proofs/Accessors/SearchRandomOracle.lean`) bounds the chance that one search fails.
-Every key of the registry must also pass key validation, as each deposit checks before a validator joins; no theorem yet proves that along a chain.
+Every key of the registry must also pass key validation, as each deposit checks before a validator joins.
+`Run.keysValid` (`Consensus/Proofs/Transition/RegisteredDeposits.lean`) proves it for the state that a run reaches from a Phase 0 genesis of deposits, with the BLS signature checks.
+By `Run.depositsWitnessed`, each key is that of a deposit that the deposit check accepted: at genesis, in a block, or from the pending queue from Electra.
+By `keyValidatePoint_of_isValidDepositSignature`, the key of such a deposit passes validation.
+`Run.keysValid_of_readyStages` gives the key premise of the draws, without its fork and period conditions, at the state that caches the roots of the slot after a state of such a run.
+`Run.keysValid_of_advanceSlot` gives the key condition of the upgrade to Altair at a state that a slot reaches from such a run.
+No theorem proves the converse: valid keys do not imply that the registry comes from such a run.
+They cover only the states that the steps of such a run reach, with the stages of an epoch after them.
+The caller must supply the genesis from deposits and the BLS checks.
+Beyond the genesis succeeding, its block hash, its timestamp and its deposits are unconstrained, and it need not pass `isValidGenesisState`.
+Of the signatures of the run, only those of deposits for new keys matter.
+A top-up of a key already in the registry adds no validator key.
+The keys of the Gloas builder registry are not covered: `KeysValid` reads only the validators.
+With `SignatureChecks.acceptAll` a deposit with any key joins, so without the BLS checks the key premise of the draws can fail.
+For example, the key `0xc0` followed by 47 zero bytes encodes the point at infinity, which key validation rejects.
+The run theorems still take the premise as a hypothesis; for a run from such a genesis, a caller can discharge it with these theorems.
 The registry holds at most `2^40` validators.
 The next epoch plus the length of the history of mixes must fit in 64 bits, and the seed lookahead must be shorter than that history.
 The preset must give a sync committee of at least one member.
