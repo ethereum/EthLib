@@ -10584,7 +10584,7 @@ It does not read which position `addBuilderToRegistry` picks (`getIndexForNewBui
 It does not read the amount; neither step checks a minimum.
 In the upgrade it does not read whether the key names a validator or a pending deposit kept so far.
 No theorem proves the converse: that a builder registry whose keys pass validation comes from such a run.
-No theorem takes `BuilderKeysValid` as a premise.
+No theorem outside `Consensus/Proofs/Transition/BuilderKeys.lean` uses `BuilderKeysValid`: the run theorems still read only `KeysValid`.
 It states key validation only: it does not state that builder keys are distinct, or that they differ from validator keys.
 
 From Gloas, builder payment settlement succeeds when an epoch has at least six slots.
