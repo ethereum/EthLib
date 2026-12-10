@@ -54,7 +54,7 @@ private theorem foldlM_blob {env : BlockEnvironment fork} :
     rw [BlockGas.add, processTransaction_blockGas_blob txRun.outOk]
     simp only [List.map_cons, List.sum_cons, Nat.add_assoc]
 
-/-- When applying the transactions succeeds, the body counts the blob gas of every transaction. -/
+/-- When the transactions run, the blob gas of the body is the sum of their blob gas. -/
 theorem applyTransactions_blob_eq_sum {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {output : BodyOutput fork}
     (h : applyTransactions env body transactions = .ok output) :

@@ -15,6 +15,8 @@ A parent within the maximum of that schedule raises it by at most `GAS_PER_BLOB 
 So along headers that each pass the header check, the excess grows at most that much per header.
 
 Along blocks that pass their transitions, the same holds when no blob maximum falls.
+
+A block that passes its transition records the blob gas of its versioned hashes.
 -/
 
 @[expose] public section
@@ -111,9 +113,14 @@ theorem blobGasUsed_le_of_stateTransition {fork : Fork} (h : .dencun ≤ fork)
   have := applyTransactions_blob_le bodyRun.txsOk
   simpa [Transactions.maxBlobGasPerBlock, h, blockEnvironment] using this
 
-/-- From Dencun, a block that passes its transition records one blob gas charge per hash.
+/-- From Dencun, a block that passes its transition records the blob gas of its versioned hashes.
 
-See EIP-4844, “Header extension,” “Gas accounting,” and “Execution layer validation.” -/
+It is `GAS_PER_BLOB` for each versioned hash of its transactions, repeats included.
+
+Source: [Gas accounting][e4844-gas] and [Execution layer validation][e4844-el] in EIP-4844.
+
+[e4844-gas]: https://eips.ethereum.org/EIPS/eip-4844#gas-accounting
+[e4844-el]: https://eips.ethereum.org/EIPS/eip-4844#execution-layer-validation -/
 theorem blobGasUsed_eq_of_stateTransition {fork : Fork} (hFork : .dencun ≤ fork)
     {chain : BlockChain} {block : Block fork Transactions.Transaction} {checkSeal : Bool}
     {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
