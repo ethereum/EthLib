@@ -17,6 +17,7 @@ import EthLib.Consensus.Proofs.Transition.BalanceCappedBlock
 import EthLib.Consensus.Proofs.Transition.InactivityLeakVoter
 import EthLib.Consensus.Proofs.Transition.Totality.EpochBounds
 import EthLib.Consensus.Proofs.Transition.ValidatorCaps
+import EthLib.Consensus.Proofs.Transition.SlashedExit
 import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
 import Batteries.Data.UInt
 
@@ -4391,8 +4392,10 @@ private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
     (charge : DepartureCharge) (member : charge ∈ tail.departureCharges)
     (index : charge.index = i.toNat)
+    -- Up to a state where the key has no exit, no slashing lowers its balance.
     (slashings : ∀ a, ∀ pre : Run config checks x a, ∀ post : Run config checks a y,
-      pre.append post = tail → ∀ prior, pre.balanceEvents high = .ok prior →
+      pre.append post = tail → ∀ w, a.state.validators.data[i.toNat]? = some w →
+      w.exitEpoch = FAR_FUTURE_EPOCH → ∀ prior, pre.balanceEvents high = .ok prior →
       ∀ event ∈ prior, event.source = .slashings →
         actualBalanceAt event.before i.toNat ≤ actualBalanceAt event.after i.toNat) :
     effectiveWeight x.state v.pubkey ≤ charge.amount + keyLoss x i.toNat events := by
@@ -4418,7 +4421,7 @@ private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
     (decomposed ▸ replayed) (fun prior priorOk =>
       intervalLoss_supported_events shared pre genesis high lastEpoch
         prior priorOk i.toNat v first found before active recent)
-    (slashings a pre rest decomposed)
+    (slashings a pre rest decomposed first before unset)
   have uniqueX := (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
       shared.chainSteps).2
   rw [effectiveWeight_at x.state uniqueX i.toNat v found]
@@ -4470,7 +4473,7 @@ private theorem intervalLoss_pointwise {g x y : ForkedBeaconState preset}
       obtain ⟨index, epoch⟩ := baseline
       have bound := intervalLoss_departing shared tail genesis caps aligned high
         endEpoch events replayed i v found active charge (List.mem_of_find?_eq_some chosen)
-        index slashings
+        index fun a pre post equal _ _ _ => slashings a pre post equal
       have within : charge.epoch ≤ high + 1 := by omega
       simp only [within, ↓reduceIte]
       omega
@@ -4545,6 +4548,57 @@ private theorem intervalLoss_departure_bound {g x y : ForkedBeaconState preset}
       simp [finalFlag] at slashed
   exact intervalLoss_event_nondebit shared pre genesis high epochBound
     prior priorOk i v middle found middleFound middleFlag event eventMember source
+
+/-- Each charge of a key active at `x` falls below its effective balance there by at most `keyLoss`.
+
+The charge is the effective balance before the step that assigns the exit.
+
+A charge of a key that is not active at `x` keeps its own term. -/
+theorem _root_.EthLib.Consensus.Run.departureDrop_le_keyLoss {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    (genesis : Genesis (config := config) (checks := checks) g)
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- The withdrawal delay must be positive, so a slashing assigns an exit.
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    (keep : Nat → Prop) [DecidablePred keep] :
+    tail.departureDrop keep ≤ ((tail.departureCharges.filter fun c => keep c.epoch).map fun c =>
+      if ((x.state.validators.data[c.index]?).map fun v =>
+          isActiveValidator v (getCurrentEpoch x.state)) = some true
+      then keyLoss x c.index events else effectiveAt x c.index - c.amount).sum := by
+  have ⟨_, _, _, _, initialized⟩ := genesis
+  refine List.sum_le_sum fun c member => ?_
+  have charged := (List.mem_filter.mp member).1
+  split
+  · rename_i activeAt
+    obtain ⟨v, found, active⟩ := Option.map_eq_some_iff.mp activeAt
+    -- The key is in the registry of `x`, whose positions fit 64 bits.
+    have indexable := (shared.invariant genesis.invariant).registryIndexable
+    have numeric := toNat_toUInt64_of_indexable indexable (Array.getElem?_eq_some_iff.mp found).1
+    have foundI : x.state.validators.data[c.index.toUInt64.toNat]? = some v := by
+      rw [numeric]; exact found
+    have bound := intervalLoss_departing shared tail genesis caps aligned high endEpoch events
+      replayed c.index.toUInt64 v foundI active c charged numeric.symm
+      (fun a pre post _ w located unset prior priorOk event inside source => by
+        -- A key without an exit is not slashed, so a slashing does not lower its balance.
+        have unslashed : w.slashed = false := by
+          cases flag : w.slashed with
+          | false => rfl
+          | true =>
+            exact absurd unset (run_slashed_exit_assigned (shared.append pre) genesis caps delay
+              _ w located flag)
+        have epochs : (getCurrentEpoch a.state).toNat ≤ high + 1 :=
+          (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)).trans
+            endEpoch
+        exact intervalLoss_event_nondebit shared pre genesis high epochs prior priorOk
+          c.index.toUInt64 v w foundI located unslashed event inside source)
+    have uniqueX := (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
+      shared.chainSteps).2
+    rw [effectiveWeight_at x.state uniqueX _ v foundI, numeric] at bound
+    change effectiveAt x c.index ≤ _ at bound
+    omega
+  · exact le_rfl
 
 /-- Bound exits and retained-key losses, omitting keys with slashing evidence.
 

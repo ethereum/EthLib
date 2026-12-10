@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Run.departureDrop_le_keyLoss` (new, `Consensus/Proofs/DirectSafety/IntervalBounds.lean`) bounds the drop of the effective balances that a run charges (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  On a run from genesis, each charge of a key active at the start falls below that key's effective balance there by at most the loss that `effectiveFall_le_keyLoss` charges to it (`keyLoss`).
+  A charge of another key keeps its own term.
+
 - In Lean, `Run.consolidationCredits_le_charges` (new, `Consensus/Proofs/DirectSafety/ConsolidationCharges.lean`) bounds the consolidation credits of a run by the departure charges of the run, which include those of their sources (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Each charge adds the source's balance at the start above it and the source's increases along the run; each entry pending at the start adds the larger of its source's effective balance and balance there, and the source's increases.
   It takes a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` and `PendingSources` at the start of the run.

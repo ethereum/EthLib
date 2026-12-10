@@ -4454,7 +4454,16 @@ The third is `Run.departureDrop`: for each of those charges, how far the effecti
 The charge is the effective balance before the step that assigns the exit, so the drop compares `x` with that step; `Run.departureRise` compares the charge with the end of the run instead.
 Both share one proof, `Run.chargedExitStake_le` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`), which bounds the stake of validators that a run sends to chosen exit epochs under any weight.
 `departure_charges_le_funded_window_of_any_end` bounds the charges for `e` at most `high + 1`, under the premises of that theorem: `x` is reached from genesis, the preset orders its caps and has positive divisors, the run ends before Gloas, and the balance events of the run replay.
-No theorem bounds `Run.departureDrop`.
+`Run.departureDrop_le_keyLoss` (`Consensus/Proofs/DirectSafety/IntervalBounds.lean`) bounds the terms of `Run.departureDrop` for keys active at `x`, at every fork, when `x` is reached from genesis.
+For each charge of a key active at `x`, the term is at most `keyLoss`, in Gwei.
+That is the loss that `effectiveFall_le_keyLoss` charges to the key: its deficit below its effective balance at `x` and one increment less one Gwei, or nothing.
+The loss reads the balance events of the whole run, not only those before the charge; it only grows with more events (`keyLoss_le_append`), so it covers the fall up to the charge.
+A charge of a key that is not active at `x` keeps its own term.
+Such a key is outside the registry of `x`, where its term is zero, or waits there for activation.
+A waiting key can become active during the run and exit with a positive term; `preActiveStake x` counts it among the joins but does not bound that term, and no theorem bounds it.
+The theorem also takes the order of the caps and aligned largest effective balances, as `effectiveFall_le_keyLoss` does, and the balance events of the run up to an epoch `high`, with the run ending by `high + 1`.
+It takes a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`, which `run_slashed_exit_assigned` reads: a slashed key has an exit, so a key with no exit before its charge was not slashed.
+On mainnet and minimal, `CapOrder.mainnet` and `CapOrder.minimal`, and `maxEffectiveBalancesAligned_mainnet` and `_minimal`, discharge the order of the caps and the alignment, and `Config.mainnet` sets the delay to 256 epochs, which `Config.minimal` keeps.
 `preActiveStake x` holds every validator that waits for activation at `x`, so after a long stall of finality it can exceed the window of joins, as the paragraph on the two churn windows above says.
 The drop is positive whenever an effective balance falls between `x` and the step that charges its exit, as penalties and the inactivity leak make it fall.
 `accountable_safety_of_activeSetRuns` (same file as `Run.activeSetChange_le`) puts this bound into `accountable_safety_of_change`.
