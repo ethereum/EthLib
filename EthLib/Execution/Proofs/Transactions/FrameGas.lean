@@ -231,4 +231,74 @@ theorem frameIntrinsicGas_calldataFloor_mono {fork1 fork2 : Fork} {tx : FrameTra
     subst hg1 hg2
     exact Nat.add_le_add_left (Nat.mul_le_mul_right _ hle) _
 
+/-- Appending frames raises the intrinsic gas and call data floor by the price of those frames.
+
+The nonce terms and base price stay the same, so the intrinsic gas is additive over frames. -/
+theorem frameIntrinsicGas_append_frames {fork : Fork} {tx : FrameTransaction}
+    {g : FrameIntrinsicGas} (more : List Frame)
+    (h : frameIntrinsicGas fork tx = .ok g) :
+    frameIntrinsicGas fork { tx with frames := tx.frames ++ more } = .ok
+      { execution := g.execution + FRAME_TX_PER_FRAME_COST * more.length
+          + TX_VALUE_COST * (more.filter (paysTransfer tx)).length
+          + TX_DATA_TOKEN_STANDARD * (more.map frameDataTokens).sum
+        calldataFloor := g.calldataFloor + FRAME_TX_PER_FRAME_COST * more.length
+          + TX_VALUE_COST * (more.filter (paysTransfer tx)).length
+          + (gasSchedule fork).TX_DATA_TOKEN_FLOOR *
+            (TX_DATA_TOKEN_STANDARD * (more.map fun f => f.data.size).sum) } := by
+  -- The nonce fields and the sender are untouched, so the nonce data is the same.
+  have hn : nonceCalldata fork { tx with frames := tx.frames ++ more } = nonceCalldata fork tx :=
+    rfl
+  have hp : paysTransfer { tx with frames := tx.frames ++ more } = paysTransfer tx := rfl
+  unfold frameIntrinsicGas at h ⊢
+  rw [hn]
+  cases hc : nonceCalldata fork tx with
+  | error e => rw [hc] at h; cases h
+  | ok d =>
+    rw [hc] at h
+    simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h ⊢
+    subst h
+    -- Split the frame terms over the appended list, then regroup the sums.
+    simp only [frameBaseGas, hp, List.length_append, List.filter_append,
+      List.map_append, List.sum_append, Nat.mul_add, Nat.add_assoc, Nat.add_comm,
+      Nat.add_left_comm]
+
+/-- From the provisional fork, with nonce keys, a non-single-use sequence adds its encoding cost.
+
+The single-use sequence `MAX_NONCE_SEQ` is signed but never priced.
+
+Any other sequence adds `4 * tokens s` to execution gas and `floor * 4 * s.size` to the floor. -/
+theorem frameIntrinsicGas_singleUse_unpriced {fork : Fork} {tx : FrameTransaction}
+    {g : FrameIntrinsicGas} {s : ByteArray}
+    (provisional : .provisional ≤ fork)
+    (hkeys : tx.nonceKeys ≠ [])
+    (hseq : tx.nonceSeq.toNat ≠ MAX_NONCE_SEQ)
+    (hs : Serialization.Rlp.encode (Serialization.Rlp.Codec.toItem tx.nonceSeq) = .ok s)
+    (h : frameIntrinsicGas fork { tx with nonceSeq := UInt64.ofNat MAX_NONCE_SEQ } = .ok g) :
+    frameIntrinsicGas fork tx = .ok
+      { execution := g.execution + TX_DATA_TOKEN_STANDARD * tokens s
+        calldataFloor := g.calldataFloor +
+          (gasSchedule fork).TX_DATA_TOKEN_FLOOR * (TX_DATA_TOKEN_STANDARD * s.size) } := by
+  have hnotlt : ¬fork < .provisional := Nat.not_lt.mpr provisional
+  have hmax : (UInt64.ofNat MAX_NONCE_SEQ).toNat = MAX_NONCE_SEQ := by
+    simp [MAX_NONCE_SEQ]
+  have hne : tx.nonceKeys.isEmpty = false := by
+    cases hk : tx.nonceKeys with
+    | nil => exact absurd hk hkeys
+    | cons _ _ => rfl
+  -- Both transactions share every field except the sequence, so they share the base gas.
+  have hb : frameBaseGas { tx with nonceSeq := UInt64.ofNat MAX_NONCE_SEQ } = frameBaseGas tx :=
+    rfl
+  unfold frameIntrinsicGas at h ⊢
+  unfold nonceCalldata at h ⊢
+  simp only [hnotlt, ↓reduceIte, hne, hmax, hseq, Bool.not_false, Bool.true_and, decide_true,
+    decide_false, hs] at h ⊢
+  cases hk : Serialization.Rlp.encode (Serialization.Rlp.Codec.toItem tx.nonceKeys) with
+  | error e => simp [hk, bind, Except.bind] at h
+  | ok k =>
+    simp only [hk, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h ⊢
+    subst h
+    rw [hb]
+    simp only [Bool.false_eq_true, ite_false, tokens_append, ByteArray.size_append, Nat.mul_add,
+      Nat.add_assoc]
+
 end EthLib.Execution.Transactions
