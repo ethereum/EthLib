@@ -753,7 +753,7 @@ theorem addValidatorToRegistry_balance {pubkey : Cryptography.Bls.BLSPubkey}
     (found : state.balances.data[index]? = some earlier) :
     after.balances.data[index]? = some earlier := by
   obtain ⟨_, _, _, _, _, rfl, -, ⟨k, position, written⟩, -⟩ := addValidatorToRegistry_ok computed
-  -- The new balance goes past the position, at the end of the registry or of the balances.
+  -- The new balance goes at the end of the registry or of the balances, so past this index.
   have below := (Array.getElem?_eq_some_iff.mp found).1
   have apart : index ≠ k := by rcases position with rfl | rfl <;> omega
   show _ = _

@@ -1121,7 +1121,7 @@ theorem addValidatorToRegistry_ok {pubkey : BLSPubkey} {withdrawalCredentials : 
         inactivityScores := scores } ∧
       validators.data = state.validators.data.push
         (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount) ∧
-      -- The balance goes at the end of the registry, or before Altair of the balances.
+      -- The balance goes at the end of the registry or at the end of the balances.
       (∃ k : Nat, (k = state.validators.data.size ∨ k = state.balances.data.size) ∧
         ∀ i, balances.data[i]? = if i = k then some amount else state.balances.data[i]?) ∧
       ∀ altair : .altair ≤ fork, ∀ i : Nat,
