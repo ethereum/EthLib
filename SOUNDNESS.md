@@ -6443,7 +6443,8 @@ It charges four parts.
 The first is the stake of the validators that already exit at the current epoch at `x`.
 The second and third are one per queue: one churn and one straddling call when the queue at `x` is before the epoch, or the churn left at the epoch when the queue is already there.
 The last is the rise of the effective balances that the run charges at the epoch, from the charge to the step (`Run.departureRise`).
-A charge reads the effective balance when the exit is assigned, and from Electra a compounding validator may still gain rewards until it exits, so without the rise the bound is false.
+A charge reads the effective balance when the exit is assigned, and from Electra a compounding validator may still gain rewards until it exits.
+Without the rise, `Run.exitingStake_le` is false, and `churnTerm_le` fails whenever a queue spends its whole potential at the epoch.
 The rise is a term of the statement, not a bound: no theorem bounds it, as the weak subjectivity section says of the same rise.
 With no rise and no exits at the epoch at `x`, the term is at most the two churns and two straddling calls.
 Each straddling call is one charge, at most a bound `big` that the theorem takes; `Run.departureCharge_amount_le` gives `MAX_EFFECTIVE_BALANCE_ELECTRA` for a run from genesis.
