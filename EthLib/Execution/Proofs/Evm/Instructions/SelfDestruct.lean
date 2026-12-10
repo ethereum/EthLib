@@ -87,22 +87,22 @@ theorem refund_selfdestruct_of_london (london : fork ≥ .london) :
 
 /-! ## The ether -/
 
-/-- A successful transfer of SELFDESTRUCT takes one of three paths, by the fork. -/
+/-- A successful transfer of SELFDESTRUCT takes one of three paths. -/
 theorem selfdestructTransfer_eq_ok {state after : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork state originator beneficiary = .ok after) :
-    -- From Cancun the balance of the originator moves to the beneficiary.
-    --
-    -- Before Glamsterdam, an account created in the transaction then has its balance set to 0.
-    --
-    -- Otherwise the state after the move is the result.
+    -- From Cancun, the balance of the originator moves to the beneficiary.
     (fork ≥ .dencun ∧ ∃ moved,
         state.moveEther fork originator beneficiary (state.getAccount originator).balance =
           .ok moved ∧
+        -- Before Glamsterdam, an originator created in the transaction then has a balance of 0.
         ((fork < .glamsterdam ∧ originator ∈ moved.createdAccounts) ∧
             moved.setAccountBalance fork originator 0 = .ok after ∨
+          -- Otherwise, the result is the state after the move.
           ¬(fork < .glamsterdam ∧ originator ∈ moved.createdAccounts) ∧ after = moved)) ∨
-      -- Before Cancun the beneficiary gains the balance, then the originator's balance is set to 0.
+      -- Before Cancun, the beneficiary gains the balance of the originator.
+      --
+      -- Then the balance of the originator is set to 0.
       (¬fork ≥ .dencun ∧ ∃ credited,
         state.createEther fork beneficiary (state.getAccount originator).balance =
           .ok credited ∧
