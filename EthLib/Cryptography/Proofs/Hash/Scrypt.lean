@@ -182,7 +182,7 @@ A step that returned a constant block of the right size would satisfy all of the
 
 The theorems below fix the ROMix table and its index, and ROMix in terms of BlockMix.
 
-They also show that mixing appends ROMix of each block of the input to the output it is given.
+They also show that mixing appends ROMix of each block, and that a derivation runs RFC 7914 §6.
 
 No theorem states the values of Salsa20/8 or BlockMix.
 -/
@@ -387,6 +387,46 @@ theorem mixBlocks_ok_extract {input : ByteArray} {n r count : Nat} (positive : 0
   refine ⟨mixed, h, size, fun k below => ?_⟩
   have := mixBlocks_extract h k below
   simpa only [Nat.zero_add, ByteArray.size_empty] using this
+
+/-- A successful derivation runs the three steps of RFC 7914 §6, with the code's PBKDF2 and ROMix.
+
+It reads the steps from a derivation; no theorem gives the converse. -/
+theorem scrypt_steps {password salt key : ByteArray} {n r p length : Nat}
+    (h : scrypt password salt n r p length = .ok key) :
+    ∃ expanded mixed,
+      -- Step 1: one PBKDF2-HMAC-SHA256 iteration on the password and the salt, `p * 128 * r` bytes.
+      Pbkdf2.pbkdf2 password salt 1 (p * 128 * r) = .ok expanded ∧
+      -- The mixed bytes are `p` blocks of `128 * r` bytes.
+      mixed.size = 128 * r * p ∧
+      -- Step 2: block `k` of the mixed bytes is ROMix of block `k` of the expanded bytes.
+      (∀ k, k < p →
+        romix (expanded.extract (128 * r * k) (128 * r * k + 128 * r)) n r
+          = .ok (mixed.extract (128 * r * k) (128 * r * k + 128 * r))) ∧
+      -- Step 3: one iteration of PBKDF2-HMAC-SHA256 on the password, with the mixed bytes as salt.
+      Pbkdf2.pbkdf2 password mixed 1 length = .ok key := by
+  obtain ⟨hr, hc, hp, hpm, hl, hL, -, -⟩ := scrypt_ok_iff.mp ⟨key, h⟩
+  have cost := validCost_iff.mpr hc
+  unfold scrypt at h
+  simp only [bind, Except.bind, MonadExcept.throw, Except.mapError] at h
+  simp only [Nat.ne_of_gt hr, ↓reduceIte, cost, Bool.not_true, Bool.false_eq_true,
+    Nat.ne_of_gt hp, Nat.not_lt.mpr hpm, or_self, Nat.ne_of_gt hl, Nat.not_lt.mpr hL] at h
+  -- Step 1 succeeds with `expanded`.
+  cases h1 : Pbkdf2.pbkdf2 password salt 1 (p * 128 * r) with
+  | error e => simp [h1] at h
+  | ok expanded =>
+    simp only [h1] at h
+    -- Step 2 succeeds, and its blocks are ROMix of the expanded blocks.
+    obtain ⟨mixed, h2, size, blocks⟩ := mixBlocks_ok_extract (input := expanded) (count := p) hr
+      cost (by
+        rw [Pbkdf2.pbkdf2_size h1, Nat.mul_comm p 128, Nat.mul_assoc, Nat.mul_assoc,
+          Nat.mul_comm p r]
+        exact Nat.le_refl _)
+    rw [h2] at h
+    refine ⟨expanded, mixed, rfl, size, blocks, ?_⟩
+    -- Step 3 is the result.
+    cases h3 : Pbkdf2.pbkdf2 password mixed 1 length with
+    | error e => simp [h3] at h
+    | ok key' => simpa [h3] using h
 
 /-! ## Error codes -/
 
