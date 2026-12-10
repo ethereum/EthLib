@@ -116,9 +116,11 @@ theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
     -- The head of the store is a viable leaf, not the fallback to the justified block.
     (viable : ∀ head, ((e.world n).state v).getHead config = .ok head →
       ((e.world n).state v).isViableLeaf config head = .ok true)
-    -- Up to this event, each honest vote of the store carries the voting source of its head.
+    -- Up to this event, each honest vote of the store in its current slot carries the voting
+    -- source of its head.
     (votingSource : ∀ k ≤ n, ∀ head slot index (vote : AttestationData),
       ((e.world k).state v).getHead config = .ok head →
+      ((e.world k).state v).getCurrentSlot config = .ok slot →
       HonestVoteData config checks ((e.world k).state v) slot index vote →
       ((e.world k).state v).getVotingSource config head.root = .ok vote.source)
     -- Each vote of `v` in its view is one that `v` sent earlier under `MaySign`.
@@ -171,13 +173,13 @@ theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
       anchorRun.justifiedCheckpointOk] at lower
     exact lower
   obtain ⟨oldHead, -, -, -, oldHeadOk, -⟩ := id oldData
-  have oldSource := votingSource k before oldHead _ _ _ oldHeadOk oldData
+  have oldSource := votingSource k before oldHead _ _ _ oldHeadOk oldSlot oldData
   have oldBelow := (forwardAll k v honest).votingSource_le_justified sound positive slots
     (anchorLower k) oldSource
   have advance := (e.checkpointsAdvance_of_le v before).1.epoch_le
   -- The later source is one that a viable leaf allows.
   obtain ⟨head, -, -, -, headOk, -⟩ := id honestData
-  have newSource := votingSource n le_rfl head _ _ _ headOk honestData
+  have newSource := votingSource n le_rfl head _ _ _ headOk nowSlot honestData
   have nowEpoch : ((e.world n).state v).getCurrentStoreEpoch config =
       .ok (computeEpochAtSlot preset data.slot) := by
     simp [Store.getCurrentStoreEpoch, nowSlot, bind, Except.bind, pure, Except.pure]
