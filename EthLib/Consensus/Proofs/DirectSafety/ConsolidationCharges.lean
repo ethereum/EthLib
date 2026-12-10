@@ -252,4 +252,133 @@ private theorem replayQueue_epoch {s : BeaconState preset fork} {post : BalanceR
 
 end Replay
 
+section Slot
+
+/-- The upgrades keep the queue: Electra starts it empty, and the later forks carry it. -/
+private theorem pendingQueue_processUpgrades {x y : ForkedBeaconState preset}
+    (ok : processUpgrades config checks x = .ok y) : pendingQueue y = pendingQueue x := by
+  fun_induction processUpgrades config checks x generalizing y with
+  | case1 s due ih =>
+    obtain ⟨next, nextOk, rest⟩ := bind_ok_iff.mp ok
+    refine (ih next rest).trans ?_
+    -- One upgrade keeps the list of the queue, which is empty before Electra.
+    have kept := upgradeNext_pending (pre := s)
+      (P := fun {f} (t : BeaconState preset f) =>
+        ∀ electra : .pectra ≤ f, (t.pendingConsolidations electra).data.toList = pendingQueue s)
+      (fun _ before electra => absurd electra (Nat.not_le_of_lt before))
+      (fun _ before empty electra => by
+        have early : ¬ Fork.pectra ≤ s.fork := Nat.not_le_of_lt before
+        rw [empty electra]
+        simp [pendingQueue, early])
+      (fun electra later _ _ queue _ held _ =>
+        (congrArg Array.toList queue).trans (held electra))
+      (fun electra => by simp [pendingQueue, electra]) nextOk
+    unfold pendingQueue
+    split
+    · exact kept ‹_›
+    · rename_i notElectra
+      have earlier := Nat.lt_of_lt_of_le next.2 (Nat.le_refl _)
+      simp only [show ¬ Fork.pectra ≤ s.fork from
+        fun electra => notElectra (Nat.le_trans electra (Nat.le_of_lt next.2)), ↓reduceDIte]
+  | case2 s due => cases ok; rfl
+
+/-- The stages after the payments keep the queue. -/
+private theorem pendingQueue_stagesAfter {fork : Fork} {s t : BeaconState preset fork}
+    (trace : EpochTrace (EpochStage.action config checks)
+      (EpochStage.stagesAfter .payments) s t) :
+    pendingQueue ⟨fork, t⟩ = pendingQueue ⟨fork, s⟩ := by
+  have same : SamePendingQueue s t :=
+    trace.transport (fun a b => SamePendingQueue a b) (fun _ => rfl)
+      (fun one two => two.trans one) fun k member a b computed =>
+        (EpochStage.action_cases.mp computed).samePendingQueue (by
+          rintro rfl
+          exact absurd member (by decide))
+  unfold SamePendingQueue at same
+  simp only [pendingQueue, same]
+
+/-- A slot drops a prefix of the queue.
+
+Its consolidation credits are at most the effective balances at its start of the dropped
+sources, when the queue names only sources of the registry. -/
+private theorem slot_queue {m m' : ForkedBeaconState preset}
+    (ok : advanceSlotAcross config checks m = .ok m')
+    (present : ∀ c ∈ pendingQueue m, c.sourceIndex.toNat < m.state.validators.data.size) :
+    ∃ n, pendingQueue m' = (pendingQueue m).drop n ∧
+      ∀ events, (Step.slot ok).balanceEvents = .ok events →
+        consolidationCredits events ≤
+          (((pendingQueue m).take n).map fun c => effectiveAt m c.sourceIndex.toNat).sum := by
+  obtain ⟨advanced, advancedOk, upgradesOk⟩ := bind_ok_iff.mp ok
+  have upgraded := pendingQueue_processUpgrades upgradesOk
+  obtain ⟨run, advancedEq⟩ := advanceSlot_steps advancedOk
+  -- Caching the slot keeps the queue and the registry.
+  obtain ⟨writes, cachedEq⟩ := processSlot_ok run.cachedOk
+  have cachedQueue : pendingQueue ⟨m.fork, run.cached⟩ = pendingQueue m := by
+    rw [cachedEq]; rfl
+  have cachedValidators : run.cached.validators = m.state.validators := by
+    rw [cachedEq]
+  have cachedEffective (i : Nat) : effectiveAt ⟨m.fork, run.cached⟩ i = effectiveAt m i := by
+    simp only [effectiveAt, cachedValidators]
+  have presentCached : ∀ c ∈ pendingQueue ⟨m.fork, run.cached⟩,
+      c.sourceIndex.toNat < run.cached.validators.data.size := by
+    rw [cachedQueue, cachedValidators]
+    exact present
+  -- No crossing records a consolidation.
+  have noCrossing {crossings : List (BalanceEvent preset)}
+      (crossingOk : upgradeBalanceReplay (config := config) (checks := checks)
+        ⟨m.fork, advanced⟩ = .ok crossings) : consolidationCredits crossings = 0 := by
+    have crossing := upgradeBalanceReplay_crossing crossingOk
+    unfold consolidationCredits
+    refine List.sum_eq_zero fun x member => ?_
+    obtain ⟨e, inside, rfl⟩ := List.mem_map.mp member
+    simp [crossing e inside]
+  rcases epochIfLast_cases run.epochedOk with ⟨last, epochOk⟩ | ⟨notLast, same⟩
+  · -- At the last slot of an epoch, the replay before the payments drops a prefix.
+    obtain ⟨middle, paid, head, paidOk, tail⟩ := processEpoch_cut .payments epochOk
+    rw [show EpochStage.stagesBefore .payments = EpochStage.prefixStages from rfl] at head
+    have cutOk : epochBeforePayments config checks run.cached = .ok middle :=
+      (epochBeforePayments_eq_run config checks run.cached).trans
+        (EpochTrace.run_ok_iff.mpr head)
+    obtain ⟨recorded, recordOk⟩ := epochBalanceReplay_before cutOk
+    obtain ⟨n, dropped, -, -, bound⟩ := replayQueue_epoch presentCached recordOk
+    -- The payments and the stages after them keep the queue.
+    have paidQueue : pendingQueue ⟨m.fork, paid⟩ = pendingQueue ⟨m.fork, middle⟩ := by
+      have kept := (EpochStage.action_cases.mp paidOk).samePendingQueue (by decide)
+      unfold SamePendingQueue at kept
+      simp only [pendingQueue, kept]
+    have resultQueue : pendingQueue m' = pendingQueue ⟨m.fork, middle⟩ := by
+      rw [upgraded, advancedEq, ← paidQueue, ← pendingQueue_stagesAfter tail]
+      rfl
+    refine ⟨n, by rw [resultQueue, dropped, cachedQueue], fun events replayed => ?_⟩
+    obtain ⟨advanced', cached', crossings, advancedOk', -, cachedOk', crossingOk, split⟩ :=
+      Step.balanceEvents_slot_any_fork ok replayed
+    obtain rfl := Except.ok.inj (advancedOk'.symm.trans advancedOk)
+    obtain rfl := Except.ok.inj (cachedOk'.symm.trans run.cachedOk)
+    rcases split with ⟨-, rfl⟩ | ⟨middle', -, -, recorded', recordOk', -, -, -, -, -, -, -,
+      rfl, -⟩
+    · rw [noCrossing crossingOk]
+      exact Nat.zero_le _
+    · obtain ⟨-, rfl⟩ := Prod.mk.inj (Except.ok.inj (recordOk'.symm.trans recordOk))
+      rw [consolidationCredits, List.map_append, List.sum_append, ← consolidationCredits,
+        ← consolidationCredits, noCrossing crossingOk, Nat.add_zero, ← cachedQueue]
+      refine bound.trans (Nat.le_of_eq ?_)
+      congr 1
+      exact List.map_congr_left fun c _ => cachedEffective _
+  · -- Inside an epoch, the slot keeps the queue and records only crossings.
+    refine ⟨0, ?_, fun events replayed => ?_⟩
+    · rw [upgraded, advancedEq, List.drop_zero, ← cachedQueue]
+      simp only [AdvanceSlotRun.result, same]
+      rfl
+    · obtain ⟨advanced', cached', crossings, advancedOk', -, cachedOk', crossingOk, split⟩ :=
+        Step.balanceEvents_slot_any_fork ok replayed
+      obtain rfl := Except.ok.inj (advancedOk'.symm.trans advancedOk)
+      rcases split with ⟨-, rfl⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, next, nextEq, -, last,
+        -⟩
+      · rw [noCrossing crossingOk]
+        exact Nat.zero_le _
+      · have equal : next = run.next :=
+          UInt64.toNat_inj.mp (nextEq.trans run.next_toNat.symm)
+        exact absurd (equal ▸ last) notLast
+
+end Slot
+
 end EthLib.Consensus.DirectSafety

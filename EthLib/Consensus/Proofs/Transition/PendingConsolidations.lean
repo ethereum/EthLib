@@ -377,16 +377,16 @@ It holds vacuously before Electra, and the Electra upgrade starts with an empty 
 The later upgrades carry the slot, the registry, the queue and the earliest consolidation epoch.
 
 The property must cross such a carry. -/
-private theorem upgradeNext_pending (P : ∀ {f : Fork}, BeaconState preset f → Prop)
+theorem upgradeNext_pending (P : ∀ {f : Fork}, BeaconState preset f → Prop)
+    {pre : ForkedBeaconState preset}
     (vacuous : ∀ {f : Fork} (s : BeaconState preset f), f < .pectra → P s)
-    (empty : ∀ t : BeaconState preset .pectra,
+    (empty : ∀ t : BeaconState preset .pectra, pre.fork < .pectra →
       (∀ electra, (t.pendingConsolidations electra).data.toList = []) → P t)
     (carried : ∀ {f g : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
       (electra : .pectra ≤ f) (later : .pectra ≤ g), t.slot = s.slot →
       t.validators.data = s.validators.data →
       (t.pendingConsolidations later).data = (s.pendingConsolidations electra).data →
       t.earliestConsolidationEpoch later = s.earliestConsolidationEpoch electra → P s → P t)
-    {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (holds : P pre.state) (ok : upgradeNext config checks pre = .ok post) :
     P post.val.state := by
@@ -415,7 +415,7 @@ private theorem upgradeNext_pending (P : ∀ {f : Fork}, BeaconState preset f �
       · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queueOk
         rfl) compounded
     have queue := (kept.trans kept').queue
-    apply empty
+    apply empty _ (show Fork.dencun < .pectra by decide)
     intro electra
     unfold SamePendingQueue at queue
     rw [queue]
@@ -1844,7 +1844,7 @@ private theorem upgrade {pre : ForkedBeaconState preset}
     (fun _ before => ⟨⟨fun electra => absurd electra (Nat.not_le_of_lt before),
       fun electra => absurd electra (Nat.not_le_of_lt before)⟩,
       fun electra => absurd electra (Nat.not_le_of_lt before)⟩)
-    (fun _ empty => ⟨⟨fun electra => by simp [empty electra],
+    (fun _ _ empty => ⟨⟨fun electra => by simp [empty electra],
       fun electra => by simp [empty electra]⟩, fun electra => by simp [empty electra]⟩)
     (fun {_ _ s t} electra later slot validators queue earliest holds => by
       have epoch : getCurrentEpoch t = getCurrentEpoch s := by
