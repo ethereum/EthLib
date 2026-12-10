@@ -135,9 +135,7 @@ private theorem foldlM_slashIfSlashable_flagged {config : Config}
 
 /-- Steps that start with the flag unset set it exactly when one index names a slashable validator.
 
-The validator is slashable in the first state, at its epoch.
-
-Until a validator is slashed, each step returns the state it reads. -/
+The validator is slashable in the first state, at its epoch. -/
 private theorem foldlM_slashIfSlashable_flag_iff {config : Config} {indices : List ValidatorIndex}
     {state after : BeaconState preset fork} {flag : Bool}
     (computed : indices.foldlM (slashIfSlashable config) (state, false) = .ok (after, flag)) :
@@ -149,6 +147,7 @@ private theorem foldlM_slashIfSlashable_flag_iff {config : Config} {indices : Li
     obtain ⟨-, rfl⟩ := computed
     simp
   | cons index rest ih =>
+    -- Until a validator is slashed, each step returns the state it reads.
     simp only [List.foldlM, bind_ok_iff] at computed
     obtain ⟨⟨next, nextFlag⟩, stepped, computed⟩ := computed
     obtain ⟨run, ⟨slashable, -, rfl⟩ | ⟨quiet, rfl, rfl⟩⟩ := slashIfSlashable_cases stepped
@@ -223,11 +222,11 @@ theorem processAttesterSlashing_slashable_of_ok {config : Config} {checks : Sign
   (foldlM_slashIfSlashable_flag_iff
     (foldlM_slashIfSlashable_of_processAttesterSlashing computed)).mp rfl
 
-/-- A slashing of two conflicting valid attestations fails for want of a slashed validator.
+/-- A slashing of two conflicting valid attestations fails its last check exactly in one case.
 
-It fails so exactly when no validator in both is slashable.
+That case is that no validator in both attestations is slashable at the epoch of the state.
 
-Then it fails with that error, which counts the validators in both. -/
+That error counts the validators in both. -/
 theorem processAttesterSlashing_eq_noneSlashed_iff {config : Config} {checks : SignatureChecks}
     {state : BeaconState preset fork} {slashing : AttesterSlashing preset fork}
     -- The two data are a double or surround vote.

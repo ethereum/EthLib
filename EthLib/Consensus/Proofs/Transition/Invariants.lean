@@ -2336,9 +2336,9 @@ theorem BlockRun.syncAggregate_ok {block : BeaconBlock preset fork}
     rw [run.result_of_lt_altair (Nat.lt_of_not_le altair)]
     rfl
 
-/-- A block fails when one of its attester slashings fails.
+/-- A block fails when the steps before one of its attester slashings succeed and it then fails.
 
-That slashing fails at the state that the steps before it reach. -/
+It fails at the state that those steps reach. -/
 theorem processBlock_ne_ok_of_processAttesterSlashing {config : Config}
     {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
     {state turn : BeaconState preset fork} {block : BeaconBlock preset fork} {j : Nat}
