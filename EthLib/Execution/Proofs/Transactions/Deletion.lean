@@ -73,12 +73,6 @@ theorem refundCounter_prepareFirstFrame {chainId : Nat} {message : Message fork}
     -- With or without a delegate, the frame keeps the refund counter.
     exact run.result_of (fun _ => rfl) fun _ _ _ => rfl
 
-/-- The output of a frame has the state of that frame. -/
-theorem state_ofFrame (evm : Evm fork Meter) (refund : Nat) (touched : Std.ExtTreeSet Address) :
-    (CallOutput.ofFrame evm refund touched).state = evm.state := by
-  unfold CallOutput.ofFrame
-  split <;> rfl
-
 /-- The output of a frame leaves to delete only accounts that the frame marks. -/
 theorem accountsToDelete_ofFrame_subset (evm : Evm fork Meter) (refund : Nat)
     (touched : Std.ExtTreeSet Address) :

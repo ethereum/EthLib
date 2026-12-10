@@ -104,4 +104,68 @@ theorem processTransaction_unfold {fork : Fork} (env : BlockEnvironment fork)
       else runTransaction Nat env block included tx precompiles lifted := by
   rfl
 
+/-! ## The output of a frame
+
+`CallOutput.ofFrame` splits on the error of the frame.
+
+Most fields read the same either way. -/
+
+/-- The output of a frame has the state of that frame. -/
+theorem state_ofFrame {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter)
+    (refund : Nat) (touched : Std.ExtTreeSet Address) :
+    (CallOutput.ofFrame evm refund touched).state = evm.state := by
+  unfold CallOutput.ofFrame
+  split <;> rfl
+
+/-- The output of a frame has the execution gas left in that frame. -/
+theorem gasLeft_ofFrame {fork : Fork} (evm : Evm fork Meter) (refund : Nat)
+    (touched : Std.ExtTreeSet Address) :
+    (CallOutput.ofFrame evm refund touched).gasLeft = GasMeter.gasLeft evm.gas := by
+  unfold CallOutput.ofFrame
+  split <;> rfl
+
+/-- The output of a frame has the state gas left in the reservoir of that frame. -/
+theorem reservoir_ofFrame {fork : Fork} (evm : Evm fork Meter) (refund : Nat)
+    (touched : Std.ExtTreeSet Address) :
+    (CallOutput.ofFrame evm refund touched).reservoir = GasMeter.reservoir evm.gas := by
+  unfold CallOutput.ofFrame
+  split <;> rfl
+
+/-- The output of a frame has the net state gas that frame used. -/
+theorem stateGasUsed_ofFrame {fork : Fork} (evm : Evm fork Meter) (refund : Nat)
+    (touched : Std.ExtTreeSet Address) :
+    (CallOutput.ofFrame evm refund touched).stateGasUsed = GasMeter.stateGasUsed evm.gas := by
+  unfold CallOutput.ofFrame
+  split <;> rfl
+
+/-- The output of a frame has the error of that frame. -/
+theorem error_ofFrame {fork : Fork} (evm : Evm fork Meter) (refund : Nat)
+    (touched : Std.ExtTreeSet Address) :
+    (CallOutput.ofFrame evm refund touched).error = evm.error := by
+  unfold CallOutput.ofFrame
+  split
+  · rfl
+  · rename_i fine
+    exact (Option.not_isSome_iff_eq_none.mp (by simpa using fine)).symm
+
+/-- The output of a frame that fails keeps only its state, gas, earlier refund, error and output.
+-/
+theorem ofFrame_of_error {fork : Fork} {evm : Evm fork Meter} (failed : evm.error.isSome = true)
+    (refund : Nat) (touched : Std.ExtTreeSet Address) :
+    CallOutput.ofFrame evm refund touched =
+      ⟨evm.state, GasMeter.gasLeft evm.gas, GasMeter.reservoir evm.gas, refund, #[], #[], ∅, ∅,
+        evm.error, evm.output, GasMeter.stateGasUsed evm.gas⟩ := by
+  simp only [CallOutput.ofFrame, failed, ↓reduceIte]
+
+/-- The output of a frame that succeeds keeps its logs, accounts to delete and refund counter.
+-/
+theorem ofFrame_of_ok {fork : Fork} {evm : Evm fork Meter} (ok : evm.error = none)
+    (refund : Nat) (touched : Std.ExtTreeSet Address) :
+    CallOutput.ofFrame evm refund touched =
+      ⟨evm.state, GasMeter.gasLeft evm.gas, GasMeter.reservoir evm.gas,
+        refund + evm.substate.refundCounter.toNat, evm.substate.logs, evm.substate.simulatedLogs,
+        evm.substate.accountsToDelete, touched, none, evm.output,
+        GasMeter.stateGasUsed evm.gas⟩ := by
+  simp only [CallOutput.ofFrame, ok, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+
 end EthLib.Execution.Transactions

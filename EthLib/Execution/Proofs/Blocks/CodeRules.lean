@@ -107,20 +107,14 @@ private theorem keepsCodeOrigin_processMessageCall {Meter : Type} [GasMeter Mete
   · rw [hprep] at h
     dsimp only at h
     have vfirst := Transactions.keepsCodeOrigin_prepareFirstFrame hprep
-    have hframe : ∀ {evm : Evm fork Meter} {r : Nat} {t : Std.ExtTreeSet Address},
-        (Transactions.CallOutput.ofFrame evm r t).state = evm.state := by
-      intro evm r t
-      unfold Transactions.CallOutput.ofFrame
-      dsimp only
-      split <;> rfl
     split at h
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      rw [hframe]
+      rw [Transactions.state_ofFrame]
       exact vfirst.trans (keepsCodeOrigin_processCreateMessage hrun)
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      rw [hframe]
+      rw [Transactions.state_ofFrame]
       exact vfirst.trans (keepsCodeOrigin_processMessage hrun)
 
 /-- A message keeps the origin of the code hashes and the rules of its codes.

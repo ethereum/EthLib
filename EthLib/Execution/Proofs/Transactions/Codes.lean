@@ -139,21 +139,15 @@ private theorem allCodes_processMessageCall [LawfulGasMeter Meter] {chainId : Na
   · rw [hprep] at h
     dsimp only at h
     have vfirst := allCodes_prepareFirstFrame available hprep
-    have hframe : ∀ {evm : Evm fork Meter} {r : Nat} {t : Std.ExtTreeSet Address},
-        (CallOutput.ofFrame evm r t).state = evm.state := by
-      intro evm r t
-      unfold CallOutput.ofFrame
-      dsimp only
-      split <;> rfl
     split at h
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      rw [hframe]
+      rw [state_ofFrame]
       exact ⟨hasCodes_processCreateMessage hrun vfirst.1,
         hasPreCodes_processCreateMessage hrun vfirst.2⟩
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      rw [hframe]
+      rw [state_ofFrame]
       exact ⟨hasCodes_processMessage hrun vfirst.1, hasPreCodes_processMessage hrun vfirst.2⟩
 
 /-! ## The transaction -/

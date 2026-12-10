@@ -241,22 +241,16 @@ theorem processMessageCall_of_error [LawfulGasMeter Meter] {chainId : Nat}
   split at h
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    unfold CallOutput.ofFrame at failed ⊢
-    split
-    · rename_i herr
-      exact ⟨rfl, rfl, (hstart.trans (processCreateMessage_sameOutside_of_error hrun herr)).mono
-        (by simp)⟩
-    · rename_i herr
-      simp [herr] at failed
+    rw [error_ofFrame] at failed
+    rw [ofFrame_of_error failed]
+    exact ⟨rfl, rfl,
+      (hstart.trans (processCreateMessage_sameOutside_of_error hrun failed)).mono (by simp)⟩
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
-    unfold CallOutput.ofFrame at failed ⊢
-    split
-    · rename_i herr
-      exact ⟨rfl, rfl, (hstart.trans (processMessage_sameOutside_of_error hrun herr)).mono
-        (by simp)⟩
-    · rename_i herr
-      simp [herr] at failed
+    rw [error_ofFrame] at failed
+    rw [ofFrame_of_error failed]
+    exact ⟨rfl, rfl,
+      (hstart.trans (processMessage_sameOutside_of_error hrun failed)).mono (by simp)⟩
 
 end Meter
 
@@ -541,20 +535,14 @@ theorem processMessageCall_reads_of_error [LawfulGasMeter Meter] {chainId : Nat}
     split at hout
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp hout
       cases h
-      unfold CallOutput.ofFrame at herr ⊢
-      split
-      · rename_i herr'
-        exact ⟨rfl, rfl, rfl, .inr ⟨first, hfirst, processCreateMessage_reads_of_error hrun herr'⟩⟩
-      · rename_i herr'
-        simp [herr'] at herr
+      rw [error_ofFrame] at herr
+      rw [ofFrame_of_error herr]
+      exact ⟨rfl, rfl, rfl, .inr ⟨first, hfirst, processCreateMessage_reads_of_error hrun herr⟩⟩
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp hout
       cases h
-      unfold CallOutput.ofFrame at herr ⊢
-      split
-      · rename_i herr'
-        exact ⟨rfl, rfl, rfl, .inr ⟨first, hfirst, processMessage_reads_of_error hrun herr'⟩⟩
-      · rename_i herr'
-        simp [herr'] at herr
+      rw [error_ofFrame] at herr
+      rw [ofFrame_of_error herr]
+      exact ⟨rfl, rfl, rfl, .inr ⟨first, hfirst, processMessage_reads_of_error hrun herr⟩⟩
 
 /-- The first frame of a creation reads as the state before it, at every address and code hash.
 
@@ -812,11 +800,8 @@ theorem runTransaction_values_of_error {Meter : Type} [GasMeter Meter] [LawfulGa
         rw [hfirst, hmsg_target.1, hto] at houtput
         obtain ⟨⟨evm, _⟩, -, houtput⟩ := bind_ok_iff.mp houtput
         cases houtput
-        unfold CallOutput.ofFrame at failed ⊢
-        split
-        · rfl
-        · rename_i herr'
-          simp [herr'] at failed
+        rw [error_ofFrame] at failed
+        rw [ofFrame_of_error failed]
       | some to =>
         have htarget_eq : to = target := by
           simpa [messageTarget, hto] using htarget
@@ -830,11 +815,9 @@ theorem runTransaction_values_of_error {Meter : Type} [GasMeter Meter] [LawfulGa
         rw [hfirst, hmsg_target.1, hto] at houtput
         obtain ⟨⟨evm, _⟩, -, houtput⟩ := bind_ok_iff.mp houtput
         cases houtput
-        unfold CallOutput.ofFrame at failed ⊢
-        split
-        · exact hrefund
-        · rename_i herr'
-          simp [herr'] at failed
+        rw [error_ofFrame] at failed
+        rw [ofFrame_of_error failed]
+        exact hrefund
 
 /-- Before Hegotá, a transaction whose message fails leaves the fees and the nonce of the sender.
 
