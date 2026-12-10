@@ -246,13 +246,12 @@ FORK_CHOICE: dict[int, tuple[str, Kind]] = {
     # A list index past the votes of the block.
     # In a store that the handlers build, each vote has one entry per committee position.
     55: ("ptcPositionOutOfRange", IndexError),
-    # EthLib's handlers keep the blocks, states, payloads and votes of one fork per store.
+    # EthLib's handlers keep the blocks and states of one fork per store.
     # So no case of the source reaches these errors.
     56: ("blockOfOtherFork", None),
     57: ("blockStateOfOtherFork", None),
     58: ("checkpointStateOfOtherFork", None),
-    59: ("payloadOfOtherFork", None),
-    60: ("latestMessageOfOtherFork", None),
+    # Codes 59 and 60 are retired: payloads and votes are read at their own fork.
 }
 
 # The table of each error type whose constructors a message names.

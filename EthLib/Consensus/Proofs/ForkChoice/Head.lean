@@ -111,36 +111,34 @@ variable {tally : Except ForkChoiceError VoteTally}
 /-- The node that a vote supports is a node of the block of the vote. -/
 theorem getSupportedNode_root {message : ForkedLatestMessage} {node : ForkChoiceNode}
     (supported : store.getSupportedNode message = .ok node) : node.root = message.root := by
-  obtain ⟨f, message⟩ := message
-  by_cases same : f = fork
-  · subst same
-    unfold getSupportedNode at supported
-    by_cases gloas : .glamsterdam ≤ f
-    · simp only [Forked.get?_self, gloas, ↓reduceDIte, bind, Except.bind] at supported
+  unfold getSupportedNode at supported
+  by_cases gloas : .glamsterdam ≤ fork
+  · simp only [gloas, ↓reduceIte] at supported
+    cases slot : message.slot? with
+    | none =>
+      simp only [slot, pure, Except.pure, Except.ok.injEq] at supported
+      rw [← supported]
+    | some s =>
+      simp only [slot, bind, Except.bind] at supported
       cases known : store.block message.root with
       | error e => simp [known] at supported
       | ok block =>
-        rw [known] at supported
-        by_cases lt : block.slot < message.slot gloas <;>
+        simp only [known] at supported
+        by_cases lt : block.slot < s <;>
           simp only [lt, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at supported <;>
-          rw [← supported] <;> rfl
-    · simp only [Forked.get?_self, gloas, ↓reduceDIte, pure, Except.pure, Except.ok.injEq]
-        at supported
-      rw [← supported]
-      rfl
-  · simp [getSupportedNode, Forked.get?_eq_none (α := LatestMessage) ⟨f, message⟩ same, throw,
-      throwThe, MonadExceptOf.throw] at supported
+          rw [← supported]
+  · simp only [gloas, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at supported
+    rw [← supported]
 
-/-- A vote of another fork than the store supports no node, and names its fork. -/
-theorem getSupportedNode_of_otherFork {message : ForkedLatestMessage}
-    (other : message.fork ≠ fork) :
-    store.getSupportedNode message =
-      .error (.latestMessageOfOtherFork message.root message.fork) := by
-  simp [getSupportedNode, Forked.get?_eq_none _ other, throw, throwThe, MonadExceptOf.throw]
+/-- From Gloas a vote without a slot, from before Gloas, supports the pending node of its block. -/
+theorem getSupportedNode_of_slot?_none {message : ForkedLatestMessage}
+    (gloas : .glamsterdam ≤ fork) (noSlot : message.slot? = none) :
+    store.getSupportedNode message = .ok ⟨message.root, .pending⟩ := by
+  simp [getSupportedNode, gloas, noSlot, pure, Except.pure]
 
-/-- Before Gloas a vote supports the pending node of its block. -/
-theorem getSupportedNode_of_lt {message : LatestMessage fork} (before : fork < .glamsterdam) :
-    store.getSupportedNode ⟨fork, message⟩ = .ok ⟨message.root, .pending⟩ := by
+/-- Before Gloas a vote of any fork supports the pending node of its block. -/
+theorem getSupportedNode_of_lt {message : ForkedLatestMessage} (before : fork < .glamsterdam) :
+    store.getSupportedNode message = .ok ⟨message.root, .pending⟩ := by
   have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   simp [getSupportedNode, later, pure, Except.pure]
 
@@ -150,8 +148,8 @@ theorem getSupportedNode_of_same_slot {message : LatestMessage fork}
     (found : store.blocks[message.root]? = some block)
     (notLater : message.slot gloas ≤ block.slot) :
     store.getSupportedNode ⟨fork, message⟩ = .ok ⟨message.root, .pending⟩ := by
-  simp [getSupportedNode, gloas, Store.block, found, UInt64.not_lt.mpr notLater, bind, Except.bind,
-    pure, Except.pure]
+  simp [getSupportedNode, gloas, ForkedLatestMessage.slot?_mk gloas, Store.block, found,
+    UInt64.not_lt.mpr notLater, bind, Except.bind, pure, Except.pure]
 
 /-- From Gloas a vote from a later slot than its known block supports the full or the empty node.
 
@@ -161,7 +159,8 @@ theorem getSupportedNode_of_lt_slot {message : LatestMessage fork}
     (found : store.blocks[message.root]? = some block) (later : block.slot < message.slot gloas) :
     store.getSupportedNode ⟨fork, message⟩ =
       .ok ⟨message.root, if message.payloadPresent gloas then .full else .empty⟩ := by
-  simp [getSupportedNode, gloas, Store.block, found, later, bind, Except.bind, pure, Except.pure]
+  simp [getSupportedNode, gloas, ForkedLatestMessage.slot?_mk gloas, Store.block, found, later,
+    ForkedLatestMessage.payloadPresent_mk gloas, bind, Except.bind, pure, Except.pure]
 
 /-- A vote at the fork of the store for a held block supports a node. -/
 theorem getSupportedNode_exists {message : LatestMessage fork}
@@ -181,21 +180,16 @@ theorem isAncestor_getSupportedNode {message : ForkedLatestMessage} {node : Fork
       store.isAncestor ⟨message.root, .pending⟩ ⟨root, .pending⟩ := by
   by_cases gloas : .glamsterdam ≤ fork
   · rw [isAncestor_head_pending gloas, getSupportedNode_root supported]
-  · obtain ⟨f, message⟩ := message
-    by_cases same : f = fork
-    · subst same
-      rw [getSupportedNode_of_lt (Nat.lt_of_not_le gloas), Except.ok.injEq] at supported
-      rw [← supported]
-      rfl
-    · rw [getSupportedNode_of_otherFork same] at supported
-      cases supported
+  · simp only [getSupportedNode, gloas, ↓reduceIte, pure, Except.pure, Except.ok.injEq]
+      at supported
+    rw [← supported]
 
 /-- From Gloas a vote for a block the store does not hold supports no node. -/
 theorem getSupportedNode_of_unknown {message : LatestMessage fork} (gloas : .glamsterdam ≤ fork)
     (missing : store.blocks[message.root]? = none) :
     store.getSupportedNode ⟨fork, message⟩ = .error (.unknownBlock message.root) := by
-  simp [getSupportedNode, gloas, Store.block, missing, bind, Except.bind, throw, throwThe,
-    MonadExceptOf.throw]
+  simp [getSupportedNode, gloas, ForkedLatestMessage.slot?_mk gloas, Store.block, missing, bind,
+    Except.bind, throw, throwThe, MonadExceptOf.throw]
 
 /-- Before Gloas the children of a node are the pending nodes of the known blocks built on it.
 

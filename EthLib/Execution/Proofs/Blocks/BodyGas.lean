@@ -1,5 +1,6 @@
 module
 
+public import Batteries.Data.List.Basic
 public import EthLib.Execution.Proofs.Blocks.Transition
 public import EthLib.Execution.Proofs.Transactions.FrameInclusion
 public import EthLib.Execution.Proofs.Transactions.Inclusion
@@ -371,6 +372,36 @@ theorem applyFrameTransaction_gasUsed_le {env : BlockEnvironment fork} {index : 
   rw [hCumulative]
   simp only [frameGasBound, Nat.add_mul, Nat.one_mul]
   omega
+
+/-- The gas that an included frame transaction adds to the block, from its frame receipts.
+
+Each frame receipt stays within the execution and state limits of its frame.
+
+It adds the execution gas, the state gas of the receipts and the blob gas of the transaction. -/
+theorem applyFrameTransaction_gas_eq_receipts {env : BlockEnvironment fork} {index : Nat}
+    {before after : BodyOutput fork} {tx : FrameTransactions.FrameTransaction}
+    {overrides : BodyOverrides}
+    (h : applyFrameTransaction (N := Except BlockError) env index before tx overrides =
+      .ok after) :
+    ∃ (included : FrameIncluded fork) (payer : Address) (receipts : List FrameReceipt),
+      checkFrameInclusion env.chainId env before.gas (.ofBlock before.block) tx = .ok included ∧
+      List.Forall₂ (fun r : FrameReceipt => fun f : FrameTransactions.Frame =>
+        r.gasUsed.execution ≤ f.limits.execution.toNat ∧
+          r.gasUsed.state ≤ f.limits.state.toNat) receipts tx.frames ∧
+      after.receipts = before.receipts ++
+        [(FrameTransactions.FRAME_TX_TYPE,
+          .frame included.since after.cumulativeGasUsed payer receipts)] ∧
+      -- The execution gas is the intrinsic gas plus the receipts, held to the calldata floor.
+      after.gas = before.gas.add
+        ⟨max (included.validation.intrinsic.execution +
+          (receipts.map (·.gasUsed.execution)).sum) included.validation.intrinsic.calldataFloor,
+         (receipts.map (·.gasUsed.state)).sum,
+         Fees.BlobBaseFee.calculateTotalBlobGas (.frame tx)⟩ := by
+  obtain ⟨included, out, hi, ho, _, hg, _, hr, _, _⟩ := applyFrameTransaction_eq_ok h
+  have he := processFrameTransaction_executionGas (checkFrameInclusion_ok hi).1 rfl ho
+  have hs := processFrameTransaction_stateGas ho
+  exact ⟨included, out.payer, out.receipts, hi, processFrameTransaction_receipts_le_limits ho, hr,
+    by simpa only [he, hs] using hg⟩
 
 /-- A body that runs records in each receipt at most the sum of the weights of its transactions.
 

@@ -134,10 +134,12 @@ def builderMayExit (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
     Except ForkChoiceError Bool := do
   -- The check applies only to a bid on the block hash of the latest bid of the state.
   if bid.parentBlockHash != (state.latestExecutionPayloadBid gloas).blockHash then return false
-  -- The payload is the envelope that the store keeps for the parent block.
+  -- The payload is the envelope that the store keeps for the parent block, of its own fork.
   let envelope ← store.payload gloas bid.parentBlockRoot
-  -- The requests of that envelope ask the builder to exit.
-  return envelope.executionRequests.exitsBuilder gloas builder
+  -- Its requests, converted to the fork of the bid, ask the builder to exit.
+  --
+  -- The fork of the bid keys the exit: from PQ the last 32 bytes of each key, for any envelope.
+  return (envelope.executionRequestsAt fork gloas).exitsBuilder gloas builder
 
 /-! ## The topic -/
 

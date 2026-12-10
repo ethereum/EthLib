@@ -133,6 +133,10 @@ def root : Root := message.value.root
 /-- The epoch of the vote, read at the fork of the vote. -/
 def epoch (preset : Preset) : Epoch := getLatestMessageEpoch preset message.value
 
+/-- The slot of the vote, which only a vote from Gloas has. -/
+def slot? : Option Slot :=
+  if gloas : .glamsterdam ≤ message.fork then some (message.value.slot gloas) else none
+
 /-- Whether the vote says that the payload of its block is present; only a vote from Gloas can. -/
 def payloadPresent : Bool :=
   -- From Gloas, the payload vote of the message.
@@ -301,14 +305,6 @@ inductive ForkChoiceError where
 
   The error gives the checkpoint, then the fork of the state. -/
   | checkpointStateOfOtherFork (checkpoint : Checkpoint) (fork : Fork)
-  /-- The payload of the block with the root is of another fork than the rule that reads it.
-
-  The error gives the root of the block, then the fork of the payload. -/
-  | payloadOfOtherFork (root : Root) (fork : Fork)
-  /-- A latest vote is of another fork than the rule that reads it.
-
-  The error gives the root of the block of the vote, then the fork of the vote. -/
-  | latestMessageOfOtherFork (root : Root) (fork : Fork)
   deriving Repr
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -317,7 +313,7 @@ The code ignores the arguments of the constructor, which the message carries.
 
 A new constructor takes a new code, so that each code keeps its meaning.
 
-The codes 43 to 52 are retired, and no constructor takes them again. -/
+The codes 43 to 52, 59 and 60 are retired, and no constructor takes them again. -/
 def ForkChoiceError.code : ForkChoiceError → UInt32
   | .anchorStateMismatch .. => 1
   | .unknownBlock _ => 2
@@ -367,8 +363,6 @@ def ForkChoiceError.code : ForkChoiceError → UInt32
   | .blockOfOtherFork .. => 56
   | .blockStateOfOtherFork .. => 57
   | .checkpointStateOfOtherFork .. => 58
-  | .payloadOfOtherFork .. => 59
-  | .latestMessageOfOtherFork .. => 60
 
 /-- A root or a hash in hex, for the message of an error. -/
 def ForkChoiceError.hex {n : Nat} (bytes : Vector UInt8 n) : String :=
@@ -458,10 +452,6 @@ instance : ToString ForkChoiceError where
     | .checkpointStateOfOtherFork checkpoint fork =>
       s!"the state for the checkpoint at epoch {checkpoint.epoch}, root {hex checkpoint.root}, " ++
         s!"is of the other fork {fork.name}"
-    | .payloadOfOtherFork root fork =>
-      s!"the verified payload of the block {hex root} is of the other fork {fork.name}"
-    | .latestMessageOfOtherFork root fork =>
-      s!"a latest vote for the block {hex root} is of the other fork {fork.name}"
 
 variable (preset : Preset) (fork : Fork)
 
@@ -621,19 +611,13 @@ def blockState? (root : Root) : Option (BeaconState preset fork) :=
   -- EthLib's choice: a state of another fork reads as none, as if the store held no state.
   (store.blockState root).toOption
 
-/-- From Gloas: the verified payload of a block at the fork of the store, or an error.
+/-- From Gloas: the verified payload of a block, with its fork, or an error when there is none.
 
-The error is for no verified payload, or one of another fork. -/
+A rule reads the payload at its own fork. -/
 def payload (gloas : .glamsterdam ≤ fork) (root : Root) :
-    Except ForkChoiceError (ExecutionPayloadEnvelope preset fork) :=
+    Except ForkChoiceError (ForkedExecutionPayloadEnvelope preset) :=
   match (store.payloads gloas)[root]? with
-  | some forked =>
-    -- The payload, when it is of the fork of the store.
-    --
-    -- A payload of another fork is an error.
-    match forked.get? fork with
-    | some envelope => return envelope
-    | none => throw (.payloadOfOtherFork root forked.fork)
+  | some envelope => return envelope
   | none => throw (.payloadNotVerified root)
 
 /-- Whether the store holds the verified payload of the block with a root, from Gloas. -/

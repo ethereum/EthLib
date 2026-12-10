@@ -275,6 +275,36 @@ def empty (preset : Preset) (fork : Fork) : ExecutionRequests preset fork where
   builderPreregistrations := fun _ => ⟨#[], Nat.zero_le _⟩
   voluntaryExits := fun _ => ⟨#[], Nat.zero_le _⟩
 
+/-- From Gloas: the requests at another fork from Gloas, with each list of both forks copied.
+
+A list that only the other fork has is empty.
+
+A list that only the fork of the requests has is dropped. -/
+def convert {preset : Preset} {fork : Fork} (requests : ExecutionRequests preset fork)
+    (gloas : .glamsterdam ≤ fork) (to : Fork) (gloasTo : .glamsterdam ≤ to) :
+    ExecutionRequests preset to where
+  -- From Gloas both forks share the limits of the first three lists.
+  deposits := ⟨requests.deposits.data,
+    forkLimit_eq_of_switch gloas gloasTo ▸ requests.deposits.bound⟩
+  withdrawals := ⟨requests.withdrawals.data,
+    forkLimit_eq_of_switch gloas gloasTo ▸ requests.withdrawals.bound⟩
+  consolidations := ⟨requests.consolidations.data,
+    forkLimit_eq_of_switch gloas gloasTo ▸ requests.consolidations.bound⟩
+  -- Both forks have the lists of builders.
+  builderDeposits := fun _ => requests.builderDeposits gloas
+  builderExits := fun _ => requests.builderExits gloas
+  -- A list from Heze or PQ is copied when the requests have it, else empty.
+  validatorPqRegistrations := fun _ =>
+    if heze : .hegota ≤ fork then requests.validatorPqRegistrations heze else ⟨#[], Nat.zero_le _⟩
+  builderPqRegistrations := fun _ =>
+    if heze : .hegota ≤ fork then requests.builderPqRegistrations heze else ⟨#[], Nat.zero_le _⟩
+  validatorPreregistrations := fun _ =>
+    if pq : .pq ≤ fork then requests.validatorPreregistrations pq else ⟨#[], Nat.zero_le _⟩
+  builderPreregistrations := fun _ =>
+    if pq : .pq ≤ fork then requests.builderPreregistrations pq else ⟨#[], Nat.zero_le _⟩
+  voluntaryExits := fun _ =>
+    if pq : .pq ≤ fork then requests.voluntaryExits pq else ⟨#[], Nat.zero_le _⟩
+
 /-- The names of the fields of the requests at a fork, in their order. -/
 def names (fork : Fork) : List String :=
   ["deposits", "withdrawals", "consolidations"] ++
