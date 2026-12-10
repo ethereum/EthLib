@@ -56,7 +56,7 @@ private theorem sum_filter_mono {α : Type} (items : List α) (p q : α → Bool
 /-- A call that moves the queue to a later epoch leaves at most its rate. -/
 private theorem DepartureQueueCall.left_le_rate (call : DepartureQueueCall)
     (moved : call.earliest.toNat < call.epoch.toNat) : call.left.toNat ≤ call.rate.toNat := by
-  obtain ⟨-, spent, last⟩ := churnQueue_spend call.computed
+  obtain ⟨-, spent, last⟩ := placeInChurnQueue_spend call.computed
   rcases last with same | below
   · have reset : call.earliest < call.epoch := UInt64.lt_iff_toNat_lt.mpr moved
     simp only [← same, reset, ↓reduceIte, Nat.sub_self, Nat.zero_mul, Nat.add_zero] at spent
@@ -275,7 +275,7 @@ theorem exitCarryExcess_le_of_settled {g w x : ForkedBeaconState preset}
     -- That bound on the churn is an assumption.
     (exitRates : ∀ {u v : ForkedBeaconState preset} (step : Step config checks u v),
       suffix.Contains step → ∀ rate : Gwei,
-        exitChurnLimit config u.state = .ok rate → rate.toNat ≤ exitCap)
+        exitChurnLimitAtFork config u.state = .ok rate → rate.toNat ≤ exitCap)
     -- The consolidation churn where each step of the run starts is at most `consolidationCap`.
     --
     -- That bound on the churn is an assumption.
@@ -449,7 +449,7 @@ theorem exitCarryExcess_le_exitCarryBound {g w x : ForkedBeaconState preset}
     (high exitCap consolidationCap : Nat) (events : List (BalanceEvent preset))
     (exitRates : ∀ {u v : ForkedBeaconState preset} (step : Step config checks u v),
       suffix.Contains step → ∀ rate : Gwei,
-        exitChurnLimit config u.state = .ok rate → rate.toNat ≤ exitCap)
+        exitChurnLimitAtFork config u.state = .ok rate → rate.toNat ≤ exitCap)
     (consolidationRates : ∀ {u v : ForkedBeaconState preset} (step : Step config checks u v),
       suffix.Contains step → .pectra ≤ u.fork → ∀ rate : Gwei,
         getConsolidationChurnLimit config u.state = .ok rate →
@@ -500,7 +500,7 @@ theorem source_safety_of_weakSubjectivityPeriod_of_settled
     {exitCap consolidationCap : Nat}
     (exitRates : ∀ {u v : ForkedBeaconState preset} (step : Step config checks u v),
       suffix.Contains step → ∀ rate : Gwei,
-        exitChurnLimit config u.state = .ok rate → rate.toNat ≤ exitCap)
+        exitChurnLimitAtFork config u.state = .ok rate → rate.toNat ≤ exitCap)
     (consolidationRates : ∀ {u v : ForkedBeaconState preset} (step : Step config checks u v),
       suffix.Contains step → .pectra ≤ u.fork → ∀ rate : Gwei,
         getConsolidationChurnLimit config u.state = .ok rate →

@@ -479,13 +479,13 @@ private theorem exit_site_opened_rate (x : ForkedBeaconState preset) (high : Nat
     (electra : .pectra ≤ x.fork) {fork : Fork} {s : BeaconState preset fork}
     (gloas : Bool) (flag : gloas = false → fork < .glamsterdam) {total rate : Gwei}
     (read : getTotalActiveBalance s = .ok total)
-    (computed : exitChurnLimit config s = .ok rate) (atEpoch : Nat)
+    (computed : exitChurnLimitAtFork config s = .ok rate) (atEpoch : Nat)
     (ceiling : total.toNat ≤ stakeCeilingAtWith config gloas x high atEpoch) :
     ∀ n, atEpoch ≤ n - (getCurrentEpoch x.state).toNat →
       rate.toNat ≤ exitFlowAtWith (config := config) gloas x high
         (n - (getCurrentEpoch x.state).toNat) := by
   intro n later
-  have rateBound := exitChurnLimit_le_exitChurnFor flag read computed
+  have rateBound := exitChurnLimitAtFork_le_exitChurnFor flag read computed
   have stake := ceiling.trans (ceilingAtWith_mono (config := config) electra gloas high later)
   have bound := rateBound.trans (exitChurnFor_mono gloas stake)
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
@@ -495,7 +495,7 @@ private theorem exit_call_opened_rate (x : ForkedBeaconState preset) (high : Nat
     (electra : .pectra ≤ x.fork) {fork : Fork} {s : BeaconState preset fork}
     (gloas : Bool) (flag : gloas = false → fork < .glamsterdam) (call : DepartureQueueCall)
     (first : computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first)
-    (computed : exitChurnLimit config s = .ok call.rate) {total : Gwei}
+    (computed : exitChurnLimitAtFork config s = .ok call.rate) {total : Gwei}
     (read : getTotalActiveBalance s = .ok total)
     (ceiling : total.toNat ≤ stakeCeilingAtWith config gloas x high
       ((getCurrentEpoch s).toNat - (getCurrentEpoch x.state).toNat)) :
@@ -769,8 +769,8 @@ private theorem run_joint_departures_high_scalar (x : ForkedBeaconState preset) 
       indexable
       (by
         intro u v step member rate computed
-        obtain ⟨total, read⟩ := exitChurnLimit_total_any_fork computed
-        exact (exitChurnLimit_le_exitChurnFor (contains_step_flagged member flag).1 read
+        obtain ⟨total, read⟩ := exitChurnLimitAtFork_total_any_fork computed
+        exact (exitChurnLimitAtFork_le_exitChurnFor (contains_step_flagged member flag).1 read
           computed).trans ((exitChurnFor_le_exitCapFor gloas _).trans
             (exitCapFor_mono gloas (lastCeiling step member read))))
       (by

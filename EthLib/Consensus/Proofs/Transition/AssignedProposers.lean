@@ -118,7 +118,7 @@ private theorem assignedProposers_advanceSlot {fork : Fork} {s t : BeaconState p
     rw [cachedEq]
     exact held.transfer (.of_data rfl) (fun late => ⟨late, rfl⟩)
   have epochedHeld : AssignedProposers run.epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · exact assignedProposers_processEpoch cachedHeld epochedOk
     · rw [same]
       exact cachedHeld

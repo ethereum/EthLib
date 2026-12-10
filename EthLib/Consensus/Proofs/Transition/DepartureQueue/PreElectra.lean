@@ -93,15 +93,16 @@ theorem validatorChurnLimit_le_cohortCap {fork : Fork} (s : BeaconState preset f
   validatorChurnLimit_le_of_active s limitOk bound ((activeCount_le_size s).trans bounded)
 
 /-- A finite pre-Electra exit is assigned only while its count cohort has room. -/
-private theorem exitQueue_count_room {fork : Fork} {s queued : BeaconState preset fork}
+private theorem exitEpochAndUpdateChurnAtFork_count_room {fork : Fork}
+    {s queued : BeaconState preset fork}
     (early : fork < .pectra) {amount : Gwei} {epoch : Epoch}
-    (ok : exitQueue config s amount = .ok (queued, epoch))
+    (ok : exitEpochAndUpdateChurnAtFork config s amount = .ok (queued, epoch))
     (finite : epoch ≠ FAR_FUTURE_EPOCH) (bound : Nat) (counted : activeCount s ≤ bound) :
     queued = s ∧
       (s.validators.data.toList.filter (·.exitEpoch == epoch)).length <
         max 1 (cohortCap config bound) := by
   have notElectra : ¬ .pectra ≤ fork := Nat.not_le_of_lt early
-  simp only [exitQueue, notElectra, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
+  simp only [exitEpochAndUpdateChurnAtFork, notElectra, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
     Except.ok.injEq, Prod.mk.injEq] at ok
   obtain ⟨placed, scheduled, rfl, rfl⟩ := ok
   obtain ⟨limit, limitOk⟩ := getValidatorChurnLimit_of_exitQueueEpoch scheduled
@@ -273,7 +274,8 @@ private theorem CountCohortStep.exit {f : Fork} {s t : BeaconState preset f}
   · rw [unchanged.2]; exact .refl _ bound
   · have queuedSame : queued = s := by
       have notElectra : ¬ .pectra ≤ f := Nat.not_le_of_lt early
-      simp only [exitQueue, notElectra, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
+      simp only
+        [exitEpochAndUpdateChurnAtFork, notElectra, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
         Except.ok.injEq, Prod.mk.injEq] at queue
       obtain ⟨_, _, same, _⟩ := queue
       exact same.symm
@@ -282,10 +284,10 @@ private theorem CountCohortStep.exit {f : Fork} {s t : BeaconState preset f}
     rw [setValidator_eq_setValidatorAt] at set
     apply CountCohortStep.setValidatorAt bound
       found _ set
-    · exact .inr (by have later := exitQueue_lt queue; dsimp only; omega)
+    · exact .inr (by have later := exitEpochAndUpdateChurnAtFork_lt queue; dsimp only; omega)
     · intro finite _
       simpa only [List.countP_eq_length_filter] using
-        (exitQueue_count_room early queue finite bound counted).2
+        (exitEpochAndUpdateChurnAtFork_count_room early queue finite bound counted).2
 
 private theorem CountCohortStep.increase {f : Fork} {s t : BeaconState preset f}
     (bound : Nat) {index amount : UInt64} (ok : increaseBalance s index amount = .ok t) :
@@ -486,7 +488,7 @@ private theorem CountCohortStep.slot {f : Fork} {s t : BeaconState preset f}
       (by simp only [getCurrentEpoch, cachedSlot]; exact Nat.le_refl _)
   have middle :
       CountCohortStep config bound run.cached run.epoched ∧ run.epoched.slot = run.cached.slot := by
-    obtain ⟨_, advanced⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, advanced⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame advanced
       -- The epoch pass runs at the cached state, which has the registry and slot of `s`.
       have cachedCount : activeCount run.cached = activeCount s := activeCount_eq_of_activeStep

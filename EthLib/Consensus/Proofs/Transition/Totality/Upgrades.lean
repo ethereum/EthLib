@@ -240,9 +240,9 @@ theorem upgradeToGloas_ok {pre : BeaconState preset .fusaka}
   obtain ⟨root, rooted⟩ := Serialization.Ssz.SszType.hashTreeRoot_total
     (ExecutionRequests.sized_empty (preset := preset) (fork := .glamsterdam))
   -- The upgrade keeps the registry, the mixes and the slot, so the draws read the same values.
-  have epoch : getCurrentEpoch (upgradeFields config pre root) = getCurrentEpoch pre := rfl
+  have epoch : getCurrentEpoch (upgradeGloasFields config pre root) = getCurrentEpoch pre := rfl
   -- The upgrade to Gloas computes the first window of payload timeliness committees.
-  obtain ⟨window, windowOk⟩ := initializePtcWindow_ok (state := upgradeFields config pre root)
+  obtain ⟨window, windowOk⟩ := initializePtcWindow_ok (state := upgradeGloasFields config pre root)
     (by rw [epoch]; exact seedRoom) lookahead (by rw [epoch]; exact slotRoom) perEpoch
     (fun offset le => by
       rw [epoch]
@@ -254,7 +254,7 @@ theorem upgradeToGloas_ok {pre : BeaconState preset .fusaka}
   -- The checks of the deposit signatures never fail.
   obtain ⟨post, onboarded⟩ := onboardBuildersFromPendingDeposits_ok (config := config)
     (checks := checks)
-    (state := { upgradeFields config pre root with ptcWindow := fun _ => window }) rfl
+    (state := { upgradeGloasFields config pre root with ptcWindow := fun _ => window }) rfl
     (Nat.lt_of_le_of_lt ((pre.pendingDeposits (by decide)).size_le (by decide))
       preset.PENDING_DEPOSITS_LIMIT.toNat_lt)
     funded

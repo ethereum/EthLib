@@ -554,7 +554,7 @@ private theorem slot_step {before after : ForkedBeaconState preset}
   have endEpoch : (getCurrentEpoch after.state).toNat =
       run.next.toNat / preset.SLOTS_PER_EPOCH.toNat := by
     simp [getCurrentEpoch_toNat, processUpgrades_slot upgraded]
-  obtain ⟨boundary, epochOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · obtain ⟨weighed, weighedOk, frame⟩ := processEpoch_frame epochOk
     refine ⟨run.cached, weighed, run.cachedOk, bits.trans frame.justificationBits,
       justified.1.trans frame.previousJustified, justified.2.trans frame.currentJustified,

@@ -164,11 +164,11 @@ private theorem onTickPerSlot_keeps {timeMs : UInt64} {after : Store preset fork
         subst ticked
         exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
-private theorem catchUp_keeps {tickSlot : Slot} {start after : Store preset fork}
-    (caught : catchUp config start tickSlot = .ok after) : Fixes start after := by
-  induction start using catchUp.induct config tickSlot with
+private theorem tickToSlot_keeps {tickSlot : Slot} {start after : Store preset fork}
+    (caught : tickToSlot config start tickSlot = .ok after) : Fixes start after := by
+  induction start using tickToSlot.induct config tickSlot with
   | _ start ih =>
-    rw [catchUp.eq_1] at caught
+    rw [tickToSlot.eq_1] at caught
     simp only [bind_ok_iff] at caught
     obtain ⟨current, -, caught⟩ := caught
     split at caught
@@ -186,7 +186,7 @@ private theorem onTick_keeps {timeMs : UInt64} {after : Store preset fork}
   unfold onTick at ticked
   simp only [bind_ok_iff] at ticked
   obtain ⟨tickSlot, -, caught, caughtUp, ticked⟩ := ticked
-  exact (catchUp_keeps caughtUp).trans (onTickPerSlot_keeps ticked)
+  exact (tickToSlot_keeps caughtUp).trans (onTickPerSlot_keeps ticked)
 
 private theorem storeTargetCheckpointState_keeps {checks : SignatureChecks} {target : Checkpoint}
     {after : Store preset fork}
@@ -400,14 +400,18 @@ private theorem onBlock_entries {checks : SignatureChecks} {sources : BlockSourc
 /-- From Heze, after an envelope each block with an answer on inclusion lists still has one.
 
 The block of the envelope has one too. -/
-private theorem recordEnvelope_answers {sources : BlockSources preset fork} {root : Root}
+private theorem recordEnvelopeInclusionListSatisfaction_answers {sources : BlockSources preset fork}
+    {root : Root}
     {payload : ExecutionPayload preset fork} {recorded : Store preset fork}
-    (record : a.recordEnvelope sources root payload = .ok recorded) (heze : .hegota ≤ fork)
+    (record : a.recordEnvelopeInclusionListSatisfaction sources root payload = .ok recorded)
+      (heze : .hegota ≤ fork)
     (r : Root) :
     (((a.payloadInclusionListSatisfaction heze)[r]?).isSome →
       ((recorded.payloadInclusionListSatisfaction heze)[r]?).isSome) ∧
     ((recorded.payloadInclusionListSatisfaction heze)[root]?).isSome := by
-  simp only [recordEnvelope, heze, dite_true, recordPayloadInclusionListSatisfaction, bind_ok_iff,
+  simp only
+    [recordEnvelopeInclusionListSatisfaction, heze, dite_true,
+      recordPayloadInclusionListSatisfaction, bind_ok_iff,
     mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at record
   obtain ⟨_, _, _, _, _, _, rfl⟩ := record
   exact ⟨isSome_insert_of, isSome_insert_self⟩
@@ -426,8 +430,8 @@ private theorem onExecutionPayloadEnvelope_keeps {checks : SignatureChecks}
     exact accepted ▸ .refl a
   obtain ⟨_, _, _, _, recorded, record, rfl⟩ :=
     onExecutionPayloadEnvelope_ok (fun heze => by simpa [heze] using known) accepted
-  have answers := recordEnvelope_answers record
-  obtain ⟨_, rfl⟩ := recordEnvelope_frame record
+  have answers := recordEnvelopeInclusionListSatisfaction_answers record
+  obtain ⟨_, rfl⟩ := recordEnvelopeInclusionListSatisfaction_frame record
   refine ⟨fun _ h => h, fun _ h => h, fun _ => ⟨fun _ h => h, fun _ h => h, fun _ h => h,
     fun heze r => ⟨(answers heze r).1, fun verified => ?_⟩⟩⟩
   by_cases same : signed.message.beaconBlockRoot = r

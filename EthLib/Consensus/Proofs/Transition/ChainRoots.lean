@@ -126,7 +126,7 @@ private theorem advanceSlot_finalized {state after : BeaconState preset fork}
       after.finalizedCheckpoint = state.currentJustifiedCheckpoint := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   have cachedFrame := frame_processSlot run.cachedOk
-  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     dsimp only
     rw [frame.finalized]

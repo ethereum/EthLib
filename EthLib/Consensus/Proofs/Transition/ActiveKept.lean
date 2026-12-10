@@ -293,13 +293,13 @@ private theorem blockKeeps_initiateValidatorExit {index : ValidatorIndex}
     initiateValidatorExit_ok computed
   · rw [unchanged.2]
     exact ExitsStart.of_data
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitEpochAndUpdateChurnAtFork_validators queue).1
     have found : getValidatorAt queued index.toNat = .ok old := by
       rw [← getValidator_eq_getValidatorAt]
       exact (getValidator_of_validators_eq same index).trans read
     rw [setValidator_eq_setValidatorAt] at set
     have epoch : getCurrentEpoch queued = getCurrentEpoch state := by
-      simp only [getCurrentEpoch, (frame_exitQueue queue).slot]
+      simp only [getCurrentEpoch, (frame_exitEpochAndUpdateChurnAtFork queue).slot]
     have starts := ExitsStart.setValidatorAt (state := queued) found
       (fun _ _ => epoch ▸ active old read far) set
     intro j v w before after far' assigned
@@ -428,7 +428,7 @@ private theorem blockKeeps_processWithdrawalRequest {electra : .pectra ≤ fork}
     rw [getValidator_eq_ok_iff.mpr accepted.found] at read
     obtain rfl := Except.ok.inj read
     -- The request is accepted only for a validator that is active.
-    exact activationLe_of_active (isActiveValidator_of_canRequest accepted.allowed)
+    exact activationLe_of_active (isActiveValidator_of_canRequestWithdrawal accepted.allowed)
   · exact blockKeeps_requestPartialWithdrawal withdrawn
 
 private theorem blockKeeps_queueExcessActiveBalance {electra : .pectra ≤ fork}
@@ -1079,7 +1079,7 @@ private theorem advanceSlot_kept (computed : advanceSlot config checks state = .
       ActiveKept (activityFixedEpoch run.cached) run.cached run.epoched by
     refine ⟨validators ▸ kept.1, first.trans ?_⟩
     exact (epoch ▸ kept.2).trans (ActiveKept.of_validators rfl _)
-  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · exact ⟨processEpoch_registryGrows epochedOk, activeKept_processEpoch epochedOk⟩
   · rw [same]
     exact ⟨Nat.le_refl _, ActiveKept.refl _ _⟩
@@ -1478,7 +1478,7 @@ private theorem exitsStart_advanceSlot (altair : .altair ≤ fork)
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have first : BlockKeeps state run.cached :=
     BlockKeeps.of_validators (by rw [cachedEq]) (by rw [cachedEq])
-  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · rw [processEpoch_of_altair altair] at epochedOk
     exact ExitsStart.of_data_right
       ((first.trans (blockKeeps_processEpochAltair epochedOk)).2 altair)

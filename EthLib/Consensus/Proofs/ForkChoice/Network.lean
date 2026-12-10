@@ -359,7 +359,7 @@ theorem Execution.clock_bounds {ν κ : Type*} [DecidableEq ν] {checks : Signat
         unfold Store.onTick at tick
         simp only [bind_ok_iff] at tick
         obtain ⟨_, _, _, catchup, perSlot⟩ := tick
-        exact (Store.onTickPerSlot_frame perSlot).2.1.trans (Store.catchUp_frame catchup).1
+        exact (Store.onTickPerSlot_frame perSlot).2.1.trans (Store.tickToSlot_frame catchup).1
       have tm : t.timeMs.toNat = time := by
         rw [(Store.onTick_frame tick).1]
         exact UInt64.toNat_ofNat_of_lt' fits
@@ -579,8 +579,8 @@ theorem onTick_sameSlot {store : Store preset fork} {slot : Slot} {timeMs : UInt
     (current : store.getCurrentSlot config = .ok slot)
     (slotted : computeSlotAtTimeMs config store.genesisTimeMs timeMs = .ok slot) :
     store.onTick config timeMs = .ok { store with timeMs } := by
-  have caught : Store.catchUp config store slot = .ok store := by
-    rw [Store.catchUp]
+  have caught : Store.tickToSlot config store slot = .ok store := by
+    rw [Store.tickToSlot]
     simp [current, bind, Except.bind, pure, Except.pure]
   have later : ({ store with timeMs } : Store preset fork).getCurrentSlot config = .ok slot := by
     simp [Store.getCurrentSlot, slotted, Except.mapError]

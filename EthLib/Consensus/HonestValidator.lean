@@ -508,7 +508,7 @@ def getSignedInclusionList (config : Config) (store : Store preset fork)
 /-- From Heze: the key of the inclusion lists that a payload of a slot answers to.
 
 A slot 0 has no slot before it, and that is an error. -/
-def inclusionListView (store : Store preset fork) (parentRoot : Root) (slot : Slot) :
+def inclusionListKey (store : Store preset fork) (parentRoot : Root) (slot : Slot) :
     Except ValidatorDutyError (Slot × Root) := do
   -- The slot `s - 1` before the slot `s`.
   let previous ← (subChecked slot 1).mapError .arith
@@ -527,7 +527,7 @@ def getPayloadInclusionListTransactions (store : Store preset fork) (heze : .heg
     (state : BeaconState preset fork) (headRoot : Root) :
     Except ValidatorDutyError (List InclusionListTransaction) := do
   -- The key of the lists for the slot of the state, on the chain of the head.
-  let (previous, dependentRoot) ← inclusionListView store headRoot state.slot
+  let (previous, dependentRoot) ← inclusionListKey store headRoot state.slot
   -- The transactions of the lists under that key, timely or not, without equivocators.
   return (store.inclusionLists heze).transactions previous dependentRoot false
 
@@ -536,7 +536,7 @@ def getBidInclusionListBits (store : Store preset fork) (heze : .hegota ≤ fork
     (state : BeaconState preset fork) (bid : ExecutionPayloadBid preset fork) :
     Except ValidatorDutyError (InclusionListBits preset) := do
   -- The key of the lists for the slot of the bid, on the chain of its parent block.
-  let (previous, dependentRoot) ← inclusionListView store bid.parentBlockRoot bid.slot
+  let (previous, dependentRoot) ← inclusionListKey store bid.parentBlockRoot bid.slot
   -- The inclusion list committee of the slot before the bid.
   let committee ← (getInclusionListCommittee state previous).mapError .accessor
   -- A seat is set when its member sent a list that counts under the key, timely or not.
@@ -549,7 +549,7 @@ def isBidInclusionListInclusive (store : Store preset fork) (heze : .hegota ≤ 
     (state : BeaconState preset fork) (bid : ExecutionPayloadBid preset fork) :
     Except ValidatorDutyError Bool := do
   -- The key of the lists for the slot of the bid, on the chain of its parent block.
-  let (previous, dependentRoot) ← inclusionListView store bid.parentBlockRoot bid.slot
+  let (previous, dependentRoot) ← inclusionListKey store bid.parentBlockRoot bid.slot
   -- The inclusion list committee of the slot before the bid.
   let committee ← (getInclusionListCommittee state previous).mapError .accessor
   -- Each seat that the lists seen set, timely or not, is set in the bits of the bid.

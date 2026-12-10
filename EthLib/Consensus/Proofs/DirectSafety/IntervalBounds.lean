@@ -232,11 +232,11 @@ private theorem registry_run_bound {x y : ForkedBeaconState preset}
       unfold registry_block_allowance
       split <;> omega
   | @snoc middle last pre step ih =>
-    obtain ⟨slotsBefore, bound⟩ := ih
+    obtain ⟨slotsUntil, bound⟩ := ih
     have epochsBefore : (getCurrentEpoch x.state).toNat ≤
         (getCurrentEpoch middle.state).toNat := by
       rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-      exact Nat.div_le_div_right slotsBefore
+      exact Nat.div_le_div_right slotsUntil
     cases step with
     | slot ok =>
       obtain ⟨slot, growth⟩ := registry_slot_bound ok
@@ -277,7 +277,7 @@ private theorem registry_run_bound {x y : ForkedBeaconState preset}
         simp only [getCurrentEpoch, slot]
       simp only [oldAllowance] at bound
       simp only [newAllowance, Nat.add_zero, slot, epoch]
-      exact ⟨slotsBefore, by omega⟩
+      exact ⟨slotsUntil, by omega⟩
 
 /-- The registry window is independent of the endpoint, including a mid-epoch start. -/
 private theorem registry_le_window {x y : ForkedBeaconState preset} (tail : Run config checks x y)
@@ -593,10 +593,10 @@ private theorem exit_rate_le_window {g x y u w : ForkedBeaconState preset}
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     (step : Step config checks u w) (contained : tail.Contains step)
-    (rate : Gwei) (computed : exitChurnLimit config u.state = .ok rate) :
+    (rate : Gwei) (computed : exitChurnLimitAtFork config u.state = .ok rate) :
     rate.toNat ≤ exitChurnRateWith (config := config) gloas x high events := by
-  obtain ⟨total, read⟩ := exitChurnLimit_total_any_fork computed
-  exact (Apriori.exitChurnLimit_le_exitChurnFor
+  obtain ⟨total, read⟩ := exitChurnLimitAtFork_total_any_fork computed
+  exact (Apriori.exitChurnLimitAtFork_le_exitChurnFor
       (fun off => Nat.lt_of_le_of_lt (contains_fork_le contained) (flag off)) read computed).trans
     (Apriori.exitChurnFor_mono gloas (total_le_window_of_contains shared tail genesis caps slots
       gloas flag high endEpoch events replayed step contained read))
@@ -2615,7 +2615,7 @@ private theorem intervalLoss_step_deposit_epoch {x y : ForkedBeaconState preset}
     have sources := intervalLoss_upgrade_sources crossingOk
     obtain ⟨run, afterEq⟩ := advanceSlot_steps advanceOk
     have nextOk := run.liftedNextOk
-    obtain ⟨boundary, epochOk⟩ | ⟨boundary, _⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨boundary, epochOk⟩ | ⟨boundary, _⟩ := processEpochIfLastSlot_cases run.epochedOk
     · obtain ⟨middle, updated, recorded, recordOk, _⟩ :=
         epochBalanceReplay_result run.cached run.epoched epochOk
       have eventEq := Except.ok.inj (replayed.symm.trans

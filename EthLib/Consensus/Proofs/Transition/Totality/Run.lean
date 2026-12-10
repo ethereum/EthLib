@@ -242,7 +242,7 @@ theorem advanceSlotsAcross_of_step {Holds Ahead : ForkedBeaconState preset → P
     have nextSlot : next.state.slot.toNat = forked.state.slot.toNat + 1 := by
       rw [processUpgrades_slot upgraded]
       exact advanceSlot_slot advancedOk
-    have nextFork : forked.fork ≤ next.fork :=
+    have nextConsensusFork : forked.fork ≤ next.fork :=
       processUpgrades_fork_le (forked := ⟨forked.fork, advanced⟩) upgraded
     -- The rest of the run starts from the next state, one step later.
     have shifted : ∀ {steps reached}, advanceSlotsAcross config checks steps next = .ok reached →
@@ -255,7 +255,7 @@ theorem advanceSlotsAcross_of_step {Holds Ahead : ForkedBeaconState preset → P
         ahead (steps + 1) (by omega) reached (shifted reachedOk))
       (fun before => by
         rw [nextSlot, Nat.add_right_comm, Nat.add_assoc]
-        exact limit (Nat.lt_of_le_of_lt nextFork before))
+        exact limit (Nat.lt_of_le_of_lt nextConsensusFork before))
     exact ⟨after, by simp only [advanceSlotsAcross, nextOk, bind, Except.bind]; exact afterOk,
       afterHolds⟩
 

@@ -419,7 +419,7 @@ private theorem registry_atCap (before : fork < .pectra)
         obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok exited
         · rw [other inside _ same]
           exact kept
-        · obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+        · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
           obtain ⟨inside', rfl⟩ := setValidator_ok set
           rw [other inside' _ (named ▸ same)]
           change (b.putValidator j inside queued).validators.data[i]? = _

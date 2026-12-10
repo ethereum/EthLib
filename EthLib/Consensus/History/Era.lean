@@ -248,7 +248,7 @@ def matchBlocks : List (Nat × Int) → List Located → Except EraError (List (
 /-- The fork of a slot in a configuration. -/
 def forkAtSlot (preset : Preset) (config : Config) (slot : Nat) : Fork :=
   -- The fork that the configuration schedules at the epoch of the slot.
-  config.forkAtEpoch (computeEpochAtSlot preset (UInt64.ofNat slot))
+  config.consensusForkAtEpoch (computeEpochAtSlot preset (UInt64.ofNat slot))
 
 /-- The block of a record that the index gives the slot, checked against the state. -/
 def readBlock {fork : Fork} (preset : Preset) (config : Config) (state : BeaconState preset fork)

@@ -213,11 +213,11 @@ theorem computeBalanceWeightedSelection_ok {state : BeaconState preset fork}
 /-- A draw reads the same bytes and compares the same products at two forks.
 
 The two forks must be on the same side of Electra. -/
-theorem proposerDraw_eq_of_electra_iff {fork' : Base.Fork}
+theorem proposerDrawAccepts_eq_of_electra_iff {fork' : Base.Fork}
     (electra : .pectra ≤ fork' ↔ .pectra ≤ fork) :
-    proposerDraw preset fork' = proposerDraw preset fork := by
+    proposerDrawAccepts preset fork' = proposerDrawAccepts preset fork := by
   funext seed i balance
-  simp only [proposerDraw, drawHash, drawsPerHash, drawAccepts, electra]
+  simp only [proposerDrawAccepts, drawHash, drawsPerHash, drawAccepts, electra]
 
 /-- The search of a balance-weighted selection is the same at two forks.
 

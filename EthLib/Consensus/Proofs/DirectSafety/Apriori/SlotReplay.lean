@@ -45,15 +45,15 @@ private theorem QuietStep.blsChange {fork : Fork} {electra : .pectra ≤ fork}
       (run.validator.withdrawalCredentials[0] == COMPOUNDING_WITHDRAWAL_PREFIX[0]) = false := by
     rw [bls]
     decide
-  have first : (executionCredentials signed.message.toExecutionAddress)[0] =
+  have first : (eth1WithdrawalCredentials signed.message.toExecutionAddress)[0] =
       ETH1_ADDRESS_WITHDRAWAL_PREFIX[0] := by
-    simp [executionCredentials]
-  have new : ((executionCredentials signed.message.toExecutionAddress)[0] ==
+    simp [eth1WithdrawalCredentials]
+  have new : ((eth1WithdrawalCredentials signed.message.toExecutionAddress)[0] ==
       COMPOUNDING_WITHDRAWAL_PREFIX[0]) = false := by
     rw [first]
     decide
   -- An opaque name for the new credentials keeps unification from computing them.
-  generalize executionCredentials signed.message.toExecutionAddress = credentials at set new
+  generalize eth1WithdrawalCredentials signed.message.toExecutionAddress = credentials at set new
   have cap : withdrawalMaxEffectiveBalance preset fork
         { run.validator with withdrawalCredentials := credentials } =
       withdrawalMaxEffectiveBalance preset fork run.validator := by
@@ -346,7 +346,7 @@ private theorem reservedReplay_slot_inside {x u v : ForkedBeaconState preset} {h
   have notLast := nonlast run.next run.nextOk
   -- Inside an epoch the epoch step keeps the cached state.
   have epochedEq := run.epochedOk
-  rw [epochIfLast_of_inside notLast, Except.ok.injEq] at epochedEq
+  rw [processEpochIfLastSlot_of_inside notLast, Except.ok.injEq] at epochedEq
   rw [AdvanceSlotRun.result, ← epochedEq] at advancedEq
   -- No upgrade is due off the first slot of an epoch.
   have notDue : upgradeDue config (⟨fork, advanced⟩ : ForkedBeaconState preset) = false := by
@@ -678,7 +678,7 @@ private theorem reservedReplay_slotStep :
   obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
   have sum : run.next.toNat = s.slot.toNat + 1 := run.next_toNat
   have checked : addChecked s.slot 1 = .ok run.next := run.nextOk
-  obtain ⟨last, epochedOk⟩ | ⟨last, _⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨last, epochedOk⟩ | ⟨last, _⟩ := processEpochIfLastSlot_cases run.epochedOk
   · obtain ⟨middle, headTrace, _⟩ := processEpoch_suffix_framePath epochedOk
     have middleOk : epochBeforePayments config checks run.cached = .ok middle :=
       (epochBeforePayments_eq_run config checks run.cached).trans

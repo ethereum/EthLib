@@ -1538,7 +1538,7 @@ private theorem slot_compounding_kept {m n : ForkedBeaconState preset}
   rw [processUpgrades_validators_of_electra (s := ⟨m.fork, advanced⟩) electra upgraded]
   obtain ⟨run, rfl⟩ := advanceSlot_steps advancedOk
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
-  rcases epochIfLast_cases run.epochedOk with ⟨_, epochOk⟩ | ⟨_, same⟩
+  rcases processEpochIfLastSlot_cases run.epochedOk with ⟨_, epochOk⟩ | ⟨_, same⟩
   · have altair : .altair ≤ m.fork := Nat.le_trans (by decide) electra
     rw [cachedEq] at epochOk
     rw [processEpoch_of_altair altair] at epochOk
@@ -2867,9 +2867,9 @@ private theorem roundDown_mono {a b : ℕ} (le : a ≤ b) :
 private theorem gloasExitRate_le {fork' : Fork} {s : BeaconState preset fork'}
     (gloas : .glamsterdam ≤ fork') {rate : Gwei} (wide : ℕ)
     (band : ∀ t : Gwei, getTotalActiveBalance s = .ok t → t.toNat ≤ wide)
-    (computed : exitChurnLimit config s = .ok rate) :
+    (computed : exitChurnLimitAtFork config s = .ok rate) :
     rate.toNat ≤ PinTerms.exitChurnGloas preset config wide := by
-  simp only [exitChurnLimit, gloas, ↓reduceIte] at computed
+  simp only [exitChurnLimitAtFork, gloas, ↓reduceIte] at computed
   obtain ⟨total, read, -, rfl⟩ := getExitChurnLimit_ok_iff.mp computed
   rw [toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div]
   unfold PinTerms.exitChurnGloas
@@ -2907,9 +2907,9 @@ private theorem queueWindow_unfold_pre (before : fork < .pectra) (config : Confi
 private theorem exitRate_le {fork' : Fork} {s : BeaconState preset fork'}
     (early : fork' < .glamsterdam) {rate : Gwei} (wide : ℕ)
     (band : ∀ t : Gwei, getTotalActiveBalance s = .ok t → t.toNat ≤ wide)
-    (computed : exitChurnLimit config s = .ok rate) :
+    (computed : exitChurnLimitAtFork config s = .ok rate) :
     rate.toNat ≤ Apriori.activationExitChurn preset config wide := by
-  obtain ⟨total, read⟩ := DirectSafety.exitChurnLimit_total_any_fork computed
+  obtain ⟨total, read⟩ := DirectSafety.exitChurnLimitAtFork_total_any_fork computed
   exact (Apriori.Internal.exit_rate_le_churn early read computed).trans
     (Apriori.Internal.exit_churn_mono (band total read))
 
@@ -3182,7 +3182,7 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
         (pinTerms config pulled anc fin).depth * (E + C) + X +
           max (fin.consolidationBalanceToConsume electra).toNat C ∧
       (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
-        tailC.Contains step → ∀ rate : Gwei, exitChurnLimit config u.state = .ok rate →
+        tailC.Contains step → ∀ rate : Gwei, exitChurnLimitAtFork config u.state = .ok rate →
           rate.toNat ≤ E) ∧
       (∀ site ∈ tailC.consolidationSites, ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ C) ∧
@@ -3209,7 +3209,7 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
       have rateE : ∀ {u : ForkedBeaconState preset}, Run config checks ⟨fork, fin⟩ u →
           u.fork ≤ fork → fork ≤ u.fork →
           (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch pulled).toNat + 1 →
-          ∀ rate : Gwei, exitChurnLimit config u.state = .ok rate →
+          ∀ rate : Gwei, exitChurnLimitAtFork config u.state = .ok rate →
             rate.toNat ≤ PinTerms.exitChurnGloas preset config (PinTerms.wide pulled) :=
         fun pre back up uIn _ computed =>
           gloasExitRate_le (Nat.le_trans gloas up) _ (band _ pre back uIn) computed
@@ -3461,19 +3461,20 @@ private theorem queueDep_eq (config : Config)
 /-- The deposit churn of a state is at most the cap that the pin's deposit term reads.
 
 From Gloas it is the activation cap of EIP-8061, and before it the cap of Electra. -/
-private theorem depositChurnLimit_le_pinCap {f : Fork} {s : BeaconState preset f} {churn : Gwei}
-    (computed : depositChurnLimit config s = .ok churn) :
+private theorem depositChurnLimitAtFork_le_pinCap {f : Fork} {s : BeaconState preset f}
+    {churn : Gwei}
+    (computed : depositChurnLimitAtFork config s = .ok churn) :
     churn.toNat ≤ if .glamsterdam ≤ f then config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat
       else config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat := by
   by_cases gloas : .glamsterdam ≤ f
-  · rw [depositChurnLimit_of_gloas gloas] at computed
+  · rw [depositChurnLimitAtFork_of_gloas gloas] at computed
     simp only [getActivationChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
       at computed
     obtain ⟨exit, -, rfl⟩ := computed
     rw [ite_eq_left gloas, UInt64.toNat_min]
     exact Nat.min_le_left _ _
   · rw [ite_eq_right gloas]
-    exact DirectSafety.Apriori.depositChurnLimit_le_depositCapFor (gloas := false)
+    exact DirectSafety.Apriori.depositChurnLimitAtFork_le_depositCapFor (gloas := false)
       (fun _ => Nat.lt_of_not_le gloas) computed
 
 /-- The funding credits of the deposit events of a run from the split fit the deposit churn.
@@ -3508,7 +3509,7 @@ private theorem deposit_events_le (h : Setting config checks g split fin pulled 
       have same : a.fork = fork := Fork.ctorIdx_injective (Nat.le_antisymm
         (show a.fork ≤ fork from aFork)
         (show fork ≤ a.fork from fork_le_of_chainSteps toA.chainSteps))
-      have := depositChurnLimit_le_pinCap churnOk
+      have := depositChurnLimitAtFork_le_pinCap churnOk
       rw [same] at this
       exact this)
   have bound : ((ef ++ events).map DirectSafety.funding_deposit_credit).sum ≤

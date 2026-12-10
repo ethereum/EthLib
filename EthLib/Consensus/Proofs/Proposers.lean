@@ -67,10 +67,12 @@ theorem proposerCandidates_spec (gloas : .glamsterdam ≤ fork) {active : Array 
   simpa using this
 
 /-- From Electra, the proposer draw of every fork is the draw on two random bytes. -/
-theorem proposerDraw_of_pectra {fork' : Base.Fork} (electra : .pectra ≤ fork)
+theorem proposerDrawAccepts_of_pectra {fork' : Base.Fork} (electra : .pectra ≤ fork)
     (electra' : .pectra ≤ fork') (seed : Bytes32) (i : Nat) (balance : Gwei) :
-    proposerDraw preset fork seed i balance = proposerDraw preset fork' seed i balance := by
-  simp only [proposerDraw, drawAccepts, drawHash, drawsPerHash, electra, electra', ↓reduceIte]
+    proposerDrawAccepts preset fork seed i balance
+      = proposerDrawAccepts preset fork' seed i balance := by
+  simp only
+    [proposerDrawAccepts, drawAccepts, drawHash, drawsPerHash, electra, electra', ↓reduceIte]
 
 /-- A selection of one candidate that succeeds draws the proposer that the proposer search draws.
 
@@ -96,7 +98,7 @@ theorem proposerSearch_of_balanceWeightedSearch
     unfold balanceWeightedSearch at found
     -- The carried hash is the hash of the block of the draw, so the draw is the proposer draw.
     have carried : drawAccepts preset fork random.1 i =
-        proposerDraw preset fork seed i := by
+        proposerDrawAccepts preset fork seed i := by
       rw [random.2]
       rfl
     split at found
@@ -110,7 +112,7 @@ theorem proposerSearch_of_balanceWeightedSearch
     rw [weight, carried] at found
     rw [proposerSearch, candidate, registered]
     simp only [bind, Except.bind]
-    cases draw : proposerDraw preset fork seed i validator.effectiveBalance with
+    cases draw : proposerDrawAccepts preset fork seed i validator.effectiveBalance with
     | error e => simp [draw] at found
     | ok accepted =>
       simp only [draw] at found ⊢

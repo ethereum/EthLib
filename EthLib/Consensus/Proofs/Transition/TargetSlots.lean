@@ -71,7 +71,7 @@ theorem advanceSlot_kept (computed : advanceSlot config checks state = .ok after
     exact ⟨forkVersions.trans cachedFrame.forkVersions,
       root.trans cachedFrame.genesisValidatorsRoot,
       Nat.le_trans cachedFrame.registryGrows grows⟩
-  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     obtain ⟨-, -, -, -, -, validators, forkVersions, root, -, -⟩ :=
       processJustificationAndFinalization_keeps justifiedOk
@@ -106,7 +106,7 @@ theorem JustifiedEarly.of_advanceSlot (early : JustifiedEarly state)
   have afterEarly' := UInt64.le_iff_toNat_le.mp afterEarly
   rw [getCurrentEpoch_toNat, one] at afterEarly'
   dsimp only at afterEarly' ⊢
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
     have cachedFirst : getCurrentEpoch run.cached ≤ GENESIS_EPOCH + 1 :=
       UInt64.le_iff_toNat_le.mpr (by rw [one, cachedEpoch]; omega)
@@ -140,7 +140,7 @@ theorem advanceSlot_epochs (computed : advanceSlot config checks state = .ok aft
   have afterEpoch := getCurrentEpoch_toNat run.result
   dsimp only at afterEpoch
   refine ⟨run.next, run.cached, run.epoched, run.cachedOk, rfl, ?_⟩
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
     obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     refine .inl ⟨epochedOk, ?_, fun early => ?_⟩
@@ -215,7 +215,7 @@ theorem JustifiedSeparated.of_advanceSlot (early : JustifiedEarly state)
   rw [getCurrentEpoch_toNat, one] at late'
   dsimp only at late'
   apply UInt64.lt_iff_toNat_lt.mpr
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
     obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     have settled' := UInt64.le_iff_toNat_le.mp settled
@@ -241,7 +241,7 @@ theorem advanceSlot_previousJustified (computed : advanceSlot config checks stat
         (getPreviousEpoch after).toNat = (getCurrentEpoch state).toNat) := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   have cachedFrame := frame_processSlot run.cachedOk
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
     obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     dsimp only

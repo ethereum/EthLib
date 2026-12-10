@@ -195,22 +195,22 @@ def depositCapFor (config : Config) (gloas : Bool) : Nat :=
 /-- A state's deposit churn is at most the deposit cap.
 
 The flag must be set from Gloas on. -/
-theorem depositChurnLimit_le_depositCapFor {fork : Fork} {s : BeaconState preset fork}
+theorem depositChurnLimitAtFork_le_depositCapFor {fork : Fork} {s : BeaconState preset fork}
     {gloas : Bool} (flag : gloas = false → fork < .glamsterdam) {rate : Gwei}
-    (computed : depositChurnLimit config s = .ok rate) :
+    (computed : depositChurnLimitAtFork config s = .ok rate) :
     rate.toNat ≤ depositCapFor config gloas := by
   by_cases late : .glamsterdam ≤ fork
   · -- From Gloas the churn is capped by the activation cap of EIP-8061, and the flag is set.
     cases gloas
     · exact absurd (flag rfl) (Nat.not_lt_of_le late)
-    · rw [depositChurnLimit_of_gloas late] at computed
+    · rw [depositChurnLimitAtFork_of_gloas late] at computed
       simp only [getActivationChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
         at computed
       obtain ⟨_, -, rfl⟩ := computed
       rw [UInt64.toNat_min]
       exact (min_le_left _ _).trans (le_max_right _ _)
   · -- Before Gloas it is capped by the activation and exit cap.
-    rw [depositChurnLimit_of_lt (Nat.lt_of_not_ge late)] at computed
+    rw [depositChurnLimitAtFork_of_lt (Nat.lt_of_not_ge late)] at computed
     simp only [getActivationExitChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
       at computed
     obtain ⟨_, -, rfl⟩ := computed

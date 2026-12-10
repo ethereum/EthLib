@@ -289,7 +289,7 @@ def lightClientDigestMatches (preset : Preset) (config : Config) (genesisValidat
   -- The epoch `e` of the slot.
   let epoch := computeEpochAtSlot preset slot
   -- The fork at `e` is from Altair, which adds light clients.
-  .altair ≤ config.forkAtEpoch epoch &&
+  .altair ≤ config.consensusForkAtEpoch epoch &&
     -- The digest is the fork digest of `e`, under the root of the genesis validators of the chain.
     --
     -- A digest that cannot be computed matches nothing.

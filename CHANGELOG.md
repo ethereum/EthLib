@@ -2711,6 +2711,23 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, consensus definitions whose names did not say what they compute are renamed, with the lemmas whose names contain them.
+  No body and no statement changes.
+  - `forkOfDigest` (`Consensus/ForkDigest.lean`) becomes `firstEpochOfDigest`, since it returns an epoch, not a fork.
+    The Python function `fork_of_digest` keeps its name, since it returns the fork with the epoch.
+  - `Config.forkAtEpoch` and `Config.nextFork` (`Consensus/ForkSchedule.lean`) become `Config.consensusForkAtEpoch` and `Config.nextConsensusFork`, since they skip the forks of only the execution layer or the blob schedule.
+  - `exitChurnLimit` and `depositChurnLimit` (`Consensus/Churn.lean`) become `exitChurnLimitAtFork` and `depositChurnLimitAtFork`, since they choose the churn by fork, while `getExitChurnLimit` holds only from Gloas.
+  - `churnQueue` (`Consensus/Churn.lean`) becomes `placeInChurnQueue`, and `exitQueue` (`Consensus/Mutators.lean`) becomes `exitEpochAndUpdateChurnAtFork`.
+  - `Store.recordEnvelope`, `Store.catchUp` and `Store.slotsBefore` (`Consensus/ForkChoice/Handlers.lean`) become `Store.recordEnvelopeInclusionListSatisfaction`, `Store.tickToSlot` and `Store.slotsUntil`.
+  - `InclusionListStore.process` (`Consensus/InclusionList.lean`) becomes `InclusionListStore.processInclusionList`.
+  - `totalEffectiveBalance` (`Consensus/HonestProposer.lean`) becomes `sumEffectiveBalances`: unlike `getTotalBalance`, it counts a repeated index again and has no floor.
+  - `proposerDraw` (`Consensus/Accessors.lean`) becomes `proposerDrawAccepts`, and `inclusionListView` (`Consensus/HonestValidator.lean`) becomes `inclusionListKey`.
+  - `epochIfLast` (`Consensus/Transition/StateTransition.lean`) becomes `processEpochIfLastSlot`, and `canRequest` (`Consensus/Transition/Requests.lean`) becomes `canRequestWithdrawal`.
+  - `executionCredentials` (`Consensus/Transition/Withdrawals.lean`) becomes `eth1WithdrawalCredentials`, since it builds only `0x01` credentials.
+  - `upgradeFields` and `upgradeBid` (`Consensus/Transition/Upgrade.lean`) become `upgradeGloasFields` and `upgradeBidToGloas`, like their Heze siblings.
+
+  Migration: use the new names, and rename the lemmas the same way, such as `exitQueue_eq` to `exitEpochAndUpdateChurnAtFork_eq`.
+
 - In Lean, `ConsolidationQueueRise.Appends` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) states more: each new source was active at the current epoch, had no exit at the start of the block if it was in the registry there, and the new sources are distinct (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   A caller that builds an `Appends` must prove these facts, and a caller that destructures it gets two more components and a fourth fact for each new entry.
   `Run.consolidationCredits_le_charges` reads them.

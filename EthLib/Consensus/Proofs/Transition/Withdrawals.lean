@@ -34,22 +34,22 @@ theorem liftCount_ok_iff {n : Nat} {count : UInt64} :
 /-! ## Credentials that name an address -/
 
 /-- The new credentials start with the execution address prefix. -/
-theorem executionCredentials_prefix (address : ExecutionAddress) :
-    (executionCredentials address)[0] = ETH1_ADDRESS_WITHDRAWAL_PREFIX[0] := by
-  simp [executionCredentials]
+theorem eth1WithdrawalCredentials_prefix (address : ExecutionAddress) :
+    (eth1WithdrawalCredentials address)[0] = ETH1_ADDRESS_WITHDRAWAL_PREFIX[0] := by
+  simp [eth1WithdrawalCredentials]
 
 /-- The address that the new credentials name is the address they were built from. -/
-theorem credentialAddress_executionCredentials (address : ExecutionAddress) :
-    credentialAddress (executionCredentials address) = address := by
+theorem credentialAddress_eth1WithdrawalCredentials (address : ExecutionAddress) :
+    credentialAddress (eth1WithdrawalCredentials address) = address := by
   ext i hi
-  simp [credentialAddress, executionCredentials]
+  simp [credentialAddress, eth1WithdrawalCredentials]
 
 /-- A validator with the new credentials has an execution address. -/
-theorem hasEth1WithdrawalCredential_executionCredentials (validator : Validator)
+theorem hasEth1WithdrawalCredential_eth1WithdrawalCredentials (validator : Validator)
     (address : ExecutionAddress) :
     hasEth1WithdrawalCredential
-      { validator with withdrawalCredentials := executionCredentials address } = true := by
-  simp [hasEth1WithdrawalCredential, executionCredentials_prefix]
+      { validator with withdrawalCredentials := eth1WithdrawalCredentials address } = true := by
+  simp [hasEth1WithdrawalCredential, eth1WithdrawalCredentials_prefix]
 
 /-! ## Changes of BLS credentials -/
 
@@ -84,7 +84,7 @@ structure BlsToExecutionChangeRun (config : Config) (checks : SignatureChecks)
   /-- The validator gets the credentials that name the address of the change. -/
   nextOk : state.setValidator signed.message.validatorIndex
     { validator with
-      withdrawalCredentials := executionCredentials signed.message.toExecutionAddress } =
+      withdrawalCredentials := eth1WithdrawalCredentials signed.message.toExecutionAddress } =
     .ok next
 
 /-- The result of a successful change of BLS credentials: the state with the new credentials. -/
@@ -125,8 +125,8 @@ theorem processBlsToExecutionChange_credentials {state after : BeaconState prese
       credentialAddress validator.withdrawalCredentials = signed.message.toExecutionAddress := by
   obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok computed
   exact ⟨_, getValidator_setValidator_self run.nextOk,
-    hasEth1WithdrawalCredential_executionCredentials _ _,
-    credentialAddress_executionCredentials _⟩
+    hasEth1WithdrawalCredential_eth1WithdrawalCredentials _ _,
+    credentialAddress_eth1WithdrawalCredentials _⟩
 
 /-- A change of BLS credentials keeps the sizes. -/
 theorem sameSizes_processBlsToExecutionChange {state after : BeaconState preset fork}

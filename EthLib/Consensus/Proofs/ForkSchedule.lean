@@ -135,27 +135,29 @@ def activationEpoch (config : Config) : Fork → Option Epoch
 variable {config : Config}
 
 /-- The fork at an epoch is a consensus fork that has started by that epoch. -/
-theorem activationEpoch_forkAtEpoch (epoch : Epoch) :
-    ∃ first, config.activationEpoch (config.forkAtEpoch epoch) = some first ∧ first ≤ epoch := by
-  unfold forkAtEpoch
+theorem activationEpoch_consensusForkAtEpoch (epoch : Epoch) :
+    ∃ first, config.activationEpoch (config.consensusForkAtEpoch epoch) = some first
+      ∧ first ≤ epoch := by
+  unfold consensusForkAtEpoch
   repeat' split
   all_goals simp_all [activationEpoch, UInt64.le_iff_toNat_le]
 
 /-- Every consensus fork that has started by an epoch is at or before the fork at that epoch. -/
-theorem le_forkAtEpoch {fork : Fork} {first epoch : Epoch}
+theorem le_consensusForkAtEpoch {fork : Fork} {first epoch : Epoch}
     (scheduled : config.activationEpoch fork = some first) (started : first ≤ epoch) :
-    fork ≤ config.forkAtEpoch epoch := by
+    fork ≤ config.consensusForkAtEpoch epoch := by
   cases fork <;> simp only [activationEpoch, reduceCtorEq, Option.some.injEq] at scheduled <;>
-    subst scheduled <;> unfold forkAtEpoch
+    subst scheduled <;> unfold consensusForkAtEpoch
   all_goals
     repeat' split
   all_goals decide
 
 /-- The fork at an epoch never moves back as the epoch grows. -/
-theorem forkAtEpoch_mono {earlier later : Epoch} (le : earlier ≤ later) :
-    config.forkAtEpoch earlier ≤ config.forkAtEpoch later := by
-  obtain ⟨first, scheduled, started⟩ := activationEpoch_forkAtEpoch (config := config) earlier
-  exact le_forkAtEpoch scheduled (UInt64.le_trans started le)
+theorem consensusForkAtEpoch_mono {earlier later : Epoch} (le : earlier ≤ later) :
+    config.consensusForkAtEpoch earlier ≤ config.consensusForkAtEpoch later := by
+  obtain ⟨first, scheduled, started⟩ := activationEpoch_consensusForkAtEpoch
+    (config := config) earlier
+  exact le_consensusForkAtEpoch scheduled (UInt64.le_trans started le)
 
 /-! ## Configurations whose forks start in order -/
 
@@ -198,18 +200,18 @@ theorem activationEpoch_le_of_le (ordered : config.ForkEpochsOrdered) {earlier l
       | omega
 
 /-- The next consensus fork is later, and starts at the epoch it comes with. -/
-theorem nextFork_activationEpoch {fork next : Fork} {first : Epoch}
-    (scheduled : config.nextFork fork = some (next, first)) :
+theorem nextConsensusFork_activationEpoch {fork next : Fork} {first : Epoch}
+    (scheduled : config.nextConsensusFork fork = some (next, first)) :
     fork < next ∧ config.activationEpoch next = some first := by
   cases fork <;>
-    simp only [nextFork, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at scheduled <;>
+    simp only [nextConsensusFork, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at scheduled <;>
     obtain ⟨rfl, rfl⟩ := scheduled <;> exact ⟨by decide, rfl⟩
 
 /-- A consensus fork before another one has a next consensus fork, at or before the other. -/
-theorem exists_nextFork_le {fork later : Fork} {start finish : Epoch}
+theorem exists_nextConsensusFork_le {fork later : Fork} {start finish : Epoch}
     (current : config.activationEpoch fork = some start)
     (target : config.activationEpoch later = some finish) (lt : fork < later) :
-    ∃ next first, config.nextFork fork = some (next, first) ∧ next ≤ later := by
+    ∃ next first, config.nextConsensusFork fork = some (next, first) ∧ next ≤ later := by
   cases fork <;> simp only [activationEpoch, reduceCtorEq] at current <;>
     cases later <;> simp only [activationEpoch, reduceCtorEq] at target <;>
     first
@@ -217,9 +219,9 @@ theorem exists_nextFork_le {fork later : Fork} {start finish : Epoch}
       | exact ⟨_, _, rfl, by decide⟩
 
 /-- The fork at an epoch is never one of BPO1 to BPO5, which change only the blob schedule. -/
-theorem forkAtEpoch_ne_bpo (epoch : Epoch) :
-    config.forkAtEpoch epoch ∉ [Fork.bpo1, .bpo2, .bpo3, .bpo4, .bpo5] := by
-  obtain ⟨first, scheduled, -⟩ := activationEpoch_forkAtEpoch (config := config) epoch
+theorem consensusForkAtEpoch_ne_bpo (epoch : Epoch) :
+    config.consensusForkAtEpoch epoch ∉ [Fork.bpo1, .bpo2, .bpo3, .bpo4, .bpo5] := by
+  obtain ⟨first, scheduled, -⟩ := activationEpoch_consensusForkAtEpoch (config := config) epoch
   intro bpo
   simp only [List.mem_cons, List.not_mem_nil, or_false] at bpo
   rcases bpo with bpo | bpo | bpo | bpo | bpo <;> simp [bpo, activationEpoch] at scheduled
@@ -331,26 +333,26 @@ theorem getBlobParameters_sharedEpoch :
   simp
 
 /-- The fork at an epoch is Gloas exactly from the first epoch of Gloas. -/
-theorem forkAtEpoch_eq_glamsterdam_iff (epoch : Epoch) :
-    config.forkAtEpoch epoch = .glamsterdam ↔
+theorem consensusForkAtEpoch_eq_glamsterdam_iff (epoch : Epoch) :
+    config.consensusForkAtEpoch epoch = .glamsterdam ↔
       config.GLOAS_FORK_EPOCH ≤ epoch ∧ epoch < config.HEZE_FORK_EPOCH := by
-  unfold forkAtEpoch
+  unfold consensusForkAtEpoch
   repeat' split
   all_goals simp_all [UInt64.not_le]
 
 /-- The fork at an epoch is Heze exactly from the first epoch of Heze. -/
-theorem forkAtEpoch_eq_hegota_iff (epoch : Epoch) :
-    config.forkAtEpoch epoch = .hegota ↔ config.HEZE_FORK_EPOCH ≤ epoch := by
-  unfold forkAtEpoch
+theorem consensusForkAtEpoch_eq_hegota_iff (epoch : Epoch) :
+    config.consensusForkAtEpoch epoch = .hegota ↔ config.HEZE_FORK_EPOCH ≤ epoch := by
+  unfold consensusForkAtEpoch
   repeat' split
   all_goals simp_all
 
 /-- Before the first epoch of Heze, the fork is the one of a configuration where Heze never starts.
 
 So adding Heze changes no fork before it. -/
-theorem forkAtEpoch_of_lt_heze {epoch : Epoch} (before : epoch < config.HEZE_FORK_EPOCH) :
-    config.forkAtEpoch epoch =
-      { config with HEZE_FORK_EPOCH := FAR_FUTURE_EPOCH }.forkAtEpoch epoch := by
+theorem consensusForkAtEpoch_of_lt_heze {epoch : Epoch} (before : epoch < config.HEZE_FORK_EPOCH) :
+    config.consensusForkAtEpoch epoch =
+      { config with HEZE_FORK_EPOCH := FAR_FUTURE_EPOCH }.consensusForkAtEpoch epoch := by
   -- No epoch is below the first epoch of Heze and at the largest epoch.
   have never : ¬FAR_FUTURE_EPOCH ≤ epoch := by
     intro far
@@ -359,7 +361,7 @@ theorem forkAtEpoch_of_lt_heze {epoch : Epoch} (before : epoch < config.HEZE_FOR
     rw [UInt64.lt_iff_toNat_lt] at before
     have : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
     omega
-  simp only [forkAtEpoch, UInt64.not_le.mpr before, never, ite_false]
+  simp only [consensusForkAtEpoch, UInt64.not_le.mpr before, never, ite_false]
 
 /-- The version of Heze is the one the configuration names. -/
 theorem forkVersion_hegota : config.forkVersion .hegota = config.HEZE_FORK_VERSION := rfl
@@ -375,9 +377,9 @@ theorem forkVersion_consensus (fork : Fork) :
   simp only [forkVersion, Fork.consensus_consensus]
 
 /-- Only a consensus fork has a next fork, so BPO1 to BPO5 are no step of the schedule. -/
-theorem consensus_of_nextFork {fork next : Fork} {first : Epoch}
-    (scheduled : config.nextFork fork = some (next, first)) : fork.consensus = fork := by
-  cases fork <;> first | rfl | simp [nextFork] at scheduled
+theorem consensus_of_nextConsensusFork {fork next : Fork} {first : Epoch}
+    (scheduled : config.nextConsensusFork fork = some (next, first)) : fork.consensus = fork := by
+  cases fork <;> first | rfl | simp [nextConsensusFork] at scheduled
 
 /-- A fork has a first epoch in a configuration exactly when it is a consensus fork. -/
 theorem activationEpoch_isSome_iff (fork : Fork) :
@@ -385,9 +387,9 @@ theorem activationEpoch_isSome_iff (fork : Fork) :
   cases fork <;> simp only [activationEpoch, Option.isSome_some, Option.isSome_none] <;> decide
 
 /-- The fork at an epoch is a consensus fork. -/
-theorem forkAtEpoch_consensus (epoch : Epoch) :
-    (config.forkAtEpoch epoch).consensus = config.forkAtEpoch epoch := by
-  obtain ⟨first, scheduled, -⟩ := activationEpoch_forkAtEpoch (config := config) epoch
+theorem consensusForkAtEpoch_consensus (epoch : Epoch) :
+    (config.consensusForkAtEpoch epoch).consensus = config.consensusForkAtEpoch epoch := by
+  obtain ⟨first, scheduled, -⟩ := activationEpoch_consensusForkAtEpoch (config := config) epoch
   exact (activationEpoch_isSome_iff _).mp (by rw [scheduled]; rfl)
 
 /-- The gas limit that the schedule recommends at an epoch.

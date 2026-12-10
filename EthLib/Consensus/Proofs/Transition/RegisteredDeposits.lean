@@ -518,7 +518,7 @@ private theorem Kept.advanceSlot {state after : BeaconState preset fork}
     rw [cachedEq]
     exact .of_validators
   have second : Kept config checks inputs run.cached run.epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · exact .processEpoch epochedOk
     · rw [same]
       exact .refl _

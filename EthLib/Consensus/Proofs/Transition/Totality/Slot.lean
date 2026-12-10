@@ -205,14 +205,14 @@ theorem advanceSlot_exists_ok {config : Config} {checks : SignatureChecks}
       rwa [UInt64.toNat_mod, sum] at this
     -- At the last slot of an epoch, the epoch step is the epoch transition.
     obtain ⟨epoched, epochedOk⟩ := epoch boundaryNat cached cachedOk
-    have epochOk : epochIfLast config checks (state.slot + 1) cached = .ok epoched := by
-      rw [epochIfLast_of_boundary boundary, epochedOk]
+    have epochOk : processEpochIfLastSlot config checks (state.slot + 1) cached = .ok epoched := by
+      rw [processEpochIfLastSlot_of_boundary boundary, epochedOk]
     exact ⟨_, advanceSlot_eq_result
       { next := state.slot + 1, nextOk := next, cached, cachedOk, epoched, epochedOk := epochOk }⟩
   · -- At any other slot, the epoch step keeps the cached state.
     exact ⟨_, advanceSlot_eq_result
       { next := state.slot + 1, nextOk := next, cached, cachedOk, epoched := cached,
-        epochedOk := epochIfLast_of_inside boundary }⟩
+        epochedOk := processEpochIfLastSlot_of_inside boundary }⟩
 
 /-- A run of slots within one fork succeeds when each state it reaches allows one more slot.
 

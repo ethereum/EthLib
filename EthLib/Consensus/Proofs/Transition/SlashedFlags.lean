@@ -120,7 +120,7 @@ theorem slashedFlagAt_advanceSlot {config : Config} {checks : SignatureChecks}
   have first := slashFlags_of_validators (state := s) (after := run.cached) (by rw [cachedEq])
   have middle : ∀ i, (slashedFlagAt run.epoched i).getD false =
       (slashedFlagAt run.cached i).getD false := by
-    obtain ⟨_, epochOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, epochOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · exact slashFlags_processEpoch epochOk
     · rw [same]
       exact fun _ => rfl

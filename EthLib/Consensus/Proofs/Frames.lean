@@ -164,10 +164,10 @@ theorem writesRegistry_decreaseBalance {index : ValidatorIndex} {delta : Gwei}
   obtain ⟨_, set⟩ := decreaseBalance_ok computed
   exact writesRegistry_setBalance set
 
-theorem writesRegistry_exitQueue {exitBalance : Gwei} {exitEpoch : Epoch}
-    (computed : exitQueue config state exitBalance = .ok (after, exitEpoch)) :
+theorem writesRegistry_exitEpochAndUpdateChurnAtFork {exitBalance : Gwei} {exitEpoch : Epoch}
+    (computed : exitEpochAndUpdateChurnAtFork config state exitBalance = .ok (after, exitEpoch)) :
     WritesRegistry state after := by
-  obtain ⟨_, _, rfl⟩ := exitQueue_eq computed
+  obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq computed
   exact .of_eq
 
 theorem writesRegistry_initiateValidatorExit {index : ValidatorIndex}
@@ -175,7 +175,8 @@ theorem writesRegistry_initiateValidatorExit {index : ValidatorIndex}
     WritesRegistry state after := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
   · exact .refl _
-  · exact (writesRegistry_exitQueue queue).trans (writesRegistry_setValidator set)
+  · exact (writesRegistry_exitEpochAndUpdateChurnAtFork queue).trans
+      (writesRegistry_setValidator set)
 
 theorem writesRegistry_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}

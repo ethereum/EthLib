@@ -103,7 +103,7 @@ private theorem pendingTail_initiateValidatorExit {config : Config}
   obtain ⟨validator, found, unchanged | ⟨_, queued, _, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok run
   · rw [unchanged.2]; exact tail
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitEpochAndUpdateChurnAtFork_validators queue).1
     rw [setValidator_eq_setValidatorAt] at set
     have queuedFound : getValidatorAt queued index.toNat = .ok validator := by
       rw [← getValidator_eq_getValidatorAt, getValidator_of_validators_eq same]
@@ -654,7 +654,7 @@ private theorem advanceSlot_transport {config : Config} {checks : SignatureCheck
     P after := by
   obtain ⟨slotRun, result⟩ := advanceSlot_steps run
   apply finish slotRun.next slotRun.cached slotRun.epoched slotRun.cachedOk result
-  exact (epochIfLast_cases slotRun.epochedOk).imp And.right And.right
+  exact (processEpochIfLastSlot_cases slotRun.epochedOk).imp And.right And.right
 
 /-- The actual cache, optional epoch and slot increment preserve the pending suffix. -/
 private theorem pendingTail_advanceSlot {config : Config} {checks : SignatureChecks}

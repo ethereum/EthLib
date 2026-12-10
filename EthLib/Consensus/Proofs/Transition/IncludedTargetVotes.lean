@@ -203,7 +203,7 @@ theorem advanceSlot_justifies {config : Config} {checks : SignatureChecks}
     apply UInt64.toNat_inj.mp
     simpa [UInt64.toNat_mod, run.next_toNat] using lastSlot
   have epochedOk := run.epochedOk
-  rw [epochIfLast_of_boundary boundary] at epochedOk
+  rw [processEpochIfLastSlot_of_boundary boundary] at epochedOk
   obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
   change _ ≤ run.epoched.currentJustifiedCheckpoint.epoch
   rw [frame.currentJustified]
@@ -260,7 +260,7 @@ theorem advanceSlot_total_of_last {config : Config} {checks : SignatureChecks}
     apply UInt64.toNat_inj.mp
     simpa [UInt64.toNat_mod, run.next_toNat] using lastSlot
   have epochedOk := run.epochedOk
-  rw [epochIfLast_of_boundary boundary] at epochedOk
+  rw [processEpochIfLastSlot_of_boundary boundary] at epochedOk
   obtain ⟨justified, justifiedOk, -⟩ := processEpoch_frame epochedOk
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have current : getCurrentEpoch run.cached = getCurrentEpoch state := by rw [cachedEq]; rfl
@@ -314,15 +314,15 @@ private theorem advanceSlot_inside_keeps {config : Config} {checks : SignatureCh
   have notBoundary : ¬run.next % preset.SLOTS_PER_EPOCH = 0 := fun boundary =>
     inside (by simpa [UInt64.toNat_mod, run.next_toNat] using congrArg UInt64.toNat boundary)
   have epochedEq : run.cached = run.epoched :=
-    Except.ok.inj ((epochIfLast_of_inside notBoundary).symm.trans run.epochedOk)
+    Except.ok.inj ((processEpochIfLastSlot_of_inside notBoundary).symm.trans run.epochedOk)
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   -- Without the epoch step, the step is the cached state at the next slot.
   rw [AdvanceSlotRun.result, ← epochedEq]
   refine ⟨fun other => ?_, fun _ _ => by rw [cachedEq]; rfl,
     fun _ _ => by rw [cachedEq]; rfl⟩
   -- With other checks, the epoch step keeps the cached state too, so the same run goes through.
-  have epochOther : epochIfLast config other run.next run.cached = .ok run.cached :=
-    epochIfLast_of_inside notBoundary
+  have epochOther : processEpochIfLastSlot config other run.next run.cached = .ok run.cached :=
+    processEpochIfLastSlot_of_inside notBoundary
   exact advanceSlot_eq_result { run with epoched := run.cached, epochedOk := epochOther }
 
 /-- Slots inside an epoch keep its recent root, target flags and pending attestations.

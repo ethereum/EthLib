@@ -416,7 +416,7 @@ def toGloasList {α : Type} {limit : Nat} (list : ForkList .glamsterdam .fusaka 
 /-- The latest bid of a fresh Gloas state: the latest payload, built by its proposer.
 
 It has the slot of the latest block, no value, no blobs and the root of no requests. -/
-def upgradeBid (pre : BeaconState preset .fusaka) (requestsRoot : Root) :
+def upgradeBidToGloas (pre : BeaconState preset .fusaka) (requestsRoot : Root) :
     ExecutionPayloadBid preset .glamsterdam :=
   let header := pre.latestExecutionPayloadHeader (by decide)
   { parentBlockHash := header.parentHash
@@ -438,7 +438,7 @@ def upgradeBid (pre : BeaconState preset .fusaka) (requestsRoot : Root) :
 The new fields are those of an empty registry of builders and of a self-built latest payload.
 
 Every recent payload counts as available, except that of the fork slot. -/
-def upgradeFields (config : Config) (pre : BeaconState preset .fusaka) (requestsRoot : Root) :
+def upgradeGloasFields (config : Config) (pre : BeaconState preset .fusaka) (requestsRoot : Root) :
     BeaconState preset .glamsterdam :=
   let header := pre.latestExecutionPayloadHeader (by decide)
   -- The empty payments are rooted here, once, so that a read of the field does not root them.
@@ -498,7 +498,7 @@ def upgradeFields (config : Config) (pre : BeaconState preset .fusaka) (requests
       ⟨Vector.ofFn fun i => i.val != (pre.slot % preset.SLOTS_PER_HISTORICAL_ROOT).toNat⟩
     builderPendingPayments := fun _ => payments
     builderPendingWithdrawals := fun _ => ⟨#[]⟩
-    latestExecutionPayloadBid := fun _ => upgradeBid pre requestsRoot
+    latestExecutionPayloadBid := fun _ => upgradeBidToGloas pre requestsRoot
     payloadExpectedWithdrawals := fun _ => ⟨#[], withinBound_zero _⟩
     ptcWindow := fun _ => .ofVector (Vector.replicate _ (Vector.replicate _ 0)) }
 
@@ -507,7 +507,7 @@ def upgradeToGloas (config : Config) (checks : SignatureChecks) (pre : BeaconSta
     Except TransitionError (BeaconState preset .glamsterdam) := do
   -- The fields carry over, with a self-built latest bid on the root of empty requests.
   let requestsRoot ← liftSsz (SszType.hashTreeRoot (ExecutionRequests.empty preset .glamsterdam))
-  let post := upgradeFields config pre requestsRoot
+  let post := upgradeGloasFields config pre requestsRoot
   -- The window of payload committees is computed on the new state.
   let window ← liftAccessor (initializePtcWindow post)
   -- Then the pending deposits of builders become builders, as EIP-7732 specifies.

@@ -149,7 +149,7 @@ private theorem upgradeNext_early {pre : ForkedBeaconState preset}
   case dencun =>
     -- The upgrade to Electra is due only at its fork epoch, which the run does not reach.
     exfalso
-    simp only [upgradeDue, Config.nextFork, Option.any_some, Bool.and_eq_true,
+    simp only [upgradeDue, Config.nextConsensusFork, Option.any_some, Bool.and_eq_true,
       beq_iff_eq] at due
     have epoch : (computeEpochAtSlot preset state.slot).toNat =
         state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
@@ -269,7 +269,7 @@ private theorem Tracked.of_advanceSlot {fork : Fork} {state advanced : BeaconSta
       (run.epoched.inactivityScores altair).data := by
     subst advancedEq
     exact fun _ => rfl
-  obtain ⟨last, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases epochedOk
+  obtain ⟨last, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases epochedOk
   · -- The slot ends its epoch, so the epoch transition runs and the epoch moves on by one.
     have lastNat : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
       have := congrArg UInt64.toNat last

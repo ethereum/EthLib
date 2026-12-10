@@ -779,7 +779,7 @@ private theorem slot_same_epoch_data {m l : ForkedBeaconState preset}
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, lSlot] at equal
     omega
   have epochedEq := run.epochedOk
-  rw [epochIfLast_of_inside notLast, Except.ok.injEq] at epochedEq
+  rw [processEpochIfLastSlot_of_inside notLast, Except.ok.injEq] at epochedEq
   have due : upgradeDue config ⟨m.fork, advanced⟩ = false := by
     apply upgradeDue_of_not_first
     rw [advancedEq]

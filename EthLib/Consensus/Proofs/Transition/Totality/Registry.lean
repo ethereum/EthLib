@@ -149,7 +149,8 @@ theorem initiateValidatorExit_total_of_lt_electra {config : Config}
       (sameSizes_putValidator state inside changed).1, ?_⟩
     · have far : validator.exitEpoch = FAR_FUTURE_EPOCH := by simpa using started
       have notElectra : ¬Fork.pectra ≤ fork := Nat.not_le_of_lt before
-      simp only [initiateValidatorExit, found, far, bne_self_eq_false, exitQueue,
+      simp only
+        [initiateValidatorExit, found, far, bne_self_eq_false, exitEpochAndUpdateChurnAtFork,
         notElectra, ↓reduceDIte, epochOk, liftArith, addChecked_of_lt delayFits,
         Except.mapError, bind, Except.bind, pure, Except.pure]
       exact written

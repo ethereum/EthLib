@@ -434,7 +434,7 @@ def EpochLimitBeforeAltair (forked : ForkedBeaconState preset) (count : Nat) : P
 private theorem upgradeDue_phase0 {state : BeaconState preset .phase0}
     (before : state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat < config.ALTAIR_FORK_EPOCH.toNat) :
     upgradeDue config (⟨.phase0, state⟩ : ForkedBeaconState preset) = false := by
-  simp only [upgradeDue, Config.nextFork, Option.any_some, Bool.and_eq_false_iff,
+  simp only [upgradeDue, Config.nextConsensusFork, Option.any_some, Bool.and_eq_false_iff,
     beq_eq_false_iff_ne]
   refine .inr fun same => ?_
   have epoch : (computeEpochAtSlot preset state.slot).toNat =

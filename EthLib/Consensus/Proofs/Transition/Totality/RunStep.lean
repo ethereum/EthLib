@@ -672,7 +672,7 @@ theorem UpgradeReady.of_run {start : RunStart} {budget epochs lastEpoch elapsed 
         Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ sizeLe))
           loadRoom.2.2⟩, by omega⟩
   | glamsterdam => exact draws
-  | _ => simp [upgradeDue, Config.nextFork] at due
+  | _ => simp [upgradeDue, Config.nextConsensusFork] at due
 
 /-- The bounds at the start of a run on mainnet, from a given epoch. -/
 def RunStart.mainnet (startEpoch : Nat) : RunStart :=

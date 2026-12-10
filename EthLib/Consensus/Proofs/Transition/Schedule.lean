@@ -30,7 +30,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- The fork of a state is the fork at the epoch of its slot. -/
 def OnSchedule (config : Config) (forked : ForkedBeaconState preset) : Prop :=
-  forked.fork = config.forkAtEpoch (computeEpochAtSlot preset forked.state.slot)
+  forked.fork = config.consensusForkAtEpoch (computeEpochAtSlot preset forked.state.slot)
 
 /--
 The upgrades at the first slot of an epoch reach the fork at that epoch.
@@ -44,27 +44,28 @@ private theorem processUpgrades_onSchedule (ordered : config.ForkEpochsOrdered)
     (computed : processUpgrades config checks forked = .ok after)
     (first : forked.state.slot % preset.SLOTS_PER_EPOCH = 0)
     (current : config.activationEpoch forked.fork = some start)
-    (below : forked.fork ≤ config.forkAtEpoch (computeEpochAtSlot preset forked.state.slot))
+    (below : forked.fork ≤ config.consensusForkAtEpoch
+      (computeEpochAtSlot preset forked.state.slot))
     (pending : ∀ fork begin, config.activationEpoch fork = some begin → forked.fork < fork →
       computeEpochAtSlot preset forked.state.slot ≤ begin) :
     OnSchedule config after := by
   -- Each due upgrade keeps the slot, and reaches a consensus fork at or before the scheduled one.
   obtain ⟨slot, atMost, begin, consensus⟩ := processUpgrades_induction_due
     (property := fun s => s.state.slot = forked.state.slot ∧
-      s.fork ≤ config.forkAtEpoch (computeEpochAtSlot preset forked.state.slot) ∧
+      s.fork ≤ config.consensusForkAtEpoch (computeEpochAtSlot preset forked.state.slot) ∧
       ∃ begin, config.activationEpoch s.fork = some begin)
     (fun {pre post} due ⟨same, _, _⟩ ok => by
       have reached := upgradeNext_fork ok
-      cases scheduled : config.nextFork pre.fork with
+      cases scheduled : config.nextConsensusFork pre.fork with
       | none => simp [upgradeDue, scheduled] at due
       | some next =>
         obtain ⟨fork, epoch⟩ := next
         simp only [upgradeDue, scheduled, Option.any_some, Bool.and_eq_true, beq_iff_eq,
           same] at due
         simp only [scheduled, Option.map_some, Option.some.injEq] at reached
-        obtain ⟨-, starts⟩ := Config.nextFork_activationEpoch scheduled
+        obtain ⟨-, starts⟩ := Config.nextConsensusFork_activationEpoch scheduled
         refine ⟨(upgradeFrame_upgradeNext ok).slot.trans same, ?_, epoch, reached ▸ starts⟩
-        exact reached ▸ Config.le_forkAtEpoch starts (due.2 ▸ UInt64.le_refl _))
+        exact reached ▸ Config.le_consensusForkAtEpoch starts (due.2 ▸ UInt64.le_refl _))
     ⟨rfl, below, start, current⟩ computed
   unfold OnSchedule
   rw [slot]
@@ -72,16 +73,17 @@ private theorem processUpgrades_onSchedule (ordered : config.ForkEpochsOrdered)
   rcases Nat.lt_or_eq_of_le atMost with early | same
   · exfalso
     obtain ⟨last, lastStarts, lastStarted⟩ :=
-      Config.activationEpoch_forkAtEpoch (config := config)
+      Config.activationEpoch_consensusForkAtEpoch (config := config)
         (computeEpochAtSlot preset forked.state.slot)
     obtain ⟨next, epoch, scheduled, notAfter⟩ :=
-      Config.exists_nextFork_le consensus lastStarts early
-    obtain ⟨later, starts⟩ := Config.nextFork_activationEpoch scheduled
+      Config.exists_nextConsensusFork_le consensus lastStarts early
+    obtain ⟨later, starts⟩ := Config.nextConsensusFork_activationEpoch scheduled
     have upper := UInt64.le_trans (Config.activationEpoch_le_of_le ordered starts lastStarts
       notAfter) lastStarted
     have lower := pending next epoch starts
       (Nat.lt_of_le_of_lt (processUpgrades_fork_le computed) later)
-    exact processUpgrades_nextFork_ne computed scheduled first (UInt64.le_antisymm lower upper)
+    exact processUpgrades_nextConsensusFork_ne computed scheduled first
+      (UInt64.le_antisymm lower upper)
   · exact Fork.ctorIdx_injective same
 
 /-- When the forks start in order, one slot and its upgrades keep a state on the schedule. -/
@@ -105,17 +107,19 @@ theorem advanceSlotAcross_onSchedule (ordered : config.ForkEpochsOrdered)
       have divides' : preset.SLOTS_PER_EPOCH.toNat ∣ forked.state.slot.toNat + 1 := next ▸ divides
       rw [epochOf, epochOf, next, Nat.succ_div]
       simp [divides']
-    obtain ⟨start, current, started⟩ := Config.activationEpoch_forkAtEpoch (config := config)
+    obtain ⟨start, current, started⟩ := Config.activationEpoch_consensusForkAtEpoch
+      (config := config)
       (computeEpochAtSlot preset forked.state.slot)
     refine processUpgrades_onSchedule ordered upgrades first (by rw [on]; exact current) ?_ ?_
     · exact Nat.le_trans (Nat.le_of_eq (congrArg Fork.ctorIdx on))
-        (Config.forkAtEpoch_mono (show computeEpochAtSlot preset forked.state.slot ≤
+        (Config.consensusForkAtEpoch_mono (show computeEpochAtSlot preset forked.state.slot ≤
           computeEpochAtSlot preset advanced.slot from UInt64.le_iff_toNat_le.mpr (by omega)))
     · -- A later consensus fork has not started at the epoch of the state, so starts after it.
       intro fork begin starts later
       change computeEpochAtSlot preset advanced.slot ≤ begin
       have notStarted : ¬begin ≤ computeEpochAtSlot preset forked.state.slot := fun started =>
-        Nat.lt_irrefl _ (Nat.lt_of_lt_of_le later (on ▸ Config.le_forkAtEpoch starts started))
+        Nat.lt_irrefl _
+          (Nat.lt_of_lt_of_le later (on ▸ Config.le_consensusForkAtEpoch starts started))
       rw [UInt64.le_iff_toNat_le] at notStarted ⊢
       omega
   · -- Elsewhere no upgrade is due, and the epoch stays.
@@ -185,7 +189,7 @@ theorem processUpgrades_onSchedule_of_phase0 (ordered : config.ForkEpochsOrdered
     (computed : processUpgrades config checks forked = .ok after) : OnSchedule config after := by
   refine processUpgrades_onSchedule ordered computed (by simp [zero]) (by rw [phase0]; rfl) ?_ ?_
   · exact Nat.le_trans (Nat.le_of_eq (congrArg Fork.ctorIdx phase0))
-      (Config.le_forkAtEpoch (fork := .phase0) rfl UInt64.zero_le)
+      (Config.le_consensusForkAtEpoch (fork := .phase0) rfl UInt64.zero_le)
   · intro fork begin _ _
     simp [zero, computeEpochAtSlot, UInt64.zero_le]
 
@@ -206,14 +210,15 @@ theorem onSchedule_iff_of_phase0 (ordered : config.ForkEpochsOrdered)
     intro same
     apply UInt64.not_le.mp
     intro altair
-    have := Config.le_forkAtEpoch (config := config) (fork := .altair) rfl altair
+    have := Config.le_consensusForkAtEpoch (config := config) (fork := .altair) rfl altair
     rw [← same] at this
     exact absurd this (by decide)
   · -- A consensus fork after Phase 0 starts no earlier than Altair, so not at epoch zero.
     intro altair
-    obtain ⟨first, starts, started⟩ := Config.activationEpoch_forkAtEpoch (config := config) 0
+    obtain ⟨first, starts, started⟩ := Config.activationEpoch_consensusForkAtEpoch
+      (config := config) 0
     revert starts
-    generalize config.forkAtEpoch 0 = fork
+    generalize config.consensusForkAtEpoch 0 = fork
     intro starts
     cases fork
     case phase0 => rfl

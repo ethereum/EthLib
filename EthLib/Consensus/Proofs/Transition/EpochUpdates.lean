@@ -434,7 +434,7 @@ theorem initiateValidatorExit_activationEpochs {config : Config} {index : Valida
   · exact ⟨rfl, fun _ => rfl⟩
   -- The exit queue changes neither the registry nor the slot, before Electra or from it.
   have same : queued.validators = state.validators ∧ queued.slot = state.slot := by
-    unfold exitQueue at queue
+    unfold exitEpochAndUpdateChurnAtFork at queue
     split at queue
     · -- The result is a pair, so the equation is taken apart by its components.
       obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps queue

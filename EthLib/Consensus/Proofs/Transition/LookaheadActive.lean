@@ -99,7 +99,7 @@ private theorem LookaheadActive.advanceSlot
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have epochedOk := run.epochedOk
   rw [cachedEq] at epochedOk
-  obtain ⟨end_, epochedOk⟩ | ⟨inner, same⟩ := epochIfLast_cases epochedOk
+  obtain ⟨end_, epochedOk⟩ | ⟨inner, same⟩ := processEpochIfLastSlot_cases epochedOk
   · intro fulu k inside e he
     obtain ⟨m, looked, mSlot, mLook, draw, validators, lookEq, -⟩ :=
       processEpoch_lookahead_cut fulu epochedOk

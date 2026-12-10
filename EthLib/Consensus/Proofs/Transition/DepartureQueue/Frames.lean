@@ -475,11 +475,12 @@ private theorem registryEntry_departureQueues {fork : Fork} {s t : BeaconState p
         exact .inl rfl
 
 /-- Before Gloas every successful exit rate is bounded by the configured shared cap. -/
-private theorem exitChurnLimit_le_cap {fork : Fork} {s : BeaconState preset fork} {rate : Gwei}
-    (early : fork < .glamsterdam) (ok : exitChurnLimit config s = .ok rate) :
+private theorem exitChurnLimitAtFork_le_cap {fork : Fork} {s : BeaconState preset fork}
+    {rate : Gwei}
+    (early : fork < .glamsterdam) (ok : exitChurnLimitAtFork config s = .ok rate) :
     rate.toNat ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
-  simp only [exitChurnLimit, notGloas, ↓reduceIte, getActivationExitChurnLimit,
+  simp only [exitChurnLimitAtFork, notGloas, ↓reduceIte, getActivationExitChurnLimit,
     bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨whole, _, rfl⟩ := ok
   exact UInt64.le_iff_toNat_le.mp Std.min_le_left
@@ -487,13 +488,13 @@ private theorem exitChurnLimit_le_cap {fork : Fork} {s : BeaconState preset fork
 /-- The exit churn limit of a state is at most a bound, whenever it is computed. -/
 private def ExitRateBelow (config : Config) {fork : Fork} (exitCap : Nat)
     (s : BeaconState preset fork) : Prop :=
-  ∀ rate : Gwei, exitChurnLimit config s = .ok rate → rate.toNat ≤ exitCap
+  ∀ rate : Gwei, exitChurnLimitAtFork config s = .ok rate → rate.toNat ≤ exitCap
 
 /-- Before Gloas, every state keeps its exit churn limit below the shared cap. -/
 private theorem ExitRateBelow.of_max {fork : Fork} (early : fork < .glamsterdam)
     (s : BeaconState preset fork) :
     ExitRateBelow config config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat s :=
-  fun _ ok => exitChurnLimit_le_cap early ok
+  fun _ ok => exitChurnLimitAtFork_le_cap early ok
 
 private theorem exitUpdate_consolidationFrame {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) {amount : Gwei} {epoch : Epoch}
@@ -510,7 +511,8 @@ private theorem initiateExit_consolidationFrame {fork : Fork} {s t : BeaconState
     initiateValidatorExit_ok ok
   · rw [unchanged.2]
   · have called : computeExitEpochAndUpdateChurn config s electra v.effectiveBalance =
-        .ok (queued, epoch) := by simpa only [exitQueue, electra, ↓reduceDIte] using scheduled
+        .ok (queued, epoch) := by simpa only
+          [exitEpochAndUpdateChurnAtFork, electra, ↓reduceDIte] using scheduled
     obtain ⟨_, rfl⟩ := setValidator_ok set
     change (departureQueues electra queued).2.2 = (departureQueues electra s).2.2
     exact exitUpdate_consolidationFrame electra called
@@ -548,7 +550,7 @@ private theorem ExitRateBelow.of_prefix {fork : Fork} {s t : BeaconState preset 
   intro rate computed
   apply below rate
   rw [← computed]
-  simp only [exitChurnLimit, getExitChurnLimit, getActivationExitChurnLimit,
+  simp only [exitChurnLimitAtFork, getExitChurnLimit, getActivationExitChurnLimit,
     getBalanceChurnLimit, total]
 
 /-- A state with the same registry and slot has the same exit churn limit. -/
@@ -636,7 +638,8 @@ private theorem sitePrefixPreRequestLaws {fork : Fork} :
     intro a _ _ old new address found written _ credentials
     subst new
     have active : ∀ epoch ≤ activityFixedEpoch a,
-        isActiveValidator { old with withdrawalCredentials := executionCredentials address } epoch =
+        isActiveValidator
+          { old with withdrawalCredentials := eth1WithdrawalCredentials address } epoch =
           isActiveValidator old epoch := by
       intro _ _
       simp only [isActiveValidator]
@@ -760,7 +763,7 @@ private theorem slot_consolidationFrame {fork : Fork} {s t : BeaconState preset 
     obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
     exact cachedEq ▸ rfl
   change (departureQueues electra run.epoched).2.2 = (departureQueues electra s).2.2
-  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · exact (epoch_consolidationFrame electra advance).trans cachedFrame
   · rw [same]
     exact cachedFrame

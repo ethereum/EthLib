@@ -47,11 +47,12 @@ theorem lookup_append_of_none {member : ValidatorIndex}
   simp [List.lookup_append, missing]
 
 /-- A stored list stays stored, whatever list arrives. -/
-theorem lookup_process {member : ValidatorIndex} {entry : InclusionListEntry preset}
+theorem lookup_processInclusionList {member : ValidatorIndex} {entry : InclusionListEntry preset}
     (signed : SignedInclusionList preset) (timely : Bool)
     (found : (store.inclusionLists slot root).lookup member = some entry) :
-    ((store.process signed timely).inclusionLists slot root).lookup member = some entry := by
-  unfold process
+    ((store.processInclusionList signed timely).inclusionLists slot root).lookup member
+      = some entry := by
+  unfold processInclusionList
   dsimp only
   split
   · split <;> exact found
@@ -62,10 +63,11 @@ theorem lookup_process {member : ValidatorIndex} {entry : InclusionListEntry pre
     · simpa [modify_other _ _ key] using found
 
 /-- An equivocator stays an equivocator, whatever list arrives. -/
-theorem mem_equivocators_process {member : ValidatorIndex} (signed : SignedInclusionList preset)
+theorem mem_equivocators_processInclusionList {member : ValidatorIndex}
+    (signed : SignedInclusionList preset)
     (timely : Bool) (marked : member ∈ store.equivocators slot root) :
-    member ∈ (store.process signed timely).equivocators slot root := by
-  unfold process
+    member ∈ (store.processInclusionList signed timely).equivocators slot root := by
+  unfold processInclusionList
   dsimp only
   split
   · split
@@ -80,27 +82,28 @@ theorem mem_equivocators_process {member : ValidatorIndex} (signed : SignedInclu
   · exact marked
 
 /-- The first list of a member is stored, with its timeliness. -/
-theorem lookup_process_of_none (signed : SignedInclusionList preset) (timely : Bool)
+theorem lookup_processInclusionList_of_none (signed : SignedInclusionList preset) (timely : Bool)
     (missing : (store.inclusionLists signed.message.slot signed.message.dependentRoot).lookup
       signed.message.validatorIndex = none) :
-    ((store.process signed timely).inclusionLists signed.message.slot
+    ((store.processInclusionList signed timely).inclusionLists signed.message.slot
         signed.message.dependentRoot).lookup signed.message.validatorIndex =
       some ⟨signed, timely⟩ := by
-  unfold process
+  unfold processInclusionList
   dsimp only
   simp only [missing, modify_self]
   exact lookup_append_of_none _ missing
 
 /-- A list that differs from the stored list of its member marks the member. -/
-theorem mem_equivocators_process_of_ne (signed : SignedInclusionList preset) (timely : Bool)
+theorem mem_equivocators_processInclusionList_of_ne (signed : SignedInclusionList preset)
+    (timely : Bool)
     {stored : InclusionListEntry preset}
     (found : (store.inclusionLists signed.message.slot signed.message.dependentRoot).lookup
       signed.message.validatorIndex = some stored)
     (differs : stored.signedInclusionList.message ≠ signed.message) :
     signed.message.validatorIndex ∈
-      (store.process signed timely).equivocators signed.message.slot
+      (store.processInclusionList signed timely).equivocators signed.message.slot
         signed.message.dependentRoot := by
-  unfold process
+  unfold processInclusionList
   dsimp only
   simp only [found, differs, ite_false, modify_self]
   split

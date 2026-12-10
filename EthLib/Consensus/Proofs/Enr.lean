@@ -115,18 +115,18 @@ private theorem le_next_iff {config : Config} {epoch next : Epoch}
 /-- When the next digest epoch is the first epoch of no consensus fork, the fork stays the same.
 
 Such an epoch is a BPO epoch: the first epoch of a blob schedule entry. -/
-theorem forkAtEpoch_nextDigestEpoch {config : Config} {epoch next : Epoch}
+theorem consensusForkAtEpoch_nextDigestEpoch {config : Config} {epoch next : Epoch}
     (hnext : config.nextDigestEpoch epoch = some next)
     (notFork : next ∉ [config.ALTAIR_FORK_EPOCH, config.BELLATRIX_FORK_EPOCH,
       config.CAPELLA_FORK_EPOCH, config.DENEB_FORK_EPOCH, config.ELECTRA_FORK_EPOCH,
       config.FULU_FORK_EPOCH, config.GLOAS_FORK_EPOCH, config.HEZE_FORK_EPOCH]) :
-    config.forkAtEpoch next = config.forkAtEpoch epoch := by
+    config.consensusForkAtEpoch next = config.consensusForkAtEpoch epoch := by
   obtain ⟨altair, bellatrix, capella, deneb, electra, fulu, gloas, heze⟩ :=
     Config.forkEpochs_mem_digestEpochs (config := config)
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at notFork
   obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8⟩ := notFork
   -- Each fork epoch is on the same side of both epochs, so the fork reads the same.
-  simp only [Config.forkAtEpoch, le_next_iff hnext altair (Ne.symm n1),
+  simp only [Config.consensusForkAtEpoch, le_next_iff hnext altair (Ne.symm n1),
     le_next_iff hnext bellatrix (Ne.symm n2), le_next_iff hnext capella (Ne.symm n3),
     le_next_iff hnext deneb (Ne.symm n4), le_next_iff hnext electra (Ne.symm n5),
     le_next_iff hnext fulu (Ne.symm n6), le_next_iff hnext gloas (Ne.symm n7),
@@ -157,7 +157,7 @@ theorem nextForkVersion_of_nextDigestEpoch {config : Config} {genesisValidatorsR
   simp only [hnext, pure, Except.pure, Except.ok.injEq] at h
   subst h
   -- The version reads only the fork, which is the same at both epochs.
-  simp only [Config.computeForkVersion, forkAtEpoch_nextDigestEpoch hnext notFork]
+  simp only [Config.computeForkVersion, consensusForkAtEpoch_nextDigestEpoch hnext notFork]
 
 /-! ## Reading back the written entries -/
 
@@ -172,10 +172,10 @@ theorem readEntries_consensusPairs {config : Config} {genesisValidatorsRoot : Ro
     (heth2 : enrForkId config genesisValidatorsRoot epoch = .ok eth2)
     (hnfd : nextForkDigest config genesisValidatorsRoot epoch = .ok nfd)
     (hr : makeRecordV4 sk seq pairs = .ok r) :
-    readEntries count (config.forkAtEpoch epoch) r = .ok ⟨eth2, some attnets,
-      if .altair ≤ config.forkAtEpoch epoch then some syncnets else none,
-      if .fusaka ≤ config.forkAtEpoch epoch then some cgc else none,
-      if .fusaka ≤ config.forkAtEpoch epoch then some nfd else none⟩ := by
+    readEntries count (config.consensusForkAtEpoch epoch) r = .ok ⟨eth2, some attnets,
+      if .altair ≤ config.consensusForkAtEpoch epoch then some syncnets else none,
+      if .fusaka ≤ config.consensusForkAtEpoch epoch then some cgc else none,
+      if .fusaka ≤ config.consensusForkAtEpoch epoch then some nfd else none⟩ := by
   simp only [consensusPairs, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at hp
   obtain ⟨eth2', h1, eth2Bytes, heb, attB, hab, synB, hsb, nfd', h2, hpairs⟩ := hp
   rw [heth2, Except.ok.injEq] at h1
@@ -185,7 +185,8 @@ theorem readEntries_consensusPairs {config : Config} {genesisValidatorsRoot : Ro
   have look (k : ConsensusKey) := get_of_makeRecordV4 (key := k.name.toUTF8) hr
     (by cases k <;> decide) (by cases k <;> decide)
   -- From Fulu on, the node writes the Fulu entries.
-  have fulu (hf : Fork.fusaka ≤ config.forkAtEpoch epoch) : writesFuluEntries config epoch :=
+  have fulu (hf : Fork.fusaka ≤ config.consensusForkAtEpoch epoch) :
+      writesFuluEntries config epoch :=
     by simp [writesFuluEntries, hf]
   -- The sync committee subnets have four bits, so their bitvector reads back.
   have : NeZero SYNC_COMMITTEE_SUBNET_COUNT := ⟨by decide⟩
@@ -194,16 +195,16 @@ theorem readEntries_consensusPairs {config : Config} {genesisValidatorsRoot : Ro
   -- Each key appears once among the pairs, which a comparison of byte literals shows.
   · have l := look .eth2
     cases hw : writesFuluEntries config epoch <;>
-      by_cases ha : Fork.altair ≤ config.forkAtEpoch epoch <;>
+      by_cases ha : Fork.altair ≤ config.consensusForkAtEpoch epoch <;>
       simp +decide [hw, ha] at l <;>
       exact readSsz_eq_ok_some_iff.mpr ⟨_, l, heb⟩
   · have l := look .attnets
     cases hw : writesFuluEntries config epoch <;>
-      by_cases ha : Fork.altair ≤ config.forkAtEpoch epoch <;>
+      by_cases ha : Fork.altair ≤ config.consensusForkAtEpoch epoch <;>
       simp +decide [hw, ha] at l <;>
       exact readSsz_eq_ok_some_iff.mpr ⟨_, l, hab⟩
   -- The sync committee subnets are read and written from Altair.
-  · by_cases ha : Fork.altair ≤ config.forkAtEpoch epoch
+  · by_cases ha : Fork.altair ≤ config.consensusForkAtEpoch epoch
     · have l := look .syncnets
       cases hw : writesFuluEntries config epoch <;>
         simp +decide [hw, ha] at l <;>
@@ -211,17 +212,17 @@ theorem readEntries_consensusPairs {config : Config} {genesisValidatorsRoot : Ro
         exact readSsz_eq_ok_some_iff.mpr ⟨_, l, hsb⟩
     · simp [readAt, ConsensusKey.since, ha, pure, Except.pure]
   -- The custody group count and the next fork digest are read and written from Fulu.
-  · by_cases hf : Fork.fusaka ≤ config.forkAtEpoch epoch
+  · by_cases hf : Fork.fusaka ≤ config.consensusForkAtEpoch epoch
     · have l := look .cgc
-      by_cases ha : Fork.altair ≤ config.forkAtEpoch epoch <;>
+      by_cases ha : Fork.altair ≤ config.consensusForkAtEpoch epoch <;>
         simp +decide [fulu hf, ha] at l <;>
         simp only [hf, ↓reduceIte] <;>
         exact readRequiredAt_eq_ok_some_iff.mpr
           ⟨by simpa [ConsensusKey.since] using hf, readCgc_eq_ok_some_iff.mpr l⟩
     · simp [readRequiredAt, ConsensusKey.since, hf, pure, Except.pure]
-  · by_cases hf : Fork.fusaka ≤ config.forkAtEpoch epoch
+  · by_cases hf : Fork.fusaka ≤ config.consensusForkAtEpoch epoch
     · have l := look .nfd
-      by_cases ha : Fork.altair ≤ config.forkAtEpoch epoch <;>
+      by_cases ha : Fork.altair ≤ config.consensusForkAtEpoch epoch <;>
         simp +decide [fulu hf, ha] at l <;>
         simp only [hf, ↓reduceIte] <;>
         exact readRequiredAt_eq_ok_some_iff.mpr
@@ -246,7 +247,7 @@ private theorem lookup_fulu_of_consensusPairs {config : Config} {genesisValidato
   have lCgc := get_of_makeRecordV4 (key := ConsensusKey.cgc.name.toUTF8) hr (by decide) (by decide)
   have lNfd := get_of_makeRecordV4 (key := ConsensusKey.nfd.name.toUTF8) hr (by decide) (by decide)
   -- Each key appears once among the pairs, which a comparison of byte literals shows.
-  by_cases ha : Fork.altair ≤ config.forkAtEpoch epoch <;>
+  by_cases ha : Fork.altair ≤ config.consensusForkAtEpoch epoch <;>
     simp +decide [hw, ha] at lCgc lNfd <;>
     exact ⟨lCgc, lNfd⟩
 

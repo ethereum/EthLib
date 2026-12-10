@@ -441,7 +441,7 @@ theorem electra_crossing_queues {pre : BeaconState preset .dencun}
     (∀ (i : Nat) (v : Validator), pre.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
       v.exitEpoch < post.earliestExitEpoch (by decide)) ∧
-    exitChurnLimit config post = .ok (post.exitBalanceToConsume (by decide)) ∧
+    exitChurnLimitAtFork config post = .ok (post.exitBalanceToConsume (by decide)) ∧
     getConsolidationChurnLimit config post =
       .ok (post.consolidationBalanceToConsume (by decide)) := by
   simp only [upgradeToElectra, bind_ok_iff] at ok

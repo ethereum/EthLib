@@ -266,7 +266,7 @@ theorem leakEpoch_advanceSlot (altair : .altair ≤ fork)
     omega
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have epochedOk := run.epochedOk
-  rw [same, epochIfLast_of_boundary ends, cachedEq] at epochedOk
+  rw [same, processEpochIfLastSlot_of_boundary ends, cachedEq] at epochedOk
   -- The other steps of the slot keep these facts.
   exact leakEpoch_processEpoch altair epochedOk within leak stalled found unnamed untargeted
 

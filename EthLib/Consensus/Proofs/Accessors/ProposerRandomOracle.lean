@@ -49,7 +49,7 @@ theorem proposerSearch_eq_proposerOfVerdicts {validators : Array Validator}
       validators[indices[k].toNat]? = some validator ∧
         balances.getD k 0 = validator.effectiveBalance) (i : Nat) :
     proposerSearch preset fork validators indices order seed i =
-      proposerOfVerdicts (fun j => proposerDraw preset fork seed j
+      proposerOfVerdicts (fun j => proposerDrawAccepts preset fork seed j
         (balances.getD (order (j % indices.size)) 0)) indices order i := by
   obtain ⟨left, leftEq⟩ : ∃ left, left = 2 ^ 64 - i := ⟨_, rfl⟩
   induction left using Nat.strongRecOn generalizing i with
@@ -60,7 +60,7 @@ theorem proposerSearch_eq_proposerOfVerdicts {validators : Array Validator}
   rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem inside, Option.getD_some,
     registered, weight]
   simp only [bind, Except.bind]
-  cases proposerDraw preset fork seed i validator.effectiveBalance with
+  cases proposerDrawAccepts preset fork seed i validator.effectiveBalance with
   | error e => rfl
   | ok accepted =>
     cases accepted

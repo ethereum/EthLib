@@ -1158,9 +1158,9 @@ private theorem foldlM_addEffectiveBalance {state : BeaconState preset fork} :
 It is then that sum.
 
 An index outside the registry adds nothing, and a repeated index is counted again. -/
-theorem totalEffectiveBalance_eq_ok_iff {state : BeaconState preset fork}
+theorem sumEffectiveBalances_eq_ok_iff {state : BeaconState preset fork}
     {validatorIndices : List ValidatorIndex} {total : Gwei} :
-    totalEffectiveBalance state validatorIndices = .ok total ↔
+    sumEffectiveBalances state validatorIndices = .ok total ↔
       (validatorIndices.map fun index =>
           ((state.validators.data[index.toNat]?).map (·.effectiveBalance.toNat)).getD 0).sum <
             2 ^ 64 ∧
@@ -1176,7 +1176,7 @@ It succeeds when the sum of the effective balances has a value and the increment
 theorem getValidatorsCustodyRequirement_eq_ok_iff {config : Config}
     {state : BeaconState preset fork} {validatorIndices : List ValidatorIndex} {count : UInt64} :
     getValidatorsCustodyRequirement config state validatorIndices = .ok count ↔
-      ∃ total, totalEffectiveBalance state validatorIndices = .ok total ∧
+      ∃ total, sumEffectiveBalances state validatorIndices = .ok total ∧
         config.BALANCE_PER_ADDITIONAL_CUSTODY_GROUP ≠ 0 ∧
         count = min (max (total / config.BALANCE_PER_ADDITIONAL_CUSTODY_GROUP)
           config.VALIDATOR_CUSTODY_REQUIREMENT) config.NUMBER_OF_CUSTODY_GROUPS := by

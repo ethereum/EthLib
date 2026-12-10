@@ -392,7 +392,8 @@ private theorem ChainStep.insideKept
       apply inside
       rw [← run.next_toNat]
       simpa only [UInt64.toNat_mod, UInt64.toNat_zero] using congrArg UInt64.toNat zero
-    have kept := Except.ok.inj ((epochIfLast_of_inside notFirst).symm.trans run.epochedOk)
+    have kept := Except.ok.inj
+      ((processEpochIfLastSlot_of_inside notFirst).symm.trans run.epochedOk)
     have due : upgradeDue config ⟨m.fork, advanced⟩ = false := by
       apply upgradeDue_of_not_first
       rw [advancedEq]

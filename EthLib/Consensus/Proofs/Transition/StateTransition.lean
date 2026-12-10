@@ -148,7 +148,7 @@ structure AdvanceSlotRun (config : Config) (checks : SignatureChecks)
   /-- The state after the epoch step. -/
   epoched : BeaconState preset fork
   /-- The epoch step at the next slot succeeds from the state with the slot cached. -/
-  epochedOk : epochIfLast config checks next cached = .ok epoched
+  epochedOk : processEpochIfLastSlot config checks next cached = .ok epoched
 
 /-- The state after one slot: the state after the epoch step, at the next slot. -/
 abbrev AdvanceSlotRun.result (run : AdvanceSlotRun config checks state) :
@@ -186,24 +186,26 @@ theorem advanceSlot_eq_result (run : AdvanceSlotRun config checks state) :
 /-- The epoch step of a slot runs the epoch transition when the next slot starts an epoch.
 
 At any other slot it keeps the state. -/
-theorem epochIfLast_cases {next : Slot}
-    (computed : epochIfLast config checks next state = .ok after) :
+theorem processEpochIfLastSlot_cases {next : Slot}
+    (computed : processEpochIfLastSlot config checks next state = .ok after) :
     next % preset.SLOTS_PER_EPOCH = 0 ∧ processEpoch config checks state = .ok after ∨
       next % preset.SLOTS_PER_EPOCH ≠ 0 ∧ after = state := by
-  unfold epochIfLast at computed
+  unfold processEpochIfLastSlot at computed
   split at computed
   · exact .inl ⟨‹_›, computed⟩
   · exact .inr ⟨‹_›, (Except.ok.inj computed).symm⟩
 
 /-- When the next slot starts an epoch, the epoch step is the epoch transition. -/
-theorem epochIfLast_of_boundary {next : Slot} (boundary : next % preset.SLOTS_PER_EPOCH = 0) :
-    epochIfLast config checks next state = processEpoch config checks state := by
-  simp only [epochIfLast, boundary, ↓reduceIte]
+theorem processEpochIfLastSlot_of_boundary {next : Slot}
+    (boundary : next % preset.SLOTS_PER_EPOCH = 0) :
+    processEpochIfLastSlot config checks next state = processEpoch config checks state := by
+  simp only [processEpochIfLastSlot, boundary, ↓reduceIte]
 
 /-- When the next slot does not start an epoch, the epoch step keeps the state. -/
-theorem epochIfLast_of_inside {next : Slot} (inside : next % preset.SLOTS_PER_EPOCH ≠ 0) :
-    epochIfLast config checks next state = .ok state := by
-  simp only [epochIfLast, inside, ↓reduceIte, pure, Except.pure]
+theorem processEpochIfLastSlot_of_inside {next : Slot}
+    (inside : next % preset.SLOTS_PER_EPOCH ≠ 0) :
+    processEpochIfLastSlot config checks next state = .ok state := by
+  simp only [processEpochIfLastSlot, inside, ↓reduceIte, pure, Except.pure]
 
 /-- One slot step moves the slot on by exactly one. -/
 theorem advanceSlot_slot (computed : advanceSlot config checks state = .ok after) :

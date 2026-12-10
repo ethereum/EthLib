@@ -1958,7 +1958,7 @@ theorem advanceSlot_decrease_last
       processSlot s = .ok cached ∧ processEpoch config checks cached = .ok epoched ∧
       t = { epoched with slot := next } := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
-  obtain ⟨last, epochOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨last, epochOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · exact ⟨run.next, run.cached, run.epoched, run.nextOk, last, run.cachedOk, epochOk, rfl⟩
   · obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
     simp only [effectiveAt, AdvanceSlotRun.result, same, cachedEq, Nat.lt_irrefl] at decreases

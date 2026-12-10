@@ -295,7 +295,7 @@ theorem advanceSlot_shaped (computed : advanceSlot config checks state = .ok aft
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have epochedSized : Sized run.epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · rw [cachedEq] at epochedOk
       exact processEpoch_sized epochedOk shaped.sized.of_eq
     · rw [same, cachedEq]
@@ -449,7 +449,7 @@ theorem upgradeNext_shaped {pre : ForkedBeaconState preset}
     obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
     obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
     obtain ⟨validators, -, -, -, consolidations, -⟩ :=
-      upgradeFields_lists (config := config) state root
+      upgradeGloasFields_lists (config := config) state root
     exact shaped.of_carried capped matched (by decide) (by decide)
       (congrArg Array.size validators) rfl rfl rfl
       (fun _ c member => ⟨by decide, consolidations ▸ member⟩)

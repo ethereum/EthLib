@@ -363,7 +363,7 @@ theorem advanceSlot_slackBits
   -- That caching keeps the roots of the three latest epochs, the flags and the checkpoints.
   --
   -- It also keeps the stakes.
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · have positive := slotsPerEpoch_pos_of_mod sum boundary
     have window' : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
       omega

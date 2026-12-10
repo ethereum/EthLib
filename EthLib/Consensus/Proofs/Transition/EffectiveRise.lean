@@ -97,7 +97,7 @@ private theorem pendingDeposits_pass {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} (ok : processPendingDeposits config checks s electra = .ok t) :
     ∃ (churn available : Gwei) (stop : PendingDeposit → Bool)
       (pass : PendingDepositsPass preset f) (read applied moved : List PendingDeposit),
-      depositChurnLimit config s = .ok churn ∧
+      depositChurnLimitAtFork config s = .ok churn ∧
       available.toNat = (s.depositBalanceToConsume electra).toNat + churn.toNat ∧
       PassPendingDepositsFacts config checks stop (getCurrentEpoch s + 1) available s 0 0 #[]
         (s.pendingDeposits electra).data.toList pass read applied moved ∧
@@ -221,7 +221,7 @@ private theorem rise_pendingDeposits {f : Fork} {s t : BeaconState preset f}
       keys.card ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ∧ (∀ i ∉ keys, credit i = 0) ∧
       (∀ i < s.validators.data.size,
         actualBalanceAt ⟨f, t⟩ i ≤ actualBalanceAt ⟨f, s⟩ i + credit i) ∧
-      ∀ (U : Finset ℕ) (churn : Gwei), depositChurnLimit config s = .ok churn →
+      ∀ (U : Finset ℕ) (churn : Gwei), depositChurnLimitAtFork config s = .ok churn →
         (∀ i ∈ U, ∃ v, s.validators.data[i]? = some v ∧
           ¬ v.withdrawableEpoch < getCurrentEpoch s + 1) →
         ∑ i ∈ U, credit i ≤ (s.depositBalanceToConsume electra).toNat + churn.toNat := by
@@ -752,7 +752,7 @@ private theorem rise_edge {z z' : ForkedBeaconState preset}
   have cachedOk := run.cachedOk
   have epochedOk := run.epochedOk
   rw [cachedEq] at cachedOk epochedOk
-  obtain ⟨_, epochedOk⟩ | ⟨inside, _⟩ := epochIfLast_cases epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨inside, _⟩ := processEpochIfLastSlot_cases epochedOk
   swap
   · have same := nextSlot_epoch_of_inside run.next_toNat inside
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, slotAfter] at next
@@ -987,7 +987,7 @@ theorem effectiveRise_le
           (validator i).any (·.pubkey == key)).length
       else 0
     let sync (i : ℕ) := seats i * seatReward
-    let depositChurn := ((depositChurnLimit config state).toOption.getD 0).toNat
+    let depositChurn := ((depositChurnLimitAtFork config state).toOption.getD 0).toNat
     let credit (i : ℕ) :=
       (if .altair ≤ P.fork then base i * flagWeight * num / (WEIGHT_DENOMINATOR.toNat * den)
        else 3 * (base i * max num den / den) + base i) + slots * sync i
@@ -1533,8 +1533,8 @@ theorem effectiveRise_le
     obtain ⟨churn, -, -, -, -, -, -, churned, -⟩ := pendingDeposits_pass depositedOk
     -- The churn reads only the total, which `P` reads too.
     have churnValue : churn.toNat = depositChurn := by
-      have same : depositChurnLimit config q = depositChurnLimit config reset := by
-        unfold depositChurnLimit getActivationChurnLimit getExitChurnLimit
+      have same : depositChurnLimitAtFork config q = depositChurnLimitAtFork config reset := by
+        unfold depositChurnLimitAtFork getActivationChurnLimit getExitChurnLimit
           getActivationExitChurnLimit getBalanceChurnLimit
         rw [totalPR, ← totalZR, ← totalResetZ]
       simp only [depositChurn, state, same, churned, Except.toOption, Option.getD_some]

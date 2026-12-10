@@ -45,8 +45,8 @@ def forkOfDigestOf (args : String × Option PyValue × Root × ForkDigest) :
     Result (Option (UInt64 × String)) := do
   let (name, replacements, genesisValidatorsRoot, digest) := args
   let config ← configWithValue name replacements
-  return (forkOfDigest config genesisValidatorsRoot digest).map fun start =>
-    (start, (config.forkAtEpoch start).name)
+  return (firstEpochOfDigest config genesisValidatorsRoot digest).map fun start =>
+    (start, (config.consensusForkAtEpoch start).name)
 
 /-- The first epoch with the given digest, among those at which it can change, with its fork.
 

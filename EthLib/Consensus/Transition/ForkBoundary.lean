@@ -74,7 +74,7 @@ def upgradeDue (config : Config) (forked : ForkedBeaconState preset) : Bool :=
   --
   -- That epoch is the fork epoch of the next fork; after Heze no fork is scheduled.
   forked.state.slot % preset.SLOTS_PER_EPOCH == 0 &&
-    (config.nextFork forked.fork).any fun (_, epoch) =>
+    (config.nextConsensusFork forked.fork).any fun (_, epoch) =>
       computeEpochAtSlot preset forked.state.slot == epoch
 
 /-- The state after every upgrade that is due at its slot, one fork after another. -/

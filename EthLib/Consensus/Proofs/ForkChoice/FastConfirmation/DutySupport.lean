@@ -1212,7 +1212,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time :
     {g : ForkedBeaconState preset} (genesis : Genesis config checks g)
     (pre : Run config checks g ⟨fork, anchorState⟩)
     (early : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ next ∈ config.nextFork fork, ∀ (root : Root) (state : BeaconState preset fork),
+      ∀ next ∈ config.nextConsensusFork fork, ∀ (root : Root) (state : BeaconState preset fork),
       ((e.world k).state w).blockStates[root]? = some state →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (enough : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
@@ -1322,7 +1322,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time
     {g : ForkedBeaconState preset} (genesis : Genesis config checks g)
     (pre : Run config checks g ⟨fork, anchorState⟩)
     (early : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ∀ next ∈ config.nextFork fork, ∀ (root : Root) (state : BeaconState preset fork),
+      ∀ next ∈ config.nextConsensusFork fork, ∀ (root : Root) (state : BeaconState preset fork),
       ((e.world k).state w).blockStates[root]? = some state →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (enough : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →

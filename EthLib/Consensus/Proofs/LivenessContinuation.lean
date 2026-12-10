@@ -297,7 +297,7 @@ private theorem slotStep_inside {fork : Fork} {w : BeaconState preset fork}
     apply inside
     rw [← run.next_toNat]
     simpa only [UInt64.toNat_mod, UInt64.toNat_zero] using congrArg UInt64.toNat zero
-  have kept := Except.ok.inj ((epochIfLast_of_inside notFirst).symm.trans run.epochedOk)
+  have kept := Except.ok.inj ((processEpochIfLastSlot_of_inside notFirst).symm.trans run.epochedOk)
   have due : upgradeDue config ⟨fork, advanced⟩ = false := by
     apply upgradeDue_of_not_first
     rw [advancedEq]

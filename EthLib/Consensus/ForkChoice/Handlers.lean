@@ -320,7 +320,7 @@ def onTickPerSlot (timeMs : UInt64) : Except ForkChoiceError (Store preset fork)
   return store
 
 /-- How far the clock of the store is from a slot, which each step of a catch-up lowers. -/
-def slotsBefore (slot : Slot) : Nat :=
+def slotsUntil (slot : Slot) : Nat :=
   -- The target slot less the current slot, truncated at 0, or 0 without a current slot.
   match store.getCurrentSlot config with
   | .ok current => slot.toNat - current.toNat
@@ -331,7 +331,7 @@ def slotsBefore (slot : Slot) : Nat :=
 A tick that does not move the clock to a later slot is an error, so that the loop ends.
 
 That cannot happen, since the start of a slot falls in that slot. -/
-def catchUp (start : Store preset fork) (tickSlot : Slot) :
+def tickToSlot (start : Store preset fork) (tickSlot : Slot) :
     Except ForkChoiceError (Store preset fork) := do
   let current ← start.getCurrentSlot config
   -- While the current slot `c` is before the target, the store ticks at the start of `c + 1`.
@@ -340,17 +340,17 @@ def catchUp (start : Store preset fork) (tickSlot : Slot) :
     let nextTimeMs ← (computeTimeAtSlotMs config start.genesisTimeMs next).mapError .arith
     let ticked ← start.onTickPerSlot config nextTimeMs
     -- The loop runs as a recursion on the slots left, which each tick lowers.
-    if _closer : ticked.slotsBefore config tickSlot < start.slotsBefore config tickSlot then
-      catchUp ticked tickSlot
+    if _closer : ticked.slotsUntil config tickSlot < start.slotsUntil config tickSlot then
+      tickToSlot ticked tickSlot
     else throw (.tickNotAdvancing current)
   else return start
-termination_by start.slotsBefore config tickSlot
+termination_by start.slotsUntil config tickSlot
 
 /-- The store at a time: each slot passed is ticked at its start, then the time is set. -/
 def onTick (timeMs : UInt64) : Except ForkChoiceError (Store preset fork) := do
   -- The slot of the time, each slot before it ticked at its start, then the time itself.
   let tickSlot ← (computeSlotAtTimeMs config store.genesisTimeMs timeMs).mapError .arith
-  (← catchUp config store tickSlot).onTickPerSlot config timeMs
+  (← tickToSlot config store tickSlot).onTickPerSlot config timeMs
 
 /-- Check that the target of an attestation is in the current epoch or the one before. -/
 def validateTargetEpochAgainstCurrentTime (attestation : Attestation preset fork) :
@@ -763,7 +763,7 @@ def recordPayloadInclusionListSatisfaction (sources : BlockSources preset fork)
   return { store with payloadInclusionListSatisfaction := fun _ => satisfaction }
 
 /-- The store before it keeps an envelope: from Heze, with the answer on its inclusion lists. -/
-def recordEnvelope (sources : BlockSources preset fork) (root : Root)
+def recordEnvelopeInclusionListSatisfaction (sources : BlockSources preset fork) (root : Root)
     (payload : ExecutionPayload preset fork) : Except ForkChoiceError (Store preset fork) :=
   if heze : .hegota ≤ fork then
     store.recordPayloadInclusionListSatisfaction sources heze root payload
@@ -788,7 +788,7 @@ def onExecutionPayloadEnvelope (checks : SignatureChecks) (sources : BlockSource
   (verifyExecutionPayloadEnvelope config checks sources.engine state gloas signed).mapError
     .transition
   -- From Heze the store records whether the payload satisfied the inclusion lists of its slot.
-  let recorded ← store.recordEnvelope sources root signed.message.payload
+  let recorded ← store.recordEnvelopeInclusionListSatisfaction sources root signed.message.payload
   -- The store keeps the envelope, by the root of its block.
   let payloads := (recorded.payloads gloas).insert root signed.message
   return { recorded with payloads := fun _ => payloads }
@@ -849,7 +849,7 @@ def onInclusionList (checks : SignatureChecks) (heze : .hegota ≤ fork)
   -- The checks, which give whether the list is timely.
   let timely ← store.checkInclusionList config checks signed
   -- The store keeps the list with its timeliness.
-  let lists := (store.inclusionLists heze).process signed timely
+  let lists := (store.inclusionLists heze).processInclusionList signed timely
   return { store with inclusionLists := fun _ => lists }
 
 end Store

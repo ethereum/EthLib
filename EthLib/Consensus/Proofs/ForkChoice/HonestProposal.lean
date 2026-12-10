@@ -290,7 +290,7 @@ private theorem Handles.clock (handles : Handles config checks sources time view
     unfold Store.onTick at step
     simp only [bind_ok_iff] at step
     obtain ⟨_, _, _, caught, ticked⟩ := step
-    exact (Store.onTickPerSlot_frame ticked).2.1.trans (Store.catchUp_frame caught).1
+    exact (Store.onTickPerSlot_frame ticked).2.1.trans (Store.tickToSlot_frame caught).1
   | block _ step => exact same (Store.onBlock_sameClock step)
   | blockAttestation _ _ _ _ step => exact same (Store.onAttestation_sameClock step)
   | blockAttesterSlashing _ _ _ _ step => exact same (Store.onAttesterSlashing_sameClock step)
@@ -812,12 +812,12 @@ private theorem onTick_slotOne {store : Store preset fork} {timeMs : UInt64}
       .ok { store with timeMs, proposerBoostRoot := Vector.replicate 32 0 } := by
     simp [Store.onTickPerSlot, Store.getCurrentSlot, zero, slotted, since, bind, Except.bind,
       pure, Except.pure, Except.mapError]
-  have caught : Store.catchUp config store 1 =
+  have caught : Store.tickToSlot config store 1 =
       .ok { store with timeMs, proposerBoostRoot := Vector.replicate 32 0 } := by
-    rw [Store.catchUp.eq_1]
-    simp [Store.getCurrentSlot, zero, Uint64.addChecked, startOk, first, Store.slotsBefore,
+    rw [Store.tickToSlot.eq_1]
+    simp [Store.getCurrentSlot, zero, Uint64.addChecked, startOk, first, Store.slotsUntil,
       slotted, bind, Except.bind, Except.mapError]
-    rw [Store.catchUp.eq_1]
+    rw [Store.tickToSlot.eq_1]
     simp [Store.getCurrentSlot, slotted, bind, Except.bind, Except.mapError, pure, Except.pure]
   -- The second tick stays in slot one, so it changes nothing.
   have again : ({ store with timeMs, proposerBoostRoot := Vector.replicate 32 0 } :

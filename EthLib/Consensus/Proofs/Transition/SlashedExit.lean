@@ -95,7 +95,7 @@ theorem initiateValidatorExit_slashed_exit_assigned {f : Fork} {s t : BeaconStat
     (held : SlashedExitAssigned s) : SlashedExitAssigned t := by
   obtain ⟨v, found, ⟨_, rfl⟩ | ⟨far, queued, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok ok
   · exact held
-  · obtain ⟨_, _, shape⟩ := exitQueue_eq queue
+  · obtain ⟨_, _, shape⟩ := exitEpochAndUpdateChurnAtFork_eq queue
     have data : queued.validators.data = s.validators.data := by rw [shape]
     have read : s.validators.data[i.toNat]? = some v := getValidator_eq_ok_iff.mp found
     -- The exiting validator had no exit, so it was not slashed.

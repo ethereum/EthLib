@@ -261,7 +261,7 @@ private theorem slot_queue {m m' : ForkedBeaconState preset}
         ⟨m.fork, advanced⟩ = .ok crossings) : consolidationCredits crossings = 0 :=
     consolidationCredits_eq_zero fun e inside =>
       (upgradeBalanceReplay_crossing crossingOk e inside).symm ▸ by decide
-  rcases epochIfLast_cases run.epochedOk with ⟨last, epochOk⟩ | ⟨notLast, same⟩
+  rcases processEpochIfLastSlot_cases run.epochedOk with ⟨last, epochOk⟩ | ⟨notLast, same⟩
   · -- At the last slot of an epoch, the replay before the payments drops a prefix.
     obtain ⟨middle, paid, head, paidOk, tail⟩ := processEpoch_cut .payments epochOk
     rw [show EpochStage.stagesBefore .payments = EpochStage.prefixStages from rfl] at head

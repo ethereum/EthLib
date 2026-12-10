@@ -965,7 +965,7 @@ private theorem advanceSlotStep (ok : Consensus.advanceSlot config checks state 
   have cachedKeys : SyncCommitteeKeys state → SyncCommitteeKeys run.cached := by
     rw [cachedEq]
     exact id
-  obtain ⟨last, epochOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨last, epochOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · have step := processEpochStep epochOk
     have nextEpoch : (getCurrentEpoch
         run.result).toNat =

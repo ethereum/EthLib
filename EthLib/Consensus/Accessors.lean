@@ -469,7 +469,7 @@ def drawAccepts (preset : Preset) (fork : Base.Fork) (random : Bytes32) (i : Nat
 /-- Whether the draw for candidate number `i` accepts a candidate of an effective balance.
 
 It reads the hash of the block of the draw. -/
-def proposerDraw (preset : Preset) (fork : Base.Fork) (seed : Bytes32) (i : Nat)
+def proposerDrawAccepts (preset : Preset) (fork : Base.Fork) (seed : Bytes32) (i : Nat)
     (effectiveBalance : Gwei) : Except AccessorError Bool :=
   -- Draw `i` reads the hash of its block of draws.
   drawAccepts preset fork (drawHash fork seed i) i effectiveBalance
@@ -490,7 +490,7 @@ def proposerSearch (preset : Preset) (fork : Base.Fork) (validators : Array Vali
   let candidate := indices.getD (order (i % indices.size)) 0
   let some validator := validators[candidate.toNat]? | throw (.indexOutOfRange candidate)
   -- It is the proposer if draw `i` accepts its effective balance.
-  if ← proposerDraw preset fork seed i validator.effectiveBalance then return candidate
+  if ← proposerDrawAccepts preset fork seed i validator.effectiveBalance then return candidate
   -- Else the search moves to candidate `i + 1`.
   if next : i + 1 < 2 ^ 64 then proposerSearch preset fork validators indices order seed (i + 1)
   else throw (.arith .overflow)

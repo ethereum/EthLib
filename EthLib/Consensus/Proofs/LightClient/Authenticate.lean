@@ -288,7 +288,7 @@ This gives the index hypothesis of the theorems below for a state of the fork of
 theorem stateForkAtSlot_gindices {config : Config} {slot : Slot} {stateFork : Fork}
     -- Take a slot whose fork in the schedule is from Altair, and a store of that fork or later.
     (altair : .altair ≤ stateFork) (later : stateFork ≤ fork)
-    (scheduled : config.forkAtEpoch (computeEpochAtSlot preset slot) = stateFork)
+    (scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset slot) = stateFork)
     -- The schedule must start Electra no later than Fulu, and Gloas no later than Heze.
     (electraFulu : config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH)
     (gloasHeze : config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH) :
@@ -307,7 +307,7 @@ theorem stateForkAtSlot_gindices {config : Config} {slot : Slot} {stateFork : Fo
         else if .pectra ≤ stateFork then .pectra else .altair) := by
     simp only [stateForkAtSlot, LightClientError.requireFork, storeAltair, ↓reduceIte, bind,
       Except.bind, pure, Except.pure]
-    unfold Config.forkAtEpoch at scheduled
+    unfold Config.consensusForkAtEpoch at scheduled
     generalize computeEpochAtSlot preset slot = epoch at scheduled ⊢
     have order : ∀ a b : Fork, (a ≤ b) = (a.ctorIdx ≤ b.ctorIdx) := fun _ _ => rfl
     split_ifs at scheduled <;> subst scheduled <;> split_ifs <;>

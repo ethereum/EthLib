@@ -492,10 +492,11 @@ theorem isActiveValidator_eq_of_activation {validator old : Validator} {bound ep
 /-- The exit queue gives an exit epoch after the current epoch plus `MAX_SEED_LOOKAHEAD`.
 
 That holds before Electra and from it. -/
-theorem exitQueue_lt {exitBalance : Gwei} {queued : BeaconState preset fork} {exitEpoch : Epoch}
-    (computed : exitQueue config state exitBalance = .ok (queued, exitEpoch)) :
+theorem exitEpochAndUpdateChurnAtFork_lt {exitBalance : Gwei} {queued : BeaconState preset fork}
+    {exitEpoch : Epoch}
+    (computed : exitEpochAndUpdateChurnAtFork config state exitBalance = .ok (queued, exitEpoch)) :
     (getCurrentEpoch state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat < exitEpoch.toNat := by
-  unfold exitQueue at computed
+  unfold exitEpochAndUpdateChurnAtFork at computed
   split at computed
   · rename_i electra
     have early := (computeExitEpochAndUpdateChurn_first computed).1
@@ -592,8 +593,8 @@ private theorem keeps_initiateValidatorExit {index : ValidatorIndex}
   obtain ⟨validator, found, ⟨_, rfl⟩ | ⟨far, queued, exitEpoch, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · exact Keeps.refl _
-  have later := exitQueue_lt queue
-  obtain ⟨left, earliest, queuedEq⟩ := exitQueue_eq queue
+  have later := exitEpochAndUpdateChurnAtFork_lt queue
+  obtain ⟨left, earliest, queuedEq⟩ := exitEpochAndUpdateChurnAtFork_eq queue
   have kept : Keeps state queued := by
     rw [queuedEq]
     exact Keeps.of_eq rfl rfl rfl rfl rfl

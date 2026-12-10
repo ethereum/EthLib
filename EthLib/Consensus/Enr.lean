@@ -79,7 +79,7 @@ That case differs only at the far future epoch, or when a fork after Fulu is pla
 -/
 def writesFuluEntries (config : Config) (epoch : Epoch) : Bool :=
   -- `FULU_FORK_EPOCH` is not `FAR_FUTURE_EPOCH`, or the fork at the epoch is from Fulu.
-  config.FULU_FORK_EPOCH ≠ FAR_FUTURE_EPOCH || .fusaka ≤ config.forkAtEpoch epoch
+  config.FULU_FORK_EPOCH ≠ FAR_FUTURE_EPOCH || .fusaka ≤ config.consensusForkAtEpoch epoch
 
 /-- The consensus entries of a node at an epoch, as pairs in key order for a new record.
 
@@ -90,7 +90,7 @@ def consensusPairs {count : UInt64} (config : Config) (genesisValidatorsRoot : R
     (epoch : Epoch) (attnets : Attnets count) (syncnets : Syncnets) (cgc : UInt64) :
     Except Err (List (ByteArray × Serialization.Rlp.Item)) := do
   -- The fork `F` at the epoch `e`.
-  let fork := config.forkAtEpoch epoch
+  let fork := config.consensusForkAtEpoch epoch
   let key (k : ConsensusKey) := k.name.toUTF8
   -- The `eth2` value is the SSZ encoding of the fork ID at `e`.
   let eth2 ← SszType.serialize (← enrForkId config genesisValidatorsRoot epoch)

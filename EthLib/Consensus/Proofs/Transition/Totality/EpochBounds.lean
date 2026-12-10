@@ -454,7 +454,7 @@ theorem advanceSlot_validators_size_le {fork : Base.Fork} {s t : BeaconState pre
   obtain ⟨_, cacheEq⟩ := processSlot_ok run.cachedOk
   have cacheSize : run.cached.validators.data.size = s.validators.data.size := by rw [cacheEq]
   have cacheSlot := processSlot_slot run.cachedOk
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · -- Charge the pending-deposit cap only when this slot crosses an epoch boundary.
     have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
     have growth := processEpoch_validators_size_le epochedOk

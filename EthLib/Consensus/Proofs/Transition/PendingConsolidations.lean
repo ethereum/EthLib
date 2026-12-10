@@ -91,7 +91,7 @@ private theorem initiateValidatorExit_kept {f : Fork} {s t : BeaconState preset 
     t.balances = s.balances ∧ QueueKept s t := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok ok
   · exact ⟨rfl, rfl⟩
-  · obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+  · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
     obtain ⟨_, rfl⟩ := setValidator_ok set
     exact ⟨rfl, rfl⟩
 
@@ -592,7 +592,7 @@ private theorem exit_exact {i : ValidatorIndex}
   obtain ⟨v, found, ⟨_, rfl⟩ | ⟨far, queued, _, _, queue, _, written⟩⟩ :=
     initiateValidatorExit_ok ok
   · exact ⟨of_data, exact_of_data⟩
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitEpochAndUpdateChurnAtFork_validators queue).1
     have read : getValidatorAt queued i.toNat = .ok v := by
       rw [← getValidator_eq_getValidatorAt]
       exact (getValidator_of_validators_eq same i).trans found
@@ -695,14 +695,14 @@ private theorem unassigned_exit {i : ValidatorIndex}
   obtain ⟨v, found, ⟨_, rfl⟩ | ⟨_, queued, exitEpoch, withdrawable, queue, summed, written⟩⟩ :=
     initiateValidatorExit_ok ok
   · exact unassigned_of_data
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitEpochAndUpdateChurnAtFork_validators queue).1
     have read : getValidatorAt queued i.toNat = .ok v := by
       rw [← getValidator_eq_getValidatorAt]
       exact (getValidator_of_validators_eq same i).trans found
     rw [setValidator_eq_setValidatorAt] at written
     have late : (getCurrentEpoch state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat +
         config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat < withdrawable.toNat := by
-      have after := exitQueue_lt queue
+      have after := exitEpochAndUpdateChurnAtFork_lt queue
       have sum := (Uint64.addChecked_ok_iff.mp summed).2
       omega
     intro j w read' far
@@ -1034,14 +1034,14 @@ private theorem exit {s t : BeaconState preset fork} {i : ValidatorIndex}
   obtain ⟨v, found, ⟨_, rfl⟩ | ⟨_, queued, exitEpoch, withdrawable, queue, summed, written⟩⟩ :=
     initiateValidatorExit_ok ok
   · exact of_data rfl
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitEpochAndUpdateChurnAtFork_validators queue).1
     have read : getValidatorAt queued i.toNat = .ok v := by
       rw [← getValidator_eq_getValidatorAt]
       exact (getValidator_of_validators_eq same i).trans found
     rw [setValidator_eq_setValidatorAt] at written
     have late : getCurrentEpoch s < withdrawable := by
       apply UInt64.lt_iff_toNat_lt.mpr
-      have after := exitQueue_lt queue
+      have after := exitEpochAndUpdateChurnAtFork_lt queue
       have sum := (Uint64.addChecked_ok_iff.mp summed).2
       omega
     intro j w found'
@@ -1818,7 +1818,7 @@ private theorem advance
   have second : ∃ bound, PendingConsolidationsOrdered config bound run.epoched ∧
       run.epoched.slot = state.slot ∧
       (getCurrentEpoch run.result).toNat ≤ bound ∧ PendingApart run.epoched := by
-    obtain ⟨last, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨last, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · refine ⟨_, (epoch first epochedOk).1, ?_, ?_, (epoch first epochedOk).2⟩
       · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
         rw [frame.slot, processJustificationAndFinalization_slot justifiedOk, cachedEq]

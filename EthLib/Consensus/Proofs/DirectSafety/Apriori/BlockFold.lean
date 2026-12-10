@@ -1288,7 +1288,7 @@ private theorem deposit_churn_le_exits {gloas : Bool} {g x a : ForkedBeaconState
     (trace : EpochTrace (EpochStage.action config checks)
       [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] cached reset)
     -- So that churn reads the total active balance at `a`, which the ceiling bounds.
-    (churnOk : depositChurnLimit config reset = .ok churn) :
+    (churnOk : depositChurnLimitAtFork config reset = .ok churn) :
     -- From Electra the flow of an epoch is the exit churn envelope of the ceiling.
     churn.toNat ≤ exitFlowAtWith (config := config) gloas x high
       ((getCurrentEpoch a.state).toNat - (getCurrentEpoch x.state).toNat) := by

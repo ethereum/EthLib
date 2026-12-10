@@ -103,7 +103,7 @@ theorem ForwardReachable.proposerBoostRoot_current
     -- A tick reads the slot of the clock first.
     obtain ⟨old, oldOk⟩ : ∃ old, prior.getCurrentSlot config = .ok old := by
       obtain ⟨_, _, -, caughtOk, -⟩ := onTick_ok ticked
-      rw [catchUp.eq_1, bind_ok_iff] at caughtOk
+      rw [tickToSlot.eq_1, bind_ok_iff] at caughtOk
       obtain ⟨old, oldOk, -⟩ := caughtOk
       exact ⟨old, oldOk⟩
     -- Each tick in one slot keeps the boost and the blocks, and a tick to a new slot drops it.

@@ -150,7 +150,8 @@ From Electra the queue counts balance, as [EIP-7251] specifies, so the exit spen
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 -/
-def exitQueue (config : Config) (state : BeaconState preset fork) (exitBalance : Gwei) :
+def exitEpochAndUpdateChurnAtFork (config : Config) (state : BeaconState preset fork)
+    (exitBalance : Gwei) :
     Except AccessorError (BeaconState preset fork × Epoch) :=
   -- From Electra the exit spends churn of balance.
   if electra : .pectra ≤ fork then computeExitEpochAndUpdateChurn config state electra exitBalance
@@ -165,7 +166,7 @@ def initiateValidatorExit (config : Config) (state : BeaconState preset fork)
   if validator.exitEpoch != FAR_FUTURE_EPOCH then return state
   else
     -- It leaves at the epoch of the exit queue for its effective balance.
-    let (state, exitEpoch) ← exitQueue config state validator.effectiveBalance
+    let (state, exitEpoch) ← exitEpochAndUpdateChurnAtFork config state validator.effectiveBalance
     -- It may withdraw `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` epochs after that.
     let withdrawableEpoch ←
       liftArith (addChecked exitEpoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY)

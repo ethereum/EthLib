@@ -99,13 +99,13 @@ theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     -- That state is from the Altair fork epoch on.
     (fromAltair : config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot)
     -- The schedule gives the fork of the store at the slot of the block.
-    (scheduled : config.forkAtEpoch (computeEpochAtSlot preset block.slot) = fork) :
+    (scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork) :
     ∃ bootstrap, bootstrapFor config store root = .ok bootstrap := by
   obtain ⟨atBlock, slotHeld, proposerHeld, parentHeld, bodyHeld⟩ :=
     reachable.blockState_latestBlockHeader anchorSlot anchorHeader held heldState
   -- The schedule gives the fork of the store at an epoch from Altair on, so it is from Altair.
   have altair : Fork.altair ≤ fork :=
-    scheduled ▸ Config.le_forkAtEpoch (fork := .altair) rfl (atBlock ▸ fromAltair)
+    scheduled ▸ Config.le_consensusForkAtEpoch (fork := .altair) rfl (atBlock ▸ fromAltair)
   have layout := (stateForkAtSlot_gindices altair (Nat.le_refl _) (atBlock ▸ scheduled)
     electraFulu gloasHeze).2.1
   -- The state gives the header of the block, since its root is the state root of the block.
@@ -152,7 +152,7 @@ theorem bootstrapFor_error_iff_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.
     -- That state is from the Altair fork epoch on.
     (fromAltair : config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot) :
     bootstrapFor config store root = .error (noBootstrap root) ↔
-      config.forkAtEpoch (computeEpochAtSlot preset block.slot) ≠ fork := by
+      config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) ≠ fork := by
   constructor
   · intro refused scheduled
     obtain ⟨bootstrap, served⟩ := bootstrapFor_ok_of_reachable reachable anchorSlot

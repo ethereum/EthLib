@@ -451,7 +451,7 @@ private theorem lives_initiateValidatorExit {index : ValidatorIndex}
   obtain ⟨validator, found, ⟨_, rfl⟩ | ⟨far, queued, _, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · exact Lives.refl _
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitEpochAndUpdateChurnAtFork_validators queue).1
     exact Lives.of_data_left (by rw [same]) <|
       Lives.setValidator ((getValidator_of_validators_eq same index).trans found) set
         ⟨rfl, fun set => absurd far set⟩
@@ -908,7 +908,7 @@ private theorem credentials_slashValidator {u w : BeaconState preset fork}
       initiateValidatorExit_ok run.exitedOk
     · rw [exited]
       exact ⟨before, getValidator_eq_ok_iff.mpr read, rfl⟩
-    · have same := getValidator_of_validators_eq (exitQueue_validators queue).1
+    · have same := getValidator_of_validators_eq (exitEpochAndUpdateChurnAtFork_validators queue).1
       exact credentials_setValidator ((same index).trans found) set rfl j before
         ((same j).trans (getValidator_eq_ok_iff.mpr read))
   obtain ⟨middle, middleRead, middleSame⟩ := exitedRead
@@ -955,7 +955,7 @@ private theorem ledger_slashValidator {r u w : BeaconState preset fork} {index :
     · rw [exited]
     · obtain ⟨_, exited⟩ := setValidator_ok set
       rw [exited]
-      exact (exitQueue_validators queue).2
+      exact (exitEpochAndUpdateChurnAtFork_validators queue).2
   have markedBalances : run.marked.balances = u.balances := by
     obtain ⟨_, marked⟩ := setValidator_ok run.markedOk
     rw [marked]
@@ -1330,7 +1330,7 @@ private theorem Ledger.exit {i : ValidatorIndex}
   obtain ⟨validator, found, ⟨_, rfl⟩ | ⟨_, queued, _, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · exact Ledger.refl _
-  · have same := exitQueue_validators queue
+  · have same := exitEpochAndUpdateChurnAtFork_validators queue
     have one : Ledger s queued ∅ ∅ 0 0 0 := Ledger.of_eq (by rw [same.2]) (by rw [same.1])
     have two := Ledger.setValidator (old := validator)
       (by rw [getValidator_of_validators_eq same.1]; exact found) (by rfl) set
@@ -1359,7 +1359,7 @@ theorem ledger_processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
   -- Credentials of either prefix do not compound.
   refine Ledger.setValidator found ?_ set
   simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, bls,
-    executionCredentials_prefix, BLS_WITHDRAWAL_PREFIX, ETH1_ADDRESS_WITHDRAWAL_PREFIX,
+    eth1WithdrawalCredentials_prefix, BLS_WITHDRAWAL_PREFIX, ETH1_ADDRESS_WITHDRAWAL_PREFIX,
     COMPOUNDING_WITHDRAWAL_PREFIX]
 
 theorem ledger_processBlsToExecutionChanges {body : BeaconBlockBody preset fork}
@@ -1828,7 +1828,7 @@ private theorem indexKept_initiateValidatorExit {index : ValidatorIndex}
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
   · exact IndexKept.refl _
   refine IndexKept.trans ?_ (indexKept_setValidator set)
-  unfold exitQueue at queue
+  unfold exitEpochAndUpdateChurnAtFork at queue
   split at queue
   · obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps queue
     rfl

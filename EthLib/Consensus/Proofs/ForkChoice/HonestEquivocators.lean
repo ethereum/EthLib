@@ -68,12 +68,12 @@ private theorem onTickPerSlot_equivocatingIndices {timeMs : UInt64}
         subst ticked <;> simp [updateCheckpoints_equivocatingIndices]
 
 /-- The catch-up loop keeps the equivocators. -/
-private theorem catchUp_equivocatingIndices {tickSlot : Slot} {start : Store preset fork}
-    (caught : catchUp config start tickSlot = .ok after) :
+private theorem tickToSlot_equivocatingIndices {tickSlot : Slot} {start : Store preset fork}
+    (caught : tickToSlot config start tickSlot = .ok after) :
     after.equivocatingIndices = start.equivocatingIndices := by
-  induction start using catchUp.induct config tickSlot with
+  induction start using tickToSlot.induct config tickSlot with
   | _ start ih =>
-    rw [catchUp.eq_1] at caught
+    rw [tickToSlot.eq_1] at caught
     simp only [bind_ok_iff] at caught
     obtain ⟨current, -, caught⟩ := caught
     split at caught
@@ -136,7 +136,7 @@ theorem onTick_equivocatingIndices {timeMs : UInt64}
   unfold onTick at ticked
   simp only [bind_ok_iff] at ticked
   obtain ⟨tickSlot, -, caught, caughtUp, ticked⟩ := ticked
-  exact (onTickPerSlot_equivocatingIndices ticked).trans (catchUp_equivocatingIndices caughtUp)
+  exact (onTickPerSlot_equivocatingIndices ticked).trans (tickToSlot_equivocatingIndices caughtUp)
 
 /-- A block, without its votes, keeps the equivocators. -/
 theorem onBlock_equivocatingIndices {signed : SignedBeaconBlock preset fork}

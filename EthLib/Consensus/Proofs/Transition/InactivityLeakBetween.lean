@@ -92,7 +92,7 @@ theorem advanceSlot_quiet (ok : advanceSlot config checks state = .ok after)
     simp only [UInt64.size] at bound
     omega
   have epochedOk := run.epochedOk
-  rw [same, epochIfLast_of_inside inside, Except.ok.injEq] at epochedOk
+  rw [same, processEpochIfLastSlot_of_inside inside, Except.ok.injEq] at epochedOk
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   rw [AdvanceSlotRun.result, ← epochedOk, cachedEq]
   exact ⟨rfl, rfl, rfl⟩

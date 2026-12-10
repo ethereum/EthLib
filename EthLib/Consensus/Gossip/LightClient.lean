@@ -80,7 +80,8 @@ def isSyncMessageDue (config : Config) (preset : Preset) (genesisTimeMs : UInt64
   -- It is that of the fork of the epoch of the slot.
   --
   -- The source does not say which fork's due time applies; this reads the fork of the slot.
-  let due ← getSyncMessageDueMs config (config.forkAtEpoch (computeEpochAtSlot preset slot))
+  let due ← getSyncMessageDueMs config
+    (config.consensusForkAtEpoch (computeEpochAtSlot preset slot))
   -- Let `t` be the time of the clock.
   --
   -- The messages are due when `t_0 + d ≤ t + MAXIMUM_GOSSIP_CLOCK_DISPARITY`, without overflow.
