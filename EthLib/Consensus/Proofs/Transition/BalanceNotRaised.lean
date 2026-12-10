@@ -247,14 +247,8 @@ private theorem kept_initiateValidatorExit {config : Config} {index : ValidatorI
 private theorem same_queueForActivation {validator queued : Validator}
     (computed : queueForActivation state validator = .ok queued) :
     ValidatorSame validator queued := by
-  unfold queueForActivation at computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, rfl⟩ := computed
-    exact ⟨rfl, rfl, rfl, rfl⟩
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact ⟨rfl, rfl, rfl, rfl⟩
+  obtain ⟨_, rfl, -⟩ := queueForActivation_ok computed
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The registry updates keep each validator's key, effective balance and credentials.
 

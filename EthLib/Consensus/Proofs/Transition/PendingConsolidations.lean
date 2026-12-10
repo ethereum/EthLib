@@ -891,14 +891,8 @@ private theorem queued_fields {validator queued : Validator}
     (ok : queueForActivation state validator = .ok queued) :
     queued.activationEpoch = validator.activationEpoch ∧ queued.exitEpoch = validator.exitEpoch ∧
       queued.withdrawableEpoch = validator.withdrawableEpoch := by
-  unfold queueForActivation at ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, rfl⟩ := ok
-    exact ⟨rfl, rfl, rfl⟩
-  · simp only [pure, Except.pure, Except.ok.injEq] at ok
-    subst ok
-    exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨_, rfl, -⟩ := queueForActivation_ok ok
+  exact ⟨rfl, rfl, rfl⟩
 
 /-- Before Electra, registry updates keep every assigned exit's withdrawable epoch exactly. -/
 private theorem registry_exact_early (before : fork < .pectra)

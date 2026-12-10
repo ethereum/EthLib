@@ -219,17 +219,14 @@ private theorem pendingTail_updateRegistryEntry {config : Config}
   obtain ⟨old, found, queued, queue, marked, set, rest⟩ := run
   have markedTail : PendingTail count epoch marked := by
     apply pendingTail_setValidatorAt_of found set (fun beyond pending => ?_) tail
-    unfold queueForActivation at queue
-    split at queue
-    · simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
-        pure, Except.pure, Except.ok.injEq] at queue
-      obtain ⟨next, nextOk, rfl⟩ := queue
-      have sum := (addChecked_ok_iff.mp nextOk).2
+    obtain ⟨next, rfl, queued, kept⟩ := queueForActivation_ok queue
+    cases eligible : isEligibleForActivationQueue preset fork old
+    · rw [kept eligible]
+      exact ⟨beyond, pending⟩
+    · have sum := queued eligible
       have bound := UInt64.le_iff_toNat_le.mp boundary
-      simp only [UInt64.toNat_one] at sum
       change epoch < next ∧ old.activationEpoch = FAR_FUTURE_EPOCH
       exact ⟨UInt64.lt_iff_toNat_lt.mpr (by omega), pending⟩
-    · cases queue; exact ⟨beyond, pending⟩
   split at rest
   · simp only [bind_ok_iff, liftAccessor_ok] at rest
     obtain ⟨_, _, exited⟩ := rest

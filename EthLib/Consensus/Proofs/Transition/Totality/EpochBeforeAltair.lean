@@ -91,13 +91,8 @@ theorem processRegistryUpdates_registryKept {config : Config} {after : BeaconSta
     simp only [updateRegistryEntry, bind_ok_iff, liftAccessor_ok] at ok
     obtain ⟨validator, found, queued, queuedOk, marked, markedOk, ok⟩ := ok
     have same : queued.effectiveBalance = validator.effectiveBalance := by
-      unfold queueForActivation at queuedOk
-      split at queuedOk
-      · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at queuedOk
-        obtain ⟨_, _, rfl⟩ := queuedOk
-        rfl
-      · simp only [pure, Except.pure, Except.ok.injEq] at queuedOk
-        rw [queuedOk]
+      obtain ⟨_, rfl, -⟩ := queueForActivation_ok queuedOk
+      rfl
     have set := registryKept_setValidatorAt markedOk found same
     split at ok
     · simp only [bind_ok_iff, liftAccessor_ok] at ok

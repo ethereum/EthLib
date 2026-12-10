@@ -311,6 +311,29 @@ theorem processEffectiveBalanceUpdates_induction (P : BeaconState preset fork �
 
 /-! ## Registry updates and slashings -/
 
+/-- Joining the activation queue sets the activation eligibility epoch only.
+
+An eligible validator gets the epoch after the current one, and any other keeps its own. -/
+theorem queueForActivation_ok {validator queued : Validator}
+    (computed : queueForActivation state validator = .ok queued) :
+    ∃ epoch, queued = { validator with activationEligibilityEpoch := epoch } ∧
+      (isEligibleForActivationQueue preset fork validator = true →
+        epoch.toNat = (getCurrentEpoch state).toNat + 1) ∧
+      (isEligibleForActivationQueue preset fork validator = false →
+        epoch = validator.activationEligibilityEpoch) := by
+  unfold queueForActivation at computed
+  split at computed
+  · rename_i eligible
+    simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at computed
+    obtain ⟨epoch, epochOk, rfl⟩ := computed
+    exact ⟨epoch, rfl, fun _ => (addChecked_ok_iff.mp epochOk).2,
+      fun ineligible => absurd eligible (by simp [ineligible])⟩
+  · rename_i ineligible
+    simp only [pure, Except.pure, Except.ok.injEq] at computed
+    exact ⟨validator.activationEligibilityEpoch, computed ▸ rfl,
+      fun eligible => absurd eligible (by simpa using ineligible), fun _ => rfl⟩
+
 theorem sameSizes_updateRegistryEntry {config : Config} {index : Nat}
     (computed : updateRegistryEntry config state index = .ok after) : SameSizes state after := by
   simp only [updateRegistryEntry, bind_ok_iff, liftAccessor_ok] at computed
@@ -423,13 +446,8 @@ theorem updateRegistryEntry_activationEpochs {config : Config} {index : Nat}
   obtain ⟨validator, found, queued, joined, middle, set, rest⟩ := computed
   -- Joining the queue changes eligibility, not the activation epoch.
   have kept : queued.activationEpoch = validator.activationEpoch := by
-    unfold queueForActivation at joined
-    split at joined
-    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at joined
-      obtain ⟨_, _, rfl⟩ := joined
-      rfl
-    · cases joined
-      rfl
+    obtain ⟨_, rfl, -⟩ := queueForActivation_ok joined
+    rfl
   have first : ∀ other, activationEpochAt middle other = activationEpochAt state other := by
     intro other
     rw [activationEpochAt_setValidatorAt set]
