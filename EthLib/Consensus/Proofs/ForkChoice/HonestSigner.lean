@@ -8,9 +8,11 @@ public import EthLib.Consensus.Proofs.SlashingProtectionCollision
 
 The rule asks that no vote of the validator in its view is slashable with the new vote.
 
-A signer accounts for a vote when it signed it, or its starting file records the vote's epochs.
+A signer accounts for a vote when it signed it.
 
-It also accounts for a vote older than each vote of a nonempty starting file.
+It also does when its starting file records the vote's epochs, under its signing root or no root.
+
+It also does for a vote older than each vote of the key in a starting file that holds one.
 
 Let the signer account for each vote of the validator in its view.
 
