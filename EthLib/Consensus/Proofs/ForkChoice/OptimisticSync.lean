@@ -1185,7 +1185,7 @@ theorem onInvalidatedPayload_ok
   rfl
 
 variable {store} in
-/-- A valid payload keeps every optimistic root a known block, and keeps the blocks. -/
+/-- A valid payload keeps every optimistic root a known block. -/
 theorem onValidPayload_known {valid : Root} {after : OptimisticStore preset fork}
     (updated : store.onValidPayload valid = .ok after)
     (known : ∀ root ∈ store.optimisticRoots, ∃ block, store.blocks[root]? = some block) :
@@ -1196,7 +1196,7 @@ theorem onValidPayload_known {valid : Root} {after : OptimisticStore preset fork
   exact known optimistic ((members optimistic).mp member).1
 
 variable {store} in
-/-- An invalid payload keeps every optimistic root a known block, and keeps the blocks. -/
+/-- An invalid payload keeps every optimistic root a known block. -/
 theorem onInvalidatedPayload_known {first : Root} {after : OptimisticStore preset fork}
     (updated : store.onInvalidatedPayload first = .ok after)
     (known : ∀ root ∈ store.optimisticRoots, ∃ block, store.blocks[root]? = some block) :
@@ -1216,7 +1216,7 @@ theorem onInvalidatedPayload_ok_of_reachable {config : Config}
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The parent root of the anchor names no known block.
     (unknown : forkChoice.blocks[anchorBlock.parentRoot]? = none)
-    -- The optimistic store holds the blocks of the fork-choice store.
+    -- The optimistic store holds exactly the blocks of the fork-choice store.
     (same : store.blocks = forkChoice.blocks)
     -- Each optimistic root is a known block.
     (known : ∀ root ∈ store.optimisticRoots, ∃ block, store.blocks[root]? = some block)
