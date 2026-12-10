@@ -41,7 +41,7 @@ It does not check that the fork defines the version. -/
 def requestDesc (preset : Preset) (config : Config) (fork : Fork) (id : ProtocolId) :
     Option Desc :=
   match id.protocol with
-  | .status => (statusFork id.version).map fun f => SszType.desc (Status f)
+  | .status => (statusForkOfVersion id.version).map fun f => SszType.desc (Status f)
   | .goodbye | .ping => some (SszType.desc UInt64)
   | .beaconBlocksByRange => some (SszType.desc BeaconBlocksByRangeRequest)
   | .beaconBlocksByRoot => some (SszType.desc (BeaconBlocksByRootRequest config fork))
@@ -112,7 +112,7 @@ instance : ToString BoundsError where
       s!"only the far future epoch has the digest {hexString digest.toList}"
 
 /-- The code and the message of an error, as the C exports return them. -/
-def BoundsError.fault (error : BoundsError) : UInt32 × String :=
+def BoundsError.codeAndMessage (error : BoundsError) : UInt32 × String :=
   (error.code, toString error)
 
 /-- The fork whose types decode a message that carries a digest.

@@ -49,7 +49,7 @@ def readImportRemoteKeysRequest (document : Json) :
     Except KeymanagerError (List ImportRemoteSignerDefinition) :=
   -- The schema of the request body: a required array of remote keys to import.
   requiredField "" "remote_keys"
-    (fun path value => ofProtection (Interchange.readArray path
+    (fun path value => liftProtectionError (Interchange.readArray path
       (fun path value => match readImportRemoteSignerDefinition path value with
         | .ok definition => .ok definition
         | .error _ => .error (.field path)) value)) document

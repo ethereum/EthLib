@@ -40,7 +40,7 @@ theorem validateGossipMessage_outcome {outcome : ValidationResult} {after : Seen
   | ok o =>
     simp only [h, bind, Except.bind] at dispatched
     split at dispatched
-    · cases r : message.record config checks store seen <;>
+    · cases r : message.recordSeen config checks store seen <;>
         simp_all [pure, Except.pure]
     · simp_all [pure, Except.pure]
 
@@ -60,7 +60,7 @@ theorem validateGossipMessage_of_accept {after : Seen}
     (validated : message.validate config checks setup blockHashOf seen store statuses currentTimeMs
         =
       .ok .accept)
-    (recorded : message.record config checks store seen = .ok after) :
+    (recorded : message.recordSeen config checks store seen = .ok after) :
     validateGossipMessage config checks setup blockHashOf seen store statuses currentTimeMs message
         =
       .ok (.accept, after) := by
@@ -78,11 +78,11 @@ private theorem next_of_andThenM {ε : Type} {first : ValidationResult}
 Before Electra an accepted attestation has an attester, since its checks find one.
 
 The root of the data of an accepted aggregate was computed by its checks. -/
-theorem GossipMessage.record_of_accept
+theorem GossipMessage.recordSeen_of_accept
     (validated : message.validate config checks setup blockHashOf seen store statuses currentTimeMs
         =
       .ok .accept) :
-    ∃ after, message.record config checks store seen = .ok after := by
+    ∃ after, message.recordSeen config checks store seen = .ok after := by
   cases message with
   | beaconAttestation early attestation subnetId =>
     simp only [GossipMessage.validate, validateBeaconAttestation] at validated
@@ -97,7 +97,7 @@ theorem GossipMessage.record_of_accept
     | none => rw [attesterOf] at h6; cases h6
     | some attester =>
       refine ⟨seen.recordAttestation attestation.data.target.epoch attester, ?_⟩
-      simp only [GossipMessage.record, beaconAttestationAttester, head, bind, Except.bind]
+      simp only [GossipMessage.recordSeen, beaconAttestationAttester, head, bind, Except.bind]
       cases h : getBeaconCommittee state attestation.data.slot attestation.data.index with
       | error e => rw [h] at committeeOf; cases committeeOf
       | ok c =>
@@ -106,7 +106,7 @@ theorem GossipMessage.record_of_accept
         simp only [Except.mapError, attesterOf]
         rfl
   | aggregateAndProof signed =>
-    simp only [GossipMessage.record]
+    simp only [GossipMessage.recordSeen]
     cases rootOf : Serialization.Ssz.SszType.hashTreeRoot signed.message.aggregate.data with
     | ok root => exact ⟨seen.recordAggregateAndProof signed root, rfl⟩
     | error e =>
@@ -145,7 +145,7 @@ theorem validateGossipMessage_eq_error {e : ForkChoiceError}
     · rename_i accepted
       have isAccept : outcome = .accept := by cases outcome <;> simp_all [ValidationResult.isAccept]
       subst isAccept
-      obtain ⟨after, recorded⟩ := GossipMessage.record_of_accept validated
+      obtain ⟨after, recorded⟩ := GossipMessage.recordSeen_of_accept validated
       simp [recorded, pure, Except.pure] at failed
     · simp [pure, Except.pure] at failed
 

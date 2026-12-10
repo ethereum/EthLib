@@ -46,13 +46,13 @@ instance : LawfulSszType DepositSigningData :=
 /-! ## Names -/
 
 /-- A version reads back from its name. -/
-theorem versionOfName?_versionName (version : ConsensusVersion) :
-    versionOfName? (versionName version) = some version := by
+theorem versionOfName?_upperCaseVersionName (version : ConsensusVersion) :
+    versionOfName? (upperCaseVersionName version) = some version := by
   cases version <;> rfl
 
 /-- A name reads as a version only when it is the name of that version. -/
-theorem versionName_of_versionOfName? {name : String} {version : ConsensusVersion}
-    (h : versionOfName? name = some version) : versionName version = name := by
+theorem upperCaseVersionName_of_versionOfName? {name : String} {version : ConsensusVersion}
+    (h : versionOfName? name = some version) : upperCaseVersionName version = name := by
   simpa using List.find?_some h
 
 /-- A kind of request reads back from its name. -/
@@ -71,16 +71,17 @@ theorem RequestType.name_of_ofName? {name : String} {type : RequestType}
 theorem readValue_of_getObjVal? {α : Type} [SszType α] [LawfulSszType α] [ApiSpelling α]
     {document value : Json} {key : String} {x : α} (h : document.getObjVal? key = .ok value)
     (wrote : toApiJson x = .ok value) : readValue α document key = .ok x := by
-  simp [readValue, field, h, bind, Except.bind, ofApiJson_toApiJson wrote]
+  simp [readValue, readRequiredField, h, bind, Except.bind, ofApiJson_toApiJson wrote]
 
 /-- A versioned body that the writer wrote reads back as its version. -/
 theorem readVersion_versionedJson (version : ConsensusVersion) {key : String} (data : Json)
     (outer : String) (distinct : key ≠ "version") :
     readVersion (versionedJson version key data) outer = .ok version := by
   have h : (versionedJson version key data).getObjVal? "version" =
-      .ok (.str (versionName version)) :=
+      .ok (.str (upperCaseVersionName version)) :=
     getObjVal?_mkObj (by simpa using distinct.symm) (by simp)
-  simp [readVersion, field, h, versionOfName?_versionName, bind, Except.bind, pure, Except.pure]
+  simp [readVersion, readRequiredField, h, versionOfName?_upperCaseVersionName, bind, Except.bind,
+      pure, Except.pure]
 
 /-- A versioned body that the writer wrote holds its data under its key. -/
 theorem versionedJson_getObjVal? (version : ConsensusVersion) {key : String} (data : Json)
@@ -94,7 +95,8 @@ theorem readGloasData_of_getObjVal? {α : Type} [SszType α] [LawfulSszType α] 
     (h : document.getObjVal? key = .ok (versionedJson .gloas "data" data))
     (wrote : toApiJson x = .ok data) : readGloasData α document key = .ok x := by
   have object : readObject document key = .ok (versionedJson .gloas "data" data) := by
-    simp [readObject, field, h, versionedJson, Toolchain.Json.mkObj_eq, bind, Except.bind, pure,
+    simp [readObject, readRequiredField, h, versionedJson, Toolchain.Json.mkObj_eq, bind,
+        Except.bind, pure,
       Except.pure]
   have version := readVersion_versionedJson .gloas (key := "data") data key (by decide)
   have value := readValue_of_getObjVal? (versionedJson_getObjVal? .gloas (key := "data") data
@@ -191,9 +193,11 @@ private theorem plainDocument {name key : String} {body : Json} {signingRoot : O
   · simp [hr, signingRootFields, Ne.symm s]
 
 /-- The kind that the field `type` of an object names, when it names one. -/
-theorem readType_eq_ok_of_getObjVal? {document : Json} {type : RequestType}
-    (h : document.getObjVal? "type" = .ok (.str type.name)) : readType document = .ok type := by
-  simp [readType, field, h, RequestType.ofName?_name, bind, Except.bind, pure, Except.pure]
+theorem readRequestType_eq_ok_of_getObjVal? {document : Json} {type : RequestType}
+    (h : document.getObjVal? "type" = .ok (.str type.name)) :
+    readRequestType document = .ok type := by
+  simp [readRequestType, readRequiredField, h, RequestType.ofName?_name, bind, Except.bind, pure,
+      Except.pure]
 
 /-- An object that the writer built is an object. -/
 private theorem mkObj_isObj (pairs : List (String × Json)) : ∃ m, Json.mkObj pairs = .obj m :=
@@ -224,7 +228,7 @@ private theorem ofJson_of_signing {request : SigningRequest preset} {key : Strin
     (hfields : request.fields = (do return (key, ← write) :: (← signingFields signing)))
     (fresh : key ≠ "type" ∧ key ≠ "fork_info" ∧ key ≠ "signingRoot")
     (wrote : request.toJson = .ok document)
-    (reads : ∀ m j, write = .ok j → readType (.obj m) = .ok request.type →
+    (reads : ∀ m j, write = .ok j → readRequestType (.obj m) = .ok request.type →
       readSigning (.obj m) = .ok signing → (Json.obj m).getObjVal? key = .ok j →
       SigningRequest.ofJson preset (.obj m) = .ok request) :
     SigningRequest.ofJson preset document = .ok request := by
@@ -240,7 +244,7 @@ private theorem ofJson_of_signing {request : SigningRequest preset} {key : Strin
     obtain ⟨m, hm⟩ := mkObj_isObj (("type", .str request.type.name) :: (key, j) ::
       ("fork_info", f) :: signingRootFields signing.signingRoot)
     rw [hm] at ht hb hs ⊢
-    exact reads m j hw (readType_eq_ok_of_getObjVal? ht) hs hb
+    exact reads m j hw (readRequestType_eq_ok_of_getObjVal? ht) hs hb
 
 /-- A request without a shared part reads back, when its body reads back from what was written.
 
@@ -250,7 +254,7 @@ private theorem ofJson_of_plain {request : SigningRequest preset} {key : String}
     (hfields : request.fields = (do return (key, ← write) :: signingRootFields signingRoot))
     (fresh : key ≠ "type" ∧ key ≠ "signingRoot")
     (wrote : request.toJson = .ok document)
-    (reads : ∀ m j, write = .ok j → readType (.obj m) = .ok request.type →
+    (reads : ∀ m j, write = .ok j → readRequestType (.obj m) = .ok request.type →
       readSigningRoot (.obj m) = .ok signingRoot → (Json.obj m).getObjVal? key = .ok j →
       SigningRequest.ofJson preset (.obj m) = .ok request) :
     SigningRequest.ofJson preset document = .ok request := by
@@ -265,7 +269,7 @@ private theorem ofJson_of_plain {request : SigningRequest preset} {key : String}
     obtain ⟨m, hm⟩ := mkObj_isObj (("type", .str request.type.name) :: (key, j) ::
       signingRootFields signingRoot)
     rw [hm] at ht hb hs ⊢
-    exact reads m j hw (readType_eq_ok_of_getObjVal? ht) hs hb
+    exact reads m j hw (readRequestType_eq_ok_of_getObjVal? ht) hs hb
 
 /-- The writer never fails on the block of a request of the second block kind. -/
 theorem BlockV2Body.toJson_total [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
@@ -357,7 +361,7 @@ theorem SigningRequest.ofJson_toJson [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     obtain ⟨d, hd⟩ := toApiJson_total body
     simp only [hd, Functor.map, Except.map, Except.ok.injEq] at hj
     subst hj
-    obtain ⟨n, hn⟩ := mkObj_isObj [("version", .str (versionName version)), ("data", d)]
+    obtain ⟨n, hn⟩ := mkObj_isObj [("version", .str (upperCaseVersionName version)), ("data", d)]
     have hv := readVersion_versionedJson version (key := "data") d "aggregate_and_proof"
       (by decide)
     have hx := readValue_of_getObjVal? (versionedJson_getObjVal? version (key := "data") d
@@ -365,13 +369,13 @@ theorem SigningRequest.ofJson_toJson [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     simp only [versionedJson] at hb hv hx
     rw [hn] at hb hv hx
     simp [SigningRequest.ofJson, SigningRequest.type, ht, hs,
-      readObject, field, hb, hv, hx, bind, Except.bind, pure,
+      readObject, readRequiredField, hb, hv, hx, bind, Except.bind, pure,
       Except.pure]
   case blockV2 signing body =>
     refine ofJson_of_signing rfl (by decide) wrote fun m j hj ht hs hb => ?_
     obtain ⟨n, rfl⟩ := BlockV2Body.toJson_isObj hj
     simp [SigningRequest.ofJson, SigningRequest.type, ht, hs,
-      readObject, field, hb, BlockV2Body.ofJson_toJson hj, bind,
+      readObject, readRequiredField, hb, BlockV2Body.ofJson_toJson hj, bind,
       Except.bind, pure, Except.pure]
   case deposit signingRoot body =>
     refine ofJson_of_plain rfl (by decide) wrote fun m j hj ht hs hb => ?_
@@ -427,31 +431,31 @@ theorem SigningRequest.ofJson_toJson [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
 /-! ## The tags of a document -/
 
 /-- A key that reads as a value is a key that the object holds with that value. -/
-theorem getObjVal?_of_field {document value : Json} {key : String}
-    (h : field document key = .ok value) : document.getObjVal? key = .ok value := by
-  unfold field at h
+theorem getObjVal?_of_readRequiredField {document value : Json} {key : String}
+    (h : readRequiredField document key = .ok value) : document.getObjVal? key = .ok value := by
+  unfold readRequiredField at h
   split at h <;> simp_all
 
 /-- An object read under a key is the value that the object holds there. -/
 theorem getObjVal?_of_readObject {document body : Json} {key : String}
     (h : readObject document key = .ok body) : document.getObjVal? key = .ok body := by
   unfold readObject at h
-  cases hf : field document key with
+  cases hf : readRequiredField document key with
   | error e => simp [hf, bind, Except.bind] at h
   | ok value =>
     simp only [hf, bind, Except.bind] at h
     split at h
     · simp only [pure, Except.pure, Except.ok.injEq] at h
       subst h
-      exact getObjVal?_of_field hf
+      exact getObjVal?_of_readRequiredField hf
     · simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-- A version read from a body is the version whose exact name the body holds. -/
 theorem getObjVal?_of_readVersion {body : Json} {key : String} {version : ConsensusVersion}
     (h : readVersion body key = .ok version) :
-    body.getObjVal? "version" = .ok (.str (versionName version)) := by
+    body.getObjVal? "version" = .ok (.str (upperCaseVersionName version)) := by
   unfold readVersion at h
-  cases hf : field body "version" with
+  cases hf : readRequiredField body "version" with
   | error e => simp [hf, bind, Except.bind] at h
   | ok value =>
     cases value <;> simp [hf, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
@@ -461,14 +465,14 @@ theorem getObjVal?_of_readVersion {body : Json} {key : String} {version : Consen
     | some found =>
       simp only [hv, pure, Except.pure, Except.ok.injEq] at h
       subst h
-      rw [getObjVal?_of_field hf, versionName_of_versionOfName? hv]
+      rw [getObjVal?_of_readRequiredField hf, upperCaseVersionName_of_versionOfName? hv]
 
 /-- A kind read from a document is the kind whose exact name its field `type` holds. -/
-theorem getObjVal?_of_readType {document : Json} {type : RequestType}
-    (h : readType document = .ok type) :
+theorem getObjVal?_of_readRequestType {document : Json} {type : RequestType}
+    (h : readRequestType document = .ok type) :
     document.getObjVal? "type" = .ok (.str type.name) := by
-  unfold readType at h
-  cases hf : field document "type" with
+  unfold readRequestType at h
+  cases hf : readRequiredField document "type" with
   | error e => simp [hf, bind, Except.bind] at h
   | ok value =>
     cases value <;> simp [hf, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
@@ -478,7 +482,7 @@ theorem getObjVal?_of_readType {document : Json} {type : RequestType}
     | some found =>
       simp only [hv, pure, Except.pure, Except.ok.injEq] at h
       subst h
-      rw [getObjVal?_of_field hf, RequestType.name_of_ofName? hv]
+      rw [getObjVal?_of_readRequiredField hf, RequestType.name_of_ofName? hv]
 
 /-- The block of a request of the second block kind has the version that its body names. -/
 theorem BlockV2Body.readVersion_of_ofJson {document : Json} {body : BlockV2Body preset}
@@ -505,12 +509,12 @@ theorem BlockV2Body.readVersion_of_ofJson {document : Json} {body : BlockV2Body 
         cases version <;> first | rfl | exact absurd rfl other | exact absurd (by decide) early
 
 /-- A request read from a document has the kind that its field `type` names. -/
-theorem readType_of_ofJson {document : Json} {request : SigningRequest preset}
+theorem readRequestType_of_ofJson {document : Json} {request : SigningRequest preset}
     (h : SigningRequest.ofJson preset document = .ok request) :
-    readType document = .ok request.type := by
+    readRequestType document = .ok request.type := by
   unfold SigningRequest.ofJson at h
   split at h
-  · cases ht : readType (.obj _) with
+  · cases ht : readRequestType (.obj _) with
     | error e => simp [ht, bind, Except.bind] at h
     | ok type =>
       rw [ht] at h
@@ -525,14 +529,15 @@ So two documents whose `type` names differ never read as requests of the same ki
 theorem getObjVal?_type_of_ofJson {document : Json} {request : SigningRequest preset}
     (h : SigningRequest.ofJson preset document = .ok request) :
     document.getObjVal? "type" = .ok (.str request.type.name) :=
-  getObjVal?_of_readType (readType_of_ofJson h)
+  getObjVal?_of_readRequestType (readRequestType_of_ofJson h)
 
 /-- A document whose field `type` names no kind of request is refused with that name. -/
 theorem ofJson_unknownType {m : Std.TreeMap.Raw String Json compare} {name : String}
     (h : (Json.obj m).getObjVal? "type" = .ok (.str name))
     (unknown : RequestType.ofName? name = none) :
     SigningRequest.ofJson preset (.obj m) = .error (.unknownType name) := by
-  simp [SigningRequest.ofJson, readType, field, h, unknown, bind, Except.bind, throw, throwThe,
+  simp [SigningRequest.ofJson, readRequestType, readRequiredField, h, unknown, bind, Except.bind,
+      throw, throwThe,
     MonadExceptOf.throw]
 
 /-- The field `version` of the aggregate of a request decides the version that it reads as. -/
@@ -540,8 +545,8 @@ theorem version_of_ofJson_aggregateAndProofV2 {document : Json} {signing : Signi
     {version : ConsensusVersion} {data : AggregateAndProof preset version.fork}
     (h : SigningRequest.ofJson preset document = .ok (.aggregateAndProofV2 signing version data)) :
     ∃ body, document.getObjVal? "aggregate_and_proof" = .ok body ∧
-      body.getObjVal? "version" = .ok (.str (versionName version)) := by
-  have ht := readType_of_ofJson h
+      body.getObjVal? "version" = .ok (.str (upperCaseVersionName version)) := by
+  have ht := readRequestType_of_ofJson h
   unfold SigningRequest.ofJson at h
   split at h
   · rw [ht] at h
@@ -557,8 +562,8 @@ theorem version_of_ofJson_blockV2 {document : Json} {signing : Signing}
     {block : BlockV2Body preset}
     (h : SigningRequest.ofJson preset document = .ok (.blockV2 signing block)) :
     ∃ body, document.getObjVal? "beacon_block" = .ok body ∧
-      body.getObjVal? "version" = .ok (.str (versionName block.version)) := by
-  have ht := readType_of_ofJson h
+      body.getObjVal? "version" = .ok (.str (upperCaseVersionName block.version)) := by
+  have ht := readRequestType_of_ofJson h
   unfold SigningRequest.ofJson at h
   split at h
   · rw [ht] at h
@@ -573,7 +578,7 @@ theorem version_of_ofJson_blockV2 {document : Json} {signing : Signing}
 /-- A document whose authentication data reads as empty is refused for that reason. -/
 theorem ofJson_emptyAuthData {m : Std.TreeMap.Raw String Json compare}
     {signingRoot : Option Root} {body : BuilderRequestAuth}
-    (type : readType (.obj m) = .ok .builderRequestAuth)
+    (type : readRequestType (.obj m) = .ok .builderRequestAuth)
     (root : readSigningRoot (.obj m) = .ok signingRoot)
     (auth : readGloasData BuilderRequestAuth (.obj m) "builder_request_auth" = .ok body)
     (empty : body.data.data.size = 0) :
@@ -623,7 +628,7 @@ The refusal names the key of the data, the limit and the size. -/
 theorem ofJson_longAuthData {m : Std.TreeMap.Raw String Json compare}
     {signingRoot : Option Root} {body auth : Json} {n : Std.TreeMap.Raw String Json compare}
     {text : String} {data : Bytes}
-    (type : readType (.obj m) = .ok .builderRequestAuth)
+    (type : readRequestType (.obj m) = .ok .builderRequestAuth)
     (root : readSigningRoot (.obj m) = .ok signingRoot)
     (object : readObject (.obj m) "builder_request_auth" = .ok body)
     (version : readVersion body "builder_request_auth" = .ok .gloas)
@@ -634,7 +639,8 @@ theorem ofJson_longAuthData {m : Std.TreeMap.Raw String Json compare}
     SigningRequest.ofJson preset (.obj m) =
       .error (.badField "data" (.documentOverLimit MAX_BUILDER_AUTH_DATA_SIZE data.size)) := by
   have refused := ofApiJson_builderRequestAuth_long authObject names hexField hex long
-  simp [SigningRequest.ofJson, type, root, readGloasData, object, version, readValue, field,
+  simp [SigningRequest.ofJson, type, root, readGloasData, object, version, readValue,
+      readRequiredField,
     dataField, refused, bind, Except.bind]
 
 /-- The data of a body that Gloas adds is read only from a body that names the version `GLOAS`.
@@ -642,7 +648,7 @@ theorem ofJson_longAuthData {m : Std.TreeMap.Raw String Json compare}
 theorem version_of_readGloasData {α : Type} [SszType α] [ApiSpelling α] {document : Json}
     {key : String} {x : α} (h : readGloasData α document key = .ok x) :
     ∃ body, document.getObjVal? key = .ok body ∧
-      body.getObjVal? "version" = .ok (.str (versionName .gloas)) := by
+      body.getObjVal? "version" = .ok (.str (upperCaseVersionName .gloas)) := by
   unfold readGloasData at h
   simp only [bind_ok_iff] at h
   obtain ⟨body, hb, version, hv, rest⟩ := h

@@ -39,7 +39,7 @@ theorem decodeGossipAtTopic_eq_ok {topicString : String} {data payload : ByteArr
       firstEpochOfDigest config genesisValidatorsRoot digest = some start ∧
       start ≠ FAR_FUTURE_EPOCH ∧
       config.consensusForkAtEpoch start = fork ∧ topic ∈ config.gossipTopics fork ∧
-      topicBound preset config fork topic = some bound ∧
+      topicPayloadBound preset config fork topic = some bound ∧
       decodePayload config.MAX_PAYLOAD_SIZE bound data = .ok payload := by
   unfold decodeGossipAtTopic at h
   -- Each step either fails, which contradicts `h`, or gives one fact of the statement.
@@ -57,7 +57,7 @@ theorem decodeGossipAtTopic_eq_ok {topicString : String} {data payload : ByteArr
       | none => simp [ho, throw, throwThe, MonadExceptOf.throw] at h
       | some named =>
         simp only [ho] at h
-        cases hb : topicBound preset config (config.consensusForkAtEpoch start) named with
+        cases hb : topicPayloadBound preset config (config.consensusForkAtEpoch start) named with
         | none => simp [hb, throw, throwThe, MonadExceptOf.throw] at h
         | some bound =>
           simp only [hb] at h
@@ -69,7 +69,7 @@ theorem decodeGossipAtTopic_eq_ok {topicString : String} {data payload : ByteArr
             refine ⟨digest, name, start, bound, rfl, ho, hs, far, rfl, ?_, hb, hd⟩
             -- Only a topic that the fork lists has a bound.
             by_contra absent
-            simp [topicBound, topicDesc, absent] at hb
+            simp [topicPayloadBound, topicMessageDesc, absent] at hb
 
 /-- A topic string of the wrong form is refused, with the error of the parser. -/
 theorem decodeGossipAtTopic_topic {topicString : String} {data : ByteArray} {error : TopicError}
@@ -111,8 +111,8 @@ theorem decodeGossipAtTopic_topicNotAtFork {topicString : String} {digest : Fork
   | none => simp [throw, throwThe, MonadExceptOf.throw]
   | some topic =>
     -- A topic that the fork does not list has no bound.
-    have none : topicBound preset config fork topic = none := by
-      simp [topicBound, topicDesc, absent topic ho]
+    have none : topicPayloadBound preset config fork topic = none := by
+      simp [topicPayloadBound, topicMessageDesc, absent topic ho]
     simp [none, throw, throwThe, MonadExceptOf.throw]
 
 /-- With digests that identify their forks, a topic of an epoch's digest has that epoch's fork.
@@ -144,7 +144,8 @@ theorem decodeGossipAtTopic_message {α : Type} [SszType α] [LawfulSszType α] 
     (identify : digestsIdentify config genesisValidatorsRoot = true)
     (computed : computeForkDigest config genesisValidatorsRoot epoch = .ok digest)
     (scheduled : epoch ≠ FAR_FUTURE_EPOCH)
-    (typed : topicDesc preset config (config.consensusForkAtEpoch epoch) t = some (SszType.desc α))
+    (typed : topicMessageDesc preset config (config.consensusForkAtEpoch epoch) t = some
+        (SszType.desc α))
     (wrote : SszType.serialize a = .ok data) (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat)
     (hlimit : ∀ limit, t.sizeLimit preset config (config.consensusForkAtEpoch epoch) = some limit →
       data.size ≤ limit.toNat) :
@@ -165,7 +166,7 @@ theorem size_le_of_decodeGossipAtTopic {topicString : String} {data payload : By
     (hcap : config.MAX_PAYLOAD_SIZE.toNat ≤ Networking.Snappy.maxUncompressedLength)
     (h : decodeGossipAtTopic preset config genesisValidatorsRoot topicString data =
       .ok (fork, topic, payload))
-    (typed : topicDesc preset config fork topic = some shape) :
+    (typed : topicMessageDesc preset config fork topic = some shape) :
     ∀ largest, shape.maxSize = some largest → payload.size ≤ largest := by
   obtain ⟨_, _, _, _, -, -, -, -, -, -, hb, hd⟩ := decodeGossipAtTopic_eq_ok h
   exact Proofs.Gossip.Bounds.size_le_of_decodePayload hcap typed hb hd

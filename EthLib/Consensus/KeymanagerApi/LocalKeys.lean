@@ -136,7 +136,7 @@ def importKeystore (text : JsonText) (limits : Keystore.KdfLimits) (file : Optio
     -- Neither source compares the roots; the schema of EIP-3076 says the root names the chain.
     --
     -- The import of a file alone refuses another chain by the same test.
-    else if !file.all state.protection.sameChain then
+    else if !file.all state.slashingProtection.sameChain then
       (.error "the slashing protection data is of another chain", state)
     else
       -- Flow, step 4: the key enters the active keys, after the data that names it.
@@ -144,16 +144,17 @@ def importKeystore (text : JsonText) (limits : Keystore.KdfLimits) (file : Optio
       -- Storage, and its failures, are left to each client.
       (.imported, { state with
         localKeys := state.localKeys ++ [key]
-        protection := loadProtection file key.pubkey state.protection })
+        slashingProtection := loadProtection file key.pubkey state.slashingProtection })
 
 /-- The statuses of keystores and their passwords, in order, and the state after the last. -/
-def importAll (text : JsonText) (limits : Keystore.KdfLimits) (file : Option Interchange) :
+def importKeystorePairs (text : JsonText) (limits : Keystore.KdfLimits)
+    (file : Option Interchange) :
     KeyState → List (String × String) → List ImportStatus × KeyState
   | state, [] => ([], state)
   -- Flow, step 4: each keystore in turn, and a failure does not stop the batch.
   | state, (keystore, password) :: rest =>
     let (status, state) := importKeystore text limits file state keystore password
-    let (statuses, state) := importAll text limits file state rest
+    let (statuses, state) := importKeystorePairs text limits file state rest
     -- Flow, step 5: the statuses in the order of the keystores.
     (status :: statuses, state)
 
@@ -178,7 +179,7 @@ def importKeystores (text : JsonText) (limits : Keystore.KdfLimits) (state : Key
     | some (.error error) => throw (.slashingProtection error)
     | none => pure none
   -- Flow, step 4: the batch over the pairs of a keystore and its password.
-  return importAll text limits file state (request.keystores.zip request.passwords)
+  return importKeystorePairs text limits file state (request.keystores.zip request.passwords)
 
 /-! ## The response -/
 

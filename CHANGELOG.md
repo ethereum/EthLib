@@ -2741,6 +2741,24 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, names of the consensus APIs that did not say what they hold are renamed, with the same definitions.
+  The lemmas whose names embed them follow.
+  The Python bindings keep their names and their error kinds.
+  - `maxBlobSidecarsPerBlock` was `blobSidecarLimit` (`Consensus/DataAvailability/Blob.lean`), the most blob sidecars of one block.
+  - In `Consensus/BeaconApi/`, `consensusOnlyEngine` was `consensusEngine`, an execution engine that keeps the hash checks and treats the execution of every payload as valid.
+  - `columnsBeforeFuluError`, `optimisticBlockError`, `emptyIndicesError`, `beforeForkError` and `noMatchError` were `columnsBeforeFulu`, `optimisticBlock`, `emptyIndices`, `beforeFork` and `noMatch`, error messages of the Beacon API.
+  - `checkBlockVerified` was `checkVerified`, `stateAfterBlock` was `stateAfter`, and `forksWithNextFork` was `forksBeforeHeze`.
+  - `SpecValue.scheduleEntry` was `SpecValue.entry`, a row of a schedule in the spec map.
+  - `fitsInt64` was `fits` for `AttestationRewards`, `IdealAttestationRewards` and `SyncCommitteeReward`.
+  - `GossipTopic.globalTopics` was `GossipTopic.global`, and `GossipTopic.gloasTopics` was `GossipTopic.gloas`.
+  - `topicMessageDesc` was `topicDesc`, `topicPayloadBound` was `topicBound`, and `GossipMessage.recordSeen` was `GossipMessage.record`.
+  - `statusForkOfVersion` was `statusFork`, `metadataForkOfVersion` was `metadataFork`, and `BoundsError.codeAndMessage` was `BoundsError.fault`.
+  - The constructor `rootFailed` was `root` in `BuilderApi.BidError` and `BuilderApi.RegistrationError`.
+  - In `KeymanagerApi`, the fields `ClientConfig.kdfLimits` and `ClientConfig.defaultBuilderConfig` were `limits` and `builder`, `handleRequest` was `handle`, `importKeystorePairs` was `importAll`, and `liftProtectionError` was `ofProtection`.
+  - The field `slashingProtection` was `protection` in `KeymanagerApi.KeyState` and `RemoteSigningApi.SignerState`.
+  - In `RemoteSigningApi`, `readRequiredField` was `field`, `readRequestType` was `readType`, and `upperCaseVersionName` was `versionName`.
+  - `normalizeMerkleBranchVector` was `normalizeBranch` (`Consensus/LightClient/Upgrade.lean`), and `matrixRowOfCells` was `matrixRow` (`Consensus/DataAvailability/Column.lean`).
+
 - In Lean, `ByHash.lookup` is removed: read a map by hash with `m[hash]?`, as for any `Std.TreeMap`.
   `ByHash` stays the name of the map type.
   The Engine definitions and theorems that used `lookup` now use `m[hash]?`, which is equal to it by definition.

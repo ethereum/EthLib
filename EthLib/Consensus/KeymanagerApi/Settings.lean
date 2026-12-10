@@ -193,7 +193,7 @@ def builderConfigSetting : Setting BuilderConfigSetting where
 
 A configuration that does not resolve, from a client whose own one does not, gives HTTP 500. -/
 def builderConfigGet (config : ClientConfig) (value : BuilderConfigSetting) : Response :=
-  match value.resolve config.builder with
+  match value.resolve config.defaultBuilderConfig with
   -- The source: the configuration in effect for the key, with omitted values resolved.
   | .ok resolved => dataResponse (resolvedBuilderConfigJson resolved)
   -- EthLib's choice: a fault of the configuration of the client is an internal error.
