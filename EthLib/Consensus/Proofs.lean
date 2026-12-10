@@ -428,6 +428,7 @@ public import EthLib.Consensus.Proofs.Transition.Totality.EffectiveBlock
 public import EthLib.Consensus.Proofs.Transition.Totality.EpochAltair
 public import EthLib.Consensus.Proofs.Transition.Totality.EpochElectra
 public import EthLib.Consensus.Proofs.Transition.Totality.EpochExits
+public import EthLib.Consensus.Proofs.Transition.Totality.EpochExitsPq
 public import EthLib.Consensus.Proofs.Transition.Totality.EpochBeforeAltair
 public import EthLib.Consensus.Proofs.Transition.Totality.EpochBounds
 public import EthLib.Consensus.Proofs.Transition.Totality.ExitsBlock
