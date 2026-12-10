@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Proofs.ByteOrder
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Execution.Blocks.Requests
+import EthLib.Base.Proofs.Bytes
 import EthLib.Base.Proofs.CodeInjective
 
 /-!
@@ -13,6 +14,8 @@ A list of requests with no data, only its type byte, leaves the requests hash un
 The parser accepts a deposit log exactly when it has 576 bytes and the ten words of the layout.
 
 The deposit requests of a block succeed exactly when the parser accepts every deposit log.
+
+Each deposit log then gives its request at its own place, 192 bytes each.
 -/
 
 @[expose] public section
@@ -105,15 +108,6 @@ theorem size_of_depositRequestOfEvent {data request : ByteArray}
   have hbytes : data.data.toList.length = 576 := hlen
   simp [ByteArray.size, DEPOSIT_EVENT_FIELDS, fieldAt, hbytes]
 
-/-- Joining byte strings onto a start adds up their sizes. -/
-private theorem size_foldl_append (requests : List ByteArray) (start : ByteArray) :
-    (requests.foldl (· ++ ·) start).size = start.size + (requests.map (·.size)).sum := by
-  induction requests generalizing start with
-  | nil => simp
-  | cons r rest ih =>
-    simp only [List.foldl_cons, ih, ByteArray.size_append, List.map_cons, List.sum_cons]
-    omega
-
 /-- The deposit requests of a block succeed exactly when the parser accepts every deposit log. -/
 theorem depositRequests_isOk_iff (depositContract : Address) (logs : List Log) :
     (∃ data, depositRequests depositContract logs = .ok data) ↔
@@ -143,8 +137,34 @@ theorem size_of_depositRequests {depositContract : Address} {logs : List Log} {d
     intro r hr
     obtain ⟨log, -, hlog⟩ := mapM_ok_mem hrequests r hr
     exact size_of_depositRequestOfEvent hlog
-  rw [size_foldl_append, hsizes, ← mapM_ok_length hrequests, List.map_const']
+  rw [byteArray_size_foldl_append, hsizes, ← mapM_ok_length hrequests, List.map_const']
   simp [Nat.mul_comm]
+
+/-- When the deposit requests of a block succeed, the i-th deposit log gives their i-th 192 bytes.
+
+The requests follow the order of the logs, as [EIP-6110, Block validity][eip-6110] requires.
+
+[eip-6110]: https://eips.ethereum.org/EIPS/eip-6110#block-validity -/
+theorem depositRequestOfEvent_eq_extract_of_depositRequests
+    {depositContract : Address} {logs : List Log} {data : ByteArray} {i : Nat} {log : Log}
+    (h : depositRequests depositContract logs = .ok data)
+    (hlog : (logs.filter (isDepositLog depositContract))[i]? = some log) :
+    depositRequestOfEvent log.data = .ok (data.extract (192 * i) (192 * (i + 1))) := by
+  unfold depositRequests at h
+  obtain ⟨requests, hrequests, h⟩ := bind_ok_iff.mp h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.mp hlog
+  have hrequest := mapM_ok_getElem hrequests i hi
+  have hsizes : ∀ request ∈ requests, request.size = 192 := by
+    intro request hmem
+    obtain ⟨log, -, hparsed⟩ := mapM_ok_mem hrequests request hmem
+    exact size_of_depositRequestOfEvent hparsed
+  have hi' : i < requests.length := by simpa only [mapM_ok_length hrequests] using hi
+  have hextract := byteArray_extract_foldl_append hsizes ByteArray.empty i hi'
+  simp only [ByteArray.size_empty, Nat.zero_add] at hextract
+  rw [hextract]
+  exact hrequest
 
 /-- A log that is not a deposit adds nothing to the deposit requests, wherever it stands. -/
 theorem depositRequests_of_not_isDepositLog (depositContract : Address) (before after : List Log)

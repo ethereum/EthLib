@@ -488,6 +488,48 @@ theorem forIn_eq_forIn_toList {β : Type} {m : Type → Type} [Monad m] [LawfulM
   show ByteArray.forIn.loop as f as.size (Nat.le_refl _) b = _
   rw [forIn_loop_eq_forIn_drop, Nat.sub_self, List.drop_zero]
 
+/-- Joining byte strings onto a start adds up their sizes. -/
+theorem byteArray_size_foldl_append (parts : List ByteArray) (start : ByteArray) :
+    (parts.foldl (· ++ ·) start).size = start.size + (parts.map (·.size)).sum := by
+  induction parts generalizing start with
+  | nil => simp
+  | cons r rest ih =>
+    simp only [List.foldl_cons, ih, ByteArray.size_append, List.map_cons, List.sum_cons]
+    omega
+
+/-- Records of one width joined onto a start: the slice at the offset of a record is that record. -/
+theorem byteArray_extract_foldl_append {parts : List ByteArray} {width : Nat}
+    (hsizes : ∀ part ∈ parts, part.size = width) (start : ByteArray)
+    (i : Nat) (hi : i < parts.length) :
+    (parts.foldl (· ++ ·) start).extract
+      (start.size + width * i) (start.size + width * (i + 1)) = parts[i] := by
+  induction parts generalizing start i with
+  | nil => exact (Nat.not_lt_zero i hi).elim
+  | cons part rest ih =>
+    have hsize := hsizes part List.mem_cons_self
+    rw [List.foldl_cons]
+    cases i with
+    | zero =>
+      -- Split the join into the bytes before the record, the record itself, and the tail.
+      have hfold : rest.foldl (· ++ ·) (start ++ part) =
+          (start ++ part) ++ rest.foldl (· ++ ·) .empty := by
+        simpa only [ByteArray.append_empty] using
+          (List.foldl_hom ((start ++ part) ++ ·) (g₁ := (· ++ ·)) (g₂ := (· ++ ·))
+            (l := rest) (init := ByteArray.empty) fun _ _ => ByteArray.append_assoc)
+      rw [hfold, ByteArray.append_assoc]
+      simpa only [Nat.mul_zero, Nat.add_zero, Nat.zero_add, Nat.mul_one, List.getElem_cons_zero,
+        hsize] using byteArray_extract_append_append_size start part
+          (rest.foldl (· ++ ·) .empty)
+    | succ i =>
+      -- Past the head record, each offset grows by one record width.
+      have hshift (j : Nat) :
+          (start ++ part).size + width * j = start.size + width * (j + 1) := by
+        rw [ByteArray.size_append, hsize, Nat.mul_succ]
+        omega
+      simpa only [hshift, List.getElem_cons_succ] using
+        ih (fun r hr => hsizes r (List.mem_cons_of_mem _ hr)) (start ++ part) i
+          (Nat.lt_of_succ_lt_succ hi)
+
 end EthLib.Base
 
 namespace EthLib.Base
