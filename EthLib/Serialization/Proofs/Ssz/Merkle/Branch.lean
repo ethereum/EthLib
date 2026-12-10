@@ -378,4 +378,71 @@ theorem verifyMerkleProof_append {leaf middle root : Bytes} {inner outer : List 
     rw [calculateMerkleRootUnchecked_of_length indexTwo length, climbBranch_append,
       climbBranch_congr bits, innerRoot, innerLength, climbBranch_shift, high, outerRoot]
 
+/-- A climb from a node one chunk wide stays one chunk wide. -/
+private theorem climbBranch_size {index : Nat} :
+    ∀ {level : Nat} {node : Bytes} (branch : List Bytes), node.size = bytesPerChunk →
+      (climbBranch index level node branch).size = bytesPerChunk
+  | _, _, [], width => width
+  | level, node, sibling :: rest, _ => by
+    rw [climbBranch_cons]
+    exact climbBranch_size rest (by split <;> exact combine_size _ _)
+
+/-- A branch that verifies at a joined index verifies its back part from the middle node.
+
+The front part has the depth of the inner index, and climbs from the leaf to the middle node.
+
+The back part then climbs from that node to the root, at the outer index. -/
+theorem verifyMerkleProof_of_append {leaf root : Bytes} {inner outer : List Bytes}
+    {innerIndex outerIndex index : Nat}
+    (joined : gindexConcat outerIndex innerIndex = .ok index) (innerTwo : 2 ≤ innerIndex)
+    (outerTwo : 2 ≤ outerIndex) (innerLength : inner.length = Nat.log2 innerIndex)
+    (verified : verifyMerkleProof leaf (inner ++ outer) index root = .ok true) :
+    verifyMerkleProof (climbBranch innerIndex 0 leaf inner) outer outerIndex root = .ok true := by
+  obtain ⟨-, widths, built⟩ := (verifyMerkleProof_eq_true_iff ..).mp verified
+  obtain ⟨length, climbed⟩ := calculateMerkleRootUnchecked_shape built
+  obtain ⟨-, -, value⟩ := gindexConcat_facts joined
+  have indexDepth := gindexConcat_depth joined
+  obtain ⟨innerLow, innerHigh⟩ := gindexDepth_bounds (index := innerIndex) (by omega)
+  rw [Nat.pow_succ] at innerHigh
+  have outerLength : outer.length = Nat.log2 outerIndex := by
+    rw [List.length_append, innerLength, indexDepth] at length
+    omega
+  generalize Nat.log2 innerIndex = depth at innerLength innerLow innerHigh value indexDepth
+  have powPos : 0 < 2 ^ depth := Nat.two_pow_pos depth
+  have rest : innerIndex - 2 ^ depth < 2 ^ depth := by omega
+  -- Below the inner depth, the joined index has the bits of the inner index.
+  have lowEq : index % 2 ^ depth = innerIndex % 2 ^ depth := by
+    rw [value, Nat.add_comm, Nat.add_mul_mod_self_right,
+      show innerIndex = 2 ^ depth + (innerIndex - 2 ^ depth) by omega, Nat.add_mod_left]
+    simp
+  have bits : ∀ i < inner.length, gindexBit index (0 + i) = gindexBit innerIndex (0 + i) := by
+    intro i below
+    have same := congrArg (fun x => x.testBit i) lowEq
+    simp only [Nat.testBit_mod_two_pow] at same
+    simpa [gindexBit, show i < depth by omega] using same
+  -- Above the inner depth, the joined index reads as the outer index.
+  have high : index >>> depth = outerIndex := by
+    rw [Nat.shiftRight_eq_div_pow, value, Nat.add_comm, Nat.add_mul_div_right _ _ powPos,
+      Nat.div_eq_of_lt rest, Nat.zero_add]
+  rw [climbBranch_append, climbBranch_congr bits, innerLength, ← Nat.zero_add depth,
+    climbBranch_shift, Nat.zero_add, high] at climbed
+  -- The front part is not empty, so the middle node is a combined node, one chunk wide.
+  have middleWidth : (climbBranch innerIndex 0 leaf inner).size = bytesPerChunk := by
+    obtain ⟨sibling, front, split⟩ : ∃ sibling front, inner = sibling :: front := by
+      cases inner with
+      | nil =>
+        -- An index of at least two has a positive depth, which an empty front cannot have.
+        simp only [List.length_nil] at innerLength
+        subst innerLength
+        simp at innerHigh
+        omega
+      | cons sibling front => exact ⟨sibling, front, rfl⟩
+    subst split
+    rw [climbBranch_cons]
+    exact climbBranch_size front (by split <;> exact combine_size _ _)
+  rw [verifyMerkleProof_eq_true_iff]
+  refine ⟨middleWidth, fun node mem => widths node (List.mem_append_right _ mem), ?_⟩
+  rw [calculateMerkleRootUnchecked_of_length outerTwo outerLength]
+  simpa using climbed
+
 end EthLib.Serialization.Ssz

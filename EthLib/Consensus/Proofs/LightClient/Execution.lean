@@ -1000,6 +1000,187 @@ theorem getLcExecutionRoot_rebuild {config : Config} (gloas : .glamsterdam ≤ f
   · rfl
   · exact absurd (started.resolve_right deneb) capella
 
+omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] in
+/-- From Gloas, the execution branch of a header has 11 nodes. -/
+private theorem executionBranch_length_of_gloas (gloas : .glamsterdam ≤ fork)
+    (header : LightClientHeader preset fork) :
+    (header.executionBranch (Nat.le_trans (by decide) gloas)).toList.length = 11 := by
+  have eleven : Nat.log2 (executionBranchGindex fork) = 11 := by
+    simp only [executionBranchGindex, gloas, ↓reduceIte]
+    unfold EXECUTION_BLOCK_HASH_GINDEX_GLOAS
+    decide +kernel
+  simp [eleven]
+
+omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
+  [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] in
+/-- From Gloas, the rebuilt execution root of a valid header climbs to its body root from node 25.
+
+The header is not the empty one, and its slot is from Capella and before Gloas.
+
+The climb is by the last four nodes of the branch. -/
+private theorem getLcExecutionRoot_climbs {config : Config} (gloas : .glamsterdam ≤ fork)
+    {header : LightClientHeader preset fork}
+    (valid : isValidLightClientHeader config header = .ok true)
+    (earlier : computeEpochAtSlot preset header.beacon.slot < config.GLOAS_FORK_EPOCH)
+    (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
+    (full : sameSszValue header (LightClientHeader.empty preset fork) = false) :
+    ∃ leaf, getLcExecutionRoot config header = .ok leaf ∧
+      isValidNormalizedMerkleBranch leaf
+        ((header.executionBranch (Nat.le_trans (by decide) gloas)).toList.drop
+          ((header.executionBranch (Nat.le_trans (by decide) gloas)).toList.length -
+            Nat.log2 EXECUTION_PAYLOAD_GINDEX))
+        EXECUTION_PAYLOAD_GINDEX header.beacon.bodyRoot = .ok true := by
+  set branch := (header.executionBranch (Nat.le_trans (by decide) gloas)).toList
+  set blockHash := header.executionBlockHash gloas
+  have notGloas : ¬ config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot :=
+    UInt64.not_le.mpr earlier
+  have climbs := isValidLightClientHeader_blockHashBranch gloas valid (.inr (.inr started))
+  simp only [notGloas, ↓reduceIte] at climbs
+  rw [getLcExecutionRoot_rebuild gloas earlier (.inl started), rebuildLcExecutionRoot_eq]
+  simp only [full, Bool.false_eq_true, ↓reduceIte]
+  -- The joined index is that of the payload, then of the block hash in its header.
+  --
+  -- The header is that of Deneb at a slot from Deneb, and of Capella before.
+  obtain ⟨payloadFork, gindex, inner, depth, forked, chosen, joined, innerTwo, innerDepth,
+      innerLow, deep, joinedDepth⟩ : ∃ (payloadFork : Fork) (gindex inner depth : Nat),
+      (if config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot then
+        Fork.dencun else .shapella) = payloadFork ∧
+      (if config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot then
+        EXECUTION_BLOCK_HASH_GINDEX_DENEB else EXECUTION_BLOCK_HASH_GINDEX) = gindex ∧
+      gindexConcat EXECUTION_PAYLOAD_GINDEX inner = .ok gindex ∧ 2 ≤ inner ∧
+      Nat.log2 inner = depth ∧ inner % 2 ^ depth = 12 ∧
+      (if .dencun ≤ payloadFork then 5 else 4) = depth ∧ Nat.log2 gindex = 4 + depth := by
+    have concat := gindexConcat_payloadHeaderBlockHash
+    by_cases deneb : config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot
+    · refine ⟨.dencun, EXECUTION_BLOCK_HASH_GINDEX_DENEB, 44, 5, by simp [deneb],
+        by simp [deneb], ?_, by decide, by decide +kernel, by decide, by decide,
+        by unfold EXECUTION_BLOCK_HASH_GINDEX_DENEB; decide +kernel⟩
+      exact concat.1
+    · refine ⟨.shapella, EXECUTION_BLOCK_HASH_GINDEX, 28, 4, by simp [deneb],
+        by simp [deneb], ?_, by decide, by decide +kernel, by decide, by decide,
+        by unfold EXECUTION_BLOCK_HASH_GINDEX; decide +kernel⟩
+      exact concat.2
+  rw [forked, deep]
+  rw [chosen] at climbs
+  -- The branch verifies at the joined index, by its last nodes, and the nodes before are zero.
+  have gindexTwo : 2 ≤ gindex := by
+    have := (gindexConcat_facts joined).2.2
+    have := Nat.mul_le_mul_right (2 ^ Nat.log2 inner) (show 1 ≤ EXECUTION_PAYLOAD_GINDEX by decide)
+    have := Nat.two_pow_pos (Nat.log2 inner)
+    omega
+  obtain ⟨-, verified⟩ := (isValidNormalizedMerkleBranch_iff gindexTwo).mp climbs
+  obtain ⟨-, -, built⟩ := (verifyMerkleProof_eq_true_iff ..).mp verified
+  obtain ⟨length, -⟩ := calculateMerkleRootUnchecked_shape built
+  rw [joinedDepth] at verified length
+  -- From Gloas the branch has 11 nodes, and the joined index is at most 9 deep.
+  have branchLength : branch.length = 11 := executionBranch_length_of_gloas gloas header
+  have depthLe : depth ≤ 5 := by rw [← deep]; split <;> omega
+  -- The last nodes split into the nodes in the payload header and the four above the payload.
+  set tail := branch.drop (branch.length - (4 + depth))
+  have dropped : tail.drop depth = branch.drop (branch.length - 4) := by
+    simp only [tail, List.drop_drop]
+    congr 1
+    omega
+  have split : tail = tail.take depth ++ branch.drop (branch.length - 4) := by
+    rw [← dropped, List.take_append_drop]
+  rw [split, List.map_append] at verified
+  have middle := verifyMerkleProof_of_append joined innerTwo (by decide)
+    (by simp [tail, innerDepth]; omega) verified
+  -- The rebuilt root is that middle node, read at the index of the block hash in its header.
+  have slice : branch.extract (branch.length - (4 + depth)) (branch.length - 4) =
+      tail.take depth := by
+    simp only [tail, List.extract_eq_take_drop]
+    congr 1
+    omega
+  have same : climbBranch 12 0 ⟨blockHash.toArray⟩ ((tail.take depth).map fun node =>
+      ⟨node.toArray⟩) = climbBranch inner 0 ⟨blockHash.toArray⟩
+        ((tail.take depth).map fun node => ⟨node.toArray⟩) := by
+    refine climbBranch_congr fun i below => ?_
+    simp only [List.length_map, List.length_take] at below
+    rw [← innerLow, Nat.zero_add, gindexBit_mod_two_pow (by omega)]
+  obtain ⟨width, -, -⟩ := (verifyMerkleProof_eq_true_iff ..).mp middle
+  set node := climbBranch inner 0 ⟨blockHash.toArray⟩
+    ((tail.take depth).map fun node => ⟨node.toArray⟩)
+  let leaf : Bytes32 := ⟨node.data, by simpa [bytesPerChunk] using width⟩
+  have chunked : toChunk node = .ok leaf := toChunk_ok_iff.mpr rfl
+  have payloadDepth : Nat.log2 EXECUTION_PAYLOAD_GINDEX = 4 := by decide +kernel
+  refine ⟨leaf, ?_, ?_⟩
+  · -- The rebuilt root climbs the slice of the branch in the payload header.
+    have enough : ¬ (tail.take depth).length < depth := by
+      simp only [List.length_take, tail, List.length_drop]
+      omega
+    erw [slice]
+    simp only [computeMerkleBranchRoot, enough, ↓reduceIte, List.take_take,
+      Nat.min_self, LightClientError.liftRoot, Except.mapError]
+    erw [same, chunked]
+  · -- The four nodes above the payload climb from that node to the body root.
+    rw [isValidNormalizedMerkleBranch_iff (by decide), payloadDepth]
+    have four : (branch.drop (branch.length - 4)).length = 4 := by
+      simp only [List.length_drop]
+      omega
+    refine ⟨by simp [four], ?_⟩
+    rw [four, Nat.sub_self, List.drop_zero]
+    exact middle
+
+/-- From Gloas, a valid header of a block from Capella to Fulu rebuilds the root of its payload.
+
+Take a body from Capella to Fulu whose root is the body root, with the header of its payload.
+
+The rebuilt execution root is the root of that payload header, or a search names a collision. -/
+theorem getLcExecutionRoot_eq_payloadHeaderRoot {config : Config} (gloas : .glamsterdam ≤ fork)
+    {header : LightClientHeader preset fork}
+    (valid : isValidLightClientHeader config header = .ok true)
+    (earlier : computeEpochAtSlot preset header.beacon.slot < config.GLOAS_FORK_EPOCH)
+    (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
+    -- The empty header rebuilds the root of the empty payload header, whatever its body.
+    (full : sameSszValue header (LightClientHeader.empty preset fork) = false)
+    {bodyFork : Fork} (bodyCapella : .shapella ≤ bodyFork) (bodyBefore : bodyFork < .glamsterdam)
+    (body : BeaconBlockBody preset bodyFork)
+    (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
+    {payloadHeader : ExecutionPayloadHeader preset bodyFork}
+    (made : (body.executionPayload
+      ⟨Nat.le_trans (by decide) bodyCapella, bodyBefore⟩).header = .ok payloadHeader) :
+    ∃ leaf payloadRoot, getLcExecutionRoot config header = .ok leaf ∧
+      SszType.hashTreeRoot payloadHeader = .ok payloadRoot ∧
+      (leaf = payloadRoot ∨ ∃ honest a b,
+        computeMerkleProof body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
+        -- The search is over the climbs of the last four nodes of the two branches.
+        findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
+            (((header.executionBranch (Nat.le_trans (by decide) gloas)).toList.drop
+              ((header.executionBranch (Nat.le_trans (by decide) gloas)).toList.length -
+                Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
+            ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
+              fun node => ⟨node.toArray⟩) = some (a, b) ∧
+        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+        Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) := by
+  -- The rebuilt root climbs from node 25 to the body root.
+  obtain ⟨leaf, rebuilt, climbs⟩ := getLcExecutionRoot_climbs gloas valid earlier started full
+  -- Node 25 of the body is the root of its payload, which is the root of the payload header.
+  obtain ⟨payloadRoot, payloadRooted⟩ := SszType.hashTreeRoot_total
+    (ExecutionPayload.sized_of_lt bodyBefore
+      (body.executionPayload ⟨Nat.le_trans (by decide) bodyCapella, bodyBefore⟩))
+  have headerRooted : SszType.hashTreeRoot payloadHeader = .ok payloadRoot := by
+    rw [ExecutionPayload.hashTreeRoot_header bodyBefore made, payloadRooted]
+  have bound := isValidNormalizedMerkleBranch_value (by decide) climbs body rooted
+    (BeaconBlockBody.nodeRoot_executionPayload bodyCapella bodyBefore body payloadRooted)
+  -- The four nodes above the payload are already the last four of the branch.
+  have payloadDepth : Nat.log2 EXECUTION_PAYLOAD_GINDEX = 4 := by decide +kernel
+  have four : ∀ nodes : List Bytes32, 4 ≤ nodes.length →
+      (nodes.drop (nodes.length - 4)).drop ((nodes.drop (nodes.length - 4)).length - 4) =
+        nodes.drop (nodes.length - 4) := by
+    intro nodes long
+    simp only [List.length_drop]
+    rw [show nodes.length - (nodes.length - 4) - 4 = 0 by omega, List.drop_zero]
+  rw [payloadDepth] at bound ⊢
+  have long : 4 ≤ (header.executionBranch (Nat.le_trans (by decide) gloas)).toList.length := by
+    rw [executionBranch_length_of_gloas gloas header]
+    decide
+  rw [four _ long] at bound
+  exact ⟨leaf, payloadRoot, rebuilt, headerRooted, bound⟩
+
 /-! ## The headers that the client checks -/
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]

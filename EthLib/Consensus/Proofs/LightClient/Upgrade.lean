@@ -239,7 +239,7 @@ private theorem computeMerkleProof_append {α : Type} [SszType α] (value : α)
   exact verifyMerkleProof_append joined verified climbs
 
 /-- The block hash of a payload header joins the payload in the body at the indices of the forks. -/
-private theorem gindexConcat_payloadHeaderBlockHash :
+theorem gindexConcat_payloadHeaderBlockHash :
     gindexConcat EXECUTION_PAYLOAD_GINDEX (payloadHeaderBlockHashGindex .pectra) =
         .ok EXECUTION_BLOCK_HASH_GINDEX_DENEB ∧
       gindexConcat EXECUTION_PAYLOAD_GINDEX (payloadHeaderBlockHashGindex .shapella) =
