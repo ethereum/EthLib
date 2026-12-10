@@ -5,6 +5,7 @@ public import EthLib.Engine.Proofs.Block
 public import EthLib.Engine.Proofs.Json
 import EthLib.Base.Proofs.Toolchain.JsonBasic
 import EthLib.Execution.Proofs.Rpc.Json
+import EthLib.Execution.Proofs.Blocks.SystemCall
 import EthLib.Execution.Proofs.Blocks.Transition
 import EthLib.Base.Proofs.CodeInjective
 
@@ -26,6 +27,10 @@ namespace EthLib.Engine
 
 open EthLib.Base
 open EthLib.Execution.Blocks (BlockChain RecentBlock stateTransition MAX_EXTRA_DATA_BYTES)
+open EthLib.Execution.Blocks (BodyState Log blockRequests blockRequests_eq_ok readRequests_of_pectra
+  readRequests_requests requestList mem_requestList requestContracts DEPOSIT_REQUEST_TYPE
+  requestContracts_types_of_lt_glamsterdam requestContracts_types_of_glamsterdam)
+open EthLib.Execution.Evm (BlockEnvironment)
 open EthLib.Serialization.JsonRpc (fields hasExactly)
 open EthLib.Cryptography.Kzg (VersionedHash)
 
@@ -184,6 +189,67 @@ theorem validRequests_iff : ∀ {requests : List ByteArray},
         · exact absurd h (by simp)
       · rintro ⟨hSize, -⟩
         exact absurd (hSize r (by simp)) hr
+
+/-- Successful block requests satisfy the Prague Engine API's request list rules.
+
+These rules apply to `engine_getPayloadV4` output and `engine_newPayloadV4` input. -/
+theorem validRequests_of_blockRequests {fork : Fork} {depositContract : Address}
+    {env : BlockEnvironment fork} {body body' : BodyState} {logs : List Log}
+    {requests : List ByteArray}
+    (h : blockRequests depositContract env body logs = .ok (body', requests)) :
+    validRequests requests = true := by
+  obtain ⟨hBeforePectra, hFromPectra⟩ := blockRequests_eq_ok h
+  by_cases hPectra : .pectra ≤ fork
+  · obtain ⟨deposits, read, -, hRead, hResult⟩ := hFromPectra hPectra
+    obtain ⟨hReadSize, hReadTypes⟩ :=
+      readRequests_requests ((readRequests_of_pectra hPectra).trans hRead)
+    have hRequests : requests = requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2 :=
+      congrArg Prod.snd hResult
+    subst requests
+    have hSize : ∀ r ∈ requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2, 1 < r.size := by
+      intro r hr
+      rcases List.mem_append.mp hr with hr | hr
+      · exact (mem_requestList hr).1
+      · exact hReadSize r hr
+    refine validRequests_iff.mpr ⟨hSize, ?_⟩
+    -- The Engine list omits entries with empty data, as does the EIP-7685 header commitment.
+    have hTypes :
+        ((requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2).map (·.data[0]?)).Sublist
+          (some DEPOSIT_REQUEST_TYPE :: ((requestContracts fork).map Prod.fst).map some) := by
+      rw [List.map_append]
+      by_cases hEmpty : deposits.size = 0
+      · simpa only [requestList, ite_eq_left hEmpty, List.map_nil, List.nil_append] using
+          hReadTypes.cons (some DEPOSIT_REQUEST_TYPE)
+      · let deposit : ByteArray := ⟨#[DEPOSIT_REQUEST_TYPE]⟩ ++ deposits
+        have hDeposit : requestList DEPOSIT_REQUEST_TYPE deposits = [deposit] := by
+          simp [requestList, hEmpty, deposit]
+        have hMem : deposit ∈ requestList DEPOSIT_REQUEST_TYPE deposits := by simp [hDeposit]
+        rw [hDeposit, List.map_cons, List.map_nil, List.singleton_append, (mem_requestList hMem).2]
+        exact hReadTypes.cons_cons _
+    have hSchedule :
+        ((DEPOSIT_REQUEST_TYPE :: (requestContracts fork).map Prod.fst).map some).Pairwise
+          (· < ·) := by
+      rw [List.pairwise_map]
+      simp only [Option.some_lt_some]
+      by_cases hGlamsterdam : .glamsterdam ≤ fork
+      · rw [requestContracts_types_of_glamsterdam hGlamsterdam]
+        decide
+      · rw [requestContracts_types_of_lt_glamsterdam hPectra (Nat.lt_of_not_le hGlamsterdam)]
+        decide
+    have hIncreasing := hSchedule.sublist hTypes
+    -- Every emitted request has a first byte, so the order of the optional bytes is their order.
+    have hFirst : (requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2).map (·.data[0]?) =
+        (requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2).map (fun r => some r[0]!) := by
+      refine List.map_congr_left fun r hr => ?_
+      have hPos : 0 < r.data.size := Nat.lt_trans Nat.zero_lt_one (hSize r hr)
+      rw [getElem!_def, getElem?_pos r 0 hPos, Array.getElem?_eq_getElem hPos]
+      rfl
+    rw [hFirst, List.pairwise_map] at hIncreasing
+    rw [List.pairwise_map]
+    simpa only [Option.some_lt_some] using hIncreasing
+  · have hRequests : requests = [] := congrArg Prod.snd (hBeforePectra hPectra)
+    rw [hRequests]
+    rfl
 
 /-- Request lists that pass the check have strictly increasing types. -/
 theorem pairwise_of_validRequests {requests : List ByteArray}
