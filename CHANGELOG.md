@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, every removal of an invalid payload keeps linked bids, at every fork and with no premise (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `LinkedBids.removeBlocks`, `LinkedBids.removeFullDescendants` and `LinkedBids.onInvalidPayload` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) state it for each removal.
+  `LinkedBids.mono` (new, `Consensus/Proofs/ForkChoice/Reachable.lean`) is the step they share: a store whose known blocks all appear, unchanged, in a store with linked bids has them too.
+  No existing statement changes.
+
 - In Lean, `Store.sub_computeCommitteeWeightBetweenSlots_le_remaining` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Indicators.lean`) bounds the weight still to vote of the fast confirmation rule by the stake of the active validators in the committees of the slots still to come, plus the excess of the total over the active stake (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It reads the committees from the head state, and asks that each validator active in the source of balances be active in the head state in the epoch that the range and those slots hold.
   It also asks that the read of the committees still to come succeed, a read that the rule does not make.

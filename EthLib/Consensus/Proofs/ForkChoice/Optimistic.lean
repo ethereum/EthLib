@@ -9,6 +9,8 @@ public import EthLib.Consensus.Proofs.ForkChoice.Reachable
 When the execution layer finds a payload invalid, the store drops some blocks.
 
 The latest valid hash decides where the removal starts.
+
+Every removal keeps linked bids, since it only drops blocks.
 -/
 
 @[expose] public section
@@ -702,6 +704,36 @@ theorem Linked.onInvalidPayload {orphanParent : Root} {block : BeaconBlock prese
       (linked.parentsBelow r b parent found parentFound) descends⟩
     rw [Std.TreeMap.contains_eq_isSome_getElem?, found]
     rfl
+
+/-- A removal keeps linked bids. -/
+theorem LinkedBids.removeBlocks {roots : List Root} (linked : store.LinkedBids) :
+    (store.removeBlocks roots).LinkedBids :=
+  linked.mono fun root block found => by
+    rw [removeBlocks_blocks] at found
+    split at found
+    · cases found
+    · exact found
+
+/-- From Gloas, the removal of the blocks built on the payload of a block keeps linked bids. -/
+theorem LinkedBids.removeFullDescendants {gloas : .glamsterdam ≤ fork} {first : Root}
+    {after : Store preset fork} (linked : store.LinkedBids)
+    (removed : store.removeFullDescendants gloas first = .ok after) : after.LinkedBids := by
+  rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
+  · exact linked
+  -- The dropped votes and payloads play no part in the links.
+  · exact linked.removeBlocks
+
+/-- An invalid payload keeps linked bids, at every fork. -/
+theorem LinkedBids.onInvalidPayload {block : BeaconBlock preset fork}
+    {latestValidHash : Option Hash32} {after : Store preset fork} (linked : store.LinkedBids)
+    (invalidated : store.onInvalidPayload block latestValidHash = .ok after) :
+    after.LinkedBids := by
+  rcases onInvalidPayload_eq invalidated with rfl | ⟨-, first, removed⟩ | ⟨gloas, first, removed⟩
+  · exact linked
+  · rcases removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, rfl⟩
+    · exact linked
+    · exact linked.removeBlocks
+  · exact linked.removeFullDescendants removed
 
 /-- Before Gloas and without a boost, an invalid payload leaves the head of LMD-GHOST.
 

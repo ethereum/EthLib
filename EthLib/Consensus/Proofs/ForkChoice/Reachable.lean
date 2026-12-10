@@ -643,11 +643,19 @@ private theorem StatesKeepBidHashes.of_maps (hashes : store.StatesKeepBidHashes)
     after.StatesKeepBidHashes :=
   fun found => blocks ▸ hashes (states ▸ found)
 
+/-- A store whose known blocks all appear, unchanged, in a store with linked bids has them too.
+
+Linked bids read only known blocks and their known parents. -/
+theorem LinkedBids.mono (linked : store.LinkedBids)
+    (kept : ∀ (root : Root) (block : BeaconBlock preset fork), after.blocks[root]? = some block →
+      store.blocks[root]? = some block) : after.LinkedBids :=
+  fun root block parent found parentFound =>
+    linked root block parent (kept _ _ found) (kept _ _ parentFound)
+
 /-- A store with the same blocks keeps the links of their bids. -/
 private theorem LinkedBids.of_blocks (linked : store.LinkedBids)
     (blocks : after.blocks = store.blocks) : after.LinkedBids :=
-  fun root block parent found parentFound =>
-    linked root block parent (blocks ▸ found) (blocks ▸ parentFound)
+  linked.mono fun _ _ found => blocks ▸ found
 
 /-- Each state of a reachable store names hashes of the bid of the block at its root.
 
