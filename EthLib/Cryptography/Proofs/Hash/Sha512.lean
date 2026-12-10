@@ -11,7 +11,9 @@ SHA-512 agrees with a model of FIPS 180-4 over 64-bit bit vectors on every messa
 
 The model shares only the 80 round constants with the executable code.
 
-A theorem below derives them from the cube roots of the first 80 primes.
+Theorems below derive them, and the initial hash value, from the roots of the first primes.
+
+The padding and the parsing are modelled on bytes, not on the bit strings of the standard.
 
 The padded message is whole 128-byte blocks, and every digest is 64 bytes long.
 -/
@@ -19,6 +21,127 @@ The padded message is whole 128-byte blocks, and every digest is 64 bytes long.
 @[expose] public section
 
 namespace EthLib.Cryptography.Hash.Sha512
+
+/-! ## The model -/
+
+namespace Spec
+
+/-- A word whose arithmetic is modulo 2^64, FIPS 180-4 §3.2. -/
+abbrev Word := BitVec 64
+
+/-- The eight working variables a to h, FIPS 180-4 §6.4.2. -/
+structure State where
+  /-- The working variable `a`. -/
+  a : Word
+  /-- The working variable `b`. -/
+  b : Word
+  /-- The working variable `c`. -/
+  c : Word
+  /-- The working variable `d`. -/
+  d : Word
+  /-- The working variable `e`. -/
+  e : Word
+  /-- The working variable `f`. -/
+  f : Word
+  /-- The working variable `g`. -/
+  g : Word
+  /-- The working variable `h`. -/
+  h : Word
+  deriving DecidableEq
+
+/-- σ0 of FIPS 180-4 §4.1.3 (4.12). -/
+def small0 (x : Word) : Word := x.rotateRight 1 ^^^ x.rotateRight 8 ^^^ (x >>> 7)
+
+/-- σ1 of FIPS 180-4 §4.1.3 (4.13). -/
+def small1 (x : Word) : Word := x.rotateRight 19 ^^^ x.rotateRight 61 ^^^ (x >>> 6)
+
+/-- Σ0 of FIPS 180-4 §4.1.3 (4.10). -/
+def large0 (x : Word) : Word := x.rotateRight 28 ^^^ x.rotateRight 34 ^^^ x.rotateRight 39
+
+/-- Σ1 of FIPS 180-4 §4.1.3 (4.11). -/
+def large1 (x : Word) : Word := x.rotateRight 14 ^^^ x.rotateRight 18 ^^^ x.rotateRight 41
+
+/-- One round of FIPS 180-4 §6.4.2, step 3. -/
+def step (s : State) (constant word : Word) : State :=
+  let choose := (s.e &&& s.f) ^^^ ((~~~s.e) &&& s.g)
+  let majority := (s.a &&& s.b) ^^^ (s.a &&& s.c) ^^^ (s.b &&& s.c)
+  let t1 := s.h + large1 s.e + choose + constant + word
+  let t2 := large0 s.a + majority
+  ⟨t1 + t2, s.a, s.b, s.c, s.d + t1, s.e, s.f, s.g⟩
+
+/-- The message schedule of FIPS 180-4 §6.4.2, step 1, as a recurrence. -/
+def messageWord (input : Vector Word 16) (t : Nat) : Word :=
+  if early : t < 16 then input[t]
+  else
+    small1 (messageWord input (t - 2)) + messageWord input (t - 7) +
+      small0 (messageWord input (t - 15)) + messageWord input (t - 16)
+termination_by t
+
+/-- Eight bytes read as one big-endian word, FIPS 180-4 §3.1. -/
+def inputWord (block : ByteArray) (start : Nat) : Word :=
+  (BitVec.ofNat 64 block[start]!.toNat) <<< 56 |||
+    (BitVec.ofNat 64 block[start + 1]!.toNat) <<< 48 |||
+    (BitVec.ofNat 64 block[start + 2]!.toNat) <<< 40 |||
+    (BitVec.ofNat 64 block[start + 3]!.toNat) <<< 32 |||
+    (BitVec.ofNat 64 block[start + 4]!.toNat) <<< 24 |||
+    (BitVec.ofNat 64 block[start + 5]!.toNat) <<< 16 |||
+    (BitVec.ofNat 64 block[start + 6]!.toNat) <<< 8 |||
+    BitVec.ofNat 64 block[start + 7]!.toNat
+
+/-- The sixteen words of the block starting at a byte offset, FIPS 180-4 §5.2.2. -/
+def inputWords (block : ByteArray) (start : Nat) : Vector Word 16 :=
+  Vector.ofFn fun t => inputWord block (start + 8 * t.val)
+
+/-- The first `n` rounds of one block, FIPS 180-4 §6.4.2, steps 2 and 3. -/
+def rounds (input : Vector Word 16) (initial : State) : Nat → State
+  | 0 => initial
+  | n + 1 => step (rounds input initial n) (K[n]!).toBitVec (messageWord input n)
+
+/-- One block: 80 rounds, then the intermediate hash value added in, FIPS 180-4 §6.4.2, step 4. -/
+def compression (input : Vector Word 16) (initial : State) : State :=
+  let w := rounds input initial 80
+  ⟨w.a + initial.a, w.b + initial.b, w.c + initial.c, w.d + initial.d,
+    w.e + initial.e, w.f + initial.f, w.g + initial.g, w.h + initial.h⟩
+
+/-- The initial hash value, FIPS 180-4 §5.3.5. -/
+def initial : State :=
+  ⟨0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
+    0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179⟩
+
+/-- The number of zero bytes after the `0b10000000` byte, FIPS 180-4 §5.1.2. -/
+def zeroCount (size : Nat) : Nat := (239 - size % 128) % 128
+
+/--
+The padded message, FIPS 180-4 §5.1.2.
+
+It is the message, `0b10000000`, zeros, and the bit length in sixteen big-endian bytes.
+-/
+def padded (message : ByteArray) : ByteArray :=
+  ⟨message.data ++ #[0b10000000] ++ Array.replicate (zeroCount message.size) 0 ++
+    Array.ofFn fun i : Fin 16 => UInt8.ofNat ((message.size * 8 / 2 ^ (120 - 8 * i.val)) % 256)⟩
+
+/-- The intermediate hash value after the first blocks of a padded message, FIPS 180-4 §6.4.2. -/
+def blocks (message : ByteArray) (initial : State) : Nat → State
+  | 0 => initial
+  | n + 1 => compression (inputWords message (128 * n)) (blocks message initial n)
+
+/-- The eight words in digest order. -/
+def State.words (s : State) : Vector Word 8 := #v[s.a, s.b, s.c, s.d, s.e, s.f, s.g, s.h]
+
+/-- The eight bytes of a word, most significant first, FIPS 180-4 §3.1. -/
+def wordBytes (w : Word) : List UInt8 :=
+  List.ofFn fun j : Fin 8 => UInt8.ofNat (w.toNat / 2 ^ (56 - 8 * j.val) % 256)
+
+/-- The digest `H_0 ‖ H_1 ‖ ... ‖ H_7`, each word as eight big-endian bytes, FIPS 180-4 §6.4.2. -/
+def digest (s : State) : ByteArray :=
+  ⟨(s.words.toList.flatMap wordBytes).toArray⟩
+
+/-- SHA-512, FIPS 180-4 §6.4. -/
+def hash (message : ByteArray) : ByteArray :=
+  let input := padded message
+  digest (blocks input initial (input.size / 128))
+
+end Spec
 
 /-! ## The constants -/
 
@@ -48,43 +171,7 @@ theorem K_from_primes :
         (fun pair => PrimeRoots.cubeRootFraction 64 pair.1 pair.2) = true := by
   decide +kernel
 
-/-! ## The message schedule -/
-
-namespace Spec
-
-/-- A word whose arithmetic is modulo 2^64, FIPS 180-4 §3.2. -/
-abbrev Word := BitVec 64
-
-/-- σ0 of FIPS 180-4 §4.1.3 (4.12). -/
-def small0 (x : Word) : Word := x.rotateRight 1 ^^^ x.rotateRight 8 ^^^ (x >>> 7)
-
-/-- σ1 of FIPS 180-4 §4.1.3 (4.13). -/
-def small1 (x : Word) : Word := x.rotateRight 19 ^^^ x.rotateRight 61 ^^^ (x >>> 6)
-
-/-- The message schedule of FIPS 180-4 §6.4.2, step 1, as a recurrence. -/
-def messageWord (input : Vector Word 16) (t : Nat) : Word :=
-  if early : t < 16 then input[t]
-  else
-    small1 (messageWord input (t - 2)) + messageWord input (t - 7) +
-      small0 (messageWord input (t - 15)) + messageWord input (t - 16)
-termination_by t
-
-/-- Eight bytes read as one big-endian word, FIPS 180-4 §3.1. -/
-def inputWord (block : ByteArray) (start : Nat) : Word :=
-  (BitVec.ofNat 64 block[start]!.toNat) <<< 56 |||
-    (BitVec.ofNat 64 block[start + 1]!.toNat) <<< 48 |||
-    (BitVec.ofNat 64 block[start + 2]!.toNat) <<< 40 |||
-    (BitVec.ofNat 64 block[start + 3]!.toNat) <<< 32 |||
-    (BitVec.ofNat 64 block[start + 4]!.toNat) <<< 24 |||
-    (BitVec.ofNat 64 block[start + 5]!.toNat) <<< 16 |||
-    (BitVec.ofNat 64 block[start + 6]!.toNat) <<< 8 |||
-    BitVec.ofNat 64 block[start + 7]!.toNat
-
-/-- The sixteen words of the block starting at a byte offset, FIPS 180-4 §5.2.2. -/
-def inputWords (block : ByteArray) (start : Nat) : Vector Word 16 :=
-  Vector.ofFn fun t => inputWord block (start + 8 * t.val)
-
-end Spec
+/-! ## The functions on words -/
 
 /-- The executable σ0 is σ0 of FIPS 180-4 §4.1.3. -/
 theorem smallSigma0_toBitVec (x : UInt64) : (smallSigma0 x).toBitVec = Spec.small0 x.toBitVec := by
@@ -103,6 +190,16 @@ theorem big64_toBitVec (b : ByteArray) (off : Nat) :
   have byte (v : UInt8) : v.toBitVec.setWidth 64 = BitVec.ofNat 64 v.toNat :=
     BitVec.eq_of_toNat_eq (by simp)
   simp [big64, Spec.inputWord, byte]
+
+/-- The executable Σ0 is Σ0 of FIPS 180-4 §4.1.3. -/
+theorem bigSigma0_toBitVec (x : UInt64) : (bigSigma0 x).toBitVec = Spec.large0 x.toBitVec := by
+  simp [bigSigma0, rotr, WORD_BITS, Spec.large0, BitVec.rotateRight_def]
+
+/-- The executable Σ1 is Σ1 of FIPS 180-4 §4.1.3. -/
+theorem bigSigma1_toBitVec (x : UInt64) : (bigSigma1 x).toBitVec = Spec.large1 x.toBitVec := by
+  simp [bigSigma1, rotr, WORD_BITS, Spec.large1, BitVec.rotateRight_def]
+
+/-! ## The message schedule -/
 
 /--
 The schedule words `W_t` to `W_(t+15)` of the model, as machine words.
@@ -184,104 +281,8 @@ theorem message_schedule_eq_spec (block : ByteArray) (start : Nat)
   dsimp only
   simp only [ofBlock_eq_scheduleWindow, next_scheduleWindow, Nat.reduceAdd, and_self]
 
-/-! ## The model of a block and of the hash -/
-
-namespace Spec
-
-/-- The eight working variables a to h, FIPS 180-4 §6.4.2. -/
-structure State where
-  /-- The working variable `a`. -/
-  a : Word
-  /-- The working variable `b`. -/
-  b : Word
-  /-- The working variable `c`. -/
-  c : Word
-  /-- The working variable `d`. -/
-  d : Word
-  /-- The working variable `e`. -/
-  e : Word
-  /-- The working variable `f`. -/
-  f : Word
-  /-- The working variable `g`. -/
-  g : Word
-  /-- The working variable `h`. -/
-  h : Word
-  deriving DecidableEq
-
-/-- Σ0 of FIPS 180-4 §4.1.3 (4.10). -/
-def large0 (x : Word) : Word := x.rotateRight 28 ^^^ x.rotateRight 34 ^^^ x.rotateRight 39
-
-/-- Σ1 of FIPS 180-4 §4.1.3 (4.11). -/
-def large1 (x : Word) : Word := x.rotateRight 14 ^^^ x.rotateRight 18 ^^^ x.rotateRight 41
-
-/-- One round of FIPS 180-4 §6.4.2, step 3. -/
-def step (s : State) (constant word : Word) : State :=
-  let choose := (s.e &&& s.f) ^^^ ((~~~s.e) &&& s.g)
-  let majority := (s.a &&& s.b) ^^^ (s.a &&& s.c) ^^^ (s.b &&& s.c)
-  let t1 := s.h + large1 s.e + choose + constant + word
-  let t2 := large0 s.a + majority
-  ⟨t1 + t2, s.a, s.b, s.c, s.d + t1, s.e, s.f, s.g⟩
-
-/-- The first rounds of one block, FIPS 180-4 §6.4.2, steps 2 and 3. -/
-def rounds (input : Vector Word 16) (initial : State) : Nat → State
-  | 0 => initial
-  | n + 1 => step (rounds input initial n) (K[n]!).toBitVec (messageWord input n)
-
-/-- One block: 80 rounds, then the intermediate hash value added in, FIPS 180-4 §6.4.2, step 4. -/
-def compression (input : Vector Word 16) (initial : State) : State :=
-  let w := rounds input initial 80
-  ⟨w.a + initial.a, w.b + initial.b, w.c + initial.c, w.d + initial.d,
-    w.e + initial.e, w.f + initial.f, w.g + initial.g, w.h + initial.h⟩
-
-/-- The initial hash value, FIPS 180-4 §5.3.5. -/
-def initial : State :=
-  ⟨0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
-    0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179⟩
-
-/-- The number of zero bytes after the `0b10000000` byte, FIPS 180-4 §5.1.2. -/
-def zeroCount (size : Nat) : Nat := (239 - size % 128) % 128
-
-/--
-The padded message, FIPS 180-4 §5.1.2.
-
-It is the message, `0b10000000`, zeros, and the bit length in sixteen big-endian bytes.
--/
-def padded (message : ByteArray) : ByteArray :=
-  ⟨message.data ++ #[0b10000000] ++ Array.replicate (zeroCount message.size) 0 ++
-    Array.ofFn fun i : Fin 16 => UInt8.ofNat ((message.size * 8 / 2 ^ (120 - 8 * i.val)) % 256)⟩
-
-/-- The intermediate hash value after the first blocks of a padded message, FIPS 180-4 §6.4.2. -/
-def blocks (message : ByteArray) (initial : State) : Nat → State
-  | 0 => initial
-  | n + 1 => compression (inputWords message (128 * n)) (blocks message initial n)
-
-/-- The eight words in digest order. -/
-def State.words (s : State) : Vector Word 8 := #v[s.a, s.b, s.c, s.d, s.e, s.f, s.g, s.h]
-
-/-- The eight bytes of a word, most significant first, FIPS 180-4 §3.1. -/
-def wordBytes (w : Word) : List UInt8 :=
-  List.ofFn fun j : Fin 8 => UInt8.ofNat (w.toNat / 2 ^ (56 - 8 * j.val) % 256)
-
-/-- The digest `H_0 ‖ H_1 ‖ ... ‖ H_7`, each word as eight big-endian bytes, FIPS 180-4 §6.4.2. -/
-def digest (s : State) : ByteArray :=
-  ⟨(s.words.toList.flatMap wordBytes).toArray⟩
-
-/-- SHA-512, FIPS 180-4 §6.4. -/
-def hash (message : ByteArray) : ByteArray :=
-  let input := padded message
-  digest (blocks input initial (input.size / 128))
-
-end Spec
 
 /-! ## One block -/
-
-/-- The executable Σ0 is Σ0 of FIPS 180-4 §4.1.3. -/
-theorem bigSigma0_toBitVec (x : UInt64) : (bigSigma0 x).toBitVec = Spec.large0 x.toBitVec := by
-  simp [bigSigma0, rotr, WORD_BITS, Spec.large0, BitVec.rotateRight_def]
-
-/-- The executable Σ1 is Σ1 of FIPS 180-4 §4.1.3. -/
-theorem bigSigma1_toBitVec (x : UInt64) : (bigSigma1 x).toBitVec = Spec.large1 x.toBitVec := by
-  simp [bigSigma1, rotr, WORD_BITS, Spec.large1, BitVec.rotateRight_def]
 
 /-- A state read as the model's working variables. -/
 def interpret (s : State) : Spec.State :=
@@ -378,7 +379,7 @@ theorem pad_eq_spec (message : ByteArray) : pad message = Spec.padded message :=
   apply ByteArray.ext
   simp [pad, Padding.pad, Spec.padded, zeros, length, ByteArray.data_append, ByteArray.push]
 
-/-! ## The digest -/
+/-! ## The hash -/
 
 /-- Writing a word appends eight bytes. -/
 @[simp] theorem pushWord_size (out : ByteArray) (w : UInt64) :

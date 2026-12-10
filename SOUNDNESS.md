@@ -1480,6 +1480,7 @@ It applies to any 128 bytes of a byte array, from any offset.
 `hash_eq_spec` proves that the hash of every message is the hash of the model, which shares only the round constants with the code.
 It takes no bound on the length, since the code computes the length field without overflow.
 On a message of 2^128 bits or more, both keep the low 128 bits of the length, the limit of FIPS 180-4 §1.
+The padding and the parsing are modelled on bytes; no theorem relates them to the bit strings of §5.1.2 and §5.2.2, as `padded_bits` does for SHA-256.
 The Python suite checks SHA-512 against the short-message, long-message and Monte Carlo files of NIST CAVP.
 It checks HMAC-SHA-512 and PBKDF2-HMAC-SHA-512 against Wycheproof, and the seed against the 288 vectors that BIP-39 links.
 It checks the sentence of an entropy and its reverse against the 24 English vectors that BIP-39 links.
