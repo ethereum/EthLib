@@ -21,9 +21,9 @@ The validators grow only at the end of an epoch, by at most one epoch's pending 
 
 The builders grow only in a block, by at most one payload's builder deposit requests.
 
-With room at the first state, both registries hold at most `2^40` entries at the last state.
+Given room at the first state up to a horizon slot, both registries end with at most `2^40` entries.
 
-The payment theorems of a chain take exactly those two bounds.
+The payment theorems of a chain take those two bounds.
 -/
 
 @[expose] public section
@@ -33,28 +33,6 @@ namespace EthLib.Consensus
 open Base
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
-
-/-- From Gloas, one step of a chain inside one fork bounds the growth of the validators.
-
-It adds at most one epoch's pending deposits for each epoch it crosses.
-
-A slot adds validators only at an epoch end, and a block adds none. -/
-theorem ChainStep.validators_size_le_of_gloas (gloas : .glamsterdam ≤ fork)
-    {state after : BeaconState preset fork}
-    (step : ChainStep config checks ⟨fork, state⟩ ⟨fork, after⟩) :
-    (getCurrentEpoch state).toNat ≤ (getCurrentEpoch after).toNat ∧
-      after.validators.data.size ≤ state.validators.data.size +
-        ((getCurrentEpoch after).toNat - (getCurrentEpoch state).toNat) *
-          preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
-  rcases step.slot_or_block with computed | ⟨_, block, computed⟩
-  · refine ⟨?_, advanceSlot_validators_size_le computed⟩
-    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, advanceSlot_slot computed]
-    exact Nat.div_le_div_right (Nat.le_succ _)
-  · have epochs : getCurrentEpoch after = getCurrentEpoch state :=
-      congrArg (computeEpochAtSlot preset) (processBlock_slot computed)
-    have grown := processBlock_validators_size_le_of_gloas gloas computed
-    rw [epochs]
-    exact ⟨Nat.le_refl _, by omega⟩
 
 /-- From Gloas, one step of a chain inside one fork grows the registries by bounded amounts.
 
@@ -108,7 +86,7 @@ The validators grow by at most one epoch's pending deposits for each epoch of th
 
 The builders grow by at most one payload's builder deposit requests for each slot.
 
-Those slots come after the latest block of the first state.
+Those slots run from just after the latest block of the first state to the slot of the last state.
 
 Each block is at a later slot than the one before, so a slot holds at most one block. -/
 theorem registries_le_of_chainSteps {gloas : .glamsterdam ≤ fork}
@@ -190,7 +168,7 @@ It counts one payload's builder deposit requests for each slot after the first s
 
 Both registries then hold at most `2^40` entries at the last state.
 
-The payment theorems of a chain take exactly those two bounds. -/
+The payment theorems of a chain take those two bounds. -/
 theorem registriesFit_of_chainSteps {gloas : .glamsterdam ≤ fork}
     {first last : BeaconState preset fork}
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, first⟩ ⟨fork, last⟩)

@@ -6,7 +6,6 @@ public import EthLib.Consensus.Proofs.Transition.RunKept
 public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Transition.Totality.EpochBounds
 import EthLib.Consensus.Proofs.Transition.ForkBoundary
-import EthLib.Consensus.Proofs.Transition.PaymentReleaseRoom
 import EthLib.Consensus.Proofs.Transition.Totality.RegistryLoadBlock
 import EthLib.Consensus.Proofs.Containers.State
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle

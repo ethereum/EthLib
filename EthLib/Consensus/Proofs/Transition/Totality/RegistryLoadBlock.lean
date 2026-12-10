@@ -609,7 +609,9 @@ theorem processBlock_validators_size_le {block : BeaconBlock preset fork}
 
 /-- From Gloas, a block adds no validator.
 
-It applies no deposit of the deposit contract, and its deposit requests only queue. -/
+It applies no deposit of the deposit contract, and carries no deposit requests of its own.
+
+It applies those of the payload of its parent, which only queue. -/
 theorem processBlock_validators_size_le_of_gloas (gloas : .glamsterdam ≤ fork)
     {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
