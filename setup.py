@@ -202,9 +202,7 @@ class LakeThenBuild(build_ext):
             if not listed:
                 raise RuntimeError("scripts/mathlib_cache.py listed no Mathlib module")
             subprocess.check_call(["lake", "exe", "cache", "get", *listed], cwd=str(REPO_ROOT))
-            subprocess.check_call(
-                ["lake", "build", "Exports", "LeanVMExports"], cwd=str(REPO_ROOT)
-            )
+            subprocess.check_call(["lake", "build", "Exports", "LeanVMExports"], cwd=str(REPO_ROOT))
             subprocess.check_call([sys.executable, "scripts/leanvm_deps.py"], cwd=str(REPO_ROOT))
         if not LEANVM_DEPS.is_file():
             raise RuntimeError(f"the archive of leanVM's packages is missing: {LEANVM_DEPS}")
