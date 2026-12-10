@@ -13,7 +13,7 @@ from ethlib import JsonValue, consensus
 from ethlib.errors import SszError
 from ethlib.networking import snappy
 from json_values import as_int, as_object, as_str
-from raising import raises
+from raising import raises, raises_shape
 
 from . import rejections
 from .test_data_column import replacements
@@ -661,13 +661,11 @@ def test_block_signatures_are_checked(case: Path) -> None:
     # A flipped byte of the leanXMSS signature of the first block fails that block.
     blocks = _blocks(case)
     blocks[0] = _flip_signature(blocks[0])
-    with pytest.raises(consensus.TransitionError) as error:
-        _block_run(case, blocks, verify=True)
     # The error names the proposer and the slot of the block.
-    prefix = "EthLib.Consensus.TransitionError.invalidBlockSignature "
-    message = str(error.value)
-    assert message.startswith(prefix)
-    assert message.split()[-1] == str(_slot(blocks[0]))
+    template = "EthLib.Consensus.TransitionError.invalidBlockSignature {n} {n}"
+    with raises_shape(consensus.TransitionError, template) as error:
+        _block_run(case, blocks, verify=True)
+    assert str(error.value).split()[-1] == str(_slot(blocks[0]))
     assert error.value.code == 54
     # With the checks off, the same blocks give the post state.
     assert _block_run(case, blocks, verify=False) == _read(case / "post.ssz_snappy")
