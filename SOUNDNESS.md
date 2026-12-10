@@ -5536,7 +5536,19 @@ From Gloas, a validator also finds the slot of its payload timeliness committee 
 They are exactly the slots after the slot of the state whose proposer in the lookahead is the validator.
 `validatePtcMessage_getPayloadAttestationMessageSignature` covers a payload attestation message for the current slot that its validator signed.
 It shows that the message passes the wire checks of the fork choice: its slot and its signature.
-No theorem covers the other checks of the handler: a known block, the slot of the state and a seat in the committee.
+`onPayloadAttestationMessage_getPayloadAttestationMessageSignature` covers the other checks of the handler: a known block, the slot of the state and a seat in the committee.
+The message names a known block of its slot, and its validator holds a seat in the committee that the state of that block reads.
+The handler then records the votes of the message at each position of the validator.
+The validator finds its seat in the state of its duty, while the handler reads the state of the block.
+`getPtc_eq_of_chainSteps` (`Consensus/Proofs/Transition/PtcKept.lean`) shows that two states give a slot the same committee when chain steps reach both from one state from Gloas.
+It assumes that the epoch of the slot is at most the last epoch of the lookahead of that common state.
+It also assumes that the last epoch of the lookahead of each of the two states, and the length of the window, fit in 64 bits.
+Inside an epoch a step keeps the window, and at an epoch boundary it moves the window back one epoch and draws only its new last epoch.
+`onPayloadAttestationMessage_of_getPtcAssignment` (`Consensus/Proofs/HonestPtcSeat.lean`) composes the two for a validator that found the slot with `getPtcAssignment`.
+It does not cover a common state before Gloas, since the upgrade to Gloas draws a new window.
+It does not cover a block on another branch, which does not descend from the common state.
+It takes the signature under the state of the block, so a duty that signs under another state is not covered.
+No theorem derives from the network model that the slot is inside the lookahead of a common state.
 It rests on `fastAggregateVerify_sign`: an honest signature passes the fast aggregate verification under its one key.
 
 `isAssignedToSyncCommittee_ok_iff` states when the sync committee seat check succeeds.
