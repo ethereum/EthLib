@@ -352,14 +352,10 @@ theorem startSlack_le_of_hysteresis (x : ForkedBeaconState preset)
       omega
   simpa [startSlack, activeCount] using List.sum_le_length_nsmul _ _ each
 
-/-- Within the bands of hysteresis, the capped excess is at most the upward band per active key.
-
-The registry and the balances must have the same length. -/
+/-- Within the bands of hysteresis, the capped excess is at most the upward band per active key. -/
 theorem initialCappedExcess_le_of_hysteresis (x : ForkedBeaconState preset)
     -- The effective balances at `x` are within the bands of hysteresis.
-    (bands : Hysteresis x.state)
-    -- The registry and the balances have the same length.
-    (matched : x.state.balances.data.size = x.state.validators.data.size) :
+    (bands : Hysteresis x.state) :
     initialCappedExcess x ≤ activeCount x.state * preset.upwardBand := by
   -- Below its cap a key has its balance within the upward band, and at its cap no excess.
   have each : ∀ term ∈ (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map
@@ -370,9 +366,11 @@ theorem initialCappedExcess_le_of_hysteresis (x : ForkedBeaconState preset)
     cases found : x.state.validators.data[i.toNat]? with
     | none => simp [Internal.potential, found]
     | some v =>
-      obtain ⟨b, read⟩ : ∃ b, x.state.balances.data[i.toNat]? = some b :=
-        ⟨_, Array.getElem?_eq_getElem
-          (by rw [matched]; exact (Array.getElem?_eq_some_iff.mp found).1)⟩
+      cases read : x.state.balances.data[i.toNat]? with
+      | none =>
+        -- With no balance the capped value is the effective balance.
+        simp [Internal.potential, effectiveAt, actualBalanceAt, found, read]
+      | some b =>
       simp only [Internal.potential, effectiveAt, actualBalanceAt, found, read, Option.map_some,
         Option.getD_some]
       by_cases below : v.effectiveBalance < withdrawalMaxEffectiveBalance preset x.fork v
@@ -444,7 +442,7 @@ theorem startSlack_le_of_enterPq {g x s t : ForkedBeaconState preset}
 
 /-- From Electra, the capped excess at the PQ entry state is at most an upward band per key.
 
-The keys are those of the bound of the slack, and the conditions are the same. -/
+The keys are those active at `x` or activated in the window through `high + 1`. -/
 theorem initialCappedExcess_le_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (tail : Run config checks x s)
@@ -466,12 +464,12 @@ theorem initialCappedExcess_le_of_enterPq {g x s t : ForkedBeaconState preset}
       windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
         (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0) *
       preset.upwardBand := by
-  obtain ⟨bands, matched⟩ := hysteresis_of_enterPq (shared.append tail) genesis caps bands
+  obtain ⟨bands, -⟩ := hysteresis_of_enterPq (shared.append tail) genesis caps bands
     activation crossing early entered
   -- The active count at `t` is at most the active count plus the scheduled activations.
   have count := (Nat.le_add_right _ _).trans (activeCount_add_scheduled_le_of_enterPq shared tail
     genesis caps aligned twoSlots positive electra crossing early entered window)
-  exact (initialCappedExcess_le_of_hysteresis t bands matched).trans
+  exact (initialCappedExcess_le_of_hysteresis t bands).trans
     (Nat.mul_le_mul_right _ count)
 
 /-- A count over a list of validators is a sum over its positions. -/

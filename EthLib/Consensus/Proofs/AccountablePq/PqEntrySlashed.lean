@@ -40,7 +40,9 @@ def slashedCaps (x : ForkedBeaconState preset) : Nat :=
     else 0).sum
 
 open Classical in
-/-- The effective stake at a state of the indices that pass a test. -/
+/-- The effective stake at a state of the indices that pass a test.
+
+Each position is read as a 64-bit index, so it is meant for a registry with 64-bit positions. -/
 noncomputable def namedStake {fork : Fork} (s : BeaconState preset fork)
     (named : ValidatorIndex → Prop) : Nat :=
   (s.validators.data.toList.zipIdx.map fun (v, i) =>
@@ -52,10 +54,16 @@ The slashed stake is that of the slashed validators not yet withdrawable after t
 
 The second term is the effective stake there of the indices that a block of the branch slashes.
 
-At the PQ entry state, it bounds the slashed active stake with an exit in the window.
+That term depends on the branch, so it is not a ceiling read at `x`.
 
-It bounds the penalised stake there too. -/
-theorem slashedStake_le_of_enterPq {g x s t : ForkedBeaconState preset}
+Those indices are attributable by index, so the accountable side takes that term.
+
+With it, the bound covers the slashed active stake, with any bound on the exit.
+
+It covers the penalised stake too.
+
+The slot need not enter PQ. -/
+theorem slashedStake_le_of_slot {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (tail : Run config checks x s)
     (genesis : Genesis config checks g)
@@ -203,8 +211,16 @@ theorem exitedSlashableCount_le_of_enterPq {g x s t : ForkedBeaconState preset}
         windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
           (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 +
         x.state.validators.data.toList.countP (fun v => v.activationEpoch == FAR_FUTURE_EPOCH) +
-        (registryWindow x high - x.state.validators.data.size) := by
+        driftHorizon x high * (preset.SLOTS_PER_EPOCH.toNat * preset.MAX_DEPOSITS.toNat +
+          preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat) := by
   classical
+  -- The last term is the registry growth that the registry window of `x` allows.
+  have growth : registryWindow x high - x.state.validators.data.size =
+      driftHorizon x high * (preset.SLOTS_PER_EPOCH.toNat * preset.MAX_DEPOSITS.toNat +
+        preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat) := by
+    unfold registryWindow
+    omega
+  rw [← growth]
   -- The registry at `t` fits the registry window of `x`.
   have registry := registry_le_window (tail.snoc (.slot crossing)) high window (by omega)
   obtain ⟨pre, slot, post, upgraded, rfl⟩ :=
