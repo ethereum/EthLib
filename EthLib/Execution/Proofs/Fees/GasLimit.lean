@@ -144,6 +144,20 @@ theorem parentGasLimitForCheck_le_london (parentFork fork : Fork) (parentGasLimi
   by_cases hParent : parentFork < .london <;> by_cases hFork : Fork.london ≤ fork <;>
     simp [hParent, hFork, BaseFee.ELASTICITY_MULTIPLIER] <;> omega
 
+/-- Read at a London block, a gas limit is the one read at a later block, doubled before London. -/
+theorem parentGasLimitForCheck_london_eq (hFork : parentFork ≤ fork) (parentGasLimit : Nat) :
+    parentGasLimitForCheck parentFork .london parentGasLimit =
+      (if fork < .london then 2 else 1) *
+        parentGasLimitForCheck parentFork fork parentGasLimit := by
+  -- Before London both forks are before it, and from London the two readings agree.
+  unfold parentGasLimitForCheck
+  by_cases hBefore : fork < .london
+  · have hParent : parentFork < .london := Nat.lt_of_le_of_lt hFork hBefore
+    have hNot : ¬ Fork.london ≤ fork := Nat.not_le_of_lt hBefore
+    simp [hBefore, hParent, hNot, BaseFee.ELASTICITY_MULTIPLIER, Nat.mul_comm]
+  · have hAfter : Fork.london ≤ fork := Nat.le_of_not_lt hBefore
+    simp [hBefore, hAfter]
+
 /-- One block multiplies the gas limit read at a London block by less than `1025 / 1024`.
 
 The fork of the parent is at most that of the block. -/

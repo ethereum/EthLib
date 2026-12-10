@@ -338,18 +338,6 @@ theorem stateTransition_gasLimit_mul_lt {chain : BlockChain} {block : Block fork
   let ⟨parent, hLast, _, hLimit⟩ := stateTransition_checkGasLimitAcross h
   ⟨parent, hLast, Fees.GasLimit.mul_lt_of_checkGasLimit hLimit⟩
 
-/-- A block that passes its transition has a gas limit below `1025 / 1024` times its parent's.
-
-Both are read as the rule reads them at a London block, where one before London is doubled. -/
-theorem stateTransition_londonGasLimit_mul_lt {chain : BlockChain}
-    {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
-    (h : stateTransition chain block checkSeal = .ok post) :
-    ∃ parent, chain.recent.getLast? = some parent ∧
-      1024 * Fees.GasLimit.parentGasLimitForCheck fork .london block.header.gasLimit <
-        1025 * Fees.GasLimit.parentGasLimitForCheck parent.fork .london parent.header.gasLimit :=
-  let ⟨parent, hLast, hFork, hLimit⟩ := stateTransition_checkGasLimitAcross h
-  ⟨parent, hLast, Fees.GasLimit.mul_lt_london_of_checkGasLimitAcross hFork hLimit⟩
-
 /-- Up to BPO5, a block that passes its transition records its gas in 64 bits. -/
 theorem stateTransition_gas_lt_of_lt {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State} (hlt : fork < .glamsterdam)

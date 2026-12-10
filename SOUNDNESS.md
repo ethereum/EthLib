@@ -2787,10 +2787,11 @@ The rule lets each block raise the gas limit by less than a 1024th, with no cap:
 The block at position `i` has a gas limit below `(1025 / 1024)^(i + 1)` times that of the last recent block of the chain where the run starts.
 Both are read as the rule reads them at a London block, so a gas limit before London counts double.
 The first London block may double the gas limit of its parent.
-`ChainRun.parentGasLimitForCheck_lt` gives the premise on the parent for the block at position `i` when `1025^i` times that gas limit is below `2^63 · 1024^i`.
+`ChainRun.parentGasLimitForCheck_lt` gives the premise on the parent for the block at position `i` when `1025^i` times the gas limit before the run is below `2^63 · 1024^i`.
+That premise reads the gas limit before the run as the block at position `i` reads its parent's, so before London it is not doubled.
 `ChainRun.gas_lt_of_lt` then gives both bounds for that block, before Glamsterdam.
 Both read the chain that the block runs on, which starts the rest of the run.
-From a gas limit of 30,000,000 the premise holds for the first 27,100 blocks of a run, and not for the next.
+From a London block with a gas limit of 30,000,000 the premise holds for the first 27,100 blocks of a run, and not for the next.
 These go one way, and the bound grows with the length of the run.
 So there is still no cap: no theorem bounds the gas limit along a chain of any length from its genesis.
 The chain where the run starts is free beyond having a last block: its state, its configuration and its older recent blocks.
