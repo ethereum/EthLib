@@ -307,8 +307,8 @@ private theorem json_route {r : Consensus.NewPayloadRequest preset fork}
     obtain ⟨run, -⟩ := Execution.Blocks.stateTransition_steps hST
     have hCheck := run.checksOk
     obtain ⟨parent, hLast, -, hHash⟩ := Execution.Blocks.checkBlock_link hCheck
-    obtain ⟨_, -, _, hHeader⟩ := Execution.Blocks.checkBlock_checkHeader hCheck
-    have extraB := (Execution.Blocks.checkHeader_eq_ok_iff.mp hHeader).2.2.2.2.2.2.2.2.1
+    obtain ⟨_, -, _, hHeader⟩ := Execution.Blocks.checkBlock_checkHeaderWithoutSeal hCheck
+    have extraB := (Execution.Blocks.checkHeaderWithoutSeal_eq_ok_iff.mp hHeader).2.2.2.2.2.2.2.2.1
     have extra : payload.extraData.size ≤ Execution.Blocks.MAX_EXTRA_DATA_BYTES := by
       rw [hPayCommon.2.2, ← (Json.AnyPayload.atFork_common hPl).2.2,
         ← toBlock_extraData hBlock]

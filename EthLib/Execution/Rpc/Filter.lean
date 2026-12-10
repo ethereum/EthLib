@@ -162,7 +162,7 @@ def boundNumber (v : ChainView) : Option BlockParam → Except RpcError Nat
     --
     -- The answer is code -32001, which `block.yaml` gives to a hash of no block:
     -- https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/block.yaml#L275
-    | none => throw (unknown "block")
+    | none => throw (unknownResourceError "block")
 
 /-- The blocks that a filter reads, in order. -/
 def filterBlocks (v : ChainView) : FilterBlocks → Except RpcError (List BlockRecord)
@@ -174,7 +174,7 @@ def filterBlocks (v : ChainView) : FilterBlocks → Except RpcError (List BlockR
   | .hash h =>
     match v.byHash h with
     | some r => .ok [r]
-    | none => .error (unknown "block")
+    | none => .error (unknownResourceError "block")
   | .range fromBlock toBlock => do
     -- The method: a number bound above the head, code -32602, checked before any tag resolves.
     if v.aboveHead fromBlock || v.aboveHead toBlock then throw (invalidRange "beyond the head")

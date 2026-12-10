@@ -151,9 +151,9 @@ theorem applyBody_unfold {fork : Fork} (config : ChainConfig) (env : BlockEnviro
         else pure body
       let (body, requests) ← blockRequests config.depositContractAddress env body output.logs
       let ommers := block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number)
-      let state ← onBlock body.block fun tx =>
+      let state ← runAsTransaction body.block fun tx =>
         payRewards fork tx block.header.coinbase block.header.number ommers
-      let accessListHash ← accessListHashOf fork body block.header.gasLimit overrides.itemCap
+      let accessListHash ← accessListHashOf fork body block.header.gasLimit overrides.enforceItemCap
       return { output with body := { body with block := state }, requests, accessListHash }) := by
   rw [applyBody, applyBodyWith]
   simp only [liftExcept_except]

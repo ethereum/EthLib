@@ -208,7 +208,7 @@ structure Tracer where
   /-- The refund counters of the frames that called the current one, outermost first. -/
   refunds : List Int := []
   /-- The refund that the authorizations of the transaction give before its first frame. -/
-  authorized : Nat := 0
+  authorizationRefund : Nat := 0
 
 /-- The slots after one more slot is seen with its value, which replaces any earlier value. -/
 def setSlot (slots : List (Bytes32 × U256)) (key : Bytes32) (value : U256) :
@@ -348,7 +348,7 @@ def Tracer.record (config : TraceConfig) {fork : Fork} {Meter : Type} [GasMeter 
         -- It adds the refund of the authorizations and the counters of the calling frames.
         --
         -- A negative total counts as 0.
-        refund := (tracer.authorized + callers.sum + evm.substate.refundCounter).toNat
+        refund := (tracer.authorizationRefund + callers.sum + evm.substate.refundCounter).toNat
         -- The stack from bottom to top, unless the configuration disables it.
         stack := if config.disableStack then none else some evm.stack.val.reverse
         -- The memory and the return data, only when the configuration enables them.
@@ -373,7 +373,7 @@ def Tracer.observe (config : TraceConfig) {fork : Fork} {Meter : Type} [GasMeter
 
 /-- The logger once it knows the refund of the authorizations. -/
 def Tracer.authorize (refund : Nat) (tracer : Tracer) : Tracer :=
-  { tracer with authorized := refund }
+  { tracer with authorizationRefund := refund }
 
 /-- The opcode trace of a transaction. -/
 structure TransactionTrace where

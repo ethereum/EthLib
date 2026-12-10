@@ -73,7 +73,7 @@ def view (node : Node) (networkId : Nat) (setup : TrustedSetup) : Option ChainVi
       networkId
       -- The fork ID context comes only from a first canonical block of number zero.
       genesis := (canonical.head h).genesis
-      setup }
+      kzgSetup := setup }
 
 end Node
 

@@ -36,10 +36,10 @@ theorem ErrorsMeet.aborted {α : Type} {P : BlockError → Prop} {x : Except Evm
   ErrorsMeet.mapError h
 
 /-- A step on a block state meets the property when each of its errors does, as a state error. -/
-theorem ErrorsMeet.onBlock {P : BlockError → Prop} {block : BlockState}
+theorem ErrorsMeet.runAsTransaction {P : BlockError → Prop} {block : BlockState}
     {step : TransactionState → Except State.StateError TransactionState}
     (h : ∀ e, step (.ofBlock block) = .error e → P (.state e)) :
-    ErrorsMeet P (onBlock block step) :=
+    ErrorsMeet P (runAsTransaction block step) :=
   ErrorsMeet.bind (ErrorsMeet.mapError h) fun _ _ => ErrorsMeet.pure _
 
 /-- The first failure of a list of checks is one of their errors. -/
@@ -367,7 +367,7 @@ theorem errorsMeet_applyBody (leaves : BodyLeaves config env block P Inv Inv' Ou
   refine ErrorsMeet.bind ?_ fun state hstate => ?_
   · unfold daoTransfer
     split
-    · exact ErrorsMeet.onBlock (leaves.dao start inv)
+    · exact ErrorsMeet.runAsTransaction (leaves.dao start inv)
     · exact ErrorsMeet.pure _
   have i1 := leaves.dao_inv _ _ inv hstate
   refine ErrorsMeet.bind (ErrorsMeet.aborted (leaves.start (.init state) i1)) fun body hbody => ?_
@@ -380,7 +380,7 @@ theorem errorsMeet_applyBody (leaves : BodyLeaves config env block P Inv Inv' Ou
   have rest : ∀ b : BodyState, Inv' b.block → ErrorsMeet P (do
       let (body, requests) ← blockRequests config.depositContractAddress env b output.logs
       let ommers := block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number)
-      let state ← onBlock body.block fun tx =>
+      let state ← runAsTransaction body.block fun tx =>
         payRewards fork tx block.header.coinbase block.header.number ommers
       let accessListHash ← accessListHashOf fork body block.header.gasLimit
       return ({ output with body := { body with block := state }, requests, accessListHash } :
@@ -391,7 +391,7 @@ theorem errorsMeet_applyBody (leaves : BodyLeaves config env block P Inv Inv' Ou
     refine ErrorsMeet.bind requests.1 fun r hr => ?_
     have kept := requests.2 r hr
     obtain ⟨requested, requests⟩ := r
-    refine ErrorsMeet.bind (ErrorsMeet.onBlock (leaves.rewards _ kept)) fun _ _ => ?_
+    refine ErrorsMeet.bind (ErrorsMeet.runAsTransaction (leaves.rewards _ kept)) fun _ _ => ?_
     exact ErrorsMeet.bind (leaves.errorsMeet_accessListHashOf _ _) fun _ _ => ErrorsMeet.pure _
   split
   · rename_i hS

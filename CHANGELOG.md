@@ -2727,6 +2727,30 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, declarations of the execution layer whose names did not say what they hold are renamed.
+  No definition body and no theorem statement changes, other than the names.
+  The lemmas whose names hold an old name are renamed the same way.
+  - `BlockRecord.nextFork` (`Execution/Rpc/Fees.lean`) becomes `BlockRecord.submissionFork`, the fork at which the node checks a submitted transaction.
+  - `BlockRecord.historyFork` (same file) becomes `BlockRecord.feeHistoryFork`, the fork that the fee history gives the next block.
+  - `Blocks.onBlock` (`Execution/Blocks/Transition.lean`) becomes `Blocks.runAsTransaction`.
+  - `Blocks.checkHeader` (`Execution/Blocks/Validate.lean`) becomes `Blocks.checkHeaderWithoutSeal`, every header check but the proof of work.
+  - `Transaction.fork` (`Execution/Transactions/Types.lean`) becomes `Transaction.typeAddedAt`, the fork that adds the type of the transaction.
+  - `ChainView.schedule?` (`Execution/Rpc/Config.lean`) becomes `ChainView.forkIdSchedule?`.
+  - `Fees.Exports.scheduleOfName` (`Execution/Exports/Fees.lean`) becomes `Fees.Exports.blobScheduleOfName`.
+  - The field `Tracer.authorized` (`Execution/Rpc/Trace.lean`) becomes `Tracer.authorizationRefund`.
+    The callback parameter `authorized` of `processMessageCallWith`, `runTransactionWith`, `processTransactionWith` and `CallSetup.runWith` becomes `onAuthorizationRefund`.
+  - `Message.kept` and `SnapMessage.kept` (`Execution/Network/Message.lean`, `Execution/Network/Snap.lean`) become `encodedItems`.
+    Their predicates `Message.Kept` and `SnapMessage.Kept` (`Execution/Proofs/Network/`) become `EncodedItemsAgree`.
+  - The field `BodyOverrides.itemCap` (`Execution/Blocks/Transition.lean`) and the parameter `itemCap` of `accessListHashOf` become `enforceItemCap`.
+  - The field `ChainView.setup` (`Execution/Rpc/View.lean`) becomes `ChainView.kzgSetup`.
+  - `SimulateCode.intrinsicGas` and `SimulateCode.blockGasLimit` (`Execution/Rpc/Simulate/Blocks.lean`) become `SimulateCode.intrinsicGasTooLow` and `SimulateCode.blockGasLimitExceeded`.
+  - The field `OpenFrame.base` (`Execution/Rpc/CallTracer.lean`) and the parameters that carry it become `firstLogIndex`.
+  - `Transactions.tokens` (`Execution/Transactions/Validity.lean`) becomes `Transactions.calldataTokens`.
+  - `ChainView.unknown` (`Execution/Rpc/Raw.lean`) becomes `ChainView.unknownResourceError`.
+  - `HeaderRequest.next` (`Execution/Network/Blocks.lean`) becomes `HeaderRequest.nextNumber`.
+  - `PointEvaluation.output` (`Execution/Evm/Precompiles/PointEvaluation.lean`) becomes `PointEvaluation.successOutput`.
+  - `ChainView.call` (`Execution/Rpc/Methods.lean`) becomes `ChainView.dispatchMethod`.
+
 - In Lean, `ExecutionConfig.readSchedule` and `ExecutionConfig.scheduleJson` (`Base/ExecutionConfig.lean`) are renamed `readBlobSchedule` and `blobScheduleJson`, since each reads or writes one blob schedule.
   No body and no statement changes.
 

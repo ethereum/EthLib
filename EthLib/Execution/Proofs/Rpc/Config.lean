@@ -189,14 +189,14 @@ theorem mem_configSystemContracts_iff (config : ChainConfig) (fork : Fork) (addr
 theorem ChainView.configReport_no_genesis (v : ChainView) (absent : v.genesis = none) :
     v.configReport = .error
       (internalError.toRpcError (some "eth_config: genesis context unavailable")) := by
-  simp [ChainView.configReport, ChainView.schedule?, absent, throw, throwThe,
+  simp [ChainView.configReport, ChainView.forkIdSchedule?, absent, throw, throwThe,
     MonadExceptOf.throw]
 
 /-- A successful report comes from the view's schedule, with the configurations it selects. -/
 theorem ChainView.configReport_eq_ok {v : ChainView} {r : ConfigReport}
     (made : v.configReport = .ok r) :
     -- The schedule has blob schedules at forks.
-    ∃ s, v.schedule? = some s ∧ configBlobsAtForks s = true ∧
+    ∃ s, v.forkIdSchedule? = some s ∧ configBlobsAtForks s = true ∧
       -- The head has passed its fork blocks.
       s.blocks.all (· ≤ v.head.block.header.number) = true ∧
       -- The current configuration is at the last fork time the head has reached.
@@ -216,7 +216,7 @@ theorem ChainView.configReport_eq_ok {v : ChainView} {r : ConfigReport}
             .ok c' ∧
           r.next = some c ∧ r.last = some c') := by
   unfold ChainView.configReport at made
-  rcases hs : v.schedule? with _ | s
+  rcases hs : v.forkIdSchedule? with _ | s
   · simp [hs, throw, throwThe, MonadExceptOf.throw] at made
   · rw [hs] at made
     by_cases hb : configBlobsAtForks s = true

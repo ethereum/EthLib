@@ -119,7 +119,7 @@ structure ChainView where
   /-- The KZG trusted setup against which the proofs of a submitted blob transaction are checked.
 
   The exports pass the embedded setup. -/
-  setup : Cryptography.Kzg.TrustedSetup
+  kzgSetup : Cryptography.Kzg.TrustedSetup
 
 namespace ChainView
 

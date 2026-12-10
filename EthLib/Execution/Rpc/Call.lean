@@ -319,7 +319,7 @@ def prepareCallIn (tx : GenericTransaction) (ce : CallEnvironment) (state : Stat
     -- They also include blob hashes before Cancun, and authorizations before Prague.
     --
     -- The kind has the fork of the latest of these fields, so its fork check covers them.
-    ensure (t.fork ≤ fork) (callRuleError "a field is not active at the fork of the block")
+    ensure (t.typeAddedAt ≤ fork) (callRuleError "a field is not active at the fork of the block")
     -- A fee cap or a gas price below the base fee: code 806.
     ensure (¬(tx.namesFee && t.maxFeePerGas < baseFee)) feeCapBelowBaseFee.toRpcError
     -- The price per gas that the code sees: the effective gas price, or the node's choice.
@@ -371,20 +371,21 @@ def ChainView.prepareCall (v : ChainView) (tx : GenericTransaction) (p : BlockPa
 
 It runs in the monad `M`, and the observer sees each event of the run of its frames.
 
-`authorized` sees the refund of the authorizations before the first frame runs.
+`onAuthorizationRefund` sees the refund of the authorizations before the first frame runs.
 
 From Glamsterdam, the gas meter also meters state gas. -/
 def CallSetup.runWith {M : Type → Type} [Monad M] [MonadExceptOf EvmError M] (s : CallSetup)
-    (observe : TransactionObserver M s.fork) (authorized : Nat → M Unit := fun _ => pure ()) :
+    (observe : TransactionObserver M s.fork)
+    (onAuthorizationRefund : Nat → M Unit := fun _ => pure ()) :
     M CallOutput :=
   let paid := paidWrites s.sender s.message.currentTarget s.transaction
   -- From Glamsterdam, the meter of EIP-8037; before, one counter of gas.
   if s.fork ≥ .glamsterdam then
     processMessageCallWith (Meter := StateGasMeter) observe s.env.chainId.toNat
-      s.message s.state s.substate s.transaction.authorizations paid authorized
+      s.message s.state s.substate s.transaction.authorizations paid onAuthorizationRefund
   else
     processMessageCallWith (Meter := Nat) observe s.env.chainId.toNat s.message s.state
-      s.substate s.transaction.authorizations paid authorized
+      s.substate s.transaction.authorizations paid onAuthorizationRefund
 
 /-- Run the message of a call as the state transition runs the message of a transaction.
 

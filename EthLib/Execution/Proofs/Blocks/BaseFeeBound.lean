@@ -49,8 +49,8 @@ private theorem paid_of_stateTransition {chain : BlockChain} {fork : Fork}
     exact Nat.le_add_right _ _
   -- A block that passes its checks uses at most its gas limit.
   obtain ⟨run, -⟩ := stateTransition_steps h
-  obtain ⟨parent, -, hParent, hhead⟩ := checkBlock_checkHeader run.checksOk
-  obtain ⟨-, -, -, used, -⟩ := checkHeader_eq_ok_iff.mp hhead
+  obtain ⟨parent, -, hParent, hhead⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
+  obtain ⟨-, -, -, used, -⟩ := checkHeaderWithoutSeal_eq_ok_iff.mp hhead
   refine ⟨used, ?_⟩
   rw [Nat.mul_comm]
   omega
