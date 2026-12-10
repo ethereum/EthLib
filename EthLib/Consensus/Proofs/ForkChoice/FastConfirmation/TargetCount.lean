@@ -248,10 +248,6 @@ theorem TargetCountBounds.of_remaining [DecidablePred (· ∈ J)] {margin : ℕ}
         .ok soFar →
       ((e.world n).state u).getCommitteesBetweenSlots head epochStart lastSlot =
         .ok participants →
-      -- From Gloas, each position of the registry fits a 64-bit index.
-      --
-      -- Before Gloas the type of the registry bounds it.
-      (.glamsterdam ≤ fork → state.RegistryIndexable) ∧
       -- The Byzantine validators hold at most the threshold share of the active members so far.
       ByzantineStakeAtMost (fun v => balanceAt state v.toNat)
         (Store.activeMembers state participants) J
@@ -275,11 +271,13 @@ theorem TargetCountBounds.of_remaining [DecidablePred (· ∈ J)] {margin : ℕ}
     TargetCountBounds (e := e) margin u n head := by
   intro state total soFar slot epochStart lastSlot participants stateOk totalOk slotOk startOk
     lastOk weightOk participantsOk
-  obtain ⟨indexable, byzantine, honest⟩ := bounds state total soFar slot epochStart lastSlot
+  obtain ⟨byzantine, honest⟩ := bounds state total soFar slot epochStart lastSlot
     participants stateOk totalOk slotOk startOk lastOk weightOk participantsOk
   refine ⟨byzantine, ?_⟩
+  -- The total reads the active validators with the checked read first.
+  obtain ⟨indices, checked, -⟩ := bind_ok_iff.mp totalOk
   -- What the rule counts as still to vote is at most the stake outside, plus the excess.
-  have outside := Store.sub_computeCommitteeWeightBetweenSlots_le total.toNat indexable
+  have outside := Store.sub_computeCommitteeWeightBetweenSlots_le total.toNat checked
     participantsOk weightOk
   -- The rule rounds that weight down to a whole percent before it takes the honest share.
   set share := 100 - config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat

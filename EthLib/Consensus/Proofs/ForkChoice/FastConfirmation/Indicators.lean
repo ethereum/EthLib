@@ -459,15 +459,17 @@ theorem stake_le_computeCommitteeWeightBetweenSlots {head : Root}
 
 The state that gives the balances also gives the active validators, at its current epoch.
 
+The checked read of those validators must succeed.
+
 That stake is of those validators outside the committees, plus the total's excess over it.
 -/
 theorem sub_computeCommitteeWeightBetweenSlots_le {head : Root}
     {balanceSource : BeaconState preset fork} {startSlot endSlot : Slot}
-    {participants : Std.TreeSet ValidatorIndex} {weight : Gwei} (total : ℕ)
-    -- From Gloas, each position of the registry fits a 64-bit index.
-    --
-    -- Before Gloas the type of the registry bounds it.
-    (indexable : .glamsterdam ≤ fork → balanceSource.RegistryIndexable)
+    {participants : Std.TreeSet ValidatorIndex} {weight : Gwei} {indices : List ValidatorIndex}
+    (total : ℕ)
+    -- The checked read lists the active validators, so each of them has a 64-bit index.
+    (checked : getActiveValidatorIndicesChecked balanceSource (getCurrentEpoch balanceSource) =
+      .ok indices)
     (participantsOk : store.getCommitteesBetweenSlots head startSlot endSlot = .ok participants)
     (weightOk : store.computeCommitteeWeightBetweenSlots head balanceSource startSlot endSlot =
       .ok weight) :
@@ -477,19 +479,14 @@ theorem sub_computeCommitteeWeightBetweenSlots_le {head : Root}
             v ∉ participants} +
         (total - stake (fun v => balanceAt balanceSource v.toNat)
           (getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource)).toFinset) := by
-  -- Before Gloas the registry is within the preset's limit, so each position fits 64 bits.
-  replace indexable : balanceSource.RegistryIndexable := by
-    by_cases after : .glamsterdam ≤ fork
-    · exact indexable after
-    · exact BeaconState.RegistryWithinLimit.indexable
-        (balanceSource.validators.size_le (Nat.lt_of_not_le after))
   -- The weight covers the active validators inside the committees, whatever the shuffling.
   have inside := stake_le_computeCommitteeWeightBetweenSlots
     (W := {v ∈ (getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource)).toFinset |
       v ∈ participants}) participantsOk weightOk fun v member => by
     obtain ⟨active, inParticipants⟩ := Finset.mem_filter.mp member
     exact ⟨inParticipants,
-      (mem_getActiveValidatorIndices_of_indexable indexable).mp (List.mem_toFinset.mp active)⟩
+      (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp
+        (by rw [getActiveValidatorIndicesChecked_ok checked]; exact List.mem_toFinset.mp active)⟩
   -- The active validators are those inside the committees and those outside.
   have split := Finset.sum_filter_add_sum_filter_not
     (getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource)).toFinset

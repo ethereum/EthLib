@@ -4596,7 +4596,6 @@ The first is the effective balance of the validators outside those committees th
 The second is what the total exceeds that active stake by.
 The excess is zero once the active stake reaches one increment, below which the total is floored at one increment.
 The bound holds for whatever shuffling the store reads the committees from, so it needs no agreement between the shuffling of the head and its pulled-up state.
-From Gloas it asks that each position of the registry fit a 64-bit index; before Gloas the type of the registry gives that.
 No theorem yet shows that the active validators outside the committees so far are in the committees of the slots still to come.
 That fact rests on the agreement of the two shufflings, and the count above does not use it.
 Each member of the committees must also be in the source of balances, or the rule fails; no theorem bounds the epochs between that source and the range.
@@ -4876,7 +4875,6 @@ They hold a third of the margin on top of it.
 `TargetCountBounds.of_remaining` derives that second assumption from one on stakes, all read from the pulled-up state of the head.
 It asks that the honest unslashed validators outside the committees so far hold the honest share of the active stake outside them, with a third of the margin on top.
 Three parts of that stake count as not honest: the Byzantine validators, the slashed honest validators, and the excess of the total over the active stake.
-From Gloas it also asks that each position of the registry fit a 64-bit index.
 The rule rounds the weight still to vote down to a whole percent, which only lowers its count, so the rounding adds no term.
 The rule checks none of these; they are assumptions on the run.
 The theorem takes an anchored store from an anchor state with `Invariant` and a positive slot duration, at every fork.
