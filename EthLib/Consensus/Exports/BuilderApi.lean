@@ -180,7 +180,7 @@ def RegistrationError.reason : BuilderApi.RegistrationError → String
   | .tooFarInFuture .. => "too_far_in_future"
   | .olderThanPrevious .. => "older_than_previous"
   | .badSignature _ => "bad_signature"
-  | .root _ => "root"
+  | .rootFailed _ => "root"
 
 /-- None when a builder keeps a signed registration, or the rule that refuses it. -/
 def processRegistrationOf
@@ -198,7 +198,7 @@ def processRegistrationOf
   let signed ← toResult "input rejected" (SszType.deserialize SignedValidatorRegistrationV1 data)
   match BuilderApi.processRegistration config .bls state ⟨entries⟩ signed now with
   | .ok () => return none
-  | .error (.root fault) => toResult "root rejected" (.error fault)
+  | .error (.rootFailed fault) => toResult "root rejected" (.error fault)
   | .error e => return some (RegistrationError.reason e)
 
 /-- None when a builder keeps a signed registration, or the name of the rule that refuses it.
@@ -249,7 +249,7 @@ def BidError.reason : BuilderApi.BidError → String
   | .wrongParentHash .. => "wrong_parent_hash"
   | .wrongFeeRecipient .. => "wrong_fee_recipient"
   | .badSignature _ => "bad_signature"
-  | .root _ => "root"
+  | .rootFailed _ => "root"
 
 /-- None when a proposer accepts a signed bid, or the rule that refuses it. -/
 def processBidOf
@@ -265,7 +265,7 @@ def processBidOf
       (SszType.deserialize (SignedBuilderBid preset fork) data)
     match BuilderApi.processBid config .bls state range signed feeRecipient with
     | .ok () => return none
-    | .error (.root fault) => toResult "root rejected" (.error fault)
+    | .error (.rootFailed fault) => toResult "root rejected" (.error fault)
     | .error e => return some (BidError.reason e)
   else rejectArgument none s!"no Builder API messages at {fork.name}"
 

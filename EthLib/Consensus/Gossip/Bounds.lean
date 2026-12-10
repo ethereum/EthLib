@@ -67,7 +67,7 @@ def GossipTopic.messageDesc (preset : Preset) (fork : Fork) : GossipTopic → De
   | .inclusionList => SszType.desc (SignedInclusionList preset)
 
 /-- The SSZ type of the message of a topic at a fork, if the fork lists the topic. -/
-def topicDesc (preset : Preset) (config : Config) (fork : Fork) (topic : GossipTopic) :
+def topicMessageDesc (preset : Preset) (config : Config) (fork : Fork) (topic : GossipTopic) :
     Option Desc :=
   if topic ∈ config.gossipTopics fork then some (topic.messageDesc preset fork) else none
 
@@ -88,9 +88,9 @@ def GossipTopic.sizeLimit (preset : Preset) (config : Config) (fork : Fork) :
 /-- The bound on the payload length of a topic at a fork, if the fork lists the topic.
 
 It is the largest payload length of the type, held to the size limit of the topic if it has one. -/
-def topicBound (preset : Preset) (config : Config) (fork : Fork) (topic : GossipTopic) :
+def topicPayloadBound (preset : Preset) (config : Config) (fork : Fork) (topic : GossipTopic) :
     Option UInt64 :=
-  (topicDesc preset config fork topic).map fun shape =>
+  (topicMessageDesc preset config fork topic).map fun shape =>
     match topic.sizeLimit preset config fork with
     | some limit => min (Networking.ReqResp.payloadBounds config.MAX_PAYLOAD_SIZE shape).2 limit
     | none => (Networking.ReqResp.payloadBounds config.MAX_PAYLOAD_SIZE shape).2

@@ -4167,7 +4167,7 @@ On mainnet the check reads the root from the pinned genesis state, so it runs on
 `decodeResponseChunk_firstEpochOfDigest` (`Consensus/Proofs/ReqResp/ResponseBounds.lean`) draws the consequence for req/resp: on a chain that passes the check, the receiver reads a chunk at the type of the sender's fork.
 When a gossip topic carries the same object, that type is the message type of the topic, except at version 1 of blocks by range and by root.
 `responseDesc_eq_messageDesc` states it for blocks, finality and optimistic light client updates, sidecars, payload envelopes and inclusion lists, with the size limit of the topic.
-`responseBounds_snd_eq_topicBound` draws the consequence: at a fork that lists the topic, the largest length of such a chunk is the bound of the topic.
+`responseBounds_snd_eq_topicPayloadBound` draws the consequence: at a fork that lists the topic, the largest length of such a chunk is the bound of the topic.
 `responseDesc_eq_messageDesc_phase0` states that version 1 of blocks by range and by root sends a Phase 0 block at every fork, since that version has no context bytes.
 
 ### Serving blocks by range, and backfill
@@ -8905,7 +8905,7 @@ Else it refuses with code 503 exactly when the root is optimistic.
 Else it refuses with code 404 exactly when no message of the slot on the root comes from a member of the subcommittee.
 A member is a known validator with a key of the subcommittee.
 That refusal also needs the sync committee that signs in the slot, which `syncCommitteeAtSlot_of_period` gives at every slot but the last.
-The three theorems share `checkVerified_bind_error_iff`.
+The three theorems share `checkBlockVerified_bind_error_iff`.
 After the check of a block, an answer refuses with code 503 for an optimistic block, and else as the rest does.
 `aggregateAttestationResponse_error_iff` and `syncCommitteeContributionResponse_error_iff` lift these codes to the responses of the two endpoints.
 `apiJsonOr500_error_code` shows that writing the value of an answer as JSON fails only with code 500.
@@ -9454,7 +9454,7 @@ It checks that the optimistic flag follows the head block before Gloas, and the 
 The pool endpoints validate each submitted object by the gossip rules of its topic (`Consensus/BeaconApi/Submit.lean`).
 They call the same dispatch as gossip, `validateGossipMessage` (`Consensus/Gossip/Message.lean`).
 `validateGossipMessage_outcome` and `validateGossipMessage_eq_error` (`Consensus/Proofs/Gossip/Message.lean`) show that the dispatch returns the outcome of the validator of the topic, and fails only when that validator fails.
-`validateGossipMessage_of_not_accept` shows that an ignored or rejected message leaves the keys seen as they were, and `GossipMessage.record_of_accept` that the keys of an accepted message can always be recorded.
+`validateGossipMessage_of_not_accept` shows that an ignored or rejected message leaves the keys seen as they were, and `GossipMessage.recordSeen_of_accept` that the keys of an accepted message can always be recorded.
 `messageFailure_of_ok` (`Consensus/Proofs/BeaconApi/Submit.lean`) shows that a message fails exactly when gossip does not accept it, with the reason of gossip and the same keys after it.
 `messageFailure_of_error` shows that an error of the fork choice fails the message, with the keys from before it.
 `validateItem_single` shows that an item of one message answers as that message, and `validateItem_cons` that an item fails with the reason of its first message that fails.
@@ -10163,7 +10163,7 @@ The source leaves six points about the import open, and EthLib takes these readi
   A root written in upper-case hex reads as the same root.
   Step 4 checks the key first, so a keystore that does not decrypt keeps its error, and a key already active stays a `duplicate`.
   `importKeystore_eq_imported_iff` states the condition, `importKeystore_of_sameChain_eq_false` the status, and `eq_of_importKeystores_of_genesisValidatorsRoot_ne` that such a call leaves the state as it was.
-  `genesisValidatorsRoot_importAll` shows that the record keeps its root through a call, so every keystore of a call is checked against the same root.
+  `genesisValidatorsRoot_importKeystorePairs` shows that the record keeps its root through a call, so every keystore of a call is checked against the same root.
   The check does not make a key carry history.
   A call with no data, or with data of the right chain that does not name the key, still imports the key with no entries for it.
   It also takes the root of the record as the chain of the client.
@@ -10172,7 +10172,7 @@ The source leaves six points about the import open, and EthLib takes these readi
 
 The calls `GET` and `DELETE /eth/v1/keystores` list the keys of a client and delete some of them (`Consensus/KeymanagerApi/DeleteKeys.lean`).
 The list gives the public key of each key that the client holds, in order (`map_validatingPubkey_listKeys`, `Consensus/Proofs/KeymanagerApi/DeleteKeys.lean`).
-A delete gives one status for each key of the request, in order (`length_data_deleteKeys`, `getElem?_data_deleteKeys`), and keeps the record (`protection_of_deleteKeys`), as the source requires.
+A delete gives one status for each key of the request, in order (`length_data_deleteKeys`, `getElem?_data_deleteKeys`), and keeps the record (`slashingProtection_of_deleteKeys`), as the source requires.
 Afterwards the client holds no key of the request, unless it holds that key read-only (`isReadonly_of_isActive_deleteKeys`).
 A key named twice in a request is not deleted the second time (`ne_deleted_of_deleteKeys`).
 The data returned names only keys of the request whose status is `deleted` or `not_active` (`exists_of_mem_slashingProtection_deleteKeys`).
@@ -10252,7 +10252,7 @@ For a client whose keys have the public keys of their secret keys, a signed exit
 It verifies against the signing root of the exit, under the domain of a voluntary exit in that state, which is the check that the processing of an exit makes.
 From Deneb, by [EIP-7044](https://eips.ethereum.org/EIPS/eip-7044#specification), the domain is fixed on the Capella fork version, so the exit verifies in every state of the same chain and configuration at a fork from Deneb on (`verify_of_signVoluntaryExit_of_dencun_le`).
 That theorem assumes that the validator at the index of the exit keeps its key in that state, which a chain does but the statement does not derive.
-That each key has the public key of its secret key holds after any run of calls from a client whose keys have it, in particular one that holds no key (`keyed_handle`, `keyed_of_run`, `Consensus/Proofs/KeymanagerApi/Keyed.lean`).
+That each key has the public key of its secret key holds after any run of calls from a client whose keys have it, in particular one that holds no key (`keyed_handleRequest`, `keyed_of_run`, `Consensus/Proofs/KeymanagerApi/Keyed.lean`).
 The import derives the public key from the decrypted secret, a delete only removes keys, and no other call changes them.
 So an exit that such a client signs after any run of calls verifies (`verify_of_signVoluntaryExit_of_run`).
 The two calls of a move, a delete and an import, keep it as well (`keyed_deleteKeys`, `keyed_importKeystores`).
@@ -10285,7 +10285,7 @@ After a delete, no key with the status `deleted` is a remote key (`not_mem_remot
 Importing one key that the client does not know imports it, deleting it then deletes it (`fst_deleteRemoteKeys_importRemoteKeys`), and the remote keys are those before (`remoteKeys_deleteRemoteKeys_importRemoteKeys`).
 An import adds only a key that the client does not know, and a delete only removes keys.
 The other calls leave the remote keys as they were.
-So every call keeps the public keys of the remote keys distinct (`remoteDistinct_handle`).
+So every call keeps the public keys of the remote keys distinct (`remoteDistinct_handleRequest`).
 After any run of calls from a client whose remote keys have distinct public keys, they still do (`remoteDistinct_of_run`).
 The Python suite runs the example of issue #2139: an import of `a, b, b` onto `a`, then a delete of `b, c`.
 

@@ -261,9 +261,9 @@ theorem remoteDistinct_deleteRemoteKeys {state : KeyState} (distinct : state.Rem
   ((remoteKeys_sublist_deleteRemoteKeys state pubkeys).map _).nodup distinct
 
 /-- Every call of the Keymanager API keeps the public keys of the remote keys distinct. -/
-theorem remoteDistinct_handle {state : KeyState} (distinct : state.RemoteDistinct)
+theorem remoteDistinct_handleRequest {state : KeyState} (distinct : state.RemoteDistinct)
     (text : JsonText) (config : ClientConfig) (chain : Option ChainView) (method path : String)
-    (body : Json) : (handle text config chain state method path body).2.RemoteDistinct := by
+    (body : Json) : (handleRequest text config chain state method path body).2.RemoteDistinct := by
   -- A call that keeps the remote keys keeps them distinct.
   have kept : ∀ after : KeyState, after.remoteKeys = state.remoteKeys → after.RemoteDistinct :=
     fun after same => by rw [KeyState.RemoteDistinct, same]; exact distinct
@@ -272,7 +272,7 @@ theorem remoteDistinct_handle {state : KeyState} (distinct : state.RemoteDistinc
       ∀ method pubkey body, (calls.handle config state method pubkey body).2.RemoteDistinct :=
     fun _ lawful method pubkey body =>
       kept _ (SettingCalls.remoteKeys_handle lawful config state method pubkey body)
-  unfold handle
+  unfold handleRequest
   dsimp only
   split
   · exact distinct
@@ -300,8 +300,8 @@ Each state of the run is the one that a call leaves from the state before it. -/
 theorem remoteDistinct_of_run {states : Nat → KeyState} {k : Nat}
     (start : (states 0).RemoteDistinct)
     (run : ∀ i < k, ∃ text client chain method path body,
-      states (i + 1) = (handle text client chain (states i) method path body).2) :
+      states (i + 1) = (handleRequest text client chain (states i) method path body).2) :
     (states k).RemoteDistinct :=
-  KeyState.of_run (fun _ distinct => remoteDistinct_handle distinct) start run
+  KeyState.of_run (fun _ distinct => remoteDistinct_handleRequest distinct) start run
 
 end EthLib.Consensus.KeymanagerApi

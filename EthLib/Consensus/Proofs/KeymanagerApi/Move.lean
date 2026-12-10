@@ -49,8 +49,8 @@ theorem checkBlock_of_move {slot : Slot} {root : Root}
       ⟨[keystore], [password], some (.ok response.slashingProtection)⟩ = .ok (statuses, new'))
     (status : statuses = [.imported])
     (decoded : decodeKeystore text limits keystore password = .ok key) (same : key.pubkey = pubkey)
-    (passed : new'.protection.checkBlock pubkey slot root = .ok ()) :
-    old.protection.checkBlock pubkey slot root = .ok () := by
+    (passed : new'.slashingProtection.checkBlock pubkey slot root = .ok ()) :
+    old.slashingProtection.checkBlock pubkey slot root = .ok () := by
   subst same
   have signed := checkBlockSigning_of_importKeystores (i := 0) imported rfl rfl
     (by rw [status]; rfl) rfl decoded passed
@@ -65,8 +65,8 @@ theorem checkAttestation_of_move {source target : Epoch} {root : Root}
       ⟨[keystore], [password], some (.ok response.slashingProtection)⟩ = .ok (statuses, new'))
     (status : statuses = [.imported])
     (decoded : decodeKeystore text limits keystore password = .ok key) (same : key.pubkey = pubkey)
-    (passed : new'.protection.checkAttestation pubkey source target root = .ok ()) :
-    old.protection.checkAttestation pubkey source target root = .ok () := by
+    (passed : new'.slashingProtection.checkAttestation pubkey source target root = .ok ()) :
+    old.slashingProtection.checkAttestation pubkey source target root = .ok () := by
   subst same
   have signed := checkAttestationSigning_of_importKeystores (i := 0) imported rfl rfl
     (by rw [status]; rfl) rfl decoded passed

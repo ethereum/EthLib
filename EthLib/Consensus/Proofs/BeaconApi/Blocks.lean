@@ -332,7 +332,7 @@ theorem selectColumns_some_nil (sidecars : List (DataColumnSidecar preset fork))
 /-- Before Fulu, the columns endpoint gives the error with code 400. -/
 theorem columnsResponse_before_fulu {sidecars : List (DataColumnSidecar preset fork)}
     {indices : Option (List DataAvailability.ColumnIndex)} (early : fork < .fusaka) :
-    columnsResponse sidecars indices = .error columnsBeforeFulu := by
+    columnsResponse sidecars indices = .error columnsBeforeFuluError := by
   have notFulu : ¬ .fusaka ≤ fork := Nat.not_le.2 early
   unfold columnsResponse
   simp only [notFulu, ↓reduceIte]

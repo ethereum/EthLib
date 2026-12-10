@@ -45,15 +45,15 @@ def withPubkey (segment : String) (state : KeyState)
   | .error _ => (badRequest "the public key of the path does not read", state)
 
 /-- The response of the call that a method and a path name, and the state after it. -/
-def handle (text : JsonText) (config : ClientConfig) (chain : Option ChainView) (state : KeyState)
-    (method path : String) (body : Json) : Response × KeyState :=
+def handleRequest (text : JsonText) (config : ClientConfig) (chain : Option ChainView)
+    (state : KeyState) (method path : String) (body : Json) : Response × KeyState :=
   -- The path before the first question mark, and the query after it.
   let route := (path.splitOn "?").headD ""
   let query := ((path.splitOn "?").drop 1).headD ""
   match method, pathSegments route with
   -- The paths of the OpenAPI document, each with its methods.
   | "GET", ["eth", "v1", "keystores"] => getKeystores state
-  | "POST", ["eth", "v1", "keystores"] => postKeystores text config.limits state body
+  | "POST", ["eth", "v1", "keystores"] => postKeystores text config.kdfLimits state body
   | "DELETE", ["eth", "v1", "keystores"] => deleteKeystores text state body
   | "GET", ["eth", "v1", "remotekeys"] => getRemoteKeys state
   | "POST", ["eth", "v1", "remotekeys"] => postRemoteKeys state body

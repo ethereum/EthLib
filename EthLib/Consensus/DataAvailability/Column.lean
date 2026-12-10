@@ -269,7 +269,7 @@ def computeMaxRequestDataColumnSidecars (preset : Preset) (config : Config) : UI
 /-- The entries of one row: each cell with its proof, in the order of the columns.
 
 The row stops at the shorter of the two arrays; an extended blob gives 128 of each. -/
-def matrixRow (row : RowIndex) (cells : Array Cell) (proofs : Array KZGProof) :
+def matrixRowOfCells (row : RowIndex) (cells : Array Cell) (proofs : Array KZGProof) :
     List MatrixEntry :=
   -- Cell `i` and proof `i` form the entry of column `i` in the row.
   (cells.toList.zip proofs.toList).zipIdx.map fun ((cell, proof), column) =>
@@ -281,7 +281,7 @@ def computeMatrixRow (setup : TrustedSetup) (blob : Blob) (row : Nat) :
   -- The cells and the proofs of the extended blob.
   let (cells, proofs) ← computeCellsAndKzgProofs setup blob
   -- Cell `i` and proof `i` form the entry of column `i` in the row.
-  return matrixRow row.toUInt64 cells proofs
+  return matrixRowOfCells row.toUInt64 cells proofs
 
 /-- The matrix of a list of blobs: the cells and proofs of each extended blob, row after row. -/
 def computeMatrix (setup : TrustedSetup) (blobs : List Blob) :
@@ -302,7 +302,7 @@ def recoverMatrixRow (setup : TrustedSetup) (partialMatrix : List MatrixEntry) (
   let (cells, proofs) ← recoverCellsAndKzgProofs setup
     (entries.map (·.columnIndex.toNat)).toArray (entries.map (·.cell)).toArray
   -- Cell `i` and proof `i` form the entry of column `i` in the row.
-  return matrixRow row.toUInt64 cells proofs
+  return matrixRowOfCells row.toUInt64 cells proofs
 
 /-- The full matrix of `count` rows, recovered from some of its entries.
 

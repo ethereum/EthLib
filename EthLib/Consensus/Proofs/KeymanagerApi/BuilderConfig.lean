@@ -120,10 +120,11 @@ private theorem readBuilderEntrySetting_resolvedBuilderEntryJson (path : String)
       (Interchange.bytesJson ·.bytes)
       (fun path key => by
         simp [Interchange.readBytes_bytesJson, Functor.map, Except.map]) keys
-    simp [readBuilderPubkeys, readPubkeys, arr, ofProtection, fewKeys, bind, Except.bind]
+    simp [readBuilderPubkeys, readPubkeys, arr, liftProtectionError, fewKeys, bind, Except.bind]
   simp (disch := simp) [readBuilderEntrySetting, resolvedBuilderEntryJson, requiredField,
     optionalField, Interchange.field, getObjVal?_mkObj_eq, List.lookup, readUrl,
-    readAuthData_authDataJson _ authLow authHigh, readKeys, readUint64_uint64Json, ofProtection,
+    readAuthData_authDataJson _ authLow authHigh, readKeys, readUint64_uint64Json,
+        liftProtectionError,
     bind, Except.bind, pure, Except.pure, ResolvedBuilderEntry.toSetting]
 
 /-- At most 64 resolved entries within the bounds of the schema read back in their stored form. -/
@@ -196,7 +197,7 @@ theorem builderConfigCalls_get_of_set {config : ClientConfig} {state : KeyState}
     {pubkey : BLSPubkey} {body other : Json} {value : BuilderConfigSetting}
     {resolved : ResolvedBuilderConfig} (managed : state.isManaged pubkey = true)
     (read : readBuilderConfigSetting body = .ok value) (allowed : value.refusal = none)
-    (resolves : value.resolve config.builder = .ok resolved) :
+    (resolves : value.resolve config.defaultBuilderConfig = .ok resolved) :
     (builderConfigCalls.handle config state "POST" pubkey body).1 = ⟨202, .null⟩ ∧
       (builderConfigCalls.handle config (builderConfigCalls.handle config state "POST" pubkey
         body).2 "GET" pubkey other).1 = dataResponse (resolvedBuilderConfigJson resolved) := by
@@ -246,6 +247,6 @@ theorem builderConfigCalls_get_of_set_resolved {config : ClientConfig} {state : 
   exact (builderConfigCalls_get_of_set (other := other) managed
     (readBuilderConfigSetting_resolvedBuilderConfigJson resolved few bounded)
     (refusal_toSetting resolved distinct)
-    (ResolvedBuilderConfig.resolve_toSetting config.builder resolved)).2
+    (ResolvedBuilderConfig.resolve_toSetting config.defaultBuilderConfig resolved)).2
 
 end EthLib.Consensus.KeymanagerApi

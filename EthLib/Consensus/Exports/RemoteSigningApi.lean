@@ -97,7 +97,7 @@ def remoteSignerSignOf (args : String × String × List ByteArray × ByteArray �
   let signature := match result with
     | .signed signature => some ⟨signature.toArray⟩
     | _ => none
-  return (result.status, signature, interchangeText next.protection)
+  return (result.status, signature, interchangeText next.slashingProtection)
 
 /-- The answer of the sign endpoint of a remote signer, with the rule of EIP-3076.
 

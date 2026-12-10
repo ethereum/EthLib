@@ -135,7 +135,7 @@ def validateBlobSidecar (config : Config) (checks : SignatureChecks) (setup : Tr
   (ignoreUnless (!seen.blobSidecarTuples.contains (blobSidecarKey sidecar))
     "already seen blob sidecar from this proposer for this slot and index").andThenM fun _ =>
   -- Reject it unless `i < MAX_BLOBS_PER_BLOCK`, or `i < MAX_BLOBS_PER_BLOCK_ELECTRA` from Electra.
-  (rejectUnless (sidecar.index < blobSidecarLimit config fork)
+  (rejectUnless (sidecar.index < maxBlobSidecarsPerBlock config fork)
     "blob index out of range").andThenM fun _ => do
   -- Reject it unless it is on subnet `i mod n`, for the number `n` of blob sidecar subnets.
   let subnet ← (computeSubnetForBlobSidecar config fork sidecar.index).mapError
