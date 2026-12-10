@@ -136,8 +136,6 @@ def blobSchedulesOf (entries : List (Nat × Nat × Nat × Nat)) :
     match BlobSchedule.ofNat target max fraction with
     | .ok schedule => pure (none, .time time, schedule)
     -- No error code covers a blob schedule of the binding, so its code is 0.
-    --
-    -- The message names the first bound that the schedule breaks.
     | .error reason => rejectArgument none s!"a blob schedule breaks a bound: {reprStr reason}"
 
 /-- The arguments of a header check.

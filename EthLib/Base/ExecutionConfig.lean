@@ -57,9 +57,9 @@ inductive ConfigError where
   | forkTimeInvalid (fork : Fork)
   /-- The entry of a fork is not an object with three natural numbers. -/
   | blobEntryMalformed (fork : Fork)
-  /-- The entry of a fork breaks a bound of a blob schedule, the first one given here.
+  /-- The entry of a fork breaks a bound of a blob schedule, and the reason names the first one.
 
-  So a target or a maximum of `2^64` or more is refused. -/
+  The blob gas of the maximum stays below `2^64`, so a target or a maximum of `2^64` is refused. -/
   | blobEntryOutOfBounds (fork : Fork) (reason : BlobScheduleError)
   /-- A fork has an entry, but the file gives it no time. -/
   | blobEntryWithoutTime (fork : Fork)
