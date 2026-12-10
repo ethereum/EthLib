@@ -61,6 +61,7 @@ public import EthLib.Execution.Proofs.Transactions.Rebuild
 public import EthLib.Execution.Proofs.Transactions.Refund
 public import EthLib.Execution.Proofs.Transactions.RefundStack
 public import EthLib.Execution.Proofs.Transactions.Replay
+public import EthLib.Execution.Proofs.Transactions.Secp256k1Verifier
 public import EthLib.Execution.Proofs.Transactions.Settlement
 public import EthLib.Execution.Proofs.Transactions.SettlementRebuild
 public import EthLib.Execution.Proofs.Transactions.SimulatedLogs
