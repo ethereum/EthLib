@@ -383,6 +383,7 @@ public import EthLib.Consensus.Proofs.Transition.PaymentReleaseWithdrawals
 public import EthLib.Consensus.Proofs.Transition.PendingConsolidations
 public import EthLib.Consensus.Proofs.Transition.PendingIncluders
 public import EthLib.Consensus.Proofs.Transition.PendingTail
+public import EthLib.Consensus.Proofs.Transition.PqPtcSelection
 public import EthLib.Consensus.Proofs.Transition.PqRegistrations
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationRefresh
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationSuppression
@@ -481,7 +482,6 @@ public import EthLib.Consensus.Proofs.Transition.Totality.Upgrades
 public import EthLib.Consensus.Proofs.Transition.Totality.UpgradePq
 public import EthLib.Consensus.Proofs.Transition.Upgrade
 public import EthLib.Consensus.Proofs.Transition.UpgradeHysteresis
-public import EthLib.Consensus.Proofs.Transition.PqPtcSelection
 public import EthLib.Consensus.Proofs.Transition.UpgradePq
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.BuilderPayments
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.Builders
