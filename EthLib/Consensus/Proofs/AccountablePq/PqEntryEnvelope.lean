@@ -513,7 +513,37 @@ private theorem roundingAt_le
 private theorem creditAt_le :
     creditBudgetWith (config := config) true x high ≤
       R.creditBudget (preset := preset) (config := config) (driftHorizon x high) := by
-  sorry
+  have issuance : windowIssuanceWith (config := config) true x high ≤
+      ((List.range (driftHorizon x high + 1)).map fun t =>
+        2 * preset.epochIssuanceBeforeAltair (R.ceiling (preset := preset) (config := config)
+          (driftHorizon x high) t)).sum := by
+    unfold windowIssuanceWith
+    exact sum_filter_le _ _ _ _ fun t _ => Nat.mul_le_mul_left 2
+      (preset.epochIssuanceBeforeAltair_mono (ceilingAt_le R bounds noPre t))
+  have allowance := whistleblower_le (preset := preset) (config := config) (g := true)
+    (H := driftHorizon x high) bounds.count bounds.scheduled bounds.pending bounds.carry
+    bounds.inactive
+  have flows := List.sum_le_sum (l := List.range (driftHorizon x high + 1))
+    fun t _ => flowAt_le R bounds noPre t
+  have base := bounds.base
+  have carry := bounds.carry
+  -- The allowance at the state is a least value with the allowance, or the allowance.
+  have whistleblower : whistleblowerAllowanceAtWith (config := config) true x high ≤
+      R.whistleblower (preset := preset) (config := config) (driftHorizon x high) := by
+    simp only [whistleblowerAllowanceAtWith, PqEntryCeilings.whistleblower, noPre, Nat.lt_irrefl,
+      ↓reduceIte]
+    split_ifs
+    · exact min_le_min allowance (Nat.div_le_div_right (by omega))
+    · exact allowance
+  have transfers : consolidationTransfersWith (config := config) true x high ≤
+      ((List.range (driftHorizon x high + 2 - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)).map
+        (R.consolidationFlow (preset := preset) (config := config) (driftHorizon x high))).sum := by
+    unfold consolidationTransfersWith
+    exact sum_filter_le _ _ _ _ fun t _ => consolidationFlowAt_le R bounds noPre t
+  have excess := bounds.cappedExcess
+  have credits := bounds.credits
+  unfold creditBudgetWith PqEntryCeilings.creditBudget
+  omega
 
 /-- The gain budget at the state is at most the record's. -/
 private theorem gainAt_le (electra : .pectra ≤ x.fork)
