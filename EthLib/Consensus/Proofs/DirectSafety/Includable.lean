@@ -23,8 +23,9 @@ This module builds that slashing for a key that signed each data alone.
 
 When the validator of the key is already slashed, that slashing fails, and so does its block.
 
-For two aggregates that runs accepted, where their signers keep their keys,
-the slashing fails at its last check exactly when none in both is slashable.
+Two aggregates that runs accepted can serve too, where their signers keep their keys.
+
+Their slashing fails at its last check exactly when none in both is slashable.
 -/
 
 @[expose] public section

@@ -8,8 +8,9 @@ import EthLib.Consensus.Proofs.Transition.Block
 /-!
 # Proofs: when a state accepts an attester slashing
 
-An accepted attester slashing names, in both attestations, a validator that was slashable,
-and slashes every such validator.
+An accepted attester slashing names, in both attestations, a validator that was slashable.
+
+It slashes every such validator.
 
 With two conflicting valid attestations, its last check fails exactly when none is slashable.
 
