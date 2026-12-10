@@ -7,9 +7,11 @@ public import EthLib.Cryptography.Proofs.Hash.PrimeRoots
 /-!
 # Proofs: SHA-512
 
-The constants are the ones that FIPS 180-4 derives from the roots of the first primes.
+SHA-512 agrees with a model of FIPS 180-4 over 64-bit bit vectors on every message.
 
-The message schedule of every block agrees with a model of FIPS 180-4 over 64-bit bit vectors.
+The model shares only the 80 round constants with the executable code.
+
+A theorem below derives them from the cube roots of the first 80 primes.
 
 The padded message is whole 128-byte blocks, and every digest is 64 bytes long.
 -/
@@ -182,6 +184,155 @@ theorem message_schedule_eq_spec (block : ByteArray) (start : Nat)
   dsimp only
   simp only [ofBlock_eq_scheduleWindow, next_scheduleWindow, Nat.reduceAdd, and_self]
 
+/-! ## The model of a block and of the hash -/
+
+namespace Spec
+
+/-- The eight working variables a to h, FIPS 180-4 §6.4.2. -/
+structure State where
+  /-- The working variable `a`. -/
+  a : Word
+  /-- The working variable `b`. -/
+  b : Word
+  /-- The working variable `c`. -/
+  c : Word
+  /-- The working variable `d`. -/
+  d : Word
+  /-- The working variable `e`. -/
+  e : Word
+  /-- The working variable `f`. -/
+  f : Word
+  /-- The working variable `g`. -/
+  g : Word
+  /-- The working variable `h`. -/
+  h : Word
+  deriving DecidableEq
+
+/-- Σ0 of FIPS 180-4 §4.1.3 (4.10). -/
+def large0 (x : Word) : Word := x.rotateRight 28 ^^^ x.rotateRight 34 ^^^ x.rotateRight 39
+
+/-- Σ1 of FIPS 180-4 §4.1.3 (4.11). -/
+def large1 (x : Word) : Word := x.rotateRight 14 ^^^ x.rotateRight 18 ^^^ x.rotateRight 41
+
+/-- One round of FIPS 180-4 §6.4.2, step 3. -/
+def step (s : State) (constant word : Word) : State :=
+  let choose := (s.e &&& s.f) ^^^ ((~~~s.e) &&& s.g)
+  let majority := (s.a &&& s.b) ^^^ (s.a &&& s.c) ^^^ (s.b &&& s.c)
+  let t1 := s.h + large1 s.e + choose + constant + word
+  let t2 := large0 s.a + majority
+  ⟨t1 + t2, s.a, s.b, s.c, s.d + t1, s.e, s.f, s.g⟩
+
+/-- The first rounds of one block, FIPS 180-4 §6.4.2, steps 2 and 3. -/
+def rounds (input : Vector Word 16) (initial : State) : Nat → State
+  | 0 => initial
+  | n + 1 => step (rounds input initial n) (K[n]!).toBitVec (messageWord input n)
+
+/-- One block: 80 rounds, then the intermediate hash value added in, FIPS 180-4 §6.4.2, step 4. -/
+def compression (input : Vector Word 16) (initial : State) : State :=
+  let w := rounds input initial 80
+  ⟨w.a + initial.a, w.b + initial.b, w.c + initial.c, w.d + initial.d,
+    w.e + initial.e, w.f + initial.f, w.g + initial.g, w.h + initial.h⟩
+
+/-- The initial hash value, FIPS 180-4 §5.3.5. -/
+def initial : State :=
+  ⟨0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
+    0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179⟩
+
+/-- The number of zero bytes after the `0b10000000` byte, FIPS 180-4 §5.1.2. -/
+def zeroCount (size : Nat) : Nat := (239 - size % 128) % 128
+
+/--
+The padded message, FIPS 180-4 §5.1.2.
+
+It is the message, `0b10000000`, zeros, and the bit length in sixteen big-endian bytes.
+-/
+def padded (message : ByteArray) : ByteArray :=
+  ⟨message.data ++ #[0b10000000] ++ Array.replicate (zeroCount message.size) 0 ++
+    Array.ofFn fun i : Fin 16 => UInt8.ofNat ((message.size * 8 / 2 ^ (120 - 8 * i.val)) % 256)⟩
+
+/-- The intermediate hash value after the first blocks of a padded message, FIPS 180-4 §6.4.2. -/
+def blocks (message : ByteArray) (initial : State) : Nat → State
+  | 0 => initial
+  | n + 1 => compression (inputWords message (128 * n)) (blocks message initial n)
+
+/-- The eight words in digest order. -/
+def State.words (s : State) : Vector Word 8 := #v[s.a, s.b, s.c, s.d, s.e, s.f, s.g, s.h]
+
+/-- The eight bytes of a word, most significant first, FIPS 180-4 §3.1. -/
+def wordBytes (w : Word) : List UInt8 :=
+  List.ofFn fun j : Fin 8 => UInt8.ofNat (w.toNat / 2 ^ (56 - 8 * j.val) % 256)
+
+/-- The digest `H_0 ‖ H_1 ‖ ... ‖ H_7`, each word as eight big-endian bytes, FIPS 180-4 §6.4.2. -/
+def digest (s : State) : ByteArray :=
+  ⟨(s.words.toList.flatMap wordBytes).toArray⟩
+
+/-- SHA-512, FIPS 180-4 §6.4. -/
+def hash (message : ByteArray) : ByteArray :=
+  let input := padded message
+  digest (blocks input initial (input.size / 128))
+
+end Spec
+
+/-! ## One block -/
+
+/-- The executable Σ0 is Σ0 of FIPS 180-4 §4.1.3. -/
+theorem bigSigma0_toBitVec (x : UInt64) : (bigSigma0 x).toBitVec = Spec.large0 x.toBitVec := by
+  simp [bigSigma0, rotr, WORD_BITS, Spec.large0, BitVec.rotateRight_def]
+
+/-- The executable Σ1 is Σ1 of FIPS 180-4 §4.1.3. -/
+theorem bigSigma1_toBitVec (x : UInt64) : (bigSigma1 x).toBitVec = Spec.large1 x.toBitVec := by
+  simp [bigSigma1, rotr, WORD_BITS, Spec.large1, BitVec.rotateRight_def]
+
+/-- A state read as the model's working variables. -/
+def interpret (s : State) : Spec.State :=
+  ⟨s.a.toBitVec, s.b.toBitVec, s.c.toBitVec, s.d.toBitVec,
+    s.e.toBitVec, s.f.toBitVec, s.g.toBitVec, s.h.toBitVec⟩
+
+/-- One round is one round of the model. -/
+theorem round_toState (s : State) (constant word : UInt64) :
+    interpret (round s constant word) =
+      Spec.step (interpret s) constant.toBitVec word.toBitVec := by
+  -- Machine addition and bit operations are the model's, word for word.
+  simp [interpret, round, Spec.step, ch, maj, bigSigma0_toBitVec, bigSigma1_toBitVec]
+
+/-- Round `n` on the schedule word `W_n` of the model is the model's round `n`. -/
+private theorem round_rounds {input : Vector Spec.Word 16} {initial : Spec.State} {s : State}
+    (n : Nat) (inside : n < 80) (before : interpret s = Spec.rounds input initial n) :
+    interpret (round s K[n] (UInt64.ofBitVec (Spec.messageWord input n))) =
+      Spec.rounds input initial (n + 1) := by
+  rw [round_toState, before, Spec.rounds, UInt64.toBitVec_ofBitVec, getElem!_pos K n inside]
+
+/-- Sixteen rounds on the window of the model's words `W_t` to `W_(t+15)` are its rounds. -/
+private theorem rounds_window {initial : Spec.State} (block : ByteArray) (start t : Nat)
+    (inside : t + 16 ≤ 80) (s : State)
+    (before : interpret s = Spec.rounds (Spec.inputWords block start) initial t) :
+    interpret (rounds s (scheduleWindow block start t) t inside) =
+      Spec.rounds (Spec.inputWords block start) initial (t + 16) :=
+  round_rounds (t + 15) (by omega) <| round_rounds (t + 14) (by omega) <|
+    round_rounds (t + 13) (by omega) <| round_rounds (t + 12) (by omega) <|
+    round_rounds (t + 11) (by omega) <| round_rounds (t + 10) (by omega) <|
+    round_rounds (t + 9) (by omega) <| round_rounds (t + 8) (by omega) <|
+    round_rounds (t + 7) (by omega) <| round_rounds (t + 6) (by omega) <|
+    round_rounds (t + 5) (by omega) <| round_rounds (t + 4) (by omega) <|
+    round_rounds (t + 3) (by omega) <| round_rounds (t + 2) (by omega) <|
+    round_rounds (t + 1) (by omega) <| round_rounds (t + 0) (by omega) before
+
+/-- The compression of a whole block is the one of FIPS 180-4 §6.4.2, steps 1 to 4. -/
+theorem compress_toState (s : State) (block : ByteArray) (start : Nat)
+    (whole : start + BLOCK_SIZE_BYTES ≤ block.size) :
+    interpret (compress s block start whole) =
+      Spec.compression (Spec.inputWords block start) (interpret s) := by
+  -- The five windows are those of the model's schedule, sixteen words apart.
+  have all := rounds_window block start 64 (by omega) _ <| rounds_window block start 48
+    (by omega) _ <| rounds_window block start 32 (by omega) _ <| rounds_window block start 16
+    (by omega) _ <| rounds_window block start 0 (by omega) s
+    (initial := interpret s) rfl
+  simp only [Nat.reduceAdd] at all
+  simp only [compress, (message_schedule_eq_spec block start whole).1, next_scheduleWindow,
+    Nat.reduceAdd]
+  simp only [Spec.compression, ← all]
+  simp [interpret]
+
 /-! ## The padding -/
 
 /-- The length field has sixteen bytes. -/
@@ -198,6 +349,35 @@ theorem pad_size (message : ByteArray) :
       Padding.paddingZeros BLOCK_SIZE_BYTES LENGTH_SIZE_BYTES message.size + LENGTH_SIZE_BYTES :=
   Padding.pad_size lengthBytes_size message
 
+/--
+The padding is the one of FIPS 180-4 §5.1.2, for every message.
+
+The standard admits fewer than 2^128 bits, and its length field then holds the bit length.
+
+On a longer message, the code and the model both keep the low 128 bits of the length.
+
+That is the limit of FIPS 180-4 §1, not a premise that the theorem drops.
+-/
+theorem pad_eq_spec (message : ByteArray) : pad message = Spec.padded message := by
+  have zeros :
+      Padding.paddingZeros BLOCK_SIZE_BYTES LENGTH_SIZE_BYTES message.size =
+        Spec.zeroCount message.size := by
+    unfold Padding.paddingZeros Spec.zeroCount BLOCK_SIZE_BYTES LENGTH_SIZE_BYTES
+    omega
+  have length : (lengthBytes message.size).data =
+      Array.ofFn fun i : Fin 16 =>
+        UInt8.ofNat ((message.size * 8 / 2 ^ (120 - 8 * i.val)) % 256) := by
+    -- Each byte keeps the low eight bits of the bit length shifted to its place.
+    show (Array.ofFn fun i : Fin 16 =>
+      UInt8.ofNat ((message.size * 8) >>> (120 - 8 * i.val))) = _
+    congr 1
+    funext i
+    apply UInt8.toNat_inj.mp
+    simp [Nat.shiftRight_eq_div_pow]
+  -- The message, the `0b10000000` byte, the zeros and the length agree region by region.
+  apply ByteArray.ext
+  simp [pad, Padding.pad, Spec.padded, zeros, length, ByteArray.data_append, ByteArray.push]
+
 /-! ## The digest -/
 
 /-- Writing a word appends eight bytes. -/
@@ -213,6 +393,76 @@ theorem pad_size (message : ByteArray) :
 /-- Every SHA-512 digest has 64 bytes, whatever the message. -/
 @[simp] theorem hash_size (message : ByteArray) : (hash message).size = DIGEST_SIZE_BYTES :=
   digest_size _
+
+/-- Writing a word appends its eight bytes, as the model writes them. -/
+private theorem pushWord_toList (out : ByteArray) (w : UInt64) :
+    (pushWord out w).data.toList = out.data.toList ++ Spec.wordBytes w.toBitVec := by
+  simp only [pushWord, ByteArray.push, Array.toList_push, List.append_assoc, List.cons_append,
+    List.nil_append, Spec.wordBytes, List.ofFn_succ, List.ofFn_zero, List.append_cancel_left_eq,
+    List.cons.injEq, and_true]
+  -- Each byte is one base-256 digit of the word.
+  repeat' constructor
+  all_goals (apply UInt8.toNat_inj.mp; simp [Nat.shiftRight_eq_div_pow]; try rfl)
+  -- The last byte is the word itself, modulo 256.
+  rw [show 56 - 8 * ((7 : Fin 8) : Nat) = 0 from rfl, Nat.pow_zero, Nat.div_one]
+
+/-- The digest is the model's digest. -/
+theorem digest_eq_spec (s : State) : digest s = Spec.digest (interpret s) := by
+  apply ByteArray.ext
+  apply Array.toList_inj.mp
+  -- The model writes the eight words in order, eight bytes each.
+  have model : (Spec.digest (interpret s)).data.toList =
+      Spec.wordBytes s.a.toBitVec ++ (Spec.wordBytes s.b.toBitVec ++
+        (Spec.wordBytes s.c.toBitVec ++ (Spec.wordBytes s.d.toBitVec ++
+        (Spec.wordBytes s.e.toBitVec ++ (Spec.wordBytes s.f.toBitVec ++
+        (Spec.wordBytes s.g.toBitVec ++ (Spec.wordBytes s.h.toBitVec ++ []))))))) := rfl
+  have empty : (ByteArray.emptyWithCapacity DIGEST_SIZE_BYTES).data.toList = [] := rfl
+  simp only [digest, pushWord_toList, model, empty, List.nil_append, List.append_assoc,
+    List.append_nil]
+
+/-- The blocks from any block on continue the model's chain of blocks. -/
+theorem chain_toState (block : ByteArray) (initial : Spec.State) :
+    ∀ count first start s (whole : start + BLOCK_SIZE_BYTES * count ≤ block.size),
+      start = BLOCK_SIZE_BYTES * first →
+      interpret s = Spec.blocks block initial first →
+      interpret (chain block count start whole s) = Spec.blocks block initial (first + count) := by
+  intro count
+  induction count with
+  | zero => intro first start s _ _ before; exact before
+  | succ count ih =>
+    intro first start s whole place before
+    -- One block of 128 bytes, then the rest from the next block on.
+    have fits : start + 128 ≤ block.size := by
+      unfold BLOCK_SIZE_BYTES at whole
+      rw [Nat.mul_succ] at whole
+      omega
+    unfold BLOCK_SIZE_BYTES at place
+    unfold chain
+    rw [show first + (count + 1) = first + 1 + count by omega]
+    apply ih (first + 1) (start + BLOCK_SIZE_BYTES) _ _ (by unfold BLOCK_SIZE_BYTES; omega)
+    rw [compress_toState s block start fits, before, place, Spec.blocks]
+
+/--
+SHA-512 is the hash of FIPS 180-4 §6.4, on every message.
+
+FIPS 180-4 §1 defines SHA-512 below 2^128 bits, which is 2^125 bytes.
+
+On a longer message, the code and the model both keep the low 128 bits of the length.
+
+That is the limit of the standard, not a premise that the theorem drops.
+-/
+theorem hash_eq_spec (message : ByteArray) : hash message = Spec.hash message := by
+  have start : interpret initial = Spec.initial := by decide
+  -- The padded bytes are the model's, and the chain then runs over them.
+  have padded : ∀ bytes, bytes = Spec.padded message → ∀ whole,
+      digest (chain bytes (bytes.size / BLOCK_SIZE_BYTES) 0 whole initial) = Spec.hash message := by
+    intro bytes same whole
+    subst same
+    rw [digest_eq_spec, chain_toState _ Spec.initial _ 0 0 initial whole (by omega) start,
+      Nat.zero_add, Spec.hash]
+    -- A block is 128 bytes.
+    rfl
+  exact padded (pad message) (pad_eq_spec message) _
 
 /-- The digest as a vector holds the bytes of the digest. -/
 @[simp] theorem hash64_toArray (message : ByteArray) :

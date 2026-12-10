@@ -1475,7 +1475,11 @@ They also state the sizes of the padding and of the digest.
 The code computes the message schedule of a block sixteen words at a time, in five windows.
 `message_schedule_eq_spec` proves that these windows hold the 80 words of FIPS 180-4 §6.4.2, step 1, computed by its recurrence over 64-bit bit vectors.
 It applies to any 128 bytes of a byte array, from any offset.
-No theorem relates the rounds, the compression or the hash of SHA-512 to a bit-level model of FIPS 180-4, as `hash_eq_spec` does for SHA-256.
+`compress_toState` proves that the compression of a block is the one of FIPS 180-4 §6.4.2, steps 1 to 4, over 64-bit bit vectors.
+`pad_eq_spec` proves that the padding is the one of §5.1.2, and `digest_eq_spec` that the digest writes the eight words of the hash value big-endian.
+`hash_eq_spec` proves that the hash of every message is the hash of the model, which shares only the round constants with the code.
+It takes no bound on the length, since the code computes the length field without overflow.
+On a message of 2^128 bits or more, both keep the low 128 bits of the length, the limit of FIPS 180-4 §1.
 The Python suite checks SHA-512 against the short-message, long-message and Monte Carlo files of NIST CAVP.
 It checks HMAC-SHA-512 and PBKDF2-HMAC-SHA-512 against Wycheproof, and the seed against the 288 vectors that BIP-39 links.
 It checks the sentence of an entropy and its reverse against the 24 English vectors that BIP-39 links.
