@@ -21,7 +21,9 @@ So the slashed stake at the PQ entry state is at most the caps of those slashed 
 
 The branch adds the stake of the indices that its blocks name in a slashing.
 
-Those indices are attributable by index, but a slashing does not make them slashable again.
+Those indices are attributable, not slashable in protocol.
+
+Some may already be slashed at `x`, so the two terms can overlap.
 -/
 
 @[expose] public section
@@ -56,11 +58,13 @@ The second term is the effective stake there of the indices that a block of the 
 
 That term depends on the branch, so it is not a ceiling read at `x`.
 
-Those indices are attributable by index, so the accountable side takes that term.
+A later outcome charges that term to the accountable side: a tail slashes indices of large stake.
 
-With it, the bound covers the slashed active stake, with any bound on the exit.
+This theorem does not discharge it.
 
-It covers the penalised stake too.
+With exits ordered, the slashed exits, with any bound on the exit, are within the left side.
+
+So is the penalised stake.
 
 The slot need not enter PQ. -/
 theorem slashedStake_le_of_slot {g x s t : ForkedBeaconState preset}
@@ -74,9 +78,7 @@ theorem slashedStake_le_of_slot {g x s t : ForkedBeaconState preset}
     -- The start is from Electra, so the caps keep their rule up to `t`.
     (electra : .pectra ≤ x.fork)
     -- The slot after `s` reaches `t`.
-    (crossing : advanceSlotAcross config checks s = .ok t)
-    -- Assume that the registry at `t` has at most `2^40` keys.
-    (room : t.state.validators.data.size ≤ 2 ^ 40) :
+    (crossing : advanceSlotAcross config checks s = .ok t) :
     (t.state.validators.data.toList.map fun v =>
       if v.slashed && decide (getCurrentEpoch t.state < v.withdrawableEpoch) then
         v.effectiveBalance.toNat
@@ -129,7 +131,10 @@ theorem slashedStake_le_of_slot {g x s t : ForkedBeaconState preset}
     obtain ⟨flag, late⟩ := counted
     -- The index fits 64 bits, so it reads back as the position.
     have fits : (UInt64.ofNat i).toNat = i := by
-      have : ts.length ≤ 2 ^ 40 := by simpa [ts] using room
+      have indexable := (run_justified_separated ((shared.append tail).snoc (.slot crossing))
+        genesis).1.registryIndexable
+      have size : t.state.validators.data.size ≤ 2 ^ 64 := indexable
+      have : ts.length ≤ 2 ^ 64 := by simpa [ts] using size
       rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
     have ft : t.state.validators.data[i]? = some v := by simpa [ts] using fv
     rcases branch.slashed_evidenceAt (UInt64.ofNat i) v (by rw [fits]; exact ft) flag with
@@ -185,7 +190,9 @@ theorem slashedUnwithdrawnStake_le_slashed (u : ForkedBeaconState preset) :
   by_cases flag : v.slashed <;> by_cases late : getCurrentEpoch u.state < v.withdrawableEpoch <;>
     by_cases active : isActiveValidator v (getCurrentEpoch u.state) <;> simp [flag, late, active]
 
-/-- From Electra, the exited unslashed validators still slashable at the PQ entry state are few.
+/-- From Electra, the exited unslashed keys still slashable at the PQ entry state are bounded.
+
+The bound is read at `x` and the window.
 
 They are those at `x`, plus the keys active at `x` or activated in the window.
 

@@ -19,11 +19,11 @@ The funded stake and the deposit carry grow by the cap, the issuance and the oth
 
 On a supported branch from Electra, those are within the ceiling of the window.
 
-The stake active at the previous epoch is within that ceiling too.
+The stake active only at the previous epoch is within that ceiling too.
 
 The upgrade to PQ keeps each of them or lowers it, so the bounds hold at the PQ entry state.
 
-The stake neither active nor exited there is the unassigned stake and the scheduled keys.
+The stake neither active nor exited there is at most the unassigned stake and a cap per key to come.
 
 So it is within the unassigned bound plus the largest cap per key of the count bound.
 -/
@@ -389,7 +389,7 @@ theorem previousOnlyStake_le_of_enterPq {g x s t : ForkedBeaconState preset}
 
 /-- From Electra, the stake neither active nor exited at the PQ entry state is bounded at `x`.
 
-It is the bound of the unassigned stake, plus the largest cap for each key of the count bound.
+It is the shared bound of the unassigned stake and the deposit carry, plus a cap per counted key.
 
 That count is the keys active at `x` plus the activations of the window through `high + 1`. -/
 theorem preActiveStake_le_of_enterPq {g x s t : ForkedBeaconState preset}
