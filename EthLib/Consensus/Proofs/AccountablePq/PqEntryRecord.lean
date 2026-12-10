@@ -7,6 +7,7 @@ public import EthLib.Consensus.Proofs.AccountablePq.PqEntryCredits
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryEnvelope
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryFunding
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryGrowth
+public import EthLib.Consensus.Proofs.AccountablePq.PqEntryPreActive
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryQueues
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryScore
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntrySlashed
@@ -60,10 +61,10 @@ noncomputable def entryFunding (config : Config) (x : ForkedBeaconState preset)
     (high : Nat) : Nat :=
   unassignedPreStake x + fundingCarry x + depositCapFor config true * driftHorizon x high
 
-/-- The stake neither active nor exited: the funding plus the largest cap per activation. -/
+/-- The stake neither active nor exited: that at `x`, the deposit carry and the cap per epoch. -/
 noncomputable def entryPreActive (config : Config) (x : ForkedBeaconState preset)
     (high : Nat) : Nat :=
-  entryFunding config x high + preset.largestEffectiveBalance * entryActivations config x high
+  preActiveStake x + fundingCarry x + depositCapFor config true * driftHorizon x high
 
 /-- The exit carry: the larger of the carry at `x` and the exit churn at the last ceiling. -/
 noncomputable def entryExitCarry (config : Config) (x : ForkedBeaconState preset)
@@ -143,8 +144,9 @@ noncomputable def pqEntryRecord (config : Config) (x : ForkedBeaconState preset)
   preActive := entryPreActive config x high
   cappedExcess := initialCappedExcess x + gainBudgetWith (config := config) true x high +
     lossBudgetWith (config := config) true x high +
-    entryActivations config x high * preset.upwardBand + slashedCaps x +
-    preset.upwardBand * (s0 / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + lightActiveCount x)
+    entryActivations config x high * preset.upwardBand +
+    preset.upwardBand * (s0 / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + lightActiveCount x +
+      slashedLockedCount x)
   credits := gainBudgetWith (config := config) true x high +
     lossBudgetWith (config := config) true x high + queueChargeBound config true x high
   sourceExcess := preset.upwardBand * (pendingConsolidationCount x +
@@ -157,8 +159,7 @@ noncomputable def pqEntryRecord (config : Config) (x : ForkedBeaconState preset)
     (2 + (entryExitCarry config x high + entryConsolidationCarry config x high) /
         cohortFloor config x high) *
       (preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat - 2 * cohortFloor config x high)
-  base := stakeCeilingAtWith config true x high (driftHorizon x high + 1) + slashableBase x +
-    gainBudgetWith (config := config) true x high + entryFunding config x high
+  base := slashableBase x + gainBudgetWith (config := config) true x high
 
 /-- The horizon of the window through `high + 1` from the PQ fork epoch. -/
 def pqEntryHorizon (config : Config) (high : Nat) : Nat :=
@@ -256,8 +257,11 @@ theorem pqEntryRecord_bounds {g x s t : ForkedBeaconState preset}
     (bands : preset.IncrementWithinUpwardBand) (activation : ActivationWithinMaxEffective preset)
     -- The withdrawal delay is positive, so a slashing assigns an exit.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- The start is from Electra, and the slot after `s` enters PQ at `t`.
+    -- The start is from Electra, after the Altair fork epoch.
+    --
+    -- The slot after `s` enters PQ at `t`.
     (electra : .pectra ≤ x.fork)
+    (settled : config.ALTAIR_FORK_EPOCH.toNat < (getCurrentEpoch x.state).toNat)
     (ok : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
     (entered : .pq ≤ t.fork)
     -- Assume that the registry at `t` has at most `2^40` keys.
@@ -310,11 +314,11 @@ theorem pqEntryRecord_bounds {g x s t : ForkedBeaconState preset}
     have named := slashedStake_le_of_slot shared first genesis caps delay electra ok
     unfold entrySlashed
     omega
-  -- The pre-active stake is the unassigned stake and the largest cap per scheduled activation.
+  -- The pre-active stake grows from `x` by the deposits that the carry and the cap pay for.
   have preActiveT : preActiveStake t ≤ entryPreActive config x high := by
-    have split := preActiveStake_le_of_run whole genesis caps
-    have scaled := Nat.mul_le_mul_left preset.largestEffectiveBalance activationsT
-    unfold entryPreActive entryFunding
+    have grown := preActiveStake_add_fundingCarry_le_of_enterPq shared first genesis caps aligned
+      twoSlots electra settled ok early entered window
+    unfold entryPreActive
     omega
   -- The Heze state has the slashed stake, the unassigned stake and the schedule of `t`.
   have slashedPre : slashedLockedStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) ≤
@@ -322,15 +326,9 @@ theorem pqEntryRecord_bounds {g x s t : ForkedBeaconState preset}
     rw [slashedLockedStake_upgradeToPq upgraded, ← same]
     exact slashedT
   have preActivePre : preActiveStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) ≤
-      entryPreActive config x high := by
-    have split := preActiveStake_le_of_run heze genesis.withoutPq caps
-    have unassigned := unassignedPreStake_upgradeToPq upgraded
-    have scheduled := scheduledActivationCount_upgradeToPq upgraded
-    rw [← same] at unassigned scheduled
-    rw [← unassigned, ← scheduled] at split
-    have scaled := Nat.mul_le_mul_left preset.largestEffectiveBalance activationsT
-    unfold entryPreActive entryFunding
-    omega
+      entryPreActive config x high :=
+    preActiveStake_heze_le_of_enterPq shared first genesis caps aligned twoSlots electra settled ok
+      early entered window slot
   -- The moved stake is within the unregistered stake, the drift and the two stakes above.
   have movedPre : upgradeMovedStake pre ≤ entryMoved config x high s0 := by
     have moved := upgradeMovedStake_le pre holdsPre.registryIndexable holdsPre.exitsOrdered
@@ -459,8 +457,11 @@ theorem forkDrift_le_pqEntryBound {g x s t : ForkedBeaconState preset}
     (bands : preset.IncrementWithinUpwardBand) (activation : ActivationWithinMaxEffective preset)
     -- The withdrawal delay is positive, so a slashing assigns an exit.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- The start is from Electra, and the slot after `s` enters PQ at `t`.
+    -- The start is from Electra, after the Altair fork epoch.
+    --
+    -- The slot after `s` enters PQ at `t`.
     (electra : .pectra ≤ x.fork)
+    (settled : config.ALTAIR_FORK_EPOCH.toNat < (getCurrentEpoch x.state).toNat)
     (ok : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
     (entered : .pq ≤ t.fork)
     -- Assume that the registry at `t` has at most `2^40` keys.
@@ -489,7 +490,8 @@ theorem forkDrift_le_pqEntryBound {g x s t : ForkedBeaconState preset}
       (first.snoc (.slot ok)).SlashingEvidenceAt i ∧ ¬ SlashedIndex x.state i) ≤ s0) :
     forkDrift (config := config) t high ≤ pqEntryBound config x high s0 := by
   have bounds := pqEntryRecord_bounds shared first genesis parameters caps aligned twoSlots positive
-    bands activation delay electra ok early entered room window below keys backlog guard floor
+    bands activation delay electra settled ok early entered room window below keys backlog guard
+    floor
     kept fewAtX fewAtT
   -- The epoch of `t` is the PQ fork epoch, so its horizon is the one from that epoch.
   have epoch := getCurrentEpoch_of_enterPq ok early entered

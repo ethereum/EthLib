@@ -23,9 +23,6 @@ The stake active only at the previous epoch is within that ceiling too.
 
 The upgrade to PQ keeps each of them or lowers it, so the bounds hold at the PQ entry state.
 
-The stake neither active nor exited there is at most the unassigned stake and a cap per key to come.
-
-So it is within the unassigned bound plus the largest cap per key of the count bound.
 -/
 
 @[expose] public section
@@ -366,40 +363,5 @@ theorem previousOnlyStake_le_of_enterPq {g x s t : ForkedBeaconState preset}
   · simp only [migrated_active holds _ active, ↓reduceIte]
     split <;> omega
   · simp [active]
-
-/-- From Electra, the stake neither active nor exited at the PQ entry state is bounded at `x`.
-
-It is the shared bound of the unassigned stake and the deposit carry, plus a cap per counted key.
-
-That count is the keys active at `x` plus the activations of the window through `high + 1`. -/
-theorem preActiveStake_le_of_enterPq {g x s t : ForkedBeaconState preset}
-    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
-    (shared : Run config checks g x) (tail : Run config checks x s)
-    (genesis : Genesis config checks g)
-    -- The preset orders its caps, and its largest effective balances are whole increments.
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    -- It has at least two slots per epoch, and a positive largest effective balance.
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
-    -- The start is from Electra, and the slot after `s` enters PQ at `t`.
-    (electra : .pectra ≤ x.fork)
-    (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
-    (entered : .pq ≤ t.fork) {high : Nat}
-    -- The epoch of `t` is at most `high + 1`.
-    (window : (getCurrentEpoch t.state).toNat ≤ high + 1) :
-    preActiveStake t ≤
-      unassignedPreStake x + fundingCarry x + depositCapFor config true * driftHorizon x high +
-        preset.largestEffectiveBalance * (referenceCount x +
-          windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
-            (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0) := by
-  have split := preActiveStake_le_of_run ((shared.append tail).snoc (.slot crossing)) genesis caps
-  -- The unassigned stake at `t` is within its shared bound with the deposit carry.
-  have unassigned := unassignedPreStake_add_fundingCarry_le_of_enterPq shared tail genesis caps
-    aligned twoSlots electra crossing early entered window
-  -- The scheduled keys at `t` are within the count bound.
-  have scheduled := (Nat.le_add_left _ _).trans (activeCount_add_scheduled_le_of_enterPq shared
-    tail genesis caps aligned twoSlots positive electra crossing early entered window)
-  have scaled := Nat.mul_le_mul_left preset.largestEffectiveBalance scheduled
-  omega
 
 end EthLib.Consensus.DirectSafety

@@ -80,8 +80,8 @@ theorem Run.unassigned_assignment_resources_of_pending_law {g x u : ForkedBeacon
   let candidate := fun i : Nat => decide
     ((x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
       FAR_FUTURE_EPOCH)
-  have bound := preKeyCharge_run shared genesis head caps aligned electra
-    candidate cap pendingLaw blockLaw
+  have bound := preKeyCharge_run shared genesis head caps aligned electra false
+    (fun no => absurd no Bool.false_ne_true) candidate cap pendingLaw blockLaw
   have initial : (∑ i ∈ Finset.range x.state.validators.data.size,
       preKeyCharge candidate x.state i) ≤
       ∑ i ∈ Finset.range x.state.validators.data.size,

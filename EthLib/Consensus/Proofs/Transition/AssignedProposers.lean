@@ -231,6 +231,53 @@ theorem AssignedProposers.selected {f : Fork} {s : BeaconState preset f}
         (List.mem_toArray.mp (mem_of_computeProposerIndex drawn))
     exact ⟨v, found, Internal.assigned_of_active live⟩
 
+/-- The proposer that the state reads names a validator activated by the current epoch. -/
+def ProposerActivated {f : Fork} (s : BeaconState preset f) : Prop :=
+  ∀ proposer, getBeaconProposerIndex s = .ok proposer →
+    ∃ v, s.validators.data[proposer.toNat]? = some v ∧
+      v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧ v.activationEpoch ≤ getCurrentEpoch s
+
+/-- Before Fulu, the proposer is drawn from the active validators, so it is activated. -/
+theorem proposerActivated_of_lt_fulu {f : Fork} {s : BeaconState preset f}
+    (early : ¬ .fusaka ≤ f) : ProposerActivated s := by
+  intro proposer ok
+  unfold getBeaconProposerIndex at ok
+  rw [dite_eq_right early] at ok
+  obtain ⟨seed, _, rest⟩ := bind_ok_iff.mp ok
+  obtain ⟨active, checked, drawn⟩ := bind_ok_iff.mp rest
+  obtain ⟨v, found, live⟩ :=
+    (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp
+      (List.mem_toArray.mp (mem_of_computeProposerIndex drawn))
+  exact ⟨v, found, Internal.assigned_of_active live, activationLe_of_active live⟩
+
+/-- A step that keeps the slot, the lookahead and the lifecycle keeps the proposer activated. -/
+theorem ProposerActivated.transfer {f : Fork} {s t : BeaconState preset f}
+    (held : ProposerActivated s) (life : RegistryLifecycle s t) (slot : t.slot = s.slot)
+    (lookahead : t.proposerLookahead = s.proposerLookahead) : ProposerActivated t := by
+  by_cases fulu : .fusaka ≤ f
+  · -- From Fulu both states read the same entry of the same lookahead.
+    have same : getBeaconProposerIndex t = getBeaconProposerIndex s := by
+      unfold getBeaconProposerIndex
+      simp only [fulu, ↓reduceDIte]
+      split
+      · rfl
+      · congr 1
+        have entry : ∀ (a b : Vector ValidatorIndex
+            ((preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat))
+            (i j : Nat) (hi : i < _) (hj : j < _), a = b → i = j → a[i]'hi = b[j]'hj := by
+          intro a b i j hi hj same index
+          subst same index
+          rfl
+        exact entry _ _ _ _ _ _ (congrFun lookahead fulu) (by rw [slot])
+    intro proposer ok
+    rw [same] at ok
+    obtain ⟨v, found, assigned, activated⟩ := held proposer ok
+    obtain ⟨w, read, kept⟩ := life.validators proposer.toNat v found
+    have epoch : getCurrentEpoch t = getCurrentEpoch s := by simp only [getCurrentEpoch, slot]
+    exact ⟨w, read, by rw [kept.activationEpoch assigned]; exact assigned,
+      by rw [kept.activationEpoch assigned, epoch]; exact activated⟩
+  · exact proposerActivated_of_lt_fulu fulu
+
 /-- From Fulu, a state that a run reaches from genesis has a proposer for its slot.
 
 That proposer is a validator of the registry.

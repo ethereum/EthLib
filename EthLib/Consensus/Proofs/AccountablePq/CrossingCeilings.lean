@@ -58,6 +58,7 @@ theorem _root_.EthLib.Consensus.Run.pqEntryDriftWithin_of_record
     (bands : preset.IncrementWithinUpwardBand) (activation : ActivationWithinMaxEffective preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (electra : .pectra ≤ x.fork)
+    (settled : config.ALTAIR_FORK_EPOCH.toNat < (getCurrentEpoch x.state).toNat)
     (room : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
     (keys : ¬ LegacyKeyCollision (shared.append tail).legacyKeys)
     (backlog : (shared.append tail).ConsolidationBacklogsBounded) {high s0 : Nat}
@@ -94,7 +95,8 @@ theorem _root_.EthLib.Consensus.Run.pqEntryDriftWithin_of_record
     Nat.le_of_not_lt fun above =>
       few ⟨s, t, first, ok, post, rfl, early, entered, window, .inr above⟩
   exact forkDrift_le_pqEntryBound shared first genesis parameters caps aligned twoSlots positive
-    bands activation delay electra ok early entered roomT window below keysT backlogT guard floor
+    bands activation delay electra settled ok early entered roomT window below keysT backlogT guard
+    floor
     guards (kept ok member early entered window) fewAtX fewAtT
 
 open Classical in
@@ -122,11 +124,15 @@ It says nothing unless less than a quarter of the unslashed active stake at `x` 
 
 On mainnet numbers it says something for short windows.
 
-Take 34 million ETH in 1.06 million keys, empty queues, no unregistered stake, and `s0 = 0`.
+Take 34 million ETH in 1.06 million keys, no unregistered stake, and `s0 = 0`.
 
-Then the added term is about 0.16 of the stake for a window of 2 epochs from `x`, and 0.19 for 4.
+The activation and exit queues are empty, and 1000 consolidations are pending.
 
-It is about 0.30 for 10 epochs and 0.71 for 32, and it exceeds the stake past about 47.
+Take 1000 ETH of slack, 10000 ETH of capped excess, and 1000 exited keys still slashable.
+
+Then the added term is about 0.12 of the stake for a window of 2 epochs from `x`, and 0.13 for 4.
+
+It is about 0.18 for 10 epochs and 0.38 for 32, and it exceeds the stake past about 85.
 
 At 4 epochs, each 0.1% of the stake in `s0` adds about 0.08, and each 1% unregistered 0.14.
 
@@ -179,10 +185,11 @@ theorem accountable_safety_across_pq_crossing {g x a b : ForkedBeaconState prese
     (backlogA : (shared.append left).ConsolidationBacklogsBounded)
     (backlogB : (shared.append right).ConsolidationBacklogsBounded)
     (j : Checkpoint)
-    -- The split state is from Electra and before PQ.
+    -- The split state is from Electra and before PQ, after the Altair fork epoch.
     --
     -- So the window through epoch `j.epoch + 1` may cross PQ, and it ends before the far future.
     (electra : .pectra ≤ x.fork) (before : x.fork < .pq)
+    (settled : config.ALTAIR_FORK_EPOCH.toNat < (getCurrentEpoch x.state).toNat)
     (below : j.epoch.toNat + 3 < FAR_FUTURE_EPOCH.toNat)
     -- Assume that each tail keeps the PQ registrations of `x` still counted when it enters PQ.
     --
@@ -220,11 +227,13 @@ theorem accountable_safety_across_pq_crossing {g x a b : ForkedBeaconState prese
   · -- Neither tail slashes above `s0`, so the drift at each PQ entry is within the bound.
     have entryA : left.PqEntryDriftWithin j.epoch.toNat (pqEntryBound config x j.epoch.toNat s0) :=
       Run.pqEntryDriftWithin_of_record shared left genesis parameters caps aligned
-      twoSlots positive bands activation delay electra roomA keysA backlogA below guard floor
+      twoSlots positive bands activation delay electra settled roomA keysA backlogA below guard
+      floor
       guards keptA fewA
     have entryB : right.PqEntryDriftWithin j.epoch.toNat (pqEntryBound config x j.epoch.toNat s0) :=
       Run.pqEntryDriftWithin_of_record shared right genesis parameters caps aligned
-      twoSlots positive bands activation delay electra roomB keysB backlogB below guard floor
+      twoSlots positive bands activation delay electra settled roomB keysB backlogB below guard
+      floor
       guards keptB fewB
     rcases accountable_safety_across_pq_crossing_of_entry shared left right parameters genesis
         caps aligned twoSlots roomA roomB keysA keysB delays backlogA backlogB j before keptA

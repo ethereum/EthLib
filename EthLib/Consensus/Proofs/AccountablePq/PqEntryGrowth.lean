@@ -624,12 +624,28 @@ def lightActiveCount (x : ForkedBeaconState preset) : Nat :=
     isActiveValidator v (getCurrentEpoch x.state) &&
       decide (v.effectiveBalance.toNat < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
 
+/-- The number of keys slashed at `x` and not yet withdrawable at its epoch. -/
+def slashedLockedCount (x : ForkedBeaconState preset) : Nat :=
+  x.state.validators.data.toList.countP fun v =>
+    v.slashed && decide (getCurrentEpoch x.state < v.withdrawableEpoch)
+
+/-- A sum that adds `c` for each validator that meets `p` is `c` times their count. -/
+private theorem sum_map_ite_eq_mul_countP (vs : List Validator) (p : Validator → Bool) (c : Nat) :
+    (vs.map fun v => if p v then c else 0).sum = c * vs.countP p := by
+  induction vs with
+  | nil => simp
+  | cons v rest ih =>
+    by_cases h : p v
+    · simp only [List.map_cons, List.sum_cons, h, ↓reduceIte, ih, List.countP_cons_of_pos h]
+      rw [Nat.mul_add, Nat.mul_one, Nat.add_comm]
+    · simp [h, ih, List.countP_cons_of_neg h]
+
 open Classical in
 /-- From Electra, the capped excess at the PQ entry state is at most that at `x` plus its growth.
 
 The growth is the gain and loss budgets of the window, and one upward band per activation.
 
-A key slashed at `x` adds at most its cap there.
+A key slashed at `x` adds at most one upward band.
 
 A key that the branch slashes adds one upward band per increment of its stake at `x`.
 
@@ -669,9 +685,8 @@ theorem initialCappedExcess_le_growth_of_enterPq {g x s t : ForkedBeaconState pr
       windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
           (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 *
         preset.upwardBand +
-      slashedCaps x +
-      preset.upwardBand *
-        (s0 / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + lightActiveCount x) := by
+      preset.upwardBand * (s0 / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + lightActiveCount x +
+        slashedLockedCount x) := by
   classical
   have count := fresh_card_le_of_enterPq shared tail genesis caps aligned twoSlots positive electra
     crossing early entered window
@@ -706,7 +721,7 @@ theorem initialCappedExcess_le_growth_of_enterPq {g x s t : ForkedBeaconState pr
   let excessAt (u : ForkedBeaconState preset) (n : Nat) := Internal.potential u n - effectiveAt u n
   let capped (v : Validator) :=
     if v.slashed && decide (getCurrentEpoch x.state < v.withdrawableEpoch) then
-      (withdrawalMaxEffectiveBalance preset x.fork v).toNat
+      preset.upwardBand
     else 0
   -- The unslashed keys active at `x` that the branch slashes, read as positions.
   let named := ((unslashedIndices x.state).filter
@@ -718,10 +733,12 @@ theorem initialCappedExcess_le_growth_of_enterPq {g x s t : ForkedBeaconState pr
     else 0
   have atT : initialCappedExcess t = ∑ n ∈ activeSet t, excessAt t n :=
     Internal.active_sum_eq t invariantT.registryIndexable (excessAt t)
-  have capsSum : slashedCaps x = ∑ n ∈ Finset.range x.state.validators.data.toList.length,
-      (x.state.validators.data.toList[n]?.map capped).getD 0 :=
-    sum_map_eq_sum_range _ capped
-  -- Each active key at `t` is charged its loss and tokens, a band, its cap, or its stake at `x`.
+  have capsSum : preset.upwardBand * slashedLockedCount x =
+      ∑ n ∈ Finset.range x.state.validators.data.toList.length,
+        (x.state.validators.data.toList[n]?.map capped).getD 0 := by
+    rw [← sum_map_eq_sum_range _ capped]
+    exact (sum_map_ite_eq_mul_countP _ _ _).symm
+  -- Each active key at `t` is charged its loss and tokens, a band, or its stake at `x`.
   have point : ∀ n ∈ activeSet t, excessAt t n ≤
       ((lossAt x events n + (Apriori.Internal.held owned n).card) +
         (if n ∈ activeSet x then 0 else preset.upwardBand)) +
@@ -765,16 +782,9 @@ theorem initialCappedExcess_le_growth_of_enterPq {g x s t : ForkedBeaconState pr
         exact UInt64.lt_of_lt_of_le activeT.2 ordered
       have open_ : getCurrentEpoch x.state < u.withdrawableEpoch :=
         same ▸ UInt64.lt_of_le_of_lt keptPq.forward late
-      -- Its excess is at most its cap at `t`, which is at most its cap at `x`.
-      have cap := UInt64.le_iff_toNat_le.mp (slashed_cap_le_cap shared (tail.snoc (.slot crossing))
-        genesis caps (.inl electra) delay atX atT slashedX)
-      have cappedU : capped u = (withdrawalMaxEffectiveBalance preset x.fork u).toNat := by
+      -- Its excess is at most one upward band, which it is charged.
+      have cappedU : capped u = preset.upwardBand := by
         simp [capped, slashedX, open_]
-      change (withdrawalMaxEffectiveBalance preset .pq w).toNat ≤ _ at cap
-      have bounded : excessAt t n ≤ (withdrawalMaxEffectiveBalance preset .pq w).toNat := by
-        simp only [excessAt, Internal.potential, effectiveAt, t, atT, Option.map_some,
-          Option.getD_some]
-        omega
       rw [cappedU]
       omega
     | false =>
@@ -863,7 +873,7 @@ theorem initialCappedExcess_le_growth_of_enterPq {g x s t : ForkedBeaconState pr
   have freshLe := Nat.mul_le_mul_right preset.upwardBand count
   -- The caps are those of positions of the registry at `x`.
   have capsLe : ∑ n ∈ activeSet t, (x.state.validators.data.toList[n]?.map capped).getD 0 ≤
-      slashedCaps x := by
+      preset.upwardBand * slashedLockedCount x := by
     rw [capsSum]
     refine Finset.sum_le_sum_of_ne_zero fun n _ nonzero => Finset.mem_range.mpr ?_
     by_contra outside
@@ -921,15 +931,11 @@ theorem initialCappedExcess_le_growth_of_enterPq {g x s t : ForkedBeaconState pr
     rw [Nat.mul_add]
     rw [Nat.mul_comm (lightActiveCount x)] at lighter
     omega
-  rw [atT]
+  rw [atT, Nat.mul_add preset.upwardBand _ (slashedLockedCount x)]
   omega
 
 open Apriori.Internal in
-/-- From Electra, the slashable base at the PQ entry state is at most a sum of four terms.
-
-They are the last ceiling of the window, the base at `x`, the gain budget, and the funding.
-
-The funding is the unassigned stake and the deposit carry at `x`, and the deposit cap per epoch. -/
+/-- From Electra, the slashable base at PQ entry is within that at `x` plus the gain budget. -/
 theorem slashableBase_le_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (tail : Run config checks x s)
@@ -953,11 +959,7 @@ theorem slashableBase_le_of_enterPq {g x s t : ForkedBeaconState preset}
     (window : (getCurrentEpoch t.state).toNat ≤ high + 1)
     -- The guard of the window holds at `x` and `high`.
     (guard : forkGuardAt config x high) :
-    slashableBase t ≤
-      stakeCeilingAtWith config true x high (driftHorizon x high + 1) + slashableBase x +
-        gainBudgetWith (config := config) true x high +
-        (unassignedPreStake x + fundingCarry x +
-          depositCapFor config true * driftHorizon x high) := by
+    slashableBase t ≤ slashableBase x + gainBudgetWith (config := config) true x high := by
   obtain ⟨pre, slot, post, upgraded, same⟩ :=
     advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
   have supported := heze_supported_of_enterPq shared tail genesis parameters caps aligned twoSlots
