@@ -66,21 +66,32 @@ theorem lt_mul_of_checkGasLimit {gasLimit parentGasLimit : Nat}
   have hDiv := Nat.div_mul_le_self parentGasLimit 1024
   omega
 
+/-- One more step below `1025 / 1024` keeps `(1025 / 1024)^(k + 1)` times `c` strictly above.
+
+Before the step, `a` is at most `(1025 / 1024)^k` times `c`. -/
+theorem pow_succ_mul_lt_of_mul_lt {a b c k : Nat} (hLe : 1024 ^ k * a ≤ 1025 ^ k * c)
+    (hStep : 1024 * b < 1025 * a) : 1024 ^ (k + 1) * b < 1025 ^ (k + 1) * c :=
+  -- Scale the step by `1024^k`, then the bound on `a` by 1025.
+  calc 1024 ^ (k + 1) * b
+      = 1024 ^ k * (1024 * b) := by rw [Nat.pow_succ, Nat.mul_assoc]
+    _ < 1024 ^ k * (1025 * a) := Nat.mul_lt_mul_of_pos_left hStep (Nat.pow_pos (by decide))
+    _ = 1025 * (1024 ^ k * a) := by rw [Nat.mul_left_comm]
+    _ ≤ 1025 * (1025 ^ k * c) := Nat.mul_le_mul_left _ hLe
+    _ = 1025 ^ (k + 1) * c := by rw [Nat.pow_succ, ← Nat.mul_assoc, Nat.mul_comm 1025]
+
+/-- After `k` steps that each multiply by less than `1025 / 1024`, `x` grows by that power at most.
+-/
+theorem pow_mul_le_of_mul_lt (x : Nat → Nat) :
+    ∀ k : Nat, (∀ i < k, 1024 * x (i + 1) < 1025 * x i) → 1024 ^ k * x k ≤ 1025 ^ k * x 0
+  | 0, _ => by simp
+  | k + 1, h => Nat.le_of_lt <| pow_succ_mul_lt_of_mul_lt
+      (pow_mul_le_of_mul_lt x k fun i hi => h i (by omega)) (h k (by omega))
+
 /-- After `k` blocks that each follow the rule, the gas limit grows by `(1025 / 1024)^k` at most. -/
 theorem pow_mul_le_of_checkGasLimit (limit : Nat → Nat) :
     ∀ k : Nat, (∀ i < k, checkGasLimit (limit (i + 1)) (limit i) = true) →
-      1024 ^ k * limit k ≤ 1025 ^ k * limit 0
-  | 0, _ => by simp
-  | k + 1, h => by
-    have ih := pow_mul_le_of_checkGasLimit limit k fun i hi => h i (by omega)
-    have hStep := mul_lt_of_checkGasLimit (h k (by omega))
-    -- One more block: `1024 * limit (k + 1) < 1025 * limit k`, scaled by `1024^k`.
-    calc 1024 ^ (k + 1) * limit (k + 1)
-        = 1024 ^ k * (1024 * limit (k + 1)) := by rw [Nat.pow_succ, Nat.mul_assoc]
-      _ ≤ 1024 ^ k * (1025 * limit k) := Nat.mul_le_mul_left _ (Nat.le_of_lt hStep)
-      _ = 1025 * (1024 ^ k * limit k) := by rw [Nat.mul_left_comm]
-      _ ≤ 1025 * (1025 ^ k * limit 0) := Nat.mul_le_mul_left _ ih
-      _ = 1025 ^ (k + 1) * limit 0 := by rw [Nat.pow_succ, ← Nat.mul_assoc, Nat.mul_comm 1025]
+      1024 ^ k * limit k ≤ 1025 ^ k * limit 0 :=
+  fun k h => pow_mul_le_of_mul_lt limit k fun i hi => mul_lt_of_checkGasLimit (h i hi)
 
 /-! ## The first London block
 
@@ -133,6 +144,55 @@ theorem checkGasLimitAcross_double_of_london_le (h : .london ≤ parentFork)
   cases hc : checkGasLimit (2 * parentGasLimit) parentGasLimit
   · rfl
   · have := ((checkGasLimit_iff _ _).mp hc).1
+    omega
+
+/-- The gas limit that the rule reads is at most the one it reads at a London block. -/
+theorem parentGasLimitForCheck_le_london (parentFork fork : Fork) (parentGasLimit : Nat) :
+    parentGasLimitForCheck parentFork fork parentGasLimit ≤
+      parentGasLimitForCheck parentFork .london parentGasLimit := by
+  -- At a London block the rule doubles a parent before London, and at any block it doubles at most.
+  unfold parentGasLimitForCheck
+  by_cases hParent : parentFork < .london <;> by_cases hFork : Fork.london ≤ fork <;>
+    simp [hParent, hFork, BaseFee.ELASTICITY_MULTIPLIER] <;> omega
+
+/-- Read at a London block, a parent's gas limit is the one a block at its fork or later reads.
+
+It is doubled when that block is before London. -/
+theorem parentGasLimitForCheck_london_eq (hFork : parentFork ≤ fork) (parentGasLimit : Nat) :
+    parentGasLimitForCheck parentFork .london parentGasLimit =
+      (if fork < .london then 2 else 1) *
+        parentGasLimitForCheck parentFork fork parentGasLimit := by
+  -- Before London both forks are before it, and from London the two readings agree.
+  unfold parentGasLimitForCheck
+  by_cases hBefore : fork < .london
+  · have hParent : parentFork < .london := Nat.lt_of_le_of_lt hFork hBefore
+    have hNot : ¬ Fork.london ≤ fork := Nat.not_le_of_lt hBefore
+    simp [hBefore, hParent, hNot, BaseFee.ELASTICITY_MULTIPLIER, Nat.mul_comm]
+  · have hAfter : Fork.london ≤ fork := Nat.le_of_not_lt hBefore
+    simp [hBefore, hAfter]
+
+/-- One block multiplies the gas limit read at a London block by less than `1025 / 1024`.
+
+The fork of the parent is at most that of the block. -/
+theorem mul_lt_london_of_checkGasLimitAcross {gasLimit parentGasLimit : Nat}
+    (hFork : parentFork ≤ fork)
+    (h : checkGasLimitAcross parentFork fork gasLimit parentGasLimit = true) :
+    1024 * parentGasLimitForCheck fork .london gasLimit <
+      1025 * parentGasLimitForCheck parentFork .london parentGasLimit := by
+  have step := mul_lt_of_checkGasLimit h
+  by_cases hBefore : fork < .london
+  · -- Before London both gas limits double, and the rule reads the parent's own.
+    have hParent : parentFork < .london := Nat.lt_of_le_of_lt hFork hBefore
+    have hNot : ¬ Fork.london ≤ fork := Nat.not_le_of_lt hBefore
+    have hLondon : Fork.london ≤ Fork.london := by decide
+    simp only [parentGasLimitForCheck, hBefore, hParent, hNot, hLondon, and_false, and_self,
+      ↓reduceIte, BaseFee.ELASTICITY_MULTIPLIER] at step ⊢
+    omega
+  · -- From London the block's gas limit is read as it is, and the parent's at most as at London.
+    have hBlock : parentGasLimitForCheck fork .london gasLimit = gasLimit := by
+      simp [parentGasLimitForCheck, hBefore]
+    have hParent := parentGasLimitForCheck_le_london parentFork fork parentGasLimit
+    rw [hBlock]
     omega
 
 /-! ## The gas limit toward a target -/

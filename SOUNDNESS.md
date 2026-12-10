@@ -2782,8 +2782,25 @@ The inclusion check keeps the gas limit of each transaction at most that of the 
 Before Glamsterdam the cumulative gas of each receipt is at most the gas of the body (`applyTransactions_receipts`).
 So it is at most the gas limit (`applyTransactions_execution_le_of_lt`), as `applyTransactions_cumulativeGasUsed_le_of_lt` states.
 The bound on the parent is a hypothesis.
-The rule lets each block raise the gas limit by less than a 1024th, with no cap.
-So no theorem bounds the gas limit along a chain from its genesis.
+The rule lets each block after the first London block raise the gas limit by less than a 1024th, with no cap.
+At the first London block the rule reads twice the parent's gas limit, so the block's gas limit about doubles.
+
+`ChainRun.gasLimit_lt` (`Execution/Proofs/Blocks/GasLimitChain.lean`) bounds the gas limit along a run of blocks that each pass their transition.
+The block at position `i` has a gas limit below `(1025 / 1024)^(i + 1)` times that of the last recent block of the chain where the run starts.
+Both are read as the rule reads them at a London block, so a gas limit before London counts double.
+`ChainRun.gasLimitsFit` proves `GasLimitsFit` for the run: each block passes its transition on the chain that the run reaches after the blocks before it.
+At the block at position `i`, when `1025^i` times the gas limit before the run is below `2^63 · 1024^i`, the block reads its parent's gas limit below `2^63`.
+That premise reads the gas limit before the run as the block at position `i` reads its parent's, so when the block at position `i` is before London it is not doubled.
+Before Glamsterdam that block then records its gas in 64 bits, with both bounds of `stateTransition_gas_lt_of_lt`.
+From a London block with a gas limit of 30,000,000, the premise holds at positions 0 to 27,099 and fails from 27,100 on, where the theorems say nothing.
+`stateTransition_gas_lt_of_lt` takes the premise on the parent as a hypothesis.
+For the block at position `i` of a run, `ChainRun.gasLimitsFit` discharges it under its bound.
+The chain where the run starts is free beyond having a last block: its state, its configuration and its older recent blocks.
+Whether each block checks its seal is free too.
+
+No theorem proves the converse: gas limits within the bound do not imply that the blocks pass their transitions.
+The bound grows with the length of the run, so there is still no cap.
+No theorem bounds the gas limit along a chain of any length from its genesis.
 
 From Glamsterdam a receipt counts the gas after the refund, state gas included.
 `processTransaction_gasUsed_le_add` (`Execution/Proofs/Transactions/Process.lean`) proves that a transaction uses at most the execution gas plus the state gas it adds to its block.
