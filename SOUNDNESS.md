@@ -10490,10 +10490,10 @@ From Berlin, a call or a creation pays at least 100 gas and passes on at most al
 So from Fusaka every frame of a transaction that runs code holds at most `2^24` execution gas with the price of its memory.
 It is then at depth 501 or less, so the depth check of a call or a creation never fires (`processTransactionWith_inv_of_fusaka`).
 A range of memory that is not empty halts its frame out of gas past 2,941,344 bytes, when the frame holds at most `2^24` gas with the price of its memory (`chargeGasAndMemory_eq_error_of_txMax`, `Proofs/Evm/Gas/MemoryBound.lean`).
-Before each step of its run, a frame holds at most the gas of its message, with the price of its memory (`processMessageWith_inv_of` and `processCreateMessageWith_inv_of`, `Proofs/Evm/Call/Depth.lean`).
+In a run that succeeds, a frame holds at most the gas of its message before each step, with the price of its memory (`processMessageWith_inv_of` and `processCreateMessageWith_inv_of`, `Proofs/Evm/Call/Depth.lean`).
 They rest on `potentialKept_step` and `processMessage_framePotential` (`Proofs/Evm/Call/MemoryPaid.lean`), and hold at every fork and for every lawful meter.
 That proof needs the size of memory to be a multiple of 32, which every frame keeps from its empty start.
-So from Fusaka a frame of such a transaction has at most 2,941,344 bytes of memory before each step (`processTransactionWith_inv_of_fusaka_memory`, `Proofs/Transactions/MemoryBound.lean`).
+So from Fusaka, in a run that succeeds, a frame of such a transaction has at most 2,941,344 bytes of memory before each step (`processTransactionWith_inv_of_fusaka_memory`, `Proofs/Transactions/MemoryBound.lean`).
 There, a charge of gas and memory for a range past that halts the frame out of gas.
 The bound is one way: no theorem shows that a frame can reach 2,941,344 bytes.
 A simulation that lifts the cap of `2^24` loses the bound in bytes, but each frame still holds at most the gas of its message with the price of its memory.

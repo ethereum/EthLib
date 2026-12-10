@@ -16,6 +16,8 @@ Memory is aligned when its size is a multiple of 32.
 
 Derived here: from aligned memory, no step raises the gas held plus the price of memory.
 
+So a message ends with at most the gas of its meter, with the price of its memory.
+
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
 -/

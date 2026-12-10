@@ -10,7 +10,9 @@ The rules are the cap of `2^24` gas of [EIP-7825][eip7825] and the price `C_mem`
 
 That price is in Appendix H.1 of the [Yellow Paper][yp].
 
-Derived here: before each step, a frame holds at most that gas with the price of its memory.
+Derived here: before each step, a frame has at most 2,941,344 bytes of memory.
+
+A charge of gas and memory for a range past that, not empty, then runs out of gas.
 
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
