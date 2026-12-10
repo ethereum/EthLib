@@ -10565,7 +10565,7 @@ A builder key enters the registry only through `addBuilderToRegistry`, in one of
 A builder deposit request (`processBuilderDepositRequest`) checks `isValidBuilderDepositSignature`, under the builder deposit domain, for a key that names no builder yet.
 The upgrade to Gloas (`onboardDeposit`) checks `isValidDepositSignature`, under the deposit domain, for each pending deposit with builder credentials whose key names no builder yet.
 By `keyValidatePoint_of_isValidDepositMessageSignature`, a signature that either check accepts verifies only under a key that passes validation.
-A new builder may take the position of a builder whose withdrawable epoch has passed and whose balance is zero, and then that position holds the new key.
+A new builder may take the position of a builder whose withdrawable epoch is at most the current epoch and whose balance is zero, and then that position holds the new key.
 Every other step keeps the key at each position of the builder registry: top-ups, exits and withdrawals write only other fields of a builder, and the upgrade to Heze carries the registry.
 The proof reads no other check of those two steps.
 It does not read the builder credential prefix, or the lookup `findBuilderByPubkey`: a key that names no builder needs only the signature, and a known key stays as it is.
