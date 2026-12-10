@@ -52,6 +52,79 @@ theorem notSlashable_or_collision_of_importAndSignAttestations
   · exact absurd same differ
   · exact .inr found
 
+/-- A vote that a run of the signer accounts for.
+
+The run signed it, or its starting file records it with its epochs, under its signing root or none.
+-/
+def AttestationSignerCovers (signingRootOf : AttestationData → Root) (pubkey : BLSPubkey)
+    (start : Interchange) (steps : List AttestationSignerStep) (old : AttestationData) : Prop :=
+  .signAttestation old ∈ steps ∨
+    (⟨old.source.epoch, old.target.epoch, some (signingRootOf old)⟩ : SignedAttestationRecord) ∈
+      start.attestationsOf pubkey ∨
+    (⟨old.source.epoch, old.target.epoch, none⟩ : SignedAttestationRecord) ∈
+      start.attestationsOf pubkey
+
+/-- A record without a signing root that a check passed is not slashable with the new vote.
+
+Such a record is a different vote from every new vote, so it excludes a double vote outright. -/
+private theorem isSlashableAttestationData_eq_false_of_isSlashableWith_none
+    {old data : AttestationData} {root : Root}
+    (passed : (⟨old.source.epoch, old.target.epoch, none⟩ : SignedAttestationRecord).isSlashableWith
+      data.source.epoch data.target.epoch root = false) :
+    isSlashableAttestationData old data = false ∧ isSlashableAttestationData data old = false := by
+  have unrooted : ((none : Option Root) != some root) = true := by simp
+  simp only [SignedAttestationRecord.isSlashableWith, unrooted, Bool.and_true, Bool.or_eq_false_iff,
+    beq_eq_false_iff_ne, Bool.and_eq_false_iff, decide_eq_false_iff_not] at passed
+  obtain ⟨⟨targets, around⟩, inside⟩ := passed
+  simp only [isSlashableAttestationData, Bool.or_eq_false_iff, Bool.and_eq_false_iff,
+    beq_eq_false_iff_ne, decide_eq_false_iff_not]
+  exact ⟨⟨.inr targets, inside⟩, ⟨.inr (Ne.symm targets), around⟩⟩
+
+/-- A vote that the signer accounts for is not slashable with a vote that it signs, in either order.
+
+Otherwise SHA-256 collides on their signing data: `findMessageCollision` returns the collision.
+
+It arises only when the two votes differ and share a signing root. -/
+theorem notSlashable_or_collision_of_attestationSignerCovers
+    {signingRootOf : AttestationData → Root} {pubkey : BLSPubkey} {start finish : Interchange}
+    {steps : List AttestationSignerStep}
+    (signed : importAndSignAttestations signingRootOf pubkey start steps = .ok finish)
+    {old data : AttestationData}
+    (covered : AttestationSignerCovers signingRootOf pubkey start steps old)
+    (member : .signAttestation data ∈ steps) {oldDomain domain : Domain}
+    -- The root that the signer takes for each vote is its signing root in a domain.
+    (oldRooted : computeSigningRoot old oldDomain = .ok (signingRootOf old))
+    (rooted : computeSigningRoot data domain = .ok (signingRootOf data)) :
+    (isSlashableAttestationData old data = false ∧ isSlashableAttestationData data old = false) ∨
+      ∃ x y, findMessageCollision (signingMessages old oldDomain) (signingMessages data domain) =
+        some (x, y) ∧ MessageCollision x y := by
+  by_cases quiet :
+      isSlashableAttestationData old data = false ∧ isSlashableAttestationData data old = false
+  · exact .inl quiet
+  have slashable :
+      isSlashableAttestationData old data = true ∨ isSlashableAttestationData data old = true := by
+    cases h1 : isSlashableAttestationData old data <;>
+      cases h2 : isSlashableAttestationData data old <;> simp_all
+  -- The record of the old vote gives the two votes one signing root.
+  have same : signingRootOf old = signingRootOf data := by
+    rcases covered with signedOld | recorded | unrooted
+    · rcases slashable with forward | backward
+      · exact signingRoot_eq_of_importAndSignAttestations signed signedOld member forward
+      · exact (signingRoot_eq_of_importAndSignAttestations signed member signedOld backward).symm
+    · exact signingRoot_eq_of_isSlashableWith_eq_false
+        (isSlashableWith_eq_false_of_importAndSignAttestations signed recorded member) slashable
+    · have none := isSlashableAttestationData_eq_false_of_isSlashableWith_none
+        (isSlashableWith_eq_false_of_importAndSignAttestations signed unrooted member)
+      exact absurd none quiet
+  -- A vote is never slashable with itself, so the two votes differ.
+  have differ : old ≠ data := by
+    rintro rfl
+    rcases slashable with s | s <;> simp [isSlashableAttestationData_self] at s
+  rcases computeSigningRoot_ne_or_findMessageCollision (AttestationData.commitmentSized old)
+      (AttestationData.commitmentSized data) differ oldRooted rooted with distinct | found
+  · exact absurd same distinct
+  · exact .inr found
+
 /-- A signer of blocks signs no two different headers of one slot, unless SHA-256 collides. -/
 theorem eq_or_collision_of_importAndSignBlocks {signingRootOf : BeaconBlockHeader → Root}
     {pubkey : BLSPubkey} {start finish : Interchange} {steps : List BlockSignerStep}
