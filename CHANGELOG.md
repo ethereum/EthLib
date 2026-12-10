@@ -9,8 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `Store.sub_computeCommitteeWeightBetweenSlots_le_remaining` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Indicators.lean`) bounds the weight still to vote of the fast confirmation rule by the stake of the committees of the slots still to come (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  It holds when the head state gives both the committees and the balances, at its current epoch.
+- In Lean, `Store.sub_computeCommitteeWeightBetweenSlots_le_remaining` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Indicators.lean`) bounds the weight still to vote of the fast confirmation rule by the stake of the active validators in the committees of the slots still to come, plus the excess of the total over the active stake (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It reads the committees from the head state, and asks that each validator active in the source of balances be active in the head state in the epoch that the range and those slots hold.
+  `Store.mem_getCommitteesBetweenSlots_of_not_mem` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`) places each active validator outside the committees of a range in the committees of the slots after it, when together they hold an epoch.
+  No existing statement changes.
 
 - In Lean, `getLcExecutionRoot_payloadHeaderRoot` (new, `Consensus/Proofs/LightClient/Execution.lean`) binds the execution root that a Gloas light client rebuilds for a slot before Gloas to the payload of a body (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Take a valid header from Gloas at a slot from Capella and before Gloas, other than the empty header, and a body from Capella to Fulu whose root is the body root of the header.

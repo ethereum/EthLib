@@ -609,6 +609,47 @@ theorem mem_getCommitteesBetweenSlots_of_active {head : Root} {startSlot endSlot
   exact mem_getCommitteesBetweenSlots computed (UInt64.le_iff_toNat_le.mpr (by omega))
     (UInt64.le_iff_toNat_le.mpr (by omega)) stateOk (slotEpoch ▸ below) foundOk member
 
+/-- A validator active in an epoch and outside the committees of a range is in those after it.
+
+The committees are read in the state of the head.
+
+The range and the slots after it, together, hold every slot of the epoch. -/
+theorem mem_getCommitteesBetweenSlots_of_not_mem {head : Root}
+    {startSlot endSlot nextSlot lastSlot : Slot}
+    {participants remaining : Std.TreeSet ValidatorIndex} {headState : BeaconState preset fork}
+    {epoch : Epoch} {validator : ValidatorIndex}
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    (stateOk : store.blockState head = .ok headState)
+    (participantsOk : store.getCommitteesBetweenSlots head startSlot endSlot = .ok participants)
+    -- The slots after the range run from the next slot to a last slot.
+    (next : nextSlot.toNat = endSlot.toNat + 1)
+    (remainingOk : store.getCommitteesBetweenSlots head nextSlot lastSlot = .ok remaining)
+    (low : startSlot.toNat ≤ epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    (high : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ lastSlot.toNat + 1)
+    (active : validator ∈ getActiveValidatorIndices headState epoch)
+    (outside : validator ∉ participants) :
+    validator ∈ remaining := by
+  -- The two reads join into one from the first slot to the last.
+  obtain ⟨after, afterOk, -⟩ := bind_ok_iff.mp remainingOk
+  obtain ⟨whole, wholeOk⟩ := getCommitteesBetweenSlots_ok_of_slots (first := startSlot)
+    (mapError_ok_iff.mp afterOk) fun slot atLeast atMost => by
+      by_cases before : slot ≤ endSlot
+      · exact getSlotCommittee_ok_of_getCommitteesBetweenSlots participantsOk atLeast before
+      · have later := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp before)
+        exact getSlotCommittee_ok_of_getCommitteesBetweenSlots remainingOk
+          (UInt64.le_iff_toNat_le.mpr (by omega)) atMost
+  -- The committees of the epoch hold the validator, at a slot of that joined read.
+  obtain ⟨slot, atLeast, atMost, committee, committeeOk, inCommittee⟩ :=
+    (mem_getCommitteesBetweenSlots_iff wholeOk validator).mp
+      (mem_getCommitteesBetweenSlots_of_active positive wholeOk stateOk low high active)
+  by_cases before : slot ≤ endSlot
+  · -- A slot of the range would put the validator among its participants.
+    exact absurd ((mem_getCommitteesBetweenSlots_iff participantsOk validator).mpr
+      ⟨slot, atLeast, before, committee, committeeOk, inCommittee⟩) outside
+  · have later := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp before)
+    exact (mem_getCommitteesBetweenSlots_iff remainingOk validator).mpr
+      ⟨slot, UInt64.le_iff_toNat_le.mpr (by omega), atMost, committee, committeeOk, inCommittee⟩
+
 /-- Two head states with the same committees of a slot's epoch read the same members for it. -/
 theorem getSlotCommittee_congr {store other : Store preset fork} {head otherHead : Root}
     {headState otherState : BeaconState preset fork} {slot : Slot}
