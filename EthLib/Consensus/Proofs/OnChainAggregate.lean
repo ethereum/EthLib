@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.HonestProposer
 public import EthLib.Consensus.Proofs.HonestAggregateSignatures
 import EthLib.Base.Proofs.Forall2
 import EthLib.Consensus.Proofs.Accessors
+import EthLib.Consensus.Proofs.BeaconApi.Pool
 import EthLib.Consensus.Proofs.Signing
 import EthLib.Cryptography.Proofs.Bls.AggregatePerm
 
@@ -268,19 +269,19 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
       ordered.map (·.1) := by
     refine List.Pairwise.eq_of_mem_iff (getCommitteeIndices_sorted _
       (Nat.le_of_lt (UInt64.toNat_lt _))) increasing fun index => ?_
-    rw [mem_getCommitteeIndices, List.mem_map]
+    rw [BeaconApi.mem_getCommitteeIndices_iff (Nat.le_of_lt (UInt64.toNat_lt _)), List.mem_map]
     constructor
-    · rintro ⟨position, set, rfl⟩
+    · rintro ⟨below, set⟩
       obtain ⟨aggregate, member, head⟩ :=
-        (committeeBits_computeOnChainAggregate joined position).mp set
+        (committeeBits_computeOnChainAggregate joined ⟨index.toNat, below⟩).mp set
       obtain ⟨keyed, keyedMember, rfl⟩ := List.mem_map.mp (permuted.mem_iff.mpr member)
       rw [named keyed keyedMember, List.head?_cons, Option.some.injEq] at head
-      exact ⟨keyed, keyedMember, head⟩
+      exact ⟨keyed, keyedMember, by simpa using head⟩
     · rintro ⟨keyed, keyedMember, rfl⟩
       have below := lt_of_mem_getCommitteeIndices
         ((named keyed keyedMember) ▸ List.mem_singleton_self keyed.1)
-      refine ⟨⟨keyed.1.toNat, below⟩, (committeeBits_computeOnChainAggregate joined _).mpr
-        ⟨keyed.2, inNetwork keyed keyedMember, ?_⟩, by simp⟩
+      refine ⟨below, (committeeBits_computeOnChainAggregate joined ⟨keyed.1.toNat, below⟩).mpr
+        ⟨keyed.2, inNetwork keyed keyedMember, ?_⟩⟩
       rw [named keyed keyedMember]
       simp
   -- The shuffle of the epoch of the slot has a value, since a committee is read from it.

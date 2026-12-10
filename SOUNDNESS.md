@@ -5766,7 +5766,7 @@ The network aggregates share one data, and each names exactly one committee of i
 `validateAggregateAndProof` rejects an aggregate that breaks either rule, but it reads the committee in the state of the vote's target, and no theorem relates that state to the state of the theorem.
 Their committees differ, and no validator attests in two of them; a proposer that joins two aggregates of one committee breaks the first, and the theorem then says nothing.
 Each attester is a member of its committee.
-`getBeaconCommittees_nodup` shows that the committees of a slot do not overlap when the shuffle of the slot fits 64 bits and the registry is within its limit.
+`getBeaconCommittees_nodup` shows that the committees of a slot do not overlap when the count of active validators of the epoch times its committees fits 64 bits and the registry is within its limit.
 No theorem composes the two into the second condition.
 The theorem goes one way: an on-chain aggregate that passes says nothing of the network aggregates.
 The BLS step is `fastAggregateVerify_aggregate_of_verified` (`Cryptography/Proofs/Bls/AggregatePerm.lean`).
