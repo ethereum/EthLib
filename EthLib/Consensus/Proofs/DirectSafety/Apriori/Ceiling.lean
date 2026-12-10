@@ -1038,7 +1038,7 @@ private theorem unassigned_assignment_budget {g x u : ForkedBeaconState preset}
   omega
 
 /-- Dividing the shared assignment budget by MEB bounds newly assigned keys. -/
-private theorem unassigned_assignment_count {g x u : ForkedBeaconState preset}
+theorem unassigned_assignment_count {g x u : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (head : Run config checks x u) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset)

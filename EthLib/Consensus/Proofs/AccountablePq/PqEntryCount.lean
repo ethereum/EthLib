@@ -327,6 +327,83 @@ theorem referenceCount_le_of_enterPq {g x s t : ForkedBeaconState preset}
     (activeCount_add_scheduled_le_of_enterPq shared tail genesis caps aligned twoSlots positive
       electra crossing early entered window))
 
+/-- From Electra, the validators scheduled to activate at the end of a run fit the window.
+
+Each was scheduled at the start, or the run gave it its activation epoch.
+
+The run ends before the upgrade to PQ, and by epoch `high + 1`. -/
+private theorem scheduledActivationCount_le_windowActivations {g x u : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis config checks g)
+    (head : Run config checks x u)
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → u.fork < .glamsterdam)
+    (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
+    (early : u.fork < .pq) {high : Nat}
+    (endEpoch : (getCurrentEpoch u.state).toNat ≤ high + 1) :
+    scheduledActivationCount u ≤
+      windowActivationsWith preset config gloas (referenceCount x) (scheduledActivationCount x)
+        (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 := by
+  have laterEpoch := currentEpoch_le_of_chainSteps head.chainSteps
+  have later := UInt64.le_iff_toNat_le.mp laterEpoch
+  have new := unassigned_assignment_count shared genesis head caps aligned electra gloas flag
+    (fun late => absurd late (Nat.not_le_of_lt early)) positive
+  -- Before PQ, every validator at `u` activates no later than it exits.
+  have order := (shared.append head).activationExitOrder genesis early
+  have kept := head.activationKept
+  -- Each key scheduled at `u` was scheduled at `x`, or the run assigned it.
+  have split : scheduledActivationCount u ≤ scheduledActivationCount x +
+      ((Finset.range u.state.validators.data.size).filter fun i =>
+        (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
+            FAR_FUTURE_EPOCH ∧
+          (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH ≠
+            FAR_FUTURE_EPOCH ∧
+          ((u.state.validators.data[i]?).all fun v =>
+            decide (v.activationEpoch ≤ v.exitEpoch) || v.slashed) = true).card := by
+    rw [scheduledActivationCount, scheduledActivationCount, countP_eq_card_positions,
+      countP_eq_card_positions, Array.length_toList, Array.length_toList]
+    refine (Finset.card_le_card fun i member => ?_).trans (Finset.card_union_le _ _)
+    obtain ⟨inside, chosen⟩ := Finset.mem_filter.mp member
+    obtain ⟨v, found⟩ : ∃ v, u.state.validators.data[i]? = some v :=
+      ⟨_, Array.getElem?_eq_getElem (by simpa using inside)⟩
+    simp only [Array.getElem?_toList, found, Option.any_some, Bool.and_eq_true,
+      decide_eq_true_eq, bne_iff_ne, ne_eq] at chosen
+    have assignedNew : (x.state.validators.data[i]?.map (·.activationEpoch)).getD
+        FAR_FUTURE_EPOCH = FAR_FUTURE_EPOCH → i ∈ ((Finset.range u.state.validators.data.size).filter
+          fun i => (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
+            FAR_FUTURE_EPOCH ∧
+          (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH ≠
+            FAR_FUTURE_EPOCH ∧
+          ((u.state.validators.data[i]?).all fun v =>
+            decide (v.activationEpoch ≤ v.exitEpoch) || v.slashed) = true) := fun unassigned =>
+      Finset.mem_filter.mpr ⟨inside, unassigned, by simpa [found] using chosen.2,
+        by simp [found, order v (Array.mem_of_getElem? found)]⟩
+    cases old : x.state.validators.data[i]? with
+    | none => exact Finset.mem_union_right _ (assignedNew (by simp [old]))
+    | some w =>
+      by_cases pending : w.activationEpoch = FAR_FUTURE_EPOCH
+      · exact Finset.mem_union_right _ (assignedNew (by simp [old, pending]))
+      · -- An assigned key keeps its activation epoch, so it was scheduled at `x` too.
+        obtain ⟨v', found', same⟩ := kept.validators i w old
+        obtain rfl : v' = v := Option.some.inj (found'.symm.trans found)
+        refine Finset.mem_union_left _ (Finset.mem_filter.mpr
+          ⟨Finset.mem_range.mpr (by simpa using (Array.getElem?_eq_some_iff.mp old).1), ?_⟩)
+        simp only [Array.getElem?_toList, old, Option.any_some, Bool.and_eq_true,
+          decide_eq_true_eq, bne_iff_ne, ne_eq]
+        rw [← same pending]
+        exact ⟨UInt64.lt_of_le_of_lt laterEpoch chosen.1, chosen.2⟩
+  -- The epochs of the run fit the window of the bound.
+  have epochs : (getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat + 1 ≤
+      driftHorizon x high + 2 := by
+    unfold driftHorizon
+    omega
+  have funding := Nat.div_le_div_right (c := preset.MAX_EFFECTIVE_BALANCE.toNat)
+    (Nat.add_le_add_left (Nat.mul_le_mul_left (depositCapFor config gloas) epochs)
+      (unassignedPreStake x + fundingCarry x))
+  refine split.trans ?_
+  -- From Electra, the activations of the window read the funding of the window.
+  simp only [windowActivationsWith, Nat.lt_irrefl, ↓reduceIte]
+  omega
+
 /-- From Electra, the validators scheduled to activate at the PQ entry state fit the window.
 
 Each was scheduled at `x`, or the window gave it its activation epoch.
@@ -350,7 +427,26 @@ theorem scheduledActivationCount_le_of_enterPq {g x s t : ForkedBeaconState pres
     scheduledActivationCount t ≤
       windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
         (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 := by
-  sorry
+  obtain ⟨pre, slot, post, upgraded, rfl⟩ :=
+    advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
+  have before : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
+  -- Without PQ, the branch through the slot is a run from `x` to the Heze state.
+  have counted := scheduledActivationCount_le_windowActivations (config := config.withoutPq)
+    (shared.withoutPq twoSlots before) genesis.withoutPq
+    ((tail.withoutPq twoSlots early).snoc (.slot slot)) caps aligned electra true
+    (fun off => absurd off (by decide))
+    positive (show Fork.hegota < .pq by decide) (high := high)
+    (by simpa only [getCurrentEpoch, (upgradeFrame_upgradeToPq upgraded).slot] using window)
+  -- The windows read the same deposit cap with and without PQ.
+  have same : windowActivationsWith preset config.withoutPq true (referenceCount x)
+      (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 =
+      windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
+        (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 := by
+    simp only [windowActivationsWith, Nat.lt_irrefl, ↓reduceIte]
+    rfl
+  -- The upgrade to PQ keeps the scheduled activations.
+  rw [scheduledActivationCount_upgradeToPq upgraded]
+  exact counted.trans (le_of_eq same)
 
 /-- Within the bands of hysteresis, the slack is at most the downward band per active validator.
 
