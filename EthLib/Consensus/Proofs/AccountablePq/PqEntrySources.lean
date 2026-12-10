@@ -197,4 +197,38 @@ theorem pendingSourceExcess_le_of_enterPq {g s t : ForkedBeaconState preset}
   simp only [pendingSourceExcess, electra, ↓reduceDIte]
   exact summed.trans (Nat.mul_le_mul_right _ size)
 
+/-- The number of pending consolidations at `x`, and zero before Electra. -/
+def pendingConsolidationCount (x : ForkedBeaconState preset) : Nat :=
+  if electra : .pectra ≤ x.fork then (x.state.pendingConsolidations electra).data.size else 0
+
+/-- From Electra, the excess of the counted sources at the PQ entry state grows with the requests.
+
+Each counted source has an excess below one upward band.
+
+Each is pending at `x`, or a consolidation request of the branch appended it.
+
+A slot appends at most the requests of one payload. -/
+theorem pendingSourceExcess_le_growth_of_enterPq {g x s t : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
+    (shared : Run config checks g x) (tail : Run config checks x s)
+    (genesis : Genesis config checks g)
+    -- The preset orders its caps, one increment is within the upward band of hysteresis.
+    --
+    -- The activation balance is within the cap.
+    (caps : CapOrder preset) (bands : preset.IncrementWithinUpwardBand)
+    (activation : ActivationWithinMaxEffective preset)
+    -- It has at least two slots per epoch.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The start is from Electra, and the slot after `s` enters PQ at `t`.
+    (electra : .pectra ≤ x.fork)
+    (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
+    (entered : .pq ≤ t.fork) {high : Nat}
+    -- The epoch of `t` is at most `high + 1`.
+    (window : (getCurrentEpoch t.state).toNat ≤ high + 1) :
+    pendingSourceExcess t high ≤
+      preset.upwardBand * (pendingConsolidationCount x +
+        preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat * preset.SLOTS_PER_EPOCH.toNat *
+          (driftHorizon x high + 1)) := by
+  sorry
+
 end EthLib.Consensus.DirectSafety

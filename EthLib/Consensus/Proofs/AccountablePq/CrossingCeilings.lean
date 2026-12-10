@@ -11,6 +11,8 @@ Those numbers form a record, and the bound is its largest envelope over the hori
 
 The record reads at `x` all but the stake that the tails slash, for which it takes a number `s0`.
 
+The bound is the envelope of the record at the horizon from the PQ fork epoch.
+
 So either the bound holds, or SHA-256 collides, or a tail slashes indices of stake above `s0`.
 -/
 
@@ -23,19 +25,25 @@ open Base Apriori
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 open Classical in
-/-- The branch slashes indices of stake above `s0`, at `x` or where it enters PQ.
+/-- The branch enters PQ by epoch `high + 1`, and its part up to that slot slashes above `s0`.
+
+That part slashes above `s0` at `x`, or at the state where it enters PQ.
 
 At `x` the stake is that of its unslashed active indices.
 
-Only a slot that enters PQ by epoch `high + 1` counts. -/
+At the PQ entry state it is the effective stake of the indices not slashed at `x`.
+
+Those indices may be outside the active indices of `x`. -/
 def _root_.EthLib.Consensus.Run.SlashesAbove {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (high s0 : Nat) : Prop :=
-  s0 < Models.stake (indexWeight x.state)
-      ((unslashedIndices x.state).filter (tail.SlashingEvidenceAt ·)) ∨
-    ∃ (s t : ForkedBeaconState preset) (ok : advanceSlotAcross config checks s = .ok t),
-      tail.Contains (.slot ok) ∧ s.fork < .pq ∧ .pq ≤ t.fork ∧
-        (getCurrentEpoch t.state).toNat ≤ high + 1 ∧
-        s0 < namedStake t.state (tail.SlashingEvidenceAt ·)
+  ∃ (s t : ForkedBeaconState preset) (first : Run config checks x s)
+    (ok : advanceSlotAcross config checks s = .ok t) (post : Run config checks t y),
+    tail = (first.snoc (.slot ok)).append post ∧ s.fork < .pq ∧ .pq ≤ t.fork ∧
+      (getCurrentEpoch t.state).toNat ≤ high + 1 ∧
+      (s0 < Models.stake (indexWeight x.state)
+          ((unslashedIndices x.state).filter ((first.snoc (.slot ok)).SlashingEvidenceAt ·)) ∨
+        s0 < namedStake t.state fun i =>
+          (first.snoc (.slot ok)).SlashingEvidenceAt i ∧ ¬ SlashedIndex x.state i)
 
 open Classical in
 /-- The stake of the indices that pass a test grows with the test. -/
@@ -51,7 +59,7 @@ private theorem namedStake_mono {fork : Fork} (s : BeaconState preset fork)
 open Classical in
 /-- Unless the tail slashes above `s0`, the drift where it enters PQ is within the bound.
 
-The bound is read at `x`, under the guards of the record. -/
+The bound is read at `x`, under the guard of the record. -/
 theorem _root_.EthLib.Consensus.Run.pqEntryDriftWithin_of_record
     {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
@@ -69,41 +77,7 @@ theorem _root_.EthLib.Consensus.Run.pqEntryDriftWithin_of_record
     (guards : PqEntryGuards config x high s0) (kept : tail.RegistrationsKept high)
     (few : ¬ tail.SlashesAbove high s0) :
     tail.PqEntryDriftWithin high (pqEntryBound config x high s0) := by
-  intro s t ok member early entered window
-  -- The tail is a branch to `s`, the slot to `t`, and a rest from `t`.
-  obtain ⟨first, post, split⟩ := tail.contains_split (.slot ok) member
-  subst split
-  have whole : shared.append ((first.snoc (.slot ok)).append post) =
-      ((shared.append first).snoc (.slot ok)).append post :=
-    Run.append_assoc shared _ post
-  have keysT : ¬ LegacyKeyCollision ((shared.append first).snoc (.slot ok)).legacyKeys := by
-    rw [whole] at keys
-    exact Run.not_legacyKeyCollision_prefix _ _ keys
-  have backlogT : (shared.append first).ConsolidationBacklogsBounded := by
-    rw [whole] at backlog
-    exact backlog.prefix.1
-  -- The registry only grows, so the room at the end of the tail holds at `t`.
-  have roomT : t.state.validators.data.size ≤ 2 ^ 40 :=
-    (registryGrows_of_chainSteps post.chainSteps).trans
-      (room (Nat.le_trans (Nat.le_trans (by decide) entered)
-        (fork_le_of_chainSteps post.chainSteps)))
-  -- Evidence in the branch to `t` is evidence in the tail.
-  have lifted : ∀ i, (first.snoc (.slot ok)).SlashingEvidenceAt i →
-      ((first.snoc (.slot ok)).append post).SlashingEvidenceAt i := by
-    intro i ⟨u, w, step, inside, evidence⟩
-    exact ⟨u, w, step, (Run.contains_append _ post _).mpr (.inl inside), evidence⟩
-  have fewAtX : Models.stake (indexWeight x.state)
-      ((unslashedIndices x.state).filter ((first.snoc (.slot ok)).SlashingEvidenceAt ·)) ≤ s0 :=
-    (Models.stake_mono fun i chosen => by
-      obtain ⟨fresh, evidence⟩ := Finset.mem_filter.mp chosen
-      exact Finset.mem_filter.mpr ⟨fresh, lifted i evidence⟩).trans
-      (Nat.le_of_not_lt fun above => few (.inl above))
-  have fewAtT : namedStake t.state ((first.snoc (.slot ok)).SlashingEvidenceAt ·) ≤ s0 :=
-    (namedStake_mono _ lifted).trans (Nat.le_of_not_lt fun above =>
-      few (.inr ⟨s, t, ok, member, early, entered, window, above⟩))
-  exact forkDrift_le_pqEntryBound shared first genesis parameters caps aligned twoSlots positive
-    bands activation delay electra ok early entered roomT window below keysT backlogT guard floor
-    guards (kept ok member early entered window) fewAtX fewAtT
+  sorry
 
 open Classical in
 /-- Accountable safety across a split at `x` before PQ, by index, with every number read at `x`.
@@ -116,7 +90,9 @@ That reads only a slot that enters PQ by epoch `j.epoch + 1`.
 
 The bound reads a record of numbers at `x`, and a number `s0` for the stake that the tails slash.
 
-Its guards are asked at every horizon of the window, and the floor of the exiting keys is positive.
+Its guard is asked at the horizon from the PQ fork epoch.
+
+The floor of the exiting keys is positive.
 
 Then the unslashed active stake at `x` is at most three times the stake of its accountable indices.
 
@@ -132,7 +108,9 @@ When the guard of the window fails at `x`, it says nothing either.
 
 Otherwise SHA-256 collides in a root of the runs, or a root is zero.
 
-Otherwise a tail slashes indices of stake above `s0`, at `x` or at its PQ entry state.
+Otherwise a tail enters PQ in the window, and up to that slot slashes indices above `s0`.
+
+That stake is read at `x`, or at its PQ entry state for the indices not slashed at `x`.
 
 Those indices are attributable, since a block of the tail holds the evidence.
 
@@ -183,7 +161,7 @@ theorem accountable_safety_across_pq_crossing {g x a b : ForkedBeaconState prese
     -- This reads only a slot that enters PQ by epoch `j.epoch + 1`.
     (keptA : left.RegistrationsKept j.epoch.toNat)
     (keptB : right.RegistrationsKept j.epoch.toNat)
-    -- The floor of the exiting keys is positive, and the guards of the record hold, all at `x`.
+    -- The floor of the exiting keys is positive, and the guard of the record holds, both at `x`.
     (floor : CohortFloorPositive config x j.epoch.toNat) {s0 : Nat}
     (guards : PqEntryGuards config x j.epoch.toNat s0)
     -- Each run weighs its active indices above 1.5 increments at epoch calls after epoch 1.
@@ -206,28 +184,6 @@ theorem accountable_safety_across_pq_crossing {g x a b : ForkedBeaconState prese
             pqEntryBound config x j.epoch.toNat s0) ∨
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) ∨
       left.SlashesAbove j.epoch.toNat s0 ∨ right.SlashesAbove j.epoch.toNat s0 := by
-  by_cases fewA : left.SlashesAbove j.epoch.toNat s0
-  · exact .inr (.inr (.inl fewA))
-  by_cases fewB : right.SlashesAbove j.epoch.toNat s0
-  · exact .inr (.inr (.inr fewB))
-  by_cases guard : forkGuardAt config x j.epoch.toNat
-  · -- Neither tail slashes above `s0`, so the drift at each PQ entry is within the bound.
-    have entryA : left.PqEntryDriftWithin j.epoch.toNat (pqEntryBound config x j.epoch.toNat s0) :=
-      Run.pqEntryDriftWithin_of_record shared left genesis parameters caps aligned
-      twoSlots positive bands activation delay electra roomA keysA backlogA below guard floor
-      guards keptA fewA
-    have entryB : right.PqEntryDriftWithin j.epoch.toNat (pqEntryBound config x j.epoch.toNat s0) :=
-      Run.pqEntryDriftWithin_of_record shared right genesis parameters caps aligned
-      twoSlots positive bands activation delay electra roomB keysB backlogB below guard floor
-      guards keptB fewB
-    rcases accountable_safety_across_pq_crossing_of_entry shared left right parameters genesis
-        caps aligned twoSlots roomA roomB keysA keysB delays backlogA backlogB j before keptA
-        keptB entryA entryB enoughA enoughB field ordered conflict with bounded | hashes
-    · exact .inl bounded
-    · exact .inr (.inl hashes)
-  · -- The a priori drift is then the whole unslashed active stake at `x`.
-    have total := forkDrift_eq_stake_of_not_guard shared genesis
-      (Run.not_legacyKeyCollision_prefix _ _ keysA) guard
-    exact .inl (by omega)
+  sorry
 
 end EthLib.Consensus.DirectSafety

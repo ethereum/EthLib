@@ -327,6 +327,31 @@ theorem referenceCount_le_of_enterPq {g x s t : ForkedBeaconState preset}
     (activeCount_add_scheduled_le_of_enterPq shared tail genesis caps aligned twoSlots positive
       electra crossing early entered window))
 
+/-- From Electra, the validators scheduled to activate at the PQ entry state fit the window.
+
+Each was scheduled at `x`, or the window gave it its activation epoch.
+
+So their number is at most the activations of the window from `x`. -/
+theorem scheduledActivationCount_le_of_enterPq {g x s t : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
+    (shared : Run config checks g x) (tail : Run config checks x s)
+    (genesis : Genesis config checks g)
+    -- The preset orders its caps, and its largest effective balances are whole increments.
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- It has at least two slots per epoch, and a positive largest effective balance.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
+    -- The start is from Electra, and the slot after `s` enters PQ at `t`.
+    (electra : .pectra ≤ x.fork)
+    (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
+    (entered : .pq ≤ t.fork) {high : Nat}
+    -- The epoch of `t` is at most `high + 1`.
+    (window : (getCurrentEpoch t.state).toNat ≤ high + 1) :
+    scheduledActivationCount t ≤
+      windowActivationsWith preset config true (referenceCount x) (scheduledActivationCount x)
+        (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 := by
+  sorry
+
 /-- Within the bands of hysteresis, the slack is at most the downward band per active validator.
 
 The registry and the balances must have the same length. -/

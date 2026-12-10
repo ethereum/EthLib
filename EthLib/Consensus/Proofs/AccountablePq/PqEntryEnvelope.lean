@@ -78,6 +78,8 @@ structure PqEntryCeilings where
   previousOnly : Nat
   /-- A ceiling of the largest growth room of the keys that exit in one epoch of the window. -/
   cohort : Nat
+  /-- A ceiling of the slashable base: the unslashed stake not yet withdrawable. -/
+  base : Nat
 
 namespace PqEntryCeilings
 
@@ -144,11 +146,28 @@ def rounding (horizon : Nat) : Nat :=
           preset.downwardBand)
         (losses / preset.downwardBand + R.count))
 
-/-- The credits of the window, with the whole whistleblower allowance and all transfers. -/
+/-- The whistleblower allowance of the window.
+
+It is at most the allowance `Omega` of the counts.
+
+When `WQ` is at least 2 it is also at most the base and the flows of the window over `WQ - 1`. -/
+def whistleblower (horizon : Nat) : Nat :=
+  let omega := whistleblowerAllowanceWith preset config true R.count R.scheduled R.pending R.carry
+    R.inactive horizon 0
+  if 2 ≤ preset.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat then
+    min omega ((R.base +
+        ((List.range (horizon + 1)).map fun t =>
+          2 * preset.epochIssuanceBeforeAltair (R.ceiling (preset := preset) (config := config)
+            horizon t)).sum +
+        R.carry +
+        ((List.range (horizon + 1)).map (R.exitFlow (preset := preset) (config := config)
+          horizon)).sum) /
+      (preset.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat - 1))
+  else omega
+
+/-- The credits of the window, with the whistleblower allowance and all transfers. -/
 def creditBudget (horizon : Nat) : Nat :=
-  R.cappedExcess + R.credits +
-      whistleblowerAllowanceWith preset config true R.count R.scheduled R.pending R.carry
-        R.inactive horizon 0 +
+  R.cappedExcess + R.credits + R.whistleblower (preset := preset) (config := config) horizon +
       ((List.range (horizon + 1)).map fun t =>
         2 * preset.epochIssuanceBeforeAltair (R.ceiling (preset := preset) (config := config)
           horizon t)).sum +
@@ -207,6 +226,7 @@ structure Bounds (x : ForkedBeaconState preset) (high : Nat) : Prop where
   adjacent : adjacentExitStake x (driftHorizon x high) ≤ R.adjacent
   previousOnly : previousOnlyStake x ≤ R.previousOnly
   cohort : exitCohortGrowth x high ≤ R.cohort
+  base : slashableBase x ≤ R.base
 
 end PqEntryCeilings
 
@@ -493,33 +513,7 @@ private theorem roundingAt_le
 private theorem creditAt_le :
     creditBudgetWith (config := config) true x high ≤
       R.creditBudget (preset := preset) (config := config) (driftHorizon x high) := by
-  have allowance := whistleblower_le (preset := preset) (config := config) (g := true)
-    (H := driftHorizon x high) bounds.count bounds.scheduled bounds.pending bounds.carry
-    bounds.inactive
-  -- The allowance at the state is a least value with the allowance, or the allowance.
-  have omega' : whistleblowerAllowanceAtWith (config := config) true x high ≤
-      whistleblowerAllowanceWith preset config true R.count R.scheduled R.pending R.carry
-        R.inactive (driftHorizon x high) 0 := by
-    simp only [whistleblowerAllowanceAtWith, noPre, Nat.lt_irrefl, ↓reduceIte]
-    split_ifs
-    · exact (min_le_left _ _).trans allowance
-    · exact allowance
-  have issuance : windowIssuanceWith (config := config) true x high ≤
-      ((List.range (driftHorizon x high + 1)).map fun t =>
-        2 * preset.epochIssuanceBeforeAltair (R.ceiling (preset := preset) (config := config)
-          (driftHorizon x high) t)).sum := by
-    unfold windowIssuanceWith
-    exact sum_filter_le _ _ _ _ fun t _ => Nat.mul_le_mul_left 2
-      (preset.epochIssuanceBeforeAltair_mono (ceilingAt_le R bounds noPre t))
-  have transfers : consolidationTransfersWith (config := config) true x high ≤
-      ((List.range (driftHorizon x high + 2 - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)).map
-        (R.consolidationFlow (preset := preset) (config := config) (driftHorizon x high))).sum := by
-    unfold consolidationTransfersWith
-    exact sum_filter_le _ _ _ _ fun t _ => consolidationFlowAt_le R bounds noPre t
-  have excess := bounds.cappedExcess
-  have credits := bounds.credits
-  unfold creditBudgetWith PqEntryCeilings.creditBudget
-  omega
+  sorry
 
 /-- The gain budget at the state is at most the record's. -/
 private theorem gainAt_le (electra : .pectra ≤ x.fork)

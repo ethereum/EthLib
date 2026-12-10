@@ -63,6 +63,8 @@ The slashed stake is that of the slashed validators not yet withdrawable after t
 
 The second term is the effective stake there of the indices that a block of the branch slashes.
 
+It counts only the indices not slashed at `x`.
+
 That term depends on the branch, so it is not a ceiling read at `x`.
 
 A later outcome charges that term to the accountable side: a tail slashes indices of large stake.
@@ -87,79 +89,9 @@ theorem slashedStake_le_of_slot {g x s t : ForkedBeaconState preset}
     -- The slot after `s` reaches `t`.
     (crossing : advanceSlotAcross config checks s = .ok t) :
     slashedLockedStake t ≤
-      slashedCaps x + namedStake t.state ((tail.snoc (.slot crossing)).SlashingEvidenceAt ·) := by
-  classical
-  unfold slashedLockedStake
-  let branch := tail.snoc (.slot crossing)
-  have kept := branch.exitStep caps
-  let xs := x.state.validators.data.toList
-  let ts := t.state.validators.data.toList
-  have grows : xs.length ≤ ts.length := by simpa [xs, ts] using kept.size
-  -- Each sum is a sum over the positions of the registry at `t`.
-  have slashedSum : (ts.map fun v =>
-      if v.slashed && decide (getCurrentEpoch t.state < v.withdrawableEpoch) then
-        v.effectiveBalance.toNat
-      else 0).sum = ∑ i ∈ Finset.range ts.length, (ts[i]?.map fun v =>
-      if v.slashed && decide (getCurrentEpoch t.state < v.withdrawableEpoch) then
-        v.effectiveBalance.toNat
-      else 0).getD 0 := by
-    rw [← funding_sum_zipIdx ts (fun v _ => _)]
-    conv_lhs => rw [← List.zipIdx_map_fst 0 ts, List.map_map]
-    rfl
-  have capsSum : slashedCaps x = ∑ i ∈ Finset.range ts.length, (xs[i]?.map fun v =>
-      if v.slashed && decide (getCurrentEpoch x.state < v.withdrawableEpoch) then
-        (withdrawalMaxEffectiveBalance preset x.fork v).toNat
-      else 0).getD 0 := by
-    refine Eq.trans ?_ (Finset.sum_subset (Finset.range_subset_range.mpr grows) ?_)
-    · show (xs.map _).sum = _
-      rw [← funding_sum_zipIdx xs (fun v _ => _)]
-      conv_lhs => rw [← List.zipIdx_map_fst 0 xs, List.map_map]
-      rfl
-    intro i _ outside
-    simp [List.getElem?_eq_none (Nat.le_of_not_lt (Finset.mem_range.not.mp outside))]
-  have namedSum : namedStake t.state (branch.SlashingEvidenceAt ·) =
-      ∑ i ∈ Finset.range ts.length, (ts[i]?.map fun v =>
-        if branch.SlashingEvidenceAt (UInt64.ofNat i) then v.effectiveBalance.toNat
-        else 0).getD 0 := by
-    unfold namedStake
-    exact funding_sum_zipIdx ts fun v i =>
-      if branch.SlashingEvidenceAt (UInt64.ofNat i) then v.effectiveBalance.toNat else 0
-  change _ ≤ slashedCaps x + namedStake t.state (branch.SlashingEvidenceAt ·)
-  rw [slashedSum, capsSum, namedSum, ← Finset.sum_add_distrib]
-  refine Finset.sum_le_sum fun i inside => ?_
-  have small : i < ts.length := Finset.mem_range.mp inside
-  obtain ⟨v, fv⟩ : ∃ v, ts[i]? = some v := ⟨_, List.getElem?_eq_getElem small⟩
-  simp only [fv, Option.map_some, Option.getD_some]
-  by_cases counted : v.slashed && decide (getCurrentEpoch t.state < v.withdrawableEpoch)
-  · simp only [counted, ↓reduceIte]
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at counted
-    obtain ⟨flag, late⟩ := counted
-    -- The index fits 64 bits, so it reads back as the position.
-    have fits : (UInt64.ofNat i).toNat = i := by
-      have indexable := (run_justified_separated ((shared.append tail).snoc (.slot crossing))
-        genesis).1.registryIndexable
-      have size : t.state.validators.data.size ≤ 2 ^ 64 := indexable
-      have : ts.length ≤ 2 ^ 64 := by simpa [ts] using size
-      rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
-    have ft : t.state.validators.data[i]? = some v := by simpa [ts] using fv
-    rcases branch.slashed_evidenceAt (UInt64.ofNat i) v (by rw [fits]; exact ft) flag with
-      ⟨w, fx, slashedX⟩ | evidence
-    · rw [fits] at fx
-      -- The slashing assigned an exit, so the withdrawable epoch stays as it was at `x`.
-      have assigned := run_slashed_exit_assigned shared genesis caps delay i w fx slashedX
-      have same := ((kept.withdrawal i w v fx ft).1 slashedX assigned).2.2
-      have before : getCurrentEpoch x.state < w.withdrawableEpoch :=
-        same ▸ UInt64.lt_of_le_of_lt kept.forward late
-      -- The effective balance at `t` is within the cap at `x`.
-      have cap := slashed_effective_le_cap shared branch genesis caps (.inl electra) delay fx ft
-        slashedX
-      have fx' : xs[i]? = some w := by simpa [xs] using fx
-      simp only [fx', Option.map_some, Option.getD_some, slashedX, before, decide_true,
-        Bool.and_self, ↓reduceIte]
-      omega
-    · simp only [evidence, ↓reduceIte]
-      omega
-  · simp [counted]
+      slashedCaps x + namedStake t.state fun i =>
+        (tail.snoc (.slot crossing)).SlashingEvidenceAt i ∧ ¬ SlashedIndex x.state i := by
+  sorry
 
 /-- The slashed exits within any bound at a state are within its slashed, unwithdrawable stake. -/
 theorem slashedExitStake_le_slashed (u : ForkedBeaconState preset) (last : Nat)
