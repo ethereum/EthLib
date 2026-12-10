@@ -21,6 +21,10 @@ A block whose payload follows that update passes the checks of its parent, mix a
 From Gloas, a bid built from such a payload passes the checks of its parent hash and parent root.
 
 It passes the check of its mix too.
+
+`envelopePayloadForSlot_of_prepareExecutionPayloadGloas` reads the attributes after such a block.
+
+A payload with their time, slot number and withdrawals then fits the state after the block.
 -/
 
 @[expose] public section
@@ -876,6 +880,65 @@ theorem slot_of_prepareExecutionPayloadGloas {safe finalized : Hash32}
   have kept := payloadInputs_processWithdrawals withdrawn
   refine ⟨by rw [slotted, kept.slot], by rw [kept.slot, kept.genesisTime]; exact timed, ?_⟩
   simpa [getRandaoMix, getCurrentEpoch, kept.slot, kept.randaoMixes] using mixed
+
+/-- A payload with the time, slot number and withdrawals of the attributes fits its slot.
+
+It fits the state after a block that follows the update of its proposer. -/
+theorem envelopePayloadForSlot_of_prepareExecutionPayloadGloas {safe finalized : Hash32}
+    {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64} {update : ForkchoiceState}
+    {attributes : PayloadAttributes fork} {checks : SignatureChecks}
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    {post : BeaconState preset fork} {envelope : ExecutionPayloadEnvelope preset fork}
+    (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe finalized
+      feeRecipient targetGasLimit = .ok (update, attributes))
+    -- The hashes of the latest bid differ.
+    --
+    -- The latest block hash is the parent hash of that bid.
+    (distinct : (state.latestExecutionPayloadBid gloas).blockHash ≠
+      (state.latestExecutionPayloadBid gloas).parentBlockHash)
+    (linked : state.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).parentBlockHash)
+    -- The block builds its bid on the head.
+    (parentHash :
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = update.headBlockHash)
+    -- From a full parent it carries the requests of the payload that the store holds.
+    (requests : update.headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
+      ∀ envelope, (store.payloads gloas)[head.root]? = some envelope →
+        block.body.parentExecutionRequests gloas = envelope.executionRequests)
+    -- The block passes block processing from the state of the proposer.
+    (processed : processBlock config checks engine state block = .ok post)
+    -- The payload carries the time, the slot number and the withdrawals of the attributes.
+    (timed : envelope.payload.timestamp = attributes.timestamp)
+    (slotted : envelope.payload.slotNumber gloas = attributes.slotNumber gloas)
+    (carried : (envelope.payload.withdrawals (Nat.le_trans (by decide) gloas)).data.toList.map
+      executionWithdrawal = attributes.withdrawals (Nat.le_trans (by decide) gloas))
+    -- The count of the expected withdrawals fits the word mixed into their root.
+    (sized : Serialization.Ssz.SszType.Sized (post.payloadExpectedWithdrawals gloas)) :
+    EnvelopePayloadForSlot config post gloas envelope := by
+  obtain ⟨parented, header, withdrawn, payload, parent, headed, withdrawnOk, slotKept, timeKept,
+    recordKept⟩ := payloadExpectedWithdrawals_processBlock gloas processed
+  obtain ⟨slot, time, -⟩ := slot_of_prepareExecutionPayloadGloas prepared distinct parentHash
+    requests parent headed withdrawnOk
+  have recorded := payloadExpectedWithdrawals_of_prepareExecutionPayloadGloas prepared distinct
+    linked parentHash requests parent headed withdrawnOk
+  rw [← carried, ← recordKept] at recorded
+  -- The execution layer reads each withdrawal field by field, so the lists agree.
+  have same : (envelope.payload.withdrawals (Nat.le_trans (by decide) gloas)).data =
+      (post.payloadExpectedWithdrawals gloas).data :=
+    Array.toList_inj.mp
+      ((List.map_inj_right fun _ _ => (executionWithdrawal_injective ·)).mp recorded.symm)
+  refine ⟨?_, ?_, ?_, sized⟩
+  · rw [timed, timeKept, slotKept]
+    exact time
+  · rw [slotted, slot, slotKept]
+  · -- A list is its elements, since its bound is a proof.
+    revert same
+    generalize envelope.payload.withdrawals _ = paid
+    generalize post.payloadExpectedWithdrawals gloas = expected
+    intro same
+    cases paid
+    cases expected
+    cases same
+    rfl
 
 /-- Such a block names the parent root of the attributes as its parent.
 

@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `envelopePayloadForSlot_of_prepareExecutionPayloadGloas` (new, `Engine/Proofs/PreparePayload.lean`) derives `EnvelopePayloadForSlot` for a payload that carries the time, the slot number and the withdrawals of the attributes of `prepareExecutionPayloadGloas`.
+  The block must pass block processing from the state of the proposer and follow the update, with the premises of `payloadExpectedWithdrawals_of_prepareExecutionPayloadGloas`.
+  `payloadExpectedWithdrawals_processBlock` (new, `Consensus/Proofs/Transition/PayloadInputs.lean`) shows that from Gloas the steps of a block after its withdrawals keep the slot, the genesis time and the withdrawals recorded for the payload.
+  No existing theorem statement changes.
+
 - In Lean, for an attester slashing built from two aggregates that runs accepted, its failure at a slashing state is characterized, and an accepted one slashes every slashable validator in both (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `isValidIndexedAttestation_of_signerKeys` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`) carries the validity of an indexed attestation to a state where each signer keeps its key.
   That state must read the same fork version at the target epoch and have the same genesis validators root.

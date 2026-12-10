@@ -5922,10 +5922,31 @@ From Gloas the parent, header, RANDAO and bid steps each change one of them, and
 `verifyExecutionPayloadEnvelope_of_payloadForSlot` composes these into the whole check of an envelope, `verifyExecutionPayloadEnvelope`.
 It proves the checks of the roots, the builder, the mix, the gas limit, the block hash, the requests and the parent hash, and the bound on the blob commitments of the bid.
 It proves the signature check from the premise that the builder signs with the key of the signer of the envelope.
-The time, the slot number and the withdrawals of the payload stay premises, in `EnvelopePayloadForSlot`, as the check reads them in the state after the block.
+That theorem takes the time, the slot number and the withdrawals of the payload as premises, in `EnvelopePayloadForSlot`, as the check reads them in the state after the block.
 That premise also asks that the count of the expected withdrawals fit the 256-bit word mixed into their root.
 The answer of the execution engine of the checking node stays a premise too.
-No theorem links the time, the slot number and the withdrawals of the payload to the payload attributes of `prepareExecutionPayloadGloas`.
+`envelopePayloadForSlot_of_prepareExecutionPayloadGloas` derives that premise for a payload that carries the time, the slot number and the withdrawals of the attributes of `prepareExecutionPayloadGloas`.
+It shows one direction: such a payload fits the state after the block.
+The converse, that a payload which fits that state carries the attributes, is not stated.
+The block must pass block processing from the state that the proposer gave to `prepareExecutionPayloadGloas`.
+The theorem rests on `payloadExpectedWithdrawals_processBlock`, which shows that from Gloas the steps of a block after its withdrawal step keep the slot, the genesis time and the recorded withdrawals.
+Of the steps of `process_block` in the Gloas specification, only `process_withdrawals` writes that record.
+`process_execution_payload_bid`, `process_randao`, `process_eth1_data` before Heze, `process_operations` and `process_sync_aggregate` keep it.
+The caller's premise is that `isParentBlockFull` of the state after the parent and header steps agrees with the choice of `shouldBuildOnFull`.
+The theorem derives this from four premises, the same as those of `payloadExpectedWithdrawals_of_prepareExecutionPayloadGloas`.
+First, the bid of the block builds on the head of the update.
+A block whose bid builds on the other node of the head breaks it; a proposer discharges it by building its bid from a payload on that head.
+Second, from a full parent the block carries the requests of the payload that the store holds.
+Other requests give a state other than the one that the attributes read.
+Third, the block hash and the parent block hash of the latest bid differ.
+A latest bid with equal hashes makes `isParentBlockFull` true on the empty parent, so the withdrawal step computes the withdrawals again.
+No theorem discharges this premise; a caller reads it from the latest bid.
+Fourth, the latest block hash is the parent hash of the latest bid.
+`latestBlockHash_processBlock` gives this after each block from Gloas; no theorem shows that the slots after that block keep it.
+The payload must also carry the time, the slot number and the withdrawals of the attributes, which the execution layer builds.
+The count of the expected withdrawals must fit the 256-bit word mixed into their root, as in `EnvelopePayloadForSlot`.
+The theorem covers only the checks of the time, the slot number and the withdrawals in `verifyExecutionPayloadEnvelope`.
+The other checks, the signature and the answer of the execution engine stay as in `verifyExecutionPayloadEnvelope_of_payloadForSlot`.
 As in the payload preparation above, no theorem covers the payload that the execution layer builds.
 
 The Python suite builds the envelope of a fork choice case at Gloas and Heze from its block, payload and requests, and compares it with the envelope of the case.
