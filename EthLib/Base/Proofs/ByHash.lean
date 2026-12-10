@@ -15,7 +15,7 @@ A list of distinct hashes that it holds has at most as many entries as the map.
 
 namespace EthLib.Base.ByHash
 
-variable {α β : Type}
+variable {α : Type}
 
 /-- A map with a value set at a hash reads the old value at every other hash. -/
 theorem getElem?_insert_of_ne (m : ByHash α) {hash other : Hash32} (a : α) (hne : other ≠ hash) :
