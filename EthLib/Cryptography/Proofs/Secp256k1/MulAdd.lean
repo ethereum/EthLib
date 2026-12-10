@@ -1035,26 +1035,26 @@ private theorem split_lowProduct_value (a : WordPair) (b : Raw) :
 private theorem split_lowSub_value (a b : Raw) :
     ∃ q : Nat, splitLow192 (lowSub a b) + splitLow192 b =
       splitLow192 a + splitRadix^3*q := by
-  let d0 := minus a.w0 b.w0 0
-  let d1 := minus a.w1 b.w1 d0.hi
-  let d2 := minus a.w2 b.w2 d1.hi
-  obtain ⟨h0,hb0⟩ := minus_spec a.w0 b.w0 0 (by decide)
+  let d0 := subWithBorrow a.w0 b.w0 0
+  let d1 := subWithBorrow a.w1 b.w1 d0.hi
+  let d2 := subWithBorrow a.w2 b.w2 d1.hi
+  obtain ⟨h0,hb0⟩ := subWithBorrow_spec a.w0 b.w0 0 (by decide)
   change d0.lo.toNat + b.w0.toNat + 0 = a.w0.toNat + splitRadix*d0.hi.toNat at h0
   change d0.hi.toNat ≤ 1 at hb0
-  obtain ⟨h1,hb1⟩ := minus_spec a.w1 b.w1 d0.hi hb0
+  obtain ⟨h1,hb1⟩ := subWithBorrow_spec a.w1 b.w1 d0.hi hb0
   change d1.hi.toNat ≤ 1 at hb1
-  obtain ⟨h2,_⟩ := minus_spec a.w2 b.w2 d1.hi hb1
+  obtain ⟨h2,_⟩ := subWithBorrow_spec a.w2 b.w2 d1.hi hb1
   change d1.lo.toNat + b.w1.toNat + d0.hi.toNat =
     a.w1.toNat + splitRadix*d1.hi.toNat at h1
   change d2.lo.toNat + b.w2.toNat + d1.hi.toNat =
     a.w2.toNat + splitRadix*d2.hi.toNat at h2
-  have e0 : d0.hi = yes (a.w0 < b.w0) := by simp [d0, minus, yes, Bool.toUInt64]
+  have e0 : d0.hi = yes (a.w0 < b.w0) := by simp [d0, subWithBorrow, yes, Bool.toUInt64]
   have e1 : d1.hi = subtractBorrow a.w1 b.w1 d0.hi := (subtractBorrow_eq _ _ _ hb0).symm
   have he : lowSub a b = ⟨d0.lo,d1.lo,d2.lo,0⟩ := by
     unfold lowSub
     dsimp only
     rw [← e0, ← e1]
-    simp [d0, d1, d2, minus]
+    simp [d0, d1, d2, subWithBorrow]
   refine ⟨d2.hi.toNat, ?_⟩
   rw [he]
   simp only [splitLow192, splitRadix] at *
@@ -1111,21 +1111,21 @@ private theorem split_low192_mod (a : Raw) :
 
 private theorem split_negate_pair (a : WordPair) (ha : 0 < a.toNat) :
     (⟨0-a.lo,0-a.hi-yes (a.lo != 0)⟩ : WordPair).toNat = splitLimit-a.toNat := by
-  let e0 := minus 0 a.lo 0
-  let e1 := minus 0 a.hi e0.hi
-  obtain ⟨h0,hb0⟩ := minus_spec 0 a.lo 0 (by decide)
-  obtain ⟨h1,hb1⟩ := minus_spec 0 a.hi e0.hi hb0
+  let e0 := subWithBorrow 0 a.lo 0
+  let e1 := subWithBorrow 0 a.hi e0.hi
+  obtain ⟨h0,hb0⟩ := subWithBorrow_spec 0 a.lo 0 (by decide)
+  obtain ⟨h1,hb1⟩ := subWithBorrow_spec 0 a.hi e0.hi hb0
   have er : e0.hi = yes (a.lo != 0) := by
     by_cases h : a.lo = 0
-    · simp [e0, h, minus, yes, Bool.toUInt64]
+    · simp [e0, h, subWithBorrow, yes, Bool.toUInt64]
     · have hn : a.lo.toNat ≠ 0 := fun hz => h (UInt64.toNat_inj.mp hz)
       have hp : (0 : UInt64) < a.lo := by
         rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_zero]
         omega
-      simp [e0, h, hp, minus, yes, Bool.toUInt64]
+      simp [e0, h, hp, subWithBorrow, yes, Bool.toUInt64]
   have he : (⟨0-a.lo,0-a.hi-yes (a.lo != 0)⟩ : WordPair) = ⟨e0.lo,e1.lo⟩ := by
     rw [← er]
-    simp [e0,e1,minus]
+    simp [e0,e1,subWithBorrow]
   have ht := split_pair_lt ⟨e0.lo,e1.lo⟩
   change e0.lo.toNat + a.lo.toNat + 0 = 0 + splitRadix*e0.hi.toNat at h0
   change e1.lo.toNat+a.hi.toNat+e0.hi.toNat = 0+splitRadix*e1.hi.toNat at h1

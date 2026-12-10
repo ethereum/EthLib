@@ -2760,6 +2760,12 @@ Not yet released.
 
   The Python functions `hmac_sha256` and `pbkdf2_sha256` keep their names.
 
+- In Lean, three definitions of `Cryptography/Word64.lean` and their two lemmas now say what they hold or compute, with their bodies unchanged.
+  - `Word64.Words64` becomes `Word64.Acc4`, four words and the carry or borrow word above them, beside `Word64.Acc6` and its six words.
+  - `Word64.plus` becomes `Word64.addWithCarry`, and `Word64.minus` becomes `Word64.subWithBorrow`; their lemmas `plus_spec` and `minus_spec` become `addWithCarry_spec` and `subWithBorrow_spec`.
+
+  The `export` in `Secp256k1.Montgomery` carries the new short names.
+
 - In Lean, `ConsolidationQueueRise.Appends` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) states more: each new source was active at the current epoch, had no exit at the start of the block if it was in the registry there, and the new sources are distinct (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   A caller that builds an `Appends` must prove these facts, and a caller that destructures it gets two more components and a fourth fact for each new entry.
   `Run.consolidationCredits_le_charges` reads them.

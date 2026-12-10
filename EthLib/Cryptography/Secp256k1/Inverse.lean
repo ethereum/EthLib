@@ -23,9 +23,9 @@ namespace Inverse
 
 open Secp256k1.Montgomery in
 /-- Read a 256-bit result of the inversion loop as a canonical residue. -/
-@[inline] private def finishWords (w : Words64) : Montgomery :=
+@[inline] private def finishWords (w : Acc4) : Montgomery :=
   -- The low four words, with a zero top word.
-  let t : Words64 := ⟨w.w0, w.w1, w.w2, w.w3, 0⟩
+  let t : Acc4 := ⟨w.w0, w.w1, w.w2, w.w3, 0⟩
   -- Any four words are below `2^256 < 2 p`, which is what the final reduction needs.
   finish t (by
     have h0 := w.w0.toNat_lt

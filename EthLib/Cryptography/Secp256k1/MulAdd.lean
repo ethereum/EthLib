@@ -310,7 +310,8 @@ structure CommonEntry where
     Coordinates :=
   if p.z.raw.w0 == 0 && decide (p.z = 0) then Coords.infinity else step p
 
-open Montgomery (Raw ProductColumn wordProduct plus minus yes subtractBorrow mulHigh)
+open Montgomery (Raw ProductColumn wordProduct addWithCarry subWithBorrow yes subtractBorrow
+  mulHigh)
 
 /-- The constants of the scalar split. -/
 structure SplitConstants where
