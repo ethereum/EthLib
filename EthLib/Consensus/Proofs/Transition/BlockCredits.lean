@@ -371,11 +371,6 @@ section KeptSteps
 
 variable {fork : Fork} {s t : BeaconState preset fork}
 
-private theorem Kept.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
-    (each : ∀ a x b, step a x = .ok b → Kept a b) {items : List α}
-    (computed : items.foldlM step s = .ok t) : Kept s t :=
-  foldlM_ok_rel Kept Kept.refl Kept.trans each computed
-
 private theorem kept_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks s slashing = .ok t) : Kept s t :=
   ⟨(frame_processProposerSlashing computed).toFrame, payloadInputs_processProposerSlashing computed,
@@ -410,18 +405,15 @@ private theorem kept_processVoluntaryExit {signed : SignedVoluntaryExit}
     registryLifecycle_processVoluntaryExit computed, lives_processVoluntaryExit computed⟩
 
 private theorem kept_processBlsToExecutionChanges {body : BeaconBlockBody preset fork}
-    (computed : processBlsToExecutionChanges config checks s body = .ok t) : Kept s t := by
-  unfold processBlsToExecutionChanges at computed
-  split at computed
-  · rw [← Array.foldlM_toList] at computed
-    exact Kept.foldlM (fun _ _ _ ok => ⟨(frame_processBlsToExecutionChange ok).toFrame,
+    (computed : processBlsToExecutionChanges config checks s body = .ok t) : Kept s t :=
+  processBlsToExecutionChanges_step_of Kept Kept.refl Kept.trans (fun ok =>
+    ⟨(frame_processBlsToExecutionChange ok).toFrame,
       payloadInputsLaws.processBlsToExecutionChange ok, stepKeeps_processBlsToExecutionChange ok,
       effectiveKept_blsChange ok, registryLifecycle_processBlsToExecutionChange ok,
       (by obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
           exact Lives.setValidator run.validatorOk run.nextOk
             ⟨rfl, fun _ => ⟨UInt64.le_refl _, .inr rfl⟩⟩)⟩)
-      computed
-  · cases computed; exact Kept.refl _
+    computed
 
 private theorem kept_processExecutionRequests {body : BeaconBlockBody preset fork}
     {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
@@ -804,16 +796,12 @@ private theorem credited_processVoluntaryExit {signed : SignedVoluntaryExit}
 private theorem credited_processBlsToExecutionChanges {body : BeaconBlockBody preset fork}
     (computed : processBlsToExecutionChanges config checks s body = .ok t) :
     ∃ p c sl o sh, Credited s t p c sl ∅ o sh ∅ 0 := by
-  have both : FlagKeeps s t ∧ IndexKept s t := by
-    unfold processBlsToExecutionChanges at computed
-    split at computed
-    · rw [← Array.foldlM_toList] at computed
-      exact ⟨growsLaws.foldlM (fun _ _ _ ok => growsLaws.processBlsToExecutionChange ok)
-          computed,
-        indexKeptLaws.foldlM (fun _ _ _ ok => indexKeptLaws.processBlsToExecutionChange ok)
-          computed⟩
-    · cases computed
-      exact ⟨FlagKeeps.refl _, IndexKept.refl _⟩
+  have both : FlagKeeps s t ∧ IndexKept s t :=
+    processBlsToExecutionChanges_step_of (fun a b => FlagKeeps a b ∧ IndexKept a b)
+      (fun a => ⟨FlagKeeps.refl a, IndexKept.refl a⟩)
+      (fun one two => ⟨one.1.trans two.1, one.2.trans two.2⟩)
+      (fun ok => ⟨growsLaws.processBlsToExecutionChange ok,
+        indexKeptLaws.processBlsToExecutionChange ok⟩) computed
   exact ⟨_, _, _, _, _, Credited.of_ledger (ledger_processBlsToExecutionChanges computed)
     (kept_processBlsToExecutionChanges computed) both.1 both.2⟩
 

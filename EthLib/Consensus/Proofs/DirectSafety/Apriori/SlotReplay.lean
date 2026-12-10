@@ -139,19 +139,12 @@ theorem runFacts_blsChanges {x : ForkedBeaconState preset} {fork : Fork}
     (ok : processBlsToExecutionChanges config checks a body = .ok b) :
     getCurrentEpoch b = getCurrentEpoch a ∧
     (BalancesMatch a → ExitsOrdered a → RegistryLifecycle x.state a →
-      BalancesMatch b ∧ ExitsOrdered b ∧ RegistryLifecycle x.state b) := by
-  unfold processBlsToExecutionChanges at ok
-  split at ok
-  · rename_i capella
-    have folded : (body.blsToExecutionChanges capella).data.toList.foldlM
-        (processBlsToExecutionChange config checks) a = .ok b := by
-      simpa only [Array.foldlM_toList] using ok
-    exact runFacts_of_frame
-        (BlockFrame.foldlM (fun _ _ _ one => frame_processBlsToExecutionChange one) folded)
-      (RegistryLifecycle.foldlM (fun _ _ _ one => registryLifecycle_processBlsToExecutionChange one)
-            folded)
-  · cases ok
-    exact runFacts_of_frame (.refl a) (.refl a)
+      BalancesMatch b ∧ ExitsOrdered b ∧ RegistryLifecycle x.state b) :=
+  runFacts_of_frame
+    (processBlsToExecutionChanges_step_of BlockFrame BlockFrame.refl
+      (fun one two => one.trans two) frame_processBlsToExecutionChange ok)
+    (processBlsToExecutionChanges_step_of RegistryLifecycle RegistryLifecycle.refl
+      (fun one two => one.trans two) registryLifecycle_processBlsToExecutionChange ok)
 
 theorem runFacts_consolidationRequest {x : ForkedBeaconState preset} {fork : Fork}
     {electra : .pectra ≤ fork} {a b : BeaconState preset fork} {request : ConsolidationRequest}

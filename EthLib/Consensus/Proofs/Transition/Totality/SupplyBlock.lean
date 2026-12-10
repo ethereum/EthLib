@@ -1367,13 +1367,9 @@ private theorem rise_operationsInput {engine : ExecutionEngine preset fork}
 /-- The changes of credentials do not raise the supply. -/
 private theorem rise_blsToExecutionChanges {s t : BeaconState preset fork}
     {body : BeaconBlockBody preset fork}
-    (computed : processBlsToExecutionChanges config checks s body = .ok t) : Rise 0 s t := by
-  unfold processBlsToExecutionChanges at computed
-  split at computed
-  · rw [← Array.foldlM_toList] at computed
-    exact Rise.foldlM_zero (fun _ _ _ ok => (fixed_blsChange ok).rise) computed
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ Rise.refl _
+    (computed : processBlsToExecutionChanges config checks s body = .ok t) : Rise 0 s t :=
+  processBlsToExecutionChanges_step_of (Rise 0) Rise.refl (fun one two => one.trans two)
+    (fun ok => (fixed_blsChange ok).rise) computed
 
 /-- From Electra to Fulu, the requests of a block raise the supply by at most their deposits. -/
 private theorem rise_executionRequests {s t : BeaconState preset fork}
@@ -1463,13 +1459,8 @@ private theorem rise_operations {input last : BeaconState preset fork}
   -- The deposits add validators at the end, and the other steps keep the registry.
   have depositsTail := Tail.foldlM (fun _ _ _ ok => ⟨(frame_processDeposit ok).registryGrows,
     effectiveKept_processDeposit ok, flagsBelow_deposit ok⟩) depositedOk
-  have changesTail : Tail exited changed := by
-    unfold processBlsToExecutionChanges at changesOk
-    split at changesOk
-    · rw [← Array.foldlM_toList] at changesOk
-      exact Tail.foldlM (fun _ _ _ ok => changeTail ok) changesOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at changesOk
-      exact changesOk ▸ Tail.refl _
+  have changesTail : Tail exited changed :=
+    processBlsToExecutionChanges_step_of Tail Tail.refl Tail.trans changeTail changesOk
   have requestsTail : Tail changed last := by
     split at requestsOk
     · simp only [processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at requestsOk
