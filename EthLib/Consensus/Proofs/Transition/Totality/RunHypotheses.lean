@@ -20,6 +20,8 @@ There are four of them:
 - Each state from Gloas that the run reaches is sized, so that it has a root.
 - A run that starts before Altair ends at an epoch within a limit.
 
+With the BLS checks, a run from a Phase 0 genesis of deposits meets the key premise of the draws.
+
 The run applies no block, so from the third epoch no one has signed and the first bound holds.
 
 A draw is certain to end when it meets a validator at the cap of its fork.
