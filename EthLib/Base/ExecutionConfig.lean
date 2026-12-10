@@ -22,31 +22,23 @@ namespace EthLib.Base.ExecutionConfig
 
 open Lean (Json ToJson toJson)
 
-/-- Each fork that activates by time, with the name that a configuration file gives it.
-
-Sources:
-
-- [EIP-6953][eip-6953]: the name of Shanghai.
-- [EIP-7569][eip-7569]: Dencun as Deneb/Cancun, hence `cancun`.
-- [EIP-7600][eip-7600]: the name of Prague.
-- [EIP-7607][eip-7607]: the name of Osaka.
-- [EIP-7892][eip-7892]: the BPO forks, `bpo1`, `bpo2` and so on.
-- The [Hoodi genesis file][hoodi]: `amsterdam`, from its key `amsterdamTime`.
-
-Hegotá is missing, since no source gives the key of its time yet.
-
-[eip-6953]: https://eips.ethereum.org/EIPS/eip-6953#post-merge-upgrades
-[eip-7569]: https://eips.ethereum.org/EIPS/eip-7569
-[eip-7600]: https://eips.ethereum.org/EIPS/eip-7600
-[eip-7607]: https://eips.ethereum.org/EIPS/eip-7607
-[eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration
-[hoodi]: https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json#L23
--/
-def forkNames : List (Fork × String) :=
-  [(.shapella, "shanghai"), (.dencun, "cancun"), (.pectra, "prague"), (.fusaka, "osaka"),
-    (.bpo1, "bpo1"), (.bpo2, "bpo2"), (.bpo3, "bpo3"), (.bpo4, "bpo4"), (.bpo5, "bpo5"),
-    -- No EIP names the execution side of Glamsterdam.
-    (.glamsterdam, "amsterdam")]
+/-- Each fork that activates by time, with the name that a configuration file gives it. -/
+def forkNames : List (Fork × String) := [
+  -- EIP-6953: Shanghai, the execution side of Shapella.
+  (.shapella, "shanghai"),
+  -- EIP-7569: Cancun, the execution side of Dencun.
+  (.dencun, "cancun"),
+  -- EIP-7600: Prague, the execution side of Pectra.
+  (.pectra, "prague"),
+  -- EIP-7607: Osaka, the execution side of Fusaka.
+  (.fusaka, "osaka"),
+  -- EIP-7892: the BPO forks, with one name on both sides.
+  (.bpo1, "bpo1"), (.bpo2, "bpo2"), (.bpo3, "bpo3"), (.bpo4, "bpo4"), (.bpo5, "bpo5"),
+  -- Hoodi genesis file: Amsterdam, the execution side of Glamsterdam, since no EIP names it.
+  -- https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json#L23
+  (.glamsterdam, "amsterdam")
+  -- Hegotá is missing, since no source gives the key of its time yet.
+]
 
 /-- Why a configuration file cannot be read. -/
 inductive ConfigError where
