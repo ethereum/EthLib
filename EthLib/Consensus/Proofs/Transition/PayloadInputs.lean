@@ -16,6 +16,8 @@ Most steps of a block keep all of these fields, when they succeed.
 From Gloas, the steps of a block after its withdrawals keep what it records for the payload.
 
 The latest bid after a block from Gloas has a block hash other than its parent hash.
+
+A block from Gloas on an empty parent builds its bid on the latest block hash before it.
 -/
 
 @[expose] public section
@@ -651,6 +653,28 @@ theorem blockHash_ne_parentBlockHash_processBlock (gloas : .glamsterdam ≤ fork
   rw [latestExecutionPayloadBid_processBlock gloas computed]
   exact distinct
 
+/-- From Gloas, a block on an empty parent builds its bid on the latest block hash before it.
+
+The parent is empty when the bid of the block does not build on the block hash of the latest bid. -/
+theorem latestBlockHash_of_parentEmpty_processBlock (gloas : .glamsterdam ≤ fork)
+    {block : BeaconBlock preset fork}
+    (computed : processBlock config checks engine state block = .ok after)
+    (empty : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
+      (state.latestExecutionPayloadBid gloas).blockHash) :
+    state.latestBlockHash gloas =
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash := by
+  obtain ⟨_, _, _, _, _, parentOk, headedOk, withdrawnOk, bidOk, -⟩ :=
+    processBlock_steps gloas computed
+  -- The bid step asks the bid to build on the latest block hash.
+  obtain ⟨-, -, -, -, parentHash, -⟩ :=
+    checkExecutionPayloadBid_ok_iff.mp (processExecutionPayloadBid_ok bidOk).1
+  -- On an empty parent the parent step leaves the state as it is.
+  rcases processParentExecutionPayload_ok parentOk with ⟨-, -, rfl⟩ | ⟨full, -⟩
+  · rw [parentHash]
+    exact (congrFun (payloadInputs_processBlockHeader headedOk).latestBlockHash gloas).symm.trans
+      (congrFun (payloadInputs_processWithdrawals withdrawnOk).latestBlockHash gloas).symm
+  · exact absurd full empty
+
 /-- Two states with one record of the withdrawals that the next payload must carry. -/
 private def ExpectedWithdrawalsKept (state after : BeaconState preset fork) : Prop :=
   after.payloadExpectedWithdrawals = state.payloadExpectedWithdrawals
@@ -661,7 +685,7 @@ private theorem ExpectedWithdrawalsKept.of_writes (step : WritesRegistry state a
 
 /-- Only the withdrawal step writes the record of the expected withdrawals.
 
-So the frame base laws of the epoch steps keep it. -/
+So the record satisfies the frame laws of the epoch steps. -/
 private theorem expectedWithdrawalsKeptLaws :
     EpochFrameBaseLaws (@ExpectedWithdrawalsKept preset fork) where
   refl _ := rfl
@@ -730,9 +754,9 @@ private theorem expectedWithdrawalsKept_processOperations {body : BeaconBlockBod
       rfl) attestedOk
   exact laws.trans proposers (laws.trans attesters (laws.trans attested rest))
 
-/-- From Gloas, a block keeps the withdrawals that its withdrawal step records for the payload.
+/-- From Gloas, a block keeps what the state after its withdrawal step records for the payload.
 
-It also keeps the slot and the genesis time of the state after that step.
+It gives the slot, the genesis time and the recorded withdrawals of that state.
 
 The parent payload runs first, then the header and the withdrawals.
 

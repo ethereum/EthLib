@@ -269,7 +269,9 @@ theorem verifyExecutionPayloadEnvelopeSignature_of_sign {config : Config}
 
 /-- From Gloas: a payload with the time, slot number and withdrawals that a state asks for.
 
-The payload attributes of the proposer give them, for a payload that carries those values. -/
+The payload attributes of the proposer give them, for a payload that carries those values.
+
+The block must follow the update of its proposer. -/
 structure EnvelopePayloadForSlot (config : Config) (state : BeaconState preset fork)
     (gloas : .glamsterdam ≤ fork) (envelope : ExecutionPayloadEnvelope preset fork) : Prop where
   /-- The timestamp is the time of the slot of the state. -/

@@ -5932,7 +5932,7 @@ The theorem rests on `payloadExpectedWithdrawals_processBlock`, which shows that
 Of the steps of `process_block` in the Gloas specification, only `process_withdrawals` writes that record.
 `process_execution_payload_bid`, `process_randao`, `process_eth1_data` before Heze, `process_operations` and `process_sync_aggregate` keep it.
 The derivation needs `isParentBlockFull` of the state after the parent and header steps to agree with the choice of `shouldBuildOnFull`.
-The theorem derives that agreement from four premises, the same as those of `payloadExpectedWithdrawals_of_prepareExecutionPayloadGloas`.
+The theorem derives that agreement from three premises.
 First, the bid of the block builds on the head of the update.
 A block whose bid builds on the other node of the head breaks it; a proposer discharges it by building its bid from a payload on that head.
 Second, from a full parent the block carries the requests of the payload that the store holds.
@@ -5943,14 +5943,11 @@ Third, the block hash and the parent block hash of the latest bid differ.
 A latest bid with equal hashes makes `isParentBlockFull` true on the empty parent, so the withdrawal step computes the withdrawals again.
 The bid check of each block rejects a bid with equal hashes, with `bidRepeatsParentHash`.
 `blockHash_ne_parentBlockHash_processBlock` shows that the latest bid after a block from Gloas has distinct hashes, and `processSlots_latestBid` shows that the slots keep that bid.
-Fourth, the latest block hash is the parent hash of the latest bid.
-`latestBlockHash_processBlock` gives this after each block from Gloas, and `processSlots_latestBid` shows that the slots keep both.
-So both premises hold at each state reached by the slots from the state after a block from Gloas.
-They cannot both hold at the upgrade to Gloas, nor at a state reached by the slots before the first block from Gloas.
-The upgrade takes the latest block hash and the two hashes of the latest bid from the latest payload header of Fulu.
-The latest block hash is the block hash of that header, and the parent hash of the bid is its parent hash.
-So the fourth premise holds there only when the two hashes of that header are equal, which is when the third fails.
-The theorem does not cover the first proposal from Gloas.
+So this premise holds at each state reached by the slots from the state after a block from Gloas.
+The upgrade to Gloas takes the two hashes of the latest bid from the latest payload header of Fulu, so the premise holds there when the two hashes of that header differ.
+On an empty parent the derivation also needs the latest block hash to be the parent hash of the latest bid.
+`payloadExpectedWithdrawals_of_prepareExecutionPayloadGloas` takes this as a premise, but the theorem derives it from block processing, with `latestBlockHash_of_parentEmpty_processBlock`.
+The bid check asks the bid of the block to build on the latest block hash, and the parent step on an empty parent leaves that hash as it is.
 The payload must also carry the time, the slot number and the withdrawals of the attributes, which the execution layer builds.
 The count of the expected withdrawals must fit the 256-bit word mixed into their root, as in `EnvelopePayloadForSlot`.
 The theorem covers only the checks of the time, the slot number and the withdrawals in `verifyExecutionPayloadEnvelope`.
