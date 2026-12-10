@@ -241,7 +241,7 @@ theorem getAncestor_le {node ancestor : ForkChoiceNode} {slot : Slot}
   | stop node block found le => exact ⟨block, found, le⟩
   | step node ancestor block parent found above parentFound lower walk ih => exact ih
 
-/-- From Gloas, a node descends from the full node of a block when its walk reaches that node. -/
+/-- From Gloas, a node descends from the full node of a block exactly when its walk reaches it. -/
 theorem isAncestor_full_iff (gloas : .glamsterdam ≤ fork) {node : ForkChoiceNode} {first : Root} :
     store.isAncestor node ⟨first, .full⟩ = .ok true ↔ ∃ firstBlock,
       store.blocks[first]? = some firstBlock ∧

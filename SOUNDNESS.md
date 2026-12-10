@@ -6163,9 +6163,10 @@ If the middle block builds on the first without its payload while the top block 
 If the middle block builds on the first's payload while the top block names a hash that no bid names, the payload chain keeps only the top block, but the walk reaches the first's payload.
 In both shapes the top block's parent hash is neither hash of the middle block's bid, so the bids are not linked.
 No theorem in the tree checks these shapes or runs either removal on them.
-`Reachable.linkedBids` discharges the premise for a store that the handlers build.
+`Reachable.linkedBids` discharges the premise for a store that the handlers build, before any removal.
+No theorem yet shows that a removal keeps linked bids, so a second invalidation after a first one is not covered.
 Each block checks the parent hash of its bid against the latest block hash of the state that it runs on, and `Reachable.statesKeepBidHashes` names that hash.
-It takes two conditions on the anchor, which are the caller's.
+It takes a condition on the anchor state and one on the final store, which are the caller's.
 The parent root of the anchor names no known block, so no later block becomes its parent.
 The anchor state names hashes of the anchor's bid, which the state after the anchor block meets with no payload of it applied.
 The theorem reads only the blocks and the optimistic roots.
