@@ -54,6 +54,8 @@ def _row(value: object) -> Row:
     if not isinstance(plan, str):
         raise TypeError(f"expected a plan in a catalogue row, got {plan!r}")
     rank, cases, runnable = (_count(value, name) for name in ("rank", "cases", "runnable"))
+    if not 0 <= runnable <= cases:
+        raise ValueError(f"expected 0 <= runnable <= cases, got runnable={runnable}, cases={cases}")
     return {"rank": rank, "cases": cases, "runnable": runnable, "plan": plan}
 
 
@@ -91,7 +93,12 @@ def _counts(value: object) -> Counts:
         for outcome in counts:
             if not isinstance(outcome, str):
                 raise TypeError(f"expected the name of an outcome, got {outcome!r}")
-            done[row][outcome] = _count(counts, outcome)
+            if outcome not in ("passed", "disagreed", "failed"):
+                raise ValueError(f"unknown outcome {outcome!r} in row {row!r}")
+            count = _count(counts, outcome)
+            if count < 0:
+                raise ValueError(f"negative {outcome} count {count} in row {row!r}")
+            done[row][outcome] = count
     return {"catalogue": _rows(value.get("catalogue")), "outcomes": done}
 
 
