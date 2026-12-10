@@ -130,7 +130,7 @@ def EntryError.code : EntryError → UInt32
 /-- The value of a key in a record, if the record has the key. -/
 def lookup (r : Enr) (key : ConsensusKey) : Option Rlp.Item :=
   -- Each key is an ASCII name, whose UTF-8 bytes are its ASCII bytes.
-  (r.pairs.find? (·.1 = key.name.toUTF8)).map (·.2)
+  r.get key.name.toUTF8
 
 /-- The bytes of a key in a record, if the record has the key. -/
 def lookupBytes (r : Enr) (key : ConsensusKey) : Except EntryError (Option ByteArray) :=
