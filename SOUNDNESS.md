@@ -6383,7 +6383,7 @@ For the empty header it is the root of the empty execution header of that fork.
 Otherwise the block hash climbs as field 12 of the execution header, through a slice of the branch that ends before its last 4 nodes.
 The slice has the 5 nodes before them from Deneb, and the 4 before them before Deneb; a shorter branch gives a length error.
 These two are rewrite lemmas.
-`getLcExecutionRoot_eq_payloadHeaderRoot` (`Consensus/Proofs/LightClient/Execution.lean`) binds the rebuilt root to the payload of a body.
+`getLcExecutionRoot_payloadHeaderRoot` (`Consensus/Proofs/LightClient/Execution.lean`) binds the rebuilt root to the payload of a body.
 Take a valid header from Gloas at a slot from Capella and before Gloas, other than the empty header, and a body from Capella to Fulu whose root is the body root of the header.
 Then the rebuilt execution root is the root of the header of the payload of that body.
 Otherwise a search over the climbs of the last four nodes of the two branches, from node 25 to the body root, names a SHA-256 collision.

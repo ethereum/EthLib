@@ -1134,7 +1134,7 @@ private theorem getLcExecutionRoot_climbs {config : Config} (gloas : .glamsterda
 Take a body from Capella to Fulu whose root is the body root, with the header of its payload.
 
 The rebuilt execution root is the root of that payload header, or a search names a collision. -/
-theorem getLcExecutionRoot_eq_payloadHeaderRoot {config : Config} (gloas : .glamsterdam ≤ fork)
+theorem getLcExecutionRoot_payloadHeaderRoot {config : Config} (gloas : .glamsterdam ≤ fork)
     {header : LightClientHeader preset fork}
     (valid : isValidLightClientHeader config header = .ok true)
     (earlier : computeEpochAtSlot preset header.beacon.slot < config.GLOAS_FORK_EPOCH)
