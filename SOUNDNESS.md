@@ -10724,7 +10724,14 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   `DirectSafety.exists_wins_of_not_bls_verifySoundOn` (same file) shows that a failure of the assumption on the header calls is such a winning call.
   That holds for EthLib's checks and the relation of honest signers, with the hash to `G2` in place of the oracle.
   So applying the bound to EthLib's checks treats the hash to `G2` as the random oracle, which is the idealisation of A4.
-  A forger that finds the failing call hashes the message of each header call of the runs, so `q` grows by their number, and no theorem states that step.
+  `DirectSafety.twoRunsFailProbability_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedForgeryStep.lean`) states the step from a failure to such a forger, for the single check with the oracle's hash.
+  A forger that outputs two runs within `q` hash calls fails the assumption on their header calls with probability at most `n * (q + H + 1)` times the advantage of a named co-Diffie-Hellman solver.
+  Its forger `withCalls` hashes the message of each listed call and then makes the final hash call of the game, so `q` grows to `q + H + 1`.
+  The theorem takes, for each pair of runs the forger can output, a list of at most `H` calls that holds every header call, because those calls form a set.
+  Without that premise a failing call outside the list is never hashed, and the forger can miss it.
+  A caller discharges it with the two signed headers of each proposer slashing in the blocks of the runs.
+  Those are the headers that phase0 `process_proposer_slashing` checks with `bls.Verify`, and no definition in EthLib builds that list yet.
+  No theorem proves the converse: that every win of `withCalls` is a failure of the assumption.
   The bound loses `log2 n + log2 q` bits against the co-Diffie-Hellman solver.
   The bound gives a probability, and reading it as the absence of forgery in one pair of runs is left informal.
   The bound on the aggregate calls of two runs from a Phase 0 deposit genesis is stated below, in the tagged deposit-pair model.
