@@ -25,16 +25,21 @@ open Lean (Json ToJson toJson)
 /-- Each fork that activates by time, with the name that a configuration file gives it. -/
 def forkNames : List (Fork × String) := [
   -- EIP-6953: Shanghai, the execution side of Shapella.
+  -- https://eips.ethereum.org/EIPS/eip-6953#post-merge-upgrades
   (.shapella, "shanghai"),
   -- EIP-7569: Cancun, the execution side of Dencun.
+  -- https://eips.ethereum.org/EIPS/eip-7569
   (.dencun, "cancun"),
   -- EIP-7600: Prague, the execution side of Pectra.
+  -- https://eips.ethereum.org/EIPS/eip-7600
   (.pectra, "prague"),
   -- EIP-7607: Osaka, the execution side of Fusaka.
+  -- https://eips.ethereum.org/EIPS/eip-7607
   (.fusaka, "osaka"),
-  -- EIP-7892: the BPO forks, with one name on both sides.
+  -- EIP-7892: the BPO forks, named `bpo1`, `bpo2` and so on.
+  -- https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration
   (.bpo1, "bpo1"), (.bpo2, "bpo2"), (.bpo3, "bpo3"), (.bpo4, "bpo4"), (.bpo5, "bpo5"),
-  -- Hoodi genesis file: Amsterdam, the execution side of Glamsterdam, since no EIP names it.
+  -- Hoodi genesis file: Amsterdam, since no EIP names the execution side of Glamsterdam.
   -- https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json#L23
   (.glamsterdam, "amsterdam")
   -- Hegotá is missing, since no source gives the key of its time yet.
