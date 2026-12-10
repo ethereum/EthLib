@@ -304,7 +304,8 @@ It is the carries of both queues at `x`, plus their churn bounds at the last cei
 Each churn counts once per epoch through `high + 3`, from the start of its queue at `x`.
 
 The flag says whether the churns of Gloas apply. -/
-noncomputable def queueChargeBound (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) : Nat :=
+noncomputable def queueChargeBound (config : Config) (gloas : Bool) (x : ForkedBeaconState preset)
+    (high : Nat) : Nat :=
   exitBalanceCarry x + consolidationBalanceCarry x +
     (driftHorizon x high + 2 - (exitQueueStart x - (getCurrentEpoch x.state).toNat)) *
       exitCapFor preset config gloas
@@ -329,14 +330,8 @@ theorem departureCharges_le_of_supported {gloas : Bool} {g x y : ForkedBeaconSta
     (supported : Apriori.Internal.SupportedWith gloas shared tail high)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (electra : .pectra ≤ x.fork) :
     ((tail.departureCharges.filter fun c => c.epoch ≤ high + 3).map (·.amount)).sum ≤
-      exitBalanceCarry x + consolidationBalanceCarry x +
-        (driftHorizon x high + 2 - (exitQueueStart x - (getCurrentEpoch x.state).toNat)) *
-          exitCapFor preset config gloas
-            (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1)) +
-        (driftHorizon x high + 2 -
-            (consolidationQueueStart x - (getCurrentEpoch x.state).toNat)) *
-          consolidationChurnFor preset config gloas
-            (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1)) := by
+      queueChargeBound config gloas x high := by
+  unfold queueChargeBound
   obtain ⟨exitRates, rates⟩ := churnRates_le_of_supported shared tail supported twoSlots electra
   have genesis := supported.1
   -- Each step starts at a reachable state, whose registry positions fit 64 bits.
@@ -846,6 +841,7 @@ theorem scheduledExitStake_le_of_supported {gloas : Bool} {g x u : ForkedBeaconS
     supported twoSlots
   have loss := lossCorrection_le_lossBudgetWith shared head supported twoSlots bands replayed
   have charges := departureCharges_le_of_supported shared head supported twoSlots electra
+  unfold queueChargeBound at charges
   omega
 
 

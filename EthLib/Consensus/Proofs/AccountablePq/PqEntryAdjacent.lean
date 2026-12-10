@@ -606,13 +606,13 @@ private theorem previousOnlyStake_upgradeToPq_le_split {pre : BeaconState preset
     (far : (getCurrentEpoch pre).toNat < FAR_FUTURE_EPOCH.toNat) :
     previousOnlyStake (⟨.pq, post⟩ : ForkedBeaconState preset) ≤
       previousOnlyUnslashedStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) +
-        slashedUnwithdrawableStake (⟨.pq, post⟩ : ForkedBeaconState preset) +
+        slashedLockedStake (⟨.pq, post⟩ : ForkedBeaconState preset) +
         upgradeMovedStake pre := by
   have size := upgradeToPq_validators_size upgraded
   have epoch := getCurrentEpoch_upgradeToPq upgraded
   have previous : getPreviousEpoch post = getPreviousEpoch pre := by
     simp only [getPreviousEpoch, epoch]
-  unfold previousOnlyStake previousOnlyUnslashedStake slashedUnwithdrawableStake upgradeMovedStake
+  unfold previousOnlyStake previousOnlyUnslashedStake slashedLockedStake upgradeMovedStake
   dsimp only
   rw [sum_map_eq_sum_range, sum_map_eq_sum_range, sum_map_eq_sum_range, sum_zipIdx_eq_range]
   simp only [Array.length_toList, size, ← Finset.sum_add_distrib]
@@ -698,7 +698,7 @@ theorem previousOnlyStake_le_moved_of_enterPq {g x s t : ForkedBeaconState prese
     previousOnlyStake t ≤
       scheduledExitStake x (driftHorizon x high) + gainBudgetWith (config := config) true x high +
         lossBudgetWith (config := config) true x high +
-        queueChargeBound (config := config) true x high + slashedUnwithdrawableStake t +
+        queueChargeBound config true x high + slashedLockedStake t +
         upgradeMovedStake pre := by
   obtain ⟨pre', slot', post, upgraded, same⟩ :=
     advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
@@ -736,8 +736,9 @@ theorem previousOnlyStake_le_moved_of_enterPq {g x s t : ForkedBeaconState prese
     stakeCeilingWith_withoutPq _ _ _ _ _ _ _ _ _ _
   rw [gainBudgetWith_withoutPq] at gain
   rw [lossBudgetWith_withoutPq] at loss
+  unfold queueChargeBound at charges
   rw [ceiling] at charges
-  change _ ≤ queueChargeBound (config := config) true x high at charges
+  change _ ≤ queueChargeBound config true x high at charges
   -- The upgrade splits the previous-only stake.
   have delay : ∀ v ∈ pre.validators.data, v.exitEpoch ≠ FAR_FUTURE_EPOCH →
       v.exitEpoch.toNat + 1 ≤ v.withdrawableEpoch.toNat := by
@@ -883,7 +884,7 @@ theorem upgradeMovedStake_le (pre : BeaconState preset .hegota)
     (indexable : pre.RegistryIndexable) (ordered : ExitsOrdered pre) :
     upgradeMovedStake pre ≤
       upgradeExitStake pre +
-        slashedUnwithdrawableStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) +
+        slashedLockedStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) +
         preActiveStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) := by
   classical
   let S := (unslashedIndices pre).filter (¬ PqRegistered pre ·)
@@ -918,7 +919,7 @@ theorem upgradeMovedStake_le (pre : BeaconState preset .hegota)
     else 0
   have movedSum := funding_sum_zipIdx vs fun v i =>
     if upgradeMovesExit pre i v then v.effectiveBalance.toNat else 0
-  unfold slashedUnwithdrawableStake preActiveStake upgradeMovedStake
+  unfold slashedLockedStake preActiveStake upgradeMovedStake
   dsimp only
   rw [movedSum, slashedSum, preSum]
   refine le_trans ?_ (Nat.add_le_add_right (Nat.add_le_add_right exits _) _)

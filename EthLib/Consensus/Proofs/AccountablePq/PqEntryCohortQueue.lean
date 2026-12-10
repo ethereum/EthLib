@@ -128,15 +128,18 @@ private theorem DepartureQueueTrace.count_at_le_max {earliest epoch : Epoch}
 
 Each selected charge is at least `floor`.
 
-There are at most two of them, one per queue, plus both per-epoch bounds over `floor`.
+Their number is at most two, one per queue, plus both per-epoch bounds divided by `floor`.
 
 Each per-epoch bound is the larger of the carry of its queue at `x` and its churn at the ceiling.
 
 The unselected charges may share that epoch; they only spend the same churn. -/
 theorem departureCharges_count_at_epoch_le {gloas : Bool} {g x y : ForkedBeaconState preset}
+    -- A supported branch continues a run from genesis to `x`.
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
     (supported : Apriori.Internal.SupportedWith gloas shared tail high)
+    -- An epoch has at least two slots, and the start is from Electra.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (electra : .pectra ≤ x.fork)
+    -- Each selected charge is at least a positive floor.
     (selected : DepartureCharge → Bool) {floor : Nat} (positive : 0 < floor)
     (large : ∀ c ∈ tail.departureCharges, selected c = true → floor ≤ c.amount) (epoch : Nat) :
     (tail.departureCharges.filter fun c => decide (c.epoch = epoch) && selected c).length ≤
