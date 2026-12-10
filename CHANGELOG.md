@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `LinkWithChurn.le_of_run` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the churn term of a link that the justification step after a run justifies, by the bound of `churnTerm_le` at the end of the run (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `churnTerm_processSlot` (new, same file) shows that caching the roots of a slot keeps that churn term.
+  `Transition/DepartureQueue/Window.lean` now imports `Transition/FfgJustification.lean` publicly, since its statement reads `LinkWithChurn`.
+
 - In Lean, `Run.syncCommittee_aggregate` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) shows that in every state `x` of a run from genesis with `altair : .altair ≤ x.fork`, the aggregate key of the current and of the next sync committee is the aggregate of its keys (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Run.syncCommittees_of_draw` (new, same file) proves it: a property that every successful draw of a committee gives holds of both committees of each such state.
   `DirectSafety.syncAggregateChecks_keyScalar_sum` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) uses it: for each accepted sync check of a run from genesis, the scalars of the keys that the check reads sum to the scalars of the members whose bit is set.
