@@ -120,4 +120,28 @@ theorem checkFrameInclusion_error {fork : Fork} {chainId : UInt64} {env : BlockE
     cases h
     exact .inl ⟨_, rfl⟩
 
+/-- A transaction that fits in what its block has left still fits after no more gas of each kind. -/
+theorem checkGasCapacity_of_le {fork : Fork} {env : BlockEnvironment fork}
+    {used used' : BlockGas} {execution state blob : Nat}
+    (hx : used'.execution ≤ used.execution) (hs : used'.state ≤ used.state)
+    (hb : used'.blob ≤ used.blob)
+    (h : checkGasCapacity env used execution state blob = .ok ()) :
+    checkGasCapacity env used' execution state blob = .ok () := by
+  obtain ⟨h1, h2, h3⟩ := checkGasCapacity_ok_iff.mp h
+  exact checkGasCapacity_ok_iff.mpr ⟨by omega, by omega, by omega⟩
+
+/-- A frame transaction that may enter its block may enter it, with the same result, after less gas.
+
+Less gas means no more of each of the three gases. -/
+theorem checkFrameInclusion_of_le_used {fork : Fork} {chainId : UInt64}
+    {env : BlockEnvironment fork} {used used' : BlockGas} {state : TransactionState}
+    {tx : FrameTransaction} {included : FrameIncluded fork}
+    (hx : used'.execution ≤ used.execution) (hs : used'.state ≤ used.state)
+    (hb : used'.blob ≤ used.blob)
+    (h : checkFrameInclusion chainId env used state tx = .ok included) :
+    checkFrameInclusion chainId env used' state tx = .ok included := by
+  obtain ⟨-, h1, h2, h3⟩ := checkFrameInclusion_ok h
+  exact checkFrameInclusion_of_checkGasCapacity h
+    (checkGasCapacity_of_le hx hs hb (checkGasCapacity_ok_iff.mpr ⟨h1, h2, h3⟩))
+
 end EthLib.Execution.Transactions
