@@ -233,7 +233,7 @@ theorem frameIntrinsicGas_calldataFloor_mono {fork1 fork2 : Fork} {tx : FrameTra
 
 /-- Appending frames raises the intrinsic gas and call data floor by the price of those frames.
 
-The nonce terms and base price stay the same, so the intrinsic gas is additive over frames. -/
+The nonce terms and the base price stay the same. -/
 theorem frameIntrinsicGas_append_frames {fork : Fork} {tx : FrameTransaction}
     {g : FrameIntrinsicGas} (more : List Frame)
     (h : frameIntrinsicGas fork tx = .ok g) :
@@ -262,12 +262,13 @@ theorem frameIntrinsicGas_append_frames {fork : Fork} {tx : FrameTransaction}
       List.map_append, List.sum_append, Nat.mul_add, Nat.add_assoc, Nat.add_comm,
       Nat.add_left_comm]
 
-/-- From the provisional fork, with nonce keys, a non-single-use sequence adds its encoding cost.
+/-- From the provisional fork, with nonce keys, a sequence other than the single-use one is priced.
 
-The single-use sequence `MAX_NONCE_SEQ` is signed but never priced.
+Its gas is that of the same transaction with the single-use sequence, plus the price of `s`.
 
-Any other sequence adds `4 * tokens s` to execution gas and `floor * 4 * s.size` to the floor. -/
-theorem frameIntrinsicGas_singleUse_unpriced {fork : Fork} {tx : FrameTransaction}
+Its encoding `s` adds 4 gas per token to the execution gas and 4 floor tokens per byte to the floor.
+-/
+theorem frameIntrinsicGas_eq_singleUse_add {fork : Fork} {tx : FrameTransaction}
     {g : FrameIntrinsicGas} {s : ByteArray}
     (provisional : .provisional ≤ fork)
     (hkeys : tx.nonceKeys ≠ [])
