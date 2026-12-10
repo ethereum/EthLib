@@ -138,7 +138,8 @@ noncomputable def twoRunsAggregateFailProbability
 
 /-- The probability that some aggregate call of the runs wins at the oracle's hashes.
 
-A call left out of the list reads the zero scalar's hashes. -/
+The game hashes the listed calls, and a call left out of the list reads the zero scalar's hashes.
+-/
 noncomputable def twoRunsAggregateAnyFailProbability
     (adversary : TwoRunsAggregateOnlyAdversary preset n)
     (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature)) :
@@ -437,7 +438,7 @@ theorem twoRunsAggregateFailProbability_le_coCdhAdvantage [NeZero n]
     {q qD H K : ℕ} (hq : TwoRunsAggregateOnlyHashCallBound adversary q qD)
     -- For each output of the forger, the list has at most `H` calls.
     --
-    -- Its calls have at most `K` keys in all, a key counted once for each call that names it.
+    -- Its calls have at most `K` keys in all, counting each key every time a call lists it.
     (hH : ∀ a, ∀ z ∈ support (adversary.runAt a), (calls z.1).length ≤ H ∧
       ((calls z.1).map fun call => call.1.size).sum ≤ K)
     (hchar : 2 * (qD + 2 * K) + 1 ≤ Fr.modulus) :
@@ -609,7 +610,7 @@ theorem twoRunsAggregateAnyFailProbability_le_coCdhAdvantage [NeZero n]
     {q qD H K : ℕ} (hq : TwoRunsAggregateOnlyHashCallBound adversary q qD)
     -- For each output of the forger, the list has at most `H` calls.
     --
-    -- Its calls have at most `K` keys in all, a key counted once for each call that names it.
+    -- Its calls have at most `K` keys in all, counting each key every time a call lists it.
     (hH : ∀ a, ∀ z ∈ support (adversary.runAt a), (calls z.1).length ≤ H ∧
       ((calls z.1).map fun call => call.1.size).sum ≤ K)
     (hchar : 2 * (qD + 2 * K) + 1 ≤ Fr.modulus) :

@@ -10935,7 +10935,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   Its deposits must pass the byte check and its aggregate the byte fast aggregate check, all at the hashes of the oracle's tables.
   The probability of the event is at most the bound above at `q + H + 1` message and `qD + 2 * K` deposit hash calls, when `2 * (qD + 2 * K) + 1 <= r`.
   Here, for every output of the forger's run in the game, the list has at most `H` calls.
-  Its calls have at most `K` keys in all, a key counted once for each call that names it.
+  Its calls have at most `K` keys in all, counting each key every time a call lists it.
   Its forger `withCalls` hashes the message of each listed call and, when all its keys decode, the deposit pair of each key.
   The game's verification then hashes the picked call's deposits and message again, which adds `K` deposit calls and one message call at most.
   The game hashes every listed call, so the event never reads the junk hash of a missing table entry.
@@ -10943,7 +10943,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   It takes, for every output of the forger's run in the game, a list that holds every aggregate call of the runs.
   The forger must hash each call, and a set of calls cannot be enumerated in its run.
   `DirectSafety.TwoRunsAggregateForgery.winsAtTable_of_wins` (same file) is the bridge: under that premise a winning aggregate call is a listed call that wins.
-  Without the premise a call outside the list reads the zero scalar's hash, the identity, for its message and deposits, so that event can be met at a junk hash.
+  Without the premise a call outside the list reads the zero scalar's hash, the identity, for its message and deposits, so that event would read junk hashes.
   No theorem yet shows that the premise can be met: no definition in EthLib builds the list, and no theorem shows that the aggregate calls of a run are finite.
   Such a list holds, for each attestation and each side of each attester slashing in the blocks of the runs, the keys that its check reads, the signing root and the signature.
   Building it means replaying the operations of each block up to the check, since the check reads the registry of the state at that point.

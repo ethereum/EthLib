@@ -49,6 +49,7 @@ Not yet released.
   `twoRunsAggregateAnyFailProbability_le_coCdhAdvantage` (new, same file) gives the same bound for any aggregate call of the runs, when the list holds every one, through `TwoRunsAggregateForgery.winsAtTable_of_wins` (new).
   `Cryptography/Proofs/Bls/Security/MultiDepositLog.lean` (new) holds the facts of the deposit game that the step reads, and `Deposit.depQueries` (new, `MultiDeposit.lean`) names the deposit hash calls of verification.
   `list_of_mem_support_run_withQueryLog` (new, `Cryptography/Proofs/Bls/Security/MultiKeyLog.lean`) and `Base.find?_zip_map_of_mem` (new, `Base/Proofs/ListFind.lean`) state once the induction over a logged run and the pick that both forger steps share.
+  Their helper definitions and lemmas are new in the same files.
   No existing statement changes.
 
 - In Lean, for an attester slashing built from two aggregates that runs accepted, its failure at a slashing state is characterized, and an accepted one slashes every slashable validator in both (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
