@@ -10,9 +10,6 @@ import all EthLib.Consensus.Proofs.Transition.DepartureQueue.Sites
 -- The proofs use the private injection of charges into calls.
 import all EthLib.Consensus.Proofs.Transition.DepartureQueue.Window
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
-import EthLib.Consensus.Proofs.Transition.Trace
-import EthLib.Consensus.Proofs.Transition.ValidatorCaps
-import EthLib.Consensus.Proofs.Transition.Totality.Rewards
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Batteries.Data.UInt
 
@@ -151,37 +148,6 @@ private theorem DepartureQueueTrace.cut_le {earliest epoch : Epoch} {available l
         · rw [ite_eq_right opened] at whole
           omega
 
-/-- Every charge of a run from a state reached from genesis is at most the Electra cap. -/
-private theorem charge_amount_le {g w x : ForkedBeaconState preset}
-    (shared : Run config checks g w) (suffix : Run config checks w x)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset) :
-    ∀ c ∈ suffix.departureCharges, c.amount ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat := by
-  induction suffix with
-  | nil => simp [Run.departureCharges]
-  | @snoc middle last pre step ih =>
-    intro charge member
-    rcases List.mem_append.mp member with earlier | latest
-    · exact ih charge earlier
-    · obtain ⟨⟨old, i⟩, present, added⟩ := List.mem_filterMap.mp latest
-      dsimp only at added
-      split at added
-      · cases added
-      · split at added
-        · cases Option.some.inj added
-          have found : middle.state.validators.data[i]? = some old := by
-            simpa only [Array.getElem?_toList] using List.mem_zipIdx_iff_getElem?.mp present
-          -- The charge is an effective balance of a state reached from genesis.
-          have capped := UInt64.le_iff_toNat_le.mp ((shared.append pre).effectiveBalance_capped
-            genesis caps old (Array.mem_of_getElem? found))
-          have largest := withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset
-            middle.fork old
-          have activation := UInt64.le_iff_toNat_le.mp caps.activation
-          have compounding := UInt64.le_iff_toNat_le.mp caps.compounding
-          unfold Preset.largestEffectiveBalance at largest
-          dsimp only
-          omega
-        · cases added
-
 /-- An exit after the epoch of `x` that is scheduled at `x` has a charge in the run from `w`.
 
 Every exit assigned at `w` falls at or before that epoch. -/
@@ -193,34 +159,13 @@ private theorem scheduled_charge {w x : ForkedBeaconState preset}
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH)
     (late : (getCurrentEpoch x.state).toNat < v.exitEpoch.toNat) :
     ∃ c ∈ suffix.departureCharges, c.index = i ∧ c.epoch = v.exitEpoch.toNat := by
-  cases initial : w.state.validators.data[i]? with
-  | some old =>
-    by_cases unset : old.exitEpoch = FAR_FUTURE_EPOCH
-    · exact suffix.departure_charge_of_assigned i old v initial found unset assigned
-    · -- An exit assigned at `w` is kept, so it falls at or before the epoch of `x`.
-      obtain ⟨later, laterFound, kept⟩ := suffix.registryLifecycle.validators i old initial
-      have same : later = v := Option.some.inj (laterFound.symm.trans found)
-      have exit := kept.exitEpoch unset
-      have bound := settled i old initial unset
-      rw [same] at exit
-      rw [exit] at late
-      omega
-  | none =>
-    -- A validator created by the run enters with no exit, so its exit is charged later.
-    obtain ⟨m, n, pre, step, post, rfl, absent, arrived⟩ := Run.split_at_flip suffix
-      (fun z => i < z.state.validators.data.size)
-      (Nat.not_lt.mpr (Array.getElem?_eq_none_iff.mp initial))
-      (Array.getElem?_eq_some_iff.mp found).1
-    have earlyN : n.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
-    have read := Array.getElem?_eq_getElem arrived
-    have pending := (step.new_validators_unassigned earlyN i _
-      (Nat.le_of_not_lt absent) read).2
-    obtain ⟨c, member, index, epoch⟩ :=
-      post.departure_charge_of_assigned i _ v read found pending assigned
-    refine ⟨c, ?_, index, epoch⟩
-    rw [Run.departureCharges_append]
-    exact List.mem_append_right _ member
+  rcases suffix.departure_origin_of_lt_glamsterdam early i v found assigned with
+    ⟨old, initial, same⟩ | charged
+  · -- An exit assigned at `w` is kept, so it falls at or before the epoch of `x`.
+    have bound := settled i old initial (by rw [same]; exact assigned)
+    rw [same] at bound
+    omega
+  · exact charged
 
 /-- The rise of the effective balances of the exits that a run from `w` to `x` assigns.
 
@@ -229,9 +174,7 @@ It counts each charge whose exit epoch is after the epoch of `x` and at most `hi
 The rise of a charge is the effective balance at `x` of its validator above the charged balance. -/
 def chargedRise {w x : ForkedBeaconState preset} (suffix : Run config checks w x) (high : Nat) :
     Nat :=
-  ((suffix.departureCharges.filter fun c =>
-      (getCurrentEpoch x.state).toNat < c.epoch ∧ c.epoch ≤ high + 1).map fun c =>
-    effectiveAt x c.index - c.amount).sum
+  suffix.departureRise fun epoch => (getCurrentEpoch x.state).toNat < epoch ∧ epoch ≤ high + 1
 
 /-- The exits scheduled at `x` are at most their charges in the run from `w` and the rise.
 
@@ -391,7 +334,7 @@ theorem exitCarryExcess_le_of_settled {g w x : ForkedBeaconState preset}
       obtain ⟨inRun, window⟩ := List.mem_filter.mp member
       simp only [decide_eq_true_eq] at window
       obtain ⟨called, present, index, epoch, amount⟩ := matched charge inRun
-      have capped := charge_amount_le shared suffix genesis caps charge inRun
+      have capped := suffix.departureCharge_amount_le shared genesis caps charge inRun
       refine ⟨called, List.mem_filter.mpr ⟨present, ?_⟩, index, epoch, amount⟩
       simp only [decide_eq_true_eq]
       omega) (high + 1)

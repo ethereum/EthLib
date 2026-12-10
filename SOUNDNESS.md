@@ -6434,11 +6434,29 @@ Then twice the stake of the set of the target is at most three times the stake o
 The term is twice the stake of that set outside the active set of the current epoch, because the step divides by the active balance of the current epoch.
 `linkWithChurn_of_test` gives the same bound for one epoch whose test passes, when each counted attester is active in that epoch and cast a vote of the set for its link.
 `TargetFlagsVoted.attester` from Altair and `PendingVoted.attester` before it give that fact.
-With them, `linkWithChurn_of_test` would give the bound for the previous epoch when both pass, whose bit the finalization rules read; no theorem states that yet.
+`processJustificationAndFinalization_weighed` (same file) applies it to each recent epoch whose test passes, so it also gives the bound for the previous epoch when both pass, whose bit the finalization rules read.
 For the current epoch the term is zero.
 For the previous epoch, `exists_exitEpoch_eq_of_mem_sdiff_active` shows that it counts only validators that exit at the current epoch, when the registry stays within the limit of the preset.
 The theorem reads the unchecked active indices, and the bound makes each index equal to its registry position.
-The exit churn bounds that stake, but no theorem states that bound yet.
+`churnTerm_le` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds that stake, before Gloas, at the end of a run from a state `x` from Electra.
+The justification step of the next slot reads the same validators, through `processSlot`; no theorem states that link yet.
+The state `x` need not be reached from genesis.
+The stake weighs the effective balances at the end of the run, as the link does.
+The theorem also takes at least two slots per epoch, so that the current epoch is not the far future; before Gloas the registry stays within the preset's limit.
+It bounds the stake by the sum of four parts.
+The first is the stake of the validators that already exit at the current epoch at `x`, which the theorem leaves unbounded.
+The second and third are one per queue.
+A queue at `x` before the epoch adds one churn and one straddling call, a queue at the epoch adds the churn left there, and a queue past it adds nothing.
+The exit churn is at most `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` before Gloas; the consolidation churn at each site where the run reads it is at most a cap `cap` that the caller supplies.
+The theorem does not bound the queue state at `x`: its earliest epochs and its churn left are free.
+The last is the rise of the effective balances that the run charges at the epoch, from the charge to the end of the run (`Run.departureRise`).
+A charge reads the effective balance when the exit is assigned, and that balance may still rise until the exit: by rewards below the cap, or by a pending consolidation into a validator that later exits.
+Without the rise, `Run.exitingStake_le` would be false: one charged effective balance that rises after its charge breaks it.
+`churnTerm_le` could then fail when, in addition, a queue spends all that it may spend at the epoch.
+The rise is a term of the statement, not a bound: no theorem bounds it, as this section says of the rise in the exit carry of the weak subjectivity margin.
+With no rise, no exits at the epoch at `x`, and both queues at `x` before the epoch, the stake is at most the two churns and two straddling calls.
+Each straddling call counts at most a bound `big` that the caller supplies on every charge; `Run.departureCharge_amount_le` gives `MAX_EFFECTIVE_BALANCE_ELECTRA` when `x` is reached from genesis and the preset orders its caps.
+`departure_charges_at_epoch_le` (same file) gives the bound of the charges, and `Run.exitingStake_le` adds the other two parts.
 So one step gives the stake condition of a supermajority link of the model, up to that term.
 The beacon chain leaves slashed attesters out, and the model counts them, so the converse does not hold.
 The ancestry of the blocks of the link is not shown yet.
