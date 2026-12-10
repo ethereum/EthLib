@@ -10929,8 +10929,19 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   It reads each participating key's accepted deposit off the genesis or blocks via `DirectSafety.aggregateCalls_deposited`, giving the bound `n * (q * coCdh + (q + 4 * qD + 1) / r)` for `q >= 1` and `2 * qD + 1 <= r`.
   `DirectSafety.exists_wins_of_not_bls_aggregateSoundOn` (same file) shows that any failure of `SignatureChecks.bls.AggregateSoundOn` on those calls yields a winning call, with the message at its hash to `G2` and each deposit at the hash to `G2` of its signing root.
   The bound reads the hashes of the tagged oracle, and that winning call reads the concrete hashes, so the two meet only through the idealisation below.
-  A forger that finds the failing call hashes the message of each aggregate call and the deposit of each of its keys, so `q` and `qD` grow by their numbers, and no theorem states that step.
-  The bound loses `log2 n + log2 q` bits against the co-Diffie-Hellman solver.
+  `DirectSafety.twoRunsAggregateFailProbability_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedAggregateForgeryStep.lean`) states the step from such a winning call to a forger, at the oracle's hashes.
+  A forger outputs two runs from a Phase 0 deposit genesis within `q` message and `qD` deposit hash calls.
+  The event is that an aggregate call of the runs names an honest key that never signed its message, while its deposits pass the byte check and its aggregate passes the byte fast aggregate check, all at the hashes of the oracle's tables.
+  Its probability is at most the bound above at `q + H + 1` message and `qD + 2 * K` deposit hash calls, when `2 * (qD + 2 * K) + 1 <= r`.
+  Here `H` counts the calls of a list and `K` their keys.
+  Its forger `withCalls` hashes the message of each listed call and the deposit pair of each of its keys.
+  The game's verification then hashes the picked call's deposits and message again, which adds `K` deposit calls and one message call at most.
+  The theorem takes, for each pair of runs the forger can output, a list that holds every aggregate call, because those calls form a set.
+  Without that premise a winning call outside the list is not guaranteed to be selected or hashed, and the forger can miss it.
+  A caller discharges it with the indexed attestations of the attestations and attester slashings in the blocks of the runs, the checks that `aggregateCalls` collects; no definition in EthLib builds that list yet.
+  The bound covers no single check of the runs and no aggregate of sync committees or payload attestations.
+  No theorem proves the converse: that every win of `withCalls` is such a call.
+  The bound with a named call loses `log2 n + log2 q` bits against the co-Diffie-Hellman solver, and the runs-only bound loses `log2 n + log2 (q + H + 1)`.
   Applying that game to Ethereum still relies on two things outside the theorem.
   First, it assumes an honest key signs a deposit message only for its own key, and signs nothing but signing roots of Ethereum domain types.
   That assumption covers both deposit domains: the deposit messages of validators, and of the builders that the Gloas upgrade takes from the queue, are signed under `DOMAIN_DEPOSIT`, while a builder deposit request after the upgrade is signed under `DOMAIN_BUILDER_DEPOSIT`.
