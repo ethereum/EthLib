@@ -469,8 +469,6 @@ theorem startSlack_le_growth_of_enterPq {g x s t : ForkedBeaconState preset}
           (unassignedPreStake x) (fundingCarry x) (driftHorizon x high) 0 *
         preset.downwardBand +
       slashedLockedStake t := by
-  -- The bound needs neither the positive delay nor the margin before the far future.
-  clear delay below
   classical
   have count := fresh_card_le_of_enterPq shared tail genesis caps aligned twoSlots positive electra
     crossing early entered window
