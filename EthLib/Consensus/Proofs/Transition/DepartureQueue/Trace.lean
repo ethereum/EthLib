@@ -474,7 +474,7 @@ private theorem DepartureQueueCall.epoch_spend (call : DepartureQueueCall)
     · simp only [before, ↓reduceIte]
       exact Nat.zero_le _
 
-/-- The weighted calls of a trace that land at one epoch spend at most its potential.
+/-- The weighted calls of a trace that land at one epoch spend at most its queue's potential.
 
 Each weight is at most the amount of its call and at most `big`, and each rate at most `cap`. -/
 theorem DepartureQueueTrace.epoch_le_weighted (target cap big : Nat) :

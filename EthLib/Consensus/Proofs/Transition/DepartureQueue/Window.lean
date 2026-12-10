@@ -32,7 +32,7 @@ The charges of a run fit the capacity of the departure queues.
 
 From Electra the charges at one exit epoch fit one churn and one straddling call per queue.
 
-Before Gloas they bound the churn term of a justification step.
+Before Gloas they bound the stake behind the churn term of a justification step.
 
 Most bounds assume a fork before Gloas; the bounds with caller caps hold at every fork.
 
@@ -326,7 +326,7 @@ theorem departure_charges_at_epoch_le {x y : ForkedBeaconState preset}
     ((tail.departureCharges.filter fun c => c.epoch = target).map (·.amount)).sum ≤
       -- The exit queue spends its churn and one straddling call before it reaches the epoch.
       --
-      -- At the epoch it spends what is left there.
+      -- At the epoch it spends what is left there, and after it nothing.
       (if (x.state.earliestExitEpoch electra).toNat < target then exitCap + big
         else if (x.state.earliestExitEpoch electra).toNat = target then
           (x.state.exitBalanceToConsume electra).toNat else 0) +
@@ -1250,7 +1250,6 @@ theorem _root_.EthLib.Consensus.Run.departureCharge_amount_le {g w x : ForkedBea
           omega
         · cases added
 
-
 /-- How far the effective balances that a run charges at the chosen exit epochs rise by its end.
 
 Each term is the effective balance at the end less the charge, and a fall counts as zero. -/
@@ -1261,7 +1260,9 @@ def _root_.EthLib.Consensus.Run.departureRise {x y : ForkedBeaconState preset}
 
 /-- Before Gloas, take validators that exit at one epoch at the end of a run.
 
-Their stake is at most that of those exiting there at the start, the charges and the rise. -/
+Their stake at the end is at most that of those already exiting there at the start.
+
+The charges and the rise at that epoch make up the rest. -/
 theorem _root_.EthLib.Consensus.Run.exitingStake_le {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (early : y.fork < .glamsterdam) (target : Nat)
     (exiting : Finset ValidatorIndex)
@@ -1323,16 +1324,16 @@ theorem _root_.EthLib.Consensus.Run.exitingStake_le {x y : ForkedBeaconState pre
     Models.stake weight inherited + (charged.map (·.amount)).sum + tail.departureRise (· = target)
   omega
 
-/-- Before Gloas, a run from Electra bounds the churn term of a justification step.
+/-- Before Gloas, a run from Electra bounds the stake behind the churn term at its end.
 
-The term is the stake of the validators active in the previous epoch and not in the current one.
+It is the stake of the validators active in the previous epoch and not in the current one.
 
-The bound is the sum of the parts of the statement, and each charge must be at most `big`. -/
+Each charge of the run must be at most `big`. -/
 theorem churnTerm_le {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
     -- An epoch has at least two slots, so the current epoch is not the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (within : y.state.RegistryWithinLimit) (cap big : Nat)
+    (cap big : Nat)
     -- The consolidation churn where each site of the run reads it is at most `cap`.
     (rates : ∀ site ∈ tail.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
@@ -1347,7 +1348,7 @@ theorem churnTerm_le {x y : ForkedBeaconState preset} (tail : Run config checks 
           (getActiveValidatorIndices y.state (getCurrentEpoch y.state)).toFinset).filter
             fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
               old.exitEpoch.toNat = (getCurrentEpoch y.state).toNat) +
-      -- One exit churn and one straddling call, or the exit churn left at that epoch.
+      -- One exit churn and one straddling call, the exit churn left at that epoch, or nothing.
       (if (x.state.earliestExitEpoch electra).toNat < (getCurrentEpoch y.state).toNat then
           config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat + big
         else if (x.state.earliestExitEpoch electra).toNat = (getCurrentEpoch y.state).toNat then
@@ -1362,7 +1363,8 @@ theorem churnTerm_le {x y : ForkedBeaconState preset} (tail : Run config checks 
       tail.departureRise (· = (getCurrentEpoch y.state).toNat) := by
   -- Each validator of the term exits at the current epoch.
   have stake := tail.exitingStake_le early (getCurrentEpoch y.state).toNat _ fun i member => by
-    obtain ⟨v, found, exit⟩ := exists_exitEpoch_eq_of_mem_sdiff_active within member
+    obtain ⟨v, found, exit⟩ :=
+      exists_exitEpoch_eq_of_mem_sdiff_active (y.state.validators.size_le early) member
     exact ⟨v, found, exit ▸ getCurrentEpoch_ne_farFuture twoSlots y.state, by rw [exit]⟩
   -- Before Gloas the exit churn is at most its cap, and every registry position fits 64 bits.
   have charges := departure_charges_at_epoch_le tail electra (getCurrentEpoch y.state).toNat cap
