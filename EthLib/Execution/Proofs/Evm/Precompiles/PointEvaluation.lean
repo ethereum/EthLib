@@ -24,7 +24,7 @@ import EthLib.Base.Proofs.CodeInjective
 namespace EthLib.Execution.Evm.Precompiles.PointEvaluation
 
 open EthLib.Cryptography.Bls (Fr G1)
-open EthLib.Base (Bytes32 readBytes)
+open EthLib.Base (Bytes32 bind_ok_iff mapError_ok_iff readBytes)
 open EthLib.Cryptography.Kzg (VersionedHash kzgCommitmentToVersionedHash TrustedSetup Bytes48
   validateKzgG1Point bytesToBlsField)
 
@@ -89,6 +89,24 @@ theorem pointEvaluation_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArra
     simp only [reduceCtorEq, false_iff, not_exists]
     intro h
     exact absurd h fits
+
+/-- A successful call has canonical encodings of both scalar inputs. -/
+theorem scalar_encodings_canonical_of_pointEvaluation_eq_ok
+    {data : ByteArray} {gas : Nat} {out : ByteArray} (h : pointEvaluation data gas = .ok out) :
+    ∃ fits : data.size = INPUT_BYTES,
+      EthLib.Base.ByteOrder.ofBE
+        (readBytes data 32 32 (by simp [fits, INPUT_BYTES])).toList < Fr.modulus ∧
+      EthLib.Base.ByteOrder.ofBE
+        (readBytes data 64 32 (by simp [fits, INPUT_BYTES])).toList < Fr.modulus := by
+  obtain ⟨fits, -, -, hVerify, -⟩ := (pointEvaluation_eq_ok_iff data gas out).mp h
+  unfold verifyKzgProof at hVerify
+  -- The verifier decodes the commitment before the two scalars.
+  obtain ⟨_, -, hScalars⟩ := bind_ok_iff.mp hVerify
+  obtain ⟨_, hz, hRest⟩ := bind_ok_iff.mp hScalars
+  obtain ⟨_, hy, -⟩ := bind_ok_iff.mp hRest
+  obtain ⟨hzValue, hzBound⟩ := Fr.fromBytesBE_ok (mapError_ok_iff.mp hz)
+  obtain ⟨hyValue, hyBound⟩ := Fr.fromBytesBE_ok (mapError_ok_iff.mp hy)
+  exact ⟨fits, hzValue ▸ hzBound, hyValue ▸ hyBound⟩
 
 /-- The order of the BLS12-381 groups, the value of `BLS_MODULUS` in EIP-4844. -/
 theorem Fr_modulus : Fr.modulus = 52435875175126190479447740508185965837690552500527637822603658699938581184513 :=
