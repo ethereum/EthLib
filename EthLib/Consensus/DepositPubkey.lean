@@ -16,10 +16,18 @@ public import EthLib.Cryptography.Xmss.Types
 
 The input is 48 raw bytes, not a `BLSPubkey`: it can also name an XMSS key.
 
-A leanXMSS key and a VRF root are 36 bytes, so an XMSS key follows 12 zero bytes.
+EIP-8530 at the commit cited gives 16 zero bytes, a 32-byte key and a 32-byte VRF root.
+
+leanVM's 144-bit [leanXMSS][xmss] and [leanVRF][vrf] make a key and a root 36 bytes.
+
+So here an XMSS key follows 12 zero bytes, and a VRF root takes the first 36 bytes of a signature.
+
+Their legacy derivations take the first 36 bytes of SHAKE256, as leanVRF hashes.
 
 [requests]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests
 [migration]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#key-migration
+[xmss]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/formal/Statement/LeanXmss.lean
+[vrf]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/doc/lean_vrf/main.tex
 -/
 
 @[expose] public section

@@ -49,9 +49,9 @@ open EthLib.Base (Address BlobSchedule Bytes32 Fork Hash32 Since U256)
 
 leanSPHINCS is leanVM's scheme, which the specification cannot import.
 
-The proofs tie a check to leanVM's verification.
+No leanVM definition at the pinned commit gives the leanSPHINCS of EIP-8141.
 
-The bindings pass leanVM's checks to runs of blocks and transactions, and to the JSON-RPC export.
+So the bindings pass the checks that reject every proof to runs of blocks and transactions.
 
 The Engine API takes no payload from Hegotá, which adds proofs, so it keeps the default. -/
 structure ProofVerifiers where

@@ -23,7 +23,7 @@ open Base
 
 /-- The 36 bytes that leanXMSS signs for a 32-byte root: the root, then four zero bytes.
 
-A signing root and the message of a proof of possession are 32 bytes, so both are padded. -/
+From PQ a signing root is 32 bytes, so the root is padded. -/
 def padToMessage (root : Bytes32) : Bytes36 :=
   root ++ (Vector.replicate 4 0 : Vector UInt8 4)
 

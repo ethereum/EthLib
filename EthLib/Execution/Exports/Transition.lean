@@ -17,7 +17,9 @@ The chain crosses the boundary as three inputs.
 
 The run takes the checks of the protocol verifiers as an argument.
 
-The export of the transition sits in `Exports.LeanSphincs`, which passes leanVM's checks.
+The export of the transition sits in `Exports.LeanSphincs`.
+
+It passes the checks that reject every proof.
 -/
 
 public section

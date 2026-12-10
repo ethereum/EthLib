@@ -18,7 +18,7 @@ At a protocol verifier, the frame's limit covered the warm access, and the verif
 
 In an included transaction, the secp256k1 and P-256 verifiers accept the proof.
 
-Under the checks of the exports, no claim names the leanSPHINCS verifier.
+Under the checks that reject every proof, no claim names the leanSPHINCS verifier.
 
 Source: [EIP-8141, Proof Frames][proof-frames] and [EIP-8141, `HASCLAIM`][hasclaim].
 
@@ -326,15 +326,13 @@ theorem checkFrameInclusion_hasClaim_p256 {fork : Fork} {chainId : UInt64}
   obtain ⟨hgas, hverify⟩ := proveWithProtocolVerifier_p256_iff.mp hprove
   exact ⟨frame, hmem, hmode, htarget, hkey, hmsg, by omega, hverify⟩
 
-/-- Under the checks of the exports, no `HASCLAIM` names the leanSPHINCS verifier.
-
-They prove no claim of it, since no leanVM definition gives the leanSPHINCS of EIP-8141. -/
-theorem checkFrameInclusion_not_hasClaim_leanSphincs {fork : Fork} {chainId : UInt64}
+/-- Under the checks that reject every proof, no `HASCLAIM` names the leanSPHINCS verifier. -/
+theorem checkFrameInclusion_not_hasClaim_leanSphincs_of_rejectAll {fork : Fork} {chainId : UInt64}
     {blockEnv : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
     {tx : FrameTransaction} {included : FrameIncluded fork}
     {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address}
     {out : FrameTxOutput} {key msg : U256}
-    (hver : blockEnv.verifiers = .leanVM)
+    (hver : blockEnv.verifiers = .rejectAll)
     (hinc : checkFrameInclusion chainId blockEnv used state tx = .ok included)
     (hproc : processFrameTransaction fork blockEnv included.validation (included.env tx)
       included.fees baseFee blobBaseFee included.state precompiles = .ok out) :
@@ -353,7 +351,7 @@ theorem checkFrameInclusion_not_hasClaim_leanSphincs {fork : Fork} {chainId : UI
   obtain ⟨frame, hmem, hmode, htarget, hkey, hmsg, haccess, hprove⟩ :=
     processFrameTransaction_hasClaim_of_isProtocolVerifier (env := included.env tx)
       hval hproc hproto hb
-  rw [hver, proveWithProtocolVerifier_leanVM_leanSphincs] at hprove
+  rw [hver, proveWithProtocolVerifier_rejectAll_leanSphincs] at hprove
   cases hprove
 
 end EthLib.Execution.Transactions

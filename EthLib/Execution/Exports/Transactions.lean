@@ -32,7 +32,7 @@ The message of an error names the rule that failed, so a test can match it.
 
 The run of a transaction takes the checks of the protocol verifiers.
 
-Its export sits in `Exports.LeanSphincs`, which passes leanVM's checks.
+Its export sits in `Exports.LeanSphincs`, which passes the checks that reject every proof.
 
 The trace rejects a frame transaction, so it runs no proof frame.
 -/

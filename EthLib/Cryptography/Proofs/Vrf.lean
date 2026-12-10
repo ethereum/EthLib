@@ -109,7 +109,7 @@ private theorem vrfProof_ext {p q : VRFProof} (h0 : p[0] = q[0])
 
 /-- Two VRF reveals valid under one root and one slot are equal, or expose a collision.
 
-The collision is on two 48-byte leaf inputs, or on two 64-byte node inputs on the path to the root.
+The collision is on two 52-byte leaf inputs, or on two 72-byte node inputs on the path to the root.
 
 The search over the two branches finds the node collision. -/
 theorem isValidVrfProof_eq_or_collision {vrfRoot : Bytes36} {slot : UInt64} {p q : VRFProof}
@@ -142,7 +142,7 @@ theorem isValidVrfProof_eq_or_collision {vrfRoot : Bytes36} {slot : UInt64} {p q
       · exact .inr (.inl ⟨h0, hcol⟩)
   · obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hsome
     obtain ⟨hne, hhash⟩ := (Merkle.findCollision_valid _ _ _ _ _ _ c hc).1
-    -- Distinct child pairs with one parent are distinct 72-byte inputs with one Keccak-256 hash.
+    -- Distinct child pairs with one parent are distinct 72-byte inputs with one SHAKE256 hash.
     rcases hashVrfChildren_eq_or_collision hhash with ⟨h1, h2⟩ | hcol
     · exact absurd (Prod.ext h1 h2) hne
     · exact .inr (.inr ⟨c, hc, hcol⟩)

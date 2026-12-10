@@ -146,7 +146,11 @@ instance : SszType ConsolidationRequest :=
 
 /-- From Heze: a request, sent from the withdrawal address, to register PQ data for a validator.
 
-The data has 72 bytes, room for a post-quantum public key and a RANDAO commitment. -/
+The data has 72 bytes, room for a post-quantum public key and a RANDAO commitment.
+
+The PQ fork reads a 36-byte leanXMSS key, then a 36-byte VRF root.
+
+[EIP-8483] gives 68 bytes instead, with 32 bytes after the key, so its records do not decode here. -/
 structure ValidatorPQRegistrationRequest where
   /-- The address that sent the request. -/
   sourceAddress : ExecutionAddress

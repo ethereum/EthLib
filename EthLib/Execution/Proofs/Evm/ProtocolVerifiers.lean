@@ -10,7 +10,9 @@ The specification takes the check of leanSPHINCS from the block environment.
 
 The bindings pass the checks that `Exports.LeanSphincs` defines.
 
-leanVM's statement at the pinned commit defines the 144-bit leanSPHINCS, which EIP-8141 does not take.
+leanVM's statement at the pinned commit defines the 144-bit leanSPHINCS.
+
+EIP-8141 does not take that scheme.
 
 So those checks prove no claim of the leanSPHINCS verifier.
 
@@ -27,19 +29,6 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base
 open EthLib.Execution.FrameTransactions
-
-/-- The checks of the exports prove no claim of the leanSPHINCS verifier.
-
-leanVM's statement at the pinned commit defines no leanSPHINCS of EIP-8141. -/
-theorem proveWithProtocolVerifier_leanVM_leanSphincs (key message : Bytes32)
-    (proof : ByteArray) (gas : Nat) :
-    proveWithProtocolVerifier .leanVM LEANSPHINCS_VERIFIER key message proof gas = false := by
-  have hgas : protocolVerifierGas LEANSPHINCS_VERIFIER = some LEANSPHINCS_VERIFIER_GAS := by
-    decide
-  have h1 : ¬LEANSPHINCS_VERIFIER = SECP256K1_VERIFIER := by decide
-  have h2 : ¬LEANSPHINCS_VERIFIER = P256_VERIFIER := by decide
-  simp only [proveWithProtocolVerifier, hgas, h1, h2, ite_false, leanSphincsVerifier,
-    ProofVerifiers.leanVM, Bool.and_false]
 
 /-- The checks that reject every proof prove no claim of the leanSPHINCS verifier. -/
 theorem proveWithProtocolVerifier_rejectAll_leanSphincs (key message : Bytes32)
@@ -73,21 +62,21 @@ theorem leanSphincsVerifyExport_error_of_size (publicKey message signature : Byt
     exact ⟨_, by simp [EthLib.Exports.rejectArgument, EthLib.Exports.toResult,
         Except.mapError]; exact ⟨rfl, rfl⟩⟩
 
-/-- The state transition export passes leanVM's checks to the transition of the exports. -/
+/-- The state transition export passes the checks that reject every proof. -/
 theorem stateTransitionExport_eq :
     Blocks.Exports.stateTransitionExport =
-      EthLib.Exports.pyExport (Blocks.Exports.stateTransitionOf .leanVM) :=
+      EthLib.Exports.pyExport (Blocks.Exports.stateTransitionOf .rejectAll) :=
   rfl
 
-/-- The run export of a transaction passes leanVM's checks to the run of the exports. -/
+/-- The run export of a transaction passes the checks that reject every proof. -/
 theorem runExport_eq :
     Transactions.Exports.runExport =
-      EthLib.Exports.pyExport (Transactions.Exports.runOf .leanVM) :=
+      EthLib.Exports.pyExport (Transactions.Exports.runOf .rejectAll) :=
   rfl
 
-/-- The JSON-RPC export passes leanVM's checks to the chain view that it builds. -/
+/-- The JSON-RPC export passes the checks that reject every proof to its chain view. -/
 theorem serveExport_eq :
-    Rpc.Exports.serveExport = EthLib.Exports.pyExport (Rpc.Exports.serveOf .leanVM) :=
+    Rpc.Exports.serveExport = EthLib.Exports.pyExport (Rpc.Exports.serveOf .rejectAll) :=
   rfl
 
 end EthLib.Execution.Evm

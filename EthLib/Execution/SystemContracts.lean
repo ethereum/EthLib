@@ -91,7 +91,11 @@ def MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK : Nat := 1024
 /-- The most records that a block takes from the queue of builders, 1024, by EIP-8483. -/
 def MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK : Nat := 1024
 
-/-- The bytes of the PQ data of a validator: a leanXMSS key, then 32 bytes without meaning. -/
+/-- The bytes of the PQ data of a validator: a leanXMSS key, then 32 bytes without meaning.
+
+EIP-8483 gives 68 bytes; the consensus side of the PQ fork reads 72, a key then a 36-byte VRF root.
+
+So a record of this contract does not decode as a request of the consensus layer. -/
 def VALIDATOR_PQ_DATA_SIZE : Nat := Cryptography.Xmss.XMSS_PUBKEY_SIZE + 32
 
 /-- The bytes of the input of a validator registration: a BLS key, then the PQ data. -/
@@ -144,9 +148,9 @@ def BUILDER_EXIT_CONTRACT_ADDRESS : Address :=
 
 EIP-8483 leaves the address to be decided.
 
-This one is where the factory of EIP-7997 deploys the current code, so it changes with the code.
+hegota-devnet-0 deploys there the code of an earlier revision of EIP-8483, through EIP-7997.
 
-hegota-devnet-0 deploys it there. -/
+The address changes with the code, so the code of this revision may sit elsewhere. -/
 def VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
   toAddressMasked (BitVec.ofNat 256 0x0000cb477fCdAFcE22307A89f990BFF8f87795Aa)
 
@@ -154,9 +158,9 @@ def VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
 
 EIP-8483 leaves the address to be decided.
 
-This one is where the factory of EIP-7997 deploys the current code, so it changes with the code.
+hegota-devnet-0 deploys there the code of an earlier revision of EIP-8483, through EIP-7997.
 
-hegota-devnet-0 deploys it there. -/
+The address changes with the code, so the code of this revision may sit elsewhere. -/
 def BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
   toAddressMasked (BitVec.ofNat 256 0x000018973c6adDcd2AbdDE521F97BC7Bc5F4B9a3)
 

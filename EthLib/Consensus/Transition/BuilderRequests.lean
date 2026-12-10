@@ -208,7 +208,7 @@ def processBuilderDepositRequest (config : Config) (checks : SignatureChecks)
 
 A request that fails one of its conditions changes nothing.
 
-From PQ the request names the builder by the last 36 bytes of its key.
+From PQ the request names the builder by the last 36 bytes of its key, a 144-bit leanXMSS key.
 
 [EIP-8530] ignores legacy withdrawal and consolidation requests; it names no such rule for exits.
 
@@ -218,7 +218,7 @@ From PQ the request names the builder by the last 36 bytes of its key.
 def processBuilderExitRequest (config : Config) (state : BeaconState preset fork)
     (gloas : .glamsterdam ≤ fork) (request : BuilderExitRequest) :
     Except TransitionError (BeaconState preset fork) := do
-  -- The key is that of a builder; from PQ its first 16 bytes are not read, legacy or not.
+  -- The key is that of a builder; from PQ its first 12 bytes are not read, legacy or not.
   let some index := findBuilderByPubkey state gloas (builderExitRegistryKey fork request.pubkey)
     | return state
   let builderIndex ← liftAccessor (liftArith (ofNatChecked index.val))

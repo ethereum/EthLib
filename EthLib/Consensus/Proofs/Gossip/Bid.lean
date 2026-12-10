@@ -483,7 +483,7 @@ The answer is then yes exactly when a request of that envelope has the builder's
 
 The requests are read at the fork of the bid, converted from the fork of the envelope.
 
-From PQ only the last 32 bytes of the key of a request count.
+From PQ only the last 36 bytes of the key of a request count.
 -/
 theorem builderMayExit_eq_ok_iff {state : BeaconState preset fork}
     {bid : ExecutionPayloadBid preset fork} {builder : Builder} {exiting : Bool} :
@@ -700,7 +700,7 @@ No exit request of that envelope has both the key and the address of its builder
 
 Its requests are read at the fork of the bid, converted from the fork of the envelope.
 
-From PQ an exit request names the builder by the last 32 bytes of its key.
+From PQ an exit request names the builder by the last 36 bytes of its key.
 
 The state is that of the parent block at the slot of the bid, which the check reads. -/
 theorem exists_envelope_of_validateExecutionPayloadBid_eq_accept

@@ -427,7 +427,7 @@ theorem addBuilderToRegistry_builderKeys {pubkey : BLSPubkey} {version : UInt8}
       .ok after)
     (form : .pq ≤ fork → ∃ key, pubkey = requestPubkey key) (keys : BuilderKeysOfFork state) :
     BuilderKeysOfFork after := by
-  -- From PQ the new builder gets the last 32 bytes of the key, so the key is their request form.
+  -- From PQ the new builder gets the last 36 bytes of the key, so the key is their request form.
   have fits : (⟨pubkey, version, executionAddress, amount, computeEpochAtSlot preset slot,
       FAR_FUTURE_EPOCH, Builder.xmssPubkeyAt fork pubkey⟩ : Builder).KeysAt fork := by
     unfold Builder.KeysAt Builder.xmssPubkeyAt

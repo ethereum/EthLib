@@ -9,7 +9,7 @@ public import EthLib.Cryptography.Vrf
 
 From PQ, the tree of secrets that an honest validator derives from a secret 32-byte seed.
 
-Secrets come 1024 at a time: batch `b` is SHAKE256 of `VRF_SECRET`, the seed and `b` in 8 bytes.
+Secrets come 1024 at a time: batch `b` is SHAKE256 of `VRF_SECRET`, the seed and `LE_8(b)`.
 
 The secret of leaf `j` is the 36 bytes of batch `j / 1024` at offset `36 (j mod 1024)`.
 

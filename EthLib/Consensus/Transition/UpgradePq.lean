@@ -89,7 +89,7 @@ def computeValidators (config : Config) (pre : BeaconState preset .hegota) :
 
 /-- The pending deposits of a Heze state, given its validators with their PQ keys.
 
-A deposit for a validator names its leanXMSS key, after 16 zero bytes, so it still names it.
+A deposit for a validator names its leanXMSS key, after 12 zero bytes, so it still names it.
 
 A deposit for a new key keeps its key field.
 

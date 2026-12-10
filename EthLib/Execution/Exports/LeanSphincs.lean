@@ -28,16 +28,6 @@ The Engine API exports keep the default checks: they take no payload from Hegot�
 
 @[expose] public section
 
-namespace EthLib.Execution.Evm
-
-/-- The checks of the exports: no leanVM definition gives the leanSPHINCS of EIP-8141.
-
-So they reject every leanSPHINCS signature. -/
-def ProofVerifiers.leanVM : ProofVerifiers where
-  leanSphincs _ _ _ := false
-
-end EthLib.Execution.Evm
-
 namespace EthLib.Execution.Evm.Exports
 
 open EthLib.Exports (Result rejectArgument)
@@ -75,8 +65,8 @@ def leanSphincsVerifyExport (publicKey message signature : ByteArray) : Result U
       if signature.size = LEANSPHINCS_SIGNATURE_LENGTH then
         let key : Base.Bytes32 := ⟨publicKey.data, hk⟩
         let msg : Base.Bytes32 := ⟨message.data, hm⟩
-        -- The check of the leanSPHINCS protocol verifier, with leanVM's checks.
-        return if leanSphincsVerifier .leanVM key msg signature then 1 else 0
+        -- The check of the leanSPHINCS protocol verifier, with the checks that reject every proof.
+        return if leanSphincsVerifier .rejectAll key msg signature then 1 else 0
       else rejectArgument none s!"signature is not {LEANSPHINCS_SIGNATURE_LENGTH} bytes"
     else rejectArgument none "message is not 32 bytes"
   else rejectArgument none "public key is not 32 bytes"
@@ -93,12 +83,12 @@ The arguments are the configuration of the chain, its state and its recent block
 
 Then come the fork and the block, and whether to check the seal of the proof of work.
 
-Proof frames run leanVM's leanSPHINCS check.
+Proof frames run the check that rejects every leanSPHINCS signature.
 
 It returns the state root, and the RLP list of the accounts of the state, as the chain takes it. -/
 @[export eth_state_transition]
 def stateTransitionExport (args : PyValue) : Result PyValue :=
-  pyExport (stateTransitionOf .leanVM) args
+  pyExport (stateTransitionOf .rejectAll) args
 
 end EthLib.Execution.Blocks.Exports
 
@@ -112,7 +102,7 @@ The arguments are the name of the fork, the chain ID, the transaction, the state
 
 The state takes the form of the state root export, and the block is a list of ten items.
 
-Proof frames run leanVM's leanSPHINCS check.
+Proof frames run the check that rejects every leanSPHINCS signature.
 
 A transaction that may not enter the block fails with the code of its inclusion error.
 
@@ -129,7 +119,7 @@ Each account comes with its code and its storage.
 The state after it has no beneficiary reward, since a block pays that. -/
 @[export eth_tx_run]
 def runExport (args : PyValue) : Result PyValue :=
-  pyExport (runOf .leanVM) args
+  pyExport (runOf .rejectAll) args
 
 end EthLib.Execution.Transactions.Exports
 
@@ -157,7 +147,7 @@ When the lowest block is not block zero, `eth_config` needs `genesisHash` and `g
 
 When it is block zero, both are read from it, and any given values must match.
 
-Proof frames run leanVM's leanSPHINCS check, in the blocks and in the methods that run them.
+Proof frames run the check that rejects every leanSPHINCS signature, in the blocks and the methods.
 
 It returns the text of the response to each request, in order, or none for a notification.
 
@@ -166,6 +156,6 @@ A block that does not decode or fails its transition has the code of its block e
 Any other bad input has code 0. -/
 @[export eth_rpc_serve]
 def serveExport (args : PyValue) : Result PyValue :=
-  pyExport (serveOf .leanVM) args
+  pyExport (serveOf .rejectAll) args
 
 end EthLib.Execution.Rpc.Exports

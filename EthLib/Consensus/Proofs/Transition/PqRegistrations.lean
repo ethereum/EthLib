@@ -192,7 +192,7 @@ private theorem keys_nodup_push_missing {list : Array ValidatorPQRegistration}
     miss list[j] (Array.getElem_mem inside) (by simp [equal])
   exact pqKey_ne_of_keyFree fresh inside other (by simpa using same.2)
 
-/-- A validator PQ registration request keeps the first 32 bytes of the registered data distinct.
+/-- A validator PQ registration request keeps the first 36 bytes of the registered data distinct.
 
 So if no two registrations share a key or a validator, no two validators come to hold one PQ key.
 
@@ -323,7 +323,7 @@ theorem removeBuilderPqRegistration_nodup {heze : .hegota ≤ fork ∧ fork < .p
 
 /-- The registrations from Heze hold distinct keys and distinct owners.
 
-For validators the key is the first 32 bytes of the data, and for builders it is all of it. -/
+For validators the key is the first 36 bytes of the data, and for builders it is all of it. -/
 def PqRegistrationsDistinct (state : BeaconState preset fork)
     (heze : .hegota ≤ fork ∧ fork < .pq) : Prop :=
   ((state.validatorPqRegistrations heze).data.toList.map (pqKey ·.pqData)).Nodup ∧
