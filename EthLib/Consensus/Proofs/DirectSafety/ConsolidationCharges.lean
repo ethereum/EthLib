@@ -649,6 +649,88 @@ private theorem Ledger.slot {m m' : ForkedBeaconState preset}
       rw [consolidationCredits_append]
       exact Nat.add_le_add (bound.trans before) ((passed.trans entries).trans now)
 
+/-- Every run from `w` keeps the ledger of its recorded events. -/
+private theorem Ledger.run {y : ForkedBeaconState preset} (tail : Run config checks w y)
+    (high : Nat) {events : List (BalanceEvent preset)}
+    (replayed : tail.balanceEvents high = .ok events)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (sources : PendingSources w.state) : Ledger tail events := by
+  induction tail generalizing events with
+  | nil =>
+    cases replayed
+    exact Ledger.nil
+  | @snoc m m' pre step ih =>
+    simp only [Run.balanceEvents, bind_ok_iff] at replayed
+    obtain ⟨prior, priorOk, rest⟩ := replayed
+    have ledger := ih priorOk
+    -- A step past the horizon records nothing; another appends its events.
+    have recorded : events = prior ∨ ∃ added, step.balanceEvents = .ok added ∧
+        events = prior ++ added := by
+      split at rest
+      · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
+        obtain ⟨added, addedOk, rfl⟩ := rest
+        exact .inr ⟨added, addedOk, rfl⟩
+      · cases rest
+        exact .inl rfl
+    cases step with
+    | block engine signed due ok =>
+      refine ledger.block delay ?_
+      rcases recorded with rfl | ⟨added, addedOk, rfl⟩
+      · rfl
+      · -- A block records no consolidation.
+        rw [consolidationCredits_append]
+        have none := Step.block_balanceEvents_no_consolidations addedOk
+        have zero : consolidationCredits added = 0 := by
+          unfold consolidationCredits
+          refine List.sum_eq_zero fun x member => ?_
+          obtain ⟨e, inside, rfl⟩ := List.mem_map.mp member
+          simp [none e inside]
+        rw [zero, Nat.add_zero]
+    | slot ok =>
+      refine ledger.slot sources ?_
+      rcases recorded with rfl | found
+      · exact .inl rfl
+      · exact .inr found
+
 end Run
+
+/-- The consolidation credits of a run are at most the charges of their sources and their rises.
+
+An entry pending at the start `w` adds the larger of its source's effective balance and
+balance at `w`, and the source's credits along the run.
+
+Each departure charge of the run adds the source's balance above the charge at `w`, and the
+source's credits along the run.
+
+It holds with a positive withdrawal delay, when each source pending at `w` is in its registry. -/
+theorem _root_.EthLib.Consensus.Run.consolidationCredits_le_charges
+    {w y : ForkedBeaconState preset} (tail : Run config checks w y) (high : Nat)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (sources : PendingSources w.state) :
+    consolidationCredits events ≤
+      ((pendingQueue w).map fun c =>
+        max (effectiveAt w c.sourceIndex.toNat) (actualBalanceAt w c.sourceIndex.toNat) +
+          pathCredits c.sourceIndex.toNat tail.balancePath).sum +
+      (tail.departureCharges.map fun c =>
+        c.amount + ((actualBalanceAt w c.index - c.amount) +
+          pathCredits c.index tail.balancePath)).sum := by
+  obtain ⟨added, k, -, -, sub, -, bound⟩ := Ledger.run tail high replayed delay sources
+  -- The entries read are among all entries, and the queued ones among the charges.
+  have read : (((tagged w added).take k).map (entryBound tail)).sum ≤
+      (((tagged w added)).map (entryBound tail)).sum :=
+    ((List.take_sublist _ _).map _).sum_le_sum fun _ _ => Nat.zero_le _
+  obtain ⟨l, perm, inside⟩ := sub
+  have charged : ((added.map (·.2)).map fun c => c.amount + ((actualBalanceAt w c.index -
+      c.amount) + pathCredits c.index tail.balancePath)).sum ≤
+      (tail.departureCharges.map fun c => c.amount + ((actualBalanceAt w c.index - c.amount) +
+        pathCredits c.index tail.balancePath)).sum := by
+    rw [← (perm.map _).sum_eq]
+    exact (inside.map _).sum_le_sum fun _ _ => Nat.zero_le _
+  simp only [tagged, List.map_append, List.sum_append, List.map_map] at read
+  refine (bound.trans read).trans (Nat.add_le_add (Nat.le_of_eq ?_) (le_of_eq_of_le ?_ charged))
+  · rfl
+  · simp only [List.map_map]
+    rfl
 
 end EthLib.Consensus.DirectSafety
