@@ -5963,7 +5963,8 @@ The theorems here take that block as given.
 `onInvalidatedPayload_removeDescendants` relates the optimistic set to the blocks that the store of the fork choice removes, before Gloas.
 When the two stores hold the same blocks and start from the same first invalid block, an optimistic root leaves the optimistic set exactly when `Store.removeDescendants` removes its block.
 It rests on `mem_chain_iff_isAncestor`: a known block is in the chain of a root exactly when the root descends from it, by `isAncestor`.
-It takes both removals as successful; on a reachable store `Reachable.removeDescendants_ok` gives the second.
+It takes both removals as successful.
+On a reachable store whose anchor block is at or before its state and has an unknown parent, `Reachable.removeDescendants_ok` gives the second.
 From Gloas the point stays open.
 There `removeFullDescendants` removes the blocks that descend from the full node of the first invalid block, and its payload, but keeps the block itself.
 The optimistic set follows payload chains instead, and no theorem relates the two.
