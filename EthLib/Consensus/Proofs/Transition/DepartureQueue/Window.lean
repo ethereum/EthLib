@@ -1444,7 +1444,8 @@ theorem exitTerm_le {x y : ForkedBeaconState preset} (tail : Run config checks x
   -- Each validator of the term exits at `next`.
   have stake := tail.exitingStake_le early next.toNat _ fun i member => by
     obtain ⟨v, found, exit⟩ :=
-      exists_exitEpoch_eq_of_mem_sdiff_active_next (y.state.validators.size_le early) succ member
+      exists_exitEpoch_eq_of_mem_sdiff_active_next
+        (BeaconState.RegistryWithinLimit.indexable (y.state.validators.size_le early)) succ member
     exact ⟨v, found, exit ▸ notFar, by rw [exit]⟩
   -- Before Gloas the exit churn is at most its cap, and every registry position fits 64 bits.
   have charges := departure_charges_at_epoch_le tail electra next.toNat cap

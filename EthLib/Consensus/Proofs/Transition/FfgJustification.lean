@@ -115,14 +115,14 @@ theorem mem_signers_of_linkVote {block : Root → β} {votes : Set (Vote Validat
 
 /-- A validator active in one epoch and not in the next exits at the next one.
 
-The registry must stay below 2^64 validators, so that an index names one validator. -/
-theorem exists_exitEpoch_eq_of_mem_sdiff_active_next (within : state.RegistryWithinLimit)
+Each position of the registry must fit 64 bits, so that an index names one validator. -/
+theorem exists_exitEpoch_eq_of_mem_sdiff_active_next (indexable : state.RegistryIndexable)
     {epoch next : Epoch} (succ : next.toNat = epoch.toNat + 1) {index : ValidatorIndex}
     (member : index ∈ (getActiveValidatorIndices state epoch).toFinset \
       (getActiveValidatorIndices state next).toFinset) :
     ∃ validator, state.validators.data[index.toNat]? = some validator ∧
       validator.exitEpoch = next := by
-  simp only [Finset.mem_sdiff, List.mem_toFinset, mem_getActiveValidatorIndices within] at member
+  simp only [Finset.mem_sdiff, List.mem_toFinset, mem_getActiveValidatorIndices_of_indexable indexable] at member
   obtain ⟨⟨validator, found, active⟩, inactive⟩ := member
   refine ⟨validator, found, ?_⟩
   simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
@@ -150,7 +150,7 @@ theorem exists_exitEpoch_eq_of_mem_sdiff_active (within : state.RegistryWithinLi
   · -- In the first epoch the previous epoch is the current one, so no validator left.
     rw [getPreviousEpoch_eq_of_genesis first, Finset.sdiff_self] at member
     simp at member
-  · exact exists_exitEpoch_eq_of_mem_sdiff_active_next within (by omega) member
+  · exact exists_exitEpoch_eq_of_mem_sdiff_active_next within.indexable (by omega) member
 
 /-- A passing test of justification bounds the stake of a target set by the stake of a vote set.
 
