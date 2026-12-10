@@ -133,8 +133,9 @@ private theorem applyTransaction_hasCodes {env : BlockEnvironment fork} {index :
     (available : HasCodes (.ofBlock before.block))
     (h : applyTransaction env index before tx = .ok after) :
     HasCodes (.ofBlock after.block) := by
-  obtain ⟨included, out, -, hout, -, -, hjoin⟩ := applyTransaction_eq_ok h
-  exact BodyState.hasCodes_join hjoin (Transactions.processTransaction_hasCodes hout available).1
+  obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
+  exact BodyState.hasCodes_join txRun.bodyOk
+    (Transactions.processTransaction_hasCodes txRun.outOk available).1
 
 /-- The transactions of a block keep the code of each account available. -/
 private theorem applyTransactions_hasCodes {env : BlockEnvironment fork} {body : BodyState}

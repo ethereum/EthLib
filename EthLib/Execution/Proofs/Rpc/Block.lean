@@ -290,8 +290,8 @@ theorem Valid.exists_recoverSender {v : ChainView} {checkSeal : Bool}
   obtain ⟨index, hlt, hget⟩ := List.getElem_of_mem htx
   obtain ⟨_, _, _, _, _, -, -, -, -, hnext⟩ :=
     hv.applyTransaction_at hi (index := index) (by rw [List.getElem?_eq_getElem hlt, hget])
-  obtain ⟨inc, -, hinc, -⟩ := Blocks.applyTransaction_eq_ok hnext
-  obtain ⟨run, -⟩ := checkInclusion_steps hinc
+  obtain ⟨txRun, -⟩ := Blocks.applyTransaction_steps hnext
+  obtain ⟨run, -⟩ := checkInclusion_steps txRun.includedOk
   exact ⟨run.sender, run.senderOk⟩
 
 /-- In a valid view, take a canonical block after the lowest.

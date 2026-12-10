@@ -40,8 +40,9 @@ theorem applyTransaction_noncesFit {env : BlockEnvironment fork} {index : Nat}
     {before after : BodyOutput fork} {tx : Transaction} (hfit : before.block.NoncesFit)
     (h : applyTransaction env index before tx = .ok after) :
     after.block.NoncesFit := by
-  obtain ⟨included, out, hcheck, hout, -, -, hjoin⟩ := applyTransaction_eq_ok h
-  exact BodyState.noncesFit_join hjoin (noncesFit_processTransaction hfit hcheck hout)
+  obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
+  exact BodyState.noncesFit_join txRun.bodyOk
+    (noncesFit_processTransaction hfit txRun.includedOk txRun.outOk)
 
 /-- The transactions of a block keep every nonce within the bound. -/
 theorem applyTransactions_noncesFit {env : BlockEnvironment fork} {body : BodyState}
@@ -350,9 +351,10 @@ theorem applyBody_nonceChanges_le {config : ChainConfig} {env : BlockEnvironment
     (applyTransactions_steps (fun a b : BodyOutput fork => BodyFits a.body → BodyFits b.body)
       (fun _ => id) (fun hab hbc fit => hbc (hab fit))
       (fun hstep fit => by
-        obtain ⟨included, out, hcheck, hout, -, -, hjoin⟩ := applyTransaction_eq_ok hstep
+        obtain ⟨txRun, rfl⟩ := applyTransaction_steps hstep
         -- A new position keeps the block state and the records.
-        exact BodyFits.join (by exact fit) (noncesFit_processTransaction fit.1 hcheck hout) hjoin)
+        exact BodyFits.join (by exact fit)
+          (noncesFit_processTransaction fit.1 txRun.includedOk txRun.outOk) txRun.bodyOk)
       run.txsOk).1 fitSys
   -- A new position keeps the block state and the records.
   have fitBegin : BodyFits (run.txs.body.beginIndex (block.transactions.length + 1)) := fitTxs

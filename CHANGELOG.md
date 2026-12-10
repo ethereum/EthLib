@@ -2661,6 +2661,28 @@ Not yet released.
   The fourth builds a store.
   No statement that stays changes.
 
+- In Lean, `ApplyTransactionRun` (`Execution/Proofs/Blocks/Transition.lean`) names the values of a transaction that enters the body of a block, each with the step that gives it ([#5869](https://github.com/ethereum/EthLib/issues/5869)).
+  It holds what the inclusion check returns, `included`, what the run of the transaction leaves, `out`, and the body that the run joins, `body`.
+  Each comes with the fact of the step that gives it, `includedOk`, `outOk` and `bodyOk`.
+  It also holds the outcome of the receipt, `outcome`.
+  From Byzantium, `outcomeOk` states that the outcome is the status of the run, and before Byzantium, `outcomeBefore` states that it holds the state root of the body.
+  The run takes the overrides of a simulation, which the check and the run of the transaction read.
+  `ApplyTransactionRun.result` is the output with the body of the run, the gas counts and the gas used grown by those of the run, and its receipt, logs and result added.
+  `applyTransaction_steps` gives a run, and `applyTransaction_eq_result` takes a given run and states that the transaction enters the body and returns `run.result`.
+  30 proofs in 15 files outside `Execution/Proofs/Blocks/Transition.lean` took `applyTransaction_eq_ok` apart by position, at 30 call sites.
+  5 more unfolded the transaction and read its body: `applyTransaction_simulatedLogs` (`Execution/Proofs/Blocks/SimulatedLogs.lean`), `traceTransaction_receipt` and `traceTransaction_ok` (`Execution/Proofs/Rpc/Trace.lean`), `applyTransaction_logs` (`Execution/Proofs/Rpc/Filter.lean`) and `applyTransaction_simulated_gas` (`Execution/Proofs/Rpc/SimulateBlocks.lean`).
+  These 35 proofs now cite `applyTransaction_steps`, at 35 call sites in 18 files, and read the run by name.
+  `applyTransaction_receipts`, `applyTransaction_results` and `applyTransaction_status`, which unfolded the transaction, keep their statements and are now proved from the run.
+  `applyTransaction_eq_ok` then has no reader left, so it is removed (see below).
+  In an experiment on commit `c30c67f8`, a fork adds a Hegotá check between the inclusion check and the run of the transaction, as its own function that can fail and writes nothing.
+  The run gains the fact of the check.
+  The check then breaks 2 proofs outside `Execution/Proofs/Blocks/Transition.lean`, against 30 before.
+  Those 2 proofs, `errorsMeet_applyTransaction` (`Execution/Proofs/Blocks/Failures.lean`) and `applyTransaction_ne_senderNotEoa` (`Execution/Proofs/Rpc/SimulateBlocks.lean`), state which errors the transaction can give, so they unfold it.
+  In another experiment on that commit, the body output gains a Hegotá counter, which the step sets after the gas used of the receipts, through its own function.
+  `ApplyTransactionRun.result` gains the counter, and the run gains no field.
+  The counter then breaks no proof outside `Execution/Proofs/Blocks/Transition.lean`, against 11 before.
+  No statement that stays changes.
+
 ### Changes that break callers
 
 - The errors of the execution configuration reader (`ConfigError`, `Base/ExecutionConfig.lean`) name what they reject.
@@ -2673,6 +2695,11 @@ Not yet released.
   It restated the facts of `ForkchoiceAnchorRun` by position, and no proof read it.
   Migration: take the run with `obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made`, then read `anchorRun.anchorRoot`, `anchorRun.anchorRootOk`, `anchorRun.blocksOk`, `anchorRun.blockStatesOk` and the four checkpoint facts by name.
   A proof that compares the root with another hashing of the anchor block cites `anchorRun.anchorRoot_eq` with that hashing.
+
+- In Lean, `applyTransaction_eq_ok` (`Execution/Proofs/Blocks/Transition.lean`) is removed ([#5869](https://github.com/ethereum/EthLib/issues/5869)).
+  It restated by position the facts of the inclusion check, the run and the join, and the gas counts and the gas used of the result, and no proof read it.
+  Migration: take the run with `obtain ⟨run, rfl⟩ := applyTransaction_steps h`, then read `run.includedOk`, `run.outOk` and `run.bodyOk` by name.
+  The gas counts and the gas used are then `run.result.gas` and `run.result.cumulativeGasUsed`, which `dsimp only [ApplyTransactionRun.result]` unfolds.
 
 - In Lean, the lawful map interface `DMap` (`Base/DMap.lean`) is removed, with its lemmas (`Base/Proofs/DMap.lean`).
   Only the Keccak and sponge proofs that #5469 removed used it.

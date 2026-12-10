@@ -134,13 +134,8 @@ private theorem applyTransaction_logs {fork : Fork} {env : Evm.BlockEnvironment 
     ∃ outcome logs, after.receipts =
       before.receipts ++ [(tx.type, makeReceipt outcome after.cumulativeGasUsed logs)] ∧
       after.logs = before.logs ++ logs := by
-  rw [applyTransaction_unfold] at h
-  obtain ⟨included, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨out, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨body, -, h⟩ := bind_ok_iff.mp h
-  dsimp only at h
-  split at h <;>
-    (obtain ⟨_, -, h⟩ := bind_ok_iff.mp h; cases h; exact ⟨_, _, rfl, rfl⟩)
+  obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
+  exact ⟨txRun.outcome, txRun.out.logs.toList, rfl, rfl⟩
 
 /-- The logs of the receipts of the transactions of a body are the logs of the body. -/
 private theorem applyTransactions_logs {fork : Fork} {env : Evm.BlockEnvironment fork}
