@@ -2607,6 +2607,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the lawful map interface `DMap` (`Base/DMap.lean`) is removed, with its lemmas (`Base/Proofs/DMap.lean`).
+  Only the Keccak and sponge proofs that #5469 removed used it.
+  `Std.DHashMap`, `Std.DTreeMap` and `Std.ExtDHashMap` give maps with dependent values and the same laws, for a lawful equality on keys.
+  `Function.update` of Mathlib is its function model.
+
 - In Lean, the run of an inactivity leak no longer assumes that the largest effective balance of an absent validator stays fixed (#5897).
   `effectiveBalance_le_of_leakRun` and `twoThirds_of_leakRun` (`Consensus/Proofs/Transition/InactivityLeakRun.lean`) and `twoThirds_of_leakRun_start` (`InactivityLeakVoterRun.lean`) drop `largest`, `capped` and `largestAligned`.
   They take `compounding : MIN_ACTIVATION_BALANCE ≤ MAX_EFFECTIVE_BALANCE_ELECTRA` and `aligned : MaxEffectiveBalancesAligned preset`.

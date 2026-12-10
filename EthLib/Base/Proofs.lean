@@ -12,7 +12,6 @@ public import EthLib.Base.Proofs.ByteOrder.Digits
 public import EthLib.Base.Proofs.Bytes
 public import EthLib.Base.Proofs.ChainConfig
 public import EthLib.Base.Proofs.CodeInjective
-public import EthLib.Base.Proofs.DMap
 public import EthLib.Base.Proofs.Digits
 public import EthLib.Base.Proofs.ErrorsMeet
 public import EthLib.Base.Proofs.Except
