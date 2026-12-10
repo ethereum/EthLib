@@ -723,18 +723,27 @@ theorem Run.depositsWitnessed {g last : ForkedBeaconState preset} {eth1BlockHash
 
 /-! ## Valid keys -/
 
+/-- With the BLS checks, a deposit message signature under any domain accepts only a valid key. -/
+theorem keyValidatePoint_of_isValidDepositMessageSignature {domainType : DomainType}
+    {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32} {amount : Gwei}
+    {signature : BLSSignature}
+    (accepted : isValidDepositMessageSignature config .bls domainType pubkey withdrawalCredentials
+      amount signature = .ok true) :
+    ∃ point, G1.keyValidatePoint pubkey.bytes = .ok point := by
+  -- The check accepts only when a signature verifies under the key.
+  unfold isValidDepositMessageSignature at accepted
+  simp only [bind_ok_iff] at accepted
+  obtain ⟨_, -, _, -, verified⟩ := accepted
+  simp only [pure, Except.pure, Except.ok.injEq] at verified
+  exact Signatures.keyValidatePoint_of_verify verified
+
 /-- With the BLS checks, the key of a deposit that the deposit check accepts passes validation. -/
 theorem keyValidatePoint_of_isValidDepositSignature {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei} {signature : BLSSignature}
     (accepted : isValidDepositSignature config .bls pubkey withdrawalCredentials amount signature =
       .ok true) :
-    ∃ point, G1.keyValidatePoint pubkey.bytes = .ok point := by
-  -- The check accepts only when a signature verifies under the key.
-  unfold isValidDepositSignature isValidDepositMessageSignature at accepted
-  simp only [bind_ok_iff] at accepted
-  obtain ⟨_, -, _, -, verified⟩ := accepted
-  simp only [pure, Except.pure, Except.ok.injEq] at verified
-  exact Signatures.keyValidatePoint_of_verify verified
+    ∃ point, G1.keyValidatePoint pubkey.bytes = .ok point :=
+  keyValidatePoint_of_isValidDepositMessageSignature accepted
 
 /-- With the BLS checks, each key of a state whose keys are witnessed passes validation. -/
 theorem DepositsWitnessed.keysValid {state : BeaconState preset fork}
