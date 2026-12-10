@@ -309,6 +309,8 @@ Not yet released.
   `FrameHashCollision` (new) names these collisions, and `not_frameHashCollision_self` (new) shows that no transaction collides with itself.
   `typedBytes_injective` (new, `Execution/Proofs/Transactions/Envelope.lean`) shows that the type byte, then a payload, determines the payload.
   No rule of validity is needed, since the witness hash binds the proofs that the signature hash elides.
+  `frameSignatureHash_binding` (new) shows that two frame transactions with one signature hash have one elided item, or that Keccak-256 collides at that call.
+  `claim_eq_of_elidedFrameItem` (new) reads from one elided item the claim of a proof frame and the length of its proof.
 
 - In Lean, `keccak256Indifferentiable` (new, `Cryptography/Proofs/Hash/Keccak/SpongeTight.lean`) proves `Keccak256Indifferentiable`, which was a hypothesis.
   It states that Keccak-256 over a uniform permutation is indifferentiable from a random oracle.
