@@ -288,6 +288,8 @@ structure HonestPayloadBuild (config : Config) (engine : ExecutionEngine preset 
 
 /-- From Gloas: the signed envelope of an honest builder passes every check of an envelope.
 
+The bid and the envelope are built from one payload and its requests.
+
 The block of its bid passes its steps and commits to the root of the state after it.
 
 The execution layer builds the payload honestly for that state. -/

@@ -5821,10 +5821,11 @@ From Gloas the parent, header, RANDAO and bid steps each change one of them, and
 `verifyExecutionPayloadEnvelopeSignature_of_sign` shows that an envelope signed with the key of its signer passes the check of its signature.
 `verifyExecutionPayloadEnvelope_of_honestPayloadBuild` composes these into the whole check of an envelope, `verifyExecutionPayloadEnvelope`.
 It takes the payload of an honest execution layer as a premise, `HonestPayloadBuild`.
-That payload carries the payload attributes of the slot: its time, its slot number and the withdrawals that the state expects, with a count that fits the word of their root.
-The execution layer also accepts the request of the envelope.
-It also asks that the blob schedule allow at most the commitments that a request holds, which `getBlobParameters_le_of_blobScheduleValid` gives for a valid schedule.
-So the checks of the time and the withdrawals are proved, and the answer of the execution layer stays a premise.
+That premise states the time, the slot number and the withdrawals of the payload as the check reads them in the state after the block, with a count of withdrawals that fits the word of their root.
+It also states that the execution layer accepts the request of the envelope.
+The theorem also asks that the blob schedule allow at most the commitments that a request holds, which `getBlobParameters_le_of_blobScheduleValid` gives for a valid schedule.
+So it proves the other checks of the envelope and its signature, while the time, the withdrawals and the answer of the execution layer stay premises.
+No theorem links them to the payload attributes of `prepareExecutionPayloadGloas`.
 No theorem covers the payload that the execution layer builds, as for the payload preparation above.
 
 The Python suite builds the envelope of a fork choice case at Gloas and Heze from its block, payload and requests, and compares it with the envelope of the case.
