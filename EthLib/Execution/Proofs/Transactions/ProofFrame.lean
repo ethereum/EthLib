@@ -74,6 +74,16 @@ theorem isProtocolVerifier_eq_true_iff {fork : Fork} {address : Address} :
       .hegota ≤ fork ∧ address ∈ protocolVerifierAddresses := by
   simp [isProtocolVerifier]
 
+/-- From Hegotá, the secp256k1 verifier is a protocol verifier. -/
+theorem isProtocolVerifier_SECP256K1_VERIFIER {fork : Fork} (hegota : .hegota ≤ fork) :
+    isProtocolVerifier fork SECP256K1_VERIFIER = true :=
+  isProtocolVerifier_eq_true_iff.mpr ⟨hegota, by simp [protocolVerifierAddresses]⟩
+
+/-- From Hegotá, the P-256 verifier is a protocol verifier. -/
+theorem isProtocolVerifier_P256_VERIFIER {fork : Fork} (hegota : .hegota ≤ fork) :
+    isProtocolVerifier fork P256_VERIFIER = true :=
+  isProtocolVerifier_eq_true_iff.mpr ⟨hegota, by simp [protocolVerifierAddresses]⟩
+
 /-- From Hegotá, the leanSPHINCS verifier is a protocol verifier. -/
 theorem isProtocolVerifier_LEANSPHINCS_VERIFIER {fork : Fork} (hegota : .hegota ≤ fork) :
     isProtocolVerifier fork LEANSPHINCS_VERIFIER = true :=
@@ -112,6 +122,32 @@ theorem proveWithProtocolVerifier_secp256k1_iff {verifiers : ProofVerifiers} {ke
     · exact absurd other (by decide)
     · exact absurd other (by decide)
   · exact fun accepted => .inl ⟨rfl, accepted⟩
+
+/-- The P-256 verifier proves a claim exactly when the gas covers its price and it accepts. -/
+theorem proveWithProtocolVerifier_p256_iff {verifiers : ProofVerifiers} {key msg : Bytes32}
+    {proof : ByteArray} {gas : Nat} :
+    proveWithProtocolVerifier verifiers P256_VERIFIER key msg proof gas = true ↔
+      P256_VERIFIER_GAS ≤ gas ∧ p256Verifier key msg proof = true := by
+  rw [proveWithProtocolVerifier_eq_true_iff]
+  constructor
+  · rintro (⟨other, -⟩ | ⟨-, accepted⟩ | ⟨other, -⟩)
+    · exact absurd other (by decide)
+    · exact accepted
+    · exact absurd other (by decide)
+  · exact fun accepted => .inr (.inl ⟨rfl, accepted⟩)
+
+/-- The leanSPHINCS verifier proves a claim exactly when the gas covers its price and it accepts. -/
+theorem proveWithProtocolVerifier_leanSphincs_iff {verifiers : ProofVerifiers} {key msg : Bytes32}
+    {proof : ByteArray} {gas : Nat} :
+    proveWithProtocolVerifier verifiers LEANSPHINCS_VERIFIER key msg proof gas = true ↔
+      LEANSPHINCS_VERIFIER_GAS ≤ gas ∧ leanSphincsVerifier verifiers key msg proof = true := by
+  rw [proveWithProtocolVerifier_eq_true_iff]
+  constructor
+  · rintro (⟨other, -⟩ | ⟨other, -⟩ | ⟨-, accepted⟩)
+    · exact absurd other (by decide)
+    · exact absurd other (by decide)
+    · exact accepted
+  · exact fun accepted => .inr (.inr ⟨rfl, accepted⟩)
 
 /-! ## The pure context -/
 
