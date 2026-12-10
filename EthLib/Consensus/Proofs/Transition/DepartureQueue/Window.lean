@@ -30,6 +30,10 @@ import Batteries.Data.UInt
 
 The charges of a run fit the capacity of the departure queues.
 
+From Electra the charges at one exit epoch fit one churn and one straddling call per queue.
+
+Before Gloas they bound the churn term of a justification step.
+
 Most bounds assume a fork before Gloas; the bounds with caller caps hold at every fork.
 
 A run reaches Gloas only across the first slot of its fork epoch.

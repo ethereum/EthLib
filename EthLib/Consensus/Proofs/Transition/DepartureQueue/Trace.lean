@@ -12,7 +12,7 @@ import Batteries.Data.UInt
 
 A trace links each churn call to its output queue.
 
-Its spends fit the capacity of a window of epochs.
+Its spends fit the capacity of a window of epochs, and of one epoch.
 
 The balance queues are specified by [EIP-7251].
 
