@@ -214,7 +214,9 @@ These are the pending stake, the exits at `x`, the charges and the drop.
 
 The joins plus twice the leaves since the active set of `x` are weighed at the first state `x`.
 
-They are at most the pending stake plus twice the other three terms, each by the epoch `e`. -/
+They are at most the pending stake plus twice the other three terms, each by the epoch `e`.
+
+When `e` is the epoch of `x`, the exits at `x` count up to the next epoch. -/
 theorem _root_.EthLib.Consensus.Run.activeSetChange_le {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (early : y.fork < .glamsterdam) {e : Epoch}
     (after : getCurrentEpoch x.state ≤ e)

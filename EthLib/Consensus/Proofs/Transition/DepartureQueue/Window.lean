@@ -1334,7 +1334,7 @@ theorem _root_.EthLib.Consensus.Run.chargedExitStake_le {x y : ForkedBeaconState
     (tail : Run config checks x y) (early : y.fork < .glamsterdam)
     (keep : Nat → Prop) [DecidablePred keep] (weight : Nat → Nat)
     (members : Finset ValidatorIndex)
-    -- Each member exits at a chosen epoch at the end of the run, and at none at the start.
+    -- Each member exits at a chosen epoch at the end of the run, and at none chosen at the start.
     (charged : ∀ i ∈ members, (∃ v, y.state.validators.data[i.toNat]? = some v ∧
         v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧ keep v.exitEpoch.toNat) ∧
       ¬∃ old, x.state.validators.data[i.toNat]? = some old ∧ keep old.exitEpoch.toNat) :
