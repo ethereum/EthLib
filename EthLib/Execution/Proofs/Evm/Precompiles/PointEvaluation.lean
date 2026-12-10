@@ -40,7 +40,7 @@ theorem pointEvaluation_outOfGas {data : ByteArray} (hsize : data.size = INPUT_B
     pointEvaluation data gas = .error (.outOfGas GAS_POINT_EVALUATION gas) := by
   simp [pointEvaluation, hsize, hgas, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
-/-- A call succeeds exactly when every check passes, and then returns `output`.
+/-- A call succeeds exactly when every check passes, and then returns `successOutput`.
 
 The fields start at bytes 0, 32, 64, 96 and 144, as in "Point evaluation precompile" of EIP-4844. -/
 theorem pointEvaluation_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArray) :
@@ -52,7 +52,7 @@ theorem pointEvaluation_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArra
           (readBytes data 32 32 (by simp [fits, INPUT_BYTES]))
           (readBytes data 64 32 (by simp [fits, INPUT_BYTES]))
           (readBytes data 144 48 (by simp [fits, INPUT_BYTES])) = .ok true ∧
-        out = output := by
+        out = successOutput := by
   unfold pointEvaluation
   by_cases fits : data.size = INPUT_BYTES
   · rw [dite_eq_left fits]
@@ -122,8 +122,8 @@ theorem Fr_modulus : Fr.modulus = 5243587517512619047944774050818596583769055250
   rfl
 
 /-- The output, byte for byte: `4096` as a 32-byte word, then `BLS_MODULUS` as a 32-byte word. -/
-theorem output_eq :
-    output.data.toList =
+theorem successOutput_eq :
+    successOutput.data.toList =
       [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10, 0x00,
        0x73, 0xed, 0xa7, 0x53, 0x29, 0x9d, 0x7d, 0x48, 0x33, 0x39, 0xd8, 0x08, 0x09, 0xa1, 0xd8, 0x05,
        0x53, 0xbd, 0xa4, 0x02, 0xff, 0xfe, 0x5b, 0xfe, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x01] := by
@@ -192,7 +192,7 @@ theorem pointEvaluation_eq_ok_iff_kzg {s : TrustedSetup} (hs : TrustedSetup.ofHe
           (readBytes data 32 32 (by simp [fits, INPUT_BYTES]))
           (readBytes data 64 32 (by simp [fits, INPUT_BYTES]))
           (readBytes data 144 48 (by simp [fits, INPUT_BYTES])) = .ok true ∧
-        out = output := by
+        out = successOutput := by
   rw [pointEvaluation_eq_ok_iff]
   simp only [verifyKzgProof_eq_ok_iff hs]
 

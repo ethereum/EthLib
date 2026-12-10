@@ -302,18 +302,18 @@ end BlockRecord
 namespace ChainView
 
 /-- The JSON RPC name dispatches a successfully read block parameter to its view method. -/
-theorem call_blockAccessList {v : ChainView} {j : Json} {p : BlockParam}
+theorem dispatchMethod_blockAccessList {v : ChainView} {j : Json} {p : BlockParam}
     (hp : blockNumberOrTagOrHash "block" j = .ok p) :
-    v.call "eth_getBlockAccessList" [j] = v.blockAccessList p := by
+    v.dispatchMethod "eth_getBlockAccessList" [j] = v.blockAccessList p := by
   change ((blockNumberOrTagOrHash "block" j).mapError RpcError.invalidParams >>=
     v.blockAccessList) = _
   rw [hp]
   rfl
 
 /-- The raw RPC name writes the bytes returned by its view method as hexadecimal data. -/
-theorem call_rawBlockAccessList {v : ChainView} {j : Json} {p : BlockParam}
+theorem dispatchMethod_rawBlockAccessList {v : ChainView} {j : Json} {p : BlockParam}
     (hp : blockNumberOrTagOrHash "block" j = .ok p) :
-    v.call "debug_getRawBlockAccessList" [j] =
+    v.dispatchMethod "debug_getRawBlockAccessList" [j] =
       (fun raw => dataJson raw.data.toList) <$> v.rawBlockAccessList p := by
   change ((blockNumberOrTagOrHash "block" j).mapError RpcError.invalidParams >>= fun p =>
     (fun raw => dataJson raw.data.toList) <$> v.rawBlockAccessList p) = _
@@ -440,15 +440,15 @@ theorem Valid.blockAccessList_answers {v : ChainView} {checkSeal : Bool} (hv : v
       BlockRecord.rawBlockAccessList_eq_ok_iff.mpr ⟨bal, hf, hb, he⟩⟩
 
 /-- The dispatched replies recover a checked retained list whose raw bytes hash to its header. -/
-theorem Valid.call_blockAccessList_answers {v : ChainView} {checkSeal : Bool}
+theorem Valid.dispatchMethod_blockAccessList_answers {v : ChainView} {checkSeal : Bool}
     (hv : v.Valid checkSeal) {j : Json} {p : BlockParam}
     (hj : blockNumberOrTagOrHash "block" j = .ok p) (hne : p ≠ .tag .pending)
     {i : Nat} (hi : i + 1 < v.canonical.length)
     (hp : v.resolve p = .ok (some v.canonical[i + 1]))
     (hf : .glamsterdam ≤ v.canonical[i + 1].fork) {bal : BlockAccessList}
     (hb : v.canonical[i + 1].accessList = some bal) :
-    ∃ raw, v.call "eth_getBlockAccessList" [j] = .ok (blockAccessListJson bal) ∧
-      v.call "debug_getRawBlockAccessList" [j] = .ok (dataJson raw.data.toList) ∧
+    ∃ raw, v.dispatchMethod "eth_getBlockAccessList" [j] = .ok (blockAccessListJson bal) ∧
+      v.dispatchMethod "debug_getRawBlockAccessList" [j] = .ok (dataJson raw.data.toList) ∧
       blockAccessListOfJson (blockAccessListJson bal) = .ok bal ∧
       Codec.decode raw = .ok bal ∧
       BlockAccessList.check bal v.canonical[i + 1].block.header.gasLimit = .ok () ∧
@@ -456,9 +456,9 @@ theorem Valid.call_blockAccessList_answers {v : ChainView} {checkSeal : Bool}
   obtain ⟨raw, hjson, hraw, hdecode, hhash⟩ := hv.blockAccessList_answers hne hi hp hf hb
   refine ⟨raw, ?_, ?_, blockAccessListOfJson_blockAccessListJson bal, hdecode,
     hv.check_accessList hi hf hb, hhash⟩
-  · rw [call_blockAccessList hj]
+  · rw [dispatchMethod_blockAccessList hj]
     exact hjson
-  · rw [call_rawBlockAccessList hj, hraw]
+  · rw [dispatchMethod_rawBlockAccessList hj, hraw]
     rfl
 
 /-- A raw answer for a checked canonical block hashes to that block's header field. -/

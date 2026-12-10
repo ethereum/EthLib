@@ -807,7 +807,7 @@ The simulation must keep the cap on the items of the block access list, as a rea
 private theorem applyBody_signed {fork : Fork} {config : ChainConfig}
     {env : Evm.BlockEnvironment fork} {header : Header fork} {txs : List Transaction}
     {ws : Since .shapella fork (List Withdrawal)} {start : State.BlockState}
-    {overrides : BodyOverrides} {output : BlockOutput fork} (hCap : overrides.itemCap = true)
+    {overrides : BodyOverrides} {output : BlockOutput fork} (hCap : overrides.enforceItemCap = true)
     (hT : ∀ body out, applyTransactions env body (txs.map Transaction.unsigned) overrides =
       .ok out → applyTransactions env body txs = .ok out ∨
         ∃ i e, applyTransactions env body txs = .error (.invalidTransaction i e) ∧
@@ -1013,12 +1013,12 @@ private theorem simulateBlock_valid_header {chain chain' : BlockChain} {base : R
 Its parent is the last recent block, at a fork no later than its own.
 
 Its header must pass the checks against that parent. -/
-private theorem checkBlock_of_checkHeader {fork : Fork} {config : ChainConfig}
+private theorem checkBlock_of_checkHeaderWithoutSeal {fork : Fork} {config : ChainConfig}
     {recent : List RecentBlock} {block : Block fork Transaction} {parent : RecentBlock}
     (hSize : (do validateBlockSize (← bodyItems block)) = .ok ())
     (hParent : recent.getLast? = some parent) (hFork : parent.fork ≤ fork)
     (hParis : .paris ≤ fork)
-    (hHeader : checkHeader hFork parent.header block.header
+    (hHeader : checkHeaderWithoutSeal hFork parent.header block.header
       (Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
         block.header.timestamp.toNat) = .ok ())
     (hOmmers : block.ommers = []) :
@@ -1081,8 +1081,8 @@ theorem checkBlock_simulateBlock {chain chain' : BlockChain} {base parent : Rece
     dsimp only
     rw [hGasEq, BlockGas.gasUsed]
     exact Nat.max_le.mpr ⟨hE, hS⟩
-  refine checkBlock_of_checkHeader hSize hParent hParentFork hParis ?_ rfl
-  rw [checkHeader_eq_ok_iff]
+  refine checkBlock_of_checkHeaderWithoutSeal hSize hParent hParentFork hParis ?_ rfl
+  rw [checkHeaderWithoutSeal_eq_ok_iff]
   dsimp only [SimulatedBlock.withTransactions, fillHeader, simulatedHeader]
   have hT : (BitVec.ofNat 256 time).toNat = time := by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hTimeBits]

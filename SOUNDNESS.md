@@ -2710,7 +2710,7 @@ It needs a state with no fresh slot and a message that runs at its recipient, as
 Its proof counts the fresh slots of the accounts with a nonce or code, the only accounts where code runs, so that a rollback of a call that created an account cannot add a counted slot.
 From Hegotá a run fails as not yet specified, so there is no gas used to state.
 
-`dataCost_eq_tokens` (`Execution/Proofs/Transactions/Validity.lean`) proves that from Istanbul the intrinsic price of call data is 4 gas per token of EIP-7623.
+`dataCost_eq_calldataTokens` (`Execution/Proofs/Transactions/Validity.lean`) proves that from Istanbul the intrinsic price of call data is 4 gas per token of EIP-7623.
 From Pectra to BPO5 the floor counts the same tokens, at 10 gas each, by the definition of `floorTokens`.
 `tokens_append` and `floorTokens_append` state that the counts add over concatenation, and `size_le_tokens` and `tokens_le_four_mul_size` bound them by one and four per byte.
 `accessListDataCost_of_glamsterdam_le` proves that from Glamsterdam the data price of an access list is 64 gas per byte, by EIP-7981 and EIP-7976, and `accessListDataCost_of_lt_glamsterdam` that it is 0 before.
@@ -3962,7 +3962,7 @@ For the transactions and the withdrawals, the search of the trie binding returns
 It reuses `indexedRootM_binding` and `withdrawalsRootM_binding` for the roots, and `encode_injective` for the ommers.
 `checkBody_gasLimit_le` proves that each transaction of a body that passes decodes at the fork, with a gas limit at most that of the header.
 The step loses no valid block: `checkBody_complete` covers it.
-The proof of `checkBody_complete` uses `stateTransition_fork_le` and `stateTransition_txGas_le` (`Execution/Proofs/Blocks/BodyGas.lean`).
+The proof of `checkBody_complete` uses `stateTransition_typeAddedAt_le` and `stateTransition_txGas_le` (`Execution/Proofs/Blocks/BodyGas.lean`).
 They show that each transaction of a block that passes has a type of its fork, and a gas limit at most the block's.
 `checkBody_tooManyOmmers` and `checkBody_tooManyOmmers_shapella` show that a body with three ommers is rejected once the earlier checks pass.
 `prEvent_bodyWins_le` (`Execution/Proofs/Network/BodiesRandomOracle.lean`) bounds by `Q^2 / 2^256` the probability that an adversary outputs a header and two different bodies that keep their encodings and pass for it, with the hash a random oracle.
@@ -4063,7 +4063,7 @@ It follows "BlockAccessLists (0x13)" in [`caps/eth.md`](https://github.com/ether
 The soft limit there tells the peer when to stop appending entries, so a response may hold only the first entries that its request asks for.
 `accessListsResponse_eq_true_iff` (`Execution/Proofs/Network/Message.lean`) states when an answer passes: it repeats the request ID and has no more entries than the hashes that the caller gives.
 Each entry is the RLP empty string, or the bytes it was decoded from have that hash under Keccak-256.
-`Message.kept_of_decode` and `SnapMessage.kept_of_decode` state that those bytes are the RLP encoding of the entry.
+`Message.encodedItemsAgree_of_decode` and `SnapMessage.encodedItemsAgree_of_decode` state that those bytes are the RLP encoding of the entry.
 `accessListsAnswer_eq_true_iff` (`Execution/Proofs/Network/Snap.lean`) states the check of the entries alone, which snap/2 shares.
 The caller gives the access list hash of each requested block, in the order of the request.
 The check trusts these hashes: it reads neither the block hashes of the request nor their number.
@@ -7912,7 +7912,7 @@ The proof uses the list built by execution and the state transition's check of i
 `Valid.blockAccessList_answers` proves that both methods succeed when a non-pending query resolves to such a block with a retained list.
 `Valid.check_accessList` derives the retained list's order, uniqueness and gas-limit checks from execution.
 `call_blockAccessList` and `call_rawBlockAccessList` connect the public RPC method names to the view methods after parameter decoding.
-`Valid.call_blockAccessList_answers` proves that both dispatched replies recover the checked retained list and that the raw bytes hash to its header.
+`Valid.dispatchMethod_blockAccessList_answers` proves that both dispatched replies recover the checked retained list and that the raw bytes hash to its header.
 The lowest block, side blocks and the pending block are inputs, so that hash guarantee does not cover their retained lists.
 
 An unknown block gives `null` to `eth_getBlockAccessList` and `-32001` to `debug_getRawBlockAccessList`.
@@ -8278,7 +8278,7 @@ A block without transactions has rewards of 0 (`BlockRecord.rewards_nil`), and t
 
 The source leaves several points of the fee history open, and EthLib decides them.
 The source says only that the entries of the next block "can be derived from the newest block".
-EthLib takes the fork and the blob schedule of the next block at its number and at the time of the newest block (`BlockRecord.historyFork`).
+EthLib takes the fork and the blob schedule of the next block at its number and at the time of the newest block (`BlockRecord.feeHistoryFork`).
 That is EthLib's reading of the pinned text, and the open [execution-apis#1004](https://github.com/ethereum/execution-apis/pull/1004) proposes the same rule for the last base fee per blob gas.
 It holds even when the newest block has a child, whose own time is later.
 So when a fork or a blob schedule activates by time at that child, the last entry can differ from the base fee per blob gas of the child, as that pull request says.
@@ -8348,8 +8348,8 @@ The Python suite runs the 15 fixtures of the opcode logger of these three method
 The [schema of an entry](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/opcode-tracer.yaml#L112-L259) gives `refund` only when it is not zero, and `storage` only at an SLOAD or SSTORE step that does not halt with an error.
 `record_storage` (`Proofs/Rpc/Trace.lean`) shows that an entry holds storage only at a step that read or wrote a slot, and `record_slots_of_stepError` that a step that fails changes the slots of no account.
 The schema fixes `refund` as the refund counter of the transaction before the step.
-The run hands the logger the refund of the EIP-7702 authorizations before the first frame runs (the argument `authorized` of `processTransactionWith`).
-The logger keeps it at each step (`record_authorized`), so each entry adds that refund to the counters of the frame and of its callers.
+The run hands the logger the refund of the EIP-7702 authorizations before the first frame runs (the argument `onAuthorizationRefund` of `processTransactionWith`).
+The logger keeps it at each step (`record_authorizationRefund`), so each entry adds that refund to the counters of the frame and of its callers.
 The Python suite checks that refund on a set-code transaction, through the lines of EIP-3155 below.
 The schema fixes `gasCost` as the execution gas that the step charges.
 A call counts the gas that it passes on, without the stipend, also when it starts no message.

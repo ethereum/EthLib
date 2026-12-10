@@ -39,18 +39,18 @@ variable {parentFork fork : Fork} {hFork : parentFork ≤ fork} {parent : Header
   {header : Header fork} {schedule : Since .dencun fork BlobSchedule}
 
 /-- A valid header passes every check but the proof of work. -/
-theorem checkHeader_of_validateHeader
+theorem checkHeaderWithoutSeal_of_validateHeader
     (hv : validateHeader hFork parent header schedule = .ok ()) :
-    checkHeader hFork parent header schedule = .ok () := by
+    checkHeaderWithoutSeal hFork parent header schedule = .ok () := by
   unfold validateHeader at hv
-  cases hc : checkHeader hFork parent header schedule with
+  cases hc : checkHeaderWithoutSeal hFork parent header schedule with
   | error e => simp [hc, bind, Except.bind] at hv
   | ok u => rfl
 
 /-- A valid header passes each of its checks. -/
 theorem check_of_validateHeader (hv : validateHeader hFork parent header schedule = .ok ())
     {c : Bool × BlockError} (hc : c ∈ headerChecks hFork parent header schedule) : c.1 = true :=
-  (firstFailure_eq_ok_iff _).mp (checkHeader_of_validateHeader hv) c hc
+  (firstFailure_eq_ok_iff _).mp (checkHeaderWithoutSeal_of_validateHeader hv) c hc
 
 /-- A valid header uses at most its gas limit. -/
 theorem gasUsed_le_of_validateHeader
@@ -105,8 +105,9 @@ theorem baseFee_of_validateHeader_first (h : .london ≤ fork) (hParent : ¬ .lo
 /-- From Dencun, a header that passes the checks has the excess blob gas its parent gives.
 
 Its parent must be from London on. -/
-theorem excessBlobGas_of_checkHeader (hLondon : .london ≤ parentFork) (h : .dencun ≤ fork)
-    (hc : checkHeader hFork parent header schedule = .ok ()) :
+theorem excessBlobGas_of_checkHeaderWithoutSeal (hLondon : .london ≤ parentFork)
+    (h : .dencun ≤ fork)
+    (hc : checkHeaderWithoutSeal hFork parent header schedule = .ok ()) :
     (header.excessBlobGas h).toNat = expectedExcessBlobGas hLondon h parent schedule := by
   have := (firstFailure_eq_ok_iff _).mp hc
     (decide ((header.excessBlobGas h).toNat =
@@ -121,7 +122,7 @@ theorem excessBlobGas_of_validateHeader (hLondon : .london ≤ parentFork) (h : 
     (hv : validateHeader hFork parent header schedule = .ok ()) :
     -- The parent gives it under the blob schedule of the header.
     (header.excessBlobGas h).toNat = expectedExcessBlobGas hLondon h parent schedule :=
-  excessBlobGas_of_checkHeader hLondon h (checkHeader_of_validateHeader hv)
+  excessBlobGas_of_checkHeaderWithoutSeal hLondon h (checkHeaderWithoutSeal_of_validateHeader hv)
 
 /-- From Paris on, a valid header has a parent from London on. -/
 theorem london_le_of_validateHeader (h : .paris ≤ fork)
@@ -159,7 +160,7 @@ theorem checkProofOfWork_of_validateHeader (h : fork < .paris)
     (hv : validateHeader hFork parent header schedule = .ok ()) :
     checkProofOfWork header = .ok () := by
   unfold validateHeader at hv
-  rw [checkHeader_of_validateHeader hv] at hv
+  rw [checkHeaderWithoutSeal_of_validateHeader hv] at hv
   simp only [h, ↓reduceIte, bind, Except.bind] at hv
   cases hp : checkProofOfWork header with
   | error e => simp [hp, Except.mapError] at hv
@@ -168,8 +169,8 @@ theorem checkProofOfWork_of_validateHeader (h : fork < .paris)
 /-- A header passes every check but the proof of work exactly when each rule holds.
 
 The rules read only the header and its parent, not the body of the block or the state. -/
-theorem checkHeader_eq_ok_iff :
-    checkHeader hFork parent header schedule = .ok () ↔
+theorem checkHeaderWithoutSeal_eq_ok_iff :
+    checkHeaderWithoutSeal hFork parent header schedule = .ok () ↔
       -- From Paris, the parent is at London or later.
       --
       -- The number is at least 1.
@@ -194,7 +195,7 @@ theorem checkHeader_eq_ok_iff :
         header.ommersHash = EMPTY_OMMER_HASH) ∧
       -- The parent hash is the hash of the parent.
       parent.hash = .ok header.parentHash := by
-  rw [checkHeader, firstFailure_eq_ok_iff]
+  rw [checkHeaderWithoutSeal, firstFailure_eq_ok_iff]
   cases hh : parent.hash with
   | error e =>
     simp only [headerChecks, hh, reduceCtorEq, and_false, iff_false]
@@ -216,11 +217,12 @@ theorem checkHeader_eq_ok_iff :
 Before Paris it must also pass the check of its proof of work. -/
 theorem validateHeader_eq_ok_iff :
     validateHeader hFork parent header schedule = .ok () ↔
-      checkHeader hFork parent header schedule = .ok () ∧
+      checkHeaderWithoutSeal hFork parent header schedule = .ok () ∧
         (fork < .paris → checkProofOfWork header = .ok ()) := by
   constructor
   · intro hv
-    exact ⟨checkHeader_of_validateHeader hv, fun h => checkProofOfWork_of_validateHeader h hv⟩
+    exact ⟨checkHeaderWithoutSeal_of_validateHeader hv,
+      fun h => checkProofOfWork_of_validateHeader h hv⟩
   · rintro ⟨hc, hp⟩
     unfold validateHeader
     rw [hc]

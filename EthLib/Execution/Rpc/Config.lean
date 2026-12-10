@@ -239,7 +239,7 @@ def ConfigReport.toJson (r : ConfigReport) : Json :=
 namespace ChainView
 
 /-- The fork-ID schedule of the view, when the view knows its genesis hash and timestamp. -/
-def schedule? (v : ChainView) : Option Schedule :=
+def forkIdSchedule? (v : ChainView) : Option Schedule :=
   -- EIP-6122: the fork hash starts from the genesis hash, and a fork at genesis is no fork.
   v.genesis.map fun (genesisHash, genesisTime) =>
     ⟨genesisHash, genesisTime, v.config, v.mergeForkBlock⟩
@@ -255,7 +255,7 @@ It fails when the head has not passed every fork block, the Merge fork-ID block 
 It fails when the current fork activates at a block after genesis, since its time is unknown. -/
 def configReport (v : ChainView) : Except RpcError ConfigReport := do
   -- The genesis hash and timestamp, else EthLib's choice of code -32603.
-  let some s := v.schedule?
+  let some s := v.forkIdSchedule?
     | throw (internalError.toRpcError (some "eth_config: genesis context unavailable"))
   -- EIP-7892: each blob schedule starts at genesis or at a fork time, else EthLib's code -32603.
   unless configBlobsAtForks s do

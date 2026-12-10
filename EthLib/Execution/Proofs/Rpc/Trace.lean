@@ -427,9 +427,10 @@ theorem record_logs_of_disableStorage {fork : Fork} {Meter : Type} [GasMeter Met
   · simp only [c, ite_false]; constructor <;> first | trivial | rfl
 
 /-- A step keeps the refund of the authorizations that the logger holds. -/
-theorem record_authorized {fork : Fork} {Meter : Type} [GasMeter Meter] (config : TraceConfig)
+theorem record_authorizationRefund {fork : Fork} {Meter : Type} [GasMeter Meter]
+    (config : TraceConfig)
     (evm : Evm fork Meter) (result : Except EvmError (StepResult fork Meter)) (tracer : Tracer) :
-    (Tracer.record config evm result tracer).authorized = tracer.authorized := by
+    (Tracer.record config evm result tracer).authorizationRefund = tracer.authorizationRefund := by
   unfold Tracer.record
   split <;> rfl
 

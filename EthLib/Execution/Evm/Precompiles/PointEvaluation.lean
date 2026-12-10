@@ -124,7 +124,7 @@ def verifyKzgProof (commitment : Bytes48) (z y : Bytes32) (proof : Bytes48) :
 /-- The output of every successful call: two 32-byte big-endian words.
 
 They are the number of field elements in a blob, then the order of the scalar field. -/
-def output : ByteArray :=
+def successOutput : ByteArray :=
   -- EIP-4844: `FIELD_ELEMENTS_PER_BLOB`, then `BLS_MODULUS`, each as a 32-byte big-endian word.
   ⟨((ByteOrder.toBE 32 FIELD_ELEMENTS_PER_BLOB).toList
     ++ (ByteOrder.toBE 32 Fr.modulus).toList).toArray⟩
@@ -156,7 +156,7 @@ def pointEvaluation (data : ByteArray) (gas : Nat) : Except PointEvaluationError
     if !(← verifyKzgProof commitment z y proof) then
       throw .proofRejected
     -- The output: `FIELD_ELEMENTS_PER_BLOB`, then `BLS_MODULUS`.
-    return output
+    return successOutput
   else .error (.invalidInputLength data.size)
 
 end EthLib.Execution.Evm.Precompiles.PointEvaluation
