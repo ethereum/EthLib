@@ -38,14 +38,14 @@ open Base Apriori
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- Whether the validator at position `i` of `u` is active at `epoch` and not slashed. -/
-def unslashedActiveAt (u : ForkedBeaconState preset) (epoch : Epoch) (i : Nat) : Bool :=
+def activeUnslashedAtEpoch (u : ForkedBeaconState preset) (epoch : Epoch) (i : Nat) : Bool :=
   match u.state.validators.data[i]? with
   | none => false
   | some w => isActiveValidator w epoch && !w.slashed
 
 /-- Whether the validator at position `i` of `u` is active and not slashed there. -/
 abbrev activeUnslashedAt (u : ForkedBeaconState preset) (i : Nat) : Bool :=
-  unslashedActiveAt u (getCurrentEpoch u.state) i
+  activeUnslashedAtEpoch u (getCurrentEpoch u.state) i
 
 /-- The rise of the effective balances of the exits set at `x` or charged by the run, by `last`.
 
@@ -60,11 +60,11 @@ def exitRiseAt {x u : ForkedBeaconState preset} (head : Run config checks x u) (
     (last : Nat) : Nat :=
   (x.state.validators.data.toList.zipIdx.map fun (v, i) =>
     if isActiveValidator v (getCurrentEpoch x.state) && decide (v.exitEpoch.toNat ≤ last) &&
-        unslashedActiveAt u epoch i then
+        activeUnslashedAtEpoch u epoch i then
       effectiveAt u i - v.effectiveBalance.toNat
     else 0).sum +
   ((head.departureCharges.filter fun c =>
-      decide (c.epoch ≤ last) && unslashedActiveAt u epoch c.index).map fun c =>
+      decide (c.epoch ≤ last) && activeUnslashedAtEpoch u epoch c.index).map fun c =>
     effectiveAt u c.index - c.amount).sum
 
 /-- The rise of the effective balances of the exits set at `x` or charged by the run, by `last`.
@@ -249,8 +249,8 @@ theorem scheduledExitStake_le_of_run {g x u : ForkedBeaconState preset}
                 ↓reduceIte]
             omega
           have unslashed : activeUnslashedAt u i = true := by
-            simp only [activeUnslashedAt, unslashedActiveAt, found, isActiveValidator, activated,
-              liveU, slashed, decide_true, Bool.and_self, Bool.not_false]
+            simp only [activeUnslashedAt, activeUnslashedAtEpoch, found, isActiveValidator,
+              activated, liveU, slashed, decide_true, Bool.and_self, Bool.not_false]
           -- The window ends before the far future, so the exit is assigned.
           have assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH := by
             intro far
@@ -429,11 +429,11 @@ private theorem supported_of_inactive {x u : ForkedBeaconState preset}
   simp only [Models.supported, outside, ↓reduceIte]
 
 /-- A position active at `epoch` and unslashed at `u` holds such a validator there. -/
-private theorem unslashedActiveAt_spec {u : ForkedBeaconState preset} {epoch : Epoch} {i : Nat}
-    (chosen : unslashedActiveAt u epoch i = true) :
+private theorem activeUnslashedAtEpoch_spec {u : ForkedBeaconState preset} {epoch : Epoch} {i : Nat}
+    (chosen : activeUnslashedAtEpoch u epoch i = true) :
     ∃ w, u.state.validators.data[i]? = some w ∧
       isActiveValidator w epoch = true ∧ w.slashed = false := by
-  unfold unslashedActiveAt at chosen
+  unfold activeUnslashedAtEpoch at chosen
   split at chosen
   · cases chosen
   · rename_i w located
@@ -623,7 +623,8 @@ private theorem charge_fall_le_keyLoss {g x u : ForkedBeaconState preset}
   exact fall.trans (keyLoss_le_append x c.index prior rest')
 
 open Apriori.Internal in
-/-- The rise of the exits read at an epoch of the end of a run before PQ is a gain and a loss.
+/-- The rise of the exits read at an epoch of the end of a run before PQ is at most a gain and a
+loss.
 
 The gain is that of the keys at the end outside the previous-only keys of `x`.
 
@@ -636,16 +637,24 @@ The epoch read is the current epoch of the end, or its previous epoch.
 In the second case, the end is in a later epoch than `x`, and before the far future.
 
 The last exit epoch counted is before the far future, so each exit counted at `x` is assigned. -/
-private theorem exitRiseAt_le {g x u : ForkedBeaconState preset}
+theorem exitRiseAt_le {g x u : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a run from `x` reaches `u`.
     (shared : Run config checks g x) (genesis : Genesis config checks g)
-    (head : Run config checks x u) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (early : u.fork < .pq) {high : Nat}
+    (head : Run config checks x u)
+    -- The preset orders its caps, and its largest effective balances are whole increments.
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- The run ends before PQ and by epoch `high + 1`.
+    (early : u.fork < .pq) {high : Nat}
     (endEpoch : (getCurrentEpoch u.state).toNat ≤ high + 1) {epoch : Epoch}
+    -- The epoch read is the current epoch of `u`, or its previous epoch.
+    --
+    -- In the second case, `u` is in a later epoch than `x`, and before the far future.
     (recent : epoch = getCurrentEpoch u.state ∨
       epoch = getPreviousEpoch u.state ∧
         (getCurrentEpoch x.state).toNat < (getCurrentEpoch u.state).toNat ∧
         (getCurrentEpoch u.state).toNat < FAR_FUTURE_EPOCH.toNat)
     {events : List (BalanceEvent preset)} (replayed : head.balanceEvents high = .ok events)
+    -- The last exit epoch counted is before the far future.
     (last : Nat) (below : last < FAR_FUTURE_EPOCH.toNat) :
     exitRiseAt head epoch last ≤ gainWithoutPreviousOnly x u + lossCorrection x events := by
   classical
@@ -685,7 +694,7 @@ private theorem exitRiseAt_le {g x u : ForkedBeaconState preset}
     match u.state.validators.data[i]? with
     | none => 0
     | some w =>
-      if unslashedActiveAt u epoch i then effectiveWeight u.state w.pubkey -
+      if activeUnslashedAtEpoch u epoch i then effectiveWeight u.state w.pubkey -
         Models.supported (unslashedKeys x.state) (effectiveWeight x.state) w.pubkey
       else 0
   -- The keys counted are distinct, so the gains of any positions fit the whole gain.
@@ -695,30 +704,30 @@ private theorem exitRiseAt_le {g x u : ForkedBeaconState preset}
       ((u.state.validators.data[i]?).map (·.pubkey)).getD default
     let gainOf (k : Cryptography.Bls.BLSPubkey) : Nat := effectiveWeight u.state k -
       Models.supported (unslashedKeys x.state) (effectiveWeight x.state) k
-    let chosen := positions.filter fun i => unslashedActiveAt u epoch i = true
+    let chosen := positions.filter fun i => activeUnslashedAtEpoch u epoch i = true
     have rewrite : ∑ i ∈ positions, gainAt i = ∑ i ∈ chosen, gainOf (key i) := by
       rw [Finset.sum_filter]
       refine Finset.sum_congr rfl fun i _ => ?_
       cases located : u.state.validators.data[i]? with
-      | none => simp [gainAt, unslashedActiveAt, located]
+      | none => simp [gainAt, activeUnslashedAtEpoch, located]
       | some w =>
-        by_cases flag : unslashedActiveAt u epoch i = true <;>
+        by_cases flag : activeUnslashedAtEpoch u epoch i = true <;>
           simp [gainAt, key, gainOf, located, flag]
     rw [rewrite, ← Finset.sum_image (g := key) fun i inside j inside' same => by
-      obtain ⟨w, located, -⟩ := unslashedActiveAt_spec (Finset.mem_filter.mp inside).2
-      obtain ⟨w', located', -⟩ := unslashedActiveAt_spec (Finset.mem_filter.mp inside').2
+      obtain ⟨w, located, -⟩ := activeUnslashedAtEpoch_spec (Finset.mem_filter.mp inside).2
+      obtain ⟨w', located', -⟩ := activeUnslashedAtEpoch_spec (Finset.mem_filter.mp inside').2
       simp only [key, located, located', Option.map_some, Option.getD_some] at same
       exact uniqueU.index_eq located located' same]
     unfold gainWithoutPreviousOnly
     refine Finset.sum_le_sum_of_subset fun k member => ?_
     obtain ⟨i, inside, rfl⟩ := Finset.mem_image.mp member
     obtain ⟨w, located, active, unslashed⟩ :=
-      unslashedActiveAt_spec (Finset.mem_filter.mp inside).2
+      activeUnslashedAtEpoch_spec (Finset.mem_filter.mp inside).2
     simp only [key, located, Option.map_some, Option.getD_some]
     exact key_mem_gain head early indexableX indexableU uniqueU recentEpoch since located active
       unslashed
   let charges := head.departureCharges.filter fun c =>
-    decide (c.epoch ≤ last) && unslashedActiveAt u epoch c.index
+    decide (c.epoch ≤ last) && activeUnslashedAtEpoch u epoch c.index
   let indices := (charges.map (·.index)).toFinset
   have unique : (charges.map (·.index)).Nodup :=
     (departureCharges_run_indices head).sublist (List.filter_sublist.map _)
@@ -728,7 +737,7 @@ private theorem exitRiseAt_le {g x u : ForkedBeaconState preset}
     intro c member
     obtain ⟨member, chosen⟩ := List.mem_filter.mp member
     simp only [Bool.and_eq_true, decide_eq_true_eq] at chosen
-    obtain ⟨w, located, activeU, unslashedU⟩ := unslashedActiveAt_spec chosen.2
+    obtain ⟨w, located, activeU, unslashedU⟩ := activeUnslashedAtEpoch_spec chosen.2
     have own : effectiveAt u c.index = w.effectiveBalance.toNat := by
       simp [effectiveAt, located]
     have weightU : effectiveWeight u.state w.pubkey = w.effectiveBalance.toNat :=
@@ -771,7 +780,7 @@ private theorem exitRiseAt_le {g x u : ForkedBeaconState preset}
   have initial : ∀ i ∈ Finset.range x.state.validators.data.toList.length,
       (x.state.validators.data.toList[i]?.map fun v =>
         if isActiveValidator v (getCurrentEpoch x.state) && decide (v.exitEpoch.toNat ≤ last) &&
-            unslashedActiveAt u epoch i then
+            activeUnslashedAtEpoch u epoch i then
           effectiveAt u i - v.effectiveBalance.toNat
         else 0).getD 0 ≤ if i ∉ indices then gainAt i else 0 := by
     intro i _
@@ -782,7 +791,7 @@ private theorem exitRiseAt_le {g x u : ForkedBeaconState preset}
         simpa only [Array.getElem?_toList] using read
       simp only [Option.map_some, Option.getD_some]
       by_cases counted : (isActiveValidator v (getCurrentEpoch x.state) &&
-          decide (v.exitEpoch.toNat ≤ last) && unslashedActiveAt u epoch i) = true
+          decide (v.exitEpoch.toNat ≤ last) && activeUnslashedAtEpoch u epoch i) = true
       · simp only [Bool.and_eq_true, decide_eq_true_eq] at counted
         obtain ⟨⟨active, window⟩, chosen⟩ := counted
         have fresh : i ∉ indices := by
@@ -792,7 +801,7 @@ private theorem exitRiseAt_le {g x u : ForkedBeaconState preset}
             (index ▸ found)
           rw [unset] at window
           omega
-        obtain ⟨w, located, -, unslashedU⟩ := unslashedActiveAt_spec chosen
+        obtain ⟨w, located, -, unslashedU⟩ := activeUnslashedAtEpoch_spec chosen
         have own : effectiveAt u i = w.effectiveBalance.toNat := by
           simp [effectiveAt, located]
         have weightU : effectiveWeight u.state w.pubkey = w.effectiveBalance.toNat :=
@@ -807,14 +816,14 @@ private theorem exitRiseAt_le {g x u : ForkedBeaconState preset}
         exact Nat.zero_le _
   have firstSum : (x.state.validators.data.toList.zipIdx.map fun (v, i) =>
       if isActiveValidator v (getCurrentEpoch x.state) && decide (v.exitEpoch.toNat ≤ last) &&
-          unslashedActiveAt u epoch i then
+          activeUnslashedAtEpoch u epoch i then
         effectiveAt u i - v.effectiveBalance.toNat
       else 0).sum ≤
       ∑ i ∈ (Finset.range x.state.validators.data.toList.length).filter (· ∉ indices),
         gainAt i := by
     rw [funding_sum_zipIdx _ fun v i =>
       if isActiveValidator v (getCurrentEpoch x.state) && decide (v.exitEpoch.toNat ≤ last) &&
-          unslashedActiveAt u epoch i then
+          activeUnslashedAtEpoch u epoch i then
         effectiveAt u i - v.effectiveBalance.toNat
       else 0, Finset.sum_filter]
     exact Finset.sum_le_sum initial
@@ -832,7 +841,7 @@ private theorem exitRiseAt_le {g x u : ForkedBeaconState preset}
   have rise : exitRiseAt head epoch last =
       (x.state.validators.data.toList.zipIdx.map fun (v, i) =>
         if isActiveValidator v (getCurrentEpoch x.state) && decide (v.exitEpoch.toNat ≤ last) &&
-            unslashedActiveAt u epoch i then
+            activeUnslashedAtEpoch u epoch i then
           effectiveAt u i - v.effectiveBalance.toNat
         else 0).sum +
       (charges.map fun c => effectiveAt u c.index - c.amount).sum := rfl

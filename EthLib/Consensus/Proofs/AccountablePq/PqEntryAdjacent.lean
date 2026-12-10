@@ -79,7 +79,7 @@ private theorem previousOnlyUnslashedStake_le_of_run {g x u : ForkedBeaconState 
     unfold driftHorizon
     omega
   let charges := head.departureCharges.filter fun c =>
-    decide (c.epoch ≤ high + 3) && unslashedActiveAt u (getPreviousEpoch u.state) c.index
+    decide (c.epoch ≤ high + 3) && activeUnslashedAtEpoch u (getPreviousEpoch u.state) c.index
   let indices := (charges.map (·.index)).toFinset
   have unique : (charges.map (·.index)).Nodup :=
     (departureCharges_run_indices head).sublist (List.filter_sublist.map _)
@@ -87,7 +87,7 @@ private theorem previousOnlyUnslashedStake_le_of_run {g x u : ForkedBeaconState 
   let counted (i : Nat) : Nat :=
     (x.state.validators.data.toList[i]?.map fun v =>
       if isActiveValidator v (getCurrentEpoch x.state) && decide (v.exitEpoch.toNat ≤ high + 3) &&
-        unslashedActiveAt u (getPreviousEpoch u.state) i
+        activeUnslashedAtEpoch u (getPreviousEpoch u.state) i
       then effectiveAt u i else 0).getD 0
   -- The scheduled exits at `x` and their rise cover the positions counted at `x`.
   have start : ∑ i ∈ Finset.range x.state.validators.data.toList.length, counted i ≤
@@ -95,14 +95,14 @@ private theorem previousOnlyUnslashedStake_le_of_run {g x u : ForkedBeaconState 
         (x.state.validators.data.toList.zipIdx.map fun (v, i) =>
           if isActiveValidator v (getCurrentEpoch x.state) &&
               decide (v.exitEpoch.toNat ≤ high + 3) &&
-              unslashedActiveAt u (getPreviousEpoch u.state) i then
+              activeUnslashedAtEpoch u (getPreviousEpoch u.state) i then
             effectiveAt u i - v.effectiveBalance.toNat
           else 0).sum := by
     unfold scheduledExitStake
     rw [xEnd, sum_map_eq_sum_range, funding_sum_zipIdx _ fun v i =>
       if isActiveValidator v (getCurrentEpoch x.state) &&
           decide (v.exitEpoch.toNat ≤ high + 3) &&
-          unslashedActiveAt u (getPreviousEpoch u.state) i then
+          activeUnslashedAtEpoch u (getPreviousEpoch u.state) i then
         effectiveAt u i - v.effectiveBalance.toNat
       else 0, ← Finset.sum_add_distrib]
     apply Finset.sum_le_sum
@@ -112,7 +112,7 @@ private theorem previousOnlyUnslashedStake_le_of_run {g x u : ForkedBeaconState 
     | none => simp
     | some v =>
       simp only [Option.map_some, Option.getD_some]
-      cases unslashedActiveAt u (getPreviousEpoch u.state) i <;>
+      cases activeUnslashedAtEpoch u (getPreviousEpoch u.state) i <;>
         simp only [Bool.and_false, Bool.and_true, Bool.false_eq_true, ↓reduceIte] <;>
         split <;> omega
   -- The positions past the registry at `x` count nothing.
@@ -162,8 +162,8 @@ private theorem previousOnlyUnslashedStake_le_of_run {g x u : ForkedBeaconState 
             UInt64.lt_iff_toNat_lt, getPreviousEpoch_toNat] at chosen
           -- The exit is the epoch of `u`.
           have exitAt : v.exitEpoch.toNat = (getCurrentEpoch u.state).toNat := by omega
-          have chosenU : unslashedActiveAt u (getPreviousEpoch u.state) i = true := by
-            simp only [unslashedActiveAt, found, previousFlag, unslashed, Bool.not_false,
+          have chosenU : activeUnslashedAtEpoch u (getPreviousEpoch u.state) i = true := by
+            simp only [activeUnslashedAtEpoch, found, previousFlag, unslashed, Bool.not_false,
               Bool.and_self]
           have assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH := by
             intro far
@@ -178,7 +178,7 @@ private theorem previousOnlyUnslashedStake_le_of_run {g x u : ForkedBeaconState 
                 simpa only [Array.getElem?_toList] using oldFound
               have chosenX : (isActiveValidator old (getCurrentEpoch x.state) &&
                   decide (old.exitEpoch.toNat ≤ high + 3) &&
-                  unslashedActiveAt u (getPreviousEpoch u.state) i) = true := by
+                  activeUnslashedAtEpoch u (getPreviousEpoch u.state) i) = true := by
                 simp only [isActiveValidator, chosenU, Bool.and_true, Bool.and_eq_true,
                   decide_eq_true_eq]
                 rw [exit]
@@ -218,31 +218,11 @@ private theorem previousOnlyUnslashedStake_le_of_run {g x u : ForkedBeaconState 
       (x.state.validators.data.toList.zipIdx.map fun (v, i) =>
         if isActiveValidator v (getCurrentEpoch x.state) &&
             decide (v.exitEpoch.toNat ≤ high + 3) &&
-            unslashedActiveAt u (getPreviousEpoch u.state) i then
+            activeUnslashedAtEpoch u (getPreviousEpoch u.state) i then
           effectiveAt u i - v.effectiveBalance.toNat
         else 0).sum +
       (charges.map fun c => effectiveAt u c.index - c.amount).sum := rfl
   rw [rise]
-  omega
-
-/-- The slot that enters PQ moves to a later epoch, since an upgrade is due only at its start. -/
-private theorem epoch_lt_of_crossing {s t : ForkedBeaconState preset}
-    (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
-    (entered : .pq ≤ t.fork) :
-    (getCurrentEpoch s.state).toNat < (getCurrentEpoch t.state).toNat := by
-  obtain ⟨advanced, advanceOk, upgraded⟩ := bind_ok_iff.mp crossing
-  -- The slot ends at the first slot of an epoch, where the upgrade is due.
-  have first : t.state.slot % preset.SLOTS_PER_EPOCH = 0 := by
-    rw [processUpgrades_slot upgraded]
-    by_contra inside
-    rw [processUpgrades_of_not_due (upgradeDue_of_not_first inside)] at upgraded
-    obtain rfl := Except.ok.inj upgraded
-    exact absurd entered (Nat.not_le_of_lt early)
-  obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
-  have slotEq : t.state.slot = run.next := by rw [processUpgrades_slot upgraded, advancedEq]
-  rw [slotEq] at first
-  have epochs := nextSlot_epoch_of_boundary run.next_toNat first
-  rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, slotEq]
   omega
 
 /-- A migrated slashed validator keeps its withdrawable epoch. -/
@@ -260,7 +240,8 @@ private theorem migrated_withdrawable_of_slashed {pre : BeaconState preset .hego
 
 The first is the unslashed part before it.
 
-The others are the slashed stake not yet withdrawable after it, and the moved stake.
+The others are the slashed stake not yet withdrawable after it, and the moved stake active at the
+previous epoch.
 
 Each assigned exit of the Heze state waits at least one epoch before its validator can withdraw.
 
@@ -273,15 +254,16 @@ private theorem previousOnlyStake_upgradeToPq_le_split {pre : BeaconState preset
     previousOnlyStake (⟨.pq, post⟩ : ForkedBeaconState preset) ≤
       previousOnlyUnslashedStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) +
         slashedLockedStake (⟨.pq, post⟩ : ForkedBeaconState preset) +
-        upgradeMovedStake pre := by
+        upgradeMovedPreviousStake pre := by
   have size := upgradeToPq_validators_size upgraded
   have epoch := getCurrentEpoch_upgradeToPq upgraded
   have previous : getPreviousEpoch post = getPreviousEpoch pre := by
     simp only [getPreviousEpoch, epoch]
-  unfold previousOnlyStake previousOnlyUnslashedStake slashedLockedStake upgradeMovedStake
+  unfold previousOnlyStake previousOnlyUnslashedStake slashedLockedStake upgradeMovedPreviousStake
   dsimp only
   rw [sum_map_eq_sum_range, sum_map_eq_sum_range, sum_map_eq_sum_range, funding_sum_zipIdx _
-    fun v i => if upgradeMovesExit pre i v then v.effectiveBalance.toNat else 0]
+    fun v i => if upgradeMovesExit pre i v && isActiveValidator v (getPreviousEpoch pre) then
+      v.effectiveBalance.toNat else 0]
   simp only [Array.length_toList, size, ← Finset.sum_add_distrib]
   refine Finset.sum_le_sum fun i inside => ?_
   have inside := Finset.mem_range.mp inside
@@ -295,12 +277,27 @@ private theorem previousOnlyStake_upgradeToPq_le_split {pre : BeaconState preset
   generalize post.validators.data[i] = w at holds ⊢
   obtain ⟨balance, flag, activation, -, -, -, -⟩ := migrated_facts holds
   by_cases moves : upgradeMovesExit pre i v = true
-  · -- A moved exit counts in the moved stake.
-    simp only [moves, ↓reduceIte, balance]
-    split <;> omega
+  · by_cases activeV : isActiveValidator v (getPreviousEpoch pre) = true
+    · -- A moved exit active at the previous epoch counts in the moved stake.
+      simp only [moves, activeV, Bool.and_self, ↓reduceIte, balance]
+      split <;> omega
+    · -- Another one activates after the previous epoch, and the upgrade keeps its activation.
+      have exit := migrated_exit_of_moves holds moves
+      have late := moves
+      simp only [upgradeMovesExit, Bool.and_eq_true, decide_eq_true_eq] at late
+      have prevNat := getPreviousEpoch_toNat pre
+      have activeW : isActiveValidator w (getPreviousEpoch pre) = false := by
+        simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, Bool.and_eq_false_iff,
+          decide_eq_false_iff_not, UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, prevNat,
+          activation, exit] at activeV ⊢
+        have := UInt64.lt_iff_toNat_lt.mp late.2
+        omega
+      simp only [activeW, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+      exact Nat.zero_le _
   · -- An unmoved exit keeps the activity at every epoch.
     have exit := migrated_exit holds (Bool.eq_false_iff.mpr moves)
-    simp only [moves, Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
+    simp only [Bool.eq_false_iff.mpr moves, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      Nat.add_zero]
     have same : ∀ e, isActiveValidator w e = isActiveValidator v e := fun e => by
       simp only [isActiveValidator, activation, exit]
     simp only [same, flag, balance]
@@ -333,7 +330,7 @@ The bound is that of the scheduled exits, read at `x`.
 
 It adds the slashed stake not yet withdrawable at the PQ entry state.
 
-It also adds the stake whose exit the upgrade moves.
+It also adds the stake whose exit the upgrade moves and that is active at the previous epoch.
 
 That stake is read at the Heze state that the upgrade reads. -/
 theorem previousOnlyStake_le_moved_of_enterPq {g x s t : ForkedBeaconState preset}
@@ -366,7 +363,7 @@ theorem previousOnlyStake_le_moved_of_enterPq {g x s t : ForkedBeaconState prese
       scheduledExitStake x (driftHorizon x high) + gainBudgetWith (config := config) true x high +
         lossBudgetWith (config := config) true x high +
         queueChargeBound config true x high + slashedLockedStake t +
-        upgradeMovedStake pre := by
+        upgradeMovedPreviousStake pre := by
   obtain ⟨pre', slot', post, upgraded, same⟩ :=
     advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
   rw [slot] at slot'
@@ -376,7 +373,7 @@ theorem previousOnlyStake_le_moved_of_enterPq {g x s t : ForkedBeaconState prese
   -- The guard of the window asks for a withdrawal delay of at least two epochs.
   have delayTwo : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat :=
     supported.2.2.2.2.2.2.1.2.2.2.2.2.2.2.2.2.1
-  have crossed := epoch_lt_of_crossing crossing early entered
+  have crossed := epoch_lt_of_enterPq crossing early entered
   subst same
   have before : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   let sharedW := shared.withoutPq twoSlots before
@@ -421,19 +418,6 @@ theorem previousOnlyStake_le_moved_of_enterPq {g x s t : ForkedBeaconState prese
   have split := previousOnlyStake_upgradeToPq_le_split upgraded delay farU
   omega
 
-/-- A migrated validator whose exit the upgrade moves exits at the current epoch. -/
-private theorem migrated_exit_of_moves {pre : BeaconState preset .hegota} {i : Nat}
-    {v w : Validator} (holds : PqMigrated config pre i.toUInt64 v w)
-    (moves : upgradeMovesExit pre i v = true) : w.exitEpoch = getCurrentEpoch pre := by
-  simp only [upgradeMovesExit, Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none]
-    at moves
-  obtain ⟨missing, late⟩ := moves
-  unfold PqMigrated at holds
-  simp only [missing] at holds
-  obtain ⟨-, rfl⟩ := holds
-  have := UInt64.lt_iff_toNat_lt.mp late
-  exact UInt64.toNat_inj.mp (by simp [UInt64.toNat_min]; omega)
-
 /-- The exits of two adjacent epochs of a window at the PQ entry state are bounded there.
 
 The bound is the scheduled exits and the stake active only at the previous epoch.
@@ -444,7 +428,8 @@ It adds the stake whose exit the upgrade moves and that is not active at the pre
 
 That stake is read at the Heze state that the upgrade reads.
 
-The stake moved from the previous epoch is already active only at that epoch after the upgrade. -/
+The moved validators active at the previous epoch are already active only at that epoch after the
+upgrade. -/
 theorem adjacentExitStake_le_of_enterPq {g s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `s`.
     (run : Run config checks g s) (genesis : Genesis config checks g)
@@ -464,7 +449,7 @@ theorem adjacentExitStake_le_of_enterPq {g s t : ForkedBeaconState preset}
     advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
   rw [slot] at slot'
   cases slot'
-  have crossed := epoch_lt_of_crossing crossing early entered
+  have crossed := epoch_lt_of_enterPq crossing early entered
   subst same
   -- Without PQ, the run reaches the Heze state, so each assigned exit follows its activation.
   have gap := ((run.withoutPq twoSlots early).snoc (.slot slot)).exit_activation_gap
@@ -681,25 +666,19 @@ theorem upgradeMovedStake_le (pre : BeaconState preset .hegota)
 
 The first is the unslashed active stake without a PQ registration.
 
-The others are the stake neither active nor exited and the slashed stake not yet withdrawable.
+The others are the slashed stake not yet withdrawable and the stake neither active nor exited.
 
 The slashed term stays, since a slashed validator activated at the current epoch can move. -/
 theorem upgradeMovedFreshStake_le (pre : BeaconState preset .hegota)
     -- Each position fits 64 bits, and each validator withdraws no earlier than it exits.
     (indexable : pre.RegistryIndexable) (ordered : ExitsOrdered pre) :
     upgradeMovedFreshStake pre ≤
-      upgradeExitStake pre + preActiveStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) +
-        slashedLockedStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) := by
+      upgradeExitStake pre +
+        slashedLockedStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) +
+        preActiveStake (⟨.hegota, pre⟩ : ForkedBeaconState preset) := by
   have whole := upgradeMovedStake_le pre indexable ordered
-  -- Each fresh moved validator is a moved validator.
-  have fresh : upgradeMovedFreshStake pre ≤ upgradeMovedStake pre := by
-    unfold upgradeMovedFreshStake upgradeMovedStake
-    refine List.sum_le_sum fun p _ => ?_
-    obtain ⟨v, i⟩ := p
-    by_cases moves : upgradeMovesExit pre i v = true
-    · simp only [moves, Bool.true_and, ↓reduceIte]
-      split <;> omega
-    · simp only [moves, Bool.false_and, Bool.false_eq_true, ↓reduceIte, le_refl]
+  -- The fresh moved stake is a part of the moved stake.
+  have split := upgradeMovedPreviousStake_add_fresh pre
   omega
 
 end EthLib.Consensus.DirectSafety

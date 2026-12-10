@@ -458,6 +458,23 @@ def upgradeMovedFreshStake (pre : BeaconState preset .hegota) : Nat :=
     if upgradeMovesExit pre i v && !isActiveValidator v (getPreviousEpoch pre) then
       v.effectiveBalance.toNat else 0).sum
 
+/-- The effective balance of the moved validators that are active at the previous epoch. -/
+def upgradeMovedPreviousStake (pre : BeaconState preset .hegota) : Nat :=
+  (pre.validators.data.toList.zipIdx.map fun (v, i) =>
+    if upgradeMovesExit pre i v && isActiveValidator v (getPreviousEpoch pre) then
+      v.effectiveBalance.toNat else 0).sum
+
+/-- The moved stake splits by the activity at the previous epoch. -/
+theorem upgradeMovedPreviousStake_add_fresh (pre : BeaconState preset .hegota) :
+    upgradeMovedPreviousStake pre + upgradeMovedFreshStake pre = upgradeMovedStake pre := by
+  unfold upgradeMovedPreviousStake upgradeMovedFreshStake upgradeMovedStake
+  rw [← List.sum_map_add]
+  congr 1
+  refine List.map_congr_left fun p _ => ?_
+  obtain ⟨v, i⟩ := p
+  cases moves : upgradeMovesExit pre i v <;>
+    cases active : isActiveValidator v (getPreviousEpoch pre) <;> simp [moves, active]
+
 /-- The number of validators whose exit the upgrade to PQ moves. -/
 def upgradeMovedCount (pre : BeaconState preset .hegota) : Nat :=
   pre.validators.data.toList.zipIdx.countP fun (v, i) => upgradeMovesExit pre i v
@@ -474,6 +491,19 @@ private theorem migrated_exit {i : Nat} {v w : Validator}
     simp only [upgradeMovesExit, found, Option.isNone_none, Bool.true_and,
       decide_eq_false_iff_not, UInt64.lt_iff_toNat_lt, Nat.not_lt] at stay
     exact UInt64.toNat_inj.mp (by simp [UInt64.toNat_min]; omega)
+
+/-- A migrated validator whose exit the upgrade moves exits at the current epoch. -/
+private theorem migrated_exit_of_moves {i : Nat} {v w : Validator}
+    (holds : PqMigrated config pre i.toUInt64 v w)
+    (moves : upgradeMovesExit pre i v = true) : w.exitEpoch = getCurrentEpoch pre := by
+  simp only [upgradeMovesExit, Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none]
+    at moves
+  obtain ⟨missing, late⟩ := moves
+  unfold PqMigrated at holds
+  simp only [missing] at holds
+  obtain ⟨-, rfl⟩ := holds
+  have := UInt64.lt_iff_toNat_lt.mp late
+  exact UInt64.toNat_inj.mp (by simp [UInt64.toNat_min]; omega)
 
 /-- The upgrade to PQ does not grow the number of active validators. -/
 theorem activeCount_upgradeToPq_le (computed : upgradeToPq config pre = .ok after) :

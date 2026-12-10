@@ -113,26 +113,6 @@ private theorem activeStake_eq_sum_map {fork : Fork} (s : BeaconState preset for
   | some v =>
     by_cases active : isActiveValidator v epoch = true <;> simp [found, active, effectiveAt]
 
-/-- The slot that enters PQ moves to a later epoch, since an upgrade is due only at its start. -/
-private theorem epoch_lt_of_enterPq {s t : ForkedBeaconState preset}
-    (crossing : advanceSlotAcross config checks s = .ok t) (early : s.fork < .pq)
-    (entered : .pq ≤ t.fork) :
-    (getCurrentEpoch s.state).toNat < (getCurrentEpoch t.state).toNat := by
-  obtain ⟨advanced, advanceOk, upgraded⟩ := bind_ok_iff.mp crossing
-  -- The slot ends at the first slot of an epoch, where the upgrade is due.
-  have first : t.state.slot % preset.SLOTS_PER_EPOCH = 0 := by
-    rw [processUpgrades_slot upgraded]
-    by_contra inside
-    rw [processUpgrades_of_not_due (upgradeDue_of_not_first inside)] at upgraded
-    obtain rfl := Except.ok.inj upgraded
-    exact absurd entered (Nat.not_le_of_lt early)
-  obtain ⟨run, advancedEq⟩ := advanceSlot_steps advanceOk
-  have slotEq : t.state.slot = run.next := by rw [processUpgrades_slot upgraded, advancedEq]
-  rw [slotEq] at first
-  have epochs := nextSlot_epoch_of_boundary run.next_toNat first
-  rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, slotEq]
-  omega
-
 /-- A run that ends a branch with a step into a later epoch has no events within that epoch.
 
 The run is the part of the branch that starts in the epoch of the end. -/
