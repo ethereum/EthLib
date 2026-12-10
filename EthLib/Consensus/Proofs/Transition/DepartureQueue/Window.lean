@@ -1247,13 +1247,13 @@ theorem _root_.EthLib.Consensus.Run.departureCharge_amount_le {g w x : ForkedBea
         · cases added
 
 
-/-- How far the effective balances that a run charges at one exit epoch rise by its end.
+/-- How far the effective balances that a run charges at the chosen exit epochs rise by its end.
 
 Each term is the effective balance at the end less the charge, and a fall counts as zero. -/
 def _root_.EthLib.Consensus.Run.departureRise {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (target : Nat) : Nat :=
-  ((tail.departureCharges.filter fun c => c.epoch = target).map fun c =>
-    balanceAt y.state c.index - c.amount).sum
+    (tail : Run config checks x y) (keep : Nat → Prop) [DecidablePred keep] : Nat :=
+  ((tail.departureCharges.filter fun c => keep c.epoch).map fun c =>
+    effectiveAt y c.index - c.amount).sum
 
 /-- Before Gloas, take validators that exit at one epoch at the end of a run.
 
@@ -1271,7 +1271,7 @@ theorem _root_.EthLib.Consensus.Run.exitingStake_le {x y : ForkedBeaconState pre
       -- The charges of the run at the epoch.
       ((tail.departureCharges.filter fun c => c.epoch = target).map (·.amount)).sum +
       -- The rise of the charged effective balances.
-      tail.departureRise target := by
+      tail.departureRise (· = target) := by
   classical
   let weight := fun i : ValidatorIndex => balanceAt y.state i.toNat
   let inherited := exiting.filter fun i =>
@@ -1303,17 +1303,20 @@ theorem _root_.EthLib.Consensus.Run.exitingStake_le {x y : ForkedBeaconState pre
       _ = _ := by rw [List.sum_toFinset _ unique, List.map_map]; rfl
   -- Each charged balance is its charge plus its rise.
   have split : (charged.map fun c => balanceAt y.state c.index).sum ≤
-      (charged.map (·.amount)).sum + tail.departureRise target := by
+      (charged.map (·.amount)).sum + tail.departureRise (· = target) := by
     unfold Run.departureRise
     change _ ≤ (charged.map (·.amount)).sum +
-      (charged.map fun c => balanceAt y.state c.index - c.amount).sum
+      (charged.map fun c => effectiveAt y c.index - c.amount).sum
     rw [← List.sum_map_add]
-    exact List.sum_le_sum fun c _ => by omega
+    -- The two reads of an effective balance are one definition.
+    exact List.sum_le_sum fun c _ => by
+      change effectiveAt y c.index ≤ _
+      omega
   have parts := Models.stake_add_stake_sdiff (w := weight) inherited exiting
   rw [Finset.sdiff_eq_empty_iff_subset.mpr (Finset.filter_subset _ _), Models.stake_empty]
     at parts
   change Models.stake weight exiting ≤
-    Models.stake weight inherited + (charged.map (·.amount)).sum + tail.departureRise target
+    Models.stake weight inherited + (charged.map (·.amount)).sum + tail.departureRise (· = target)
   omega
 
 /-- Before Gloas, a run from Electra bounds the churn term of a justification step.
@@ -1352,7 +1355,7 @@ theorem churnTerm_le {x y : ForkedBeaconState preset} (tail : Run config checks 
             (getCurrentEpoch y.state).toNat then
           (x.state.consolidationBalanceToConsume electra).toNat else 0) +
       -- The rise of the effective balances charged at that epoch.
-      tail.departureRise (getCurrentEpoch y.state).toNat := by
+      tail.departureRise (· = (getCurrentEpoch y.state).toNat) := by
   -- Each validator of the term exits at the current epoch.
   have stake := tail.exitingStake_le early (getCurrentEpoch y.state).toNat _ fun i member => by
     obtain ⟨v, found, exit⟩ := exists_exitEpoch_eq_of_mem_sdiff_active within member

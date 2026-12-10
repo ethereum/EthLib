@@ -174,9 +174,7 @@ It counts each charge whose exit epoch is after the epoch of `x` and at most `hi
 The rise of a charge is the effective balance at `x` of its validator above the charged balance. -/
 def chargedRise {w x : ForkedBeaconState preset} (suffix : Run config checks w x) (high : Nat) :
     Nat :=
-  ((suffix.departureCharges.filter fun c =>
-      (getCurrentEpoch x.state).toNat < c.epoch ∧ c.epoch ≤ high + 1).map fun c =>
-    effectiveAt x c.index - c.amount).sum
+  suffix.departureRise fun epoch => (getCurrentEpoch x.state).toNat < epoch ∧ epoch ≤ high + 1
 
 /-- The exits scheduled at `x` are at most their charges in the run from `w` and the rise.
 
