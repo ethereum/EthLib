@@ -405,24 +405,14 @@ theorem mstore8Step_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
 /-- MCOPY keeps the relation. -/
 theorem mcopyStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
     (h : mcopyStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨dst, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨src, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨length, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  refine rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
+  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
     (rules.trans (rules.popWord_keeps h3) (rules.chargeGasAndMemory_keeps h4))))
-    (size := fun hmod => size_memoryWrite_of_fit fun hz => ?_)
-  -- Both ranges fit in memory after the charge, so the copy writes within memory.
-  have hnz : length ≠ 0 := by
-    rintro rfl
-    exact hz (by simp [memoryReadBytes])
-  have fs := le_size_chargeGasAndMemory_of_mod hmod h4 (src, length) (by simp) hnz
-  have fd := le_size_chargeGasAndMemory_of_mod hmod h4 (dst, length)
-    (List.mem_cons_of_mem _ (by simp)) hnz
-  simp only at fs fd
-  rw [size_memoryReadBytes fs]
-  exact fd
+    (size := fun hmod => size_memoryWrite_mcopy hmod h4)
 
 /-- CALLDATALOAD keeps the relation. -/
 theorem calldataloadStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
@@ -452,32 +442,22 @@ theorem copyToMemory_keeps (rules : ChargeRules R) {base : Nat} {source : ByteAr
 /-- RETURNDATACOPY keeps the relation. -/
 theorem returndatacopyStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
     (h : returndatacopyStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨start, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨offset, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨size, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
   split at h
   · cases h
   · rename_i inside
     cases h
-    -- The charge and the growth of memory after the bound are one charge for gas and memory.
-    have grow : chargeGasAndMemory e3
-        (GasCosts.OPCODE_RETURNDATACOPY_BASE +
-          GasCosts.OPCODE_RETURNDATACOPY_PER_WORD * wordCount size.toNat)
-        [(start, size)] = .ok { e4 with
-          memory := memoryExtend e4.memory
-            (extendMemory e3.memory.size [(start, size)]).expandBy } := by
-      simp only [chargeGasAndMemory, h4]
-      rfl
+    have grow := chargeGasAndMemory_of_returndatacopy h4
     refine rules.post (rules.trans (rules.popWord_keeps h1)
       (rules.trans (rules.popWord_keeps h2)
         (rules.trans (rules.popWord_keeps h3) (rules.chargeGasAndMemory_keeps grow))))
-      (size := fun hmod => size_memoryWrite_of_fit fun hz => ?_)
-    have hnz : size ≠ 0 := by
-      rintro rfl
-      exact hz (by simp [memoryReadBytes])
-    rw [size_memoryReadBytes (Nat.le_of_not_gt inside)]
-    exact le_size_chargeGasAndMemory_of_mod hmod grow (start, size) (by simp) hnz
+      (size := fun hmod => ?_)
+    have fits := size_memoryReadBytes (Nat.le_of_not_gt inside)
+    have kept := size_memoryWrite_chargeGasAndMemory hmod grow fits
+    exact kept
 
 /-- Each instruction that moves bytes to or from memory keeps the relation. -/
 theorem memoryDataStep_keeps (rules : ChargeRules R) {op : Op}

@@ -546,6 +546,38 @@ theorem returndatacopyStep_cons {evm : Evm fork Meter} {start offset size : U256
         (extendMemory evm.memory.size [(start, size)]).cost) with _ | _ <;>
     simp [hc, bind, Except.bind, pure, Except.pure, Except.map, inside]
 
+/-- The copy of MCOPY within the memory of its charge keeps the size of memory.
+
+The charge must leave the size a multiple of 32. -/
+theorem size_memoryWrite_mcopy {evm after : Evm fork Meter} {cost : Nat}
+    {src dst length : U256} (hmod : after.memory.size % 32 = 0)
+    (h : chargeGasAndMemory evm cost [(src, length), (dst, length)] = .ok after) :
+    (memoryWrite after.memory dst.toNat
+      (memoryReadBytes after.memory src.toNat length.toNat)).size = after.memory.size := by
+  refine size_memoryWrite_of_fit fun hz => ?_
+  -- Both ranges fit in memory after the charge, so the copy writes within memory.
+  have hnz : length ≠ 0 := by
+    rintro rfl
+    exact hz (by simp [memoryReadBytes])
+  have fs := le_size_chargeGasAndMemory_of_mod hmod h (src, length) (by simp) hnz
+  have fd := le_size_chargeGasAndMemory_of_mod hmod h (dst, length)
+    (List.mem_cons_of_mem _ (by simp)) hnz
+  simp only at fs fd
+  rw [size_memoryReadBytes fs]
+  exact fd
+
+/-- The charge of RETURNDATACOPY and its later growth of memory are one charge for gas and memory.
+
+RETURNDATACOPY grows memory only after its bound check passes. -/
+theorem chargeGasAndMemory_of_returndatacopy {evm after : Evm fork Meter} {cost : Nat}
+    {start size : U256}
+    (h : chargeGas evm (cost + (extendMemory evm.memory.size [(start, size)]).cost) = .ok after) :
+    chargeGasAndMemory evm cost [(start, size)] = .ok { after with
+      memory := memoryExtend after.memory
+        (extendMemory evm.memory.size [(start, size)]).expandBy } := by
+  simp only [chargeGasAndMemory, h]
+  rfl
+
 /-- Each instruction that moves bytes keeps the size of memory a multiple of 32. -/
 theorem size_memoryDataStep_mod {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
@@ -609,21 +641,10 @@ theorem size_memoryDataStep_mod {op : Op}
     cases h
     have m3 : e3.memory.size % 32 = 0 := by
       rw [(popWord_eq_ok h3).2.1, (popWord_eq_ok h2).2.1, (popWord_eq_ok h1).2.1]; exact hmod
+    have m4 := size_chargeGasAndMemory_mod m3 h4
     simp only [advance]
-    have fit : (memoryReadBytes e4.memory src.toNat length.toNat).size ≠ 0 →
-        dst.toNat + (memoryReadBytes e4.memory src.toNat length.toNat).size ≤
-          e4.memory.size := fun hz => by
-      have hnz : length ≠ 0 := by
-        rintro rfl
-        exact hz (by simp [memoryReadBytes])
-      have fs := le_size_chargeGasAndMemory m3 h4 (src, length) (by simp) hnz
-      have fd := le_size_chargeGasAndMemory m3 h4 (dst, length)
-        (List.mem_cons_of_mem _ (by simp)) hnz
-      simp only at fs fd
-      rw [size_memoryReadBytes fs]
-      exact fd
-    rw [size_memoryWrite_of_fit fit]
-    exact size_chargeGasAndMemory_mod m3 h4
+    rw [size_memoryWrite_mcopy m4 h4]
+    exact m4
   case returndatacopy =>
     obtain ⟨⟨start, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨⟨offset, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
@@ -631,23 +652,16 @@ theorem size_memoryDataStep_mod {op : Op}
     obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
     have m3 : e3.memory.size % 32 = 0 := by
       rw [(popWord_eq_ok h3).2.1, (popWord_eq_ok h2).2.1, (popWord_eq_ok h1).2.1]; exact hmod
-    have m4 := memory_chargeGas h4
     split at h
     · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     · rename_i inside
       simp only [pure, Except.pure, Except.ok.injEq] at h
       subst h
+      have grow := chargeGasAndMemory_of_returndatacopy h4
+      have m4 := size_chargeGasAndMemory_mod m3 grow
       simp only [advance]
-      rw [size_memoryWrite_of_fit fun hz => ?_]
-      · rw [m4]
-        exact size_memoryExtend_mod m3 _
-      · have hnz : size ≠ 0 := by
-          rintro rfl
-          exact hz (by simp [memoryReadBytes])
-        have hcover := le_ceil32_add_expandBy e3.memory.size [(start, size)] (start, size)
-          (List.mem_singleton_self _) hnz
-        rw [ceil32_of_mod m3] at hcover
-        rw [size_memoryReadBytes (Nat.le_of_not_gt inside), size_memoryExtend, m4]
-        exact hcover
+      rw [size_memoryWrite_chargeGasAndMemory m4 grow
+        (size_memoryReadBytes (Nat.le_of_not_gt inside))]
+      exact m4
 
 end EthLib.Execution.Evm
