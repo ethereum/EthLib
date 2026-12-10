@@ -182,16 +182,12 @@ def blobScheduleJson (s : BlobSchedule) : Json :=
   Json.mkObj [("target", toJson s.target.toNat), ("max", toJson s.max.toNat),
     ("baseFeeUpdateFraction", toJson s.baseFeeUpdateFraction)]
 
-/-- The fork times and blob schedules of a configuration, as a configuration file holds them.
-
-Reading what it writes gives back a writable configuration.
-
-The base of that read keeps only the forks by block number.
-
-A blob schedule takes the activation of its fork, which the file gives by time only. -/
+/-- The configuration file of a chain configuration: its fork times and blob schedules. -/
 def write (config : ChainConfig) : Json :=
   Json.mkObj <|
     -- One entry for each named fork that keeps a blob schedule: the first one kept with that fork.
+    --
+    -- An entry has no time of its own: it activates with its fork, by time.
     --
     -- A blob schedule without a fork, or of a fork with no name, is left out.
     --
