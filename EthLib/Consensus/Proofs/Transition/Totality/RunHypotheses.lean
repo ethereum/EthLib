@@ -2,8 +2,8 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.Totality.EpochElectra
 public import EthLib.Consensus.Proofs.Transition.Totality.Quiet
-public import EthLib.Consensus.Transition.Genesis
 public import EthLib.Consensus.Proofs.Transition.Trace
+public import EthLib.Consensus.Transition.Genesis
 import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
 
 /-!
@@ -20,10 +20,6 @@ There are four of them:
 - Each state from Gloas that the run reaches is sized, so that it has a root.
 - A run that starts before Altair ends at an epoch within a limit.
 
-Take a run with the BLS checks from a Phase 0 genesis of deposits.
-
-The key premise of the epoch draws holds at the cached state of each state that it reaches.
-
 The run applies no block, so from the third epoch no one has signed and the first bound holds.
 
 A draw is certain to end when it meets a validator at the cap of its fork.
@@ -35,6 +31,12 @@ So the run cannot count on one staying at the cap.
 Without a validator at the cap, whether a draw ends depends on the hashes.
 
 The chance that such a draw fails is small but not zero, so the end of each draw stays a hypothesis.
+
+Take a run with the BLS checks from a Phase 0 genesis of deposits.
+
+A theorem gives the key premise of the draws at each state that it reaches.
+
+It holds once the roots of the slot are cached, without the fork and period conditions.
 
 Before Altair, the inactivity penalty grows with the epochs since the last finality.
 
@@ -215,17 +217,17 @@ The stages start from a state of a run from a Phase 0 genesis of deposits.
 
 The roots of the slot of that state are cached first.
 
-This is the key premise of the draws at the cached state, without its fork and period conditions. -/
-theorem Run.drawKeys {g x : ForkedBeaconState preset} {eth1BlockHash : Hash32}
+This is the key premise of the draws at the cached state, without its fork and period conditions
+
+That premise reads states that slots reach, so a caller first extends the run over those slots. -/
+theorem Run.keysValid_of_readyStages {g x : ForkedBeaconState preset} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit} {phase0 : g.fork = .phase0}
     (initialized :
       initializeBeaconStateFromEth1 config .bls eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
     (tail : Run config .bls g x) {cached : BeaconState preset x.fork}
     (cachedOk : processSlot x.state = .ok cached) :
-    ∀ ready, run (action config .bls) readyStages cached = .ok ready →
-      ∀ validator ∈ ready.validators.data,
-        ∃ point, Cryptography.Bls.G1.keyValidatePoint validator.pubkey.bytes = .ok point :=
+    ∀ ready, run (action config .bls) readyStages cached = .ok ready → KeysValid ready :=
   fun _ readyOk => tail.keysValid_of_epochTrace initialized cachedOk (run_ok_iff.mp readyOk)
 
 /-- The draws of the upgrade from the fork of a state end, under the bounds that it reads.

@@ -745,7 +745,7 @@ theorem DepositsWitnessed.keysValid {state : BeaconState preset fork}
   rw [← key]
   exact keyValidatePoint_of_isValidDepositSignature accepted
 
-/-- With the BLS checks, each key of a state that a step keeps from a run passes validation.
+/-- With the BLS checks, each key of a state kept from the last state of a run passes validation.
 
 The run starts from a Phase 0 genesis of deposits. -/
 private theorem Run.keysValid_of_kept {g x : ForkedBeaconState preset} {eth1BlockHash : Hash32}
@@ -797,7 +797,9 @@ theorem Run.keysValid_of_epochTrace {g x : ForkedBeaconState preset} {eth1BlockH
       fun _ _ _ _ ok => .epochStage ok
   exact run.keysValid_of_kept initialized (first.trans second)
 
-/-- With the BLS checks, each key of a state that a slot reaches from a run passes validation.
+/-- With the BLS checks, each key of a state that a slot reaches passes validation.
+
+The slot starts from the last state of a run.
 
 The run starts from a Phase 0 genesis of deposits. -/
 theorem Run.keysValid_of_advanceSlot {g x : ForkedBeaconState preset} {eth1BlockHash : Hash32}

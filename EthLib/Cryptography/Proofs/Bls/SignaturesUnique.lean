@@ -104,7 +104,7 @@ private theorem keyValidatePoint_of_coreVerify {pk msg sig dst : ByteArray}
       rw [hk] at h
       simp at h
 
-/-- A key that passes the verification of a signature passes key validation (§2.5). -/
+/-- A key that passes the verification of a signature passes key validation (§2.7, §3.3). -/
 theorem keyValidatePoint_of_verify {pk : BLSPubkey} {msg : ByteArray} {sig : BLSSignature}
     (h : verify pk msg sig = true) : ∃ P, G1.keyValidatePoint pk.bytes = .ok P := by
   obtain ⟨v, packed, P, valid⟩ := keyValidatePoint_of_coreVerify h
