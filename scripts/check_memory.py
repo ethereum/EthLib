@@ -24,7 +24,7 @@ def measure(path: str) -> tuple[float, float, int, int]:
     seconds = time.monotonic() - start
     # The CPU time counts user and system time, of the Lean process too.
     cpu = usage.ru_utime + usage.ru_stime
-    # macOS reports ru_maxrss in bytes and Linux reports it in KiB (getrusage(2)).
+    # macOS reports ru_maxrss in bytes, while Linux and the BSDs report it in KiB (getrusage(2)).
     peak = usage.ru_maxrss if sys.platform == "darwin" else usage.ru_maxrss * 1024
     return seconds, cpu, peak, os.waitstatus_to_exitcode(status)
 
