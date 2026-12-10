@@ -6660,7 +6660,8 @@ The justification step of the next slot runs on the state that caches the roots 
 `LinkWithChurn.le_of_run` (same file) states that link for a link of the current or the previous epoch that the step justifies, as `processJustificationAndFinalization_linkWithChurn` gives it.
 The churn term of a link of the previous epoch is then at most twice the bound of `churnTerm_le` at the end of the run, read from `x`; that of the current epoch is zero.
 Each stake counts effective balances in Gwei at the end of the run, which the cached state keeps.
-It takes the premises of `churnTerm_le` and the link itself; it does not show that the step justifies a link.
+It takes the premises of `churnTerm_le`: `x` from Electra, the end `y` before Gloas, at least two slots per epoch, the cap `cap` on the consolidation churn at each site of the run and the bound `big` on each charge.
+It also takes the link itself; it does not show that the step justifies a link.
 The state `x` need not be reached from genesis.
 The stake weighs the effective balances at the end of the run, as the link does.
 The theorem also takes at least two slots per epoch, so that the current epoch is not the far future; before Gloas the registry stays within the preset's limit.
