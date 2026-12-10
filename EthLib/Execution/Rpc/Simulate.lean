@@ -120,7 +120,7 @@ def blockOverrides (j : Json) : Read BlockOverrides := do
 def storageSlots (what : String) (j : Json) : Read (List (Bytes32 × U256)) := do
   let .obj kvs := j | reject s!"{what}: not an object"
   let slots ← kvs.toList.mapM fun (key, value) => do
-    let key ← fixed "slot" 32 (.str key) (upper := true)
+    let key ← fixedBytes "slot" 32 (.str key) (upper := true)
     return (key, U256.fromBeBytes (← hash32 "slot value" value))
   unless (Base.firstRepeated (slots.map (·.1))).isNone do reject s!"{what}: a slot twice"
   return slots

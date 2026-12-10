@@ -38,7 +38,7 @@ The value must be below `2^64`, since the fork identifier holds it in 64 bits. -
 def readActivation (item : Item) : Result (Fork × Activation) := do
   let .ok [name, kind, value] := item.fields 3 |
     rejectArgument none "a fork is not [name, kind, value]"
-  let .ok name := name.toBytes | rejectArgument none "a fork name is not a byte string"
+  let .ok name := name.toByteString | rejectArgument none "a fork name is not a byte string"
   let fork ← forkOfName name
   let .ok (value : Nat) := Codec.ofItem value | rejectArgument none "a fork value is not a scalar"
   unless value < ACTIVATION_BOUND do rejectArgument none "a fork value is not below 2^64"

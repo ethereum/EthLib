@@ -66,7 +66,7 @@ theorem bytesMax32_quantityJson (what : String) (key : Bytes32) :
   have hascii : ∀ c ∈ Nat.toDigits 16 (ByteOrder.ofBE key.toList), c.val ≤ 0x7F := by
     intro c hc
     obtain ⟨d, hd, rfl⟩ := hall c hc
-    exact (hexValue_digitChar d hd).2
+    exact (asciiHexValue_digitChar d hd).2
   have hlen := toDigits_length_le (by decide : 0 < 64) _ hlt
   unfold bytesMax32 quantityJson
   rw [hexDigits_ascii _ _ hascii]
@@ -83,7 +83,7 @@ theorem bytesMax32_quantityJson (what : String) (key : Bytes32) :
   · intro c hc s
     obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
     obtain ⟨d, hd, rfl⟩ := hall c' hc'
-    rw [(hexValue_digitChar d hd).1]
+    rw [(asciiHexValue_digitChar d hd).1]
     rfl
 
 /-- The digits of a number written as a quantity are those of its base-16 form, in ASCII. -/
@@ -94,7 +94,7 @@ private theorem hexDigits_quantityJson (what : String) (n : Nat) :
   unfold quantityJson
   refine hexDigits_ascii _ _ fun c hc => ?_
   obtain ⟨d, hd, rfl⟩ := hall c hc
-  exact (hexValue_digitChar d hd).2
+  exact (asciiHexValue_digitChar d hd).2
 
 /-- The reader of answer keys reads back the key that the writer writes.
 
@@ -231,7 +231,7 @@ theorem accountProofOfJson_accountProofJson {p : AccountProof} (hnonce : p.nonce
     array_storageProofOfJson _ hkeys, quantity_toDigits _ hnonce,
     quantity_toDigits _ (bits := 256) (by simpa using p.balance.isLt)]
   unfold dataJson
-  simp only [fixed_hexString, address]
+  simp only [fixedBytes_hexString, address]
   simp [pure, Except.pure]
 
 /-- A slot of an answer with a key outside the `StorageProof` schema is rejected. -/

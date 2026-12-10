@@ -2741,6 +2741,27 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, declarations of Base, Serialization and Engine whose names did not say what they hold are renamed.
+  Their bodies and the statements of their lemmas are unchanged, and the Python names stay the same.
+  - `ChainConfig.File.readTime` and `ChainConfig.File.timeOf` (`Base/ChainConfig/File.lean`) become `readForkTime` and `forkTimeOf`, since a configuration file holds both fork times and blob schedules.
+  - `ChainConfig.activationsOrdered` (`Base/ChainConfig/Basic.lean`) becomes `ChainConfig.blockForksPrecedeTimeForks`: it checks only that no fork by timestamp precedes a fork by block, while `ChainConfig.Ordered` orders all activations and blob schedules.
+  - `Engine.gasTarget` (`Engine/BuildPayload.lean`) becomes `Engine.targetGasLimitOf`, since it is a target gas limit and not the gas target of EIP-1559.
+  - In `Engine/Node.lean`, `KnownBlock.block` becomes `KnownBlock.toRecentBlock`, and `Node.start`, `Node.tree`, `Node.store`, `Node.validState`, `Node.onParent`, `Node.appliedState` and `Node.updateStep` become `Node.ofAnchor`, `Node.payloadTree`, `Node.payloadStore`, `Node.validPostState`, `Node.newPayloadOnParent`, `Node.appliedForkchoiceState` and `Node.forkchoiceUpdatedOnValidatedHead`.
+  - In `Engine/ForkchoiceUpdated.lean`, `onChain` becomes `zeroOrOnChainOf`, since it also passes the zero hash, unlike `onChainOf`; `latestValid` becomes `latestValidOnChain`, beside `latestValidHash`; and `attributesFork` becomes `attributesForkOfVersion`.
+  - In `Engine/NewPayload.lean`, `acceptsFork`, `paramCount` and `acceptsStructure` become `acceptsNewPayloadFork`, `newPayloadParamCount` and `acceptsNewPayloadStructure`, like `acceptsGetPayloadFork` and `getBlobsParamCount`.
+  - `requestsOfFork` (`Engine/GetPayload.lean`) becomes `requestsFitFork`, since it is a check and not a getter.
+  - In `Engine/GetBlobs.lean`, `PooledBlob.holdsCell` becomes `PooledBlob.holdsAnyCell`, and `PooledBlob.toV4` becomes `PooledBlob.toCellsAndProofsV1`, after the structure it builds, like `toV1` and `toV2`.
+  - `Jwt.check` (`Engine/Jwt.lean`) becomes `Jwt.acceptsToken`, and `Jwt.Json.within` (`Engine/Jwt/Json.lean`) becomes `Jwt.Json.issuedAtWithinWindow`.
+  - `Engine.Json.since` (`Engine/Json.lean`) becomes `Engine.Json.sinceOfOption`, apart from the type `Since`.
+  - `Ssz.Slot` (`Serialization/Ssz/Codec/Deserialize.lean`) becomes `Ssz.FixedPartSlot`, apart from the consensus `Slot`.
+  - `Ssz.levelOf` (`Serialization/Ssz/Merkle/Gindex.lean`) becomes `Ssz.gindexDepthOf`, since it counts levels below the root, while a level of `Merkle.Position` counts from the leaves.
+  - `Rlp.Item.toBytes` (`Serialization/Rlp/Codec.lean`) becomes `Rlp.Item.toByteString`, since it returns the payload of a byte string and not the encoding of the item.
+  - `Der.primitive` (`Serialization/Der.lean`) becomes `Der.validatePrimitive`.
+  - In `Serialization/Ssz/Codec/Json.lean`, `Ssz.decimal` becomes `Ssz.decimalJson`, and `Ssz.Spelling.opaque` becomes `Ssz.Spelling.unmarked`, like `ApiSpelling.unmarked`.
+  - In `Serialization/JsonRpc.lean`, `JsonRpc.fixed` becomes `JsonRpc.fixedBytes`, and `JsonRpc.hexValue` becomes `JsonRpc.asciiHexValue`, apart from `Base.hexValue?`, which reads a `Char`.
+
+  Each lemma whose name holds an old name takes the new name, such as `acceptsFork_eq_true_iff`, which becomes `acceptsNewPayloadFork_eq_true_iff`, and `validState_record`, which becomes `validPostState_record`.
+
 - In Lean, names of the consensus APIs that did not say what they hold are renamed, with the same definitions.
   The lemmas whose names embed them follow.
   The Python bindings keep their names and their error kinds.

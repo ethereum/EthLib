@@ -607,7 +607,7 @@ theorem ofApiJson_builderRequestAuth_long {document : Json}
   -- The data is the first field, so its refusal is the refusal of the container.
   have shape : SszType.desc BuilderRequestAuth =
       .container ["data", "slot"] [.byteList MAX_BUILDER_AUTH_DATA_SIZE, .uint 8] := rfl
-  have spelling : ApiSpelling.spelling BuilderRequestAuth = .opaque := rfl
+  have spelling : ApiSpelling.spelling BuilderRequestAuth = .unmarked := rfl
   unfold ofApiJson
   have inner : valueOf (.byteList MAX_BUILDER_AUTH_DATA_SIZE) (.plain []) (.str text) =
       .error (.documentOverLimit MAX_BUILDER_AUTH_DATA_SIZE data.size) := by
@@ -620,7 +620,7 @@ theorem ofApiJson_builderRequestAuth_long {document : Json}
   rw [shape, spelling, valueOf]
   simp only [undeclared]
   rw [valueOfFields]
-  simp [hexField, inner, Spelling.part, Spelling.opaque, Except.toOption, bind, Except.bind]
+  simp [hexField, inner, Spelling.part, Spelling.unmarked, Except.toOption, bind, Except.bind]
 
 /-- A document whose authentication data holds more than 4096 bytes is refused.
 

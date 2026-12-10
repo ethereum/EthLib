@@ -128,7 +128,7 @@ theorem nodeRoot_left_contents (shape : Desc) (value : Value) (layout : MerkleLa
   -- A left mixing turn, when present, leaves the rest of the path inside the contents tree.
   have positive : 0 < shape.nesting := shape.nesting_pos
   have depthPositive : Nat.log2 index ≠ 0 := by
-    have := levelOf_parent named; simp only [levelOf] at this; omega
+    have := gindexDepthOf_parent named; simp only [gindexDepthOf] at this; omega
   rw [← nodeRootAt_eq_nodeRoot shape value index shape.nesting (Nat.le_refl _)]
   cases depth : shape.nesting with
   | zero => omega
@@ -192,7 +192,7 @@ private theorem concat_left_turn (outer inner index : Nat) (named : 2 ≤ outer)
   have shifted : index >>> Nat.log2 inner = outer := by
     rw [value]; exact gindexSplice_prefix outer inner innerNamed
   have outerDepth : 0 < Nat.log2 outer := by
-    have := levelOf_parent named; simp only [levelOf] at this; omega
+    have := gindexDepthOf_parent named; simp only [gindexDepthOf] at this; omega
   have depth := gindexConcat_depth joined
   have remaining : Nat.log2 index - 1 = (Nat.log2 outer - 1) + Nat.log2 inner := by omega
   refine ⟨?_, ?_, remaining⟩

@@ -40,7 +40,8 @@ open EthLib.Base
 open EthLib.Cryptography.Kzg
 open EthLib.Execution.Blocks (Block MAX_EXTRA_DATA_BYTES)
 open EthLib.Execution.Transactions
-open EthLib.Serialization.JsonRpc (dataJson fixed paramsArray fields hasExactly field array bytes
+open EthLib.Serialization.JsonRpc
+    (dataJson fixedBytes paramsArray fields hasExactly field array bytes
   quantity quantityJson listJson bool)
 
 /-- The blobs, commitments and proofs of the payload's network blob transactions, in order. -/
@@ -128,7 +129,7 @@ def acceptsGetPayloadFork (version : Nat) (fork : Fork) : Bool :=
   | _ => false
 
 /-- Whether requests have the shape of their fork: none before Pectra, valid lists from it. -/
-def requestsOfFork (fork : Fork) (requests : List ByteArray) : Bool :=
+def requestsFitFork (fork : Fork) (requests : List ByteArray) : Bool :=
   -- Version 4, step 2: from Pectra, each element has over 1 byte, in ascending order of type.
   --
   -- Each type appears at most once, so the types strictly increase.
@@ -185,7 +186,7 @@ def getPayload (config : ChainConfig) (setup : TrustedSetup) (store : PayloadSto
   -- Version 4, step 2: the requests are in ascending order of unique types, each over 1 byte long.
   --
   -- The method checks the stored requests by their shape, since it does not run the block again.
-  unless requestsOfFork stored.fork stored.built.requests do throw .requests
+  unless requestsFitFork stored.fork stored.built.requests do throw .requests
   -- Version 2: `blockValue` is a `QUANTITY` of 256 bits.
   --
   -- Version 2, step 1 leaves its computation to the client, so the snapshot supplies it.
@@ -218,7 +219,7 @@ def getPayload (config : ChainConfig) (setup : TrustedSetup) (store : PayloadSto
 def getPayloadParams (params : Lean.Json) : Json.Decode PayloadId := do
   match ← paramsArray params with
   -- Version 1, request: one parameter, `payloadId`, `DATA` of 8 bytes, in every version.
-  | [id] => fixed "payloadId" 8 id
+  | [id] => fixedBytes "payloadId" 8 id
   -- The source names no error for another count, and EthLib gives `-32602`, invalid params.
   | values => Json.invalid s!"params: got {values.length}, expected 1"
 
@@ -272,10 +273,11 @@ def blobsBundleOfJson (version : Nat) (j : Lean.Json) : Json.Decode BlobsBundle 
   let get := field "blobsBundle" fs
   let bundle : BlobsBundle := {
     -- Each blob is `FIELD_ELEMENTS_PER_BLOB * BYTES_PER_FIELD_ELEMENT = 4096 * 32 = 131072` bytes.
-    blobs := ← array "blobs" (fixed "blob" _) (← get "blobs")
+    blobs := ← array "blobs" (fixedBytes "blob" _) (← get "blobs")
     -- Each commitment and each proof is 48 bytes.
-    commitments := (← array "commitments" (fixed "commitment" 48) (← get "commitments")).map .mk
-    proofs := (← array "proofs" (fixed "proof" 48) (← get "proofs")).map .mk }
+    commitments := (← array "commitments" (fixedBytes "commitment" 48)
+        (← get "commitments")).map .mk
+    proofs := (← array "proofs" (fixedBytes "proof" 48) (← get "proofs")).map .mk }
   -- The length rules of the version of the bundle.
   unless bundle.lengthsHold version do Json.invalid "blobsBundle: lengths do not match"
   return bundle
@@ -364,8 +366,8 @@ def resultPayloadOfJson (v4 : Bool) (fork : Fork) (j : Lean.Json) :
   -- So version 1 before Shanghai, 2 from it, and 3 from Cancun.
   --
   -- The access list and the slot number are present exactly from Glamsterdam.
-  return (← any.atFork fork, ← Json.since "blockAccessList" (amsterdam.map (·.1)),
-    ← Json.since "slotNumber" (amsterdam.map (·.2)))
+  return (← any.atFork fork, ← Json.sinceOfOption "blockAccessList" (amsterdam.map (·.1)),
+    ← Json.sinceOfOption "slotNumber" (amsterdam.map (·.2)))
 
 /-- The result of a version of the method, for a payload of a fork that the version serves.
 

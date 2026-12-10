@@ -92,16 +92,16 @@ theorem payloadBlock_eq_some_iff {config : ChainConfig}
     payloadBlock config p root requests = some ⟨f, b⟩ ↔
       ∃ any, anyPayloadOf p = some any ∧
         config.activeFork p.blockNumber.toNat p.timestamp.toNat = some f ∧
-        acceptsFork (newPayloadVersion fork) f = true ∧
+        acceptsNewPayloadFork (newPayloadVersion fork) f = true ∧
         ∃ (payload : ExecutionPayload f) (beacon : Since .dencun f Hash32)
           (lists : Since .pectra f (List ByteArray)) (accessList : Since .glamsterdam f ByteArray)
           (slot : Since .glamsterdam f UInt64),
           any.atFork f = .ok payload ∧
-          Json.since "parentBeaconBlockRoot" (sinceValue root) = .ok beacon ∧
-          Json.since "executionRequests" (sinceValue requests) = .ok lists ∧
-          Json.since "blockAccessList"
+          Json.sinceOfOption "parentBeaconBlockRoot" (sinceValue root) = .ok beacon ∧
+          Json.sinceOfOption "executionRequests" (sinceValue requests) = .ok lists ∧
+          Json.sinceOfOption "blockAccessList"
             ((sinceValue p.blockAccessList).map fun list => ⟨list.data⟩) = .ok accessList ∧
-          Json.since "slotNumber" (sinceValue p.slotNumber) = .ok slot ∧
+          Json.sinceOfOption "slotNumber" (sinceValue p.slotNumber) = .ok slot ∧
           payload.toBlock beacon lists accessList slot = .ok b := by
   unfold payloadBlock
   constructor
@@ -240,8 +240,8 @@ theorem executionEngine_accepts_newPayloadRequest_iff {chain : BlockChain}
     simp [Consensus.BeaconBlockBody.newPayloadRequest]
 
 /-- From Bellatrix on, the version of the method at a fork takes some fork. -/
-theorem exists_acceptsFork_newPayloadVersion (h : .bellatrix ≤ fork) :
-    ∃ f, acceptsFork (newPayloadVersion fork) f = true := by
+theorem exists_acceptsNewPayloadFork_newPayloadVersion (h : .bellatrix ≤ fork) :
+    ∃ f, acceptsNewPayloadFork (newPayloadVersion fork) f = true := by
   cases fork <;> first
     | exact absurd h (by decide)
     | exact ⟨.paris, by decide⟩
@@ -251,11 +251,11 @@ theorem exists_acceptsFork_newPayloadVersion (h : .bellatrix ≤ fork) :
     | exact ⟨.hegota, by decide⟩
 
 /-- A payload with a block has it at a fork that the version of the method takes. -/
-theorem acceptsFork_of_payloadBlock {config : ChainConfig}
+theorem acceptsNewPayloadFork_of_payloadBlock {config : ChainConfig}
     {p : Consensus.ExecutionPayload preset fork} {root : Since .dencun fork Consensus.Root}
     {requests : Since .pectra fork (List ByteArray)} {f : Fork} {b : Block f Transaction}
     (h : payloadBlock config p root requests = some ⟨f, b⟩) :
-    acceptsFork (newPayloadVersion fork) f = true :=
+    acceptsNewPayloadFork (newPayloadVersion fork) f = true :=
   let ⟨_, _, _, accepted, _⟩ := payloadBlock_eq_some_iff.mp h
   accepted
 
@@ -266,9 +266,9 @@ theorem fork_of_payloadBlock_of_heze (heze : .hegota ≤ fork) {config : ChainCo
     {f : Fork} {b : Block f Transaction} (h : payloadBlock config p root requests = some ⟨f, b⟩) :
     f = .hegota := by
   have version : newPayloadVersion fork = 6 := by simp [newPayloadVersion, heze]
-  have accepted := acceptsFork_of_payloadBlock h
+  have accepted := acceptsNewPayloadFork_of_payloadBlock h
   rw [version] at accepted
-  simpa [acceptsFork] using accepted
+  simpa [acceptsNewPayloadFork] using accepted
 
 /-- At Gloas, a payload with a block has a block of Amsterdam. -/
 theorem fork_of_payloadBlock_of_gloas (gloas : .glamsterdam ≤ fork) (before : fork < .hegota)
@@ -280,9 +280,9 @@ theorem fork_of_payloadBlock_of_gloas (gloas : .glamsterdam ≤ fork) (before : 
   -- Before Heze the fork is Gloas, which calls version 5.
   have heze : ¬.hegota ≤ fork := Nat.not_le.mpr before
   have version : newPayloadVersion fork = 5 := by simp [newPayloadVersion, heze, gloas]
-  have accepted := acceptsFork_of_payloadBlock h
+  have accepted := acceptsNewPayloadFork_of_payloadBlock h
   rw [version] at accepted
-  simpa [acceptsFork] using accepted
+  simpa [acceptsNewPayloadFork] using accepted
 
 /-- The block of a payload of the beacon chain has the parent hash of the payload.
 
@@ -330,8 +330,8 @@ theorem header_of_payloadBlock_of_gloas (gloas : .glamsterdam ≤ fork) {config 
         Cryptography.Hash.Keccak.keccak256 ⟨(p.blockAccessList gloas).data⟩ := by
   obtain ⟨-, -, -, -, payload, beacon, lists, accessList, slot, -, -, -, hAcc, hSlot, hBlock⟩ :=
     payloadBlock_eq_some_iff.mp h
-  have acc := Json.sinceValue_of_since hAcc
-  have sl := Json.sinceValue_of_since hSlot
+  have acc := Json.sinceValue_of_sinceOfOption hAcc
+  have sl := Json.sinceValue_of_sinceOfOption hSlot
   have pa : sinceValue p.blockAccessList = some (p.blockAccessList gloas) := by
     simp [sinceValue, gloas]
   have ps : sinceValue p.slotNumber = some (p.slotNumber gloas) := by simp [sinceValue, gloas]
@@ -387,12 +387,12 @@ theorem exists_atFork_iff {p : Json.AnyPayload} :
   · rintro ⟨q, h⟩
     simp only [Json.AnyPayload.atFork, bind_ok_iff] at h
     obtain ⟨w, hw, b, hb, e, he, -⟩ := h
-    exact ⟨Json.exists_since_iff.mp ⟨w, hw⟩, Json.exists_since_iff.mp ⟨b, hb⟩,
-      Json.exists_since_iff.mp ⟨e, he⟩⟩
+    exact ⟨Json.exists_sinceOfOption_iff.mp ⟨w, hw⟩, Json.exists_sinceOfOption_iff.mp ⟨b, hb⟩,
+      Json.exists_sinceOfOption_iff.mp ⟨e, he⟩⟩
   · rintro ⟨h1, h2, h3⟩
-    obtain ⟨w, hw⟩ := Json.exists_since_iff (what := "withdrawals") |>.mpr h1
-    obtain ⟨b, hb⟩ := Json.exists_since_iff (what := "blobGasUsed") |>.mpr h2
-    obtain ⟨e, he⟩ := Json.exists_since_iff (what := "excessBlobGas") |>.mpr h3
+    obtain ⟨w, hw⟩ := Json.exists_sinceOfOption_iff (what := "withdrawals") |>.mpr h1
+    obtain ⟨b, hb⟩ := Json.exists_sinceOfOption_iff (what := "blobGasUsed") |>.mpr h2
+    obtain ⟨e, he⟩ := Json.exists_sinceOfOption_iff (what := "excessBlobGas") |>.mpr h3
     simp only [Json.AnyPayload.atFork, hw, hb, he, bind, Except.bind, pure, Except.pure]
     exact ⟨_, rfl⟩
 
@@ -404,7 +404,8 @@ theorem sinceValue_of_atFork {p : Json.AnyPayload} {q : ExecutionPayload fork}
   simp only [Json.AnyPayload.atFork, bind_ok_iff] at h
   obtain ⟨w, hw, b, hb, e, he, h⟩ := h
   cases h
-  exact ⟨Json.sinceValue_of_since hw, Json.sinceValue_of_since hb, Json.sinceValue_of_since he⟩
+  exact ⟨Json.sinceValue_of_sinceOfOption hw, Json.sinceValue_of_sinceOfOption hb,
+      Json.sinceValue_of_sinceOfOption he⟩
 
 /-- Two structures that give one payload at some fork give the same result at every fork.
 

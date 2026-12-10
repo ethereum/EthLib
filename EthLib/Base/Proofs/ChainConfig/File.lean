@@ -134,10 +134,10 @@ private theorem find?_reverse_eq_some {α : Type} {key : α → Fork} {p : α �
         · simp [hnone x hxm] at hxp
 
 /-- A fork activated by time has that time, when no fork appears twice. -/
-private theorem timeOf_eq_some {config : ChainConfig} {f : Fork} {t : Nat}
+private theorem forkTimeOf_eq_some {config : ChainConfig} {f : Fork} {t : Nat}
     (sorted : config.activations.Pairwise fun x y => x.1 < y.1)
-    (mem : (f, Activation.time t) ∈ config.activations) : timeOf config f = some t := by
-  unfold timeOf
+    (mem : (f, Activation.time t) ∈ config.activations) : forkTimeOf config f = some t := by
+  unfold forkTimeOf
   generalize config.activations = l at sorted mem ⊢
   induction l with
   | nil => simp at mem
@@ -151,8 +151,8 @@ private theorem timeOf_eq_some {config : ChainConfig} {f : Fork} {t : Nat}
       cases a <;> simp_all
 
 /-- The time of a fork comes from its activation by time. -/
-private theorem mem_of_timeOf_eq_some {config : ChainConfig} {f : Fork} {t : Nat}
-    (h : timeOf config f = some t) : (f, Activation.time t) ∈ config.activations := by
+private theorem mem_of_forkTimeOf_eq_some {config : ChainConfig} {f : Fork} {t : Nat}
+    (h : forkTimeOf config f = some t) : (f, Activation.time t) ∈ config.activations := by
   obtain ⟨⟨g, a⟩, hm, ha⟩ := List.exists_of_findSome?_eq_some h
   cases a with
   | block => simp at ha
@@ -162,10 +162,10 @@ private theorem mem_of_timeOf_eq_some {config : ChainConfig} {f : Fork} {t : Nat
     exact hm
 
 /-- The time of a fork, as an activation, is the activation by time listed with it. -/
-private theorem timeOf_map {config : ChainConfig} {f : Fork} :
-    (timeOf config f).map (fun t => (f, Activation.time t)) =
+private theorem forkTimeOf_map {config : ChainConfig} {f : Fork} :
+    (forkTimeOf config f).map (fun t => (f, Activation.time t)) =
       (config.activations.filter fun x => !(x.2 matches .block _)).find? fun x => x.1 = f := by
-  unfold timeOf
+  unfold forkTimeOf
   induction config.activations with
   | nil => rfl
   | cons x l ih =>
@@ -264,7 +264,7 @@ private theorem blobSchedulePairs_distinct (config : ChainConfig) :
 /-- The keys that the writer gives the fork times are distinct. -/
 private theorem timePairs_distinct (config : ChainConfig) :
     (forkNames.filterMap fun (fork, name) =>
-      (timeOf config fork).map fun t => (name ++ "Time", Lean.toJson t)).Pairwise
+      (forkTimeOf config fork).map fun t => (name ++ "Time", Lean.toJson t)).Pairwise
         fun a b => a.1 ≠ b.1 := by
   refine forkNames_distinct.filterMap _ fun ⟨f, n⟩ ⟨f', n'⟩ h b hb b' hb' => ?_
   simp only [Option.map_eq_some_iff] at hb hb'
@@ -277,7 +277,7 @@ private theorem writePairs_distinct (config : ChainConfig) :
     (("blobSchedule", Json.mkObj (forkNames.filterMap fun (fork, name) =>
       (blobScheduleOf config fork).map fun s => (name, blobScheduleJson s))) ::
     forkNames.filterMap fun (fork, name) =>
-      (timeOf config fork).map fun t => (name ++ "Time", Lean.toJson t)).Pairwise
+      (forkTimeOf config fork).map fun t => (name ++ "Time", Lean.toJson t)).Pairwise
         fun a b => a.1 ≠ b.1 := by
   refine List.pairwise_cons.2 ⟨fun x hx => ?_, timePairs_distinct config⟩
   obtain ⟨⟨f, n⟩, hm, hx⟩ := List.mem_filterMap.1 hx
@@ -286,15 +286,15 @@ private theorem writePairs_distinct (config : ChainConfig) :
   exact (forkNames_time_ne _ hm).symm
 
 /-- The time that the written file gives a fork is the time of the configuration. -/
-private theorem readTime_write {config : ChainConfig} (h : Writable config) {fork : Fork}
+private theorem readForkTime_write {config : ChainConfig} (h : Writable config) {fork : Fork}
     {name : String} (hm : (fork, name) ∈ forkNames) :
-    readTime (write config) fork name = .ok (timeOf config fork) := by
-  unfold readTime write
-  cases ht : timeOf config fork with
+    readForkTime (write config) fork name = .ok (forkTimeOf config fork) := by
+  unfold readForkTime write
+  cases ht : forkTimeOf config fork with
   | some t =>
     rw [EthLib.Base.Json.getObjVal?_mkObj (value := Lean.toJson t) (writePairs_distinct config)
       (List.mem_cons_of_mem _ (List.mem_filterMap.2 ⟨_, hm, by simp [ht]⟩))]
-    simp only [getNat?_toJson, (h.2.1 _ _ (mem_of_timeOf_eq_some ht)).2, ite_true]
+    simp only [getNat?_toJson, (h.2.1 _ _ (mem_of_forkTimeOf_eq_some ht)).2, ite_true]
     rfl
   | none =>
     -- No other fork has the key of this one, and this one has no time.
@@ -302,7 +302,7 @@ private theorem readTime_write {config : ChainConfig} (h : Writable config) {for
         fun (fork, name) =>
           (blobScheduleOf config fork).map fun s => (name, blobScheduleJson s))) ::
         forkNames.filterMap fun (fork, name) =>
-          (timeOf config fork).map fun t => (name ++ "Time", Lean.toJson t)).map Prod.fst := by
+          (forkTimeOf config fork).map fun t => (name ++ "Time", Lean.toJson t)).map Prod.fst := by
       simp only [List.map_cons, List.mem_cons, List.mem_map, List.mem_filterMap,
         Option.map_eq_some_iff, not_or]
       refine ⟨forkNames_time_ne _ hm, ?_⟩
@@ -336,27 +336,27 @@ private theorem getEntry_write {config : ChainConfig} {fork : Fork} {name : Stri
 
 /-- Reading a fork from the written file gives its time and blob schedule in the configuration. -/
 private theorem readFork_write {config base : ChainConfig} (h : Writable config)
-    (untimed : ∀ f, timeOf base f = none) {fork : Fork} {name : String}
+    (untimed : ∀ f, forkTimeOf base f = none) {fork : Fork} {name : String}
     (hm : (fork, name) ∈ forkNames) :
     readFork base (write config) (Json.mkObj (forkNames.filterMap
       fun (fork, name) => (blobScheduleOf config fork).map fun s => (name, blobScheduleJson s)))
-      fork name = .ok (timeOf config fork, blobScheduleOf config fork) := by
+      fork name = .ok (forkTimeOf config fork, blobScheduleOf config fork) := by
   -- A blob schedule of the configuration belongs to a fork from Dencun on, with a time.
   have timed : ∀ s, blobScheduleOf config fork = some s →
-      Fork.dencun ≤ fork ∧ ∃ t, timeOf config fork = some t := by
+      Fork.dencun ≤ fork ∧ ∃ t, forkTimeOf config fork = some t := by
     intro s hs
     obtain ⟨⟨g, a, s⟩, hm', he⟩ := List.exists_of_findSome?_eq_some hs
     obtain ⟨f, t, rfl, hd, rfl, ha⟩ := h.2.2.2 g a s hm'
     by_cases e : f = fork
     · subst e
-      exact ⟨hd, t, timeOf_eq_some (h.1.1.imp And.left) ha⟩
+      exact ⟨hd, t, forkTimeOf_eq_some (h.1.1.imp And.left) ha⟩
     · simp [e] at he
   unfold readFork
-  rw [readTime_write h hm]
+  rw [readForkTime_write h hm]
   simp only [untimed]
   by_cases hd : Fork.dencun ≤ fork
   · simp only [hd, ↓reduceIte, getEntry_write hm]
-    cases hs : blobScheduleOf config fork <;> cases ht : timeOf config fork
+    cases hs : blobScheduleOf config fork <;> cases ht : forkTimeOf config fork
     · rfl
     · rfl
     · obtain ⟨-, t, ht'⟩ := timed _ hs
@@ -369,7 +369,7 @@ private theorem readFork_write {config base : ChainConfig} (h : Writable config)
       | none => rfl
       | some s => exact absurd (timed s hs).1 hd
     simp only [hd, ↓reduceIte, hs]
-    cases timeOf config fork <;> rfl
+    cases forkTimeOf config fork <;> rfl
 
 /-- A choice that succeeds took its first branch, when the second never succeeds. -/
 private theorem ok_of_ite {ε α : Type} {b : Prop} [Decidable b] {x y : Except ε α} {c : α}
@@ -417,7 +417,7 @@ theorem read_write {config : ChainConfig} (h : Writable config) :
   dsimp only
   rw [ite_eq_left (by unfold write; rw [Toolchain.Json.mkObj_eq]),
     ite_eq_left (by rw [Toolchain.Json.mkObj_eq]; rfl),
-    mapM_eq_ok_map (g := fun p => (p.1, timeOf config p.1, blobScheduleOf config p.1))
+    mapM_eq_ok_map (g := fun p => (p.1, forkTimeOf config p.1, blobScheduleOf config p.1))
       fun p hp => ?_]
   rotate_left
   · obtain ⟨f, n⟩ := p
@@ -434,10 +434,10 @@ theorem read_write {config : ChainConfig} (h : Writable config) :
     obtain ⟨f, t, rfl, -, -⟩ := blobScheduleForks g a s hx
     rfl
   -- The activations by time are those that the writer lists, in the order of the names.
-  have times : forkNames.filterMap (fun p => (timeOf config p.1).map fun t =>
+  have times : forkNames.filterMap (fun p => (forkTimeOf config p.1).map fun t =>
       (p.1, Activation.time t)) =
         config.activations.filter fun x => !(x.2 matches .block _) := by
-    rw [filterMap_congr fun p _ => timeOf_map]
+    rw [filterMap_congr fun p _ => forkTimeOf_map]
     refine filterMap_find? forkNames_sorted
       ((sorted.sublist List.filter_sublist).imp And.left) fun ⟨f, a⟩ hx => ?_
     obtain ⟨hx, ha⟩ := List.mem_filter.1 hx
@@ -446,7 +446,7 @@ theorem read_write {config : ChainConfig} (h : Writable config) :
     | time t => exact (named f t hx).1
   -- The blob schedules are those that the writer lists, in the order of the names.
   have entries : forkNames.filterMap (fun p =>
-      match timeOf config p.1, blobScheduleOf config p.1 with
+      match forkTimeOf config p.1, blobScheduleOf config p.1 with
       | some t, some s => some (some p.1, Activation.time t, s)
       | _, _ => none) = config.blobSchedules := by
     rw [filterMap_congr (g := fun p => config.blobSchedules.find? fun x =>
@@ -461,14 +461,14 @@ theorem read_write {config : ChainConfig} (h : Writable config) :
     · -- The blob schedule found for a fork activates with its time.
       rw [blobScheduleOf_eq forks]
       cases hf : config.blobSchedules.find? fun x => x.1.getD .frontier = p.1 with
-      | none => cases timeOf config p.1 <;> rfl
+      | none => cases forkTimeOf config p.1 <;> rfl
       | some x =>
         obtain ⟨g, a, s⟩ := x
         have hk := List.find?_some hf
         obtain ⟨f, t, rfl, -, rfl, ha⟩ := blobScheduleForks g a s (List.mem_of_find?_eq_some hf)
         simp only [Option.getD_some, decide_eq_true_eq] at hk
         subst hk
-        simp [timeOf_eq_some (sorted.imp And.left) ha]
+        simp [forkTimeOf_eq_some (sorted.imp And.left) ha]
   -- The activations by block come before those by time.
   have split : config.activations =
       config.activations.filter (fun x => x.2 matches .block _) ++

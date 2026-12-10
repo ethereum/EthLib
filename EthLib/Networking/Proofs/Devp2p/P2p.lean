@@ -28,7 +28,7 @@ open EthLib.Serialization.Rlp
 
 /-- A capability reads back from its RLP item. -/
 theorem Capability.ofItem_toItem (c : Capability) : Codec.ofItem (Codec.toItem c) = .ok c := by
-  simp [Codec.toItem, Codec.ofItem, Item.fields, Item.toItems, Item.toBytes, toScalar_scalar,
+  simp [Codec.toItem, Codec.ofItem, Item.fields, Item.toItems, Item.toByteString, toScalar_scalar,
     bind, Except.bind, pure, Except.pure]
 
 /-- A list of capabilities reads back from its RLP items. -/
