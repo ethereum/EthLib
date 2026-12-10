@@ -241,6 +241,22 @@ theorem getAncestor_le {node ancestor : ForkChoiceNode} {slot : Slot}
   | stop node block found le => exact ⟨block, found, le⟩
   | step node ancestor block parent found above parentFound lower walk ih => exact ih
 
+/-- From Gloas, a node descends from the full node of a block exactly when its walk reaches it. -/
+theorem isAncestor_full_iff (gloas : .glamsterdam ≤ fork) {node : ForkChoiceNode} {first : Root} :
+    store.isAncestor node ⟨first, .full⟩ = .ok true ↔ ∃ firstBlock,
+      store.blocks[first]? = some firstBlock ∧
+      store.getAncestor node firstBlock.slot = .ok ⟨first, .full⟩ := by
+  simp only [isAncestor, gloas, ↓reduceIte, bind_ok_iff, block_ok_iff]
+  constructor
+  · rintro ⟨firstBlock, found, reached, walked, done⟩
+    simp only [pure, Except.pure, Except.ok.injEq, Bool.and_eq_true, beq_iff_eq,
+      Bool.or_eq_true, reduceCtorEq, or_false] at done
+    obtain ⟨root, status⟩ := reached
+    obtain ⟨rfl, rfl⟩ := done
+    exact ⟨firstBlock, found, walked⟩
+  · rintro ⟨firstBlock, found, walked⟩
+    exact ⟨firstBlock, found, _, walked, by simp [pure, Except.pure]⟩
+
 /-- The ancestor at a lower slot is the ancestor at that slot of the ancestor at a higher slot.
 
 So the walk to a slot can stop at any higher slot on the way. -/

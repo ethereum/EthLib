@@ -6151,9 +6151,26 @@ So once both conditions hold, every later removal through these updates succeeds
 Both conditions are the caller's when it adds blocks or roots.
 No function of EthLib adds an optimistic root, since the import of a block is left to the caller.
 The first fails for real inputs when the caller lists the root of a block that it did not keep.
-From Gloas no theorem relates the two removals.
-There `removeFullDescendants` drops the payload of the first invalid block and every block that descends from its full node, but keeps the block itself.
-The optimistic set follows payload chains instead.
+From Gloas `removeFullDescendants` drops the payload of the first invalid block and every block that descends from its full node, but keeps the block itself.
+The optimistic set follows payload chains instead, which carry the expected block hash past a block built on its parent without the payload.
+`onInvalidatedPayload_removeFullDescendants` relates the two removals: an optimistic root leaves the set exactly when it is the first invalid block or the fork choice drops its block.
+Both stores must hold the same blocks and start from the same first invalid block, and both removals must succeed.
+It also takes linked bids (`Store.LinkedBids`, `ForkChoice/Reachable.lean`).
+Each known block with a known parent has a bid whose parent block hash is the block hash of the parent's bid, or that bid's parent block hash.
+Without linked bids the payload chain and the edges that the fork choice walks can disagree in both directions.
+Take three blocks, the first invalid block, a middle block on it and a top block on the middle one.
+If the middle block builds on the first without its payload while the top block names the first's payload, the payload chain of the top block keeps the first, but both edges are empty.
+If the middle block builds on the first's payload while the top block names a hash that no bid names, the payload chain keeps only the top block, but the walk reaches the first's payload.
+In both shapes the top block's parent hash is neither hash of the middle block's bid, so the bids are not linked.
+No theorem in the tree checks these shapes or runs either removal on them.
+`Reachable.linkedBids` discharges the premise for a store that the handlers build, before any removal.
+No theorem yet shows that a removal keeps linked bids, so a second invalidation after a first one is not covered.
+Each block checks the parent hash of its bid against the latest block hash of the state that it runs on, and `Reachable.statesKeepBidHashes` names that hash.
+It takes a condition on the anchor state and one on the final store, which are the caller's.
+The parent root of the anchor names no known block, so no later block becomes its parent.
+The anchor state names hashes of the anchor's bid, which the state after the anchor block meets with no payload of it applied.
+The theorem reads only the blocks and the optimistic roots.
+It leaves out the payloads that the fork choice keeps, the votes that its removal drops, and every signature.
 
 A node is optimistic when its head is optimistic, or when invalid payloads left its block tree with no viable branch.
 `isOptimisticNode_of_isHeadOptimistic` shows that, at every fork, the first case alone makes an optimistic node.
