@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Proofs.ByteOrder
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Execution.Blocks.Requests
+import EthLib.Base.Proofs.Bytes
 import EthLib.Base.Proofs.CodeInjective
 
 /-!
@@ -145,6 +146,63 @@ theorem size_of_depositRequests {depositContract : Address} {logs : List Log} {d
     exact size_of_depositRequestOfEvent hlog
   rw [size_foldl_append, hsizes, ← mapM_ok_length hrequests, List.map_const']
   simp [Nat.mul_comm]
+
+/-- A slice at a fixed-width record's offset in the append fold gives that record. -/
+private theorem extract_foldl_append_getElem {requests : List ByteArray} {width : Nat}
+    (hsizes : ∀ request ∈ requests, request.size = width) (start : ByteArray)
+    (i : Nat) (hi : i < requests.length) :
+    (requests.foldl (· ++ ·) start).extract
+      (start.size + width * i) (start.size + width * (i + 1)) = requests[i] := by
+  induction requests generalizing start i with
+  | nil => exact (Nat.not_lt_zero i hi).elim
+  | cons request rest ih =>
+    have hsize := hsizes request List.mem_cons_self
+    rw [List.foldl_cons]
+    cases i with
+    | zero =>
+      -- Split the join into the bytes before the record, the record itself, and the tail.
+      have hfold : rest.foldl (· ++ ·) (start ++ request) =
+          (start ++ request) ++ rest.foldl (· ++ ·) .empty := by
+        simpa only [ByteArray.append_empty] using
+          (List.foldl_hom ((start ++ request) ++ ·) (g₁ := (· ++ ·)) (g₂ := (· ++ ·))
+            (l := rest) (init := ByteArray.empty) fun _ _ => ByteArray.append_assoc)
+      rw [hfold, ByteArray.append_assoc]
+      simpa only [Nat.mul_zero, Nat.add_zero, Nat.zero_add, Nat.mul_one, List.getElem_cons_zero,
+        hsize] using byteArray_extract_append_append_size start request
+          (rest.foldl (· ++ ·) .empty)
+    | succ i =>
+      -- Advancing past the head adds one record's width to the accumulated byte offset.
+      have hshift (j : Nat) :
+          (start ++ request).size + width * j = start.size + width * (j + 1) := by
+        rw [ByteArray.size_append, hsize, Nat.mul_succ]
+        omega
+      simpa only [hshift, List.getElem_cons_succ] using
+        ih (fun r hr => hsizes r (List.mem_cons_of_mem _ hr)) (start ++ request) i
+          (Nat.lt_of_succ_lt_succ hi)
+
+/-- When deposit collection succeeds, each matching log gives 192 bytes at its filtered position.
+
+See EIP-6110, Block validity. -/
+theorem depositRequestOfEvent_eq_extract_of_depositRequests
+    {depositContract : Address} {logs : List Log} {data : ByteArray} {i : Nat} {log : Log}
+    (h : depositRequests depositContract logs = .ok data)
+    (hlog : (logs.filter (isDepositLog depositContract))[i]? = some log) :
+    depositRequestOfEvent log.data = .ok (data.extract (192 * i) (192 * (i + 1))) := by
+  unfold depositRequests at h
+  obtain ⟨requests, hrequests, h⟩ := bind_ok_iff.mp h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.mp hlog
+  have hrequest := mapM_ok_getElem hrequests i hi
+  have hsizes : ∀ request ∈ requests, request.size = 192 := by
+    intro request hmem
+    obtain ⟨log, -, hparsed⟩ := mapM_ok_mem hrequests request hmem
+    exact size_of_depositRequestOfEvent hparsed
+  have hi' : i < requests.length := by simpa only [mapM_ok_length hrequests] using hi
+  have hextract := extract_foldl_append_getElem hsizes ByteArray.empty i hi'
+  simp only [ByteArray.size_empty, Nat.zero_add] at hextract
+  rw [hextract]
+  exact hrequest
 
 /-- A log that is not a deposit adds nothing to the deposit requests, wherever it stands. -/
 theorem depositRequests_of_not_isDepositLog (depositContract : Address) (before after : List Log)
