@@ -33,15 +33,6 @@ private theorem balance_of_processEffectiveBalanceUpdates
     ∃ balance, state.balances.data[index]? = some balance :=
   processEffectiveBalanceUpdates_owned computed (Array.getElem?_eq_getElem inside)
 
-/-- The largest effective balance of a validator depends only on its credentials. -/
-theorem withdrawalMaxEffectiveBalance_of_credentials {old new : Validator}
-    (same : new.withdrawalCredentials = old.withdrawalCredentials) :
-    withdrawalMaxEffectiveBalance preset fork new =
-      withdrawalMaxEffectiveBalance preset fork old :=
-  withdrawalMaxEffectiveBalance_of_compounding (by
-    unfold hasCompoundingWithdrawalCredential
-    rw [same])
-
 /-- One leak epoch of a validator, from Altair: its balance does not rise.
 
 The epoch must not raise the finalized epoch.

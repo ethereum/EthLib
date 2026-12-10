@@ -47,22 +47,6 @@ theorem updatedEffectiveBalance_cases {largest balance effectiveBalance result :
   · exact .inl rfl
   · exact .inr rfl
 
-/-- Two largest values give the same update when the balance is at most both. -/
-theorem updatedEffectiveBalance_of_le {first second balance effectiveBalance : Gwei}
-    (belowFirst : balance ≤ first) (belowSecond : balance ≤ second) :
-    updatedEffectiveBalance preset first balance effectiveBalance =
-      updatedEffectiveBalance preset second balance effectiveBalance := by
-  -- The balance rounded down to an increment is at most the balance, so neither value caps it.
-  have floor {largest : Gwei} (below : balance ≤ largest) :
-      min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT) largest =
-        balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT := by
-    have low : balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT ≤ largest := by
-      refine UInt64.le_trans (UInt64.le_iff_toNat_le.mpr ?_) below
-      rw [Uint64.toNat_sub_mod]
-      exact Nat.sub_le _ _
-    rw [UInt64.min_def, ite_eq_left low]
-  simp only [updatedEffectiveBalance, floor belowFirst, floor belowSecond]
-
 /-- The downward band of hysteresis, in Gwei: a quarter of an increment on mainnet. -/
 abbrev Preset.downwardBand (preset : Preset) : Nat :=
   (preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT).toNat *
@@ -128,6 +112,22 @@ theorem toNat_rounded {balance : Gwei} :
     (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT).toNat =
       balance.toNat - balance.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
   Base.Uint64.toNat_sub_mod _ _
+
+/-- Two largest values give the same update when the balance is at most both. -/
+theorem updatedEffectiveBalance_of_le {first second balance effectiveBalance : Gwei}
+    (belowFirst : balance ≤ first) (belowSecond : balance ≤ second) :
+    updatedEffectiveBalance preset first balance effectiveBalance =
+      updatedEffectiveBalance preset second balance effectiveBalance := by
+  -- The balance rounded down to an increment is at most the balance, so neither value caps it.
+  have floor {largest : Gwei} (below : balance ≤ largest) :
+      min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT) largest =
+        balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT := by
+    have low : balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT ≤ largest := by
+      refine UInt64.le_trans (UInt64.le_iff_toNat_le.mpr ?_) below
+      rw [toNat_rounded]
+      exact Nat.sub_le _ _
+    rw [UInt64.min_def, ite_eq_left low]
+  simp only [updatedEffectiveBalance, floor belowFirst, floor belowSecond]
 
 /-- The rounded balance capped at the largest is either the rounded balance or the largest. -/
 private theorem toNat_min_rounded {balance largest : Gwei} :

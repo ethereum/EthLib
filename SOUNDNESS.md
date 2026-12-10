@@ -4484,9 +4484,11 @@ It assumes that every epoch leaks, and that the validator is eligible and misses
 The largest effective balance of the validator may rise during the run: a request to switch to compounding raises it.
 That request also lowers the balance to at most the activation balance, and nothing in the run raises it again.
 So the update of the effective balance reads the same value as with the cap at the start.
-This needs the activation balance at most the compounding cap (`CapOrder`), and caps aligned to the increment.
+This needs the activation balance at most the compounding cap (`compounding`), and caps that are whole numbers of increments (`aligned`).
 Both hold for the mainnet and minimal presets.
-The order fails only for a preset whose activation balance exceeds the compounding cap; no shipped preset does.
+The excess that a switch queues is a pending deposit with the key of the validator.
+So the premise that no pending deposit carries the key admits a switch that queues an excess only in the last stretch of the run.
+A switch from a balance at most the activation balance queues nothing.
 `twoThirds_of_leakRun` applies that run to each absent validator.
 Either some epoch of the run does not leak or raises the finalized epoch, or the voters hold two thirds of the active stake at the end.
 The first case is the expected one on mainnet when the voters vote: they should reach two thirds before the bound, and finality should resume; no theorem shows this.

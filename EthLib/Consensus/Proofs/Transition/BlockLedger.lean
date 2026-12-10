@@ -194,6 +194,46 @@ theorem Ledger.zero_right {fork : Fork} {s u t : BeaconState preset fork}
     Ledger s t paid conv sync other slash := by
   simpa using one.trans two
 
+/-! ### Whether each validator compounds -/
+
+/-- From one state to another, each validator keeps whether it compounds. -/
+def CompoundingKept {fork : Fork} (s t : BeaconState preset fork) : Prop :=
+  ∀ (v : ValidatorIndex) validator, s.validators.data[v.toNat]? = some validator →
+    ∃ later, t.validators.data[v.toNat]? = some later ∧
+      hasCompoundingWithdrawalCredential later = hasCompoundingWithdrawalCredential validator
+
+theorem CompoundingKept.refl {fork : Fork} (s : BeaconState preset fork) : CompoundingKept s s :=
+  fun _ validator found => ⟨validator, found, rfl⟩
+
+theorem CompoundingKept.trans {fork : Fork} {s u t : BeaconState preset fork}
+    (one : CompoundingKept s u) (two : CompoundingKept u t) : CompoundingKept s t := by
+  intro v validator found
+  obtain ⟨middle, atMiddle, same⟩ := one v validator found
+  obtain ⟨later, atLater, same'⟩ := two v middle atMiddle
+  exact ⟨later, atLater, same'.trans same⟩
+
+/-- A step that keeps the registry keeps whether each validator compounds. -/
+theorem CompoundingKept.of_validators {fork : Fork} {s t : BeaconState preset fork}
+    (same : t.validators = s.validators) : CompoundingKept s t :=
+  fun _ validator found => ⟨validator, by rw [same]; exact found, rfl⟩
+
+/-- A ledger that converts no validator keeps whether each validator compounds. -/
+theorem CompoundingKept.of_ledger {fork : Fork} {s t : BeaconState preset fork}
+    {paid : Finset ValidatorIndex} {sync other slash : ValidatorIndex → ℕ}
+    (ledger : Ledger s t paid ∅ sync other slash) : CompoundingKept s t :=
+  fun v validator found => ledger.kept v validator (Finset.notMem_empty v) found
+
+/-- The validator at a position keeps whether it compounds.
+
+The position must fit a validator index. -/
+theorem CompoundingKept.position {fork : Fork} {s t : BeaconState preset fork}
+    (kept : CompoundingKept s t) {index : ℕ} (fits : index.toUInt64.toNat = index)
+    {validator : Validator} (found : s.validators.data[index]? = some validator) :
+    ∃ later, t.validators.data[index]? = some later ∧
+      hasCompoundingWithdrawalCredential later = hasCompoundingWithdrawalCredential validator := by
+  have read := kept index.toUInt64 validator (by rw [fits]; exact found)
+  rwa [fits] at read
+
 /-- Two states agree on the total when they agree on activity and the effective balances. -/
 theorem activeBalanceTotal_eq {fork : Fork} {a s : BeaconState preset fork}
     (epoch : getCurrentEpoch s = getCurrentEpoch a)
@@ -1308,13 +1348,11 @@ private theorem Ledger.foldlM {α ε : Type}
   foldlM_ok_rel (fun u v => Ledger u v ∅ ∅ 0 0 0) Ledger.refl
     (fun one two => by simpa only [Finset.empty_union, add_zero] using one.trans two) kept computed
 
-theorem ledger_processBlsToExecutionChanges {body : BeaconBlockBody preset fork}
-    (computed : processBlsToExecutionChanges config checks s body = .ok t) :
+/-- A change of BLS credentials moves no balance, and keeps whether each validator compounds. -/
+theorem ledger_processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
+    (computed : processBlsToExecutionChange config checks s signed = .ok t) :
     Ledger s t ∅ ∅ 0 0 0 := by
-  refine processBlsToExecutionChanges_step_of (fun u v => Ledger u v ∅ ∅ 0 0 0) Ledger.refl
-    (fun one two => by simpa only [Finset.empty_union, add_zero] using one.trans two)
-    (fun ok => ?_) computed
-  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok computed
   have found := run.validatorOk
   have bls := run.blsPrefix
   have set := run.nextOk
@@ -1323,6 +1361,13 @@ theorem ledger_processBlsToExecutionChanges {body : BeaconBlockBody preset fork}
   simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, bls,
     executionCredentials_prefix, BLS_WITHDRAWAL_PREFIX, ETH1_ADDRESS_WITHDRAWAL_PREFIX,
     COMPOUNDING_WITHDRAWAL_PREFIX]
+
+theorem ledger_processBlsToExecutionChanges {body : BeaconBlockBody preset fork}
+    (computed : processBlsToExecutionChanges config checks s body = .ok t) :
+    Ledger s t ∅ ∅ 0 0 0 :=
+  processBlsToExecutionChanges_step_of (fun u v => Ledger u v ∅ ∅ 0 0 0) Ledger.refl
+    (fun one two => by simpa only [Finset.empty_union, add_zero] using one.trans two)
+    ledger_processBlsToExecutionChange computed
 
 /-- Queueing the excess caps one balance at the activation balance, and keeps the registry. -/
 private theorem queueExcessActiveBalance_capped {electra : .pectra ≤ fork} {i : ValidatorIndex}

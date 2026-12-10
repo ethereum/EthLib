@@ -1246,7 +1246,9 @@ private theorem BalanceDown.balanceNotRaised {index : Nat} (down : BalanceDown i
 
 /-- A block keeps the balance of a validator that it does not credit, and does not raise it.
 
-The balance also does not rise after the payload of the parent, nor after the operations. -/
+The balance does not rise over each part of the block.
+
+The parts are the payload of the parent, the operations, and the rest of the block. -/
 theorem down_processBlock_parts
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {block : BeaconBlock preset fork}

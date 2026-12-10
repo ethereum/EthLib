@@ -4,7 +4,6 @@ public import EthLib.Consensus.Proofs.Transition.InactivityLeakBetween
 public import EthLib.Consensus.Proofs.Transition.InactivityLeakBound
 public import EthLib.Consensus.Proofs.Transition.InactivityLeakStake
 public import EthLib.Consensus.Proofs.Transition.InactivityLeakTrace
-public import EthLib.Consensus.Proofs.Transition.Totality.Bound
 
 /-!
 # Proofs: a run of a leak brings the absent validators to a threshold
@@ -45,6 +44,8 @@ The run stays within one fork.
 - No pending deposit carries the key, and no pending consolidation targets the validator.
 - While its effective balance is above the threshold, it is eligible and lacks the target flag.
 - The run lasts at least the number of epochs of the trace bound, from the starting balance.
+- The activation balance is at most the compounding cap.
+- The caps of the preset are whole numbers of increments.
 
 Then the effective balance of the validator at the end of the run is at most the threshold.
 
@@ -59,16 +60,15 @@ theorem effectiveBalance_le_of_leakRun (altair : .altair ≤ fork)
     -- The score bias and the penalty quotient must be positive.
     (biasPos : 0 < config.INACTIVITY_SCORE_BIAS.toNat)
     (quotientPos : 0 < (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)
-    -- The caps of the preset are in order, and whole numbers of increments.
+    -- The activation balance is at most the compounding cap.
     --
-    -- A switch to compounding then raises the cap of the validator above its balance.
+    -- A switch to compounding then leaves both caps of the validator at least its balance.
     --
-    -- Only the order of the activation balance and the compounding cap is read.
+    -- The caps of the preset are whole numbers of increments.
     --
     -- Both hold for the mainnet and minimal presets.
-    --
-    -- The order fails only for a preset whose activation balance exceeds the compounding cap.
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    (aligned : MaxEffectiveBalancesAligned preset)
     {states slotted : Nat → BeaconState preset fork} {epochs threshold index : Nat}
     {key : Cryptography.Bls.BLSPubkey}
     -- The run visits a state before each of its epoch transitions.
@@ -169,62 +169,33 @@ theorem effectiveBalance_le_of_leakRun (altair : .altair ≤ fork)
   -- From Electra the validator keeps whether it compounds.
   --
   -- Otherwise it did not compound at the start, and its balance is at most the activation balance.
-  have switched : ∀ t ≤ epochs, ∀ current,
-      (states t).validators.data[index]? = some current → .pectra ≤ fork →
-      hasCompoundingWithdrawalCredential current = hasCompoundingWithdrawalCredential validator ∨
-        hasCompoundingWithdrawalCredential validator = false ∧
-          (balanceAt t).toNat ≤ preset.MIN_ACTIVATION_BALANCE.toNat := by
-    intro t
+  have switched : .pectra ≤ fork → ∀ t ≤ epochs, CompoundingSwitch index (states 0) (states t) := by
+    intro electra t
     induction t with
-    | zero =>
-      intro _ current atCurrent _
-      rw [found, Option.some.injEq] at atCurrent
-      exact .inl (by rw [atCurrent])
+    | zero => exact fun _ => .refl _ _
     | succ t step =>
-      intro bound final atFinal electra
+      intro bound
       obtain ⟨current, atCurrent, currentKey, -⟩ := present t (by omega)
-      obtain ⟨balance', settled, _, now, atBalance, atSettled, lower, -, atNow, -, nowKey,
+      obtain ⟨_, settled, _, now, atBalance, atSettled, lower, -, atNow, -, nowKey,
         nowCredentials, -⟩ :=
         leakEpoch_advanceSlot altair (epochSlot t (by omega)) (ends t (by omega))
           (within t (by omega)) (leak t (by omega)) (stalled t (by omega)) atCurrent
           (currentKey ▸ unnamed t (by omega)) (untargeted t (by omega))
-      have settledHeld := (Array.getElem?_eq_some_iff.mp atSettled).1
-      obtain ⟨later, atLater, -, -, laterHeld, raised, -⟩ :=
-        quietSteps_kept apart (quiet t (by omega)) atNow (nowKey.trans currentKey) settledHeld
-      rw [atLater, Option.some.injEq] at atFinal
-      subst atFinal
+      -- The epoch slot lowers the balance and keeps the credentials.
+      have epoch : CompoundingSwitch index (states t) (slotted t) := by
+        intro earlier atEarlier
+        rw [atCurrent, Option.some.injEq] at atEarlier
+        subst atEarlier
+        refine ⟨now, atNow, ?_, .inl ?_⟩
+        · simp only [actualBalanceAt, atBalance, atSettled, Option.map_some, Option.getD_some]
+          exact UInt64.le_iff_toNat_le.mp lower
+        · unfold hasCompoundingWithdrawalCredential
+          rw [nowCredentials]
       have fits := toNat_toUInt64_of_lt (within t (by omega))
         (Array.getElem?_eq_some_iff.mp atCurrent).1
-      obtain ⟨later', atLater', changed⟩ := quietSteps_switch apart electra fits
-        (quiet t (by omega)) atNow (nowKey.trans currentKey) settledHeld
-      rw [atLater, Option.some.injEq] at atLater'
-      subst atLater'
-      have nowSame : hasCompoundingWithdrawalCredential now =
-          hasCompoundingWithdrawalCredential current := by
-        unfold hasCompoundingWithdrawalCredential
-        rw [nowCredentials]
-      -- The balance does not rise from the visited state to the next one.
-      obtain ⟨next, atNext⟩ : ∃ next, (states (t + 1)).balances.data[index]? = some next :=
-        ⟨_, Array.getElem?_eq_getElem laterHeld⟩
-      obtain ⟨earlier, atEarlier, nextLower⟩ := raised next atNext
-      rw [atSettled, Option.some.injEq] at atEarlier
-      subst atEarlier
-      have nextAt : balanceAt (t + 1) = next := by
-        simp only [balanceAt, atNext, Option.getD_some]
-      have thisAt : balanceAt t = balance' := by
-        simp only [balanceAt, atBalance, Option.getD_some]
-      have actualNext : actualBalanceAt ⟨fork, states (t + 1)⟩ index = next.toNat := by
-        simp only [actualBalanceAt, atNext, Option.map_some, Option.getD_some]
-      have chain := Nat.le_trans (UInt64.le_iff_toNat_le.mp nextLower)
-        (UInt64.le_iff_toNat_le.mp lower)
-      rw [nextAt]
-      rcases step (by omega) current atCurrent electra with same | ⟨plain, low⟩
-      · rcases changed with same' | ⟨plain', low'⟩
-        · exact .inl (same'.trans (nowSame.trans same))
-        · rw [actualNext] at low'
-          exact .inr ⟨by rw [← same, ← nowSame]; exact plain', low'⟩
-      · rw [thisAt] at low
-        exact .inr ⟨plain, Nat.le_trans chain low⟩
+      exact (step (by omega)).trans (epoch.trans (quietSteps_switch apart electra fits
+        (quiet t (by omega)) atNow (nowKey.trans currentKey)
+        (Array.getElem?_eq_some_iff.mp atSettled).1))
   have facts : ∀ t < epochs, (settledAt t).toNat ≤ (balanceAt t).toNat ∧
       (threshold < (effectiveAt t).toNat →
         scoreAt (t + 1) = scoreAt t + config.INACTIVITY_SCORE_BIAS.toNat) ∧
@@ -268,11 +239,15 @@ theorem effectiveBalance_le_of_leakRun (altair : .altair ≤ fork)
       --
       -- The balance is then at most the activation balance, so neither cap stops it.
       by_cases electra : .pectra ≤ fork
-      · rcases switched t (by omega) current atCurrent electra with same | ⟨plain, low⟩
+      · obtain ⟨switchedTo, atSwitched, -, changed⟩ :=
+          switched electra t (Nat.le_of_lt during) validator found
+        rw [atCurrent, Option.some.injEq] at atSwitched
+        subst atSwitched
+        rcases changed with same | ⟨plain, low⟩
         · rw [← withdrawalMaxEffectiveBalance_of_compounding same]
           exact effectiveOk
         · rw [← effectiveOk]
-          rw [balanceEq] at low
+          simp only [actualBalanceAt, atBalance, Option.map_some, Option.getD_some] at low
           have settledLow : settled ≤ preset.MIN_ACTIVATION_BALANCE :=
             UInt64.le_iff_toNat_le.mpr (Nat.le_trans (UInt64.le_iff_toNat_le.mp lower) low)
           apply updatedEffectiveBalance_of_le
@@ -281,7 +256,7 @@ theorem effectiveBalance_le_of_leakRun (altair : .altair ≤ fork)
           · unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance
             simp only [electra, ↓reduceIte]
             split
-            · exact UInt64.le_trans settledLow caps.compounding
+            · exact UInt64.le_trans settledLow compounding
             · exact settledLow
       · -- Before Electra every validator has the same cap.
         have same : withdrawalMaxEffectiveBalance preset fork current =
@@ -324,6 +299,8 @@ The run stays within one fork.
 - Each absent validator meets the conditions of the run for one validator.
 - In the final state, each active validator is a voter or an absent validator.
 - Twice the number of absent validators times the threshold is at most the balance of the voters.
+- The activation balance is at most the compounding cap.
+- The caps of the preset are whole numbers of increments.
 
 The voters are meant to be the unslashed attesters of the target, but any list works.
 
@@ -342,8 +319,11 @@ theorem twoThirds_of_leakRun (altair : .altair ≤ fork)
     -- The score bias and the penalty quotient must be positive.
     (biasPos : 0 < config.INACTIVITY_SCORE_BIAS.toNat)
     (quotientPos : 0 < (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)
-    -- The caps of the preset are in order, and whole numbers of increments.
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- The activation balance is at most the compounding cap.
+    --
+    -- The caps of the preset are whole numbers of increments.
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    (aligned : MaxEffectiveBalancesAligned preset)
     {states slotted : Nat → BeaconState preset fork} {epochs threshold start : Nat}
     {voters : List ValidatorIndex} {absents : List Nat}
     {keys : Nat → Cryptography.Bls.BLSPubkey} {total voterTotal : Gwei}
@@ -433,7 +413,7 @@ theorem twoThirds_of_leakRun (altair : .altair ≤ fork)
   obtain ⟨validator, balance, found, keyed, held, startAligned, startAbove, bounded⟩ :=
     started j member
   obtain ⟨now, atNow, low⟩ := effectiveBalance_le_of_leakRun altair apart bands biasPos
-    quotientPos caps aligned ends epochSlot (quiet j member)
+    quotientPos compounding aligned ends epochSlot (quiet j member)
     (fun t during => within t (Nat.le_of_lt during))
     leak stalled (unnamed j member)
     (fun t during electra consolidation listed same =>

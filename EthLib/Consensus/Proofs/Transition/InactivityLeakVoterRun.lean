@@ -161,7 +161,8 @@ theorem twoThirds_of_leakRun_start (altair : .altair ≤ fork)
     (bands : preset.IncrementWithinUpwardBand)
     (biasPos : 0 < config.INACTIVITY_SCORE_BIAS.toNat)
     (quotientPos : 0 < (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    (aligned : MaxEffectiveBalancesAligned preset)
     {states slotted : Nat → BeaconState preset fork} {epochs threshold start : Nat}
     {voters : List ValidatorIndex} {absents : List Nat}
     {keys : Nat → Cryptography.Bls.BLSPubkey}
@@ -279,8 +280,8 @@ theorem twoThirds_of_leakRun_start (altair : .altair ≤ fork)
   have summed : (voters.map stake).sum ≤ voterTotal.toNat := by
     rw [totalEq, Models.stake, List.sum_toFinset _ distinct]
     exact Nat.le_trans (List.sum_le_sum each) (Nat.le_max_right _ _)
-  exact twoThirds_of_leakRun altair apart bands biasPos quotientPos caps aligned ends epochSlot
-    quiet within unnamed untargeted absent started thresholdAligned wide active voting covered
-    (Nat.le_trans strong summed) long
+  exact twoThirds_of_leakRun altair apart bands biasPos quotientPos compounding aligned ends
+    epochSlot quiet within unnamed untargeted absent started thresholdAligned wide active voting
+    covered (Nat.le_trans strong summed) long
 
 end EthLib.Consensus
