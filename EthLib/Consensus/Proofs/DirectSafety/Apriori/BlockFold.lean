@@ -235,7 +235,7 @@ private theorem operationReplay_execution {x : ForkedBeaconState preset} {high :
   have notTransfer : e.source ≠ .consolidations := fun same => by cases same
   have queueSame : pendingQueue (⟨fork, t⟩ : ForkedBeaconState preset) =
       pendingQueue ⟨fork, s⟩ := by
-    simp only [pendingQueue, electra, ↓reduceDIte, pending]
+    simp only [pendingQueue, fundingSources, electra, ↓reduceDIte, pending]
   have decreases : ∀ i, actualBalanceAt (⟨fork, t⟩ : ForkedBeaconState preset) i ≤
       actualBalanceAt ⟨fork, s⟩ i := by
     intro i
@@ -308,7 +308,7 @@ private theorem operationReplay_credit {x : ForkedBeaconState preset} {high : Na
   have epoch : getCurrentEpoch t = getCurrentEpoch s := by simp only [getCurrentEpoch, slot]
   have queueSame : pendingQueue (⟨fork, t⟩ : ForkedBeaconState preset) =
       pendingQueue ⟨fork, s⟩ := by
-    simp only [pendingQueue, electra, ↓reduceDIte, pending]
+    simp only [pendingQueue, fundingSources, electra, ↓reduceDIte, pending]
   have matched : t.validators.data.size = t.balances.data.size := (sizes matchedS).symm
   have frame := reservedFrame_refl (config := config) (checks := checks)
     (rounding := rounding) reserve assignment erasure

@@ -491,7 +491,7 @@ private theorem processPendingConsolidations_erasure {fork : Fork}
     UInt64.toNat_inj.mp (sum.2.trans (Uint64.toNat_add_of_lt sum.1).symm)
   have drop := pass.suffix_drop.2.2
   unfold QueueErasure at incoming ⊢
-  simp only [pendingQueue, electra, ↓reduceDIte] at incoming ⊢
+  simp only [pendingQueue, fundingSources, electra, ↓reduceDIte] at incoming ⊢
   rw [processPendingConsolidations_queue ok, drop, incoming, nextEq]
 
 /-- A successful step of the pending consolidations over an erased tagged queue is a tagged pass.
@@ -551,7 +551,7 @@ private theorem processPendingConsolidations_reserved {x : ForkedBeaconState pre
   have nextEq : next = getCurrentEpoch s + 1 :=
     UInt64.toNat_inj.mp (sum.2.trans (Uint64.toNat_add_of_lt sum.1).symm)
   have actual : queue.map (·.entry) = (s.pendingConsolidations electra).data.toList := by
-    simpa only [QueueErasure, pendingQueue, electra, ↓reduceDIte] using incoming
+    simpa only [QueueErasure, pendingQueue, fundingSources, electra, ↓reduceDIte] using incoming
   rw [← nextEq, ← actual] at passOk
   obtain ⟨suffix, consumed, payments, allocations, after, tagged, _, history, cut, assigned,
       counted, covered, activated, owned, baselines, slot, future'⟩ :=
@@ -786,7 +786,7 @@ private theorem reservedFrame_records_stage {x : ForkedBeaconState preset} {high
       ⟨fork, s⟩ ⟨fork, t⟩ epoch epoch queue owned owned := by
   obtain ⟨validators, balances, sameQueue, _, _⟩ := (EpochStage.action_cases.mp ok).records other
   have queueEq : pendingQueue ⟨fork, t⟩ = pendingQueue ⟨fork, s⟩ := by
-    simp only [pendingQueue, sameQueue]
+    simp only [pendingQueue, fundingSources, sameQueue]
   exact ⟨.cons (.epoch silent ok) .nil, UInt64.le_refl _, OwnedFrame.refl reserve.1, assignment,
     assignment, erasure, queueEq ▸ erasure, reserve, reserveCut_records validators balances reserve⟩
 
@@ -943,7 +943,8 @@ private theorem reservedFrame_effective {x : ForkedBeaconState preset} {high : N
   have edge := EpochStage.action_cases.mp ok
   have sameQueue : SamePendingQueue s t := edge.samePendingQueue nofun
   have queueEq : pendingQueue ⟨fork, t⟩ = pendingQueue ⟨fork, s⟩ := by
-    simp only [pendingQueue, show t.pendingConsolidations = s.pendingConsolidations from sameQueue]
+    simp only [pendingQueue, fundingSources,
+      show t.pendingConsolidations = s.pendingConsolidations from sameQueue]
   exact ⟨.cons (.epoch .effectiveBalances ok) .nil, UInt64.le_refl _, OwnedFrame.refl reserve.1,
     assignment, assignment, erasure, queueEq ▸ erasure, reserve,
     reserveCut_effective (show processEffectiveBalanceUpdates s = .ok t from edge)
@@ -1925,14 +1926,15 @@ private theorem reserveCut_next_of_provenance {x : ForkedBeaconState preset} {fo
   --
   -- A source of the start's queue that is due by `next` is initially pending.
   · intro q _ ⟨p, queued, sameIndex⟩ v found ready
-    unfold pendingQueue at queued
+    unfold pendingQueue fundingSources at queued
     split at queued
     case isFalse => simp at queued
     rename_i electra
     obtain ⟨initial, initialAt, _, delayedAt, assigned⟩ := (ordered.1 electra).2 p queued
     obtain ⟨_, unslashedExact, _⟩ := (ordered.2 electra).2 p queued initial initialAt
     rw [sameIndex] at initialAt
-    refine ⟨p, by simpa only [pendingQueue, electra, ↓reduceDIte] using queued, sameIndex, ?_⟩
+    refine ⟨p, by simpa only [pendingQueue, fundingSources, electra, ↓reduceDIte] using queued,
+      sameIndex, ?_⟩
     rw [← sameIndex, show p.sourceIndex.toNat = q.sourceIndex.toNat from sameIndex, initialAt]
     simp only [Option.map_some, Option.getD_some]
     have readyNat := UInt64.le_iff_toNat_le.mp ready
@@ -2101,7 +2103,7 @@ theorem run_queue_provenance_any_fork {g x outer : ForkedBeaconState preset}
   intro c member
   left
   simp only [initialTags, List.map_map] at member
-  simpa only [pendingQueue, electraX, ↓reduceDIte] using
+  simpa only [pendingQueue, fundingSources, electraX, ↓reduceDIte] using
     (by simpa [Function.comp_def] using member : c ∈
           (x.state.pendingConsolidations electraX).data.toList)
 

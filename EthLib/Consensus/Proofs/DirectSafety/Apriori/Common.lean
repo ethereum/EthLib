@@ -1157,7 +1157,7 @@ theorem reservedReplay_consolidationRequest {fork : Fork} {s t : BeaconState pre
       ⟨⟨sourceIndex, targetIndex⟩, .fresh callPosition, call.amount.toNat, call.epoch.toNat⟩
     have erasureT : QueueErasure (queue ++ [tag]) (pendingQueue ⟨fork, t⟩) := by
       unfold QueueErasure at erasure ⊢
-      simp only [pendingQueue, electra, ↓reduceDIte] at erasure ⊢
+      simp only [pendingQueue, fundingSources, electra, ↓reduceDIte] at erasure ⊢
       rw [queueConsolidation_pendingConsolidations queued, ← erasure, List.map_append]
       rfl
     have tagged : TagEvent (config := config) ⟨.excess, ⟨fork, s⟩, ⟨fork, t⟩, 0, debit⟩
@@ -1879,7 +1879,7 @@ theorem reservedFrame_initial {g x : ForkedBeaconState preset}
       EndpointCoverAll x x owned ∧ FutureEffectiveCover x x owned := by
   obtain ⟨_, rfl, initial, reserve⟩ := initialOwnership_exists shared genesis high
   have queueEq : pendingQueue x = (x.state.pendingConsolidations electraX).data.toList := by
-    simp only [pendingQueue, electraX, ↓reduceDIte]
+    simp only [pendingQueue, fundingSources, electraX, ↓reduceDIte]
   have erasure : QueueErasure (initialTags (x.state.pendingConsolidations electraX).data.toList)
       (pendingQueue x) := by
     rw [QueueErasure, initialTags_entries, queueEq]

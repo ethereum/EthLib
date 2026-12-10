@@ -2081,11 +2081,6 @@ private theorem pass_credits_le_targets {f : Fork} (next : Epoch) (T : Finset �
 
 /-! ## The queue of a run from X, and the stake a pass can move -/
 
-/-- From Electra on, the funding sources are the pending consolidations. -/
-private theorem fundingSources_eq {f : Fork} (electra : .pectra ≤ f) (s : BeaconState preset f) :
-    fundingSources s = (s.pendingConsolidations electra).data.toList := by
-  simp [fundingSources, electra]
-
 /-- The queue is the unread part of X's queue, then entries that are new since X.
 
 Every new entry has a source whose exit was assigned after `e0`, the epoch of X. -/
@@ -2121,12 +2116,12 @@ private theorem Shape.grow {L : List PendingConsolidation} {e0 : Epoch} {n : ℕ
     (started : e0 ≤ getCurrentEpoch a) :
     Shape L e0 n b := by
   obtain ⟨N, eq, new⟩ := shape
-  obtain ⟨added, queue, fresh⟩ := grows electra
-  refine ⟨N ++ added, by rw [fundingSources_eq electra, queue, ← fundingSources_eq electra, eq,
-    List.append_assoc], fun c member => ?_⟩
+  obtain ⟨added, queue, fresh, -⟩ := grows electra
+  refine ⟨N ++ added, by rw [fundingSources_of_electra electra, queue,
+    ← fundingSources_of_electra electra, eq, List.append_assoc], fun c member => ?_⟩
   rcases List.mem_append.mp member with old | recent
   · exact carry_source_exit life (new c old)
-  · obtain ⟨w, read, later, assigned⟩ := fresh c recent
+  · obtain ⟨w, read, later, assigned, -⟩ := fresh c recent
     exact ⟨w, read, UInt64.lt_of_le_of_lt started later, assigned⟩
 
 /-- A pass that reads `r` entries moves the shape on by `r`. -/
@@ -2263,7 +2258,7 @@ private theorem pass_step_targets {x : ForkedBeaconState preset} {high : ℕ} {f
   have sameValidators := (processPendingConsolidations_kept computed).1
   have life : RegistryLifecycle p t := .of_data (congrArg (·.data) sameValidators)
   have queue : fundingSources t = (fundingSources p).drop read := by
-    rw [fundingSources_eq facts.electraP, fundingSources_eq facts.electraP, out]
+    rw [fundingSources_of_electra facts.electraP, fundingSources_of_electra facts.electraP, out]
     simp only [suffix, Array.toList_extract, List.drop_eq_extract, Array.length_toList]
   refine ⟨read, shape.pass queue life, life, fun T => ?_⟩
   obtain ⟨-, -, credits⟩ :=
@@ -2271,7 +2266,7 @@ private theorem pass_step_targets {x : ForkedBeaconState preset} {high : ℕ} {f
   rw [out]
   refine Nat.le_trans credits ?_
   obtain ⟨N, eq, new⟩ := shape
-  rw [← fundingSources_eq facts.electraP, eq, List.take_append, List.filter_append,
+  rw [← fundingSources_of_electra facts.electraP, eq, List.take_append, List.filter_append,
     List.map_append, List.sum_append]
   have oldPart : (((((x.state.pendingConsolidations facts.electraX).data.toList.drop n).take
       read).filter fun c => c.targetIndex.toNat ∈ T).map
@@ -2282,7 +2277,7 @@ private theorem pass_step_targets {x : ForkedBeaconState preset} {high : ℕ} {f
     intro c member
     have inDrop := List.mem_of_mem_take (List.mem_of_mem_filter member)
     refine old_entry_bound facts (List.mem_of_mem_drop inDrop) ?_
-    rw [← fundingSources_eq facts.electraP, eq]
+    rw [← fundingSources_of_electra facts.electraP, eq]
     exact List.mem_append_left _ inDrop
   have newPart : (((N.take (read -
       ((x.state.pendingConsolidations facts.electraX).data.toList.drop n).length)).filter
@@ -2294,57 +2289,17 @@ private theorem pass_step_targets {x : ForkedBeaconState preset} {high : ℕ} {f
     have inN := List.mem_of_mem_take (List.mem_of_mem_filter inTake)
     obtain ⟨w, foundW, fresh, -⟩ := new c inN
     refine new_entry_zero facts ?_ foundW fresh
-    rw [← fundingSources_eq facts.electraP, eq]
+    rw [← fundingSources_of_electra facts.electraP, eq]
     exact List.mem_append_right _ inN
   omega
 
-/-- The upgrades due at a slot keep the shape of the queue. -/
-private theorem upgrade_shape {L : List PendingConsolidation} {e0 : Epoch} {n : ℕ}
-    {pre : ForkedBeaconState preset}
-    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (electra : .pectra ≤ pre.fork) (shape : Shape L e0 n pre.state)
-    (ok : upgradeNext config checks pre = .ok post) (early : post.val.fork < .glamsterdam) :
-    .pectra ≤ post.val.fork ∧ Shape L e0 n post.val.state := by
-  obtain ⟨fork, state⟩ := pre
-  cases fork <;>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
-      throwThe, MonadExceptOf.throw, reduceCtorEq] at ok
-  · exact absurd electra (Nat.not_le_of_lt (by decide : Fork.phase0 < Fork.pectra))
-  · exact absurd electra (Nat.not_le_of_lt (by decide : Fork.altair < Fork.pectra))
-  · exact absurd electra (Nat.not_le_of_lt (by decide : Fork.bellatrix < Fork.pectra))
-  · exact absurd electra (Nat.not_le_of_lt (by decide : Fork.shapella < Fork.pectra))
-  · exact absurd electra (Nat.not_le_of_lt (by decide : Fork.dencun < Fork.pectra))
-  · obtain ⟨_, upgraded, rfl⟩ := ok
-    refine ⟨(by decide : Fork.pectra ≤ Fork.fusaka),
-      shape.carry ?_ (.of_data (upgradeToFulu_spec upgraded).1)⟩
-    simp only [upgradeToFulu, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at upgraded
-    obtain ⟨_, -, rfl⟩ := upgraded
-    simp [fundingSources, carryFields, carryList, carryRooted,
-      show Fork.pectra ≤ Fork.fusaka from by decide]
-  · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim (Nat.lt_irrefl _ early)
-  · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim (Nat.not_le_of_lt early (show Fork.glamsterdam ≤ .hegota from by decide))
-
-/-- All the upgrades of a step keep the shape of the queue, as each one does.
-
-The step ends before Gloas, or it upgrades nothing. -/
+/-- The upgrades of a step keep the shape of the queue. -/
 private theorem upgrades_shape {L : List PendingConsolidation} {e0 : Epoch} {n : ℕ}
-    {advanced last : ForkedBeaconState preset} (electra : .pectra ≤ advanced.fork)
-    (route : last.fork < .glamsterdam ∨ last.fork ≤ advanced.fork)
-    (shape : Shape L e0 n advanced.state)
-    (ok : processUpgrades config checks advanced = .ok last) : Shape L e0 n last.state := by
-  rcases route with early | stays
-  swap
-  · rw [processUpgrades_eq_of_fork_le ok stays]
-    exact shape
-  have rest := processUpgrades_induction
-    (property := fun z => z.fork < .glamsterdam → .pectra ≤ z.fork ∧ Shape L e0 n z.state)
-    (fun {pre post} h ok early => by
-      obtain ⟨electraPre, shapePre⟩ := h (Nat.lt_trans post.property early)
-      exact upgrade_shape electraPre shapePre ok early)
-    (fun _ => ⟨electra, shape⟩) ok
-  exact (rest early).2
+    {advanced last : ForkedBeaconState preset} (shape : Shape L e0 n advanced.state)
+    (ok : processUpgrades config checks advanced = .ok last) : Shape L e0 n last.state :=
+  shape.carry (processUpgrades_fundingSources ok) (processUpgrades_induction
+    (property := fun post => RegistryLifecycle advanced.state post.state)
+    (fun before ok => before.trans (registryLifecycle_upgradeNext ok)) (.refl _) ok)
 
 /-! ## The stages of an epoch -/
 
@@ -2353,17 +2308,16 @@ private abbrev OrderedAt {f : Fork} (config : Config) (s : BeaconState preset f)
   PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s
 
 /-- A stage other than the pass keeps the slot, the queue and the order, and the lifecycle. -/
-private theorem stage_rel {f : Fork} (electra : .pectra ≤ f) {k : EpochStage}
+private theorem stage_rel {f : Fork} {k : EpochStage}
     (notPass : k ≠ .pendingConsolidations) {a b : BeaconState preset f}
     (edge : EpochStage.Edge config checks k a b) :
     RegistryLifecycle a b ∧ b.slot = a.slot ∧ fundingSources b = fundingSources a ∧
-      (OrderedAt config a → OrderedAt config b) := by
-  refine ⟨edge.registryLifecycle, edge.slot_eq, ?_, edge.pendingConsolidationsOrdered⟩
-  rw [fundingSources_eq electra, fundingSources_eq electra,
-    show b.pendingConsolidations = a.pendingConsolidations from edge.samePendingQueue notPass]
+      (OrderedAt config a → OrderedAt config b) :=
+  ⟨edge.registryLifecycle, edge.slot_eq, edge.fundingSources_eq notPass,
+    edge.pendingConsolidationsOrdered⟩
 
 /-- The stages before the pass, from the cached state, keep what the pass reads. -/
-private theorem prefix_rel {f : Fork} (electra : .pectra ≤ f) {stages : List EpochStage}
+private theorem prefix_rel {f : Fork} {stages : List EpochStage}
     (notPass : ∀ k ∈ stages, k ≠ .pendingConsolidations) {a b : BeaconState preset f}
     (trace : EpochTrace (EpochStage.action config checks) stages a b) :
     RegistryLifecycle a b ∧ b.slot = a.slot ∧ fundingSources b = fundingSources a ∧
@@ -2375,7 +2329,7 @@ private theorem prefix_rel {f : Fork} (electra : .pectra ≤ f) {stages : List E
     (fun one two => ⟨one.1.trans two.1, two.2.1.trans one.2.1, two.2.2.1.trans one.2.2.1,
       two.2.2.2 ∘ one.2.2.2⟩)
   intro k member s t computed
-  exact stage_rel electra (notPass k member) (EpochStage.action_cases.mp computed)
+  exact stage_rel (notPass k member) (EpochStage.action_cases.mp computed)
 
 /-- The events that the replay of the rewards records are rewards, penalties or inactivity. -/
 private theorem rewards_noConsolidations {f : Fork} {pre post : BalanceReplay preset f}
@@ -2405,8 +2359,6 @@ private abbrev queueX (x : ForkedBeaconState preset) (h : .pectra ≤ x.fork) :
 
 /-- A slot step moves the shape of the queue on.
 
-The slot ends before Gloas, or it stays in the fork of its start.
-
 It credits the targets in `T` at most the caps of the entries it reads that have such a target. -/
 private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x m)
@@ -2415,7 +2367,6 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
     (high : ℕ) (within : high + 2 ≤ (getCurrentEpoch x.state).toNat +
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (ok : advanceSlotAcross config checks m = .ok last)
-    (route : last.fork < .glamsterdam ∨ last.fork ≤ m.fork)
     (endEpoch : (getCurrentEpoch last.state).toNat ≤ high + 1) {n : ℕ}
     (shape : Shape (queueX x electra) (getCurrentEpoch x.state) n m.state) :
     ∃ r, Shape (queueX x electra) (getCurrentEpoch x.state) (n + r) last.state ∧
@@ -2457,7 +2408,7 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
     have capMC : Internal.CapStep config m.state run.cached := by
       rw [cachedEq]; exact Internal.CapStep.data
     -- The stages up to the pass.
-    obtain ⟨lifeCD, slotCD, queueCD, orderedCD⟩ := prefix_rel mFork (by
+    obtain ⟨lifeCD, slotCD, queueCD, orderedCD⟩ := prefix_rel (by
       intro k member
       simp only [List.mem_cons, List.not_mem_nil, or_false] at member
       rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact fun h => by cases h)
@@ -2503,14 +2454,14 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
         rw [h1] at cutOk
         exact Except.ok.inj cutOk
       subst midEq
-      obtain ⟨lifeTail, -, queueTail, -⟩ := prefix_rel mFork
+      obtain ⟨lifeTail, -, queueTail, -⟩ := prefix_rel
         (fun _ member => ne_of_mem_of_not_mem member (by decide)) tailTrace
       have shapeEpoched := shapeMiddle.carry queueTail lifeTail
       have shapeAdvanced : Shape (queueX x electra) (getCurrentEpoch x.state) (n + r)
           advanced := by
         rw [afterEq]
         exact shapeEpoched.carry rfl (.of_data rfl)
-      exact upgrades_shape (advanced := ⟨m.fork, advanced⟩) mFork route shapeAdvanced upgrades
+      exact upgrades_shape (advanced := ⟨m.fork, advanced⟩) shapeAdvanced upgrades
     · have eventsEq : events = recorded ++ crossings :=
         Except.ok.inj (replayed.symm.trans (Step.balanceEvents_epoch_slot ok run.cachedOk nextOk
           boundary recordOk slotOk crossingOk))
@@ -2529,7 +2480,7 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
           advanced := by
         rw [afterEq, AdvanceSlotRun.result, same]
         exact shapeCached.carry rfl (.of_data rfl)
-      exact upgrades_shape (advanced := ⟨m.fork, advanced⟩) mFork route shapeAdvanced upgrades
+      exact upgrades_shape (advanced := ⟨m.fork, advanced⟩) shapeAdvanced upgrades
     · have eventsEq : events = crossings := by
         simpa [Step.balanceEvents, run.cachedOk, nextOk, boundary, slotOk, crossingOk, pure,
           Except.pure,
@@ -2549,10 +2500,8 @@ private theorem block_step {f : Fork} {e0 : Epoch} {L : List PendingConsolidatio
     {s t : BeaconState preset f}
     (ok : applySignedBlock config checks engine s signed true = .ok t)
     (started : e0 ≤ getCurrentEpoch s) (shape : Shape L e0 n s) : Shape L e0 n t := by
-  obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-  have grown := ConsolidationQueueRise.appendStep_processBlock (Nat.le_trans (by decide) electra)
-    delay blockRun.processedOk
-  exact shape.grow electra grown.2.2 grown.2.1 started
+  obtain ⟨life, appends⟩ := ConsolidationQueueRise.applySignedBlock_appends electra delay ok
+  exact shape.grow electra appends life started
 
 /-- The consolidation credits of a run from X to the targets in `T` are within the caps.
 
@@ -2578,7 +2527,7 @@ private theorem run_credits_targets {g x y : ForkedBeaconState preset}
   | nil =>
     cases replayed
     refine ⟨0, ⟨[], ?_, fun c member => by simp at member⟩, fun T => by simp⟩
-    rw [fundingSources_eq electra]
+    rw [fundingSources_of_electra electra]
     simp [queueX]
   | @snoc middle last pre step ih =>
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
@@ -2615,8 +2564,7 @@ private theorem run_credits_targets {g x y : ForkedBeaconState preset}
         simp [none]
       | slot ok =>
         obtain ⟨r, shapeLast, credits⟩ := slot_step_targets shared pre genesis caps delay electra
-          high within ok (route.imp_right fun stays =>
-            Nat.le_trans stays (fork_le_of_chainSteps pre.chainSteps)) endEpoch shape
+          high within ok endEpoch shape
         exact ⟨r, shapeLast, fun {added} addedOk => credits addedOk⟩
     obtain ⟨r, shapeLast, credits⟩ := stepResult
     refine ⟨n + r, shapeLast, fun T => ?_⟩

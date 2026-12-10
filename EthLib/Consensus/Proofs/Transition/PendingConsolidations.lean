@@ -5,6 +5,7 @@ public import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 public import EthLib.Consensus.Proofs.Transition.Genesis
 import EthLib.Consensus.Proofs.Transition.BalanceNotRaised
 import EthLib.Consensus.Proofs.Transition.Committees
+import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.EpochPending
 
 /-!
@@ -374,19 +375,21 @@ end SamePendingQueue
 
 It holds vacuously before Electra, and the Electra upgrade starts with an empty queue.
 
+That case also receives that the state before the upgrade is before Electra.
+
 The later upgrades carry the slot, the registry, the queue and the earliest consolidation epoch.
 
 The property must cross such a carry. -/
-private theorem upgradeNext_pending (P : ∀ {f : Fork}, BeaconState preset f → Prop)
+theorem upgradeNext_pending (P : ∀ {f : Fork}, BeaconState preset f → Prop)
+    {pre : ForkedBeaconState preset}
     (vacuous : ∀ {f : Fork} (s : BeaconState preset f), f < .pectra → P s)
-    (empty : ∀ t : BeaconState preset .pectra,
+    (empty : ∀ t : BeaconState preset .pectra, pre.fork < .pectra →
       (∀ electra, (t.pendingConsolidations electra).data.toList = []) → P t)
     (carried : ∀ {f g : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
       (electra : .pectra ≤ f) (later : .pectra ≤ g), t.slot = s.slot →
       t.validators.data = s.validators.data →
       (t.pendingConsolidations later).data = (s.pendingConsolidations electra).data →
       t.earliestConsolidationEpoch later = s.earliestConsolidationEpoch electra → P s → P t)
-    {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (holds : P pre.state) (ok : upgradeNext config checks pre = .ok post) :
     P post.val.state := by
@@ -415,7 +418,7 @@ private theorem upgradeNext_pending (P : ∀ {f : Fork}, BeaconState preset f �
       · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queueOk
         rfl) compounded
     have queue := (kept.trans kept').queue
-    apply empty
+    apply empty _ (show Fork.dencun < .pectra by decide)
     intro electra
     unfold SamePendingQueue at queue
     rw [queue]
@@ -1844,7 +1847,7 @@ private theorem upgrade {pre : ForkedBeaconState preset}
     (fun _ before => ⟨⟨fun electra => absurd electra (Nat.not_le_of_lt before),
       fun electra => absurd electra (Nat.not_le_of_lt before)⟩,
       fun electra => absurd electra (Nat.not_le_of_lt before)⟩)
-    (fun _ empty => ⟨⟨fun electra => by simp [empty electra],
+    (fun _ _ empty => ⟨⟨fun electra => by simp [empty electra],
       fun electra => by simp [empty electra]⟩, fun electra => by simp [empty electra]⟩)
     (fun {_ _ s t} electra later slot validators queue earliest holds => by
       have epoch : getCurrentEpoch t = getCurrentEpoch s := by
@@ -2107,49 +2110,81 @@ def Grows {f : Fork} (s t : BeaconState preset f) : Prop :=
 The entries before keep their order.
 
 Each new entry at the end has a source whose exit is assigned after the current epoch.
+
+That source was active at the current epoch.
+
+If that source was in the registry at the start, its exit was unset there.
+
+No source is new twice.
 -/
 def Appends {f : Fork} (s t : BeaconState preset f) : Prop :=
   ∀ electra : .pectra ≤ f, ∃ added : List PendingConsolidation,
     (t.pendingConsolidations electra).data.toList =
       (s.pendingConsolidations electra).data.toList ++ added ∧
-    ∀ c ∈ added, ∃ w, t.validators.data[c.sourceIndex.toNat]? = some w ∧
-      getCurrentEpoch s < w.exitEpoch ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH
+    (∀ c ∈ added, ∃ w, t.validators.data[c.sourceIndex.toNat]? = some w ∧
+      getCurrentEpoch s < w.exitEpoch ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
+        w.activationEpoch ≤ getCurrentEpoch s) ∧
+    (∀ c ∈ added, ∀ v, s.validators.data[c.sourceIndex.toNat]? = some v →
+      v.exitEpoch = FAR_FUTURE_EPOCH) ∧
+    (added.map (·.sourceIndex)).Nodup
 
 /-- An append grows the queue. -/
 private theorem Appends.grows {f : Fork} {s t : BeaconState preset f} (appends : Appends s t) :
     Grows s t := by
   intro electra
-  obtain ⟨added, queue, new⟩ := appends electra
+  obtain ⟨added, queue, new, -⟩ := appends electra
   rw [queue]
   refine ⟨fun c member => List.mem_append_left _ member, fun c member => ?_⟩
   rcases List.mem_append.mp member with old | fresh
   · exact .inl old
-  · exact .inr (new c fresh)
+  · obtain ⟨w, read, later, assigned, -⟩ := new c fresh
+    exact .inr ⟨w, read, later, assigned⟩
 
 /-- A step that keeps the queue appends nothing. -/
 private theorem Appends.of_same {f : Fork} {s t : BeaconState preset f}
     (queue : .pectra ≤ f → SamePendingQueue s t) : Appends s t := by
   intro electra
-  refine ⟨[], ?_, fun _ member => by simp at member⟩
+  refine ⟨[], ?_, fun _ member => by simp at member, fun _ member => by simp at member,
+    List.nodup_nil⟩
   rw [show t.pendingConsolidations electra = s.pendingConsolidations electra from
     congrFun (queue electra) electra, List.append_nil]
 
 /-- Appends compose: the registry lifecycle keeps each exit that is assigned. -/
 private theorem Appends.trans {f : Fork} {s u t : BeaconState preset f}
-    (one : Appends s u) (two : Appends u t) (life : RegistryLifecycle u t)
-    (slot : u.slot = s.slot) : Appends s t := by
+    (one : Appends s u) (two : Appends u t) (first : RegistryLifecycle s u)
+    (life : RegistryLifecycle u t) (slot : u.slot = s.slot) : Appends s t := by
   intro electra
-  obtain ⟨added, queue, new⟩ := one electra
-  obtain ⟨added', queue', new'⟩ := two electra
+  obtain ⟨added, queue, new, unset, apart⟩ := one electra
+  obtain ⟨added', queue', new', unset', apart'⟩ := two electra
   have epoch : getCurrentEpoch u = getCurrentEpoch s := by simp only [getCurrentEpoch, slot]
-  refine ⟨added ++ added', by rw [queue', queue, List.append_assoc], fun c member => ?_⟩
-  rcases List.mem_append.mp member with old | fresh
-  · obtain ⟨w, read, later, assigned⟩ := new c old
-    obtain ⟨w', read', kept⟩ := life.validators _ w read
-    have exit := kept.exitEpoch assigned
-    exact ⟨w', read', by rw [exit]; exact later, by rw [exit]; exact assigned⟩
-  · obtain ⟨w, read, later, assigned⟩ := new' c fresh
-    exact ⟨w, read, epoch ▸ later, assigned⟩
+  refine ⟨added ++ added', by rw [queue', queue, List.append_assoc], fun c member => ?_,
+    fun c member v read => ?_, ?_⟩
+  · rcases List.mem_append.mp member with old | fresh
+    · obtain ⟨w, read, later, assigned, active⟩ := new c old
+      obtain ⟨w', read', kept⟩ := life.validators _ w read
+      have exit := kept.exitEpoch assigned
+      have activation := kept.activationEpoch
+        (Internal.assigned_of_active (epoch := getCurrentEpoch s) (by
+          simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq]
+          exact ⟨active, later⟩))
+      exact ⟨w', read', by rw [exit]; exact later, by rw [exit]; exact assigned,
+        by rw [activation]; exact active⟩
+    · obtain ⟨w, read, later, assigned, active⟩ := new' c fresh
+      exact ⟨w, read, epoch ▸ later, assigned, epoch ▸ active⟩
+  · rcases List.mem_append.mp member with old | fresh
+    · exact unset c old v read
+    · -- An exit set at the start would stay set in the middle, where the source has none.
+      obtain ⟨v', read', kept⟩ := first.validators _ v read
+      exact Classical.byContradiction fun assigned =>
+        assigned ((kept.exitEpoch assigned).symm.trans (unset' c fresh v' read'))
+  · rw [List.map_append]
+    refine List.nodup_append.mpr ⟨apart, apart', fun i one' j two' same => ?_⟩
+    obtain ⟨c, old, rfl⟩ := List.mem_map.mp one'
+    obtain ⟨c', fresh, rfl⟩ := List.mem_map.mp two'
+    -- The earlier source has an exit in the middle; the later one has none there.
+    obtain ⟨w, read, -, assigned, -⟩ := new c old
+    rw [same] at read
+    exact assigned (unset' c' fresh w read)
 
 /-- A block step: the frame, the registry lifecycle and the growth of the queue. -/
 def RiseStep {f : Fork} (s t : BeaconState preset f) : Prop :=
@@ -2178,7 +2213,8 @@ private theorem AppendStep.refl {f : Fork} (s : BeaconState preset f) : AppendSt
 /-- Steps compose. -/
 private theorem AppendStep.trans {f : Fork} {s u t : BeaconState preset f}
     (one : AppendStep s u) (two : AppendStep u t) : AppendStep s t :=
-  ⟨one.1.trans two.1, one.2.1.trans two.2.1, one.2.2.trans two.2.2 two.2.1 one.1.slot⟩
+  ⟨one.1.trans two.1, one.2.1.trans two.2.1,
+    one.2.2.trans two.2.2 one.2.1 two.2.1 one.1.slot⟩
 
 /-- A fold of steps is a step. -/
 private theorem AppendStep.fold {f : Fork} {s t : BeaconState preset f} {α ε : Type}
@@ -2252,16 +2288,27 @@ It assigns its source an exit after the current epoch. -/
 private theorem appends_queueConsolidation {electra : .pectra ≤ f}
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
     (delay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (found : s.validators.data[sourceIndex.toNat]? = some source)
+    (active : isActiveValidator source (getCurrentEpoch s) = true)
+    (stays : source.exitEpoch = FAR_FUTURE_EPOCH)
     (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t) :
     Appends s t := by
   obtain ⟨churned, written, epoch, withdrawal, -, assigned, later, -, set, validators, pushed⟩ :=
     queueConsolidation_queued delay ok
   intro electra'
-  refine ⟨[⟨sourceIndex, targetIndex⟩], pushed, fun c member => ?_⟩
-  rw [List.mem_singleton] at member
-  subst member
-  rw [validators]
-  exact ⟨_, getValidator_eq_ok_iff.mp (getValidator_setValidator_self set), later, assigned⟩
+  refine ⟨[⟨sourceIndex, targetIndex⟩], pushed, fun c member => ?_, fun c member v read => ?_,
+    by simp⟩
+  · rw [List.mem_singleton] at member
+    subst member
+    rw [validators]
+    simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at active
+    exact ⟨_, getValidator_eq_ok_iff.mp (getValidator_setValidator_self set), later, assigned,
+      active.1⟩
+  · rw [List.mem_singleton] at member
+    subst member
+    rw [found] at read
+    cases read
+    exact stays
 
 /-- A consolidation request switches credentials or queues a consolidation. -/
 private theorem appendStep_processConsolidationRequest {electra : .pectra ≤ f}
@@ -2272,10 +2319,12 @@ private theorem appendStep_processConsolidationRequest {electra : .pectra ≤ f}
   have life := registryLifecycle_processConsolidationRequest ok
   suffices new : Appends s t from ⟨frame, life, new⟩
   clear frame life
-  rcases consolidationRequest_cases ok with rfl | ⟨_, _, -, switched⟩ | ⟨_, _, _, _, -, queued⟩
+  rcases consolidationRequest_cases ok with
+    rfl | ⟨_, _, -, switched⟩ | ⟨_, _, _, _, accepted, queued⟩
   · exact Appends.of_same fun _ => rfl
   · exact Appends.of_same fun _ => SamePendingQueue.compounding switched
-  · exact appends_queueConsolidation delay queued
+  · exact appends_queueConsolidation delay accepted.sourceAt accepted.sourceActive
+      accepted.sourceStays queued
 
 /-- The requests of the execution layer keep the frame, the lifecycle and the queue. -/
 private theorem appendStep_processExecutionRequests {body : BeaconBlockBody preset f}
@@ -2360,8 +2409,100 @@ theorem riseStep_processBlock {engine : ExecutionEngine preset f}
   let ⟨frame, life, appends⟩ := appendStep_processBlock altair delay ok
   ⟨frame, life, appends.grows⟩
 
+/-- A block from Electra keeps the lifecycle and appends to the queue. -/
+theorem applySignedBlock_appends {engine : ExecutionEngine preset f}
+    {signed : SignedBeaconBlock preset f} (electra : .pectra ≤ f)
+    (delay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (ok : applySignedBlock config checks engine s signed true = .ok t) :
+    RegistryLifecycle s t ∧ Appends s t := by
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+  obtain ⟨-, life, appends⟩ :=
+    appendStep_processBlock (Nat.le_trans (by decide) electra) delay run.processedOk
+  exact ⟨life, appends⟩
+
 end RiseBlock
 
 end ConsolidationQueueRise
+
+/-! ## The queue at any fork -/
+
+section Queue
+
+variable {f : Fork} {s t : BeaconState preset f}
+
+/-- The pending consolidations of a state, and none before Electra. -/
+def DirectSafety.fundingSources {fork : Fork} (s : BeaconState preset fork) :
+    List PendingConsolidation :=
+  if electra : .pectra ≤ fork then (s.pendingConsolidations electra).data.toList else []
+
+/-- From Electra on, the queue is the list of the pending consolidations. -/
+theorem DirectSafety.fundingSources_of_electra (electra : .pectra ≤ f)
+    (s : BeaconState preset f) :
+    fundingSources s = (s.pendingConsolidations electra).data.toList := by
+  simp [fundingSources, electra]
+
+open DirectSafety (fundingSources fundingSources_of_electra)
+
+/-- An epoch stage keeps the queue, unless it is the stage that processes it. -/
+theorem EpochStage.Edge.fundingSources_eq {stage : EpochStage}
+    (edge : EpochStage.Edge config checks stage s t) (other : stage ≠ .pendingConsolidations) :
+    fundingSources t = fundingSources s := by
+  have same := edge.samePendingQueue other
+  unfold SamePendingQueue at same
+  unfold fundingSources
+  rw [same]
+
+/-- The stages of an epoch keep the queue when none of them processes it. -/
+theorem EpochTrace.fundingSources_eq {stages : List EpochStage}
+    (trace : EpochTrace (EpochStage.action config checks) stages s t)
+    (other : ∀ k ∈ stages, k ≠ .pendingConsolidations) : fundingSources t = fundingSources s :=
+  trace.transport (fun a b => fundingSources b = fundingSources a) (fun _ => rfl)
+    (fun one two => two.trans one) fun k member _ _ computed =>
+      (EpochStage.action_cases.mp computed).fundingSources_eq (other k member)
+
+/-- The pass of pending consolidations drops the entries it reads from the queue. -/
+theorem processPendingConsolidations_fundingSources {electra : .pectra ≤ f}
+    (ok : processPendingConsolidations s electra = .ok t) :
+    fundingSources t = (fundingSources s).drop ((s.pendingConsolidations electra).data.size -
+      (t.pendingConsolidations electra).data.size) := by
+  obtain ⟨-, -, read, left, -, leftEq, rfl⟩ := processPendingConsolidations_eq ok
+  rw [fundingSources_of_electra electra, fundingSources_of_electra electra]
+  show left.data.toList = _
+  rw [leftEq, Array.toList_extract, List.extract_eq_take_drop, List.take_of_length_le
+    (by simp), Array.size_extract, Nat.min_self]
+  -- A pass that reads past the end empties the queue, as a drop of its whole length does.
+  by_cases inside : read ≤ (s.pendingConsolidations electra).data.size
+  · congr 1
+    omega
+  · rw [List.drop_eq_nil_of_le (by simp; omega), List.drop_eq_nil_of_le (by simp; omega)]
+
+/-- The upgrades keep the queue: Electra starts it empty, and the later forks carry it. -/
+theorem processUpgrades_fundingSources {x y : ForkedBeaconState preset}
+    (ok : processUpgrades config checks x = .ok y) :
+    fundingSources y.state = fundingSources x.state := by
+  refine processUpgrades_induction
+    (property := fun z => fundingSources z.state = fundingSources x.state)
+    (fun {pre post} held nextOk => ?_) rfl ok
+  refine Eq.trans ?_ held
+  -- One upgrade keeps the list of the queue, which is empty before Electra.
+  have kept := upgradeNext_pending (pre := pre)
+    (P := fun {g} (u : BeaconState preset g) =>
+      ∀ electra : .pectra ≤ g, (u.pendingConsolidations electra).data.toList =
+        fundingSources pre.state)
+    (fun _ before electra => absurd electra (Nat.not_le_of_lt before))
+    (fun _ before empty electra => by
+      simp [empty electra, fundingSources, show ¬ Fork.pectra ≤ pre.fork from
+        Nat.not_le_of_lt before])
+    (fun electra later _ _ queue _ held _ =>
+      (congrArg Array.toList queue).trans (held electra))
+    (fun electra => (fundingSources_of_electra electra _).symm) nextOk
+  unfold fundingSources
+  split
+  · exact kept ‹_›
+  · rename_i notElectra
+    simp only [show ¬ Fork.pectra ≤ pre.fork from
+      fun electra => notElectra (Nat.le_trans electra (Nat.le_of_lt post.2)), ↓reduceDIte]
+
+end Queue
 
 end EthLib.Consensus
