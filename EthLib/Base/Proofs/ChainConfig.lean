@@ -74,8 +74,9 @@ private theorem ofNat_numbers {target max fraction : Nat} {s : BlobSchedule}
   all_goals try cases h
   next h₁ _ h₃ _ =>
   -- The bound on the blob gas of the maximum keeps both numbers below `2^64`.
-  have hmax : max < 2 ^ 64 := Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left max (by decide)) h₃
-  exact ⟨UInt64.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt h₁ hmax),
+  have hmax : max < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left max (by decide)) (Nat.lt_of_not_le h₃)
+  exact ⟨UInt64.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt (Nat.le_of_not_lt h₁) hmax),
     UInt64.toNat_ofNat_of_lt' hmax, rfl⟩
 
 /-- A schedule built from three numbers has the first as its target. -/
@@ -96,9 +97,13 @@ theorem baseFeeUpdateFraction_of_ofNat {target max fraction : Nat} {s : BlobSche
 /-- The numbers of a schedule build that schedule back. -/
 theorem ofNat_toNat (s : BlobSchedule) :
     ofNat s.target.toNat s.max.toNat s.baseFeeUpdateFraction = .ok s := by
-  have target := UInt64.le_iff_toNat_le.mp s.target_le_max
-  have max : 0 < s.max.toNat := UInt64.lt_iff_toNat_lt.mp s.max_pos
-  simp [ofNat, target, max, s.maxBlobGas_lt, s.baseFeeUpdateFraction_pos]
+  -- No guard refuses the numbers of a schedule, since each bound is a field.
+  have h₁ : ¬ s.max.toNat < s.target.toNat :=
+    Nat.not_lt.mpr (UInt64.le_iff_toNat_le.mp s.target_le_max)
+  have h₂ : s.max.toNat ≠ 0 := Nat.pos_iff_ne_zero.mp (UInt64.lt_iff_toNat_lt.mp s.max_pos)
+  have h₃ : ¬ 2 ^ 64 ≤ GAS_PER_BLOB * s.max.toNat := Nat.not_le.mpr s.maxBlobGas_lt
+  have h₄ : s.baseFeeUpdateFraction ≠ 0 := Nat.pos_iff_ne_zero.mp s.baseFeeUpdateFraction_pos
+  simp [ofNat, h₁, h₂, h₃, h₄]
 
 end BlobSchedule
 
