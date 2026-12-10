@@ -8,8 +8,10 @@ import EthLib.Consensus.Proofs.Transition.Committees
 # PQ attestation replay
 
 One successful attestation fills the earned participation flags of its attesters.
-Processing it again in the same context adds no proposer reward and carries no
-new attester weight. The resulting beacon state is the same.
+
+Replaying the attestation in the same context contributes zero reward and zero new weight.
+
+The second call returns the same beacon state.
 -/
 
 @[expose] public section
@@ -24,7 +26,8 @@ private theorem saturatedFlag_replay {preset : Preset} {fork : Fork}
     (saturated : ∀ flag : Fin PARTICIPATION_FLAG_WEIGHTS.length, flag.val.toUInt64 ∈ earned →
       hasFlag flags flag.val.toUInt64 = true) :
     ∀ fs : List (Fin PARTICIPATION_FLAG_WEIGHTS.length),
-      fs.foldlM (addFlagReward state total earned index) (flags, numerator) = .ok (flags, numerator) := by
+      fs.foldlM (addFlagReward state total earned index) (flags, numerator) =
+        .ok (flags, numerator) := by
   intro fs
   induction fs with
   | nil => rfl
@@ -60,8 +63,7 @@ private theorem saturatedAttester_replay {preset : Preset} {fork : Fork}
     saturated]
   simp only [bind, Except.bind, pure, Except.pure, ← hFlags', Array.set_getElem_self]
 
-/-- A successful fold sets each earned flag for each distinct attester, so a replay
-keeps the resulting participation vector and its replay numerator. -/
+/-- Replaying a successful flag fold preserves the output flags and the replay numerator. -/
 theorem attestationFlagFold_replay {preset : Preset} {fork : Fork}
     {state replayState : BeaconState preset fork} {total : Gwei} (replayTotal : Gwei)
     {earned : List UInt64} {attesters : List ValidatorIndex}
@@ -190,7 +192,8 @@ private theorem paymentReplay_accepts {preset : Preset} {fork : Fork}
       (state.builderPendingPayments gloas).elements.size)
     {sameSlot : Bool} (same : isAttestationSameSlot state data = .ok sameSlot)
     (hFlags : ∀ index ∈ attesters, ∃ flags, participation.data[index.toNat]? = some flags) :
-    recordPaymentWeight state gloas data current participation participation attesters = .ok state := by
+    recordPaymentWeight state gloas data current participation participation attesters =
+      .ok state := by
   let payment := (state.builderPendingPayments gloas)[
     attestationPaymentPosition preset current data.slot]
   have noGain :
@@ -218,8 +221,7 @@ private theorem paymentReplay_accepts {preset : Preset} {fork : Fork}
   rw [paymentReplay_same hAfter] at hAfter
   exact hAfter
 
-/-- A successful PQ attestation can be processed again with the same checks, configuration,
-parent slot, and attestation. The second call succeeds and returns the first result unchanged. -/
+/-- Replaying a processed PQ attestation in the same context succeeds and returns the same state. -/
 theorem processAttestation_replay_pq {preset : Preset} {config : Config}
     {checks : SignatureChecks} {attestation : Attestation preset .pq}
     {state after : BeaconState preset .pq} {parentSlot : EthLib.Consensus.Slot}
@@ -276,7 +278,8 @@ theorem processAttestation_replay_pq {preset : Preset} {config : Config}
       (if current then after.currentEpochParticipation ha else after.previousEpochParticipation ha)
         = updated := by
     refine (congrArg (fun s : BeaconState preset .pq =>
-      if current then s.currentEpochParticipation ha else s.previousEpochParticipation ha) hFrame).trans ?_
+      if current then s.currentEpochParticipation ha else s.previousEpochParticipation ha)
+      hFrame).trans ?_
     cases hC : current <;> simp [flagged, setEpochParticipation, hC]
   have hSet : setEpochParticipation after current updated = after := by
     cases hC : current <;> simp [hC] at hParticipation
@@ -316,7 +319,8 @@ theorem processAttestation_replay_pq {preset : Preset} {config : Config}
     exact ⟨hChecks.1, hChecks.2.1, hChecks.2.2.1, hDeadline, hCommittees⟩
   · rw [hCurrent]
     change attesters.foldlM (addAttesterFlags after total earned)
-      ((if current then after.currentEpochParticipation ha else after.previousEpochParticipation ha),
+      ((if current then after.currentEpochParticipation ha
+        else after.previousEpochParticipation ha),
         0) = .ok (updated, 0)
     rw [hParticipation]
     exact attestationFlagFold_replay total (getAttestingIndices_nodup hAttesters) hFold
