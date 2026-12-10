@@ -60,9 +60,11 @@ def constSignatureLen (_ : Unit) : UInt64 := UInt64.ofNat LEANSPHINCS_SIGNATURE_
 
 /-! ## Verification -/
 
-/-- leanSPHINCS verification of a signature of a message under a public key, by the checks above.
+/-- leanSPHINCS verification of a signature of a message under a public key, as EIP-8141 sizes it.
 
 The key and the message are 32 bytes each, and the signature 7740 bytes.
+
+No leanVM definition at the pinned commit gives that scheme, so the answer is 0 for every signature.
 
 Bytes of any other length are rejected with code 0. -/
 @[export eth_leansphincs_verify]
