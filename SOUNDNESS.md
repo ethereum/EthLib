@@ -6488,7 +6488,7 @@ The validator set of the checkpoint is the active set of its epoch, as in the re
 The theorem takes a run from a genesis state to `x` and a run from `x` to the state of the weight, as `stateDrift_le_forkDrift` does.
 It takes the premises of that theorem on the preset: its parameters, its cap order, aligned largest effective balances and at least two slots per epoch.
 It also takes them on the window: at most `2^40` keys from Gloas on, the state of the weight by epoch `high + 1` and the guard `forkGuardAt` of the window at `x`.
-Last, it takes a seed lookahead of at least one epoch, and the epoch of the checkpoint at least the current epoch of `x`.
+Last, it takes the epoch of the checkpoint at least the current epoch of `x`.
 The run to the state of the weight is a premise for the same reason as above: no theorem gives it from the chain.
 `change_le_stateDrift` (same file) is the step: the joins, twice the leaves and the change of weights, in Gwei of effective balances, are at most `stateDrift` from `x` to the state of the weight, plus the two terms.
 `stateDrift` charges, by public key, each loss of weight of an unslashed reference validator twice, each gain or join once, and twice the boundary stake, the unslashed validators active at the previous epoch of the state of the weight and not at its current one.
@@ -6496,7 +6496,8 @@ The run to the state of the weight is a premise for the same reason as above: no
 The theorem leaves two terms unbounded.
 The first is twice the stake at `x` of the reference validators that the state of the weight records as slashed.
 The second is the stake, under the weight, of the validators of the set of the checkpoint that the state of the weight records as slashed, among them those already slashed at `x` that are still active.
-Direct safety counts a slashed key as accountable, so its drift charges neither term, but an on-chain slashing need not be an offence of the model.
+`accountableKeys` makes a key accountable when a block of either tail applies a slashing that names it, so the drift charges neither term, but an on-chain slashing need not be an offence of the model.
+A key slashed before `x` is not accountable there either; it is the case of the second term.
 For example, a reference validator that proposes two blocks at one slot is slashed by a proposer slashing, which schedules its exit; it cast no attestation, so no two of its votes conflict.
 Once it has left the active set, the change charges twice its stake at `x`, and the drift charges nothing for its key.
 Likewise, a validator slashed before `x` and still active in the epoch of the checkpoint joins the set from a reference weight of zero, and the drift does not charge it.

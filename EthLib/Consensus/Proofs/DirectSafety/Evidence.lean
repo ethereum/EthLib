@@ -363,21 +363,6 @@ private theorem block_backed {fork : Fork} {state after : BeaconState preset for
 def SlashedAt {fork : Fork} (state : BeaconState preset fork) (key : BLSPubkey) : Prop :=
   ∃ v ∈ state.validators.data.toList, v.pubkey = key ∧ v.slashed = true
 
-/-- With distinct keys, a key of the registry is slashed exactly when its validator is. -/
-theorem slashedAt_iff {fork : Fork} {state : BeaconState preset fork}
-    (unique : PubkeysDistinct state) {i : Nat} {v : Validator}
-    (found : state.validators.data[i]? = some v) :
-    SlashedAt state v.pubkey ↔ v.slashed = true := by
-  constructor
-  · rintro ⟨u, member, key, flag⟩
-    obtain ⟨j, other⟩ := Array.getElem?_of_mem (by simpa using member)
-    have same := unique.index_eq other found key
-    subst same
-    rw [other] at found
-    exact Option.some.inj found ▸ flag
-  · intro flag
-    exact ⟨v, by simpa using Array.mem_of_getElem? found, rfl, flag⟩
-
 /-- A slashed validator of the last state has a slashed key at the first state of the run.
 
 Otherwise a block of the run carries a slashing that names its key.

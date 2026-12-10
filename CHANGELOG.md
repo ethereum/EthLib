@@ -14,7 +14,7 @@ Not yet released.
   Twice the reference stake slashed at the state of the weight, and the stake of the checkpoint's set slashed there, stay unbounded.
   `change_le_stateDrift` (new, same file) gives the step with the observed drift `stateDrift`, and `unslashedSetAt` and `slashedIn` (new, same file) name the two sets.
   `stake_add_weightChange_supported` (new, `Consensus/Proofs/Models/Stake.lean`) writes the change from weights supported on a reference as a gain over the set and twice a loss over the reference.
-  `slashedAt_iff` (new, `Consensus/Proofs/DirectSafety/Evidence.lean`) and `mem_keysAt_epoch_iff` (new, `Consensus/Proofs/DirectSafety/ChurnBounds.lean`) read the slashing and the activity of a key of a registry with distinct keys at its position.
+  `mem_keysAt_epoch_iff` (new, `Consensus/Proofs/DirectSafety/ChurnBounds.lean`) reads the activity of a key at any epoch, in a registry with distinct keys, and `activeKey_iff_of_indexable` now follows from it.
 
 - In Lean, `LinkWithChurn.le_of_run` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the churn term of a link that the justification step after a run justifies, by the bound of `churnTerm_le` at the end of the run (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `churnTerm_processSlot` (new, same file) shows that caching the roots of a slot keeps that churn term.

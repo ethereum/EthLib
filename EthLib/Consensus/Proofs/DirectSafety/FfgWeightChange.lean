@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.AprioriFork
 public import EthLib.Consensus.Proofs.DirectSafety.ChurnBounds
 public import EthLib.Consensus.Proofs.Transition.FfgSlackActive
 import EthLib.Consensus.Proofs.Transition.ActiveKept
+import EthLib.Consensus.Proofs.Transition.ChainRoots
 import EthLib.Consensus.Proofs.Transition.Committees
 
 /-!
@@ -66,16 +67,21 @@ private theorem index_eq_of_key {i j : Nat} {vx vy : Validator}
     (validatorKeys_prefix_and_distinct_of_chainSteps steps).1 atX
   exact unique.index_eq atYi atY (same.trans key)
 
+/-- The keys of `x` are a prefix of those of `y`, distinct, and each position fits 64 bits. -/
+private theorem start_facts :
+    validatorKeys x.state <+: validatorKeys y.state ∧ PubkeysDistinct x.state ∧
+      x.state.RegistryIndexable := by
+  have kept := (validatorKeys_prefix_and_distinct_of_chainSteps steps).1
+  exact ⟨kept, unique.sublist kept.sublist,
+    Nat.le_trans (by simpa [validatorKeys] using kept.length_le) indexable⟩
+
 /-- The reference weight of an index at `y` is the reference weight of its key. -/
 private theorem supported_unslashedSetAt {i : ValidatorIndex} {vy : Validator}
     (atY : y.state.validators.data[i.toNat]? = some vy) :
     supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat) i =
       supported (unslashedKeys x.state) (effectiveWeight x.state) vy.pubkey := by
   classical
-  have kept := (validatorKeys_prefix_and_distinct_of_chainSteps steps).1
-  have uniqueX : PubkeysDistinct x.state := unique.sublist kept.sublist
-  have indexableX : x.state.RegistryIndexable :=
-    Nat.le_trans (by simpa [validatorKeys] using kept.length_le) indexable
+  obtain ⟨kept, uniqueX, indexableX⟩ := start_facts steps unique indexable
   by_cases member : i ∈ unslashedSetAt x.state
   · obtain ⟨active, unslashed⟩ := Finset.mem_filter.mp member
     obtain ⟨vx, atX, activeX⟩ :=
@@ -88,8 +94,7 @@ private theorem supported_unslashedSetAt {i : ValidatorIndex} {vy : Validator}
     have keyIn : vx.pubkey ∈ unslashedKeys x.state := by
       refine Finset.mem_filter.mpr ⟨(mem_keysAt_epoch_iff indexableX uniqueX atX _).mpr activeX,
         fun slashed => ?_⟩
-      rw [slashedAt_iff uniqueX atX, flag] at slashed
-      cases slashed
+      exact not_slashedAt uniqueX (by simpa using Array.mem_of_getElem? atX) flag slashed
     rw [same]
     simp only [supported, member, keyIn, ↓reduceIte, balanceAt, atX, Option.map_some,
       Option.getD_some]
@@ -104,7 +109,8 @@ private theorem supported_unslashedSetAt {i : ValidatorIndex} {vy : Validator}
       have flag : u.slashed = false := by
         cases h : u.slashed with
         | false => rfl
-        | true => exact absurd ((slashedAt_iff uniqueX atX).mpr h) (key ▸ unslashed)
+        | true =>
+          exact absurd ⟨u, by simpa using Array.mem_of_getElem? atX, rfl, h⟩ (key ▸ unslashed)
       exact member (Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr
         ((mem_getActiveValidatorIndices_of_indexable indexableX).mpr ⟨u, atX, activeX⟩),
         by simp [atX, flag]⟩)
@@ -162,8 +168,7 @@ private theorem gain_le {epoch : Epoch}
   · rcases recent with rfl | rfl
     · exact Finset.mem_union_left _ ((mem_keysAt_epoch_iff indexable unique atY _).mpr active)
     · exact Finset.mem_union_right _ ((mem_keysAt_epoch_iff indexable unique atY _).mpr active)
-  · rw [slashedAt_iff unique atY, flag] at slashed
-    cases slashed
+  · exact not_slashedAt unique (by simpa using Array.mem_of_getElem? atY) flag slashed
 
 /-- The losses of the unslashed set of `x` against the set of an epoch of `y` are those of its keys.
 
@@ -181,10 +186,7 @@ private theorem loss_le {epoch : Epoch}
         stake (fun i => balanceAt x.state i.toNat)
           (slashedIn y.state (unslashedSetAt x.state)) := by
   classical
-  have kept := (validatorKeys_prefix_and_distinct_of_chainSteps steps).1
-  have uniqueX : PubkeysDistinct x.state := unique.sublist kept.sublist
-  have indexableX : x.state.RegistryIndexable :=
-    Nat.le_trans (by simpa [validatorKeys] using kept.length_le) indexable
+  obtain ⟨kept, uniqueX, indexableX⟩ := start_facts steps unique indexable
   let V₀ := unslashedSetAt x.state
   let key : ValidatorIndex → BLSPubkey := fun i => keyAt y.state i.toNat
   -- Each index of the reference names a validator of `x`, unslashed and active there.
@@ -224,9 +226,8 @@ private theorem loss_le {epoch : Epoch}
     obtain ⟨vx, vy, atX, -, atY, same, activeX⟩ := named i inside
     have flag : vy.slashed = false := by simpa [atY] using unslashed
     have keyEq : key i = vy.pubkey := by simp [key, keyAt, atY]
-    have notSlashed : ¬SlashedAt y.state vy.pubkey := fun slashed => by
-      rw [slashedAt_iff unique atY, flag] at slashed
-      cases slashed
+    have notSlashed : ¬SlashedAt y.state vy.pubkey :=
+      not_slashedAt unique (by simpa using Array.mem_of_getElem? atY) flag
     have inV : i ∈ (getActiveValidatorIndices y.state epoch).toFinset ↔
         isActiveValidator vy epoch = true := by
       rw [List.mem_toFinset, mem_getActiveValidatorIndices_of_indexable indexable]
@@ -285,10 +286,9 @@ private theorem loss_le {epoch : Epoch}
     refine Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr
       ⟨(mem_keysAt_epoch_iff indexableX uniqueX atX _).mpr activeX, fun slashed => ?_⟩,
       fun slashed => ?_⟩
-    · rw [slashedAt_iff uniqueX atX, flagX] at slashed
-      cases slashed
-    · rw [← same, slashedAt_iff unique atY, flag] at slashed
-      cases slashed
+    · exact not_slashedAt uniqueX (by simpa using Array.mem_of_getElem? atX) flagX slashed
+    · exact not_slashedAt unique (by simpa using Array.mem_of_getElem? atY) flag
+        (by rw [same]; exact slashed)
   · -- The boundary stake of the keys is at most the whole boundary stake.
     simp only [supported]
     rw [← Finset.sum_filter]
@@ -336,8 +336,7 @@ So does the stake under the weight of the validators of the set that it records 
 theorem change_le_forkDrift_of_mem_justifyingBalances {β : Type*} {block : Root → β}
     {first last : ForkedBeaconState preset} {c : Models.Ffg.Checkpoint β}
     {weights : ValidatorIndex → ℕ}
-    (member : weights ∈ justifyingBalances config checks block first last c)
-    (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat) :
+    (member : weights ∈ justifyingBalances config checks block first last c) :
     ∃ forked, Relation.ReflTransGen (ChainStep config checks) first forked ∧
       weights = (fun i => balanceAt forked.state i.toNat) ∧
       ∀ {g x : ForkedBeaconState preset} (_shared : Run config checks g x)
@@ -371,16 +370,21 @@ theorem change_le_forkDrift_of_mem_justifyingBalances {β : Type*} {block : Root
   dsimp only at later ⊢
   rw [chosen] at later ⊢
   -- The chain from the weight's state keeps the activity of its epoch.
+  --
+  -- The epoch is at most the current one, so no seed lookahead is needed.
   have previous := getPreviousEpoch_toNat forked.state
+  have atMost : epoch ≤ getCurrentEpoch forked.state := by
+    rw [UInt64.le_iff_toNat_le]
+    rcases recent with h | h
+    · rw [h]
+    · rw [h]
+      omega
   have same : activeSetAt last.state epoch.toNat = activeSetAt forked.state epoch.toNat :=
     (activeSetAt_eq_of_chainSteps .refl (.head step toLast)
-      (le_activityFixedEpoch maxLookahead (by rcases recent with h | h <;> rw [h] <;> omega))).symm
+      (UInt64.le_trans atMost (getCurrentEpoch_le_activityFixedEpoch forked.state))).symm
   have unique := (shared.append tail).pubkeysDistinct genesis
-  have indexable : forked.state.RegistryIndexable := by
-    by_cases gloas : .glamsterdam ≤ forked.fork
-    · exact Nat.le_trans (room gloas) (by decide)
-    · exact BeaconState.RegistryWithinLimit.indexable
-        (forked.state.validators.size_le (Nat.lt_of_not_le gloas))
+  have indexable :=
+    (Run.invariant (Genesis.invariant genesis) (shared.append tail)).registryIndexable
   have bound := change_le_stateDrift tail.chainSteps unique indexable recent
     (UInt64.le_iff_toNat_le.mpr later)
   have drift := stateDrift_le_forkDrift shared tail genesis parameters caps aligned twoSlots room
