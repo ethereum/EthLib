@@ -88,16 +88,16 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1526 | 16 |
-| altair | 1544 | 16 |
-| bellatrix | 1555 | 16 |
-| shapella | 1565 | 16 |
-| dencun | 1579 | 16 |
-| pectra | 1606 | 16 |
-| fusaka | 1611 | 16 |
-| glamsterdam | 1725 | 18 |
-| hegota | 1719 | 18 |
-| pq | 1708 | 18 |
+| phase0 | 1527 | 16 |
+| altair | 1545 | 16 |
+| bellatrix | 1556 | 16 |
+| shapella | 1566 | 16 |
+| dencun | 1580 | 16 |
+| pectra | 1607 | 16 |
+| fusaka | 1612 | 16 |
+| glamsterdam | 1726 | 18 |
+| hegota | 1720 | 18 |
+| pq | 1709 | 18 |
 <!-- end generated -->
 
 EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.
