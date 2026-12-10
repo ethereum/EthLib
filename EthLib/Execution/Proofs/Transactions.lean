@@ -42,6 +42,7 @@ public import EthLib.Execution.Proofs.Transactions.HasClaim
 public import EthLib.Execution.Proofs.Transactions.IndicatorsKept
 public import EthLib.Execution.Proofs.Transactions.Inclusion
 public import EthLib.Execution.Proofs.Transactions.KeepsNonceOrCode
+public import EthLib.Execution.Proofs.Transactions.LeanSphincsFloorCapacity
 public import EthLib.Execution.Proofs.Transactions.LogsPaid
 public import EthLib.Execution.Proofs.Transactions.Network
 public import EthLib.Execution.Proofs.Transactions.NoAccount
