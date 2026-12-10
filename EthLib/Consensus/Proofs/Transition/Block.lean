@@ -381,6 +381,27 @@ theorem isValidIndexedAttestation_signature {config : Config} {checks : Signatur
     obtain ⟨pubkeys, pubkeysOk, domain, domainOk, signingRoot, rootOk, verified⟩ := valid
     exact ⟨pubkeys, domain, signingRoot, pubkeysOk, domainOk, rootOk, verified⟩
 
+/-- A valid indexed attestation names only validators of the registry.
+
+Its signature check reads the key of each of them. -/
+theorem isValidIndexedAttestation_lt_size {config : Config} {checks : SignatureChecks}
+    {state : BeaconState preset fork} {indexed : IndexedAttestation preset fork}
+    (valid : isValidIndexedAttestation config checks state indexed = .ok true) :
+    ∀ index ∈ indexed.attestingIndices.data.toList,
+      index.toNat < state.validators.data.size := by
+  intro index member
+  obtain ⟨pubkeys, -, -, keysOk, -⟩ := isValidIndexedAttestation_signature valid
+  rw [Array.mapM_eq_mapM_toList] at keysOk
+  change (do
+    let keys ← indexed.attestingIndices.data.toList.mapM
+      (fun index => do return (← liftAccessor (getValidator state index)).pubkey)
+    pure keys.toArray) = .ok _ at keysOk
+  obtain ⟨keys, mapped, -⟩ := bind_ok_iff.mp keysOk
+  -- The key of the index is read, so its validator is found.
+  obtain ⟨key, computed⟩ := mapM_ok_of_mem mapped index member
+  obtain ⟨validator, found, -⟩ := bind_ok_iff.mp computed
+  exact (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp (liftAccessor_ok.mp found))).1
+
 /-! ## Proposer slashings -/
 
 /-- A header signature passes when the key signs the header in the epoch of its slot. -/

@@ -37,6 +37,8 @@ The fifth one needs the largest effective balances of the preset to be whole num
 Most steps form a frame.
 
 A frame keeps the slot and the checkpoints, and it never shrinks the registry of validators.
+
+A block fails when one of its attester slashings fails at the state that the steps before it reach.
 -/
 
 @[expose] public section
@@ -2335,6 +2337,44 @@ theorem BlockRun.syncAggregate_ok {block : BeaconBlock preset fork}
     -- Before Altair the result is the state after the operations.
     rw [run.result_of_lt_altair (Nat.lt_of_not_le altair)]
     rfl
+
+/-- A block fails when one of its attester slashings fails.
+
+The slashing fails at the state that the steps before it reach. -/
+theorem processBlock_ne_ok_of_processAttesterSlashing {config : Config}
+    {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
+    {state turn : BeaconState preset fork} {block : BeaconBlock preset fork} {j : Nat}
+    {slashing : AttesterSlashing preset fork}
+    -- The steps before the slashing at the position succeed and reach a state.
+    (turned : SlashingTurn config checks engine state block j turn)
+    (atJ : block.body.attesterSlashings.data.toList[j]? = some slashing)
+    -- The slashing fails at that state.
+    (rejected : ∀ after, processAttesterSlashing config checks turn slashing ≠ .ok after)
+    (after : BeaconState preset fork) :
+    processBlock config checks engine state block ≠ .ok after := by
+  intro computed
+  obtain ⟨run, -⟩ := processBlock_ok computed
+  obtain ⟨input, proposed, started, proposedOk, prefixOk⟩ := turned
+  -- The steps before the operations are those of the run, so the operations start there too.
+  obtain ⟨inputRun, rfl⟩ := started.exists_run
+  have sameInput : inputRun.result = run.input.result :=
+    Except.ok.inj ((stateBeforeOperations_eq_result inputRun).symm.trans
+      (stateBeforeOperations_eq_result run.input))
+  obtain ⟨proposed', slashed, -, proposedOk', slashedOk, -⟩ :=
+    processOperations_folds_of (fun _ _ => True) (fun _ => trivial) (fun _ _ => trivial)
+      (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) run.operatedOk
+  rw [← sameInput] at proposedOk'
+  rw [← Array.foldlM_toList] at proposedOk
+  obtain rfl := Except.ok.inj (proposedOk.symm.trans proposedOk')
+  -- The attester slashings split at the position, so the one there runs at the state it reaches.
+  have split := List.take_append_drop j block.body.attesterSlashings.data.toList
+  rw [List.drop_eq_getElem_cons (List.getElem?_eq_some_iff.mp atJ).1,
+    (List.getElem?_eq_some_iff.mp atJ).2] at split
+  rw [← split, List.foldlM_append, prefixOk] at slashedOk
+  simp only [bind, Except.bind, List.foldlM_cons] at slashedOk
+  cases stepped : processAttesterSlashing config checks turn slashing with
+  | error fault => rw [stepped] at slashedOk; cases slashedOk
+  | ok next => exact rejected next stepped
 
 /-- A relation holds from the state after the operations to the result of a run.
 

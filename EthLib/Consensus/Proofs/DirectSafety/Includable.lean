@@ -20,6 +20,8 @@ Signed direct safety finds keys that signed two conflicting attestation data.
 It does not show that a state could slash them.
 
 This module builds that slashing for a key that signed each data alone.
+
+When the validator of the key is already slashed, that slashing fails, and so does its block.
 -/
 
 @[expose] public section
@@ -647,6 +649,8 @@ private theorem processAttesterSlashing_single_slashed {config : Config}
 
 At the state before its slashing, the slashing succeeds, or the validator is already slashed.
 
+In the second case the slashing fails there, and so does the block.
+
 The theorem says nothing about the state after the block.
 
 Nothing is said when that inclusion or that success fails. -/
@@ -755,8 +759,13 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
           some (singleAttesterSlashing index d1 d2 s1 s2 attesters) →
         -- At the state that those steps reach, the validator still has the key.
         ∃ later, getValidator turn index = .ok later ∧ later.pubkey = key ∧
-          -- The slashing succeeds there, or else the validator is already slashed there.
-          (later.slashed = true ∨ ∃ after slashed, processAttesterSlashing config checks turn
+          -- Either the validator is already slashed there, and the slashing and the block fail,
+          ((later.slashed = true ∧
+              (∀ after, processAttesterSlashing config checks turn
+                (singleAttesterSlashing index d1 d2 s1 s2 attesters) ≠ .ok after) ∧
+              ∀ after, processBlock config checks engine advanced block ≠ .ok after) ∨
+            -- or the slashing succeeds there.
+            ∃ after slashed, processAttesterSlashing config checks turn
             (singleAttesterSlashing index d1 d2 s1 s2 attesters) = .ok after ∧
               -- Right after that operation, the validator still has the key and is slashed.
               getValidator after index = .ok slashed ∧ slashed.pubkey = key ∧
@@ -776,7 +785,18 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
   have found : getValidator turn i.toUInt64 = .ok current :=
     getValidator_eq_ok_iff.mpr (by rwa [numeric])
   -- After a successful slashing, the validator at that index is slashed and keeps the key.
-  refine ⟨current, found, currentKey, outcome.imp id fun ⟨after, accepted⟩ => ?_⟩
+  refine ⟨current, found, currentKey, outcome.imp (fun already => ?_) fun ⟨after, accepted⟩ => ?_⟩
+  · -- An accepted slashing needs a slashable validator in both lists, and the one there is slashed.
+    have rejected : ∀ after, processAttesterSlashing config checks turn
+        (singleAttesterSlashing i.toUInt64 d1 d2 s1 s2 attesters) ≠ .ok after := by
+      intro after accepted
+      obtain ⟨named, member, validator, read, slashable⟩ :=
+        processAttesterSlashing_slashable_of_ok accepted
+      rw [slashingIndices, mem_sortedSet, List.mem_filter] at member
+      obtain rfl : named = i.toUInt64 := by simpa [singleAttesterSlashing] using member.1
+      obtain rfl := Except.ok.inj (read.symm.trans found)
+      simp [isSlashableValidator, already] at slashable
+    exact ⟨already, rejected, processBlock_ne_ok_of_processAttesterSlashing turned atJ rejected⟩
   obtain ⟨slashed, read, slashedKey, flag⟩ := processAttesterSlashing_single_slashed found accepted
   exact ⟨after, slashed, accepted, read, slashedKey.trans currentKey, flag⟩
 

@@ -176,26 +176,6 @@ theorem getBaseReward_exists_le {budget scoreBound : Nat} (altair : .altair ≤ 
     ((UInt64.le_iff_toNat_le.mp capped).trans
       (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset fork _))
 
-/-- A valid indexed attestation names only validators of the registry.
-
-Its signature check reads the key of each of them. -/
-theorem isValidIndexedAttestation_lt_size {indexed : IndexedAttestation preset fork}
-    (valid : isValidIndexedAttestation config checks state indexed = .ok true) :
-    ∀ index ∈ indexed.attestingIndices.data.toList,
-      index.toNat < state.validators.data.size := by
-  intro index member
-  obtain ⟨pubkeys, -, -, keysOk, -⟩ := isValidIndexedAttestation_signature valid
-  rw [Array.mapM_eq_mapM_toList] at keysOk
-  change (do
-    let keys ← indexed.attestingIndices.data.toList.mapM
-      (fun index => do return (← liftAccessor (getValidator state index)).pubkey)
-    pure keys.toArray) = .ok _ at keysOk
-  obtain ⟨keys, mapped, -⟩ := bind_ok_iff.mp keysOk
-  -- The key of the index is read, so its validator is found.
-  obtain ⟨key, computed⟩ := mapM_ok_of_mem mapped index member
-  obtain ⟨validator, found, -⟩ := bind_ok_iff.mp computed
-  exact (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp (liftAccessor_ok.mp found))).1
-
 /-- Distinct indices below a size are at most that many. -/
 theorem length_le_of_toNat_nodup {indices : List ValidatorIndex} {size : Nat}
     (distinct : (indices.map UInt64.toNat).Nodup)
