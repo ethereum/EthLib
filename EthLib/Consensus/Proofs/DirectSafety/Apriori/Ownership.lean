@@ -731,7 +731,8 @@ theorem ReservedFrame.trans
 private theorem reserveCut_slot {fork : Fork} {s : BeaconState preset fork}
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch suffix owned) :
     ReserveCut x high ⟨fork, { s with slot := next }⟩ epoch suffix owned := by
-  simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt, pendingQueue]
+  simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt, pendingQueue,
+    fundingSources]
     using reserve
 theorem reservedFrame_slot {fork : Fork} {s : BeaconState preset fork}
     (checked : addChecked s.slot 1 = .ok next)
@@ -751,7 +752,7 @@ private theorem reserveCut_cache {fork : Fork} {s t : BeaconState preset fork}
     ReserveCut x high ⟨fork, t⟩ epoch suffix owned := by
   obtain ⟨_, rfl⟩ := processSlot_ok ok
   simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt,
-    getCurrentEpoch, pendingQueue] using reserve
+    getCurrentEpoch, pendingQueue, fundingSources] using reserve
 private theorem reserveCut_justification {fork : Fork} {s t : BeaconState preset fork}
     (ok : processJustificationAndFinalization s = .ok t)
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch suffix owned) :
@@ -761,7 +762,7 @@ private theorem reserveCut_justification {fork : Fork} {s t : BeaconState preset
   · have rest := weighJustificationAndFinalization_frame weighed
     rw [← rest] at reserve
     simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt,
-      getCurrentEpoch, pendingQueue] using reserve
+      getCurrentEpoch, pendingQueue, fundingSources] using reserve
 private theorem reserveCut_inactivity {fork : Fork} {s t : BeaconState preset fork}
     {altair : .altair ≤ fork} (ok : processInactivityUpdates config s altair = .ok t)
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch suffix owned) :
@@ -773,7 +774,7 @@ private theorem reserveCut_inactivity {fork : Fork} {s t : BeaconState preset fo
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
     obtain ⟨_, _, _, _, rfl⟩ := ok
     simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt,
-      getCurrentEpoch, pendingQueue] using reserve
+      getCurrentEpoch, pendingQueue, fundingSources] using reserve
 theorem reservedFrame_cache {fork : Fork} {s t : BeaconState preset fork}
     (ok : processSlot s = .ok t)
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch (queue.map (·.entry)) owned)

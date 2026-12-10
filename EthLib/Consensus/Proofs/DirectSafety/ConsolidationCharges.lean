@@ -11,15 +11,9 @@ import EthLib.Consensus.Proofs.Transition.DepartureQueue.Window
 /-!
 # Consolidation credits and the charges of their sources
 
-`Run.consolidationCredits_le_charges` bounds the consolidation credits of a run by charges.
+The consolidation credits of a run are at most the departure charges of the run and their rises.
 
-The charges are those of the sources, when the run assigns their exits.
-
-Each charge adds the source's balance above it at the start, and its credits along the run.
-
-Each entry already pending at the start adds the larger of the source's balances there.
-
-It adds the source's credits along the run as well.
+An entry pending at the start counts the larger of its source's two balances, and its increases.
 -/
 
 @[expose] public section
@@ -70,10 +64,7 @@ private theorem ReplayQueue.edge {s : BeaconState preset fork}
     (edge : EpochStage.Edge config checks k a.1 b.1) (member : k ∈ EpochStage.prefixStages)
     (other : k ≠ .pendingConsolidations)
     (credits : consolidationCredits b.2 = consolidationCredits a.2) : ReplayQueue s b := by
-  have queue : pendingQueue ⟨fork, b.1⟩ = pendingQueue ⟨fork, a.1⟩ := by
-    have same := edge.samePendingQueue other
-    unfold SamePendingQueue at same
-    simp only [pendingQueue, same]
+  have queue : pendingQueue ⟨fork, b.1⟩ = pendingQueue ⟨fork, a.1⟩ := edge.fundingSources_eq other
   -- Registry updates and pending deposits write validators; they keep the effective balances.
   by_cases registry : k = .registry
   · subst registry
@@ -94,15 +85,6 @@ private theorem ReplayQueue.edge {s : BeaconState preset fork}
   exact held.keep queue (effectiveKept_data (congrArg (·.data) same))
     (Nat.le_of_eq (congrArg (·.data.size) same).symm) credits
 
-/-- Dropping `k` entries drops as many as the list loses. -/
-private theorem drop_eq_drop_length_sub (l : List PendingConsolidation) (k : Nat) :
-    l.drop k = l.drop (l.length - (l.drop k).length) := by
-  rw [List.length_drop]
-  by_cases short : l.length ≤ k
-  · rw [List.drop_eq_nil_of_le short, List.drop_eq_nil_of_le (by omega)]
-  · congr 1
-    omega
-
 /-- The pass of pending consolidations drops the entries it reads.
 
 Its credit limit is at most the effective balances at `s` of their sources. -/
@@ -114,27 +96,12 @@ private theorem ReplayQueue.pass {s : BeaconState preset fork} {a : BalanceRepla
       consumedConsolidations a.1 t electra, consumedConsolidations a.1 t electra⟩]) := by
   obtain ⟨n, dropped, effective, size, bound⟩ := held
   have validators := (processPendingConsolidations_kept ok).1
-  obtain ⟨-, passed, read, left, -, leftEq, tEq⟩ := processPendingConsolidations_eq ok
-  simp only [pendingQueue, electra, ↓reduceDIte] at dropped ⊢
-  -- The queue after the pass is the queue before it without the entries that the pass read.
-  have queue : (t.pendingConsolidations electra).data.toList =
-      ((a.1.pendingConsolidations electra).data.toList).drop read := by
-    rw [tEq]
-    show left.data.toList = _
-    rw [leftEq, Array.toList_extract, List.extract_eq_take_drop, List.take_of_length_le]
-    simp
-  have readCount : (a.1.pendingConsolidations electra).data.size -
-      (t.pendingConsolidations electra).data.size =
-        (a.1.pendingConsolidations electra).data.toList.length -
-          ((a.1.pendingConsolidations electra).data.toList.drop read).length := by
-    rw [← queue, Array.length_toList, Array.length_toList]
-  rw [dropped] at queue readCount
-  set all := (s.pendingConsolidations electra).data.toList
-  set r := (all.drop n).length - ((all.drop n).drop read).length
-  have qs : pendingQueue ⟨fork, s⟩ = all := by simp [pendingQueue, electra, all]
-  refine ⟨n + r, ?_, ?_, ?_, ?_⟩
-  · simp only [pendingQueue, electra, ↓reduceDIte]
-    rw [queue, ← List.drop_drop, ← drop_eq_drop_length_sub]
+  have queue := processPendingConsolidations_fundingSources ok
+  simp only [pendingQueue] at dropped present
+  refine ⟨n + ((a.1.pendingConsolidations electra).data.size -
+    (t.pendingConsolidations electra).data.size), ?_, ?_, ?_, ?_⟩
+  · show fundingSources t = _
+    rw [queue, dropped, List.drop_drop]
   · intro i inside
     have same : effectiveAt ⟨fork, t⟩ i = effectiveAt ⟨fork, a.1⟩ i := by
       simp only [effectiveAt, validators]
@@ -147,12 +114,10 @@ private theorem ReplayQueue.pass {s : BeaconState preset fork} {a : BalanceRepla
     rw [List.take_add, List.map_append, List.sum_append]
     refine Nat.add_le_add bound ?_
     -- Each entry that the pass reads moves at most its source's effective balance at `s`.
-    show (((a.1.pendingConsolidations electra).data.toList.take
-      ((a.1.pendingConsolidations electra).data.size -
-        (t.pendingConsolidations electra).data.size)).map _).sum ≤ _
-    rw [readCount, dropped, qs]
+    show (((a.1.pendingConsolidations electra).data.toList.take _).map _).sum ≤ _
+    rw [← fundingSources_of_electra electra, dropped]
     refine List.sum_le_sum fun c member => ?_
-    have inside := present c (qs ▸ List.mem_of_mem_drop (List.mem_of_mem_take member))
+    have inside := present c (List.mem_of_mem_drop (List.mem_of_mem_take member))
     rw [← effective _ inside]
     simp only [effectiveAt]
     split
@@ -262,48 +227,6 @@ end Replay
 
 section Slot
 
-/-- The upgrades keep the queue: Electra starts it empty, and the later forks carry it. -/
-private theorem pendingQueue_processUpgrades {x y : ForkedBeaconState preset}
-    (ok : processUpgrades config checks x = .ok y) : pendingQueue y = pendingQueue x := by
-  fun_induction processUpgrades config checks x generalizing y with
-  | case1 s due ih =>
-    obtain ⟨next, nextOk, rest⟩ := bind_ok_iff.mp ok
-    refine (ih next rest).trans ?_
-    -- One upgrade keeps the list of the queue, which is empty before Electra.
-    have kept := upgradeNext_pending (pre := s)
-      (P := fun {f} (t : BeaconState preset f) =>
-        ∀ electra : .pectra ≤ f, (t.pendingConsolidations electra).data.toList = pendingQueue s)
-      (fun _ before electra => absurd electra (Nat.not_le_of_lt before))
-      (fun _ before empty electra => by
-        have early : ¬ Fork.pectra ≤ s.fork := Nat.not_le_of_lt before
-        rw [empty electra]
-        simp [pendingQueue, early])
-      (fun electra later _ _ queue _ held _ =>
-        (congrArg Array.toList queue).trans (held electra))
-      (fun electra => by simp [pendingQueue, electra]) nextOk
-    unfold pendingQueue
-    split
-    · exact kept ‹_›
-    · rename_i notElectra
-      have earlier := Nat.lt_of_lt_of_le next.2 (Nat.le_refl _)
-      simp only [show ¬ Fork.pectra ≤ s.fork from
-        fun electra => notElectra (Nat.le_trans electra (Nat.le_of_lt next.2)), ↓reduceDIte]
-  | case2 s due => cases ok; rfl
-
-/-- The stages after the payments keep the queue. -/
-private theorem pendingQueue_stagesAfter {fork : Fork} {s t : BeaconState preset fork}
-    (trace : EpochTrace (EpochStage.action config checks)
-      (EpochStage.stagesAfter .payments) s t) :
-    pendingQueue ⟨fork, t⟩ = pendingQueue ⟨fork, s⟩ := by
-  have same : SamePendingQueue s t :=
-    trace.transport (fun a b => SamePendingQueue a b) (fun _ => rfl)
-      (fun one two => two.trans one) fun k member a b computed =>
-        (EpochStage.action_cases.mp computed).samePendingQueue (by
-          rintro rfl
-          exact absurd member (by decide))
-  unfold SamePendingQueue at same
-  simp only [pendingQueue, same]
-
 /-- A slot drops a prefix of the queue.
 
 Its consolidation credits are at most the dropped sources' effective balances at its start.
@@ -317,7 +240,8 @@ private theorem slot_queue {m m' : ForkedBeaconState preset}
         consolidationCredits events ≤
           (((pendingQueue m).take n).map fun c => effectiveAt m c.sourceIndex.toNat).sum := by
   obtain ⟨advanced, advancedOk, upgradesOk⟩ := bind_ok_iff.mp ok
-  have upgraded := pendingQueue_processUpgrades upgradesOk
+  have upgraded : pendingQueue m' = pendingQueue ⟨m.fork, advanced⟩ :=
+    processUpgrades_fundingSources upgradesOk
   obtain ⟨run, advancedEq⟩ := advanceSlot_steps advancedOk
   -- Caching the slot keeps the queue and the registry.
   obtain ⟨writes, cachedEq⟩ := processSlot_ok run.cachedOk
@@ -347,13 +271,13 @@ private theorem slot_queue {m m' : ForkedBeaconState preset}
     obtain ⟨recorded, recordOk⟩ := epochBalanceReplay_before cutOk
     obtain ⟨n, dropped, -, -, bound⟩ := replayQueue_epoch presentCached recordOk
     -- The payments and the stages after them keep the queue.
-    have paidQueue : pendingQueue ⟨m.fork, paid⟩ = pendingQueue ⟨m.fork, middle⟩ := by
-      have kept := (EpochStage.action_cases.mp paidOk).samePendingQueue (by decide)
-      unfold SamePendingQueue at kept
-      simp only [pendingQueue, kept]
+    have paidQueue : pendingQueue ⟨m.fork, paid⟩ = pendingQueue ⟨m.fork, middle⟩ :=
+      (EpochStage.action_cases.mp paidOk).fundingSources_eq (by decide)
     have resultQueue : pendingQueue m' = pendingQueue ⟨m.fork, middle⟩ := by
-      rw [upgraded, advancedEq, ← paidQueue, ← pendingQueue_stagesAfter tail]
-      rfl
+      rw [upgraded, advancedEq]
+      exact (tail.fundingSources_eq fun k member => by
+        rintro rfl
+        exact absurd member (by decide)).trans paidQueue
     refine ⟨n, by rw [resultQueue, dropped, cachedQueue], fun events replayed => ?_⟩
     obtain ⟨advanced', cached', crossings, advancedOk', -, cachedOk', crossingOk, split⟩ :=
       Step.balanceEvents_slot_any_fork ok replayed
@@ -388,7 +312,7 @@ end Slot
 
 section Block
 
-/-- A block appends entries to the queue, and records no consolidation.
+/-- A block appends entries to the queue.
 
 Each new entry comes with the departure charge of its source in the block.
 
@@ -405,11 +329,10 @@ private theorem block_queue {fork : Fork} {s t : BeaconState preset fork}
         p.2.index = p.1.sourceIndex.toNat := by
   by_cases electra : .pectra ≤ fork
   swap
-  · refine ⟨[], by simp [pendingQueue, electra], List.nodup_nil, by simp⟩
-  obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
-  obtain ⟨-, -, appends⟩ := ConsolidationQueueRise.appendStep_processBlock
-    (Nat.le_trans (by decide) electra) delay run.processedOk
+  · refine ⟨[], by simp [pendingQueue, fundingSources, electra], List.nodup_nil, by simp⟩
+  obtain ⟨-, appends⟩ := ConsolidationQueueRise.applySignedBlock_appends electra delay ok
   obtain ⟨added, queue, fresh, unset, apart⟩ := appends electra
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
   have active := activeKept_processBlock run.processedOk
   -- Each new source was active at the start of the block, so it was there with no exit.
   have charged : ∀ c ∈ added, ∃ v w, s.validators.data[c.sourceIndex.toNat]? = some v ∧
@@ -427,7 +350,7 @@ private theorem block_queue {fork : Fork} {s t : BeaconState preset fork}
       ((run.processed.validators.data[c.sourceIndex.toNat]?).map (·.exitEpoch.toNat)).getD 0,
       effectiveAt ⟨fork, s⟩ c.sourceIndex.toNat⟩
   refine ⟨added.map fun c => (c, charge c), ?_, ?_, ?_⟩
-  · simp only [pendingQueue, electra, ↓reduceDIte, List.map_map]
+  · simp only [pendingQueue, fundingSources, electra, ↓reduceDIte, List.map_map]
     rw [show List.map ((fun x => x.1) ∘ fun c => (c, charge c)) added = added from by
       simp [Function.comp_def]]
     exact queue
@@ -455,7 +378,8 @@ An entry pending at `w` counts the larger of its source's effective balance and 
 
 An entry that the run queues counts the departure charge of its source.
 
-Each adds the source's balance above it at `w`, if any, and the source's credits along the run. -/
+Each adds the source's balance above it at `w`, if any, and the source's increases along the run.
+-/
 private def entryBound {m : ForkedBeaconState preset} (run : Run config checks w m) :
     PendingConsolidation × Option DepartureCharge → Nat
   | (c, none) => max (effectiveAt w c.sourceIndex.toNat) (actualBalanceAt w c.sourceIndex.toNat) +
@@ -518,7 +442,7 @@ private theorem Ledger.present {m : ForkedBeaconState preset} {run : Run config 
   have size := run.registryLifecycle.size_le
   rcases List.mem_append.mp (List.mem_of_mem_drop inside) with initial | queued
   · obtain ⟨c, pending, rfl⟩ := List.mem_map.mp initial
-    unfold pendingQueue at pending
+    unfold pendingQueue fundingSources at pending
     split at pending
     · exact Nat.lt_of_lt_of_le (sources ‹_› c pending) size
     · simp at pending
@@ -537,10 +461,10 @@ private theorem effective_le_entryBound {m : ForkedBeaconState preset}
     ∀ tag ∈ tagged w added, effectiveAt m tag.1.sourceIndex.toNat ≤ entryBound run tag := by
   intro tag member
   rcases List.mem_append.mp member with initial | queued
-  · -- An entry pending at `w` gains at most its excess at `w` and its credits.
+  · -- An entry pending at `w` gains at most its excess at `w` and its increases.
     obtain ⟨c, pending, rfl⟩ := List.mem_map.mp initial
     have present : c.sourceIndex.toNat < w.state.validators.data.size := by
-      unfold pendingQueue at pending
+      unfold pendingQueue fundingSources at pending
       split at pending
       · exact sources ‹_› c pending
       · simp at pending
@@ -688,13 +612,15 @@ private theorem Ledger.run {y : ForkedBeaconState preset} (tail : Run config che
 
 end Run
 
-/-- The consolidation credits of a run are at most the charges of their sources and their rises.
+/-- The consolidation credits of a run are at most the departure charges of the run and their rises.
 
-An entry pending at the start `w` adds the larger of its source's two balances at `w`.
+The credits are those of the steps that start by epoch `high + 1`.
 
-That is its effective balance or its balance, and it adds the source's credits along the run.
+An entry pending at `w` adds the larger of its source's effective balance and balance there.
 
-Each charge adds the source's balance above it at `w`, and the source's credits along the run.
+It also adds the source's increases along the run.
+
+Each charge adds the source's balance above it at `w`, and the source's increases along the run.
 
 It holds with a positive withdrawal delay, when each source pending at `w` is in its registry. -/
 theorem _root_.EthLib.Consensus.Run.consolidationCredits_le_charges

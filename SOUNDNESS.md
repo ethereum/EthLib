@@ -7134,7 +7134,7 @@ The proof reads three of those checks: the source key names a validator, the sou
 It uses none of the others: that the two keys differ and the target key names a validator, the queue limit and the churn limit.
 Nor does it use the credentials and address of the source, the compounding credentials, activity and exit of the target, the shard committee period or the pending withdrawals of the source.
 It takes two premises.
-The first is a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`, which `decide` proves for `Config.mainnet` and `Config.minimal`.
+The first is a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`: `Config.mainnet` sets it to 2^8 epochs, and `Config.minimal` keeps that value.
 The proof uses it through `queueConsolidation_queued`, which shows that a queued entry assigns an exit other than `FAR_FUTURE_EPOCH` when the delay is positive.
 An exit left at `FAR_FUTURE_EPOCH` would give the entry no charge.
 The second is `PendingSources` at `w`: each source pending at `w` is in its registry.

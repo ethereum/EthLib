@@ -375,6 +375,8 @@ end SamePendingQueue
 
 It holds vacuously before Electra, and the Electra upgrade starts with an empty queue.
 
+That case also receives that the state before the upgrade is before Electra.
+
 The later upgrades carry the slot, the registry, the queue and the earliest consolidation epoch.
 
 The property must cross such a carry. -/
@@ -2109,7 +2111,9 @@ The entries before keep their order.
 
 Each new entry at the end has a source whose exit is assigned after the current epoch.
 
-That source was active at the current epoch, and its exit was unset at the start.
+That source was active at the current epoch.
+
+If that source was in the registry at the start, its exit was unset there.
 
 No source is new twice.
 -/
@@ -2405,8 +2409,100 @@ theorem riseStep_processBlock {engine : ExecutionEngine preset f}
   let ⟨frame, life, appends⟩ := appendStep_processBlock altair delay ok
   ⟨frame, life, appends.grows⟩
 
+/-- A block from Electra keeps the lifecycle and appends to the queue. -/
+theorem applySignedBlock_appends {engine : ExecutionEngine preset f}
+    {signed : SignedBeaconBlock preset f} (electra : .pectra ≤ f)
+    (delay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (ok : applySignedBlock config checks engine s signed true = .ok t) :
+    RegistryLifecycle s t ∧ Appends s t := by
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+  obtain ⟨-, life, appends⟩ :=
+    appendStep_processBlock (Nat.le_trans (by decide) electra) delay run.processedOk
+  exact ⟨life, appends⟩
+
 end RiseBlock
 
 end ConsolidationQueueRise
+
+/-! ## The queue at any fork -/
+
+section Queue
+
+variable {f : Fork} {s t : BeaconState preset f}
+
+/-- The pending consolidations of a state, and none before Electra. -/
+def DirectSafety.fundingSources {fork : Fork} (s : BeaconState preset fork) :
+    List PendingConsolidation :=
+  if electra : .pectra ≤ fork then (s.pendingConsolidations electra).data.toList else []
+
+/-- From Electra on, the queue is the list of the pending consolidations. -/
+theorem DirectSafety.fundingSources_of_electra (electra : .pectra ≤ f)
+    (s : BeaconState preset f) :
+    fundingSources s = (s.pendingConsolidations electra).data.toList := by
+  simp [fundingSources, electra]
+
+open DirectSafety (fundingSources fundingSources_of_electra)
+
+/-- An epoch stage keeps the queue, unless it is the stage that processes it. -/
+theorem EpochStage.Edge.fundingSources_eq {stage : EpochStage}
+    (edge : EpochStage.Edge config checks stage s t) (other : stage ≠ .pendingConsolidations) :
+    fundingSources t = fundingSources s := by
+  have same := edge.samePendingQueue other
+  unfold SamePendingQueue at same
+  unfold fundingSources
+  rw [same]
+
+/-- The stages of an epoch keep the queue when none of them processes it. -/
+theorem EpochTrace.fundingSources_eq {stages : List EpochStage}
+    (trace : EpochTrace (EpochStage.action config checks) stages s t)
+    (other : ∀ k ∈ stages, k ≠ .pendingConsolidations) : fundingSources t = fundingSources s :=
+  trace.transport (fun a b => fundingSources b = fundingSources a) (fun _ => rfl)
+    (fun one two => two.trans one) fun k member _ _ computed =>
+      (EpochStage.action_cases.mp computed).fundingSources_eq (other k member)
+
+/-- The pass of pending consolidations drops the entries it reads from the queue. -/
+theorem processPendingConsolidations_fundingSources {electra : .pectra ≤ f}
+    (ok : processPendingConsolidations s electra = .ok t) :
+    fundingSources t = (fundingSources s).drop ((s.pendingConsolidations electra).data.size -
+      (t.pendingConsolidations electra).data.size) := by
+  obtain ⟨-, -, read, left, -, leftEq, rfl⟩ := processPendingConsolidations_eq ok
+  rw [fundingSources_of_electra electra, fundingSources_of_electra electra]
+  show left.data.toList = _
+  rw [leftEq, Array.toList_extract, List.extract_eq_take_drop, List.take_of_length_le
+    (by simp), Array.size_extract, Nat.min_self]
+  -- A pass that reads past the end empties the queue, as a drop of its whole length does.
+  by_cases inside : read ≤ (s.pendingConsolidations electra).data.size
+  · congr 1
+    omega
+  · rw [List.drop_eq_nil_of_le (by simp; omega), List.drop_eq_nil_of_le (by simp; omega)]
+
+/-- The upgrades keep the queue: Electra starts it empty, and the later forks carry it. -/
+theorem processUpgrades_fundingSources {x y : ForkedBeaconState preset}
+    (ok : processUpgrades config checks x = .ok y) :
+    fundingSources y.state = fundingSources x.state := by
+  refine processUpgrades_induction
+    (property := fun z => fundingSources z.state = fundingSources x.state)
+    (fun {pre post} held nextOk => ?_) rfl ok
+  refine Eq.trans ?_ held
+  -- One upgrade keeps the list of the queue, which is empty before Electra.
+  have kept := upgradeNext_pending (pre := pre)
+    (P := fun {g} (u : BeaconState preset g) =>
+      ∀ electra : .pectra ≤ g, (u.pendingConsolidations electra).data.toList =
+        fundingSources pre.state)
+    (fun _ before electra => absurd electra (Nat.not_le_of_lt before))
+    (fun _ before empty electra => by
+      simp [empty electra, fundingSources, show ¬ Fork.pectra ≤ pre.fork from
+        Nat.not_le_of_lt before])
+    (fun electra later _ _ queue _ held _ =>
+      (congrArg Array.toList queue).trans (held electra))
+    (fun electra => (fundingSources_of_electra electra _).symm) nextOk
+  unfold fundingSources
+  split
+  · exact kept ‹_›
+  · rename_i notElectra
+    simp only [show ¬ Fork.pectra ≤ pre.fork from
+      fun electra => notElectra (Nat.le_trans electra (Nat.le_of_lt post.2)), ↓reduceDIte]
+
+end Queue
 
 end EthLib.Consensus
