@@ -50,15 +50,6 @@ private theorem getCurrentEpoch_eq_of_start {slot start : Slot} {state : BeaconS
   · rw [computeEpochAtSlot, UInt64.toNat_div, zero, Nat.div_zero, Nat.div_zero]
   · exact Nat.mul_div_cancel _ positive
 
-/-- An epoch at most one after the current epoch is within the fixed epoch of activity. -/
-theorem le_activityFixedEpoch {state : BeaconState preset fork} {epoch : Epoch}
-    (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    (near : epoch.toNat ≤ (getCurrentEpoch state).toNat + 1) :
-    epoch ≤ activityFixedEpoch state := by
-  rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
-  have := epoch.toNat_lt
-  omega
-
 /-- A known block's state runs to the head state and to the state of a vote's target block.
 
 When the block is after the start of the target epoch, the target state runs to the head state. -/

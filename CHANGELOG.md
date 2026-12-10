@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `LinkWithChurn.le_of_run` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the churn term of a link that the justification step after a run justifies, by the bound of `churnTerm_le` at the end of the run (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `churnTerm_processSlot` (new, same file) shows that caching the roots of a slot keeps that churn term.
+  `Transition/DepartureQueue/Window.lean` now imports `Transition/FfgJustification.lean` publicly, since its statement reads `LinkWithChurn`.
+  `exitTerm_le` (new, same file) bounds the stake that leaves the active set at any epoch by the departure queues, and `churnTerm_le` now follows from it.
+  `stake_sdiff_activeSetAt_le_of_run` and `slack_le_of_mem_justifyingBalances` (new, `Transition/FfgSlackChurn.lean`) bound the slack of a checkpoint along a chain, under each of its weights, by those queues.
+  `exists_exitEpoch_eq_of_mem_sdiff_active_next` (new, `Transition/FfgJustification.lean`) gives the exit of a validator active in one epoch and not the next, and the lemma for the previous and the current epoch follows from it.
+  `getPreviousEpoch_eq_of_genesis` (new, `Consensus/Proofs/Accessors.lean`) gives the previous epoch as the current one at epoch zero.
+  `le_activityFixedEpoch` moves from `ForkChoice/CommitteeAgreement.lean` to `Transition/Committees.lean`, with the same name.
+
 - In Lean, `Run.departureDrop_le_keyLoss` (new, `Consensus/Proofs/DirectSafety/IntervalBounds.lean`) bounds the drop of the effective balances that a run charges (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   On a run from genesis, each charge of a key active at the start falls below that key's effective balance there by at most the loss that `effectiveFall_le_keyLoss` charges to it (`keyLoss`).
   A charge of another key keeps its own term.
