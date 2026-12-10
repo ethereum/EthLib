@@ -3,6 +3,7 @@ module
 public import Batteries.Data.List.Basic
 public import EthLib.Serialization.Proofs.Rlp.Canonical
 import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: the encodings of the items of a list
@@ -230,13 +231,6 @@ theorem Encoded.item_of_parts {e : Encoded} {kept : List Encoded} (h : e.parts =
     · cases h
     · rw [(Encoded.zip_eq_ok_iff.mp h).1]
 
-/-- Lists related item by item have one length. -/
-private theorem length_of_forall₂ {items : List Item} {encodings : List ByteArray} :
-    List.Forall₂ (fun item e => encode item = .ok e) items encodings →
-    items.length = encodings.length
-  | .nil => rfl
-  | .cons _ hRest => by simp [length_of_forall₂ hRest]
-
 /-- A list that keeps its own encoding has parts: its items, each with its own encoding. -/
 theorem Encoded.parts_of_encode {e : Encoded} {items : List Item}
     (h : encode e.item = .ok e.bytes) (hl : e.item = .list items) :
@@ -244,7 +238,7 @@ theorem Encoded.parts_of_encode {e : Encoded} {items : List Item}
       ∀ k ∈ kept, encode k.item = .ok k.bytes := by
   obtain ⟨encodings, -, hAll⟩ := listEncodings_of_encode (hl ▸ h)
   -- Each item is paired with its own encoding.
-  have hLen := length_of_forall₂ hAll
+  have hLen := EthLib.Base.length_eq_of_forall₂ hAll
   have hItems := map_item_zipWith hLen
   have hBytes := map_bytes_zipWith hLen
   have hEach : ∀ k ∈ List.zipWith Encoded.mk items encodings, encode k.item = .ok k.bytes :=

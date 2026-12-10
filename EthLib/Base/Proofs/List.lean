@@ -1,5 +1,6 @@
 module
 
+public import Batteries.Data.List.Basic
 public import EthLib.Base.List
 import Std.Data.TreeMap.Lemmas
 import Std.Data.TreeSet.Lemmas
@@ -157,6 +158,12 @@ theorem eraseDupsBy_sublist {α : Type} (r : α → α → Bool) :
     exact ((eraseDupsBy_sublist r _).trans List.filter_sublist).cons_cons head
 termination_by l => l.length
 decreasing_by exact Nat.lt_succ_of_le (List.length_filter_le _ _)
+
+/-- Two lists related item by item have the same length. -/
+theorem length_eq_of_forall₂ {α β : Type} {R : α → β → Prop} :
+    ∀ {xs : List α} {ys : List β}, List.Forall₂ R xs ys → xs.length = ys.length
+  | _, _, .nil => rfl
+  | _, _, .cons _ rest => congrArg (· + 1) (length_eq_of_forall₂ rest)
 
 /-- The first items of a zip are a prefix of the first list. -/
 theorem map_fst_zip_prefix {α β : Type} (xs : List α) (ys : List β) :
