@@ -1,0 +1,11 @@
+topic: execution_payload
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0x9f7d83785c99f9828a26a96be5c88082bb10f6ef5dce54d10d74b53742da2240}
+messages:
+- {message: 
+    execution_payload_envelope_0x3982a1104afaf8cf431b5146749d8b1a849b36f9e7baf863e2ee9a12648d2a7b,
+  expected: reject, reason: payload's withdrawals do not match the expected 
+    withdrawals}

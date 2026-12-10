@@ -1,0 +1,8 @@
+topic: beacon_aggregate_and_proof
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+messages:
+- {current_time_ms: 6500, message: 
+    aggregate_0x5fab0b094877e0673fc24667332ad93338ccbd68cba279db82feacb956a30e66,
+  expected: reject, reason: attestation epoch does not match target epoch}

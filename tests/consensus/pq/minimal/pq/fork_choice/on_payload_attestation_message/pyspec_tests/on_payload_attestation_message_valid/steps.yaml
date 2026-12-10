@@ -1,0 +1,48 @@
+- {tick: 6}
+- checks:
+    time: 6
+    head:
+      slot: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      payload_status: 0
+    justified_checkpoint:
+      epoch: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+    finalized_checkpoint:
+      epoch: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+    proposer_boost_root: '0x0000000000000000000000000000000000000000000000000000000000000000'
+- {block: 
+    block_0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f, 
+    valid: true}
+- checks:
+    time: 6
+    head:
+      slot: 1
+      root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      payload_status: 0
+    justified_checkpoint:
+      epoch: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+    finalized_checkpoint:
+      epoch: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+    proposer_boost_root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+- {payload_attestation_message: 
+    payload_attestation_message_0x08f2e4f2ba2da926428419e891e0e62529d385b948abf3ebef22a21397f6f951}
+- checks:
+    payload_timeliness_vote:
+      block_root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      votes: [true, null, null, null, null, true, null, null]
+    payload_data_availability_vote:
+      block_root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      votes: [true, null, null, null, null, true, null, null]
+- {payload_attestation_message: 
+    payload_attestation_message_0x01d18780fe2c5aa1b4131f9d134a4dbdd78ea59b9a2fe1d972d870ef8441a80a}
+- checks:
+    payload_timeliness_vote:
+      block_root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      votes: [false, null, null, null, null, false, null, null]
+    payload_data_availability_vote:
+      block_root: '0x5fdec777fe9e010d49a278fc4ac56195898e7133342c3c82e95ee36d9c4a5b5f'
+      votes: [false, null, null, null, null, false, null, null]

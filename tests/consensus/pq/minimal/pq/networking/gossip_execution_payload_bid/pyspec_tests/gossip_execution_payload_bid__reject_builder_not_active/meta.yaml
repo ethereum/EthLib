@@ -1,0 +1,48 @@
+topic: execution_payload_bid
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0x4b46fa1d6ed91625da30a434562f78deca23be384d485ab3124fe5e7798bec2d}
+- {block: 
+    block_0x46e2f302e15bbf2c8b405748295d8c4da11bc4e1baac3de0908fc9f9e5c3777b}
+- {block: 
+    block_0x4643c4ceeb4946913e8463de9ee28e52adba14a369bbb9460fa2bde971daf49a}
+- {block: 
+    block_0x3536d0b169677df4b0b2d4ae1fded9ae7972e5bb16c3f1a2c64c262477ab5e1e}
+- {block: 
+    block_0x6157af74d26e9d7a1d791e74db65c764c14d0176b7533c20c752e3fbe53bce3d}
+- {block: 
+    block_0xe55418cf3ce67cd29ea41cbc3172113a82204dd51fc6887be8bb2d6d06ab1a91}
+- {block: 
+    block_0xf10e17e75b55979f1928685fbfa00091ea7f0dc3a645974ac4b92c92296126ab}
+- {block: 
+    block_0x3b793586e52603c7d9370e632f1a9857142a04fb6c825418bf4881616279e92c}
+- {block: 
+    block_0x5b17bbbbba5d506b7ef04a06833319c4fe1781a6e18b58c703d6637de2a12765}
+- {block: 
+    block_0x887f23b19287684d3ba17d24e6897ac3b9ccc3b8436345731b9952d478caf19b}
+- {block: 
+    block_0x68d4fde5ebf45542aa6f19a74b3f06aa320333fc1b7c91dc9ff69b4859ad0e70}
+- {block: 
+    block_0x606de4479b58f64ca5161606523a394fa1ce9cb8228efb0527c7b6d3172722b9}
+- {block: 
+    block_0x13d68306cf999b748bb7865ca26559ffac0e1fe2ccbd24573bf804d4bd4be26a}
+- {block: 
+    block_0x1a7f2082d92044a524ba70c2d06dabe6131c4201f4ed748cb64fb0bf80d8e8bc}
+- {block: 
+    block_0x7f23c2c7efb35694b051b94f8198dd7c0337f254c19e046b9a87b2a3270f2269}
+- {block: 
+    block_0x256ef24e9ceecd7674dec9addcea43c316049af42f7b71844700684eeb2c5771, 
+    payload: 
+    execution_payload_envelope_0x353213ea410a40b7805ed282bf3f1dc81350b142f70fec86f157dbf37d0a0c96}
+messages:
+- {current_time_ms: 96050, message: 
+    proposer_preferences_0xacf7d828aa42427518fd25699b4ed497fbc4969d51dd8b0e1f121e0cbaf68985,
+  expected: valid}
+- {message: 
+    execution_payload_envelope_0x353213ea410a40b7805ed282bf3f1dc81350b142f70fec86f157dbf37d0a0c96,
+  expected: valid}
+- {current_time_ms: 100540, message: 
+    execution_payload_bid_0x18bc9f935931a2682ba0aec68645292e3f454004aaabeda20e1a4913fef82f17,
+  expected: reject, reason: builder is not active}

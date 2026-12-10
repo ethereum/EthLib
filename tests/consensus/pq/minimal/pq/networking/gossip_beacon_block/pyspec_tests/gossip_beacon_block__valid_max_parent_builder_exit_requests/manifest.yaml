@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: networking
+handler: gossip_beacon_block
+suite: pyspec_tests
+case: gossip_beacon_block__valid_max_parent_builder_exit_requests

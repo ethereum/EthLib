@@ -1,0 +1,11 @@
+topic: execution_payload
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0xa429973d05cf9f0cb6aea8a757d507701f940db3b76a3d84dbad9ba811dea1a3, 
+    failed: true}
+messages:
+- {message: 
+    execution_payload_envelope_0x181ab300413d0cf6b35a2e25853e53ce8824f9f25fdbe0e61c507c0caceee979,
+  expected: reject, reason: envelope's block failed validation}

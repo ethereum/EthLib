@@ -1,0 +1,8 @@
+topic: proposer_slashing
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+messages:
+- {message: 
+    proposer_slashing_0x6f930b18791149db8f584c971892d9390222c7d5cc2437f8b90c4a0498cca490,
+  expected: reject, reason: headers are not different}

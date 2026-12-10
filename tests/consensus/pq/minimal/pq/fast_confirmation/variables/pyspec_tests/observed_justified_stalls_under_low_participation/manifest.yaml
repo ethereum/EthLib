@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fast_confirmation
+handler: variables
+suite: pyspec_tests
+case: observed_justified_stalls_under_low_participation

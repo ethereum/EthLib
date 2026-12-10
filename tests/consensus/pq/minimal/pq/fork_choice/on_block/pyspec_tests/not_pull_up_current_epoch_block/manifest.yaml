@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fork_choice
+handler: on_block
+suite: pyspec_tests
+case: not_pull_up_current_epoch_block

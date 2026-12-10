@@ -1,0 +1,12 @@
+topic: partial_data_column_sidecar
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0x8897fa0865a1c78d7bfb64b765db3ee7b449341ec6647dcca9b813b0fdccfac9}
+messages:
+- {group_id: 
+    partial_data_column_group_id_0x9089d915d7ddbed89a59613f98610de924773835991b36c9deb62bbf7c660ecc,
+  column_index: 0, message: 
+    partial_data_column_sidecar_0x33d084483b357e7959c39f117844dd19c910d3802c548d290bea4c4c1d8f7c3f,
+  expected: reject, reason: bitmap length does not match commitments length}

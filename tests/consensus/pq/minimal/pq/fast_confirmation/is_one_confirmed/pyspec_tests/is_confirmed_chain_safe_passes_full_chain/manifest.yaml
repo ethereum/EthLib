@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fast_confirmation
+handler: is_one_confirmed
+suite: pyspec_tests
+case: is_confirmed_chain_safe_passes_full_chain

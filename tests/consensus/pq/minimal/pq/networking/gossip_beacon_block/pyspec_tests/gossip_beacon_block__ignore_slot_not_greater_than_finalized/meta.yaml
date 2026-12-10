@@ -1,0 +1,11 @@
+topic: beacon_block
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+finalized_checkpoint: {epoch: 1, block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+messages:
+- {current_time_ms: 48500, message: 
+    block_0xc8537c37ba563d36402104cb96a7da32a616d20b5df9a9e632e4bd95748a6f2d, 
+    expected: ignore, reason: block is not from a slot greater than the latest 
+    finalized slot}

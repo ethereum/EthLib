@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fork_choice
+handler: get_head
+suite: pyspec_tests
+case: get_head_full_payload_tiebreak

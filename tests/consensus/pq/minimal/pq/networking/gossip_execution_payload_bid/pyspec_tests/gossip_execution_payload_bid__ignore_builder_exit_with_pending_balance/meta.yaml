@@ -1,0 +1,82 @@
+topic: execution_payload_bid
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0x4b46fa1d6ed91625da30a434562f78deca23be384d485ab3124fe5e7798bec2d}
+- {block: 
+    block_0x46e2f302e15bbf2c8b405748295d8c4da11bc4e1baac3de0908fc9f9e5c3777b}
+- {block: 
+    block_0x1def141c710c8f09a46cfc2afc15feb2d95a02029971eed98d9496ed10f7582d}
+- {block: 
+    block_0x04da76825cb7d093d975e095b9dab95221f4c8a74d0de129ca71ae2529e7b0c7}
+- {block: 
+    block_0x9e71039ed4ffd82986012d1a915c8b4b2be550dfaad5d207480fc2e16c1e21d0}
+- {block: 
+    block_0x3053e73857214dc3395660831ad471a0b38a07a70eacec44d7f15075cd9a70cd}
+- {block: 
+    block_0x0ee3a67d97876ab8c2da6ec0a31f67707684fa2251a76d56ac16570e7d1c97e6}
+- {block: 
+    block_0x18a1f1e9c530a1e4fa4389e15bfb8e9b9707723c382461c1633915dd1dacb691}
+- {block: 
+    block_0xe981187dc78169453532c4f30ba9501bc638b16ee14c2c55433e659f43dc2353}
+- {block: 
+    block_0xf3e70ee4cf694ef81e6bddc7388f0167a56be434df3f0db6d9902677d7860295}
+- {block: 
+    block_0x6bbc5382c08c9bc94c0f7658260fa32ad5c4367fb9f885c46fa8420ebcbe3e76}
+- {block: 
+    block_0xc89f071588ed49061cac8a8f422999b1c19842f277496f55ae01318ac9349d8e}
+- {block: 
+    block_0xae5686a261623b42cbbdae98f45133cd1a3fb1bf002597a3e99e2742440495cf}
+- {block: 
+    block_0xcb4f34eed516fcd9ff370b1443f201d0c1579318a9ed41b0ff9ed22abb984add}
+- {block: 
+    block_0x38c206859fd128e02ccce1be328a883b85b61c6616197ea43cd5ef6506966d62}
+- {block: 
+    block_0xbaff38441131bebc0987a8045c7baacb0f90327a79b5669a0bca10cd9cc2a818}
+- {block: 
+    block_0x41be681ce45030f05986cad24bee98a38623f12d9d11b06731d50d5312b37033}
+- {block: 
+    block_0x24c830b2ca631cf1f6016b3c2adb533580b780286fdbb04006d52934584aeb85}
+- {block: 
+    block_0xaafa6757a01dcf8a52aef89a0ca41de1398e2eca0cdcd2deff6fb1f2575cfbee}
+- {block: 
+    block_0xae42aa6a17fff5eea1eaa9901c7c0c9106444d0d71b96dd509f05b78cc75222c}
+- {block: 
+    block_0x7befbc470021bebe54d4a1ac112b858c54c1f203e65daa7cab1343db23057daf}
+- {block: 
+    block_0x69c85c73f37a42c45825b9ccd05358a945b753fe5803bb3134a8381456b0bdd4}
+- {block: 
+    block_0x4c8371a21db6689e66639973e14e8a3e057e56030e241f069f88b4edb6d92fdc}
+- {block: 
+    block_0x8f27b912f5d88da554c7fbfa65f705731324723e01136e084fde786e550daf90}
+- {block: 
+    block_0x21bda37c1fb9474023fa8f25fd32e06490e0388cff1f2ce56f6832c8c498bf21}
+- {block: 
+    block_0x1fac3fd664469def90aa99c164bff2576cb341bd63df2d9c57cecf5368d1a6c0}
+- {block: 
+    block_0xa52cc3415a1b22c689d303ea3d42dedc913c8b65c7a7299033ec7b4d7dccba5d}
+- {block: 
+    block_0x7b8076e5cb733a04913344aea9e44709bfa4af45889ef73d4506825c103c60ce}
+- {block: 
+    block_0x904436e7b51a1aab04fe1ea16b25e52df94c6907badb9624d7b0731aace750fd}
+- {block: 
+    block_0x6b64b189c2c0825d8a720b4dfb4b2389715f77e92630cf87cd68ccfa4ea764a7}
+- {block: 
+    block_0xe667e0cb3ee28d03b06df09ead0c966be3670c9e0e8966d0cc61aa9abba088ad}
+- {block: 
+    block_0xa901ff38044219978208ceba89553136e985fa2ea8ab21ac90df7ea142b3d078}
+- {block: 
+    block_0xf2dcb1e8c4dba7fc6914210fedaa778c1c3dd91757773cca4a5dd018b56a8aab, 
+    payload: 
+    execution_payload_envelope_0xc6c1ddea27ea8bafe2f2c0ab61080c35846a36ac4c03a9ea89a0b58f8145ba1b}
+messages:
+- {current_time_ms: 198050, message: 
+    proposer_preferences_0xf6cb7c8aa316098fc9dbaa8b38793a279e93f47dc3b9f7a7c3383fdac5a1dfbc,
+  expected: valid}
+- {message: 
+    execution_payload_envelope_0xc6c1ddea27ea8bafe2f2c0ab61080c35846a36ac4c03a9ea89a0b58f8145ba1b,
+  expected: valid}
+- {current_time_ms: 202540, message: 
+    execution_payload_bid_0x3544eba0be3ce006c1ccf500c069609c7840774c01a2c91ea48e069c67ccf8cd,
+  expected: ignore, reason: builder may exit}

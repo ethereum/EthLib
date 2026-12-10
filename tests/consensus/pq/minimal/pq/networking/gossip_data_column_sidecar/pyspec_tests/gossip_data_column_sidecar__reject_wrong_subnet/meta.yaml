@@ -1,0 +1,10 @@
+topic: data_column_sidecar
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0x8897fa0865a1c78d7bfb64b765db3ee7b449341ec6647dcca9b813b0fdccfac9}
+messages:
+- {subnet_id: 1, current_time_ms: 6500, message: 
+    data_column_sidecar_0xc89df6df26934d3163d0c831eeebeba9a2327504354e893e7ccc428e0dca4f91,
+  expected: reject, reason: sidecar is for wrong subnet}

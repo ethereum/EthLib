@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fork_choice
+handler: get_head
+suite: pyspec_tests
+case: discard_equivocations_slashed_validator_censoring

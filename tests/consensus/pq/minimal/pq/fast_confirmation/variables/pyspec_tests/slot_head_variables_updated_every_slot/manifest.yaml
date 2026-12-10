@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fast_confirmation
+handler: variables
+suite: pyspec_tests
+case: slot_head_variables_updated_every_slot

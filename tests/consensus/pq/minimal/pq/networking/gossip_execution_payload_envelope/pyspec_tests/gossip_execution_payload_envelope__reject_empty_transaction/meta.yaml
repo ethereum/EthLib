@@ -1,0 +1,10 @@
+topic: execution_payload
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0x2b5b60e1fc88fab6c89fd66535dcf8eedd660881f07edfd88750e95afcfa26f4}
+messages:
+- {message: 
+    execution_payload_envelope_0x51ec98fb8ba9a8895357eb717a80415c126adb73465965824ec397a06970c9f8,
+  expected: reject, reason: payload contains an empty transaction}

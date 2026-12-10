@@ -1,0 +1,8 @@
+topic: beacon_aggregate_and_proof
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+messages:
+- {current_time_ms: 192501, message: 
+    aggregate_0xf7dda30fe8ec75dc880f47f70c649883e48bbdcec56b75273af478a96531f2e9,
+  expected: ignore, reason: aggregate epoch is not current or previous epoch}

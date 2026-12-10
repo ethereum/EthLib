@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fork_choice
+handler: get_head
+suite: pyspec_tests
+case: shorter_chain_but_heavier_weight

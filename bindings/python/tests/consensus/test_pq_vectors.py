@@ -19,6 +19,7 @@ from raising import raises, raises_shape
 from . import (
     pyspec_stark,
     rejections,
+    test_fork_choice as fork_choice,
     test_gossip_validation as gossip,
 )
 from .test_data_column import replacements
@@ -48,7 +49,40 @@ COUNTS = {
     ("minimal", "epoch_processing", "slashings_reset"): 1,
     ("minimal", "finality", "finality"): 5,
     ("minimal", "fork", "fork"): 16,
+    ("minimal", "fast_confirmation", "basic"): 3,
+    ("minimal", "fast_confirmation", "current_epoch"): 22,
+    ("minimal", "fast_confirmation", "empty_slots"): 5,
+    ("minimal", "fast_confirmation", "ffg"): 4,
+    ("minimal", "fast_confirmation", "is_one_confirmed"): 21,
+    ("minimal", "fast_confirmation", "previous_epoch"): 84,
+    ("minimal", "fast_confirmation", "reconfirmation"): 2,
+    ("minimal", "fast_confirmation", "restart_gu"): 2,
+    ("minimal", "fast_confirmation", "revert_finality"): 6,
+    ("minimal", "fast_confirmation", "variables"): 8,
+    ("minimal", "fork_choice", "ex_ante"): 3,
+    ("minimal", "fork_choice", "filter_node_tree_variants"): 1,
+    ("minimal", "fork_choice", "get_head"): 12,
+    ("minimal", "fork_choice", "get_parent_payload_status"): 1,
+    ("minimal", "fork_choice", "on_attestation"): 5,
+    ("minimal", "fork_choice", "on_block"): 24,
+    ("minimal", "fork_choice", "on_execution_payload_envelope"): 15,
+    ("minimal", "fork_choice", "on_payload_attestation_message"): 6,
+    ("minimal", "fork_choice", "payload_data_availability"): 3,
+    ("minimal", "fork_choice", "payload_timeliness"): 3,
+    ("minimal", "fork_choice", "reorg"): 3,
+    ("minimal", "fork_choice", "should_apply_proposer_boost"): 4,
+    ("minimal", "fork_choice", "withholding"): 2,
     ("minimal", "networking", "gossip_attester_slashing"): 18,
+    ("minimal", "networking", "gossip_beacon_aggregate_and_proof"): 39,
+    ("minimal", "networking", "gossip_beacon_attestation"): 30,
+    ("minimal", "networking", "gossip_beacon_block"): 32,
+    ("minimal", "networking", "gossip_data_column_sidecar"): 12,
+    ("minimal", "networking", "gossip_execution_payload_bid"): 49,
+    ("minimal", "networking", "gossip_execution_payload_envelope"): 29,
+    ("minimal", "networking", "gossip_partial_data_column_sidecar"): 7,
+    ("minimal", "networking", "gossip_payload_attestation_message"): 13,
+    ("minimal", "networking", "gossip_proposer_preferences"): 25,
+    ("minimal", "networking", "gossip_proposer_slashing"): 9,
     ("minimal", "operations", "attestation"): 65,
     ("minimal", "operations", "attester_slashing"): 33,
     ("minimal", "operations", "block_header"): 6,
@@ -592,10 +626,16 @@ def _expected(case: Path) -> list[tuple[str, str | None]]:
     ]
 
 
-@pytest.mark.parametrize("case", _params("networking", "gossip_attester_slashing"))
+@pytest.mark.parametrize("case", _params("networking"))
 def test_gossip(case: Path) -> None:
-    # Each message with its time, its subnet and its topic, in turn.
+    # Every topic of PQ, each message with its time, its subnet and its topic, in turn.
     gossip.run_case(_preset(case), "pq", case, run=pyspec_stark.gossip_validation)
+
+
+@pytest.mark.parametrize("case", [*_params("fork_choice"), *_params("fast_confirmation")])
+def test_fork_choice(case: Path) -> None:
+    # The steps of a case run on one store, which holds the blocks of every fork it meets.
+    fork_choice.run_case(_preset(case), "pq", case, run=pyspec_stark.fork_choice)
 
 
 @pytest.mark.parametrize(

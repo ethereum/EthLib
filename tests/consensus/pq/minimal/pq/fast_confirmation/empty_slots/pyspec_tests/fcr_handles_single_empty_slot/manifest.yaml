@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fast_confirmation
+handler: empty_slots
+suite: pyspec_tests
+case: fcr_handles_single_empty_slot

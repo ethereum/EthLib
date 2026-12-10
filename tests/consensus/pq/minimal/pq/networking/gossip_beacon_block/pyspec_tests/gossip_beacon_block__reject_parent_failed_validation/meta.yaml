@@ -1,0 +1,11 @@
+topic: beacon_block
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0x97ba996766add5c5a597f724636b8cfbc74eed03b910f405f1a8db209b0799e8, 
+    failed: true}
+messages:
+- {current_time_ms: 12500, message: 
+    block_0xf4e863b999a7e85995d86245da3311b493db56feaa290f9bbd123f49e544e047, 
+    expected: reject, reason: block's parent is invalid}

@@ -1,0 +1,24 @@
+topic: proposer_preferences
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0x4b46fa1d6ed91625da30a434562f78deca23be384d485ab3124fe5e7798bec2d}
+- {block: 
+    block_0x46e2f302e15bbf2c8b405748295d8c4da11bc4e1baac3de0908fc9f9e5c3777b}
+- {block: 
+    block_0x4643c4ceeb4946913e8463de9ee28e52adba14a369bbb9460fa2bde971daf49a}
+- {block: 
+    block_0x3536d0b169677df4b0b2d4ae1fded9ae7972e5bb16c3f1a2c64c262477ab5e1e}
+- {block: 
+    block_0x6157af74d26e9d7a1d791e74db65c764c14d0176b7533c20c752e3fbe53bce3d}
+- {block: 
+    block_0xe55418cf3ce67cd29ea41cbc3172113a82204dd51fc6887be8bb2d6d06ab1a91}
+- {block: 
+    block_0xf10e17e75b55979f1928685fbfa00091ea7f0dc3a645974ac4b92c92296126ab}
+- {block: 
+    block_0xc89f8f29284e8cb130efc62861fc3da21ee7ad6fc3889b6d9d5d4f46c4ba9c4d}
+messages:
+- {current_time_ms: 144100, message: 
+    proposer_preferences_0xafcb135014add327bb4f935bb0f9c0d67feb730ddcb2393345ed6d1a7f733896,
+  expected: valid}
