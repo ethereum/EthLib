@@ -4177,20 +4177,22 @@ The model reads only the slots, the parent roots and the roots of the blocks, so
 A node that starts from a checkpoint backfills the blocks below its anchor, and the source says that it MUST check the proposer signatures and that the blocks form a chain up to the anchor.
 `backfillFromAnchor` takes the blocks newest first, below the latest block header of the anchor state; the node holds that anchor block already, so the backfill does not check it.
 Each block must have the root that the block above it names as its parent, a lower slot, and the signature of its proposer, with the key of the anchor state and the fork version of the epoch of the block.
+The key comes from the anchor state, which keeps every validator that ever joined, so an earlier proposer has its key there.
 The genesis block has no proposer, so EthLib does not check its signature; its root still binds it to the chain.
 A chain younger than the window of block requests needs that exception, since its backfill reaches genesis.
 `backfillBlock_ok` states the checks of one block, and `mem_backfillBlocks` that each backfilled block passed them.
 `chain_backfillFromAnchor` shows that the backfilled blocks, followed by the anchor block, form a chain in increasing order of slot.
+
 `isValidBlocksByRangeResponse_of_backfillFromAnchor` composes the backfill with the blocks above the anchor.
-The blocks of its node are exactly the blocks that `backfillFromAnchor` returns, then an anchor block, then the blocks above it.
+It takes a node whose blocks are exactly the blocks that `backfillFromAnchor` returns, then an anchor block, then the blocks above it.
 The anchor block must have exactly the parent root and the slot of the latest block header of the anchor state.
+Its own root is not checked against the anchor state.
 The blocks above it must form a chain in increasing order of slot that starts from the anchor block.
 In that chain each block names the one before it as its parent.
 Then each list of blocks that `serveBlocksByRange` answers from those blocks passes the response check of `isValidBlocksByRangeResponse`, at any fork.
-This holds in one direction only: a valid answer says nothing of the backfill.
+No converse is proved: a valid answer does not show that the blocks of the node come from a backfill.
 The caller must supply the chain above the anchor; no theorem derives it from the blocks of the store or from the fork choice.
-No premise concerns the signature of the anchor block, and `backfillFromAnchor` checks only the blocks below it.
-The key comes from the anchor state, which keeps every validator that ever joined, so an earlier proposer has its key there.
+No premise concerns the signature of the anchor block or of any block above it; only the backfilled blocks have their signatures checked.
 
 From Fulu, the status of a node gives its earliest available slot: the slot of its earliest block.
 The source adds that a node that serves all blocks of the retention period of sidecars, but not all sidecars, gives the earliest slot from which it serves all sidecars.

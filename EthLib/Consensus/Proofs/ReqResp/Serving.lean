@@ -58,7 +58,7 @@ theorem allAdjacent_append_right {α : Type} {r : α → α → Bool} :
   | [], _, adjacent => adjacent
   | _ :: rest, _, adjacent => allAdjacent_append_right (first := rest) (allAdjacent_tail adjacent)
 
-/-- The check of adjacent pairs passes on two lists that it passes on, joined at a shared item.
+/-- The check of adjacent pairs passes on two lists joined at a shared item, when it passes on each.
 
 The item ends the first list and starts the second. -/
 theorem allAdjacent_append_cons {α : Type} {r : α → α → Bool} {x : α} :
@@ -389,14 +389,14 @@ theorem chain_backfillFromAnchor {config : Config} {checks : SignatureChecks}
 
 /-- **A node whose blocks are its backfill, an anchor block and a chain above serves valid lists.**
 
-Each list of blocks that it serves by range is a valid response at the fork. -/
+Each list of blocks that it serves by range is a valid response at the fork that serves it. -/
 theorem isValidBlocksByRangeResponse_of_backfillFromAnchor {config : Config}
     {checks : SignatureChecks} {anchorState : BeaconState preset fork}
     {signedBlocks : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)}
     {backfilled above : List ResponseBlock} {anchor : ResponseBlock} {servedFork : Base.Fork}
     {history : BlockHistory} {request : BeaconBlocksByRangeRequest} {answer : List ResponseBlock}
     (computed : backfillFromAnchor config checks anchorState signedBlocks = .ok backfilled)
-    -- The anchor block has exactly the parent root and the slot of the anchor state's header.
+    -- The anchor block has the parent root and the slot of the anchor state's latest block header.
     (named : anchor.parentRoot = anchorState.latestBlockHeader.parentRoot)
     (atSlot : anchor.slot = anchorState.latestBlockHeader.slot)
     -- The blocks above the anchor block form a chain in increasing order of slot from it.
