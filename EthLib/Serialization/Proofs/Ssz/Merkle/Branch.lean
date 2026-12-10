@@ -4,6 +4,7 @@ public import EthLib.Serialization.Ssz.Merkle.Branch
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Authentication
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Tree
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Gindex
+import EthLib.Cryptography.Proofs.Merkle.Binding.Index
 
 /-!
 # Proofs: Merkle branches by depth and index
@@ -13,6 +14,10 @@ A branch of depth `d` at index `i` is the branch of the generalized index `2^d +
 So the check by depth and index accepts exactly what the check by generalized index accepts.
 
 Its binding then follows from the binding of that check.
+
+A branch that passes the check at a joined index splits at the middle node.
+
+Its back part passes the check from that node at the outer index.
 -/
 
 @[expose] public section
@@ -324,6 +329,41 @@ private theorem climbBranch_shift (index shift : Nat) :
       show level + shift + 1 = level + 1 + shift by omega,
       climbBranch_shift index shift (level + 1)]
 
+/-- At a joined index, a climb by two branches climbs the first at the inner index.
+
+It then climbs the second from that node at the outer index.
+
+The inner index is at least two, and the first branch has its depth. -/
+private theorem climbBranch_append_joined {leaf : Bytes} {inner outer : List Bytes}
+    {innerIndex outerIndex index : Nat}
+    (joined : gindexConcat outerIndex innerIndex = .ok index) (innerTwo : 2 ≤ innerIndex)
+    (innerLength : inner.length = Nat.log2 innerIndex) :
+    climbBranch index 0 leaf (inner ++ outer) =
+      climbBranch outerIndex 0 (climbBranch innerIndex 0 leaf inner) outer := by
+  obtain ⟨-, -, value⟩ := gindexConcat_facts joined
+  -- The inner index is its leading bit plus a rest below it.
+  obtain ⟨innerLow, innerHigh⟩ := gindexDepth_bounds (index := innerIndex) (by omega)
+  rw [Nat.pow_succ] at innerHigh
+  generalize Nat.log2 innerIndex = depth at innerLength innerLow innerHigh value
+  have powPos : 0 < 2 ^ depth := Nat.two_pow_pos depth
+  have rest : innerIndex - 2 ^ depth < 2 ^ depth := by omega
+  -- Below the inner depth, the joined index has the bits of the inner index.
+  have lowEq : index % 2 ^ depth = innerIndex % 2 ^ depth := by
+    rw [value, Nat.add_comm, Nat.add_mul_mod_self_right,
+      show innerIndex = 2 ^ depth + (innerIndex - 2 ^ depth) by omega, Nat.add_mod_left]
+    simp
+  have bits : ∀ i < inner.length, gindexBit index (0 + i) = gindexBit innerIndex (0 + i) := by
+    intro i below
+    have same := congrArg (fun x => x.testBit i) lowEq
+    simp only [Nat.testBit_mod_two_pow] at same
+    simpa [gindexBit, show i < depth by omega] using same
+  -- Above the inner depth, the joined index reads as the outer index.
+  have high : index >>> depth = outerIndex := by
+    rw [Nat.shiftRight_eq_div_pow, value, Nat.add_comm, Nat.add_mul_div_right _ _ powPos,
+      Nat.div_eq_of_lt rest, Nat.zero_add]
+  rw [climbBranch_append, climbBranch_congr bits, innerLength, ← Nat.zero_add depth,
+    climbBranch_shift, Nat.zero_add, high]
+
 /-- Two branches that verify one after the other verify as one branch, at the joined index.
 
 The first branch climbs from the leaf to a middle node, at an index inside the subtree of that node.
@@ -343,31 +383,11 @@ theorem verifyMerkleProof_append {leaf middle root : Bytes} {inner outer : List 
   obtain ⟨outerLength, outerRoot⟩ := calculateMerkleRootUnchecked_shape outerBuilt
   have innerTwo := calculateMerkleRootUnchecked_two innerBuilt
   have outerTwo := calculateMerkleRootUnchecked_two outerBuilt
-  obtain ⟨-, -, value⟩ := gindexConcat_facts joined
   have indexDepth := gindexConcat_depth joined
-  -- The inner index is its leading bit plus a rest below it.
-  obtain ⟨innerLow, innerHigh⟩ := gindexDepth_bounds (index := innerIndex) (by omega)
-  rw [Nat.pow_succ] at innerHigh
-  generalize Nat.log2 innerIndex = depth at innerLength innerLow innerHigh value indexDepth
-  have powPos : 0 < 2 ^ depth := Nat.two_pow_pos depth
-  have rest : innerIndex - 2 ^ depth < 2 ^ depth := by omega
   have indexTwo : 2 ≤ index := by
-    have := Nat.mul_le_mul outerTwo (Nat.one_le_two_pow (n := depth))
+    obtain ⟨-, -, value⟩ := gindexConcat_facts joined
+    have := Nat.mul_le_mul outerTwo (Nat.one_le_two_pow (n := Nat.log2 innerIndex))
     omega
-  -- Below the inner depth, the joined index has the bits of the inner index.
-  have lowEq : index % 2 ^ depth = innerIndex % 2 ^ depth := by
-    rw [value, Nat.add_comm, Nat.add_mul_mod_self_right,
-      show innerIndex = 2 ^ depth + (innerIndex - 2 ^ depth) by omega, Nat.add_mod_left]
-    simp
-  have bits : ∀ i < inner.length, gindexBit index (0 + i) = gindexBit innerIndex (0 + i) := by
-    intro i below
-    have same := congrArg (fun x => x.testBit i) lowEq
-    simp only [Nat.testBit_mod_two_pow] at same
-    simpa [gindexBit, show i < depth by omega] using same
-  -- Above the inner depth, the joined index reads as the outer index.
-  have high : index >>> depth = outerIndex := by
-    rw [Nat.shiftRight_eq_div_pow, value, Nat.add_comm, Nat.add_mul_div_right _ _ powPos,
-      Nat.div_eq_of_lt rest, Nat.zero_add]
   rw [verifyMerkleProof_eq_true_iff]
   refine ⟨leafWidth, fun node mem => ?_, ?_⟩
   · rcases List.mem_append.mp mem with inside | outside
@@ -375,7 +395,63 @@ theorem verifyMerkleProof_append {leaf middle root : Bytes} {inner outer : List 
     · exact outerWidths _ outside
   · have length : (inner ++ outer).length = Nat.log2 index := by
       rw [List.length_append, innerLength, outerLength, indexDepth, Nat.add_comm]
-    rw [calculateMerkleRootUnchecked_of_length indexTwo length, climbBranch_append,
-      climbBranch_congr bits, innerRoot, innerLength, climbBranch_shift, high, outerRoot]
+    rw [calculateMerkleRootUnchecked_of_length indexTwo length,
+      climbBranch_append_joined joined innerTwo innerLength, innerRoot, outerRoot]
+
+/-- A climb by a nonempty branch ends at a combined node, one chunk wide. -/
+private theorem climbBranch_cons_size {index level : Nat} {node sibling : Bytes}
+    (rest : List Bytes) :
+    (climbBranch index level node (sibling :: rest)).size = bytesPerChunk := by
+  -- The climb ends with the hash of its last pair.
+  obtain ⟨pair, -, last⟩ := Cryptography.Merkle.climb_eq_hash_getLast
+    (fun _ => combineM (m := Id) Cryptography.Hash.Sha256.hash) (sibling :: rest)
+    ⟨level, index >>> level⟩ node (List.cons_ne_nil _ _)
+  exact (congrArg ByteArray.size last).trans (combine_size pair.1 pair.2)
+
+/-- A branch that verifies at a joined index verifies its back part from the middle node.
+
+The outer index is at least two, and the front part is as deep as the inner index.
+
+The front part climbs from the leaf to the middle node.
+
+The back part then climbs from that node to the root, at the outer index. -/
+theorem verifyMerkleProof_of_append {leaf root : Bytes} {inner outer : List Bytes}
+    {innerIndex outerIndex index : Nat}
+    (joined : gindexConcat outerIndex innerIndex = .ok index)
+    (outerTwo : 2 ≤ outerIndex) (innerLength : inner.length = Nat.log2 innerIndex)
+    (verified : verifyMerkleProof leaf (inner ++ outer) index root = .ok true) :
+    verifyMerkleProof (climbBranch innerIndex 0 leaf inner) outer outerIndex root = .ok true := by
+  obtain ⟨-, innerOne, value⟩ := gindexConcat_facts joined
+  rcases Nat.lt_or_ge innerIndex 2 with small | innerTwo
+  · -- An inner index of one is the middle node itself: the front is empty, and the joined index
+    -- is the outer one.
+    obtain rfl : innerIndex = 1 := by omega
+    obtain rfl : inner = [] := List.eq_nil_of_length_eq_zero (by simpa using innerLength)
+    have zero : Nat.log2 1 = 0 := by decide
+    rw [zero, Nat.pow_zero, Nat.mul_one, Nat.sub_self, Nat.add_zero] at value
+    subst value
+    rw [List.nil_append] at verified
+    rwa [climbBranch_nil]
+  obtain ⟨-, widths, built⟩ := (verifyMerkleProof_eq_true_iff ..).mp verified
+  obtain ⟨length, climbed⟩ := calculateMerkleRootUnchecked_shape built
+  have outerLength : outer.length = Nat.log2 outerIndex := by
+    rw [List.length_append, innerLength, gindexConcat_depth joined] at length
+    omega
+  rw [climbBranch_append_joined joined innerTwo innerLength] at climbed
+  -- The front part is not empty, so the middle node is a combined node, one chunk wide.
+  have middleWidth : (climbBranch innerIndex 0 leaf inner).size = bytesPerChunk := by
+    obtain ⟨sibling, front, split⟩ : ∃ sibling front, inner = sibling :: front := by
+      cases inner with
+      | nil =>
+        -- An index of at least two has a positive depth, which an empty front cannot have.
+        simp only [List.length_nil] at innerLength
+        exact absurd innerLength (Nat.ne_of_lt (log2_pos innerTwo))
+      | cons sibling front => exact ⟨sibling, front, rfl⟩
+    subst split
+    exact climbBranch_cons_size front
+  rw [verifyMerkleProof_eq_true_iff]
+  refine ⟨middleWidth, fun node mem => widths node (List.mem_append_right _ mem), ?_⟩
+  rw [calculateMerkleRootUnchecked_of_length outerTwo outerLength]
+  simpa using climbed
 
 end EthLib.Serialization.Ssz

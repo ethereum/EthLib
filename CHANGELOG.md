@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `getLcExecutionRoot_payloadHeaderRoot` (new, `Consensus/Proofs/LightClient/Execution.lean`) binds the execution root that a Gloas light client rebuilds for a slot before Gloas to the payload of a body (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  Take a valid header from Gloas at a slot from Capella and before Gloas, other than the empty header, and a body from Capella to Fulu whose root is the body root of the header.
+  The rebuilt root is then the root of the header of the payload of that body, or a search over the last four nodes of the two branches names a SHA-256 collision.
+  `verifyMerkleProof_of_append` (new, `Serialization/Proofs/Ssz/Merkle/Branch.lean`) splits a branch that passes the check at a joined index: its back part passes the check from the middle node at the outer index.
+  `gindexConcat_payloadHeaderBlockHash_deneb` and `gindexConcat_payloadHeaderBlockHash_capella` (new, `Consensus/Proofs/LightClient/Containers.lean`) give the joined block hash index of each fork, in place of a private lemma of `Consensus/Proofs/LightClient/Upgrade.lean`.
+  No existing theorem statement changes.
 - In Lean, `Run.builderKeysValid` (new, `Consensus/Proofs/Transition/BuilderKeys.lean`) proves that a run with the BLS signature checks keeps every key of the builder registry valid, from a start whose builder keys are valid (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `BuilderKeysValid` (new, same file) states that every builder key passes key validation, and `BuilderKeysValid.of_lt` gives it for every state before Gloas.
   `keyValidatePoint_of_isValidDepositMessageSignature` (new, `Consensus/Proofs/Transition/DepositKeys.lean`) gives, with the BLS checks, a valid key from a deposit message signature that the check accepts under any domain.

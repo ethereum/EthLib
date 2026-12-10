@@ -6382,7 +6382,28 @@ The rebuilt execution header is a Deneb header for a slot from Deneb, and a Cape
 For the empty header it is the root of the empty execution header of that fork.
 Otherwise the block hash climbs as field 12 of the execution header, through a slice of the branch that ends before its last 4 nodes.
 The slice has the 5 nodes before them from Deneb, and the 4 before them before Deneb; a shorter branch gives a length error.
-These two are rewrite lemmas: no theorem yet binds the rebuilt root to the payload of a body.
+These two are rewrite lemmas.
+
+`getLcExecutionRoot_payloadHeaderRoot` (`Consensus/Proofs/LightClient/Execution.lean`) binds the rebuilt root to the payload of a body.
+Take a valid header from Gloas at a slot from Capella and before Gloas, other than the empty header, and a body from Capella to Fulu whose root is the body root of the header.
+Then the rebuilt execution root is the root of the header of the payload of that body.
+Otherwise a search over the climbs of the last four nodes of the two branches, from node 25 to the body root, names a SHA-256 collision.
+The proof splits the block hash branch that the header check verifies: its front climbs from the block hash to node 25.
+`verifyMerkleProof_of_append` (`Serialization/Proofs/Ssz/Merkle/Branch.lean`) shows that its last four nodes then climb from that node to the body root.
+The rebuild reads the front by the index of the block hash in the payload header, 12 at its depth, which the joined index has as its low bits.
+These are the steps of `get_lc_execution_root` in the Gloas light client sync protocol for a slot before Gloas, and of the block hash check of `is_valid_light_client_header`.
+The body need not be of the fork of the slot: the bound is at node 25, the same from Capella to Fulu.
+
+The theorem takes the premise that the header is not the empty header, for which the rebuild returns the root of the empty payload header whatever the body.
+The other premises should imply it, by the argument below, which no theorem states.
+The empty header has slot zero, so the premise that the slot is from Capella rules it out when `CAPELLA_FORK_EPOCH` is above zero, as in `Config.mainnet`.
+When Capella starts at genesis, the header check rules it out: the zero block hash would climb by all-zero nodes to the zero body root, through 8 nodes at the Capella index and 9 at the Deneb index.
+That climb ends at the root of a zero subtree of depth 8 or 9, and neither of these roots is zero.
+That last fact is a computation of 9 SHA-256 steps, which no theorem in the library states, so the theorem keeps the premise.
+
+No theorem proves the converse: that a header whose rebuilt root is the root of the payload header of a body is valid, or that its block hash is that of the payload.
+The other fields of the header, and the nodes of the branch in front of the climb, which the check requires to be zero, are not read.
+
 The headers that the client checks are valid: `initializeLightClientStore_header_valid`, `validateLightClientUpdate_attestedHeader_valid`, and `validateLightClientUpdate_finalizedHeader_valid` for a header other than the empty one.
 The index theorems `executionPayloadGindex_eq`, `payloadHeaderBlockHashGindex_eq`, `executionBlockHashGindex_eq` and `executionBlockHashGindexGloas_eq` hold at every preset.
 
