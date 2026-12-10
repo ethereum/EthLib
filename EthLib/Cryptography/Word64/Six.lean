@@ -113,22 +113,22 @@ def Acc6.val (t : Acc6) : Nat := t.low.val + 2^384 * t.top.toNat
 
 /-- The six words of `a + b mod 2^384`, with the carry as the top word. -/
 @[inline] def sum6 (a b : Words6) : Acc6 :=
-  let s0 := plus a.w0 b.w0 0
-  let s1 := plus a.w1 b.w1 s0.hi
-  let s2 := plus a.w2 b.w2 s1.hi
-  let s3 := plus a.w3 b.w3 s2.hi
-  let s4 := plus a.w4 b.w4 s3.hi
-  let s5 := plus a.w5 b.w5 s4.hi
+  let s0 := addWithCarry a.w0 b.w0 0
+  let s1 := addWithCarry a.w1 b.w1 s0.hi
+  let s2 := addWithCarry a.w2 b.w2 s1.hi
+  let s3 := addWithCarry a.w3 b.w3 s2.hi
+  let s4 := addWithCarry a.w4 b.w4 s3.hi
+  let s5 := addWithCarry a.w5 b.w5 s4.hi
   ⟨⟨s0.lo, s1.lo, s2.lo, s3.lo, s4.lo, s5.lo⟩, s5.hi⟩
 
 /-- The six words of `a - b mod 2^384`, with the borrow as the top word. -/
 @[inline] def diff6 (a b : Words6) : Acc6 :=
-  let d0 := minus a.w0 b.w0 0
-  let d1 := minus a.w1 b.w1 d0.hi
-  let d2 := minus a.w2 b.w2 d1.hi
-  let d3 := minus a.w3 b.w3 d2.hi
-  let d4 := minus a.w4 b.w4 d3.hi
-  let d5 := minus a.w5 b.w5 d4.hi
+  let d0 := subWithBorrow a.w0 b.w0 0
+  let d1 := subWithBorrow a.w1 b.w1 d0.hi
+  let d2 := subWithBorrow a.w2 b.w2 d1.hi
+  let d3 := subWithBorrow a.w3 b.w3 d2.hi
+  let d4 := subWithBorrow a.w4 b.w4 d3.hi
+  let d5 := subWithBorrow a.w5 b.w5 d4.hi
   ⟨⟨d0.lo, d1.lo, d2.lo, d3.lo, d4.lo, d5.lo⟩, d5.hi⟩
 
 /-- `t - p` when `t ≥ p`, else `t`. -/
@@ -179,18 +179,18 @@ The sum takes `p` through a mask of the borrow, with no branch. -/
 /-- The sum and its carry write `a + b`, and the carry is at most one. -/
 theorem sum6_val (a b : Words6) : (sum6 a b).val = a.val + b.val ∧ (sum6 a b).top.toNat ≤ 1 := by
   simp only [sum6]
-  have e0 := plus_spec a.w0 b.w0 0 (by decide)
-  generalize plus a.w0 b.w0 0 = s0 at *
-  have e1 := plus_spec a.w1 b.w1 s0.hi e0.2
-  generalize plus a.w1 b.w1 s0.hi = s1 at *
-  have e2 := plus_spec a.w2 b.w2 s1.hi e1.2
-  generalize plus a.w2 b.w2 s1.hi = s2 at *
-  have e3 := plus_spec a.w3 b.w3 s2.hi e2.2
-  generalize plus a.w3 b.w3 s2.hi = s3 at *
-  have e4 := plus_spec a.w4 b.w4 s3.hi e3.2
-  generalize plus a.w4 b.w4 s3.hi = s4 at *
-  have e5 := plus_spec a.w5 b.w5 s4.hi e4.2
-  generalize plus a.w5 b.w5 s4.hi = s5 at *
+  have e0 := addWithCarry_spec a.w0 b.w0 0 (by decide)
+  generalize addWithCarry a.w0 b.w0 0 = s0 at *
+  have e1 := addWithCarry_spec a.w1 b.w1 s0.hi e0.2
+  generalize addWithCarry a.w1 b.w1 s0.hi = s1 at *
+  have e2 := addWithCarry_spec a.w2 b.w2 s1.hi e1.2
+  generalize addWithCarry a.w2 b.w2 s1.hi = s2 at *
+  have e3 := addWithCarry_spec a.w3 b.w3 s2.hi e2.2
+  generalize addWithCarry a.w3 b.w3 s2.hi = s3 at *
+  have e4 := addWithCarry_spec a.w4 b.w4 s3.hi e3.2
+  generalize addWithCarry a.w4 b.w4 s3.hi = s4 at *
+  have e5 := addWithCarry_spec a.w5 b.w5 s4.hi e4.2
+  generalize addWithCarry a.w5 b.w5 s4.hi = s5 at *
   refine ⟨?_, e5.2⟩
   simp only [wordRadix, UInt64.toNat_zero] at e0 e1 e2 e3 e4 e5
   simp only [Acc6.val, Words6.val]
@@ -201,18 +201,18 @@ theorem diff6_val (a b : Words6) :
     (diff6 a b).low.val + b.val = a.val + 2^384 * (diff6 a b).top.toNat ∧
       (diff6 a b).top.toNat ≤ 1 := by
   simp only [diff6]
-  have g0 := minus_spec a.w0 b.w0 0 (by decide)
-  generalize minus a.w0 b.w0 0 = d0 at *
-  have g1 := minus_spec a.w1 b.w1 d0.hi g0.2
-  generalize minus a.w1 b.w1 d0.hi = d1 at *
-  have g2 := minus_spec a.w2 b.w2 d1.hi g1.2
-  generalize minus a.w2 b.w2 d1.hi = d2 at *
-  have g3 := minus_spec a.w3 b.w3 d2.hi g2.2
-  generalize minus a.w3 b.w3 d2.hi = d3 at *
-  have g4 := minus_spec a.w4 b.w4 d3.hi g3.2
-  generalize minus a.w4 b.w4 d3.hi = d4 at *
-  have g5 := minus_spec a.w5 b.w5 d4.hi g4.2
-  generalize minus a.w5 b.w5 d4.hi = d5 at *
+  have g0 := subWithBorrow_spec a.w0 b.w0 0 (by decide)
+  generalize subWithBorrow a.w0 b.w0 0 = d0 at *
+  have g1 := subWithBorrow_spec a.w1 b.w1 d0.hi g0.2
+  generalize subWithBorrow a.w1 b.w1 d0.hi = d1 at *
+  have g2 := subWithBorrow_spec a.w2 b.w2 d1.hi g1.2
+  generalize subWithBorrow a.w2 b.w2 d1.hi = d2 at *
+  have g3 := subWithBorrow_spec a.w3 b.w3 d2.hi g2.2
+  generalize subWithBorrow a.w3 b.w3 d2.hi = d3 at *
+  have g4 := subWithBorrow_spec a.w4 b.w4 d3.hi g3.2
+  generalize subWithBorrow a.w4 b.w4 d3.hi = d4 at *
+  have g5 := subWithBorrow_spec a.w5 b.w5 d4.hi g4.2
+  generalize subWithBorrow a.w5 b.w5 d4.hi = d5 at *
   refine ⟨?_, g5.2⟩
   simp only [wordRadix, UInt64.toNat_zero] at g0 g1 g2 g3 g4 g5
   simp only [Words6.val]

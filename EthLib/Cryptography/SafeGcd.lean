@@ -269,26 +269,26 @@ end Signed
 Four words and a signed top word hold the jumps for a modulus below `2^256`.
 -/
 
-/-- The signed integers of `Words64`, with the top word as the sign-carrying word. -/
-instance : Signed Words64 where
+/-- The signed integers of `Acc4`, with the top word as the sign-carrying word. -/
+instance : Signed Acc4 where
   ofWord w := ⟨w, 0, 0, 0, 0⟩
   low a := a.w0
   isZero a := a.w0 ||| a.w1 ||| a.w2 ||| a.w3 ||| a.top == 0
   isNeg a := a.top >>> 63 != 0
   add a b :=
     -- Add word by word, from the least significant, with the carry.
-    let x0 := plus a.w0 b.w0 0
-    let x1 := plus a.w1 b.w1 x0.hi
-    let x2 := plus a.w2 b.w2 x1.hi
-    let x3 := plus a.w3 b.w3 x2.hi
+    let x0 := addWithCarry a.w0 b.w0 0
+    let x1 := addWithCarry a.w1 b.w1 x0.hi
+    let x2 := addWithCarry a.w2 b.w2 x1.hi
+    let x3 := addWithCarry a.w3 b.w3 x2.hi
     -- The carry out of the top word is dropped.
     ⟨x0.lo, x1.lo, x2.lo, x3.lo, a.top + b.top + x3.hi⟩
   sub a b :=
     -- Subtract word by word, from the least significant, with the borrow.
-    let x0 := minus a.w0 b.w0 0
-    let x1 := minus a.w1 b.w1 x0.hi
-    let x2 := minus a.w2 b.w2 x1.hi
-    let x3 := minus a.w3 b.w3 x2.hi
+    let x0 := subWithBorrow a.w0 b.w0 0
+    let x1 := subWithBorrow a.w1 b.w1 x0.hi
+    let x2 := subWithBorrow a.w2 b.w2 x1.hi
+    let x3 := subWithBorrow a.w3 b.w3 x2.hi
     -- The borrow out of the top word is dropped.
     ⟨x0.lo, x1.lo, x2.lo, x3.lo, a.top - b.top - x3.hi⟩
   shr60 a :=
@@ -344,22 +344,22 @@ instance : Signed Words7 where
   isNeg a := a.top >>> 63 != 0
   add a b :=
     -- Add word by word, from the least significant, with the carry.
-    let x0 := plus a.w0 b.w0 0
-    let x1 := plus a.w1 b.w1 x0.hi
-    let x2 := plus a.w2 b.w2 x1.hi
-    let x3 := plus a.w3 b.w3 x2.hi
-    let x4 := plus a.w4 b.w4 x3.hi
-    let x5 := plus a.w5 b.w5 x4.hi
+    let x0 := addWithCarry a.w0 b.w0 0
+    let x1 := addWithCarry a.w1 b.w1 x0.hi
+    let x2 := addWithCarry a.w2 b.w2 x1.hi
+    let x3 := addWithCarry a.w3 b.w3 x2.hi
+    let x4 := addWithCarry a.w4 b.w4 x3.hi
+    let x5 := addWithCarry a.w5 b.w5 x4.hi
     -- The carry out of the top word is dropped.
     ⟨x0.lo, x1.lo, x2.lo, x3.lo, x4.lo, x5.lo, a.top + b.top + x5.hi⟩
   sub a b :=
     -- Subtract word by word, from the least significant, with the borrow.
-    let x0 := minus a.w0 b.w0 0
-    let x1 := minus a.w1 b.w1 x0.hi
-    let x2 := minus a.w2 b.w2 x1.hi
-    let x3 := minus a.w3 b.w3 x2.hi
-    let x4 := minus a.w4 b.w4 x3.hi
-    let x5 := minus a.w5 b.w5 x4.hi
+    let x0 := subWithBorrow a.w0 b.w0 0
+    let x1 := subWithBorrow a.w1 b.w1 x0.hi
+    let x2 := subWithBorrow a.w2 b.w2 x1.hi
+    let x3 := subWithBorrow a.w3 b.w3 x2.hi
+    let x4 := subWithBorrow a.w4 b.w4 x3.hi
+    let x5 := subWithBorrow a.w5 b.w5 x4.hi
     -- The borrow out of the top word is dropped.
     ⟨x0.lo, x1.lo, x2.lo, x3.lo, x4.lo, x5.lo, a.top - b.top - x5.hi⟩
   shr60 a :=
