@@ -368,8 +368,9 @@ private theorem scheduledActivationCount_le_windowActivations {g x u : ForkedBea
     simp only [Array.getElem?_toList, found, Option.any_some, Bool.and_eq_true,
       decide_eq_true_eq, bne_iff_ne, ne_eq] at chosen
     have assignedNew : (x.state.validators.data[i]?.map (·.activationEpoch)).getD
-        FAR_FUTURE_EPOCH = FAR_FUTURE_EPOCH → i ∈ ((Finset.range u.state.validators.data.size).filter
-          fun i => (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
+        FAR_FUTURE_EPOCH = FAR_FUTURE_EPOCH →
+        i ∈ ((Finset.range u.state.validators.data.size).filter fun i =>
+          (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
             FAR_FUTURE_EPOCH ∧
           (u.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH ≠
             FAR_FUTURE_EPOCH ∧
