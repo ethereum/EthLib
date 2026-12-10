@@ -4,15 +4,19 @@ public import EthLib.Consensus.Proofs.Transition.PqRegistrations
 import EthLib.Base.Proofs.MapM
 
 /-!
-# Proofs: builder PQ registration batches preserve the first effective binding on replay
+# Proofs: a builder PQ registration batch of one PQ value is a fixed point on replay
 
-In a builder PQ registration batch targeting one PQ value, at most one request changes the state.
+Take a batch of builder registration requests that all name one PQ value.
 
-Replaying the same builder registration batch leaves the resulting state unchanged.
+At most one of its requests changes the state, and it registers that value for its builder.
 
-Source: [EIP-8483][eip-8483].
+Running the batch again from the state it reached changes nothing.
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/875fcf6d084c096195fec170310514444f537133/EIPS/eip-8483.md
+A batch of two values can change the state again on replay, so the condition is needed.
+
+[EIP-8483][eip-8483] lets a builder register a PQ value that no builder holds yet.
+
+[eip-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#consensus-layer
 -/
 
 @[expose] public section
@@ -23,7 +27,9 @@ open EthLib.Base
 
 variable {preset : Preset} {fork : Fork}
 
-/-- A builder PQ registration either leaves the state unchanged or inserts the new PQ data. -/
+/-- A builder PQ registration request keeps the state, or registers its data for its builder.
+
+It registers the data only when no builder holds it, and it keeps the builders. -/
 theorem processBuilderPqRegistrationRequest_step
     {state after : BeaconState preset fork} {heze : .hegota ≤ fork ∧ fork < .pq}
     {request : BuilderPQRegistrationRequest}
@@ -93,7 +99,7 @@ private theorem builderRegistration_noChange_of_present
   · rw [present] at absent
     cases absent
 
-/-- A state-changing builder request records its `(builderPubkey, pqData)` pair. -/
+/-- A builder request that changes the state registers its data for its builder. -/
 private theorem builderRegistration_present_of_change
     {state after : BeaconState preset fork} {heze : .hegota ≤ fork ∧ fork < .pq}
     {request : BuilderPQRegistrationRequest}
@@ -108,7 +114,7 @@ private theorem builderRegistration_present_of_change
 /-- A successful batch for data already registered leaves the state unchanged.
 
 Each request succeeds without changing the state. -/
-theorem builderRegistrationBatch_of_present
+theorem foldlM_processBuilderPqRegistrationRequest_of_data_mem
     {state after : BeaconState preset fork} {heze : .hegota ≤ fork ∧ fork < .pq}
     {data : Bytes32} {requests : List BuilderPQRegistrationRequest}
     (same : ∀ request ∈ requests, request.pqData = data)
@@ -133,8 +139,10 @@ theorem builderRegistrationBatch_of_present
     · exact step
     · exact repeated r hr
 
-/-- All effective writes of a successful common-data builder batch occur at its first change. -/
-theorem builderRegistrationBatch_firstChange
+/-- A builder batch of one PQ value that succeeds changes the state at one request at most.
+
+The requests before it keep the state, and the requests after it keep the state it writes. -/
+theorem foldlM_processBuilderPqRegistrationRequest_firstChange
     {state after : BeaconState preset fork} {heze : .hegota ≤ fork ∧ fork < .pq}
     {data : Bytes32} {requests : List BuilderPQRegistrationRequest}
     (same : ∀ request ∈ requests, request.pqData = data)
@@ -149,8 +157,7 @@ theorem builderRegistrationBatch_firstChange
       processBuilderPqRegistrationRequest state heze request = .ok after ∧
       (⟨request.builderPubkey, data⟩ : BuilderPQRegistration) ∈
         (after.builderPqRegistrations heze).data ∧
-      (∀ r ∈ laterRequests, processBuilderPqRegistrationRequest after heze r = .ok after) ∧
-      laterRequests.foldlM (processBuilderPqRegistrationRequest · heze ·) after = .ok after := by
+      (∀ r ∈ laterRequests, processBuilderPqRegistrationRequest after heze r = .ok after) := by
   induction requests with
   | nil =>
     cases folded
@@ -163,14 +170,14 @@ theorem builderRegistrationBatch_firstChange
     · subst mid
       rcases ih restSame tail with ⟨unchanged, repeated⟩ |
           ⟨earlierRequests, winner, laterRequests, eqs, earlier, different, accepted, registered,
-            repeated, later⟩
+            repeated⟩
       · refine Or.inl ⟨unchanged, fun r hr => ?_⟩
         rcases List.mem_cons.mp hr with rfl | hr
         · exact step
         · exact repeated r hr
       · refine Or.inr ⟨request :: earlierRequests, winner, laterRequests,
           by simp only [List.cons_append, eqs],
-          ?_, different, accepted, registered, repeated, later⟩
+          ?_, different, accepted, registered, repeated⟩
         intro r hr
         rcases List.mem_cons.mp hr with rfl | hr
         · exact step
@@ -180,21 +187,21 @@ theorem builderRegistrationBatch_firstChange
       rw [sameData] at hp
       have present : ((mid.builderPqRegistrations heze).data.any (·.pqData == data)) = true :=
         Array.any_eq_true'.mpr ⟨_, hp, by simp⟩
-      obtain ⟨hend, repeated⟩ := builderRegistrationBatch_of_present restSame present tail
+      obtain ⟨hend, repeated⟩ :=
+        foldlM_processBuilderPqRegistrationRequest_of_data_mem restSame present tail
       subst after
-      exact Or.inr ⟨[], request, rest, rfl, by simp, hm, step, hp, repeated, tail⟩
+      exact Or.inr ⟨[], request, rest, rfl, by simp, hm, step, hp, repeated⟩
 
-/-- A builder PQ registration leaves the builders array unchanged. -/
+/-- A builder PQ registration request keeps the builders. -/
 private theorem builderRegistration_keepsBuilders
     {state after : BeaconState preset fork} {heze : .hegota ≤ fork ∧ fork < .pq}
     {request : BuilderPQRegistrationRequest}
     (step : processBuilderPqRegistrationRequest state heze request = .ok after) :
     after.builders = state.builders := by
-  rcases processBuilderPqRegistrationRequest_step step with same | ⟨_, retained, _⟩
-  · rw [same]
-  · exact retained
+  obtain ⟨_, rfl⟩ := processBuilderPqRegistrationRequest_eq step
+  rfl
 
-/-- Replaying a previously succeeding request when its PQ data is present leaves state fixed. -/
+/-- A request that succeeded keeps a state with the same builders where its data is registered. -/
 private theorem builderRegistration_replay_of_present_of_same_builders
     {state after replay : BeaconState preset fork} {heze : .hegota ≤ fork ∧ fork < .pq}
     {request : BuilderPQRegistrationRequest}
@@ -249,15 +256,17 @@ private theorem builderRegistrationBatch_of_all_steps
     rw [List.foldlM_cons, each request (by simp)]
     exact ih fun r hr => each r (List.mem_cons_of_mem _ hr)
 
-/-- A successful common-data builder registration batch replays to the same full state. -/
-theorem builderRegistrationBatch_replay
+/-- A builder batch of one PQ value that succeeds changes nothing when run again.
+
+It runs from the state that it reached. -/
+theorem foldlM_processBuilderPqRegistrationRequest_replay
     {state after : BeaconState preset fork} {heze : .hegota ≤ fork ∧ fork < .pq}
     {data : Bytes32} {requests : List BuilderPQRegistrationRequest}
     (same : ∀ request ∈ requests, request.pqData = data)
     (folded : requests.foldlM (processBuilderPqRegistrationRequest · heze ·) state = .ok after) :
     requests.foldlM (processBuilderPqRegistrationRequest · heze ·) after = .ok after := by
-  rcases builderRegistrationBatch_firstChange same folded with ⟨stable, _⟩ |
-    ⟨earlier, winner, later, eqs, earlierOk, _, winnerOk, held, laterOk, _⟩
+  rcases foldlM_processBuilderPqRegistrationRequest_firstChange same folded with ⟨stable, _⟩ |
+    ⟨earlier, winner, later, eqs, earlierOk, _, winnerOk, held, laterOk⟩
   · subst after
     exact folded
   · have hb := builderRegistration_keepsBuilders winnerOk
@@ -289,10 +298,12 @@ private theorem validatorRegistrationBatch_keepsBuilderRegistrations
   obtain ⟨_, rfl⟩ := processValidatorPqRegistrationRequest_eq step
   rfl
 
-/-- At Heze, a successful parent builder batch for one PQ value has at most one effective request.
+/-- At Heze, a payload's builder batch of one PQ value changes the state at one request at most.
 
-Running those same builder requests again keeps the full resulting state. -/
-theorem processParentPqRegistrations_commonBuilderData
+The validator batch runs first and keeps the builder registrations.
+
+Running the builder batch again from the final state changes nothing. -/
+theorem processParentPqRegistrations_builder_replay
     {state after : BeaconState preset fork} (heze : .hegota ≤ fork ∧ fork < .pq)
     (requests : ExecutionRequests preset fork) (data : Bytes32)
     (common : ∀ request ∈ (requests.builderPqRegistrations heze.1).data.toList,
@@ -312,6 +323,7 @@ theorem processParentPqRegistrations_commonBuilderData
           (requests.builderPqRegistrations heze.1).data.toList = before ++ winner :: later ∧
           (∀ request ∈ before,
             processBuilderPqRegistrationRequest middle heze request = .ok middle) ∧
+          after ≠ middle ∧
           processBuilderPqRegistrationRequest middle heze winner = .ok after ∧
           (⟨winner.builderPubkey, data⟩ : BuilderPQRegistration) ∈
             (after.builderPqRegistrations heze).data ∧
@@ -325,13 +337,14 @@ theorem processParentPqRegistrations_commonBuilderData
   have hb := validatorRegistrationBatch_keepsBuilderRegistrations hVal
   refine ⟨middle, validated, hb, ?_, ?_, ?_⟩
   · rw [← Array.foldlM_toList]
-    exact builderRegistrationBatch_replay common registered
+    exact foldlM_processBuilderPqRegistrationRequest_replay common registered
   · intro occupied
     rw [← hb] at occupied
-    exact (builderRegistrationBatch_of_present common occupied registered).1
-  · rcases builderRegistrationBatch_firstChange common registered with ⟨stable, _⟩ |
-      ⟨earlier, winner, later, order, earlierOk, _, firstOk, keyHeld, laterOk, _⟩
+    exact (foldlM_processBuilderPqRegistrationRequest_of_data_mem common occupied registered).1
+  · rcases foldlM_processBuilderPqRegistrationRequest_firstChange common registered with
+      ⟨stable, _⟩ |
+      ⟨earlier, winner, later, order, earlierOk, different, firstOk, keyHeld, laterOk⟩
     · exact Or.inl stable
-    · exact Or.inr ⟨earlier, winner, later, order, earlierOk, firstOk, keyHeld, laterOk⟩
+    · exact Or.inr ⟨earlier, winner, later, order, earlierOk, different, firstOk, keyHeld, laterOk⟩
 
 end EthLib.Consensus
