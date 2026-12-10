@@ -668,7 +668,7 @@ private theorem filterNodeTree_parent_of_gloas {config : Config} (gloas : .glams
 /-- A block that descends from another root, and is not that root, has a parent.
 
 The store holds the parent at an earlier slot, and the parent descends from that root too. -/
-private theorem isAncestor_parentRoot_of_ne {root ancestor : Root}
+theorem isAncestor_parentRoot_of_ne {root ancestor : Root}
     {block : BeaconBlock preset fork}
     (found : store.blocks[root]? = some block)
     (descends : store.isAncestor ⟨root, .pending⟩ ⟨ancestor, .pending⟩ = .ok true)
