@@ -396,10 +396,11 @@ This direction reads the steps from a derivation; `scrypt_ok_iff` gives the cond
 theorem scrypt_steps {password salt key : ByteArray} {n r p length : Nat}
     (h : scrypt password salt n r p length = .ok key) :
     ∃ expanded mixed,
-      -- Step 1: PBKDF2 expands the password into `p` blocks of `128 * r` bytes.
+      -- Step 1: PBKDF2 of the password and the salt gives `p` blocks of `128 * r` bytes.
       Pbkdf2.pbkdf2 password salt 1 (p * 128 * r) = .ok expanded ∧
-      -- Step 2: block `k` of the mixed bytes is ROMix of block `k` of the expanded bytes.
+      -- The mixed bytes are `p` blocks of `128 * r` bytes.
       mixed.size = 128 * r * p ∧
+      -- Step 2: block `k` of the mixed bytes is ROMix of block `k` of the expanded bytes.
       (∀ k, k < p →
         romix (expanded.extract (128 * r * k) (128 * r * k + 128 * r)) n r
           = .ok (mixed.extract (128 * r * k) (128 * r * k + 128 * r))) ∧
