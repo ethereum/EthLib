@@ -12,6 +12,7 @@ Not yet released.
 - In Lean, `envelopePayloadForSlot_of_prepareExecutionPayloadGloas` (new, `Engine/Proofs/PreparePayload.lean`) derives `EnvelopePayloadForSlot` for a payload that carries the time, the slot number and the withdrawals of the attributes of `prepareExecutionPayloadGloas`.
   The block must pass block processing from the state of the proposer and follow the update, with the premises of `payloadExpectedWithdrawals_of_prepareExecutionPayloadGloas`.
   `payloadExpectedWithdrawals_processBlock` (new, `Consensus/Proofs/Transition/PayloadInputs.lean`) shows that from Gloas the steps of a block after its withdrawals keep the slot, the genesis time and the withdrawals recorded for the payload.
+  `blockHash_ne_parentBlockHash_processBlock` (new, same file) shows that from Gloas the latest bid after a block has a block hash other than its parent hash.
   No existing theorem statement changes.
 
 - In Lean, for an attester slashing built from two aggregates that runs accepted, its failure at a slashing state is characterized, and an accepted one slashes every slashable validator in both (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

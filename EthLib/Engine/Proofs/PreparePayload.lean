@@ -22,9 +22,7 @@ From Gloas, a bid built from such a payload passes the checks of its parent hash
 
 It passes the check of its mix too.
 
-`envelopePayloadForSlot_of_prepareExecutionPayloadGloas` reads the attributes after such a block.
-
-A payload with their time, slot number and withdrawals then fits the state after the block.
+A payload with the attributes' time, slot number and withdrawals fits the state after its block.
 -/
 
 @[expose] public section

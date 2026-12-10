@@ -5926,23 +5926,31 @@ That theorem takes the time, the slot number and the withdrawals of the payload 
 That premise also asks that the count of the expected withdrawals fit the 256-bit word mixed into their root.
 The answer of the execution engine of the checking node stays a premise too.
 `envelopePayloadForSlot_of_prepareExecutionPayloadGloas` derives that premise for a payload that carries the time, the slot number and the withdrawals of the attributes of `prepareExecutionPayloadGloas`.
-It shows one direction: such a payload fits the state after the block.
-The converse, that a payload which fits that state carries the attributes, is not stated.
+No theorem proves the converse: a payload that fits the state after the block need not carry the attributes.
 The block must pass block processing from the state that the proposer gave to `prepareExecutionPayloadGloas`.
 The theorem rests on `payloadExpectedWithdrawals_processBlock`, which shows that from Gloas the steps of a block after its withdrawal step keep the slot, the genesis time and the recorded withdrawals.
 Of the steps of `process_block` in the Gloas specification, only `process_withdrawals` writes that record.
 `process_execution_payload_bid`, `process_randao`, `process_eth1_data` before Heze, `process_operations` and `process_sync_aggregate` keep it.
-The caller's premise is that `isParentBlockFull` of the state after the parent and header steps agrees with the choice of `shouldBuildOnFull`.
-The theorem derives this from four premises, the same as those of `payloadExpectedWithdrawals_of_prepareExecutionPayloadGloas`.
+The derivation needs `isParentBlockFull` of the state after the parent and header steps to agree with the choice of `shouldBuildOnFull`.
+The theorem derives that agreement from four premises, the same as those of `payloadExpectedWithdrawals_of_prepareExecutionPayloadGloas`.
 First, the bid of the block builds on the head of the update.
 A block whose bid builds on the other node of the head breaks it; a proposer discharges it by building its bid from a payload on that head.
 Second, from a full parent the block carries the requests of the payload that the store holds.
 Other requests give a state other than the one that the attributes read.
+A proposer discharges it by copying the requests of the envelope that its store holds for the head.
+`HonestBlockInput` gives the root and the emptiness of the requests of an honest block, not this equality.
 Third, the block hash and the parent block hash of the latest bid differ.
 A latest bid with equal hashes makes `isParentBlockFull` true on the empty parent, so the withdrawal step computes the withdrawals again.
-No theorem discharges this premise; a caller reads it from the latest bid.
+The bid check of each block rejects a bid with equal hashes, with `bidRepeatsParentHash`.
+`blockHash_ne_parentBlockHash_processBlock` shows that the latest bid after a block from Gloas has distinct hashes, and `processSlots_latestBid` shows that the slots keep that bid.
 Fourth, the latest block hash is the parent hash of the latest bid.
-`latestBlockHash_processBlock` gives this after each block from Gloas; no theorem shows that the slots after that block keep it.
+`latestBlockHash_processBlock` gives this after each block from Gloas, and `processSlots_latestBid` shows that the slots keep both.
+So both premises hold at each state reached by the slots from the state after a block from Gloas.
+They cannot both hold at the upgrade to Gloas, nor at a state reached by the slots before the first block from Gloas.
+The upgrade takes the latest block hash and the two hashes of the latest bid from the latest payload header of Fulu.
+The latest block hash is the block hash of that header, and the parent hash of the bid is its parent hash.
+So the fourth premise holds there only when the two hashes of that header are equal, which is when the third fails.
+The theorem does not cover the first proposal from Gloas.
 The payload must also carry the time, the slot number and the withdrawals of the attributes, which the execution layer builds.
 The count of the expected withdrawals must fit the 256-bit word mixed into their root, as in `EnvelopePayloadForSlot`.
 The theorem covers only the checks of the time, the slot number and the withdrawals in `verifyExecutionPayloadEnvelope`.

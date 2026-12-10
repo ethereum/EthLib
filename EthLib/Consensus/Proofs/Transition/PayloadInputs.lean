@@ -13,9 +13,9 @@ The checks of a payload and of a bid read a few fields of the state.
 
 Most steps of a block keep all of these fields, when they succeed.
 
-From Gloas, `payloadExpectedWithdrawals_processBlock` shows what a block records for the payload.
+From Gloas, the steps of a block after its withdrawals keep what it records for the payload.
 
-The steps after its withdrawals keep that record.
+The latest bid after a block from Gloas has a block hash other than its parent hash.
 -/
 
 @[expose] public section
@@ -637,6 +637,19 @@ theorem latestBlockHash_processBlock (gloas : .glamsterdam ≤ fork)
     checkExecutionPayloadBid_ok_iff.mp (processExecutionPayloadBid_ok bid).1
   rw [hash, kept, latestExecutionPayloadBid_processExecutionPayloadBid bid, parentHash]
   exact congrFun (payloadInputs_processExecutionPayloadBid bid).latestBlockHash gloas
+
+/-- From Gloas, the latest bid after a block has a block hash other than its parent hash. -/
+theorem blockHash_ne_parentBlockHash_processBlock (gloas : .glamsterdam ≤ fork)
+    {block : BeaconBlock preset fork}
+    (computed : processBlock config checks engine state block = .ok after) :
+    (after.latestExecutionPayloadBid gloas).blockHash ≠
+      (after.latestExecutionPayloadBid gloas).parentBlockHash := by
+  obtain ⟨_, _, _, _, _, -, -, -, bid, -, -, -, -⟩ := processBlock_steps gloas computed
+  -- The bid step rejects a bid whose block hash repeats its parent hash.
+  obtain ⟨-, -, -, -, -, distinct, -⟩ :=
+    checkExecutionPayloadBid_ok_iff.mp (processExecutionPayloadBid_ok bid).1
+  rw [latestExecutionPayloadBid_processBlock gloas computed]
+  exact distinct
 
 /-- Two states with one record of the withdrawals that the next payload must carry. -/
 private def ExpectedWithdrawalsKept (state after : BeaconState preset fork) : Prop :=
