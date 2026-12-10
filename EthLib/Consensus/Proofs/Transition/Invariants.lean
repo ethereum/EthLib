@@ -718,35 +718,8 @@ private theorem registryGrows_addValidatorToRegistry {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
     state.validators.data.size ≤ after.validators.data.size := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, _, _, validatorsOk, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    rw [setOrAppendRooted_size validatorsOk]
-    split <;> omega
-  split at computed
-  · cases computed
-    simp
-  · cases computed
-
-/-- A new validator goes at a position that fits a 64-bit index. -/
-private theorem size_lt_of_addValidatorToRegistry {pubkey : BLSPubkey}
-    {withdrawalCredentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
-    state.validators.data.size < 2 ^ 64 := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  -- From Altair the index of the new validator is checked to fit 64 bits.
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, indexOk, -⟩ := computed
-    exact (getIndexForNewValidator_ok_iff.mp indexOk).1
-  -- Before Altair the registry is checked to be below its limit.
-  split at computed
-  · rename_i fits
-    exact Nat.lt_trans fits.1 preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
-  · cases computed
+  rw [addValidatorToRegistry_validators_eq_push computed, Array.size_push]
+  exact Nat.le_succ _
 
 /-- A validator from a deposit has a whole number of increments as effective balance. -/
 private theorem getValidatorFromDeposit_aligned (maxAligned : MaxEffectiveBalancesAligned preset)
@@ -807,35 +780,23 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
   have indexable : state.RegistryIndexable → after.RegistryIndexable := fun _ => by
     unfold BeaconState.RegistryIndexable
     rw [addValidatorToRegistry_validators_eq_push computed, Array.size_push]
-    exact size_lt_of_addValidatorToRegistry computed
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨index, indexOk, _, _, _, _, previous, previousOk, current, currentOk, _, _, rfl⟩ :=
-      computed
-    have fresh := (getIndexForNewValidator_ok_iff.mp indexOk).2
-    -- The new validator gets a zero byte of flags at the registry size, and each other byte stays.
-    refine ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, grows, kept, distinct, slashed, balances,
-      exits, aligned, .of_kept grows rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
-      .of_kept grows rfl, indexable⟩, rfl, rfl, rfl, rfl⟩,
-      fun _ position flags => ⟨fun found => ?_, fun found => ?_⟩⟩
-    · rw [setOrAppendList_getElem? previousOk] at found
-      split at found
-      · rename_i hit
-        exact .inr ⟨(Option.some.inj found).symm, by omega⟩
-      · exact .inl found
-    · rw [setOrAppendList_getElem? currentOk] at found
-      split at found
-      · rename_i hit
-        exact .inr ⟨(Option.some.inj found).symm, by omega⟩
-      · exact .inl found
-  split at computed
-  · cases computed
-    exact ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, grows, kept, distinct, slashed, balances,
-      exits, aligned, .of_kept grows rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
-      .of_kept grows rfl, indexable⟩, rfl, rfl, rfl, rfl⟩, .of_eq rfl rfl⟩
-  · cases computed
+    exact addValidatorToRegistry_size_lt computed
+  obtain ⟨_, _, _, _, _, rfl, -, -, written⟩ := addValidatorToRegistry_ok computed
+  -- The new validator gets a zero byte of flags at the registry size, and each other byte stays.
+  refine ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, grows, kept, distinct, slashed, balances,
+    exits, aligned, .of_kept grows rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
+    .of_kept grows rfl, indexable⟩, rfl, rfl, rfl, rfl⟩,
+    fun altair position flags => ⟨fun found => ?_, fun found => ?_⟩⟩
+  · rw [(written altair position).2.1] at found
+    split at found
+    · rename_i hit
+      exact .inr ⟨(Option.some.inj found).symm, by omega⟩
+    · exact .inl found
+  · rw [(written altair position).2.2.1] at found
+    split at found
+    · rename_i hit
+      exact .inr ⟨(Option.some.inj found).symm, by omega⟩
+    · exact .inl found
 
 /-- The base laws that carry a reflexive, transitive relation through most steps of an epoch.
 

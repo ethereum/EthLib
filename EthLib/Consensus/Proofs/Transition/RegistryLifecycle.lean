@@ -379,14 +379,8 @@ theorem EpochStage.Edge.exitQueue {stage : EpochStage} {s t : BeaconState preset
       · exact ⟨rfl, rfl⟩
       · obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp raised
         exact ⟨rfl, rfl⟩
-      · unfold addValidatorToRegistry at added
-        split at added
-        · simp only [addValidatorToRegistryAltair, bind_ok_iff, liftAccessor_ok,
-            pure, Except.pure, Except.ok.injEq] at added
-          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := added
-          exact ⟨rfl, rfl⟩
-        · split at added <;> cases added
-          exact ⟨rfl, rfl⟩
+      · obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok added
+        exact ⟨rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl⟩
   case pendingConsolidations =>

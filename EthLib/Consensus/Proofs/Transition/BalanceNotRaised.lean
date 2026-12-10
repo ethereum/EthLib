@@ -469,17 +469,13 @@ theorem addValidatorToRegistry_keeps {pubkey : Cryptography.Bls.BLSPubkey}
     have below := (Array.getElem?_eq_some_iff.mp found).1
     rw [pushed, Array.getElem?_push, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
     exact found
-  unfold addValidatorToRegistry at computed
-  simp only [altair, ↓reduceDIte, addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff,
-    pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, indexOk, _, _, _, balancesOk, _, _, _, _, _, scoresOk, rfl⟩ := computed
-  have atEnd := (getIndexForNewValidator_ok_iff.mp indexOk).2
+  obtain ⟨_, _, _, _, _, rfl, -, -, written⟩ := addValidatorToRegistry_ok computed
   refine ⟨kept, rfl, fun index inside => ⟨?_, fun _ => ?_⟩, fun i v found => ?_⟩
-  · rw [setOrAppendList_getElem? balancesOk, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
+  · rw [(written altair index).1, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
   · show _ = _
-    rw [setOrAppendList_getElem? scoresOk, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
+    rw [(written altair index).2.2.2, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
   · simp only at found
-    rw [setOrAppendList_getElem? scoresOk] at found
+    rw [(written altair i).2.2.2] at found
     split at found
     · exact .inr (Option.some.inj found).symm
     · exact .inl found

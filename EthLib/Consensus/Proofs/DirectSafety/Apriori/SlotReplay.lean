@@ -1135,10 +1135,7 @@ private theorem processDeposit_electra_shape {fork : Fork} {a b : BeaconState pr
   · exact ⟨rfl, rfl, rfl, rfl, .inl ⟨rfl, rfl⟩⟩
   -- A new key with a valid signature: one validator is appended, with no balance.
   · obtain ⟨validators, balances⟩ := addValidatorToRegistry_push added matched
-    have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
-    simp only [addValidatorToRegistry, altair, ↓reduceDIte, addValidatorToRegistryAltair,
-      liftAccessor_ok, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at added
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := added
+    obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok added
     refine ⟨rfl, rfl, rfl, rfl, .inr ⟨_, validators, balances, ?_, rfl, rfl, rfl, rfl⟩⟩
     -- The new validator is built from an amount of 0.
     apply UInt64.toNat_inj.mp

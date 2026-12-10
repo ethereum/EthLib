@@ -166,16 +166,8 @@ theorem processDeposit_exists_ok (before : fork < .hegota) {state : BeaconState 
           (state := { state with eth1DepositIndex := fun _ => next }) matched sized scored
           registryRoom deposit.data.pubkey deposit.data.withdrawalCredentials 0
         have pendingA : added.pendingDeposits = state.pendingDeposits := by
-          unfold addValidatorToRegistry at addedOk
-          split at addedOk
-          · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure,
-              Except.pure, Except.ok.injEq] at addedOk
-            obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := addedOk
-            rfl
-          · split at addedOk
-            · cases addedOk
-              rfl
-            · cases addedOk
+          obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok addedOk
+          rfl
         obtain ⟨after, pendingOk, validatorsA, pendingSize, sizedA, scoredA⟩ := appended added
           pendingA ⟨deposit.data.pubkey, deposit.data.withdrawalCredentials, deposit.data.amount,
             deposit.data.signature, GENESIS_SLOT⟩

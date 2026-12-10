@@ -1103,6 +1103,63 @@ theorem getIndexForNewValidator_ok_iff {index : ValidatorIndex} :
       state.validators.data.size < 2 ^ 64 ∧ index.toNat = state.validators.data.size := by
   rw [getIndexForNewValidator, liftArith, mapError_ok_iff, ofNatChecked_ok_iff]
 
+/-- A new validator writes the registry, the balances, the participation flags and the scores only.
+
+The validator joins the end of the registry, and its balance goes at one position.
+
+From Altair that position is the end of the registry, where the flags and the score are zero. -/
+theorem addValidatorToRegistry_ok {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
+    {amount : Gwei}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
+    ∃ (validators : Validators preset fork) (balances : Balances preset fork)
+      (previous current : Since .altair fork (EpochParticipation preset fork))
+      (scores : Since .altair fork (InactivityScores preset fork)),
+      after = { state with
+        validators, balances
+        previousEpochParticipation := previous
+        currentEpochParticipation := current
+        inactivityScores := scores } ∧
+      validators.data = state.validators.data.push
+        (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount) ∧
+      -- The balance goes at the end of the registry, or before Altair of the balances.
+      (∃ k : Nat, (k = state.validators.data.size ∨ k = state.balances.data.size) ∧
+        ∀ i, balances.data[i]? = if i = k then some amount else state.balances.data[i]?) ∧
+      ∀ altair : .altair ≤ fork, ∀ i : Nat,
+        balances.data[i]? = (if i = state.validators.data.size then some amount
+          else state.balances.data[i]?) ∧
+        (previous altair).data[i]? = (if i = state.validators.data.size then some 0
+          else (state.previousEpochParticipation altair).data[i]?) ∧
+        (current altair).data[i]? = (if i = state.validators.data.size then some 0
+          else (state.currentEpochParticipation altair).data[i]?) ∧
+        (scores altair).data[i]? = (if i = state.validators.data.size then some 0
+          else (state.inactivityScores altair).data[i]?) := by
+  unfold addValidatorToRegistry at computed
+  split at computed
+  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at computed
+    obtain ⟨index, indexOk, validators, validatorsOk, balances, balancesOk, previous, previousOk,
+      current, currentOk, scores, scoresOk, rfl⟩ := computed
+    -- The index of the new validator is the size of the registry.
+    have atEnd := (getIndexForNewValidator_ok_iff.mp indexOk).2
+    refine ⟨validators, balances, fun _ => previous, fun _ => current, fun _ => scores, rfl, ?_,
+      ⟨index.toNat, .inl atEnd, setOrAppendList_getElem? balancesOk⟩, fun _ i => ?_⟩
+    · simp only [setOrAppendRooted, atEnd, ↓reduceIte] at validatorsOk
+      split at validatorsOk
+      · cases validatorsOk
+        rfl
+      · cases validatorsOk
+    · rw [setOrAppendList_getElem? balancesOk, setOrAppendList_getElem? previousOk,
+        setOrAppendList_getElem? currentOk, setOrAppendList_getElem? scoresOk, atEnd]
+      exact ⟨rfl, rfl, rfl, rfl⟩
+  · rename_i notAltair
+    split at computed
+    · cases computed
+      refine ⟨_, _, state.previousEpochParticipation, state.currentEpochParticipation,
+        state.inactivityScores, rfl, rfl, ⟨state.balances.data.size, .inr rfl, fun i => ?_⟩,
+        fun altair => absurd altair notAltair⟩
+      exact Array.getElem?_push
+    · cases computed
+
 /-- From Altair, a new validator keeps the deposit data and the next deposit index. -/
 theorem addValidatorToRegistryAltair_eth1 {altair : .altair ≤ fork} {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
@@ -1145,51 +1202,24 @@ theorem addValidatorToRegistry_validators_eq_push {pubkey : BLSPubkey}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
     after.validators.data = state.validators.data.push
       (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount) := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, indexOk, _, validatorsOk, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    have atEnd := (getIndexForNewValidator_ok_iff.mp indexOk).2
-    simp only [setOrAppendRooted, atEnd, ↓reduceIte] at validatorsOk
-    split at validatorsOk
-    · cases validatorsOk
-      rfl
-    · cases validatorsOk
-  · split at computed
-    · cases computed
-      rfl
-    · cases computed
+  obtain ⟨_, _, _, _, _, rfl, pushed, -⟩ := addValidatorToRegistry_ok computed
+  exact pushed
 
 /-- A new validator keeps the queue of pending deposits. -/
 theorem addValidatorToRegistry_pendingDeposits {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
     after.pendingDeposits = state.pendingDeposits := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    rfl
-  · split at computed <;> cases computed
-    rfl
+  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok computed
+  rfl
 
 /-- Adding a validator keeps the slot. -/
 theorem addValidatorToRegistry_slot {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
     after.slot = state.slot := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    rfl
-  split at computed
-  · cases computed
-    rfl
-  · cases computed
+  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok computed
+  rfl
 
 /-- A new validator joins a registry of fewer than `2^64` validators.
 
@@ -1218,27 +1248,18 @@ theorem addValidatorToRegistry_push {pubkey : BLSPubkey}
     after.validators.data = state.validators.data.push
         (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount) ∧
       after.balances.data = state.balances.data.push amount := by
-  refine ⟨addValidatorToRegistry_validators_eq_push computed, ?_⟩
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨index, indexOk, _, _, _, balancesOk, _, _, _, _, _, _, rfl⟩ := computed
-    -- The index is the size of the registry, and so the size of the balances.
-    have atBalances : index.toNat = state.balances.data.size := by
-      rw [(getIndexForNewValidator_ok_iff.mp indexOk).2, holds]
-    simp only [setOrAppendList, atBalances, ↓reduceIte, appendWithinLimit] at balancesOk
-    split at balancesOk
-    · cases balancesOk
-      rfl
-    · cases balancesOk
-  · split at computed
-    · cases computed
-      rfl
-    · cases computed
+  obtain ⟨_, _, _, _, _, rfl, pushed, ⟨k, position, written⟩, -⟩ :=
+    addValidatorToRegistry_ok computed
+  -- The balance goes at the size of the registry, which is the size of the balances.
+  have atBalances : k = state.balances.data.size := by
+    rcases position with position | position
+    · rw [position, holds]
+    · exact position
+  refine ⟨pushed, Array.ext_getElem? fun i => ?_⟩
+  rw [written, Array.getElem?_push, atBalances]
 
 /-- A new validator raises the sum of the balances by at most its amount. -/
-private theorem balanceSum_addValidatorToRegistry_le {pubkey : BLSPubkey}
+theorem balanceSum_addValidatorToRegistry_le {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
     balanceSum after ≤ balanceSum state + amount.toNat := by
@@ -1274,13 +1295,8 @@ theorem addValidatorToRegistry_eth1 {pubkey : BLSPubkey} {withdrawalCredentials 
     {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
     after.eth1DepositIndex = state.eth1DepositIndex ∧ after.eth1Data = state.eth1Data := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · exact addValidatorToRegistryAltair_eth1 computed
-  · split at computed
-    · cases computed
-      exact ⟨rfl, rfl⟩
-    · cases computed
+  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok computed
+  exact ⟨rfl, rfl⟩
 
 /-- Before Altair, a deposit to a new key with a valid signature adds a validator and its balance.
 -/
@@ -1351,22 +1367,11 @@ theorem addValidatorToRegistry_validator {pubkey : BLSPubkey} {withdrawalCredent
     {i : Nat} {validator : Validator} (found : after.validators.data[i]? = some validator) :
     state.validators.data[i]? = some validator ∨
       validator = getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · unfold addValidatorToRegistryAltair at computed
-    simp only [liftAccessor_ok, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, validators, validatorsOk, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    rw [setOrAppendRooted_getElem? validatorsOk] at found
-    split at found
-    · exact .inr (Option.some.inj found).symm
-    · exact .inl found
-  · split at computed
-    · cases computed
-      rw [RootedForkList.data_push, Array.getElem?_push] at found
-      split at found
-      · exact .inr (Option.some.inj found).symm
-      · exact .inl found
-    · cases computed
+  obtain ⟨_, _, _, _, _, rfl, pushed, -⟩ := addValidatorToRegistry_ok computed
+  rw [show _ = _ from pushed, Array.getElem?_push] at found
+  split at found
+  · exact .inr (Option.some.inj found).symm
+  · exact .inl found
 
 /-- From Heze, a deposit to a new key with BLS withdrawal credentials changes nothing. -/
 theorem applyPendingDeposit_of_blsCredentials {deposit : PendingDeposit} (heze : .hegota ≤ fork)

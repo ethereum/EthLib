@@ -516,20 +516,11 @@ private theorem fixed_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubke
     rw [addValidatorToRegistry_validators_eq_push computed, Array.size_push]
     exact Nat.le_succ _
   have original := computed
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, indexOk, _, _, _, _, _, _, _, _, _, scoresOk, rfl⟩ := computed
-    have atEnd := (getIndexForNewValidator_ok_iff.mp indexOk).2
-    refine ⟨⟨rfl, rfl, rfl, rfl, grows, fun i below _ => ?_⟩, fun later i v found => ?_⟩
-    · show _ = _
-      rw [setOrAppendList_getElem? scoresOk, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
-    · exact (addValidatorToRegistry_keeps later original).2.2.2 i v found
-  · split at computed
-    · cases computed
-      exact FixedZ.of_eq (grows := grows)
-    · cases computed
+  obtain ⟨_, _, _, _, _, rfl, -, -, written⟩ := addValidatorToRegistry_ok computed
+  refine ⟨⟨rfl, rfl, rfl, rfl, grows, fun i below altair => ?_⟩, fun later i v found => ?_⟩
+  · show _ = _
+    rw [(written altair i).2.2.2, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
+  · exact (addValidatorToRegistry_keeps later original).2.2.2 i v found
 
 /-- A deposit keeps the fields. -/
 private theorem fixed_applyDeposit {pubkey : Cryptography.Bls.BLSPubkey}
@@ -761,22 +752,13 @@ theorem addValidatorToRegistry_balance {pubkey : Cryptography.Bls.BLSPubkey}
     (inside : index < state.validators.data.size) {earlier : Gwei}
     (found : state.balances.data[index]? = some earlier) :
     after.balances.data[index]? = some earlier := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, indexOk, _, _, _, balancesOk, _, _, _, _, _, _, rfl⟩ := computed
-    have atEnd := (getIndexForNewValidator_ok_iff.mp indexOk).2
-    show _ = _
-    rw [setOrAppendList_getElem? balancesOk, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
-    exact found
-  · split at computed
-    · cases computed
-      have below := (Array.getElem?_eq_some_iff.mp found).1
-      show (state.balances.data.push amount)[index]? = some earlier
-      rw [Array.getElem?_push, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
-      exact found
-    · cases computed
+  obtain ⟨_, _, _, _, _, rfl, -, ⟨k, position, written⟩, -⟩ := addValidatorToRegistry_ok computed
+  -- The new balance goes past the position, at the end of the registry or of the balances.
+  have below := (Array.getElem?_eq_some_iff.mp found).1
+  have apart : index ≠ k := by rcases position with rfl | rfl <;> omega
+  show _ = _
+  rw [written, ite_eq_right_of_eq_false _ _ (eq_false apart)]
+  exact found
 
 /-- A new validator keeps the balance at a position of the registry from rising. -/
 private theorem down_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}

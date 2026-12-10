@@ -776,14 +776,8 @@ private theorem Plain.add {a b : BeaconState preset fork} {key : Cryptography.Bl
   have shape : b.slot = a.slot ∧ b.earliestExitEpoch = a.earliestExitEpoch ∧
       b.earliestConsolidationEpoch = a.earliestConsolidationEpoch ∧
       b.exitBalanceToConsume = a.exitBalanceToConsume := by
-    unfold addValidatorToRegistry at ok
-    split at ok
-    · simp only [addValidatorToRegistryAltair, bind_ok_iff, liftAccessor_ok,
-        pure, Except.pure, Except.ok.injEq] at ok
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := ok
-      exact ⟨rfl, rfl, rfl, rfl⟩
-    · split at ok <;> cases ok
-      exact ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+    exact ⟨rfl, rfl, rfl, rfl⟩
   refine ⟨shape.1, ⟨[((getValidatorFromDeposit preset fork key credentials amount).exitEpoch,
     (getValidatorFromDeposit preset fork key credentials amount).effectiveBalance)],
     by simp [keys, pushed], by simp [getValidatorFromDeposit]⟩, shape.2.1, shape.2.2.1,
