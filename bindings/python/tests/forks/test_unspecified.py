@@ -171,10 +171,23 @@ def _rejects(export: str, fork: str) -> None:
     assert error.value.code == 0
 
 
-@pytest.mark.parametrize("export", sorted(EXPORTS))
+# The exports whose rules hold at PQ: the containers that PQ keeps, such as a checkpoint.
+AT_PQ = {"ssz_static"}
+
+
+@pytest.mark.parametrize("export", sorted(set(EXPORTS) - AT_PQ))
 def test_pq_is_not_yet_specified(export: str) -> None:
     # PQ changes the consensus layer, and EthLib holds none of its rules behind these exports.
     _rejects(export, "pq")
+
+
+@pytest.mark.parametrize("export", sorted(AT_PQ))
+def test_pq_passes_the_fork_check(export: str) -> None:
+    # The export reads the fork, then may reject the input for another reason.
+    try:
+        EXPORTS[export]("pq")
+    except EthLibError as error:
+        assert "not yet specified" not in error.message
 
 
 @pytest.mark.parametrize("export", sorted(set(EXPORTS) - AT_HEGOTA))
