@@ -338,6 +338,7 @@ public import EthLib.Consensus.Proofs.Transition.PaymentRelease
 public import EthLib.Consensus.Proofs.Transition.PaymentReleaseBlock
 public import EthLib.Consensus.Proofs.Transition.PaymentReleaseChain
 public import EthLib.Consensus.Proofs.Transition.PaymentReleaseInvariants
+public import EthLib.Consensus.Proofs.Transition.PaymentReleaseRoom
 public import EthLib.Consensus.Proofs.Transition.PaymentReleaseRun
 public import EthLib.Consensus.Proofs.Transition.PaymentReleaseWithdrawals
 public import EthLib.Consensus.Proofs.Transition.PendingConsolidations

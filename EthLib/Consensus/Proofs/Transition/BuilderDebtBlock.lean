@@ -90,26 +90,41 @@ theorem BuilderDebtCovered.upgradeToHeze {pre : BeaconState preset .glamsterdam}
 
 /-! ## Blocks -/
 
-/-- The parent payload never shrinks the registry of builders. -/
+/-- The parent payload keeps or grows the registry of builders.
+
+It adds at most one builder for each builder deposit request that a payload may carry. -/
 private theorem builders_size_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     {body : BeaconBlockBody preset fork}
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
-    (state.builders gloas).data.size ≤ (after.builders gloas).data.size := by
+    (state.builders gloas).data.size ≤ (after.builders gloas).data.size ∧
+      (after.builders gloas).data.size ≤ (state.builders gloas).data.size +
+        preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
     ⟨-, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
       exitsOk, -, rfl⟩
-  · exact Nat.le_refl _
+  · exact ⟨Nat.le_refl _, Nat.le_add_right _ _⟩
   have paid := settleParentPayment_builders settledOk
   -- The requests of validators keep the builder fields.
   have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
-  have deposited := foldlM_ok_invariant
+  -- Each builder deposit adds at most one builder, and each exit none.
+  have grown := foldlM_ok_invariant
     (fun s => (state.builders gloas).data.size ≤ (s.builders gloas).data.size)
     (fun _ _ _ before ok => Nat.le_trans before (processBuilderDepositRequest_buildersGrow ok))
     (Nat.le_of_eq (by rw [frame.builders, paid])) buildersOk
-  exact foldlM_ok_invariant
+  have deposited := foldlM_ok_le_add_sum (fun s => (s.builders gloas).data.size) (fun _ => 1)
+    (fun _ _ _ ok => processBuilderDepositRequest_builders_le ok) buildersOk
+  have exited := foldlM_ok_le_add_sum (fun s => (s.builders gloas).data.size) (fun _ => 0)
+    (fun _ _ _ ok => Nat.le_of_eq (processBuilderExitRequest_builders_size ok)) exitsOk
+  have kept := foldlM_ok_invariant
     (fun s => (state.builders gloas).data.size ≤ (s.builders gloas).data.size)
     (fun _ _ _ before ok => Nat.le_trans before (processBuilderExitRequest_buildersGrow ok))
-    deposited exitsOk
+    grown exitsOk
+  -- A payload holds at most its limit of builder deposit requests.
+  have few := ((body.parentExecutionRequests gloas).builderDeposits gloas).bound
+  simp only [List.map_const', List.sum_replicate_nat, Nat.mul_one, Nat.mul_zero, Nat.add_zero,
+    Array.length_toList] at deposited exited
+  rw [frame.builders, paid] at deposited
+  exact ⟨kept, Nat.le_trans exited (by omega)⟩
 
 /-- The sync aggregate keeps the builder fields, the slot and the slot of the latest block. -/
 private theorem builderFrame_processSyncAggregate {altair : .altair ≤ fork}
@@ -184,10 +199,15 @@ theorem processBlock_gloas_steps (gloas : .glamsterdam ≤ fork)
     processOperations_builders gloas run.operatedOk, votedFrame.1.builders, revealedFrame.builders,
     processExecutionPayloadBid_builders gloas biddedOk]
 
-/-- From Gloas, a block never shrinks the registry of builders. -/
-theorem processBlock_buildersGrow (gloas : .glamsterdam ≤ fork) {block : BeaconBlock preset fork}
+/-- From Gloas, a block keeps or grows the registry of builders.
+
+It adds at most one builder for each builder deposit request that a payload may carry. -/
+private theorem builders_size_processBlock (gloas : .glamsterdam ≤ fork)
+    {block : BeaconBlock preset fork}
     (computed : Consensus.processBlock config checks engine state block = .ok after) :
-    (state.builders gloas).data.size ≤ (after.builders gloas).data.size := by
+    (state.builders gloas).data.size ≤ (after.builders gloas).data.size ∧
+      (after.builders gloas).data.size ≤ (state.builders gloas).data.size +
+        preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat := by
   obtain ⟨parented, headed, _, _, _, _, _, parentOk, headedOk, -, -, -, -, -, -, size⟩ :=
     processBlock_gloas_steps gloas computed
   have kept : headed.builders = parented.builders := by
@@ -195,6 +215,27 @@ theorem processBlock_buildersGrow (gloas : .glamsterdam ≤ fork) {block : Beaco
     rfl
   rw [← size, kept]
   exact builders_size_processParentExecutionPayload parentOk
+
+/-- From Gloas, a block never shrinks the registry of builders. -/
+theorem processBlock_buildersGrow (gloas : .glamsterdam ≤ fork) {block : BeaconBlock preset fork}
+    (computed : Consensus.processBlock config checks engine state block = .ok after) :
+    (state.builders gloas).data.size ≤ (after.builders gloas).data.size :=
+  (builders_size_processBlock gloas computed).1
+
+/-- The parent payload adds at most one builder per builder deposit request it may carry. -/
+theorem processParentExecutionPayload_builders_le {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork}
+    (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
+    (after.builders gloas).data.size ≤
+      (state.builders gloas).data.size + preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat :=
+  (builders_size_processParentExecutionPayload computed).2
+
+/-- From Gloas, a block adds at most one builder per builder deposit request a payload may carry. -/
+theorem processBlock_builders_le (gloas : .glamsterdam ≤ fork) {block : BeaconBlock preset fork}
+    (computed : Consensus.processBlock config checks engine state block = .ok after) :
+    (after.builders gloas).data.size ≤
+      (state.builders gloas).data.size + preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat :=
+  (builders_size_processBlock gloas computed).2
 
 /-- Before a block, the latest block is older than the slot of the state.
 

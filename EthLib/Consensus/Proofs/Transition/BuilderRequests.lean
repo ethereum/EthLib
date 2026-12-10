@@ -207,14 +207,18 @@ theorem processBuilderExitRequest_builders {request : BuilderExitRequest}
     obtain ⟨_, rfl⟩ := setBuilder_ok set
     exact ⟨_, rfl⟩
 
-/-- A builder deposit never shrinks the registry of builders. -/
-theorem processBuilderDepositRequest_buildersGrow {request : BuilderDepositRequest}
+/-- A builder deposit keeps or grows the registry of builders by at most one.
+
+A new key takes a reusable position or is appended, and a known key changes its builder in place.
+-/
+private theorem builders_size_processBuilderDepositRequest {request : BuilderDepositRequest}
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
-    (state.builders gloas).data.size ≤ (after.builders gloas).data.size := by
+    (state.builders gloas).data.size ≤ (after.builders gloas).data.size ∧
+      (after.builders gloas).data.size ≤ (state.builders gloas).data.size + 1 := by
   unfold processBuilderDepositRequest at computed
   split at computed
   · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ Nat.le_refl _
+    exact computed ▸ ⟨Nat.le_refl _, Nat.le_succ _⟩
   split at computed
   · simp only [bind_ok_iff] at computed
     obtain ⟨_, _, computed⟩ := computed
@@ -226,7 +230,7 @@ theorem processBuilderDepositRequest_buildersGrow {request : BuilderDepositReque
         cases computed
         simp [BeaconState.putBuilder]
     · simp only [pure, Except.pure, Except.ok.injEq] at computed
-      exact computed ▸ Nat.le_refl _
+      exact computed ▸ ⟨Nat.le_refl _, Nat.le_succ _⟩
   · dsimp only at computed
     obtain ⟨_, _, computed⟩ := bind_ok_iff.mp computed
     split at computed
@@ -236,16 +240,34 @@ theorem processBuilderDepositRequest_buildersGrow {request : BuilderDepositReque
       cases computed
       simp [BeaconState.putBuilder]
 
-/-- A builder exit request never shrinks the registry of builders. -/
-theorem processBuilderExitRequest_buildersGrow {request : BuilderExitRequest}
+/-- A builder deposit never shrinks the registry of builders. -/
+theorem processBuilderDepositRequest_buildersGrow {request : BuilderDepositRequest}
+    (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
+    (state.builders gloas).data.size ≤ (after.builders gloas).data.size :=
+  (builders_size_processBuilderDepositRequest computed).1
+
+/-- A builder deposit adds at most one builder to the registry. -/
+theorem processBuilderDepositRequest_builders_le {request : BuilderDepositRequest}
+    (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
+    (after.builders gloas).data.size ≤ (state.builders gloas).data.size + 1 :=
+  (builders_size_processBuilderDepositRequest computed).2
+
+/-- A builder exit request keeps the number of builders. -/
+theorem processBuilderExitRequest_builders_size {request : BuilderExitRequest}
     (computed : processBuilderExitRequest config state gloas request = .ok after) :
-    (state.builders gloas).data.size ≤ (after.builders gloas).data.size := by
+    (after.builders gloas).data.size = (state.builders gloas).data.size := by
   rcases processBuilderExitRequest_cases computed with rfl | ⟨_, _, _, _, _, exited⟩
-  · exact Nat.le_refl _
+  · rfl
   simp only [initiateBuilderExit, bind_ok_iff] at exited
   obtain ⟨_, _, _, _, set⟩ := exited
   obtain ⟨_, rfl⟩ := setBuilder_ok set
   simp [BeaconState.putBuilder]
+
+/-- A builder exit request never shrinks the registry of builders. -/
+theorem processBuilderExitRequest_buildersGrow {request : BuilderExitRequest}
+    (computed : processBuilderExitRequest config state gloas request = .ok after) :
+    (state.builders gloas).data.size ≤ (after.builders gloas).data.size :=
+  Nat.le_of_eq (processBuilderExitRequest_builders_size computed).symm
 
 /-- Registering a builder rejects its chosen position when it is at least `2^64`. -/
 theorem addBuilderToRegistry_error_of_le {pubkey : BLSPubkey} {version : UInt8}

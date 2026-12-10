@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.BalanceNotRaised
+public import EthLib.Consensus.Proofs.Transition.Chain
 public import EthLib.Consensus.Proofs.Transition.DepositCarry
 public import EthLib.Consensus.Proofs.Transition.EpochDecomposition
 public import EthLib.Consensus.Proofs.Transition.Totality.Inactivity
@@ -520,15 +521,36 @@ theorem stateTransition_validators_size_le (gloas : .glamsterdam ≤ fork)
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
   obtain ⟨run, rfl⟩ := stateTransition_steps ok
   obtain ⟨later, grow⟩ := processSlots_validators_size_le run.advancedOk
-  have block := processBlock_validators_size_le run.block.processedOk
-  have none : blockDepositCount signed.message.body = 0 := by
-    unfold blockDepositCount
-    exact dite_eq_right_of_eq_false (eq_false (Nat.not_lt_of_le gloas))
+  have block := processBlock_validators_size_le_of_gloas gloas run.block.processedOk
   have sameEpoch : getCurrentEpoch run.result = getCurrentEpoch run.advanced := by
     simp only [getCurrentEpoch, processBlock_slot run.block.processedOk]
   rw [sameEpoch]
   -- The result is the state after the block, so the bound of the block applies to it.
   exact ⟨later, by dsimp only [StateTransitionRun.result, ApplySignedBlockRun.result]; omega⟩
+
+/-- From Gloas, one step of a chain inside one fork bounds the growth of the validators.
+
+The epoch never moves back.
+
+It adds at most one epoch's pending deposits for each epoch it crosses.
+
+A slot adds validators only at an epoch end, and a block adds none. -/
+theorem ChainStep.validators_size_le_of_gloas (gloas : .glamsterdam ≤ fork)
+    {state after : BeaconState preset fork}
+    (step : ChainStep config checks ⟨fork, state⟩ ⟨fork, after⟩) :
+    (getCurrentEpoch state).toNat ≤ (getCurrentEpoch after).toNat ∧
+      after.validators.data.size ≤ state.validators.data.size +
+        ((getCurrentEpoch after).toNat - (getCurrentEpoch state).toNat) *
+          preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
+  rcases step.slot_or_block with computed | ⟨_, block, computed⟩
+  · refine ⟨?_, advanceSlot_validators_size_le computed⟩
+    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, advanceSlot_slot computed]
+    exact Nat.div_le_div_right (Nat.le_succ _)
+  · have epochs : getCurrentEpoch after = getCurrentEpoch state :=
+      congrArg (computeEpochAtSlot preset) (processBlock_slot computed)
+    have grown := processBlock_validators_size_le_of_gloas gloas computed
+    rw [epochs]
+    exact ⟨Nat.le_refl _, by omega⟩
 
 end RegistryGrowth
 
