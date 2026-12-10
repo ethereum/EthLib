@@ -455,6 +455,47 @@ theorem stake_le_computeCommitteeWeightBetweenSlots {head : Root}
   rw [participantsOk, Except.ok.injEq] at readOk
   exact readOk ▸ (inside v member).1
 
+/-- A total less the store's weight of the committees of a range is at most a stake plus an excess.
+
+The state that gives the balances also gives the active validators, at its current epoch.
+
+The checked read of those validators must succeed.
+
+The stake is of those validators outside the committees.
+
+The excess is what the total exceeds the stake of all of them by.
+-/
+theorem sub_computeCommitteeWeightBetweenSlots_le {head : Root}
+    {balanceSource : BeaconState preset fork} {startSlot endSlot : Slot}
+    {participants : Std.TreeSet ValidatorIndex} {weight : Gwei} {indices : List ValidatorIndex}
+    (total : ℕ)
+    -- The checked read lists the active validators, so each of them has a 64-bit index.
+    (checked : getActiveValidatorIndicesChecked balanceSource (getCurrentEpoch balanceSource) =
+      .ok indices)
+    (participantsOk : store.getCommitteesBetweenSlots head startSlot endSlot = .ok participants)
+    (weightOk : store.computeCommitteeWeightBetweenSlots head balanceSource startSlot endSlot =
+      .ok weight) :
+    total - weight.toNat ≤
+      stake (fun v => balanceAt balanceSource v.toNat)
+          {v ∈ (getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource)).toFinset |
+            v ∉ participants} +
+        (total - stake (fun v => balanceAt balanceSource v.toNat)
+          (getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource)).toFinset) := by
+  -- The weight covers the active validators inside the committees, whatever the shuffling.
+  have inside := stake_le_computeCommitteeWeightBetweenSlots
+    (W := {v ∈ (getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource)).toFinset |
+      v ∈ participants}) participantsOk weightOk fun v member => by
+    obtain ⟨active, inParticipants⟩ := Finset.mem_filter.mp member
+    exact ⟨inParticipants,
+      (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp
+        (by rw [getActiveValidatorIndicesChecked_ok checked]; exact List.mem_toFinset.mp active)⟩
+  -- The active validators are those inside the committees and those outside.
+  have split := Finset.sum_filter_add_sum_filter_not
+    (getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource)).toFinset
+    (· ∈ participants) (fun v => balanceAt balanceSource v.toNat)
+  simp only [stake] at inside split ⊢
+  omega
+
 /-- The store's votes for any of a list of nodes from the committees of a range are a stake.
 
 With the nodes of the parent, this is the observed weight of arXiv 2405.00549v4, Definition 5. -/

@@ -4591,7 +4591,14 @@ Both results need the registries of the states to stay within the limit of the p
 `StaticPair` does not cover the pulled-up state of the head, which the store does not hold, and it gives only an inclusion of the active Byzantine validators.
 So the agreement of shufflings and the total active balance need more than it.
 The honest support of the target of the current epoch takes the total active balance less the weight of the committees so far as the weight still to vote.
-No theorem proves that, which rests on the shuffling of the head and its pulled-up state agreeing on the active validators of the epoch.
+`Store.sub_computeCommitteeWeightBetweenSlots_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/Indicators.lean`) shows that this difference is at most a stake with two parts.
+The first is the effective balance of the validators outside those committees that are active at the current epoch of the state that gives the balances.
+The second is what the total exceeds that active stake by.
+The excess is zero once the active stake reaches one increment, below which the total is floored at one increment (`getTotalBalance_ok_iff_stake`, `Consensus/Proofs/Transition/FfgStake.lean`).
+The bound holds for whatever shuffling the store reads the committees from, so it needs no agreement between the shuffling of the head and its pulled-up state.
+It needs the checked read of the active validators of the state that gives the balances to succeed, as the rule's read of the total active balance does.
+No theorem yet shows that the active validators outside the committees so far are in the committees of the slots still to come.
+That fact rests on the agreement of the two shufflings, and the count above does not use it.
 Each member of the committees must also be in the source of balances, or the rule fails; no theorem bounds the epochs between that source and the range.
 
 `Execution.equivocatingIndices_honest` (`Consensus/Proofs/ForkChoice/HonestEquivocators.lean`) proves, for the store of each honest validator in an execution of the network model, that no known equivocator is honest.
@@ -4866,6 +4873,11 @@ It assumes that the Byzantine stake is at most the threshold share of the active
 Those are the committees of the epoch so far.
 It also assumes that the honest validators of the slots still to come hold the share that the rule counts for them.
 They hold a third of the margin on top of it.
+`TargetCountBounds.of_remaining` derives that second assumption from one on stakes, all read from the pulled-up state of the head.
+It asks that the honest unslashed validators outside the committees so far hold the honest share of the active stake outside them, with a third of the margin on top.
+Three parts of that stake count as not honest: the Byzantine validators, the slashed honest validators, and the excess of the total over the active stake.
+The rule rounds the weight still to vote down to a whole percent, which only lowers its count, so the rounding adds no term.
+The validators outside the committees so far are not shown to be those of the slots still to come; see the weight bound of the honest support above.
 The rule checks none of these; they are assumptions on the run.
 The theorem takes an anchored store from an anchor state with `Invariant` and a positive slot duration, at every fork.
 It takes two seed lookaheads of at least one epoch, and a ring of mixes longer than the minimum lookahead plus one.
