@@ -12,6 +12,8 @@ import EthLib.Base.Proofs.Bytes
 An upgrade keeps the beacon header of a light client header, and the beacon headers of a store.
 
 It keeps a valid header valid, under conditions on its slot and on the configuration.
+
+The upgrade of an Electra header to Gloas succeeds when the logs bloom of the preset is not empty.
 -/
 
 @[expose] public section
@@ -45,6 +47,64 @@ theorem LightClientHeader.toGloas_beacon {config : Config} {post : Fork}
   all_goals first
     | (cases computed; done)
     | (cases computed; rfl)
+
+/-- The Gloas header of an Electra header exists when the logs bloom of the preset is not empty. -/
+theorem LightClientHeader.toGloas_ok [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] {config : Config}
+    {post : Fork} (gloas : .glamsterdam ≤ post) (header : LightClientHeader preset .pectra) :
+    ∃ upgraded, header.toGloas config gloas = .ok upgraded := by
+  -- A proof of at most five nodes, then the old branch of four, fits the Gloas depth of eleven.
+  have fits : ∀ proof : List Bytes32, proof.length ≤ 5 → ∃ branch,
+      branchVector (executionBranchGindex post).log2 (normalizeMerkleBranch
+        (proof ++ (header.executionBranch (by decide)).toList) EXECUTION_BLOCK_HASH_GINDEX_GLOAS) =
+        .ok branch := by
+    intro proof short
+    have deep : (executionBranchGindex post).log2 = 11 := by
+      simp [executionBranchGindex, gloas, EXECUTION_BLOCK_HASH_GINDEX_GLOAS]
+    have old : (executionBranchGindex Fork.pectra).log2 = 4 := by
+      simp [executionBranchGindex, EXECUTION_PAYLOAD_GINDEX,
+        show ¬ Fork.glamsterdam ≤ Fork.pectra by decide]
+    have target : EXECUTION_BLOCK_HASH_GINDEX_GLOAS.log2 = 11 := by
+      simp [EXECUTION_BLOCK_HASH_GINDEX_GLOAS]
+    have size : (normalizeMerkleBranch (proof ++ (header.executionBranch (by decide)).toList)
+        EXECUTION_BLOCK_HASH_GINDEX_GLOAS).toArray.size = (executionBranchGindex post).log2 := by
+      simp only [normalizeMerkleBranch, List.size_toArray, List.length_append,
+        List.length_replicate, Vector.length_toList, target, old, deep]
+      omega
+    unfold branchVector
+    rw [Base.exactArray_of_size_eq _ size]
+    exact ⟨_, rfl⟩
+  unfold LightClientHeader.toGloas
+  split
+  · exact ⟨_, rfl⟩
+  -- Every execution header is sized, and a non-empty logs bloom makes it a lawful SSZ type.
+  --
+  -- So the proof of its block hash exists, and the old branch follows it.
+  simp only [bind, Except.bind, pure, Except.pure]
+  split
+  · -- From Deneb, the proof is that of the block hash in the execution header, five nodes.
+    obtain ⟨-, proof, -, built, -⟩ := computeMerkleProof_isValidNormalizedMerkleBranch
+      (header.execution ⟨by decide, by decide⟩) (ExecutionPayloadHeader.sized _)
+      (by decide : 2 ≤ payloadHeaderBlockHashGindex Fork.pectra)
+      (ExecutionPayloadHeader.nodeRoot_blockHash (by decide) (by decide) _)
+    have long := computeMerkleProof_length _ (by decide) built
+    rw [LightClientError.liftRoot_ok.mpr built]
+    obtain ⟨branch, made⟩ := fits proof (by rw [long]; decide)
+    simp only [made]
+    exact ⟨_, rfl⟩
+  split
+  · -- From Capella, it is that of the block hash in the Capella form of the header, four nodes.
+    obtain ⟨-, proof, -, built, -⟩ := computeMerkleProof_isValidNormalizedMerkleBranch
+      ((header.execution ⟨by decide, by decide⟩).toCapella (by decide))
+      (ExecutionPayloadHeader.sized _)
+      (by decide : 2 ≤ payloadHeaderBlockHashGindex Fork.shapella)
+      (ExecutionPayloadHeader.nodeRoot_blockHash (by decide) (by decide) _)
+    have long := computeMerkleProof_length _ (by decide) built
+    rw [LightClientError.liftRoot_ok.mpr built]
+    obtain ⟨branch, made⟩ := fits proof (by rw [long]; decide)
+    simp only [made]
+    exact ⟨_, rfl⟩
+  · -- Before Capella the hash and the branch are zero, with nothing to compute.
+    exact ⟨_, rfl⟩
 
 /-- A branch vector holds the list it was made from. -/
 theorem branchVector_toList {depth : Nat} {branch : List Bytes32}

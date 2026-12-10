@@ -8776,10 +8776,20 @@ Each update is kept in its own form, as the [same document](https://github.com/e
 `LightClientUpdate.updateRank_upgrade` (`Consensus/Proofs/LightClient/BestUpdates.lean`) shows that an upgrade keeps the rank of an update, the key that `isBetterUpdate_eq_rank_lt` (`Consensus/Proofs/LightClient/Sync.lean`) orders.
 So `isBetterAnyUpdate_eq` shows that a comparison that succeeds orders the two ranks, whichever update was upgraded.
 `isBetterAnyUpdate_same` shows that two updates of one fork compare as `isBetterUpdate` does.
-An upgrade from a fork before Gloas to Gloas or later computes a Merkle proof, which can fail in the types.
-`bestUpdatesByPeriod` then returns that error for the whole map, rather than skip the candidate; the source does not settle this case.
-`bestUpdatesByPeriod_ok_of_side` shows that it succeeds when the candidates are all of forks before Gloas, or all of Gloas and later.
-No theorem shows that it succeeds for a period that spans the Gloas fork.
+An upgrade from a fork before Gloas to Gloas or later computes a Merkle proof of the block hash in the execution header.
+`bestUpdatesByPeriod` would return the error of a failed proof for the whole map, rather than skip the candidate.
+In the source the proof always exists, so the source has no such case.
+`LightClientHeader.toGloas_ok` (`Consensus/Proofs/LightClient/Upgrade.lean`) shows that the upgrade of every Electra header to Gloas returns a header when the logs bloom of the preset has a nonzero size (`NeZero BYTES_PER_LOGS_BLOOM`).
+From the Deneb fork epoch it computes the proof of the block hash at generalized index 44 of the execution header.
+From the Capella fork epoch it computes that proof at generalized index 28 of the Capella form of the header, and before Capella it computes none.
+Both proofs exist because every execution header is sized: the preset bounds the one list it holds, its extra data.
+The condition on the logs bloom makes the header a lawful SSZ type, which the proof lemmas need.
+Each proof, followed by the old branch, has at most 9 nodes.
+Zero nodes in front bring it to the 11 of a Gloas branch.
+Mainnet and minimal meet the condition; no theorem covers a preset with an empty logs bloom.
+`bestUpdatesByPeriod_ok` shows that under that condition `bestUpdatesByPeriod` returns a map for every list of candidates, also for a period that spans the Gloas fork.
+It states only that the computation returns; which update the map holds for a period is what `bestUpdatesByPeriod_not_better` and the rank lemmas above state.
+`bestUpdatesByPeriod_ok_of_side` needs no condition on the preset, for candidates that are all of forks before Gloas, or all of Gloas and later.
 `bestUpdatesByPeriod_period` (`Consensus/Proofs/LightClient/BestUpdates.lean`) shows that the best update of a period has its attested and signature slots in that period.
 `bestUpdatesByPeriod_not_better` shows that no counted candidate of that period has a higher rank, whether or not the two compare.
 `bestUpdatesByPeriod_not_isBetterAnyUpdate` and `bestUpdatesByPeriod_not_isBetterUpdate` restate it with `isBetterAnyUpdate`, and with `isBetterUpdate` for a candidate of the same fork.

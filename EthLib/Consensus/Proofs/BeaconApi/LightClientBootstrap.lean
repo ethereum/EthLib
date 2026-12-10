@@ -50,21 +50,6 @@ theorem forkAtEpoch_started {config : Config} {epoch : Epoch}
     simp only [order, Fork.ctorIdx, UInt64.le_iff_toNat_le, Nat.not_le] at * <;>
     omega
 
-/-- A branch that a full node builds for a node below the root has one node per level. -/
-theorem computeMerkleProof_length {α : Type} [SszType α] (value : α) {gindex : Nat}
-    (named : 2 ≤ gindex) {proof : List Bytes32}
-    (built : computeMerkleProof value gindex = .ok proof) : proof.length = Nat.log2 gindex := by
-  have positive : Nat.log2 gindex ≠ 0 := Nat.ne_of_gt (log2_pos named)
-  have measured : gindexLength gindex = .ok (Nat.log2 gindex) := by
-    have indexed : ¬gindex < 1 := by omega
-    simp [gindexLength, gindexDepth, indexed, positive, bind, Except.bind]
-  simp only [computeMerkleProof, buildProof, nodeRoots_eq_mapM, getBranchIndices, getPathIndices,
-    measured,
-    bind_ok_iff, pure, Except.pure, Except.ok.injEq, exists_eq_left'] at built
-  obtain ⟨nodes, read, chunked⟩ := built
-  rw [Base.mapM_ok_length chunked, Base.mapM_ok_length read]
-  simp
-
 /-- A value stored with its root has the root of the bare value. -/
 theorem hashTreeRoot_rooted {α : Type} [SszType α] (rooted : Rooted α) :
     SszType.hashTreeRoot rooted = SszType.hashTreeRoot rooted.value := by
