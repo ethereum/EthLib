@@ -7142,7 +7142,7 @@ The second is `PendingSources` at `w`: each source pending at `w` is in its regi
 The proof uses it because `effective_gain_from_balance`, which bounds the effective balance of a source pending at `w`, needs the source in the registry of `w`.
 No theorem shows that either sum is reached, and no theorem bounds the increases or the rises by churn.
 The second sum counts every charge of the run, also an exit that is not a consolidation.
-No theorem lifts the second premise.
+For a start `w` that no run from genesis reaches, no theorem removes the second premise.
 That needs a bound on the effective balance of a validator that the run creates, through `EffectiveKept` for indices outside the registry of `w`.
 `source_safety_of_weakSubjectivityPeriod_of_settled` (`DirectSafety/ExitCarry.lean`) puts the loss budget and the bound of the exit carry from `w`, `exitCarryBound`, in the excess of the margin.
 `source_safety_of_weakSubjectivityPeriod_before_electra` (`DirectSafety/WeakSubjectivity.lean`) gives the same bound from a state `x` before Electra, with the Phase 0 period.
