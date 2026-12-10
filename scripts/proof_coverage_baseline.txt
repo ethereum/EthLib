@@ -9859,6 +9859,7 @@ touched pectra EthLib.Consensus.computePtc
 touched fusaka EthLib.Consensus.computePtc
 touched glamsterdam EthLib.Consensus.computePtc
 touched hegota EthLib.Consensus.computePtc
+touched hegota EthLib.Consensus.computePtcOf
 touched phase0 EthLib.Consensus.computeShuffledIndex
 touched altair EthLib.Consensus.computeShuffledIndex
 touched bellatrix EthLib.Consensus.computeShuffledIndex
