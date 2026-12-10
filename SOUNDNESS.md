@@ -1871,12 +1871,12 @@ Before Gloas it also needs one blob per commitment.
 `verifyDataColumnSidecarKzgProofs_of_getDataColumnSidecars` shows that the batch check accepts each sidecar of the column builder.
 For a well-formed setup, it needs cells, proofs and commitments that come from the same blobs, in order.
 Those commitments are the carried ones before Gloas, and those of the bid from Gloas.
-`verifyDataColumnSidecar_getDataColumnSidecars_iff` shows when a sidecar of the column builder passes its shape check.
-A built sidecar always has a row, an index below `NUMBER_OF_COLUMNS`, and one cell and one proof per row.
-So it passes exactly when two premises hold, and the builder checks neither of them.
+`verifyDataColumnSidecar_eq_true_iff_of_getDataColumnSidecars` shows when a sidecar of the column builder passes its shape check.
+A built sidecar always comes from at least one row, has an index below `NUMBER_OF_COLUMNS`, and holds one cell and one proof per row (`shape_of_mem_getDataColumnSidecars`).
+So it passes exactly when two conditions hold, and the builder checks neither of them.
 Before Gloas there are at most as many rows as the blob limit at the epoch of the header.
 From Gloas the bid holds one commitment per row.
-`verifyDataColumnSidecar_of_getDataColumnSidecarsFromBlock` states the same for the sidecars of a block.
+`verifyDataColumnSidecar_of_getDataColumnSidecarsFromBlock` shows that the sidecars of a block pass under the same two conditions.
 There the limit is at the epoch of the block, and the commitments are those of its bid.
 
 A node can build column sidecars itself: by rebuilding the data from at least half of the columns, or from the blobs that its execution layer returns for a block.
