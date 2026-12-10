@@ -33,32 +33,6 @@ variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
 
 /-! ## The attesters of a block of bits -/
 
-/-- The attesters of a committee whose bits sit as a block inside longer bits, from its offset.
-
-The block has one bit per member, and the attesters are those of the block alone. -/
-private theorem committeeAttesters_block {bits block : Array Bool} {before after : List Bool}
-    {committee : Array ValidatorIndex} (split : bits.toList = before ++ block.toList ++ after)
-    (sized : block.size = committee.size) :
-    committeeAttesters bits before.length committee = committeeAttesters block 0 committee := by
-  have lengths := congrArg List.length split
-  simp only [Array.length_toList, List.length_append] at lengths
-  -- Each bit of the block is the bit at its place in the longer bits.
-  have read : ∀ seat < block.size,
-      bits.getD (before.length + seat) false = block.getD seat false := by
-    intro seat inside
-    rw [Array.getD_eq_getD_getElem?, Array.getD_eq_getD_getElem?, ← Array.getElem?_toList,
-      ← Array.getElem?_toList, split, List.append_assoc,
-      List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
-      List.getElem?_append_left (by simpa using inside)]
-  unfold committeeAttesters
-  rw [ite_eq_right (by omega), ite_eq_right (by omega)]
-  congr 1
-  refine List.filterMap_congr fun ⟨member, seat⟩ inside => ?_
-  have below : seat < committee.size := by
-    have := (List.mem_zipIdx inside).2.1
-    simpa using this
-  simp only [Nat.zero_add, read seat (sized ▸ below)]
-
 /-- From Electra, the attesters of committees whose bits sit as blocks one after the other.
 
 Each committee is read at its index, and its block has one bit per member.
@@ -440,41 +414,6 @@ theorem nodup_flatten_of_distinct_committees {electra : .pectra ≤ fork}
     subst same
     exact distinct.2.2 index named index (List.mem_flatMap.mpr ⟨other, otherMember, named'⟩) rfl
 
-/-- From Electra, committees whose bits sit as blocks one after the other each pass.
-
-Each block, read alone with its one committee, passes the walk with its own size.
-
-The walk over all the committees then reaches the size of the bits. -/
-private theorem attestationCommitteesSize_blocks {data : AttestationData} {bits : Array Bool}
-    (blocks : List (CommitteeIndex × Array Bool))
-    (good : ∀ block ∈ blocks,
-      attestationCommitteesSize state data block.2 [block.1] 0 = .ok block.2.size)
-    {before : List Bool} (split : bits.toList = before ++ blocks.flatMap (·.2.toList)) :
-    attestationCommitteesSize state data bits (blocks.map (·.1)) before.length =
-      .ok bits.size := by
-  induction blocks generalizing before with
-  | nil =>
-    have lengths := congrArg List.length split
-    simp only [Array.length_toList, List.flatMap_nil, List.append_nil] at lengths
-    rw [List.map_nil, attestationCommitteesSize_nil, lengths]
-  | cons block rest ih =>
-    have alone := good block List.mem_cons_self
-    rw [attestationCommitteesSize_cons] at alone
-    obtain ⟨count, countOk, alone⟩ := bind_ok_iff.mp alone
-    obtain ⟨⟨⟩, belowOk, alone⟩ := bind_ok_iff.mp alone
-    obtain ⟨committee, committeeOk, alone⟩ := bind_ok_iff.mp alone
-    obtain ⟨here, hereOk, alone⟩ := bind_ok_iff.mp alone
-    obtain ⟨⟨⟩, someOk, alone⟩ := bind_ok_iff.mp alone
-    rw [attestationCommitteesSize_nil, Except.ok.injEq, Nat.zero_add] at alone
-    rw [List.flatMap_cons, ← List.append_assoc] at split
-    -- The block sits inside the bits, so its committee has the same attesters there.
-    have inBits := committeeAttesters_block split alone.symm
-    have rest' := ih (fun other member => good other (List.mem_cons_of_mem _ member)) split
-    simp only [List.length_append, Array.length_toList, ← alone] at rest'
-    rw [List.map_cons, attestationCommitteesSize_cons]
-    simp only [bind, Except.bind] at countOk belowOk committeeOk hereOk someOk ⊢
-    simp only [countOk, belowOk, committeeOk, inBits, hereOk, someOk, rest']
-
 /-- From Electra, the on-chain aggregate of network aggregates passes the committee check.
 
 With `isValidIndexedAttestation_of_computeOnChainAggregate`, it gives two premises of a theorem.
@@ -513,16 +452,9 @@ theorem checkAttestationCommittees_of_computeOnChainAggregate {electra : .pectra
       attestationCommitteesSize state data keyed.2.aggregationBits.bits [keyed.1] 0 =
         .ok keyed.2.aggregationBits.bits.size := by
     intro keyed member
-    have passed := checked keyed.2 (inNetwork keyed member)
-    unfold checkAttestationCommittees at passed
-    rw [dite_eq_left electra, named keyed member, sameData keyed.2 (inNetwork keyed member)]
-      at passed
-    -- The check is the index check, then the walk, then the length of the bits.
-    cases sizeOk : attestationCommitteesSize state data keyed.2.aggregationBits.bits [keyed.1] 0
-    all_goals by_cases gloas : Fork.glamsterdam ≤ fork
-    all_goals by_cases two : data.index < 2
-    all_goals by_cases zero : data.index = 0
-    all_goals simp_all [ensure, bind, Except.bind]
+    have passed := (checkAttestationCommittees_eq_ok_iff_of_electra electra).mp
+      (checked keyed.2 (inNetwork keyed member))
+    rwa [named keyed member, sameData keyed.2 (inNetwork keyed member)] at passed
   -- The bits of the aggregate are the blocks of the network aggregates, in their order.
   have split : attestation.aggregationBits.bits.toList =
       [] ++ (ordered.map fun keyed => (keyed.1, keyed.2.aggregationBits.bits)).flatMap
@@ -534,12 +466,11 @@ theorem checkAttestationCommittees_of_computeOnChainAggregate {electra : .pectra
       obtain ⟨keyed, keyedMember, rfl⟩ := List.mem_map.mp member
       exact (each keyed keyedMember).2) split
   rw [List.map_map, List.length_nil] at walked
-  unfold checkAttestationCommittees
-  rw [dite_eq_left electra, committeesEq, attestationData]
   simp only [Function.comp_def] at walked
-  -- The index check reads the shared data, and the walk reaches the length of the bits.
-  have index := (each first firstMember).1
-  by_cases gloas : Fork.glamsterdam ≤ fork
-  all_goals simp_all [ensure, bind, Except.bind]
+  refine (checkAttestationCommittees_eq_ok_iff_of_electra electra).mpr ⟨?_, ?_⟩
+  · rw [attestationData]
+    exact (each first firstMember).1
+  · rw [committeesEq, attestationData]
+    exact walked
 
 end EthLib.Consensus
