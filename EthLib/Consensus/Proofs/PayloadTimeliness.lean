@@ -978,6 +978,55 @@ theorem getElem_cutPtcWindow {post : Base.Fork}
   rw [Vector.getElem_extract]
   simp
 
+/-- A state that keeps the slot and holds the cut window of another reads each committee cut.
+
+A lookup that fails in the first state fails in the second, with the same error. -/
+theorem getPtc_of_cutPtcWindow {post : Base.Fork} {config : Config}
+    {state : BeaconState preset fork} {after : BeaconState preset post}
+    {gloas : .glamsterdam ≤ fork} {gloasPost : .glamsterdam ≤ post}
+    (sameSlot : after.slot = state.slot)
+    (cut : cutPtcWindow post (state.ptcWindow gloas) = .ok (after.ptcWindow gloasPost))
+    (fits : (ptcSize preset post).toNat ≤ (ptcSize preset fork).toNat) (slot : Slot) :
+    getPtc config after gloasPost slot =
+      (getPtc config state gloas slot).map (cutPtc post fits) := by
+  -- The position in the window reads only the slot of the state.
+  have samePosition :
+      ptcWindowPosition config after slot = ptcWindowPosition config state slot := by
+    unfold ptcWindowPosition committeeWindowPosition getCurrentEpoch
+    rw [sameSlot]
+  obtain ⟨_, window⟩ := cutPtcWindow_ok_iff.mp cut
+  unfold getPtc
+  rw [samePosition, window]
+  simp only [bind, Except.bind, RootedVector.ofVector, Vector.getElem?_map, sameSlot]
+  cases ptcWindowPosition config state slot with
+  | error _ => rfl
+  | ok position =>
+    dsimp only
+    cases (state.ptcWindow gloas).elements[position.toNat]? <;> rfl
+
+/-- The first members of a zip are the zip of the first members of its left list. -/
+private theorem zip_take_left {α β : Type} (xs : List α) (ys : List β) (n : Nat) :
+    (xs.take n).zip ys = (xs.zip ys).take n := by
+  induction n generalizing xs ys with
+  | zero => simp
+  | succ n ih => cases xs <;> cases ys <;> simp [ih]
+
+/-- The attesters of a committee are those of its cut, then the attesters on the seats it drops.
+
+Both keep the order of the seats. -/
+theorem ptcAttesters_cutPtc {post : Base.Fork} (committee : PayloadTimelinessCommittee preset fork)
+    (fits : (ptcSize preset post).toNat ≤ (ptcSize preset fork).toNat)
+    (bits : PayloadTimelinessCommitteeBits preset) :
+    ptcAttesters committee bits = ptcAttesters (cutPtc post fits committee) bits ++
+      ((committee.toList.zip bits.bits.toList).drop (ptcSize preset post).toNat).filterMap
+        fun (member, bit) => if bit then some member else none := by
+  have kept : ptcAttesters (cutPtc post fits committee) bits =
+      ((committee.toList.zip bits.bits.toList).take (ptcSize preset post).toNat).filterMap
+        (fun (member, bit) => if bit then some member else none) := by
+    simp only [ptcAttesters, cutPtc, Vector.toList_cast, Vector.toList_take, zip_take_left]
+  rw [kept, ← List.filterMap_append, List.take_append_drop]
+  rfl
+
 /-- The validators that the search starts from are the first ones it returns. -/
 private theorem prefix_of_balanceWeightedSearch {indices : Array ValidatorIndex}
     {balances : Array Gwei} {order : Nat → Nat} {seed : Bytes32} {size : Nat} :

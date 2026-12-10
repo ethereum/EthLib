@@ -9,6 +9,10 @@ import EthLib.Base.Proofs.MapM
 A batch of authorized refreshes of existing registrations, with fresh keys, succeeds in any order.
 
 Every order gives one state, which holds the data of each request at its registration.
+
+A validator can take a key once its holder refreshes to another key.
+
+In the other order, its request is skipped, since another validator holds the key.
 -/
 
 @[expose] public section
@@ -241,6 +245,108 @@ theorem foldlM_processValidatorPqRegistrationRequest_perm
     have bound := (Array.findIdx?_eq_some_iff_getElem.mp (ready x hx).2.1).1
     simp only [refreshReplace, here]
     exact Array.getElem?_setIfInBounds_self_of_lt (by rw [size, ← here]; exact bound)
+
+/-! ## A key handed from one validator to another -/
+
+/-- An authorized request whose key another validator holds keeps the state. -/
+private theorem processValidatorPqRegistrationRequest_of_held {s : BeaconState preset fork}
+    {heze : .hegota ≤ fork ∧ fork < .pq} {request : ValidatorPQRegistrationRequest}
+    {index : ValidatorIndex}
+    (authorized : ∃ p : Fin s.validators.data.size,
+      findValidatorByPubkey s request.validatorPubkey = some p ∧
+        ofNatChecked p.val = .ok index ∧
+        s.validators.data[p].exitEpoch = FAR_FUTURE_EPOCH ∧
+        hasExecutionWithdrawalCredential s.validators.data[p] = true ∧
+        credentialAddress s.validators.data[p].withdrawalCredentials = request.sourceAddress)
+    {entry : ValidatorPQRegistration} (member : entry ∈ (s.validatorPqRegistrations heze).data)
+    (other : entry.validatorIndex ≠ index) (same : pqKey entry.pqData = pqKey request.pqData) :
+    processValidatorPqRegistrationRequest s heze request = .ok s := by
+  obtain ⟨p, found, cast, live, execCred, owner⟩ := authorized
+  simp only [Fin.getElem_fin] at live execCred owner
+  have used : ((s.validatorPqRegistrations heze).data.any fun registration =>
+      registration.validatorIndex != index &&
+        pqKey registration.pqData == pqKey request.pqData) = true := by
+    rw [← Array.any_toList]
+    exact List.any_eq_true.mpr ⟨entry, by simpa using member, by simp [other, same]⟩
+  unfold processValidatorPqRegistrationRequest
+  simp [found, cast, liftAccessor, liftArith, Except.mapError, live, execCred, owner, used, bind,
+    Except.bind, pure, Except.pure]
+
+/-- A validator `b` takes the key that a validator `a` gives up by refreshing its registration.
+
+Both validators have a registration, and only the one of `a` holds the key that `b` asks for.
+
+In the other order, the request of `b` is skipped, since another validator holds its key.
+
+Only the refresh of `a` then applies. -/
+theorem processValidatorPqRegistrationRequest_handoff {s : BeaconState preset fork}
+    {heze : .hegota ≤ fork ∧ fork < .pq} {release acquire : ValidatorPQRegistrationRequest}
+    {a b : ValidatorIndex} {slotA slotB : Nat} (apart : a ≠ b)
+    -- The request of `a` refreshes its registration with a key that no registration holds.
+    (ready : ValidatorPqRefreshReady s heze slotA a release)
+    -- The request of `b` passes the checks on its validator, whose registration is at `slotB`.
+    (authorized : ∃ p : Fin s.validators.data.size,
+      findValidatorByPubkey s acquire.validatorPubkey = some p ∧
+        ofNatChecked p.val = .ok b ∧
+        s.validators.data[p].exitEpoch = FAR_FUTURE_EPOCH ∧
+        hasExecutionWithdrawalCredential s.validators.data[p] = true ∧
+        credentialAddress s.validators.data[p].withdrawalCredentials = acquire.sourceAddress)
+    (slotted : (s.validatorPqRegistrations heze).data.findIdx? (·.validatorIndex == b) =
+      some slotB)
+    -- The registration of `a` holds the key that `b` asks for, and no other one does.
+    (held : ∀ j (inside : j < (s.validatorPqRegistrations heze).data.size),
+      pqKey (s.validatorPqRegistrations heze).data[j].pqData = pqKey acquire.pqData ↔ j = slotA) :
+    let refreshed : BeaconState preset fork := { s with validatorPqRegistrations := fun _ =>
+      ⟨(s.validatorPqRegistrations heze).data.setIfInBounds slotA ⟨a, release.pqData⟩⟩ }
+    (do
+      let next ← processValidatorPqRegistrationRequest s heze release
+      processValidatorPqRegistrationRequest next heze acquire) =
+        .ok { refreshed with validatorPqRegistrations := fun _ =>
+          ⟨(refreshed.validatorPqRegistrations heze).data.setIfInBounds slotB
+            ⟨b, acquire.pqData⟩⟩ } ∧
+    (do
+      let next ← processValidatorPqRegistrationRequest s heze acquire
+      processValidatorPqRegistrationRequest next heze release) = .ok refreshed := by
+  intro refreshed
+  have first : processValidatorPqRegistrationRequest s heze release =
+      .ok (refreshReplace s heze (slotA, a, release)) :=
+    refreshReplace_of_ready (item := (slotA, a, release)) ready
+  -- The registration of `a` is at `slotA`, and it holds the key that `b` asks for.
+  obtain ⟨bound, owner, -⟩ := Array.findIdx?_eq_some_iff_getElem.mp ready.2.1
+  have oldKey := (held slotA bound).mpr rfl
+  -- Before the refresh, `a` holds that key, so the request of `b` is skipped.
+  have skipped := processValidatorPqRegistrationRequest_of_held authorized
+    (Array.getElem_mem bound) (beq_iff_eq.mp owner ▸ apart) oldKey
+  -- After it, no registration holds that key, and `b` keeps its registration at `slotB`.
+  have readyB : ValidatorPqRefreshReady (refreshReplace s heze (slotA, a, release)) heze slotB b
+      acquire := by
+    refine ⟨authorized, ?_, fun entry member => ?_⟩
+    · have same := congrArg (fun indices : Array ValidatorIndex => indices.findIdx? (· == b))
+        (indices_after_refreshReplace (item := (slotA, a, release)) ready)
+      simpa only [Array.findIdx?_map, Function.comp_def, slotted] using same
+    · change entry ∈ (s.validatorPqRegistrations heze).data.setIfInBounds slotA
+        ⟨a, release.pqData⟩ at member
+      obtain ⟨j, inside, rfl⟩ := Array.mem_iff_getElem.mp member
+      have within : j < (s.validatorPqRegistrations heze).data.size := by simpa using inside
+      rw [Array.getElem_setIfInBounds within]
+      split
+      · -- The new key of `a` is not the key of `b`, since the old one of `a` is that key.
+        rename_i here
+        subst here
+        exact fun same => ready.2.2 _ (Array.getElem_mem bound) (oldKey.trans same.symm)
+      · rename_i here
+        exact fun same => here ((held j within).mp same).symm
+  have second : processValidatorPqRegistrationRequest (refreshReplace s heze (slotA, a, release))
+      heze acquire =
+        .ok (refreshReplace (refreshReplace s heze (slotA, a, release)) heze (slotB, b, acquire)) :=
+    refreshReplace_of_ready (item := (slotB, b, acquire)) readyB
+  change (_ = Except.ok (refreshReplace (refreshReplace s heze (slotA, a, release)) heze
+      (slotB, b, acquire))) ∧ (_ = Except.ok (refreshReplace s heze (slotA, a, release)))
+  constructor
+  · simp only [first, bind, Except.bind]
+    exact second
+  · simp only [skipped, bind, Except.bind]
+    exact first
 
 /-- The parent payload step gives one result whichever order fills its validator requests.
 

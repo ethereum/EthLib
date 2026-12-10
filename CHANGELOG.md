@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, after the upgrade to PQ the payload timeliness committee of a slot is the one before, cut to its first members (`Consensus/Proofs/Transition/UpgradePq.lean`).
+  `upgradeToPq_getPtc` (new) states it, with `upgradeToPq_ptcFits` (new) for the size bound; a lookup that fails before fails after, with the same error.
+  `getPtc_of_cutPtcWindow` (new, `Consensus/Proofs/PayloadTimeliness.lean`) gives it for any state that keeps the slot and holds a cut window, and `ptcAttesters_cutPtc` (new) splits the attesters of a committee into those of its cut and those on the dropped seats.
+
+- In Lean on the PQ branch, a validator PQ key moves to another validator once its holder refreshes to a new key (`Consensus/Proofs/Transition/PqRegistrationRefresh.lean`).
+  `processValidatorPqRegistrationRequest_handoff` (new) takes two validators with a registration: the refresh of the first, then the request of the second for the old key, writes both, while the other order skips the second request.
+
 - In Lean on the PQ branch, the head lemmas of the bid topic say when a bid may reorg the head (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `exists_head_of_isBidCompatibleWithHead` and `exists_head_of_validateExecutionPayloadBid_eq_accept` also give, for a bid on the parent of the head, that the head is late or its proposer equivocated, for a head block from Bellatrix on. `Seen.parentGasLimitFor_of_gloas_of_none` (new) gives the walk back through the store from Gloas when no valid envelope has the hash.
 
