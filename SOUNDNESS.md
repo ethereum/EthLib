@@ -5548,6 +5548,8 @@ Inside an epoch a step keeps the window, and at an epoch boundary it moves the w
 `onPayloadAttestationMessage_of_getPtcAssignment` (`Consensus/Proofs/HonestPtcSeat.lean`) composes the two for a validator that found the slot with `getPtcAssignment`.
 It does not cover a common state before Gloas, since the upgrade to Gloas draws a new window.
 It does not cover a block on another branch, which does not descend from the common state.
+When the block that the message names is from an earlier slot, the handler ignores the message and keeps the store.
+An honest member whose head block is from an earlier slot names such a block.
 It takes the signature under the state of the block, so a duty that signs under another state is not covered.
 No theorem derives from the network model that the slot is inside the lookahead of a common state.
 
