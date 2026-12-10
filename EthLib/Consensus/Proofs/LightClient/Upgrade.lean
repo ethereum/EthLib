@@ -238,18 +238,6 @@ private theorem computeMerkleProof_append {α : Type} [SszType α] (value : α)
   rw [List.map_append]
   exact verifyMerkleProof_append joined verified climbs
 
-/-- The block hash of a payload header joins the payload in the body at the indices of the forks. -/
-theorem gindexConcat_payloadHeaderBlockHash :
-    gindexConcat EXECUTION_PAYLOAD_GINDEX (payloadHeaderBlockHashGindex .pectra) =
-        .ok EXECUTION_BLOCK_HASH_GINDEX_DENEB ∧
-      gindexConcat EXECUTION_PAYLOAD_GINDEX (payloadHeaderBlockHashGindex .shapella) =
-        .ok EXECUTION_BLOCK_HASH_GINDEX := by
-  have deneb : Nat.log2 44 = 5 := by decide +kernel
-  have capella : Nat.log2 28 = 4 := by decide +kernel
-  simp +decide [gindexConcat, gindexDepth, payloadHeaderBlockHashGindex, EXECUTION_PAYLOAD_GINDEX,
-    EXECUTION_BLOCK_HASH_GINDEX_DENEB, EXECUTION_BLOCK_HASH_GINDEX, deneb, capella, bind,
-    Except.bind, pure, Except.pure]
-
 /-- The Gloas header of a valid Electra header passes the header check too.
 
 The Electra header is not the empty one, and its slot comes before Gloas.

@@ -13,6 +13,8 @@ A branch of depth `d` at index `i` is the branch of the generalized index `2^d +
 So the check by depth and index accepts exactly what the check by generalized index accepts.
 
 Its binding then follows from the binding of that check.
+
+A branch that passes the check at a joined index splits at a middle node, at the inner index.
 -/
 
 @[expose] public section
@@ -378,14 +380,16 @@ theorem verifyMerkleProof_append {leaf middle root : Bytes} {inner outer : List 
     rw [calculateMerkleRootUnchecked_of_length indexTwo length, climbBranch_append,
       climbBranch_congr bits, innerRoot, innerLength, climbBranch_shift, high, outerRoot]
 
-/-- A climb from a node one chunk wide stays one chunk wide. -/
-private theorem climbBranch_size {index : Nat} :
-    ∀ {level : Nat} {node : Bytes} (branch : List Bytes), node.size = bytesPerChunk →
-      (climbBranch index level node branch).size = bytesPerChunk
-  | _, _, [], width => width
-  | level, node, sibling :: rest, _ => by
+/-- A climb by a nonempty branch ends at a combined node, one chunk wide. -/
+private theorem climbBranch_cons_size {index : Nat} :
+    ∀ {level : Nat} {node sibling : Bytes} (rest : List Bytes),
+      (climbBranch index level node (sibling :: rest)).size = bytesPerChunk
+  | _, _, _, [] => by
+    rw [climbBranch_cons, climbBranch_nil]
+    split <;> exact combine_size _ _
+  | _, _, _, _ :: rest => by
     rw [climbBranch_cons]
-    exact climbBranch_size rest (by split <;> exact combine_size _ _)
+    exact climbBranch_cons_size rest
 
 /-- A branch that verifies at a joined index verifies its back part from the middle node.
 
@@ -438,8 +442,7 @@ theorem verifyMerkleProof_of_append {leaf root : Bytes} {inner outer : List Byte
         omega
       | cons sibling front => exact ⟨sibling, front, rfl⟩
     subst split
-    rw [climbBranch_cons]
-    exact climbBranch_size front (by split <;> exact combine_size _ _)
+    exact climbBranch_cons_size front
   rw [verifyMerkleProof_eq_true_iff]
   refine ⟨middleWidth, fun node mem => widths node (List.mem_append_right _ mem), ?_⟩
   rw [calculateMerkleRootUnchecked_of_length outerTwo outerLength]

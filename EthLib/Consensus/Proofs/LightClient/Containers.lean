@@ -13,6 +13,8 @@ Each container decodes back from its bytes.
 
 Each light client index is the one that its type gives.
 
+The block hash index of a body joins the payload index to that of a payload header.
+
 The node at each index is the root of its field.
 
 So the length of each branch is the depth of the node that it proves.
@@ -495,6 +497,18 @@ theorem executionBlockHashGindex_eq {preset : Preset} {fork : Fork}
         else EXECUTION_BLOCK_HASH_GINDEX) := by
   simp [SszType.getGeneralizedIndex, executionBlockHashGindex_eq_of_lt (preset := preset) capella
     beforeGloas, Except.toOption]
+
+/-- The block hash of a payload header joins the payload in the body at the indices of the forks. -/
+theorem gindexConcat_payloadHeaderBlockHash :
+    gindexConcat EXECUTION_PAYLOAD_GINDEX (payloadHeaderBlockHashGindex .pectra) =
+        .ok EXECUTION_BLOCK_HASH_GINDEX_DENEB ∧
+      gindexConcat EXECUTION_PAYLOAD_GINDEX (payloadHeaderBlockHashGindex .shapella) =
+        .ok EXECUTION_BLOCK_HASH_GINDEX := by
+  have deneb : Nat.log2 44 = 5 := by decide +kernel
+  have capella : Nat.log2 28 = 4 := by decide +kernel
+  simp +decide [gindexConcat, gindexDepth, payloadHeaderBlockHashGindex, EXECUTION_PAYLOAD_GINDEX,
+    EXECUTION_BLOCK_HASH_GINDEX_DENEB, EXECUTION_BLOCK_HASH_GINDEX, deneb, capella, bind,
+    Except.bind, pure, Except.pure]
 
 /-- A node at the depth of the leaves of a container is the root of the field there.
 
