@@ -452,6 +452,12 @@ def upgradeMovedStake (pre : BeaconState preset .hegota) : Nat :=
   (pre.validators.data.toList.zipIdx.map fun (v, i) =>
     if upgradeMovesExit pre i v then v.effectiveBalance.toNat else 0).sum
 
+/-- The effective balance of the moved validators that are not active at the previous epoch. -/
+def upgradeMovedFreshStake (pre : BeaconState preset .hegota) : Nat :=
+  (pre.validators.data.toList.zipIdx.map fun (v, i) =>
+    if upgradeMovesExit pre i v && !isActiveValidator v (getPreviousEpoch pre) then
+      v.effectiveBalance.toNat else 0).sum
+
 /-- The number of validators whose exit the upgrade to PQ moves. -/
 def upgradeMovedCount (pre : BeaconState preset .hegota) : Nat :=
   pre.validators.data.toList.zipIdx.countP fun (v, i) => upgradeMovesExit pre i v
