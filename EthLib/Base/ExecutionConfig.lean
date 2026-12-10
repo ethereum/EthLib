@@ -96,7 +96,7 @@ def readBlobSchedule (fork : Fork) (v : Json) : Except ConfigError BlobSchedule 
   match v.getObjValAs? Nat "target", v.getObjValAs? Nat "max",
       v.getObjValAs? Nat "baseFeeUpdateFraction" with
   | .ok target, .ok max, .ok fraction =>
-    -- The three numbers must meet the bounds of a blob schedule, which keep two of them in 64 bits.
+    -- The numbers must meet the bounds of a blob schedule, which keep the first two in 64 bits.
     match BlobSchedule.ofNat target max fraction with
     | .ok blobSchedule => pure blobSchedule
     | .error reason => throw (.blobEntryOutOfBounds fork reason)
