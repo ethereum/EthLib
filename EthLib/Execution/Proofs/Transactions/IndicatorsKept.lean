@@ -380,6 +380,23 @@ private theorem frameSteps_holdsIndicator (parent : BlockState) (address : Addre
     writePending valid hprep hrun hnone vrun :=
       ⟨N.writePending valid.1 hprep hrun hnone vrun.1,
         keepsIndicators_writePendingCode vrun.1.1.1 address vrun.2⟩
+    setDelegate {state state' delegate} hf hz valid h := ⟨N.setDelegate hf hz valid.1 h, by
+      obtain ⟨hself, hother⟩ := TransactionState.getAccount_setCode h
+      by_cases he : address = env.tx.sender
+      -- The sender holds the new indicator, which the write stores.
+      · rw [he]
+        exact ⟨delegate, by rw [hself], _,
+          TransactionState.getCode_setCode_self h (nonempty delegate)⟩
+      -- Every other account keeps its indicator, whose code stays readable.
+      · obtain ⟨old, hhash, code, hcode⟩ := valid.2
+        refine ⟨old, ?_, ?_⟩
+        · simp only [TransactionState.getAccount, hother address he]
+          exact hhash
+        · by_cases hk : keccak256 (ecdsaDisabledIndicator old) =
+              keccak256 (ecdsaDisabledIndicator delegate)
+          · rw [hk]
+            exact ⟨_, TransactionState.getCode_setCode_self h (nonempty delegate)⟩
+          · exact ⟨code, (TransactionState.getCode_setCode_of_ne h hk).trans hcode⟩⟩
     restore vrun vpoint g := ⟨N.restore vrun.1 vpoint.1 g, by
       have hp := vrun.1.1.2.1.trans vpoint.1.1.2.1.symm
       exact holdsIndicator_of_eq
@@ -665,6 +682,25 @@ private theorem FrameStored.call {parent : BlockState} {chainId : Nat} {message 
   exact ⟨indicatorsStored_processMessage hrun far stored1,
     (parent_processMessage hrun).trans (parent1.trans stored.2)⟩
 
+/-- A write of an indicator as code keeps each code under the hash of an indicator an indicator. -/
+private theorem indicatorsStored_setCode {tx tx' : TransactionState} {address delegate : Address}
+    (h : tx.setCode fork address (ecdsaDisabledIndicator delegate) = .ok tx')
+    (stored : IndicatorsStored tx) : IndicatorsStored tx' := by
+  intro other c hc
+  by_cases hk : keccak256 (ecdsaDisabledIndicator other) =
+      keccak256 (ecdsaDisabledIndicator delegate)
+  · by_cases he : keccak256 (ecdsaDisabledIndicator delegate) = EMPTY_CODE_HASH
+    -- The empty code is read alike in both states.
+    · rw [hk, he] at hc
+      refine stored other c ?_
+      rw [hk, he]
+      simpa [TransactionState.getCode] using hc
+    · rw [hk, TransactionState.getCode_setCode_self h he] at hc
+      cases hc
+      exact isEcdsaDisabledDelegation_ecdsaDisabledIndicator delegate
+  · rw [TransactionState.getCode_setCode_of_ne h hk] at hc
+    exact stored other c hc
+
 /-- A frame keeps the indicators stored, and the block of its state.
 
 No frame of the call of the frame may output a code that collides with an indicator. -/
@@ -736,9 +772,26 @@ private theorem executeFrame_frameStored {blockEnv : BlockEnvironment fork} {env
     have g3 := FrameStored.call htarget hprep (apart first hprep) hrun g2
     split at h
     · -- A frame that succeeds writes the pending code hashes, which keeps every code.
-      cases h
-      exact ⟨indicatorsStored_of_getCode (getCode_writePendingCode _) g3.1,
-        (TransactionState.parent_writePendingCode fork _).trans g3.2⟩
+      have g4 : FrameStored parent (evm.state.writePendingCode fork) :=
+        ⟨indicatorsStored_of_getCode (getCode_writePendingCode _) g3.1,
+          (TransactionState.parent_writePendingCode fork _).trans g3.2⟩
+      split at h
+      -- The set-delegate operation rolls back to `s2`, or stores one more indicator.
+      · split at h
+        · cases h
+          exact ⟨indicatorsStored_of_getCode
+            (TransactionState.getCode_restoreTxState (g3.2.trans g2.2.symm)) g2.1, g3.2⟩
+        · cases h
+          exact ⟨indicatorsStored_of_getCode
+            (TransactionState.getCode_restoreTxState (g3.2.trans g2.2.symm)) g2.1, g3.2⟩
+        · cases h
+        · rename_i hw
+          cases h
+          obtain ⟨_, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
+          exact ⟨indicatorsStored_setCode hset g4.1,
+            (TransactionState.parent_setCode hset).trans g4.2⟩
+      · cases h
+        exact g4
     · cases h
       exact g3
 

@@ -13,6 +13,8 @@ The frames of a frame transaction, run in order, and the settlement of its gas.
 
 [EIP-8141][eip-8141] gives the frame loop, the atomic batches and the default code.
 
+Its set-delegate operation gives a sender with no code an indicator of EIP-7851.
+
 At the provisional fork, [EIP-7906][eip-7906] gives the trailing `ASSERT` frames.
 
 Once the fees are paid, each account that SELFDESTRUCT marked in a kept frame is deleted.
@@ -27,7 +29,7 @@ The failure of one reverts the execution body.
 
 A failed claim or `VERIFY` frame, a `SENDER` frame before approval, or no payer makes it invalid.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 [eip-7906]: https://github.com/ethereum/EIPs/blob/25ac2920ea3a958911e380498bb7c8fbca201542/EIPS/eip-7906.md#the-assert-frame-mode
 [eip-6780]: https://github.com/ethereum/EIPs/blob/3dd83967d8cda1310c450fd65c48c119ab2da323/EIPS/eip-6780.md#specification
 [eip-8246]: https://github.com/ethereum/EIPs/blob/f1ade090fd315895461fc3e249cb1a675aeb55a9/EIPS/eip-8246.md#specification
@@ -223,6 +225,71 @@ def proveClaim (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEn
   -- The reads of the call stay, and nothing else does.
   return (evm.error.isNone, state.withReadsOf evm.state)
 
+/-- What the set-delegate operation of the default code does. -/
+inductive SetDelegateOutcome where
+  /-- The data or the claim is wrong, so the frame reverts. -/
+  | reverted
+  /-- A pool cannot pay a charge, so the frame halts. -/
+  | halted
+  /-- A state write failed, which never occurs, since a write of code cannot fail. -/
+  | aborted (error : StateError)
+  /-- The indicator is written, with the execution gas left and the state gas left. -/
+  | written (state : TransactionState) (gasLeft pool : Nat)
+
+/-- Whether a frame runs the set-delegate operation of the default code, at a target `account`.
+
+It is a `SENDER` frame to the sender, whose data starts with the selector.
+
+The target runs the default code: it is no precompile and no protocol verifier, and has no code.
+
+The check of Hegotá only mirrors the fork of the frame transaction, which starts there. -/
+def runsSetDelegate (fork : Fork) (env : FrameTxEnv) (frame : Frame) (account : Account) : Bool :=
+  let target := env.tx.resolveTarget frame
+  -- Frame transactions, and the indicators of EIP-7851, start at Hegotá.
+  decide (.hegota ≤ fork) &&
+  -- EIP-8141, Behavior: the default code runs at an empty code hash, after the other targets.
+  decide (target ∉ precompileAddresses fork) && !isProtocolVerifier fork target &&
+    account.codeHash == EMPTY_CODE_HASH &&
+    -- EIP-8141, Default code: a `SENDER` frame to the sender, with the selector.
+    frame.mode == .sender && target == env.tx.sender &&
+    decide (4 ≤ frame.data.size) && frame.data.extract 0 4 == SET_DELEGATE_SELECTOR
+
+/-- The delegate that the data of a set-delegate frame names: the 20 bytes after the selector. -/
+def setDelegateAddress (data : ByteArray) (h : data.size = SET_DELEGATE_DATA_LENGTH) : Address :=
+  Vector.ofFn fun i : Fin 20 => data[4 + i.val]'(by rw [h, SET_DELEGATE_DATA_LENGTH]; omega)
+
+/-- The set-delegate operation of the default code, once the frame has entered.
+
+It gives the sender an indicator of EIP-7851, from `gasLeft` execution gas and `pool` state gas.
+
+[EIP-8141][eip-8141] defines it.
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#set-delegate-operation -/
+def setDelegateOperation (fork : Fork) (state : TransactionState) (env : FrameTxEnv)
+    (frame : Frame) (gasLeft pool : Nat) : SetDelegateOutcome :=
+  let sender := env.tx.sender
+  -- Step 1: the data is the selector and a delegate, which is not the zero address.
+  if h : frame.data.size = SET_DELEGATE_DATA_LENGTH then
+    let delegate := setDelegateAddress frame.data h
+    if delegate = NULL_ADDRESS then .reverted
+    -- Step 2: the transaction proves the claim of the sender, as `HASCLAIM` tests it.
+    else if !env.hasClaim SECP256K1_VERIFIER.toU256 sender.toU256
+        (U256.fromBeBytes env.signatureHash) then .reverted
+    else
+      -- Step 3: a new account when the sender does not exist, from the state gas.
+      let newAccount := if state.isAccountAlive sender then 0 else NEW_ACCOUNT_STATE_GAS
+      -- Step 4: the write from the execution gas, the indicator from the state gas.
+      --
+      -- A charge that its pool cannot pay halts.
+      if pool < newAccount + AUTH_BASE_STATE_GAS ∨ gasLeft < SETSELFDELEGATE_WRITE_GAS then
+        .halted
+      -- Step 5: the code of the sender is the indicator of the delegate.
+      else match state.setCode fork sender (ecdsaDisabledIndicator delegate) with
+        | .error e => .aborted e
+        | .ok state => .written state (gasLeft - SETSELFDELEGATE_WRITE_GAS)
+            (pool - (newAccount + AUTH_BASE_STATE_GAS))
+  else .reverted
+
 /-- Run the frame at `index`, with execution gas `budget` and state gas `stateBudget`. -/
 def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
     (gasPrice : Nat) (precompiles : Address → Option Address) (index : Nat) (frame : Frame)
@@ -284,6 +351,29 @@ def executeFrame (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
       first.held
     let used := budget - GasMeter.gasLeft evm.gas
     if evm.error.isNone then
+      -- The default code of a `SENDER` frame to the sender may run the set-delegate operation.
+      --
+      -- It runs once the entry succeeds, as a call to empty code does.
+      if runsSetDelegate fork env frame account then
+        match setDelegateOperation fork (evm.state.writePendingCode fork) env frame
+            (GasMeter.gasLeft evm.gas) (GasMeter.reservoir evm.gas) with
+        -- A revert keeps the reads and the execution gas used, and nothing else.
+        | .reverted => return ⟨⟨.failure, ⟨used, 0⟩, []⟩, 0,
+            { run with state := evm.state.restoreTxState state }⟩
+        -- A halt consumes the execution budget.
+        | .halted => return ⟨failedReceipt budget, 0,
+            { run with state := evm.state.restoreTxState state }⟩
+        | .aborted e => throw (.state e)
+        -- The frame ends successfully, with no logs.
+        --
+        -- The default code runs no instruction, so it marks no account and has no refund.
+        | .written written gasLeft pool =>
+          return ⟨⟨.success, ⟨budget - gasLeft, stateBudget - pool⟩, []⟩, 0, { run with
+            state := written, st := evm.substate.frame,
+            journal := { run.journal with
+              warmAddresses := evm.substate.accessedAddresses,
+              warmKeys := evm.substate.accessedStorageKeys } }⟩
+      else
       -- A frame that succeeds keeps its logs, its refund, its approvals and its warm accesses.
       --
       -- It keeps the accounts that SELFDESTRUCT marked, which are deleted after the last frame.

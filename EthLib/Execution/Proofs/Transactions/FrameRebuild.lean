@@ -22,7 +22,7 @@ An approval of EIP-8141 triggers those writes.
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 [eip-8250]: https://github.com/ethereum/EIPs/blob/247fb3ff622b0f7b652bdfcb8d58d20170b51e89/EIPS/eip-8250.md#nonce-state
 -/
 
@@ -31,6 +31,7 @@ Source: [EIP-8141][eip-8141].
 namespace EthLib.Execution.Transactions
 
 open EthLib.Base
+open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Execution.Evm
 open EthLib.Execution.FrameTransactions
 open EthLib.Execution.State
@@ -90,6 +91,25 @@ private theorem PendingRebuild.modifyState {tx tx' : TransactionState} {address 
     (v : PendingRebuild fork tx) : PendingRebuild fork tx' :=
   v.of_same (TransactionState.pendingCode_modifyState h)
     (congrFun (TransactionState.getCode_modifyState h))
+
+/-- A write of code that is no delegation of EIP-7702 keeps the property. -/
+private theorem PendingRebuild.setCode {tx tx' : TransactionState} {address : Address}
+    {code : ByteArray} (hcode : isValidDelegation code = false)
+    (h : tx.setCode fork address code = .ok tx') (v : PendingRebuild fork tx) :
+    PendingRebuild fork tx' := fun hf =>
+  ⟨pendingCodesValid_setCode h (v hf).1, fun a codeHash hpend stored hread => by
+    rw [TransactionState.pendingCode_setCode h] at hpend
+    by_cases hk : codeHash = keccak256 code
+    -- The code under the hash of the new code is that code, or the empty code.
+    · by_cases he : codeHash = EMPTY_CODE_HASH
+      · rw [he, getCode_empty_hash] at hread
+        cases hread
+        exact isValidDelegation_empty
+      · rw [hk, TransactionState.getCode_setCode_self h fun e => he (hk.trans e)] at hread
+        cases hread
+        exact hcode
+    · rw [TransactionState.getCode_setCode_of_ne h hk] at hread
+      exact (v hf).2 a codeHash hpend stored hread⟩
 
 /-! ## One frame -/
 
@@ -163,6 +183,13 @@ theorem frameSteps_rebuildState (hfork : .spuriousDragon ≤ fork) {block : Bloc
       have hn : ¬fork < .hegota := Nat.not_lt_of_le hf
       simp [TransactionState.writePendingCode, hn]
     exact pendingRebuild_of_pendingCode_eq_empty hempty hf
+  -- The indicator of EIP-7851 is no delegation of EIP-7702.
+  setDelegate {state state' delegate} hf _ valid h :=
+    have hind : isValidDelegation (ecdsaDisabledIndicator delegate) = false :=
+      isValidDelegation_eq_false_of_isEcdsaDisabledDelegation
+        (isEcdsaDisabledDelegation_ecdsaDisabledIndicator delegate)
+    ⟨valid.1.setCode_ecdsaDisabledIndicator hf (nonempty hf delegate) h,
+      PendingRebuild.setCode hind h valid.2⟩
   restore {state point} vrun vpoint _ :=
     have hpar := vrun.1.parent.trans vpoint.1.parent.symm
     ⟨vpoint.1.restoreTxState vrun.1,

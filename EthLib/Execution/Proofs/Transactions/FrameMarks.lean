@@ -94,6 +94,9 @@ theorem executeFrame_marked {index : Nat} {frame : Frame} {run : FrameRun}
     obtain ⟨ended, hrun, h⟩ := bind_ok_iff.mp h
     split at h
     · rename_i hnone
+      split at h
+      -- The set-delegate operation keeps the marks of the journal.
+      · split at h <;> cases h <;> exact .inl rfl
       cases h
       -- The call of a frame starts with the empty substate, which marks nothing.
       have hfirst : ∀ address, address ∉ first.substate.accountsToDelete := fun address => by
@@ -129,6 +132,9 @@ theorem frameSteps_createdLe (hfork : .dencun ≤ fork) (base : TransactionState
       (fun t a c _ ht x hx => by rw [TransactionState.createdAccounts_adoptCode]; exact ht x hx)
       (fun _ ht => ht)
   restore vrun _ _ := vrun
+  setDelegate _ _ vrun h := fun a ha => by
+    rw [TransactionState.createdAccounts_setCode h]
+    exact vrun a ha
 
 /-- From Cancun, a frame keeps the accounts created before it. -/
 theorem executeFrame_createdLe (hfork : .dencun ≤ fork) {index : Nat} {frame : Frame}

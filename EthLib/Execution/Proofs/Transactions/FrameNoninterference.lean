@@ -25,7 +25,7 @@ The sets play the part of a block access list in [EIP-7928, Scope and Inclusion]
 The frames follow [EIP-8141][eip-8141].
 
 [bal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -337,6 +337,9 @@ theorem frameSteps_frameKeeps (block : BlockState) {blockEnv : BlockEnvironment 
       rw [TransactionState.writePendingCode,
         ite_eq_right_of_eq_false _ _ (eq_false (Std.not_lt.mpr hf))] at ha
       simp at ha⟩
+  setDelegate _ _ valid h := ⟨valid.1.trans (.setCode h), valid.2.1.setCode h, fun hf =>
+    PendingRead.of_readsLe (readsLe_setCode h) (TransactionState.pendingCode_setCode h)
+      (valid.2.2 hf)⟩
   restore vrun vpoint hr := ⟨vpoint.1.trans
       (KeepsCodeOrigin.restoreTxState hr (vrun.1.parent.trans vpoint.1.parent.symm)),
     vpoint.2.1.restoreTxState hr, fun hf a ha => hr.accountReads a (vpoint.2.2 hf a ha)⟩
@@ -511,6 +514,64 @@ theorem proveClaim_agrees {block : BlockState} (covers : CoversBlock block accou
   subst hrest
   exact ⟨_, rfl, hag1.withReadsOf hstate.tracker⟩
 
+/-- Two outcomes of the set-delegate operation agree: the same case, with agreeing states. -/
+inductive SetDelegateAgrees (account : Address → Prop) (slot : Address → Bytes32 → Prop)
+    (code : Hash32 → Prop) : SetDelegateOutcome → SetDelegateOutcome → Prop where
+  /-- Both revert. -/
+  | reverted : SetDelegateAgrees account slot code .reverted .reverted
+  /-- Both halt. -/
+  | halted : SetDelegateAgrees account slot code .halted .halted
+  /-- Both abort with the same error. -/
+  | aborted (e : StateError) : SetDelegateAgrees account slot code (.aborted e) (.aborted e)
+  /-- Both write, with agreeing states and the same gas left in each pool. -/
+  | written {state state' : TransactionState} (gasLeft pool : Nat) :
+    AgreesOn account slot code state state' →
+    SetDelegateAgrees account slot code (.written state gasLeft pool) (.written state' gasLeft pool)
+
+/-- The set-delegate operation gives agreeing outcomes on agreeing states, at an agreed sender. -/
+theorem setDelegateOperation_agrees {state other : TransactionState}
+    (hagree : AgreesOn account slot code state other) {env : FrameTxEnv}
+    (hsender : account env.tx.sender) (frame : Frame) (gasLeft pool : Nat) :
+    SetDelegateAgrees account slot code (setDelegateOperation fork state env frame gasLeft pool)
+      (setDelegateOperation fork other env frame gasLeft pool) := by
+  unfold setDelegateOperation
+  dsimp only
+  -- Both states agree on whether the sender is alive.
+  rw [hagree.isAccountAlive_eq (.inr hsender)]
+  by_cases hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH
+  rotate_left
+  · rw [dite_eq_right hsize, dite_eq_right hsize]
+    exact .reverted
+  rw [dite_eq_left hsize, dite_eq_left hsize]
+  by_cases hzero : setDelegateAddress frame.data hsize = NULL_ADDRESS
+  · rw [ite_eq_left hzero, ite_eq_left hzero]
+    exact .reverted
+  rw [ite_eq_right hzero, ite_eq_right hzero]
+  cases hclaim : env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
+      (U256.fromBeBytes env.signatureHash)
+  · simp only [Bool.not_false, ↓reduceIte]
+    exact .reverted
+  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  generalize (if state.isAccountAlive env.tx.sender then 0
+    else GasCosts.NEW_ACCOUNT_STATE_GAS) = c
+  by_cases hpay : pool < c + GasCosts.AUTH_BASE_STATE_GAS ∨
+      gasLeft < GasCosts.SETSELFDELEGATE_WRITE_GAS
+  · rw [ite_eq_left hpay, ite_eq_left hpay]
+    exact .halted
+  rw [ite_eq_right hpay, ite_eq_right hpay]
+  -- Both writes of the indicator agree.
+  have hset := hagree.setCode fork (.inr hsender)
+    (ecdsaDisabledIndicator (setDelegateAddress frame.data hsize))
+  revert hset
+  cases state.setCode fork env.tx.sender
+      (ecdsaDisabledIndicator (setDelegateAddress frame.data hsize)) <;>
+    cases other.setCode fork env.tx.sender
+      (ecdsaDisabledIndicator (setDelegateAddress frame.data hsize)) <;>
+    intro hset <;> simp only [ExceptRel] at hset
+  · subst hset
+    exact .aborted _
+  · exact .written _ _ hset
+
 /-- A frame with its reads in the sets gives the same outcome on an agreeing state.
 
 The two outcomes differ only in their loop states, which agree.
@@ -666,8 +727,20 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
         (fun _ _ => (TransactionState.ReadsMore.recordAccountRead _ _).readsLe) hprep).trans
         (readsLe_processMessage hrun)
       split at h'
-      · cases h'
-        exact hle.trans (readsLe_writePendingCode _)
+      · split at h'
+        -- The set-delegate operation rolls back, or writes after the pending code hashes.
+        · split at h'
+          · cases h'
+            exact ⟨hle.accountReads, hle.storageReads⟩
+          · cases h'
+            exact ⟨hle.accountReads, hle.storageReads⟩
+          · cases h'
+          · rename_i hw
+            cases h'
+            obtain ⟨_, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
+            exact (hle.trans (readsLe_writePendingCode _)).trans (readsLe_setCode hset)
+        · cases h'
+          exact hle.trans (readsLe_writePendingCode _)
       · cases h'
         exact hle
   have ht : account target := hreads.account _ (hgrow.accountReads _ ht2)
@@ -710,10 +783,22 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
   · rename_i first hprep
     obtain ⟨⟨evm, hheld⟩, hrun, h⟩ := bind_ok_iff.mp h
     have hout : evm.state.ReadsLe outcome.run.state := by
-      split at h
-      · cases h
-        exact readsLe_writePendingCode _
-      · cases h
+      have h' := h
+      split at h'
+      · split at h'
+        · split at h'
+          · cases h'
+            exact ⟨fun _ h => h, fun _ _ h => h⟩
+          · cases h'
+            exact ⟨fun _ h => h, fun _ _ h => h⟩
+          · cases h'
+          · rename_i hw
+            cases h'
+            obtain ⟨_, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
+            exact (readsLe_writePendingCode _).trans (readsLe_setCode hset)
+        · cases h'
+          exact readsLe_writePendingCode _
+      · cases h'
         exact .refl _
     have hreadsE : ReadsIn account slot evm.state := ReadsIn.of_readsLe hout hreads
     obtain ⟨first', h2, hsame, hfirst⟩ := prepareFirstFrame_agrees covers hag2 hparent2 horigin2
@@ -749,13 +834,36 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
     subst hrest
     by_cases he : evm.error.isNone = true
     · rw [ite_eq_left_of_eq_true _ _ (eq_true he)] at h
-      cases h
       rw [ite_eq_left_of_eq_true _ _ (eq_true he)]
-      refine ⟨_, rfl, rfl, ?_⟩
-      dsimp only
       -- From Hegotá, each pending code hash sits at an account that the frame read.
-      refine hstate.writePendingCode fork fun hf a ha => .inr (hreadsE.account a ?_)
-      exact pendingRead_frameCall hprep hrun (pendingRead_of_readsMore hm2 hpending hf) a ha
+      have hwp := hstate.writePendingCode fork fun hf a ha => .inr (hreadsE.account a
+        (pendingRead_frameCall hprep hrun (pendingRead_of_readsMore hm2 hpending hf) a ha))
+      by_cases hr : runsSetDelegate fork env frame
+          ((run.state.recordAccountRead target).getAccount target) = true
+      -- The set-delegate operation runs alike on both states.
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true hr)] at h
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hr)]
+        have hsd := setDelegateOperation_agrees (fork := fork) hwp hsender frame
+          (GasMeter.gasLeft evm.gas) (GasMeter.reservoir evm.gas)
+        generalize setDelegateOperation fork (evm.state.writePendingCode fork) env frame
+          (GasMeter.gasLeft evm.gas) (GasMeter.reservoir evm.gas) = A at h hsd
+        generalize setDelegateOperation fork (s'.writePendingCode fork) env frame
+          (GasMeter.gasLeft evm.gas) (GasMeter.reservoir evm.gas) = B at hsd ⊢
+        cases hsd with
+        | reverted =>
+          cases h
+          exact ⟨_, rfl, rfl, hstate.restoreTxState hag2.tracker⟩
+        | halted =>
+          cases h
+          exact ⟨_, rfl, rfl, hstate.restoreTxState hag2.tracker⟩
+        | aborted e => cases h
+        | written gasLeft pool hag =>
+          cases h
+          exact ⟨_, rfl, rfl, hag⟩
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false hr)] at h
+        rw [ite_eq_right_of_eq_false _ _ (eq_false hr)]
+        cases h
+        exact ⟨_, rfl, rfl, hwp⟩
     · rw [ite_eq_right_of_eq_false _ _ (eq_false he)] at h
       cases h
       rw [ite_eq_right_of_eq_false _ _ (eq_false he)]

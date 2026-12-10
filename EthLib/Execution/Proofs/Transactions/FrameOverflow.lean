@@ -19,7 +19,7 @@ So they bring the supply back to at most its value before the transaction.
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -87,6 +87,10 @@ theorem frameSteps_supplyAtMost (parent : BlockState) (bound : Nat) :
     -- The write of the pending codes keeps the supply and the block.
     rw [SupplyAtMost, TransactionState.supply_writePendingCode,
       TransactionState.parent_writePendingCode]
+    exact valid
+  setDelegate _ _ valid h := by
+    -- A write of code keeps the supply and the block.
+    rw [SupplyAtMost, TransactionState.supply_setCode h, TransactionState.parent_setCode h]
     exact valid
   restore vrun vpoint _ := ⟨by
     rw [TransactionState.supply_restoreTxState (vrun.2.trans vpoint.2.symm)]

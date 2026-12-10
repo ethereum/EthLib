@@ -16,7 +16,7 @@ So it never aborts for a missing code, and its checks never fail for one.
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -83,6 +83,8 @@ private theorem frameSteps_pendingOn (parent : BlockState) {blockEnv : BlockEnvi
   writePending _ _ _ _ vrun :=
     ⟨(TransactionState.parent_writePendingCode _ _).trans vrun.1,
       pendingCodesValid_writePendingCode vrun.2⟩
+  setDelegate _ _ valid h :=
+    ⟨(TransactionState.parent_setCode h).trans valid.1, pendingCodesValid_setCode h valid.2⟩
   restore vrun vpoint _ :=
     ⟨vrun.1, pendingCodesValid_restoreTxState (vrun.1.trans vpoint.1.symm) vpoint.2⟩
 
@@ -150,6 +152,10 @@ theorem frameSteps_codes (parent : BlockState) {blockEnv : BlockEnvironment fork
   writePending valid hprep hrun hnone vrun :=
     ⟨allCodes_writePendingCode vrun.1 fun _ => vrun.2.2,
       (frameSteps_pendingOn parent).writePending valid.2 hprep hrun hnone vrun.2⟩
+  setDelegate hf hz valid h :=
+    ⟨⟨hasCodes_setCode h valid.1.1, hasPreCodes_setCode h valid.1.2⟩,
+      (frameSteps_pendingOn parent (blockEnv := blockEnv) (gasPrice := gasPrice)
+        (precompiles := precompiles)).setDelegate hf hz valid.2 h⟩
   restore vrun vpoint _ := by
     have hp : _ := vrun.2.1.trans vpoint.2.1.symm
     exact ⟨⟨hasCodes_restoreTxState hp vpoint.1.1, hasPreCodes_restoreTxState hp vpoint.1.2⟩,

@@ -39,6 +39,20 @@ open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
+/-- With no pending indicator, the indicator changes when it differs from the code. -/
+theorem selfDelegateChanges_of_none {state : TransactionState} {authority : Address}
+    (h : state.pendingCode[authority]? = none) (code indicator : ByteArray) :
+    selfDelegateChanges state authority code indicator = (code != indicator) := by
+  simp only [selfDelegateChanges, h]
+
+/-- With a pending indicator, the indicator changes when its hash differs from the pending one. -/
+theorem selfDelegateChanges_of_pending {state : TransactionState} {authority : Address}
+    {codeHash : EthLib.Base.Hash32} (h : state.pendingCode[authority]? = some codeHash)
+    (code indicator : ByteArray) :
+    selfDelegateChanges state authority code indicator =
+      (codeHash != Cryptography.Hash.Keccak.keccak256 indicator) := by
+  simp only [selfDelegateChanges, h]
+
 /-- SETSELFDELEGATE in a static frame halts before it pops its word. -/
 theorem setselfdelegateStep_of_isStatic {evm : Evm fork Meter}
     (h : evm.message.isStatic = true) :

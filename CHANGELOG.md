@@ -3063,6 +3063,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the default code of a frame transaction runs the set-delegate operation of [EIP-8141 at 4ac9c0fd](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#set-delegate-operation) (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  A `SENDER` frame to a sender with no code, whose data starts with `SET_DELEGATE_SELECTOR` (`0xca5eb5e1`, new), sets the code of the sender to `0xef0101 || delegate` (`runsSetDelegate`, `setDelegateOperation`, `SetDelegateOutcome`, new, `Execution/Transactions/FrameProcess.lean`).
+  It reverts for data of other than `SET_DELEGATE_DATA_LENGTH` (24, new) bytes, a zero delegate or no secp256k1 claim of the sender; it halts when the state gas cannot pay `AUTH_BASE_STATE_GAS`, plus `NEW_ACCOUNT_STATE_GAS` for a sender that does not exist, or the execution gas cannot pay `SETSELFDELEGATE_WRITE_GAS`.
+  The write sets the code directly, through `setCode`, which also creates a missing sender.
+  `FrameSteps` has a new field `setDelegate`: each property that the frames keep must survive that write, from Hegotá, for a nonzero delegate; every instance in EthLib proves it.
+  `Proofs/Transactions/SetDelegate.lean` (new) proves that the write sets the code of the sender to the indicator of the delegate in the data and keeps the record of every other account (`setDelegateOperation_eq_written`, `getAccount_of_setDelegateOperation`, `getCode_of_setDelegateOperation`), that it disables the key of the sender (`ecdsaDisabled_of_setDelegateOperation`), that it never aborts, and that it never runs for an account whose key is disabled (`runsSetDelegate_eq_false_of_ecdsaDisabled`, `runsSetDelegate_eq_false_of_ecdsaDisabled_read`).
+  `RebuildState.setCode_ecdsaDisabledIndicator` and `keepsNonceOrCode_setCode_of_ne_empty` (new) cover a write of code at an account with nonce 0; `selfDelegateChanges_of_none` and `selfDelegateChanges_of_pending` (new) give the two cases of the SETSELFDELEGATE write price.
+
 - In Lean on the PQ branch, the call data floor of a frame transaction prices every encoded frame byte at 64 gas, as [EIP-8141 at 4ac9c0fd](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#gas-accounting) requires (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   The floor is `FRAME_TX_INTRINSIC_COST` plus 64 gas per byte of the RLP of each frame (`frameContentBytes`, new); it no longer counts only the frame data, and the per-frame and value costs stay on the intrinsic side only (`frameIntrinsicGas`, `floorBaseGas` new, `Execution/Transactions/FrameGas.lean`).
   At the provisional fork the floor still adds 64 gas per nonce byte of EIP-8250 and the access price of each nonce key.
