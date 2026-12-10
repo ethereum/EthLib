@@ -3758,10 +3758,6 @@ def fundingPotential {fork : Fork} (s : BeaconState preset fork)
         max (effectiveAt ⟨fork, s⟩ i) (actualBalanceAt ⟨fork, s⟩ i)
       else 0).getD 0
 
-/-- The pending consolidations of a state, and none before Electra. -/
-def fundingSources {fork : Fork} (s : BeaconState preset fork) : List PendingConsolidation :=
-  if electra : .pectra ≤ fork then (s.pendingConsolidations electra).data.toList else []
-
 /-- With the state's own queue, the potential is the funded stake. -/
 theorem fundingPotential_eq {fork : Fork} (s : BeaconState preset fork) :
     fundingPotential s (fundingSources s) = fundedStake ⟨fork, s⟩ := by

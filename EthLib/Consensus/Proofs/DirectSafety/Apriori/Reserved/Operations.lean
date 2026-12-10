@@ -203,7 +203,7 @@ private theorem initialOwnership_card {x : ForkedBeaconState preset} (high : Nat
           pendingSourceExcess x high := by
     by_cases electra : .pectra ≤ x.fork
     · have queue : pendingQueue x = (x.state.pendingConsolidations electra).data.toList := by
-        simp [pendingQueue, electra]
+        simp [pendingQueue, fundingSources, electra]
       unfold dueConsolidationCredits pendingSourceExcess
       simp only [electra, ↓reduceDIte]
       rw [list_map_sum_range, list_map_sum_range, ← queue]
@@ -224,7 +224,7 @@ private theorem initialOwnership_card {x : ForkedBeaconState preset} (high : Nat
           | some v =>
             simp only [initialPot, entry, found, Option.map_some, Option.getD_some]
             split_ifs <;> simp_all
-    · have empty : pendingQueue x = [] := by simp [pendingQueue, electra]
+    · have empty : pendingQueue x = [] := by simp [pendingQueue, fundingSources, electra]
       simp [empty]
   omega
 
@@ -2592,7 +2592,7 @@ private theorem tagEvent_processPendingDeposits {fork : Fork} {s t : BeaconState
       ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, consumedDeposits s t electra, 0⟩
       position queue queue [] [] [] := by
   have same : pendingQueue (⟨fork, t⟩ : ForkedBeaconState preset) = pendingQueue ⟨fork, s⟩ := by
-    simp only [pendingQueue, electra, ↓reduceDIte,
+    simp only [pendingQueue, fundingSources, electra, ↓reduceDIte,
       processPendingDeposits_pendingConsolidations ok]
   exact ⟨erasure, same ▸ erasure,
     Or.inl ⟨by change BalanceSource.deposits ≠ .consolidations; decide, rfl, rfl, rfl, rfl⟩⟩
@@ -2853,7 +2853,7 @@ private theorem TagEvent.queueProvenance_appended {x : ForkedBeaconState preset}
       unfold QueueErasure at endQueue startQueue
       rw [afterEq] at endQueue
       rw [beforeEq] at startQueue
-      simp only [pendingQueue, electra, ↓reduceDIte] at endQueue startQueue
+      simp only [pendingQueue, fundingSources, electra, ↓reduceDIte] at endQueue startQueue
       rw [← endQueue, ← startQueue, List.map_append]
       rfl
     have sourceAt := getValidator_eq_ok_iff.mp found
@@ -2942,11 +2942,11 @@ private theorem TagEvent.event_payments {e : BalanceEvent preset} {position : Na
     have startQueue : before.map (·.entry) = (s.pendingConsolidations electra).data.toList := by
       unfold QueueErasure at erasedBefore
       rw [beforeEq] at erasedBefore
-      simpa only [pendingQueue, electra, ↓reduceDIte] using erasedBefore
+      simpa only [pendingQueue, fundingSources, electra, ↓reduceDIte] using erasedBefore
     have endQueue : after.map (·.entry) = (t.pendingConsolidations electra).data.toList := by
       unfold QueueErasure at erasedAfter
       rw [afterEq] at erasedAfter
-      simpa only [pendingQueue, electra, ↓reduceDIte] using erasedAfter
+      simpa only [pendingQueue, fundingSources, electra, ↓reduceDIte] using erasedAfter
     rw [startQueue] at paying
     refine ⟨fork, s, t, u, electra, next, consumed.length, beforeEq, afterEq, nextOk, processed,
       paying, validators, balances, ?_⟩
@@ -3329,7 +3329,7 @@ theorem reservedReplay_processPendingDeposits_frame {fork : Fork}
       c ∈ (s.pendingConsolidations electra).data.toList := by
     intro c member
     have same : queue.map (·.entry) = (s.pendingConsolidations electra).data.toList := by
-      simpa only [QueueErasure, pendingQueue, electra, ↓reduceDIte] using erasure
+      simpa only [QueueErasure, pendingQueue, fundingSources, electra, ↓reduceDIte] using erasure
     exact same ▸ member
   have tagged := tagEvent_processPendingDeposits (position := callPosition) electra ok erasure
   obtain ⟨owned, cover, future⟩ := reservedEvent_processPendingDeposits_cover
@@ -4086,7 +4086,7 @@ private theorem reservedFrame_registry {fork : Fork} {s t : BeaconState preset f
   have sameQueue : pendingQueue ⟨fork, t⟩ = pendingQueue ⟨fork, s⟩ := by
     have same : t.pendingConsolidations = s.pendingConsolidations :=
       edge.samePendingQueue (by simp)
-    simp only [pendingQueue, electra, ↓reduceDIte, same]
+    simp only [pendingQueue, fundingSources, electra, ↓reduceDIte, same]
   have after := reserveCut_registry_final electra ok retired.assigned
     (lifecycle_start_active_assigned (u := ⟨fork, s⟩) start startFinite) ordered finite reserve
   exact ⟨.cons (.epoch .registry (EpochStage.action_cases.mpr edge)) .nil,

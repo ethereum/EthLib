@@ -1261,7 +1261,7 @@ def _root_.EthLib.Consensus.Run.departureRise {x y : ForkedBeaconState preset}
 /-- A charged effective balance rises by at most its balance above the charge and its increases.
 
 The balance is read at the start of the run, and the increases along the whole run. -/
-private theorem departureRise_charge_le {x y : ForkedBeaconState preset}
+theorem departureRise_charge_le {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (charge : DepartureCharge)
     (member : charge ∈ tail.departureCharges) :
     effectiveAt y charge.index - charge.amount ≤

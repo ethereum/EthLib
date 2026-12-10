@@ -17,6 +17,16 @@ Not yet released.
   `exists_exitEpoch_eq_of_mem_sdiff_active_next` (new, `Transition/FfgJustification.lean`) gives the exit of a validator active in one epoch and not the next, and the lemma for the previous and the current epoch follows from it.
   `le_activityFixedEpoch` moves from `ForkChoice/CommitteeAgreement.lean` to `Transition/Committees.lean`, with the same name.
 
+- In Lean, `Run.consolidationCredits_le_charges` (new, `Consensus/Proofs/DirectSafety/ConsolidationCharges.lean`) bounds the consolidation credits of a run by the departure charges of the run, which include those of their sources (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  Each charge adds the source's balance at the start above it and the source's increases along the run; each entry pending at the start adds the larger of its source's effective balance and balance there, and the source's increases.
+  It takes a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` and `PendingSources` at the start of the run.
+  `upgradeNext_pending` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) is now public, and its case for the Electra upgrade also receives that the state before it is before Electra.
+  The same file holds the lemmas about the queue that the new theorem and `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean` share.
+  `processUpgrades_fundingSources`, `EpochStage.Edge.fundingSources_eq` and `EpochTrace.fundingSources_eq` (new) keep the queue across the upgrades and the epoch stages other than its pass.
+  `processPendingConsolidations_fundingSources` (new) drops the entries that the pass reads, `DirectSafety.fundingSources_of_electra` (new) reads the queue from Electra on, and `ConsolidationQueueRise.applySignedBlock_appends` (new) appends to it in a block.
+  `consolidationCredits_append` and `consolidationCredits_eq_zero` (new, `Consensus/Proofs/DirectSafety/ConsolidationPool.lean`) split and clear the consolidation credits of a list of events.
+  `departureRise_charge_le` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) and `effectiveKept_pendingDeposits` (`Consensus/Proofs/Transition/EffectiveKept.lean`) are now public, and `Step.mem_departureCharges` (new, `Consensus/Proofs/Transition/DepartureQueue/Charges.lean`) gives the charge of each exit that a step assigns.
+
 - In Lean, `envelopePayloadForSlot_of_prepareExecutionPayloadGloas` (new, `Engine/Proofs/PreparePayload.lean`) derives `EnvelopePayloadForSlot` for a payload that carries the time, the slot number and the withdrawals of the attributes of `prepareExecutionPayloadGloas` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The block must pass block processing from the state of the proposer and build its bid on the head of the update.
   From a full parent it must carry the requests of the payload that the store holds, and the hashes of the latest bid must differ.
@@ -2708,6 +2718,14 @@ Not yet released.
   No statement that stays changes.
 
 ### Changes that break callers
+
+- In Lean, `ConsolidationQueueRise.Appends` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) states more: each new source was active at the current epoch, had no exit at the start of the block if it was in the registry there, and the new sources are distinct (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  A caller that builds an `Appends` must prove these facts, and a caller that destructures it gets two more components and a fourth fact for each new entry.
+  `Run.consolidationCredits_le_charges` reads them.
+
+- In Lean, `DirectSafety.Apriori.Internal.pendingQueue` becomes `DirectSafety.pendingQueue`, in `Consensus/Proofs/DirectSafety/ConsolidationPool.lean`, an abbreviation for `DirectSafety.fundingSources` of the state, with the same value.
+  A caller outside the `DirectSafety` namespace must use the new name, and a proof that unfolds it must also unfold `DirectSafety.fundingSources`.
+  `DirectSafety.fundingSources` moves from `Consensus/Proofs/DirectSafety/IntervalFunding.lean` to `Consensus/Proofs/Transition/PendingConsolidations.lean`, with the same name and definition.
 
 - In Lean, `ExecutionConfig.scheduleOf` (`Base/ExecutionConfig.lean`) is renamed `ExecutionConfig.blobScheduleOf`, the blob schedule that a configuration keeps for a fork.
 

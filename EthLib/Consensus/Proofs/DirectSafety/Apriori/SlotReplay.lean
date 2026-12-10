@@ -491,7 +491,7 @@ private theorem reservedReplay_slot_last {g x : ForkedBeaconState preset} {fork 
   -- The queue is the actual pending queue, so it inherits the run's queue facts.
   have queueEq : queue.map (·.entry) = (cached.pendingConsolidations electra).data.toList := by
     rw [cachedErasure]
-    simp only [pendingQueue, electra, ↓reduceDIte]
+    simp only [pendingQueue, fundingSources, electra, ↓reduceDIte]
   have entryOf : ∀ tag ∈ queue, tag.entry ∈ (cached.pendingConsolidations electra).data.toList :=
     fun tag member => queueEq ▸ List.mem_map_of_mem member
   have unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup := by
@@ -861,7 +861,7 @@ theorem reservedReplay_switchToCompounding {fork : Fork} {s t : BeaconState pres
   -- The pending consolidations, and so the tagged queue, are unchanged.
   have sameQueue :
       pendingQueue (⟨fork, t⟩ : ForkedBeaconState preset) = pendingQueue ⟨fork, s⟩ := by
-    simp only [pendingQueue, electra, ↓reduceDIte,
+    simp only [pendingQueue, fundingSources, electra, ↓reduceDIte,
       (switchToCompoundingValidator_consolidationQueues ok).1]
   have erasureT : QueueErasure queue (pendingQueue ⟨fork, t⟩) := by
     rw [sameQueue]
@@ -1241,7 +1241,7 @@ theorem operationReplay_deposit {x : ForkedBeaconState preset} {high : Nat}
     exact reserveA
   have queueSame : pendingQueue (⟨fork, b⟩ : ForkedBeaconState preset) =
       pendingQueue ⟨fork, a⟩ := by
-    simp only [pendingQueue, electra, ↓reduceDIte, pending]
+    simp only [pendingQueue, fundingSources, electra, ↓reduceDIte, pending]
   have erasureT : QueueErasure queue (pendingQueue ⟨fork, b⟩) := by
     rw [queueSame]
     exact erasure
