@@ -2791,9 +2791,12 @@ The first London block may double the gas limit of its parent.
 That premise reads the gas limit before the run as the block at position `i` reads its parent's, so before London it is not doubled.
 `ChainRun.gas_lt_of_lt` then gives both bounds for that block, before Glamsterdam.
 Both read the chain that the block runs on, which starts the rest of the run.
-From a London block with a gas limit of 30,000,000 the premise holds for the first 27,100 blocks of a run, and not for the next.
-These go one way, and the bound grows with the length of the run.
-So there is still no cap: no theorem bounds the gas limit along a chain of any length from its genesis.
+From a London block with a gas limit of 30,000,000 the premise holds for the first 27,100 blocks of a run, and fails for the next.
+The theorems say nothing about that block.
+No theorem proves the converse: gas limits within the bound do not imply that the blocks pass their transitions.
+The bound grows with the length of the run, so there is still no cap.
+No theorem bounds the gas limit along a chain of any length from its genesis.
+`stateTransition_gas_lt_of_lt` still takes the premise on the parent as a hypothesis; for a block of a run within that horizon, a caller can discharge it with `ChainRun.parentGasLimitForCheck_lt`.
 The chain where the run starts is free beyond having a last block: its state, its configuration and its older recent blocks.
 Whether each block checks its seal is free too.
 
