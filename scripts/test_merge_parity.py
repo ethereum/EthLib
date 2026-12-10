@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -48,18 +49,21 @@ class Merge(unittest.TestCase):
     def test_a_misspelled_outcome_is_rejected(self):
         counts = shard(1, catalogue=SINGLE_CASE)
         counts["outcomes"][ROW] = {"passedd": 1}
-        with self.assertRaisesRegex(ValueError, "unknown outcome 'passedd'"):
+        message = f"expected passed, disagreed or failed in {ROW!r}, got 'passedd'"
+        with self.assertRaisesRegex(ValueError, f"^{re.escape(message)}$"):
             self.run_merge(counts)
 
     def test_a_negative_outcome_count_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "negative failed count"):
+        message = f"expected a nonnegative failed count in {ROW!r}, got -1"
+        with self.assertRaisesRegex(ValueError, f"^{re.escape(message)}$"):
             self.run_merge(shard(2, failed=-1, catalogue=SINGLE_CASE))
 
     def test_a_runnable_count_outside_the_catalogue_range_is_rejected(self):
         for runnable, passed in ((-1, 0), (6, 6)):
+            message = f"expected 0 <= runnable <= cases, got runnable={runnable}, cases=5"
             with (
                 self.subTest(runnable=runnable),
-                self.assertRaisesRegex(ValueError, "expected 0 <= runnable <= cases"),
+                self.assertRaisesRegex(ValueError, f"^{re.escape(message)}$"),
             ):
                 catalogue = {ROW: {**CATALOGUE[ROW], "runnable": runnable}}
                 self.run_merge(shard(passed, catalogue=catalogue))
