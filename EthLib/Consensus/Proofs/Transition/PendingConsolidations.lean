@@ -81,14 +81,8 @@ private theorem QueueKept.decrease {f : Fork} {s t : BeaconState preset f}
 private theorem QueueKept.addValidator {f : Fork} {s t : BeaconState preset f}
     {pubkey : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     (ok : addValidatorToRegistry s pubkey credentials amount = .ok t) : QueueKept s t := by
-  unfold addValidatorToRegistry at ok
-  split at ok
-  · simp only [addValidatorToRegistryAltair, bind_ok_iff, liftAccessor_ok,
-      pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := ok
-    rfl
-  · split at ok <;> cases ok
-    rfl
+  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+  rfl
 
 /-- Starting an exit writes one validator and the exit queue only. -/
 private theorem initiateValidatorExit_kept {f : Fork} {s t : BeaconState preset f}

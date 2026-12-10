@@ -144,16 +144,8 @@ private theorem addValidator_keeps {pubkey : BLSPubkey} {withdrawalCredentials :
     {amount : Gwei}
     (ok : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
     after.slot = state.slot ∧ after.finalizedCheckpoint = state.finalizedCheckpoint := by
-  unfold addValidatorToRegistry at ok
-  split at ok
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := ok
-    exact ⟨rfl, rfl⟩
-  split at ok
-  · cases ok
-    exact ⟨rfl, rfl⟩
-  · cases ok
+  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+  exact ⟨rfl, rfl⟩
 
 namespace Kept
 

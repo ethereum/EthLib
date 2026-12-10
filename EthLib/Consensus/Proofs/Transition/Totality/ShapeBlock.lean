@@ -513,19 +513,13 @@ private theorem kept_attestation {attestation : Attestation preset fork} {parent
 private theorem kept_addValidator {key : Cryptography.Bls.BLSPubkey} {credentials : Bytes32}
     {amount : Gwei} (ok : addValidatorToRegistry s key credentials amount = .ok t) :
     BlockKept s t := by
-  unfold addValidatorToRegistry at ok
-  split at ok
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, scoresOk, rfl⟩ := ok
-    refine ⟨rfl, rfl, rfl, fun altair i => ?_⟩
-    simp only
-    rw [setOrAppendList_getElem? scoresOk]
-    split
-    · exact .inr rfl
-    · exact .inl rfl
-  · split at ok <;> cases ok
-    exact ⟨rfl, rfl, rfl, fun altair => absurd altair ‹_›⟩
+  obtain ⟨_, _, _, _, _, rfl, -, -, written⟩ := addValidatorToRegistry_ok ok
+  refine ⟨rfl, rfl, rfl, fun altair i => ?_⟩
+  simp only
+  rw [(written altair i).2.2.2]
+  split
+  · exact .inr rfl
+  · exact .inl rfl
 
 /-- A deposit keeps the history and the carry, and from Altair adds at most a zero score. -/
 private theorem kept_deposit {before : fork < .hegota} {deposit : Deposit}

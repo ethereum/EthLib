@@ -2129,14 +2129,8 @@ private theorem CapStep.add {f : Fork} {s t : BeaconState preset f}
       (∀ c, PartialsAt c s → PartialsAt c t) := by
   have data := addValidatorToRegistry_validators_eq_push ok
   have partials : t.pendingPartialWithdrawals = s.pendingPartialWithdrawals := by
-    unfold addValidatorToRegistry at ok
-    split at ok
-    · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff,
-        pure, Except.pure, Except.ok.injEq] at ok
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := ok
-      rfl
-    · split at ok <;> cases ok
-      rfl
+    obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+    rfl
   have forward : getCurrentEpoch s ≤ getCurrentEpoch t := by
     rw [getCurrentEpoch, getCurrentEpoch, addValidatorToRegistry_slot ok]
     exact UInt64.le_refl _
@@ -2167,15 +2161,8 @@ private theorem CapStep.add {f : Fork} {s t : BeaconState preset f}
     exact UInt64.le_refl _
   · exact Nat.le_refl _
   · have cache : t.proposerLookahead = s.proposerLookahead := by
-      unfold addValidatorToRegistry at ok
-      split at ok
-      · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff,
-          pure, Except.pure, Except.ok.injEq] at ok
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := ok
-        rfl
-      · split at ok
-        · cases ok; rfl
-        · cases ok
+      obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+      rfl
     intro held fulu i member
     rw [cache] at member
     obtain ⟨v, found, assigned⟩ := held fulu i member
@@ -2213,14 +2200,8 @@ private theorem CapStep.add {f : Fork} {s t : BeaconState preset f}
     exact ⟨rfl, id⟩
   case targetsAt =>
     have queue : t.pendingConsolidations = s.pendingConsolidations := by
-      unfold addValidatorToRegistry at ok
-      split at ok
-      · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff,
-          pure, Except.pure, Except.ok.injEq] at ok
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := ok
-        rfl
-      · split at ok <;> cases ok
-        rfl
+      obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+      rfl
     intro _ held
     exact held.transfer (.append data) forward (fun _ _ member => queue ▸ member)
 

@@ -690,14 +690,8 @@ theorem addValidatorToRegistry_pendingConsolidations {pubkey : Cryptography.Bls.
     {credentials : Bytes32} {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey credentials amount = .ok after) :
     after.pendingConsolidations = state.pendingConsolidations := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, bind_ok_iff, liftAccessor_ok,
-      pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    rfl
-  · split at computed <;> cases computed
-    rfl
+  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok computed
+  rfl
 
 /-- A pending deposit keeps the pending consolidations. -/
 theorem applyPendingDeposit_pendingConsolidations {deposit : PendingDeposit}
@@ -725,14 +719,8 @@ theorem addValidatorToRegistry_history {pubkey : Cryptography.Bls.BLSPubkey}
     (computed : addValidatorToRegistry state pubkey credentials amount = .ok after) :
     after.slashings = state.slashings ∧ after.historicalRoots = state.historicalRoots ∧
       after.historicalSummaries = state.historicalSummaries := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, bind_ok_iff, liftAccessor_ok,
-      pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    exact ⟨rfl, rfl, rfl⟩
-  · split at computed <;> cases computed
-    exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok computed
+  exact ⟨rfl, rfl, rfl⟩
 
 /-- A pending deposit keeps the slashed balances and the historical roots.
 

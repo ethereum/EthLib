@@ -584,33 +584,9 @@ private theorem add_facts {s t : BeaconState preset fork} {key : Cryptography.Bl
     (ok : addValidatorToRegistry s key credentials amount = .ok t) :
     t.slashings = s.slashings ∧ t.pendingDeposits = s.pendingDeposits ∧
       balanceSum t ≤ balanceSum s + amount.toNat := by
-  unfold addValidatorToRegistry at ok
-  split at ok
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at ok
-    obtain ⟨index, _, _, _, balances, balancesOk, _, _, _, _, _, _, rfl⟩ := ok
-    refine ⟨rfl, rfl, ?_⟩
-    unfold setOrAppendList at balancesOk
-    split at balancesOk
-    · simp only [appendWithinLimit] at balancesOk
-      split at balancesOk
-      · cases balancesOk
-        simp [balanceSum]
-      · cases balancesOk
-    · split at balancesOk
-      · rename_i inside
-        cases balancesOk
-        -- Overwriting one balance raises the sum by at most the amount.
-        unfold balanceSum
-        simp only [Array.toList_set, List.map_set]
-        have := sum_set_add (l := s.balances.data.toList.map (·.toNat))
-          (i := index.toNat) (by simpa using inside) amount.toNat
-        omega
-      · cases balancesOk
-  · split at ok
-    · cases ok
-      exact ⟨rfl, rfl, by simp [balanceSum]⟩
-    · cases ok
+  have sum := balanceSum_addValidatorToRegistry_le ok
+  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+  exact ⟨rfl, rfl, sum⟩
 
 /-- A deposit of a block raises the supply by at most its amount. -/
 private theorem rise_deposit {s t : BeaconState preset fork} {before : fork < .hegota}
@@ -862,16 +838,10 @@ theorem flagsBelow_add {s t : BeaconState preset fork} {key : Cryptography.Bls.B
     (ok : addValidatorToRegistry s key credentials amount = .ok t) :
     ParticipationKeptBelow s t := by
   intro altair j inside
-  unfold addValidatorToRegistry at ok
-  split at ok
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at ok
-    obtain ⟨index, indexOk, _, _, _, _, previous, previousOk, current, currentOk, _, _, rfl⟩ := ok
-    have atEnd := (getIndexForNewValidator_ok_iff.mp indexOk).2
-    have apart : j ≠ index.toNat := by omega
-    exact ⟨by simpa [apart] using setOrAppendList_getElem? previousOk j,
-      by simpa [apart] using setOrAppendList_getElem? currentOk j⟩
-  · exact absurd altair ‹_›
+  obtain ⟨_, _, _, _, _, rfl, -, -, written⟩ := addValidatorToRegistry_ok ok
+  have apart : j ≠ s.validators.data.size := by omega
+  exact ⟨by simpa [apart] using (written altair j).2.1,
+    by simpa [apart] using (written altair j).2.2.1⟩
 
 /-- A deposit of a block keeps the flags below the size of the registry. -/
 theorem flagsBelow_deposit {s t : BeaconState preset fork} {before : fork < .hegota}

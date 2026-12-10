@@ -114,18 +114,13 @@ private theorem flagsFrame_addValidatorToRegistry {pubkey : Cryptography.Bls.BLS
   have pushed := addValidatorToRegistry_validators_eq_push computed
   intro altair j flags nonzero inside
   rw [pushed, Array.size_push] at inside
-  unfold addValidatorToRegistry at computed
-  simp only [altair, ↓reduceDIte, addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff,
-    pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨index, indexOk, _, _, _, _, previous, previousOk, current, currentOk, _, _, rfl⟩ :=
-    computed
-  have atEnd := (getIndexForNewValidator_ok_iff.mp indexOk).2
+  obtain ⟨_, _, _, _, _, rfl, -, -, written⟩ := addValidatorToRegistry_ok computed
   refine ⟨fun found => ?_, fun found => ?_⟩
-  · rw [show _ = _ from setOrAppendList_getElem? previousOk j] at found
+  · rw [show _ = _ from (written altair j).2.1] at found
     split at found
     · exact absurd (Option.some.inj found).symm nonzero
     · exact ⟨found, by omega⟩
-  · rw [show _ = _ from setOrAppendList_getElem? currentOk j] at found
+  · rw [show _ = _ from (written altair j).2.2.1] at found
     split at found
     · exact absurd (Option.some.inj found).symm nonzero
     · exact ⟨found, by omega⟩

@@ -978,32 +978,19 @@ theorem addValidatorToRegistry_potential {s t : BeaconState preset fork}
     t.slashings = s.slashings ∧ t.pendingDeposits = s.pendingDeposits ∧
       supplyPotential t epoch ≤ supplyPotential s epoch + amount.toNat := by
   have slashings : t.slashings = s.slashings := by
-    unfold addValidatorToRegistry at ok
-    split at ok
-    · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at ok
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := ok
-      rfl
-    · split at ok
-      · cases ok
-        rfl
-      · cases ok
+    obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+    rfl
   -- The balance at the new position is the amount.
   have fresh : t.balances.data[s.validators.data.size]? = some amount := by
-    unfold addValidatorToRegistry at ok
-    split at ok
-    · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at ok
-      obtain ⟨index, indexOk, _, _, _, balancesOk, _, _, _, _, _, _, rfl⟩ := ok
-      have atEnd := (getIndexForNewValidator_ok_iff.mp indexOk).2
-      show _ = _
-      rw [setOrAppendList_getElem? balancesOk, ite_eq_left atEnd.symm]
-    · split at ok
-      · cases ok
-        show (s.balances.data.push amount)[s.validators.data.size]? = some amount
-        unfold BalancesMatch at matched
-        rw [← matched, Array.getElem?_push_size]
-      · cases ok
+    obtain ⟨_, _, _, _, _, rfl, -, ⟨k, position, written⟩, -⟩ := addValidatorToRegistry_ok ok
+    -- With one balance for each validator, both ends are the same position.
+    have atEnd : s.validators.data.size = k := by
+      unfold BalancesMatch at matched
+      rcases position with rfl | rfl
+      · rfl
+      · exact matched.symm
+    show _ = _
+    rw [written, ite_eq_left atEnd]
   have pushed := addValidatorToRegistry_validators_eq_push ok
   refine ⟨slashings, addValidatorToRegistry_pendingDeposits ok, ?_⟩
   rw [supplyPotential_eq, supplyPotential_eq, pushed, Array.size_push, List.range_succ,

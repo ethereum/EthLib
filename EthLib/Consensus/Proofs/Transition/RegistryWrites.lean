@@ -24,16 +24,8 @@ theorem writesRegistry_addValidatorToRegistry {pubkey : BLSPubkey} {credentials 
     {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey credentials amount = .ok after) :
     WritesRegistry state after := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-    exact .of_eq
-  split at computed
-  · cases computed
-    exact .of_eq
-  · cases computed
+  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok computed
+  exact .of_eq
 
 theorem writesRegistry_applyPendingDeposit {deposit : PendingDeposit}
     (computed : applyPendingDeposit config checks state deposit = .ok after) :

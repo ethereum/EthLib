@@ -2145,20 +2145,8 @@ private theorem addValidatorToRegistry_one_key {f : Fork} {s t : BeaconState pre
     {pubkey : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     (ok : addValidatorToRegistry s pubkey credentials amount = .ok t) :
     ∃ k : ℕ, ∀ i, i ≠ k → t.balances.data[i]? = s.balances.data[i]? := by
-  unfold addValidatorToRegistry at ok
-  split at ok
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at ok
-    obtain ⟨index, -, _, _, _, balancesOk, _, _, _, _, _, _, rfl⟩ := ok
-    exact ⟨index.toNat, fun i ne => by
-      show _ = _
-      rw [setOrAppendList_getElem? balancesOk, ite_eq_right_of_eq_false _ _ (eq_false ne)]⟩
-  · split at ok
-    · cases ok
-      refine ⟨s.balances.data.size, fun i ne => ?_⟩
-      show (s.balances.data.push amount)[i]? = _
-      rw [Array.getElem?_push, ite_eq_right_of_eq_false _ _ (eq_false ne)]
-    · cases ok
+  obtain ⟨_, _, _, _, _, rfl, -, ⟨k, -, written⟩, -⟩ := addValidatorToRegistry_ok ok
+  exact ⟨k, fun i ne => by rw [written, ite_eq_right_of_eq_false _ _ (eq_false ne)]⟩
 
 /-- Before Electra, a block deposit raises the balance at one position at most. -/
 private theorem processDeposit_one_key {f : Fork} {before : f < .hegota}
