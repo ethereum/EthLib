@@ -10351,7 +10351,12 @@ The draw accepts it on every pass over the candidates, so the committee fills wi
 That form also needs the products of the draw to fit in 64 bits (`DrawFits`), and the committee size times the registry size to stay below `2^64`.
 Without such a validator, whether the draw ends before its counter reaches `2^64` depends on the hashes.
 In the random oracle model, `prEvent_querySearch_fails_le` (`Consensus/Proofs/Accessors/SearchRandomOracle.lean`) bounds the chance that one search fails.
-Every key of the registry must also pass key validation, as each deposit checks before a validator joins; no theorem yet proves that along a chain.
+Every key of the registry must also pass key validation, as each deposit checks before a validator joins.
+`Run.keysValid` (`Consensus/Proofs/Transition/RegisteredDeposits.lean`) proves it along a run from a Phase 0 genesis of deposits, with the BLS signature checks.
+Each key is that of a deposit that the deposit check accepted, and that check verifies a signature, which validates the key.
+`Run.drawKeys` gives the key premise of the draws at each epoch of such a run, and `Run.keysValid_of_advanceSlot` that of the upgrade to Altair.
+These go one way, and need the BLS checks: with `SignatureChecks.acceptAll` a deposit with any key joins, so the premise can fail.
+A run that starts from a state other than such a genesis still takes the premise.
 The registry holds at most `2^40` validators.
 The next epoch plus the length of the history of mixes must fit in 64 bits, and the seed lookahead must be shorter than that history.
 The preset must give a sync committee of at least one member.

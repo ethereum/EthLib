@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.Transition.Totality.EpochElectra
 public import EthLib.Consensus.Proofs.Transition.Totality.Quiet
 public import EthLib.Consensus.Transition.Genesis
+public import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
 
 /-!
 # Proofs: the hypotheses that a run of slots takes on the states it reaches
@@ -202,6 +203,23 @@ structure EpochDrawsEnd (config : Config) (checks : SignatureChecks)
       moved.validators.data.size ≤ 2 ^ 40 →
       preset.PTC_SIZE.toNat * moved.validators.data.size < 2 ^ 64 →
       PtcDrawsEnd moved (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)
+
+/-- With the BLS checks, the sync committee draw of an epoch reads only valid keys.
+
+The epoch is that of a state of a run from a Phase 0 genesis of deposits, with its slot cached.
+
+So the key premise of the draws holds at every such state. -/
+theorem Run.drawKeys {g x : ForkedBeaconState preset} {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit} {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config .bls eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    (tail : Run config .bls g x) {cached : BeaconState preset x.fork}
+    (cachedOk : processSlot x.state = .ok cached) :
+    ∀ ready, run (action config .bls) readyStages cached = .ok ready →
+      ∀ validator ∈ ready.validators.data,
+        ∃ point, Cryptography.Bls.G1.keyValidatePoint validator.pubkey.bytes = .ok point :=
+  fun _ readyOk => tail.keysValid_of_epochTrace initialized cachedOk (run_ok_iff.mp readyOk)
 
 /-- The draws of the upgrade from the fork of a state end, under the bounds that it reads.
 
