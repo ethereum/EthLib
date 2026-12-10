@@ -5,10 +5,7 @@ public import EthLib.Base.Bytes
 /-!
 # `Base.Hash32`
 
-A 32-byte hash, the size of a Keccak-256 digest.
-
-In section 4.4 of the Yellow Paper, Shanghai version, the hashes of a block header are in `B_32`:
-[`Paper.tex` at `efc5f9a`](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex).
+A 32-byte hash.
 -/
 
 @[expose] public section
@@ -18,7 +15,7 @@ namespace EthLib.Base
 /-- A 32-byte hash. -/
 abbrev Hash32 := Bytes32
 
-/-- The 32 zero bytes, which stand for no block hash, no root or an empty node of a branch. -/
+/-- The 32 zero bytes. -/
 def ZERO_HASH : Hash32 := Vector.replicate 32 0
 
 end EthLib.Base
