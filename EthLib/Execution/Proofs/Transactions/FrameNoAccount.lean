@@ -196,7 +196,7 @@ theorem processFrameTransaction_hasNonceOrCode
       .inr ((hw.keepsNonceOrCode hp).2 address hnc)⟩, by
         rw [checkFrameInclusion_createdAccounts hcheck]
         simp [TransactionState.ofBlock]⟩
-  obtain ⟨run, payer, paid, hrun, -, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
+  obtain ⟨run, paid, hrun, -, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
   obtain ⟨-, keeps, -⟩ := hpaid.facts
   -- The frames keep the nonce or code, and never create the account.
   have vrun := (frameSteps_hasNonceOrCode_fresh (Nat.le_trans (by decide) hfork) block
