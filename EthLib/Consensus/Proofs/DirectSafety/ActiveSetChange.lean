@@ -189,14 +189,6 @@ theorem _root_.EthLib.Consensus.Run.activeSetChange_le {x y : ForkedBeaconState 
           (charged.map fun c => balanceAt x.state c.index - c.amount).sum
         rw [← List.sum_map_add]
         exact List.sum_le_sum fun c _ => by omega
-  have union : ∀ P Q : Finset ValidatorIndex,
-      stake (fun i => balanceAt x.state i.toNat) (P ∪ Q) ≤
-        stake (fun i => balanceAt x.state i.toNat) P +
-          stake (fun i => balanceAt x.state i.toNat) Q := by
-    intro P Q
-    unfold stake
-    rw [← Finset.sum_union_inter]
-    exact Nat.le_add_right _ _
   have leaves : stake (fun i => balanceAt x.state i.toNat) (V₀ \ A) ≤
       inheritedExitStake x.state e + (charged.map (·.amount)).sum +
         tail.departureDrop e.toNat := by
@@ -210,7 +202,7 @@ theorem _root_.EthLib.Consensus.Run.activeSetChange_le {x y : ForkedBeaconState 
         obtain ⟨inside, found⟩ := Finset.mem_filter.mp member
         exact Finset.mem_filter.mpr ⟨inside, found⟩)
     have := stake_mono (w := fun i : ValidatorIndex => balanceAt x.state i.toNat) split
-    have := union Inh Ch
+    have := stake_union_le (w := fun i : ValidatorIndex => balanceAt x.state i.toNat) Inh Ch
     omega
   have leaves' : stake (fun i => balanceAt x.state i.toNat)
       ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset \
