@@ -558,6 +558,97 @@ private theorem effective_le_entryBound {m : ForkedBeaconState preset}
     rw [← index p inAdded]
     omega
 
+/-- A block keeps the ledger: it queues entries with their charges and adds no credit. -/
+private theorem Ledger.block {fork : Fork} {s t : BeaconState preset fork}
+    {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    {due : upgradeDue config ⟨fork, s⟩ = false}
+    {ok : applySignedBlock config checks engine s signed true = .ok t}
+    {run : Run config checks w ⟨fork, s⟩} {events events' : List (BalanceEvent preset)}
+    (ledger : Ledger run events)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (credits : consolidationCredits events' = consolidationCredits events) :
+    Ledger (run.snoc (.block engine signed due ok)) events' := by
+  obtain ⟨added, k, kle, queue, sub, index, bound⟩ := ledger
+  obtain ⟨fresh, after, distinct, charged⟩ := block_queue (due := due) (ok := ok) delay
+  have shape : tagged w (added ++ fresh) =
+      tagged w added ++ fresh.map fun p => (p.1, some p.2) := by
+    simp [tagged, List.append_assoc]
+  refine ⟨added ++ fresh, k, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [shape, List.length_append]
+    omega
+  · rw [shape, List.drop_append_of_le_length kle, List.map_append, queue, after]
+    simp [List.map_map, Function.comp_def]
+  · rw [List.map_append]
+    exact sub.append (List.subperm_of_subset distinct fun d member => by
+      obtain ⟨p, inside, rfl⟩ := List.mem_map.mp member
+      exact (charged p inside).1)
+  · intro p member
+    rcases List.mem_append.mp member with old | new
+    · exact index p old
+    · exact (charged p new).2
+  · rw [shape, List.take_append_of_le_length kle, credits]
+    exact bound.trans (List.sum_le_sum fun tag _ => entryBound_snoc run _ tag)
+
+/-- A slot keeps the ledger: it reads the entries its pass drops, within their bounds. -/
+private theorem Ledger.slot {m m' : ForkedBeaconState preset}
+    {ok : advanceSlotAcross config checks m = .ok m'} {run : Run config checks w m}
+    {events events' : List (BalanceEvent preset)} (ledger : Ledger run events)
+    (sources : PendingSources w.state)
+    (credits : consolidationCredits events' = consolidationCredits events ∨
+      ∃ recorded, (Step.slot ok).balanceEvents = .ok recorded ∧
+        events' = events ++ recorded) :
+    Ledger (run.snoc (.slot ok)) events' := by
+  have present := ledger.present sources
+  obtain ⟨added, k, kle, queue, sub, index, bound⟩ := ledger
+  obtain ⟨n, dropped, read⟩ := slot_queue ok present
+  -- The pass reads at most the entries that remain.
+  have queueLength : (pendingQueue m).length = ((tagged w added).drop k).length := by
+    rw [← queue, List.length_map]
+  have remaining : ((tagged w added).drop k).length = (tagged w added).length - k :=
+    List.length_drop
+  have takeEq : (pendingQueue m).take n =
+      (pendingQueue m).take (min n ((tagged w added).drop k).length) := by
+    by_cases short : n ≤ ((tagged w added).drop k).length
+    · rw [Nat.min_eq_left short]
+    · rw [Nat.min_eq_right (by omega), List.take_of_length_le (by omega),
+        List.take_of_length_le (by omega)]
+  have dropEq : (pendingQueue m).drop n =
+      (pendingQueue m).drop (min n ((tagged w added).drop k).length) := by
+    by_cases short : n ≤ ((tagged w added).drop k).length
+    · rw [Nat.min_eq_left short]
+    · rw [Nat.min_eq_right (by omega), List.drop_eq_nil_of_le (by omega),
+        List.drop_eq_nil_of_le (by omega)]
+  have effective := effective_le_entryBound run sub index sources
+  have readLe := Nat.min_le_right n ((tagged w added).drop k).length
+  refine ⟨added, k + min n ((tagged w added).drop k).length, by omega, ?_, ?_, index, ?_⟩
+  · rw [dropped, dropEq, ← queue, ← List.drop_drop, List.map_drop]
+  · exact sub.trans (List.sublist_append_left _ _).subperm
+  · -- The entries read before keep their bounds, and the pass adds those it reads now.
+    have before : (((tagged w added).take k).map (entryBound run)).sum ≤
+        (((tagged w added).take k).map (entryBound (run.snoc (.slot ok)))).sum :=
+      List.sum_le_sum fun tag _ => entryBound_snoc run _ tag
+    have now : (((((tagged w added).drop k).take
+        (min n ((tagged w added).drop k).length)).map (entryBound run))).sum ≤
+        (((((tagged w added).drop k).take
+          (min n ((tagged w added).drop k).length)).map
+            (entryBound (run.snoc (.slot ok))))).sum :=
+      List.sum_le_sum fun tag _ => entryBound_snoc run _ tag
+    rw [List.take_add, List.map_append, List.sum_append]
+    rcases credits with same | ⟨recorded, recordedOk, rfl⟩
+    · rw [same]
+      exact Nat.le_add_right_of_le (bound.trans before)
+    · have passed := read recorded recordedOk
+      rw [takeEq, ← queue, ← List.map_take, List.map_map] at passed
+      have entries : ((((tagged w added).drop k).take
+          (min n ((tagged w added).drop k).length)).map
+            ((fun c => effectiveAt m c.sourceIndex.toNat) ∘ (·.1))).sum ≤
+          ((((tagged w added).drop k).take
+            (min n ((tagged w added).drop k).length)).map (entryBound run)).sum :=
+        List.sum_le_sum fun tag member =>
+          effective tag (List.mem_of_mem_drop (List.mem_of_mem_take member))
+      rw [consolidationCredits_append]
+      exact Nat.add_le_add (bound.trans before) ((passed.trans entries).trans now)
+
 end Run
 
 end EthLib.Consensus.DirectSafety
