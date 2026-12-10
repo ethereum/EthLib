@@ -142,13 +142,16 @@ def getBuilderPaymentQuorumThreshold (state : BeaconState preset fork) :
 
 /-- From Heze: the state without the PQ registration of a builder key, if it has one.
 
+The last registration takes its place.
+
 Before Heze the state has no registrations, and nothing changes. -/
 abbrev removeBuilderPqRegistration (state : BeaconState preset fork)
     (builderPubkey : Cryptography.Bls.BLSPubkey) :
     BeaconState preset fork :=
   { state with
     builderPqRegistrations := fun heze =>
-      ⟨(state.builderPqRegistrations heze).data.filter (·.builderPubkey != builderPubkey)⟩ }
+      ⟨swapRemoveFirst (state.builderPqRegistrations heze).data
+        (·.builderPubkey == builderPubkey)⟩ }
 
 /-- The state in which a builder starts to exit.
 
