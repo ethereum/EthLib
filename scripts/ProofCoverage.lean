@@ -35,7 +35,7 @@ def forkType : Name := `EthLib.Base.Fork
 /-- The forks at which the beacon chain changes, one column of the report each. -/
 def columns : List String :=
   ["phase0", "altair", "bellatrix", "shapella", "dencun", "pectra", "fusaka", "glamsterdam",
-    "hegota"]
+    "hegota", "pq"]
 
 /-- What the report reads, and the files it reads or writes.
 

@@ -88,20 +88,21 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1524 | 15 |
-| altair | 1542 | 15 |
-| bellatrix | 1553 | 15 |
-| shapella | 1563 | 15 |
-| dencun | 1577 | 15 |
-| pectra | 1604 | 15 |
-| fusaka | 1609 | 15 |
-| glamsterdam | 1723 | 17 |
-| hegota | 1717 | 17 |
+| phase0 | 1526 | 16 |
+| altair | 1544 | 16 |
+| bellatrix | 1555 | 16 |
+| shapella | 1565 | 16 |
+| dencun | 1579 | 16 |
+| pectra | 1606 | 16 |
+| fusaka | 1611 | 16 |
+| glamsterdam | 1725 | 18 |
+| hegota | 1719 | 18 |
+| pq | 1708 | 18 |
 <!-- end generated -->
 
-The table has no column for PQ.
-EthLib holds only some of its rules, and a rule it lacks reads PQ as Heze.
-So a theorem that holds from Heze on also holds at PQ, but it says nothing yet about the rules of PQ.
+EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.
+So a rule is touched at PQ by any theorem that holds from Heze on, even one that says nothing about what PQ changes.
+A rule with no fork in its type, such as the VRF root of a deposit, counts at every fork, even before PQ.
 
 The registry encodes each validator in the layout of its fork, and a layout omits some fields of a validator.
 Before PQ the layout omits the leanXMSS key and the VRF root; from PQ it omits the 48-byte key field.

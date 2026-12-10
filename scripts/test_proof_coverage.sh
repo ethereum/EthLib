@@ -37,6 +37,7 @@ touched pectra ProofCoverageTest.eligible
 touched fusaka ProofCoverageTest.eligible
 touched glamsterdam ProofCoverageTest.eligible
 touched hegota ProofCoverageTest.eligible
+touched pq ProofCoverageTest.eligible
 touched glamsterdam ProofCoverageTest.payload
 characterized altair ProofCoverageTest.sync
 characterized bellatrix ProofCoverageTest.sync
@@ -46,6 +47,7 @@ touched pectra ProofCoverageTest.sync
 touched fusaka ProofCoverageTest.sync
 touched glamsterdam ProofCoverageTest.sync
 touched hegota ProofCoverageTest.sync
+touched pq ProofCoverageTest.sync
 END
 
 if coverage --update >"$WORK/out" && diff -u "$WORK/expected" "$WORK/baseline"; then
