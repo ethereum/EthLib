@@ -2,7 +2,6 @@ module
 
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiDepositBytes
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiKeyLog
-public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 import EthLib.Base.Proofs.MapM
 import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
 
@@ -10,6 +9,8 @@ import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
 # Proofs: the logged queries of a byte forger in the deposit game
 
 The message signed list of the game holds the message signing requests of the forger's log.
+
+Logging the queries leaves the game's outputs and states as they were.
 
 Hash calls on encoded keys and messages pass through the byte layer to the group game.
 -/
@@ -83,21 +84,31 @@ theorem signed_of_mem_support_query (a : Fin n → Scalar)
         (query (spec := Deposit.MultiByteSpec n D) t)).run c)).run st)) :
     w.2.msg.signed = st.msg.signed ++ MultiByteSpec.signRequests [⟨t, w.1.1⟩] := by
   rcases t with k | (m | p) | ⟨j, m | d⟩
-  · simp [Deposit.multiEncodingImpl, Deposit.multiImpl] at hw
+  · simp only [add_apply_inl, HasQuery.instOfMonadLift_query, simulateQ_query,
+      OracleQuery.input_query, OracleQuery.cont_query, multiEncodingImpl, id_map,
+      StateT.run_monadLift, monadLift_self, bind_pure_comp, simulateQ_map, multiImpl,
+      StateT.run_map, MonadAttach.support_map, Set.mem_image, MonadAttach.mem_support,
+      Prod.exists] at hw
     obtain ⟨x, b, hb, rfl⟩ := hw
     change (x, b) ∈ support ((fun y : Fin (k + 1) => (y, st)) <$>
       (query (spec := unifSpec) k : ProbComp (Fin (k + 1)))) at hb
     simp only [support_map, Set.mem_image, Prod.mk.injEq] at hb
     obtain ⟨_, -, -, rfl⟩ := hb
     simp [MultiByteSpec.signRequests, MultiByteSpec.signRequest]
-  · simp [Deposit.multiEncodingImpl, Deposit.multiImpl] at hw
+  · simp only [add_apply_inr, add_apply_inl, HasQuery.instOfMonadLift_query, simulateQ_query,
+      OracleQuery.input_query, OracleQuery.cont_query, multiEncodingImpl, liftM_map,
+      Functor.map_map, id_eq, StateT.run_map, StateT.run_monadLift, monadLift_self,
+      bind_pure_comp, simulateQ_map, multiImpl, id_map, MonadAttach.support_map, Set.mem_image,
+      MonadAttach.mem_support, Prod.exists, AddSubgroup.exists_zmultiples] at hw
     obtain ⟨_, b, hb, rfl⟩ := hw
     obtain ⟨z, hz, hzb⟩ := mem_support_multiOnMsg hb
     rw [Prod.mk.injEq] at hzb
     obtain ⟨-, rfl⟩ := hzb
     simpa [MultiByteSpec.signRequests, MultiByteSpec.signRequest] using
       signed_of_mem_support_multiHash hz
-  · simp [Deposit.multiEncodingImpl, StateT.run] at hw
+  · simp only [add_apply_inr, add_apply_inl, StateT.run, HasQuery.instOfMonadLift_query,
+      simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query, multiEncodingImpl,
+      id_map, MonadAttach.mem_support] at hw
     split at hw
     · simp only [simulateQ_map, simulateQ_spec_query] at hw
       change w ∈ support (StateT.run (_ <$> Deposit.multiDepHash g2 _) st) at hw
@@ -120,14 +131,22 @@ theorem signed_of_mem_support_query (a : Fin n → Scalar)
         rw [StateT.run_map, run_multiImpl_liftM, support_map, support_map] at hw
         obtain ⟨_, ⟨_, -, rfl⟩, rfl⟩ := hw
         simp [MultiByteSpec.signRequests, MultiByteSpec.signRequest]
-  · simp [Deposit.multiEncodingImpl, Deposit.multiImpl] at hw
+  · simp only [add_apply_inr, HasQuery.instOfMonadLift_query, simulateQ_query,
+      OracleQuery.input_query, OracleQuery.cont_query, multiEncodingImpl, liftM_map,
+      Functor.map_map, id_eq, StateT.run_map, StateT.run_monadLift, monadLift_self,
+      bind_pure_comp, simulateQ_map, multiImpl, id_map, MonadAttach.support_map, Set.mem_image,
+      MonadAttach.mem_support, Prod.exists, AddSubgroup.exists_zmultiples] at hw
     obtain ⟨_, b, hb, rfl⟩ := hw
     obtain ⟨z, hz, hzb⟩ := mem_support_multiOnMsg hb
     rw [Prod.mk.injEq] at hzb
     obtain ⟨-, rfl⟩ := hzb
     simpa [MultiByteSpec.signRequests, MultiByteSpec.signRequest] using
       signed_of_mem_support_multiSign hz
-  · simp [Deposit.multiEncodingImpl, Deposit.multiImpl] at hw
+  · simp only [add_apply_inr, HasQuery.instOfMonadLift_query, simulateQ_query,
+      OracleQuery.input_query, OracleQuery.cont_query, multiEncodingImpl, liftM_map,
+      Functor.map_map, id_eq, StateT.run_map, StateT.run_monadLift, monadLift_self,
+      bind_pure_comp, simulateQ_map, multiImpl, id_map, MonadAttach.support_map, Set.mem_image,
+      MonadAttach.mem_support, Prod.exists, AddSubgroup.exists_zmultiples] at hw
     obtain ⟨_, b, hb, rfl⟩ := hw
     change _ ∈ support ((fun z => (a j • z.1, z.2)) <$>
       (Deposit.multiDepHash g2 (a j • g1, d)).run st) at hb
@@ -146,9 +165,9 @@ theorem signed_of_mem_support_withQueryLog (a : Fin n → Scalar) {α : Type}
         Deposit.MultiState n Scalar G1Sub D ByteArray}
     (hz : z ∈ support ((simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
       ((simulateQ (Deposit.multiEncodingImpl n D) oa.withQueryLog).run c)).run st)) :
-    z.2.msg.signed = st.msg.signed ++ MultiByteSpec.signRequests z.1.1.2 := by
+    z.2.msg.signed = st.msg.signed ++ MultiByteSpec.signRequests z.1.1.2 :=
   -- The run through both layers is a run on the cache and the state together.
-  have h := list_of_mem_support_run_withQueryLog
+  list_of_mem_support_run_withQueryLog
     (fun oa s => (fun z => (z.1.1, (z.1.2, z.2))) <$>
       (simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
         ((simulateQ (Deposit.multiEncodingImpl n D) oa).run s.1)).run s.2)
@@ -161,12 +180,19 @@ theorem signed_of_mem_support_withQueryLog (a : Fin n → Scalar) {α : Type}
       obtain ⟨w', hw', rfl⟩ := hw
       exact signed_of_mem_support_query a t s.1 s.2 hw')
     oa (c, st) (z := (z.1.1, (z.1.2, z.2))) (by rw [support_map]; exact ⟨z, hz, rfl⟩)
-  exact h
 
-/-- The deposit hash calls of a list in the group game. -/
-noncomputable def depQueries (l : List (G1Sub × D × G2Sub)) :
-    OracleComp (Deposit.MultiGroupSpec n D) (List G2Sub) :=
-  l.mapM fun k => query (spec := Deposit.MultiGroupSpec n D) (.inr (.inl (.inr (k.1, k.2.1))))
+/-- Logging the queries leaves the game's outputs, cache and states as they were. -/
+theorem map_run_withQueryLog (a : Fin n → Scalar) {α : Type}
+    (oa : OracleComp (Deposit.MultiByteSpec n D) α) (c : List ((ByteArray × D) × Scalar))
+    (st : Deposit.MultiState n Scalar G1Sub D ByteArray) :
+    (fun z => ((z.1.1.1, z.1.2), z.2)) <$>
+        (simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
+          ((simulateQ (Deposit.multiEncodingImpl n D) oa.withQueryLog).run c)).run st =
+      (simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
+        ((simulateQ (Deposit.multiEncodingImpl n D) oa).run c)).run st := by
+  conv_rhs => rw [← loggingOracle.fst_map_run_simulateQ oa]
+  simp only [simulateQ_map, StateT.run_map]
+  rfl
 
 /-- A byte deposit hash call of an encoded key passes to the group game and keeps the cache. -/
 theorem run_simulateQ_depQuery (P : G1Sub) (d : D)
@@ -217,8 +243,9 @@ theorem run_simulateQ_msgQuery (m : ByteArray)
   change StateT.run (StateT.lift _) c = _
   rw [StateT.run_lift, bind_pure_comp, monadLift_self, Functor.map_map]
 
-/-- A message hash call of the group game answers its table entry, and touches only that table.
--/
+/-- A message hash call of the group game answers its table entry and adds one message call.
+
+It leaves the signed list and the deposit part of the state alone. -/
 theorem mem_support_msgQuery (a : Fin n → Scalar) (m : ByteArray)
     (st : Deposit.MultiState n Scalar G1Sub D ByteArray)
     {w : G2Sub × Deposit.MultiState n Scalar G1Sub D ByteArray}

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.DirectSafety.SignedForgery
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiKeyLog
+import EthLib.Base.Proofs.ListFind
 
 /-!
 # Proofs: a failed header check of two runs gives a forger, with the calls' hashes counted
@@ -160,25 +161,6 @@ private theorem mem_support_hashCalls (a : Fin n → Scalar)
   refine ⟨?_, h2, h4, h5⟩
   simp [h1, MultiState.tableHash]
 
-/-- When a listed item satisfies `P`, the first zipped entry that passes `p` has such an item.
-
-The entries zip the items with their `g`, and the item of that entry is listed.
-
-The test `p` on the entry of an item agrees with `P` on that item. -/
-theorem find?_zip_map_of_mem {α β : Type} (l : List α) (g : α → β) (p : α × β → Bool)
-    (P : α → Prop) (hp : ∀ c ∈ l, p (c, g c) = true ↔ P c) {c : α} (hc : c ∈ l) (hP : P c) :
-    ∃ e, (l.zip (l.map g)).find? p = some e ∧ e.1 ∈ l ∧ P e.1 := by
-  have hzip : l.zip (l.map g) = l.map fun c => (c, g c) := by
-    simpa using List.zip_map' (f := id) (g := g) (l := l)
-  rw [hzip]
-  cases hf : (l.map fun c => (c, g c)).find? p with
-  | none =>
-    rw [List.find?_eq_none] at hf
-    exact absurd ((hp c hc).2 hP) (hf _ (List.mem_map_of_mem hc))
-  | some e =>
-    obtain ⟨c', hc', rfl⟩ := List.mem_map.mp (List.mem_of_find?_eq_some hf)
-    exact ⟨_, rfl, hc', (hp c' hc').1 (List.find?_some hf)⟩
-
 /-- When a listed call wins with the table's hash, the forger's pick is a listed call that wins.
 -/
 private theorem TwoRunsOnlyAdversary.pickCall_wins {pks : Fin n → ByteArray}
@@ -195,7 +177,7 @@ private theorem TwoRunsOnlyAdversary.pickCall_wins {pks : Fin n → ByteArray}
           (pickCall pks calls ((r, log), (calls r).map fun c =>
             G2Sub.encode (st.tableHash g2 c.2.1))).call.2.1) := by
   classical
-  obtain ⟨e, hf, he, hwin⟩ := find?_zip_map_of_mem (calls r)
+  obtain ⟨e, hf, he, hwin⟩ := Base.find?_zip_map_of_mem (calls r)
     (fun c => G2Sub.encode (st.tableHash g2 c.2.1)) (entryWins pks (MultiSpec.signRequests log) r)
     (fun c => ({ r with call := c } : TwoRunsForgery preset).Wins pks st.signed
       (st.tableHash g2 c.2.1))
