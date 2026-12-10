@@ -377,7 +377,7 @@ theorem applyFrameTransaction_gasUsed_le {env : BlockEnvironment fork} {index : 
 
 Each frame receipt stays within the execution and state limits of its frame.
 
-The block adds the execution gas, the state gas of the receipts and the blob gas of the transaction. -/
+It adds the execution gas, the state gas of the receipts and the blob gas of the transaction. -/
 theorem applyFrameTransaction_gas_eq_receipts {env : BlockEnvironment fork} {index : Nat}
     {before after : BodyOutput fork} {tx : FrameTransactions.FrameTransaction}
     {overrides : BodyOverrides}
