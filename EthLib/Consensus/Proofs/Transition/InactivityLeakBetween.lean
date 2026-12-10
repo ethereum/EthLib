@@ -148,7 +148,7 @@ theorem quietSteps_kept
 
 A request to switch to compounding is the only step that changes whether a validator compounds.
 
-It lowers the balance to at most the activation balance, and no later step raises it.
+It lowers the balance to at most the activation balance, and no later quiet step raises it.
 -/
 
 /-- From one state to another, the balance at a position does not rise.

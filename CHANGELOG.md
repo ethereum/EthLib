@@ -2623,6 +2623,9 @@ Not yet released.
   `CompoundingSwitch`, `switch_processBlock` and `quietSteps_switch` (new, `Consensus/Proofs/Transition/InactivityLeakBetween.lean`) follow a validator from Electra.
   A block or a series of quiet steps does not raise its balance.
   The validator keeps whether it compounds, or its balance ends at most the activation balance.
+  `CompoundingKept` and `CompoundingSwitch` come with `refl`, `trans`, `of_validators` and `of_ledger`.
+  `CompoundingKept` also has `position`, and `CompoundingSwitch` has `of_kept`.
+  The new premises cover all three caps of the preset, so a preset whose caps are out of order or not whole increments loses the theorems.
 
 - In Lean and Python, from Gloas a progressive list of a block, a payload, an attestation, a column or an inclusion list keeps a limit, and decoding refuses a list past it (#5829).
   `ForkList`, `ForkBitlist` and `RootedForkList` (`Serialization/Ssz/Typed/`) take the limit of the progressive side as a new parameter `progressive : Option Nat`, and their `bound` reads `forkLimit`.
