@@ -20,12 +20,13 @@ def measure(path: str) -> tuple[float, float, int, int]:
     # Lean's messages go to stderr, so that stdout holds only the report.
     process = subprocess.Popen(["lake", "env", "lean", path], stdout=sys.stderr)
     # The resource usage of this child alone, which includes the Lean process that it waited for.
-    # Linux gives the peak resident set size in KiB.
     _, status, usage = os.wait4(process.pid, 0)
     seconds = time.monotonic() - start
     # The CPU time counts user and system time, of the Lean process too.
     cpu = usage.ru_utime + usage.ru_stime
-    return seconds, cpu, usage.ru_maxrss * 1024, os.waitstatus_to_exitcode(status)
+    # macOS reports ru_maxrss in bytes and Linux reports it in KiB (getrusage(2)).
+    peak = usage.ru_maxrss if sys.platform == "darwin" else usage.ru_maxrss * 1024
+    return seconds, cpu, peak, os.waitstatus_to_exitcode(status)
 
 
 def classify(
