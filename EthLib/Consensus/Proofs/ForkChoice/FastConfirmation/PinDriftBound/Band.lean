@@ -382,16 +382,6 @@ theorem Run.balanceFloor_events_of_route {g x y : ForkedBeaconState preset}
   rw [balance, debt, split] at floor
   omega
 
-/-- Each step of a run starts with 64-bit registry positions when the run ends with them.
-
-The registry only grows along a run. -/
-theorem Run.steps_indexable {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (indexable : y.state.RegistryIndexable) :
-    ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), tail.Contains step →
-      u.state.RegistryIndexable := fun step member =>
-  let ⟨_, post, _⟩ := tail.contains_split step member
-  (registryGrows_of_chainSteps (.head step.chainStep post.chainSteps)).trans indexable
-
 /-- The partial payments to one key, plus its entries left queued, fit its entries at the start.
 
 The entries counted are those due by the cutoff. -/

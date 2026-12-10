@@ -1406,6 +1406,16 @@ theorem _root_.EthLib.Consensus.Run.exitingStake_le {x y : ForkedBeaconState pre
   change Models.stake weight exiting ≤ Models.stake weight inherited + _ + _
   omega
 
+/-- Before Gloas, the exit churn at the start of each step of a run is at most its cap. -/
+theorem _root_.EthLib.Consensus.Run.exitChurn_le_of_lt_glamsterdam {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam) :
+    ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), tail.Contains step →
+      ∀ rate : Gwei, exitChurnLimitAtFork config u.state = .ok rate →
+        rate.toNat ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat :=
+  fun {u _} _ contained =>
+    let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
+    ExitRateBelow.of_max uEarly u.state
+
 /-- At every fork, a run from Electra bounds the stake that leaves the active set at an epoch.
 
 It is the stake, at the end of the run, of the validators active in one epoch and not the next.
@@ -1413,11 +1423,8 @@ It is the stake, at the end of the run, of the validators active in one epoch an
 Each charge of the run must be at most `big`, and each exit churn it reads at most `exitCap`. -/
 theorem exitTerm_le_of_rates {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (electra : .pectra ≤ x.fork) (cap exitCap big : Nat)
-    -- Each step of the run starts with 64-bit registry positions.
-    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
-      tail.Contains step → u.state.RegistryIndexable)
-    -- So does the end of the run.
-    (endIndexable : y.state.RegistryIndexable)
+    -- The end of the run has 64-bit registry positions, so each step before it does too.
+    (indexable : y.state.RegistryIndexable)
     -- The exit churn at the start of each step is at most `exitCap`.
     (exitRates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → ∀ rate : Gwei,
@@ -1451,10 +1458,10 @@ theorem exitTerm_le_of_rates {x y : ForkedBeaconState preset} (tail : Run config
   -- Each validator of the term exits at `next`.
   have stake := tail.exitingStake_le next.toNat _ fun i member => by
     obtain ⟨v, found, exit⟩ :=
-      exists_exitEpoch_eq_of_mem_sdiff_active_next endIndexable succ member
+      exists_exitEpoch_eq_of_mem_sdiff_active_next indexable succ member
     exact ⟨v, found, exit ▸ notFar, by rw [exit]⟩
   have charges := departure_charges_at_epoch_le tail electra next.toNat cap exitCap big
-    indexable exitRates rates bounded
+    (tail.steps_indexable indexable) exitRates rates bounded
   omega
 
 /-- Before Gloas, a run from Electra bounds the stake that leaves the active set at an epoch.
@@ -1493,13 +1500,8 @@ theorem exitTerm_le {x y : ForkedBeaconState preset} (tail : Run config checks x
       tail.departureRise (· = next.toNat) :=
   -- Before Gloas the exit churn is at most its cap, and every registry position fits 64 bits.
   exitTerm_le_of_rates tail electra cap config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat big
-    (fun {u _} _ contained =>
-      let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-      BeaconState.RegistryWithinLimit.indexable (u.state.validators.size_le uEarly))
     (BeaconState.RegistryWithinLimit.indexable (y.state.validators.size_le early))
-    (fun {u _} _ contained =>
-      let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-      ExitRateBelow.of_max uEarly u.state) rates bounded succ notFar
+    (tail.exitChurn_le_of_lt_glamsterdam early) rates bounded succ notFar
 
 /-- Before Gloas, a run from Electra bounds the stake behind the churn term at its end.
 
