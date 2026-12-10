@@ -4462,6 +4462,7 @@ A charge of a key that is not active at `x` keeps its own term.
 Such a key is outside the registry of `x`, where its term is zero, or waits there for activation, so `preActiveStake x` counts it among the joins.
 The theorem also takes the order of the caps and aligned largest effective balances, as `effectiveFall_le_keyLoss` does, and the balance events of the run up to an epoch `high`, with the run ending by `high + 1`.
 It takes a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`, which `run_slashed_exit_assigned` reads: a slashed key has an exit, so a key with no exit before its charge was not slashed.
+On mainnet and minimal, `CapOrder.mainnet` and `CapOrder.minimal`, and `maxEffectiveBalancesAligned_mainnet` and `_minimal`, discharge the first two, and `Config.mainnet` sets the delay to 256 epochs, which `Config.minimal` keeps.
 `preActiveStake x` holds every validator that waits for activation at `x`, so after a long stall of finality it can exceed the window of joins, as the paragraph on the two churn windows above says.
 The drop is positive whenever an effective balance falls between `x` and the step that charges its exit, as penalties and the inactivity leak make it fall.
 `accountable_safety_of_activeSetRuns` (same file as `Run.activeSetChange_le`) puts this bound into `accountable_safety_of_change`.
