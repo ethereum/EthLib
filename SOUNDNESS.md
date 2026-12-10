@@ -6920,9 +6920,9 @@ An aggregate checked on one run may not verify against the registry of the other
 `singleAttesterSlashing` (`DirectSafety/Includable.lean`) is the attester slashing whose two attestations name one validator alone, with two given signatures.
 `processAttesterSlashing_single_eq_slashValidator` takes the two data of a double or surround vote with the domains and signing roots that their `SignedIn` holds, and two signatures by the key alone that verify on them.
 Those signatures are given, not derived: the relation of signatures does not give them, and a signature that merely exists is not one that someone holds.
-The aggregates that the runs accepted could serve instead when each of their indices names, in the slashing state, the key it named in the run; the slashing then also slashes the other slashable validators in both, and no theorem states that case yet.
 The state reads the fork version of each signature at the target epoch of its data, and has the genesis validators root of the runs.
 `processAttesterSlashing_single_eq_slashValidator_run` takes a state of a run from the genesis of the signatures, whose genesis validators root is then the right one.
+When each of their signers keeps its key at the slashing state, the aggregates that the runs accepted can serve instead (see below).
 The validator is slashable at the epoch of the state, and the preset allows at least one attester; mainnet allows at least 2048.
 Then `processAttesterSlashing` returns what slashing the validator returns, so it accepts the slashing exactly when the state can slash the validator (`processAttesterSlashing_eq_slashValidator_of_single`, `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`).
 This is about the operation; it does not show that a whole block with it is valid.
@@ -6938,6 +6938,20 @@ Under the same conditions, when some validator in both is slashable, the slashin
 `processBlock_ne_ok_of_processAttesterSlashing` (`Consensus/Proofs/Transition/Invariants.lean`) shows that a block fails when the steps before one of its attester slashings succeed and that slashing fails at the state they reach.
 That is `processBlock`, which reads neither the proposer's signature nor the state root.
 The theorem constrains nothing after that slashing.
+For the aggregates that the runs accepted, the slashing state must also make them valid.
+`isValidIndexedAttestation` reads three things from the state: the key at each signer's position, the fork version at the target epoch of the data, and the genesis validators root.
+`isValidIndexedAttestation_of_signerKeys` (`Consensus/Proofs/Transition/ValidatorKeys.lean`) shows that an indexed attestation valid in one state is valid in another under two conditions.
+Each of its signers names in the other state the key that it named in the first.
+The other state reads the fork version of the first at the target epoch of the data, and has its genesis validators root.
+`processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys` (`DirectSafety/Includable.lean`) applies it to the two attestations of a slashing, each valid in its own state, as the state of an accepted check of a run is (`AttestationCheck.valid`).
+The slashing then fails at its last check exactly when no validator in both is slashable at the slashing state.
+`processAttesterSlashing_slashed_of_slashable` (`Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) shows that an accepted slashing slashes every validator in both that was slashable before it.
+No theorem proves the converse: that each validator that an accepted slashing leaves slashed was slashable before it, or slashed already.
+The condition on the keys is the caller's.
+It fails when the slashing state holds another key at a signer's position, as a branch that registered another validator there does, or when the position is past its registry.
+On one chain the registry keeps its keys as a prefix, so the condition holds for each signer inside the registry of the later state (`isValidIndexedAttestation_of_keys`).
+The three states must be at one fork, so a check at an earlier fork than the slashing state is not covered.
+For states of runs from one genesis, `Run.genesisValidatorsRoot` gives the root, and the fork windows of the single slashing above give the fork versions at the target epochs.
 Slashing can fail on checked arithmetic (exit queue, withdrawable epoch, slashings sum, balances) or on the proposer lookup.
 `slashValidator_total_of_room` (`Consensus/Proofs/Transition/Totality/SlashValidator.lean`) shows that it succeeds on a state with room for each of those steps (`SlashRoom`), with the proposer as whistleblower; the room is sufficient, not necessary.
 `slashValidator_total_of_block` (`Consensus/Proofs/Transition/Totality/ChainBlock.lean`) derives that room inside a block and returns the success of slashing.

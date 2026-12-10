@@ -776,6 +776,23 @@ theorem slashValidator_slashedFlag {config : Config} {state after : BeaconState 
       Serialization.Ssz.RootedForkList.data_set, Array.getElem?_set_ne _ (Ne.symm distinct)]
     exact slashedFlagAt_initiateValidatorExit run.exitedOk position
 
+/-- Slashing a validator keeps the record of every other validator. -/
+theorem getValidator_slashValidator_of_ne {config : Config} {state after : BeaconState preset fork}
+    {index other : ValidatorIndex} {whistleblower : Option ValidatorIndex}
+    (computed : slashValidator config state index whistleblower = .ok after)
+    (distinct : other ≠ index) :
+    getValidator after other = getValidator state other := by
+  obtain ⟨run, done⟩ := slashValidator_ok computed
+  -- The balance steps and the last step keep the registry in which the validator is marked.
+  have same : after.validators = run.marked.validators := by
+    rw [done, run.validators_result, increaseBalance_validators run.lastOk,
+      increaseBalance_validators run.raisedOk, decreaseBalance_validators run.loweredOk]
+  rw [getValidator_of_validators_eq same, getValidator_setValidator_of_ne run.markedOk distinct]
+  obtain ⟨_, _, ⟨_, exited⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok run.exitedOk
+  · rw [exited]
+  · rw [getValidator_setValidator_of_ne set distinct,
+      getValidator_of_validators_eq (exitQueue_validators queue).1]
+
 /-! ## The builder payments of a slashing -/
 
 /-- Raising a balance leaves the builder payments. -/

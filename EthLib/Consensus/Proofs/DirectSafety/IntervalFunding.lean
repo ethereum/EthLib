@@ -12,6 +12,7 @@ import EthLib.Consensus.Proofs.Transition.Totality.EffectiveBalances
 import EthLib.Consensus.Proofs.Transition.Totality.PendingDeposits
 import EthLib.Consensus.Proofs.Transition.BalanceNotRaised
 import EthLib.Consensus.Proofs.DirectSafety.Provenance
+import EthLib.Consensus.Proofs.Transition.AttesterSlashingAccepted
 import Batteries.Data.UInt
 
 /-!
@@ -1789,22 +1790,6 @@ theorem proposer_slashing_bounds {fork : Fork} {s t : BeaconState preset fork}
   simp [slashingLimits, run.proposerOk, run.slashable, List.mapM_cons, List.mapM_nil, liftAccessor,
     Except.mapError, bind, Except.bind, pure, Except.pure]
 
-/-- Slashing a validator keeps the record of every other validator. -/
-private theorem getValidator_slashValidator_of_ne {fork : Fork} {s t : BeaconState preset fork}
-    {index other : ValidatorIndex} {whistleblower : Option ValidatorIndex}
-    (ok : slashValidator config s index whistleblower = .ok t) (distinct : other ≠ index) :
-    getValidator t other = getValidator s other := by
-  obtain ⟨run, done⟩ := slashValidator_ok ok
-  -- The balance steps and the last step keep the registry in which the validator is marked.
-  have same : t.validators = run.marked.validators := by
-    rw [done, run.validators_result, increaseBalance_validators run.lastOk,
-      increaseBalance_validators run.raisedOk, decreaseBalance_validators run.loweredOk]
-  rw [getValidator_of_validators_eq same, getValidator_setValidator_of_ne run.markedOk distinct]
-  obtain ⟨_, _, ⟨_, exited⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok run.exitedOk
-  · rw [exited]
-  · rw [getValidator_setValidator_of_ne set distinct,
-      getValidator_of_validators_eq (exitQueue_validators queue).1]
-
 /-- The limits of a slashing read only the records of its indices and the current epoch. -/
 private theorem slashingLimits_congr {fork : Fork} {s t : BeaconState preset fork}
     {indices : List ValidatorIndex} (same : ∀ j ∈ indices, getValidator t j = getValidator s j)
@@ -1856,15 +1841,13 @@ theorem attester_slashing_bounds {fork : Fork} {s t : BeaconState preset fork}
       (ok : indices.foldlM (slashIfSlashable config) (s, flag) = .ok (t, last)) :
       ∃ credit debit, slashingLimits indices s = .ok (credit, debit) ∧
         balanceCredits s t ≤ credit ∧ balanceDebits s t ≤ debit ∧
-        t.balances.data.size = s.balances.data.size ∧
-        ∀ i ∈ indices, ∀ v, getValidator s i = .ok v →
-          isSlashableValidator v (getCurrentEpoch s) = true → slashedFlag t i = .ok true := by
+        t.balances.data.size = s.balances.data.size := by
     induction indices generalizing s flag with
     | nil =>
       cases ok
       exact ⟨0, 0, by simp [slashingLimits, liftAccessor, Except.mapError, pure,
         Except.pure, bind, Except.bind], by simp [balanceCredits],
-        by simp [balanceDebits], rfl, by simp⟩
+        by simp [balanceDebits], rfl⟩
     | cons i indices ih =>
       obtain ⟨absent, distinct⟩ := List.nodup_cons.mp distinct
       obtain ⟨⟨u, flag'⟩, one, rest⟩ := bind_ok_iff.mp ok
@@ -1882,37 +1865,30 @@ theorem attester_slashing_bounds {fork : Fork} {s t : BeaconState preset fork}
             else 0) ∧
           u.balances.data.size = s.balances.data.size ∧
           (∀ j ∈ indices, getValidator u j = getValidator s j) ∧
-          getCurrentEpoch u = getCurrentEpoch s ∧
-          (isSlashableValidator run.validator (getCurrentEpoch s) = true →
-            slashedFlag u i = .ok true) := by
+          getCurrentEpoch u = getCurrentEpoch s := by
         rcases cases with ⟨slashable, slashed, -⟩ | ⟨unslashable, rfl, -⟩
         · have bounds := initial_slashing_bounds s _ i none _ read slashed
           simp only [slashable, ↓reduceIte]
           refine ⟨bounds.2, bounds.1, (sameSizes_slashValidator slashed).2,
             fun j member => getValidator_slashValidator_of_ne slashed
-              fun same => absent (same ▸ member), ?_, fun _ =>
-                (slashValidator_slashedFlag slashed).1⟩
+              fun same => absent (same ▸ member), ?_⟩
           unfold getCurrentEpoch
           rw [(frame_slashValidator slashed).slot]
         · exact ⟨by simp [balanceCredits], by simp [balanceDebits], rfl, fun _ _ => rfl,
-            rfl, by simp [unslashable]⟩
-      obtain ⟨credits₁, debits₁, sizes₁, same, epoch, marked⟩ := oneFacts
-      obtain ⟨credit, debit, limits, credits, debits, sizes, support⟩ := ih distinct u flag' rest
+            rfl⟩
+      obtain ⟨credits₁, debits₁, sizes₁, same, epoch⟩ := oneFacts
+      obtain ⟨credit, debit, limits, credits, debits, sizes⟩ := ih distinct u flag' rest
       rw [slashingLimits_congr same epoch] at limits
       have triangle :=
         And.intro (credits_triangle s u t sizes) (debits_triangle s u t sizes₁.symm)
-      refine ⟨_, _, slashingLimits_cons read limits, by omega, by omega, sizes.trans sizes₁, ?_⟩
-      intro j member w found slashable
-      rcases List.mem_cons.mp member with rfl | member
-      · cases Except.ok.inj (read.symm.trans found)
-        exact (foldlM_slashIfSlashable indices rest).2.1 j (marked slashable)
-      · exact support j member w ((same j member).trans found) (by rwa [epoch])
+      exact ⟨_, _, slashingLimits_cons read limits, by omega, by omega, sizes.trans sizes₁⟩
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   have distinct : (slashingIndices sl).Nodup :=
     (sortedSet_sorted _).imp fun less => UInt64.ne_of_lt less
-  obtain ⟨credit, debit, limits, credits, debits, _, support⟩ :=
-    fold _ distinct s t false true folded
-  exact ⟨credit, debit, limits, credits, debits, support⟩
+  obtain ⟨credit, debit, limits, credits, debits, -⟩ := fold _ distinct s t false true folded
+  -- Each slashable index is slashed, as for any accepted attester slashing.
+  exact ⟨credit, debit, limits, credits, debits, fun _ member _ found slashable =>
+    processAttesterSlashing_slashed_of_slashable ok member found slashable⟩
 
 private theorem slashingLimits_supported {fork : Fork} {s t : BeaconState preset fork}
     {indices : List ValidatorIndex} {credit debit : Nat} (distinct : indices.Nodup)

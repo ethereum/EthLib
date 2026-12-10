@@ -22,6 +22,10 @@ It does not show that a state could slash them.
 This module builds that slashing for a key that signed each data alone.
 
 When the validator of the key is already slashed, that slashing fails, and so does its block.
+
+Two aggregates that runs accepted can serve too, where their signers keep their keys.
+
+Their slashing fails at its last check exactly when none in both is slashable.
 -/
 
 @[expose] public section
@@ -135,6 +139,45 @@ theorem processAttesterSlashing_single_eq_slashValidator_run {config : Config}
   processAttesterSlashing_single_eq_slashValidator conflict firstDomained firstRooted
     secondDomained secondRooted firstSignature secondSignature firstVerified secondVerified
     run.genesisValidatorsRoot windowFirst windowSecond found keyEq slashable attesters
+
+/-- A slashing of two attestations, each valid in its own state, at another state.
+
+Each signer must name there the key that it named in its state.
+
+That state must read their fork versions at the target epochs, and their genesis validators root.
+
+The slashing then fails at its last check exactly when no validator in both is slashable. -/
+theorem processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys {config : Config}
+    {checks : SignatureChecks} {one two state : BeaconState preset fork}
+    {slashing : AttesterSlashing preset fork}
+    -- The two data are a double or surround vote.
+    (conflict :
+      isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data = true)
+    -- Each attestation is valid in its own state, as an accepted check of a run is.
+    (valid1 : isValidIndexedAttestation config checks one slashing.attestation1 = .ok true)
+    (valid2 : isValidIndexedAttestation config checks two slashing.attestation2 = .ok true)
+    -- Each signer names in the slashing state the key that it names in its own state.
+    (keys1 : ∀ index ∈ slashing.attestation1.attestingIndices.data.toList, ∀ validator,
+      getValidator one index = .ok validator →
+        ∃ current, getValidator state index = .ok current ∧ current.pubkey = validator.pubkey)
+    (keys2 : ∀ index ∈ slashing.attestation2.attestingIndices.data.toList, ∀ validator,
+      getValidator two index = .ok validator →
+        ∃ current, getValidator state index = .ok current ∧ current.pubkey = validator.pubkey)
+    -- The slashing state reads the fork version of each state at the target epoch of its data.
+    (version1 : state.forkVersions.versionAt slashing.attestation1.data.target.epoch =
+      one.forkVersions.versionAt slashing.attestation1.data.target.epoch)
+    (version2 : state.forkVersions.versionAt slashing.attestation2.data.target.epoch =
+      two.forkVersions.versionAt slashing.attestation2.data.target.epoch)
+    -- It has the genesis validators root of both states.
+    (root1 : state.genesisValidatorsRoot = one.genesisValidatorsRoot)
+    (root2 : state.genesisValidatorsRoot = two.genesisValidatorsRoot) :
+    processAttesterSlashing config checks state slashing =
+        .error (.noneSlashed (slashingIndices slashing).length) ↔
+      ∀ index ∈ slashingIndices slashing, ∀ validator, getValidator state index = .ok validator →
+        isSlashableValidator validator (getCurrentEpoch state) = false :=
+  processAttesterSlashing_eq_noneSlashed_iff conflict
+    (isValidIndexedAttestation_of_signerKeys valid1 keys1 version1 root1)
+    (isValidIndexedAttestation_of_signerKeys valid2 keys2 version2 root2)
 
 /-! ## A slashing in a block of a key activated and not yet withdrawable -/
 
