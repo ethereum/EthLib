@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Fees.GasLimit
 public import EthLib.Base.Proofs.Fork
 public import EthLib.Base.Proofs.GasLimit
+import EthLib.Base.Proofs.Uint64
 
 /-!
 # Proofs: the gas limit rule
@@ -27,6 +28,25 @@ theorem checkGasLimit_iff (gasLimit parentGasLimit : Nat) :
   simp only [Bool.and_eq_true, and_assoc]
   exact ⟨fun ⟨a, b, c⟩ => ⟨of_decide_eq_true a, of_decide_eq_true b, of_decide_eq_true c⟩,
     fun ⟨a, b, c⟩ => ⟨decide_eq_true a, decide_eq_true b, decide_eq_true c⟩⟩
+
+/-- For a parent of at least 5000, a successful bound is the greatest limit the rule accepts. -/
+theorem checkGasLimit_and_le_of_maxGasLimitAfter {parent high : UInt64}
+    (hParent : LIMIT_MINIMUM ≤ parent.toNat) (hMax : Base.maxGasLimitAfter parent = .ok high) :
+    checkGasLimit high.toNat parent.toNat = true ∧
+      ∀ candidate : Nat, checkGasLimit candidate parent.toNat = true → candidate ≤ high.toNat := by
+  have hHigh : high.toNat = parent.toNat + (parent.toNat / 1024 - 1) := by
+    unfold Base.maxGasLimitAfter at hMax
+    have hSum := (Base.Uint64.addChecked_ok_iff.mp hMax).2
+    simpa only [Base.Uint64.toNat_saturatingSub, UInt64.toNat_div, UInt64.reduceToNat] using hSum
+  unfold LIMIT_MINIMUM at hParent
+  -- A positive adjustment puts the bound exactly one below the strict upper limit.
+  have hDelta : 0 < parent.toNat / 1024 := by omega
+  constructor
+  · rw [checkGasLimit_iff, hHigh]
+    omega
+  · intro candidate hCandidate
+    have hUpper := ((checkGasLimit_iff _ _).mp hCandidate).1
+    omega
 
 /-- One block multiplies the gas limit by less than `1025 / 1024`. -/
 theorem mul_lt_of_checkGasLimit {gasLimit parentGasLimit : Nat}
