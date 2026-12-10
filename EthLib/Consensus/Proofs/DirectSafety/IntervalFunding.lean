@@ -2288,13 +2288,10 @@ theorem blockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fork}
       foldlM_ok_invariant BalancesMatch
         (fun _ _ _ h ok => (frame_processVoluntaryExit ok).balancesMatch h) h
         (by simpa only [← Array.foldlM_toList] using ok)) depositedBound exitOk
-    have changedBound := carryBalance_bounded _ (fun _ _ ok h => by
-      unfold processBlsToExecutionChanges at ok
-      split at ok
-      · exact foldlM_ok_invariant BalancesMatch
-          (fun _ _ _ h ok => (frame_processBlsToExecutionChange ok).balancesMatch h) h
-          (by simpa only [← Array.foldlM_toList] using ok)
-      · cases ok; exact h) exitedBound changedOk
+    have changedBound := carryBalance_bounded _ (fun _ _ ok =>
+      processBlsToExecutionChanges_step_of (fun a b => BalancesMatch a → BalancesMatch b)
+        (fun _ => id) (fun one two h => two (one h))
+        (fun ok => (frame_processBlsToExecutionChange ok).balancesMatch) ok) exitedBound changedOk
     by_cases electra : .pectra ≤ fork
     case' pos =>
       simp only [electra, ↓reduceDIte, bind_ok_iff] at rest
@@ -2375,13 +2372,10 @@ theorem gloasBlockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fo
       (fun _ _ _ h ok => (frame_processVoluntaryExit ok).balancesMatch h) h
       (by simpa only [← Array.foldlM_toList] using ok)) rewardedBound exitOk
   obtain ⟨changed, changedOk, ok⟩ := bind_ok_iff.mp ok
-  have changedBound := carry (fun _ _ ok h => by
-    unfold processBlsToExecutionChanges at ok
-    split at ok
-    · exact foldlM_ok_invariant BalancesMatch
-        (fun _ _ _ h ok => (frame_processBlsToExecutionChange ok).balancesMatch h) h
-        (by simpa only [← Array.foldlM_toList] using ok)
-    · cases ok; exact h) exitedBound changedOk
+  have changedBound := carry (fun _ _ ok =>
+    processBlsToExecutionChanges_step_of (fun a b => BalancesMatch a → BalancesMatch b)
+      (fun _ => id) (fun one two h => two (one h))
+      (fun ok => (frame_processBlsToExecutionChange ok).balancesMatch) ok) exitedBound changedOk
   obtain ⟨witnessed, witnessedOk, ok⟩ := bind_ok_iff.mp ok
   -- A payload attestation changes nothing in the state.
   have witnessedBound := carry (fun a b ok h => by
@@ -3000,12 +2994,9 @@ private theorem coverage_block {fork : Fork} {s : BeaconState preset fork}
     have exitedCover := balanceChain_carry (fun _ _ ok =>
       coverage_fold_keeps (fun _ _ _ => coverage_voluntary)
         (by simpa only [← Array.foldlM_toList] using ok)) depositedCover exitOk
-    have changedCover := balanceChain_carry (fun _ _ ok => by
-      unfold processBlsToExecutionChanges at ok
-      split at ok
-      · exact coverage_fold_keeps (fun _ _ _ => coverage_bls)
-          (by simpa only [← Array.foldlM_toList] using ok)
-      · cases ok; rfl) exitedCover changedOk
+    have changedCover := balanceChain_carry (fun _ _ ok =>
+      processBlsToExecutionChanges_step_of (fun a b => b.balances = a.balances) (fun _ => rfl)
+        (fun one two => two.trans one) coverage_bls ok) exitedCover changedOk
     by_cases electra : .pectra ≤ fork
     case' pos =>
       simp only [electra, ↓reduceDIte, bind_ok_iff] at rest
@@ -3116,12 +3107,9 @@ private theorem coverage_block_gloas {fork : Fork} {s : BeaconState preset fork}
     coverage_fold_keeps (fun _ _ _ => coverage_voluntary)
       (by simpa only [← Array.foldlM_toList] using ok)) attestedCover exitOk
   obtain ⟨changed, changedOk, ok⟩ := bind_ok_iff.mp ok
-  have changedCover := balanceChain_carry (fun _ _ ok => by
-    unfold processBlsToExecutionChanges at ok
-    split at ok
-    · exact coverage_fold_keeps (fun _ _ _ => coverage_bls)
-        (by simpa only [← Array.foldlM_toList] using ok)
-    · cases ok; rfl) exitedCover changedOk
+  have changedCover := balanceChain_carry (fun _ _ ok =>
+    processBlsToExecutionChanges_step_of (fun a b => b.balances = a.balances) (fun _ => rfl)
+      (fun one two => two.trans one) coverage_bls ok) exitedCover changedOk
   -- Payload attestations keep the state.
   obtain ⟨attestedPayload, payloadOk, ok⟩ := bind_ok_iff.mp ok
   have payloadCover := balanceChain_carry (fun _ _ ok =>

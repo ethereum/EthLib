@@ -148,12 +148,10 @@ private theorem registry_operations_bound {fork : Fork} {s t : BeaconState prese
   have sc := registry_fold_size (fun _ _ _ h => (sameSizes_processAttestation h).1) attestations
   have sd := foldlM_validators_size_le (fun _ _ _ h => registry_deposit_bound h) deposits
   have se := registry_fold_size (fun _ _ _ h => (sameSizes_processVoluntaryExit h).1) exits
-  have sf : f.validators.data.size = e.validators.data.size := by
-    unfold processBlsToExecutionChanges at changes
-    split at changes
-    · rw [← Array.foldlM_toList] at changes
-      exact registry_fold_size (fun _ _ _ h => (sameSizes_processBlsToExecutionChange h).1) changes
-    · cases changes; rfl
+  have sf : f.validators.data.size = e.validators.data.size :=
+    processBlsToExecutionChanges_step_of
+      (fun a b => b.validators.data.size = a.validators.data.size) (fun _ => rfl)
+      (fun one two => two.trans one) (fun h => (sameSizes_processBlsToExecutionChange h).1) changes
   have st : t.validators.data.size = f.validators.data.size := by
     split at requests
     · exact (sameSizes_processExecutionRequests requests).1
