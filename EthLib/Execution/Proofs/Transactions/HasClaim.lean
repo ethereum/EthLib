@@ -34,6 +34,20 @@ open EthLib.Execution.Evm
 open EthLib.Execution.FrameTransactions
 open EthLib.Execution.State
 
+/-! ## The claims of a transaction -/
+
+/-- A claim holds exactly when a proof frame of the transaction states it.
+
+The frame names the verifier as its target, and its key and message are those of the claim. -/
+theorem FrameTxEnv.hasClaim_eq_true_iff {env : FrameTxEnv} {verifier key msg : U256} :
+    env.hasClaim verifier key msg = true ↔
+      ∃ frame ∈ env.tx.frames, frame.mode = .proof ∧
+        (env.tx.resolveTarget frame).toU256 = verifier ∧
+        (frame.resolveClaim (U256.fromBeBytes env.signatureHash)).1 = key ∧
+        (frame.resolveClaim (U256.fromBeBytes env.signatureHash)).2.1 = msg := by
+  unfold FrameTxEnv.hasClaim
+  simp only [List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+
 /-! ## Leading proof frames -/
 
 /-- Every frame in a leading prefix of proof frames without the batch flag proves its claim.
@@ -180,12 +194,8 @@ theorem processFrameTransaction_hasClaim {fork : Fork} {blockEnv : BlockEnvironm
         ((env.tx.frames[i]'hi).resolveClaim (U256.fromBeBytes env.signatureHash)).2.1 = msg ∧
         proveClaim fork blockEnv env fees.gasPrice precompiles i (env.tx.frames[i]'hi) run0 =
           .ok (true, state1) := by
-  unfold FrameTxEnv.hasClaim at hclaim
-  rw [List.any_eq_true] at hclaim
-  obtain ⟨frame, hmem, hmatch⟩ := hclaim
+  obtain ⟨frame, hmem, hmode, htarget, hkey, hmsg⟩ := FrameTxEnv.hasClaim_eq_true_iff.mp hclaim
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hmem
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at hmatch
-  obtain ⟨⟨hmode, htarget⟩, hkey, hmsg⟩ := hmatch
   unfold processFrameTransaction at hproc
   obtain ⟨run, hrun, -⟩ := bind_ok_iff.mp hproc
   obtain ⟨run0, state1, hwrites, hparent, hcreated, hpending, hst, hproved⟩ :=

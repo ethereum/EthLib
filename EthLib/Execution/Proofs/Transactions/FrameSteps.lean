@@ -184,6 +184,17 @@ theorem defaultVerifyCode_approved {state state' : TransactionState} {view : Fra
   · exact ⟨_, h⟩
   · cases h
 
+/-- The default code of a `VERIFY` frame refuses it when the secp256k1 claim of its target fails.
+
+A claim of another verifier, such as the P-256 or leanSPHINCS one, does not count. -/
+theorem defaultVerifyCode_refused_of_hasClaim_eq_false {state : TransactionState}
+    {view : FrameView} {pool : Nat} {st : FrameTxState} {frame : Frame}
+    (h : view.env.hasClaim SECP256K1_VERIFIER.toU256 (view.env.tx.resolveTarget frame).toU256
+      (U256.fromBeBytes view.env.signatureHash) = false) :
+    defaultVerifyCode fork state view pool st frame = .refused := by
+  unfold defaultVerifyCode
+  simp only [h, Bool.false_eq_true, ↓reduceIte, ite_self]
+
 /-- The first state of the call of a frame, when the call of the frame at `index` starts. -/
 abbrev framePrepare (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
     (gasPrice : Nat) (precompiles : Address → Option Address) (index : Nat) (frame : Frame)

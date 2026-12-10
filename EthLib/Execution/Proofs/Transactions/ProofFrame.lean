@@ -571,43 +571,6 @@ theorem processFrameTransaction_ne_ok_of_all_proof {validation : FrameValidation
   rw [hpayer] at hrest
   cases hrest
 
-/-- A P-256 `PROOF` frame matching the target and signature hash satisfies `hasClaim`.
-
-Without a matching secp256k1 `PROOF` frame, `defaultVerifyCode` refuses the `VERIFY` frame. -/
-theorem hasClaim_of_p256_proofFrame_and_defaultVerifyCode_refuses
-    {fork : Fork} {state : State.TransactionState}
-    {view : FrameView} {pool : Nat} {st : FrameTxState}
-    {proofFrame verifyFrame : Frame}
-    (hmem : proofFrame ∈ view.env.tx.frames)
-    (hmode : proofFrame.mode = .proof)
-    (htarget : view.env.tx.resolveTarget proofFrame = P256_VERIFIER)
-    (hkey : claimWord proofFrame.data 0 = (view.env.tx.resolveTarget verifyFrame).toU256)
-    (hmsg : claimWord proofFrame.data 32 = 0 ∨
-      claimWord proofFrame.data 32 = U256.fromBeBytes view.env.signatureHash)
-    (hscope : verifyFrame.flags.toNat % 4 ≠ 0)
-    (hempty : verifyFrame.data.size = 0)
-    (hnot : view.env.hasClaim SECP256K1_VERIFIER.toU256
-        (view.env.tx.resolveTarget verifyFrame).toU256
-        (U256.fromBeBytes view.env.signatureHash) = false) :
-    view.env.hasClaim P256_VERIFIER.toU256
-        (view.env.tx.resolveTarget verifyFrame).toU256
-        (U256.fromBeBytes view.env.signatureHash) = true ∧
-      defaultVerifyCode fork state view pool st verifyFrame = .refused := by
-  -- First establish `hasClaim` by exhibiting `proofFrame` in `view.env.tx.frames`.
-  have hclaim : view.env.hasClaim P256_VERIFIER.toU256
-      (view.env.tx.resolveTarget verifyFrame).toU256
-      (U256.fromBeBytes view.env.signatureHash) = true := by
-    unfold FrameTxEnv.hasClaim
-    rw [List.any_eq_true]
-    refine ⟨proofFrame, hmem, ?_⟩
-    rcases hmsg with hzero | hsig
-    · simp [Frame.resolveClaim, hmode, htarget, hkey, hzero]
-    · simp [Frame.resolveClaim, hmode, htarget, hkey, hsig]
-  refine ⟨hclaim, ?_⟩
-  -- Unfold `defaultVerifyCode` and discharge the scope, empty-data, and `hasClaim` guards.
-  unfold defaultVerifyCode
-  simp [hscope, hempty, hnot]
-
 end Transactions
 
 end EthLib.Execution
