@@ -6397,7 +6397,7 @@ The other premises imply it, and a caller discharges it as follows.
 The empty header has slot zero, so the premise that the slot is from Capella rules it out when `CAPELLA_FORK_EPOCH` is above zero, as in `Config.mainnet` and `Config.minimal`.
 When Capella starts at genesis, the header check rules it out: the zero block hash would climb by zero nodes to the zero body root, through 8 nodes at the Capella index and 9 at the Deneb index.
 That climb ends at the root of a zero subtree of depth 8 or 9, and neither of these roots is zero.
-No theorem in the library proves that last fact; `decide +kernel` checks it in about 13 seconds of SHA-256, so the theorem keeps the premise instead.
+That last fact is a computation of 9 SHA-256 steps, which no theorem in the library states, so the theorem keeps the premise.
 No theorem proves the converse: that a header whose rebuilt root is the root of the payload header of a body is valid, or that its block hash is that of the payload.
 The other fields of the header, and the nodes of the branch in front of the climb, which the check requires to be zero, are not read.
 The headers that the client checks are valid: `initializeLightClientStore_header_valid`, `validateLightClientUpdate_attestedHeader_valid`, and `validateLightClientUpdate_finalizedHeader_valid` for a header other than the empty one.

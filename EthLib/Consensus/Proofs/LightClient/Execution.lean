@@ -1158,8 +1158,7 @@ theorem getLcExecutionRoot_eq_payloadHeaderRoot {config : Config} (gloas : .glam
                 Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
             ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
               fun node => ⟨node.toArray⟩) = some (a, b) ∧
-        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
-        Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) := by
+        MessageCollision a b) := by
   -- The rebuilt root climbs from node 25 to the body root.
   obtain ⟨leaf, rebuilt, climbs⟩ := getLcExecutionRoot_climbs gloas valid earlier started full
   -- Node 25 of the body is the root of its payload, which is the root of the payload header.
