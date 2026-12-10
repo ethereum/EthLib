@@ -15,7 +15,9 @@ So the check by depth and index accepts exactly what the check by generalized in
 
 Its binding then follows from the binding of that check.
 
-A branch that passes the check at a joined index splits at a middle node, at the inner index.
+A branch that passes the check at a joined index splits at the middle node.
+
+Its back part passes the check from that node at the outer index.
 -/
 
 @[expose] public section
@@ -331,7 +333,7 @@ private theorem climbBranch_shift (index shift : Nat) :
 
 It then climbs the second from that node at the outer index.
 
-The first branch has the depth of the inner index, which is at least two. -/
+The inner index is at least two, and the first branch has its depth. -/
 private theorem climbBranch_append_joined {leaf : Bytes} {inner outer : List Bytes}
     {innerIndex outerIndex index : Nat}
     (joined : gindexConcat outerIndex innerIndex = .ok index) (innerTwo : 2 ≤ innerIndex)

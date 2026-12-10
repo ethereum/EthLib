@@ -12,9 +12,11 @@ A valid header binds that data to any body whose root is its body root, or names
 
 Before Gloas the data is the payload root at node 25, and from Gloas a block hash.
 
-From Gloas, a valid header at a slot before Gloas rebuilds a root from its block hash.
+From Gloas, a valid header at a slot from Capella to Fulu rebuilds a root from its block hash.
 
-That is the payload header root of any body with its body root, or a search names a collision.
+Unless the header is empty, that root is the payload header root of a body with the body root.
+
+Otherwise a search names a collision.
 -/
 
 @[expose] public section
@@ -1139,7 +1141,9 @@ theorem getLcExecutionRoot_payloadHeaderRoot {config : Config} (gloas : .glamste
     (valid : isValidLightClientHeader config header = .ok true)
     (earlier : computeEpochAtSlot preset header.beacon.slot < config.GLOAS_FORK_EPOCH)
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    -- The other premises rule out the empty header, whose rebuilt root ignores the body.
+    -- The rebuilt root of the empty header ignores the body.
+    --
+    -- The other premises should rule it out, but no theorem shows it.
     (full : sameSszValue header (LightClientHeader.empty preset fork) = false)
     {bodyFork : Fork} (bodyCapella : .shapella ≤ bodyFork) (bodyBefore : bodyFork < .glamsterdam)
     (body : BeaconBlockBody preset bodyFork)
