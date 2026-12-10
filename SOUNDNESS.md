@@ -6775,7 +6775,7 @@ For a checkpoint of epoch `e`, a caller discharges the shared state with the run
 The theorem takes no premise on the checkpoint, and it covers neither its justification, its weights nor the votes of its links.
 It covers the second set of the checkpoint, the active set of epoch `e + 1`, only when that epoch is within the bound too.
 No theorem proves the converse: one active set in an epoch does not imply that the two branches share a state.
-For two branches that split before that slot, no theorem yet ties their states at the first slot of `e` together, so their validator sets for the checkpoint stay open.
+For two branches that split before that slot, no theorem yet gives their states at the first slot of `e` one activity in epoch `e`, so their validator sets for the checkpoint stay open.
 That needs evidence on states or block bodies, which `HashEvidence` excludes by design: its collision search reads only the hashes inside the roots of block headers.
 That single step asks a match only for the new current justified checkpoint; the hypotheses of a chain step ask it for both recent epochs at each end of an epoch, since finalization also reads a previous target that the same step justifies.
 The step also needs the previous justified epoch below the previous epoch once justification runs, and the source block of each recent link in the chain of its target block.
