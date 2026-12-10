@@ -197,61 +197,6 @@ private theorem queuedSince_of_run {x u : ForkedBeaconState preset}
 
 /-! ## The charges of the queued sources -/
 
-/-- A position active at `x` and charged by the run loses at most its charge, down to its amount.
-
-A charged position had no exit before its step, so it was not slashed there.
-
-The run starts at a state reached from genesis, and ends before PQ and by epoch `high + 1`. -/
-private theorem charge_fall_le_keyLoss_of_unset {g x u : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis config checks g)
-    (head : Run config checks x u) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (early : u.fork < .pq)
-    {high : Nat} (endEpoch : (getCurrentEpoch u.state).toNat ≤ high + 1)
-    {events : List (BalanceEvent preset)} (replayed : head.balanceEvents high = .ok events)
-    (indexable : x.state.RegistryIndexable) {c : DepartureCharge}
-    (member : c ∈ head.departureCharges) {v : Validator}
-    (found : x.state.validators.data[c.index]? = some v)
-    (active : isActiveValidator v (getCurrentEpoch x.state) = true)
-    (farU : (getCurrentEpoch u.state).toNat < FAR_FUTURE_EPOCH.toNat) :
-    effectiveAt x c.index - c.amount ≤ keyLoss x c.index events := by
-  obtain ⟨a, b, pre, step, post, equal, va, -, before, -, unset, -, amount, -⟩ :=
-    head.departure_charge_site c member
-  let rest := (Run.nil.snoc step).append post
-  have decomposed : pre.append rest = head := (pre.snoc_append_eq step post).symm.trans equal
-  have earlyA : a.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) early
-  have epochA := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest.chainSteps)
-  obtain ⟨va', at', life⟩ := (pre.registryLifecycle (.of_lt_pq earlyA)).validators c.index v found
-  have same := Option.some.inj (at'.symm.trans before)
-  subst same
-  -- The validator has no exit at `a` and was activated by `x`, so it is active at `a`.
-  have activeA : isActiveValidator va' (getCurrentEpoch a.state) = true := by
-    have activation := life.activationEpoch (Consensus.Internal.assigned_of_active active)
-    have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := by decide
-    have epochX := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
-    simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
-      UInt64.lt_iff_toNat_lt] at active ⊢
-    rw [activation, unset, far]
-    rw [far] at farU
-    omega
-  -- A slashed validator has an exit, and this one has none at `a`.
-  have unslashedA : va'.slashed = false := by
-    cases flag : va'.slashed with
-    | false => rfl
-    | true =>
-      exact absurd unset (run_slashed_exit_assigned (shared.append pre) genesis caps delay
-        c.index va' before flag)
-  rw [← decomposed] at replayed
-  obtain ⟨prior, priorOk, rest', rfl⟩ := pre.balanceEvents_prefix rest high events replayed
-  have numeric := toNat_toUInt64_of_indexable indexable (Array.getElem?_eq_some_iff.mp found).1
-  have fall := effectiveFall_le_keyLoss_any_fork shared pre genesis caps aligned
-    (.of_lt_pq earlyA) high (epochA.trans endEpoch) priorOk c.index.toUInt64 v va'
-    (by rw [numeric]; exact found) (by rw [numeric]; exact before) active activeA unslashedA
-  rw [numeric] at fall
-  have baseline : effectiveAt a c.index = c.amount := by simp [effectiveAt, before, amount]
-  rw [baseline] at fall
-  exact fall.trans (keyLoss_le_append x c.index prior rest')
-
 /-- The amounts of some charges, split by index over a set of indices, sum to at most all. -/
 private theorem sum_filter_index_le (charges : List DepartureCharge) (indices : Finset Nat) :
     ∑ i ∈ indices, ((charges.filter fun c => decide (c.index = i)).map (·.amount)).sum ≤
@@ -550,7 +495,7 @@ private theorem dueConsolidationCredits_upgradeToPq_le_of_fits {pre : BeaconStat
 
 Each consolidation backlog of the run fits the delay of unregistered validators.
 
-The bound is twice the gain budget, the loss budget, and the bound of both queues. -/
+The bound is the gain budget, the loss budget, and the bound of both queues. -/
 theorem dueConsolidationCredits_le_of_enterPq {g x s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `s`.
     (shared : Run config checks g x) (tail : Run config checks x s)
@@ -577,7 +522,7 @@ theorem dueConsolidationCredits_le_of_enterPq {g x s t : ForkedBeaconState prese
     -- The guard of the window holds at `x` and `high`.
     (guard : forkGuardAt config x high) :
     dueConsolidationCredits t (driftHorizon t high) ≤
-      2 * gainBudgetWith (config := config) true x high +
+      gainBudgetWith (config := config) true x high +
         lossBudgetWith (config := config) true x high + queueChargeBound config true x high := by
   obtain ⟨pre, slot, post, upgraded, same⟩ :=
     advanceSlotAcross_withoutPq_of_pq twoSlots crossing early entered
