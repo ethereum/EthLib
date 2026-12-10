@@ -2741,20 +2741,22 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the run of a frame bounds the gas it holds plus the price of its memory by the gas of its message, at each step (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, the run of a frame bounds the gas it holds plus the price of its memory by the gas of its message, before each step (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   That sum is `framePotential` (new, `Execution/Proofs/Evm/Call/MemoryPaid.lean`).
-  `step_keepsPotential` (new, same file) shows that no step raises it from a frame whose size of memory is a multiple of 32, when each message that the step sends ends within its own gas.
+  `potentialKept_step` (new, same file) shows that no step of a running frame raises it from memory whose size is a multiple of 32, when each message that the step sends ends within its own gas.
   `processMessage_framePotential` and `processCreateMessage_framePotential` (new, same file) bound it at the end of a message by the gas of its meter.
   `processTransactionWith_inv_of_fusaka_memory` (new, `Execution/Proofs/Transactions/MemoryBound.lean`) joins the bound with `chargeGasAndMemory_eq_error_of_txMax`.
-  From Fusaka, no frame of a valid transaction has more than 2,941,344 bytes of memory, and a range of memory past that halts its frame out of gas.
+  From Fusaka, a frame of a valid transaction has at most 2,941,344 bytes of memory before each step.
+  There, a charge of gas and memory for a range past that, not empty, halts the frame out of gas.
+  `memoryGasCost_add_expandBy` (new, `Execution/Proofs/Evm/Machine/Memory.lean`) states that the growth of memory pays the rise in its price, and `chargeGasAndMemory_eq_ok_iff` (new, `Execution/Proofs/Evm/Step.lean`) splits a charge of gas and memory.
   These changes break callers:
   - `ChargeRules` (`Execution/Proofs/Evm/Call/ChargeSteps.lean`) has a new field `chargeMemory`, for a charge of gas and memory together.
-    Its field `static` and the lemma `ChargeRules.post` take a fact that the step keeps a size of memory that is a multiple of 32.
+    Its field `static` and the lemma `ChargeRules.post` take a fact that the step keeps the size of memory when that size is a multiple of 32.
   - `processMessageWith_inv_of` and `processCreateMessageWith_inv_of` (`Execution/Proofs/Evm/Call/Depth.lean`) give `keeps` and `closed` the bound `framePotential evm ≤ evm.message.gas` in place of `GasMeter.gasHeld evm.gas ≤ evm.message.gas`.
   - `processTransactionWith_inv_of_gasAtDepth` and `processTransactionWith_inv_of_fusaka` (`Execution/Proofs/Transactions/Depth.lean`) give `keeps` a lawful meter and the bound of `framePotential evm` in place of `GasMeter.gasHeld evm.gas`.
 
   Migration: a `ChargeRules` instance proves `chargeMemory`, and its `static` takes one more argument.
-  A `keeps` that used the old bound derives it with `gasHeld_le_framePotential` (new, `MemoryPaid.lean`).
+  A `keeps` that used the old bound derives it with `gasHeld_le_framePotential` (new, `Execution/Proofs/Evm/Call/MemoryPaid.lean`).
 
 - In Lean, declarations of Base, Serialization and Engine whose names did not say what they hold are renamed.
   Their bodies and the statements of their lemmas are unchanged, and the Python names stay the same.
