@@ -122,12 +122,9 @@ private theorem depositCarry_upgradeToElectra {s : BeaconState preset .dencun}
     obtain ⟨_, _, _, _, _, _, _, balance, _, validator, rfl⟩ := ok
     exact (kept_setValidator validator).trans (kept_setBalance balance)) queued
   have two := kept_fold (fun _ _ _ ok => by
-    unfold queueCompoundingExcess at ok
-    split at ok
-    · split at ok
-      · exact kept_excess (liftAccessor_ok.mp ok)
-      · cases ok; rfl
-    · cases ok; rfl) compounded
+    rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
+    · rfl
+    · exact kept_excess queueOk) compounded
   exact congrFun (two.trans one) (by decide)
 
 private theorem kept_upgradeNext {s : ForkedBeaconState preset}

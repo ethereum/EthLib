@@ -410,13 +410,10 @@ private theorem upgradeNext_pending (P : ∀ {f : Fork}, BeaconState preset f �
       have same := QueueKept.setValidator set
       exact same) queued
     have kept' := QueueKept.fold (fun _ _ _ ok => by
-      unfold queueCompoundingExcess at ok
-      split at ok
-      · split at ok
-        · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp ok)
-          rfl
-        · cases ok; rfl
-      · cases ok; rfl) compounded
+      rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
+      · rfl
+      · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queueOk
+        rfl) compounded
     have queue := (kept.trans kept').queue
     apply empty
     intro electra

@@ -4498,16 +4498,12 @@ private theorem ScheduledFree.compoundingExcess {config : Config}
     (ok : queueCompoundingExcess a (by decide) index = .ok b) :
     ScheduledFree b ∧ ∀ v ∈ b.validators.data,
       v.effectiveBalance ≤ preset.MIN_ACTIVATION_BALANCE := by
-  unfold queueCompoundingExcess at ok
-  split at ok
-  · split at ok
-    · have excess := liftAccessor_ok.mp ok
-      exact ⟨(CapStep.excess (config := config) excess).2.2.2 held
-          (fun v found _ _ => bound v (Array.mem_of_getElem? found)),
-        fun w member => bound w
-          (by rw [queueExcessActiveBalance_validators excess] at member; exact member)⟩
-    · cases ok; exact ⟨held, bound⟩
-  · cases ok; exact ⟨held, bound⟩
+  rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, excess⟩
+  · exact ⟨held, bound⟩
+  · exact ⟨(CapStep.excess (config := config) excess).2.2.2 held
+        (fun v found _ _ => bound v (Array.mem_of_getElem? found)),
+      fun w member => bound w
+        (by rw [queueExcessActiveBalance_validators excess] at member; exact member)⟩
 
 private theorem CapStepR.upgrade {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
@@ -4588,18 +4584,14 @@ private theorem CapStepR.upgrade {s : ForkedBeaconState preset}
       ⟨CapStepR.refl _, id, (fun _ => id), rfl⟩ queued
     have compoundedStep : R _ _ := foldlM_ok_invariant (R _)
       (fun a index b previous computed => trans previous (by
-        unfold queueCompoundingExcess at computed
-        split at computed
-        · split at computed
-          · have excess := liftAccessor_ok.mp computed
-            exact ⟨(CapStep.excess excess).1,
-              fun bound w member => bound w
-                (by rw [queueExcessActiveBalance_validators excess] at member; exact member),
-              (fun bound held => (CapStep.excess (config := config) excess).2.1 held
-                (fun v found _ => bound v (Array.mem_of_getElem? found))),
-              (CapStep.excess (config := config) excess).2.2.1⟩
-          · cases computed; exact ⟨CapStepR.refl _, id, (fun _ => id), rfl⟩
-        · cases computed; exact ⟨CapStepR.refl _, id, (fun _ => id), rfl⟩))
+        rcases queueCompoundingExcess_cases computed with rfl | ⟨_, -, -, excess⟩
+        · exact ⟨CapStepR.refl _, id, (fun _ => id), rfl⟩
+        · exact ⟨(CapStep.excess excess).1,
+            fun bound w member => bound w
+              (by rw [queueExcessActiveBalance_validators excess] at member; exact member),
+            (fun bound held => (CapStep.excess (config := config) excess).2.1 held
+              (fun v found _ => bound v (Array.mem_of_getElem? found))),
+            (CapStep.excess (config := config) excess).2.2.1⟩))
       ⟨CapStepR.refl _, id, (fun _ => id), rfl⟩ compounded
     refine ⟨(CapStep.carry (s := state) (by rfl)
       caps (by decide) (by rfl)

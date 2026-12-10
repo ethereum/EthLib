@@ -45,15 +45,10 @@ private theorem payloadInputs_queueCompoundingExcess {fork : Fork}
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {index : Nat}
     (computed : queueCompoundingExcess state electra index = .ok after) :
     PayloadInputs state after := by
-  unfold queueCompoundingExcess at computed
-  split at computed
-  · split at computed
-    · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp computed)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · cases computed
-      exact PayloadInputs.refl _
-  · cases computed
-    exact PayloadInputs.refl _
+  rcases queueCompoundingExcess_cases computed with rfl | ⟨_, -, -, queueOk⟩
+  · exact PayloadInputs.refl _
+  · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queueOk
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Each upgrade keeps the latest block header. -/
 private theorem latestBlockHeader_upgradeNext {pre : ForkedBeaconState preset}

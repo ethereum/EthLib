@@ -772,12 +772,9 @@ private theorem upgradeNext {pre : ForkedBeaconState preset}
     simp only [upgradeToElectra, bind_ok_iff] at upgraded
     obtain ⟨_, _, _, _, _, _, _, _, _, queued, compounded⟩ := upgraded
     have tail := foldlM (config := config) (fun _ _ _ ok => by
-      unfold queueCompoundingExcess at ok
-      split at ok
-      · split at ok
-        · exact queueExcessActiveBalance (liftAccessor_ok.mp ok)
-        · cases ok; exact refl _
-      · cases ok; exact refl _) compounded
+      rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
+      · exact refl _
+      · exact queueExcessActiveBalance queueOk) compounded
     have head := foldQueuePreActivation (config := config) (electra := by decide)
       (fun _ member _ found => by
         obtain ⟨w, read, far⟩ := preActivation_waiting

@@ -386,21 +386,35 @@ theorem electraKept_queuePreActivation {fork : Fork} {state after : BeaconState 
   obtain ⟨_, rfl⟩ := setValidatorAt_ok set₂
   exact ⟨sizes₁.trans (sizes₂.trans ⟨rfl, rfl⟩), rfl, rfl, flags⟩
 
+/-- A successful queueing of a compounding excess takes one of two paths. -/
+theorem queueCompoundingExcess_cases {fork : Fork} {state after : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : Nat}
+    (computed : queueCompoundingExcess state electra index = .ok after) :
+    -- The state is kept.
+    after = state ∨
+      -- The index names a validator with compounding credentials, and its excess is queued.
+      ∃ validator, state.validators.data[index]? = some validator ∧
+        hasCompoundingWithdrawalCredential validator = true ∧
+        queueExcessActiveBalance state electra index.toUInt64 = .ok after := by
+  unfold queueCompoundingExcess at computed
+  split at computed
+  · rename_i validator found
+    split at computed
+    · exact .inr ⟨validator, found, by assumption, liftAccessor_ok.mp computed⟩
+    · cases computed
+      exact .inl rfl
+  · cases computed
+    exact .inl rfl
+
 theorem electraKept_queueCompoundingExcess {fork : Fork} {state after : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : Nat}
     (computed : queueCompoundingExcess state electra index = .ok after) :
     ElectraKept state after := by
-  unfold queueCompoundingExcess at computed
-  split at computed
-  · split at computed
-    · have queued := liftAccessor_ok.mp computed
-      refine ⟨sameSizes_queueExcessActiveBalance queued, ?_⟩
-      obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queued
-      exact ⟨rfl, rfl, fun _ => rfl⟩
-    · cases computed
-      exact ⟨SameSizes.refl _, rfl, rfl, fun _ => rfl⟩
-  · cases computed
-    exact ⟨SameSizes.refl _, rfl, rfl, fun _ => rfl⟩
+  rcases queueCompoundingExcess_cases computed with rfl | ⟨_, -, -, queued⟩
+  · exact ⟨SameSizes.refl _, rfl, rfl, fun _ => rfl⟩
+  · refine ⟨sameSizes_queueExcessActiveBalance queued, ?_⟩
+    obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queued
+    exact ⟨rfl, rfl, fun _ => rfl⟩
 
 /-- Queueing a validator that is not yet active keeps its key and its flag.
 
@@ -428,14 +442,9 @@ theorem EpochFrameLaws.queueCompoundingExcess {fork : Fork}
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {index : Nat}
     (computed : Consensus.queueCompoundingExcess state electra index = .ok after) :
     R state after := by
-  unfold Consensus.queueCompoundingExcess at computed
-  split at computed
-  · split at computed
-    · exact laws.queueExcessActiveBalance keep (liftAccessor_ok.mp computed)
-    · cases computed
-      exact laws.refl _
-  · cases computed
-    exact laws.refl _
+  rcases queueCompoundingExcess_cases computed with rfl | ⟨_, -, -, queued⟩
+  · exact laws.refl _
+  · exact laws.queueExcessActiveBalance keep queued
 
 /-- Queueing a validator that is not yet active changes no exit epoch.
 

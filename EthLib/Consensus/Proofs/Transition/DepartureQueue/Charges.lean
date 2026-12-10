@@ -268,15 +268,10 @@ private theorem queues_preActivation {a b : BeaconState preset .pectra}
 
 private theorem queues_compounding {a b : BeaconState preset .pectra} {index : Nat}
     (ok : queueCompoundingExcess a (by decide) index = .ok b) : ElectraQueuesKept a b := by
-  unfold queueCompoundingExcess at ok
-  split at ok
-  · split at ok
-    · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp ok)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ v found => ⟨v, found, rfl, rfl, fun _ => rfl⟩⟩
-    · cases ok
-      exact .refl _
-  · cases ok
-    exact .refl _
+  rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
+  · exact .refl _
+  · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queueOk
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ v found => ⟨v, found, rfl, rfl, fun _ => rfl⟩⟩
 
 private theorem queues_preActivation_fold (a b : BeaconState preset .pectra)
     (ok : (preActivationIndices a).foldlM

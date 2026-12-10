@@ -1099,14 +1099,9 @@ theorem upgradeNext_rel
     simp only [upgradeToElectra, bind_ok_iff] at upgraded
     obtain ⟨_, -, _, -, _, -, _, -, _, queuedOk, compounded⟩ := upgraded
     have compoundedKept := fold (fun _ _ _ ok => by
-      unfold queueCompoundingExcess at ok
-      split at ok
-      · split at ok
-        · exact excess (liftAccessor_ok.mp ok)
-        · cases ok
-          exact of_data rfl
-      · cases ok
-        exact of_data rfl) compounded
+      rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
+      · exact of_data rfl
+      · exact excess queueOk) compounded
     have queuedKept := fold (fun _ _ _ ok => queued ok) queuedOk
     refine trans (of_data ?_) (trans queuedKept compoundedKept)
     rfl

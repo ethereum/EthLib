@@ -1007,13 +1007,10 @@ private theorem balanceDrift_upgrade_upper {s : ForkedBeaconState preset}
     refine foldlM_ok_invariant
       (fun t => effectiveAt ⟨.pectra, t⟩ i ≤ effectiveAt ⟨.dencun, state⟩ i)
       (fun a index b previous ok => ?_) one compounded
-    unfold queueCompoundingExcess at ok
-    split at ok
-    · split at ok
-      · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp ok)
-        exact previous
-      · cases ok; exact previous
-    · cases ok; exact previous
+    rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
+    · exact previous
+    · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queueOk
+      exact previous
   · obtain ⟨_, upgraded, rfl⟩ := ok
     simp only [effectiveAt, (upgradeToFulu_spec upgraded).1, Nat.le_refl]
   · obtain ⟨_, upgraded, rfl⟩ := ok
@@ -1308,13 +1305,10 @@ private theorem balanceDrift_upgrade_active {s : ForkedBeaconState preset}
         (fun t => effectiveAt ⟨.pectra, t⟩ i = effectiveAt ⟨.dencun, state⟩ i)
         (fun a index b previous ok => ?_) one compounded
     · exact second
-    · unfold queueCompoundingExcess at ok
-      split at ok
-      · split at ok
-        · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp ok)
-          exact previous
-        · cases ok; exact previous
-      · cases ok; exact previous
+    · rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
+      · exact previous
+      · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queueOk
+        exact previous
   · obtain ⟨_, upgraded, rfl⟩ := ok
     simp only [effectiveAt, (upgradeToFulu_spec upgraded).1]
   · obtain ⟨_, upgraded, rfl⟩ := ok

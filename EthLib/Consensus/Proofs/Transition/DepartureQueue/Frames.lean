@@ -282,12 +282,9 @@ private theorem compoundingExcess_departureQueues {fork : Fork} {s t : BeaconSta
     (electra : .pectra ≤ fork) {index : Nat}
     (ok : queueCompoundingExcess s electra index = .ok t) :
     departureQueues electra t = departureQueues electra s := by
-  unfold queueCompoundingExcess at ok
-  split at ok
-  · split at ok
-    · exact queueExcess_departureQueues electra (liftAccessor_ok.mp ok)
-    · cases ok; rfl
-  · cases ok; rfl
+  rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
+  · rfl
+  · exact queueExcess_departureQueues electra queueOk
 
 /-- The Electra upgrade sets both departure queues and an empty queue of partial withdrawals.
 

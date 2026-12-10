@@ -532,14 +532,9 @@ private theorem Kept.queueCompoundingExcess {electra : .pectra ≤ fork} {index 
     {state after : BeaconState preset fork}
     (computed : Consensus.queueCompoundingExcess state electra index = .ok after) :
     Kept config checks inputs state after := by
-  unfold Consensus.queueCompoundingExcess at computed
-  split at computed
-  · split at computed
-    · exact .queueExcessActiveBalance (liftAccessor_ok.mp computed)
-    · cases computed
-      exact .refl _
-  · cases computed
-    exact .refl _
+  rcases queueCompoundingExcess_cases computed with rfl | ⟨_, -, -, queued⟩
+  · exact .refl _
+  · exact .queueExcessActiveBalance queued
 
 /-- The Electra upgrade queues deposits only for keys of the registry. -/
 private theorem Kept.upgradeToElectra {pre : BeaconState preset .dencun}

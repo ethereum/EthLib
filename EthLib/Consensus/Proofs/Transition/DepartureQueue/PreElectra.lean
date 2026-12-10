@@ -524,13 +524,10 @@ private theorem CountCohortStep.preActivation {f : Fork} {s t : BeaconState pres
 private theorem CountCohortStep.excess {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {index : Nat} (bound : Nat)
     (ok : queueCompoundingExcess s electra index = .ok t) : CountCohortStep config bound s t := by
-  unfold queueCompoundingExcess at ok
-  split at ok
-  · split at ok
-    · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp ok)
-      exact .data bound rfl
-    · cases ok; exact .refl _ bound
-  · cases ok; exact .refl _ bound
+  rcases queueCompoundingExcess_cases ok with rfl | ⟨_, -, -, queueOk⟩
+  · exact .refl _ bound
+  · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queueOk
+    exact .data bound rfl
 
 private theorem CountCohortStep.upgrade {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}} (bound : Nat)
