@@ -10930,22 +10930,27 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   `DirectSafety.exists_wins_of_not_bls_aggregateSoundOn` (same file) shows that any failure of `SignatureChecks.bls.AggregateSoundOn` on those calls yields a winning call, with the message at its hash to `G2` and each deposit at the hash to `G2` of its signing root.
   The bound reads the hashes of the tagged oracle, and that winning call reads the concrete hashes, so the two meet only through the idealisation below.
   `DirectSafety.twoRunsAggregateFailProbability_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedAggregateForgeryStep.lean`) states the step from such a winning call to a forger, at the oracle's hashes.
-  A forger outputs two runs from a Phase 0 deposit genesis within `q` message and `qD` deposit hash calls.
-  The event is that an aggregate call of the runs names an honest key that never signed its message, while its deposits pass the byte check and its aggregate passes the byte fast aggregate check, all at the hashes of the oracle's tables.
-  Its probability is at most the bound above at `q + H + 1` message and `qD + 2 * K` deposit hash calls, when `2 * (qD + 2 * K) + 1 <= r`.
-  Here `H` bounds the number of calls in the list below, and `K` the number of their keys, for every output of the forger.
+  A forger outputs two runs from a Phase 0 deposit genesis within `q` message and `qD` deposit hash calls, and a function gives a list of calls for each output.
+  The event is that a listed call is an aggregate call of the runs and names an honest key that never signed its message.
+  Its deposits must pass the byte check and its aggregate the byte fast aggregate check, all at the hashes of the oracle's tables.
+  The probability of the event is at most the bound above at `q + H + 1` message and `qD + 2 * K` deposit hash calls, when `2 * (qD + 2 * K) + 1 <= r`.
+  Here, for every output of the forger's run in the game, the list has at most `H` calls.
+  Its calls have at most `K` keys in all, a key counted once for each call that names it.
   Its forger `withCalls` hashes the message of each listed call and, when all its keys decode, the deposit pair of each key.
   The game's verification then hashes the picked call's deposits and message again, which adds `K` deposit calls and one message call at most.
-  The theorem takes, for each pair of runs the forger can output, a list that holds every aggregate call.
+  The game hashes every listed call, so the event never reads the junk hash of a missing table entry.
+  `DirectSafety.twoRunsAggregateAnyFailProbability_le_coCdhAdvantage` (same file) gives the same bound for the event that any aggregate call of the runs wins.
+  It takes, for every output of the forger's run in the game, a list that holds every aggregate call of the runs.
   The forger must hash each call, and a set of calls cannot be enumerated in its run.
-  Without that premise a winning call outside the list is not guaranteed to be selected or hashed, and the forger can miss it.
-  Such a call reads the zero scalar's hash, the identity, for its message and deposits.
-  So the event can be met at that junk hash, and it means a forgery only under the premise.
-  A caller discharges it with a list that holds the checks that `aggregateCalls` collects.
-  For each attestation and each side of each attester slashing in the blocks of the runs, such a check reads the keys, the signing root and the signature.
-  Any list that holds them works, at a larger `H` and `K`; no definition in EthLib builds such a list yet.
-  The solver of the bound computes that list on the forger's output.
-  So the bound speaks of an efficient solver only when the list is efficient to build.
+  `DirectSafety.TwoRunsAggregateForgery.winsAtTable_of_wins` (same file) is the bridge: under that premise a winning aggregate call is a listed call that wins.
+  Without the premise a call outside the list reads the zero scalar's hash, the identity, for its message and deposits, so that event can be met at a junk hash.
+  No theorem yet shows that the premise can be met: no definition in EthLib builds the list, and no theorem shows that the aggregate calls of a run are finite.
+  Such a list holds, for each attestation and each side of each attester slashing in the blocks of the runs, the keys that its check reads, the signing root and the signature.
+  Building it means replaying the operations of each block up to the check, since the check reads the registry of the state at that point.
+  The solver of the bound is not an algorithm as stated.
+  Its forger decides the win classically: whether a call is among the runs' aggregate calls, a set, and whether each key has an accepted deposit in the runs.
+  It also reads each key's deposit through a classical choice among the accepted deposits, both to hash the deposit pairs and to verify them.
+  So reading the bound as the advantage of an efficient co-CDH solver needs those tests, that choice and the list to be efficient, which no theorem shows.
   The bound covers no single check of the runs and no aggregate of sync committees or payload attestations.
   The signed form of direct safety reads none of those aggregates, and of the single checks only those of slashed headers.
   The header calls have their own bound, `DirectSafety.twoRunsFailProbability_le_coCdhAdvantage`, in a game without a deposit oracle.
