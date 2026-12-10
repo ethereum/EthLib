@@ -6233,7 +6233,7 @@ No theorem in the tree checks these shapes or runs either removal on them.
 `Reachable.linkedBids` discharges the premise for a store that the handlers build, before any removal.
 Every removal keeps linked bids, at every fork and with no premise (`LinkedBids.onInvalidPayload`, `ForkChoice/Optimistic.lean`).
 A removal only drops blocks, and linked bids read only known blocks and their known parents.
-So after a first invalidation the fork choice store still meets this premise.
+So after a first invalidation that succeeds, the fork choice store still meets this premise.
 The premise that both stores hold the same blocks fails once the first removal has dropped a block, since the optimistic store keeps every block (`onInvalidatedPayload_spec`).
 So a second invalidation after a removal that dropped a block is not covered.
 Each block checks the parent hash of its bid against the latest block hash of the state that it runs on, and `Reachable.statesKeepBidHashes` names that hash.
