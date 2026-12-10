@@ -10408,10 +10408,16 @@ The touch rule of [EIP-161](https://eips.ethereum.org/EIPS/eip-161#specification
 No theorem of EthLib assumes that the state before a block holds no empty account, so on such a state the theorems describe EthLib's reading.
 
 The payload of a frame transaction has two readings for the nonce keys.
-[EIP-8141 at `8f987970`](https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#reserved-nonce-keys) reserves them as the second field, required to be empty, so that a transaction keeps its encoding and its signature hash when keys are allowed.
+[EIP-8141 at `4ac9c0fd`](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#reserved-nonce-keys) reserves them as the second field, required to be empty, so that a transaction keeps its encoding and its signature hash when keys are allowed.
 [EIP-8250 at `d44d2fd4`](https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8250.md#transaction-payload), whose text is that of `6eb8de50`, still says that it replaces the nonce field by two fields, and that frame transactions from before its fork become invalid at that fork.
 Its layout of seven fields is the same as the reserved one, so only the claim of a changed payload differs.
 EthLib follows EIP-8141: one seven-field payload at every fork, keys empty before the provisional fork (`validateFrameTransaction`, `Execution/Transactions/FrameValidity.lean`), so a transaction valid at Hegotá stays valid in form after EIP-8250.
+
+The call data floor of a frame transaction has no single reading at the provisional fork.
+[EIP-8141 at `4ac9c0fd`](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#gas-accounting) prices the encoded frames at 64 gas per byte, and no longer names the floor tokens.
+[EIP-8250 at `75fa26cc`](https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-payload) still adds its nonce bytes to those floor tokens, and the access price of its keys to the floor.
+EthLib prices each nonce byte at 64 gas, as every other floor byte, and adds the access price of the keys (`frameIntrinsicGas`, `Execution/Transactions/FrameGas.lean`).
+Hegotá has no nonce key, so only the provisional fork reads this choice.
 
 ### A2. Hypotheses inside theorems
 

@@ -3063,6 +3063,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the call data floor of a frame transaction prices every encoded frame byte at 64 gas, as [EIP-8141 at 4ac9c0fd](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#gas-accounting) requires (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  The floor is `FRAME_TX_INTRINSIC_COST` plus 64 gas per byte of the RLP of each frame (`frameContentBytes`, new); it no longer counts only the frame data, and the per-frame and value costs stay on the intrinsic side only (`frameIntrinsicGas`, `floorBaseGas` new, `Execution/Transactions/FrameGas.lean`).
+  At the provisional fork the floor still adds 64 gas per nonce byte of EIP-8250 and the access price of each nonce key.
+  `frameIntrinsicGas_floor_bounds` is removed: the intrinsic gas can now exceed the floor.
+  `frameIntrinsicGas_calldataFloor_ge` bounds the floor from `floorBaseGas` and one byte more than the data of each frame; `frameIntrinsicGas_append_frames` takes the encoded bytes of the new frames; `frameBaseGas_le_frameIntrinsicGas` bounds the floor from below by `floorBaseGas`, where it used `frameBaseGas`.
+  `frameIntrinsicGas_ok`, `frameContentBytes_append`, `frameContentBytes_ge`, `frameContentBytes_congr`, `encode_frame_size_withData` and `FRAME_TX_INTRINSIC_COST_le_floorBaseGas` are new, with `size_le_encode_bytes_size`, `encode_bytes_size_congr`, `joinEncodings_size_congr` and `encode_list_size_congr` (`Serialization/Proofs/Rlp/Bound.lean`).
+  `calldataFloor_ge_frames` and `processFrameTransaction_frames_le_gasUsed` count 499520 gas per frame of 7804 data bytes or more, where they counted 499931; `sphincsSizedFrames_le_33` keeps its bound of 33.
+
 - In Lean and Python on the PQ branch, a validator PQ registration request of Heze again needs compounding credentials, as the `pq` branch of consensus-specs at 901d0903e and EIP-8483 at 430e1563 require (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   A request for a validator with credentials of prefix `0x01` changes nothing (`processValidatorPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
   `processValidatorPqRegistrationRequest_cases`, `ValidatorPqRegistrationFrom`, `ValidatorPqRefreshReady`, `processValidatorPqRegistrationRequest_handoff` and `processValidatorPqRegistrationRequest_registrations_ok` state `hasCompoundingWithdrawalCredential` where they stated `hasExecutionWithdrawalCredential`.

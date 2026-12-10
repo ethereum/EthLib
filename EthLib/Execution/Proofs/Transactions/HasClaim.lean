@@ -22,8 +22,8 @@ At the leanSPHINCS verifier under leanVM's check, the proof is a verifying signa
 
 Source: [EIP-8141, Proof Frames][proof-frames] and [EIP-8141, `HASCLAIM`][hasclaim].
 
-[proof-frames]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#proof-frames
-[hasclaim]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#hasclaim-instruction-0xb4
+[proof-frames]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#proof-frames
+[hasclaim]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#hasclaim-instruction-0xb4
 -/
 
 @[expose] public section

@@ -19,7 +19,7 @@ Once the gas covers the verifier price, every signature from signing proves its 
 
 Source: [EIP-8141][eip-8141], and SEC 1 v2 §4.1.4 and §4.1.6 for ECDSA.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#protocol-verifiers
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#protocol-verifiers
 -/
 
 @[expose] public section

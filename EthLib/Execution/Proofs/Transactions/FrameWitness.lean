@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Evm.FrameContext
 public import EthLib.Execution.Transactions.FrameInclusion
+import EthLib.Base.Proofs.Bytes
 import EthLib.Execution.Proofs.Transactions.FrameGas
 
 /-!
@@ -17,7 +18,7 @@ The transaction hash and the proof verification still read the proof bytes.
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#signature-hash
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#signature-hash
 -/
 
 @[expose] public section
@@ -107,8 +108,6 @@ private theorem frameIntrinsicGas_replaceProofData (fork : Fork) {tx : FrameTran
     {data : Frame → ByteArray} (hshape : ProofDataKeepsClaim data tx.frames) :
     frameIntrinsicGas fork { tx with frames := tx.frames.map (replaceProofData data) } =
       frameIntrinsicGas fork tx := by
-  have hsize := map_replaceProofData_congr (read := fun f => f.data.size)
-    (fun f hf => (replaceProofData_shape (hshape f hf)).1)
   have htokens := map_replaceProofData_congr (data := data) (frames := tx.frames)
     (read := frameDataTokens) (fun f hf => by
     unfold replaceProofData
@@ -125,15 +124,32 @@ private theorem frameIntrinsicGas_replaceProofData (fork : Fork) {tx : FrameTran
     intro f _
     obtain ⟨_, _, htarget, _, hvalue⟩ := replaceProofData_fields data f
     simp only [Function.comp_apply, paysTransfer, htarget, hvalue]
-  unfold frameIntrinsicGas frameBaseGas
-  change (do
-    let n ← nonceCalldata fork tx
-    pure _) = (do
-    let n ← nonceCalldata fork tx
-    pure _)
+  -- Each frame keeps the length of its encoding, so the floor keeps its bytes.
+  have hcontent : frameContentBytes (tx.frames.map (replaceProofData data)) =
+      frameContentBytes tx.frames := by
+    apply frameContentBytes_congr
+    apply map_replaceProofData_congr
+    intro f hf
+    unfold replaceProofData
+    split
+    · rename_i h
+      obtain ⟨hsize, hprefix⟩ := hshape f hf h
+      apply encode_frame_size_withData hsize
+      -- A single byte lies within the claim, so the same claim gives the same byte.
+      by_cases hone : f.data.size = 1
+      · have hclaim : (1 : Nat) ≤ PROOF_CLAIM_LENGTH := by decide
+        rw [byteArray_extract_eq_self_of_le (b := data f) (stop := PROOF_CLAIM_LENGTH) (by omega),
+          byteArray_extract_eq_self_of_le (b := f.data) (stop := PROOF_CLAIM_LENGTH) (by omega)]
+          at hprefix
+        rw [hprefix]
+      · simp [Serialization.Rlp.isSingleLowByte, hsize, hone]
+    · rfl
+  have hn : nonceCalldata fork { tx with frames := tx.frames.map (replaceProofData data) } =
+      nonceCalldata fork tx := rfl
   have hpay : paysTransfer { tx with frames := tx.frames.map (replaceProofData data) } =
       paysTransfer tx := rfl
-  simp only [List.length_map, hsize, htokens, hpay, htransferLen]
+  unfold frameIntrinsicGas frameBaseGas floorBaseGas
+  simp only [hn, List.length_map, htokens, hpay, htransferLen, hcontent]
 
 private theorem replaceProofData_at {α : Type} (data : Frame → ByteArray)
     (frames : List Frame) (read : Frame → α)

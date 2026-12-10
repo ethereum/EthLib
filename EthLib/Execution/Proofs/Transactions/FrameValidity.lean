@@ -14,7 +14,7 @@ Its fees are below `2^256`, it has at most 6 blobs, and its execution gas fits t
 
 Its gas limits sum below `2^64`.
 
-The intrinsic gas and the floor never fall below the gas that every frame transaction pays.
+The intrinsic gas and the floor never fall below the gas that their side pays for any bytes.
 
 Proof frames come first, assertion frames come last, and the nonce keys increase strictly.
 
@@ -37,17 +37,27 @@ theorem FRAME_TX_INTRINSIC_COST_le_frameBaseGas (tx : FrameTransaction) :
   unfold frameBaseGas
   omega
 
-/-- The intrinsic gas and the floor are each at least the gas that every frame transaction pays. -/
+/-- The floor gas that every frame transaction pays is at least the base price of EIP-8141. -/
+theorem FRAME_TX_INTRINSIC_COST_le_floorBaseGas (tx : FrameTransaction) :
+    FRAME_TX_INTRINSIC_COST ≤ floorBaseGas tx := by
+  unfold floorBaseGas
+  omega
+
+/-- The intrinsic gas and the floor are each at least the gas that their side pays for any bytes.
+-/
 theorem frameBaseGas_le_frameIntrinsicGas {fork : Fork} {tx : FrameTransaction}
     {g : FrameIntrinsicGas} (h : frameIntrinsicGas fork tx = .ok g) :
-    frameBaseGas tx ≤ g.execution ∧ frameBaseGas tx ≤ g.calldataFloor := by
+    frameBaseGas tx ≤ g.execution ∧ floorBaseGas tx ≤ g.calldataFloor := by
   unfold frameIntrinsicGas at h
   cases hn : nonceCalldata fork tx with
   | error e => simp [hn, bind, Except.bind] at h
   | ok n =>
-    simp only [hn, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    exact ⟨Nat.le_add_right _ _, Nat.le_add_right _ _⟩
+    cases hc : frameContentBytes tx.frames with
+    | error e => simp [hn, hc, bind, Except.bind] at h
+    | ok c =>
+      simp only [hn, hc, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
+      subst h
+      exact ⟨Nat.le_add_right _ _, Nat.le_add_right _ _⟩
 
 /-- Frames that pass after limits summing to `total` keep the running sum below `2^64`. -/
 theorem validateFrames_total {tx : FrameTransaction} :

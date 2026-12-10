@@ -72,7 +72,7 @@ The blob prices are with the blob fees.
 [eip-8024]: https://eips.ethereum.org/EIPS/eip-8024#specification
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#specification
 [eip-8038]: https://eips.ethereum.org/EIPS/eip-8038#parameters
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#introspection
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#introspection
 [eip-7906]: https://github.com/ethereum/EIPs/blob/25ac2920ea3a958911e380498bb7c8fbca201542/EIPS/eip-7906.md#gas-cost
 -/
 

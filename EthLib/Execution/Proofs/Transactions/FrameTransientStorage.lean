@@ -19,7 +19,7 @@ That storage holds the writes of the last frame, or of the checkpoint that a rol
 
 On success the payer, the receipts, the gas settlement and the logs are equal.
 
-[eip8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#cross-frame-interactions
+[eip8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#cross-frame-interactions
 -/
 
 @[expose] public section
