@@ -842,7 +842,8 @@ theorem processEffectiveBalanceUpdates_max_le {fork : Fork} {s t : BeaconState p
     (fun _ _ _ previous step => Nat.le_trans (updateEffectiveBalance_funding step i) previous)
     (Nat.le_refl _) ok
 
-private theorem effectiveKept_pendingDeposits {f : Fork} {s t : BeaconState preset f}
+/-- The pending deposits keep the effective balance of every validator that exists before them. -/
+theorem effectiveKept_pendingDeposits {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f}
     (ok : processPendingDeposits config checks s electra = .ok t) : EffectiveKept s t := by
   -- Registry growth keeps the original indices in range at every step.

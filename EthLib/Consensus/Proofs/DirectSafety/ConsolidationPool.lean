@@ -21,6 +21,10 @@ open Base
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
+/-- The pending consolidations of a state, and none before Electra. -/
+def pendingQueue (s : ForkedBeaconState preset) : List PendingConsolidation :=
+  if electra : .pectra ≤ s.fork then (s.state.pendingConsolidations electra).data.toList else []
+
 /-- The keys whose balance a consolidation event of the list lowers. -/
 def consolidationSources : List (BalanceEvent preset) → Finset Nat
   | [] => ∅

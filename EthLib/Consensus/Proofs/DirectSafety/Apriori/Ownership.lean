@@ -156,8 +156,6 @@ def ActualPaymentCoverage (events : List (BalanceEvent preset))
 
 def initialTags (queue : List PendingConsolidation) : List TaggedEntry :=
   (queue.zipIdx).map fun (entry, position) => ⟨entry, .initial position, 0, 0⟩
-def pendingQueue (s : ForkedBeaconState preset) : List PendingConsolidation :=
-  if electra : .pectra ≤ s.fork then (s.state.pendingConsolidations electra).data.toList else []
 inductive TaggedPass {fork : Fork} (next : Epoch) :
     BeaconState preset fork → List TaggedEntry → BeaconState preset fork →
     List TaggedEntry → List TaggedEntry → List (TaggedEntry × Payment preset) → Prop where
