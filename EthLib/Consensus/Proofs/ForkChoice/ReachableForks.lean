@@ -1,0 +1,709 @@
+module
+
+public import EthLib.Consensus.Proofs.ForkChoice.Reachable
+
+/-!
+# Proofs: the stores that the handlers reach over every fork
+
+A store is reachable over every fork when the handlers build it from an anchor.
+
+Each handler runs at the fork of its object, and a tick at any time.
+
+No handler crosses an upgrade yet.
+
+Each reads the state of a parent, a target, its own block or the justified checkpoint at its fork.
+
+In such a store the blocks, states and payloads agree on their forks.
+
+The state after a block is at the fork of the block.
+
+A payload is at the fork of its block, from Gloas.
+
+The state of a checkpoint is at the fork of the state after its block.
+
+That equality is a limit of the model: the spec upgrades a state that it advances past a fork.
+
+The maps of the payload committee hold only blocks from Gloas.
+
+So a store that every handler builds at one fork before Gloas holds none.
+-/
+
+@[expose] public section
+
+namespace EthLib.Consensus
+
+open Base Serialization.Ssz
+
+variable {preset : Preset}
+
+namespace Store
+
+/-- A store that the handlers build from an anchor, each handler at the fork of its object. -/
+inductive Reachable (config : Config) {anchorFork : Fork}
+    (anchorState : BeaconState preset anchorFork) (anchorBlock : BeaconBlock preset anchorFork) :
+    Store preset → Prop where
+  /-- The store built from the anchor. -/
+  | anchor {store : Store preset} :
+    getForkchoiceStore config anchorState anchorBlock = .ok store →
+      Reachable config anchorState anchorBlock store
+  /-- The store after a tick. -/
+  | tick {store after : Store preset} {timeMs : UInt64} :
+    Reachable config anchorState anchorBlock store → store.onTick config timeMs = .ok after →
+      Reachable config anchorState anchorBlock after
+  /-- The store after a signed block, at the fork of the block. -/
+  | block {fork : Fork} {store after : Store preset} {checks : SignatureChecks}
+      {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork} :
+    Reachable config anchorState anchorBlock store →
+      store.onBlock config checks sources signed = .ok after →
+      Reachable config anchorState anchorBlock after
+  /-- The store after an attestation, at its fork, from the wire or from a block. -/
+  | attestation {fork : Fork} {store after : Store preset} {checks : SignatureChecks}
+      {attestation : Attestation preset fork} {source : AttestationSource fork} :
+    Reachable config anchorState anchorBlock store →
+      store.onAttestation config checks attestation source = .ok after →
+      Reachable config anchorState anchorBlock after
+  /-- The store after an attester slashing, at its fork. -/
+  | attesterSlashing {fork : Fork} {store after : Store preset} {checks : SignatureChecks}
+      {slashing : AttesterSlashing preset fork} :
+    Reachable config anchorState anchorBlock store →
+      store.onAttesterSlashing config checks slashing = .ok after →
+      Reachable config anchorState anchorBlock after
+  /-- From Gloas, the store after a vote of a member of the payload committee, at its fork. -/
+  | payloadAttestation {fork : Fork} {store after : Store preset} {checks : SignatureChecks}
+      {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork}
+      {isFromBlock : Bool} :
+    Reachable config anchorState anchorBlock store →
+      store.onPayloadAttestationMessage config checks gloas message isFromBlock = .ok after →
+      Reachable config anchorState anchorBlock after
+  /-- From Gloas, the store after a signed envelope, at its fork. -/
+  | envelope {fork : Fork} {store after : Store preset} {checks : SignatureChecks}
+      {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
+      {signed : SignedExecutionPayloadEnvelope preset fork} :
+    Reachable config anchorState anchorBlock store →
+      store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after →
+      Reachable config anchorState anchorBlock after
+
+variable {config : Config} {anchorFork : Fork} {anchorState : BeaconState preset anchorFork}
+  {anchorBlock : BeaconBlock preset anchorFork} {store : Store preset}
+
+/-! ## How each handler changes the maps beside the blocks -/
+
+/-- Two stores with the same checkpoint states, payloads, deadlines and payload committee votes. -/
+private abbrev SameMaps (a b : Store preset) : Prop :=
+  b.checkpointStates = a.checkpointStates ∧ b.payloads = a.payloads ∧
+    b.ptcTimeliness = a.ptcTimeliness ∧ b.payloadTimelinessVote = a.payloadTimelinessVote ∧
+    b.payloadDataAvailabilityVote = a.payloadDataAvailabilityVote
+
+private theorem SameMaps.refl (a : Store preset) : SameMaps a a := ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+private theorem SameMaps.trans {a b c : Store preset} (ab : SameMaps a b) (bc : SameMaps b c) :
+    SameMaps a c :=
+  ⟨bc.1.trans ab.1, bc.2.1.trans ab.2.1, bc.2.2.1.trans ab.2.2.1, bc.2.2.2.1.trans ab.2.2.2.1,
+    bc.2.2.2.2.trans ab.2.2.2.2⟩
+
+/-- A root is a key of the deadlines or of a vote map of the payload committee. -/
+private abbrev KeyIn (store : Store preset) (root : Root) : Prop :=
+  (store.ptcTimeliness[root]?).isSome ∨ (store.payloadTimelinessVote[root]?).isSome ∨
+    (store.payloadDataAvailabilityVote[root]?).isSome
+
+private theorem SameMaps.keyIn {a b : Store preset} {root : Root} (same : SameMaps a b)
+    (inB : KeyIn b root) : KeyIn a root := by
+  obtain ⟨-, -, ptc, timely, available⟩ := same
+  rwa [KeyIn, ptc, timely, available] at inB
+
+/-- Each key of a vote map of the second store is a key of that map of the first store. -/
+private abbrev NoNewVotes (a b : Store preset) : Prop :=
+  (∀ r : Root, (b.payloadTimelinessVote[r]?).isSome → (a.payloadTimelinessVote[r]?).isSome) ∧
+    ∀ r : Root, (b.payloadDataAvailabilityVote[r]?).isSome →
+      (a.payloadDataAvailabilityVote[r]?).isSome
+
+private theorem NoNewVotes.refl (a : Store preset) : NoNewVotes a a :=
+  ⟨fun _ h => h, fun _ h => h⟩
+
+private theorem NoNewVotes.trans {a b c : Store preset} (ab : NoNewVotes a b)
+    (bc : NoNewVotes b c) : NoNewVotes a c :=
+  ⟨fun r h => ab.1 r (bc.1 r h), fun r h => ab.2 r (bc.2 r h)⟩
+
+/-- A key of a map of roots after an insertion is the inserted root or a key before it. -/
+private theorem isSome_of_insert {α : Type} {m : Std.TreeMap Root α} {k r : Root} {v : α}
+    (found : ((m.insert k v)[r]?).isSome) : k = r ∨ (m[r]?).isSome := by
+  rw [getElem?_insert_root] at found
+  by_cases same : k = r
+  · exact .inl same
+  · simp only [same, ↓reduceIte] at found
+    exact .inr found
+
+/-- A map of roots with no key is the empty map. -/
+private theorem eq_empty_of_getElem? {α : Type} {m : Std.TreeMap Root α}
+    (absent : ∀ r : Root, m[r]? = none) : m = ∅ := by
+  have empty : m.isEmpty = true :=
+    Std.TreeMap.isEmpty_iff_forall_not_mem.mpr fun r mem => by
+      simp [Std.TreeMap.mem_iff_isSome_getElem?, absent r] at mem
+  obtain ⟨⟨inner, wf⟩⟩ := m
+  cases inner with
+  | leaf => rfl
+  | inner => exact absurd empty Bool.false_ne_true
+
+private theorem updateCheckpoints_sameMaps (a : Store preset) (justified finalized : Checkpoint) :
+    SameMaps a (a.updateCheckpoints justified finalized) := by
+  rw [updateCheckpoints_eq]
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+private theorem onTickPerSlot_sameMaps {a after : Store preset} {timeMs : UInt64}
+    (ticked : a.onTickPerSlot config timeMs = .ok after) : SameMaps a after := by
+  unfold onTickPerSlot at ticked
+  simp only [bind_ok_iff] at ticked
+  obtain ⟨previous, -, current, -, ticked⟩ := ticked
+  split at ticked <;>
+    · obtain ⟨_, _, ticked⟩ := ticked
+      split at ticked
+      · simp only [pure, Except.pure, Except.ok.injEq] at ticked
+        subst ticked
+        exact updateCheckpoints_sameMaps _ _ _
+      · simp only [pure, Except.pure, Except.ok.injEq] at ticked
+        subst ticked
+        exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- A tick keeps the checkpoint states, the payloads, the deadlines and the committee votes. -/
+private theorem onTick_sameMaps {a after : Store preset} {timeMs : UInt64}
+    (ticked : a.onTick config timeMs = .ok after) : SameMaps a after := by
+  obtain ⟨_, caught, -, caughtUp, ticked⟩ := onTick_ok ticked
+  have caughtSame : SameMaps a caught :=
+    catchUp_preserves (P := fun s => SameMaps a s)
+      (fun same tick => same.trans (onTickPerSlot_sameMaps tick)) (.refl a) caughtUp
+  exact caughtSame.trans (onTickPerSlot_sameMaps ticked)
+
+/-- An attester slashing keeps those maps. -/
+private theorem onAttesterSlashing_sameMaps {fork : Fork} {a after : Store preset}
+    {checks : SignatureChecks} {slashing : AttesterSlashing preset fork}
+    (slashed : a.onAttesterSlashing config checks slashing = .ok after) : SameMaps a after := by
+  unfold onAttesterSlashing at slashed
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at slashed
+  obtain ⟨_, _, slashed⟩ := slashed
+  subst slashed
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Storing the state of a target keeps the store, or adds a state at a root with a state. -/
+private theorem storeTargetCheckpointState_cases {fork : Fork} {a after : Store preset}
+    {checks : SignatureChecks} {target : Checkpoint}
+    (stored : a.storeTargetCheckpointState config fork checks target = .ok after) :
+    after = a ∨ ∃ base state, a.blockStates[target.root]? = some ⟨fork, base⟩ ∧
+      after = { a with checkpointStates := a.checkpointStates.insert target ⟨fork, state⟩ } := by
+  unfold storeTargetCheckpointState at stored
+  split at stored
+  · simp only [pure, Except.pure, Except.ok.injEq] at stored
+    exact .inl stored.symm
+  · simp only [bind_ok_iff] at stored
+    obtain ⟨state, computed, stored⟩ := stored
+    simp only [pure, Except.pure, Except.ok.injEq] at stored
+    unfold computeCheckpointState blockStateAtEpoch at computed
+    simp only [bind_ok_iff] at computed
+    obtain ⟨base, baseOk, -⟩ := computed
+    exact .inr ⟨base, state, blockState_ok_iff.mp baseOk, stored.symm⟩
+
+/-- An attestation keeps the payloads, the deadlines and the votes of the payload committee.
+
+It keeps the checkpoint states, or adds one at its target from the state of the target's block. -/
+private theorem onAttestation_maps {fork : Fork} {a after : Store preset}
+    {checks : SignatureChecks} {attestation : Attestation preset fork}
+    {source : AttestationSource fork}
+    (attested : a.onAttestation config checks attestation source = .ok after) :
+    after.payloads = a.payloads ∧ after.ptcTimeliness = a.ptcTimeliness ∧
+      after.payloadTimelinessVote = a.payloadTimelinessVote ∧
+      after.payloadDataAvailabilityVote = a.payloadDataAvailabilityVote ∧
+      (after.checkpointStates = a.checkpointStates ∨ ∃ base state,
+        a.blockStates[attestation.data.target.root]? = some ⟨fork, base⟩ ∧
+        after.checkpointStates =
+          a.checkpointStates.insert attestation.data.target ⟨fork, state⟩) := by
+  obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
+  rcases storeTargetCheckpointState_cases storing with rfl | ⟨base, state, baseFound, rfl⟩
+  · exact ⟨rfl, rfl, rfl, rfl, .inl rfl⟩
+  · exact ⟨rfl, rfl, rfl, rfl, .inr ⟨base, state, baseFound, rfl⟩⟩
+
+/-- Recording a payload committee vote adds no key to the vote maps. -/
+private theorem recordPtcVotes_noNewVotes {fork : Fork} {a after : Store preset}
+    {data : PayloadAttestationData} {positions : List (Fin (ptcSize preset fork).toNat)}
+    (recorded : a.recordPtcVotes data positions = .ok after) : NoNewVotes a after := by
+  obtain ⟨_, _, _, _, timely, available, -, -, rfl⟩ := recordPtcVotes_ok recorded
+  refine ⟨fun r found => ?_, fun r found => ?_⟩
+  · rcases isSome_of_insert found with rfl | old
+    · simp [timely]
+    · exact old
+  · rcases isSome_of_insert found with rfl | old
+    · simp [available]
+    · exact old
+
+/-- A vote of the payload committee adds no key to the vote maps. -/
+private theorem onPayloadAttestationMessage_noNewVotes {fork : Fork} {a after : Store preset}
+    {checks : SignatureChecks} {gloas : .glamsterdam ≤ fork}
+    {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
+    (accepted : a.onPayloadAttestationMessage config checks gloas message isFromBlock =
+      .ok after) :
+    NoNewVotes a after := by
+  unfold onPayloadAttestationMessage at accepted
+  simp only [bind_ok_iff] at accepted
+  obtain ⟨_, _, accepted⟩ := accepted
+  split at accepted
+  · simp only [pure, Except.pure, Except.ok.injEq] at accepted
+    subst accepted
+    exact .refl _
+  · simp only [bind_ok_iff] at accepted
+    obtain ⟨_, _, _, _, accepted⟩ := accepted
+    split at accepted
+    · exact recordPtcVotes_noNewVotes (by simpa using accepted)
+    · simp only [bind_ok_iff] at accepted
+      obtain ⟨_, -, accepted⟩ := accepted
+      exact recordPtcVotes_noNewVotes accepted
+
+/-- A vote of the payload committee adds no key to the deadlines or to the vote maps. -/
+private theorem onPayloadAttestationMessage_keyIn {fork : Fork} {a after : Store preset}
+    {checks : SignatureChecks} {gloas : .glamsterdam ≤ fork}
+    {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
+    (accepted : a.onPayloadAttestationMessage config checks gloas message isFromBlock =
+      .ok after) {root : Root} (inAfter : KeyIn after root) : KeyIn a root := by
+  have keys := onPayloadAttestationMessage_noNewVotes accepted
+  obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes accepted
+  rcases inAfter with ptc | timely | available
+  · exact .inl ptc
+  · exact .inr (.inl (keys.1 root timely))
+  · exact .inr (.inr (keys.2 root available))
+
+/-- The votes that a block carries add no key to the vote maps. -/
+private theorem notifyPtcMessages_noNewVotes {fork : Fork} {a after : Store preset}
+    {checks : SignatureChecks} {gloas : .glamsterdam ≤ fork} {state : BeaconState preset fork}
+    {attestations : List (PayloadAttestation preset)}
+    (notified : a.notifyPtcMessages config checks gloas state attestations = .ok after) :
+    NoNewVotes a after := by
+  unfold notifyPtcMessages at notified
+  split at notified
+  · simp only [pure, Except.pure, Except.ok.injEq] at notified
+    subst notified
+    exact .refl _
+  · refine foldlM_ok_invariant (NoNewVotes a) (fun other attestation next held step => ?_)
+      (.refl _) notified
+    simp only [bind_ok_iff] at step
+    obtain ⟨_, _, step⟩ := step
+    exact foldlM_ok_invariant (NoNewVotes a) (fun _ _ _ held step =>
+      held.trans (onPayloadAttestationMessage_noNewVotes step)) held step
+
+/-- The votes on a new block add keys to the vote maps only at its root, from Gloas. -/
+private theorem recordBlockPtcVotes_maps {fork : Fork} {a after : Store preset}
+    {checks : SignatureChecks} {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
+    {state : BeaconState preset fork}
+    (recorded : a.recordBlockPtcVotes config checks signed blockRoot state = .ok after) :
+    after.checkpointStates = a.checkpointStates ∧ after.payloads = a.payloads ∧
+      ∀ r, KeyIn after r → KeyIn a r ∨ (r = blockRoot ∧ .glamsterdam ≤ fork) := by
+  unfold recordBlockPtcVotes at recorded
+  split at recorded
+  · rename_i gloas
+    dsimp only at recorded
+    have keys := notifyPtcMessages_noNewVotes recorded
+    obtain ⟨_, _, rfl⟩ := notifyPtcMessages_onlyPtcVotes recorded
+    refine ⟨rfl, rfl, fun r inAfter => ?_⟩
+    rcases inAfter with ptc | timely | available
+    · exact .inl (.inl ptc)
+    · rcases isSome_of_insert (keys.1 r timely) with rfl | old
+      · exact .inr ⟨rfl, gloas⟩
+      · exact .inl (.inr (.inl old))
+    · rcases isSome_of_insert (keys.2 r available) with rfl | old
+      · exact .inr ⟨rfl, gloas⟩
+      · exact .inl (.inr (.inr old))
+  · simp only [pure, Except.pure, Except.ok.injEq] at recorded
+    subst recorded
+    exact ⟨rfl, rfl, fun r inAfter => .inl inAfter⟩
+
+/-- The timeliness of a new block adds a deadline only at its root, from Gloas. -/
+private theorem recordBlockTimeliness_maps {fork : Fork} {a after : Store preset} {root : Root}
+    (recorded : a.recordBlockTimeliness config fork root = .ok after) :
+    after.checkpointStates = a.checkpointStates ∧ after.payloads = a.payloads ∧
+      ∀ r, KeyIn after r → KeyIn a r ∨ (r = root ∧ .glamsterdam ≤ fork) := by
+  unfold recordBlockTimeliness at recorded
+  simp only [bind_ok_iff, pure, Except.pure] at recorded
+  obtain ⟨_, _, _, _, _, _, _, _, recorded⟩ := recorded
+  split at recorded
+  · rename_i gloas
+    simp only [bind_ok_iff, Except.ok.injEq] at recorded
+    obtain ⟨_, _, rfl⟩ := recorded
+    refine ⟨rfl, rfl, fun r inAfter => ?_⟩
+    rcases inAfter with ptc | timely | available
+    · rcases isSome_of_insert ptc with rfl | old
+      · exact .inr ⟨rfl, gloas⟩
+      · exact .inl (.inl old)
+    · exact .inl (.inr (.inl timely))
+    · exact .inl (.inr (.inr available))
+  · cases recorded
+    exact ⟨rfl, rfl, fun r inAfter => .inl inAfter⟩
+
+private theorem updateProposerBoostRoot_sameMaps {fork : Fork} {a after : Store preset}
+    {head root : Root} (updated : a.updateProposerBoostRoot config fork head root = .ok after) :
+    SameMaps a after := by
+  unfold updateProposerBoostRoot at updated
+  split at updated
+  rotate_left
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at updated
+  simp only [bind_ok_iff, pure_bind] at updated
+  obtain ⟨_, _, _, _, _, _, updated⟩ := updated
+  split at updated <;> simp only [pure, Except.pure, Except.ok.injEq] at updated <;>
+    subst updated <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+private theorem computePulledUpTip_sameMaps {fork : Fork} {a after : Store preset} {root : Root}
+    (pulled : a.computePulledUpTip config fork root = .ok after) : SameMaps a after := by
+  unfold computePulledUpTip at pulled
+  simp only [bind_ok_iff] at pulled
+  obtain ⟨_, _, _, _, _, _, _, _, pulled⟩ := pulled
+  split at pulled <;> simp only [pure, Except.pure, Except.ok.injEq] at pulled <;> subst pulled
+  · rw [updateCheckpoints_eq, updateUnrealizedCheckpoints_eq]
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · rw [updateUnrealizedCheckpoints_eq]
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- A new block keeps the checkpoint states and the payloads.
+
+It adds a deadline or a vote map key only at its root, from Gloas. -/
+private theorem addBlock_maps {fork : Fork} {a after : Store preset} {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
+    {blockRoot : Root} (added : a.addBlock config checks sources signed blockRoot = .ok after) :
+    after.checkpointStates = a.checkpointStates ∧ after.payloads = a.payloads ∧
+      ∀ r, KeyIn after r → KeyIn a r ∨ (r = blockRoot ∧ .glamsterdam ≤ fork) := by
+  unfold addBlock at added
+  simp only [bind_ok_iff] at added
+  obtain ⟨state, -, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
+  obtain ⟨c0, p0, k0⟩ := recordBlockPtcVotes_maps vote
+  obtain ⟨c1, p1, k1⟩ := recordBlockTimeliness_maps record
+  have tail := (updateProposerBoostRoot_sameMaps boost).trans
+    ((updateCheckpoints_sameMaps _ _ _).trans (computePulledUpTip_sameMaps added))
+  refine ⟨tail.1.trans (c1.trans c0), tail.2.1.trans (p1.trans p0), fun r inAfter => ?_⟩
+  rcases k1 r (tail.keyIn inAfter) with inVoted | new
+  · exact k0 r inVoted
+  · exact .inr new
+
+/-- A block keeps the store, or adds itself at a new root with the state after it.
+
+It keeps the checkpoint states and the payloads, and adds the other keys only at its root. -/
+private theorem onBlock_maps {fork : Fork} {a after : Store preset} {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
+    (added : a.onBlock config checks sources signed = .ok after) :
+    after = a ∨ ∃ blockRoot, a.blocks[blockRoot]? = none ∧
+      after.blocks = a.blocks.insert blockRoot ⟨fork, signed.message⟩ ∧
+      (∃ state, after.blockStates = a.blockStates.insert blockRoot ⟨fork, state⟩) ∧
+      after.checkpointStates = a.checkpointStates ∧ after.payloads = a.payloads ∧
+      ∀ r, KeyIn after r → KeyIn a r ∨ (r = blockRoot ∧ .glamsterdam ≤ fork) := by
+  cases root : SszType.hashTreeRoot signed.message with
+  | error e => simp [onBlock, root, bind, Except.bind, Except.mapError] at added
+  | ok blockRoot =>
+    by_cases known : a.blocks.contains blockRoot
+    · rw [onBlock_known root known] at added
+      cases added
+      exact .inl rfl
+    · obtain ⟨blocks, -, state, -, -, states⟩ := onBlock_insert root known added
+      simp only [onBlock, root, known, bind, Except.bind, Except.mapError, ↓reduceIte,
+        Bool.false_eq_true] at added
+      obtain ⟨cps, pays, keys⟩ := addBlock_maps added
+      exact .inr ⟨blockRoot, Std.TreeMap.getElem?_eq_none_of_contains_eq_false
+        (Bool.eq_false_iff.mpr known), blocks, ⟨state, states⟩, cps, pays, keys⟩
+
+/-- A store that the handlers build at the fork of the anchor is reachable over every fork. -/
+theorem ReachableAt.reachable (reachable : ReachableAt config anchorState anchorBlock store) :
+    Reachable config anchorState anchorBlock store := by
+  induction reachable with
+  | anchor made => exact .anchor made
+  | tick _ ticked ih => exact .tick ih ticked
+  | block _ added ih => exact .block ih added
+  | attestation _ attested ih => exact .attestation ih attested
+  | attesterSlashing _ slashed ih => exact .attesterSlashing ih slashed
+  | payloadAttestation _ voted ih => exact .payloadAttestation ih voted
+  | envelope _ accepted ih => exact .envelope ih accepted
+
+/-- The state after a block of a reachable store is at the fork of that block. -/
+theorem Reachable.blockState_fork (reachable : Reachable config anchorState anchorBlock store)
+    {root : Root} {state : ForkedBeaconState preset}
+    (found : store.blockStates[root]? = some state) :
+    ∃ block, store.blocks[root]? = some block ∧ block.fork = state.fork := by
+  induction reachable generalizing root state with
+  | anchor made =>
+    obtain ⟨anchorRoot, -, blocks, states⟩ := getForkchoiceStore_maps made
+    rw [states, getElem?_insert_root] at found
+    rw [blocks, getElem?_insert_root]
+    by_cases same : anchorRoot = root
+    · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
+      subst found
+      exact ⟨_, rfl, rfl⟩
+    · simp [same] at found
+  | tick _ ticked ih =>
+    obtain ⟨-, -, blocks, states⟩ := onTick_frame ticked
+    rw [states] at found
+    rw [blocks]
+    exact ih found
+  | attestation _ attested ih =>
+    obtain ⟨-, blocks, states, -⟩ := onAttestation_frame attested
+    rw [states] at found
+    rw [blocks]
+    exact ih found
+  | attesterSlashing _ slashed ih =>
+    obtain ⟨-, blocks, states, -⟩ := onAttesterSlashing_frame slashed
+    rw [states] at found
+    rw [blocks]
+    exact ih found
+  | payloadAttestation _ voted ih =>
+    obtain ⟨-, blocks, states⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
+    rw [states] at found
+    rw [blocks]
+    exact ih found
+  | envelope _ accepted ih =>
+    obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
+    rw [states] at found
+    rw [blocks]
+    exact ih found
+  | block _ added ih =>
+    rcases onBlock_same_or_insert added with
+      same | ⟨blockRoot, -, -, blocks, -, _, -, -, states⟩
+    · subst same
+      exact ih found
+    rw [states, getElem?_insert_root] at found
+    rw [blocks, getElem?_insert_root]
+    by_cases same : blockRoot = root
+    · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
+      subst found
+      exact ⟨_, rfl, rfl⟩
+    · simp only [same, ↓reduceIte] at found ⊢
+      exact ih found
+
+/-- A payload of a reachable store is at the fork of its block, which is from Gloas. -/
+theorem Reachable.payload_fork (reachable : Reachable config anchorState anchorBlock store)
+    {root : Root} {envelope : ForkedExecutionPayloadEnvelope preset}
+    (found : store.payloads[root]? = some envelope) :
+    ∃ block, store.blocks[root]? = some block ∧ block.fork = envelope.fork ∧
+      .glamsterdam ≤ envelope.fork := by
+  induction reachable generalizing root envelope with
+  | anchor made =>
+    obtain ⟨_, -, -, -, -, payloads, -⟩ := getForkchoiceStore_fields made
+    rw [payloads] at found
+    simp at found
+  | tick _ ticked ih =>
+    obtain ⟨-, -, blocks, -⟩ := onTick_frame ticked
+    rw [(onTick_sameMaps ticked).2.1] at found
+    rw [blocks]
+    exact ih found
+  | attestation _ attested ih =>
+    obtain ⟨-, blocks, -⟩ := onAttestation_frame attested
+    rw [(onAttestation_maps attested).1] at found
+    rw [blocks]
+    exact ih found
+  | attesterSlashing _ slashed ih =>
+    obtain ⟨-, blocks, -⟩ := onAttesterSlashing_frame slashed
+    rw [(onAttesterSlashing_sameMaps slashed).2.1] at found
+    rw [blocks]
+    exact ih found
+  | payloadAttestation _ voted ih =>
+    obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
+    exact ih found
+  | @envelope _ _ _ _ _ gloas signed prev accepted ih =>
+    obtain ⟨state, stateFound, -, -, rfl⟩ := onExecutionPayloadEnvelope_ok accepted
+    simp only [getElem?_insert_root] at found
+    by_cases same : signed.message.beaconBlockRoot = root
+    · simp only [same, ↓reduceIte, Option.some.injEq] at found stateFound
+      subst found
+      obtain ⟨block, known, sameFork⟩ := prev.blockState_fork stateFound
+      exact ⟨block, known, sameFork, gloas⟩
+    · simp only [same, ↓reduceIte] at found
+      exact ih found
+  | block _ added ih =>
+    rcases onBlock_maps added with same | ⟨-, -, -, -, -, payloads, -⟩
+    · subst same
+      exact ih found
+    rw [payloads] at found
+    obtain ⟨block, known, same, gloas⟩ := ih found
+    exact ⟨block, onBlock_blocks_of_found added known, same, gloas⟩
+
+/-- The state of a checkpoint of a reachable store is at the fork of the state after its block. -/
+theorem Reachable.checkpointState_fork (reachable : Reachable config anchorState anchorBlock store)
+    {checkpoint : Checkpoint} {state : ForkedBeaconState preset}
+    (found : store.checkpointStates[checkpoint]? = some state) :
+    ∃ blockState, store.blockStates[checkpoint.root]? = some blockState ∧
+      blockState.fork = state.fork := by
+  induction reachable generalizing checkpoint state with
+  | anchor made =>
+    obtain ⟨anchorRoot, hashed, checkpoints⟩ := getForkchoiceStore_checkpointStates made
+    obtain ⟨anchorRoot', hashed', -, states⟩ := getForkchoiceStore_maps made
+    rw [hashed] at hashed'
+    cases hashed'
+    rw [checkpoints, Std.TreeMap.getElem?_insert] at found
+    split at found
+    · rename_i same
+      cases Checkpoint.eq_of_compare_eq same
+      obtain rfl := Option.some.inj found
+      refine ⟨_, ?_, rfl⟩
+      rw [states, getElem?_insert_root]
+      simp
+    · simp at found
+  | tick _ ticked ih =>
+    obtain ⟨-, -, -, states⟩ := onTick_frame ticked
+    rw [(onTick_sameMaps ticked).1] at found
+    rw [states]
+    exact ih found
+  | attestation _ attested ih =>
+    obtain ⟨-, -, states, -⟩ := onAttestation_frame attested
+    rw [states]
+    rcases (onAttestation_maps attested).2.2.2.2 with kept | ⟨base, _, baseFound, checkpoints⟩
+    · rw [kept] at found
+      exact ih found
+    · rw [checkpoints, Std.TreeMap.getElem?_insert] at found
+      split at found
+      · rename_i same
+        cases Checkpoint.eq_of_compare_eq same
+        obtain rfl := Option.some.inj found
+        exact ⟨_, baseFound, rfl⟩
+      · exact ih found
+  | attesterSlashing _ slashed ih =>
+    obtain ⟨-, -, states, -⟩ := onAttesterSlashing_frame slashed
+    rw [(onAttesterSlashing_sameMaps slashed).1] at found
+    rw [states]
+    exact ih found
+  | payloadAttestation _ voted ih =>
+    obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
+    exact ih found
+  | envelope _ accepted ih =>
+    obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
+    exact ih found
+  | block prev added ih =>
+    rcases onBlock_maps added with same | ⟨blockRoot, fresh, -, ⟨_, states⟩, checkpoints, -, -⟩
+    · subst same
+      exact ih found
+    rw [checkpoints] at found
+    obtain ⟨blockState, stateFound, same⟩ := ih found
+    refine ⟨blockState, ?_, same⟩
+    have other : blockRoot ≠ checkpoint.root := by
+      rintro rfl
+      obtain ⟨_, known, -⟩ := prev.blockState_fork stateFound
+      rw [fresh] at known
+      cases known
+    rw [states, getElem?_insert_root]
+    simp only [other, ↓reduceIte]
+    exact stateFound
+
+/-- A key of the deadlines or of a vote map of a reachable store is a block from Gloas. -/
+private theorem keyIn_fork (reachable : Reachable config anchorState anchorBlock store)
+    {root : Root} (inStore : KeyIn store root) :
+    ∃ block, store.blocks[root]? = some block ∧ .glamsterdam ≤ block.fork := by
+  induction reachable generalizing root with
+  | anchor made =>
+    obtain ⟨anchorRoot, hashed, blocks, -⟩ := getForkchoiceStore_maps made
+    obtain ⟨anchorRoot', hashed', -, -, ptc, -, timely, available⟩ :=
+      getForkchoiceStore_fields made
+    rw [hashed] at hashed'
+    cases hashed'
+    rw [KeyIn, ptc, timely, available] at inStore
+    by_cases gloas : Fork.glamsterdam ≤ anchorFork
+    · simp only [gloas, ↓reduceIte] at inStore
+      have same : anchorRoot = root := by
+        rcases inStore with found | found | found <;>
+          exact (isSome_of_insert found).resolve_right (by simp)
+      subst same
+      refine ⟨⟨anchorFork, anchorBlock⟩, ?_, gloas⟩
+      rw [blocks, getElem?_insert_root]
+      simp
+    · simp [gloas] at inStore
+  | tick _ ticked ih =>
+    obtain ⟨-, -, blocks, -⟩ := onTick_frame ticked
+    rw [blocks]
+    exact ih ((onTick_sameMaps ticked).keyIn inStore)
+  | attestation _ attested ih =>
+    obtain ⟨-, blocks, -⟩ := onAttestation_frame attested
+    obtain ⟨-, ptc, timely, available, -⟩ := onAttestation_maps attested
+    rw [KeyIn, ptc, timely, available] at inStore
+    rw [blocks]
+    exact ih inStore
+  | attesterSlashing _ slashed ih =>
+    obtain ⟨-, blocks, -⟩ := onAttesterSlashing_frame slashed
+    rw [blocks]
+    exact ih ((onAttesterSlashing_sameMaps slashed).keyIn inStore)
+  | payloadAttestation _ voted ih =>
+    obtain ⟨-, blocks, -⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
+    rw [blocks]
+    exact ih (onPayloadAttestationMessage_keyIn voted inStore)
+  | envelope _ accepted ih =>
+    obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
+    exact ih inStore
+  | @block blockFork _ _ _ _ signed _ added ih =>
+    rcases onBlock_maps added with same | ⟨blockRoot, -, blocks, -, -, -, keys⟩
+    · subst same
+      exact ih inStore
+    rcases keys root inStore with old | ⟨rfl, gloas⟩
+    · obtain ⟨block, known, gloas⟩ := ih old
+      exact ⟨block, onBlock_blocks_of_found added known, gloas⟩
+    · refine ⟨⟨blockFork, signed.message⟩, ?_, gloas⟩
+      rw [blocks, getElem?_insert_root]
+      simp
+
+/-- A block with a deadline of the payload committee in a reachable store is from Gloas. -/
+theorem Reachable.ptcTimeliness_fork (reachable : Reachable config anchorState anchorBlock store)
+    {root : Root} {timely : Bool} (found : store.ptcTimeliness[root]? = some timely) :
+    ∃ block, store.blocks[root]? = some block ∧ .glamsterdam ≤ block.fork := by
+  exact keyIn_fork reachable (.inl (by simp [found]))
+
+/-- A block with timeliness votes of the payload committee in a reachable store is from Gloas. -/
+theorem Reachable.payloadTimelinessVote_fork
+    (reachable : Reachable config anchorState anchorBlock store) {root : Root}
+    {votes : Array (Option Bool)} (found : store.payloadTimelinessVote[root]? = some votes) :
+    ∃ block, store.blocks[root]? = some block ∧ .glamsterdam ≤ block.fork := by
+  exact keyIn_fork reachable (.inr (.inl (by simp [found])))
+
+/-- A block with availability votes of the payload committee in a reachable store is from Gloas. -/
+theorem Reachable.payloadDataAvailabilityVote_fork
+    (reachable : Reachable config anchorState anchorBlock store) {root : Root}
+    {votes : Array (Option Bool)} (found : store.payloadDataAvailabilityVote[root]? = some votes) :
+    ∃ block, store.blocks[root]? = some block ∧ .glamsterdam ≤ block.fork := by
+  exact keyIn_fork reachable (.inr (.inr (by simp [found])))
+
+/-- Before Gloas a store that the handlers build at the fork of the anchor holds no payload. -/
+theorem ReachableAt.payloads_eq_empty_of_lt
+    (reachable : ReachableAt config anchorState anchorBlock store)
+    (before : anchorFork < .glamsterdam) : store.payloads = ∅ := by
+  refine eq_empty_of_getElem? fun r => ?_
+  cases found : store.payloads[r]? with
+  | none => rfl
+  | some _ =>
+    obtain ⟨block, known, same, gloas⟩ := reachable.reachable.payload_fork found
+    obtain ⟨value, rfl⟩ := reachable.block_of_fork known
+    rw [← same] at gloas
+    exact absurd gloas (Nat.not_le_of_lt before)
+
+/-- Before Gloas such a store holds no deadline of the payload committee. -/
+theorem ReachableAt.ptcTimeliness_eq_empty_of_lt
+    (reachable : ReachableAt config anchorState anchorBlock store)
+    (before : anchorFork < .glamsterdam) : store.ptcTimeliness = ∅ := by
+  refine eq_empty_of_getElem? fun r => ?_
+  cases found : store.ptcTimeliness[r]? with
+  | none => rfl
+  | some _ =>
+    obtain ⟨block, known, gloas⟩ := reachable.reachable.ptcTimeliness_fork found
+    obtain ⟨value, rfl⟩ := reachable.block_of_fork known
+    exact absurd gloas (Nat.not_le_of_lt before)
+
+/-- Before Gloas such a store holds no timeliness vote of the payload committee. -/
+theorem ReachableAt.payloadTimelinessVote_eq_empty_of_lt
+    (reachable : ReachableAt config anchorState anchorBlock store)
+    (before : anchorFork < .glamsterdam) : store.payloadTimelinessVote = ∅ := by
+  refine eq_empty_of_getElem? fun r => ?_
+  cases found : store.payloadTimelinessVote[r]? with
+  | none => rfl
+  | some _ =>
+    obtain ⟨block, known, gloas⟩ := reachable.reachable.payloadTimelinessVote_fork found
+    obtain ⟨value, rfl⟩ := reachable.block_of_fork known
+    exact absurd gloas (Nat.not_le_of_lt before)
+
+/-- Before Gloas such a store holds no availability vote of the payload committee. -/
+theorem ReachableAt.payloadDataAvailabilityVote_eq_empty_of_lt
+    (reachable : ReachableAt config anchorState anchorBlock store)
+    (before : anchorFork < .glamsterdam) : store.payloadDataAvailabilityVote = ∅ := by
+  refine eq_empty_of_getElem? fun r => ?_
+  cases found : store.payloadDataAvailabilityVote[r]? with
+  | none => rfl
+  | some _ =>
+    obtain ⟨block, known, gloas⟩ := reachable.reachable.payloadDataAvailabilityVote_fork found
+    obtain ⟨value, rfl⟩ := reachable.block_of_fork known
+    exact absurd gloas (Nat.not_le_of_lt before)
+
+end Store
+
+end EthLib.Consensus

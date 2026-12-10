@@ -24,7 +24,7 @@ open Base Uint64 Models Models.ForkChoice
 
 variable {preset : Preset} {fork : Fork} {config : Config}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {store : Store preset fork} {optimistic : OptimisticStore preset fork}
+  {store : Store preset} {optimistic : OptimisticStore preset fork}
 
 /-- In a range of slots without a whole epoch, each slot is at most one epoch after the start.
 
@@ -73,12 +73,12 @@ theorem Store.ForwardReachableWith.supportersOf_mem_committees_of_near
     -- The range ends at the last slot before the current one.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
     -- The head descends from the block.
-    (descends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (descends : store.isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
     -- The current slot is at most one epoch after the start of the range.
     (near : (computeEpochAtSlot preset currentSlot).toNat ≤
       (computeEpochAtSlot preset startSlot).toNat + 1)
     -- The rule reads the committees in the state of the head.
-    (participantsOk : store.getCommitteesBetweenSlots config head startSlot lastSlot =
+    (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot lastSlot =
       .ok participants) :
     ∀ v ∈ store.supportersOf balanceSource ⟨root, .pending⟩, v ∈ participants := by
   intro v supporter
@@ -148,11 +148,11 @@ theorem Store.ForwardReachableWith.supportersOf_mem_committees {checks : Signatu
     -- The range ends at the last slot before the current one.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
     -- The head descends from the block.
-    (descends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (descends : store.isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
     -- The range holds no whole epoch.
     (partialRange : isFullValidatorSetCovered preset startSlot lastSlot = .ok false)
     -- The rule reads the committees in the state of the head.
-    (participantsOk : store.getCommitteesBetweenSlots config head startSlot lastSlot =
+    (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot lastSlot =
       .ok participants) :
     ∀ v ∈ store.supportersOf balanceSource ⟨root, .pending⟩, v ∈ participants :=
   reached.supportersOf_mem_committees_of_near anchorSlot minLookahead maxLookahead ring slotOk
@@ -207,12 +207,12 @@ theorem Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRang
     (rangeOk : store.computeAdversarialWeight config head balanceSource startSlot lastSlot =
       .ok adversary)
     (partialRange : isFullValidatorSetCovered preset startSlot lastSlot = .ok false)
-    (participantsOk : store.getCommitteesBetweenSlots config head startSlot lastSlot =
+    (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot lastSlot =
       .ok participants)
     -- The head descends from the block.
-    (descends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (descends : store.isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
-      (store.tallyVotes balanceSource) root = .ok true)
+      (store.tallyVotes fork balanceSource) root = .ok true)
     -- Assume that each effective balance of the source is a whole number of increments.
     (aligned : EffectiveBalancesAligned balanceSource)
     -- An increment must be a whole number of 100 Gwei, as 10^9 Gwei in the presets is.

@@ -174,24 +174,24 @@ inductive ChainEventError where
 /-- The slot of the latest ancestor of a block that is also an ancestor of a node.
 
 It fails when the store does not hold a block of the walk. -/
-def commonAncestorSlot (store : Store preset fork) (node : ForkChoiceNode) :
+def commonAncestorSlot (fork : Fork) (store : Store preset) (node : ForkChoiceNode) :
     Nat → Root → Except ForkChoiceError Slot
   -- No step left: the walk stops at the block it reached.
   | 0, root => return (← store.block root).slot
   | steps + 1, root => do
     let block ← store.block root
     -- A block that is an ancestor of the node is the common ancestor.
-    if ← store.isAncestor node ⟨root, .pending⟩ then return block.slot
+    if ← store.isAncestor fork node ⟨root, .pending⟩ then return block.slot
     -- Else the walk goes on from the parent block, with one step less.
-    else commonAncestorSlot store node steps block.parentRoot
+    else commonAncestorSlot fork store node steps block.parentRoot
 
 /-- The head event of a head of a store, given the slot of the head before it. -/
-def headEvent (config : Config) (store : Store preset fork)
+def headEvent (config : Config) (store : Store preset)
     (optimistic : OptimisticStore preset fork) (genesisRoot : Root)
     (previousSlot : Slot) (head : ForkChoiceNode) : Except ChainEventError HeadEvent := do
   -- The head block and its post state, which the store holds.
   let block ← (store.block head.root).mapError .forkChoice
-  let state ← (store.blockState head.root).mapError .forkChoice
+  let state ← (store.blockState fork head.root).mapError .forkChoice
   -- The source: epoch is the epoch of the slot of the head block.
   let epoch := computeEpochAtSlot preset block.slot
   -- The fork of the head block, by its epoch.
@@ -211,7 +211,7 @@ def headEvent (config : Config) (store : Store preset fork)
            -- The source: full for every head block before Gloas.
            --
            -- It is the status that the view of the fork choice gives the head node.
-           payloadStatus := viewStatus store config head,
+           payloadStatus := viewStatus store config fork head,
            -- The source does not define the epoch transition.
            --
            -- EthLib reads it as an epoch of the head other than the epoch of the old head.
@@ -234,12 +234,12 @@ def headChanged (before after : ForkChoiceNode) : Bool :=
 
 The optimistic store tells which payloads are not yet verified. -/
 def chainEvents (config : Config) (optimistic : OptimisticStore preset fork) (genesisRoot : Root)
-    (before after : Store preset fork) : Except ChainEventError (List ChainEvent) := do
+    (before after : Store preset) : Except ChainEventError (List ChainEvent) := do
   let lift {α : Type} (x : Except ForkChoiceError α) : Except ChainEventError α :=
     x.mapError .forkChoice
   -- The heads of the fork choice before and after the change.
-  let oldHead ← lift (before.getHead config)
-  let newHead ← lift (after.getHead config)
+  let oldHead ← lift (before.getHead config fork)
+  let newHead ← lift (after.getHead config fork)
   let oldBlock ← lift (before.block oldHead.root)
   let mut events := []
   -- The source: a new head of the fork choice gives a head event.
@@ -249,12 +249,12 @@ def chainEvents (config : Config) (optimistic : OptimisticStore preset fork) (ge
     -- The source: the node has reorganized its chain.
     --
     -- EthLib reads it as an old head block that is not an ancestor of the new head.
-    unless ← lift (after.isAncestor newHead ⟨oldHead.root, .pending⟩) do
+    unless ← lift (after.isAncestor fork newHead ⟨oldHead.root, .pending⟩) do
       let newBlock ← lift (after.block newHead.root)
       -- The slot of the latest common ancestor of the two heads, walking up from the old head.
       --
       -- EthLib's bound: slot(old head) + 1 steps, enough to reach slot 0, as parents are earlier.
-      let ancestor ← lift (commonAncestorSlot after ⟨newHead.root, .pending⟩
+      let ancestor ← lift (commonAncestorSlot fork after ⟨newHead.root, .pending⟩
         (oldBlock.slot.toNat + 1) oldHead.root)
       -- The fields of the reorganization example, with depth = slot(old head) - slot(ancestor).
       --
@@ -282,7 +282,7 @@ def chainEvents (config : Config) (optimistic : OptimisticStore preset fork) (ge
   return events
 
 /-- The event of one run of the fast confirmation rule, from its store after the run. -/
-def fastConfirmationEvent (store : Store preset fork) (fcr : FastConfirmationStore)
+def fastConfirmationEvent (store : Store preset) (fcr : FastConfirmationStore)
     (currentSlot : Slot) : Except ForkChoiceError FastConfirmationEvent := do
   -- The source: the root and the slot of the most recent confirmed block.
   --

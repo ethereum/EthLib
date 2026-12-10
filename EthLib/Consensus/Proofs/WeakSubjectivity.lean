@@ -792,8 +792,8 @@ The state is at the epoch of the checkpoint, and holds the checkpoint's root at 
 The period and the current slot have values, and the end of the period is below `2^64`.
 
 The answer is then whether the current epoch is at most the end of the period. -/
-theorem isWithinWeakSubjectivityPeriod_eq_ok_iff {storeFork : Base.Fork} {config : Config}
-    {store : Store preset storeFork} {wsState : BeaconState preset fork}
+theorem isWithinWeakSubjectivityPeriod_eq_ok_iff {config : Config}
+    {store : Store preset} {wsState : BeaconState preset fork}
     {wsCheckpoint : Checkpoint} {within : Bool} :
     isWithinWeakSubjectivityPeriod config store wsState wsCheckpoint = .ok within ↔
       computeEpochAtSlot preset wsState.slot = wsCheckpoint.epoch ∧
@@ -834,8 +834,8 @@ theorem isWithinWeakSubjectivityPeriod_eq_ok_iff {storeFork : Base.Fork} {config
 The state then reads the root of the checkpoint from its buffer of block roots.
 
 So the conditions and the answer are those of a check that always reads that buffer. -/
-theorem isWithinWeakSubjectivityPeriod_eq_ok_iff_of_lt {storeFork : Base.Fork}
-    {config : Config} {store : Store preset storeFork} {wsState : BeaconState preset fork}
+theorem isWithinWeakSubjectivityPeriod_eq_ok_iff_of_lt
+    {config : Config} {store : Store preset} {wsState : BeaconState preset fork}
     {wsCheckpoint : Checkpoint} {within : Bool} {start : Slot}
     (started : computeStartSlotAtEpoch preset wsCheckpoint.epoch = .ok start)
     (later : start < wsState.slot) :
@@ -856,8 +856,8 @@ theorem isWithinWeakSubjectivityPeriod_eq_ok_iff_of_lt {storeFork : Base.Fork}
 The state is the post state of that block, and the checkpoint names the root of the block.
 
 The answer is then whether the current epoch is at most the end of the period. -/
-theorem isWithinWeakSubjectivityPeriod_of_block {storeFork : Base.Fork} {config : Config}
-    {store : Store preset storeFork} {wsState : BeaconState preset fork} {epoch : Epoch}
+theorem isWithinWeakSubjectivityPeriod_of_block {config : Config}
+    {store : Store preset} {wsState : BeaconState preset fork} {epoch : Epoch}
     {block : BeaconBlock preset fork} {bodyRoot root : Root} {period slot : UInt64}
     (positive : 0 < preset.SLOTS_PER_EPOCH)
     (started : computeStartSlotAtEpoch preset epoch = .ok wsState.slot)
@@ -881,8 +881,8 @@ theorem isWithinWeakSubjectivityPeriod_of_block {storeFork : Base.Fork} {config 
 /-- A checkpoint within its period at the current slot of a store is within it at earlier slots.
 
 So a checkpoint that is stale at some time stays stale at every later time. -/
-theorem isWithinWeakSubjectivityPeriod_of_slot_le {storeFork storeFork' : Base.Fork}
-    {config : Config} {store : Store preset storeFork} {store' : Store preset storeFork'}
+theorem isWithinWeakSubjectivityPeriod_of_slot_le
+    {config : Config} {store : Store preset} {store' : Store preset}
     {wsState : BeaconState preset fork} {wsCheckpoint : Checkpoint} {slot slot' : Slot}
     (hwithin : isWithinWeakSubjectivityPeriod config store wsState wsCheckpoint = .ok true)
     (hslot : store.getCurrentSlot config = .ok slot)

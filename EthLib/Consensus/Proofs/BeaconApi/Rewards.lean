@@ -2132,7 +2132,7 @@ They read the state of the parent, advanced to the slot of the block.
 They run with the checks and the engine of the transition that gave the state of the block. -/
 theorem blockRewards_error_of_fromParents {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {store : Store preset fork} {allowed : SignatureChecks → Prop}
+    {store : Store preset} {allowed : SignatureChecks → Prop}
     (imports : store.BlockStatesFromParents config allowed anchorState anchorBlock) {root : Root}
     {block : BeaconBlock preset fork}
     (found : store.blocks[root]? = some ⟨fork, block⟩) (imported : block ≠ anchorBlock) :
@@ -2157,8 +2157,8 @@ theorem blockRewards_error_of_fromParents {config : Config}
 
 They run with the checks and the engine of the transition that gave the state of the block. -/
 theorem blockRewards_error_of_reachable {config : Config} {anchorState : BeaconState preset fork}
-    {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
-    (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
+    {anchorBlock : BeaconBlock preset fork} {store : Store preset}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) {root : Root}
     {block : BeaconBlock preset fork}
     (found : store.blocks[root]? = some ⟨fork, block⟩) (imported : block ≠ anchorBlock) :
     ∃ parentState checks engine advanced state, ∃ signed : SignedBeaconBlock preset fork,
@@ -2177,7 +2177,7 @@ theorem blockRewards_error_of_reachable {config : Config} {anchorState : BeaconS
 They fail only by an overflow, under that setting and the engine of the import. -/
 theorem blockRewards_error_of_forwardReachableWith {config : Config} {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {store : Store preset fork}
+    {store : Store preset}
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     {root : Root} {block : BeaconBlock preset fork}
     (found : store.blocks[root]? = some ⟨fork, block⟩) (imported : block ≠ anchorBlock) :

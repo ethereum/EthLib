@@ -22,7 +22,7 @@ variable {preset : Preset} {fork : Fork}
 
 namespace Store
 
-variable {config : Config} {store : Store preset fork}
+variable {config : Config} {store : Store preset}
 
 variable {tally : Except ForkChoiceError VoteTally}
 
@@ -42,7 +42,7 @@ theorem shouldExtendPayload_of_timely {root : Root}
     (availableFound : store.payloadDataAvailabilityVote[root]? = some availableVotes)
     -- More than half of the entries of the other votes must say that its blob data is available.
     (available : availableVotes.size / 2 < availableVotes.toList.countP (· == some true)) :
-    store.shouldExtendPayload config root = .ok true := by
+    store.shouldExtendPayload config fork root = .ok true := by
   have onTime : store.payloadTimeliness root true = .ok true := by
     rw [payloadTimeliness_of_verified timelyFound verified]
     simpa [ptcMajority, PAYLOAD_TIMELY_THRESHOLD_DENOMINATOR] using timely
@@ -60,13 +60,14 @@ When the walk then steps to the full or the empty node, it ends where the walk f
 -/
 private theorem getHeadFrom_decided (lower : store.ParentsBelow) (gloas : .glamsterdam ≤ fork)
     {nodes : List ForkChoiceNode} {root : Root} {status : PayloadStatus} {head : ForkChoiceNode}
-    (step : store.heaviestChild config tally nodes ⟨root, .pending⟩ = .ok (some ⟨root, status⟩))
+    (step :
+      store.heaviestChild config fork tally nodes ⟨root, .pending⟩ = .ok (some ⟨root, status⟩))
     (rank : store.nodeRank ⟨root, status⟩ < store.nodeRank ⟨root, .pending⟩)
-    (below : (nodeTree lower).Ancestor (ForkChoiceNode.toModel ⟨root, .pending⟩)
+    (below : (nodeTree lower fork).Ancestor (ForkChoiceNode.toModel ⟨root, .pending⟩)
       head.toModel) :
-    ∀ {start : ForkChoiceNode}, store.getHeadFrom config tally nodes start = .ok head →
-      (nodeTree lower).Ancestor start.toModel (ForkChoiceNode.toModel ⟨root, .pending⟩) →
-      store.getHeadFrom config tally nodes ⟨root, status⟩ = .ok head := by
+    ∀ {start : ForkChoiceNode}, store.getHeadFrom config fork tally nodes start = .ok head →
+      (nodeTree lower fork).Ancestor start.toModel (ForkChoiceNode.toModel ⟨root, .pending⟩) →
+      store.getHeadFrom config fork tally nodes ⟨root, status⟩ = .ok head := by
   intro start walk above
   have walk := getHeadFrom_of_visited lower gloas below walk above
   rw [getHeadFrom, step] at walk
@@ -81,9 +82,9 @@ private theorem heaviestChild_full (gloas : .glamsterdam ≤ fork)
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified root = true)
-    (extend : store.shouldExtendPayload config root = .ok true)
+    (extend : store.shouldExtendPayload config fork root = .ok true)
     (fullIn : ⟨root, .full⟩ ∈ nodes) :
-    store.heaviestChild config tally nodes ⟨root, .pending⟩ = .ok (some ⟨root, .full⟩) := by
+    store.heaviestChild config fork tally nodes ⟨root, .pending⟩ = .ok (some ⟨root, .full⟩) := by
   -- At the next slot, the walk of the fork choice chooses between the empty and the full node.
   by_cases emptyIn : (⟨root, .empty⟩ : ForkChoiceNode) ∈ nodes
   · simpa using heaviestChild_of_previousSlot (gloas := gloas) found nextOk current verified
@@ -93,7 +94,7 @@ private theorem heaviestChild_full (gloas : .glamsterdam ≤ fork)
   -- Both nodes weigh nothing in that slot, so a tiebreaker decides between them.
   --
   -- The tiebreaker favours the full node when the payload should be extended.
-  have fullWeighed : store.weighNode config tally ⟨root, .full⟩ = .ok (⟨root, .full⟩, 0, 2) :=
+  have fullWeighed : store.weighNode config fork tally ⟨root, .full⟩ = .ok (⟨root, .full⟩, 0, 2) :=
     weighNode_ok_iff.mpr ⟨rfl, getWeight_of_payloadDecision gloas fullDecision, by
       simp [tiebreaker, gloas, getPayloadStatusTiebreaker, fullDecision, extend, bind,
         Except.bind, pure, Except.pure]⟩
@@ -110,16 +111,17 @@ private theorem heaviestChild_empty (gloas : .glamsterdam ≤ fork)
     (found : store.blocks[root]? = some block)
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
-    (extend : store.shouldExtendPayload config root = .ok false)
+    (extend : store.shouldExtendPayload config fork root = .ok false)
     (emptyIn : ⟨root, .empty⟩ ∈ nodes) :
-    store.heaviestChild config tally nodes ⟨root, .pending⟩ = .ok (some ⟨root, .empty⟩) := by
+    store.heaviestChild config fork tally nodes ⟨root, .pending⟩ = .ok (some ⟨root, .empty⟩) := by
   by_cases both : store.isPayloadVerified root = true ∧ ⟨root, .full⟩ ∈ nodes
   · simpa using heaviestChild_of_previousSlot (gloas := gloas) found nextOk current both.1
       emptyIn both.2 extend
   -- Otherwise the empty node is the only child left to weigh.
   have emptyDecision := isPreviousSlotPayloadDecision_of_previous (status := .empty) found nextOk
     current (by decide)
-  have emptyWeighed : store.weighNode config tally ⟨root, .empty⟩ = .ok (⟨root, .empty⟩, 0, 1) :=
+  have emptyWeighed :
+      store.weighNode config fork tally ⟨root, .empty⟩ = .ok (⟨root, .empty⟩, 0, 1) :=
     weighNode_ok_iff.mpr ⟨rfl, getWeight_of_payloadDecision gloas emptyDecision, by
       simp [tiebreaker, gloas, getPayloadStatusTiebreaker, emptyDecision, bind, Except.bind,
         pure, Except.pure]⟩
@@ -148,12 +150,12 @@ theorem isAncestor_full_getHead_of_shouldExtendPayload (lower : store.ParentsBel
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified root = true)
-    (extend : store.shouldExtendPayload config root = .ok true)
+    (extend : store.shouldExtendPayload config fork root = .ok true)
     -- The full node must lead to a viable leaf, or the walk cannot take it.
-    (tree : store.getFilteredNodeTree config = .ok nodes) (fullIn : ⟨root, .full⟩ ∈ nodes)
-    (headOk : store.getHead config = .ok head)
-    (through : store.isAncestor head ⟨root, .pending⟩ = .ok true) :
-    store.isAncestor head ⟨root, .full⟩ = .ok true := by
+    (tree : store.getFilteredNodeTree config fork = .ok nodes) (fullIn : ⟨root, .full⟩ ∈ nodes)
+    (headOk : store.getHead config fork = .ok head)
+    (through : store.isAncestor fork head ⟨root, .pending⟩ = .ok true) :
+    store.isAncestor fork head ⟨root, .full⟩ = .ok true := by
   unfold getHead at headOk
   simp only [tree, bind, Except.bind] at headOk
   have notEmpty : ¬(.glamsterdam ≤ fork ∧ nodes.isEmpty) :=
@@ -162,9 +164,9 @@ theorem isAncestor_full_getHead_of_shouldExtendPayload (lower : store.ParentsBel
   have below := (isAncestor_iff_of_gloas (lower := lower) (node := ⟨root, .pending⟩) gloas found
     through).mp rfl
   -- The justified block sits above the full node, so above its pending node.
-  have closed := filterNodeTree_closed (T := nodeTree lower) (·.toModel) tree
+  have closed := filterNodeTree_closed (T := nodeTree lower fork) (·.toModel) tree
     (fun _ _ _ childrenOk _ nMem => isChild_of_mem_getNodeChildren gloas childrenOk nMem)
-  have above : (nodeTree lower).Ancestor
+  have above : (nodeTree lower fork).Ancestor
       (ForkChoiceNode.toModel ⟨store.justifiedCheckpoint.root, .pending⟩)
       (ForkChoiceNode.toModel ⟨root, .pending⟩) := by
     rcases ((closed _ fullIn).1).eq_or_parent with eq | par
@@ -189,16 +191,16 @@ theorem isAncestor_empty_getHead_of_not_shouldExtendPayload (lower : store.Paren
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     -- The payload of the block must not be extended.
-    (extend : store.shouldExtendPayload config root = .ok false)
+    (extend : store.shouldExtendPayload config fork root = .ok false)
     -- Its empty node must be among the viable nodes.
-    (tree : store.getFilteredNodeTree config = .ok nodes) (emptyIn : ⟨root, .empty⟩ ∈ nodes)
-    (headOk : store.getHead config = .ok head)
-    (through : store.isAncestor head ⟨root, .pending⟩ = .ok true) :
-    store.isAncestor head ⟨root, .empty⟩ = .ok true ∧
+    (tree : store.getFilteredNodeTree config fork = .ok nodes) (emptyIn : ⟨root, .empty⟩ ∈ nodes)
+    (headOk : store.getHead config fork = .ok head)
+    (through : store.isAncestor fork head ⟨root, .pending⟩ = .ok true) :
+    store.isAncestor fork head ⟨root, .empty⟩ = .ok true ∧
       -- Then the head does not go through the full node of the block.
-      store.isAncestor head ⟨root, .full⟩ = .ok false := by
+      store.isAncestor fork head ⟨root, .full⟩ = .ok false := by
   have known : store.block root = .ok block := block_ok_iff.mpr found
-  have empty : store.isAncestor head ⟨root, .empty⟩ = .ok true := by
+  have empty : store.isAncestor fork head ⟨root, .empty⟩ = .ok true := by
     unfold getHead at headOk
     simp only [tree, bind, Except.bind] at headOk
     have notEmpty : ¬(.glamsterdam ≤ fork ∧ nodes.isEmpty) :=
@@ -207,9 +209,9 @@ theorem isAncestor_empty_getHead_of_not_shouldExtendPayload (lower : store.Paren
     have below := (isAncestor_iff_of_gloas (lower := lower) (node := ⟨root, .pending⟩) gloas
       found through).mp rfl
     -- The justified block sits above the empty node, so above its pending node.
-    have closed := filterNodeTree_closed (T := nodeTree lower) (·.toModel) tree
+    have closed := filterNodeTree_closed (T := nodeTree lower fork) (·.toModel) tree
       (fun _ _ _ childrenOk _ nMem => isChild_of_mem_getNodeChildren gloas childrenOk nMem)
-    have above : (nodeTree lower).Ancestor
+    have above : (nodeTree lower fork).Ancestor
         (ForkChoiceNode.toModel ⟨store.justifiedCheckpoint.root, .pending⟩)
         (ForkChoiceNode.toModel ⟨root, .pending⟩) := by
       rcases ((closed _ emptyIn).1).eq_or_parent with eq | par
@@ -224,7 +226,7 @@ theorem isAncestor_empty_getHead_of_not_shouldExtendPayload (lower : store.Paren
   refine ⟨empty, ?_⟩
   -- Both checks read the same ancestor of the head, which is the empty node.
   simp only [isAncestor, known, gloas, ↓reduceIte, bind, Except.bind] at empty ⊢
-  cases walk : store.getAncestor head block.slot with
+  cases walk : store.getAncestor fork head block.slot with
   | error e => simp [walk] at empty
   | ok ancestor =>
     simp only [walk, pure, Except.pure, Except.ok.injEq] at empty ⊢
@@ -250,12 +252,12 @@ theorem isAncestor_full_getHead_of_timely (lower : store.ParentsBelow)
     -- More than half of the entries of the other votes say that its blob data is available.
     (available : availableVotes.size / 2 < availableVotes.toList.countP (· == some true))
     -- Its full node is among the viable nodes.
-    (tree : store.getFilteredNodeTree config = .ok nodes) (fullIn : ⟨root, .full⟩ ∈ nodes)
-    (headOk : store.getHead config = .ok head)
+    (tree : store.getFilteredNodeTree config fork = .ok nodes) (fullIn : ⟨root, .full⟩ ∈ nodes)
+    (headOk : store.getHead config fork = .ok head)
     -- The head goes through the block.
-    (through : store.isAncestor head ⟨root, .pending⟩ = .ok true) :
+    (through : store.isAncestor fork head ⟨root, .pending⟩ = .ok true) :
     -- Then the head goes through the full node of the block.
-    store.isAncestor head ⟨root, .full⟩ = .ok true :=
+    store.isAncestor fork head ⟨root, .full⟩ = .ok true :=
   isAncestor_full_getHead_of_shouldExtendPayload (gloas := gloas) lower found nextOk current
     verified
     (shouldExtendPayload_of_timely found nextOk current verified timelyFound timely
@@ -268,9 +270,9 @@ That needs the anchor block at or before the slot of the anchor state.
 It also needs the parent root of the anchor to name no known block.
 
 The payload, its votes and the head are as in the theorem for any such store above. -/
-theorem Reachable.isAncestor_full_getHead_of_timely {anchorState : BeaconState preset fork}
+theorem ReachableAt.isAncestor_full_getHead_of_timely {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork}
-    (reachable : Reachable config anchorState anchorBlock store)
+    (reachable : ReachableAt config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
     (gloas : .glamsterdam ≤ fork) {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
@@ -284,10 +286,10 @@ theorem Reachable.isAncestor_full_getHead_of_timely {anchorState : BeaconState p
     (timely : timelyVotes.size / 2 < timelyVotes.toList.countP (· == some true))
     (availableFound : store.payloadDataAvailabilityVote[root]? = some availableVotes)
     (available : availableVotes.size / 2 < availableVotes.toList.countP (· == some true))
-    (tree : store.getFilteredNodeTree config = .ok nodes) (fullIn : ⟨root, .full⟩ ∈ nodes)
-    (headOk : store.getHead config = .ok head)
-    (through : store.isAncestor head ⟨root, .pending⟩ = .ok true) :
-    store.isAncestor head ⟨root, .full⟩ = .ok true :=
+    (tree : store.getFilteredNodeTree config fork = .ok nodes) (fullIn : ⟨root, .full⟩ ∈ nodes)
+    (headOk : store.getHead config fork = .ok head)
+    (through : store.isAncestor fork head ⟨root, .pending⟩ = .ok true) :
+    store.isAncestor fork head ⟨root, .full⟩ = .ok true :=
   Store.isAncestor_full_getHead_of_timely (gloas := gloas)
     (reachable.parentsBelow anchorSlot unknown) found nextOk
     current verified timelyFound timely availableFound available tree fullIn headOk

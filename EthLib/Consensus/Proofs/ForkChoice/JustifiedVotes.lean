@@ -34,12 +34,12 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 /-- The votes cast by the attestations of the held blocks at or below a root.
 
 Each is read in the committees of the held parent state, processed to the block's slot. -/
-def Store.votesBelow (store : Store preset fork) (config : Config) (checks : SignatureChecks)
-    (root : Root) : Set (ValidatorIndex × AttestationData) :=
+def Store.votesBelow (store : Store preset) (fork : Fork) (config : Config)
+    (checks : SignatureChecks) (root : Root) : Set (ValidatorIndex × AttestationData) :=
   {vote | ∃ (blockRoot : Root) (block : BeaconBlock preset fork)
       (parent advanced : BeaconState preset fork),
     store.blocks[blockRoot]? = some ⟨fork, block⟩ ∧
-    store.isAncestor ⟨root, .pending⟩ ⟨blockRoot, .pending⟩ = .ok true ∧
+    store.isAncestor fork ⟨root, .pending⟩ ⟨blockRoot, .pending⟩ = .ok true ∧
     store.blockStates[block.parentRoot]? = some ⟨fork, parent⟩ ∧
     processSlots config checks parent block.slot = .ok advanced ∧
     vote ∈ blockVotes config advanced block}
@@ -68,7 +68,7 @@ theorem votedParticipation_processSlots {votes : Set (ValidatorIndex × Attestat
 The first are the anchor's votes for its own epochs or earlier.
 
 The second are the votes of the held blocks at or below the state's root. -/
-theorem Store.ForwardReachableWith.held_participation {store : Store preset fork}
+theorem Store.ForwardReachableWith.held_participation {store : Store preset}
     {votes : Set (ValidatorIndex × AttestationData)}
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -80,9 +80,9 @@ theorem Store.ForwardReachableWith.held_participation {store : Store preset fork
     {root : Root} {base : BeaconState preset fork}
     (held : store.blockStates[root]? = some ⟨fork, base⟩) :
     TargetFlagsVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
-        store.votesBelow config checks root) base ∧
+        store.votesBelow fork config checks root) base ∧
       PendingVoted config ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
-        store.votesBelow config checks root) base ∧
+        store.votesBelow fork config checks root) base ∧
       JustifiedEarly base := by
   have reachable := reached.reachable
   induction hslot : base.slot.toNat using Nat.strong_induction_on generalizing root base with
@@ -113,13 +113,13 @@ theorem Store.ForwardReachableWith.held_participation {store : Store preset fork
     -- The parent block is below the block, so its votes are below the block too.
     obtain ⟨parentBlock, parentKnown⟩ := reachable.known_of_blockState parentFound
     have parentLower : parentBlock.slot < block.slot := UInt64.lt_of_le_of_lt
-      (Store.Reachable.slot_le_of_blockState anchorSlot reachable parentKnown parentFound)
+      (Store.ReachableAt.slot_le_of_blockState anchorSlot reachable parentKnown parentFound)
       lowerSlot
     have below : {vote : ValidatorIndex × AttestationData |
           vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
-        store.votesBelow config checks block.parentRoot ⊆
+        store.votesBelow fork config checks block.parentRoot ⊆
         {vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
-          store.votesBelow config checks root := by
+          store.votesBelow fork config checks root := by
       refine Set.union_subset_union_right _ ?_
       rintro vote ⟨blockRoot, voter, parent, voterAdvanced, voterFound, descends, rest⟩
       exact ⟨blockRoot, voter, parent, voterAdvanced, voterFound,
@@ -127,7 +127,7 @@ theorem Store.ForwardReachableWith.held_participation {store : Store preset fork
     -- The block's own votes are below its root, as it descends from itself.
     have own : blockVotes config run.advanced block ⊆
         {vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
-          store.votesBelow config checks root := fun vote cast =>
+          store.votesBelow fork config checks root := fun vote cast =>
       .inr ⟨root, block, parentState, run.advanced, found, Store.isAncestor_self found,
         parentFound, slotsOk, cast⟩
     -- The slots up to the block keep the parent's backing.
@@ -224,7 +224,7 @@ private theorem advanceSlots_last_justification {base : BeaconState preset fork}
 That step is justification on a held state, or the epoch step toward a held child.
 
 The epoch step runs on the cached last slot of an epoch, on the walk from the held state. -/
-private theorem Store.ForwardReachableWith.counted_of_blockState {store : Store preset fork}
+private theorem Store.ForwardReachableWith.counted_of_blockState {store : Store preset}
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     (sound : Invariant anchorState) {checkpoint : Checkpoint}
     (after : getCurrentEpoch anchorState < checkpoint.epoch) {root : Root}
@@ -289,7 +289,7 @@ Either the step ran on a held state, as the store pulls up a tip.
 Or it ran in the epoch step of the slots from a held state toward a held child.
 
 That epoch step runs on the cached last slot of an epoch. -/
-theorem Store.ForwardReachableWith.justified_counted {store : Store preset fork}
+theorem Store.ForwardReachableWith.justified_counted {store : Store preset}
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     (sound : Invariant anchorState)
     (after : getCurrentEpoch anchorState < store.justifiedCheckpoint.epoch) :
@@ -342,8 +342,8 @@ private theorem getBlockRootAtSlot_of_processSlot {state counted : BeaconState p
 /-- A history root read after empty slots from a held state agrees with the ancestor walk.
 
 The anchor's latest header must be the anchor block's, with a zero state root. -/
-private theorem Store.Reachable.processSlots_history_ancestor {store : Store preset fork}
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+private theorem Store.ReachableAt.processSlots_history_ancestor {store : Store preset}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
       anchorState.latestBlockHeader.proposerIndex = anchorBlock.proposerIndex ∧
@@ -357,7 +357,7 @@ private theorem Store.Reachable.processSlots_history_ancestor {store : Store pre
     (computed : processSlots config checks state slot = .ok advanced)
     (read : getBlockRootAtSlot advanced query = .ok readRoot)
     (later : anchorState.slot ≤ query) :
-    (·.root) <$> store.getAncestor ⟨root, .pending⟩ query = .ok readRoot := by
+    (·.root) <$> store.getAncestor fork ⟨root, .pending⟩ query = .ok readRoot := by
   have lookahead : lookaheadState config checks state slot = .ok advanced := by
     simp [lookaheadState, (processSlots_slot computed).1, computed, Except.mapError]
   by_cases old : query < state.slot
@@ -395,7 +395,7 @@ private theorem Store.Reachable.processSlots_history_ancestor {store : Store pre
       reachable stored found lookahead read later _
 
 /-- A block root that a counted state reads after the anchor slot is held. -/
-theorem Store.ForwardReachableWith.counted_history {store : Store preset fork}
+theorem Store.ForwardReachableWith.counted_history {store : Store preset}
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- The anchor's latest header must be the anchor block's, with a zero state root.
@@ -427,13 +427,13 @@ theorem Store.ForwardReachableWith.counted_history {store : Store preset fork}
       anchorState.slot ≤ start) :
     (∃ b, store.blocks[readRoot]? = some b) ∧
       -- The store's walk from the held root reaches the read root.
-      store.getCheckpointBlock root epoch = .ok readRoot := by
+      store.getCheckpointBlock fork root epoch = .ok readRoot := by
   have reachable := reached.reachable
   obtain ⟨start, startOk, startRead⟩ := getBlockRoot_ok_iff.mp read
   have later := afterAnchor start startOk
   have ancestorLe := UInt64.le_of_eq anchorSlot
   -- Every case reduces to the walk from the held root at the start of the epoch.
-  have walk : (·.root) <$> store.getAncestor ⟨root, .pending⟩ start = .ok readRoot := by
+  have walk : (·.root) <$> store.getAncestor fork ⟨root, .pending⟩ start = .ok readRoot := by
     rcases cached with rfl | cachedOk
     · exact reachable.blockState_history_ancestor ancestorLe nonzero held startRead later _
     · have stateRead := getBlockRootAtSlot_of_processSlot cachedOk startRead
@@ -442,7 +442,7 @@ theorem Store.ForwardReachableWith.counted_history {store : Store preset fork}
       · exact reachable.blockState_history_ancestor ancestorLe nonzero held stateRead later _
       · exact reachable.processSlots_history_ancestor anchorSlot anchorHeader anchorZero nonzero
           held slotsOk stateRead later
-  cases ancestor : store.getAncestor ⟨root, .pending⟩ start with
+  cases ancestor : store.getAncestor fork ⟨root, .pending⟩ start with
   | error error => simp [ancestor, Functor.map, Except.map] at walk
   | ok node =>
     simp only [ancestor, Functor.map, Except.map, Except.ok.injEq] at walk
@@ -505,7 +505,7 @@ private theorem keysKept_stateTransition {state after : BeaconState preset fork}
 The target root is the block's ancestor at the start of the target epoch, before the block.
 
 The run keeps the inputs of the committees, the keys, the fork versions and the root. -/
-private theorem Store.ForwardReachableWith.target_run {store : Store preset fork}
+private theorem Store.ForwardReachableWith.target_run {store : Store preset}
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {blockRoot targetRoot : Root} {block : ForkedBeaconBlock preset}
@@ -515,7 +515,7 @@ private theorem Store.ForwardReachableWith.target_run {store : Store preset fork
     (parentHeld : store.blockStates[block.parentRoot]? = some ⟨fork, parent⟩)
     (slotsOk : processSlots config checks parent block.slot = .ok advanced)
     (startOk : computeStartSlotAtEpoch preset epoch = .ok start) (before : start < block.slot)
-    (walk : (·.root) <$> store.getAncestor ⟨blockRoot, status⟩ start = .ok targetRoot)
+    (walk : (·.root) <$> store.getAncestor fork ⟨blockRoot, status⟩ start = .ok targetRoot)
     (baseFound : store.blockStates[targetRoot]? = some ⟨fork, base⟩) :
     ∃ boundary, lookaheadState config checks base start = .ok boundary ∧
       RunKept boundary advanced ∧ KeysKept boundary advanced := by
@@ -535,7 +535,7 @@ private theorem Store.ForwardReachableWith.target_run {store : Store preset fork
     at walk
   by_cases late : start < parentBlock.slot
   · -- The target is at or below the parent's slot: the checkpoint prefix runs to the parent.
-    have target : store.getCheckpointBlock block.parentRoot epoch = .ok targetRoot := by
+    have target : store.getCheckpointBlock fork block.parentRoot epoch = .ok targetRoot := by
       simp only [Store.getCheckpointBlock, startOk, Except.mapError, bind, Except.bind]
       exact walk
     obtain ⟨boundary, boundaryOk, toParent⟩ :=
@@ -603,7 +603,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
     genesisTimeMs) J}
 
 /-- A vote of a held block, for a target the store reaches, is a statement of a sent message. -/
-theorem Execution.exists_sent_of_votesBelow {anchor : Store preset fork}
+theorem Execution.exists_sent_of_votesBelow {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
@@ -611,8 +611,8 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset fork}
     (delay : preset.InclusionDelayPositive) {w : ValidatorIndex} (honest : w ∈ J) {k : ℕ}
     (absent : ((e.world k).state w).blocks[anchorBlock.parentRoot]? = none)
     {root : Root} {vote : ValidatorIndex × AttestationData} {slot : Slot}
-    (cast : vote ∈ ((e.world k).state w).votesBelow config checks root)
-    (target : ((e.world k).state w).getCheckpointBlock root vote.2.target.epoch =
+    (cast : vote ∈ ((e.world k).state w).votesBelow fork config checks root)
+    (target : ((e.world k).state w).getCheckpointBlock fork root vote.2.target.epoch =
       .ok vote.2.target.root)
     (slotOk : ((e.world k).state w).getCurrentSlot config = .ok slot) :
     ∃ m ∈ (e.world k).sent, vote ∈ statements config checks anchorState anchorBlock m ∧
@@ -675,7 +675,7 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset fork}
   -- The walk from the root passes the block, so the target is the block's walk too.
   obtain ⟨reach, reachWalk, reachRoot⟩ := Store.getAncestor_of_isAncestor found below
   rw [Store.getAncestor_trans (UInt64.le_of_lt before) reachWalk] at walk
-  have blockWalk : (·.root) <$> ((e.world k).state w).getAncestor
+  have blockWalk : (·.root) <$> ((e.world k).state w).getAncestor fork
       ⟨blockRoot, reach.payloadStatus⟩ first = .ok attestation.data.target.root := by
     rw [← reachRoot, ← Store.getAncestor_root, walk]
     simp [Functor.map, Except.map, rooted]
@@ -763,7 +763,7 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset fork}
       · rw [attestersEq]
         exact List.ne_nil_of_mem member
   -- The store reads the attestation in that state, before PQ with a valid signature.
-  have computed : ((e.world k).state w).computeCheckpointState config checks
+  have computed : ((e.world k).state w).computeCheckpointState config fork checks
       attestation.data.target = .ok boundary := by
     unfold Store.computeCheckpointState Store.blockStateAtEpoch
     rw [Store.blockState_ok_iff.mpr baseFound]

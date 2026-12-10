@@ -51,7 +51,7 @@ def shufflingAllowsReorg (preset : Preset) (fork : Fork) (slot : Slot) :
 
 namespace Store
 
-variable (config : Config) (store : Store preset fork)
+variable (config : Config) (store : Store preset)
 
 /-- Whether a block arrived after the attestations of its slot were due. -/
 def isHeadLate (headRoot : Root) : Except ForkChoiceError Bool :=
@@ -89,14 +89,14 @@ def isProposingOnTime : Except ForkChoiceError Bool := do
 /-- Whether the parent of a block holds more weight than a share of a committee.
 
 The weight is that of the pending node of the parent, whatever its payload. -/
-def isParentStrong (root : Root) : Except ForkChoiceError Bool := do
+def isParentStrong (fork : Fork) (root : Root) : Except ForkChoiceError Bool := do
   -- The threshold is `REORG_PARENT_WEIGHT_THRESHOLD` percent of the weight of a committee.
-  let justifiedState ← store.checkpointState store.justifiedCheckpoint
+  let justifiedState ← store.checkpointState fork store.justifiedCheckpoint
   let parentThreshold ←
     calculateCommitteeFraction justifiedState config.REORG_PARENT_WEIGHT_THRESHOLD
   let parentRoot := (← store.block root).parentRoot
   -- The weight of the pending node of the parent exceeds the threshold.
-  let parentWeight ← store.getAttestationScore ⟨parentRoot, .pending⟩ justifiedState
+  let parentWeight ← store.getAttestationScore fork ⟨parentRoot, .pending⟩ justifiedState
   return parentThreshold < parentWeight
 
 /-- Whether the proposer of a block proposed another known block in the same slot. -/
@@ -114,7 +114,7 @@ The parent replaces a late and weak head, or a weak head whose proposer equivoca
 The parent node has the payload status that the head builds on: pending before Gloas.
 
 The boost must have worn off the head. -/
-def getProposerHead (headNode : ForkChoiceNode) (slot : Slot) :
+def getProposerHead (fork : Fork) (headNode : ForkChoiceNode) (slot : Slot) :
     Except ForkChoiceError ForkChoiceNode := do
   let headBlock ← store.block headNode.root
   let parentRoot := headBlock.parentRoot
@@ -143,8 +143,8 @@ def getProposerHead (headNode : ForkChoiceNode) (slot : Slot) :
   -- The head is weak, with the equivocators of the committees of its slot counted for it.
   --
   -- The parent is strong.
-  let headWeak ← store.isHeadWeak config headNode.root
-  let parentStrong ← store.isParentStrong config headNode.root
+  let headWeak ← store.isHeadWeak config fork headNode.root
+  let parentStrong ← store.isParentStrong config fork headNode.root
   -- The proposer of the head proposed another block in its slot.
   let proposerEquivocation ← store.isProposerEquivocation headNode.root
   -- All the tests hold: the parent node.

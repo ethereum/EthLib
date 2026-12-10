@@ -25,45 +25,45 @@ namespace Store
 
 It has one case for each case of a reachable store, and only its tick asks more. -/
 inductive ForwardReachable (config : Config) (anchorState : BeaconState preset fork)
-    (anchorBlock : BeaconBlock preset fork) : Store preset fork → Prop where
+    (anchorBlock : BeaconBlock preset fork) : Store preset → Prop where
   /-- The store built from the anchor. -/
-  | anchor {store : Store preset fork} :
+  | anchor {store : Store preset} :
     getForkchoiceStore config anchorState anchorBlock = .ok store →
       ForwardReachable config anchorState anchorBlock store
   /-- The store after a tick to a time no earlier than its own. -/
-  | tick {store after : Store preset fork} {timeMs : UInt64} :
+  | tick {store after : Store preset} {timeMs : UInt64} :
     -- A tick of the fork choice sets the time of the store, even to an earlier time.
     --
     -- The clock of an honest node only moves forward, so its ticks never go back.
     ForwardReachable config anchorState anchorBlock store → store.timeMs ≤ timeMs →
       store.onTick config timeMs = .ok after → ForwardReachable config anchorState anchorBlock after
   /-- The store after a signed block. -/
-  | block {store after : Store preset fork} {checks : SignatureChecks}
+  | block {store after : Store preset} {checks : SignatureChecks}
       {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork} :
     ForwardReachable config anchorState anchorBlock store →
       store.onBlock config checks sources signed = .ok after →
       ForwardReachable config anchorState anchorBlock after
   /-- The store after an attestation, from the wire or from a block. -/
-  | attestation {store after : Store preset fork} {checks : SignatureChecks}
+  | attestation {store after : Store preset} {checks : SignatureChecks}
       {attestation : Attestation preset fork} {source : AttestationSource fork} :
     ForwardReachable config anchorState anchorBlock store →
       store.onAttestation config checks attestation source = .ok after →
       ForwardReachable config anchorState anchorBlock after
   /-- The store after an attester slashing. -/
-  | attesterSlashing {store after : Store preset fork} {checks : SignatureChecks}
+  | attesterSlashing {store after : Store preset} {checks : SignatureChecks}
       {slashing : AttesterSlashing preset fork} :
     ForwardReachable config anchorState anchorBlock store →
       store.onAttesterSlashing config checks slashing = .ok after →
       ForwardReachable config anchorState anchorBlock after
   /-- From Gloas, the store after a vote of a member of the payload committee. -/
-  | payloadAttestation {store after : Store preset fork} {checks : SignatureChecks}
+  | payloadAttestation {store after : Store preset} {checks : SignatureChecks}
       {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork}
       {isFromBlock : Bool} :
     ForwardReachable config anchorState anchorBlock store →
       store.onPayloadAttestationMessage config checks gloas message isFromBlock = .ok after →
       ForwardReachable config anchorState anchorBlock after
   /-- From Gloas, the store after a signed envelope. -/
-  | envelope {store after : Store preset fork} {checks : SignatureChecks}
+  | envelope {store after : Store preset} {checks : SignatureChecks}
       {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
       {signed : SignedExecutionPayloadEnvelope preset fork} :
     ForwardReachable config anchorState anchorBlock store →
@@ -77,57 +77,57 @@ Every handler runs with the same setting, as on an honest node.
 From Electra the epoch step reads it too, so the setting can change the states of the store. -/
 inductive ForwardReachableWith (config : Config) (checks : SignatureChecks)
     (anchorState : BeaconState preset fork) (anchorBlock : BeaconBlock preset fork) :
-    Store preset fork → Prop where
+    Store preset → Prop where
   /-- The store built from the anchor. -/
-  | anchor {store : Store preset fork} :
+  | anchor {store : Store preset} :
     getForkchoiceStore config anchorState anchorBlock = .ok store →
       ForwardReachableWith config checks anchorState anchorBlock store
   /-- The store after a tick to a time no earlier than its own. -/
-  | tick {store after : Store preset fork} {timeMs : UInt64} :
+  | tick {store after : Store preset} {timeMs : UInt64} :
     -- No tick sets its time back, as for a store with a forward clock.
     ForwardReachableWith config checks anchorState anchorBlock store → store.timeMs ≤ timeMs →
       store.onTick config timeMs = .ok after →
       ForwardReachableWith config checks anchorState anchorBlock after
   /-- The store after a signed block. -/
-  | block {store after : Store preset fork} {sources : BlockSources preset fork}
+  | block {store after : Store preset} {sources : BlockSources preset fork}
       {signed : SignedBeaconBlock preset fork} :
     ForwardReachableWith config checks anchorState anchorBlock store →
       -- A block reads the setting: it skips a deposit for a new key with a bad signature.
       store.onBlock config checks sources signed = .ok after →
       ForwardReachableWith config checks anchorState anchorBlock after
   /-- The store after an attestation, from the wire or from a block. -/
-  | attestation {store after : Store preset fork} {attestation : Attestation preset fork}
+  | attestation {store after : Store preset} {attestation : Attestation preset fork}
       {source : AttestationSource fork} :
     ForwardReachableWith config checks anchorState anchorBlock store →
       store.onAttestation config checks attestation source = .ok after →
       ForwardReachableWith config checks anchorState anchorBlock after
   /-- The store after an attester slashing. -/
-  | attesterSlashing {store after : Store preset fork} {slashing : AttesterSlashing preset fork} :
+  | attesterSlashing {store after : Store preset} {slashing : AttesterSlashing preset fork} :
     ForwardReachableWith config checks anchorState anchorBlock store →
       store.onAttesterSlashing config checks slashing = .ok after →
       ForwardReachableWith config checks anchorState anchorBlock after
   /-- From Gloas, the store after a vote of a member of the payload committee. -/
-  | payloadAttestation {store after : Store preset fork} {gloas : .glamsterdam ≤ fork}
+  | payloadAttestation {store after : Store preset} {gloas : .glamsterdam ≤ fork}
       {message : PayloadAttestationMessage fork} {isFromBlock : Bool} :
     ForwardReachableWith config checks anchorState anchorBlock store →
       store.onPayloadAttestationMessage config checks gloas message isFromBlock = .ok after →
       ForwardReachableWith config checks anchorState anchorBlock after
   /-- From Gloas, the store after a signed envelope. -/
-  | envelope {store after : Store preset fork} {sources : BlockSources preset fork}
+  | envelope {store after : Store preset} {sources : BlockSources preset fork}
       {gloas : .glamsterdam ≤ fork} {signed : SignedExecutionPayloadEnvelope preset fork} :
     ForwardReachableWith config checks anchorState anchorBlock store →
       store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after →
       ForwardReachableWith config checks anchorState anchorBlock after
 
 variable {config : Config} {anchorState : BeaconState preset fork}
-  {anchorBlock : BeaconBlock preset fork} {store after : Store preset fork}
+  {anchorBlock : BeaconBlock preset fork} {store after : Store preset}
 
 /-- A store with a forward clock is reachable.
 
 So every result on reachable stores applies to it. -/
 theorem ForwardReachable.reachable
     (forward : ForwardReachable config anchorState anchorBlock store) :
-    Reachable config anchorState anchorBlock store := by
+    ReachableAt config anchorState anchorBlock store := by
   induction forward with
   | anchor made => exact .anchor made
   | tick _ _ ticked holds => exact holds.tick ticked
@@ -153,7 +153,7 @@ theorem ForwardReachableWith.forwardReachable {checks : SignatureChecks}
 /-- A store built with one setting of the checks is reachable. -/
 theorem ForwardReachableWith.reachable {checks : SignatureChecks}
     (reached : ForwardReachableWith config checks anchorState anchorBlock store) :
-    Reachable config anchorState anchorBlock store :=
+    ReachableAt config anchorState anchorBlock store :=
   reached.forwardReachable.reachable
 
 /-- A tick to a time no earlier than that of the store does not lower its current slot. -/
@@ -206,7 +206,7 @@ open Uint64 in
 
 The store must follow the model's time of genesis. -/
 theorem nextSlotStart_le_clock {config : Config} {genesisTimeMs : UInt64}
-    {store : Store preset fork}
+    {store : Store preset}
     (genesisEq : store.genesisTimeMs = genesisTimeMs) {current slot : Slot}
     (currentOk : store.getCurrentSlot config = .ok current) (before : slot < current) :
     addChecked slot 1 = .ok (slot + 1) ∧ ∃ following,

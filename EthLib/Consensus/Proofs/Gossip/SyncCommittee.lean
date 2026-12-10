@@ -21,7 +21,7 @@ namespace EthLib.Consensus
 open Base Uint64 Cryptography.Bls Networking.Gossip Networking.Gossip.ValidationResult
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
-  {seen : Seen} {store : Store preset fork} {currentTimeMs : UInt64}
+  {seen : Seen} {store : Store preset} {currentTimeMs : UInt64}
   {state : BeaconState preset fork} {altair : .altair ≤ fork}
 
 /-! ## Helpers
@@ -199,7 +199,7 @@ theorem validateSyncCommitteeMessage_recordSyncCommitteeMessage :
 That check comes after the checks of the seen keys and of the slot. -/
 theorem validateSyncCommitteeMessage_of_missing
     (clock : store.isCurrentSlot config message.slot currentTimeMs = .ok current)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (missing : state.validators.data[message.validatorIndex.toNat]? = none) :
     validateSyncCommitteeMessage config checks seen store altair message currentTimeMs subnetId =
       .ok ((ignoreUnless
@@ -216,7 +216,7 @@ theorem validateSyncCommitteeMessage_of_missing
 That check comes after the checks of the seen keys, of the slot and of the validator index. -/
 theorem validateSyncCommitteeMessage_of_unknown_committee
     (clock : store.isCurrentSlot config message.slot currentTimeMs = .ok current)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     (unknown : syncCommitteeAtSlot state altair message.slot = none) :
     validateSyncCommitteeMessage config checks seen store altair message currentTimeMs subnetId =
@@ -234,7 +234,7 @@ theorem validateSyncCommitteeMessage_of_unknown_committee
 This holds once the slot check, the head state, the committee and the signature are computed. -/
 theorem validateSyncCommitteeMessage_eq
     (clock : store.isCurrentSlot config message.slot currentTimeMs = .ok current)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     (seats : syncCommitteeAtSlot state altair message.slot = some committee)
     (signature : isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE message.slot
@@ -257,7 +257,7 @@ theorem validateSyncCommitteeMessage_eq
 A valid message had its slot, validator and subnet already, or its slot is not the current one. -/
 theorem validateSyncCommitteeMessage_ignored
     (clock : store.isCurrentSlot config message.slot currentTimeMs = .ok current)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     (seats : syncCommitteeAtSlot state altair message.slot = some committee)
     (signature : isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE message.slot
@@ -274,7 +274,7 @@ theorem validateSyncCommitteeMessage_ignored
 /-- Once its inputs are computed, a message is valid exactly when every check passes. -/
 theorem validateSyncCommitteeMessage_eq_accept
     (clock : store.isCurrentSlot config message.slot currentTimeMs = .ok current)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     (seats : syncCommitteeAtSlot state altair message.slot = some committee)
     (signature : isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE message.slot
@@ -295,7 +295,7 @@ The seat is in the sync committee that signs in the slot of the message. -/
 theorem seat_of_validateSyncCommitteeMessage_accept
     (accepted : validateSyncCommitteeMessage config checks seen store altair message currentTimeMs
       subnetId = .ok .accept) :
-    ∃ state validator committee, store.headState config = .ok state ∧
+    ∃ state validator committee, store.headState config fork = .ok state ∧
       state.validators.data[message.validatorIndex.toNat]? = some validator ∧
       syncCommitteeAtSlot state altair message.slot = some committee ∧
       subnetId ∈ syncSubnetsOfPubkey committee validator.pubkey := by
@@ -342,7 +342,7 @@ This holds once the slot check, the head state, the subcommittee and the signatu
 theorem validateContributionAndProof_eq
     (clock : store.isCurrentSlot config signed.message.contribution.slot currentTimeMs =
       .ok current)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
     (seats : syncCommitteeAtSlot state altair signed.message.contribution.slot = some committee)
     (members : getSyncSubcommitteePubkeys committee
@@ -396,7 +396,7 @@ Or its slot is not the current one. -/
 theorem validateContributionAndProof_ignored
     (clock : store.isCurrentSlot config signed.message.contribution.slot currentTimeMs =
       .ok current)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
     (seats : syncCommitteeAtSlot state altair signed.message.contribution.slot = some committee)
     (members : getSyncSubcommitteePubkeys committee
@@ -430,7 +430,7 @@ theorem validateContributionAndProof_ignored
 theorem validateContributionAndProof_eq_accept
     (clock : store.isCurrentSlot config signed.message.contribution.slot currentTimeMs =
       .ok current)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
     (seats : syncCommitteeAtSlot state altair signed.message.contribution.slot = some committee)
     (members : getSyncSubcommitteePubkeys committee

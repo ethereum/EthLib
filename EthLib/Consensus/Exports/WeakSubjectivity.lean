@@ -57,8 +57,8 @@ def computeWeakSubjectivityPeriodExport (args : PyValue) : Result PyValue :=
 /-- A store with a time and a time of genesis, and nothing else.
 
 The staleness check reads only these two times. -/
-def storeAtTime (preset : Preset) (fork : Fork) (genesisTimeMs timeMs : UInt64) :
-    Store preset fork :=
+def storeAtTime (preset : Preset) (genesisTimeMs timeMs : UInt64) :
+    Store preset :=
   let zero : Checkpoint := { epoch := 0, root := Vector.replicate 32 0 }
   { timeMs, genesisTimeMs, justifiedCheckpoint := zero, finalizedCheckpoint := zero,
     unrealizedJustifiedCheckpoint := zero, unrealizedFinalizedCheckpoint := zero,
@@ -78,7 +78,7 @@ def isWithinWeakSubjectivityPeriodOf
   let state ← decodeInput (BeaconState preset fork) state
   let checkpoint ← decodeInput Checkpoint checkpoint
   toResult none (isWithinWeakSubjectivityPeriod config
-    (storeAtTime preset fork genesisTimeMs timeMs) state checkpoint)
+    (storeAtTime preset genesisTimeMs timeMs) state checkpoint)
 
 /-- Whether a checkpoint is within the weak subjectivity period of its state, at a time.
 

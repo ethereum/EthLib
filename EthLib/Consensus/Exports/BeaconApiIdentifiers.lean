@@ -74,25 +74,25 @@ def withParsed {α : Type} (parsed : Except BeaconApi.ErrorMessage α)
   | .error error => .refused error.code.toUInt32 error.message
 
 /-- What a state identifier names, as a read with no validator. -/
-def stateRead {preset : Preset} {fork : Fork} (config : Config) (store : Store preset fork)
+def stateRead {preset : Preset} (fork : Fork) (config : Config) (store : Store preset)
     (id : BeaconApi.StateId) : Option (ApiRead × BeaconState preset fork) :=
-  (BeaconApi.resolveStateId config store id).map fun (root, state) =>
-    (⟨root, state.slot, BeaconApi.isFinalizedRoot store root, none⟩, state)
+  (BeaconApi.resolveStateId config fork store id).map fun (root, state) =>
+    (⟨root, state.slot, BeaconApi.isFinalizedRoot fork store root, none⟩, state)
 
 /-- The answer to a query against a store. -/
-def answerQuery {preset : Preset} {fork : Fork} (config : Config) (store : Store preset fork) :
+def answerQuery {preset : Preset} (fork : Fork) (config : Config) (store : Store preset) :
     ApiQuery → ApiAnswer
   | .state text => withParsed (BeaconApi.parseStateId text) fun id =>
-    (stateRead config store id).map (·.1)
+    (stateRead fork config store id).map (·.1)
   | .block text => withParsed (BeaconApi.parseBlockId text) fun id =>
-    (BeaconApi.resolveBlockId config store id).bind fun root =>
+    (BeaconApi.resolveBlockId config fork store id).bind fun root =>
       store.blocks[root]?.map fun block =>
-        ⟨root, block.slot, BeaconApi.isFinalizedRoot store root, none⟩
+        ⟨root, block.slot, BeaconApi.isFinalizedRoot fork store root, none⟩
   | .validator stateText validatorText =>
     let ids := do
       return (← BeaconApi.parseStateId stateText, ← BeaconApi.parseValidatorId fork validatorText)
     withParsed ids fun (stateId, validatorId) =>
-      (stateRead config store stateId).bind fun (read, state) =>
+      (stateRead fork config store stateId).bind fun (read, state) =>
         (BeaconApi.resolveValidatorId state validatorId).map fun index =>
           { read with index := some index }
 
@@ -111,7 +111,7 @@ The configuration of the preset takes the given replacements, if any.
 
 A case with its own configuration passes it that way. -/
 def storeOfCaseWith (case : StoreCase) (replacements : Option PyValue) :
-    Result ((preset : Preset) × (fork : Fork) × Config × Store preset fork) := do
+    Result ((preset : Preset) × Fork × Config × Store preset) := do
   let (name, fork, anchorState, anchorBlock, steps, verify) := case
   let preset ← presetOf name
   let fork ← forkOf fork.toUTF8
@@ -124,15 +124,15 @@ def storeOfCaseWith (case : StoreCase) (replacements : Option PyValue) :
 
 /-- The configuration and the store after the steps of a fork choice case. -/
 def storeOfCase (case : StoreCase) :
-    Result ((preset : Preset) × (fork : Fork) × Config × Store preset fork) :=
+    Result ((preset : Preset) × Fork × Config × Store preset) :=
   storeOfCaseWith case none
 
 /-- The answer to each query, against the store after the steps of a fork choice case. -/
 def apiResolve (args : String × String × ByteArray × ByteArray × List ForkChoiceStep × Bool ×
     List ApiQuery) : Result (List ApiAnswer) := do
   let (name, fork, anchorState, anchorBlock, steps, verify, queries) := args
-  let ⟨_, _, config, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
-  return queries.map (answerQuery config store)
+  let ⟨_, fork, config, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
+  return queries.map (answerQuery fork config store)
 
 /-- The answer to each query, against the store after the steps of a fork choice case.
 

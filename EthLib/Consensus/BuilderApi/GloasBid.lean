@@ -49,7 +49,7 @@ def isParentBlockHash (state : BeaconState preset fork) (gloas : .glamsterdam �
 /-- From Gloas: whether a builder serves a request for a bid.
 
 The rules run in the order of the source, and the first that fails gives false. -/
-def isEligibleForBidGloas (store : Store preset fork) (state : BeaconState preset fork)
+def isEligibleForBidGloas (store : Store preset) (state : BeaconState preset fork)
     (gloas : .glamsterdam ≤ fork) (preferences : Slot × Root → Option ProposerPreferences)
     (slot : Slot) (parentHash : Hash32) (parentRoot : Root) (pubkey : BLSPubkey) :
     Except ForkChoiceError Bool := do
@@ -72,7 +72,8 @@ def isEligibleForBidGloas (store : Store preset fork) (state : BeaconState prese
   -- The builder knows preferences for the slot and the dependent root of its epoch.
   --
   -- That root is on the chain of the parent root of the request.
-  let dependentRoot ← store.getShufflingDependentRoot parentRoot (computeEpochAtSlot preset slot)
+  let dependentRoot ←
+    store.getShufflingDependentRoot fork parentRoot (computeEpochAtSlot preset slot)
   if (preferences (slot, dependentRoot)).isNone then return false
   -- The proposer may build on the parent with its payload or without it, so both are allowed.
   if !isParentBlockHash state gloas parentHash then return false
@@ -136,7 +137,7 @@ inductive ValidateBidError where
 /-- From Gloas: whether a proposer accepts a signed bid that it fetched from a builder.
 
 The rules run in the order of the source, so the first that fails names the error. -/
-def validateBid (config : Config) (checks : SignatureChecks) (store : Store preset fork)
+def validateBid (config : Config) (checks : SignatureChecks) (store : Store preset)
     (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) (parentHash : Hash32)
     (preferences : Slot × Root → Option ProposerPreferences) (parentGasLimit : UInt64)
     (parentRequests : ExecutionRequests preset fork)
@@ -167,7 +168,7 @@ def validateBid (config : Config) (checks : SignatureChecks) (store : Store pres
   -- The proposer knows preferences for the slot of the bid and the dependent root of its epoch.
   --
   -- That root is on the chain of the parent root of the bid.
-  let dependentRoot ← lift (store.getShufflingDependentRoot bid.parentBlockRoot
+  let dependentRoot ← lift (store.getShufflingDependentRoot fork bid.parentBlockRoot
     (computeEpochAtSlot preset bid.slot))
   let some known := preferences (bid.slot, dependentRoot)
     | throw (.unknownPreferences bid.slot dependentRoot)

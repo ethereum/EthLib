@@ -23,7 +23,7 @@ namespace EthLib.Consensus
 open Base Uint64 Networking.Gossip Networking.Gossip.ValidationResult
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
-  {seen : Seen} {store : Store preset fork} {gloas : .glamsterdam ≤ fork}
+  {seen : Seen} {store : Store preset} {gloas : .glamsterdam ≤ fork}
   {signed : SignedExecutionPayloadBid preset fork} {currentTimeMs : UInt64}
 
 /-! ## The gas limit -/
@@ -125,7 +125,7 @@ If not, it passes exactly when that parent payload is the one that the head bloc
 A failure of that decision is a failure of the check. -/
 theorem isBidCompatibleWithHead_eq_ok_iff {bid : ExecutionPayloadBid preset fork}
     {head : ForkChoiceNode} {headBlock : BeaconBlock preset fork} {compatible : Bool}
-    (chosen : store.getHead config = .ok head)
+    (chosen : store.getHead config fork = .ok head)
     (stored : store.blocks[head.root]? = some ⟨fork, headBlock⟩) :
     store.isBidCompatibleWithHead config gloas bid = .ok compatible ↔
       if bid.parentBlockRoot = headBlock.parentRoot ∧ bid.parentBlockHash =
@@ -179,7 +179,7 @@ On the parent, its parent payload is the one that the head block builds on.
 The head and its block are then known. -/
 theorem exists_head_of_isBidCompatibleWithHead {bid : ExecutionPayloadBid preset fork}
     (compatible : store.isBidCompatibleWithHead config gloas bid = .ok true) :
-    ∃ head headBlock, store.getHead config = .ok head ∧
+    ∃ head headBlock, store.getHead config fork = .ok head ∧
       store.blocks[head.root]? = some ⟨fork, headBlock⟩ ∧
       (bid.parentBlockRoot = head.root ∧
           (bid.parentBlockHash =
@@ -189,7 +189,7 @@ theorem exists_head_of_isBidCompatibleWithHead {bid : ExecutionPayloadBid preset
         bid.parentBlockRoot = headBlock.parentRoot ∧
           bid.parentBlockHash =
             (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) := by
-  cases chosen : store.getHead config with
+  cases chosen : store.getHead config fork with
   | error e => simp [Store.isBidCompatibleWithHead, chosen, bind, Except.bind] at compatible
   | ok head =>
     cases stored : store.blocks[head.root]? with
@@ -203,7 +203,8 @@ theorem exists_head_of_isBidCompatibleWithHead {bid : ExecutionPayloadBid preset
         refine Classical.byContradiction fun same => ?_
         have elsewhere : (⟨other, headBlock⟩ : ForkedBeaconBlock preset).get? fork = none :=
           Forked.get?_eq_none _ same
-        have failed : store.blockAt head.root = .error (.blockOfOtherFork head.root other) := by
+        have failed :
+            store.blockAt fork head.root = .error (.blockOfOtherFork head.root other) := by
           simp [Store.blockAt, Store.block, stored, bind, Except.bind, throw, throwThe,
             MonadExceptOf.throw, pure, Except.pure, elsewhere]
         simp [Store.isBidCompatibleWithHead, chosen, failed, bind, Except.bind] at compatible
@@ -250,7 +251,7 @@ On the parent, its parent payload is the one that the head block builds on. -/
 theorem exists_head_of_validateExecutionPayloadBid_eq_accept
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
-    ∃ head headBlock, store.getHead config = .ok head ∧
+    ∃ head headBlock, store.getHead config fork = .ok head ∧
       store.blocks[head.root]? = some ⟨fork, headBlock⟩ ∧
       (signed.message.parentBlockRoot = head.root ∧
           (signed.message.parentBlockHash =
@@ -515,7 +516,7 @@ theorem validateExecutionPayloadBid_eq
     (known : store.blocks[signed.message.parentBlockRoot]? = some parent)
     (held : store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩)
     (reach : addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD = .ok lookahead)
-    (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
+    (dependent : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
     (preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) =
       some preferences)
@@ -588,7 +589,7 @@ theorem validateExecutionPayloadBid_eq_accept
     (known : store.blocks[signed.message.parentBlockRoot]? = some parent)
     (held : store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩)
     (reach : addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD = .ok lookahead)
-    (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
+    (dependent : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
     (preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) =
       some preferences)
@@ -636,7 +637,7 @@ theorem validateExecutionPayloadBid_ignored {reason : String}
     (known : store.blocks[signed.message.parentBlockRoot]? = some parent)
     (held : store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩)
     (reach : addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD = .ok lookahead)
-    (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
+    (dependent : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
     (preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) =
       some preferences)

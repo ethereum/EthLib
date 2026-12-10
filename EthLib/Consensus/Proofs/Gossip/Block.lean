@@ -19,7 +19,7 @@ namespace EthLib.Consensus
 open Base Uint64 Networking.Gossip Networking.Gossip.ValidationResult
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
-  {seen : Seen} {store : Store preset fork} {statuses : PayloadStatuses}
+  {seen : Seen} {store : Store preset} {statuses : PayloadStatuses}
   {signed : SignedBeaconBlock preset fork} {currentTimeMs : UInt64}
 
 /-! ## Helpers -/
@@ -154,14 +154,14 @@ theorem validateBeaconBlock_eq (gloas : ¬ .glamsterdam ≤ fork)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       signed.message.slot signed.message proposer.pubkey proposer.xmssPubkey signed.signature
       signed.xmssSignature = .ok valid)
     (payloadChecks : payloadOutcome config state (Nat.lt_of_not_le gloas) signed.message
       (statuses.get signed.message.parentRoot) = .ok payload)
-    (checkpoint : store.getCheckpointBlock signed.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
     validateBeaconBlock config checks seen store statuses signed currentTimeMs =
@@ -206,14 +206,14 @@ theorem validateBeaconBlock_ignored (gloas : ¬ .glamsterdam ≤ fork)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       signed.message.slot signed.message proposer.pubkey proposer.xmssPubkey signed.signature
       signed.xmssSignature = .ok valid)
     (payloadChecks : payloadOutcome config state (Nat.lt_of_not_le gloas) signed.message
       (statuses.get signed.message.parentRoot) = .ok payload)
-    (checkpoint : store.getCheckpointBlock signed.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
     (∃ reason, validateBeaconBlock config checks seen store statuses signed currentTimeMs =
@@ -237,14 +237,14 @@ theorem validateBeaconBlock_eq_accept (gloas : ¬ .glamsterdam ≤ fork)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       signed.message.slot signed.message proposer.pubkey proposer.xmssPubkey signed.signature
       signed.xmssSignature = .ok valid)
     (payloadChecks : payloadOutcome config state (Nat.lt_of_not_le gloas) signed.message
       (statuses.get signed.message.parentRoot) = .ok payload)
-    (checkpoint : store.getCheckpointBlock signed.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
     validateBeaconBlock config checks seen store statuses signed currentTimeMs = .ok accept ↔
@@ -297,12 +297,12 @@ theorem validateGloasBeaconBlock_eq
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       signed.message.slot signed.message proposer.pubkey proposer.xmssPubkey signed.signature
       signed.xmssSignature = .ok valid)
-    (checkpoint : store.getCheckpointBlock signed.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (slots : processSlots config checks parentState signed.message.slot = .ok advanced)
     (proposerOf : getBeaconProposerIndex advanced = .ok expected)
@@ -346,12 +346,12 @@ theorem validateGloasBeaconBlock_eq_accept
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       signed.message.slot signed.message proposer.pubkey proposer.xmssPubkey signed.signature
       signed.xmssSignature = .ok valid)
-    (checkpoint : store.getCheckpointBlock signed.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (slots : processSlots config checks parentState signed.message.slot = .ok advanced)
     (proposerOf : getBeaconProposerIndex advanced = .ok expected)

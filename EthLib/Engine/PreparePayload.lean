@@ -177,7 +177,7 @@ The result is the state that the attributes read, the withdrawals and the head o
 It fails when the choice fails, or when the store holds no payload to build on.
 
 It also fails when that payload or its withdrawals fail. -/
-def payloadParentGloas (config : Config) (checks : SignatureChecks) (store : Store preset fork)
+def payloadParentGloas (config : Config) (checks : SignatureChecks) (store : Store preset)
     (head : ForkChoiceNode) (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) :
     Except ProposerError (BeaconState preset fork × Array Consensus.Withdrawal × Hash32) := do
   -- The latest bid of the state, read before any payload applies.
@@ -220,7 +220,7 @@ The custody columns of the update are not part of these types.
 
 It fails when the parent fails, a 64-bit operation overflows, or the mix or root fails. -/
 def prepareExecutionPayloadGloas (config : Config) (checks : SignatureChecks)
-    (store : Store preset fork) (head : ForkChoiceNode) (state : BeaconState preset fork)
+    (store : Store preset) (head : ForkChoiceNode) (state : BeaconState preset fork)
     (gloas : .glamsterdam ≤ fork) (safeBlockHash finalizedBlockHash : Hash32)
     (suggestedFeeRecipient : ExecutionAddress) (targetGasLimit : UInt64) :
     Except ProposerError (ForkchoiceState × PayloadAttributes fork) := do

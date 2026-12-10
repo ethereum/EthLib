@@ -26,7 +26,7 @@ variable {preset : Preset} {fork : Fork}
 
 namespace Store
 
-variable (store : Store preset fork)
+variable (store : Store preset)
 
 /-- The order of nodes is transitive, as an order by root and then by status. -/
 instance : Std.TransCmp ForkChoiceNode.compare :=
@@ -46,8 +46,8 @@ instance : Std.LawfulEqCmp ForkChoiceNode.compare where
     cases status <;> cases status' <;> first | rfl | cases codes
 
 /-- One when the check that a node descends from another passes and holds, and zero otherwise. -/
-private def weightOf (supported node : ForkChoiceNode) : Nat :=
-  match store.isAncestor supported node with
+private def weightOf (fork : Fork) (supported node : ForkChoiceNode) : Nat :=
+  match store.isAncestor fork supported node with
   | .ok true => 1
   | _ => 0
 
@@ -55,14 +55,14 @@ private def weightOf (supported node : ForkChoiceNode) : Nat :=
 private theorem foldlM_groups_ok (node : ForkChoiceNode)
     (sums : Std.TreeMap ForkChoiceNode Nat ForkChoiceNode.compare)
     {nodes : List ForkChoiceNode}
-    (pass : ∀ supported ∈ nodes, ∃ descends, store.isAncestor supported node = .ok descends)
+    (pass : ∀ supported ∈ nodes, ∃ descends, store.isAncestor fork supported node = .ok descends)
     (start : Nat) :
     (nodes.map fun supported => (supported, sums.getD supported 0)).foldlM (init := start)
         (fun (total : Nat) (supported, weight) => do
-          if ← store.isAncestor supported node then return total + weight
+          if ← store.isAncestor fork supported node then return total + weight
           return total : Nat → ForkChoiceNode × Nat → Except ForkChoiceError Nat) =
       .ok (start + (nodes.map fun supported =>
-        sums.getD supported 0 * store.weightOf supported node).sum) := by
+        sums.getD supported 0 * store.weightOf fork supported node).sum) := by
   induction nodes generalizing start with
   | nil => simp [pure, Except.pure]
   | cons head tail ih =>
@@ -78,14 +78,15 @@ private theorem scoreFromTally_of_ok {nodes : List ForkChoiceNode}
     {sums : Std.TreeMap ForkChoiceNode Nat ForkChoiceNode.compare}
     {failure : Option ForkChoiceError}
     {node : ForkChoiceNode}
-    (pass : ∀ supported ∈ nodes, ∃ descends, store.isAncestor supported node = .ok descends) :
-    store.scoreFromTally ⟨nodes.map fun supported => (supported, sums.getD supported 0), failure⟩
+    (pass : ∀ supported ∈ nodes, ∃ descends, store.isAncestor fork supported node = .ok descends) :
+    store.scoreFromTally fork
+        ⟨nodes.map fun supported => (supported, sums.getD supported 0), failure⟩
         node =
       match failure with
       | some error => .error error
       | none =>
         let total := (nodes.map fun supported =>
-          sums.getD supported 0 * store.weightOf supported node).sum
+          sums.getD supported 0 * store.weightOf fork supported node).sum
         if 2 ^ 64 ≤ total then .error (.arith .overflow) else .ok total.toUInt64 := by
   unfold scoreFromTally
   rw [foldlM_groups_ok store node sums pass 0, Nat.zero_add]
@@ -96,9 +97,9 @@ private theorem scoreFromTally_of_ok {nodes : List ForkChoiceNode}
 private theorem scoreFromTally_of_error {before after : List ForkChoiceNode}
     {supported : ForkChoiceNode} {sums : Std.TreeMap ForkChoiceNode Nat ForkChoiceNode.compare}
     {failure : Option ForkChoiceError} {node : ForkChoiceNode} {error : ForkChoiceError}
-    (pass : ∀ earlier ∈ before, ∃ descends, store.isAncestor earlier node = .ok descends)
-    (fails : store.isAncestor supported node = .error error) :
-    store.scoreFromTally ⟨(before ++ supported :: after).map fun supported =>
+    (pass : ∀ earlier ∈ before, ∃ descends, store.isAncestor fork earlier node = .ok descends)
+    (fails : store.isAncestor fork supported node = .error error) :
+    store.scoreFromTally fork ⟨(before ++ supported :: after).map fun supported =>
       (supported, sums.getD supported 0), failure⟩ node = .error error := by
   unfold scoreFromTally
   rw [List.map_append, List.foldlM_append, foldlM_groups_ok store node sums pass 0]
@@ -107,7 +108,7 @@ private theorem scoreFromTally_of_error {before after : List ForkChoiceNode}
 /-- The grouped nodes start with the given nodes, in reverse. -/
 private theorem groupVotes_prefix (votes : List (ValidatorIndex × Gwei))
     (nodes : List ForkChoiceNode) (sums : Std.TreeMap ForkChoiceNode Nat ForkChoiceNode.compare) :
-    ∃ rest, (store.groupVotes votes nodes sums).1 = nodes.reverse ++ rest := by
+    ∃ rest, (store.groupVotes fork votes nodes sums).1 = nodes.reverse ++ rest := by
   induction votes generalizing nodes sums with
   | nil => exact ⟨[], by simp [groupVotes]⟩
   | cons vote rest ih =>
@@ -158,14 +159,14 @@ The count so far is the total of the sums whose node descends. -/
 private theorem fold_eq_scoreFromTally (node : ForkChoiceNode)
     (votes : List (ValidatorIndex × Gwei)) (seen : List ForkChoiceNode)
     (sums : Std.TreeMap ForkChoiceNode Nat ForkChoiceNode.compare) (start : Nat)
-    (pass : ∀ supported ∈ seen, ∃ descends, store.isAncestor supported node = .ok descends)
+    (pass : ∀ supported ∈ seen, ∃ descends, store.isAncestor fork supported node = .ok descends)
     (weighted : start = (seen.map fun supported =>
-      sums.getD supported 0 * store.weightOf supported node).sum)
+      sums.getD supported 0 * store.weightOf fork supported node).sum)
     (keys : ∀ supported, sums.contains supported = true ↔ supported ∈ seen)
     (distinct : seen.Nodup) {nodes : List ForkChoiceNode}
     {grouped : Std.TreeMap ForkChoiceNode Nat ForkChoiceNode.compare}
     {failure : Option ForkChoiceError}
-    (group : store.groupVotes votes seen sums = (nodes, grouped, failure)) :
+    (group : store.groupVotes fork votes seen sums = (nodes, grouped, failure)) :
     (do
       let total ← votes.foldlM (init := start)
           fun (total : Nat) (index, balance) =>
@@ -173,12 +174,12 @@ private theorem fold_eq_scoreFromTally (node : ForkChoiceNode)
             | none => pure total
             | some message => do
               if store.equivocatingIndices.contains index then return total
-              if ← store.isAncestor (← store.getSupportedNode message) node then
+              if ← store.isAncestor fork (← store.getSupportedNode fork message) node then
                 return total + balance.toNat
               return total
       if 2 ^ 64 ≤ total then throw (.arith .overflow)
       return total.toUInt64 : Except ForkChoiceError Gwei) =
-    store.scoreFromTally ⟨nodes.map fun supported => (supported, grouped.getD supported 0),
+    store.scoreFromTally fork ⟨nodes.map fun supported => (supported, grouped.getD supported 0),
       failure⟩ node := by
   induction votes generalizing seen sums start with
   | nil =>
@@ -204,9 +205,9 @@ private theorem fold_eq_scoreFromTally (node : ForkChoiceNode)
       simp only [equivocating, ↓reduceIte, Bool.false_eq_true] at group
       simp only [latest, equivocating, ↓reduceIte, Bool.false_eq_true]
       have seenPass : ∀ supported ∈ seen.reverse, ∃ descends,
-          store.isAncestor supported node = .ok descends := fun supported mem =>
+          store.isAncestor fork supported node = .ok descends := fun supported mem =>
         pass supported (List.mem_reverse.mp mem)
-      cases supportedNode : store.getSupportedNode message with
+      cases supportedNode : store.getSupportedNode fork message with
       | error error =>
         simp only [supportedNode, Prod.mk.injEq] at group
         obtain ⟨rfl, rfl, rfl⟩ := group
@@ -214,7 +215,7 @@ private theorem fold_eq_scoreFromTally (node : ForkChoiceNode)
         rfl
       | ok supported =>
         simp only [supportedNode] at group
-        cases check : store.isAncestor supported node with
+        cases check : store.isAncestor fork supported node with
         | error error =>
           -- A node seen before passes its check, so the failing node is new.
           have fresh : supported ∉ seen := fun mem => by
@@ -234,7 +235,8 @@ private theorem fold_eq_scoreFromTally (node : ForkChoiceNode)
             scoreFromTally_of_error store seenPass check]
           simp only [check, bind, Except.bind]
         | ok descends =>
-          have counted : store.weightOf supported node = if descends then 1 else 0 := by
+          have counted :
+              store.weightOf fork supported node = if descends then 1 else 0 := by
             cases descends <;> simp [weightOf, check]
           have next := ih (if sums.contains supported then seen else supported :: seen)
             (sums.insert supported (sums.getD supported 0 + balance.toNat))
@@ -292,20 +294,20 @@ It returns the first error, from finding the node of a vote or from checking tha
 
 It returns an overflow when the sum leaves 64 bits. -/
 theorem getAttestationScore_eq_fold (node : ForkChoiceNode) (state : BeaconState preset fork) :
-    store.getAttestationScore node state = (do
+    store.getAttestationScore fork node state = (do
       let total ← (unslashedActiveBalances state).foldlM (init := 0)
           fun (total : Nat) (index, balance) =>
             match store.latestMessages[index]? with
             | none => pure total
             | some message => do
               if store.equivocatingIndices.contains index then return total
-              if ← store.isAncestor (← store.getSupportedNode message) node then
+              if ← store.isAncestor fork (← store.getSupportedNode fork message) node then
                 return total + balance.toNat
               return total
       if 2 ^ 64 ≤ total then throw (.arith .overflow)
       return total.toUInt64 : Except ForkChoiceError Gwei) := by
   rw [getAttestationScore, tallyVotes]
-  rcases group : store.groupVotes (unslashedActiveBalances state) [] ∅ with
+  rcases group : store.groupVotes fork (unslashedActiveBalances state) [] ∅ with
     ⟨nodes, grouped, failure⟩
   exact (fold_eq_scoreFromTally store node _ [] ∅ 0 (by simp) (by simp) (by simp) List.nodup_nil
     group).symm
@@ -315,13 +317,13 @@ theorem getAttestationScore_eq_fold (node : ForkChoiceNode) (state : BeaconState
 The validator has a message and does not equivocate.
 
 The node of its vote is found, and the check that it descends from the node passes and holds. -/
-def voteCountsFor (node : ForkChoiceNode) (index : ValidatorIndex) : Bool :=
+def voteCountsFor (fork : Fork) (node : ForkChoiceNode) (index : ValidatorIndex) : Bool :=
   match store.latestMessages[index]? with
   | none => false
   | some message =>
     if store.equivocatingIndices.contains index then false
     else
-      match store.getSupportedNode message >>= (store.isAncestor · node) with
+      match store.getSupportedNode fork message >>= (store.isAncestor fork · node) with
       | .ok descends => descends
       | .error _ => false
 
@@ -330,19 +332,20 @@ theorem voteCountsFor_of_check {node : ForkChoiceNode} {index : ValidatorIndex}
     {message : ForkedLatestMessage} {descends : Bool}
     (latest : store.latestMessages[index]? = some message)
     (honest : store.equivocatingIndices.contains index = false)
-    (checked : (store.getSupportedNode message >>= (store.isAncestor · node)) = .ok descends) :
-    store.voteCountsFor node index = descends := by
+    (checked :
+      (store.getSupportedNode fork message >>= (store.isAncestor fork · node)) = .ok descends) :
+    store.voteCountsFor fork node index = descends := by
   simp only [voteCountsFor, latest, honest, Bool.false_eq_true, ↓reduceIte, checked]
 
 /-- A vote that counts for a node is the latest vote of a validator that does not equivocate.
 
 The node of that vote is found, and it descends from the node. -/
 theorem exists_of_voteCountsFor {node : ForkChoiceNode} {index : ValidatorIndex}
-    (counts : store.voteCountsFor node index = true) :
+    (counts : store.voteCountsFor fork node index = true) :
     ∃ message supported, store.latestMessages[index]? = some message ∧
       store.equivocatingIndices.contains index = false ∧
-      store.getSupportedNode message = .ok supported ∧
-      store.isAncestor supported node = .ok true := by
+      store.getSupportedNode fork message = .ok supported ∧
+      store.isAncestor fork supported node = .ok true := by
   unfold voteCountsFor at counts
   cases latest : store.latestMessages[index]? with
   | none => simp [latest] at counts
@@ -354,10 +357,10 @@ theorem exists_of_voteCountsFor {node : ForkChoiceNode} {index : ValidatorIndex}
       exact absurd counts (by simp)
     · have honest : store.equivocatingIndices.contains index = false := by simpa using member
       rw [honest] at counts
-      cases supported : store.getSupportedNode message with
+      cases supported : store.getSupportedNode fork message with
       | error e => simp [supported, bind, Except.bind] at counts
       | ok supported' =>
-        cases check : store.isAncestor supported' node with
+        cases check : store.isAncestor fork supported' node with
         | error e => simp [supported, check, bind, Except.bind] at counts
         | ok descends =>
           simp only [supported, check, bind, Except.bind, Bool.false_eq_true, ↓reduceIte] at counts
@@ -372,25 +375,27 @@ The check that the node of each such vote descends from the node passes too.
 
 A validator without a message, or an equivocator, has no such vote. -/
 theorem getAttestationScore_checked {node : ForkChoiceNode} {state : BeaconState preset fork}
-    {score : Gwei} (computed : store.getAttestationScore node state = .ok score) :
+    {score : Gwei} (computed : store.getAttestationScore fork node state = .ok score) :
     ∀ entry ∈ unslashedActiveBalances state, ∀ message,
       store.latestMessages[entry.1]? = some message →
       store.equivocatingIndices.contains entry.1 = false →
       ∃ descends,
-        (store.getSupportedNode message >>= (store.isAncestor · node)) = .ok descends := by
+        (store.getSupportedNode fork message >>= (store.isAncestor fork · node)) =
+          .ok descends := by
   rw [getAttestationScore_eq_fold, bind_ok_iff] at computed
   obtain ⟨total, fold, -⟩ := computed
   refine foldlM_forall_of_ok (P := fun (entry : ValidatorIndex × Gwei) =>
       ∀ message, store.latestMessages[entry.1]? = some message →
         store.equivocatingIndices.contains entry.1 = false →
-        ∃ descends, (store.getSupportedNode message >>= (store.isAncestor · node)) = .ok descends)
+        ∃ descends,
+          (store.getSupportedNode fork message >>= (store.isAncestor fork · node)) = .ok descends)
     ?_ _ _ _ fold
   rintro acc ⟨index, balance⟩ result step message latest honest
   simp only [latest, honest, Bool.false_eq_true, ↓reduceIte] at step
-  cases supported : store.getSupportedNode message with
+  cases supported : store.getSupportedNode fork message with
   | error e => simp [supported, bind, Except.bind] at step
   | ok supported' =>
-    cases check : store.isAncestor supported' node with
+    cases check : store.isAncestor fork supported' node with
     | error e => simp [supported, check, bind, Except.bind] at step
     | ok descends => exact ⟨descends, by simp [check, bind, Except.bind]⟩
 
@@ -404,15 +409,16 @@ theorem getAttestationScore_eq_of_checked {node : ForkChoiceNode}
     (checked : ∀ entry ∈ unslashedActiveBalances state, ∀ message,
       store.latestMessages[entry.1]? = some message →
       store.equivocatingIndices.contains entry.1 = false →
-      ∃ descends, (store.getSupportedNode message >>= (store.isAncestor · node)) = .ok descends) :
-    store.getAttestationScore node state =
+      ∃ descends,
+        (store.getSupportedNode fork message >>= (store.isAncestor fork · node)) = .ok descends) :
+    store.getAttestationScore fork node state =
       let total := ((unslashedActiveBalances state).map fun entry =>
-        if store.voteCountsFor node entry.1 then entry.2.toNat else 0).sum
+        if store.voteCountsFor fork node entry.1 then entry.2.toNat else 0).sum
       if 2 ^ 64 ≤ total then .error (.arith .overflow) else .ok total.toUInt64 := by
   -- Each step adds the balance exactly when the vote counts.
   rw [getAttestationScore_eq_fold, foldlM_eq_ok_foldl (L := unslashedActiveBalances state)
     (step := fun (total : Nat) (entry : ValidatorIndex × Gwei) =>
-      total + if store.voteCountsFor node entry.1 then entry.2.toNat else 0) ?steps 0]
+      total + if store.voteCountsFor fork node entry.1 then entry.2.toNat else 0) ?steps 0]
   case steps =>
     rintro acc ⟨index, balance⟩ mem
     cases latest : store.latestMessages[index]? with
@@ -425,7 +431,7 @@ theorem getAttestationScore_eq_of_checked {node : ForkChoiceNode}
       obtain ⟨descends, found⟩ := checked _ mem message latest honest
       rw [voteCountsFor_of_check store latest honest found]
       have absent : index ∉ store.equivocatingIndices := by simpa using equivocating
-      cases supported : store.getSupportedNode message with
+      cases supported : store.getSupportedNode fork message with
       | error e => simp [supported, bind, Except.bind] at found
       | ok supported' =>
         simp only [supported, bind, Except.bind] at found
@@ -433,9 +439,9 @@ theorem getAttestationScore_eq_of_checked {node : ForkChoiceNode}
           simp [latest, absent, supported, found, bind, Except.bind, pure, Except.pure]
   have sum : ∀ (entries : List (ValidatorIndex × Gwei)) (start : Nat),
       entries.foldl (fun total entry =>
-          total + if store.voteCountsFor node entry.1 then entry.2.toNat else 0) start =
+          total + if store.voteCountsFor fork node entry.1 then entry.2.toNat else 0) start =
         start + (entries.map fun entry =>
-          if store.voteCountsFor node entry.1 then entry.2.toNat else 0).sum := by
+          if store.voteCountsFor fork node entry.1 then entry.2.toNat else 0).sum := by
     intro entries
     induction entries with
     | nil => simp
@@ -452,9 +458,9 @@ theorem getAttestationScore_eq_of_checked {node : ForkChoiceNode}
 The validators are those active and not slashed in the given state. -/
 theorem getAttestationScore_toNat_eq_sum {node : ForkChoiceNode}
     {state : BeaconState preset fork} {score : Gwei}
-    (computed : store.getAttestationScore node state = .ok score) :
+    (computed : store.getAttestationScore fork node state = .ok score) :
     score.toNat = ((unslashedActiveBalances state).map fun entry =>
-      if store.voteCountsFor node entry.1 then entry.2.toNat else 0).sum := by
+      if store.voteCountsFor fork node entry.1 then entry.2.toNat else 0).sum := by
   rw [store.getAttestationScore_eq_of_checked (store.getAttestationScore_checked computed)]
     at computed
   dsimp only at computed

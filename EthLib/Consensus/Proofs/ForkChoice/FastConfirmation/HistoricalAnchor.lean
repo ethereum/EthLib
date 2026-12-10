@@ -44,7 +44,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     (dutyCtx : DutyCtx (e := e) Δ time) (windows : AssignmentWindowAgreement (e := e) time)
     {n : ℕ} {block : BeaconBlock preset fork}
     (membership : VotersInHeadWindow (e := e) block.parentRoot (e.world n).time time)
-    {anchor : Store preset fork}
+    {anchor : Store preset}
     (anchorCtx : AnchorCtx (e := e) anchor)
     (sound : Invariant anchorState) {u : ValidatorIndex} (caller : u ∈ J)
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
@@ -52,26 +52,27 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     {head root : Root} {source : BeaconState preset fork}
     {slot first last beforeBlock : Slot} {parent : ForkedBeaconBlock preset}
     {parentParticipants : Std.TreeSet ValidatorIndex} {boost maximum : Gwei}
-    (headNode : ∃ node, ((e.world n).state u).getHead config = .ok node ∧ node.root = head)
+    (headNode : ∃ node, ((e.world n).state u).getHead config fork = .ok node ∧ node.root = head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot) {begin : UInt64}
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
     (timeEq : (e.world n).time = begin.toNat)
     (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
-    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
     (maximumOk :
       ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
-    (supportOk : ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)
+    (supportOk : ((e.world n).state u).scoreFromTally fork
+      (((e.world n).state u).tallyVotes fork source)
       ⟨root, .pending⟩ = .ok support)
     (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config head source root =
       .ok discount)
@@ -99,10 +100,11 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
     (rootCovers : HonestHeadsCover (e := e) root (e.world n).time time)
-    (headDescends : ((e.world n).state u).isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (headDescends : ((e.world n).state u).isAncestor fork ⟨head, .pending⟩
+      ⟨root, .pending⟩ = .ok true)
     {historical : Root} {callerEpoch historicalEpoch : Epoch} {epochStart : Slot}
     {epochStartTime : UInt64}
-    (historicalBelow : ((e.world n).state u).isAncestor ⟨block.parentRoot, .pending⟩
+    (historicalBelow : ((e.world n).state u).isAncestor fork ⟨block.parentRoot, .pending⟩
       ⟨historical, .pending⟩ = .ok true)
     (callerEpochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok callerEpoch)
     (historicalEpochOk : ((e.world n).state u).getBlockEpoch historical = .ok historicalEpoch)
@@ -118,31 +120,33 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     {receiverHead : ForkChoiceNode} {state : BeaconState preset fork}
     {current : Slot} {receiverEpoch : Epoch} {score : Gwei}
     {window participants : Std.TreeSet ValidatorIndex}
-    (receiverHeadOk : ((e.world k).state w).getHead config = .ok receiverHead)
-    (receiverParent : ((e.world k).state w).isAncestor receiverHead
+    (receiverHeadOk : ((e.world k).state w).getHead config fork = .ok receiverHead)
+    (receiverParent : ((e.world k).state w).isAncestor fork receiverHead
       ⟨block.parentRoot, .pending⟩ = .ok true)
-    (stateOk : ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint =
+    (stateOk : ((e.world k).state w).checkpointState fork
+      ((e.world k).state w).justifiedCheckpoint =
       .ok state)
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
     (receiverEpochOk : ((e.world k).state w).getCurrentStoreEpoch config = .ok receiverEpoch)
     (receiverNear : receiverEpoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2)
     (receiverLastOk : subChecked current 1 = .ok receiverLast)
-    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config receiverHead.root first
+    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config fork receiverHead.root first
       receiverLast = .ok window)
     (scoreOk : computeProposerScore config state = .ok score)
-    (participantsOk : ((e.world k).state w).getCommitteesBetweenSlots config receiverHead.root first
+    (participantsOk : ((e.world k).state w).getCommitteesBetweenSlots config fork
+      receiverHead.root first
       beforeBlock = .ok participants)
     (exit : WindowExitBoundWith config
       ((e.world k).state w) source receiverHead.root first receiverLast
       exitAllowance)
     (absent : AnchorParentAbsent (e := e) time) {nodes : List ForkChoiceNode}
-    (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
-    (route : ((e.world k).state w).isAncestor
+    (tree : ((e.world k).state w).getFilteredNodeTree config fork = .ok nodes)
+    (route : ((e.world k).state w).isAncestor fork
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
       ((⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes ∧
         ((e.world k).state w).justifiedCheckpoint.epoch ≤ bound))
     (registries : .glamsterdam ≤ fork → HonestRegistriesWithinLimit (e := e) time) :
-    (((e.world k).state w).isAncestor receiverHead ⟨root, .pending⟩ = .ok true ∨
+    (((e.world k).state w).isAncestor fork receiverHead ⟨root, .pending⟩ = .ok true ∨
       HonestCollision (e := e) time) ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
@@ -186,7 +190,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     {n : ℕ} {block : BeaconBlock preset fork}
     -- The voters below the parent lie in the head's window by the window-membership premise.
     (membership : VotersInHeadWindow (e := e) block.parentRoot (e.world n).time time)
-    {anchor : Store preset fork}
+    {anchor : Store preset}
     (anchorCtx : AnchorCtx (e := e) anchor)
     (sound : Invariant anchorState) {u : ValidatorIndex} (caller : u ∈ J)
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
@@ -194,26 +198,27 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     {head root : Root} {source : BeaconState preset fork}
     {slot first last beforeBlock : Slot} {parent : ForkedBeaconBlock preset}
     {parentParticipants : Std.TreeSet ValidatorIndex} {boost maximum : Gwei}
-    (headNode : ∃ node, ((e.world n).state u).getHead config = .ok node ∧ node.root = head)
+    (headNode : ∃ node, ((e.world n).state u).getHead config fork = .ok node ∧ node.root = head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot) {begin : UInt64}
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
     (timeEq : (e.world n).time = begin.toNat)
     (blockOk : ((e.world n).state u).block root = .ok ⟨fork, block⟩)
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     {checkpoint : Checkpoint}
-    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
     (boostOk : computeProposerScore config source = .ok boost)
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
     (maximumOk :
       ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
-    (supportOk : ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)
+    (supportOk : ((e.world n).state u).scoreFromTally fork
+      (((e.world n).state u).tallyVotes fork source)
       ⟨root, .pending⟩ = .ok support)
     (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config head source root =
       .ok discount)
@@ -242,10 +247,11 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
     -- The result extends the coverage of earlier honest heads, assumed from the call to that time.
     (rootCovers : HonestHeadsCover (e := e) root (e.world n).time time)
-    (headDescends : ((e.world n).state u).isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (headDescends : ((e.world n).state u).isAncestor fork ⟨head, .pending⟩
+      ⟨root, .pending⟩ = .ok true)
     {historical : Root} {callerEpoch historicalEpoch : Epoch} {epochStart : Slot}
     {epochStartTime : UInt64}
-    (historicalBelow : ((e.world n).state u).isAncestor ⟨block.parentRoot, .pending⟩
+    (historicalBelow : ((e.world n).state u).isAncestor fork ⟨block.parentRoot, .pending⟩
       ⟨historical, .pending⟩ = .ok true)
     (callerEpochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok callerEpoch)
     (historicalEpochOk : ((e.world n).state u).getBlockEpoch historical = .ok historicalEpoch)
@@ -261,25 +267,27 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     {receiverHead : ForkChoiceNode} {state : BeaconState preset fork}
     {current : Slot} {receiverEpoch : Epoch} {score : Gwei}
     {window participants : Std.TreeSet ValidatorIndex}
-    (receiverHeadOk : ((e.world k).state w).getHead config = .ok receiverHead)
-    (receiverParent : ((e.world k).state w).isAncestor receiverHead
+    (receiverHeadOk : ((e.world k).state w).getHead config fork = .ok receiverHead)
+    (receiverParent : ((e.world k).state w).isAncestor fork receiverHead
       ⟨block.parentRoot, .pending⟩ = .ok true)
-    (stateOk : ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint =
+    (stateOk : ((e.world k).state w).checkpointState fork
+      ((e.world k).state w).justifiedCheckpoint =
       .ok state)
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
     (receiverEpochOk : ((e.world k).state w).getCurrentStoreEpoch config = .ok receiverEpoch)
     (receiverNear : receiverEpoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2)
     (receiverLastOk : subChecked current 1 = .ok receiverLast)
-    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config receiverHead.root first
+    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config fork receiverHead.root first
       receiverLast = .ok window)
     (scoreOk : computeProposerScore config state = .ok score)
-    (participantsOk : ((e.world k).state w).getCommitteesBetweenSlots config receiverHead.root first
+    (participantsOk : ((e.world k).state w).getCommitteesBetweenSlots config fork
+      receiverHead.root first
       beforeBlock = .ok participants)
     (exit : WindowExitBound (config := config) ((e.world k).state w) source receiverHead.root
       first receiverLast)
     (absent : AnchorParentAbsent (e := e) time) {nodes : List ForkChoiceNode}
-    (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
-    (route : ((e.world k).state w).isAncestor
+    (tree : ((e.world k).state w).getFilteredNodeTree config fork = .ok nodes)
+    (route : ((e.world k).state w).isAncestor fork
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
       ((⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes ∧
         ((e.world k).state w).justifiedCheckpoint.epoch ≤ bound)) :
@@ -288,7 +296,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     -- The direct-safety evidence is relative to the anchor, and its drift counts from the anchor.
     --
     -- With enough churn since the anchor, it holds with no accountable key.
-    (((e.world k).state w).isAncestor receiverHead ⟨root, .pending⟩ = .ok true ∨
+    (((e.world k).state w).isAncestor fork receiverHead ⟨root, .pending⟩ = .ok true ∨
       ∃ a ∈ J, ∃ b ∈ J, ∃ i j, (e.world i).time ≤ time ∧ (e.world j).time ≤ time ∧
         ∃ r evidence, Store.findBlockCollision ((e.world i).state a) ((e.world j).state b) [r] =
           some evidence) ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by

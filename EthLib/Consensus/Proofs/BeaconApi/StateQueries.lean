@@ -35,7 +35,7 @@ open Base Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {store : Store preset fork}
+  {store : Store preset}
 
 /-- A store built from an anchor has an anchor state with the state root of the anchor block. -/
 private theorem anchor_stateRoot
@@ -46,14 +46,14 @@ private theorem anchor_stateRoot
 
 /-- In a reachable store, the anchor state has the state root of the anchor block. -/
 private theorem reachable_anchor_stateRoot
-    (reachable : Store.Reachable config anchorState anchorBlock store) :
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) :
     stateRoot anchorState = .ok anchorBlock.stateRoot := by
   induction reachable with
   | anchor made => exact anchor_stateRoot made
   | _ => assumption
 
 /-- In a reachable store, the state after a known block has the state root of the block. -/
-theorem stateRoot_blockStates (reachable : Store.Reachable config anchorState anchorBlock store)
+theorem stateRoot_blockStates (reachable : Store.ReachableAt config anchorState anchorBlock store)
     {root : Root} {state : BeaconState preset fork} {block : ForkedBeaconBlock preset}
     (stateFound : store.blockStates[root]? = some ⟨fork, state⟩)
     (blockFound : store.blocks[root]? = some block) :
@@ -75,9 +75,9 @@ theorem stateRoot_blockStates (reachable : Store.Reachable config anchorState an
 
 /-- In a reachable store, a state named by its root has that root. -/
 theorem stateRoot_resolveStateId_root
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     {root blockRoot : Root} {state : BeaconState preset fork}
-    (resolved : resolveStateId config store (.root root) = some (blockRoot, state)) :
+    (resolved : resolveStateId config fork store (.root root) = some (blockRoot, state)) :
     stateRoot state = .ok root := by
   simp only [resolveStateId, blockOfStateRoot, stateAfter, Option.bind_eq_some_iff,
     Option.map_eq_some_iff] at resolved

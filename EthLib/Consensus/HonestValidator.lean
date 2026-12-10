@@ -580,14 +580,14 @@ The dependent root is the block that fixes the proposers of the epoch of the slo
 The signature is BLS before PQ, by the BLS key, and leanXMSS from PQ, by the leanXMSS key.
 
 From PQ it signs at the given leaf. -/
-def getSignedProposerPreferences (config : Config) (store : Store preset fork)
+def getSignedProposerPreferences (config : Config) (store : Store preset)
     (state : BeaconState preset fork) (prover : XMSSProver) (headRoot : Root) (proposalSlot : Slot)
     (validatorIndex : ValidatorIndex) (feeRecipient : ExecutionAddress) (targetGasLimit : UInt64)
     (key : Until .pq fork Signatures.SecretKey) (xmssKey : Since .pq fork Bytes32)
     (leafIndex : Since .pq fork UInt64) :
     Except ValidatorDutyError (SignedProposerPreferences fork) := do
   -- The dependent root of the epoch of the proposal slot, on the chain of the head.
-  let dependentRoot ← (store.getShufflingDependentRoot headRoot
+  let dependentRoot ← (store.getShufflingDependentRoot fork headRoot
     (computeEpochAtSlot preset proposalSlot)).mapError .forkChoice
   -- The preferences of the validator for the slot, with that root.
   let message := { dependentRoot, proposalSlot, validatorIndex, feeRecipient, targetGasLimit }

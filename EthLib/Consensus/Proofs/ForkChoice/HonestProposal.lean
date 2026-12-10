@@ -27,12 +27,12 @@ variable {preset : Preset} {fork : Fork} {config : Config}
 
 namespace Store
 
-variable {store : Store preset fork}
+variable {store : Store preset}
 
 /-- An update of the boost keeps a boost that a block already holds. -/
-theorem updateProposerBoostRoot_of_ne_zero {head root : Root} {after : Store preset fork}
+theorem updateProposerBoostRoot_of_ne_zero {head root : Root} {after : Store preset}
     (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
-    (updated : store.updateProposerBoostRoot config head root = .ok after) :
+    (updated : store.updateProposerBoostRoot config fork head root = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot := by
   unfold updateProposerBoostRoot at updated
   split at updated
@@ -51,7 +51,7 @@ theorem updateProposerBoostRoot_of_ne_zero {head root : Root} {after : Store pre
 /-- A new block keeps a boost that another block already holds. -/
 theorem addBlock_proposerBoostRoot_of_ne_zero {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
-    {blockRoot : Root} {after : Store preset fork}
+    {blockRoot : Root} {after : Store preset}
     (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
     (added : store.addBlock config checks sources signed blockRoot = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot := by
@@ -66,7 +66,7 @@ theorem addBlock_proposerBoostRoot_of_ne_zero {checks : SignatureChecks}
 /-- A block keeps a boost that another block already holds. -/
 theorem onBlock_proposerBoostRoot_of_ne_zero {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
-    {after : Store preset fork} (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
+    {after : Store preset} (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
     (added : store.onBlock config checks sources signed = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot := by
   cases root : SszType.hashTreeRoot signed.message with
@@ -108,7 +108,7 @@ private theorem dependentSlot_lt {slot dependent : Slot} (positive : 0 < slot)
 
 /-- A store reads a dependent root only for a root of a block that it holds. -/
 theorem exists_of_getShufflingDependentRoot {root : Root} {epoch : Epoch} {dependent : Root}
-    (read : store.getShufflingDependentRoot root epoch = .ok dependent) :
+    (read : store.getShufflingDependentRoot fork root epoch = .ok dependent) :
     ∃ block, store.blocks[root]? = some block := by
   unfold getShufflingDependentRoot at read
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at read
@@ -130,18 +130,18 @@ It is timely when the clock is in its slot, before the attestations are due.
 
 The store must hold its parent, at an earlier slot, and not the block itself. -/
 theorem addBlock_proposerBoostRoot {checks : SignatureChecks} {sources : BlockSources preset fork}
-    {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {after : Store preset fork}
+    {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {after : Store preset}
     {head : ForkChoiceNode} {parent : ForkedBeaconBlock preset} {time due : UInt64}
     {dependent : Root}
     (unboosted : store.proposerBoostRoot = Vector.replicate 32 0)
     (current : store.getCurrentSlot config = .ok signed.message.slot)
     (into : store.getTimeIntoSlotMs config = .ok time)
     (dueOk : getAttestationDueMs config fork = .ok due) (early : time < due)
-    (headOk : store.getHead config = .ok head)
+    (headOk : store.getHead config fork = .ok head)
     -- The head and the parent have one dependent root for the epoch of the slot.
-    (headDependent : store.getShufflingDependentRoot head.root
+    (headDependent : store.getShufflingDependentRoot fork head.root
       (computeEpochAtSlot preset signed.message.slot) = .ok dependent)
-    (parentDependent : store.getShufflingDependentRoot signed.message.parentRoot
+    (parentDependent : store.getShufflingDependentRoot fork signed.message.parentRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependent)
     (fresh : store.blocks[blockRoot]? = none)
     (parentFound : store.blocks[signed.message.parentRoot]? = some parent)
@@ -210,13 +210,14 @@ theorem addBlock_proposerBoostRoot {checks : SignatureChecks} {sources : BlockSo
     by_cases loop : blockRoot = signed.message.parentRoot
     · rw [loop, parentWalk', Except.ok.injEq] at blockWalk
       rw [← blockWalk, parentRoot]
-    · have step := getAncestor_step (store := recorded) (node := ⟨blockRoot, .pending⟩)
+    · have step := getAncestor_step (fork := fork) (store := recorded)
+        (node := ⟨blockRoot, .pending⟩)
         (slot := slot) (block := ⟨fork, signed.message⟩)
         (by rw [blocks]; simp)
         (UInt64.not_le.mpr before)
         (by rw [blocks, getElem?_insert_root]; simp [loop, parentFound])
         lower
-      have roots := getAncestor_root (store := recorded)
+      have roots := getAncestor_root (fork := fork) (store := recorded)
         ⟨signed.message.parentRoot, parentPayloadStatus fork ⟨fork, signed.message⟩ parent⟩
         .pending slot
       rw [ForkedBeaconBlock.parentRoot_mk] at step
@@ -251,7 +252,7 @@ end Store
 namespace Models.Network
 
 variable (config) {checks : SignatureChecks} {sources : BlockSources preset fork}
-  {time : ℕ} {view : Set (Message preset fork)} {store after : Store preset fork}
+  {time : ℕ} {view : Set (Message preset fork)} {store after : Store preset}
 
 /-- A move of the store keeps the timeliness of each block that the store holds. -/
 theorem Handles.blockTimeliness_of_contains
@@ -356,7 +357,7 @@ private theorem Handles.blocks_of_found
   · exact Store.onBlock_blocks_of_found step found
 
 /-- Of two clocks with one time of genesis in one slot, the later one is further into the slot. -/
-private theorem getTimeIntoSlotMs_le {later : Store preset fork} {slot : Slot}
+private theorem getTimeIntoSlotMs_le {later : Store preset} {slot : Slot}
     {elapsed elapsedLater : UInt64} (genesis : later.genesisTimeMs = store.genesisTimeMs)
     (forward : store.timeMs ≤ later.timeMs) (current : store.getCurrentSlot config = .ok slot)
     (stays : later.getCurrentSlot config = .ok slot)
@@ -387,7 +388,7 @@ private theorem getTimeIntoSlotMs_of_sameClock (clock : Store.SameClock store af
   rw [clock.getCurrentSlot, clock.1, clock.2]
 
 variable {ν κ : Type*} [DecidableEq ν] {signed : Message preset fork → Set (ν × κ)}
-  {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+  {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
   {J : Set ν}
 
 /-- What a store has recorded of each block that it did not hold at the start.
@@ -395,7 +396,7 @@ variable {ν κ : Type*} [DecidableEq ν] {signed : Message preset fork → Set 
 The block is at or before the current slot.
 
 The block is timely when the clock is still in its slot, before the attestations are due. -/
-private def RecordsTimely (initial store : Store preset fork) : Prop :=
+private def RecordsTimely (fork : Fork) (initial store : Store preset) : Prop :=
   ∀ (root : Root) (block : ForkedBeaconBlock preset), store.blocks[root]? = some block →
     initial.blocks[root]? = none →
     (∃ current, store.getCurrentSlot config = .ok current ∧ block.slot ≤ current) ∧
@@ -404,10 +405,10 @@ private def RecordsTimely (initial store : Store preset fork) : Prop :=
       time < due → store.blockTimeliness[root]? = some true
 
 /-- A move keeps the record of timely blocks. -/
-private theorem Handles.recordsTimely {initial : Store preset fork}
+private theorem Handles.recordsTimely {initial : Store preset}
     (handles : Handles config checks sources time view store after)
-    (records : RecordsTimely (config := config) initial store) :
-    RecordsTimely (config := config) initial after := by
+    (records : RecordsTimely (config := config) fork initial store) :
+    RecordsTimely (config := config) fork initial after := by
   intro root block held fresh
   obtain ⟨genesis, forward, slots⟩ := handles.clock
   by_cases old : store.blocks.contains root
@@ -491,7 +492,7 @@ theorem Execution.blockTimeliness_eq_true
   -- The clock never goes back, so the deadline had not passed then either.
   --
   -- Every move keeps that record, and the start holds no block that it speaks of.
-  have records : ∀ n, RecordsTimely (config := config) (e.start u) ((e.world n).state u) := by
+  have records : ∀ n, RecordsTimely (config := config) fork (e.start u) ((e.world n).state u) := by
     intro n
     induction n with
     | zero =>
@@ -581,10 +582,10 @@ theorem Execution.proposerBoostRoot_of_held
     -- Then the head and the parent of the block have one dependent root for the epoch.
     (headed : ∀ m ≤ k, ((e.world m).state u).blocks[root]? = none →
       ((e.world m).state u).getCurrentSlot config = .ok block.slot →
-      (∃ head dependent, ((e.world m).state u).getHead config = .ok head ∧
-          ((e.world m).state u).getShufflingDependentRoot head.root
+      (∃ head dependent, ((e.world m).state u).getHead config fork = .ok head ∧
+          ((e.world m).state u).getShufflingDependentRoot fork head.root
             (computeEpochAtSlot preset block.slot) = .ok dependent ∧
-          ((e.world m).state u).getShufflingDependentRoot block.parentRoot
+          ((e.world m).state u).getShufflingDependentRoot fork block.parentRoot
             (computeEpochAtSlot preset block.slot) = .ok dependent) ∧
         ((e.world m).state u).proposerBoostRoot = Vector.replicate 32 0)
     (stays : ((e.world n).state u).getCurrentSlot config = .ok block.slot) :
@@ -668,10 +669,10 @@ theorem Execution.proposerBoostRoot_of_held
     (clock.getCurrentSlot ▸ nowOk) stays, boost]
 
 /-- An up-to-date store holds each block of its view that its block handler accepts. -/
-theorem UpToDate.contains_of_onBlock {store : Store preset fork}
+theorem UpToDate.contains_of_onBlock {store : Store preset}
     (upToDate : UpToDate config checks sources time view store)
     {signed : SignedBeaconBlock preset fork} (member : .block signed ∈ view)
-    {after : Store preset fork} (accepted : store.onBlock config checks sources signed = .ok after)
+    {after : Store preset} (accepted : store.onBlock config checks sources signed = .ok after)
     {root : Root} (hashed : SszType.hashTreeRoot signed.message = .ok root) :
     store.blocks.contains root := by
   -- The accepted block is a move, which leaves an up-to-date store as it is.
@@ -683,14 +684,14 @@ theorem UpToDate.contains_of_onBlock {store : Store preset fork}
 
 section Duty
 
-variable (config checks) in
+variable (config checks fork) in
 /-- A store names a validator as the proposer of a slot, when its head is older than the slot.
 
 The state of the head goes through the empty slots up to the slot, and names the validator. -/
-def IsProposer (store : Store preset fork) (slot : Slot) (v : ValidatorIndex) : Prop :=
-  ∃ head block headState state, store.getHead config = .ok head ∧
+def IsProposer (store : Store preset) (slot : Slot) (v : ValidatorIndex) : Prop :=
+  ∃ head block headState state, store.getHead config fork = .ok head ∧
     store.blocks[head.root]? = some block ∧ block.slot < slot ∧
-    store.blockState head.root = .ok headState ∧
+    store.blockState fork head.root = .ok headState ∧
     lookaheadState config checks headState slot = .ok state ∧
     getBeaconProposerIndex state = .ok v
 
@@ -716,9 +717,9 @@ structure ProposalAt {J : Set ValidatorIndex}
   genesis : ((e.world n).state v).genesisTimeMs = genesisTimeMs
   upToDate : UpToDate config checks sources time ((e.world n).view v) ((e.world n).state v)
   -- The store names the validator as the proposer of the slot.
-  names : IsProposer config checks ((e.world n).state v) slot v
+  names : IsProposer fork config checks ((e.world n).state v) slot v
   -- The block builds on the head node, with the payload status of the head from Gloas.
-  onHead : ∃ head parent, ((e.world n).state v).getHead config = .ok head ∧
+  onHead : ∃ head parent, ((e.world n).state v).getHead config fork = .ok head ∧
     head.root = signed.message.parentRoot ∧
     ((e.world n).state v).blocks[signed.message.parentRoot]? = some parent ∧
     Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent = head.payloadStatus
@@ -743,7 +744,7 @@ def Proposes {J : Set ValidatorIndex} (first last : Slot)
       UpToDate config checks sources start.toNat ((e.world n).view v) ((e.world n).state v) ∧
       (∀ k < n, (e.world k).time = start.toNat →
         ¬ UpToDate config checks sources start.toNat ((e.world k).view v) ((e.world k).state v)) ∧
-      (IsProposer config checks ((e.world n).state v) slot v →
+      (IsProposer fork config checks ((e.world n).state v) slot v →
         ∃ signed, ProposalAt e v slot start.toNat n signed)) ∧
   (∀ v ∈ J, ∀ n m (signed other : SignedBeaconBlock preset fork),
     e.events n = .send v (.block signed) → e.events m = .send v (.block other) →
@@ -788,7 +789,7 @@ private theorem computeEpochAtSlot_one {preset : Preset} (epochs : 1 < preset.SL
 /-- A store in slot zero ticks to the start of slot one by setting its clock and dropping the boost.
 
 Slot one must not start an epoch. -/
-private theorem onTick_slotOne {store : Store preset fork} {timeMs : UInt64}
+private theorem onTick_slotOne {store : Store preset} {timeMs : UInt64}
     (current : store.getCurrentSlot config = .ok 0)
     (startOk : computeTimeAtSlotMs config store.genesisTimeMs 1 = .ok timeMs)
     (slotted : computeSlotAtTimeMs config store.genesisTimeMs timeMs = .ok 1)
@@ -817,7 +818,7 @@ private theorem onTick_slotOne {store : Store preset fork} {timeMs : UInt64}
     simp [Store.getCurrentSlot, slotted, bind, Except.bind, Except.mapError, pure, Except.pure]
   -- The second tick stays in slot one, so it changes nothing.
   have again : ({ store with timeMs, proposerBoostRoot := Vector.replicate 32 0 } :
-      Store preset fork).onTickPerSlot config timeMs =
+      Store preset).onTickPerSlot config timeMs =
       .ok { store with timeMs, proposerBoostRoot := Vector.replicate 32 0 } := by
     simp [Store.onTickPerSlot, Store.getCurrentSlot, slotted, since, bind, Except.bind, pure,
       Except.pure, Except.mapError]
@@ -875,7 +876,7 @@ end Take
 
 /-- A store at its own clock, with a slot, is up to date with one known block without votes. -/
 private theorem upToDate_known {checks : SignatureChecks} {sources : BlockSources preset fork}
-    {store : Store preset fork} {slot : Slot} {signed : SignedBeaconBlock preset fork}
+    {store : Store preset} {slot : Slot} {signed : SignedBeaconBlock preset fork}
     {root : Root} (current : store.getCurrentSlot config = .ok slot)
     (rooted : SszType.hashTreeRoot signed.message = .ok root) (known : store.blocks.contains root)
     (noAttestations : signed.message.body.attestations.data = #[])
@@ -902,7 +903,7 @@ private theorem upToDate_known {checks : SignatureChecks} {sources : BlockSource
 
 The time `L` lies in slot one, at or after its start. -/
 private theorem exists_takes_execution {anchorState : BeaconState preset fork}
-    {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
+    {anchorBlock : BeaconBlock preset fork} {store : Store preset}
     {sources : BlockSources preset fork} (assignment : Assignment preset)
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
     (stateZero : anchorState.slot = 0) (blockZero : anchorBlock.slot = 0)
@@ -924,12 +925,12 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
         assignment store.genesisTimeMs) {signed.message.proposerIndex},
       e.startTime = store.timeMs.toNat ∧ e.start = (fun _ => store) ∧
       e.events 2 = .send signed.message.proposerIndex (.block signed) ∧
-      IsProposer config .acceptAll ((e.world 2).state signed.message.proposerIndex) 1
+      IsProposer fork config .acceptAll ((e.world 2).state signed.message.proposerIndex) 1
         signed.message.proposerIndex ∧
       ProposalAt e signed.message.proposerIndex 1
         (store.genesisTimeMs.toNat + config.SLOT_DURATION_MS.toNat) 2 signed ∧
       Proposes 1 2 e ∧ e.Synchronous Δ ∧
-      (∀ n, Store.Reachable config anchorState anchorBlock
+      (∀ n, Store.ReachableAt config anchorState anchorBlock
         ((e.world n).state signed.message.proposerIndex)) ∧
       -- At the sixth event the store is up to date at `L`, and holds the block.
       (e.world 6).time = L ∧
@@ -942,10 +943,10 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
       ∀ m ≤ 6, ((e.world m).state signed.message.proposerIndex).blocks[root]? = none →
         ((e.world m).state signed.message.proposerIndex).getCurrentSlot config = .ok 1 →
         ∃ head dependent,
-          ((e.world m).state signed.message.proposerIndex).getHead config = .ok head ∧
-          ((e.world m).state signed.message.proposerIndex).getShufflingDependentRoot head.root
+          ((e.world m).state signed.message.proposerIndex).getHead config fork = .ok head ∧
+          ((e.world m).state signed.message.proposerIndex).getShufflingDependentRoot fork head.root
             (computeEpochAtSlot preset 1) = .ok dependent ∧
-          ((e.world m).state signed.message.proposerIndex).getShufflingDependentRoot
+          ((e.world m).state signed.message.proposerIndex).getShufflingDependentRoot fork
             signed.message.parentRoot (computeEpochAtSlot preset 1) = .ok dependent := by
   have fits : store.genesisTimeMs.toNat + config.SLOT_DURATION_MS.toNat < 2 ^ 64 := by omega
   have notGloas : fork < .glamsterdam := Nat.lt_trans before (by decide)
@@ -990,7 +991,7 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
   have startSlot : store.getCurrentSlot config = .ok 0 :=
     stateZero ▸ getCurrentSlot_getForkchoiceStore slots anchored
   -- The validator ticks its store to the start of slot one.
-  obtain ⟨ticked, tickedDef⟩ : ∃ ticked : Store preset fork,
+  obtain ⟨ticked, tickedDef⟩ : ∃ ticked : Store preset,
       ticked = { store with timeMs := start.toUInt64
                             proposerBoostRoot := Vector.replicate 32 0 } :=
     ⟨_, rfl⟩
@@ -1025,7 +1026,7 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
       exact (Except.ok.inj ticks).symm
     | _ => simp_all
   -- The head of the ticked store is the anchor.
-  have head : ticked.getHead config = .ok ⟨parentRoot, .pending⟩ :=
+  have head : ticked.getHead config fork = .ok ⟨parentRoot, .pending⟩ :=
     getHead_anchor_of_epoch notGloas tickedBlocks tickedStates tickedJustified tickedFinalized
       tickedEpoch stateZero blockZero parent
   have anchorHeld : ticked.blocks[parentRoot]? = some ⟨fork, anchorBlock⟩ := by
@@ -1036,14 +1037,15 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
   obtain ⟨-, -, proposerOk, -⟩ := processBlockHeader_checks headedOk
   have slotsOk := run.advancedOk
   rw [slotOne] at slotsOk
-  have names : IsProposer config .acceptAll ticked 1 v :=
+  have names : IsProposer fork config .acceptAll ticked 1 v :=
     ⟨_, ⟨fork, anchorBlock⟩, anchorState, run.advanced, head, anchorHeld, by simp [blockZero],
       by simp [Store.blockState, tickedStates, pure, Except.pure],
       by simp [lookaheadState, stateZero, slotsOk, Except.mapError], proposerOk⟩
   -- The store holds only the anchor, so the block is new, and the handler accepts it.
   have notHeld : ticked.blocks.contains root = false := by
     simp [tickedBlocks, Ne.symm fresh]
-  have anchorAncestor : ticked.getAncestor ⟨parentRoot, .pending⟩ 0 = .ok ⟨parentRoot, .pending⟩ :=
+  have anchorAncestor :
+      ticked.getAncestor fork ⟨parentRoot, .pending⟩ 0 = .ok ⟨parentRoot, .pending⟩ :=
     Store.getAncestor_of_le anchorHeld (by simp [blockZero])
   have dependent : computeShufflingDependentSlot preset 0 = .ok 0 := by
     simp [computeShufflingDependentSlot, computeShufflingLookaheadStartSlot,
@@ -1071,13 +1073,13 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
       split
       · exact absurd (Std.LawfulEqCmp.eq_of_compare ‹_›) fresh
       · exact anchorHeld
-    have anchorWalk : ∀ added : Store preset fork,
+    have anchorWalk : ∀ added : Store preset,
         added.blocks = ticked.blocks.insert root ⟨fork, signed.message⟩ →
-        added.getAncestor ⟨parentRoot, .pending⟩ 0 = .ok ⟨parentRoot, .pending⟩ :=
+        added.getAncestor fork ⟨parentRoot, .pending⟩ 0 = .ok ⟨parentRoot, .pending⟩ :=
       fun _ added => Store.getAncestor_of_le (anchorFound _ added) (by simp [blockZero])
-    have blockWalk : ∀ added : Store preset fork,
+    have blockWalk : ∀ added : Store preset,
         added.blocks = ticked.blocks.insert root ⟨fork, signed.message⟩ →
-        added.getAncestor ⟨root, .pending⟩ 0 = .ok ⟨parentRoot, .pending⟩ := by
+        added.getAncestor fork ⟨root, .pending⟩ 0 = .ok ⟨parentRoot, .pending⟩ := by
       intro added addedBlocks
       have found : added.blocks[root]? = some ⟨fork, signed.message⟩ := by
         simp [addedBlocks]
@@ -1131,7 +1133,7 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
     computeSlotAtTimeMs_inside (due := (L - start).toUInt64) startOk
       (by rw [roundL, round, small]; omega)
       (UInt64.lt_iff_toNat_lt.mpr (by rw [small]; omega))
-  obtain ⟨caught, caughtDef⟩ : ∃ caught : Store preset fork,
+  obtain ⟨caught, caughtDef⟩ : ∃ caught : Store preset,
       caught = { taken with timeMs := L.toUInt64 } :=
     ⟨_, rfl⟩
   have caughtOk : taken.onTick config L.toUInt64 = .ok caught :=
@@ -1147,7 +1149,7 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
   have caughtTime : caught.timeMs.toNat = L := by
     rw [caughtDef]
     exact roundL
-  have tickedDependent : ticked.getShufflingDependentRoot parentRoot
+  have tickedDependent : ticked.getShufflingDependentRoot fork parentRoot
       (computeEpochAtSlot preset 1) = .ok parentRoot := by
     simp [Store.getShufflingDependentRoot, computeEpochAtSlot_one epochs, dependent,
       anchorAncestor, Except.mapError, bind, Except.bind, pure, Except.pure]
@@ -1303,10 +1305,10 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
   -- Before the store holds the block, its head is the parent, whose walk ends there at once.
   have shared : ∀ m ≤ 6, ((e.world m).state v).blocks[root]? = none →
       ((e.world m).state v).getCurrentSlot config = .ok 1 →
-      ∃ head dependent, ((e.world m).state v).getHead config = .ok head ∧
-        ((e.world m).state v).getShufflingDependentRoot head.root
+      ∃ head dependent, ((e.world m).state v).getHead config fork = .ok head ∧
+        ((e.world m).state v).getShufflingDependentRoot fork head.root
           (computeEpochAtSlot preset 1) = .ok dependent ∧
-        ((e.world m).state v).getShufflingDependentRoot parentRoot
+        ((e.world m).state v).getShufflingDependentRoot fork parentRoot
           (computeEpochAtSlot preset 1) = .ok dependent := by
     intro m le none current
     match m, le with
@@ -1344,7 +1346,7 @@ The facts on roots and on the state transition are hypotheses on given values.
 
 They are not computed here, since that computation is too large for the kernel. -/
 theorem exists_proposes_execution {anchorState : BeaconState preset fork}
-    {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
+    {anchorBlock : BeaconBlock preset fork} {store : Store preset}
     {sources : BlockSources preset fork} (assignment : Assignment preset)
     -- The store starts from an anchor.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
@@ -1379,7 +1381,7 @@ theorem exists_proposes_execution {anchorState : BeaconState preset fork}
       -- The proposer sends the block at the start of slot one.
       e.events 2 = .send signed.message.proposerIndex (.block signed) ∧
       -- Its store then names it as the proposer of slot one.
-      IsProposer config .acceptAll ((e.world 2).state signed.message.proposerIndex) 1
+      IsProposer fork config .acceptAll ((e.world 2).state signed.message.proposerIndex) 1
         signed.message.proposerIndex ∧
       -- That send is its proposal of slot one, at the start of the slot.
       ProposalAt e signed.message.proposerIndex 1
@@ -1389,7 +1391,7 @@ theorem exists_proposes_execution {anchorState : BeaconState preset fork}
       -- The execution is synchronous for every positive delay.
       Proposes 1 2 e ∧ e.Synchronous Δ ∧
       -- The store of the validator stays reachable from the anchor.
-      ∀ n, Store.Reachable config anchorState anchorBlock
+      ∀ n, Store.ReachableAt config anchorState anchorBlock
         ((e.world n).state signed.message.proposerIndex) := by
   obtain ⟨e, startTime, start, sends, names, proposal, duty, sync, reachable, -⟩ :=
     exists_takes_execution assignment anchored stateZero blockZero before slotOne onAnchor parent
@@ -1405,7 +1407,7 @@ It takes the hypotheses of the witness of a proposal, with a deadline that fits 
 
 The delay is shorter than the deadline, which falls inside the slot. -/
 theorem exists_synchronous_receiver_execution {anchorState : BeaconState preset fork}
-    {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
+    {anchorBlock : BeaconBlock preset fork} {store : Store preset}
     {sources : BlockSources preset fork} (assignment : Assignment preset)
     -- The store starts from an anchor.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
@@ -1457,10 +1459,10 @@ theorem exists_synchronous_receiver_execution {anchorState : BeaconState preset 
         ∀ m ≤ k₀, ((e.world m).state signed.message.proposerIndex).blocks[root]? = none →
           ((e.world m).state signed.message.proposerIndex).getCurrentSlot config = .ok 1 →
           ∃ head dependent,
-            ((e.world m).state signed.message.proposerIndex).getHead config = .ok head ∧
-            ((e.world m).state signed.message.proposerIndex).getShufflingDependentRoot head.root
-              (computeEpochAtSlot preset 1) = .ok dependent ∧
-            ((e.world m).state signed.message.proposerIndex).getShufflingDependentRoot
+            ((e.world m).state signed.message.proposerIndex).getHead config fork = .ok head ∧
+            ((e.world m).state signed.message.proposerIndex).getShufflingDependentRoot fork
+              head.root (computeEpochAtSlot preset 1) = .ok dependent ∧
+            ((e.world m).state signed.message.proposerIndex).getShufflingDependentRoot fork
               signed.message.parentRoot (computeEpochAtSlot preset 1) = .ok dependent := by
   have short : Δ < config.SLOT_DURATION_MS.toNat :=
     Nat.lt_trans fast (UInt64.lt_iff_toNat_lt.mp inSlot)

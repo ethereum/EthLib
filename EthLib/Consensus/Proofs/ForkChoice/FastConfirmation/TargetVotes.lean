@@ -41,13 +41,13 @@ def HonestTargetVotes
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J) (margin : ℕ) (u : ValidatorIndex) (n : ℕ) (head : Root) : Prop :=
   ∀ state support target slot epochStart lastSlot participants,
-    ((e.world n).state u).getPulledUpHeadState config head = .ok state →
-    ((e.world n).state u).computeHonestFfgSupportForCurrentTarget config head = .ok support →
-    ((e.world n).state u).getCurrentTarget config head = .ok target →
+    ((e.world n).state u).getPulledUpHeadState config fork head = .ok state →
+    ((e.world n).state u).computeHonestFfgSupportForCurrentTarget config fork head = .ok support →
+    ((e.world n).state u).getCurrentTarget config fork head = .ok target →
     ((e.world n).state u).getCurrentSlot config = .ok slot →
     computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok epochStart →
     subChecked slot 1 = .ok lastSlot →
-    ((e.world n).state u).getCommitteesBetweenSlots config head epochStart lastSlot =
+    ((e.world n).state u).getCommitteesBetweenSlots config fork head epochStart lastSlot =
       .ok participants →
     ∃ voters : Finset ValidatorIndex,
       (∀ v ∈ voters, v ∈ J ∧
@@ -59,17 +59,18 @@ def HonestTargetVotes
 theorem quorum_of_count {u : ValidatorIndex} {n margin : ℕ}
     {head : Root} (count : HonestTargetVotes e margin u n head)
     {state : BeaconState preset fork} {support : Gwei}
-    (stateOk : ((e.world n).state u).getPulledUpHeadState config head = .ok state)
-    (supportOk : ((e.world n).state u).computeHonestFfgSupportForCurrentTarget config head =
+    (stateOk : ((e.world n).state u).getPulledUpHeadState config fork head = .ok state)
+    (supportOk : ((e.world n).state u).computeHonestFfgSupportForCurrentTarget config fork head =
       .ok support) :
     ∃ target slot first last participants, ∃ voters : Finset ValidatorIndex,
-      ((e.world n).state u).getCurrentTarget config head = .ok target ∧
+      ((e.world n).state u).getCurrentTarget config fork head = .ok target ∧
       ((e.world n).state u).getCurrentSlot config = .ok slot ∧
       ((e.world n).state u).getCurrentStoreEpoch config = .ok target.epoch ∧
       computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok first ∧
       subChecked slot 1 = .ok last ∧
-      ((e.world n).state u).getCommitteesBetweenSlots config head first last = .ok participants ∧
-      ((e.world n).state u).getCheckpointBlock head target.epoch = .ok target.root ∧
+      ((e.world n).state u).getCommitteesBetweenSlots config fork head first last =
+        .ok participants ∧
+      ((e.world n).state u).getCheckpointBlock fork head target.epoch = .ok target.root ∧
       (∀ v ∈ voters, v ∈ J ∧
         v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ∧
         (SignsTarget e v target (e.world n).time ∨ v ∉ participants)) ∧
@@ -109,20 +110,21 @@ Honest count is assumed, not established by the Boolean test.
 In the numerical branch, three times the voters' stake exceeds total balance plus `margin`. -/
 theorem quorum_of_no_conflicting_checkpoint {u : ValidatorIndex} {n margin : ℕ}
     {head : Root} (count : HonestTargetVotes e margin u n head)
-    (checked : ((e.world n).state u).willNoConflictingCheckpointBeJustified config head =
+    (checked : ((e.world n).state u).willNoConflictingCheckpointBeJustified config fork head =
       .ok true) :
-    ((e.world n).state u).getCurrentTarget config head =
+    ((e.world n).state u).getCurrentTarget config fork head =
         .ok ((e.world n).state u).unrealizedJustifiedCheckpoint ∨
       ∃ state total target slot first last participants, ∃ voters : Finset ValidatorIndex,
-        ((e.world n).state u).getPulledUpHeadState config head = .ok state ∧
+        ((e.world n).state u).getPulledUpHeadState config fork head = .ok state ∧
         getTotalActiveBalance state = .ok total ∧
-        ((e.world n).state u).getCurrentTarget config head = .ok target ∧
+        ((e.world n).state u).getCurrentTarget config fork head = .ok target ∧
         ((e.world n).state u).getCurrentSlot config = .ok slot ∧
         ((e.world n).state u).getCurrentStoreEpoch config = .ok target.epoch ∧
         computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok first ∧
         subChecked slot 1 = .ok last ∧
-        ((e.world n).state u).getCommitteesBetweenSlots config head first last = .ok participants ∧
-        ((e.world n).state u).getCheckpointBlock head target.epoch = .ok target.root ∧
+        ((e.world n).state u).getCommitteesBetweenSlots config fork head first last =
+          .ok participants ∧
+        ((e.world n).state u).getCheckpointBlock fork head target.epoch = .ok target.root ∧
         (∀ v ∈ voters, v ∈ J ∧
           v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ∧
           (SignsTarget e v target (e.world n).time ∨ v ∉ participants)) ∧
@@ -149,17 +151,18 @@ Honest count is assumed, not established by the Boolean test.
 Three times the voters' stake is at least twice the total active balance plus `margin`. -/
 theorem quorum_of_current_target {u : ValidatorIndex} {n margin : ℕ}
     {head : Root} (count : HonestTargetVotes e margin u n head)
-    (justified : ((e.world n).state u).willCurrentTargetBeJustified config head = .ok true) :
+    (justified : ((e.world n).state u).willCurrentTargetBeJustified config fork head = .ok true) :
     ∃ state total target slot first last participants, ∃ voters : Finset ValidatorIndex,
-      ((e.world n).state u).getPulledUpHeadState config head = .ok state ∧
+      ((e.world n).state u).getPulledUpHeadState config fork head = .ok state ∧
       getTotalActiveBalance state = .ok total ∧
-      ((e.world n).state u).getCurrentTarget config head = .ok target ∧
+      ((e.world n).state u).getCurrentTarget config fork head = .ok target ∧
       ((e.world n).state u).getCurrentSlot config = .ok slot ∧
       ((e.world n).state u).getCurrentStoreEpoch config = .ok target.epoch ∧
       computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok first ∧
       subChecked slot 1 = .ok last ∧
-      ((e.world n).state u).getCommitteesBetweenSlots config head first last = .ok participants ∧
-      ((e.world n).state u).getCheckpointBlock head target.epoch = .ok target.root ∧
+      ((e.world n).state u).getCommitteesBetweenSlots config fork head first last =
+        .ok participants ∧
+      ((e.world n).state u).getCheckpointBlock fork head target.epoch = .ok target.root ∧
       (∀ v ∈ voters, v ∈ J ∧
         v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ∧
         (SignsTarget e v target (e.world n).time ∨ v ∉ participants)) ∧

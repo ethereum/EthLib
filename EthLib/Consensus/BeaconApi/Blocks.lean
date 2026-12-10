@@ -122,10 +122,10 @@ def blindedBlockSsz (block : SignedBeaconBlock preset fork) : Except ErrorMessag
 /-- Whether a known block is on the chain of the head.
 
 The source names the flag but does not define it, so EthLib reads canonical as on that chain. -/
-def isCanonical (config : Config) (store : Store preset fork) (root : Root) : Bool :=
-  match store.blocks[root]?, headRoot config store with
+def isCanonical (config : Config) (fork : Fork) (store : Store preset) (root : Root) : Bool :=
+  match store.blocks[root]?, headRoot config fork store with
   -- The ancestor of the head at the slot of the block is the block itself.
-  | some block, some head => blockAtSlot store head block.slot == some root
+  | some block, some head => blockAtSlot fork store head block.slot == some root
   -- A block that the store does not hold, or a store without a head, is not canonical.
   | _, _ => false
 
@@ -147,17 +147,17 @@ def HeaderResponse.toJson (response : HeaderResponse fork) : Except ErrorMessage
     ("canonical", .bool response.canonical), ("header", ← apiJsonOr500 response.header)]
 
 /-- The answer for one signed header: its root, and whether its block is canonical. -/
-def headerOf (config : Config) (store : Store preset fork)
+def headerOf (config : Config) (store : Store preset)
     (header : SignedBeaconBlockHeader fork) : Except ErrorMessage (HeaderResponse fork) := do
   -- The root of the header message, which is that of its block; code 500 if it cannot be computed.
   let root ← (SszType.hashTreeRoot header.message).mapError fun _ =>
     internalError "no header root"
   -- The source: the root, whether the block is canonical, and the signed header.
-  return { root, canonical := isCanonical config store root, header }
+  return { root, canonical := isCanonical config fork store root, header }
 
 /-- The response of the header endpoint for a signed block, without the two flags from the store.
 -/
-def headerResponse (config : Config) (store : Store preset fork)
+def headerResponse (config : Config) (store : Store preset)
     (block : SignedBeaconBlock preset fork) : Except ErrorMessage ApiEnvelope := do
   -- The header of the block under its signature; code 500 if it cannot be computed.
   let header ← block.signedHeader.mapError fun _ => internalError "no block header"
@@ -165,7 +165,7 @@ def headerResponse (config : Config) (store : Store preset fork)
   return { data := ← (← headerOf config store header).toJson }
 
 /-- The slot that the headers endpoint filters on, or none for no slot filter. -/
-def headersSlot (config : Config) (store : Store preset fork) (slot : Option Slot)
+def headersSlot (config : Config) (fork : Fork) (store : Store preset) (slot : Option Slot)
     (parentRoot : Option Root) : Except ErrorMessage (Option Slot) :=
   match slot, parentRoot with
   -- A requested slot is kept.
@@ -176,7 +176,7 @@ def headersSlot (config : Config) (store : Store preset fork) (slot : Option Slo
   | none, some _ => .ok none
   -- The source: by default, the blocks of the slot of the current head.
   | none, none =>
-    match (headRoot config store).bind fun head => store.blocks[head]? with
+    match (headRoot config fork store).bind fun head => store.blocks[head]? with
     | some block => .ok (some block.slot)
     -- A store without a head gives code 500.
     | none => .error (internalError "the store has no head")
@@ -192,19 +192,19 @@ def selectHeaders (headers : List (SignedBeaconBlockHeader fork)) (slot : Option
 
 The input is the signed headers of the blocks that the node holds.
 
-They carry the signature layout of the fork of the store: BLS before PQ, leanXMSS from PQ.
+They carry the signature layout of the fork of the answer: BLS before PQ, leanXMSS from PQ.
 
-So a store at PQ reports no header of a block before PQ, nor the reverse. -/
-def headersOf (config : Config) (store : Store preset fork)
+So an answer at PQ reports no header of a block before PQ, nor the reverse. -/
+def headersOf (config : Config) (store : Store preset)
     (headers : List (SignedBeaconBlockHeader fork)) (slot : Option Slot)
     (parentRoot : Option Root) : Except ErrorMessage (List (HeaderResponse fork)) := do
   -- The slot filter, with the default of the source.
-  let slot ← headersSlot config store slot parentRoot
+  let slot ← headersSlot config fork store slot parentRoot
   -- The answer for each header that matches the filters.
   (selectHeaders headers slot parentRoot).mapM (headerOf config store)
 
 /-- The response of the headers endpoint, without the two flags that come from the store. -/
-def headersResponse (config : Config) (store : Store preset fork)
+def headersResponse (config : Config) (store : Store preset)
     (headers : List (SignedBeaconBlockHeader fork)) (slot : Option Slot)
     (parentRoot : Option Root) :
     Except ErrorMessage ApiEnvelope := do
@@ -340,7 +340,7 @@ def envelopeNotFound : ErrorMessage :=
 The store keeps envelopes without their signatures, so the signed envelope is an input.
 
 Its signature is not checked; the caller vouches for it. -/
-def payloadEnvelopeOf {storeFork : Fork} (store : Store preset storeFork) (root : Root)
+def payloadEnvelopeOf (store : Store preset) (root : Root)
     (signed : SignedExecutionPayloadEnvelope preset fork) :
     Except ErrorMessage (SignedExecutionPayloadEnvelope preset fork) :=
   if .glamsterdam ≤ fork then
@@ -360,13 +360,13 @@ def payloadEnvelopeOf {storeFork : Fork} (store : Store preset storeFork) (root 
   else .error envelopeNotFound
 
 /-- The response of the envelope endpoint, without the two flags that come from the store. -/
-def payloadEnvelopeResponse {storeFork : Fork} (store : Store preset storeFork) (root : Root)
+def payloadEnvelopeResponse (store : Store preset) (root : Root)
     (signed : SignedExecutionPayloadEnvelope preset fork) : Except ErrorMessage ApiEnvelope :=
   -- The source: the version of the fork, and the signed envelope as data.
   versioned fork (payloadEnvelopeOf store root signed)
 
 /-- The SSZ body of the envelope answer: the signed envelope. -/
-def payloadEnvelopeSsz {storeFork : Fork} (store : Store preset storeFork) (root : Root)
+def payloadEnvelopeSsz (store : Store preset) (root : Root)
     (signed : SignedExecutionPayloadEnvelope preset fork) : Except ErrorMessage ByteArray :=
   -- The source: the SSZ bytes of the signed envelope.
   payloadEnvelopeOf store root signed >>= apiSszOr500

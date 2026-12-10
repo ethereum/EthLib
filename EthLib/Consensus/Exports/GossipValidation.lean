@@ -122,8 +122,8 @@ instance : FromPy GossipBlockInput := ⟨fun v => do
 /-- The store with the envelope of the payload of a block, from Gloas, when there is one.
 
 The envelope was verified when it arrived, so the store keeps it by the root of the block. -/
-def importGossipEnvelope {preset : Preset} {fork : Fork} (store : Store preset fork)
-    (root : Root) (bytes : ByteArray) : Result (Store preset fork) := do
+def importGossipEnvelope {preset : Preset} (fork : Fork) (store : Store preset)
+    (root : Root) (bytes : ByteArray) : Result (Store preset) := do
   if bytes.isEmpty then return store
   if .glamsterdam ≤ fork then
     let signed ← decodeInput (SignedExecutionPayloadEnvelope preset fork) bytes
@@ -142,9 +142,9 @@ It is timely unless the case marks it late, for the deadline of the committee to
 From Gloas the store also keeps the envelope of its payload, when there is one.
 
 From Gloas a block with a state starts with no vote of the payload committee. -/
-def importGossipBlock {preset : Preset} {fork : Fork} (config : Config)
-    (checks : SignatureChecks) (store : Store preset fork) (statuses : PayloadStatuses)
-    (input : GossipBlockInput) : Result (Store preset fork × PayloadStatuses) := do
+def importGossipBlock {preset : Preset} (fork : Fork) (config : Config)
+    (checks : SignatureChecks) (store : Store preset) (statuses : PayloadStatuses)
+    (input : GossipBlockInput) : Result (Store preset × PayloadStatuses) := do
   let signed ← decodeInput (SignedBeaconBlock preset fork) input.data
   let root ← toResult "block rejected" (SszType.hashTreeRoot signed.message)
   let statuses := match input.status with
@@ -161,9 +161,9 @@ def importGossipBlock {preset : Preset} {fork : Fork} (config : Config)
         let ptc := store.ptcTimeliness.insert root !input.late
         { store with ptcTimeliness := ptc }
       else store
-  let store ← importGossipEnvelope store root input.envelope
+  let store ← importGossipEnvelope fork store root input.envelope
   if input.kind ≠ 0 then return (store, statuses)
-  let parentState ← toResult "fork choice" (store.blockState signed.message.parentRoot)
+  let parentState ← toResult "fork choice" (store.blockState fork signed.message.parentRoot)
   let state ← toResult "fork choice"
     ((stateTransition config checks (.constant true) parentState signed).mapError
       ForkChoiceError.transition)
@@ -263,7 +263,7 @@ def decodeGossipInput {preset : Preset} {fork : Fork} (topic : String) (input : 
 
 The keys change only when the message is valid. -/
 def validateGossipInput {preset : Preset} {fork : Fork} (config : Config)
-    (checks : SignatureChecks) (blockHashOf : BlockHashOf preset fork) (store : Store preset fork)
+    (checks : SignatureChecks) (blockHashOf : BlockHashOf preset fork) (store : Store preset)
     (statuses : PayloadStatuses)
     (topic : String) (seen : Seen) (input : GossipInput) : Result (ValidationResult × Seen) := do
   let message ← decodeGossipInput topic input
@@ -283,8 +283,8 @@ Kind 1 is a header that the node validated before the case, and gives no outcome
 Kind 0 is a partial sidecar, whose column is the subnet field of the message.
 
 At Fulu a sidecar is checked against the recorded headers, and from Gloas against its block. -/
-def validatePartialInputs {preset : Preset} {fork : Fork} (config : Config)
-    (checks : SignatureChecks) (store : Store preset fork) (inputs : List GossipInput) :
+def validatePartialInputs {preset : Preset} (fork : Fork) (config : Config)
+    (checks : SignatureChecks) (store : Store preset) (inputs : List GossipInput) :
     Result (List (String × Option String)) := do
   if fulu : .fusaka ≤ fork then
     let setup ← toResult "fork choice" ((embeddedSetup ()).mapError ForkChoiceError.kzg)
@@ -318,15 +318,15 @@ def validatePartialInputs {preset : Preset} {fork : Fork} (config : Config)
 /-- The store of a case and the statuses of its payloads, from its anchor and its later blocks.
 
 An optional checkpoint replaces the finalized checkpoint, in the store and in each state. -/
-def gossipCaseStore {preset : Preset} {fork : Fork} (config : Config) (checks : SignatureChecks)
+def gossipCaseStore {preset : Preset} (fork : Fork) (config : Config) (checks : SignatureChecks)
     (anchorState anchorBlock : ByteArray) (blocks : List GossipBlockInput)
-    (finalized : Option (UInt64 × Root)) : Result (Store preset fork × PayloadStatuses) := do
+    (finalized : Option (UInt64 × Root)) : Result (Store preset × PayloadStatuses) := do
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (SignedBeaconBlock preset fork) anchorBlock
   let mut store ← toResult "fork choice" (getForkchoiceStore config anchorState anchorBlock.message)
   let mut statuses : PayloadStatuses := {}
   for input in blocks do
-    (store, statuses) ← importGossipBlock config checks store statuses input
+    (store, statuses) ← importGossipBlock fork config checks store statuses input
   if let some (epoch, root) := finalized then
     let checkpoint : Checkpoint := { epoch, root }
     let blockStates := store.blockStates.map fun _ forked =>
@@ -356,7 +356,7 @@ def gossipValidationOf (checks : SignatureChecks)
   let (store, statuses) ← gossipCaseStore (preset := preset) (fork := fork) config checks
     anchorState anchorBlock blocks finalized
   if topic = "partial_data_column_sidecar" then
-    return ← validatePartialInputs config checks store inputs
+    return ← validatePartialInputs fork config checks store inputs
   let mut seen : Seen := {}
   let mut out := #[]
   for input in inputs do
@@ -365,7 +365,8 @@ def gossipValidationOf (checks : SignatureChecks)
       rejectArgument none s!"gossip validation of the topic {messageTopic} at {fork.name} is not \
         yet specified"
     let (outcome, next) ←
-      validateGossipInput config checks blockHashOf store statuses messageTopic seen input
+      validateGossipInput (fork := fork) config checks blockHashOf store statuses messageTopic seen
+        input
     seen := next
     out := out.push (outcomeRecord outcome)
   return out.toList

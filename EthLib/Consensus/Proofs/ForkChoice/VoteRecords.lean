@@ -26,7 +26,7 @@ variable {preset : Preset} {fork : Fork}
 
 namespace Store
 
-variable {config : Config} {store after : Store preset fork}
+variable {config : Config} {store after : Store preset}
 
 /-- An attestation keeps each latest vote, or replaces it with a vote of a later rank. -/
 theorem onAttestation_latestMessages_rank {checks : SignatureChecks}
@@ -49,7 +49,7 @@ namespace Models.Network
 /-- A move of an honest store keeps each latest vote, or replaces it with one of a later rank. -/
 theorem Handles.latestMessages_rank {config : Config} {checks : SignatureChecks}
     {sources : BlockSources preset fork} {time : ℕ} {view : Set (Message preset fork)}
-    {store after : Store preset fork} {j : ValidatorIndex} {old : LatestMessage fork}
+    {store after : Store preset} {j : ValidatorIndex} {old : LatestMessage fork}
     (handles : Handles config checks sources time view store after)
     (found : store.latestMessages[j]? = some ⟨fork, old⟩) :
     ∃ m : LatestMessage fork, after.latestMessages[j]? = some ⟨fork, m⟩ ∧ old.rank ≤ m.rank := by
@@ -89,7 +89,7 @@ The store at a later event holds a vote of that validator, at the same rank or l
 theorem Execution.latestMessages_rank {ν κ : Type*} [DecidableEq ν] {config : Config}
     {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
-    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J) {u : ν}
     {n k : ℕ} (le : n ≤ k) {j : ValidatorIndex} {old : LatestMessage fork}
     (found : ((e.world n).state u).latestMessages[j]? = some ⟨fork, old⟩) :

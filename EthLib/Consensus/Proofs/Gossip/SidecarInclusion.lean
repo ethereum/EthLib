@@ -31,7 +31,7 @@ namespace EthLib.Consensus
 open Base Cryptography.Kzg Networking.Gossip Networking.Gossip.ValidationResult Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
-  {setup : TrustedSetup} {seen : Seen} {store : Store preset fork}
+  {setup : TrustedSetup} {seen : Seen} {store : Store preset}
   {currentTimeMs subnetId : UInt64}
   [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]

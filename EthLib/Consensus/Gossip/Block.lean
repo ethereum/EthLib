@@ -52,7 +52,7 @@ def PayloadStatuses.get (statuses : PayloadStatuses) (root : Root) : PayloadVali
 /-- The outcome for a block whose parent is known but has no state, since it failed validation.
 
 From Bellatrix it depends on the payload of the parent, when the chain runs payloads. -/
-def parentWithoutStateOutcome (store : Store preset fork) (before : fork < .glamsterdam)
+def parentWithoutStateOutcome (store : Store preset) (before : fork < .glamsterdam)
     (body : BeaconBlockBody preset fork) (status : PayloadValidationStatus) :
     Except ForkChoiceError ValidationResult := do
   -- REJECT when the payload of the parent is not yet validated.
@@ -72,7 +72,7 @@ def parentWithoutStateOutcome (store : Store preset fork) (before : fork < .glam
   --
   -- The chain also runs payloads for a block that carries the first payload.
   else if bellatrix : .bellatrix ≤ fork then
-    let justified ← store.blockState store.justifiedCheckpoint.root
+    let justified ← store.blockState fork store.justifiedCheckpoint.root
     if isExecutionEnabled justified body ⟨bellatrix, before⟩ then return byStatus
     -- Otherwise REJECT, since the parent failed validation.
     else return .reject "block's parent is invalid and execution is not enabled"
@@ -134,7 +134,7 @@ def expectedProposer (config : Config) (checks : SignatureChecks)
 
 /-- From Gloas: the checks of a signed block on its topic, at a time in milliseconds. -/
 def validateGloasBeaconBlock (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
+    (store : Store preset) (gloas : .glamsterdam ≤ fork)
     (signed : SignedBeaconBlock preset fork) (currentTimeMs : UInt64) :
     Except ForkChoiceError ValidationResult :=
   let block := signed.message
@@ -158,10 +158,10 @@ def validateGloasBeaconBlock (config : Config) (checks : SignatureChecks) (seen 
   match store.blockStates[block.parentRoot]? with
   | none => return .reject "block's parent is invalid"
   | some _ => do
-  -- The state at the fork of the store; one of another fork is an error, not a verdict.
-  let parentState ← store.blockState block.parentRoot
+  -- The state at the fork of the rule; one of another fork is an error, not a verdict.
+  let parentState ← store.blockState fork block.parentRoot
   -- REJECT unless the proposer index names a validator of the state after the head.
-  let state ← store.headState config
+  let state ← store.headState config fork
   match state.validators.data[block.proposerIndex.toNat]? with
   | none => return .reject "proposer index out of range"
   | some proposer => do
@@ -181,7 +181,8 @@ def validateGloasBeaconBlock (config : Config) (checks : SignatureChecks) (seen 
   -- REJECT unless the finalized checkpoint is on the chain of the parent.
   --
   -- Its root is the ancestor of the parent at the first slot of the finalized epoch.
-  let finalizedBlock ← store.getCheckpointBlock block.parentRoot store.finalizedCheckpoint.epoch
+  let finalizedBlock ←
+    store.getCheckpointBlock fork block.parentRoot store.finalizedCheckpoint.epoch
   (rejectUnless (finalizedBlock == store.finalizedCheckpoint.root)
     "finalized checkpoint is not an ancestor of block").andThenM fun _ =>
   -- REJECT unless the bid commits to at most the most blobs per block of the blob schedule.
@@ -209,7 +210,7 @@ The statuses are those of the payloads of known blocks, which the checks read fr
 
 From Gloas the block carries a bid, and the Gloas checks read none of the statuses. -/
 def validateBeaconBlock (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (statuses : PayloadStatuses)
+    (store : Store preset) (statuses : PayloadStatuses)
     (signed : SignedBeaconBlock preset fork)
     (currentTimeMs : UInt64) : Except ForkChoiceError ValidationResult :=
   -- From Gloas, the checks of a block that carries a bid.
@@ -239,13 +240,13 @@ def validateBeaconBlock (config : Config) (checks : SignatureChecks) (seen : See
   match store.blockStates[block.parentRoot]? with
   | none => parentWithoutStateOutcome store before block.body status
   | some _ => do
-  -- The state at the fork of the store; one of another fork is an error, not a verdict.
-  let parentState ← store.blockState block.parentRoot
+  -- The state at the fork of the rule; one of another fork is an error, not a verdict.
+  let parentState ← store.blockState fork block.parentRoot
   -- From Capella, IGNORE when the payload of the parent is invalid.
   (ignoreUnless (!(decide (.shapella ≤ fork)) || status != PAYLOAD_STATUS_INVALIDATED)
     "block's parent is valid and its payload is invalid").andThenM fun _ => do
   -- REJECT unless the proposer index names a validator of the state after the head.
-  let state ← store.headState config
+  let state ← store.headState config fork
   match state.validators.data[block.proposerIndex.toNat]? with
   | none => return .reject "proposer index out of range"
   | some proposer => do
@@ -261,7 +262,8 @@ def validateBeaconBlock (config : Config) (checks : SignatureChecks) (seen : See
   -- REJECT unless the finalized checkpoint is on the chain of the parent.
   --
   -- Its root is the ancestor of the parent at the first slot of the finalized epoch.
-  let finalizedBlock ← store.getCheckpointBlock block.parentRoot store.finalizedCheckpoint.epoch
+  let finalizedBlock ←
+    store.getCheckpointBlock fork block.parentRoot store.finalizedCheckpoint.epoch
   (rejectUnless (finalizedBlock == store.finalizedCheckpoint.root)
     "finalized checkpoint is not an ancestor of block").andThenM fun _ =>
   -- From Deneb, REJECT unless the block commits to at most the most blobs of its epoch.

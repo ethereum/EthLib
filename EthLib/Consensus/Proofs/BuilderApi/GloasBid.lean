@@ -31,7 +31,7 @@ local macro "vsimp" : tactic =>
     pure, Except.pure])
 
 /-- A Gloas builder serves a request exactly when the six rules hold. -/
-theorem isEligibleForBidGloas_ok_true_iff {store : Store preset fork}
+theorem isEligibleForBidGloas_ok_true_iff {store : Store preset}
     {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {preferences : Slot × Root → Option ProposerPreferences} {slot : Slot} {parentHash : Hash32}
     {parentRoot : Root} {pubkey : BLSPubkey} :
@@ -41,7 +41,7 @@ theorem isEligibleForBidGloas_ok_true_iff {store : Store preset fork}
       (∃ index proposer, getBeaconProposerIndex state = .ok index ∧
         getValidator state index = .ok proposer ∧ proposer.pubkey = pubkey ∧
         isActiveValidator proposer (getCurrentEpoch state) = true) ∧
-      (∃ dependentRoot, store.getShufflingDependentRoot parentRoot
+      (∃ dependentRoot, store.getShufflingDependentRoot fork parentRoot
           (computeEpochAtSlot preset slot) = .ok dependentRoot ∧
         (preferences (slot, dependentRoot)).isSome) ∧
       isParentBlockHash state gloas parentHash = true ∧
@@ -57,7 +57,7 @@ theorem isEligibleForBidGloas_ok_true_iff {store : Store preset fork}
       | ok proposer =>
         by_cases hk : proposer.pubkey = pubkey
         · by_cases ha : isActiveValidator proposer (getCurrentEpoch state) = true
-          · cases hd : store.getShufflingDependentRoot parentRoot
+          · cases hd : store.getShufflingDependentRoot fork parentRoot
               (computeEpochAtSlot preset state.slot) with
             | error e => gsimp
             | ok dependentRoot =>
@@ -78,7 +78,7 @@ theorem isEligibleForBidGloas_ok_true_iff {store : Store preset fork}
   · simp [hs, pure, Except.pure]
 
 /-- A request that a Gloas builder serves names the key of the active proposer of the slot. -/
-theorem isEligibleForBidGloas_proposer {store : Store preset fork}
+theorem isEligibleForBidGloas_proposer {store : Store preset}
     {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {preferences : Slot × Root → Option ProposerPreferences} {slot : Slot} {parentHash : Hash32}
     {parentRoot : Root} {pubkey : BLSPubkey}
@@ -95,7 +95,7 @@ The builder's funds count only for a bid of positive value.
 
 The exit requests of the parent payload count only for a bid on the parent with its payload. -/
 theorem validateBid_ok_iff {config : Config} {checks : SignatureChecks}
-    {store : Store preset fork} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {parentHash : Hash32} {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} :
@@ -107,7 +107,7 @@ theorem validateBid_ok_iff {config : Config} {checks : SignatureChecks}
       signed.message.blobKzgCommitments.data.size ≤
         (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat ∧
       signed.message.slot = state.slot ∧
-      ∃ dependentRoot known, store.getShufflingDependentRoot signed.message.parentBlockRoot
+      ∃ dependentRoot known, store.getShufflingDependentRoot fork signed.message.parentBlockRoot
           (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot ∧
       preferences (signed.message.slot, dependentRoot) = some known ∧
       signed.message.feeRecipient = known.feeRecipient ∧
@@ -137,7 +137,7 @@ theorem validateBid_ok_iff {config : Config} {checks : SignatureChecks}
   by_cases hs : signed.message.slot = state.slot
   case neg => vsimp
   simp only [hs]
-  rcases hd : store.getShufflingDependentRoot signed.message.parentBlockRoot
+  rcases hd : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
     (computeEpochAtSlot preset state.slot) with e | dependentRoot
   · vsimp
   rcases hp : preferences (state.slot, dependentRoot) with _ | known
@@ -188,7 +188,7 @@ theorem validateBid_ok_iff {config : Config} {checks : SignatureChecks}
 
 /-- A bid from an active builder that is not a payload builder is refused with its version. -/
 theorem validateBid_notPayloadBuilder {config : Config} {checks : SignatureChecks}
-    {store : Store preset fork} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {parentHash : Hash32} {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} {builder : Builder}
@@ -206,7 +206,7 @@ theorem validateBid_notPayloadBuilder {config : Config} {checks : SignatureCheck
 
 The limit is that of the blob schedule at the current epoch, and the error gives the count. -/
 theorem validateBid_tooManyBlobCommitments {config : Config} {checks : SignatureChecks}
-    {store : Store preset fork} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {parentHash : Hash32} {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} {builder : Builder}
@@ -227,7 +227,7 @@ theorem validateBid_tooManyBlobCommitments {config : Config} {checks : Signature
 
 The rules before it hold: the builder is an active payload builder, and the blobs and slot fit. -/
 theorem validateBid_unknownPreferences {config : Config} {checks : SignatureChecks}
-    {store : Store preset fork} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {parentHash : Hash32} {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} {builder : Builder} {dependentRoot : Root}
@@ -237,7 +237,7 @@ theorem validateBid_unknownPreferences {config : Config} {checks : SignatureChec
     (fits : signed.message.blobKzgCommitments.data.size ≤
       (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat)
     (slot : signed.message.slot = state.slot)
-    (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
+    (dependent : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
     (unknown : preferences (signed.message.slot, dependentRoot) = none) :
     validateBid config checks store state gloas parentHash preferences parentGasLimit
@@ -251,7 +251,7 @@ theorem validateBid_unknownPreferences {config : Config} {checks : SignatureChec
 
 The rules before it hold, with the known preferences of the slot and its dependent root. -/
 theorem validateBid_wrongParentHash {config : Config} {checks : SignatureChecks}
-    {store : Store preset fork} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {parentHash : Hash32} {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} {builder : Builder} {dependentRoot : Root}
@@ -262,7 +262,7 @@ theorem validateBid_wrongParentHash {config : Config} {checks : SignatureChecks}
     (fits : signed.message.blobKzgCommitments.data.size ≤
       (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat)
     (slot : signed.message.slot = state.slot)
-    (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
+    (dependent : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
     (stored : preferences (signed.message.slot, dependentRoot) = some known)
     (recipient : signed.message.feeRecipient = known.feeRecipient)
@@ -278,7 +278,7 @@ theorem validateBid_wrongParentHash {config : Config} {checks : SignatureChecks}
 
 The rules before it hold, and the error gives the index of the builder. -/
 theorem validateBid_parentExitsBuilder {config : Config} {checks : SignatureChecks}
-    {store : Store preset fork} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} {builder : Builder} {dependentRoot : Root}
@@ -289,7 +289,7 @@ theorem validateBid_parentExitsBuilder {config : Config} {checks : SignatureChec
     (fits : signed.message.blobKzgCommitments.data.size ≤
       (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat)
     (slot : signed.message.slot = state.slot)
-    (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
+    (dependent : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
     (stored : preferences (signed.message.slot, dependentRoot) = some known)
     (recipient : signed.message.feeRecipient = known.feeRecipient)
@@ -309,7 +309,7 @@ theorem validateBid_parentExitsBuilder {config : Config} {checks : SignatureChec
 
 The error gives the index of its builder. -/
 theorem validateBid_badSignature {config : Config} {checks : SignatureChecks}
-    {store : Store preset fork} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} {builder : Builder} {dependentRoot : Root}
@@ -320,7 +320,7 @@ theorem validateBid_badSignature {config : Config} {checks : SignatureChecks}
     (fits : signed.message.blobKzgCommitments.data.size ≤
       (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat)
     (slot : signed.message.slot = state.slot)
-    (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
+    (dependent : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
     (stored : preferences (signed.message.slot, dependentRoot) = some known)
     (recipient : signed.message.feeRecipient = known.feeRecipient)
@@ -353,7 +353,7 @@ theorem validateBid_badSignature {config : Config} {checks : SignatureChecks}
 
 /-- A bid of value zero is never refused for the funds of its builder, whatever the fields. -/
 theorem validateBid_zero_value {config : Config} {checks : SignatureChecks}
-    {store : Store preset fork} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {parentHash : Hash32} {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork}
@@ -375,7 +375,7 @@ theorem validateBid_zero_value {config : Config} {checks : SignatureChecks}
   by_cases hs : signed.message.slot = state.slot
   case neg => vsimp
   simp only [hs]
-  rcases hd : store.getShufflingDependentRoot signed.message.parentBlockRoot
+  rcases hd : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
     (computeEpochAtSlot preset state.slot) with e | dependentRoot
   · vsimp
   rcases hp : preferences (state.slot, dependentRoot) with _ | known
@@ -413,7 +413,7 @@ theorem validateBid_zero_value {config : Config} {checks : SignatureChecks}
 
 This holds while the registry of builders is shorter than that index. -/
 theorem validateBid_not_selfBuild {config : Config} {checks : SignatureChecks}
-    {store : Store preset fork} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {parentHash : Hash32} {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork}

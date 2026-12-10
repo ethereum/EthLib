@@ -23,8 +23,8 @@ namespace EthLib.Consensus
 open Base Networking.Gossip Cryptography.Kzg
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
-  {setup : TrustedSetup} {blockHashOf : BlockHashOf preset fork} {seen : Seen} {store : Store preset
-      fork} {statuses : PayloadStatuses}
+  {setup : TrustedSetup} {blockHashOf : BlockHashOf preset fork} {seen : Seen}
+  {store : Store preset} {statuses : PayloadStatuses}
   {currentTimeMs : UInt64} {message : GossipMessage preset fork}
 
 /-- The outcome of the dispatch is the outcome of the validator of the topic. -/

@@ -40,7 +40,7 @@ theorem toNat_eq_balanceAt_of_effectiveBalance {state : BeaconState preset fork}
 
 namespace Store
 
-variable {config : Config} {store : Store preset fork} {optimistic : OptimisticStore preset fork}
+variable {config : Config} {store : Store preset} {optimistic : OptimisticStore preset fork}
 
 /-- The store's adversary for a range of slots, step by step.
 
@@ -59,7 +59,7 @@ theorem computeAdversarialWeight_steps {head : Root} {balanceSource : BeaconStat
   obtain ⟨⟨weight, members⟩, pairOk, share, shareOk, rest⟩ := result
   -- The members come from the weight, or are read again when the weight did not need them.
   obtain ⟨participants, found, rest⟩ :
-      ∃ participants, store.getCommitteesBetweenSlots config head startSlot endSlot =
+      ∃ participants, store.getCommitteesBetweenSlots config fork head startSlot endSlot =
         .ok participants ∧
         ∃ equivocation,
           store.getEquivocationScoreOf balanceSource participants = .ok equivocation ∧
@@ -327,7 +327,7 @@ theorem computeAdversarialWeight_eq_ok {head : Root} {balanceSource : BeaconStat
 theorem exists_threshold_lt_of_isOneConfirmed {head root : Root}
     {balanceSource : BeaconState preset fork} {tally : VoteTally}
     (confirmed : store.isOneConfirmed config optimistic head balanceSource tally root = .ok true) :
-    ∃ support threshold, store.scoreFromTally tally ⟨root, .pending⟩ = .ok support ∧
+    ∃ support threshold, store.scoreFromTally fork tally ⟨root, .pending⟩ = .ok support ∧
       store.computeSafetyThreshold config head root balanceSource = .ok threshold ∧
       threshold < support := by
   simp only [isOneConfirmed, bind_ok_iff, pure, Except.pure, Except.ok.injEq, Bool.and_eq_true,
@@ -338,7 +338,7 @@ theorem exists_threshold_lt_of_isOneConfirmed {head root : Root}
 /-- A confirmed block has support above its safety threshold. -/
 theorem threshold_lt_of_isOneConfirmed {head root : Root} {balanceSource : BeaconState preset fork}
     {tally : VoteTally} {support threshold : Gwei}
-    (supportOk : store.scoreFromTally tally ⟨root, .pending⟩ = .ok support)
+    (supportOk : store.scoreFromTally fork tally ⟨root, .pending⟩ = .ok support)
     (thresholdOk : store.computeSafetyThreshold config head root balanceSource = .ok threshold)
     (confirmed : store.isOneConfirmed config optimistic head balanceSource tally root = .ok true) :
     -- The paper writes this check, in its equation (5), as `S > Φ / 2 + β W - I`.
@@ -403,7 +403,7 @@ theorem stake_le_computeCommitteeWeightBetweenSlots_of_reads {head : Root}
       store.computeCommitteeWeightBetweenSlots config head balanceSource startSlot endSlot =
         .ok weight)
     (inside : ∀ v ∈ W, (∀ participants,
-      store.getCommitteesBetweenSlots config head startSlot endSlot = .ok participants →
+      store.getCommitteesBetweenSlots config fork head startSlot endSlot = .ok participants →
         v ∈ participants) ∧ ∃ validator,
       balanceSource.validators.data[v.toNat]? = some validator ∧
         isActiveValidator validator (getCurrentEpoch balanceSource) = true) :
@@ -448,7 +448,7 @@ It is active when that source holds it, active in the epoch of that source. -/
 theorem stake_le_computeCommitteeWeightBetweenSlots {head : Root}
     {balanceSource : BeaconState preset fork} {startSlot endSlot : Slot}
     {participants : Std.TreeSet ValidatorIndex} {weight : Gwei} {W : Finset ValidatorIndex}
-    (participantsOk : store.getCommitteesBetweenSlots config head startSlot endSlot =
+    (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot endSlot =
       .ok participants)
     (weightOk :
       store.computeCommitteeWeightBetweenSlots config head balanceSource startSlot endSlot =
@@ -478,7 +478,7 @@ theorem exists_stake_of_getNodeSupportBetweenSlots {head : Root}
     --
     -- The voters are the members of those committees whose votes the store counts.
     ∃ (participants : Std.TreeSet ValidatorIndex) (voters : Finset ValidatorIndex),
-      store.getCommitteesBetweenSlots config head startSlot endSlot = .ok participants ∧
+      store.getCommitteesBetweenSlots config fork head startSlot endSlot = .ok participants ∧
       (∀ v, v ∈ voters ↔ v ∈ participants ∧
         -- The source of balances holds a voter, not slashed and active in the epoch of that source.
         (∃ validator, balanceSource.validators.data[v.toNat]? = some validator ∧
@@ -488,7 +488,7 @@ theorem exists_stake_of_getNodeSupportBetweenSlots {head : Root}
         v ∉ store.equivocatingIndices ∧
         -- The latest message of a voter supports one of the nodes, not a descendant of one.
         ∃ message supported, store.latestMessages[v]? = some message ∧
-          store.getSupportedNode message = .ok supported ∧ supported ∈ nodes) ∧
+          store.getSupportedNode fork message = .ok supported ∧ supported ∈ nodes) ∧
       -- A validator weighs its effective balance in the source of balances.
       stake (fun v => balanceAt balanceSource v.toNat) voters = support.toNat := by
   classical
@@ -518,7 +518,7 @@ theorem exists_stake_of_getNodeSupportBetweenSlots {head : Root}
   -- The vote of a validator counts when it is no known equivocator and supports one of the nodes.
   refine ⟨participants, counted.toFinset.filter fun v => v ∉ store.equivocatingIndices ∧
     ∃ message supported, store.latestMessages[v]? = some message ∧
-      store.getSupportedNode message = .ok supported ∧ supported ∈ nodes, participantsOk,
+      store.getSupportedNode fork message = .ok supported ∧ supported ∈ nodes, participantsOk,
     fun v => by simp only [Finset.mem_filter, List.mem_toFinset, kept, and_assoc], ?_⟩
   -- The sum adds the effective balance of each validator whose vote counts, and nothing else.
   rw [stake, Finset.sum_filter, List.sum_toFinset _ distinct]
@@ -590,7 +590,7 @@ theorem computeEmptySlotSupportDiscount_steps {head root : Root}
       ∃ parentNodes lastSlot parentSupport adversary,
         -- From Gloas the list holds the pending node and the block's ancestor at the parent's slot.
         (.glamsterdam ≤ fork → ∃ parentNode,
-          store.getAncestor ⟨root, .pending⟩ parentBlock.slot = .ok parentNode ∧
+          store.getAncestor fork ⟨root, .pending⟩ parentBlock.slot = .ok parentNode ∧
             parentNodes = [⟨block.parentRoot, .pending⟩, parentNode]) ∧
         -- Before Gloas the list holds the pending node only.
         (¬.glamsterdam ≤ fork → parentNodes = [⟨block.parentRoot, .pending⟩]) ∧
@@ -786,7 +786,7 @@ theorem lt_two_mul_honest_support_of_isOneConfirmed {J : Set ValidatorIndex}
     (equivocationOk :
       store.getEquivocationScore config head balanceSource startSlot lastSlot = .ok equivocation)
     (thresholdOk : store.computeSafetyThreshold config head root balanceSource = .ok threshold)
-    (supportOk : store.scoreFromTally tally ⟨root, .pending⟩ = .ok support)
+    (supportOk : store.scoreFromTally fork tally ⟨root, .pending⟩ = .ok support)
     (confirmed : store.isOneConfirmed config optimistic head balanceSource tally root = .ok true)
     -- A validator weighs its effective balance in the source of balances.
     --
@@ -856,17 +856,17 @@ The rule also has two FFG indicators, which weigh the honest support against the
 /-- The checkpoint of an epoch in a chain carries that epoch and its checkpoint block. -/
 theorem getCheckpointForBlock_eq_ok_iff {root : Root} {epoch : Epoch}
     {checkpoint : Checkpoint} :
-    store.getCheckpointForBlock root epoch = .ok checkpoint ↔
-      ∃ block, store.getCheckpointBlock root epoch = .ok block ∧
+    store.getCheckpointForBlock fork root epoch = .ok checkpoint ↔
+      ∃ block, store.getCheckpointBlock fork root epoch = .ok block ∧
         checkpoint = ⟨epoch, block⟩ := by
   simp only [getCheckpointForBlock, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
   exact exists_congr fun _ => and_congr_right fun _ => eq_comm
 
 /-- The current target is the checkpoint of the store's epoch in the chain of the head. -/
 theorem getCurrentTarget_eq_ok_iff {head : Root} {checkpoint : Checkpoint} :
-    store.getCurrentTarget config head = .ok checkpoint ↔
+    store.getCurrentTarget config fork head = .ok checkpoint ↔
       ∃ epoch block, store.getCurrentStoreEpoch config = .ok epoch ∧
-        store.getCheckpointBlock head epoch = .ok block ∧ checkpoint = ⟨epoch, block⟩ := by
+        store.getCheckpointBlock fork head epoch = .ok block ∧ checkpoint = ⟨epoch, block⟩ := by
   unfold getCurrentTarget
   rw [bind_ok_iff]
   simp only [getCheckpointForBlock_eq_ok_iff]
@@ -879,7 +879,7 @@ theorem getCurrentTarget_eq_ok_iff {head : Root} {checkpoint : Checkpoint} :
 /-- The current target carries the current epoch of the store. -/
 theorem epoch_eq_of_getCurrentTarget {head : Root} {epoch : Epoch} {checkpoint : Checkpoint}
     (epochOk : store.getCurrentStoreEpoch config = .ok epoch)
-    (targetOk : store.getCurrentTarget config head = .ok checkpoint) :
+    (targetOk : store.getCurrentTarget config fork head = .ok checkpoint) :
     checkpoint.epoch = epoch := by
   obtain ⟨epoch', block, epochOk', -, rfl⟩ := getCurrentTarget_eq_ok_iff.mp targetOk
   rw [epochOk] at epochOk'
@@ -894,11 +894,11 @@ Both products must fit in 64 bits.
 The balance is the total active balance of the state of the head, pulled up to the current epoch.
 -/
 theorem willCurrentTargetBeJustified_eq_ok_true_iff {head : Root} :
-    store.willCurrentTargetBeJustified config head = .ok true ↔
+    store.willCurrentTargetBeJustified config fork head = .ok true ↔
       ∃ state total support twice thrice,
-        store.getPulledUpHeadState config head = .ok state ∧
+        store.getPulledUpHeadState config fork head = .ok state ∧
         getTotalActiveBalance state = .ok total ∧
-        store.computeHonestFfgSupportForCurrentTarget config head = .ok support ∧
+        store.computeHonestFfgSupportForCurrentTarget config fork head = .ok support ∧
         mulChecked 2 total = .ok twice ∧ mulChecked 3 support = .ok thrice ∧
         twice ≤ thrice := by
   simp [willCurrentTargetBeJustified, bind_ok_iff, mapError_ok_iff, pure, Except.pure]
@@ -906,10 +906,10 @@ theorem willCurrentTargetBeJustified_eq_ok_true_iff {head : Root} :
 /-- When the two-thirds test accepts, three times the support reaches twice the balance. -/
 theorem two_mul_le_three_mul_of_willCurrentTargetBeJustified {head : Root}
     {state : BeaconState preset fork} {total support : Gwei}
-    (stateOk : store.getPulledUpHeadState config head = .ok state)
+    (stateOk : store.getPulledUpHeadState config fork head = .ok state)
     (totalOk : getTotalActiveBalance state = .ok total)
-    (supportOk : store.computeHonestFfgSupportForCurrentTarget config head = .ok support)
-    (justified : store.willCurrentTargetBeJustified config head = .ok true) :
+    (supportOk : store.computeHonestFfgSupportForCurrentTarget config fork head = .ok support)
+    (justified : store.willCurrentTargetBeJustified config fork head = .ok true) :
     2 * total.toNat ≤ 3 * support.toNat := by
   obtain ⟨state', total', support', twice, thrice, stateOk', totalOk', supportOk', twiceOk,
     thriceOk, le⟩ := willCurrentTargetBeJustified_eq_ok_true_iff.mp justified
@@ -935,13 +935,13 @@ Or three times the support exceeds the balance, and that product fits in 64 bits
 The test stands for no checkpoint in conflict with the current target becoming justified.
 -/
 theorem willNoConflictingCheckpointBeJustified_eq_ok_true_iff {head : Root} {target : Checkpoint}
-    (targetOk : store.getCurrentTarget config head = .ok target) :
-    store.willNoConflictingCheckpointBeJustified config head = .ok true ↔
+    (targetOk : store.getCurrentTarget config fork head = .ok target) :
+    store.willNoConflictingCheckpointBeJustified config fork head = .ok true ↔
       target = store.unrealizedJustifiedCheckpoint ∨
         ∃ state total support thrice,
-          store.getPulledUpHeadState config head = .ok state ∧
+          store.getPulledUpHeadState config fork head = .ok state ∧
           getTotalActiveBalance state = .ok total ∧
-          store.computeHonestFfgSupportForCurrentTarget config head = .ok support ∧
+          store.computeHonestFfgSupportForCurrentTarget config fork head = .ok support ∧
           mulChecked 3 support = .ok thrice ∧ total < thrice := by
   by_cases unrealized : target = store.unrealizedJustifiedCheckpoint
   · simp [willNoConflictingCheckpointBeJustified, targetOk, unrealized, bind, Except.bind, pure,
@@ -951,8 +951,8 @@ theorem willNoConflictingCheckpointBeJustified_eq_ok_true_iff {head : Root} {tar
 
 /-- The support of the current target is computed only once that target is. -/
 private theorem exists_getCurrentTarget_of_support {head : Root} {support : Gwei}
-    (supportOk : store.computeHonestFfgSupportForCurrentTarget config head = .ok support) :
-    ∃ target, store.getCurrentTarget config head = .ok target := by
+    (supportOk : store.computeHonestFfgSupportForCurrentTarget config fork head = .ok support) :
+    ∃ target, store.getCurrentTarget config fork head = .ok target := by
   simp only [computeHonestFfgSupportForCurrentTarget, getCurrentTargetScore, bind_ok_iff]
     at supportOk
   obtain ⟨-, -, -, -, -, -, -, ⟨target, targetOk, -⟩, -⟩ := supportOk
@@ -968,8 +968,8 @@ Two thirds of a nonzero balance is above a third of it.
 -/
 theorem willNoConflictingCheckpointBeJustified_of_willCurrentTargetBeJustified {head : Root}
     (positive : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
-    (justified : store.willCurrentTargetBeJustified config head = .ok true) :
-    store.willNoConflictingCheckpointBeJustified config head = .ok true := by
+    (justified : store.willCurrentTargetBeJustified config fork head = .ok true) :
+    store.willNoConflictingCheckpointBeJustified config fork head = .ok true := by
   obtain ⟨state, total, support, -, thrice, stateOk, totalOk, supportOk, -, thriceOk, -⟩ :=
     willCurrentTargetBeJustified_eq_ok_true_iff.mp justified
   obtain ⟨target, targetOk⟩ := exists_getCurrentTarget_of_support supportOk

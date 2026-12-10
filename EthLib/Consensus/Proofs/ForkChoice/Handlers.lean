@@ -175,23 +175,23 @@ theorem Checkpoint.toNat_epoch_ite (old new : Checkpoint) :
 namespace Store
 
 /-- The justified and finalized checkpoints of one store each advance to those of another. -/
-def CheckpointsAdvance (before after : Store preset fork) : Prop :=
+def CheckpointsAdvance (before after : Store preset) : Prop :=
   CheckpointAdvances before.justifiedCheckpoint after.justifiedCheckpoint ∧
     CheckpointAdvances before.finalizedCheckpoint after.finalizedCheckpoint
 
-theorem CheckpointsAdvance.refl (store : Store preset fork) : store.CheckpointsAdvance store :=
+theorem CheckpointsAdvance.refl (store : Store preset) : store.CheckpointsAdvance store :=
   ⟨.refl _, .refl _⟩
 
-theorem CheckpointsAdvance.trans {a b c : Store preset fork} (ab : a.CheckpointsAdvance b)
+theorem CheckpointsAdvance.trans {a b c : Store preset} (ab : a.CheckpointsAdvance b)
     (bc : b.CheckpointsAdvance c) : a.CheckpointsAdvance c :=
   ⟨ab.1.trans bc.1, ab.2.trans bc.2⟩
 
-variable {config : Config} {store : Store preset fork}
+variable {config : Config} {store : Store preset}
 
 /-- Replacing the checkpoints is the store with each one taken when its epoch is greater.
 
 Every other field of the store stays. -/
-theorem updateCheckpoints_eq (s : Store preset fork) (j f : Checkpoint) :
+theorem updateCheckpoints_eq (s : Store preset) (j f : Checkpoint) :
     s.updateCheckpoints j f = { s with
       justifiedCheckpoint :=
         if s.justifiedCheckpoint.epoch < j.epoch then j else s.justifiedCheckpoint
@@ -203,7 +203,7 @@ theorem updateCheckpoints_eq (s : Store preset fork) (j f : Checkpoint) :
 /-- Replacing the unrealized checkpoints is the store with each one taken when its epoch is greater.
 
 Every other field of the store stays. -/
-theorem updateUnrealizedCheckpoints_eq (s : Store preset fork) (j f : Checkpoint) :
+theorem updateUnrealizedCheckpoints_eq (s : Store preset) (j f : Checkpoint) :
     s.updateUnrealizedCheckpoints j f = { s with
       unrealizedJustifiedCheckpoint :=
         if s.unrealizedJustifiedCheckpoint.epoch < j.epoch then j
@@ -222,7 +222,7 @@ theorem updateCheckpoints_checkpointsAdvance (justified finalized : Checkpoint) 
   refine ⟨?_, ?_⟩ <;> dsimp only [CheckpointAdvances] <;> split <;> simp_all
 
 /-- Two stores with the same checkpoints advance from one to the other. -/
-theorem CheckpointsAdvance.of_eq {a b : Store preset fork}
+theorem CheckpointsAdvance.of_eq {a b : Store preset}
     (justified : b.justifiedCheckpoint = a.justifiedCheckpoint)
     (finalized : b.finalizedCheckpoint = a.finalizedCheckpoint) : a.CheckpointsAdvance b :=
   ⟨.inl justified, .inl finalized⟩
@@ -286,64 +286,64 @@ theorem CheckpointsAdvance.of_eq {a b : Store preset fork}
   rw [updateCheckpoints_eq]
 
 /-- Two stores with one clock: the same time and the same time of genesis. -/
-def SameClock (store after : Store preset fork) : Prop :=
+def SameClock (store after : Store preset) : Prop :=
   after.timeMs = store.timeMs ∧ after.genesisTimeMs = store.genesisTimeMs
 
 /-- A store has the clock of itself. -/
-theorem SameClock.refl (store : Store preset fork) : SameClock store store := ⟨rfl, rfl⟩
+theorem SameClock.refl (store : Store preset) : SameClock store store := ⟨rfl, rfl⟩
 
 /-- One clock passes from store to store. -/
-theorem SameClock.trans {a b c : Store preset fork} (ab : SameClock a b)
+theorem SameClock.trans {a b c : Store preset} (ab : SameClock a b)
     (bc : SameClock b c) : SameClock a c := ⟨bc.1.trans ab.1, bc.2.trans ab.2⟩
 
 /-- Two stores with one clock are at the same slot. -/
-theorem SameClock.getCurrentSlot {after : Store preset fork} (same : SameClock store after) :
+theorem SameClock.getCurrentSlot {after : Store preset} (same : SameClock store after) :
     after.getCurrentSlot config = store.getCurrentSlot config := by
   unfold Store.getCurrentSlot
   rw [same.1, same.2]
 
 /-- Two stores with the same four checkpoints: justified, finalized and their unrealized ones. -/
-def SameCheckpoints (store after : Store preset fork) : Prop :=
+def SameCheckpoints (store after : Store preset) : Prop :=
   after.justifiedCheckpoint = store.justifiedCheckpoint ∧
     after.finalizedCheckpoint = store.finalizedCheckpoint ∧
     after.unrealizedJustifiedCheckpoint = store.unrealizedJustifiedCheckpoint ∧
     after.unrealizedFinalizedCheckpoint = store.unrealizedFinalizedCheckpoint
 
 /-- A store has the checkpoints of itself. -/
-theorem SameCheckpoints.refl (store : Store preset fork) : SameCheckpoints store store :=
+theorem SameCheckpoints.refl (store : Store preset) : SameCheckpoints store store :=
   ⟨rfl, rfl, rfl, rfl⟩
 
 /-- Two stores with the same checkpoints have the same justified checkpoint. -/
-theorem SameCheckpoints.justified {after : Store preset fork}
+theorem SameCheckpoints.justified {after : Store preset}
     (same : SameCheckpoints store after) :
     after.justifiedCheckpoint = store.justifiedCheckpoint := same.1
 
 /-- Two stores with the same checkpoints have the same finalized checkpoint. -/
-theorem SameCheckpoints.finalized {after : Store preset fork}
+theorem SameCheckpoints.finalized {after : Store preset}
     (same : SameCheckpoints store after) :
     after.finalizedCheckpoint = store.finalizedCheckpoint := same.2.1
 
 /-- Two stores with the same checkpoints have the same unrealized justified checkpoint. -/
-theorem SameCheckpoints.unrealizedJustified {after : Store preset fork}
+theorem SameCheckpoints.unrealizedJustified {after : Store preset}
     (same : SameCheckpoints store after) :
     after.unrealizedJustifiedCheckpoint = store.unrealizedJustifiedCheckpoint := same.2.2.1
 
 /-- Two stores with the same checkpoints have the same unrealized finalized checkpoint. -/
-theorem SameCheckpoints.unrealizedFinalized {after : Store preset fork}
+theorem SameCheckpoints.unrealizedFinalized {after : Store preset}
     (same : SameCheckpoints store after) :
     after.unrealizedFinalizedCheckpoint = store.unrealizedFinalizedCheckpoint := same.2.2.2
 
 /-- The tip pulled up to the end of its epoch lowers neither epoch, and keeps the blocks.
 
 It also keeps the clock. -/
-theorem computePulledUpTip_frame {root : Root} {after : Store preset fork}
-    (pulled : store.computePulledUpTip config root = .ok after) :
+theorem computePulledUpTip_frame {root : Root} {after : Store preset}
+    (pulled : store.computePulledUpTip config fork root = .ok after) :
     store.CheckpointsAdvance after ∧ after.blocks = store.blocks ∧
       after.blockStates = store.blockStates ∧
       SameClock store after ∧ ∃ state counted, store.blockStates[root]? = some ⟨fork, state⟩ ∧
         -- It runs justification and finalization on the held state of the tip.
         processJustificationAndFinalization config state = .ok counted ∧
-          ∃ moved : Store preset fork,
+          ∃ moved : Store preset,
           -- The result updates the unrealized checkpoints of the store.
           (moved = store.updateUnrealizedCheckpoints counted.currentJustifiedCheckpoint
               counted.finalizedCheckpoint ∨
@@ -374,12 +374,12 @@ theorem computePulledUpTip_frame {root : Root} {after : Store preset fork}
 Its four checkpoints are those of the store, or those with the unrealized checkpoints realized.
 
 It keeps the unrealized justifications. -/
-theorem onTickPerSlot_frame {timeMs : UInt64} {after : Store preset fork}
+theorem onTickPerSlot_frame {timeMs : UInt64} {after : Store preset}
     (ticked : store.onTickPerSlot config timeMs = .ok after) :
     after.timeMs = timeMs ∧ after.genesisTimeMs = store.genesisTimeMs ∧
       store.CheckpointsAdvance after ∧
       after.blocks = store.blocks ∧ after.blockStates = store.blockStates ∧
-      ∃ moved : Store preset fork, (moved = store ∨ moved = store.updateCheckpoints
+      ∃ moved : Store preset, (moved = store ∨ moved = store.updateCheckpoints
           store.unrealizedJustifiedCheckpoint store.unrealizedFinalizedCheckpoint) ∧
         SameCheckpoints moved after ∧
         after.unrealizedJustifications = store.unrealizedJustifications := by
@@ -401,9 +401,9 @@ theorem onTickPerSlot_frame {timeMs : UInt64} {after : Store preset fork}
           .refl _, rfl⟩
 
 /-- The catch-up loop keeps every property of a store that each tick within a slot keeps. -/
-theorem catchUp_preserves {P : Store preset fork → Prop} {tickSlot : Slot}
-    {start after : Store preset fork}
-    (tick : ∀ {s s' : Store preset fork} {timeMs : UInt64}, P s →
+theorem catchUp_preserves {P : Store preset → Prop} {tickSlot : Slot}
+    {start after : Store preset}
+    (tick : ∀ {s s' : Store preset} {timeMs : UInt64}, P s →
       s.onTickPerSlot config timeMs = .ok s' → P s')
     (holds : P start) (caught : catchUp config start tickSlot = .ok after) : P after := by
   induction start using catchUp.induct config tickSlot with
@@ -422,7 +422,7 @@ theorem catchUp_preserves {P : Store preset fork → Prop} {tickSlot : Slot}
       exact holds
 
 /-- The catch-up loop keeps the time of genesis and the blocks, and lowers no epoch. -/
-theorem catchUp_frame {tickSlot : Slot} {start after : Store preset fork}
+theorem catchUp_frame {tickSlot : Slot} {start after : Store preset}
     (caught : catchUp config start tickSlot = .ok after) :
     after.genesisTimeMs = start.genesisTimeMs ∧ start.CheckpointsAdvance after ∧
       after.blocks = start.blocks ∧ after.blockStates = start.blockStates :=
@@ -434,7 +434,7 @@ theorem catchUp_frame {tickSlot : Slot} {start after : Store preset fork}
     ⟨rfl, CheckpointsAdvance.refl _, rfl, rfl⟩ caught
 
 /-- A tick catches up to the slot of its time, then ticks once within that slot. -/
-theorem onTick_ok {timeMs : UInt64} {after : Store preset fork}
+theorem onTick_ok {timeMs : UInt64} {after : Store preset}
     (ticked : store.onTick config timeMs = .ok after) :
     ∃ tickSlot caught,
       (computeSlotAtTimeMs config store.genesisTimeMs timeMs).mapError ForkChoiceError.arith =
@@ -447,7 +447,7 @@ theorem onTick_ok {timeMs : UInt64} {after : Store preset fork}
   exact ⟨tickSlot, caught, tickOk, caughtUp, ticked⟩
 
 /-- A tick sets the clock to its time, keeps the blocks and lowers no epoch. -/
-theorem onTick_frame {timeMs : UInt64} {after : Store preset fork}
+theorem onTick_frame {timeMs : UInt64} {after : Store preset}
     (ticked : store.onTick config timeMs = .ok after) :
     after.timeMs = timeMs ∧ store.CheckpointsAdvance after ∧
       after.blocks = store.blocks ∧ after.blockStates = store.blockStates := by
@@ -457,7 +457,7 @@ theorem onTick_frame {timeMs : UInt64} {after : Store preset fork}
   exact ⟨time, le.trans le', b'.trans b, bs'.trans bs⟩
 
 /-- After a tick, the current slot is the slot of the time of the tick. -/
-theorem getCurrentSlot_onTick {timeMs : UInt64} {after : Store preset fork}
+theorem getCurrentSlot_onTick {timeMs : UInt64} {after : Store preset}
     (ticked : store.onTick config timeMs = .ok after) :
     after.getCurrentSlot config =
       (computeSlotAtTimeMs config store.genesisTimeMs timeMs).mapError .arith := by
@@ -498,7 +498,7 @@ theorem slotDuration_pos {slot : Slot} (current : store.getCurrentSlot config = 
       exact UInt64.pos_iff_ne_zero.mpr this
 
 /-- The catch-up loop never stalls: each tick moves the clock to the next slot. -/
-theorem catchUp_ne_tickNotAdvancing {tickSlot slot : Slot} (start : Store preset fork) :
+theorem catchUp_ne_tickNotAdvancing {tickSlot slot : Slot} (start : Store preset) :
     catchUp config start tickSlot ≠ .error (.tickNotAdvancing slot) := by
   induction start using catchUp.induct config tickSlot with
   | _ start ih =>
@@ -548,8 +548,8 @@ theorem catchUp_ne_tickNotAdvancing {tickSlot slot : Slot} (start : Store preset
 
 It keeps the unrealized justifications too. -/
 theorem storeTargetCheckpointState_frame {checks : SignatureChecks} {target : Checkpoint}
-    {after : Store preset fork}
-    (stored : store.storeTargetCheckpointState config checks target = .ok after) :
+    {after : Store preset}
+    (stored : store.storeTargetCheckpointState config fork checks target = .ok after) :
     store.CheckpointsAdvance after ∧ after.blocks = store.blocks ∧
       after.blockStates = store.blockStates ∧
       SameClock store after ∧ SameCheckpoints store after ∧
@@ -567,8 +567,8 @@ theorem storeTargetCheckpointState_frame {checks : SignatureChecks} {target : Ch
 
 /-- Storing the state of a target keeps the latest votes. -/
 theorem storeTargetCheckpointState_latestMessages {checks : SignatureChecks} {target : Checkpoint}
-    {after : Store preset fork}
-    (stored : store.storeTargetCheckpointState config checks target = .ok after) :
+    {after : Store preset}
+    (stored : store.storeTargetCheckpointState config fork checks target = .ok after) :
     after.latestMessages = store.latestMessages := by
   unfold storeTargetCheckpointState at stored
   split at stored
@@ -591,13 +591,13 @@ It has one attester at least.
 
 Before PQ its indexed form, which lists the attesters, passes the signature check. -/
 theorem onAttestation_steps {checks : SignatureChecks} {attestation : Attestation preset fork}
-    {source : AttestationSource fork} {after : Store preset fork}
+    {source : AttestationSource fork} {after : Store preset}
     (attested : store.onAttestation config checks attestation source = .ok after) :
     ∃ stored targetState attesters,
       store.validateOnAttestation config attestation source.isFromBlock = .ok () ∧
       store.validateBlockShuffling attestation source = .ok () ∧
-      store.storeTargetCheckpointState config checks attestation.data.target = .ok stored ∧
-      stored.checkpointState attestation.data.target = .ok targetState ∧
+      store.storeTargetCheckpointState config fork checks attestation.data.target = .ok stored ∧
+      stored.checkpointState fork attestation.data.target = .ok targetState ∧
       checkAttestationCommittees config targetState attestation = .ok () ∧
       getAttestingIndices config targetState attestation = .ok attesters ∧
       attesters ≠ [] ∧
@@ -649,12 +649,14 @@ theorem onAttestation_steps {checks : SignatureChecks} {attestation : Attestatio
 The block and the target have one dependent root for the shuffling of the target epoch. -/
 theorem onAttestation_blockShuffling {checks : SignatureChecks}
     {attestation : Attestation preset fork} {root : Since .pq fork Root}
-    {after : Store preset fork} (pq : .pq ≤ fork)
+    {after : Store preset} (pq : .pq ≤ fork)
     (attested : store.onAttestation config checks attestation (.block root) = .ok after) :
     ∃ dependentRoot,
-      store.getShufflingDependentRoot (root pq) attestation.data.target.epoch = .ok dependentRoot ∧
-      store.getShufflingDependentRoot attestation.data.target.root attestation.data.target.epoch =
-        .ok dependentRoot := by
+      store.getShufflingDependentRoot fork (root pq) attestation.data.target.epoch =
+          .ok dependentRoot ∧
+        store.getShufflingDependentRoot fork attestation.data.target.root
+            attestation.data.target.epoch =
+          .ok dependentRoot := by
   unfold onAttestation at attested
   simp only [bind_ok_iff] at attested
   obtain ⟨-, -, passed, shuffled, -⟩ := attested
@@ -670,7 +672,7 @@ theorem onAttestation_blockShuffling {checks : SignatureChecks}
 
 It keeps the unrealized justifications too. -/
 theorem onAttestation_frame {checks : SignatureChecks} {attestation : Attestation preset fork}
-    {source : AttestationSource fork} {after : Store preset fork}
+    {source : AttestationSource fork} {after : Store preset}
     (attested : store.onAttestation config checks attestation source = .ok after) :
     store.CheckpointsAdvance after ∧ after.blocks = store.blocks ∧
       after.blockStates = store.blockStates ∧
@@ -684,7 +686,7 @@ theorem onAttestation_frame {checks : SignatureChecks} {attestation : Attestatio
 
 It keeps the unrealized justifications too. -/
 theorem onAttesterSlashing_frame {checks : SignatureChecks}
-    {slashing : AttesterSlashing preset fork} {after : Store preset fork}
+    {slashing : AttesterSlashing preset fork} {after : Store preset}
     (slashed : store.onAttesterSlashing config checks slashing = .ok after) :
     store.CheckpointsAdvance after ∧ after.blocks = store.blocks ∧
       after.blockStates = store.blockStates ∧
@@ -698,7 +700,7 @@ theorem onAttesterSlashing_frame {checks : SignatureChecks}
 
 /-- An attestation keeps the clock. -/
 theorem onAttestation_sameClock {checks : SignatureChecks} {attestation : Attestation preset fork}
-    {source : AttestationSource fork} {after : Store preset fork}
+    {source : AttestationSource fork} {after : Store preset}
     (attested : store.onAttestation config checks attestation source = .ok after) :
     SameClock store after := by
   obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
@@ -706,7 +708,7 @@ theorem onAttestation_sameClock {checks : SignatureChecks} {attestation : Attest
 
 /-- An attester slashing keeps the clock. -/
 theorem onAttesterSlashing_sameClock {checks : SignatureChecks}
-    {slashing : AttesterSlashing preset fork} {after : Store preset fork}
+    {slashing : AttesterSlashing preset fork} {after : Store preset}
     (slashed : store.onAttesterSlashing config checks slashing = .ok after) :
     SameClock store after := by
   unfold onAttesterSlashing at slashed
@@ -752,10 +754,10 @@ Each attestation is checked in the state of the justified block.
 
 The store then adds the validators in both attestations to the equivocators. -/
 theorem onAttesterSlashing_eq_ok_iff {checks : SignatureChecks}
-    {slashing : AttesterSlashing preset fork} {after : Store preset fork} :
+    {slashing : AttesterSlashing preset fork} {after : Store preset} :
     store.onAttesterSlashing config checks slashing = .ok after ↔
       isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data = true ∧
-      (∃ state, store.blockState store.justifiedCheckpoint.root = .ok state ∧
+      (∃ state, store.blockState fork store.justifiedCheckpoint.root = .ok state ∧
         isValidIndexedAttestation config checks state slashing.attestation1 = .ok true ∧
         isValidIndexedAttestation config checks state slashing.attestation2 = .ok true) ∧
       after = store.addEquivocators slashing := by
@@ -763,7 +765,7 @@ theorem onAttesterSlashing_eq_ok_iff {checks : SignatureChecks}
   cases slashable : isSlashableAttestationData slashing.attestation1.data
     slashing.attestation2.data <;>
     simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind, pure, Except.pure]
-  cases found : store.blockState store.justifiedCheckpoint.root with
+  cases found : store.blockState fork store.justifiedCheckpoint.root with
   | error _ => simp
   | ok state =>
     simp only [Except.ok.injEq, exists_eq_left']
@@ -777,7 +779,7 @@ theorem onAttesterSlashing_eq_ok_iff {checks : SignatureChecks}
 
 /-- After an attester slashing a validator equivocates exactly when it did, or is in both votes. -/
 theorem mem_equivocatingIndices_of_onAttesterSlashing {checks : SignatureChecks}
-    {slashing : AttesterSlashing preset fork} {after : Store preset fork} {i : ValidatorIndex}
+    {slashing : AttesterSlashing preset fork} {after : Store preset} {i : ValidatorIndex}
     (slashed : store.onAttesterSlashing config checks slashing = .ok after) :
     i ∈ after.equivocatingIndices ↔
       i ∈ store.equivocatingIndices ∨ (i ∈ slashing.attestation1.attestingIndices.data ∧
@@ -788,8 +790,8 @@ theorem mem_equivocatingIndices_of_onAttesterSlashing {checks : SignatureChecks}
 /-- Recording the timeliness of a block changes only the timeliness, and keeps the clock.
 
 It keeps the checkpoints and the unrealized justifications too. -/
-theorem recordBlockTimeliness_frame {root : Root} {after : Store preset fork}
-    (recorded : store.recordBlockTimeliness config root = .ok after) :
+theorem recordBlockTimeliness_frame {root : Root} {after : Store preset}
+    (recorded : store.recordBlockTimeliness config fork root = .ok after) :
     store.CheckpointsAdvance after ∧ after.blocks = store.blocks ∧
       after.blockStates = store.blockStates ∧
       SameClock store after ∧ SameCheckpoints store after ∧
@@ -807,9 +809,9 @@ theorem recordBlockTimeliness_frame {root : Root} {after : Store preset fork}
 /-- From Gloas a recorded block also gets whether it came before the payload committee's deadline.
 
 That holds when the clock is in the block's slot, before the deadline of those votes. -/
-theorem recordBlockTimeliness_ptc {root : Root} {after : Store preset fork}
+theorem recordBlockTimeliness_ptc {root : Root} {after : Store preset}
     (gloas : .glamsterdam ≤ fork)
-    (recorded : store.recordBlockTimeliness config root = .ok after) :
+    (recorded : store.recordBlockTimeliness config fork root = .ok after) :
     ∃ block current time deadline, store.blocks[root]? = some block ∧
       store.getCurrentSlot config = .ok current ∧ store.getTimeIntoSlotMs config = .ok time ∧
       getPayloadAttestationDueMs config = .ok deadline ∧
@@ -826,8 +828,8 @@ theorem recordBlockTimeliness_ptc {root : Root} {after : Store preset fork}
 /-- Updating the boost changes only the boosted root, and keeps the clock.
 
 It keeps the checkpoints and the unrealized justifications too. -/
-theorem updateProposerBoostRoot_frame {head root : Root} {after : Store preset fork}
-    (updated : store.updateProposerBoostRoot config head root = .ok after) :
+theorem updateProposerBoostRoot_frame {head root : Root} {after : Store preset}
+    (updated : store.updateProposerBoostRoot config fork head root = .ok after) :
     store.CheckpointsAdvance after ∧ after.blocks = store.blocks ∧
       after.blockStates = store.blockStates ∧
       SameClock store after ∧ SameCheckpoints store after ∧
@@ -843,21 +845,21 @@ theorem updateProposerBoostRoot_frame {head root : Root} {after : Store preset f
     exact ⟨CheckpointsAdvance.of_eq (by rfl) (by rfl), rfl, rfl, ⟨rfl, rfl⟩, .refl _, rfl⟩
 
 /-- The store changes at most in its two vote maps of the payload committee. -/
-def OnlyPtcVotes (before after : Store preset fork) : Prop :=
+def OnlyPtcVotes (before after : Store preset) : Prop :=
   ∃ timeliness availability, after = { before with
     payloadTimelinessVote := timeliness, payloadDataAvailabilityVote := availability }
 
-theorem OnlyPtcVotes.refl (store : Store preset fork) : OnlyPtcVotes store store :=
+theorem OnlyPtcVotes.refl (store : Store preset) : OnlyPtcVotes store store :=
   ⟨store.payloadTimelinessVote, store.payloadDataAvailabilityVote, rfl⟩
 
-theorem OnlyPtcVotes.trans {a b c : Store preset fork} (ab : OnlyPtcVotes a b)
+theorem OnlyPtcVotes.trans {a b c : Store preset} (ab : OnlyPtcVotes a b)
     (bc : OnlyPtcVotes b c) : OnlyPtcVotes a c := by
   obtain ⟨_, _, rfl⟩ := ab
   obtain ⟨t, v, rfl⟩ := bc
   exact ⟨t, v, rfl⟩
 
 /-- A store that changes only in its votes keeps its checkpoints, blocks and states. -/
-theorem OnlyPtcVotes.frame {a b : Store preset fork} (only : OnlyPtcVotes a b) :
+theorem OnlyPtcVotes.frame {a b : Store preset} (only : OnlyPtcVotes a b) :
     a.CheckpointsAdvance b ∧ b.blocks = a.blocks ∧ b.blockStates = a.blockStates := by
   obtain ⟨_, _, rfl⟩ := only
   exact ⟨CheckpointsAdvance.refl _, rfl, rfl⟩
@@ -867,7 +869,7 @@ theorem OnlyPtcVotes.frame {a b : Store preset fork} (only : OnlyPtcVotes a b) :
 The store after holds both votes of the block so set. -/
 theorem recordPtcVotes_ok
     {data : PayloadAttestationData} {positions : List (Fin (ptcSize preset fork).toNat)}
-    {after : Store preset fork}
+    {after : Store preset}
     (recorded : store.recordPtcVotes data positions = .ok after) :
     ∃ timeliness availability timelinessSet availabilitySet,
       store.payloadTimelinessVote[data.beaconBlockRoot]? = some timeliness ∧
@@ -899,7 +901,7 @@ theorem recordPtcVotes_ok
 /-- Recording the votes of a payload vote changes only the vote maps. -/
 theorem recordPtcVotes_onlyPtcVotes
     {data : PayloadAttestationData} {positions : List (Fin (ptcSize preset fork).toNat)}
-    {after : Store preset fork}
+    {after : Store preset}
     (recorded : store.recordPtcVotes data positions = .ok after) :
     OnlyPtcVotes store after := by
   obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := recordPtcVotes_ok recorded
@@ -928,7 +930,7 @@ theorem validatePtcMessage_ne_ptcPositionOutOfRange {checks : SignatureChecks}
 /-- A vote of the payload committee changes only the vote maps. -/
 theorem onPayloadAttestationMessage_onlyPtcVotes {checks : SignatureChecks}
     {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
-    {after : Store preset fork}
+    {after : Store preset}
     (accepted : store.onPayloadAttestationMessage config checks gloas message isFromBlock =
       .ok after) :
     OnlyPtcVotes store after := by
@@ -951,7 +953,7 @@ theorem onPayloadAttestationMessage_onlyPtcVotes {checks : SignatureChecks}
 /-- From Gloas, a vote of the payload committee keeps the clock. -/
 theorem onPayloadAttestationMessage_sameClock {checks : SignatureChecks}
     {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
-    {after : Store preset fork}
+    {after : Store preset}
     (accepted : store.onPayloadAttestationMessage config checks gloas message isFromBlock =
       .ok after) :
     SameClock store after := by
@@ -961,7 +963,7 @@ theorem onPayloadAttestationMessage_sameClock {checks : SignatureChecks}
 /-- The votes of the payload committee that a block carries change only the vote maps. -/
 theorem notifyPtcMessages_onlyPtcVotes {checks : SignatureChecks}
     {gloas : .glamsterdam ≤ fork} {state : BeaconState preset fork}
-    {attestations : List (PayloadAttestation preset)} {after : Store preset fork}
+    {attestations : List (PayloadAttestation preset)} {after : Store preset}
     (notified : store.notifyPtcMessages config checks gloas state attestations = .ok after) :
     OnlyPtcVotes store after := by
   unfold notifyPtcMessages at notified
@@ -979,7 +981,7 @@ theorem notifyPtcMessages_onlyPtcVotes {checks : SignatureChecks}
 /-- The votes of the payload committee on a new block change only the vote maps. -/
 theorem recordBlockPtcVotes_onlyPtcVotes {checks : SignatureChecks}
     {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
-    {state : BeaconState preset fork} {after : Store preset fork}
+    {state : BeaconState preset fork} {after : Store preset}
     (recorded : store.recordBlockPtcVotes config checks signed blockRoot state = .ok after) :
     OnlyPtcVotes store after := by
   unfold recordBlockPtcVotes at recorded
@@ -1069,7 +1071,7 @@ theorem validateOnBlock_checks {checks : SignatureChecks} {sources : BlockSource
       (∃ finalizedSlot,
         computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot ∧
           finalizedSlot < signed.message.slot) ∧
-      store.getCheckpointBlock signed.message.parentRoot store.finalizedCheckpoint.epoch =
+      store.getCheckpointBlock fork signed.message.parentRoot store.finalizedCheckpoint.epoch =
         .ok store.finalizedCheckpoint.root := by
   unfold validateOnBlock at valid
   dsimp only at valid
@@ -1434,7 +1436,7 @@ theorem validateOnBlock_merge {checks : SignatureChecks} {sources : BlockSources
 
 Data availability, the transition and the merge check use the shared sources. -/
 theorem validateOnBlock_of_parent_state {checks : SignatureChecks}
-    {sources : BlockSources preset fork} {receiver : Store preset fork}
+    {sources : BlockSources preset fork} {receiver : Store preset}
     {signed : SignedBeaconBlock preset fork} {root : Root}
     {state pre : BeaconState preset fork}
     (valid : store.validateOnBlock config checks sources signed root = .ok state)
@@ -1446,7 +1448,7 @@ theorem validateOnBlock_of_parent_state {checks : SignatureChecks}
     (notFuture : signed.message.slot ≤ current)
     (start : computeStartSlotAtEpoch preset receiver.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (above : finalizedSlot < signed.message.slot)
-    (ancestor : receiver.getCheckpointBlock signed.message.parentRoot
+    (ancestor : receiver.getCheckpointBlock fork signed.message.parentRoot
       receiver.finalizedCheckpoint.epoch = .ok receiver.finalizedCheckpoint.root) :
     receiver.validateOnBlock config checks sources signed root = .ok state := by
   obtain ⟨p, pFound, _, available, transition⟩ := validateOnBlock_ok valid
@@ -1474,7 +1476,7 @@ theorem validateOnBlock_of_parent_state {checks : SignatureChecks}
 That state is the one the state transition computes from the state after the parent. -/
 theorem addBlock_ok {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
-    {blockRoot : Root} {after : Store preset fork}
+    {blockRoot : Root} {after : Store preset}
     (added : store.addBlock config checks sources signed blockRoot = .ok after) :
     store.CheckpointsAdvance after ∧ after.blocks[blockRoot]? = some ⟨fork, signed.message⟩ ∧
       ∃ pre state, store.blockStates[signed.message.parentRoot]? = some ⟨fork, pre⟩ ∧
@@ -1497,14 +1499,15 @@ theorem addBlock_ok {checks : SignatureChecks} {sources : BlockSources preset fo
     simp
 
 /-- From Gloas, two stores have the same votes of the payload committee, in both vote maps. -/
-def SameVotes (before after : Store preset fork) : Prop :=
+def SameVotes (fork : Fork) (before after : Store preset) : Prop :=
   .glamsterdam ≤ fork →
     after.payloadTimelinessVote = before.payloadTimelinessVote ∧
       after.payloadDataAvailabilityVote = before.payloadDataAvailabilityVote
 
 /-- Recording the timeliness of a block keeps the votes. -/
-theorem recordBlockTimeliness_sameVotes {root : Root} {after : Store preset fork}
-    (recorded : store.recordBlockTimeliness config root = .ok after) : SameVotes store after := by
+theorem recordBlockTimeliness_sameVotes {root : Root} {after : Store preset}
+    (recorded : store.recordBlockTimeliness config fork root = .ok after) :
+    SameVotes fork store after := by
   unfold recordBlockTimeliness at recorded
   simp only [bind_ok_iff, pure, Except.pure] at recorded
   obtain ⟨_, _, _, _, _, _, _, _, recorded⟩ := recorded
@@ -1516,9 +1519,9 @@ theorem recordBlockTimeliness_sameVotes {root : Root} {after : Store preset fork
     exact fun _ => ⟨rfl, rfl⟩
 
 /-- Updating the boost keeps the votes. -/
-theorem updateProposerBoostRoot_sameVotes {head root : Root} {after : Store preset fork}
-    (updated : store.updateProposerBoostRoot config head root = .ok after) :
-    SameVotes store after := by
+theorem updateProposerBoostRoot_sameVotes {head root : Root} {after : Store preset}
+    (updated : store.updateProposerBoostRoot config fork head root = .ok after) :
+    SameVotes fork store after := by
   unfold updateProposerBoostRoot at updated
   split at updated
   rotate_left
@@ -1530,19 +1533,20 @@ theorem updateProposerBoostRoot_sameVotes {head root : Root} {after : Store pres
 
 /-- Updating the checkpoints keeps the votes. -/
 theorem updateCheckpoints_sameVotes (justified finalized : Checkpoint) :
-    SameVotes store (store.updateCheckpoints justified finalized) := by
+    SameVotes fork store (store.updateCheckpoints justified finalized) := by
   rw [updateCheckpoints_eq]
   exact fun _ => ⟨rfl, rfl⟩
 
 /-- Updating the unrealized checkpoints keeps the votes. -/
 theorem updateUnrealizedCheckpoints_sameVotes (justified finalized : Checkpoint) :
-    SameVotes store (store.updateUnrealizedCheckpoints justified finalized) := by
+    SameVotes fork store (store.updateUnrealizedCheckpoints justified finalized) := by
   rw [updateUnrealizedCheckpoints_eq]
   exact fun _ => ⟨rfl, rfl⟩
 
 /-- Pulling up the checkpoints of a tip keeps the votes. -/
-theorem computePulledUpTip_sameVotes {root : Root} {after : Store preset fork}
-    (pulled : store.computePulledUpTip config root = .ok after) : SameVotes store after := by
+theorem computePulledUpTip_sameVotes {root : Root} {after : Store preset}
+    (pulled : store.computePulledUpTip config fork root = .ok after) :
+    SameVotes fork store after := by
   unfold computePulledUpTip at pulled
   simp only [bind_ok_iff] at pulled
   obtain ⟨_, _, _, _, _, _, _, _, pulled⟩ := pulled
@@ -1556,7 +1560,7 @@ theorem computePulledUpTip_sameVotes {root : Root} {after : Store preset fork}
 So its votes enter the store empty, and the votes of every other block stay as they were. -/
 theorem recordBlockPtcVotes_of_pq {checks : SignatureChecks}
     {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
-    {state : BeaconState preset fork} {after : Store preset fork} (pq : .pq ≤ fork)
+    {state : BeaconState preset fork} {after : Store preset} (pq : .pq ≤ fork)
     (recorded : store.recordBlockPtcVotes config checks signed blockRoot state = .ok after)
     (gloas : .glamsterdam ≤ fork) :
     after.payloadTimelinessVote = store.payloadTimelinessVote.insert blockRoot
@@ -1578,7 +1582,7 @@ theorem recordBlockPtcVotes_of_pq {checks : SignatureChecks}
 
 The votes of every other block stay as they were. -/
 theorem addBlock_votes_of_pq {checks : SignatureChecks} {sources : BlockSources preset fork}
-    {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {after : Store preset fork}
+    {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {after : Store preset}
     (pq : .pq ≤ fork) (added : store.addBlock config checks sources signed blockRoot = .ok after)
     (gloas : .glamsterdam ≤ fork) :
     after.payloadTimelinessVote = store.payloadTimelinessVote.insert blockRoot
@@ -1591,7 +1595,7 @@ theorem addBlock_votes_of_pq {checks : SignatureChecks} {sources : BlockSources 
   obtain ⟨t0, a0⟩ := recordBlockPtcVotes_of_pq pq vote gloas
   obtain ⟨t1, a1⟩ := recordBlockTimeliness_sameVotes record gloas
   obtain ⟨t2, a2⟩ := updateProposerBoostRoot_sameVotes boost gloas
-  obtain ⟨t3, a3⟩ := updateCheckpoints_sameVotes (store := ‹Store preset fork›) _ _ gloas
+  obtain ⟨t3, a3⟩ := updateCheckpoints_sameVotes (store := ‹Store preset›) _ _ gloas
   obtain ⟨t4, a4⟩ := computePulledUpTip_sameVotes added gloas
   exact ⟨by rw [t4, t3, t2, t1, t0], by rw [a4, a3, a2, a1, a0]⟩
 
@@ -1608,7 +1612,7 @@ theorem onBlock_known {checks : SignatureChecks} {sources : BlockSources preset 
 That state is the one the state transition computes from the state after the parent. -/
 theorem onBlock_new {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
-    {blockRoot : Root} {after : Store preset fork}
+    {blockRoot : Root} {after : Store preset}
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
@@ -1622,7 +1626,7 @@ theorem onBlock_new {checks : SignatureChecks} {sources : BlockSources preset fo
 
 /-- From PQ a block leaves the votes of each block that the store holds as they were. -/
 theorem onBlock_votes_of_pq {checks : SignatureChecks} {sources : BlockSources preset fork}
-    {signed : SignedBeaconBlock preset fork} {after : Store preset fork} {root : Root}
+    {signed : SignedBeaconBlock preset fork} {after : Store preset} {root : Root}
     (pq : .pq ≤ fork) (accepted : store.onBlock config checks sources signed = .ok after)
     (known : store.blocks.contains root) (gloas : .glamsterdam ≤ fork) :
     after.payloadTimelinessVote[root]? = store.payloadTimelinessVote[root]? ∧
@@ -1646,7 +1650,7 @@ theorem onBlock_votes_of_pq {checks : SignatureChecks} {sources : BlockSources p
 No other block and no other state changes. -/
 theorem onBlock_insert {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
-    {blockRoot : Root} {after : Store preset fork}
+    {blockRoot : Root} {after : Store preset}
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
@@ -1672,7 +1676,7 @@ theorem onBlock_insert {checks : SignatureChecks} {sources : BlockSources preset
 From Gloas, a block that builds on a full parent finds that payload verified. -/
 theorem onBlock_validateParentPayload {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
-    {blockRoot : Root} {after : Store preset fork}
+    {blockRoot : Root} {after : Store preset}
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
@@ -1689,7 +1693,7 @@ theorem onBlock_validateParentPayload {checks : SignatureChecks}
 The checkpoint block of its parent at the finalized epoch is the finalized block. -/
 theorem onBlock_checks {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
-    {blockRoot : Root} {after : Store preset fork}
+    {blockRoot : Root} {after : Store preset}
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
@@ -1697,7 +1701,7 @@ theorem onBlock_checks {checks : SignatureChecks} {sources : BlockSources preset
       (∃ finalizedSlot,
         computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot ∧
           finalizedSlot < signed.message.slot) ∧
-      store.getCheckpointBlock signed.message.parentRoot store.finalizedCheckpoint.epoch =
+      store.getCheckpointBlock fork signed.message.parentRoot store.finalizedCheckpoint.epoch =
         .ok store.finalizedCheckpoint.root := by
   simp only [onBlock, root, new, bind, Except.bind, Except.mapError, ↓reduceIte,
     Bool.false_eq_true] at added
@@ -1709,7 +1713,7 @@ theorem onBlock_checks {checks : SignatureChecks} {sources : BlockSources preset
 /-- A block keeps each of its two checkpoints, or moves it to one at a greater epoch. -/
 theorem onBlock_checkpointsAdvance {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
-    {after : Store preset fork} (added : store.onBlock config checks sources signed = .ok after) :
+    {after : Store preset} (added : store.onBlock config checks sources signed = .ok after) :
     store.CheckpointsAdvance after := by
   cases root : SszType.hashTreeRoot signed.message with
   | error e => simp [onBlock, root, bind, Except.bind, Except.mapError] at added
@@ -1722,7 +1726,7 @@ theorem onBlock_checkpointsAdvance {checks : SignatureChecks} {sources : BlockSo
 
 /-- A block keeps the clock. -/
 theorem onBlock_sameClock {checks : SignatureChecks} {sources : BlockSources preset fork}
-    {signed : SignedBeaconBlock preset fork} {after : Store preset fork}
+    {signed : SignedBeaconBlock preset fork} {after : Store preset}
     (added : store.onBlock config checks sources signed = .ok after) : SameClock store after := by
   cases root : SszType.hashTreeRoot signed.message with
   | error e =>
@@ -1939,7 +1943,7 @@ private theorem validateOnAttestation_facts {attestation : Attestation preset fo
     (epoch : ¬ attestation.data.target.epoch ≠ computeEpochAtSlot preset attestation.data.slot)
     (votedOk : store.block attestation.data.beaconBlockRoot = .ok voted)
     (notFuture : ¬ attestation.data.slot < voted.slot)
-    (checkpointOk : store.getCheckpointBlock attestation.data.beaconBlockRoot
+    (checkpointOk : store.getCheckpointBlock fork attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok checkpoint)
     (same : ¬ attestation.data.target.root ≠ checkpoint)
     (dueOk : (addChecked attestation.data.slot 1).mapError ForkChoiceError.arith = .ok due)
@@ -1947,7 +1951,7 @@ private theorem validateOnAttestation_facts {attestation : Attestation preset fo
     (∃ block, store.blocks[attestation.data.beaconBlockRoot]? = some block ∧
       block.slot ≤ attestation.data.slot) ∧
     attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
-    store.getCheckpointBlock attestation.data.beaconBlockRoot attestation.data.target.epoch =
+    store.getCheckpointBlock fork attestation.data.beaconBlockRoot attestation.data.target.epoch =
       .ok attestation.data.target.root ∧
     ∃ current, store.getCurrentSlot config = .ok current ∧ attestation.data.slot < current := by
   refine ⟨⟨voted, block_ok_iff.mp votedOk, UInt64.not_lt.mp notFuture⟩, Classical.not_not.mp epoch,
@@ -1970,7 +1974,7 @@ theorem validateOnAttestation_ok {attestation : Attestation preset fork} {isFrom
     (∃ block, store.blocks[attestation.data.beaconBlockRoot]? = some block ∧
       block.slot ≤ attestation.data.slot) ∧
     attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
-    store.getCheckpointBlock attestation.data.beaconBlockRoot attestation.data.target.epoch =
+    store.getCheckpointBlock fork attestation.data.beaconBlockRoot attestation.data.target.epoch =
       .ok attestation.data.target.root ∧
     ∃ current, store.getCurrentSlot config = .ok current ∧ attestation.data.slot < current := by
   unfold validateOnAttestation at valid
@@ -2045,7 +2049,7 @@ theorem validateOnAttestation_targetEpoch {attestation : Attestation preset fork
 They are read in the state of its target, which the store then keeps. -/
 theorem onAttestation_committees {checks : SignatureChecks}
     {attestation : Attestation preset fork} {source : AttestationSource fork}
-    {after : Store preset fork}
+    {after : Store preset}
     (attested : store.onAttestation config checks attestation source = .ok after) :
     ∃ targetState, after.checkpointStates[attestation.data.target]? = some ⟨fork, targetState⟩ ∧
       checkAttestationCommittees config targetState attestation = .ok () := by
@@ -2062,9 +2066,9 @@ Its rank is the target epoch before Gloas, and the slot of the attestation from 
 
 The voters are those of its indexed form with any proof.
 
-The latest votes of the store before it are of the fork of the store. -/
+The latest votes of the store before it are of the fork of the rule. -/
 theorem onAttestation_voted {checks : SignatureChecks} {attestation : Attestation preset fork}
-    {source : AttestationSource fork} {after : Store preset fork}
+    {source : AttestationSource fork} {after : Store preset}
     (proof : Since .pq fork (AttestationProof preset))
     (sameFork : ∀ (i : ValidatorIndex) (m : ForkedLatestMessage),
       store.latestMessages[i]? = some m → m.fork = fork)
@@ -2155,7 +2159,7 @@ The validator holds at least one position in the committee of that slot.
 At each of its positions, the store then holds both values of the vote for that block. -/
 theorem onPayloadAttestationMessage_votes {checks : SignatureChecks}
     {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
-    {state : BeaconState preset fork} {after : Store preset fork}
+    {state : BeaconState preset fork} {after : Store preset}
     (found : store.blockStates[message.data.beaconBlockRoot]? = some ⟨fork, state⟩)
     (same : message.data.slot = state.slot)
     (accepted : store.onPayloadAttestationMessage config checks gloas message isFromBlock =
@@ -2208,7 +2212,7 @@ The store then keeps the envelope at the root of its block.
 Nothing else in the store changes. -/
 theorem onExecutionPayloadEnvelope_ok {checks : SignatureChecks}
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
-    {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset fork}
+    {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset}
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after) :
     ∃ state, store.blockStates[signed.message.beaconBlockRoot]? = some ⟨fork, state⟩ ∧
       -- The data of the payload is available against the bid in that state.
@@ -2283,7 +2287,7 @@ theorem onExecutionPayloadEnvelope_of_invalid {checks : SignatureChecks}
 /-- After an accepted envelope, the payload of its block counts as verified. -/
 theorem onExecutionPayloadEnvelope_verified {checks : SignatureChecks}
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
-    {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset fork}
+    {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset}
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after) :
     after.isPayloadVerified signed.message.beaconBlockRoot = true := by
   obtain ⟨_, _, _, _, rfl⟩ := onExecutionPayloadEnvelope_ok accepted
@@ -2292,7 +2296,7 @@ theorem onExecutionPayloadEnvelope_verified {checks : SignatureChecks}
 /-- After an accepted envelope, the verified payloads are those before and that of its block. -/
 theorem onExecutionPayloadEnvelope_isPayloadVerified_iff {checks : SignatureChecks}
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
-    {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset fork}
+    {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset}
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after)
     (root : Root) :
     after.isPayloadVerified root = true ↔
@@ -2306,7 +2310,7 @@ theorem onExecutionPayloadEnvelope_isPayloadVerified_iff {checks : SignatureChec
 /-- An accepted envelope changes at most the envelopes. -/
 theorem onExecutionPayloadEnvelope_changes {checks : SignatureChecks}
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
-    {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset fork}
+    {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset}
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after) :
     ∃ payloads, after = { store with payloads := payloads } := by
   obtain ⟨_, _, _, _, rfl⟩ := onExecutionPayloadEnvelope_ok accepted
@@ -2315,7 +2319,7 @@ theorem onExecutionPayloadEnvelope_changes {checks : SignatureChecks}
 /-- An accepted envelope lowers no epoch, and keeps the blocks and their states. -/
 theorem onExecutionPayloadEnvelope_frame {checks : SignatureChecks}
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
-    {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset fork}
+    {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset}
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after) :
     store.CheckpointsAdvance after ∧ after.blocks = store.blocks ∧
       after.blockStates = store.blockStates := by
@@ -2325,7 +2329,7 @@ theorem onExecutionPayloadEnvelope_frame {checks : SignatureChecks}
 /-- From Gloas, an accepted envelope keeps the clock. -/
 theorem onExecutionPayloadEnvelope_sameClock {checks : SignatureChecks}
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
-    {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset fork}
+    {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset}
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after) :
     SameClock store after := by
   obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
@@ -2341,14 +2345,14 @@ Such a block may fix the proposers of that slot.
 
 The rule fails exactly when the head fails. -/
 theorem isValidDependentRoot_ok_iff {root : Root} {dependentSlot : Slot} {possible : Bool} :
-    store.isValidDependentRoot config root dependentSlot = .ok possible ↔
-      ∃ head, store.getHead config = .ok head ∧
+    store.isValidDependentRoot config fork root dependentSlot = .ok possible ↔
+      ∃ head, store.getHead config fork = .ok head ∧
         (possible = true ↔ root = head.root ∨ ∃ childRoot : Root,
           ∃ child : ForkedBeaconBlock preset,
           store.blocks[childRoot]? = some child ∧ child.parentRoot = root ∧
             dependentSlot < child.slot) := by
   unfold isValidDependentRoot
-  cases headOk : store.getHead config with
+  cases headOk : store.getHead config fork with
   | error e => simp [bind, Except.bind]
   | ok head =>
     simp only [bind, Except.bind, Except.ok.injEq, exists_eq_left']

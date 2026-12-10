@@ -46,27 +46,27 @@ def littleEndian (width value : Nat) : ByteArray :=
 /-- The leaves of the filtered tree, which the vectors check with their weights.
 
 With no viable node, the pending node of the justified block stands alone. -/
-def viableLeaves {preset : Preset} {fork : Fork} (config : Config) (store : Store preset fork) :
+def viableLeaves {preset : Preset} (fork : Fork) (config : Config) (store : Store preset) :
     Except ForkChoiceError (List ForkChoiceNode) := do
-  let nodes ← store.getFilteredNodeTree config
+  let nodes ← store.getFilteredNodeTree config fork
   if nodes.isEmpty then return [⟨store.justifiedCheckpoint.root, .pending⟩]
   nodes.filterM fun node => do
-    return (← store.getNodeChildren node).all (· ∉ nodes)
+    return (← store.getNodeChildren fork node).all (· ∉ nodes)
 
 /-- What a read of the store gives, with what it asks. -/
-def storeRead {preset : Preset} {fork : Fork} (config : Config) (store : Store preset fork)
+def storeRead {preset : Preset} (fork : Fork) (config : Config) (store : Store preset)
     (read : ReadRequest) : Except ForkChoiceError StoreRead := do
-  let head ← store.getHead config
+  let head ← store.getHead config fork
   let headBlock ← store.block head.root
   let proposerHead ← if read.proposerHead then
       let slot ← store.getCurrentSlot config
-      pure (some (← store.getProposerHead config head slot).root)
+      pure (some (← store.getProposerHead config fork head slot).root)
     else pure none
   let viable ← if read.viable then
-      let leaves ← viableLeaves config store
-      let tally := store.justifiedTally
+      let leaves ← viableLeaves fork config store
+      let tally := store.justifiedTally fork
       some <$> leaves.mapM fun leaf => do
-        return ⟨leaf.root, ← store.getWeight config tally leaf, leaf.payloadStatus.code⟩
+        return ⟨leaf.root, ← store.getWeight config fork tally leaf, leaf.payloadStatus.code⟩
     else pure none
   let votes ← match read.root with
     | none => pure (none, none)
@@ -89,7 +89,7 @@ def storeRead {preset : Preset} {fork : Fork} (config : Config) (store : Store p
     payloadDataAvailabilityVote := votes.2 }
 
 /-- What the fast confirmation of a slot gives, from Bellatrix with the safe execution block. -/
-def fastConfirmationRead {preset : Preset} {fork : Fork} (store : Store preset fork)
+def fastConfirmationRead {preset : Preset} (fork : Fork) (store : Store preset)
     (fcr : FastConfirmationStore) : Except ForkChoiceError FastConfirmationRead := do
   let safe ← if bellatrix : .bellatrix ≤ fork then
       some <$> store.getSafeExecutionBlockHash fcr bellatrix
@@ -112,8 +112,8 @@ abbrev StepOutcome := Except (UInt32 × String) (Option StepRead)
 
 Three kinds of step run before this: a PoW block, a payload verdict and the fast confirmation. -/
 def runForkChoiceStep {preset : Preset} {fork : Fork} (config : Config) (checks : SignatureChecks)
-    (sources : BlockSources preset fork) (store : Store preset fork) :
-    ForkChoiceStep → Result (Except ForkChoiceError (Store preset fork × Option StepRead))
+    (sources : BlockSources preset fork) (store : Store preset) :
+    ForkChoiceStep → Result (Except ForkChoiceError (Store preset × Option StepRead))
   | .tick seconds => return (·, none) <$> store.onTick config (secondsToMilliseconds seconds)
   | .block input => do
     let signed ← decodeInput (SignedBeaconBlock preset fork) input.block
@@ -124,7 +124,7 @@ def runForkChoiceStep {preset : Preset} {fork : Fork} (config : Config) (checks 
   | .attesterSlashing data => do
     let slashing ← decodeInput (AttesterSlashing preset fork) data
     return (·, none) <$> store.onAttesterSlashing config checks slashing
-  | .checks read => return (fun r => (store, some (.store r))) <$> storeRead config store read
+  | .checks read => return (fun r => (store, some (.store r))) <$> storeRead fork config store read
   | .executionPayload data => do
     let signed ← decodeInput (SignedExecutionPayloadEnvelope preset fork) data
     if gloas : .glamsterdam ≤ fork then
@@ -181,11 +181,11 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
     (checks : SignatureChecks) (anchorState : BeaconState preset fork)
     (anchorBlock : BeaconBlock preset fork) (steps : List ForkChoiceStep)
     (adjust : BlockSources preset fork → BlockSources preset fork := id) :
-    Result (Store preset fork × Option (Store preset fork × FastConfirmationStore) ×
+    Result (Store preset × Option (Store preset × FastConfirmationStore) ×
       List (List StepOutcome)) := do
   let mut store ← toResult "fork choice" (getForkchoiceStore config anchorState anchorBlock)
   let mut fcr := getFastConfirmationStore store
-  let mut lastRun : Option (Store preset fork × FastConfirmationStore) := none
+  let mut lastRun : Option (Store preset × FastConfirmationStore) := none
   let mut outcomes : Array (List StepOutcome) := #[]
   let mut powBlocks : List PowBlock := []
   let mut verdict : Option (Option Hash32) := none
@@ -207,13 +207,13 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
           --
           -- So no block of the store is optimistic.
           --
-          -- The optimistic store holds the blocks of the fork of the store.
+          -- The optimistic store holds the blocks of the fork of the case.
           let optimistic : OptimisticStore preset fork :=
             { optimisticRoots := [], head := default,
               blocks :=
                 store.blocks.filterMap fun _ (block : ForkedBeaconBlock preset) => block.get? fork }
           let next ← store.onFastConfirmation config optimistic fcr
-          return (next, ← fastConfirmationRead store next) with
+          return (next, ← fastConfirmationRead fork store next) with
       | .ok (next, read) =>
         fcr := next
         lastRun := some (store, next)
@@ -306,7 +306,7 @@ def replayForkChoice {preset : Preset} {fork : Fork} (config : Config) (checks :
     (anchorState : BeaconState preset fork) (anchorBlock : BeaconBlock preset fork)
     (steps : List ForkChoiceStep)
     (adjust : BlockSources preset fork → BlockSources preset fork := id) :
-    Result (Store preset fork × List (List StepOutcome)) := do
+    Result (Store preset × List (List StepOutcome)) := do
   let (store, _, outcomes) ←
     replayForkChoiceConfirming config checks anchorState anchorBlock steps adjust
   return (store, outcomes)

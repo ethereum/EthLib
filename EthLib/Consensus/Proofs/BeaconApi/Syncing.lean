@@ -45,10 +45,10 @@ theorem syncDistance_eq_zero_iff {current head : Slot} :
 The head slot is the slot of the head block, and the distance runs from it to the current slot.
 
 The optimistic flag is that of the head node, and the two flags of the node are those given. -/
-theorem syncingStatus_eq {config : Config} {store : Store preset fork}
+theorem syncingStatus_eq {config : Config} {store : Store preset}
     {optimistic : OptimisticStore preset fork} {isSyncing elOffline : Bool}
     {head : ForkChoiceNode} {block : ForkedBeaconBlock preset} {current : Slot}
-    (headed : store.getHead config = .ok head) (known : store.blocks[head.root]? = some block)
+    (headed : store.getHead config fork = .ok head) (known : store.blocks[head.root]? = some block)
     (clock : store.getCurrentSlot config = .ok current) :
     syncingStatus config store optimistic isSyncing elOffline =
       .ok { headSlot := block.slot, syncDistance := syncDistance current block.slot, isSyncing,
@@ -57,34 +57,34 @@ theorem syncingStatus_eq {config : Config} {store : Store preset fork}
     Except.pure]
 
 /-- The answer fails when the store has no head, and then with code 500. -/
-theorem syncingStatus_of_getHead_error {config : Config} {store : Store preset fork}
+theorem syncingStatus_of_getHead_error {config : Config} {store : Store preset}
     {optimistic : OptimisticStore preset fork} {isSyncing elOffline : Bool}
-    {fault : ForkChoiceError} (failed : store.getHead config = .error fault) :
+    {fault : ForkChoiceError} (failed : store.getHead config fork = .error fault) :
     syncingStatus config store optimistic isSyncing elOffline =
       .error (internalError "no head") := by
   simp [syncingStatus, failed, Except.mapError, bind, Except.bind]
 
 /-- The answer fails when the store does not hold the head block, and then with code 500. -/
-theorem syncingStatus_of_unknown_head {config : Config} {store : Store preset fork}
+theorem syncingStatus_of_unknown_head {config : Config} {store : Store preset}
     {optimistic : OptimisticStore preset fork} {isSyncing elOffline : Bool}
-    {head : ForkChoiceNode} (headed : store.getHead config = .ok head)
+    {head : ForkChoiceNode} (headed : store.getHead config fork = .ok head)
     (unknown : store.blocks[head.root]? = none) :
     syncingStatus config store optimistic isSyncing elOffline =
       .error (internalError "unknown head block") := by
   simp [syncingStatus, headed, unknown, Except.mapError, bind, Except.bind]
 
 /-- The answer fails when the clock of the store cannot give a slot, and then with code 500. -/
-theorem syncingStatus_of_getCurrentSlot_error {config : Config} {store : Store preset fork}
+theorem syncingStatus_of_getCurrentSlot_error {config : Config} {store : Store preset}
     {optimistic : OptimisticStore preset fork} {isSyncing elOffline : Bool}
     {head : ForkChoiceNode} {block : ForkedBeaconBlock preset} {fault : ForkChoiceError}
-    (headed : store.getHead config = .ok head) (known : store.blocks[head.root]? = some block)
+    (headed : store.getHead config fork = .ok head) (known : store.blocks[head.root]? = some block)
     (failed : store.getCurrentSlot config = .error fault) :
     syncingStatus config store optimistic isSyncing elOffline =
       .error (internalError "no current slot") := by
   simp [syncingStatus, headed, known, failed, Except.mapError, bind, Except.bind]
 
 /-- The response holds the JSON of the data alone, with no metadata, and fails as the data does. -/
-theorem syncingResponse_eq {config : Config} {store : Store preset fork}
+theorem syncingResponse_eq {config : Config} {store : Store preset}
     {optimistic : OptimisticStore preset fork} {isSyncing elOffline : Bool} :
     syncingResponse config store optimistic isSyncing elOffline =
       (syncingStatus config store optimistic isSyncing elOffline).map

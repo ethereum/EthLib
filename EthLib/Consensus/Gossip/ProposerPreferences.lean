@@ -85,7 +85,7 @@ def Seen.proposerPreferencesFor (seen : Seen) (key : Slot × Root) : Option Prop
 
 /-- From Gloas: the checks of the preferences of a proposer on their topic, at a time in ms. -/
 def validateProposerPreferences (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
+    (store : Store preset) (gloas : .glamsterdam ≤ fork)
     (signed : SignedProposerPreferences fork) (currentTimeMs : UInt64) :
     Except ForkChoiceError ValidationResult :=
   let preferences := signed.message
@@ -117,8 +117,8 @@ def validateProposerPreferences (config : Config) (checks : SignatureChecks) (se
   match store.blockStates[preferences.dependentRoot]? with
   | none => return .ignore "dependent block failed validation"
   | some _ => do
-  -- The state at the fork of the store; one of another fork is an error, not a verdict.
-  let dependentState ← store.blockState preferences.dependentRoot
+  -- The state at the fork of the rule; one of another fork is an error, not a verdict.
+  let dependentState ← store.blockState fork preferences.dependentRoot
   -- Let `d` be the dependent slot of `e`.
   --
   -- REJECT unless the dependent block is at a slot at most `d`.
@@ -126,7 +126,7 @@ def validateProposerPreferences (config : Config) (checks : SignatureChecks) (se
   (rejectUnless (block.slot ≤ dependentSlot)
     "dependent block is after the shuffling dependent slot").andThenM fun _ => do
   -- IGNORE unless the dependent block is the head, or the parent of a known block after `d`.
-  let possible ← store.isValidDependentRoot config preferences.dependentRoot dependentSlot
+  let possible ← store.isValidDependentRoot config fork preferences.dependentRoot dependentSlot
   (ignoreUnless possible "dependent block is not a possible dependent block").andThenM
     fun _ => do
   -- The state of the dependent block, advanced to `t` when it is earlier.

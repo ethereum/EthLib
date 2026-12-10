@@ -65,8 +65,8 @@ theorem checkpointBlockRoot_of_processSlots {pre post wsState : BeaconState pres
 /-- The check accepts the post state of a block at the first slot, with the root of the block.
 
 The answer is then whether the current epoch is at most the end of the period. -/
-theorem isWithinWeakSubjectivityPeriod_of_stateTransition {storeFork : Base.Fork}
-    {store : Store preset storeFork} {pre post : BeaconState preset fork}
+theorem isWithinWeakSubjectivityPeriod_of_stateTransition
+    {store : Store preset} {pre post : BeaconState preset fork}
     {signed : SignedBeaconBlock preset fork} {epoch : Epoch} {root : Root} {period slot : UInt64}
     (positive : 0 < preset.SLOTS_PER_EPOCH)
     (computed : stateTransition config checks engine pre signed true = .ok post)
@@ -87,8 +87,8 @@ theorem isWithinWeakSubjectivityPeriod_of_stateTransition {storeFork : Base.Fork
 /-- The check accepts a state at an empty first slot, with the root of the last block before it.
 
 It assumes that the state root of that block is not zero. -/
-theorem isWithinWeakSubjectivityPeriod_of_processSlots {storeFork : Base.Fork}
-    {store : Store preset storeFork} {pre post wsState : BeaconState preset fork}
+theorem isWithinWeakSubjectivityPeriod_of_processSlots
+    {store : Store preset} {pre post wsState : BeaconState preset fork}
     {signed : SignedBeaconBlock preset fork} {epoch : Epoch} {start : Slot} {root : Root}
     {period slot : UInt64} {slotChecks : SignatureChecks}
     (positive : 0 < preset.SLOTS_PER_EPOCH)

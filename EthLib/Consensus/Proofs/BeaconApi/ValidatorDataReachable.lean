@@ -26,12 +26,12 @@ variable {preset : Preset} {fork : Fork} {config : Config}
 namespace Store
 
 variable {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {store : Store preset fork}
+  {store : Store preset}
 
 /-- A store that the handlers build holds the state after its head block. -/
-theorem Reachable.blockState_of_getHead
-    (reachable : Reachable config anchorState anchorBlock store) {head : ForkChoiceNode}
-    (found : store.getHead config = .ok head) :
+theorem ReachableAt.blockState_of_getHead
+    (reachable : ReachableAt config anchorState anchorBlock store) {head : ForkChoiceNode}
+    (found : store.getHead config fork = .ok head) :
     ∃ state, store.blockStates[head.root]? = some ⟨fork, state⟩ := by
   obtain ⟨block, held⟩ := getHead_known found
   obtain ⟨_, atFork⟩ := reachable.block_of_fork held
@@ -43,7 +43,7 @@ end Store
 namespace BeaconApi
 
 variable {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {store : Store preset fork}
+  {store : Store preset}
 
 /-- A forward store with a head never answers the attestation data with code 500.
 
@@ -61,7 +61,7 @@ theorem produceAttestationData_ne_internal_of_forwardReachable
     (room : (2 ^ 64 - 1) / config.SLOT_DURATION_MS.toNat +
       preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
     {optimistic : OptimisticStore preset fork} {slot : Slot} {committeeIndex : CommitteeIndex}
-    {head : ForkChoiceNode} (found : store.getHead config = .ok head)
+    {head : ForkChoiceNode} (found : store.getHead config fork = .ok head)
     -- The empty slots from the state of the head up to the slot succeed, when there are any.
     (advances : ∀ headState, store.blockStates[head.root]? = some ⟨fork, headState⟩ →
       headState.slot < slot → ∃ after, processSlots config .bls headState slot = .ok after) :
@@ -106,8 +106,8 @@ theorem produceAttestationData_ne_internal_of_forwardReachable
 /-- A store with a head never answers the payload attestation data with code 500. -/
 theorem producePayloadAttestationData_ne_internal_of_getHead {slot : Slot}
     {payloadPresent blobDataAvailable : Bool} {head : ForkChoiceNode}
-    (found : store.getHead config = .ok head) :
-    ¬ ∃ error, producePayloadAttestationData config store slot payloadPresent
+    (found : store.getHead config fork = .ok head) :
+    ¬ ∃ error, producePayloadAttestationData config fork store slot payloadPresent
       blobDataAvailable = .error error ∧ error.code = 500 := by
   rw [producePayloadAttestationData_internal_iff, found]
   simp

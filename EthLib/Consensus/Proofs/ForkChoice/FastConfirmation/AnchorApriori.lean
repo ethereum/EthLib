@@ -102,7 +102,7 @@ def AnchorAprioriEvidence {g : ForkedBeaconState preset}
       AnchorAprioriBound pre left right horizon.toNat
 
 /-- The epoch of a state that an honest store holds by `last` is within the horizon. -/
-theorem Execution.heldState_epoch_le_horizon {anchor : Store preset fork}
+theorem Execution.heldState_epoch_le_horizon {anchor : Store preset}
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (anchored : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (slots : 0 < config.SLOT_DURATION_MS) {horizon : Epoch} {last : Nat}
@@ -124,7 +124,7 @@ theorem Execution.heldState_epoch_le_horizon {anchor : Store preset fork}
   exact UInt64.le_trans stateLe (bounded w member k _ time epochOk)
 
 /-- The justified epoch of a state that an honest store holds by `last` is within the horizon. -/
-theorem Execution.heldJustified_epoch_le_horizon {anchor : Store preset fork}
+theorem Execution.heldJustified_epoch_le_horizon {anchor : Store preset}
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (anchored : ∀ w ∈ J, e.start w = anchor)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -146,7 +146,7 @@ theorem Execution.heldJustified_epoch_le_horizon {anchor : Store preset fork}
 The state ends a run from the anchor; it reads the anchor's room through the horizon.
 
 It also reads a registry limit of at most `2^40`. -/
-theorem Execution.heldState_registry_small {anchor : Store preset fork}
+theorem Execution.heldState_registry_small {anchor : Store preset}
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (anchored : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (slots : 0 < config.SLOT_DURATION_MS) {horizon : Epoch} {last : Nat}
@@ -166,7 +166,7 @@ theorem Execution.heldState_registry_small {anchor : Store preset fork}
   exact Nat.le_trans (run.registryWithinLimit_of_room inHorizon room) (small gloas)
 
 /-- Cross-store direct-safety evidence gives the a priori bound from the anchor, at every fork. -/
-theorem CrossStoreDirectSafetyEvidence.apriori {anchor : Store preset fork}
+theorem CrossStoreDirectSafetyEvidence.apriori {anchor : Store preset}
     {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩} {last : Nat}
     (evidence : CrossStoreDirectSafetyEvidence (e := e) pre last)
     -- Honest stores start from the anchor, whose block and state share a slot.
@@ -221,7 +221,7 @@ theorem CrossStoreDirectSafetyEvidence.apriori {anchor : Store preset fork}
         (pre.not_legacyKeyCollision_of_pq_le keys) delays backlog)⟩
 
 /-- Cross-store justified evidence gives the a priori bound from the anchor, at every fork. -/
-theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset fork}
+theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset}
     {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩} {last : Nat}
     (evidence : CrossStoreJustifiedEvidence (e := e) pre last)
     -- Honest stores start from the anchor, whose block and state share a slot.
@@ -276,7 +276,7 @@ theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset fork}
         (pre.not_legacyKeyCollision_of_pq_le keys) delays backlog)⟩
 
 /-- Historical direct-safety evidence gives the a priori bound from the anchor, at every fork. -/
-theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset fork}
+theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset}
     {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩} {last : Nat}
     (evidence : HistoricalDirectSafetyEvidence (e := e) pre last)
     -- Honest stores start from the anchor, whose block and state share a slot.
@@ -328,7 +328,7 @@ theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset fork}
         (pre.not_legacyKeyCollision_of_pq_le keys) delays backlog)⟩
 
 /-- Held-state finality evidence gives the a priori bound from the anchor, at every fork. -/
-theorem HeldStateFinalityEvidence.apriori {anchor : Store preset fork}
+theorem HeldStateFinalityEvidence.apriori {anchor : Store preset}
     {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩} {last : Nat}
     (evidence : HeldStateFinalityEvidence (e := e) pre last)
     -- Honest stores start from the anchor, whose block and state share a slot.
@@ -390,7 +390,7 @@ It says nothing where the guard of the drift fails at the epoch that the bound r
 
 That epoch is the later of the horizon and the epoch before the anchor's. -/
 theorem Execution.finalized_ancestor_of_heads_or_apriori
-    {Δ last : ℕ} {anchor : Store preset fork} {horizon : Epoch} {g : ForkedBeaconState preset}
+    {Δ last : ℕ} {anchor : Store preset} {horizon : Epoch} {g : ForkedBeaconState preset}
     -- The anchor state is reached by a run from genesis.
     (pre : Run config checks g ⟨fork, anchorState⟩) (genesis : Genesis config checks g)
     -- The preset meets the parameters of the bound and orders its caps.
@@ -438,8 +438,8 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori
     (afterNext : following.toNat ≤ (e.world k).time) (byLast : (e.world k).time ≤ last)
     (ready : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
-    {head : ForkChoiceNode} (headOk : ((e.world k).state w).getHead config = .ok head) :
-    ((e.world k).state w).isAncestor head
+    {head : ForkChoiceNode} (headOk : ((e.world k).state w).getHead config fork = .ok head) :
+    ((e.world k).state w).isAncestor fork head
         ⟨((e.world n).state u).finalizedCheckpoint.root, .pending⟩ = .ok true ∨
       HonestCollision (e := e) last ∨ AnchorAprioriEvidence (e := e) pre horizon last := by
   rcases e.finalized_ancestor_of_heads_or_evidence pre
@@ -463,7 +463,7 @@ It says nothing where the guard of the drift fails at the epoch that the bound r
 
 That epoch is the later of the horizon and the epoch before the anchor's. -/
 theorem Execution.observedRestart_covers_or_apriori
-    {Δ limit : ℕ} {anchor : Store preset fork} {horizon : Epoch} {g : ForkedBeaconState preset}
+    {Δ limit : ℕ} {anchor : Store preset} {horizon : Epoch} {g : ForkedBeaconState preset}
     -- The anchor state is reached by a run from genesis.
     (pre : Run config checks g ⟨fork, anchorState⟩) (genesis : Genesis config checks g)
     -- The preset meets the parameters of the bound and orders its caps.

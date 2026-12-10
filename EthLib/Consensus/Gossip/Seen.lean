@@ -87,7 +87,7 @@ structure Seen where
 
 namespace Store
 
-variable {preset : Preset} {fork : Fork} (config : Config) (store : Store preset fork)
+variable {preset : Preset} {fork : Fork} (config : Config) (store : Store preset)
 
 /-- Whether a slot starts after the clock plus the maximum gossip disparity.
 
@@ -174,9 +174,9 @@ def isCurrentOrPreviousEpoch (epoch : Epoch) (currentTimeMs : UInt64) :
   return current || previous
 
 /-- The state after the head of the fork choice. -/
-def headState : Except ForkChoiceError (BeaconState preset fork) := do
+def headState (fork : Fork) : Except ForkChoiceError (BeaconState preset fork) := do
   -- The state that the store holds for the root of the head.
-  store.blockState (← store.getHead config).root
+  store.blockState fork (← store.getHead config fork).root
 
 end Store
 

@@ -32,7 +32,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
 Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
-private theorem counted_stake_large {anchor : Store preset fork} {g : ForkedBeaconState preset}
+private theorem counted_stake_large {anchor : Store preset} {g : ForkedBeaconState preset}
     {horizon : Epoch} {last : Nat}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -89,7 +89,7 @@ private theorem counted_stake_large {anchor : Store preset fork} {g : ForkedBeac
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
 Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
-theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store preset fork}
+theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store preset}
     {g : ForkedBeaconState preset} {epoch horizon : Epoch} {last : Nat}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -124,7 +124,7 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
       (state = base ∨ ∃ (slot : Slot) (childRoot : Root) (child : ForkedBeaconBlock preset),
         ((e.world k).state w).blocks[childRoot]? = some child ∧ child.parentRoot = root ∧
         slot ≤ child.slot ∧ processSlots config checks base slot = .ok state) →
-      ((e.world k).state w).getCheckpointBlock root
+      ((e.world k).state w).getCheckpointBlock fork root
         ((e.world k).state w).justifiedCheckpoint.epoch =
           .ok ((e.world k).state w).justifiedCheckpoint.root →
       epoch < getCurrentEpoch state →
@@ -205,9 +205,9 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
     · exact ⟨state, path, .inr countedOk, (processSlot_slot countedOk).symm⟩
   -- The slots and the cached slot keep the backing.
   have backed : TargetFlagsVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
-        ((e.world k).state w).votesBelow config checks root) counted ∧
+        ((e.world k).state w).votesBelow fork config checks root) counted ∧
       PendingVoted config ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
-        ((e.world k).state w).votesBelow config checks root) counted := by
+        ((e.world k).state w).votesBelow fork config checks root) counted := by
     rcases shape with rfl | ⟨state, -, -, -, -, -, path, -, countedOk⟩
     · exact ⟨baseFlags, basePending⟩
     · obtain ⟨stateFlags, statePending, -⟩ : TargetFlagsVoted _ state ∧
@@ -234,7 +234,7 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
     rcases path with same | ⟨reachedSlot, slotsOk⟩
     · exact ⟨0, .inl same⟩
     · exact ⟨reachedSlot, .inr slotsOk⟩
-  have walk : ((e.world k).state w).getCheckpointBlock root
+  have walk : ((e.world k).state w).getCheckpointBlock fork root
       ((e.world k).state w).justifiedCheckpoint.epoch =
         .ok ((e.world k).state w).justifiedCheckpoint.root :=
     (reached.counted_history anchorSlot anchorHeader anchorZero
@@ -314,7 +314,7 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
     exact UInt64.lt_iff_toNat_lt.mpr (by omega)
   rcases member with earlier | below
   · exact absurd earlier (UInt64.not_le.mpr voteEpoch)
-  have voteWalk : ((e.world k).state w).getCheckpointBlock root vote.2.target.epoch =
+  have voteWalk : ((e.world k).state w).getCheckpointBlock fork root vote.2.target.epoch =
       .ok vote.2.target.root := by
     rw [target]
     exact walk
@@ -334,7 +334,7 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
 Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
-theorem Execution.justifiedHonestlySigned [DecidablePred (· ∈ J)] {anchor : Store preset fork}
+theorem Execution.justifiedHonestlySigned [DecidablePred (· ∈ J)] {anchor : Store preset}
     {g : ForkedBeaconState preset} {epoch horizon : Epoch} {first last : Nat}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)

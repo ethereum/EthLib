@@ -73,7 +73,7 @@ def consensusEngine (engine : ExecutionEngine preset fork) :
     verifyAndNotify engine.isValidBlockHash engine.isValidVersionedHashes fun _ _ _ => true
 
 /-- Whether the store holds a rival of a block: another root with the same slot and proposer. -/
-def hasRival (store : Store preset fork) (root : Root) (block : ForkedBeaconBlock preset) : Bool :=
+def hasRival (store : Store preset) (root : Root) (block : ForkedBeaconBlock preset) : Bool :=
   -- The source names an equivocation and does not define it.
   --
   -- EthLib's reading: a held block of another root, with the same slot and the same proposer.
@@ -111,8 +111,8 @@ def levelFailure (level : BroadcastValidation) (gossip : Option String)
 A refused object leaves the store and the messages seen as they were. -/
 def publish (context : SubmitContext preset fork) (seen : Seen) (level : BroadcastValidation)
     (message : GossipMessage preset fork) (consensus : Unit → Option String)
-    (rival : Unit → Bool) (integrate : Unit → Except ForkChoiceError (Store preset fork)) :
-    PublishOutcome × Store preset fork × Seen :=
+    (rival : Unit → Bool) (integrate : Unit → Except ForkChoiceError (Store preset)) :
+    PublishOutcome × Store preset × Seen :=
   -- The gossip checks of the topic of the object, with the messages seen after them.
   let (gossip, broadcast) := messageFailure context seen message
   -- Then the later checks of the level.
@@ -130,7 +130,7 @@ def publish (context : SubmitContext preset fork) (seen : Seen) (level : Broadca
 def blockConsensus (context : SubmitContext preset fork) (sources : BlockSources preset fork)
     (signed : SignedBeaconBlock preset fork) : Except ForkChoiceError Unit := do
   -- The state after the parent of the block.
-  let state ← context.store.blockState signed.message.parentRoot
+  let state ← context.store.blockState fork signed.message.parentRoot
   -- The source: every signature and every field of the block, except the payload transactions.
   --
   -- The transition checks the signatures, the fields and the state root of the block.
@@ -140,7 +140,7 @@ def blockConsensus (context : SubmitContext preset fork) (sources : BlockSources
     state signed true).mapError .transition
 
 /-- Whether the store holds a rival of a block, which then fails the highest level. -/
-def blockHasRival (store : Store preset fork) (block : BeaconBlock preset fork) : Bool :=
+def blockHasRival (store : Store preset) (block : BeaconBlock preset fork) : Bool :=
   match SszType.hashTreeRoot block with
   | .ok root => hasRival store root ⟨fork, block⟩
   -- A block whose root cannot be computed has no rival.
@@ -149,7 +149,7 @@ def blockHasRival (store : Store preset fork) (block : BeaconBlock preset fork) 
 /-- The answer to a block to publish, the store after it and the messages seen after it. -/
 def publishBlock (context : SubmitContext preset fork) (sources : BlockSources preset fork)
     (seen : Seen) (level : BroadcastValidation) (signed : SignedBeaconBlock preset fork) :
-    PublishOutcome × Store preset fork × Seen :=
+    PublishOutcome × Store preset × Seen :=
   -- The gossip message of the block on its topic.
   publish context seen level (.beaconBlock signed)
     (fun _ => checkFailure "consensus" (blockConsensus context sources signed))
@@ -162,7 +162,7 @@ def envelopeConsensus (context : SubmitContext preset fork) (sources : BlockSour
     (gloas : .glamsterdam ≤ fork) (signed : SignedExecutionPayloadEnvelope preset fork) :
     Except ForkChoiceError Unit := do
   -- The state after the block that the envelope names.
-  let state ← context.store.blockState signed.message.beaconBlockRoot
+  let state ← context.store.blockState fork signed.message.beaconBlockRoot
   -- The source: every signature and every field of the envelope.
   --
   -- They are checked against that state and the bid of the block.
@@ -174,7 +174,7 @@ def envelopeConsensus (context : SubmitContext preset fork) (sources : BlockSour
     signed).mapError .transition
 
 /-- Whether the block that an envelope names has a rival in the store. -/
-def envelopeHasRival (store : Store preset fork)
+def envelopeHasRival (store : Store preset)
     (signed : SignedExecutionPayloadEnvelope preset fork) : Bool :=
   -- The source: the beacon block of the envelope is not an equivocation.
   let root := signed.message.beaconBlockRoot
@@ -187,7 +187,7 @@ def envelopeHasRival (store : Store preset fork)
 def publishEnvelope (context : SubmitContext preset fork) (sources : BlockSources preset fork)
     (seen : Seen) (level : BroadcastValidation) (gloas : .glamsterdam ≤ fork)
     (signed : SignedExecutionPayloadEnvelope preset fork) :
-    PublishOutcome × Store preset fork × Seen :=
+    PublishOutcome × Store preset × Seen :=
   -- The gossip message of the envelope on its topic.
   publish context seen level (.executionPayloadEnvelope gloas signed)
     (fun _ => checkFailure "consensus" (envelopeConsensus context sources gloas signed))

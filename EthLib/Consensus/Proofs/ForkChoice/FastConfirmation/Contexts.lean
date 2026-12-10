@@ -26,7 +26,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
     genesisTimeMs) J}
 
 /-- Every honest store starts at the store of the anchor, whose block starts an epoch. -/
-structure AnchorCtx (anchor : Store preset fork) : Prop where
+structure AnchorCtx (anchor : Store preset) : Prop where
   /-- The anchor state and block initialize the anchor store. -/
   anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor
   /-- The anchor block is at the slot of the anchor state. -/

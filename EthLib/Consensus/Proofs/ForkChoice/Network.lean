@@ -47,22 +47,22 @@ A message that the handler rejects leaves the store as it was, and may be proces
 
 Carried operations can be retried and interleaved with other moves, without an ordered queue. -/
 inductive Handles (config : Config) (checks : SignatureChecks) (sources : BlockSources preset fork)
-    (time : ℕ) (view : Set (Message preset fork)) (store : Store preset fork) :
-    Store preset fork → Prop
+    (time : ℕ) (view : Set (Message preset fork)) (store : Store preset) :
+    Store preset → Prop
   /-- The store after a tick at the time. -/
-  | tick {after : Store preset fork} :
+  | tick {after : Store preset} :
     -- A tick sets the store to the time, which must fit in 64 bits.
     --
     -- That time must not lie before the clock of the store.
     store.timeMs.toNat ≤ time → time < 2 ^ 64 → store.onTick config time.toUInt64 = .ok after →
       Handles config checks sources time view store after
   /-- The store after admitting a block of the view. -/
-  | block {after : Store preset fork} {signed : SignedBeaconBlock preset fork} :
+  | block {after : Store preset} {signed : SignedBeaconBlock preset fork} :
     -- Blocks are judged with the given sources outside the beacon chain.
     .block signed ∈ view → store.onBlock config checks sources signed = .ok after →
       Handles config checks sources time view store after
   /-- The store after an attestation carried by a block of the view that the store holds. -/
-  | blockAttestation {after : Store preset fork}
+  | blockAttestation {after : Store preset}
       {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
       {attestation : Attestation preset fork} :
     -- A received block and its carried votes and slashings are processed separately.
@@ -74,7 +74,7 @@ inductive Handles (config : Config) (checks : SignatureChecks) (sources : BlockS
       store.onAttestation config checks attestation (.block fun _ => blockRoot) = .ok after →
       Handles config checks sources time view store after
   /-- The store after a slashing carried by a block of the view that the store holds. -/
-  | blockAttesterSlashing {after : Store preset fork}
+  | blockAttesterSlashing {after : Store preset}
       {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
       {slashing : AttesterSlashing preset fork} :
     .block signed ∈ view →
@@ -83,23 +83,23 @@ inductive Handles (config : Config) (checks : SignatureChecks) (sources : BlockS
       store.onAttesterSlashing config checks slashing = .ok after →
       Handles config checks sources time view store after
   /-- The store after an attestation of the view. -/
-  | attestation {after : Store preset fork} {attestation : Attestation preset fork} :
+  | attestation {after : Store preset} {attestation : Attestation preset fork} :
     .attestation attestation ∈ view →
       store.onAttestation config checks attestation .wire = .ok after →
       Handles config checks sources time view store after
   /-- The store after an attester slashing of the view. -/
-  | attesterSlashing {after : Store preset fork} {slashing : AttesterSlashing preset fork} :
+  | attesterSlashing {after : Store preset} {slashing : AttesterSlashing preset fork} :
     .attesterSlashing slashing ∈ view →
       store.onAttesterSlashing config checks slashing = .ok after →
       Handles config checks sources time view store after
   /-- From Gloas, the store after a vote of the payload committee from the view. -/
-  | payloadAttestation {after : Store preset fork} {gloas : .glamsterdam ≤ fork}
+  | payloadAttestation {after : Store preset} {gloas : .glamsterdam ≤ fork}
       {message : PayloadAttestationMessage fork} :
     .payloadAttestation gloas message ∈ view →
       store.onPayloadAttestationMessage config checks gloas message false = .ok after →
       Handles config checks sources time view store after
   /-- From Gloas, the store after a signed envelope of the view. -/
-  | envelope {after : Store preset fork} {gloas : .glamsterdam ≤ fork}
+  | envelope {after : Store preset} {gloas : .glamsterdam ≤ fork}
       {signed : SignedExecutionPayloadEnvelope preset fork} :
     .envelope gloas signed ∈ view →
       -- Envelopes are judged with the given sources outside the beacon chain.
@@ -115,8 +115,8 @@ The moves of an honest validator are those of its store, with sources shared by 
 Those sources cover what lies outside the beacon chain, such as the execution engine. -/
 def forkChoice {ν κ : Type*} (config : Config) (checks : SignatureChecks)
     (sources : BlockSources preset fork) (signed : Message preset fork → Set (ν × κ))
-    (sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop) :
-    Protocol ν (Message preset fork) (Store preset fork) κ where
+    (sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop) :
+    Protocol ν (Message preset fork) (Store preset) κ where
   signed := signed
   Sends := sends
   Moves := fun _ time view store after => Handles config checks sources time view store after
@@ -126,10 +126,10 @@ variable {config : Config} {anchorState : BeaconState preset fork}
 
 /-- A move of the store leads from a reachable store to a reachable store. -/
 theorem Handles.reachable {checks : SignatureChecks} {sources : BlockSources preset fork}
-    {time : ℕ} {view : Set (Message preset fork)} {store after : Store preset fork}
+    {time : ℕ} {view : Set (Message preset fork)} {store after : Store preset}
     (handles : Handles config checks sources time view store after)
-    (reachable : Store.Reachable config anchorState anchorBlock store) :
-    Store.Reachable config anchorState anchorBlock after := by
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) :
+    Store.ReachableAt config anchorState anchorBlock after := by
   cases handles with
   | tick _ _ ticked => exact reachable.tick ticked
   | block _ added => exact reachable.block added
@@ -145,7 +145,7 @@ theorem Handles.reachable {checks : SignatureChecks} {sources : BlockSources pre
 Only an attestation adds a state, and no move removes one. -/
 theorem Handles.checkpointStates_of_found {checks : SignatureChecks}
     {sources : BlockSources preset fork} {time : ℕ} {view : Set (Message preset fork)}
-    {store after : Store preset fork}
+    {store after : Store preset}
     (handles : Handles config checks sources time view store after)
     {checkpoint : Checkpoint} {state : BeaconState preset fork}
     (found : store.checkpointStates[checkpoint]? = some ⟨fork, state⟩) :
@@ -171,7 +171,7 @@ theorem Handles.checkpointStates_of_found {checks : SignatureChecks}
 /-- Once a store admits a block, every later event retains it. -/
 theorem Execution.blocks_of_le {ν κ : Type*} [DecidableEq ν] {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : Message preset fork → Set (ν × κ)}
-    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
     {u : ν} {n k : ℕ} (later : n ≤ k) {root : Root} {block : ForkedBeaconBlock preset}
     (found : ((e.world n).state u).blocks[root]? = some block) :
@@ -195,7 +195,7 @@ theorem Execution.blocks_of_le {ν κ : Type*} [DecidableEq ν] {checks : Signat
 /-- A held block's epoch is the same at a later event. -/
 theorem Execution.getBlockEpoch_of_le {ν κ : Type*} [DecidableEq ν] {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : Message preset fork → Set (ν × κ)}
-    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
     {u : ν} {n k : ℕ} (later : n ≤ k)
     {root : Root} {epoch : Epoch}
@@ -210,11 +210,11 @@ theorem Execution.getBlockEpoch_of_le {ν κ : Type*} [DecidableEq ν] {checks :
 /-- An ancestor test of a store holds at every later event. -/
 theorem Execution.isAncestor_of_le {ν κ : Type*} [DecidableEq ν] {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : Message preset fork → Set (ν × κ)}
-    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
     {u : ν} {n k : ℕ} (later : n ≤ k) {node ancestor : ForkChoiceNode}
-    (descends : ((e.world n).state u).isAncestor node ancestor = .ok true) :
-    ((e.world k).state u).isAncestor node ancestor = .ok true := by
+    (descends : ((e.world n).state u).isAncestor fork node ancestor = .ok true) :
+    ((e.world k).state u).isAncestor fork node ancestor = .ok true := by
   have blocks {root : Root} {block : ForkedBeaconBlock preset}
       (found : ((e.world n).state u).blocks[root]? = some block) :
       ((e.world k).state u).blocks[root]? = some block :=
@@ -230,7 +230,7 @@ theorem Execution.isAncestor_of_le {ν κ : Type*} [DecidableEq ν] {checks : Si
 /-- A move of the store keeps each checkpoint, or moves it to one at a greater epoch. -/
 theorem Handles.checkpointsAdvance {checks : SignatureChecks}
     {sources : BlockSources preset fork} {time : ℕ} {view : Set (Message preset fork)}
-    {store after : Store preset fork}
+    {store after : Store preset}
     (handles : Handles config checks sources time view store after) :
     store.CheckpointsAdvance after := by
   cases handles with
@@ -248,7 +248,7 @@ theorem Handles.checkpointsAdvance {checks : SignatureChecks}
 theorem Execution.checkpointsAdvance_of_le {ν κ : Type*} [DecidableEq ν]
     {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
-    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
     (u : ν) {n k : ℕ} (later : n ≤ k) :
     ((e.world n).state u).CheckpointsAdvance ((e.world k).state u) := by
@@ -262,10 +262,10 @@ theorem Execution.checkpointsAdvance_of_le {ν κ : Type*} [DecidableEq ν]
 /-- A move of the store never lowers the unrealized justified epoch. -/
 private theorem Handles.unrealizedJustified_epoch_le {checks : SignatureChecks}
     {sources : BlockSources preset fork} {time : ℕ} {view : Set (Message preset fork)}
-    {store after : Store preset fork}
+    {store after : Store preset}
     (handles : Handles config checks sources time view store after) :
     store.unrealizedJustifiedCheckpoint.epoch ≤ after.unrealizedJustifiedCheckpoint.epoch := by
-  have same {moved : Store preset fork} (frame : Store.SameCheckpoints store moved) :
+  have same {moved : Store preset} (frame : Store.SameCheckpoints store moved) :
       store.unrealizedJustifiedCheckpoint.epoch ≤ moved.unrealizedJustifiedCheckpoint.epoch := by
     rw [frame.unrealizedJustified]
     exact UInt64.le_refl _
@@ -290,7 +290,7 @@ private theorem Handles.unrealizedJustified_epoch_le {checks : SignatureChecks}
 theorem Execution.unrealizedJustified_epoch_le_of_le {ν κ : Type*} [DecidableEq ν]
     {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
-    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
     (u : ν) {n k : ℕ} (later : n ≤ k) :
     ((e.world n).state u).unrealizedJustifiedCheckpoint.epoch ≤
@@ -306,9 +306,9 @@ theorem Execution.unrealizedJustified_epoch_le_of_le {ν κ : Type*} [DecidableE
 theorem Execution.anchor_unrealized_le {ν κ : Type*} [DecidableEq ν]
     {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
-    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
-    {anchor : Store preset fork} (start : ∀ w ∈ J, e.start w = anchor) {u : ν} (honest : u ∈ J)
+    {anchor : Store preset} (start : ∀ w ∈ J, e.start w = anchor) {u : ν} (honest : u ∈ J)
     (k : ℕ) :
     anchor.unrealizedJustifiedCheckpoint.epoch ≤
       ((e.world k).state u).unrealizedJustifiedCheckpoint.epoch := by
@@ -320,13 +320,13 @@ theorem Execution.anchor_unrealized_le {ν κ : Type*} [DecidableEq ν]
 Non-honest local states are frozen by this network model. -/
 theorem Execution.clock_bounds {ν κ : Type*} [DecidableEq ν] {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : Message preset fork → Set (ν × κ)}
-    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
     (v : ν) (i : ℕ) :
     ((e.world i).state v).genesisTimeMs = (e.start v).genesisTimeMs ∧
       (e.start v).timeMs ≤ ((e.world i).state v).timeMs ∧
       ((e.world i).state v).timeMs.toNat ≤ max (e.start v).timeMs.toNat (e.world i).time := by
-  have bounds {time : ℕ} {view} {s t : Store preset fork}
+  have bounds {time : ℕ} {view} {s t : Store preset}
       (h : Handles config checks sources time view s t) :
       t.genesisTimeMs = s.genesisTimeMs ∧ s.timeMs ≤ t.timeMs ∧
         t.timeMs.toNat ≤ max s.timeMs.toNat time := by
@@ -368,7 +368,7 @@ theorem Execution.clock_bounds {ν κ : Type*} [DecidableEq ν] {checks : Signat
 theorem Execution.exists_validated_of_blocks {ν κ : Type*} [DecidableEq ν]
     {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
-    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
     {v : ν} {n : ℕ} {r : Root} {b : ForkedBeaconBlock preset}
     (found : ((e.world n).state v).blocks[r]? = some b) :
@@ -384,7 +384,7 @@ theorem Execution.exists_validated_of_blocks {ν κ : Type*} [DecidableEq ν]
     · rcases ih held with old | ⟨i, lt, rest⟩
       · exact .inl old
       · exact .inr ⟨i, Nat.lt_trans lt (Nat.lt_succ_self n), rest⟩
-    have frames {s t : Store preset fork} (h : t.blocks = s.blocks)
+    have frames {s t : Store preset} (h : t.blocks = s.blocks)
         (old : s = (e.world n).state v) (new : t = (e.world (n+1)).state v) : False := by
       subst s
       subst t
@@ -429,11 +429,11 @@ theorem Execution.exists_validated_of_blocks {ν κ : Type*} [DecidableEq ν]
 theorem Execution.reachable_of_start {ν κ : Type*} [DecidableEq ν] {config : Config}
     {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
-    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork} {v : ν}
-    (start : Store.Reachable config anchorState anchorBlock (e.start v)) (i : ℕ) :
-    Store.Reachable config anchorState anchorBlock ((e.world i).state v) := by
+    (start : Store.ReachableAt config anchorState anchorBlock (e.start v)) (i : ℕ) :
+    Store.ReachableAt config anchorState anchorBlock ((e.world i).state v) := by
   induction i with
   | zero => exact start
   | succ i ih =>
@@ -446,15 +446,15 @@ theorem Execution.reachable_of_start {ν κ : Type*} [DecidableEq ν] {config : 
 The stores of the honest validators must be reachable at the start. -/
 theorem Execution.reachable {ν κ : Type*} [DecidableEq ν] {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : Message preset fork → Set (ν × κ)}
-    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
-    (start : ∀ v ∈ J, Store.Reachable config anchorState anchorBlock (e.start v)) (n : ℕ) :
-    ∀ v ∈ J, Store.Reachable config anchorState anchorBlock ((e.world n).state v) :=
+    (start : ∀ v ∈ J, Store.ReachableAt config anchorState anchorBlock (e.start v)) (n : ℕ) :
+    ∀ v ∈ J, Store.ReachableAt config anchorState anchorBlock ((e.world n).state v) :=
   fun v honest => e.reachable_of_start (start v honest) n
 
 /-- A move of an honest validator keeps its store reachable with a forward clock. -/
 theorem Handles.forwardReachable {checks : SignatureChecks} {sources : BlockSources preset fork}
-    {time : ℕ} {view : Set (Message preset fork)} {store after : Store preset fork}
+    {time : ℕ} {view : Set (Message preset fork)} {store after : Store preset}
     (handles : Handles config checks sources time view store after)
     (forward : Store.ForwardReachable config anchorState anchorBlock store) :
     Store.ForwardReachable config anchorState anchorBlock after := by
@@ -476,7 +476,7 @@ theorem Handles.forwardReachable {checks : SignatureChecks} {sources : BlockSour
 The stores of the honest validators must be reachable with a forward clock at the start. -/
 theorem Execution.forwardReachable {ν κ : Type*} [DecidableEq ν] {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : Message preset fork → Set (ν × κ)}
-    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
     (start : ∀ v ∈ J, Store.ForwardReachable config anchorState anchorBlock (e.start v)) (n : ℕ) :
     ∀ v ∈ J, Store.ForwardReachable config anchorState anchorBlock ((e.world n).state v) :=
@@ -487,7 +487,7 @@ theorem Execution.forwardReachable {ν κ : Type*} [DecidableEq ν] {checks : Si
 The clock of that store also stays forward. -/
 theorem Handles.forwardReachableWith {checks : SignatureChecks}
     {sources : BlockSources preset fork} {time : ℕ} {view : Set (Message preset fork)}
-    {store after : Store preset fork}
+    {store after : Store preset}
     (handles : Handles config checks sources time view store after)
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store) :
     Store.ForwardReachableWith config checks anchorState anchorBlock after := by
@@ -509,7 +509,7 @@ theorem Handles.forwardReachableWith {checks : SignatureChecks}
 The stores of the honest validators must be built that way at the start. -/
 theorem Execution.forwardReachableWith {ν κ : Type*} [DecidableEq ν] {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : Message preset fork → Set (ν × κ)}
-    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
     (start : ∀ v ∈ J, Store.ForwardReachableWith config checks anchorState anchorBlock (e.start v))
     (n : ℕ) :
@@ -553,14 +553,14 @@ theorem exists_getForkchoiceStore (config : Config) {state : BeaconState .mainne
   exact ⟨_, rfl⟩
 
 /-- A store ticks to a time in its current slot by setting its clock to that time alone. -/
-theorem onTick_sameSlot {store : Store preset fork} {slot : Slot} {timeMs : UInt64}
+theorem onTick_sameSlot {store : Store preset} {slot : Slot} {timeMs : UInt64}
     (current : store.getCurrentSlot config = .ok slot)
     (slotted : computeSlotAtTimeMs config store.genesisTimeMs timeMs = .ok slot) :
     store.onTick config timeMs = .ok { store with timeMs } := by
   have caught : Store.catchUp config store slot = .ok store := by
     rw [Store.catchUp]
     simp [current, bind, Except.bind, pure, Except.pure]
-  have later : ({ store with timeMs } : Store preset fork).getCurrentSlot config = .ok slot := by
+  have later : ({ store with timeMs } : Store preset).getCurrentSlot config = .ok slot := by
     simp [Store.getCurrentSlot, slotted, Except.mapError]
   have ticked : store.onTickPerSlot config timeMs = .ok { store with timeMs } := by
     simp [Store.onTickPerSlot, current, later, computeSlotsSinceEpochStart,
@@ -569,7 +569,7 @@ theorem onTick_sameSlot {store : Store preset fork} {slot : Slot} {timeMs : UInt
   simp [Store.onTick, slotted, caught, ticked, Except.mapError, bind, Except.bind]
 
 /-- A store whose clock has a slot ticks to its own time and stays as it is. -/
-theorem onTick_timeMs {store : Store preset fork} {slot : Slot}
+theorem onTick_timeMs {store : Store preset} {slot : Slot}
     (current : store.getCurrentSlot config = .ok slot) :
     store.onTick config store.timeMs = .ok store := by
   have slotted : computeSlotAtTimeMs config store.genesisTimeMs store.timeMs = .ok slot := by
@@ -583,7 +583,7 @@ theorem onTick_timeMs {store : Store preset fork} {slot : Slot}
 
 So an honest validator can move from such a store, whatever its view. -/
 theorem Handles.tick_anchor {checks : SignatureChecks} {sources : BlockSources preset fork}
-    {store : Store preset fork} (positive : 0 < config.SLOT_DURATION_MS)
+    {store : Store preset} (positive : 0 < config.SLOT_DURATION_MS)
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
     (view : Set (Message preset fork)) :
     Handles config checks sources store.timeMs.toNat view store store := by
@@ -597,7 +597,7 @@ theorem Handles.tick_anchor {checks : SignatureChecks} {sources : BlockSources p
 
 No message carries a signed statement here, so unforgeability asks nothing. -/
 theorem exists_forkChoice_execution {ν κ : Type*} [DecidableEq ν] (checks : SignatureChecks)
-    (sources : BlockSources preset fork) {store : Store preset fork}
+    (sources : BlockSources preset fork) {store : Store preset}
     (slots : 0 < config.SLOT_DURATION_MS)
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
     {J : Set ν} {v : ν} (honest : v ∈ J) (signed : SignedBeaconBlock preset fork) {Δ : ℕ}
@@ -623,7 +623,7 @@ theorem exists_forkChoice_execution {ν κ : Type*} [DecidableEq ν] (checks : S
       -- The execution is partially synchronous for every GST and every positive delay.
       (∀ GST, e.PartiallySynchronous GST Δ) ∧
       -- The stores stay reachable.
-      ∀ n, ∀ u ∈ J, Store.Reachable config anchorState anchorBlock ((e.world n).state u) := by
+      ∀ n, ∀ u ∈ J, Store.ReachableAt config anchorState anchorBlock ((e.world n).state u) := by
   obtain ⟨e, startTime, start, sends, time, states, delivered, sync⟩ :=
     exists_partiallySynchronous
       (P := forkChoice config checks sources (fun _ => (∅ : Set (ν × κ)))

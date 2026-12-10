@@ -31,10 +31,11 @@ def apiSyncingOf (args : StoreCaseArgs (List Root × Bool × Bool × Option PyVa
     Result PyValue := do
   let (name, fork, anchorState, anchorBlock, steps, verify, roots, isSyncing, elOffline,
     replacements) := args
-  let ⟨_, _, config, store⟩ ←
+  let ⟨_, fork, config, store⟩ ←
     storeOfCaseWith (name, fork, anchorState, anchorBlock, steps, verify) replacements
   let envelope ← toResult none
-    (BeaconApi.syncingResponse config store (optimisticWithBlocks store roots) isSyncing elOffline)
+    (BeaconApi.syncingResponse config store (optimisticWithBlocks (fork := fork) store roots)
+      isSyncing elOffline)
   return PyValue.ofJson envelope.toJson
 
 /-- The JSON response of the syncing endpoint, as a `dict`.

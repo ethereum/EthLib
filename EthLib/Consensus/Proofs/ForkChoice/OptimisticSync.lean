@@ -1111,24 +1111,24 @@ end OptimisticStore
 
 namespace Store
 
-variable {config : Config} {store : Store preset fork}
+variable {config : Config} {store : Store preset}
 
-variable (config store) in
+variable (config store fork) in
 /-- A leaf that agrees with the checkpoints, reached from a node through children. -/
 inductive ViableLeafAbove : ForkChoiceNode → ForkChoiceNode → Prop where
   /-- A node without children that agrees with the checkpoints is its own viable leaf. -/
-  | leaf {node : ForkChoiceNode} : store.getNodeChildren node = .ok [] →
-      store.isViableLeaf config node = .ok true → ViableLeafAbove node node
+  | leaf {node : ForkChoiceNode} : store.getNodeChildren fork node = .ok [] →
+      store.isViableLeaf config fork node = .ok true → ViableLeafAbove node node
   /-- A viable leaf of a child is a viable leaf of its parent. -/
   | child {node child leaf : ForkChoiceNode} {children : List ForkChoiceNode} :
-      store.getNodeChildren node = .ok children → child ∈ children →
+      store.getNodeChildren fork node = .ok children → child ∈ children →
       ViableLeafAbove child leaf → ViableLeafAbove node leaf
 
 /-- A tree filtered from a node is non-empty exactly when a viable leaf is reached from it. -/
 private theorem filterNodeTree_ne_nil_iff :
     ∀ {node : ForkChoiceNode} {nodes : List ForkChoiceNode},
-      store.filterNodeTree config node = .ok nodes →
-      (nodes ≠ [] ↔ ∃ leaf, store.ViableLeafAbove config node leaf) := by
+      store.filterNodeTree config fork node = .ok nodes →
+      (nodes ≠ [] ↔ ∃ leaf, store.ViableLeafAbove fork config node leaf) := by
   intro node
   induction hrank : store.nodeRank node using Nat.strong_induction_on generalizing node with
   | _ rank ih =>
@@ -1159,8 +1159,9 @@ private theorem filterNodeTree_ne_nil_iff :
     Except.ok.injEq] at walk
   obtain ⟨viable, viableOk, rfl⟩ := walk
   have below_iff : ∀ child ∈ children, ∀ below,
-      store.nodeRank child < store.nodeRank node → store.filterNodeTree config child = .ok below →
-        (below ≠ [] ↔ ∃ leaf, store.ViableLeafAbove config child leaf) :=
+      store.nodeRank child < store.nodeRank node →
+        store.filterNodeTree config fork child = .ok below →
+        (below ≠ [] ↔ ∃ leaf, store.ViableLeafAbove fork config child leaf) :=
     fun child _ below lower belowOk => ih _ (hrank ▸ lower) rfl belowOk
   constructor
   · intro ne
@@ -1195,15 +1196,15 @@ private theorem filterNodeTree_ne_nil_iff :
 
 /-- A tree filtered from a node is empty exactly when no viable leaf is reached from it. -/
 theorem filterNodeTree_eq_nil_iff {node : ForkChoiceNode} {nodes : List ForkChoiceNode}
-    (tree : store.filterNodeTree config node = .ok nodes) :
-    nodes = [] ↔ ¬∃ leaf, store.ViableLeafAbove config node leaf := by
+    (tree : store.filterNodeTree config fork node = .ok nodes) :
+    nodes = [] ↔ ¬∃ leaf, store.ViableLeafAbove fork config node leaf := by
   rw [← filterNodeTree_ne_nil_iff tree]
   exact not_not.symm
 
 /-- When the justified block was dropped, the tree has no viable branch. -/
 theorem hasNoViableBranch_of_not_contains
     (dropped : store.blocks.contains store.justifiedCheckpoint.root = false) :
-    store.hasNoViableBranch config = .ok true := by
+    store.hasNoViableBranch config fork = .ok true := by
   simp [hasNoViableBranch, dropped]
   rfl
 
@@ -1212,9 +1213,10 @@ theorem hasNoViableBranch_of_not_contains
 The leaves are reached from the justified block, and the filter of the tree must succeed. -/
 theorem hasNoViableBranch_eq_ok_true_iff
     (known : store.blocks.contains store.justifiedCheckpoint.root = true)
-    {nodes : List ForkChoiceNode} (tree : store.getFilteredNodeTree config = .ok nodes) :
-    store.hasNoViableBranch config = .ok true ↔
-      ¬∃ leaf, store.ViableLeafAbove config ⟨store.justifiedCheckpoint.root, .pending⟩ leaf := by
+    {nodes : List ForkChoiceNode} (tree : store.getFilteredNodeTree config fork = .ok nodes) :
+    store.hasNoViableBranch config fork = .ok true ↔
+      ¬∃ leaf,
+        store.ViableLeafAbove fork config ⟨store.justifiedCheckpoint.root, .pending⟩ leaf := by
   rw [← filterNodeTree_eq_nil_iff tree]
   simp [hasNoViableBranch, known, tree, bind, Except.bind, pure, Except.pure]
 
@@ -1222,7 +1224,7 @@ end Store
 
 /-- A node whose head is optimistic is an optimistic node, whatever its tree, at every fork. -/
 theorem isOptimisticNode_of_isHeadOptimistic {config : Config}
-    {optimistic : OptimisticStore preset fork} (store : Store preset fork)
+    {optimistic : OptimisticStore preset fork} (store : Store preset)
     (head : optimistic.isHeadOptimistic = .ok true) :
     isOptimisticNode config optimistic store = .ok true := by
   simp only [isOptimisticNode, head, bind, Except.bind, ↓reduceIte]
@@ -1230,7 +1232,7 @@ theorem isOptimisticNode_of_isHeadOptimistic {config : Config}
 
 /-- A node fails, at every fork, as the optimism of its head fails. -/
 theorem isOptimisticNode_of_isHeadOptimistic_error {config : Config}
-    {optimistic : OptimisticStore preset fork} (store : Store preset fork)
+    {optimistic : OptimisticStore preset fork} (store : Store preset)
     {error : ForkChoiceError} (failed : optimistic.isHeadOptimistic = .error error) :
     isOptimisticNode config optimistic store = .error error := by
   simp only [isOptimisticNode, failed, bind, Except.bind]
@@ -1239,11 +1241,11 @@ theorem isOptimisticNode_of_isHeadOptimistic_error {config : Config}
 
 That case needs a dropped block at or above the justified block, then no viable branch. -/
 theorem isOptimisticNode_of_not_isHeadOptimistic {config : Config}
-    {optimistic : OptimisticStore preset fork} (store : Store preset fork)
+    {optimistic : OptimisticStore preset fork} (store : Store preset)
     (head : optimistic.isHeadOptimistic = .ok false)
     {dropped : Bool} (found : optimistic.invalidatedAbove store = .ok dropped) :
     isOptimisticNode config optimistic store =
-      if dropped then store.hasNoViableBranch config else .ok false := by
+      if dropped then store.hasNoViableBranch config fork else .ok false := by
   cases dropped
   · simp [isOptimisticNode, head, found, bind, Except.bind]
     rfl
@@ -1261,9 +1263,9 @@ theorem BlockSources.withPayloadStatus_engine_of_ne (sources : BlockSources pres
 
 /-- From Gloas: an envelope whose payload is invalidated is rejected. -/
 theorem Store.onExecutionPayloadEnvelope_ne_ok_of_invalidated {config : Config}
-    {store : Store preset fork} {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {store : Store preset} {checks : SignatureChecks} {sources : BlockSources preset fork}
     {gloas : .glamsterdam ≤ fork} {signed : SignedExecutionPayloadEnvelope preset fork}
-    (after : Store preset fork) :
+    (after : Store preset) :
     store.onExecutionPayloadEnvelope config checks
       (sources.withPayloadStatus PAYLOAD_STATUS_INVALIDATED) gloas signed ≠ .ok after := by
   intro accepted
@@ -1274,7 +1276,7 @@ theorem Store.onExecutionPayloadEnvelope_ne_ok_of_invalidated {config : Config}
 /-- From Gloas, the optimism of its node lets a builder bid exactly when the node is not optimistic.
 -/
 theorem mayBuilderSubmitBid_eq_ok_iff {config : Config} {optimistic : OptimisticStore preset fork}
-    {store : Store preset fork} {gloas : .glamsterdam ≤ fork} {may : Bool} :
+    {store : Store preset} {gloas : .glamsterdam ≤ fork} {may : Bool} :
     mayBuilderSubmitBid config optimistic store gloas = .ok may ↔
       isOptimisticNode config optimistic store = .ok !may := by
   unfold mayBuilderSubmitBid

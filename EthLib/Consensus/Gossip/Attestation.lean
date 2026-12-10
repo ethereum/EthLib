@@ -61,7 +61,7 @@ def SubnetError.toForkChoice {ε : Type} : SubnetError ε → ForkChoiceError
   | _ => .arith .overflow
 
 /-- Whether the block voted for is known, and passed validation. -/
-def votedBlockOutcome (store : Store preset fork) (root : Root) : ValidationResult :=
+def votedBlockOutcome (store : Store preset) (root : Root) : ValidationResult :=
   -- IGNORE unless the store holds the block voted for.
   (ignoreUnless (store.blocks.contains root) "block being voted for has not been seen").andThen
     fun _ =>
@@ -77,10 +77,11 @@ From PQ it is advanced only when the epoch is past the lookahead of the state's 
 Within the lookahead the state already fixes the committees of the epoch.
 
 From PQ, a state whose epoch plus the lookahead overflows 64 bits is an error. -/
-def Store.voteState (config : Config) (checks : SignatureChecks) (store : Store preset fork)
+def Store.voteState (config : Config) (fork : Fork) (checks : SignatureChecks)
+    (store : Store preset)
     (root : Root) (epoch : Epoch) : Except ForkChoiceError (BeaconState preset fork) :=
   if .pq ≤ fork then do
-    let base ← store.blockState root
+    let base ← store.blockState fork root
     -- Let `e` be the epoch of the state.
     --
     -- The state advances to the start of the epoch only when `e + MIN_SEED_LOOKAHEAD` is earlier.
@@ -90,10 +91,10 @@ def Store.voteState (config : Config) (checks : SignatureChecks) (store : Store 
       (processSlots config checks base start).mapError .transition
     else pure base
   -- Before PQ the state advances to the start of the epoch whenever it is earlier.
-  else store.blockStateAtEpoch config checks root epoch
+  else store.blockStateAtEpoch config fork checks root epoch
 
 /-- The checks of the clock on the slot of a vote, with the reasons of the topic from Deneb. -/
-def voteTimeOutcome (config : Config) (store : Store preset fork) (slot : Slot)
+def voteTimeOutcome (config : Config) (fork : Fork) (store : Store preset) (slot : Slot)
     (currentTimeMs : UInt64) (futureReason epochReason : String) :
     Except ForkChoiceError ValidationResult := do
   if .dencun ≤ fork then
@@ -116,19 +117,19 @@ def voteTimeOutcome (config : Config) (store : Store preset fork) (slot : Slot)
 
 /-- The last checks of a vote: its target and the finalized checkpoint are ancestors of its block.
 -/
-def voteAncestryOutcome (store : Store preset fork) (root : Root) (target : Checkpoint) :
+def voteAncestryOutcome (fork : Fork) (store : Store preset) (root : Root) (target : Checkpoint) :
     Except ForkChoiceError ValidationResult := do
   -- REJECT unless the target root is the ancestor of the block voted for at the target epoch.
-  let targetBlock ← store.getCheckpointBlock root target.epoch
+  let targetBlock ← store.getCheckpointBlock fork root target.epoch
   (rejectUnless (targetBlock == target.root)
     "target block is not an ancestor of LMD vote block").andThenM fun _ => do
   -- IGNORE unless the finalized root is its ancestor at the finalized epoch.
-  let finalizedBlock ← store.getCheckpointBlock root store.finalizedCheckpoint.epoch
+  let finalizedBlock ← store.getCheckpointBlock fork root store.finalizedCheckpoint.epoch
   return ignoreUnless (finalizedBlock == store.finalizedCheckpoint.root)
     "finalized checkpoint is not an ancestor of block"
 
 /-- From Gloas: the checks of the payload that a vote sees, once its other checks pass. -/
-def attestationPayloadOutcome (store : Store preset fork) (statuses : PayloadStatuses)
+def attestationPayloadOutcome (fork : Fork) (store : Store preset) (statuses : PayloadStatuses)
     (data : AttestationData) : Except ForkChoiceError ValidationResult := do
   if .glamsterdam ≤ fork then
     -- REJECT when the vote is in the slot of its block and its index is not 0.
@@ -155,12 +156,13 @@ def attestationPayloadOutcome (store : Store preset fork) (statuses : PayloadSta
   else return .accept
 
 /-- The last checks of a vote: its ancestors, then from Gloas the payload it sees. -/
-def voteOutcome (store : Store preset fork) (statuses : PayloadStatuses) (data : AttestationData) :
+def voteOutcome (fork : Fork) (store : Store preset) (statuses : PayloadStatuses)
+    (data : AttestationData) :
     Except ForkChoiceError ValidationResult := do
   -- The checks of the target and of the finalized checkpoint.
-  (← voteAncestryOutcome store data.beaconBlockRoot data.target).andThenM fun _ =>
+  (← voteAncestryOutcome fork store data.beaconBlockRoot data.target).andThenM fun _ =>
   -- From Gloas, the checks of the payload that the vote sees.
-  attestationPayloadOutcome store statuses data
+  attestationPayloadOutcome fork store statuses data
 
 /-- From Electra: whether the index in the data of a vote is allowed. -/
 def isValidDataIndex (fork : Fork) (index : CommitteeIndex) : Bool :=
@@ -198,7 +200,7 @@ def isAggregator (committeeSize : Nat) (selectionProof : BLSSignature) : Bool :=
 
 /-- Before Electra: the checks of an attestation on a subnet, at a time in milliseconds. -/
 def validateBeaconAttestation (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (early : fork < .pectra) (attestation : Attestation preset fork)
+    (store : Store preset) (early : fork < .pectra) (attestation : Attestation preset fork)
     (currentTimeMs subnetId : UInt64) : Except ForkChoiceError ValidationResult :=
   let data := attestation.data
   let bits := attestation.aggregationBits.bits
@@ -207,7 +209,8 @@ def validateBeaconAttestation (config : Config) (checks : SignatureChecks) (seen
   -- IGNORE unless the clock allows the slot of the vote.
   --
   -- The clock and target checks come before the state is read, so a far slot is not advanced to.
-  (← voteTimeOutcome config store data.slot currentTimeMs "attestation slot is from a future slot"
+  (← voteTimeOutcome config fork store data.slot currentTimeMs
+    "attestation slot is from a future slot"
     "attestation epoch is not current or previous epoch").andThenM fun _ =>
   -- REJECT unless the target epoch is the epoch of the slot.
   (rejectUnless (data.target.epoch == computeEpochAtSlot preset data.slot)
@@ -215,7 +218,7 @@ def validateBeaconAttestation (config : Config) (checks : SignatureChecks) (seen
   -- The checks that follow read the state of the voted block, advanced to the target epoch.
   --
   -- So the committee is the committee of the vote's epoch on its branch, not the head's.
-  let state ← store.blockStateAtEpoch config checks data.beaconBlockRoot data.target.epoch
+  let state ← store.blockStateAtEpoch config fork checks data.beaconBlockRoot data.target.epoch
   -- REJECT unless the committee index is below the committee count per slot of the target epoch.
   let committees := getCommitteeCountPerSlot config state data.target.epoch
   (rejectUnless (data.index < committees) "committee index out of range").andThenM fun _ => do
@@ -244,14 +247,14 @@ def validateBeaconAttestation (config : Config) (checks : SignatureChecks) (seen
   let valid ← (isValidIndexedAttestation config checks state indexed).mapError .transition
   (rejectUnless valid "invalid attestation signature").andThenM fun _ =>
   -- The checks of the target and of the finalized checkpoint.
-  voteAncestryOutcome store data.beaconBlockRoot data.target
+  voteAncestryOutcome fork store data.beaconBlockRoot data.target
 
 /-- Before Electra: the attester of an attestation, whose key a valid attestation records. -/
 def beaconAttestationAttester (config : Config) (checks : SignatureChecks)
-    (store : Store preset fork) (attestation : Attestation preset fork) :
+    (store : Store preset) (attestation : Attestation preset fork) :
     Except ForkChoiceError (Option ValidatorIndex) := do
   -- The member whose bit is set, in the voted block's state advanced to the target epoch.
-  let state ← store.blockStateAtEpoch config checks attestation.data.beaconBlockRoot
+  let state ← store.blockStateAtEpoch config fork checks attestation.data.beaconBlockRoot
     attestation.data.target.epoch
   let committee ←
     (getBeaconCommittee config state attestation.data.slot attestation.data.index).mapError
@@ -267,7 +270,7 @@ def Seen.recordAttestation (seen : Seen) (target : Epoch) (attester : ValidatorI
 
 From Gloas the payload it sees is checked with the statuses of payloads. -/
 def validateSingleAttestation (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (statuses : PayloadStatuses) (_electra : .pectra ≤ fork)
+    (store : Store preset) (statuses : PayloadStatuses) (_electra : .pectra ≤ fork)
     (attestation : SingleAttestation fork) (currentTimeMs subnetId : UInt64) :
     Except ForkChoiceError ValidationResult :=
   let data := attestation.data
@@ -288,7 +291,8 @@ def validateSingleAttestation (config : Config) (checks : SignatureChecks) (seen
   -- IGNORE unless the clock allows the slot of the vote.
   --
   -- The clock and target checks come before the state is read, so a far slot is not advanced to.
-  (← voteTimeOutcome config store data.slot currentTimeMs "attestation slot is from a future slot"
+  (← voteTimeOutcome config fork store data.slot currentTimeMs
+    "attestation slot is from a future slot"
     "attestation epoch is not current or previous epoch").andThenM fun _ =>
   -- REJECT unless the target epoch is the epoch of the slot.
   (rejectUnless (data.target.epoch == computeEpochAtSlot preset data.slot)
@@ -298,7 +302,7 @@ def validateSingleAttestation (config : Config) (checks : SignatureChecks) (seen
   -- So the committee is the committee of the vote's epoch on its branch, not the head's.
   --
   -- From PQ the state advances only when the target epoch is past its lookahead.
-  let state ← store.voteState config checks data.beaconBlockRoot data.target.epoch
+  let state ← store.voteState config fork checks data.beaconBlockRoot data.target.epoch
   -- REJECT unless the committee index is below the committee count per slot of the target epoch.
   let committees := getCommitteeCountPerSlot config state data.target.epoch
   (rejectUnless (index < committees) "committee index out of range").andThenM fun _ => do
@@ -319,7 +323,7 @@ def validateSingleAttestation (config : Config) (checks : SignatureChecks) (seen
     attestation.xmssSignature
   (rejectUnless valid "invalid attestation signature").andThenM fun _ =>
   -- The checks of the target and of the finalized checkpoint, then from Gloas of the payload.
-  voteOutcome store statuses data
+  voteOutcome fork store statuses data
 
 /-! ## Aggregates -/
 
@@ -412,7 +416,7 @@ From Gloas the payload it sees is checked with the statuses of payloads.
 
 The committee and the participants share one shuffle of the epoch of its slot, computed once. -/
 def validateAggregateInCommittee (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (statuses : PayloadStatuses)
+    (store : Store preset) (statuses : PayloadStatuses)
     (signed : SignedAggregateAndProof preset fork)
     (index : CommitteeIndex) (currentTimeMs : UInt64) :
     Except ForkChoiceError ValidationResult := do
@@ -433,7 +437,8 @@ def validateAggregateInCommittee (config : Config) (checks : SignatureChecks) (s
   -- IGNORE unless the clock allows the slot of the vote.
   --
   -- The clock and target checks come before the state is read, so a far slot is not advanced to.
-  (← voteTimeOutcome config store data.slot currentTimeMs "aggregate slot is from a future slot"
+  (← voteTimeOutcome config fork store data.slot currentTimeMs
+    "aggregate slot is from a future slot"
     "aggregate epoch is not current or previous epoch").andThenM fun _ =>
   -- REJECT unless the target epoch is the epoch of the slot.
   (rejectUnless (data.target.epoch == computeEpochAtSlot preset data.slot)
@@ -443,7 +448,7 @@ def validateAggregateInCommittee (config : Config) (checks : SignatureChecks) (s
   -- So the committee is the committee of the vote's epoch on its branch, not the head's.
   --
   -- From PQ the state advances only when the target epoch is past its lookahead.
-  let state ← store.voteState config checks data.beaconBlockRoot data.target.epoch
+  let state ← store.voteState config fork checks data.beaconBlockRoot data.target.epoch
   -- REJECT unless the committee index is below the committee count per slot of the target epoch.
   (rejectUnless (index < getCommitteeCountPerSlot config state data.target.epoch)
     "committee index out of range").andThenM fun _ => do
@@ -465,11 +470,11 @@ def validateAggregateInCommittee (config : Config) (checks : SignatureChecks) (s
   aggregateSignaturesOutcome config checks state signed index committee participants perSlot
     active shuffled fun _ =>
   -- The checks of the target and of the finalized checkpoint, then from Gloas of the payload.
-  voteOutcome store statuses data
+  voteOutcome fork store statuses data
 
 /-- The checks of a signed aggregate on its topic, at a time in milliseconds. -/
 def validateAggregateAndProof (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (statuses : PayloadStatuses)
+    (store : Store preset) (statuses : PayloadStatuses)
     (signed : SignedAggregateAndProof preset fork) (currentTimeMs : UInt64) :
     Except ForkChoiceError ValidationResult :=
   let aggregate := signed.message.aggregate

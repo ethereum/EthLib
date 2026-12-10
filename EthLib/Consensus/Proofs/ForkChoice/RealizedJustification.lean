@@ -259,8 +259,8 @@ variable {config : Config} {anchorState : BeaconState preset fork}
   {anchorBlock : BeaconBlock preset fork}
 
 /-- A cached unrealized justification is no older than the stored realized justification. -/
-private theorem walk_realized_le_unrealized {store : Store preset fork}
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+private theorem walk_realized_le_unrealized {store : Store preset}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     (sound : Invariant anchorState)
     {root : Root} {state : BeaconState preset fork} {checkpoint : Checkpoint}
     (stored : store.blockStates[root]? = some ⟨fork, state⟩)
@@ -281,15 +281,15 @@ private theorem walk_realized_le_unrealized {store : Store preset fork}
       ((reachable.ordered sound).2 stored).settled run
 
 /-- Realized justification cannot decrease along a held descendant chain. -/
-private theorem walk_realized_mono {store : Store preset fork}
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+private theorem walk_realized_mono {store : Store preset}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {root tip : Root} {block : ForkedBeaconBlock preset}
     {base state : BeaconState preset fork}
     (known : store.blocks[root]? = some block)
     (baseStored : store.blockStates[root]? = some ⟨fork, base⟩)
     (tipStored : store.blockStates[tip]? = some ⟨fork, state⟩)
-    (descends : store.isAncestor ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true) :
+    (descends : store.isAncestor fork ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true) :
     base.currentJustifiedCheckpoint.epoch ≤ state.currentJustifiedCheckpoint.epoch := by
   obtain ⟨reached, walk, rooted⟩ := Store.getAncestor_of_isAncestor known descends
   have rel := reachable.relation_of_getAncestor
@@ -306,17 +306,17 @@ private theorem walk_realized_mono {store : Store preset fork}
 /-- Every descendant source is at least as recent as the root's realized justification.
 
 A block's voting source is its realized justification, or the unrealized one of its pull-up. -/
-theorem Store.Reachable.realized_le_source {config : Config}
+theorem Store.ReachableAt.realized_le_source {config : Config}
     {anchorState : BeaconState preset fork}
-    {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    {anchorBlock : BeaconBlock preset fork} {store : Store preset}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {root tip : Root} {block : ForkedBeaconBlock preset} {base : BeaconState preset fork}
     {source : Checkpoint}
     (known : store.blocks[root]? = some block)
     (stored : store.blockStates[root]? = some ⟨fork, base⟩)
-    (descends : store.isAncestor ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true)
-    (read : store.getVotingSource config tip = .ok source) :
+    (descends : store.isAncestor fork ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (read : store.getVotingSource config fork tip = .ok source) :
     base.currentJustifiedCheckpoint.epoch ≤ source.epoch := by
   unfold Store.getVotingSource at read
   simp only [bind_ok_iff] at read
@@ -339,8 +339,8 @@ theorem Store.Reachable.realized_le_source {config : Config}
     exact mono
 
 /-- Every block state of a reachable store keeps both state properties. -/
-private theorem Store.Reachable.states_finalBelow {store : Store preset fork}
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+private theorem Store.ReachableAt.states_finalBelow {store : Store preset}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     (sound : Invariant anchorState) {root : Root} {state : BeaconState preset fork}
     (found : store.blockStates[root]? = some ⟨fork, state⟩) :
     FinalBelow (getCurrentEpoch anchorState).toNat state ∧
@@ -356,18 +356,18 @@ private theorem Store.Reachable.states_finalBelow {store : Store preset fork}
     found
 
 /-- A store whose realized and unrealized pairs are both in order. -/
-private def StoreBelow (a : ℕ) (store : Store preset fork) : Prop :=
+private def StoreBelow (a : ℕ) (store : Store preset) : Prop :=
   PairBelow a store.justifiedCheckpoint store.finalizedCheckpoint ∧
     PairBelow a store.unrealizedJustifiedCheckpoint store.unrealizedFinalizedCheckpoint
 
-private theorem StoreBelow.same {a : ℕ} {s t : Store preset fork}
+private theorem StoreBelow.same {a : ℕ} {s t : Store preset}
     (same : Store.SameCheckpoints s t) (h : StoreBelow a s) : StoreBelow a t := by
   unfold StoreBelow
   rw [same.justified, same.finalized, same.unrealizedJustified, same.unrealizedFinalized]
   exact h
 
 /-- Moving the realized pair to an ordered pair keeps the store in order. -/
-private theorem StoreBelow.update {a : ℕ} {s : Store preset fork} {j f : Checkpoint}
+private theorem StoreBelow.update {a : ℕ} {s : Store preset} {j f : Checkpoint}
     (h : StoreBelow a s) (pair : PairBelow a j f) : StoreBelow a (s.updateCheckpoints j f) := by
   obtain ⟨realized, unrealized⟩ := h
   rw [Store.updateCheckpoints_eq]
@@ -376,7 +376,7 @@ private theorem StoreBelow.update {a : ℕ} {s : Store preset fork} {j f : Check
   omega
 
 /-- Moving the unrealized pair to an ordered pair keeps the store in order. -/
-private theorem StoreBelow.updateUnrealized {a : ℕ} {s : Store preset fork} {j f : Checkpoint}
+private theorem StoreBelow.updateUnrealized {a : ℕ} {s : Store preset} {j f : Checkpoint}
     (h : StoreBelow a s) (pair : PairBelow a j f) :
     StoreBelow a (s.updateUnrealizedCheckpoints j f) := by
   obtain ⟨realized, unrealized⟩ := h
@@ -386,7 +386,7 @@ private theorem StoreBelow.updateUnrealized {a : ℕ} {s : Store preset fork} {j
   omega
 
 /-- A tick within a slot keeps the store in order. -/
-private theorem StoreBelow.onTickPerSlot {a : ℕ} {s t : Store preset fork} {time : UInt64}
+private theorem StoreBelow.onTickPerSlot {a : ℕ} {s t : Store preset} {time : UInt64}
     (h : StoreBelow a s) (ticked : s.onTickPerSlot config time = .ok t) : StoreBelow a t := by
   obtain ⟨-, -, -, -, -, moved, which, same, -⟩ := Store.onTickPerSlot_frame ticked
   apply StoreBelow.same same
@@ -395,8 +395,8 @@ private theorem StoreBelow.onTickPerSlot {a : ℕ} {s t : Store preset fork} {ti
   · exact h.update h.2
 
 /-- Every reachable store has both of its pairs in order. -/
-private theorem Store.Reachable.storeBelow {store : Store preset fork}
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+private theorem Store.ReachableAt.storeBelow {store : Store preset}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     (sound : Invariant anchorState) : StoreBelow (getCurrentEpoch anchorState).toNat store := by
   induction reachable with
   | anchor made =>
@@ -409,7 +409,7 @@ private theorem Store.Reachable.storeBelow {store : Store preset fork}
     exact (Store.catchUp_preserves (P := StoreBelow (getCurrentEpoch anchorState).toNat)
       (fun h tick => h.onTickPerSlot tick) ih caughtUp).onTickPerSlot ticked
   | @block prior after checks sources signed reached added ih =>
-    have reachedAfter := Store.Reachable.block reached added
+    have reachedAfter := Store.ReachableAt.block reached added
     cases root : SszType.hashTreeRoot signed.message with
     | error err => simp [Store.onBlock, root, Except.mapError, bind, Except.bind] at added
     | ok blockRoot =>
@@ -457,8 +457,8 @@ private theorem Store.Reachable.storeBelow {store : Store preset fork}
 /-- A reachable store finalizes at the anchor's epoch or earlier, or before its justified epoch.
 
 The anchor state must keep the invariant of the state transition. -/
-theorem Store.Reachable.finalized_lt_justified_or_anchor {store : Store preset fork}
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+theorem Store.ReachableAt.finalized_lt_justified_or_anchor {store : Store preset}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     (sound : Invariant anchorState) :
     store.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState ∨
       store.finalizedCheckpoint.epoch < store.justifiedCheckpoint.epoch := by
@@ -468,13 +468,13 @@ theorem Store.Reachable.finalized_lt_justified_or_anchor {store : Store preset f
 
 /-- A voting source of a forward-reachable store is no later than its justified checkpoint. -/
 theorem Store.ForwardReachable.votingSource_le_justified
-    {store : Store preset fork}
+    {store : Store preset}
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (sound : Invariant anchorState) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (slots : 0 < config.SLOT_DURATION_MS)
     (anchorLower : getCurrentEpoch anchorState ≤ store.justifiedCheckpoint.epoch)
     {tip : Root} {source : Checkpoint}
-    (read : store.getVotingSource config tip = .ok source) :
+    (read : store.getVotingSource config fork tip = .ok source) :
     source.epoch ≤ store.justifiedCheckpoint.epoch := by
   have reached := forward.reachable
   unfold Store.getVotingSource at read
@@ -506,9 +506,9 @@ theorem Store.ForwardReachable.votingSource_le_justified
 /-- The justified epoch of a reachable store is at most its unrealized justified epoch.
 
 The anchor state must keep the invariant of the state transition. -/
-theorem Store.Reachable.justified_epoch_le_unrealized {store : Store preset fork}
+theorem Store.ReachableAt.justified_epoch_le_unrealized {store : Store preset}
     (anchor : Invariant anchorState)
-    (reachable : Store.Reachable config anchorState anchorBlock store) :
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) :
     store.justifiedCheckpoint.epoch ≤ store.unrealizedJustifiedCheckpoint.epoch := by
   induction reachable with
   | anchor made =>
@@ -546,7 +546,7 @@ theorem Store.Reachable.justified_epoch_le_unrealized {store : Store preset fork
 /-- A stored unrealized justification is at most the store's unrealized justified checkpoint.
 
 The anchor state must keep the invariant of the state transition. -/
-theorem Store.ForwardReachable.unrealizedJustification_epoch_le {store : Store preset fork}
+theorem Store.ForwardReachable.unrealizedJustification_epoch_le {store : Store preset}
     (sound : Invariant anchorState)
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (slots : 0 < config.SLOT_DURATION_MS)
@@ -559,18 +559,19 @@ theorem Store.ForwardReachable.unrealizedJustification_epoch_le {store : Store p
   · rw [epochEq]
     exact UInt64.le_trans reachable.anchor_le_finalized (UInt64.le_trans
       (reachable.finalized_le_justified sound)
-      (Store.Reachable.justified_epoch_le_unrealized sound reachable))
+      (Store.ReachableAt.justified_epoch_le_unrealized sound reachable))
   · obtain ⟨_, known⟩ := reachable.known_of_blockState held
     exact forward.pulledUp_le_unrealized sound positive slots known held run
 
 /-- A voting source of a store is at most its unrealized justified checkpoint.
 
 The anchor state must keep the invariant of the state transition. -/
-theorem Store.ForwardReachable.votingSource_epoch_le {store : Store preset fork}
+theorem Store.ForwardReachable.votingSource_epoch_le {store : Store preset}
     (sound : Invariant anchorState)
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (slots : 0 < config.SLOT_DURATION_MS)
-    {root : Root} {source : Checkpoint} (voted : store.getVotingSource config root = .ok source) :
+    {root : Root} {source : Checkpoint}
+    (voted : store.getVotingSource config fork root = .ok source) :
     source.epoch ≤ store.unrealizedJustifiedCheckpoint.epoch := by
   unfold Store.getVotingSource at voted
   simp only [bind_ok_iff] at voted
@@ -585,6 +586,6 @@ theorem Store.ForwardReachable.votingSource_epoch_le {store : Store preset fork}
     obtain ⟨state, found, rfl⟩ := voted
     exact UInt64.le_trans
       (forward.reachable.justified_le_of_blockState sound (Store.blockState_ok_iff.mp found))
-      (Store.Reachable.justified_epoch_le_unrealized sound forward.reachable)
+      (Store.ReachableAt.justified_epoch_le_unrealized sound forward.reachable)
 
 end EthLib.Consensus

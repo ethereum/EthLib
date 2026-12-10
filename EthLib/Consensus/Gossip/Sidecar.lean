@@ -58,7 +58,7 @@ variable {preset : Preset} {fork : Fork}
 The noun names the sidecar in the reasons, and the signed noun names its header there.
 
 The proofs of the data run after the finalized ancestor and before the expected proposer. -/
-def validateSidecarHeader (config : Config) (checks : SignatureChecks) (store : Store preset fork)
+def validateSidecarHeader (config : Config) (checks : SignatureChecks) (store : Store preset)
     (noun signedNoun : String) (signed : SignedBeaconBlockHeader fork) (currentTimeMs : UInt64)
     (proofs : Unit → Except ForkChoiceError ValidationResult) :
     Except ForkChoiceError ValidationResult := do
@@ -80,10 +80,10 @@ def validateSidecarHeader (config : Config) (checks : SignatureChecks) (store : 
   match store.blockStates[header.parentRoot]? with
   | none => return .reject s!"{noun}'s parent failed validation"
   | some _ => do
-  -- The state at the fork of the store; one of another fork is an error, not a verdict.
-  let parentState ← store.blockState header.parentRoot
+  -- The state at the fork of the rule; one of another fork is an error, not a verdict.
+  let parentState ← store.blockState fork header.parentRoot
   -- The signature checks read the state of the head.
-  let state ← store.headState config
+  let state ← store.headState config fork
   -- Reject it unless the proposer index names a validator of that state.
   match state.validators.data[header.proposerIndex.toNat]? with
   | none => return .reject "proposer index out of range"
@@ -97,7 +97,8 @@ def validateSidecarHeader (config : Config) (checks : SignatureChecks) (store : 
   -- Reject it unless the finalized checkpoint is an ancestor of the block.
   --
   -- The ancestor of the parent at the first slot of the finalized epoch is the finalized root.
-  let finalizedBlock ← store.getCheckpointBlock header.parentRoot store.finalizedCheckpoint.epoch
+  let finalizedBlock ←
+    store.getCheckpointBlock fork header.parentRoot store.finalizedCheckpoint.epoch
   (rejectUnless (finalizedBlock == store.finalizedCheckpoint.root)
     s!"finalized checkpoint is not an ancestor of {noun}'s block").andThenM fun _ => do
   -- The proofs of the data, which reject the message when they fail.
@@ -109,7 +110,7 @@ def validateSidecarHeader (config : Config) (checks : SignatureChecks) (store : 
   return rejectUnless (header.proposerIndex == expected)
     s!"{noun} proposer_index does not match expected proposer"
 
-/-- The signed header of a blob sidecar, read at the fork of the store.
+/-- The signed header of a blob sidecar, read at the fork of the rule.
 
 Blob sidecars travel from Deneb to Electra, before PQ, so the header keeps its BLS signature. -/
 def blobSidecarHeader (blobs : .dencun ≤ fork ∧ fork < .fusaka) (sidecar : BlobSidecar preset) :
@@ -136,7 +137,7 @@ def blobSidecarProofs (setup : TrustedSetup) (fork : Fork) (sidecar : BlobSideca
 
 /-- At Deneb and Electra: the checks of a blob sidecar on a subnet, at a time in milliseconds. -/
 def validateBlobSidecar (config : Config) (checks : SignatureChecks) (setup : TrustedSetup)
-    (seen : Seen) (store : Store preset fork) (blobs : .dencun ≤ fork ∧ fork < .fusaka)
+    (seen : Seen) (store : Store preset) (blobs : .dencun ≤ fork ∧ fork < .fusaka)
     (sidecar : BlobSidecar preset) (currentTimeMs subnetId : UInt64) :
     Except ForkChoiceError ValidationResult :=
   -- Ignore it unless it is the first valid sidecar of its slot, its proposer and its index `i`.
@@ -183,7 +184,7 @@ def dataColumnSidecarProofs (setup : TrustedSetup) (before : fork < .glamsterdam
 /-- From Fulu, before Gloas: the checks of a column sidecar on a subnet, at a time in milliseconds.
 -/
 def validateDataColumnSidecar (config : Config) (checks : SignatureChecks) (setup : TrustedSetup)
-    (seen : Seen) (store : Store preset fork) (columns : .fusaka ≤ fork ∧ fork < .glamsterdam)
+    (seen : Seen) (store : Store preset) (columns : .fusaka ≤ fork ∧ fork < .glamsterdam)
     (sidecar : DataColumnSidecar preset fork) (currentTimeMs subnetId : UInt64) :
     Except ForkChoiceError ValidationResult :=
   -- Ignore it unless it is the first valid sidecar of its slot, its proposer and its column `j`.
@@ -222,7 +223,7 @@ The sidecar is checked against the commitments of the bid of its block, as [EIP-
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#p2p-changes
 -/
 def validateGloasDataColumnSidecar (config : Config) (setup : TrustedSetup) (seen : Seen)
-    (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
+    (store : Store preset) (gloas : .glamsterdam ≤ fork)
     (sidecar : DataColumnSidecar preset fork) (currentTimeMs subnetId : UInt64) :
     Except ForkChoiceError ValidationResult :=
   -- Let `r` be the block root that the sidecar names, and `j` its column.
@@ -318,7 +319,7 @@ def PartialHeaders.record (headers : PartialHeaders preset fork) (root : Root)
 
 /-- The checks of the header of a partial sidecar, for the block with a root. -/
 def partialHeaderOutcome (config : Config) (checks : SignatureChecks)
-    (headers : PartialHeaders preset fork) (store : Store preset fork) (root : Root)
+    (headers : PartialHeaders preset fork) (store : Store preset) (root : Root)
     (header : PartialDataColumnHeader preset fork) (currentTimeMs : UInt64) :
     Except ForkChoiceError ValidationResult :=
   -- Let `r` be the root of the block.
@@ -351,7 +352,7 @@ def partialHeaderOutcome (config : Config) (checks : SignatureChecks)
 
 /-- The checks of the cells of a partial sidecar, against the header recorded for their block. -/
 def partialCellsOutcome (config : Config) (setup : TrustedSetup)
-    (headers : PartialHeaders preset fork) (store : Store preset fork) (root : Root)
+    (headers : PartialHeaders preset fork) (store : Store preset) (root : Root)
     (sidecar : PartialDataColumnSidecar preset fork) (currentTimeMs : UInt64)
     (columnIndex : DataAvailability.ColumnIndex) : Except ForkChoiceError ValidationResult :=
   -- Ignore it unless a valid header is recorded for the root of the block.
@@ -401,7 +402,7 @@ The outcome comes with the headers after the message.
 
 A valid header is recorded before its cells are checked, so it stays recorded when they fail. -/
 def validatePartialDataColumnSidecar (config : Config) (checks : SignatureChecks)
-    (setup : TrustedSetup) (headers : PartialHeaders preset fork) (store : Store preset fork)
+    (setup : TrustedSetup) (headers : PartialHeaders preset fork) (store : Store preset)
     (_fulu : .fusaka ≤ fork ∧ fork < .glamsterdam) (sidecar : PartialDataColumnSidecar preset fork)
     (currentTimeMs : UInt64) (group : PartialDataColumnGroupID fork)
     (columnIndex : DataAvailability.ColumnIndex) :
@@ -431,7 +432,7 @@ def validatePartialDataColumnSidecar (config : Config) (checks : SignatureChecks
 /-- From Gloas: the checks of a partial sidecar of a group and a column.
 
 The rule reads no clock and records nothing. -/
-def validateGloasPartialDataColumnSidecar (setup : TrustedSetup) (store : Store preset fork)
+def validateGloasPartialDataColumnSidecar (setup : TrustedSetup) (store : Store preset)
     (gloas : .glamsterdam ≤ fork) (sidecar : PartialDataColumnSidecar preset fork)
     (group : PartialDataColumnGroupID fork) (columnIndex : DataAvailability.ColumnIndex) :
     Except ForkChoiceError ValidationResult :=

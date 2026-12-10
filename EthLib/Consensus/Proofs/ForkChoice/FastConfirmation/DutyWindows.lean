@@ -28,7 +28,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 /-- A slot no later than a store's current slot starts by the store's clock.
 
 The store must follow the model's time of genesis. -/
-public theorem slotStart_le_clock {store : Store preset fork}
+public theorem slotStart_le_clock {store : Store preset}
     (genesisEq : store.genesisTimeMs = genesisTimeMs) {current target : Slot}
     (currentOk : store.getCurrentSlot config = .ok current) (before : target ≤ current) :
     ∃ targetTime, computeTimeAtSlotMs config genesisTimeMs target = .ok targetTime ∧
@@ -45,7 +45,7 @@ Its slot is at or after the call's slot and before the store's current slot.
 So the duty starts at or after the call's time.
 
 The signer signs at its deadline, before the next slot starts, so before the store's clock. -/
-public theorem duty_window_of_slot_le {anchor : Store preset fork} {Δ : ℕ}
+public theorem duty_window_of_slot_le {anchor : Store preset} {Δ : ℕ}
     {callSlot current : Slot} {callStart : UInt64} {w v : ValidatorIndex} {k k' : ℕ}
     {data : AttestationData}
     (start : ∀ w ∈ J, e.start w = anchor) (fits : DelayFits fork config genesisTimeMs Δ)
@@ -79,7 +79,7 @@ public theorem duty_window_of_slot_le {anchor : Store preset fork} {Δ : ℕ}
 The duty falls inside the stretch that the root is covered over.
 
 An honest store holds the target's block. -/
-public theorem signerHead_of_duty {anchor : Store preset fork}
+public theorem signerHead_of_duty {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
@@ -93,12 +93,13 @@ public theorem signerHead_of_duty {anchor : Store preset fork}
     (low : first ≤ (e.world k').time) (lt : (e.world k').time < T)
     (k'Bound : (e.world k').time ≤ time) {checkpointBlock : ForkedBeaconBlock preset}
     (checkpointKnown : ((e.world k).state w).blocks[data.target.root]? = some checkpointBlock) :
-    ∃ head, ((e.world k').state v).isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true ∧
-      ((e.world k').state v).getCheckpointBlock head data.target.epoch = .ok data.target.root := by
+    ∃ head, ((e.world k').state v).isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true ∧
+      ((e.world k').state v).getCheckpointBlock fork head data.target.epoch =
+        .ok data.target.root := by
   obtain ⟨_, -, -, -, current, honestData, -⟩ := duty
-  have reachedV := e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) k' v
+  have reachedV := e.reachable (fun a ha => (start a ha) ▸ Store.ReachableAt.anchor anchored) k' v
     honest
-  have reachedW := e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) k w
+  have reachedW := e.reachable (fun a ha => (start a ha) ▸ Store.ReachableAt.anchor anchored) k w
     receiver
   obtain ⟨signerHead, signerHeadOk, targetRead⟩ := honestData.target_read reachedV anchorSlot
     anchorBoundary (roots v honest k' k'Bound) reachedW checkpointKnown
@@ -109,7 +110,7 @@ public theorem signerHead_of_duty {anchor : Store preset fork}
 /-- A store's justified checkpoint descends from a root, given an honest duty vote for it.
 
 Otherwise two honest stores collide on a block. -/
-public theorem justified_descends_of_duty {anchor : Store preset fork} {time T : ℕ}
+public theorem justified_descends_of_duty {anchor : Store preset} {time T : ℕ}
     {root : Root} {u : ValidatorIndex} {n : ℕ} {block : ForkedBeaconBlock preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -131,7 +132,7 @@ public theorem justified_descends_of_duty {anchor : Store preset fork} {time T :
     -- The duty falls between the call and the store's time.
     (afterCall : (e.world n).time ≤ (e.world k').time)
     (beforeStore : (e.world k').time < (e.world k).time) :
-    ((e.world k).state w).isAncestor
+    ((e.world k).state w).isAncestor fork
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
       HonestCollision (e := e) time := by
   rcases e.blocksAgree_or_collision time with agree | collision
@@ -139,9 +140,9 @@ public theorem justified_descends_of_duty {anchor : Store preset fork} {time T :
   · exact .inr collision
   refine .inl ?_
   have k'Bound : (e.world k').time ≤ time := by omega
-  have reachedV := e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) k' v
+  have reachedV := e.reachable (fun a ha => (start a ha) ▸ Store.ReachableAt.anchor anchored) k' v
     honest
-  have reachedW := e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) k w
+  have reachedW := e.reachable (fun a ha => (start a ha) ▸ Store.ReachableAt.anchor anchored) k w
     receiver
   -- The store holds its justified block, which is the signer's target.
   obtain ⟨justifiedBlock, justifiedKnown⟩ := justifiedKnown
@@ -169,18 +170,19 @@ public theorem justified_descends_of_duty {anchor : Store preset fork} {time T :
     (reachedV.anchorSlot_le (UInt64.le_of_eq anchorSlot) b'Found) ⟨_, justifiedKnown⟩ up
 
 /-- A counted voter outside the past committees has no duty before the call's slot. -/
-public theorem duty_after_call {time : ℕ} {anchor : Store preset fork}
+public theorem duty_after_call {time : ℕ} {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (retained : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (windows : AssignmentWindowAgreement (e := e) time)
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (nBound : (e.world n).time ≤ time)
-    {head : ForkChoiceNode} (headOk : ((e.world n).state u).getHead config = .ok head)
+    {head : ForkChoiceNode} (headOk : ((e.world n).state u).getHead config fork = .ok head)
     {current first last : Slot} {participants : Std.TreeSet ValidatorIndex}
     (currentOk : ((e.world n).state u).getCurrentSlot config = .ok current)
     (firstOk : computeStartSlotAtEpoch preset (computeEpochAtSlot preset current) = .ok first)
     (lastOk : subChecked current 1 = .ok last)
-    (participantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head.root first last =
+    (participantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork head.root
+      first last =
       .ok participants)
     {v : ValidatorIndex} (honest : v ∈ J) (unseen : v ∉ participants)
     {slot : Slot} {index : CommitteeIndex} (low : first ≤ slot)
@@ -206,7 +208,7 @@ public theorem duty_after_call {time : ℕ} {anchor : Store preset fork}
 
 /-- The first slot of a vote's target epoch is at or before the vote's slot. -/
 public theorem boundary_le_of_duty {v : ValidatorIndex} {time : ℕ}
-    {view : Set (Message preset fork)} {store : Store preset fork} {data : AttestationData}
+    {view : Set (Message preset fork)} {store : Store preset} {data : AttestationData}
     (duty : MaySign config checks sources anchorState anchorBlock assignment genesisTimeMs v
       time view store data)
     {boundary : Slot}

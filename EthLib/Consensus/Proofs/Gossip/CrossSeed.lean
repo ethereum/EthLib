@@ -274,7 +274,7 @@ theorem validateDataColumnSidecar_importBuilt {subscribed : List SubnetID} {seen
     {published : List (SubnetID × DataColumnSidecar preset fork)}
     (computed : importBuiltDataColumnSidecars config subscribed seen sidecars =
       .ok (published, seen'))
-    {checks : SignatureChecks} {setup : Cryptography.Kzg.TrustedSetup} {store : Store preset fork}
+    {checks : SignatureChecks} {setup : Cryptography.Kzg.TrustedSetup} {store : Store preset}
     {columns : .fusaka ≤ fork ∧ fork < .glamsterdam} {built sidecar : DataColumnSidecar preset fork}
     {currentTimeMs subnetId : UInt64} (member : built ∈ sidecars)
     (same : sameDataColumnSidecarKey built sidecar = true) :
@@ -296,7 +296,7 @@ theorem validateGloasDataColumnSidecar_importBuilt {subscribed : List SubnetID}
     {published : List (SubnetID × DataColumnSidecar preset fork)}
     (computed : importBuiltDataColumnSidecars config subscribed seen sidecars =
       .ok (published, seen'))
-    {setup : Cryptography.Kzg.TrustedSetup} {store : Store preset fork}
+    {setup : Cryptography.Kzg.TrustedSetup} {store : Store preset}
     {gloas : .glamsterdam ≤ fork} {built sidecar : DataColumnSidecar preset fork}
     {currentTimeMs subnetId : UInt64} (member : built ∈ sidecars)
     (same : sameDataColumnSidecarKey built sidecar = true) :

@@ -53,7 +53,7 @@ def marksLatestValid (latestValidHash : Hash32) (block : BeaconBlock preset fork
 
 namespace Store
 
-variable (store : Store preset fork)
+variable (store : Store preset)
 
 /-- The first invalid block of a chain, from a known block and its child on the chain.
 
@@ -66,7 +66,7 @@ def firstInvalidBlock (latestValidHash : Hash32) (child root : Root) :
   | some block =>
     -- When the hash names the payload of the block, the first invalid block is its child.
     --
-    -- The block is read at its own fork, whatever the fork of the store.
+    -- The block is read at its own fork, whatever the fork of the rule.
     if marksLatestValid latestValidHash block.value then pure (some child)
     else
       -- Else the walk climbs to the parent, whose slot is lower.
@@ -87,7 +87,7 @@ The votes for those blocks and their boost are dropped too.
 
 So is every record kept by block root, such as the payloads and the votes of the payload committee.
 -/
-def removeBlocks (roots : List Root) : Store preset fork :=
+def removeBlocks (roots : List Root) : Store preset :=
   -- A root is kept when it is not among the roots given.
   let kept (root : Root) := !roots.contains root
   -- Each record kept by block root drops the removed roots, and so do the votes.
@@ -110,12 +110,12 @@ def removeBlocks (roots : List Root) : Store preset fork :=
 /-- The store without a known block and every known block that descends from it.
 
 An unknown root removes nothing. -/
-def removeDescendants (first : Root) : Except ForkChoiceError (Store preset fork) := do
+def removeDescendants (fork : Fork) (first : Root) : Except ForkChoiceError (Store preset) := do
   -- An unknown root removes nothing.
   if !store.blocks.contains first then return store
   -- The known blocks that have the block as an ancestor, itself included.
   let removed ← store.blocks.keys.filterMapM fun known => do
-    return if ← store.isAncestor ⟨known, .pending⟩ ⟨first, .pending⟩ then some known else none
+    return if ← store.isAncestor fork ⟨known, .pending⟩ ⟨first, .pending⟩ then some known else none
   return store.removeBlocks removed
 
 /-- From Gloas: the first block of a chain whose payload is invalid, from a block on the chain.
@@ -164,13 +164,13 @@ The votes for the block with its payload are dropped, so their weight reaches no
 The block itself stays, without its payload, since its state does not depend on it.
 
 An unknown root removes nothing. -/
-def removeFullDescendants (first : Root) :
-    Except ForkChoiceError (Store preset fork) := do
+def removeFullDescendants (fork : Fork) (first : Root) :
+    Except ForkChoiceError (Store preset) := do
   -- An unknown root removes nothing.
   if !store.blocks.contains first then return store
   -- The known blocks that have the full node of the block as an ancestor.
   let removed ← store.blocks.keys.filterMapM fun known => do
-    return if ← store.isAncestor ⟨known, .pending⟩ ⟨first, .full⟩ then some known else none
+    return if ← store.isAncestor fork ⟨known, .pending⟩ ⟨first, .full⟩ then some known else none
   let kept := store.removeBlocks removed
   -- The votes for the block with its payload, and its payload, are dropped too.
   return { kept with
@@ -218,7 +218,7 @@ From Gloas the guide applies the rule of the latest valid hash to the payload ch
 
 The walk and the case of the block's own hash are EthLib's reading of it. -/
 def onInvalidPayload (block : BeaconBlock preset fork) (latestValidHash : Option Hash32) :
-    Except ForkChoiceError (Store preset fork) := do
+    Except ForkChoiceError (Store preset) := do
   let root ← (SszType.hashTreeRoot block).mapError .ssz
   if gloas : .glamsterdam ≤ fork then
     -- From Gloas: without a hash, the block itself is the first invalid block.
@@ -232,7 +232,7 @@ def onInvalidPayload (block : BeaconBlock preset fork) (latestValidHash : Option
     -- The payload of that block, the blocks built on it and their descendants leave the store.
     return ← match first with
       | none => pure store
-      | some first => store.removeFullDescendants first
+      | some first => store.removeFullDescendants fork first
   -- Before Gloas: without a hash, the block itself is the first invalid block.
   let first ← match latestValidHash with
     | none => pure (some root)
@@ -244,7 +244,7 @@ def onInvalidPayload (block : BeaconBlock preset fork) (latestValidHash : Option
   -- That block and every known block that descends from it leave the store.
   match first with
   | none => return store
-  | some first => store.removeDescendants first
+  | some first => store.removeDescendants fork first
 
 end Store
 

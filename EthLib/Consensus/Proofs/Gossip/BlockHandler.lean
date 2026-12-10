@@ -29,13 +29,13 @@ namespace EthLib.Consensus
 open Base Serialization.Ssz Networking.Gossip Networking.Gossip.ValidationResult
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
-  {store : Store preset fork} {sources : BlockSources preset fork}
+  {store : Store preset} {sources : BlockSources preset fork}
   {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
 
 /-- A new block that the block handler accepts passes the block step of the transition.
 
 That step runs on the state of its parent, advanced to the slot of the block. -/
-theorem processBlock_of_onBlock {after : Store preset fork}
+theorem processBlock_of_onBlock {after : Store preset}
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     -- The handler accepts a block that the store holds, whatever its body.
     --
@@ -54,7 +54,7 @@ theorem processBlock_of_onBlock {after : Store preset fork}
 
 Its bid commits to at most the blobs per block that the epoch of the block allows. -/
 theorem blobKzgCommitments_size_le_of_onBlock (gloas : .glamsterdam ≤ fork)
-    {after : Store preset fork} (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    {after : Store preset} (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
     (signed.message.body.signedExecutionPayloadBid gloas).message.blobKzgCommitments.data.size ≤
@@ -72,7 +72,7 @@ theorem blobKzgCommitments_size_le_of_onBlock (gloas : .glamsterdam ≤ fork)
 /-- Before Gloas, a new block that the block handler accepts passes the blob check of the topic.
 
 From Deneb it commits to at most the blobs that its fork allows, from Fulu at its epoch. -/
-theorem blobCountWithinLimit_of_onBlock (before : fork < .glamsterdam) {after : Store preset fork}
+theorem blobCountWithinLimit_of_onBlock (before : fork < .glamsterdam) {after : Store preset}
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
@@ -98,7 +98,7 @@ theorem blobCountWithinLimit_of_onBlock (before : fork < .glamsterdam) {after : 
 So the handler fails on every new block whose parent has no state.
 
 The topic rejects or ignores such a block. -/
-theorem parentState_of_onBlock {after : Store preset fork}
+theorem parentState_of_onBlock {after : Store preset}
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
@@ -113,7 +113,7 @@ The topic expects the proposer of the state of the parent, advanced to the slot 
 From Gloas the topic advances the parent state and reads its proposer in the same way.
 
 From Gloas the parent payload runs before the header step, and keeps that proposer. -/
-theorem expectedProposer_of_onBlock {after : Store preset fork}
+theorem expectedProposer_of_onBlock {after : Store preset}
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after)
@@ -144,7 +144,7 @@ The bid step reads the root at the slot before the block.
 The header step checks the parent root against the root of the latest header.
 
 The slots leave the root of the latest block header at that slot, so the two roots agree. -/
-theorem bidParentRoot_of_onBlock (gloas : .glamsterdam ≤ fork) {after : Store preset fork}
+theorem bidParentRoot_of_onBlock (gloas : .glamsterdam ≤ fork) {after : Store preset}
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
@@ -178,8 +178,8 @@ theorem bidParentRoot_of_onBlock (gloas : .glamsterdam ≤ fork) {after : Store 
 /-- A new block that the handler accepts comes after its parent block.
 
 The state that the store keeps for the parent comes at or after the slot of the parent block. -/
-theorem parentSlot_of_onBlock {after : Store preset fork} {orphanParent : Root}
-    (linked : store.Linked orphanParent)
+theorem parentSlot_of_onBlock {after : Store preset} {orphanParent : Root}
+    (linked : store.Linked fork orphanParent)
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after)
@@ -200,7 +200,7 @@ That time is counted from the genesis time of any kept state.
 
 The topic reads that genesis time from the head state, which the store keeps. -/
 theorem payloadTimestamp_of_onBlock (capella : .shapella ≤ fork) (before : fork < .glamsterdam)
-    {after : Store preset fork} (oneTime : store.OneGenesisTime)
+    {after : Store preset} (oneTime : store.OneGenesisTime fork)
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after)
@@ -225,8 +225,8 @@ theorem payloadTimestamp_of_onBlock (capella : .shapella ≤ fork) (before : for
 It bids on the execution head of the parent.
 
 That head is the latest block hash of the parent state, advanced to the slot of the block. -/
-theorem bidParentHash_of_onBlock (gloas : .glamsterdam ≤ fork) {after : Store preset fork}
-    (bids : store.StatesKeepBids)
+theorem bidParentHash_of_onBlock (gloas : .glamsterdam ≤ fork) {after : Store preset}
+    (bids : store.StatesKeepBids fork)
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after)
@@ -287,7 +287,7 @@ theorem bidParentHash_of_onBlock (gloas : .glamsterdam ≤ fork) {after : Store 
 
 /-- The head state is a state that the store keeps. -/
 theorem Store.exists_blockStates_of_headState {state : BeaconState preset fork}
-    (head : store.headState config = .ok state) :
+    (head : store.headState config fork = .ok state) :
     ∃ headRoot : Root, store.blockStates[headRoot]? = some ⟨fork, state⟩ := by
   unfold Store.headState at head
   obtain ⟨_, -, found⟩ := bind_ok_iff.mp head
@@ -299,7 +299,7 @@ The payload checks of the topic on that state reject the block only at Bellatrix
 
 The reason is then the time of the payload. -/
 theorem payloadOutcome_reject_of_onBlock (before : fork < .glamsterdam)
-    {after : Store preset fork} (oneTime : store.OneGenesisTime)
+    {after : Store preset} (oneTime : store.OneGenesisTime fork)
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after)
@@ -334,8 +334,8 @@ Every other check that rejects also fails in the handler. -/
 theorem validateBeaconBlock_reject_of_onBlock_of_lt_gloas (before : fork < .glamsterdam)
     {orphanParent : Root}
     {seen : Seen} {statuses : PayloadStatuses} {currentTimeMs : UInt64} {reason : String}
-    {after : Store preset fork} (linked : store.Linked orphanParent)
-    (oneTime : store.OneGenesisTime)
+    {after : Store preset} (linked : store.Linked fork orphanParent)
+    (oneTime : store.OneGenesisTime fork)
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after)
@@ -369,7 +369,7 @@ theorem validateBeaconBlock_reject_of_onBlock_of_lt_gloas (before : fork < .glam
   -- The head state may be on another branch than the parent.
   --
   -- It may then hold other validators or fork versions.
-  rcases head : store.headState config with _ | state
+  rcases head : store.headState config fork with _ | state
   · simp only [head] at rejected
     repeat' split at rejected
     all_goals simp at rejected
@@ -406,8 +406,8 @@ It checks both on the head state.
 Every other check that rejects also fails in the handler. -/
 theorem validateGloasBeaconBlock_reject_of_onBlock (gloas : .glamsterdam ≤ fork)
     {orphanParent : Root}
-    {seen : Seen} {currentTimeMs : UInt64} {reason : String} {after : Store preset fork}
-    (linked : store.Linked orphanParent) (bids : store.StatesKeepBids)
+    {seen : Seen} {currentTimeMs : UInt64} {reason : String} {after : Store preset}
+    (linked : store.Linked fork orphanParent) (bids : store.StatesKeepBids fork)
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after)
@@ -473,8 +473,8 @@ theorem validateBeaconBlock_reject_of_onBlock {orphanParent : Root} {seen : Seen
     -- From Gloas it reads the parent hash from the bid of the parent block.
     --
     -- The handler reads all three from the state that the store keeps for the parent.
-    {after : Store preset fork} (linked : store.Linked orphanParent)
-    (oneTime : store.OneGenesisTime) (bids : store.StatesKeepBids)
+    {after : Store preset} (linked : store.Linked fork orphanParent)
+    (oneTime : store.OneGenesisTime fork) (bids : store.StatesKeepBids fork)
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after)
@@ -496,10 +496,10 @@ The anchor block comes at or before the slot of the anchor state, and its parent
 
 From Gloas the anchor state keeps the bid of the anchor block, or builds on the hash of its own bid.
 -/
-theorem Store.Reachable.validateBeaconBlock_reject
+theorem Store.ReachableAt.validateBeaconBlock_reject
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {seen : Seen} {statuses : PayloadStatuses} {currentTimeMs : UInt64} {reason : String}
-    {after : Store preset fork} (reachable : Store.Reachable config anchorState anchorBlock store)
+    {after : Store preset} (reachable : Store.ReachableAt config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
     (anchorBid : ∀ gloas : .glamsterdam ≤ fork,
@@ -514,7 +514,7 @@ theorem Store.Reachable.validateBeaconBlock_reject
     reason = "proposer index out of range" ∨ reason = "invalid proposer signature" ∨
       (.bellatrix ≤ fork ∧ fork < .shapella ∧
         reason = "incorrect execution payload timestamp") := by
-  have linked : store.Linked anchorBlock.parentRoot := by
+  have linked : store.Linked fork anchorBlock.parentRoot := by
     rcases reachable.linked anchorSlot with linked | known
     · exact linked
     · rw [Std.TreeMap.contains_eq_isSome_getElem?, unknown] at known

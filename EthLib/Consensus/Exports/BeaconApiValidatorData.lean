@@ -37,9 +37,9 @@ def optimisticOf {preset : Preset} {fork : Fork} (roots : List Root)
 def apiAttestationDataOf (args : StoreCaseArgs (List Root × UInt64 × UInt64)) :
     Result PyValue := do
   let (name, fork, anchorState, anchorBlock, steps, verify, roots, slot, committeeIndex) := args
-  let ⟨_, _, config, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
+  let ⟨_, fork, config, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
   let envelope ← toResult none (BeaconApi.attestationDataResponse config store
-    (optimisticOf roots store.blocks) slot committeeIndex)
+    (optimisticOf (fork := fork) roots store.blocks) slot committeeIndex)
   return PyValue.ofJson envelope.toJson
 
 /-- The JSON response of the attestation data endpoint, as a `dict`.
@@ -55,9 +55,9 @@ def apiAttestationDataExport (args : PyValue) : Result PyValue :=
 def apiPayloadAttestationDataOf (args : StoreCaseArgs (UInt64 × Bool × Bool)) :
     Result PyValue := do
   let (name, fork, anchorState, anchorBlock, steps, verify, slot, present, available) := args
-  let ⟨_, _, config, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
+  let ⟨_, fork, config, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
   match ← toResult none
-      (BeaconApi.payloadAttestationDataResponse config store slot present available) with
+      (BeaconApi.payloadAttestationDataResponse config fork store slot present available) with
   | none => return .none
   | some envelope => return PyValue.ofJson envelope.toJson
 

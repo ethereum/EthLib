@@ -43,7 +43,7 @@ abbrev BlockHashOf (preset : Preset) (fork : Fork) :=
   ExecutionPayloadEnvelope preset fork → Option Hash32
 
 /-- From Gloas: the highest gas limit that the payload of a block may have. -/
-def Store.getMaxPayloadGasLimit (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
+def Store.getMaxPayloadGasLimit (store : Store preset) (gloas : .glamsterdam ≤ fork)
     (block : BeaconBlock preset fork) : Except ForkChoiceError UInt64 :=
   walk ⟨fork, block⟩
 where
@@ -66,7 +66,7 @@ where
 
 /-- From Gloas: the checks of a signed envelope on its topic. -/
 def validateExecutionPayloadEnvelope (config : Config) (checks : SignatureChecks)
-    (blockHashOf : BlockHashOf preset fork) (seen : Seen) (store : Store preset fork)
+    (blockHashOf : BlockHashOf preset fork) (seen : Seen) (store : Store preset)
     (gloas : .glamsterdam ≤ fork)
     (signed : SignedExecutionPayloadEnvelope preset fork) :
     Except ForkChoiceError ValidationResult :=
@@ -90,8 +90,8 @@ def validateExecutionPayloadEnvelope (config : Config) (checks : SignatureChecks
   match store.blockStates[root]? with
   | none => return .reject "envelope's block failed validation"
   | some _ => do
-  -- The state at the fork of the store; one of another fork is an error, not a verdict.
-  let state ← store.blockState root
+  -- The state at the fork of the rule; one of another fork is an error, not a verdict.
+  let state ← store.blockState fork root
   -- IGNORE unless the slot of the payload is at least the first slot of the finalized epoch.
   let finalizedSlot ←
     (computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch).mapError .arith
@@ -170,7 +170,7 @@ def Seen.recordExecutionPayloadEnvelope (seen : Seen)
 
 /-- From Gloas: the checks of a vote of the payload timeliness committee, at a time in ms. -/
 def validatePayloadAttestationMessage (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
+    (store : Store preset) (gloas : .glamsterdam ≤ fork)
     (message : PayloadAttestationMessage fork) (currentTimeMs : UInt64) :
     Except ForkChoiceError ValidationResult :=
   let data := message.data
@@ -196,7 +196,7 @@ def validatePayloadAttestationMessage (config : Config) (checks : SignatureCheck
   (ignoreUnless (block.slot == data.slot)
     "payload attestation's block is not at the assigned slot").andThenM fun _ => do
   -- REJECT unless the index names a validator of the state after the head.
-  let state ← store.headState config
+  let state ← store.headState config fork
   match state.validators.data[index.toNat]? with
   | none => return .reject "validator index out of range"
   | some validator => do

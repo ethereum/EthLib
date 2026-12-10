@@ -259,7 +259,7 @@ theorem validateContributionAndProof_eq_accept_of_construct
     {config : Config} {state : BeaconState preset fork} {committee : SyncCommittee preset}
     {blockRoot : Root} {subcommitteeIndex : UInt64} {messages : List SyncCommitteeMessage}
     {signed : SignedContributionAndProof preset} {domain : Domain} {signingRoot : Root}
-    {seen : Seen} {store : Store preset fork} {altair : .altair ≤ fork}
+    {seen : Seen} {store : Store preset} {altair : .altair ≤ fork}
     {currentTimeMs : UInt64} {current selected signedByAggregator : Bool} {aggregator : Validator}
     (secret : BLSPubkey → Signatures.SecretKey)
     (built : constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
@@ -278,7 +278,7 @@ theorem validateContributionAndProof_eq_accept_of_construct
         (fun (pubkey, bit) => if bit then some (secret pubkey) else none)).map (·.val)).sum ≠ 0)
     (clock : store.isCurrentSlot config signed.message.contribution.slot currentTimeMs =
       .ok current)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
     (seats : syncCommitteeAtSlot state altair signed.message.contribution.slot = some committee)
     (selection : isValidSignatureAtSlot config .bls state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
@@ -330,7 +330,7 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof
     {config : Config} {state : BeaconState preset fork} {committee : SyncCommittee preset}
     {blockRoot : Root} {subcommitteeIndex : UInt64} {messages : List SyncCommitteeMessage}
     {signed : SignedContributionAndProof preset} {domain : Domain} {signingRoot : Root}
-    {seen : Seen} {store : Store preset fork} {altair : .altair ≤ fork}
+    {seen : Seen} {store : Store preset} {altair : .altair ≤ fork}
     {currentTimeMs : UInt64} {current : Bool} {aggregator : Validator}
     {key : Signatures.SecretKey} (secret : BLSPubkey → Signatures.SecretKey)
     (built : constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
@@ -349,7 +349,7 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof
         (fun (pubkey, bit) => if bit then some (secret pubkey) else none)).map (·.val)).sum ≠ 0)
     (clock : store.isCurrentSlot config signed.message.contribution.slot currentTimeMs =
       .ok current)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
     (owned : aggregator.pubkey = Signatures.skToPk key)
     (seats : syncCommitteeAtSlot state altair signed.message.contribution.slot = some committee)

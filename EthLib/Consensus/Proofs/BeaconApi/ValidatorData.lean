@@ -135,12 +135,12 @@ theorem stateAtSlot_internal_iff {config : Config} {state : BeaconState preset f
   cases processSlots config .bls state slot <;> simp [Except.mapError, internalError]
 
 /-- A produced attestation data comes from the head state taken to the slot. -/
-private theorem produceAttestationData_spec {config : Config} {store : Store preset fork}
+private theorem produceAttestationData_spec {config : Config} {store : Store preset}
     {optimistic : OptimisticStore preset fork} {slot : Slot} {committeeIndex : CommitteeIndex}
     {data : AttestationData}
     (produced : produceAttestationData config store optimistic slot committeeIndex = .ok data) :
     ∃ (head : ForkChoiceNode) (blockSlot : Slot) (state : BeaconState preset fork),
-      store.getHead config = .ok head ∧
+      store.getHead config fork = .ok head ∧
       isNodeExecutionOptimistic optimistic head = false ∧
       getAttestationData state head.root blockSlot committeeIndex head.payloadStatus =
         .ok data ∧ state.slot = slot := by
@@ -150,7 +150,7 @@ private theorem produceAttestationData_spec {config : Config} {store : Store pre
   cases hb : store.blocks[head.root]? with
   | none => simp [hb] at produced
   | some block =>
-    cases hs : store.blockState? head.root with
+    cases hs : store.blockState? fork head.root with
     | none => simp [hb, hs] at produced
     | some headState =>
       simp only [hb, hs, bind_ok_iff, checkNodeVerified] at produced
@@ -166,20 +166,20 @@ private theorem produceAttestationData_spec {config : Config} {store : Store pre
 /-- The attestation data names the head of the store, at the requested slot.
 
 The payload of the head block is verified. -/
-theorem produceAttestationData_head {config : Config} {store : Store preset fork}
+theorem produceAttestationData_head {config : Config} {store : Store preset}
     {optimistic : OptimisticStore preset fork} {slot : Slot} {committeeIndex : CommitteeIndex}
     {data : AttestationData}
     (produced : produceAttestationData config store optimistic slot committeeIndex = .ok data) :
-    ∃ head, store.getHead config = .ok head ∧ data.beaconBlockRoot = head.root ∧
+    ∃ head, store.getHead config fork = .ok head ∧ data.beaconBlockRoot = head.root ∧
       isNodeExecutionOptimistic optimistic head = false ∧ data.slot = slot := by
   obtain ⟨head, blockSlot, state, got, verified, made, same⟩ := produceAttestationData_spec produced
   obtain ⟨-, -, slotOf, rootOf, -⟩ := getAttestationData_eq_ok_iff.mp made
   exact ⟨head, got, rootOf, verified, by rw [slotOf, same]⟩
 
-/-- For a store in Electra or Fulu, the index of the attestation data is 0.
+/-- At Electra or Fulu, the index of the attestation data is 0.
 
-The store holds one fork, so a slot of a later fork is answered under the rule of the store. -/
-theorem produceAttestationData_index {config : Config} {store : Store preset fork}
+A slot of a later fork is answered under the rule of the fork of the optimistic store. -/
+theorem produceAttestationData_index {config : Config} {store : Store preset}
     {optimistic : OptimisticStore preset fork} {slot : Slot} {committeeIndex : CommitteeIndex}
     {data : AttestationData} (electra : .pectra ≤ fork) (beforeGloas : fork < .glamsterdam)
     (produced : produceAttestationData config store optimistic slot committeeIndex = .ok data) :
@@ -192,21 +192,22 @@ theorem produceAttestationData_index {config : Config} {store : Store preset for
 /-- The payload attestation data names the block of its slot on the chain of the head.
 
 It holds the slot and the two flags given. -/
-theorem producePayloadAttestationData_block {config : Config} {store : Store preset fork}
+theorem producePayloadAttestationData_block {config : Config} {store : Store preset}
     {slot : Slot} {payloadPresent blobDataAvailable : Bool} {data : PayloadAttestationData}
-    (produced : producePayloadAttestationData config store slot payloadPresent blobDataAvailable =
-      .ok (some data)) :
-    ∃ head, headRoot config store = some head ∧
-      blockAtSlot store head slot = some data.beaconBlockRoot ∧ data.slot = slot ∧
+    (produced :
+      producePayloadAttestationData config fork store slot payloadPresent blobDataAvailable =
+        .ok (some data)) :
+    ∃ head, headRoot config fork store = some head ∧
+      blockAtSlot fork store head slot = some data.beaconBlockRoot ∧ data.slot = slot ∧
       data.payloadPresent = payloadPresent ∧ data.blobDataAvailable = blobDataAvailable := by
   unfold producePayloadAttestationData at produced
   by_cases gloas : .glamsterdam ≤ fork
   swap
   · simp [gloas, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at produced
-  cases hr : headRoot config store with
+  cases hr : headRoot config fork store with
   | none => simp [gloas, hr] at produced
   | some head =>
-    cases hb : blockAtSlot store head slot with
+    cases hb : blockAtSlot fork store head slot with
     | none => simp [gloas, hr, hb, pure, Except.pure] at produced
     | some root =>
       simp [gloas, hr, hb, pure, Except.pure] at produced
@@ -271,14 +272,14 @@ private theorem getAttestationData_internal_iff {state : BeaconState preset fork
 /-- Once the checks before a step pass, the answer gets code 500 exactly when that step fails.
 
 The answer is the attestation data at the head of the store. -/
-theorem produceAttestationData_internal_iff {config : Config} {store : Store preset fork}
+theorem produceAttestationData_internal_iff {config : Config} {store : Store preset}
     {optimistic : OptimisticStore preset fork} {slot : Slot} {committeeIndex : CommitteeIndex} :
     (∃ error, produceAttestationData config store optimistic slot committeeIndex =
       .error error ∧ error.code = 500) ↔
       -- The first steps find the head of the store, then the block and the state of that head.
-      (∃ fault, store.getHead config = .error fault) ∨
-      ∃ head, store.getHead config = .ok head ∧
-        (store.blocks[head.root]? = none ∨ store.blockState? head.root = none ∨
+      (∃ fault, store.getHead config fork = .error fault) ∨
+      ∃ head, store.getHead config fork = .ok head ∧
+        (store.blocks[head.root]? = none ∨ store.blockState? fork head.root = none ∨
           ∃ block headState, store.blocks[head.root]? = some block ∧
             store.blockStates[head.root]? = some ⟨fork, headState⟩ ∧
             -- The next step reads the current slot of the store, and needs a verified head block.
@@ -297,7 +298,7 @@ theorem produceAttestationData_internal_iff {config : Config} {store : Store pre
                   ∃ state, stateAtSlot config headState slot = .ok state ∧
                     ∃ fault, getEpochBoundaryBlockRoot state head.root = .error fault))) := by
   unfold produceAttestationData
-  cases got : store.getHead config with
+  cases got : store.getHead config fork with
   | error fault => simp [Except.mapError, internalError, bind, Except.bind]
   | ok head =>
     simp only [Except.mapError, bind, Except.bind, reduceCtorEq, exists_false, false_or,
@@ -305,7 +306,7 @@ theorem produceAttestationData_internal_iff {config : Config} {store : Store pre
     cases store.blocks[head.root]? with
     | none => simp [internalError]
     | some block =>
-      cases hs : store.blockState? head.root with
+      cases hs : store.blockState? fork head.root with
       | none => simp [internalError]
       | some headState =>
         have stored := Store.blockState?_eq_some_iff.mp hs
@@ -350,15 +351,16 @@ theorem produceAttestationData_internal_iff {config : Config} {store : Store pre
 
 For that refusal, the fork must be from Gloas. -/
 theorem producePayloadAttestationData_internal_iff {config : Config}
-    {store : Store preset fork} {slot : Slot} {payloadPresent blobDataAvailable : Bool} :
-    (∃ error, producePayloadAttestationData config store slot payloadPresent blobDataAvailable =
-      .error error ∧ error.code = 500) ↔
-      .glamsterdam ≤ fork ∧ ∃ fault, store.getHead config = .error fault := by
+    {store : Store preset} {slot : Slot} {payloadPresent blobDataAvailable : Bool} :
+    (∃ error,
+      producePayloadAttestationData config fork store slot payloadPresent blobDataAvailable =
+        .error error ∧ error.code = 500) ↔
+      .glamsterdam ≤ fork ∧ ∃ fault, store.getHead config fork = .error fault := by
   unfold producePayloadAttestationData headRoot
   by_cases gloas : .glamsterdam ≤ fork
   swap
   · simp [gloas, beforeFork, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
-  cases store.getHead config with
+  cases store.getHead config fork with
   | error fault => simp [gloas, internalError, Except.toOption]
   | ok head => simp [gloas, Except.toOption, pure, Except.pure]
 
@@ -1273,7 +1275,7 @@ theorem syncCommitteeContributionResponse_of_lt_altair {state : BeaconState pres
   simp [syncCommitteeContributionResponse, notAltair]
 
 /-- The attestation data response refuses exactly when the answer does, with the same error. -/
-theorem attestationDataResponse_eq_error_iff {config : Config} {store : Store preset fork}
+theorem attestationDataResponse_eq_error_iff {config : Config} {store : Store preset}
     {optimistic : OptimisticStore preset fork} {slot : Slot} {committeeIndex : CommitteeIndex}
     {error : ErrorMessage} :
     attestationDataResponse config store optimistic slot committeeIndex = .error error ↔
@@ -1282,15 +1284,15 @@ theorem attestationDataResponse_eq_error_iff {config : Config} {store : Store pr
   exact apiJsonOr500_bind_eq_error_iff fun data _ => toApiJson_total data
 
 /-- The payload attestation data response refuses exactly when the answer does, with its error. -/
-theorem payloadAttestationDataResponse_eq_error_iff {config : Config} {store : Store preset fork}
+theorem payloadAttestationDataResponse_eq_error_iff {config : Config} {store : Store preset}
     {slot : Slot} {payloadPresent blobDataAvailable : Bool} {error : ErrorMessage} :
-    payloadAttestationDataResponse config store slot payloadPresent blobDataAvailable =
+    payloadAttestationDataResponse config fork store slot payloadPresent blobDataAvailable =
         .error error ↔
-      producePayloadAttestationData config store slot payloadPresent blobDataAvailable =
+      producePayloadAttestationData config fork store slot payloadPresent blobDataAvailable =
         .error error := by
   unfold payloadAttestationDataResponse
-  cases answer : producePayloadAttestationData config store slot payloadPresent blobDataAvailable
-    with
+  cases answer :
+      producePayloadAttestationData config fork store slot payloadPresent blobDataAvailable with
   | error fault => simp [bind, Except.bind]
   | ok data =>
     cases data with

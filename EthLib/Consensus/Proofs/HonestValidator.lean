@@ -1390,7 +1390,7 @@ The validator must have the public key of the secret key.
 
 The signer is BLS, so the theorem holds before PQ. -/
 theorem validatePtcMessage_getPayloadAttestationMessageSignature
-    {config : Config} {store : Store preset fork} {state : BeaconState preset fork}
+    {config : Config} {store : Store preset} {state : BeaconState preset fork}
     {message : PayloadAttestationMessage fork} {key : Signatures.SecretKey}
     {signature : BLSSignature}
     (signed : getPayloadAttestationMessageSignature config state message key = .ok signature)
@@ -1413,7 +1413,7 @@ These checks of the fork choice read only the slot of the message and its signat
 
 The validator's leanXMSS key must accept the signatures of the secret key at the leaf used. -/
 theorem validatePtcMessage_getPayloadAttestationMessageXmssSignature
-    {store : Store preset fork} {state : BeaconState preset fork} {checks : SignatureChecks}
+    {store : Store preset} {state : BeaconState preset fork} {checks : SignatureChecks}
     {prover : XMSSProver} {message : PayloadAttestationMessage fork} {key : Bytes32}
     {leaf : UInt64} {signature : XMSSSignature} (pq : .pq ≤ fork)
     (signed : getPayloadAttestationMessageXmssSignature config state prover message key leaf =
@@ -1481,7 +1481,7 @@ The state of the check must be of the same chain, and give the validator the key
 
 The signer is BLS, so the theorem holds before PQ. -/
 theorem getSignedProposerPreferences_ok_of_lt_pq {config : Config}
-    {store : Store preset fork} {signer state : BeaconState preset fork} {prover : XMSSProver}
+    {store : Store preset} {signer state : BeaconState preset fork} {prover : XMSSProver}
     {headRoot : Root} {proposalSlot : Slot} {validatorIndex : ValidatorIndex}
     {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
     {key : Until .pq fork Signatures.SecretKey} {xmssKey : Since .pq fork Bytes32}
@@ -1492,7 +1492,7 @@ theorem getSignedProposerPreferences_ok_of_lt_pq {config : Config}
     {validator : Validator} (registered : getValidator state validatorIndex = .ok validator)
     (owned : validator.pubkey = Signatures.skToPk (key before))
     (sameChain : signer.genesisValidatorsRoot = state.genesisValidatorsRoot) :
-    store.getShufflingDependentRoot headRoot (computeEpochAtSlot preset proposalSlot) =
+    store.getShufflingDependentRoot fork headRoot (computeEpochAtSlot preset proposalSlot) =
         .ok signed.message.dependentRoot ∧
       signed.message.proposalSlot = proposalSlot ∧
       signed.message.validatorIndex = validatorIndex ∧
@@ -1520,7 +1520,7 @@ The state of the check must be of the same chain.
 The validator's leanXMSS key there must accept the signatures of the secret key at the leaf used.
 -/
 theorem getSignedProposerPreferences_ok_of_pq_le {config : Config}
-    {store : Store preset fork} {signer state : BeaconState preset fork} {checks : SignatureChecks}
+    {store : Store preset} {signer state : BeaconState preset fork} {checks : SignatureChecks}
     {prover : XMSSProver} {headRoot : Root} {proposalSlot : Slot}
     {validatorIndex : ValidatorIndex} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
     {key : Until .pq fork Signatures.SecretKey} {xmssKey : Since .pq fork Bytes32}
@@ -1532,7 +1532,7 @@ theorem getSignedProposerPreferences_ok_of_pq_le {config : Config}
     (keyPair : ∀ root, checks.xmss.verify validator.xmssPubkey root
       (prover.sign (xmssKey pq) (leafIndex pq) root) = true)
     (sameChain : signer.genesisValidatorsRoot = state.genesisValidatorsRoot) :
-    store.getShufflingDependentRoot headRoot (computeEpochAtSlot preset proposalSlot) =
+    store.getShufflingDependentRoot fork headRoot (computeEpochAtSlot preset proposalSlot) =
         .ok signed.message.dependentRoot ∧
       signed.message.proposalSlot = proposalSlot ∧
       signed.message.validatorIndex = validatorIndex ∧

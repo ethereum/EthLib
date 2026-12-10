@@ -441,7 +441,7 @@ end OptimisticStore
 
 namespace Store
 
-variable (config : Config) (store : Store preset fork)
+variable (config : Config) (store : Store preset)
 
 /-- Whether the block tree has no viable branch above the justified block.
 
@@ -450,10 +450,10 @@ The case holds when the justified block is not in the store, a choice of EthLib.
 Otherwise it holds when no leaf above the justified block agrees with the checkpoints.
 
 It fails as the filter of the tree does. -/
-def hasNoViableBranch : Except ForkChoiceError Bool :=
+def hasNoViableBranch (fork : Fork) : Except ForkChoiceError Bool :=
   -- With the justified block in the store, the filtered tree is empty.
   if store.blocks.contains store.justifiedCheckpoint.root then
-    return (← store.getFilteredNodeTree config).isEmpty
+    return (← store.getFilteredNodeTree config fork).isEmpty
   -- Without it, no branch counts as viable, a choice of EthLib.
   else pure true
 
@@ -483,7 +483,7 @@ The optimistic store keeps the blocks that the fork choice drops for an invalid 
 
 It fails as the chain of such a block does. -/
 def OptimisticStore.invalidatedAbove (optimistic : OptimisticStore preset fork)
-    (store : Store preset fork) : Except ForkChoiceError Bool :=
+    (store : Store preset) : Except ForkChoiceError Bool :=
   -- Some block that the fork choice dropped has the justified block on its chain.
   optimistic.blocks.keys.anyM fun root => do
     if store.blocks.contains root then return false
@@ -511,18 +511,18 @@ A block whose own payload is invalid stays, so its node without the payload can 
 
 It fails as the optimism of the head, the chains of the dropped blocks or the filter does. -/
 def isOptimisticNode (config : Config) (optimistic : OptimisticStore preset fork)
-    (store : Store preset fork) : Except ForkChoiceError Bool := do
+    (store : Store preset) : Except ForkChoiceError Bool := do
   -- The head is optimistic.
   if ← optimistic.isHeadOptimistic then return true
   -- Else a dropped block sits at or above the justified block, and no viable branch is left.
   if !(← optimistic.invalidatedAbove store) then return false
-  store.hasNoViableBranch config
+  store.hasNoViableBranch config fork
 
 /-- From Gloas: whether the optimism of its node lets a builder submit a bid.
 
 It fails as the optimism of the node does. -/
 def mayBuilderSubmitBid (config : Config) (optimistic : OptimisticStore preset fork)
-    (store : Store preset fork) (_gloas : .glamsterdam ≤ fork) : Except ForkChoiceError Bool := do
+    (store : Store preset) (_gloas : .glamsterdam ≤ fork) : Except ForkChoiceError Bool := do
   -- The source: an optimistic builder signs no bid under the builder domain.
   return !(← isOptimisticNode config optimistic store)
 

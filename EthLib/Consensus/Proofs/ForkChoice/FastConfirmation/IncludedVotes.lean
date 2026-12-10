@@ -25,10 +25,10 @@ variable {preset : Preset} {fork : Fork} {config : Config}
 /-- Each held state of a reachable store reads its pending attestations at their own epoch.
 
 This holds for the attestations after the anchor epoch. -/
-private theorem Store.Reachable.pendingAtOwnEpoch {config : Config}
+private theorem Store.ReachableAt.pendingAtOwnEpoch {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {store : Store preset fork}
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    {store : Store preset}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     (sound : Invariant anchorState)
     {root : Root} {state : BeaconState preset fork}
     (found : store.blockStates[root]? = some ⟨fork, state⟩) :
@@ -51,8 +51,8 @@ namespace Models.Network
 The weighing at the last slot of the seed's epoch is the hypothesis `weigh`. -/
 private theorem includedVotes_carry {config : Config} {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {store : Store preset fork}
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    {store : Store preset}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     (sound : Invariant anchorState)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
@@ -66,7 +66,7 @@ private theorem includedVotes_carry {config : Config} {checks : SignatureChecks}
         (parentState state after : BeaconState preset fork)
         (child : Root) (childBlock : ForkedBeaconBlock preset) (other : SignatureChecks),
       store.blockStates[parent]? = some ⟨fork, parentState⟩ →
-      store.getAncestor ⟨parent, status⟩ seedSlot = .ok seed →
+      store.getAncestor fork ⟨parent, status⟩ seedSlot = .ok seed →
       store.blocks[child]? = some childBlock → childBlock.parentRoot = parent →
       getCurrentEpoch parentState = getCurrentEpoch seedState →
       (state = parentState ∨ ∃ slot, slot ≤ childBlock.slot ∧
@@ -83,7 +83,7 @@ private theorem includedVotes_carry {config : Config} {checks : SignatureChecks}
       epoch ≤ after.currentJustifiedCheckpoint.epoch)
     {node : ForkChoiceNode} {state : BeaconState preset fork}
     (held : store.blockStates[node.root]? = some ⟨fork, state⟩)
-    (walk : store.getAncestor node seedSlot = .ok seed) :
+    (walk : store.getAncestor fork node seedSlot = .ok seed) :
     (RunKept seedState state ∧ getCurrentEpoch state = getCurrentEpoch seedState ∧
       getBlockRoot state epoch = .ok root ∧
       (∀ (altair : .altair ≤ fork) (position : ℕ), position < seedState.validators.data.size →
@@ -211,8 +211,8 @@ The votes are included in the seed, or the seed has justified the target already
 Each counted state above the seed in its epoch weighs the voters at two thirds, unslashed. -/
 theorem includedVotes_votingSource_ge {config : Config} {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {store : Store preset fork}
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    {store : Store preset}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
@@ -242,12 +242,12 @@ theorem includedVotes_votingSource_ge {config : Config} {checks : SignatureCheck
             v ∈ indices)
     -- The voters are active at the target epoch in each block state above the seed.
     (active : ∀ (P : Root) (Ps : BeaconState preset fork), store.blockStates[P]? = some ⟨fork, Ps⟩ →
-      store.isAncestor ⟨P, .pending⟩ ⟨seed, .pending⟩ = .ok true →
+      store.isAncestor fork ⟨P, .pending⟩ ⟨seed, .pending⟩ = .ok true →
       ∀ v ∈ voters, v ∈ getActiveValidatorIndices Ps target.epoch)
     -- A counted state above the seed in its epoch weighs the voters at two thirds, unslashed.
     (quorum : ∀ (P : Root) (Ps W : BeaconState preset fork) (total : Gwei),
       store.blockStates[P]? = some ⟨fork, Ps⟩ →
-      store.isAncestor ⟨P, .pending⟩ ⟨seed, .pending⟩ = .ok true →
+      store.isAncestor fork ⟨P, .pending⟩ ⟨seed, .pending⟩ = .ok true →
       CountedState store config W →
       (W = Ps ∨ ∃ slot, processSlots config checks Ps slot = .ok W) →
       getCurrentEpoch W = getCurrentEpoch seedState →
@@ -255,16 +255,16 @@ theorem includedVotes_votingSource_ge {config : Config} {checks : SignatureCheck
       2 * total.toNat ≤ 3 * stake (fun v => balanceAt W v.toNat) voters ∧
         ∀ v ∈ voters, (slashedFlagAt W v.toNat).getD false = false) :
     ∀ (tip : Root) (source : Checkpoint),
-      store.isAncestor ⟨tip, .pending⟩ ⟨seed, .pending⟩ = .ok true →
-      store.getVotingSource config tip = .ok source →
+      store.isAncestor fork ⟨tip, .pending⟩ ⟨seed, .pending⟩ = .ok true →
+      store.getVotingSource config fork tip = .ok source →
       target.epoch ≤ source.epoch := by
   intro tip source tipAbove sourceOk
   have realizedLeSource {root tip : Root} {block : ForkedBeaconBlock preset}
       {base : BeaconState preset fork} {source : Checkpoint}
       (held : store.blocks[root]? = some block)
         (stored : store.blockStates[root]? = some ⟨fork, base⟩)
-      (above : store.isAncestor ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true)
-      (read : store.getVotingSource config tip = .ok source) :
+      (above : store.isAncestor fork ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true)
+      (read : store.getVotingSource config fork tip = .ok source) :
       base.currentJustifiedCheckpoint.epoch ≤ source.epoch :=
     reachable.realized_le_source sound (UInt64.le_of_eq anchorSlot) held stored above read
   rcases seedVotes with realizedSeed | seedVotes
@@ -284,12 +284,12 @@ theorem includedVotes_votingSource_ge {config : Config} {checks : SignatureCheck
       (by rw [epochEq]; exact seedUpper)
     rw [epochEq] at list ⊢
     exact list
-  have seedSelf : store.isAncestor ⟨seed, .pending⟩ ⟨seed, .pending⟩ = .ok true :=
+  have seedSelf : store.isAncestor fork ⟨seed, .pending⟩ ⟨seed, .pending⟩ = .ok true :=
     Store.isAncestor_self (node := ⟨seed, .pending⟩) seedHeld
   -- A state that keeps the seed's votes and that the store counts can weigh them.
   have weighAt : ∀ (P : Root) (Ps W : BeaconState preset fork) (total : Gwei),
       store.blockStates[P]? = some ⟨fork, Ps⟩ →
-      store.isAncestor ⟨P, .pending⟩ ⟨seed, .pending⟩ = .ok true →
+      store.isAncestor fork ⟨P, .pending⟩ ⟨seed, .pending⟩ = .ok true →
       CountedState store config W →
       (W = Ps ∨ ∃ slot, processSlots config checks Ps slot = .ok W) →
       getCurrentEpoch Ps = getCurrentEpoch seedState →
@@ -360,7 +360,7 @@ theorem includedVotes_votingSource_ge {config : Config} {checks : SignatureCheck
       (parentState state after : BeaconState preset fork)
       (child : Root) (childBlock : ForkedBeaconBlock preset) (other : SignatureChecks),
       store.blockStates[parent]? = some ⟨fork, parentState⟩ →
-      store.getAncestor ⟨parent, status⟩ seedBlock.slot = .ok seedNode →
+      store.getAncestor fork ⟨parent, status⟩ seedBlock.slot = .ok seedNode →
       store.blocks[child]? = some childBlock → childBlock.parentRoot = parent →
       getCurrentEpoch parentState = getCurrentEpoch seedState →
       (state = parentState ∨ ∃ slot, slot ≤ childBlock.slot ∧

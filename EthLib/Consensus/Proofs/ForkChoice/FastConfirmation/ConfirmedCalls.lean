@@ -76,9 +76,9 @@ def MemberObligations [DecidablePred (· ∈ J)] (u : ValidatorIndex) (n : ℕ) 
     subChecked block.slot 1 = .ok beforeBlock →
     ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
       .ok maximum →
-    ((e.world n).state u).getCommitteesBetweenSlots config head first beforeBlock =
+    ((e.world n).state u).getCommitteesBetweenSlots config fork head first beforeBlock =
       .ok parentParticipants →
-    ((e.world n).state u).scoreFromTally (((e.world n).state u).tallyVotes source)
+    ((e.world n).state u).scoreFromTally fork (((e.world n).state u).tallyVotes fork source)
       ⟨member, .pending⟩ = .ok support →
     ((e.world n).state u).computeEmptySlotSupportDiscount config head source member =
       .ok discount →
@@ -97,7 +97,7 @@ def MemberObligations [DecidablePred (· ∈ J)] (u : ValidatorIndex) (n : ℕ) 
       -- An assumption on the run: the other early justified checkpoints read the source.
       --
       -- It buys the read of the source checkpoint that the drift bound asks for.
-      (∀ target, ((e.world n).state u).getCurrentTarget config head = .ok target →
+      (∀ target, ((e.world n).state u).getCurrentTarget config fork head = .ok target →
         EarlyJustifiedReadsSource (e := e) block.parentRoot parent n limit checkpoint target) ∧
       -- Each later window keeps the near exit reserve of the source.
       --
@@ -138,11 +138,11 @@ def CallObligations [DecidablePred (· ∈ J)] (margin limit : ℕ) (u : Validat
     Prop :=
   ∀ (head : ForkChoiceNode) (slot : Slot) (start : Root) (source : BeaconState preset fork)
     (chain later : List Root),
-    ((e.world n).state u).getHead config = .ok head →
+    ((e.world n).state u).getHead config fork = .ok head →
     ((e.world n).state u).getCurrentSlot config = .ok slot →
     ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot head.root slot
       start →
-    ((e.world n).state u).checkpointState after.currentEpochObservedJustifiedCheckpoint =
+    ((e.world n).state u).checkpointState fork after.currentEpochObservedJustifiedCheckpoint =
       .ok source →
     ((e.world n).state u).getAncestorRoots head.root start =
       .ok (chain ++ after.confirmedRoot :: later) →
@@ -150,16 +150,17 @@ def CallObligations [DecidablePred (· ∈ J)] (margin limit : ℕ) (u : Validat
     (∀ slot (pulled anc fin : BeaconState preset fork) (target : Checkpoint),
       ((e.world n).state u).getCurrentSlot config = .ok slot →
       isStartSlotAtEpoch preset slot = .ok false →
-      ((e.world n).state u).getPulledUpHeadState config head.root = .ok pulled →
-      ((e.world n).state u).getCurrentTarget config head.root = .ok target →
+      ((e.world n).state u).getPulledUpHeadState config fork head.root = .ok pulled →
+      ((e.world n).state u).getCurrentTarget config fork head.root = .ok target →
       ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ →
       (getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
         ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩) →
       (anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState) →
       TargetCountBounds (e := e) (margin + pinReserve config pulled anc fin) u n head.root) ∧
     -- They include the realized justification guards of the accepted roots.
-    AcceptedRealizedRecent ((e.world n).state u) (chain ++ [after.confirmedRoot]) ∧
-    AcceptedRealizedHead ((e.world n).state u) config head.root (chain ++ [after.confirmedRoot]) ∧
+    AcceptedRealizedRecent ((e.world n).state u) fork (chain ++ [after.confirmedRoot]) ∧
+    AcceptedRealizedHead ((e.world n).state u) fork config head.root
+        (chain ++ [after.confirmedRoot]) ∧
     -- They include each member's inputs.
     ∀ member ∈ chain ++ [after.confirmedRoot],
       MemberObligations (e := e) u n head.root after.currentEpochObservedJustifiedCheckpoint source
@@ -198,10 +199,10 @@ theorem Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed
     (rangeOk : ((e.world n).state u).computeAdversarialWeight config head balanceSource startSlot
       lastSlot = .ok adversary)
     (participantsOk :
-      ((e.world n).state u).getCommitteesBetweenSlots config head startSlot lastSlot =
+      ((e.world n).state u).getCommitteesBetweenSlots config fork head startSlot lastSlot =
       .ok participants)
     (confirmed : ((e.world n).state u).isOneConfirmed config (optimistic n) head balanceSource
-      (((e.world n).state u).tallyVotes balanceSource) root = .ok true)
+      (((e.world n).state u).tallyVotes fork balanceSource) root = .ok true)
     (supportersIn : ∀ v ∈ ((e.world n).state u).supportersOf balanceSource ⟨root, .pending⟩,
       v ∈ participants)
     (aligned : EffectiveBalancesAligned balanceSource)
@@ -227,11 +228,11 @@ The balance source of a call is on the chain of the parent of each walked member
 -/
 
 /-- A passed chain-safety test reads the observed checkpoint on the confirmed root. -/
-private theorem chainSafe_read {store : Store preset fork}
+private theorem chainSafe_read {store : Store preset}
     {optimistic : OptimisticStore preset fork}
     {fcr : FastConfirmationStore} {head root : Root}
     (safe : store.isConfirmedChainSafe config optimistic fcr head root = .ok true) :
-    store.getCheckpointBlock root fcr.currentEpochObservedJustifiedCheckpoint.epoch =
+    store.getCheckpointBlock fork root fcr.currentEpochObservedJustifiedCheckpoint.epoch =
       .ok fcr.currentEpochObservedJustifiedCheckpoint.root := by
   unfold Store.isConfirmedChainSafe at safe
   rw [bind_ok_iff] at safe
@@ -245,7 +246,7 @@ private theorem chainSafe_read {store : Store preset fork}
     exact blockOk
 
 /-- A block epoch read names a held block. -/
-theorem found_of_blockEpoch {store : Store preset fork} {root : Root} {epoch : Epoch}
+theorem found_of_blockEpoch {store : Store preset} {root : Root} {epoch : Epoch}
     (read : store.getBlockEpoch root = .ok epoch) :
     ∃ block : ForkedBeaconBlock preset, store.blocks[root]? = some block ∧
       computeEpochAtSlot preset block.slot = epoch := by
@@ -255,7 +256,7 @@ theorem found_of_blockEpoch {store : Store preset fork} {root : Root} {epoch : E
   exact ⟨block, Store.block_ok_iff.mp found, eq⟩
 
 /-- A held block has an epoch. -/
-private theorem blockEpoch_of_found {store : Store preset fork} {root : Root}
+private theorem blockEpoch_of_found {store : Store preset} {root : Root}
     {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block) :
     ∃ epoch, store.getBlockEpoch root = .ok epoch :=
   ⟨computeEpochAtSlot preset block.slot, by
@@ -265,14 +266,15 @@ private theorem blockEpoch_of_found {store : Store preset fork} {root : Root}
 /-- When a root of the current epoch is one-confirmed, the current slot does not start the epoch.
 
 At that slot the root would be a block at the current slot, which is never one-confirmed. -/
-private theorem not_start_of_confirmed {store : Store preset fork}
+private theorem not_start_of_confirmed {store : Store preset}
     {optimistic : OptimisticStore preset fork}
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (slots : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {slot : Slot} (slotOk : store.getCurrentSlot config = .ok slot)
     {root head : Root} {source : BeaconState preset fork}
     (rootEpochOk : store.getBlockEpoch root = .ok (computeEpochAtSlot preset slot))
-    (confirmed : store.isOneConfirmed config optimistic head source (store.tallyVotes source) root =
+    (confirmed : store.isOneConfirmed config optimistic head source
+      (store.tallyVotes fork source) root =
       .ok true) :
     isStartSlotAtEpoch preset slot = .ok false := by
   obtain ⟨block, held, epochEq⟩ := found_of_blockEpoch rootEpochOk
@@ -297,21 +299,22 @@ They apply when the root's epoch is at least `E - 1`.
 The root's epoch is then at most one past the store's unrealized justified epoch.
 
 The checkpoint is at most two epochs before `E`, and the root reads it on its chain. -/
-private def Recent (store : Store preset fork) (E : ℕ) (c : Checkpoint) (r : Root) : Prop :=
+private def Recent (store : Store preset) (fork : Fork) (E : ℕ) (c : Checkpoint)
+    (r : Root) : Prop :=
   ∀ be : Epoch, store.getBlockEpoch r = .ok be → E ≤ be.toNat + 1 →
     be.toNat ≤ store.unrealizedJustifiedCheckpoint.epoch.toNat + 1 ∧
-    E ≤ c.epoch.toNat + 2 ∧ store.getCheckpointBlock r c.epoch = .ok c.root
+    E ≤ c.epoch.toNat + 2 ∧ store.getCheckpointBlock fork r c.epoch = .ok c.root
 
 /-- A checked walk's start is in epoch `E - 1` or later, so its recency facts apply. -/
-private theorem checked_start {store : Store preset fork} {E : ℕ} {c : Checkpoint} {slot : Slot}
+private theorem checked_start {store : Store preset} {E : ℕ} {c : Checkpoint} {slot : Slot}
     (slotOk : store.getCurrentSlot config = .ok slot)
     (hE : (computeEpochAtSlot preset slot).toNat = E)
     {fcr : FastConfirmationStore} {head start root : Root}
-    (startRec : Recent store E c start)
-    (checked : store.FastConfirmationChecked config fcr head start root) :
+    (startRec : Recent store fork E c start)
+    (checked : store.FastConfirmationChecked fork config fcr head start root) :
     ∃ startBlock : ForkedBeaconBlock preset, store.blocks[start]? = some startBlock ∧
       E ≤ (computeEpochAtSlot preset startBlock.slot).toNat + 1 ∧
-      E ≤ c.epoch.toNat + 2 ∧ store.getCheckpointBlock start c.epoch = .ok c.root := by
+      E ≤ c.epoch.toNat + 2 ∧ store.getCheckpointBlock fork start c.epoch = .ok c.root := by
   obtain ⟨epoch, slot', rootEpoch, startEpoch, epochOk, slotOk', -, startOk, recent, -⟩ :=
     checked
   obtain rfl : slot' = slot := Except.ok.inj (slotOk'.symm.trans slotOk)
@@ -321,15 +324,15 @@ private theorem checked_start {store : Store preset fork} {E : ℕ} {c : Checkpo
   exact ⟨startBlock, startFound, by omega, R, T⟩
 
 /-- Each walked member's parent is the start or a root of the walk, so it is above the start. -/
-private theorem parent_above {store : Store preset fork} {head start member : Root}
+private theorem parent_above {store : Store preset} {head start member : Root}
     {members later : List Root} {startBlock block : ForkedBeaconBlock preset}
     (startFound : store.blocks[start]? = some startBlock)
     (walked : store.getAncestorRoots head start = .ok (members ++ later))
     (mem : member ∈ members) (blockOk : store.block member = .ok block) :
-    store.isAncestor ⟨block.parentRoot, .pending⟩ ⟨start, .pending⟩ = .ok true := by
+    store.isAncestor fork ⟨block.parentRoot, .pending⟩ ⟨start, .pending⟩ = .ok true := by
   obtain ⟨older, newer, split⟩ := List.append_of_mem (List.mem_append_left later mem)
   rw [split] at walked
-  rw [(Store.parentRoot_of_getAncestorRoots walked blockOk).1]
+  rw [(Store.parentRoot_of_getAncestorRoots (fork := fork) walked blockOk).1]
   cases last : older.getLast? with
   | none => exact Store.isAncestor_self (node := ⟨start, .pending⟩) startFound
   | some x =>
@@ -339,21 +342,22 @@ private theorem parent_above {store : Store preset fork} {head start member : Ro
 /-- The source of a call is on the chain of each walked member's parent.
 
 It holds at one walk, from the recency facts of the walk's start. -/
-private theorem parent_source {store : Store preset fork}
+private theorem parent_source {store : Store preset}
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (slots : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {E : ℕ} {c : Checkpoint} {slot : Slot} (slotOk : store.getCurrentSlot config = .ok slot)
     (hE : (computeEpochAtSlot preset slot).toNat = E) (below : c.epoch.toNat + 1 ≤ E)
     {fcr : FastConfirmationStore} {head start root : Root} {chain later : List Root}
-    (startRec : Recent store E c start)
-    (checked : store.FastConfirmationChecked config fcr head start root)
+    (startRec : Recent store fork E c start)
+    (checked : store.FastConfirmationChecked fork config fcr head start root)
     (walked : store.getAncestorRoots head start = .ok (chain ++ root :: later))
     {member : Root} (mem : member ∈ chain ++ [root]) {block parent : ForkedBeaconBlock preset}
     (blockOk : store.block member = .ok block)
     (parentOk : store.block block.parentRoot = .ok parent) :
-    SourceOnParentChain store c block.parentRoot parent := by
+    SourceOnParentChain store fork c block.parentRoot parent := by
   obtain ⟨startBlock, startFound, recent, R, T⟩ := checked_start slotOk hE startRec checked
-  have descends := parent_above (members := chain ++ [root]) startFound (by simpa using walked)
+  have descends :=
+      parent_above (fork := fork) (members := chain ++ [root]) startFound (by simpa using walked)
     mem blockOk
   have parentFound := Store.block_ok_iff.mp parentOk
   obtain ⟨found, foundAt, le⟩ := Store.slot_le_of_isAncestor startFound descends
@@ -370,7 +374,7 @@ A root of the current epoch is not at the epoch's first slot, so the call kept a
 That check reads the root's unrealized justification, which the store's bounds.
 
 An older root reads a voting source two epochs back at most, which the store's also bounds. -/
-private theorem root_recent {store : Store preset fork}
+private theorem root_recent {store : Store preset}
     {optimistic : OptimisticStore preset fork}
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (sound : Invariant anchorState) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
@@ -379,12 +383,13 @@ private theorem root_recent {store : Store preset fork}
     (hE : (computeEpochAtSlot preset slot).toNat = E) (below : c.epoch.toNat + 1 ≤ E)
     {fcr : FastConfirmationStore} {head start root : Root} {chain later : List Root}
     {source : BeaconState preset fork}
-    (startRec : Recent store E c start)
-    (checked : store.FastConfirmationChecked config fcr head start root)
+    (startRec : Recent store fork E c start)
+    (checked : store.FastConfirmationChecked fork config fcr head start root)
     (walked : store.getAncestorRoots head start = .ok (chain ++ root :: later))
-    (confirmed : store.isOneConfirmed config optimistic head source (store.tallyVotes source) root =
+    (confirmed : store.isOneConfirmed config optimistic head source
+      (store.tallyVotes fork source) root =
       .ok true) :
-    Recent store E c root := by
+    Recent store fork E c root := by
   obtain ⟨startBlock, startFound, recent, R, T⟩ := checked_start slotOk hE startRec checked
   intro be beOk _
   obtain ⟨epoch, slot', rootEpoch, startEpoch, epochOk, slotOk', rootOk, -, -, branches⟩ :=
@@ -392,7 +397,8 @@ private theorem root_recent {store : Store preset fork}
   obtain rfl : slot = slot' := Except.ok.inj (slotOk.symm.trans slotOk')
   obtain rfl := Store.getCurrentStoreEpoch_eq slotOk epochOk
   obtain rfl : be = rootEpoch := Except.ok.inj (beOk.symm.trans rootOk)
-  have descends := Store.isAncestor_terminal_of_getAncestorRoots (member := root) walked (by simp)
+  have descends :=
+      Store.isAncestor_terminal_of_getAncestorRoots (fork := fork) (member := root) walked (by simp)
   refine ⟨?_, R, Store.getCheckpointBlock_of_ancestor_epoch startFound descends
     (by omega) T⟩
   by_cases same : be = computeEpochAtSlot preset slot
@@ -408,7 +414,7 @@ private theorem root_recent {store : Store preset fork}
   · obtain ⟨rootBlock, rootFound, rfl⟩ := found_of_blockEpoch rootOk
     have current := forward.block_epoch_le_current slots anchorSlot slotOk rootFound
     have voting : ∃ voteSource : Checkpoint, ∃ r,
-        store.getVotingSource config r = .ok voteSource ∧
+        store.getVotingSource config fork r = .ok voteSource ∧
         (computeEpochAtSlot preset slot).toNat ≤ voteSource.epoch.toNat + 2 := by
       rcases branches with ⟨-, -, ⟨voteSource, voteOk, voteLe, -⟩, -⟩ | ⟨-, -, older⟩
       · exact ⟨voteSource, _, voteOk, voteLe⟩
@@ -420,9 +426,9 @@ private theorem root_recent {store : Store preset fork}
     omega
 
 /-- A successful call returns a held block. -/
-theorem root_known {store : Store preset fork}
+theorem root_known {store : Store preset}
     {optimistic : OptimisticStore preset fork}
-    (reached : Store.Reachable config anchorState anchorBlock store)
+    (reached : Store.ReachableAt config anchorState anchorBlock store)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
@@ -464,7 +470,7 @@ theorem callAt_previous {u : ValidatorIndex} {events : List ℕ}
   exact ⟨fcr', List.getElem?_eq_getElem lt, before, lastOk⟩
 
 /-- A successful call has a next slot. -/
-private theorem next_exists {store : Store preset fork} {optimistic : OptimisticStore preset fork}
+private theorem next_exists {store : Store preset} {optimistic : OptimisticStore preset fork}
     {fcr after : FastConfirmationStore}
     (called : store.onFastConfirmation config optimistic fcr = .ok after) {slot : Slot}
     (slotOk : store.getCurrentSlot config = .ok slot) :
@@ -479,7 +485,7 @@ private theorem next_exists {store : Store preset fork} {optimistic : Optimistic
   exact ⟨next, mapError_ok_iff.mp nextOk⟩
 
 /-- The premises of the run of calls, bundled once. -/
-structure CallsCtx (anchor : Store preset fork) (u : ValidatorIndex) (events : List ℕ)
+structure CallsCtx (anchor : Store preset) (u : ValidatorIndex) (events : List ℕ)
     (firstSlot : Slot) (limit : ℕ) : Prop extends AnchorCtx (e := e) anchor where
   sound : Invariant anchorState
   slots : 0 < config.SLOT_DURATION_MS
@@ -498,7 +504,7 @@ structure CallsCtx (anchor : Store preset fork) (u : ValidatorIndex) (events : L
 
 section Calls
 
-variable {anchor : Store preset fork} {u : ValidatorIndex} {events : List ℕ} {firstSlot : Slot}
+variable {anchor : Store preset} {u : ValidatorIndex} {events : List ℕ} {firstSlot : Slot}
   {limit : ℕ}
 
 /-- The caller's stores are forward reachable. -/
@@ -691,7 +697,8 @@ theorem observed_epoch_le_justified
     -- At an epoch's first call, the observed root is the caller's justified root.
     (reads : ((e.world k).state w).finalizedCheckpoint.epoch <
         after.currentEpochObservedJustifiedCheckpoint.epoch →
-      ((e.world n).state u).getCheckpointBlock after.currentEpochObservedJustifiedCheckpoint.root
+      ((e.world n).state u).getCheckpointBlock fork
+        after.currentEpochObservedJustifiedCheckpoint.root
         ((e.world k).state w).finalizedCheckpoint.epoch =
           .ok ((e.world k).state w).finalizedCheckpoint.root) :
     after.currentEpochObservedJustifiedCheckpoint.epoch ≤
@@ -761,7 +768,7 @@ theorem observed_epoch_le_justified_of_finality
       ∀ second : Checkpoint, (second = ((e.world j).state b).justifiedCheckpoint ∨
         second = ((e.world j).state b).unrealizedJustifiedCheckpoint) →
       ((e.world i).state a).finalizedCheckpoint.epoch ≤ second.epoch →
-      ((e.world j).state b).getCheckpointBlock second.root
+      ((e.world j).state b).getCheckpointBlock fork second.root
         ((e.world i).state a).finalizedCheckpoint.epoch =
           .ok ((e.world i).state a).finalizedCheckpoint.root)
     {i n : ℕ} {fcr after : FastConfirmationStore}
@@ -869,13 +876,13 @@ theorem justifiedRead_of_call (ctx : CallsCtx (e := e) anchor u events firstSlot
     (callBound : (e.world n).time ≤ limit)
     -- The call's source is on the parent's chain, and the call's head descends from the parent.
     {parentRoot head : Root} {parent : ForkedBeaconBlock preset}
-    (onChain : SourceOnParentChain ((e.world n).state u)
+    (onChain : SourceOnParentChain ((e.world n).state u) fork
       after.currentEpochObservedJustifiedCheckpoint parentRoot parent)
     (callerParent : ((e.world n).state u).blocks[parentRoot]? = some parent)
-    (descends : ((e.world n).state u).isAncestor ⟨head, .pending⟩ ⟨parentRoot, .pending⟩ =
+    (descends : ((e.world n).state u).isAncestor fork ⟨head, .pending⟩ ⟨parentRoot, .pending⟩ =
       .ok true)
     {target : Checkpoint}
-    (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target)
+    (targetOk : ((e.world n).state u).getCurrentTarget config fork head = .ok target)
     -- An assumption on the run: the other early justified checkpoints read the source.
     (early : EarlyJustifiedReadsSource (e := e) parentRoot parent n limit
       after.currentEpochObservedJustifiedCheckpoint target)
@@ -885,9 +892,9 @@ theorem justifiedRead_of_call (ctx : CallsCtx (e := e) anchor u events firstSlot
     (receiveBound : (e.world k).time ≤ limit)
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
-    (receiverHeadOk : ((e.world k).state w).getHead config = .ok receiverHead)
+    (receiverHeadOk : ((e.world k).state w).getHead config fork = .ok receiverHead)
     (receiverParent : ((e.world k).state w).blocks[parentRoot]? = some parent)
-    (receiverDescends : ((e.world k).state w).isAncestor receiverHead ⟨parentRoot, .pending⟩ =
+    (receiverDescends : ((e.world k).state w).isAncestor fork receiverHead ⟨parentRoot, .pending⟩ =
       .ok true)
     (epochOk : ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch)
     (near : epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2)
@@ -895,7 +902,7 @@ theorem justifiedRead_of_call (ctx : CallsCtx (e := e) anchor u events firstSlot
     (ordered : after.currentEpochObservedJustifiedCheckpoint.epoch ≤
       ((e.world k).state w).justifiedCheckpoint.epoch)
     (notLate : ((e.world k).state w).justifiedCheckpoint.epoch ≤ target.epoch) :
-    ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
+    ((e.world k).state w).getCheckpointBlock fork ((e.world k).state w).justifiedCheckpoint.root
       after.currentEpochObservedJustifiedCheckpoint.epoch =
         .ok after.currentEpochObservedJustifiedCheckpoint.root ∨
       HonestCollision (e := e) limit := by
@@ -931,8 +938,8 @@ theorem justifiedRead_of_call (ctx : CallsCtx (e := e) anchor u events firstSlot
       receiverHeadOk receiverParent receiverDescends epochOk near after' notLate isTarget
 
 /-- The anchor block's epoch is the anchor state's. -/
-private theorem anchor_epoch {store : Store preset fork}
-    (reached : Store.Reachable config anchorState anchorBlock store)
+private theorem anchor_epoch {store : Store preset}
+    (reached : Store.ReachableAt config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot = anchorState.slot) {anchorRoot : Root}
     (hashed : hashTreeRoot anchorBlock = .ok anchorRoot) {be : Epoch}
     (read : store.getBlockEpoch anchorRoot = .ok be) : be = getCurrentEpoch anchorState := by
@@ -948,7 +955,7 @@ private theorem anchor_epoch {store : Store preset fork}
 They hold in any caller store by the limit. -/
 private theorem anchor_recent (ctx : CallsCtx (e := e) anchor u events firstSlot limit) {n : ℕ}
     (bound : (e.world n).time ≤ limit) (E : ℕ) :
-    Recent ((e.world n).state u) E anchor.finalizedCheckpoint
+    Recent ((e.world n).state u) fork E anchor.finalizedCheckpoint
       anchor.finalizedCheckpoint.root := by
   obtain ⟨anchorRoot, hashed, -, -, -, finEq, ujEq, -⟩ := getForkchoiceStore_anchor ctx.anchored
   have reached := (ctx.forward n).reachable
@@ -974,7 +981,7 @@ private theorem finalized_recent (ctx : CallsCtx (e := e) anchor u events firstS
     (hE : (computeEpochAtSlot preset slot).toNat = E)
     (before : (getCurrentEpoch anchorState).toNat < E0) (first : E0 ≤ E)
     {c : Checkpoint} (cAnchor : E = E0 → c = anchor.finalizedCheckpoint) :
-    Recent ((e.world n).state u) E c ((e.world n).state u).finalizedCheckpoint.root := by
+    Recent ((e.world n).state u) fork E c ((e.world n).state u).finalizedCheckpoint.root := by
   have forward := ctx.forward n
   have reached := forward.reachable
   have nonzero := anchorState_hash_nonzero ctx.anchored ctx.start ctx.roots ctx.caller bound
@@ -1002,13 +1009,13 @@ private theorem finalized_recent (ctx : CallsCtx (e := e) anchor u events firstS
 The observed checkpoint is before the call's epoch, and is the anchor's in the run's first epoch.
 
 The confirmed root has the recency facts. -/
-private def Facts (anchor : Store preset fork) (u : ValidatorIndex) (f j m : ℕ)
+private def Facts (anchor : Store preset) (u : ValidatorIndex) (f j m : ℕ)
     (after : FastConfirmationStore) : Prop :=
   after.currentEpochObservedJustifiedCheckpoint.epoch.toNat + 1 ≤
       (f + j) / preset.SLOTS_PER_EPOCH.toNat ∧
     ((f + j) / preset.SLOTS_PER_EPOCH.toNat = f / preset.SLOTS_PER_EPOCH.toNat →
       after.currentEpochObservedJustifiedCheckpoint = anchor.finalizedCheckpoint) ∧
-    Recent ((e.world m).state u) ((f + j) / preset.SLOTS_PER_EPOCH.toNat)
+    Recent ((e.world m).state u) fork ((f + j) / preset.SLOTS_PER_EPOCH.toNat)
       after.currentEpochObservedJustifiedCheckpoint after.confirmedRoot
 
 /-- One call: from the facts of the call before it, the facts of the call's observed checkpoint.
@@ -1027,11 +1034,11 @@ private theorem start_recent (ctx : CallsCtx (e := e) anchor u events firstSlot 
           firstSlot.toNat / preset.SLOTS_PER_EPOCH.toNat →
         after.currentEpochObservedJustifiedCheckpoint = anchor.finalizedCheckpoint) ∧
       ∀ (head : ForkChoiceNode) (slot : Slot) (start : Root),
-        ((e.world n).state u).getHead config = .ok head →
+        ((e.world n).state u).getHead config fork = .ok head →
         ((e.world n).state u).getCurrentSlot config = .ok slot →
         ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot head.root
           slot start →
-        Recent ((e.world n).state u) ((firstSlot.toNat + i) / preset.SLOTS_PER_EPOCH.toNat)
+        Recent ((e.world n).state u) fork ((firstSlot.toNat + i) / preset.SLOTS_PER_EPOCH.toNat)
           after.currentEpochObservedJustifiedCheckpoint start := by
   have forward := ctx.forward n
   have reached := forward.reachable
@@ -1219,7 +1226,7 @@ end Calls
 The source is the call's observed checkpoint, and the walk is the accepted one.
 
 The proof carries recency facts of the stored root from call to call. -/
-theorem sourceOnParentChain_of_walk {anchor : Store preset fork}
+theorem sourceOnParentChain_of_walk {anchor : Store preset}
     (anchorCtx : AnchorCtx (e := e) anchor)
     (sound : Invariant anchorState)
     (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
@@ -1238,11 +1245,11 @@ theorem sourceOnParentChain_of_walk {anchor : Store preset fork}
     (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (nBound : (e.world n).time ≤ limit)
     {head : ForkChoiceNode} {slot : Slot} {startRoot : Root} {chain later : List Root}
-    (headOk : ((e.world n).state u).getHead config = .ok head)
+    (headOk : ((e.world n).state u).getHead config fork = .ok head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
     (selects : ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot
       head.root slot startRoot)
-    (checked : ((e.world n).state u).FastConfirmationChecked config after head.root startRoot
+    (checked : ((e.world n).state u).FastConfirmationChecked fork config after head.root startRoot
       after.confirmedRoot)
     (walked : ((e.world n).state u).getAncestorRoots head.root startRoot =
       .ok (chain ++ after.confirmedRoot :: later)) :
@@ -1250,7 +1257,7 @@ theorem sourceOnParentChain_of_walk {anchor : Store preset fork}
       (parent : ForkedBeaconBlock preset),
       ((e.world n).state u).block member = .ok ⟨fork, block⟩ →
       ((e.world n).state u).block block.parentRoot = .ok parent →
-      SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
+      SourceOnParentChain ((e.world n).state u) fork after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent := by
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   have ctx : CallsCtx (e := e) anchor u events firstSlot limit :=
@@ -1284,7 +1291,7 @@ def CallInvariant (margin limit : ℕ) (anchorRoot : Root) (u : ValidatorIndex) 
     ((e.world n).state u).getBlockEpoch root = .ok rootEpoch →
     epoch.toNat ≤ rootEpoch.toNat + 1 →
     ∃ (historical : Root) (historicalEpoch : Epoch) (epochStart : Slot) (epochStartTime : UInt64),
-      ((e.world n).state u).isAncestor ⟨root, .pending⟩ ⟨historical, .pending⟩ = .ok true ∧
+      ((e.world n).state u).isAncestor fork ⟨root, .pending⟩ ⟨historical, .pending⟩ = .ok true ∧
       ((e.world n).state u).getBlockEpoch historical = .ok historicalEpoch ∧
       epoch.toNat ≤ historicalEpoch.toNat + 1 ∧
       computeStartSlotAtEpoch preset epoch = .ok epochStart ∧
@@ -1313,7 +1320,7 @@ structure Good (horizon : Epoch) (limit : ℕ) : Prop where
     ∀ second : Checkpoint, (second = ((e.world j).state b).justifiedCheckpoint ∨
       second = ((e.world j).state b).unrealizedJustifiedCheckpoint) →
     ((e.world i).state a).finalizedCheckpoint.epoch ≤ second.epoch →
-    ((e.world j).state b).getCheckpointBlock second.root
+    ((e.world j).state b).getCheckpointBlock fork second.root
       ((e.world i).state a).finalizedCheckpoint.epoch =
         .ok ((e.world i).state a).finalizedCheckpoint.root
   blocks : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
@@ -1327,7 +1334,7 @@ structure Good (horizon : Epoch) (limit : ℕ) : Prop where
 They extend the premises of the run of calls. -/
 structure StepCtx {g : ForkedBeaconState preset}
     (pre : Run config checks g ⟨fork, anchorState⟩)
-    (Δ : ℕ) (anchor : Store preset fork) (limit : ℕ) (horizon anchorEpoch : Epoch)
+    (Δ : ℕ) (anchor : Store preset) (limit : ℕ) (horizon anchorEpoch : Epoch)
     (u : ValidatorIndex) (events : List ℕ) (firstSlot : Slot) : Prop
     extends CallsCtx (e := e) anchor u events firstSlot limit, DutyCtx (e := e) Δ limit where
   bls : checks = .bls
@@ -1373,14 +1380,14 @@ structure StepCtx {g : ForkedBeaconState preset}
 From Gloas the anchor's room bounds it.
 
 The source is at its checkpoint's epoch or at a held block's epoch, and the horizon bounds both. -/
-private theorem source_within {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
+private theorem source_within {Δ : ℕ} {anchor : Store preset} {limit : ℕ}
     {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
     (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
     {n : ℕ} (nBound : (e.world n).time ≤ limit) {checkpoint : Checkpoint}
     {source : BeaconState preset fork}
-    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
     {parent : Root} {parentBlock : ForkedBeaconBlock preset}
     (parentOk : ((e.world n).state u).block parent = .ok parentBlock)
     (notAfter : checkpoint.epoch.toNat ≤ (computeEpochAtSlot preset parentBlock.slot).toNat) :
@@ -1421,7 +1428,7 @@ private theorem source_within {Δ : ℕ} {anchor : Store preset fork} {limit : �
 /-! ## The walk of a call -/
 
 /-- The checkpoint inputs of a call that confirms a walked root. -/
-theorem walk_inputs [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
+theorem walk_inputs [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -1431,19 +1438,19 @@ theorem walk_inputs [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset
     (nBound : (e.world n).time ≤ limit)
     {head : ForkChoiceNode} {slot : Slot} {start : Root} {source : BeaconState preset fork}
     {chain later : List Root}
-    (headOk : ((e.world n).state u).getHead config = .ok head)
+    (headOk : ((e.world n).state u).getHead config fork = .ok head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
     (selects : ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot
       head.root slot start)
-    (checked : ((e.world n).state u).FastConfirmationChecked config after head.root start
+    (checked : ((e.world n).state u).FastConfirmationChecked fork config after head.root start
       after.confirmedRoot)
-    (sourceOk : ((e.world n).state u).checkpointState
+    (sourceOk : ((e.world n).state u).checkpointState fork
       after.currentEpochObservedJustifiedCheckpoint = .ok source)
     (walked : ((e.world n).state u).getAncestorRoots head.root start =
       .ok (chain ++ after.confirmedRoot :: later))
     (confirmedAll : ∀ member ∈ chain ++ [after.confirmedRoot],
       ((e.world n).state u).isOneConfirmed config (optimistic n) head.root source
-        (((e.world n).state u).tallyVotes source) member = .ok true)
+        (((e.world n).state u).tallyVotes fork source) member = .ok true)
     (obligations : CallObligations (e := e) 0 limit u optimistic n fcr after)
     (startInv : CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n start) :
     CallCheckpointInputs (e := e) 0 anchor.finalizedCheckpoint.root u n after head start
@@ -1451,7 +1458,7 @@ theorem walk_inputs [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset
   obtain ⟨rootBlock, -, rootFound, -, -⟩ :=
     Store.slot_lt_of_mem_getAncestorRoots (member := after.confirmedRoot) walked (by simp)
       (by simp)
-  have headAbove := (Store.parentRoot_of_getAncestorRoots walked rootFound).2.1
+  have headAbove := (Store.parentRoot_of_getAncestorRoots (fork := fork) walked rootFound).2.1
   have forward := e.forwardReachable
     (fun x hx => (ctx.start x hx).symm ▸ Store.ForwardReachable.anchor ctx.anchored) n u
     ctx.caller
@@ -1506,7 +1513,7 @@ theorem walk_inputs [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset
     omega
 
 /-- A call that confirms a walked root keeps the call invariant for that root. -/
-theorem walk_invariant [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
+theorem walk_invariant [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -1515,15 +1522,15 @@ theorem walk_invariant [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store pre
     (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     {head : ForkChoiceNode} {slot : Slot} {start : Root} {source : BeaconState preset fork}
     {chain later : List Root}
-    (headOk : ((e.world n).state u).getHead config = .ok head)
+    (headOk : ((e.world n).state u).getHead config fork = .ok head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
-    (checked : ((e.world n).state u).FastConfirmationChecked config after head.root start
+    (checked : ((e.world n).state u).FastConfirmationChecked fork config after head.root start
       after.confirmedRoot)
     (walked : ((e.world n).state u).getAncestorRoots head.root start =
       .ok (chain ++ after.confirmedRoot :: later))
     (confirmedAll : ∀ member ∈ chain ++ [after.confirmedRoot],
       ((e.world n).state u).isOneConfirmed config (optimistic n) head.root source
-        (((e.world n).state u).tallyVotes source) member = .ok true)
+        (((e.world n).state u).tallyVotes fork source) member = .ok true)
     (startInv : CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n start)
     (inputs : CallCheckpointInputs (e := e) 0 anchor.finalizedCheckpoint.root u n after head
       start after.confirmedRoot)
@@ -1534,7 +1541,7 @@ theorem walk_invariant [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store pre
   have sameSlot : slot' = slot := Except.ok.inj (slotOk'.symm.trans slotOk)
   subst slot'
   obtain rfl := Store.getCurrentStoreEpoch_eq slotOk epochOk
-  have rootAbove := Store.isAncestor_terminal_of_getAncestorRoots walked
+  have rootAbove := Store.isAncestor_terminal_of_getAncestorRoots (fork := fork) walked
     (by simp : after.confirmedRoot ∈ chain ++ after.confirmedRoot :: later)
   obtain ⟨startBlock, startHeld, -⟩ := found_of_blockEpoch startEpochOk
   have member : n ∈ events := List.mem_of_getElem? calls.1
@@ -1579,7 +1586,7 @@ theorem walk_invariant [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store pre
         Store.isAncestor_trans startHeld found rootAbove below,
         checkedOrigin, cover⟩
     · -- Otherwise the root is its own origin, checked by this call.
-      have target : ((e.world n).state u).willCurrentTargetBeJustified config head.root =
+      have target : ((e.world n).state u).willCurrentTargetBeJustified config fork head.root =
           .ok true := by
         rcases cases with old | current
         · exact False.elim (old.2.1 rootSame)
@@ -1604,7 +1611,7 @@ It needs the call's realized guard, and the source window's reserve over the adv
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
 Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
-theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
+theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -1615,19 +1622,19 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset 
     (nBound : (e.world n).time ≤ limit)
     {head : ForkChoiceNode} {slot : Slot} {start : Root} {source : BeaconState preset fork}
     {chain later : List Root}
-    (headOk : ((e.world n).state u).getHead config = .ok head)
+    (headOk : ((e.world n).state u).getHead config fork = .ok head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
     (selects : ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot
       head.root slot start)
-    (checked : ((e.world n).state u).FastConfirmationChecked config after head.root start
+    (checked : ((e.world n).state u).FastConfirmationChecked fork config after head.root start
       after.confirmedRoot)
-    (sourceOk : ((e.world n).state u).checkpointState
+    (sourceOk : ((e.world n).state u).checkpointState fork
       after.currentEpochObservedJustifiedCheckpoint = .ok source)
     (walked : ((e.world n).state u).getAncestorRoots head.root start =
       .ok (chain ++ after.confirmedRoot :: later))
     (confirmedAll : ∀ member ∈ chain ++ [after.confirmedRoot],
       ((e.world n).state u).isOneConfirmed config (optimistic n) head.root source
-        (((e.world n).state u).tallyVotes source) member = .ok true)
+        (((e.world n).state u).tallyVotes fork source) member = .ok true)
     (obligations : CallObligations (e := e) 0 limit u optimistic n fcr after) :
     HonestHoldsFrom (e := e) after.confirmedRoot (e.world n).time limit ∨
       Bad (e := e) pre limit := by
@@ -1729,9 +1736,9 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset 
       rw [none]
       simp [stake_empty]
   -- Lemmas 4 and 3: the honest supporters of the root carry positive stake.
-  have descends : ((e.world n).state u).isAncestor ⟨head.root, .pending⟩
+  have descends : ((e.world n).state u).isAncestor fork ⟨head.root, .pending⟩
       ⟨after.confirmedRoot, .pending⟩ = .ok true :=
-    (Store.parentRoot_of_getAncestorRoots walked blockOk).2.1
+    (Store.parentRoot_of_getAncestorRoots (fork := fork) walked blockOk).2.1
   have inside := forwardWith.supportersOf_mem_committees_of_near (balanceSource := source) anchorLe
     ctx.minLookahead (by have : 3 ≤ preset.MAX_SEED_LOOKAHEAD.toNat := ctx.exitWindow; omega)
     (by have := ctx.ring; omega) slotOk blockOk startLe lastOk descends (by omega)
@@ -1767,7 +1774,7 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset 
   have vote : ∃ v ∈ J, ∃ k, (e.world k).time ≤ (e.world n).time ∧ ∃ m ∈ (e.world k).sent,
       ∃ data, (v, data) ∈ statements config checks anchorState anchorBlock m ∧
         data.slot < slot ∧
-        ((e.world n).state u).isAncestor ⟨data.beaconBlockRoot, .pending⟩
+        ((e.world n).state u).isAncestor fork ⟨data.beaconBlockRoot, .pending⟩
           ⟨after.confirmedRoot, .pending⟩ = .ok true := by
     obtain ⟨message, supported, latest, -, supportedOk, voteDescends⟩ :=
       ((e.world n).state u).exists_of_voteCountsFor
@@ -1792,7 +1799,7 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset 
   · exact .inr (.inr (.inr (.inr (.inr evidence))))
 
 /-- The block parent of a root in a store, or the root itself when the store lacks it. -/
-private def parentOrSelf (store : Store preset fork) (r : Root) : Root :=
+private def parentOrSelf (store : Store preset) (r : Root) : Root :=
   match store.block r with
   | .ok b => b.parentRoot
   | .error _ => r
@@ -1804,7 +1811,7 @@ private theorem currentTarget_exists (ctx : CallsCtx (e := e) anchor u events fi
     {i n : ℕ} (event : events[i]? = some n) (bound : (e.world n).time ≤ limit) {head : Root}
     {headBlock : ForkedBeaconBlock preset}
     (headHeld : ((e.world n).state u).blocks[head]? = some headBlock) :
-    ∃ target, ((e.world n).state u).getCurrentTarget config head = .ok target := by
+    ∃ target, ((e.world n).state u).getCurrentTarget config fork head = .ok target := by
   obtain ⟨slot, -, slotOk, slotEq, -, -⟩ := ctx.atSlots i n event
   have reached := (ctx.forward n).reachable
   have anchorLe : anchorBlock.slot ≤ anchorState.slot := UInt64.le_of_eq ctx.anchorSlot
@@ -1825,7 +1832,7 @@ private theorem currentTarget_exists (ctx : CallsCtx (e := e) anchor u events fi
         slot.toNat / preset.SLOTS_PER_EPOCH.toNat by omega)
     rw [UInt64.le_iff_toNat_le, value, ctx.anchorSlot, Nat.mul_comm]
     omega
-  obtain ⟨ancestor, walk⟩ := Store.getAncestor_ok_of_orphans_le lower
+  obtain ⟨ancestor, walk⟩ := Store.getAncestor_ok_of_orphans_le (fork := fork) lower
     (fun _ _ held orphan => UInt64.le_trans (reached.orphans_le anchorLe held orphan anchorFound)
       anchorBefore) (node := ⟨head, .pending⟩) headHeld
   have epochOk : ((e.world n).state u).getCurrentStoreEpoch config =
@@ -1838,7 +1845,7 @@ private theorem currentTarget_exists (ctx : CallsCtx (e := e) anchor u events fi
 /-- In a walk from a head down to a start, each member's parent is the member before it.
 
 The first member's parent is the start. -/
-private theorem parentOrSelf_of_walk {store : Store preset fork} {head start : Root}
+private theorem parentOrSelf_of_walk {store : Store preset} {head start : Root}
     {members later : List Root}
     (walked : store.getAncestorRoots head start = .ok (members ++ later)) :
     ∀ i (h : i < members.length), parentOrSelf store members[i] =
@@ -1852,26 +1859,29 @@ private theorem parentOrSelf_of_walk {store : Store preset fork} {head start : R
       (members ++ later)[i] :: (members ++ later).drop (i + 1)) := by
     rw [List.getElem_cons_drop, List.take_append_drop]
     exact walked
+  -- The parent link holds at any rules fork; the walk reads none.
   rw [← get, show parentOrSelf store (members ++ later)[i] = b.parentRoot by
-    simp [parentOrSelf, found], (Store.parentRoot_of_getAncestorRoots split found).1]
+    simp [parentOrSelf, found], (Store.parentRoot_of_getAncestorRoots (fork := .frontier) split
+      found).1]
   rcases i with _ | j
   · simp
   · have hj : j < members.length := by omega
     simp [List.getLast?_take, List.getElem?_append_left hj, List.getElem?_eq_getElem hj]
 
 /-- The last root of a walk's prefix descends from every member of that prefix. -/
-private theorem root_descends_of_walk {store : Store preset fork} {head start root m : Root}
+private theorem root_descends_of_walk {store : Store preset} {head start root m : Root}
     {chain later : List Root}
     (walked : store.getAncestorRoots head start = .ok (chain ++ root :: later))
     (mem : m ∈ chain ++ [root]) :
-    store.isAncestor ⟨root, .pending⟩ ⟨m, .pending⟩ = .ok true := by
+    store.isAncestor fork ⟨root, .pending⟩ ⟨m, .pending⟩ = .ok true := by
   obtain ⟨rootBlock, -, rootFound, -, -⟩ :=
     Store.slot_lt_of_mem_getAncestorRoots (member := root) walked (by simp) (by simp)
   rcases List.mem_append.mp mem with inChain | isRoot
   · obtain ⟨s, t, rfl⟩ := List.append_of_mem inChain
     have sub := Store.getAncestorRoots_of_append (older := s) (newer := t ++ root :: later)
       (by simpa using walked)
-    exact (Store.parentRoot_of_getAncestorRoots (older := t) (newer := later) sub rootFound).2.2
+    exact (Store.parentRoot_of_getAncestorRoots (fork := fork) (older := t) (newer := later) sub
+        rootFound).2.2
   · rw [List.mem_singleton.mp isRoot]
     exact Store.isAncestor_self (Store.block_ok_iff.mp rootFound)
 
@@ -1892,7 +1902,7 @@ An induction on time and along the segment covers the members one by one.
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
 Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
-theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
+theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -1905,16 +1915,16 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
     (nBound : (e.world n).time ≤ limit)
     {head : ForkChoiceNode} {slot : Slot} {base : Root} {source : BeaconState preset fork}
     {members later : List Root}
-    (headOk : ((e.world n).state u).getHead config = .ok head)
+    (headOk : ((e.world n).state u).getHead config fork = .ok head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
     -- The balance source is the state of the call's observed justified checkpoint.
-    (sourceOk : ((e.world n).state u).checkpointState
+    (sourceOk : ((e.world n).state u).checkpointState fork
       after.currentEpochObservedJustifiedCheckpoint = .ok source)
     -- The members lie on the head's chain, from just above the base.
     (walked : ((e.world n).state u).getAncestorRoots head.root base = .ok (members ++ later))
     (confirmedAll : ∀ member ∈ members,
       ((e.world n).state u).isOneConfirmed config (optimistic n) head.root source
-        (((e.world n).state u).tallyVotes source) member = .ok true)
+        (((e.world n).state u).tallyVotes fork source) member = .ok true)
     -- An assumption on the run: the obligations of each member, as for a walked member.
     (obligations : ∀ member ∈ members,
       MemberObligations (e := e) u n head.root after.currentEpochObservedJustifiedCheckpoint source
@@ -1926,7 +1936,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
       (parent : ForkedBeaconBlock preset),
       ((e.world n).state u).block member = .ok ⟨fork, block⟩ →
       ((e.world n).state u).block block.parentRoot = .ok parent →
-      SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
+      SourceOnParentChain ((e.world n).state u) fork after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent)
     -- A block at or below the base, of the epoch before the call's or a later one.
     --
@@ -1935,7 +1945,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
     -- So the base itself is of the epoch before the call's or a later one.
     {historical : Root} {epoch historicalEpoch : Epoch} {epochStart : Slot}
     {epochStartTime : UInt64}
-    (historicalBelow : ((e.world n).state u).isAncestor ⟨base, .pending⟩
+    (historicalBelow : ((e.world n).state u).isAncestor fork ⟨base, .pending⟩
       ⟨historical, .pending⟩ = .ok true)
     (epochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch)
     (historicalEpochOk : ((e.world n).state u).getBlockEpoch historical = .ok historicalEpoch)
@@ -1958,7 +1968,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
   obtain rfl : slot = slot' := Except.ok.inj (slotOk.symm.trans slotOk')
   obtain rfl := Store.getCurrentStoreEpoch_eq slotOk epochOk
   have reach := fun k w (hw : w ∈ J) =>
-    e.reachable (fun a ha => (ctx.start a ha) ▸ Store.Reachable.anchor ctx.anchored) k w hw
+    e.reachable (fun a ha => (ctx.start a ha) ▸ Store.ReachableAt.anchor ctx.anchored) k w hw
   have maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat := by
     have : 3 ≤ preset.MAX_SEED_LOOKAHEAD.toNat := ctx.exitWindow
     omega
@@ -2022,10 +2032,10 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
   obtain ⟨-, baseBlock, -, baseFound, -⟩ :=
     Store.slot_lt_of_mem_getAncestorRoots walked (by simp) memWalk
   have baseHeld := Store.block_ok_iff.mp baseFound
-  have headDescends : ((e.world n).state u).isAncestor ⟨head.root, .pending⟩ ⟨m, .pending⟩ =
+  have headDescends : ((e.world n).state u).isAncestor fork ⟨head.root, .pending⟩ ⟨m, .pending⟩ =
       .ok true := by
     obtain ⟨older, newer, split⟩ := List.append_of_mem memWalk
-    exact (Store.parentRoot_of_getAncestorRoots (split ▸ walked) blockOk).2.1
+    exact (Store.parentRoot_of_getAncestorRoots (fork := fork) (split ▸ walked) blockOk).2.1
   have historicalBelowParent := Store.isAncestor_trans baseHeld historicalKnown
     (parent_above baseHeld walked hm blockOk) historicalBelow
   have membership :=
@@ -2041,7 +2051,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
   -- Each near receiver justified by the call's epoch reads the source checkpoint.
   have parentHeld := Store.block_ok_iff.mp parentOk
   have memberHeld := Store.block_ok_iff.mp blockOk
-  have callerDescends : ((e.world n).state u).isAncestor ⟨head.root, .pending⟩
+  have callerDescends : ((e.world n).state u).isAncestor fork ⟨head.root, .pending⟩
       ⟨block.parentRoot, .pending⟩ = .ok true :=
     Store.isAncestor_trans memberHeld parentHeld headDescends
       (Store.isAncestor_pending_parent_of_slot_lt memberHeld parentHeld
@@ -2076,7 +2086,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
       ctx.toAnchorCtx ctx.sound ctx.caller upToDate
       ⟨head, headOk, rfl⟩ slotOk beginOk timeEq blockOk parentOk sourceOk boostOk firstOk lastOk
       beforeOk maximumOk participantsOk within.indexable
-      (Store.Reachable.checkpointState_aligned ctx.sound (reach n u ctx.caller) ctx.maxAligned
+      (Store.ReachableAt.checkpointState_aligned ctx.sound (reach n u ctx.caller) ctx.maxAligned
         sourceOk)
       ctx.increment supportOk discountOk adversaryOk margin callerTime
       sourceReads
@@ -2114,7 +2124,7 @@ The call invariant at the start gives the segment's historical block.
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
 Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
-theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
+theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -2127,19 +2137,19 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
     (nBound : (e.world n).time ≤ limit)
     {head : ForkChoiceNode} {slot : Slot} {start : Root} {source : BeaconState preset fork}
     {chain later : List Root}
-    (headOk : ((e.world n).state u).getHead config = .ok head)
+    (headOk : ((e.world n).state u).getHead config fork = .ok head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
     (selects : ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot
       head.root slot start)
-    (checked : ((e.world n).state u).FastConfirmationChecked config after head.root start
+    (checked : ((e.world n).state u).FastConfirmationChecked fork config after head.root start
       after.confirmedRoot)
-    (sourceOk : ((e.world n).state u).checkpointState
+    (sourceOk : ((e.world n).state u).checkpointState fork
       after.currentEpochObservedJustifiedCheckpoint = .ok source)
     (walked : ((e.world n).state u).getAncestorRoots head.root start =
       .ok (chain ++ after.confirmedRoot :: later))
     (confirmedAll : ∀ member ∈ chain ++ [after.confirmedRoot],
       ((e.world n).state u).isOneConfirmed config (optimistic n) head.root source
-        (((e.world n).state u).tallyVotes source) member = .ok true)
+        (((e.world n).state u).tallyVotes fork source) member = .ok true)
     (obligations : CallObligations (e := e) 0 limit u optimistic n fcr after)
     (startInv : CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n start)
     (startCovers : HonestHeadsCover (e := e) start (e.world n).time (limit + 1))
@@ -2150,7 +2160,7 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
       ∀ (block : BeaconBlock preset fork) (parent : ForkedBeaconBlock preset),
       ((e.world n).state u).block member = .ok ⟨fork, block⟩ →
       ((e.world n).state u).block block.parentRoot = .ok parent →
-      SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
+      SourceOnParentChain ((e.world n).state u) fork after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent) :
     (∀ m ∈ chain ++ [after.confirmedRoot],
       HonestHeadsCover (e := e) m (e.world n).time (limit + 1)) ∨ Bad (e := e) pre limit := by
@@ -2160,7 +2170,7 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
   obtain ⟨-, recent, realizedHead, memberObligations⟩ :=
     obligations head slot start source chain later headOk slotOk selects sourceOk walked
   have reach := fun k w (hw : w ∈ J) =>
-    e.reachable (fun a ha => (ctx.start a ha) ▸ Store.Reachable.anchor ctx.anchored) k w hw
+    e.reachable (fun a ha => (ctx.start a ha) ▸ Store.ReachableAt.anchor ctx.anchored) k w hw
   -- The root is viable at each covered time, unless stores collide or evidence holds.
   by_cases collision : HonestCollision (e := e) limit
   · exact .inr (.inl collision)
@@ -2205,7 +2215,7 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
     exact ⟨b, Store.block_ok_iff.mp found⟩
   have kLow : (e.world n).time ≤ (e.world k).time := by omega
   have kHigh : (e.world k).time ≤ limit := by omega
-  have below : ((e.world k).state w).isAncestor ⟨after.confirmedRoot, .pending⟩
+  have below : ((e.world k).state w).isAncestor fork ⟨after.confirmedRoot, .pending⟩
       ⟨m, .pending⟩ = .ok true :=
     Store.isAncestor_of_same_blocks (reach k w hw)
       (fun r b c hb hc => good.blocks u ctx.caller w hw n k nBound kHigh r b c hb hc)

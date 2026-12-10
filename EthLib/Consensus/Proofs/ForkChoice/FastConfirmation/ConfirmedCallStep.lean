@@ -47,7 +47,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 /-! ## The observed start of a call -/
 
 /-- At an epoch's first slot, a call after the first one starts from the earlier call's view. -/
-private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
+private theorem observedStart {Δ : ℕ} {anchor : Store preset} {limit : ℕ}
     {horizon : Epoch} {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
     {u : ValidatorIndex} {events : List ℕ} {firstSlot : Slot}
     (ctx : CallsCtx (e := e) anchor u events firstSlot limit)
@@ -60,7 +60,7 @@ private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : �
       ∀ second : Checkpoint, (second = ((e.world j).state b).justifiedCheckpoint ∨
         second = ((e.world j).state b).unrealizedJustifiedCheckpoint) →
       ((e.world i).state a).finalizedCheckpoint.epoch ≤ second.epoch →
-      ((e.world j).state b).getCheckpointBlock second.root
+      ((e.world j).state b).getCheckpointBlock fork second.root
         ((e.world i).state a).finalizedCheckpoint.epoch =
           .ok ((e.world i).state a).finalizedCheckpoint.root) ∨
       CrossStoreDirectSafetyEvidence (e := e) pre limit)
@@ -161,7 +161,7 @@ private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : �
       rw [blockEq, ForkedBeaconBlock.slot_mk, epochEq, anchorSlot]
       exact Nat.le_refl _
     · have fromRead {root : Root}
-          (read : ((e.world m).state u).getCheckpointBlock root
+          (read : ((e.world m).state u).getCheckpointBlock fork root
             ((e.world m).state u).unrealizedJustifiedCheckpoint.epoch =
               .ok ((e.world m).state u).unrealizedJustifiedCheckpoint.root) :
           (computeEpochAtSlot preset observedBlock.slot).toNat ≤
@@ -259,14 +259,14 @@ private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : �
 /-! ## The anchor facts and the carried facts of a call -/
 
 /-- A block with an epoch descends from itself. -/
-private theorem isAncestor_self_of_blockEpoch {store : Store preset fork} {root : Root}
+private theorem isAncestor_self_of_blockEpoch {store : Store preset} {root : Root}
     {epoch : Epoch} (read : store.getBlockEpoch root = .ok epoch) :
-    store.isAncestor ⟨root, .pending⟩ ⟨root, .pending⟩ = .ok true := by
+    store.isAncestor fork ⟨root, .pending⟩ ⟨root, .pending⟩ = .ok true := by
   obtain ⟨block, found, -⟩ := found_of_blockEpoch read
   exact Store.isAncestor_self (node := ⟨root, .pending⟩) found
 
 /-- Every up-to-date honest head by the limit descends from the anchor's finalized root. -/
-private theorem anchor_cover {anchor : Store preset fork} {limit : ℕ}
+private theorem anchor_cover {anchor : Store preset} {limit : ℕ}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
@@ -275,7 +275,7 @@ private theorem anchor_cover {anchor : Store preset fork} {limit : ℕ}
   intro time _ lt a ha i hd _ _ headOk
   have bound : (e.world i).time ≤ limit := by omega
   have reached := e.reachable
-    (fun w hw => (start w hw).symm ▸ Store.Reachable.anchor anchored) i a ha
+    (fun w hw => (start w hw).symm ▸ Store.ReachableAt.anchor anchored) i a ha
   have toJustified := Store.isAncestor_getHead headOk
   obtain ⟨justifiedBlock, justifiedFound⟩ := Store.held_of_isAncestor toJustified
   obtain ⟨headBlock, headFound, -⟩ := Store.slot_le_of_isAncestor justifiedFound toJustified
@@ -289,7 +289,7 @@ private theorem anchor_cover {anchor : Store preset fork} {limit : ℕ}
 /-- The anchor's finalized root satisfies the call invariant at every call by the limit.
 
 It also covers every up-to-date honest head from the call to the limit. -/
-private theorem anchor_facts {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
+private theorem anchor_facts {Δ : ℕ} {anchor : Store preset} {limit : ℕ}
     {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -326,7 +326,7 @@ It also covers every up-to-date honest head from the call to the limit.
 The first call reads the anchor's finalized root.
 
 A later call reads the root of the call before it, whose invariant carries over. -/
-private theorem carried_facts {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
+private theorem carried_facts {Δ : ℕ} {anchor : Store preset} {limit : ℕ}
     {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -446,7 +446,7 @@ private theorem carried_facts {Δ : ℕ} {anchor : Store preset fork} {limit : �
 Its root's block epoch is at most its epoch.
 
 That epoch is at least two epochs before the current epoch. -/
-private theorem finalized_old {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
+private theorem finalized_old {Δ : ℕ} {anchor : Store preset} {limit : ℕ}
     {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -470,7 +470,7 @@ The anchor's finalized root satisfies it by the anchor's facts.
 Any other finalized root is old, so only its coverage of the next slot remains.
 
 A delay later, each up-to-date honest store has justified its epoch and reads it below its head. -/
-private theorem finalized_invariant {Δ : ℕ} {anchor : Store preset fork}
+private theorem finalized_invariant {Δ : ℕ} {anchor : Store preset}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -516,13 +516,13 @@ The walk's start is in the current epoch or the one before.
 
 Any other finalized root is at least two epochs old. -/
 private theorem finalized_start_anchor {Δ : ℕ}
-    {anchor : Store preset fork} {limit : ℕ} {horizon anchorEpoch : Epoch}
+    {anchor : Store preset} {limit : ℕ} {horizon anchorEpoch : Epoch}
     {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩}
     {u : ValidatorIndex} {events : List ℕ} {firstSlot : Slot}
     (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
     {n : ℕ} (nBound : (e.world n).time ≤ limit)
     {fcr' : FastConfirmationStore} {head root : Root}
-    (checked : ((e.world n).state u).FastConfirmationChecked config fcr' head
+    (checked : ((e.world n).state u).FastConfirmationChecked fork config fcr' head
       ((e.world n).state u).finalizedCheckpoint.root root) :
     ((e.world n).state u).finalizedCheckpoint = anchor.finalizedCheckpoint := by
   by_contra other
@@ -533,7 +533,7 @@ private theorem finalized_start_anchor {Δ : ℕ}
   omega
 
 /-- A store whose call replaces its base holds the observed block, of the epoch before the slot. -/
-private theorem replaces_facts {store : Store preset fork} {after : FastConfirmationStore}
+private theorem replaces_facts {store : Store preset} {after : FastConfirmationStore}
     {head base : Root} {slot : Slot} (slotOk : store.getCurrentSlot config = .ok slot)
     (replaces : store.ReplacesBase config after head base slot) :
     ∃ observedBlock : ForkedBeaconBlock preset,
@@ -561,7 +561,7 @@ private theorem replaces_facts {store : Store preset fork} {after : FastConfirma
 /-- At a call that replaces its base, the observed root covers honest heads, barring evidence.
 
 The checkpoint agreement and the finality reads are given, or their evidence holds. -/
-private theorem observedRestart_core {Δ limit : ℕ} {anchor : Store preset fork}
+private theorem observedRestart_core {Δ limit : ℕ} {anchor : Store preset}
     {horizon : Epoch} {g : ForkedBeaconState preset}
     (pre : Run config checks g ⟨fork, anchorState⟩) {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot} (ctx : CallsCtx (e := e) anchor u events firstSlot limit)
@@ -575,7 +575,7 @@ private theorem observedRestart_core {Δ limit : ℕ} {anchor : Store preset for
       ∀ second : Checkpoint, (second = ((e.world j).state b).justifiedCheckpoint ∨
         second = ((e.world j).state b).unrealizedJustifiedCheckpoint) →
       ((e.world i).state a).finalizedCheckpoint.epoch ≤ second.epoch →
-      ((e.world j).state b).getCheckpointBlock second.root
+      ((e.world j).state b).getCheckpointBlock fork second.root
         ((e.world i).state a).finalizedCheckpoint.epoch =
           .ok ((e.world i).state a).finalizedCheckpoint.root) ∨
       CrossStoreDirectSafetyEvidence (e := e) pre limit)
@@ -711,7 +711,7 @@ It assumes that no two different keys of the run to the anchor derive one legacy
 
 Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
 theorem Execution.observedRestart_covers_or_evidence
-    {Δ limit : ℕ} {anchor : Store preset fork} {horizon : Epoch} {g : ForkedBeaconState preset}
+    {Δ limit : ℕ} {anchor : Store preset} {horizon : Epoch} {g : ForkedBeaconState preset}
     (pre : Run config checks g ⟨fork, anchorState⟩)
     (keys : ¬ LegacyKeyCollision pre.legacyKeys) (genesis : Genesis config checks g)
     (parameters : DirectSafety.Parameters preset) (sync : e.Synchronous Δ)
@@ -759,7 +759,7 @@ theorem Execution.observedRestart_covers_or_evidence
 /-- At a call that replaces its base, the observed justified checkpoint covers honest heads.
 
 It keeps the call invariant, or one of the evidence alternatives holds. -/
-private theorem observed_facts [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
+private theorem observed_facts [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -841,7 +841,7 @@ A call keeps the call invariant, given the invariant at every earlier call.
 
 The alternatives are an honest-store collision and four kinds of accountable-safety evidence. -/
 private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : ℕ}
-    {anchor : Store preset fork} {limit : ℕ} {horizon anchorEpoch : Epoch}
+    {anchor : Store preset} {limit : ℕ} {horizon anchorEpoch : Epoch}
     {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩}
     {u : ValidatorIndex} {events : List ℕ} {firstSlot : Slot}
     (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
@@ -960,7 +960,7 @@ private theorem time_le_following {u : ValidatorIndex} {events : List ℕ} {firs
 
 Otherwise an evidence alternative holds. -/
 private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : ℕ}
-    {anchor : Store preset fork}
+    {anchor : Store preset}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     -- The execution verifies signatures with BLS, as the pulled-up head state of the rule does.
     (pre : Run config checks g ⟨fork, anchorState⟩) (bls : checks = .bls)
@@ -1152,7 +1152,7 @@ The call is any one of the validator's consecutive calls, at a time by the limit
 The alternatives are a collision of two honest stores and four kinds of accountable-safety evidence.
 
 -/
-theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
+theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     -- The execution verifies signatures with BLS, as the pulled-up head state of the rule does.
     (pre : Run config checks g ⟨fork, anchorState⟩) (bls : checks = .bls)
@@ -1298,7 +1298,7 @@ The segment is the blocks of the head's chain above a recent base, oldest first.
 
 Otherwise one of the five evidence alternatives holds. -/
 theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : ℕ}
-    {anchor : Store preset fork}
+    {anchor : Store preset}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     -- The execution verifies signatures with BLS, as the pulled-up head state of the rule does.
     (pre : Run config checks g ⟨fork, anchorState⟩) (bls : checks = .bls)
@@ -1406,16 +1406,16 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
     (bound : (e.world n).time ≤ limit)
     {head : ForkChoiceNode} {slot : Slot} {base : Root} {source : BeaconState preset fork}
     {members later : List Root}
-    (headOk : ((e.world n).state u).getHead config = .ok head)
+    (headOk : ((e.world n).state u).getHead config fork = .ok head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
     -- The balance source is the state of the call's observed justified checkpoint.
-    (sourceOk : ((e.world n).state u).checkpointState
+    (sourceOk : ((e.world n).state u).checkpointState fork
       after.currentEpochObservedJustifiedCheckpoint = .ok source)
     -- The members lie on the head's chain, from just above the base.
     (walked : ((e.world n).state u).getAncestorRoots head.root base = .ok (members ++ later))
     (confirmedAll : ∀ member ∈ members,
       ((e.world n).state u).isOneConfirmed config (optimistic n) head.root source
-        (((e.world n).state u).tallyVotes source) member = .ok true)
+        (((e.world n).state u).tallyVotes fork source) member = .ok true)
     -- An assumption on the run: the obligations of each member, as for a walked member.
     (obligations : ∀ member ∈ members,
       MemberObligations (e := e) u n head.root after.currentEpochObservedJustifiedCheckpoint source
@@ -1427,7 +1427,7 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
       ∀ (block : BeaconBlock preset fork) (parent : ForkedBeaconBlock preset),
       ((e.world n).state u).block member = .ok ⟨fork, block⟩ →
       ((e.world n).state u).block block.parentRoot = .ok parent →
-      SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
+      SourceOnParentChain ((e.world n).state u) fork after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent)
     -- A block at or below the base, of the epoch before the call's or a later one.
     --
@@ -1436,7 +1436,7 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
     -- So the base itself is of the epoch before the call's or a later one.
     {historical : Root} {epoch historicalEpoch : Epoch} {epochStart : Slot}
     {epochStartTime : UInt64}
-    (historicalBelow : ((e.world n).state u).isAncestor ⟨base, .pending⟩
+    (historicalBelow : ((e.world n).state u).isAncestor fork ⟨base, .pending⟩
       ⟨historical, .pending⟩ = .ok true)
     (epochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch)
     (historicalEpochOk : ((e.world n).state u).getBlockEpoch historical = .ok historicalEpoch)
@@ -1476,7 +1476,7 @@ The alternatives are a collision of two honest stores and four kinds of accounta
 The evidence is historical, cross-store direct-safety, cross-store justified or held-state finality.
 
 -/
-theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
+theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     -- The execution verifies signatures with BLS, as the pulled-up head state of the rule does.
     (pre : Run config checks g ⟨fork, anchorState⟩) (bls : checks = .bls)

@@ -105,7 +105,7 @@ private theorem sum_activeBalanceAt_le (before after : BeaconState preset fork) 
 
 namespace Store
 
-variable {store : Store preset fork}
+variable {store : Store preset}
 
 /-- A range with a whole epoch weighs the active stake over the registry, at least one increment. -/
 private theorem weight_of_covered {head : Root} {state : BeaconState preset fork}
@@ -149,7 +149,8 @@ private theorem weight_of_partial {head : Root} {state : BeaconState preset fork
     (whole : ¬ isFullValidatorSetCovered preset first finish = .ok true)
     (weightOk : store.computeCommitteeWeightBetweenSlots config head state first finish =
       .ok weight) :
-    ∃ participants, store.getCommitteesBetweenSlots config head first finish = .ok participants ∧
+    ∃ participants, store.getCommitteesBetweenSlots config fork head first finish =
+        .ok participants ∧
       weight.toNat = max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
         (∑ i ∈ participants.toList.toFinset.image (·.toNat), activeBalanceAt state i) := by
   have notGt : ¬first > finish := empty
@@ -243,7 +244,7 @@ private theorem stake_le_add_fall (before after : ValidatorIndex → ℕ)
 /-- A reserve over the runs from a call's source gives the drift bound, or two stores collide.
 
 The horizon bounds every honest store's epoch through the deadline, and precedes the next fork. -/
-theorem Execution.windowMarginDriftNear_of_runDriftReserve {anchor : Store preset fork}
+theorem Execution.windowMarginDriftNear_of_runDriftReserve {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (sound : Invariant anchorState) (slots : 0 < config.SLOT_DURATION_MS)
@@ -257,8 +258,8 @@ theorem Execution.windowMarginDriftNear_of_runDriftReserve {anchor : Store prese
     -- The call's source is a checkpoint on the parent's chain, recent for the parent.
     {checkpoint : Checkpoint} {source : BeaconState preset fork} {parentRoot : Root}
     {parent : ForkedBeaconBlock preset}
-    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
-    (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
+    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
+    (onChain : SourceOnParentChain ((e.world n).state u) fork checkpoint parentRoot parent)
     {shift : ℕ}
     (reserve : RunDriftReserve (config := config) (checks := checks) (J := J) source shift) :
     WindowMarginDriftNear (e := e) parentRoot parent n last checkpoint source shift ∨
@@ -284,7 +285,7 @@ theorem Execution.windowMarginDriftNear_of_runDriftReserve {anchor : Store prese
   have clean : ∀ v ∈ J, (slashedFlagAt state v.toNat).getD false = false := by
     intro v hv
     obtain ⟨base, _, baseHeld, _, kept⟩ :=
-      (e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) k w
+      (e.reachable (fun a ha => (start a ha) ▸ Store.ReachableAt.anchor anchored) k w
         hw).checkpointStatesFromBlocks (Store.checkpointState_ok_iff.mp stateOk)
     have baseClean := unslashed w hw k base high ⟨_, base, baseHeld, .inl rfl⟩ v hv
     rcases kept with ⟨-, rfl⟩ | ⟨-, _, -, processed⟩

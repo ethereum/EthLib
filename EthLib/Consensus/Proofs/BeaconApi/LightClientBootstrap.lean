@@ -336,7 +336,7 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
     [LawfulSszProjection (BeaconState preset fork)] {config : Config}
-    {store : Store preset fork} {root : Root} {block : BeaconBlock preset fork}
+    {store : Store preset} {root : Root} {block : BeaconBlock preset fork}
     {state : BeaconState preset fork} {bootstrap : LightClientBootstrap preset fork}
     (held : store.blocks[root]? = some ⟨fork, block⟩)
     (heldState : store.blockStates[root]? = some ⟨fork, state⟩)
@@ -349,7 +349,7 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
       config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
       config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH ∧
       config.HEZE_FORK_EPOCH ≤ config.PQ_FORK_EPOCH)
-    (served : bootstrapFor config store root = .ok bootstrap) :
+    (served : bootstrapFor config fork store root = .ok bootstrap) :
     ∃ lightClient, initializeLightClientStore config root bootstrap = .ok lightClient := by
   unfold bootstrapFor at served
   have heldState' := Store.blockState?_eq_some_iff.mpr heldState
@@ -418,8 +418,8 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
   exact ⟨_, rfl⟩
 
 /-- Each refusal of the bootstrap is the error that names the root. -/
-theorem bootstrapFor_error {config : Config} {store : Store preset fork} {root : Root}
-    {error : ErrorMessage} (refused : bootstrapFor config store root = .error error) :
+theorem bootstrapFor_error {config : Config} {store : Store preset} {root : Root}
+    {error : ErrorMessage} (refused : bootstrapFor config fork store root = .error error) :
     error = noBootstrap root := by
   unfold bootstrapFor at refused
   split at refused
@@ -438,16 +438,16 @@ theorem bootstrapFor_error {config : Config} {store : Store preset fork} {root :
     rfl
 
 /-- The bootstrap fails only with code 404. -/
-theorem bootstrapFor_error_code {config : Config} {store : Store preset fork} {root : Root}
-    {error : ErrorMessage} (refused : bootstrapFor config store root = .error error) :
+theorem bootstrapFor_error_code {config : Config} {store : Store preset} {root : Root}
+    {error : ErrorMessage} (refused : bootstrapFor config fork store root = .error error) :
     error.code = 404 := by
   rw [bootstrapFor_error refused]
   rfl
 
 /-- The JSON answer of the bootstrap passes each refusal on unchanged. -/
-theorem bootstrapResponse_of_error {config : Config} {store : Store preset fork} {root : Root}
-    {error : ErrorMessage} (refused : bootstrapFor config store root = .error error) :
-    bootstrapResponse config store root = .error error :=
+theorem bootstrapResponse_of_error {config : Config} {store : Store preset} {root : Root}
+    {error : ErrorMessage} (refused : bootstrapFor config fork store root = .error error) :
+    bootstrapResponse config fork store root = .error error :=
   versioned_of_error refused
 
 /-- The JSON answer of the bootstrap refuses exactly when the bootstrap does, with the same error.
@@ -456,25 +456,26 @@ So in JSON a bootstrap that the node serves never gets code 500.
 
 It needs a preset with a nonempty logs bloom and sync committee. -/
 theorem bootstrapResponse_eq_error_iff [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {config : Config} {store : Store preset fork}
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {config : Config} {store : Store preset}
     {root : Root} {error : ErrorMessage} :
-    bootstrapResponse config store root = .error error ↔
-      bootstrapFor config store root = .error error :=
+    bootstrapResponse config fork store root = .error error ↔
+      bootstrapFor config fork store root = .error error :=
   versioned_eq_error_iff fun bootstrap _ => toApiJson_total bootstrap
 
 /-- Each refusal of the JSON answer of the bootstrap is the error with code 404 that names the root.
 
 It needs a preset with a nonempty logs bloom and sync committee. -/
 theorem bootstrapResponse_error [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {config : Config} {store : Store preset fork}
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {config : Config} {store : Store preset}
     {root : Root} {error : ErrorMessage}
-    (refused : bootstrapResponse config store root = .error error) : error = noBootstrap root :=
+    (refused : bootstrapResponse config fork store root = .error error) :
+    error = noBootstrap root :=
   bootstrapFor_error (bootstrapResponse_eq_error_iff.mp refused)
 
 /-- A root whose block or post state the store lacks gets the error with code 404 that names it. -/
-theorem bootstrapFor_of_missing {config : Config} {store : Store preset fork} {root : Root}
+theorem bootstrapFor_of_missing {config : Config} {store : Store preset} {root : Root}
     (missing : store.blocks[root]? = none ∨ store.blockStates[root]? = none) :
-    bootstrapFor config store root = .error (noBootstrap root) := by
+    bootstrapFor config fork store root = .error (noBootstrap root) := by
   unfold bootstrapFor
   split
   · rcases missing with absent | absent
@@ -488,12 +489,12 @@ It needs the store to hold that state under the root.
 
 It needs the epoch of that state to be before the Altair fork epoch.
 
-It holds for a store of any fork and under any schedule. -/
-theorem bootstrapFor_of_lt_altair {config : Config} {store : Store preset fork}
+It holds whatever the fork of the rule, and under any schedule. -/
+theorem bootstrapFor_of_lt_altair {config : Config} {store : Store preset}
     {root : Root} {state : BeaconState preset fork}
     (heldState : store.blockStates[root]? = some ⟨fork, state⟩)
     (early : computeEpochAtSlot preset state.slot < config.ALTAIR_FORK_EPOCH) :
-    bootstrapFor config store root = .error (noBootstrap root) := by
+    bootstrapFor config fork store root = .error (noBootstrap root) := by
   have heldState' := Store.blockState?_eq_some_iff.mpr heldState
   cases held : store.blocks[root]? with
   | none => exact bootstrapFor_of_missing (.inl held)
@@ -529,9 +530,9 @@ theorem lightClientBootstrap_maxSize_lt (presets : preset = .mainnet ∨ preset 
 
 It refuses with the same error. -/
 theorem apiSszOr500_bootstrapFor_eq_error_iff (presets : preset = .mainnet ∨ preset = .minimal)
-    {config : Config} {store : Store preset fork} {root : Root} {error : ErrorMessage} :
-    (bootstrapFor config store root >>= apiSszOr500) = .error error ↔
-      bootstrapFor config store root = .error error := by
+    {config : Config} {store : Store preset} {root : Root} {error : ErrorMessage} :
+    (bootstrapFor config fork store root >>= apiSszOr500) = .error error ↔
+      bootstrapFor config fork store root = .error error := by
   obtain ⟨bound, largest, small⟩ := lightClientBootstrap_maxSize_lt (fork := fork) presets
   -- The two presets have nonempty sizes, so the bootstrap type is lawful under each.
   rcases presets with rfl | rfl <;>

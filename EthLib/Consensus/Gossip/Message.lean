@@ -83,14 +83,15 @@ The statuses of payloads check the blocks and the votes that name a payload.
 
 The block hash of the payload of an envelope comes from the caller. -/
 def validate (config : Config) (checks : SignatureChecks) (setup : TrustedSetup)
-    (blockHashOf : BlockHashOf preset fork) (seen : Seen) (store : Store preset fork) (statuses :
+    (blockHashOf : BlockHashOf preset fork) (seen : Seen) (store : Store preset) (statuses :
         PayloadStatuses) (currentTimeMs : UInt64) :
     GossipMessage preset fork → Except ForkChoiceError ValidationResult
   | .attesterSlashing slashing => validateAttesterSlashing config checks seen store slashing
   | .proposerSlashing slashing => validateProposerSlashing config checks seen store slashing
-  | .voluntaryExit signed => validateVoluntaryExit config checks seen store signed currentTimeMs
+  | .voluntaryExit signed =>
+    validateVoluntaryExit config fork checks seen store signed currentTimeMs
   | .blsToExecutionChange _ signed =>
-    validateBlsToExecutionChange config checks seen store signed currentTimeMs
+    validateBlsToExecutionChange config fork checks seen store signed currentTimeMs
   | .beaconBlock signed =>
     validateBeaconBlock config checks seen store statuses signed currentTimeMs
   | .beaconAttestation early attestation subnetId =>
@@ -125,7 +126,7 @@ def validate (config : Config) (checks : SignatureChecks) (setup : TrustedSetup)
     validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs
 
 /-- The messages seen after a valid message, which hold its keys too. -/
-def record (config : Config) (checks : SignatureChecks) (store : Store preset fork) (seen : Seen) :
+def record (config : Config) (checks : SignatureChecks) (store : Store preset) (seen : Seen) :
     GossipMessage preset fork → Except ForkChoiceError Seen
   | .attesterSlashing slashing => return seen.recordAttesterSlashing slashing
   | .proposerSlashing slashing => return seen.recordProposerSlashing slashing
@@ -168,7 +169,7 @@ end GossipMessage
 Only a valid message adds its keys to the messages seen. -/
 def validateGossipMessage {preset : Preset} {fork : Fork} (config : Config)
     (checks : SignatureChecks) (setup : TrustedSetup) (blockHashOf : BlockHashOf preset fork)
-    (seen : Seen) (store : Store preset fork) (statuses : PayloadStatuses) (currentTimeMs : UInt64)
+    (seen : Seen) (store : Store preset) (statuses : PayloadStatuses) (currentTimeMs : UInt64)
     (message : GossipMessage preset fork) :
     Except ForkChoiceError (ValidationResult × Seen) := do
   -- The outcome by the rules of the topic of the message.

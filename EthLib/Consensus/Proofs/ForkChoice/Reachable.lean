@@ -42,7 +42,7 @@ Each state belongs to a known block, at or after the slot of that block.
 A known block with an unknown parent has a given parent root, that of the anchor.
 
 Each known parent sits at an earlier slot than its child. -/
-structure Linked (store : Store preset fork) (orphanParent : Root) : Prop where
+structure Linked (store : Store preset) (fork : Fork) (orphanParent : Root) : Prop where
   stateAfter : ∀ (root : Root) (state : BeaconState preset fork),
     store.blockStates[root]? = some ⟨fork, state⟩ →
       ∃ block, store.blocks[root]? = some block ∧ block.slot ≤ state.slot
@@ -50,10 +50,11 @@ structure Linked (store : Store preset fork) (orphanParent : Root) : Prop where
     store.blocks[block.parentRoot]? = none → block.parentRoot = orphanParent
   parentsBelow : store.ParentsBelow
 
-variable {store after : Store preset fork} {orphanParent : Root}
+variable {store after : Store preset} {orphanParent : Root}
 
-theorem Linked.of_maps (linked : store.Linked orphanParent) (blocks : after.blocks = store.blocks)
-    (states : after.blockStates = store.blockStates) : after.Linked orphanParent := by
+theorem Linked.of_maps (linked : store.Linked fork orphanParent)
+    (blocks : after.blocks = store.blocks)
+    (states : after.blockStates = store.blockStates) : after.Linked fork orphanParent := by
   obtain ⟨stateAfter, orphan, parentsBelow⟩ := linked
   refine ⟨?_, ?_, ?_⟩ <;> unfold ParentsBelow at * <;> rw [blocks] <;> try rw [states]
   all_goals assumption
@@ -64,13 +65,13 @@ The state of its parent must sit at an earlier slot, and its own state at its sl
 
 Its root must differ from the given parent root. -/
 theorem Linked.insert {root : Root} {block : ForkedBeaconBlock preset}
-    {pre state : BeaconState preset fork} (linked : store.Linked orphanParent)
+    {pre state : BeaconState preset fork} (linked : store.Linked fork orphanParent)
     (new : store.blocks[root]? = none) (notOrphanParent : root ≠ orphanParent)
     (parentState : store.blockStates[block.parentRoot]? = some ⟨fork, pre⟩)
     (earlier : pre.slot < block.slot) (atSlot : state.slot = block.slot)
     (blocks : after.blocks = store.blocks.insert root block)
     (states : after.blockStates = store.blockStates.insert root ⟨fork, state⟩) :
-    after.Linked orphanParent := by
+    after.Linked fork orphanParent := by
   obtain ⟨parent, parentFound, parentLe⟩ := linked.stateAfter _ _ parentState
   have parentNe : block.parentRoot ≠ root := fun same => by
     rw [same, new] at parentFound
@@ -116,7 +117,7 @@ theorem linked_getForkchoiceStore {config : Config} {anchorState : BeaconState p
     {anchorBlock : BeaconBlock preset fork}
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) :
-    store.Linked anchorBlock.parentRoot ∨ store.blocks.contains anchorBlock.parentRoot := by
+    store.Linked fork anchorBlock.parentRoot ∨ store.blocks.contains anchorBlock.parentRoot := by
   obtain ⟨anchorRoot, -, blocks, states⟩ := getForkchoiceStore_maps made
   by_cases self : anchorRoot = anchorBlock.parentRoot
   · right
@@ -191,55 +192,57 @@ theorem onBlock_blocks_of_found {config : Config} {checks : SignatureChecks}
 
 /-- A store that the handlers build from an anchor block and the state after it.
 
+Every handler runs at the fork of the anchor.
+
 A store with a forward clock has the same cases, with a tick that never sets the time back. -/
-inductive Reachable (config : Config) (anchorState : BeaconState preset fork)
-    (anchorBlock : BeaconBlock preset fork) : Store preset fork → Prop where
+inductive ReachableAt (config : Config) (anchorState : BeaconState preset fork)
+    (anchorBlock : BeaconBlock preset fork) : Store preset → Prop where
   /-- The store built from the anchor. -/
-  | anchor {store : Store preset fork} :
+  | anchor {store : Store preset} :
     getForkchoiceStore config anchorState anchorBlock = .ok store →
-      Reachable config anchorState anchorBlock store
+      ReachableAt config anchorState anchorBlock store
   /-- The store after a tick. -/
-  | tick {store after : Store preset fork} {timeMs : UInt64} :
-    Reachable config anchorState anchorBlock store → store.onTick config timeMs = .ok after →
-      Reachable config anchorState anchorBlock after
+  | tick {store after : Store preset} {timeMs : UInt64} :
+    ReachableAt config anchorState anchorBlock store → store.onTick config timeMs = .ok after →
+      ReachableAt config anchorState anchorBlock after
   /-- The store after a signed block. -/
-  | block {store after : Store preset fork} {checks : SignatureChecks}
+  | block {store after : Store preset} {checks : SignatureChecks}
       {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork} :
-    Reachable config anchorState anchorBlock store →
+    ReachableAt config anchorState anchorBlock store →
       store.onBlock config checks sources signed = .ok after →
-      Reachable config anchorState anchorBlock after
+      ReachableAt config anchorState anchorBlock after
   /-- The store after an attestation, from the wire or from a block. -/
-  | attestation {store after : Store preset fork} {checks : SignatureChecks}
+  | attestation {store after : Store preset} {checks : SignatureChecks}
       {attestation : Attestation preset fork} {source : AttestationSource fork} :
-    Reachable config anchorState anchorBlock store →
+    ReachableAt config anchorState anchorBlock store →
       store.onAttestation config checks attestation source = .ok after →
-      Reachable config anchorState anchorBlock after
+      ReachableAt config anchorState anchorBlock after
   /-- The store after an attester slashing. -/
-  | attesterSlashing {store after : Store preset fork} {checks : SignatureChecks}
+  | attesterSlashing {store after : Store preset} {checks : SignatureChecks}
       {slashing : AttesterSlashing preset fork} :
-    Reachable config anchorState anchorBlock store →
+    ReachableAt config anchorState anchorBlock store →
       store.onAttesterSlashing config checks slashing = .ok after →
-      Reachable config anchorState anchorBlock after
+      ReachableAt config anchorState anchorBlock after
   /-- From Gloas, the store after a vote of a member of the payload committee. -/
-  | payloadAttestation {store after : Store preset fork} {checks : SignatureChecks}
+  | payloadAttestation {store after : Store preset} {checks : SignatureChecks}
       {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork}
       {isFromBlock : Bool} :
-    Reachable config anchorState anchorBlock store →
+    ReachableAt config anchorState anchorBlock store →
       store.onPayloadAttestationMessage config checks gloas message isFromBlock = .ok after →
-      Reachable config anchorState anchorBlock after
+      ReachableAt config anchorState anchorBlock after
   /-- From Gloas, the store after a signed envelope. -/
-  | envelope {store after : Store preset fork} {checks : SignatureChecks}
+  | envelope {store after : Store preset} {checks : SignatureChecks}
       {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
       {signed : SignedExecutionPayloadEnvelope preset fork} :
-    Reachable config anchorState anchorBlock store →
+    ReachableAt config anchorState anchorBlock store →
       store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after →
-      Reachable config anchorState anchorBlock after
+      ReachableAt config anchorState anchorBlock after
 
 variable {config : Config} {anchorState : BeaconState preset fork}
   {anchorBlock : BeaconBlock preset fork}
 
 /-- Each known block of a reachable store has its own root as its key. -/
-theorem Reachable.root (reachable : Reachable config anchorState anchorBlock store)
+theorem ReachableAt.root (reachable : ReachableAt config anchorState anchorBlock store)
     {root : Root} {block : BeaconBlock preset fork}
     (found : store.blocks[root]? = some ⟨fork, block⟩) :
     SszType.hashTreeRoot block = .ok root := by
@@ -271,8 +274,8 @@ theorem Reachable.root (reachable : Reachable config anchorState anchorBlock sto
       exact holds found
 
 /-- A reachable store keeps a state only for a known block. -/
-theorem Reachable.known_of_blockState
-    (reachable : Reachable config anchorState anchorBlock store) {root : Root}
+theorem ReachableAt.known_of_blockState
+    (reachable : ReachableAt config anchorState anchorBlock store) {root : Root}
     {state : ForkedBeaconState preset} (found : store.blockStates[root]? = some state) :
     ∃ block, store.blocks[root]? = some block := by
   induction reachable generalizing root state with
@@ -322,9 +325,9 @@ theorem Reachable.known_of_blockState
     · simp only [same, ↓reduceIte] at found ⊢
       exact ih found
 
-/-- Each state after a block of a reachable store is a state of the store's fork. -/
-theorem Reachable.blockState_of_fork
-    (reachable : Reachable config anchorState anchorBlock store) {root : Root}
+/-- Each state after a block of a reachable store is a state of the anchor's fork. -/
+theorem ReachableAt.blockState_of_fork
+    (reachable : ReachableAt config anchorState anchorBlock store) {root : Root}
     {state : ForkedBeaconState preset} (found : store.blockStates[root]? = some state) :
     ∃ value : BeaconState preset fork, state = ⟨fork, value⟩ := by
   induction reachable generalizing root state with
@@ -349,9 +352,9 @@ theorem Reachable.blockState_of_fork
       · exact ⟨_, (Option.some.inj found).symm⟩
       · exact ih found
 
-/-- Each block of a reachable store is a block of the store's fork. -/
-theorem Reachable.block_of_fork
-    (reachable : Reachable config anchorState anchorBlock store) {root : Root}
+/-- Each block of a reachable store is a block of the anchor's fork. -/
+theorem ReachableAt.block_of_fork
+    (reachable : ReachableAt config anchorState anchorBlock store) {root : Root}
     {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block) :
     ∃ value : BeaconBlock preset fork, block = ⟨fork, value⟩ := by
   induction reachable generalizing root block with
@@ -386,8 +389,8 @@ theorem Reachable.block_of_fork
     exact ih (blocks ▸ found)
 
 /-- A reachable store keeps no state at a root without a known block. -/
-theorem Reachable.blockState_eq_none
-    (reachable : Reachable config anchorState anchorBlock store) {root : Root}
+theorem ReachableAt.blockState_eq_none
+    (reachable : ReachableAt config anchorState anchorBlock store) {root : Root}
     (unknown : store.blocks[root]? = none) : store.blockStates[root]? = none := by
   by_contra kept
   obtain ⟨state, found⟩ := Option.ne_none_iff_exists'.mp kept
@@ -398,9 +401,9 @@ theorem Reachable.blockState_eq_none
 /-- A reachable store is linked under the parent root of the anchor, unless it knows that root.
 
 That needs the anchor block at or before the slot of the anchor state. -/
-theorem Reachable.linked (reachable : Reachable config anchorState anchorBlock store)
+theorem ReachableAt.linked (reachable : ReachableAt config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) :
-    store.Linked anchorBlock.parentRoot ∨ store.blocks.contains anchorBlock.parentRoot := by
+    store.Linked fork anchorBlock.parentRoot ∨ store.blocks.contains anchorBlock.parentRoot := by
   induction reachable with
   | anchor made => exact linked_getForkchoiceStore made anchorSlot
   | tick _ ticked holds =>
@@ -439,17 +442,17 @@ theorem Reachable.linked (reachable : Reachable config anchorState anchorBlock s
 /-- A reachable store is linked under the parent root of the anchor, when it knows no such block.
 
 That needs the anchor block at or before the slot of the anchor state. -/
-theorem Reachable.linked_of_unknown (reachable : Reachable config anchorState anchorBlock store)
+theorem ReachableAt.linked_of_unknown (reachable : ReachableAt config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (unknown : store.blocks[anchorBlock.parentRoot]? = none) :
-    store.Linked anchorBlock.parentRoot := by
+    store.Linked fork anchorBlock.parentRoot := by
   rcases reachable.linked anchorSlot with linked | known
   · exact linked
   · rw [Std.TreeMap.contains_eq_isSome_getElem?, unknown] at known
     cases known
 
 /-- In a reachable store, each known parent sits at an earlier slot than its child. -/
-theorem Reachable.parentsBelow (reachable : Reachable config anchorState anchorBlock store)
+theorem ReachableAt.parentsBelow (reachable : ReachableAt config anchorState anchorBlock store)
     -- The anchor block must sit at or before the slot of the anchor state.
     --
     -- The state after a valid block sits at the slot of the block, so a genuine anchor meets that.
@@ -463,7 +466,7 @@ theorem Reachable.parentsBelow (reachable : Reachable config anchorState anchorB
   (reachable.linked_of_unknown anchorSlot unknown).parentsBelow
 
 /-- All the states that the store keeps have one genesis time. -/
-def OneGenesisTime (store : Store preset fork) : Prop :=
+def OneGenesisTime (store : Store preset) (fork : Fork) : Prop :=
   ∀ {root other : Root} {state otherState : BeaconState preset fork},
     store.blockStates[root]? = some ⟨fork, state⟩ →
       store.blockStates[other]? = some ⟨fork, otherState⟩ →
@@ -474,7 +477,7 @@ def OneGenesisTime (store : Store preset fork) : Prop :=
 From Gloas the latest bid of the state has the block hash of the bid of that block.
 
 Otherwise the latest block hash of the state is the block hash of its latest bid. -/
-def StatesKeepBids (store : Store preset fork) : Prop :=
+def StatesKeepBids (store : Store preset) (fork : Fork) : Prop :=
   ∀ {root : Root} {state : BeaconState preset fork},
     store.blockStates[root]? = some ⟨fork, state⟩ →
       ∃ block : BeaconBlock preset fork, store.blocks[root]? = some ⟨fork, block⟩ ∧
@@ -484,21 +487,21 @@ def StatesKeepBids (store : Store preset fork) : Prop :=
             state.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).blockHash
 
 /-- A store with the same states keeps one genesis time. -/
-private theorem OneGenesisTime.of_states (one : store.OneGenesisTime)
-    (states : after.blockStates = store.blockStates) : after.OneGenesisTime :=
+private theorem OneGenesisTime.of_states (one : store.OneGenesisTime fork)
+    (states : after.blockStates = store.blockStates) : after.OneGenesisTime fork :=
   fun found otherFound => one (states ▸ found) (states ▸ otherFound)
 
 /-- A store with the same blocks and states keeps the bids of its states. -/
-private theorem StatesKeepBids.of_maps (bids : store.StatesKeepBids)
+private theorem StatesKeepBids.of_maps (bids : store.StatesKeepBids fork)
     (blocks : after.blocks = store.blocks) (states : after.blockStates = store.blockStates) :
-    after.StatesKeepBids :=
+    after.StatesKeepBids fork :=
   fun found => blocks ▸ bids (states ▸ found)
 
 /-- All the states of a reachable store have one genesis time.
 
 The anchor store keeps one state, and the transition of a block keeps the genesis time. -/
-theorem Reachable.oneGenesisTime (reachable : Reachable config anchorState anchorBlock store) :
-    store.OneGenesisTime := by
+theorem ReachableAt.oneGenesisTime (reachable : ReachableAt config anchorState anchorBlock store) :
+    store.OneGenesisTime fork := by
   induction reachable with
   | @anchor st made =>
     obtain ⟨anchorRoot, -, -, states⟩ := getForkchoiceStore_maps made
@@ -545,7 +548,7 @@ theorem Reachable.oneGenesisTime (reachable : Reachable config anchorState ancho
 From Gloas its latest bid has the block hash of the bid of that block.
 
 Otherwise its latest block hash is the block hash of its latest bid. -/
-theorem Reachable.statesKeepBids (reachable : Reachable config anchorState anchorBlock store)
+theorem ReachableAt.statesKeepBids (reachable : ReachableAt config anchorState anchorBlock store)
     -- The anchor state must meet the same condition with the anchor block.
     --
     -- A state from the upgrade to Gloas meets the second case, with any anchor block.
@@ -557,7 +560,7 @@ theorem Reachable.statesKeepBids (reachable : Reachable config anchorState ancho
       (anchorState.latestExecutionPayloadBid gloas).blockHash =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
       anchorState.latestBlockHash gloas = (anchorState.latestExecutionPayloadBid gloas).blockHash) :
-    store.StatesKeepBids := by
+    store.StatesKeepBids fork := by
   induction reachable with
   | anchor made =>
     obtain ⟨anchorRoot, -, blocks, states⟩ := getForkchoiceStore_maps made
@@ -608,7 +611,7 @@ theorem Reachable.statesKeepBids (reachable : Reachable config anchorState ancho
 Each state belongs to a known block, at or after the slot of that block.
 
 A known block with an unknown parent sits at or below every known block. -/
-private structure OrphansLow (store : Store preset fork) : Prop where
+private structure OrphansLow (store : Store preset) (fork : Fork) : Prop where
   stateAfter : ∀ (root : Root) (state : BeaconState preset fork),
     store.blockStates[root]? = some ⟨fork, state⟩ →
       ∃ block, store.blocks[root]? = some block ∧ block.slot ≤ state.slot
@@ -617,9 +620,9 @@ private structure OrphansLow (store : Store preset fork) : Prop where
     store.blocks[other]? = some otherBlock → block.slot ≤ otherBlock.slot
 
 /-- A store with the same blocks and states keeps the facts. -/
-private theorem OrphansLow.of_maps {store after : Store preset fork} (low : OrphansLow store)
+private theorem OrphansLow.of_maps {store after : Store preset} (low : OrphansLow store fork)
     (blocks : after.blocks = store.blocks) (states : after.blockStates = store.blockStates) :
-    OrphansLow after := by
+    OrphansLow after fork := by
   obtain ⟨stateAfter, orphansLe⟩ := low
   refine ⟨fun r s found => ?_, fun r o b ob found unknown otherFound => ?_⟩
   · rw [states] at found
@@ -631,8 +634,9 @@ private theorem OrphansLow.of_maps {store after : Store preset fork} (low : Orph
 /-- A reachable store keeps the facts.
 
 That needs the anchor block at or before the slot of the anchor state. -/
-private theorem Reachable.orphansLow (reachable : Reachable config anchorState anchorBlock store)
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) : OrphansLow store := by
+private theorem ReachableAt.orphansLow
+    (reachable : ReachableAt config anchorState anchorBlock store)
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) : OrphansLow store fork := by
   induction reachable with
   | @anchor st made =>
     obtain ⟨anchorRoot, -, blocks, states⟩ := getForkchoiceStore_maps made
@@ -715,7 +719,7 @@ private theorem Reachable.orphansLow (reachable : Reachable config anchorState a
 Each block that a handler adds has a known parent at an earlier slot.
 
 That needs the anchor block at or before the slot of the anchor state. -/
-theorem Reachable.orphans_le (reachable : Reachable config anchorState anchorBlock store)
+theorem ReachableAt.orphans_le (reachable : ReachableAt config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) {root other : Root}
     {block otherBlock : ForkedBeaconBlock preset}
     (found : store.blocks[root]? = some block) (orphan : store.blocks[block.parentRoot]? = none)
@@ -734,8 +738,8 @@ theorem isAncestor_ok_of_orphans_le (lower : store.ParentsBelow) {node : ForkCho
       orphan.slot ≤ block.slot)
     {start : ForkChoiceNode} {startBlock : ForkedBeaconBlock preset}
     (startFound : store.blocks[start.root]? = some startBlock) :
-    ∃ descends, store.isAncestor start node = .ok descends := by
-  obtain ⟨ancestor, walk⟩ := getAncestor_ok_of_orphans_le lower orphansLe startFound
+    ∃ descends, store.isAncestor fork start node = .ok descends := by
+  obtain ⟨ancestor, walk⟩ := getAncestor_ok_of_orphans_le (fork := fork) lower orphansLe startFound
   have known : store.block node.root = .ok block := by simp [Store.block, found]; rfl
   unfold isAncestor
   simp only [known, walk, bind, Except.bind]
@@ -748,32 +752,32 @@ That needs the anchor block at or before the slot of the anchor state.
 It also needs the parent root of the anchor to name no known block.
 
 The model starts at the justified block, over the view of the viable nodes. -/
-theorem Reachable.getHead_eq_ghost {state : BeaconState preset fork}
+theorem ReachableAt.getHead_eq_ghost {state : BeaconState preset fork}
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
-    (reachable : Reachable config anchorState anchorBlock store)
+    (reachable : ReachableAt config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
     (before : fork < .glamsterdam) (noBoost : store.proposerBoostRoot = Vector.replicate 32 0)
-    (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok state)
-    (tree : store.getFilteredNodeTree config = .ok nodes)
-    (found : store.getHead config = .ok head) :
+    (justifiedState : store.checkpointState fork store.justifiedCheckpoint = .ok state)
+    (tree : store.getFilteredNodeTree config fork = .ok nodes)
+    (found : store.getHead config fork = .ok head) :
     ghost (voters state) (balanceAt state) (view (reachable.parentsBelow anchorSlot unknown) nodes)
       rootValue (some store.justifiedCheckpoint.root) = some head.root :=
   Store.getHead_eq_ghost _ before noBoost justifiedState tree found
 
 /-- Before Gloas, the head of a reachable store is the head of LMD-GHOST with the boost. -/
-theorem Reachable.getHead_eq_ghost_withBoost {state : BeaconState preset fork}
+theorem ReachableAt.getHead_eq_ghost_withBoost {state : BeaconState preset fork}
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
-    (reachable : Reachable config anchorState anchorBlock store)
+    (reachable : ReachableAt config anchorState anchorBlock store)
     -- The anchor block must sit at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The parent root of the anchor must name no known block.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none) (before : fork < .glamsterdam)
-    (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok state)
-    (tree : store.getFilteredNodeTree config = .ok nodes)
-    (found : store.getHead config = .ok head) :
+    (justifiedState : store.checkpointState fork store.justifiedCheckpoint = .ok state)
+    (tree : store.getFilteredNodeTree config fork = .ok nodes)
+    (found : store.getHead config fork = .ok head) :
     -- The boost is one more vote, for the boosted block, and its stake is the score of the boost.
-    ghost (voters state).insertNone (boostStake (balanceAt state) (store.boostScore config))
+    ghost (voters state).insertNone (boostStake (balanceAt state) (store.boostScore config fork))
       -- The model runs over the view of the viable nodes.
       ((view (reachable.parentsBelow anchorSlot unknown) nodes).withBoost store.boostedRoot)
       -- The model starts at the justified block.
@@ -781,9 +785,9 @@ theorem Reachable.getHead_eq_ghost_withBoost {state : BeaconState preset fork}
   Store.getHead_eq_ghost_withBoost _ before justifiedState tree found
 
 /-- From Gloas, the head of a reachable store is the head of LMD-GHOST over nodes with the boost. -/
-theorem Reachable.getHead_eq_ghost_withBoost_of_gloas {state : BeaconState preset fork}
+theorem ReachableAt.getHead_eq_ghost_withBoost_of_gloas {state : BeaconState preset fork}
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
-    (reachable : Reachable config anchorState anchorBlock store)
+    (reachable : ReachableAt config anchorState anchorBlock store)
     -- The anchor block must sit at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The parent root of the anchor must name no known block.
@@ -792,19 +796,19 @@ theorem Reachable.getHead_eq_ghost_withBoost_of_gloas {state : BeaconState prese
     --
     -- So no viable block, the justified block included, may sit at the slot before the current one.
     (noDecision : ∀ n ∈ nodes, store.isPreviousSlotPayloadDecision config n = .ok false)
-    (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok state)
+    (justifiedState : store.checkpointState fork store.justifiedCheckpoint = .ok state)
     -- Some node must be viable.
-    (tree : store.getFilteredNodeTree config = .ok nodes) (someViable : nodes ≠ [])
-    (found : store.getHead config = .ok head) :
+    (tree : store.getFilteredNodeTree config fork = .ok nodes) (someViable : nodes ≠ [])
+    (found : store.getHead config fork = .ok head) :
     ghost (voters state).insertNone
       -- The boost is one more vote, and its stake is the score of the boost.
-      (boostStake (balanceAt state) (store.boostScoreOfGloas config))
+      (boostStake (balanceAt state) (store.boostScoreOfGloas config fork))
       -- The model runs over the view of the viable nodes.
-      ((nodeView (reachable.parentsBelow anchorSlot unknown) nodes).withBoost
+      ((nodeView (reachable.parentsBelow anchorSlot unknown) fork nodes).withBoost
         -- The vote of the boost is for the pending node of the boosted block.
         --
         -- The vote is absent when the boost does not apply.
-        (store.boostedNode config)) nodeOrder
+        (store.boostedNode config fork)) nodeOrder
       -- The model starts at the pending node of the justified block.
       (some store.justifiedCheckpoint.root, none) = head.toModel :=
   Store.getHead_eq_ghost_withBoost_of_gloas _ gloas noDecision justifiedState tree someViable found

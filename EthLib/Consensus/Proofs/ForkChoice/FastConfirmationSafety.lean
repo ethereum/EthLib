@@ -42,7 +42,7 @@ It covers heads from the start of the call's following slot through the inclusiv
 The alternatives are a collision of two honest stores and four kinds of accountable-safety evidence.
 -/
 theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
-    {Δ limit : ℕ} {horizon : Epoch} {anchor : Store preset fork} {g : ForkedBeaconState preset}
+    {Δ limit : ℕ} {horizon : Epoch} {anchor : Store preset} {g : ForkedBeaconState preset}
     -- Every fork before PQ, Phase 0 included: the drift bound reads the pending deposits and keys.
     (beforePq : fork < .pq)
     -- The run starts from genesis, verifies signatures with BLS and reaches the anchor state.
@@ -137,8 +137,8 @@ theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
     (slotOk : (S n u).getCurrentSlot config = .ok slot) (nextOk : addChecked slot 1 = .ok next)
     (followingOk : computeTimeAtSlotMs config genesisTimeMs next = .ok following) :
     (∀ w ∈ J, ∀ k hd, following.toNat ≤ T k → T k ≤ limit → Ready k w →
-      (S k w).getHead config = .ok hd →
-      (S k w).isAncestor ⟨hd.root, .pending⟩ ⟨after.confirmedRoot, .pending⟩ = .ok true) ∨
+      (S k w).getHead config fork = .ok hd →
+      (S k w).isAncestor fork ⟨hd.root, .pending⟩ ⟨after.confirmedRoot, .pending⟩ = .ok true) ∨
       HonestCollision (e := e) limit ∨ HistoricalDirectSafetyEvidence (e := e) pre limit ∨
       CrossStoreDirectSafetyEvidence (e := e) pre limit ∨
       CrossStoreJustifiedEvidence (e := e) pre limit ∨

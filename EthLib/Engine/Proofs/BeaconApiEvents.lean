@@ -137,7 +137,7 @@ Its parent root is the parent beacon block root of the attributes.
 
 Its slot is the slot number of the attributes, and gives their timestamp. -/
 theorem payloadAttributesEvent_prepareExecutionPayloadGloas {config : Config}
-    {checks : SignatureChecks} {store : Store preset fork} {head : ForkChoiceNode}
+    {checks : SignatureChecks} {store : Store preset} {head : ForkChoiceNode}
     {state base : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
     {update : ForkchoiceState} {attributes : PayloadAttributes fork}
@@ -239,7 +239,7 @@ On the full parent, they are those expected after the payload of the parent appl
 
 On the empty parent, they are the withdrawals that the state records. -/
 theorem payloadAttributesEventOfHeadGloas_withdrawals {config : Config}
-    {checks : SignatureChecks} {store : Store preset fork} {node : ForkChoiceNode}
+    {checks : SignatureChecks} {store : Store preset} {node : ForkChoiceNode}
     {head : ForkedBeaconState preset} {slot : Slot} {forks : .glamsterdam ≤ fork ∧ fork < .hegota}
     {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
     {state : BeaconState preset fork} {event : PayloadAttributesEvent fork}

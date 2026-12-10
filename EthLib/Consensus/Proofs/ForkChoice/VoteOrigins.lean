@@ -21,14 +21,14 @@ variable {preset : Preset} {fork : Fork}
 
 namespace Store
 
-variable {config : Config} {store after : Store preset fork}
+variable {config : Config} {store after : Store preset}
 
 /-- The facts behind a latest vote of a validator, from the attestation that cast it.
 
 The handler checks more, such as the signature, and those checks are left out here.
 
 The facts on the committees of the voter do not depend on them. -/
-structure VoteOrigin (config : Config) (store : Store preset fork) (validator : ValidatorIndex)
+structure VoteOrigin (config : Config) (store : Store preset) (validator : ValidatorIndex)
     (attestation : Attestation preset fork) : Prop where
   /-- The vote is for a known block, from the slot of that block or later. -/
   voted : ∃ block, store.blocks[attestation.data.beaconBlockRoot]? = some block ∧
@@ -36,7 +36,7 @@ structure VoteOrigin (config : Config) (store : Store preset fork) (validator : 
   /-- The target is in the epoch of the slot. -/
   targetEpoch : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot
   /-- The root of the target is the checkpoint block of the chain of the vote. -/
-  targetRoot : store.getCheckpointBlock attestation.data.beaconBlockRoot
+  targetRoot : store.getCheckpointBlock fork attestation.data.beaconBlockRoot
     attestation.data.target.epoch = .ok attestation.data.target.root
   /-- The store keeps the state of the target, and the validator attests in it.
 
@@ -50,7 +50,7 @@ structure VoteOrigin (config : Config) (store : Store preset fork) (validator : 
   past : ∃ current, store.getCurrentSlot config = .ok current ∧ attestation.data.slot < current
 
 /-- Each latest vote of the store is the vote of an attestation, with the facts behind it. -/
-def VotesHaveOrigins (config : Config) (store : Store preset fork) : Prop :=
+def VotesHaveOrigins (config : Config) (store : Store preset) (fork : Fork) : Prop :=
   ∀ ⦃validator : ValidatorIndex⦄ ⦃message : ForkedLatestMessage⦄,
     store.latestMessages[validator]? = some message →
       ∃ attestation, message = ⟨fork, LatestMessage.ofAttestation attestation⟩ ∧
@@ -102,10 +102,11 @@ theorem VoteOrigin.exists_mem_committee {validator : ValidatorIndex}
 /-- A counted vote for a known node comes from an attestation at or after the slot of its block.
 
 The latest votes of the store must come from attestations, with the facts behind them. -/
-theorem VotesHaveOrigins.exists_attestation_of_voteCountsFor (holds : store.VotesHaveOrigins config)
+theorem VotesHaveOrigins.exists_attestation_of_voteCountsFor
+    (holds : store.VotesHaveOrigins config fork)
     {node : ForkChoiceNode} {block : ForkedBeaconBlock preset} {v : ValidatorIndex}
     (found : store.blocks[node.root]? = some block)
-    (counts : store.voteCountsFor node v = true) :
+    (counts : store.voteCountsFor fork node v = true) :
     ∃ attestation,
       store.latestMessages[v]? = some ⟨fork, LatestMessage.ofAttestation attestation⟩ ∧
       store.VoteOrigin config v attestation ∧ block.slot ≤ attestation.data.slot := by
@@ -125,11 +126,12 @@ theorem VotesHaveOrigins.exists_attestation_of_voteCountsFor (holds : store.Vote
 /-- A known node that a counted vote supports has its block before the current slot.
 
 The latest votes of the store must come from attestations, with the facts behind them. -/
-theorem VotesHaveOrigins.slot_lt_of_voteCountsFor (holds : store.VotesHaveOrigins config)
+theorem VotesHaveOrigins.slot_lt_of_voteCountsFor
+    (holds : store.VotesHaveOrigins config fork)
     {current : Slot} {node : ForkChoiceNode} {block : ForkedBeaconBlock preset}
     (slotOk : store.getCurrentSlot config = .ok current)
     (found : store.blocks[node.root]? = some block) {v : ValidatorIndex}
-    (counts : store.voteCountsFor node v = true) :
+    (counts : store.voteCountsFor fork node v = true) :
     block.slot < current := by
   obtain ⟨attestation, -, origin, le⟩ := holds.exists_attestation_of_voteCountsFor found counts
   obtain ⟨current', currentOk, past⟩ := origin.past
@@ -138,11 +140,11 @@ theorem VotesHaveOrigins.slot_lt_of_voteCountsFor (holds : store.VotesHaveOrigin
   exact UInt64.lt_of_le_of_lt le past
 
 /-- The latest votes keep their facts in a store with the same votes, blocks, states and clock. -/
-private theorem VotesHaveOrigins.of_same (holds : store.VotesHaveOrigins config)
+private theorem VotesHaveOrigins.of_same (holds : store.VotesHaveOrigins config fork)
     (messages : after.latestMessages = store.latestMessages)
     (blocks : after.blocks = store.blocks)
     (states : after.checkpointStates = store.checkpointStates)
-    (clock : SameClock store after) : after.VotesHaveOrigins config := by
+    (clock : SameClock store after) : after.VotesHaveOrigins config fork := by
   intro validator message found
   rw [messages] at found
   obtain ⟨attestation, rfl, origin⟩ := holds found
@@ -157,7 +159,7 @@ private theorem VotesHaveOrigins.of_same (holds : store.VotesHaveOrigins config)
 
 /-- Storing the state of a target keeps the latest votes and the states already stored. -/
 theorem storeTargetCheckpointState_kept {checks : SignatureChecks} {target : Checkpoint}
-    (stored : store.storeTargetCheckpointState config checks target = .ok after) :
+    (stored : store.storeTargetCheckpointState config fork checks target = .ok after) :
     after.latestMessages = store.latestMessages ∧
       ∀ {checkpoint : Checkpoint} {state : BeaconState preset fork},
         store.checkpointStates[checkpoint]? = some ⟨fork, state⟩ →
@@ -194,8 +196,8 @@ theorem onAttestation_latestMessages_read_cases {checks : SignatureChecks}
       (latest = ⟨fork, LatestMessage.ofAttestation attestation⟩ ∧
         after.VoteOrigin config validator attestation ∧
         ∃ stored targetState attesters,
-          store.storeTargetCheckpointState config checks attestation.data.target = .ok stored ∧
-          stored.checkpointState attestation.data.target = .ok targetState ∧
+          store.storeTargetCheckpointState config fork checks attestation.data.target = .ok stored ∧
+          stored.checkpointState fork attestation.data.target = .ok targetState ∧
           getAttestingIndices config targetState attestation = .ok attesters ∧
           attesters ≠ [] ∧
           (∀ before : fork < .pq, ∃ indexed,
@@ -255,7 +257,7 @@ theorem onAttestation_checkpointStates_of_found {checks : SignatureChecks}
 end Store
 
 variable {config : Config} {anchorState : BeaconState preset fork}
-  {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
+  {anchorBlock : BeaconBlock preset fork} {store : Store preset}
 
 /-- Each latest vote of a store with a forward clock is the vote of some attestation.
 
@@ -264,7 +266,7 @@ The store records a latest vote only in the handler of an attestation.
 The facts behind that vote hold in the store. -/
 theorem Store.ForwardReachable.votesHaveOrigins
     (forward : Store.ForwardReachable config anchorState anchorBlock store) :
-    store.VotesHaveOrigins config := by
+    store.VotesHaveOrigins config fork := by
   induction forward with
   | anchor made =>
     obtain ⟨_, _, empty, _⟩ := getForkchoiceStore_fields made

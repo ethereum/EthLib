@@ -388,12 +388,12 @@ theorem processSlots_checkpoints_eq_of_justification
 This holds also when the block slashed validators.
 
 The store records no finalized checkpoint for each block; the previous theorem covers that one. -/
-theorem Store.computePulledUpTip_unrealizedJustification {store pulledStore : Store preset fork}
+theorem Store.computePulledUpTip_unrealizedJustification {store pulledStore : Store preset}
     {root : Root}
     -- The block roots of the history must cover two epochs, as both presets do.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    (pulled : store.computePulledUpTip config root = .ok pulledStore)
-    (stateOk : store.blockState root = .ok state)
+    (pulled : store.computePulledUpTip config fork root = .ok pulledStore)
+    (stateOk : store.blockState fork root = .ok state)
     (start : computeStartSlotAtEpoch preset (getCurrentEpoch state + 1) = .ok next)
     -- The state of the block must advance to the first slot of the next epoch.
     (advanced : processSlots config checks state next = .ok after) :

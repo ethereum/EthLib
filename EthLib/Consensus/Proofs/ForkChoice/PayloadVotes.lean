@@ -49,7 +49,7 @@ theorem ptcMajority_not_both {denominator : UInt64} (votes : Array (Option Bool)
 
 namespace Store
 
-variable {config : Config} {store : Store preset fork}
+variable {config : Config} {store : Store preset}
 
 /-- Without the votes of a block, its payload has no timeliness. -/
 theorem payloadTimeliness_of_unknown {root : Root} {timely : Bool}
@@ -143,14 +143,14 @@ theorem shouldExtendPayload_of_not_verified {root : Root}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (current : store.getCurrentSlot config = .ok next)
     (unverified : store.isPayloadVerified root = false) :
-    store.shouldExtendPayload config root = .ok false := by
+    store.shouldExtendPayload config fork root = .ok false := by
   simp [shouldExtendPayload, Store.block, found, nextOk, current, unverified, Except.mapError,
     bind, Except.bind, pure, Except.pure]
 
 /-- A block that the store does not hold has no payload to extend. -/
 theorem shouldExtendPayload_of_unknown {root : Root}
     (missing : store.blocks[root]? = none) :
-    store.shouldExtendPayload config root = .error (.unknownBlock root) := by
+    store.shouldExtendPayload config fork root = .error (.unknownBlock root) := by
   simp [shouldExtendPayload, Store.block, missing, throw, throwThe, MonadExceptOf.throw, bind,
     Except.bind]
 
@@ -158,7 +158,7 @@ theorem shouldExtendPayload_of_unknown {root : Root}
 theorem shouldExtendPayload_of_last_slot {root : Root}
     {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block)
     (last : block.slot.toNat = 2 ^ 64 - 1) :
-    store.shouldExtendPayload config root = .error (.arith .overflow) := by
+    store.shouldExtendPayload config fork root = .error (.arith .overflow) := by
   have overflow : addChecked block.slot 1 = .error .overflow := by
     simp [addChecked, last]
   simp [shouldExtendPayload, Store.block, found, overflow, Except.mapError, bind, Except.bind,
@@ -169,7 +169,7 @@ theorem shouldExtendPayload_of_clock_error {root : Root}
     {block : ForkedBeaconBlock preset} {next : Slot} {e : ForkChoiceError}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (clock : store.getCurrentSlot config = .error e) :
-    store.shouldExtendPayload config root = .error e := by
+    store.shouldExtendPayload config fork root = .error e := by
   simp [shouldExtendPayload, Store.block, found, nextOk, clock, Except.mapError, bind,
     Except.bind, pure, Except.pure]
 
@@ -178,7 +178,7 @@ theorem shouldExtendPayload_of_not_previous_slot {root : Root}
     {block : ForkedBeaconBlock preset} {next current : Slot}
     (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
     (clock : store.getCurrentSlot config = .ok current) (other : next ≠ current) :
-    store.shouldExtendPayload config root =
+    store.shouldExtendPayload config fork root =
       .error (.notPreviousSlot root block.slot current) := by
   simp [shouldExtendPayload, Store.block, found, nextOk, clock, other, Except.mapError, bind,
     Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
@@ -190,7 +190,7 @@ theorem shouldExtendPayload_of_unknown_timeliness {root : Root}
     (current : store.getCurrentSlot config = .ok next)
     (verified : store.isPayloadVerified root = true)
     (missing : store.payloadTimelinessVote[root]? = none) :
-    store.shouldExtendPayload config root = .error (.unknownPayloadVotes root) := by
+    store.shouldExtendPayload config fork root = .error (.unknownPayloadVotes root) := by
   simp [shouldExtendPayload, Store.block, found, nextOk, current, verified,
     payloadTimeliness_of_unknown missing, Except.mapError, bind, Except.bind, pure, Except.pure]
 
@@ -203,7 +203,7 @@ theorem shouldExtendPayload_of_unknown_availability {root : Root}
     (verified : store.isPayloadVerified root = true)
     (timelyFound : store.payloadTimelinessVote[root]? = some timelyVotes)
     (missing : store.payloadDataAvailabilityVote[root]? = none) :
-    store.shouldExtendPayload config root = .error (.unknownPayloadVotes root) := by
+    store.shouldExtendPayload config fork root = .error (.unknownPayloadVotes root) := by
   simp [shouldExtendPayload, Store.block, found, nextOk, current, verified,
     payloadTimeliness_of_verified timelyFound verified,
     payloadDataAvailability_of_unknown missing, Except.mapError, bind, Except.bind, pure,
@@ -219,7 +219,7 @@ theorem shouldExtendPayload_of_votes {root : Root}
     (verified : store.isPayloadVerified root = true)
     (timelyOk : store.payloadTimeliness root true = .ok timely)
     (availableOk : store.payloadDataAvailability root true = .ok available) :
-    store.shouldExtendPayload config root =
+    store.shouldExtendPayload config fork root =
       -- Votes that both pass, or no boosted block, extend the payload.
       if (timely && available) = true ∨ store.proposerBoostRoot = Vector.replicate 32 0 then
         .ok true
@@ -228,7 +228,7 @@ theorem shouldExtendPayload_of_votes {root : Root}
         let proposerBlock ← store.block store.proposerBoostRoot
         if proposerBlock.parentRoot ≠ root then return true
         -- Else the boosted block decides, by whether it builds on the full node.
-        store.isParentNodeFull proposerBlock) := by
+        store.isParentNodeFull fork proposerBlock) := by
   by_cases votes : (timely && available) = true <;>
     simp [shouldExtendPayload, Store.block, found, nextOk, current, verified,
       timelyOk, availableOk, votes, Except.mapError, bind, Except.bind, pure, Except.pure]
@@ -242,7 +242,7 @@ theorem shouldExtendPayload_of_votes_or_no_boost {root : Root}
     (timelyOk : store.payloadTimeliness root true = .ok timely)
     (availableOk : store.payloadDataAvailability root true = .ok available)
     (passed : (timely && available) = true ∨ store.proposerBoostRoot = Vector.replicate 32 0) :
-    store.shouldExtendPayload config root = .ok true := by
+    store.shouldExtendPayload config fork root = .ok true := by
   rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk,
     ite_eq_left_of_eq_true _ _ (eq_true passed)]
 
@@ -257,7 +257,7 @@ theorem shouldExtendPayload_of_unknown_boost {root : Root}
     (failed : (timely && available) = false)
     (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
     (missing : store.blocks[store.proposerBoostRoot]? = none) :
-    store.shouldExtendPayload config root =
+    store.shouldExtendPayload config fork root =
       .error (.unknownBlock store.proposerBoostRoot) := by
   rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk]
   simp [failed, boosted, Store.block, missing, throw, throwThe, MonadExceptOf.throw, bind,
@@ -273,7 +273,7 @@ theorem shouldExtendPayload_of_boost_elsewhere {root : Root}
     (availableOk : store.payloadDataAvailability root true = .ok available)
     (proposerFound : store.blocks[store.proposerBoostRoot]? = some proposerBlock)
     (elsewhere : proposerBlock.parentRoot ≠ root) :
-    store.shouldExtendPayload config root = .ok true := by
+    store.shouldExtendPayload config fork root = .ok true := by
   rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk]
   split
   · rfl
@@ -291,7 +291,7 @@ theorem shouldExtendPayload_of_boost_child {root : Root}
     (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
     (proposerFound : store.blocks[store.proposerBoostRoot]? = some proposerBlock)
     (child : proposerBlock.parentRoot = root) :
-    store.shouldExtendPayload config root = store.isParentNodeFull proposerBlock := by
+    store.shouldExtendPayload config fork root = store.isParentNodeFull fork proposerBlock := by
   rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk]
   simp [failed, boosted, Store.block, proposerFound, child, bind, Except.bind, pure, Except.pure]
 
@@ -299,13 +299,13 @@ theorem shouldExtendPayload_of_boost_child {root : Root}
 theorem getPayloadStatusTiebreaker_of_not_decision
     {node : ForkChoiceNode}
     (notDecision : store.isPreviousSlotPayloadDecision config node = .ok false) :
-    store.getPayloadStatusTiebreaker config node = .ok node.payloadStatus.code := by
+    store.getPayloadStatusTiebreaker config fork node = .ok node.payloadStatus.code := by
   simp [getPayloadStatusTiebreaker, notDecision, bind, Except.bind, pure, Except.pure]
 
 /-- The tiebreaker of a node is at most 2. -/
 theorem getPayloadStatusTiebreaker_le {node : ForkChoiceNode}
     {tiebreaker : UInt8}
-    (computed : store.getPayloadStatusTiebreaker config node = .ok tiebreaker) :
+    (computed : store.getPayloadStatusTiebreaker config fork node = .ok tiebreaker) :
     tiebreaker ≤ 2 := by
   unfold getPayloadStatusTiebreaker at computed
   cases decision : store.isPreviousSlotPayloadDecision config node with
@@ -321,7 +321,7 @@ theorem getPayloadStatusTiebreaker_le {node : ForkChoiceNode}
       · simp only [pure, Except.pure, Except.ok.injEq] at computed
         subst computed
         decide
-      · cases extend : store.shouldExtendPayload config node.root with
+      · cases extend : store.shouldExtendPayload config fork node.root with
         | error e => simp [extend] at computed
         | ok extendIt =>
           cases extendIt <;>

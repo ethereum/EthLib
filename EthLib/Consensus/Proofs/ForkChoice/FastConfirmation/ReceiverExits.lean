@@ -101,11 +101,11 @@ So each omitted source validator is inactive there, and the near reserve bounds 
 The committee counts of the configuration must be valid, though only PQ reads them. -/
 private theorem windowExitBoundWith_of_activeKept {config : Config}
     (valid : config.CommitteeCountsValid preset)
-    (store : Store preset fork)
+    (store : Store preset)
     (source : BeaconState preset fork) (head : Root) (first last : Slot)
     {headState : BeaconState preset fork} (within : source.RegistryWithinLimit)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (fixedWindow : preset.SeedLookaheadAtLeastThree)
-    (headOk : store.blockState head = .ok headState)
+    (headOk : store.blockState fork head = .ok headState)
     (kept : ActiveKept (activityFixedEpoch source) source headState)
     (near : ∀ (epoch : Epoch) (epochStart next epochEnd : Slot),
       computeStartSlotAtEpoch preset epoch = .ok epochStart →
@@ -138,11 +138,11 @@ The checkpoint block is the parent's ancestor at the start of the checkpoint's e
 The checkpoint's epoch is at most two epochs before the parent's, and not after it.
 
 It is a fact about the call, which the near exit bound of its receivers reads. -/
-def SourceOnParentChain (store : Store preset fork) (checkpoint : Checkpoint)
+def SourceOnParentChain (store : Store preset) (fork : Fork) (checkpoint : Checkpoint)
     (parentRoot : Root) (parent : ForkedBeaconBlock preset) : Prop :=
   checkpoint.epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat ∧
     (computeEpochAtSlot preset parent.slot).toNat ≤ checkpoint.epoch.toNat + 2 ∧
-    store.getCheckpointBlock parentRoot checkpoint.epoch = .ok checkpoint.root
+    store.getCheckpointBlock fork parentRoot checkpoint.epoch = .ok checkpoint.root
 
 variable {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -155,7 +155,7 @@ variable {config : Config} {checks : SignatureChecks} {sources : BlockSources pr
 The source is at the checkpoint's epoch.
 
 The caller's and the receiver's stores must agree on their blocks. -/
-private theorem Execution.headRun_of_sourceOnParentChain {anchor : Store preset fork}
+private theorem Execution.headRun_of_sourceOnParentChain {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
@@ -164,15 +164,15 @@ private theorem Execution.headRun_of_sourceOnParentChain {anchor : Store preset 
       ((e.world k).state w).blocks[r]? = some right → left = right)
     {checkpoint : Checkpoint} {source : BeaconState preset fork} {parentRoot : Root}
     {parent : ForkedBeaconBlock preset}
-    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
     (parentOk : ((e.world n).state u).block parentRoot = .ok parent)
-    (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
+    (onChain : SourceOnParentChain ((e.world n).state u) fork checkpoint parentRoot parent)
     {head : ForkChoiceNode}
-    (descends : ((e.world k).state w).isAncestor head ⟨parentRoot, .pending⟩ = .ok true) :
+    (descends : ((e.world k).state w).isAncestor fork head ⟨parentRoot, .pending⟩ = .ok true) :
     ∃ headState, ((e.world k).state w).blockStates[head.root]? = some ⟨fork, headState⟩ ∧
       RunKept source headState ∧ getCurrentEpoch source = checkpoint.epoch := by
   have reached (a : ValidatorIndex) (honest : a ∈ J) (i : ℕ) :=
-    e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) i a honest
+    e.reachable (fun a ha => (start a ha) ▸ Store.ReachableAt.anchor anchored) i a honest
   have forward := e.forwardReachableWith
     (fun a ha => (start a ha) ▸ Store.ForwardReachableWith.anchor anchored) k w receiver
   obtain ⟨parentLow, -, callerRead⟩ := onChain
@@ -245,7 +245,7 @@ The alternative is a block collision between two honest stores by the horizon.
 
 The committee counts of the configuration must be valid, though only PQ reads them. -/
 theorem Execution.receiverWindowExitsNear_of_sourceOnParentChain
-    (valid : config.CommitteeCountsValid preset) {anchor : Store preset fork}
+    (valid : config.CommitteeCountsValid preset) {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- The bound needs a seed lookahead of at least three.
@@ -253,7 +253,7 @@ theorem Execution.receiverWindowExitsNear_of_sourceOnParentChain
     {time : ℕ} {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
     (callerTime : (e.world n).time ≤ time) {checkpoint : Checkpoint}
     {source : BeaconState preset fork} {block parent : ForkedBeaconBlock preset} {first : Slot}
-    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
     -- The source state's registry is within the limit.
     --
     -- From Gloas the type of the registry does not give it.
@@ -261,7 +261,7 @@ theorem Execution.receiverWindowExitsNear_of_sourceOnParentChain
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     (firstOk : addChecked parent.slot 1 = .ok first)
     -- The bound needs a checkpoint at most two epochs before the parent.
-    (onChain : SourceOnParentChain ((e.world n).state u) checkpoint block.parentRoot parent)
+    (onChain : SourceOnParentChain ((e.world n).state u) fork checkpoint block.parentRoot parent)
     (parentCovers : HonestHeadsCover (e := e) block.parentRoot (e.world n).time (time + 1)) :
     ReceiverWindowExitsNearWith (e := e) (computeEpochAtSlot preset parent.slot) source first
         (e.world n).time time (exitReserveNear source) ∨
@@ -282,7 +282,8 @@ theorem Execution.receiverWindowExitsNear_of_sourceOnParentChain
       parent.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
     simp only [computeEpochAtSlot, UInt64.toNat_div]
   -- The receiver's head descends from the parent.
-  have descends : ((e.world k).state w).isAncestor head ⟨block.parentRoot, .pending⟩ = .ok true :=
+  have descends : ((e.world k).state w).isAncestor fork head
+      ⟨block.parentRoot, .pending⟩ = .ok true :=
     parentCovers _ lowK (by omega) w receiver k head rfl upToDate headOk
   obtain ⟨headState, headStateFound, run, sourceEpoch⟩ :=
     e.headRun_of_sourceOnParentChain anchored start anchorSlot positive caller receiver same
@@ -320,7 +321,7 @@ theorem Execution.receiverWindowExitsNear_of_sourceOnParentChain
 
 The alternative is a block collision between two honest stores by the horizon. -/
 theorem Execution.sourceWindowReadsAbove_of_sourceOnParentChain
-    {anchor : Store preset fork}
+    {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- The members' activity needs a seed lookahead of at least three.
@@ -328,11 +329,11 @@ theorem Execution.sourceWindowReadsAbove_of_sourceOnParentChain
     {time : ℕ} {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
     (callerTime : (e.world n).time ≤ time) {checkpoint : Checkpoint}
     {source : BeaconState preset fork} {parentRoot : Root} {parent : ForkedBeaconBlock preset}
-    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
+    (sourceOk : ((e.world n).state u).checkpointState fork checkpoint = .ok source)
     -- The source state's registry is within the limit.
     (within : source.RegistryWithinLimit)
     (parentOk : ((e.world n).state u).block parentRoot = .ok parent)
-    (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
+    (onChain : SourceOnParentChain ((e.world n).state u) fork checkpoint parentRoot parent)
     (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) time)
     -- From Gloas, honest registries must stay within the limit through `time`.
     (registries : .glamsterdam ≤ fork → HonestRegistriesWithinLimit (e := e) time) :

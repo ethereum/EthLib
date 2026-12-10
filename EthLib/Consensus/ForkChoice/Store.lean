@@ -21,9 +21,15 @@ The store starts from a trusted anchor: a block and the state after it.
 
 It never rolls back before the anchor.
 
-The store holds the blocks and the states of one fork.
+The store holds the blocks, states, votes and payloads of every fork, each with its fork.
 
-The spec's store also keeps the blocks before an upgrade; holding one fork is a limit of the model.
+Each rule takes the fork whose rules run.
+
+No rule crosses an upgrade yet: each reads the states that it needs at its own fork.
+
+The spec reads them at their own fork, and upgrades a state in its slot processing.
+
+That is a limit of the model, which a later step removes.
 
 A node of the fork choice is a block root with a payload status.
 
@@ -455,11 +461,12 @@ instance : ToString ForkChoiceError where
 
 variable (preset : Preset) (fork : Fork)
 
-/-- The store of the fork choice, whose rules run at one fork.
+/-- The store of the fork choice.
 
-No field depends on that fork; the blocks, states, votes and payloads carry their own. -/
--- The fork parameter only marks the fork whose rules run.
-structure Store (preset : Preset) (fork : Fork) where
+The blocks, states, votes and payloads carry their own forks.
+
+A rule takes the fork whose rules run. -/
+structure Store (preset : Preset) where
   /-- The time, in milliseconds since the Unix epoch. -/
   timeMs : UInt64
   /-- The time of genesis, in milliseconds since the Unix epoch. -/
@@ -516,7 +523,7 @@ variable {preset fork}
 From Gloas the anchor has no payload and no committee vote yet.
 -/
 def getForkchoiceStore (config : Config) (anchorState : BeaconState preset fork)
-    (anchorBlock : BeaconBlock preset fork) : Except ForkChoiceError (Store preset fork) := do
+    (anchorBlock : BeaconBlock preset fork) : Except ForkChoiceError (Store preset) := do
   -- The state root of the anchor block must be the root of the anchor state.
   let stateRoot ← (SszType.hashTreeRoot anchorState).mapError .ssz
   if anchorBlock.stateRoot ≠ stateRoot then
@@ -562,7 +569,7 @@ def getForkchoiceStore (config : Config) (anchorState : BeaconState preset fork)
 
 namespace Store
 
-variable (config : Config) (store : Store preset fork)
+variable (config : Config) (store : Store preset)
 
 /-- The current slot: the slot at the time of the store. -/
 def getCurrentSlot : Except ForkChoiceError Slot :=
@@ -587,21 +594,22 @@ def block (root : Root) : Except ForkChoiceError (ForkedBeaconBlock preset) :=
   | some block => return block
   | none => throw (.unknownBlock root)
 
-/-- The block of a root at the fork of the store, or an error for none or another fork. -/
-def blockAt (root : Root) : Except ForkChoiceError (BeaconBlock preset fork) := do
+/-- The block of a root at the fork of a rule, or an error for none or another fork. -/
+def blockAt (fork : Fork) (root : Root) : Except ForkChoiceError (BeaconBlock preset fork) := do
   let block ← store.block root
-  -- The block, when it is of the fork of the store.
+  -- The block, when it is of the fork of the rule.
   --
   -- A block of another fork is an error.
   match block.get? fork with
   | some value => return value
   | none => throw (.blockOfOtherFork root block.fork)
 
-/-- The state of a checkpoint at the fork of the store, or an error for none or another fork. -/
-def checkpointState (checkpoint : Checkpoint) : Except ForkChoiceError (BeaconState preset fork) :=
+/-- The state of a checkpoint at the fork of a rule, or an error for none or another fork. -/
+def checkpointState (fork : Fork) (checkpoint : Checkpoint) :
+    Except ForkChoiceError (BeaconState preset fork) :=
   match store.checkpointStates[checkpoint]? with
   | some forked =>
-    -- The state, when it is of the fork of the store.
+    -- The state, when it is of the fork of the rule.
     --
     -- A state of another fork is an error.
     match forked.get? fork with
@@ -609,11 +617,11 @@ def checkpointState (checkpoint : Checkpoint) : Except ForkChoiceError (BeaconSt
     | none => throw (.checkpointStateOfOtherFork checkpoint forked.fork)
   | none => throw (.unknownCheckpointState checkpoint)
 
-/-- The state after a block at the fork of the store, or an error for none or another fork. -/
-def blockState (root : Root) : Except ForkChoiceError (BeaconState preset fork) :=
+/-- The state after a block at the fork of a rule, or an error for none or another fork. -/
+def blockState (fork : Fork) (root : Root) : Except ForkChoiceError (BeaconState preset fork) :=
   match store.blockStates[root]? with
   | some forked =>
-    -- The state, when it is of the fork of the store.
+    -- The state, when it is of the fork of the rule.
     --
     -- A state of another fork is an error.
     match forked.get? fork with
@@ -621,10 +629,10 @@ def blockState (root : Root) : Except ForkChoiceError (BeaconState preset fork) 
     | none => throw (.blockStateOfOtherFork root forked.fork)
   | none => throw (.unknownBlockState root)
 
-/-- The state after the block with a root, when the store holds it at the fork of the store. -/
-def blockState? (root : Root) : Option (BeaconState preset fork) :=
+/-- The state after the block with a root, when the store holds it at the fork of a rule. -/
+def blockState? (fork : Fork) (root : Root) : Option (BeaconState preset fork) :=
   -- EthLib's choice: a state of another fork reads as none, as if the store held no state.
-  (store.blockState root).toOption
+  (store.blockState fork root).toOption
 
 /-- The verified payload of a block, with its fork, or an error when there is none.
 
@@ -658,20 +666,22 @@ def parentPayloadStatus (fork : Fork) (block parent : ForkedBeaconBlock preset) 
   else .pending
 
 /-- The status of the payload of the parent of a block, which the store must hold. -/
-def getParentPayloadStatus (block : ForkedBeaconBlock preset) :
+def getParentPayloadStatus (fork : Fork) (block : ForkedBeaconBlock preset) :
     Except ForkChoiceError PayloadStatus :=
   -- The parent is the block of the parent root, which the store must hold.
   return parentPayloadStatus fork block (← store.block block.parentRoot)
 
 /-- Whether a block builds on the full parent: its parent with its payload. -/
-def isParentNodeFull (block : ForkedBeaconBlock preset) : Except ForkChoiceError Bool :=
+def isParentNodeFull (fork : Fork) (block : ForkedBeaconBlock preset) :
+    Except ForkChoiceError Bool :=
   -- The status of the parent is full.
-  return (← store.getParentPayloadStatus block) == .full
+  return (← store.getParentPayloadStatus fork block) == .full
 
 /-- The ancestor of a node at a slot: the node itself, or its latest ancestor at or below the slot.
 
 Before Gloas every node of the walk is pending. -/
-def getAncestor (node : ForkChoiceNode) (slot : Slot) : Except ForkChoiceError ForkChoiceNode :=
+def getAncestor (fork : Fork) (node : ForkChoiceNode) (slot : Slot) :
+    Except ForkChoiceError ForkChoiceNode :=
   match _found : store.blocks[node.root]? with
   | none => throw (.unknownBlock node.root)
   | some block =>
@@ -685,7 +695,7 @@ def getAncestor (node : ForkChoiceNode) (slot : Slot) : Except ForkChoiceError F
         --
         -- A parent at a slot no lower than its block fails, so that the walk ends.
         if _lower : parent.slot < block.slot then
-          getAncestor ⟨block.parentRoot, parentPayloadStatus fork block parent⟩ slot
+          getAncestor fork ⟨block.parentRoot, parentPayloadStatus fork block parent⟩ slot
         else throw (.parentSlotNotLower node.root)
 termination_by (store.blocks[node.root]?.map (·.slot.toNat)).getD 0
 decreasing_by
@@ -695,10 +705,10 @@ decreasing_by
 /-- Whether a node descends from another: its ancestor at the other's slot is that node.
 
 A pending ancestor stands for its block, so both of its payload statuses descend from it. -/
-def isAncestor (node ancestor : ForkChoiceNode) : Except ForkChoiceError Bool := do
+def isAncestor (fork : Fork) (node ancestor : ForkChoiceNode) : Except ForkChoiceError Bool := do
   -- The ancestor of the node at the slot of the other.
   let ancestorBlock ← store.block ancestor.root
-  let found ← store.getAncestor node ancestorBlock.slot
+  let found ← store.getAncestor fork node ancestorBlock.slot
   -- From Gloas it has the same root, and the same payload status or a pending one.
   if .glamsterdam ≤ fork then
     return found.root == ancestor.root &&
@@ -707,10 +717,11 @@ def isAncestor (node ancestor : ForkChoiceNode) : Except ForkChoiceError Bool :=
   else return found == ancestor
 
 /-- The checkpoint block of an epoch in the chain of a block: its ancestor at the epoch's start. -/
-def getCheckpointBlock (root : Root) (epoch : Epoch) : Except ForkChoiceError Root := do
+def getCheckpointBlock (fork : Fork) (root : Root) (epoch : Epoch) :
+    Except ForkChoiceError Root := do
   -- For the epoch `e`, the root of the ancestor of the pending node at `e * SLOTS_PER_EPOCH`.
   let start ← (computeStartSlotAtEpoch preset epoch).mapError .arith
-  return (← store.getAncestor ⟨root, .pending⟩ start).root
+  return (← store.getAncestor fork ⟨root, .pending⟩ start).root
 
 end Store
 

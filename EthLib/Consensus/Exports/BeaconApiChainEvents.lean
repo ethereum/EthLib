@@ -62,7 +62,8 @@ def apiChainEventsOf (args : StoreCaseArgs (Nat × ByteArray × List Root × Opt
   let (before, _) ← replayForkChoice config checks anchorState anchorBlock (steps.take first)
   let (after, _) ← replayForkChoice config checks anchorState anchorBlock steps
   let events ← toResult none
-    (BeaconApi.chainEvents config (optimisticWithBlocks after roots) genesisRoot before after)
+    (BeaconApi.chainEvents config (optimisticWithBlocks (fork := fork) after roots) genesisRoot
+      before after)
   return events.map fun e => eventRecord e.toApiEvent
 
 /-- The events of the fork choice between two stores of a case.

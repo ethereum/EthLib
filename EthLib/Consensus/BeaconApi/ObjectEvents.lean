@@ -269,7 +269,7 @@ def submittedEvents (context : SubmitContext preset fork) (seen : Seen) :
 The optimistic flag of a block tells whether its payload is not yet verified.
 
 It fails when the root of the block cannot be computed. -/
-def blockEvent? (store : Store preset fork) (optimistic : Root → Bool)
+def blockEvent? (store : Store preset) (optimistic : Root → Bool)
     (signed : SignedBeaconBlock preset fork) : Except Err (Option BlockEvent) := do
   let root ← SszType.hashTreeRoot signed.message
   -- EthLib's reading: a block that the store already holds gives no block event.
@@ -279,9 +279,9 @@ def blockEvent? (store : Store preset fork) (optimistic : Root → Bool)
 
 /-- The store after a block, and the block event when the block is new to the store. -/
 def eventsOfBlockImport (config : Config) (checks : SignatureChecks)
-    (sources : BlockSources preset fork) (store : Store preset fork) (optimistic : Root → Bool)
+    (sources : BlockSources preset fork) (store : Store preset) (optimistic : Root → Bool)
     (signed : SignedBeaconBlock preset fork) :
-    Except ForkChoiceError (Store preset fork × List (ObjectEvent preset fork)) := do
+    Except ForkChoiceError (Store preset × List (ObjectEvent preset fork)) := do
   -- The event reads the store before the block.
   let event ← (blockEvent? store optimistic signed).mapError .ssz
   -- The source: the event comes when the fork choice imports the block; a failed import gives none.
@@ -289,7 +289,7 @@ def eventsOfBlockImport (config : Config) (checks : SignatureChecks)
   return (after, (event.map .block).toList)
 
 /-- From Gloas: the payload event of an envelope, when its payload is new to the store. -/
-def envelopeEvent? (store : Store preset fork) (optimistic : Root → Bool)
+def envelopeEvent? (store : Store preset) (optimistic : Root → Bool)
     (gloas : .glamsterdam ≤ fork) (envelope : ExecutionPayloadEnvelope preset fork) :
     Option (ObjectEvent preset fork) :=
   let root := envelope.beaconBlockRoot
@@ -299,9 +299,9 @@ def envelopeEvent? (store : Store preset fork) (optimistic : Root → Bool)
 
 /-- From Gloas: the store after an envelope, and the payload event when its payload is new. -/
 def eventsOfEnvelopeImport (config : Config) (checks : SignatureChecks)
-    (sources : BlockSources preset fork) (store : Store preset fork) (optimistic : Root → Bool)
+    (sources : BlockSources preset fork) (store : Store preset) (optimistic : Root → Bool)
     (gloas : .glamsterdam ≤ fork) (signed : SignedExecutionPayloadEnvelope preset fork) :
-    Except ForkChoiceError (Store preset fork × List (ObjectEvent preset fork)) := do
+    Except ForkChoiceError (Store preset × List (ObjectEvent preset fork)) := do
   -- The source: the event comes when the fork choice imports the envelope.
   let after ← store.onExecutionPayloadEnvelope config checks sources gloas signed
   -- The event reads the store before the envelope.

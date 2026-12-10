@@ -30,7 +30,7 @@ variable {preset : Preset} {fork : Fork}
 /-- Whether the clock is in a slot or in the slot before it, with the gossip disparity.
 
 Slot 0 has no slot before it, and that is an error. -/
-def Store.isCurrentOrNextSlot (config : Config) (store : Store preset fork) (slot : Slot)
+def Store.isCurrentOrNextSlot (config : Config) (store : Store preset) (slot : Slot)
     (currentTimeMs : UInt64) : Except ForkChoiceError Bool := do
   -- The clock is in the slot `s`.
   let current ← store.isCurrentSlot config slot currentTimeMs
@@ -42,7 +42,7 @@ def Store.isCurrentOrNextSlot (config : Config) (store : Store preset fork) (slo
 /-- The time in milliseconds at which the payload votes of the slot before a slot are due.
 
 Slot 0 has no slot before it, and that is an error. -/
-def Store.previousPayloadAttestationDueMs (config : Config) (store : Store preset fork)
+def Store.previousPayloadAttestationDueMs (config : Config) (store : Store preset)
     (slot : Slot) : Except ForkChoiceError UInt64 := do
   -- The start of the slot `s - 1`, for the slot `s`.
   let previous ← (subChecked slot 1).mapError .arith
@@ -67,12 +67,12 @@ def isGasLimitTargetCompatible (parentGasLimit gasLimit targetGasLimit : UInt64)
   return gasLimit.toNat == gasLimitToward parentGasLimit.toNat targetGasLimit.toNat
 
 /-- Whether a bid builds on the branch of the head of the fork choice. -/
-def Store.isBidCompatibleWithHead (config : Config) (store : Store preset fork)
+def Store.isBidCompatibleWithHead (config : Config) (store : Store preset)
     (gloas : .glamsterdam ≤ fork) (bid : ExecutionPayloadBid preset fork) :
     Except ForkChoiceError Bool := do
   -- The head of the fork choice, its block and the bid of that block.
-  let head ← store.getHead config
-  let headBlock ← store.blockAt head.root
+  let head ← store.getHead config fork
+  let headBlock ← store.blockAt fork head.root
   let headBid := (headBlock.body.signedExecutionPayloadBid gloas).message
   -- The bid builds on the payload that the head block builds on.
   let onParentPayload := bid.parentBlockHash == headBid.parentBlockHash
@@ -129,7 +129,7 @@ def ExecutionRequests.exitsBuilder (requests : ExecutionRequests preset fork)
 /-- Whether the payload of the parent of a bid asks to exit its builder.
 
 A missing envelope is an error. -/
-def builderMayExit (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
+def builderMayExit (store : Store preset) (gloas : .glamsterdam ≤ fork)
     (state : BeaconState preset fork) (bid : ExecutionPayloadBid preset fork) (builder : Builder) :
     Except ForkChoiceError Bool := do
   -- The check applies only to a bid on the block hash of the latest bid of the state.
@@ -149,7 +149,7 @@ The parents of a bid are its parent payload, by hash, and its parent block, by r
 
 The proposer of the slot should still weigh a higher bid past the limit, without forwarding it. -/
 def validateExecutionPayloadBid (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
+    (store : Store preset) (gloas : .glamsterdam ≤ fork)
     (signed : SignedExecutionPayloadBid preset fork) (currentTimeMs : UInt64) :
     Except ForkChoiceError ValidationResult :=
   let bid := signed.message
@@ -193,8 +193,8 @@ def validateExecutionPayloadBid (config : Config) (checks : SignatureChecks) (se
   match store.blockStates[bid.parentBlockRoot]? with
   | none => return .ignore "bid's parent block post-state is unavailable"
   | some _ => do
-  -- The state at the fork of the store; one of another fork is an error, not a verdict.
-  let state ← store.blockState bid.parentBlockRoot
+  -- The state at the fork of the rule; one of another fork is an error, not a verdict.
+  let state ← store.blockState fork bid.parentBlockRoot
   -- IGNORE unless `e` is at most the current epoch of that state plus `MIN_SEED_LOOKAHEAD`.
   let lookahead ← (addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD).mapError .arith
   (ignoreUnless (proposalEpoch ≤ lookahead)
@@ -204,7 +204,7 @@ def validateExecutionPayloadBid (config : Config) (checks : SignatureChecks) (se
   -- They are keyed by the dependent root of `e` on the chain of the parent block.
   --
   -- A bid for a slot without the preferences of its proposer is not forwarded, as EIP-7732 says.
-  let dependentRoot ← store.getShufflingDependentRoot bid.parentBlockRoot proposalEpoch
+  let dependentRoot ← store.getShufflingDependentRoot fork bid.parentBlockRoot proposalEpoch
   match seen.proposerPreferencesFor (bid.slot, dependentRoot) with
   | none => return .ignore "matching proposer preferences have not been seen"
   | some preferences =>

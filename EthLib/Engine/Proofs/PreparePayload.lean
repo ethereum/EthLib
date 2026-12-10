@@ -587,7 +587,7 @@ theorem processBlockExecution_eq_error_of_prepareExecutionPayload
 
 section Gloas
 
-variable {checks : SignatureChecks} {store : Store preset fork} {head : ForkChoiceNode}
+variable {checks : SignatureChecks} {store : Store preset} {head : ForkChoiceNode}
   {state base : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
 
 /-- The parent on which a proposer builds does not depend on the clock of the store. -/

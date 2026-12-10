@@ -26,12 +26,12 @@ open Base
 variable {preset : Preset} {fork : Base.Fork}
 
 /-- Up to the finalized epoch, the check reads the chain of the finalized block. -/
-theorem checkWeakSubjectivitySync_of_le_finalized {store : Store preset fork}
+theorem checkWeakSubjectivitySync_of_le_finalized {store : Store preset}
     {syncTip root : Root} {wsCheckpoint : Checkpoint}
     (finalized : wsCheckpoint.epoch ≤ store.finalizedCheckpoint.epoch)
-    (walked : store.getCheckpointBlock store.finalizedCheckpoint.root wsCheckpoint.epoch =
+    (walked : store.getCheckpointBlock fork store.finalizedCheckpoint.root wsCheckpoint.epoch =
       .ok root) :
-    checkWeakSubjectivitySync store syncTip wsCheckpoint =
+    checkWeakSubjectivitySync fork store syncTip wsCheckpoint =
       .ok (if root = wsCheckpoint.root then .consistent else .conflicting root) := by
   obtain ⟨start, -, started, -, -⟩ := Store.getCheckpointBlock_walk_root walked
   simp [checkWeakSubjectivitySync, started, finalized, walked, Except.mapError, bind,
@@ -40,14 +40,14 @@ theorem checkWeakSubjectivitySync_of_le_finalized {store : Store preset fork}
 /-- After the finalized epoch, the check reads the chain of the sync once it reaches the epoch.
 
 The tip of the sync is then at or after the first slot of the epoch. -/
-theorem checkWeakSubjectivitySync_of_reached {store : Store preset fork}
+theorem checkWeakSubjectivitySync_of_reached {store : Store preset}
     {syncTip root : Root} {wsCheckpoint : Checkpoint} {start : Slot}
     {tipBlock : ForkedBeaconBlock preset}
     (started : computeStartSlotAtEpoch preset wsCheckpoint.epoch = .ok start)
     (later : store.finalizedCheckpoint.epoch < wsCheckpoint.epoch)
     (found : store.blocks[syncTip]? = some tipBlock) (reached : start ≤ tipBlock.slot)
-    (walked : store.getCheckpointBlock syncTip wsCheckpoint.epoch = .ok root) :
-    checkWeakSubjectivitySync store syncTip wsCheckpoint =
+    (walked : store.getCheckpointBlock fork syncTip wsCheckpoint.epoch = .ok root) :
+    checkWeakSubjectivitySync fork store syncTip wsCheckpoint =
       .ok (if root = wsCheckpoint.root then .consistent else .conflicting root) := by
   have notLe : ¬ wsCheckpoint.epoch ≤ store.finalizedCheckpoint.epoch :=
     fun le => absurd (UInt64.lt_of_lt_of_le later le) (UInt64.lt_irrefl _)
@@ -56,13 +56,13 @@ theorem checkWeakSubjectivitySync_of_reached {store : Store preset fork}
     Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- After the finalized epoch, the check waits while the sync is before the first slot. -/
-theorem checkWeakSubjectivitySync_of_below {store : Store preset fork}
+theorem checkWeakSubjectivitySync_of_below {store : Store preset}
     {syncTip : Root} {wsCheckpoint : Checkpoint} {start : Slot}
     {tipBlock : ForkedBeaconBlock preset}
     (started : computeStartSlotAtEpoch preset wsCheckpoint.epoch = .ok start)
     (later : store.finalizedCheckpoint.epoch < wsCheckpoint.epoch)
     (found : store.blocks[syncTip]? = some tipBlock) (below : tipBlock.slot < start) :
-    checkWeakSubjectivitySync store syncTip wsCheckpoint = .ok .pending := by
+    checkWeakSubjectivitySync fork store syncTip wsCheckpoint = .ok .pending := by
   have notLe : ¬ wsCheckpoint.epoch ≤ store.finalizedCheckpoint.epoch :=
     fun le => absurd (UInt64.lt_of_lt_of_le later le) (UInt64.lt_irrefl _)
   simp [checkWeakSubjectivitySync, started, notLe, Store.block, found, below,
@@ -71,13 +71,13 @@ theorem checkWeakSubjectivitySync_of_below {store : Store preset fork}
 /-- A block after the first slot of an epoch, whose parent is at or before it, has that parent.
 
 The parent is the block of the chain at the epoch, also when the first slot is empty. -/
-theorem getCheckpointBlock_of_parent {store : Store preset fork} {root : Root} {epoch : Epoch}
+theorem getCheckpointBlock_of_parent {store : Store preset} {root : Root} {epoch : Epoch}
     {start : Slot} {block parent : ForkedBeaconBlock preset}
     (started : computeStartSlotAtEpoch preset epoch = .ok start)
     (found : store.blocks[root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (parentAtOrBefore : parent.slot ≤ start) (after : start < block.slot) :
-    store.getCheckpointBlock root epoch = .ok block.parentRoot := by
+    store.getCheckpointBlock fork root epoch = .ok block.parentRoot := by
   have above : ¬ block.slot ≤ start := UInt64.not_le.mpr after
   have lower : parent.slot < block.slot := UInt64.lt_of_le_of_lt parentAtOrBefore after
   simp only [Store.getCheckpointBlock, started, Except.mapError, bind, Except.bind]
@@ -90,14 +90,14 @@ theorem getCheckpointBlock_of_parent {store : Store preset fork} {root : Root} {
 The parent is at or before the first slot, so it is the block of the chain at the epoch.
 
 When it is before the first slot, that slot is empty, and the check still accepts it. -/
-theorem checkWeakSubjectivitySync_parent {store : Store preset fork} {syncTip : Root}
+theorem checkWeakSubjectivitySync_parent {store : Store preset} {syncTip : Root}
     {epoch : Epoch} {start : Slot} {block parent : ForkedBeaconBlock preset}
     (started : computeStartSlotAtEpoch preset epoch = .ok start)
     (later : store.finalizedCheckpoint.epoch < epoch)
     (found : store.blocks[syncTip]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (parentAtOrBefore : parent.slot ≤ start) (after : start < block.slot) :
-    checkWeakSubjectivitySync store syncTip { epoch, root := block.parentRoot } =
+    checkWeakSubjectivitySync fork store syncTip { epoch, root := block.parentRoot } =
       .ok .consistent := by
   rw [checkWeakSubjectivitySync_of_reached (wsCheckpoint := { epoch, root := block.parentRoot })
     started later found (UInt64.le_of_lt after)
@@ -107,14 +107,14 @@ theorem checkWeakSubjectivitySync_parent {store : Store preset fork} {syncTip : 
 /-- On the sync path, the check rejects the first block after the first slot of the epoch.
 
 The verdict names the block of the chain at the epoch: the parent at or before that slot. -/
-theorem checkWeakSubjectivitySync_after_first_slot {store : Store preset fork} {syncTip : Root}
+theorem checkWeakSubjectivitySync_after_first_slot {store : Store preset} {syncTip : Root}
     {epoch : Epoch} {start : Slot} {block parent : ForkedBeaconBlock preset}
     (started : computeStartSlotAtEpoch preset epoch = .ok start)
     (later : store.finalizedCheckpoint.epoch < epoch)
     (found : store.blocks[syncTip]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (parentAtOrBefore : parent.slot ≤ start) (after : start < block.slot) :
-    checkWeakSubjectivitySync store syncTip { epoch, root := syncTip } =
+    checkWeakSubjectivitySync fork store syncTip { epoch, root := syncTip } =
       .ok (.conflicting block.parentRoot) := by
   -- The block is not its own parent, since the parent is at an earlier slot.
   have ne : block.parentRoot ≠ syncTip := by
@@ -130,7 +130,7 @@ theorem checkWeakSubjectivitySync_after_first_slot {store : Store preset fork} {
 /-- On the sync path, the check rejects every root but that of the block of the chain at the epoch.
 
 The verdict names the root of that block. -/
-theorem checkWeakSubjectivitySync_of_ne {store : Store preset fork} {syncTip root : Root}
+theorem checkWeakSubjectivitySync_of_ne {store : Store preset} {syncTip root : Root}
     {epoch : Epoch} {start : Slot} {block parent : ForkedBeaconBlock preset}
     (started : computeStartSlotAtEpoch preset epoch = .ok start)
     (later : store.finalizedCheckpoint.epoch < epoch)
@@ -138,7 +138,7 @@ theorem checkWeakSubjectivitySync_of_ne {store : Store preset fork} {syncTip roo
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (parentAtOrBefore : parent.slot ≤ start) (after : start < block.slot)
     (differs : root ≠ block.parentRoot) :
-    checkWeakSubjectivitySync store syncTip { epoch, root } =
+    checkWeakSubjectivitySync fork store syncTip { epoch, root } =
       .ok (.conflicting block.parentRoot) := by
   rw [checkWeakSubjectivitySync_of_reached (wsCheckpoint := { epoch, root })
     started later found (UInt64.le_of_lt after)
@@ -148,7 +148,7 @@ theorem checkWeakSubjectivitySync_of_ne {store : Store preset fork} {syncTip roo
 /-- On the sync path, the check rejects the state root of the block of the chain at the epoch.
 
 It assumes that the state root differs from the root of the block. -/
-theorem checkWeakSubjectivitySync_stateRoot {store : Store preset fork} {syncTip : Root}
+theorem checkWeakSubjectivitySync_stateRoot {store : Store preset} {syncTip : Root}
     {epoch : Epoch} {start : Slot} {block parent : ForkedBeaconBlock preset}
     (started : computeStartSlotAtEpoch preset epoch = .ok start)
     (later : store.finalizedCheckpoint.epoch < epoch)
@@ -156,22 +156,23 @@ theorem checkWeakSubjectivitySync_stateRoot {store : Store preset fork} {syncTip
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (parentAtOrBefore : parent.slot ≤ start) (after : start < block.slot)
     (differs : parent.stateRoot ≠ block.parentRoot) :
-    checkWeakSubjectivitySync store syncTip { epoch, root := parent.stateRoot } =
+    checkWeakSubjectivitySync fork store syncTip { epoch, root := parent.stateRoot } =
       .ok (.conflicting block.parentRoot) :=
   checkWeakSubjectivitySync_of_ne started later found parentFound parentAtOrBefore after differs
 
 /-- A consistent verdict reads the root of the checkpoint as the block of a chain at its epoch. -/
-theorem getCheckpointBlock_of_consistent {store : Store preset fork} {syncTip : Root}
+theorem getCheckpointBlock_of_consistent {store : Store preset} {syncTip : Root}
     {wsCheckpoint : Checkpoint}
-    (consistent : checkWeakSubjectivitySync store syncTip wsCheckpoint = .ok .consistent) :
-    ∃ tip, store.getCheckpointBlock tip wsCheckpoint.epoch = .ok wsCheckpoint.root := by
+    (consistent : checkWeakSubjectivitySync fork store syncTip wsCheckpoint = .ok .consistent) :
+    ∃ tip, store.getCheckpointBlock fork tip wsCheckpoint.epoch = .ok wsCheckpoint.root := by
   unfold checkWeakSubjectivitySync at consistent
   cases started : computeStartSlotAtEpoch preset wsCheckpoint.epoch with
   | error e => simp [started, Except.mapError, bind, Except.bind] at consistent
   | ok start =>
     by_cases le : wsCheckpoint.epoch ≤ store.finalizedCheckpoint.epoch
     · refine ⟨store.finalizedCheckpoint.root, ?_⟩
-      cases walked : store.getCheckpointBlock store.finalizedCheckpoint.root wsCheckpoint.epoch with
+      cases walked :
+          store.getCheckpointBlock fork store.finalizedCheckpoint.root wsCheckpoint.epoch with
       | error e =>
         simp [started, le, walked, Except.mapError, bind, Except.bind, pure,
           Except.pure] at consistent
@@ -188,7 +189,7 @@ theorem getCheckpointBlock_of_consistent {store : Store preset fork} {syncTip : 
         by_cases below : tipBlock.slot < start
         · simp [started, le, Store.block, found, below, Except.mapError, bind, Except.bind, pure,
             Except.pure] at consistent
-        · cases walked : store.getCheckpointBlock syncTip wsCheckpoint.epoch with
+        · cases walked : store.getCheckpointBlock fork syncTip wsCheckpoint.epoch with
           | error e =>
             simp [started, le, Store.block, found, below, walked, Except.mapError, bind,
               Except.bind, pure, Except.pure] at consistent
@@ -200,11 +201,11 @@ theorem getCheckpointBlock_of_consistent {store : Store preset fork} {syncTip : 
 /-- The check never accepts a block after the first slot of the checkpoint epoch.
 
 Each chain has at that epoch a block at or before its first slot, so a later block is not it. -/
-theorem checkWeakSubjectivitySync_ne_consistent_of_after {store : Store preset fork}
+theorem checkWeakSubjectivitySync_ne_consistent_of_after {store : Store preset}
     {syncTip : Root} {wsCheckpoint : Checkpoint} {start : Slot} {block : ForkedBeaconBlock preset}
     (started : computeStartSlotAtEpoch preset wsCheckpoint.epoch = .ok start)
     (found : store.blocks[wsCheckpoint.root]? = some block) (after : start < block.slot) :
-    checkWeakSubjectivitySync store syncTip wsCheckpoint ≠ .ok .consistent := by
+    checkWeakSubjectivitySync fork store syncTip wsCheckpoint ≠ .ok .consistent := by
   intro consistent
   obtain ⟨tip, walked⟩ := getCheckpointBlock_of_consistent consistent
   obtain ⟨boundary, held, boundaryOk, heldFound, atMost, -⟩ :=

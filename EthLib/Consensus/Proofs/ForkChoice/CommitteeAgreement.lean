@@ -23,16 +23,16 @@ open Base
 
 variable {preset : Preset} {fork : Fork} {config : Config}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {store : Store preset fork}
+  {store : Store preset}
 
 /-- A walk from another payload status of the start reaches the same root. -/
 private theorem Store.getAncestor_ok_of_status {node reached : ForkChoiceNode} {slot : Slot}
-    (status : PayloadStatus) (walk : store.getAncestor node slot = .ok reached) :
-    ∃ other, store.getAncestor ⟨node.root, status⟩ slot = .ok other ∧
+    (status : PayloadStatus) (walk : store.getAncestor fork node slot = .ok reached) :
+    ∃ other, store.getAncestor fork ⟨node.root, status⟩ slot = .ok other ∧
       other.root = reached.root := by
-  have same := Store.getAncestor_root (store := store) node status slot
+  have same := Store.getAncestor_root (fork := fork) (store := store) node status slot
   rw [walk] at same
-  cases other : store.getAncestor ⟨node.root, status⟩ slot with
+  cases other : store.getAncestor fork ⟨node.root, status⟩ slot with
   | error e => simp [other, Functor.map, Except.map] at same
   | ok other' =>
     rw [other] at same
@@ -69,10 +69,10 @@ private theorem Store.ForwardReachableWith.runs_of_voteOrigin {checks : Signatur
     {validator : ValidatorIndex} {attestation : Attestation preset fork}
     {targetState headState base : BeaconState preset fork} {start : Slot}
     (found : store.blocks[root]? = some block)
-    (headDescends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (headDescends : store.isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
     (origin : store.VoteOrigin config validator attestation)
     (votedRoot : voted.root = attestation.data.beaconBlockRoot)
-    (voteDescends : store.isAncestor voted ⟨root, .pending⟩ = .ok true)
+    (voteDescends : store.isAncestor fork voted ⟨root, .pending⟩ = .ok true)
     (targetFound : store.checkpointStates[attestation.data.target]? = some ⟨fork, targetState⟩)
     (headFound : store.blockStates[head]? = some ⟨fork, headState⟩)
     (baseFound : store.blockStates[attestation.data.target.root]? = some ⟨fork, base⟩)
@@ -128,7 +128,7 @@ private theorem Store.ForwardReachableWith.runs_of_voteOrigin {checks : Signatur
     have sameNode : (⟨voteReach.root, headReach.payloadStatus⟩ : ForkChoiceNode) = headReach := by
       rw [voteRooted, votedRooted, ← headRooted]
     rw [sameNode] at reachWalk
-    have checkpoint : store.getCheckpointBlock head attestation.data.target.epoch =
+    have checkpoint : store.getCheckpointBlock fork head attestation.data.target.epoch =
         .ok attestation.data.target.root := by
       simp only [Store.getCheckpointBlock, bind_ok_iff, mapError_ok_iff, pure, Except.pure,
         Except.ok.injEq]
@@ -158,11 +158,11 @@ theorem Store.ForwardReachableWith.committeesKept_of_voteOrigin {checks : Signat
     {targetState headState : BeaconState preset fork}
     -- The voted node and the head descend from a known block.
     (found : store.blocks[root]? = some block)
-    (headDescends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (headDescends : store.isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
     -- The vote passed the committee check in the state of its target.
     (origin : store.VoteOrigin config validator attestation)
     (votedRoot : voted.root = attestation.data.beaconBlockRoot)
-    (voteDescends : store.isAncestor voted ⟨root, .pending⟩ = .ok true)
+    (voteDescends : store.isAncestor fork voted ⟨root, .pending⟩ = .ok true)
     -- The epoch of the vote is at most one after the epoch of that block.
     (near : (computeEpochAtSlot preset attestation.data.slot).toNat ≤
       (computeEpochAtSlot preset block.slot).toNat + 1)
@@ -232,9 +232,9 @@ theorem Store.ForwardReachableWith.active_or_newlyActive_of_voteOrigin {checks :
     {attestation : Attestation preset fork} {targetState headState : BeaconState preset fork}
     {previous : Epoch}
     (found : store.blocks[root]? = some block)
-    (headDescends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (headDescends : store.isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
     (origin : store.VoteOrigin config validator attestation)
-    (voteDescends : store.isAncestor ⟨attestation.data.beaconBlockRoot, .pending⟩
+    (voteDescends : store.isAncestor fork ⟨attestation.data.beaconBlockRoot, .pending⟩
       ⟨root, .pending⟩ = .ok true)
     -- The target is at most two epochs after that block.
     --

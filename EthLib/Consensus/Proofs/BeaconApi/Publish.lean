@@ -27,7 +27,7 @@ open Base Networking.Gossip
 variable {preset : Preset} {fork : Fork} {context : SubmitContext preset fork} {seen : Seen}
   {level : BroadcastValidation} {message : GossipMessage preset fork}
   {consensus : Unit → Option String} {rival : Unit → Bool}
-  {integrate : Unit → Except ForkChoiceError (Store preset fork)}
+  {integrate : Unit → Except ForkChoiceError (Store preset)}
 
 /-! ## Any object -/
 
@@ -70,7 +70,7 @@ private theorem treeMap_any {α β : Type} {cmp : α → α → Ordering} (t : S
 
 /-- A store holds a rival of a block exactly when it holds another root with its slot and proposer.
 -/
-theorem hasRival_iff {store : Store preset fork} {root : Root} {block : ForkedBeaconBlock preset} :
+theorem hasRival_iff {store : Store preset} {root : Root} {block : ForkedBeaconBlock preset} :
     hasRival store root block = true ↔
       ∃ other held, store.blocks[other]? = some held ∧ other ≠ root ∧
         held.slot = block.slot ∧ held.proposerIndex = block.proposerIndex := by

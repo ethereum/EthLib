@@ -244,8 +244,8 @@ The state is the state at the checkpoint, which the client supplies with it.
 It fails when the state is not at the epoch of the checkpoint.
 
 It also fails when the state does not hold the root of the checkpoint at that epoch. -/
-def isWithinWeakSubjectivityPeriod {storeFork : Base.Fork} (config : Config)
-    (store : Store preset storeFork) (wsState : BeaconState preset fork)
+def isWithinWeakSubjectivityPeriod (config : Config)
+    (store : Store preset) (wsState : BeaconState preset fork)
     (wsCheckpoint : Checkpoint) : Except WeakSubjectivityError Bool := do
   -- The epoch `e` of the slot of the state is the epoch of the checkpoint.
   let wsStateEpoch := computeEpochAtSlot preset wsState.slot
@@ -281,7 +281,7 @@ Up to the finalized epoch, the chain is read from the finalized block, on every 
 After it, the chain is the path of the sync, which ends at the given block.
 
 The block of the chain at an epoch is the last one at or before the first slot of the epoch. -/
-def checkWeakSubjectivitySync {storeFork : Base.Fork} (store : Store preset storeFork)
+def checkWeakSubjectivitySync (fork : Base.Fork) (store : Store preset)
     (syncTip : Root) (wsCheckpoint : Checkpoint) :
     Except WeakSubjectivityError WeakSubjectivitySyncVerdict := do
   -- Let `s` be the first slot of the epoch of the checkpoint.
@@ -295,7 +295,7 @@ def checkWeakSubjectivitySync {storeFork : Base.Fork} (store : Store preset stor
       if tipBlock.slot < start then return .pending
       pure syncTip
   -- The block of the chain at the epoch is its ancestor at the slot `s`.
-  let root ← (store.getCheckpointBlock tip wsCheckpoint.epoch).mapError .forkChoice
+  let root ← (store.getCheckpointBlock fork tip wsCheckpoint.epoch).mapError .forkChoice
   -- It must be the block of the checkpoint.
   return if root = wsCheckpoint.root then .consistent else .conflicting root
 

@@ -27,17 +27,17 @@ open Lean Base
 open EthLib.Exports (Result PyValue pyExport toResult)
 
 /-- An optimistic store with the blocks of a store and the roots not yet verified. -/
-def optimisticWithBlocks {preset : Preset} {fork : Fork} (store : Store preset fork)
+def optimisticWithBlocks {preset : Preset} {fork : Fork} (store : Store preset)
     (roots : List Root) : OptimisticStore preset fork :=
   optimisticOf roots store.blocks
 
 /-- The JSON response of the fork choice endpoint. -/
 def apiForkChoiceOf (args : StoreCaseArgs (List Root × Option PyValue)) : Result PyValue := do
   let (name, fork, anchorState, anchorBlock, steps, verify, roots, replacements) := args
-  let ⟨_, _, config, store⟩ ←
+  let ⟨_, fork, config, store⟩ ←
     storeOfCaseWith (name, fork, anchorState, anchorBlock, steps, verify) replacements
   let envelope ← toResult none
-    (BeaconApi.forkChoiceResponse config store (optimisticWithBlocks store roots))
+    (BeaconApi.forkChoiceResponse config store (optimisticWithBlocks (fork := fork) store roots))
   return PyValue.ofJson envelope.toJson
 
 /-- The JSON response of the fork choice endpoint, as a `dict`.
@@ -51,10 +51,10 @@ def apiForkChoiceExport (args : PyValue) : Result PyValue := pyExport apiForkCho
 /-- The JSON response of the heads endpoint. -/
 def apiChainHeadsOf (args : StoreCaseArgs (List Root × Option PyValue)) : Result PyValue := do
   let (name, fork, anchorState, anchorBlock, steps, verify, roots, replacements) := args
-  let ⟨_, _, config, store⟩ ←
+  let ⟨_, fork, config, store⟩ ←
     storeOfCaseWith (name, fork, anchorState, anchorBlock, steps, verify) replacements
   let envelope ← toResult none
-    (BeaconApi.chainHeadsResponse config store (optimisticWithBlocks store roots))
+    (BeaconApi.chainHeadsResponse config store (optimisticWithBlocks (fork := fork) store roots))
   return PyValue.ofJson envelope.toJson
 
 /-- The JSON response of the heads endpoint, as a `dict`.

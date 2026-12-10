@@ -61,11 +61,11 @@ def syncDistance (current head : Slot) : UInt64 :=
 /-- The data of the syncing answer, from the fork choice store and the two flags of the node.
 
 It fails with code 500 when the head, its block or the current slot cannot be read. -/
-def syncingStatus (config : Config) (store : Store preset fork)
+def syncingStatus (config : Config) (store : Store preset)
     (optimistic : OptimisticStore preset fork) (isSyncing elOffline : Bool) :
     Except ErrorMessage SyncingStatus := do
   -- The head of the fork choice and its block; a missing one gives code 500.
-  let head ← (store.getHead config).mapError fun _ => internalError "no head"
+  let head ← (store.getHead config fork).mapError fun _ => internalError "no head"
   let some block := store.blocks[head.root]? | .error (internalError "unknown head block")
   -- The slot of the clock of the store.
   let current ← (store.getCurrentSlot config).mapError fun _ => internalError "no current slot"
@@ -85,7 +85,7 @@ def syncingStatus (config : Config) (store : Store preset fork)
            elOffline }
 
 /-- The response of the syncing endpoint: the data alone, with no metadata. -/
-def syncingResponse (config : Config) (store : Store preset fork)
+def syncingResponse (config : Config) (store : Store preset)
     (optimistic : OptimisticStore preset fork) (isSyncing elOffline : Bool) :
     Except ErrorMessage ApiEnvelope := do
   -- The source: an object with the one key `data`.

@@ -72,30 +72,30 @@ theorem ChainRoots.of_processJustificationAndFinalization {anchor : Slot}
 namespace Store
 
 /-- The chain of a block: at each slot, the root of its latest ancestor up to that slot. -/
-def ancestorRoots (store : Store preset fork) (root : Root) (slot : Slot) (ancestor : Root) :
-    Prop :=
-  ∃ node, store.getAncestor ⟨root, .pending⟩ slot = .ok node ∧ node.root = ancestor
+def ancestorRoots (store : Store preset) (fork : Fork) (root : Root) (slot : Slot)
+    (ancestor : Root) : Prop :=
+  ∃ node, store.getAncestor fork ⟨root, .pending⟩ slot = .ok node ∧ node.root = ancestor
 
 end Store
 
 variable {config : Config} {anchorState : BeaconState preset fork}
-  {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
+  {anchorBlock : BeaconBlock preset fork} {store : Store preset}
 
 /-- Below the slot of a block, its chain holds the chain of its parent. -/
 theorem Store.ancestorRoots_of_parent {root : Root}
     {block parent : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (lower : parent.slot < block.slot) {slot : Slot} {ancestor : Root}
-    (below : slot < block.slot) (held : store.ancestorRoots block.parentRoot slot ancestor) :
-    store.ancestorRoots root slot ancestor := by
+    (below : slot < block.slot) (held : store.ancestorRoots fork block.parentRoot slot ancestor) :
+    store.ancestorRoots fork root slot ancestor := by
   obtain ⟨node, walk, rooted⟩ := held
-  have same := Store.getAncestor_root (store := store) ⟨block.parentRoot, .pending⟩
+  have same := Store.getAncestor_root (fork := fork) (store := store) ⟨block.parentRoot, .pending⟩
     (parentPayloadStatus fork block parent) slot
   rw [walk] at same
   rw [Store.ancestorRoots, Store.getAncestor_step (node := ⟨root, .pending⟩) found
     (UInt64.not_le.mpr below) parentFound lower]
   revert same
-  cases store.getAncestor ⟨block.parentRoot, parentPayloadStatus fork block parent⟩ slot with
+  cases store.getAncestor fork ⟨block.parentRoot, parentPayloadStatus fork block parent⟩ slot with
   | error => simp [Functor.map, Except.map]
   | ok other =>
     intro same
@@ -109,15 +109,15 @@ private theorem Store.ancestorRoots_parentRoot {root : Root}
     {block parent : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (lower : parent.slot < block.slot) {slot : Slot} (above : parent.slot ≤ slot)
-    (below : slot < block.slot) : store.ancestorRoots root slot block.parentRoot :=
+    (below : slot < block.slot) : store.ancestorRoots fork root slot block.parentRoot :=
   Store.ancestorRoots_of_parent found parentFound lower below
     ⟨_, Store.getAncestor_of_le parentFound above, rfl⟩
 
 /-- In a reachable store, take a block other than the anchor, whose state hashes to the zero root.
 
 Its latest header then has the root of that block. -/
-private theorem Store.Reachable.header_of_zero
-    (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
+private theorem Store.ReachableAt.header_of_zero
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) {root : Root}
     {block : BeaconBlock preset fork} {state : BeaconState preset fork}
     (found : store.blocks[root]? = some ⟨fork, block⟩)
     (stateFound : store.blockStates[root]? = some ⟨fork, state⟩) (notAnchor : block ≠ anchorBlock)
@@ -139,15 +139,15 @@ private theorem Store.Reachable.header_of_zero
 /-- In a reachable store, the state of each known block agrees with the chain of that block.
 
 The anchor state needs the invariant of valid blocks. -/
-theorem Store.Reachable.chainRoots (anchor : Invariant anchorState)
+theorem Store.ReachableAt.chainRoots (anchor : Invariant anchorState)
     -- The anchor block must not be after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The buffer of roots must cover two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) {root : Root}
     {state : BeaconState preset fork} (found : store.blockStates[root]? = some ⟨fork, state⟩) :
     -- The agreement starts at the slot of the anchor state.
-    ChainRoots anchorState.slot (store.ancestorRoots root) state ∨
+    ChainRoots anchorState.slot (store.ancestorRoots fork root) state ∨
       -- The other case is an anchor state that hashes to the zero root.
       hashTreeRoot anchorState = .ok (Vector.replicate 32 0) := by
   by_cases zeroAnchor : hashTreeRoot anchorState = .ok (Vector.replicate 32 0)
@@ -160,7 +160,7 @@ theorem Store.Reachable.chainRoots (anchor : Invariant anchorState)
   suffices main : ∀ (n : Nat) (root : Root) (block : BeaconBlock preset fork)
       (state : BeaconState preset fork), block.slot.toNat = n →
       store.blocks[root]? = some ⟨fork, block⟩ → store.blockStates[root]? = some ⟨fork, state⟩ →
-      ChainRoots anchorState.slot (store.ancestorRoots root) state by
+      ChainRoots anchorState.slot (store.ancestorRoots fork root) state by
     obtain ⟨block, known⟩ := reachable.known_of_blockState found
     obtain ⟨block, rfl⟩ := reachable.block_of_fork known
     exact main _ root block state rfl known found
@@ -181,7 +181,7 @@ theorem Store.Reachable.chainRoots (anchor : Invariant anchorState)
   obtain ⟨parent, parentKnown⟩ := reachable.known_of_blockState parentStateFound
   obtain ⟨parent, rfl⟩ := reachable.block_of_fork parentKnown
   have parentLe :=
-    Store.Reachable.slot_le_of_blockState anchorSlot reachable parentKnown parentStateFound
+    Store.ReachableAt.slot_le_of_blockState anchorSlot reachable parentKnown parentStateFound
   obtain ⟨earlier, atSlot⟩ := stateTransition_slot transition
   rw [message] at earlier atSlot
   have lower : parent.slot < block.slot := UInt64.lt_of_le_of_lt parentLe earlier
@@ -207,7 +207,7 @@ theorem Store.Reachable.chainRoots (anchor : Invariant anchorState)
       rw [isAnchor' isAnchorParent] at zero
       exact zeroAnchor zero
     have header :=
-      Store.Reachable.header_of_zero reachable parentKnown parentStateFound parentNotAnchor zero
+      Store.ReachableAt.header_of_zero reachable parentKnown parentStateFound parentNotAnchor zero
     rw [header] at rooted
     cases rooted
     exact Store.ancestorRoots_parentRoot known parentKnown lower
@@ -222,11 +222,12 @@ The store knows it.
 An epoch must have at least one slot. -/
 private theorem Store.getCheckpointBlock_of_chainRoots
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) {root : Root} {state : BeaconState preset fork}
-    (holds : ChainRoots anchorState.slot (store.ancestorRoots root) state) {checkpoint : Checkpoint}
+    (holds : ChainRoots anchorState.slot (store.ancestorRoots fork root) state)
+    {checkpoint : Checkpoint}
     (member : checkpoint ∈ [state.currentJustifiedCheckpoint, state.previousJustifiedCheckpoint,
       state.finalizedCheckpoint])
     (later : getCurrentEpoch anchorState < checkpoint.epoch) :
-    store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root ∧
+    store.getCheckpointBlock fork root checkpoint.epoch = .ok checkpoint.root ∧
       store.blocks.contains checkpoint.root := by
   have laterNat := UInt64.lt_iff_toNat_lt.mp later
   rw [getCurrentEpoch_toNat] at laterNat
@@ -250,14 +251,14 @@ private theorem Store.getCheckpointBlock_of_chainRoots
 /-- In a reachable store, a checkpoint of a block state after the anchor epoch names an ancestor.
 
 The anchor state needs the invariant of valid blocks. -/
-theorem Store.Reachable.getCheckpointBlock_of_blockState (anchor : Invariant anchorState)
+theorem Store.ReachableAt.getCheckpointBlock_of_blockState (anchor : Invariant anchorState)
     -- The anchor block must not be after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- An epoch must have at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     -- The buffer of roots must cover two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) {root : Root}
     {state : BeaconState preset fork} (found : store.blockStates[root]? = some ⟨fork, state⟩)
     {checkpoint : Checkpoint}
     -- The checkpoint is one of the three of the state, or of that state after justification.
@@ -271,7 +272,7 @@ theorem Store.Reachable.getCheckpointBlock_of_blockState (anchor : Invariant anc
     -- The ancestor is the checkpoint block of the block at the epoch of the checkpoint.
     --
     -- That is the latest ancestor at or before the first slot of the epoch.
-    (store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root ∧
+    (store.getCheckpointBlock fork root checkpoint.epoch = .ok checkpoint.root ∧
         -- The store knows it.
         store.blocks.contains checkpoint.root) ∨
       -- The other case is an anchor state that hashes to the zero root.
@@ -288,7 +289,7 @@ theorem Store.Reachable.getCheckpointBlock_of_blockState (anchor : Invariant anc
 namespace Store
 
 /-- A checkpoint that a field reads in a block state, or in that state after justification. -/
-private def FromState (store : Store preset fork) (config : Config)
+private def FromState (store : Store preset) (config : Config)
     (field : BeaconState preset fork → Checkpoint)
     (checkpoint : Checkpoint) : Prop :=
   ∃ (root : Root) (state : BeaconState preset fork), store.blockStates[root]? = some ⟨fork, state⟩ ∧
@@ -297,7 +298,7 @@ private def FromState (store : Store preset fork) (config : Config)
         checkpoint = field pulled)
 
 /-- The anchor checkpoint, or a later checkpoint that a field reads in a block state. -/
-private def Traced (store : Store preset fork) (config : Config)
+private def Traced (store : Store preset) (config : Config)
     (anchorState : BeaconState preset fork)
     (anchorBlock : BeaconBlock preset fork) (field : BeaconState preset fork → Checkpoint)
     (checkpoint : Checkpoint) : Prop :=
@@ -309,7 +310,7 @@ private def Traced (store : Store preset fork) (config : Config)
     (getCurrentEpoch anchorState < checkpoint.epoch ∧ store.FromState config field checkpoint)
 
 /-- A store whose four checkpoints are each the anchor checkpoint or come from a block state. -/
-private structure Tracked (store : Store preset fork) (config : Config)
+private structure Tracked (store : Store preset) (config : Config)
     (anchorState : BeaconState preset fork)
     (anchorBlock : BeaconBlock preset fork) : Prop where
   -- The justified checkpoint comes from the current justified checkpoint of a state.
@@ -336,7 +337,7 @@ private structure Tracked (store : Store preset fork) (config : Config)
           processJustificationAndFinalization config state = .ok pulled ∧
           checkpoint = pulled.currentJustifiedCheckpoint
 
-variable {after : Store preset fork}
+variable {after : Store preset}
 
 /-- A checkpoint of a block state stays one when the store keeps every block state. -/
 private theorem FromState.mono {field : BeaconState preset fork → Checkpoint}
@@ -423,10 +424,10 @@ private theorem Tracked.updateCheckpoints {justified finalized : Checkpoint}
     (tracked : store.Tracked config anchorState anchorBlock)
     (justifiedSource :
       store.Traced config anchorState anchorBlock (·.currentJustifiedCheckpoint) justified ∨
-        store.FromState config (·.currentJustifiedCheckpoint) justified)
+        store.FromState (fork := fork) config (·.currentJustifiedCheckpoint) justified)
     (finalizedSource : store.Traced config anchorState anchorBlock
       (·.finalizedCheckpoint) finalized ∨
-      store.FromState config (·.finalizedCheckpoint) finalized) :
+      store.FromState (fork := fork) config (·.finalizedCheckpoint) finalized) :
     (store.updateCheckpoints justified finalized).Tracked config anchorState anchorBlock := by
   rw [Store.updateCheckpoints_eq]
   exact ⟨tracked.justified.update justifiedSource, tracked.finalized.update finalizedSource,
@@ -439,10 +440,10 @@ private theorem Tracked.updateUnrealizedCheckpoints {justified finalized : Check
     (tracked : store.Tracked config anchorState anchorBlock)
     (justifiedSource :
       store.Traced config anchorState anchorBlock (·.currentJustifiedCheckpoint) justified ∨
-        store.FromState config (·.currentJustifiedCheckpoint) justified)
+        store.FromState (fork := fork) config (·.currentJustifiedCheckpoint) justified)
     (finalizedSource : store.Traced config anchorState anchorBlock
       (·.finalizedCheckpoint) finalized ∨
-      store.FromState config (·.finalizedCheckpoint) finalized) :
+      store.FromState (fork := fork) config (·.finalizedCheckpoint) finalized) :
     (store.updateUnrealizedCheckpoints justified finalized).Tracked config anchorState
       anchorBlock := by
   rw [Store.updateUnrealizedCheckpoints_eq]
@@ -479,7 +480,7 @@ private theorem Tracked.insertJustification (tracked : store.Tracked config anch
     (counting : processJustificationAndFinalization config state = .ok counted) :
     ({ store with unrealizedJustifications :=
         store.unrealizedJustifications.insert root counted.currentJustifiedCheckpoint } :
-      Store preset fork).Tracked config anchorState anchorBlock := by
+      Store preset).Tracked config anchorState anchorBlock := by
   refine ⟨tracked.justified, tracked.finalized, tracked.unrealizedJustified,
     tracked.unrealizedFinalized, ?_⟩
   intro key checkpoint keyFound
@@ -495,12 +496,12 @@ private theorem Tracked.insertJustification (tracked : store.Tracked config anch
 /-- The tip pulled up to the end of its epoch keeps the store tracked. -/
 private theorem Tracked.computePulledUpTip {config : Config} {root : Root}
     (tracked : store.Tracked config anchorState anchorBlock)
-    (pulled : store.computePulledUpTip config root = .ok after) :
+    (pulled : store.computePulledUpTip config fork root = .ok after) :
     after.Tracked config anchorState anchorBlock := by
   obtain ⟨-, -, states, -, state, counted, found, counting, moved, which, ⟨justified, finalized,
     unrealizedJustified, unrealizedFinalized⟩, justifications⟩ := computePulledUpTip_frame pulled
   -- The new checkpoints come from the state of the block after justification.
-  have source (field : BeaconState preset fork → Checkpoint) {kept : Store preset fork}
+  have source (field : BeaconState preset fork → Checkpoint) {kept : Store preset}
       (same : kept.blockStates = store.blockStates) : kept.FromState config field (field counted) :=
     ⟨root, state, by rw [same]; exact found, .inr ⟨counted, counting, rfl⟩⟩
   have unrealized :=
@@ -535,7 +536,7 @@ private theorem Tracked.onTickPerSlot {config : Config} {timeMs : UInt64}
       (by rw [states, updateCheckpoints_blockStates])
 
 /-- The catch-up loop keeps the store tracked. -/
-private theorem Tracked.catchUp {config : Config} {tickSlot : Slot} {start : Store preset fork}
+private theorem Tracked.catchUp {config : Config} {tickSlot : Slot} {start : Store preset}
     (tracked : start.Tracked config anchorState anchorBlock)
     (caught : Store.catchUp config start tickSlot = .ok after) :
     after.Tracked config anchorState anchorBlock :=
@@ -554,7 +555,7 @@ end Store
 
 namespace Store
 
-variable {after : Store preset fork}
+variable {after : Store preset}
 
 /-- An attestation keeps the store tracked. -/
 private theorem Tracked.onAttestation {config : Config} {checks : SignatureChecks}
@@ -581,7 +582,7 @@ private theorem Tracked.onAttesterSlashing {config : Config} {checks : Signature
 /-- A new block keeps the store tracked. -/
 private theorem Tracked.onBlock {config : Config} {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     (tracked : store.Tracked config anchorState anchorBlock)
     (added : store.onBlock config checks sources signed = .ok after) :
     after.Tracked config anchorState anchorBlock := by
@@ -607,7 +608,7 @@ private theorem Tracked.onBlock {config : Config} {checks : SignatureChecks}
     have inserted : ({ store with
         blocks := store.blocks.insert blockRoot ⟨fork, signed.message⟩
         blockStates := store.blockStates.insert blockRoot ⟨fork, state⟩ } :
-          Store preset fork).Tracked
+          Store preset).Tracked
         config anchorState anchorBlock := by
       refine tracked.of_grow rfl rfl rfl rfl rfl ?_
       intro key kept keptFound
@@ -641,8 +642,8 @@ private theorem Tracked.onBlock {config : Config} {checks : SignatureChecks}
 end Store
 
 /-- A reachable store is tracked: each checkpoint is the anchor one, or from a block state. -/
-private theorem Store.Reachable.tracked
-    (reachable : Store.Reachable config anchorState anchorBlock store) :
+private theorem Store.ReachableAt.tracked
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) :
     store.Tracked config anchorState anchorBlock := by
   induction reachable with
   | @anchor st made =>
@@ -680,8 +681,8 @@ private theorem Store.Reachable.tracked
 It is the current justified checkpoint of that state after justification.
 
 The other case is an entry of the anchor epoch, at a block whose state is the anchor state. -/
-theorem Store.Reachable.unrealizedJustification_origin
-    (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
+theorem Store.ReachableAt.unrealizedJustification_origin
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) {root : Root}
     {checkpoint : Checkpoint} (found : store.unrealizedJustifications[root]? = some checkpoint) :
     (checkpoint.epoch = getCurrentEpoch anchorState ∧
         store.blockStates[root]? = some ⟨fork, anchorState⟩) ∨
@@ -691,8 +692,8 @@ theorem Store.Reachable.unrealizedJustification_origin
   reachable.tracked.justifications root checkpoint found
 
 /-- Finality at or before the anchor epoch is the anchor checkpoint itself. -/
-theorem Store.Reachable.finalized_eq_anchor_of_epoch_le
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+theorem Store.ReachableAt.finalized_eq_anchor_of_epoch_le
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     (atAnchor : store.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState) :
     store.finalizedCheckpoint.epoch = getCurrentEpoch anchorState ∧
       Serialization.Ssz.SszType.hashTreeRoot anchorBlock = .ok store.finalizedCheckpoint.root := by
@@ -701,8 +702,8 @@ theorem Store.Reachable.finalized_eq_anchor_of_epoch_le
   · exact False.elim (UInt64.not_lt.mpr atAnchor later)
 
 /-- The finalized epoch of a reachable store is at least the epoch of the anchor state. -/
-theorem Store.Reachable.anchor_le_finalized
-    (reachable : Store.Reachable config anchorState anchorBlock store) :
+theorem Store.ReachableAt.anchor_le_finalized
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) :
     getCurrentEpoch anchorState ≤ store.finalizedCheckpoint.epoch := by
   by_cases low : store.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState
   · rw [(reachable.finalized_eq_anchor_of_epoch_le low).1]
@@ -710,7 +711,7 @@ theorem Store.Reachable.anchor_le_finalized
   · exact UInt64.le_of_lt (UInt64.not_le.mp low)
 
 /-- In a reachable store, the unrealized justification of a block names an ancestor of it. -/
-theorem Store.Reachable.getCheckpointBlock_of_unrealizedJustification
+theorem Store.ReachableAt.getCheckpointBlock_of_unrealizedJustification
     -- The anchor state needs the invariant of valid blocks.
     --
     -- The anchor block must not be after the anchor state.
@@ -719,12 +720,12 @@ theorem Store.Reachable.getCheckpointBlock_of_unrealizedJustification
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     -- The buffer of roots must cover two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) {root : Root}
     {checkpoint : Checkpoint} (found : store.unrealizedJustifications[root]? = some checkpoint)
     -- Its epoch must be after the anchor epoch.
     (later : getCurrentEpoch anchorState < checkpoint.epoch) :
     -- The ancestor is the checkpoint block of the block at the epoch of the checkpoint.
-    (store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root ∧
+    (store.getCheckpointBlock fork root checkpoint.epoch = .ok checkpoint.root ∧
         -- The store knows the ancestor.
         store.blocks.contains checkpoint.root) ∨
       -- The other case is an anchor state that hashes to the zero root.
@@ -739,14 +740,14 @@ theorem Store.Reachable.getCheckpointBlock_of_unrealizedJustification
 /-- Each of the four checkpoints of a reachable store is the anchor checkpoint, or names a block.
 
 The anchor state needs the invariant of valid blocks. -/
-theorem Store.Reachable.checkpoints_known (anchor : Invariant anchorState)
+theorem Store.ReachableAt.checkpoints_known (anchor : Invariant anchorState)
     -- The anchor block must not be after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- An epoch must have at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     -- The buffer of roots must cover two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    (reachable : Store.Reachable config anchorState anchorBlock store) {checkpoint : Checkpoint}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) {checkpoint : Checkpoint}
     (member : checkpoint ∈ [store.justifiedCheckpoint, store.finalizedCheckpoint,
       store.unrealizedJustifiedCheckpoint, store.unrealizedFinalizedCheckpoint]) :
     -- The anchor checkpoint has the epoch of the anchor state and the root of the anchor block.
@@ -797,11 +798,11 @@ theorem Store.Reachable.checkpoints_known (anchor : Invariant anchorState)
 /-- A reachable store holds the block of its finalized checkpoint.
 
 The anchor block must have a nonzero state root, so that the anchor state's root is not zero. -/
-theorem Store.Reachable.finalized_known (anchor : Invariant anchorState)
+theorem Store.ReachableAt.finalized_known (anchor : Invariant anchorState)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     (nonzero : anchorBlock.stateRoot ≠ Vector.replicate 32 0) :
     ∃ finalizedBlock, store.blocks[store.finalizedCheckpoint.root]? = some finalizedBlock := by
   have held (contains : store.blocks.contains store.finalizedCheckpoint.root) :
@@ -839,10 +840,10 @@ private theorem Store.Traced.origin {field : BeaconState preset fork → Checkpo
 /-- The justified checkpoints of a reachable store, realized or not, each come from one place.
 
 The origin gives the whole checkpoint, its epoch and root, and bounds no epoch. -/
-theorem Store.Reachable.justified_origins {config : Config}
+theorem Store.ReachableAt.justified_origins {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {store : Store preset fork}
-    (reachable : Store.Reachable config anchorState anchorBlock store) :
+    {store : Store preset}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) :
     ∀ checkpoint, (checkpoint = store.justifiedCheckpoint ∨
       checkpoint = store.unrealizedJustifiedCheckpoint) →
       -- The first is the anchor: the epoch of the anchor state and the root of the anchor block.
@@ -863,10 +864,10 @@ theorem Store.Reachable.justified_origins {config : Config}
 /-- The finalized checkpoints of a reachable store, realized or not, each come from one place.
 
 The origin gives the whole checkpoint, its epoch and root, and bounds no epoch. -/
-theorem Store.Reachable.finalized_origins {config : Config}
+theorem Store.ReachableAt.finalized_origins {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {store : Store preset fork}
-    (reachable : Store.Reachable config anchorState anchorBlock store) :
+    {store : Store preset}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) :
     ∀ checkpoint, (checkpoint = store.finalizedCheckpoint ∨
       checkpoint = store.unrealizedFinalizedCheckpoint) →
       -- The first is the anchor: the epoch of the anchor state and the root of the anchor block.
@@ -887,7 +888,7 @@ theorem Store.Reachable.finalized_origins {config : Config}
 /-- Every held state's epoch is no later than the store's current epoch. -/
 theorem Store.ForwardReachable.blockState_epoch_le_current {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {store : Store preset fork}
+    {store : Store preset}
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (slots : 0 < config.SLOT_DURATION_MS)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) {epoch : Epoch}
@@ -905,7 +906,7 @@ theorem Store.ForwardReachable.blockState_epoch_le_current {config : Config}
 /-- Both justified fields are no later than the current epoch of a forward-reachable store. -/
 theorem Store.ForwardReachable.justified_epoch_le_current {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {store : Store preset fork}
+    {store : Store preset}
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (sound : Invariant anchorState) (slots : 0 < config.SLOT_DURATION_MS)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) {epoch : Epoch}
@@ -942,14 +943,15 @@ The anchor state must satisfy the invariant, and the anchor block must be at or 
 That covers every held block state and the state of the justified checkpoint. -/
 theorem Store.ForwardReachable.registriesWithinLimit_of_room {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {store : Store preset fork} (gloas : .glamsterdam ≤ fork)
+    {store : Store preset} (gloas : .glamsterdam ≤ fork)
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {horizon epoch : Epoch} (epochOk : store.getCurrentStoreEpoch config = .ok epoch)
     (inHorizon : epoch ≤ horizon) (room : AnchorRegistryRoom preset anchorState horizon) :
-    HeldRegistriesWithinLimit store ∧
+    HeldRegistriesWithinLimit store fork ∧
     ∀ state : BeaconState preset fork,
-      store.checkpointState store.justifiedCheckpoint = .ok state → state.RegistryWithinLimit := by
+      store.checkpointState fork store.justifiedCheckpoint = .ok state →
+        state.RegistryWithinLimit := by
   -- The store's clock reads a slot, so slots have a positive duration.
   have slots : 0 < config.SLOT_DURATION_MS := by
     unfold Store.getCurrentStoreEpoch at epochOk
@@ -985,7 +987,7 @@ theorem Store.ForwardReachable.registriesWithinLimit_of_room {config : Config}
 A held state finalizes no later than its previous epoch, and its pull-up no later either. -/
 theorem Store.ForwardReachable.finalized_epoch_le_previous {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {store : Store preset fork}
+    {store : Store preset}
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (sound : Invariant anchorState) (slots : 0 < config.SLOT_DURATION_MS)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) {epoch : Epoch}
@@ -1096,9 +1098,9 @@ private theorem finalized_transition_bound {state after : BeaconState preset for
       (fun _ kept => kept) (fun _ one two kept => two (one kept))
       (fun _ step kept => finalized_advance_bound kept step) holds slots).2.2 bound
 
-private theorem finalized_states_bound {store : Store preset fork}
+private theorem finalized_states_bound {store : Store preset}
     (sound : Invariant anchorState)
-    (reached : Store.Reachable config anchorState anchorBlock store)
+    (reached : Store.ReachableAt config anchorState anchorBlock store)
     {r : Root} {state : BeaconState preset fork}
       (found : store.blockStates[r]? = some ⟨fork, state⟩) :
     state.finalizedCheckpoint.epoch.toNat ≤ (getCurrentEpoch anchorState).toNat ∨
@@ -1114,26 +1116,26 @@ private theorem finalized_states_bound {store : Store preset fork}
     found
 
 /-- Realized finality is the anchor's or two epochs old; unrealized finality is one epoch old. -/
-private def ResetAge (anchor : ℕ) (store : Store preset fork) (epoch : Epoch) : Prop :=
+private def ResetAge (anchor : ℕ) (store : Store preset) (epoch : Epoch) : Prop :=
   (store.finalizedCheckpoint.epoch.toNat ≤ anchor ∨
     store.finalizedCheckpoint.epoch.toNat + 2 ≤ epoch.toNat) ∧
   (store.unrealizedFinalizedCheckpoint.epoch.toNat ≤ anchor ∨
     store.unrealizedFinalizedCheckpoint.epoch.toNat + 1 ≤ epoch.toNat)
 
-private theorem resetAge_mono {anchor : ℕ} {s : Store preset fork} {a b : Epoch}
+private theorem resetAge_mono {anchor : ℕ} {s : Store preset} {a b : Epoch}
     (h : ResetAge anchor s a) (le : a ≤ b) : ResetAge anchor s b := by
   have le := UInt64.le_iff_toNat_le.mp le
   unfold ResetAge at h ⊢
   omega
 
-private theorem resetAge_same {anchor : ℕ} {s t : Store preset fork} {epoch : Epoch}
+private theorem resetAge_same {anchor : ℕ} {s t : Store preset} {epoch : Epoch}
     (same : Store.SameCheckpoints s t) (h : ResetAge anchor s epoch) :
     ResetAge anchor t epoch := by
   unfold ResetAge
   rw [same.finalized, same.unrealizedFinalized]
   exact h
 
-private theorem resetAge_update {anchor : ℕ} {j f : Checkpoint} {s : Store preset fork}
+private theorem resetAge_update {anchor : ℕ} {j f : Checkpoint} {s : Store preset}
     {epoch : Epoch} (h : ResetAge anchor s epoch)
     (bound : f.epoch.toNat ≤ anchor ∨ f.epoch.toNat + 2 ≤ epoch.toNat) :
     ResetAge anchor (s.updateCheckpoints j f) epoch := by
@@ -1146,7 +1148,7 @@ private theorem resetAge_update {anchor : ℕ} {j f : Checkpoint} {s : Store pre
   · exact h
 
 private theorem resetAge_update_unrealized {anchor : ℕ} {j f : Checkpoint}
-    {s : Store preset fork} {epoch : Epoch} (h : ResetAge anchor s epoch)
+    {s : Store preset} {epoch : Epoch} (h : ResetAge anchor s epoch)
     (bound : f.epoch.toNat ≤ anchor ∨ f.epoch.toNat + 1 ≤ epoch.toNat) :
     ResetAge anchor (s.updateUnrealizedCheckpoints j f) epoch := by
   -- Only the unrealized finalized comparison matters.
@@ -1157,7 +1159,7 @@ private theorem resetAge_update_unrealized {anchor : ℕ} {j f : Checkpoint}
   · exact ⟨h.1, bound⟩
   · exact h
 
-private theorem resetAge_realize {anchor : ℕ} {s : Store preset fork} {a b : Epoch}
+private theorem resetAge_realize {anchor : ℕ} {s : Store preset} {a b : Epoch}
     (h : ResetAge anchor s a) (lt : a < b) :
     ResetAge anchor (s.updateCheckpoints s.unrealizedJustifiedCheckpoint
       s.unrealizedFinalizedCheckpoint) b := by
@@ -1166,7 +1168,7 @@ private theorem resetAge_realize {anchor : ℕ} {s : Store preset fork} {a b : E
   have := h.2
   omega
 
-private theorem resetAge_tick_slot {anchor : ℕ} {s t : Store preset fork}
+private theorem resetAge_tick_slot {anchor : ℕ} {s t : Store preset}
     {time : UInt64} {old new : Slot} (oldOk : s.getCurrentSlot config = .ok old)
     (newOk : t.getCurrentSlot config = .ok new) (le : old ≤ new)
     (h : ResetAge anchor s (computeEpochAtSlot preset old))
@@ -1176,7 +1178,7 @@ private theorem resetAge_tick_slot {anchor : ℕ} {s t : Store preset fork}
     simpa only [computeEpochAtSlot, UInt64.le_iff_toNat_le, UInt64.toNat_div] using
       Nat.div_le_div_right (UInt64.le_iff_toNat_le.mp le)
   have newClock :
-      ({s with timeMs := time} : Store preset fork).getCurrentSlot config = .ok new := by
+      ({s with timeMs := time} : Store preset).getCurrentSlot config = .ok new := by
     simpa only [Store.getCurrentSlot, (Store.onTickPerSlot_frame tick).1,
       (Store.onTickPerSlot_frame tick).2.1] using newOk
   unfold Store.onTickPerSlot at tick
@@ -1194,8 +1196,8 @@ private theorem resetAge_tick_slot {anchor : ℕ} {s t : Store preset fork}
       exact resetAge_realize h (epoch_lt_of_offset_zero higher (mapError_ok_iff.mp offsetOk))
 
 /-- Importing a block keeps realized finality two epochs old and unrealized finality one. -/
-private theorem resetAge_block {sources : BlockSources preset fork} {s t : Store preset fork}
-    (sound : Invariant anchorState) (reached : Store.Reachable config anchorState anchorBlock s)
+private theorem resetAge_block {sources : BlockSources preset fork} {s t : Store preset}
+    (sound : Invariant anchorState) (reached : Store.ReachableAt config anchorState anchorBlock s)
     {current : Slot} (clock : s.getCurrentSlot config = .ok current)
     (h : ResetAge (getCurrentEpoch anchorState).toNat s (computeEpochAtSlot preset current))
     {signed : SignedBeaconBlock preset fork}
@@ -1272,7 +1274,7 @@ private theorem resetAge_block {sources : BlockSources preset fork} {s t : Store
         (getCurrentEpoch anchorState).toNat ∨ endState.finalizedCheckpoint.epoch.toNat + 1 ≤
           (computeEpochAtSlot preset current).toNat := by
       omega
-    have unrealizedAge := resetAge_update_unrealized (fork := fork)
+    have unrealizedAge := resetAge_update_unrealized
       (s := { (boosted.updateCheckpoints state.currentJustifiedCheckpoint state.finalizedCheckpoint)
         with unrealizedJustifications :=
           ((boosted.updateCheckpoints state.currentJustifiedCheckpoint state.finalizedCheckpoint
@@ -1293,7 +1295,7 @@ private theorem resetAge_block {sources : BlockSources preset fork} {s t : Store
       exact unrealizedAge
 
 /-- A forward-reachable store keeps realized finality at the anchor or two epochs old. -/
-private theorem resetAge_forward {store : Store preset fork}
+private theorem resetAge_forward {store : Store preset}
     (sound : Invariant anchorState) (positive : 0 < config.SLOT_DURATION_MS)
     (forward : Store.ForwardReachable config anchorState anchorBlock store) :
     ∃ current, store.getCurrentSlot config = .ok current ∧
@@ -1362,14 +1364,14 @@ The checkpoint comes from a held state or from its pull-up, whose block reads it
 It assumes the anchor invariant, a nonzero state hash and an anchor block not after its state.
 
 It also needs a nonempty epoch, two epochs of root history and finality past the anchor epoch. -/
-theorem Store.Reachable.finalized_read {store : Store preset fork}
-    (reached : Store.Reachable config anchorState anchorBlock store)
+theorem Store.ReachableAt.finalized_read {store : Store preset}
+    (reached : Store.ReachableAt config anchorState anchorBlock store)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (nonzero : hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0))
     (later : getCurrentEpoch anchorState < store.finalizedCheckpoint.epoch) :
-    ∃ root, store.getCheckpointBlock root store.finalizedCheckpoint.epoch =
+    ∃ root, store.getCheckpointBlock fork root store.finalizedCheckpoint.epoch =
       .ok store.finalizedCheckpoint.root := by
   have known := fun {root : Root} {state : BeaconState preset fork}
       (stored : store.blockStates[root]? = some ⟨fork, state⟩) member =>
@@ -1395,7 +1397,7 @@ It assumes the anchor invariant, a nonzero state hash and an anchor block not af
 It also needs a positive slot duration, a nonempty epoch and two epochs of root history. -/
 theorem Store.ForwardReachable.finalized_epoch_add_two_le
     {config : Config} {anchorState : BeaconState preset fork}
-    {anchorBlock : BeaconBlock preset fork} {store anchor : Store preset fork}
+    {anchorBlock : BeaconBlock preset fork} {store anchor : Store preset}
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -1428,19 +1430,19 @@ theorem Store.ForwardReachable.finalized_epoch_add_two_le
 /-- A head's checkpoint read passes to another store, at each block above a block of its epoch.
 
 The block is on the head's chain, and the two stores agree on their blocks. -/
-theorem Store.getCheckpointBlock_of_shared_origin {A B : Store preset fork}
-    (reachedA : Store.Reachable config anchorState anchorBlock A)
-    (reachedB : Store.Reachable config anchorState anchorBlock B)
+theorem Store.getCheckpointBlock_of_shared_origin {A B : Store preset}
+    (reachedA : Store.ReachableAt config anchorState anchorBlock A)
+    (reachedB : Store.ReachableAt config anchorState anchorBlock B)
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     (same : ∀ (r : Root) b c, A.blocks[r]? = some b → B.blocks[r]? = some c → b = c)
     {head origin x checkpoint : Root} {epoch : Epoch}
     {originBlock : ForkedBeaconBlock preset}
-    (headRead : A.getCheckpointBlock head epoch = .ok checkpoint)
+    (headRead : A.getCheckpointBlock fork head epoch = .ok checkpoint)
     (originHeld : A.blocks[origin]? = some originBlock)
-    (onChain : A.isAncestor ⟨head, .pending⟩ ⟨origin, .pending⟩ = .ok true)
+    (onChain : A.isAncestor fork ⟨head, .pending⟩ ⟨origin, .pending⟩ = .ok true)
     (originEpoch : computeEpochAtSlot preset originBlock.slot = epoch)
-    (above : B.isAncestor ⟨x, .pending⟩ ⟨origin, .pending⟩ = .ok true) :
-    B.getCheckpointBlock x epoch = .ok checkpoint := by
+    (above : B.isAncestor fork ⟨x, .pending⟩ ⟨origin, .pending⟩ = .ok true) :
+    B.getCheckpointBlock fork x epoch = .ok checkpoint := by
   obtain ⟨boundary, checkpointBlock, boundaryOk, checkpointHeld, checkpointLe, -⟩ :=
     Store.isAncestor_of_getCheckpointBlock headRead
   have early : boundary ≤ originBlock.slot := by
@@ -1466,12 +1468,12 @@ theorem Store.getCheckpointBlock_of_shared_origin {A B : Store preset fork}
     boundaryOk early receiverRead
 
 /-- A successful pulled-up state read has the store's current epoch. -/
-theorem Store.ForwardReachable.pulledUpHeadState_epoch {store : Store preset fork}
+theorem Store.ForwardReachable.pulledUpHeadState_epoch {store : Store preset}
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     {head : Root} {state : BeaconState preset fork} {epoch : Epoch}
     (epochOk : store.getCurrentStoreEpoch config = .ok epoch)
-    (stateOk : store.getPulledUpHeadState config head = .ok state) :
+    (stateOk : store.getPulledUpHeadState config fork head = .ok state) :
     getCurrentEpoch state = epoch := by
   have parsed := stateOk
   simp only [Store.getPulledUpHeadState, epochOk, bind_ok_iff] at parsed
@@ -1498,7 +1500,7 @@ theorem Store.ForwardReachable.pulledUpHeadState_epoch {store : Store preset for
 /-- A checkpoint from the anchor, from a held state, or from the pull-up of a held block.
 
 The epoch of that block satisfies `bound`. -/
-private def FromHeld (store : Store preset fork) (checkpoint : Checkpoint)
+private def FromHeld (store : Store preset) (checkpoint : Checkpoint)
     (bound : Epoch → Prop) : Prop :=
   (∃ root, Serialization.Ssz.SszType.hashTreeRoot anchorBlock = .ok root ∧
     checkpoint = (⟨getCurrentEpoch anchorState, root⟩ : Checkpoint)) ∨
@@ -1511,7 +1513,7 @@ private def FromHeld (store : Store preset fork) (checkpoint : Checkpoint)
     checkpoint = pulled.currentJustifiedCheckpoint ∧
     bound (computeEpochAtSlot preset block.slot)
 
-private theorem FromHeld.mono {store after : Store preset fork} {checkpoint : Checkpoint}
+private theorem FromHeld.mono {store after : Store preset} {checkpoint : Checkpoint}
     {bound weaker : Epoch → Prop}
     (held : FromHeld (config := config) (anchorState := anchorState) (anchorBlock :=
       anchorBlock) store checkpoint
@@ -1530,14 +1532,14 @@ private theorem FromHeld.mono {store after : Store preset fork} {checkpoint : Ch
   · exact .inr (.inr ⟨r, b, s, p, blocks r b known, states r s found, run, eq, weaken _ le⟩)
 
 /-- The justified checkpoint comes from before the current epoch; the pending one from no later. -/
-private def Origins (store : Store preset fork) (epoch : Epoch) : Prop :=
+private def Origins (store : Store preset) (epoch : Epoch) : Prop :=
   FromHeld (config := config) (anchorState := anchorState) (anchorBlock := anchorBlock) store
       store.justifiedCheckpoint (· < epoch) ∧
     FromHeld (config := config) (anchorState := anchorState) (anchorBlock := anchorBlock) store
       store.unrealizedJustifiedCheckpoint (· ≤ epoch)
 
 /-- Replacing the unrealized checkpoints keeps the pending one, or adopts the given one. -/
-private theorem updateUnrealized_cases (s : Store preset fork) (j f : Checkpoint) :
+private theorem updateUnrealized_cases (s : Store preset) (j f : Checkpoint) :
     (s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint =
         s.unrealizedJustifiedCheckpoint ∨
       (s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint = j := by
@@ -1552,10 +1554,10 @@ private theorem updateUnrealized_cases (s : Store preset fork) (j f : Checkpoint
 The new justified checkpoint is the state's, or its pull-up when the block is of an earlier epoch.
 
 The new pending checkpoint is the pull-up. -/
-private theorem origins_block {before after : Store preset fork} {epoch : Epoch}
+private theorem origins_block {before after : Store preset} {epoch : Epoch}
     {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
-    (reached : Store.Reachable config anchorState anchorBlock before)
+    (reached : Store.ReachableAt config anchorState anchorBlock before)
     (clock : before.getCurrentStoreEpoch config = .ok epoch)
     (old : Origins (config := config) (anchorState := anchorState) (anchorBlock :=
       anchorBlock) before epoch)
@@ -1638,7 +1640,7 @@ private theorem origins_block {before after : Store preset fork} {epoch : Epoch}
     exact baseJ
 
 /-- Forward clocks keep the origins of both justified fields. -/
-private theorem origins_forward {store : Store preset fork}
+private theorem origins_forward {store : Store preset}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (slots : 0 < config.SLOT_DURATION_MS)
     (forward : Store.ForwardReachable config anchorState anchorBlock store) :
     ∃ current, store.getCurrentSlot config = .ok current ∧
@@ -1759,7 +1761,7 @@ theorem Store.ForwardReachable.justified_before_current {current : Slot}
     store.justifiedCheckpoint.epoch = getCurrentEpoch anchorState ∨
       store.justifiedCheckpoint.epoch < computeEpochAtSlot preset current := by
   have reached := forward.reachable
-  have states : Store.StatesHold store := (reached.ordered sound).2
+  have states : Store.StatesHold store fork := (reached.ordered sound).2
   rcases forward.justified_origins_epoch positive slots currentOk with
     ⟨_, _, same⟩ | ⟨root, state, stored, same⟩ |
       ⟨root, block, state, pulled, known, stored, run, same, earlier⟩

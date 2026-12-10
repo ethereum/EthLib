@@ -23,13 +23,13 @@ open Base
 
 variable {preset : Preset} {fork : Fork} {config : Config}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {store : Store preset fork}
+  {store : Store preset}
 
 namespace Store
 
 /-- The state after each block of a reachable store holds the fork versions of the anchor state. -/
-theorem Reachable.blockState_forkVersions
-    (reachable : Reachable config anchorState anchorBlock store) {root : Root}
+theorem ReachableAt.blockState_forkVersions
+    (reachable : ReachableAt config anchorState anchorBlock store) {root : Root}
     {state : BeaconState preset fork} (stored : store.blockStates[root]? = some ⟨fork, state⟩) :
     state.forkVersions = anchorState.forkVersions := by
   refine reachable.blockState_induction reachable.blockStatesFromParents
@@ -43,8 +43,8 @@ Consider an anchor state that holds the version of its fork as its current versi
 
 In a store that the handlers build from it, each state holds that version too.
 -/
-theorem Reachable.blockState_currentVersion
-    (reachable : Reachable config anchorState anchorBlock store)
+theorem ReachableAt.blockState_currentVersion
+    (reachable : ReachableAt config anchorState anchorBlock store)
     (current : anchorState.forkVersions.currentVersion = config.forkVersion fork) {root : Root}
     {state : BeaconState preset fork} (stored : store.blockStates[root]? = some ⟨fork, state⟩) :
     state.forkVersions.currentVersion = config.forkVersion fork := by
@@ -63,7 +63,7 @@ In a store that the handlers build from it, the fork of each kept state is in th
 theorem stateFork_mem_forkSchedule_of_reachable {checks : SignatureChecks} {genesisFork : Fork}
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
     {genesis : BeaconState preset genesisFork}
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     {phase0 : genesisFork = .phase0}
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
@@ -84,7 +84,7 @@ In a store that the handlers build from it, the fork answer to each named state 
 theorem stateFork_mem_forkSchedule_of_resolveStateId {checks : SignatureChecks}
     {genesisFork : Fork} {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
     {deposits : Array Deposit} {genesis : BeaconState preset genesisFork}
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     {phase0 : genesisFork = .phase0}
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
@@ -92,7 +92,7 @@ theorem stateFork_mem_forkSchedule_of_resolveStateId {checks : SignatureChecks}
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨genesisFork, genesis⟩
       ⟨fork, anchorState⟩)
     {stateId : StateId} {root : Root} {state : BeaconState preset fork}
-    (resolved : resolveStateId config store stateId = some (root, state)) :
+    (resolved : resolveStateId config fork store stateId = some (root, state)) :
     stateFork state ∈ forkSchedule config :=
   stateFork_mem_forkSchedule_of_reachable reachable initialized steps
     (blockStates_of_resolveStateId resolved)

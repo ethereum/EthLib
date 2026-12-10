@@ -286,10 +286,10 @@ def AttestationSource.isFromBlock : AttestationSource fork → Bool
 
 namespace Store
 
-variable (config : Config) (store : Store preset fork)
+variable (config : Config) (store : Store preset)
 
 /-- The store with each checkpoint replaced when the new one has a greater epoch. -/
-def updateCheckpoints (justified finalized : Checkpoint) : Store preset fork :=
+def updateCheckpoints (justified finalized : Checkpoint) : Store preset :=
   -- The justified checkpoint, then the finalized one, each when its epoch is greater.
   let store := if store.justifiedCheckpoint.epoch < justified.epoch then
     { store with justifiedCheckpoint := justified } else store
@@ -297,7 +297,7 @@ def updateCheckpoints (justified finalized : Checkpoint) : Store preset fork :=
     { store with finalizedCheckpoint := finalized } else store
 
 /-- The store with each unrealized checkpoint replaced when the new one has a greater epoch. -/
-def updateUnrealizedCheckpoints (justified finalized : Checkpoint) : Store preset fork :=
+def updateUnrealizedCheckpoints (justified finalized : Checkpoint) : Store preset :=
   -- The unrealized justified checkpoint, then the finalized one, each when its epoch is greater.
   let store := if store.unrealizedJustifiedCheckpoint.epoch < justified.epoch then
     { store with unrealizedJustifiedCheckpoint := justified } else store
@@ -305,9 +305,10 @@ def updateUnrealizedCheckpoints (justified finalized : Checkpoint) : Store prese
     { store with unrealizedFinalizedCheckpoint := finalized } else store
 
 /-- The store with the checkpoints that a block would reach at the end of its epoch. -/
-def computePulledUpTip (blockRoot : Root) : Except ForkChoiceError (Store preset fork) := do
+def computePulledUpTip (fork : Fork) (blockRoot : Root) :
+    Except ForkChoiceError (Store preset) := do
   -- The state after the block runs the justification and finalization of an epoch.
-  let state ← store.blockState blockRoot
+  let state ← store.blockState fork blockRoot
   let state ← (processJustificationAndFinalization config state).mapError .transition
   -- The store records the justified checkpoint of that state as the unrealized justification.
   let store := { store with
@@ -323,7 +324,7 @@ def computePulledUpTip (blockRoot : Root) : Except ForkChoiceError (Store preset
   return store
 
 /-- The store at a later time in the same or the next slot. -/
-def onTickPerSlot (timeMs : UInt64) : Except ForkChoiceError (Store preset fork) := do
+def onTickPerSlot (timeMs : UInt64) : Except ForkChoiceError (Store preset) := do
   -- The slot before the tick is read, then the time of the store moves.
   let previousSlot ← store.getCurrentSlot config
   let store := { store with timeMs }
@@ -350,8 +351,8 @@ def slotsBefore (slot : Slot) : Nat :=
 A tick that does not move the clock to a later slot is an error, so that the loop ends.
 
 That cannot happen, since the start of a slot falls in that slot. -/
-def catchUp (start : Store preset fork) (tickSlot : Slot) :
-    Except ForkChoiceError (Store preset fork) := do
+def catchUp (start : Store preset) (tickSlot : Slot) :
+    Except ForkChoiceError (Store preset) := do
   let current ← start.getCurrentSlot config
   -- While the current slot `c` is before the target, the store ticks at the start of `c + 1`.
   if current < tickSlot then
@@ -366,7 +367,7 @@ def catchUp (start : Store preset fork) (tickSlot : Slot) :
 termination_by start.slotsBefore config tickSlot
 
 /-- The store at a time: each slot passed is ticked at its start, then the time is set. -/
-def onTick (timeMs : UInt64) : Except ForkChoiceError (Store preset fork) := do
+def onTick (timeMs : UInt64) : Except ForkChoiceError (Store preset) := do
   -- The slot of the time, each slot before it ticked at its start, then the time itself.
   let tickSlot ← (computeSlotAtTimeMs config store.genesisTimeMs timeMs).mapError .arith
   (← catchUp config store tickSlot).onTickPerSlot config timeMs
@@ -403,10 +404,11 @@ def validatePayloadVote (attestation : Attestation preset fork)
   else pure ()
 
 /-- The root that fixes the shuffling of an epoch, in the chain of a block. -/
-def getShufflingDependentRoot (root : Root) (epoch : Epoch) : Except ForkChoiceError Root := do
+def getShufflingDependentRoot (fork : Fork) (root : Root) (epoch : Epoch) :
+    Except ForkChoiceError Root := do
   -- The root of the ancestor of the block at the dependent slot of the epoch.
   let slot ← (computeShufflingDependentSlot preset epoch).mapError .arith
-  return (← store.getAncestor ⟨root, .pending⟩ slot).root
+  return (← store.getAncestor fork ⟨root, .pending⟩ slot).root
 
 /-- From PQ, check that a block and the target of one of its attestations share a shuffling.
 
@@ -423,8 +425,8 @@ def validateBlockShuffling (attestation : Attestation preset fork)
       --
       -- So both have one dependent root for the shuffling of the target epoch.
       let target := attestation.data.target
-      let blockDependentRoot ← store.getShufflingDependentRoot (root pq) target.epoch
-      let targetDependentRoot ← store.getShufflingDependentRoot target.root target.epoch
+      let blockDependentRoot ← store.getShufflingDependentRoot fork (root pq) target.epoch
+      let targetDependentRoot ← store.getShufflingDependentRoot fork target.root target.epoch
       if blockDependentRoot ≠ targetDependentRoot then
         throw (.shufflingMismatch blockDependentRoot targetDependentRoot)
     else pure ()
@@ -449,7 +451,7 @@ def validateOnAttestation (attestation : Attestation preset fork) (isFromBlock :
   -- From Gloas the index is a valid vote on the payload of the voted block.
   if .glamsterdam ≤ fork then store.validatePayloadVote attestation voted
   -- The target is the checkpoint block of the chain of the vote, at the target epoch.
-  let checkpointRoot ← store.getCheckpointBlock attestation.data.beaconBlockRoot target.epoch
+  let checkpointRoot ← store.getCheckpointBlock fork attestation.data.beaconBlockRoot target.epoch
   if target.root ≠ checkpointRoot then
     throw (.targetNotCheckpointBlock target.root checkpointRoot)
   -- The attestation counts only from slot `a + 1`, for its slot `a`.
@@ -458,30 +460,30 @@ def validateOnAttestation (attestation : Attestation preset fork) (isFromBlock :
   if currentSlot < due then throw (.attestationNotYetDue attestation.data.slot currentSlot)
 
 /-- The state of a block, advanced to the start of an epoch when the block is earlier. -/
-def blockStateAtEpoch (checks : SignatureChecks) (root : Root) (epoch : Epoch) :
+def blockStateAtEpoch (fork : Fork) (checks : SignatureChecks) (root : Root) (epoch : Epoch) :
     Except ForkChoiceError (BeaconState preset fork) := do
   -- Let `e` be the epoch.
   --
   -- The state after the block, advanced to slot `e * SLOTS_PER_EPOCH` when it is earlier.
-  let base ← store.blockState root
+  let base ← store.blockState fork root
   let start ← (computeStartSlotAtEpoch preset epoch).mapError .arith
   if base.slot < start then (processSlots config checks base start).mapError .transition
   else pure base
 
 /-- The state of a checkpoint: the state of its block, advanced to the start of its epoch. -/
-def computeCheckpointState (checks : SignatureChecks) (target : Checkpoint) :
+def computeCheckpointState (fork : Fork) (checks : SignatureChecks) (target : Checkpoint) :
     Except ForkChoiceError (BeaconState preset fork) :=
   -- The state of the checkpoint's block, advanced to the start of the checkpoint's epoch.
-  store.blockStateAtEpoch config checks target.root target.epoch
+  store.blockStateAtEpoch config fork checks target.root target.epoch
 
 /-- The store with the state of a checkpoint, unless it holds one already. -/
-def storeTargetCheckpointState (checks : SignatureChecks) (target : Checkpoint) :
-    Except ForkChoiceError (Store preset fork) := do
+def storeTargetCheckpointState (fork : Fork) (checks : SignatureChecks) (target : Checkpoint) :
+    Except ForkChoiceError (Store preset) := do
   -- A checkpoint whose state the store holds keeps it.
   --
-  -- A state of another fork counts as held too, and a read of it at the store fork is an error.
+  -- A state of another fork counts as held too, and a read of it at the fork of a rule is an error.
   if store.checkpointStates.contains target then return store
-  let state ← store.computeCheckpointState config checks target
+  let state ← store.computeCheckpointState config fork checks target
   return { store with checkpointStates := store.checkpointStates.insert target ⟨fork, state⟩ }
 
 /-- The store with the vote of an attestation as the latest vote of its validators.
@@ -490,7 +492,7 @@ An equivocator keeps no vote.
 
 A vote replaces another only with a later target epoch before Gloas, and a later slot from Gloas. -/
 def updateLatestMessages (attestingIndices : List ValidatorIndex)
-    (attestation : Attestation preset fork) : Store preset fork :=
+    (attestation : Attestation preset fork) : Store preset :=
   -- Each attester in turn records the vote of the attestation.
   let message : ForkedLatestMessage := ⟨fork, LatestMessage.ofAttestation attestation⟩
   let latestMessages :=
@@ -514,14 +516,14 @@ They are read in the state of its target, whose committees also give its signers
 
 Otherwise an index past the count of committees of its slot could name one of a later slot. -/
 def onAttestation (checks : SignatureChecks) (attestation : Attestation preset fork)
-    (source : AttestationSource fork) : Except ForkChoiceError (Store preset fork) := do
+    (source : AttestationSource fork) : Except ForkChoiceError (Store preset) := do
   -- The attestation can count now.
   store.validateOnAttestation config attestation source.isFromBlock
   -- From PQ, one from a block uses the shuffling of its target.
   store.validateBlockShuffling attestation source
   -- The state of its target checkpoint, stored once.
-  let store ← store.storeTargetCheckpointState config checks attestation.data.target
-  let targetState ← store.checkpointState attestation.data.target
+  let store ← store.storeTargetCheckpointState config fork checks attestation.data.target
+  let targetState ← store.checkpointState fork attestation.data.target
   -- Its committees are those of its slot, one bit for each member, read in that state.
   (checkAttestationCommittees config targetState attestation).mapError .transition
   if before : fork < .pq then
@@ -551,7 +553,7 @@ def validateOnAttesterSlashing (checks : SignatureChecks)
   unless isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data do
     throw (.notSlashable slashing.attestation1.data slashing.attestation2.data)
   -- Both attestations are valid in the state of the justified block.
-  let state ← store.blockState store.justifiedCheckpoint.root
+  let state ← store.blockState fork store.justifiedCheckpoint.root
   unless ← (isValidIndexedAttestation config checks state slashing.attestation1).mapError
       .transition do
     throw (.invalidIndexedAttestation slashing.attestation1.data)
@@ -560,7 +562,7 @@ def validateOnAttesterSlashing (checks : SignatureChecks)
     throw (.invalidIndexedAttestation slashing.attestation2.data)
 
 /-- The store with the validators in both attestations of a slashing among the equivocators. -/
-def addEquivocators (slashing : AttesterSlashing preset fork) : Store preset fork :=
+def addEquivocators (slashing : AttesterSlashing preset fork) : Store preset :=
   -- The indices in both attestations, each added once to the equivocators.
   let second := slashing.attestation2.attestingIndices.data.toList
   let indices := slashing.attestation1.attestingIndices.data.toList.filter (· ∈ second)
@@ -570,7 +572,7 @@ def addEquivocators (slashing : AttesterSlashing preset fork) : Store preset for
 
 /-- The store after a valid attester slashing: the validators in both attestations equivocate. -/
 def onAttesterSlashing (checks : SignatureChecks) (slashing : AttesterSlashing preset fork) :
-    Except ForkChoiceError (Store preset fork) := do
+    Except ForkChoiceError (Store preset) := do
   store.validateOnAttesterSlashing config checks slashing
   return store.addEquivocators slashing
 
@@ -614,7 +616,7 @@ def validatePtcMessage (checks : SignatureChecks) (state : BeaconState preset fo
 The store must hold votes for that block, with each position within them. -/
 def recordPtcVotes (data : PayloadAttestationData)
     (positions : List (Fin (ptcSize preset fork).toNat)) :
-    Except ForkChoiceError (Store preset fork) := do
+    Except ForkChoiceError (Store preset) := do
   -- The votes on the timeliness and the data availability of the payload of the block.
   --
   -- At each position, the first records whether the payload is present.
@@ -642,9 +644,9 @@ Before PQ, a vote from a block skips the checks of the wire, since the block che
 From PQ a vote always comes from the wire, so both checks run whatever the flag says. -/
 def onPayloadAttestationMessage (checks : SignatureChecks) (gloas : .glamsterdam ≤ fork)
     (message : PayloadAttestationMessage fork) (isFromBlock : Bool) :
-    Except ForkChoiceError (Store preset fork) := do
+    Except ForkChoiceError (Store preset) := do
   -- A vote for another slot than that of the block it names changes nothing.
-  let state ← store.blockState message.data.beaconBlockRoot
+  let state ← store.blockState fork message.data.beaconBlockRoot
   if message.data.slot ≠ state.slot then pure store else
   -- The validator holds at least one position in the committee of that slot.
   let ptc ← (getPtc config state gloas message.data.slot).mapError .accessor
@@ -665,7 +667,7 @@ Each signer of each aggregate votes in turn, as a vote from a block.
 The state is the one after the block, and nothing changes at slot 0. -/
 def notifyPtcMessages (checks : SignatureChecks) (gloas : .glamsterdam ≤ fork)
     (state : BeaconState preset fork) (attestations : List (PayloadAttestation preset)) :
-    Except ForkChoiceError (Store preset fork) := do
+    Except ForkChoiceError (Store preset) := do
   -- Nothing changes at slot 0.
   if state.slot = 0 then return store
   -- Each signer of each aggregate votes in turn, as a vote from a block.
@@ -681,7 +683,7 @@ def notifyPtcMessages (checks : SignatureChecks) (gloas : .glamsterdam ≤ fork)
 /-- The store with whether a block arrived in its own slot, before the attestations are due.
 
 From Gloas it also records whether the block came before the votes of the payload committee. -/
-def recordBlockTimeliness (root : Root) : Except ForkChoiceError (Store preset fork) := do
+def recordBlockTimeliness (fork : Fork) (root : Root) : Except ForkChoiceError (Store preset) := do
   let block ← store.block root
   -- The block is timely when it arrives in its slot, before the attestations are due.
   let timeIntoSlotMs ← store.getTimeIntoSlotMs config
@@ -700,15 +702,17 @@ def recordBlockTimeliness (root : Root) : Except ForkChoiceError (Store preset f
 /-- From Gloas: whether a block may be the last block at or before a slot, on some branch.
 
 Every other block gives false. -/
-def isValidDependentRoot (root : Root) (dependentSlot : Slot) : Except ForkChoiceError Bool := do
+def isValidDependentRoot (fork : Fork) (root : Root) (dependentSlot : Slot) :
+    Except ForkChoiceError Bool := do
   -- It may be when it is the head of the fork choice.
-  if root = (← store.getHead config).root then return true
+  if root = (← store.getHead config fork).root then return true
   -- It may also be when a known block after the slot has it as parent.
   return store.blocks.toList.any fun (_, block) =>
     block.parentRoot = root ∧ dependentSlot < block.slot
 
 /-- The store with a new block boosted when the boost applies. -/
-def updateProposerBoostRoot (head root : Root) : Except ForkChoiceError (Store preset fork) := do
+def updateProposerBoostRoot (fork : Fork) (head root : Root) :
+    Except ForkChoiceError (Store preset) := do
   -- The block is first: no block of the slot holds the boost yet.
   let isFirstBlock := store.proposerBoostRoot = Vector.replicate 32 0
   -- The block is timely.
@@ -717,8 +721,8 @@ def updateProposerBoostRoot (head root : Root) : Except ForkChoiceError (Store p
     | none => throw (.unknownBlockTimeliness root)
   -- The block and the head have one dependent root for the proposer shuffling of the epoch.
   let epoch ← store.getCurrentStoreEpoch config
-  let headDependentRoot ← store.getShufflingDependentRoot head epoch
-  let blockDependentRoot ← store.getShufflingDependentRoot root epoch
+  let headDependentRoot ← store.getShufflingDependentRoot fork head epoch
+  let blockDependentRoot ← store.getShufflingDependentRoot fork root epoch
   -- All three hold: the block takes the boost.
   if isTimely ∧ isFirstBlock ∧ headDependentRoot = blockDependentRoot then
     return { store with proposerBoostRoot := root }
@@ -730,7 +734,7 @@ Before Gloas a block holds its own payload, and the check passes. -/
 def validateParentPayload (block : BeaconBlock preset fork) : Except ForkChoiceError Unit :=
   if .glamsterdam ≤ fork then do
     -- A block that builds on the full parent node needs the payload of the parent verified.
-    let full ← store.isParentNodeFull ⟨fork, block⟩
+    let full ← store.isParentNodeFull fork ⟨fork, block⟩
     if full ∧ !store.isPayloadVerified block.parentRoot then
       throw (.payloadNotVerified block.parentRoot)
   else pure ()
@@ -741,7 +745,7 @@ def validateOnBlock (checks : SignatureChecks) (sources : BlockSources preset fo
     Except ForkChoiceError (BeaconState preset fork) := do
   let block := signed.message
   -- The state after the parent is known.
-  let preState ← store.blockState block.parentRoot
+  let preState ← store.blockState fork block.parentRoot
   -- From Gloas, a block that builds on the payload of its parent needs that payload kept.
   store.validateParentPayload block
   -- The block is not from the future: its slot is at most the current slot.
@@ -753,7 +757,7 @@ def validateOnBlock (checks : SignatureChecks) (sources : BlockSources preset fo
   if block.slot ≤ finalizedSlot then throw (.blockNotAfterFinalized block.slot finalizedSlot)
   -- Its chain holds the finalized block, at the finalized epoch.
   let finalizedCheckpointBlock ←
-    store.getCheckpointBlock block.parentRoot store.finalizedCheckpoint.epoch
+    store.getCheckpointBlock fork block.parentRoot store.finalizedCheckpoint.epoch
   if store.finalizedCheckpoint.root ≠ finalizedCheckpointBlock then
     throw (.notDescendantOfFinalized blockRoot)
   -- At Deneb, Electra and Fulu its data is available.
@@ -779,7 +783,7 @@ The state after the block finds their members.
 Before Gloas the store is unchanged. -/
 def recordBlockPtcVotes (checks : SignatureChecks) (signed : SignedBeaconBlock preset fork)
     (blockRoot : Root) (state : BeaconState preset fork) :
-    Except ForkChoiceError (Store preset fork) :=
+    Except ForkChoiceError (Store preset) :=
   if gloas : .glamsterdam ≤ fork then
     -- No vote yet at any position, on the timeliness and on the data availability of the block.
     let noVotes := Array.replicate (ptcSize preset fork).toNat none
@@ -797,11 +801,11 @@ def recordBlockPtcVotes (checks : SignatureChecks) (signed : SignedBeaconBlock p
 /-- The store with a new block, the state after it, and the updates that the block brings. -/
 def addBlock (checks : SignatureChecks) (sources : BlockSources preset fork)
     (signed : SignedBeaconBlock preset fork) (blockRoot : Root) :
-    Except ForkChoiceError (Store preset fork) := do
+    Except ForkChoiceError (Store preset) := do
   -- The block passes its checks, with the state after it.
   let state ← store.validateOnBlock config checks sources signed blockRoot
   -- The head before the block, for the boost.
-  let head ← store.getHead config
+  let head ← store.getHead config fork
   -- The store keeps the block and the state after it.
   let store := { store with
     blocks := store.blocks.insert blockRoot ⟨fork, signed.message⟩
@@ -809,15 +813,15 @@ def addBlock (checks : SignatureChecks) (sources : BlockSources preset fork)
   -- From Gloas, the votes of the payload committee.
   let store ← store.recordBlockPtcVotes config checks signed blockRoot state
   -- Then its timeliness and the boost.
-  let store ← store.recordBlockTimeliness config blockRoot
-  let store ← store.updateProposerBoostRoot config head.root blockRoot
+  let store ← store.recordBlockTimeliness config fork blockRoot
+  let store ← store.updateProposerBoostRoot config fork head.root blockRoot
   -- Then the checkpoints of its state, and those it would reach at the end of its epoch.
   let store := store.updateCheckpoints state.currentJustifiedCheckpoint state.finalizedCheckpoint
-  store.computePulledUpTip config blockRoot
+  store.computePulledUpTip config fork blockRoot
 
 /-- The store after a signed block: a known block changes nothing, and a new one is added. -/
 def onBlock (checks : SignatureChecks) (sources : BlockSources preset fork)
-    (signed : SignedBeaconBlock preset fork) : Except ForkChoiceError (Store preset fork) := do
+    (signed : SignedBeaconBlock preset fork) : Except ForkChoiceError (Store preset) := do
   -- A block whose root the store holds changes nothing.
   let blockRoot ← (SszType.hashTreeRoot signed.message).mapError .ssz
   if store.blocks.contains blockRoot then pure store
@@ -836,10 +840,10 @@ def validatePayloadData (config : Config) (sources : BlockSources preset fork) (
 /-- The store after a signed envelope, from Gloas: the payload of its block is then verified. -/
 def onExecutionPayloadEnvelope (checks : SignatureChecks) (sources : BlockSources preset fork)
     (gloas : .glamsterdam ≤ fork) (signed : SignedExecutionPayloadEnvelope preset fork) :
-    Except ForkChoiceError (Store preset fork) := do
+    Except ForkChoiceError (Store preset) := do
   let root := signed.message.beaconBlockRoot
   -- The store holds the state after the block that the envelope names.
-  let state ← store.blockState root
+  let state ← store.blockState fork root
   -- The node gets the data of the payload, against the bid that this state holds.
   validatePayloadData config sources root (state.latestExecutionPayloadBid gloas)
   -- The envelope passes its checks against that state.

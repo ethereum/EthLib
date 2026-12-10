@@ -34,7 +34,7 @@ Otherwise two honest stores collide, or a held state's justification conflicts w
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
 Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
-theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset fork} {time : ℕ}
+theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset} {time : ℕ}
     {horizon : Epoch} {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
     (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
@@ -60,7 +60,7 @@ theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset fork
       rootState.currentJustifiedCheckpoint.epoch.toNat + 2)
     (vote : ∃ v ∈ J, ∃ i, (e.world i).time ≤ (e.world n).time ∧ ∃ m ∈ (e.world i).sent, ∃ data,
       (v, data) ∈ statements config checks anchorState anchorBlock m ∧ data.slot < slot ∧
-      ((e.world n).state u).isAncestor ⟨data.beaconBlockRoot, .pending⟩ ⟨root, .pending⟩ =
+      ((e.world n).state u).isAncestor fork ⟨data.beaconBlockRoot, .pending⟩ ⟨root, .pending⟩ =
         .ok true) :
     HonestHoldsFrom (e := e) root (e.world n).time time ∨ HonestCollision (e := e) time ∨
       HeldStateFinalityEvidence (e := e) pre time := by
@@ -123,7 +123,7 @@ theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset fork
     have nonzero := roots w receiver r rBound anchorKey ⟨fork, anchorBlock⟩ anchorFound
     have finalizedKnown := reachedW.finalized_known sound anchorLe positive window nonzero
     -- The caller reads the receiver's finality on the root's chain.
-    have callerRead : ((e.world n).state u).getCheckpointBlock root
+    have callerRead : ((e.world n).state u).getCheckpointBlock fork root
         ((e.world r).state w).finalizedCheckpoint.epoch =
           .ok ((e.world r).state w).finalizedCheckpoint.root := by
       -- The finality is the anchor's, or at most the root's realized justification.
@@ -149,7 +149,7 @@ theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset fork
         finalLe.elim (fun le => UInt64.le_of_lt (UInt64.lt_of_le_of_lt le later)) id
       have justifiedRead :=
         reads w receiver u caller r n rBound within root rootState stored later belowJustified
-      have rootRead : ((e.world n).state u).getCheckpointBlock root
+      have rootRead : ((e.world n).state u).getCheckpointBlock fork root
           rootState.currentJustifiedCheckpoint.epoch =
             .ok rootState.currentJustifiedCheckpoint.root := by
         obtain ⟨callerKey, -, callerAnchor⟩ := (reached u caller n).anchor_known
@@ -161,7 +161,7 @@ theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset fork
       rw [Store.getCheckpointBlock_trans rootRead belowJustified]
       exact justifiedRead
     -- So the signer reads it too.
-    have signerFinal : ((e.world k).state v).getCheckpointBlock root
+    have signerFinal : ((e.world k).state v).getCheckpointBlock fork root
         ((e.world r).state w).finalizedCheckpoint.epoch =
           .ok ((e.world r).state w).finalizedCheckpoint.root := by
       obtain ⟨boundary, ancestor, boundaryOk, walk, -⟩ :=

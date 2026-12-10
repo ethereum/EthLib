@@ -41,7 +41,7 @@ open Classical in
 /-- The first root of a list where two stores hold different blocks, with those two blocks.
 
 Blocks have no decidable equality, so the search compares them classically. -/
-noncomputable def findBlockCollision (first second : Store preset fork) :
+noncomputable def findBlockCollision (first second : Store preset) :
     List Root → Option (Root × ForkedBeaconBlock preset × ForkedBeaconBlock preset)
   | [] => none
   | root :: roots =>
@@ -52,7 +52,7 @@ noncomputable def findBlockCollision (first second : Store preset fork) :
     | _, _ => findBlockCollision first second roots
 
 variable {config : Config} {anchorState₁ anchorState₂ : BeaconState preset fork}
-  {anchorBlock₁ anchorBlock₂ : BeaconBlock preset fork} {first second : Store preset fork}
+  {anchorBlock₁ anchorBlock₂ : BeaconBlock preset fork} {first second : Store preset}
 
 /-- Without a collision over the roots, stores hold equal blocks wherever both hold one. -/
 private theorem eq_of_findBlockCollision_none {roots : List Root} {root : Root}
@@ -78,7 +78,7 @@ private theorem eq_of_findBlockCollision_none {roots : List Root} {root : Root}
 
 /-- Selected stores agree at shared roots, or a search names a collision between two of them. -/
 theorem blocks_agree_or_collision {ι : Type*}
-    (stores : ι → Store preset fork) (selected : ι → Prop) :
+    (stores : ι → Store preset) (selected : ι → Prop) :
     (∀ i, selected i → ∀ j, selected j → ∀ (root : Root)
       (left right : ForkedBeaconBlock preset),
       (stores i).blocks[root]? = some left →
@@ -95,11 +95,11 @@ theorem blocks_agree_or_collision {ι : Type*}
 /-- Without a collision, a store that holds a block at each root of a walk agrees on them. -/
 private theorem agree_of_findBlockCollision_none {node : ForkChoiceNode} {slot : Slot}
     {roots : List Root} (none : findBlockCollision first second roots = none)
-    (cover : ∀ later visited, slot ≤ later → first.getAncestor node later = .ok visited →
+    (cover : ∀ later visited, slot ≤ later → first.getAncestor fork node later = .ok visited →
       visited.root ∈ roots)
-    (known : ∀ later visited, slot ≤ later → first.getAncestor node later = .ok visited →
+    (known : ∀ later visited, slot ≤ later → first.getAncestor fork node later = .ok visited →
       second.blocks.contains visited.root) :
-    ∀ later visited, slot ≤ later → first.getAncestor node later = .ok visited →
+    ∀ later visited, slot ≤ later → first.getAncestor fork node later = .ok visited →
       second.blocks[visited.root]? = first.blocks[visited.root]? := by
   intro later visited hle hw
   obtain ⟨b₁, h₁, -⟩ := getAncestor_le hw
@@ -130,9 +130,9 @@ theorem findBlockCollision_held {roots : List Root} {root : Root}
 
 /-- A search on two reachable stores names two different blocks with one hash tree root.
 
-In a reachable store each known block is of the store's fork, keyed by its own hash tree root. -/
-theorem findBlockCollision_valid (reachable₁ : Reachable config anchorState₁ anchorBlock₁ first)
-    (reachable₂ : Reachable config anchorState₂ anchorBlock₂ second) {roots : List Root}
+In a reachable store each known block is of the anchor's fork, keyed by its own hash tree root. -/
+theorem findBlockCollision_valid (reachable₁ : ReachableAt config anchorState₁ anchorBlock₁ first)
+    (reachable₂ : ReachableAt config anchorState₂ anchorBlock₂ second) {roots : List Root}
     {root : Root} {left right : ForkedBeaconBlock preset}
     (found : findBlockCollision first second roots = some (root, left, right)) :
     ∃ block₁ block₂ : BeaconBlock preset fork, left = ⟨fork, block₁⟩ ∧ right = ⟨fork, block₂⟩ ∧
@@ -145,7 +145,7 @@ theorem findBlockCollision_valid (reachable₁ : Reachable config anchorState₁
     reachable₂.root h₂⟩
 
 /-- A search finds no collision between a store and itself. -/
-theorem findBlockCollision_self (store : Store preset fork) (roots : List Root) :
+theorem findBlockCollision_self (store : Store preset) (roots : List Root) :
     findBlockCollision store store roots = none := by
   induction roots with
   | nil => simp [findBlockCollision]
@@ -164,10 +164,10 @@ The walk reads only the blocks of the store, by their roots.
 
 The second store must hold, at each root that the walk of the first visits, the same block. -/
 theorem getAncestor_of_agree {node ancestor : ForkChoiceNode} {slot : Slot}
-    (agree : ∀ later visited, slot ≤ later → first.getAncestor node later = .ok visited →
+    (agree : ∀ later visited, slot ≤ later → first.getAncestor fork node later = .ok visited →
       second.blocks[visited.root]? = first.blocks[visited.root]?)
-    (walk : first.getAncestor node slot = .ok ancestor) :
-    second.getAncestor node slot = .ok ancestor := by
+    (walk : first.getAncestor fork node slot = .ok ancestor) :
+    second.getAncestor fork node slot = .ok ancestor := by
   induction walk using getAncestor_ok_induction with
   | stop node block found le =>
     have h := agree slot _ (UInt64.le_refl _) (getAncestor_of_le found le)
@@ -179,7 +179,7 @@ theorem getAncestor_of_agree {node ancestor : ForkChoiceNode} {slot : Slot}
     have parentAgree : second.blocks[block.parentRoot]? = first.blocks[block.parentRoot]? := by
       by_cases le : slot ≤ parent.slot
       · exact agree _ _ le (getAncestor_parent_of_slot_lt found parentFound lower)
-      · have h : first.getAncestor node slot =
+      · have h : first.getAncestor fork node slot =
             .ok ⟨block.parentRoot, parentPayloadStatus fork block parent⟩ := by
           rw [getAncestor_step found above parentFound lower]
           exact getAncestor_of_le parentFound (UInt64.le_of_lt (UInt64.not_le.mp le))
@@ -204,12 +204,12 @@ It carries over, or the search over a list of roots that covers the walk names a
 For reachable stores, the root it names is the hash tree root of two different blocks. -/
 theorem getAncestor_transport_or_collision {node ancestor : ForkChoiceNode} {slot : Slot}
     {roots : List Root}
-    (cover : ∀ later visited, slot ≤ later → first.getAncestor node later = .ok visited →
+    (cover : ∀ later visited, slot ≤ later → first.getAncestor fork node later = .ok visited →
       visited.root ∈ roots)
-    (known : ∀ later visited, slot ≤ later → first.getAncestor node later = .ok visited →
+    (known : ∀ later visited, slot ≤ later → first.getAncestor fork node later = .ok visited →
       second.blocks.contains visited.root)
-    (walk : first.getAncestor node slot = .ok ancestor) :
-    second.getAncestor node slot = .ok ancestor ∨
+    (walk : first.getAncestor fork node slot = .ok ancestor) :
+    second.getAncestor fork node slot = .ok ancestor ∨
       ∃ collision, findBlockCollision first second roots = some collision := by
   by_cases none : findBlockCollision first second roots = none
   · exact .inl (getAncestor_of_agree (agree_of_findBlockCollision_none none cover known) walk)
@@ -225,11 +225,11 @@ theorem isAncestor_transport_or_collision {node ancestor : ForkChoiceNode}
     (found : first.blocks[ancestor.root]? = some ancestorBlock)
     (knownAncestor : second.blocks.contains ancestor.root) (coverAncestor : ancestor.root ∈ roots)
     (cover : ∀ later visited, ancestorBlock.slot ≤ later →
-      first.getAncestor node later = .ok visited → visited.root ∈ roots)
+      first.getAncestor fork node later = .ok visited → visited.root ∈ roots)
     (known : ∀ later visited, ancestorBlock.slot ≤ later →
-      first.getAncestor node later = .ok visited → second.blocks.contains visited.root)
-    (ancestry : first.isAncestor node ancestor = .ok result) :
-    second.isAncestor node ancestor = .ok result ∨
+      first.getAncestor fork node later = .ok visited → second.blocks.contains visited.root)
+    (ancestry : first.isAncestor fork node ancestor = .ok result) :
+    second.isAncestor fork node ancestor = .ok result ∨
       ∃ collision, findBlockCollision first second roots = some collision := by
   by_cases none : findBlockCollision first second roots = none
   · refine .inl ?_

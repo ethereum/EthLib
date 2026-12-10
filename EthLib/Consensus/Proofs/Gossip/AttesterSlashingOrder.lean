@@ -36,7 +36,7 @@ namespace EthLib.Consensus
 open Base Networking.Gossip Networking.Gossip.ValidationResult
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
-  {seen : Seen} {store : Store preset fork} {state : BeaconState preset fork}
+  {seen : Seen} {store : Store preset} {state : BeaconState preset fork}
   {slashing : AttesterSlashing preset fork}
 
 /-- A reordering of the checks of an attester slashing on its topic, cheapest first.
@@ -48,7 +48,7 @@ It keeps the first two checks in place.
 Then the ranges, the index shape and the slashable validator run before the validity checks.
 -/
 def validateAttesterSlashingCheapFirst (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (slashing : AttesterSlashing preset fork) :
+    (store : Store preset) (slashing : AttesterSlashing preset fork) :
     Except ForkChoiceError ValidationResult :=
   -- The validators that both attestations name.
   let slashable := slashableIndices slashing
@@ -59,7 +59,7 @@ def validateAttesterSlashingCheapFirst (config : Config) (checks : SignatureChec
   (rejectUnless (isSlashableAttestationData slashing.attestation1.data
     slashing.attestation2.data) "attestation data is not slashable").andThenM fun _ => do
   -- The checks that follow read the state after the head.
-  let state ← store.headState config
+  let state ← store.headState config fork
   -- REJECT unless every index of each attestation names a validator of that state.
   (rejectUnless (indicesInRange state slashing.attestation1)
     "validator index out of range in indexed attestation 1").andThenM fun _ =>
@@ -112,7 +112,7 @@ theorem indicesInRange_eq_true {attestation : IndexedAttestation preset fork} :
 
 This holds once the head state and the validity of both attestations are computed. -/
 theorem validateAttesterSlashingCheapFirst_eq {valid1 valid2 : Bool}
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (attestation1 : isValidIndexedAttestation config checks state slashing.attestation1 =
       .ok valid1)
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
@@ -147,7 +147,7 @@ It accepts, ignores and rejects the same attester slashings, at every fork. -/
 theorem validateAttesterSlashingCheapFirst_withoutReason :
     (validateAttesterSlashingCheapFirst config checks seen store slashing).map withoutReason =
       (validateAttesterSlashing config checks seen store slashing).map withoutReason := by
-  cases head : store.headState config with
+  cases head : store.headState config fork with
   | error e =>
     -- Both orders read the head state after the same two checks, so they fail alike.
     unfold validateAttesterSlashingCheapFirst validateAttesterSlashing

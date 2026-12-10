@@ -44,7 +44,7 @@ theorem Execution.exists_maySign_of_signed {n : ℕ} {m : Message preset fork}
   · exact ⟨k, before, duty⟩
 
 /-- One attestation witnesses both the signature and the accepted origin of a latest vote. -/
-theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset fork}
+theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ u ∈ J, e.start u = anchor) {u : ValidatorIndex} (receiver : u ∈ J) {n : ℕ}
     {v : ValidatorIndex} {message : ForkedLatestMessage}
@@ -53,14 +53,14 @@ theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset 
       message = ⟨fork, LatestMessage.ofAttestation attestation⟩ ∧
       (v, attestation.data) ∈ statements config checks anchorState anchorBlock m ∧
       ((e.world n).state u).VoteOrigin config v attestation := by
-  let Origin := fun (view : Set (Message preset fork)) (store : Store preset fork) =>
+  let Origin := fun (view : Set (Message preset fork)) (store : Store preset) =>
     ∀ (v : ValidatorIndex) (message : ForkedLatestMessage),
       store.latestMessages[v]? = some message →
       ∃ a : Attestation preset fork, ∃ m ∈ view,
         message = ⟨fork, LatestMessage.ofAttestation a⟩ ∧
           (v, a.data) ∈ statements config checks anchorState anchorBlock m ∧
           store.VoteOrigin config v a
-  have keep {s t : Store preset fork} {view} (old : Origin view s)
+  have keep {s t : Store preset} {view} (old : Origin view s)
       (messages : t.latestMessages = s.latestMessages)
       (blocks : ∀ {r : Root} {b : ForkedBeaconBlock preset},
         s.blocks[r]? = some b → t.blocks[r]? = some b)
@@ -71,16 +71,18 @@ theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset 
     intro validator latest found
     obtain ⟨a, m, seen, same, signed, origin⟩ := old validator latest (messages ▸ found)
     exact ⟨a, m, seen, same, signed, origin.mono blocks states clock⟩
-  have slash {s t : Store preset fork} {view sl} (old : Origin view s)
-      (handled : s.onAttesterSlashing config checks sl = .ok t) : Origin view t :=
-    keep old (Store.onAttesterSlashing_checkpointStates_latestMessages handled).2
-      (fun known => (Store.onAttesterSlashing_frame handled).2.1 ▸ known)
-      (fun known => (Store.onAttesterSlashing_checkpointStates_latestMessages handled).1 ▸ known)
-      (fun slotOk => ⟨_, slotOk ▸ (Store.onAttesterSlashing_sameClock handled).getCurrentSlot,
-        UInt64.le_refl _⟩)
-  have attestationStep : ∀ {store after : Store preset fork} {view}
+  have slash {s t : Store preset} {view sl} (old : Origin view s)
+      (handled : s.onAttesterSlashing (fork := fork) config checks sl = .ok t) : Origin view t :=
+    keep old (Store.onAttesterSlashing_checkpointStates_latestMessages (fork := fork) handled).2
+      (fun known => (Store.onAttesterSlashing_frame (fork := fork) handled).2.1 ▸ known)
+      (fun known =>
+        (Store.onAttesterSlashing_checkpointStates_latestMessages (fork := fork) handled).1 ▸ known)
+      (fun slotOk =>
+        ⟨_, slotOk ▸ (Store.onAttesterSlashing_sameClock (fork := fork) handled).getCurrentSlot,
+          UInt64.le_refl _⟩)
+  have attestationStep : ∀ {store after : Store preset} {view}
       {a : Attestation preset fork} {source : AttestationSource fork},
-      Store.Reachable config anchorState anchorBlock store → Origin view store →
+      Store.ReachableAt config anchorState anchorBlock store → Origin view store →
       (∃ m ∈ view, attestationStatements (config := config) (checks := checks)
         anchorState anchorBlock a ⊆ statements config checks anchorState anchorBlock m) →
       store.onAttestation config checks a source = .ok after → Origin view after := by
@@ -143,7 +145,7 @@ theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset 
         exact extend ih
       apply extend
       have reachable := e.reachable
-        (fun w hw => (start w hw) ▸ Store.Reachable.anchor anchored) n u receiver
+        (fun w hw => (start w hw) ▸ Store.ReachableAt.anchor anchored) n u receiver
       have states := fun {c : Checkpoint} {st : BeaconState preset fork}
         (known : ((e.world n).state u).checkpointStates[c]? = some ⟨fork, st⟩) =>
         handles.checkpointStates_of_found known

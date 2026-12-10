@@ -608,7 +608,7 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
     {data : AttestationData}
     {signers : List ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {attestations : List (Attestation preset fork)}
-    {seen : Seen} {store : Store preset fork} {statuses : PayloadStatuses}
+    {seen : Seen} {store : Store preset} {statuses : PayloadStatuses}
     {signed : SignedAggregateAndProof preset fork} {index : CommitteeIndex}
     {currentTimeMs : UInt64} {root : Root} {committee : Array ValidatorIndex}
     {participants : List ValidatorIndex} {aggregator : Validator} {selected byAggregator : Bool}
@@ -624,9 +624,9 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
     (built : constructAggregate config state before data attestations =
       .ok signed.message.aggregate)
     (rootOf : SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
-    (head : store.voteState config .bls signed.message.aggregate.data.beaconBlockRoot
+    (head : store.voteState config fork .bls signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
-    (clock : voteTimeOutcome config store signed.message.aggregate.data.slot currentTimeMs
+    (clock : voteTimeOutcome config fork store signed.message.aggregate.data.slot currentTimeMs
       "aggregate slot is from a future slot"
       "aggregate epoch is not current or previous epoch" = .ok time)
     (committeeOf : getBeaconCommittee config state signed.message.aggregate.data.slot index =
@@ -639,7 +639,7 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
     (signedOf : isValidSignatureAtEpoch config .bls state DOMAIN_AGGREGATE_AND_PROOF
       signed.message.aggregate.data.target.epoch signed.message aggregator.pubkey
       (signed.signature bls) = .ok byAggregator)
-    (ancestryOf : voteOutcome store statuses signed.message.aggregate.data = .ok ancestry) :
+    (ancestryOf : voteOutcome fork store statuses signed.message.aggregate.data = .ok ancestry) :
     validateAggregateInCommittee config .bls seen store statuses signed index currentTimeMs =
         .ok accept ↔
       isNonStrictSuperset (seen.aggregateBitsFor (aggregateKey fork root index))
@@ -676,7 +676,7 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
     {key : ValidatorIndex → Signatures.SecretKey} {prover : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
     {leafIndex : ValidatorIndex → Since .pq fork UInt64} {singles : List (SingleAttestation fork)}
-    {seen : Seen} {store : Store preset fork} {statuses : PayloadStatuses}
+    {seen : Seen} {store : Store preset} {statuses : PayloadStatuses}
     {signed : SignedAggregateAndProof preset fork} {index : CommitteeIndex}
     {currentTimeMs : UInt64} {root : Root} {committee : Array ValidatorIndex}
     {participants : List ValidatorIndex} {aggregator : Validator} {selected byAggregator : Bool}
@@ -694,9 +694,9 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
     (built : constructAggregateOfSingleAttestations config state data committeeIndex singles =
       .ok signed.message.aggregate)
     (rootOf : SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
-    (head : store.voteState config .bls signed.message.aggregate.data.beaconBlockRoot
+    (head : store.voteState config fork .bls signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
-    (clock : voteTimeOutcome config store signed.message.aggregate.data.slot currentTimeMs
+    (clock : voteTimeOutcome config fork store signed.message.aggregate.data.slot currentTimeMs
       "aggregate slot is from a future slot"
       "aggregate epoch is not current or previous epoch" = .ok time)
     (committeeOf : getBeaconCommittee config state signed.message.aggregate.data.slot index =
@@ -709,7 +709,7 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
     (signedOf : isValidSignatureAtEpoch config .bls state DOMAIN_AGGREGATE_AND_PROOF
       signed.message.aggregate.data.target.epoch signed.message aggregator.pubkey
       (signed.signature bls) = .ok byAggregator)
-    (ancestryOf : voteOutcome store statuses signed.message.aggregate.data = .ok ancestry) :
+    (ancestryOf : voteOutcome fork store statuses signed.message.aggregate.data = .ok ancestry) :
     validateAggregateInCommittee config .bls seen store statuses signed index currentTimeMs =
         .ok accept ↔
       isNonStrictSuperset (seen.aggregateBitsFor (aggregateKey fork root index))

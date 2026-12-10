@@ -178,59 +178,62 @@ def printRegistryId : RegistryId → String
 variable {preset : Preset} {fork : Base.Fork}
 
 /-- The root of the head of the fork choice, or none when the head cannot be computed. -/
-def headRoot (config : Config) (store : Store preset fork) : Option Root :=
+def headRoot (config : Config) (fork : Base.Fork) (store : Store preset) : Option Root :=
   -- The source: the canonical head in the node's view, here the head of the fork choice.
-  (store.getHead config).toOption.map (·.root)
+  (store.getHead config fork).toOption.map (·.root)
 
 /-- The root of the block at a slot on the chain of a block, or none. -/
-def blockAtSlot (store : Store preset fork) (start : Root) (slot : Slot) : Option Root := do
+def blockAtSlot (fork : Base.Fork) (store : Store preset) (start : Root) (slot : Slot) :
+    Option Root := do
   -- The latest ancestor of the block at or below the slot.
-  let node ← (store.getAncestor ⟨start, .pending⟩ slot).toOption
+  let node ← (store.getAncestor fork ⟨start, .pending⟩ slot).toOption
   let block ← store.blocks[node.root]?
   -- It must be at the slot itself, so a slot with no block names none.
   if block.slot = slot then some node.root else none
 
 /-- The root of the block that an identifier names in the store, or none. -/
-def resolveBlockId (config : Config) (store : Store preset fork) : BlockId → Option Root
+def resolveBlockId (config : Config) (fork : Base.Fork) (store : Store preset) :
+    BlockId → Option Root
   -- The canonical head in the node's view.
-  | .head => headRoot config store
+  | .head => headRoot config fork store
   -- EthLib's choice: the block of slot 0 on the chain of the head.
-  | .genesis => (headRoot config store).bind fun head => blockAtSlot store head GENESIS_SLOT
+  | .genesis => (headRoot config fork store).bind fun head =>
+    blockAtSlot fork store head GENESIS_SLOT
   -- The block of the finalized checkpoint, as the store records it.
   | .finalized => some store.finalizedCheckpoint.root
   -- EthLib's choice: the block at the slot on the chain of the head.
-  | .slot slot => (headRoot config store).bind fun head => blockAtSlot store head slot
+  | .slot slot => (headRoot config fork store).bind fun head => blockAtSlot fork store head slot
   -- A root names a block only when the store holds it.
   | .root root => if store.blocks.contains root then some root else none
 
 /-- The root of the block whose state root field is the given root, the first in the order of roots.
 
 The store checks that the state after each of its blocks has the root that the block gives. -/
-def blockOfStateRoot (store : Store preset fork) (stateRoot : Root) : Option Root :=
+def blockOfStateRoot (store : Store preset) (stateRoot : Root) : Option Root :=
   -- The first block, in the order of roots, whose state root field is the root.
   (store.blocks.toList.find? fun (_, block) => block.stateRoot = stateRoot).map (·.1)
 
 /-- The root of a block and the state after it, when the store holds that state at its fork. -/
-def stateAfter (store : Store preset fork) (root : Root) :
+def stateAfter (fork : Base.Fork) (store : Store preset) (root : Root) :
     Option (Root × BeaconState preset fork) :=
-  (store.blockState? root).map (root, ·)
+  (store.blockState? fork root).map (root, ·)
 
 /-- The state that an identifier names in the store, with the root of the block it follows. -/
-def resolveStateId (config : Config) (store : Store preset fork) :
+def resolveStateId (config : Config) (fork : Base.Fork) (store : Store preset) :
     StateId → Option (Root × BeaconState preset fork)
   -- A word names the state after the block that the same block identifier names.
-  | .head => (resolveBlockId config store .head).bind (stateAfter store)
-  | .genesis => (resolveBlockId config store .genesis).bind (stateAfter store)
+  | .head => (resolveBlockId config fork store .head).bind (stateAfter fork store)
+  | .genesis => (resolveBlockId config fork store .genesis).bind (stateAfter fork store)
   -- EthLib's choice: the state after the checkpoint block, not the checkpoint state.
-  | .finalized => (resolveBlockId config store .finalized).bind (stateAfter store)
+  | .finalized => (resolveBlockId config fork store .finalized).bind (stateAfter fork store)
   -- EthLib's choice: the state after the block of the justified checkpoint, as for finalized.
-  | .justified => stateAfter store store.justifiedCheckpoint.root
+  | .justified => stateAfter fork store store.justifiedCheckpoint.root
   -- EthLib's choice: the state after the block at the slot, so a slot with no block names none.
-  | .slot slot => (resolveBlockId config store (.slot slot)).bind (stateAfter store)
+  | .slot slot => (resolveBlockId config fork store (.slot slot)).bind (stateAfter fork store)
   -- EthLib's choice: the state after the first block whose state root field is the root.
   --
   -- So the root of a state after empty slots names none.
-  | .root root => (blockOfStateRoot store root).bind (stateAfter store)
+  | .root root => (blockOfStateRoot store root).bind (stateAfter fork store)
 
 /-- The index of the entry that an identifier names in a registry at a fork, or none.
 
@@ -261,13 +264,13 @@ def resolveValidatorId (state : BeaconState preset fork) : ValidatorId → Optio
 /-- Whether a block is the block of the finalized checkpoint or one of its ancestors.
 
 The source asks whether a response references the finalized history of the chain. -/
-def isFinalizedRoot (store : Store preset fork) (root : Root) : Bool :=
+def isFinalizedRoot (fork : Base.Fork) (store : Store preset) (root : Root) : Bool :=
   match store.blocks[root]? with
   -- A block that the store does not hold is not reported finalized.
   | none => false
   | some block =>
     -- The ancestor of the finalized block at the slot of the block is the block itself.
-    match store.getAncestor ⟨store.finalizedCheckpoint.root, .pending⟩ block.slot with
+    match store.getAncestor fork ⟨store.finalizedCheckpoint.root, .pending⟩ block.slot with
     | .ok node => node.root == root
     -- A block with no such ancestor is not reported finalized.
     | .error _ => false

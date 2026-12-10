@@ -19,9 +19,7 @@ A side wins when more than `1 / D` of the entries of that block hold it, with `D
 
 So the threshold reads the length of the votes of each block, as the spec does from Gloas.
 
-The spec's store also keeps the blocks before an upgrade, each with the entries of its committee.
-
-The store here holds one fork, a limit of the model, so each block has the entries of that fork.
+The store keeps the blocks of every fork, each with the entries of the committee of its fork.
 
 A node trusts these votes only for a payload that it has verified itself.
 
@@ -61,7 +59,7 @@ variable {preset : Preset} {fork : Fork}
 
 namespace Store
 
-variable (config : Config) (store : Store preset fork)
+variable (config : Config) (store : Store preset)
 
 /-- The votes of the payload committee for a block, from one of the two vote maps.
 
@@ -130,7 +128,7 @@ def shouldBuildOnFull (head : ForkChoiceNode) (slot : Slot) :
 /-- Whether to extend the payload of a block from the previous slot.
 
 The block must be from the previous slot. -/
-def shouldExtendPayload (root : Root) :
+def shouldExtendPayload (fork : Fork) (root : Root) :
     Except ForkChoiceError Bool := do
   -- The block has the slot `s` with `s + 1` the current slot.
   let block ← store.block root
@@ -150,7 +148,7 @@ def shouldExtendPayload (root : Root) :
   let proposerBlock ← store.block proposerRoot
   if proposerBlock.parentRoot ≠ root then return true
   -- Else it is extended when the boosted block builds on the full node of this block.
-  store.isParentNodeFull proposerBlock
+  store.isParentNodeFull fork proposerBlock
 
 /-- The number that breaks a tie between the nodes of one block, the greater winning.
 
@@ -158,13 +156,13 @@ def shouldExtendPayload (root : Root) :
 
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#fork-choice-changes
 -/
-def getPayloadStatusTiebreaker (node : ForkChoiceNode) :
+def getPayloadStatusTiebreaker (fork : Fork) (node : ForkChoiceNode) :
     Except ForkChoiceError UInt8 := do
   -- In a decision on the payload of the previous slot, the empty node gets 1.
   if ← store.isPreviousSlotPayloadDecision config node then
     if node.payloadStatus = .empty then return 1
     -- The full node gets 2 if the payload extends, else 0.
-    if ← store.shouldExtendPayload config node.root then return 2
+    if ← store.shouldExtendPayload config fork node.root then return 2
     return 0
   -- Outside such a decision, the number of the payload status.
   else return node.payloadStatus.code

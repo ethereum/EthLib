@@ -272,20 +272,21 @@ end Registry
 variable {preset : Preset} {fork : Base.Fork}
 
 /-- The head that the API names is the root of the head of the fork choice. -/
-theorem resolveBlockId_head (config : Config) (store : Store preset fork) :
-    resolveBlockId config store .head = (store.getHead config).toOption.map (·.root) := rfl
+theorem resolveBlockId_head (config : Config) (store : Store preset) :
+    resolveBlockId config fork store .head =
+      (store.getHead config fork).toOption.map (·.root) := rfl
 
 /-- A slot names a known block at that slot, the ancestor of the head at the slot. -/
-theorem resolveBlockId_slot {config : Config} {store : Store preset fork} {slot : Slot}
-    {root : Root} (resolved : resolveBlockId config store (.slot slot) = some root) :
-    ∃ head node block, store.getHead config = .ok head ∧
-      store.getAncestor ⟨head.root, .pending⟩ slot = .ok node ∧ node.root = root ∧
+theorem resolveBlockId_slot {config : Config} {store : Store preset} {slot : Slot}
+    {root : Root} (resolved : resolveBlockId config fork store (.slot slot) = some root) :
+    ∃ head node block, store.getHead config fork = .ok head ∧
+      store.getAncestor fork ⟨head.root, .pending⟩ slot = .ok node ∧ node.root = root ∧
       store.blocks[root]? = some block ∧ block.slot = slot := by
   simp only [resolveBlockId, headRoot, blockAtSlot] at resolved
-  cases hh : store.getHead config with
+  cases hh : store.getHead config fork with
   | error e => simp [hh, Except.toOption] at resolved
   | ok head =>
-    cases ha : store.getAncestor ⟨head.root, .pending⟩ slot with
+    cases ha : store.getAncestor fork ⟨head.root, .pending⟩ slot with
     | error e => simp [hh, ha, Except.toOption] at resolved
     | ok node =>
       cases hb : store.blocks[node.root]? with
@@ -297,11 +298,11 @@ theorem resolveBlockId_slot {config : Config} {store : Store preset fork} {slot 
         · simp [hh, ha, hb, hs, Except.toOption] at resolved
 
 /-- A state that an identifier names is one that the store keeps, under the root of its block. -/
-theorem blockStates_of_resolveStateId {config : Config} {store : Store preset fork}
+theorem blockStates_of_resolveStateId {config : Config} {store : Store preset}
     {stateId : StateId} {root : Root} {state : BeaconState preset fork}
-    (resolved : resolveStateId config store stateId = some (root, state)) :
+    (resolved : resolveStateId config fork store stateId = some (root, state)) :
     store.blockStates[root]? = some ⟨fork, state⟩ := by
-  have after {named : Root} (found : stateAfter store named = some (root, state)) :
+  have after {named : Root} (found : stateAfter fork store named = some (root, state)) :
       store.blockStates[root]? = some ⟨fork, state⟩ := by
     simp only [stateAfter, Option.map_eq_some_iff, Prod.mk.injEq] at found
     obtain ⟨_, kept, rfl, rfl⟩ := found
@@ -314,22 +315,22 @@ theorem blockStates_of_resolveStateId {config : Config} {store : Store preset fo
 /-- A block on the chain of a head, at or below the finalized block on that chain, is finalized.
 
 The finalized block must be the ancestor of the head at some slot at or above the block. -/
-theorem isFinalizedRoot_of_slot_le {store : Store preset fork} {head root : Root}
+theorem isFinalizedRoot_of_slot_le {store : Store preset} {head root : Root}
     {final ancestor : ForkChoiceNode} {block : ForkedBeaconBlock preset} {finalSlot : Slot}
-    (finalOnChain : store.getAncestor ⟨head, .pending⟩ finalSlot = .ok final)
+    (finalOnChain : store.getAncestor fork ⟨head, .pending⟩ finalSlot = .ok final)
     (finalRoot : final.root = store.finalizedCheckpoint.root)
     (found : store.blocks[root]? = some block) (le : block.slot ≤ finalSlot)
-    (onChain : store.getAncestor ⟨head, .pending⟩ block.slot = .ok ancestor)
+    (onChain : store.getAncestor fork ⟨head, .pending⟩ block.slot = .ok ancestor)
     (ancestorRoot : ancestor.root = root) :
-    isFinalizedRoot store root = true := by
+    isFinalizedRoot fork store root = true := by
   have trans := Store.getAncestor_trans le finalOnChain
   rw [onChain] at trans
-  have rootEq := Store.getAncestor_root (store := store) final .pending block.slot
+  have rootEq := Store.getAncestor_root (fork := fork) (store := store) final .pending block.slot
   rw [← trans] at rootEq
   rw [finalRoot] at rootEq
   unfold isFinalizedRoot
   rw [found]
-  cases h : store.getAncestor ⟨store.finalizedCheckpoint.root, .pending⟩ block.slot with
+  cases h : store.getAncestor fork ⟨store.finalizedCheckpoint.root, .pending⟩ block.slot with
   | error e =>
     rw [h] at rootEq
     simp [Functor.map, Except.map] at rootEq

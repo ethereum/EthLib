@@ -56,14 +56,14 @@ theorem dependentRoot_succ_of_ok {state : BeaconState preset fork} {epoch : Epoc
 
 /-- A head event of a change of the fork choice is that of the head of the store after it. -/
 private theorem chainEvents_head_event {config : Config}
-    {genesisRoot : Root} {before after : Store preset fork} {events : List ChainEvent}
+    {genesisRoot : Root} {before after : Store preset} {events : List ChainEvent}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : HeadEvent} (listed : .head event ∈ events) :
-    ∃ head previous, after.getHead config = .ok head ∧
+    ∃ head previous, after.getHead config fork = .ok head ∧
       headEvent config after optimistic genesisRoot previous head = .ok event := by
   unfold chainEvents at made
-  rcases h1 : before.getHead config with _ | oldHead <;>
-    rcases h2 : after.getHead config with _ | newHead <;>
+  rcases h1 : before.getHead config fork with _ | oldHead <;>
+    rcases h2 : after.getHead config fork with _ | newHead <;>
     simp [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure] at made
   refine ⟨newHead, ?_⟩
   simp only [true_and]
@@ -79,12 +79,12 @@ private theorem chainEvents_head_event {config : Config}
     exact ⟨_, by assumption⟩
 
 /-- A head event reads the head block, its state, and the two dependent roots of that state. -/
-private theorem headEvent_spec {config : Config} {store : Store preset fork}
+private theorem headEvent_spec {config : Config} {store : Store preset}
     {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
     (made : headEvent config store optimistic genesisRoot previous head = .ok event) :
-    ∃ state, store.blockState head.root = .ok state ∧ event.block = head.root ∧
+    ∃ state, store.blockState fork head.root = .ok state ∧ event.block = head.root ∧
       event.fork = config.forkAtEpoch (computeEpochAtSlot preset event.slot) ∧
-      event.payloadStatus = viewStatus store config head ∧
+      event.payloadStatus = viewStatus store config fork head ∧
       dependentRoot state 1 (computeEpochAtSlot preset event.slot) genesisRoot =
         .ok event.currentEpochDependentRoot ∧
       dependentRoot state 0 (computeEpochAtSlot preset event.slot) genesisRoot =
@@ -92,7 +92,7 @@ private theorem headEvent_spec {config : Config} {store : Store preset fork}
       event.executionOptimistic = isNodeExecutionOptimistic optimistic head := by
   unfold headEvent at made
   rcases h1 : store.block head.root with _ | block <;>
-    rcases h2 : store.blockState head.root with _ | state <;>
+    rcases h2 : store.blockState fork head.root with _ | state <;>
     simp only [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure,
       reduceCtorEq] at made
   rcases h3 : dependentRoot state 1 (computeEpochAtSlot preset block.slot) genesisRoot
@@ -104,13 +104,13 @@ private theorem headEvent_spec {config : Config} {store : Store preset fork}
   exact ⟨state, rfl, rfl, rfl, rfl, h3, h4, rfl⟩
 
 /-- A head event reads the slot of its head block, which the store holds. -/
-private theorem headEvent_block {config : Config} {store : Store preset fork}
+private theorem headEvent_block {config : Config} {store : Store preset}
     {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
     (made : headEvent config store optimistic genesisRoot previous head = .ok event) :
     ∃ block, store.blocks[head.root]? = some block ∧ event.slot = block.slot := by
   unfold headEvent at made
   rcases h1 : store.block head.root with _ | block <;>
-    rcases h2 : store.blockState head.root with _ | state <;>
+    rcases h2 : store.blockState fork head.root with _ | state <;>
     simp only [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure,
       reduceCtorEq] at made
   rcases h3 : dependentRoot state 1 (computeEpochAtSlot preset block.slot) genesisRoot
@@ -121,17 +121,17 @@ private theorem headEvent_block {config : Config} {store : Store preset fork}
   subst made
   exact ⟨block, Store.block_ok_iff.mp h1, rfl⟩
 
-/-- A head event takes the fork of the epoch of its head block, whatever the fork of the store. -/
-theorem headEvent_fork {config : Config} {store : Store preset fork}
+/-- A head event takes the fork of the epoch of its head block, whatever the fork of the rule. -/
+theorem headEvent_fork {config : Config} {store : Store preset}
     {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
     (made : headEvent config store optimistic genesisRoot previous head = .ok event) :
     event.fork = config.forkAtEpoch (computeEpochAtSlot preset event.slot) := by
   obtain ⟨-, -, -, fork, -⟩ := headEvent_spec made
   exact fork
 
-/-- A head block before Gloas gives a head event that reads full, whatever the fork of the store.
+/-- A head block before Gloas gives a head event that reads full, whatever the fork of the rule.
 -/
-theorem headEvent_full_before_gloas {config : Config} {store : Store preset fork}
+theorem headEvent_full_before_gloas {config : Config} {store : Store preset}
     {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
     (made : headEvent config store optimistic genesisRoot previous head = .ok event)
     (early : config.forkAtEpoch (computeEpochAtSlot preset event.slot) < .glamsterdam) :
@@ -145,10 +145,10 @@ theorem headEvent_full_before_gloas {config : Config} {store : Store preset fork
 
 /-- A Fulu head block gives a head event that reads full, with version fulu.
 
-This holds in a store of any fork, so also once the clock is in Gloas.
+This holds whatever the fork of the rule, so also once the clock is in Gloas.
 
 The head node can be empty or pending there: the event still reads full. -/
-theorem headEvent_fulu_head {config : Config} {store : Store preset fork}
+theorem headEvent_fulu_head {config : Config} {store : Store preset}
     {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
     (made : headEvent config store optimistic genesisRoot previous head = .ok event)
     (fulu : config.forkAtEpoch (computeEpochAtSlot preset event.slot) = .fusaka) :
@@ -175,22 +175,22 @@ private theorem dutiesResponse_attester {config : Config} {state : BeaconState p
 /-- A head event names the head of the store after the change, its fork, and its payload status.
 -/
 theorem chainEvents_head {config : Config} {genesisRoot : Root}
-    {before after : Store preset fork} {events : List ChainEvent}
+    {before after : Store preset} {events : List ChainEvent}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : HeadEvent} (listed : .head event ∈ events) :
-    ∃ head, after.getHead config = .ok head ∧ event.block = head.root ∧
+    ∃ head, after.getHead config fork = .ok head ∧ event.block = head.root ∧
       event.fork = config.forkAtEpoch (computeEpochAtSlot preset event.slot) ∧
-      event.payloadStatus = viewStatus after config head := by
+      event.payloadStatus = viewStatus after config fork head := by
   obtain ⟨head, previous, got, made⟩ := chainEvents_head_event made listed
   obtain ⟨-, -, block, fork, status, -⟩ := headEvent_spec made
   exact ⟨head, got, block, fork, status⟩
 
 /-- A head event is optimistic exactly when the head node of the store after the change is. -/
 theorem chainEvents_head_optimistic {config : Config} {genesisRoot : Root}
-    {before after : Store preset fork} {events : List ChainEvent}
+    {before after : Store preset} {events : List ChainEvent}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : HeadEvent} (listed : .head event ∈ events) :
-    ∃ head, after.getHead config = .ok head ∧
+    ∃ head, after.getHead config fork = .ok head ∧
       event.executionOptimistic = isNodeExecutionOptimistic optimistic head := by
   obtain ⟨head, previous, got, made⟩ := chainEvents_head_event made listed
   obtain ⟨-, -, -, -, -, -, -, flag⟩ := headEvent_spec made
@@ -199,13 +199,14 @@ theorem chainEvents_head_optimistic {config : Config} {genesisRoot : Root}
 /-- A head event comes exactly when the head block changes, or its payload moves from empty to full.
 -/
 theorem chainEvents_head_iff {config : Config} {genesisRoot : Root}
-    {before after : Store preset fork} {events : List ChainEvent} {old new : ForkChoiceNode}
+    {before after : Store preset} {events : List ChainEvent} {old new : ForkChoiceNode}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
-    (oldHead : before.getHead config = .ok old) (newHead : after.getHead config = .ok new) :
+    (oldHead : before.getHead config fork = .ok old)
+    (newHead : after.getHead config fork = .ok new) :
     (∃ event, .head event ∈ events) ↔ headChanged old new = true := by
   unfold chainEvents at made
   simp only [oldHead, newHead, Except.mapError, bind, Except.bind, pure, Except.pure] at made
-  rcases ancestor : after.isAncestor new ⟨old.root, .pending⟩ with _ | flag <;>
+  rcases ancestor : after.isAncestor fork new ⟨old.root, .pending⟩ with _ | flag <;>
     simp only [ancestor] at made
   all_goals repeat' split at made
   all_goals try (cases made; done)
@@ -218,14 +219,15 @@ theorem chainEvents_head_iff {config : Config} {genesisRoot : Root}
 
 The old head block is then not an ancestor of the new head. -/
 theorem chainEvents_reorg_iff {config : Config} {genesisRoot : Root}
-    {before after : Store preset fork} {events : List ChainEvent} {old new : ForkChoiceNode}
+    {before after : Store preset} {events : List ChainEvent} {old new : ForkChoiceNode}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
-    (oldHead : before.getHead config = .ok old) (newHead : after.getHead config = .ok new) :
+    (oldHead : before.getHead config fork = .ok old)
+    (newHead : after.getHead config fork = .ok new) :
     (∃ event, .chainReorg event ∈ events) ↔
-      headChanged old new = true ∧ after.isAncestor new ⟨old.root, .pending⟩ = .ok false := by
+      headChanged old new = true ∧ after.isAncestor fork new ⟨old.root, .pending⟩ = .ok false := by
   unfold chainEvents at made
   simp only [oldHead, newHead, Except.mapError, bind, Except.bind, pure, Except.pure] at made
-  rcases ancestor : after.isAncestor new ⟨old.root, .pending⟩ with _ | flag <;>
+  rcases ancestor : after.isAncestor fork new ⟨old.root, .pending⟩ with _ | flag <;>
     simp only [ancestor] at made
   all_goals repeat' split at made
   all_goals try (cases made; done)
@@ -236,14 +238,14 @@ theorem chainEvents_reorg_iff {config : Config} {genesisRoot : Root}
 
 /-- A reorganization names the new head block, and is optimistic exactly when the new head is. -/
 theorem chainEvents_reorg_optimistic {config : Config} {genesisRoot : Root}
-    {before after : Store preset fork} {events : List ChainEvent}
+    {before after : Store preset} {events : List ChainEvent}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : ChainReorgEvent} (listed : .chainReorg event ∈ events) :
-    ∃ head, after.getHead config = .ok head ∧ event.newHeadBlock = head.root ∧
+    ∃ head, after.getHead config fork = .ok head ∧ event.newHeadBlock = head.root ∧
       event.executionOptimistic = isNodeExecutionOptimistic optimistic head := by
   unfold chainEvents at made
-  rcases h1 : before.getHead config with _ | old <;>
-    rcases h2 : after.getHead config with _ | new <;>
+  rcases h1 : before.getHead config fork with _ | old <;>
+    rcases h2 : after.getHead config fork with _ | new <;>
     simp only [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure,
       reduceCtorEq] at made
   refine ⟨new, rfl, ?_⟩
@@ -274,10 +276,10 @@ The first is that of the duties of the epoch of the head, and the second that of
 The second needs the next epoch to fit in 64 bits, as it does with at least two slots in an epoch.
 -/
 theorem chainEvents_dependent_roots_duties {config : Config}
-    {genesisRoot : Root} {before after : Store preset fork} {events : List ChainEvent}
+    {genesisRoot : Root} {before after : Store preset} {events : List ChainEvent}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : HeadEvent} (listed : .head event ∈ events) :
-    ∃ state, after.blockState event.block = .ok state ∧
+    ∃ state, after.blockState fork event.block = .ok state ∧
       (∀ indices envelope, dutiesResponse config state .attester
           (computeEpochAtSlot preset event.slot) indices genesisRoot = .ok envelope →
         envelope.dependentRoot = some event.currentEpochDependentRoot) ∧
@@ -299,11 +301,11 @@ theorem chainEvents_dependent_roots_duties {config : Config}
 
 The head must lie in that epoch, and the duties must come from the head state. -/
 theorem chainEvents_ptc_root_at_fork {config : Config}
-    {genesisRoot : Root} {before after : Store preset fork} {events : List ChainEvent}
+    {genesisRoot : Root} {before after : Store preset} {events : List ChainEvent}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : HeadEvent} (listed : .head event ∈ events)
     (atFork : computeEpochAtSlot preset event.slot = config.GLOAS_FORK_EPOCH) :
-    ∃ state, after.blockState event.block = .ok state ∧
+    ∃ state, after.blockState fork event.block = .ok state ∧
       ∀ indices envelope, dutiesResponse config state .ptc config.GLOAS_FORK_EPOCH indices
           genesisRoot = .ok envelope →
         envelope.dependentRoot = some event.nextEpochDependentRoot := by
@@ -316,13 +318,13 @@ theorem chainEvents_ptc_root_at_fork {config : Config}
 
 /-- A finalized event comes exactly when the finalized checkpoint changes. -/
 theorem chainEvents_finalized_iff {config : Config}
-    {genesisRoot : Root} {before after : Store preset fork} {events : List ChainEvent}
+    {genesisRoot : Root} {before after : Store preset} {events : List ChainEvent}
     (made : chainEvents config optimistic genesisRoot before after = .ok events) :
     (∃ event, .finalizedCheckpoint event ∈ events) ↔
       before.finalizedCheckpoint ≠ after.finalizedCheckpoint := by
   unfold chainEvents at made
-  rcases h1 : before.getHead config with _ | old <;>
-    rcases h2 : after.getHead config with _ | new <;>
+  rcases h1 : before.getHead config fork with _ | old <;>
+    rcases h2 : after.getHead config fork with _ | new <;>
     simp only [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure,
       reduceCtorEq] at made
   repeat' split at made
@@ -334,14 +336,14 @@ theorem chainEvents_finalized_iff {config : Config}
 
 /-- A finalized event names the finalized checkpoint of the store after the change. -/
 theorem chainEvents_finalized {config : Config}
-    {genesisRoot : Root} {before after : Store preset fork} {events : List ChainEvent}
+    {genesisRoot : Root} {before after : Store preset} {events : List ChainEvent}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : FinalizedCheckpointEvent} (listed : .finalizedCheckpoint event ∈ events) :
     event.block = after.finalizedCheckpoint.root ∧
       event.epoch = after.finalizedCheckpoint.epoch := by
   unfold chainEvents at made
-  rcases h1 : before.getHead config with _ | old <;>
-    rcases h2 : after.getHead config with _ | new <;>
+  rcases h1 : before.getHead config fork with _ | old <;>
+    rcases h2 : after.getHead config fork with _ | new <;>
     simp only [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure,
       reduceCtorEq] at made
   repeat' split at made
@@ -355,14 +357,14 @@ theorem chainEvents_finalized {config : Config}
 
 /-- A finalized event is optimistic exactly when the pending node of the checkpoint block is. -/
 theorem chainEvents_finalized_optimistic {config : Config}
-    {genesisRoot : Root} {before after : Store preset fork} {events : List ChainEvent}
+    {genesisRoot : Root} {before after : Store preset} {events : List ChainEvent}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : FinalizedCheckpointEvent} (listed : .finalizedCheckpoint event ∈ events) :
     event.executionOptimistic =
       isExecutionOptimistic optimistic after.finalizedCheckpoint.root := by
   unfold chainEvents at made
-  rcases h1 : before.getHead config with _ | old <;>
-    rcases h2 : after.getHead config with _ | new <;>
+  rcases h1 : before.getHead config fork with _ | old <;>
+    rcases h2 : after.getHead config fork with _ | new <;>
     simp only [h1, h2, Except.mapError, bind, Except.bind, pure, Except.pure,
       reduceCtorEq] at made
   repeat' split at made
@@ -381,7 +383,7 @@ That holds when the finalized checkpoint advances from one store to the other.
 Each handler of the fork choice makes it advance.
 -/
 theorem chainEvents_finalized_epoch {config : Config}
-    {genesisRoot : Root} {before after : Store preset fork} {events : List ChainEvent}
+    {genesisRoot : Root} {before after : Store preset} {events : List ChainEvent}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     (advance : CheckpointAdvances before.finalizedCheckpoint after.finalizedCheckpoint)
     {event : FinalizedCheckpointEvent} (listed : .finalizedCheckpoint event ∈ events) :
@@ -393,7 +395,7 @@ theorem chainEvents_finalized_epoch {config : Config}
 theorem chainEvents_finalized_epoch_of_handles {config : Config}
     {genesisRoot : Root} {checks : SignatureChecks} {sources : BlockSources preset fork}
     {time : ℕ} {view : Set (Models.Network.Message preset fork)}
-    {before after : Store preset fork} {events : List ChainEvent}
+    {before after : Store preset} {events : List ChainEvent}
     (step : Models.Network.Handles config checks sources time view before after)
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     {event : FinalizedCheckpointEvent} (listed : .finalizedCheckpoint event ∈ events) :
@@ -401,7 +403,7 @@ theorem chainEvents_finalized_epoch_of_handles {config : Config}
   chainEvents_finalized_epoch made step.checkpointsAdvance.2 listed
 
 /-- The event of a run of the fast confirmation rule names the confirmed block and its slot. -/
-theorem fastConfirmationEvent_block {store : Store preset fork} {fcr : FastConfirmationStore}
+theorem fastConfirmationEvent_block {store : Store preset} {fcr : FastConfirmationStore}
     {currentSlot : Slot} {event : FastConfirmationEvent}
     (made : fastConfirmationEvent store fcr currentSlot = .ok event) :
     ∃ block, store.block fcr.confirmedRoot = .ok block ∧

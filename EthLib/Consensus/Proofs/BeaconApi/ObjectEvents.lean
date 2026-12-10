@@ -92,7 +92,7 @@ The messages seen after it are those that the endpoint keeps. -/
 theorem publish_receiveGossip {context : SubmitContext preset fork} {seen : Seen}
     {level : BroadcastValidation} {message : GossipMessage preset fork}
     {consensus : Unit → Option String} {rival : Unit → Bool}
-    {integrate : Unit → Except ForkChoiceError (Store preset fork)}
+    {integrate : Unit → Except ForkChoiceError (Store preset)}
     (notRefused : ∀ reason,
       (publish context seen level message consensus rival integrate).1 ≠ .refused reason) :
     receiveGossip context seen message =
@@ -104,7 +104,7 @@ theorem publish_receiveGossip {context : SubmitContext preset fork} {seen : Seen
 /-! ## Imports -/
 
 variable {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
-  {store after : Store preset fork} {optimistic : Root → Bool}
+  {store after : Store preset} {optimistic : Root → Bool}
 
 /-- An imported block has a root, and the store after it is the one that the block handler gives.
 
@@ -246,7 +246,7 @@ theorem itemEvents_singleton_of_fail {context : SubmitContext preset fork} {seen
 theorem publish_of_fail {context : SubmitContext preset fork} {seen : Seen}
     {level : BroadcastValidation} {message : GossipMessage preset fork}
     {consensus : Unit → Option String} {rival : Unit → Bool}
-    {integrate : Unit → Except ForkChoiceError (Store preset fork)} {reason : String}
+    {integrate : Unit → Except ForkChoiceError (Store preset)} {reason : String}
     (fails : (messageFailure context seen message).1 = some reason) :
     (publish context seen level message consensus rival integrate).1 = .refused reason := by
   unfold publish

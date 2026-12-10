@@ -31,7 +31,7 @@ open Base Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork} {config : Config}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {store : Store preset fork}
+  {store : Store preset}
 
 /-- A bootstrap served from a reachable store starts a light client that trusts its block.
 
@@ -45,7 +45,7 @@ theorem bootstrapFor_valid_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNa
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
     [LawfulSszProjection (BeaconState preset fork)]
-    (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) {root : Root}
     {bootstrap : LightClientBootstrap preset fork}
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
@@ -53,7 +53,7 @@ theorem bootstrapFor_valid_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNa
       config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
       config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH ∧
       config.HEZE_FORK_EPOCH ≤ config.PQ_FORK_EPOCH)
-    (served : bootstrapFor config store root = .ok bootstrap) :
+    (served : bootstrapFor config fork store root = .ok bootstrap) :
     ∃ lightClient, initializeLightClientStore config root bootstrap = .ok lightClient := by
   cases held : store.blocks[root]? with
   | none =>
@@ -86,7 +86,7 @@ It needs the state type to be a lawful projection.
 
 It needs the sizes of the preset in the block to be nonzero.
 
-It holds for a store of any fork from Altair to Heze, since PQ has no sync committee.
+It holds for a rule of any fork from Altair to Heze, since PQ has no sync committee.
 
 It holds under any schedule that puts Electra at or before Fulu, and Gloas at or before Heze. -/
 theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
@@ -94,7 +94,7 @@ theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
     [LawfulSszProjection (BeaconState preset fork)]
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     -- The anchor state sits at the slot of the anchor block.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- The latest block header of the anchor state matches that block but for the state root.
@@ -112,13 +112,13 @@ theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     (heldState : store.blockStates[root]? = some ⟨fork, state⟩)
     -- That state is from the Altair fork epoch on.
     (fromAltair : config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot)
-    -- The schedule gives the fork of the store at the slot of the block, a fork before PQ.
+    -- The schedule gives the fork of the rule at the slot of the block, a fork before PQ.
     (scheduled : config.forkAtEpoch (computeEpochAtSlot preset block.slot) = fork)
     (early : fork < .pq) :
-    ∃ bootstrap, bootstrapFor config store root = .ok bootstrap := by
+    ∃ bootstrap, bootstrapFor config fork store root = .ok bootstrap := by
   obtain ⟨atBlock, slotHeld, proposerHeld, parentHeld, bodyHeld⟩ :=
     reachable.blockState_latestBlockHeader anchorSlot anchorHeader held heldState
-  -- The schedule gives the fork of the store at an epoch from Altair on, so it is from Altair.
+  -- The schedule gives the fork of the rule at an epoch from Altair on, so it is from Altair.
   have altair : Fork.altair ≤ fork :=
     scheduled ▸ Config.le_forkAtEpoch (fork := .altair) rfl (atBlock ▸ fromAltair)
   have layout := (stateForkAtSlot_gindices altair (Nat.le_refl _) (atBlock ▸ scheduled)
@@ -154,7 +154,7 @@ theorem bootstrapFor_error_iff_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
     [LawfulSszProjection (BeaconState preset fork)]
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     -- The anchor state sits at the slot of the anchor block.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- The latest block header of the anchor state matches that block but for the state root.
@@ -175,7 +175,7 @@ theorem bootstrapFor_error_iff_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.
     (fromAltair : config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot)
     -- The store is of a fork before PQ, which has no sync committee.
     (early : fork < .pq) :
-    bootstrapFor config store root = .error (noBootstrap root) ↔
+    bootstrapFor config fork store root = .error (noBootstrap root) ↔
       config.forkAtEpoch (computeEpochAtSlot preset block.slot) ≠ fork := by
   constructor
   · intro refused scheduled
@@ -188,10 +188,10 @@ theorem bootstrapFor_error_iff_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.
 
 /-- After an invalid payload, a root whose block stays keeps its bootstrap answer. -/
 theorem bootstrapFor_onInvalidPayload {invalid : BeaconBlock preset fork}
-    {latestValidHash : Option Hash32} {after : Store preset fork}
+    {latestValidHash : Option Hash32} {after : Store preset}
     (invalidated : store.onInvalidPayload invalid latestValidHash = .ok after) {root : Root}
     (kept : after.blocks.contains root) :
-    bootstrapFor config after root = bootstrapFor config store root := by
+    bootstrapFor config fork after root = bootstrapFor config fork store root := by
   rcases Store.onInvalidPayload_blocks_blockStates invalidated root with ⟨blocks, states⟩ |
     ⟨gone, -⟩
   · unfold bootstrapFor
@@ -211,9 +211,9 @@ theorem bootstrapFor_valid_of_onInvalidPayload [NeZero preset.BYTES_PER_LOGS_BLO
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
     [LawfulSszProjection (BeaconState preset fork)]
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     {invalid : BeaconBlock preset fork} {latestValidHash : Option Hash32}
-    {after : Store preset fork}
+    {after : Store preset}
     (invalidated : store.onInvalidPayload invalid latestValidHash = .ok after) {root : Root}
     {bootstrap : LightClientBootstrap preset fork}
     -- The schedule puts the forks from Capella to Heze in order.
@@ -223,7 +223,7 @@ theorem bootstrapFor_valid_of_onInvalidPayload [NeZero preset.BYTES_PER_LOGS_BLO
       config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
       config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH ∧
       config.HEZE_FORK_EPOCH ≤ config.PQ_FORK_EPOCH)
-    (served : bootstrapFor config after root = .ok bootstrap) :
+    (served : bootstrapFor config fork after root = .ok bootstrap) :
     ∃ lightClient, initializeLightClientStore config root bootstrap = .ok lightClient := by
   -- A served root still has its block, since a root without one gets the error.
   cases kept : after.blocks.contains root

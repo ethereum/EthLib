@@ -20,7 +20,7 @@ namespace EthLib.Consensus.BuilderApi
 open Base
 
 variable {preset : Preset} {fork : Base.Fork} {config config' : Config}
-  {checks checks' : SignatureChecks} {store : Store preset fork}
+  {checks checks' : SignatureChecks} {store : Store preset}
   {state state' post : BeaconState preset fork} {gloas : .glamsterdam ≤ fork} {parentHash : Hash32}
   {preferences : Slot × Root → Option ProposerPreferences} {parentGasLimit : UInt64}
   {parentRequests : ExecutionRequests preset fork} {signed : SignedExecutionPayloadBid preset fork}
@@ -36,7 +36,7 @@ No hypothesis relates the state of the validation to the state of the block. -/
 theorem pendingPayment_of_validateBid
     (valid : validateBid config checks store state gloas parentHash preferences parentGasLimit
       parentRequests signed = .ok ())
-    (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
+    (dependent : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
     (stored : preferences (signed.message.slot, dependentRoot) = some known)
     (processed : processExecutionPayloadBid config' checks' state' gloas signed = .ok post)

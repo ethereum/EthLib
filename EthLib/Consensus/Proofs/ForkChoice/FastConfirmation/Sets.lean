@@ -47,7 +47,7 @@ theorem mem_activeMembers {balanceSource : BeaconState preset fork}
   refine and_congr_right fun _ => ?_
   cases found : balanceSource.validators.data[v.toNat]? <;> simp [isActiveAt, found]
 
-variable (store : Store preset fork)
+variable (store : Store preset)
 
 /-- The known equivocators among the members of some committees active in a source of balances.
 -/
@@ -106,7 +106,7 @@ theorem exists_stake_equivocatorsOf_of_getEquivocationScore {head : Root}
     (computed :
       store.getEquivocationScore config head balanceSource startSlot endSlot = .ok score) :
     ∃ participants,
-      store.getCommitteesBetweenSlots config head startSlot endSlot = .ok participants ∧
+      store.getCommitteesBetweenSlots config fork head startSlot endSlot = .ok participants ∧
         stake (fun v => balanceAt balanceSource v.toNat)
           (store.equivocatorsOf balanceSource participants) = score.toNat := by
   simp only [getEquivocationScore, bind_ok_iff] at computed
@@ -173,12 +173,12 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
       .ok adversary)
     -- The votes come from the tally of the source, as the handler of the rule takes them.
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
-      (store.tallyVotes balanceSource) root = .ok true)
+      (store.tallyVotes fork balanceSource) root = .ok true)
     -- `W` must hold each supporter.
     (supportersIn : store.supportersOf balanceSource ⟨root, .pending⟩ ⊆ W)
     -- `W` must hold each active member of the committees of the range.
     (membersIn : ∀ participants,
-      store.getCommitteesBetweenSlots config head startSlot lastSlot = .ok participants →
+      store.getCommitteesBetweenSlots config fork head startSlot lastSlot = .ok participants →
         activeMembers balanceSource participants ⊆ W)
     -- The store's weight of the range must cover the stake of `W`.
     (weighed : ∀ weight,
@@ -258,10 +258,10 @@ theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex
     -- The range that the rule uses for the block is one such range.
     (rangeOk : store.computeAdversarialWeight config head balanceSource startSlot lastSlot =
       .ok adversary)
-    (participantsOk : store.getCommitteesBetweenSlots config head startSlot lastSlot =
+    (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot lastSlot =
       .ok participants)
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
-      (store.tallyVotes balanceSource) root = .ok true)
+      (store.tallyVotes fork balanceSource) root = .ok true)
     -- Each supporter must be a member of the committees of the range.
     --
     -- The store checks a vote against the committees in the state of its target.
@@ -331,7 +331,7 @@ theorem lt_two_mul_honest_supportersOf_of_covered {J : Set ValidatorIndex}
       .ok adversary)
     (covered : isFullValidatorSetCovered preset startSlot lastSlot = .ok true)
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
-      (store.tallyVotes balanceSource) root = .ok true)
+      (store.tallyVotes fork balanceSource) root = .ok true)
     -- Each effective balance of the source must be a whole number of increments.
     (aligned : EffectiveBalancesAligned balanceSource)
     -- An increment must be a whole number of 100 Gwei, as 10^9 Gwei in the presets is.
@@ -394,7 +394,7 @@ def parentVotersOf (balanceSource : BeaconState preset fork)
       --
       -- The supporters of a node also hold the validators that vote for its descendants.
       store.latestMessages[v]?.any fun message =>
-        (store.getSupportedNode message).toOption.any
+        (store.getSupportedNode fork message).toOption.any
           (· ∈ [⟨block.parentRoot, .pending⟩,
             ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩])
 
@@ -415,22 +415,22 @@ theorem mem_parentVotersOf {balanceSource : BeaconState preset fork}
       v ∉ store.equivocatingIndices ∧
       -- Its latest message supports the parent's pending node, or the node the block builds on.
       ∃ message supported, store.latestMessages[v]? = some message ∧
-        store.getSupportedNode message = .ok supported ∧
+        store.getSupportedNode fork message = .ok supported ∧
         (supported = ⟨block.parentRoot, .pending⟩ ∨
           supported = ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩) := by
   rw [parentVotersOf, Finset.mem_filter, mem_activeMembers]
   have supports : (store.latestMessages[v]?.any fun message =>
-      (store.getSupportedNode message).toOption.any
+      (store.getSupportedNode fork message).toOption.any
         (· ∈ [⟨block.parentRoot, .pending⟩,
           ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩])) = true ↔
       ∃ message supported, store.latestMessages[v]? = some message ∧
-        store.getSupportedNode message = .ok supported ∧
+        store.getSupportedNode fork message = .ok supported ∧
         (supported = ⟨block.parentRoot, .pending⟩ ∨
           supported = ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩) := by
     cases latest : store.latestMessages[v]? with
     | none => simp
     | some message =>
-      cases supportedOk : store.getSupportedNode message <;>
+      cases supportedOk : store.getSupportedNode fork message <;>
         simp [supportedOk, Except.toOption]
   rw [supports]
   constructor
@@ -458,7 +458,7 @@ theorem exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount {head roo
       -- The voters come from the committees of the slots between the parent and the block.
       --
       -- When no slot lies between them, the store reads no committee, so no validator is a voter.
-      store.getCommitteesBetweenSlots config head firstSlot lastSlot = .ok participants ∧
+      store.getCommitteesBetweenSlots config fork head firstSlot lastSlot = .ok participants ∧
       -- The adversary is the store's adversarial weight of those slots.
       store.computeAdversarialWeight config head balanceSource firstSlot lastSlot =
         .ok adversary ∧
@@ -475,11 +475,11 @@ theorem exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount {head roo
       (parentBlock.slot < block.slot →
         ∀ node ∈ [⟨block.parentRoot, .pending⟩,
           ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩],
-          store.isAncestor ⟨root, .pending⟩ node = .ok true) := by
+          store.isAncestor fork ⟨root, .pending⟩ node = .ok true) := by
   have ancestry : parentBlock.slot < block.slot →
       ∀ node ∈ [⟨block.parentRoot, .pending⟩,
         ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩],
-        store.isAncestor ⟨root, .pending⟩ node = .ok true := by
+        store.isAncestor fork ⟨root, .pending⟩ node = .ok true := by
     intro lower node member
     rcases List.mem_pair.mp member with rfl | rfl
     · exact isAncestor_pending_parent_of_slot_lt (block_ok_iff.mp blockOk)
@@ -545,7 +545,7 @@ theorem le_honest_parentVotersOf_of_computeEmptySlotSupportDiscount {J : Set Val
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
     (lastOk : subChecked block.slot 1 = .ok lastSlot)
     -- The voters come from the committees of the slots between the parent and the block.
-    (participantsOk : store.getCommitteesBetweenSlots config head firstSlot lastSlot =
+    (participantsOk : store.getCommitteesBetweenSlots config fork head firstSlot lastSlot =
       .ok participants)
     (discountOk :
       store.computeEmptySlotSupportDiscount config head balanceSource root = .ok discount)

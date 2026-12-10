@@ -20,7 +20,7 @@ namespace EthLib.Consensus
 open Base Uint64 Networking.Gossip Networking.Gossip.ValidationResult
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
-  {seen : Seen} {store : Store preset fork} {gloas : .glamsterdam ≤ fork}
+  {seen : Seen} {store : Store preset} {gloas : .glamsterdam ≤ fork}
   {signed : SignedProposerPreferences fork} {currentTimeMs : UInt64}
 
 /-- Preferences whose proposal slot and dependent root have valid preferences already are ignored.
@@ -65,7 +65,7 @@ theorem validateProposerPreferences_eq_accept
     (held : store.blockStates[signed.message.dependentRoot]? = some ⟨fork, dependentState⟩)
     (dependent : computeShufflingDependentSlot preset
       (computeEpochAtSlot preset signed.message.proposalSlot) = .ok dependentSlot)
-    (checked : store.isValidDependentRoot config signed.message.dependentRoot dependentSlot =
+    (checked : store.isValidDependentRoot config fork signed.message.dependentRoot dependentSlot =
       .ok possible)
     (advanced : lookaheadState config checks dependentState start = .ok state)
     (named : lookaheadProposer state (Nat.le_trans (by decide) gloas) start

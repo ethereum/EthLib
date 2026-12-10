@@ -20,7 +20,7 @@ namespace EthLib.Consensus
 open Base Uint64 Cryptography.Kzg Networking.Gossip Networking.Gossip.ValidationResult
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
-  {setup : TrustedSetup} {seen : Seen} {store : Store preset fork}
+  {setup : TrustedSetup} {seen : Seen} {store : Store preset}
   {currentTimeMs subnetId : UInt64}
 
 /-! ## Limits and keys -/
@@ -112,7 +112,7 @@ theorem validateSidecarHeader_of_proposer_out_of_range
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (outOfRange : state.validators.data[signed.message.proposerIndex.toNat]? = none) :
     validateSidecarHeader config checks store noun signedNoun signed currentTimeMs proofs =
       .ok ((ignoreUnless (!future) s!"{noun} is from a future slot").andThen fun _ =>
@@ -134,11 +134,11 @@ theorem validateSidecarHeader_eq
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       signed = .ok valid)
-    (checkpoint : store.getCheckpointBlock signed.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (data : proofs () = .ok checked)
     (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
@@ -259,7 +259,7 @@ theorem blobSidecarProofs_of_invalid_commitment
     (by simp [verifyBlobKzgProof, Cryptography.Kzg.bytesToKzgCommitment, invalid, bind,
       Except.bind]) included
 
-/-- Reading the signed header of a blob sidecar at the fork of the store keeps its message. -/
+/-- Reading the signed header of a blob sidecar at the fork of the rule keeps its message. -/
 @[simp] theorem blobSidecarHeader_message {blobs : .dencun ≤ fork ∧ fork < .fusaka}
     {sidecar : BlobSidecar preset} :
     (blobSidecarHeader blobs sidecar).message = sidecar.signedBlockHeader.message :=
@@ -276,12 +276,12 @@ theorem validateBlobSidecar_eq
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       (blobSidecarHeader blobs sidecar) = .ok valid)
-    (checkpoint : store.getCheckpointBlock sidecar.signedBlockHeader.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork sidecar.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
       sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
@@ -317,7 +317,7 @@ theorem validateBlobSidecar_eq
   simp only [toString, String.reduceAppend, ite_andThen, rejectUnless_andThen,
     blobSidecarHeader_message]
   simp only [ValidationResult.andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
-  -- The two sides agree up to the header read at the fork of the store, which keeps its message.
+  -- The two sides agree up to the header read at the fork of the rule, which keeps its message.
   rfl
 
 /-- Once its inputs are computed, a blob sidecar is valid exactly when every check passes. -/
@@ -329,12 +329,12 @@ theorem validateBlobSidecar_eq_accept
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       (blobSidecarHeader blobs sidecar) = .ok valid)
-    (checkpoint : store.getCheckpointBlock sidecar.signedBlockHeader.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork sidecar.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
       sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
@@ -365,12 +365,12 @@ theorem validateBlobSidecar_ignored
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       (blobSidecarHeader blobs sidecar) = .ok valid)
-    (checkpoint : store.getCheckpointBlock sidecar.signedBlockHeader.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork sidecar.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
       sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
@@ -399,12 +399,12 @@ theorem validateBlobSidecar_rejected
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       (blobSidecarHeader blobs sidecar) = .ok valid)
-    (checkpoint : store.getCheckpointBlock sidecar.signedBlockHeader.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork sidecar.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
       sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
@@ -556,11 +556,11 @@ theorem validateDataColumnSidecar_eq
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       signed = .ok valid)
-    (checkpoint : store.getCheckpointBlock signed.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
       kzgValid)
@@ -607,11 +607,11 @@ theorem validateDataColumnSidecar_eq_accept
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       signed = .ok valid)
-    (checkpoint : store.getCheckpointBlock signed.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
       kzgValid)
@@ -641,11 +641,11 @@ theorem validateDataColumnSidecar_ignored
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       signed = .ok valid)
-    (checkpoint : store.getCheckpointBlock signed.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
       kzgValid)
@@ -673,11 +673,11 @@ theorem validateDataColumnSidecar_rejected
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       signed = .ok valid)
-    (checkpoint : store.getCheckpointBlock signed.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
       kzgValid)
@@ -1023,12 +1023,12 @@ theorem partialHeaderOutcome_eq
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       header.signedBlockHeader = .ok valid)
-    (checkpoint : store.getCheckpointBlock header.signedBlockHeader.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork header.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (proposerOf : expectedProposer config checks parentState
       header.signedBlockHeader.message.slot = .ok expected) :
@@ -1074,12 +1074,12 @@ theorem partialHeaderOutcome_eq_accept
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       header.signedBlockHeader = .ok valid)
-    (checkpoint : store.getCheckpointBlock header.signedBlockHeader.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork header.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (proposerOf : expectedProposer config checks parentState
       header.signedBlockHeader.message.slot = .ok expected) :
@@ -1110,12 +1110,12 @@ theorem partialHeaderOutcome_ignored
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       header.signedBlockHeader = .ok valid)
-    (checkpoint : store.getCheckpointBlock header.signedBlockHeader.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork header.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (proposerOf : expectedProposer config checks parentState
       header.signedBlockHeader.message.slot = .ok expected) :
@@ -1144,12 +1144,12 @@ theorem partialHeaderOutcome_rejected
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config = .ok state)
+    (head : store.headState config fork = .ok state)
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       header.signedBlockHeader = .ok valid)
-    (checkpoint : store.getCheckpointBlock header.signedBlockHeader.message.parentRoot
+    (checkpoint : store.getCheckpointBlock fork header.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (proposerOf : expectedProposer config checks parentState
       header.signedBlockHeader.message.slot = .ok expected) :

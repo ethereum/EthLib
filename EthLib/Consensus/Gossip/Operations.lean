@@ -114,7 +114,7 @@ They are the range of the second attestation, the indices of both, and the slash
 
 Run cheapest first, the checks give the same outcome; only the reason of a rejection can differ. -/
 def validateAttesterSlashing (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (slashing : AttesterSlashing preset fork) :
+    (store : Store preset) (slashing : AttesterSlashing preset fork) :
     Except ForkChoiceError ValidationResult :=
   -- The validators that both attestations name.
   let slashable := slashableIndices slashing
@@ -125,7 +125,7 @@ def validateAttesterSlashing (config : Config) (checks : SignatureChecks) (seen 
   (rejectUnless (isSlashableAttestationData slashing.attestation1.data
     slashing.attestation2.data) "attestation data is not slashable").andThenM fun _ => do
   -- The checks that follow read the state after the head.
-  let state ← store.headState config
+  let state ← store.headState config fork
   -- REJECT unless every index of the first attestation names a validator of that state.
   (rejectUnless (indicesInRange state slashing.attestation1)
     "validator index out of range in indexed attestation 1").andThenM fun _ => do
@@ -173,7 +173,7 @@ def Seen.recordAttesterSlashing (seen : Seen) (slashing : AttesterSlashing prese
 
 /-- The checks of a proposer slashing on its topic. -/
 def validateProposerSlashing (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (slashing : ProposerSlashing fork) :
+    (store : Store preset) (slashing : ProposerSlashing fork) :
     Except ForkChoiceError ValidationResult :=
   let header1 := slashing.signedHeader1.message
   let header2 := slashing.signedHeader2.message
@@ -189,7 +189,7 @@ def validateProposerSlashing (config : Config) (checks : SignatureChecks) (seen 
   -- REJECT unless the two headers differ.
   (rejectUnless (header1 != header2) "headers are not different").andThenM fun _ => do
   -- The checks that follow read the state after the head.
-  let state ← store.headState config
+  let state ← store.headState config fork
   -- REJECT unless the proposer index names a validator of that state.
   match state.validators.data[index.toNat]? with
   | none => return .reject "proposer index out of range"
@@ -216,8 +216,8 @@ def Seen.recordProposerSlashing (seen : Seen) (slashing : ProposerSlashing fork)
 /-! ## Voluntary exits -/
 
 /-- The checks of a voluntary exit on its topic, at a time in milliseconds. -/
-def validateVoluntaryExit (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (signed : SignedVoluntaryExit) (currentTimeMs : UInt64) :
+def validateVoluntaryExit (config : Config) (fork : Fork) (checks : SignatureChecks) (seen : Seen)
+    (store : Store preset) (signed : SignedVoluntaryExit) (currentTimeMs : UInt64) :
     Except ForkChoiceError ValidationResult :=
   let exit := signed.message
   let index := exit.validatorIndex
@@ -228,7 +228,7 @@ def validateVoluntaryExit (config : Config) (checks : SignatureChecks) (seen : S
   let future ← store.isFutureEpoch config exit.epoch currentTimeMs
   (ignoreUnless (!future) "voluntary exit epoch is in the future").andThenM fun _ => do
   -- The checks that follow read the state after the head.
-  let state ← store.headState config
+  let state ← store.headState config fork
   -- REJECT unless the validator index names a validator of that state.
   match state.validators.data[index.toNat]? with
   | none => return .reject "validator index out of range"
@@ -277,8 +277,9 @@ def blsCredentialsMatch (credentials : Bytes32) (pubkey : BLSPubkey) : Bool :=
   decide (∀ i : Fin 31, credentials[i.val + 1] = keyHash[i.val + 1])
 
 /-- From Capella: the checks of a change of BLS credentials on its topic, at a time in ms. -/
-def validateBlsToExecutionChange (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (signed : SignedBLSToExecutionChange) (currentTimeMs : UInt64) :
+def validateBlsToExecutionChange (config : Config) (fork : Fork) (checks : SignatureChecks)
+    (seen : Seen)
+    (store : Store preset) (signed : SignedBLSToExecutionChange) (currentTimeMs : UInt64) :
     Except ForkChoiceError ValidationResult :=
   let change := signed.message
   let index := change.validatorIndex
@@ -289,7 +290,7 @@ def validateBlsToExecutionChange (config : Config) (checks : SignatureChecks) (s
   let early ← store.isFutureEpoch config config.CAPELLA_FORK_EPOCH currentTimeMs
   (ignoreUnless (!early) "current epoch is pre-capella").andThenM fun _ => do
   -- The checks that follow read the state after the head.
-  let state ← store.headState config
+  let state ← store.headState config fork
   -- REJECT unless the validator index names a validator of that state.
   match state.validators.data[index.toNat]? with
   | none => return .reject "validator index out of range"
