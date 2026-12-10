@@ -4596,6 +4596,7 @@ The first is the effective balance of the validators outside those committees th
 The second is what the total exceeds that active stake by.
 The excess is zero once the active stake reaches one increment, below which the total is floored at one increment.
 The bound holds for whatever shuffling the store reads the committees from, so it needs no agreement between the shuffling of the head and its pulled-up state.
+It needs the checked read of the active validators of the state that gives the balances to succeed, as the rule's read of the total active balance does.
 No theorem yet shows that the active validators outside the committees so far are in the committees of the slots still to come.
 That fact rests on the agreement of the two shufflings, and the count above does not use it.
 Each member of the committees must also be in the source of balances, or the rule fails; no theorem bounds the epochs between that source and the range.
