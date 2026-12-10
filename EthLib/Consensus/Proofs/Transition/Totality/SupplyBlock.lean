@@ -1735,17 +1735,6 @@ theorem flagRewardWeight_le (perIncrement : Nat) (state : BeaconState preset for
     exact potential_le altair state perIncrement state
   · simp [flagRewardWeight, altair]
 
-/-- The steps before the operations of a block reach one input. -/
-private theorem operationsInput_unique {engine : ExecutionEngine preset fork}
-    {state one two : BeaconState preset fork} {block : BeaconBlock preset fork}
-    (first : OperationsInput config checks engine state block one)
-    (second : OperationsInput config checks engine state block two) : one = two := by
-  obtain ⟨oneRun, rfl⟩ := first.exists_run
-  obtain ⟨twoRun, rfl⟩ := second.exists_run
-  -- The steps are a function of the state and the block, so both runs give one result.
-  exact Except.ok.inj ((stateBeforeOperations_eq_result oneRun).symm.trans
-    (stateBeforeOperations_eq_result twoRun))
-
 /-- From Altair, the attestations keep the registry and raise the flag sums over it.
 
 The flag sums at their start are the weight before the block.
@@ -1839,7 +1828,7 @@ theorem attestations_supply_le {engine : ExecutionEngine preset fork}
   obtain ⟨run, processed⟩ := processBlock_ok computed
   -- The attestations keep the slashed balances.
   have slashed := slashedBalanceSum_eq_of_slashings (attestations_slashings attestedOk)
-  cases operationsInput_unique (.of_run run.input) started
+  cases OperationsInput.unique (.of_run run.input) started
   obtain ⟨proposersDone', first', attested', proposersOk', slashingsOk', attestedOk', -, -,
     tailKept⟩ := rise_operations run.operatedOk
   cases proposersOk'.symm.trans proposersOk
@@ -2199,7 +2188,7 @@ theorem processBlock_supply_le_cap_of_requestsStart {engine : ExecutionEngine pr
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
         blockRewardCap preset state := by
   obtain ⟨run, processed⟩ := processBlock_ok computed
-  cases operationsInput_unique (.of_run run.input) started
+  cases OperationsInput.unique (.of_run run.input) started
   obtain ⟨proposersDone, first, attested, proposersOk, slashingsOk, attestedOk, slashed, -,
     -⟩ := rise_operations run.operatedOk
   have changedLe := slashed_requestsStart run.operatedOk reached
