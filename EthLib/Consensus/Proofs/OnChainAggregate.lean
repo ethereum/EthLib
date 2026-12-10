@@ -15,9 +15,7 @@ A proposer joins network aggregates of one data and of distinct committees into 
 
 When each passes its indexed check at a state, so does that attestation, at the same state.
 
-The source is the `compute_on_chain_aggregate` of the [Electra validator guide][validator].
-
-[validator]: https://github.com/ethereum/consensus-specs/blob/master/specs/electra/validator.md
+The source is the on-chain aggregate of the Electra honest validator guide.
 -/
 
 @[expose] public section
