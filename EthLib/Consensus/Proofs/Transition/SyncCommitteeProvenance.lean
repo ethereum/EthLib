@@ -68,6 +68,7 @@ private def SyncCommitteeKeys (state : BeaconState preset fork) : Prop :=
         v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
         v.activationEpoch.toNat ≤ (getCurrentEpoch state).toNat + 1)
 
+/-- Both sync committees, the proposer lookahead and the window of payload committees. -/
 private def SameSyncCommittees (state after : BeaconState preset fork) : Prop :=
   after.currentSyncCommittee = state.currentSyncCommittee ∧
     after.nextSyncCommittee = state.nextSyncCommittee ∧
@@ -84,7 +85,7 @@ private theorem SameSyncCommittees.trans {a b c : BeaconState preset fork}
     (ab : SameSyncCommittees a b) (bc : SameSyncCommittees b c) : SameSyncCommittees a c :=
   laws.trans ab bc
 
-/-- A step that writes only the registry fields keeps the committees and the lookahead. -/
+/-- A step that writes only registry fields keeps the committees, the lookahead and the window. -/
 private theorem SameSyncCommittees.of_writes (step : WritesRegistry state after) :
     SameSyncCommittees state after :=
   step.keeps fun _ _ => ⟨rfl, rfl, rfl, rfl⟩
@@ -1253,9 +1254,9 @@ private theorem stages_ptcWindow (altair : .altair ≤ fork) {stages : List Epoc
         SyncCommitteeKeys.stage_ptcWindow_kept altair
           (fun same => absurd (by rw [← same]; exact member) absent) edge⟩)
 
-/-- From Gloas, an epoch moves the window of payload committees of a state just before the move.
+/-- From Gloas, the last stage of an epoch shifts the window of payload committees.
 
-That state has the slot and the window of the epoch's start, and the move is the last stage. -/
+The state before that stage has the slot and the window of the epoch's start. -/
 theorem processEpoch_ptcWindow_cut (gloas : .glamsterdam ≤ fork)
     (ok : Consensus.processEpoch config checks state = .ok after) :
     ∃ m : BeaconState preset fork, m.slot = state.slot ∧ m.ptcWindow = state.ptcWindow ∧

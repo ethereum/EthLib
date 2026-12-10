@@ -1,7 +1,11 @@
 module
 
-public import EthLib.Consensus.Proofs.HonestValidator
-public import EthLib.Consensus.Proofs.Transition.PtcKept
+public import EthLib.Consensus.ForkChoice.Handlers
+public import EthLib.Consensus.HonestValidator
+public import EthLib.Consensus.Proofs.Transition.Chain
+import EthLib.Consensus.Proofs.HonestValidator
+import EthLib.Consensus.Proofs.PayloadTimeliness
+import EthLib.Consensus.Proofs.Transition.PtcKept
 
 /-!
 # Proofs: an honest member of a payload timeliness committee keeps its seat on its chain
@@ -10,7 +14,11 @@ A validator finds the slot of its payload timeliness committee in the state of i
 
 The handler of its message checks the seat in the state of the block that the message names.
 
-The two states agree on that committee when chain steps reach both from one state from Gloas.
+The two states agree on that committee when chain steps reach both from one state.
+
+That common state is from Gloas.
+
+The epoch of the slot is at most the last epoch of the lookahead of that state.
 -/
 
 @[expose] public section
@@ -21,11 +29,13 @@ open Base Cryptography.Bls
 
 variable {preset : Preset} {fork : Base.Fork}
 
-/-- From Gloas: the handler records the signed message of an honest committee member.
+/-- From Gloas: the handler takes the message of a committee member that signs under its block.
 
 The validator found the slot of its committee in the state of its duty.
 
-The handler reads the seat in the state of the block that the message names. -/
+It signs under the state of the block that the message names, where the handler reads the seat.
+
+The handler reduces to recording the votes of the message at each position of the validator. -/
 theorem onPayloadAttestationMessage_of_getPtcAssignment {config : Config}
     {checks : SignatureChecks} {store : Store preset fork} {gloas : .glamsterdam ≤ fork}
     {base duty : ForkedBeaconState preset} {dutyGloas : .glamsterdam ≤ duty.fork}
@@ -47,8 +57,7 @@ theorem onPayloadAttestationMessage_of_getPtcAssignment {config : Config}
     -- The epoch is at most the last epoch of the lookahead of the common state.
     (lookahead : epoch.toNat ≤
       (getCurrentEpoch base.state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
-    -- The last epoch of each lookahead, and the length of the window, fit in 64 bits.
-    (dutyFits : (getCurrentEpoch duty.state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
+    -- The last epoch of the lookahead of the block's state fits in 64 bits, and so does the window.
     (blockFits : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
     (windowFits :
       (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
@@ -66,7 +75,7 @@ theorem onPayloadAttestationMessage_of_getPtcAssignment {config : Config}
   obtain ⟨position, positionOk, inside, -⟩ := getPtc_ok assignedOk
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat :=
     Nat.pos_of_ne_zero fun zero => by simp [zero] at inside
-  have forkLe := (ptcWindowPosition_ok positionOk).1
+  have forkLe := (ptcWindowPosition_sound positionOk).1
   -- The block is at the slot, so its window covers the slot as one of the current epoch.
   have blockEpoch : getCurrentEpoch state = computeEpochAtSlot preset slot := by
     rw [← forSlot, atSlot]
@@ -75,7 +84,8 @@ theorem onPayloadAttestationMessage_of_getPtcAssignment {config : Config}
     positive blockFits windowFits forkLe (by rw [blockEpoch]; omega) (by rw [blockEpoch]; omega)
   -- Both states reach the slot's committee from the common state.
   have same := getPtc_eq_of_chainSteps toDuty toBlock baseGloas (lastGloas := gloas)
-    (by rw [inEpoch]; exact lookahead) dutyFits blockFits windowFits assignedOk ptcOk
+    (by rw [inEpoch]; exact lookahead) (getPtcAssignment_fits assigned) blockFits windowFits
+    assignedOk ptcOk
   subst same
   rw [← forSlot] at ptcOk
   exact ⟨_, ptcOk, onPayloadAttestationMessage_getPayloadAttestationMessageSignature known atSlot

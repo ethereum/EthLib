@@ -946,6 +946,17 @@ theorem getPtcAssignment_sound {config : Config} {state : BeaconState preset for
     not_mem_of_findPtcSlot_lt (epochSlots_pairwise sloted) found earlier
       (mem_epochSlots_of_epoch positive sloted earlierEpoch) before⟩
 
+/-- From Gloas: a payload timeliness assignment needs the last epoch of the lookahead in 64 bits. -/
+theorem getPtcAssignment_fits {config : Config} {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {validatorIndex : ValidatorIndex}
+    {assignment : Option Slot}
+    (h : getPtcAssignment config state gloas epoch validatorIndex = .ok assignment) :
+    (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64 := by
+  unfold getPtcAssignment at h
+  obtain ⟨_, lastOk, -⟩ := bind_ok_iff.mp h
+  rw [mapError_ok_iff] at lastOk
+  exact (addChecked_ok_iff.mp lastOk).1
+
 /-- From Gloas: a validator without a payload timeliness assignment is in no committee of the epoch.
 
 An epoch must have at least one slot. -/
@@ -1222,13 +1233,17 @@ theorem validatePtcMessage_getPayloadAttestationMessageSignature
     Except.mapError, pure, Except.pure]
   rfl
 
-/-- From Gloas: the handler records a signed payload attestation message of a committee member.
+/-- From Gloas: the handler takes a signed payload attestation message of a committee member.
 
 The message is for the current slot and names a known block of that slot.
 
 Its validator holds a seat in the committee of that slot, as the state of the block reads it.
 
-The validator must have the public key of the secret key, and signs under the block's state. -/
+In the state of the block, the public key of the validator is that of the secret key.
+
+The validator signs under that state.
+
+Then the handler reduces to recording the message's votes at each position of the validator. -/
 theorem onPayloadAttestationMessage_getPayloadAttestationMessageSignature
     {config : Config} {store : Store preset fork} {gloas : .glamsterdam ≤ fork}
     {state : BeaconState preset fork} {message : PayloadAttestationMessage}

@@ -5539,18 +5539,25 @@ It shows that the message passes the wire checks of the fork choice: its slot an
 It rests on `fastAggregateVerify_sign`: an honest signature passes the fast aggregate verification under its one key.
 `onPayloadAttestationMessage_getPayloadAttestationMessageSignature` covers the other checks of the handler: a known block, the slot of the state and a seat in the committee.
 The message names a known block of its slot, and its validator holds a seat in the committee that the state of that block reads.
-The handler then records the votes of the message at each position of the validator.
+The handler then reduces to recording the votes of the message at each position of the validator.
+That recording can still fail when the store holds no votes for the root of the block.
+
 The validator finds its seat in the state of its duty, while the handler reads the state of the block.
 `getPtc_eq_of_chainSteps` (`Consensus/Proofs/Transition/PtcKept.lean`) shows that two states give a slot the same committee when chain steps reach both from one state from Gloas.
 It assumes that the epoch of the slot is at most the last epoch of the lookahead of that common state.
 It also assumes that the last epoch of the lookahead of each of the two states, and the length of the window, fit in 64 bits.
-Inside an epoch a step keeps the window, and at an epoch boundary it moves the window back one epoch and draws only its new last epoch.
+Inside an epoch a step keeps the window.
+At an epoch boundary it drops the first epoch of committees and draws one new last epoch, so each kept committee moves down one epoch of positions.
 `onPayloadAttestationMessage_of_getPtcAssignment` (`Consensus/Proofs/HonestPtcSeat.lean`) composes the two for a validator that found the slot with `getPtcAssignment`.
+A successful assignment already shows that the last epoch of the lookahead of the state of the duty fits in 64 bits.
+So the composed theorem assumes only that the last epoch of the lookahead of the state of the block, and the length of the window, fit in 64 bits.
 It does not cover a common state before Gloas, since the upgrade to Gloas draws a new window.
-It does not cover a block on another branch, which does not descend from the common state.
+Two branches always share an earlier state.
+The theorem does not apply when no common state has the epoch of the slot inside its lookahead.
+
 When the block that the message names is from an earlier slot, the handler ignores the message and keeps the store.
-An honest member whose head block is from an earlier slot names such a block, so its vote is not recorded.
-It takes the signature under the state of the block, so a duty that signs under another state is not covered.
+An honest member that has seen no block of its slot sends no message.
+`onPayloadAttestationMessage_of_getPtcAssignment` takes the signature under the state of the block, so a duty that signs under another state is not covered.
 No theorem derives from the network model that the slot is inside the lookahead of a common state.
 
 `isAssignedToSyncCommittee_ok_iff` states when the sync committee seat check succeeds.
