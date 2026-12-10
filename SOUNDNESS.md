@@ -6457,6 +6457,9 @@ From PQ each honest member signs at its leaf for the target epoch, a parameter t
 A leaf then signs one message only if an honest validator signs at most one message for each duty.
 For the votes that blocks of an honest run carry from PQ, `Run.Honest.voteData_eq_of_leaf_eq` (`Consensus/Proofs/LivenessVotes.lean`) proves it: two such votes of one validator at one leaf are the same data.
 For the blocks of an honest run from PQ, `Run.Honest.block_eq_of_blockLeaf_eq` (`Consensus/Proofs/LivenessContinuation.lean`) proves it: two blocks of one proposer at one leaf are one block.
+For a signer that checks its votes and blocks against an EIP-3076 record, outside any run, `XmssDuty.voteSignature_eq_of_signAttestations` and `XmssDuty.blockSignature_eq_of_signBlocks` (`Consensus/Proofs/XmssSlashingProtection.lean`) prove it: two votes at one leaf sign one root, and so do two blocks at one leaf.
+They assume that the record holds the signing root that each signature signs.
+They index the signatures by message, so they do not cover one message signed on two states, such as under two fork versions.
 For the other duties it is not proved.
 With the BLS checks, the signature verifies when the secret keys of the honest members do not sum to zero, and the block accepts the attestation from Altair; from PQ the attestation carries no signature.
 Each honest member of the committee then holds the timely target flag, under the same condition on the target root.
