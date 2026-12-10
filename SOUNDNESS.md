@@ -5818,7 +5818,15 @@ It also rests on `latestBlockHash_processBlock`, which shows that from Gloas the
 `latestBlockHeader_processBlock` shows that at every fork a block leaves its header, with a zero state root, as the latest block header.
 These rest on `PayloadInputs`, the fields that the checks of a payload and of a bid read.
 From Gloas the parent, header, RANDAO and bid steps each change one of them, and the other steps keep them all.
-No theorem covers the signature, the time or the withdrawals of the envelope, or the answer of the execution layer.
+`verifyExecutionPayloadEnvelopeSignature_of_sign` shows that an envelope signed with the key of its signer passes the check of its signature.
+`verifyExecutionPayloadEnvelope_of_payloadForSlot` composes these into the whole check of an envelope, `verifyExecutionPayloadEnvelope`.
+It proves the checks of the roots, the builder, the mix, the gas limit, the block hash, the requests and the parent hash, and the bound on the blob commitments of the bid.
+It proves the signature check from the premise that the builder signs with the key of the signer of the envelope.
+The time, the slot number and the withdrawals of the payload stay premises, in `EnvelopePayloadForSlot`, as the check reads them in the state after the block.
+That premise also asks that the count of the expected withdrawals fit the 256-bit word mixed into their root.
+The answer of the execution engine of the checking node stays a premise too.
+No theorem links the time, the slot number and the withdrawals of the payload to the payload attributes of `prepareExecutionPayloadGloas`.
+As in the payload preparation above, no theorem covers the payload that the execution layer builds.
 
 The Python suite builds the envelope of a fork choice case at Gloas and Heze from its block, payload and requests, and compares it with the envelope of the case.
 It also builds the self-built bid of that block and compares it with the bid of the block.
