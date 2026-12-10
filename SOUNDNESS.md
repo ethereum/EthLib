@@ -5875,12 +5875,19 @@ Nothing in gossip makes aggregates share one data; the proposer, not gossip, gro
 Their committees differ, and no validator attests in two of them.
 A proposer that joins two aggregates of one committee breaks the condition that the committees differ, and the theorem then says nothing.
 Each attester is a member of its committee, so committees that do not overlap give the condition that no validator attests in two of them.
-`getBeaconCommittees_nodup` shows that the committees of a slot do not overlap when the count of active validators of the epoch times its committees fits 64 bits and the registry is within its limit.
-No theorem composes the two into that condition.
-The theorem goes one way: an on-chain aggregate that passes says nothing of the network aggregates.
-It shows only the indexed check, not that `processAttestation` accepts the attestation.
-The attestation step also checks the inclusion window, that the target epoch is the previous or the current epoch and is the epoch of the slot, the source checkpoint, and that the data index is allowed (0 before Gloas, 0 or 1 from Gloas).
-It also checks that each committee index is below the count of the slot, that each committee has an attester, and that the bits have the total length of the committees; no theorem covers these checks for this aggregate.
+`nodup_flatten_of_distinct_committees` gives that condition from Electra: network aggregates that share one data, pass the committee check and name distinct committees share no attester.
+It reads the committees through `eq_of_mem_getBeaconCommittee`: two committees of one epoch that share a member have the same slot and the same index.
+It takes the bounds of that theorem: the registry is within its limit, and the count of active validators of the epoch times its committees fits 64 bits.
+It also takes that the target epoch of the data is the epoch of its slot, which the attestation step checks.
+`checkAttestationCommittees_of_computeOnChainAggregate` shows that, from Electra, the aggregate passes `checkAttestationCommittees` at a state.
+Its network aggregates share one data, each names one committee and passes that check at the state, and their committees differ.
+That check asks for the data index (0 in Electra and Fulu, 0 or 1 from Gloas), each committee index below the count of committees per slot of the target epoch, an attester in each committee, and bits of the total length of the committees.
+The indexed-check theorem and the committee-check theorem go one way: an on-chain aggregate that passes says nothing of the network aggregates.
+With the BLS checks, these two theorems give the hypotheses `committees` and `valid` of `processAttestation_exists_ok`, which shows from Altair that the attestation step accepts an attestation under its bounds on the state.
+Every other premise of that theorem reads the attestation only through its data.
+On the data they are the inclusion window, that the target epoch is the previous or the current epoch and is the epoch of the slot, the source checkpoint, and from Gloas the index of a vote for its own slot.
+The aggregate has the shared data, by `computeOnChainAggregate_spec`, so a caller states those premises on the shared data; no theorem states them for the aggregate.
+No theorem composes these results into one statement that the attestation step accepts the on-chain aggregate; a caller passes both to `processAttestation_exists_ok` with its premises on the state.
 The BLS step is `fastAggregateVerify_aggregate_of_verified` (`Cryptography/Proofs/Bls/AggregatePerm.lean`).
 Signatures that each pass `fastAggregateVerify` on the same message under their own keys aggregate to a signature that passes under all of the keys, unless that aggregate is the point at infinity.
 It needs no condition on the keys, and so no proof of possession.
