@@ -9,11 +9,15 @@ import EthLib.Consensus.Proofs.Signing
 import EthLib.Cryptography.Proofs.Bls.AggregatePerm
 
 /-!
-# Proofs: from Electra, the on-chain aggregate of valid network aggregates is valid
+# Proofs: from Electra, the on-chain aggregate of network aggregates passes the indexed check
 
-A proposer joins network aggregates of one data and of distinct committees into one attestation.
+A proposer joins network aggregates of one data into one attestation.
 
-When each passes its indexed check at a state, so does that attestation, at the same state.
+Each network aggregate names one committee, with one bit per member of it.
+
+The committees differ, and no validator attests in two of the aggregates.
+
+When each passes the indexed check at a state, so does that attestation, at the same state.
 
 The source is the on-chain aggregate of the Electra honest validator guide.
 -/
@@ -25,25 +29,6 @@ namespace EthLib.Consensus
 open Base Cryptography.Bls
 
 variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
-
-/-! ## Lists -/
-
-/-- A list related item by item to the values of a function is the map of that function. -/
-private theorem eq_map_of_forall₂ {α β : Type} {f : α → β} {xs : List α} {ys : List β}
-    (related : List.Forall₂ (fun x y => f x = y) xs ys) : ys = xs.map f := by
-  induction related with
-  | nil => rfl
-  | cons head _ ih => rw [List.map_cons, head, ih]
-
-/-- A flat map whose entries are each one item is the map of those items. -/
-private theorem flatMap_eq_map_of_singleton {α β : Type} {f : α → List β} {g : α → β}
-    {l : List α} (single : ∀ x ∈ l, f x = [g x]) : l.flatMap f = l.map g := by
-  induction l with
-  | nil => rfl
-  | cons x rest ih =>
-    rw [List.flatMap_cons, single x List.mem_cons_self,
-      ih fun y member => single y (List.mem_cons_of_mem _ member)]
-    rfl
 
 /-! ## The attesters of a block of bits -/
 
@@ -97,10 +82,7 @@ private theorem committeesAttestersOf_blocks {slot : Slot} {active : Array Valid
     obtain ⟨committee, committeeOk, sized⟩ := good block List.mem_cons_self
     rw [List.flatMap_cons, ← List.append_assoc] at split
     -- The block alone has one bit per member, so its attesters have a value.
-    obtain ⟨here, hereOk⟩ : ∃ here, committeeAttesters block.2 0 committee = .ok here := by
-      unfold committeeAttesters
-      rw [ite_eq_right (by omega)]
-      exact ⟨_, rfl⟩
+    obtain ⟨here, hereOk⟩ := committeeAttesters_ok sized
     have inBits := committeeAttesters_block split sized
     obtain ⟨there, thereOk, others⟩ :=
       ih (fun other member => good other (List.mem_cons_of_mem _ member)) split
@@ -164,16 +146,20 @@ private theorem mem_getAttestingIndices_of_single (electra : .pectra ≤ fork)
 
 /-! ## The on-chain aggregate -/
 
-/-- From Electra, the on-chain aggregate of network aggregates that each pass their check passes.
+/-- From Electra, the on-chain aggregate of network aggregates passes the indexed check.
 
-The check is the indexed check with the BLS checks, at one state for all of them. -/
+The check is the indexed check with the BLS checks, at one state for all of them.
+
+Each network aggregate names one committee, with one bit per member, and passes the check.
+
+Their committees differ, and no validator attests in two of them. -/
 theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
     {electra : .pectra ≤ fork} {networkAggregates : List (Attestation preset fork)}
     {signers : List (List ValidatorIndex)} {data : AttestationData}
     {attestation : Attestation preset fork}
     -- The network aggregates share one data.
     (sameData : ∀ aggregate ∈ networkAggregates, aggregate.data = data)
-    -- Each network aggregate names one committee, with one bit per member, as gossip checks.
+    -- Each network aggregate names one committee, with one bit per member, at this state.
     (single : ∀ aggregate ∈ networkAggregates, ∃ index committee,
       getCommitteeIndices (aggregate.committeeBits electra) = [index] ∧
       getBeaconCommittee state data.slot index = .ok committee ∧
@@ -186,9 +172,10 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
     (valid : ∀ aggregate ∈ networkAggregates, ∃ indexed,
       getIndexedAttestation state aggregate = .ok indexed ∧
       isValidIndexedAttestation config .bls state indexed = .ok true)
-    -- No validator attests in two of them.
+    -- The attesters of each, at the state.
     (attesters : List.Forall₂ (fun aggregate indices =>
       getAttestingIndices state aggregate = .ok indices) networkAggregates signers)
+    -- No validator attests in two of them.
     (disjoint : signers.flatten.Nodup)
     (joined : computeOnChainAggregate electra networkAggregates = .ok (some attestation)) :
     ∃ indexed, getIndexedAttestation state attestation = .ok indexed ∧
@@ -206,7 +193,8 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
   have indicesOfEq : ∀ {aggregate indices}, getAttestingIndices state aggregate = .ok indices →
       indicesOf aggregate = indices := fun computed => by simp only [indicesOf, computed]
   have signersEq : signers = networkAggregates.map indicesOf :=
-    eq_map_of_forall₂ (attesters.imp fun _ _ computed => indicesOfEq computed)
+    (map_eq_of_forall₂ (List.Forall₂.flip
+      (attesters.imp fun _ _ computed => indicesOfEq computed))).symm
   -- The facts of each network aggregate: its attesters, their keys, and its signature.
   obtain ⟨domain, domained⟩ :=
     getDomain_total config state DOMAIN_BEACON_ATTESTER (some data.target.epoch)
@@ -230,8 +218,8 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
     rw [indicesOfEq computed]
     -- The keys that the check reads are the registered keys of the attesters.
     have keysEq : pubkeys = indices.map pubkeyOf :=
-      eq_map_of_forall₂ (keyed.imp fun _ _ ⟨validator, found, owned⟩ => by
-        simp only [pubkeyOf, found, owned])
+      (map_eq_of_forall₂ (List.Forall₂.flip (keyed.imp fun _ _ ⟨validator, found, owned⟩ => by
+        simp only [flip, pubkeyOf, found, owned]))).symm
     refine ⟨computed, nonempty, fun index inside => ?_, keysEq ▸ verifies⟩
     obtain ⟨pubkey, -, validator, found, -⟩ := exists_mem_of_forall₂ keyed inside
     exact ⟨validator, found, by simp only [pubkeyOf, found]⟩
@@ -252,7 +240,8 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
     firstData.trans (sameData first.2 (inNetwork first firstMember))
   -- The committees of the aggregates increase strictly.
   have flat : ordered.flatMap (fun keyed => getCommitteeIndices (keyed.2.committeeBits electra)) =
-      ordered.map (·.1) := flatMap_eq_map_of_singleton named
+      ordered.map (·.1) :=
+    (List.flatMap_congr named).trans (List.flatMap_pure_eq_map Prod.fst ordered)
   have keysNodup : (ordered.map (·.1)).Nodup := by
     have reordered : (ordered.map (·.2)).flatMap (fun aggregate =>
         getCommitteeIndices (aggregate.committeeBits electra)) =

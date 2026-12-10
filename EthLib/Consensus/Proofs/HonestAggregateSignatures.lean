@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.HonestAggregation
 public import EthLib.Consensus.Transition.Block
 import EthLib.Cryptography.Proofs.Bls.AggregatePerm
 import EthLib.Consensus.Proofs.Gossip.Attestation
+import EthLib.Consensus.Proofs.Transition.Block
 import EthLib.Base.Proofs.Forall2
 import Mathlib.Data.List.Sort
 
@@ -124,9 +125,7 @@ theorem isValidIndexedAttestation_of_fastAggregateVerify_pubkeys {config : Confi
 
 /-- An attestation passes its indexed check when its signature verifies under its signers' keys.
 
-Its attesters must permute distinct signers, whose keys the registry holds.
-
-The signature must verify under those keys, on the signing root of the data. -/
+Here the registered key of each signer is the public key of its secret key. -/
 theorem isValidIndexedAttestation_of_fastAggregateVerify {config : Config}
     {state : BeaconState preset fork} {data : AttestationData}
     {attestation : Attestation preset fork} {indices signers : List ValidatorIndex}
@@ -173,22 +172,17 @@ theorem fastAggregateVerify_of_isValidIndexedAttestation {config : Config}
     unfold getIndexedAttestation at indexedOk'
     rw [computed, ok_bind] at indexedOk'
     exact Except.ok.inj (indexedOk.symm.trans indexedOk')
-  unfold isValidIndexedAttestation at valid
-  rw [sameIndices, List.toList_toArray] at valid
-  dsimp only at valid
-  split at valid
-  · simp [pure, Except.pure] at valid
-  rename_i passes
-  obtain ⟨pubkeys, keysOk, valid⟩ := bind_ok_iff.mp valid
-  obtain ⟨domain, domained, valid⟩ := bind_ok_iff.mp valid
-  obtain ⟨root, rooted, valid⟩ := bind_ok_iff.mp valid
-  simp only [pure, Except.pure, Except.ok.injEq, SignatureChecks.bls] at valid
+  -- The check passes on nonempty indices, and on a signature under the keys of those indices.
+  have nonempty := (isValidIndexedAttestation_indices valid).1
+  obtain ⟨pubkeys, domain, root, keysOk, domained, rooted, verifies⟩ :=
+    isValidIndexedAttestation_signature valid
+  rw [sameIndices, List.toList_toArray] at nonempty keysOk
+  rw [indexedData] at domained rooted
+  rw [indexedSignature] at verifies
   rw [Array.mapM_eq_mapM_toList, List.toList_toArray] at keysOk
   obtain ⟨keys, keysOk', rfl⟩ := map_ok_iff.mp keysOk
-  refine ⟨indices, keys, domain, root, computed, fun empty => passes (.inl empty), ?_,
-    by simpa only [liftAccessor, mapError_ok_iff, indexedData] using domained,
-    by simpa only [liftSsz, mapError_ok_iff, indexedData] using rooted,
-    by simpa only [indexedSignature, Array.toArray_toList] using valid⟩
+  refine ⟨indices, keys, domain, root, computed, nonempty, ?_, domained, rooted,
+    by simpa only [SignatureChecks.bls, Array.toArray_toList] using verifies⟩
   refine List.mapM_eq_ok_iff_forall₂.mp keysOk' |>.imp fun index pubkey step => ?_
   obtain ⟨validator, found, named⟩ := bind_ok_iff.mp step
   exact ⟨validator, mapError_ok_iff.mp found, Except.ok.inj named⟩
