@@ -566,22 +566,23 @@ private theorem charged_unset {x u : ForkedBeaconState preset} (head : Run confi
 
 /-- A position active at `x` and charged by the run loses at most its charge, down to its amount.
 
-The position must be unslashed at `u`, whose epoch is before the far future.
+The charged validator is unslashed at each state of the run where it has no exit.
 
 The run starts at a state reached from genesis, and ends before PQ and by epoch `high + 1`. -/
-private theorem charge_fall_le_keyLoss {g x u : ForkedBeaconState preset}
+private theorem charge_fall_le_keyLoss_of_site {g x u : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis config checks g)
     (head : Run config checks x u) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (early : u.fork < .pq) {high : Nat}
     (endEpoch : (getCurrentEpoch u.state).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : head.balanceEvents high = .ok events)
     (indexable : x.state.RegistryIndexable) {c : DepartureCharge}
-    (member : c ∈ head.departureCharges) {v w : Validator}
+    (member : c ∈ head.departureCharges) {v : Validator}
     (found : x.state.validators.data[c.index]? = some v)
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
     (farU : (getCurrentEpoch u.state).toNat < FAR_FUTURE_EPOCH.toNat)
-    (located : u.state.validators.data[c.index]? = some w)
-    (unslashed : w.slashed = false) :
+    (siteUnslashed : ∀ {a : ForkedBeaconState preset} (_ : Run config checks x a)
+      (_ : Run config checks a u) (va : Validator), a.state.validators.data[c.index]? = some va →
+        va.exitEpoch = FAR_FUTURE_EPOCH → va.slashed = false) :
     effectiveAt x c.index - c.amount ≤ keyLoss x c.index events := by
   obtain ⟨a, b, pre, step, post, equal, va, -, before, -, unset, -, amount, -⟩ :=
     head.departure_charge_site c member
@@ -602,15 +603,7 @@ private theorem charge_fall_le_keyLoss {g x u : ForkedBeaconState preset}
     rw [activation, unset, far]
     rw [far] at farU
     omega
-  -- A slashed validator at `a` would stay slashed at `u`.
-  have unslashedA : va'.slashed = false := by
-    cases flag : va'.slashed with
-    | false => rfl
-    | true =>
-      obtain ⟨final, finalFound, slashed⟩ := rest.slashedPersistence c.index va' before flag
-      have same := Option.some.inj (finalFound.symm.trans located)
-      subst same
-      simp [unslashed] at slashed
+  have unslashedA : va'.slashed = false := siteUnslashed pre rest va' before unset
   rw [← decomposed] at replayed
   obtain ⟨prior, priorOk, rest', rfl⟩ := pre.balanceEvents_prefix rest high events replayed
   have numeric := toNat_toUInt64_of_indexable indexable (Array.getElem?_eq_some_iff.mp found).1
@@ -621,6 +614,63 @@ private theorem charge_fall_le_keyLoss {g x u : ForkedBeaconState preset}
   have baseline : effectiveAt a c.index = c.amount := by simp [effectiveAt, before, amount]
   rw [baseline] at fall
   exact fall.trans (keyLoss_le_append x c.index prior rest')
+
+/-- A position active at `x` and charged by the run loses at most its charge, down to its amount.
+
+The position must be unslashed at `u`, whose epoch is before the far future.
+
+The run starts at a state reached from genesis, and ends before PQ and by epoch `high + 1`. -/
+private theorem charge_fall_le_keyLoss {g x u : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis config checks g)
+    (head : Run config checks x u) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (early : u.fork < .pq) {high : Nat}
+    (endEpoch : (getCurrentEpoch u.state).toNat ≤ high + 1)
+    {events : List (BalanceEvent preset)} (replayed : head.balanceEvents high = .ok events)
+    (indexable : x.state.RegistryIndexable) {c : DepartureCharge}
+    (member : c ∈ head.departureCharges) {v w : Validator}
+    (found : x.state.validators.data[c.index]? = some v)
+    (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    (farU : (getCurrentEpoch u.state).toNat < FAR_FUTURE_EPOCH.toNat)
+    (located : u.state.validators.data[c.index]? = some w)
+    (unslashed : w.slashed = false) :
+    effectiveAt x c.index - c.amount ≤ keyLoss x c.index events :=
+  charge_fall_le_keyLoss_of_site shared genesis head caps aligned early endEpoch replayed
+    indexable member found active farU fun _ rest va before _ => by
+      -- A slashed validator at the site would stay slashed at `u`.
+      cases flag : va.slashed with
+      | false => rfl
+      | true =>
+        obtain ⟨final, finalFound, slashed⟩ := rest.slashedPersistence c.index va before flag
+        have same := Option.some.inj (finalFound.symm.trans located)
+        subst same
+        simp [unslashed] at slashed
+
+/-- A position active at `x` and charged by the run loses at most its charge, down to its amount.
+
+A charged position had no exit before its step, so it was not slashed there.
+
+The run starts at a state reached from genesis, and ends before PQ and by epoch `high + 1`. -/
+private theorem charge_fall_le_keyLoss_of_unset {g x u : ForkedBeaconState preset}
+    (shared : Run config checks g x) (genesis : Genesis config checks g)
+    (head : Run config checks x u) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (early : u.fork < .pq)
+    {high : Nat} (endEpoch : (getCurrentEpoch u.state).toNat ≤ high + 1)
+    {events : List (BalanceEvent preset)} (replayed : head.balanceEvents high = .ok events)
+    (indexable : x.state.RegistryIndexable) {c : DepartureCharge}
+    (member : c ∈ head.departureCharges) {v : Validator}
+    (found : x.state.validators.data[c.index]? = some v)
+    (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    (farU : (getCurrentEpoch u.state).toNat < FAR_FUTURE_EPOCH.toNat) :
+    effectiveAt x c.index - c.amount ≤ keyLoss x c.index events :=
+  charge_fall_le_keyLoss_of_site shared genesis head caps aligned early endEpoch replayed
+    indexable member found active farU fun pre _ va before unset => by
+      -- A slashed validator has an exit, and this one has none at the site.
+      cases flag : va.slashed with
+      | false => rfl
+      | true =>
+        exact absurd unset (run_slashed_exit_assigned (shared.append pre) genesis caps delay
+          c.index va before flag)
 
 open Apriori.Internal in
 /-- The rise of the exits read at an epoch of the end of a run is at most a gain and a loss.
