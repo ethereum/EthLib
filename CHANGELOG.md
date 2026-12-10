@@ -12,6 +12,7 @@ Not yet released.
 - In Lean on the PQ branch, after the upgrade to PQ the payload timeliness committee of a slot is the one before, cut to its first members (`Consensus/Proofs/Transition/UpgradePq.lean`).
   `upgradeToPq_getPtc` (new) states it, with `upgradeToPq_ptcFits` (new) for the size bound; a lookup that fails before fails after, with the same error.
   `getPtc_of_cutPtcWindow` (new, `Consensus/Proofs/PayloadTimeliness.lean`) gives it for any state that keeps the slot and holds a cut window, and `ptcAttesters_cutPtc` (new) splits the attesters of a committee into those of its cut and those on the dropped seats.
+
 - In Lean on the PQ branch, a validator PQ key moves to another validator once its holder refreshes to a new key (`Consensus/Proofs/Transition/PqRegistrationRefresh.lean`).
   `processValidatorPqRegistrationRequest_handoff` (new) takes two validators with a registration: the refresh of the first, then the request of the second for the old key, writes both, while the other order skips the second request.
 
