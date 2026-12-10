@@ -4666,9 +4666,33 @@ Each of its votes in a sent message stays in its view, so no two of them can be 
 `Execution.isSlashableAttestationData_honest` (`Consensus/Proofs/ForkChoice/HonestEquivocators.lean`) proves that no two votes of one honest validator in sent messages can be slashed together, when slots last a positive time.
 The check before signing that gives it is the last condition of `MaySign` (`Consensus/Proofs/ForkChoice/HonestDuties.lean`), a rule on the votes in the validator's view.
 `Votes` (`Consensus/Proofs/ForkChoice/HonestDuties.lean`) requires an honest validator to send its assigned vote at each attestation deadline at or after both the start of the execution and the time `stable` that it takes.
-The store of the validator fixes the data of that vote, and no theorem shows that the check of `MaySign` allows it.
+The store of the validator fixes the data of that vote.
+`Execution.notSlashable_of_viableHead` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) shows that the vote passes the check of the last clause of `MaySign` under named premises.
 An execution in which the check forbids that vote at every event of such a deadline does not satisfy `Votes`, so no theorem that takes `Votes` covers it.
 `Execution.isSlashableAttestationData_honest` does not take `Votes`, so it holds for such an execution too.
+
+`Execution.notSlashable_of_viableHead` takes an honest validator `v` at the attestation deadline of its slot, with the vote that [the FFG vote](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/validator.md#ffg-vote) builds from the head of its store.
+The vote takes the current justified checkpoint of the head state, advanced to the slot, as its source.
+No vote of `v` in its view is slashable with it, in either order, by [`is_slashable_attestation_data`](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/beacon-chain.md#is_slashable_attestation_data).
+It names four premises.
+- Each vote of `v` in its view is one that `v` sent earlier under `MaySign`.
+  An attester slashing in the view carries votes whose signatures no store checks, so another sender can put a vote of `v` there.
+  The caller discharges the premise with a view that holds only the votes that `v` itself sent.
+- The view holds no other vote of `v` for the slot.
+  A later event at the same deadline may see another head, and two votes of one slot with one target are a double vote.
+- The head of the store is a viable leaf, the first case of `Store.getHead_viable`.
+  `Store.isViableLeaf_justified` (`Consensus/Proofs/ForkChoice/Ghost.lean`) reads the test of [`filter_node_tree`](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/fork-choice.md#filter_node_tree): the voting source is the justified checkpoint of the store, or within two epochs of the current epoch, or the justified epoch is the genesis epoch.
+- Each vote of `v` up to the event carries the voting source of its head, [`get_voting_source`](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/fork-choice.md#get_voting_source).
+The deadline must also fall inside the slot, as in `VoteAt.data_head`.
+The proof reads the voting source of each earlier vote as at most the justified epoch of its store (`Store.ForwardReachable.votingSource_le_justified`), which never decreases (`Execution.checkpointsAdvance_of_le`).
+`Assignment.once` puts each earlier vote in an earlier epoch, and the state invariant puts each source before its target, or at the genesis epoch.
+Then `isSlashableAttestationData_eq_false_of_justified` (same file) finds the earlier source at most the later one, and `isSlashableAttestationData_eq_false_of_le_of_lt` excludes both orders.
+No theorem decides the case where no leaf is viable, where the head is a node of the justified block and its state gives the source.
+No theorem decides whether the source of a vote is the voting source of its head.
+The source is read from the head state advanced to the slot, which crosses each epoch boundary in between.
+The voting source of a block of an earlier epoch is its pulled-up justification instead.
+No theorem proves the converse: that the clause allows the vote does not give `Votes`.
+`Votes` also asks that `v` sends the vote at each deadline and that the other clauses of `MaySign` hold.
 
 `Store.parentVotersOf` in `Consensus/Proofs/ForkChoice/FastConfirmation/Sets.lean` names the committee members whose recorded votes the discount for empty slots counts.
 They are active and not slashed in the source of balances, are not known equivocators, and vote for the pending parent node or the parent payload node that the child builds on.
