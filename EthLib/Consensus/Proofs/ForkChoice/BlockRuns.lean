@@ -405,7 +405,7 @@ theorem registryWithinLimit_of_anchorRoom {anchor state : BeaconState preset for
 
 /-- From Gloas, a step that keeps the fork adds at most one epoch of pending deposits per epoch.
 
-It is a step of a chain inside that fork. -/
+Such a step is a chain step, whose bound applies. -/
 private theorem step_validators_size_le_of_gloas {checks : SignatureChecks}
     {m y : ForkedBeaconState preset}
     (step : Step config checks m y) (gloas : .glamsterdam ≤ m.fork) (same : y.fork ≤ m.fork) :
