@@ -159,6 +159,26 @@ theorem upgradeToPq_ptcWindow {pre : BeaconState preset .hegota} {after : Beacon
   obtain ⟨_, _, _, _, _, -, -, -, cut, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
   exact cut
 
+/-- A payload committee of PQ is no larger than one of Hegotá, when the upgrade to PQ succeeds. -/
+theorem upgradeToPq_ptcFits {pre : BeaconState preset .hegota} {after : BeaconState preset .pq}
+    (upgraded : upgradeToPq config pre = .ok after) :
+    (ptcSize preset .pq).toNat ≤ (ptcSize preset .hegota).toNat :=
+  (cutPtcWindow_ok_iff.mp (upgradeToPq_ptcWindow upgraded)).1
+
+/-- After the upgrade to PQ, the payload committee of a slot is the one before, cut.
+
+It keeps the first members, as many as a committee of PQ has.
+
+A lookup that fails before the upgrade fails after it, with the same error. -/
+theorem upgradeToPq_getPtc {pre : BeaconState preset .hegota} {after : BeaconState preset .pq}
+    (upgraded : upgradeToPq config pre = .ok after) (slot : Slot) :
+    getPtc config after (by decide) slot =
+      (getPtc config pre (by decide) slot).map (cutPtc .pq (upgradeToPq_ptcFits upgraded)) := by
+  have sameSlot : after.slot = pre.slot := by
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+    rfl
+  exact getPtc_of_cutPtcWindow sameSlot (upgradeToPq_ptcWindow upgraded) _ slot
+
 /-- A migrated validator holds the request form of its leanXMSS key. -/
 private theorem PqMigrated.keysAt {pre : BeaconState preset .hegota} {index : ValidatorIndex}
     {validator migrated : Validator} (holds : PqMigrated config pre index validator migrated) :
