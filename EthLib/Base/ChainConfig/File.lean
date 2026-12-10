@@ -104,14 +104,15 @@ def readBlobSchedule (fork : Fork) (v : Json) : Except Error BlobSchedule :=
 
 /-- The activation by time that a configuration gives a fork, if it gives one. -/
 def timeOf (config : ChainConfig) (fork : Fork) : Option Nat :=
-  config.activations.findSome? fun (f, a) =>
-    match a with
-    | .time t => if f = fork then some t else none
+  config.activations.findSome? fun (other, activation) =>
+    match activation with
+    | .time time => if other = fork then some time else none
     | .block _ => none
 
 /-- The blob schedule that a configuration keeps for a fork, if it keeps one. -/
 def blobScheduleOf (config : ChainConfig) (fork : Fork) : Option BlobSchedule :=
-  config.blobSchedules.findSome? fun (f, _, s) => if f = some fork then some s else none
+  config.blobSchedules.findSome? fun (owner, _, blobSchedule) =>
+    if owner = some fork then some blobSchedule else none
 
 /-- The time and the blob schedule of one fork, from the file and the base. -/
 def readFork (base : ChainConfig) (j blobScheduleObject : Json) (fork : Fork) (name : String) :
@@ -154,9 +155,10 @@ def read (base : ChainConfig) (j : Json) : Except Error ChainConfig := do
     -- The forks by block number of the base, then the named forks by time.
     --
     -- Last come the forks by time of the base that have no name in a file.
-    activations := base.activations.filter (fun (_, a) => a matches .block _) ++
-      forks.filterMap (fun (fork, time, _) => time.map fun t => (fork, .time t)) ++
-      base.activations.filter fun (f, a) => a matches .time _ ∧ f ∉ forkNames.map Prod.fst
+    activations := base.activations.filter (fun (_, activation) => activation matches .block _) ++
+      forks.filterMap (fun (fork, time, _) => time.map fun time => (fork, .time time)) ++
+      base.activations.filter fun (fork, activation) =>
+        activation matches .time _ ∧ fork ∉ forkNames.map Prod.fst
     -- Each entry of the file, activated at the time of its fork.
     --
     -- The blob schedules come from the file, and replace those of the base.
@@ -171,7 +173,7 @@ def read (base : ChainConfig) (j : Json) : Except Error ChainConfig := do
     -- A file without one gives that fork the blob schedule before it.
     blobSchedules := forks.filterMap fun (fork, time, blobSchedule) =>
       match time, blobSchedule with
-      | some t, some s => some (some fork, .time t, s)
+      | some time, some blobSchedule => some (some fork, .time time, blobSchedule)
       | _, _ => none }
   -- The forks of the result must activate in the order of the timeline.
   unless decide config.Ordered do throw .forksNotOrdered
@@ -195,24 +197,27 @@ def write (config : ChainConfig) : Json :=
     --
     -- The reader ignores an entry before Dencun, so a blob schedule of Shanghai does not read back.
     ("blobSchedule", Json.mkObj (forkNames.filterMap fun (fork, name) =>
-      (blobScheduleOf config fork).map fun s => (name, blobScheduleJson s))) ::
+      (blobScheduleOf config fork).map fun blobSchedule =>
+        (name, blobScheduleJson blobSchedule))) ::
     -- One time key for each named fork that activates by time.
     --
     -- The time of a fork with no name in a file is left out.
     forkNames.filterMap fun (fork, name) =>
-      (timeOf config fork).map fun t => (name ++ "Time", toJson t)
+      (timeOf config fork).map fun time => (name ++ "Time", toJson time)
 
 /-- A configuration that a configuration file holds whole, so that the writer loses nothing. -/
 def Writable (config : ChainConfig) : Prop :=
   -- Its forks and blob schedules are in the order of the timeline.
   config.Ordered ∧
   -- Each fork that activates by time has a name in a file, and a time below `2^64`.
-  (∀ f t, (f, Activation.time t) ∈ config.activations →
-    f ∈ forkNames.map Prod.fst ∧ t < ACTIVATION_BOUND) ∧
+  (∀ fork time, (fork, Activation.time time) ∈ config.activations →
+    fork ∈ forkNames.map Prod.fst ∧ time < ACTIVATION_BOUND) ∧
   -- Each blob schedule belongs to a fork, in the order of the forks.
-  config.blobSchedules.Pairwise (fun x y => ∀ f g, x.1 = some f → y.1 = some g → f < g) ∧
+  config.blobSchedules.Pairwise (fun earlier later =>
+    ∀ fork fork', earlier.1 = some fork → later.1 = some fork' → fork < fork') ∧
   -- Each belongs to a fork from Dencun on, and activates with it, by time.
-  (∀ g a s, (g, a, s) ∈ config.blobSchedules →
-    ∃ f t, g = some f ∧ .dencun ≤ f ∧ a = .time t ∧ (f, Activation.time t) ∈ config.activations)
+  (∀ owner activation blobSchedule, (owner, activation, blobSchedule) ∈ config.blobSchedules →
+    ∃ fork time, owner = some fork ∧ .dencun ≤ fork ∧ activation = .time time ∧
+      (fork, Activation.time time) ∈ config.activations)
 
 end EthLib.Base.ChainConfig.File
