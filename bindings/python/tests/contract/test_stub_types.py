@@ -6,7 +6,7 @@ from ethlib import consensus, engine
 from ethlib.consensus import ApiAnswer, ApiQuery, DepositTree, ForkChoiceStep
 from ethlib.cryptography import _native
 from ethlib.execution import blocks, rpc
-from ethlib.networking import discv5
+from ethlib.networking import discv5, dnsdisc
 from ethlib.networking.quic import handshake
 
 # Only the type checker reads these calls; typing.assert_type is missing on Python 3.10.
@@ -56,6 +56,9 @@ if TYPE_CHECKING:
         message = discv5.decode_message(b"")
         if message["type"] == 4:
             assert_type(message["records"], list[bytes | None])
+        entry = dnsdisc.parse_entry("enrtree-branch:")
+        if entry["type"] == "branch":
+            assert_type(entry["hashes"], list[bytes])
         assert_type(discv5.read_whoareyou(b"", b"")["challenge_data"], bytes)
         assert_type(discv5.open_handshake(b"", b"", b"", b"", b"")["keys"], discv5.SessionKeys)
         # A read of the store is told apart from a fast confirmation by its head.

@@ -362,6 +362,44 @@
     {"type": "bytes", "key": "recipient_key"}],
    "doc":
    "A handshake that node B reads: node A's ID and record, or b'', the plaintext and two keys."},
+  {"source": null,
+   "name": "RootEntry",
+   "module": "ethlib.networking.dnsdisc._types",
+   "fields":
+   [{"type": "Literal['root']", "key": "type"},
+    {"type": "bytes", "key": "enr_root"},
+    {"type": "bytes", "key": "link_root"},
+    {"type": "int", "key": "seq"},
+    {"type": "bytes", "key": "signature"}],
+   "doc":
+   "The signed root of a node list, with the hashes of its two subtrees."},
+  {"source": null,
+   "name": "BranchEntry",
+   "module": "ethlib.networking.dnsdisc._types",
+   "fields":
+   [{"type": "Literal['branch']", "key": "type"},
+    {"type": "list[bytes]", "key": "hashes"}],
+   "doc": "A branch with the hashes of the entries below it."},
+  {"source": null,
+   "name": "LinkEntry",
+   "module": "ethlib.networking.dnsdisc._types",
+   "fields":
+   [{"type": "Literal['link']", "key": "type"},
+    {"type": "bytes", "key": "key"},
+    {"type": "str", "key": "domain"}],
+   "doc":
+   "A link to another node list, with its compressed public key and domain."},
+  {"source": null,
+   "name": "EnrEntry",
+   "module": "ethlib.networking.dnsdisc._types",
+   "fields":
+   [{"type": "Literal['enr']", "key": "type"},
+    {"type": "bytes", "key": "record"}],
+   "doc": "A node record in RLP encoding."},
+  {"type": "RootEntry | BranchEntry | LinkEntry | EnrEntry",
+   "name": "Entry",
+   "module": "ethlib.networking.dnsdisc._types",
+   "doc": "An entry in a DNS node list."},
   {"type": "tuple[bool, int]",
    "name": "SignedCode",
    "module": "ethlib.execution.rpc._types",
@@ -14707,7 +14745,7 @@
    "docstring":
    "Whether an ENRResponse packet answers an ENRRequest packet that the node sent to a key.\n\nThe key is 64 bytes, and it must have signed the response.\n\nThe response must hold the hash of the request packet, and a record signed by its own key."},
   {"summary": "The type and the fields of an entry text, as a `dict`.",
-   "signature": "(text: str) -> dict[str, Any]",
+   "signature": "(text: str) -> Entry",
    "sequence_reader": null,
    "operation": "EthLib.Networking.DnsDisc.Exports.parseEntryExport",
    "method": "dnsdisc_parse_entry",

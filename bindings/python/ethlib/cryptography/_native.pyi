@@ -7,6 +7,7 @@ from typing import Any, Final
 from ethlib.networking.noise._types import CipherState, Completion, HandshakeState, Identity, Libp2pState, Remote
 from ethlib.consensus._types import ApiAnswer, ApiQuery, ApiRead, CheckpointRead, DepositSubtree, DepositTree, DepositTreeSnapshot, Eth1Data, FastConfirmationRead, ForkChoiceStep, GossipOutcome, HeadRead, KnownUpdate, LeafRead, StepRead, StoreRead, SyncHeader, UpdateType
 from ethlib.networking.discv5._types import Challenge, FindnodeMessage, HandshakePacket, LocalNode, Message, MessagePacket, NodeState, NodesMessage, OpenedHandshake, Packet, PendingRequest, PingMessage, PongMessage, Randoms, RegconfirmationMessage, RegtopicMessage, SentChallenge, Session, TalkreqMessage, TalkrespMessage, TopicnodesMessage, TopicqueryMessage, WhoareyouPacket
+from ethlib.networking.dnsdisc._types import BranchEntry, EnrEntry, Entry, LinkEntry, RootEntry
 from ethlib.execution.rpc._types import BlockParam, BlockTag, SignedCode
 from ethlib.serialization.rlp._types import Item
 from ethlib._types import JsonValue
@@ -1674,7 +1675,7 @@ def discv4_accept_enr_response(queried: bytes, request: bytes, response: bytes, 
     """Whether an ENRResponse packet answers an ENRRequest packet that the node sent to a key."""
     ...
 
-def dnsdisc_parse_entry(text: str, /) -> dict[str, Any]:
+def dnsdisc_parse_entry(text: str, /) -> Entry:
     """The type and the fields of an entry text, as a `dict`."""
     ...
 

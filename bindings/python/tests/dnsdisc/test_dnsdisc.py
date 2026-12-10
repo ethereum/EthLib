@@ -75,7 +75,9 @@ def test_root_fields() -> None:
     assert len(root["signature"]) == 65
     # The two roots are the hashes that the branch and the link entries name.
     branch = dnsdisc.parse_entry(f"enrtree-branch:{dnsdisc.subdomain(BRANCH)}")
+    assert branch["type"] == "branch"
     link = dnsdisc.parse_entry(f"enrtree-branch:{dnsdisc.subdomain(LINK)}")
+    assert link["type"] == "branch"
     assert branch["hashes"] == [root["enr_root"]]
     assert link["hashes"] == [root["link_root"]]
 

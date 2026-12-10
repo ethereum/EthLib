@@ -364,6 +364,34 @@ def discv5OpenedHandshakeRecord : PythonRecord := ⟨discv5TypesModule, "OpenedH
   [("src_id", "bytes"), ("record", "bytes"), ("plaintext", "bytes"), ("initiator_key", "bytes"),
     ("recipient_key", "bytes")], none⟩
 
+/-- The module of the DNS discovery entry types. -/
+def dnsdiscTypesModule : String := "ethlib.networking.dnsdisc._types"
+
+/-- The Python type of a parsed DNS discovery root. -/
+def dnsdiscRootRecord : PythonRecord := ⟨dnsdiscTypesModule, "RootEntry",
+  "The signed root of a node list, with the hashes of its two subtrees.",
+  [("type", "Literal['root']"), ("enr_root", "bytes"), ("link_root", "bytes"),
+    ("seq", "int"), ("signature", "bytes")], none⟩
+
+/-- The Python type of a parsed DNS discovery branch. -/
+def dnsdiscBranchRecord : PythonRecord := ⟨dnsdiscTypesModule, "BranchEntry",
+  "A branch with the hashes of the entries below it.",
+  [("type", "Literal['branch']"), ("hashes", "list[bytes]")], none⟩
+
+/-- The Python type of a parsed DNS discovery link. -/
+def dnsdiscLinkRecord : PythonRecord := ⟨dnsdiscTypesModule, "LinkEntry",
+  "A link to another node list, with its compressed public key and domain.",
+  [("type", "Literal['link']"), ("key", "bytes"), ("domain", "str")], none⟩
+
+/-- The Python type of a parsed DNS discovery node record. -/
+def dnsdiscEnrRecord : PythonRecord := ⟨dnsdiscTypesModule, "EnrEntry",
+  "A node record in RLP encoding.",
+  [("type", "Literal['enr']"), ("record", "bytes")], none⟩
+
+/-- The Python type of a parsed DNS discovery entry. -/
+def dnsdiscEntryAlias : PythonAlias := ⟨dnsdiscTypesModule, "Entry",
+  "An entry in a DNS node list.", "RootEntry | BranchEntry | LinkEntry | EnrEntry"⟩
+
 /-- The module of the execution JSON-RPC aliases. -/
 def rpcTypesModule : String := "ethlib.execution.rpc._types"
 
@@ -587,7 +615,9 @@ def pythonTypes : List PythonType := [.alias noiseCipherAlias, .alias noiseState
   .record discv5TalkreqRecord, .record discv5TalkrespRecord, .record discv5RegtopicRecord,
   .record discv5RegconfirmationRecord, .record discv5TopicqueryRecord,
   .record discv5TopicnodesRecord, .alias discv5MessageAlias, .record discv5ChallengeRecord,
-  .record discv5OpenedHandshakeRecord, .alias rpcSignedCodeAlias, .alias rpcBlockTagAlias,
+  .record discv5OpenedHandshakeRecord, .record dnsdiscRootRecord, .record dnsdiscBranchRecord,
+  .record dnsdiscLinkRecord, .record dnsdiscEnrRecord, .alias dnsdiscEntryAlias,
+  .alias rpcSignedCodeAlias, .alias rpcBlockTagAlias,
   .alias rpcBlockParamAlias, .alias rlpItemAlias, .alias jsonValueAlias,
   .alias enginePayloadStatusNameAlias, .alias engineForkchoiceStatusNameAlias,
   .alias gossipValidationAlias, .record gossipParametersRecord, .record gossipChoicesRecord,
@@ -2105,7 +2135,7 @@ def bindings : List Binding := [
     "(queried: bytes, request: bytes, response: bytes) -> bool",
     [`EthLib.Networking.Discv4.Discv4Error], some "Discv4Error"⟩,
   ⟨"dnsdisc_parse_entry", `EthLib.Networking.DnsDisc.Exports.parseEntryExport,
-    "(text: str) -> dict[str, Any]",
+    "(text: str) -> Entry",
     [`EthLib.Networking.DnsDisc.DnsError], some "DnsDiscError"⟩,
   ⟨"dnsdisc_subdomain", `EthLib.Networking.DnsDisc.Exports.subdomainExport,
     "(text: str) -> str",

@@ -68,7 +68,9 @@ KEY = bytes.fromhex("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b1
 
 def _hash(text: str) -> bytes:
     # The 16 bytes of a hash name, as a branch of that one hash reads them.
-    hash_ = dnsdisc.parse_entry(f"enrtree-branch:{dnsdisc.subdomain(text)}")["hashes"][0]
+    branch = dnsdisc.parse_entry(f"enrtree-branch:{dnsdisc.subdomain(text)}")
+    assert branch["type"] == "branch"
+    hash_ = branch["hashes"][0]
     if not isinstance(hash_, bytes):
         raise TypeError(f"expected the bytes of a hash, got {hash_!r}")
     return hash_
