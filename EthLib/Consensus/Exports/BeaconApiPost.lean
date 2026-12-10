@@ -13,6 +13,8 @@ The store of a case is built as for gossip validation, from an anchor and later 
 
 Each request is a tuple of its time in milliseconds, the name of its endpoint and its items.
 
+PQ removes the endpoints of signed exits, of changes of BLS credentials and of the sync committee.
+
 A request to a publish endpoint also names its level of checks, or none for the gossip level.
 
 Each item is the SSZ bytes of one object.
@@ -92,10 +94,16 @@ def decodePoolItems (α : Type) [SszType α] (items : List ByteArray) : Result (
 
 /-- The request of an endpoint, from the bytes of its items.
 
-An endpoint that the fork of the case does not serve fails with code 0. -/
+An endpoint that the fork of the case does not serve fails with code 0.
+
+PQ removes the signed voluntary exits, the changes of BLS credentials and the sync committee. -/
 def decodePoolInput {preset : Preset} {fork : Fork} (input : PostInput) :
     Result (PoolRequest preset fork) := do
   let items := input.items
+  let removed := ["voluntary_exits", "bls_to_execution_changes", "sync_committees",
+    "contribution_and_proofs"]
+  if .pq ≤ fork ∧ input.endpoint ∈ removed then
+    rejectArgument none s!"{fork.name} removes the endpoint {input.endpoint}"
   match input.endpoint with
   | "attestations" =>
     if electra : .pectra ≤ fork then
@@ -218,7 +226,7 @@ def apiPostOf (checks : SignatureChecks)
   let (name, fork, anchorState, anchorBlock, blocks, finalized, inputs, replacements, verify) :=
     args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let checks := if verify then checks else SignatureChecks.acceptAll
   let (store, statuses) ← gossipCaseStore (preset := preset) (fork := fork) config checks
@@ -286,7 +294,8 @@ def apiGossipEventOf (args : String × String × String × ByteArray) :
     Result (Option (String × String)) := do
   let (name, fork, topic, data) := args
   let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+  let fork ← forkOf fork.toUTF8 .pq
+  rejectRemovedTopic fork topic
   let message ← decodeGossipInput (preset := preset) (fork := fork) topic ⟨0, 0, topic, data⟩
   let events ← toResult "fork choice"
     ((eventsOfGossip .accept message).mapError ForkChoiceError.ssz)

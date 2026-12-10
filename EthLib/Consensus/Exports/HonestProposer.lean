@@ -14,6 +14,8 @@ The exports that take a state take the tuple of their arguments as typed Python 
 
 In those, the preset, the configuration and the fork are named by `str`, at a fork up to Heze.
 
+The state root takes a fork up to PQ.
+
 A configuration replacement comes as a `dict`.
 
 The other exports take the preset and the fork named in UTF-8.
@@ -80,7 +82,7 @@ def computeNewStateRootOf (checks : SignatureChecks)
     (args : String × String × ByteArray × ByteArray × Option PyValue × Bool) :
     Result ByteArray := do
   let (name, fork, state, block, replacements, verify) := args
-  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let checks := if verify then checks else SignatureChecks.acceptAll
   let state ← decodeInput (BeaconState preset fork) state

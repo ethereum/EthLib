@@ -3063,6 +3063,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, the fork choice, gossip validation and its events, the publish and pool endpoints, whether a node is optimistic and the state root of a proposer accept PQ (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `eth_consensus_fork_choice`, `eth_consensus_is_optimistic_node`, the other optimistic sync exports, `eth_consensus_compute_new_state_root` and `eth_consensus_api_post` stopped at Heze.
+  Gossip validation at PQ took only attester slashings; it now takes every topic that PQ carries, and rejects the exit, sync committee and credential change topics that PQ removes with `pq removes the topic <topic>`, code 0.
+  `api_post` rejects the pool endpoints of those objects at PQ with `pq removes the endpoint <endpoint>`, and `eth_consensus_api_gossip_event` accepts PQ and rejects those topics.
+  The light client exports reject PQ with `pq has no light client`, code 0, where they said that PQ was not yet specified.
+  `eth_consensus_gossip_topics` gives the topics of PQ.
+  At PQ these exports verify leanXMSS signatures with leanVM, and accept every STARK proof.
+
 - In Lean and Python on the PQ branch, a validator PQ registration request of Heze again needs compounding credentials, as the `pq` branch of consensus-specs at 901d0903e and EIP-8483 at 430e1563 require (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   A request for a validator with credentials of prefix `0x01` changes nothing (`processValidatorPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
   `processValidatorPqRegistrationRequest_cases`, `ValidatorPqRegistrationFrom`, `ValidatorPqRefreshReady`, `processValidatorPqRegistrationRequest_handoff` and `processValidatorPqRegistrationRequest_registrations_ok` state `hasCompoundingWithdrawalCredential` where they stated `hasExecutionWithdrawalCredential`.

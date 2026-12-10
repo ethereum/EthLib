@@ -42,7 +42,7 @@ instance : ExportError (SubnetError ShuffleError) where
 def gossipTopicsOf (args : String × String) : Result (List String) := do
   let (name, fork) := args
   let config ← configOf name
-  let fork ← forkUpTo .hegota fork.toUTF8
+  let fork ← forkUpTo .pq fork.toUTF8
   return (config.gossipTopics fork).map GossipTopic.name
 
 /-- The names of the gossip topics of a fork, as a list.
