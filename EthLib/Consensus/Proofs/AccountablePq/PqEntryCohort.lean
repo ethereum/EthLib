@@ -368,7 +368,7 @@ theorem exitCohortGrowth_le_of_enterPq {g x s t : ForkedBeaconState preset}
     (below : high + 3 < FAR_FUTURE_EPOCH.toNat)
     -- The guard of the window holds at `x` and `high`.
     (guard : forkGuardAt config x high)
-    -- The floor of the exiting keys is positive, within the two sync periods read at `x`.
+    -- The floor of the exiting keys is positive.
     (positive : CohortFloorPositive config x high) :
     exitCohortGrowth t high ≤ exitCohortGrowth x high +
       2 * lossBudgetWith (config := config) true x high +
@@ -428,7 +428,7 @@ theorem exitCohortGrowth_le_of_enterPq {g x s t : ForkedBeaconState preset}
             (stakeCeilingAtWith config true x high (driftHorizon x high + 1)))) /
         cohortFloor config x high := by
     have bound := departureCharges_count_at_epoch_le sharedW head supported twoSlots electra
-      (selectedAt ⟨.pq, post⟩) positive.2 large epoch
+      (selectedAt ⟨.pq, post⟩) positive large epoch
     rw [ceiling] at bound
     exact bound
   rw [growth] at row

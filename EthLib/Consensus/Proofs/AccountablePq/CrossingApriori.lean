@@ -486,11 +486,13 @@ private theorem call_indexDrift_le_across {g x y : ForkedBeaconState preset}
     exact .inl (by omega)
 
 open Classical in
-/-- Accountable safety across a split at `x` before PQ, by index, with a bound fixed at `x`.
+/-- Accountable safety across a split at `x` before PQ, by index, up to an assumed number.
 
 The window of the conflict may cross PQ.
 
 It is fixed at `x` up to a number `bound`, under two named assumptions on each tail.
+
+A later theorem derives the second from numbers read at `x`.
 
 Both read only a slot of the tail that enters PQ by epoch `j.epoch + 1`.
 
@@ -523,7 +525,7 @@ The votes name one validator only if the checks of signatures and of key registr
 Those checks are BLS before PQ, STARK from PQ, and the source address of each registration.
 
 This premise is on the checks that the runs applied, not a hypothesis of the statement. -/
-theorem accountable_safety_across_pq_crossing {g x a b : ForkedBeaconState preset}
+theorem accountable_safety_across_pq_crossing_of_entry {g x a b : ForkedBeaconState preset}
     -- The runs start at one genesis built from deposits, and the preset meets the parameters.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     (parameters : Parameters preset) (genesis : Genesis config checks g)

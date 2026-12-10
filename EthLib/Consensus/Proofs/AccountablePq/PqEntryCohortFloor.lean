@@ -115,15 +115,9 @@ noncomputable def cohortFloor (config : Config) (x : ForkedBeaconState preset) (
   activeFloor x + 1 - preset.EFFECTIVE_BALANCE_INCREMENT.toNat - preset.downwardBand -
     cohortKeyLoss config x high
 
-/-- The window stays within the two sync committee periods read at `x`, and the floor is positive.
+/-- The floor on the effective balance of an exiting key is positive.
 
 It is a condition at `x`.
-
-The proof of the floor does not need the window bound, since later periods count every seat.
-
-The bound marks the windows where the floor is useful on mainnet.
-
-The two periods cover 257 to 512 epochs on mainnet, by the position of `x` in its period.
 
 Take 34 million ETH staked, a stake floor near 30 million, one seat per key and a zero score.
 
@@ -131,11 +125,10 @@ After 100 epochs, a floor of 32 ETH at `x` keeps 30.6 ETH, and a floor of 16 ETH
 
 A key with two seats loses a further 0.09 ETH per 100 epochs.
 
-Past the two periods every seat counts, about 0.45 ETH per epoch on mainnet. -/
+The seats are read at `x` only for two sync periods, 257 to 512 epochs on mainnet.
+
+Past them every seat counts, about 0.45 ETH per epoch, so a longer window makes it fail. -/
 def CohortFloorPositive (config : Config) (x : ForkedBeaconState preset) (high : Nat) : Prop :=
-  driftHorizon x high + (getCurrentEpoch x.state).toNat %
-      preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat ≤
-    2 * preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat ∧
   0 < cohortFloor config x high
 
 /-! ## The floor at the start -/
