@@ -402,7 +402,7 @@ private theorem call_lookahead_run
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (callTime : (e.world n).time ≤ limit)
     {head : Root} {pulled anc : BeaconState preset fork} {target : Checkpoint}
-    (pulledOk : ((e.world n).state u).getPulledUpHeadState config fork head = .ok pulled)
+    (pulledOk : ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, pulled⟩)
     (targetOk : ((e.world n).state u).getCurrentTarget config fork head = .ok target)
     (held : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩) :
     getCurrentEpoch pulled = target.epoch ∧
@@ -429,8 +429,10 @@ private theorem call_lookahead_run
   have ancLe : anc.slot ≤ boundary := ancSlot ▸ aLe
   have pulledEpoch := forward.forwardReachable.pulledUpHeadState_epoch positive epochOk pulledOk
   simp only [Store.getPulledUpHeadState, bind_ok_iff] at pulledOk
-  obtain ⟨headState, headOk, current, currentOk, pulledOk⟩ := pulledOk
-  have headStored := Store.blockState_ok_iff.mp headOk
+  obtain ⟨⟨headFork, headState⟩, headOk, current, currentOk, pulledOk⟩ := pulledOk
+  have headStored := Store.forkedBlockState_ok_iff.mp headOk
+  have sameFork : headFork = fork := forward.reachable.fork_of_blockState headStored
+  subst headFork
   obtain rfl : current = epoch := Except.ok.inj (currentOk.symm.trans epochOk)
   -- The pulled-up head state is the head state, or the target state processed to the start.
   obtain ⟨pulledReach, pulledLater⟩ :
@@ -441,11 +443,12 @@ private theorem call_lookahead_run
       obtain ⟨boundary', boundaryOk', processed⟩ := pulledOk
       obtain rfl : boundary = boundary' :=
         Except.ok.inj (boundaryOk.symm.trans (mapError_ok_iff.mp boundaryOk'))
-      have processed := mapError_ok_iff.mp processed
+      have processed := processSlotsAcross_same (mapError_ok_iff.mp processed)
       have atSlot := (processSlots_slot processed).2
       exact ⟨.inr ⟨boundary, processed⟩, UInt64.le_of_eq atSlot.symm⟩
     · rename_i notOlder
-      simp only [pure, Except.pure, Except.ok.injEq] at pulledOk
+      simp only [pure, Except.pure, Except.ok.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq,
+        true_and] at pulledOk
       subst pulledOk
       have notOlderNat := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp notOlder)
       rw [getCurrentEpoch_toNat] at notOlderNat
@@ -480,7 +483,7 @@ private theorem call_runs
     (caps : CapOrder preset) (activation : ActivationWithinMaxEffective preset)
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (callTime : (e.world n).time ≤ limit)
     {head : Root} {pulled anc : BeaconState preset fork} {target : Checkpoint}
-    (pulledOk : ((e.world n).state u).getPulledUpHeadState config fork head = .ok pulled)
+    (pulledOk : ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, pulled⟩)
     (targetOk : ((e.world n).state u).getCurrentTarget config fork head = .ok target)
     (held : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩) :
     getCurrentEpoch pulled = target.epoch ∧
@@ -539,7 +542,7 @@ private theorem runs_of_call
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (callTime : (e.world n).time ≤ limit)
     {head : Root} {pulled anc : BeaconState preset fork} {target : Checkpoint}
     -- The call is the pulled-up head state and the current target of an honest store.
-    (pulledOk : ((e.world n).state u).getPulledUpHeadState config fork head = .ok pulled)
+    (pulledOk : ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, pulled⟩)
     (targetOk : ((e.world n).state u).getCurrentTarget config fork head = .ok target)
     (held : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩)
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (receiveTime : (e.world k).time ≤ limit)
@@ -641,7 +644,7 @@ theorem setting_runs_of_call
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (callTime : (e.world n).time ≤ limit)
     {head : Root} {pulled anc fin : BeaconState preset fork} {target : Checkpoint}
-    (pulledOk : ((e.world n).state u).getPulledUpHeadState config fork head = .ok pulled)
+    (pulledOk : ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, pulled⟩)
     (targetOk : ((e.world n).state u).getCurrentTarget config fork head = .ok target)
     (held : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩)
     (finHeld : getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →

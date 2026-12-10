@@ -79,11 +79,16 @@ def validateSidecarHeader (config : Config) (checks : SignatureChecks) (store : 
   -- Reject it unless the parent passed validation: the store holds the state of the parent.
   match store.blockStates[header.parentRoot]? with
   | none => return .reject s!"{noun}'s parent failed validation"
-  | some _ => do
-  -- The state at the fork of the rule; one of another fork is an error, not a verdict.
-  let parentState ← store.blockState fork header.parentRoot
+  | some parentState => do
   -- The signature checks read the state of the head.
-  let state ← store.headState config fork
+  --
+  -- A head state of an earlier fork is advanced to the slot of the header, across the upgrades.
+  --
+  -- EthLib's choice: the source reads it as it is.
+  --
+  -- Its domain and keys are then those of the earlier fork, which reject it at a new fork.
+  let headRoot := (← store.getHead config fork).root
+  let state ← store.blockStateAcross config fork checks headRoot header.slot
   -- Reject it unless the proposer index names a validator of that state.
   match state.validators.data[header.proposerIndex.toNat]? with
   | none => return .reject "proposer index out of range"
@@ -106,7 +111,7 @@ def validateSidecarHeader (config : Config) (checks : SignatureChecks) (store : 
   -- Reject it unless the proposer index is that of the proposer of `s`.
   --
   -- That proposer comes from the parent state, advanced to `s`.
-  let expected ← expectedProposer config checks parentState header.slot
+  let expected ← expectedProposer config fork checks header.parentRoot parentState header.slot
   return rejectUnless (header.proposerIndex == expected)
     s!"{noun} proposer_index does not match expected proposer"
 

@@ -64,9 +64,9 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
     (maximumOk :
-      ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
+      ((e.world n).state u).computeCommitteeWeightBetweenSlots config fork head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
@@ -77,7 +77,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config fork
         head source root =
       .ok discount)
-    (adversaryOk : ((e.world n).state u).getAdversarialWeight config head source root =
+    (adversaryOk : ((e.world n).state u).getAdversarialWeight config fork head source root =
       .ok adversary)
     (margin : maximum.toNat + boost.toNat + 2 * adversary.toNat + shift <
       discount.toNat + 2 * support.toNat)
@@ -131,11 +131,11 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     (receiverEpochOk : ((e.world k).state w).getCurrentStoreEpoch config = .ok receiverEpoch)
     (receiverNear : receiverEpoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2)
     (receiverLastOk : subChecked current 1 = .ok receiverLast)
-    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config receiverHead.root first
+    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config fork receiverHead.root first
       receiverLast = .ok window)
     (scoreOk : computeProposerScore config state = .ok score)
     (participantsOk : ((e.world k).state w).getCommitteesBetweenSlots config
-      receiverHead.root first
+      fork receiverHead.root first
       beforeBlock = .ok participants)
     (exit : WindowExitBoundWith config
       ((e.world k).state w) source receiverHead.root first receiverLast
@@ -211,9 +211,9 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     (firstOk : addChecked parent.slot 1 = .ok first) (lastOk : subChecked slot 1 = .ok last)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
     (maximumOk :
-      ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
+      ((e.world n).state u).computeCommitteeWeightBetweenSlots config fork head source first last =
       .ok maximum)
-    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head first
+    (parentParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork head first
       beforeBlock = .ok parentParticipants)
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
@@ -224,7 +224,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config fork
         head source root =
       .ok discount)
-    (adversaryOk : ((e.world n).state u).getAdversarialWeight config head source root =
+    (adversaryOk : ((e.world n).state u).getAdversarialWeight config fork head source root =
       .ok adversary)
     (margin : maximum.toNat + boost.toNat + 2 * adversary.toNat + shift <
       discount.toNat + 2 * support.toNat)
@@ -279,11 +279,11 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     (receiverEpochOk : ((e.world k).state w).getCurrentStoreEpoch config = .ok receiverEpoch)
     (receiverNear : receiverEpoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2)
     (receiverLastOk : subChecked current 1 = .ok receiverLast)
-    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config receiverHead.root first
+    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config fork receiverHead.root first
       receiverLast = .ok window)
     (scoreOk : computeProposerScore config state = .ok score)
     (participantsOk : ((e.world k).state w).getCommitteesBetweenSlots config
-      receiverHead.root first
+      fork receiverHead.root first
       beforeBlock = .ok participants)
     (exit : WindowExitBound (config := config) ((e.world k).state w) source receiverHead.root
       first receiverLast)

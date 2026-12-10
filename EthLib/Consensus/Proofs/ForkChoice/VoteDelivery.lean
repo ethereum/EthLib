@@ -192,7 +192,7 @@ theorem VoteAt.data_target {anchor : Store preset}
       unfold Store.computeCheckpointState Store.blockStateAtEpoch at computed
       simp only [bind_ok_iff] at computed
       obtain ⟨base, held, -⟩ := computed
-      exact reachable.known_of_blockState (Store.blockState_ok_iff.mp held)
+      exact reachable.known_of_blockState (Store.forkedBlockState_ok_iff.mp held)
   obtain ⟨targetBlock, targetKnown⟩ := known
   obtain ⟨head, headOk, read⟩ := vote.honestData.target_read reachable anchorSlot
     anchorAtBoundary nonzero reachable targetKnown
@@ -672,7 +672,7 @@ theorem VoteAt.accepted_of_target_known {anchor : Store preset}
   have computed : ((e.world k).state w).computeCheckpointState config fork checks
       attestation.data.target = .ok sourceState := by
     simpa [EthLib.Consensus.Store.computeCheckpointState, EthLib.Consensus.Store.blockStateAtEpoch,
-      EthLib.Consensus.Store.blockState_ok_iff.mpr receiverBaseFound,
+      EthLib.Consensus.Store.forkedBlockState_ok_iff.mpr receiverBaseFound, forkedStateAt_self,
       boundaryOk, lookaheadState, bind, Except.bind, Except.mapError] using ran
   obtain ⟨withTarget, targetState, stored, read⟩ :=
     Store.exists_storeTargetCheckpointState reached computed

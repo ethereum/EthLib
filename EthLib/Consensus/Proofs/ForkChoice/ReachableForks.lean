@@ -25,6 +25,10 @@ That equality is a limit of the model: the spec upgrades a state that it advance
 
 The maps of the payload committee hold only blocks from Gloas.
 
+Each vote of that committee has one entry per member of the committee of its block.
+
+Each block has the state after it.
+
 So a store that every handler builds at one fork before Gloas holds none.
 -/
 
@@ -187,7 +191,7 @@ private theorem onAttesterSlashing_sameMaps {fork : Fork} {a after : Store prese
 private theorem storeTargetCheckpointState_cases {fork : Fork} {a after : Store preset}
     {checks : SignatureChecks} {target : Checkpoint}
     (stored : a.storeTargetCheckpointState config fork checks target = .ok after) :
-    after = a ∨ ∃ base state, a.blockStates[target.root]? = some ⟨fork, base⟩ ∧
+    after = a ∨ ∃ base state, a.blockStates[target.root]? = some base ∧ base.fork ≤ fork ∧
       after = { a with checkpointStates := a.checkpointStates.insert target ⟨fork, state⟩ } := by
   unfold storeTargetCheckpointState at stored
   split at stored
@@ -198,8 +202,9 @@ private theorem storeTargetCheckpointState_cases {fork : Fork} {a after : Store 
     simp only [pure, Except.pure, Except.ok.injEq] at stored
     unfold computeCheckpointState blockStateAtEpoch at computed
     simp only [bind_ok_iff] at computed
-    obtain ⟨base, baseOk, -⟩ := computed
-    exact .inr ⟨base, state, blockState_ok_iff.mp baseOk, stored.symm⟩
+    obtain ⟨base, baseOk, _, -, _, read, -⟩ := computed
+    exact .inr ⟨base, state, forkedBlockState_ok_iff.mp baseOk, forkedStateAt_fork_le read,
+      stored.symm⟩
 
 /-- An attestation keeps the payloads, the deadlines and the votes of the payload committee.
 
@@ -212,13 +217,13 @@ private theorem onAttestation_maps {fork : Fork} {a after : Store preset}
       after.payloadTimelinessVote = a.payloadTimelinessVote ∧
       after.payloadDataAvailabilityVote = a.payloadDataAvailabilityVote ∧
       (after.checkpointStates = a.checkpointStates ∨ ∃ base state,
-        a.blockStates[attestation.data.target.root]? = some ⟨fork, base⟩ ∧
+        a.blockStates[attestation.data.target.root]? = some base ∧ base.fork ≤ fork ∧
         after.checkpointStates =
           a.checkpointStates.insert attestation.data.target ⟨fork, state⟩) := by
   obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
-  rcases storeTargetCheckpointState_cases storing with rfl | ⟨base, state, baseFound, rfl⟩
+  rcases storeTargetCheckpointState_cases storing with rfl | ⟨base, state, baseFound, le, rfl⟩
   · exact ⟨rfl, rfl, rfl, rfl, .inl rfl⟩
-  · exact ⟨rfl, rfl, rfl, rfl, .inr ⟨base, state, baseFound, rfl⟩⟩
+  · exact ⟨rfl, rfl, rfl, rfl, .inr ⟨base, state, baseFound, le, rfl⟩⟩
 
 /-- Recording a payload committee vote adds no key to the vote maps. -/
 private theorem recordPtcVotes_noNewVotes {fork : Fork} {a after : Store preset}
@@ -518,12 +523,14 @@ theorem Reachable.payload_fork (reachable : Reachable config anchorState anchorB
     obtain ⟨block, known, same, gloas⟩ := ih found
     exact ⟨block, onBlock_blocks_of_found added known, same, gloas⟩
 
-/-- The state of a checkpoint of a reachable store is at the fork of the state after its block. -/
+/-- The state of a checkpoint of a reachable store is at the fork of the state after its block.
+
+Or it is at a later fork, when the state after its block crossed an upgrade to its epoch. -/
 theorem Reachable.checkpointState_fork (reachable : Reachable config anchorState anchorBlock store)
     {checkpoint : Checkpoint} {state : ForkedBeaconState preset}
     (found : store.checkpointStates[checkpoint]? = some state) :
     ∃ blockState, store.blockStates[checkpoint.root]? = some blockState ∧
-      blockState.fork = state.fork := by
+      blockState.fork ≤ state.fork := by
   induction reachable generalizing checkpoint state with
   | anchor made =>
     obtain ⟨anchorRoot, hashed, checkpoints⟩ := getForkchoiceStore_checkpointStates made
@@ -535,7 +542,7 @@ theorem Reachable.checkpointState_fork (reachable : Reachable config anchorState
     · rename_i same
       cases Checkpoint.eq_of_compare_eq same
       obtain rfl := Option.some.inj found
-      refine ⟨_, ?_, rfl⟩
+      refine ⟨_, ?_, Nat.le_refl _⟩
       rw [states, getElem?_insert_root]
       simp
     · simp at found
@@ -547,7 +554,7 @@ theorem Reachable.checkpointState_fork (reachable : Reachable config anchorState
   | attestation _ attested ih =>
     obtain ⟨-, -, states, -⟩ := onAttestation_frame attested
     rw [states]
-    rcases (onAttestation_maps attested).2.2.2.2 with kept | ⟨base, _, baseFound, checkpoints⟩
+    rcases (onAttestation_maps attested).2.2.2.2 with kept | ⟨base, _, baseFound, le, checkpoints⟩
     · rw [kept] at found
       exact ih found
     · rw [checkpoints, Std.TreeMap.getElem?_insert] at found
@@ -555,7 +562,7 @@ theorem Reachable.checkpointState_fork (reachable : Reachable config anchorState
       · rename_i same
         cases Checkpoint.eq_of_compare_eq same
         obtain rfl := Option.some.inj found
-        exact ⟨_, baseFound, rfl⟩
+        exact ⟨_, baseFound, le⟩
       · exact ih found
   | attesterSlashing _ slashed ih =>
     obtain ⟨-, -, states, -⟩ := onAttesterSlashing_frame slashed
@@ -657,6 +664,313 @@ theorem Reachable.payloadDataAvailabilityVote_fork
     {votes : Array (Option Bool)} (found : store.payloadDataAvailabilityVote[root]? = some votes) :
     ∃ block, store.blocks[root]? = some block ∧ .glamsterdam ≤ block.fork := by
   exact keyIn_fork reachable (.inr (.inr (by simp [found])))
+
+/-! ## The sizes of the votes of the payload committee -/
+
+/-- Each vote of the store sits at a block of the map, with one entry per member of its committee.
+-/
+private abbrev SizedBy (blocks : Std.TreeMap Root (ForkedBeaconBlock preset))
+    (store : Store preset) : Prop :=
+  ∀ (root : Root) (votes : Array (Option Bool)),
+    (store.payloadTimelinessVote[root]? = some votes ∨
+      store.payloadDataAvailabilityVote[root]? = some votes) →
+    ∃ block, blocks[root]? = some block ∧ votes.size = (ptcSize preset block.fork).toNat
+
+private theorem SizedBy.of_votes {blocks : Std.TreeMap Root (ForkedBeaconBlock preset)}
+    {a b : Store preset} (timely : b.payloadTimelinessVote = a.payloadTimelinessVote)
+    (available : b.payloadDataAvailabilityVote = a.payloadDataAvailabilityVote)
+    (sized : SizedBy blocks a) : SizedBy blocks b := by
+  intro root votes found
+  rw [timely, available] at found
+  exact sized root votes found
+
+private theorem SizedBy.of_sameMaps {blocks : Std.TreeMap Root (ForkedBeaconBlock preset)}
+    {a b : Store preset} (same : SameMaps a b) (sized : SizedBy blocks a) : SizedBy blocks b :=
+  SizedBy.of_votes same.2.2.2.1 same.2.2.2.2 sized
+
+private theorem SizedBy.mono {blocks larger : Std.TreeMap Root (ForkedBeaconBlock preset)}
+    {store : Store preset}
+    (grows : ∀ (r : Root) (block : ForkedBeaconBlock preset),
+      blocks[r]? = some block → larger[r]? = some block)
+    (sized : SizedBy blocks store) : SizedBy larger store := by
+  intro root votes found
+  obtain ⟨block, held, size⟩ := sized root votes found
+  exact ⟨block, grows root block held, size⟩
+
+/-- Inserting at a block a vote of each kind of the size of its committee keeps the sizes. -/
+private theorem SizedBy.insert {blocks : Std.TreeMap Root (ForkedBeaconBlock preset)}
+    {a : Store preset} {root : Root} {block : ForkedBeaconBlock preset}
+    {timeliness availability : Array (Option Bool)} (sized : SizedBy blocks a)
+    (held : blocks[root]? = some block)
+    (timelySize : timeliness.size = (ptcSize preset block.fork).toNat)
+    (availableSize : availability.size = (ptcSize preset block.fork).toNat) :
+    SizedBy blocks ({ a with
+      payloadTimelinessVote := a.payloadTimelinessVote.insert root timeliness
+      payloadDataAvailabilityVote := a.payloadDataAvailabilityVote.insert root availability } :
+        Store preset) := by
+  intro r votes found
+  simp only [getElem?_insert_root] at found
+  rcases found with found | found <;> split at found
+  · rename_i same
+    subst same
+    cases found
+    exact ⟨block, held, timelySize⟩
+  · exact sized r votes (.inl found)
+  · rename_i same
+    subst same
+    cases found
+    exact ⟨block, held, availableSize⟩
+  · exact sized r votes (.inr found)
+
+private theorem recordPtcVotes_sizedBy {blocks : Std.TreeMap Root (ForkedBeaconBlock preset)}
+    {fork : Fork} {a after : Store preset} {data : PayloadAttestationData}
+    {positions : List (Fin (ptcSize preset fork).toNat)}
+    (recorded : a.recordPtcVotes data positions = .ok after) (sized : SizedBy blocks a) :
+    SizedBy blocks after := by
+  obtain ⟨timeliness, availability, _, _, timelyFound, availableFound, timelySet, availableSet,
+    rfl⟩ := recordPtcVotes_ok recorded
+  obtain ⟨block, held, timelySize⟩ := sized _ _ (.inl timelyFound)
+  obtain ⟨other, heldOther, availableSize⟩ := sized _ _ (.inr availableFound)
+  cases held.symm.trans heldOther
+  exact SizedBy.insert sized held ((setPtcVotes_ok timelySet).1.trans timelySize)
+    ((setPtcVotes_ok availableSet).1.trans availableSize)
+
+/-- A vote of the payload committee keeps the sizes of the votes, whatever its fork. -/
+private theorem onPayloadAttestationMessage_sizedBy
+    {blocks : Std.TreeMap Root (ForkedBeaconBlock preset)} {fork : Fork} {a after : Store preset}
+    {checks : SignatureChecks} {gloas : .glamsterdam ≤ fork}
+    {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
+    (accepted : a.onPayloadAttestationMessage config checks gloas message isFromBlock =
+      .ok after) (sized : SizedBy blocks a) : SizedBy blocks after := by
+  unfold onPayloadAttestationMessage at accepted
+  simp only [bind_ok_iff] at accepted
+  obtain ⟨⟨_, _⟩, _, accepted⟩ := accepted
+  dsimp only at accepted
+  split at accepted
+  · simp only [pure, Except.pure, Except.ok.injEq] at accepted
+    subst accepted
+    exact sized
+  · split at accepted
+    · simp only [bind_ok_iff] at accepted
+      obtain ⟨_, _, _, _, accepted⟩ := accepted
+      split at accepted
+      · exact recordPtcVotes_sizedBy (by simpa using accepted) sized
+      · simp only [bind_ok_iff] at accepted
+        obtain ⟨_, -, accepted⟩ := accepted
+        exact recordPtcVotes_sizedBy accepted sized
+    · simp [throw, throwThe, MonadExceptOf.throw] at accepted
+
+private theorem notifyPtcMessages_sizedBy {blocks : Std.TreeMap Root (ForkedBeaconBlock preset)}
+    {fork : Fork} {a after : Store preset} {checks : SignatureChecks}
+    {gloas : .glamsterdam ≤ fork} {state : BeaconState preset fork}
+    {attestations : List (PayloadAttestation preset)}
+    (notified : a.notifyPtcMessages config checks gloas state attestations = .ok after)
+    (sized : SizedBy blocks a) : SizedBy blocks after := by
+  unfold notifyPtcMessages at notified
+  split at notified
+  · simp only [pure, Except.pure, Except.ok.injEq] at notified
+    subst notified
+    exact sized
+  · refine foldlM_ok_invariant (SizedBy blocks) (fun other attestation next held step => ?_)
+      sized notified
+    simp only [bind_ok_iff] at step
+    obtain ⟨_, _, step⟩ := step
+    exact foldlM_ok_invariant (SizedBy blocks) (fun _ _ _ held step =>
+      onPayloadAttestationMessage_sizedBy step held) held step
+
+/-- The votes on a new block, held in the map at its fork, keep the sizes. -/
+private theorem recordBlockPtcVotes_sizedBy
+    {blocks : Std.TreeMap Root (ForkedBeaconBlock preset)} {fork : Fork} {a after : Store preset}
+    {checks : SignatureChecks} {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
+    {state : BeaconState preset fork}
+    (recorded : a.recordBlockPtcVotes config checks signed blockRoot state = .ok after)
+    (held : blocks[blockRoot]? = some ⟨fork, signed.message⟩) (sized : SizedBy blocks a) :
+    SizedBy blocks after := by
+  unfold recordBlockPtcVotes at recorded
+  split at recorded
+  · dsimp only at recorded
+    exact notifyPtcMessages_sizedBy recorded
+      (SizedBy.insert sized held Array.size_replicate Array.size_replicate)
+  · simp only [pure, Except.pure, Except.ok.injEq] at recorded
+    subst recorded
+    exact sized
+
+/-- Recording the timeliness of a block keeps the votes, at every fork. -/
+private theorem recordBlockTimeliness_votes {fork : Fork} {a after : Store preset} {root : Root}
+    (recorded : a.recordBlockTimeliness config fork root = .ok after) :
+    after.payloadTimelinessVote = a.payloadTimelinessVote ∧
+      after.payloadDataAvailabilityVote = a.payloadDataAvailabilityVote := by
+  unfold recordBlockTimeliness at recorded
+  simp only [bind_ok_iff, pure, Except.pure] at recorded
+  obtain ⟨_, _, _, _, _, _, _, _, recorded⟩ := recorded
+  split at recorded
+  · simp only [bind_ok_iff, Except.ok.injEq] at recorded
+    obtain ⟨_, _, rfl⟩ := recorded
+    exact ⟨rfl, rfl⟩
+  · cases recorded
+    exact ⟨rfl, rfl⟩
+
+/-- A block keeps the votes sized by the blocks of the store, with its own among them. -/
+private theorem onBlock_sizedBy {fork : Fork} {a after : Store preset}
+    {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {signed : SignedBeaconBlock preset fork}
+    (added : a.onBlock config checks sources signed = .ok after) (sized : SizedBy a.blocks a) :
+    SizedBy after.blocks after := by
+  cases root : SszType.hashTreeRoot signed.message with
+  | error e => simp [onBlock, root, bind, Except.bind, Except.mapError] at added
+  | ok blockRoot =>
+    by_cases known : a.blocks.contains blockRoot
+    · rw [onBlock_known root known] at added
+      cases added
+      exact sized
+    · obtain ⟨blocks, -⟩ := onBlock_insert root known added
+      rw [blocks]
+      simp only [onBlock, root, known, bind, Except.bind, Except.mapError, ↓reduceIte,
+        Bool.false_eq_true] at added
+      unfold addBlock at added
+      simp only [bind_ok_iff] at added
+      obtain ⟨state, -, -, -, head, -, voted, vote, recorded, record, boosted, boost, added⟩ :=
+        added
+      have fresh : a.blocks[blockRoot]? = none :=
+        Std.TreeMap.getElem?_eq_none_of_contains_eq_false (Bool.eq_false_iff.mpr known)
+      -- The old votes sit at old blocks, so not at the new root.
+      have grown : SizedBy (a.blocks.insert blockRoot ⟨fork, signed.message⟩) a :=
+        SizedBy.mono (fun r block held => by
+          rw [getElem?_insert_root]
+          split
+          · rename_i same
+            subst same
+            rw [fresh] at held
+            cases held
+          · exact held) sized
+      have held : (a.blocks.insert blockRoot ⟨fork, signed.message⟩)[blockRoot]? =
+          some ⟨fork, signed.message⟩ := by
+        rw [getElem?_insert_root]
+        simp
+      have v0 := recordBlockPtcVotes_sizedBy vote held (SizedBy.of_votes rfl rfl grown)
+      obtain ⟨t1, a1⟩ := recordBlockTimeliness_votes record
+      exact SizedBy.of_sameMaps
+        ((updateCheckpoints_sameMaps _ _ _).trans (computePulledUpTip_sameMaps added))
+        (SizedBy.of_sameMaps (updateProposerBoostRoot_sameMaps boost)
+          (SizedBy.of_votes t1 a1 v0))
+
+/-- In a reachable store each vote of the payload committee sits at a block, sized by its fork. -/
+private theorem Reachable.sizedBy (reachable : Reachable config anchorState anchorBlock store) :
+    SizedBy store.blocks store := by
+  induction reachable with
+  | anchor made =>
+    obtain ⟨anchorRoot, hashed, blocks, -⟩ := getForkchoiceStore_maps made
+    obtain ⟨anchorRoot', hashed', -, -, -, -, timely, available⟩ :=
+      getForkchoiceStore_fields made
+    rw [hashed] at hashed'
+    cases hashed'
+    intro root votes found
+    rw [timely, available] at found
+    rw [blocks, getElem?_insert_root]
+    by_cases gloas : Fork.glamsterdam ≤ anchorFork
+    · simp only [gloas, ↓reduceIte, getElem?_insert_root, Std.TreeMap.getElem?_emptyc] at found
+      rcases found with found | found <;> split at found <;> cases found <;>
+        rename_i same <;> simp only [same, ↓reduceIte] <;>
+        exact ⟨_, rfl, Array.size_replicate⟩
+    · simp [gloas] at found
+  | tick _ ticked ih =>
+    obtain ⟨-, -, blocks, -⟩ := onTick_frame ticked
+    rw [blocks]
+    exact SizedBy.of_sameMaps (onTick_sameMaps ticked) ih
+  | attestation _ attested ih =>
+    obtain ⟨-, blocks, -⟩ := onAttestation_frame attested
+    obtain ⟨-, -, timely, available, -⟩ := onAttestation_maps attested
+    rw [blocks]
+    exact SizedBy.of_votes timely available ih
+  | attesterSlashing _ slashed ih =>
+    obtain ⟨-, blocks, -⟩ := onAttesterSlashing_frame slashed
+    rw [blocks]
+    exact SizedBy.of_sameMaps (onAttesterSlashing_sameMaps slashed) ih
+  | payloadAttestation _ voted ih =>
+    have sized := onPayloadAttestationMessage_sizedBy voted ih
+    obtain ⟨-, blocks, -⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
+    rw [blocks]
+    exact sized
+  | envelope _ accepted ih =>
+    obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
+    exact ih
+  | block _ added ih => exact onBlock_sizedBy added ih
+
+/-- In a reachable store each timeliness vote on a block has the size of the block's committee. -/
+theorem Reachable.payloadTimelinessVote_size
+    (reachable : Reachable config anchorState anchorBlock store) {root : Root}
+    {block : ForkedBeaconBlock preset} {votes : Array (Option Bool)}
+    (held : store.blocks[root]? = some block)
+    (found : store.payloadTimelinessVote[root]? = some votes) :
+    votes.size = (ptcSize preset block.fork).toNat := by
+  obtain ⟨other, heldOther, size⟩ := reachable.sizedBy root votes (.inl found)
+  cases held.symm.trans heldOther
+  exact size
+
+/-- In a reachable store each availability vote on a block has the size of the block's committee.
+-/
+theorem Reachable.payloadDataAvailabilityVote_size
+    (reachable : Reachable config anchorState anchorBlock store) {root : Root}
+    {block : ForkedBeaconBlock preset} {votes : Array (Option Bool)}
+    (held : store.blocks[root]? = some block)
+    (found : store.payloadDataAvailabilityVote[root]? = some votes) :
+    votes.size = (ptcSize preset block.fork).toNat := by
+  obtain ⟨other, heldOther, size⟩ := reachable.sizedBy root votes (.inr found)
+  cases held.symm.trans heldOther
+  exact size
+
+/-- Each block of a reachable store has the state after it, at the fork of the block. -/
+theorem Reachable.blockState_of_block (reachable : Reachable config anchorState anchorBlock store)
+    {root : Root} {block : ForkedBeaconBlock preset} (held : store.blocks[root]? = some block) :
+    ∃ state, store.blockStates[root]? = some ⟨block.fork, state⟩ := by
+  induction reachable generalizing root block with
+  | anchor made =>
+    obtain ⟨anchorRoot, -, blocks, states⟩ := getForkchoiceStore_maps made
+    rw [blocks, getElem?_insert_root] at held
+    rw [states, getElem?_insert_root]
+    by_cases same : anchorRoot = root
+    · simp only [same, ↓reduceIte, Option.some.injEq] at held ⊢
+      subst held
+      exact ⟨_, rfl⟩
+    · simp [same] at held
+  | tick _ ticked ih =>
+    obtain ⟨-, -, blocks, states⟩ := onTick_frame ticked
+    rw [blocks] at held
+    rw [states]
+    exact ih held
+  | attestation _ attested ih =>
+    obtain ⟨-, blocks, states, -⟩ := onAttestation_frame attested
+    rw [blocks] at held
+    rw [states]
+    exact ih held
+  | attesterSlashing _ slashed ih =>
+    obtain ⟨-, blocks, states, -⟩ := onAttesterSlashing_frame slashed
+    rw [blocks] at held
+    rw [states]
+    exact ih held
+  | payloadAttestation _ voted ih =>
+    obtain ⟨-, blocks, states⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
+    rw [blocks] at held
+    rw [states]
+    exact ih held
+  | envelope _ accepted ih =>
+    obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
+    rw [blocks] at held
+    rw [states]
+    exact ih held
+  | block _ added ih =>
+    rcases onBlock_same_or_insert added with
+      same | ⟨blockRoot, -, -, blocks, _, state, -, -, states⟩
+    · subst same
+      exact ih held
+    rw [blocks, getElem?_insert_root] at held
+    rw [states, getElem?_insert_root]
+    by_cases same : blockRoot = root
+    · simp only [same, ↓reduceIte, Option.some.injEq] at held ⊢
+      subst held
+      exact ⟨_, rfl⟩
+    · simp only [same, ↓reduceIte] at held ⊢
+      exact ih held
 
 /-- Before Gloas a store that the handlers build at the fork of the anchor holds no payload. -/
 theorem ReachableAt.payloads_eq_empty_of_lt

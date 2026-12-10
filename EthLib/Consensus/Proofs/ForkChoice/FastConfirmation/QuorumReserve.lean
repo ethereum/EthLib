@@ -1064,7 +1064,7 @@ def QuorumDriftWithin (horizon : Epoch) (last : ℕ) : Prop :=
   ∀ u ∈ J, ∀ n (head : Root) (pulled anc : BeaconState preset fork) (target : Checkpoint),
     (e.world n).time ≤ last →
     -- The call reads the pulled-up head state and the current target of an honest store.
-    ((e.world n).state u).getPulledUpHeadState config fork head = .ok pulled →
+    ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, pulled⟩ →
     ((e.world n).state u).getCurrentTarget config fork head = .ok target →
     ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ →
     ∀ w ∈ J, ∀ k (root : Root) (rootState state : BeaconState preset fork),

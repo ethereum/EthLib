@@ -79,7 +79,7 @@ theorem Store.ForwardReachableWith.supportersOf_mem_committees_of_near
     (near : (computeEpochAtSlot preset currentSlot).toNat ≤
       (computeEpochAtSlot preset startSlot).toNat + 1)
     -- The rule reads the committees in the state of the head.
-    (participantsOk : store.getCommitteesBetweenSlots config head startSlot lastSlot =
+    (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot lastSlot =
       .ok participants) :
     ∀ v ∈ store.supportersOf fork balanceSource ⟨root, .pending⟩, v ∈ participants := by
   intro v supporter
@@ -155,7 +155,7 @@ theorem Store.ForwardReachableWith.supportersOf_mem_committees {checks : Signatu
     -- The range holds no whole epoch.
     (partialRange : isFullValidatorSetCovered preset startSlot lastSlot = .ok false)
     -- The rule reads the committees in the state of the head.
-    (participantsOk : store.getCommitteesBetweenSlots config head startSlot lastSlot =
+    (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot lastSlot =
       .ok participants) :
     ∀ v ∈ store.supportersOf fork balanceSource ⟨root, .pending⟩, v ∈ participants :=
   reached.supportersOf_mem_committees_of_near anchorSlot minLookahead maxLookahead ring slotOk
@@ -197,20 +197,20 @@ theorem Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRang
     -- The range ends at the slot before the current one.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
     (maximumOk :
-      store.computeCommitteeWeightBetweenSlots config head balanceSource firstSlot lastSlot =
+      store.computeCommitteeWeightBetweenSlots config fork head balanceSource firstSlot lastSlot =
         .ok maximumSupport)
     (discountOk :
       store.computeEmptySlotSupportDiscount config fork head balanceSource root = .ok discount)
-    (adversaryOk : store.getAdversarialWeight config head balanceSource root = .ok adversary)
+    (adversaryOk : store.getAdversarialWeight config fork head balanceSource root = .ok adversary)
     -- The range starts at or before the slot of the block.
     (startLe : startSlot ≤ block.slot)
     -- The adversary of the range must be the adversary of the block.
     --
     -- The range that the rule uses for the block is one such range.
-    (rangeOk : store.computeAdversarialWeight config head balanceSource startSlot lastSlot =
+    (rangeOk : store.computeAdversarialWeight config fork head balanceSource startSlot lastSlot =
       .ok adversary)
     (partialRange : isFullValidatorSetCovered preset startSlot lastSlot = .ok false)
-    (participantsOk : store.getCommitteesBetweenSlots config head startSlot lastSlot =
+    (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot lastSlot =
       .ok participants)
     -- The head descends from the block.
     (descends : store.isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)

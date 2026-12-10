@@ -113,7 +113,7 @@ def PinGuarded (last : ℕ) : Prop :=
     (target : Checkpoint),
     (e.world n).time ≤ last →
     ((e.world n).state u).getHead config fork = .ok node →
-    ((e.world n).state u).getPulledUpHeadState config fork node.root = .ok pulled →
+    ((e.world n).state u).getPulledUpHeadState config node.root = .ok ⟨fork, pulled⟩ →
     ((e.world n).state u).getCurrentTarget config fork node.root = .ok target →
     ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ →
     (getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
@@ -526,7 +526,7 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setti
     genesis pre storeBound enough terminal caller receiver headOk check targetOk reserved
     afterAnchor callOk callBeginOk atCall
     originEpochOk descends nextOk firstOk beginOk covers callBound byTime ready sameEpoch early
-    pins
+    pins forkWindow
 
 end
 

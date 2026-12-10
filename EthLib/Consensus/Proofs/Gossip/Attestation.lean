@@ -969,7 +969,7 @@ theorem voteState_of_within {base : BeaconState preset fork} (pq : .pq ≤ fork)
     (fits : (getCurrentEpoch base).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
     (near : epoch ≤ getCurrentEpoch base + preset.MIN_SEED_LOOKAHEAD) :
     store.voteState config fork checks root epoch = .ok base := by
-  have found := Store.blockState_ok_iff.mpr found
+  have found := Store.forkedBlockState_ok_iff.mpr found
   simp [Store.voteState, pq, found, addChecked, fits, UInt64.not_lt.mpr near,
     bind, Except.bind, Except.mapError, pure, Except.pure]
 
@@ -987,7 +987,7 @@ theorem voteState_of_past {base : BeaconState preset fork} (pq : .pq ≤ fork)
     (startOf : computeStartSlotAtEpoch preset epoch = .ok start) :
     store.voteState config fork checks root epoch =
       (processSlots config checks base start).mapError .transition := by
-  have found := Store.blockState_ok_iff.mpr found
+  have found := Store.forkedBlockState_ok_iff.mpr found
   simp [Store.voteState, pq, found, addChecked, fits, past, startOf,
     bind, Except.bind, Except.mapError]
 
@@ -1001,11 +1001,15 @@ theorem blockStateAtEpoch_start_le_slot
     (stateOf : store.blockStateAtEpoch config fork checks root epoch = .ok state) :
     start ≤ state.slot := by
   rw [Store.blockStateAtEpoch] at stateOf
-  cases baseOf : store.blockState fork root with
-  | error e => rw [baseOf] at stateOf; simp [bind, Except.bind] at stateOf
+  cases forkedOf : store.forkedBlockState root with
+  | error e => rw [forkedOf] at stateOf; simp [bind, Except.bind] at stateOf
+  | ok forked =>
+  rw [forkedOf] at stateOf
+  simp only [bind, Except.bind, startOf, Except.mapError] at stateOf
+  cases baseOf : forkedStateAt config fork checks root forked start with
+  | error e => simp only [baseOf] at stateOf; cases stateOf
   | ok base =>
-    rw [baseOf] at stateOf
-    simp only [bind, Except.bind, startOf, Except.mapError] at stateOf
+    simp only [baseOf] at stateOf
     split at stateOf
     · -- The block is behind the epoch start, so its state is advanced to the epoch start.
       have advanced : processSlots config checks base start = .ok state :=

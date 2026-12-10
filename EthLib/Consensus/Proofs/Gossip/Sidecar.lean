@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Gossip.Sidecar
 public import EthLib.Consensus.Proofs.Containers.Forked
 public import EthLib.Consensus.Proofs.ForkChoice.Store
+public import EthLib.Consensus.Proofs.Gossip.Block
 public import EthLib.Networking.Proofs.Gossip.Validation
 
 /-!
@@ -120,10 +121,11 @@ theorem validateSidecarHeader_of_proposer_out_of_range
           s!"{noun} is not from a slot greater than the latest finalized slot").andThen fun _ =>
         .reject "proposer index out of range") := by
   unfold validateSidecarHeader
-  have parentKnownRead := Store.blockState_ok_iff.mpr parentKnown
-  simp only [clock, start, known, parentKnown, parentKnownRead,
-    head, outOfRange, bind, Except.bind, pure,
-    Except.pure, Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen,
+  obtain ⟨node, headOk, headRead⟩ := Store.headState_ok head
+  have headAcross := Store.blockStateAcross_of_blockState (config := config) (checks := checks)
+    (slot := signed.message.slot) headRead
+  simp only [clock, start, known, parentKnown, headOk, headAcross, outOfRange, bind, Except.bind,
+    pure, Except.pure, Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
 
 /-- The outcome of a header is its chain of checks, in order.
@@ -141,7 +143,8 @@ theorem validateSidecarHeader_eq
     (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (data : proofs () = .ok checked)
-    (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
+    (proposerOf : expectedProposer config fork checks signed.message.parentRoot
+      ⟨fork, parentState⟩ signed.message.slot = .ok expected) :
     validateSidecarHeader config checks store noun signedNoun signed currentTimeMs proofs =
       .ok ((ignoreUnless (!future) s!"{noun} is from a future slot").andThen fun _ =>
         (ignoreUnless (decide (finalizedSlot < signed.message.slot))
@@ -155,9 +158,11 @@ theorem validateSidecarHeader_eq
         rejectUnless (signed.message.proposerIndex == expected)
           s!"{noun} proposer_index does not match expected proposer") := by
   unfold validateSidecarHeader
-  have parentKnownRead := Store.blockState_ok_iff.mpr parentKnown
-  simp only [clock, start, known, parentKnown, parentKnownRead,
-    head, found, signature, checkpoint, data,
+  obtain ⟨node, headOk, headRead⟩ := Store.headState_ok head
+  have headAcross := Store.blockStateAcross_of_blockState (config := config) (checks := checks)
+    (slot := signed.message.slot) headRead
+  simp only [clock, start, known, parentKnown, headOk, headAcross, found, signature, checkpoint,
+    data,
     proposerOf, bind, Except.bind, pure, Except.pure, Except.mapError, ignoreUnless_andThenM,
     ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
@@ -285,8 +290,8 @@ theorem validateBlobSidecar_eq
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
       sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
-    (proposerOf : expectedProposer config checks parentState
-      sidecar.signedBlockHeader.message.slot = .ok expected) :
+    (proposerOf : expectedProposer config fork checks sidecar.signedBlockHeader.message.parentRoot
+      ⟨fork, parentState⟩ sidecar.signedBlockHeader.message.slot = .ok expected) :
     validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs subnetId =
       .ok ((ignoreUnless (!seen.blobSidecarTuples.contains (blobSidecarKey sidecar))
           "already seen blob sidecar from this proposer for this slot and index").andThen fun _ =>
@@ -338,8 +343,8 @@ theorem validateBlobSidecar_eq_accept
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
       sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
-    (proposerOf : expectedProposer config checks parentState
-      sidecar.signedBlockHeader.message.slot = .ok expected) :
+    (proposerOf : expectedProposer config fork checks sidecar.signedBlockHeader.message.parentRoot
+      ⟨fork, parentState⟩ sidecar.signedBlockHeader.message.slot = .ok expected) :
     validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs subnetId =
         .ok accept ↔
       blobSidecarKey sidecar ∉ seen.blobSidecarTuples ∧
@@ -374,8 +379,8 @@ theorem validateBlobSidecar_ignored
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
       sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
-    (proposerOf : expectedProposer config checks parentState
-      sidecar.signedBlockHeader.message.slot = .ok expected) :
+    (proposerOf : expectedProposer config fork checks sidecar.signedBlockHeader.message.parentRoot
+      ⟨fork, parentState⟩ sidecar.signedBlockHeader.message.slot = .ok expected) :
     (∃ reason, validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs
         subnetId = .ok (.ignore reason)) ↔
       blobSidecarKey sidecar ∈ seen.blobSidecarTuples ∨
@@ -408,8 +413,8 @@ theorem validateBlobSidecar_rejected
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
       sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
-    (proposerOf : expectedProposer config checks parentState
-      sidecar.signedBlockHeader.message.slot = .ok expected) :
+    (proposerOf : expectedProposer config fork checks sidecar.signedBlockHeader.message.parentRoot
+      ⟨fork, parentState⟩ sidecar.signedBlockHeader.message.slot = .ok expected) :
     (∃ reason, validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs
         subnetId = .ok (.reject reason)) ↔
       blobSidecarKey sidecar ∉ seen.blobSidecarTuples ∧
@@ -564,7 +569,8 @@ theorem validateDataColumnSidecar_eq
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
       kzgValid)
-    (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
+    (proposerOf : expectedProposer config fork checks signed.message.parentRoot
+      ⟨fork, parentState⟩ signed.message.slot = .ok expected) :
     validateDataColumnSidecar config checks setup seen store columns sidecar currentTimeMs
         subnetId =
       .ok ((ignoreUnless
@@ -615,7 +621,8 @@ theorem validateDataColumnSidecar_eq_accept
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
       kzgValid)
-    (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
+    (proposerOf : expectedProposer config fork checks signed.message.parentRoot
+      ⟨fork, parentState⟩ signed.message.slot = .ok expected) :
     validateDataColumnSidecar config checks setup seen store columns sidecar currentTimeMs
         subnetId = .ok accept ↔
       dataColumnSidecarKey columns.2 sidecar ∉ seen.dataColumnSidecarTuples ∧
@@ -649,7 +656,8 @@ theorem validateDataColumnSidecar_ignored
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
       kzgValid)
-    (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
+    (proposerOf : expectedProposer config fork checks signed.message.parentRoot
+      ⟨fork, parentState⟩ signed.message.slot = .ok expected) :
     (∃ reason, validateDataColumnSidecar config checks setup seen store columns sidecar
         currentTimeMs subnetId = .ok (.ignore reason)) ↔
       dataColumnSidecarKey columns.2 sidecar ∈ seen.dataColumnSidecarTuples ∨
@@ -681,7 +689,8 @@ theorem validateDataColumnSidecar_rejected
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
       kzgValid)
-    (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
+    (proposerOf : expectedProposer config fork checks signed.message.parentRoot
+      ⟨fork, parentState⟩ signed.message.slot = .ok expected) :
     (∃ reason, validateDataColumnSidecar config checks setup seen store columns sidecar
         currentTimeMs subnetId = .ok (.reject reason)) ↔
       dataColumnSidecarKey columns.2 sidecar ∉ seen.dataColumnSidecarTuples ∧
@@ -849,7 +858,6 @@ theorem validateGloasDataColumnSidecar_shape
   repeat' (first | split | intro)
   all_goals simp_all [pure, Except.pure, Except.mapError, verifyDataColumnSidecar,
     DataColumnSidecar.commitments_of_gloas (gloas := gloas), BeaconBlock.bidCommitments]
-  all_goals omega
 
 end GloasColumn
 
@@ -1030,8 +1038,8 @@ theorem partialHeaderOutcome_eq
       header.signedBlockHeader = .ok valid)
     (checkpoint : store.getCheckpointBlock fork header.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
-    (proposerOf : expectedProposer config checks parentState
-      header.signedBlockHeader.message.slot = .ok expected) :
+    (proposerOf : expectedProposer config fork checks header.signedBlockHeader.message.parentRoot
+      ⟨fork, parentState⟩ header.signedBlockHeader.message.slot = .ok expected) :
     partialHeaderOutcome config checks headers store root header currentTimeMs =
       .ok ((rejectUnless ((headers.find? root).all (· == header))
           "header differs from previously validated header").andThen fun _ =>
@@ -1081,8 +1089,8 @@ theorem partialHeaderOutcome_eq_accept
       header.signedBlockHeader = .ok valid)
     (checkpoint : store.getCheckpointBlock fork header.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
-    (proposerOf : expectedProposer config checks parentState
-      header.signedBlockHeader.message.slot = .ok expected) :
+    (proposerOf : expectedProposer config fork checks header.signedBlockHeader.message.parentRoot
+      ⟨fork, parentState⟩ header.signedBlockHeader.message.slot = .ok expected) :
     partialHeaderOutcome config checks headers store root header currentTimeMs = .ok accept ↔
       (∀ prior, headers.find? root = some prior → prior = header) ∧ blockRoot = root ∧
         header.kzgCommitments.data.size ≠ 0 ∧
@@ -1096,7 +1104,7 @@ theorem partialHeaderOutcome_eq_accept
   rw [partialHeaderOutcome_eq hash clock start known parentKnown head found signature checkpoint
     proposerOf]
   simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
-  cases headers.find? root <;> simp <;> grind
+  cases headers.find? root <;> simp
 
 /-- Once its inputs are computed, a partial header is ignored exactly when the clock ignores it.
 
@@ -1117,8 +1125,8 @@ theorem partialHeaderOutcome_ignored
       header.signedBlockHeader = .ok valid)
     (checkpoint : store.getCheckpointBlock fork header.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
-    (proposerOf : expectedProposer config checks parentState
-      header.signedBlockHeader.message.slot = .ok expected) :
+    (proposerOf : expectedProposer config fork checks header.signedBlockHeader.message.parentRoot
+      ⟨fork, parentState⟩ header.signedBlockHeader.message.slot = .ok expected) :
     (∃ reason, partialHeaderOutcome config checks headers store root header currentTimeMs =
         .ok (.ignore reason)) ↔
       (∀ prior, headers.find? root = some prior → prior = header) ∧ blockRoot = root ∧
@@ -1151,8 +1159,8 @@ theorem partialHeaderOutcome_rejected
       header.signedBlockHeader = .ok valid)
     (checkpoint : store.getCheckpointBlock fork header.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
-    (proposerOf : expectedProposer config checks parentState
-      header.signedBlockHeader.message.slot = .ok expected) :
+    (proposerOf : expectedProposer config fork checks header.signedBlockHeader.message.parentRoot
+      ⟨fork, parentState⟩ header.signedBlockHeader.message.slot = .ok expected) :
     (∃ reason, partialHeaderOutcome config checks headers store root header currentTimeMs =
         .ok (.reject reason)) ↔
       (∃ prior, headers.find? root = some prior ∧ prior ≠ header) ∨ blockRoot ≠ root ∨

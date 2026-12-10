@@ -257,20 +257,20 @@ private theorem forIn_equivocators_ok_iff {stateFork : Fork}
 /-- A walk over the committees of some indices adds the balances of their equivocators.
 
 It succeeds exactly when each committee is found, each equivocator is known, and the sum fits. -/
-private theorem forIn_committees_ok_iff {stateFork justifiedFork : Fork}
+private theorem forIn_committees_ok_iff {stateFork justifiedFork rulesFork : Fork}
     {state : BeaconState preset stateFork} {justified : BeaconState preset justifiedFork}
     {slot : Slot}
     {indices : List Nat} {start stop : Nat} (small : start < 2 ^ 64) :
     forIn indices start (fun (index weight : Nat) => do
         let committee ← Except.mapError ForkChoiceError.accessor
-          (getBeaconCommittee config state slot index.toUInt64)
+          (getBeaconCommittee config state slot index.toUInt64 rulesFork)
         let next ← forIn committee weight (equivocatorStep store justified)
         if 2 ^ 64 ≤ next then do
           throw (ForkChoiceError.arith ArithError.overflow)
           Except.ok (ForInStep.yield next)
         else Except.ok (ForInStep.yield next)) = .ok stop ↔
       ∃ committees, indices.mapM
-        (fun index => getBeaconCommittee config state slot index.toUInt64) =
+        (fun index => getBeaconCommittee config state slot index.toUInt64 rulesFork) =
           .ok committees ∧
         (∀ validator ∈ committees.flatMap Array.toList,
           store.equivocatingIndices.contains validator = true →
@@ -338,8 +338,8 @@ theorem isHeadWeak_ok_iff {root : Root} {weak : Bool} :
         -- Its equivocators are those of the committees of its slot, in the state of the head.
         (List.range
             (getCommitteeCountPerSlot config state.state
-              (computeEpochAtSlot preset block.slot)).toNat).mapM
-          (fun index => getBeaconCommittee config state.state block.slot index.toUInt64) =
+              (computeEpochAtSlot preset block.slot) fork).toNat).mapM
+          (fun index => getBeaconCommittee config state.state block.slot index.toUInt64 fork) =
             .ok committees ∧
         -- The justified state must hold each equivocator.
         (∀ validator ∈ committees.flatMap Array.toList,

@@ -101,10 +101,7 @@ def produceAttestationData (config : Config) (store : Store preset)
   -- The head of the store, its block and the state after it; a missing one gives code 500.
   let head ← (store.getHead config fork).mapError fun _ => internalError "no head"
   let some block := store.blocks[head.root]? | .error (internalError "unknown head block")
-  --
-  -- EthLib's choice: a head state of another fork gives code 500 too.
-  let some headState :=
-    store.blockState? fork head.root | .error (internalError "unknown head state")
+  let some headState := store.blockStates[head.root]? | .error (internalError "unknown head state")
   -- The source: code 503 when the block of the data is optimistic, here the head node.
   --
   -- EthLib's choice: an optimistic full head gives code 503 even for data of its own slot.
@@ -118,7 +115,18 @@ def produceAttestationData (config : Config) (store : Store preset)
   -- The state of the head block, taken through the empty slots up to the slot.
   --
   -- A slot before the head gives code 400.
-  let state ← stateAtSlot config headState slot
+  --
+  -- A head state of an earlier fork crosses the upgrades on the way.
+  --
+  -- EthLib's choice: a head state that does not reach the given fork by the slot gives code 500.
+  --
+  -- So does one of an earlier fork at the slot itself.
+  let state ← match headState.get? fork with
+    | some headState => stateAtSlot config headState slot
+    | none =>
+      if slot < headState.state.slot then .error (slotBeforeHead slot)
+      else (forkedStateAt config fork .bls head.root headState slot).mapError fun _ =>
+        internalError "no state at the slot"
   -- The data, with the index by the rule of the given fork.
   --
   -- Before Electra: the requested committee index.

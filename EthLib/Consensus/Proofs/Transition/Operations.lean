@@ -261,18 +261,19 @@ Each index is checked against the count of committees per slot of the target epo
 Each committee is cut with the count of committees per slot of the epoch of the slot.
 
 The committees of an attestation, cut from one shuffle, are checked each in turn. -/
-theorem attestationCommitteesSize_of_attesterShuffle {data : AttestationData}
+theorem attestationCommitteesSize_of_attesterShuffle {rulesFork : Base.Fork}
+    {data : AttestationData}
     {active : Array ValidatorIndex} {shuffled : Array UInt64}
     (shuffleOk :
       attesterShuffle state (computeEpochAtSlot preset data.slot) = .ok (active, shuffled))
-    (countOk : getCommitteeCountPerSlotChecked config state data.target.epoch =
-      .ok (getCommitteeCountPerSlot config state data.target.epoch))
+    (countOk : getCommitteeCountPerSlotChecked config state data.target.epoch rulesFork =
+      .ok (getCommitteeCountPerSlot config state data.target.epoch rulesFork))
     (bits : Array Bool) (committees : List CommitteeIndex) (offset : Nat) :
-    attestationCommitteesSize config state data bits committees offset =
+    attestationCommitteesSize config state data bits rulesFork committees offset =
       attestationCommitteesSizeOf preset data.slot bits
-        (getCommitteeCountPerSlot config state data.target.epoch)
+        (getCommitteeCountPerSlot config state data.target.epoch rulesFork)
         (getCommitteeCountPerSlot config state
-          (computeEpochAtSlot preset data.slot)) active shuffled
+          (computeEpochAtSlot preset data.slot) rulesFork) active shuffled
         committees offset := by
   cases committees with
   | nil => rfl
@@ -281,13 +282,14 @@ theorem attestationCommitteesSize_of_attesterShuffle {data : AttestationData}
       liftAccessor,
       Except.mapError, bind, Except.bind]
     -- The left side checks the first index twice, and a check that passed passes again.
-    cases ensure (index < getCommitteeCountPerSlot config state data.target.epoch)
+    cases ensure (index < getCommitteeCountPerSlot config state data.target.epoch rulesFork)
       (TransitionError.committeeIndexOutOfRange index
-        (getCommitteeCountPerSlot config state data.target.epoch)) <;> rfl
+        (getCommitteeCountPerSlot config state data.target.epoch rulesFork)) <;> rfl
 
 /-- From Electra: the total size of no committee is the offset that it starts from. -/
-theorem attestationCommitteesSize_nil (data : AttestationData) (bits : Array Bool)
-    (offset : Nat) : attestationCommitteesSize config state data bits [] offset = .ok offset :=
+theorem attestationCommitteesSize_nil {rulesFork : Base.Fork} (data : AttestationData)
+    (bits : Array Bool) (offset : Nat) :
+    attestationCommitteesSize config state data bits rulesFork [] offset = .ok offset :=
   rfl
 
 /-- From Electra: the total size of a list of committees adds the first committee, then the rest.
@@ -295,16 +297,18 @@ theorem attestationCommitteesSize_nil (data : AttestationData) (bits : Array Boo
 The committees share one shuffle, and the first committee alone passes the same checks.
 
 The two sides fail with the same error too. -/
-theorem attestationCommitteesSize_cons (data : AttestationData) (bits : Array Bool)
-    (index : CommitteeIndex) (rest : List CommitteeIndex) (offset : Nat) :
-    attestationCommitteesSize config state data bits (index :: rest) offset = (do
-      let count ← liftAccessor (getCommitteeCountPerSlotChecked config state data.target.epoch)
+theorem attestationCommitteesSize_cons {rulesFork : Base.Fork} (data : AttestationData)
+    (bits : Array Bool) (index : CommitteeIndex) (rest : List CommitteeIndex) (offset : Nat) :
+    attestationCommitteesSize config state data bits rulesFork (index :: rest) offset = (do
+      let count ←
+        liftAccessor (getCommitteeCountPerSlotChecked config state data.target.epoch rulesFork)
       ensure (index < count) (.committeeIndexOutOfRange index count)
-      let committee ← liftAccessor (getBeaconCommittee config state data.slot index)
+      let committee ← liftAccessor (getBeaconCommittee config state data.slot index rulesFork)
       let attesters ← liftAccessor (committeeAttesters bits offset committee)
       ensure (attesters ≠ []) (.noCommitteeAttester index)
-      attestationCommitteesSize config state data bits rest (offset + committee.size)) := by
-  cases countOk : getCommitteeCountPerSlotChecked config state data.target.epoch with
+      attestationCommitteesSize config state data bits rulesFork rest
+        (offset + committee.size)) := by
+  cases countOk : getCommitteeCountPerSlotChecked config state data.target.epoch rulesFork with
   | error error =>
     simp [attestationCommitteesSize, countOk, liftAccessor, Except.mapError, bind, Except.bind]
   | ok count =>
@@ -331,13 +335,13 @@ theorem lt_getCommitteeCountPerSlot_of_checkAttestationCommittees
     (named : if electra : .pectra ≤ fork then
         index ∈ getCommitteeIndices (attestation.committeeBits electra)
       else index = attestation.data.index) :
-    index < getCommitteeCountPerSlot config state attestation.data.target.epoch := by
+    index < getCommitteeCountPerSlot config state attestation.data.target.epoch fork := by
   -- Each committee of the walk has its index checked against the count.
   have walk : ∀ {committees : List CommitteeIndex} {offset size : Nat},
       attestationCommitteesSize config state attestation.data attestation.aggregationBits.bits
-        committees offset = .ok size →
+        fork committees offset = .ok size →
       index ∈ committees →
-        index < getCommitteeCountPerSlot config state attestation.data.target.epoch := by
+        index < getCommitteeCountPerSlot config state attestation.data.target.epoch fork := by
     intro committees
     induction committees with
     | nil =>
@@ -359,7 +363,7 @@ theorem lt_getCommitteeCountPerSlot_of_checkAttestationCommittees
   · simp only [electra, ↓reduceDIte] at named
     simp only [checkAttestationCommittees, electra, ↓reduceDIte] at checked
     obtain ⟨size, sizeOk⟩ : ∃ size, attestationCommitteesSize config state attestation.data
-        attestation.aggregationBits.bits
+        attestation.aggregationBits.bits fork
         (getCommitteeIndices (attestation.committeeBits electra)) 0 = .ok size := by
       split at checked <;>
       · obtain ⟨size, sizeOk, -⟩ := bind_ok_iff.mp (bind_unit_ok_iff.mp checked).2
@@ -385,8 +389,8 @@ theorem exists_mem_getBeaconCommittee_of_checkAttestationCommittees
     (indexedOk : getIndexedAttestation config state attestation proof = .ok indexed)
     (attests : validator ∈ indexed.attestingIndices.data.toList) :
     ∃ index committee,
-      index < getCommitteeCountPerSlot config state attestation.data.target.epoch ∧
-      getBeaconCommittee config state attestation.data.slot index = .ok committee ∧
+      index < getCommitteeCountPerSlot config state attestation.data.target.epoch fork ∧
+      getBeaconCommittee config state attestation.data.slot index fork = .ok committee ∧
       validator ∈ committee := by
   obtain ⟨attesters, attestersOk, data⟩ := getAttestingIndices_of_getIndexedAttestation indexedOk
   rw [data] at attests

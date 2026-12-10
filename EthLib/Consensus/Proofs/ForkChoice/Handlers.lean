@@ -40,6 +40,63 @@ theorem lookaheadState_slot {config : Config} {checks : SignatureChecks}
     cases computed
     exact UInt64.le_antisymm early (UInt64.not_lt.mp notBelow)
 
+/-- A state of the fork of the rule is read as it is, with no slot to cross. -/
+theorem forkedStateAt_self {config : Config} {checks : SignatureChecks} {root : Root}
+    {state : BeaconState preset fork} {slot : Slot} :
+    forkedStateAt config fork checks root ⟨fork, state⟩ slot = .ok state := by
+  simp [forkedStateAt, pure, Except.pure]
+
+/-- A state read at the fork of a rule comes from a state of that fork or of an earlier one. -/
+theorem forkedStateAt_fork_le {config : Config} {checks : SignatureChecks} {root : Root}
+    {forked : ForkedBeaconState preset} {slot : Slot} {state : BeaconState preset fork}
+    (computed : forkedStateAt config fork checks root forked slot = .ok state) :
+    forked.fork ≤ fork := by
+  unfold forkedStateAt at computed
+  split at computed
+  · rename_i same
+    rw [ForkedBeaconState.get?_eq_some_iff.mp same]
+    exact Nat.le_refl _
+  · split at computed
+    · rename_i earlier
+      exact Nat.le_of_lt earlier
+    · cases computed
+
+/-- A state of an earlier fork read at the fork of a rule is at the slot that it was read for. -/
+theorem forkedStateAt_slot {config : Config} {checks : SignatureChecks} {root : Root}
+    {forked : ForkedBeaconState preset} {slot : Slot} {state : BeaconState preset fork}
+    (other : forked.get? fork = none)
+    (computed : forkedStateAt config fork checks root forked slot = .ok state) :
+    state.slot = slot := by
+  unfold forkedStateAt at computed
+  simp only [other] at computed
+  split at computed
+  case isFalse => cases computed
+  simp only [bind_ok_iff] at computed
+  obtain ⟨advanced, advancedOk, computed⟩ := computed
+  split at computed
+  · rename_i reached
+    cases computed
+    rw [ForkedBeaconState.get?_eq_some_iff.mp reached] at advancedOk
+    exact (processSlotsAcross_slot (mapError_ok_iff.mp advancedOk)).2
+  · cases computed
+
+/-- A state of an earlier fork that the slots carry to the fork of the rule is read as that state.
+-/
+theorem forkedStateAt_of_processSlotsAcross {config : Config} {checks : SignatureChecks}
+    {root : Root} {forked : ForkedBeaconState preset} {slot : Slot}
+    {advanced : BeaconState preset fork} (other : forked.get? fork = none)
+    (slots : processSlotsAcross config checks forked slot = .ok ⟨fork, advanced⟩) :
+    forkedStateAt config fork checks root forked slot = .ok advanced := by
+  -- The slots never lower the fork, and the state is not of the fork of the rule.
+  have earlier : forked.fork < fork := by
+    refine Std.lt_of_le_of_ne (processSlotsAcross_fork_le slots) fun same => ?_
+    obtain ⟨heldFork, state⟩ := forked
+    dsimp only at same
+    subst same
+    simp at other
+  simp [forkedStateAt, other, earlier, slots, Except.mapError, bind, Except.bind, pure,
+    Except.pure]
+
 /-- Setting the votes at some positions keeps their number, and needs each position within them.
 
 Each of those positions then holds the value, and every other position stays as it was. -/

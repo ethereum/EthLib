@@ -120,8 +120,8 @@ private theorem attestationCommitteesSize_honest (within : state.RegistryWithinL
     {before : List Bool}
     (split : bits.toList = before ++ selected.flatMap fun pair =>
       List.ofFn fun seat : Fin pair.2.size => decide (pair.2[seat] ∈ honest)) :
-    attestationCommitteesSize config state data bits (selected.map (·.1.toUInt64)) before.length =
-      .ok bits.size := by
+    attestationCommitteesSize config state data bits fork (selected.map (·.1.toUInt64))
+      before.length = .ok bits.size := by
   induction selected generalizing before with
   | nil =>
     have lengths := congrArg List.length split

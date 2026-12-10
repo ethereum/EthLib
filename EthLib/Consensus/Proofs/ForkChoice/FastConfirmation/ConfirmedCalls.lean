@@ -74,15 +74,15 @@ def MemberObligations [DecidablePred (· ∈ J)] (u : ValidatorIndex) (n : ℕ) 
     computeProposerScore config source = .ok boost →
     addChecked parent.slot 1 = .ok first → subChecked slot 1 = .ok last →
     subChecked block.slot 1 = .ok beforeBlock →
-    ((e.world n).state u).computeCommitteeWeightBetweenSlots config head source first last =
+    ((e.world n).state u).computeCommitteeWeightBetweenSlots config fork head source first last =
       .ok maximum →
-    ((e.world n).state u).getCommitteesBetweenSlots config head first beforeBlock =
+    ((e.world n).state u).getCommitteesBetweenSlots config fork head first beforeBlock =
       .ok parentParticipants →
     ((e.world n).state u).scoreFromTally fork (((e.world n).state u).tallyVotes fork source)
       ⟨member, .pending⟩ = .ok support →
     ((e.world n).state u).computeEmptySlotSupportDiscount config fork head source member =
       .ok discount →
-    ((e.world n).state u).getAdversarialWeight config head source member = .ok adversary →
+    ((e.world n).state u).getAdversarialWeight config fork head source member = .ok adversary →
     -- The member's margin then exceeds the committee weight, the boost and the adversary's weight.
     --
     -- With a positive `shift`, the margin asks more than the rule's one-confirmation test.
@@ -150,7 +150,7 @@ def CallObligations [DecidablePred (· ∈ J)] (margin limit : ℕ) (u : Validat
     (∀ slot (pulled anc fin : BeaconState preset fork) (target : Checkpoint),
       ((e.world n).state u).getCurrentSlot config = .ok slot →
       isStartSlotAtEpoch preset slot = .ok false →
-      ((e.world n).state u).getPulledUpHeadState config fork head.root = .ok pulled →
+      ((e.world n).state u).getPulledUpHeadState config head.root = .ok ⟨fork, pulled⟩ →
       ((e.world n).state u).getCurrentTarget config fork head.root = .ok target →
       ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ →
       (getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
@@ -192,18 +192,18 @@ theorem Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
     (maximumOk : ((e.world n).state u).computeCommitteeWeightBetweenSlots config
-        head balanceSource
+        fork head balanceSource
       firstSlot lastSlot = .ok maximumSupport)
     (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config fork
         head balanceSource
       root = .ok discount)
-    (adversaryOk : ((e.world n).state u).getAdversarialWeight config head balanceSource root =
+    (adversaryOk : ((e.world n).state u).getAdversarialWeight config fork head balanceSource root =
       .ok adversary)
-    (rangeOk : ((e.world n).state u).computeAdversarialWeight config head
+    (rangeOk : ((e.world n).state u).computeAdversarialWeight config fork head
         balanceSource startSlot
       lastSlot = .ok adversary)
     (participantsOk :
-      ((e.world n).state u).getCommitteesBetweenSlots config head startSlot lastSlot =
+      ((e.world n).state u).getCommitteesBetweenSlots config fork head startSlot lastSlot =
       .ok participants)
     (confirmed : ((e.world n).state u).isOneConfirmed config (optimistic n) head balanceSource
       (((e.world n).state u).tallyVotes fork balanceSource) root = .ok true)
@@ -2191,11 +2191,11 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
       RootViableAt (e := e) after.confirmedRoot T (computeEpochAtSlot preset slot) :=
     fun T low high covers =>
     (e.rootViableAt_of_checked_or_evidence (keys := keys) pre ctx.toDutyCtx ctx.votes ctx.windows
-      ctx.fit ctx.ring ctx.incrementPositive ctx.toAnchorCtx ctx.anchorEpochOk ctx.bounded ctx.roots
-      ctx.absent ctx.pinned ctx.signedAll good.quorum ctx.unslashed ctx.terminal
-      ctx.anchorGenesis ctx.parameters ctx.genesis ctx.heldEarly ctx.enough ctx.included
-      ctx.ceiling ctx.scoreFits ctx.weights ctx.supply ctx.caller upToDate slotOk beginOk timeEq
-      headOk inputs walked recent realizedHead startCovers holds T low high covers
+      ctx.fit ctx.ring ctx.incrementPositive ctx.toAnchorCtx ctx.anchorEpochOk ctx.bounded
+      forkWindow ctx.roots ctx.absent ctx.pinned ctx.signedAll good.quorum ctx.unslashed
+      ctx.terminal ctx.anchorGenesis ctx.parameters ctx.genesis ctx.heldEarly ctx.enough
+      ctx.included ctx.ceiling ctx.scoreFits ctx.weights ctx.supply ctx.caller upToDate slotOk
+      beginOk timeEq headOk inputs walked recent realizedHead startCovers holds T low high covers
       ctx.room).resolve_right
       (not_or.mpr ⟨collision, not_or.mpr ⟨historical, not_or.mpr ⟨heldEvidence, cross⟩⟩⟩)
   -- The start's recent historical root, from the call invariant at the start.

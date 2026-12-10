@@ -40,7 +40,7 @@ def JustifiedPinned (anchorEpoch : Epoch) (margin first last : ℕ) : Prop :=
     (e.world n).time ≤ last →
     -- The call reads its fork-choice head.
     (∃ node, ((e.world n).state u).getHead config fork = .ok node ∧ node.root = head) →
-    ((e.world n).state u).getPulledUpHeadState config fork head = .ok state →
+    ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, state⟩ →
     getTotalActiveBalance state = .ok total →
     ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch →
     -- The pin reserve reads the pulled-up head state and the state of the call's target block.
@@ -85,7 +85,7 @@ The reserve reads the call's pulled-up head state and the state of its current t
 It also reads the state of that block's finalized checkpoint, or the anchor state before then. -/
 def ReservedTargetVotes (margin : ℕ) (u : ValidatorIndex) (n : ℕ) (head : Root) : Prop :=
   ∀ (pulled anc fin : BeaconState preset fork) (target : Checkpoint),
-    ((e.world n).state u).getPulledUpHeadState config fork head = .ok pulled →
+    ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, pulled⟩ →
     ((e.world n).state u).getCurrentTarget config fork head = .ok target →
     ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ →
     (getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
@@ -160,7 +160,7 @@ private theorem Execution.target_eq_or_unseen_signer (slots : 0 < config.SLOT_DU
     {target : Checkpoint} {voters : Finset ValidatorIndex}
     {participants : Std.TreeSet ValidatorIndex}
     (headOk : ∃ node, ((e.world n).state u).getHead config fork = .ok node ∧ node.root = head)
-    (stateOk : ((e.world n).state u).getPulledUpHeadState config fork head = .ok state)
+    (stateOk : ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, state⟩)
     (totalOk : getTotalActiveBalance state = .ok total)
     (epochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch)
     (targetOk : ((e.world n).state u).getCurrentTarget config fork head = .ok target)
@@ -295,7 +295,7 @@ The reserve reads the call's pulled-up state, its target block's state and that 
 private theorem targetVotes_of_reserved {u : ValidatorIndex} {n margin : ℕ} {head : Root}
     (reserved : ReservedTargetVotes (e := e) margin u n head)
     {pulled anc fin : BeaconState preset fork} {target : Checkpoint}
-    (pulledOk : ((e.world n).state u).getPulledUpHeadState config fork head = .ok pulled)
+    (pulledOk : ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, pulled⟩)
     (targetOk : ((e.world n).state u).getCurrentTarget config fork head = .ok target)
     (ancOk : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩)
     (finRead : getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
@@ -324,18 +324,26 @@ private theorem pinned_count {u : ValidatorIndex} {n margin : ℕ} {head : Root}
     (reserved : ReservedTargetVotes (e := e) margin u n head) :
     ∃ M, HonestTargetVotes e M u n head ∧
       ∀ {pulled anc fin : BeaconState preset fork} {target : Checkpoint},
-        ((e.world n).state u).getPulledUpHeadState config fork head = .ok pulled →
+        ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, pulled⟩ →
         ((e.world n).state u).getCurrentTarget config fork head = .ok target →
         ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ →
         (getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
           ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩) →
         (anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState) →
         M = margin + pinReserve config pulled anc fin := by
-  cases pulledOk : ((e.world n).state u).getPulledUpHeadState config fork head with
+  cases pulledOk : ((e.world n).state u).getPulledUpHeadState config head with
   | error _ =>
     refine ⟨0, fun _ _ _ _ _ _ _ stateOk => ?_, fun stateOk => ?_⟩ <;>
       simp only [pulledOk, reduceCtorEq] at stateOk
-  | ok pulled =>
+  | ok forked =>
+    obtain ⟨pulledFork, pulled⟩ := forked
+    -- A pulled-up state of another fork leaves the count at the fork of the store vacuous.
+    by_cases sameFork : pulledFork = fork
+    swap
+    · refine ⟨0, fun _ _ _ _ _ _ _ stateOk => ?_, fun stateOk => ?_⟩ <;>
+        simp only [pulledOk, Except.ok.injEq, ForkedBeaconState.mk.injEq] at stateOk <;>
+        exact absurd stateOk.1 sameFork
+    subst pulledFork
     cases targetOk : ((e.world n).state u).getCurrentTarget config fork head with
     | error _ =>
       refine ⟨0, fun _ _ _ _ _ _ _ _ _ targetOk' => ?_, fun _ targetOk' => ?_⟩ <;>
@@ -348,7 +356,8 @@ private theorem pinned_count {u : ValidatorIndex} {n margin : ℕ} {head : Root}
       refine ⟨margin + pinReserve config pulled anc fin,
         targetVotes_of_reserved reserved pulledOk targetOk ancOk finRead finAnchor, ?_⟩
       intro pulled' anc' fin' target' pulledOk' targetOk' ancOk' finRead' finAnchor'
-      simp only [Except.ok.injEq] at pulledOk' targetOk'
+      simp only [Except.ok.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and]
+        at pulledOk' targetOk'
       subst pulled' target'
       cases Option.some.inj (ancOk.symm.trans ancOk')
       by_cases later : getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch
@@ -452,7 +461,7 @@ private theorem eq_target_or_later_duty_of_pin
     (callOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
     (firstOk : computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok first)
     (lastOk : subChecked slot 1 = .ok last)
-    (participantsOk : ((e.world n).state u).getCommitteesBetweenSlots config head.root
+    (participantsOk : ((e.world n).state u).getCommitteesBetweenSlots config fork head.root
       first last =
       .ok participants)
     (epoch : ((e.world k).state w).justifiedCheckpoint.epoch = computeEpochAtSlot preset slot)
@@ -521,6 +530,8 @@ private theorem justified_comparable_of_pin {anchor : Store preset} {Δ time T :
     (incrementPositive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
+    -- The next fork, if any, starts after the horizon of the honest stores.
+    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
       ∀ (r : Root) (left right : ForkedBeaconBlock preset),
@@ -552,7 +563,7 @@ private theorem justified_comparable_of_pin {anchor : Store preset} {Δ time T :
     (early : ((e.world k).state w).justifiedCheckpoint.epoch ≤ callerEpoch)
     (pin : ∀ {state anc fin : BeaconState preset fork} {total : Gwei} {target : Checkpoint}
       {voters : Finset ValidatorIndex} {participants : Std.TreeSet ValidatorIndex} {slot : Slot},
-      ((e.world n).state u).getPulledUpHeadState config fork head.root = .ok state →
+      ((e.world n).state u).getPulledUpHeadState config head.root = .ok ⟨fork, state⟩ →
       getTotalActiveBalance state = .ok total →
       ((e.world n).state u).getCurrentTarget config fork head.root = .ok target →
       ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩ →
@@ -581,6 +592,12 @@ private theorem justified_comparable_of_pin {anchor : Store preset} {Δ time T :
     (fun a ha => (start a ha) ▸ Store.ForwardReachable.anchor anchored)
   have sr := (forward n u caller).reachable
   have rr := (forward k w receiver).reachable
+  -- The caller's epoch is within the horizon, so its pulled-up state crosses no upgrade.
+  have pulledFork : ∀ {pulled : ForkedBeaconState preset},
+      ((e.world n).state u).getPulledUpHeadState config head.root = .ok pulled →
+        pulled.fork = fork := fun pulledOk =>
+    (forward n u caller).pulledUpHeadState_fork_of_horizon positive window
+      (fun epoch epochOk => bounded u caller n epoch nBound epochOk) pulledOk
   have common := agree u caller w receiver n k nBound kBound
   obtain ⟨checked, onChain, targetVotes, -, -, -⟩ := inputs
   have rootAbove : ((e.world n).state u).isAncestor fork head ⟨root, .pending⟩ = .ok true := by
@@ -730,14 +747,14 @@ private theorem justified_comparable_of_pin {anchor : Store preset} {Δ time T :
   have numeric {state : BeaconState preset fork} {total : Gwei} {target' : Checkpoint}
       {first last : Slot} {participants : Std.TreeSet ValidatorIndex}
       {voters : Finset ValidatorIndex}
-      (stateOk : ((e.world n).state u).getPulledUpHeadState config fork head.root = .ok state)
+      (stateOk : ((e.world n).state u).getPulledUpHeadState config head.root = .ok ⟨fork, state⟩)
       (totalOk : getTotalActiveBalance state = .ok total)
       (targetOk : ((e.world n).state u).getCurrentTarget config fork head.root = .ok target')
       (targetEpochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok target'.epoch)
       (firstOk : computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok first)
       (lastOk : subChecked slot 1 = .ok last)
       (participantsOk :
-        ((e.world n).state u).getCommitteesBetweenSlots config head.root first last =
+        ((e.world n).state u).getCommitteesBetweenSlots config fork head.root first last =
         .ok participants)
       (read : ((e.world n).state u).getCheckpointBlock fork head.root target'.epoch =
         .ok target'.root)
@@ -770,8 +787,10 @@ private theorem justified_comparable_of_pin {anchor : Store preset} {Δ time T :
       rcases tests with old | current
       · exact (old.2.1 rootCurrent).elim
       · exact current.2.1 rootCurrent baseNe
-    obtain ⟨state, total, support, -, -, stateOk, totalOk, supportOk, -, -, -⟩ :=
+    obtain ⟨⟨stateFork, state⟩, total, support, -, -, stateOk, totalOk, supportOk, -, -, -⟩ :=
       Store.willCurrentTargetBeJustified_eq_ok_true_iff.mp check
+    have sameFork : stateFork = fork := pulledFork stateOk
+    subst stateFork
     have twoThirds := Store.two_mul_le_three_mul_of_willCurrentTargetBeJustified stateOk totalOk
       supportOk check
     obtain ⟨target', slot', first, last, participants, voters, targetOk, slotOk', targetEpochOk,
@@ -789,7 +808,8 @@ private theorem justified_comparable_of_pin {anchor : Store preset} {Δ time T :
       · exact (current.2.2 rootCurrent).2 offStart
     obtain ⟨target0, target0Ok, _⟩ := bind_ok_iff.mp check
     rcases (Store.willNoConflictingCheckpointBeJustified_eq_ok_true_iff target0Ok).mp check with
-      unrealized | ⟨state, total, support, thrice, stateOk, totalOk, supportOk, productOk, lt⟩
+      unrealized | ⟨⟨stateFork, state⟩, total, support, thrice, stateOk, totalOk, supportOk,
+        productOk, lt⟩
     · have targetOk := unrealized ▸ target0Ok
       obtain ⟨epoch', block, epochOk', read, eq⟩ := Store.getCurrentTarget_eq_ok_iff.mp targetOk
       cases Except.ok.inj (epochOk'.symm.trans epochOk)
@@ -797,7 +817,9 @@ private theorem justified_comparable_of_pin {anchor : Store preset} {Δ time T :
         (by rw [eq, cpEpoch]) cpHorizon
       rw [same, eq] at jk ⊢
       exact comparable_of_target_read anchorSlot sr rr common known jk onChain read
-    · obtain ⟨target', slot', first, last, participants, voters, targetOk, slotOk', targetEpochOk,
+    · have sameFork : stateFork = fork := pulledFork stateOk
+      subst stateFork
+      obtain ⟨target', slot', first, last, participants, voters, targetOk, slotOk', targetEpochOk,
         firstOk, lastOk, participantsOk, read, members, bound⟩ :=
         quorum_of_count count stateOk supportOk
       cases Except.ok.inj (slotOk'.symm.trans slotOk)
@@ -815,7 +837,9 @@ Otherwise two honest stores collide on a block, or hold conflicting justified ch
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256.
+
+It assumes that no upgrade falls within the horizon of the honest stores. -/
 theorem Execution.justified_comparable_of_checked {anchor : Store preset} {Δ time T : ℕ}
     {anchorEpoch horizon : Epoch} {margin : ℕ} {g : ForkedBeaconState preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -829,6 +853,8 @@ theorem Execution.justified_comparable_of_checked {anchor : Store preset} {Δ ti
     (incrementPositive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
+    -- The next fork, if any, starts after the horizon of the honest stores.
+    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (absent : AnchorParentAbsent (e := e) time) (genesis : Genesis config checks g)
     (pre : Run config checks g ⟨fork, anchorState⟩) (keys : ¬ LegacyKeyCollision pre.legacyKeys)
@@ -873,9 +899,9 @@ theorem Execution.justified_comparable_of_checked {anchor : Store preset} {Δ ti
   swap
   · exact .inr (.inr evidence)
   exact .inl (justified_comparable_of_pin anchored sound anchorSlot anchorBoundary start
-    slots fits windows params incrementPositive anchorOk bounded roots agree selected signed caller
-    upToDate atSlot headOk callerEpochOk inputs callLe high baseCovers covers holds receiver atTime
-    ready hdOk early
+    slots fits windows params incrementPositive anchorOk bounded window roots agree selected signed
+    caller upToDate atSlot headOk callerEpochOk inputs callLe high baseCovers covers holds receiver
+    atTime ready hdOk early
     (fun stateOk totalOk targetOk ancOk finRead finAnchor after targetEpoch members quorum
         currentOk cpEpoch =>
       (Execution.target_eq_or_unseen_signer slots pins caller (callLe.trans high)
@@ -952,11 +978,15 @@ It assumes origin coverage, the reserved count, the pin and held states before t
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256.
+
+It assumes that no upgrade falls within the horizon of the honest stores. -/
 theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint
     (keys : ¬ LegacyKeyCollision pre.legacyKeys)
     (early : HeldStatesBeforeUpgrade (e := e) time)
-    (pins : JustifiedPinned (e := e) anchor.justifiedCheckpoint.epoch margin 0 time) :
+    (pins : JustifiedPinned (e := e) anchor.justifiedCheckpoint.epoch margin 0 time)
+    -- The next fork, if any, starts after the horizon of the honest stores.
+    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat) :
     ((e.world k).state w).justifiedCheckpoint = target ∨ HonestCollision (e := e) time ∨
       CrossStoreJustifiedEvidence (e := e) pre time := by
   rcases e.blocksAgree_or_collision time with agree | collision
@@ -981,7 +1011,10 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint
     exact epochOk
   have inHorizon := storeBound u caller n target.epoch callBound epochOk
   obtain ⟨M, count, countMargin⟩ := pinned_count sr sound anchorSlot params nonzero reserved
-  rcases quorum_of_no_conflicting_checkpoint count check with unrealized |
+  rcases quorum_of_no_conflicting_checkpoint count
+      (fun pulledOk => (forward n u caller).pulledUpHeadState_fork_of_horizon params.slots window
+        (fun epoch epochOk => storeBound u caller n epoch callBound epochOk) pulledOk)
+      check with unrealized |
     ⟨state, total, target', slot, epochStart, last, participants, voters, stateOk, totalOk,
       targetOk', slotOk, -, epochStartOk, lastOk, participantsOk, read, members, quorum⟩
   -- The target is the caller's unrealized justified checkpoint, of the receiver's epoch.

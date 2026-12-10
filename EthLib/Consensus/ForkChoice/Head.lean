@@ -253,12 +253,10 @@ def isHeadWeak (fork : Fork) (headRoot : Root) : Except ForkChoiceError Bool := 
   --
   -- The committees come from the state after the head, and the balances from the justified state.
   --
-  -- EthLib's choice: the count of committees follows the fork of the state after the head.
-  --
-  -- The source counts them by the rules of the current fork, which differ only across PQ.
-  for index in List.range (getCommitteeCountPerSlot config headState epoch).toNat do
+  -- Their count follows the rules of the given fork, as the source counts them.
+  for index in List.range (getCommitteeCountPerSlot config headState epoch fork).toNat do
     let committee ←
-      (getBeaconCommittee config headState headBlock.slot index.toUInt64).mapError .accessor
+      (getBeaconCommittee config headState headBlock.slot index.toUInt64 fork).mapError .accessor
     for validator in committee do
       if store.equivocatingIndices.contains validator then
         let known ← (getValidator justifiedState validator).mapError .accessor

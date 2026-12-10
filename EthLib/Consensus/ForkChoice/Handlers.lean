@@ -270,6 +270,29 @@ def lookaheadState (config : Config) (checks : SignatureChecks) (state : BeaconS
   if state.slot < start then (processSlots config checks state start).mapError .transition
   else pure state
 
+/-- The state of a block at the fork of a rule, for a later slot of that fork.
+
+A state of that fork is kept as it is.
+
+A state of an earlier fork is advanced to the slot, across the upgrades on the way.
+
+The state then reached must be of the fork of the rule, else it is an error.
+
+A state of a later fork is an error. -/
+def forkedStateAt (config : Config) (fork : Fork) (checks : SignatureChecks) (root : Root)
+    (forked : ForkedBeaconState preset) (slot : Slot) :
+    Except ForkChoiceError (BeaconState preset fork) :=
+  match forked.get? fork with
+  | some state => pure state
+  | none =>
+    if forked.fork < fork then do
+      -- The slots up to the slot, with the upgrades due at each.
+      let advanced ← (processSlotsAcross config checks forked slot).mapError .transition
+      match advanced.get? fork with
+      | some state => pure state
+      | none => throw (.blockStateOfOtherFork root advanced.fork)
+    else throw (.blockStateOfOtherFork root forked.fork)
+
 /-- Where an attestation reaches the fork choice from: the wire or a block.
 
 From PQ a block also gives its root. -/
@@ -459,14 +482,33 @@ def validateOnAttestation (attestation : Attestation preset fork) (isFromBlock :
   let currentSlot ← store.getCurrentSlot config
   if currentSlot < due then throw (.attestationNotYetDue attestation.data.slot currentSlot)
 
-/-- The state of a block, advanced to the start of an epoch when the block is earlier. -/
+/-- The state after a block at the fork of a rule, for a later slot of that fork.
+
+A state of that fork is read as it is.
+
+A state of an earlier fork is advanced to the slot, across the upgrades on the way.
+
+The state then reached must be of the fork of the rule, else it is an error. -/
+def blockStateAcross (fork : Fork) (checks : SignatureChecks) (root : Root) (slot : Slot) :
+    Except ForkChoiceError (BeaconState preset fork) := do
+  let forked ← store.forkedBlockState root
+  forkedStateAt config fork checks root forked slot
+
+/-- The state of a block, advanced to the start of an epoch when the block is earlier.
+
+A state of an earlier fork crosses the upgrades on the way.
+
+EthLib's choice: a state of an earlier fork whose epoch is before the fork of the rule is an error.
+
+The source reads the state of the earlier fork there. -/
 def blockStateAtEpoch (fork : Fork) (checks : SignatureChecks) (root : Root) (epoch : Epoch) :
     Except ForkChoiceError (BeaconState preset fork) := do
   -- Let `e` be the epoch.
   --
   -- The state after the block, advanced to slot `e * SLOTS_PER_EPOCH` when it is earlier.
-  let base ← store.blockState fork root
+  let forked ← store.forkedBlockState root
   let start ← (computeStartSlotAtEpoch preset epoch).mapError .arith
+  let base ← forkedStateAt config fork checks root forked start
   if base.slot < start then (processSlots config checks base start).mapError .transition
   else pure base
 

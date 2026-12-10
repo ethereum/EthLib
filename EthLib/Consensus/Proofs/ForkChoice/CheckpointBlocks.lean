@@ -1473,21 +1473,25 @@ theorem Store.getCheckpointBlock_of_shared_origin {A B : Store preset}
 theorem Store.ForwardReachable.pulledUpHeadState_epoch {store : Store preset}
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    {head : Root} {state : BeaconState preset fork} {epoch : Epoch}
+    {head : Root} {state : ForkedBeaconState preset} {epoch : Epoch}
     (epochOk : store.getCurrentStoreEpoch config = .ok epoch)
-    (stateOk : store.getPulledUpHeadState config fork head = .ok state) :
-    getCurrentEpoch state = epoch := by
+    (stateOk : store.getPulledUpHeadState config head = .ok state) :
+    getCurrentEpoch state.state = epoch := by
   have parsed := stateOk
   simp only [Store.getPulledUpHeadState, epochOk, bind_ok_iff] at parsed
-  obtain ⟨raw, rawOk, readEpoch, readEpochOk, parsed⟩ := parsed
+  obtain ⟨⟨rawFork, raw⟩, rawOk, readEpoch, readEpochOk, parsed⟩ := parsed
+  have rawHeld := Store.forkedBlockState_ok_iff.mp rawOk
+  have sameFork : rawFork = fork := forward.reachable.fork_of_blockState rawHeld
+  subst rawFork
+  have rawOk := Store.blockState_ok_iff.mpr rawHeld
   cases Except.ok.inj readEpochOk
   split at parsed
   · obtain ⟨first, firstOk, processed⟩ := bind_ok_iff.mp parsed
-    rw [getCurrentEpoch, (processSlots_slot (mapError_ok_iff.mp processed)).2]
+    rw [getCurrentEpoch, (processSlotsAcross_slot (mapError_ok_iff.mp processed)).2]
     exact computeEpochAtSlot_computeStartSlotAtEpoch
       (UInt64.lt_iff_toNat_lt.mpr positive) (mapError_ok_iff.mp firstOk)
   · rename_i notOld
-    have stateEq : raw = state := Except.ok.inj parsed
+    have stateEq : ⟨fork, raw⟩ = state := Except.ok.inj parsed
     subst state
     have epochRead := epochOk
     simp only [Store.getCurrentStoreEpoch, bind_ok_iff, pure, Except.pure,
@@ -1496,6 +1500,71 @@ theorem Store.ForwardReachable.pulledUpHeadState_epoch {store : Store preset}
     have rawLe := forward.headState_epoch_le currentOk rawOk
     rw [epochEq] at rawLe
     exact UInt64.le_antisymm (UInt64.le_iff_toNat_le.mpr rawLe) (UInt64.not_lt.mp notOld)
+
+/-- A pulled-up state read before the next fork epoch stays at the fork of the store. -/
+theorem Store.ForwardReachable.pulledUpHeadState_fork {store : Store preset}
+    (forward : Store.ForwardReachable config anchorState anchorBlock store)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    {head : Root} {state : ForkedBeaconState preset} {epoch : Epoch}
+    (epochOk : store.getCurrentStoreEpoch config = .ok epoch)
+    -- Every slot up to the current epoch comes before the next fork epoch.
+    (before : ∀ slot : Slot, slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ epoch.toNat →
+      ∀ next ∈ config.nextFork fork, slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    (stateOk : store.getPulledUpHeadState config head = .ok state) :
+    state.fork = fork := by
+  simp only [Store.getPulledUpHeadState, epochOk, bind_ok_iff] at stateOk
+  obtain ⟨⟨rawFork, raw⟩, rawOk, readEpoch, readEpochOk, parsed⟩ := stateOk
+  have sameFork : rawFork = fork :=
+    forward.reachable.fork_of_blockState (Store.forkedBlockState_ok_iff.mp rawOk)
+  subst rawFork
+  cases Except.ok.inj readEpochOk
+  split at parsed
+  · obtain ⟨start, startOk, processed⟩ := bind_ok_iff.mp parsed
+    have startNat := (computeStartSlotAtEpoch_ok_iff.mp (mapError_ok_iff.mp startOk)).2
+    rw [processSlotsAcross_of_before fun next scheduled => before start
+      (by rw [startNat, Nat.mul_div_cancel _ positive]) next scheduled] at processed
+    obtain ⟨_, -, rfl⟩ := map_ok_iff.mp (mapError_ok_iff.mp processed)
+    rfl
+  · cases parsed
+    rfl
+
+/-- A pulled-up state read within an epoch horizon before the next fork stays at its fork. -/
+theorem Store.ForwardReachable.pulledUpHeadState_fork_of_horizon {store : Store preset}
+    (forward : Store.ForwardReachable config anchorState anchorBlock store)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) {horizon : Epoch}
+    -- The next fork, if any, starts after the horizon.
+    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    -- The epoch of the store is within the horizon.
+    (bounded : ∀ epoch, store.getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon)
+    {head : Root} {state : ForkedBeaconState preset}
+    (stateOk : store.getPulledUpHeadState config head = .ok state) :
+    state.fork = fork := by
+  have parsed := stateOk
+  simp only [Store.getPulledUpHeadState, bind_ok_iff] at parsed
+  obtain ⟨_, _, epoch, epochOk, _⟩ := parsed
+  refine forward.pulledUpHeadState_fork positive epochOk (fun slot within next scheduled => ?_)
+    stateOk
+  have later := window next scheduled
+  have inside := UInt64.le_iff_toNat_le.mp (bounded epoch epochOk)
+  have below := Nat.lt_div_mul_add (a := slot.toNat) positive
+  have room : (slot.toNat / preset.SLOTS_PER_EPOCH.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤
+      next.2.toNat * preset.SLOTS_PER_EPOCH.toNat :=
+    Nat.mul_le_mul_right _ (by omega)
+  rw [Nat.succ_mul] at room
+  omega
+
+/-- A pulled-up state read at an epoch before the next fork stays at its fork. -/
+theorem Store.ForwardReachable.pulledUpHeadState_fork_of_epoch {store : Store preset}
+    (forward : Store.ForwardReachable config anchorState anchorBlock store)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) {epoch : Epoch}
+    -- The next fork, if any, starts after the epoch.
+    (window : ∀ next ∈ config.nextFork fork, epoch.toNat < next.2.toNat)
+    (epochOk : store.getCurrentStoreEpoch config = .ok epoch)
+    {head : Root} {state : ForkedBeaconState preset}
+    (stateOk : store.getPulledUpHeadState config head = .ok state) :
+    state.fork = fork :=
+  forward.pulledUpHeadState_fork_of_horizon positive window
+    (fun _ read => UInt64.le_of_eq (Except.ok.inj (read.symm.trans epochOk))) stateOk
 
 /-! ## The epoch of a pulled-up origin of the justified checkpoint -/
 

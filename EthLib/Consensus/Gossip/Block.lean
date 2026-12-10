@@ -52,8 +52,9 @@ def PayloadStatuses.get (statuses : PayloadStatuses) (root : Root) : PayloadVali
 /-- The outcome for a block whose parent is known but has no state, since it failed validation.
 
 From Bellatrix it depends on the payload of the parent, when the chain runs payloads. -/
-def parentWithoutStateOutcome (store : Store preset) (before : fork < .glamsterdam)
-    (body : BeaconBlockBody preset fork) (status : PayloadValidationStatus) :
+def parentWithoutStateOutcome (config : Config) (checks : SignatureChecks) (store : Store preset)
+    (before : fork < .glamsterdam) (slot : Slot) (body : BeaconBlockBody preset fork)
+    (status : PayloadValidationStatus) :
     Except ForkChoiceError ValidationResult := do
   -- REJECT when the payload of the parent is not yet validated.
   --
@@ -70,9 +71,13 @@ def parentWithoutStateOutcome (store : Store preset) (before : fork < .glamsterd
   --
   -- The parent has no state, so the justified state tells whether the merge has passed.
   --
+  -- A justified state of an earlier fork is advanced to the slot of the block, across the upgrades.
+  --
+  -- EthLib's choice: the source reads it as it is, which has no payload header before Bellatrix.
+  --
   -- The chain also runs payloads for a block that carries the first payload.
   else if bellatrix : .bellatrix ≤ fork then
-    let justified ← store.blockState fork store.justifiedCheckpoint.root
+    let justified ← store.blockStateAcross config fork checks store.justifiedCheckpoint.root slot
     if isExecutionEnabled justified body ⟨bellatrix, before⟩ then return byStatus
     -- Otherwise REJECT, since the parent failed validation.
     else return .reject "block's parent is invalid and execution is not enabled"
@@ -121,14 +126,28 @@ def blobCountWithinLimit (config : Config) (before : fork < .glamsterdam)
   -- Before Deneb a block commits to no blob.
   else true
 
+/-- The state of the parent of a block, advanced through the empty slots up to its slot.
+
+A state of the fork of the block runs its slots.
+
+One of an earlier fork also crosses the upgrades, and must reach the fork of the block. -/
+def parentStateAtSlot (config : Config) (fork : Fork) (checks : SignatureChecks)
+    (parentRoot : Root) (parentState : ForkedBeaconState preset) (slot : Slot) :
+    Except ForkChoiceError (BeaconState preset fork) :=
+  match parentState.get? fork with
+  | some state => (processSlots config checks state slot).mapError .transition
+  | none => forkedStateAt config fork checks parentRoot parentState slot
+
 /-- The proposer that the state of the parent expects at the slot of a block.
 
+The state of the parent crosses the upgrades on the way when it is of an earlier fork.
+
 From Electra, the checks verify the deposit signatures that an epoch boundary reads. -/
-def expectedProposer (config : Config) (checks : SignatureChecks)
-    (parentState : BeaconState preset fork) (slot : Slot) :
+def expectedProposer (config : Config) (fork : Fork) (checks : SignatureChecks)
+    (parentRoot : Root) (parentState : ForkedBeaconState preset) (slot : Slot) :
     Except ForkChoiceError ValidatorIndex := do
   -- The state of the parent, advanced through the empty slots up to the slot.
-  let state ← (processSlots config checks parentState slot).mapError .transition
+  let state ← parentStateAtSlot config fork checks parentRoot parentState slot
   -- The proposer of the slot in that state.
   (getBeaconProposerIndex state).mapError .accessor
 
@@ -155,13 +174,20 @@ def validateGloasBeaconBlock (config : Config) (checks : SignatureChecks) (seen 
   | none => return .ignore "block's parent has not been seen"
   | some parent =>
   -- REJECT unless the parent has a state, since a parent without one failed validation.
+  --
+  -- That state is read at its own fork.
   match store.blockStates[block.parentRoot]? with
   | none => return .reject "block's parent is invalid"
-  | some _ => do
-  -- The state at the fork of the rule; one of another fork is an error, not a verdict.
-  let parentState ← store.blockState fork block.parentRoot
+  | some parentState => do
   -- REJECT unless the proposer index names a validator of the state after the head.
-  let state ← store.headState config fork
+  --
+  -- A head state of an earlier fork is advanced to the slot of the block, across the upgrades.
+  --
+  -- EthLib's choice: the source reads it as it is.
+  --
+  -- Its domain and keys are then those of the earlier fork, which reject the first block of a fork.
+  let headRoot := (← store.getHead config fork).root
+  let state ← store.blockStateAcross config fork checks headRoot block.slot
   match state.validators.data[block.proposerIndex.toNat]? with
   | none => return .reject "proposer index out of range"
   | some proposer => do
@@ -195,7 +221,9 @@ def validateGloasBeaconBlock (config : Config) (checks : SignatureChecks) (seen 
   (rejectUnless (bid.parentBlockRoot == block.parentRoot)
     "bid's parent does not equal block's parent").andThenM fun _ => do
   -- The state of the parent, advanced through the empty slots up to the slot of the block.
-  let advanced ← (processSlots config checks parentState block.slot).mapError .transition
+  --
+  -- Its slots cross the upgrades on the way, and the state reached is of the fork of the block.
+  let advanced ← parentStateAtSlot config fork checks block.parentRoot parentState block.slot
   -- REJECT unless the proposer of the block is the proposer of its slot in that state.
   let expected ← (getBeaconProposerIndex advanced).mapError .accessor
   (rejectUnless (block.proposerIndex == expected)
@@ -238,15 +266,20 @@ def validateBeaconBlock (config : Config) (checks : SignatureChecks) (seen : See
   let status := statuses.get block.parentRoot
   -- A parent without a state failed validation, and the outcome depends on its payload.
   match store.blockStates[block.parentRoot]? with
-  | none => parentWithoutStateOutcome store before block.body status
-  | some _ => do
-  -- The state at the fork of the rule; one of another fork is an error, not a verdict.
-  let parentState ← store.blockState fork block.parentRoot
+  | none => parentWithoutStateOutcome config checks store before block.slot block.body status
+  | some parentState => do
   -- From Capella, IGNORE when the payload of the parent is invalid.
   (ignoreUnless (!(decide (.shapella ≤ fork)) || status != PAYLOAD_STATUS_INVALIDATED)
     "block's parent is valid and its payload is invalid").andThenM fun _ => do
   -- REJECT unless the proposer index names a validator of the state after the head.
-  let state ← store.headState config fork
+  --
+  -- A head state of an earlier fork is advanced to the slot of the block, across the upgrades.
+  --
+  -- EthLib's choice: the source reads it as it is.
+  --
+  -- Its domain and keys are then those of the earlier fork, which reject the first block of a fork.
+  let headRoot := (← store.getHead config fork).root
+  let state ← store.blockStateAcross config fork checks headRoot block.slot
   match state.validators.data[block.proposerIndex.toNat]? with
   | none => return .reject "proposer index out of range"
   | some proposer => do
@@ -270,7 +303,7 @@ def validateBeaconBlock (config : Config) (checks : SignatureChecks) (seen : See
   (rejectUnless (blobCountWithinLimit config before block)
     "too many blob kzg commitments").andThenM fun _ => do
   -- REJECT unless the proposer of the block is the one that the parent state expects.
-  let expected ← expectedProposer config checks parentState block.slot
+  let expected ← expectedProposer config fork checks block.parentRoot parentState block.slot
   return rejectUnless (block.proposerIndex == expected)
     "block proposer_index does not match expected proposer"
 

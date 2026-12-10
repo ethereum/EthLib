@@ -73,22 +73,28 @@ theorem produceAttestationData_ne_internal_of_forwardReachable
   obtain ⟨headState, stateHeld⟩ := forward.reachable.blockState_of_getHead found
   obtain ⟨current, currentOk⟩ := forward.exists_getCurrentSlot positive
   -- Each cause of code 500 contradicts one of these facts.
-  rcases produceAttestationData_internal_iff.mp refused with ⟨fault, noHead⟩ | ⟨found', got, rest⟩
+  rcases produceAttestationData_internal_iff.mp refused with
+    ⟨fault, noHead⟩ | ⟨found', got, rest⟩
   · rw [found] at noHead
     cases noHead
   rw [found, Except.ok.injEq] at got
   subst got
-  rcases rest with noBlock | noState | ⟨-, headState', -, held', -, rest⟩
+  rcases rest with noBlock | noState | ⟨-, forked, -, held', -, rest⟩
   · simp [held] at noBlock
-  · rw [(Store.blockState?_eq_some_iff).mpr stateHeld] at noState
+  · rw [stateHeld] at noState
     cases noState
-  simp only [stateHeld, Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and]
-    at held'
+  -- The store holds the head state at the given fork.
+  rw [stateHeld, Option.some.injEq] at held'
   subst held'
-  rcases rest with ⟨fault, noSlot⟩ |
-    ⟨current', currentOk', early, ⟨later, fault, stuck⟩ | ⟨state, atSlot, fault, noRoot⟩⟩
+  rcases rest with ⟨fault, noSlot⟩ | ⟨current', currentOk', early, ⟨headState', same, rest⟩ |
+    ⟨otherFork, -⟩⟩
   · rw [currentOk] at noSlot
     cases noSlot
+  swap
+  · exact otherFork rfl
+  simp only [ForkedBeaconState.mk.injEq, heq_eq_eq, true_and] at same
+  subst same
+  rcases rest with ⟨later, fault, stuck⟩ | ⟨state, atSlot, fault, noRoot⟩
   -- The empty slots succeed by hypothesis.
   · obtain ⟨after, advanced⟩ := advances headState stateHeld later
     rw [advanced] at stuck

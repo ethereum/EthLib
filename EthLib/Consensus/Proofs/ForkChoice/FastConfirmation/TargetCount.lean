@@ -33,8 +33,8 @@ variable {config : Config} {store : Store preset}
 
 /-- The target score is a sum of balances over the successful latest-target tests. -/
 private theorem getCurrentTargetScore_eq_sum
-    {head : Root} {state : BeaconState preset fork} {target : Checkpoint} {score : Gwei}
-    (stateOk : store.getPulledUpHeadState config fork head = .ok state)
+    {head : Root} {stateFork : Fork} {state : BeaconState preset stateFork} {target : Checkpoint}
+    {score : Gwei} (stateOk : store.getPulledUpHeadState config head = .ok ⟨stateFork, state⟩)
     (targetOk : store.getCurrentTarget config fork head = .ok target)
     (scoreOk : store.getCurrentTargetScore config fork head = .ok score) :
     ∃ counted : List ValidatorIndex,
@@ -76,8 +76,9 @@ private theorem getCurrentTargetScore_eq_sum
 
 /-- A successful total-balance read makes the target score a finite stake, without duplicates. -/
 private theorem getCurrentTargetScore_eq_stake
-    {head : Root} {state : BeaconState preset fork} {target : Checkpoint} {score total : Gwei}
-    (stateOk : store.getPulledUpHeadState config fork head = .ok state)
+    {head : Root} {stateFork : Fork} {state : BeaconState preset stateFork} {target : Checkpoint}
+    {score total : Gwei}
+    (stateOk : store.getPulledUpHeadState config head = .ok ⟨stateFork, state⟩)
     (targetOk : store.getCurrentTarget config fork head = .ok target)
     (totalOk : getTotalActiveBalance state = .ok total)
     (scoreOk : store.getCurrentTargetScore config fork head = .ok score) :
@@ -116,18 +117,18 @@ private theorem getCurrentTargetScore_eq_stake
 The count reads the total balance, and the weight of the committees so far, as it does so.
 -/
 private theorem computeHonestFfgSupportForCurrentTarget_eq
-    {head : Root} {state : BeaconState preset fork} {slot : Slot} {support : Gwei}
-    (stateOk : store.getPulledUpHeadState config fork head = .ok state)
+    {head : Root} {stateFork : Fork} {state : BeaconState preset stateFork} {slot : Slot}
+    {support : Gwei} (stateOk : store.getPulledUpHeadState config head = .ok ⟨stateFork, state⟩)
     (slotOk : store.getCurrentSlot config = .ok slot)
     (supportOk : store.computeHonestFfgSupportForCurrentTarget config fork head = .ok support) :
     ∃ total soFar epochStart lastSlot score adversary,
       getTotalActiveBalance state = .ok total ∧
       computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok epochStart ∧
       subChecked slot 1 = .ok lastSlot ∧
-      store.computeCommitteeWeightBetweenSlots config head state epochStart
+      store.computeCommitteeWeightBetweenSlots config fork head state epochStart
           lastSlot = .ok soFar ∧
       store.getCurrentTargetScore config fork head = .ok score ∧
-      store.computeAdversarialWeight config head state epochStart lastSlot = .ok adversary ∧
+      store.computeAdversarialWeight config fork head state epochStart lastSlot = .ok adversary ∧
       support.toNat = score.toNat - adversary.toNat +
         (total.toNat - soFar.toNat) / 100 *
           (100 - config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat) := by
@@ -185,7 +186,7 @@ def StaleHeadVotersInWindow (last : ℕ) : Prop :=
     -- The rule reads the committees of the current epoch from the state of the head.
     --
     -- That state has not processed the epochs in between.
-    ((e.world k).state w).getCommitteesBetweenSlots config head.root first lastSlot =
+    ((e.world k).state w).getCommitteesBetweenSlots config fork head.root first lastSlot =
       .ok participants →
     ((e.world k).state w).getCurrentTarget config fork head.root = .ok attestation.data.target →
     ((e.world k).state w).VoteOrigin config v attestation →
@@ -202,16 +203,16 @@ def TargetCountBounds [DecidablePred (· ∈ J)] (margin : ℕ) (u : ValidatorIn
     (head : Root) : Prop :=
   ∀ (state : BeaconState preset fork) (total soFar : Gwei) (slot epochStart lastSlot : Slot)
     (participants : Std.TreeSet ValidatorIndex),
-    -- The state is the pulled-up state of the head.
-    ((e.world n).state u).getPulledUpHeadState config fork head = .ok state →
+    -- The state is the pulled-up state of the head, at the fork of the store.
+    ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, state⟩ →
     getTotalActiveBalance state = .ok total →
     ((e.world n).state u).getCurrentSlot config = .ok slot →
     computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok epochStart →
     subChecked slot 1 = .ok lastSlot →
-    ((e.world n).state u).computeCommitteeWeightBetweenSlots config head state
+    ((e.world n).state u).computeCommitteeWeightBetweenSlots config fork head state
         epochStart lastSlot =
       .ok soFar →
-    ((e.world n).state u).getCommitteesBetweenSlots config head epochStart lastSlot =
+    ((e.world n).state u).getCommitteesBetweenSlots config fork head epochStart lastSlot =
       .ok participants →
     -- The Byzantine validators hold at most the threshold share of the stake of the active members.
     --
@@ -282,7 +283,7 @@ private theorem Execution.mem_window_of_target {anchor : Store preset}
     (firstOk : computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok first)
     (lastOk : subChecked slot 1 = .ok lastSlot)
     -- The rule reads the committees of the current epoch so far, in the state of the head.
-    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config head.root
+    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config fork head.root
       first lastSlot =
       .ok participants)
     -- The target is the one of the current epoch, in the chain of the head.
@@ -412,7 +413,7 @@ private theorem Execution.mem_window_of_target_or_stale {anchor : Store preset}
     (slotOk : ((e.world k).state w).getCurrentSlot config = .ok slot)
     (firstOk : computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok first)
     (lastOk : subChecked slot 1 = .ok lastSlot)
-    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config head.root
+    (windowOk : ((e.world k).state w).getCommitteesBetweenSlots config fork head.root
       first lastSlot =
       .ok participants)
     (targetOk : ((e.world k).state w).getCurrentTarget config fork head.root =

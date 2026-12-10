@@ -247,27 +247,24 @@ theorem onExecutionPayloadEnvelope_ordered {checks : SignatureChecks}
 
 /-- A block keeps the state of each block within the invariant.
 
-The parent's state must be of the block's fork. -/
+The parent's state, of any fork, must keep the invariant. -/
 theorem onBlock_statesHold {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
     (holds : store.StatesHold fork)
-    (parentAt : ∀ {pre : ForkedBeaconState preset},
-      store.blockStates[signed.message.parentRoot]? = some pre → pre.fork = fork)
+    (parentHolds : ∀ {pre : ForkedBeaconState preset},
+      store.blockStates[signed.message.parentRoot]? = some pre → Invariant pre.state)
     (added : store.onBlock config checks sources signed = .ok after) :
     after.StatesHold fork := by
-  obtain same | ⟨blockRoot, -, -, -, ⟨parentFork, pre⟩, state, found, transition, states⟩ :=
+  obtain same | ⟨blockRoot, -, -, -, pre, state, found, transition, states⟩ :=
     onBlock_same_or_insert added
   · subst same
     exact holds
-  -- The parent's state is of the fork of the block, so the slots cross no upgrade.
-  obtain rfl : fork = parentFork := (parentAt found).symm
-  replace transition := stateTransition_of_stateTransitionAcross transition
   intro root kept keptFound
   rw [states, Std.TreeMap.getElem?_insert] at keptFound
   split at keptFound
   · cases keptFound
-    -- Each valid block keeps the invariant in the state after it, whose checkpoints are in order.
-    exact (stateTransition_invariant (holds found) transition).1
+    -- Each valid block keeps the invariant in the state after it, across the upgrades on the way.
+    exact (stateTransitionAcross_invariant (parentHolds found) transition).1
   · exact holds keptFound
 
 /-- Keeping held states and advancing realized finality preserves their finality bound. -/
@@ -284,12 +281,12 @@ private theorem held_finalized_of_frame
 
 /-- A block keeps checkpoint order and any bound on the finality of its held states.
 
-This holds when the parent's state is of the block's fork. -/
+This holds when the parent's state, of any fork, keeps the invariant. -/
 theorem onBlock_ordered_finalized {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
     (ordered : store.EpochsOrdered) (holds : store.StatesHold fork)
-    (parentAt : ∀ {pre : ForkedBeaconState preset},
-      store.blockStates[signed.message.parentRoot]? = some pre → pre.fork = fork)
+    (parentHolds : ∀ {pre : ForkedBeaconState preset},
+      store.blockStates[signed.message.parentRoot]? = some pre → Invariant pre.state)
     (added : store.onBlock config checks sources signed = .ok after) :
     after.EpochsOrdered ∧
       ((∀ {root : Root} {state : BeaconState preset fork},
@@ -314,11 +311,9 @@ theorem onBlock_ordered_finalized {checks : SignatureChecks}
     obtain ⟨state, valid, -, -, head, -, voted, vote, recorded, record, boosted,
         boost, added⟩ := added
     obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
-    obtain ⟨⟨parentFork, pre⟩, found, -, -, transition⟩ := validateOnBlock_ok valid
-    -- The parent's state is of the fork of the block, so the slots cross no upgrade.
-    obtain rfl : fork = parentFork := (parentAt found).symm
-    replace transition := stateTransition_of_stateTransitionAcross transition
-    have invariant := (stateTransition_invariant (holds found) transition).1
+    obtain ⟨pre, found, -, -, transition⟩ := validateOnBlock_ok valid
+    -- The block keeps the invariant from its parent's state, across the upgrades on the way.
+    have invariant := (stateTransitionAcross_invariant (parentHolds found) transition).1
     have recordedOrdered : recorded.EpochsOrdered :=
       ordered.of_checkpoints (recordBlockTimeliness_frame record).2.2.2.2.1
     have boostedOrdered : boosted.EpochsOrdered :=
@@ -358,14 +353,14 @@ theorem onBlock_ordered_finalized {checks : SignatureChecks}
 
 /-- A block keeps the checkpoints ordered, when each state of the store keeps the invariant.
 
-This holds when the parent's state is of the block's fork. -/
+This holds when the parent's state, of any fork, keeps the invariant. -/
 theorem onBlock_ordered {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
     (ordered : store.EpochsOrdered) (holds : store.StatesHold fork)
-    (parentAt : ∀ {pre : ForkedBeaconState preset},
-      store.blockStates[signed.message.parentRoot]? = some pre → pre.fork = fork)
+    (parentHolds : ∀ {pre : ForkedBeaconState preset},
+      store.blockStates[signed.message.parentRoot]? = some pre → Invariant pre.state)
     (added : store.onBlock config checks sources signed = .ok after) : after.EpochsOrdered :=
-  (onBlock_ordered_finalized ordered holds parentAt added).1
+  (onBlock_ordered_finalized ordered holds parentHolds added).1
 
 /-- Replacing the checkpoints keeps the states of the checkpoints and the latest votes. -/
 private theorem updateCheckpoints_checkpointStates_latestMessages
@@ -487,12 +482,19 @@ theorem onBlock_checkpointStates_latestMessages {checks : SignatureChecks}
 /-- The state of a checkpoint, computed from a state within the invariant, keeps the invariant. -/
 private theorem computeCheckpointState_invariant {checks : SignatureChecks} {target : Checkpoint}
     {state : BeaconState preset fork} (holds : store.StatesHold fork)
+    -- Every state after a block of the store is of the fork of the rule.
+    (oneFork : ∀ {root : Root} {forked : ForkedBeaconState preset},
+      store.blockStates[root]? = some forked → forked.fork = fork)
     (computed : store.computeCheckpointState config fork checks target = .ok state) :
     Invariant state := by
   unfold computeCheckpointState Store.blockStateAtEpoch at computed
   simp only [bind_ok_iff] at computed
-  obtain ⟨base, found, start, -, computed⟩ := computed
-  have invariant : Invariant base := holds (blockState_ok_iff.mp found)
+  obtain ⟨⟨blockFork, held⟩, found, start, -, base, read, computed⟩ := computed
+  have found := forkedBlockState_ok_iff.mp found
+  obtain rfl : blockFork = fork := oneFork found
+  rw [forkedStateAt_self] at read
+  cases read
+  have invariant : Invariant held := holds found
   split at computed
   · exact (processSlots_invariant invariant (Base.mapError_ok_iff.mp computed)).1
   · simp only [pure, Except.pure, Except.ok.injEq] at computed
@@ -503,6 +505,9 @@ private theorem computeCheckpointState_invariant {checks : SignatureChecks} {tar
 private theorem onAttestation_checkpointStatesHold {checks : SignatureChecks}
     {attestation : Attestation preset fork} {source : AttestationSource fork}
     (holds : store.StatesHold fork) (kept : store.CheckpointStatesHold fork)
+    -- Every state after a block of the store is of the fork of the rule.
+    (oneFork : ∀ {root : Root} {forked : ForkedBeaconState preset},
+      store.blockStates[root]? = some forked → forked.fork = fork)
     (attested : store.onAttestation config checks attestation source = .ok after) :
     after.CheckpointStatesHold fork := by
   obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
@@ -520,7 +525,7 @@ private theorem onAttestation_checkpointStatesHold {checks : SignatureChecks}
       simp only [Std.TreeMap.getElem?_insert] at keptFound
       split at keptFound
       · cases keptFound
-        exact computeCheckpointState_invariant holds computed
+        exact computeCheckpointState_invariant holds oneFork computed
       · exact kept keptFound
   intro checkpoint state found
   exact storedHolds found
@@ -529,6 +534,9 @@ private theorem onAttestation_checkpointStatesHold {checks : SignatureChecks}
 private theorem computeCheckpointState_fromBlock {allowed : SignatureChecks → Prop}
     {checks : SignatureChecks} {target : Checkpoint} {state : BeaconState preset fork}
     (ok : allowed checks)
+    -- Every state after a block of the store is of the fork of the rule.
+    (oneFork : ∀ {root : Root} {forked : ForkedBeaconState preset},
+      store.blockStates[root]? = some forked → forked.fork = fork)
     (computed : store.computeCheckpointState config fork checks target = .ok state) :
     ∃ base start, store.blockStates[target.root]? = some ⟨fork, base⟩ ∧
       computeStartSlotAtEpoch preset target.epoch = .ok start ∧
@@ -537,8 +545,12 @@ private theorem computeCheckpointState_fromBlock {allowed : SignatureChecks → 
           ∃ checks, allowed checks ∧ processSlots config checks base start = .ok state)) := by
   unfold computeCheckpointState Store.blockStateAtEpoch at computed
   simp only [bind_ok_iff] at computed
-  obtain ⟨base, found, start, startOk, computed⟩ := computed
-  refine ⟨base, start, blockState_ok_iff.mp found, Base.mapError_ok_iff.mp startOk, ?_⟩
+  obtain ⟨⟨blockFork, base⟩, found, start, startOk, read, readOk, computed⟩ := computed
+  have found := forkedBlockState_ok_iff.mp found
+  obtain rfl : blockFork = fork := oneFork found
+  rw [forkedStateAt_self] at readOk
+  cases readOk
+  refine ⟨base, start, found, Base.mapError_ok_iff.mp startOk, ?_⟩
   split at computed
   · exact .inr ⟨‹_›, checks, ok, Base.mapError_ok_iff.mp computed⟩
   · simp only [pure, Except.pure, Except.ok.injEq] at computed
@@ -1057,8 +1069,13 @@ theorem Store.ReachableAt.ordered_finalized (anchor : Invariant anchorState)
       Store.held_finalized_of_frame ih.2
         (Store.onTick_frame ticked).2.2.2 (Store.onTick_frame ticked).2.1.2⟩
   | block reach added ih =>
-    have result := Store.onBlock_ordered_finalized ih.1.1 ih.1.2 reach.fork_of_blockState added
-    exact ⟨⟨result.1, Store.onBlock_statesHold ih.1.2 reach.fork_of_blockState added⟩,
+    -- Every state of the store is at the anchor's fork, so the parent's keeps the invariant.
+    have result := Store.onBlock_ordered_finalized ih.1.1 ih.1.2 (fun found => by
+      obtain ⟨_, rfl⟩ := reach.blockState_of_fork found
+      exact ih.1.2 found) added
+    exact ⟨⟨result.1, Store.onBlock_statesHold ih.1.2 (fun found => by
+      obtain ⟨_, rfl⟩ := reach.blockState_of_fork found
+      exact ih.1.2 found) added⟩,
       result.2 ih.2⟩
   | attestation _ attested ih =>
     exact ⟨⟨Store.onAttestation_ordered ih.1.1 attested,
@@ -1112,7 +1129,8 @@ theorem Store.ReachableAt.checkpointStatesHold (anchor : Invariant anchorState)
     intro checkpoint state found
     exact ih (by rwa [(Store.onBlock_checkpointStates_latestMessages added).1] at found)
   | attestation previous attested ih =>
-    exact Store.onAttestation_checkpointStatesHold (previous.ordered anchor).2 ih attested
+    exact Store.onAttestation_checkpointStatesHold (previous.ordered anchor).2 ih
+      previous.fork_of_blockState attested
   | attesterSlashing _ slashed ih =>
     intro checkpoint state found
     rw [(Store.onAttesterSlashing_checkpointStates_latestMessages slashed).1] at found
@@ -1303,17 +1321,19 @@ theorem Store.ForwardReachable.pulledUp_le_unrealized (anchor : Invariant anchor
 The anchor state must keep the invariant of the state transition. -/
 theorem Store.ReachableAt.getPulledUpHeadState_invariant (anchor : Invariant anchorState)
     (reachable : Store.ReachableAt config anchorState anchorBlock store) {head : Root}
-    {state : BeaconState preset fork}
-    (pulled : store.getPulledUpHeadState config fork head = .ok state) : Invariant state := by
+    {state : ForkedBeaconState preset}
+    (pulled : store.getPulledUpHeadState config head = .ok state) : Invariant state.state := by
   have states : store.StatesHold fork := (reachable.ordered anchor).2
   unfold Store.getPulledUpHeadState at pulled
   simp only [bind_ok_iff] at pulled
-  obtain ⟨headState, found, _, _, pulled⟩ := pulled
-  have holds : Invariant headState := states (Store.blockState_ok_iff.mp found)
+  obtain ⟨⟨headFork, headState⟩, found, _, _, pulled⟩ := pulled
+  have found := Store.forkedBlockState_ok_iff.mp found
+  obtain rfl : headFork = fork := reachable.fork_of_blockState found
+  have holds : Invariant headState := states found
   split at pulled
   · simp only [bind_ok_iff] at pulled
     obtain ⟨_, _, processed⟩ := pulled
-    exact (processSlots_invariant holds (Base.mapError_ok_iff.mp processed)).1
+    exact (processSlotsAcross_invariant holds (Base.mapError_ok_iff.mp processed)).1
   · simp only [pure, Except.pure, Except.ok.injEq] at pulled
     subst pulled
     exact holds
@@ -1329,9 +1349,9 @@ theorem Store.ReachableAt.getPulledUpHeadState_aligned (anchor : Invariant ancho
     (reachable : Store.ReachableAt config anchorState anchorBlock store)
     -- The largest effective balances of the preset must be whole numbers of increments.
     (maxAligned : MaxEffectiveBalancesAligned preset) {head : Root}
-    {state : BeaconState preset fork}
-    (pulled : store.getPulledUpHeadState config fork head = .ok state) :
-    EffectiveBalancesAligned state :=
+    {state : ForkedBeaconState preset}
+    (pulled : store.getPulledUpHeadState config head = .ok state) :
+    EffectiveBalancesAligned state.state :=
   (reachable.getPulledUpHeadState_invariant anchor pulled).aligned maxAligned
 
 /-- The store built from the anchor has each checkpoint state from its block. -/
@@ -1389,6 +1409,9 @@ private theorem Store.CheckpointStatesFromBlocks.onAttestation
     {attestation : Attestation preset fork} {source : AttestationSource fork}
     {prior after : Store preset}
     (ok : allowed checks) (ih : prior.CheckpointStatesFromBlocks config allowed fork)
+    -- Every state after a block of the store is of the fork of the rule.
+    (oneFork : ∀ {root : Root} {forked : ForkedBeaconState preset},
+      prior.blockStates[root]? = some forked → forked.fork = fork)
     (attested : prior.onAttestation config checks attestation source = .ok after) :
     after.CheckpointStatesFromBlocks config allowed fork := by
   obtain ⟨-, -, states, -⟩ := Store.onAttestation_frame attested
@@ -1409,7 +1432,7 @@ private theorem Store.CheckpointStatesFromBlocks.onAttestation
       · rename_i same
         cases keptFound
         obtain rfl := Checkpoint.eq_of_compare_eq same
-        exact Store.computeCheckpointState_fromBlock ok computed
+        exact Store.computeCheckpointState_fromBlock ok oneFork computed
       · exact ih keptFound
   intro checkpoint state found
   exact storedFrom found
@@ -1430,7 +1453,8 @@ theorem Store.ReachableAt.checkpointStatesFromBlocks
     exact ih.of_maps (Store.onTick_frame ticked).2.2.2
       (Store.onTick_checkpointStates_latestMessages ticked).1
   | block previous added ih => exact .onBlock previous ih added
-  | attestation _ attested ih => exact .onAttestation trivial ih attested
+  | attestation previous attested ih =>
+    exact .onAttestation trivial ih previous.fork_of_blockState attested
   | attesterSlashing _ slashed ih =>
     exact ih.of_maps (Store.onAttesterSlashing_frame slashed).2.2.1
       (Store.onAttesterSlashing_checkpointStates_latestMessages slashed).1
@@ -1480,6 +1504,16 @@ theorem Store.ReachableAt.checkpointState_of_fork
   | envelope _ accepted ih =>
     obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
     exact ih found
+
+/-- A checkpoint state of a store built from an anchor is at the fork of its block state. -/
+theorem Store.ReachableAt.checkpointState_fork
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) {checkpoint : Checkpoint}
+    {state : ForkedBeaconState preset} (found : store.checkpointStates[checkpoint]? = some state) :
+    ∃ blockState, store.blockStates[checkpoint.root]? = some blockState ∧
+      blockState.fork = state.fork := by
+  obtain ⟨value, rfl⟩ := reachable.checkpointState_of_fork found
+  obtain ⟨base, -, held, -⟩ := reachable.checkpointStatesFromBlocks found
+  exact ⟨_, held, rfl⟩
 
 /-- The state of a checkpoint of a reachable store has whole effective balances.
 
@@ -1537,7 +1571,8 @@ theorem Store.ForwardReachableWith.checkpointStatesFromBlocks {checks : Signatur
     exact ih.of_maps (Store.onTick_frame ticked).2.2.2
       (Store.onTick_checkpointStates_latestMessages ticked).1
   | block previous added ih => exact .onBlock previous.reachable ih added
-  | attestation _ attested ih => exact .onAttestation rfl ih attested
+  | attestation previous attested ih =>
+    exact .onAttestation rfl ih previous.reachable.fork_of_blockState attested
   | attesterSlashing _ slashed ih =>
     exact ih.of_maps (Store.onAttesterSlashing_frame slashed).2.2.1
       (Store.onAttesterSlashing_checkpointStates_latestMessages slashed).1

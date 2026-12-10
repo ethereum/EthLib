@@ -906,18 +906,88 @@ private theorem upToDate_known {checks : SignatureChecks} {sources : BlockSource
     simp [noSlashings] at carried
   | _ => simp_all
 
+/-- From Gloas, a store that holds only an anchor block at slot zero, in slot one, heads empty.
+
+The head is the empty node of the anchor: its payload is not verified, and it has no child. -/
+private theorem getHead_anchor_of_gloas {store : Store preset}
+    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    {anchorRoot : Root} {rules : Fork} (gloas : .glamsterdam ≤ rules)
+    (blocks : store.blocks =
+      (∅ : Std.TreeMap Root (ForkedBeaconBlock preset)).insert anchorRoot ⟨fork, anchorBlock⟩)
+    (states : store.blockStates =
+      (∅ : Std.TreeMap Root (ForkedBeaconState preset)).insert anchorRoot ⟨fork, anchorState⟩)
+    (justified : store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
+    (finalized : store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
+    (epoch : store.getCurrentStoreEpoch config = .ok 0)
+    (slotOne : store.getCurrentSlot config = .ok 1)
+    (unverified : store.isPayloadVerified anchorRoot = false) (stateZero : anchorState.slot = 0)
+    (blockZero : anchorBlock.slot = 0) (parent : anchorBlock.parentRoot ≠ anchorRoot) :
+    store.getHead config rules = .ok ⟨anchorRoot, .empty⟩ := by
+  have epochZero : getCurrentEpoch anchorState = 0 := by
+    simp [getCurrentEpoch, computeEpochAtSlot, stateZero]
+  -- The pending node of the anchor has only its empty node as a child.
+  have pendingChildren : store.getNodeChildren rules ⟨anchorRoot, .pending⟩ =
+      .ok [⟨anchorRoot, .empty⟩] := by
+    simp [Store.getNodeChildren, gloas, unverified, pure, Except.pure]
+  -- The anchor block is not its own parent, so its empty node has no child.
+  have emptyChildren : store.getNodeChildren rules ⟨anchorRoot, .empty⟩ = .ok [] := by
+    simp [Store.getNodeChildren, blocks, parent, pure, Except.pure, Std.TreeMap.getElem?_insert]
+  have ancestor :
+      store.getAncestor rules ⟨anchorRoot, .pending⟩ 0 = .ok ⟨anchorRoot, .pending⟩ :=
+    Store.getAncestor_of_le (block := ⟨fork, anchorBlock⟩) (by simp [blocks]) (by simp [blockZero])
+  -- Both checkpoints sit at the genesis epoch, so the empty node of the anchor is a viable leaf.
+  have viable : store.isViableLeaf config rules ⟨anchorRoot, .empty⟩ = .ok true := by
+    simp [Store.isViableLeaf, epoch, Store.getVotingSource, Store.forkedBlockState, Store.block,
+      blocks, states, Store.getCheckpointBlock, ancestor, justified, finalized, epochZero,
+      GENESIS_EPOCH, computeStartSlotAtEpoch, Uint64.mulChecked, bind, Except.bind, pure,
+      Except.pure, Except.mapError, blockZero, computeEpochAtSlot]
+  have rank : store.nodeRank ⟨anchorRoot, .empty⟩ < store.nodeRank ⟨anchorRoot, .pending⟩ := by
+    simp [Store.nodeRank, blocks]
+  have emptyTree : store.filterNodeTree config rules ⟨anchorRoot, .empty⟩ =
+      .ok [⟨anchorRoot, .empty⟩] := by
+    rw [Store.filterNodeTree]
+    simp [emptyChildren, viable, bind, Except.bind, pure, Except.pure]
+  have tree : store.getFilteredNodeTree config rules =
+      .ok [⟨anchorRoot, .empty⟩, ⟨anchorRoot, .pending⟩] := by
+    rw [Store.getFilteredNodeTree, justified, Store.filterNodeTree]
+    simp [pendingChildren, rank, emptyTree, bind, Except.bind, pure, Except.pure]
+  -- In slot one the empty node of the anchor decides its payload: it weighs nothing, ties at one.
+  have decision : store.isPreviousSlotPayloadDecision config ⟨anchorRoot, .empty⟩ = .ok true := by
+    simp [Store.isPreviousSlotPayloadDecision, Store.block, blocks, blockZero, slotOne,
+      Uint64.addChecked, bind, Except.bind, pure, Except.pure, Except.mapError]
+  have weighed (tally : Except ForkChoiceError VoteTally) :
+      store.weighNode config rules tally ⟨anchorRoot, .empty⟩ =
+        .ok (⟨anchorRoot, .empty⟩, 0, 1) := by
+    simp [Store.weighNode, Store.getWeight, Store.tiebreaker, Store.getPayloadStatusTiebreaker,
+      gloas, decision, bind, Except.bind, pure, Except.pure]
+  -- The walk moves from the pending node to its only child, the empty node, and stops there.
+  have first (tally : Except ForkChoiceError VoteTally) (nodes : List ForkChoiceNode)
+      (mem : ⟨anchorRoot, .empty⟩ ∈ nodes) :
+      store.heaviestChild config rules tally nodes ⟨anchorRoot, .pending⟩ =
+        .ok (some ⟨anchorRoot, .empty⟩) := by
+    simp [Store.heaviestChild, pendingChildren, mem, weighed, chooseHeaviest, bind, Except.bind,
+      pure, Except.pure]
+  have last (tally : Except ForkChoiceError VoteTally) (nodes : List ForkChoiceNode) :
+      store.heaviestChild config rules tally nodes ⟨anchorRoot, .empty⟩ = .ok none := by
+    simp [Store.heaviestChild, emptyChildren, chooseHeaviest, bind, Except.bind, pure,
+      Except.pure]
+  rw [Store.getHead, tree]
+  simp only [gloas, List.isEmpty_cons, Bool.false_eq_true, and_false, ite_false, justified, bind,
+    Except.bind]
+  rw [Store.getHeadFrom, first _ _ (by simp)]
+  simp only [bind, Except.bind, rank, ↓reduceDIte]
+  rw [Store.getHeadFrom, last]
+  rfl
+
 /-- An honest proposer has an execution where it proposes, takes its block and ticks at `L`.
 
-The time `L` lies in slot one, at or after its start.
-
-It assumes that the fork of the schedule at epoch zero is before Gloas. -/
+The time `L` lies in slot one, at or after its start. -/
 private theorem exists_takes_execution {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset}
     {sources : BlockSources preset fork} (assignment : Assignment preset)
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
     (stateZero : anchorState.slot = 0) (blockZero : anchorBlock.slot = 0)
     (before : fork < .bellatrix) (consensus : fork.consensus = fork)
-    (genesisRules : config.forkAtEpoch 0 < .glamsterdam)
     {signed : SignedBeaconBlock preset fork} (slotOne : signed.message.slot = 1)
     (onAnchor : SszType.hashTreeRoot anchorBlock = .ok signed.message.parentRoot)
     (parent : anchorBlock.parentRoot ≠ signed.message.parentRoot) {root : Root}
@@ -1040,10 +1110,19 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
   have head : ticked.getHead config fork = .ok ⟨parentRoot, .pending⟩ :=
     getHead_anchor_of_epoch notGloas tickedBlocks tickedStates tickedJustified tickedFinalized
       tickedEpoch stateZero blockZero parent
-  -- Under the rules of the fork of epoch zero, the head is the anchor too.
-  have headRules : ticked.getHead config (config.forkAtEpoch 0) = .ok ⟨parentRoot, .pending⟩ :=
-    getHead_anchor_of_epoch genesisRules tickedBlocks tickedStates tickedJustified tickedFinalized
-      tickedEpoch stateZero blockZero parent
+  -- Under the rules of the fork of epoch zero, the head is a node of the anchor too.
+  --
+  -- From Gloas it is the empty node, since the store has verified no payload.
+  have unverified : ticked.isPayloadVerified parentRoot = false := by
+    obtain ⟨-, -, -, -, -, payloads, -⟩ := getForkchoiceStore_fields anchored
+    simp [Store.isPayloadVerified, tickedDef, payloads]
+  obtain ⟨status, headRules⟩ : ∃ status,
+      ticked.getHead config (config.forkAtEpoch 0) = .ok ⟨parentRoot, status⟩ := by
+    by_cases gloas : .glamsterdam ≤ config.forkAtEpoch 0
+    · exact ⟨_, getHead_anchor_of_gloas gloas tickedBlocks tickedStates tickedJustified
+        tickedFinalized tickedEpoch tickedSlot unverified stateZero blockZero parent⟩
+    · exact ⟨_, getHead_anchor_of_epoch (Nat.lt_of_not_le gloas) tickedBlocks tickedStates
+        tickedJustified tickedFinalized tickedEpoch stateZero blockZero parent⟩
   have anchorHeld : ticked.blocks[parentRoot]? = some ⟨fork, anchorBlock⟩ := by
     simp [tickedBlocks]
   -- The transition goes through slot one, whose state names the validator as proposer.
@@ -1369,9 +1448,7 @@ The witness covers one validator, one slot and the forks before Bellatrix.
 
 The facts on roots and on the state transition are hypotheses on given values.
 
-They are not computed here, since that computation is too large for the kernel.
-
-It assumes that the fork of the schedule at epoch zero is before Gloas. -/
+They are not computed here, since that computation is too large for the kernel. -/
 theorem exists_proposes_execution {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset}
     {sources : BlockSources preset fork} (assignment : Assignment preset)
@@ -1382,9 +1459,10 @@ theorem exists_proposes_execution {anchorState : BeaconState preset fork}
     -- The fork is before Bellatrix.
     (before : fork < .bellatrix)
     -- The fork is a consensus fork, not one of the execution layer alone.
+    --
+    -- The handler rejects a block of another fork, which the transition alone would not.
     (consensus : fork.consensus = fork)
-    -- The fork of epoch zero in the schedule is before Gloas, for the head of its first block.
-    (genesisRules : config.forkAtEpoch 0 < .glamsterdam) {signed : SignedBeaconBlock preset fork}
+    {signed : SignedBeaconBlock preset fork}
     -- The block is at slot one.
     (slotOne : signed.message.slot = 1)
     -- Its parent is the anchor block.
@@ -1425,7 +1503,7 @@ theorem exists_proposes_execution {anchorState : BeaconState preset fork}
       ∀ n, Store.ReachableAt config anchorState anchorBlock
         ((e.world n).state signed.message.proposerIndex) := by
   obtain ⟨e, startTime, start, sends, names, proposal, duty, sync, reachable, -⟩ :=
-    exists_takes_execution assignment anchored stateZero blockZero before consensus genesisRules
+    exists_takes_execution assignment anchored stateZero blockZero before consensus
       slotOne onAnchor parent rooted fresh transition noAttestations noSlashings slots epochs
           dueOk positive le_rfl
       (by have := UInt64.lt_iff_toNat_lt.mp slots; simp at this; omega) fits
@@ -1437,9 +1515,7 @@ The witness covers the hypotheses on the receiver of a timely honest block, with
 
 It takes the hypotheses of the witness of a proposal, with a deadline that fits in 64 bits.
 
-The delay is shorter than the deadline, which falls inside the slot.
-
-It assumes that the fork of the schedule at epoch zero is before Gloas. -/
+The delay is shorter than the deadline, which falls inside the slot. -/
 theorem exists_synchronous_receiver_execution {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset}
     {sources : BlockSources preset fork} (assignment : Assignment preset)
@@ -1450,9 +1526,10 @@ theorem exists_synchronous_receiver_execution {anchorState : BeaconState preset 
     -- The fork is before Bellatrix.
     (before : fork < .bellatrix)
     -- The fork is a consensus fork, not one of the execution layer alone.
+    --
+    -- The handler rejects a block of another fork, which the transition alone would not.
     (consensus : fork.consensus = fork)
-    -- The fork of epoch zero in the schedule is before Gloas, for the head of its first block.
-    (genesisRules : config.forkAtEpoch 0 < .glamsterdam) {signed : SignedBeaconBlock preset fork}
+    {signed : SignedBeaconBlock preset fork}
     -- The block is at slot one.
     (slotOne : signed.message.slot = 1)
     -- Its parent is the anchor block.
@@ -1507,7 +1584,7 @@ theorem exists_synchronous_receiver_execution {anchorState : BeaconState preset 
     Nat.lt_trans fast (UInt64.lt_iff_toNat_lt.mp inSlot)
   obtain ⟨e, -, start, -, -, proposal, -, sync, -, time, upToDate, accepted, unique, shared⟩ :=
     exists_takes_execution (L := store.genesisTimeMs.toNat + config.SLOT_DURATION_MS.toNat + Δ)
-      assignment anchored stateZero blockZero before consensus genesisRules slotOne onAnchor
+      assignment anchored stateZero blockZero before consensus slotOne onAnchor
       parent rooted fresh transition noAttestations noSlashings slots epochs dueOk positive
           (by omega) (by omega)
       (by omega)

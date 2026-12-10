@@ -1013,7 +1013,9 @@ The caller's head read at each rollover is derived, not assumed.
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256.
+
+It assumes that no upgrade falls within the horizon of the honest stores. -/
 theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· ∈ J)]
     {anchor : Store preset} {Δ time T : ℕ} {anchorEpoch horizon : Epoch} {margin : ℕ}
     {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
@@ -1025,6 +1027,8 @@ theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· �
     (anchorCtx : AnchorCtx (e := e) anchor)
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
+    -- The next fork, if any, starts after the horizon of the honest stores.
+    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
     -- From Gloas, the anchor's registry must leave room for pending deposits.
     --
     -- The room covers the deposits of each epoch from the anchor's to the horizon.
@@ -1087,7 +1091,7 @@ theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· �
       (fun _ => fit) with rollover | collision | historical
   · rcases e.rootInFilteredTree_of_checked (keys := keys) pre ⟨sync, slots, admitted, fits, prompt⟩
         votes windows fit ring ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ sound anchorOk
-        inHorizon room roots
+        inHorizon forkWindow room roots
         anchorParent pinned signed drift unslashed floor anchorGenesis params genesis upgrade
         enough included caller upToDate atSlot headOk rollover inputs walk realized realizedHead
         low high startCovers covers receiver atTime ready tree descends strict with
@@ -1109,7 +1113,9 @@ The caller's head read, the lookahead bound and, from Gloas, the registry bound 
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of Keccak-256. -/
+Such a derivation at the upgrade to PQ would be a collision of Keccak-256.
+
+It assumes that no upgrade falls at or before the epoch of the target. -/
 theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Store preset}
     {Δ time : ℕ} {margin : ℕ}
     (dutyCtx : DutyCtx (e := e) Δ time) (votes : ValidatedDutyVotes (e := e) time)
@@ -1128,6 +1134,8 @@ theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Stor
       head.root = .ok true)
     (count : HonestTargetVotes e margin u n head.root)
     (targetOk : ((e.world n).state u).getCurrentTarget config fork head.root = .ok target)
+    -- The next fork, if any, starts after the epoch of the target.
+    (forkWindow : ∀ next ∈ config.nextFork fork, target.epoch.toNat < next.2.toNat)
     (originEpochOk : ((e.world n).state u).getBlockEpoch origin = .ok target.epoch)
     (descends : ((e.world n).state u).isAncestor fork ⟨head.root, .pending⟩ ⟨origin, .pending⟩ =
       .ok true)
@@ -1153,7 +1161,7 @@ theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Stor
     (weights : .glamsterdam ≤ fork → config.HeadWeightsFit preset (2 * 10 ^ 17))
     (supply : .glamsterdam ≤ fork → CheckpointHeadWeightCeiling (e := e) (2 * 10 ^ 17) time) :
     (∃ (state : BeaconState preset fork) (total : Gwei) (voters : Finset ValidatorIndex),
-      ((e.world n).state u).getPulledUpHeadState config fork head.root = .ok state ∧
+      ((e.world n).state u).getPulledUpHeadState config head.root = .ok ⟨fork, state⟩ ∧
       getTotalActiveBalance state = .ok total ∧
       2 * total.toNat + margin ≤ 3 * stake (fun v => balanceAt state v.toNat) voters ∧
       ∀ v ∈ voters, v ∈ J ∧ v ∈ activeVoters state ∧ SignsTarget e v target (begin.toNat - 1)) ∨
@@ -1173,7 +1181,8 @@ theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Stor
   · exact (e.honestTargetVotes_signed_of_checked slots retained registries fits prompt votes
       windows fit nonzero ⟨anchored, anchorSlot, anchorAtBoundary, start⟩ caller upToDate
       atSlotStart
-      headOk justified count targetOk originEpochOk descends nextOk firstOk beginOk beginLe covers
+      headOk justified count targetOk forkWindow originEpochOk descends nextOk firstOk beginOk
+      beginLe covers
       (read target nextEpoch first begin targetOk nextOk firstOk beginOk beginLe)).imp_right .inl
   · exact .inr (.inl collision)
   · exact .inr (.inr historical)

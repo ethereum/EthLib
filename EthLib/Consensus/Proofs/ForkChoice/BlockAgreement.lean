@@ -367,8 +367,17 @@ theorem Execution.targetState_fixedChecks {anchor : Store preset}
     subst computed
     unfold Store.computeCheckpointState Store.blockStateAtEpoch at computedOk
     simp only [bind_ok_iff] at computedOk
-    obtain ⟨base, held, slot, boundary, computedOk⟩ := computedOk
-    exact ⟨base, slot, Store.blockState_ok_iff.mp held, mapError_ok_iff.mp boundary,
+    obtain ⟨⟨baseFork, base⟩, held, slot, boundary, middle, middleOk, computedOk⟩ := computedOk
+    have held := Store.forkedBlockState_ok_iff.mp held
+    -- An honest store holds states of its own fork only, so the read crosses no upgrade.
+    have reachable := e.reachable
+      (fun w honest => (start w honest) ▸ Store.ReachableAt.anchor anchored) k w honest
+    have sameFork : baseFork = fork := reachable.fork_of_blockState held
+    subst baseFork
+    rw [forkedStateAt_self] at middleOk
+    have same := Except.ok.inj middleOk
+    subst middle
+    exact ⟨base, slot, held, mapError_ok_iff.mp boundary,
       by simpa only [lookaheadState] using computedOk⟩
 
 /-- Two honest stores read equal cached target states, or their bounded stores name a collision. -/

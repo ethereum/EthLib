@@ -105,9 +105,9 @@ theorem exists_stake_equivocatorsOf_of_getEquivocationScore {head : Root}
     {stateFork : Fork} {balanceSource : BeaconState preset stateFork}
     {startSlot endSlot : Slot} {score : Gwei}
     (computed :
-      store.getEquivocationScore config head balanceSource startSlot endSlot = .ok score) :
+      store.getEquivocationScore config fork head balanceSource startSlot endSlot = .ok score) :
     ∃ participants,
-      store.getCommitteesBetweenSlots config head startSlot endSlot = .ok participants ∧
+      store.getCommitteesBetweenSlots config fork head startSlot endSlot = .ok participants ∧
         stake (fun v => balanceAt balanceSource v.toNat)
           (store.equivocatorsOf balanceSource participants) = score.toNat := by
   simp only [getEquivocationScore, bind_ok_iff] at computed
@@ -167,15 +167,15 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
     (maximumOk :
-      store.computeCommitteeWeightBetweenSlots config head balanceSource firstSlot lastSlot =
+      store.computeCommitteeWeightBetweenSlots config fork head balanceSource firstSlot lastSlot =
         .ok maximumSupport)
     (discountOk :
       store.computeEmptySlotSupportDiscount config fork head balanceSource root = .ok discount)
-    (adversaryOk : store.getAdversarialWeight config head balanceSource root = .ok adversary)
+    (adversaryOk : store.getAdversarialWeight config fork head balanceSource root = .ok adversary)
     -- The range ends at the last slot, and its adversary must be the adversary of the block.
     --
     -- The range that the rule uses for the block is one such range.
-    (rangeOk : store.computeAdversarialWeight config head balanceSource startSlot lastSlot =
+    (rangeOk : store.computeAdversarialWeight config fork head balanceSource startSlot lastSlot =
       .ok adversary)
     -- The votes come from the tally of the source, as the handler of the rule takes them.
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
@@ -184,11 +184,11 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
     (supportersIn : store.supportersOf fork balanceSource ⟨root, .pending⟩ ⊆ W)
     -- `W` must hold each active member of the committees of the range.
     (membersIn : ∀ participants,
-      store.getCommitteesBetweenSlots config head startSlot lastSlot = .ok participants →
+      store.getCommitteesBetweenSlots config fork head startSlot lastSlot = .ok participants →
         activeMembers balanceSource participants ⊆ W)
     -- The store's weight of the range must cover the stake of `W`.
     (weighed : ∀ weight,
-      store.computeCommitteeWeightBetweenSlots config head balanceSource startSlot lastSlot =
+      store.computeCommitteeWeightBetweenSlots config fork head balanceSource startSlot lastSlot =
         .ok weight →
         stake (fun v => balanceAt balanceSource v.toNat) W ≤ weight.toNat)
     -- Each effective balance of the source must be a whole number of increments.
@@ -255,17 +255,17 @@ theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
     (maximumOk :
-      store.computeCommitteeWeightBetweenSlots config head balanceSource firstSlot lastSlot =
+      store.computeCommitteeWeightBetweenSlots config fork head balanceSource firstSlot lastSlot =
         .ok maximumSupport)
     (discountOk :
       store.computeEmptySlotSupportDiscount config fork head balanceSource root = .ok discount)
-    (adversaryOk : store.getAdversarialWeight config head balanceSource root = .ok adversary)
+    (adversaryOk : store.getAdversarialWeight config fork head balanceSource root = .ok adversary)
     -- The range ends at the last slot, and its adversary must be the adversary of the block.
     --
     -- The range that the rule uses for the block is one such range.
-    (rangeOk : store.computeAdversarialWeight config head balanceSource startSlot lastSlot =
+    (rangeOk : store.computeAdversarialWeight config fork head balanceSource startSlot lastSlot =
       .ok adversary)
-    (participantsOk : store.getCommitteesBetweenSlots config head startSlot lastSlot =
+    (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot lastSlot =
       .ok participants)
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
       (store.tallyVotes fork balanceSource) root = .ok true)
@@ -327,15 +327,15 @@ theorem lt_two_mul_honest_supportersOf_of_covered {J : Set ValidatorIndex}
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
     (maximumOk :
-      store.computeCommitteeWeightBetweenSlots config head balanceSource firstSlot lastSlot =
+      store.computeCommitteeWeightBetweenSlots config fork head balanceSource firstSlot lastSlot =
         .ok maximumSupport)
     (discountOk :
       store.computeEmptySlotSupportDiscount config fork head balanceSource root = .ok discount)
-    (adversaryOk : store.getAdversarialWeight config head balanceSource root = .ok adversary)
+    (adversaryOk : store.getAdversarialWeight config fork head balanceSource root = .ok adversary)
     -- The range ends at the last slot, and its adversary must be the adversary of the block.
     --
     -- The range that the rule uses for the block is one such range.
-    (rangeOk : store.computeAdversarialWeight config head balanceSource startSlot lastSlot =
+    (rangeOk : store.computeAdversarialWeight config fork head balanceSource startSlot lastSlot =
       .ok adversary)
     (covered : isFullValidatorSetCovered preset startSlot lastSlot = .ok true)
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
@@ -466,9 +466,9 @@ theorem exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount {head roo
       -- The voters come from the committees of the slots between the parent and the block.
       --
       -- When no slot lies between them, the store reads no committee, so no validator is a voter.
-      store.getCommitteesBetweenSlots config head firstSlot lastSlot = .ok participants ∧
+      store.getCommitteesBetweenSlots config fork head firstSlot lastSlot = .ok participants ∧
       -- The adversary is the store's adversarial weight of those slots.
-      store.computeAdversarialWeight config head balanceSource firstSlot lastSlot =
+      store.computeAdversarialWeight config fork head balanceSource firstSlot lastSlot =
         .ok adversary ∧
       -- A validator weighs its effective balance in the source of balances.
       --
@@ -554,7 +554,7 @@ theorem le_honest_parentVotersOf_of_computeEmptySlotSupportDiscount {J : Set Val
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
     (lastOk : subChecked block.slot 1 = .ok lastSlot)
     -- The voters come from the committees of the slots between the parent and the block.
-    (participantsOk : store.getCommitteesBetweenSlots config head firstSlot lastSlot =
+    (participantsOk : store.getCommitteesBetweenSlots config fork head firstSlot lastSlot =
       .ok participants)
     (discountOk :
       store.computeEmptySlotSupportDiscount config fork head balanceSource root = .ok discount)

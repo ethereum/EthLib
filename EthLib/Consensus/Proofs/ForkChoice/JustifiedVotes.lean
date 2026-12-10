@@ -767,8 +767,8 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset}
   have computed : ((e.world k).state w).computeCheckpointState config fork checks
       attestation.data.target = .ok boundary := by
     unfold Store.computeCheckpointState Store.blockStateAtEpoch
-    rw [Store.blockState_ok_iff.mpr baseFound]
-    simp only [firstOk, Except.mapError, bind, Except.bind]
+    rw [Store.forkedBlockState_ok_iff.mpr baseFound]
+    simp only [firstOk, Except.mapError, bind, Except.bind, forkedStateAt_self]
     exact boundaryOk
   obtain ⟨withTarget, targetState, stored, read⟩ :=
     Store.exists_storeTargetCheckpointState reachable computed

@@ -550,6 +550,43 @@ theorem processSlotsAcross_invariant {forked after : ForkedBeaconState preset} {
   obtain ⟨_, _, advanced⟩ := computed
   exact advanceSlotsAcross_invariant holds advanced
 
+/-- A run of slots ends that many slots after its first state. -/
+theorem advanceSlotsAcross_slot :
+    ∀ (count : Nat) {forked next : ForkedBeaconState preset},
+      advanceSlotsAcross config checks count forked = .ok next →
+      next.state.slot.toNat = forked.state.slot.toNat + count
+  | 0, forked, next, computed => by
+    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    rfl
+  | count + 1, forked, next, computed => by
+    obtain ⟨reached, reachedOk, rest⟩ := bind_ok_iff.mp computed
+    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp reachedOk
+    have reachedSlot : reached.state.slot.toNat = forked.state.slot.toNat + 1 := by
+      rw [processUpgrades_slot upgraded]
+      exact advanceSlot_slot advancedOk
+    rw [advanceSlotsAcross_slot count rest, reachedSlot]
+    omega
+
+/-- Advancing to a slot across the upgrades succeeds only for a later slot, and ends at it. -/
+theorem processSlotsAcross_slot {forked after : ForkedBeaconState preset} {slot : Slot}
+    (computed : processSlotsAcross config checks forked slot = .ok after) :
+    forked.state.slot < slot ∧ after.state.slot = slot := by
+  simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at computed
+  obtain ⟨_, later, advanced⟩ := computed
+  refine ⟨later, UInt64.toNat_inj.mp ?_⟩
+  rw [advanceSlotsAcross_slot _ advanced]
+  have := UInt64.lt_iff_toNat_lt.mp later
+  omega
+
+/-- Advancing to a later slot never moves the state to an earlier fork. -/
+theorem processSlotsAcross_fork_le {forked after : ForkedBeaconState preset} {slot : Slot}
+    (computed : processSlotsAcross config checks forked slot = .ok after) :
+    forked.fork ≤ after.fork := by
+  simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at computed
+  obtain ⟨_, _, advanced⟩ := computed
+  exact advanceSlotsAcross_fork_le advanced
+
 /-- Each valid block keeps the invariant, from a state that may be of an earlier fork.
 
 The upgrades on the way to the slot of the block keep it too.

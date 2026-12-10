@@ -76,20 +76,29 @@ From PQ it is advanced only when the epoch is past the lookahead of the state's 
 
 Within the lookahead the state already fixes the committees of the epoch.
 
-From PQ, a state whose epoch plus the lookahead overflows 64 bits is an error. -/
+From PQ, a state whose epoch plus the lookahead overflows 64 bits is an error.
+
+EthLib's choice: a state of an earlier fork always crosses the upgrades to the start of the epoch.
+
+The source keeps it within the lookahead.
+
+From PQ that state has keys, actives and a domain that the upgrade changes. -/
 def Store.voteState (config : Config) (fork : Fork) (checks : SignatureChecks)
     (store : Store preset)
     (root : Root) (epoch : Epoch) : Except ForkChoiceError (BeaconState preset fork) :=
   if .pq ≤ fork then do
-    let base ← store.blockState fork root
-    -- Let `e` be the epoch of the state.
-    --
-    -- The state advances to the start of the epoch only when `e + MIN_SEED_LOOKAHEAD` is earlier.
-    let lookahead ← (addChecked (getCurrentEpoch base) preset.MIN_SEED_LOOKAHEAD).mapError .arith
-    if lookahead < epoch then
-      let start ← (computeStartSlotAtEpoch preset epoch).mapError .arith
-      (processSlots config checks base start).mapError .transition
-    else pure base
+    match (← store.forkedBlockState root).get? fork with
+    | some base =>
+      -- Let `e` be the epoch of the state.
+      --
+      -- The state advances to the start of the epoch only when `e + MIN_SEED_LOOKAHEAD` is earlier.
+      let lookahead ←
+        (addChecked (getCurrentEpoch base) preset.MIN_SEED_LOOKAHEAD).mapError .arith
+      if lookahead < epoch then
+        let start ← (computeStartSlotAtEpoch preset epoch).mapError .arith
+        (processSlots config checks base start).mapError .transition
+      else pure base
+    | none => store.blockStateAtEpoch config fork checks root epoch
   -- Before PQ the state advances to the start of the epoch whenever it is earlier.
   else store.blockStateAtEpoch config fork checks root epoch
 

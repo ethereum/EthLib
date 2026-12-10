@@ -8,6 +8,7 @@ import EthLib.Consensus.Proofs.BeaconApi.Encoding
 import EthLib.Consensus.Proofs.Containers.Attestation
 import EthLib.Consensus.Proofs.Containers.Builder
 import EthLib.Consensus.Proofs.Containers.SyncCommittee
+import EthLib.Consensus.Proofs.ForkChoice.Handlers
 import EthLib.Consensus.Proofs.ForkChoice.Head
 
 /-!
@@ -150,18 +151,27 @@ private theorem produceAttestationData_spec {config : Config} {store : Store pre
   cases hb : store.blocks[head.root]? with
   | none => simp [hb] at produced
   | some block =>
-    cases hs : store.blockState? fork head.root with
+    cases hs : store.blockStates[head.root]? with
     | none => simp [hb, hs] at produced
     | some headState =>
       simp only [hb, hs, bind_ok_iff, checkNodeVerified] at produced
       obtain ⟨_, checked, current, _, produced⟩ := produced
       by_cases late : current < slot
       · simp [late, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at produced
-      simp only [late, ite_false, bind_ok_iff] at produced
-      obtain ⟨state, atSlot, built⟩ := produced
-      refine ⟨head, block.slot, state, mapError_ok_iff.mp got, ?_, mapError_ok_iff.mp built,
-        stateAtSlot_slot atSlot⟩
-      cases h : isNodeExecutionOptimistic optimistic head <;> simp [h] at checked ⊢
+      simp only [late, ite_false] at produced
+      have verified : isNodeExecutionOptimistic optimistic head = false := by
+        cases h : isNodeExecutionOptimistic optimistic head <;> simp [h] at checked ⊢
+      -- The state at the slot sits at the slot, whether or not it crossed an upgrade.
+      split at produced
+      · obtain ⟨state, atSlot, built⟩ := bind_ok_iff.mp produced
+        exact ⟨head, block.slot, state, mapError_ok_iff.mp got, verified,
+          mapError_ok_iff.mp built, stateAtSlot_slot atSlot⟩
+      · rename_i other
+        split at produced
+        · simp [bind, Except.bind] at produced
+        · obtain ⟨state, atSlot, built⟩ := bind_ok_iff.mp produced
+          exact ⟨head, block.slot, state, mapError_ok_iff.mp got, verified,
+            mapError_ok_iff.mp built, forkedStateAt_slot other (mapError_ok_iff.mp atSlot)⟩
 
 /-- The attestation data names the head of the store, at the requested slot.
 
@@ -279,24 +289,33 @@ theorem produceAttestationData_internal_iff {config : Config} {store : Store pre
       -- The first steps find the head of the store, then the block and the state of that head.
       (∃ fault, store.getHead config fork = .error fault) ∨
       ∃ head, store.getHead config fork = .ok head ∧
-        (store.blocks[head.root]? = none ∨ store.blockState? fork head.root = none ∨
-          ∃ block headState, store.blocks[head.root]? = some block ∧
-            store.blockStates[head.root]? = some ⟨fork, headState⟩ ∧
+        (store.blocks[head.root]? = none ∨ store.blockStates[head.root]? = none ∨
+          ∃ block forked, store.blocks[head.root]? = some block ∧
+            store.blockStates[head.root]? = some forked ∧
             -- The next step reads the current slot of the store, and needs a verified head block.
             isNodeExecutionOptimistic optimistic head = false ∧
             ((∃ fault, store.getCurrentSlot config = .error fault) ∨
               -- The later steps also need a requested slot not after the current slot.
               ∃ current, store.getCurrentSlot config = .ok current ∧ slot ≤ current ∧
-                -- The step of the empty slots takes the head state up to the requested slot.
-                --
-                -- That step needs a requested slot after the slot of the head state.
-                ((headState.slot < slot ∧
-                    ∃ fault, processSlots config .bls headState slot = .error fault) ∨
-                  -- The last step takes the root of the target.
+                -- A head state of the given fork goes through the empty slots up to the slot.
+                ((∃ headState, forked = ⟨fork, headState⟩ ∧
+                  -- That step needs a requested slot after the slot of the head state.
+                  ((headState.slot < slot ∧
+                      ∃ fault, processSlots config .bls headState slot = .error fault) ∨
+                    -- The last step takes the root of the target.
+                    --
+                    -- It needs a requested slot not before the slot of the head state.
+                    ∃ state, stateAtSlot config headState slot = .ok state ∧
+                      ∃ fault, getEpochBoundaryBlockRoot state head.root = .error fault)) ∨
+                  -- A head state of another fork is read at the given fork.
                   --
-                  -- It needs a requested slot not before the slot of the head state.
-                  ∃ state, stateAtSlot config headState slot = .ok state ∧
-                    ∃ fault, getEpochBoundaryBlockRoot state head.root = .error fault))) := by
+                  -- That needs a requested slot not before the slot of the head state.
+                  (forked.fork ≠ fork ∧ forked.state.slot ≤ slot ∧
+                    ((∃ fault, forkedStateAt config fork .bls head.root forked slot =
+                        .error fault) ∨
+                      -- The last step takes the root of the target.
+                      ∃ state, forkedStateAt config fork .bls head.root forked slot = .ok state ∧
+                        ∃ fault, getEpochBoundaryBlockRoot state head.root = .error fault))))) := by
   unfold produceAttestationData
   cases got : store.getHead config fork with
   | error fault => simp [Except.mapError, internalError, bind, Except.bind]
@@ -306,12 +325,10 @@ theorem produceAttestationData_internal_iff {config : Config} {store : Store pre
     cases store.blocks[head.root]? with
     | none => simp [internalError]
     | some block =>
-      cases hs : store.blockState? fork head.root with
+      cases stored : store.blockStates[head.root]? with
       | none => simp [internalError]
-      | some headState =>
-        have stored := Store.blockState?_eq_some_iff.mp hs
-        simp only [stored, reduceCtorEq, false_or, Option.some.injEq, exists_and_left,
-          ForkedBeaconState.mk.injEq, heq_eq_eq, true_and, exists_eq_left']
+      | some forked =>
+        simp only [reduceCtorEq, false_or, Option.some.injEq, exists_and_left, exists_eq_left']
         unfold checkNodeVerified
         cases isNodeExecutionOptimistic optimistic head with
         | true => simp [optimisticBlock]
@@ -325,27 +342,51 @@ theorem produceAttestationData_internal_iff {config : Config} {store : Store pre
             · simp [late, UInt64.not_le.mpr late, throw, throwThe, MonadExceptOf.throw]
             have notLate : slot ≤ current := UInt64.not_lt.mp late
             simp only [late, ite_false, notLate, true_and]
-            cases atSlot : stateAtSlot config headState slot with
-            | error fault =>
-              have internal := stateAtSlot_internal_iff (config := config) (state := headState)
-                (slot := slot)
-              rw [atSlot] at internal
-              simp only [reduceCtorEq, false_and, exists_false, or_false, Except.error.injEq,
-                exists_eq_left'] at internal ⊢
-              exact internal
-            | ok state =>
-              have notInternal : ¬ (headState.slot < slot ∧
-                  ∃ fault, processSlots config .bls headState slot = .error fault) := by
-                intro failed
-                obtain ⟨_, refused, -⟩ := stateAtSlot_internal_iff.mpr failed
-                rw [atSlot] at refused
-                cases refused
-              simp only [notInternal, Except.ok.injEq, exists_eq_left', false_or]
-              -- Computing the index of the data never fails.
-              --
-              -- That holds since from Gloas the head is never a pending node.
-              simpa only [Except.mapError] using
-                getAttestationData_internal_iff fun gloas => Store.getHead_ne_pending gloas got
+            -- The head state is of the given fork or of another one.
+            by_cases sameFork : forked.fork = fork
+            · obtain ⟨stateFork, headState⟩ := forked
+              dsimp only at sameFork
+              subst sameFork
+              simp only [ForkedBeaconState.get?_self, ne_eq, not_true_eq_false, false_and,
+                or_false, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and, exists_eq_left']
+              cases atSlot : stateAtSlot config headState slot with
+              | error fault =>
+                have internal := stateAtSlot_internal_iff (config := config)
+                  (state := headState) (slot := slot)
+                rw [atSlot] at internal
+                simp only [reduceCtorEq, false_and, exists_false, or_false, Except.error.injEq,
+                  exists_eq_left'] at internal ⊢
+                exact internal
+              | ok state =>
+                have notInternal : ¬ (headState.slot < slot ∧
+                    ∃ fault, processSlots config .bls headState slot = .error fault) := by
+                  intro failed
+                  obtain ⟨_, refused, -⟩ := stateAtSlot_internal_iff.mpr failed
+                  rw [atSlot] at refused
+                  cases refused
+                simp only [notInternal, Except.ok.injEq, exists_eq_left', false_or]
+                -- Computing the index of the data never fails.
+                --
+                -- That holds since from Gloas the head is never a pending node.
+                simpa only [Except.mapError] using
+                  getAttestationData_internal_iff fun gloas => Store.getHead_ne_pending gloas got
+            · have other := ForkedBeaconState.get?_eq_none forked sameFork
+              have notSame : ∀ headState : BeaconState preset fork,
+                  forked ≠ ⟨fork, headState⟩ := by
+                rintro _ rfl
+                exact sameFork rfl
+              simp only [other, notSame, sameFork, false_and, exists_false, false_or, ne_eq,
+                not_false_eq_true, true_and]
+              by_cases below : slot < forked.state.slot
+              · simp [below, UInt64.not_le.mpr below, slotBeforeHead]
+              simp only [below, ite_false, UInt64.not_lt.mp below, true_and]
+              cases forkedStateAt config fork .bls head.root forked slot with
+              | error fault => simp [internalError]
+              | ok state =>
+                simp only [reduceCtorEq, exists_false, false_or, Except.ok.injEq,
+                  exists_eq_left']
+                simpa only [Except.mapError] using
+                  getAttestationData_internal_iff fun gloas => Store.getHead_ne_pending gloas got
 
 /-- The payload attestation data answer gets code 500 exactly when the store has no head.
 

@@ -163,20 +163,23 @@ The bits must reach past each committee, else the attestation is invalid.
 
 The committees share one shuffle of the active validators, computed once for the list.
 
-A list that names no committee computes no shuffle. -/
+A list that names no committee computes no shuffle.
+
+Their count follows the rules of a fork, by default that of the state. -/
 def attestationCommitteesSize (config : Config) (state : BeaconState preset fork)
-    (data : AttestationData) (bits : Array Bool) :
+    (data : AttestationData) (bits : Array Bool) (rulesFork : Base.Fork := fork) :
     List CommitteeIndex → Nat → Except TransitionError Nat
   | [], offset => pure offset
   | index :: rest, offset => do
-    let count ← liftAccessor (getCommitteeCountPerSlotChecked config state data.target.epoch)
+    let count ←
+      liftAccessor (getCommitteeCountPerSlotChecked config state data.target.epoch rulesFork)
     -- A first index out of range fails here, before the shuffle is computed.
     ensure (index < count) (.committeeIndexOutOfRange index count)
     let epoch := computeEpochAtSlot preset data.slot
     let (active, shuffled) ← liftAccessor (attesterShuffle state epoch)
     -- The walk checks the first index again, and that check never fails.
     attestationCommitteesSizeOf preset data.slot bits count
-      (getCommitteeCountPerSlot config state epoch) active shuffled (index :: rest) offset
+      (getCommitteeCountPerSlot config state epoch rulesFork) active shuffled (index :: rest) offset
 
 /-- The check that an attestation has one bit for each member of its committees.
 
@@ -186,9 +189,7 @@ From Gloas its index is its vote on the payload, as [EIP-7732] specifies.
 
 The committees come from the state, read at its own fork, which may differ.
 
-EthLib's choice: so does their count, where the source counts them by the rules of the current fork.
-
-The two differ only between a state before PQ and the rules of PQ.
+Their count follows the rules of the fork of the attestation, as the source counts them.
 
 [EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#consensus-layer
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
@@ -204,16 +205,17 @@ def checkAttestationCommittees (config : Config) {stateFork : Base.Fork}
     -- In Electra and Fulu the index is 0, as EIP-7549 specifies.
     else ensure (data.index = 0) (.attestationIndexNotZero data.index)
     -- The committees that the committee bits name, in increasing order, each with an attester.
-    let size ← attestationCommitteesSize config state data bits
+    let size ← attestationCommitteesSize config state data bits fork
       (getCommitteeIndices (attestation.committeeBits electra)) 0
     -- The aggregation bits number the members of those committees together.
     ensure (bits.size = size) (.aggregationBitsLength bits.size size)
   else
     -- Before Electra the index names one committee of the slot.
-    let count ← liftAccessor (getCommitteeCountPerSlotChecked config state data.target.epoch)
+    let count ←
+      liftAccessor (getCommitteeCountPerSlotChecked config state data.target.epoch fork)
     ensure (data.index < count) (.committeeIndexOutOfRange data.index count)
     -- The aggregation bits number its members.
-    let committee ← liftAccessor (getBeaconCommittee config state data.slot data.index)
+    let committee ← liftAccessor (getBeaconCommittee config state data.slot data.index fork)
     ensure (bits.size = committee.size) (.aggregationBitsLength bits.size committee.size)
 
 /-- From Gloas: the position of the pending payment of the block at a slot.

@@ -89,8 +89,9 @@ theorem VoteOrigin.exists_mem_committee {validator : ValidatorIndex}
     ∃ targetState index committee,
       store.checkpointStates[attestation.data.target]? = some targetState ∧
       index < getCommitteeCountPerSlot config targetState.state
-        (computeEpochAtSlot preset attestation.data.slot) ∧
-      getBeaconCommittee config targetState.state attestation.data.slot index = .ok committee ∧
+        (computeEpochAtSlot preset attestation.data.slot) fork ∧
+      getBeaconCommittee config targetState.state attestation.data.slot index fork =
+        .ok committee ∧
       validator ∈ committee := by
   obtain ⟨targetState, attesters, state, checked, attestersOk, voter⟩ := origin.committees
   obtain ⟨index, committee, named, committeeOk, member⟩ :=
