@@ -4652,8 +4652,9 @@ The second is what the total exceeds that active stake by.
 The excess is zero once the active stake reaches one increment, below which the total is floored at one increment (`getTotalBalance_ok_iff_stake`, `Consensus/Proofs/Transition/FfgStake.lean`).
 The bound holds for whatever shuffling the store reads the committees from, so it needs no agreement between the shuffling of the head and its pulled-up state.
 It needs the checked read of the active validators of the state that gives the balances to succeed, as the rule's read of the total active balance does.
-`Store.sub_computeCommitteeWeightBetweenSlots_le_remaining` (same file) bounds the first part, in Gwei, by the stake of the active validators in the committees of the slots still to come in the epoch.
+`Store.sub_computeCommitteeWeightBetweenSlots_le_remaining` (same file) bounds the first part, in Gwei, by the stake of the active validators in the committees from the slot after the range so far to a last slot at or after the end of the epoch.
 It takes one state for both the committees and the balances: the head state, at its current epoch.
+It also takes an epoch of at least one slot, and a read of the committees from the first slot to that last slot, which covers the epoch of the head state.
 Each active validator outside the committees so far is then in one of those committees, since the committees of the epoch hold all its active validators (`mem_getCommitteesBetweenSlots_of_active`).
 For the target of the current epoch the rule reads the balances from the pulled-up state of the head, which is the head state when that state is in the current epoch of the store.
 When the head state is from an earlier epoch, the pulled-up state is the head state advanced to the current epoch, and no theorem relates its active validators to the shuffling of the head state.

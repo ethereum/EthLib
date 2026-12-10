@@ -502,7 +502,7 @@ The head state gives both the committees and the balances, as the rule's pulled-
 
 That pulled-up state is the head state when it is in the current epoch of the store.
 
-The stake is of the active validators in the committees of the slots still to come in the epoch.
+The stake is of the active members of the committees from the slot after the range to a last slot.
 
 The excess is what the total exceeds the stake of all active validators by. -/
 theorem sub_computeCommitteeWeightBetweenSlots_le_remaining {head : Root}
