@@ -865,7 +865,7 @@ theorem isViableLeaf_finalized {config : Config} {node : ForkChoiceNode}
   · exact .inl genesis
   · exact .inr (same ▸ checkpointOk)
 
-/-- The voting source of a viable leaf is the justified one, near the current epoch, or any.
+/-- A viable leaf's voting source has the justified epoch, is near the current epoch, or any.
 
 The last case is a store whose justified checkpoint is at the genesis epoch. -/
 theorem isViableLeaf_justified {config : Config} {node : ForkChoiceNode} {source : Checkpoint}
