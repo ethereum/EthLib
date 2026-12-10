@@ -259,7 +259,7 @@ private theorem fixed_exit {s t : BeaconState preset fork} {i : ValidatorIndex}
     (ok : initiateValidatorExit config s i = .ok t) : Fixed s t := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok ok
   · exact Fixed.refl _
-  · obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+  · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
     have set := fixed_setValidator set
     exact Fixed.trans ⟨rfl, rfl, rfl, rfl, rfl⟩ set
 

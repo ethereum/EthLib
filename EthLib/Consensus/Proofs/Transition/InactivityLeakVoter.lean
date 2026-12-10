@@ -589,7 +589,7 @@ theorem voterEpoch_advanceSlot (altair : .altair ≤ fork)
     omega
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have epochedOk := run.epochedOk
-  rw [same, epochIfLast_of_boundary ends, cachedEq] at epochedOk
+  rw [same, processEpochIfLastSlot_of_boundary ends, cachedEq] at epochedOk
   exact voterEpoch_processEpoch altair epochedOk within leak stalled found unslashed voted unsourced
 
 end EthLib.Consensus

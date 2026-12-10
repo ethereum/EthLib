@@ -173,7 +173,8 @@ theorem isValidLightClientUpdatesByRangeResponse_iff (preset : Preset) (config :
             (computeSyncCommitteePeriodAtSlot preset update.attestedSlot).toNat ∧
           (computeSyncCommitteePeriodAtSlot preset update.attestedSlot).toNat <
             request.startPeriod.toNat + request.count.toNat) ∧
-        Base.Fork.altair ≤ config.forkAtEpoch (computeEpochAtSlot preset update.attestedSlot) ∧
+        Base.Fork.altair ≤ config.consensusForkAtEpoch
+          (computeEpochAtSlot preset update.attestedSlot) ∧
         computeForkDigest config genesisValidatorsRoot
           (computeEpochAtSlot preset update.attestedSlot) = .ok update.digest) ∧
       (∀ i (h : i + 1 < updates.length),
@@ -231,7 +232,8 @@ theorem isValidLightClientUpdatesByRangeResponse_iff_without_count (preset : Pre
             (computeSyncCommitteePeriodAtSlot preset update.attestedSlot).toNat ∧
           (computeSyncCommitteePeriodAtSlot preset update.attestedSlot).toNat <
             request.startPeriod.toNat + request.count.toNat) ∧
-        Base.Fork.altair ≤ config.forkAtEpoch (computeEpochAtSlot preset update.attestedSlot) ∧
+        Base.Fork.altair ≤ config.consensusForkAtEpoch
+          (computeEpochAtSlot preset update.attestedSlot) ∧
         computeForkDigest config genesisValidatorsRoot
           (computeEpochAtSlot preset update.attestedSlot) = .ok update.digest) ∧
       (∀ i (h : i + 1 < updates.length),
@@ -272,16 +274,17 @@ theorem pairwise_of_isValidLightClientUpdatesByRangeResponse {preset : Preset} {
 That fork is the fork of the epoch of the attested header of the update.
 
 So a receiver that reads the fork from the digest decodes each update with that fork. -/
-theorem forkOfDigest_of_isValidLightClientUpdatesByRangeResponse {preset : Preset}
+theorem firstEpochOfDigest_of_isValidLightClientUpdatesByRangeResponse {preset : Preset}
     {config : Config} {genesisValidatorsRoot : Root} {request : LightClientUpdatesByRangeRequest}
     {updates : List ResponseUpdate}
     (identify : digestsIdentify config genesisValidatorsRoot = true)
     (valid : isValidLightClientUpdatesByRangeResponse preset config genesisValidatorsRoot request
       updates = true)
     {update : ResponseUpdate} (member : update ∈ updates) :
-    (forkOfDigest config genesisValidatorsRoot update.digest).map config.forkAtEpoch =
-      some (config.forkAtEpoch (computeEpochAtSlot preset update.attestedSlot)) :=
-  forkOfDigest_recovers identify
+    (firstEpochOfDigest config genesisValidatorsRoot update.digest).map
+      config.consensusForkAtEpoch =
+      some (config.consensusForkAtEpoch (computeEpochAtSlot preset update.attestedSlot)) :=
+  firstEpochOfDigest_recovers identify
     (((isValidLightClientUpdatesByRangeResponse_iff preset config genesisValidatorsRoot request
       updates).mp valid).2.2.1 update member).2.2
 
@@ -298,7 +301,7 @@ theorem isValidLightClientBootstrapResponse_iff (preset : Preset) (config : Conf
         true ↔
       bootstraps.length ≤ 1 ∧
       ∀ bootstrap ∈ bootstraps, bootstrap.root = request ∧
-        Base.Fork.altair ≤ config.forkAtEpoch (computeEpochAtSlot preset bootstrap.slot) ∧
+        Base.Fork.altair ≤ config.consensusForkAtEpoch (computeEpochAtSlot preset bootstrap.slot) ∧
         computeForkDigest config genesisValidatorsRoot (computeEpochAtSlot preset bootstrap.slot) =
           .ok bootstrap.digest := by
   simp only [isValidLightClientBootstrapResponse, lightClientDigestMatches,
@@ -309,15 +312,17 @@ theorem isValidLightClientBootstrapResponse_iff (preset : Preset) (config : Conf
 That fork is the fork of the epoch of the header of the bootstrap.
 
 So a receiver that reads the fork from the digest decodes the bootstrap with that fork. -/
-theorem forkOfDigest_of_isValidLightClientBootstrapResponse {preset : Preset} {config : Config}
+theorem firstEpochOfDigest_of_isValidLightClientBootstrapResponse {preset : Preset}
+    {config : Config}
     {genesisValidatorsRoot : Root} {request : Root} {bootstraps : List ResponseBootstrap}
     (identify : digestsIdentify config genesisValidatorsRoot = true)
     (valid : isValidLightClientBootstrapResponse preset config genesisValidatorsRoot request
       bootstraps = true)
     {bootstrap : ResponseBootstrap} (member : bootstrap ∈ bootstraps) :
-    (forkOfDigest config genesisValidatorsRoot bootstrap.digest).map config.forkAtEpoch =
-      some (config.forkAtEpoch (computeEpochAtSlot preset bootstrap.slot)) :=
-  forkOfDigest_recovers identify
+    (firstEpochOfDigest config genesisValidatorsRoot bootstrap.digest).map
+      config.consensusForkAtEpoch =
+      some (config.consensusForkAtEpoch (computeEpochAtSlot preset bootstrap.slot)) :=
+  firstEpochOfDigest_recovers identify
     (((isValidLightClientBootstrapResponse_iff preset config genesisValidatorsRoot request
       bootstraps).mp valid).2 bootstrap member).2.2
 

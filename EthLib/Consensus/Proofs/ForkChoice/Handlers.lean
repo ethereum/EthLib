@@ -367,14 +367,14 @@ theorem onTickPerSlot_frame {timeMs : UInt64} {after : Store preset fork}
           .refl _, rfl⟩
 
 /-- The catch-up loop keeps every property of a store that each tick within a slot keeps. -/
-theorem catchUp_preserves {P : Store preset fork → Prop} {tickSlot : Slot}
+theorem tickToSlot_preserves {P : Store preset fork → Prop} {tickSlot : Slot}
     {start after : Store preset fork}
     (tick : ∀ {s s' : Store preset fork} {timeMs : UInt64}, P s →
       s.onTickPerSlot config timeMs = .ok s' → P s')
-    (holds : P start) (caught : catchUp config start tickSlot = .ok after) : P after := by
-  induction start using catchUp.induct config tickSlot with
+    (holds : P start) (caught : tickToSlot config start tickSlot = .ok after) : P after := by
+  induction start using tickToSlot.induct config tickSlot with
   | _ start ih =>
-    rw [catchUp.eq_1] at caught
+    rw [tickToSlot.eq_1] at caught
     simp only [bind_ok_iff] at caught
     obtain ⟨current, -, caught⟩ := caught
     split at caught
@@ -388,11 +388,11 @@ theorem catchUp_preserves {P : Store preset fork → Prop} {tickSlot : Slot}
       exact holds
 
 /-- The catch-up loop keeps the time of genesis and the blocks, and lowers no epoch. -/
-theorem catchUp_frame {tickSlot : Slot} {start after : Store preset fork}
-    (caught : catchUp config start tickSlot = .ok after) :
+theorem tickToSlot_frame {tickSlot : Slot} {start after : Store preset fork}
+    (caught : tickToSlot config start tickSlot = .ok after) :
     after.genesisTimeMs = start.genesisTimeMs ∧ start.CheckpointsAdvance after ∧
       after.blocks = start.blocks ∧ after.blockStates = start.blockStates :=
-  catchUp_preserves (P := fun s => s.genesisTimeMs = start.genesisTimeMs ∧
+  tickToSlot_preserves (P := fun s => s.genesisTimeMs = start.genesisTimeMs ∧
       start.CheckpointsAdvance s ∧ s.blocks = start.blocks ∧ s.blockStates = start.blockStates)
     (fun ⟨g, le, b, bs⟩ tick => by
       obtain ⟨-, g', le', b', bs', -⟩ := onTickPerSlot_frame tick
@@ -405,7 +405,7 @@ theorem onTick_ok {timeMs : UInt64} {after : Store preset fork}
     ∃ tickSlot caught,
       (computeSlotAtTimeMs config store.genesisTimeMs timeMs).mapError ForkChoiceError.arith =
         .ok tickSlot ∧
-        catchUp config store tickSlot = .ok caught ∧
+        tickToSlot config store tickSlot = .ok caught ∧
         caught.onTickPerSlot config timeMs = .ok after := by
   unfold onTick at ticked
   simp only [bind_ok_iff] at ticked
@@ -418,7 +418,7 @@ theorem onTick_frame {timeMs : UInt64} {after : Store preset fork}
     after.timeMs = timeMs ∧ store.CheckpointsAdvance after ∧
       after.blocks = store.blocks ∧ after.blockStates = store.blockStates := by
   obtain ⟨_, caught, -, caughtUp, ticked⟩ := onTick_ok ticked
-  obtain ⟨-, le, b, bs⟩ := catchUp_frame caughtUp
+  obtain ⟨-, le, b, bs⟩ := tickToSlot_frame caughtUp
   obtain ⟨time, -, le', b', bs', -⟩ := onTickPerSlot_frame ticked
   exact ⟨time, le.trans le', b'.trans b, bs'.trans bs⟩
 
@@ -430,7 +430,7 @@ theorem getCurrentSlot_onTick {timeMs : UInt64} {after : Store preset fork}
   obtain ⟨_, caught, -, caughtUp, ticked⟩ := onTick_ok ticked
   unfold Store.getCurrentSlot
   rw [(onTickPerSlot_frame ticked).1, (onTickPerSlot_frame ticked).2.1,
-    (catchUp_frame caughtUp).1]
+    (tickToSlot_frame caughtUp).1]
 
 /-- A tick within a slot fails only on an arithmetic error, never as a stalled clock. -/
 theorem onTickPerSlot_ne_tickNotAdvancing {timeMs : UInt64} {slot : Slot} :
@@ -464,12 +464,12 @@ theorem slotDuration_pos {slot : Slot} (current : store.getCurrentSlot config = 
       exact UInt64.pos_iff_ne_zero.mpr this
 
 /-- The catch-up loop never stalls: each tick moves the clock to the next slot. -/
-theorem catchUp_ne_tickNotAdvancing {tickSlot slot : Slot} (start : Store preset fork) :
-    catchUp config start tickSlot ≠ .error (.tickNotAdvancing slot) := by
-  induction start using catchUp.induct config tickSlot with
+theorem tickToSlot_ne_tickNotAdvancing {tickSlot slot : Slot} (start : Store preset fork) :
+    tickToSlot config start tickSlot ≠ .error (.tickNotAdvancing slot) := by
+  induction start using tickToSlot.induct config tickSlot with
   | _ start ih =>
     intro stalled
-    rw [catchUp.eq_1] at stalled
+    rw [tickToSlot.eq_1] at stalled
     cases current : start.getCurrentSlot config with
     | error e =>
       simp only [current, bind, Except.bind, Except.error.injEq] at stalled
@@ -504,7 +504,7 @@ theorem catchUp_ne_tickNotAdvancing {tickSlot slot : Slot} (start : Store preset
                     computeSlotAtTimeMs_computeTimeAtSlotMs (slotDuration_pos current) t]
                   rfl
                 obtain ⟨-, nextValue⟩ := addChecked_ok_iff.mp n
-                simp only [slotsBefore, slot, current]
+                simp only [slotsUntil, slot, current]
                 have := UInt64.lt_iff_toNat_lt.mp lt
                 simp only [UInt64.toNat_one] at nextValue
                 omega
@@ -1861,11 +1861,12 @@ theorem notifyPtcMessages_of_zero {checks : SignatureChecks} {gloas : .glamsterd
   simp [notifyPtcMessages, zero, pure, Except.pure]
 
 /-- Recording an envelope changes at most the answers on the inclusion lists. -/
-theorem recordEnvelope_frame {sources : BlockSources preset fork} {root : Root}
+theorem recordEnvelopeInclusionListSatisfaction_frame {sources : BlockSources preset fork}
+    {root : Root}
     {payload : ExecutionPayload preset fork} {recorded : Store preset fork}
-    (record : store.recordEnvelope sources root payload = .ok recorded) :
+    (record : store.recordEnvelopeInclusionListSatisfaction sources root payload = .ok recorded) :
     ∃ satisfaction, recorded = { store with payloadInclusionListSatisfaction := satisfaction } := by
-  unfold recordEnvelope at record
+  unfold recordEnvelopeInclusionListSatisfaction at record
   split at record
   · unfold recordPayloadInclusionListSatisfaction at record
     simp only [bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at record
@@ -1909,7 +1910,8 @@ theorem onExecutionPayloadEnvelope_ok {checks : SignatureChecks}
       -- The envelope passes its checks against that state.
       verifyExecutionPayloadEnvelope config checks sources.engine state gloas signed = .ok () ∧
       -- From Heze the store records the answer on the inclusion lists.
-      ∃ recorded, store.recordEnvelope sources signed.message.beaconBlockRoot
+      ∃ recorded,
+        store.recordEnvelopeInclusionListSatisfaction sources signed.message.beaconBlockRoot
           signed.message.payload = .ok recorded ∧
         after = { recorded with payloads := fun _ =>
           (recorded.payloads gloas).insert signed.message.beaconBlockRoot signed.message } := by
@@ -1936,7 +1938,7 @@ theorem onExecutionPayloadEnvelope_of_ok {checks : SignatureChecks}
       (state.latestExecutionPayloadBid gloas) = .ok ())
     (verified : verifyExecutionPayloadEnvelope config checks sources.engine state gloas signed =
       .ok ())
-    (record : store.recordEnvelope sources signed.message.beaconBlockRoot
+    (record : store.recordEnvelopeInclusionListSatisfaction sources signed.message.beaconBlockRoot
       signed.message.payload = .ok recorded) :
     store.onExecutionPayloadEnvelope config checks sources gloas signed =
       .ok { recorded with payloads := fun _ =>
@@ -2003,7 +2005,7 @@ theorem onExecutionPayloadEnvelope_of_record_error {checks : SignatureChecks}
       (state.latestExecutionPayloadBid gloas) = .ok ())
     (verified : verifyExecutionPayloadEnvelope config checks sources.engine state gloas signed =
       .ok ())
-    (failed : store.recordEnvelope sources signed.message.beaconBlockRoot
+    (failed : store.recordEnvelopeInclusionListSatisfaction sources signed.message.beaconBlockRoot
       signed.message.payload = .error e) :
     store.onExecutionPayloadEnvelope config checks sources gloas signed = .error e := by
   simp [onExecutionPayloadEnvelope, not_known_of_fresh fresh, blockState_ok_iff.mpr found, data,
@@ -2092,7 +2094,7 @@ theorem onExecutionPayloadEnvelope_isPayloadVerified_iff {checks : SignatureChec
       · exact known.2
   · obtain ⟨_, _, _, _, recorded, record, rfl⟩ :=
       onExecutionPayloadEnvelope_ok (fun heze => by simpa [heze] using known) accepted
-    obtain ⟨_, rfl⟩ := recordEnvelope_frame record
+    obtain ⟨_, rfl⟩ := recordEnvelopeInclusionListSatisfaction_frame record
     by_cases same : root = signed.message.beaconBlockRoot
     · subst same
       simp [isPayloadVerified, Std.TreeMap.contains_insert]
@@ -2118,7 +2120,9 @@ theorem onExecutionPayloadEnvelope_inclusionListSatisfied {checks : SignatureChe
           ((store.inclusionLists heze).transactions slot dependentRoot true)) := by
   obtain ⟨_, _, _, _, recorded, record, rfl⟩ :=
     onExecutionPayloadEnvelope_ok (fun _ => fresh) accepted
-  simp only [recordEnvelope, heze, dite_true, recordPayloadInclusionListSatisfaction, Store.block,
+  simp only
+    [recordEnvelopeInclusionListSatisfaction, heze, dite_true,
+      recordPayloadInclusionListSatisfaction, Store.block,
     bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at record
   obtain ⟨block, found, slot, sub, dependentRoot, dependent, rfl⟩ := record
   refine ⟨block, slot, dependentRoot, ?_, sub, dependent, ?_⟩
@@ -2163,7 +2167,7 @@ theorem onInclusionList_ok {checks : SignatureChecks} (heze : .hegota ≤ fork)
     (accepted : store.onInclusionList config checks heze signed = .ok after) :
     ∃ timely, store.checkInclusionList config checks signed = .ok timely ∧
       after = { store with inclusionLists := fun _ =>
-        (store.inclusionLists heze).process signed timely } := by
+        (store.inclusionLists heze).processInclusionList signed timely } := by
   unfold onInclusionList at accepted
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
   obtain ⟨timely, checked, rfl⟩ := accepted
@@ -2182,7 +2186,7 @@ theorem onExecutionPayloadEnvelope_changes {checks : SignatureChecks}
     exact ⟨_, _, accepted.symm⟩
   · obtain ⟨_, _, _, _, _, record, rfl⟩ :=
       onExecutionPayloadEnvelope_ok (fun heze => by simpa [heze] using known) accepted
-    obtain ⟨_, rfl⟩ := recordEnvelope_frame record
+    obtain ⟨_, rfl⟩ := recordEnvelopeInclusionListSatisfaction_frame record
     exact ⟨_, _, rfl⟩
 
 /-- From Heze: the handler never changes the answer on the lists for a payload the store holds. -/
@@ -2201,7 +2205,9 @@ theorem onExecutionPayloadEnvelope_isPayloadInclusionListSatisfied_of_known
   have other : signed.message.beaconBlockRoot ≠ root := fun same => held (same ▸ known)
   obtain ⟨_, _, _, _, recorded, record, rfl⟩ :=
     onExecutionPayloadEnvelope_ok (fun _ => by simpa using held) accepted
-  simp only [recordEnvelope, heze, dite_true, recordPayloadInclusionListSatisfaction, Store.block,
+  simp only
+    [recordEnvelopeInclusionListSatisfaction, heze, dite_true,
+      recordPayloadInclusionListSatisfaction, Store.block,
     bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at record
   obtain ⟨_, -, _, -, _, -, rfl⟩ := record
   simp [isPayloadInclusionListSatisfied, isPayloadVerified, Std.TreeMap.getElem?_insert,

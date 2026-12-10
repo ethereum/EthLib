@@ -71,7 +71,7 @@ private theorem exitQueueCall_of_computed {fork : Fork} {s t : BeaconState prese
       call.available = s.exitBalanceToConsume electra ∧
       call.amount = amount ∧ call.epoch = epoch ∧
       call.left = t.exitBalanceToConsume electra ∧
-      exitChurnLimit config s = .ok call.rate ∧
+      exitChurnLimitAtFork config s = .ok call.rate ∧
       computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first := by
   -- The result is a pair, so the equation is taken apart by its components.
   obtain ⟨run, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps ok
@@ -104,14 +104,15 @@ private theorem initiateExit_call {fork : Fork} {s t : BeaconState preset fork}
       call.available = s.exitBalanceToConsume electra ∧
       call.epoch = t.earliestExitEpoch electra ∧
       call.left = t.exitBalanceToConsume electra ∧
-      exitChurnLimit config s = .ok call.rate ∧
+      exitChurnLimitAtFork config s = .ok call.rate ∧
       computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first ∧
       ∃ next, getValidator t index = .ok next ∧ next.exitEpoch = call.epoch := by
   obtain ⟨v, found, unchanged | ⟨far, queued, epoch, withdrawable, scheduled, _, set⟩⟩ :=
     initiateValidatorExit_ok ok
   · exact .inl unchanged.2
   · have called : computeExitEpochAndUpdateChurn config s electra v.effectiveBalance =
-        .ok (queued, epoch) := by simpa only [exitQueue, electra, ↓reduceDIte] using scheduled
+        .ok (queued, epoch) := by simpa only
+          [exitEpochAndUpdateChurnAtFork, electra, ↓reduceDIte] using scheduled
     obtain ⟨call, earliest, available, amount, placed, left, rate, firstOk⟩ :=
       exitQueueCall_of_computed electra called
     have queuedEpoch := (computeExitEpochAndUpdateChurn_earliest called).1
@@ -129,7 +130,8 @@ private theorem initiateExit_other {fork : Fork} {s t : BeaconState preset fork}
     initiateValidatorExit_ok ok
   · rw [unchanged.2]
   · have called : computeExitEpochAndUpdateChurn config s electra v.effectiveBalance =
-        .ok (queued, epoch) := by simpa only [exitQueue, electra, ↓reduceDIte] using scheduled
+        .ok (queued, epoch) := by simpa only
+          [exitEpochAndUpdateChurnAtFork, electra, ↓reduceDIte] using scheduled
     rw [getValidator_setValidator_of_ne set different]
     exact getValidator_of_validators_eq (computeExitEpochAndUpdateChurn_earliest called).2.1 _
 
@@ -145,7 +147,7 @@ private theorem initiateExit_charge {fork : Fork} {s t : BeaconState preset fork
       call.available = s.exitBalanceToConsume electra ∧
       call.epoch = t.earliestExitEpoch electra ∧
       call.left = t.exitBalanceToConsume electra ∧
-      exitChurnLimit config s = .ok call.rate := by
+      exitChurnLimitAtFork config s = .ok call.rate := by
   have differentStates : t ≠ s := by
     intro same
     subst t
@@ -178,7 +180,7 @@ private theorem partialWithdrawal_call {fork : Fork} {s t : BeaconState preset f
         call.available = s.exitBalanceToConsume electra ∧
         call.epoch = t.earliestExitEpoch electra ∧
         call.left = t.exitBalanceToConsume electra ∧
-        exitChurnLimit config s = .ok call.rate ∧
+        exitChurnLimitAtFork config s = .ok call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first ∧
         ∃ withdrawable : Epoch, (t.pendingPartialWithdrawals electra).data =
             (s.pendingPartialWithdrawals electra).data.push ⟨index, call.amount, withdrawable⟩ ∧
@@ -313,7 +315,7 @@ private theorem partial_exit_site {fork : Fork} {s t : BeaconState preset fork}
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
       PartialsAppended electra s t calls ∧
       ∀ called ∈ calls, called.index = none ∧
-        exitChurnLimit config s = .ok called.call.rate ∧
+        exitChurnLimitAtFork config s = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first := by
   obtain ⟨registry, same | ⟨call, earliest, available, placed, left, rate, firstOk,
     withdrawable, appended, delayed⟩⟩ := partialWithdrawal_call electra ok
@@ -340,7 +342,7 @@ private theorem initiate_exit_site {fork : Fork} {s t : BeaconState preset fork}
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
       PartialsAppended electra s t calls ∧
-      (∀ called ∈ calls, exitChurnLimit config s = .ok called.call.rate ∧
+      (∀ called ∈ calls, exitChurnLimitAtFork config s = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first) ∧
       ∀ other old next, getValidator s other = .ok old → getValidator t other = .ok next →
         old.exitEpoch = FAR_FUTURE_EPOCH → next.exitEpoch ≠ FAR_FUTURE_EPOCH →
@@ -382,7 +384,7 @@ private theorem registry_entry_exit_site {fork : Fork} {s t : BeaconState preset
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
       DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
-      ∀ called ∈ calls, exitChurnLimit config s = .ok called.call.rate ∧
+      ∀ called ∈ calls, exitChurnLimitAtFork config s = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first := by
   simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨validator, found, ok⟩ := ok
@@ -416,7 +418,7 @@ private theorem slashing_exit_site {fork : Fork} {s t : BeaconState preset fork}
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
       DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
-      ∀ called ∈ calls, exitChurnLimit config s = .ok called.call.rate ∧
+      ∀ called ∈ calls, exitChurnLimitAtFork config s = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first := by
   obtain ⟨run, done⟩ := slashValidator_ok ok
   obtain ⟨calls, trace, appended, sites, covered⟩ := initiate_exit_site electra run.exitedOk
@@ -460,7 +462,7 @@ private theorem exit_sites_fold {fork : Fork} {α ε : Type}
         DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
           (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
         DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
-        ∀ called ∈ calls, exitChurnLimit config s = .ok called.call.rate ∧
+        ∀ called ∈ calls, exitChurnLimitAtFork config s = .ok called.call.rate ∧
           computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first)
     (lifecycle : ∀ s item t, operation s item = .ok t → RegistryLifecycle s t)
     (frame : ∀ s item t, operation s item = .ok t → invariant s →
@@ -473,7 +475,7 @@ private theorem exit_sites_fold {fork : Fork} {α ε : Type}
       DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
       ∀ called ∈ calls, ∃ site : BeaconState preset fork,
         SitePrefix s site ∧ site.slot = s.slot ∧
-        exitChurnLimit config site = .ok called.call.rate ∧
+        exitChurnLimitAtFork config site = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   induction items generalizing s with
   | nil =>
@@ -532,7 +534,7 @@ private theorem registry_fold_exit_sites {fork : Fork} {s t : BeaconState preset
       DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
       ∀ called ∈ calls, ∃ site : BeaconState preset fork,
         SitePrefix s site ∧ site.slot = s.slot ∧
-        exitChurnLimit config site = .ok called.call.rate ∧
+        exitChurnLimitAtFork config site = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   apply exit_sites_fold electra
     (fun state => (getCurrentEpoch state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat <
@@ -570,7 +572,7 @@ private theorem withdrawal_request_exit_site {fork : Fork} {s t : BeaconState pr
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
       DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
-      ∀ called ∈ calls, exitChurnLimit config s = .ok called.call.rate ∧
+      ∀ called ∈ calls, exitChurnLimitAtFork config s = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first := by
   rcases withdrawalRequest_cases ok with same | ⟨index, _, _, exited⟩ |
     ⟨index, v, owed, _, withdrawn⟩
@@ -595,7 +597,7 @@ private theorem withdrawal_fold_exit_sites {fork : Fork} {s t : BeaconState pres
       DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
       ∀ called ∈ calls, ∃ site : BeaconState preset fork,
         SitePrefix s site ∧ site.slot = s.slot ∧
-        exitChurnLimit config site = .ok called.call.rate ∧
+        exitChurnLimitAtFork config site = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   apply exit_sites_fold electra BeaconState.RegistryIndexable
     (fun _ _ _ computed bound => withdrawal_request_exit_site electra bound computed)
@@ -628,7 +630,7 @@ private theorem exit_sites_bounds {fork : Fork} {s : BeaconState preset fork}
     (exitCap : Nat) (below : ExitRateBelow config exitCap s)
     {calls : List (IndexedDepartureCall preset config)}
     (sites : ∀ called ∈ calls, ∃ site : BeaconState preset fork, SitePrefix s site ∧
-      site.slot = s.slot ∧ exitChurnLimit config site = .ok called.call.rate ∧
+      site.slot = s.slot ∧ exitChurnLimitAtFork config site = .ok called.call.rate ∧
       computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first) :
     DepartureCallsFrom ((getCurrentEpoch s).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat)
       calls ∧ ∀ called ∈ calls,
@@ -751,7 +753,7 @@ private theorem slot_indexedTrace {fork : Fork} {s t : BeaconState preset fork}
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have advance := run.epochedOk
   rw [cachedEq] at advance
-  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases advance
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases advance
   · obtain ⟨calls, firsts, trace, covered, rates, appended⟩ :=
       epoch_indexedTrace electra (by exact indexable) exitCap
         (ExitRateBelow.of_validators (by rfl) (by rfl) below) advance
@@ -1029,7 +1031,7 @@ private theorem executionRequests_sites {fork : Fork} (electra : .pectra ≤ for
       SitePrefix s withdrawn ∧
       ∀ called ∈ exits, ∃ site : BeaconState preset fork,
         SitePrefix s site ∧ site.slot = s.slot ∧
-        exitChurnLimit config site = .ok called.call.rate ∧
+        exitChurnLimitAtFork config site = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   have depositData : deposited.validators = s.validators :=
     foldlM_ok_invariant (fun t => t.validators = s.validators)
@@ -1087,7 +1089,7 @@ private structure BlockExitSites (config : Config) {fork : Fork} (electra : .pec
     DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
     ∀ called ∈ calls, ∃ site : BeaconState preset fork,
       SitePrefix s site ∧ site.slot = s.slot ∧
-      exitChurnLimit config site = .ok called.call.rate ∧
+      exitChurnLimitAtFork config site = .ok called.call.rate ∧
       computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first
 
 private theorem BlockExitSites.of_queues {fork : Fork} {electra : .pectra ≤ fork}
@@ -1467,7 +1469,7 @@ private theorem parentPayload_sites {fork : Fork} (electra : .pectra ≤ fork)
         SitePrefix s source) ∧
       ∀ called ∈ exits, ∃ site : BeaconState preset fork,
         SitePrefix s site ∧ site.slot = s.slot ∧
-        exitChurnLimit config site = .ok called.call.rate ∧
+        exitChurnLimitAtFork config site = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   rcases processParentExecutionPayload_ok ok with ⟨empty, _, rfl⟩ |
     ⟨full, settled, deposited, withdrawn, consolidated, builderDeposited, exited, bits,
@@ -1593,7 +1595,8 @@ private structure BlockDepartureSites {fork : Fork} (electra : .pectra ≤ fork)
   consolidationPrefixes : ∀ site ∈ sites,
     ∃ source : BeaconState preset fork, site = ⟨fork, source⟩ ∧ SitePrefix s source
   exitSources : ∀ called ∈ exits, ∃ site : BeaconState preset fork,
-    SitePrefix s site ∧ site.slot = s.slot ∧ exitChurnLimit config site = .ok called.call.rate ∧
+    SitePrefix s site ∧ site.slot = s.slot ∧ exitChurnLimitAtFork config site
+      = .ok called.call.rate ∧
     computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first
 
 private theorem BlockDepartureSites.consolidationSources {fork : Fork} {electra : .pectra ≤ fork}
@@ -2713,7 +2716,7 @@ private theorem block_exit_sites {fork : Fork} (electra : .pectra ≤ fork)
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first) ∧
       ∀ called ∈ calls, ∃ site : BeaconState preset fork,
         SitePrefix s site ∧ site.slot = s.slot ∧
-        exitChurnLimit config site = .ok called.call.rate ∧
+        exitChurnLimitAtFork config site = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   obtain ⟨_, calls, cons, witnessed⟩ := block_departure_sites electra
     (BeaconState.RegistryWithinLimit.indexable (s.validators.size_le early)) ok

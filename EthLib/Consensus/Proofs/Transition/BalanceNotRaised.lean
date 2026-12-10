@@ -237,7 +237,7 @@ private theorem kept_initiateValidatorExit {config : Config} {index : ValidatorI
   obtain ⟨validator, found, ⟨_, rfl⟩ | ⟨_, queued, _, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · exact Kept.refl _
-  obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+  obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
   obtain ⟨inside, rfl⟩ := setValidator_ok set
   rw [getValidator_eq_getValidatorAt, getValidatorAt_eq_ok_iff] at found
   exact (Kept.refl state).trans (kept_putValidator (old := validator) inside

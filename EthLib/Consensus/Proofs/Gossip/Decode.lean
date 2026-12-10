@@ -36,9 +36,9 @@ theorem decodeGossipAtTopic_eq_ok {topicString : String} {data payload : ByteArr
       .ok (fork, topic, payload)) :
     ∃ digest name start bound, parseTopic topicString = .ok (digest, name) ∧
       GossipTopic.ofName? name = some topic ∧
-      forkOfDigest config genesisValidatorsRoot digest = some start ∧
+      firstEpochOfDigest config genesisValidatorsRoot digest = some start ∧
       start ≠ FAR_FUTURE_EPOCH ∧
-      config.forkAtEpoch start = fork ∧ topic ∈ config.gossipTopics fork ∧
+      config.consensusForkAtEpoch start = fork ∧ topic ∈ config.gossipTopics fork ∧
       topicBound preset config fork topic = some bound ∧
       decodePayload config.MAX_PAYLOAD_SIZE bound data = .ok payload := by
   unfold decodeGossipAtTopic at h
@@ -57,7 +57,7 @@ theorem decodeGossipAtTopic_eq_ok {topicString : String} {data payload : ByteArr
       | none => simp [ho, throw, throwThe, MonadExceptOf.throw] at h
       | some named =>
         simp only [ho] at h
-        cases hb : topicBound preset config (config.forkAtEpoch start) named with
+        cases hb : topicBound preset config (config.consensusForkAtEpoch start) named with
         | none => simp [hb, throw, throwThe, MonadExceptOf.throw] at h
         | some bound =>
           simp only [hb] at h
@@ -82,7 +82,7 @@ theorem decodeGossipAtTopic_topic {topicString : String} {data : ByteArray} {err
 /-- A topic whose digest no epoch has is refused, with the digest. -/
 theorem decodeGossipAtTopic_unknown {topicString : String} {digest : ForkDigest} {name : String}
     {data : ByteArray} (parsed : parseTopic topicString = .ok (digest, name))
-    (found : forkOfDigest config genesisValidatorsRoot digest = none) :
+    (found : firstEpochOfDigest config genesisValidatorsRoot digest = none) :
     decodeGossipAtTopic preset config genesisValidatorsRoot topicString data =
       .error (.bounds (.unknownDigest digest)) := by
   unfold decodeGossipAtTopic
@@ -91,7 +91,7 @@ theorem decodeGossipAtTopic_unknown {topicString : String} {digest : ForkDigest}
 /-- A topic whose digest only the far future epoch has is refused, with the digest. -/
 theorem decodeGossipAtTopic_unscheduled {topicString : String} {digest : ForkDigest} {name : String}
     {data : ByteArray} (parsed : parseTopic topicString = .ok (digest, name))
-    (found : forkOfDigest config genesisValidatorsRoot digest = some FAR_FUTURE_EPOCH) :
+    (found : firstEpochOfDigest config genesisValidatorsRoot digest = some FAR_FUTURE_EPOCH) :
     decodeGossipAtTopic preset config genesisValidatorsRoot topicString data =
       .error (.bounds (.unscheduledDigest digest)) := by
   unfold decodeGossipAtTopic
@@ -124,7 +124,7 @@ theorem decodeGossipAtTopic_fork_of_digest {epoch : Epoch} {digest : ForkDigest}
     (computed : computeForkDigest config genesisValidatorsRoot epoch = .ok digest)
     (h : decodeGossipAtTopic preset config genesisValidatorsRoot (topicString digest t.name) data =
       .ok (fork, topic, payload)) :
-    fork = config.forkAtEpoch epoch ∧ topic = t := by
+    fork = config.consensusForkAtEpoch epoch ∧ topic = t := by
   obtain ⟨found, name, start, _, parsed, named, hf, far, rfl, -⟩ := decodeGossipAtTopic_eq_ok h
   -- The topic string carries the digest and the name that it was built from.
   rw [parseTopic_topicString_name, Except.ok.injEq, Prod.mk.injEq] at parsed
@@ -144,12 +144,12 @@ theorem decodeGossipAtTopic_message {α : Type} [SszType α] [LawfulSszType α] 
     (identify : digestsIdentify config genesisValidatorsRoot = true)
     (computed : computeForkDigest config genesisValidatorsRoot epoch = .ok digest)
     (scheduled : epoch ≠ FAR_FUTURE_EPOCH)
-    (typed : topicDesc preset config (config.forkAtEpoch epoch) t = some (SszType.desc α))
+    (typed : topicDesc preset config (config.consensusForkAtEpoch epoch) t = some (SszType.desc α))
     (wrote : SszType.serialize a = .ok data) (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat)
-    (hlimit : ∀ limit, t.sizeLimit preset config (config.forkAtEpoch epoch) = some limit →
+    (hlimit : ∀ limit, t.sizeLimit preset config (config.consensusForkAtEpoch epoch) = some limit →
       data.size ≤ limit.toNat) :
     decodeGossipAtTopic preset config genesisValidatorsRoot (topicString digest t.name)
-        (Networking.Snappy.compress data) = .ok (config.forkAtEpoch epoch, t, data) ∧
+        (Networking.Snappy.compress data) = .ok (config.consensusForkAtEpoch epoch, t, data) ∧
       SszType.deserialize α data = .ok a := by
   obtain ⟨bound, hb, decoded, read⟩ :=
     Proofs.Gossip.Bounds.decodePayload_message hcap typed wrote within hlimit

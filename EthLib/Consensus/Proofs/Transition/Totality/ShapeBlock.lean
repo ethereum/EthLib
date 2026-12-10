@@ -136,7 +136,7 @@ private theorem Kept.exit {i : ValidatorIndex} (ok : initiateValidatorExit confi
     Kept s t := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok ok
   · exact Kept.refl _
-  · obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+  · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
     have kept := Kept.setValidator set
     exact kept
 

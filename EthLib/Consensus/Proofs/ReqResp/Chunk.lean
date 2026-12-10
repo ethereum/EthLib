@@ -107,11 +107,11 @@ theorem responseChunkFork_success {digest : ForkDigest} {rest : ByteArray}
 /-- The fork of a successful chunk whose digest an epoch other than the far future one has. -/
 theorem responseChunkFork_digest {digest : ForkDigest} {rest : ByteArray} {start : Epoch}
     (sends : id.sendsDigest = true)
-    (found : forkOfDigest config genesisValidatorsRoot digest = some start)
+    (found : firstEpochOfDigest config genesisValidatorsRoot digest = some start)
     (scheduled : start ≠ FAR_FUTURE_EPOCH) :
     responseChunkFork config genesisValidatorsRoot fork id
       (⟨#[ResponseCode.success.toByte]⟩ ++ ⟨digest.toArray⟩ ++ rest) =
-      .ok (config.forkAtEpoch start) := by
+      .ok (config.consensusForkAtEpoch start) := by
   rw [responseChunkFork_success sends,
     Proofs.ReqResp.Bounds.forkOfScheduledDigest_of_found found scheduled]
   rfl
@@ -121,7 +121,7 @@ theorem responseChunkFork_digest {digest : ForkDigest} {rest : ByteArray} {start
 The protocol sends a digest. -/
 theorem responseChunkFork_unscheduled {digest : ForkDigest} {rest : ByteArray}
     (sends : id.sendsDigest = true)
-    (found : forkOfDigest config genesisValidatorsRoot digest = some FAR_FUTURE_EPOCH) :
+    (found : firstEpochOfDigest config genesisValidatorsRoot digest = some FAR_FUTURE_EPOCH) :
     responseChunkFork config genesisValidatorsRoot fork id
       (⟨#[ResponseCode.success.toByte]⟩ ++ ⟨digest.toArray⟩ ++ rest) =
       .error (.bounds (.unscheduledDigest digest)) := by
@@ -134,7 +134,7 @@ theorem responseChunkFork_unscheduled {digest : ForkDigest} {rest : ByteArray}
 The fork of the exchange defines the protocol version, which sends a digest. -/
 theorem decodeChunkAtFork_unscheduled {digest : ForkDigest} {rest : ByteArray}
     (mem : id ∈ protocolIds fork) (sends : id.sendsDigest = true)
-    (found : forkOfDigest config genesisValidatorsRoot digest = some FAR_FUTURE_EPOCH) :
+    (found : firstEpochOfDigest config genesisValidatorsRoot digest = some FAR_FUTURE_EPOCH) :
     decodeChunkAtFork preset config genesisValidatorsRoot fork id
         (⟨#[ResponseCode.success.toByte]⟩ ++ ⟨digest.toArray⟩ ++ rest) =
       .error (.bounds (.unscheduledDigest digest)) := by
@@ -173,7 +173,7 @@ theorem decodeChunkAtFork_fork_of_digest {bs : ByteArray} {found : Fork} {chunk 
     (sends : id.sendsDigest = true)
     (h : decodeChunkAtFork preset config genesisValidatorsRoot fork id bs = .ok (found, chunk))
     (success : chunk.code = .success) (context : chunk.context = ⟨digest.toArray⟩) :
-    found = config.forkAtEpoch epoch := by
+    found = config.consensusForkAtEpoch epoch := by
   obtain ⟨-, hf, -, low, high, -, hd⟩ := decodeChunkAtFork_eq_ok h
   obtain ⟨-, -, p, rfl, -⟩ := decodeResponseChunk_eq_ok_iff.mp hd
   rw [success, context] at hf
@@ -199,20 +199,20 @@ theorem decodeChunkAtFork_response {α : Type} [SszType α] [LawfulSszType α] {
     (identify : digestsIdentify config genesisValidatorsRoot = true)
     (computed : computeForkDigest config genesisValidatorsRoot epoch = .ok digest)
     (mem : id ∈ protocolIds fork) (sends : id.sendsDigest = true)
-    (first : id.protocol.firstChunkFork ≤ config.forkAtEpoch epoch)
+    (first : id.protocol.firstChunkFork ≤ config.consensusForkAtEpoch epoch)
     (scheduled : epoch ≠ FAR_FUTURE_EPOCH)
-    (h : responseDesc preset config (config.forkAtEpoch epoch) id = some (SszType.desc α))
+    (h : responseDesc preset config (config.consensusForkAtEpoch epoch) id = some (SszType.desc α))
     (wrote : SszType.serialize a = .ok data) (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat)
-    (hlimit : ∀ limit, id.protocol.sizeLimit preset config (config.forkAtEpoch epoch) =
+    (hlimit : ∀ limit, id.protocol.sizeLimit preset config (config.consensusForkAtEpoch epoch) =
       some limit → data.size ≤ limit.toNat) :
     decodeChunkAtFork preset config genesisValidatorsRoot fork id
         (encodeResponseChunk ⟨.success, ⟨digest.toArray⟩, data⟩) =
-      .ok (config.forkAtEpoch epoch, ⟨.success, ⟨digest.toArray⟩, data⟩) ∧
+      .ok (config.consensusForkAtEpoch epoch, ⟨.success, ⟨digest.toArray⟩, data⟩) ∧
       SszType.deserialize α data = .ok a := by
   obtain ⟨start, low, high, found, same, bounds, decoded, read⟩ :=
-    decodeResponseChunk_forkOfDigest hcap identify computed h wrote within hlimit
+    decodeResponseChunk_firstEpochOfDigest hcap identify computed h wrote within hlimit
   have four : id.contextBytes = 4 := by simp [ProtocolId.contextBytes, sends]
-  have early := forkOfDigest_ne_farFuture computed scheduled found
+  have early := firstEpochOfDigest_ne_farFuture computed scheduled found
   refine ⟨?_, read⟩
   unfold decodeChunkAtFork
   -- The chunk is the code of a success, then the digest, then the payload.

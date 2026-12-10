@@ -235,7 +235,7 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
     rw [cachedEq]; rfl
   have cachedSlot : run.cached.slot = x.state.slot := by rw [cachedEq]
   have epochedSlot : run.epoched.slot = run.cached.slot := by
-    obtain ⟨_, epochOk⟩ | ⟨_, same⟩ := epochIfLast_cases epochOk
+    obtain ⟨_, epochOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases epochOk
     · obtain ⟨_, justifiedOk, frame⟩ := processEpoch_frame epochOk
       exact frame.slot.trans (processJustificationAndFinalization_slot justifiedOk)
     · exact congrArg BeaconState.slot same
@@ -247,7 +247,7 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
     exact Nat.add_le_add_right increment _
   apply finalBound.trans
   -- Only a boundary slot spends one epoch's churn allowance.
-  obtain ⟨last, epochOk⟩ | ⟨_, same⟩ := epochIfLast_cases epochOk
+  obtain ⟨last, epochOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases epochOk
   · obtain ⟨middle, updated, added, replay, _⟩ :=
       epochBalanceReplay_result run.cached run.epoched epochOk
     have epochNext : (getCurrentEpoch y.state).toNat = (getCurrentEpoch run.cached).toNat + 1 := by

@@ -59,7 +59,7 @@ namespace Config
 /-- The fork of the consensus layer at an epoch.
 
 It is the latest consensus fork whose first epoch is at or before the epoch. -/
-def forkAtEpoch (config : Config) (epoch : Epoch) : Fork :=
+def consensusForkAtEpoch (config : Config) (epoch : Epoch) : Fork :=
   -- From the latest fork down, the first whose fork epoch is at most the epoch.
   if config.HEZE_FORK_EPOCH ≤ epoch then .hegota
   else if config.GLOAS_FORK_EPOCH ≤ epoch then .glamsterdam
@@ -91,10 +91,10 @@ def forkVersion (config : Config) (fork : Fork) : Version :=
 /-- The version of the fork at an epoch. -/
 def computeForkVersion (config : Config) (epoch : Epoch) : Version :=
   -- The version of the fork at the epoch.
-  config.forkVersion (config.forkAtEpoch epoch)
+  config.forkVersion (config.consensusForkAtEpoch epoch)
 
 /-- The consensus fork after a consensus fork, with its first epoch. -/
-def nextFork (config : Config) : Fork → Option (Fork × Epoch)
+def nextConsensusFork (config : Config) : Fork → Option (Fork × Epoch)
   -- Each consensus fork to the next, with the fork epoch of the configuration.
   | .phase0 => some (.altair, config.ALTAIR_FORK_EPOCH)
   | .altair => some (.bellatrix, config.BELLATRIX_FORK_EPOCH)

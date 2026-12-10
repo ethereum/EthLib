@@ -347,7 +347,7 @@ It contains the slot step from each state on the way, so an epoch call can name 
 private theorem run_of_advanceSlots {fork : Fork} (count : Nat)
     {state after : BeaconState preset fork}
     (advanced : advanceSlots config checks count state = .ok after)
-    (before : ∀ next ∈ config.nextFork fork,
+    (before : ∀ next ∈ config.nextConsensusFork fork,
       after.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     ∃ run : Run config checks ⟨fork, state⟩ ⟨fork, after⟩, run.blockCount = 0 ∧
       ∀ k < count, ∀ {mid : BeaconState preset fork},
@@ -365,8 +365,8 @@ private theorem run_of_advanceSlots {fork : Fork} (count : Nat)
     have nextSlot := advanceSlot_slot stepped
     -- No upgrade is due at the slot the step reaches, so the step stays in the fork.
     have across : advanceSlotAcross config checks ⟨fork, state⟩ = .ok ⟨fork, next⟩ := by
-      rw [advanceSlotAcross_of_before (fun nextFork scheduled => by
-        have := before nextFork scheduled
+      rw [advanceSlotAcross_of_before (fun nextConsensusFork scheduled => by
+        have := before nextConsensusFork scheduled
         omega), stepped]
       rfl
     obtain ⟨tail, none, slots⟩ := ih rest
@@ -388,7 +388,7 @@ private theorem run_of_advanceSlots {fork : Fork} (count : Nat)
 /-- A run from a state to the state at a later slot, when the slot stays before the next fork. -/
 theorem run_of_processSlots {fork : Fork} {state after : BeaconState preset fork} {slot : Slot}
     (processed : processSlots config checks state slot = .ok after)
-    (before : ∀ next ∈ config.nextFork fork,
+    (before : ∀ next ∈ config.nextConsensusFork fork,
       slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     Nonempty (Run config checks ⟨fork, state⟩ ⟨fork, after⟩) := by
   have lastSlot := (processSlots_slot processed).2
@@ -421,7 +421,7 @@ No upgrade is due at that state, so the block is one step of a run after them. -
 theorem run_of_stateTransition {fork : Fork} {state after : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     (transitioned : stateTransition config checks engine state signed true = .ok after)
-    (before : ∀ next ∈ config.nextFork fork,
+    (before : ∀ next ∈ config.nextConsensusFork fork,
       signed.message.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     ∃ (advanced : BeaconState preset fork) (slots : Run config checks ⟨fork, state⟩
       ⟨fork, advanced⟩) (_ : upgradeDue config ⟨fork, advanced⟩ = false)

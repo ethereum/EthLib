@@ -35,7 +35,8 @@ def queryProposerDraw (preset : Preset) (fork : Base.Fork) (seed : Bytes32) (i :
 theorem evalWithAnswerFn_queryProposerDraw (preset : Preset) (fork : Base.Fork) (seed : Bytes32)
     (i : Nat) (balance : Gwei) :
     evalWithAnswerFn (QueryImpl.ofFn Cryptography.Hash.Sha256.hash32)
-      (queryProposerDraw preset fork seed i balance) = proposerDraw preset fork seed i balance := by
+      (queryProposerDraw preset fork seed i balance)
+        = proposerDrawAccepts preset fork seed i balance := by
   rfl
 
 private theorem run_queryProposerDraw_of_fresh (preset : Preset) (fork : Base.Fork)
@@ -138,7 +139,7 @@ theorem evalWithAnswerFn_queryDraws (preset : Preset) (fork : Base.Fork) (seed :
     (balance : Nat → Gwei) (n : Nat) :
     evalWithAnswerFn (QueryImpl.ofFn Cryptography.Hash.Sha256.hash32)
       (queryDraws preset fork seed balance n) =
-      (List.range n).map fun i => proposerDraw preset fork seed i (balance i) := by
+      (List.range n).map fun i => proposerDrawAccepts preset fork seed i (balance i) := by
   unfold queryDraws
   induction (List.range n) with
   | nil => rfl

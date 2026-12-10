@@ -218,7 +218,7 @@ private theorem kept_slot {u w : ForkedBeaconState preset}
     rw [cachedEq]
     exact RegistryKept.of_data rfl
   have epochKept : RegistryKept run.cached run.epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · exact kept_processEpoch epochedOk
     · rw [same]
       exact RegistryKept.of_data rfl

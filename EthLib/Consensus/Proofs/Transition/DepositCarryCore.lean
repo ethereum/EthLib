@@ -54,9 +54,9 @@ private theorem kept_decrease {index : ValidatorIndex} {amount : Gwei}
   obtain ⟨_, set⟩ := decreaseBalance_ok ok
   exact kept_setBalance set
 
-private theorem kept_exitQueue {amount : Gwei} {epoch : Epoch}
-    (ok : exitQueue config s amount = .ok (t, epoch)) : Kept s t := by
-  unfold exitQueue at ok
+private theorem kept_exitEpochAndUpdateChurnAtFork {amount : Gwei} {epoch : Epoch}
+    (ok : exitEpochAndUpdateChurnAtFork config s amount = .ok (t, epoch)) : Kept s t := by
+  unfold exitEpochAndUpdateChurnAtFork at ok
   split at ok
   · -- The result is a pair, so the equation is taken apart by its components.
     obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps ok
@@ -69,7 +69,7 @@ private theorem kept_exit {index : ValidatorIndex}
     (ok : initiateValidatorExit config s index = .ok t) : Kept s t := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok ok
   · rfl
-  · exact (kept_setValidator set).trans (kept_exitQueue queue)
+  · exact (kept_setValidator set).trans (kept_exitEpochAndUpdateChurnAtFork queue)
 
 /-- The epoch steps keep the deposit balance to consume. -/
 theorem depositCarryLaws : EpochStepLaws (fork := fork) (preset := preset)

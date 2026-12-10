@@ -245,11 +245,12 @@ theorem sameSizes_decreaseBalance {state after : BeaconState preset fork}
   exact sameSizes_setBalance set
 
 /-- The exit queue changes neither the registry nor the balances. -/
-theorem exitQueue_validators {config : Config} {state after : BeaconState preset fork}
+theorem exitEpochAndUpdateChurnAtFork_validators {config : Config}
+    {state after : BeaconState preset fork}
     {exitBalance : Gwei} {exitEpoch : Epoch}
-    (computed : exitQueue config state exitBalance = .ok (after, exitEpoch)) :
+    (computed : exitEpochAndUpdateChurnAtFork config state exitBalance = .ok (after, exitEpoch)) :
     after.validators = state.validators ∧ after.balances = state.balances := by
-  unfold exitQueue at computed
+  unfold exitEpochAndUpdateChurnAtFork at computed
   split at computed
   · exact (computeExitEpochAndUpdateChurn_earliest computed).2
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
@@ -259,12 +260,12 @@ theorem exitQueue_validators {config : Config} {state after : BeaconState preset
 /-- The exit queue changes the state only in its exit churn, which exists from Electra.
 
 Before Electra it keeps the state. -/
-theorem exitQueue_eq {config : Config} {state after : BeaconState preset fork}
+theorem exitEpochAndUpdateChurnAtFork_eq {config : Config} {state after : BeaconState preset fork}
     {exitBalance : Gwei} {exitEpoch : Epoch}
-    (computed : exitQueue config state exitBalance = .ok (after, exitEpoch)) :
+    (computed : exitEpochAndUpdateChurnAtFork config state exitBalance = .ok (after, exitEpoch)) :
     ∃ left earliest,
       after = { state with exitBalanceToConsume := left, earliestExitEpoch := earliest } := by
-  unfold exitQueue at computed
+  unfold exitEpochAndUpdateChurnAtFork at computed
   split at computed
   · -- The result is a pair, so the equation is taken apart by its components.
     obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps computed
@@ -283,7 +284,8 @@ theorem initiateValidatorExit_ok {config : Config} {state after : BeaconState pr
     ∃ validator, getValidator state index = .ok validator ∧
       ((validator.exitEpoch ≠ FAR_FUTURE_EPOCH ∧ after = state) ∨
         (validator.exitEpoch = FAR_FUTURE_EPOCH ∧ ∃ queued exitEpoch withdrawableEpoch,
-          exitQueue config state validator.effectiveBalance = .ok (queued, exitEpoch) ∧
+          exitEpochAndUpdateChurnAtFork config state validator.effectiveBalance = .ok
+            (queued, exitEpoch) ∧
           addChecked exitEpoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok withdrawableEpoch ∧
           queued.setValidator index { validator with exitEpoch, withdrawableEpoch } =
             .ok after)) := by
@@ -307,7 +309,7 @@ theorem sameSizes_initiateValidatorExit {config : Config} {state after : BeaconS
   obtain ⟨validator, _, ⟨_, rfl⟩ | ⟨_, queued, _, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · exact SameSizes.refl _
-  · obtain ⟨validators, balances⟩ := exitQueue_validators queue
+  · obtain ⟨validators, balances⟩ := exitEpochAndUpdateChurnAtFork_validators queue
     refine (?_ : SameSizes state queued).trans (sameSizes_setValidator set)
     exact ⟨by rw [validators], by rw [balances]⟩
 
@@ -651,7 +653,7 @@ theorem initiateValidatorExit_withdrawableEpoch {config : Config}
     cases readOk
     have sum := (addChecked_ok_iff.mp summed).2
     refine ⟨{ validator with exitEpoch, withdrawableEpoch }, ?_, sum⟩
-    rw [← getValidator_of_validators_eq (exitQueue_validators queue).1] at found
+    rw [← getValidator_of_validators_eq (exitEpochAndUpdateChurnAtFork_validators queue).1] at found
     exact getValidator_setValidator_self set
 
 /-- Raising a balance changes only the balances. -/
@@ -747,7 +749,7 @@ theorem slashedFlagAt_initiateValidatorExit {config : Config}
   obtain ⟨validator, found, ⟨_, rfl⟩ | ⟨_, queued, _, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · rfl
-  have same := (exitQueue_validators queue).1
+  have same := (exitEpochAndUpdateChurnAtFork_validators queue).1
   rw [← getValidator_of_validators_eq same, getValidator_eq_getValidatorAt] at found
   rw [setValidator_eq_setValidatorAt] at set
   rw [slashedFlagAt_setValidatorAt found set rfl, slashedFlagAt, same]
@@ -791,7 +793,7 @@ theorem getValidator_slashValidator_of_ne {config : Config} {state after : Beaco
   obtain ⟨_, _, ⟨_, exited⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok run.exitedOk
   · rw [exited]
   · rw [getValidator_setValidator_of_ne set distinct,
-      getValidator_of_validators_eq (exitQueue_validators queue).1]
+      getValidator_of_validators_eq (exitEpochAndUpdateChurnAtFork_validators queue).1]
 
 /-! ## The builder payments of a slashing -/
 
@@ -814,11 +816,12 @@ theorem decreaseBalance_payments {state after : BeaconState preset fork}
   rfl
 
 /-- The exit queue leaves the builder payments. -/
-theorem exitQueue_payments {config : Config} {state after : BeaconState preset fork}
+theorem exitEpochAndUpdateChurnAtFork_payments {config : Config}
+    {state after : BeaconState preset fork}
     {exitBalance : Gwei} {exitEpoch : Epoch}
-    (computed : exitQueue config state exitBalance = .ok (after, exitEpoch)) :
+    (computed : exitEpochAndUpdateChurnAtFork config state exitBalance = .ok (after, exitEpoch)) :
     after.builderPendingPayments = state.builderPendingPayments := by
-  unfold exitQueue at computed
+  unfold exitEpochAndUpdateChurnAtFork at computed
   split at computed
   · obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps computed
     rfl
@@ -832,7 +835,7 @@ theorem initiateValidatorExit_payments {config : Config} {state after : BeaconSt
     after.builderPendingPayments = state.builderPendingPayments := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
   · rfl
-  · have kept := exitQueue_payments queue
+  · have kept := exitEpochAndUpdateChurnAtFork_payments queue
     obtain ⟨_, rfl⟩ := setValidator_ok set
     exact kept
 
@@ -1248,7 +1251,7 @@ theorem balances_initiateValidatorExit {config : Config} {state after : BeaconSt
     after.balances = state.balances := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
   · rfl
-  · obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+  · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
     obtain ⟨_, rfl⟩ := setValidator_ok set
     rfl
 
@@ -1258,7 +1261,7 @@ theorem slashings_initiateValidatorExit {config : Config} {state after : BeaconS
     after.slashings = state.slashings := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
   · rfl
-  · obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+  · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
     obtain ⟨_, rfl⟩ := setValidator_ok set
     rfl
 
@@ -1279,7 +1282,7 @@ theorem effectiveBalance_initiateValidatorExit {config : Config}
   · rw [found] at readOk
     cases readOk
     have self := getValidator_setValidator_self set
-    obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+    obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
     obtain ⟨_, rfl⟩ := setValidator_ok set
     exact ⟨rfl, rfl, rfl, _, self, rfl⟩
 

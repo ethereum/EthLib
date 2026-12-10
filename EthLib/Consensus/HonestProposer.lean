@@ -433,7 +433,7 @@ def getExecutionRequests (executionRequestsList : List ByteArray) :
 An index outside the registry adds nothing, and a repeated index is counted again.
 
 It fails on a sum that overflows. -/
-def totalEffectiveBalance (state : BeaconState preset fork)
+def sumEffectiveBalances (state : BeaconState preset fork)
     (validatorIndices : List ValidatorIndex) :
     Except ProposerError Gwei :=
   -- The sum of the effective balances of the validators, below `2^64`.
@@ -453,7 +453,7 @@ It fails on a sum that overflows, and on an increment of zero. -/
 def getValidatorsCustodyRequirement (config : Config) (state : BeaconState preset fork)
     (validatorIndices : List ValidatorIndex) : Except ProposerError UInt64 := do
   -- Let `B` be the sum of the effective balances of the validators of the node.
-  let totalNodeBalance ← totalEffectiveBalance state validatorIndices
+  let totalNodeBalance ← sumEffectiveBalances state validatorIndices
   -- One group for each increment: `c = floor(B / BALANCE_PER_ADDITIONAL_CUSTODY_GROUP)`.
   let count ←
     (divChecked totalNodeBalance config.BALANCE_PER_ADDITIONAL_CUSTODY_GROUP).mapError .arith

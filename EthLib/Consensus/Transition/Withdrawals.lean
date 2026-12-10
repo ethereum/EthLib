@@ -502,10 +502,10 @@ def processWithdrawals (state : BeaconState preset fork) (capella : .shapella â‰
 
 /-! ## Changes of BLS credentials -/
 
-/-- From Capella: the credentials that name an address.
+/-- From Capella: the `0x01` credentials of an address.
 
 They hold the execution address prefix, 11 zero bytes and the address. -/
-def executionCredentials (address : ExecutionAddress) : Bytes32 :=
+def eth1WithdrawalCredentials (address : ExecutionAddress) : Bytes32 :=
   -- Byte 0 is `0x01`, bytes 1 to 11 are 0, and bytes 12 to 31 are the address.
   Vector.ofFn fun i =>
     if i.val = 0 then ETH1_ADDRESS_WITHDRAWAL_PREFIX[0]
@@ -533,6 +533,6 @@ def processBlsToExecutionChange (config : Config) (checks : SignatureChecks)
     (.invalidBlsChangeSignature index signingRoot)
   -- The validator gets the credentials that name the address of the change.
   liftAccessor (state.setValidator index
-    { validator with withdrawalCredentials := executionCredentials change.toExecutionAddress })
+    { validator with withdrawalCredentials := eth1WithdrawalCredentials change.toExecutionAddress })
 
 end EthLib.Consensus

@@ -334,7 +334,7 @@ def recordGossipInclusionList {preset : Preset} {fork : Fork} (store : Store pre
   if heze : .hegota ≤ fork then
     if topic = "inclusion_list" ∧ outcome.isAccept then
       let signed ← decodeInput (SignedInclusionList preset) input.data
-      let lists := (store.inclusionLists heze).process signed true
+      let lists := (store.inclusionLists heze).processInclusionList signed true
       return { store with inclusionLists := fun _ => lists }
   return store
 

@@ -920,7 +920,7 @@ theorem run_joint_partial_window_cap {x y : ForkedBeaconState preset}
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.state.RegistryIndexable)
     (exitRates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
-      tail.Contains step → ∀ rate : Gwei, exitChurnLimit config u.state = .ok rate →
+      tail.Contains step → ∀ rate : Gwei, exitChurnLimitAtFork config u.state = .ok rate →
         rate.toNat ≤ exitCap)
     (rates : ∀ {u v : ForkedBeaconState preset} (step : Step config checks u v),
       tail.Contains step → .pectra ≤ u.fork →
@@ -991,7 +991,7 @@ theorem run_joint_partial_window
     (run_indexable_of_early tail early)
     (fun _ contained _ computed =>
       let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-      exitChurnLimit_le_cap uEarly computed)
+      exitChurnLimitAtFork_le_cap uEarly computed)
     rates
 
 end
@@ -1004,7 +1004,7 @@ variable (gloas : Bool)
 variable (callRate : ∀ {fork : Fork} {s : BeaconState preset fork}
     (_flag : gloas = false → fork < .glamsterdam) (call : DepartureQueueCall),
     computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first →
-    exitChurnLimit config s = .ok call.rate → ∀ {total : Gwei},
+    exitChurnLimitAtFork config s = .ok call.rate → ∀ {total : Gwei},
     getTotalActiveBalance s = .ok total →
     total.toNat ≤ ceilingValue ((getCurrentEpoch s).toNat - (getCurrentEpoch x.state).toNat) →
     ∀ n, call.first.toNat ≤ n → call.earliest.toNat < n → n ≤ call.epoch.toNat →
@@ -1042,7 +1042,7 @@ private theorem registry_fold_exit_rates
       exact ⟨site, slot, first⟩).mono (by omega)
   intro called member
   obtain ⟨site, kept, slot, rate, first⟩ := sites called member
-  obtain ⟨total, totalRead⟩ := exitChurnLimit_total_any_fork rate
+  obtain ⟨total, totalRead⟩ := exitChurnLimitAtFork_total_any_fork rate
   have read : getTotalActiveBalance s = .ok total :=
     (exit_site_total_eq kept).symm.trans totalRead
   have siteCeiling : total.toNat ≤ ceilingValue
@@ -1097,7 +1097,7 @@ private theorem block_exit_rates
       exact ⟨site, slot, first⟩).mono (by omega)
   intro called member
   obtain ⟨site, kept, slot, rate, first⟩ := sites called member
-  obtain ⟨total, totalRead⟩ := exitChurnLimit_total_any_fork rate
+  obtain ⟨total, totalRead⟩ := exitChurnLimitAtFork_total_any_fork rate
   have read : getTotalActiveBalance s = .ok total :=
     (exit_site_total_eq kept).symm.trans totalRead
   have siteCeiling : total.toNat ≤ ceilingValue
@@ -1189,7 +1189,7 @@ private theorem slot_exit_rates
     rw [cachedEq]
     exact indexable
   rw [cachedEq] at advance cachedIndexable
-  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases advance
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases advance
   · obtain ⟨calls, trace, covered, appended, firsts, rates⟩ :=
       epoch_exit_rates gloas callRate electra flag cachedIndexable advance ceiling
     exact ⟨calls, trace, covered, appended, firsts, rates⟩
@@ -1457,7 +1457,7 @@ variable {ceilingValue exitEnvelope : Nat → Nat}
 variable (callRate : ∀ {fork : Fork} {s : BeaconState preset fork}
     (_early : fork < .glamsterdam) (call : DepartureQueueCall),
     computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first →
-    exitChurnLimit config s = .ok call.rate → ∀ {total : Gwei},
+    exitChurnLimitAtFork config s = .ok call.rate → ∀ {total : Gwei},
     getTotalActiveBalance s = .ok total →
     total.toNat ≤ ceilingValue ((getCurrentEpoch s).toNat - (getCurrentEpoch x.state).toNat) →
     ∀ n, call.first.toNat ≤ n → call.earliest.toNat < n → n ≤ call.epoch.toNat →

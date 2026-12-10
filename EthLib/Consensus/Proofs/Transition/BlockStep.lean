@@ -62,7 +62,7 @@ structure BlockPreRequestLaws (config : Config) (checks : SignatureChecks)
     getValidatorAt s position = .ok old →
     s.setValidatorAt position new = .ok t →
     old.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0] →
-    new = { old with withdrawalCredentials := executionCredentials address } → R s t
+    new = { old with withdrawalCredentials := eth1WithdrawalCredentials address } → R s t
 
 /-- Relations for all block operations, with the execution requests from Electra to Fulu. -/
 structure BlockOperationLaws (config : Config) (checks : SignatureChecks)

@@ -294,7 +294,7 @@ def specMap (config : Config) (preset : Preset) : List (String × Json) :=
 
 It holds the version of the fork, the version of the next fork, and the epoch of the next fork. -/
 def nextForkEntry (config : Config) (fork : Fork) : Option ForkVersions :=
-  (config.nextFork fork).map fun (next, epoch) =>
+  (config.nextConsensusFork fork).map fun (next, epoch) =>
     -- The fork object of the source: the version before, the version after, and the fork epoch.
     { previousVersion := config.forkVersion fork
       currentVersion := config.forkVersion next

@@ -530,16 +530,16 @@ theorem upgradeToFulu_spec {pre : BeaconState preset .pectra}
   (upgradeToFulu_frame_spec computed).2
 
 /-- The upgrade carries the registry, the balances and the queues as the same sequences. -/
-theorem upgradeFields_lists (pre : BeaconState preset .fusaka) (requestsRoot : Root) :
-    (upgradeFields config pre requestsRoot).validators.data = pre.validators.data ∧
-      (upgradeFields config pre requestsRoot).balances.data = pre.balances.data ∧
-      ((upgradeFields config pre requestsRoot).pendingDeposits (by decide)).data =
+theorem upgradeGloasFields_lists (pre : BeaconState preset .fusaka) (requestsRoot : Root) :
+    (upgradeGloasFields config pre requestsRoot).validators.data = pre.validators.data ∧
+      (upgradeGloasFields config pre requestsRoot).balances.data = pre.balances.data ∧
+      ((upgradeGloasFields config pre requestsRoot).pendingDeposits (by decide)).data =
         (pre.pendingDeposits (by decide)).data ∧
-      ((upgradeFields config pre requestsRoot).pendingPartialWithdrawals (by decide)).data =
+      ((upgradeGloasFields config pre requestsRoot).pendingPartialWithdrawals (by decide)).data =
         (pre.pendingPartialWithdrawals (by decide)).data ∧
-      ((upgradeFields config pre requestsRoot).pendingConsolidations (by decide)).data =
+      ((upgradeGloasFields config pre requestsRoot).pendingConsolidations (by decide)).data =
         (pre.pendingConsolidations (by decide)).data ∧
-      (upgradeFields config pre requestsRoot).proposerLookahead (by decide) =
+      (upgradeGloasFields config pre requestsRoot).proposerLookahead (by decide) =
         pre.proposerLookahead (by decide) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -547,12 +547,13 @@ theorem upgradeFields_lists (pre : BeaconState preset .fusaka) (requestsRoot : R
 
 The fork version moves to Gloas at the current epoch, and the Fulu version becomes the previous one.
 -/
-theorem upgradeFields_payload (pre : BeaconState preset .fusaka) (requestsRoot : Root) :
-    (upgradeFields config pre requestsRoot).latestBlockHash (by decide) =
+theorem upgradeGloasFields_payload (pre : BeaconState preset .fusaka) (requestsRoot : Root) :
+    (upgradeGloasFields config pre requestsRoot).latestBlockHash (by decide) =
         (pre.latestExecutionPayloadHeader (by decide)).blockHash ∧
-      ((upgradeFields config pre requestsRoot).latestExecutionPayloadBid (by decide)).blockHash =
+      ((upgradeGloasFields config pre requestsRoot).latestExecutionPayloadBid
+        (by decide)).blockHash =
         (pre.latestExecutionPayloadHeader (by decide)).blockHash ∧
-      (upgradeFields config pre requestsRoot).forkVersions =
+      (upgradeGloasFields config pre requestsRoot).forkVersions =
         ⟨pre.forkVersions.currentVersion, config.GLOAS_FORK_VERSION, getCurrentEpoch pre⟩ :=
   ⟨rfl, rfl, rfl⟩
 
@@ -836,7 +837,7 @@ theorem upgradeToGloas_executionPayloadAvailability {pre : BeaconState preset .f
   obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
   obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
   obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
-  simp [upgradeFields]
+  simp [upgradeGloasFields]
 
 /-- The upgraded bid keeps every field of the Gloas bid, and sets no inclusion list bit. -/
 theorem upgradeBidToHeze_spec (bid : ExecutionPayloadBid preset .glamsterdam) :

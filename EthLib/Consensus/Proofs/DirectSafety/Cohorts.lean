@@ -133,7 +133,7 @@ private theorem cohorts_exit {i : ValidatorIndex}
     initiateValidatorExit_ok ok
   · rw [unchanged.2]
     exact fun _ _ => rfl
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitEpochAndUpdateChurnAtFork_validators queue).1
     intro e _
     rw [validatorCohort_setValidatorAt_eq
       (field := Validator.activationEpoch) (old := v) (i := i.toNat)
@@ -576,7 +576,7 @@ private theorem activationCohortBound_advanceSlot (early : fork < .pectra)
     · simpa only [validatorCohort, cachedData] using bounded.count
     · simpa only [scheduledActivationEpoch, getCurrentEpoch, cachedData, cachedSlot]
         using bounded.scheduled
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · have result := activationCohortBound_processEpoch early epochedOk atCached
     constructor
     · exact result.1
@@ -822,7 +822,7 @@ private theorem assigned_advanceSlot (early : fork < .pectra)
         assignedCount after ≤ assignedCount state + cap) := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · right
     rw [cachedEq] at epochedOk
     obtain ⟨before, registered, head, registeredOk, tail, beforeSlot, -, -, beforeValidators⟩ :=

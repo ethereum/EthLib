@@ -51,7 +51,7 @@ theorem advanceSlot_cachedRoots
       after.slot.toNat = state.slot.toNat + 1 := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   refine ⟨run.cached, run.cachedOk, ?_⟩
-  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   -- The epoch transition changes neither the buffer of block roots nor the latest block header.
   --
   -- From Gloas it also keeps the latest block hash and the latest bid.

@@ -189,7 +189,7 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
         preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
           (horizon.toNat + 1 - (getCurrentEpoch anchorState).toNat) ≤
         preset.VALIDATOR_REGISTRY_LIMIT.toNat)
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     (bands : preset.IncrementWithinUpwardBand) (caps : CapOrder preset)
     (exitWindow : preset.SeedLookaheadAtLeastThree)
     (maxAligned : MaxEffectiveBalancesAligned preset)
@@ -362,7 +362,7 @@ variable [DecidablePred (· ∈ J)] {anchor : Store preset fork} {g : ForkedBeac
       preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
         (horizon.toNat + 1 - (getCurrentEpoch anchorState).toNat) ≤
       preset.VALIDATOR_REGISTRY_LIMIT.toNat)
-  (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+  (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
 
 include bls anchored start anchorSlot anchorEpochOk anchorHeader anchorZero genesis pre roots
   absent bounded enough terminal unslashed finality guarded altair room forkWindow
@@ -490,7 +490,7 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setti
         preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
           (horizon.toNat + 1 - (getCurrentEpoch anchorState).toNat) ≤
         preset.VALIDATOR_REGISTRY_LIMIT.toNat)
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     -- The facts of the preset that the pin reads.
     (bands : preset.IncrementWithinUpwardBand) (caps : CapOrder preset)
     (exitWindow : preset.SeedLookaheadAtLeastThree)

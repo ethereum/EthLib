@@ -34,8 +34,8 @@ variable {preset : Preset} {fork : Fork}
 /-- A fork that the schedule gives at an epoch has started by that epoch.
 
 This holds for Capella, Deneb and Gloas, on a schedule in fork order. -/
-theorem forkAtEpoch_started {config : Config} {epoch : Epoch}
-    (scheduled : config.forkAtEpoch epoch = fork)
+theorem consensusForkAtEpoch_started {config : Config} {epoch : Epoch}
+    (scheduled : config.consensusForkAtEpoch epoch = fork)
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
       config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
@@ -44,7 +44,7 @@ theorem forkAtEpoch_started {config : Config} {epoch : Epoch}
     (.glamsterdam ≤ fork → config.GLOAS_FORK_EPOCH ≤ epoch) ∧
       (.dencun ≤ fork → config.DENEB_FORK_EPOCH ≤ epoch) ∧
       (.shapella ≤ fork → config.CAPELLA_FORK_EPOCH ≤ epoch) := by
-  unfold Config.forkAtEpoch at scheduled
+  unfold Config.consensusForkAtEpoch at scheduled
   have order : ∀ a b : Fork, (a ≤ b) = (a.ctorIdx ≤ b.ctorIdx) := fun _ _ => rfl
   split_ifs at scheduled <;> subst scheduled <;>
     simp only [order, Fork.ctorIdx, UInt64.le_iff_toNat_le, Nat.not_le] at * <;>
@@ -65,14 +65,15 @@ theorem blockToLightClientHeader_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat
     {config : Config} {block : SignedBeaconBlock preset fork}
     {header : LightClientHeader preset fork}
     (made : blockToLightClientHeader config block = .ok header)
-    (scheduled : config.forkAtEpoch (computeEpochAtSlot preset block.message.slot) = fork)
+    (scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset block.message.slot) = fork)
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
       config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
       config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
       config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH) :
     isValidLightClientHeader config header = .ok true := by
-  obtain ⟨gloasStarted, denebStarted, capellaStarted⟩ := forkAtEpoch_started scheduled ordered
+  obtain ⟨gloasStarted, denebStarted, capellaStarted⟩ := consensusForkAtEpoch_started
+    scheduled ordered
   unfold blockToLightClientHeader at made
   obtain ⟨⟨altair⟩, -, rest⟩ := bind_ok_iff.mp made
   obtain ⟨bodyRoot, bodyRooted, rest⟩ := bind_ok_iff.mp rest
@@ -322,7 +323,7 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
   unfold bootstrapFor at served
   simp only [held, heldState] at served
   -- The node serves only a block of the fork that the schedule gives at its slot.
-  have scheduled : config.forkAtEpoch (computeEpochAtSlot preset block.slot) = fork := by
+  have scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork := by
     by_contra other
     simp [other] at served
   rw [ite_eq_right (not_not.mpr scheduled)] at served
@@ -458,7 +459,7 @@ theorem bootstrapFor_of_lt_altair {config : Config} {store : Store preset fork}
   | some block =>
     have notStarted : ¬config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot :=
       UInt64.not_le.mpr early
-    by_cases scheduled : config.forkAtEpoch (computeEpochAtSlot preset block.slot) = fork
+    by_cases scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork
     · by_cases altair : .altair ≤ fork
       · simp [bootstrapFor, held, heldState, scheduled, createLightClientBootstrap,
           LightClientError.specifiedFork, altair, Base.ensure, notStarted, bind,

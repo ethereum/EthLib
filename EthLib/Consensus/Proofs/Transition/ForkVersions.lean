@@ -165,23 +165,24 @@ The epoch is the one of the config at which the fork is due. -/
 private def ForkEntry (config : Config) (fork : Fork) (versions : ForkVersions) : Prop :=
   (fork < .altair ∧
       versions = ⟨config.GENESIS_FORK_VERSION, config.GENESIS_FORK_VERSION, GENESIS_EPOCH⟩) ∨
-    ∃ previous epoch, config.nextFork previous = some (fork, epoch) ∧
+    ∃ previous epoch, config.nextConsensusFork previous = some (fork, epoch) ∧
       versions = ⟨config.forkVersion previous, config.forkVersion fork, epoch⟩
 
 /-- A fork follows at most one fork in the schedule, at one epoch. -/
-private theorem nextFork_unique {previous other fork : Fork} {epoch later : Epoch}
-    (one : config.nextFork previous = some (fork, epoch))
-    (two : config.nextFork other = some (fork, later)) : previous = other ∧ epoch = later := by
+private theorem nextConsensusFork_unique {previous other fork : Fork} {epoch later : Epoch}
+    (one : config.nextConsensusFork previous = some (fork, epoch))
+    (two : config.nextConsensusFork other = some (fork, later)) :
+    previous = other ∧ epoch = later := by
   cases previous <;>
-    simp only [Config.nextFork, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at one <;>
+    simp only [Config.nextConsensusFork, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at one <;>
     obtain ⟨rfl, rfl⟩ := one <;>
-    cases other <;> simp_all [Config.nextFork]
+    cases other <;> simp_all [Config.nextConsensusFork]
 
 /-- A fork that follows another in the schedule is Altair or later. -/
-private theorem altair_le_of_nextFork {previous fork : Fork} {epoch : Epoch}
-    (next : config.nextFork previous = some (fork, epoch)) : .altair ≤ fork := by
+private theorem altair_le_of_nextConsensusFork {previous fork : Fork} {epoch : Epoch}
+    (next : config.nextConsensusFork previous = some (fork, epoch)) : .altair ≤ fork := by
   cases previous <;>
-    simp only [Config.nextFork, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at next <;>
+    simp only [Config.nextConsensusFork, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at next <;>
     obtain ⟨rfl, -⟩ := next <;> decide
 
 /-- An upgrade that is due keeps the versions equal to the entry of the fork. -/
@@ -193,11 +194,12 @@ private theorem forkEntry_upgrade {pre : ForkedBeaconState preset}
   have versions := upgradeNext_forkVersions computed
   have fork := upgradeNext_fork computed
   -- The upgrade is due at the epoch of the next fork.
-  have next : config.nextFork pre.fork = some (post.val.fork, getCurrentEpoch pre.state) := by
-    cases found : config.nextFork pre.fork with
+  have next : config.nextConsensusFork pre.fork = some
+    (post.val.fork, getCurrentEpoch pre.state) := by
+    cases found : config.nextConsensusFork pre.fork with
     | none => simp [found] at fork
     | some entry =>
-      obtain ⟨nextFork, epoch⟩ := entry
+      obtain ⟨nextConsensusFork, epoch⟩ := entry
       rw [found] at fork
       simp only [Option.map_some, Option.some.injEq] at fork
       simp only [upgradeDue, found, Bool.and_eq_true, Option.any_some, beq_iff_eq] at due
@@ -238,9 +240,9 @@ theorem forkVersions_eq_of_fork {fork0 : Fork} {eth1BlockHash : Hash32} {eth1Tim
   rcases entryA with ⟨earlyA, sameA⟩ | ⟨previous, epoch, nextA, sameA⟩ <;>
     rcases entryB with ⟨earlyB, sameB⟩ | ⟨other, later, nextB, sameB⟩
   · rw [sameA, sameB]
-  · exact absurd (altair_le_of_nextFork nextB) (Nat.not_le_of_lt earlyA)
-  · exact absurd (altair_le_of_nextFork nextA) (Nat.not_le_of_lt earlyB)
-  · obtain ⟨rfl, rfl⟩ := nextFork_unique nextA nextB
+  · exact absurd (altair_le_of_nextConsensusFork nextB) (Nat.not_le_of_lt earlyA)
+  · exact absurd (altair_le_of_nextConsensusFork nextA) (Nat.not_le_of_lt earlyB)
+  · obtain ⟨rfl, rfl⟩ := nextConsensusFork_unique nextA nextB
     rw [sameA, sameB]
 
 /-- Both fork versions are versions of forks of the config. -/

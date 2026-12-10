@@ -165,7 +165,7 @@ theorem processPendingConsolidations_pendingPartialWithdrawals {electra : .pectr
   exact (passPendingConsolidations_kept_cache passed).2.2
 
 /-- A pass over the pending consolidations keeps the end of the exit queue and its balance. -/
-theorem passPendingConsolidations_exitQueue {nextEpoch : Epoch} :
+theorem passPendingConsolidations_exitEpochAndUpdateChurnAtFork {nextEpoch : Epoch} :
     ∀ {consolidations : List PendingConsolidation} {state : BeaconState preset fork}
       {result : BeaconState preset fork × Nat},
       passPendingConsolidations nextEpoch state consolidations = .ok result →
@@ -180,7 +180,8 @@ theorem passPendingConsolidations_exitQueue {nextEpoch : Epoch} :
     split at computed
     · obtain ⟨⟨passed, read⟩, passedOk, computed⟩ := bind_ok_iff.mp computed
       cases computed
-      exact passPendingConsolidations_exitQueue (result := (passed, read)) passedOk
+      exact passPendingConsolidations_exitEpochAndUpdateChurnAtFork
+        (result := (passed, read)) passedOk
     split at computed
     · cases computed
       exact ⟨rfl, rfl⟩
@@ -189,15 +190,16 @@ theorem passPendingConsolidations_exitQueue {nextEpoch : Epoch} :
     cases computed
     obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp loweredOk
     obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp raisedOk
-    exact (passPendingConsolidations_exitQueue (result := (passed, read)) passedOk :)
+    exact (passPendingConsolidations_exitEpochAndUpdateChurnAtFork
+      (result := (passed, read)) passedOk :)
 
 /-- The pending consolidations of an epoch keep the end of the exit queue and its balance. -/
-theorem processPendingConsolidations_exitQueue {electra : .pectra ≤ fork}
+theorem processPendingConsolidations_exitEpochAndUpdateChurnAtFork {electra : .pectra ≤ fork}
     (computed : processPendingConsolidations state electra = .ok after) :
     after.earliestExitEpoch = state.earliestExitEpoch ∧
       after.exitBalanceToConsume = state.exitBalanceToConsume := by
   obtain ⟨-, _, _, _, passed, -, rfl⟩ := processPendingConsolidations_eq computed
-  exact passPendingConsolidations_exitQueue passed
+  exact passPendingConsolidations_exitEpochAndUpdateChurnAtFork passed
 
 /-- A pass leaves its list from the first source that is unslashed and cannot withdraw.
 
@@ -783,7 +785,7 @@ structure WithdrawalAccepted (config : Config) (state : BeaconState preset fork)
   found : state.validators.data[index.toNat]? = some validator
   execution : hasExecutionWithdrawalCredential validator = true
   address : credentialAddress validator.withdrawalCredentials = request.sourceAddress
-  allowed : canRequest config state validator = .ok true
+  allowed : canRequestWithdrawal config state validator = .ok true
 
 /-- An accepted request names a validator of the registry. -/
 theorem WithdrawalAccepted.lt_size {request : WithdrawalRequest} {index : ValidatorIndex}
@@ -792,10 +794,10 @@ theorem WithdrawalAccepted.lt_size {request : WithdrawalRequest} {index : Valida
   (Array.getElem?_eq_some_iff.mp accepted.found).1
 
 /-- A validator that may make a request is active. -/
-theorem isActiveValidator_of_canRequest {validator : Validator}
-    (allowed : canRequest config state validator = .ok true) :
+theorem isActiveValidator_of_canRequestWithdrawal {validator : Validator}
+    (allowed : canRequestWithdrawal config state validator = .ok true) :
     isActiveValidator validator (getCurrentEpoch state) = true := by
-  unfold canRequest at allowed
+  unfold canRequestWithdrawal at allowed
   dsimp only at allowed
   split at allowed
   · cases allowed
@@ -817,7 +819,7 @@ theorem withdrawalRequest_cases {fork : Fork} {s t : BeaconState preset fork}
       (credentials : (hasExecutionWithdrawalCredential s.validators.data[position] &&
         credentialAddress s.validators.data[position].withdrawalCredentials ==
           request.sourceAddress) = true)
-      (allowed : canRequest config s s.validators.data[position] = .ok true) :
+      (allowed : canRequestWithdrawal config s s.validators.data[position] = .ok true) :
       WithdrawalAccepted config s request index s.validators.data[position] := by
     have value := (ofNatChecked_ok_iff.mp (mapError_ok_iff.mp (liftAccessor_ok.mp checked))).2
     simp only [Bool.and_eq_true, beq_iff_eq] at credentials

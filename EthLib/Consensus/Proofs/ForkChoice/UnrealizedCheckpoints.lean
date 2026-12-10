@@ -315,7 +315,7 @@ private theorem advanceSlots_outcome
             rw [Nat.add_mul, Nat.one_mul]; omega]
         exact Nat.mul_mod_left _ _
       have epochedOk := run.epochedOk
-      rw [epochIfLast_of_boundary boundary] at epochedOk
+      rw [processEpochIfLastSlot_of_boundary boundary] at epochedOk
       obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
       obtain ⟨current, previous, finalized, justificationBits⟩ :=
         justification_eq cachedSame epoch (sameRoots_of cachedKeeps) pulled justifiedOk
@@ -331,7 +331,7 @@ private theorem advanceSlots_outcome
           (by omega) (by rw [Nat.add_mul, Nat.one_mul]; omega), Nat.mul_comm] at split
         omega
       have epochedOk := run.epochedOk
-      rw [epochIfLast_of_inside notBoundary, Except.ok.injEq] at epochedOk
+      rw [processEpochIfLastSlot_of_inside notBoundary, Except.ok.injEq] at epochedOk
       -- Without the epoch step, the rest of the run starts from the cached state at the next slot.
       rw [AdvanceSlotRun.result, ← epochedOk] at rest
       have sum := run.next_toNat

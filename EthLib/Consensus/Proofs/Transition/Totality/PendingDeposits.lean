@@ -262,10 +262,10 @@ def depositChurnCap (config : Config) (fork : Base.Fork) : Nat :=
   else config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
 
 /-- When the churn of deposits succeeds, it is at most the cap of its fork. -/
-theorem depositChurnLimit_le_cap {config : Config} {state : BeaconState preset fork}
-    {churn : Gwei} (computed : depositChurnLimit config state = .ok churn) :
+theorem depositChurnLimitAtFork_le_cap {config : Config} {state : BeaconState preset fork}
+    {churn : Gwei} (computed : depositChurnLimitAtFork config state = .ok churn) :
     churn.toNat ≤ depositChurnCap config fork := by
-  unfold depositChurnLimit at computed
+  unfold depositChurnLimitAtFork at computed
   unfold depositChurnCap
   split at computed
   · simp only [getActivationChurnLimit, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
@@ -283,18 +283,18 @@ theorem depositChurnLimit_le_cap {config : Config} {state : BeaconState preset f
 The registry must stay within its limit, and the churn quotient of deposits must not be 0.
 
 The churn is then at most the cap of its fork. -/
-theorem depositChurnLimit_exists_ok (config : Config) {state : BeaconState preset fork}
+theorem depositChurnLimitAtFork_exists_ok (config : Config) {state : BeaconState preset fork}
     (quotient : (if .glamsterdam ≤ fork then config.CHURN_LIMIT_QUOTIENT_GLOAS
       else config.CHURN_LIMIT_QUOTIENT) ≠ 0)
     (within : state.RegistryWithinLimit)
     (summed : effectiveBalanceSum state < 2 ^ 64) :
-    ∃ churn, depositChurnLimit config state = .ok churn ∧
+    ∃ churn, depositChurnLimitAtFork config state = .ok churn ∧
       churn.toNat ≤ depositChurnCap config fork := by
   obtain ⟨total, totalOk, -⟩ := getTotalActiveBalance_exists_ok within summed
-  suffices exists_ok : ∃ churn, depositChurnLimit config state = .ok churn by
+  suffices exists_ok : ∃ churn, depositChurnLimitAtFork config state = .ok churn by
     obtain ⟨churn, churnOk⟩ := exists_ok
-    exact ⟨churn, churnOk, depositChurnLimit_le_cap churnOk⟩
-  unfold depositChurnLimit
+    exact ⟨churn, churnOk, depositChurnLimitAtFork_le_cap churnOk⟩
+  unfold depositChurnLimitAtFork
   split <;> rename_i gloas <;> simp only [gloas, ↓reduceIte] at quotient
   · exact ⟨_, by simp [getActivationChurnLimit, getExitChurnLimit, totalOk, liftArith,
       divChecked, quotient, Except.mapError, bind, Except.bind, pure,
@@ -313,7 +313,7 @@ theorem processPendingDeposits_depositBalanceToConsume_le {config : Config}
       (state.depositBalanceToConsume electra).toNat + depositChurnCap config fork := by
   obtain ⟨_, _, _, _, _, _, churnOk, availableOk, _, _, _, _, _, carriedEq⟩ :=
     processPendingDeposits_pass computed
-  have capped := depositChurnLimit_le_cap churnOk
+  have capped := depositChurnLimitAtFork_le_cap churnOk
   have value := (addChecked_ok_iff.mp (mapError_ok_iff.mp availableOk)).2
   rw [carriedEq]
   split <;> omega
@@ -476,14 +476,14 @@ theorem processPendingDeposits_total (config : Config) (checks : SignatureChecks
   have sums := funded
   unfold pendingDepositSum at sums
   simp only [electra, ↓reduceDIte] at sums
-  obtain ⟨churn, churnOk, churnLe⟩ := depositChurnLimit_exists_ok config quotient within
+  obtain ⟨churn, churnOk, churnLe⟩ := depositChurnLimitAtFork_exists_ok config quotient within
     summed
   have nextOk : liftAccessor (liftArith (addChecked (getCurrentEpoch state) 1)) =
       .ok (getCurrentEpoch state + 1) := by
     have added : addChecked (getCurrentEpoch state) 1 = .ok (getCurrentEpoch state + 1) :=
       addChecked_of_lt (by simpa using fits)
     simp [added, liftAccessor, liftArith, Except.mapError]
-  have churnOk' : liftAccessor (depositChurnLimit config state) = .ok churn := by
+  have churnOk' : liftAccessor (depositChurnLimitAtFork config state) = .ok churn := by
     simp [churnOk, liftAccessor, Except.mapError]
   -- The churn is at most a cap of the configuration, which Gloas changes.
   have availableOk : liftAccessor (liftArith (addChecked (state.depositBalanceToConsume electra)

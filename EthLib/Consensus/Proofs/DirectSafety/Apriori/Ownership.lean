@@ -802,7 +802,7 @@ private theorem reservedFrame_advanceSlot_nonlast {fork : Fork} {s t : BeaconSta
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
   -- Inside an epoch the epoch step keeps the cached state.
   have epochedEq := run.epochedOk
-  rw [epochIfLast_of_inside (nonlast run.next run.nextOk), Except.ok.injEq] at epochedEq
+  rw [processEpochIfLastSlot_of_inside (nonlast run.next run.nextOk), Except.ok.injEq] at epochedEq
   have checked : addChecked run.cached.slot 1 = .ok run.next := by
     rw [processSlot_slot run.cachedOk]
     exact run.nextOk

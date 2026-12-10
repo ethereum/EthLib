@@ -148,7 +148,7 @@ private theorem proposerSearch_eq_of_electra_iff {fork' : Fork}
   induction left using Nat.strongRecOn with
   | _ left ih =>
   intro i leftEq
-  conv_lhs => rw [proposerSearch, proposerDraw_eq_of_electra_iff electra]
+  conv_lhs => rw [proposerSearch, proposerDrawAccepts_eq_of_electra_iff electra]
   conv_rhs => rw [proposerSearch]
   by_cases next : i + 1 < 2 ^ 64
   · rw [ih _ (leftEq ▸ Nat.sub_lt_sub_left (by omega) (Nat.lt_succ_self i)) rfl]

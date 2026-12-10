@@ -232,7 +232,7 @@ private theorem rise_initiateValidatorExit {position : ValidatorIndex}
   obtain ⟨validator, found, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · exact Rise.refl _ _
-  · obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+  · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
     exact rise_setValidator_of_get (old := validator) (by exact found) set rfl rfl index
 
 /-- A slashing of another validator keeps the balance of this one from falling. -/
@@ -359,7 +359,7 @@ private theorem rise_processBlsToExecutionChange {signed : SignedBLSToExecutionC
   refine ⟨rfl, ?_⟩
   simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance,
     hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential,
-    executionCredentials_prefix, bls, bls_ne_compounding, eth1_ne_compounding]
+    eth1WithdrawalCredentials_prefix, bls, bls_ne_compounding, eth1_ne_compounding]
 
 /-! ## Steps that keep the validator and its balance -/
 
@@ -446,7 +446,7 @@ private theorem still_initiateValidatorExit {position : ValidatorIndex}
     (other : position.toNat ≠ index) : Still index state after := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
   · exact Still.refl _ _
-  · obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+  · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
     exact (Still.of_eq rfl rfl rfl index).trans (still_setValidator set other)
 
 /-- A partial withdrawal request of another validator keeps the balance at this position.

@@ -179,7 +179,7 @@ private theorem GenesisCheckpointsZero.of_advanceSlot {state after : BeaconState
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   have frame := frame_processSlot run.cachedOk
   have cachedHolds := holds.of_eq frame.previousJustified frame.currentJustified frame.finalized
-  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · obtain ⟨justified, justifiedOk, epochFrame⟩ := processEpoch_frame epochedOk
     exact (cachedHolds.of_processJustificationAndFinalization justifiedOk).of_eq
       epochFrame.previousJustified epochFrame.currentJustified epochFrame.finalized

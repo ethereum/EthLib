@@ -129,7 +129,7 @@ private theorem advanceSlot_records (computed : advanceSlot config checks state 
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   refine ⟨run.cached, by rw [cachedEq]; exact ⟨rfl, rfl, rfl, rfl⟩, ?_⟩
-  obtain ⟨_, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · exact .inr ⟨run.epoched, epochedOk, rfl, rfl, rfl, rfl⟩
   · rw [AdvanceSlotRun.result, same, cachedEq]
     refine .inl ⟨?_, rfl, rfl, rfl, rfl⟩

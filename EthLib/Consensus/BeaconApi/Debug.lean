@@ -148,7 +148,7 @@ def treeParent (node : ForkChoiceNode) : Option ForkChoiceNode :=
 /-- The fork of a block: the fork of the epoch of its slot. -/
 def blockFork (config : Config) (block : BeaconBlock preset fork) : Fork :=
   -- It can be older than the fork of the store, whose clock may already be past the next fork.
-  config.forkAtEpoch (computeEpochAtSlot preset block.slot)
+  config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot)
 
 /-- Whether the block with a root is a block of the store from Gloas.
 

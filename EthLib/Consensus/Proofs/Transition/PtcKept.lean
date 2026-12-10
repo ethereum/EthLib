@@ -44,7 +44,7 @@ theorem getPtc_ok_of_advanceSlot {state after : BeaconState preset fork}
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have epochedOk := run.epochedOk
   rw [cachedEq] at epochedOk
-  rcases epochIfLast_cases epochedOk with ⟨boundary, epochOk⟩ | ⟨inside, same⟩
+  rcases processEpochIfLastSlot_cases epochedOk with ⟨boundary, epochOk⟩ | ⟨inside, same⟩
   · -- At an epoch boundary the window drops its first epoch, after stages that keep it.
     obtain ⟨m, mSlot, mWindow, move⟩ := processEpoch_ptcWindow_cut gloas epochOk
     have mEpoch : getCurrentEpoch m = getCurrentEpoch state := by

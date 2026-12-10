@@ -120,7 +120,7 @@ def BoundsError.fault (error : BoundsError) : UInt32 × String :=
 It is the fork of the first epoch with the digest, below the far future epoch. -/
 def forkOfScheduledDigest (config : Config) (genesisValidatorsRoot : Root)
     (digest : ForkDigest) : Except BoundsError Fork :=
-  match forkOfDigest config genesisValidatorsRoot digest with
+  match firstEpochOfDigest config genesisValidatorsRoot digest with
   -- On a chain whose digests identify their forks, it is the fork of the digest's epoch.
   --
   -- A slot or the clock gives the epoch of a message, and neither reaches the far future epoch.
@@ -128,7 +128,7 @@ def forkOfScheduledDigest (config : Config) (genesisValidatorsRoot : Root)
   -- So no message has a digest that only the far future epoch has.
   | some start =>
     if start = FAR_FUTURE_EPOCH then throw (.unscheduledDigest digest)
-    else pure (config.forkAtEpoch start)
+    else pure (config.consensusForkAtEpoch start)
   -- No epoch of the chain has the digest, so it names no type and no bounds.
   | none => throw (.unknownDigest digest)
 

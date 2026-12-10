@@ -56,7 +56,7 @@ def modify {α : Type} (map : Slot → Root → α) (slot : Slot) (root : Root) 
   fun slot' root' => if slot' = slot ∧ root' = root then change (map slot root) else map slot' root'
 
 /-- The store after a signed inclusion list arrives. -/
-def process (store : InclusionListStore preset) (signed : SignedInclusionList preset)
+def processInclusionList (store : InclusionListStore preset) (signed : SignedInclusionList preset)
     (timely : Bool) : InclusionListStore preset :=
   let list := signed.message
   let member := list.validatorIndex

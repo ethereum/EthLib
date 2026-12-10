@@ -630,9 +630,10 @@ theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
     startReceiver (oneBlock v honest u receiver i k iBound bounded) stateFound otherFound
   subst sameState
   -- The receiver records the envelope as the sender did.
-  obtain ⟨recordedHere, recordHere⟩ : ∃ recordedHere, ((e.world k).state u).recordEnvelope
+  obtain ⟨recordedHere, recordHere⟩ : ∃ recordedHere,
+    ((e.world k).state u).recordEnvelopeInclusionListSatisfaction
       sources envelope.message.beaconBlockRoot envelope.message.payload = .ok recordedHere := by
-    unfold Store.recordEnvelope at record ⊢
+    unfold Store.recordEnvelopeInclusionListSatisfaction at record ⊢
     split
     · rename_i heze
       simp only [heze, dite_true, Store.recordPayloadInclusionListSatisfaction, bind_ok_iff,

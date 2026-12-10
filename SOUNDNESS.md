@@ -4126,10 +4126,10 @@ Before Phase 0 it gives Phase 0.
 The fork version of a fork, and from Phase 0 its consensus version, are those of its consensus fork, by `Config.forkVersion_consensus` (`Consensus/Proofs/ForkSchedule.lean`) and `Fork.consensusVersion?_consensus` (`Consensus/Proofs/ConsensusVersion.lean`).
 `Fork.le_consensus_iff` states that, from Phase 0, a fork and its consensus fork come at or after the same consensus forks.
 So a rule that branches on consensus forks alone answers at both alike.
-`Config.forkAtEpoch_consensus` states that the fork at an epoch is a consensus fork.
+`Config.consensusForkAtEpoch_consensus` states that the fork at an epoch is a consensus fork.
 
 The upgrades of the state and the checks of a fork take only consensus forks.
-`Config.consensus_of_nextFork` states that only a consensus fork has a next fork, so no upgrade starts from BPO1 to BPO5.
+`Config.consensus_of_nextConsensusFork` states that only a consensus fork has a next fork, so no upgrade starts from BPO1 to BPO5.
 The node record still counts each BPO fork as a next fork, through the epochs at which the digest changes.
 `stateTransitionAcross_consensus` (`Consensus/Proofs/Transition/ForkBoundary.lean`) states that a block that the transition accepts is of a consensus fork.
 `BeaconApi.checkUpdateFork_consensus` (`Consensus/Proofs/BeaconApi/LightClient.lean`) states the same for a light client update.
@@ -4147,24 +4147,24 @@ A BPO fork still changes the fork digest, since from Fulu the digest masks the r
 ### Fork digests
 
 A peer names the fork of a response chunk, and of a gossip topic, by a fork digest of four bytes.
-`forkOfDigest` (`Consensus/ForkDigest.lean`) finds an epoch with the digest, and the receiver takes the fork at it.
+`firstEpochOfDigest` (`Consensus/ForkDigest.lean`) finds an epoch with the digest, and the receiver takes the fork at it.
 It searches the epochs at which the digest can change.
 These are epoch 0, the first epoch of each consensus fork, and, from Fulu, the first epoch of each blob schedule entry.
 
-`computeForkDigest_digestStart` and `Config.forkAtEpoch_digestStart` (`Consensus/Proofs/ForkDigest.lean`) state that the digest and the fork at each epoch are those at the latest of these epochs at or before it.
-`forkOfDigest_sound` states that an epoch that the search finds has the digest, with no hypothesis.
-`forkOfDigest_recovers` states that the search reads back the fork at which a digest was computed, at every epoch.
+`computeForkDigest_digestStart` and `Config.consensusForkAtEpoch_digestStart` (`Consensus/Proofs/ForkDigest.lean`) state that the digest and the fork at each epoch are those at the latest of these epochs at or before it.
+`firstEpochOfDigest_sound` states that an epoch that the search finds has the digest, with no hypothesis.
+`firstEpochOfDigest_recovers` states that the search reads back the fork at which a digest was computed, at every epoch.
 It needs `digestsIdentify`, a check of the chain's configuration and genesis validators root.
 A digest is four bytes of a hash, so two forks of one chain could share one, and nothing rules this out in general.
 `digestsIdentify_sharedVersion` shows that the hypothesis is needed: on mainnet with Altair given the version of genesis, the check fails.
-There `forkOfDigest_sharedVersion_altair` shows that the search reads Phase 0 from the digest of Altair.
+There `firstEpochOfDigest_sharedVersion_altair` shows that the search reads Phase 0 from the digest of Altair.
 The check depends only on the configuration and the genesis validators root, so a chain runs it once.
 It reads at most nine epochs, plus one for each entry of the blob schedule.
 It also reads the epoch of a fork left at the far future, which no message carries, so it can ask more than recovery needs.
 `bindings/python/tests/consensus/test_fork_digest.py` runs it on mainnet, Sepolia and Hoodi, with their configurations and genesis validators roots from pinned sources, and it holds on each.
 There the digest in a bootnode record of each chain reads back the fork that the record's next fork version implies.
 On mainnet the check reads the root from the pinned genesis state, so it runs only with the archives.
-`decodeResponseChunk_forkOfDigest` (`Consensus/Proofs/ReqResp/ResponseBounds.lean`) draws the consequence for req/resp: on a chain that passes the check, the receiver reads a chunk at the type of the sender's fork.
+`decodeResponseChunk_firstEpochOfDigest` (`Consensus/Proofs/ReqResp/ResponseBounds.lean`) draws the consequence for req/resp: on a chain that passes the check, the receiver reads a chunk at the type of the sender's fork.
 When a gossip topic carries the same object, that type is the message type of the topic, except at version 1 of blocks by range and by root.
 `responseDesc_eq_messageDesc` states it for blocks, finality and optimistic light client updates, sidecars, payload envelopes and inclusion lists, with the size limit of the topic.
 `responseBounds_snd_eq_topicBound` draws the consequence: at a fork that lists the topic, the largest length of such a chunk is the bound of the topic.
@@ -5580,8 +5580,8 @@ Here `e` is the balance, `M` is the largest effective balance of the preset, and
 They assume `0 < M`, `e <= M` and `M * (2^b - 1) < 2^64`.
 These theorems do not model SHA-256 or a sequence of draws.
 
-`Consensus/Proofs/Accessors/DrawRandomOracle.lean` exposes the hash call of `proposerDraw` as `queryProposerDraw`.
-Answering it with SHA-256 gives `proposerDraw`.
+`Consensus/Proofs/Accessors/DrawRandomOracle.lean` exposes the hash call of `proposerDrawAccepts` as `queryProposerDraw`.
+Answering it with SHA-256 gives `proposerDrawAccepts`.
 With the cached random oracle, a draw whose hashed input is absent from the starting cache accepts with the probability above for a uniform digest.
 These probabilities hold in the random-oracle model only; no theorem bounds the draw when SHA-256 answers.
 The seed is fixed, and other inputs may already be cached.
@@ -5778,7 +5778,7 @@ It rests on the canonical SSZ decoder and on the empty bytes being the only enco
 `signedHeader_eq_ok_iff` (`Consensus/Proofs/DataAvailability/Blob.lean`) shows that the signed header of a block carries the root of its body.
 `getValidatorsCustodyRequirement_bounds` shows that the custody requirement is at most the number of custody groups.
 It is also at least the validator custody minimum, whenever that minimum is at most the number of groups.
-`totalEffectiveBalance_eq_ok_iff` shows that the balance behind that requirement is the sum of the effective balances of the validators, with a repeated index counted again.
+`sumEffectiveBalances_eq_ok_iff` shows that the balance behind that requirement is the sum of the effective balances of the validators, with a repeated index counted again.
 An index outside the registry adds nothing.
 That rule follows [consensus-specs#5918](https://github.com/ethereum/consensus-specs/pull/5918), at commit `029d4c8c8`, which comes after the `v1.7.0-beta.5` release that EthLib pins.
 The beta.5 vectors do not cover the rule.
@@ -8961,7 +8961,7 @@ They also assume that its latest block header matches that block but for the sta
 `Store.Reachable.blockState_header` shows both facts for every other kept state and its block.
 So each kept state passes the check whose error is `stateNotAtBlock`.
 By `stateRoot_blockStates` and `BeaconBlock.hashTreeRoot_header`, it also passes the check whose error is `stateNotOfBlock`.
-By `Config.le_forkAtEpoch`, a fork that the schedule gives from the Altair fork epoch on passes the check whose error is `forkNotSpecified`.
+By `Config.le_consensusForkAtEpoch`, a fork that the schedule gives from the Altair fork epoch on passes the check whose error is `forkNotSpecified`.
 Both theorems also assume that the schedule puts Electra at or before Fulu, and Gloas at or before Heze.
 `stateForkAtSlot_gindices` then gives the index of the current sync committee of the fork of the store, at the slot of the block.
 From these checks, `createLightClientBootstrap_exists` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) gives the bootstrap, with the header of `blockToLightClientHeader_exists`.

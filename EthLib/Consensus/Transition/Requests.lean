@@ -44,8 +44,9 @@ def findValidatorByPubkey (state : BeaconState preset fork) (pubkey : BLSPubkey)
   -- The first position whose validator has the key.
   state.validators.data.findFinIdx? (·.pubkey == pubkey)
 
-/-- Whether a validator may send a request now. -/
-def canRequest (config : Config) (state : BeaconState preset fork) (validator : Validator) :
+/-- Whether a validator may send a withdrawal request now. -/
+def canRequestWithdrawal (config : Config) (state : BeaconState preset fork)
+    (validator : Validator) :
     Except TransitionError Bool := do
   -- The validator is active in the current epoch, and its exit epoch is `FAR_FUTURE_EPOCH`.
   let epoch := getCurrentEpoch state
@@ -104,7 +105,7 @@ def processWithdrawalRequest (config : Config) (state : BeaconState preset fork)
       credentialAddress validator.withdrawalCredentials == request.sourceAddress do
     return state
   -- It is active, its exit epoch is `FAR_FUTURE_EPOCH`, and it has been active long enough.
-  unless ← canRequest config state validator do return state
+  unless ← canRequestWithdrawal config state validator do return state
   -- The amount `p` of its partial withdrawals that already wait.
   let owed ← liftAccessor (getPendingBalanceToWithdraw state electra index)
   -- A full exit starts only when `p = 0`.

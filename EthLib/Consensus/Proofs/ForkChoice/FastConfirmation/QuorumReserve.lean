@@ -80,7 +80,7 @@ def quorumReserve (config : Config) (state ancestor : BeaconState preset fork) :
         (validator i).any (·.pubkey == key)).length
     else 0
   let sync (i : ℕ) := seats i * seatReward
-  let depositChurn := ((depositChurnLimit config state).toOption.getD 0).toNat
+  let depositChurn := ((depositChurnLimitAtFork config state).toOption.getD 0).toNat
   let score (i : ℕ) := if altair : .altair ≤ fork then
       (((state.inactivityScores altair).data[i]?).map (·.toNat)).getD 0 else 0
   let delay := ((getFinalityDelay state).toOption.getD 0).toNat

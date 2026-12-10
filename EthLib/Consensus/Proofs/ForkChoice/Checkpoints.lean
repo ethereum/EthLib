@@ -201,16 +201,16 @@ theorem onTickPerSlot_ordered {timeMs : UInt64} (ordered : store.EpochsOrdered)
   · exact updateCheckpoints_ordered ordered ordered.2
 
 /-- The catch-up loop keeps the checkpoints ordered. -/
-theorem catchUp_ordered {tickSlot : Slot} {start : Store preset fork}
-    (ordered : start.EpochsOrdered) (caught : catchUp config start tickSlot = .ok after) :
+theorem tickToSlot_ordered {tickSlot : Slot} {start : Store preset fork}
+    (ordered : start.EpochsOrdered) (caught : tickToSlot config start tickSlot = .ok after) :
     after.EpochsOrdered :=
-  catchUp_preserves (fun ordered tick => onTickPerSlot_ordered ordered tick) ordered caught
+  tickToSlot_preserves (fun ordered tick => onTickPerSlot_ordered ordered tick) ordered caught
 
 /-- A tick keeps the checkpoints ordered. -/
 theorem onTick_ordered {timeMs : UInt64} (ordered : store.EpochsOrdered)
     (ticked : store.onTick config timeMs = .ok after) : after.EpochsOrdered := by
   obtain ⟨_, caught, -, caughtUp, ticked⟩ := onTick_ok ticked
-  exact onTickPerSlot_ordered (catchUp_ordered ordered caughtUp) ticked
+  exact onTickPerSlot_ordered (tickToSlot_ordered ordered caughtUp) ticked
 
 /-- An attestation keeps the checkpoints. -/
 theorem onAttestation_ordered {checks : SignatureChecks} {attestation : Attestation preset fork}
@@ -388,11 +388,11 @@ private theorem onTickPerSlot_checkpointStates_latestMessages {timeMs : UInt64}
       · exact ⟨rfl, rfl⟩
 
 /-- The catch-up loop keeps the states of the checkpoints and the latest votes. -/
-private theorem catchUp_checkpointStates_latestMessages {tickSlot : Slot}
-    {start : Store preset fork} (caught : catchUp config start tickSlot = .ok after) :
+private theorem tickToSlot_checkpointStates_latestMessages {tickSlot : Slot}
+    {start : Store preset fork} (caught : tickToSlot config start tickSlot = .ok after) :
     after.checkpointStates = start.checkpointStates ∧
       after.latestMessages = start.latestMessages :=
-  catchUp_preserves (P := fun s => s.checkpointStates = start.checkpointStates ∧
+  tickToSlot_preserves (P := fun s => s.checkpointStates = start.checkpointStates ∧
       s.latestMessages = start.latestMessages)
     (fun same tick => by
       have step := onTickPerSlot_checkpointStates_latestMessages tick
@@ -406,7 +406,7 @@ theorem onTick_checkpointStates_latestMessages {timeMs : UInt64}
       after.latestMessages = store.latestMessages := by
   obtain ⟨_, caught, -, caughtUp, ticked⟩ := onTick_ok ticked
   have step := onTickPerSlot_checkpointStates_latestMessages ticked
-  have rest := catchUp_checkpointStates_latestMessages caughtUp
+  have rest := tickToSlot_checkpointStates_latestMessages caughtUp
   exact ⟨step.1.trans rest.1, step.2.trans rest.2⟩
 
 /-- An attester slashing keeps the states of the checkpoints and the latest votes. -/
@@ -633,7 +633,7 @@ theorem onTick_unrealizedJustifiedCheckpoint {s t : Store preset fork} {time : U
     · exact first.2
     · exact .inr first.1
   obtain ⟨_, _, -, caughtUp, ticked⟩ := Store.onTick_ok ticked
-  have caught := Store.catchUp_preserves (P := fun c =>
+  have caught := Store.tickToSlot_preserves (P := fun c =>
       c.unrealizedJustifiedCheckpoint = s.unrealizedJustifiedCheckpoint ∧
         (c.justifiedCheckpoint = s.justifiedCheckpoint ∨
           c.justifiedCheckpoint = s.unrealizedJustifiedCheckpoint))
@@ -654,14 +654,14 @@ theorem onTick_slot_induction (P : Store preset fork → Slot → Prop)
     (tick : s.onTick config time = .ok t) :
     ∃ current, t.getCurrentSlot config = .ok current ∧ old ≤ current ∧ P t current := by
   -- The catch-up loop ticks once for each slot up to the target.
-  have catchUp : ∀ {s t : Store preset fork} {old target : Slot},
+  have tickToSlot : ∀ {s t : Store preset fork} {old target : Slot},
       s.getCurrentSlot config = .ok old → old ≤ target → P s old →
-      Store.catchUp config s target = .ok t →
+      Store.tickToSlot config s target = .ok t →
       t.getCurrentSlot config = .ok target ∧ P t target := by
     intro s t old target oldOk le holds caught
-    induction s using Store.catchUp.induct config target generalizing old with
+    induction s using Store.tickToSlot.induct config target generalizing old with
     | case1 s ih =>
-      rw [Store.catchUp.eq_1, bind_ok_iff] at caught
+      rw [Store.tickToSlot.eq_1, bind_ok_iff] at caught
       obtain ⟨current, currentOk, caught⟩ := caught
       rw [oldOk, Except.ok.injEq] at currentOk
       subst current
@@ -695,7 +695,7 @@ theorem onTick_slot_induction (P : Store preset fork → Slot → Prop)
   have low : old ≤ target := computeSlotAtTimeMs_mono forward
     (mapError_ok_iff.mp oldOk) (mapError_ok_iff.mp targetOk)
   have targetFinal := finalSlot.trans targetOk
-  obtain ⟨caughtSlot, caughtHolds⟩ := catchUp oldOk low holds caughtOk
+  obtain ⟨caughtSlot, caughtHolds⟩ := tickToSlot oldOk low holds caughtOk
   exact ⟨target, targetFinal, low,
     step caughtSlot targetFinal (UInt64.le_refl _) (by omega) caughtHolds tick⟩
 

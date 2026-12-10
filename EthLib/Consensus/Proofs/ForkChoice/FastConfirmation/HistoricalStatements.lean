@@ -53,7 +53,7 @@ def exitReserve (config : Config) (source : BeaconState preset fork) : Nat :=
     --
     -- A churn limit that fails to read counts as 0.
     if electra : .pectra ≤ fork then
-      ((exitChurnLimit config source).toOption.getD 0).toNat +
+      ((exitChurnLimitAtFork config source).toOption.getD 0).toNat +
         (source.exitBalanceToConsume electra).toNat +
         ((getConsolidationChurnLimit config source).toOption.getD 0).toNat +
         (source.consolidationBalanceToConsume electra).toNat +
@@ -655,7 +655,7 @@ def ReceiverFinalityCovers (w : ValidatorIndex) (k : Nat) (root : Root)
 
 /-- Every held honest state remains before the next configured fork through the horizon. -/
 def HeldStatesBeforeUpgrade (last : Nat) : Prop :=
-  ∀ w ∈ J, ∀ k, (e.world k).time ≤ last → ∀ next ∈ config.nextFork fork,
+  ∀ w ∈ J, ∀ k, (e.world k).time ≤ last → ∀ next ∈ config.nextConsensusFork fork,
     ∀ (root : Root) (state : BeaconState preset fork),
     ((e.world k).state w).blockStates[root]? = some state →
     state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat

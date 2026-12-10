@@ -247,7 +247,7 @@ private theorem advanceSlot (ok : Consensus.advanceSlot config checks state = .o
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have first : SlashedKept state run.cached := of_validators (by rw [cachedEq])
   have second : SlashedKept run.cached run.epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · exact processEpoch epochedOk
     · rw [same]
       exact refl _

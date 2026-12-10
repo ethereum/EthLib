@@ -59,12 +59,12 @@ theorem balanceWeightedSearch_eq_searchOfVerdicts (preset : Preset) (fork : Base
     (seed : Bytes32) (size : Nat) (selected : Array ValidatorIndex) (bound : selected.size ≤ size)
     (i : Nat) (random : { random // random = drawHash fork seed i }) :
     balanceWeightedSearch preset fork indices balances order seed size selected bound i random =
-      searchOfVerdicts (fun j => proposerDraw preset fork seed j
+      searchOfVerdicts (fun j => proposerDrawAccepts preset fork seed j
         (balances.getD (order (j % indices.size)) 0)) indices order size selected bound i := by
   suffices key : ∀ left, ∀ {selected : Array ValidatorIndex} {bound : selected.size ≤ size}
       {i : Nat} {random : { random // random = drawHash fork seed i }}, left = 2 ^ 64 - i →
       balanceWeightedSearch preset fork indices balances order seed size selected bound i random =
-        searchOfVerdicts (fun j => proposerDraw preset fork seed j
+        searchOfVerdicts (fun j => proposerDrawAccepts preset fork seed j
           (balances.getD (order (j % indices.size)) 0)) indices order size selected bound i from
     key _ rfl
   intro left
@@ -76,7 +76,7 @@ theorem balanceWeightedSearch_eq_searchOfVerdicts (preset : Preset) (fork : Base
   · rw [dite_eq_left full, dite_eq_left full]
   rw [dite_eq_right full, dite_eq_right full]
   obtain ⟨random, rfl⟩ := random
-  simp only [proposerDraw]
+  simp only [proposerDrawAccepts]
   cases drawAccepts preset fork (drawHash fork seed i) i
     (balances.getD (order (i % indices.size)) 0) with
   | error e => rfl

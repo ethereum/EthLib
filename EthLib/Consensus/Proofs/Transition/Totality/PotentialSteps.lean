@@ -338,7 +338,7 @@ theorem initiateValidatorExit_facts {s t : BeaconState preset fork} {i : Validat
     initiateValidatorExit_ok ok
   · exact ⟨rfl, rfl, rfl, rfl, fun _ _ => rfl, fun old read => ⟨old, read, rfl, rfl⟩,
       Nat.le_refl _⟩
-  obtain ⟨left, earliest, rfl⟩ := exitQueue_eq queue
+  obtain ⟨left, earliest, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
   obtain ⟨inside, rfl⟩ := setValidator_ok set
   obtain ⟨_, stored⟩ := Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp found)
   refine ⟨rfl, rfl, rfl, by simp [BeaconState.putValidator,

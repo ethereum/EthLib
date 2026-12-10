@@ -92,10 +92,10 @@ theorem payloadInputs_decreaseBalance {index : ValidatorIndex} {delta : Gwei}
     (computed : decreaseBalance state index delta = .ok after) : PayloadInputs state after :=
   .of_writes (writesRegistry_decreaseBalance computed)
 
-theorem payloadInputs_exitQueue {exitBalance : Gwei} {exitEpoch : Epoch}
-    (computed : exitQueue config state exitBalance = .ok (after, exitEpoch)) :
+theorem payloadInputs_exitEpochAndUpdateChurnAtFork {exitBalance : Gwei} {exitEpoch : Epoch}
+    (computed : exitEpochAndUpdateChurnAtFork config state exitBalance = .ok (after, exitEpoch)) :
     PayloadInputs state after :=
-  .of_writes (writesRegistry_exitQueue computed)
+  .of_writes (writesRegistry_exitEpochAndUpdateChurnAtFork computed)
 
 theorem payloadInputs_initiateValidatorExit {index : ValidatorIndex}
     (computed : initiateValidatorExit config state index = .ok after) :

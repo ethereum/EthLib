@@ -586,11 +586,11 @@ theorem frame_decreaseBalance {index : ValidatorIndex} {delta : Gwei}
   obtain ⟨_, rfl⟩ := setBalance_ok set
   exact ⟨EpochFrame.of_validators sizes, .of_eq rfl rfl⟩
 
-theorem frame_exitQueue {exitBalance : Gwei} {exitEpoch : Epoch}
-    (computed : exitQueue config state exitBalance = .ok (after, exitEpoch)) :
+theorem frame_exitEpochAndUpdateChurnAtFork {exitBalance : Gwei} {exitEpoch : Epoch}
+    (computed : exitEpochAndUpdateChurnAtFork config state exitBalance = .ok (after, exitEpoch)) :
     MutatorFrame state after := by
-  obtain ⟨validators, balances⟩ := exitQueue_validators computed
-  unfold exitQueue at computed
+  obtain ⟨validators, balances⟩ := exitEpochAndUpdateChurnAtFork_validators computed
+  unfold exitEpochAndUpdateChurnAtFork at computed
   have sizes : SameSizes state after := ⟨by rw [validators], by rw [balances]⟩
   split at computed
   · -- The result is a pair, so the equation is taken apart by its components.
@@ -608,8 +608,9 @@ theorem frame_initiateValidatorExit {index : ValidatorIndex}
       ⟨_, queued, exitEpoch, withdrawableEpoch, queue, summed, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · exact MutatorFrame.refl _
-  · have same := (exitQueue_validators queue).1
-    refine (frame_exitQueue queue).trans (frame_setValidator (old := validator) set
+  · have same := (exitEpochAndUpdateChurnAtFork_validators queue).1
+    refine (frame_exitEpochAndUpdateChurnAtFork queue).trans
+      (frame_setValidator (old := validator) set
       (by rw [getValidator, same]; exact found) rfl id fun _ => ?_)
     have sum := (addChecked_ok_iff.mp summed).2
     exact UInt64.le_iff_toNat_le.mpr (by simp only at sum ⊢; omega)
@@ -3297,7 +3298,7 @@ theorem advanceSlot_invariant (holds : Invariant state)
   have cachedFrame := frame_processSlot run.cachedOk
   have cachedHolds := cachedFrame.invariant holds
   have stateEpoch := getCurrentEpoch_toNat state
-  obtain ⟨boundary, epochedOk⟩ | ⟨notBoundary, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨notBoundary, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · obtain ⟨_, balancesMatch, exitsOrdered, ordered, finalized, current⟩ :=
       processEpoch_invariant cachedHolds epochedOk
     have step := nextSlot_epoch_of_boundary run.next_toNat boundary

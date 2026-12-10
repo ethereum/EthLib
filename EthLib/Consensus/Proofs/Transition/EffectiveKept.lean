@@ -451,7 +451,7 @@ theorem effectiveKept_exit {f : Fork} {s t : BeaconState preset f}
   obtain ⟨v, found, unchanged | ⟨_, queued, epoch, withdrawal, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok ok
   · rw [unchanged.2]; exact EffectiveKept.refl _
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitEpochAndUpdateChurnAtFork_validators queue).1
     exact EffectiveKept.trans (effectiveKept_data (congrArg (·.data) same))
       (effectiveKept_setValidator (old := v)
         (by rw [getValidator_of_validators_eq same]; exact found) set rfl)
@@ -761,7 +761,8 @@ theorem hysteresis_of_advanceSlot (bands : preset.IncrementWithinUpwardBand)
     (boundary : after.slot % preset.SLOTS_PER_EPOCH = 0) : Hysteresis after := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   have epochOk := run.epochedOk
-  rw [epochIfLast_of_boundary (show run.next % preset.SLOTS_PER_EPOCH = 0 from boundary)] at epochOk
+  rw [processEpochIfLastSlot_of_boundary
+    (show run.next % preset.SLOTS_PER_EPOCH = 0 from boundary)] at epochOk
   exact (hysteresis_of_epochTransition bands epochOk).of_data rfl rfl fun _ => rfl
 
 /-- A slot step of a run from genesis to an epoch's first slot ends within the bands of hysteresis.
@@ -973,7 +974,7 @@ private theorem effective_origin_slot {f : Fork} {s t : BeaconState preset f}
   have life := (registryLifecycle_advanceSlot ok).size_le
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
-  obtain ⟨_, epoch⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨_, epoch⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · rw [cachedEq] at epoch
     obtain ⟨before, after, kept, updated, validators, balances⟩ := balanceDrift_epoch epoch
     have sizes := (sameSizes_processEffectiveBalanceUpdates updated).1
@@ -1100,7 +1101,7 @@ theorem advanceSlotAcross_of_same_epoch {middle last : ForkedBeaconState preset}
   rw [processUpgrades_of_not_due (upgradeDue_of_not_first notFirst)] at upgraded
   cases upgraded
   have epochOk := run.epochedOk
-  rw [epochIfLast_of_inside notFirst, Except.ok.injEq] at epochOk
+  rw [processEpochIfLastSlot_of_inside notFirst, Except.ok.injEq] at epochOk
   exact ⟨run.cached, run.next, run.cachedOk, by rw [AdvanceSlotRun.result, ← epochOk]⟩
 
 /-- Induct over a run inside one epoch, with the run so far.
@@ -1270,7 +1271,7 @@ private theorem balanceDrift_reference_slot {f : Fork} {s t : BeaconState preset
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have advance := run.epochedOk
   rw [cachedEq] at advance
-  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases advance
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases advance
   · exact balanceDrift_reference_epoch advance i v found reference aligned funded previous cap
   · rw [AdvanceSlotRun.result, same]
     exact previous
@@ -1506,7 +1507,7 @@ private theorem balanceDrift_band_slot {f : Fork} {s t : BeaconState preset f}
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have advance := run.epochedOk
   rw [cachedEq] at advance
-  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases advance
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases advance
   · exact balanceDrift_band_epoch advance i (Array.getElem?_eq_some_iff.mp found).1 below above
   · rw [AdvanceSlotRun.result, same]
     rfl
@@ -1657,7 +1658,7 @@ private theorem balanceDrift_escape_slot {f : Fork} {s t : BeaconState preset f}
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have advance := run.epochedOk
   rw [cachedEq] at advance
-  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases advance
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases advance
   · exact balanceDrift_escape_epoch advance i reference v found aligned previous cap fall
   · rw [AdvanceSlotRun.result, same]
     exact ⟨previous, Or.inl⟩
@@ -1938,7 +1939,7 @@ private theorem admissionFunded_exit {f : Fork} {s t : BeaconState preset f}
     obtain ⟨_, _, unchanged | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok ok
     · rw [unchanged.2]
     · obtain ⟨_, rfl⟩ := setValidator_ok set
-      exact (exitQueue_validators queue).2
+      exact (exitEpochAndUpdateChurnAtFork_validators queue).2
   exact admissionFunded_kept holds (effectiveKept_exit ok) (sameSizes_initiateValidatorExit ok).1
     balances
 
@@ -2294,7 +2295,7 @@ private theorem admissionFunded_slot {f : Fork} {s t : BeaconState preset f}
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have advance := run.epochedOk
   rw [cachedEq] at advance
-  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases advance
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases advance
   · have funded := admissionFunded_epoch (s := _) (t := run.epoched) (by exact matched)
       (by exact sources) advance
     exact funded

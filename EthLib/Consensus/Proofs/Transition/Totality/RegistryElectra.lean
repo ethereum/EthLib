@@ -47,15 +47,16 @@ def exitChurnCeiling (config : Config) (state : BeaconState preset fork) : Nat :
 /-- The queue succeeds when its churn is positive and an amount plus one churn is at most `2^64`.
 
 The later of the two epochs plus the amount in churns, plus one, must fit too. -/
-private theorem churnQueue_exists_ok
+private theorem placeInChurnQueue_exists_ok
     {earliestEpoch firstEpoch perEpochChurn churnLeft amount : UInt64}
     (positive : 0 < perEpochChurn.toNat)
     (epochRoom : (max earliestEpoch firstEpoch).toNat + amount.toNat / perEpochChurn.toNat + 1 <
       2 ^ 64)
     (churnRoom : amount.toNat + perEpochChurn.toNat ≤ 2 ^ 64) :
     ∃ epoch left,
-      churnQueue earliestEpoch firstEpoch perEpochChurn churnLeft amount = .ok (epoch, left) := by
-  unfold churnQueue
+      placeInChurnQueue earliestEpoch firstEpoch perEpochChurn churnLeft amount = .ok
+        (epoch, left) := by
+  unfold placeInChurnQueue
   dsimp only
   generalize max earliestEpoch firstEpoch = first at epochRoom ⊢
   generalize (if earliestEpoch < first then perEpochChurn else churnLeft) = available
@@ -108,7 +109,7 @@ private theorem churnQueue_exists_ok
 /-- The churn of exits succeeds within the registry limit, with effective balances that fit.
 
 It is at least one increment, and at most the bound of the exit churn. -/
-private theorem exitChurnLimit_exists_ok {config : Config} {state : BeaconState preset fork}
+private theorem exitChurnLimitAtFork_exists_ok {config : Config} {state : BeaconState preset fork}
     -- The churn quotient of exits is not 0.
     (quotient : (if .glamsterdam ≤ fork then config.CHURN_LIMIT_QUOTIENT_GLOAS
       else config.CHURN_LIMIT_QUOTIENT) ≠ 0)
@@ -117,14 +118,14 @@ private theorem exitChurnLimit_exists_ok {config : Config} {state : BeaconState 
     (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA)
     (maximum :
       preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT) :
-    ∃ churn, exitChurnLimit config state = .ok churn ∧
+    ∃ churn, exitChurnLimitAtFork config state = .ok churn ∧
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ churn.toNat ∧
       churn.toNat ≤ exitChurnCeiling config state := by
   obtain ⟨total, totalOk, -, totalLe⟩ := getTotalActiveBalance_exists_ok within summed
   have totalLe :
       total.toNat ≤ preset.EFFECTIVE_BALANCE_INCREMENT.toNat + effectiveBalanceSum state := by
     rcases totalLe with rfl | le <;> omega
-  unfold exitChurnLimit exitChurnCeiling
+  unfold exitChurnLimitAtFork exitChurnCeiling
   split <;> rename_i gloas <;> simp only [gloas, ↓reduceIte] at quotient
   · obtain ⟨lower, upper⟩ := roundToIncrement_share_bounds (config := config) total
       config.CHURN_LIMIT_QUOTIENT_GLOAS increment minimum
@@ -214,7 +215,8 @@ private theorem computeExitEpochAndUpdateChurn_kept {config : Config} {electra :
     unfold BeaconState.RegistryWithinLimit
     rw [kept.size]
     exact within
-  obtain ⟨churn, churnOk, churnLower, churnUpper⟩ := exitChurnLimit_exists_ok (config := config)
+  obtain ⟨churn, churnOk, churnLower, churnUpper⟩ := exitChurnLimitAtFork_exists_ok
+    (config := config)
     quotient stateWithin (kept.sum ▸ summed) increment minimum maximum
   have ceilingSame : exitChurnCeiling config state = exitChurnCeiling config start := by
     simp only [exitChurnCeiling, kept.sum]
@@ -241,11 +243,11 @@ private theorem computeExitEpochAndUpdateChurn_kept {config : Config} {electra :
   have shares : amount.toNat / churn.toNat ≤
       amount.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
     Nat.div_le_div_left churnLower positive
-  obtain ⟨epoch, left, queueOk⟩ := churnQueue_exists_ok
+  obtain ⟨epoch, left, queueOk⟩ := placeInChurnQueue_exists_ok
     (earliestEpoch := state.earliestExitEpoch electra) (firstEpoch := firstEpoch)
     (perEpochChurn := churn) (churnLeft := state.exitBalanceToConsume electra) (amount := amount)
     (by omega) (by omega) (by omega)
-  obtain ⟨placed, spent, last⟩ := churnQueue_spend queueOk
+  obtain ⟨placed, spent, last⟩ := placeInChurnQueue_spend queueOk
   have availableLe : (if state.earliestExitEpoch electra <
       max (state.earliestExitEpoch electra) firstEpoch then churn
       else state.exitBalanceToConsume electra).toNat ≤
@@ -407,7 +409,9 @@ private theorem initiateValidatorExit_kept {config : Config} {electra : .pectra 
       Kept.putValidator (state := queued) (validator := changed) inside queuedKept
         (Nat.le_refl _) rfl (fun _ => epochLe), ?_,
       fun _ different => putValidator_getElem?_ne (state := queued) inside changed different⟩
-    · simp only [initiateValidatorExit, found, far, bne_self_eq_false, exitQueue, electra,
+    · simp only
+        [initiateValidatorExit, found, far, bne_self_eq_false,
+          exitEpochAndUpdateChurnAtFork, electra,
         ↓reduceDIte, queueOk, liftArith, addChecked_of_lt delayFits, Except.mapError, bind,
         Except.bind, Bool.false_eq_true, ↓reduceIte]
       simp [BeaconState.setValidator, inside, queued, changed]

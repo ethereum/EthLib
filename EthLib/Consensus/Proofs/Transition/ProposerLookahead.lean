@@ -119,7 +119,7 @@ private theorem proposerLookaheadShifted_advanceSlot
   unfold ProposerLookaheadShifted
   dsimp only
   rw [startAfter, currentEpochStart, getCurrentEpoch_toNat]
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases epochedOk
   · have mod : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
       have := congrArg UInt64.toNat boundary
       simpa [UInt64.toNat_mod, run.next_toNat] using this

@@ -432,11 +432,11 @@ theorem upgradeNext_supplyPotential_le {pre : ForkedBeaconState preset}
     obtain ⟨root, -, rest⟩ := bind_ok_iff.mp upgraded
     obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
     obtain ⟨⟨builders, pending, rfl⟩, funded⟩ := onboardBuildersFromPendingDeposits_spec onboarded
-    have empty : builderBalanceSum { upgradeFields config state root with
+    have empty : builderBalanceSum { upgradeGloasFields config state root with
         ptcWindow := fun _ => window } (by decide) = 0 := rfl
     rw [empty, Nat.zero_add] at funded
     refine Nat.le_trans ?_ (Nat.le_add_right _ _)
-    obtain ⟨validators, balances, -⟩ := upgradeFields_lists (config := config) state root
+    obtain ⟨validators, balances, -⟩ := upgradeGloasFields_lists (config := config) state root
     refine supplyPotential_le_of_kept (state := state) ?_ ?_ ?_ ?_ epoch
     · exact validators
     · exact balances

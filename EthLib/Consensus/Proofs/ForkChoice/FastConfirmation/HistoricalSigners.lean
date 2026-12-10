@@ -54,7 +54,8 @@ private theorem counted_stake_large {anchor : Store preset fork} {g : ForkedBeac
         (getActiveValidatorIndices counted (getCurrentEpoch counted)).toFinset := by
   have reached := e.forwardReachableWith
     (fun u hu => (start u hu) ▸ Store.ForwardReachableWith.anchor anchored) k w honest
-  have early : ∀ next ∈ config.nextFork fork, ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
+  have early : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+    ⦃state : BeaconState preset fork⦄,
       ((e.world k).state w).blockStates[root]? = some state →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat :=
     fun next scheduled root state found =>

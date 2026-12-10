@@ -149,7 +149,7 @@ def processPendingDeposits (config : Config) (checks : SignatureChecks)
   -- The churn available is the churn left from the last epoch plus the churn of deposits.
   --
   -- From Gloas the churn of deposits is the churn of activations, as EIP-8061 specifies.
-  let churn ← liftAccessor (depositChurnLimit config state)
+  let churn ← liftAccessor (depositChurnLimitAtFork config state)
   let available ←
     liftAccessor (liftArith (addChecked (state.depositBalanceToConsume electra) churn))
   -- The first slot of the finalized epoch.

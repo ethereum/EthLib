@@ -33,7 +33,7 @@ private theorem glamsterdam_le_of_onSchedule {z : ForkedBeaconState preset}
   have same : getCurrentEpoch z.state = config.GLOAS_FORK_EPOCH := UInt64.toNat_inj.mp reached
   unfold OnSchedule at on
   rw [on]
-  exact Config.le_forkAtEpoch (fork := .glamsterdam) rfl (UInt64.le_of_eq same.symm)
+  exact Config.le_consensusForkAtEpoch (fork := .glamsterdam) rfl (UInt64.le_of_eq same.symm)
 
 /-- Empty slots from a state reach the first slot of the next epoch. -/
 private theorem exists_emptyContinuation {s : ForkedBeaconState preset}
@@ -58,7 +58,7 @@ theorem reachesGloas_eq_false_of_slots
     (ordered : config.ForkEpochsOrdered)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) {x : ForkedBeaconState preset}
     -- The state is at the fork of its epoch.
-    (scheduled : x.fork = config.forkAtEpoch (getCurrentEpoch x.state))
+    (scheduled : x.fork = config.consensusForkAtEpoch (getCurrentEpoch x.state))
     -- Its latest block header is at its slot or before.
     (behind : x.state.latestBlockHeader.slot ≤ x.state.slot)
     -- Each state that empty slots reach through two more epochs is before Gloas.

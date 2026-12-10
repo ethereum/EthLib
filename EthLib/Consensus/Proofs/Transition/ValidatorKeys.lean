@@ -123,7 +123,7 @@ theorem keys_advanceSlot {state after : BeaconState preset fork}
   -- The epoch step is justification, which keeps the registry, then an epoch frame.
   have second : validatorKeys run.cached <+: validatorKeys run.epoched ∧
       (PubkeysDistinct run.cached → PubkeysDistinct run.epoched) := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, unchanged⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, unchanged⟩ := processEpochIfLastSlot_cases run.epochedOk
     · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
       have same : validatorKeys justified = validatorKeys run.cached := by
         unfold validatorKeys

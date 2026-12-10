@@ -149,7 +149,7 @@ private theorem down_initiateValidatorExit {position : ValidatorIndex}
     BalanceDown index state after := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
   · exact BalanceDown.refl _ _
-  · obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+  · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
     exact (BalanceDown.of_balances rfl).trans (down_setValidator set index)
 
 /-- A partial withdrawal request keeps the balances. -/
@@ -387,7 +387,7 @@ private theorem fixed_initiateValidatorExit {index : ValidatorIndex}
     (computed : initiateValidatorExit config state index = .ok after) : FixedZ state after := by
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
   · exact FixedZ.refl _
-  · obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+  · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
     refine FixedZ.trans ?_ (fixed_setValidator set)
     exact FixedZ.of_eq
 

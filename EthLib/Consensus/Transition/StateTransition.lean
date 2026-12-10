@@ -168,7 +168,7 @@ def processEpoch (config : Config) (checks : SignatureChecks) (state : BeaconSta
     processParticipationRecordUpdates state phase0
 
 /-- The state after the epoch transition, if a slot is the last of its epoch. -/
-def epochIfLast (config : Config) (checks : SignatureChecks) (next : Slot)
+def processEpochIfLastSlot (config : Config) (checks : SignatureChecks) (next : Slot)
     (state : BeaconState preset fork) : Except TransitionError (BeaconState preset fork) :=
   -- The epoch transition runs when `(s + 1) mod SLOTS_PER_EPOCH = 0`, for the slot `s`.
   if next % preset.SLOTS_PER_EPOCH = 0 then processEpoch config checks state else pure state
@@ -181,7 +181,7 @@ def advanceSlot (config : Config) (checks : SignatureChecks) (state : BeaconStat
   -- The slot is cached.
   let state ← processSlot state
   -- The last slot of an epoch runs the epoch transition.
-  let state ← epochIfLast config checks next state
+  let state ← processEpochIfLastSlot config checks next state
   -- The slot moves on to `s + 1`.
   return { state with slot := next }
 

@@ -250,7 +250,7 @@ theorem Execution.windowMarginDriftNear_of_runDriftReserve {anchor : Store prese
     {last : ℕ} (nonzero : HeldBlockStateRootsNonzero (e := e) last)
     (unslashed : HonestCountedStatesUnslashed (e := e) last) {horizon : Epoch}
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
-    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (callTime : (e.world n).time ≤ last)
     -- The call's source is a checkpoint on the parent's chain, recent for the parent.
     {checkpoint : Checkpoint} {source : BeaconState preset fork} {parentRoot : Root}

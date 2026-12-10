@@ -385,7 +385,7 @@ theorem EpochStage.Edge.exitQueue {stage : EpochStage} {s t : BeaconState preset
       exact ⟨rfl, rfl⟩
   case pendingConsolidations =>
     split at edge
-    · exact processPendingConsolidations_exitQueue edge
+    · exact processPendingConsolidations_exitEpochAndUpdateChurnAtFork edge
     · subst edge
       exact ⟨rfl, rfl⟩
   case history =>
@@ -431,7 +431,7 @@ theorem registryLifecycle_initiateValidatorExit {index : ValidatorIndex}
   obtain ⟨validator, found, ⟨_, rfl⟩ | ⟨far, queued, _, _, queue, _, set⟩⟩ :=
     initiateValidatorExit_ok computed
   · exact .refl _
-  · have same := (exitQueue_validators queue).1
+  · have same := (exitEpochAndUpdateChurnAtFork_validators queue).1
     -- Only a validator with no exit epoch gets one.
     exact (RegistryLifecycle.of_data (by rw [same])).trans <|
       .setValidator ((getValidator_of_validators_eq same index).trans found) set
@@ -1036,7 +1036,7 @@ theorem registryLifecycle_advanceSlot
     rw [cachedEq]
     exact .of_data rfl
   have epochedKept : RegistryLifecycle run.cached run.epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · exact registryLifecycle_processEpoch epochedOk
     · rw [same]
       exact .refl _
@@ -1256,7 +1256,7 @@ private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
     initiateValidatorExit_ok ok
   · rw [unchanged.2]; exact refl _
   · have equal := Except.ok.inj (read.symm.trans found)
-    have same := (exitQueue_validators queue).1
+    have same := (exitEpochAndUpdateChurnAtFork_validators queue).1
     exact (of_data (congrArg (·.data) same)).trans <|
       setValidator ((getValidator_of_validators_eq same i).trans read) set
         (fun h => False.elim (notPending (equal ▸ h)))
@@ -1314,7 +1314,7 @@ private theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request :
   · exact refl _
   · exact initiateValidatorExit (config := config) (getValidator_eq_ok_iff.mpr accepted.found)
       (fun pending => Bool.false_ne_true ((inactive pending _).symm.trans
-        (isActiveValidator_of_canRequest accepted.allowed))) exited
+        (isActiveValidator_of_canRequestWithdrawal accepted.allowed))) exited
   · exact requestPartialWithdrawal withdrawn
 
 private theorem queueConsolidation {electra : .pectra ≤ fork}
@@ -1491,7 +1491,7 @@ private theorem newUnassigned_advanceSlot
     obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
     exact cachedEq ▸ rfl
   have epochedFrom : UnassignedFrom state.validators.data.size run.epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · exact cachedSize ▸ newUnassigned_processEpoch epochedOk
     · rw [same]
       exact cachedSize ▸ unassignedFrom_size _

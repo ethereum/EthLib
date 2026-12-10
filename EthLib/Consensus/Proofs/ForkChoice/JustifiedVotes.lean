@@ -202,7 +202,7 @@ private theorem advanceSlots_last_justification {base : BeaconState preset fork}
     by_cases same : run.epoched.currentJustifiedCheckpoint = start.currentJustifiedCheckpoint
     · exact .inl (kept.trans same)
     right
-    obtain ⟨last, epochedOk⟩ | ⟨_, unchanged⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨last, epochedOk⟩ | ⟨_, unchanged⟩ := processEpochIfLastSlot_cases run.epochedOk
     · -- The epoch step is justification, then steps that keep the checkpoint.
       obtain ⟨pulled, pulledOk, frame⟩ := processEpoch_frame epochedOk
       have lastNat := congrArg UInt64.toNat last

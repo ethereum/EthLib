@@ -173,7 +173,7 @@ theorem payloadAttributesEvent_prepareExecutionPayloadGloas {config : Config}
 The fork of the head is a consensus fork. -/
 theorem proposalState_of_before {config : Config} {checks : SignatureChecks}
     {head : BeaconState preset fork} {slot : Slot} (consensus : fork.consensus = fork)
-    (before : ∀ next ∈ config.nextFork fork,
+    (before : ∀ next ∈ config.nextConsensusFork fork,
       slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     proposalState config checks ⟨fork, head⟩ slot =
       (processSlots config checks head slot).mapError .transition := by
@@ -194,7 +194,7 @@ theorem payloadAttributesEventOfHead_withdrawals_of_last {config : Config}
     {event : PayloadAttributesEvent fork} (capella : .shapella ≤ fork)
     (consensus : fork.consensus = fork) (following : slot.toNat = head.slot.toNat + 1)
     (first : slot % preset.SLOTS_PER_EPOCH = 0)
-    (before : ∀ next ∈ config.nextFork fork,
+    (before : ∀ next ∈ config.nextConsensusFork fork,
       slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (cachedOk : processSlot head = .ok cached)
     (processed : processEpoch config checks cached = .ok after)
@@ -212,7 +212,8 @@ theorem payloadAttributesEventOfHead_withdrawals_of_last {config : Config}
     Uint64.addChecked_ok_iff.mpr ⟨by have := slot.toNat_lt; simp; omega, by simp; omega⟩
   have count : slot.toNat - head.slot.toNat = 1 := by omega
   simp only [processSlots, ensure, later, ↓reduceIte, count, advanceSlots, advanceSlot,
-    liftAccessor, liftArith, sum, cachedOk, epochIfLast, first, processed, bind, Except.bind,
+    liftAccessor, liftArith, sum, cachedOk, processEpochIfLastSlot, first, processed, bind,
+      Except.bind,
     pure, Except.pure, Except.mapError, Except.ok.injEq] at advanced
   subst advanced
   -- The event names the attributes of the update, which read the withdrawals of that state.

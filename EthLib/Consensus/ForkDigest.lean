@@ -74,7 +74,7 @@ end Config
 The search takes these epochs in increasing order, and finds none when no digest matches.
 
 The receiver decodes a message with the types of the fork at that epoch. -/
-def forkOfDigest (config : Config) (genesisValidatorsRoot : Root) (digest : ForkDigest) :
+def firstEpochOfDigest (config : Config) (genesisValidatorsRoot : Root) (digest : ForkDigest) :
     Option Epoch :=
   -- The first epoch, in increasing order, whose digest is the digest given.
   config.digestEpochs.find? fun start =>
@@ -100,8 +100,8 @@ def digestsIdentify (config : Config) (genesisValidatorsRoot : Root) : Bool :=
   config.digestEpochs.all fun start =>
     match computeForkDigest config genesisValidatorsRoot start with
     | .ok digest =>
-      (forkOfDigest config genesisValidatorsRoot digest).map config.forkAtEpoch ==
-        some (config.forkAtEpoch start)
+      (firstEpochOfDigest config genesisValidatorsRoot digest).map config.consensusForkAtEpoch ==
+        some (config.consensusForkAtEpoch start)
     | .error _ => false
 
 end EthLib.Consensus

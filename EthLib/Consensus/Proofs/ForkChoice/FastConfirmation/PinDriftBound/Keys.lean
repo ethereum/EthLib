@@ -375,7 +375,7 @@ private theorem effective_floor_slot {f : Fork} {s t : BeaconState preset f}
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have advance := run.epochedOk
   rw [cachedEq] at advance
-  obtain ⟨_, advance⟩ | ⟨_, same⟩ := epochIfLast_cases advance
+  obtain ⟨_, advance⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases advance
   · obtain ⟨before, after, kept, updated, validators, balances⟩ := balanceDrift_epoch advance
     have insideTail : i < run.epoched.validators.data.size := Nat.lt_of_lt_of_le inside life
     have insideBefore : i < before.validators.data.size := by
@@ -465,7 +465,7 @@ private theorem effective_ceiling_slot {f : Fork} {s t : BeaconState preset f}
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-  obtain ⟨boundary, epoch⟩ | ⟨inner, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epoch⟩ | ⟨inner, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · rw [cachedEq] at epoch
     obtain ⟨before, after, kept, updated, validators, balances⟩ := balanceDrift_epoch epoch
     have insideTail : i < run.epoched.validators.data.size := by
@@ -2385,7 +2385,7 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have shapeCached : Shape (queueX x electra) (getCurrentEpoch x.state) n run.cached := by
     rw [cachedEq]; exact shape
-  obtain ⟨boundary, epochOk⟩ | ⟨boundary, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochOk⟩ | ⟨boundary, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · obtain ⟨middle, updated, recorded, recordOk, updatedOk, -, balances, cutOk⟩ :=
       epochBalanceReplay_result_before run.cached run.epoched epochOk
     obtain ⟨reset, deposited, ⟨stages, rewardEvents, limit, rewardReplay, _⟩, depositedOk,

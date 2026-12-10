@@ -279,12 +279,12 @@ theorem IsUpdatesAnswer.length_le_limit {α : Type} {known : Std.TreeMap UInt64 
 private theorem encodeUpdateChunk_ok {config : Config} {genesisValidatorsRoot : Root}
     {fork : Fork} {update : LightClientUpdate preset fork} {chunk : ByteArray}
     (encoded : encodeUpdateChunk config genesisValidatorsRoot update = .ok chunk) :
-    ∃ digest payload, .altair ≤ fork ∧ fork = config.forkAtEpoch (contextEpoch update) ∧
+    ∃ digest payload, .altair ≤ fork ∧ fork = config.consensusForkAtEpoch (contextEpoch update) ∧
       computeForkDigest config genesisValidatorsRoot (contextEpoch update) = .ok digest ∧
       SszType.serialize update = .ok payload ∧ 4 + payload.size < 2 ^ 64 ∧
       chunk = ⟨(ByteOrder.toLE 8 (4 + payload.size)).toArray⟩ ++ ⟨digest.toArray⟩ ++ payload := by
   by_cases altair : .altair ≤ fork
-  · by_cases same : fork = config.forkAtEpoch (contextEpoch update)
+  · by_cases same : fork = config.consensusForkAtEpoch (contextEpoch update)
     · cases digested : computeForkDigest config genesisValidatorsRoot (contextEpoch update) with
       | error fault =>
         simp [encodeUpdateChunk, checkUpdateFork, eq_true altair, eq_true same, digested,
@@ -312,8 +312,8 @@ private theorem encodeUpdateChunk_ok {config : Config} {genesisValidatorsRoot : 
 -/
 theorem checkUpdateFork_fork {config : Config} {fork : Fork}
     {update : LightClientUpdate preset fork} (checked : checkUpdateFork config update = .ok ()) :
-    fork = config.forkAtEpoch (contextEpoch update) := by
-  by_cases same : fork = config.forkAtEpoch (contextEpoch update)
+    fork = config.consensusForkAtEpoch (contextEpoch update) := by
+  by_cases same : fork = config.consensusForkAtEpoch (contextEpoch update)
   · exact same
   · by_cases altair : .altair ≤ fork <;>
       simp [checkUpdateFork, altair, same, bind, Except.bind] at checked
@@ -325,7 +325,7 @@ theorem checkUpdateFork_consensus {config : Config} {fork : Fork}
     {update : LightClientUpdate preset fork} (checked : checkUpdateFork config update = .ok ()) :
     fork.consensus = fork := by
   rw [checkUpdateFork_fork checked]
-  exact Config.forkAtEpoch_consensus _
+  exact Config.consensusForkAtEpoch_consensus _
 
 /-- A byte read inside a piece of bytes gives the byte of that piece. -/
 private theorem getElem_append_vector {n : Nat} (pre tail : ByteArray) (piece : Vector UInt8 n)
@@ -463,25 +463,26 @@ private theorem ofFn_getElem_eq_extract {n : Nat} {data : ByteArray} {start : Na
 private theorem encodeUpdateChunk_of_read [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {config : Config} {genesisValidatorsRoot : Root}
     {data : ByteArray} {start length : Nat} {epoch : Epoch}
-    {update : LightClientUpdate preset (config.forkAtEpoch epoch)}
+    {update : LightClientUpdate preset (config.consensusForkAtEpoch epoch)}
     (identify : digestsIdentify config genesisValidatorsRoot = true)
     (bound8 : ∀ i : Fin 8, start + i < data.size)
     (read_length :
       ByteOrder.ofLE (Vector.ofFn fun i : Fin 8 => data[start + i]'(bound8 i)) = length)
     (bound4 : ∀ i : Fin 4, start + 8 + i < data.size)
-    (found : forkOfDigest config genesisValidatorsRoot
+    (found : firstEpochOfDigest config genesisValidatorsRoot
       (Vector.ofFn fun i : Fin 4 => data[start + 8 + i]'(bound4 i)) = some epoch)
-    (altair : .altair ≤ config.forkAtEpoch epoch) (long : 4 ≤ length)
+    (altair : .altair ≤ config.consensusForkAtEpoch epoch) (long : 4 ≤ length)
     (inside : start + 8 + length ≤ data.size)
-    (read : SszType.deserialize (LightClientUpdate preset (config.forkAtEpoch epoch))
+    (read : SszType.deserialize (LightClientUpdate preset (config.consensusForkAtEpoch epoch))
       (data.extract (start + 12) (start + 8 + length)) = .ok update)
     (digested : computeForkDigest config genesisValidatorsRoot (contextEpoch update) =
       .ok (Vector.ofFn fun i : Fin 4 => data[start + 8 + i]'(bound4 i))) :
     encodeUpdateChunk config genesisValidatorsRoot update =
       .ok (data.extract start (start + 8 + length)) := by
-  have recovers := forkOfDigest_recovers identify digested
+  have recovers := firstEpochOfDigest_recovers identify digested
   rw [found] at recovers
-  have same : config.forkAtEpoch epoch = config.forkAtEpoch (contextEpoch update) := by
+  have same : config.consensusForkAtEpoch epoch = config.consensusForkAtEpoch
+    (contextEpoch update) := by
     simpa using recovers
   have wrote := SszType.serialize_deserialize read
   have small : length < 2 ^ 64 := read_length ▸ ByteOrder.ofLE_lt _
@@ -556,12 +557,12 @@ private theorem foldlM_of_decodeUpdateChunksFrom [NeZero preset.BYTES_PER_LOGS_B
     -- The fork is that of the first epoch with the digest.
     obtain ⟨epoch, found, -, rfl⟩ := Proofs.ReqResp.Bounds.forkOfScheduledDigest_eq_ok named
     simp only [named, Except.mapError, bind, Except.bind] at decoded
-    by_cases altair : .altair ≤ config.forkAtEpoch epoch
+    by_cases altair : .altair ≤ config.consensusForkAtEpoch epoch
     swap
     · rw [ite_eq_right altair] at decoded
       cases decoded
     rw [ite_eq_left altair] at decoded
-    cases read : SszType.deserialize (LightClientUpdate preset (config.forkAtEpoch epoch))
+    cases read : SszType.deserialize (LightClientUpdate preset (config.consensusForkAtEpoch epoch))
         (data.extract (start + 12) (start + 8 + length)) with
     | error fault =>
       simp only [read] at decoded
@@ -819,7 +820,7 @@ theorem finalityUpdateEvent_version {config : Config}
     (checked : checkUpdateFork config update = .ok ()) :
     ∃ document, toApiJson (createLightClientFinalityUpdate update) = .ok document ∧
       event.data =
-        { version := Fork.consensusVersion? (config.forkAtEpoch (contextEpoch update)),
+        { version := Fork.consensusVersion? (config.consensusForkAtEpoch (contextEpoch update)),
           data := document : ApiEnvelope }.toJson := by
   obtain ⟨-, document, wrote, data⟩ := finalityUpdateEvent_spec made
   exact ⟨document, wrote, by rw [data, ← checkUpdateFork_fork checked]⟩
@@ -862,7 +863,7 @@ theorem optimisticUpdateEvent_version {config : Config}
     (checked : checkUpdateFork config update = .ok ()) :
     ∃ document, toApiJson (createLightClientOptimisticUpdate update) = .ok document ∧
       event.data =
-        { version := Fork.consensusVersion? (config.forkAtEpoch (contextEpoch update)),
+        { version := Fork.consensusVersion? (config.consensusForkAtEpoch (contextEpoch update)),
           data := document : ApiEnvelope }.toJson := by
   obtain ⟨-, document, wrote, data⟩ := optimisticUpdateEvent_spec made
   exact ⟨document, wrote, by rw [data, ← checkUpdateFork_fork checked]⟩

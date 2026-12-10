@@ -262,12 +262,12 @@ private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
     initiateValidatorExit_ok ok
   · rw [unchanged.2]; exact refl _
   · have equal := Except.ok.inj (read.symm.trans found)
-    have same := (exitQueue_validators queue).1
-    exact (of_data (congrArg (·.data) same) (frame_exitQueue queue).finalized
-      (frame_exitQueue queue).slot).trans <|
+    have same := (exitEpochAndUpdateChurnAtFork_validators queue).1
+    exact (of_data (congrArg (·.data) same) (frame_exitEpochAndUpdateChurnAtFork queue).finalized
+      (frame_exitEpochAndUpdateChurnAtFork queue).slot).trans <|
       setValidator (config := config) ((getValidator_of_validators_eq same i).trans read) set
         (fun _ => by
-          have later := exitQueue_lt queue
+          have later := exitEpochAndUpdateChurnAtFork_lt queue
           have bound := UInt64.le_iff_toNat_le.mp assigned
           change old.activationEpoch.toNat ≤ UInt64.toNat _
           rw [equal]
@@ -280,7 +280,7 @@ private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
           omega)
         -- The new exit is beyond the seed lookahead of the current epoch.
         (fun _ _ => by
-          have later := exitQueue_lt queue
+          have later := exitEpochAndUpdateChurnAtFork_lt queue
           have bound := UInt64.le_iff_toNat_le.mp assigned
           subst equal
           dsimp only at *
@@ -300,7 +300,7 @@ private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
         -- The new exit starts from a validator that the epoch has reached.
         (fun _ held => ⟨fun _ => by
           subst equal
-          simp only [getCurrentEpoch, (frame_exitQueue queue).slot]
+          simp only [getCurrentEpoch, (frame_exitEpochAndUpdateChurnAtFork queue).slot]
           exact assigned, held.2⟩)
 
 private theorem increaseBalance {i : ValidatorIndex} {amount : Gwei}
@@ -453,7 +453,7 @@ private theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request :
     ⟨_, _, _, requested, withdrawn⟩
   · exact refl _
   · exact initiateValidatorExit (config := config) (getValidator_eq_ok_iff.mpr accepted.found)
-      (activationLe_of_active (isActiveValidator_of_canRequest accepted.allowed)) exited
+      (activationLe_of_active (isActiveValidator_of_canRequestWithdrawal accepted.allowed)) exited
   · have inside := requested.lt_size
     exact of_data (congrArg (·.data) (requestPartialWithdrawal_kept withdrawn).1)
       (frame_requestPartialWithdrawal inside withdrawn).finalized
@@ -855,7 +855,7 @@ private theorem advanceSlot (valid : Invariant state)
   have first : Kept config state run.cached := of_data (by rw [cachedEq]) frame.finalized frame.slot
   -- The epoch step keeps the invariant and the slot; the last step moves the slot on by one.
   obtain ⟨second, kept⟩ : Kept config run.cached run.epoched ∧ run.epoched.slot = state.slot := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := epochIfLast_cases run.epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · obtain ⟨_, justifiedOk, later⟩ := processEpoch_frame epochedOk
       refine ⟨processEpoch (frame.invariant valid) epochedOk, ?_⟩
       rw [later.toFrame.slot, processJustificationAndFinalization_slot justifiedOk, frame.slot]

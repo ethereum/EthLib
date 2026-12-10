@@ -63,7 +63,7 @@ theorem builderFrame_initiateValidatorExit {index : ValidatorIndex}
   obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
   · exact BuilderFrame.refl _
   refine BuilderFrame.trans ?_ (builderFrame_setValidator set)
-  unfold exitQueue at queue
+  unfold exitEpochAndUpdateChurnAtFork at queue
   split at queue
   · -- The result is a pair, so the equation is taken apart by its components.
     obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps queue
@@ -170,7 +170,7 @@ theorem advanceSlot_builderSplit {gloas : .glamsterdam ≤ fork}
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   refine ⟨run.next, run.cached, run.next_toNat, run.cachedOk,
     builderFrame_processSlot run.cachedOk, ?_⟩
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · obtain ⟨pending, paid, pendingOk, before, paidOk, tail⟩ :=
       processEpoch_builderSplit (gloas := gloas) epochedOk
     exact .inr ⟨boundary, pending, paid, pendingOk, before, paidOk, tail.withSlot run.next⟩

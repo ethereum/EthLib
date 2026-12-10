@@ -518,11 +518,11 @@ private theorem Tracked.onTickPerSlot {config : Config} {timeMs : UInt64}
       (by rw [states, updateCheckpoints_blockStates])
 
 /-- The catch-up loop keeps the store tracked. -/
-private theorem Tracked.catchUp {config : Config} {tickSlot : Slot} {start : Store preset fork}
+private theorem Tracked.tickToSlot {config : Config} {tickSlot : Slot} {start : Store preset fork}
     (tracked : start.Tracked anchorState anchorBlock)
-    (caught : Store.catchUp config start tickSlot = .ok after) :
+    (caught : Store.tickToSlot config start tickSlot = .ok after) :
     after.Tracked anchorState anchorBlock :=
-  catchUp_preserves (P := fun s => s.Tracked anchorState anchorBlock)
+  tickToSlot_preserves (P := fun s => s.Tracked anchorState anchorBlock)
     (fun tracked tick => tracked.onTickPerSlot tick) tracked caught
 
 /-- A tick keeps the store tracked. -/
@@ -530,7 +530,7 @@ private theorem Tracked.onTick {config : Config} {timeMs : UInt64}
     (tracked : store.Tracked anchorState anchorBlock)
     (ticked : store.onTick config timeMs = .ok after) : after.Tracked anchorState anchorBlock := by
   obtain ⟨_, caught, -, caughtUp, ticked⟩ := onTick_ok ticked
-  exact (tracked.catchUp caughtUp).onTickPerSlot ticked
+  exact (tracked.tickToSlot caughtUp).onTickPerSlot ticked
 
 end Store
 
@@ -1037,7 +1037,7 @@ private theorem finalized_advance_bound {state after : BeaconState preset fork} 
       after.finalizedCheckpoint.epoch.toNat + 2 ≤ (getCurrentEpoch after).toNat := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps advanced
   have frame := frame_processSlot run.cachedOk
-  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := epochIfLast_cases run.epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · -- Crossing the boundary adds the second epoch of age to the pull-up bound.
     obtain ⟨justified, pulled, rest⟩ := processEpoch_frame epochedOk
     have cachedBound : run.cached.finalizedCheckpoint.epoch.toNat ≤ base ∨

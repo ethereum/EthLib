@@ -399,7 +399,7 @@ theorem FlagsActive.of_advanceSlot (holds : FlagsActive state)
   rw [cachedEq] at epochOk
   intro altair j flags validator present nonzero
   have inside : j < run.epoched.validators.data.size := (Array.getElem?_eq_some_iff.mp present).1
-  obtain ⟨boundary, epochOk⟩ | ⟨notBoundary, same⟩ := epochIfLast_cases epochOk
+  obtain ⟨boundary, epochOk⟩ | ⟨notBoundary, same⟩ := processEpochIfLastSlot_cases epochOk
   · -- The new previous epoch is the epoch that ends.
     have previous : getPreviousEpoch run.result = getCurrentEpoch state := by
       apply UInt64.toNat_inj.mp

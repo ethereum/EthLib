@@ -527,7 +527,7 @@ private theorem RunBounded.of_upgradeToGloas {pre : BeaconState preset .fusaka}
   obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
   obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
   obtain ⟨⟨builders, pending, rfl⟩, funded⟩ := onboardBuildersFromPendingDeposits_spec onboarded
-  have empty : builderBalanceSum { upgradeFields config pre root with
+  have empty : builderBalanceSum { upgradeGloasFields config pre root with
       ptcWindow := fun _ => window } (by decide) = 0 := rfl
   have supply : balanceSum pre + pendingAmount (pending (by decide)).data.toList ≤
       balanceSum pre + pendingDepositSum pre := by
@@ -686,7 +686,7 @@ theorem upgradeNext_supply_le {pre : ForkedBeaconState preset}
     obtain ⟨root, -, rest⟩ := bind_ok_iff.mp upgraded
     obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
     obtain ⟨⟨builders, pending, rfl⟩, funded⟩ := onboardBuildersFromPendingDeposits_spec onboarded
-    have empty : builderBalanceSum { upgradeFields config state root with
+    have empty : builderBalanceSum { upgradeGloasFields config state root with
         ptcWindow := fun _ => window } (by decide) = 0 := rfl
     refine ⟨?_, rfl⟩
     rw [pendingDepositSum_of_electra (show Fork.pectra ≤ .glamsterdam by decide),
