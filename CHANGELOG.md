@@ -2745,7 +2745,7 @@ Not yet released.
   That sum is `framePotential` (new, `Execution/Proofs/Evm/Call/MemoryPaid.lean`).
   `step_keepsPotential` (new, same file) shows that no step raises it from a frame whose size of memory is a multiple of 32, when each message that the step sends ends within its own gas.
   `processMessage_framePotential` and `processCreateMessage_framePotential` (new, same file) bound it at the end of a message by the gas of its meter.
-  `processTransactionWith_inv_of_fusaka_memory` (new, `Execution/Proofs/Transactions/Depth.lean`) joins the bound with `chargeGasAndMemory_eq_error_of_txMax`.
+  `processTransactionWith_inv_of_fusaka_memory` (new, `Execution/Proofs/Transactions/MemoryBound.lean`) joins the bound with `chargeGasAndMemory_eq_error_of_txMax`.
   From Fusaka, no frame of a valid transaction has more than 2,941,344 bytes of memory, and a range of memory past that halts its frame out of gas.
   These changes break callers:
   - `ChargeRules` (`Execution/Proofs/Evm/Call/ChargeSteps.lean`) has a new field `chargeMemory`, for a charge of gas and memory together.

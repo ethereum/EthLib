@@ -10491,7 +10491,7 @@ So from Fusaka every frame of a transaction that runs code holds at most `2^24` 
 A range of memory that is not empty halts its frame out of gas past 2,941,344 bytes, when the frame holds at most `2^24` gas with the price of its memory (`chargeGasAndMemory_eq_error_of_txMax`, `Proofs/Evm/Gas/MemoryBound.lean`).
 At each step of its run, a frame holds at most the gas of its message, with the price of its memory (`step_keepsPotential` and `processMessage_framePotential`, `Proofs/Evm/Call/MemoryPaid.lean`).
 That proof needs the size of memory to be a multiple of 32, which every frame keeps from its empty start, and it holds at every fork and for every lawful meter.
-So from Fusaka no frame of such a transaction has more than 2,941,344 bytes of memory, and a range past that halts its frame (`processTransactionWith_inv_of_fusaka_memory`).
+So from Fusaka no frame of such a transaction has more than 2,941,344 bytes of memory, and a range past that halts its frame (`processTransactionWith_inv_of_fusaka_memory`, `Proofs/Transactions/MemoryBound.lean`).
 The bound is one way: no theorem shows that a frame can reach 2,941,344 bytes, and the bound leaves out the linear part of the price.
 A simulation that lifts the cap of `2^24` loses the bound in bytes, but each frame still holds at most the gas of its message with the price of its memory.
 From Berlin, the same frame bound holds with the gas of the transaction in place of `2^24` (`processTransactionWith_inv_of_gasAtDepth`), so the depth bound grows with that gas.

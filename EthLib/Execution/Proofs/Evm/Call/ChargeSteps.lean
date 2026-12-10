@@ -464,8 +464,9 @@ theorem returndatacopyStep_keeps (rules : ChargeRules R) {evm after : Evm fork M
     have grow : chargeGasAndMemory e3
         (GasCosts.OPCODE_RETURNDATACOPY_BASE +
           GasCosts.OPCODE_RETURNDATACOPY_PER_WORD * wordCount size.toNat)
-        [(start, size)] = .ok { e4 with memory :=
-          memoryExtend e4.memory (extendMemory e3.memory.size [(start, size)]).expandBy } := by
+        [(start, size)] = .ok { e4 with
+          memory := memoryExtend e4.memory
+            (extendMemory e3.memory.size [(start, size)]).expandBy } := by
       simp only [chargeGasAndMemory, h4]
       rfl
     refine rules.post (rules.trans (rules.popWord_keeps h1)
