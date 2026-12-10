@@ -8768,11 +8768,14 @@ So `isBetterAnyUpdate_eq` shows that a comparison that succeeds orders the two r
 `isBetterAnyUpdate_same` shows that two updates of one fork compare as `isBetterUpdate` does.
 An upgrade from a fork before Gloas to Gloas or later computes a Merkle proof of the block hash in the execution header.
 `bestUpdatesByPeriod` would return the error of a failed proof for the whole map, rather than skip the candidate; the source does not settle that case.
-`LightClientHeader.toGloas_ok` (`Consensus/Proofs/LightClient/Upgrade.lean`) shows that the proof exists for every header when the logs bloom of the preset has a nonzero size (`NeZero BYTES_PER_LOGS_BLOOM`).
-Every execution header is then sized, since the preset bounds the one list it holds, its extra data.
+`LightClientHeader.toGloas_ok` (`Consensus/Proofs/LightClient/Upgrade.lean`) shows that the upgrade of every Electra header to Gloas returns a header when the logs bloom of the preset has a nonzero size (`NeZero BYTES_PER_LOGS_BLOOM`).
+From Deneb it computes the proof of the block hash at index 44 of the execution header.
+From Capella it computes that proof at index 28 of the Capella form of the header, and before Capella it computes none.
+Both proofs exist because every execution header is then sized: the preset bounds the one list it holds, its extra data.
+Each proof, followed by the old branch, has at most 9 nodes, and zero nodes in front bring it to the 11 of a Gloas branch.
 Mainnet and minimal meet the condition; only a preset with an empty logs bloom falls outside it.
-`bestUpdatesByPeriod_ok` shows that under that condition the best updates exist for every list of candidates, also for a period that spans the Gloas fork.
-It states only that the computation succeeds; the order of the updates is the rank order above.
+`bestUpdatesByPeriod_ok` shows that under that condition `bestUpdatesByPeriod` returns a map for every list of candidates, also for a period that spans the Gloas fork.
+It states only that the computation returns; which update the map holds for a period is what `bestUpdatesByPeriod_not_better` and the rank lemmas above state.
 `bestUpdatesByPeriod_ok_of_side` needs no condition on the preset, for candidates that are all of forks before Gloas, or all of Gloas and later.
 `bestUpdatesByPeriod_period` (`Consensus/Proofs/LightClient/BestUpdates.lean`) shows that the best update of a period has its attested and signature slots in that period.
 `bestUpdatesByPeriod_not_better` shows that no counted candidate of that period has a higher rank, whether or not the two compare.

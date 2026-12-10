@@ -46,14 +46,14 @@ theorem LightClientHeader.toGloas_beacon {config : Config} {post : Fork}
     | (cases computed; done)
     | (cases computed; rfl)
 
-/-- The Gloas header of an Electra header exists when the logs bloom of the preset has a size.
-
-Every execution header is then sized, so the proof of its block hash exists.
-
-That proof and the old branch together fit the branch of a Gloas header. -/
+/-- The Gloas header of an Electra header exists when the logs bloom of the preset has a size. -/
 theorem LightClientHeader.toGloas_ok [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] {config : Config}
     {post : Fork} (gloas : .glamsterdam ≤ post) (header : LightClientHeader preset .pectra) :
     ∃ upgraded, header.toGloas config gloas = .ok upgraded := by
+  -- With a logs bloom of some size every execution header is sized, so it has a root.
+  --
+  -- The proof of its block hash then exists, and the old branch follows it.
+  --
   -- A proof of at most five nodes, then the old branch of four, fits the Gloas depth of eleven.
   have fits : ∀ proof : List Bytes32, proof.length ≤ 5 → ∃ branch,
       branchVector (executionBranchGindex post).log2 (normalizeMerkleBranch
