@@ -10352,10 +10352,15 @@ That form also needs the products of the draw to fit in 64 bits (`DrawFits`), an
 Without such a validator, whether the draw ends before its counter reaches `2^64` depends on the hashes.
 In the random oracle model, `prEvent_querySearch_fails_le` (`Consensus/Proofs/Accessors/SearchRandomOracle.lean`) bounds the chance that one search fails.
 Every key of the registry must also pass key validation, as each deposit checks before a validator joins.
-`Run.keysValid` (`Consensus/Proofs/Transition/RegisteredDeposits.lean`) proves it along a run from a Phase 0 genesis of deposits, with the BLS signature checks.
-Each key is that of a deposit that the deposit check accepted, and that check verifies a signature, which validates the key.
-`Run.drawKeys` gives the key premise of the draws at each epoch of such a run, and `Run.keysValid_of_advanceSlot` that of the upgrade to Altair.
-These go one way, and need the BLS checks: with `SignatureChecks.acceptAll` a deposit with any key joins, so the premise can fail.
+`Run.keysValid` (`Consensus/Proofs/Transition/RegisteredDeposits.lean`) proves it for the state that a run reaches from a Phase 0 genesis of deposits, with the BLS signature checks.
+By `Run.depositsWitnessed`, each key is that of a deposit that the deposit check accepted.
+By `keyValidatePoint_of_isValidDepositSignature`, the key of such a deposit passes validation.
+`Run.drawKeys` gives the key premise of the draws at the cached state of such a run, without its fork and period conditions.
+`Run.keysValid_of_advanceSlot` gives the key condition of the upgrade to Altair at a state that a slot reaches from such a run.
+These go one way.
+They cover only the states that the steps of such a run reach, with the stages of an epoch after them.
+The caller must supply the genesis from deposits and the BLS checks.
+With `SignatureChecks.acceptAll` a deposit with any key joins, so the premise can fail for real inputs.
 A run that starts from a state other than such a genesis still takes the premise.
 The registry holds at most `2^40` validators.
 The next epoch plus the length of the history of mixes must fit in 64 bits, and the seed lookahead must be shorter than that history.

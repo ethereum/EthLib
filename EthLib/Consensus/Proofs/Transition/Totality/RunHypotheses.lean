@@ -205,11 +205,13 @@ structure EpochDrawsEnd (config : Config) (checks : SignatureChecks)
       preset.PTC_SIZE.toNat * moved.validators.data.size < 2 ^ 64 →
       PtcDrawsEnd moved (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)
 
-/-- With the BLS checks, the sync committee draw of an epoch reads only valid keys.
+/-- With the BLS checks, each key of the state that the stages before the draws reach is valid.
 
-The epoch is that of a state of a run from a Phase 0 genesis of deposits, with its slot cached.
+The stages start from a state of a run from a Phase 0 genesis of deposits.
 
-So the key premise of the draws holds at every such state. -/
+The roots of the slot of that state are cached first.
+
+This is the key premise of the draws at the cached state, without its fork and period conditions. -/
 theorem Run.drawKeys {g x : ForkedBeaconState preset} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit} {phase0 : g.fork = .phase0}
     (initialized :

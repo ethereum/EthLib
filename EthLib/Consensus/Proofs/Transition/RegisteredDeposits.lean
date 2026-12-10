@@ -718,9 +718,9 @@ theorem Run.depositsWitnessed {g last : ForkedBeaconState preset} {eth1BlockHash
 
 /-! ## Valid keys -/
 
-/-- With the BLS checks, a deposit that the deposit check accepts has a key that passes validation.
+/-- With the BLS checks, the key of a deposit that the deposit check accepts passes validation.
 
-The check verifies a signature under the key, and the verification validates the key. -/
+The check accepts only when a signature verifies under the key. -/
 theorem keyValidatePoint_of_isValidDepositSignature {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei} {signature : BLSSignature}
     (accepted : isValidDepositSignature config .bls pubkey withdrawalCredentials amount signature =
@@ -743,9 +743,9 @@ theorem DepositsWitnessed.keysValid {state : BeaconState preset fork}
   rw [← key]
   exact keyValidatePoint_of_isValidDepositSignature accepted
 
-/-- With the BLS checks, each key of a run from a Phase 0 genesis of deposits passes validation.
+/-- With the BLS checks, each key of the state that a run reaches passes validation.
 
-Each key is that of a deposit that the deposit check accepts, at genesis or in a block. -/
+The run starts from a Phase 0 genesis of deposits. -/
 theorem Run.keysValid {g last : ForkedBeaconState preset} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit} {phase0 : g.fork = .phase0}
     (initialized :
@@ -756,13 +756,11 @@ theorem Run.keysValid {g last : ForkedBeaconState preset} {eth1BlockHash : Hash3
       ∃ point, G1.keyValidatePoint validator.pubkey.bytes = .ok point :=
   (run.depositsWitnessed initialized).keysValid
 
-/-- With the BLS checks, each key that an epoch transition reads passes validation.
+/-- With the BLS checks, each key of a state that stages of an epoch reach passes validation.
 
-The state is a state of a run from a Phase 0 genesis of deposits, with the roots of its slot cached.
+The stages start from a state of a run from a Phase 0 genesis of deposits.
 
-The stages of the epoch up to any point add only validators of the queued deposits.
-
-So the sync committee draw reads only valid keys. -/
+The roots of the slot of that state are cached first. -/
 theorem Run.keysValid_of_epochTrace {g x : ForkedBeaconState preset} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit} {phase0 : g.fork = .phase0}
     (initialized :
@@ -788,9 +786,7 @@ theorem Run.keysValid_of_epochTrace {g x : ForkedBeaconState preset} {eth1BlockH
 
 /-- With the BLS checks, each key of a state that a slot reaches from a run passes validation.
 
-The run starts from a Phase 0 genesis of deposits.
-
-So the upgrade to Altair, which draws a sync committee from that state, reads only valid keys. -/
+The run starts from a Phase 0 genesis of deposits. -/
 theorem Run.keysValid_of_advanceSlot {g x : ForkedBeaconState preset} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit} {phase0 : g.fork = .phase0}
     (initialized :
