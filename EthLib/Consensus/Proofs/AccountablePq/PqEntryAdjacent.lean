@@ -21,7 +21,9 @@ The upgrade moves the exits of the validators that did not register to its epoch
 
 So the stake active only at the previous epoch is at most the bound of the scheduled exits.
 
-It adds the slashed stake not yet withdrawable at the PQ entry state, and the moved stake.
+It adds the slashed stake not yet withdrawable at the PQ entry state.
+
+It also adds the moved stake active at the previous epoch.
 
 The exits of two adjacent epochs of a window are those of the first epoch and those after it.
 
@@ -236,12 +238,13 @@ private theorem migrated_withdrawable_of_slashed {pre : BeaconState preset .hego
   · obtain ⟨-, rfl⟩ := holds
     simp [slashed]
 
-/-- The upgrade to PQ splits the stake active only at the previous epoch into three parts.
+/-- The upgrade to PQ bounds the stake active only at the previous epoch by three parts.
 
 The first is the unslashed part before it.
 
-The others are the slashed stake not yet withdrawable after it, and the moved stake active at the
-previous epoch.
+The second is the slashed stake not yet withdrawable after it.
+
+The third is the moved stake active at the previous epoch.
 
 Each assigned exit of the Heze state waits at least one epoch before its validator can withdraw.
 
@@ -428,8 +431,9 @@ It adds the stake whose exit the upgrade moves and that is not active at the pre
 
 That stake is read at the Heze state that the upgrade reads.
 
-The moved validators active at the previous epoch are already active only at that epoch after the
-upgrade. -/
+After the upgrade, the moved validators active at the previous epoch are active only there.
+
+So the previous-only stake already counts them. -/
 theorem adjacentExitStake_le_of_enterPq {g s t : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `s`.
     (run : Run config checks g s) (genesis : Genesis config checks g)

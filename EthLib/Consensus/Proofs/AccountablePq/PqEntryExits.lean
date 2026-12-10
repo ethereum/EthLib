@@ -623,20 +623,11 @@ private theorem charge_fall_le_keyLoss {g x u : ForkedBeaconState preset}
   exact fall.trans (keyLoss_le_append x c.index prior rest')
 
 open Apriori.Internal in
-/-- The rise of the exits read at an epoch of the end of a run before PQ is at most a gain and a
-loss.
+/-- The rise of the exits read at an epoch of the end of a run is at most a gain and a loss.
 
 The gain is that of the keys at the end outside the previous-only keys of `x`.
 
-The loss is the one charged to the unslashed keys active at `x`, over the events of the run.
-
-The run starts at a state reached from genesis and ends by epoch `high + 1`.
-
-The epoch read is the current epoch of the end, or its previous epoch.
-
-In the second case, the end is in a later epoch than `x`, and before the far future.
-
-The last exit epoch counted is before the far future, so each exit counted at `x` is assigned. -/
+The loss is the one charged to the unslashed keys active at `x`, over the events of the run. -/
 theorem exitRiseAt_le {g x u : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a run from `x` reaches `u`.
     (shared : Run config checks g x) (genesis : Genesis config checks g)
@@ -653,6 +644,7 @@ theorem exitRiseAt_le {g x u : ForkedBeaconState preset}
       epoch = getPreviousEpoch u.state ∧
         (getCurrentEpoch x.state).toNat < (getCurrentEpoch u.state).toNat ∧
         (getCurrentEpoch u.state).toNat < FAR_FUTURE_EPOCH.toNat)
+    -- The events replay the run through epoch `high`.
     {events : List (BalanceEvent preset)} (replayed : head.balanceEvents high = .ok events)
     -- The last exit epoch counted is before the far future.
     (last : Nat) (below : last < FAR_FUTURE_EPOCH.toNat) :
