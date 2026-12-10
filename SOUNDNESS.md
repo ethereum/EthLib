@@ -4602,9 +4602,9 @@ It also assumes that the effective balances of those validators are whole number
 `lt_two_mul_honest_supportersOf_of_isOneConfirmed` (`Consensus/Proofs/ForkChoice/FastConfirmation/Sets.lean`) builds the supporters, the equivocators and the committee members from the store, and their stakes are the store's numbers.
 It replaces that assumption with an invariant of the state: each effective balance of the source of balances is a whole number of increments.
 It also assumes that the increment of the preset is a whole number of 100 Gwei, as 10^9 Gwei is.
-No theorem yet derives that from the state transition.
-The update of effective balances keeps it, but the other steps and the upgrades have no proof.
-It also assumes that each supporter of the block is a member of the committees of the range.
+`Store.Reachable.checkpointState_aligned` and `Store.Reachable.getPulledUpHeadState_aligned` (`Consensus/Proofs/ForkChoice/Checkpoints.lean`) derive the invariant for each checkpoint state and each pulled-up state of the head of a reachable store.
+They need the anchor state to keep the invariant of the state transition (`Invariant`), and the largest effective balances of the preset to be whole numbers of increments (`MaxEffectiveBalancesAligned`), as mainnet and minimal are.
+`lt_two_mul_honest_supportersOf_of_isOneConfirmed` also assumes that each supporter of the block is a member of the committees of the range.
 The store checks a vote against the committees in the state of its target, while the rule reads them in the state of the head.
 In a store with a forward clock, `Store.ForwardReachable.votesHaveOrigins` gives each latest vote the facts of its attestation.
 From those facts, `VoteOrigin.exists_mem_committee` (`Consensus/Proofs/ForkChoice/VoteOrigins.lean`) places the voter in a committee of the slot of its attestation, in the state of its target.
@@ -5922,10 +5922,36 @@ From Gloas the parent, header, RANDAO and bid steps each change one of them, and
 `verifyExecutionPayloadEnvelope_of_payloadForSlot` composes these into the whole check of an envelope, `verifyExecutionPayloadEnvelope`.
 It proves the checks of the roots, the builder, the mix, the gas limit, the block hash, the requests and the parent hash, and the bound on the blob commitments of the bid.
 It proves the signature check from the premise that the builder signs with the key of the signer of the envelope.
-The time, the slot number and the withdrawals of the payload stay premises, in `EnvelopePayloadForSlot`, as the check reads them in the state after the block.
+That theorem takes the time, the slot number and the withdrawals of the payload as premises, in `EnvelopePayloadForSlot`, as the check reads them in the state after the block.
 That premise also asks that the count of the expected withdrawals fit the 256-bit word mixed into their root.
 The answer of the execution engine of the checking node stays a premise too.
-No theorem links the time, the slot number and the withdrawals of the payload to the payload attributes of `prepareExecutionPayloadGloas`.
+`envelopePayloadForSlot_of_prepareExecutionPayloadGloas` derives that premise for a payload that carries the time, the slot number and the withdrawals of the attributes of `prepareExecutionPayloadGloas`.
+No theorem proves the converse: a payload that fits the state after the block need not carry the attributes.
+The block must pass block processing from the state that the proposer gave to `prepareExecutionPayloadGloas`.
+The theorem rests on `payloadExpectedWithdrawals_processBlock`, which shows that from Gloas the steps of a block after its withdrawal step keep the slot, the genesis time and the recorded withdrawals.
+Of the steps of `process_block` in the Gloas specification, only `process_withdrawals` writes that record.
+`process_execution_payload_bid`, `process_randao`, `process_eth1_data` before Heze, `process_operations` and `process_sync_aggregate` keep it.
+The derivation needs `isParentBlockFull` of the state after the parent and header steps to agree with the choice of `shouldBuildOnFull`.
+The theorem derives that agreement from three premises.
+First, the bid of the block builds on the head of the update.
+A block whose bid builds on the other node of the head breaks it; a proposer discharges it by building its bid from a payload on that head.
+Second, from a full parent the block carries the requests of the payload that the store holds.
+Other requests give a state other than the one that the attributes read.
+A proposer discharges it by copying the requests of the envelope that its store holds for the head.
+`HonestBlockInput` gives the root and the emptiness of the requests of an honest block, not this equality.
+Third, the block hash and the parent block hash of the latest bid differ.
+A latest bid with equal hashes makes `isParentBlockFull` true on the empty parent, so the withdrawal step computes the withdrawals again.
+The bid check of each block rejects a bid with equal hashes, with `bidRepeatsParentHash`.
+`blockHash_ne_parentBlockHash_processBlock` shows that the latest bid after a block from Gloas has distinct hashes, and `processSlots_latestBid` shows that the slots keep that bid.
+So this premise holds at each state reached by the slots from the state after a block from Gloas.
+The upgrade to Gloas takes the two hashes of the latest bid from the latest payload header of Fulu, so the premise holds there when the two hashes of that header differ.
+On an empty parent the derivation also needs the latest block hash to be the parent hash of the latest bid.
+`payloadExpectedWithdrawals_of_prepareExecutionPayloadGloas` takes this as a premise, but the theorem derives it from block processing, with `latestBlockHash_of_parentEmpty_processBlock`.
+The bid check asks the bid of the block to build on the latest block hash, and the parent step on an empty parent leaves that hash as it is.
+The payload must also carry the time, the slot number and the withdrawals of the attributes, which the execution layer builds.
+The count of the expected withdrawals must fit the 256-bit word mixed into their root, as in `EnvelopePayloadForSlot`.
+The theorem covers only the checks of the time, the slot number and the withdrawals in `verifyExecutionPayloadEnvelope`.
+The other checks, the signature and the answer of the execution engine stay as in `verifyExecutionPayloadEnvelope_of_payloadForSlot`.
 As in the payload preparation above, no theorem covers the payload that the execution layer builds.
 
 The Python suite builds the envelope of a fork choice case at Gloas and Heze from its block, payload and requests, and compares it with the envelope of the case.
@@ -6635,11 +6661,16 @@ The registry must hold the key of every honest validator.
 Before Deneb, each attestation of the list must be at most one epoch older than the block.
 The steps of a block before its attestations, and the capacity of a block, are not covered here.
 Satisfiability on a run from genesis is left to the assembled theorem.
-No theorem yet shows that the stake of those members reaches two thirds at the end of the epoch.
 `foldlM_processAttestation_honestSlotAggregate` runs a list of honest aggregates of slots in the same way, from Electra.
 It shares the proof of the list form, so the bookkeeping of the budget and of the flags is written once.
 Each aggregate asks the hypotheses of `processAttestation_honestSlotAggregate` for its slot, and the budget leaves room for one reward for each aggregate.
 Each honest member of each committee of each slot of the list then holds the timely target flag.
+
+`exists_counted_quorum` (`Consensus/Proofs/PlausibleLivenessSteps.lean`) takes an honest run from a state `x` to a state `z` from Altair and before Gloas, at the last slot of an epoch one or two epochs after that of `x`.
+Under its premises, a set that the justification test counts for the target holds at least two thirds of the active stake at `z`.
+Its premises include the flag of each honest member of the other slots of that epoch (`VotesGathered`), and, at `x`, three times the honest stake without one slot's share covering twice the active stake plus the margin.
+`exists_counted_quorum_fork` states the same at every fork from Altair.
+From Gloas it also assumes that the registry at `z` has at most 2^40 keys, and it uses the fork forms of the guard and the margin.
 
 `stateBeforeOperations_honestBlock` (`Consensus/Proofs/HonestBlockInput.lean`) runs the steps of an honest block before its operations, before Gloas.
 The honest block is at the slot of the state, names the proposer of that slot, and builds on the latest block header.

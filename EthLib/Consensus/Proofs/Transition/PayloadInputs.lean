@@ -12,6 +12,12 @@ import EthLib.Consensus.Proofs.Transition.RegistryWrites
 The checks of a payload and of a bid read a few fields of the state.
 
 Most steps of a block keep all of these fields, when they succeed.
+
+From Gloas, the steps of a block after its withdrawals keep what it records for the payload.
+
+The latest bid after a block from Gloas has a block hash other than its parent hash.
+
+A block from Gloas on an empty parent builds its bid on the latest block hash before it.
 -/
 
 @[expose] public section
@@ -633,6 +639,179 @@ theorem latestBlockHash_processBlock (gloas : .glamsterdam ≤ fork)
     checkExecutionPayloadBid_ok_iff.mp (processExecutionPayloadBid_ok bid).1
   rw [hash, kept, latestExecutionPayloadBid_processExecutionPayloadBid bid, parentHash]
   exact congrFun (payloadInputs_processExecutionPayloadBid bid).latestBlockHash gloas
+
+/-- From Gloas, the latest bid after a block has a block hash other than its parent hash. -/
+theorem blockHash_ne_parentBlockHash_processBlock (gloas : .glamsterdam ≤ fork)
+    {block : BeaconBlock preset fork}
+    (computed : processBlock config checks engine state block = .ok after) :
+    (after.latestExecutionPayloadBid gloas).blockHash ≠
+      (after.latestExecutionPayloadBid gloas).parentBlockHash := by
+  obtain ⟨_, _, _, _, _, -, -, -, bid, -, -, -, -⟩ := processBlock_steps gloas computed
+  -- The bid step rejects a bid whose block hash repeats its parent hash.
+  obtain ⟨-, -, -, -, -, distinct, -⟩ :=
+    checkExecutionPayloadBid_ok_iff.mp (processExecutionPayloadBid_ok bid).1
+  rw [latestExecutionPayloadBid_processBlock gloas computed]
+  exact distinct
+
+/-- From Gloas, a block on an empty parent builds its bid on the latest block hash before it.
+
+The parent is empty when the bid of the block does not build on the block hash of the latest bid. -/
+theorem latestBlockHash_of_parentEmpty_processBlock (gloas : .glamsterdam ≤ fork)
+    {block : BeaconBlock preset fork}
+    (computed : processBlock config checks engine state block = .ok after)
+    (empty : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
+      (state.latestExecutionPayloadBid gloas).blockHash) :
+    state.latestBlockHash gloas =
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash := by
+  obtain ⟨_, _, _, _, _, parentOk, headedOk, withdrawnOk, bidOk, -⟩ :=
+    processBlock_steps gloas computed
+  -- The bid step asks the bid to build on the latest block hash.
+  obtain ⟨-, -, -, -, parentHash, -⟩ :=
+    checkExecutionPayloadBid_ok_iff.mp (processExecutionPayloadBid_ok bidOk).1
+  -- On an empty parent the parent step leaves the state as it is.
+  rcases processParentExecutionPayload_ok parentOk with ⟨-, -, rfl⟩ | ⟨full, -⟩
+  · rw [parentHash]
+    exact (congrFun (payloadInputs_processBlockHeader headedOk).latestBlockHash gloas).symm.trans
+      (congrFun (payloadInputs_processWithdrawals withdrawnOk).latestBlockHash gloas).symm
+  · exact absurd full empty
+
+/-- Two states with one record of the withdrawals that the next payload must carry. -/
+private def ExpectedWithdrawalsKept (state after : BeaconState preset fork) : Prop :=
+  after.payloadExpectedWithdrawals = state.payloadExpectedWithdrawals
+
+private theorem ExpectedWithdrawalsKept.of_writes (step : WritesRegistry state after) :
+    ExpectedWithdrawalsKept state after :=
+  step.keeps fun _ _ => rfl
+
+/-- Only the withdrawal step writes the record of the expected withdrawals.
+
+So the record satisfies the frame laws of the epoch steps. -/
+private theorem expectedWithdrawalsKeptLaws :
+    EpochFrameBaseLaws (@ExpectedWithdrawalsKept preset fork) where
+  refl _ := rfl
+  trans one two := two.trans one
+  setValidatorAt set _ _ _ _ _ := .of_writes (writesRegistry_setValidatorAt set)
+  increaseBalance computed := .of_writes (writesRegistry_increaseBalance computed)
+  decreaseBalance computed := .of_writes (writesRegistry_decreaseBalance computed)
+  initiateValidatorExit computed := .of_writes (writesRegistry_initiateValidatorExit computed)
+  eth1DataVotes _ _ := rfl
+  inactivityScores _ _ := rfl
+  slashings _ _ := rfl
+  historicalRoots _ _ := rfl
+  historicalSummaries _ _ := rfl
+  participationRecords _ := rfl
+  pendingConsolidations _ _ := rfl
+  syncCommittees _ _ _ := rfl
+  ptcWindow _ _ := rfl
+  addValidatorToRegistry added _ := .of_writes (writesRegistry_addValidatorToRegistry added)
+  pendingDeposits _ _ _ := rfl
+
+/-- The operations of a block keep the record of the expected withdrawals, at every fork. -/
+private theorem expectedWithdrawalsKept_processOperations {body : BeaconBlockBody preset fork}
+    {parentSlot : Slot}
+    (computed : processOperations config checks state body parentSlot = .ok after) :
+    ExpectedWithdrawalsKept state after := by
+  have laws := expectedWithdrawalsKeptLaws (preset := preset) (fork := fork)
+  obtain ⟨_, _, _, proposersOk, attestersOk, attestedOk, rest⟩ :=
+    processOperations_folds_of ExpectedWithdrawalsKept laws.refl (fun one two => laws.trans one two)
+      (fun ok => .of_writes (writesRegistry_processDeposit ok))
+      (fun ok => laws.processVoluntaryExit ok) (fun ok => laws.processBlsToExecutionChange ok)
+      (fun ok => .of_writes (writesRegistry_processExecutionRequests ok)) computed
+  -- A proposer slashing slashes one validator.
+  have proposers := laws.foldlM (fun _ _ _ ok =>
+    .of_writes (writesRegistry_slashValidator (slashValidator_of_processProposerSlashing ok)))
+    proposersOk
+  -- An attester slashing slashes each validator that it can, in turn.
+  have attesters := laws.foldlM (fun s _ _ ok => by
+    have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
+    exact foldlM_ok_invariant (fun step => ExpectedWithdrawalsKept s step.1)
+      (fun step _ _ before stepOk => by
+        obtain ⟨_, slashedAny⟩ := step
+        obtain ⟨run, rfl⟩ := slashIfSlashable_steps stepOk
+        exact laws.trans before (run.result_of slashedAny (laws.refl _) fun _ _ slashed =>
+          .of_writes (writesRegistry_slashValidator slashed)))
+      (show ExpectedWithdrawalsKept s (s, false).1 from laws.refl s) folded) attestersOk
+  -- An attestation writes flags and a reward from Altair, and a pending attestation before.
+  have attested := laws.foldlM (fun s attestation _ ok => by
+    by_cases altair : Fork.altair ≤ fork
+    · rw [processAttestation_of_altair altair] at ok
+      obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
+      have last : ExpectedWithdrawalsKept run.raised run.result := by
+        rw [run.result_writes]
+        rfl
+      have flags : ∀ (current : Bool) (participation : EpochParticipation preset fork),
+          ExpectedWithdrawalsKept s (setEpochParticipation s current participation) := by
+        intro current participation
+        unfold setEpochParticipation
+        split <;> rfl
+      exact laws.trans (flags _ _) (laws.trans (laws.increaseBalance run.raisedOk) last)
+    obtain ⟨_, _, _, _, _, recorded, _⟩ :=
+      processAttestation_records (Nat.lt_of_not_le altair) ok
+    have kept := recordPendingAttestation_ok recorded
+    split at kept <;>
+    · obtain ⟨_, rest⟩ := kept
+      rw [← rest]
+      rfl) attestedOk
+  exact laws.trans proposers (laws.trans attesters (laws.trans attested rest))
+
+/-- From Gloas, a block keeps what the state after its withdrawal step records for the payload.
+
+It gives the slot, the genesis time and the recorded withdrawals of that state.
+
+The parent payload runs first, then the header and the withdrawals.
+
+The steps after them leave the record as it is. -/
+theorem payloadExpectedWithdrawals_processBlock (gloas : .glamsterdam ≤ fork)
+    {block : BeaconBlock preset fork}
+    (computed : processBlock config checks engine state block = .ok after) :
+    ∃ parented headed withdrawn, ∃ payload,
+      processParentExecutionPayload config checks state gloas block.body = .ok parented ∧
+      processBlockHeader parented block = .ok headed ∧
+      processWithdrawals headed (Nat.le_trans (by decide) gloas) payload = .ok withdrawn ∧
+      after.slot = withdrawn.slot ∧ after.genesisTime = withdrawn.genesisTime ∧
+      after.payloadExpectedWithdrawals = withdrawn.payloadExpectedWithdrawals := by
+  have laws := expectedWithdrawalsKeptLaws (preset := preset) (fork := fork)
+  obtain ⟨parented, headed, withdrawn, bidded, revealed, voted, operated, payload, parentOk,
+    headedOk, withdrawnOk, bidOk, revealedOk, votedOk, votedSkipped, operatedOk, syncedOk⟩ :=
+    processBlock_gloas_ok gloas computed
+  -- The bid step records the bid and the payment of its builder.
+  have bidKept : ExpectedWithdrawalsKept withdrawn bidded := by
+    obtain ⟨_, recorded, recordedOk, rfl⟩ := processExecutionPayloadBid_ok bidOk
+    by_cases paid : 0 < (block.body.signedExecutionPayloadBid gloas).message.value
+    · obtain ⟨_, _, _, _, rfl⟩ := recordBidPayment_of_pos paid recordedOk
+      rfl
+    · simp only [recordBidPayment, paid, ↓reduceIte, pure, Except.pure, Except.ok.injEq]
+        at recordedOk
+      subst recordedOk
+      rfl
+  -- The RANDAO step writes a mix.
+  have randaoKept : ExpectedWithdrawalsKept bidded revealed := by
+    obtain ⟨_, rfl⟩ := processRandao_eq revealedOk
+    rfl
+  -- Before Heze the vote on the deposit contract writes the votes and the deposit data.
+  have voteKept : ExpectedWithdrawalsKept revealed voted := by
+    by_cases before : fork < .hegota
+    · obtain ⟨_, _, rest⟩ := processEth1Data_eq (votedOk before)
+      rw [← rest]
+      rfl
+    · rw [votedSkipped (Nat.le_of_not_lt before)]
+      exact laws.refl _
+  have kept := laws.trans bidKept <| laws.trans randaoKept <| laws.trans voteKept <|
+    laws.trans (expectedWithdrawalsKept_processOperations operatedOk)
+      (laws.processSyncAggregate syncedOk)
+  -- The same steps keep the slot and the genesis time, which the inputs of a payload include.
+  have bidInputs := payloadInputs_processExecutionPayloadBid bidOk
+  have randaoInputs := payloadInputs_processRandao revealedOk
+  have voteInputs : PayloadInputs revealed voted := by
+    by_cases before : fork < .hegota
+    · exact payloadInputs_processEth1Data (votedOk before)
+    · rw [votedSkipped (Nat.le_of_not_lt before)]
+      exact PayloadInputs.refl _
+  have rest := voteInputs.trans <| (payloadInputs_processOperations operatedOk).trans
+    (payloadInputsLaws.processSyncAggregate syncedOk)
+  exact ⟨parented, headed, withdrawn, payload, parentOk, headedOk, withdrawnOk,
+    rest.slot.trans (randaoInputs.slot.trans bidInputs.slot),
+    rest.genesisTime.trans (randaoInputs.genesisTime.trans bidInputs.genesisTime), kept⟩
 
 /-- The execution part of a block keeps the latest block header. -/
 private theorem latestBlockHeader_processBlockExecution {body : BeaconBlockBody preset fork}
