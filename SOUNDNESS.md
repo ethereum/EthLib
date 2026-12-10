@@ -10731,6 +10731,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   Without that premise a failing call outside the list is never hashed, and the forger can miss it.
   A caller discharges it with the two signed headers of each proposer slashing in the blocks of the runs.
   Those are the headers that phase0 `process_proposer_slashing` checks with `bls.Verify`, and no definition in EthLib builds that list yet.
+  The bound covers no other single check of the runs: not the block signature (`verifyBlockSignature`), the RANDAO reveal (`processRandao`), voluntary exits (`processVoluntaryExit`), BLS-to-execution changes (`processBlsToExecutionChange`) or deposit signatures (`isValidDepositMessageSignature`), nor from Gloas the bid and envelope signatures (`verifyExecutionPayloadBidSignature`, `verifyExecutionPayloadEnvelopeSignature`).
   No theorem proves the converse: that every win of `withCalls` is a failure of the assumption.
   The bound loses `log2 n + log2 q` bits against the co-Diffie-Hellman solver.
   The bound gives a probability, and reading it as the absence of forgery in one pair of runs is left informal.
