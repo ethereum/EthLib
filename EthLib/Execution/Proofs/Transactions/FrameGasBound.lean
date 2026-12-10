@@ -7,9 +7,9 @@ public import EthLib.Execution.Proofs.Transactions.FrameValidity
 /-!
 # Proofs: a frame transaction never pays for more than its maximum gas
 
-Each frame receipt stays within that frame's execution and state gas limits.
+Each frame receipt stays within the execution and state gas limits of its frame.
 
-The receipts determine the exact execution and state gas charged to the block.
+With the intrinsic gas and the calldata floor, the receipts give the settled execution gas.
 
 The gas that the payer pays for is at most the inclusion anchor of the transaction.
 
@@ -42,7 +42,7 @@ theorem settleFrameGas_gasUsed_le_max
 
 /-! ## The receipts -/
 
-/-- Each receipt stays within the frame's execution limit and the state bound `bound`. -/
+/-- Each receipt stays within the execution limit of its frame and within a given state bound. -/
 private def Capped (bound : Frame → Nat) (receipts : List FrameReceipt) (frames : List Frame) :
     Prop :=
   List.Forall₂ (fun r f => r.gasUsed.execution ≤ f.limits.execution.toNat ∧
@@ -50,7 +50,7 @@ private def Capped (bound : Frame → Nat) (receipts : List FrameReceipt) (frame
 
 variable {bound : Frame → Nat}
 
-/-- Skipped receipts use no execution gas or state gas. -/
+/-- Skipped receipts are capped by any frames, since they use no gas. -/
 private theorem skipped_capped : ∀ frames : List Frame,
     Capped bound (frames.map fun _ => skippedReceipt) frames
   | [] => .nil
@@ -173,44 +173,37 @@ private theorem executeFrame_receipt {blockEnv : BlockEnvironment fork} {env : F
   generalize frameOrigin env frame = origin at h
   generalize (if frame.value ≠ 0 then (run.state.recordAccountRead target).recordAccountRead
     origin else run.state.recordAccountRead target) = s2 at h
+  -- A proof frame keeps the receipts, uses its whole execution limit and no state gas.
   split at h
   · obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h
     exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
+  -- A target access above the limit fails the frame, which uses its whole execution limit.
   split at h
   · cases h
     exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
   rename_i haccess
   have ha := Nat.le_of_not_gt haccess
+  -- A VERIFY frame without code runs the default code, whose only execution charge is the access.
   split at h
-  · generalize defaultVerifyCode fork (run.state.recordAccountRead target)
-      ⟨env, index, run.receipts⟩ frame.limits.state.toNat run.st frame = approved at h
-    cases approved <;> dsimp only at h
+  · split at h
+    · cases h
+      exact ⟨rfl, ha, Nat.sub_le _ _⟩
     · cases h
       exact ⟨rfl, ha, Nat.zero_le _⟩
     · cases h
       exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
     · cases h
-    · cases h
-      exact ⟨rfl, ha, Nat.sub_le _ _⟩
   split at h
   · cases h
     exact ⟨rfl, ha, Nat.zero_le _⟩
-  generalize prepareFirstFrame (Meter := FrameGasMeter) blockEnv.chainId.toNat
-    (frameCall fork blockEnv env gasPrice precompiles index frame { run with state := s2 }).1 s2
-    (frameCall fork blockEnv env gasPrice precompiles index frame { run with state := s2 }).2
-    [] ((∅ : Std.ExtTreeSet Address).insert env.tx.sender) = prep at h
-  cases prep with
-  | error err =>
-    obtain ⟨_, _⟩ := err
-    dsimp only at h
-    split at h
+  -- The entry charges of the call either halt the frame or let its code run.
+  split at h
+  · split at h
     · cases h
     · cases h
       exact ⟨rfl, Nat.le_refl _, Nat.zero_le _⟩
-  | ok first =>
-    dsimp only at h
-    obtain ⟨⟨evm, used⟩, -, h⟩ := bind_ok_iff.mp h
+  · obtain ⟨⟨evm, used⟩, -, h⟩ := bind_ok_iff.mp h
     split at h
     · cases h
       exact ⟨rfl, Nat.sub_le _ _, Nat.sub_le _ _⟩
@@ -265,7 +258,7 @@ private theorem runFrames_capped {blockEnv : BlockEnvironment fork} {env : Frame
     have ⟨hkeep, hexecution, _⟩ := executeFrame_receipt hframeOk
     have hcap := hframe _ _ _ _ hframeOk
     extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 jp3 at h
-    -- The refills lower the receipts so far, and the receipt of the frame is within its limit.
+    -- The refills lower the receipts so far, and the receipt of the frame is within its limits.
     have hr2 : Capped bound r2.receipts (all.take (index + 1)) := by
       rw [htake]
       refine Capped.append ?_ (.cons ⟨hexecution, hcap⟩ .nil)
@@ -301,7 +294,7 @@ private theorem Capped.sum_le {receipts : List FrameReceipt} {frames : List Fram
     have hs := hr.2
     omega
 
-/-- The receipt execution gas is at most the sum of the frame execution limits. -/
+/-- The execution gas of the receipts is at most the sum of the execution limits of the frames. -/
 private theorem Capped.executionSum_le {receipts : List FrameReceipt} {frames : List Frame}
     (h : Capped bound receipts frames) :
     (receipts.map (·.gasUsed.execution)).sum ≤ (frames.map (·.limits.execution.toNat)).sum := by
@@ -404,7 +397,7 @@ theorem checkFrameTransaction_standardGasLimit {chainId : UInt64} {tx : FrameTra
   · exact (validateFrameTransaction_ok (mapError_ok_iff.mp h)).2.2.2.2.2.2.2.2.2.2.1
   · cases h
 
-/-- Unused gas and gas used by the receipts add up to the frame limits. -/
+/-- The unused gas and the gas of the receipts add up to the gas limits of the frames. -/
 private theorem Capped.unused_eq {receipts : List FrameReceipt} {frames : List Frame}
     (h : Capped (·.limits.state.toNat) receipts frames) :
     ((frames.zip receipts).map fun p =>
@@ -423,32 +416,49 @@ private theorem Capped.unused_eq {receipts : List FrameReceipt} {frames : List F
     dsimp only at hs
     omega
 
-/-- A checked frame transaction returns one bounded receipt per frame.
+/-- A frame transaction returns one receipt per frame, within the limits of that frame. -/
+theorem processFrameTransaction_receipts_le_limits
+    (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
+      precompiles = .ok out) :
+    List.Forall₂ (fun r : FrameReceipt => fun f : Frame =>
+      r.gasUsed.execution ≤ f.limits.execution.toNat ∧
+        r.gasUsed.state ≤ f.limits.state.toNat) out.receipts env.tx.frames := by
+  unfold processFrameTransaction at h
+  obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
+  have hcap := runFrames_capped (bound := (·.limits.state.toNat))
+    (fun _ _ _ _ h => (executeFrame_receipt h).2.2) env.tx.frames _ 0 _ run hrun rfl
+    ⟨.nil, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩
+  -- The transaction returns the receipts of its frame loop.
+  cases hp : run.st.payer with
+  | none => rw [hp] at h; cases h
+  | some payer =>
+    rw [hp] at h
+    dsimp only at h
+    obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+    cases h
+    exact hcap
 
-The execution sum includes intrinsic and receipt execution gas.
+/-- The settled execution gas is the intrinsic gas and that of the receipts, held to the floor.
 
-The block execution charge is the maximum of that sum and the calldata floor.
-
-The net state charge is the sum of the receipt state gas. -/
-theorem processFrameTransaction_receiptAccounting
+It needs the anchor of the transaction to be that of its static rules. -/
+theorem processFrameTransaction_executionGas
     {chainId : UInt64}
     (hCheck : checkFrameTransaction fork chainId env.tx = .ok validation)
     (hAnchor : env.standardGasLimit = validation.standardGasLimit)
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .ok out) :
-    List.Forall₂ (fun r : FrameReceipt => fun f : Frame =>
-      r.gasUsed.execution ≤ f.limits.execution.toNat ∧
-        r.gasUsed.state ≤ f.limits.state.toNat) out.receipts env.tx.frames ∧
     out.settlement.executionGas =
       max (validation.intrinsic.execution + (out.receipts.map (·.gasUsed.execution)).sum)
-        validation.intrinsic.calldataFloor ∧
-    out.settlement.stateGas = (out.receipts.map (·.gasUsed.state)).sum := by
+        validation.intrinsic.calldataFloor := by
   have hStd := checkFrameTransaction_standardGasLimit hCheck
   unfold processFrameTransaction at h
   obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
   have hcap := runFrames_capped (bound := (·.limits.state.toNat))
     (fun _ _ _ _ h => (executeFrame_receipt h).2.2) env.tx.frames _ 0 _ run hrun rfl
     ⟨.nil, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩
+  -- The unused gas and the gas of the receipts add up to the gas limits of the frames.
   have hUnused := hcap.unused_eq
   cases hp : run.st.payer with
   | none => rw [hp] at h; cases h
@@ -459,7 +469,6 @@ theorem processFrameTransaction_receiptAccounting
     obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
     obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h
-    refine ⟨hcap, ?_, rfl⟩
     simp only [settleFrameGas]
     unfold executionLimits stateLimits at hStd
     congr 1
@@ -478,9 +487,9 @@ theorem processFrameTransaction_executionGas_le {chainId : UInt64}
     out.settlement.executionGas ≤
       max (validation.intrinsic.execution + executionLimits env.tx)
         validation.intrinsic.calldataFloor := by
-  obtain ⟨hcap, he, _⟩ := processFrameTransaction_receiptAccounting hCheck hAnchor h
-  have hc : Capped (·.limits.state.toNat) out.receipts env.tx.frames := hcap
-  rw [he]
+  have hc : Capped (·.limits.state.toNat) out.receipts env.tx.frames :=
+    processFrameTransaction_receipts_le_limits h
+  rw [processFrameTransaction_executionGas hCheck hAnchor h]
   have hle := hc.executionSum_le
   unfold executionLimits
   omega

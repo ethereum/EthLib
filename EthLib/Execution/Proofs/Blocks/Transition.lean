@@ -9,8 +9,6 @@ public import EthLib.Execution.Proofs.Blocks.Validate
 public import EthLib.Execution.Proofs.State.Tracker
 public import EthLib.Execution.Proofs.Blocks.Unfold
 public import EthLib.Execution.Proofs.Transactions.FrameInclusion
-public import Batteries.Data.List.Basic
-import EthLib.Execution.Proofs.Transactions.FrameGasBound
 
 /-!
 # Proofs: the state transition of a block
@@ -526,39 +524,6 @@ theorem applyFrameTransaction_eq_ok {env : BlockEnvironment fork} {index : Nat}
   cases h
   exact ⟨included, out, mapError_ok_iff.mp hi, mapError_ok_iff.mp ho, mapError_ok_iff.mp hb,
     rfl, rfl, rfl, rfl, rfl⟩
-
-/-- The typed receipt of an included frame transaction determines its block gas increment.
-
-Each frame receipt stays within its frame's limits.
-
-The execution sum includes intrinsic and receipt execution gas.
-
-The execution increment is the maximum of that sum and the calldata floor.
-
-The block counts the net receipt state gas and the transaction's blob gas separately. -/
-theorem applyFrameTransaction_receiptGas
-    {env : BlockEnvironment fork} {index : Nat}
-    {before after : BodyOutput fork} {tx : FrameTransactions.FrameTransaction}
-    {overrides : BodyOverrides}
-    (h : applyFrameTransaction (N := Except BlockError) env index before tx overrides =
-      .ok after) :
-    ∃ (included : FrameIncluded fork) (payer : Address) (receipts : List FrameReceipt),
-      checkFrameInclusion env.chainId env before.gas (.ofBlock before.block) tx = .ok included ∧
-      List.Forall₂ (fun r : FrameReceipt => fun f : FrameTransactions.Frame =>
-        r.gasUsed.execution ≤ f.limits.execution.toNat ∧
-          r.gasUsed.state ≤ f.limits.state.toNat) receipts tx.frames ∧
-      after.receipts = before.receipts ++
-        [(FrameTransactions.FRAME_TX_TYPE,
-          .frame included.since after.cumulativeGasUsed payer receipts)] ∧
-      after.gas = before.gas.add
-        ⟨max (included.validation.intrinsic.execution +
-          (receipts.map (·.gasUsed.execution)).sum) included.validation.intrinsic.calldataFloor,
-         (receipts.map (·.gasUsed.state)).sum,
-         Fees.BlobBaseFee.calculateTotalBlobGas (.frame tx)⟩ := by
-  obtain ⟨included, out, hi, ho, _, hg, _, hr, _, _⟩ := applyFrameTransaction_eq_ok h
-  obtain ⟨hcap, he, hs⟩ := processFrameTransaction_receiptAccounting
-    (checkFrameInclusion_ok hi).1 rfl ho
-  exact ⟨included, out.payer, out.receipts, hi, hcap, hr, by simpa only [he, hs] using hg⟩
 
 /-- Before Hegotá, a frame transaction makes its block invalid: its type does not exist. -/
 theorem applyFrameTransaction_of_lt_hegota {env : BlockEnvironment fork} {index : Nat}
