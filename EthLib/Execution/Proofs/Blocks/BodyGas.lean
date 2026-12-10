@@ -313,6 +313,19 @@ theorem applyTransactions_cumulativeGasUsed_le_sum {env : BlockEnvironment fork}
   intro p hp
   exact Nat.le_trans ((applyTransactions_receipts h).2.2 p hp) hSum
 
+/-- A block that passes its transition has a parent at an earlier or the same fork.
+
+Its gas limit passes the gas limit rule against that of the parent. -/
+theorem stateTransition_checkGasLimitAcross {chain : BlockChain} {block : Block fork Transaction}
+    {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
+    ∃ parent, chain.recent.getLast? = some parent ∧ parent.fork ≤ fork ∧
+      Fees.GasLimit.checkGasLimitAcross parent.fork fork block.header.gasLimit
+        parent.header.gasLimit = true := by
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  obtain ⟨parent, hLast, hFork, hHead⟩ := checkBlock_checkHeader run.checksOk
+  obtain ⟨-, -, -, -, hLimit, -⟩ := checkHeader_eq_ok_iff.mp hHead
+  exact ⟨parent, hLast, hFork, hLimit⟩
+
 /-- A block that passes its transition has a parent, the last recent block.
 
 The gas limit rule keeps 1024 times the gas limit of the block below 1025 times that of the parent.
@@ -321,11 +334,21 @@ That gas limit of the parent is the one that the rule reads, doubled at the firs
 theorem stateTransition_gasLimit_mul_lt {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
     ∃ parent, chain.recent.getLast? = some parent ∧ 1024 * block.header.gasLimit <
-      1025 * Fees.GasLimit.parentGasLimitForCheck parent.fork fork parent.header.gasLimit := by
-  obtain ⟨run, -⟩ := stateTransition_steps h
-  obtain ⟨parent, hLast, hFork, hHead⟩ := checkBlock_checkHeader run.checksOk
-  obtain ⟨-, -, -, -, hLimit, -⟩ := checkHeader_eq_ok_iff.mp hHead
-  exact ⟨parent, hLast, Fees.GasLimit.mul_lt_of_checkGasLimit hLimit⟩
+      1025 * Fees.GasLimit.parentGasLimitForCheck parent.fork fork parent.header.gasLimit :=
+  let ⟨parent, hLast, _, hLimit⟩ := stateTransition_checkGasLimitAcross h
+  ⟨parent, hLast, Fees.GasLimit.mul_lt_of_checkGasLimit hLimit⟩
+
+/-- A block that passes its transition has a gas limit below `1025 / 1024` times its parent's.
+
+Both are read as the rule reads them at a London block, where one before London is doubled. -/
+theorem stateTransition_londonGasLimit_mul_lt {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
+    (h : stateTransition chain block checkSeal = .ok post) :
+    ∃ parent, chain.recent.getLast? = some parent ∧
+      1024 * Fees.GasLimit.parentGasLimitForCheck fork .london block.header.gasLimit <
+        1025 * Fees.GasLimit.parentGasLimitForCheck parent.fork .london parent.header.gasLimit :=
+  let ⟨parent, hLast, hFork, hLimit⟩ := stateTransition_checkGasLimitAcross h
+  ⟨parent, hLast, Fees.GasLimit.mul_lt_london_of_checkGasLimitAcross hFork hLimit⟩
 
 /-- Up to BPO5, a block that passes its transition records its gas in 64 bits. -/
 theorem stateTransition_gas_lt_of_lt {chain : BlockChain} {block : Block fork Transaction}

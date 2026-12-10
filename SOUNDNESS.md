@@ -2782,8 +2782,19 @@ The inclusion check keeps the gas limit of each transaction at most that of the 
 Before Glamsterdam the cumulative gas of each receipt is at most the gas of the body (`applyTransactions_receipts`).
 So it is at most the gas limit (`applyTransactions_execution_le_of_lt`), as `applyTransactions_cumulativeGasUsed_le_of_lt` states.
 The bound on the parent is a hypothesis.
-The rule lets each block raise the gas limit by less than a 1024th, with no cap.
-So no theorem bounds the gas limit along a chain from its genesis.
+The rule lets each block raise the gas limit by less than a 1024th, with no cap: a parent below `2^63` may have a block at `2^63`.
+`ChainRun.gasLimit_lt` (`Execution/Proofs/Blocks/GasLimitChain.lean`) bounds the gas limit along a run of blocks that each pass their transition.
+The block at position `i` has a gas limit below `(1025 / 1024)^(i + 1)` times that of the last recent block of the chain where the run starts.
+Both are read as the rule reads them at a London block, so a gas limit before London counts double.
+The first London block may double the gas limit of its parent.
+`ChainRun.parentGasLimitForCheck_lt` gives the premise on the parent for the block at position `i` when `1025^i` times that gas limit is below `2^63 · 1024^i`.
+`ChainRun.gas_lt_of_lt` then gives both bounds for that block, before Glamsterdam.
+Both read the chain that the block runs on, which starts the rest of the run.
+From a gas limit of 30,000,000 the premise holds for the first 27,100 blocks of a run, and not for the next.
+These go one way, and the bound grows with the length of the run.
+So there is still no cap: no theorem bounds the gas limit along a chain of any length from its genesis.
+The chain where the run starts is free beyond having a last block: its state, its configuration and its older recent blocks.
+Whether each block checks its seal is free too.
 
 From Glamsterdam a receipt counts the gas after the refund, state gas included.
 `processTransaction_gasUsed_le_add` (`Execution/Proofs/Transactions/Process.lean`) proves that a transaction uses at most the execution gas plus the state gas it adds to its block.

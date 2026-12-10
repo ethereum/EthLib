@@ -135,6 +135,39 @@ theorem checkGasLimitAcross_double_of_london_le (h : .london ≤ parentFork)
   · have := ((checkGasLimit_iff _ _).mp hc).1
     omega
 
+/-- The gas limit that the rule reads is at most the one it reads at a London block. -/
+theorem parentGasLimitForCheck_le_london (parentFork fork : Fork) (parentGasLimit : Nat) :
+    parentGasLimitForCheck parentFork fork parentGasLimit ≤
+      parentGasLimitForCheck parentFork .london parentGasLimit := by
+  -- At a London block the rule doubles a parent before London, and at any block it doubles at most.
+  unfold parentGasLimitForCheck
+  by_cases hParent : parentFork < .london <;> by_cases hFork : Fork.london ≤ fork <;>
+    simp [hParent, hFork, BaseFee.ELASTICITY_MULTIPLIER] <;> omega
+
+/-- One block multiplies the gas limit read at a London block by less than `1025 / 1024`.
+
+The fork of the parent is at most that of the block. -/
+theorem mul_lt_london_of_checkGasLimitAcross {gasLimit parentGasLimit : Nat}
+    (hFork : parentFork ≤ fork)
+    (h : checkGasLimitAcross parentFork fork gasLimit parentGasLimit = true) :
+    1024 * parentGasLimitForCheck fork .london gasLimit <
+      1025 * parentGasLimitForCheck parentFork .london parentGasLimit := by
+  have step := mul_lt_of_checkGasLimit h
+  by_cases hBefore : fork < .london
+  · -- Before London both gas limits double, and the rule reads the parent's own.
+    have hParent : parentFork < .london := Nat.lt_of_le_of_lt hFork hBefore
+    have hNot : ¬ Fork.london ≤ fork := Nat.not_le_of_lt hBefore
+    have hLondon : Fork.london ≤ Fork.london := by decide
+    simp only [parentGasLimitForCheck, hBefore, hParent, hNot, hLondon, and_false, and_self,
+      ↓reduceIte, BaseFee.ELASTICITY_MULTIPLIER] at step ⊢
+    omega
+  · -- From London the block's gas limit is read as it is, and the parent's at most as at London.
+    have hBlock : parentGasLimitForCheck fork .london gasLimit = gasLimit := by
+      simp [parentGasLimitForCheck, hBefore]
+    have hParent := parentGasLimitForCheck_le_london parentFork fork parentGasLimit
+    rw [hBlock]
+    omega
+
 /-! ## The gas limit toward a target -/
 
 /-- The gas limit toward a target of at least 5000 follows the rule, after a parent of 5000 or more.
