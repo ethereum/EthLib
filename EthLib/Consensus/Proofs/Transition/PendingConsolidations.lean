@@ -5,6 +5,7 @@ public import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 public import EthLib.Consensus.Proofs.Transition.Genesis
 import EthLib.Consensus.Proofs.Transition.BalanceNotRaised
 import EthLib.Consensus.Proofs.Transition.Committees
+import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.EpochPending
 
 /-!
@@ -2144,18 +2145,6 @@ private theorem Appends.of_same {f : Fork} {s t : BeaconState preset f}
   rw [show t.pendingConsolidations electra = s.pendingConsolidations electra from
     congrFun (queue electra) electra, List.append_nil]
 
-/-- A validator active at an epoch has an activation epoch that is set. -/
-private theorem activation_set {w : Validator} {epoch : Epoch}
-    (later : epoch < w.exitEpoch) (active : w.activationEpoch ≤ epoch) :
-    w.activationEpoch ≠ FAR_FUTURE_EPOCH := by
-  intro far
-  have bound := w.exitEpoch.toNat_lt
-  have farNat : FAR_FUTURE_EPOCH.toNat = 18446744073709551615 := rfl
-  have lt := UInt64.lt_iff_toNat_lt.mp later
-  have le := UInt64.le_iff_toNat_le.mp active
-  rw [far, farNat] at le
-  omega
-
 /-- Appends compose: the registry lifecycle keeps each exit that is assigned. -/
 private theorem Appends.trans {f : Fork} {s u t : BeaconState preset f}
     (one : Appends s u) (two : Appends u t) (first : RegistryLifecycle s u)
@@ -2170,7 +2159,10 @@ private theorem Appends.trans {f : Fork} {s u t : BeaconState preset f}
     · obtain ⟨w, read, later, assigned, active⟩ := new c old
       obtain ⟨w', read', kept⟩ := life.validators _ w read
       have exit := kept.exitEpoch assigned
-      have activation := kept.activationEpoch (activation_set later active)
+      have activation := kept.activationEpoch
+        (Internal.assigned_of_active (epoch := getCurrentEpoch s) (by
+          simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq]
+          exact ⟨active, later⟩))
       exact ⟨w', read', by rw [exit]; exact later, by rw [exit]; exact assigned,
         by rw [activation]; exact active⟩
     · obtain ⟨w, read, later, assigned, active⟩ := new' c fresh

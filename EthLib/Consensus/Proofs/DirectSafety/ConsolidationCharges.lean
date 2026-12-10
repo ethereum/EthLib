@@ -36,6 +36,7 @@ private theorem consolidationCredits_append_single (events : List (BalanceEvent 
     (e : BalanceEvent preset) :
     consolidationCredits (events ++ [e]) =
       consolidationCredits events + if e.source = .consolidations then e.creditLimit else 0 := by
+  rw [consolidationCredits_append]
   simp [consolidationCredits]
 
 /-- From the start `s` of an epoch replay, the replay so far at `p`.
@@ -328,12 +329,9 @@ private theorem slot_queue {m m' : ForkedBeaconState preset}
   -- No crossing records a consolidation.
   have noCrossing {crossings : List (BalanceEvent preset)}
       (crossingOk : upgradeBalanceReplay (config := config) (checks := checks)
-        ⟨m.fork, advanced⟩ = .ok crossings) : consolidationCredits crossings = 0 := by
-    have crossing := upgradeBalanceReplay_crossing crossingOk
-    unfold consolidationCredits
-    refine List.sum_eq_zero fun x member => ?_
-    obtain ⟨e, inside, rfl⟩ := List.mem_map.mp member
-    simp [crossing e inside]
+        ⟨m.fork, advanced⟩ = .ok crossings) : consolidationCredits crossings = 0 :=
+    consolidationCredits_eq_zero fun e inside =>
+      (upgradeBalanceReplay_crossing crossingOk e inside).symm ▸ by decide
   rcases epochIfLast_cases run.epochedOk with ⟨last, epochOk⟩ | ⟨notLast, same⟩
   · -- At the last slot of an epoch, the replay before the payments drops a prefix.
     obtain ⟨middle, paid, head, paidOk, tail⟩ := processEpoch_cut .payments epochOk
@@ -361,8 +359,7 @@ private theorem slot_queue {m m' : ForkedBeaconState preset}
     · rw [noCrossing crossingOk]
       exact Nat.zero_le _
     · obtain ⟨-, rfl⟩ := Prod.mk.inj (Except.ok.inj (recordOk'.symm.trans recordOk))
-      rw [consolidationCredits, List.map_append, List.sum_append, ← consolidationCredits,
-        ← consolidationCredits, noCrossing crossingOk, Nat.add_zero, ← cachedQueue]
+      rw [consolidationCredits_append, noCrossing crossingOk, Nat.add_zero, ← cachedQueue]
       refine bound.trans (Nat.le_of_eq ?_)
       congr 1
       exact List.map_congr_left fun c _ => cachedEffective _
@@ -495,11 +492,6 @@ private def Ledger {m : ForkedBeaconState preset} (run : Run config checks w m)
     (added.map (·.2)).Subperm run.departureCharges ∧
     (∀ p ∈ added, p.2.index = p.1.sourceIndex.toNat) ∧
     consolidationCredits events ≤ (((tagged w added).take k).map (entryBound run)).sum
-
-/-- The consolidation credits of two lists add up. -/
-private theorem consolidationCredits_append (one two : List (BalanceEvent preset)) :
-    consolidationCredits (one ++ two) = consolidationCredits one + consolidationCredits two := by
-  simp [consolidationCredits]
 
 /-- The empty run has read nothing. -/
 private theorem Ledger.nil : Ledger (Run.nil : Run config checks w w) [] := by
@@ -679,13 +671,8 @@ private theorem Ledger.run {y : ForkedBeaconState preset} (tail : Run config che
       · rfl
       · -- A block records no consolidation.
         rw [consolidationCredits_append]
-        have none := Step.block_balanceEvents_no_consolidations addedOk
-        have zero : consolidationCredits added = 0 := by
-          unfold consolidationCredits
-          refine List.sum_eq_zero fun x member => ?_
-          obtain ⟨e, inside, rfl⟩ := List.mem_map.mp member
-          simp [none e inside]
-        rw [zero, Nat.add_zero]
+        rw [consolidationCredits_eq_zero (Step.block_balanceEvents_no_consolidations addedOk),
+          Nat.add_zero]
     | slot ok =>
       refine ledger.slot sources ?_
       rcases recorded with rfl | found

@@ -39,6 +39,19 @@ def consolidationSources : List (BalanceEvent preset) → Finset Nat
 def consolidationCredits (events : List (BalanceEvent preset)) : Nat :=
   (events.map fun e => if e.source = .consolidations then e.creditLimit else 0).sum
 
+/-- The consolidation credits of two lists add up. -/
+theorem consolidationCredits_append (one two : List (BalanceEvent preset)) :
+    consolidationCredits (one ++ two) = consolidationCredits one + consolidationCredits two := by
+  simp [consolidationCredits]
+
+/-- A list with no consolidation event has no consolidation credit. -/
+theorem consolidationCredits_eq_zero {events : List (BalanceEvent preset)}
+    (none : ∀ e ∈ events, e.source ≠ .consolidations) : consolidationCredits events = 0 := by
+  unfold consolidationCredits
+  refine List.sum_eq_zero fun x member => ?_
+  obtain ⟨e, inside, rfl⟩ := List.mem_map.mp member
+  simp [none e inside]
+
 /-- The balance that the sources of the consolidation events can pay out.
 
 Each source counts its balance at `x` and the credits of its other events.
