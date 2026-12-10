@@ -10,6 +10,8 @@ import EthLib.Base.Proofs.Bytes
 
 Two frame transactions with one hash are equal, or one call of Keccak-256 in the hash collides.
 
+Two with one signature hash agree on all but their proofs, or Keccak-256 collides.
+
 The witness hash binds the proofs that the signature hash elides, so no rule of validity is needed.
 
 The sources are the [Signature Hash][sig] and [Transaction Hash][tx] sections of EIP-8141.
@@ -122,6 +124,20 @@ theorem mode_eq_of_elidedFrameItem {f1 f2 : Frame} (h : elidedFrameItem f1 = eli
   rw [hx1, hx2] at h
   exact Frame.mode_eq_of_itemWith h
 
+/-- Two proof frames with one elided item have one claim, and proofs of one length. -/
+theorem claim_eq_of_elidedFrameItem {f1 f2 : Frame} (h : elidedFrameItem f1 = elidedFrameItem f2)
+    (hproof : f1.mode = .proof) :
+    f1.data.extract 0 PROOF_CLAIM_LENGTH = f2.data.extract 0 PROOF_CLAIM_LENGTH ∧
+      (f1.data.extract PROOF_CLAIM_LENGTH f1.data.size).size =
+        (f2.data.extract PROOF_CLAIM_LENGTH f2.data.size).size := by
+  have hproof2 : f2.mode = .proof := mode_eq_of_elidedFrameItem h ▸ hproof
+  unfold elidedFrameItem at h
+  rw [ite_eq_left hproof, ite_eq_left hproof2] at h
+  -- The elided data item is the claim, then the length of the proof.
+  have hx := Item.list.inj (Frame.dataItem_eq_of_itemWith h)
+  simp only [List.cons.injEq] at hx
+  exact ⟨Codec.toItem_injective hx.1, scalar_injective _ _ hx.2.1⟩
+
 /-- Two frames with one elided item are equal, if their proofs agree when they are proof frames. -/
 theorem eq_of_elidedFrameItem {f1 f2 : Frame} (h : elidedFrameItem f1 = elidedFrameItem f2)
     (hp : f1.mode = .proof →
@@ -130,13 +146,10 @@ theorem eq_of_elidedFrameItem {f1 f2 : Frame} (h : elidedFrameItem f1 = elidedFr
   have hm := mode_eq_of_elidedFrameItem h
   by_cases hproof : f1.mode = .proof
   · have hproof2 : f2.mode = .proof := hm ▸ hproof
+    have hc := (claim_eq_of_elidedFrameItem h hproof).1
     unfold elidedFrameItem at h
     rw [ite_eq_left hproof, ite_eq_left hproof2] at h
     apply Frame.eq_of_itemWith h
-    -- The elided data item is the claim, then the length of the proof.
-    have hx := Item.list.inj (Frame.dataItem_eq_of_itemWith h)
-    simp only [List.cons.injEq] at hx
-    have hc := Codec.toItem_injective hx.1
     rw [← claim_append_proof f1.data, ← claim_append_proof f2.data, hc, hp hproof]
   · have hproof2 : ¬f2.mode = .proof := hm ▸ hproof
     unfold elidedFrameItem at h
@@ -211,6 +224,26 @@ theorem exists_encode_of_frameTransactionHash {tx : FrameTransaction} {d : Hash3
   obtain ⟨p, hp, hd⟩ := bind_ok_iff.mp h
   exact ⟨s, hs, p, hp, Except.ok.inj hd⟩
 
+/-- Two frame transactions with one signature hash have one elided item, or Keccak-256 collides.
+
+The elided item keeps every field and every frame, with each proof replaced by its length. -/
+theorem frameSignatureHash_binding {tx1 tx2 : FrameTransaction} {s : Hash32}
+    (hash1 : frameSignatureHash tx1 = .ok s) (hash2 : frameSignatureHash tx2 = .ok s) :
+    tx1.itemWith elidedFrameItem = tx2.itemWith elidedFrameItem ∨
+      ∃ p1 p2 : ByteArray,
+        encode (tx1.itemWith elidedFrameItem) = .ok p1 ∧
+        encode (tx2.itemWith elidedFrameItem) = .ok p2 ∧
+        Trie.IsCollision keccak256 (typedBytes FRAME_TX_TYPE p1, typedBytes FRAME_TX_TYPE p2) := by
+  obtain ⟨p1, hp1, hs1⟩ := exists_encode_of_frameSignatureHash hash1
+  obtain ⟨p2, hp2, hs2⟩ := exists_encode_of_frameSignatureHash hash2
+  -- Equal inputs to Keccak-256, or a collision.
+  by_cases hsig : typedBytes FRAME_TX_TYPE p1 = typedBytes FRAME_TX_TYPE p2
+  case neg => exact .inr ⟨p1, p2, hp1, hp2, hsig, hs1.trans hs2.symm⟩
+  have hpp := typedBytes_injective _ hsig
+  subst hpp
+  -- RLP is injective, so the elided items agree.
+  exact .inl (encode_injective _ _ _ hp1 hp2)
+
 /-! ## The collisions -/
 
 /-- The collisions of Keccak-256 inside the hash of a frame transaction, between `tx1` and `tx2`.
@@ -284,13 +317,8 @@ theorem frameTransactionHash_binding {tx1 tx2 : FrameTransaction} {d : Hash32}
   have hw : frameWitnessHash tx1 = frameWitnessHash tx2 := Codec.toItem_injective hitem.2.1
   subst hs
   -- The signature hash: equal elided transactions, or a collision.
-  obtain ⟨q1, hq1, hsq1⟩ := exists_encode_of_frameSignatureHash hs1
-  obtain ⟨q2, hq2, hsq2⟩ := exists_encode_of_frameSignatureHash hs2
-  by_cases hsig : typedBytes FRAME_TX_TYPE q1 = typedBytes FRAME_TX_TYPE q2
-  case neg => exact .inr (.inr (.inl ⟨q1, q2, hq1, hq2, hsig, hsq1.trans hsq2.symm⟩))
-  have hqq := typedBytes_injective _ hsig
-  subst hqq
-  have helided := encode_injective _ _ _ hq1 hq2
+  rcases frameSignatureHash_binding hs1 hs2 with helided | collision
+  case inr => exact .inr (.inr (.inl collision))
   -- The witness hash: equal joined digests, or a collision.
   unfold frameWitnessHash at hw
   by_cases hj : ((tx1.frames.filter (·.mode = .proof)).map fun f =>
@@ -307,67 +335,5 @@ theorem frameTransactionHash_binding {tx1 tx2 : FrameTransaction} {d : Hash32}
       (FrameTransaction.frameItems_eq_of_itemWith helided) hdigests with hf | collision
   · exact .inl (FrameTransaction.eq_of_itemWith helided hf)
   · exact .inr (.inr (.inr (.inr collision)))
-
-/-- Equal elided frame items give equal elided items at every zipped pair. -/
-private theorem elided_eq_of_zip {l1 l2 : List Frame}
-    (h : l1.map elidedFrameItem = l2.map elidedFrameItem) :
-    ∀ p ∈ List.zip l1 l2, elidedFrameItem p.1 = elidedFrameItem p.2 := by
-  induction l1 generalizing l2 with
-  | nil =>
-    intro p hp
-    cases l2 with
-    | nil => cases hp
-    | cons _ _ => simp at h
-  | cons f rest ih =>
-    cases l2 with
-    | nil => simp at h
-    | cons g rest2 =>
-      simp only [List.map_cons, List.cons.injEq] at h
-      intro p hp
-      cases hp with
-      | head => exact h.1
-      | tail _ hp => exact ih h.2 p hp
-
-/-- Equal signature hashes bind elided fields, claims, and proof sizes up to a Keccak collision. -/
-theorem frameSignatureHash_binding {tx1 tx2 : FrameTransaction} {s : Hash32}
-    (h1 : frameSignatureHash tx1 = .ok s) (h2 : frameSignatureHash tx2 = .ok s) :
-    ((tx1.chainId = tx2.chainId ∧ tx1.nonceKeys = tx2.nonceKeys ∧
-      tx1.nonceSeq = tx2.nonceSeq ∧ tx1.sender = tx2.sender ∧
-      tx1.frames.map elidedFrameItem = tx2.frames.map elidedFrameItem ∧
-      tx1.fees = tx2.fees ∧ tx1.blobVersionedHashes = tx2.blobVersionedHashes) ∧
-    (∀ p ∈ List.zip tx1.frames tx2.frames, p.1.mode = .proof →
-      p.1.data.extract 0 PROOF_CLAIM_LENGTH = p.2.data.extract 0 PROOF_CLAIM_LENGTH ∧
-      (p.1.data.extract PROOF_CLAIM_LENGTH p.1.data.size).size =
-        (p.2.data.extract PROOF_CLAIM_LENGTH p.2.data.size).size)) ∨
-    (∃ q1 q2 : ByteArray,
-      encode (tx1.itemWith elidedFrameItem) = .ok q1 ∧
-      encode (tx2.itemWith elidedFrameItem) = .ok q2 ∧
-      Trie.IsCollision keccak256 (typedBytes FRAME_TX_TYPE q1, typedBytes FRAME_TX_TYPE q2)) := by
-  obtain ⟨q1, hq1, hsq1⟩ := exists_encode_of_frameSignatureHash h1
-  obtain ⟨q2, hq2, hsq2⟩ := exists_encode_of_frameSignatureHash h2
-  by_cases hsig : typedBytes FRAME_TX_TYPE q1 = typedBytes FRAME_TX_TYPE q2
-  case neg => exact .inr ⟨q1, q2, hq1, hq2, hsig, hsq1.trans hsq2.symm⟩
-  have hqq := typedBytes_injective _ hsig
-  subst hqq
-  have helided := encode_injective _ _ _ hq1 hq2
-  have hframes := FrameTransaction.frameItems_eq_of_itemWith helided
-  -- Recover the non-frame transaction fields by equating both transactions on empty frames.
-  have htx : { tx1 with frames := [] } = { tx2 with frames := [] } := by
-    apply FrameTransaction.eq_of_itemWith (g := elidedFrameItem)
-    · unfold FrameTransaction.itemWith at helided ⊢
-      simp only [Item.list.injEq, List.cons.injEq] at helided
-      obtain ⟨hc, hk, hn, hs, -, hfee, hb, -⟩ := helided
-      rw [hc, hk, hn, hs, hfee, hb]
-    · rfl
-  obtain ⟨hcid, hnk, hns, hsd, -, hfe, hbv⟩ := FrameTransaction.mk.inj htx
-  refine .inl ⟨⟨hcid, hnk, hns, hsd, hframes, hfe, hbv⟩, ?_⟩
-  intro p hp hmode
-  have hitem := elided_eq_of_zip hframes p hp
-  have hmode2 : p.2.mode = .proof := (mode_eq_of_elidedFrameItem hitem).symm.trans hmode
-  unfold elidedFrameItem at hitem
-  rw [ite_eq_left hmode, ite_eq_left hmode2] at hitem
-  have hx := Item.list.inj (Frame.dataItem_eq_of_itemWith hitem)
-  simp only [List.cons.injEq] at hx
-  exact ⟨Codec.toItem_injective hx.1, EthLib.Serialization.Rlp.scalar_injective _ _ hx.2.1⟩
 
 end EthLib.Execution.Transactions
