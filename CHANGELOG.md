@@ -12,6 +12,10 @@ Not yet released.
 - In Lean, `LinkWithChurn.le_of_run` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the churn term of a link that the justification step after a run justifies, by the bound of `churnTerm_le` at the end of the run (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `churnTerm_processSlot` (new, same file) shows that caching the roots of a slot keeps that churn term.
   `Transition/DepartureQueue/Window.lean` now imports `Transition/FfgJustification.lean` publicly, since its statement reads `LinkWithChurn`.
+  `exitTerm_le` (new, same file) bounds the stake that leaves the active set at any epoch by the departure queues, and `churnTerm_le` now follows from it.
+  `stake_sdiff_activeSetAt_le_of_run` and `slack_le_of_mem_justifyingBalances` (new, `Transition/FfgSlackChurn.lean`) bound the slack of a checkpoint along a chain, under each of its weights, by those queues.
+  `exists_exitEpoch_eq_of_mem_sdiff_active_next` (new, `Transition/FfgJustification.lean`) gives the exit of a validator active in one epoch and not the next, and the lemma for the previous and the current epoch follows from it.
+  `le_activityFixedEpoch` moves from `ForkChoice/CommitteeAgreement.lean` to `Transition/Committees.lean`, with the same name.
 
 - In Lean, for an attester slashing built from two aggregates that runs accepted, its failure at a slashing state is characterized, and an accepted one slashes every slashable validator in both (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `isValidIndexedAttestation_of_signerKeys` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`) carries the validity of an indexed attestation to a state where each signer keeps its key.

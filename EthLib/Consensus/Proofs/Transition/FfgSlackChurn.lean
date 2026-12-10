@@ -17,8 +17,7 @@ Its second set is the active set of the next epoch, and its weights are effectiv
 
 Each weight comes from a state whose epoch step may justify the checkpoint.
 
-The slack under that weight is the stake of the validators that leave the active set at the next
-epoch.
+The slack under that weight is the stake of the validators that leave at the next epoch.
 
 Before Gloas, a run from Electra to that state bounds it by its exits and consolidations.
 
@@ -96,8 +95,7 @@ The weight is the effective balances of a state whose epoch step may justify the
 
 The checkpoint is of the current or the previous epoch of that state.
 
-A run from Electra to that state bounds the slack under the weight by its exits and
-consolidations.
+A run from Electra to that state bounds the slack under the weight by its departures.
 
 Each charge of that run must be at most `big`. -/
 theorem slack_le_of_mem_justifyingBalances {β : Type*} {block : Root → β}
