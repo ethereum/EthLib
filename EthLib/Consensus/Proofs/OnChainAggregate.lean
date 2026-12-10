@@ -150,7 +150,9 @@ private theorem mem_getAttestingIndices_of_single (electra : .pectra ≤ fork)
 
 The check is the indexed check with the BLS checks, at one state for all of them.
 
-Each network aggregate names one committee, with one bit per member, and passes the check.
+The network aggregates share one data.
+
+Each names one committee, with one bit per member, and passes the check.
 
 Their committees differ, and no validator attests in two of them. -/
 theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}

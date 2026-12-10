@@ -5763,16 +5763,18 @@ It also shows that the contributions name distinct subcommittees below the numbe
 `isValidIndexedAttestation_of_computeOnChainAggregate` (`Consensus/Proofs/OnChainAggregate.lean`) shows that, from Electra, the on-chain aggregate of network aggregates passes `isValidIndexedAttestation` with the BLS checks at a state when each of them passes it at that state.
 Every check reads that one state: the shuffle of the epoch of the slot, the committees at the slot, the keys of the registry and the domain of the target epoch.
 The network aggregates share one data, and each names exactly one committee of its slot, with one aggregation bit per member of it.
-`validateAggregateAndProof` checks each aggregate alone: it rejects an aggregate that names other than one committee, but it reads the committee in the state of the vote's target, and no theorem relates that state to the state of the theorem.
+`validateAggregateAndProof` checks each aggregate alone: it rejects an aggregate that names other than one committee or has other than one bit per member of it.
+It reads that committee in the state of the vote's target, and no theorem relates that state to the state of the theorem.
 Nothing in gossip makes aggregates share one data; the proposer, not gossip, groups the aggregates by their data.
 Their committees differ, and no validator attests in two of them.
 A proposer that joins two aggregates of one committee breaks the condition that the committees differ, and the theorem then says nothing.
-Each attester is a member of its committee, so committees that do not overlap give the second condition.
+Each attester is a member of its committee, so committees that do not overlap give the condition that no validator attests in two of them.
 `getBeaconCommittees_nodup` shows that the committees of a slot do not overlap when the count of active validators of the epoch times its committees fits 64 bits and the registry is within its limit.
-No theorem composes the two into the second condition.
+No theorem composes the two into that condition.
 The theorem goes one way: an on-chain aggregate that passes says nothing of the network aggregates.
 It shows only the indexed check, not that `processAttestation` accepts the attestation.
-The attestation step also checks the inclusion window, the source checkpoint, that the data index is zero, that each committee index is below the count of the slot, and that the bits have the total length of the committees; no theorem covers them for this aggregate.
+The attestation step also checks the inclusion window, that the target epoch is the previous or the current epoch and is the epoch of the slot, the source checkpoint, and that the data index is allowed (0 before Gloas, 0 or 1 from Gloas).
+It also checks that each committee index is below the count of the slot, that each committee has an attester, and that the bits have the total length of the committees; no theorem covers these checks for this aggregate.
 The BLS step is `fastAggregateVerify_aggregate_of_verified` (`Cryptography/Proofs/Bls/AggregatePerm.lean`).
 Signatures that each pass `fastAggregateVerify` on the same message under their own keys aggregate to a signature that passes under all of the keys, unless that aggregate is the point at infinity.
 It needs no condition on the keys, and so no proof of possession.
