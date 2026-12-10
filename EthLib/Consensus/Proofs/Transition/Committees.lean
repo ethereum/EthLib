@@ -72,6 +72,15 @@ theorem activityFixedEpoch_toNat {post : Base.Fork} (state : BeaconState preset 
       min ((getCurrentEpoch state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat) (2 ^ 64 - 1) := by
   rw [activityFixedEpoch, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
 
+/-- An epoch at most one after the current epoch is within the fixed epoch of activity. -/
+theorem le_activityFixedEpoch {state : BeaconState preset fork} {epoch : Epoch}
+    (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    (near : epoch.toNat ≤ (getCurrentEpoch state).toNat + 1) :
+    epoch ≤ activityFixedEpoch state := by
+  rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
+  have := epoch.toNat_lt
+  omega
+
 /-- The current epoch is at most the fixed epoch. -/
 theorem getCurrentEpoch_le_activityFixedEpoch (state : BeaconState preset fork) :
     getCurrentEpoch state ≤ activityFixedEpoch state := by
