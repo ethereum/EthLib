@@ -328,6 +328,67 @@ theorem Reachable.known_of_blockState
     · simp only [same, ↓reduceIte] at found ⊢
       exact ih found
 
+
+/-- In a reachable store, a known block whose parent is unknown has the parent root of the anchor.
+
+Each block that a handler adds has a parent with a state, so a known one. -/
+theorem Reachable.parentRoot_of_unknown_parent
+    (reachable : Reachable config anchorState anchorBlock store) {root : Root}
+    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    (unknown : store.blocks[block.parentRoot]? = none) :
+    block.parentRoot = anchorBlock.parentRoot := by
+  induction reachable generalizing root block with
+  | anchor made =>
+    -- The only block is the anchor.
+    obtain ⟨anchorRoot, -, blocks, -⟩ := getForkchoiceStore_maps made
+    rw [blocks, getElem?_insert_root] at found
+    by_cases same : anchorRoot = root
+    · simp only [same, ↓reduceIte, Option.some.injEq] at found
+      rw [found]
+    · simp [same] at found
+  | tick _ ticked holds =>
+    have blocks := (onTick_frame ticked).2.2.1
+    rw [blocks] at found unknown
+    exact holds found unknown
+  | attestation _ attested holds =>
+    have blocks := (onAttestation_frame attested).2.1
+    rw [blocks] at found unknown
+    exact holds found unknown
+  | attesterSlashing _ slashed holds =>
+    have blocks := (onAttesterSlashing_frame slashed).2.1
+    rw [blocks] at found unknown
+    exact holds found unknown
+  | payloadAttestation _ voted holds =>
+    have blocks := (onPayloadAttestationMessage_onlyPtcVotes voted).frame.2.1
+    rw [blocks] at found unknown
+    exact holds found unknown
+  | envelope _ accepted holds =>
+    have blocks := (onExecutionPayloadEnvelope_frame accepted).2.1
+    rw [blocks] at found unknown
+    exact holds found unknown
+  | inclusionList _ accepted holds =>
+    have blocks := (onInclusionList_frame accepted).2.1
+    rw [blocks] at found unknown
+    exact holds found unknown
+  | @block before after checks sources signed earlier added holds =>
+    rcases onBlock_same_or_insert added with
+      same | ⟨blockRoot, -, new, blocks, pre, state, parentState, -, -⟩
+    · subst same
+      exact holds found unknown
+    rw [blocks, getElem?_insert_root] at found unknown
+    by_cases isNew : blockRoot = root
+    · -- The new block's parent has a state, so the store already knew it.
+      simp only [isNew, ↓reduceIte, Option.some.injEq] at found
+      subst found
+      obtain ⟨parent, parentKnown⟩ := earlier.known_of_blockState parentState
+      split at unknown
+      · cases unknown
+      · rw [parentKnown] at unknown
+        cases unknown
+    · simp only [isNew, ↓reduceIte] at found
+      split at unknown
+      · cases unknown
+      · exact holds found unknown
 /-- A reachable store keeps no state at a root without a known block. -/
 theorem Reachable.blockState_eq_none
     (reachable : Reachable config anchorState anchorBlock store) {root : Root}
@@ -693,8 +754,6 @@ private theorem bidParentHash_of_stateTransition (gloas : .glamsterdam ≤ fork)
 
 A block checks its bid's parent hash against the latest hash of the state that it runs on. -/
 theorem Reachable.linkedBids (reachable : Reachable config anchorState anchorBlock store)
-    -- The anchor block must sit at or before the slot of the anchor state.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The anchor state must name hashes of the bid of the anchor block.
     (anchorHashes : ∀ gloas : .glamsterdam ≤ fork,
       (anchorState.latestBlockHash gloas =
@@ -756,7 +815,6 @@ theorem Reachable.linkedBids (reachable : Reachable config anchorState anchorBlo
       rw [blocks, getElem?_insert_root] at unknown
       simpa [notAnchorParent] using unknown
     have linkedBefore := holds unknownBefore
-    have links := earlier.linked_of_unknown anchorSlot unknownBefore
     have hashes : before.StatesKeepBidHashes := by
       exact earlier.statesKeepBidHashes anchorHashes
     intro r b p found parentFound gloas
@@ -777,7 +835,7 @@ theorem Reachable.linkedBids (reachable : Reachable config anchorState anchorBlo
     · simp only [isNew, ↓reduceIte] at found
       by_cases newParent : blockRoot = b.parentRoot
       · -- An old block whose parent is new had an unknown parent, so it names the anchor's.
-        have orphan := links.orphan r b found (by rw [← newParent]; exact new)
+        have orphan := earlier.parentRoot_of_unknown_parent found (by rw [← newParent]; exact new)
         exact absurd (newParent.trans orphan) notAnchorParent
       · simp only [newParent, ↓reduceIte] at parentFound
         exact linkedBefore r b p found parentFound gloas

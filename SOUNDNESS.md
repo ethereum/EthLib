@@ -6157,13 +6157,14 @@ The optimistic set follows payload chains instead, which carry the expected bloc
 Both stores must hold the same blocks and start from the same first invalid block, and both removals must succeed.
 It also takes linked bids (`Store.LinkedBids`, `ForkChoice/Reachable.lean`).
 Each known block with a known parent has a bid whose parent block hash is the block hash of the parent's bid, or that bid's parent block hash.
-Without linked bids the two removals differ in both directions.
+Without linked bids the payload chain and the edges that the fork choice walks can disagree in both directions.
 Two kernel-checked examples of three blocks show it, one for each direction.
 In each, the payload chain of the top block and the statuses of the edges that the fork choice walks disagree on whether that block builds on the first block's payload.
+The examples check those values only; they do not run either removal.
 `Reachable.linkedBids` discharges the premise for a store that the handlers build.
 Each block checks the parent hash of its bid against the latest block hash of the state that it runs on, and `Reachable.statesKeepBidHashes` names that hash.
-It takes three conditions on the anchor, which are the caller's.
-The anchor block sits at or before the slot of its state, and its parent root names no known block, as `Reachable.parentsBelow` also asks.
+It takes two conditions on the anchor, which are the caller's.
+The parent root of the anchor names no known block, so no later block becomes its parent.
 The anchor state names hashes of the anchor's bid, which the state after the anchor block meets with no payload of it applied.
 The theorem reads only the blocks and the optimistic roots.
 It leaves out the payloads that the fork choice keeps, the votes that its removal drops, and every signature.
