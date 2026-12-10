@@ -6766,7 +6766,17 @@ If the two justified checkpoints of the state before the step are slack-justifie
 A new current justified checkpoint must match the state of that step.
 Its set is the active set of its epoch, its set of weights holds the effective balances, and each member of both of its sets is active in the current epoch.
 In that single step, only the step that changes the current justified checkpoint reads them, so the effective balances may change before a later step.
-Two branches can justify the same checkpoint in different states; its set of weights holds the balances of both, but its validator set must be the active set of its epoch in both states, and no theorem shows that yet.
+Two branches can justify the same checkpoint in different states; its set of weights holds the balances of both, but its validator set must be the active set of its epoch in both states.
+`activeSetAt_eq_of_chainSteps` (`Consensus/Proofs/Transition/FfgSlackActive.lean`) shows it for two branches that are runs of steps of a chain from one shared state.
+Both read one active set in each epoch up to the current epoch of the shared state plus `MAX_SEED_LOOKAHEAD`, capped at `2^64 - 1`.
+A step sets an activation or an exit epoch only after that bound, through [`compute_activation_exit_epoch`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/phase0/beacon-chain.md#compute_activation_exit_epoch), so each branch keeps the activity of the shared state up to it (`activeKept_of_chainSteps`).
+`getActiveValidatorIndices_eq_of_chainSteps` (`Consensus/Proofs/Transition/ActiveKept.lean`) states the same for the lists of active indices, and the theorem on the model's sets follows from it.
+For a checkpoint of epoch `e`, a caller discharges the shared state with the run that both branches share, up to a state at or after the first slot of epoch `e - MAX_SEED_LOOKAHEAD`.
+The theorem takes no premise on the checkpoint, and it covers neither its justification, its weights nor the votes of its links.
+It covers the second set of the checkpoint, the active set of epoch `e + 1`, only when that epoch is within the bound too.
+No theorem proves the converse: one active set in an epoch does not imply that the two branches share a state.
+For two branches that split before that slot, no theorem yet gives their states at the first slot of `e` one activity in epoch `e`, so their validator sets for the checkpoint stay open.
+That needs evidence on states or block bodies, which `HashEvidence` excludes by design: its collision search reads only the hashes inside the roots of block headers.
 That single step asks a match only for the new current justified checkpoint; the hypotheses of a chain step ask it for both recent epochs at each end of an epoch, since finalization also reads a previous target that the same step justifies.
 The step also needs the previous justified epoch below the previous epoch once justification runs, and the source block of each recent link in the chain of its target block.
 `slackJustifiedCheckpoints_of_chain` (`Consensus/Proofs/Transition/FfgSlackChain.lean`) carries these steps along a chain from the genesis state built from deposits, for a set of votes that holds the votes of each block step.
