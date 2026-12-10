@@ -4603,8 +4603,8 @@ It also assumes that the effective balances of those validators are whole number
 It replaces that assumption with an invariant of the state: each effective balance of the source of balances is a whole number of increments.
 It also assumes that the increment of the preset is a whole number of 100 Gwei, as 10^9 Gwei is.
 `Store.Reachable.checkpointState_aligned` and `Store.Reachable.getPulledUpHeadState_aligned` (`Consensus/Proofs/ForkChoice/Checkpoints.lean`) derive the invariant for each checkpoint state and each pulled-up state of the head of a reachable store.
-They need the anchor state to keep `Invariant`, and the largest effective balances of the preset to be whole numbers of increments (`MaxEffectiveBalancesAligned`), as mainnet and minimal are.
-It also assumes that each supporter of the block is a member of the committees of the range.
+They need the anchor state to satisfy `Invariant`, and the largest effective balances of the preset to be whole numbers of increments (`MaxEffectiveBalancesAligned`), as mainnet and minimal are.
+`lt_two_mul_honest_supportersOf_of_isOneConfirmed` also assumes that each supporter of the block is a member of the committees of the range.
 The store checks a vote against the committees in the state of its target, while the rule reads them in the state of the head.
 In a store with a forward clock, `Store.ForwardReachable.votesHaveOrigins` gives each latest vote the facts of its attestation.
 From those facts, `VoteOrigin.exists_mem_committee` (`Consensus/Proofs/ForkChoice/VoteOrigins.lean`) places the voter in a committee of the slot of its attestation, in the state of its target.
