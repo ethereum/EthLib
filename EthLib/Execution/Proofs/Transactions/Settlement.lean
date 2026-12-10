@@ -304,6 +304,10 @@ theorem BlockGas.gasUsed_of_state_eq_zero {counts : BlockGas} (h : counts.state 
     counts.gasUsed = counts.execution := by
   simp [BlockGas.gasUsed, h]
 
+/-- Adding two counts to a third gives the same result in either order. -/
+theorem BlockGas.add_right_comm (a b c : BlockGas) : (a.add b).add c = (a.add c).add b := by
+  simp only [BlockGas.add, Nat.add_right_comm]
+
 /-- The execution gas of some parts of a block together is the sum of theirs. -/
 theorem BlockGas.sum_execution (parts : List BlockGas) :
     (BlockGas.sum parts).execution = (parts.map (·.execution)).sum := by
