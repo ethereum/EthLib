@@ -900,13 +900,8 @@ private theorem keeps_updateRegistryEntry {index : Nat}
   -- Joining the queue changes only the eligibility epoch.
   have same : queued.activationEpoch = validator.activationEpoch ∧
       queued.exitEpoch = validator.exitEpoch := by
-    unfold queueForActivation at queuedOk
-    split at queuedOk
-    · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at queuedOk
-      obtain ⟨_, _, rfl⟩ := queuedOk
-      exact ⟨rfl, rfl⟩
-    · simp only [pure, Except.pure, Except.ok.injEq] at queuedOk
-      exact queuedOk ▸ ⟨rfl, rfl⟩
+    obtain ⟨_, rfl, -⟩ := queueForActivation_ok queuedOk
+    exact ⟨rfl, rfl⟩
   have set : Keeps state marked := keeps_setValidatorAt found
     (fun _ _ => by simp only [isActiveValidator, same.1, same.2]) markedOk
   split at computed

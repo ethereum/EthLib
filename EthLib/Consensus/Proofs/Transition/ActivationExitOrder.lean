@@ -576,21 +576,15 @@ private theorem updateRegistryEntry {index : Nat}
   have epochs : queued.activationEpoch = v.activationEpoch ∧ queued.exitEpoch = v.exitEpoch ∧
       queued.withdrawableEpoch = v.withdrawableEpoch ∧
       queued.slashed = v.slashed := by
-    unfold queueForActivation at queuedOk
-    split at queuedOk
-    · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at queuedOk
-      obtain ⟨_, _, rfl⟩ := queuedOk
-      exact ⟨rfl, rfl, rfl, rfl⟩
-    · cases queuedOk; exact ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨_, rfl, -⟩ := queueForActivation_ok queuedOk
+    exact ⟨rfl, rfl, rfl, rfl⟩
   have eligibles : EligibleStep state.finalizedCheckpoint.epoch v queued := by
-    unfold queueForActivation at queuedOk
-    split at queuedOk
-    · rename_i queue
-      simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at queuedOk
-      obtain ⟨_, _, rfl⟩ := queuedOk
-      simp only [isEligibleForActivationQueue, Bool.and_eq_true, beq_iff_eq] at queue
+    obtain ⟨epoch, rfl, -, kept⟩ := queueForActivation_ok queuedOk
+    cases queue : isEligibleForActivationQueue preset fork v
+    · rw [kept queue]
+      exact fun held => held
+    · simp only [isEligibleForActivationQueue, Bool.and_eq_true, beq_iff_eq] at queue
       exact eligibleStep_queue _ queue.1
-    · cases queuedOk; exact fun held => held
   have first := setValidatorAt (config := config) found markedOk
     (by simpa only [epochs.1, epochs.2.1] using id)
     (by simpa only [Delayed, epochs.2.1, epochs.2.2.1] using id)

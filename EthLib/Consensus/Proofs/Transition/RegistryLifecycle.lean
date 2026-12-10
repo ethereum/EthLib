@@ -766,13 +766,8 @@ theorem registryLifecycle_processBlock {block : BeaconBlock preset fork}
 private theorem validatorLifecycle_queueForActivation {validator queued : Validator}
     (computed : queueForActivation state validator = .ok queued) :
     ValidatorLifecycle validator queued := by
-  unfold queueForActivation at computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, rfl⟩ := computed
-    exact ⟨fun _ => rfl, fun _ => rfl⟩
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ .refl _
+  obtain ⟨_, rfl, -⟩ := queueForActivation_ok computed
+  exact ⟨fun _ => rfl, fun _ => rfl⟩
 
 private theorem registryLifecycle_updateRegistryEntry {index : Nat}
     (computed : updateRegistryEntry config state index = .ok after) :

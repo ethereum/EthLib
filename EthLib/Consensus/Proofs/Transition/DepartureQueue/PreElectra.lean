@@ -361,12 +361,8 @@ private theorem CountedStep.registryEntry {f : Fork} {s t : BeaconState preset f
   simp only [updateRegistryEntry, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨v, found, queued, queue, marked, set, ok⟩ := ok
   have same : queued.exitEpoch = v.exitEpoch ∧ queued.activationEpoch = v.activationEpoch := by
-    unfold queueForActivation at queue
-    split at queue
-    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queue
-      obtain ⟨_, _, rfl⟩ := queue
-      exact ⟨rfl, rfl⟩
-    · cases queue; exact ⟨rfl, rfl⟩
+    obtain ⟨_, rfl, -⟩ := queueForActivation_ok queue
+    exact ⟨rfl, rfl⟩
   -- The queue for activation keeps the activation and exit epochs, so activity is kept.
   have first : CountedStep config bound s marked :=
     ⟨activeStep_setValidatorAt found

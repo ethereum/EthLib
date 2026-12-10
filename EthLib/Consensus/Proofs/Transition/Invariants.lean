@@ -2408,37 +2408,27 @@ theorem frame_processBlock {block : BeaconBlock preset fork}
 
 /-! ## Relations through the steps of an epoch -/
 
-/-- Joining the activation queue keeps the validator, or sets its activation eligibility epoch. -/
-private theorem queueForActivation_cases {validator queued : Validator}
-    (computed : queueForActivation state validator = .ok queued) :
-    queued = validator ∨
-      ∃ epoch, queued = { validator with activationEligibilityEpoch := epoch } := by
-  unfold queueForActivation at computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨epoch, _, rfl⟩ := computed
-    exact .inr ⟨epoch, rfl⟩
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact .inl computed.symm
-
 /-- Joining the activation queue changes neither the exit nor the withdrawable epoch. -/
 theorem queueForActivation_epochs {validator queued : Validator}
     (computed : queueForActivation state validator = .ok queued) :
     queued.exitEpoch = validator.exitEpoch ∧
       queued.withdrawableEpoch = validator.withdrawableEpoch := by
-  rcases queueForActivation_cases computed with rfl | ⟨_, rfl⟩ <;> exact ⟨rfl, rfl⟩
+  obtain ⟨_, rfl, -⟩ := queueForActivation_ok computed
+  exact ⟨rfl, rfl⟩
 
 /-- Joining the activation queue keeps the effective balance. -/
 private theorem queueForActivation_effectiveBalance {validator queued : Validator}
     (computed : queueForActivation state validator = .ok queued) :
     queued.effectiveBalance = validator.effectiveBalance := by
-  rcases queueForActivation_cases computed with rfl | ⟨_, rfl⟩ <;> rfl
+  obtain ⟨_, rfl, -⟩ := queueForActivation_ok computed
+  rfl
 
 /-- Joining the activation queue keeps the public key. -/
 private theorem queueForActivation_pubkey {validator queued : Validator}
     (computed : queueForActivation state validator = .ok queued) :
     queued.pubkey = validator.pubkey := by
-  rcases queueForActivation_cases computed with rfl | ⟨_, rfl⟩ <;> rfl
+  obtain ⟨_, rfl, -⟩ := queueForActivation_ok computed
+  rfl
 
 namespace EpochBaseLaws
 
@@ -2479,7 +2469,8 @@ theorem updateRegistryEntry {index : Nat}
   obtain ⟨validator, found, queued, queuedOk, marked, markedOk, computed⟩ := computed
   obtain ⟨exitSame, withdrawableSame⟩ := queueForActivation_epochs queuedOk
   have flag : queued.slashed = validator.slashed := by
-    rcases queueForActivation_cases queuedOk with rfl | ⟨_, rfl⟩ <;> rfl
+    obtain ⟨_, rfl, -⟩ := queueForActivation_ok queuedOk
+    rfl
   have set : R state marked := laws.setValidatorAt_of_sameBalance markedOk found
     (queueForActivation_pubkey queuedOk) flag fun ordered => by
       rw [exitSame, withdrawableSame]

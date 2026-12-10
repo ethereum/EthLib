@@ -334,21 +334,16 @@ private theorem queueForActivation_eligibility {f : Fork} {s : BeaconState prese
       w.slashed = v.slashed ∧
       (w.activationEligibilityEpoch ≠ FAR_FUTURE_EPOCH →
         preset.MAX_EFFECTIVE_BALANCE ≤ w.effectiveBalance) := by
-  unfold queueForActivation at ok
-  split at ok
-  · rename_i queued
-    simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
-      pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, rfl⟩ := ok
-    refine ⟨rfl, rfl, rfl, fun _ => ?_⟩
-    unfold isEligibleForActivationQueue at queued
+  obtain ⟨_, rfl, -, kept⟩ := queueForActivation_ok ok
+  refine ⟨rfl, rfl, rfl, fun assigned => ?_⟩
+  cases queued : isEligibleForActivationQueue preset f v
+  · exact eligible (kept queued ▸ assigned)
+  · unfold isEligibleForActivationQueue at queued
     split at queued
     · simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at queued
       exact UInt64.le_trans activation queued.2
     · simp only [Bool.and_eq_true, beq_iff_eq] at queued
       exact UInt64.le_of_eq queued.2.symm
-  · cases ok
-    exact ⟨rfl, rfl, rfl, eligible⟩
 
 /-- A whole minimum effective balance survives an update backed by that much balance. -/
 private theorem updatedEffectiveBalance_minimum {cap balance effective result : Gwei}
@@ -2320,12 +2315,8 @@ private theorem CapStep.registryEntry {f : Fork} {s t : BeaconState preset f}
       queued.withdrawalCredentials = v.withdrawalCredentials) ∧
       (queued.slashed = v.slashed ∧ queued.exitEpoch = v.exitEpoch ∧
         queued.withdrawableEpoch = v.withdrawableEpoch) := by
-    unfold queueForActivation at queue
-    split at queue
-    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queue
-      obtain ⟨_, _, rfl⟩ := queue
-      exact ⟨rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
-    · cases queue; exact ⟨rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+    obtain ⟨_, rfl, -⟩ := queueForActivation_ok queue
+    exact ⟨rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
   obtain ⟨epoch, same, records⟩ := preserved
   have cap : withdrawalMaxEffectiveBalance preset f queued =
       withdrawalMaxEffectiveBalance preset f v := by
