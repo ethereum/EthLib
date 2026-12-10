@@ -7,15 +7,15 @@ public import EthLib.Consensus.Proofs.Transition.ActiveKept
 /-!
 # Proofs: an honest aggregate names a committee of its slot
 
-Neither the lookup of a committee nor the construction of an aggregate checks its index.
+The lookup of a committee does not check its index against the count of committees of a slot.
+
+Neither does the construction of an aggregate, which takes the index as an argument.
 
 An honest aggregator takes that index from its committee assignment.
 
 That index is below the count of committees of a slot, in the state of the assignment.
 
-Block processing reads the count in its own state.
-
-The two agree when chain steps reach both states from one state that fixes the epoch's activity.
+Block processing reads it in its own state, equal when both descend from a state fixing the epoch.
 -/
 
 @[expose] public section

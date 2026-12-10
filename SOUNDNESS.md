@@ -5586,7 +5586,7 @@ So the common state must have a current epoch plus `MAX_SEED_LOOKAHEAD` at least
 For an honest validator the common state can be the state of the head block.
 The state of the duty advances it by empty slots, and a block that includes the aggregate runs on later blocks from it.
 `epoch_le_of_getCommitteeAssignment` puts the target epoch at most one after the current epoch of the duty state.
-So the condition holds when the duty state is at most `MAX_SEED_LOOKAHEAD - 1` epochs after the head block's state.
+With `MAX_SEED_LOOKAHEAD` at least one, as on mainnet and minimal, the condition holds when the duty state is at most `MAX_SEED_LOOKAHEAD - 1` epochs after the head block's state.
 No theorem derives that from the network model.
 `index_lt_of_constructAggregate_of_chainSteps` and `lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_chainSteps` carry the two bounds above to the state of the block.
 A block on another branch, which does not descend from the common state, is not covered.
