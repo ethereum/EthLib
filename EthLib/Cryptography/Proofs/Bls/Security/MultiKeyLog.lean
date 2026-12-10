@@ -31,8 +31,7 @@ def MultiSpec.signRequests {M G₂ : Type} (log : QueryLog (MultiSpec n M G₂))
 
 /-- A run that lists what a selector reads in each query lists it for a logged run, in order.
 
-The run is any function to `ProbComp` that respects `pure` and bind, such as a stateful
-simulation.
+The run is any function to `ProbComp` that respects `pure` and bind, such as a stateful run.
 
 Each query must add to the list what the selector reads in its own log entry. -/
 theorem list_of_mem_support_run_withQueryLog {ι : Type} {spec : OracleSpec ι} {S R : Type}

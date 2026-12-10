@@ -160,8 +160,9 @@ private theorem mem_support_hashCalls (a : Fin n → Scalar)
   refine ⟨?_, h2, h4, h5⟩
   simp [h1, MultiState.tableHash]
 
-/-- When a listed item satisfies `P`, the first entry of the items zipped with their `g` that
-passes `p` exists, and its item is listed and satisfies `P`.
+/-- When a listed item satisfies `P`, the first zipped entry that passes `p` has such an item.
+
+The entries zip the items with their `g`, and the item of that entry is listed.
 
 The test `p` on the entry of an item agrees with `P` on that item. -/
 theorem find?_zip_map_of_mem {α β : Type} (l : List α) (g : α → β) (p : α × β → Bool)
