@@ -139,20 +139,14 @@ theorem keepsCodeRules_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
   · rw [hprep] at h
     dsimp only at h
     have vfirst := keepsCodeRules_prepareFirstFrame hauth hprep
-    have hframe : ∀ {evm : Evm fork Meter} {r : Nat} {t : Std.ExtTreeSet Address},
-        (CallOutput.ofFrame evm r t).state = evm.state := by
-      intro evm r t
-      unfold CallOutput.ofFrame
-      dsimp only
-      split <;> rfl
     split at h
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      rw [hframe]
+      rw [state_ofFrame]
       exact vfirst.trans ((keepsCodeRules_processCreateMessage hrun).mono hmono)
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      rw [hframe]
+      rw [state_ofFrame]
       exact vfirst.trans ((keepsCodeRules_processMessage hrun).mono hmono)
 
 /-! ## The transaction -/

@@ -272,12 +272,9 @@ theorem processMessageCall_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMete
         evm.error = none ∧ ((CallOutput.ofFrame evm refund touched).refund : Int) =
           refund + evm.substate.refundCounter.toNat := by
     intro evm refund touched hok
-    have he : evm.error = none := by
-      unfold CallOutput.ofFrame at hok
-      split at hok <;> simp_all
+    have he : evm.error = none := by rwa [error_ofFrame] at hok
     refine ⟨he, ?_⟩
-    unfold CallOutput.ofFrame
-    simp [he]
+    simp [ofFrame_of_ok he]
   split at h
   · rename_i hnone
     obtain ⟨ended, hrun, h⟩ := bind_ok_iff.mp h

@@ -100,16 +100,12 @@ private theorem processMessageCall_gas {chainId : Nat} {message : Message fork}
     intro evm refund touched hg hc hheld
     rw [hgas] at hheld
     simp only [GasMeter.gasHeld, StateGasMeter.gasHeld] at hheld
-    have hr : (CallOutput.ofFrame evm refund touched).reservoir = evm.gas.reservoir := by
-      unfold CallOutput.ofFrame
-      split <;> rfl
-    have hl : (CallOutput.ofFrame evm refund touched).gasLeft = evm.gas.gasLeft := by
-      unfold CallOutput.ofFrame
-      split <;> rfl
+    have hr : (CallOutput.ofFrame evm refund touched).reservoir = evm.gas.reservoir :=
+      reservoir_ofFrame evm refund touched
+    have hl : (CallOutput.ofFrame evm refund touched).gasLeft = evm.gas.gasLeft :=
+      gasLeft_ofFrame evm refund touched
     have hs : (CallOutput.ofFrame evm refund touched).stateGasUsed =
-        StateGasMeter.stateGasUsed evm.gas := by
-      unfold CallOutput.ofFrame
-      split <;> rfl
+        StateGasMeter.stateGasUsed evm.gas := stateGasUsed_ofFrame evm refund touched
     rw [hr, hl, hs]
     simp only [StateGasMeter.stateGasUsed]
     omega

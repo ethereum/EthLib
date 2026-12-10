@@ -48,16 +48,12 @@ theorem error_processMessageCall {Meter : Type} [GasMeter Meter] [LawfulGasMeter
   · split at h
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      unfold Transactions.CallOutput.ofFrame at he
-      split at he
-      · exact error_processCreateMessage hrun he
-      · cases he
+      rw [Transactions.error_ofFrame] at he
+      exact error_processCreateMessage hrun he
     · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      unfold Transactions.CallOutput.ofFrame at he
-      split at he
-      · exact error_processMessage hrun he
-      · cases he
+      rw [Transactions.error_ofFrame] at he
+      exact error_processMessage hrun he
 
 /-- The error that a system call records, when it returns, does not abort. -/
 theorem error_systemCall {env : BlockEnvironment fork} {block : State.BlockState}

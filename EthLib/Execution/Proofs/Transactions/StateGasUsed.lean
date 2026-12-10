@@ -217,9 +217,7 @@ theorem processMessageCall_stateGasUsed_nonneg
     intro evm refund touched hpays
     obtain ⟨-, -, hpays⟩ := hpays
     have hs : (CallOutput.ofFrame evm refund touched).stateGasUsed =
-        StateGasMeter.stateGasUsed evm.gas := by
-      unfold CallOutput.ofFrame
-      split <;> rfl
+        StateGasMeter.stateGasUsed evm.gas := stateGasUsed_ofFrame evm refund touched
     rw [hs]
     rw [hzero] at hpays
     have hcount : (0 : Int) ≤ GasCosts.STORAGE_SET_STATE_GAS *

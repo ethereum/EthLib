@@ -469,12 +469,10 @@ private theorem processMessageCall_reservoir {chainId : Nat} {message : Message 
   · split at h
     · obtain ⟨⟨evm, _⟩, -, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      unfold CallOutput.ofFrame
-      split <;> rfl
+      exact reservoir_ofFrame _ _ _
     · obtain ⟨⟨evm, _⟩, -, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      unfold CallOutput.ofFrame
-      split <;> rfl
+      exact reservoir_ofFrame _ _ _
 
 /-- The steps of a run of a transaction, in order, with the values that they give. -/
 def TransactionRun (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter]

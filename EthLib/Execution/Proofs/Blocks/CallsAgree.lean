@@ -89,8 +89,8 @@ private theorem mem_accountReads_processMessageCall {Meter : Type} [GasMeter Met
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h
     have hle := readsLe_processMessage hrun
-    unfold CallOutput.ofFrame
-    split <;> exact hle.accountReads _ hcur
+    rw [Transactions.state_ofFrame]
+    exact hle.accountReads _ hcur
 
 /-- A system call that succeeds has read its contract. -/
 theorem mem_accountReads_systemCall {env : BlockEnvironment fork} {block : BlockState}

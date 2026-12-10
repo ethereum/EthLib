@@ -355,22 +355,16 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
   · rw [hprep] at h
     dsimp only at h
     obtain ⟨vfirst, hcf, hdep, hcode⟩ := prepareFirstFrame_rebuildState valid hcaller htarget hprep
-    have hframe : ∀ {evm : Evm fork Meter} {r : Nat} {t : Std.ExtTreeSet Address},
-        (CallOutput.ofFrame evm r t).state = evm.state := by
-      intro evm r t
-      unfold CallOutput.ofFrame
-      dsimp only
-      split <;> rfl
     split at h
     · rename_i hnone
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
-      rw [hframe]
+      rw [state_ofFrame]
       exact (processCreateMessage_rebuildState hfork vfirst (hdep hnone) (.inr hcf) hrun).1
     · rename_i target hsome
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
-      rw [hframe]
+      rw [state_ofFrame]
       have hne : message.target ≠ none := by rw [hsome]; exact Option.some_ne_none _
       exact (processMessage_rebuildState hfork vfirst (hcode hne) (.inr hcf) hrun).1
 

@@ -457,11 +457,6 @@ theorem keptOrRead_processMessageCall {chainId : Nat} {message : Message fork}
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
     KeptOrRead address state output.state := by
-  have ofFrame : ∀ (evm : Evm fork Meter) (refund : Nat) (touched : Std.ExtTreeSet Address),
-      (CallOutput.ofFrame evm refund touched).state = evm.state := by
-    intro evm refund touched
-    unfold CallOutput.ofFrame
-    split <;> rfl
   rw [processMessageCall_unfold] at h
   split at h
   · -- A halt before the first frame keeps the state, up to its reads.
@@ -480,11 +475,11 @@ theorem keptOrRead_processMessageCall {chainId : Nat} {message : Message fork}
     split at h
     · obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
-      rw [ofFrame]
+      rw [state_ofFrame]
       exact .of_keptOrWiped hstart (keptOrRead_processCreateMessage hrun hread)
     · obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
-      rw [ofFrame]
+      rw [state_ofFrame]
       exact .of_keptOrWiped hstart (keptOrRead_processMessage hrun hread)
 
 /-- A transaction keeps or wipes the storage of `address`, unless it reads the account.
