@@ -10565,10 +10565,13 @@ A builder key enters the registry only through `addBuilderToRegistry`, in one of
 A builder deposit request (`processBuilderDepositRequest`) checks `isValidBuilderDepositSignature`, under the builder deposit domain, for a key that names no builder yet.
 The upgrade to Gloas (`onboardDeposit`) checks `isValidDepositSignature`, under the deposit domain, for each pending deposit with builder credentials whose key names no builder yet.
 By `keyValidatePoint_of_isValidDepositMessageSignature`, a signature that either check accepts verifies only under a key that passes validation.
-A new builder may take the position of an exited one, and then that position holds the new key.
+A new builder may take the position of a builder whose withdrawable epoch has passed and whose balance is zero, and then that position holds the new key.
 Every other step keeps the key at each position of the builder registry: top-ups, exits and withdrawals write only other fields of a builder, and the upgrade to Heze carries the registry.
-The proof reads no other check of those two steps: not the builder credential prefix, and in the upgrade not whether the key names a validator or a pending deposit kept so far.
-No theorem proves the converse: valid builder keys do not imply that the registry comes from such a run.
+The proof reads no other check of those two steps.
+It does not read the builder credential prefix, or the lookup `findBuilderByPubkey`: a key that names no builder needs only the signature, and a known key stays as it is.
+It does not read which position `addBuilderToRegistry` picks (`getIndexForNewBuilder`, `isReusableBuilder`), the 64-bit overflow checks of the index, the balance and the withdrawable epoch of a top-up, or the amount, of which no minimum is read.
+In the upgrade it does not read whether the key names a validator or a pending deposit kept so far.
+No theorem proves the converse: that a builder registry whose keys pass validation comes from such a run.
 With `SignatureChecks.acceptAll` a deposit with any key joins, so without the BLS checks the key premise of the draws can fail.
 For example, the key `0xc0` followed by 47 zero bytes encodes the point at infinity, which key validation rejects.
 The run theorems still take the premise as a hypothesis; for a run from such a genesis, a caller can discharge it with these theorems.
