@@ -312,21 +312,6 @@ theorem paymentAt_recordPaymentWeight_empty {gloas : .glamsterdam ≤ fork}
   · rw [paymentAt_recordPaymentWeight_other computed weighed]
     exact empty
 
-/-- Weighing a payment reads whether the vote is for the block of its own slot. -/
-private theorem recordPaymentWeight_sameSlot {gloas : .glamsterdam ≤ fork}
-    {data : AttestationData} {current : Bool} {before updated : EpochParticipation preset fork}
-    {attesters : List ValidatorIndex}
-    (computed : recordPaymentWeight state gloas data current before updated attesters = .ok after) :
-    ∃ sameSlot, isAttestationSameSlot state data = .ok sameSlot := by
-  unfold recordPaymentWeight at computed
-  dsimp only at computed
-  split at computed
-  rotate_left
-  · cases computed
-  simp only [bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨sameSlot, sameOk, _⟩ := computed
-  exact ⟨sameSlot, sameOk⟩
-
 /-- Weighing a payment keeps the builder debt invariant once a block has run its header.
 
 A vote of the current epoch must be for a slot of that epoch. -/

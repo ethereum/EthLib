@@ -155,6 +155,91 @@ theorem payloadMatches_of_head {state : BeaconState preset fork} (gloas : .glams
   · rw [ite_eq_right_of_eq_false _ _ (eq_false matching)] at computed
     cases computed
 
+/-- Whether a vote is for the block of its own slot reads only the slot and the block roots. -/
+theorem isAttestationSameSlot_congr {state other : BeaconState preset fork}
+    (slot : other.slot = state.slot) (roots : other.blockRoots = state.blockRoots)
+    (data : AttestationData) :
+    isAttestationSameSlot other data = isAttestationSameSlot state data := by
+  simp only [isAttestationSameSlot, getBlockRootAtSlot_congr slot roots]
+
+/-- The search back for the slot of a block reads only the slot and the block roots. -/
+theorem latestBlockSlotSearch_congr {state other : BeaconState preset fork}
+    (slot : other.slot = state.slot) (roots : other.blockRoots = state.blockRoots) (root : Root) :
+    ∀ start : Slot,
+      latestBlockSlotSearch other root start = latestBlockSlotSearch state root start := by
+  -- The search recurses on the slot as a natural number.
+  suffices counted : ∀ count (start : Slot), start.toNat = count →
+      latestBlockSlotSearch other root start = latestBlockSlotSearch state root start from
+    fun start => counted _ start rfl
+  intro count
+  induction count using Nat.strongRecOn with
+  | ind count ih =>
+    intro start counted
+    conv =>
+      lhs
+      rw [latestBlockSlotSearch]
+    conv =>
+      rhs
+      rw [latestBlockSlotSearch]
+    rw [slot]
+    by_cases inside : 0 < start.toNat ∧
+        state.slot.toNat < start.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat
+    · simp only [inside, getBlockRootAtSlot_congr slot roots]
+      -- The slot before is smaller, so the search from it agrees.
+      have smaller : (start - 1).toNat < count := by
+        rw [← counted, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+        simp
+        omega
+      rw [ih _ smaller (start - 1) rfl]
+    · simp only [inside, ↓reduceDIte]
+
+/-- The slot of the latest block at or before a slot reads only the slot and the block roots. -/
+theorem getLatestBlockSlot_congr {state other : BeaconState preset fork}
+    (slot : other.slot = state.slot) (roots : other.blockRoots = state.blockRoots)
+    (start parentSlot : Slot) :
+    getLatestBlockSlot other start parentSlot = getLatestBlockSlot state start parentSlot := by
+  simp only [getLatestBlockSlot, getBlockRootAtSlot_congr slot roots,
+    latestBlockSlotSearch_congr slot roots]
+
+/-- The root of the block at the start of an epoch reads only the slot and the block roots. -/
+theorem getBlockRoot_congr {state other : BeaconState preset fork}
+    (slot : other.slot = state.slot) (roots : other.blockRoots = state.blockRoots)
+    (epoch : Epoch) : getBlockRoot other epoch = getBlockRoot state epoch := by
+  simp only [getBlockRoot, getBlockRootAtSlot_congr slot roots]
+
+/-- From Gloas, the payload vote reads the slot, the block roots and the payload bits. -/
+theorem payloadMatches_congr {state other : BeaconState preset fork}
+    (slot : other.slot = state.slot) (roots : other.blockRoots = state.blockRoots)
+    (gloas : .glamsterdam ≤ fork)
+    (availability : other.executionPayloadAvailability gloas =
+      state.executionPayloadAvailability gloas)
+    (data : AttestationData) (parentSlot : Slot) :
+    payloadMatches other gloas data parentSlot = payloadMatches state gloas data parentSlot := by
+  simp only [payloadMatches, isAttestationSameSlot_congr slot roots,
+    getLatestBlockSlot_congr slot roots, availability]
+
+/-- The flags of an attestation read the slot, the block roots and the justified checkpoints.
+
+From Gloas they also read the payload bits. -/
+theorem getAttestationParticipationFlagIndices_congr {state other : BeaconState preset fork}
+    (slot : other.slot = state.slot) (roots : other.blockRoots = state.blockRoots)
+    (current : other.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint)
+    (previous : other.previousJustifiedCheckpoint = state.previousJustifiedCheckpoint)
+    (availability : ∀ gloas : .glamsterdam ≤ fork, other.executionPayloadAvailability gloas =
+      state.executionPayloadAvailability gloas)
+    (data : AttestationData) (inclusionDelay : UInt64) (parentSlot : Slot) :
+    getAttestationParticipationFlagIndices other data inclusionDelay parentSlot =
+      getAttestationParticipationFlagIndices state data inclusionDelay parentSlot := by
+  unfold getAttestationParticipationFlagIndices
+  by_cases gloas : .glamsterdam ≤ fork
+  · simp only [getCurrentEpoch, slot, current, previous, gloas, ↓reduceDIte,
+      getBlockRoot_congr slot roots, getBlockRootAtSlot_congr slot roots,
+      payloadMatches_congr slot roots gloas (availability gloas)]
+    rfl
+  · simp only [getCurrentEpoch, slot, current, previous, gloas, ↓reduceDIte,
+      getBlockRoot_congr slot roots, getBlockRootAtSlot_congr slot roots]
+    rfl
+
 /-- From Altair, the base reward of a validator is the base reward per increment.
 
 It counts once for each whole increment of the effective balance of the validator. -/

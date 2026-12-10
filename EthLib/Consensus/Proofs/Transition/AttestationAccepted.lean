@@ -274,13 +274,6 @@ theorem isAttestationSameSlot_exists {data : AttestationData}
   simp only [zero, ↓reduceIte, slotOk, previousOk, bind, Except.bind, pure, Except.pure]
   exact ⟨_, rfl⟩
 
-/-- Whether a vote is for the block of its own slot reads only the slot and the block roots. -/
-theorem isAttestationSameSlot_congr {other : BeaconState preset fork}
-    (slot : other.slot = state.slot) (roots : other.blockRoots = state.blockRoots)
-    (data : AttestationData) :
-    isAttestationSameSlot other data = isAttestationSameSlot state data := by
-  simp only [isAttestationSameSlot, getBlockRootAtSlot_congr slot roots]
-
 /-- From PQ, the search back for the slot of a block has a value from any slot up to the state's.
 
 The slot of the state plus the buffer of roots must fit, and the buffer must not be empty. -/
@@ -529,111 +522,6 @@ theorem paymentWeight_add_unflagged_le {before updated : EpochParticipation pres
   change (attesters.map fun index => fresh index.toNat).sum + _ ≤ _
   rw [listed, split]
   omega
-
-/-- The new attesters of a list, each added in turn, weigh a payment when the sum fits.
-
-Each attester must have a byte before and after, and be a validator of the registry. -/
-private theorem foldlM_addPaymentWeight_exists {before updated : EpochParticipation preset fork} :
-    ∀ (attesters : List ValidatorIndex) (weight : Gwei),
-      (∀ attester ∈ attesters, attester.toNat < before.data.size ∧
-        attester.toNat < updated.data.size ∧ attester.toNat < state.validators.data.size) →
-      weight.toNat + (attesters.map fun index =>
-        if before.data[index.toNat]? = some 0 ∧ updated.data[index.toNat]? ≠ some 0 then
-          ((state.validators.data[index.toNat]?).map (·.effectiveBalance.toNat)).getD 0
-        else 0).sum < 2 ^ 64 →
-      ∃ result, attesters.foldlM (addPaymentWeight state before updated) weight = .ok result
-  | [], weight, _, _ => ⟨weight, rfl⟩
-  | attester :: rest, weight, inside, fits => by
-    obtain ⟨oldInside, newInside, registered⟩ := inside attester List.mem_cons_self
-    rw [List.map_cons, List.sum_cons] at fits
-    have oldAt := Array.getElem?_eq_getElem oldInside
-    have newAt := Array.getElem?_eq_getElem newInside
-    have found := Array.getElem?_eq_getElem registered
-    -- The first attester adds its effective balance when it is new, which fits.
-    obtain ⟨next, step, nextFits⟩ : ∃ next,
-        addPaymentWeight state before updated weight attester = .ok next ∧
-        next.toNat + (rest.map fun index =>
-          if before.data[index.toNat]? = some 0 ∧ updated.data[index.toNat]? ≠ some 0 then
-            ((state.validators.data[index.toNat]?).map (·.effectiveBalance.toNat)).getD 0
-          else 0).sum < 2 ^ 64 := by
-      by_cases fresh : before.data[attester.toNat] = 0 ∧ updated.data[attester.toNat] ≠ 0
-      · have head : (if before.data[attester.toNat]? = some 0 ∧
-            updated.data[attester.toNat]? ≠ some 0 then
-              ((state.validators.data[attester.toNat]?).map (·.effectiveBalance.toNat)).getD 0
-            else 0) = state.validators.data[attester.toNat].effectiveBalance.toNat := by
-          simp [oldAt, newAt, found, fresh]
-        rw [head] at fits
-        have added : weight.toNat + state.validators.data[attester.toNat].effectiveBalance.toNat <
-            2 ^ 64 := by omega
-        refine ⟨weight + state.validators.data[attester.toNat].effectiveBalance,
-          addPaymentWeight_eq_ok_iff.mpr ⟨_, _, oldAt, newAt, ?_⟩, ?_⟩
-        · rw [ite_eq_left fresh]
-          exact ⟨_, found, added, Uint64.toNat_add_of_lt added⟩
-        · rw [Uint64.toNat_add_of_lt added]
-          omega
-      · have head : (if before.data[attester.toNat]? = some 0 ∧
-            updated.data[attester.toNat]? ≠ some 0 then
-              ((state.validators.data[attester.toNat]?).map (·.effectiveBalance.toNat)).getD 0
-            else 0) = 0 := by
-          simp only [oldAt, newAt, Option.some.injEq, ne_eq]
-          exact ite_eq_right fresh
-        rw [head] at fits
-        refine ⟨weight, addPaymentWeight_eq_ok_iff.mpr ⟨_, _, oldAt, newAt, ?_⟩, ?_⟩
-        · rw [ite_eq_right fresh]
-        · omega
-    obtain ⟨result, folded⟩ := foldlM_addPaymentWeight_exists rest next
-      (fun other member => inside other (List.mem_cons_of_mem _ member)) nextFits
-    exact ⟨result, by rw [List.foldlM_cons, step]; exact folded⟩
-
-/-- From Gloas, a vote weighs the payment of its slot when its own slot is known and the sum fits.
-
-The position must be in the vector of payments. -/
-private theorem recordPaymentWeight_exists {gloas : .glamsterdam ≤ fork} {data : AttestationData}
-    {current : Bool} {before updated : EpochParticipation preset fork}
-    {attesters : List ValidatorIndex} {same : Bool}
-    (sameOk : isAttestationSameSlot state data = .ok same)
-    (position : attestationPaymentPosition preset current data.slot <
-      2 * preset.SLOTS_PER_EPOCH.toNat)
-    (inside : ∀ attester ∈ attesters, attester.toNat < before.data.size ∧
-      attester.toNat < updated.data.size ∧ attester.toNat < state.validators.data.size)
-    (fits : (state.builderPendingPayments gloas)[
-        attestationPaymentPosition preset current data.slot].weight.toNat +
-      (attesters.map fun index =>
-        if before.data[index.toNat]? = some 0 ∧ updated.data[index.toNat]? ≠ some 0 then
-          ((state.validators.data[index.toNat]?).map (·.effectiveBalance.toNat)).getD 0
-        else 0).sum < 2 ^ 64) :
-    ∃ after, recordPaymentWeight state gloas data current before updated attesters = .ok after := by
-  unfold recordPaymentWeight
-  have size : attestationPaymentPosition preset current data.slot <
-      (state.builderPendingPayments gloas).elements.size := by simpa using position
-  rw [dite_eq_left size]
-  obtain ⟨weight, weighed⟩ : ∃ weight, (if same = true ∧ 0 < (state.builderPendingPayments
-      gloas)[attestationPaymentPosition preset current data.slot].withdrawal.amount then
-        attesters.foldlM (addPaymentWeight state before updated) (state.builderPendingPayments
-          gloas)[attestationPaymentPosition preset current data.slot].weight
-      else pure (state.builderPendingPayments gloas)[
-        attestationPaymentPosition preset current data.slot].weight) = .ok weight := by
-    split
-    · exact foldlM_addPaymentWeight_exists _ _ inside fits
-    · exact ⟨_, rfl⟩
-  simp only [liftAccessor, sameOk, Except.mapError, bind, Except.bind]
-  rw [weighed]
-  exact ⟨_, rfl⟩
-
-/-- From Gloas, a payment that a vote weighs has read whether the vote is at its own slot. -/
-private theorem recordPaymentWeight_sameSlot {gloas : .glamsterdam ≤ fork}
-    {data : AttestationData} {current : Bool} {before updated : EpochParticipation preset fork}
-    {attesters : List ValidatorIndex} {after : BeaconState preset fork}
-    (computed : recordPaymentWeight state gloas data current before updated attesters = .ok after) :
-    ∃ same, isAttestationSameSlot state data = .ok same := by
-  unfold recordPaymentWeight at computed
-  dsimp only at computed
-  split at computed
-  rotate_left
-  · cases computed
-  simp only [bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨same, sameOk, -⟩ := computed
-  exact ⟨same, sameOk⟩
 
 /-- Each signer of an attestation names a validator of the registry, since it is active. -/
 theorem lt_size_of_getAttestingIndices {attestation : Attestation preset fork}
