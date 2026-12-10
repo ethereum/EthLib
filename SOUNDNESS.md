@@ -4426,9 +4426,13 @@ The window bounds the active balance at the state where each step of the second 
 So the derived cap is at least the consolidation churn of each of those states.
 From Electra at `x`, the exit queue is charged the activation and exit churn of the funded window, `exitRate`, for the same reason.
 A window that starts before Electra charges `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` there instead.
-It assumes that the second run ends at an epoch of at most `high + 1`, and that `tail.balanceEvents high` replays the balance events of the run.
+It assumes that the second run ends at an epoch of at most `high + 1`, and that `tail.balanceEvents high` replays the balance events of the steps of the run that start by epoch `high + 1`.
 `Run.balanceEvents_ok` shows that this replay succeeds for every run that ends before Gloas, so the second assumption always holds for some events.
-The first assumption is a real restriction: no theorem yet cuts a longer run at `high + 1`, so for such a run `departure_charges_le_window` with its assumed cap is still the bound.
+`departure_charges_le_funded_window_of_any_end` (same file) drops the first assumption: the same bound holds for a second run of any length that ends before Gloas.
+When the run passes epoch `high + 1`, it cuts the run at a state of that epoch.
+Before Gloas, each departure that a run charges lands at least `MAX_SEED_LOOKAHEAD + 1` epochs after the epoch where the run starts (`Run.departureCharges_epoch_ge_start_of_lt_glamsterdam`).
+So the part after the cut adds no charge by `high + 1`.
+The window of the part before the cut reads a prefix of the same events, which funds no more stake, so each rate is at most the rate of all the events.
 From Gloas to before Heze, `gloasBlockBalanceReplay_result` shows that the replay of every block that the transition accepts succeeds and ends at the state after it.
 That replay records the payload of the parent as one event, charged with the excess of its switches to compounding credentials.
 No bound reads these Gloas events yet, so every bound of this section still needs a run that ends before Gloas.

@@ -281,24 +281,14 @@ theorem departure_charges_le_window_electra_cap {x y : ForkedBeaconState preset}
 
 /-- Before Gloas, a step charges each departure at an exit epoch no earlier than its input epoch.
 
-Before Electra the exit is placed from the current epoch on.
-
-From Electra each charge is a queue call, which starts no earlier than the current epoch. -/
+It is the bound of the run of that step alone, which is a seed lookahead later. -/
 theorem departureCharges_epoch_ge {x y : ForkedBeaconState preset}
     (step : Step config checks x y) (early : y.fork < .glamsterdam)
     (charge : DepartureCharge) (member : charge ∈ step.departureCharges) :
     (getCurrentEpoch x.state).toNat ≤ charge.epoch := by
-  by_cases electra : .pectra ≤ x.fork
-  · -- Every rate fits 64 bits, so that cap serves for the consolidation calls.
-    obtain ⟨_, _, firsts, covered, -⟩ := step_indexedTrace_sites step electra early
-      (Nat.le_trans electra step.chainStep.fork_le) (2 ^ 64)
-      (fun _ _ _ rate _ => (UInt64.toNat_lt rate).le)
-    obtain ⟨called, present, -, epoch, -⟩ := covered.step_charges step charge member
-    have placed := called.call.epoch_ge.2
-    have first := firsts called present
-    omega
-  · have := departureCharges_epoch_ge_beforeElectra step (Nat.lt_of_not_ge electra) charge member
-    omega
+  have := Run.departureCharges_epoch_ge_start_of_lt_glamsterdam (Run.nil.snoc step) early charge
+    (by simpa [Run.departureCharges] using member)
+  omega
 
 /-- The orders on the churn constants under which no churn of Electra exceeds its Gloas form.
 
