@@ -229,6 +229,77 @@ def TargetCountBounds [DecidablePred (· ∈ J)] (margin : ℕ) (u : ValidatorIn
       3 * stake (fun v => balanceAt state v.toNat)
         {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset | v ∉ participants ∧ v ∈ J}
 
+/-- The bounds of a count follow from the honest share of the stake outside the committees so far.
+
+That share is Assumption 2 for the slots still to come.
+
+The Byzantine, the slashed and the floor of the total count as not honest in it. -/
+theorem TargetCountBounds.of_remaining [DecidablePred (· ∈ J)] {margin : ℕ} {u : ValidatorIndex}
+    {n : ℕ} {head : Root}
+    (bounds : ∀ (state : BeaconState preset fork) (total soFar : Gwei)
+      (slot epochStart lastSlot : Slot) (participants : Std.TreeSet ValidatorIndex),
+      -- The state is the pulled-up state of the head, which gives the balances and the actives.
+      ((e.world n).state u).getPulledUpHeadState config head = .ok state →
+      getTotalActiveBalance state = .ok total →
+      ((e.world n).state u).getCurrentSlot config = .ok slot →
+      computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok epochStart →
+      subChecked slot 1 = .ok lastSlot →
+      ((e.world n).state u).computeCommitteeWeightBetweenSlots head state epochStart lastSlot =
+        .ok soFar →
+      ((e.world n).state u).getCommitteesBetweenSlots head epochStart lastSlot =
+        .ok participants →
+      -- From Gloas, each position of the registry fits a 64-bit index.
+      --
+      -- Before Gloas the type of the registry bounds it.
+      (.glamsterdam ≤ fork → state.RegistryIndexable) ∧
+      -- The Byzantine validators hold at most the threshold share of the active members so far.
+      ByzantineStakeAtMost (fun v => balanceAt state v.toNat)
+        (Store.activeMembers state participants) J
+        config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat 100 ∧
+      -- The honest unslashed validators outside the committees so far hold the honest share.
+      --
+      -- That share is of the active stake outside them, plus the total's excess over it.
+      --
+      -- The excess is zero from one increment of active stake on.
+      --
+      -- They hold a third of the margin on top of it.
+      3 * (100 - config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat) *
+          (stake (fun v => balanceAt state v.toNat)
+              {v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset |
+                v ∉ participants} +
+            (total.toNat - stake (fun v => balanceAt state v.toNat)
+              (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)) +
+          100 * margin ≤
+        300 * stake (fun v => balanceAt state v.toNat)
+          {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset | v ∉ participants ∧ v ∈ J}) :
+    TargetCountBounds (e := e) margin u n head := by
+  intro state total soFar slot epochStart lastSlot participants stateOk totalOk slotOk startOk
+    lastOk weightOk participantsOk
+  obtain ⟨indexable, byzantine, honest⟩ := bounds state total soFar slot epochStart lastSlot
+    participants stateOk totalOk slotOk startOk lastOk weightOk participantsOk
+  refine ⟨byzantine, ?_⟩
+  -- What the rule counts as still to vote is at most the stake outside, plus the excess.
+  have outside := Store.sub_computeCommitteeWeightBetweenSlots_le total.toNat indexable
+    participantsOk weightOk
+  -- The rule rounds that weight down to a whole percent before it takes the honest share.
+  set share := 100 - config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat
+  set held := stake (fun v => balanceAt state v.toNat)
+    {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset | v ∉ participants ∧ v ∈ J}
+  have rounded := (Nat.div_mul_le_self (total.toNat - soFar.toNat) 100).trans outside
+  have hundred : 100 * (3 * ((total.toNat - soFar.toNat) / 100 * share) + margin) ≤
+      100 * (3 * held) := by
+    calc 100 * (3 * ((total.toNat - soFar.toNat) / 100 * share) + margin)
+        = 3 * share * ((total.toNat - soFar.toNat) / 100 * 100) + 100 * margin := by ring
+      _ ≤ 3 * share * (stake (fun v => balanceAt state v.toNat)
+              {v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset |
+                v ∉ participants} +
+            (total.toNat - stake (fun v => balanceAt state v.toNat)
+              (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)) +
+          100 * margin := by gcongr
+      _ ≤ 300 * held := honest
+      _ = 100 * (3 * held) := by ring
+  exact Nat.le_of_mul_le_mul_left hundred (by decide)
+
 /-- A latest vote's checkpoint target has been signed by the event that holds the vote.
 
 The vote comes from an attestation with that target, which has an origin in the store.
