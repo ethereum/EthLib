@@ -91,6 +91,26 @@ theorem payloadPresent_mk_of_lt (before : fork < .glamsterdam) (message : Latest
   have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   simp [ForkedLatestMessage.payloadPresent, later]
 
+/-- From Gloas the slot of a vote with its fork is the slot of the vote. -/
+theorem slot?_mk (gloas : .glamsterdam ≤ fork) (message : LatestMessage fork) :
+    ForkedLatestMessage.slot? ⟨fork, message⟩ = some (message.slot gloas) := by
+  simp [ForkedLatestMessage.slot?, gloas]
+
+/-- Before Gloas a vote with its fork has no slot. -/
+theorem slot?_mk_of_lt (before : fork < .glamsterdam) (message : LatestMessage fork) :
+    ForkedLatestMessage.slot? ⟨fork, message⟩ = none := by
+  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+  simp [ForkedLatestMessage.slot?, later]
+
+/-- A vote has no slot exactly when it is from before Gloas. -/
+theorem slot?_eq_none_iff {message : ForkedLatestMessage} :
+    message.slot? = none ↔ message.fork < .glamsterdam := by
+  by_cases gloas : .glamsterdam ≤ message.fork
+  · have notBefore : ¬ message.fork < .glamsterdam := Nat.not_lt_of_le gloas
+    simp [ForkedLatestMessage.slot?, gloas, notBefore]
+  · have before : message.fork < .glamsterdam := Nat.lt_of_not_le gloas
+    simp [ForkedLatestMessage.slot?, gloas, before]
+
 /-- Two votes of one fork compare by rank. -/
 @[simp] theorem replaces_mk (new old : LatestMessage fork) :
     replaces preset ⟨fork, new⟩ ⟨fork, old⟩ = decide (old.rank < new.rank) := by
@@ -108,31 +128,20 @@ namespace Store
 
 variable {store : Store preset fork}
 
-/-- From Gloas the payload read at the store fork succeeds exactly when it is held there. -/
+/-- From Gloas the payload read succeeds exactly when the store holds it, with its fork. -/
 theorem payload_ok_iff {gloas : .glamsterdam ≤ fork} {root : Root}
-    {envelope : ExecutionPayloadEnvelope preset fork} :
-    store.payload gloas root = .ok envelope ↔
-      (store.payloads gloas)[root]? = some ⟨fork, envelope⟩ := by
+    {envelope : ForkedExecutionPayloadEnvelope preset} :
+    store.payload gloas root = .ok envelope ↔ (store.payloads gloas)[root]? = some envelope := by
   unfold Store.payload
-  rcases h : (store.payloads gloas)[root]? with _ | ⟨f, e⟩
+  rcases h : (store.payloads gloas)[root]? with _ | e
   · simp [throw, throwThe, MonadExceptOf.throw]
-  · by_cases same : f = fork
-    · subst same
-      simp [pure, Except.pure]
-    · simp [throw, throwThe, MonadExceptOf.throw, same]
+  · simp [pure, Except.pure]
 
 /-- From Gloas a root without a verified payload reads as the error that names it. -/
 theorem payload_of_none {gloas : .glamsterdam ≤ fork} {root : Root}
     (absent : (store.payloads gloas)[root]? = none) :
     store.payload gloas root = .error (.payloadNotVerified root) := by
   simp [Store.payload, absent, throw, throwThe, MonadExceptOf.throw]
-
-/-- From Gloas a payload held at another fork reads as an error that names its fork. -/
-theorem payload_of_otherFork {gloas : .glamsterdam ≤ fork} {root : Root}
-    {forked : ForkedExecutionPayloadEnvelope preset}
-    (held : (store.payloads gloas)[root]? = some forked) (other : forked.fork ≠ fork) :
-    store.payload gloas root = .error (.payloadOfOtherFork root forked.fork) := by
-  simp [Store.payload, held, Forked.get?_eq_none _ other, throw, throwThe, MonadExceptOf.throw]
 
 /-- The lookup of a block succeeds exactly when the store holds it. -/
 theorem block_ok_iff {root : Root} {block : ForkedBeaconBlock preset} :

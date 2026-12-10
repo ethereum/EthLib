@@ -119,6 +119,22 @@ def parentBeaconBlockRoot : Root := forked.value.parentBeaconBlockRoot
 /-- The builder of the payload. -/
 def builderIndex : BuilderIndex := forked.value.builderIndex
 
+/-- The gas limit of the payload. -/
+def gasLimit : UInt64 := forked.value.payload.gasLimit
+
+/-- From Gloas: the requests of the payload at a fork from Gloas, converted from its own fork.
+
+The lists of both forks are copied, and a list that only the given fork has is empty.
+
+A list that only the fork of the payload has is dropped. -/
+def executionRequestsAt (to : Fork) (gloasTo : .glamsterdam ≤ to) : ExecutionRequests preset to :=
+  if gloas : .glamsterdam ≤ forked.fork then
+    forked.value.executionRequests.convert gloas to gloasTo
+  -- EthLib's choice: an envelope before Gloas has no requests to convert, so they are empty.
+  --
+  -- The specification has no envelope before Gloas.
+  else .empty preset to
+
 end ForkedExecutionPayloadEnvelope
 
 end EthLib.Consensus

@@ -1909,8 +1909,8 @@ private theorem caller_parent_voter_reaches {Δ : ℕ}
     have receiverSupported : receiverStore.getSupportedNode
         ⟨fork, LatestMessage.ofAttestation attestation⟩ = .ok supported := by
       rw [← supportedOk]
-      simp only [Store.getSupportedNode, Forked.get?_self, Store.block,
-        LatestMessage.ofAttestation, votedRoot, parentFound, parentKnown]
+      simp only [Store.getSupportedNode, ForkedLatestMessage.slot?, ForkedLatestMessage.root,
+        Store.block, LatestMessage.ofAttestation, votedRoot, parentFound, parentKnown]
     refine .inl (.inr (.inl (Store.mem_parentVotersOf.mpr ⟨inWindow,
       ⟨validator, validatorFound, unslashed, isActive⟩, notCounted, _, _, receivedOk,
       receiverSupported, isParent⟩)))

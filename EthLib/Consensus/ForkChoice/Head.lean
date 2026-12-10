@@ -121,27 +121,30 @@ namespace Store
 
 variable (config : Config) (store : Store preset fork)
 
-/-- The node that a latest vote supports.
+/-- The node that a latest vote supports, under the rules of the fork of the store.
 
-The vote must be of the fork of the store, and from Gloas the store must hold its block. -/
-def getSupportedNode (forked : ForkedLatestMessage) : Except ForkChoiceError ForkChoiceNode := do
-  -- The vote at the fork of the store; a vote of another fork is an error.
-  --
-  -- That is stricter than the source needs, which from Gloas reads the root, slot and payload vote.
-  --
-  -- A store of one fork never holds a vote of another, so the test is exact for such a store.
-  --
-  -- When the store crosses forks, the rules fork of the caller replaces the test.
-  let some message := forked.get? fork | throw (.latestMessageOfOtherFork forked.root forked.fork)
-  if gloas : .glamsterdam ≤ fork then
-    let block ← store.block message.root
-    -- From Gloas a vote from a later slot than its block supports the full or the empty node.
+From Gloas the store must hold the block of a vote with a slot. -/
+def getSupportedNode (message : ForkedLatestMessage) : Except ForkChoiceError ForkChoiceNode := do
+  -- The source reads the root, the slot and the payload vote, each at the fork of the vote.
+  if .glamsterdam ≤ fork then
+    match message.slot? with
+    | some slot =>
+      let block ← store.block message.root
+      -- From Gloas a vote from a later slot than its block supports the full or the empty node.
+      --
+      -- Its payload vote says which, as EIP-7732 specifies.
+      if block.slot < slot then
+        return ⟨message.root, if message.payloadPresent then .full else .empty⟩
+      -- A vote from the slot of its block supports the pending node.
+      else return ⟨message.root, .pending⟩
+    -- EthLib's choice: a vote from before Gloas supports the pending node of its block.
     --
-    -- Its payload vote says which, as EIP-7732 specifies.
-    if block.slot < message.slot gloas then
-      return ⟨message.root, if message.payloadPresent gloas then .full else .empty⟩
-    -- A vote from the slot of its block supports the pending node.
-    else return ⟨message.root, .pending⟩
+    -- Such a vote has no slot and no payload vote.
+    --
+    -- The source holds only votes from Gloas in a store from Gloas.
+    --
+    -- Its store starts with no votes, and its update writes votes with a slot.
+    | none => return ⟨message.root, .pending⟩
   -- Before Gloas the block of the vote, whatever the payload.
   else return ⟨message.root, .pending⟩
 

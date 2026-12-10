@@ -694,11 +694,10 @@ theorem buildsOnFull_of_full
 
 /-- From Gloas no vote supports an empty node when each later vote says the payload is present. -/
 theorem latestNode_ne_empty (gloas : .glamsterdam ≤ fork)
-    (present : ∀ (index : ValidatorIndex) (message : LatestMessage fork)
-      (block : ForkedBeaconBlock preset),
-      store.latestMessages[index]? = some ⟨fork, message⟩ →
-      store.blocks[message.root]? = some block →
-      block.slot < message.slot gloas → message.payloadPresent gloas = true)
+    (present : ∀ (index : ValidatorIndex) (message : ForkedLatestMessage)
+      (block : ForkedBeaconBlock preset) (slot : Slot),
+      store.latestMessages[index]? = some message → store.blocks[message.root]? = some block →
+      message.slot? = some slot → block.slot < slot → message.payloadPresent = true)
     (index : ValidatorIndex) (root : Option Root) :
     store.latestNode index ≠ some (root, some false) := by
   intro vote
@@ -709,19 +708,22 @@ theorem latestNode_ne_empty (gloas : .glamsterdam ≤ fork)
   | none => simp [message] at vote
   | some message' =>
   simp only [message, Option.bind_some] at vote
-  obtain ⟨f, message'⟩ := message'
-  by_cases same : f = fork
-  swap
-  · simp [getSupportedNode_of_otherFork (message := ⟨f, message'⟩) same, Except.toOption] at vote
-  subst same
+  cases slot : message'.slot? with
+  | none =>
+    simp [getSupportedNode_of_slot?_none gloas slot, Except.toOption, ForkChoiceNode.toModel,
+      PayloadStatus.toStatus] at vote
+  | some s =>
   cases found : store.blocks[message'.root]? with
-  | none => simp [getSupportedNode_of_unknown gloas found, Except.toOption] at vote
+  | none =>
+    simp [getSupportedNode, gloas, slot, Store.block, found, bind, Except.bind, throw, throwThe,
+      MonadExceptOf.throw, Except.toOption] at vote
   | some block =>
-  by_cases later : block.slot < message'.slot gloas
-  · simp [getSupportedNode_of_lt_slot gloas found later, present index message' block message found
-      later, Except.toOption, ForkChoiceNode.toModel, PayloadStatus.toStatus] at vote
-  · simp [getSupportedNode_of_same_slot gloas found (UInt64.not_lt.mp later), Except.toOption,
-      ForkChoiceNode.toModel, PayloadStatus.toStatus] at vote
+  by_cases later : block.slot < s
+  · simp [getSupportedNode, gloas, slot, Store.block, found, later,
+      present index message' block s message found slot later, bind, Except.bind, pure,
+      Except.pure, Except.toOption, ForkChoiceNode.toModel, PayloadStatus.toStatus] at vote
+  · simp [getSupportedNode, gloas, slot, Store.block, found, later, bind, Except.bind, pure,
+      Except.pure, Except.toOption, ForkChoiceNode.toModel, PayloadStatus.toStatus] at vote
 
 /-- From Gloas, the head of a model of nodes is the full node of the head of a model of blocks. -/
 private theorem ghost_full_of_gloas {ν : Type} {V : Finset ν} {w : ν → ℕ}
@@ -800,11 +802,10 @@ theorem getHead_eq_ghost_full_of_gloas {nodes : List ForkChoiceNode} {head : For
       store.blocks[root]? = some block → store.blocks[block.parentRoot]? = some parent →
       parentPayloadStatus fork block parent = .full)
     -- Each vote from a later slot than its block says the payload is present.
-    (present : ∀ (index : ValidatorIndex) (message : LatestMessage fork)
-      (block : ForkedBeaconBlock preset),
-      store.latestMessages[index]? = some ⟨fork, message⟩ →
-      store.blocks[message.root]? = some block →
-      block.slot < message.slot gloas → message.payloadPresent gloas = true)
+    (present : ∀ (index : ValidatorIndex) (message : ForkedLatestMessage)
+      (block : ForkedBeaconBlock preset) (slot : Slot),
+      store.latestMessages[index]? = some message → store.blocks[message.root]? = some block →
+      message.slot? = some slot → block.slot < slot → message.payloadPresent = true)
     -- The boost does not apply.
     (noBoost : store.shouldApplyProposerBoost config gloas = .ok false)
     -- No viable node is a payload decision of the previous slot.
@@ -837,11 +838,10 @@ theorem getHead_eq_ghost_full_withBoost_of_gloas {nodes : List ForkChoiceNode}
       store.blocks[root]? = some block → store.blocks[block.parentRoot]? = some parent →
       parentPayloadStatus fork block parent = .full)
     -- Each vote from a later slot than its block says the payload is present.
-    (present : ∀ (index : ValidatorIndex) (message : LatestMessage fork)
-      (block : ForkedBeaconBlock preset),
-      store.latestMessages[index]? = some ⟨fork, message⟩ →
-      store.blocks[message.root]? = some block →
-      block.slot < message.slot gloas → message.payloadPresent gloas = true)
+    (present : ∀ (index : ValidatorIndex) (message : ForkedLatestMessage)
+      (block : ForkedBeaconBlock preset) (slot : Slot),
+      store.latestMessages[index]? = some message → store.blocks[message.root]? = some block →
+      message.slot? = some slot → block.slot < slot → message.payloadPresent = true)
     -- No viable node is a payload decision of the previous slot.
     (noDecision : ∀ n ∈ nodes, store.isPreviousSlotPayloadDecision config n = .ok false)
     (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok state)
@@ -1069,11 +1069,10 @@ theorem getHead_eq_ghost_full_of_verified {nodes : List ForkChoiceNode} {head : 
     (verified : ∀ (root : Root) (block : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → store.isPayloadVerified gloas root = true)
     -- Each vote from a later slot than its block says the payload is present.
-    (present : ∀ (index : ValidatorIndex) (message : LatestMessage fork)
-      (block : ForkedBeaconBlock preset),
-      store.latestMessages[index]? = some ⟨fork, message⟩ →
-      store.blocks[message.root]? = some block →
-      block.slot < message.slot gloas → message.payloadPresent gloas = true)
+    (present : ∀ (index : ValidatorIndex) (message : ForkedLatestMessage)
+      (block : ForkedBeaconBlock preset) (slot : Slot),
+      store.latestMessages[index]? = some message → store.blocks[message.root]? = some block →
+      message.slot? = some slot → block.slot < slot → message.payloadPresent = true)
     -- Every node of a known block is a viable leaf.
     (viable : ∀ (node : ForkChoiceNode) (block : ForkedBeaconBlock preset),
       store.blocks[node.root]? = some block → store.isViableLeaf config node = .ok true)
@@ -1107,11 +1106,10 @@ theorem getHead_eq_ghost_full_withBoost_of_verified {nodes : List ForkChoiceNode
     (verified : ∀ (root : Root) (block : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → store.isPayloadVerified gloas root = true)
     -- Each vote from a later slot than its block says the payload is present.
-    (present : ∀ (index : ValidatorIndex) (message : LatestMessage fork)
-      (block : ForkedBeaconBlock preset),
-      store.latestMessages[index]? = some ⟨fork, message⟩ →
-      store.blocks[message.root]? = some block →
-      block.slot < message.slot gloas → message.payloadPresent gloas = true)
+    (present : ∀ (index : ValidatorIndex) (message : ForkedLatestMessage)
+      (block : ForkedBeaconBlock preset) (slot : Slot),
+      store.latestMessages[index]? = some message → store.blocks[message.root]? = some block →
+      message.slot? = some slot → block.slot < slot → message.payloadPresent = true)
     -- Every node of a known block is a viable leaf.
     (viable : ∀ (node : ForkChoiceNode) (block : ForkedBeaconBlock preset),
       store.blocks[node.root]? = some block → store.isViableLeaf config node = .ok true)

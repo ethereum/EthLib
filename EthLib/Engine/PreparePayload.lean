@@ -195,8 +195,14 @@ def payloadParentGloas (config : Config) (checks : SignatureChecks) (store : Sto
     -- The payload that the store holds for the block of the head; none is an error.
     let envelope ← (store.payload gloas head.root).mapError .forkChoice
     -- That payload applies to a copy of the state, before the withdrawals are computed.
+    --
+    -- A payload from before the fork has its requests converted to the fork of the state.
+    --
+    -- The lists of both forks are copied and the new lists are empty.
+    --
+    -- So say the sections on parent execution requests of the Heze and PQ validator guides.
     let state ← (applyParentExecutionPayload config checks state gloas
-      envelope.executionRequests).mapError .transition
+      (envelope.executionRequestsAt fork gloas)).mapError .transition
     -- The withdrawals that this new state expects.
     let expected ←
       (getExpectedWithdrawals state (Nat.le_trans (by decide) gloas)).mapError .transition

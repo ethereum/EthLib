@@ -141,6 +141,18 @@ theorem get?_eq_some_iff {forked : ForkedBeaconState preset} {state : BeaconStat
 
 end ForkedBeaconState
 
+namespace ExecutionRequests
+
+/-- From Gloas the requests converted to their own fork are the requests. -/
+@[simp]
+theorem convert_self {preset : Preset} {fork : Fork} (requests : ExecutionRequests preset fork)
+    (gloas gloas' : .glamsterdam ≤ fork) : requests.convert gloas fork gloas' = requests := by
+  rcases requests with ⟨⟨_, _⟩, ⟨_, _⟩, ⟨_, _⟩, _, _, _, _, _, _, _⟩
+  simp only [convert]
+  congr 1 <;> funext h <;> simp [h]
+
+end ExecutionRequests
+
 namespace ForkedExecutionPayloadEnvelope
 
 variable {preset : Preset} {fork : Fork} (envelope : ExecutionPayloadEnvelope preset fork)
@@ -162,6 +174,27 @@ theorem parentBeaconBlockRoot_mk :
 theorem builderIndex_mk :
     ForkedExecutionPayloadEnvelope.builderIndex ⟨fork, envelope⟩ =
       envelope.builderIndex := rfl
+
+/-- The gas limit of a paired envelope is the gas limit of its payload. -/
+@[simp]
+theorem gasLimit_mk :
+    ForkedExecutionPayloadEnvelope.gasLimit ⟨fork, envelope⟩ = envelope.payload.gasLimit := rfl
+
+/-- From Gloas the requests of a paired envelope at its own fork are its requests. -/
+@[simp]
+theorem executionRequestsAt_mk (gloas : .glamsterdam ≤ fork) :
+    ForkedExecutionPayloadEnvelope.executionRequestsAt ⟨fork, envelope⟩ fork gloas =
+      envelope.executionRequests := by
+  simp [executionRequestsAt, gloas]
+
+/-- From Gloas the converted requests of an envelope have the exits of builders of the envelope. -/
+@[simp]
+theorem builderExits_executionRequestsAt {to : Fork}
+    (forked : ForkedExecutionPayloadEnvelope preset)
+    (gloas : .glamsterdam ≤ forked.fork) (gloasTo : .glamsterdam ≤ to) :
+    (forked.executionRequestsAt to gloasTo).builderExits gloasTo =
+      forked.value.executionRequests.builderExits gloas := by
+  simp [executionRequestsAt, gloas, ExecutionRequests.convert]
 
 end ForkedExecutionPayloadEnvelope
 
