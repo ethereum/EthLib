@@ -837,18 +837,17 @@ theorem processAttestation_honestSlotAggregate {budget scoreBound : Nat}
     have size := attestationCommitteesSize_honest holds.within (sameData ▸ slotEpoch) selected
       (sameData ▸ good) (bits := attestation.aggregationBits.bits) (before := [])
       (split.trans (List.nil_append _).symm)
-    unfold checkAttestationCommittees
     rw [sameData, List.length_nil] at size
     -- From Gloas the index is the payload vote, below 2, and before it the index is 0.
-    by_cases gloas : .glamsterdam ≤ fork
-    · rw [ite_eq_left gloas] at indexed
-      rw [dite_eq_left electra, ite_eq_left gloas, indices]
-      simp only [ensure, sameData, indexed.1, ↓reduceIte, ok_bind]
-      rw [size, ok_bind, ite_eq_left rfl]
-    · rw [ite_eq_right gloas] at indexed
-      rw [dite_eq_left electra, ite_eq_right gloas, indices]
-      simp only [ensure, sameData, indexed, ↓reduceIte, ok_bind]
-      rw [size, ok_bind, ite_eq_left rfl]
+    refine (checkAttestationCommittees_eq_ok_iff_of_electra electra).mpr ⟨?_, ?_⟩
+    · rw [sameData]
+      by_cases gloas : .glamsterdam ≤ fork
+      · rw [ite_eq_left gloas] at indexed ⊢
+        exact indexed.1
+      · rw [ite_eq_right gloas] at indexed ⊢
+        exact indexed
+    · rw [indices, sameData]
+      exact size
   -- The signers are the honest members of the committees, and there is one at least.
   have signersNonempty : committees.flatMap (honestSigners honest) ≠ [] := by
     intro empty

@@ -334,37 +334,9 @@ theorem attestationCommitteesSize_cons (data : AttestationData) (bits : Array Bo
       simp only [attestationCommitteesSize_of_attesterShuffle shuffleOk countOk,
         attestationCommitteesSizeOf, liftAccessor, Except.mapError, bind, Except.bind]
 
-/-- The attesters of a committee whose bits sit as a block inside longer bits, from its offset.
+/-- The walk over committees whose bits sit as blocks one after the other reaches the bit count.
 
-The block has one bit per member, and the attesters are those of the block alone. -/
-theorem committeeAttesters_block {bits block : Array Bool} {before after : List Bool}
-    {committee : Array ValidatorIndex} (split : bits.toList = before ++ block.toList ++ after)
-    (sized : block.size = committee.size) :
-    committeeAttesters bits before.length committee = committeeAttesters block 0 committee := by
-  have lengths := congrArg List.length split
-  simp only [Array.length_toList, List.length_append] at lengths
-  -- Each bit of the block is the bit at its place in the longer bits.
-  have read : ∀ seat < block.size,
-      bits.getD (before.length + seat) false = block.getD seat false := by
-    intro seat inside
-    rw [Array.getD_eq_getD_getElem?, Array.getD_eq_getD_getElem?, ← Array.getElem?_toList,
-      ← Array.getElem?_toList, split, List.append_assoc,
-      List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
-      List.getElem?_append_left (by simpa using inside)]
-  unfold committeeAttesters
-  rw [ite_eq_right (by omega), ite_eq_right (by omega)]
-  congr 1
-  refine Base.filterMap_congr fun ⟨member, seat⟩ inside => ?_
-  have below : seat < committee.size := by
-    have := (List.mem_zipIdx inside).2.1
-    simpa using this
-  simp only [Nat.zero_add, read seat (sized ▸ below)]
-
-/-- Committees whose bits sit as blocks one after the other each pass.
-
-Each block, read alone with its one committee, passes the walk with its own size.
-
-The walk over all the committees then reaches the size of the bits. -/
+Each block, read alone with its one committee, passes the walk with its own size. -/
 theorem attestationCommitteesSize_blocks {data : AttestationData} {bits : Array Bool}
     (blocks : List (CommitteeIndex × Array Bool))
     (good : ∀ block ∈ blocks,
@@ -397,8 +369,9 @@ theorem attestationCommitteesSize_blocks {data : AttestationData} {bits : Array 
 
 /-- From Electra, an attestation passes the committee check exactly when two checks pass.
 
-Its data index is 0, or from Gloas 0 or 1, and the walk over its committees reaches its bit count.
--/
+Its data index is 0 before Gloas and 0 or 1 from Gloas.
+
+The walk over its committees reaches its bit count. -/
 theorem checkAttestationCommittees_eq_ok_iff_of_electra {attestation : Attestation preset fork}
     (electra : .pectra ≤ fork) :
     checkAttestationCommittees state attestation = .ok () ↔
@@ -410,15 +383,9 @@ theorem checkAttestationCommittees_eq_ok_iff_of_electra {attestation : Attestati
   unfold checkAttestationCommittees
   rw [dite_eq_left electra]
   -- The check is the index check, then the walk, then the length of the bits.
-  cases sizeOk : attestationCommitteesSize state attestation.data attestation.aggregationBits.bits
-    (getCommitteeIndices (attestation.committeeBits electra)) 0
-  all_goals by_cases gloas : Fork.glamsterdam ≤ fork
-  all_goals by_cases two : attestation.data.index < 2
-  all_goals by_cases zero : attestation.data.index = 0
-  all_goals simp only [gloas, two, zero, ↓reduceIte, ensure, bind, Except.bind]
-  all_goals simp_all
-  -- The length check reads the two sides in the other order.
-  all_goals exact eq_comm
+  by_cases gloas : Fork.glamsterdam ≤ fork
+  all_goals
+    simp only [gloas, ↓reduceIte, ensure_ok_iff, bind_ok_iff, exists_const, exists_eq_right']
 
 /-- Each committee that a checked attestation names has an index below the count.
 
@@ -455,14 +422,7 @@ theorem lt_getCommitteeCountPerSlot_of_checkAttestationCommittees
       · exact ih sized later
   by_cases electra : .pectra ≤ fork
   · simp only [electra, ↓reduceDIte] at named
-    simp only [checkAttestationCommittees, electra, ↓reduceDIte] at checked
-    obtain ⟨size, sizeOk⟩ : ∃ size, attestationCommitteesSize state attestation.data
-        attestation.aggregationBits.bits
-        (getCommitteeIndices (attestation.committeeBits electra)) 0 = .ok size := by
-      split at checked <;>
-      · obtain ⟨size, sizeOk, -⟩ := bind_ok_iff.mp (bind_unit_ok_iff.mp checked).2
-        exact ⟨size, sizeOk⟩
-    exact walk sizeOk named
+    exact walk ((checkAttestationCommittees_eq_ok_iff_of_electra electra).mp checked).2 named
   · simp only [electra, ↓reduceDIte] at named
     subst named
     simp only [checkAttestationCommittees, electra, ↓reduceDIte] at checked

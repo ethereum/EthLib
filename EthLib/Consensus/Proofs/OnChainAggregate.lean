@@ -16,9 +16,11 @@ A proposer joins network aggregates of one data into one attestation.
 
 Each network aggregate names one committee, with one bit per member of it.
 
-The committees differ, and no validator attests in two of the aggregates.
+The committees differ, so no validator attests in two of the aggregates.
 
-When each passes the indexed check or the committee check at a state, so does that attestation.
+When each passes the indexed check at a state, so does that attestation.
+
+When each passes the committee check at a state, so does that attestation.
 
 The source is the on-chain aggregate of the Electra honest validator guide.
 -/
@@ -137,7 +139,7 @@ private theorem committees_of_ordered {electra : .pectra ≤ fork}
       (networkAggregates.flatMap fun aggregate =>
         getCommitteeIndices (aggregate.committeeBits electra)).Nodup)
     (joined : computeOnChainAggregate electra networkAggregates = .ok (some attestation))
-    -- The sorted aggregates of `computeOnChainAggregate_spec`, with their keys.
+    -- The network aggregates, sorted by their committee, each with that committee as its key.
     (permuted : (ordered.map (·.2)).Perm networkAggregates)
     (sorted : ordered.Pairwise (fun a b => a.1 ≤ b.1))
     (heads : ∀ keyed ∈ ordered,
@@ -358,7 +360,7 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
 
 /-- From Electra, network aggregates of distinct committees of one slot share no attester.
 
-It gives the `disjoint` premise of `isValidIndexedAttestation_of_computeOnChainAggregate`. -/
+It gives the condition of the indexed check that no validator attests in two aggregates. -/
 theorem nodup_flatten_of_distinct_committees {electra : .pectra ≤ fork}
     {networkAggregates : List (Attestation preset fork)} {signers : List (List ValidatorIndex)}
     {data : AttestationData}
@@ -370,14 +372,11 @@ theorem nodup_flatten_of_distinct_committees {electra : .pectra ≤ fork}
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     -- The network aggregates share one data.
     (sameData : ∀ aggregate ∈ networkAggregates, aggregate.data = data)
-    -- Each committee that one of them names is below the count of committees of the slot.
-    --
-    -- `lt_getCommitteeCountPerSlot_of_checkAttestationCommittees` gives it from the check.
-    --
-    -- That bound reads the epoch of the target, which must be the epoch of the slot.
-    (below : ∀ aggregate ∈ networkAggregates,
-      ∀ index ∈ getCommitteeIndices (aggregate.committeeBits electra),
-        index < getCommitteeCountPerSlot state (computeEpochAtSlot preset data.slot))
+    -- The target is the epoch of the slot, as the attestation step checks.
+    (slotEpoch : data.target.epoch = computeEpochAtSlot preset data.slot)
+    -- Each passes the committee check at the state.
+    (checked : ∀ aggregate ∈ networkAggregates,
+      checkAttestationCommittees state aggregate = .ok ())
     -- Their committees differ.
     (distinct :
       (networkAggregates.flatMap fun aggregate =>
@@ -386,14 +385,23 @@ theorem nodup_flatten_of_distinct_committees {electra : .pectra ≤ fork}
     (attesters : List.Forall₂ (fun aggregate indices =>
       getAttestingIndices state aggregate = .ok indices) networkAggregates signers) :
     signers.flatten.Nodup := by
+  -- Each committee that one of them names is below the count of committees of the slot.
+  have below : ∀ aggregate ∈ networkAggregates,
+      ∀ index ∈ getCommitteeIndices (aggregate.committeeBits electra),
+        index < getCommitteeCountPerSlot state (computeEpochAtSlot preset data.slot) := by
+    intro aggregate member index named
+    have bound := lt_getCommitteeCountPerSlot_of_checkAttestationCommittees
+      (checked aggregate member) (index := index) (by rw [dite_eq_left electra]; exact named)
+    rwa [sameData aggregate member, slotEpoch] at bound
+  clear checked
   induction attesters with
   | nil => exact List.nodup_nil
   | @cons aggregate indices aggregates rest computed tail ih =>
     rw [List.flatMap_cons, List.nodup_append] at distinct
     rw [List.flatten_cons, List.nodup_append]
     refine ⟨(getAttestingIndices_sorted computed).imp UInt64.ne_of_lt,
-      ih (fun other member => sameData other (List.mem_cons_of_mem _ member))
-        (fun other member => below other (List.mem_cons_of_mem _ member)) distinct.2.1, ?_⟩
+      ih (fun other member => sameData other (List.mem_cons_of_mem _ member)) distinct.2.1
+        (fun other member => below other (List.mem_cons_of_mem _ member)), ?_⟩
     intro validator here validator' there same
     subst same
     -- The validator is in a committee that each of the two aggregates names.
@@ -416,10 +424,7 @@ theorem nodup_flatten_of_distinct_committees {electra : .pectra ≤ fork}
 
 /-- From Electra, the on-chain aggregate of network aggregates passes the committee check.
 
-With `isValidIndexedAttestation_of_computeOnChainAggregate`, it gives two premises of a theorem.
-
-They are `committees` and `valid` of `processAttestation_exists_ok`, which needs `.altair ≤ fork`.
--/
+With the indexed check, it gives the two checks that the attestation step takes as premises. -/
 theorem checkAttestationCommittees_of_computeOnChainAggregate {electra : .pectra ≤ fork}
     {networkAggregates : List (Attestation preset fork)} {data : AttestationData}
     {attestation : Attestation preset fork}
@@ -446,7 +451,7 @@ theorem checkAttestationCommittees_of_computeOnChainAggregate {electra : .pectra
   have firstMember : first ∈ ordered := List.mem_of_head? firstHead
   have attestationData : attestation.data = data :=
     firstData.trans (sameData first.2 (inNetwork first firstMember))
-  -- Each sorted aggregate passes the index check of the data, and its own committee alone.
+  -- Each sorted aggregate passes the index check, and the walk over its own committee alone.
   have each : ∀ keyed ∈ ordered,
       (if .glamsterdam ≤ fork then data.index < 2 else data.index = 0) ∧
       attestationCommitteesSize state data keyed.2.aggregationBits.bits [keyed.1] 0 =
@@ -465,12 +470,9 @@ theorem checkAttestationCommittees_of_computeOnChainAggregate {electra : .pectra
     (fun block member => by
       obtain ⟨keyed, keyedMember, rfl⟩ := List.mem_map.mp member
       exact (each keyed keyedMember).2) split
-  rw [List.map_map, List.length_nil] at walked
-  simp only [Function.comp_def] at walked
   refine (checkAttestationCommittees_eq_ok_iff_of_electra electra).mpr ⟨?_, ?_⟩
   · rw [attestationData]
     exact (each first firstMember).1
-  · rw [committeesEq, attestationData]
-    exact walked
+  · simpa [List.map_map, Function.comp_def, committeesEq, attestationData] using walked
 
 end EthLib.Consensus
