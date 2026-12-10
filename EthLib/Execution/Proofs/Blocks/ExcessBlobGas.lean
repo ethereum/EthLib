@@ -15,6 +15,8 @@ A parent within the maximum of that schedule raises it by at most `GAS_PER_BLOB 
 So along headers that each pass the header check, the excess grows at most that much per header.
 
 Along blocks that pass their transitions, the same holds when no blob maximum falls.
+
+A block that passes its transition records the blob gas of its versioned hashes.
 -/
 
 @[expose] public section
@@ -110,6 +112,31 @@ theorem blobGasUsed_le_of_stateTransition {fork : Fork} (h : .dencun ≤ fork)
   rw [← blobGasUsed_of_outputChecks h transitionRun.outputChecksOk, hOutput]
   have := applyTransactions_blob_le bodyRun.txsOk
   simpa [Transactions.maxBlobGasPerBlock, h, blockEnvironment] using this
+
+/-- From Dencun, a block that passes its transition records the blob gas of its versioned hashes.
+
+It is `GAS_PER_BLOB` for each versioned hash of its transactions, repeats included.
+
+Source: [Gas accounting][e4844-gas] and [Execution layer validation][e4844-el] in EIP-4844.
+
+[e4844-gas]: https://eips.ethereum.org/EIPS/eip-4844#gas-accounting
+[e4844-el]: https://eips.ethereum.org/EIPS/eip-4844#execution-layer-validation -/
+theorem blobGasUsed_eq_of_stateTransition {fork : Fork} (hFork : .dencun ≤ fork)
+    {chain : BlockChain} {block : Block fork Transactions.Transaction} {checkSeal : Bool}
+    {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
+    (block.header.blobGasUsed hFork).toNat =
+      GAS_PER_BLOB * block.blobVersionedHashes.length := by
+  obtain ⟨transitionRun, -⟩ := stateTransition_steps h
+  obtain ⟨_, -, hApply, -⟩ := runBody_eq_ok.mp transitionRun.bodyOk
+  obtain ⟨bodyRun, hOutput⟩ := applyBody_steps hApply
+  -- The output checks equate the header field with the gas accumulated during the transactions.
+  rw [← blobGasUsed_of_outputChecks hFork transitionRun.outputChecksOk, hOutput,
+    show bodyRun.result.gas = bodyRun.txs.gas from rfl, applyTransactions_blob_eq_sum bodyRun.txsOk]
+  have hCharge : BlobBaseFee.calculateTotalBlobGas =
+      (fun tx : Transactions.Transaction => GAS_PER_BLOB * tx.blobHashes.length) := by
+    funext tx
+    cases tx <;> rfl
+  rw [hCharge, sum_map_mul_left, Block.blobVersionedHashes, List.length_flatMap]
 
 /-- A block that passes its transition on the chain after its parent passes the header check.
 

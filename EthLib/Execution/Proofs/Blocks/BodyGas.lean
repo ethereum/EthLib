@@ -35,6 +35,33 @@ open EthLib.Execution.Fees.BlobBaseFee (calculateTotalBlobGas)
 
 variable {fork : Fork}
 
+/-- A successful fold adds the blob gas of each transaction to the initial count. -/
+private theorem foldlM_blob {env : BlockEnvironment fork} :
+    ∀ (txs : List Transaction) (n : Nat) (init out : BodyOutput fork),
+    (txs.zipIdx n).foldlM (fun before (tx, index) => applyTransaction env index before tx) init =
+      .ok out →
+    out.gas.blob = init.gas.blob + (txs.map calculateTotalBlobGas).sum
+  | [], _, _, _, h => by
+    cases h
+    simp
+  | tx :: txs, n, init, out, h => by
+    simp only [List.zipIdx_cons, List.foldlM_cons] at h
+    obtain ⟨mid, hMid, h⟩ := bind_ok_iff.mp h
+    obtain ⟨txRun, rfl⟩ := applyTransaction_steps hMid
+    rw [foldlM_blob txs (n + 1) _ out h]
+    -- The gas counts after the run are those before it, with those of the run added.
+    dsimp only [ApplyTransactionRun.result]
+    rw [BlockGas.add, processTransaction_blockGas_blob txRun.outOk]
+    simp only [List.map_cons, List.sum_cons, Nat.add_assoc]
+
+/-- When the transactions run, the blob gas of the body is the sum of their blob gas. -/
+theorem applyTransactions_blob_eq_sum {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {output : BodyOutput fork}
+    (h : applyTransactions env body transactions = .ok output) :
+    output.gas.blob = (transactions.map calculateTotalBlobGas).sum := by
+  rw [applyTransactions_unfold] at h
+  simpa only [BlockGas.zero, Nat.zero_add] using foldlM_blob transactions 0 _ output h
+
 /-- The blob gas of a body that runs is at most the blob gas limit of its block, at every fork. -/
 theorem applyTransactions_blob_le {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {output : BodyOutput fork}
