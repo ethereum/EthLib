@@ -196,6 +196,48 @@ theorem processBlock_buildersGrow (gloas : .glamsterdam ≤ fork) {block : Beaco
   rw [← size, kept]
   exact builders_size_processParentExecutionPayload parentOk
 
+/-- The parent payload adds at most as many builders as a payload has builder deposit requests.
+
+Each request adds at most one builder, and the other requests and steps add none. -/
+theorem processParentExecutionPayload_builders_le {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork}
+    (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
+    (after.builders gloas).data.size ≤
+      (state.builders gloas).data.size + preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat := by
+  rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
+    ⟨-, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
+      exitsOk, -, rfl⟩
+  · exact Nat.le_add_right _ _
+  have paid := settleParentPayment_builders settledOk
+  -- The requests of validators keep the builder fields.
+  have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
+  -- Each builder deposit adds at most one builder, and each exit none.
+  have deposited := foldlM_ok_le_add_sum (fun s => (s.builders gloas).data.size) (fun _ => 1)
+    (fun _ _ _ ok => processBuilderDepositRequest_builders_le ok) buildersOk
+  have exited := foldlM_ok_le_add_sum (fun s => (s.builders gloas).data.size) (fun _ => 0)
+    (fun _ _ _ ok => Nat.le_of_eq (processBuilderExitRequest_builders_size ok)) exitsOk
+  -- A payload holds at most its limit of builder deposit requests.
+  have few := ((body.parentExecutionRequests gloas).builderDeposits gloas).bound
+  simp only [List.map_const', List.sum_replicate_nat, Nat.mul_one, Nat.mul_zero, Nat.add_zero,
+    Array.length_toList] at deposited exited
+  rw [frame.builders, paid] at deposited
+  exact Nat.le_trans exited (by omega)
+
+/-- From Gloas, a block adds at most as many builders as a payload has builder deposit requests.
+
+They are the requests of the payload of its parent. -/
+theorem processBlock_builders_le (gloas : .glamsterdam ≤ fork) {block : BeaconBlock preset fork}
+    (computed : Consensus.processBlock config checks engine state block = .ok after) :
+    (after.builders gloas).data.size ≤
+      (state.builders gloas).data.size + preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat := by
+  obtain ⟨parented, headed, _, _, _, _, _, parentOk, headedOk, -, -, -, -, -, -, size⟩ :=
+    processBlock_gloas_steps gloas computed
+  have kept : headed.builders = parented.builders := by
+    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headedOk
+    rfl
+  rw [← size, kept]
+  exact processParentExecutionPayload_builders_le parentOk
+
 /-- Before a block, the latest block is older than the slot of the state.
 
 The header of the block requires it, and the payload of the parent keeps both slots. -/

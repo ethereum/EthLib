@@ -10497,7 +10497,18 @@ These theorems also take a positive payment quorum (`PaymentQuorumPositive`), at
 `paymentQuorumPositive_presets` and `twoSlotsPerEpoch_presets` prove the first two for the mainnet and minimal presets.
 For the validators, 2^40 is `VALIDATOR_REGISTRY_LIMIT`.
 The registry of the builders has no limit in the specification, so for it the bound is an assumption, which matches `BUILDER_INDEX_FLAG`.
-No theorem proves either bound along a chain.
+`registries_le_of_chainSteps` (`Consensus/Proofs/Transition/PaymentReleaseRoom.lean`) bounds how both registries grow along such a chain.
+The validators grow only at the end of an epoch, from the pending deposits, by at most `MAX_PENDING_DEPOSITS_PER_EPOCH` for each epoch from the current epoch of the first state to that of the last.
+From Gloas a block adds no validator: it applies no deposit of the deposit contract, and its deposit requests only queue.
+The builders grow only in a block, from the builder deposit requests of the payload of its parent, by at most `MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD`.
+Each request adds at most one builder, since a new key takes a reusable position or is appended, and an exit or a withdrawal adds none.
+Each block is at a later slot than the latest block before it, so a slot holds at most one block.
+So the builders grow by at most that much for each slot after the latest block of the first state, up to the slot of the last state.
+`registriesFit_of_chainSteps` derives both bounds at the last state from room at the first, for a chain that ends by a horizon slot.
+The room counts those growths up to the horizon, and a caller passes the two bounds to the payment theorems.
+On mainnet, from an empty registry of builders, the room for builders lasts `2^34` slots, about 6,500 years.
+The room at the first state stays a premise.
+The upgrade to Gloas also adds builders, from the pending deposits with builder credentials, and no theorem bounds the registries at that upgrade.
 The chain must stay inside one fork, from Gloas on, so a chain across the upgrade to Heze is not covered.
 A run of payment steps relates two states of one fork, and carrying open payments through that upgrade needs a run across forks.
 The five facts that the runs assume do hold through that upgrade, by `PaymentFacts.upgradeToHeze`.
