@@ -37,6 +37,18 @@ def _root_.EthLib.Consensus.Run.SlashesAbove {x y : ForkedBeaconState preset}
         (getCurrentEpoch t.state).toNat ≤ high + 1 ∧
         s0 < namedStake t.state (tail.SlashingEvidenceAt ·)
 
+open Classical in
+/-- The stake of the indices that pass a test grows with the test. -/
+private theorem namedStake_mono {fork : Fork} (s : BeaconState preset fork)
+    {named wider : ValidatorIndex → Prop} (within : ∀ i, named i → wider i) :
+    namedStake s named ≤ namedStake s wider := by
+  unfold namedStake
+  refine List.sum_le_sum fun p _ => ?_
+  by_cases chosen : named (UInt64.ofNat p.2)
+  · simp [chosen, within _ chosen]
+  · simp [chosen]
+
+open Classical in
 /-- Unless the tail slashes above `s0`, the drift where it enters PQ is within the bound.
 
 The bound is read at `x`, under the guards of the record. -/
@@ -57,7 +69,41 @@ theorem _root_.EthLib.Consensus.Run.pqEntryDriftWithin_of_record
     (guards : PqEntryGuards config x high s0) (kept : tail.RegistrationsKept high)
     (few : ¬ tail.SlashesAbove high s0) :
     tail.PqEntryDriftWithin high (pqEntryBound config x high s0) := by
-  sorry
+  intro s t ok member early entered window
+  -- The tail is a branch to `s`, the slot to `t`, and a rest from `t`.
+  obtain ⟨first, post, split⟩ := tail.contains_split (.slot ok) member
+  subst split
+  have whole : shared.append ((first.snoc (.slot ok)).append post) =
+      ((shared.append first).snoc (.slot ok)).append post :=
+    Run.append_assoc shared _ post
+  have keysT : ¬ LegacyKeyCollision ((shared.append first).snoc (.slot ok)).legacyKeys := by
+    rw [whole] at keys
+    exact Run.not_legacyKeyCollision_prefix _ _ keys
+  have backlogT : (shared.append first).ConsolidationBacklogsBounded := by
+    rw [whole] at backlog
+    exact backlog.prefix.1
+  -- The registry only grows, so the room at the end of the tail holds at `t`.
+  have roomT : t.state.validators.data.size ≤ 2 ^ 40 :=
+    (registryGrows_of_chainSteps post.chainSteps).trans
+      (room (Nat.le_trans (Nat.le_trans (by decide) entered)
+        (fork_le_of_chainSteps post.chainSteps)))
+  -- Evidence in the branch to `t` is evidence in the tail.
+  have lifted : ∀ i, (first.snoc (.slot ok)).SlashingEvidenceAt i →
+      ((first.snoc (.slot ok)).append post).SlashingEvidenceAt i := by
+    intro i ⟨u, w, step, inside, evidence⟩
+    exact ⟨u, w, step, (Run.contains_append _ post _).mpr (.inl inside), evidence⟩
+  have fewAtX : Models.stake (indexWeight x.state)
+      ((unslashedIndices x.state).filter ((first.snoc (.slot ok)).SlashingEvidenceAt ·)) ≤ s0 :=
+    (Models.stake_mono fun i chosen => by
+      obtain ⟨fresh, evidence⟩ := Finset.mem_filter.mp chosen
+      exact Finset.mem_filter.mpr ⟨fresh, lifted i evidence⟩).trans
+      (Nat.le_of_not_lt fun above => few (.inl above))
+  have fewAtT : namedStake t.state ((first.snoc (.slot ok)).SlashingEvidenceAt ·) ≤ s0 :=
+    (namedStake_mono _ lifted).trans (Nat.le_of_not_lt fun above =>
+      few (.inr ⟨s, t, ok, member, early, entered, window, above⟩))
+  exact forkDrift_le_pqEntryBound shared first genesis parameters caps aligned twoSlots positive
+    bands activation delay electra ok early entered roomT window below keysT backlogT guard floor
+    guards (kept ok member early entered window) fewAtX fewAtT
 
 open Classical in
 /-- Accountable safety across a split at `x` before PQ, by index, with every number read at `x`.
@@ -160,6 +206,28 @@ theorem accountable_safety_across_pq_crossing {g x a b : ForkedBeaconState prese
             pqEntryBound config x j.epoch.toNat s0) ∨
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) ∨
       left.SlashesAbove j.epoch.toNat s0 ∨ right.SlashesAbove j.epoch.toNat s0 := by
-  sorry
+  by_cases fewA : left.SlashesAbove j.epoch.toNat s0
+  · exact .inr (.inr (.inl fewA))
+  by_cases fewB : right.SlashesAbove j.epoch.toNat s0
+  · exact .inr (.inr (.inr fewB))
+  by_cases guard : forkGuardAt config x j.epoch.toNat
+  · -- Neither tail slashes above `s0`, so the drift at each PQ entry is within the bound.
+    have entryA : left.PqEntryDriftWithin j.epoch.toNat (pqEntryBound config x j.epoch.toNat s0) :=
+      Run.pqEntryDriftWithin_of_record shared left genesis parameters caps aligned
+      twoSlots positive bands activation delay electra roomA keysA backlogA below guard floor
+      guards keptA fewA
+    have entryB : right.PqEntryDriftWithin j.epoch.toNat (pqEntryBound config x j.epoch.toNat s0) :=
+      Run.pqEntryDriftWithin_of_record shared right genesis parameters caps aligned
+      twoSlots positive bands activation delay electra roomB keysB backlogB below guard floor
+      guards keptB fewB
+    rcases accountable_safety_across_pq_crossing_of_entry shared left right parameters genesis
+        caps aligned twoSlots roomA roomB keysA keysB delays backlogA backlogB j before keptA
+        keptB entryA entryB enoughA enoughB field ordered conflict with bounded | hashes
+    · exact .inl bounded
+    · exact .inr (.inl hashes)
+  · -- The a priori drift is then the whole unslashed active stake at `x`.
+    have total := forkDrift_eq_stake_of_not_guard shared genesis
+      (Run.not_legacyKeyCollision_prefix _ _ keysA) guard
+    exact .inl (by omega)
 
 end EthLib.Consensus.DirectSafety
