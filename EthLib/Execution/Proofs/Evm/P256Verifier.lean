@@ -146,6 +146,13 @@ theorem p256Verifier_eq_true_iff (key msg : Bytes32) (proof : ByteArray) :
       exact hv
   · simp [hsize]
 
+/-- The P-256 verifier accepts only a 128-byte proof, for a key that is a left-padded address. -/
+theorem p256Verifier_size_key {key msg : Bytes32} {proof : ByteArray}
+    (h : p256Verifier key msg proof = true) :
+    proof.size = 128 ∧ ∃ owner : Address, key = U256.toBeBytes owner.toU256 := by
+  obtain ⟨hsize, -, hkey, -⟩ := (p256Verifier_eq_true_iff key msg proof).mp h
+  exact ⟨hsize, _, hkey⟩
+
 /-! ## Completeness from ECDSA verification and signing -/
 
 /-- A verified low-`s` P-256 signature proves its claim once the gas covers the verifier price. -/
