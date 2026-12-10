@@ -73,4 +73,24 @@ theorem deleteMarkedAccounts_ne_error (state : State.TransactionState)
   · cases State.TransactionState.modifyState_eq_error.mp h
   · cases h
 
+/-- Clearing the transient storage commutes with the deletion of the marked accounts. -/
+theorem deleteMarkedAccounts_clearTransient (state : State.TransactionState)
+    (marked : Std.ExtTreeSet Address) :
+    (fun tx : State.TransactionState => { tx with transientStorage := ∅ }) <$>
+        deleteMarkedAccounts fork state marked =
+      deleteMarkedAccounts fork { state with transientStorage := ∅ } marked := by
+  unfold deleteMarkedAccounts
+  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList, Std.ExtTreeSet.foldlM_eq_foldlM_toList]
+  induction marked.toList generalizing state with
+  | nil => rfl
+  | cons address rest ih =>
+    rw [List.foldlM_cons, List.foldlM_cons, map_bind]
+    simp only [ih]
+    -- Each step commutes with the clearing, so the clearing moves to the start.
+    by_cases h : fork ≥ .glamsterdam
+    · rw [ite_eq_left h, ite_eq_left h,
+        ← State.TransactionState.clearAccountPreservingBalance_clearTransient, bind_map_left]
+    · rw [ite_eq_right h, ite_eq_right h, pure_bind, pure_bind]
+      rfl
+
 end EthLib.Execution.Transactions
