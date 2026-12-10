@@ -866,8 +866,15 @@ theorem payloadAttestationCalls_complete {g a : ForkedBeaconState preset}
     {attestation : PayloadAttestation preset}
     (member : attestation ∈ (c.signed.message.body.payloadAttestations gloas).data.toList) :
     ∃ check : PayloadAttestationCheck run, check.toCheckSite = c ∧
-      check.attestation = attestation ∧ ∃ call ∈ payloadAttestationCalls run,
-        call.2.2 = check.indexed.signature := by
+      check.attestation = attestation ∧ ∃ keys domain root,
+        -- The keys that the check reads, its domain and its signing root.
+        (check.indexed.attestingIndices.data.toList.toArray.mapM fun index => do
+            return (← liftAccessor (getValidator check.checked index)).pubkey) = .ok keys ∧
+          getDomain config check.checked DOMAIN_PTC_ATTESTER
+              (some (computeEpochAtSlot preset check.indexed.data.slot)) = .ok domain ∧
+          computeSigningRoot check.indexed.data domain = .ok root ∧
+          -- Its call is among the payload attestation calls of the run.
+          (keys, packBytes root, check.indexed.signature) ∈ payloadAttestationCalls run := by
   -- The block runs its operations from the state at which they start.
   obtain ⟨blockRun, -⟩ := applySignedBlock_steps c.applied
   obtain ⟨block, -⟩ := processBlock_ok blockRun.processedOk
@@ -901,7 +908,7 @@ theorem payloadAttestationCalls_complete {g a : ForkedBeaconState preset}
     rw [Array.mapM_eq_mapM_toList, List.toList_toArray,
       mapM_getValidator_pubkey_eq_ok_iff.mpr ⟨inside, rfl⟩]
     rfl
-  exact ⟨check, rfl, rfl, (_, packBytes root, indexed.signature),
-    ⟨check, domain, root, keysOk, domainOk, rootOk, rfl⟩, rfl⟩
+  exact ⟨check, rfl, rfl, _, domain, root, keysOk, domainOk, rootOk,
+    check, domain, root, keysOk, domainOk, rootOk, rfl⟩
 
 end EthLib.Consensus.DirectSafety
