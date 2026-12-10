@@ -20,7 +20,9 @@ There are four of them:
 - Each state from Gloas that the run reaches is sized, so that it has a root.
 - A run that starts before Altair ends at an epoch within a limit.
 
-With the BLS checks, a run from a Phase 0 genesis of deposits meets the key premise of the draws.
+Take a run with the BLS checks from a Phase 0 genesis of deposits.
+
+The key premise of the epoch draws holds at the cached state of each state that it reaches.
 
 The run applies no block, so from the third epoch no one has signed and the first bound holds.
 
