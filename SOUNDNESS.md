@@ -5960,7 +5960,13 @@ The same theorem shows that this ancestor is not optimistic, or has the zero par
 
 The rule of the latest valid hash in `Consensus/ForkChoice/Optimistic.lean` names the first invalid block.
 The theorems here take that block as given.
-No theorem relates the optimistic set to the blocks that the store of the fork choice removes.
+`onInvalidatedPayload_removeDescendants` relates the optimistic set to the blocks that the store of the fork choice removes, before Gloas.
+When the two stores hold the same blocks and start from the same first invalid block, an optimistic root leaves the optimistic set exactly when `Store.removeDescendants` removes its block.
+It rests on `mem_chain_iff_isAncestor`: a known block is in the chain of a root exactly when the root descends from it, by `isAncestor`.
+It takes both removals as successful; on a reachable store `Reachable.removeDescendants_ok` gives the second.
+From Gloas the point stays open.
+There `removeFullDescendants` removes the blocks that descend from the full node of the first invalid block, and its payload, but keeps the block itself.
+The optimistic set follows payload chains instead, and no theorem relates the two.
 A node is optimistic when its head is optimistic, or when invalid payloads left its block tree with no viable branch.
 `isOptimisticNode_of_isHeadOptimistic` shows that, at every fork, the first case alone makes an optimistic node.
 `isOptimisticNode_of_not_isHeadOptimistic` shows that the second case needs a block that the fork choice dropped at or above the justified block.
