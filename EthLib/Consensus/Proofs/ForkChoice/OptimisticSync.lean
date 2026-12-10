@@ -1207,20 +1207,18 @@ theorem onInvalidatedPayload_known {first : Root} {after : OptimisticStore prese
   exact known optimistic ((members optimistic).mp member).1
 
 variable {store} in
-/-- The removal for an invalid payload succeeds on the blocks of a reachable fork-choice store.
-
-The optimistic store must hold the blocks of that store, and know each of its optimistic roots.
-
-The anchor block must sit at or before the slot of the anchor state.
-
-The parent root of the anchor must name no known block. -/
+/-- The removal for an invalid payload succeeds on the blocks of a reachable fork-choice store. -/
 theorem onInvalidatedPayload_ok_of_reachable {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {forkChoice : Store preset fork}
     (reachable : Store.Reachable config anchorState anchorBlock forkChoice)
+    -- The anchor block sits at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The parent root of the anchor names no known block.
     (unknown : forkChoice.blocks[anchorBlock.parentRoot]? = none)
+    -- The optimistic store holds the blocks of the fork-choice store.
     (same : store.blocks = forkChoice.blocks)
+    -- Each optimistic root is a known block.
     (known : ∀ root ∈ store.optimisticRoots, ∃ block, store.blocks[root]? = some block)
     (first : Root) : ∃ after, store.onInvalidatedPayload first = .ok after :=
   onInvalidatedPayload_ok (same ▸ reachable.parentsBelow anchorSlot unknown) known first

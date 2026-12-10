@@ -6004,7 +6004,8 @@ Its anchor block sits at or before the slot of its state, and its parent root na
 Each optimistic root names a known block, and each known parent sits at a lower slot than its child.
 `onInvalidatedPayload_ok_of_reachable` takes the second from a reachable store of the fork choice.
 The optimistic store must hold its blocks, and its anchor must meet the same two conditions.
-`onValidPayload_known` and `onInvalidatedPayload_known` show that both updates of the optimistic store keep the first, and both keep the blocks.
+`onValidPayload_known` and `onInvalidatedPayload_known` show that both updates of the optimistic store keep the first.
+The Heze `onValidatedPayload` keeps it too, since it applies `onValidPayload`, and all three keep the blocks.
 So once both conditions hold, every later removal succeeds too, though the fork choice drops blocks that the optimistic store keeps.
 The first condition is the caller's: no function of EthLib adds an optimistic root, since the import of a block is left to the caller.
 It fails for real inputs when the caller lists the root of a block that it did not keep.
