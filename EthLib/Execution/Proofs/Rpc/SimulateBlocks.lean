@@ -10,6 +10,7 @@ public import EthLib.Execution.Proofs.Transactions.Process
 public import EthLib.Execution.Proofs.Transactions.StateGas
 public import EthLib.Execution.Proofs.Transactions.Unsigned
 import EthLib.Base.Proofs.ChainConfig
+import EthLib.Execution.Proofs.Blocks.BodyGas
 public import EthLib.Execution.Proofs.Blocks.Unfold
 
 /-!
@@ -868,26 +869,6 @@ private theorem simulateBlock_valid_spec {chain chain' : BlockChain} {base : Rec
     exact ⟨_, filled.1, result, hash, hResult, rfl⟩
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
-/-- The blob gas of transactions that run is the sum of the blob gas of each, from the index `n`. -/
-private theorem foldlM_blob {fork : Fork} {env : Evm.BlockEnvironment fork} :
-    ∀ (txs : List Transaction) (n : Nat) (init out : BodyOutput fork),
-    (txs.zipIdx n).foldlM (fun before (tx, index) => applyTransaction env index before tx) init =
-      .ok out →
-    out.gas.blob = init.gas.blob + (txs.map Fees.BlobBaseFee.calculateTotalBlobGas).sum
-  | [], _, _, _, h => by
-    cases h
-    simp
-  | tx :: txs, n, init, out, h => by
-    simp only [List.zipIdx_cons, List.foldlM_cons] at h
-    obtain ⟨mid, hMid, h⟩ := bind_ok_iff.mp h
-    obtain ⟨txRun, rfl⟩ := applyTransaction_steps hMid
-    rw [foldlM_blob txs (n + 1) _ out h]
-    -- The gas counts after the run are those before it, with those of the run added.
-    dsimp only [ApplyTransactionRun.result]
-    rw [BlockGas.add, processTransaction_blockGas_blob txRun.outOk]
-    simp only [List.map_cons, List.sum_cons]
-    omega
-
 /-- Other transactions with the root `root` give the roots of an output with that root. -/
 private theorem outputRoots_of_transactionsRoot {fork : Fork} {txs txs' : List Transaction}
     {ws : Since .shapella fork (List Withdrawal)} {output : BlockOutput fork}
@@ -1209,12 +1190,11 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
       simp only [hHashes, hReal, outputRoots_of_transactionsRoot hRoots hRoot, bind, Except.bind,
         pure, Except.pure]
     obtain ⟨run, hOutput⟩ := applyBody_steps hReal
-    have hApply := run.txsOk
-    rw [applyTransactions_unfold] at hApply
     have hb : output.gas.blob < 2 ^ 64 := by
       -- The gas counts of the output are those of its transactions.
-      rw [hOutput, show run.result.gas = run.txs.gas from rfl, foldlM_blob txs 0 _ run.txs hApply]
-      simpa [BlockGas.zero] using hBlob
+      rw [hOutput, show run.result.gas = run.txs.gas from rfl,
+        applyTransactions_blob_eq_sum run.txsOk]
+      exact hBlob
     have hw : .shapella ≤ fork → roots.withdrawals.isSome := fun hs => by
       obtain ⟨r, -, hr⟩ := outputRoots_withdrawals hs hRoots
       simp [hr]
