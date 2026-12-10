@@ -23,7 +23,8 @@ This module builds that slashing for a key that signed each data alone.
 
 When the validator of the key is already slashed, that slashing fails, and so does its block.
 
-Two aggregates that runs accepted give such a slashing too, where their signers keep their keys.
+For two aggregates that runs accepted, where their signers keep their keys,
+the slashing fails at its last check exactly when none in both is slashable.
 -/
 
 @[expose] public section
@@ -138,7 +139,7 @@ theorem processAttesterSlashing_single_eq_slashValidator_run {config : Config}
     secondDomained secondRooted firstSignature secondSignature firstVerified secondVerified
     run.genesisValidatorsRoot windowFirst windowSecond found keyEq slashable attesters
 
-/-- Two attestations, each valid in a state of a run, slash at another state unless none can be.
+/-- A slashing of two attestations, each valid in its own state, at another state.
 
 Each signer must name there the key that it named in its state.
 

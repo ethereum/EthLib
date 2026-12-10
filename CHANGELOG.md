@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, an attester slashing built from two aggregates that runs accepted is characterized at a slashing state.
+- In Lean, for an attester slashing built from two aggregates that runs accepted, its failure at a slashing state is characterized, and an accepted one slashes every slashable validator in both (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `isValidIndexedAttestation_of_signerKeys` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`) carries the validity of an indexed attestation to a state where each signer keeps its key.
   That state must read the same fork version at the target epoch and have the same genesis validators root.
   `isValidIndexedAttestation_of_keys` is now its corollary, with its statement unchanged.

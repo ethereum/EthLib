@@ -14,7 +14,7 @@ So the public keys before a step are a prefix of the keys after it.
 
 Keys that are distinct before a step are distinct after it.
 
-An indexed attestation valid in one state is valid in another where its signers keep their keys.
+An indexed attestation valid in one state is valid in another with the same signer keys and domain.
 -/
 
 @[expose] public section
