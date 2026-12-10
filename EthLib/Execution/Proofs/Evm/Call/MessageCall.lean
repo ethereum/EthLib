@@ -69,6 +69,68 @@ theorem checkSignerCode_eq_error {signer : Address} {evm : Evm fork Meter} {e : 
       · intro h; cases h
       · split <;> intro h <;> cases h
 
+/-- From Hegotá, ECRECOVER returns nothing for a signer whose code is non-empty
+and not a delegation indicator, unless the signer vouches for the call.
+
+The check of the code of the account that signed leaves an empty output, or the
+signer vouches for the call in its own transient storage, and the output stays. -/
+theorem output_checkSignerCode_of_silenced {signer : Address} {evm after : Evm fork Meter}
+    {code : ByteArray}
+    (hcode : evm.state.getCode (evm.state.getAccount signer).codeHash = .ok code)
+    (hne : code.isEmpty = false)
+    (hdel : isValidDelegation code = false)
+    (h : checkSignerCode signer evm = .ok after) :
+    after.output = .empty ∨
+      (evm.state.getTransientStorage signer
+          (Precompiles.Ecrecover.vouchSlot evm.message.data) ≠ 0 ∧
+        after.output = evm.output) := by
+  unfold checkSignerCode at h
+  dsimp only at h
+  split at h
+  · cases h
+    exact .inl rfl
+  · next paid hpaid =>
+      obtain ⟨c, hc, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨g, -, hp⟩ := Base.bind_ok_iff.mp hpaid
+      cases hp
+      have hs : (accessAddress evm signer).2.state = evm.state := by
+        unfold accessAddress
+        split <;> rfl
+      have hm : (accessAddress evm signer).2.output = evm.output := by
+        unfold accessAddress
+        split <;> rfl
+      have hr : accountCode (recordAccountRead { (accessAddress evm signer).2 with gas := g }
+          signer) signer =
+            (evm.state.getCode (evm.state.getAccount signer).codeHash).mapError .state := by
+        rw [← hs]
+        rfl
+      rw [hr, hcode] at hc
+      cases hc
+      simp only [hne, hdel, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at h
+      split at h
+      · rename_i hvouch
+        cases h
+        refine .inr ⟨?_, hm⟩
+        rw [← hs]
+        exact hvouch
+      · cases h
+        exact .inl rfl
+
+/-- From Hegotá, ECRECOVER returns nothing for a signer whose code is non-empty,
+not a delegation indicator, and unvouched.
+
+The signer holds 0 at the slot of the call in its own transient storage. -/
+theorem output_checkSignerCode_of_silenced_of_unvouched {signer : Address}
+    {evm after : Evm fork Meter} {code : ByteArray}
+    (hcode : evm.state.getCode (evm.state.getAccount signer).codeHash = .ok code)
+    (hne : code.isEmpty = false)
+    (hdel : isValidDelegation code = false)
+    (unvouched : evm.state.getTransientStorage signer
+      (Precompiles.Ecrecover.vouchSlot evm.message.data) = 0)
+    (h : checkSignerCode signer evm = .ok after) : after.output = .empty :=
+  (output_checkSignerCode_of_silenced hcode hne hdel h).resolve_right
+    fun vouched => vouched.1 unvouched
+
 /-- A precompile fails only when the state lacks the code of an account. -/
 theorem runPrecompile_eq_error_code {address : Nat} {evm : Evm fork Meter} {e : EvmError}
     (h : runPrecompile fork address evm = .error e) : ∃ signer error,
