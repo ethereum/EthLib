@@ -124,7 +124,7 @@ noncomputable def TwoRunsOnlyAdversary.withCalls (adversary : TwoRunsOnlyAdversa
 /-! ## What the game records -/
 
 /-- A hash call of the game keeps the signed list. -/
-theorem signed_of_mem_support_multiHash {m : ByteArray} {st : MultiState n Scalar ByteArray}
+private theorem signed_of_mem_support_multiHash {m : ByteArray} {st : MultiState n Scalar ByteArray}
     {w : G2Sub × MultiState n Scalar ByteArray}
     (hw : w ∈ support ((multiHash (n := n) (F := Scalar) g2 m).run st)) :
     w.2.signed = st.signed := by
@@ -135,7 +135,7 @@ theorem signed_of_mem_support_multiHash {m : ByteArray} {st : MultiState n Scala
   rfl
 
 /-- A signing request of the game is added to the signed list. -/
-theorem signed_of_mem_support_multiSign {a : Fin n → Scalar} {request : Fin n × ByteArray}
+private theorem signed_of_mem_support_multiSign {a : Fin n → Scalar} {request : Fin n × ByteArray}
     {st : MultiState n Scalar ByteArray} {w : G2Sub × MultiState n Scalar ByteArray}
     (hw : w ∈ support ((multiSign (n := n) g2 a request).run st)) :
     w.2.signed = st.signed ++ [request] := by
@@ -146,7 +146,7 @@ theorem signed_of_mem_support_multiSign {a : Fin n → Scalar} {request : Fin n 
   simp [signed_of_mem_support_multiHash hz]
 
 /-- One query of the game adds its request to the signed list when it is a signing request. -/
-theorem signed_of_mem_support_query (a : Fin n → Scalar)
+private theorem signed_of_mem_support_query (a : Fin n → Scalar)
     (t : (MultiSpec n ByteArray ByteArray).Domain) (st : MultiState n Scalar ByteArray)
     {w : (MultiSpec n ByteArray ByteArray).Range t × MultiState n Scalar ByteArray}
     (hw : w ∈ support ((simulateQ (multiImpl g2 a) (simulateQ (multiEncodingImpl n)
@@ -164,7 +164,7 @@ theorem signed_of_mem_support_query (a : Fin n → Scalar)
     simpa [signRequests] using signed_of_mem_support_multiSign hb
 
 /-- A logged run of the game adds the logged signing requests to the signed list. -/
-theorem signed_of_mem_support_withQueryLog (a : Fin n → Scalar) {α : Type}
+private theorem signed_of_mem_support_withQueryLog (a : Fin n → Scalar) {α : Type}
     (oa : OracleComp (MultiSpec n ByteArray ByteArray) α) (st : MultiState n Scalar ByteArray)
     {z : (α × QueryLog (MultiSpec n ByteArray ByteArray)) × MultiState n Scalar ByteArray}
     (hz : z ∈ support ((simulateQ (multiImpl g2 a) (simulateQ (multiEncodingImpl n)
@@ -187,7 +187,7 @@ theorem signed_of_mem_support_withQueryLog (a : Fin n → Scalar) {α : Type}
     rw [List.filterMap_append]
 
 /-- Logging the queries leaves the game's outputs and states as they were. -/
-theorem map_run_withQueryLog (a : Fin n → Scalar) {α : Type}
+private theorem map_run_withQueryLog (a : Fin n → Scalar) {α : Type}
     (oa : OracleComp (MultiSpec n ByteArray ByteArray) α) (st : MultiState n Scalar ByteArray) :
     (fun z => (z.1.1, z.2)) <$>
         (simulateQ (multiImpl g2 a) (simulateQ (multiEncodingImpl n) oa.withQueryLog)).run st =
@@ -199,7 +199,7 @@ theorem map_run_withQueryLog (a : Fin n → Scalar) {α : Type}
 /-- The hash calls of a list answer the encoded hash of each item, read from the final table.
 
 The table holds every item, the signed list is kept, and each item adds one call. -/
-theorem mem_support_hashCalls (a : Fin n → Scalar)
+private theorem mem_support_hashCalls (a : Fin n → Scalar)
     (l : List (BLSPubkey × ByteArray × BLSSignature)) (st : MultiState n Scalar ByteArray)
     {p : List ByteArray × MultiState n Scalar ByteArray}
     (hp : p ∈ support ((simulateQ (multiImpl g2 a) (simulateQ (multiEncodingImpl n)
@@ -245,7 +245,7 @@ theorem mem_support_hashCalls (a : Fin n → Scalar)
   simp [h1, tableHash]
 
 /-- A hash call of a message in the table answers its entry and adds one call. -/
-theorem run_hash_of_lookup_some (a : Fin n → Scalar) {m : ByteArray}
+private theorem run_hash_of_lookup_some (a : Fin n → Scalar) {m : ByteArray}
     {st : MultiState n Scalar ByteArray} {i : ℕ} {s : Scalar}
     (h : lookup m st.table = some (i, s)) :
     (simulateQ (multiImpl g2 a) (query (spec := MultiSpec n ByteArray G2Sub) (.inr (.inl m)))).run
@@ -257,7 +257,7 @@ theorem run_hash_of_lookup_some (a : Fin n → Scalar) {m : ByteArray}
 
 /-- When a listed call wins with the table's hash, the forger's pick is a listed call that wins.
 -/
-theorem pickCall_wins {pks : Fin n → ByteArray}
+private theorem pickCall_wins {pks : Fin n → ByteArray}
     {calls : TwoRuns preset → List (BLSPubkey × ByteArray × BLSSignature)} {r : TwoRuns preset}
     {log : QueryLog (MultiSpec n ByteArray ByteArray)} {st : MultiState n Scalar ByteArray}
     (hsig : signRequests log = st.signed) {call : BLSPubkey × ByteArray × BLSSignature}
