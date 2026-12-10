@@ -315,6 +315,8 @@ theorem applyTransactions_cumulativeGasUsed_le_sum {env : BlockEnvironment fork}
 
 /-- A block that passes its transition has a parent at an earlier or the same fork.
 
+That parent is the last recent block.
+
 Its gas limit passes the gas limit rule against that of the parent. -/
 theorem stateTransition_checkGasLimitAcross {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
