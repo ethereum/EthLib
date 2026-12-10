@@ -181,7 +181,7 @@ private theorem timeOf_map {config : ChainConfig} {f : Fork} :
       · simpa [e] using ih
 
 /-- The schedule of a fork is the one listed with it, when each schedule has a fork. -/
-private theorem scheduleOf_eq {config : ChainConfig} {f : Fork}
+private theorem blobScheduleOf_eq {config : ChainConfig} {f : Fork}
     (forks : ∀ x ∈ config.blobSchedules, x.1.isSome) :
     blobScheduleOf config f =
       (config.blobSchedules.find? fun x => x.1.getD .frontier = f).map (·.2.2) := by
@@ -446,7 +446,8 @@ theorem readExecutionConfig_write {config : ChainConfig} (h : Writable config) :
     | block n => simp at ha
     | time t => exact (named f t hx).1
   -- The schedules are those that the writer lists, in the order of the names.
-  have entries : forkNames.filterMap (fun p => match timeOf config p.1, blobScheduleOf config p.1 with
+  have entries : forkNames.filterMap (fun p =>
+      match timeOf config p.1, blobScheduleOf config p.1 with
       | some t, some s => some (some p.1, Activation.time t, s)
       | _, _ => none) = config.blobSchedules := by
     rw [filterMap_congr (g := fun p => config.blobSchedules.find? fun x =>
@@ -459,7 +460,7 @@ theorem readExecutionConfig_write {config : ChainConfig} (h : Writable config) :
       · obtain ⟨f, t, rfl, -, rfl, ha⟩ := scheduleForks g a s hx
         exact (named f t ha).1
     · -- The schedule found for a fork activates with its time.
-      rw [scheduleOf_eq forks]
+      rw [blobScheduleOf_eq forks]
       cases hf : config.blobSchedules.find? fun x => x.1.getD .frontier = p.1 with
       | none => cases timeOf config p.1 <;> rfl
       | some x =>

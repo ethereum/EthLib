@@ -2685,7 +2685,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- `ExecutionConfig.scheduleOf` (`Base/ExecutionConfig.lean`) becomes `ExecutionConfig.blobScheduleOf`: it gives the blob schedule that a configuration keeps for a fork.
+- In Lean, `ExecutionConfig.scheduleOf` (`Base/ExecutionConfig.lean`) is renamed `ExecutionConfig.blobScheduleOf`, the blob schedule that a configuration keeps for a fork.
 
 - In Lean, `Base/Proofs/Bytes.lean` drops the lemmas about byte arrays that repeat Lean core or that no proof uses.
   It keeps the facts that core lacks in one section.
