@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Run.consolidationCredits_le_charges` (new, `Consensus/Proofs/DirectSafety/ConsolidationCharges.lean`) bounds the consolidation credits of a run by the departure charges of their sources (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  Each charge adds the source's balance at the start above it and the source's increases along the run; each entry pending at the start adds the larger of its source's effective balance and balance there, and the source's increases.
+  It takes a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` and `PendingSources` at the start of the run.
+  `ConsolidationQueueRise.Appends` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) now also states that each new source was active and had no exit at the start of the block, and that the new sources are distinct.
+  `upgradeNext_pending` (same file) is now public, and its case for the Electra upgrade also receives that the state before it is before Electra.
+  `pendingQueue` moves from `DirectSafety.Apriori.Internal` to `EthLib.Consensus.DirectSafety`, in `DirectSafety/ConsolidationPool.lean`, with `consolidationCredits_append` and `consolidationCredits_eq_zero` (new).
+  `departureRise_charge_le` (`Transition/DepartureQueue/Window.lean`) and `effectiveKept_pendingDeposits` (`Transition/EffectiveKept.lean`) are now public, and `Step.mem_departureCharges` (new, `Transition/DepartureQueue/Charges.lean`) gives the charge of each exit that a step assigns.
+
 - In Lean, `envelopePayloadForSlot_of_prepareExecutionPayloadGloas` (new, `Engine/Proofs/PreparePayload.lean`) derives `EnvelopePayloadForSlot` for a payload that carries the time, the slot number and the withdrawals of the attributes of `prepareExecutionPayloadGloas` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The block must pass block processing from the state of the proposer and build its bid on the head of the update.
   From a full parent it must carry the requests of the payload that the store holds, and the hashes of the latest bid must differ.

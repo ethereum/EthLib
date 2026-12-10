@@ -11,12 +11,15 @@ import EthLib.Consensus.Proofs.Transition.DepartureQueue.Window
 /-!
 # Consolidation credits and the charges of their sources
 
-A run credits through its consolidations at most the departure charges of their sources.
+`Run.consolidationCredits_le_charges` bounds the consolidation credits of a run by charges.
 
-Each charge adds the rise of the source's effective balance after it.
+The charges are those of the sources, when the run assigns their exits.
 
-Each consolidation already pending at the start adds the effective balance and the balance of its
-source there, whichever is larger, and the source's credits along the run.
+Each charge adds the source's balance above it at the start, and its credits along the run.
+
+Each entry already pending at the start adds the larger of the source's balances there.
+
+It adds the source's credits along the run as well.
 -/
 
 @[expose] public section
@@ -43,8 +46,7 @@ private theorem consolidationCredits_append_single (events : List (BalanceEvent 
 
 The queue has dropped a prefix of `n` entries, and the effective balances of `s` stay.
 
-The consolidation credits so far are at most the effective balances at `s` of the dropped
-sources. -/
+The consolidation credits so far are at most the dropped sources' effective balances at `s`. -/
 private def ReplayQueue (s : BeaconState preset fork) (p : BalanceReplay preset fork) : Prop :=
   ∃ n, pendingQueue ⟨fork, p.1⟩ = (pendingQueue ⟨fork, s⟩).drop n ∧
     EffectiveKept s p.1 ∧ s.validators.data.size ≤ p.1.validators.data.size ∧
@@ -66,7 +68,8 @@ private theorem ReplayQueue.keep {s : BeaconState preset fork}
 private theorem ReplayQueue.edge {s : BeaconState preset fork}
     {a b : BalanceReplay preset fork} {k : EpochStage} (held : ReplayQueue s a)
     (edge : EpochStage.Edge config checks k a.1 b.1) (member : k ∈ EpochStage.prefixStages)
-    (other : k ≠ .pendingConsolidations) (credits : consolidationCredits b.2 = consolidationCredits a.2) : ReplayQueue s b := by
+    (other : k ≠ .pendingConsolidations)
+    (credits : consolidationCredits b.2 = consolidationCredits a.2) : ReplayQueue s b := by
   have queue : pendingQueue ⟨fork, b.1⟩ = pendingQueue ⟨fork, a.1⟩ := by
     have same := edge.samePendingQueue other
     unfold SamePendingQueue at same
@@ -197,8 +200,9 @@ private theorem ReplayQueue.rewards {s : BeaconState preset fork}
 
 /-- The replay of an epoch drops a prefix of the queue and keeps the effective balances.
 
-Its consolidation credits are at most the effective balances at its start of the dropped
-sources, when the queue names only sources of the registry. -/
+Its consolidation credits are at most the dropped sources' effective balances at its start.
+
+That holds when the queue names only sources of the registry. -/
 private theorem replayQueue_epoch {s : BeaconState preset fork} {post : BalanceReplay preset fork}
     (present : ∀ c ∈ pendingQueue ⟨fork, s⟩, c.sourceIndex.toNat < s.validators.data.size)
     (ok : epochBalanceReplay (config := config) (checks := checks) s = .ok post) :
@@ -302,8 +306,9 @@ private theorem pendingQueue_stagesAfter {fork : Fork} {s t : BeaconState preset
 
 /-- A slot drops a prefix of the queue.
 
-Its consolidation credits are at most the effective balances at its start of the dropped
-sources, when the queue names only sources of the registry. -/
+Its consolidation credits are at most the dropped sources' effective balances at its start.
+
+That holds when the queue names only sources of the registry. -/
 private theorem slot_queue {m m' : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks m = .ok m')
     (present : ∀ c ∈ pendingQueue m, c.sourceIndex.toNat < m.state.validators.data.size) :
@@ -385,8 +390,9 @@ section Block
 
 /-- A block appends entries to the queue, and records no consolidation.
 
-Each new entry comes with the departure charge of its source in the block, and the charges
-are distinct. -/
+Each new entry comes with the departure charge of its source in the block.
+
+The charges are distinct. -/
 private theorem block_queue {fork : Fork} {s t : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     {due : upgradeDue config ⟨fork, s⟩ = false}
@@ -401,8 +407,8 @@ private theorem block_queue {fork : Fork} {s t : BeaconState preset fork}
   swap
   · refine ⟨[], by simp [pendingQueue, electra], List.nodup_nil, by simp⟩
   obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
-  obtain ⟨-, -, appends⟩ := ConsolidationQueueRise.appendStep_processBlock (Nat.le_trans (by decide) electra) delay
-    run.processedOk
+  obtain ⟨-, -, appends⟩ := ConsolidationQueueRise.appendStep_processBlock
+    (Nat.le_trans (by decide) electra) delay run.processedOk
   obtain ⟨added, queue, fresh, unset, apart⟩ := appends electra
   have active := activeKept_processBlock run.processedOk
   -- Each new source was active at the start of the block, so it was there with no exit.
@@ -422,7 +428,8 @@ private theorem block_queue {fork : Fork} {s t : BeaconState preset fork}
       effectiveAt ⟨fork, s⟩ c.sourceIndex.toNat⟩
   refine ⟨added.map fun c => (c, charge c), ?_, ?_, ?_⟩
   · simp only [pendingQueue, electra, ↓reduceDIte, List.map_map]
-    rw [show List.map ((fun x => x.1) ∘ fun c => (c, charge c)) added = added from by simp [Function.comp_def]]
+    rw [show List.map ((fun x => x.1) ∘ fun c => (c, charge c)) added = added from by
+      simp [Function.comp_def]]
     exact queue
   · -- The charges name distinct sources.
     rw [List.map_map]
@@ -683,11 +690,11 @@ end Run
 
 /-- The consolidation credits of a run are at most the charges of their sources and their rises.
 
-An entry pending at the start `w` adds the larger of its source's effective balance and
-balance at `w`, and the source's credits along the run.
+An entry pending at the start `w` adds the larger of its source's two balances at `w`.
 
-Each departure charge of the run adds the source's balance above the charge at `w`, and the
-source's credits along the run.
+That is its effective balance or its balance, and it adds the source's credits along the run.
+
+Each charge adds the source's balance above it at `w`, and the source's credits along the run.
 
 It holds with a positive withdrawal delay, when each source pending at `w` is in its registry. -/
 theorem _root_.EthLib.Consensus.Run.consolidationCredits_le_charges

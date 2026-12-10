@@ -7120,8 +7120,31 @@ For example, a block's requests can switch a 0x01 validator and then consolidate
 The cap at the end is then `MAX_EFFECTIVE_BALANCE_ELECTRA` for a charge read under a cap of `MIN_ACTIVATION_BALANCE`.
 The cap also changes at a fork: at the upgrade to Electra, a validator whose credentials already carry the 0x02 prefix sees its cap rise from `MAX_EFFECTIVE_BALANCE` to `MAX_EFFECTIVE_BALANCE_ELECTRA`.
 No theorem bounds the increases by churn.
-In particular a consolidation into a charged validator moves at most the source's effective balance, which the source pays as its own consolidation charge, but no theorem relates the two, so the consolidations stay in the increases.
-`source_safety_of_weakSubjectivityPeriod_of_settled` (`DirectSafety/ExitCarry.lean`) puts the loss budget and this bound in the excess of the margin.
+The consolidations stay in the increases of `Run.departureRise_le_credits`, and a separate theorem relates them to the charges of their sources.
+`Run.consolidationCredits_le_charges` (`DirectSafety/ConsolidationCharges.lean`) bounds the consolidation credits of the balance events of a run from `w` (`consolidationCredits`).
+Each pass of pending consolidations counts there the effective balance of each unslashed source that it reads, which is at least what `passPendingConsolidations` moves.
+The bound has two sums.
+The first takes each entry pending at `w`: the larger of its source's effective balance and balance at `w`, and the source's increases along the run.
+The second takes each departure charge of the run: the charge, the source's balance at `w` above the charge, and the source's increases along the run.
+So each charge counts with the bound of its rise from `Run.departureRise_le_credits`.
+An entry enters the queue only through `queueConsolidation`, in a request of `processConsolidationRequest`.
+The same request assigns the exit of the source, so its step charges the source at its effective balance before the step.
+A request that the checks of `processConsolidationRequest` reject queues no entry and assigns no exit.
+The proof reads two of those checks: the source is active, and its exit is unset.
+It uses none of the others: that the two keys differ, the queue limit and the churn limit.
+Nor does it use the credentials and address of the source, the compounding credentials, activity and exit of the target, the shard committee period or the pending withdrawals of the source.
+It takes two premises.
+The first is a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`, which `decide` proves for `Config.mainnet` and `Config.minimal`.
+The proof uses it through `queueConsolidation_queued`, which shows that a queued entry assigns an exit other than `FAR_FUTURE_EPOCH` when the delay is positive.
+An exit left at `FAR_FUTURE_EPOCH` would give the entry no charge.
+The second is `PendingSources` at `w`: each source pending at `w` is in its registry.
+`Run.pendingConsolidation_sources` proves it at a state that a run reaches from genesis, under the same delay.
+The proof uses it because `effective_gain_from_balance`, which bounds the effective balance of a source pending at `w`, needs the source in the registry of `w`.
+No theorem shows that either sum is reached, and no theorem bounds the increases or the rises by churn.
+The second sum counts every charge of the run, also an exit that is not a consolidation.
+No theorem lifts the second premise.
+That needs a bound on the effective balance of a validator that the run creates, through `EffectiveKept` for indices outside the registry of `w`.
+`source_safety_of_weakSubjectivityPeriod_of_settled` (`DirectSafety/ExitCarry.lean`) puts the loss budget and the bound of the exit carry from `w`, `exitCarryBound`, in the excess of the margin.
 `source_safety_of_weakSubjectivityPeriod_before_electra` (`DirectSafety/WeakSubjectivity.lean`) gives the same bound from a state `x` before Electra, with the Phase 0 period.
 `sourceDrift_le_countEnvelope` splits the envelope into three churns `c` per epoch, with `c` the churn of validators at `x` times `MAX_EFFECTIVE_BALANCE`, and an excess, `countEnvelopeExcess`.
 Exits take two count churns per epoch, and activations the third.
