@@ -4652,8 +4652,11 @@ The second is what the total exceeds that active stake by.
 The excess is zero once the active stake reaches one increment, below which the total is floored at one increment (`getTotalBalance_ok_iff_stake`, `Consensus/Proofs/Transition/FfgStake.lean`).
 The bound holds for whatever shuffling the store reads the committees from, so it needs no agreement between the shuffling of the head and its pulled-up state.
 It needs the checked read of the active validators of the state that gives the balances to succeed, as the rule's read of the total active balance does.
-No theorem yet shows that the active validators outside the committees so far are in the committees of the slots still to come.
-That fact rests on the agreement of the two shufflings, and the count above does not use it.
+`Store.sub_computeCommitteeWeightBetweenSlots_le_remaining` (same file) bounds the first part, in Gwei, by the stake of the active validators in the committees of the slots still to come in the epoch.
+It takes one state for both the committees and the balances: the head state, at its current epoch.
+Each active validator outside the committees so far is then in one of those committees, since the committees of the epoch hold all its active validators (`mem_getCommitteesBetweenSlots_of_active`).
+For the target of the current epoch the rule reads the balances from the pulled-up state of the head, which is the head state when that state is in the current epoch of the store.
+When the head state is from an earlier epoch, the pulled-up state is the head state advanced to the current epoch, and no theorem relates its active validators to the shuffling of the head state.
 Each member of the committees must also be in the source of balances, or the rule fails; no theorem bounds the epochs between that source and the range.
 
 `Execution.equivocatingIndices_honest` (`Consensus/Proofs/ForkChoice/HonestEquivocators.lean`) proves, for the store of each honest validator in an execution of the network model, that no known equivocator is honest.
@@ -4972,7 +4975,7 @@ They hold a third of the margin on top of it.
 It asks that the honest unslashed validators outside the committees so far hold the honest share of the active stake outside them, with a third of the margin on top.
 Three parts of that stake count as not honest: the Byzantine validators, the slashed honest validators, and the excess of the total over the active stake.
 The rule rounds the weight still to vote down to a whole percent, which only lowers its count, so the rounding adds no term.
-The validators outside the committees so far are not shown to be those of the slots still to come; see the weight bound of the honest support above.
+The validators outside the committees so far are shown to be those of the slots still to come only when the head state is in the current epoch of the store; see the weight bound of the honest support above.
 The rule checks none of these; they are assumptions on the run.
 The theorem takes an anchored store from an anchor state with `Invariant` and a positive slot duration, at every fork.
 It takes two seed lookaheads of at least one epoch, and a ring of mixes longer than the minimum lookahead plus one.
