@@ -86,7 +86,7 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1409 | 14 |
+| phase0 | 1410 | 14 |
 | altair | 1426 | 14 |
 | bellatrix | 1437 | 14 |
 | shapella | 1447 | 14 |
