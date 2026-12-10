@@ -269,9 +269,8 @@ theorem checkFrameInclusion_hasClaim_leanSphincs {fork : Fork} {chainId : UInt64
   · cases hcheck
   have hval : validateFrameTransaction fork tx = .ok included.validation :=
     mapError_ok_iff.mp hcheck
-  have hproto : isProtocolVerifier fork LEANSPHINCS_VERIFIER = true := by
-    unfold isProtocolVerifier protocolVerifierAddresses
-    simp [included.since]
+  have hproto : isProtocolVerifier fork LEANSPHINCS_VERIFIER = true :=
+    isProtocolVerifier_LEANSPHINCS_VERIFIER included.since
   obtain ⟨frame, hmem, hmode, htarget, hkey, hmsg, haccess, hprove⟩ :=
     processFrameTransaction_hasClaim_of_isProtocolVerifier (env := included.env tx)
       hval hproc hproto hclaim

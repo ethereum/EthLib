@@ -61,6 +61,45 @@ theorem proveWithProtocolVerifier_eq_true_iff {verifiers : ProofVerifiers} {addr
     simp [proveWithProtocolVerifier, protocolVerifierGas, d13.symm, d23.symm]
   simp [proveWithProtocolVerifier, protocolVerifierGas, h1, h2, h3]
 
+/-- The leanSPHINCS verifier accepts exactly a 7740-byte proof that the block's check accepts. -/
+theorem leanSphincsVerifier_eq_true_iff {verifiers : ProofVerifiers} {key msg : Bytes32}
+    {proof : ByteArray} :
+    leanSphincsVerifier verifiers key msg proof = true ↔
+      proof.size = LEANSPHINCS_SIGNATURE_LENGTH ∧ verifiers.leanSphincs key msg proof = true := by
+  simp [leanSphincsVerifier]
+
+/-- An address is a protocol verifier exactly from Hegotá, and only for the three addresses. -/
+theorem isProtocolVerifier_eq_true_iff {fork : Fork} {address : Address} :
+    isProtocolVerifier fork address = true ↔
+      .hegota ≤ fork ∧ address ∈ protocolVerifierAddresses := by
+  simp [isProtocolVerifier]
+
+/-- From Hegotá, the leanSPHINCS verifier is a protocol verifier. -/
+theorem isProtocolVerifier_LEANSPHINCS_VERIFIER {fork : Fork} (hegota : .hegota ≤ fork) :
+    isProtocolVerifier fork LEANSPHINCS_VERIFIER = true :=
+  isProtocolVerifier_eq_true_iff.mpr ⟨hegota, by simp [protocolVerifierAddresses]⟩
+
+/-- A claim that a protocol verifier proves with some gas, it proves with more gas. -/
+theorem proveWithProtocolVerifier_of_le {verifiers : ProofVerifiers} {address : Address}
+    {key msg : Bytes32} {proof : ByteArray} {gas more : Nat} (hle : gas ≤ more)
+    (h : proveWithProtocolVerifier verifiers address key msg proof gas = true) :
+    proveWithProtocolVerifier verifiers address key msg proof more = true := by
+  rw [proveWithProtocolVerifier_eq_true_iff] at h ⊢
+  rcases h with ⟨ha, hg, hv⟩ | ⟨ha, hg, hv⟩ | ⟨ha, hg, hv⟩
+  · exact .inl ⟨ha, Nat.le_trans hg hle, hv⟩
+  · exact .inr (.inl ⟨ha, Nat.le_trans hg hle, hv⟩)
+  · exact .inr (.inr ⟨ha, Nat.le_trans hg hle, hv⟩)
+
+/-- Away from the leanSPHINCS verifier, a claim does not depend on the checks of the block. -/
+theorem proveWithProtocolVerifier_verifiers {address : Address} {key msg : Bytes32}
+    {proof : ByteArray} {gas : Nat} (verifiers others : ProofVerifiers)
+    (hne : address ≠ LEANSPHINCS_VERIFIER) :
+    proveWithProtocolVerifier verifiers address key msg proof gas =
+      proveWithProtocolVerifier others address key msg proof gas := by
+  rw [Bool.eq_iff_iff, proveWithProtocolVerifier_eq_true_iff,
+    proveWithProtocolVerifier_eq_true_iff]
+  simp [hne]
+
 /-! ## The pure context -/
 
 /-- From Hegotá, the code of a view whose frame is a proof frame runs in the pure context. -/

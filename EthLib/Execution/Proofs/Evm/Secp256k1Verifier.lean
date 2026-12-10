@@ -115,6 +115,13 @@ theorem secp256k1Verifier_eq_true_iff (key msg : Bytes32) (proof : ByteArray) :
       simp [hkey]
   · simp [hsize]
 
+/-- The secp256k1 verifier accepts only a 65-byte proof, for a left-padded address key. -/
+theorem secp256k1Verifier_size_key {key msg : Bytes32} {proof : ByteArray}
+    (h : secp256k1Verifier key msg proof = true) :
+    proof.size = 65 ∧ ∃ owner : Address, key = U256.toBeBytes owner.toU256 := by
+  obtain ⟨hsize, -, -, qx, qy, hkey, -⟩ := (secp256k1Verifier_eq_true_iff key msg proof).mp h
+  exact ⟨hsize, address qx qy, hkey⟩
+
 /-! ## Completeness from recovery, verification and signing -/
 
 /-- A low-`s` signature that recovers a key proves its claim once the gas covers the price.
