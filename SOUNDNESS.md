@@ -5882,10 +5882,10 @@ The registry is within its limit, the count of active validators of the epoch ti
 The attestation step checks that those two epochs are equal.
 The theorem goes one way: an on-chain aggregate that passes says nothing of the network aggregates.
 `checkAttestationCommittees_of_computeOnChainAggregate` shows that, from Electra (`electra : .pectra ≤ fork`), the aggregate passes `checkAttestationCommittees` at a state when each network aggregate names one committee and passes it at that state, and their committees differ.
-That check covers the data index (0 before Gloas, 0 or 1 from Gloas), each committee index below the count of the slot, an attester in each committee, and bits of the total length of the committees.
-The other checks of the attestation step before its writes read the state and the data alone.
-They are the inclusion window, that the target epoch is the previous or the current epoch and is the epoch of the slot, and the source checkpoint.
-The aggregate has the shared data, by `computeOnChainAggregate_spec`, so they pass for it when they pass for one of the network aggregates.
+That check asks for the data index (0 before Gloas, 0 or 1 from Gloas), each committee index below the count of the slot, an attester in each committee, and bits of the total length of the committees.
+Every other premise of `processAttestation_exists_ok` reads only the state and the data of the attestation.
+On the data they are the inclusion window, that the target epoch is the previous or the current epoch and is the epoch of the slot, the source checkpoint, and from Gloas the index of a vote for its own slot.
+The aggregate has the shared data, by `computeOnChainAggregate_spec`, so a caller states those premises on the shared data; no theorem states them for the aggregate.
 The two theorems give the hypotheses `committees` and `valid` of `processAttestation_exists_ok`, which shows from Altair (`altair : .altair ≤ fork`, implied by `electra`) that the attestation step accepts the aggregate under its bounds on the state.
 No theorem composes them into one statement that the attestation step accepts the on-chain aggregate; a caller passes both to `processAttestation_exists_ok` with its premises on the state.
 The BLS step is `fastAggregateVerify_aggregate_of_verified` (`Cryptography/Proofs/Bls/AggregatePerm.lean`).
