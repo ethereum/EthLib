@@ -4682,13 +4682,16 @@ It names four premises.
   A later event at the same deadline may see another head, and two votes of one slot with one target are a double vote.
 - The head of the store is a viable leaf, the first case of `Store.getHead_viable`.
   `Store.isViableLeaf_justified` (`Consensus/Proofs/ForkChoice/Ghost.lean`) reads the test of [`filter_node_tree`](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/fork-choice.md#filter_node_tree): the voting source is the justified checkpoint of the store, or within two epochs of the current epoch, or the justified epoch is the genesis epoch.
-- Each vote of `v` up to the event, in the current slot of its store, carries the voting source of its head, [`get_voting_source`](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/fork-choice.md#get_voting_source).
+- Each vote of `v` up to the event, in the current slot of its store, has the source epoch of the voting source of its head, [`get_voting_source`](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/fork-choice.md#get_voting_source).
+  Only the epochs are compared: at the anchor, the voting source names the anchor block, while the vote names the justified root of the anchor state, which is zero at genesis.
+  At an anchor after the genesis epoch, the premise can fail while the anchor is the head in a later epoch.
+  Its voting source is then the anchor epoch, and the justified epoch of its state advanced to the slot can be earlier.
 The deadline must also fall inside the slot, as in `VoteAt.data_head`.
 The proof reads the voting source of each earlier vote as at most the justified epoch of its store (`Store.ForwardReachable.votingSource_le_justified`), which never decreases (`Execution.checkpointsAdvance_of_le`).
 `Assignment.once` puts each earlier vote in an earlier epoch, and the state invariant puts each source before its target, or at the genesis epoch.
 Then `isSlashableAttestationData_eq_false_of_justified` (same file) finds the earlier source at most the later one, and `isSlashableAttestationData_eq_false_of_le_of_lt` excludes both orders.
 No theorem decides the case where no leaf is viable, where the head is a node of the justified block and its state gives the source.
-No theorem decides whether the source of a vote is the voting source of its head.
+No theorem decides whether the source epoch of a vote is that of the voting source of its head.
 The source is read from the head state advanced to the slot, which crosses each epoch boundary in between.
 The voting source of a block of an earlier epoch is its pulled-up justification instead.
 No theorem proves the converse: that the clause allows the vote does not give `Votes`.
