@@ -41,6 +41,13 @@ def slashedCaps (x : ForkedBeaconState preset) : Nat :=
       (withdrawalMaxEffectiveBalance preset x.fork v).toNat
     else 0).sum
 
+/-- The effective stake of the validators slashed at `u` and not yet withdrawable at its epoch. -/
+def slashedUnwithdrawableStake (u : ForkedBeaconState preset) : Nat :=
+  (u.state.validators.data.toList.map fun v =>
+    if v.slashed && decide (getCurrentEpoch u.state < v.withdrawableEpoch) then
+      v.effectiveBalance.toNat
+    else 0).sum
+
 open Classical in
 /-- The effective stake at a state of the indices that pass a test.
 
@@ -79,12 +86,10 @@ theorem slashedStake_le_of_slot {g x s t : ForkedBeaconState preset}
     (electra : .pectra ≤ x.fork)
     -- The slot after `s` reaches `t`.
     (crossing : advanceSlotAcross config checks s = .ok t) :
-    (t.state.validators.data.toList.map fun v =>
-      if v.slashed && decide (getCurrentEpoch t.state < v.withdrawableEpoch) then
-        v.effectiveBalance.toNat
-      else 0).sum ≤
+    slashedUnwithdrawableStake t ≤
       slashedCaps x + namedStake t.state ((tail.snoc (.slot crossing)).SlashingEvidenceAt ·) := by
   classical
+  unfold slashedUnwithdrawableStake
   let branch := tail.snoc (.slot crossing)
   have kept := branch.exitStep caps
   let xs := x.state.validators.data.toList
@@ -161,10 +166,8 @@ theorem slashedExitStake_le_slashed (u : ForkedBeaconState preset) (last : Nat)
     -- Each validator at `u` exits no later than it becomes withdrawable.
     (ordered : ExitsOrdered u.state) :
     slashedExitStake u last ≤
-      (u.state.validators.data.toList.map fun v =>
-        if v.slashed && decide (getCurrentEpoch u.state < v.withdrawableEpoch) then
-          v.effectiveBalance.toNat
-        else 0).sum := by
+      slashedUnwithdrawableStake u := by
+  unfold slashedUnwithdrawableStake
   -- An active validator is before its exit, so before its withdrawable epoch.
   refine List.sum_le_sum fun v member => ?_
   have le := ordered v (Array.mem_toList_iff.mp member)
@@ -181,10 +184,8 @@ theorem slashedExitStake_le_slashed (u : ForkedBeaconState preset) (last : Nat)
 /-- The penalised stake at a state is within its slashed, unwithdrawable stake. -/
 theorem slashedUnwithdrawnStake_le_slashed (u : ForkedBeaconState preset) :
     slashedUnwithdrawnStake u ≤
-      (u.state.validators.data.toList.map fun v =>
-        if v.slashed && decide (getCurrentEpoch u.state < v.withdrawableEpoch) then
-          v.effectiveBalance.toNat
-        else 0).sum := by
+      slashedUnwithdrawableStake u := by
+  unfold slashedUnwithdrawableStake
   -- Each term of the penalised stake is at most the term of the slashed stake.
   refine List.sum_le_sum fun v _ => ?_
   by_cases flag : v.slashed <;> by_cases late : getCurrentEpoch u.state < v.withdrawableEpoch <;>

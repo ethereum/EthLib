@@ -297,6 +297,22 @@ theorem scheduledExitStake_le_of_run {g x u : ForkedBeaconState preset}
   rw [rise]
   omega
 
+/-- The bound of both queues on the departures charged with an exit by `high + 3`.
+
+It is the carries of both queues at `x`, plus their churn bounds at the last ceiling of the window.
+
+Each churn counts once per epoch through `high + 3`, from the start of its queue at `x`.
+
+The flag says whether the churns of Gloas apply. -/
+noncomputable def queueChargeBound (gloas : Bool) (x : ForkedBeaconState preset) (high : Nat) : Nat :=
+  exitBalanceCarry x + consolidationBalanceCarry x +
+    (driftHorizon x high + 2 - (exitQueueStart x - (getCurrentEpoch x.state).toNat)) *
+      exitCapFor preset config gloas
+        (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1)) +
+    (driftHorizon x high + 2 - (consolidationQueueStart x - (getCurrentEpoch x.state).toNat)) *
+      consolidationChurnFor preset config gloas
+        (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1))
+
 /-- On a supported branch from Electra, the charges with an exit by `high + 3` fit the queues.
 
 The branch has at least two slots per epoch.
