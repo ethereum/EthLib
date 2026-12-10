@@ -6849,6 +6849,13 @@ The validator is slashable at the epoch of the state, and the preset allows at l
 Then `processAttesterSlashing` returns what slashing the validator returns, so it accepts the slashing exactly when the state can slash the validator (`processAttesterSlashing_eq_slashValidator_of_single`, `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`).
 This is about the operation; it does not show that a whole block with it is valid.
 The fork windows cannot hold when a state of the chain reads neither version at that epoch, for example when the two versions are more than one fork apart; no theorem states this.
+The general case is in `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean` too.
+`processAttesterSlashing_slashable_of_ok` shows that any accepted attester slashing names a validator in both attestations.
+That validator was slashable at the epoch of the state before the slashing.
+Let the two data conflict and both attestations be valid.
+Then `processAttesterSlashing_eq_noneSlashed_iff` shows that the slashing fails at its last check exactly when no validator in both is slashable.
+When some validator in both is slashable, the slashing succeeds or fails with another error, such as one from slashing a validator.
+`processBlock_ne_ok_of_processAttesterSlashing` (`Consensus/Proofs/Transition/Invariants.lean`) shows that a block fails when one of its attester slashings fails at the state that the steps before it reach.
 Slashing can fail on checked arithmetic (exit queue, withdrawable epoch, slashings sum, balances) or on the proposer lookup.
 `slashValidator_total_of_room` (`Consensus/Proofs/Transition/Totality/SlashValidator.lean`) shows that it succeeds on a state with room for each of those steps (`SlashRoom`), with the proposer as whistleblower; the room is sufficient, not necessary.
 `slashValidator_total_of_block` (`Consensus/Proofs/Transition/Totality/ChainBlock.lean`) derives that room inside a block and returns the success of slashing.
@@ -6871,9 +6878,8 @@ The slashing succeeds there.
 Otherwise the validator is already slashed there.
 After a slashing that succeeds, the validator at that index still has the key and is slashed, in the state right after that operation.
 The theorem does not carry the flag to the state after the block.
-When the validator is already slashed at the turn, the theorem says nothing more.
-The specification then rejects the slashing, and so the block, at its final check when the checks before it pass (`Consensus/Transition/Block.lean`).
-This is read from the definition; no theorem states it.
+When the validator is already slashed at the turn, the theorem shows that the slashing fails there, and so does the block.
+The specification rejects it at its final check when the checks before it pass (`Consensus/Transition/Block.lean`), and at an earlier check otherwise.
 It is conditional on that inclusion; it does not show that a proposer includes the slashing, or that the block passes its other checks.
 
 When the block is in the next epoch, the theorem takes three assumptions.

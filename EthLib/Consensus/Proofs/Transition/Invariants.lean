@@ -2336,6 +2336,62 @@ theorem BlockRun.syncAggregate_ok {block : BeaconBlock preset fork}
     rw [run.result_of_lt_altair (Nat.lt_of_not_le altair)]
     rfl
 
+
+/-- Successful operations run the proposer slashings, then the attester slashings, at every fork. -/
+private theorem processOperations_slashings_ok {config : Config} {checks : SignatureChecks}
+    {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    {parentSlot : Slot}
+    (computed : processOperations config checks state body parentSlot = .ok after) :
+    ∃ proposed slashed,
+      body.proposerSlashings.data.toList.foldlM (processProposerSlashing config checks) state =
+        .ok proposed ∧
+      body.attesterSlashings.data.toList.foldlM (processAttesterSlashing config checks)
+        proposed = .ok slashed := by
+  by_cases gloas : .glamsterdam ≤ fork
+  · obtain ⟨run, -⟩ := processOperations_steps_of_gloas gloas computed
+    exact ⟨_, _, run.proposerSlashedOk, run.attesterSlashedOk⟩
+  · simp only [processOperations, gloas, ↓reduceDIte, bind_ok_iff, ensure_ok_iff,
+      ← Array.foldlM_toList] at computed
+    obtain ⟨_, -, _, -, proposed, proposedOk, slashed, slashedOk, -⟩ := computed
+    exact ⟨proposed, slashed, proposedOk, slashedOk⟩
+
+/-- A block fails when one of its attester slashings fails.
+
+That slashing fails at the state that the steps before it reach. -/
+theorem processBlock_ne_ok_of_processAttesterSlashing {config : Config}
+    {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
+    {state turn : BeaconState preset fork} {block : BeaconBlock preset fork} {j : Nat}
+    {slashing : AttesterSlashing preset fork}
+    -- The steps before the slashing at the position succeed and reach a state.
+    (turned : SlashingTurn config checks engine state block j turn)
+    (atJ : block.body.attesterSlashings.data.toList[j]? = some slashing)
+    -- The slashing fails at that state.
+    (rejected : ∀ after, processAttesterSlashing config checks turn slashing ≠ .ok after)
+    (after : BeaconState preset fork) :
+    processBlock config checks engine state block ≠ .ok after := by
+  intro computed
+  obtain ⟨run, -⟩ := processBlock_ok computed
+  obtain ⟨input, proposed, started, proposedOk, prefixOk⟩ := turned
+  -- The steps before the operations are those of the run, so the operations start there too.
+  obtain ⟨inputRun, rfl⟩ := started.exists_run
+  have sameInput : inputRun.result = run.input.result :=
+    Except.ok.inj ((stateBeforeOperations_eq_result inputRun).symm.trans
+      (stateBeforeOperations_eq_result run.input))
+  obtain ⟨proposed', slashed, proposedOk', slashedOk⟩ :=
+    processOperations_slashings_ok run.operatedOk
+  rw [← sameInput] at proposedOk'
+  rw [← Array.foldlM_toList] at proposedOk
+  obtain rfl := Except.ok.inj (proposedOk.symm.trans proposedOk')
+  -- The attester slashings split at the position, so the one there runs at the state it reaches.
+  have split := List.take_append_drop j block.body.attesterSlashings.data.toList
+  rw [List.drop_eq_getElem_cons (List.getElem?_eq_some_iff.mp atJ).1,
+    (List.getElem?_eq_some_iff.mp atJ).2] at split
+  rw [← split, List.foldlM_append, prefixOk] at slashedOk
+  simp only [bind, Except.bind, List.foldlM_cons] at slashedOk
+  cases stepped : processAttesterSlashing config checks turn slashing with
+  | error fault => rw [stepped] at slashedOk; cases slashedOk
+  | ok next => exact rejected next stepped
+
 /-- A relation holds from the state after the operations to the result of a run.
 
 It must hold of each state to itself, and across the sync aggregate, which runs from Altair. -/
