@@ -100,6 +100,19 @@ theorem proveWithProtocolVerifier_verifiers {address : Address} {key msg : Bytes
     proveWithProtocolVerifier_eq_true_iff]
   simp [hne]
 
+/-- The secp256k1 verifier proves a claim exactly when the gas covers its price and it accepts. -/
+theorem proveWithProtocolVerifier_secp256k1_iff {verifiers : ProofVerifiers} {key msg : Bytes32}
+    {proof : ByteArray} {gas : Nat} :
+    proveWithProtocolVerifier verifiers SECP256K1_VERIFIER key msg proof gas = true ↔
+      SECP256K1_VERIFIER_GAS ≤ gas ∧ secp256k1Verifier key msg proof = true := by
+  rw [proveWithProtocolVerifier_eq_true_iff]
+  constructor
+  · rintro (⟨-, accepted⟩ | ⟨other, -⟩ | ⟨other, -⟩)
+    · exact accepted
+    · exact absurd other (by decide)
+    · exact absurd other (by decide)
+  · exact fun accepted => .inl ⟨rfl, accepted⟩
+
 /-! ## The pure context -/
 
 /-- From Hegotá, the code of a view whose frame is a proof frame runs in the pure context. -/
