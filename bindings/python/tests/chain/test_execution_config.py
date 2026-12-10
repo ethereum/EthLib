@@ -52,13 +52,13 @@ CONFIG: dict[str, Any] = {
 }
 
 # The codes of the errors of the reader.
-NOT_OBJECT = 1
-SCHEDULES_NOT_OBJECT = 2
-TIME_NOT_NUMBER = 3
-SCHEDULE_MALFORMED = 4
-SCHEDULE_OUT_OF_BOUNDS = 5
-SCHEDULE_WITHOUT_TIME = 6
-NOT_ORDERED = 7
+CONFIG_NOT_OBJECT = 1
+BLOB_SCHEDULE_NOT_OBJECT = 2
+FORK_TIME_INVALID = 3
+BLOB_ENTRY_MALFORMED = 4
+BLOB_ENTRY_OUT_OF_BOUNDS = 5
+BLOB_ENTRY_WITHOUT_TIME = 6
+FORKS_NOT_ORDERED = 7
 
 PREFIX = "execution config: EthLib.Base.ExecutionConfig.ConfigError."
 
@@ -105,9 +105,9 @@ def test_amsterdam_time_read() -> None:
     """The time of Amsterdam comes after BPO2, and keeps the schedule of BPO2 without an entry."""
     config = {**EXAMPLE, "amsterdamTime": 1793036568}
     assert chain.execution_blob_schedule(BASE, config, 0, 1793036568) == (14, 21, 11684671)
-    with raises(chain.ChainError, f"{PREFIX}notOrdered") as error:
+    with raises(chain.ChainError, f"{PREFIX}forksNotOrdered") as error:
         chain.execution_blob_schedule(BASE, {**EXAMPLE, "amsterdamTime": 1}, 0, 0)
-    assert error.value.code == NOT_ORDERED
+    assert error.value.code == FORKS_NOT_ORDERED
 
 
 def test_prague_time_from_base() -> None:
@@ -118,44 +118,44 @@ def test_prague_time_from_base() -> None:
 
 def test_no_time_refused() -> None:
     """An entry whose fork has a time in neither the file nor the base is refused."""
-    with raises(chain.ChainError, f"{PREFIX}scheduleWithoutTime (EthLib.Base.Fork.pectra)") as e:
+    with raises(chain.ChainError, f"{PREFIX}blobEntryWithoutTime (EthLib.Base.Fork.pectra)") as e:
         chain.execution_blob_schedule(BASE, without(["pragueTime"]), 0, 0)
-    assert e.value.code == SCHEDULE_WITHOUT_TIME
+    assert e.value.code == BLOB_ENTRY_WITHOUT_TIME
 
 
 @pytest.mark.parametrize(
     ("entry", "code", "fault"),
     [
-        ({"target": 3, "max": 6}, SCHEDULE_MALFORMED, "scheduleMalformed"),
+        ({"target": 3, "max": 6}, BLOB_ENTRY_MALFORMED, "blobEntryMalformed"),
         (
             {"target": "3", "max": 6, "baseFeeUpdateFraction": 1},
-            SCHEDULE_MALFORMED,
-            "scheduleMalformed",
+            BLOB_ENTRY_MALFORMED,
+            "blobEntryMalformed",
         ),
         (
             {"target": 7, "max": 6, "baseFeeUpdateFraction": 1},
-            SCHEDULE_OUT_OF_BOUNDS,
-            "scheduleOutOfBounds",
+            BLOB_ENTRY_OUT_OF_BOUNDS,
+            "blobEntryOutOfBounds",
         ),
         (
             {"target": 0, "max": 0, "baseFeeUpdateFraction": 1},
-            SCHEDULE_OUT_OF_BOUNDS,
-            "scheduleOutOfBounds",
+            BLOB_ENTRY_OUT_OF_BOUNDS,
+            "blobEntryOutOfBounds",
         ),
         (
             {"target": 3, "max": 6, "baseFeeUpdateFraction": 0},
-            SCHEDULE_OUT_OF_BOUNDS,
-            "scheduleOutOfBounds",
+            BLOB_ENTRY_OUT_OF_BOUNDS,
+            "blobEntryOutOfBounds",
         ),
         (
             {"target": 3, "max": 2**64, "baseFeeUpdateFraction": 1},
-            SCHEDULE_OUT_OF_BOUNDS,
-            "scheduleOutOfBounds",
+            BLOB_ENTRY_OUT_OF_BOUNDS,
+            "blobEntryOutOfBounds",
         ),
         (
             {"target": 3, "max": 2**47, "baseFeeUpdateFraction": 1},
-            SCHEDULE_OUT_OF_BOUNDS,
-            "scheduleOutOfBounds",
+            BLOB_ENTRY_OUT_OF_BOUNDS,
+            "blobEntryOutOfBounds",
         ),
     ],
     ids=[
@@ -180,31 +180,31 @@ def test_bad_entry_refused(entry: dict[str, object], code: int, fault: str) -> N
 @pytest.mark.parametrize("time", ["1747387400", 2**64], ids=["text", "2^64"])
 def test_time_not_number_refused(time: object) -> None:
     """A time that is not a natural number below 2^64 is refused."""
-    with raises(chain.ChainError, f"{PREFIX}timeNotNumber (EthLib.Base.Fork.fusaka)") as error:
+    with raises(chain.ChainError, f"{PREFIX}forkTimeInvalid (EthLib.Base.Fork.fusaka)") as error:
         chain.execution_blob_schedule(BASE, {**EXAMPLE, "osakaTime": time}, 0, 0)
-    assert error.value.code == TIME_NOT_NUMBER
+    assert error.value.code == FORK_TIME_INVALID
 
 
 def test_schedules_not_object_refused() -> None:
     """Blob schedules that are not an object are refused."""
-    with raises(chain.ChainError, f"{PREFIX}schedulesNotObject") as error:
+    with raises(chain.ChainError, f"{PREFIX}blobScheduleNotObject") as error:
         chain.execution_blob_schedule(BASE, {**EXAMPLE, "blobSchedule": []}, 0, 0)
-    assert error.value.code == SCHEDULES_NOT_OBJECT
+    assert error.value.code == BLOB_SCHEDULE_NOT_OBJECT
 
 
 def test_file_not_object_refused() -> None:
     """A file that is not an object is refused."""
-    with raises(chain.ChainError, f"{PREFIX}notObject") as error:
+    with raises(chain.ChainError, f"{PREFIX}configNotObject") as error:
         # A wrong type on purpose: the test asserts the runtime rejection.
         chain.execution_blob_schedule(BASE, [], 0, 0)  # ty: ignore[invalid-argument-type]
-    assert error.value.code == NOT_OBJECT
+    assert error.value.code == CONFIG_NOT_OBJECT
 
 
 def test_times_out_of_order_refused() -> None:
     """Prague before Cancun breaks the order of the timeline."""
-    with raises(chain.ChainError, f"{PREFIX}notOrdered") as error:
+    with raises(chain.ChainError, f"{PREFIX}forksNotOrdered") as error:
         chain.execution_blob_schedule(BASE, {**EXAMPLE, "cancunTime": 100, "pragueTime": 5}, 0, 0)
-    assert error.value.code == NOT_ORDERED
+    assert error.value.code == FORKS_NOT_ORDERED
 
 
 def test_unknown_and_early_names_ignored() -> None:

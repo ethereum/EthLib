@@ -48,36 +48,36 @@ def forkNames : List (Fork × String) := [
 /-- Why a configuration file cannot be read. -/
 inductive ConfigError where
   /-- The file is not a JSON object. -/
-  | notObject
+  | configNotObject
   /-- The blob schedules are present, not null, and not a JSON object. -/
-  | schedulesNotObject
+  | blobScheduleNotObject
   /-- The time of a fork is not a natural number below `2^64`.
 
   The fork identifier holds each fork time as a `uint64`. -/
-  | timeNotNumber (fork : Fork)
+  | forkTimeInvalid (fork : Fork)
   /-- The entry of a fork is not an object with three natural numbers. -/
-  | scheduleMalformed (fork : Fork)
+  | blobEntryMalformed (fork : Fork)
   /-- The entry of a fork has a target above its maximum, or a maximum or fraction of 0.
 
   It is also this error when the blob gas of the maximum reaches `2^64`.
 
   So a target or a maximum of `2^64` or more is refused. -/
-  | scheduleOutOfBounds (fork : Fork)
+  | blobEntryOutOfBounds (fork : Fork)
   /-- A fork has an entry, but the file gives it no time. -/
-  | scheduleWithoutTime (fork : Fork)
+  | blobEntryWithoutTime (fork : Fork)
   /-- The forks of the result do not activate in the order of the timeline. -/
-  | notOrdered
+  | forksNotOrdered
   deriving DecidableEq, Repr
 
 /-- The code of an error at the C boundary, one for each constructor. -/
 def ConfigError.code : ConfigError → UInt32
-  | .notObject => 1
-  | .schedulesNotObject => 2
-  | .timeNotNumber _ => 3
-  | .scheduleMalformed _ => 4
-  | .scheduleOutOfBounds _ => 5
-  | .scheduleWithoutTime _ => 6
-  | .notOrdered => 7
+  | .configNotObject => 1
+  | .blobScheduleNotObject => 2
+  | .forkTimeInvalid _ => 3
+  | .blobEntryMalformed _ => 4
+  | .blobEntryOutOfBounds _ => 5
+  | .blobEntryWithoutTime _ => 6
+  | .forksNotOrdered => 7
 
 /-- The time that the file gives a fork, if it gives one.
 
@@ -90,8 +90,8 @@ def readTime (j : Json) (fork : Fork) (name : String) : Except ConfigError (Opti
   | .error _ => pure none
   | .ok v => match v.getNat? with
     -- The fork identifier hashes a fork time in 64 bits, so a larger time is refused.
-    | .ok t => if t < ACTIVATION_BOUND then pure (some t) else throw (.timeNotNumber fork)
-    | .error _ => throw (.timeNotNumber fork)
+    | .ok t => if t < ACTIVATION_BOUND then pure (some t) else throw (.forkTimeInvalid fork)
+    | .error _ => throw (.forkTimeInvalid fork)
 
 /-- The blob schedule of one entry: its target, maximum and update fraction. -/
 def readSchedule (fork : Fork) (v : Json) : Except ConfigError BlobSchedule :=
@@ -101,8 +101,8 @@ def readSchedule (fork : Fork) (v : Json) : Except ConfigError BlobSchedule :=
     -- The three numbers must meet the bounds of a schedule, which keep the first two in 64 bits.
     match BlobSchedule.ofNat? target max fraction with
     | some schedule => pure schedule
-    | none => throw (.scheduleOutOfBounds fork)
-  | _, _, _ => throw (.scheduleMalformed fork)
+    | none => throw (.blobEntryOutOfBounds fork)
+  | _, _, _ => throw (.blobEntryMalformed fork)
 
 /-- The activation by time that a configuration gives a fork, if it gives one. -/
 def timeOf (config : ChainConfig) (fork : Fork) : Option Nat :=
@@ -133,7 +133,7 @@ def readFork (base : ChainConfig) (j schedules : Json) (fork : Fork) (name : Str
       | .ok v => some <$> readSchedule fork v
     else pure none
   -- An entry needs a time for its fork: without one, it would have no activation.
-  if time.isNone ∧ schedule.isSome then throw (.scheduleWithoutTime fork)
+  if time.isNone ∧ schedule.isSome then throw (.blobEntryWithoutTime fork)
   return (time, schedule)
 
 /-- A chain configuration, with the fork times and blob schedules of a configuration file.
@@ -144,10 +144,10 @@ The base gives the chain ID, the deposit contract and the forks by block number.
 
 It also gives the time of a fork that the file does not time. -/
 def readExecutionConfig (base : ChainConfig) (j : Json) : Except ConfigError ChainConfig := do
-  unless j matches .obj _ do throw .notObject
+  unless j matches .obj _ do throw .configNotObject
   -- An absent schedule object reads as null, which holds no entry.
   let schedules := j.getObjValD "blobSchedule"
-  unless (schedules matches .obj _) || (schedules matches .null) do throw .schedulesNotObject
+  unless (schedules matches .obj _) || (schedules matches .null) do throw .blobScheduleNotObject
   -- The time and the entry of each named fork, in the order of the timeline.
   --
   -- A name in the file that no fork has is ignored.
@@ -176,7 +176,7 @@ def readExecutionConfig (base : ChainConfig) (j : Json) : Except ConfigError Cha
       | some t, some s => some (some fork, .time t, s)
       | _, _ => none }
   -- The forks of the result must activate in the order of the timeline.
-  unless decide config.Ordered do throw .notOrdered
+  unless decide config.Ordered do throw .forksNotOrdered
   return config
 
 /-- The entry of a blob schedule: its target, maximum and update fraction, as JSON numbers. -/
