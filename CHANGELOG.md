@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an attester slashing built from two aggregates that runs accepted is characterized at a slashing state.
+  `isValidIndexedAttestation_of_signerKeys` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`) carries the validity of an indexed attestation to a state where each signer keeps its key.
+  That state must read the same fork version at the target epoch and have the same genesis validators root.
+  `isValidIndexedAttestation_of_keys` is now its corollary, with its statement unchanged.
+  `processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys` (new, `Consensus/Proofs/DirectSafety/Includable.lean`) and `processAttesterSlashing_slashed_of_slashable` (new, `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) state when such a slashing fails, and that an accepted one slashes every validator in both that was slashable.
+  `getValidator_slashValidator_of_ne` (`Consensus/Proofs/Mutators.lean`) becomes public, in place of a private copy in `DirectSafety/IntervalFunding.lean`.
+
 - In Lean, `Run.departureRise_le` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the rise of the effective balances that a run charges (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   When the start of the run is reached from genesis and the preset orders its caps, each charge rises by at most the lesser of two terms.
   The first is its cap at the end less the charge; the second is its balance at the start above the charge plus the increases of its balance along the run.

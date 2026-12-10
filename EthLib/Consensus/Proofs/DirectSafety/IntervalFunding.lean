@@ -1789,22 +1789,6 @@ theorem proposer_slashing_bounds {fork : Fork} {s t : BeaconState preset fork}
   simp [slashingLimits, run.proposerOk, run.slashable, List.mapM_cons, List.mapM_nil, liftAccessor,
     Except.mapError, bind, Except.bind, pure, Except.pure]
 
-/-- Slashing a validator keeps the record of every other validator. -/
-private theorem getValidator_slashValidator_of_ne {fork : Fork} {s t : BeaconState preset fork}
-    {index other : ValidatorIndex} {whistleblower : Option ValidatorIndex}
-    (ok : slashValidator config s index whistleblower = .ok t) (distinct : other ≠ index) :
-    getValidator t other = getValidator s other := by
-  obtain ⟨run, done⟩ := slashValidator_ok ok
-  -- The balance steps and the last step keep the registry in which the validator is marked.
-  have same : t.validators = run.marked.validators := by
-    rw [done, run.validators_result, increaseBalance_validators run.lastOk,
-      increaseBalance_validators run.raisedOk, decreaseBalance_validators run.loweredOk]
-  rw [getValidator_of_validators_eq same, getValidator_setValidator_of_ne run.markedOk distinct]
-  obtain ⟨_, _, ⟨_, exited⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok run.exitedOk
-  · rw [exited]
-  · rw [getValidator_setValidator_of_ne set distinct,
-      getValidator_of_validators_eq (exitQueue_validators queue).1]
-
 /-- The limits of a slashing read only the records of its indices and the current epoch. -/
 private theorem slashingLimits_congr {fork : Fork} {s t : BeaconState preset fork}
     {indices : List ValidatorIndex} (same : ∀ j ∈ indices, getValidator t j = getValidator s j)
