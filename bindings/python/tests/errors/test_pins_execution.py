@@ -499,10 +499,7 @@ ACCOUNT_ANSWER = {
         pytest.param(
             ChainError,
             0,
-            (
-                "a blob schedule needs target ≤ max, 0 < max, "
-                "0 < update fraction and a blob gas of max below 2^64"
-            ),
+            "a blob schedule breaks a bound: EthLib.Base.BlobScheduleError.targetAboveMax",
             lambda: chain.active_fork({**CONFIG, "blobSchedules": [["time", 0, 7, 6, 1]]}, 0, 0),
             id="chain-schedule-bounds",
         ),

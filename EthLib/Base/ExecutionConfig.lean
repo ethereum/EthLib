@@ -57,12 +57,10 @@ inductive ConfigError where
   | forkTimeInvalid (fork : Fork)
   /-- The entry of a fork is not an object with three natural numbers. -/
   | blobEntryMalformed (fork : Fork)
-  /-- The entry of a fork has a target above its maximum, or a maximum or fraction of 0.
+  /-- The entry of a fork breaks a bound of a blob schedule, and the reason names the first one.
 
-  It is also this error when the blob gas of the maximum reaches `2^64`.
-
-  So a target or a maximum of `2^64` or more is refused. -/
-  | blobEntryOutOfBounds (fork : Fork)
+  The blob gas of the maximum stays below `2^64`, so a target or a maximum of `2^64` is refused. -/
+  | blobEntryOutOfBounds (fork : Fork) (reason : BlobScheduleError)
   /-- A fork has an entry, but the file gives it no time. -/
   | blobEntryWithoutTime (fork : Fork)
   /-- The forks of the result do not activate in the order of the timeline. -/
@@ -75,7 +73,7 @@ def ConfigError.code : ConfigError → UInt32
   | .blobScheduleNotObject => 2
   | .forkTimeInvalid _ => 3
   | .blobEntryMalformed _ => 4
-  | .blobEntryOutOfBounds _ => 5
+  | .blobEntryOutOfBounds _ _ => 5
   | .blobEntryWithoutTime _ => 6
   | .forksNotOrdered => 7
 
@@ -99,9 +97,9 @@ def readSchedule (fork : Fork) (v : Json) : Except ConfigError BlobSchedule :=
       v.getObjValAs? Nat "baseFeeUpdateFraction" with
   | .ok target, .ok max, .ok fraction =>
     -- The three numbers must meet the bounds of a schedule, which keep the first two in 64 bits.
-    match BlobSchedule.ofNat? target max fraction with
-    | some schedule => pure schedule
-    | none => throw (.blobEntryOutOfBounds fork)
+    match BlobSchedule.ofNat target max fraction with
+    | .ok schedule => pure schedule
+    | .error reason => throw (.blobEntryOutOfBounds fork reason)
   | _, _, _ => throw (.blobEntryMalformed fork)
 
 /-- The activation by time that a configuration gives a fork, if it gives one. -/

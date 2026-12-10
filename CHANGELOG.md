@@ -2685,6 +2685,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- `BlobSchedule.ofNat?` (`Base/ChainConfig.lean`) becomes `BlobSchedule.ofNat`, which returns `Except BlobScheduleError BlobSchedule`.
+  The new `BlobScheduleError` names the first bound that the numbers break: `targetAboveMax`, `maxZero`, `maxBlobGasOverflow` or `fractionZero`, checked in that order.
+  `ConfigError.blobEntryOutOfBounds` takes that error as a second argument; its code stays 5.
+  The lemmas `ofNat?_isSome_iff`, `target_toNat_of_ofNat?`, `max_toNat_of_ofNat?`, `baseFeeUpdateFraction_of_ofNat?` and `ofNat?_toNat` (`Base/Proofs/ChainConfig.lean`) become `ofNat_isOk_iff`, `target_toNat_of_ofNat`, `max_toNat_of_ofNat`, `baseFeeUpdateFraction_of_ofNat` and `ofNat_toNat`, with `.ok s` in place of `some s`.
+  New lemmas state when each error is returned: `ofNat_eq_targetAboveMax_iff`, `ofNat_eq_maxZero_iff`, `ofNat_eq_maxBlobGasOverflow_iff` and `ofNat_eq_fractionZero_iff`.
+  In Python, the messages name the bound: `a blob schedule breaks a bound: EthLib.Base.BlobScheduleError.<name>` for the chain and block readers, and the second argument of `blobEntryOutOfBounds` for the file reader.
+  The error of the file reader is printed on one line.
+
 - The errors of the execution configuration reader (`ConfigError`, `Base/ExecutionConfig.lean`) name what they reject.
   `notObject` becomes `configNotObject`, `schedulesNotObject` becomes `blobScheduleNotObject` and `timeNotNumber` becomes `forkTimeInvalid`.
   `scheduleMalformed`, `scheduleOutOfBounds` and `scheduleWithoutTime` become `blobEntryMalformed`, `blobEntryOutOfBounds` and `blobEntryWithoutTime`.

@@ -62,6 +62,17 @@ FORKS_NOT_ORDERED = 7
 
 PREFIX = "execution config: EthLib.Base.ExecutionConfig.ConfigError."
 
+# The prefix of the bound that a blob schedule breaks.
+SCHEDULE_ERROR = "EthLib.Base.BlobScheduleError."
+
+# The fault of a malformed entry of Dencun.
+MALFORMED = "blobEntryMalformed (EthLib.Base.Fork.dencun)"
+
+
+def out_of_bounds(reason: str) -> str:
+    """The fault of an entry of Dencun that breaks the bound of a schedule with this name."""
+    return f"blobEntryOutOfBounds (EthLib.Base.Fork.dencun) ({SCHEDULE_ERROR}{reason})"
+
 
 def without(path: list[str]) -> dict[str, Any]:
     """The example with one key removed, given by its path."""
@@ -126,36 +137,36 @@ def test_no_time_refused() -> None:
 @pytest.mark.parametrize(
     ("entry", "code", "fault"),
     [
-        ({"target": 3, "max": 6}, BLOB_ENTRY_MALFORMED, "blobEntryMalformed"),
+        ({"target": 3, "max": 6}, BLOB_ENTRY_MALFORMED, MALFORMED),
         (
             {"target": "3", "max": 6, "baseFeeUpdateFraction": 1},
             BLOB_ENTRY_MALFORMED,
-            "blobEntryMalformed",
+            MALFORMED,
         ),
         (
             {"target": 7, "max": 6, "baseFeeUpdateFraction": 1},
             BLOB_ENTRY_OUT_OF_BOUNDS,
-            "blobEntryOutOfBounds",
+            out_of_bounds("targetAboveMax"),
         ),
         (
             {"target": 0, "max": 0, "baseFeeUpdateFraction": 1},
             BLOB_ENTRY_OUT_OF_BOUNDS,
-            "blobEntryOutOfBounds",
+            out_of_bounds("maxZero"),
         ),
         (
             {"target": 3, "max": 6, "baseFeeUpdateFraction": 0},
             BLOB_ENTRY_OUT_OF_BOUNDS,
-            "blobEntryOutOfBounds",
+            out_of_bounds("fractionZero"),
         ),
         (
             {"target": 3, "max": 2**64, "baseFeeUpdateFraction": 1},
             BLOB_ENTRY_OUT_OF_BOUNDS,
-            "blobEntryOutOfBounds",
+            out_of_bounds("maxBlobGasOverflow"),
         ),
         (
             {"target": 3, "max": 2**47, "baseFeeUpdateFraction": 1},
             BLOB_ENTRY_OUT_OF_BOUNDS,
-            "blobEntryOutOfBounds",
+            out_of_bounds("maxBlobGasOverflow"),
         ),
     ],
     ids=[
@@ -172,7 +183,7 @@ def test_bad_entry_refused(entry: dict[str, object], code: int, fault: str) -> N
     """An entry without three natural numbers, or out of the bounds of a schedule, is refused."""
     config = copy.deepcopy(EXAMPLE)
     config["blobSchedule"]["cancun"] = entry
-    with raises(chain.ChainError, f"{PREFIX}{fault} (EthLib.Base.Fork.dencun)") as error:
+    with raises(chain.ChainError, f"{PREFIX}{fault}") as error:
         chain.execution_blob_schedule(BASE, config, 0, 0)
     assert error.value.code == code
 
@@ -243,8 +254,7 @@ def test_export_schedule_out_of_bounds_refused(maximum: int) -> None:
     config = {**CONFIG, "blobSchedules": [["bpo2", "time", 1767387784, 1, maximum, 1]]}
     with raises(
         chain.ChainError,
-        "a blob schedule needs target ≤ max, 0 < max, "
-        "0 < update fraction and a blob gas of max below 2^64",
+        "a blob schedule breaks a bound: EthLib.Base.BlobScheduleError.maxBlobGasOverflow",
     ) as error:
         chain.write_execution_config(config)
     assert error.value.code == 0
