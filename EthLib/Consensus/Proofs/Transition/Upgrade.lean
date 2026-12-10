@@ -386,15 +386,16 @@ theorem electraKept_queuePreActivation {fork : Fork} {state after : BeaconState 
   obtain ⟨_, rfl⟩ := setValidatorAt_ok set₂
   exact ⟨sizes₁.trans (sizes₂.trans ⟨rfl, rfl⟩), rfl, rfl, flags⟩
 
-/-- A successful queueing of a compounding excess keeps the state, or queues the excess.
-
-It queues it when the index names a validator with compounding credentials. -/
+/-- A successful queueing of a compounding excess takes one of two paths. -/
 theorem queueCompoundingExcess_cases {fork : Fork} {state after : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : Nat}
     (computed : queueCompoundingExcess state electra index = .ok after) :
-    after = state ∨ ∃ validator, state.validators.data[index]? = some validator ∧
-      hasCompoundingWithdrawalCredential validator = true ∧
-      queueExcessActiveBalance state electra index.toUInt64 = .ok after := by
+    -- The state is kept.
+    after = state ∨
+      -- The index names a validator with compounding credentials, and its excess is queued.
+      ∃ validator, state.validators.data[index]? = some validator ∧
+        hasCompoundingWithdrawalCredential validator = true ∧
+        queueExcessActiveBalance state electra index.toUInt64 = .ok after := by
   unfold queueCompoundingExcess at computed
   split at computed
   · rename_i validator found
