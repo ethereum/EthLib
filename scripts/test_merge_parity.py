@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +12,7 @@ import merge_parity as merge
 
 ROW = "execution-spec-tests - Osaka state_test"
 CATALOGUE = {ROW: {"rank": 17, "cases": 5, "runnable": 4, "plan": "later"}}
+SINGLE_CASE = {ROW: {"rank": 17, "cases": 1, "runnable": 1, "plan": ""}}
 
 
 def shard(passed: int, failed: int = 0, catalogue: dict | None = None) -> dict:
@@ -36,9 +38,35 @@ class Merge(unittest.TestCase):
             return code, output.read_text(encoding="utf-8") if output.exists() else ""
 
     def test_shards_that_run_each_case_once_merge(self):
-        code, text = self.run_merge(shard(3), shard(0, failed=1))
+        first = shard(2)
+        first["outcomes"][ROW]["disagreed"] = 1
+        code, text = self.run_merge(first, shard(0, failed=1))
         self.assertEqual(code, 0)
-        self.assertIn("| - | Osaka | state_test | 5 | 3 | 0 | 1 | 1 | 60.0 % | later |", text)
+        self.assertIn("| - | Osaka | state_test | 5 | 2 | 1 | 1 | 1 | 40.0 % | later |", text)
+        self.assertIn("In all, 2 of 5 cases pass (40.0 %).", text)
+        self.assertIn("1 disagree for a listed reason, and 1 fail.", text)
+
+    def test_a_misspelled_outcome_is_rejected(self):
+        counts = shard(1, catalogue=SINGLE_CASE)
+        counts["outcomes"][ROW] = {"passedd": 1}
+        message = f"expected passed, disagreed or failed in {ROW!r}, got 'passedd'"
+        with self.assertRaisesRegex(ValueError, f"^{re.escape(message)}$"):
+            self.run_merge(counts)
+
+    def test_a_negative_outcome_count_is_rejected(self):
+        message = f"expected a nonnegative failed count in {ROW!r}, got -1"
+        with self.assertRaisesRegex(ValueError, f"^{re.escape(message)}$"):
+            self.run_merge(shard(2, failed=-1, catalogue=SINGLE_CASE))
+
+    def test_a_runnable_count_outside_the_catalogue_range_is_rejected(self):
+        for runnable, passed in ((-1, 0), (6, 6)):
+            message = f"expected 0 <= runnable <= cases, got runnable={runnable}, cases=5"
+            with (
+                self.subTest(runnable=runnable),
+                self.assertRaisesRegex(ValueError, f"^{re.escape(message)}$"),
+            ):
+                catalogue = {ROW: {**CATALOGUE[ROW], "runnable": runnable}}
+                self.run_merge(shard(passed, catalogue=catalogue))
 
     def test_a_missing_case_fails(self):
         self.assertEqual(

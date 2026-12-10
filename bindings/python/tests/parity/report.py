@@ -5,7 +5,7 @@ import os
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Final, TypedDict
 
 # The report module also loads by path, from scripts/merge_parity.py, where pytest may be absent.
 if TYPE_CHECKING:
@@ -33,6 +33,9 @@ class Counts(TypedDict):
     outcomes: Mapping[str, Mapping[str, int]]
 
 
+# The outcomes that a run case can have.
+OUTCOMES: Final = ("passed", "disagreed", "failed")
+
 # The outcome of each run case, and the catalogue of each suite, as the tests record them.
 _outcomes: dict[str, Counter[str]] = defaultdict(Counter)
 _catalogue: dict[str, Row] = {}
@@ -47,18 +50,20 @@ def _count(row: Mapping[object, object], name: str) -> int:
 
 
 def _row(value: object) -> Row:
-    """A row of the catalogue that a parity test records; any other shape raises TypeError."""
+    """A row of the catalogue that a parity test records; a wrong shape or count raises an error."""
     if not isinstance(value, dict):
         raise TypeError(f"expected a catalogue row, got {value!r}")
     plan = value.get("plan")
     if not isinstance(plan, str):
         raise TypeError(f"expected a plan in a catalogue row, got {plan!r}")
     rank, cases, runnable = (_count(value, name) for name in ("rank", "cases", "runnable"))
+    if not 0 <= runnable <= cases:
+        raise ValueError(f"expected 0 <= runnable <= cases, got runnable={runnable}, cases={cases}")
     return {"rank": rank, "cases": cases, "runnable": runnable, "plan": plan}
 
 
 def _rows(rows: object) -> dict[str, Row]:
-    """The rows of a catalogue, each by its name; any other shape raises TypeError."""
+    """The rows of a catalogue, each by its name; a wrong shape or count raises an error."""
     if not isinstance(rows, dict):
         raise TypeError(f"expected the catalogue as a JSON object, got {rows!r}")
     catalogue: dict[str, Row] = {}
@@ -70,14 +75,14 @@ def _rows(rows: object) -> dict[str, Row]:
 
 
 def _catalogue_of(text: object) -> dict[str, Row]:
-    """The catalogue that a parity test records as JSON; any other shape raises TypeError."""
+    """The catalogue that a parity test records as JSON; a wrong shape or count raises an error."""
     if not isinstance(text, str):
         raise TypeError(f"expected the catalogue as JSON text, got {text!r}")
     return _rows(json.loads(text))
 
 
 def _counts(value: object) -> Counts:
-    """The counts of one shard, as its JSON file holds them; any other shape raises TypeError."""
+    """The counts of one shard, from its JSON file; a wrong shape or count raises an error."""
     if not isinstance(value, dict):
         raise TypeError(f"expected the counts of a shard, got {value!r}")
     outcomes = value.get("outcomes")
@@ -91,7 +96,14 @@ def _counts(value: object) -> Counts:
         for outcome in counts:
             if not isinstance(outcome, str):
                 raise TypeError(f"expected the name of an outcome, got {outcome!r}")
-            done[row][outcome] = _count(counts, outcome)
+            if outcome not in OUTCOMES:
+                raise ValueError(
+                    f"expected passed, disagreed or failed in {row!r}, got {outcome!r}"
+                )
+            count = _count(counts, outcome)
+            if count < 0:
+                raise ValueError(f"expected a nonnegative {outcome} count in {row!r}, got {count}")
+            done[row][outcome] = count
     return {"catalogue": _rows(value.get("catalogue")), "outcomes": done}
 
 
