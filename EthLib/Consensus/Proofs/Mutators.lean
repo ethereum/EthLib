@@ -273,6 +273,133 @@ theorem exitQueue_eq {config : Config} {state after : BeaconState preset fork}
     obtain ⟨_, _, rfl, _⟩ := computed
     exact ⟨_, _, rfl⟩
 
+/-- Removing the first element that passes permutes the list that drops only that element. -/
+theorem swapRemoveFirst_perm {α : Type} (xs : Array α) (test : α → Bool) :
+    (swapRemoveFirst xs test).toList.Perm (xs.toList.eraseP test) := by
+  unfold swapRemoveFirst
+  split
+  · rename_i found hfound
+    obtain ⟨hit, before⟩ := Array.findFinIdx?_eq_some_iff.mp hfound
+    have inside : found.val < xs.toList.length := by simp
+    have key : ∀ k (hk : k < xs.size), xs[k] = xs.toList[k]'(by simpa using hk) :=
+      fun k hk => (Array.getElem_toList hk).symm
+    -- Split the list at the found place.
+    obtain ⟨l1, a, l2, split, hl1⟩ :
+        ∃ l1 a l2, xs.toList = l1 ++ a :: l2 ∧ l1.length = found.val := by
+      refine ⟨xs.toList.take found, xs.toList[found.val], xs.toList.drop (found + 1), ?_, ?_⟩
+      · rw [← List.drop_eq_getElem_cons inside, List.take_append_drop]
+      · simp [Nat.min_eq_left (Nat.le_of_lt found.isLt)]
+    have hl1' : ∀ x ∈ l1, test x = false := by
+      intro x mem
+      obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem mem
+      have := before ⟨j, by omega⟩ (by show j < found.val; omega)
+      simp only [Fin.getElem_fin] at this
+      rw [key] at this
+      simp only [split, List.getElem_append_left hj] at this
+      simpa using this
+    have ha : test a = true := by
+      simp only [Fin.getElem_fin] at hit
+      rw [key] at hit
+      simpa [split, ← hl1] using hit
+    have erased : xs.toList.eraseP test = l1 ++ l2 := by
+      rw [split, List.eraseP_append_right _ (fun x mem => by simp [hl1' x mem]),
+        List.eraseP_cons_of_pos ha]
+    rw [erased]
+    simp only [Array.toList_pop, Array.toList_set]
+    rcases List.eq_nil_or_concat l2 with rfl | ⟨l2', z, rfl⟩
+    · simp [split, ← hl1, List.set_append_right]
+    · have last : xs[xs.size - 1]'(by have := found.isLt; omega) = z := by
+        have sz : xs.size - 1 = (l1 ++ a :: l2').length := by
+          rw [← Array.length_toList, split]; simp
+        rw [key]
+        simp only [split, List.concat_eq_append, ← List.cons_append, ← List.append_assoc]
+        rw [List.getElem_append_right (by omega)]
+        simp [sz]
+      rw [last, split, ← hl1]
+      simp [List.set_append_right]
+      rw [← List.cons_append, List.dropLast_concat]
+      simpa using List.Perm.append_left l1 (List.perm_append_singleton z l2').symm
+  · rename_i hnone
+    have : ∀ x ∈ xs.toList, test x = false := by
+      intro x mem
+      have := Array.findFinIdx?_eq_none_iff.mp hnone x (by simpa using mem)
+      simpa using this
+    rw [List.eraseP_of_forall_not (fun x mem => by simp [this x mem])]
+
+/-- A list in which no element passes stays the same. -/
+theorem swapRemoveFirst_of_forall {α : Type} {xs : Array α} {test : α → Bool}
+    (none : ∀ x ∈ xs, test x = false) : swapRemoveFirst xs test = xs := by
+  unfold swapRemoveFirst
+  split
+  · rename_i found hfound
+    have hit := (Array.findFinIdx?_eq_some_iff.mp hfound).1
+    simp only [Fin.getElem_fin] at hit
+    rw [none _ (Array.getElem_mem found.isLt)] at hit
+    cases hit
+  · rfl
+
+/-- Removing the only element that passes, at the end of a list, gives back the list before it. -/
+theorem swapRemoveFirst_push {α : Type} {xs : Array α} {test : α → Bool} {last : α}
+    (none : ∀ x ∈ xs, test x = false) (hit : test last = true) :
+    swapRemoveFirst (xs.push last) test = xs := by
+  apply Array.ext'
+  -- The found place is the last one.
+  unfold swapRemoveFirst
+  split
+  · rename_i found hfound
+    have at_end : found.val = xs.size := by
+      apply Classical.byContradiction
+      intro other
+      have inside : found.val < xs.size := by have := found.isLt; simp at this; omega
+      have := (Array.findFinIdx?_eq_some_iff.mp hfound).1
+      simp only [Fin.getElem_fin, Array.getElem_push_lt inside] at this
+      rw [none _ (Array.getElem_mem inside)] at this
+      cases this
+    simp only [Array.toList_pop, Array.toList_set, at_end]
+    simp
+  · rename_i hnone
+    have := Array.findFinIdx?_eq_none_iff.mp hnone last (by simp)
+    exact absurd hit this
+
+/-- Under distinct keys, removing the first element of a key drops every element of that key. -/
+private theorem eraseP_eq_filter_of_nodup {α β : Type} [BEq β] [LawfulBEq β] {key : α → β} {k : β} :
+    ∀ {l : List α}, (l.map key).Nodup →
+      l.eraseP (fun x => key x == k) = l.filter (fun x => key x != k)
+  | [], _ => rfl
+  | x :: l, distinct => by
+    rw [List.map_cons, List.nodup_cons] at distinct
+    by_cases same : key x = k
+    · -- No later element has the key of `x`.
+      have rest : l.filter (fun y => key y != k) = l := by
+        rw [List.filter_eq_self]
+        intro y mem
+        have := distinct.1
+        simp only [bne_iff_ne, ne_eq]
+        intro eq
+        exact this (same ▸ eq ▸ List.mem_map_of_mem mem)
+      simp [same, rest]
+    · simp [same, eraseP_eq_filter_of_nodup distinct.2]
+
+/-- Under distinct keys, removing the first element of a key permutes the list without the key. -/
+theorem swapRemoveFirst_perm_filter {α β : Type} [BEq β] [LawfulBEq β] {xs : Array α}
+    {key : α → β} {k : β} (distinct : (xs.toList.map key).Nodup) :
+    (swapRemoveFirst xs (key · == k)).toList.Perm (xs.toList.filter (key · != k)) :=
+  eraseP_eq_filter_of_nodup distinct ▸ swapRemoveFirst_perm xs (key · == k)
+
+/-- Under distinct keys, no element of the key is left. -/
+theorem ne_of_mem_swapRemoveFirst {α β : Type} [BEq β] [LawfulBEq β] {xs : Array α}
+    {key : α → β} {k : β} (distinct : (xs.toList.map key).Nodup) {x : α}
+    (member : x ∈ swapRemoveFirst xs (key · == k)) : key x ≠ k := by
+  have := (swapRemoveFirst_perm_filter distinct).mem_iff.mp (Array.mem_def.mp member)
+  exact bne_iff_ne.mp (List.mem_filter.mp this).2
+
+/-- Removing an element keeps distinct values distinct. -/
+theorem nodup_map_swapRemoveFirst {α β : Type} {xs : Array α} {test : α → Bool}
+    {keys : α → β} (distinct : (xs.toList.map keys).Nodup) :
+    ((swapRemoveFirst xs test).toList.map keys).Nodup :=
+  ((swapRemoveFirst_perm xs test).map keys).nodup_iff.mpr
+    (distinct.sublist ((List.eraseP_sublist).map keys))
+
 /-- Removing a PQ registration of a validator keeps the registry. -/
 @[simp] theorem validators_removeValidatorPqRegistration (state : BeaconState preset fork)
     (index : ValidatorIndex) :

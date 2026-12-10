@@ -3071,10 +3071,16 @@ Not yet released.
   `selfDelegateState` moves from `Execution/Proofs/Evm/Instructions/SetSelfDelegate.lean` to `Execution/Evm/Instructions/SetSelfDelegate.lean`.
   `setselfdelegateStep_eq_ok` now gives the second charge and the end of the frame, and has no case for the zero delegate; `setselfdelegateStep_follows` states `FollowsTables 1 0 SETSELFDELEGATE_ACCESS_GAS`, `setselfdelegateStep_fails` states `FailsByTables 1 0`, and `setselfdelegateStep_covers` bounds the access price.
 
-- In Lean and Python on the PQ branch, a validator PQ registration request of Heze again needs compounding credentials, as the `pq` branch of consensus-specs at 901d0903e and EIP-8483 at 430e1563 require (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
-  A request for a validator with credentials of prefix `0x01` changes nothing (`processValidatorPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
-  `processValidatorPqRegistrationRequest_cases`, `ValidatorPqRegistrationFrom`, `ValidatorPqRefreshReady`, `processValidatorPqRegistrationRequest_handoff` and `processValidatorPqRegistrationRequest_registrations_ok` state `hasCompoundingWithdrawalCredential` where they stated `hasExecutionWithdrawalCredential`.
-  The vectors in `tests/consensus/heze_pq_registration/` return to consensus-specs master at 5b3e78751, whose rule is the same as that of the `pq` branch at 901d0903e.
+- In Lean and Python on the PQ branch, removing a PQ registration of Heze moves the last registration into its place and drops the last place, as consensus-specs#5978 does (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  It removes the first registration of the validator or of the builder key, and before kept the order of the others (`swapRemoveFirst`, `removeValidatorPqRegistration`, `removeBuilderPqRegistration`).
+  `initiateValidatorExit_registrations` and `queueConsolidation_validatorPqRegistrations` state the registrations after the exit with `swapRemoveFirst` in place of a filter.
+  `queueConsolidation_unregistered` and `queueConsolidation_suppresses_pqRegistration` take the new hypothesis `owners`: the registrations before have distinct owners, as `PqRegistrationsDistinct` gives.
+  `swapRemoveFirst_perm_filter` shows that under distinct owners the new list is a permutation of the old filtered one.
+
+- In Lean and Python on the PQ branch, a validator PQ registration request of Heze again accepts credentials of prefix `0x01` or `0x02`, as the `pq` branch of consensus-specs does since its merge d0578e66 of master (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  A validator with credentials of prefix `0x01` registers (`processValidatorPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
+  `processValidatorPqRegistrationRequest_cases`, `ValidatorPqRegistrationFrom`, `ValidatorPqRefreshReady`, `processValidatorPqRegistrationRequest_handoff` and `processValidatorPqRegistrationRequest_registrations_ok` state `hasExecutionWithdrawalCredential` where they stated `hasCompoundingWithdrawalCredential`.
+  The vectors in `tests/consensus/heze_pq_registration/` come again from consensus-specs master at bfc0d92d6, the merge of consensus-specs#5975, which has this rule and 64 bytes of PQ data.
 
 - In Lean on the PQ branch, the store of the fork choice holds each block with its fork, the second step of a store over every fork (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Store.blocks` maps a root to a `ForkedBeaconBlock`; `addBlock` and `getForkchoiceStore` insert the block with the fork of the store.
@@ -4731,10 +4737,11 @@ Not yet released.
     `ofElements_map_of_mem`, `SszFields.ofValues_toValues_prod`, `ofValues_toValues_presentFieldsProd` and `SszType.forkContainer_ofValue_toValue` are the read-back lemmas the lawful instances now share.
 
 - In Lean and Python, Heze gains EIP-8483, the registration of post-quantum (PQ) data.
-  - A validator PQ registration request registers 64 bytes of PQ data for a validator that has not started to exit, has compounding credentials and sends it from its withdrawal address, unless the first 32 bytes are already registered by another validator.
+  - A validator PQ registration request registers 64 bytes of PQ data for a validator that has not started to exit, has credentials that name an execution address (prefix `0x01` or `0x02`) and sends it from that address, unless the first 32 bytes are already registered by another validator.
     A builder PQ registration request registers 32 bytes for a builder that has not started to exit and sends it from its execution address, unless the data is already registered.
     A new request of the same owner replaces its data (`processValidatorPqRegistrationRequest`, `processBuilderPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
-    As [EIP-8483 at 430e1563](https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials) and the `pq` branch of consensus-specs at 901d0903e, a validator with credentials of prefix `0x01` cannot register; the master branch of consensus-specs accepts it, and `SOUNDNESS.md` records the difference.
+    [EIP-8483 at 430e1563](https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials) still accepts only `0x02`; EthLib follows the later consensus rule, and `SOUNDNESS.md` records the difference.
+    The vectors in `tests/consensus/heze_pq_registration/` come from consensus-specs master at bfc0d92d6.
   - From Heze, `initiateValidatorExit` and a consolidation remove the registration of the validator, and `initiateBuilderExit` removes the registration of the builder key (`removeValidatorPqRegistration`, `removeBuilderPqRegistration`).
   - The parent payload runs the two lists after the builder exits, checks their counts against the presets, and counts them in `ExecutionRequests.isEmpty` and `ExecutionRequests.count`.
     A full parent of a slot before the Heze fork epoch commits to Gloas requests: its requests must hold no PQ registration, which fails with the new error `preForkParentPqRegistrations` (code 90), and their root is that of their Gloas form (`parentRequestsRoot`, `ExecutionRequests.toGloas`).

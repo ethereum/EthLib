@@ -13707,6 +13707,15 @@ touched pectra EthLib.Consensus.sumMarked
 touched fusaka EthLib.Consensus.sumMarked
 touched glamsterdam EthLib.Consensus.sumMarked
 touched hegota EthLib.Consensus.sumMarked
+touched phase0 EthLib.Consensus.swapRemoveFirst
+touched altair EthLib.Consensus.swapRemoveFirst
+touched bellatrix EthLib.Consensus.swapRemoveFirst
+touched shapella EthLib.Consensus.swapRemoveFirst
+touched dencun EthLib.Consensus.swapRemoveFirst
+touched pectra EthLib.Consensus.swapRemoveFirst
+touched fusaka EthLib.Consensus.swapRemoveFirst
+touched glamsterdam EthLib.Consensus.swapRemoveFirst
+touched hegota EthLib.Consensus.swapRemoveFirst
 touched pectra EthLib.Consensus.switchToCompoundingValidator
 touched fusaka EthLib.Consensus.switchToCompoundingValidator
 touched glamsterdam EthLib.Consensus.switchToCompoundingValidator
