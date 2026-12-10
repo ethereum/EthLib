@@ -12,6 +12,8 @@ import EthLib.Base.Proofs.Bytes
 An upgrade keeps the beacon header of a light client header, and the beacon headers of a store.
 
 It keeps a valid header valid, under conditions on its slot and on the configuration.
+
+The upgrade of an Electra header to Gloas succeeds when the logs bloom of the preset is not empty.
 -/
 
 @[expose] public section
@@ -46,14 +48,10 @@ theorem LightClientHeader.toGloas_beacon {config : Config} {post : Fork}
     | (cases computed; done)
     | (cases computed; rfl)
 
-/-- The Gloas header of an Electra header exists when the logs bloom of the preset has a size. -/
+/-- The Gloas header of an Electra header exists when the logs bloom of the preset is not empty. -/
 theorem LightClientHeader.toGloas_ok [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] {config : Config}
     {post : Fork} (gloas : .glamsterdam ≤ post) (header : LightClientHeader preset .pectra) :
     ∃ upgraded, header.toGloas config gloas = .ok upgraded := by
-  -- With a logs bloom of some size every execution header is sized, so it has a root.
-  --
-  -- The proof of its block hash then exists, and the old branch follows it.
-  --
   -- A proof of at most five nodes, then the old branch of four, fits the Gloas depth of eleven.
   have fits : ∀ proof : List Bytes32, proof.length ≤ 5 → ∃ branch,
       branchVector (executionBranchGindex post).log2 (normalizeMerkleBranch
@@ -78,6 +76,9 @@ theorem LightClientHeader.toGloas_ok [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] 
   unfold LightClientHeader.toGloas
   split
   · exact ⟨_, rfl⟩
+  -- Every execution header is sized, and a non-empty logs bloom makes it a lawful SSZ type.
+  --
+  -- So the proof of its block hash exists, and the old branch follows it.
   simp only [bind, Except.bind, pure, Except.pure]
   split
   · -- From Deneb, the proof is that of the block hash in the execution header, five nodes.

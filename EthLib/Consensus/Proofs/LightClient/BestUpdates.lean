@@ -12,6 +12,8 @@ An upgrade keeps the rank of an update, so updates of two forks rank as their fi
 No counted update of a period ranks above the one that a full node serves, and it is a candidate.
 
 So it keeps its own fork, and passes the fork check of the network when every candidate does.
+
+When the logs bloom of the preset is not empty, the best updates exist for any candidates.
 -/
 
 @[expose] public section
@@ -96,20 +98,27 @@ theorem LightClientHeader.upgrade_ok_of_side {config : Config} {pre post : Fork}
     simp only [postEarly, ↓reduceDIte]
     exact ⟨_, rfl⟩
 
-/-- An update upgrade that stays on one side of Gloas succeeds. -/
-theorem LightClientUpdate.upgrade_ok_of_side {config : Config} {pre post : Fork}
-    (later : pre ≤ post) (side : Fork.glamsterdam ≤ pre ∨ post < .glamsterdam)
+/-- An update upgrade succeeds when the upgrade of each of its headers does. -/
+theorem LightClientUpdate.upgrade_ok_of_headers {config : Config} {pre post : Fork}
+    {later : pre ≤ post}
+    (headers : ∀ header : LightClientHeader preset pre,
+      ∃ upgraded, header.upgrade config post later = .ok upgraded)
     (update : LightClientUpdate preset pre) :
     ∃ upgraded, update.upgrade config post later = .ok upgraded := by
-  obtain ⟨attested, attestedOk⟩ := LightClientHeader.upgrade_ok_of_side (config := config) later
-    side update.attestedHeader
-  obtain ⟨finalized, finalizedOk⟩ := LightClientHeader.upgrade_ok_of_side (config := config) later
-    side update.finalizedHeader
+  obtain ⟨attested, attestedOk⟩ := headers update.attestedHeader
+  obtain ⟨finalized, finalizedOk⟩ := headers update.finalizedHeader
   unfold LightClientUpdate.upgrade
   rw [attestedOk, finalizedOk]
   exact ⟨_, rfl⟩
 
-/-- A header upgrade succeeds across Gloas too, when the logs bloom of the preset has a size. -/
+/-- An update upgrade that stays on one side of Gloas succeeds. -/
+theorem LightClientUpdate.upgrade_ok_of_side {config : Config} {pre post : Fork}
+    (later : pre ≤ post) (side : Fork.glamsterdam ≤ pre ∨ post < .glamsterdam)
+    (update : LightClientUpdate preset pre) :
+    ∃ upgraded, update.upgrade config post later = .ok upgraded :=
+  LightClientUpdate.upgrade_ok_of_headers (LightClientHeader.upgrade_ok_of_side later side) update
+
+/-- A header upgrade to a later fork succeeds when the logs bloom of the preset is not empty. -/
 theorem LightClientHeader.upgrade_ok [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     {config : Config} {pre post : Fork} (later : pre ≤ post)
     (header : LightClientHeader preset pre) :
@@ -124,54 +133,48 @@ theorem LightClientHeader.upgrade_ok [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
   simp only [early, postGloas, ↓reduceDIte]
   exact LightClientHeader.toGloas_ok postGloas _
 
-/-- An update upgrade succeeds across Gloas too, when the logs bloom of the preset has a size. -/
+/-- An update upgrade to a later fork succeeds when the logs bloom of the preset is not empty. -/
 theorem LightClientUpdate.upgrade_ok [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     {config : Config} {pre post : Fork} (later : pre ≤ post)
     (update : LightClientUpdate preset pre) :
-    ∃ upgraded, update.upgrade config post later = .ok upgraded := by
-  obtain ⟨attested, attestedOk⟩ := LightClientHeader.upgrade_ok (config := config) later
-    update.attestedHeader
-  obtain ⟨finalized, finalizedOk⟩ := LightClientHeader.upgrade_ok (config := config) later
-    update.finalizedHeader
-  unfold LightClientUpdate.upgrade
-  rw [attestedOk, finalizedOk]
-  exact ⟨_, rfl⟩
+    ∃ upgraded, update.upgrade config post later = .ok upgraded :=
+  LightClientUpdate.upgrade_ok_of_headers (LightClientHeader.upgrade_ok later) update
+
+/-- Two updates compare when the upgrade of the update of the earlier fork succeeds. -/
+theorem isBetterAnyUpdate_ok_of_upgrade {config : Config}
+    {newUpdate oldUpdate : AnyLightClientUpdate preset}
+    (newer : ∀ later : newUpdate.1 ≤ oldUpdate.1,
+      ∃ upgraded, newUpdate.2.upgrade config oldUpdate.1 later = .ok upgraded)
+    (older : ∀ later : oldUpdate.1 ≤ newUpdate.1,
+      ∃ upgraded, oldUpdate.2.upgrade config newUpdate.1 later = .ok upgraded) :
+    ∃ better, isBetterAnyUpdate config newUpdate oldUpdate = .ok better := by
+  unfold isBetterAnyUpdate
+  split
+  · rename_i later
+    obtain ⟨upgraded, upgradedOk⟩ := newer later
+    rw [upgradedOk]
+    exact ⟨_, rfl⟩
+  · rename_i later
+    obtain ⟨upgraded, upgradedOk⟩ := older (Nat.le_of_lt (Nat.lt_of_not_le later))
+    rw [upgradedOk]
+    exact ⟨_, rfl⟩
 
 /-- Two updates on one side of Gloas always compare. -/
 theorem isBetterAnyUpdate_ok_of_side {config : Config}
     {newUpdate oldUpdate : AnyLightClientUpdate preset}
     (side : (Fork.glamsterdam ≤ newUpdate.1 ∧ Fork.glamsterdam ≤ oldUpdate.1) ∨
       (newUpdate.1 < .glamsterdam ∧ oldUpdate.1 < .glamsterdam)) :
-    ∃ better, isBetterAnyUpdate config newUpdate oldUpdate = .ok better := by
-  unfold isBetterAnyUpdate
-  split
-  · rename_i later
-    obtain ⟨upgraded, upgradedOk⟩ := LightClientUpdate.upgrade_ok_of_side (config := config)
-      later (side.imp And.left And.right) newUpdate.2
-    rw [upgradedOk]
-    exact ⟨_, rfl⟩
-  · rename_i later
-    obtain ⟨upgraded, upgradedOk⟩ := LightClientUpdate.upgrade_ok_of_side (config := config)
-      (Nat.le_of_lt (Nat.lt_of_not_le later)) (side.imp And.right And.left) oldUpdate.2
-    rw [upgradedOk]
-    exact ⟨_, rfl⟩
+    ∃ better, isBetterAnyUpdate config newUpdate oldUpdate = .ok better :=
+  isBetterAnyUpdate_ok_of_upgrade
+    (fun later => LightClientUpdate.upgrade_ok_of_side later (side.imp And.left And.right) _)
+    (fun later => LightClientUpdate.upgrade_ok_of_side later (side.imp And.right And.left) _)
 
-/-- Any two updates compare, when the logs bloom of the preset has a size. -/
+/-- Any two updates compare when the logs bloom of the preset is not empty. -/
 theorem isBetterAnyUpdate_ok [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] {config : Config}
     (newUpdate oldUpdate : AnyLightClientUpdate preset) :
-    ∃ better, isBetterAnyUpdate config newUpdate oldUpdate = .ok better := by
-  unfold isBetterAnyUpdate
-  split
-  · rename_i later
-    obtain ⟨upgraded, upgradedOk⟩ := LightClientUpdate.upgrade_ok (config := config) later
-      newUpdate.2
-    rw [upgradedOk]
-    exact ⟨_, rfl⟩
-  · rename_i later
-    obtain ⟨upgraded, upgradedOk⟩ := LightClientUpdate.upgrade_ok (config := config)
-      (Nat.le_of_lt (Nat.lt_of_not_le later)) oldUpdate.2
-    rw [upgradedOk]
-    exact ⟨_, rfl⟩
+    ∃ better, isBetterAnyUpdate config newUpdate oldUpdate = .ok better :=
+  isBetterAnyUpdate_ok_of_upgrade (fun later => LightClientUpdate.upgrade_ok later _)
+    (fun later => LightClientUpdate.upgrade_ok later _)
 
 /-- Two updates of one fork compare as that fork ranks them. -/
 theorem isBetterAnyUpdate_same {config : Config} {fork : Fork}
@@ -453,7 +456,7 @@ theorem bestUpdatesByPeriod_ok_of_side
       (fun _ _ a b => isBetterAnyUpdate_ok_of_side (.inr ⟨a, b⟩)) candidates ∅ before
       (by simp)
 
-/-- The best updates exist for any candidates, when the logs bloom of the preset has a size.
+/-- The best updates exist for any candidates when the logs bloom of the preset is not empty.
 
 The candidates may lie on both sides of Gloas. -/
 theorem bestUpdatesByPeriod_ok [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] :
