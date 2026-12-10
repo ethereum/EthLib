@@ -72,7 +72,7 @@ private theorem exists_mem_of_array_mapM_ok {α β ε : Type} {f : α → Except
 
 The key is the leanXMSS key of the validator at its index.
 
-The message of the statement is the signing root of the data.
+The message of the statement is the signing root of the data, padded to 36 bytes.
 
 The domain is that of attesters at its target epoch. -/
 theorem exists_statement_of_attestingIndicesOf {state : BeaconState preset fork} (pq : .pq ≤ fork)
@@ -87,7 +87,8 @@ theorem exists_statement_of_attestingIndicesOf {state : BeaconState preset fork}
       ∃ statement ∈ statements, validator.xmssPubkey ∈ statement.pubkeys ∧
         ∃ domain, getDomain config state DOMAIN_BEACON_ATTESTER
             (some attestation.data.target.epoch) = .ok domain ∧
-          computeSigningRoot attestation.data domain = .ok statement.message := by
+          ∃ root, computeSigningRoot attestation.data domain = .ok root ∧
+            statement.message = padToMessage root := by
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) pq
   -- The attesters are the set of the attesters of the committees, which the groups list.
   simp only [attestingIndicesOf, electra, ↓reduceDIte, bind_ok_iff, pure, Except.pure,
@@ -109,11 +110,11 @@ theorem exists_statement_of_attestingIndicesOf {state : BeaconState preset fork}
   simp only [bind_ok_iff, mapError_ok_iff, Except.ok.injEq] at keyOk
   obtain ⟨validator, validatorOk, rfl⟩ := keyOk
   exact ⟨validator, getValidator_eq_ok_iff.mp validatorOk, _, statementMember, keyMember, domain,
-    domainOk, messageOk⟩
+    domainOk, message, messageOk, rfl⟩
 
 /-- From PQ, each attester of an attestation has its leanXMSS key in a statement of it.
 
-The message of the statement is the signing root of the data.
+The message of the statement is the signing root of the data, padded to 36 bytes.
 
 The domain is that of attesters at its target epoch. -/
 theorem exists_statement_of_attester {state : BeaconState preset fork} (pq : .pq ≤ fork)
@@ -126,7 +127,8 @@ theorem exists_statement_of_attester {state : BeaconState preset fork} (pq : .pq
       ∃ statement ∈ statements, validator.xmssPubkey ∈ statement.pubkeys ∧
         ∃ domain, getDomain config state DOMAIN_BEACON_ATTESTER
             (some attestation.data.target.epoch) = .ok domain ∧
-          computeSigningRoot attestation.data domain = .ok statement.message := by
+          ∃ root, computeSigningRoot attestation.data domain = .ok root ∧
+            statement.message = padToMessage root := by
   rcases getAttestingIndices_ok attesting with rfl | ⟨active, shuffled, shuffleOk, cut⟩
   · simp at member
   · rw [getAttestationStatements_of_attesterShuffle pq shuffleOk] at stated

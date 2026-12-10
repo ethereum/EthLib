@@ -40,6 +40,8 @@ theorem XmssDuty.eq_of_leaf_eq {signer last : XmssSigner} {released : List UInt6
 
 The two votes have one target epoch and one signature, which signs that root at the leaf.
 
+It signs the root padded to 36 bytes.
+
 Each vote is signed once, on a state of its own.
 
 The record keeps, for each vote, the signing root that its signature signs. -/
@@ -67,7 +69,8 @@ theorem XmssDuty.voteSignature_eq_of_signAttestations {signer last : XmssSigner}
     data1.target.epoch = data2.target.epoch ∧ rootOf data1 = rootOf data2 ∧
       signatureOf data1 = signatureOf data2 ∧
       signatureOf data1 =
-        prover.sign key (leafOf (.attestation data1.target.epoch)) (rootOf data1) := by
+        prover.sign key (leafOf (.attestation data1.target.epoch))
+          (padToMessage (rootOf data1)) := by
   -- One leaf for two duties of the run means one duty, so one target epoch.
   have sameTarget : data1.target.epoch = data2.target.epoch :=
     XmssDuty.attestation.inj
@@ -92,6 +95,8 @@ theorem XmssDuty.voteSignature_eq_of_signAttestations {signer last : XmssSigner}
 /-- From PQ, two blocks at one leaf that an EIP-3076 record checks sign one root.
 
 The two blocks are of one slot and carry one signature, which signs that root at the leaf.
+
+It signs the root padded to 36 bytes.
 
 Each block is signed once, on a state of its own.
 
@@ -127,7 +132,8 @@ theorem XmssDuty.blockSignature_eq_of_signBlocks {signer last : XmssSigner}
         getDomain config (stateOf block2) DOMAIN_BEACON_PROPOSER
             (some (computeEpochAtSlot preset block2.slot)) = .ok domain2 ∧
           computeSigningRoot block2 domain2 = .ok root ∧
-        signatureOf block1 = prover.sign key (leafOf (.proposal block1.slot)) root := by
+        signatureOf block1 =
+          prover.sign key (leafOf (.proposal block1.slot)) (padToMessage root) := by
   -- One leaf for two duties of the run means one duty, so one slot.
   have sameSlot : block1.slot = block2.slot :=
     XmssDuty.proposal.inj

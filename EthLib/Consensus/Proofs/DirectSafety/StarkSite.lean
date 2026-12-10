@@ -110,7 +110,7 @@ theorem _root_.EthLib.Consensus.Run.xmssSignedIn_of_vote {g a : ForkedBeaconStat
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {x y : ForkedBeaconState preset} {step : Step config checks x y} (member : run.Contains step)
     (pq : .pq ≤ x.fork) {i : ValidatorIndex} {data : AttestationData}
-    (vote : (i, data) ∈ step.votes) {xmssSigned : XMSSPubkey → Bytes32 → Prop}
+    (vote : (i, data) ∈ step.votes) {xmssSigned : XMSSPubkey → Bytes36 → Prop}
     (sound : checks.xmss.AggregateSoundOn (· ∈ starkCalls run) xmssSigned) {v : Validator}
     (found : x.state.validators.data[i.toNat]? = some v) :
     -- The data and domain of the check are a signing of the run, and the signed root is its root.
@@ -156,7 +156,8 @@ theorem _root_.EthLib.Consensus.Run.xmssSignedIn_of_vote {g a : ForkedBeaconStat
       rw [getAttestingIndices_eq_of_eq (congrArg (·.data) kept.1)
         (congrArg (·.elements) kept.2.1), same]
       exact indicesOk
-    obtain ⟨w, foundW, statement, statementMember, keyMember, domain, domainOk, rootOk⟩ :=
+    obtain ⟨w, foundW, statement, statementMember, keyMember, domain, domainOk, root, rootOk,
+      messageEq⟩ :=
       exists_statement_of_attester pq ownOk attesters iMem
     have signing : (attestation.data, domain) ∈ starkSignings run :=
       ⟨site, attestation, included, rfl, domainOk⟩
@@ -187,6 +188,7 @@ theorem _root_.EthLib.Consensus.Run.xmssSignedIn_of_vote {g a : ForkedBeaconStat
       at domainOk
     have dataEq : data = attestation.data := dataEq
     subst dataEq
-    exact ⟨domain, statement.message, signing, rootOk, domain, domainOk, rootOk, xmssEq ▸ signs⟩
+    rw [messageEq, xmssEq] at signs
+    exact ⟨domain, root, signing, rootOk, domain, domainOk, rootOk, signs⟩
 
 end EthLib.Consensus.DirectSafety

@@ -57,7 +57,7 @@ def PqMigrated (config : Config) (pre : BeaconState preset .hegota) (index : Val
 
 /-- A fold of insertions misses a key exactly when the start misses it and no step inserts it. -/
 private theorem foldl_insert_getElem?_eq_none (registrations : List ValidatorPQRegistration)
-    (map : Std.TreeMap ValidatorIndex (Vector UInt8 64)) (index : ValidatorIndex) :
+    (map : Std.TreeMap ValidatorIndex (Vector UInt8 72)) (index : ValidatorIndex) :
     (registrations.foldl (fun map r => map.insert r.validatorIndex r.pqData) map)[index]? = none ↔
       map[index]? = none ∧ ∀ registration ∈ registrations, registration.validatorIndex ≠ index := by
   induction registrations generalizing map with

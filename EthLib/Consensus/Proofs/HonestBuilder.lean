@@ -287,7 +287,7 @@ theorem getExecutionPayloadBidXmssSignature_eq_ok_iff {config : Config} {signerF
     {signature : XMSSSignature} :
     getExecutionPayloadBidXmssSignature config signer prover bid key leaf = .ok signature ↔
       ∃ root, executionPayloadBidSigningRoot config signer bid = .ok root ∧
-        signature = prover.sign key leaf root := by
+        signature = prover.sign key leaf (padToMessage root) := by
   unfold getExecutionPayloadBidXmssSignature
   simp only [bind_ok_iff, mapError_ok_iff, liftSsz_ok, pure, Except.pure, Except.ok.injEq]
   constructor
@@ -305,7 +305,7 @@ theorem getExecutionPayloadEnvelopeXmssSignature_eq_ok_iff {config : Config}
     getExecutionPayloadEnvelopeXmssSignature config state prover envelope key leaf =
         .ok signature ↔
       ∃ root, builderSigningRoot config state envelope = .ok root ∧
-        signature = prover.sign key leaf root := by
+        signature = prover.sign key leaf (padToMessage root) := by
   unfold getExecutionPayloadEnvelopeXmssSignature
   simp only [bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq]
   constructor
@@ -322,10 +322,12 @@ theorem getExecutionPayloadBidXmssSignature_signsAt {config : Config} {signerFor
     (signed : getExecutionPayloadBidXmssSignature config signer prover bid key leaf =
       .ok signature) :
     ∃ root, executionPayloadBidSigningRoot config signer bid = .ok root ∧
-      signature = prover.sign key leaf root :=
+      signature = prover.sign key leaf (padToMessage root) :=
   getExecutionPayloadBidXmssSignature_eq_ok_iff.mp signed
 
 /-- From PQ an envelope signature signs the builder signing root of the envelope at the leaf given.
+
+The message is that root padded to 36 bytes.
 
 The root is under the builder domain at the current epoch of the state. -/
 theorem getExecutionPayloadEnvelopeXmssSignature_signsAt {config : Config} {prover : XMSSProver}
@@ -334,7 +336,7 @@ theorem getExecutionPayloadEnvelopeXmssSignature_signsAt {config : Config} {prov
     (signed : getExecutionPayloadEnvelopeXmssSignature config state prover envelope key leaf =
       .ok signature) :
     ∃ root, builderSigningRoot config state envelope = .ok root ∧
-      signature = prover.sign key leaf root :=
+      signature = prover.sign key leaf (padToMessage root) :=
   getExecutionPayloadEnvelopeXmssSignature_eq_ok_iff.mp signed
 
 /-- From PQ a bid that its builder signs with leanXMSS passes the check of its signature.
@@ -367,7 +369,7 @@ theorem verifyExecutionPayloadBidSignature_of_xmssSign {config : Config}
   show Except.ok (checks.verifyAt builder.pubkey builder.xmssPubkey root
     signed.signature signed.xmssSignature) = .ok true
   rw [checks.verifyAt_of_pq_le pq, signs]
-  exact congrArg Except.ok (keyPair root)
+  exact congrArg Except.ok (keyPair (padToMessage root))
 
 /-- From PQ an envelope that its signer signs with leanXMSS passes the check of its signature.
 
@@ -390,6 +392,6 @@ theorem verifyExecutionPayloadEnvelopeSignature_of_xmssSign {config : Config}
   show Except.ok (checks.verifyAt pubkey xmssPubkey root signed.signature
     signed.xmssSignature) = .ok true
   rw [checks.verifyAt_of_pq_le pq, signs]
-  exact congrArg Except.ok (keyPair root)
+  exact congrArg Except.ok (keyPair (padToMessage root))
 
 end EthLib.Consensus

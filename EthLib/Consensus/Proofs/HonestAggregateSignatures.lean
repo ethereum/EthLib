@@ -334,7 +334,9 @@ private theorem forall₂_of_array_mapM_ok {α β ε : Type} {f : α → Except 
 
 Its keys are the leanXMSS keys of the members of the committee that attest, in committee order.
 
-Its message is the signing root of the data, under the attester domain at the target epoch. -/
+Its message is the signing root of the data, under the attester domain at the target epoch.
+
+leanXMSS signs that root padded to 36 bytes. -/
 theorem getAttestationStatements_constructAggregateOfSingleAttestations
     {state : BeaconState preset fork} {data : AttestationData} {committeeIndex : CommitteeIndex}
     {singles : List (SingleAttestation fork)} {aggregate : Attestation preset fork}
@@ -346,7 +348,7 @@ theorem getAttestationStatements_constructAggregateOfSingleAttestations
       getBeaconCommittee config state data.slot committeeIndex = .ok committee ∧
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain ∧
       computeSigningRoot data domain = .ok root ∧
-      statements = #[statement] ∧ statement.message = root ∧
+      statements = #[statement] ∧ statement.message = padToMessage root ∧
       List.Forall₂ (fun index pubkey => ∃ validator,
           getValidator state index = .ok validator ∧ validator.xmssPubkey = pubkey)
         (committee.toList.filter fun member => (committeeSingles data committeeIndex singles).any
@@ -386,8 +388,8 @@ theorem getAttestationStatements_constructAggregateOfSingleAttestations
   | ok pubkeys =>
   simp only [Except.ok.injEq] at stated
   subst stated
-  refine ⟨committee, domain, root, { pubkeys, message := root }, committeeOk, rfl, rooted, rfl, rfl,
-    ?_⟩
+  refine ⟨committee, domain, root, { pubkeys, message := padToMessage root }, committeeOk, rfl,
+    rooted, rfl, rfl, ?_⟩
   refine (forall₂_of_array_mapM_ok keyedEq).imp fun index pubkey read => ?_
   cases validatorOk : getValidator state index with
   | error error => simp [validatorOk] at read
@@ -483,7 +485,7 @@ theorem verifyAggregates_constructAggregateOfSingleAttestations {state : BeaconS
   rw [rooted, Except.ok.injEq] at rooted'
   subst rooted'
   rw [message, signs]
-  exact pairs root
+  exact pairs (padToMessage root)
 
 /-- From Electra, an aggregate of distinct honest single attesters passes the check of its fork.
 

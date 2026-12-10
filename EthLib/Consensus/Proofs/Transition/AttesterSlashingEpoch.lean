@@ -24,7 +24,7 @@ So from PQ an attester slashing is its chain of checks, each validity a STARK ch
 
 namespace EthLib.Consensus
 
-open Base Serialization.Ssz SszType
+open Base Cryptography.Xmss Serialization.Ssz SszType
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
   {state : BeaconState preset fork}
@@ -117,6 +117,8 @@ theorem isValidIndexedAttestation_total {attestation : IndexedAttestation preset
 
 The statement holds the leanXMSS keys at the indices, in order, and the signing root of the data.
 
+leanXMSS signs that root padded to 36 bytes.
+
 The domain of that root is the domain of attesters at the fork version of the target epoch.
 
 Besides the signed data, the target epoch only picks that fork version, and needs no bound.
@@ -135,7 +137,7 @@ theorem isValidIndexedAttestation_of_pq_le_eq (pq : .pq ≤ fork)
       .ok (checks.xmss.verifyAggregates
         #[{ pubkeys := attestation.attestingIndices.data.toList.toArray.filterMap
               fun index => state.validators.data[index.toNat]?.map (·.xmssPubkey)
-            message := root }]
+            message := padToMessage root }]
         ⟨(attestation.proof pq).data⟩) := by
   simp only [indicesWellShaped, decide_eq_true_eq] at shaped
   obtain ⟨nonempty, sorted⟩ := shaped
@@ -160,6 +162,8 @@ theorem isValidIndexedAttestation_of_pq_le_eq (pq : .pq ≤ fork)
 
 Its answer is the STARK check of the leanXMSS keys at its indices, on the signing root of its data.
 
+leanXMSS signs that root padded to 36 bytes.
+
 The domain of that root is that of attesters at the fork version of the target epoch.
 
 This holds for every target epoch, up to `2^64 - 1`. -/
@@ -177,7 +181,7 @@ theorem isValidIndexedAttestation_of_pq_le (pq : .pq ≤ fork)
           .ok (checks.xmss.verifyAggregates
             #[{ pubkeys := attestation.attestingIndices.data.toList.toArray.filterMap
                   fun index => state.validators.data[index.toNat]?.map (·.xmssPubkey)
-                message := root }]
+                message := padToMessage root }]
             ⟨(attestation.proof pq).data⟩) := by
   obtain ⟨domain, domained⟩ := computeDomain_total config DOMAIN_BEACON_ATTESTER
     (state.forkVersions.versionAt attestation.data.target.epoch) state.genesisValidatorsRoot
@@ -189,6 +193,8 @@ theorem isValidIndexedAttestation_of_pq_le (pq : .pq ≤ fork)
 /-- From PQ, an attester slashing with valid indices is its chain of checks.
 
 Each validity is the STARK check of one statement, on the signing root of the data.
+
+leanXMSS signs that root padded to 36 bytes.
 
 Inside those checks a target epoch only picks the fork version of the domain, and raises no error.
 
@@ -218,13 +224,13 @@ theorem processAttesterSlashing_of_pq_le (pq : .pq ≤ fork)
       ensure (checks.xmss.verifyAggregates
           #[{ pubkeys := slashing.attestation1.attestingIndices.data.toList.toArray.filterMap
                 fun index => state.validators.data[index.toNat]?.map (·.xmssPubkey)
-              message := root1 }]
+              message := padToMessage root1 }]
           ⟨(slashing.attestation1.proof pq).data⟩ = true)
         (.invalidIndexedAttestation 1)
       ensure (checks.xmss.verifyAggregates
           #[{ pubkeys := slashing.attestation2.attestingIndices.data.toList.toArray.filterMap
                 fun index => state.validators.data[index.toNat]?.map (·.xmssPubkey)
-              message := root2 }]
+              message := padToMessage root2 }]
           ⟨(slashing.attestation2.proof pq).data⟩ = true)
         (.invalidIndexedAttestation 2)
       let candidates := slashingIndices slashing

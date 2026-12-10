@@ -7,15 +7,15 @@ public import EthLib.Consensus.Proofs.Transition.Requests
 /-!
 # Proofs: the keys that requests name from PQ
 
-From PQ the registry holds each key in its request form: 16 zero bytes, then the leanXMSS key.
+From PQ the registry holds each key in its request form: 12 zero bytes, then the leanXMSS key.
 
 A request then finds a validator by its 48 bytes, with no step for a legacy key.
 
 These proofs show that this lookup is the one of the PQ rules.
 
-A legacy key, whose first 16 bytes are not all zero, finds no validator.
+A legacy key, whose first 12 bytes are not all zero, finds no validator.
 
-Any other key finds the first validator whose leanXMSS key is its last 32 bytes.
+Any other key finds the first validator whose leanXMSS key is its last 36 bytes.
 
 A key in request form finds the first validator with that leanXMSS key.
 
@@ -27,11 +27,11 @@ So does a consolidation request with a legacy key, when it succeeds.
 
 EthLib reads the consolidation churn before the keys, so an error there comes first.
 
-A builder exit reads only the last 32 bytes of its key, legacy or not.
+A builder exit reads only the last 36 bytes of its key, legacy or not.
 
 It finds the first builder whose leanXMSS key they are, when each builder key is in request form.
 
-Two exits whose keys differ only in their first 16 bytes thus change the state alike.
+Two exits whose keys differ only in their first 12 bytes thus change the state alike.
 -/
 
 @[expose] public section
@@ -45,9 +45,9 @@ variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
 /-- The request form of a leanXMSS key is not a legacy key. -/
 theorem isLegacyPubkey_requestPubkey (key : XMSSPubkey) :
     isLegacyPubkey (requestPubkey key).bytes = false := by
-  have prefixed : (requestPubkey key).bytes.extract 0 16 = XMSS_DEPOSIT_PREFIX := by
+  have prefixed : (requestPubkey key).bytes.extract 0 12 = XMSS_DEPOSIT_PREFIX := by
     ext i lt
-    have low : i < 16 := by simp at lt; omega
+    have low : i < 12 := by simp at lt; omega
     simp only [requestPubkey, Vector.getElem_extract, Nat.zero_add]
     rw [Vector.getElem_append]
     simp only [low, ↓reduceDIte]
@@ -57,14 +57,14 @@ theorem isLegacyPubkey_requestPubkey (key : XMSSPubkey) :
 theorem requestPubkey_computeDepositPubkey {key : BLSPubkey}
     (fresh : isLegacyPubkey key.bytes = false) :
     requestPubkey (computeDepositPubkey key.bytes) = key := by
-  have prefixed : key.bytes.extract 0 16 = XMSS_DEPOSIT_PREFIX := by
+  have prefixed : key.bytes.extract 0 12 = XMSS_DEPOSIT_PREFIX := by
     simpa [isLegacyPubkey] using fresh
   obtain ⟨bytes⟩ := key
   simp only [computeDepositPubkey, fresh, Bool.false_eq_true, ↓reduceIte, requestPubkey,
     BLSPubkey.mk.injEq]
   ext i lt
   rw [Vector.getElem_append]
-  by_cases low : i < 16
+  by_cases low : i < 12
   · have same := congrArg (·[i]'low) prefixed
     simp only [Vector.getElem_extract, Nat.zero_add] at same
     simp only [low, ↓reduceDIte, ← same]
@@ -87,9 +87,9 @@ private theorem findFinIdx?_congr_mem {α : Type} {xs : Array α} {p q : α → 
     rw [agree xs[j] (Array.getElem_mem _)]
     exact found.2 j before
 
-/-- The leanXMSS key that a key which is not legacy names: its last 32 bytes. -/
+/-- The leanXMSS key that a key which is not legacy names: its last 36 bytes. -/
 theorem computeDepositPubkey_of_not_legacy {key : Vector UInt8 48}
-    (fresh : isLegacyPubkey key = false) : computeDepositPubkey key = ⟨key.extract 16 48⟩ := by
+    (fresh : isLegacyPubkey key = false) : computeDepositPubkey key = ⟨key.extract 12 48⟩ := by
   simp [computeDepositPubkey, fresh]
 
 /-- A request key matches a key of request form exactly when it names that leanXMSS key.
@@ -123,12 +123,12 @@ theorem findValidatorByPubkey_of_legacy (pq : .pq ≤ fork)
   rw [form, requestPubkey_beq_iff, legacy]
   simp
 
-/-- From PQ, any other key finds the first validator whose leanXMSS key is its last 32 bytes. -/
+/-- From PQ, any other key finds the first validator whose leanXMSS key is its last 36 bytes. -/
 theorem findValidatorByPubkey_of_not_legacy (pq : .pq ≤ fork)
     (keys : ∀ validator ∈ state.validators.data, validator.KeysAt fork) {key : BLSPubkey}
     (fresh : isLegacyPubkey key.bytes = false) :
     findValidatorByPubkey state key =
-      state.validators.data.findFinIdx? (·.xmssPubkey == ⟨key.bytes.extract 16 48⟩) := by
+      state.validators.data.findFinIdx? (·.xmssPubkey == ⟨key.bytes.extract 12 48⟩) := by
   unfold findValidatorByPubkey
   refine findFinIdx?_congr_mem fun validator member => ?_
   have form : validator.pubkey = requestPubkey validator.xmssPubkey := by
@@ -149,18 +149,18 @@ theorem findValidatorByPubkey_requestPubkey (pq : .pq ≤ fork)
   simp only [Bool.not_false, Bool.true_and]
   exact congrArg (validator.xmssPubkey == ·) (computeDepositPubkey_prefixed key)
 
-/-- From PQ, a builder exit names the request form of the last 32 bytes of its key. -/
+/-- From PQ, a builder exit names the request form of the last 36 bytes of its key. -/
 theorem builderExitRegistryKey_of_pq (pq : .pq ≤ fork) (key : BLSPubkey) :
-    builderExitRegistryKey fork key = requestPubkey ⟨key.bytes.extract 16 48⟩ := by
+    builderExitRegistryKey fork key = requestPubkey ⟨key.bytes.extract 12 48⟩ := by
   simp [builderExitRegistryKey, pq]
 
-/-- From PQ, an exit finds the first builder whose leanXMSS key is the last 32 bytes of its key.
+/-- From PQ, an exit finds the first builder whose leanXMSS key is the last 36 bytes of its key.
 
 Every builder key must be in request form. -/
 theorem findBuilderByPubkey_builderExitRegistryKey (pq : .pq ≤ fork) {gloas : .glamsterdam ≤ fork}
     (keys : BuilderKeysOfFork state) (key : BLSPubkey) :
     findBuilderByPubkey state gloas (builderExitRegistryKey fork key) =
-      (state.builders gloas).data.findFinIdx? (·.xmssPubkey == ⟨key.bytes.extract 16 48⟩) := by
+      (state.builders gloas).data.findFinIdx? (·.xmssPubkey == ⟨key.bytes.extract 12 48⟩) := by
   unfold findBuilderByPubkey
   rw [builderExitRegistryKey_of_pq pq]
   refine findFinIdx?_congr_mem fun builder member => ?_
@@ -168,17 +168,17 @@ theorem findBuilderByPubkey_builderExitRegistryKey (pq : .pq ≤ fork) {gloas : 
     simpa [Builder.KeysAt, pq] using keys gloas builder member
   rw [form]
   -- The request form is injective, so two request forms match exactly when their keys do.
-  by_cases same : builder.xmssPubkey = ⟨key.bytes.extract 16 48⟩
+  by_cases same : builder.xmssPubkey = ⟨key.bytes.extract 12 48⟩
   · simp [same]
   · rw [beq_eq_false_iff_ne.mpr (fun hit => same (requestPubkey_injective hit)),
       beq_eq_false_iff_ne.mpr same]
 
-/-- From PQ, two builder exits whose keys share their last 32 bytes change the state alike.
+/-- From PQ, two builder exits whose keys share their last 36 bytes change the state alike.
 
-They must come from the same address; the first 16 bytes of each key may differ, legacy or not. -/
+They must come from the same address; the first 12 bytes of each key may differ, legacy or not. -/
 theorem processBuilderExitRequest_of_suffix (pq : .pq ≤ fork) {config : Config}
     {gloas : .glamsterdam ≤ fork} {request other : BuilderExitRequest}
-    (suffix : request.pubkey.bytes.extract 16 48 = other.pubkey.bytes.extract 16 48)
+    (suffix : request.pubkey.bytes.extract 12 48 = other.pubkey.bytes.extract 12 48)
     (source : request.sourceAddress = other.sourceAddress) :
     processBuilderExitRequest config state gloas request =
       processBuilderExitRequest config state gloas other := by

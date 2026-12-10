@@ -88,7 +88,7 @@ theorem xmssSignAtEpoch_eq_ok_iff {α : Type} [SszType α] {state : BeaconState 
     xmssSignAtEpoch config state prover domainType epoch object leafIndex key = .ok signature ↔
       ∃ domain root, getDomain config state domainType (some epoch) = .ok domain ∧
         computeSigningRoot object domain = .ok root ∧
-        signature = prover.sign key leafIndex root := by
+        signature = prover.sign key leafIndex (padToMessage root) := by
   unfold xmssSignAtEpoch
   simp only [bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq]
   constructor
@@ -104,7 +104,8 @@ theorem xmssSignAtEpoch_ok {α : Type} [SszType α] {state : BeaconState preset 
     (signed : xmssSignAtEpoch config state prover domainType epoch object leafIndex key =
       .ok signature) :
     ∃ domain root, getDomain config state domainType (some epoch) = .ok domain ∧
-      computeSigningRoot object domain = .ok root ∧ signature = prover.sign key leafIndex root :=
+      computeSigningRoot object domain = .ok root ∧
+        signature = prover.sign key leafIndex (padToMessage root) :=
   xmssSignAtEpoch_eq_ok_iff.mp signed
 
 /-- From PQ a leanXMSS signature at an epoch passes the check of a signature of the fork there.
@@ -125,7 +126,7 @@ theorem isValidForkSignatureAtEpoch_of_xmssSignAtEpoch {α : Type} [SszType α]
   simp only [isValidForkSignatureAtEpoch, signingRootAtEpoch, domained, rooted, bind,
     Except.bind, Except.mapError, pure, Except.pure]
   rw [checks.verifyAt_of_pq_le pq, signs]
-  exact congrArg Except.ok (keyPair root)
+  exact congrArg Except.ok (keyPair (padToMessage root))
 
 /-- Before PQ, a block signed by its proposer passes the check of the block's signature.
 
@@ -175,7 +176,7 @@ theorem verifyBlockSignature_of_getBlockXmssSignature {state : BeaconState prese
   simp only [liftAccessor, liftSsz, registered, domainDefault, rooted, Except.mapError, bind,
     Except.bind, pure, Except.pure]
   rw [checks.verifyAt_of_pq_le pq, signs]
-  exact congrArg Except.ok (keyPair root)
+  exact congrArg Except.ok (keyPair (padToMessage root))
 
 /-- Before PQ the RANDAO reveal of the proposer passes the RANDAO check of its block.
 

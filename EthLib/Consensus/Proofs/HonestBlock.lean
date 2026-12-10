@@ -2156,14 +2156,14 @@ theorem applySignedBlock_of_processBlock_of_pq_le [LawfulSszProjection (BeaconSt
     exists_signingRoot_of_processBlock processed sized
   -- The proposer signs that root with leanXMSS at the leaf.
   have signatureOk : getBlockXmssSignature config state prover { block with stateRoot := root }
-      key leaf = .ok (prover.sign key leaf signingRoot) := by
+      key leaf = .ok (prover.sign key leaf (padToMessage signingRoot)) := by
     rw [getBlockXmssSignature, xmssSignAtEpoch, domained, mapError_ok_bind, signingOk,
       mapError_ok_bind]
     rfl
   -- The proposer's key accepts it, at the epoch of the state.
   have verified := verifyBlockSignature_of_getBlockXmssSignature
     (signed := ⟨{ block with stateRoot := root }, fun before => absurd pq (Nat.not_le_of_lt before),
-      fun _ => prover.sign key leaf signingRoot⟩) pq found keyPair
+      fun _ => prover.sign key leaf (padToMessage signingRoot)⟩) pq found keyPair
     (by rw [slot]; rfl) signatureOk
   -- The block steps never read the state root of the block.
   have same : processBlock config checks engine state { block with stateRoot := root } =

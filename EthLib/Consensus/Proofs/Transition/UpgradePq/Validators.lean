@@ -31,7 +31,7 @@ variable {preset : Preset}
 /-- A fold of the eligible insertions gives, at an index, the data of its last eligible one. -/
 private theorem lookup_eq_last_eligible (rs : Array ValidatorPQRegistration)
     (eligible : ValidatorPQRegistration → Bool) (k : ValidatorIndex) :
-    ((rs.filter eligible).foldl (fun (m : Std.TreeMap ValidatorIndex (Vector UInt8 64)) r =>
+    ((rs.filter eligible).foldl (fun (m : Std.TreeMap ValidatorIndex (Vector UInt8 72)) r =>
       m.insert r.validatorIndex r.pqData) {})[k]? =
     (rs.findRev? (fun r => r.validatorIndex == k && eligible r)).map (·.pqData) := by
   obtain ⟨rs⟩ := rs

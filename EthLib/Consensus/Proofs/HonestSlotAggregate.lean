@@ -1101,7 +1101,7 @@ theorem getAttestationStatements_honestSlotAggregate (electra : .pectra ≤ fork
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain ∧
       computeSigningRoot data domain = .ok root ∧
       getAttestationStatements config state pq attestation = .ok statements.toArray ∧
-      List.Forall₂ (fun pair statement => statement.message = root ∧
+      List.Forall₂ (fun pair statement => statement.message = padToMessage root ∧
           List.Forall₂ (fun index pubkey => ∃ validator,
               getValidator state index = .ok validator ∧ validator.xmssPubkey = pubkey)
             (pair.2.toList.filter (· ∈ honest)) statement.pubkeys.toList)
@@ -1141,7 +1141,7 @@ theorem getAttestationStatements_honestSlotAggregate (electra : .pectra ≤ fork
       obtain ⟨validator, found⟩ := each index listed
       exact ⟨_, by simp only [found]; rfl⟩) failed).elim
   · rename_i pubkeys mapped
-    refine ⟨{ pubkeys, message := root }, rfl, rfl, ?_⟩
+    refine ⟨{ pubkeys, message := padToMessage root }, rfl, rfl, ?_⟩
     refine forall₂_imp_of_mem (forall₂_of_mapM_toArray mapped) fun index pubkey listed read => ?_
     obtain ⟨validator, found⟩ := each index listed
     simp only [found] at read
@@ -1211,7 +1211,7 @@ private theorem exists_parts_of_honestAttestationProof (pq : .pq ≤ fork)
         pair.1 <
           (getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot)).toNat ∧
         getBeaconCommittee config state data.slot pair.1.toUInt64 = .ok pair.2) →
-      List.Forall₂ (fun pair statement => statement.message = root ∧
+      List.Forall₂ (fun pair statement => statement.message = padToMessage root ∧
           List.Forall₂ (fun index pubkey => ∃ validator,
               getValidator state index = .ok validator ∧ validator.xmssPubkey = pubkey)
             (pair.2.toList.filter (· ∈ honest)) statement.pubkeys.toList) selected statements →

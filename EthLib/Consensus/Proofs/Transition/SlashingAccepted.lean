@@ -20,7 +20,7 @@ From PQ, one slashable pair of votes or of headers is slashed when its leanXMSS 
 
 namespace EthLib.Consensus
 
-open Base Base.Uint64 Serialization.Ssz
+open Base Base.Uint64 Cryptography.Xmss Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
   {state s after : BeaconState preset fork} {index other : ValidatorIndex} {validator : Validator}
@@ -477,10 +477,10 @@ theorem processAttesterSlashing_eq_slashValidator_of_single_of_pq_le (pq : Fork.
       state.genesisValidatorsRoot = .ok domain2)
     (rooted2 : computeSigningRoot slashing.attestation2.data domain2 = .ok root2)
     (proved1 : checks.xmss.verifyAggregates
-      #[{ pubkeys := #[validator.xmssPubkey], message := root1 }]
+      #[{ pubkeys := #[validator.xmssPubkey], message := padToMessage root1 }]
       ⟨(slashing.attestation1.proof pq).data⟩ = true)
     (proved2 : checks.xmss.verifyAggregates
-      #[{ pubkeys := #[validator.xmssPubkey], message := root2 }]
+      #[{ pubkeys := #[validator.xmssPubkey], message := padToMessage root2 }]
       ⟨(slashing.attestation2.proof pq).data⟩ = true) :
     processAttesterSlashing config checks state slashing =
       liftAccessor (slashValidator config state index) := by
@@ -514,10 +514,10 @@ theorem processAttesterSlashing_ok_of_single_of_pq_le (pq : Fork.pq ≤ fork)
       state.genesisValidatorsRoot = .ok domain2)
     (rooted2 : computeSigningRoot slashing.attestation2.data domain2 = .ok root2)
     (proved1 : checks.xmss.verifyAggregates
-      #[{ pubkeys := #[validator.xmssPubkey], message := root1 }]
+      #[{ pubkeys := #[validator.xmssPubkey], message := padToMessage root1 }]
       ⟨(slashing.attestation1.proof pq).data⟩ = true)
     (proved2 : checks.xmss.verifyAggregates
-      #[{ pubkeys := #[validator.xmssPubkey], message := root2 }]
+      #[{ pubkeys := #[validator.xmssPubkey], message := padToMessage root2 }]
       ⟨(slashing.attestation2.proof pq).data⟩ = true)
     (room : SlashRoom config state validator index) :
     ∃ after, processAttesterSlashing config checks state slashing = .ok after ∧
@@ -533,7 +533,8 @@ theorem checkHeaderSignature_of_xmss (pq : Fork.pq ≤ fork)
     (domained : getDomain config state DOMAIN_BEACON_PROPOSER
       (some (computeEpochAtSlot preset signed.message.slot)) = .ok domain)
     (rooted : computeSigningRoot signed.message domain = .ok root)
-    (signs : checks.xmss.verify validator.xmssPubkey root (signed.xmssSignature pq) = true) :
+    (signs : checks.xmss.verify validator.xmssPubkey (padToMessage root)
+      (signed.xmssSignature pq) = true) :
     checkHeaderSignature config checks state validator.pubkey validator.xmssPubkey signed =
       .ok () := by
   delta checkHeaderSignature
@@ -563,9 +564,9 @@ theorem processProposerSlashing_eq_slashValidator_of_pq_le (pq : Fork.pq ≤ for
     (domained2 : getDomain config state DOMAIN_BEACON_PROPOSER
       (some (computeEpochAtSlot preset slashing.signedHeader2.message.slot)) = .ok domain2)
     (rooted2 : computeSigningRoot slashing.signedHeader2.message domain2 = .ok root2)
-    (signed1 : checks.xmss.verify validator.xmssPubkey root1
+    (signed1 : checks.xmss.verify validator.xmssPubkey (padToMessage root1)
       (slashing.signedHeader1.xmssSignature pq) = true)
-    (signed2 : checks.xmss.verify validator.xmssPubkey root2
+    (signed2 : checks.xmss.verify validator.xmssPubkey (padToMessage root2)
       (slashing.signedHeader2.xmssSignature pq) = true) :
     processProposerSlashing config checks state slashing =
       liftAccessor (slashValidator config state slashing.signedHeader1.message.proposerIndex) := by
@@ -595,9 +596,9 @@ theorem processProposerSlashing_ok_of_pq_le (pq : Fork.pq ≤ fork)
     (domained2 : getDomain config state DOMAIN_BEACON_PROPOSER
       (some (computeEpochAtSlot preset slashing.signedHeader2.message.slot)) = .ok domain2)
     (rooted2 : computeSigningRoot slashing.signedHeader2.message domain2 = .ok root2)
-    (signed1 : checks.xmss.verify validator.xmssPubkey root1
+    (signed1 : checks.xmss.verify validator.xmssPubkey (padToMessage root1)
       (slashing.signedHeader1.xmssSignature pq) = true)
-    (signed2 : checks.xmss.verify validator.xmssPubkey root2
+    (signed2 : checks.xmss.verify validator.xmssPubkey (padToMessage root2)
       (slashing.signedHeader2.xmssSignature pq) = true)
     (room : SlashRoom config state validator slashing.signedHeader1.message.proposerIndex) :
     ∃ after, processProposerSlashing config checks state slashing = .ok after ∧

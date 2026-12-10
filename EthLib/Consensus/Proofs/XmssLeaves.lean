@@ -41,7 +41,8 @@ theorem getBlockXmssSignature_eq_ok_iff {state : BeaconState preset fork} {prove
     getBlockXmssSignature config state prover block key leaf = .ok signature ↔
       ∃ domain root, getDomain config state DOMAIN_BEACON_PROPOSER
           (some (computeEpochAtSlot preset block.slot)) = .ok domain ∧
-        computeSigningRoot block domain = .ok root ∧ signature = prover.sign key leaf root :=
+        computeSigningRoot block domain = .ok root ∧
+        signature = prover.sign key leaf (padToMessage root) :=
   xmssSignAtEpoch_eq_ok_iff
 
 /-- From PQ the attestation signature at a leaf is the signature of the root of its data there.
@@ -53,7 +54,8 @@ theorem getAttestationXmssSignature_eq_ok_iff {state : BeaconState preset fork}
     getAttestationXmssSignature config state prover data key leaf = .ok signature ↔
       ∃ domain root, getDomain config state DOMAIN_BEACON_ATTESTER
           (some data.target.epoch) = .ok domain ∧
-        computeSigningRoot data domain = .ok root ∧ signature = prover.sign key leaf root :=
+        computeSigningRoot data domain = .ok root ∧
+        signature = prover.sign key leaf (padToMessage root) :=
   xmssSignAtEpoch_eq_ok_iff
 
 /-- From PQ the aggregate and proof signature at a leaf is the signature of its root there.
@@ -65,7 +67,8 @@ theorem getAggregateAndProofXmssSignature_eq_ok_iff {state : BeaconState preset 
     getAggregateAndProofXmssSignature config state prover message key leaf = .ok signature ↔
       ∃ domain root, getDomain config state DOMAIN_AGGREGATE_AND_PROOF
           (some (computeEpochAtSlot preset message.aggregate.data.slot)) = .ok domain ∧
-        computeSigningRoot message domain = .ok root ∧ signature = prover.sign key leaf root :=
+        computeSigningRoot message domain = .ok root ∧
+        signature = prover.sign key leaf (padToMessage root) :=
   xmssSignAtEpoch_eq_ok_iff
 
 /-- From PQ the payload attestation signature at a leaf is the signature of its data root there.
@@ -79,7 +82,7 @@ theorem getPayloadAttestationMessageXmssSignature_eq_ok_iff {state : BeaconState
       ∃ domain root, getDomain config state DOMAIN_PTC_ATTESTER
           (some (computeEpochAtSlot preset message.data.slot)) = .ok domain ∧
         computeSigningRoot message.data domain = .ok root ∧
-        signature = prover.sign key leaf root :=
+        signature = prover.sign key leaf (padToMessage root) :=
   xmssSignAtEpoch_eq_ok_iff
 
 /-- From PQ the signature of preferences at a leaf is the signature of their root there.
@@ -91,7 +94,7 @@ theorem getProposerPreferencesXmssSignature_eq_ok_iff {state : BeaconState prese
     getProposerPreferencesXmssSignature config state prover preferences key leaf =
         .ok signature ↔
       ∃ root, proposerPreferencesSigningRoot config state preferences = .ok root ∧
-        signature = prover.sign key leaf root := by
+        signature = prover.sign key leaf (padToMessage root) := by
   unfold getProposerPreferencesXmssSignature
   simp only [bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq]
   constructor
@@ -102,16 +105,21 @@ theorem getProposerPreferencesXmssSignature_eq_ok_iff {state : BeaconState prese
 
 /-- From PQ a block signature signs the root of the block at the leaf given.
 
+The message is that root padded to 36 bytes.
+
 The root is under the proposer domain at the epoch of the slot. -/
 theorem getBlockXmssSignature_signsAt {state : BeaconState preset fork} {prover : XMSSProver}
     {block : BeaconBlock preset fork} {key : Bytes32} {leaf : UInt64} {signature : XMSSSignature}
     (signed : getBlockXmssSignature config state prover block key leaf = .ok signature) :
     ∃ domain root, getDomain config state DOMAIN_BEACON_PROPOSER
         (some (computeEpochAtSlot preset block.slot)) = .ok domain ∧
-      computeSigningRoot block domain = .ok root ∧ signature = prover.sign key leaf root :=
+      computeSigningRoot block domain = .ok root ∧
+        signature = prover.sign key leaf (padToMessage root) :=
   getBlockXmssSignature_eq_ok_iff.mp signed
 
 /-- From PQ an aggregate and proof signature signs its root at the leaf given.
+
+The message is that root padded to 36 bytes.
 
 The root is under the aggregate and proof domain at the epoch of the slot of the aggregate. -/
 theorem getAggregateAndProofXmssSignature_signsAt {state : BeaconState preset fork}
@@ -121,10 +129,13 @@ theorem getAggregateAndProofXmssSignature_signsAt {state : BeaconState preset fo
       .ok signature) :
     ∃ domain root, getDomain config state DOMAIN_AGGREGATE_AND_PROOF
         (some (computeEpochAtSlot preset message.aggregate.data.slot)) = .ok domain ∧
-      computeSigningRoot message domain = .ok root ∧ signature = prover.sign key leaf root :=
+      computeSigningRoot message domain = .ok root ∧
+        signature = prover.sign key leaf (padToMessage root) :=
   getAggregateAndProofXmssSignature_eq_ok_iff.mp signed
 
 /-- From PQ a payload attestation signature signs the root of its data at the leaf given.
+
+The message is that root padded to 36 bytes.
 
 The root is under the PTC attester domain at the epoch of the slot. -/
 theorem getPayloadAttestationMessageXmssSignature_signsAt {state : BeaconState preset fork}
@@ -134,10 +145,13 @@ theorem getPayloadAttestationMessageXmssSignature_signsAt {state : BeaconState p
       .ok signature) :
     ∃ domain root, getDomain config state DOMAIN_PTC_ATTESTER
         (some (computeEpochAtSlot preset message.data.slot)) = .ok domain ∧
-      computeSigningRoot message.data domain = .ok root ∧ signature = prover.sign key leaf root :=
+      computeSigningRoot message.data domain = .ok root ∧
+        signature = prover.sign key leaf (padToMessage root) :=
   getPayloadAttestationMessageXmssSignature_eq_ok_iff.mp signed
 
 /-- From PQ a signature of preferences signs their root at the leaf given.
+
+The message is that root padded to 36 bytes.
 
 The root is under the preferences domain, at the fork version of the proposal epoch. -/
 theorem getProposerPreferencesXmssSignature_signsAt {state : BeaconState preset fork}
@@ -146,10 +160,12 @@ theorem getProposerPreferencesXmssSignature_signsAt {state : BeaconState preset 
     (signed : getProposerPreferencesXmssSignature config state prover preferences key leaf =
       .ok signature) :
     ∃ root, proposerPreferencesSigningRoot config state preferences = .ok root ∧
-      signature = prover.sign key leaf root :=
+      signature = prover.sign key leaf (padToMessage root) :=
   getProposerPreferencesXmssSignature_eq_ok_iff.mp signed
 
 /-- From PQ an attestation signature signs the root of its data at the leaf given.
+
+The message is that root padded to 36 bytes.
 
 The root is under the attester domain at the target epoch. -/
 theorem getAttestationXmssSignature_signsAt {state : BeaconState preset fork}
@@ -158,7 +174,8 @@ theorem getAttestationXmssSignature_signsAt {state : BeaconState preset fork}
     (signed : getAttestationXmssSignature config state prover data key leaf = .ok signature) :
     ∃ domain root, getDomain config state DOMAIN_BEACON_ATTESTER
         (some data.target.epoch) = .ok domain ∧
-      computeSigningRoot data domain = .ok root ∧ signature = prover.sign key leaf root :=
+      computeSigningRoot data domain = .ok root ∧
+        signature = prover.sign key leaf (padToMessage root) :=
   getAttestationXmssSignature_eq_ok_iff.mp signed
 
 /-! ## One run for every duty -/
@@ -214,7 +231,7 @@ def XmssDuty.SignedAt (config : Config) (state : BeaconState preset fork) (prove
 theorem XmssDuty.SignedAt.signs {state : BeaconState preset fork} {prover : XMSSProver}
     {key : Bytes32} {leaf : UInt64} {signature : XMSSSignature} {duty : XmssDuty}
     (signed : duty.SignedAt config state prover key leaf signature) :
-    ∃ root, signature = prover.sign key leaf root := by
+    ∃ root, signature = prover.sign key leaf (padToMessage root) := by
   cases duty with
   | attestation =>
     obtain ⟨_, -, made⟩ := signed
@@ -276,8 +293,8 @@ theorem XmssDuty.signsAt_ne {signer last : XmssSigner} {released : List UInt64}
     {duty other : XmssDuty} (listed : duty ∈ duties) (otherListed : other ∈ duties)
     (apart : duty ≠ other) :
     leafOf duty ≠ leafOf other ∧
-      (∃ root, signatureOf duty = prover.sign key (leafOf duty) root) ∧
-      ∃ root, signatureOf other = prover.sign key (leafOf other) root :=
+      (∃ root, signatureOf duty = prover.sign key (leafOf duty) (padToMessage root)) ∧
+      ∃ root, signatureOf other = prover.sign key (leafOf other) (padToMessage root) :=
   ⟨XmssDuty.leaf_ne run drawn listed otherListed apart, (signed duty listed).signs,
     (signed other otherListed).signs⟩
 
@@ -292,18 +309,19 @@ theorem XmssDuty.lt_keyLeaves_of_run {signer last : XmssSigner} {released : List
 
 /-- From PQ, under a key pair, the checks accept a duty signed at a leaf of the key.
 
-They accept it for the root that it signs. -/
+They accept it for the padded root that it signs. -/
 theorem XmssDuty.SignedAt.verify_of_keyPair {state : BeaconState preset fork}
     {prover : XMSSProver} {key : Bytes32} {leaf : UInt64} {signature : XMSSSignature}
     {duty : XmssDuty} (signed : duty.SignedAt config state prover key leaf signature)
     {checks : XMSSChecks} {pubkey : XMSSPubkey} (pair : checks.KeyPairOn prover key pubkey)
     (inKey : leaf < XMSS_KEY_LEAVES) :
-    ∃ root, signature = prover.sign key leaf root ∧ checks.verify pubkey root signature = true := by
+    ∃ root, signature = prover.sign key leaf (padToMessage root) ∧
+      checks.verify pubkey (padToMessage root) signature = true := by
   obtain ⟨root, signs⟩ := signed.signs
   refine ⟨root, signs, ?_⟩
   -- The key pair accepts what the key signs at a leaf of the key.
   rw [signs]
-  exact pair leaf root inKey
+  exact pair leaf (padToMessage root) inKey
 
 /-- From PQ, a duty whose leaf an honest signer run draws signs at a fresh leaf of its key.
 
@@ -311,7 +329,7 @@ The leaves of the duties, in the order of their draws, are among those that one 
 
 The leaf of the duty is a leaf of the key, and no other duty of the list has it.
 
-Under a key pair, the checks accept the signature of the duty for the root that it signs.
+Under a key pair, the checks accept the signature of the duty for the padded root that it signs.
 
 A leaf then signs one message only if the validator signs one message per duty, not proved here. -/
 theorem XmssDuty.verify_of_run {signer last : XmssSigner} {released : List UInt64}
@@ -325,8 +343,8 @@ theorem XmssDuty.verify_of_run {signer last : XmssSigner} {released : List UInt6
     {duty : XmssDuty} (listed : duty ∈ duties) :
     leafOf duty < XMSS_KEY_LEAVES ∧
       (∀ other ∈ duties, other ≠ duty → leafOf other ≠ leafOf duty) ∧
-      ∃ root, signatureOf duty = prover.sign key (leafOf duty) root ∧
-        checks.verify pubkey root (signatureOf duty) = true :=
+      ∃ root, signatureOf duty = prover.sign key (leafOf duty) (padToMessage root) ∧
+        checks.verify pubkey (padToMessage root) (signatureOf duty) = true :=
   ⟨XmssDuty.lt_keyLeaves_of_run run drawn listed,
     fun _ otherListed apart => XmssDuty.leaf_ne run drawn otherListed listed apart,
     (signed duty listed).verify_of_keyPair pair (XmssDuty.lt_keyLeaves_of_run run drawn listed)⟩
@@ -384,13 +402,13 @@ theorem XmssDuty.drawnLeaf_ne {counter : XMSSLeafCounter} {duties : List XmssDut
 
 /-- With room in a counter for a list of different duties, a key pair accepts each duty's leaf.
 
-It accepts what the key signs at the leaf of a duty of the list, for every root. -/
+It accepts what the key signs at the leaf of a duty of the list, for every message. -/
 theorem XmssDuty.verify_drawnLeaf {counter : XMSSLeafCounter} {duties : List XmssDuty}
     (nodup : duties.Nodup)
     (room : counter.nextLeafIndex.toNat + duties.length ≤ XMSS_KEY_LEAVES.toNat)
     {duty : XmssDuty} (listed : duty ∈ duties) {checks : XMSSChecks} {prover : XMSSProver}
     {key : Bytes32} {pubkey : XMSSPubkey} (pair : checks.KeyPairOn prover key pubkey)
-    (root : Bytes32) :
+    (root : Bytes36) :
     checks.verify pubkey root (prover.sign key (XmssDuty.drawnLeaf counter duties duty) root) =
       true :=
   pair _ root (XmssDuty.drawnLeaf_lt_keyLeaves nodup room listed)
@@ -476,12 +494,12 @@ theorem XmssSigning.Room.leaf_ne {signing : XmssSigning} {validators : Finset Va
     signing.leaf index duty ≠ signing.leaf index other :=
   XmssDuty.drawnLeaf_ne (room index member).1 (room index member).2 listed otherListed apart
 
-/-- With room, a key pair accepts what a validator signs for a duty of its list, for every root. -/
+/-- With room, a key pair accepts what a validator signs for a duty of its list, on any message. -/
 theorem XmssSigning.Room.verify {signing : XmssSigning} {validators : Finset ValidatorIndex}
     (room : signing.Room validators) {index : ValidatorIndex} (member : index ∈ validators)
     {duty : XmssDuty} (listed : duty ∈ signing.duties index) {checks : XMSSChecks}
     {pubkey : XMSSPubkey} (pair : checks.KeyPairOn signing.prover (signing.key index) pubkey)
-    (root : Bytes32) :
+    (root : Bytes36) :
     checks.verify pubkey root
       (signing.prover.sign (signing.key index) (signing.leaf index duty) root) = true :=
   XmssDuty.verify_drawnLeaf (room index member).1 (room index member).2 listed pair root
@@ -520,7 +538,7 @@ private theorem XmssDuty.SignedAt.signingRoot {state : BeaconState preset fork}
     ∃ (α : Type) (_ : SszType α) (object : α) (version : Version) (domain : Domain) (root : Root),
       computeDomain config duty.domainType version state.genesisValidatorsRoot = .ok domain ∧
       computeSigningRoot object domain = .ok root ∧
-      signature = prover.sign key leaf root := by
+      signature = prover.sign key leaf (padToMessage root) := by
   cases duty with
   | attestation =>
     obtain ⟨data, -, made⟩ := signed
@@ -587,9 +605,9 @@ theorem XmssDuty.SignedAt.root_ne_or_collision {otherFork : Base.Fork} {otherCon
       -- Each root is that of the signing data of an object root under its domain.
       SszType.hashTreeRoot (SigningData.mk objectRoot domain) = .ok root ∧
       SszType.hashTreeRoot (SigningData.mk otherObjectRoot otherDomain) = .ok otherRoot ∧
-      -- Each signature signs its root with the key, at its leaf.
-      signature = prover.sign key leaf root ∧
-      otherSignature = prover.sign key otherLeaf otherRoot ∧
+      -- Each signature signs its root, padded to 36 bytes, with the key, at its leaf.
+      signature = prover.sign key leaf (padToMessage root) ∧
+      otherSignature = prover.sign key otherLeaf (padToMessage otherRoot) ∧
       (root ≠ otherRoot ∨ ∃ x ∈ signingDataMessages objectRoot domain,
         ∃ y ∈ signingDataMessages otherObjectRoot otherDomain, MessageCollision x y) := by
   obtain ⟨_, _, object, version, domain, root, dom, sr, signs⟩ := signed.signingRoot

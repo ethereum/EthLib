@@ -176,7 +176,8 @@ private theorem constructSingleAttestation_exists_ok_of_pq_le {config : Config}
       xmssKey leafIndex = .ok single := by
   refine ⟨{ committeeIndex, attesterIndex := index, data
             signature := fun before => absurd pq (Nat.not_le_of_lt before)
-            xmssSignature := fun _ => prover.sign (xmssKey pq) (leafIndex pq) root }, ?_⟩
+            xmssSignature := fun _ => prover.sign (xmssKey pq) (leafIndex pq) (padToMessage root) },
+    ?_⟩
   unfold constructSingleAttestation
   split
   · rename_i before
@@ -769,6 +770,8 @@ The statement holds the leanXMSS keys of the honest members, in committee order.
 
 Its message is the signing root of the data, under the attester domain at the target epoch.
 
+leanXMSS signs that root padded to 36 bytes.
+
 Each honest member of the committee must own its leanXMSS key.
 
 The checks accept what the prover signs with it, at its leaf for the target epoch of the data.
@@ -790,7 +793,7 @@ theorem honestAttestationProof_spec (pq : .pq ≤ fork) {honest : Finset Validat
     ∃ committee domain root statement,
       getBeaconCommittee config state data.slot committeeIndex = .ok committee ∧
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain ∧
-      computeSigningRoot data domain = .ok root ∧ statement.message = root ∧
+      computeSigningRoot data domain = .ok root ∧ statement.message = padToMessage root ∧
       List.Forall₂ (fun index pubkey => ∃ validator,
           getValidator state index = .ok validator ∧ validator.xmssPubkey = pubkey)
         (committee.toList.filter (· ∈ honest)) statement.pubkeys.toList ∧
@@ -894,7 +897,9 @@ theorem signedAt_of_honestCommitteeAggregate (pq : .pq ≤ fork)
 
 /-- From PQ, an honest single attestation is the signature of its attester at its leaf.
 
-The leaf is that of the attester for the target epoch of the data. -/
+The leaf is that of the attester for the target epoch of the data.
+
+It signs a signing root padded to 36 bytes. -/
 theorem xmssSignature_of_honestCommitteeAggregate (pq : .pq ≤ fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver} {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
@@ -905,7 +910,7 @@ theorem xmssSignature_of_honestCommitteeAggregate (pq : .pq ≤ fork)
       committeeIndex = .ok (singles, aggregate))
     (member : single ∈ singles) :
     ∃ root, single.xmssSignature pq = prover.sign (xmssKey single.attesterIndex pq)
-      (xmssLeaf single.attesterIndex data.target.epoch pq) root :=
+      (xmssLeaf single.attesterIndex data.target.epoch pq) (padToMessage root) :=
   (signedAt_of_honestCommitteeAggregate pq built member).signs
 
 /-- From PQ, the leaves that one signer run releases for two target epochs of a validator differ.
