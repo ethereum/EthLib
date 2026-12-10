@@ -116,8 +116,7 @@ theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
     -- The head of the store is a viable leaf, not the fallback to the justified block.
     (viable : ∀ head, ((e.world n).state v).getHead config = .ok head →
       ((e.world n).state v).isViableLeaf config head = .ok true)
-    -- Up to this event, each honest vote of the store in its current slot carries the voting
-    -- source of its head.
+    -- Up to this event, each vote of the store in its current slot has its head's voting source.
     (votingSource : ∀ k ≤ n, ∀ head slot index (vote : AttestationData),
       ((e.world k).state v).getHead config = .ok head →
       ((e.world k).state v).getCurrentSlot config = .ok slot →
