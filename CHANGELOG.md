@@ -2641,8 +2641,8 @@ Not yet released.
   `CompoundingKept` also has `position`, and `CompoundingSwitch` has `of_kept`.
   The new premises cover all three caps of the preset, so a preset whose caps are out of order or not whole increments loses the theorems.
 
-- In Lean, `processAttesterSlashing_single_slashed_or_accepted_at` (`Consensus/Proofs/DirectSafety/Includable.lean`) states, when the validator is already slashed at the turn, that the slashing and the block fail there.
-  Its first disjunct changes from `later.slashed = true` to a conjunction, so a caller takes `.1` of it for the old fact.
+- In Lean, `processAttesterSlashing_single_slashed_or_accepted_at` (`Consensus/Proofs/DirectSafety/Includable.lean`) states, when the validator is already slashed at the turn, that the slashing fails there and the block fails.
+  Its first disjunct changes from `later.slashed = true` to a conjunction whose first part is the old fact, so `Or.imp_left And.left` recovers the old disjunction.
   `processAttesterSlashing_slashable_of_ok` and `processAttesterSlashing_eq_noneSlashed_iff` (new, `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) state when any attester slashing is accepted, and `processBlock_ne_ok_of_processAttesterSlashing` (new, `Consensus/Proofs/Transition/Invariants.lean`) that a block fails with a failing one.
 
 - In Lean and Python, from Gloas a progressive list of a block, a payload, an attestation, a column or an inclusion list keeps a limit, and decoding refuses a list past it (#5829).

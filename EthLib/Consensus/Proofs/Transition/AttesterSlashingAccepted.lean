@@ -2,7 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.Mutators
 public import EthLib.Consensus.Transition.Block
-import EthLib.Consensus.Proofs.Transition.AttestationAccepted
+import EthLib.Consensus.Proofs.Transition.Block
 
 /-!
 # Proofs: when a state accepts an attester slashing
@@ -11,7 +11,9 @@ An accepted attester slashing names, in both attestations, a validator that was 
 
 With two conflicting valid attestations, its last check fails exactly when none is slashable.
 
-For one validator signed by its key, the state accepts it exactly when it can slash that validator.
+Take two conflicting attestations that each name one slashable validator alone, signed by its key.
+
+The state then accepts the slashing exactly when it can slash that validator.
 
 That last step can fail for reasons outside the slashing, such as checked arithmetic.
 -/

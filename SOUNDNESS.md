@@ -6849,7 +6849,7 @@ The validator is slashable at the epoch of the state, and the preset allows at l
 Then `processAttesterSlashing` returns what slashing the validator returns, so it accepts the slashing exactly when the state can slash the validator (`processAttesterSlashing_eq_slashValidator_of_single`, `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`).
 This is about the operation; it does not show that a whole block with it is valid.
 The fork windows cannot hold when a state of the chain reads neither version at that epoch, for example when the two versions are more than one fork apart; no theorem states this.
-The general case is in `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean` too.
+The case of any attester slashing, with any number of validators, is in `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean` too.
 `processAttesterSlashing_slashable_of_ok` shows that any accepted attester slashing names a validator in both attestations.
 That validator was slashable at the epoch of the state before the slashing.
 Let the two data conflict and both attestations be valid.
@@ -6883,7 +6883,7 @@ Otherwise the validator is already slashed there.
 After a slashing that succeeds, the validator at that index still has the key and is slashed, in the state right after that operation.
 The theorem does not carry the flag to the state after the block.
 When the validator is already slashed at the turn, the theorem shows that the slashing fails there, and so does the block.
-When the conflict and validity checks of both attestations pass there, `processAttesterSlashing_eq_noneSlashed_iff` places the failure at the last check of `processAttesterSlashing`.
+When the conflict and validity checks of both attestations pass there, the failure is at the last check of `processAttesterSlashing`, by `processAttesterSlashing_eq_noneSlashed_iff` with the one index of the slashing; no theorem states this for the single slashing.
 It is conditional on that inclusion; it does not show that a proposer includes the slashing, or that the block passes its other checks.
 
 When the block is in the next epoch, the theorem takes three assumptions.

@@ -759,13 +759,12 @@ theorem processAttesterSlashing_single_slashed_or_accepted_at {config : Config}
           some (singleAttesterSlashing index d1 d2 s1 s2 attesters) →
         -- At the state that those steps reach, the validator still has the key.
         ∃ later, getValidator turn index = .ok later ∧ later.pubkey = key ∧
-          -- The slashing succeeds there, or else the validator is already slashed there.
-          --
-          -- Then the slashing fails there, and so does the block.
+          -- Either the validator is already slashed there, and the slashing and the block fail,
           ((later.slashed = true ∧
               (∀ after, processAttesterSlashing config checks turn
                 (singleAttesterSlashing index d1 d2 s1 s2 attesters) ≠ .ok after) ∧
               ∀ after, processBlock config checks engine advanced block ≠ .ok after) ∨
+            -- or the slashing succeeds there.
             ∃ after slashed, processAttesterSlashing config checks turn
             (singleAttesterSlashing index d1 d2 s1 s2 attesters) = .ok after ∧
               -- Right after that operation, the validator still has the key and is slashed.

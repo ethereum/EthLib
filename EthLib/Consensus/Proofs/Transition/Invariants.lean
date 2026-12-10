@@ -32,13 +32,13 @@ The fourth one means the next epoch transition cannot lower the finalized epoch.
 
 The finalized epoch then never decreases.
 
-A block also fails when an attester slashing fails after the steps before it succeed.
-
 The fifth one needs the largest effective balances of the preset to be whole numbers of increments.
 
 Most steps form a frame.
 
 A frame keeps the slot and the checkpoints, and it never shrinks the registry of validators.
+
+A block fails when one of its attester slashings fails at the state that the steps before it reach.
 -/
 
 @[expose] public section
@@ -2338,9 +2338,9 @@ theorem BlockRun.syncAggregate_ok {block : BeaconBlock preset fork}
     rw [run.result_of_lt_altair (Nat.lt_of_not_le altair)]
     rfl
 
-/-- A block fails when the steps before one of its attester slashings succeed and it then fails.
+/-- A block fails when one of its attester slashings fails.
 
-It fails at the state that those steps reach. -/
+The slashing fails at the state that the steps before it reach. -/
 theorem processBlock_ne_ok_of_processAttesterSlashing {config : Config}
     {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
     {state turn : BeaconState preset fork} {block : BeaconBlock preset fork} {j : Nat}
