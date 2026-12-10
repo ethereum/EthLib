@@ -1483,6 +1483,32 @@ theorem Store.Reachable.checkpointState_of_fork
     obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
     exact ih found
 
+/-- Each latest vote of a reachable store is a vote of the store's fork. -/
+theorem Store.Reachable.latestMessage_of_fork
+    (reachable : Store.Reachable config anchorState anchorBlock store) {index : ValidatorIndex}
+    {message : ForkedLatestMessage} (found : store.latestMessages[index]? = some message) :
+    ∃ value : LatestMessage fork, message = ⟨fork, value⟩ := by
+  induction reachable generalizing index message with
+  | anchor made =>
+    obtain ⟨_, -, empty, -⟩ := getForkchoiceStore_fields made
+    simp [empty] at found
+  | tick _ ticked ih => exact ih ((Store.onTick_checkpointStates_latestMessages ticked).2 ▸ found)
+  | block _ added ih => exact ih ((Store.onBlock_checkpointStates_latestMessages added).2 ▸ found)
+  | attestation _ attested ih =>
+    obtain ⟨stored, _, _, -, -, storing, -, -, -, -, -, rfl⟩ := Store.onAttestation_steps attested
+    -- A vote is one from before, or the vote of the attestation at the store's fork.
+    rcases Store.foldl_recordVote_cases _ _ found with kept | ⟨-, rfl⟩
+    · exact ih (Store.storeTargetCheckpointState_latestMessages storing ▸ kept)
+    · exact ⟨_, rfl⟩
+  | attesterSlashing _ slashed ih =>
+    exact ih ((Store.onAttesterSlashing_checkpointStates_latestMessages slashed).2 ▸ found)
+  | payloadAttestation _ voted ih =>
+    obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
+    exact ih found
+  | envelope _ accepted ih =>
+    obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
+    exact ih found
+
 /-- In a store built with one setting of the checks, each checkpoint state comes from its block.
 
 It is the state of its block, or that state processed to the start of the epoch of the checkpoint.

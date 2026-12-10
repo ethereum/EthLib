@@ -339,13 +339,19 @@ theorem columnsResponse_before_fulu {sidecars : List (DataColumnSidecar preset f
   unfold columnsResponse
   simp only [notFulu, ↓reduceIte]
 
+/-- A read of the store at one fork finds a value exactly when the store holds it at that fork. -/
+private theorem bind_get?_eq_some_iff {held : Option (ForkedExecutionPayloadEnvelope preset)}
+    {stored : ExecutionPayloadEnvelope preset fork} :
+    held.bind (·.get? fork) = some stored ↔ held = some ⟨fork, stored⟩ := by
+  cases held <;> simp [Forked.get?_eq_some_iff]
+
 /-- An envelope answer is the given envelope, whose message has the root of the stored one. -/
 theorem payloadEnvelopeOf_ok {store : Store preset fork} {root : Root}
     {signed answer : SignedExecutionPayloadEnvelope preset fork}
     (computed : payloadEnvelopeOf store root signed = .ok answer) :
     answer = signed ∧ ∃ (gloas : .glamsterdam ≤ fork)
       (stored : ExecutionPayloadEnvelope preset fork) (held : Root),
-        (store.payloads gloas)[root]? = some stored ∧
+        (store.payloads gloas)[root]? = some ⟨fork, stored⟩ ∧
         Serialization.Ssz.SszType.hashTreeRoot stored = .ok held ∧
         Serialization.Ssz.SszType.hashTreeRoot signed.message = .ok held := by
   unfold payloadEnvelopeOf at computed
@@ -358,7 +364,7 @@ theorem payloadEnvelopeOf_ok {store : Store preset fork} {root : Root}
         split at computed
         · rename_i same
           cases computed
-          exact ⟨rfl, gloas, stored, held, found, heldIs, same ▸ givenIs⟩
+          exact ⟨rfl, gloas, stored, held, bind_get?_eq_some_iff.mp found, heldIs, same ▸ givenIs⟩
         · cases computed
       · cases computed
     · cases computed
@@ -370,11 +376,19 @@ The two messages must have the same root. -/
 theorem payloadEnvelopeOf_of_stored {store : Store preset fork} {root : Root}
     {signed : SignedExecutionPayloadEnvelope preset fork} (gloas : .glamsterdam ≤ fork)
     {stored : ExecutionPayloadEnvelope preset fork} {held : Root}
-    (found : (store.payloads gloas)[root]? = some stored)
+    (found : (store.payloads gloas)[root]? = some ⟨fork, stored⟩)
     (storedRoot : Serialization.Ssz.SszType.hashTreeRoot stored = .ok held)
     (givenRoot : Serialization.Ssz.SszType.hashTreeRoot signed.message = .ok held) :
     payloadEnvelopeOf store root signed = .ok signed := by
-  simp [payloadEnvelopeOf, gloas, found, storedRoot, givenRoot]
+  simp [payloadEnvelopeOf, gloas, found, storedRoot, givenRoot, Forked.get?_self]
+
+/-- From Gloas, an envelope that the store holds at another fork gives the error with code 404. -/
+theorem payloadEnvelopeOf_of_otherFork {store : Store preset fork} {root : Root}
+    {signed : SignedExecutionPayloadEnvelope preset fork} (gloas : .glamsterdam ≤ fork)
+    {forked : ForkedExecutionPayloadEnvelope preset}
+    (held : (store.payloads gloas)[root]? = some forked) (other : forked.fork ≠ fork) :
+    payloadEnvelopeOf store root signed = .error envelopeNotFound := by
+  simp [payloadEnvelopeOf, gloas, held, Forked.get?_eq_none _ other]
 
 /-- Before Gloas, the envelope endpoint gives the error with code 404. -/
 theorem payloadEnvelopeOf_before_gloas {store : Store preset fork} {root : Root}

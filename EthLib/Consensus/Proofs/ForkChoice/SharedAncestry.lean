@@ -130,16 +130,19 @@ theorem findBlockCollision_held {roots : List Root} {root : Root}
 
 /-- A search on two reachable stores names two different blocks with one hash tree root.
 
-In a reachable store each known block is keyed by its own hash tree root. -/
+In a reachable store each known block is of the store's fork, keyed by its own hash tree root. -/
 theorem findBlockCollision_valid (reachable₁ : Reachable config anchorState₁ anchorBlock₁ first)
     (reachable₂ : Reachable config anchorState₂ anchorBlock₂ second) {roots : List Root}
-    {root : Root} {block₁ block₂ : BeaconBlock preset fork}
-    (found :
-      findBlockCollision first second roots = some (root, ⟨fork, block₁⟩, ⟨fork, block₂⟩)) :
-    block₁ ≠ block₂ ∧ SszType.hashTreeRoot block₁ = .ok root ∧
-      SszType.hashTreeRoot block₂ = .ok root := by
+    {root : Root} {left right : ForkedBeaconBlock preset}
+    (found : findBlockCollision first second roots = some (root, left, right)) :
+    ∃ block₁ block₂ : BeaconBlock preset fork, left = ⟨fork, block₁⟩ ∧ right = ⟨fork, block₂⟩ ∧
+      block₁ ≠ block₂ ∧ SszType.hashTreeRoot block₁ = .ok root ∧
+        SszType.hashTreeRoot block₂ = .ok root := by
   obtain ⟨h₁, h₂, ne⟩ := findBlockCollision_held found
-  exact ⟨fun same => ne (same ▸ rfl), reachable₁.root h₁, reachable₂.root h₂⟩
+  obtain ⟨block₁, rfl⟩ := reachable₁.block_of_fork h₁
+  obtain ⟨block₂, rfl⟩ := reachable₂.block_of_fork h₂
+  exact ⟨block₁, block₂, rfl, rfl, fun same => ne (same ▸ rfl), reachable₁.root h₁,
+    reachable₂.root h₂⟩
 
 /-- A search finds no collision between a store and itself. -/
 theorem findBlockCollision_self (store : Store preset fork) (roots : List Root) :

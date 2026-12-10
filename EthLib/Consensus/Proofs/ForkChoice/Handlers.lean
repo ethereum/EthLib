@@ -565,6 +565,22 @@ theorem storeTargetCheckpointState_frame {checks : SignatureChecks} {target : Ch
     subst stored
     exact ⟨CheckpointsAdvance.of_eq (by rfl) (by rfl), rfl, rfl, ⟨rfl, rfl⟩, .refl _, rfl⟩
 
+/-- Storing the state of a target keeps the latest votes. -/
+theorem storeTargetCheckpointState_latestMessages {checks : SignatureChecks} {target : Checkpoint}
+    {after : Store preset fork}
+    (stored : store.storeTargetCheckpointState config checks target = .ok after) :
+    after.latestMessages = store.latestMessages := by
+  unfold storeTargetCheckpointState at stored
+  split at stored
+  · simp only [pure, Except.pure, Except.ok.injEq] at stored
+    subst stored
+    rfl
+  · simp only [bind_ok_iff] at stored
+    obtain ⟨_, _, stored⟩ := stored
+    simp only [pure, Except.pure, Except.ok.injEq] at stored
+    subst stored
+    rfl
+
 /-- An attestation that the store takes records the vote of its attesters.
 
 From PQ an attestation from a block passes the check that the block shares its shuffling.
@@ -1730,11 +1746,15 @@ theorem onBlock_sameClock {checks : SignatureChecks} {sources : BlockSources pre
     · rw [third.1, updateCheckpoints_timeMs, second.1, first.1]
     · rw [third.2, updateCheckpoints_genesisTimeMs, second.2, first.2]
 
-/-- One more vote keeps each latest vote, or replaces it with a vote of a later rank. -/
+/-- One more vote keeps each latest vote, or replaces it with a vote of a later rank.
+
+The votes are of one fork. -/
 theorem recordVote_rank {equivocating : List ValidatorIndex} {message : LatestMessage fork}
-    {messages : Std.TreeMap ValidatorIndex (LatestMessage fork)} {i j : ValidatorIndex}
-    {old : LatestMessage fork} (found : messages[j]? = some old) :
-    ∃ m, (recordVote equivocating message messages i)[j]? = some m ∧ old.rank ≤ m.rank := by
+    {messages : Std.TreeMap ValidatorIndex ForkedLatestMessage} {i j : ValidatorIndex}
+    {old : LatestMessage fork} (found : messages[j]? = some ⟨fork, old⟩) :
+    ∃ m : LatestMessage fork,
+      (recordVote preset equivocating ⟨fork, message⟩ messages i)[j]? = some ⟨fork, m⟩ ∧
+        old.rank ≤ m.rank := by
   unfold recordVote
   split
   · exact ⟨old, found, UInt64.le_refl _⟩
@@ -1746,6 +1766,7 @@ theorem recordVote_rank {equivocating : List ValidatorIndex} {message : LatestMe
         · subst same
           rw [found] at held
           cases held
+          simp only [ForkedLatestMessage.replaces_mk, decide_eq_true_eq] at later
           exact ⟨message, by simp, UInt64.le_of_lt later⟩
         · exact ⟨old, by simpa [Std.TreeMap.getElem?_insert, same] using found,
             UInt64.le_refl _⟩
@@ -1759,67 +1780,111 @@ theorem recordVote_rank {equivocating : List ValidatorIndex} {message : LatestMe
       exact ⟨old, by simpa [Std.TreeMap.getElem?_insert, other] using found,
         UInt64.le_refl _⟩
 
-/-- A vote keeps every other vote at or after its rank at or after it. -/
+/-- A vote keeps every other vote at or after its rank at or after it.
+
+The votes are of one fork. -/
 theorem recordVote_keeps {equivocating : List ValidatorIndex} {message : LatestMessage fork}
-    {messages : Std.TreeMap ValidatorIndex (LatestMessage fork)} {i j : ValidatorIndex}
+    {messages : Std.TreeMap ValidatorIndex ForkedLatestMessage} {i j : ValidatorIndex}
     {old : LatestMessage fork}
-    (found : messages[j]? = some old) (late : message.rank ≤ old.rank) :
-    ∃ m, (recordVote equivocating message messages i)[j]? = some m ∧ message.rank ≤ m.rank := by
-  obtain ⟨m, held, later⟩ := recordVote_rank (i := i) (message := message)
+    (found : messages[j]? = some ⟨fork, old⟩) (late : message.rank ≤ old.rank) :
+    ∃ m : LatestMessage fork,
+      (recordVote preset equivocating ⟨fork, message⟩ messages i)[j]? = some ⟨fork, m⟩ ∧
+        message.rank ≤ m.rank := by
+  obtain ⟨m, held, later⟩ := recordVote_rank (preset := preset) (i := i) (message := message)
     (equivocating := equivocating) found
   exact ⟨m, held, UInt64.le_trans late later⟩
 
-/-- A run of votes keeps each latest vote, or replaces it with a vote of a later rank. -/
+/-- A run of votes keeps each latest vote, or replaces it with a vote of a later rank.
+
+The votes are of one fork. -/
 theorem foldl_recordVote_rank {equivocating : List ValidatorIndex} {message : LatestMessage fork}
-    (indices : List ValidatorIndex) {messages : Std.TreeMap ValidatorIndex (LatestMessage fork)}
-    {j : ValidatorIndex} {old : LatestMessage fork} (found : messages[j]? = some old) :
-    ∃ m, (indices.foldl (recordVote equivocating message) messages)[j]? = some m ∧
-      old.rank ≤ m.rank := by
+    (indices : List ValidatorIndex) {messages : Std.TreeMap ValidatorIndex ForkedLatestMessage}
+    {j : ValidatorIndex} {old : LatestMessage fork} (found : messages[j]? = some ⟨fork, old⟩) :
+    ∃ m : LatestMessage fork,
+      (indices.foldl (recordVote preset equivocating ⟨fork, message⟩) messages)[j]? =
+        some ⟨fork, m⟩ ∧ old.rank ≤ m.rank := by
   induction indices generalizing messages old with
   | nil => exact ⟨old, found, UInt64.le_refl _⟩
   | cons i rest ih =>
-    obtain ⟨m, held, later⟩ := recordVote_rank (i := i) (message := message)
+    obtain ⟨m, held, later⟩ := recordVote_rank (preset := preset) (i := i) (message := message)
       (equivocating := equivocating) found
     obtain ⟨latest, held', later'⟩ := ih held
     exact ⟨latest, held', UInt64.le_trans later later'⟩
 
-/-- After the vote of a validator that does not equivocate, its vote is at or after the rank. -/
+/-- After the vote of a validator that does not equivocate, its vote is at or after the rank.
+
+The votes are of one fork. -/
 theorem recordVote_self {equivocating : List ValidatorIndex} {message : LatestMessage fork}
-    {messages : Std.TreeMap ValidatorIndex (LatestMessage fork)} {i : ValidatorIndex}
+    {messages : Std.TreeMap ValidatorIndex ForkedLatestMessage} {i : ValidatorIndex}
+    (sameFork : ∀ old, messages[i]? = some old → old.fork = fork)
     (honest : i ∉ equivocating) :
-    ∃ m, (recordVote equivocating message messages i)[i]? = some m ∧ message.rank ≤ m.rank := by
+    ∃ m : LatestMessage fork,
+      (recordVote preset equivocating ⟨fork, message⟩ messages i)[i]? = some ⟨fork, m⟩ ∧
+        message.rank ≤ m.rank := by
   unfold recordVote
   have : equivocating.contains i = false := by simpa using honest
   simp only [this, Bool.false_eq_true, ↓reduceIte]
   split
   · rename_i old found
+    obtain ⟨f, old⟩ := old
+    obtain rfl : f = fork := sameFork _ found
     split
     · exact ⟨message, by simp, UInt64.le_refl _⟩
     · rename_i notLater
+      simp only [ForkedLatestMessage.replaces_mk, decide_eq_true_eq] at notLater
       exact ⟨old, found, UInt64.not_lt.mp notLater⟩
   · exact ⟨message, by simp, UInt64.le_refl _⟩
 
-/-- After a run of votes, each voter that does not equivocate has a vote at or after the rank. -/
+/-- One vote keeps every vote at a given fork at that fork. -/
+private theorem recordVote_fork {equivocating : List ValidatorIndex} {message : LatestMessage fork}
+    {messages : Std.TreeMap ValidatorIndex ForkedLatestMessage} {i j : ValidatorIndex}
+    (sameFork : ∀ old, messages[j]? = some old → old.fork = fork) :
+    ∀ old, (recordVote preset equivocating ⟨fork, message⟩ messages i)[j]? = some old →
+      old.fork = fork := by
+  intro old found
+  unfold recordVote at found
+  have inserted : (messages.insert i ⟨fork, message⟩)[j]? = some old → old.fork = fork := by
+    intro found
+    rw [Std.TreeMap.getElem?_insert] at found
+    simp only [Std.LawfulEqCmp.compare_eq_iff_eq] at found
+    split at found
+    · cases found
+      rfl
+    · exact sameFork _ found
+  split at found
+  · exact sameFork _ found
+  · split at found
+    · split at found
+      · exact inserted found
+      · exact sameFork _ found
+    · exact inserted found
+
+/-- After a run of votes, each voter that does not equivocate has a vote at or after the rank.
+
+The votes are of one fork. -/
 theorem foldl_recordVote {equivocating : List ValidatorIndex} {message : LatestMessage fork}
-    (indices : List ValidatorIndex) (messages : Std.TreeMap ValidatorIndex (LatestMessage fork))
-    {i : ValidatorIndex} (voted : i ∈ indices) (honest : i ∉ equivocating) :
-    ∃ m, (indices.foldl (recordVote equivocating message) messages)[i]? = some m ∧
-      message.rank ≤ m.rank := by
+    (indices : List ValidatorIndex) (messages : Std.TreeMap ValidatorIndex ForkedLatestMessage)
+    {i : ValidatorIndex} (sameFork : ∀ old, messages[i]? = some old → old.fork = fork)
+    (voted : i ∈ indices) (honest : i ∉ equivocating) :
+    ∃ m : LatestMessage fork,
+      (indices.foldl (recordVote preset equivocating ⟨fork, message⟩) messages)[i]? =
+        some ⟨fork, m⟩ ∧ message.rank ≤ m.rank := by
   induction indices generalizing messages with
   | nil => cases voted
   | cons j rest ih =>
     rw [List.foldl_cons]
     rcases List.mem_cons.mp voted with rfl | voted
-    · obtain ⟨m, found, late⟩ := recordVote_self (message := message) (messages := messages) honest
-      obtain ⟨latest, held, later⟩ := foldl_recordVote_rank rest found
+    · obtain ⟨m, found, late⟩ := recordVote_self (preset := preset) (message := message)
+        (messages := messages) sameFork honest
+      obtain ⟨latest, held, later⟩ := foldl_recordVote_rank (preset := preset) rest found
       exact ⟨latest, held, UInt64.le_trans late later⟩
-    · exact ih _ voted
+    · exact ih _ (recordVote_fork sameFork) voted
 
 /-- One vote leaves a vote as it was, or sets it to the new vote for the voter. -/
 private theorem recordVote_cases {equivocating : List ValidatorIndex}
-    {message : LatestMessage fork} {messages : Std.TreeMap ValidatorIndex (LatestMessage fork)}
-    {index validator : ValidatorIndex} {latest : LatestMessage fork}
-    (found : (recordVote equivocating message messages index)[validator]? = some latest) :
+    {message : ForkedLatestMessage} {messages : Std.TreeMap ValidatorIndex ForkedLatestMessage}
+    {index validator : ValidatorIndex} {latest : ForkedLatestMessage}
+    (found : (recordVote preset equivocating message messages index)[validator]? = some latest) :
     messages[validator]? = some latest ∨ (validator = index ∧ latest = message) := by
   have inserted : (messages.insert index message)[validator]? = some latest →
       messages[validator]? = some latest ∨ (validator = index ∧ latest = message) := by
@@ -1841,10 +1906,11 @@ private theorem recordVote_cases {equivocating : List ValidatorIndex}
     · exact inserted found
 
 /-- A run of votes leaves a vote as it was, or sets it to the new vote for one of the voters. -/
-theorem foldl_recordVote_cases {equivocating : List ValidatorIndex} {message : LatestMessage fork}
-    (indices : List ValidatorIndex) (messages : Std.TreeMap ValidatorIndex (LatestMessage fork))
-    {validator : ValidatorIndex} {latest : LatestMessage fork}
-    (found : (indices.foldl (recordVote equivocating message) messages)[validator]? =
+theorem foldl_recordVote_cases {equivocating : List ValidatorIndex}
+    {message : ForkedLatestMessage}
+    (indices : List ValidatorIndex) (messages : Std.TreeMap ValidatorIndex ForkedLatestMessage)
+    {validator : ValidatorIndex} {latest : ForkedLatestMessage}
+    (found : (indices.foldl (recordVote preset equivocating message) messages)[validator]? =
       some latest) :
     messages[validator]? = some latest ∨ (validator ∈ indices ∧ latest = message) := by
   induction indices generalizing messages with
@@ -1995,25 +2061,30 @@ That vote is at the rank of the attestation's vote or later.
 
 Its rank is the target epoch before Gloas, and the slot of the attestation from Gloas.
 
-The voters are those of its indexed form with any proof. -/
+The voters are those of its indexed form with any proof.
+
+The latest votes of the store before it are of the fork of the store. -/
 theorem onAttestation_voted {checks : SignatureChecks} {attestation : Attestation preset fork}
     {source : AttestationSource fork} {after : Store preset fork}
     (proof : Since .pq fork (AttestationProof preset))
+    (sameFork : ∀ (i : ValidatorIndex) (m : ForkedLatestMessage),
+      store.latestMessages[i]? = some m → m.fork = fork)
     (attested : store.onAttestation config checks attestation source = .ok after) :
     ∃ targetState indexed,
       after.checkpointStates[attestation.data.target]? = some ⟨fork, targetState⟩ ∧
       getIndexedAttestation config targetState attestation proof = .ok indexed ∧
       ∀ i ∈ indexed.attestingIndices.data.toList, i ∉ after.equivocatingIndices →
-        ∃ m, after.latestMessages[i]? = some m ∧
+        ∃ m : LatestMessage fork, after.latestMessages[i]? = some ⟨fork, m⟩ ∧
           (LatestMessage.ofAttestation attestation).rank ≤ m.rank := by
-  obtain ⟨stored, targetState, attesters, -, -, -, found, -, attestersOk, -, -, rfl⟩ :=
+  obtain ⟨stored, targetState, attesters, -, -, storing, found, -, attestersOk, -, -, rfl⟩ :=
     onAttestation_steps attested
+  have kept := storeTargetCheckpointState_latestMessages storing
   obtain ⟨indexed, indexedOk, listed, -⟩ :=
     getIndexedAttestation_of_getAttestingIndices proof attestersOk
   refine ⟨targetState, indexed, ?_, indexedOk, fun i voted honest => ?_⟩
   · simpa [updateLatestMessages] using checkpointState_ok_iff.mp found
   · rw [listed, List.toList_toArray] at voted
-    exact foldl_recordVote _ _ voted honest
+    exact foldl_recordVote _ _ (fun m held => sameFork i m (kept ▸ held)) voted honest
 
 /-- From Gloas the vote of an attestation on the payload passes exactly in three cases.
 
@@ -2147,7 +2218,7 @@ theorem onExecutionPayloadEnvelope_ok {checks : SignatureChecks}
       -- The envelope passes its checks against that state.
       verifyExecutionPayloadEnvelope config checks sources.engine state gloas signed = .ok () ∧
       after = { store with payloads := fun _ =>
-        (store.payloads gloas).insert signed.message.beaconBlockRoot signed.message } := by
+        (store.payloads gloas).insert signed.message.beaconBlockRoot ⟨fork, signed.message⟩ } := by
   unfold onExecutionPayloadEnvelope at accepted
   simp only [bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
   obtain ⟨state, found, available, data, checked, verified, rfl⟩ := accepted
@@ -2168,7 +2239,7 @@ theorem onExecutionPayloadEnvelope_of_ok {checks : SignatureChecks}
       .ok ()) :
     store.onExecutionPayloadEnvelope config checks sources gloas signed =
       .ok { store with payloads := fun _ =>
-        (store.payloads gloas).insert signed.message.beaconBlockRoot signed.message } := by
+        (store.payloads gloas).insert signed.message.beaconBlockRoot ⟨fork, signed.message⟩ } := by
   simp [onExecutionPayloadEnvelope, blockState_ok_iff.mpr found, data, verified, Except.mapError,
     bind, Except.bind, pure, Except.pure]
 

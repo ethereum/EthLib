@@ -225,15 +225,19 @@ def computeShufflingDependentSlot (preset : Preset) (epoch : Epoch) : Except Ari
 
 An equivocator keeps no vote.
 
-A vote replaces another only with a later epoch before Gloas, and a later slot from Gloas. -/
-def recordVote (equivocating : List ValidatorIndex) (message : LatestMessage fork)
-    (messages : Std.TreeMap ValidatorIndex (LatestMessage fork)) (index : ValidatorIndex) :
-    Std.TreeMap ValidatorIndex (LatestMessage fork) :=
+A vote replaces another only when it is newer: a later epoch before Gloas, a later slot from Gloas.
+
+Across Gloas it is newer with a later epoch. -/
+def recordVote (preset : Preset) (equivocating : List ValidatorIndex)
+    (message : ForkedLatestMessage) (messages : Std.TreeMap ValidatorIndex ForkedLatestMessage)
+    (index : ValidatorIndex) : Std.TreeMap ValidatorIndex ForkedLatestMessage :=
   -- An equivocator keeps no vote.
   if equivocating.contains index then messages
   else match messages[index]? with
-    -- A newer vote replaces the old one: a later epoch before Gloas, and a later slot from Gloas.
-    | some old => if old.rank < message.rank then messages.insert index message else messages
+    -- A newer vote replaces the old one: a later epoch before Gloas, a later slot from Gloas.
+    --
+    -- Across Gloas a later epoch.
+    | some old => if message.replaces preset old then messages.insert index message else messages
     -- A first vote is kept.
     | none => messages.insert index message
 
@@ -488,9 +492,10 @@ A vote replaces another only with a later target epoch before Gloas, and a later
 def updateLatestMessages (attestingIndices : List ValidatorIndex)
     (attestation : Attestation preset fork) : Store preset fork :=
   -- Each attester in turn records the vote of the attestation.
-  let message := LatestMessage.ofAttestation attestation
+  let message : ForkedLatestMessage := ⟨fork, LatestMessage.ofAttestation attestation⟩
   let latestMessages :=
-    attestingIndices.foldl (recordVote store.equivocatingIndices message) store.latestMessages
+    attestingIndices.foldl (recordVote preset store.equivocatingIndices message)
+      store.latestMessages
   { store with latestMessages }
 
 /-- The store after an attestation, from the wire or from a block.
@@ -841,7 +846,7 @@ def onExecutionPayloadEnvelope (checks : SignatureChecks) (sources : BlockSource
   (verifyExecutionPayloadEnvelope config checks sources.engine state gloas signed).mapError
     .transition
   -- The store keeps the envelope, by the root of its block.
-  let payloads := (store.payloads gloas).insert root signed.message
+  let payloads := (store.payloads gloas).insert root ⟨fork, signed.message⟩
   return { store with payloads := fun _ => payloads }
 
 end Store

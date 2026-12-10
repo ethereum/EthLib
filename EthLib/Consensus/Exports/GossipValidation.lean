@@ -127,7 +127,7 @@ def importGossipEnvelope {preset : Preset} {fork : Fork} (store : Store preset f
   if bytes.isEmpty then return store
   if gloas : .glamsterdam ≤ fork then
     let signed ← decodeInput (SignedExecutionPayloadEnvelope preset fork) bytes
-    let payloads := (store.payloads gloas).insert root signed.message
+    let payloads := (store.payloads gloas).insert root ⟨fork, signed.message⟩
     return { store with payloads := fun _ => payloads }
   else rejectArgument none "a block has the envelope of a payload only from Gloas"
 

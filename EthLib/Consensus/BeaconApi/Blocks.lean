@@ -345,7 +345,9 @@ def payloadEnvelopeOf (store : Store preset fork) (root : Root)
     Except ErrorMessage (SignedExecutionPayloadEnvelope preset fork) :=
   if gloas : .glamsterdam ≤ fork then
     -- The envelope that the store holds for the block.
-    match (store.payloads gloas)[root]? with
+    --
+    -- EthLib's choice: an envelope of another fork is not found, as if the store held none.
+    match (store.payloads gloas)[root]?.bind (·.get? fork) with
     | some stored =>
       -- The given message must have the root of that envelope, else code 404.
       match SszType.hashTreeRoot signed.message, SszType.hashTreeRoot stored with

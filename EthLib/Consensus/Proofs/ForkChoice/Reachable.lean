@@ -349,6 +349,42 @@ theorem Reachable.blockState_of_fork
       · exact ⟨_, (Option.some.inj found).symm⟩
       · exact ih found
 
+/-- Each block of a reachable store is a block of the store's fork. -/
+theorem Reachable.block_of_fork
+    (reachable : Reachable config anchorState anchorBlock store) {root : Root}
+    {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block) :
+    ∃ value : BeaconBlock preset fork, block = ⟨fork, value⟩ := by
+  induction reachable generalizing root block with
+  | anchor made =>
+    obtain ⟨anchorRoot, -, blocks, -⟩ := getForkchoiceStore_maps made
+    rw [blocks, getElem?_insert_root] at found
+    split at found
+    · exact ⟨anchorBlock, (Option.some.inj found).symm⟩
+    · simp at found
+  | tick _ ticked ih =>
+    obtain ⟨-, -, blocks, -⟩ := Store.onTick_frame ticked
+    exact ih (blocks ▸ found)
+  | @block _ _ _ _ _ _ added ih =>
+    rcases Store.onBlock_same_or_insert added with same | ⟨_, -, -, blocks, -⟩
+    · subst same
+      exact ih found
+    · rw [blocks, getElem?_insert_root] at found
+      split at found
+      · exact ⟨_, (Option.some.inj found).symm⟩
+      · exact ih found
+  | attestation _ attested ih =>
+    obtain ⟨-, blocks, -⟩ := Store.onAttestation_frame attested
+    exact ih (blocks ▸ found)
+  | attesterSlashing _ slashed ih =>
+    obtain ⟨-, blocks, -⟩ := Store.onAttesterSlashing_frame slashed
+    exact ih (blocks ▸ found)
+  | payloadAttestation _ voted ih =>
+    obtain ⟨-, blocks, -⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
+    exact ih (blocks ▸ found)
+  | envelope _ accepted ih =>
+    obtain ⟨-, blocks, -⟩ := Store.onExecutionPayloadEnvelope_frame accepted
+    exact ih (blocks ▸ found)
+
 /-- A reachable store keeps no state at a root without a known block. -/
 theorem Reachable.blockState_eq_none
     (reachable : Reachable config anchorState anchorBlock store) {root : Root}

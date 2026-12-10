@@ -327,7 +327,7 @@ def voteCountsFor (node : ForkChoiceNode) (index : ValidatorIndex) : Bool :=
 
 /-- The vote of a validator with a message that does not equivocate counts as its check says. -/
 theorem voteCountsFor_of_check {node : ForkChoiceNode} {index : ValidatorIndex}
-    {message : LatestMessage fork} {descends : Bool}
+    {message : ForkedLatestMessage} {descends : Bool}
     (latest : store.latestMessages[index]? = some message)
     (honest : store.equivocatingIndices.contains index = false)
     (checked : (store.getSupportedNode message >>= (store.isAncestor · node)) = .ok descends) :

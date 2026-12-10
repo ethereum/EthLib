@@ -51,9 +51,9 @@ structure VoteOrigin (config : Config) (store : Store preset fork) (validator : 
 
 /-- Each latest vote of the store is the vote of an attestation, with the facts behind it. -/
 def VotesHaveOrigins (config : Config) (store : Store preset fork) : Prop :=
-  ∀ ⦃validator : ValidatorIndex⦄ ⦃message : LatestMessage fork⦄,
+  ∀ ⦃validator : ValidatorIndex⦄ ⦃message : ForkedLatestMessage⦄,
     store.latestMessages[validator]? = some message →
-      ∃ attestation, message = LatestMessage.ofAttestation attestation ∧
+      ∃ attestation, message = ⟨fork, LatestMessage.ofAttestation attestation⟩ ∧
         store.VoteOrigin config validator attestation
 
 /-! ## The facts outlive the step that set them
@@ -106,7 +106,8 @@ theorem VotesHaveOrigins.exists_attestation_of_voteCountsFor (holds : store.Vote
     {node : ForkChoiceNode} {block : ForkedBeaconBlock preset} {v : ValidatorIndex}
     (found : store.blocks[node.root]? = some block)
     (counts : store.voteCountsFor node v = true) :
-    ∃ attestation, store.latestMessages[v]? = some (LatestMessage.ofAttestation attestation) ∧
+    ∃ attestation,
+      store.latestMessages[v]? = some ⟨fork, LatestMessage.ofAttestation attestation⟩ ∧
       store.VoteOrigin config v attestation ∧ block.slot ≤ attestation.data.slot := by
   obtain ⟨message, supported, latest, -, supportedOk, descends⟩ :=
     store.exists_of_voteCountsFor counts
@@ -115,7 +116,7 @@ theorem VotesHaveOrigins.exists_attestation_of_voteCountsFor (holds : store.Vote
   rw [getSupportedNode_root supportedOk] at supportedFound
   obtain ⟨voted, votedFound, votedLe⟩ := origin.voted
   have same : supportedBlock = voted := by
-    simp only [LatestMessage.ofAttestation] at supportedFound
+    simp only [ForkedLatestMessage.root_mk, LatestMessage.ofAttestation] at supportedFound
     rw [votedFound] at supportedFound
     exact (Option.some.inj supportedFound).symm
   subst same
@@ -186,11 +187,11 @@ theorem storeTargetCheckpointState_kept {checks : SignatureChecks} {target : Che
 Before PQ these include the successful check of the indexed signature. -/
 theorem onAttestation_latestMessages_read_cases {checks : SignatureChecks}
     {attestation : Attestation preset fork} {source : AttestationSource fork}
-    {validator : ValidatorIndex} {latest : LatestMessage fork}
+    {validator : ValidatorIndex} {latest : ForkedLatestMessage}
     (attested : store.onAttestation config checks attestation source = .ok after)
     (found : after.latestMessages[validator]? = some latest) :
     store.latestMessages[validator]? = some latest ∨
-      (latest = LatestMessage.ofAttestation attestation ∧
+      (latest = ⟨fork, LatestMessage.ofAttestation attestation⟩ ∧
         after.VoteOrigin config validator attestation ∧
         ∃ stored targetState attesters,
           store.storeTargetCheckpointState config checks attestation.data.target = .ok stored ∧
@@ -230,11 +231,11 @@ theorem onAttestation_latestMessages_read_cases {checks : SignatureChecks}
 The vote of the attestation then has the facts behind it, in the store after it. -/
 theorem onAttestation_latestMessages_cases {checks : SignatureChecks}
     {attestation : Attestation preset fork} {source : AttestationSource fork}
-    {validator : ValidatorIndex} {latest : LatestMessage fork}
+    {validator : ValidatorIndex} {latest : ForkedLatestMessage}
     (attested : store.onAttestation config checks attestation source = .ok after)
     (found : after.latestMessages[validator]? = some latest) :
     store.latestMessages[validator]? = some latest ∨
-      (latest = LatestMessage.ofAttestation attestation ∧
+      (latest = ⟨fork, LatestMessage.ofAttestation attestation⟩ ∧
         after.VoteOrigin config validator attestation) := by
   rcases onAttestation_latestMessages_read_cases attested found with old | ⟨same, origin, _⟩
   · exact .inl old

@@ -47,7 +47,7 @@ private theorem getCurrentTargetScore_eq_sum
         | some message =>
           if index ∈ store.equivocatingIndices then 0
           else if (store.getCheckpointForBlock message.root
-            (getLatestMessageEpoch preset message)).toOption = some target
+            (message.epoch preset)).toOption = some target
           then balanceAt state index.toNat else 0).sum := by
   simp only [getCurrentTargetScore, targetOk, stateOk, bind_ok_iff] at scoreOk
   obtain ⟨t, tOk, s, sOk, counted, countedOk, summed⟩ := scoreOk
@@ -91,7 +91,7 @@ private theorem getCurrentTargetScore_eq_stake
           | none => false
           | some message => decide (index ∉ store.equivocatingIndices ∧
             (store.getCheckpointForBlock message.root
-              (getLatestMessageEpoch preset message)).toOption = some target)) = true) := by
+              (message.epoch preset)).toOption = some target)) = true) := by
   obtain ⟨counted, countedOk, summed⟩ := getCurrentTargetScore_eq_sum stateOk targetOk scoreOk
   simp only [getTotalActiveBalance, bind_ok_iff] at totalOk
   obtain ⟨active, activeOk, _⟩ := totalOk
@@ -238,23 +238,24 @@ The vote comes from an attestation with that target, which has an origin in the 
 private theorem Execution.exists_attestation_of_latestMessages {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) {u : ValidatorIndex} (caller : u ∈ J)
-    {n : ℕ} {v : ValidatorIndex} {message : LatestMessage fork}
+    {n : ℕ} {v : ValidatorIndex} {message : ForkedLatestMessage}
     (found : ((e.world n).state u).latestMessages[v]? = some message)
     {target : Checkpoint}
     (targetOk : ((e.world n).state u).getCheckpointForBlock message.root
-      (getLatestMessageEpoch preset message) = .ok target) :
+      (message.epoch preset) = .ok target) :
     ∃ attestation : Attestation preset fork, attestation.data.target = target ∧
       ((e.world n).state u).VoteOrigin config v attestation ∧
       SignsTarget e v target (e.world n).time := by
   obtain ⟨attestation, m, seen, same, signed, origin⟩ :=
     e.exists_signed_origin_of_latestMessages anchored start caller found
-  have epoch : getLatestMessageEpoch preset message = attestation.data.target.epoch := by
-    rw [same]
+  have epoch : message.epoch preset = attestation.data.target.epoch := by
+    rw [same, ForkedLatestMessage.epoch_mk]
     unfold getLatestMessageEpoch LatestMessage.ofAttestation
     split
     · exact origin.targetEpoch.symm
     · rfl
-  have root : message.root = attestation.data.beaconBlockRoot := by rw [same]; rfl
+  have root : message.root = attestation.data.beaconBlockRoot := by
+    rw [same, ForkedLatestMessage.root_mk]; rfl
   rw [epoch, root] at targetOk
   have targetEq : attestation.data.target = target := by
     simpa [Store.getCheckpointForBlock, origin.targetRoot] using targetOk
@@ -505,7 +506,7 @@ theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· �
     | none => false
     | some message => decide (index ∉ ((e.world n).state u).equivocatingIndices ∧
         (((e.world n).state u).getCheckpointForBlock message.root
-          (getLatestMessageEpoch preset message)).toOption = some target)) = true
+          (message.epoch preset)).toOption = some target)) = true
   let outside := {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset |
     v ∉ participants ∧ v ∈ J}
   let honest := scored.filter (· ∈ J)
@@ -528,7 +529,7 @@ theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· �
       ((e.world n).state u).latestMessages[v]? = some message ∧
       v ∉ ((e.world n).state u).equivocatingIndices ∧
       ((e.world n).state u).getCheckpointForBlock message.root
-        (getLatestMessageEpoch preset message) = .ok target := by
+        (message.epoch preset) = .ok target := by
     intro v member
     have test := (Finset.mem_filter.mp member).2
     cases found : ((e.world n).state u).latestMessages[v]? with
@@ -537,7 +538,7 @@ theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· �
       simp only [found, decide_eq_true_eq] at test
       refine ⟨message, rfl, test.1, ?_⟩
       cases read : ((e.world n).state u).getCheckpointForBlock message.root
-          (getLatestMessageEpoch preset message) with
+          (message.epoch preset) with
       | error error => simp [read, Except.toOption] at test
       | ok checkpoint =>
         have eq : checkpoint = target := by simpa [read, Except.toOption] using test.2

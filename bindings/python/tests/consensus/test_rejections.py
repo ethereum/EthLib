@@ -155,4 +155,6 @@ def test_uncaught_constructors():
         "ForkChoiceError.blockOfOtherFork",
         "ForkChoiceError.blockStateOfOtherFork",
         "ForkChoiceError.checkpointStateOfOtherFork",
+        "ForkChoiceError.payloadOfOtherFork",
+        "ForkChoiceError.latestMessageOfOtherFork",
     }

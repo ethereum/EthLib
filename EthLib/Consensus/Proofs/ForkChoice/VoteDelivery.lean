@@ -470,15 +470,18 @@ theorem UpToDate.recorded {time : ℕ} {view : Set (Message preset fork)}
     (accepted : store.onAttestation config checks attestation .wire = .ok after)
     {indexed : IndexedAttestation preset fork}
     (reads : ReadsAttestation config checks store attestation indexed) {v : ValidatorIndex}
-    (voter : v ∈ indexed.attestingIndices.data.toList) (counted : v ∉ store.equivocatingIndices) :
-    ∃ m, store.latestMessages[v]? = some m ∧
+    (voter : v ∈ indexed.attestingIndices.data.toList) (counted : v ∉ store.equivocatingIndices)
+    (sameFork : ∀ m, store.latestMessages[v]? = some m → m.fork = fork) :
+    ∃ m : LatestMessage fork, store.latestMessages[v]? = some ⟨fork, m⟩ ∧
       (LatestMessage.ofAttestation attestation).rank ≤ m.rank := by
   have fixed : after = store := upToDate.2 after (.attestation seen accepted)
-  obtain ⟨withTarget, -, result⟩ := Store.onAttestation_eq_of_reads accepted reads
+  obtain ⟨withTarget, stored, result⟩ := Store.onAttestation_eq_of_reads accepted reads
   have counted' : v ∉ withTarget.equivocatingIndices := by
     simpa [← fixed, result, Store.updateLatestMessages] using counted
+  have kept := Store.storeTargetCheckpointState_latestMessages stored
   have voted := Store.foldl_recordVote indexed.attestingIndices.data.toList
-    withTarget.latestMessages voter counted' (message := LatestMessage.ofAttestation attestation)
+    withTarget.latestMessages (by rw [kept]; exact sameFork) voter counted'
+    (preset := preset) (message := LatestMessage.ofAttestation attestation)
   simpa [← fixed, result, Store.updateLatestMessages] using voted
 
 /-- Under synchrony, an up-to-date honest receiver that accepts an honest vote records its signer.
@@ -497,12 +500,13 @@ theorem VoteAt.recorded {Δ : ℕ} (sync : e.Synchronous Δ) {v u : ValidatorInd
     -- Synchrony alone does not establish handler success, so acceptance is a hypothesis.
     (accepted : ((e.world k).state u).onAttestation config checks attestation .wire = .ok after)
     (reads : ReadsAttestation config checks ((e.world k).state u) attestation indexed)
-    (counted : v ∉ ((e.world k).state u).equivocatingIndices) :
-    ∃ m, ((e.world k).state u).latestMessages[v]? = some m ∧
+    (counted : v ∉ ((e.world k).state u).equivocatingIndices)
+    (sameFork : ∀ m, ((e.world k).state u).latestMessages[v]? = some m → m.fork = fork) :
+    ∃ m : LatestMessage fork, ((e.world k).state u).latestMessages[v]? = some ⟨fork, m⟩ ∧
       (LatestMessage.ofAttestation attestation).rank ≤ m.rank := by
   have seen := e.mem_view_of_send sync vote.sends honest receiver
     (by simpa [vote.atTime] using late)
-  exact upToDate.recorded seen accepted reads (by simp [vote.alone]) counted
+  exact upToDate.recorded seen accepted reads (by simp [vote.alone]) counted sameFork
 
 /-- A receiver that records an honest vote retains a vote of at least that rank at later events.
 
@@ -518,10 +522,13 @@ theorem VoteAt.recorded_of_le {Δ : ℕ} (sync : e.Synchronous Δ) {v u : Valida
     {after : Store preset fork}
     (accepted : ((e.world k).state u).onAttestation config checks attestation .wire = .ok after)
     (reads : ReadsAttestation config checks ((e.world k).state u) attestation indexed)
-    (counted : v ∉ ((e.world k).state u).equivocatingIndices) {later : ℕ} (le : k ≤ later) :
-    ∃ m, ((e.world later).state u).latestMessages[v]? = some m ∧
+    (counted : v ∉ ((e.world k).state u).equivocatingIndices)
+    (sameFork : ∀ m, ((e.world k).state u).latestMessages[v]? = some m → m.fork = fork)
+    {later : ℕ} (le : k ≤ later) :
+    ∃ m : LatestMessage fork, ((e.world later).state u).latestMessages[v]? = some ⟨fork, m⟩ ∧
       (LatestMessage.ofAttestation attestation).rank ≤ m.rank := by
-  obtain ⟨m, found, rank⟩ := vote.recorded sync honest receiver late upToDate accepted reads counted
+  obtain ⟨m, found, rank⟩ :=
+    vote.recorded sync honest receiver late upToDate accepted reads counted sameFork
   obtain ⟨last, kept, grew⟩ := Execution.latestMessages_rank e le found
   exact ⟨last, kept, UInt64.le_trans rank grew⟩
 
@@ -921,7 +928,8 @@ theorem VoteAt.recorded_at_slot {Δ : ℕ} (sync : e.Synchronous Δ)
     (notFuture : voted.slot ≤ attestation.data.slot)
     (checkpoint : ((e.world arrival).state w).getCheckpointBlock attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok attestation.data.target.root) :
-    (∃ message, ((e.world endpoint).state w).latestMessages[v]? = some message ∧
+    (∃ message : LatestMessage fork,
+      ((e.world endpoint).state w).latestMessages[v]? = some ⟨fork, message⟩ ∧
       (LatestMessage.ofAttestation attestation).rank ≤ message.rank) ∨
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ last ∧ (e.world m).time ≤ last ∧
       ∃ root collision, EthLib.Consensus.Store.findBlockCollision ((e.world n).state u)
@@ -947,7 +955,14 @@ theorem VoteAt.recorded_at_slot {Δ : ℕ} (sync : e.Synchronous Δ)
   rcases accepted with ⟨⟨after, accepted⟩, reads⟩ | collision
   swap
   · exact .inr collision
-  exact .inl (vote.recorded_of_le sync honest receiver late upToDate accepted reads counted later)
+  have reachable := e.reachable
+    (fun u hu => (start u hu) ▸ Store.Reachable.anchor anchored) arrival w receiver
+  have sameFork : ∀ m, ((e.world arrival).state w).latestMessages[v]? = some m →
+      m.fork = fork := fun _ found => by
+    obtain ⟨_, rfl⟩ := reachable.latestMessage_of_fork found
+    rfl
+  exact .inl (vote.recorded_of_le sync honest receiver late upToDate accepted reads counted
+    sameFork later)
 
 /-- A delivered duty is recorded and retained, or bounded honest stores name a collision.
 
@@ -979,7 +994,8 @@ theorem VoteAt.recorded_at_next_slot {Δ : ℕ} (sync : e.Synchronous Δ)
     (notFuture : voted.slot ≤ slot)
     (checkpoint : ((e.world arrival).state w).getCheckpointBlock attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok attestation.data.target.root) :
-    (∃ message, ((e.world endpoint).state w).latestMessages[v]? = some message ∧
+    (∃ message : LatestMessage fork,
+      ((e.world endpoint).state w).latestMessages[v]? = some ⟨fork, message⟩ ∧
       (LatestMessage.ofAttestation attestation).rank ≤ message.rank) ∨
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ last ∧ (e.world m).time ≤ last ∧
       ∃ root collision, EthLib.Consensus.Store.findBlockCollision ((e.world n).state u)
@@ -1073,7 +1089,7 @@ theorem VoteAt.slot_le_of_latest_rank (slots : 0 < config.SLOT_DURATION_MS)
     (dataSlot : attestation.data.slot = slot)
     (dataEpoch : attestation.data.target.epoch = computeEpochAtSlot preset slot) {k : ℕ}
     {message : LatestMessage fork}
-    (latest : ((e.world k).state w).latestMessages[v]? = some message)
+    (latest : ((e.world k).state w).latestMessages[v]? = some ⟨fork, message⟩)
     (rank : (LatestMessage.ofAttestation attestation).rank ≤ message.rank)
     {other : Attestation preset fork} {signedIn : Message preset fork}
     (seen : signedIn ∈ (e.world k).view w)
@@ -1088,6 +1104,8 @@ theorem VoteAt.slot_le_of_latest_rank (slots : 0 < config.SLOT_DURATION_MS)
   rw [LatestMessage.ofAttestation_rank_of_lt preGloas] at rank
   obtain ⟨origin, originIn, originSeen, originEq, originSigned, originVote⟩ :=
     e.exists_signed_origin_of_latestMessages anchored start receiver latest
+  replace originEq : message = LatestMessage.ofAttestation origin :=
+    eq_of_heq (Forked.mk.inj originEq).2
   -- The two signed votes share the target epoch of the latest vote, so they carry one data.
   have sameData := Execution.data_eq_of_signed_of_target_epoch slots
     (e.view_subset_sent k w originSeen) (e.view_subset_sent k w seen) originSigned signed
@@ -1124,7 +1142,7 @@ local notation "Nonzero" n:arg v:arg =>
 local notation "Held" k:arg w:arg v:arg s:arg =>
   (∃ (a : Attestation preset fork) (m : Message preset fork), m ∈ (e.world k).view w ∧
     (v, a.data) ∈ statements config checks anchorState anchorBlock m ∧
-    (S k w).latestMessages[v]? = some (LatestMessage.ofAttestation a) ∧ s ≤ a.data.slot)
+    (S k w).latestMessages[v]? = some ⟨fork, LatestMessage.ofAttestation a⟩ ∧ s ≤ a.data.slot)
 
 variable {Δ k : ℕ} (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
   (admitted : BlocksAdmitted e 0 Δ (T k))
@@ -1216,7 +1234,7 @@ theorem VoteAt.latest_signed_at_slot {n j : ℕ} {a : Attestation preset fork}
   -- The latest vote has a signed origin, whose slot is at least the duty slot.
   obtain ⟨origin, m, seen, originEq, originSigned, -⟩ :=
     e.exists_signed_origin_of_latestMessages anchored start hw latestOk
-  subst originEq
+  obtain rfl : latest = LatestMessage.ofAttestation origin := eq_of_heq (Forked.mk.inj originEq).2
   exact .inl ⟨origin, m, seen, originSigned, latestOk, vote.slot_le_of_latest_rank slots anchored
     start hv hw dataSlot dataEpoch latestOk rank seen originSigned rfl⟩
 

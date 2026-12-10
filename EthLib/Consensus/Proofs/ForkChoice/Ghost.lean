@@ -503,11 +503,16 @@ theorem getAttestationScore_eq_weight {node : ForkChoiceNode} {block : ForkedBea
       fun index message supported result message' honest supportedOk computed' => ?_⟩ computed
   · simp [latestVote, none]
   · simp only [latestVote, equivocating, ↓reduceIte]
-  · rw [getSupportedNode_of_lt before, Except.ok.injEq] at supportedOk
-    subst supportedOk
-    rw [isAncestor_iff (lower := lower) found pending computed']
-    simp only [latestVote, honest, Bool.false_eq_true, ↓reduceIte, message', Option.map_some]
-    simp
+  · obtain ⟨f, message⟩ := message
+    by_cases same : f = fork
+    · subst same
+      rw [getSupportedNode_of_lt before, Except.ok.injEq] at supportedOk
+      subst supportedOk
+      rw [isAncestor_iff (lower := lower) found pending computed']
+      simp only [latestVote, honest, Bool.false_eq_true, ↓reduceIte, message', Option.map_some]
+      simp
+    · rw [getSupportedNode_of_otherFork same] at supportedOk
+      cases supportedOk
 
 /-! ## The viable nodes
 

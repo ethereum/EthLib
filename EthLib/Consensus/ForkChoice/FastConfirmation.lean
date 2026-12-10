@@ -428,7 +428,9 @@ def getCurrentTargetScore (head : Root) : Except ForkChoiceError Gwei := do
       -- An equivocator adds nothing.
       if index ∈ store.equivocatingIndices then return 0
       -- The vote is for the target when the checkpoint of its block at its epoch is the target.
-      let epoch := getLatestMessageEpoch preset message
+      --
+      -- EthLib's choice: the epoch is read at the fork of the vote, which every fork defines.
+      let epoch := message.epoch preset
       if target = (← store.getCheckpointForBlock message.root epoch) then
         return (← validatorAt state index).effectiveBalance
       else return 0

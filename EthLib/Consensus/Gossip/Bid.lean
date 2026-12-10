@@ -135,8 +135,7 @@ def builderMayExit (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
   -- The check applies only to a bid on the block hash of the latest bid of the state.
   if bid.parentBlockHash != (state.latestExecutionPayloadBid gloas).blockHash then return false
   -- The payload is the envelope that the store keeps for the parent block.
-  let some envelope := (store.payloads gloas)[bid.parentBlockRoot]?
-    | throw (.payloadNotVerified bid.parentBlockRoot)
+  let envelope ← store.payload gloas bid.parentBlockRoot
   -- The requests of that envelope ask the builder to exit.
   return envelope.executionRequests.exitsBuilder gloas builder
 

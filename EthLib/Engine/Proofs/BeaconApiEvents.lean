@@ -247,7 +247,8 @@ theorem payloadAttributesEventOfHeadGloas_withdrawals {config : Config}
     (made : payloadAttributesEventOfHeadGloas config checks store node head slot forks safe
       finalized feeRecipient targetGasLimit = .ok event) :
     (store.shouldBuildOnFull forks.1 node state.slot = .ok true ∧
-        ∃ envelope base, (store.payloads forks.1)[node.root]? = some envelope ∧
+        ∃ (envelope : ExecutionPayloadEnvelope preset fork) (base : BeaconState preset fork),
+          (store.payloads forks.1)[node.root]? = some ⟨fork, envelope⟩ ∧
           applyParentExecutionPayload config checks state forks.1 envelope.executionRequests =
             .ok base ∧
           ∃ expected,
