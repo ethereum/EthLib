@@ -6994,7 +6994,9 @@ The bound needs no premise, and holds at every fork.
 `Run.departureRise_le` (same file) adds, on a run from genesis with the caps of the preset in order, the cap of the validator at the end of the run less the charge, and takes the lesser of the two for each charge.
 The cap term holds for every source, and is zero for a validator charged at its cap.
 From the state after the charging step, the cap stays the same within one fork: a validator with an exit cannot switch to compounding credentials (`Run.compounding_of_exit_assigned`).
-The charging step itself can switch the validator before it assigns the exit, for example a block whose requests switch a 0x01 validator and then consolidate it into another, so the cap at the end can be `MAX_EFFECTIVE_BALANCE_ELECTRA` for a charge read under a cap of `MIN_ACTIVATION_BALANCE`.
+The charging step itself can switch the validator before it assigns the exit.
+For example, a block's requests can switch a 0x01 validator and then consolidate it into another.
+The cap at the end is then `MAX_EFFECTIVE_BALANCE_ELECTRA` for a charge read under a cap of `MIN_ACTIVATION_BALANCE`.
 At the upgrade to Electra a compounding validator's cap rises from `MAX_EFFECTIVE_BALANCE` to `MAX_EFFECTIVE_BALANCE_ELECTRA`.
 No theorem bounds the increases by churn.
 In particular a consolidation into a charged validator moves at most the source's effective balance, which the source pays as its own consolidation charge, but no theorem relates the two, so the consolidations stay in the increases.
