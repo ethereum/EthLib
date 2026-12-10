@@ -2609,7 +2609,7 @@ def bindings : List Binding := [
   ⟨"execution_blob_schedule", `EthLib.Base.ChainConfig.Exports.executionBlobScheduleExport,
     "(base: dict[str, Any], config: dict[str, Any], number: int, timestamp: int) -> " ++
       "tuple[int, int, int] | None",
-    [`EthLib.Base.ExecutionConfig.ConfigError], some "ChainError"⟩,
+    [`EthLib.Base.ChainConfig.File.Error], some "ChainError"⟩,
   ⟨"write_execution_config", `EthLib.Base.ChainConfig.Exports.writeExecutionConfigExport,
     "(config: dict[str, Any]) -> dict[str, Any]",
     [], some "ChainError"⟩,

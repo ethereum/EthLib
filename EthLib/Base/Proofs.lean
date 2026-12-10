@@ -17,7 +17,6 @@ public import EthLib.Base.Proofs.ErrorsMeet
 public import EthLib.Base.Proofs.Except
 public import EthLib.Base.Proofs.ExceptRel
 public import EthLib.Base.Proofs.ExceptT
-public import EthLib.Base.Proofs.ExecutionConfig
 public import EthLib.Base.Proofs.Exports.PyValue
 public import EthLib.Base.Proofs.FilterM
 public import EthLib.Base.Proofs.Forall2

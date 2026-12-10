@@ -7702,11 +7702,11 @@ The Python tests run scripts of payloads, updates and reorganizations of empty b
 ### Client configuration files
 
 A client configuration file gives each fork a time, in a key made of its name and `Time`, and a blob schedule under its name ([EIP-7840](https://eips.ethereum.org/EIPS/eip-7840#specification), [EIP-7892](https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration)).
-`readExecutionConfig` (`Base/ExecutionConfig.lean`) merges these keys into a chain configuration, and `writeExecutionConfig` writes them back.
-Reading what the writer wrote onto the forks by block number gives the configuration back, when a file can hold it whole (`readExecutionConfig_write`, `Base/Proofs/ExecutionConfig.lean`).
+`ChainConfig.File.read` (`Base/ChainConfig/File.lean`) merges these keys into a chain configuration, and `ChainConfig.File.write` writes them back.
+Reading what the writer wrote onto the forks by block number gives the configuration back, when a file can hold it whole (`ChainConfig.File.read_write`, `Base/Proofs/ChainConfig/File.lean`).
 Such a configuration keeps each blob schedule with its fork, since two forks can activate at one time, as in the example of EIP-7892.
 Mainnet, Hoodi and Sepolia are such configurations, since they set no blob schedule of their own (`writable_mainnet`, `writable_hoodi`, `writable_sepolia`).
-A configuration that the reader gives has its forks in the order of the timeline (`readExecutionConfig_ordered`).
+A configuration that the reader gives has its forks in the order of the timeline (`ChainConfig.File.read_ordered`).
 After a file is read, the blob schedule at a block is the latest entry that the block has reached (`blobScheduleAt_read`).
 
 The reader takes a reading where its sources leave a choice:
@@ -8257,7 +8257,7 @@ So the answer is the same either way (`simulate_traceTransfers_of_plan`, `Proofs
 A failed simulation gives the same error either way, since its blocks do not read the flag (`simulateBlocks_traceTransfers`).
 The order check makes each block of the plan later than the base block, in number and in time (`lt_of_checkOrder`, `Proofs/Rpc/Simulate.lean`).
 The plan gives each block the active fork at the number and the time of that block (`ChainView.planSimulate`, `Execution/Rpc/Simulate.lean`).
-Under any configuration, the active fork never decreases as the number and the time grow (`ChainConfig.activeFork_mono`, `Base/Proofs/ChainConfig.lean`).
+Under any configuration, the active fork never decreases as the number and the time grow (`ChainConfig.activeFork_mono`, `Base/Proofs/ChainConfig/Basic.lean`).
 So each block of the plan has a fork no earlier than the active fork of the header of the base block (`planSimulate_fork_le`, `Proofs/Rpc/SimulateBlocks.lean`).
 When that fork is Glamsterdam or later, the answer is the same either way (`simulate_traceTransfers_of_base`, `Proofs/Rpc/SimulateCalls.lean`).
 When that fork is before Glamsterdam, or no fork is active at the base block, no theorem derives the hypothesis on the blocks of the plan.

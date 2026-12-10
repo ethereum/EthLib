@@ -1,8 +1,10 @@
 module
 
-public import EthLib.Base.ExecutionConfig
+public import EthLib.Base.ChainConfig.File
+public import EthLib.Base.ChainConfig.Networks
 import EthLib.Base.Except
-public import EthLib.Base.Proofs.ChainConfig
+public import EthLib.Base.Proofs.ChainConfig.Basic
+public import EthLib.Base.Proofs.ChainConfig.BlobSchedule
 public import EthLib.Base.Proofs.Json.Object
 import EthLib.Base.Proofs.List
 import EthLib.Base.Proofs.MapM
@@ -23,7 +25,7 @@ Two errors of the reader with one code come from one constructor.
 
 @[expose] public section
 
-namespace EthLib.Base.ExecutionConfig
+namespace EthLib.Base.ChainConfig.File
 
 open Lean (Json)
 
@@ -290,8 +292,8 @@ private theorem writePairs_distinct (config : ChainConfig) :
 /-- The time that the written file gives a fork is the time of the configuration. -/
 private theorem readTime_write {config : ChainConfig} (h : Writable config) {fork : Fork}
     {name : String} (hm : (fork, name) ∈ forkNames) :
-    readTime (writeExecutionConfig config) fork name = .ok (timeOf config fork) := by
-  unfold readTime writeExecutionConfig
+    readTime (write config) fork name = .ok (timeOf config fork) := by
+  unfold readTime write
   cases ht : timeOf config fork with
   | some t =>
     rw [EthLib.Base.Json.getObjVal?_mkObj (value := Lean.toJson t) (writePairs_distinct config)
@@ -340,7 +342,7 @@ private theorem getEntry_write {config : ChainConfig} {fork : Fork} {name : Stri
 private theorem readFork_write {config base : ChainConfig} (h : Writable config)
     (untimed : ∀ f, timeOf base f = none) {fork : Fork} {name : String}
     (hm : (fork, name) ∈ forkNames) :
-    readFork base (writeExecutionConfig config) (Json.mkObj (forkNames.filterMap
+    readFork base (write config) (Json.mkObj (forkNames.filterMap
       fun (fork, name) => (blobScheduleOf config fork).map fun s => (name, blobScheduleJson s)))
       fork name = .ok (timeOf config fork, blobScheduleOf config fork) := by
   -- A blob schedule of the configuration belongs to a fork from Dencun on, with a time.
@@ -381,17 +383,17 @@ private theorem ok_of_ite {ε α : Type} {b : Prop} [Decidable b] {x y : Except 
   · exact absurd (by simpa [hb] using h) (fails c)
 
 /-- A configuration that passes the order check is the one given, and it is ordered. -/
-private theorem ok_of_check {x c : ChainConfig} {y : Except ConfigError ChainConfig}
+private theorem ok_of_check {x c : ChainConfig} {y : Except Error ChainConfig}
     (fails : ∀ c, y ≠ .ok c) (h : (if decide x.Ordered = true then pure x else y) = .ok c) :
     x = c ∧ c.Ordered := by
   by_cases hx : x.Ordered
-  · have h' : (pure x : Except ConfigError ChainConfig) = .ok c := by simpa [hx] using h
+  · have h' : (pure x : Except Error ChainConfig) = .ok c := by simpa [hx] using h
     have e : x = c := Except.ok.inj h'
     exact ⟨e, e ▸ hx⟩
   · exact absurd (by simpa [hx] using h) (fails c)
 
 /-- The order check passes a configuration that equals an ordered one, and gives it. -/
-private theorem ite_ordered {x c : ChainConfig} {y : Except ConfigError ChainConfig}
+private theorem ite_ordered {x c : ChainConfig} {y : Except Error ChainConfig}
     (e : x = c) (ordered : c.Ordered) :
     (if decide x.Ordered = true then pure x else y) = .ok c := by
   subst e
@@ -403,28 +405,28 @@ private theorem ite_ordered {x c : ChainConfig} {y : Except ConfigError ChainCon
 The configuration must be one that a file holds whole: each blob schedule with its fork, and so on.
 
 The base of the reader keeps only the forks by block number, so each time comes from the file. -/
-theorem readExecutionConfig_write {config : ChainConfig} (h : Writable config) :
-    readExecutionConfig
+theorem read_write {config : ChainConfig} (h : Writable config) :
+    read
         { config with activations := config.activations.filter (·.2 matches .block _),
                       blobSchedules := [] }
-        (writeExecutionConfig config) = .ok config := by
-  have blobScheduleObject : (writeExecutionConfig config).getObjValD "blobSchedule" =
+        (write config) = .ok config := by
+  have blobScheduleObject : (write config).getObjValD "blobSchedule" =
       Json.mkObj (forkNames.filterMap fun (fork, name) =>
         (blobScheduleOf config fork).map fun s => (name, blobScheduleJson s)) :=
     getObjValD_mkObj (writePairs_distinct config) List.mem_cons_self
   obtain ⟨⟨sorted, -⟩, named, blobScheduleSorted, blobScheduleForks⟩ := id h
   -- The file passes the check of its blob schedules, and each fork reads back.
-  unfold readExecutionConfig
+  unfold read
   rw [blobScheduleObject]
   dsimp only
-  rw [ite_eq_left (by unfold writeExecutionConfig; rw [Toolchain.Json.mkObj_eq]),
+  rw [ite_eq_left (by unfold write; rw [Toolchain.Json.mkObj_eq]),
     ite_eq_left (by rw [Toolchain.Json.mkObj_eq]; rfl),
     mapM_eq_ok_map (g := fun p => (p.1, timeOf config p.1, blobScheduleOf config p.1))
       fun p hp => ?_]
   rotate_left
   · obtain ⟨f, n⟩ := p
     -- The base keeps only the forks by block number, so it times no fork.
-    refine (congrArg (· >>= fun l => (pure (f, l) : Except ConfigError _))
+    refine (congrArg (· >>= fun l => (pure (f, l) : Except Error _))
       (readFork_write (base := { config with
         activations := config.activations.filter (·.2 matches .block _), blobSchedules := [] })
         h (fun f => ?_) hp)).trans rfl
@@ -495,10 +497,10 @@ theorem readExecutionConfig_write {config : ChainConfig} (h : Writable config) :
 
 
 /-- A configuration that the reader gives has its forks and blob schedules in timeline order. -/
-theorem readExecutionConfig_ordered {base config : ChainConfig} {j : Json}
-    (h : readExecutionConfig base j = .ok config) : config.Ordered := by
+theorem read_ordered {base config : ChainConfig} {j : Json}
+    (h : read base j = .ok config) : config.Ordered := by
   -- The file passed its checks, and the last one is the order check.
-  unfold readExecutionConfig at h
+  unfold read at h
   obtain ⟨read, -, hc⟩ :=
     bind_ok_iff.mp (ok_of_ite (fun c hc => by cases hc) (ok_of_ite (fun c hc => by cases hc) h))
   exact (ok_of_check (fun c hc => by cases hc) hc).2
@@ -535,13 +537,13 @@ Each other entry that the block has reached belongs to an earlier fork.
 
 A fork without an entry so keeps the blob schedule of the latest fork before it that has one. -/
 theorem blobScheduleAt_read {base config : ChainConfig} {j : Json} {n t : Nat}
-    {s : BlobSchedule} (h : readExecutionConfig base j = .ok config) :
+    {s : BlobSchedule} (h : read base j = .ok config) :
     config.blobScheduleAt n t = some s ↔
       ∃ f a, (f, a) ∈ config.activations ∧ (some f, a, s) ∈ config.blobSchedules ∧
         a.reached n t = true ∧
         ∀ g b s', (some g, b, s') ∈ config.blobSchedules → b.reached n t = true → g ≤ f := by
   -- The file passed the check of its blob schedules, and each fork was read.
-  unfold readExecutionConfig at h
+  unfold read at h
   obtain ⟨read, hread, hc⟩ :=
     bind_ok_iff.mp (ok_of_ite (fun c hc => by cases hc) (ok_of_ite (fun c hc => by cases hc) h))
   replace hc := (ok_of_check (fun c hc => by cases hc) hc).1
@@ -589,12 +591,12 @@ theorem blobScheduleAt_read {base config : ChainConfig} {j : Json} {n t : Nat}
     exact hmax g _ s' hy hpy
 
 /-- Two errors with one code come from one constructor. -/
-theorem ConfigError.code_injective (e₁ e₂ : ConfigError) (h : e₁.code = e₂.code) :
+theorem Error.code_injective (e₁ e₂ : Error) (h : e₁.code = e₂.code) :
     e₁.ctorIdx = e₂.ctorIdx := by
   -- Each code is one more than the index of its constructor.
-  have back : ∀ e : ConfigError, e.code.toNat - 1 = e.ctorIdx := by
+  have back : ∀ e : Error, e.code.toNat - 1 = e.ctorIdx := by
     intro e
     cases e <;> rfl
   rw [← back e₁, ← back e₂, h]
 
-end EthLib.Base.ExecutionConfig
+end EthLib.Base.ChainConfig.File
