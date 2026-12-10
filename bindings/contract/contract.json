@@ -2085,7 +2085,7 @@
    "HMAC-SHA-256 of a message under a secret key: `H(K XOR opad, H(K XOR ipad, text))`.",
    "signature": "(key: bytes, message: bytes) -> bytes",
    "sequence_reader": null,
-   "operation": "EthLib.Cryptography.Hash.Hmac.hmac",
+   "operation": "EthLib.Cryptography.Hash.Hmac.hmacSha256Bytes",
    "method": "hmac_sha256",
    "errors": [],
    "error_class": null,
@@ -2167,7 +2167,7 @@
    "signature":
    "(password: bytes, salt: bytes, iterations: int, length: int) -> bytes",
    "sequence_reader": null,
-   "operation": "EthLib.Cryptography.Hash.Pbkdf2.pbkdf2",
+   "operation": "EthLib.Cryptography.Hash.Pbkdf2.pbkdf2Sha256",
    "method": "pbkdf2_sha256",
    "errors":
    [{"type": "EthLib.Cryptography.Hash.Pbkdf2.Pbkdf2Error",

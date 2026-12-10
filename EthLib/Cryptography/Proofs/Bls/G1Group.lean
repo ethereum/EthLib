@@ -134,17 +134,17 @@ theorem toPoint_mulAdd {P Q : G1} (hP : Valid P) (hQ : Valid Q) (k l : Fr) :
   Law.toPoint_mulAdd Fp.embedding 4 two_ne_zero' hP hQ k l
 
 /-- The chain `[t^2] ([t^2] P - P) + P` keeps a valid point valid. -/
-theorem valid_mulModulus {P : G1} (h : Valid P) : Valid (mulModulus P) :=
+theorem valid_mulGroupOrder {P : G1} (h : Valid P) : Valid (mulGroupOrder P) :=
   valid_add (valid_mulNat (valid_mulNat (valid_add (valid_mulNat (valid_mulNat h _) _)
     (valid_neg h)) _) _) h
 
-/-- The chain `[t^2] ([t^2] P - P) + P` of `mulModulus` is `[r] P`. -/
-theorem toPoint_mulModulus {P : G1} (h : Valid P) :
-    toPoint (mulModulus P) = Fr.modulus • toPoint P := by
+/-- The chain `[t^2] ([t^2] P - P) + P` of `mulGroupOrder` is `[r] P`. -/
+theorem toPoint_mulGroupOrder {P : G1} (h : Valid P) :
+    toPoint (mulGroupOrder P) = Fr.modulus • toPoint P := by
   have h₁ := valid_mulNat (valid_mulNat h blsX) blsX
   have h₂ := valid_add h₁ (valid_neg h)
   have h₃ := valid_mulNat (valid_mulNat h₂ blsX) blsX
-  simp only [mulModulus, toPoint_add h₃ h, toPoint_mulNat (valid_mulNat h₂ blsX),
+  simp only [mulGroupOrder, toPoint_add h₃ h, toPoint_mulNat (valid_mulNat h₂ blsX),
     toPoint_mulNat h₂, toPoint_add h₁ (valid_neg h), toPoint_mulNat (valid_mulNat h blsX),
     toPoint_mulNat h, toPoint_neg h]
   have hle : blsX ^ 2 ≤ blsX ^ 4 := Nat.pow_le_pow_right (by decide) (by decide)

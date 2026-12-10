@@ -181,13 +181,13 @@ def decryptWithAd (s : CipherState) (aad ciphertext : ByteArray) :
 def hkdf2 (chainingKey : ChainingKey) (input : ByteArray) :
     Vector UInt8 32 × Vector UInt8 32 :=
   -- Sets the temporary key to `HMAC-HASH(ck, input key material)`, SHA-256 by §12.5.
-  let tempKey := Hash.Hmac.hmac (packBytes chainingKey.bytes) input
+  let tempKey := Hash.Hmac.hmacSha256Bytes (packBytes chainingKey.bytes) input
   -- Sets `output1` to `HMAC-HASH(temporary key, byte(0x01))`.
-  let first := Hash.Hmac.hmac32 tempKey ⟨#[0x01]⟩
+  let first := Hash.Hmac.hmacSha256 tempKey ⟨#[0x01]⟩
   -- Sets `output2` to `HMAC-HASH(temporary key, output1 || byte(0x02))`.
   --
   -- With two outputs, HKDF returns the pair `(output1, output2)`.
-  (first, Hash.Hmac.hmac32 tempKey (packBytes first ++ ⟨#[0x02]⟩))
+  (first, Hash.Hmac.hmacSha256 tempKey (packBytes first ++ ⟨#[0x02]⟩))
 
 /-- The chaining key, transcript hash and handshake cipher, Noise §5.2. -/
 structure SymmetricState where

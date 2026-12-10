@@ -644,11 +644,11 @@ theorem rebuild_go_agrees {h : Nat} {t : Position → α} (consistent : Consiste
   rw [consistent p low above, ha left, hb right]
 
 /-- Any values for one or more opened nodes in the tree and for their helpers rebuild a root. -/
-theorem verify_isSome {h : Nat} {opened : List Position} {values helperValues : List α}
+theorem multiproofRoot_isSome {h : Nat} {opened : List Position} {values helperValues : List α}
     (nonempty : opened ≠ []) (inside : ∀ p ∈ opened, (⟨h, 0⟩ : Position).IsAncestor p)
     (valueCount : values.length = opened.length)
     (helperCount : helperValues.length = (helpers h opened).length) :
-    ((verify hash h opened values helperValues).run).isSome := by
+    ((multiproofRoot hash h opened values helperValues).run).isSome := by
   let nodes := opened.zip values ++ (helpers h opened).zip helperValues
   -- The zips keep every position, since the counts match.
   have keys : nodes.map Prod.fst = opened ++ helpers h opened := by
@@ -690,13 +690,14 @@ theorem verify_isSome {h : Nat} {opened : List Position} {values helperValues : 
 /-- Completeness: an honest multiproof, read from a consistent tree, rebuilds its root.
 
 It needs at least one opened node, each in the tree. -/
-theorem verify_complete {h : Nat} {t : Position → α} (consistent : Consistent hash h t)
+theorem multiproofRoot_complete {h : Nat} {t : Position → α} (consistent : Consistent hash h t)
     {opened : List Position} (nonempty : opened ≠ [])
     (inside : ∀ p ∈ opened, (⟨h, 0⟩ : Position).IsAncestor p) :
-    (verify hash h opened (opened.map t) ((helpers h opened).map t)).run = some (t ⟨h, 0⟩) := by
+    (multiproofRoot hash h opened (opened.map t) ((helpers h opened).map t)).run =
+      some (t ⟨h, 0⟩) := by
   -- The rebuild succeeds, and what it returns agrees with the tree.
   obtain ⟨v, rebuilt⟩ := Option.isSome_iff_exists.mp
-    (verify_isSome hash nonempty inside (List.length_map ..) (List.length_map ..))
+    (multiproofRoot_isSome hash nonempty inside (List.length_map ..) (List.length_map ..))
   have agree : ∀ e ∈ opened.zip (opened.map t) ++ (helpers h opened).zip ((helpers h opened).map t),
       t e.1 = e.2 := fun e he => (List.mem_append.mp he).elim mem_zip_map mem_zip_map
   rw [rebuilt, rebuild_go_agrees hash consistent agree rebuilt (Position.IsAncestor.refl _)]
@@ -704,19 +705,20 @@ theorem verify_complete {h : Nat} {t : Position → α} (consistent : Consistent
 /-- Completeness in the tree built from its leaves: an honest multiproof rebuilds its root.
 
 So an honest prover needs nothing but the tree. -/
-theorem verify_node (leaves : Nat → Id α) {h : Nat} {opened : List Position}
+theorem multiproofRoot_node (leaves : Nat → Id α) {h : Nat} {opened : List Position}
     (nonempty : opened ≠ []) (inside : ∀ p ∈ opened, (⟨h, 0⟩ : Position).IsAncestor p) :
-    (verify hash h opened (opened.map fun p => (node hash leaves p).run)
+    (multiproofRoot hash h opened (opened.map fun p => (node hash leaves p).run)
         ((helpers h opened).map fun p => (node hash leaves p).run)).run =
       some (root hash leaves h).run :=
-  verify_complete hash (node_consistent hash leaves h) nonempty inside
+  multiproofRoot_complete hash (node_consistent hash leaves h) nonempty inside
 
 /-- A multiproof of one node in the tree, with one value per level above it, is its climb.
 
 So a single path is a multiproof. -/
-theorem verify_singleton {h : Nat} {p : Position} (inside : (⟨h, 0⟩ : Position).IsAncestor p)
-    (v : α) (s : List α) (count : s.length = h - p.level) :
-    (verify hash h [p] [v] s).run = some (climb hash p v s).run := by
+theorem multiproofRoot_singleton {h : Nat} {p : Position}
+    (inside : (⟨h, 0⟩ : Position).IsAncestor p) (v : α) (s : List α)
+    (count : s.length = h - p.level) :
+    (multiproofRoot hash h [p] [v] s).run = some (climb hash p v s).run := by
   have low : p.level ≤ h := inside.level_le
   let keys := (pathTo h p).map Position.sibling
   let nodes := [(p, v)] ++ keys.zip s
@@ -807,7 +809,7 @@ theorem verify_singleton {h : Nat} {p : Position} (inside : (⟨h, 0⟩ : Positi
     dsimp only at zero
     exact Position.ext (by simp; omega) (by simpa using zero.symm)
   rw [root, List.take_of_length_le (by omega)] at top
-  simpa [verify, rebuild, helpers_singleton inside, nodes, keys] using top
+  simpa [multiproofRoot, rebuild, helpers_singleton inside, nodes, keys] using top
 
 /-- A climb whose hash ignores positions reads only the low bits of the start index.
 

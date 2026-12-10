@@ -144,6 +144,6 @@ def finished (trafficSecret : Secret) (transcript : ByteArray) : Except Tls13.Er
   -- `verify_data = HMAC(finished_key, Transcript-Hash(...))`, with HMAC-SHA-256.
   --
   -- The transcript is the Handshake Context, then Certificate and CertificateVerify if present.
-  return Hmac.hmac32 (packBytes key) (packBytes (Sha256.hash32 transcript))
+  return Hmac.hmacSha256 (packBytes key) (packBytes (Sha256.hash32 transcript))
 
 end EthLib.Networking.Quic.Tls
