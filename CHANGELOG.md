@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `LinkWithChurn.le_of_run` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the churn term of a link that the justification step after a run justifies, by the bound of `churnTerm_le` at the end of the run (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `churnTerm_processSlot` (new, same file) shows that caching the roots of a slot keeps that churn term.
+  `Transition/DepartureQueue/Window.lean` now imports `Transition/FfgJustification.lean` publicly, since its statement reads `LinkWithChurn`.
+
 - In Lean, for an attester slashing built from two aggregates that runs accepted, its failure at a slashing state is characterized, and an accepted one slashes every slashable validator in both (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `isValidIndexedAttestation_of_signerKeys` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`) carries the validity of an indexed attestation to a state where each signer keeps its key.
   That state must read the same fork version at the target epoch and have the same genesis validators root.

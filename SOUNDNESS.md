@@ -6517,7 +6517,11 @@ For the current epoch the term is zero.
 For the previous epoch, `exists_exitEpoch_eq_of_mem_sdiff_active` shows that it counts only validators that exit at the current epoch, when the registry stays within the limit of the preset.
 The theorem reads the unchecked active indices, and the bound makes each index equal to its registry position.
 `churnTerm_le` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds that stake, before Gloas, at the end of a run from a state `x` from Electra.
-The justification step of the next slot reads the same validators, through `processSlot`; no theorem states that link yet.
+The justification step of the next slot runs on the state that caches the roots of the slot, which keeps the registry and the slot, so it reads the same validators and the same epochs (`churnTerm_processSlot`, same file).
+`LinkWithChurn.le_of_run` (same file) states that link for a link of the current or the previous epoch that the step justifies, as `processJustificationAndFinalization_linkWithChurn` gives it.
+The churn term of a link of the previous epoch is then at most twice the bound of `churnTerm_le` at the end of the run, read from `x`; that of the current epoch is zero.
+Each stake counts effective balances in Gwei at the end of the run, which the cached state keeps.
+It takes the premises of `churnTerm_le` and the link itself; it does not show that the step justifies a link.
 The state `x` need not be reached from genesis.
 The stake weighs the effective balances at the end of the run, as the link does.
 The theorem also takes at least two slots per epoch, so that the current epoch is not the far future; before Gloas the registry stays within the preset's limit.
