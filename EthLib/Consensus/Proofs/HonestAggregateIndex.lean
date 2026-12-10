@@ -7,15 +7,15 @@ public import EthLib.Consensus.Proofs.Transition.ActiveKept
 /-!
 # Proofs: an honest aggregate names a committee of its slot
 
-The lookup of a committee does not check its index against the count of committees of a slot.
-
-Neither does the construction of an aggregate, which takes the index as an argument.
+Neither the lookup of a committee nor the construction of an aggregate checks its index.
 
 An honest aggregator takes that index from its committee assignment.
 
 That index is below the count of committees of a slot, in the state of the assignment.
 
-Block processing reads the count in its own state, the same on a chain from the assignment.
+Block processing reads the count in its own state.
+
+The two agree when chain steps reach both states from one state that fixes the epoch's activity.
 -/
 
 @[expose] public section
@@ -115,90 +115,87 @@ theorem epoch_le_of_getCommitteeAssignment {state : BeaconState preset fork} {ep
   split at rest
   · rename_i within
     have := UInt64.le_iff_toNat_le.mp within
-    simp at sum
+    rw [UInt64.toNat_one] at sum
     omega
   · cases rest
 
-/-- Along a chain from the state of an assignment, the count of committees of its epoch stays.
+/-- Two states that chain steps reach from one state have the same count of committees in an epoch.
 
 The count is the number of committees of a slot.
 
-An activation or an exit lands after the current epoch plus `MAX_SEED_LOOKAHEAD`.
-
-The epoch of an assignment is at most one after the current epoch, so no step changes its count.
+The epoch must be at most the fixed epoch of the common state, which fixes its activity.
 -/
-theorem getCommitteeCountPerSlot_eq_of_getCommitteeAssignment {config : Config}
-    {checks : SignatureChecks} {first last : ForkedBeaconState preset} {epoch : Epoch}
-    {validatorIndex : ValidatorIndex} {assignment : Array ValidatorIndex × CommitteeIndex × Slot}
-    (lookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    (assigned : getCommitteeAssignment first.state epoch validatorIndex = .ok (some assignment))
-    (steps : Relation.ReflTransGen (ChainStep config checks) first last) :
-    getCommitteeCountPerSlot last.state epoch = getCommitteeCountPerSlot first.state epoch := by
-  have near := epoch_le_of_getCommitteeAssignment assigned
-  have fixed : epoch ≤ activityFixedEpoch first.state := by
-    rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
-    have := epoch.toNat_lt
-    omega
+theorem getCommitteeCountPerSlot_eq_of_common {config : Config} {checks : SignatureChecks}
+    {base duty last : ForkedBeaconState preset} {epoch : Epoch}
+    (fixed : epoch ≤ activityFixedEpoch base.state)
+    (toDuty : Relation.ReflTransGen (ChainStep config checks) base duty)
+    (toLast : Relation.ReflTransGen (ChainStep config checks) base last) :
+    getCommitteeCountPerSlot last.state epoch = getCommitteeCountPerSlot duty.state epoch := by
   rw [getCommitteeCountPerSlot, getCommitteeCountPerSlot,
-    (activeKept_of_chainSteps steps).getActiveValidatorIndices_eq fixed]
+    (activeKept_of_chainSteps toLast).getActiveValidatorIndices_eq fixed,
+    (activeKept_of_chainSteps toDuty).getActiveValidatorIndices_eq fixed]
 
-/-- Before Electra, an honest aggregate has its index below the count of every state on its chain.
+/-- Before Electra, an honest aggregate has its index below the count in a state of a block.
 
 The count is the number of committees of a slot, in the target epoch of the aggregate.
 
-The chain starts at the state of the assignment, so block processing on it reads the same count.
+The state of the assignment and the state of the block come by chain steps from one state.
+
+That common state must fix the activity of the target epoch.
 -/
 theorem index_lt_of_constructAggregate_of_chainSteps {config : Config}
     {checks : SignatureChecks} {dutyState state aggregateState : BeaconState preset fork}
-    {last : ForkedBeaconState preset} {before : fork < .pectra} {epoch : Epoch}
+    {base last : ForkedBeaconState preset} {before : fork < .pectra} {epoch : Epoch}
     {validatorIndex : ValidatorIndex} {committee : Array ValidatorIndex} {index : CommitteeIndex}
     {slot : Slot} {headRoot : Root} {headSlot : Slot} {payloadStatus : PayloadStatus}
     {data : AttestationData} {attestations : List (Attestation preset fork)}
     {aggregate : Attestation preset fork}
-    (lookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (assigned :
       getCommitteeAssignment dutyState epoch validatorIndex = .ok (some (committee, index, slot)))
     (atSlot : state.slot = slot)
     (made : getAttestationData state headRoot headSlot index payloadStatus = .ok data)
     (built : constructAggregate aggregateState before data attestations = .ok aggregate)
-    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, dutyState⟩ last) :
+    (fixed : epoch ≤ activityFixedEpoch base.state)
+    (toDuty : Relation.ReflTransGen (ChainStep config checks) base ⟨fork, dutyState⟩)
+    (toLast : Relation.ReflTransGen (ChainStep config checks) base last) :
     aggregate.data.index < getCommitteeCountPerSlot last.state aggregate.data.target.epoch := by
   obtain ⟨target, below⟩ :=
     index_lt_of_constructAggregate_getCommitteeAssignment assigned atSlot made built
   rw [target] at below ⊢
-  rw [getCommitteeCountPerSlot_eq_of_getCommitteeAssignment (first := ⟨fork, dutyState⟩)
-    lookahead assigned steps]
+  rw [getCommitteeCountPerSlot_eq_of_common fixed toDuty toLast]
   exact below
 
-/-- From Electra, an honest aggregate names indices below the count of every state on its chain.
+/-- From Electra, an honest aggregate names indices below the count in a state of a block.
 
 The count is the number of committees of a slot, in the target epoch of the aggregate.
 
-The chain starts at the state of the assignment, so block processing on it reads the same count.
+The state of the assignment and the state of the block come by chain steps from one state.
+
+That common state must fix the activity of the target epoch.
 -/
 theorem lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_chainSteps
     {config : Config} {checks : SignatureChecks}
-    {dutyState state aggregateState : BeaconState preset fork} {last : ForkedBeaconState preset}
-    (electra : .pectra ≤ fork) {epoch : Epoch} {validatorIndex : ValidatorIndex}
-    {committee : Array ValidatorIndex} {index : CommitteeIndex} {slot : Slot} {headRoot : Root}
-    {headSlot : Slot} {committeeIndex : CommitteeIndex} {payloadStatus : PayloadStatus}
-    {data : AttestationData} {singles : List SingleAttestation}
+    {dutyState state aggregateState : BeaconState preset fork}
+    {base last : ForkedBeaconState preset} (electra : .pectra ≤ fork) {epoch : Epoch}
+    {validatorIndex : ValidatorIndex} {committee : Array ValidatorIndex} {index : CommitteeIndex}
+    {slot : Slot} {headRoot : Root} {headSlot : Slot} {committeeIndex : CommitteeIndex}
+    {payloadStatus : PayloadStatus} {data : AttestationData} {singles : List SingleAttestation}
     {aggregate : Attestation preset fork}
-    (lookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (assigned :
       getCommitteeAssignment dutyState epoch validatorIndex = .ok (some (committee, index, slot)))
     (atSlot : state.slot = slot)
     (made : getAttestationData state headRoot headSlot committeeIndex payloadStatus = .ok data)
     (built : constructAggregateOfSingleAttestations aggregateState data index singles =
       .ok aggregate)
-    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, dutyState⟩ last) :
+    (fixed : epoch ≤ activityFixedEpoch base.state)
+    (toDuty : Relation.ReflTransGen (ChainStep config checks) base ⟨fork, dutyState⟩)
+    (toLast : Relation.ReflTransGen (ChainStep config checks) base last) :
     ∀ named ∈ getCommitteeIndices (aggregate.committeeBits electra),
       named < getCommitteeCountPerSlot last.state aggregate.data.target.epoch := by
   obtain ⟨target, below⟩ := lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations
     electra assigned atSlot made built
   rw [target] at below ⊢
-  rw [getCommitteeCountPerSlot_eq_of_getCommitteeAssignment (first := ⟨fork, dutyState⟩)
-    lookahead assigned steps]
+  rw [getCommitteeCountPerSlot_eq_of_common fixed toDuty toLast]
   exact below
 
 end EthLib.Consensus

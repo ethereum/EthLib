@@ -5579,13 +5579,17 @@ The index of the aggregate is then below the count of its target epoch.
 `lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations` does the same from Electra, for each committee that the committee bits name.
 `target_epoch_eq_of_getCommitteeAssignment` shows that the target epoch of that data is the epoch of the assignment.
 The count is read in the state of the assignment, while block processing reads it in its own state.
-The two states give the same count when block processing runs on a chain from the state of the assignment.
-`getCommitteeCountPerSlot_eq_of_getCommitteeAssignment` shows this for every state that a run of chain steps reaches from it.
-A step keeps the active validators of each epoch up to the current epoch plus `MAX_SEED_LOOKAHEAD`.
-The epoch of an assignment is at most one after the current epoch.
-So it assumes that `MAX_SEED_LOOKAHEAD` is at least one epoch.
-`index_lt_of_constructAggregate_of_chainSteps` and `lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_chainSteps` carry the two bounds above to the state at the end of such a run.
-A block on another branch, which does not descend from the state of the assignment, is not covered.
+The two states give the same count when chain steps reach both of them from one state that fixes the activity of the target epoch.
+`getCommitteeCountPerSlot_eq_of_common` shows this.
+A step keeps the active validators of each epoch up to the current epoch plus `MAX_SEED_LOOKAHEAD` of the state it starts from.
+So the common state must have a current epoch plus `MAX_SEED_LOOKAHEAD` at least the target epoch.
+For an honest validator the common state can be the state of the head block.
+The state of the duty advances it by empty slots, and a block that includes the aggregate runs on later blocks from it.
+`epoch_le_of_getCommitteeAssignment` puts the target epoch at most one after the current epoch of the duty state.
+So the condition holds when the duty state is at most `MAX_SEED_LOOKAHEAD - 1` epochs after the head block's state.
+No theorem derives that from the network model.
+`index_lt_of_constructAggregate_of_chainSteps` and `lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_chainSteps` carry the two bounds above to the state of the block.
+A block on another branch, which does not descend from the common state, is not covered.
 `constructSyncCommitteeContribution_spec` states the bits of a contribution.
 The bit of a seat is set when its key is the key of the validator of a message on the slot and the root.
 `fastAggregateVerify_getAggregateSignature` shows that honest signatures of attestations on one message aggregate to a signature that the fast aggregate verification accepts.
