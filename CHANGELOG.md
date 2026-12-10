@@ -3063,6 +3063,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, removing a PQ registration of Heze moves the last registration into its place and drops the last place, as consensus-specs#5978 does (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  It removes the first registration of the validator or of the builder key, and before kept the order of the others (`swapRemoveFirst`, `removeValidatorPqRegistration`, `removeBuilderPqRegistration`).
+  `initiateValidatorExit_registrations` and `queueConsolidation_validatorPqRegistrations` state the registrations after the exit with `swapRemoveFirst` in place of a filter.
+  `queueConsolidation_unregistered` and `queueConsolidation_suppresses_pqRegistration` take the new hypothesis `owners`: the registrations before have distinct owners, as `PqRegistrationsDistinct` gives.
+  `swapRemoveFirst_perm_filter` shows that under distinct owners the new list is a permutation of the old filtered one.
+
 - In Lean and Python on the PQ branch, a validator PQ registration request of Heze again accepts credentials of prefix `0x01` or `0x02`, as the `pq` branch of consensus-specs does since its merge d0578e66 of master (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   A validator with credentials of prefix `0x01` registers (`processValidatorPqRegistrationRequest`, `Consensus/Transition/PqRegistrations.lean`).
   `processValidatorPqRegistrationRequest_cases`, `ValidatorPqRegistrationFrom`, `ValidatorPqRefreshReady`, `processValidatorPqRegistrationRequest_handoff` and `processValidatorPqRegistrationRequest_registrations_ok` state `hasExecutionWithdrawalCredential` where they stated `hasCompoundingWithdrawalCredential`.

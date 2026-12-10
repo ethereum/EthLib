@@ -185,15 +185,17 @@ private theorem setValidator_registrations {state after : BeaconState preset for
   obtain ⟨inside, rfl⟩ := setValidator_ok computed
   rfl
 
-/-- An exit of a validator that has not started removes exactly its PQ registration. -/
+/-- An exit of a validator that has not started removes its first PQ registration.
+
+The last registration takes its place. -/
 theorem initiateValidatorExit_registrations {config : Config}
     {state after : BeaconState preset fork} {index : ValidatorIndex} {validator : Validator}
     (found : getValidator state index = .ok validator)
     (notStarted : validator.exitEpoch = FAR_FUTURE_EPOCH)
     (computed : initiateValidatorExit config state index = .ok after) :
     after.validatorPqRegistrations =
-      (fun heze => ⟨(state.validatorPqRegistrations heze).data.filter
-        (·.validatorIndex != index)⟩) := by
+      (fun heze => ⟨swapRemoveFirst (state.validatorPqRegistrations heze).data
+        (·.validatorIndex == index)⟩) := by
   obtain ⟨exiting, found', cases⟩ := initiateValidatorExit_ok computed
   have sameValidator : exiting = validator := by
     rw [found] at found'
@@ -215,8 +217,8 @@ theorem initiateValidatorExit_registrations {config : Config}
       have kept : pair.1.validatorPqRegistrations = state.validatorPqRegistrations :=
         exitQueue_registrations hq
       have queuedRegs : queued.validatorPqRegistrations =
-          fun heze => ⟨(state.validatorPqRegistrations heze).data.filter
-            (·.validatorIndex != index)⟩ := by
+          fun heze => ⟨swapRemoveFirst (state.validatorPqRegistrations heze).data
+            (·.validatorIndex == index)⟩ := by
         rw [queuedEq, removeValidatorPqRegistration, kept]
       rw [setValidator_registrations set, queuedRegs]
 
@@ -342,11 +344,10 @@ theorem pq_registration_deposit_lifecycle {config : Config} {checks : SignatureC
     have removed := initiateValidatorExit_registrations foundExit exitEpoch computedExit
     rw [removed]
     simp only
-    rw [keptDeposit, Array.filter_push]
-    simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-    rw [Array.filter_eq_self]
-    intro r member
-    rw [bne_iff_ne]
+    rw [keptDeposit]
+    -- The appended entry is the only one of the validator, so its removal pops it.
+    refine swapRemoveFirst_push (fun r member => ?_) (beq_self_eq_true index)
+    rw [beq_eq_false_iff_ne]
     intro same
     have held := bound r member
     have valued : r.validatorIndex.toNat = index.toNat := by rw [same]

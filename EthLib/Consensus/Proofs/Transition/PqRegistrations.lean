@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Transition.ParentPayload
 import EthLib.Base.Proofs.MapM
 import EthLib.Base.Proofs.Uint64
+import EthLib.Consensus.Proofs.Mutators
 import Mathlib.Data.List.Nodup
 
 /-!
@@ -299,8 +300,7 @@ theorem removeValidatorPqRegistration_nodup {heze : .hegota ≤ fork ∧ fork < 
     (distinct : ((state.validatorPqRegistrations heze).data.toList.map keys).Nodup) :
     (((removeValidatorPqRegistration state index).validatorPqRegistrations heze).data.toList.map
       keys).Nodup := by
-  simp only [Array.toList_filter]
-  exact distinct.sublist (List.filter_sublist.map keys)
+  exact nodup_map_swapRemoveFirst distinct
 
 /-- Removing the registration of a builder key keeps the data and the owners distinct. -/
 theorem removeBuilderPqRegistration_nodup {heze : .hegota ≤ fork ∧ fork < .pq}
@@ -308,8 +308,7 @@ theorem removeBuilderPqRegistration_nodup {heze : .hegota ≤ fork ∧ fork < .p
     (distinct : ((state.builderPqRegistrations heze).data.toList.map keys).Nodup) :
     (((removeBuilderPqRegistration state pubkey).builderPqRegistrations heze).data.toList.map
       keys).Nodup := by
-  simp only [Array.toList_filter]
-  exact distinct.sublist (List.filter_sublist.map keys)
+  exact nodup_map_swapRemoveFirst distinct
 
 /-- The registrations from Heze hold distinct keys and distinct owners.
 

@@ -157,7 +157,20 @@ def exitQueue (config : Config) (state : BeaconState preset fork) (exitBalance :
   -- Before Electra the queue counts validators, and the state stays the same.
   else return (state, ← exitQueueEpoch config state)
 
+/-- A list without its first element that passes a test, whose place takes the last element.
+
+A list in which no element passes stays the same.
+
+So one removal writes two places of the list, whatever its length. -/
+def swapRemoveFirst {α : Type} (xs : Array α) (test : α → Bool) : Array α :=
+  match xs.findFinIdx? test with
+  -- The last element moves to the found place, then the last place goes.
+  | some found => (xs.set found (xs[xs.size - 1]'(by have := found.isLt; omega))).pop
+  | none => xs
+
 /-- From Heze: the state without the PQ registration of a validator, if it has one.
+
+The last registration takes its place.
 
 Before Heze the state has no registrations, and nothing changes. -/
 abbrev removeValidatorPqRegistration (state : BeaconState preset fork)
@@ -165,7 +178,7 @@ abbrev removeValidatorPqRegistration (state : BeaconState preset fork)
     BeaconState preset fork :=
   { state with
     validatorPqRegistrations := fun heze =>
-      ⟨(state.validatorPqRegistrations heze).data.filter (·.validatorIndex != index)⟩ }
+      ⟨swapRemoveFirst (state.validatorPqRegistrations heze).data (·.validatorIndex == index)⟩ }
 
 /-- The state in which a validator starts to exit, unless it has already started. -/
 def initiateValidatorExit (config : Config) (state : BeaconState preset fork)
