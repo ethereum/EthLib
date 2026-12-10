@@ -94,45 +94,38 @@ theorem supply_selfdestructTransfer {tx tx' : TransactionState}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     tx'.supply + selfdestructBurn fork tx originator beneficiary = tx.supply := by
   have h0 : (0 : U256).toNat = 0 := rfl
-  unfold selfdestructTransfer at h
-  split at h
-  · rename_i hdencun
-    obtain ⟨mid, hm, h⟩ := Base.bind_ok_iff.mp h
+  rcases selfdestructTransfer_eq_ok h with
+    ⟨hdencun, mid, hm, ⟨hburn, h⟩ | ⟨hburn, rfl⟩⟩ | ⟨hdencun, mid, hm, h⟩
+  · -- An account created here and its own beneficiary loses the balance it gets back.
     have moved := TransactionState.supply_moveEther hm
     have created := TransactionState.createdAccounts_moveEther hm
-    split at h
-    · -- An account created here and its own beneficiary loses the balance it gets back.
-      rename_i hburn
-      have hs := TransactionState.supply_setAccountBalance h
-      rw [h0] at hs
-      by_cases same : originator = beneficiary
-      · subst same
-        have balance := (TransactionState.moveEther_self hm).1
-        simp only [selfdestructBurn, true_and, created ▸ hburn, or_true, ↓reduceIte]
-        unfold TransactionState.balanceOf at hs ⊢
-        rw [balance] at hs
-        omega
-      · obtain ⟨-, -, balance, -⟩ := TransactionState.moveEther_eq_ok same hm
-        have hb : mid.balanceOf originator = 0 := by
-          unfold TransactionState.balanceOf
-          rw [balance, BitVec.sub_self]
-          rfl
-        simp only [selfdestructBurn, same, false_and, ↓reduceIte]
-        omega
-    · rename_i hburn
-      cases h
-      have notBurn : ¬(originator = beneficiary ∧
-          (fork < .dencun ∨ (fork < .glamsterdam ∧ originator ∈ tx.createdAccounts))) := by
-        rintro ⟨-, hlt | hcreated⟩
-        · exact Nat.not_lt_of_ge hdencun hlt
-        · exact hburn (created ▸ hcreated)
-      simp only [selfdestructBurn, notBurn, ↓reduceIte, Nat.add_zero]
-      exact moved
+    have hs := TransactionState.supply_setAccountBalance h
+    rw [h0] at hs
+    by_cases same : originator = beneficiary
+    · subst same
+      have balance := (TransactionState.moveEther_self hm).1
+      simp only [selfdestructBurn, true_and, created ▸ hburn, or_true, ↓reduceIte]
+      unfold TransactionState.balanceOf at hs ⊢
+      rw [balance] at hs
+      omega
+    · obtain ⟨-, -, balance, -⟩ := TransactionState.moveEther_eq_ok same hm
+      have hb : mid.balanceOf originator = 0 := by
+        unfold TransactionState.balanceOf
+        rw [balance, BitVec.sub_self]
+        rfl
+      simp only [selfdestructBurn, same, false_and, ↓reduceIte]
+      omega
+  · have created := TransactionState.createdAccounts_moveEther hm
+    have notBurn : ¬(originator = beneficiary ∧
+        (fork < .dencun ∨ (fork < .glamsterdam ∧ originator ∈ tx.createdAccounts))) := by
+      rintro ⟨-, hlt | hcreated⟩
+      · exact Nat.not_lt_of_ge hdencun hlt
+      · exact hburn (created ▸ hcreated)
+    simp only [selfdestructBurn, notBurn, ↓reduceIte, Nat.add_zero]
+    exact TransactionState.supply_moveEther hm
   · -- Before Cancun, the balance goes to the beneficiary, then the account is set to 0.
     --
     -- So an account that is its own beneficiary loses its balance.
-    rename_i hdencun
-    obtain ⟨mid, hm, h⟩ := Base.bind_ok_iff.mp h
     have added := TransactionState.supply_createEther hm
     have hs := TransactionState.supply_setAccountBalance h
     have balance := (TransactionState.getAccount_createEther hm originator).1
@@ -172,26 +165,20 @@ theorem balanceOf_selfdestructTransfer_eq_zero {state after : TransactionState}
     unfold TransactionState.balanceOf
     rw [read]
     rfl
-  unfold selfdestructTransfer at h
-  split at h
-  · rename_i hdencun
-    obtain ⟨mid, moved, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact setZero h
-    · rename_i notCreated
-      cases h
-      apply False.elim
-      apply nonzero
-      unfold selfdestructBurn
-      split
-      · rename_i condition
-        rcases condition.2 with early | created
-        · exact False.elim (Nat.not_lt_of_ge hdencun early)
-        · exact False.elim (notCreated
-            (TransactionState.createdAccounts_moveEther moved ▸ created))
-      · rfl
-  · obtain ⟨mid, _, h⟩ := Base.bind_ok_iff.mp h
-    exact setZero h
+  rcases selfdestructTransfer_eq_ok h with
+    ⟨hdencun, mid, moved, ⟨-, h⟩ | ⟨notCreated, rfl⟩⟩ | ⟨-, mid, -, h⟩
+  · exact setZero h
+  · apply False.elim
+    apply nonzero
+    unfold selfdestructBurn
+    split
+    · rename_i condition
+      rcases condition.2 with early | created
+      · exact False.elim (Nat.not_lt_of_ge hdencun early)
+      · exact False.elim (notCreated
+          (TransactionState.createdAccounts_moveEther moved ▸ created))
+    · rfl
+  · exact setZero h
 
 /-- A burn of SELFDESTRUCT above 0 is from an account to itself, at a fork before Glamsterdam. -/
 theorem of_selfdestructBurn_ne_zero {tx : TransactionState} {originator beneficiary : Address}

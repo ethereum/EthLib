@@ -84,15 +84,10 @@ private theorem nonceLe_setAccountBalance_rev {tx tx' : TransactionState} {addre
 private theorem nonceLe_selfdestructTransfer_rev {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') : NonceLe tx' tx := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (nonceLe_setAccountBalance_rev h).trans (nonceLe_moveEther_rev h1)
-    · cases h
-      exact nonceLe_moveEther_rev h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (nonceLe_setAccountBalance_rev h).trans
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (nonceLe_setAccountBalance_rev h).trans (nonceLe_moveEther_rev h1)
+  · exact nonceLe_moveEther_rev h1
+  · exact (nonceLe_setAccountBalance_rev h).trans
       (nonceLe_modifyState_rev
         (fun _ _ hf => by rw [Account.credit_frame hf]; exact Nat.le_refl _) h1)
 

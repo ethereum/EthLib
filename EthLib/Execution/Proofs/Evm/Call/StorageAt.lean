@@ -31,15 +31,10 @@ theorem keptOrWiped_selfdestructTransfer {address originator beneficiary : Addre
     {tx tx' : TransactionState}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     KeptOrWiped address tx tx' := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (keptOrWiped_moveEther h1).trans (keptOrWiped_setAccountBalance h)
-    · cases h
-      exact keptOrWiped_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (keptOrWiped_createEther h1).trans (keptOrWiped_setAccountBalance h)
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (keptOrWiped_moveEther h1).trans (keptOrWiped_setAccountBalance h)
+  · exact keptOrWiped_moveEther h1
+  · exact (keptOrWiped_createEther h1).trans (keptOrWiped_setAccountBalance h)
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT keeps or wipes every storage. -/

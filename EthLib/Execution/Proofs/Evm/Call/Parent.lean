@@ -23,16 +23,11 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 theorem parent_selfdestructTransfer {tx tx' : TransactionState} {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     tx'.parent = tx.parent := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (TransactionState.parent_setAccountBalance h).trans
-        (TransactionState.parent_moveEther h1)
-    · cases h
-      exact TransactionState.parent_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (TransactionState.parent_setAccountBalance h).trans
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (TransactionState.parent_setAccountBalance h).trans
+      (TransactionState.parent_moveEther h1)
+  · exact TransactionState.parent_moveEther h1
+  · exact (TransactionState.parent_setAccountBalance h).trans
       (TransactionState.parent_createEther h1)
 
 /-- A successful preparation of a creation keeps the block of the state. -/

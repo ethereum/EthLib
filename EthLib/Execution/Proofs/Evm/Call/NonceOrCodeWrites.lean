@@ -171,15 +171,10 @@ theorem keepsNonceOrCode_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     KeepsNonceOrCode tx tx' := by
-  unfold selfdestructTransfer at h
-  split at h
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · exact (keepsNonceOrCode_moveEther h1).trans (keepsNonceOrCode_setAccountBalance h)
-    · cases h
-      exact keepsNonceOrCode_moveEther h1
-  · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    exact (keepsNonceOrCode_createEther h1).trans (keepsNonceOrCode_setAccountBalance h)
+  rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
+  · exact (keepsNonceOrCode_moveEther h1).trans (keepsNonceOrCode_setAccountBalance h)
+  · exact keepsNonceOrCode_moveEther h1
+  · exact (keepsNonceOrCode_createEther h1).trans (keepsNonceOrCode_setAccountBalance h)
 
 /-- The rise of a nonce keeps each nonce or code. -/
 theorem keepsNonceOrCode_incrementNonce {tx tx' : TransactionState} {address : Address}
