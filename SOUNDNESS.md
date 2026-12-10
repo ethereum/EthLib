@@ -6619,11 +6619,11 @@ The registry must hold the key of every honest validator.
 Before Deneb, each attestation of the list must be at most one epoch older than the block.
 The steps of a block before its attestations, and the capacity of a block, are not covered here.
 Satisfiability on a run from genesis is left to the assembled theorem.
-`exists_counted_quorum` (`Consensus/Proofs/PlausibleLivenessSteps.lean`) takes an honest run from a state `x` before Gloas to the last slot of an epoch one or two epochs after that of `x`.
-There a set that the justification test counts for the target holds two thirds of the active stake.
-It assumes that the honest members of the other slots of that epoch hold the flag (`VotesGathered`).
-It also assumes that, at `x`, three times the honest stake without one slot's share covers twice the active stake plus the margin.
+`exists_counted_quorum` (`Consensus/Proofs/PlausibleLivenessSteps.lean`) takes an honest run from a state `x` to a state `z` before Gloas, at the last slot of an epoch one or two epochs after that of `x`.
+Under its premises, a set that the justification test counts for the target holds two thirds of the active stake at `z`.
+Among them, the honest members of the other slots of that epoch hold the flag (`VotesGathered`), and, at `x`, three times the honest stake without one slot's share covers twice the active stake plus the margin.
 `exists_counted_quorum_fork` states the same at every fork.
+From Gloas it also assumes that the registry at `z` has at most 2^40 keys, and it uses the fork forms of the guard and the margin.
 `foldlM_processAttestation_honestSlotAggregate` runs a list of honest aggregates of slots in the same way, from Electra.
 It shares the proof of the list form, so the bookkeeping of the budget and of the flags is written once.
 Each aggregate asks the hypotheses of `processAttestation_honestSlotAggregate` for its slot, and the budget leaves room for one reward for each aggregate.
