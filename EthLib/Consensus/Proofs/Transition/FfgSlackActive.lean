@@ -45,6 +45,19 @@ def activeSetAt {fork : Fork} (state : BeaconState preset fork) (epoch : ℕ) :
     activeSetAt state epoch.toNat = (getActiveValidatorIndices state epoch).toFinset := by
   simp only [activeSetAt, UInt64.ofNat_toNat]
 
+/-- Two branches of a chain from one shared state read one active set in each epoch up to a bound.
+
+The bound is the current epoch of the shared state plus `MAX_SEED_LOOKAHEAD`, capped at `2^64 - 1`.
+
+Each branch is a run of steps of a chain from the shared state, at any fork. -/
+theorem activeSetAt_eq_of_chainSteps {shared left right : ForkedBeaconState preset}
+    (toLeft : Relation.ReflTransGen (ChainStep config checks) shared left)
+    (toRight : Relation.ReflTransGen (ChainStep config checks) shared right) {epoch : Epoch}
+    (fixed : epoch ≤ activityFixedEpoch shared.state) :
+    activeSetAt left.state epoch.toNat = activeSetAt right.state epoch.toNat := by
+  rw [activeSetAt_toNat, activeSetAt_toNat,
+    getActiveValidatorIndices_eq_of_chainSteps toLeft toRight fixed]
+
 /-- The effective balances of each state whose next step may justify a checkpoint.
 
 The state lies on any run of steps from the first state to the last one.

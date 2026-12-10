@@ -1421,6 +1421,20 @@ theorem activeKept_of_chainSteps {first last : ForkedBeaconState preset}
     ActiveKept (activityFixedEpoch first.state) first.state last.state :=
   (chainSteps_kept steps).2
 
+/-- Two runs of steps of a chain from one shared state list the same active validators.
+
+That holds in each epoch up to the fixed epoch of the shared state.
+
+That epoch is its current epoch plus `MAX_SEED_LOOKAHEAD`, capped at `2^64 - 1`. -/
+theorem getActiveValidatorIndices_eq_of_chainSteps {shared left right : ForkedBeaconState preset}
+    (toLeft : Relation.ReflTransGen (ChainStep config checks) shared left)
+    (toRight : Relation.ReflTransGen (ChainStep config checks) shared right) {epoch : Epoch}
+    (fixed : epoch ≤ activityFixedEpoch shared.state) :
+    getActiveValidatorIndices left.state epoch = getActiveValidatorIndices right.state epoch := by
+  -- Each run keeps the activity of the shared state up to its fixed epoch.
+  rw [(activeKept_of_chainSteps toLeft).getActiveValidatorIndices_eq fixed,
+    (activeKept_of_chainSteps toRight).getActiveValidatorIndices_eq fixed]
+
 /-- One step of a chain does not move the current epoch back. -/
 theorem ChainStep.currentEpoch_le {forked after : ForkedBeaconState preset}
     (step : ChainStep config checks forked after) :
