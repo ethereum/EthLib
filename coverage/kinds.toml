@@ -20,6 +20,8 @@ models = [
 ]
 
 refinement = [
+  # The change of the active set along a run, put into the accountable safety model.
+  "EthLib.Consensus.Proofs.DirectSafety.ActiveSetChange",
   # The direct accountable safety proof: the stake of registry keys against the stake model.
   "EthLib.Consensus.Proofs.DirectSafety.Identity",
   # The fork choice of the specification against the models of the fork choice and the network.
