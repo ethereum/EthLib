@@ -16,7 +16,7 @@ A proposer joins network aggregates of one data into one attestation.
 
 Each network aggregate names one committee, with one bit per member of it.
 
-The committees differ, so no validator attests in two of the aggregates.
+The committees differ; with bounds on the state, no validator attests in two of the aggregates.
 
 When each passes the indexed check at a state, so does that attestation.
 
@@ -358,7 +358,9 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
   · obtain ⟨keyed, keyedMember, inside⟩ := List.mem_flatMap.mp inside
     exact (network keyed.2 (inNetwork keyed keyedMember)).2.2.1 validator inside
 
-/-- From Electra, network aggregates of distinct committees of one slot share no attester.
+/-- From Electra, network aggregates of one data and distinct committees share no attester.
+
+Each passes the committee check, and the state meets the bounds of its committees.
 
 It gives the condition of the indexed check that no validator attests in two aggregates. -/
 theorem nodup_flatten_of_distinct_committees {electra : .pectra ≤ fork}
