@@ -124,14 +124,12 @@ theorem processAttesterSlashing_eq_slashValidator_of_single {config : Config}
 private theorem foldlM_slashIfSlashable_flagged {config : Config}
     {indices : List ValidatorIndex} {state after : BeaconState preset fork} {flag : Bool}
     (computed : indices.foldlM (slashIfSlashable config) (state, true) = .ok (after, flag)) :
-    flag = true := by
-  induction indices generalizing state with
-  | nil => simp only [List.foldlM, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
-           exact computed.2.symm
-  | cons index rest ih =>
-    simp only [List.foldlM, bind_ok_iff] at computed
-    obtain ⟨⟨next, nextFlag⟩, stepped, computed⟩ := computed
-    obtain ⟨-, ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩⟩ := slashIfSlashable_cases stepped <;> exact ih computed
+    flag = true :=
+  foldlM_ok_invariant (fun step : BeaconState preset fork × Bool => step.2 = true)
+    (fun ⟨_, _⟩ _ ⟨_, _⟩ set stepped => by
+      obtain ⟨-, ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩⟩ := slashIfSlashable_cases stepped
+      · rfl
+      · exact set) rfl computed
 
 /-- Steps that start with the flag unset set it exactly when one index names a slashable validator.
 
@@ -172,30 +170,24 @@ private theorem foldlM_slashIfSlashable_error {config : Config} {indices : List 
     {step : BeaconState preset fork × Bool} {fault : TransitionError}
     (computed : indices.foldlM (slashIfSlashable config) step = .error fault) :
     ∃ cause, fault = .accessor cause := by
-  induction indices generalizing step with
-  | nil => simp [List.foldlM, pure, Except.pure] at computed
-  | cons index rest ih =>
-    obtain ⟨state, flag⟩ := step
-    simp only [List.foldlM] at computed
-    cases stepped : slashIfSlashable config (state, flag) index with
-    | ok next =>
-      rw [stepped] at computed
-      exact ih computed
-    | error stepFault =>
-      rw [stepped] at computed
-      cases computed
-      simp only [slashIfSlashable, bind, Except.bind] at stepped
-      cases found : getValidator state index with
-      | error cause =>
-        simp [found, liftAccessor, Except.mapError] at stepped
-        exact ⟨_, stepped.symm⟩
-      | ok validator =>
-        simp only [found, liftAccessor, Except.mapError] at stepped
-        split at stepped
-        · cases slashed : slashValidator config state index with
-          | error cause => simp [slashed] at stepped; exact ⟨_, stepped.symm⟩
-          | ok after => simp [slashed, pure, Except.pure] at stepped
-        · simp [pure, Except.pure] at stepped
+  refine foldlM_error_of_step (fun _ => True)
+    (fun fault : TransitionError => ∃ cause, fault = .accessor cause)
+    (fun _ _ _ _ _ => trivial)
+    (fun (pair : BeaconState preset fork × Bool) index stepFault _ stepped => ?_) trivial computed
+  obtain ⟨state, flag⟩ := pair
+  -- A step reads the validator, then slashes it if it is slashable, and nothing else fails.
+  simp only [slashIfSlashable, bind, Except.bind] at stepped
+  cases found : getValidator state index with
+  | error cause =>
+    simp [found, liftAccessor, Except.mapError] at stepped
+    exact ⟨_, stepped.symm⟩
+  | ok validator =>
+    simp only [found, liftAccessor, Except.mapError] at stepped
+    split at stepped
+    · cases slashed : slashValidator config state index with
+      | error cause => simp [slashed] at stepped; exact ⟨_, stepped.symm⟩
+      | ok after => simp [slashed, pure, Except.pure] at stepped
+    · simp [pure, Except.pure] at stepped
 
 /-- Steps over indices of validators that are not slashable return the state and the unset flag. -/
 private theorem foldlM_slashIfSlashable_quiet {config : Config} {indices : List ValidatorIndex}
