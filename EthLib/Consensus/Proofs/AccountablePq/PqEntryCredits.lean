@@ -16,8 +16,6 @@ import all EthLib.Consensus.Proofs.DirectSafety.Apriori.SlotReplay
 
 A credit due at the PQ entry state is at most the effective balance of its source there.
 
-There are at most the limit of pending consolidations, so the credits are at most that many caps.
-
 The PQ upgrade can move the withdrawable epoch of an unregistered source into the window.
 
 When each consolidation backlog fits the delay of unregistered validators, it moves none.
@@ -36,43 +34,6 @@ namespace EthLib.Consensus.DirectSafety
 open Base Apriori
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
-
-/-- Along a run from genesis, the due credits are at most one largest balance per pending entry.
-
-The preset orders its caps. -/
-theorem dueConsolidationCredits_le_limit {g u : ForkedBeaconState preset}
-    (run : Run config checks g u) (genesis : Genesis config checks g) (caps : CapOrder preset)
-    (horizon : Nat) :
-    dueConsolidationCredits u horizon ≤
-      preset.PENDING_CONSOLIDATIONS_LIMIT.toNat * preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat := by
-  unfold dueConsolidationCredits
-  split
-  · rename_i electra
-    have size := run.pendingConsolidations_size_le genesis electra
-    have capped := run.effectiveBalance_capped genesis caps
-    -- From Electra each effective balance is within the cap of a compounding validator.
-    have largest : ∀ v ∈ u.state.validators.data,
-        v.effectiveBalance.toNat ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat := by
-      intro v member
-      have bound := UInt64.le_iff_toNat_le.mp (capped v member)
-      have order := UInt64.le_iff_toNat_le.mp caps.compounding
-      simp only [withdrawalMaxEffectiveBalance, electra, ↓reduceIte, getMaxEffectiveBalance]
-        at bound
-      split at bound <;> omega
-    refine (List.sum_le_length_nsmul _ preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat ?_).trans ?_
-    · intro term member
-      obtain ⟨c, -, rfl⟩ := List.mem_map.mp member
-      cases found : u.state.validators.data[c.sourceIndex.toNat]? with
-      | none => exact Nat.zero_le _
-      | some v =>
-        have bound := largest v (Array.mem_of_getElem? found)
-        simp only
-        split
-        · exact (Nat.min_le_right _ _).trans bound
-        · exact Nat.zero_le _
-    · simp only [List.length_map, Array.length_toList, smul_eq_mul]
-      exact Nat.mul_le_mul_right _ size
-  · exact Nat.zero_le _
 
 /-! ## The sources queued along a branch -/
 
