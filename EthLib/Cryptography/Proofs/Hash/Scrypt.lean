@@ -184,6 +184,8 @@ The theorems below fix the ROMix table and its index, and ROMix in terms of Bloc
 
 They also show that mixing appends ROMix of each block of the input to the output it is given.
 
+`scrypt_steps` composes the three steps of a derivation, RFC 7914 §6.
+
 No theorem states the values of Salsa20/8 or BlockMix.
 -/
 
@@ -387,6 +389,49 @@ theorem mixBlocks_ok_extract {input : ByteArray} {n r count : Nat} (positive : 0
   refine ⟨mixed, h, size, fun k below => ?_⟩
   have := mixBlocks_extract h k below
   simpa only [Nat.zero_add, ByteArray.size_empty] using this
+
+/-- A successful derivation runs the three steps of RFC 7914 §6.
+
+This direction reads the steps from a derivation; `scrypt_ok_iff` gives the conditions for one. -/
+theorem scrypt_steps {password salt key : ByteArray} {n r p length : Nat}
+    (h : scrypt password salt n r p length = .ok key) :
+    ∃ expanded mixed,
+      -- Step 1: PBKDF2 expands the password into `p` blocks of `128 * r` bytes.
+      Pbkdf2.pbkdf2 password salt 1 (p * 128 * r) = .ok expanded ∧
+      -- Step 2: block `k` of the mixed bytes is ROMix of block `k` of the expanded bytes.
+      mixed.size = 128 * r * p ∧
+      (∀ k, k < p →
+        romix (expanded.extract (128 * r * k) (128 * r * k + 128 * r)) n r
+          = .ok (mixed.extract (128 * r * k) (128 * r * k + 128 * r))) ∧
+      -- Step 3: PBKDF2 of the password, with the mixed bytes as salt, is the key.
+      Pbkdf2.pbkdf2 password mixed 1 length = .ok key := by
+  obtain ⟨hr, hc, hp, hpm, -, -, -, -⟩ := scrypt_ok_iff.mp ⟨key, h⟩
+  have cost := validCost_iff.mpr hc
+  unfold scrypt at h
+  simp only [bind, Except.bind, MonadExcept.throw, Except.mapError] at h
+  simp only [Nat.ne_of_gt hr, ↓reduceIte, cost, Bool.not_true, Bool.false_eq_true,
+    Nat.ne_of_gt hp, Nat.not_lt.mpr hpm, or_self] at h
+  split at h
+  · simp at h
+  split at h
+  · simp at h
+  -- Step 1 succeeds with `expanded`.
+  cases h1 : Pbkdf2.pbkdf2 password salt 1 (p * 128 * r) with
+  | error e => simp [h1] at h
+  | ok expanded =>
+    simp only [h1] at h
+    -- Step 2 succeeds, and its blocks are ROMix of the expanded blocks.
+    obtain ⟨mixed, h2, size, blocks⟩ := mixBlocks_ok_extract (input := expanded) (count := p) hr
+      cost (by
+        rw [Pbkdf2.pbkdf2_size h1, Nat.mul_comm p 128, Nat.mul_assoc, Nat.mul_assoc,
+          Nat.mul_comm p r]
+        exact Nat.le_refl _)
+    rw [h2] at h
+    refine ⟨expanded, mixed, rfl, size, blocks, ?_⟩
+    -- Step 3 is the result.
+    cases h3 : Pbkdf2.pbkdf2 password mixed 1 length with
+    | error e => simp [h3] at h
+    | ok key' => simp_all
 
 /-! ## Error codes -/
 

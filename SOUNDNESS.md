@@ -1506,7 +1506,9 @@ ROMix reads its table at indices that depend on its input, so a test vector chec
 `mixBlocks_extract` states that when mixing succeeds, block `k` of the mixed output is ROMix of block `k` of the input.
 `mixBlocks_ok_extract` states RFC 7914 §6, step 2, for the arguments that scrypt passes to mixing.
 With valid parameters and enough input, mixing succeeds with `count` blocks, and block `k` of its output is ROMix of block `k` of its input.
-No theorem states that scrypt returns PBKDF2 of the mixed blocks, steps 1 and 3 of RFC 7914 §6.
+`scrypt_steps` states RFC 7914 §6 for a derivation that succeeds.
+Step 1 expands the password with PBKDF2, and step 2 applies ROMix to each block.
+Step 3 is PBKDF2 of the password with the mixed blocks as salt.
 These theorems state ROMix in terms of BlockMix as the code computes BlockMix; no theorem states the values of Salsa20/8 or BlockMix.
 No theorem relates Salsa20/8, BlockMix or the derivation to an independent model of RFC 7914.
 The Python tests (`bindings/python/tests/hmac_kdf/test_password_kdf.py`) check the Salsa20/8, BlockMix, ROMix, PBKDF2-HMAC-SHA256 and scrypt vectors of RFC 7914 §§8 to 12.
