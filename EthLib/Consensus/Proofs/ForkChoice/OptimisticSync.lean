@@ -15,6 +15,10 @@ These proofs cover the optimistic import of a block and the latest verified ance
 They cover the payload chain of a block, and how a valid or an invalid payload changes the store.
 
 They also cover the optimistic head and node, and the domains an optimistic validator may not sign.
+
+From Gloas, with linked bids, an invalid payload drops the optimistic roots the fork choice drops.
+
+It also drops the first invalid block, which the fork choice keeps without its payload.
 -/
 
 @[expose] public section
@@ -1270,6 +1274,352 @@ theorem onInvalidatedPayload_removeDescendants (before : fork < .glamsterdam)
       simp [member, descends]
     · have absent : root ∉ roots := fun member => descends ((members root).mp member).2
       simp [absent, descends, known]
+
+/-- The status of a node that a payload chain reaches with an expected hash.
+
+None is the start of the chain, a pending node.
+
+The block hash of the node's bid is a full node, and another hash an empty node. -/
+private def expectedStatus (gloas : .glamsterdam ≤ fork) (block : BeaconBlock preset fork) :
+    Option Hash32 → PayloadStatus
+  | none => .pending
+  | some hash =>
+    if hash = (block.body.signedExecutionPayloadBid gloas).message.blockHash then .full else .empty
+
+variable {store} in
+/-- From Gloas, a payload chain holds a block exactly when the fork choice walk reaches its payload.
+
+The walk starts from the node with the status that the expected hash gives.
+
+With no expected hash the chain also holds its own first block.
+
+The bids must be linked, and the expected hash must be a hash of the bid of the first block. -/
+private theorem mem_payloadsOnChain_iff (gloas : .glamsterdam ≤ fork)
+    {forkChoice : Store preset fork} (same : store.blocks = forkChoice.blocks)
+    (linked : forkChoice.LinkedBids) {first root : Root} {all : List Root}
+    (chained : store.chain root = .ok all) {block : BeaconBlock preset fork}
+    (known : store.blocks[root]? = some block) {expected : Option Hash32}
+    (aligned : ∀ hash, expected = some hash →
+      hash = (block.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        hash = (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) :
+    first ∈ store.payloadsOnChain gloas expected all ↔
+      (expected = none ∧ root = first) ∨
+        forkChoice.isAncestor ⟨root, expectedStatus gloas block expected⟩ ⟨first, .full⟩ =
+          .ok true := by
+  induction root using chain.induct (store := store) generalizing all block expected with
+  | case1 root unknown =>
+    rw [known] at unknown
+    cases unknown
+  | case2 root this thisFound unknown =>
+    rw [known, Option.some.injEq] at thisFound
+    subst thisFound
+    rw [chain_of_parent_unknown store known unknown, Except.ok.injEq] at chained
+    subst chained
+    rw [Store.isAncestor_full_iff gloas]
+    rw [same] at known unknown
+    -- The walk stops at the block, or fails at its unknown parent.
+    have walk : ∀ firstBlock : BeaconBlock preset fork,
+        forkChoice.blocks[first]? = some firstBlock →
+        (forkChoice.getAncestor ⟨root, expectedStatus gloas block expected⟩ firstBlock.slot =
+            .ok ⟨first, .full⟩ ↔ root = first ∧ expectedStatus gloas block expected = .full) := by
+      intro firstBlock firstFound
+      by_cases le : block.slot ≤ firstBlock.slot
+      · rw [Store.getAncestor_of_le known le]
+        simp [ForkChoiceNode.mk.injEq]
+      · rw [Store.getAncestor]
+        split
+        · simp_all
+        · rename_i b bFound
+          rw [known, Option.some.injEq] at bFound
+          subst bFound
+          simp only [le, ↓reduceIte]
+          split
+          · simp only [reduceCtorEq, false_iff, not_and]
+            intro rfl
+            rw [known, Option.some.injEq] at firstFound
+            subst firstFound
+            exact absurd (UInt64.le_refl _) le
+          · simp_all
+    simp only [payloadsOnChain, same ▸ known, List.mem_ite_nil_right, List.mem_singleton]
+    constructor
+    · rintro ⟨kept, rfl⟩
+      cases expected with
+      | none => exact .inl ⟨rfl, rfl⟩
+      | some hash =>
+        refine .inr ⟨block, known, (walk block known).mpr ⟨rfl, ?_⟩⟩
+        simp only [Option.all_some, beq_iff_eq] at kept
+        simp [expectedStatus, kept]
+    · rintro (⟨rfl, rfl⟩ | ⟨firstBlock, firstFound, walked⟩)
+      · exact ⟨rfl, rfl⟩
+      · obtain ⟨rfl, full⟩ := (walk firstBlock firstFound).mp walked
+        refine ⟨?_, rfl⟩
+        cases expected with
+        | none => rfl
+        | some hash =>
+          simp only [expectedStatus] at full
+          split at full
+          · simp_all
+          · cases full
+  | case3 root this thisFound parent parentFound lower ih =>
+    rw [known, Option.some.injEq] at thisFound
+    subst thisFound
+    rw [chain_of_lower store known parentFound lower, bind_ok_iff] at chained
+    obtain ⟨rest, restOk, chained⟩ := chained
+    simp only [pure, Except.pure, Except.ok.injEq] at chained
+    subst chained
+    -- The roots after the block sit below it, so neither the block nor a later root is among them.
+    have below : ∀ other ∈ rest, ∀ otherBlock : BeaconBlock preset fork,
+        store.blocks[other]? = some otherBlock → otherBlock.slot < block.slot := by
+      intro other mem otherBlock otherFound
+      obtain ⟨b, bFound, le⟩ := chain_slot_le store restOk parentFound other mem
+      rw [otherFound, Option.some.injEq] at bFound
+      subst bFound
+      exact UInt64.lt_iff_toNat_lt.mpr (Nat.lt_of_le_of_lt le (UInt64.lt_iff_toNat_lt.mp lower))
+    let bid := (block.body.signedExecutionPayloadBid gloas).message
+    -- The hash that the chain expects at the parent, and the status the walk gives the parent.
+    let next := if expected.all (· == bid.blockHash) then some bid.parentBlockHash else expected
+    have nextParent : next = some bid.parentBlockHash := by
+      by_cases kept : expected.all (· == bid.blockHash)
+      · simp [next, kept]
+      · cases expected with
+        | none => simp at kept
+        | some hash =>
+          simp only [Option.all_some, beq_iff_eq] at kept
+          simp only [next, Option.all_some, beq_iff_eq, kept, ↓reduceIte]
+          exact congrArg some ((aligned hash rfl).resolve_left kept)
+    have parentStatus :
+        expectedStatus gloas parent next = Store.parentPayloadStatus block parent := by
+      rw [nextParent]
+      simp [expectedStatus, Store.parentPayloadStatus, gloas, bid]
+    have ihNext := ih restOk (block := parent) parentFound (expected := next) (by
+      intro hash isNext
+      rw [nextParent, Option.some.injEq] at isNext
+      subst isNext
+      exact linked _ block parent (same ▸ known) (same ▸ parentFound) gloas)
+    rw [nextParent] at ihNext
+    simp only [reduceCtorEq, false_and, false_or] at ihNext
+    rw [← nextParent, parentStatus] at ihNext
+    -- The list after the block is the parent's chain, filtered from the hash it expects.
+    have listEq : store.payloadsOnChain gloas expected (root :: rest) =
+        (if expected.all (· == bid.blockHash) then [root] else []) ++
+          store.payloadsOnChain gloas next rest := by
+      simp only [payloadsOnChain, known, next, bid]
+      split <;> simp
+    rw [listEq, List.mem_append, ihNext]
+    rw [same] at known parentFound
+    -- The walk from the parent stops at once below the block, at the parent's node.
+    have parentWalk : ∀ {slot : Slot}, parent.slot ≤ slot →
+        forkChoice.getAncestor ⟨block.parentRoot, Store.parentPayloadStatus block parent⟩ slot =
+          .ok ⟨block.parentRoot, Store.parentPayloadStatus block parent⟩ :=
+      fun le => Store.getAncestor_of_le parentFound le
+    by_cases here : root = first
+    · subst here
+      -- The parent's walk never reaches the block, which sits above it.
+      have notParent : ¬ forkChoice.isAncestor ⟨block.parentRoot,
+          Store.parentPayloadStatus block parent⟩ ⟨root, .full⟩ = .ok true := by
+        rw [Store.isAncestor_full_iff gloas]
+        rintro ⟨firstBlock, firstFound, walked⟩
+        rw [known, Option.some.injEq] at firstFound
+        subst firstFound
+        rw [parentWalk (UInt64.le_of_lt lower), Except.ok.injEq, ForkChoiceNode.mk.injEq]
+          at walked
+        rw [walked.1, known, Option.some.injEq] at parentFound
+        subst parentFound
+        exact absurd lower (UInt64.lt_irrefl _)
+      -- The block's own walk stops at the block, with the status that the hash gives.
+      have own : forkChoice.isAncestor ⟨root, expectedStatus gloas block expected⟩ ⟨root, .full⟩ =
+          .ok true ↔ expectedStatus gloas block expected = .full := by
+        rw [Store.isAncestor_full_iff gloas]
+        constructor
+        · rintro ⟨firstBlock, firstFound, walked⟩
+          rw [known, Option.some.injEq] at firstFound
+          subst firstFound
+          rw [Store.getAncestor_of_le known (UInt64.le_refl _), Except.ok.injEq,
+            ForkChoiceNode.mk.injEq] at walked
+          exact walked.2
+        · intro full
+          exact ⟨block, known, by rw [Store.getAncestor_of_le known (UInt64.le_refl _), full]⟩
+      rw [own]
+      simp only [notParent, or_false, List.mem_ite_nil_right, List.mem_singleton, and_true]
+      cases expected with
+      | none => simp [expectedStatus]
+      | some hash => simp [expectedStatus, bid]
+    · -- Below the block's slot the two walks agree, and above it neither reaches the other root.
+      have notHere : first ∉ (if expected.all (· == bid.blockHash) then [root] else []) := by
+        split <;> simp [Ne.symm here]
+      simp only [notHere, false_or, here, and_false]
+      rw [Store.isAncestor_full_iff gloas, Store.isAncestor_full_iff gloas]
+      refine exists_congr fun firstBlock => and_congr_right fun firstFound => ?_
+      by_cases le : block.slot ≤ firstBlock.slot
+      · rw [Store.getAncestor_of_le (node := ⟨root, expectedStatus gloas block expected⟩) known le,
+          parentWalk (UInt64.le_trans (UInt64.le_of_lt lower) le)]
+        simp only [Except.ok.injEq, ForkChoiceNode.mk.injEq, here, false_and, iff_false,
+          not_and]
+        intro parentIsFirst
+        rw [parentIsFirst, firstFound, Option.some.injEq] at parentFound
+        subst parentFound
+        exact absurd (UInt64.lt_of_lt_of_le lower le) (UInt64.lt_irrefl _)
+      · rw [Store.getAncestor_step (node := ⟨root, expectedStatus gloas block expected⟩) known le
+          parentFound lower]
+  | case4 root this thisFound parent parentFound notLower =>
+    rw [known, Option.some.injEq] at thisFound
+    subst thisFound
+    rw [chain_of_not_lower store known parentFound notLower] at chained
+    cases chained
+
+variable {store} in
+/-- From Gloas, an invalid payload drops an optimistic root exactly when the fork choice drops it.
+
+The first invalid block itself also leaves, while the fork choice keeps it without its payload. -/
+theorem onInvalidatedPayload_removeFullDescendants (gloas : .glamsterdam ≤ fork)
+    -- The two stores hold the same blocks, with linked bids.
+    {forkChoice : Store preset fork} (same : store.blocks = forkChoice.blocks)
+    (linked : forkChoice.LinkedBids) {first : Root} {kept : OptimisticStore preset fork}
+    -- Both removals start from the same first invalid block and succeed.
+    (invalidated : store.onInvalidatedPayload first = .ok kept) {after : Store preset fork}
+    (removed : forkChoice.removeFullDescendants gloas first = .ok after) {root : Root}
+    (optimistic : root ∈ store.optimisticRoots) :
+    root ∈ kept.optimisticRoots ↔ root ≠ first ∧ after.blocks.contains root := by
+  -- The invalidation reads the payload chain of every optimistic root.
+  have read := invalidated
+  simp only [onInvalidatedPayload, bind_ok_iff] at read
+  obtain ⟨_, filtered, -⟩ := read
+  obtain ⟨_, checked⟩ := filterMapM_ok_of_mem filtered root optimistic
+  obtain ⟨roots, walked, -⟩ := bind_ok_iff.mp checked
+  obtain ⟨all, chained, rfl⟩ := payloadChain_ok_of_glamsterdam store gloas walked
+  have keptIff : root ∈ kept.optimisticRoots ↔ first ∉ store.payloadsOnChain gloas none all := by
+    rw [(onInvalidatedPayload_spec store invalidated).1]
+    constructor
+    · rintro ⟨-, other, otherOk, absent⟩
+      rw [walked, Except.ok.injEq] at otherOk
+      exact otherOk ▸ absent
+    · exact fun absent => ⟨optimistic, _, walked, absent⟩
+  obtain ⟨block, -, known, -⟩ := chain_cons store chained
+  -- The payload chain holds the first block exactly when it is the root.
+  --
+  -- Or else when the root's walk reaches its payload.
+  rw [keptIff, mem_payloadsOnChain_iff gloas same linked chained known (by simp)]
+  simp only [expectedStatus, true_and, not_or]
+  rw [same] at known
+  have contains : forkChoice.blocks.contains root := by
+    rw [Std.TreeMap.contains_eq_isSome_getElem?, known]
+    rfl
+  rcases Store.removeFullDescendants_eq removed with ⟨unknown, unchanged⟩ |
+      ⟨dropped, -, members, -, rfl⟩
+  · -- An unknown first block is reached by no walk, and the fork choice keeps every block.
+    have notReached :
+        ¬ forkChoice.isAncestor ⟨root, .pending⟩ ⟨first, .full⟩ = .ok true := by
+      rw [Store.isAncestor_full_iff gloas]
+      rintro ⟨firstBlock, firstFound, -⟩
+      simp [Std.TreeMap.contains_eq_isSome_getElem?, firstFound] at unknown
+    rw [unchanged]
+    simp [notReached, contains]
+  · -- Otherwise the fork choice drops exactly the blocks whose walk reaches that payload.
+    show _ ↔ _ ∧ ((forkChoice.removeBlocks dropped).blocks.contains root)
+    simp only [Std.TreeMap.contains_eq_isSome_getElem?, Store.removeBlocks_blocks]
+    by_cases reached : forkChoice.isAncestor ⟨root, .pending⟩ ⟨first, .full⟩ = .ok true
+    · have member := (members root).mpr ⟨contains, reached⟩
+      simp [member, reached]
+    · have absent : root ∉ dropped := fun member => reached ((members root).mp member).2
+      simp [absent, reached, known]
+
+/-! ## Without linked bids the two removals differ
+
+Take three blocks of the minimal preset at Gloas, at slots 1, 2 and 3, each on the one before.
+
+The first is the first invalid block, and the list of their roots from the top is the top's chain.
+
+The payload chain carries its expected hash past a skipped block.
+
+The walk of the fork choice reads each edge alone.
+-/
+
+open Serialization.Ssz in
+/-- A body of the minimal preset at Gloas, empty except for a bid with two hashes. -/
+private def separatingBody (parentHash hash : Hash32) :
+    BeaconBlockBody Preset.minimal .glamsterdam where
+  randaoReveal := Vector.replicate 96 0
+  eth1Data := fun _ => ⟨Vector.replicate 32 0, 0, Vector.replicate 32 0⟩
+  graffiti := Vector.replicate 32 0
+  proposerSlashings := ⟨#[], withinBound_zero _⟩
+  attesterSlashings := ⟨#[], withinBound_zero _⟩
+  attestations := ⟨#[], withinBound_zero _⟩
+  deposits := fun _ => ⟨#[], withinBound_zero _⟩
+  voluntaryExits := ⟨#[], withinBound_zero _⟩
+  syncAggregate := fun _ => ⟨⟨Vector.replicate _ false⟩, Vector.replicate 96 0⟩
+  executionPayload := fun during => absurd during.2 (by decide)
+  blsToExecutionChanges := fun _ => ⟨#[], withinBound_zero _⟩
+  blobKzgCommitments := fun during => absurd during.2 (by decide)
+  executionRequests := fun during => absurd during.2 (by decide)
+  -- The bid builds on the parent hash and names the block hash; its other fields are zero.
+  signedExecutionPayloadBid := fun _ =>
+    ⟨⟨parentHash, Vector.replicate 32 0, hash, Vector.replicate 32 0, Vector.replicate 20 0, 0, 0,
+      0, 0, 0, ⟨#[], withinBound_zero _⟩, Vector.replicate 32 0, fun h => absurd h (by decide)⟩,
+      Vector.replicate 96 0⟩
+  payloadAttestations := fun _ => ⟨#[], by simp⟩
+  parentExecutionRequests := fun _ =>
+    ⟨⟨#[], withinBound_zero _⟩, ⟨#[], withinBound_zero _⟩, ⟨#[], withinBound_zero _⟩,
+      fun _ => ⟨#[], by simp⟩, fun _ => ⟨#[], by simp⟩⟩
+
+/-- A block at a slot, on the root of 32 bytes of a value, whose bid has two hashes. -/
+private def separatingBlock (slot : Slot) (parent : UInt8) (parentHash hash : Hash32) :
+    BeaconBlock Preset.minimal .glamsterdam :=
+  ⟨slot, 0, Vector.replicate 32 parent, Vector.replicate 32 0, separatingBody parentHash hash⟩
+
+/-- The three blocks, at the roots of 32 bytes of 1, 2 and 3.
+
+The first builds on the hash of 0s and names the hash of 1s.
+
+The middle names the hash of 2s, and the top the hash of 3s, each with the given parent hash. -/
+private def separatingStore (middleParent topParent : Hash32) :
+    OptimisticStore Preset.minimal .glamsterdam :=
+  ⟨[], ⟨Vector.replicate 32 3, .pending⟩,
+    ((∅ : Std.TreeMap Root _).insert (Vector.replicate 32 1)
+        (separatingBlock 1 0 (Vector.replicate 32 0) (Vector.replicate 32 1))
+      |>.insert (Vector.replicate 32 2)
+        (separatingBlock 2 1 middleParent (Vector.replicate 32 2))
+      |>.insert (Vector.replicate 32 3)
+        (separatingBlock 3 2 topParent (Vector.replicate 32 3)))⟩
+
+-- The middle builds on the first without its payload, and the top names the first's payload.
+--
+-- The top's parent hash is neither hash of the middle's bid, so the bids are not linked.
+--
+-- The payload chain skips the middle and keeps the first, so the optimistic set drops the top.
+example : (separatingStore (Vector.replicate 32 0) (Vector.replicate 32 1)).payloadsOnChain
+    (by decide) none [Vector.replicate 32 3, Vector.replicate 32 2, Vector.replicate 32 1] =
+    [Vector.replicate 32 3, Vector.replicate 32 1] := by decide +kernel
+
+-- Both edges are empty, so the walk of the top reaches the first without its payload.
+--
+-- So the fork choice keeps the top.
+example :
+    Store.parentPayloadStatus (separatingBlock 3 2 (Vector.replicate 32 1) (Vector.replicate 32 3))
+        (separatingBlock 2 1 (Vector.replicate 32 0) (Vector.replicate 32 2)) = .empty ∧
+      Store.parentPayloadStatus
+        (separatingBlock 2 1 (Vector.replicate 32 0) (Vector.replicate 32 2))
+        (separatingBlock 1 0 (Vector.replicate 32 0) (Vector.replicate 32 1)) = .empty := by
+  decide +kernel
+
+-- The middle builds on the first's payload, and the top on a hash of 9s that no bid names.
+--
+-- The top's parent hash is neither hash of the middle's bid, so the bids are not linked.
+--
+-- The payload chain keeps only the top, so the optimistic set keeps it.
+example : (separatingStore (Vector.replicate 32 1) (Vector.replicate 32 9)).payloadsOnChain
+    (by decide) none [Vector.replicate 32 3, Vector.replicate 32 2, Vector.replicate 32 1] =
+    [Vector.replicate 32 3] := by decide +kernel
+
+-- The top's edge is empty and the middle's is full, so the walk reaches the first's payload.
+--
+-- So the fork choice drops the top.
+example :
+    Store.parentPayloadStatus (separatingBlock 3 2 (Vector.replicate 32 9) (Vector.replicate 32 3))
+        (separatingBlock 2 1 (Vector.replicate 32 1) (Vector.replicate 32 2)) = .empty ∧
+      Store.parentPayloadStatus
+        (separatingBlock 2 1 (Vector.replicate 32 1) (Vector.replicate 32 2))
+        (separatingBlock 1 0 (Vector.replicate 32 0) (Vector.replicate 32 1)) = .full := by
+  decide +kernel
 
 end OptimisticStore
 
