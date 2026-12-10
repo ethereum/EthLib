@@ -65,7 +65,12 @@ private theorem readHeader_encodeHeader (type : UInt16) (length : Nat) (h : leng
     match (ByteOrder.toBE 2 type.toNat).toList, ByteOrder.length_toList_toBE 2 type.toNat with
     | [a, b], _ => ⟨a, b, rfl⟩
   generalize hv : ByteOrder.toLE 4 length = v at hl
-  rw [vector_four v] at hv hl
+  -- Name the four bytes of the length, so that the header is a literal array.
+  have four : v = #v[v[0], v[1], v[2], v[3]] := by
+    ext i hi
+    match i, hi with
+    | 0, _ | 1, _ | 2, _ | 3, _ => rfl
+  rw [four] at hv hl
   have he : encodeHeader type length = ⟨#[a, b, v[0], v[1], v[2], v[3], 0, 0]⟩ := by
     rw [encodeHeader, hab, hv]
     rfl

@@ -2685,6 +2685,19 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Base/Proofs/Bytes.lean` drops the lemmas about byte arrays that repeat Lean core or that no proof uses.
+  It keeps the facts that core lacks in one section.
+  - `byteArray_getElem_eq_get!` is removed.
+    The RLP proofs read one byte as `input[pos]!`, the read that Lean core states its lemmas for, and rewrite with `getElem!_pos` from right to left.
+    So `extract_toList_cons` and `extract_toList_eq_cons` (`Serialization/Proofs/Rlp/Bytes.lean`) and `readItem_prefix` (`Serialization/Proofs/Rlp/RoundTrip.lean`) state `input[pos]!` in place of `input.get! pos`.
+  - `byteArray_extract_eq_self_of_le` is removed; `ByteArray.extract_zero_max_size` of Lean core gives the same slice once `stop` is written `max stop b.size` with `Nat.max_eq_left`.
+  - `byteArray_getElem?_extract` is removed, since no proof uses it.
+  - `forIn_loop_eq_forIn_drop` is now private, and `vector_four` is removed: its two users prove the fact in place.
+  - The lemmas about `get!` stay, since the BLS compression proofs read bytes with it.
+    They now derive from the lemmas of Lean core about `[i]!`.
+
+  Migration: write `b[i]!` for `b.get! i` in the RLP statements above, and use `ByteArray.extract_zero_max_size` as above.
+
 - `BlobSchedule.ofNat?` (`Base/ChainConfig.lean`) becomes `BlobSchedule.ofNat`, which returns `Except BlobScheduleError BlobSchedule`.
   The new `BlobScheduleError` names the first bound that the numbers break: `targetAboveMax`, `maxZero`, `maxBlobGasOverflow` or `fractionZero`, checked in that order.
   `ConfigError.blobEntryOutOfBounds` takes that error as a second argument; its code stays 5.
