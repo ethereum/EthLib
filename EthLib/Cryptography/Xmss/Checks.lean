@@ -21,12 +21,18 @@ namespace EthLib.Cryptography.Xmss
 
 open Base
 
+/-- The 36 bytes that leanXMSS signs for a 32-byte root: the root, then four zero bytes.
+
+A signing root and the message of a proof of possession are 32 bytes, so both are padded. -/
+def padToMessage (root : Bytes32) : Bytes36 :=
+  root ++ (Vector.replicate 4 0 : Vector UInt8 4)
+
 /-- Keys that signed one message, as a STARK proof states them. -/
 structure XMSSAggregateStatement where
   /-- The keys, in order. -/
   pubkeys : Array XMSSPubkey
   /-- The message that each key signed. -/
-  message : Bytes32
+  message : Bytes36
   deriving DecidableEq, Repr
 
 /-- The checks of leanXMSS signatures and of their STARK proofs. -/
@@ -34,7 +40,7 @@ structure XMSSChecks where
   /-- Whether a signature is one of a message by a key, at the leaf that the signature carries.
 
   It accepts any leaf: a rule that restricts the leaf checks it apart. -/
-  verify : XMSSPubkey → Bytes32 → XMSSSignature → Bool
+  verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool
   /-- Whether the bytes of a proof prove a signature for each statement and each of its keys.
 
   Each such signature should be one of the message of its statement.
@@ -63,7 +69,7 @@ def XMSSChecks.acceptAll : XMSSChecks where
 The specification takes them as an argument, as it takes the checks. -/
 structure XMSSProver where
   /-- The signature of a message by a secret key, at a leaf of its tree. -/
-  sign : Bytes32 → UInt64 → Bytes32 → XMSSSignature
+  sign : Bytes32 → UInt64 → Bytes36 → XMSSSignature
   /-- A proof of signatures for statements: for each statement, one for each key, in order. -/
   proveAggregates : Array XMSSAggregateStatement → Array (Array XMSSSignature) → ByteArray
   /-- One proof of the union of the claims that some proofs prove. -/

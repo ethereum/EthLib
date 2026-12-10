@@ -55,7 +55,7 @@ require PolyFun from git "https://github.com/Verified-zkEVM/PolyFun" @
 --
 -- So a VCVio bump must also build its modules that EthLib imports.
 require statement from git "https://github.com/leanEthereum/leanVM" @
-  "7784c66c30b7dd8e06423058190a7cb4f73511ef" / "formal/Statement"
+  "c61a17c4349fc810cb3715cf6d7ae71a871da365" / "formal/Statement"
 
 -- leanVM's proofs of leanXMSS, for its proofs that the byte codecs are inverses only.
 --
@@ -69,7 +69,7 @@ require statement from git "https://github.com/leanEthereum/leanVM" @
 --
 -- So the two pins must stay equal.
 require «lean-xmss-security» from git "https://github.com/leanEthereum/leanVM" @
-  "7784c66c30b7dd8e06423058190a7cb4f73511ef" / "formal/lean_xmss"
+  "c61a17c4349fc810cb3715cf6d7ae71a871da365" / "formal/lean_xmss"
 
 @[default_target]
 lean_lib «EthLib» where

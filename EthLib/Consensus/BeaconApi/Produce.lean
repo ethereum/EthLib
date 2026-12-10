@@ -83,7 +83,7 @@ def CandidateBid.ofBid (state : BeaconState preset fork) (gloas : .glamsterdam â
   let builder â† getBuilder state gloas signed.message.builderIndex
   -- Its key is the signer of the bid: before PQ its BLS key.
   --
-  -- From PQ the 48-byte form of its leanXMSS key, 16 zero bytes then the key.
+  -- From PQ the 48-byte form of its leanXMSS key, 12 zero bytes then the key.
   --
   -- The registry holds that form, and requests name the key by it.
   --

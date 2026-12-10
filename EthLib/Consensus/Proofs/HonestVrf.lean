@@ -8,7 +8,7 @@ public import EthLib.Cryptography.Proofs.Merkle.Completeness
 
 From PQ, the reveal of a slot by an honest validator opens the leaf of the slot under its VRF root.
 
-This needs the slot in the tree, below `2^31`.
+This needs the slot in the tree, below `2^32`.
 
 A later slot has a leaf that commits to the whole slot, which no leaf of the tree does.
 -/
@@ -74,7 +74,7 @@ theorem computeVrfNode_zero (vrfSeed : Bytes32) (index : UInt64) :
 /-- A node above height 0 hashes its children at twice its index and the next index.
 
 This needs every leaf below the node under `2^64`. -/
-theorem computeVrfNode_succ {vrfSeed : Bytes32} {height index : UInt64} {left right : Bytes32}
+theorem computeVrfNode_succ {vrfSeed : Bytes32} {height index : UInt64} {left right : Bytes36}
     (fits : (index.toNat + 1) * 2 ^ (height.toNat + 1) ≤ 2 ^ 64)
     (leftOk : computeVrfNode vrfSeed height (2 * index) = .ok left)
     (rightOk : computeVrfNode vrfSeed height (2 * index + 1) = .ok right) :
@@ -121,7 +121,7 @@ That node has index `floor(slot / 2^h) XOR 1`, and it has a value, for every slo
 theorem computeVrfNode_branch (vrfSeed : Bytes32) (slot : Slot) (h : Fin VRF_TREE_DEPTH.toNat) :
     computeVrfNode vrfSeed (UInt64.ofNat h) (UInt64.ofNat ((slot.toNat / 2 ^ h.val) ^^^ 1)) =
       .ok (computeVrfProof vrfSeed slot)[h.val + 1] := by
-  have depth : VRF_TREE_DEPTH.toNat = 31 := rfl
+  have depth : VRF_TREE_DEPTH.toNat = 32 := rfl
   obtain ⟨h, below⟩ := h
   rw [depth] at below
   -- The quotient of the slot by `2^h` is below `2^(64 - h)`, an even number.
@@ -157,10 +157,10 @@ theorem computeVrfNode_branch (vrfSeed : Bytes32) (slot : Slot) (h : Fin VRF_TRE
   rw [computeVrfNode_of_le fits, heightNat, indexNat]
   -- The branch lists the sibling of each ancestor of the leaf, one per height.
   have listed :=
-    ofFn_take_siblings vrfNodeHash (vrfLeaves vrfSeed) ⟨0, slot.toNat⟩ 31 31 (Nat.le_refl 31)
+    ofFn_take_siblings vrfNodeHash (vrfLeaves vrfSeed) ⟨0, slot.toNat⟩ 32 32 (Nat.le_refl 32)
   rw [List.take_of_length_le (by simp)] at listed
   have entry : (computeVrfProof vrfSeed slot)[h + 1] =
-      (path vrfNodeHash (vrfLeaves vrfSeed) 31 slot.toNat).run[h] := by
+      (path vrfNodeHash (vrfLeaves vrfSeed) 32 slot.toNat).run[h] := by
     simp [computeVrfProof, Vector.getElem_cast]
     rfl
   rw [entry, ← Vector.getElem_toList (by simpa using below)]

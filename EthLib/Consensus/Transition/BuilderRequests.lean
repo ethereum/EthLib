@@ -95,7 +95,7 @@ def addBuilderToRegistry (state : BeaconState preset fork) (gloas : .glamsterdam
     (slot : Slot) : Except TransitionError (BeaconState preset fork) := do
   -- Its deposit epoch is the epoch of the slot, and its withdrawable epoch `FAR_FUTURE_EPOCH`.
   --
-  -- From PQ the key is in request form, and its last 32 bytes are the leanXMSS key.
+  -- From PQ the key is in request form, and its last 36 bytes are the leanXMSS key.
   let builder : Builder :=
     ⟨pubkey, version, executionAddress, amount, computeEpochAtSlot preset slot,
       FAR_FUTURE_EPOCH, Builder.xmssPubkeyAt fork pubkey⟩
@@ -208,7 +208,7 @@ def processBuilderDepositRequest (config : Config) (checks : SignatureChecks)
 
 A request that fails one of its conditions changes nothing.
 
-From PQ the request names the builder by the last 32 bytes of its key.
+From PQ the request names the builder by the last 36 bytes of its key.
 
 [EIP-8530] ignores legacy withdrawal and consolidation requests; it names no such rule for exits.
 

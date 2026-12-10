@@ -30,7 +30,7 @@ open Base Cryptography.Bls Serialization.Ssz Cryptography.Xmss
 structure Builder where
   /-- Before PQ: the BLS public key of the builder.
 
-  From PQ: the 48 bytes that requests name the builder by, 16 zero bytes then its leanXMSS key. -/
+  From PQ: the 48 bytes that requests name the builder by, 12 zero bytes then its leanXMSS key. -/
   pubkey : BLSPubkey
   /-- The version of the builder. -/
   version : UInt8
@@ -48,9 +48,9 @@ structure Builder where
 
 namespace Builder
 
-/-- The leanXMSS key that a builder with a key gets: from PQ its last 32 bytes, else zero. -/
+/-- The leanXMSS key that a builder with a key gets: from PQ its last 36 bytes, else zero. -/
 def xmssPubkeyAt (fork : Fork) (pubkey : BLSPubkey) : XMSSPubkey :=
-  if .pq ≤ fork then ⟨pubkey.bytes.extract 16 48⟩ else Validator.zeroXmssPubkey
+  if .pq ≤ fork then ⟨pubkey.bytes.extract 12 48⟩ else Validator.zeroXmssPubkey
 
 /-- Before PQ: the six fields of Gloas, with the BLS key; the leanXMSS key reads back as zero. -/
 @[instance_reducible] def sszGloas : SszType Builder :=

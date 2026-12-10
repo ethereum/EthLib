@@ -3,6 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.HashSignatures
 public import EthLib.Cryptography.Exports.LeanXmss
 import LeanXmss.Codec
+public import Mathlib.Logic.Function.Defs
 
 /-!
 # Proofs: the leanXMSS checks, through leanVM
@@ -29,7 +30,7 @@ open Base Cryptography.HashSignatures
 /-! ## The bytes as leanVM's values -/
 
 /-- leanVM's message holds the bytes of the message. -/
-@[simp] theorem xmssMessageOf_bytes (message : Bytes32) :
+@[simp] theorem xmssMessageOf_bytes (message : Bytes36) :
     (xmssMessageOf message).bytes = message :=
   rfl
 
@@ -64,7 +65,7 @@ theorem XMSSSignature.toLeanVM_injective : Function.Injective XMSSSignature.toLe
 
 A theorem that names an offset breaks when the order or the offsets of the [layout][layout] change.
 
-[layout]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/doc/lean_xmss/main.tex#L228
+[layout]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/doc/lean_xmss/main.tex#L175
 -/
 
 section Layout
@@ -76,15 +77,15 @@ theorem XMSSPubkey.toBytes_fields_toLeanVM (key : XMSSPubkey) :
     key.toLeanVM.fields.toBytes = key.bytes.toList :=
   PublicKey.fields_toBytes key.toLeanVM
 
-/-- Bytes 0 to 15 of a key are leanVM's encoding of its Merkle root. -/
+/-- Bytes 0 to 17 of a key are leanVM's encoding of its Merkle root. -/
 theorem XMSSPubkey.littleEndianBytes_root_toLeanVM (key : XMSSPubkey) :
-    littleEndianBytes 16 key.toLeanVM.fields.root = key.bytes.toList.take 16 := by
+    littleEndianBytes 18 key.toLeanVM.fields.root = key.bytes.toList.take 18 := by
   rw [← key.toBytes_fields_toLeanVM, PublicKeyFields.toBytes,
     List.take_left' (length_littleEndianBytes_digest _)]
 
-/-- Bytes 16 to 31 of a key are leanVM's encoding of its public parameter. -/
+/-- Bytes 18 to 35 of a key are leanVM's encoding of its public parameter. -/
 theorem XMSSPubkey.littleEndianBytes_parameter_toLeanVM (key : XMSSPubkey) :
-    littleEndianBytes 16 key.toLeanVM.fields.parameter = key.bytes.toList.drop 16 := by
+    littleEndianBytes 18 key.toLeanVM.fields.parameter = key.bytes.toList.drop 18 := by
   rw [← key.toBytes_fields_toLeanVM, PublicKeyFields.toBytes,
     List.drop_left' (length_littleEndianBytes_digest _)]
 
@@ -117,34 +118,34 @@ theorem XMSSSignature.littleEndianBytes_leafIndex_toLeanVM (signature : XMSSSign
   rw [← signature.toBytes_fields_toLeanVM, SignatureFields.toBytes, List.append_assoc,
     List.append_assoc, List.take_left' (length_littleEndianBytes 4 _)]
 
-/-- Bytes 4 to 19 of a signature are leanVM's encoding of its randomizer. -/
+/-- Bytes 4 to 21 of a signature are leanVM's encoding of its randomizer. -/
 theorem XMSSSignature.littleEndianBytes_randomizer_toLeanVM (signature : XMSSSignature) :
-    littleEndianBytes 16 signature.toLeanVM.fields.randomizer =
-      (signature.toList.drop 4).take 16 := by
+    littleEndianBytes 18 signature.toLeanVM.fields.randomizer =
+      (signature.toList.drop 4).take 18 := by
   rw [← signature.toBytes_fields_toLeanVM, SignatureFields.toBytes, List.append_assoc,
     List.append_assoc, List.drop_left' (length_littleEndianBytes 4 _),
     List.take_left' (length_littleEndianBytes_digest _)]
 
-/-- Bytes 20 to 1043 of a signature are leanVM's payload of its 64 chain values. -/
+/-- Bytes 22 to 1317 of a signature are leanVM's payload of its 72 chain values. -/
 theorem XMSSSignature.digestsPayload_chainValues_toLeanVM (signature : XMSSSignature) :
     digestsPayload signature.toLeanVM.fields.chainValues =
-      (signature.toList.drop 20).take 1024 := by
+      (signature.toList.drop 22).take 1296 := by
   rw [← signature.toBytes_fields_toLeanVM, SignatureFields.toBytes, List.append_assoc,
-    List.append_assoc, ← List.drop_drop (j := 4) (i := 16),
+    List.append_assoc, ← List.drop_drop (j := 4) (i := 18),
     List.drop_left' (length_littleEndianBytes 4 _),
     List.drop_left' (length_littleEndianBytes_digest _)]
   exact (List.take_left' (digestsPayload_length _)).symm
 
-/-- Bytes 1044 to 1555 of a signature are leanVM's payload of its 32 path nodes. -/
+/-- Bytes 1318 to 1893 of a signature are leanVM's payload of its 32 path nodes. -/
 theorem XMSSSignature.digestsPayload_authenticationPath_toLeanVM (signature : XMSSSignature) :
-    digestsPayload signature.toLeanVM.fields.authenticationPath = signature.toList.drop 1044 := by
+    digestsPayload signature.toLeanVM.fields.authenticationPath = signature.toList.drop 1318 := by
   rw [← signature.toBytes_fields_toLeanVM, SignatureFields.toBytes, List.append_assoc,
-    List.append_assoc, ← List.drop_drop (j := 4) (i := 1040),
-    ← List.drop_drop (j := 16) (i := 1024),
+    List.append_assoc, ← List.drop_drop (j := 4) (i := 1314),
+    ← List.drop_drop (j := 18) (i := 1296),
     List.drop_left' (length_littleEndianBytes 4 _),
     List.drop_left' (length_littleEndianBytes_digest _)]
-  -- The 64 chain values take `16 * 64 = 1024` bytes.
-  have length : (digestsPayload signature.toLeanVM.fields.chainValues).length = 1024 :=
+  -- The 72 chain values take `18 * 72 = 1296` bytes.
+  have length : (digestsPayload signature.toLeanVM.fields.chainValues).length = 1296 :=
     digestsPayload_length _
   exact (List.drop_left' length).symm
 
@@ -172,18 +173,18 @@ theorem XMSSSignature.fields_toLeanVM_bijective :
 
 They break when the byte order of a field or the order of the digests changes. -/
 
-/-- Byte `i` of a key, for `i < 16`, holds bits `8 i` to `8 i + 7` of leanVM's root. -/
-theorem XMSSPubkey.getElem?_root_toLeanVM (key : XMSSPubkey) (i : Fin 16) :
+/-- Byte `i` of a key, for `i < 18`, holds bits `8 i` to `8 i + 7` of leanVM's root. -/
+theorem XMSSPubkey.getElem?_root_toLeanVM (key : XMSSPubkey) (i : Fin 18) :
     key.bytes.toList[i.val]? =
       some (UInt8.ofBitVec (key.toLeanVM.fields.root.extractLsb' (8 * i.val) 8)) := by
-  rw [← List.getElem?_take_of_lt (j := 16) i.isLt, ← key.littleEndianBytes_root_toLeanVM]
+  rw [← List.getElem?_take_of_lt (j := 18) i.isLt, ← key.littleEndianBytes_root_toLeanVM]
   simp only [littleEndianBytes, List.getElem?_ofFn, i.isLt, ↓reduceDIte]
-  -- A digest is a bit vector of `8 * 16` bits, which the encoder takes.
+  -- A digest is a bit vector of `8 * 18` bits, which the encoder takes.
   rfl
 
-/-- Byte `16 + i` of a key holds bits `8 i` to `8 i + 7` of leanVM's public parameter. -/
-theorem XMSSPubkey.getElem?_parameter_toLeanVM (key : XMSSPubkey) (i : Fin 16) :
-    key.bytes.toList[16 + i.val]? =
+/-- Byte `18 + i` of a key holds bits `8 i` to `8 i + 7` of leanVM's public parameter. -/
+theorem XMSSPubkey.getElem?_parameter_toLeanVM (key : XMSSPubkey) (i : Fin 18) :
+    key.bytes.toList[18 + i.val]? =
       some (UInt8.ofBitVec (key.toLeanVM.fields.parameter.extractLsb' (8 * i.val) 8)) := by
   rw [← List.getElem?_drop, ← key.littleEndianBytes_parameter_toLeanVM]
   simp only [littleEndianBytes, List.getElem?_ofFn, i.isLt, ↓reduceDIte]
@@ -197,51 +198,51 @@ theorem XMSSSignature.getElem?_leafIndex_toLeanVM (signature : XMSSSignature) (i
   simp only [littleEndianBytes, List.getElem?_ofFn, i.isLt, ↓reduceDIte]
 
 /-- Byte `4 + i` of a signature holds bits `8 i` to `8 i + 7` of leanVM's randomizer. -/
-theorem XMSSSignature.getElem?_randomizer_toLeanVM (signature : XMSSSignature) (i : Fin 16) :
+theorem XMSSSignature.getElem?_randomizer_toLeanVM (signature : XMSSSignature) (i : Fin 18) :
     signature.toList[4 + i.val]? =
       some (UInt8.ofBitVec (signature.toLeanVM.fields.randomizer.extractLsb' (8 * i.val) 8)) := by
-  rw [← List.getElem?_drop, ← List.getElem?_take_of_lt (j := 16) i.isLt,
+  rw [← List.getElem?_drop, ← List.getElem?_take_of_lt (j := 18) i.isLt,
     ← signature.littleEndianBytes_randomizer_toLeanVM]
   simp only [littleEndianBytes, List.getElem?_ofFn, i.isLt, ↓reduceDIte]
-  -- A digest is a bit vector of `8 * 16` bits, which the encoder takes.
+  -- A digest is a bit vector of `8 * 18` bits, which the encoder takes.
   rfl
 
-/-- Digest `j` of a payload is its 16 bytes from byte `16 j`. -/
+/-- Digest `j` of a payload is its 18 bytes from byte `18 j`. -/
 private theorem chunk_digestsPayload {n : Nat} (digests : Fin n → Digest) (j : Fin n) :
-    ((digestsPayload digests).drop (16 * j.val)).take 16 = littleEndianBytes 16 (digests j) := by
+    ((digestsPayload digests).drop (18 * j.val)).take 18 = littleEndianBytes 18 (digests j) := by
   have flat :
-      digestsPayload digests = (List.ofFn fun j => littleEndianBytes 16 (digests j)).flatten :=
+      digestsPayload digests = (List.ofFn fun j => littleEndianBytes 18 (digests j)).flatten :=
     congrArg List.flatten List.map_ofFn
   rw [flat]
   exact chunk_flatten_ofFn_const _ (fun _ => length_littleEndianBytes_digest _) j
 
 /-- Byte `i` of digest `j` of a payload holds bits `8 i` to `8 i + 7` of the digest. -/
 private theorem getElem?_digestsPayload {n : Nat} (digests : Fin n → Digest) (j : Fin n)
-    (i : Fin 16) :
-    (digestsPayload digests)[16 * j.val + i.val]? =
+    (i : Fin 18) :
+    (digestsPayload digests)[18 * j.val + i.val]? =
       some (UInt8.ofBitVec ((digests j).extractLsb' (8 * i.val) 8)) := by
-  rw [← List.getElem?_drop, ← List.getElem?_take_of_lt (j := 16) i.isLt, chunk_digestsPayload]
+  rw [← List.getElem?_drop, ← List.getElem?_take_of_lt (j := 18) i.isLt, chunk_digestsPayload]
   simp only [littleEndianBytes, List.getElem?_ofFn, i.isLt, ↓reduceDIte]
-  -- A digest is a bit vector of `8 * 16` bits, which the encoder takes.
+  -- A digest is a bit vector of `8 * 18` bits, which the encoder takes.
   rfl
 
-/-- Byte `20 + 16 j + i` of a signature holds bits `8 i` to `8 i + 7` of leanVM's chain value `j`.
+/-- Byte `22 + 18 j + i` of a signature holds bits `8 i` to `8 i + 7` of leanVM's chain value `j`.
 -/
 theorem XMSSSignature.getElem?_chainValues_toLeanVM (signature : XMSSSignature)
-    (j : Fin 64) (i : Fin 16) :
-    signature.toList[20 + 16 * j.val + i.val]? =
+    (j : Fin 72) (i : Fin 18) :
+    signature.toList[22 + 18 * j.val + i.val]? =
       some (UInt8.ofBitVec
         ((signature.toLeanVM.fields.chainValues j).extractLsb' (8 * i.val) 8)) := by
   rw [Nat.add_assoc, ← List.getElem?_drop,
-    ← List.getElem?_take_of_lt (j := 1024) (by omega),
+    ← List.getElem?_take_of_lt (j := 1296) (by omega),
     ← signature.digestsPayload_chainValues_toLeanVM]
   exact getElem?_digestsPayload _ j i
 
-/-- Byte `1044 + 16 j + i` of a signature holds bits `8 i` to `8 i + 7` of leanVM's path node `j`.
+/-- Byte `1318 + 18 j + i` of a signature holds bits `8 i` to `8 i + 7` of leanVM's path node `j`.
 -/
 theorem XMSSSignature.getElem?_authenticationPath_toLeanVM (signature : XMSSSignature)
-    (j : Fin 32) (i : Fin 16) :
-    signature.toList[1044 + 16 * j.val + i.val]? = some (UInt8.ofBitVec
+    (j : Fin 32) (i : Fin 18) :
+    signature.toList[1318 + 18 * j.val + i.val]? = some (UInt8.ofBitVec
       ((signature.toLeanVM.fields.authenticationPath j).extractLsb' (8 * i.val) 8)) := by
   rw [Nat.add_assoc, ← List.getElem?_drop, ← signature.digestsPayload_authenticationPath_toLeanVM]
   exact getElem?_digestsPayload _ j i
@@ -253,7 +254,7 @@ end Layout
 /-- The signature check with leanVM's verification is leanVM's verification of the same bytes. -/
 theorem XMSSChecks.leanVM_verify
     (verifyAggregates : Array XMSSAggregateStatement → ByteArray → Bool) (key : XMSSPubkey)
-    (message : Bytes32) (signature : XMSSSignature) :
+    (message : Bytes36) (signature : XMSSSignature) :
     (XMSSChecks.leanVM verifyAggregates).verify key message signature =
       EthLib.Cryptography.HashSignatures.Xmss.verify key.toLeanVM (xmssMessageOf message)
         signature.toLeanVM := by
@@ -261,7 +262,7 @@ theorem XMSSChecks.leanVM_verify
   simp only [XMSSChecks.leanVM]
 
 /-- A key signed a message under leanVM's leanXMSS: some signature of it verifies. -/
-def LeanXmssSigned (key : XMSSPubkey) (message : Bytes32) : Prop :=
+def LeanXmssSigned (key : XMSSPubkey) (message : Bytes36) : Prop :=
   ∃ signature : EthLib.Cryptography.HashSignatures.Xmss.Signature,
     EthLib.Cryptography.HashSignatures.Xmss.verify key.toLeanVM (xmssMessageOf message)
       signature = true

@@ -18,7 +18,7 @@ At a protocol verifier, the frame's limit covered the warm access, and the verif
 
 In an included transaction, the secp256k1 and P-256 verifiers accept the proof.
 
-At the leanSPHINCS verifier under leanVM's check, the proof is a verifying signature.
+Under the checks of the exports, no claim names the leanSPHINCS verifier.
 
 Source: [EIP-8141, Proof Frames][proof-frames] and [EIP-8141, `HASCLAIM`][hasclaim].
 
@@ -327,10 +327,10 @@ theorem checkFrameInclusion_hasClaim_p256 {fork : Fork} {chainId : UInt64}
   obtain ⟨hgas, hverify⟩ := proveWithProtocolVerifier_p256_iff.mp hprove
   exact ⟨frame, hmem, hmode, htarget, hkey, hmsg, by omega, hverify⟩
 
-/-- At the leanSPHINCS verifier under leanVM's check, a `HASCLAIM` match has a valid signature.
+/-- Under the checks of the exports, no `HASCLAIM` names the leanSPHINCS verifier.
 
-The frame's limit covers warm access and the verifier's gas. -/
-theorem checkFrameInclusion_hasClaim_leanSphincs {fork : Fork} {chainId : UInt64}
+They prove no claim of it, since no leanVM definition gives the leanSPHINCS of EIP-8141. -/
+theorem checkFrameInclusion_not_hasClaim_leanSphincs {fork : Fork} {chainId : UInt64}
     {blockEnv : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
     {tx : FrameTransaction} {included : FrameIncluded fork}
     {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address}
@@ -338,23 +338,23 @@ theorem checkFrameInclusion_hasClaim_leanSphincs {fork : Fork} {chainId : UInt64
     (hver : blockEnv.verifiers = .leanVM)
     (hinc : checkFrameInclusion chainId blockEnv used state tx = .ok included)
     (hproc : processFrameTransaction fork blockEnv included.validation (included.env tx)
-      included.fees baseFee blobBaseFee included.state precompiles = .ok out)
-    (hclaim : (included.env tx).hasClaim LEANSPHINCS_VERIFIER.toU256 key msg = true) :
-    ∃ frame ∈ tx.frames,
-      frame.mode = .proof ∧
-        tx.resolveTarget frame = LEANSPHINCS_VERIFIER ∧
-        claimWord frame.data 0 = key ∧
-        (frame.resolveClaim (U256.fromBeBytes included.validation.signatureHash)).2.1 = msg ∧
-        accountAccessCost fork false + LEANSPHINCS_VERIFIER_GAS ≤
-          frame.limits.execution.toNat ∧
-        ∃ signature : Sphincs.Signature,
-          frame.data.extract PROOF_CLAIM_LENGTH frame.data.size = ⟨signature.bytes.toArray⟩ ∧
-          Sphincs.verify ⟨key.toBeBytes⟩ ⟨msg.toBeBytes⟩ signature = true := by
+      included.fees baseFee blobBaseFee included.state precompiles = .ok out) :
+    (included.env tx).hasClaim LEANSPHINCS_VERIFIER.toU256 key msg = false := by
+  rcases hb : (included.env tx).hasClaim LEANSPHINCS_VERIFIER.toU256 key msg with _ | _
+  · rfl
+  have hcheck := (checkFrameInclusion_ok hinc).1
+  unfold checkFrameTransaction at hcheck
+  split at hcheck
+  swap
+  · cases hcheck
+  have hval : validateFrameTransaction fork tx = .ok included.validation :=
+    mapError_ok_iff.mp hcheck
+  have hproto : isProtocolVerifier fork LEANSPHINCS_VERIFIER = true :=
+    isProtocolVerifier_LEANSPHINCS_VERIFIER included.since
   obtain ⟨frame, hmem, hmode, htarget, hkey, hmsg, haccess, hprove⟩ :=
-    checkFrameInclusion_hasClaim_of_isProtocolVerifier hinc hproc
-      (isProtocolVerifier_LEANSPHINCS_VERIFIER included.since) hclaim
+    processFrameTransaction_hasClaim_of_isProtocolVerifier (env := included.env tx)
+      hval hproc hproto hb
   rw [hver, proveWithProtocolVerifier_leanVM_leanSphincs] at hprove
-  obtain ⟨hgas, signature, hbytes, hverify⟩ := hprove
-  exact ⟨frame, hmem, hmode, htarget, hkey, hmsg, by omega, signature, hbytes, hverify⟩
+  cases hprove
 
 end EthLib.Execution.Transactions

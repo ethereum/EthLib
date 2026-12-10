@@ -72,7 +72,7 @@ def registryQuery {preset : Preset} {fork : Fork} (state : BeaconState preset fo
     if inQuery then refuseArgument query "query string"
     -- A state before Gloas gets its error before the identifiers and statuses are read.
     else if .glamsterdam ≤ fork then
-      -- The identifiers are read at the fork of the state: from PQ a key may be 32 bytes.
+      -- The identifiers are read at the fork of the state: from PQ a key may be 36 bytes.
       let ids ← toResult none (BeaconApi.readBuilderIds fork ids)
       let filter ← toResult none (statuses.mapM BeaconApi.BuilderStatus.parse)
       toResult none (BeaconApi.buildersResponse state ids filter)

@@ -18,7 +18,7 @@ leanVM gives no check of the bytes of a STARK proof, so the check of proofs stay
 
 This module imports leanVM, so it sits in the library of the exports that import leanVM.
 
-[xmss]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/formal/Statement/LeanXmss.lean#L320-L322
+[xmss]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/formal/Statement/LeanXmss.lean#L341-L343
 -/
 
 @[expose] public section
@@ -27,11 +27,11 @@ namespace EthLib.Cryptography.Xmss
 
 open Base
 
-/-- A message as leanVM's message: the same 32 bytes. -/
-def xmssMessageOf (message : Bytes32) : HashSig.Message :=
+/-- A message as leanVM's message: the same 36 bytes. -/
+def xmssMessageOf (message : Bytes36) : HashSig.Message :=
   ⟨message⟩
 
-/-- A key as leanVM's key: the same 32 bytes. -/
+/-- A key as leanVM's key: the same 36 bytes. -/
 def XMSSPubkey.toLeanVM (key : XMSSPubkey) : LeanXmss.PublicKey :=
   ⟨key.bytes⟩
 
@@ -40,7 +40,7 @@ theorem XMSS_SIGNATURE_SIZE_toNat_eq_signatureByteCount :
     XMSS_SIGNATURE_SIZE.toNat = LeanXmss.signatureByteCount := by
   decide
 
-/-- A signature as leanVM's signature: the same 1556 bytes. -/
+/-- A signature as leanVM's signature: the same 1894 bytes. -/
 def XMSSSignature.toLeanVM (signature : XMSSSignature) : LeanXmss.Signature :=
   ⟨signature.cast XMSS_SIGNATURE_SIZE_toNat_eq_signatureByteCount⟩
 

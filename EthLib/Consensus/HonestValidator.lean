@@ -366,7 +366,7 @@ def xmssSignAtEpoch {α : Type} [SszType α] (config : Config) (state : BeaconSt
   let domain ← (getDomain config state domainType (some epoch)).mapError .accessor
   -- The leanXMSS signature of the signing root of the object under that domain, at the leaf.
   let signingRoot ← (computeSigningRoot object domain).mapError .ssz
-  return prover.sign key leafIndex signingRoot
+  return prover.sign key leafIndex (padToMessage signingRoot)
 
 /-- Before PQ: the RANDAO reveal of a block, the signature of the epoch of its slot.
 
@@ -571,7 +571,7 @@ def getProposerPreferencesXmssSignature (config : Config) (state : BeaconState p
   -- The signing root under the preferences domain, at the fork version of the proposal epoch.
   let root ← (proposerPreferencesSigningRoot config state preferences).mapError .ssz
   -- The leanXMSS signature of that root, at the leaf.
-  return prover.sign key leafIndex root
+  return prover.sign key leafIndex (padToMessage root)
 
 /-- From Gloas: the signed preferences of a proposer for a slot, on the chain of a head.
 

@@ -249,9 +249,9 @@ def resolveRegistryId {α : Type} (fork : Base.Fork) (registry : Array α)
   --
   -- The source does not say which entry a key held twice names: the first, EthLib's choice.
   --
-  -- The PQ validator ID text: from PQ, validators and builders hold 32-byte leanXMSS keys.
+  -- The PQ validator ID text: from PQ, validators and builders hold 36-byte leanXMSS keys.
   --
-  -- So a 48-byte key names no entry, also in the form of 16 zero bytes then a leanXMSS key.
+  -- So a 48-byte key names no entry, also in the form of 12 zero bytes then a leanXMSS key.
   | .pubkey key =>
     if .pq ≤ fork then none else (registry.findIdx? (pubkey · == key)).map UInt64.ofNat
   -- From PQ, a leanXMSS key names the first entry of the registry that holds it.

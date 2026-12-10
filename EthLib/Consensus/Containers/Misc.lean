@@ -67,7 +67,7 @@ instance : SszType Checkpoint :=
 structure Validator where
   /-- Before PQ: the BLS public key that signs for the validator.
 
-  From PQ: the 48 bytes that requests name the validator by, 16 zero bytes then its leanXMSS key. -/
+  From PQ: the 48 bytes that requests name the validator by, 12 zero bytes then its leanXMSS key. -/
   pubkey : BLSPubkey
   /-- The commitment to the key or address that may withdraw the balance. -/
   withdrawalCredentials : Bytes32
@@ -86,7 +86,7 @@ structure Validator where
   /-- From PQ: the leanXMSS public key that signs for the validator. -/
   xmssPubkey : XMSSPubkey
   /-- From PQ: the root of a Merkle tree with one leaf per slot, each committing to a secret. -/
-  vrfRoot : Root
+  vrfRoot : Cryptography.Vrf.VRFRoot
   deriving DecidableEq, Repr
 
 namespace Validator
@@ -94,6 +94,9 @@ namespace Validator
 
 /-- The zero leanXMSS key, which the layout of Phase 0 reads back. -/
 def zeroXmssPubkey : XMSSPubkey := ⟨Vector.replicate XMSS_PUBKEY_SIZE 0⟩
+
+/-- The zero VRF root, which the layout of Phase 0 reads back. -/
+def zeroVrfRoot : Cryptography.Vrf.VRFRoot := Vector.replicate 36 0
 
 /-- Before PQ: the eight fields of Phase 0, with the BLS key; the PQ fields read back as zero. -/
 @[instance_reducible] def sszPhase0 : SszType Validator :=
@@ -105,7 +108,7 @@ def zeroXmssPubkey : XMSSPubkey := ⟨Vector.replicate XMSS_PUBKEY_SIZE 0⟩
         activationEpoch, exitEpoch, withdrawableEpoch) =>
       { pubkey, withdrawalCredentials, effectiveBalance, slashed, activationEligibilityEpoch,
         activationEpoch, exitEpoch, withdrawableEpoch, xmssPubkey := zeroXmssPubkey,
-        vrfRoot := ZERO_HASH })
+        vrfRoot := zeroVrfRoot })
 
 /--
 From PQ: the fields of PQ, with the leanXMSS key in the place of the BLS key, and the VRF root.
@@ -136,7 +139,7 @@ Before PQ, the leanXMSS key and the VRF root are zero.
 -/
 def KeysAt (fork : Fork) (validator : Validator) : Prop :=
   if .pq ≤ fork then validator.pubkey = requestPubkey validator.xmssPubkey
-  else validator.xmssPubkey = zeroXmssPubkey ∧ validator.vrfRoot = ZERO_HASH
+  else validator.xmssPubkey = zeroXmssPubkey ∧ validator.vrfRoot = zeroVrfRoot
 
 instance {fork : Fork} {validator : Validator} : Decidable (KeysAt fork validator) := by
   unfold KeysAt

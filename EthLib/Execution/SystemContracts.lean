@@ -28,7 +28,7 @@ Each EIP gives its contracts, and each but EIP-8483 gives their addresses:
 [eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#constants
 [eip-8282]: https://eips.ethereum.org/EIPS/eip-8282#constants
 [eip-7685]: https://eips.ethereum.org/EIPS/eip-7685#specification
-[eip-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#execution-layer
+[eip-8483]: https://github.com/ethereum/EIPs/blob/05c188b0d3a1181b7c2d24331ce8cf2db4089c1a/EIPS/eip-8483.md#execution-layer
 -/
 
 @[expose] public section
@@ -58,14 +58,14 @@ def BUILDER_EXIT_REQUEST_TYPE : UInt8 := 4
 
 [EIP-8483] gives `0x05` provisionally, the value of the consensus layer at Heze.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#execution-layer -/
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/05c188b0d3a1181b7c2d24331ce8cf2db4089c1a/EIPS/eip-8483.md#execution-layer -/
 def VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE : UInt8 := 5
 
 /-- The type of the PQ registration requests of builders, from EIP-8483, from Hegotá.
 
 [EIP-8483] gives `0x06` provisionally, the value of the consensus layer at Heze.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#execution-layer -/
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/05c188b0d3a1181b7c2d24331ce8cf2db4089c1a/EIPS/eip-8483.md#execution-layer -/
 def BUILDER_PQ_REGISTRATION_REQUEST_TYPE : UInt8 := 6
 
 /-! ## The queues of EIP-8483
@@ -80,9 +80,9 @@ A system call at the end of a block takes at most 1024 records from the queue.
 
 Only the leanXMSS key size and the leanXMSS signature size can change the sizes.
 
-[EIP-8483] gives the queues; its sizes are those of an older leanXMSS.
+[EIP-8483] gives the queues, with the sizes of the 144-bit leanXMSS.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#execution-layer
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/05c188b0d3a1181b7c2d24331ce8cf2db4089c1a/EIPS/eip-8483.md#execution-layer
 -/
 
 /-- The most records that a block takes from the queue of validators, 1024, by EIP-8483. -/

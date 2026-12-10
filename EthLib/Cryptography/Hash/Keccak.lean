@@ -779,9 +779,12 @@ The rate must be positive, below 200 bytes and a multiple of 8 bytes, as for the
 
 The message `N` has `len` bytes, and `read p` is its lane of bytes `p` to `p + 7`, for `8 ∣ p`.
 
-Its bytes from `len` on must read as zero, as `P` holds the padding there. -/
+Its bytes from `len` on must read as zero, as `P` holds the padding there.
+
+The first padding byte is `0x01` for Keccak, and `0x1F` for SHAKE256, whose suffix is `1111`. -/
 @[specialize] def Internal.stateBeforeLastPermutation {m : Type → Type} [Monad m]
-    (f : State → m State) (rate len : Nat) (read : Nat → UInt64) : m State := do
+    (f : State → m State) (rate len : Nat) (read : Nat → UInt64) (firstPadding : UInt8 := 0x01) :
+    m State := do
   -- There are n - 1 = len(N) / r blocks before the last one, since n = len(N) / r + 1.
   --
   -- Steps 1 and 2: the k = n - 1 blocks of P = N || pad(r, len(N)) before the last are in N.
@@ -793,7 +796,9 @@ Its bytes from `len` on must read as zero, as `P` holds the padding there. -/
   -- The last block P_{n-1} starts with the rest of N, read in place; bytes past N read as zero.
   let S := Internal.absorbBlock rate S read (rate * k)
   -- The first 1 bit of the padding is bit 0 of byte len(N) mod r of the last block.
-  let S := Internal.xorBlockByte rate S (len % rate) 0x01
+  --
+  -- A suffix of FIPS 202 §6 comes before it, in the low bits of that byte: SHAKE256 gives 0x1F.
+  let S := Internal.xorBlockByte rate S (len % rate) firstPadding
   -- The final 1 bit is bit 7 of byte r - 1; with one padding byte, both bits share it.
   return Internal.xorBlockByte rate S (rate - 1) 0x80
 
@@ -820,13 +825,15 @@ The permutation is a computation in a monad, so a proof can pass a query to a ra
 
 The sponge never calls the inverse of the permutation.
 
-The message `N` has `len` bytes, read a lane at a time, with zero bytes from `len` on. -/
+The message `N` has `len` bytes, read a lane at a time, with zero bytes from `len` on.
+
+The first padding byte holds the suffix of the function, as in the absorbing phase above. -/
 @[specialize] def Internal.spongeAbsorb {m : Type → Type} [Monad m] (f : State → m State)
-    (rate len : Nat) (read : Nat → UInt64) : m State := do
+    (rate len : Nat) (read : Nat → UInt64) (firstPadding : UInt8 := 0x01) : m State := do
   -- The absorbing phase ends with the last permutation of step 6.
   --
   -- So it is that permutation applied to the state just before it.
-  f (← Internal.stateBeforeLastPermutation f rate len read)
+  f (← Internal.stateBeforeLastPermutation f rate len read firstPadding)
 
 /-- Keccak-256 of a message read a lane at a time, `KECCAK[512](N, 256)` of FIPS 202 §5.2.
 
@@ -908,6 +915,40 @@ def keccak512 (msg : ByteArray) : Vector UInt8 DIGEST_LEN_512 :=
   Internal.squeeze512
     (Id.run (Internal.spongeAbsorb (fun S => pure (keccakF S)) RATE_512 msg.size
       (Internal.laneAt msg)))
+
+/-! ## SHAKE256
+
+SHAKE256 is the sponge of Keccak-256 with the suffix `1111`, read to any number of bytes. -/
+
+/-- `Trunc_r(S)` at the rate of 136 bytes: the bytes of lanes 0 to 16, least significant first. -/
+def Internal.rateBytes (S : State) : ByteArray :=
+  ⟨([S.a0, S.a1, S.a2, S.a3, S.a4, S.a5, S.a6, S.a7, S.a8, S.a9, S.a10, S.a11, S.a12, S.a13,
+    S.a14, S.a15, S.a16].flatMap Internal.bytesOfLane).toArray⟩
+
+/-- `n` blocks of FIPS 202 §4, Algorithm 8, steps 8 and 10, from the state `S`, after `Z`.
+
+Each block appends `Trunc_r(S)` to `Z`, and a next block first applies `S = f(S)`. -/
+def Internal.squeezeBlocks : Nat → State → ByteArray → ByteArray
+  | 0, _, Z => Z
+  | 1, S, Z => Z ++ Internal.rateBytes S
+  | n + 2, S, Z => Internal.squeezeBlocks (n + 1) (keccakF S) (Z ++ Internal.rateBytes S)
+
+/-- SHAKE256 of FIPS 202 §6.2, read to `d` bytes: `SHAKE256(M, d) = KECCAK[512](M || 1111, d)`.
+
+The rate is `r = 1600 - 512 = 1088` bits, 136 bytes, as for Keccak-256. -/
+def shake256 (msg : ByteArray) (d : Nat) : ByteArray :=
+  -- Algorithm 8, steps 1 to 6: absorb `M || 1111`, padded, so the first padding byte is 0x1F.
+  let S := Id.run
+    (Internal.spongeAbsorb (fun S => pure (keccakF S)) RATE_256 msg.size (Internal.laneAt msg)
+      0x1F)
+  -- Steps 7 to 10: `Z = Trunc_r(S) || Trunc_r(f(S)) || ...`, one block per 136 bytes asked for.
+  --
+  -- Step 9: the output is `Trunc_d(Z)`, its first `d` bytes.
+  (Internal.squeezeBlocks ((d + RATE_256 - 1) / RATE_256) S .empty).extract 0 d
+
+/-- The first 36 bytes of SHAKE256 of a byte string, `SHAKE256(M, 288)`. -/
+def shake256To36 (msg : ByteArray) : Vector UInt8 36 :=
+  Vector.ofFn fun i => (shake256 msg 36).get! i
 
 /-! ## Incremental hashing
 

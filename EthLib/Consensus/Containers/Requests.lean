@@ -34,7 +34,7 @@ The beacon chain asks the execution layer to check a payload with a new payload 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 [EIP-7688]: https://eips.ethereum.org/EIPS/eip-7688#converted-types
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#consensus-layer
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/05c188b0d3a1181b7c2d24331ce8cf2db4089c1a/EIPS/eip-8483.md#consensus-layer
 [EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md#consensus-layer
 -/
 
@@ -146,14 +146,14 @@ instance : SszType ConsolidationRequest :=
 
 /-- From Heze: a request, sent from the withdrawal address, to register PQ data for a validator.
 
-The data has 64 bytes, room for a post-quantum public key and a RANDAO commitment. -/
+The data has 72 bytes, room for a post-quantum public key and a RANDAO commitment. -/
 structure ValidatorPQRegistrationRequest where
   /-- The address that sent the request. -/
   sourceAddress : ExecutionAddress
   /-- The key of the validator. -/
   validatorPubkey : BLSPubkey
   /-- The PQ data to register. -/
-  pqData : Vector UInt8 64
+  pqData : Vector UInt8 72
   deriving DecidableEq, Repr
 
 instance : SszType ValidatorPQRegistrationRequest :=
@@ -166,7 +166,7 @@ structure ValidatorPQRegistration where
   /-- The validator. -/
   validatorIndex : ValidatorIndex
   /-- The registered PQ data. -/
-  pqData : Vector UInt8 64
+  pqData : Vector UInt8 72
   deriving DecidableEq, Repr
 
 instance : SszType ValidatorPQRegistration :=
@@ -175,14 +175,14 @@ instance : SszType ValidatorPQRegistration :=
 
 /-- From Heze: a request, sent from the address of a builder, to register PQ data for it.
 
-The data has 32 bytes, room for a post-quantum public key, since builders give no RANDAO. -/
+The data has 36 bytes, room for a post-quantum public key, since builders give no RANDAO. -/
 structure BuilderPQRegistrationRequest where
   /-- The address that sent the request. -/
   sourceAddress : ExecutionAddress
   /-- The key of the builder. -/
   builderPubkey : BLSPubkey
   /-- The PQ data to register. -/
-  pqData : Bytes32
+  pqData : Bytes36
   deriving DecidableEq, Repr
 
 instance : SszType BuilderPQRegistrationRequest :=
@@ -197,7 +197,7 @@ structure BuilderPQRegistration where
   /-- The key of the builder. -/
   builderPubkey : BLSPubkey
   /-- The registered PQ data. -/
-  pqData : Bytes32
+  pqData : Bytes36
   deriving DecidableEq, Repr
 
 instance : SszType BuilderPQRegistration :=

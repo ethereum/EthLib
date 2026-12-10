@@ -145,7 +145,7 @@ def getExecutionPayloadBidXmssSignature {stateFork : Base.Fork} (config : Config
   -- The signing root of the bid.
   let root ← (liftSsz (executionPayloadBidSigningRoot config state bid)).mapError .root
   -- The leanXMSS signature of that root with the key, at the leaf.
-  return prover.sign key leafIndex root
+  return prover.sign key leafIndex (padToMessage root)
 
 /-- From PQ: the leanXMSS signature of an envelope by a builder.
 
@@ -156,6 +156,6 @@ def getExecutionPayloadEnvelopeXmssSignature (config : Config) (state : BeaconSt
   -- The signing root under `DOMAIN_BEACON_BUILDER`, at the current epoch of the state.
   let root ← (builderSigningRoot config state envelope).mapError .root
   -- The leanXMSS signature of that root with the key, at the leaf.
-  return prover.sign key leafIndex root
+  return prover.sign key leafIndex (padToMessage root)
 
 end EthLib.Consensus

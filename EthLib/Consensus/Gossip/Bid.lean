@@ -195,7 +195,7 @@ def ExecutionRequests.exitsBuilder (requests : ExecutionRequests preset fork)
     (gloas : .glamsterdam ≤ fork) (builder : Builder) : Bool :=
   -- An exit request names the key of the builder and comes from its address.
   --
-  -- From PQ only the last 32 bytes of the key of the request count, as for the exit itself.
+  -- From PQ only the last 36 bytes of the key of the request count, as for the exit itself.
   (requests.builderExits gloas).data.toList.any fun request =>
     builderExitRegistryKey fork request.pubkey == builder.pubkey &&
       request.sourceAddress == builder.executionAddress
@@ -216,7 +216,7 @@ def builderMayExit (store : Store preset) (gloas : .glamsterdam ≤ fork)
   let envelope ← store.payload bid.parentBlockRoot
   -- Its requests, converted to the fork of the bid, ask the builder to exit.
   --
-  -- The fork of the bid keys the exit: from PQ the last 32 bytes of each key, for any envelope.
+  -- The fork of the bid keys the exit: from PQ the last 36 bytes of each key, for any envelope.
   return (envelope.executionRequestsAt fork gloas).exitsBuilder gloas builder
 
 /-! ## The topic -/

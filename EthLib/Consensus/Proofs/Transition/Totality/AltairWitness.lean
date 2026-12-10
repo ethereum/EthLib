@@ -27,7 +27,7 @@ It is active from genesis with no exit set, and its effective balance is 32 ETH.
 def witnessValidator : Validator where
   pubkey := witnessKey
   xmssPubkey := Validator.zeroXmssPubkey
-  vrfRoot := ZERO_HASH
+  vrfRoot := Validator.zeroVrfRoot
   withdrawalCredentials := Vector.replicate 32 0
   effectiveBalance := 32 * 10 ^ 9
   slashed := false

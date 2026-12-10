@@ -22,25 +22,20 @@ EIP-8141 names that crate.
 
 No EIP specifies leanSPHINCS on its own, so EthLib takes leanVM as its source.
 
-The verification is `Sphincs.verifyWithKeccak` of leanVM's [statement package][sphincs].
+leanVM's statement package at the commit that the lakefile pins defines the 144-bit leanSPHINCS.
 
-That package sits in the same repository.
-
-The crate is the same at the commit of leanVM that the lakefile pins.
+That scheme has other sizes than the crate at the commit of EIP-8141, so it is not this check.
 
 The specification cannot import that package, so the block environment supplies the check.
 
-The bindings pass leanVM's verification to their runs of blocks and transactions.
+The bindings pass a check that rejects every proof, until a definition of the scheme of EIP-8141.
 
-The definitions pass it, and properties restate that.
-
-Their JSON-RPC export passes them too.
+Their JSON-RPC export passes it too.
 
 The Engine API takes no payload from Hegotá, so it keeps the default, which rejects every proof.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#protocol-verifiers
 [crate]: https://github.com/leanEthereum/leanVM/tree/f26be5b12a353776deca4bd44c5834c9bc773691/crates/lean_sphincs
-[sphincs]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/formal/Statement/LeanSphincs.lean#L654-L656
 -/
 
 @[expose] public section

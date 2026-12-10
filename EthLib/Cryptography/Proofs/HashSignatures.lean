@@ -14,18 +14,18 @@ Keys, messages and signatures are their bytes, and leanVM's scheme reads the fie
 
 Signature verification as deployed hashes with Keccak-256 over leanVM's Keccak-f[1600].
 
-The module sits among the properties, since leanVM's definitions import Mathlib and VCVio.
+The module sits among the properties, as leanVM's statement package is a dependency of them only.
 
 The types the two schemes share are in [`formal/Statement/HashSignatures.lean`][shared].
 
-[shared]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/formal/Statement/HashSignatures.lean
+[shared]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/formal/Statement/HashSignatures.lean
 -/
 
 @[expose] public section
 
 namespace EthLib.Cryptography.HashSignatures
 
-/-- The message to sign: its 32 bytes. -/
+/-- The message to sign: its 36 bytes. -/
 abbrev Message := HashSig.Message
 
 end EthLib.Cryptography.HashSignatures
@@ -37,15 +37,15 @@ One Merkle tree of height 32 over `2^32` WOTS+C one-time keys.
 
 leanVM defines it in [`formal/Statement/LeanXmss.lean`][xmss].
 
-[xmss]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/formal/Statement/LeanXmss.lean
+[xmss]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/formal/Statement/LeanXmss.lean
 -/
 
 namespace EthLib.Cryptography.HashSignatures.Xmss
 
-/-- A public key: 32 bytes, the 16-byte Merkle root then the 16-byte public parameter. -/
+/-- A public key: 36 bytes, the 18-byte Merkle root then the 18-byte public parameter. -/
 abbrev PublicKey := LeanXmss.PublicKey
 
-/-- A signature: 1556 bytes, the leaf index, randomizer, chain values, then the path. -/
+/-- A signature: 1894 bytes, the leaf index, randomizer, chain values, then the path. -/
 abbrev Signature := LeanXmss.Signature
 
 /-- Whether the signature verifies the message under the public key, as deployed. -/
@@ -58,19 +58,19 @@ end EthLib.Cryptography.HashSignatures.Xmss
 
 A variant of SLH-DSA (FIPS 205) on Keccak-256, with WOTS+C one-time keys.
 
-Its hypertree has 3 layers, of heights 8, 8 and 10 from the bottom.
+Its hypertree has 3 layers, of heights 5, 5 and 18 from the bottom.
 
 leanVM defines it in [`formal/Statement/LeanSphincs.lean`][sphincs].
 
-[sphincs]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/formal/Statement/LeanSphincs.lean
+[sphincs]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/formal/Statement/LeanSphincs.lean
 -/
 
 namespace EthLib.Cryptography.HashSignatures.Sphincs
 
-/-- A public key: 32 bytes, the public seed then the root of the top tree. -/
+/-- A public key: 36 bytes, the public parameter then the root of the top tree. -/
 abbrev PublicKey := _root_.Sphincs.PublicKey
 
-/-- A signature: 7740 bytes, the randomizer, the FORS openings, then the layers from the bottom. -/
+/-- A signature: 5646 bytes, the randomizer, the FORS openings, then the layers from the bottom. -/
 abbrev Signature := _root_.Sphincs.Signature
 
 /-- Whether the signature verifies the message under the public key, as deployed. -/

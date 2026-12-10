@@ -11,7 +11,7 @@ A request that fails one of its conditions changes nothing, and a 64-bit index o
 
 [EIP-8483] defines the two requests.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#consensus-layer
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/05c188b0d3a1181b7c2d24331ce8cf2db4089c1a/EIPS/eip-8483.md#consensus-layer
 -/
 
 @[expose] public section
@@ -22,15 +22,15 @@ open Base Uint64
 
 variable {preset : Preset} {fork : Base.Fork}
 
-/-- The first 32 bytes of the PQ data of a validator, meant for a PQ public key. -/
-def pqKey (pqData : Vector UInt8 64) : Bytes32 :=
+/-- The first 36 bytes of the PQ data of a validator, meant for a PQ public key. -/
+def pqKey (pqData : Vector UInt8 72) : Bytes36 :=
   -- Byte `i` of the key is byte `i` of the data.
   Vector.ofFn fun i => pqData[i.val]
 
-/-- The last 32 bytes of the PQ data of a validator, meant for a VRF root. -/
-def pqVrfRoot (pqData : Vector UInt8 64) : Root :=
-  -- Byte `i` of the root is byte `32 + i` of the data.
-  Vector.ofFn fun i => pqData[32 + i.val]
+/-- The last 36 bytes of the PQ data of a validator, meant for a VRF root. -/
+def pqVrfRoot (pqData : Vector UInt8 72) : Cryptography.Vrf.VRFRoot :=
+  -- Byte `i` of the root is byte `36 + i` of the data.
+  Vector.ofFn fun i => pqData[36 + i.val]
 
 /-- At Heze: the state after a validator PQ registration request.
 
@@ -46,7 +46,7 @@ No other validator has registered the key of the request.
 
 So a validator can keep its key and change the rest of its data.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/05c188b0d3a1181b7c2d24331ce8cf2db4089c1a/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials
 -/
 def processValidatorPqRegistrationRequest (state : BeaconState preset fork)
     (heze : .hegota ≤ fork ∧ fork < .pq) (request : ValidatorPQRegistrationRequest) :
@@ -63,7 +63,7 @@ def processValidatorPqRegistrationRequest (state : BeaconState preset fork)
   unless credentialAddress validator.withdrawalCredentials == request.sourceAddress do
     return state
   let registrations := (state.validatorPqRegistrations heze).data
-  -- No registration of another validator has the same first 32 bytes of PQ data.
+  -- No registration of another validator has the same first 36 bytes of PQ data.
   if registrations.any fun registration =>
       registration.validatorIndex != validatorIndex &&
         pqKey registration.pqData == pqKey request.pqData then

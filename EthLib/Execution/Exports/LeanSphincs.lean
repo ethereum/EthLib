@@ -1,6 +1,5 @@
 module
 
-public import Statement.LeanSphincs
 public import EthLib.Execution.Exports.Transactions
 public import EthLib.Execution.Exports.Rpc
 public import EthLib.Execution.Exports.Transition
@@ -8,39 +7,34 @@ public import EthLib.Execution.Exports.Transition
 /-!
 # `Exports.LeanSphincs`
 
-leanVM's leanSPHINCS check for the protocol verifiers, and the C-ABI exports that pass it.
+The check of leanSPHINCS for the protocol verifiers, and the C-ABI exports that pass it.
 
-leanVM defines leanSPHINCS and its verification, and EIP-8141 takes the scheme from leanVM.
+EIP-8141 takes leanSPHINCS from leanVM's `lean_sphincs` crate at [one commit][eip-8141].
 
-So leanVM is the source of the check, in [`formal/Statement/LeanSphincs.lean`][sphincs].
+That scheme has 32-byte keys and messages, and 7740-byte signatures.
 
-There `Sphincs.verifyWithKeccak` is the verification over Keccak-256.
+leanVM's statement at the commit that the lakefile pins defines the 144-bit leanSPHINCS instead.
 
-This is the one C export that imports leanVM, and through it Mathlib and VCVio.
+Its keys and messages are 36 bytes, and its signatures 5646 bytes, which EIP-8141 does not take.
 
-Its own Lake library leaves it out of the shared library of the other exports.
+So no leanVM definition gives the check of EIP-8141 here, and the check rejects every signature.
 
-The exports here run blocks and transactions with leanVM's check, where the specification takes it.
-
-So does the JSON-RPC export, in the blocks of its chain view and in the methods that run them.
+The exports keep the sizes of EIP-8141, and run blocks and transactions with this check.
 
 The Engine API exports keep the default checks: they take no payload from Hegotá, which adds proofs.
 
-[sphincs]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/formal/Statement/LeanSphincs.lean#L654-L656
+[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#protocol-verifiers
 -/
 
 @[expose] public section
 
 namespace EthLib.Execution.Evm
 
-/-- The checks with leanVM's leanSPHINCS verification of the same bytes.
+/-- The checks of the exports: no leanVM definition gives the leanSPHINCS of EIP-8141.
 
-They reject a string of any other length than a signature. -/
+So they reject every leanSPHINCS signature. -/
 def ProofVerifiers.leanVM : ProofVerifiers where
-  leanSphincs key message signature :=
-    if h : signature.data.size = _root_.Sphincs.signatureByteCount then
-      _root_.Sphincs.verifyWithKeccak ⟨key⟩ ⟨message⟩ ⟨⟨signature.data, h⟩⟩
-    else false
+  leanSphincs _ _ _ := false
 
 end EthLib.Execution.Evm
 
@@ -66,7 +60,7 @@ def constSignatureLen (_ : Unit) : UInt64 := UInt64.ofNat LEANSPHINCS_SIGNATURE_
 
 /-! ## Verification -/
 
-/-- leanSPHINCS verification of a signature of a message under a public key, by leanVM.
+/-- leanSPHINCS verification of a signature of a message under a public key, by the checks above.
 
 The key and the message are 32 bytes each, and the signature 7740 bytes.
 

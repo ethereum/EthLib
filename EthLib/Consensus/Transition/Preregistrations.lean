@@ -91,9 +91,9 @@ def usePreregistration (state : BeaconState preset fork) (request : DepositReque
     let records := (state.validatorPreregistrations pq).data
     match records.find? (·.pubkey == key) with
     | some record =>
-      -- The VRF root of the request is the first 32 bytes of its signature field.
+      -- The VRF root of the request is the first 36 bytes of its signature field.
       if request.withdrawalCredentials = record.withdrawalCredentials ∧
-          (Vector.ofFn fun i : Fin 32 => request.signature[i.val]) = record.vrfRoot then
+          (Vector.ofFn fun i : Fin 36 => request.signature[i.val]) = record.vrfRoot then
         -- The other records keep their order.
         some { state with validatorPreregistrations := fun _ =>
           ⟨records.filter (·.pubkey != key)⟩ }

@@ -47,7 +47,7 @@ def getBuilderPqRegistrations (pre : BeaconState preset .hegota) :
 
 A later registration of the same validator takes the place of an earlier one. -/
 def validatorPqData (pre : BeaconState preset .hegota) :
-    Std.TreeMap ValidatorIndex (Vector UInt8 64) :=
+    Std.TreeMap ValidatorIndex (Vector UInt8 72) :=
   (getValidatorPqRegistrations pre).foldl (fun map r => map.insert r.validatorIndex r.pqData) {}
 
 /-- The validators of a Heze state, with their PQ keys. -/

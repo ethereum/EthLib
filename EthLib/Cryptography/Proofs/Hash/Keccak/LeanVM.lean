@@ -93,7 +93,7 @@ theorem State.ofLeanVM_keccakF1600 (a : KeccakState) :
       intro a
       rw [List.foldl_cons, List.foldl_cons, ih, State.ofLeanVM_round, round_eq_iotaWith]
   rw [keccakF_eq_rounds, rounds, keccakF1600, constants, List.foldl_map, fold, List.drop_zero,
-    List.take_of_length_le (by rw [List.length_finRange])]
+    List.take_of_length_le (by rw [List.length_finRange]; exact Nat.le_refl _)]
 
 /-- leanVM's Keccak-f[1600] is EthLib's, read and written back on leanVM's lanes. -/
 theorem keccakF1600_eq_toLeanVM (a : KeccakState) :

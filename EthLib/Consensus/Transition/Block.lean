@@ -204,7 +204,7 @@ def isValidIndexedAttestation (config : Config) (checks : SignatureChecks) {stat
       (getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch))
     -- The proof proves the one statement of those keys on the signing root of the data.
     let signingRoot ← liftSsz (computeSigningRoot attestation.data domain)
-    return checks.xmss.verifyAggregates #[{ pubkeys, message := signingRoot }]
+    return checks.xmss.verifyAggregates #[{ pubkeys, message := padToMessage signingRoot }]
       ⟨(attestation.proof (Nat.le_of_not_lt before)).data⟩
 
 /-- From PQ: the statements that the signatures of an attestation prove, cut from a given shuffle.
@@ -226,7 +226,8 @@ def attestationStatementsOf (config : Config) (state : BeaconState preset fork)
   -- The message: the signing root of the data, under the domain of attesters at its target epoch.
   let domain ← liftAccessor
     (getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch))
-  let message ← liftSsz (computeSigningRoot attestation.data domain)
+  -- leanXMSS signs the root padded to 36 bytes.
+  let message := padToMessage (← liftSsz (computeSigningRoot attestation.data domain))
   -- The attesters of each committee of the committee bits, in order, its bits after the others.
   let committees := getCommitteeIndices (attestation.committeeBits (Nat.le_trans (by decide) pq))
   let groups ← liftAccessor (committeesAttesterGroupsOf preset attestation.data.slot

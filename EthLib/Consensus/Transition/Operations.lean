@@ -390,7 +390,7 @@ Before PQ the root is not read, and both epochs are `FAR_FUTURE_EPOCH`.
 The exit comes no later than the withdrawal. -/
 structure DepositExtras where
   /-- From PQ: the VRF root of the validator. -/
-  vrfRoot : Root
+  vrfRoot : Cryptography.Vrf.VRFRoot
   /-- The exit epoch of the validator. -/
   exitEpoch : Epoch
   /-- The withdrawable epoch of the validator. -/
@@ -400,7 +400,7 @@ structure DepositExtras where
 
 /-- The extras of a validator that neither exits nor withdraws, with a zero VRF root. -/
 def DepositExtras.none : DepositExtras :=
-  ⟨ZERO_HASH, FAR_FUTURE_EPOCH, FAR_FUTURE_EPOCH, UInt64.le_refl _⟩
+  ⟨Validator.zeroVrfRoot, FAR_FUTURE_EPOCH, FAR_FUTURE_EPOCH, UInt64.le_refl _⟩
 
 /-- The validator that a deposit creates.
 
@@ -426,7 +426,7 @@ def getValidatorFromDeposit (preset : Preset) (fork : Base.Fork) (pubkey : BLSPu
       -- Before PQ the PQ fields are zero; from PQ the key field carries the leanXMSS key.
       xmssPubkey :=
         if .pq ≤ fork then computeDepositPubkey pubkey.bytes else Validator.zeroXmssPubkey
-      vrfRoot := if .pq ≤ fork then extras.vrfRoot else ZERO_HASH }
+      vrfRoot := if .pq ≤ fork then extras.vrfRoot else Validator.zeroVrfRoot }
   -- Its effective balance is `min(a - a mod EFFECTIVE_BALANCE_INCREMENT, M)`.
   --
   -- Here `a` is the amount and `M` the largest effective balance.

@@ -20,17 +20,17 @@ namespace EthLib.Cryptography.Xmss
 
 leanVM's [leanXMSS][xmss] fixes this size.
 
-[xmss]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/formal/Statement/LeanXmss.lean -/
-def XMSS_SIGNATURE_SIZE : UInt64 := 1556
+[xmss]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/formal/Statement/LeanXmss.lean -/
+def XMSS_SIGNATURE_SIZE : UInt64 := 1894
 
 /-- The bytes of a leanXMSS public key.
 
 leanVM's [leanXMSS][xmss] fixes this size.
 
-[xmss]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/formal/Statement/LeanXmss.lean -/
-abbrev XMSS_PUBKEY_SIZE : Nat := 32
+[xmss]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/formal/Statement/LeanXmss.lean -/
+abbrev XMSS_PUBKEY_SIZE : Nat := 36
 
-/-- A leanXMSS public key: the 16-byte Merkle root, then the 16-byte public parameter.
+/-- A leanXMSS public key: the 18-byte Merkle root, then the 18-byte public parameter.
 
 The type names the role of the bytes, not their validity as a key. -/
 structure XMSSPubkey where

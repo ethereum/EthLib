@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Preset
 public import EthLib.Consensus.Types
+public import EthLib.Cryptography.Vrf
 public import EthLib.Cryptography.Xmss.Types
 public import EthLib.Serialization.Ssz.Typed.Collections
 public import EthLib.Serialization.Ssz.Typed.Container
@@ -38,7 +39,7 @@ structure ValidatorPreregistrationRequest where
   /-- The commitment to the key or address that may withdraw the balance. -/
   withdrawalCredentials : Bytes32
   /-- The root of the tree whose leaves commit to the validator's RANDAO secrets. -/
-  vrfRoot : Root
+  vrfRoot : Cryptography.Vrf.VRFRoot
   deriving DecidableEq, Repr
 
 instance : SszType ValidatorPreregistrationRequest :=
@@ -53,7 +54,7 @@ structure ValidatorPreregistration where
   /-- The commitment to the key or address that may withdraw the balance. -/
   withdrawalCredentials : Bytes32
   /-- The root of the tree whose leaves commit to the validator's RANDAO secrets. -/
-  vrfRoot : Root
+  vrfRoot : Cryptography.Vrf.VRFRoot
   /-- The first epoch at which the record no longer holds, fixed when it is stored. -/
   expiryEpoch : Epoch
   deriving DecidableEq, Repr
