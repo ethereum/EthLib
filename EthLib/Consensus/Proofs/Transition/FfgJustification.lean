@@ -148,8 +148,7 @@ theorem exists_exitEpoch_eq_of_mem_sdiff_active (within : state.RegistryWithinLi
   have previous := getPreviousEpoch_toNat state
   by_cases first : (getCurrentEpoch state).toNat = 0
   · -- In the first epoch the previous epoch is the current one, so no validator left.
-    have same : getPreviousEpoch state = getCurrentEpoch state := UInt64.toNat_inj.mp (by omega)
-    rw [same, Finset.sdiff_self] at member
+    rw [getPreviousEpoch_eq_of_genesis first, Finset.sdiff_self] at member
     simp at member
   · exact exists_exitEpoch_eq_of_mem_sdiff_active_next within (by omega) member
 

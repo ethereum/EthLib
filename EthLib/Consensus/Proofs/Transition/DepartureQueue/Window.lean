@@ -1497,9 +1497,7 @@ theorem churnTerm_le {x y : ForkedBeaconState preset} (tail : Run config checks 
   have previous := getPreviousEpoch_toNat y.state
   by_cases first : (getCurrentEpoch y.state).toNat = 0
   · -- In the first epoch the previous epoch is the current one, so no validator left.
-    have same : getPreviousEpoch y.state = getCurrentEpoch y.state :=
-      UInt64.toNat_inj.mp (by omega)
-    rw [same, Finset.sdiff_self, Models.stake_empty]
+    rw [getPreviousEpoch_eq_of_genesis first, Finset.sdiff_self, Models.stake_empty]
     exact Nat.zero_le _
   · exact exitTerm_le tail electra early cap big rates bounded (by omega)
       (getCurrentEpoch_ne_farFuture twoSlots y.state)
@@ -1523,7 +1521,7 @@ The step runs on the state that caches the roots of the slot after the end of th
 
 Its churn term is at most twice the bound of the stake behind the churn term at that end.
 
-The run starts from Electra, and each of its charges is at most `big`. -/
+The run starts from Electra, an epoch has at least two slots, and each charge is at most `big`. -/
 theorem _root_.EthLib.Consensus.LinkWithChurn.le_of_run {x y : ForkedBeaconState preset}
     (tail : Run config checks x y)
     (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
