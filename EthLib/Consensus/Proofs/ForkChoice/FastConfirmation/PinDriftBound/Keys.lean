@@ -2121,12 +2121,12 @@ private theorem Shape.grow {L : List PendingConsolidation} {e0 : Epoch} {n : ℕ
     (started : e0 ≤ getCurrentEpoch a) :
     Shape L e0 n b := by
   obtain ⟨N, eq, new⟩ := shape
-  obtain ⟨added, queue, fresh⟩ := grows electra
+  obtain ⟨added, queue, fresh, -⟩ := grows electra
   refine ⟨N ++ added, by rw [fundingSources_eq electra, queue, ← fundingSources_eq electra, eq,
     List.append_assoc], fun c member => ?_⟩
   rcases List.mem_append.mp member with old | recent
   · exact carry_source_exit life (new c old)
-  · obtain ⟨w, read, later, assigned⟩ := fresh c recent
+  · obtain ⟨w, read, later, assigned, -⟩ := fresh c recent
     exact ⟨w, read, UInt64.lt_of_le_of_lt started later, assigned⟩
 
 /-- A pass that reads `r` entries moves the shape on by `r`. -/
