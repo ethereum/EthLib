@@ -261,12 +261,16 @@ private theorem balanceWeightedSearch_eq_of_electra_iff {fork' : Base.Fork}
       exact ih _ (leftEq ▸ Nat.sub_lt_sub_left (by omega) (Nat.lt_succ_self i)) _ _ rfl
     · simp only [iLt, ↓reduceIte]
 
-/-- A balance-weighted selection is the same on two states with the same validators.
+/-- A balance-weighted selection is the same on two states that read the same effective balances.
+
+Each read returns the same balance or the same error.
 
 The two forks must be on the same side of Electra. -/
-theorem computeBalanceWeightedSelection_eq_of_eq {fork' : Base.Fork}
+theorem computeBalanceWeightedSelection_eq_of_reads {fork' : Base.Fork}
     {state : BeaconState preset fork} {other : BeaconState preset fork'}
-    (validators : other.validators.data = state.validators.data)
+    (reads : ∀ index : ValidatorIndex,
+      (do return (← getValidator other index).effectiveBalance : Except AccessorError Gwei) =
+        (do return (← getValidator state index).effectiveBalance : Except AccessorError Gwei))
     (electra : .pectra ≤ fork' ↔ .pectra ≤ fork) (indices : Array ValidatorIndex)
     (seed : Bytes32) (size : UInt64) (shuffleIndices : Bool) :
     computeBalanceWeightedSelection other indices seed size shuffleIndices =
@@ -278,7 +282,21 @@ theorem computeBalanceWeightedSelection_eq_of_eq {fork' : Base.Fork}
           (Nat.zero_le _) 0 ⟨drawHash fork seed 0, rfl⟩ := fun balances order =>
     balanceWeightedSearch_eq_of_electra_iff electra indices balances order seed _ _ _ _ rfl
   unfold computeBalanceWeightedSelection
-  simp only [getValidator, validators, search]
+  rw [funext reads]
+  simp only [search]
+
+/-- A balance-weighted selection is the same on two states with the same validators.
+
+The two forks must be on the same side of Electra. -/
+theorem computeBalanceWeightedSelection_eq_of_eq {fork' : Base.Fork}
+    {state : BeaconState preset fork} {other : BeaconState preset fork'}
+    (validators : other.validators.data = state.validators.data)
+    (electra : .pectra ≤ fork' ↔ .pectra ≤ fork) (indices : Array ValidatorIndex)
+    (seed : Bytes32) (size : UInt64) (shuffleIndices : Bool) :
+    computeBalanceWeightedSelection other indices seed size shuffleIndices =
+      computeBalanceWeightedSelection state indices seed size shuffleIndices :=
+  computeBalanceWeightedSelection_eq_of_reads (fun _ => by simp only [getValidator, validators])
+    electra indices seed size shuffleIndices
 
 /-- Two states with the same mixes have the same seed for each epoch and domain. -/
 theorem getSeed_eq_of_eq {fork' : Base.Fork}
