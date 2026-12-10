@@ -10901,17 +10901,18 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   `DirectSafety.aggregateCalls_deposited` and `DirectSafety.verifyCalls_deposited` (`Consensus/Proofs/DirectSafety/Signatures.lean`) apply it to each key of an accepted aggregate check of an indexed attestation, in an attestation or an attester slashing, and of an accepted check of a slashed header, in a run from genesis.
   So a reduction can read the deposit of each adversarial key, with its signature, off the run.
   From Gloas, `DirectSafety.payloadAttestationCalls_deposited` (same file) gives the same for each key of an accepted check of a payload attestation.
-  [`process_payload_attestation`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/gloas/beacon-chain.md#new-process_payload_attestation) runs inside `process_operations`, as its last operation, and changes nothing (`processPayloadAttestation_eq`).
+  [`process_payload_attestation`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/gloas/beacon-chain.md#new-process_payload_attestation) runs inside `process_operations`, as its last operation, and changes nothing (`processPayloadAttestation_eq`, `Consensus/Proofs/PayloadTimeliness.lean`).
   So the state each check reads is the state after the operations of its block.
-  From Gloas, `DirectSafety.payloadAttestationCalls_complete` shows that each payload attestation of a block of the run has its accepted check, at its place in the fold of the payload attestations, and that the call of that check is among those calls.
-  From Altair, `DirectSafety.syncAggregateChecks_deposited` gives it for each key of the current sync committee that an accepted check of a sync aggregate reads.
-  Those keys are in the registry by `Run.syncCommittee_keys`, and the steps of a block before the sync aggregate keep the committee (`OperationsInput.currentSyncCommittee`, `processOperations_currentSyncCommittee`).
-  The keys that the sync check reads are not always members' keys: [`process_sync_aggregate`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/altair/beacon-chain.md#sync-aggregate-processing) chooses them in three cases, which `syncParticipantPubkeys` follows.
-  When at most half of the committee signs, they are the keys of the members whose bit is set, so the step holds for each of them.
+  From Gloas, `DirectSafety.payloadAttestationCalls_complete` shows that each payload attestation of a block of the run has its accepted check, at its place in the fold of the payload attestations, and that the call of that check is among the payload attestation calls of the run (`DirectSafety.payloadAttestationCalls`).
+  From Altair, `DirectSafety.syncAggregateChecks_deposited` gives the same for each member key of the current sync committee that an accepted check of a sync aggregate reads from its state.
+  Those keys are in the registry by `Run.syncCommittee_keys`, and the steps of a block before the sync aggregate keep the committee (`OperationsInput.currentSyncCommittee_eq`, `processOperations_currentSyncCommittee`, all three in `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`).
+  The keys that the sync check reads are not always members' keys: [`process_sync_aggregate`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/altair/beacon-chain.md#sync-aggregate-processing) chooses them in three cases, which `syncParticipantPubkeys` (`Consensus/Transition/SyncAggregate.lean`) follows.
+  When at most half of the committee signs, they are the keys of the members whose bit is set (`syncParticipantPubkeys_mem_of_le_half`, `Consensus/Proofs/Transition/SyncAggregate.lean`), so the step holds for each of them (`DirectSafety.syncAggregateChecks_deposited_of_le_half`).
   When all members sign, the check reads one point, the aggregate key of the committee.
   When more than half but not all sign, it reads one point, that aggregate key less the sum of the keys of the members that did not sign.
   Tying either point to the members' keys needs the aggregate key of each sync committee of the run to be the sum of its members' keys.
-  No theorem proves that sum along a run, so for those two cases the step stays open.
+  `getNextSyncCommittee_eq_ok_iff` (`Consensus/Proofs/SyncCommittee.lean`) gives that sum for each committee that a draw returns.
+  No theorem carries it along a run, so for those two cases the step stays open.
   The aggregate game itself is proved only in a stronger model than Ethereum's hash.
   A reduction on that hash must embed the challenge in the point of every adversarial deposit and not in any point the honest key signs.
   A signing root hides both its domain and its key, so a guess per point loses a factor exponential in the number of adversarial keys of the forgery.

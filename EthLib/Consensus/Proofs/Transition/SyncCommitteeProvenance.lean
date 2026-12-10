@@ -1164,8 +1164,8 @@ theorem processOperations_syncCommittee_activation_assigned
       exact ⟨i, v, found, keyed, assigned, trivial⟩)
   exact ⟨i, v, found, keyed, assigned⟩
 
-/-- The steps of a block before its operations retain the current sync committee. -/
-theorem OperationsInput.currentSyncCommittee {block : BeaconBlock preset fork}
+/-- The steps of a block before its operations keep the current sync committee. -/
+theorem OperationsInput.currentSyncCommittee_eq {block : BeaconBlock preset fork}
     {engine : ExecutionEngine preset fork} {input : BeaconState preset fork}
     (altair : .altair ≤ fork) (started : OperationsInput config checks engine state block input) :
     input.currentSyncCommittee altair = state.currentSyncCommittee altair :=

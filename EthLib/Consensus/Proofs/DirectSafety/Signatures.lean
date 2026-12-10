@@ -851,13 +851,41 @@ theorem syncAggregateChecks_deposited {g a : ForkedBeaconState preset}
   -- The steps before the sync aggregate keep the committee of the state before the block.
   have same : block.operated.currentSyncCommittee altair = c.before.currentSyncCommittee altair :=
     (processOperations_currentSyncCommittee altair block.operatedOk).trans
-      (OperationsInput.currentSyncCommittee altair (.of_run block.input))
+      (OperationsInput.currentSyncCommittee_eq altair (.of_run block.input))
   rw [same] at hkey
   -- On a run from genesis, each key of the current sync committee is in the registry.
   obtain ⟨pre, -, -⟩ := run.contains_split _ c.member
   have member := (pre.syncCommittee_keys
     ⟨eth1BlockHash, eth1Timestamp, deposits, phase0, initialized⟩ altair).1 key hkey
   exact c.deposited initialized member
+
+/-- From Altair, take an accepted sync check in a run from genesis, with at most half signing.
+
+Each key that the check reads is the key of a deposit of the run.
+
+The deposit is one of the genesis or one that a block of the run carries.
+
+The deposit check accepts it. -/
+theorem syncAggregateChecks_deposited_of_le_half [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    {g a : ForkedBeaconState preset}
+    {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
+    (hpair : pair ∈ syncAggregateChecks run) {keys : Array BLSPubkey}
+    (read : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys)
+    (half : pair.2.syncCommitteeBits.bits.toArray.countP id ≤
+      preset.SYNC_COMMITTEE_SIZE.toNat / 2)
+    {key : BLSPubkey} (hkey : key ∈ keys) :
+    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      data.pubkey = key ∧
+      isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
+        data.signature = .ok true :=
+  -- Those keys are keys of the committee.
+  syncAggregateChecks_deposited initialized hpair
+    (syncParticipantPubkeys_mem_of_le_half read half hkey)
 
 /-- From Gloas, each payload attestation of a block of the run has its accepted check and its call.
 
@@ -883,8 +911,7 @@ theorem payloadAttestationCalls_complete {g a : ForkedBeaconState preset}
   obtain ⟨block, -⟩ := processBlock_ok blockRun.processedOk
   have computed := block.operatedOk
   rw [← OperationsInput.unique c.started (.of_run block.input)] at computed
-  simp only [processOperations, gloas, ↓reduceDIte] at computed
-  obtain ⟨operations, -⟩ := processOperationsGloas_steps computed
+  obtain ⟨operations, -⟩ := processOperations_steps_of_gloas gloas computed
   -- The fold of the payload attestations runs the check of this one.
   obtain ⟨pre, post, checked, next, split, earlier, checkedOk⟩ :=
     foldlM_ok_of_mem member operations.payloadAttestedOk

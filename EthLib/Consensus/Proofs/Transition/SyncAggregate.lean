@@ -300,4 +300,25 @@ theorem processSyncAggregate_eq {altair : .altair ≤ fork}
       increaseBalance_frame step.raisedOk]
     exact ⟨_, rfl⟩
 
+/-- When at most half of a nonempty committee signs, each key that the check reads is a member's.
+
+They are the keys of the members whose bit is set. -/
+theorem syncParticipantPubkeys_mem_of_le_half [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    {committee : SyncCommittee preset}
+    {bits : Serialization.Ssz.Bitvector preset.SYNC_COMMITTEE_SIZE.toNat} {keys : Array BLSPubkey}
+    (computed : syncParticipantPubkeys committee bits = .ok keys)
+    (half : bits.bits.toArray.countP id ≤ preset.SYNC_COMMITTEE_SIZE.toNat / 2)
+    {key : BLSPubkey} (member : key ∈ keys) : key ∈ committee.pubkeys.toList := by
+  have size := NeZero.ne preset.SYNC_COMMITTEE_SIZE.toNat
+  -- Neither the case where all sign nor the case where more than half sign applies.
+  have notAll : bits.bits.toArray.countP id ≠ preset.SYNC_COMMITTEE_SIZE.toNat := by omega
+  have notMore : ¬preset.SYNC_COMMITTEE_SIZE.toNat / 2 < bits.bits.toArray.countP id := by omega
+  unfold syncParticipantPubkeys at computed
+  simp only [notAll, notMore, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at computed
+  -- The keys are the first parts of the pairs of a key and its bit that have their bit set.
+  subst computed
+  obtain ⟨pair, kept, rfl⟩ := Array.mem_map.mp member
+  have paired := (Array.of_mem_zip (Array.mem_filter.mp kept).1).1
+  simpa using paired
+
 end EthLib.Consensus

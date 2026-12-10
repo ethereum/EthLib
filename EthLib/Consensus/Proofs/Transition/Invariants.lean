@@ -2370,8 +2370,7 @@ theorem processBlock_ne_ok_of_processAttesterSlashing {config : Config}
   -- The steps before the operations are those of the run, so the operations start there too.
   obtain ⟨inputRun, rfl⟩ := started.exists_run
   have sameInput : inputRun.result = run.input.result :=
-    Except.ok.inj ((stateBeforeOperations_eq_result inputRun).symm.trans
-      (stateBeforeOperations_eq_result run.input))
+    OperationsInput.unique (.of_run inputRun) (.of_run run.input)
   obtain ⟨proposed', slashed, -, proposedOk', slashedOk, -⟩ :=
     processOperations_folds_of (fun _ _ => True) (fun _ => trivial) (fun _ _ => trivial)
       (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) run.operatedOk
