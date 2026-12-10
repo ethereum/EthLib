@@ -15,7 +15,7 @@ In section 4.4 of the Yellow Paper, Shanghai version, the hashes of a block head
 
 namespace EthLib.Base
 
-/-- Exactly 32 bytes, such as a Keccak-256 digest or the root of a trie. -/
+/-- A 32-byte hash. -/
 abbrev Hash32 := Bytes32
 
 /-- The 32 zero bytes, which stand for no block hash, no root or an empty node of a branch. -/
