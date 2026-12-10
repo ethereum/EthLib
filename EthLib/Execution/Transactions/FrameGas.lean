@@ -10,11 +10,13 @@ The intrinsic gas and the call data floor of a frame transaction.
 
 [EIP-8141][eip-8141] defines both.
 
+The intrinsic gas prices the frame data by tokens, and the floor prices every encoded frame byte.
+
 At the provisional fork, [EIP-8250][eip-8250] prices the nonce fields too.
 
 Both read the transaction alone, and both are execution gas.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#gas-accounting
 [eip-8250]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-payload
 -/
 
@@ -90,11 +92,11 @@ structure FrameIntrinsicGas where
   calldataFloor : Nat
   deriving DecidableEq, Repr
 
-/-- The gas that a frame transaction pays whatever its bytes.
+/-- The intrinsic gas that a frame transaction pays whatever its bytes.
 
 It covers the base, the frames, the transfers and the nonce keys.
 
-Before the provisional fork the static rules leave no nonce key, so their term is 0 there. -/
+Before the provisional fork the static rules reject any nonce key. -/
 def frameBaseGas (tx : FrameTransaction) : Nat :=
   -- EIP-8141, Gas Accounting: the base price, plus the price of each frame.
   FRAME_TX_INTRINSIC_COST + FRAME_TX_PER_FRAME_COST * tx.frames.length
@@ -103,20 +105,53 @@ def frameBaseGas (tx : FrameTransaction) : Nat :=
     -- EIP-8250: the access price of each nonce key, the key of value 0 included.
     + KEYED_NONCE_ACCESS_COST * tx.nonceKeys.length
 
+/-- The floor gas that a frame transaction pays whatever its bytes.
+
+It covers the base and the nonce keys, but not the frames or the transfers.
+
+Before the provisional fork the static rules reject any nonce key. -/
+def floorBaseGas (tx : FrameTransaction) : Nat :=
+  -- EIP-8141, Gas Accounting: the base price alone.
+  --
+  -- The price of each frame and of each transfer is charged on the standard side only.
+  FRAME_TX_INTRINSIC_COST
+    -- EIP-8250: the access price of each nonce key, the key of value 0 included.
+    + KEYED_NONCE_ACCESS_COST * tx.nonceKeys.length
+
+/-- The number of bytes of the encoded frames: the content bytes of EIP-8141.
+
+Each frame counts the length of its RLP, as the payload holds it, a proof included.
+
+It fails only when a frame has no encoding. -/
+def frameContentBytes : List Frame → Except RlpError Nat
+  | [] => .ok 0
+  -- EIP-8141, Gas Accounting: the length of the RLP of the frame, then that of the others.
+  | frame :: rest => do
+    let bytes ← encode frame.toItem
+    return bytes.size + (← frameContentBytes rest)
+
 /-- The intrinsic gas and the call data floor of a frame transaction at `fork`.
 
-It fails only when the nonce fields have no encoding. -/
+It fails only when a frame or the nonce fields have no encoding. -/
 def frameIntrinsicGas (fork : Fork) (tx : FrameTransaction) :
     Except RlpError FrameIntrinsicGas := do
   let nonceData ← nonceCalldata fork tx
+  let contentBytes ← frameContentBytes tx.frames
   -- The tokens priced by the intrinsic gas: the frame data and the nonce fields.
   let standardTokens := (tx.frames.map frameDataTokens).sum + tokens nonceData
   -- EIP-7976: the floor counts 4 tokens for every priced byte.
-  let floorTokens :=
-    TX_DATA_TOKEN_STANDARD * ((tx.frames.map fun f => f.data.size).sum + nonceData.size)
+  --
+  -- From Glamsterdam that is 64 gas per byte, the floor gas per byte of EIP-8141.
+  --
+  -- The 4 tokens per byte reuse the gas price of a standard token, which is also 4.
+  --
+  -- EIP-8250 adds the nonce bytes to the floor tokens, which EIP-8141 no longer names.
+  --
+  -- EthLib reads that as 4 floor tokens per nonce byte, the price of every other floor byte.
+  let floorTokens := TX_DATA_TOKEN_STANDARD * (contentBytes + nonceData.size)
   -- The intrinsic gas: the base, then 4 gas per standard token.
   return { execution := frameBaseGas tx + TX_DATA_TOKEN_STANDARD * standardTokens
            -- The call data floor: the base, then the floor price of the fork per floor token.
-           calldataFloor := frameBaseGas tx + (gasSchedule fork).TX_DATA_TOKEN_FLOOR * floorTokens }
+           calldataFloor := floorBaseGas tx + (gasSchedule fork).TX_DATA_TOKEN_FLOOR * floorTokens }
 
 end EthLib.Execution.Transactions

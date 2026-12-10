@@ -339,4 +339,69 @@ termination_by structural xs => xs
 
 end
 
+/-- A byte string encodes to at least as many bytes as it has. -/
+theorem size_le_encode_bytes_size (data e : ByteArray) (h : encode (.bytes data) = .ok e) :
+    data.size ≤ e.size := by
+  rw [encode, encodeBytes] at h
+  cases hSingle : isSingleLowByte data
+  · cases hPre : lengthPrefix .bytes data.size with
+    | error err => simp [hSingle, hPre, bind, Except.bind] at h
+    | ok pre =>
+      simp [hSingle, hPre, bind, Except.bind, pure, Except.pure] at h
+      subst h
+      simp only [ByteArray.size_append]
+      omega
+  · simp [hSingle] at h
+    subst h
+    exact Nat.le_refl _
+
+/-- Two byte strings of one length have encodings of one length.
+
+Either both are their own encoding, or neither is. -/
+theorem encode_bytes_size_congr {a b : ByteArray} (hsize : a.size = b.size)
+    (hsingle : isSingleLowByte a = isSingleLowByte b) :
+    (encode (.bytes a)).map ByteArray.size = (encode (.bytes b)).map ByteArray.size := by
+  rw [encode, encode, encodeBytes, encodeBytes, ← hsingle, ← hsize]
+  cases isSingleLowByte a
+  · cases lengthPrefix .bytes a.size <;>
+      simp [bind, Except.bind, pure, Except.pure, Except.map, ByteArray.size_append, hsize]
+  · simp [Except.map, hsize]
+
+/-- Items whose encodings have the same lengths, in order, join to one length. -/
+theorem joinEncodings_size_congr : (xs ys : List Item) →
+    xs.map (fun x => (encode x).map ByteArray.size) =
+      ys.map (fun y => (encode y).map ByteArray.size) →
+    (joinEncodings xs).map ByteArray.size = (joinEncodings ys).map ByteArray.size
+  | [], [], _ => rfl
+  | [], _ :: _, h => by simp at h
+  | _ :: _, [], h => by simp at h
+  | x :: xs, y :: ys, h => by
+    simp only [List.map_cons, List.cons.injEq] at h
+    obtain ⟨hxy, hrest⟩ := h
+    have ih := joinEncodings_size_congr xs ys hrest
+    rw [joinEncodings_cons, joinEncodings_cons]
+    cases hx : encode x <;> cases hy : encode y <;> rw [hx, hy] at hxy <;>
+      simp only [Except.map, Except.error.injEq, Except.ok.injEq, reduceCtorEq] at hxy
+    · simp [hxy, bind, Except.bind, Except.map]
+    · rename_i hx' hy'
+      cases hxs : joinEncodings xs <;> cases hys : joinEncodings ys <;> rw [hxs, hys] at ih <;>
+        simp only [Except.map, Except.error.injEq, Except.ok.injEq, reduceCtorEq] at ih <;>
+        simp [ih, hxy, bind, Except.bind, pure, Except.pure, Except.map, ByteArray.size_append]
+
+/-- Two lists of items whose encodings have the same lengths, in order, encode to one length. -/
+theorem encode_list_size_congr {xs ys : List Item}
+    (h : xs.map (fun x => (encode x).map ByteArray.size) =
+      ys.map (fun y => (encode y).map ByteArray.size)) :
+    (encode (.list xs)).map ByteArray.size = (encode (.list ys)).map ByteArray.size := by
+  have hj := joinEncodings_size_congr xs ys h
+  rw [encode, encode]
+  cases hxs : joinEncodings xs <;> cases hys : joinEncodings ys <;> rw [hxs, hys] at hj <;>
+    simp only [Except.map, Except.error.injEq, Except.ok.injEq, reduceCtorEq] at hj
+  · simp [hj, bind, Except.bind, Except.map]
+  · rename_i px py
+    simp only [bind, Except.bind]
+    rw [← hj]
+    cases lengthPrefix .list px.size <;>
+      simp [pure, Except.pure, Except.map, ByteArray.size_append, hj]
+
 end EthLib.Serialization.Rlp

@@ -12,7 +12,7 @@ At settlement, the payer gets the refund and the coinbase gets the tip under [EI
 
 The deletion of marked accounts preserves these balances under [EIP-8246][eip-8246].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#transaction-settlement
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#transaction-settlement
 [eip-8246]: https://github.com/ethereum/EIPs/blob/f1ade090fd315895461fc3e249cb1a675aeb55a9/EIPS/eip-8246.md#specification
 -/
 
