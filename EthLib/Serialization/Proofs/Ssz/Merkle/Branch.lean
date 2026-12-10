@@ -4,6 +4,7 @@ public import EthLib.Serialization.Ssz.Merkle.Branch
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Authentication
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Tree
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Gindex
+import EthLib.Cryptography.Proofs.Merkle.Binding.Index
 
 /-!
 # Proofs: Merkle branches by depth and index
@@ -381,15 +382,14 @@ theorem verifyMerkleProof_append {leaf middle root : Bytes} {inner outer : List 
       climbBranch_congr bits, innerRoot, innerLength, climbBranch_shift, high, outerRoot]
 
 /-- A climb by a nonempty branch ends at a combined node, one chunk wide. -/
-private theorem climbBranch_cons_size {index : Nat} :
-    ∀ {level : Nat} {node sibling : Bytes} (rest : List Bytes),
-      (climbBranch index level node (sibling :: rest)).size = bytesPerChunk
-  | _, _, _, [] => by
-    rw [climbBranch_cons, climbBranch_nil]
-    split <;> exact combine_size _ _
-  | _, _, _, _ :: rest => by
-    rw [climbBranch_cons]
-    exact climbBranch_cons_size rest
+private theorem climbBranch_cons_size {index level : Nat} {node sibling : Bytes}
+    (rest : List Bytes) :
+    (climbBranch index level node (sibling :: rest)).size = bytesPerChunk := by
+  -- The climb ends with the hash of its last pair.
+  obtain ⟨pair, -, last⟩ := Cryptography.Merkle.climb_eq_hash_getLast
+    (fun _ => combineM (m := Id) Cryptography.Hash.Sha256.hash) (sibling :: rest)
+    ⟨level, index >>> level⟩ node (List.cons_ne_nil _ _)
+  exact (congrArg ByteArray.size last).trans (combine_size pair.1 pair.2)
 
 /-- A branch that verifies at a joined index verifies its back part from the middle node.
 
