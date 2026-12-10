@@ -1479,7 +1479,7 @@ It applies to any 128 bytes of a byte array, from any offset.
 `pad_eq_spec` proves that the padding is the byte-level padding of §5.1.2, and `digest_eq_spec` that the digest writes the eight words of the hash value big-endian.
 `zeroCount_least` proves that the model pads with the fewest zero bytes that §5.1.2 allows.
 `hash_eq_spec` proves that the hash of every message is the hash of the model, which shares only the round constants with the code.
-It takes no bound on the length, since the code and the model build the length field the same way.
+It takes no bound on the length, since the code and the model compute the same length field.
 On a message of 2^128 bits or more, past the limit of FIPS 180-4 §1, both keep the low 128 bits of the length.
 The model takes the initial hash value as its own literal, and `interpret_initial` shows that the code's value equals it.
 The padding and the parsing are modelled on bytes; no theorem relates them to the bit strings of §5.1.2 and §5.2.2, as `padded_bits` does for SHA-256.

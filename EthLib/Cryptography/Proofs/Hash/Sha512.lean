@@ -451,9 +451,10 @@ theorem interpret_initial : interpret initial = Spec.initial := by
 
 /-- SHA-512 is the model of FIPS 180-4 §6.4, on every message. -/
 theorem hash_eq_spec (message : ByteArray) : hash message = Spec.hash message := by
-  -- From 2^125 bytes, past the limit of FIPS 180-4 §1, both keep the low 128 bits of the length.
   have start := interpret_initial
   -- The padded bytes are the model's, and the chain then runs over them.
+  --
+  -- From 2^125 bytes, past the limit of FIPS 180-4 §1, both keep the low 128 bits of the length.
   have padded : ∀ bytes, bytes = Spec.padded message → ∀ whole,
       digest (chain bytes (bytes.size / BLOCK_SIZE_BYTES) 0 whole initial) = Spec.hash message := by
     intro bytes same whole
