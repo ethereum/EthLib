@@ -10,7 +10,9 @@ public import EthLib.Execution.Proofs.Evm.MemorySize
 
 The rules are the price `C_mem` and growth `M` of memory, Appendix H.1 of the [Yellow Paper][yp].
 
-The gas that a message gets follows [EIP-150][eip150].
+A call or a creation pays the gas it passes on, as [EIP-150][eip150] specifies.
+
+Memory is aligned when its size is a multiple of 32.
 
 Derived here: from aligned memory, no step raises the gas held plus the price of memory.
 
@@ -28,7 +30,7 @@ open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-/-- The gas a frame holds, plus the price of its memory. -/
+/-- The potential of a frame: the gas it holds, plus the price of its memory. -/
 def framePotential (evm : Evm fork Meter) : Nat :=
   GasMeter.gasHeld evm.gas + memoryGasCost evm.memory.size
 
@@ -37,9 +39,19 @@ theorem gasHeld_le_framePotential (evm : Evm fork Meter) :
     GasMeter.gasHeld evm.gas ≤ framePotential evm :=
   Nat.le_add_right _ _
 
-/-- The second frame has no more potential than the first, and both have aligned memory.
+/-- The price of the memory of a frame is at most its potential. -/
+theorem memoryGasCost_le_framePotential (evm : Evm fork Meter) :
+    memoryGasCost evm.memory.size ≤ framePotential evm :=
+  Nat.le_add_left _ _
 
-That holds when the first frame has a size of memory that is a multiple of 32. -/
+/-- A message starts with empty memory, so its potential is the gas of its meter. -/
+theorem framePotential_startFrame (message : Message fork) (state : TransactionState)
+    (substate : Substate) (meter : Meter) :
+    framePotential (startFrame message state substate meter) = GasMeter.gasHeld meter := by
+  have empty : memoryGasCost 0 = 0 := rfl
+  simp only [framePotential, startFrame, ByteArray.size_empty, empty, Nat.add_zero]
+
+/-- When the first frame has aligned memory, so does the second, with no more potential. -/
 def PotentialKept (a b : Evm fork Meter) : Prop :=
   a.memory.size % 32 = 0 → b.memory.size % 32 = 0 ∧ framePotential b ≤ framePotential a
 
@@ -71,7 +83,7 @@ theorem potentialKept_exceptionalHalt [LawfulGasMeter Meter] {evm e : Evm fork M
 /-- Each part of an instruction that charges only execution gas and memory keeps the potential.
 
 The growth of memory charges the rise in the price of memory. -/
-private theorem potentialKept_chargeRules [LawfulGasMeter Meter] :
+theorem potentialKept_chargeRules [LawfulGasMeter Meter] :
     ChargeRules (fork := fork) (PotentialKept (Meter := Meter)) where
   trans := PotentialKept.trans
   static _ gas _ size ha := by
@@ -83,11 +95,9 @@ private theorem potentialKept_chargeRules [LawfulGasMeter Meter] :
   charge h := potentialKept_of_memory rfl
     (Nat.le_trans (Nat.le_add_right _ _) (LawfulGasMeter.gasHeld_charge h))
   chargeMemory {a _ _ ranges} h ha := by
-    obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    obtain ⟨_, hg, rfl⟩ := chargeGas_eq_ok_iff_charge.mp hc
+    obtain ⟨_, hg, rfl⟩ := chargeGasAndMemory_eq_ok_iff.mp h
     have paid := LawfulGasMeter.gasHeld_charge hg
-    have grow := memoryGasCost_add_expandBy ha ranges
+    have grow := memoryGasCost_add_expandBy a.memory.size ranges
     refine ⟨size_memoryExtend_mod ha ranges, ?_⟩
     simp only [framePotential, size_memoryExtend]
     omega
@@ -128,7 +138,9 @@ private theorem potentialKept_instruction [LawfulGasMeter Meter] {op : Op}
 
 /-! ## The calls and the creations -/
 
-/-- A message sent from a frame that paid its gas beyond its potential keeps the potential.
+/-- A message sent from a frame keeps the potential, when the caller has paid the gas of it.
+
+The caller's potential plus that gas must be at most the potential of the frame.
 
 The frame that resumes must keep the size of memory, and hold at most the gas of both frames. -/
 private theorem keeps_child {evm caller : Evm fork Meter} {message : Message fork}
@@ -147,7 +159,9 @@ private theorem keeps_child {evm caller : Evm fork Meter} {message : Message for
   rw [size]
   omega
 
-/-- A call that runs no message, after it paid its gas beyond its potential, keeps the potential.
+/-- A call that runs no message keeps the potential, when it has paid the gas it passes on.
+
+The potential after the charge plus that gas must be at most the potential of the frame.
 
 It may first refill its state gas. -/
 private theorem potentialKept_skipCall [LawfulGasMeter Meter] {evm x after : Evm fork Meter}
@@ -187,7 +201,7 @@ private theorem keeps_finishCall [LawfulGasMeter Meter] {kind : CallKind} {call 
     rwa [size_memoryExtend, ← size] at this
   have paid : framePotential (callerFrame e (extendMemory evm.memory.size ranges).expandBy) +
       subCall ≤ framePotential evm := by
-    have grow := memoryGasCost_add_expandBy hmod ranges
+    have grow := memoryGasCost_add_expandBy evm.memory.size ranges
     unfold framePotential
     rw [size, gas_callerFrame, LawfulGasMeter.gasHeld_drain]
     omega
@@ -207,14 +221,12 @@ private theorem keeps_finishCall [LawfulGasMeter Meter] {kind : CallKind} {call 
         fun child after hres => ⟨?_, (resumeCall_gasHeld hres).1⟩
       -- The output range fits in the grown memory, so the copy of the output keeps its size.
       refine size_resumeCall (fun hnz => ?_) hres
-      have cover := le_ceil32_add_expandBy evm.memory.size ranges _ output hnz
-      rw [ceil32_of_mod hmod] at cover
       rw [size]
-      exact cover
+      exact le_add_expandBy_of_mod hmod ranges _ output hnz
 
 /-- A step of a call instruction keeps the potential of a frame with aligned memory.
 
-That holds when its child has at most the potential of the gas of its message. -/
+That holds when its child ends with a potential of at most the gas of its message. -/
 private theorem keeps_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hmod : evm.memory.size % 32 = 0)
     (h : callStep kind evm = .ok result) :
@@ -255,7 +267,7 @@ private theorem keeps_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : E
 
 /-- A launch of a creation keeps the potential of a frame with aligned memory.
 
-That holds when its child has at most the potential of the gas of its message. -/
+That holds when its child ends with a potential of at most the gas of its message. -/
 private theorem keeps_launchCreate [LawfulGasMeter Meter] {e : Evm fork Meter} {value : U256}
     {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
     (hmod : e.memory.size % 32 = 0) (h : launchCreate e value initCode salt = .ok result) :
@@ -308,7 +320,7 @@ private theorem keeps_launchCreate [LawfulGasMeter Meter] {e : Evm fork Meter} {
 
 /-- A step of CREATE or CREATE2 keeps the potential of a frame with aligned memory.
 
-That holds when its child has at most the potential of the gas of its message. -/
+That holds when its child ends with a potential of at most the gas of its message. -/
 private theorem keeps_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hmod : evm.memory.size % 32 = 0)
     (h : createStep create2 evm = .ok result) :
@@ -325,10 +337,10 @@ private theorem keeps_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : 
   exact StepResult.Keeps.lift (R := PotentialKept) (C := ChildPotential) PotentialKept.trans paid
     (keeps_launchCreate (paid hmod).1 (genericCreateUsing_eq_ok h).2.2)
 
-/-- Each step of a running frame whose size of memory is a multiple of 32 keeps its potential.
+/-- Each step of a running frame with aligned memory keeps its potential.
 
-That holds when each child has at most the potential of the gas of its message. -/
-theorem step_keepsPotential [LawfulGasMeter Meter] {evm : Evm fork Meter}
+That holds when each child ends with a potential of at most the gas of its message. -/
+private theorem keeps_step_of_mod [LawfulGasMeter Meter] {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hmod : evm.memory.size % 32 = 0)
     (running : evm.running = true) (h : step fork evm = .ok result) :
     StepResult.Keeps PotentialKept ChildPotential evm result := by
@@ -351,9 +363,24 @@ theorem step_keepsPotential [LawfulGasMeter Meter] {evm : Evm fork Meter}
     cases hr
     exact fun ha => ⟨ha, Nat.le_refl _⟩
 
+/-- Each step of a running frame keeps its potential, from aligned memory.
+
+That holds when each child ends with a potential of at most the gas of its message. -/
+theorem potentialKept_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
+    {result : StepResult fork Meter} (running : evm.running = true)
+    (h : step fork evm = .ok result) :
+    StepResult.Keeps PotentialKept ChildPotential evm result := by
+  by_cases hmod : evm.memory.size % 32 = 0
+  · exact keeps_step_of_mod hmod running h
+  -- From memory that is not aligned, the relation assumes what does not hold.
+  · cases result with
+    | next after => exact fun ha => absurd ha hmod
+    | child caller message resume =>
+      exact ⟨fun ha => absurd ha hmod, fun _ _ _ _ ha => absurd ha hmod⟩
+
 /-! ## A run and a message -/
 
-/-- The frame that ends a message has at most the gas held by the meter it starts with. -/
+/-- The frame that ends a message has a potential of at most the gas of its starting meter. -/
 private def MessageHeld (_message : Message fork) (_state : TransactionState)
     (_substate : Substate) (meter : Meter) (ended : Evm fork Meter) : Prop :=
   framePotential ended ≤ GasMeter.gasHeld meter
@@ -390,9 +417,7 @@ private theorem framePotential_depositCode [LawfulGasMeter Meter] {snapshot : Tr
   rw [memory_depositCode h]
   omega
 
-/-- Every call and creation that returns a frame ends with at most the gas of its meter.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
+/-- Every call and creation that returns a frame ends with a potential of at most its meter. -/
 private theorem processMessage_framePotential_induction [LawfulGasMeter Meter] (n : Nat) :
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
@@ -402,6 +427,7 @@ private theorem processMessage_framePotential_induction [LawfulGasMeter Meter] (
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         framePotential ended.val ≤ GasMeter.gasHeld meter) :=
+  -- Strong induction on the gas of the message, for calls and creations together.
   processMessage_frame_byKind
     (F := fun a b => a.memory.size % 32 = 0 → framePotential b ≤ framePotential a)
     (Mcall := MessageHeld) (Mcreate := MessageHeld)
@@ -409,7 +435,7 @@ private theorem processMessage_framePotential_induction [LawfulGasMeter Meter] (
       (Inv := fun evm => evm.memory.size % 32 = 0)
       (fun _ ha => ⟨ha, Nat.le_refl _⟩) PotentialKept.trans (fun ha r => (r ha).1)
       (fun _ _ _ => potentialKept_exceptionalHalt rfl _)
-      (fun ha running h => step_keepsPotential ha running h)
+      (fun _ running h => potentialKept_step running h)
       (fun caller message lt ended _ hran => by
         have r := runs caller message lt ended hran
         rw [childRelByKind_self] at r
@@ -418,14 +444,11 @@ private theorem processMessage_framePotential_induction [LawfulGasMeter Meter] (
         exact r) start h start).2)
     (fun _ _ _ _ => Nat.le_refl _)
     (fun _ _ h _ => framePotential_runPrecompile h)
-    (fun {_ state _ _ _ meter ended} _ frame => by
+    (fun {_ state _ _ _ _ ended} _ frame => by
       -- A message starts with empty memory, so its potential is the gas of its meter.
       have f := frame rfl
-      have r := framePotential_rollbackOnError state ended
-      have empty : memoryGasCost 0 = 0 := rfl
-      unfold MessageHeld
-      simp only [framePotential, startFrame, ByteArray.size_empty, empty] at f r ⊢
-      omega)
+      rw [framePotential_startFrame] at f
+      exact Nat.le_trans (framePotential_rollbackOnError state ended) f)
     (fun _ hm hd => Nat.le_trans (framePotential_depositCode hd) hm)
     n
 

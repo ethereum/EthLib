@@ -10,8 +10,6 @@ The price of memory is `3 * w + w * w / 512` for `w` words, and it grows with th
 
 The growth of memory pays the price of the new size minus the price of the old size.
 
-From a size that is a multiple of 32, the new price is the old price plus that of the growth.
-
 A range of size 0 never grows memory, and nothing is paid when no range grows it.
 
 The rounded size and the growth cover every range that is not empty.
@@ -96,19 +94,6 @@ theorem extendMemory_cost (currentSize : Nat) (extensions : List (U256 × U256))
         rw [show ceil32 currentSize + (after - ceil32 currentSize + rest) = after + rest by omega]
         omega
 
-/-- The price of the grown size is the old price plus the price of the growth.
-
-The old size must be a multiple of 32. -/
-theorem memoryGasCost_add_expandBy {currentSize : Nat} (hmod : currentSize % 32 = 0)
-    (extensions : List (U256 × U256)) :
-    memoryGasCost (currentSize + (extendMemory currentSize extensions).expandBy) =
-      memoryGasCost currentSize + (extendMemory currentSize extensions).cost := by
-  have cost := extendMemory_cost currentSize extensions
-  rw [ceil32_of_mod hmod] at cost
-  have := memoryGasCost_mono (Nat.le_add_right currentSize
-    (extendMemory currentSize extensions).expandBy)
-  omega
-
 /-- A gas budget bounds the words of memory: `w * w ≤ 512 * g`. -/
 theorem wordCount_mul_self_le {sizeInBytes gas : Nat} (h : memoryGasCost sizeInBytes ≤ gas) :
     wordCount sizeInBytes * wordCount sizeInBytes ≤ 512 * gas := by
@@ -184,6 +169,14 @@ theorem le_ceil32_add_expandBy (currentSize : Nat) (ranges : List (U256 × U256)
       r.1.toNat + r.2.toNat ≤ ceil32 currentSize + (extendMemory currentSize ranges).expandBy := by
   rw [ceil32_add_expandBy]
   exact fun r hr hnz => Nat.le_trans (le_ceil32 _) ((le_grownSize _ ranges).2 r hr hnz)
+
+/-- From a size that is a multiple of 32, the size and the growth cover every range not empty. -/
+theorem le_add_expandBy_of_mod {currentSize : Nat} (hmod : currentSize % 32 = 0)
+    (ranges : List (U256 × U256)) :
+    ∀ r ∈ ranges, r.2 ≠ 0 →
+      r.1.toNat + r.2.toNat ≤ currentSize + (extendMemory currentSize ranges).expandBy := by
+  have cover := le_ceil32_add_expandBy currentSize ranges
+  rwa [ceil32_of_mod hmod] at cover
 
 /-- The grown size is at most a bound on the size and on the rounded ends of the ranges. -/
 private theorem grownSize_le {size bound : Nat} {ranges : List (U256 × U256)} (hsize : size ≤ bound)

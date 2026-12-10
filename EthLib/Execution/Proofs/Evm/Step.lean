@@ -342,6 +342,36 @@ theorem memory_chargeStateGas {evm after : Evm fork Meter} {amount : Nat}
 
 /-! ## A charge for gas and memory -/
 
+/-- A charge for gas and memory charges the price and the growth, then grows memory. -/
+theorem chargeGasAndMemory_eq_ok_iff {evm after : Evm fork Meter} {cost : Nat}
+    {ranges : List (U256 × U256)} :
+    chargeGasAndMemory evm cost ranges = .ok after ↔
+      ∃ gas, GasMeter.charge evm.gas (cost + (extendMemory evm.memory.size ranges).cost) =
+          .ok gas ∧
+        after = { evm with
+          gas := gas
+          memory := memoryExtend evm.memory (extendMemory evm.memory.size ranges).expandBy } := by
+  constructor
+  · intro h
+    obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨gas, hg, rfl⟩ := chargeGas_eq_ok_iff_charge.mp hc
+    cases h
+    exact ⟨gas, hg, rfl⟩
+  · rintro ⟨gas, hg, rfl⟩
+    simp only [chargeGasAndMemory, chargeGas_eq_ok_iff_charge.mpr ⟨gas, hg, rfl⟩]
+    rfl
+
+/-- A charge of the price and the growth, followed by that growth, is a charge for gas and memory.
+
+The growth is the one from the size of memory before the charge. -/
+theorem chargeGasAndMemory_of_chargeGas {evm after : Evm fork Meter} {cost : Nat}
+    {ranges : List (U256 × U256)}
+    (h : chargeGas evm (cost + (extendMemory evm.memory.size ranges).cost) = .ok after) :
+    chargeGasAndMemory evm cost ranges = .ok { after with
+      memory := memoryExtend after.memory (extendMemory evm.memory.size ranges).expandBy } := by
+  simp only [chargeGasAndMemory, h]
+  rfl
+
 /-- A charge for gas and memory grows memory by the growth for its ranges. -/
 theorem memory_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat}
     {ranges : List (U256 × U256)} (h : chargeGasAndMemory evm cost ranges = .ok after) :

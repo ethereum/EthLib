@@ -204,7 +204,7 @@ private theorem runFrameWith_inv (Q : Message fork → Prop) (inv : σ → Prop)
       -- The next frame keeps the message.
       have kept : after.message = evm.message := (stepRules_messageCode.step hs).1
       -- The next frame keeps the size of memory a multiple of 32, and no more potential.
-      have next : PotentialKept evm after := step_keepsPotential paid.1 running hs
+      have next : PotentialKept evm after := potentialKept_step running hs
       exact ih _ (step_decreases fork running hs) _ _ (kept ▸ hbound) (kept ▸ holds)
         ⟨(next paid.1).1, kept ▸ Nat.le_trans (next paid.1).2 held⟩
         (keeps _ _ _ holds held start) run rfl
@@ -237,7 +237,7 @@ private theorem runFrameWith_inv (Q : Message fork → Prop) (inv : σ → Prop)
           exact (stepRules_messageCode.step hs).1.1
         -- The child ends within the gas of its message, so the caller resumes within its own.
         have resumed : PotentialKept evm after :=
-          (step_keepsPotential paid.1 running hs).2 child after hres ended
+          (potentialKept_step running hs).2 child after hres ended
         exact ih _ ((step_decreases fork running hs).2 child _ used hres) _ _ (kept ▸ hbound)
           (kept ▸ holds) ⟨(resumed paid.1).1, kept ▸ Nat.le_trans (resumed paid.1).2 held⟩ back
           run rfl
@@ -267,16 +267,15 @@ private theorem deposit_match_state {α : Type} {x : Except EvmError (Evm fork M
   cases x <;> cases h <;> rfl
 
 omit [LawfulGasMeter Meter] in
-/-- A message starts with empty memory, so its potential is the gas of its meter. -/
+/-- A message starts with aligned memory, and a potential of at most its gas. -/
 private theorem startFrame_paid {message : Message fork} {state : TransactionState}
     {substate : Substate} {meter : Meter} (held : GasMeter.gasHeld meter ≤ message.gas) :
     (startFrame message state substate meter).memory.size % 32 = 0 ∧
       framePotential (startFrame message state substate meter) ≤
         (startFrame message state substate meter).message.gas := by
-  have empty : memoryGasCost 0 = 0 := rfl
   refine ⟨rfl, ?_⟩
-  simp only [framePotential, startFrame, ByteArray.size_empty, empty]
-  omega
+  rw [framePotential_startFrame]
+  exact held
 
 /-- An observed call ends with a potential of at most the gas of its message. -/
 private theorem framePotential_processMessageWith {f : RunEvent fork Meter → σ → σ}

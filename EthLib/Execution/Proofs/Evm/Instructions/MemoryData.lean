@@ -566,18 +566,6 @@ theorem size_memoryWrite_mcopy {evm after : Evm fork Meter} {cost : Nat}
   rw [size_memoryReadBytes fs]
   exact fd
 
-/-- The charge of RETURNDATACOPY and its later growth of memory are one charge for gas and memory.
-
-RETURNDATACOPY grows memory only after its bound check passes. -/
-theorem chargeGasAndMemory_of_returndatacopy {evm after : Evm fork Meter} {cost : Nat}
-    {start size : U256}
-    (h : chargeGas evm (cost + (extendMemory evm.memory.size [(start, size)]).cost) = .ok after) :
-    chargeGasAndMemory evm cost [(start, size)] = .ok { after with
-      memory := memoryExtend after.memory
-        (extendMemory evm.memory.size [(start, size)]).expandBy } := by
-  simp only [chargeGasAndMemory, h]
-  rfl
-
 /-- Each instruction that moves bytes keeps the size of memory a multiple of 32. -/
 theorem size_memoryDataStep_mod {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
@@ -657,7 +645,7 @@ theorem size_memoryDataStep_mod {op : Op}
     · rename_i inside
       simp only [pure, Except.pure, Except.ok.injEq] at h
       subst h
-      have grow := chargeGasAndMemory_of_returndatacopy h4
+      have grow := chargeGasAndMemory_of_chargeGas h4
       have m4 := size_chargeGasAndMemory_mod m3 grow
       simp only [advance]
       rw [size_memoryWrite_chargeGasAndMemory m4 grow

@@ -44,7 +44,7 @@ structure ChargeRules (R : Evm fork Meter → Evm fork Meter → Prop) : Prop wh
   /-- A charge of execution gas keeps the relation. -/
   charge : ∀ {a : Evm fork Meter} {gas : Meter} {amount : Nat},
     GasMeter.charge a.gas amount = .ok gas → R a { a with gas }
-  /-- A charge of a price and of the growth of memory, with that growth, keeps the relation. -/
+  /-- A charge of a price and of the growth of memory, then that growth, keeps the relation. -/
   chargeMemory : ∀ {a b : Evm fork Meter} {cost : Nat} {ranges : List (U256 × U256)},
     chargeGasAndMemory a cost ranges = .ok b → R a b
   /-- A write of transient storage keeps the relation. -/
@@ -450,7 +450,8 @@ theorem returndatacopyStep_keeps (rules : ChargeRules R) {evm after : Evm fork M
   · cases h
   · rename_i inside
     cases h
-    have grow := chargeGasAndMemory_of_returndatacopy h4
+    -- RETURNDATACOPY grows memory only after its bound check, as one charge for gas and memory.
+    have grow := chargeGasAndMemory_of_chargeGas h4
     refine rules.post (rules.trans (rules.popWord_keeps h1)
       (rules.trans (rules.popWord_keeps h2)
         (rules.trans (rules.popWord_keeps h3) (rules.chargeGasAndMemory_keeps grow))))

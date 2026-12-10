@@ -13,9 +13,7 @@ A transaction starts its message at depth 0.
 
 So every frame of its run is within the depth limit, and an observer sees no deeper frame.
 
-From Fusaka, the cap of [EIP-7825][eip7825] bounds the gas of each frame by `2^24`.
-
-That bound counts the gas a frame holds plus the price of its memory, at each step of the frame.
+From Fusaka, the cap of [EIP-7825][eip7825] bounds by `2^24` the gas of each frame, memory included.
 
 From Berlin, each level pays at least 100 and passes on all but one 64th, by [EIP-150][eip150].
 
@@ -339,9 +337,7 @@ theorem gasAtDepth_txMax_lt : gasAtDepth TX_MAX_GAS_LIMIT 501 < 100 := by
 
 The transaction must give its message at most `G` execution gas.
 
-The record may use that a frame at depth `d` holds at most `gasAtDepth G d` gas.
-
-That bound counts the gas the frame holds plus the price of its memory.
+The record may use that a frame at depth `d` holds at most `gasAtDepth G d` gas, memory included.
 
 It may also use that its depth is 0, or that the bound of the level above is at least 100.
 

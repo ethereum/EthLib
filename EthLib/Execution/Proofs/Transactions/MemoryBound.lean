@@ -4,13 +4,16 @@ public import EthLib.Execution.Proofs.Evm.Gas.MemoryBound
 public import EthLib.Execution.Proofs.Transactions.Depth
 
 /-!
-# Proofs: from Fusaka, no frame of a transaction has more than 2,941,344 bytes of memory
+# Proofs: from Fusaka, a frame of a transaction steps with at most 2,941,344 bytes of memory
 
-The rule is the cap of `2^24` gas on a transaction of [EIP-7825][eip7825], with the price of memory.
+The rules are the cap of `2^24` gas of [EIP-7825][eip7825] and the price `C_mem` of memory.
 
-Derived here: each frame holds at most that gas with the price of its memory, which bounds the size.
+That price is in Appendix H.1 of the [Yellow Paper][yp].
+
+Derived here: before each step, a frame holds at most that gas with the price of its memory.
 
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 -/
 
 @[expose] public section
@@ -24,17 +27,13 @@ open EthLib.Execution.Evm.GasCosts (TX_MAX_GAS_LIMIT)
 
 variable {σ : Type}
 
-/-- From Fusaka, no frame of a transaction that runs code has more than 2,941,344 bytes of memory.
+/-- From Fusaka, a frame of a transaction has at most 2,941,344 bytes of memory before each step.
 
-A charge for a range of memory that is not empty and ends past that halts the frame out of gas.
+There, a charge of gas and memory for a range past that, not empty, halts the frame out of gas.
 
 The transaction must give its message at most `2^24` execution gas, as each valid one does.
 
-A run that succeeds then keeps an invariant that needs to hold only at such frames.
-
-The record must keep it at the end of every message too.
-
-The record of the refund of the authorizations must keep it at any refund. -/
+A run that succeeds keeps an invariant that such steps, the ends of messages and refunds keep. -/
 theorem processTransactionWith_inv_of_fusaka_memory {fork : Fork} (hfork : .fusaka ≤ fork)
     (inv : σ → Prop)
     (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
@@ -57,7 +56,7 @@ theorem processTransactionWith_inv_of_fusaka_memory {fork : Fork} (hfork : .fusa
   processTransactionWith_inv_of_fusaka hfork inv f
     (fun evm result s depth held start => keeps evm result s depth
       -- The price of the memory of the frame is at most its potential, which is at most `2^24`.
-      (size_le_of_memoryGasCost_le_txMax (Nat.le_trans (Nat.le_add_left _ _) held))
+      (size_le_of_memoryGasCost_le_txMax (Nat.le_trans (memoryGasCost_le_framePotential evm) held))
       (fun _ _ _ hr hne past => chargeGasAndMemory_eq_error_of_txMax hr hne held past) start)
     ends env block included tx precompiles lifted authorize authorizes gas start run
 

@@ -74,9 +74,7 @@ theorem toChargeRules (rules : MeterRules Q) :
   charge h := rules.charge h
   chargeMemory h := by
     -- The charge of execution gas sets the meter, and the growth of memory leaves it alone.
-    obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    obtain ⟨_, hm, rfl⟩ := chargeGas_eq_ok_iff_charge.mp hc
+    obtain ⟨_, hm, rfl⟩ := chargeGasAndMemory_eq_ok_iff.mp h
     exact rules.charge hm
   tstore _ _ _ _ := rules.refl _
   log _ _ := rules.refl _

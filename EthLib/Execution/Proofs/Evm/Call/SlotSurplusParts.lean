@@ -71,9 +71,7 @@ theorem surplusKept_chargeRules : ChargeRules (fork := fork) SurplusKept where
     exact ⟨rfl, le_rfl⟩
   chargeMemory h := by
     -- The charge of execution gas keeps the surplus, and the growth of memory leaves it alone.
-    obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    obtain ⟨_, hm, rfl⟩ := chargeGas_eq_ok_iff_charge.mp hc
+    obtain ⟨_, hm, rfl⟩ := chargeGasAndMemory_eq_ok_iff.mp h
     obtain ⟨-, rfl⟩ := StateGasMeter.charge_eq_ok_iff.mp hm
     exact ⟨rfl, le_rfl⟩
   tstore _ _ _ _ := ⟨rfl, le_rfl⟩

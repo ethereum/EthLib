@@ -795,12 +795,8 @@ theorem memoryAligned_callStep {kind : CallKind} {evm : Evm fork Meter}
   intro child after hresume
   rw [size_resumeCall (fun hnz => ?_) hresume]
   · exact grown
-  have cover := le_ceil32_add_expandBy e1.memory.size
-    [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]
-    (call.outputStart, call.outputSize) (by simp) hnz
-  rw [ceil32_of_mod hmod1] at cover
   simp only [memory_callerFrame, size_memoryExtend, m4]
-  exact cover
+  exact le_add_expandBy_of_mod hmod1 _ (call.outputStart, call.outputSize) (by simp) hnz
 
 end Memory
 
