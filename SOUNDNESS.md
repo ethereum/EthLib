@@ -4026,7 +4026,13 @@ So a peer can keep a list unfinished forever, and limiting that is up to the nod
 `receiveReceiptsPart_eq_complete_iff` states that a node completes a list exactly when the part continues the held receipts, the flag is clear and the held part followed by the new part matches the root.
 `receiveReceiptsPart_eq_held_iff` states when it keeps a list cut short.
 `receiveReceiptsPart_rest` states that, from eth/70, a held first part and the rest of a matching list, asked from the next index, complete that list.
-No theorem yet states that a part cut short by an honest server passes the checks of EIP-7975.
+`receiveReceiptsPart_held_of_servesReceipts` states that, from eth/70, a part cut short by an honest server passes the checks of EIP-7975.
+The node asks for one block from the receipt after those it holds, and the server answers by the rule with the flag set.
+The node then keeps the receipts it held followed by the part, each with the size of its encoding.
+It needs the complete list of the block to pass the checks, read with the sizes of its encodings.
+No theorem shows that the receipts of a valid block pass them, so that condition stays open.
+It goes one way: it says nothing of a part that the server did not cut by the rule.
+`checkPartialReceipts_of_prefix` carries it: the checks pass on every prefix of a list that passes them.
 
 ### The block access lists and the cells of the eth protocol
 
