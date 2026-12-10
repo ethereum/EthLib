@@ -183,9 +183,9 @@ private theorem timeOf_map {config : ChainConfig} {f : Fork} :
 /-- The schedule of a fork is the one listed with it, when each schedule has a fork. -/
 private theorem scheduleOf_eq {config : ChainConfig} {f : Fork}
     (forks : ∀ x ∈ config.blobSchedules, x.1.isSome) :
-    scheduleOf config f =
+    blobScheduleOf config f =
       (config.blobSchedules.find? fun x => x.1.getD .frontier = f).map (·.2.2) := by
-  unfold scheduleOf
+  unfold blobScheduleOf
   generalize config.blobSchedules = l at forks ⊢
   induction l with
   | nil => rfl
@@ -255,7 +255,7 @@ private theorem forkNames_time_inj :
 /-- The entries that the writer gives the blob schedules have distinct names. -/
 private theorem schedulePairs_distinct (config : ChainConfig) :
     (forkNames.filterMap fun (fork, name) =>
-      (scheduleOf config fork).map fun s => (name, scheduleJson s)).Pairwise
+      (blobScheduleOf config fork).map fun s => (name, scheduleJson s)).Pairwise
         fun a b => a.1 ≠ b.1 := by
   refine forkNames_distinct.filterMap _ fun ⟨f, n⟩ ⟨f', n'⟩ h b hb b' hb' => ?_
   simp only [Option.map_eq_some_iff] at hb hb'
@@ -277,7 +277,7 @@ private theorem timePairs_distinct (config : ChainConfig) :
 /-- The members of the written file have distinct names. -/
 private theorem writePairs_distinct (config : ChainConfig) :
     (("blobSchedule", Json.mkObj (forkNames.filterMap fun (fork, name) =>
-      (scheduleOf config fork).map fun s => (name, scheduleJson s))) ::
+      (blobScheduleOf config fork).map fun s => (name, scheduleJson s))) ::
     forkNames.filterMap fun (fork, name) =>
       (timeOf config fork).map fun t => (name ++ "Time", Lean.toJson t)).Pairwise
         fun a b => a.1 ≠ b.1 := by
@@ -301,7 +301,7 @@ private theorem readTime_write {config : ChainConfig} (h : Writable config) {for
   | none =>
     -- No other fork has the key of this one, and this one has no time.
     have absent : name ++ "Time" ∉ (("blobSchedule", Json.mkObj (forkNames.filterMap
-        fun (fork, name) => (scheduleOf config fork).map fun s => (name, scheduleJson s))) ::
+        fun (fork, name) => (blobScheduleOf config fork).map fun s => (name, scheduleJson s))) ::
         forkNames.filterMap fun (fork, name) =>
           (timeOf config fork).map fun t => (name ++ "Time", Lean.toJson t)).map Prod.fst := by
       simp only [List.map_cons, List.mem_cons, List.mem_map, List.mem_filterMap,
@@ -317,18 +317,18 @@ private theorem readTime_write {config : ChainConfig} (h : Writable config) {for
 private theorem getEntry_write {config : ChainConfig} {fork : Fork} {name : String}
     (hm : (fork, name) ∈ forkNames) :
     (Json.mkObj (forkNames.filterMap fun (fork, name) =>
-        (scheduleOf config fork).map fun s => (name, scheduleJson s))).getObjVal? name =
-      match scheduleOf config fork with
+        (blobScheduleOf config fork).map fun s => (name, scheduleJson s))).getObjVal? name =
+      match blobScheduleOf config fork with
       | some s => .ok (scheduleJson s)
       | none => .error s!"property not found: {name}" := by
-  cases hs : scheduleOf config fork with
+  cases hs : blobScheduleOf config fork with
   | some s =>
     exact EthLib.Base.Json.getObjVal?_mkObj (schedulePairs_distinct config)
       (List.mem_filterMap.2 ⟨_, hm, by simp [hs]⟩)
   | none =>
     -- No other fork has the name of this one, and this one has no schedule.
     have absent : name ∉ (forkNames.filterMap fun (fork, name) =>
-        (scheduleOf config fork).map fun s => (name, scheduleJson s)).map Prod.fst := by
+        (blobScheduleOf config fork).map fun s => (name, scheduleJson s)).map Prod.fst := by
       simp only [List.mem_map, List.mem_filterMap, Option.map_eq_some_iff]
       rintro ⟨_, ⟨⟨f, n⟩, hm', _, hs', rfl⟩, he⟩
       cases forkNames_name_inj _ hm' _ hm he
@@ -340,10 +340,10 @@ private theorem readFork_write {config base : ChainConfig} (h : Writable config)
     (untimed : ∀ f, timeOf base f = none) {fork : Fork} {name : String}
     (hm : (fork, name) ∈ forkNames) :
     readFork base (writeExecutionConfig config) (Json.mkObj (forkNames.filterMap
-      fun (fork, name) => (scheduleOf config fork).map fun s => (name, scheduleJson s)))
-      fork name = .ok (timeOf config fork, scheduleOf config fork) := by
+      fun (fork, name) => (blobScheduleOf config fork).map fun s => (name, scheduleJson s)))
+      fork name = .ok (timeOf config fork, blobScheduleOf config fork) := by
   -- A schedule of the configuration belongs to a fork from Dencun on, with a time.
-  have timed : ∀ s, scheduleOf config fork = some s →
+  have timed : ∀ s, blobScheduleOf config fork = some s →
       Fork.dencun ≤ fork ∧ ∃ t, timeOf config fork = some t := by
     intro s hs
     obtain ⟨⟨g, a, s⟩, hm', he⟩ := List.exists_of_findSome?_eq_some hs
@@ -357,7 +357,7 @@ private theorem readFork_write {config base : ChainConfig} (h : Writable config)
   simp only [untimed]
   by_cases hd : Fork.dencun ≤ fork
   · simp only [hd, ↓reduceIte, getEntry_write hm]
-    cases hs : scheduleOf config fork <;> cases ht : timeOf config fork
+    cases hs : blobScheduleOf config fork <;> cases ht : timeOf config fork
     · rfl
     · rfl
     · obtain ⟨-, t, ht'⟩ := timed _ hs
@@ -365,8 +365,8 @@ private theorem readFork_write {config base : ChainConfig} (h : Writable config)
     · simp [readSchedule_scheduleJson]
       rfl
   · -- Before Dencun the configuration keeps no schedule, and the file gives none.
-    have hs : scheduleOf config fork = none := by
-      cases hs : scheduleOf config fork with
+    have hs : blobScheduleOf config fork = none := by
+      cases hs : blobScheduleOf config fork with
       | none => rfl
       | some s => exact absurd (timed s hs).1 hd
     simp only [hd, ↓reduceIte, hs]
@@ -409,7 +409,7 @@ theorem readExecutionConfig_write {config : ChainConfig} (h : Writable config) :
         (writeExecutionConfig config) = .ok config := by
   have schedules : (writeExecutionConfig config).getObjValD "blobSchedule" =
       Json.mkObj (forkNames.filterMap fun (fork, name) =>
-        (scheduleOf config fork).map fun s => (name, scheduleJson s)) :=
+        (blobScheduleOf config fork).map fun s => (name, scheduleJson s)) :=
     getObjValD_mkObj (writePairs_distinct config) List.mem_cons_self
   obtain ⟨⟨sorted, -⟩, named, scheduleSorted, scheduleForks⟩ := id h
   -- The file passes the check of its schedules, and each fork reads back.
@@ -418,7 +418,7 @@ theorem readExecutionConfig_write {config : ChainConfig} (h : Writable config) :
   dsimp only
   rw [ite_eq_left (by unfold writeExecutionConfig; rw [Toolchain.Json.mkObj_eq]),
     ite_eq_left (by rw [Toolchain.Json.mkObj_eq]; rfl),
-    mapM_eq_ok_map (g := fun p => (p.1, timeOf config p.1, scheduleOf config p.1))
+    mapM_eq_ok_map (g := fun p => (p.1, timeOf config p.1, blobScheduleOf config p.1))
       fun p hp => ?_]
   rotate_left
   · obtain ⟨f, n⟩ := p
@@ -446,7 +446,7 @@ theorem readExecutionConfig_write {config : ChainConfig} (h : Writable config) :
     | block n => simp at ha
     | time t => exact (named f t hx).1
   -- The schedules are those that the writer lists, in the order of the names.
-  have entries : forkNames.filterMap (fun p => match timeOf config p.1, scheduleOf config p.1 with
+  have entries : forkNames.filterMap (fun p => match timeOf config p.1, blobScheduleOf config p.1 with
       | some t, some s => some (some p.1, Activation.time t, s)
       | _, _ => none) = config.blobSchedules := by
     rw [filterMap_congr (g := fun p => config.blobSchedules.find? fun x =>

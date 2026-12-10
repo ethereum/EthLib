@@ -68,34 +68,35 @@ inductive BlobScheduleError where
 /-- The blob schedule of three numbers, or the first of its bounds that they break. -/
 def BlobSchedule.ofNat (target max baseFeeUpdateFraction : Nat) :
     Except BlobScheduleError BlobSchedule :=
-  -- Check the four bounds in the order of the fields of a schedule.
-  if h₁ : target ≤ max then
-    if h₂ : 0 < max then
-      if h₃ : GAS_PER_BLOB * max < 2 ^ 64 then
-        if h₄ : 0 < baseFeeUpdateFraction then
-          -- The maximum is below `2^64`, since `2^17 * max` already is.
-          have hmax : max < 2 ^ 64 :=
-            Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left max (by decide)) h₃
-          -- So the maximum keeps its value in 64 bits.
-          have toNat_max : (UInt64.ofNat max).toNat = max := UInt64.toNat_ofNat_of_lt' hmax
-          -- The target is at most the maximum, so it keeps its value too.
-          have toNat_target : (UInt64.ofNat target).toNat = target :=
-            UInt64.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt h₁ hmax)
-          .ok {
-            -- Both counts become 64-bit integers without loss.
-            target := .ofNat target
-            max := .ofNat max
-            -- The update fraction stays unbounded.
-            baseFeeUpdateFraction
-            -- Each bound on the 64-bit counts is the checked bound on the numbers.
-            target_le_max := by rw [UInt64.le_iff_toNat_le, toNat_target, toNat_max]; exact h₁
-            max_pos := by rw [UInt64.lt_iff_toNat_lt, toNat_max]; exact h₂
-            maxBlobGas_lt := by rw [toNat_max]; exact h₃
-            baseFeeUpdateFraction_pos := h₄ }
-        else .error .fractionZero
-      else .error .maxBlobGasOverflow
-    else .error .maxZero
-  else .error .targetAboveMax
+  -- Refuse the first bound broken, in the order of the fields of a schedule.
+  if h₁ : max < target then .error .targetAboveMax else
+  if h₂ : max = 0 then .error .maxZero else
+  if h₃ : 2 ^ 64 ≤ GAS_PER_BLOB * max then .error .maxBlobGasOverflow else
+  if h₄ : baseFeeUpdateFraction = 0 then .error .fractionZero else
+  -- The four bounds, as the fields of a schedule state them.
+  have target_le_max : target ≤ max := Nat.le_of_not_lt h₁
+  have max_pos : 0 < max := Nat.pos_of_ne_zero h₂
+  have maxBlobGas_lt : GAS_PER_BLOB * max < 2 ^ 64 := Nat.lt_of_not_le h₃
+  have fraction_pos : 0 < baseFeeUpdateFraction := Nat.pos_of_ne_zero h₄
+  -- The maximum is below `2^64`, since `2^17 * max` already is.
+  have hmax : max < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left max (by decide)) maxBlobGas_lt
+  -- So the maximum keeps its value in 64 bits.
+  have toNat_max : (UInt64.ofNat max).toNat = max := UInt64.toNat_ofNat_of_lt' hmax
+  -- The target is at most the maximum, so it keeps its value too.
+  have toNat_target : (UInt64.ofNat target).toNat = target :=
+    UInt64.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt target_le_max hmax)
+  .ok {
+    -- Both counts become 64-bit integers without loss.
+    target := .ofNat target
+    max := .ofNat max
+    -- The update fraction stays unbounded.
+    baseFeeUpdateFraction
+    -- Each bound on the 64-bit counts is the checked bound on the numbers.
+    target_le_max := by rw [UInt64.le_iff_toNat_le, toNat_target, toNat_max]; exact target_le_max
+    max_pos := by rw [UInt64.lt_iff_toNat_lt, toNat_max]; exact max_pos
+    maxBlobGas_lt := by rw [toNat_max]; exact maxBlobGas_lt
+    baseFeeUpdateFraction_pos := fraction_pos }
 
 /-- `2^64`: the bound that readers impose on activation block numbers and timestamps.
 

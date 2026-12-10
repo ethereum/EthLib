@@ -110,7 +110,7 @@ def timeOf (config : ChainConfig) (fork : Fork) : Option Nat :=
     | .block _ => none
 
 /-- The blob schedule that a configuration keeps for a fork, if it keeps one. -/
-def scheduleOf (config : ChainConfig) (fork : Fork) : Option BlobSchedule :=
+def blobScheduleOf (config : ChainConfig) (fork : Fork) : Option BlobSchedule :=
   config.blobSchedules.findSome? fun (f, _, s) => if f = some fork then some s else none
 
 /-- The time and the blob schedule of one fork, from the file and the base. -/
@@ -199,7 +199,7 @@ def writeExecutionConfig (config : ChainConfig) : Json :=
     --
     -- The reader ignores an entry before Dencun, so a schedule of Shanghai does not read back.
     ("blobSchedule", Json.mkObj (forkNames.filterMap fun (fork, name) =>
-      (scheduleOf config fork).map fun s => (name, scheduleJson s))) ::
+      (blobScheduleOf config fork).map fun s => (name, scheduleJson s))) ::
     -- One time key for each named fork that activates by time.
     --
     -- The time of a fork with no name in a file is left out.
