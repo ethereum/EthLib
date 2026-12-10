@@ -70,6 +70,45 @@ private theorem departureCharges_inject {charges : List DepartureCharge}
   exact unique.eq_of_getElem_eq (by simp) (by simp)
     (by simpa using indices)
 
+/-- An injection preserving completion epochs bounds each filtered charge sum by call weights.
+
+Each call weighs at least the amount of the charge that it matches. -/
+private theorem departureCharges_le_weights {charges : List DepartureCharge}
+    {calls : List (IndexedDepartureCall preset config)} (unique : (charges.map (·.index)).Nodup)
+    (matched : ∀ charge ∈ charges, ∃ called ∈ calls,
+      called.index = some charge.index ∧ called.call.epoch.toNat = charge.epoch ∧
+      called.call.amount.toNat = charge.amount)
+    (keep : Nat → Prop) [DecidablePred keep] (weight : IndexedDepartureCall preset config → Nat)
+    (covers : ∀ called ∈ calls, ∀ charge ∈ charges, called.index = some charge.index →
+      called.call.amount.toNat = charge.amount → charge.amount ≤ weight called) :
+    ((charges.filter fun c => keep c.epoch).map (·.amount)).sum ≤
+      ((calls.filter fun c => keep c.call.epoch.toNat).map weight).sum := by
+  classical
+  obtain ⟨injection, injective, paired⟩ := departureCharges_inject unique matched
+  have bound := Finset.sum_le_sum_of_injOn
+    (f := fun i : Fin charges.length => if keep charges[i].epoch then charges[i].amount else 0)
+    (g := fun j : Fin calls.length =>
+      if keep calls[j].call.epoch.toNat then weight calls[j] else 0)
+    (s := Finset.univ) (t := Finset.univ) injection
+    (fun _ _ _ _ same => injective same) (by simp)
+    (fun i _ => by
+      rw [(paired i).2.1]
+      split
+      · exact covers _ (List.getElem_mem _) _ (List.getElem_mem _) (paired i).1 (paired i).2.2
+      · exact Nat.le_refl _)
+    (fun _ _ _ => Nat.zero_le _)
+  have sums {α : Type} (xs : List α) (epoch : α → Nat) (amount : α → Nat) :
+      (∑ i : Fin xs.length, if keep (epoch xs[i]) then amount xs[i] else 0) =
+        ((xs.filter fun x => keep (epoch x)).map amount).sum := by
+    rw [← List.sum_ofFn]
+    change (List.ofFn (fun i : Fin xs.length =>
+      if keep (epoch xs[i.val]) then amount xs[i.val] else 0)).sum = _
+    rw [List.ofFn_getElem_eq_map xs (fun x => if keep (epoch x) then amount x else 0)]
+    exact Base.sum_map_ite_eq_sum_filter (fun x => keep (epoch x)) amount xs
+  rw [sums charges (·.epoch) (·.amount),
+    sums calls (fun c => c.call.epoch.toNat) weight] at bound
+  exact bound
+
 /-- An injection preserving amounts and completion epochs bounds every filtered charge sum. -/
 private theorem departureCharges_le_calls {charges : List DepartureCharge}
     {calls : List (IndexedDepartureCall preset config)} (unique : (charges.map (·.index)).Nodup)
@@ -77,28 +116,9 @@ private theorem departureCharges_le_calls {charges : List DepartureCharge}
       called.index = some charge.index ∧ called.call.epoch.toNat = charge.epoch ∧
       called.call.amount.toNat = charge.amount) (high : Nat) :
     ((charges.filter fun c => c.epoch ≤ high).map (·.amount)).sum ≤
-      ((calls.filter fun c => c.call.epoch.toNat ≤ high).map fun c => c.call.amount.toNat).sum := by
-  classical
-  obtain ⟨injection, injective, paired⟩ := departureCharges_inject unique matched
-  have bound := Finset.sum_le_sum_of_injOn
-    (f := fun i : Fin charges.length => if charges[i].epoch ≤ high then charges[i].amount else 0)
-    (g := fun j : Fin calls.length =>
-      if calls[j].call.epoch.toNat ≤ high then calls[j].call.amount.toNat else 0)
-    (s := Finset.univ) (t := Finset.univ) injection
-    (fun _ _ _ _ same => injective same) (by simp)
-    (fun i _ => by rw [(paired i).2.1, (paired i).2.2])
-    (fun _ _ _ => Nat.zero_le _)
-  have sums {α : Type} (xs : List α) (epoch amount : α → Nat) :
-      (∑ i : Fin xs.length, if epoch xs[i] ≤ high then amount xs[i] else 0) =
-        ((xs.filter fun x => epoch x ≤ high).map amount).sum := by
-    rw [← List.sum_ofFn]
-    change (List.ofFn (fun i : Fin xs.length =>
-      if epoch xs[i.val] ≤ high then amount xs[i.val] else 0)).sum = _
-    rw [List.ofFn_getElem_eq_map xs (fun x => if epoch x ≤ high then amount x else 0)]
-    exact Base.sum_map_ite_eq_sum_filter (fun x => epoch x ≤ high) amount xs
-  rw [sums charges (·.epoch) (·.amount),
-    sums calls (fun c => c.call.epoch.toNat) (fun c => c.call.amount.toNat)] at bound
-  exact bound
+      ((calls.filter fun c => c.call.epoch.toNat ≤ high).map fun c => c.call.amount.toNat).sum :=
+  departureCharges_le_weights unique matched (· ≤ high) (fun c => c.call.amount.toNat)
+    (fun _ _ _ _ _ same => Nat.le_of_eq same.symm)
 
 /-- The entries of the calls hold the amounts of the calls with no index. -/
 private theorem partials_entries_sum (calls : List (IndexedDepartureCall preset config)) :
@@ -278,6 +298,66 @@ theorem departure_charges_le_window_electra_cap {x y : ForkedBeaconState preset}
     exit_calls_le_window_electra_cap tail electra high cap exitCap indexable exitRates rates
   exact (departureCharges_le_calls (departureCharges_run_indices tail) matched (high + 1)).trans
     bound
+
+/-- From Electra, the departures that a run charges at one exit epoch fit one churn per queue.
+
+Each queue adds one straddling call, or only its churn left at `x` when it is already at that
+epoch.
+
+The exit churn where each step starts is at most `exitCap`, and each charge at most `big`. -/
+theorem departure_charges_at_epoch_le {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (target cap exitCap big : Nat)
+    (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.state.RegistryIndexable)
+    (exitRates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → ∀ rate : Gwei,
+        exitChurnLimit config u.state = .ok rate → rate.toNat ≤ exitCap)
+    (rates : ∀ site ∈ tail.consolidationSites,
+      ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
+        getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap)
+    (bounded : ∀ charge ∈ tail.departureCharges, charge.amount ≤ big) :
+    ((tail.departureCharges.filter fun c => c.epoch = target).map (·.amount)).sum ≤
+      -- The exit queue spends its churn and one straddling call before it reaches the epoch.
+      --
+      -- At the epoch it spends what is left there.
+      (if (x.state.earliestExitEpoch electra).toNat < target then exitCap + big
+        else if (x.state.earliestExitEpoch electra).toNat = target then
+          (x.state.exitBalanceToConsume electra).toNat else 0) +
+      -- The consolidation queue does the same with its own churn.
+      (if (x.state.earliestConsolidationEpoch electra).toNat < target then cap + big
+        else if (x.state.earliestConsolidationEpoch electra).toNat = target then
+          (x.state.consolidationBalanceToConsume electra).toNat else 0) := by
+  have targetElectra := Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)
+  obtain ⟨exits, consolidations, -, matched, exitTrace, consolidationTrace,
+    exitCallRates, consolidationRates, -⟩ :=
+    run_indexedTrace_sites_cap tail electra targetElectra cap exitCap indexable exitRates rates
+  -- Each call weighs its amount, cut at `big`; a charged call weighs its whole amount.
+  let weight (called : IndexedDepartureCall preset config) := min called.call.amount.toNat big
+  have charged := departureCharges_le_weights (departureCharges_run_indices tail) matched
+    (· = target) weight (fun _ _ charge member _ same => by
+      have := bounded charge member
+      simp only [weight]
+      omega)
+  -- Each queue's calls at the epoch then fit the potential of its trace.
+  have queueBound {calls : List (IndexedDepartureCall preset config)} {first last : Epoch}
+      {available left : Gwei}
+      (trace : DepartureQueueTrace first available (calls.map (·.call)) last left) (cap : Nat)
+      (rates : ∀ called ∈ calls, called.call.rate.toNat ≤ cap) :
+      ((calls.filter fun called => called.call.epoch.toNat = target).map weight).sum ≤
+        if first.toNat < target then cap + big
+        else if first.toNat = target then available.toNat else 0 := by
+    have bound := DepartureQueueTrace.epoch_le_weighted target cap big
+      (calls.map fun called => (called.call, weight called))
+      (by simpa only [List.map_map, Function.comp_def] using trace)
+      (by
+        intro item member
+        obtain ⟨called, present, rfl⟩ := List.mem_map.mp member
+        exact ⟨rates called present, Nat.min_le_left _ _, Nat.min_le_right _ _⟩)
+    simpa only [List.filter_map, List.map_map, Function.comp_def] using bound
+  have exitBound := queueBound exitTrace exitCap exitCallRates
+  have consolidationBound := queueBound consolidationTrace cap consolidationRates
+  simp only [List.filter_append, List.map_append, List.sum_append] at charged
+  omega
 
 /-- Before Gloas, a step charges each departure at an exit epoch no earlier than its input epoch.
 

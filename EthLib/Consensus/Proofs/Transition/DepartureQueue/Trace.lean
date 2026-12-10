@@ -420,4 +420,93 @@ private theorem DepartureQueueTrace.earliest_le {earliest epoch : Epoch} {availa
     · exact DepartureQueueCall.epoch_mono c
     · exact Nat.le_trans (DepartureQueueCall.epoch_mono call) (ih c later)
 
+/-! ## The spend of one epoch -/
+
+/-- What a queue state still lets the calls landing at epoch `target` spend, in their weights.
+
+Before `target` it is one churn `cap` and one straddling call of weight at most `big`.
+
+At `target` it is the churn left there, and after it nothing. -/
+private def epochPotential (target cap big : Nat) (earliest : Epoch) (available : Gwei) : Nat :=
+  if earliest.toNat < target then cap + big
+  else if earliest.toNat = target then available.toNat else 0
+
+/-- One call spends its weight at `target` out of the potential of its input queue. -/
+private theorem DepartureQueueCall.epoch_spend (call : DepartureQueueCall)
+    (target cap big weight : Nat) (rate : call.rate.toNat ≤ cap)
+    (light : weight ≤ call.amount.toNat) (small : weight ≤ big) :
+    (if call.epoch.toNat = target then weight else 0) +
+      epochPotential target cap big call.epoch call.left ≤
+        epochPotential target cap big call.earliest call.available := by
+  obtain ⟨placed, spent, last⟩ := churnQueue_spend call.computed
+  have placed := UInt64.le_iff_toNat_le.mp placed
+  rw [UInt64.toNat_max] at placed
+  unfold epochPotential
+  by_cases landed : call.epoch.toNat = target
+  · subst landed
+    by_cases opened : call.earliest.toNat < call.epoch.toNat
+    · -- The queue moved to the epoch: one churn is left at most, after one straddling call.
+      simp only [↓reduceIte, opened, Nat.lt_irrefl]
+      rcases last with same | below
+      · -- The call opened its epoch with a full churn and spends within it.
+        have reset : call.earliest < max call.earliest call.first := by
+          rw [← same]
+          exact UInt64.lt_iff_toNat_lt.mpr opened
+        rw [ite_eq_left reset, ← same, Nat.sub_self, Nat.zero_mul, Nat.add_zero] at spent
+        omega
+      · omega
+    · -- The queue was already at the epoch: the call spends the churn left there.
+      have equal : call.earliest.toNat = call.epoch.toNat := by
+        have := call.epoch_ge.1
+        omega
+      have unopened : ¬call.earliest < max call.earliest call.first := by
+        rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_max]
+        omega
+      rw [ite_eq_right unopened, UInt64.toNat_max,
+        show max call.earliest.toNat call.first.toNat = call.epoch.toNat by omega,
+        Nat.sub_self, Nat.zero_mul, Nat.add_zero] at spent
+      simp only [↓reduceIte, Nat.lt_irrefl, equal]
+      omega
+  · simp only [landed, ↓reduceIte, Nat.zero_add]
+    have ordered := call.epoch_ge.1
+    by_cases before : call.epoch.toNat < target
+    · simp only [before, ↓reduceIte, show call.earliest.toNat < target by omega, Nat.le_refl]
+    · simp only [before, ↓reduceIte]
+      exact Nat.zero_le _
+
+/-- The weighted calls of a trace that land at one epoch spend at most its potential.
+
+Each weight is at most the amount of its call and at most `big`, and each rate at most `cap`.
+
+So they spend at most one churn and one straddling call, or the churn left when the trace starts
+at that epoch. -/
+theorem DepartureQueueTrace.epoch_le_weighted (target cap big : Nat) :
+    ∀ (items : List (DepartureQueueCall × Nat)) {earliest epoch : Epoch} {available left : Gwei},
+      DepartureQueueTrace earliest available (items.map (·.1)) epoch left →
+      (∀ item ∈ items, item.1.rate.toNat ≤ cap ∧ item.2 ≤ item.1.amount.toNat ∧
+        item.2 ≤ big) →
+      ((items.filter fun item => item.1.epoch.toNat = target).map (·.2)).sum ≤
+        if earliest.toNat < target then cap + big
+        else if earliest.toNat = target then available.toNat else 0 := by
+  intro items
+  induction items with
+  | nil => intro _ _ _ _ _ _; simp
+  | cons item rest ih =>
+    intro earliest epoch available left trace bounds
+    rw [List.map_cons] at trace
+    cases trace with
+    | cons call tail =>
+      obtain ⟨rate, light, small⟩ := bounds item (List.mem_cons_self)
+      have spend := DepartureQueueCall.epoch_spend item.1 target cap big item.2 rate light small
+      have later := ih tail fun other member => bounds other (List.mem_cons_of_mem _ member)
+      unfold epochPotential at spend
+      by_cases landed : item.1.epoch.toNat = target
+      · simp only [List.filter_cons, landed, decide_true, ↓reduceIte, List.map_cons,
+          List.sum_cons]
+        rw [ite_eq_left landed] at spend
+        omega
+      · simp only [List.filter_cons, landed, decide_false, Bool.false_eq_true, ↓reduceIte]
+        rw [ite_eq_right landed] at spend
+        omega
+
 end EthLib.Consensus.DirectSafety
