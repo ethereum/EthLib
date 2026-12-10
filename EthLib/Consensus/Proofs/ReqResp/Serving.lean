@@ -58,17 +58,25 @@ theorem allAdjacent_append_right {α : Type} {r : α → α → Bool} :
   | [], _, adjacent => adjacent
   | _ :: rest, _, adjacent => allAdjacent_append_right (first := rest) (allAdjacent_tail adjacent)
 
-/-- The check of adjacent pairs passes on a list with one more item, related to the last one. -/
-theorem allAdjacent_append_pair {α : Type} {r : α → α → Bool} {x y : α} :
-    ∀ {items : List α}, allAdjacent r (items ++ [x]) = true → r x y = true →
-      allAdjacent r (items ++ [x, y]) = true
-  | [], _, related => by simp [allAdjacent, related]
-  | [a], adjacent, related => by
+/-- The check of adjacent pairs passes on two lists joined at a shared item, when it passes on each.
+
+The item ends the first list and starts the second. -/
+theorem allAdjacent_append_cons {α : Type} {r : α → α → Bool} {x : α} :
+    ∀ {first second : List α}, allAdjacent r (first ++ [x]) = true →
+      allAdjacent r (x :: second) = true → allAdjacent r (first ++ x :: second) = true
+  | [], _, _, joined => joined
+  | [a], _, adjacent, joined => by
     simp only [List.cons_append, List.nil_append, allAdjacent, Bool.and_eq_true] at adjacent ⊢
-    exact ⟨adjacent.1, related, trivial⟩
-  | a :: b :: rest, adjacent, related => by
+    exact ⟨adjacent.1, joined⟩
+  | a :: b :: rest, _, adjacent, joined => by
     simp only [List.cons_append, allAdjacent, Bool.and_eq_true] at adjacent ⊢
-    exact ⟨adjacent.1, allAdjacent_append_pair (items := b :: rest) adjacent.2 related⟩
+    exact ⟨adjacent.1, allAdjacent_append_cons (first := b :: rest) adjacent.2 joined⟩
+
+/-- The check of adjacent pairs passes on a list with one more item, related to the last one. -/
+theorem allAdjacent_append_pair {α : Type} {r : α → α → Bool} {x y : α} {items : List α}
+    (adjacent : allAdjacent r (items ++ [x]) = true) (related : r x y = true) :
+    allAdjacent r (items ++ [x, y]) = true :=
+  allAdjacent_append_cons adjacent (by simp [allAdjacent, related])
 
 /-- The check of adjacent pairs passes on the served part of a list where it passes.
 
@@ -378,6 +386,34 @@ theorem chain_backfillFromAnchor {config : Config} {checks : SignatureChecks}
     ResponseBlock.parentsLinked (blocks ++ [anchor]) = true ∧
       ResponseBlock.slotsAscending (blocks ++ [anchor]) = true :=
   chain_backfillBlocks computed named atSlot
+
+/-- **A node whose blocks are its backfill, an anchor block and a chain above serves valid lists.**
+
+Each list of blocks that it serves by range is a valid response at the fork that serves it. -/
+theorem isValidBlocksByRangeResponse_of_backfillFromAnchor {config : Config}
+    {checks : SignatureChecks} {anchorState : BeaconState preset fork}
+    {signedBlocks : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)}
+    {backfilled above : List ResponseBlock} {anchor : ResponseBlock} {servedFork : Base.Fork}
+    {history : BlockHistory} {request : BeaconBlocksByRangeRequest} {answer : List ResponseBlock}
+    (computed : backfillFromAnchor config checks anchorState signedBlocks = .ok backfilled)
+    -- The anchor block has the parent root and the slot of the anchor state's latest block header.
+    (named : anchor.parentRoot = anchorState.latestBlockHeader.parentRoot)
+    (atSlot : anchor.slot = anchorState.latestBlockHeader.slot)
+    -- The blocks above the anchor block form a chain in increasing order of slot from it.
+    (aboveLinked : ResponseBlock.parentsLinked (anchor :: above) = true)
+    (aboveAscending : ResponseBlock.slotsAscending (anchor :: above) = true)
+    -- The node's blocks are exactly the backfill, the anchor block, then the blocks above.
+    (held : history.blocks = backfilled ++ anchor :: above)
+    (served : serveBlocksByRange config servedFork history request = .blocks answer) :
+    isValidBlocksByRangeResponse config servedFork request answer = true := by
+  -- The backfill forms a chain up to the anchor block.
+  obtain ⟨linked, ascending⟩ := chain_backfillFromAnchor computed named atSlot
+  -- It shares the anchor block with the chain above, so the two join into one chain.
+  refine isValidBlocksByRangeResponse_of_serveBlocksByRange ?_ ?_ served
+  · rw [held]
+    exact allAdjacent_append_cons ascending aboveAscending
+  · rw [held]
+    exact allAdjacent_append_cons linked aboveLinked
 
 /-! ## The earliest available slot of a status -/
 
