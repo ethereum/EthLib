@@ -1157,6 +1157,73 @@ theorem onInvalidatedPayload_spec {first : Root} {after : OptimisticStore preset
     simp [chained, holds, bind, Except.bind]
 
 variable {store} in
+/-- The removal for an invalid payload succeeds, at every fork, when the chains are well formed.
+
+Each optimistic root must name a known block.
+
+Each known parent of a known block must sit at a lower slot. -/
+theorem onInvalidatedPayload_ok
+    -- Each known parent of a known block is at a lower slot.
+    (lower : ∀ (root : Root) (block parent : BeaconBlock preset fork),
+      store.blocks[root]? = some block → store.blocks[block.parentRoot]? = some parent →
+        parent.slot < block.slot)
+    -- Each optimistic root is a known block.
+    (known : ∀ root ∈ store.optimisticRoots, ∃ block, store.blocks[root]? = some block)
+    (first : Root) : ∃ after, store.onInvalidatedPayload first = .ok after := by
+  -- The payload chain of each optimistic root can be read, so the filter succeeds.
+  have each : ∀ root ∈ store.optimisticRoots, ∃ y, (do
+      return if (← store.payloadChain root).contains first then none else some root :
+        Except ForkChoiceError (Option Root)) = .ok y := by
+    intro root member
+    obtain ⟨block, found⟩ := known root member
+    obtain ⟨roots, rootsOk⟩ := payloadChain_exists lower found
+    exact ⟨if roots.contains first then none else some root, by rw [rootsOk]; rfl⟩
+  obtain ⟨kept, keptOk⟩ := filterMapM_ok_of_forall each
+  refine ⟨{ store with optimisticRoots := kept }, ?_⟩
+  unfold onInvalidatedPayload
+  rw [keptOk]
+  rfl
+
+variable {store} in
+/-- A valid payload keeps every optimistic root a known block. -/
+theorem onValidPayload_known {valid : Root} {after : OptimisticStore preset fork}
+    (updated : store.onValidPayload valid = .ok after)
+    (known : ∀ root ∈ store.optimisticRoots, ∃ block, store.blocks[root]? = some block) :
+    ∀ root ∈ after.optimisticRoots, ∃ block, after.blocks[root]? = some block := by
+  obtain ⟨ancestors, -, members, -, blocks⟩ := onValidPayload_spec store updated
+  intro optimistic member
+  rw [blocks]
+  exact known optimistic ((members optimistic).mp member).1
+
+variable {store} in
+/-- An invalid payload keeps every optimistic root a known block. -/
+theorem onInvalidatedPayload_known {first : Root} {after : OptimisticStore preset fork}
+    (updated : store.onInvalidatedPayload first = .ok after)
+    (known : ∀ root ∈ store.optimisticRoots, ∃ block, store.blocks[root]? = some block) :
+    ∀ root ∈ after.optimisticRoots, ∃ block, after.blocks[root]? = some block := by
+  obtain ⟨members, -, blocks⟩ := onInvalidatedPayload_spec store updated
+  intro optimistic member
+  rw [blocks]
+  exact known optimistic ((members optimistic).mp member).1
+
+variable {store} in
+/-- The removal for an invalid payload succeeds on the blocks of a reachable fork-choice store. -/
+theorem onInvalidatedPayload_ok_of_reachable {config : Config}
+    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    {forkChoice : Store preset fork}
+    (reachable : Store.Reachable config anchorState anchorBlock forkChoice)
+    -- The anchor block sits at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The parent root of the anchor names no known block.
+    (unknown : forkChoice.blocks[anchorBlock.parentRoot]? = none)
+    -- The optimistic store holds exactly the blocks of the fork-choice store.
+    (same : store.blocks = forkChoice.blocks)
+    -- Each optimistic root is a known block.
+    (known : ∀ root ∈ store.optimisticRoots, ∃ block, store.blocks[root]? = some block)
+    (first : Root) : ∃ after, store.onInvalidatedPayload first = .ok after :=
+  onInvalidatedPayload_ok (same ▸ reachable.parentsBelow anchorSlot unknown) known first
+
+variable {store} in
 /-- Before Gloas, an invalid payload drops an optimistic root exactly when the fork choice drops it.
 
 The two stores must hold the same blocks, and both sides start from the same first invalid block. -/
