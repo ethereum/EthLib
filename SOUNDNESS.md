@@ -6000,7 +6000,14 @@ The optimistic store keeps the blocks that the fork choice drops, so no theorem 
 It takes both removals as successful.
 `Reachable.removeDescendants_ok` shows that the removal in the fork choice succeeds on a reachable store with two conditions.
 Its anchor block sits at or before the slot of its state, and its parent root names no known block.
-No theorem shows that the optimistic removal succeeds.
+`onInvalidatedPayload_ok` shows that the optimistic removal succeeds, at every fork, under two conditions.
+Each optimistic root names a known block, and each known parent sits at a lower slot than its child.
+`onInvalidatedPayload_ok_of_reachable` takes the second from a reachable store of the fork choice.
+The optimistic store must hold its blocks, and its anchor must meet the same two conditions.
+`onValidPayload_known` and `onInvalidatedPayload_known` show that both updates of the optimistic store keep the first, and both keep the blocks.
+So once both conditions hold, every later removal succeeds too, though the fork choice drops blocks that the optimistic store keeps.
+The first condition is the caller's: no function of EthLib adds an optimistic root, since the import of a block is left to the caller.
+It fails for real inputs when the caller lists the root of a block that it did not keep.
 From Gloas no theorem relates the two removals.
 There `removeFullDescendants` drops the payload of the first invalid block and every block that descends from its full node, but keeps the block itself.
 The optimistic set follows payload chains instead.
