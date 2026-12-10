@@ -2735,6 +2735,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `ByHash.lookup` is removed: read a map by hash with `m[hash]?`, as for any `Std.TreeMap`.
+  `ByHash` stays the name of the map type.
+  The Engine definitions and theorems that used `lookup` now use `m[hash]?`, which is equal to it by definition.
+  In `Base/Proofs/ByHash.lean`, `lookup_eq_getElem?` is removed, and the Std lemmas replace three others: `Std.TreeMap.getElem?_emptyc` for `lookup_empty`, `Std.TreeMap.getElem?_insert_self` for `lookup_insert_self` and `Std.TreeMap.getElem?_map` for `lookup_map`.
+  `mem_keys_iff` is removed; `Std.TreeMap.mem_keys` gives `hash ∈ m.keys ↔ hash ∈ m`.
+  `Std.TreeMap.mem_iff_isSome_getElem?` then gives `hash ∈ m ↔ m[hash]?.isSome`.
+  `lookup_insert_of_ne`, `lookup_insert` and `eq_of_lookup_insert_empty` become `getElem?_insert_of_ne`, `getElem?_insert` and `eq_of_getElem?_insert_empty`, with the same statements in `m[hash]?`.
+  `length_le_size` now takes `hash ∈ m` for each hash of the list, in place of `(m.lookup hash).isSome`.
+  Some Engine statements give the type `Hash32` to a bound hash, which `lookup` used to fix.
+
 - In Lean, names of `Networking` that could mean several things now say which one they mean.
   Each definition keeps its body, and each theorem keeps its statement; only the names change.
   The C exports and the Python names are unchanged.

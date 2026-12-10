@@ -42,7 +42,7 @@ theorem validRecord_isSome {config : ChainConfig} {transition : TransitionConfig
     {hash : Hash32} {state : Execution.State.State}
     (hStart : Node.start config transition anchor post total = some start)
     (hr : Reachable start node)
-    (hRoot : node.blocks.lookup anchor.header.parentHash = none)
+    (hRoot : node.blocks[anchor.header.parentHash]? = none)
     (hValid : node.validState hash = some state) :
     (node.validRecord hash).isSome := by
   have hR := Reachable.runs hStart hr hRoot
@@ -72,7 +72,7 @@ theorem view_isSome {config : ChainConfig} {transition : TransitionConfiguration
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat} {start : Node}
     (hStart : Node.start config transition anchor post total = some start)
     (hr : Reachable start node)
-    (hRoot : node.blocks.lookup anchor.header.parentHash = none)
+    (hRoot : node.blocks[anchor.header.parentHash]? = none)
     (networkId : Nat) (setup : TrustedSetup) :
     (node.view networkId setup).isSome := by
   have hv := hr.validParents (validParents_of_start hStart)
@@ -119,7 +119,7 @@ theorem Reachable.validRecord_eq {config : ChainConfig} {transition : Transition
     {hash : Hash32} {state : Execution.State.State}
     (hStart : Node.start config transition anchor post total = some start)
     (hr : Reachable start node) (hLater : Reachable node later)
-    (hRoot : later.blocks.lookup anchor.header.parentHash = none)
+    (hRoot : later.blocks[anchor.header.parentHash]? = none)
     (hValid : node.validState hash = some state) :
     later.validRecord hash = node.validRecord hash := by
   have hv := hr.validParents (validParents_of_start hStart)
@@ -139,7 +139,7 @@ theorem Reachable.validRecord_eq {config : ChainConfig} {transition : Transition
     cases hval
     -- The parent is the root hash, which neither node knows.
     change block.header.parentHash = anchor.header.parentHash at hP
-    have hNone : ∀ n : Node, n.blocks.lookup anchor.header.parentHash = none →
+    have hNone : ∀ n : Node, n.blocks[anchor.header.parentHash]? = none →
         n.validState block.header.parentHash = none := by
       intro n hn
       unfold Node.validState

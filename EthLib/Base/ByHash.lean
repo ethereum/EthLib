@@ -19,14 +19,4 @@ namespace EthLib.Base
 /-- Values by hash, each hash at most once. -/
 abbrev ByHash (α : Type) := Std.TreeMap Hash32 α
 
-namespace ByHash
-
-variable {α : Type}
-
-/-- The value at a hash, if the map holds the hash. -/
-def lookup (m : ByHash α) (hash : Hash32) : Option α :=
-  m[hash]?
-
-end ByHash
-
 end EthLib.Base

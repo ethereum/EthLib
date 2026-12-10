@@ -72,7 +72,7 @@ private theorem exists_mem_of_mapM {α β : Type} {f : α → Option β} :
 /-- A record of a known valid block is that block, under its hash, with the state after it. -/
 theorem validRecord_some {hash : Hash32} {r : BlockRecord} (h : node.validRecord hash = some r) :
     r.hash = hash ∧
-      ∃ pow, node.blocks.lookup hash = some ⟨⟨r.fork, r.block⟩, pow, .valid r.state⟩ := by
+      ∃ pow, node.blocks[hash]? = some ⟨⟨r.fork, r.block⟩, pow, .valid r.state⟩ := by
   unfold validRecord at h
   split at h
   · rename_i fork block pow post hb
@@ -135,7 +135,7 @@ theorem canonical_hashes_of_view (h : node.view networkId setup = some v) :
 -/
 theorem lookup_of_mem_view (h : node.view networkId setup = some v) {r : BlockRecord}
     (hr : r ∈ v.canonical ++ v.side) :
-    ∃ pow, node.blocks.lookup r.hash = some ⟨⟨r.fork, r.block⟩, pow, .valid r.state⟩ := by
+    ∃ pow, node.blocks[r.hash]? = some ⟨⟨r.fork, r.block⟩, pow, .valid r.state⟩ := by
   obtain ⟨hc, hs⟩ := mapM_of_view h
   obtain ⟨hash, hr⟩ : ∃ hash, node.validRecord hash = some r := by
     rcases List.mem_append.mp hr with hr | hr
@@ -155,7 +155,7 @@ theorem mem_view_of_validState (h : node.view networkId setup = some v) {hash : 
   have hvalid : hash ∈ node.validHashes := by
     unfold validHashes
     simp only [List.mem_filter, hv, Option.isSome_some, and_true]
-    exact (ByHash.mem_keys_iff _ _).mpr (by simp [hb])
+    exact Std.TreeMap.mem_keys.mpr (Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp [hb]))
   by_cases hin : hash ∈ node.canonicalHashes
   · obtain ⟨r, hr, hrec⟩ := exists_mem_of_mapM hc hin
     exact ⟨r, List.mem_append_left _ hr, (validRecord_some hrec).1⟩
@@ -189,7 +189,7 @@ private theorem view_of_single {hash : Hash32} {fork : Fork}
       v.canonical = [⟨fork, block, hash, post, [], [], none⟩] ∧ v.side = [] := by
   have hv : node.validState hash = some post := by simp [validState, hb]
   have hpv : node.validState block.header.parentHash = none := by
-    simp [validState, hb, ByHash.lookup_insert_of_ne _ _ hparent]
+    simp [validState, hb, ByHash.getElem?_insert_of_ne _ _ hparent]
   have hcanon : node.canonicalHashes = [hash] := by
     have hsize : node.tree.size = 0 + 1 := by simp [tree, hb, Std.TreeMap.size_insert]
     simp [canonicalHashes, chainOf, hsize, hhead, ancestors, tree_lookup, hb]

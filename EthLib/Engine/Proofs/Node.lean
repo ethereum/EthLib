@@ -33,14 +33,14 @@ variable {node : Node} {version : Nat} {params : Lean.Json}
 
 /-- The tree holds the blocks that the node knows, each as the forkchoice update reads it. -/
 theorem tree_lookup (node : Node) (hash : Hash32) :
-    node.tree.lookup hash = (node.blocks.lookup hash).map (·.toKnownPayload) :=
-  ByHash.lookup_map _ _ _
+    node.tree[hash]? = (node.blocks[hash]?).map (·.toKnownPayload) :=
+  Std.TreeMap.getElem?_map
 
 /-- The chain that ends at a known block has that block last. -/
 theorem recentTo_getLast? {hash : Hash32} {b : KnownBlock}
-    (hb : node.blocks.lookup hash = some b) :
+    (hb : node.blocks[hash]? = some b) :
     (node.recentTo hash).getLast? = some b.block := by
-  have ht : node.tree.lookup hash = some b.toKnownPayload := by
+  have ht : node.tree[hash]? = some b.toKnownPayload := by
     rw [tree_lookup, hb]
     rfl
   have hAnc : ancestors node.tree 255 hash =
@@ -52,7 +52,7 @@ theorem recentTo_getLast? {hash : Hash32} {b : KnownBlock}
 /-- The chain that ends at a known block has that block last, the state given and the configuration.
 -/
 theorem chainAt_last {hash : Hash32} {b : KnownBlock} (post : Execution.State.State)
-    (hb : node.blocks.lookup hash = some b) :
+    (hb : node.blocks[hash]? = some b) :
     (node.chainAt hash post).recent.getLast? = some b.block ∧
       (node.chainAt hash post).state = post ∧ (node.chainAt hash post).config = node.config :=
   ⟨recentTo_getLast? hb, rfl, rfl⟩
@@ -60,7 +60,7 @@ theorem chainAt_last {hash : Hash32} {b : KnownBlock} (post : Execution.State.St
 /-- A block with a state as a known valid block is a known block whose validity is valid. -/
 theorem validState_eq_some_iff {hash : Hash32} {post : Execution.State.State} :
     node.validState hash = some post ↔
-      ∃ b : KnownBlock, node.blocks.lookup hash = some b ∧ b.validity = .valid post := by
+      ∃ b : KnownBlock, node.blocks[hash]? = some b ∧ b.validity = .valid post := by
   unfold validState
   split
   · rename_i r p hr
@@ -139,10 +139,10 @@ That holds for a new payload and for one that the node keeps as accepted. -/
 theorem newPayloadStep_of_fresh {checked : CheckedBlock version} {hash : Hash32}
     (hCheck : checkNewPayload node.config version params = .ok (.ok checked))
     (hHash : checked.block.header.hash = .ok hash)
-    (hNew : ∀ b, node.blocks.lookup hash = some b → b.validity.isAccepted = true) :
+    (hNew : ∀ b, node.blocks[hash]? = some b → b.validity.isAccepted = true) :
     node.newPayloadStep version params =
       node.onParent hash ⟨checked.fork, checked.block⟩ version params := by
-  cases hk : node.blocks.lookup hash with
+  cases hk : node.blocks[hash]? with
   | none => simp [newPayloadStep, hCheck, hHash, hk]
   | some b =>
     obtain ⟨blk, pow, v⟩ := b
@@ -157,8 +157,8 @@ The payload is not one that the node knows as valid or invalid. -/
 theorem newPayloadStep_syncing_of_unknown_parent {checked : CheckedBlock version} {hash : Hash32}
     (hCheck : checkNewPayload node.config version params = .ok (.ok checked))
     (hHash : checked.block.header.hash = .ok hash)
-    (hNew : ∀ b, node.blocks.lookup hash = some b → b.validity.isAccepted = true)
-    (hParent : node.blocks.lookup checked.block.header.parentHash = none) :
+    (hNew : ∀ b, node.blocks[hash]? = some b → b.validity.isAccepted = true)
+    (hParent : node.blocks[checked.block.header.parentHash]? = none) :
     node.newPayloadStep version params = (.ok (⟨.syncing, none⟩, none), node) := by
   rw [newPayloadStep_of_fresh hCheck hHash hNew]
   simp [onParent, hParent]
@@ -174,8 +174,8 @@ theorem newPayloadStep_of_invalid_parent {checked : CheckedBlock version} {hash 
     {parent : KnownBlock}
     (hCheck : checkNewPayload node.config version params = .ok (.ok checked))
     (hHash : checked.block.header.hash = .ok hash)
-    (hNew : ∀ b, node.blocks.lookup hash = some b → b.validity.isAccepted = true)
-    (hParent : node.blocks.lookup checked.block.header.parentHash = some parent)
+    (hNew : ∀ b, node.blocks[hash]? = some b → b.validity.isAccepted = true)
+    (hParent : node.blocks[checked.block.header.parentHash]? = some parent)
     (hInvalid : parent.validity = .invalid) :
     node.newPayloadStep version params =
       (.ok (⟨.invalid, latestValidHash node.tree checked.block.header.parentHash⟩, none),
@@ -197,7 +197,7 @@ theorem newPayloadStep_of_head {checked : CheckedBlock version} {hash : Hash32}
     {post : Execution.State.State}
     (hCheck : checkNewPayload node.config version params = .ok (.ok checked))
     (hHash : checked.block.header.hash = .ok hash)
-    (hNew : ∀ b, node.blocks.lookup hash = some b → b.validity.isAccepted = true)
+    (hNew : ∀ b, node.blocks[hash]? = some b → b.validity.isAccepted = true)
     (hParent : node.validState checked.block.header.parentHash = some post)
     (hHead : checked.block.header.parentHash = node.forkchoice.headBlockHash) :
     (node.newPayloadStep version params).1 =
@@ -223,8 +223,8 @@ theorem newPayloadStep_of_not_head {checked : CheckedBlock version} {hash : Hash
     {b : KnownBlock}
     (hCheck : checkNewPayload node.config version params = .ok (.ok checked))
     (hHash : checked.block.header.hash = .ok hash)
-    (hNew : ∀ b, node.blocks.lookup hash = some b → b.validity.isAccepted = true)
-    (hParent : node.blocks.lookup checked.block.header.parentHash = some b)
+    (hNew : ∀ b, node.blocks[hash]? = some b → b.validity.isAccepted = true)
+    (hParent : node.blocks[checked.block.header.parentHash]? = some b)
     (hOff : (∃ post, b.validity = .valid post ∧
         checked.block.header.parentHash ≠ node.forkchoice.headBlockHash) ∨
       b.validity.isAccepted = true) :
@@ -249,15 +249,15 @@ The payload is not one that the node knows as valid or invalid. -/
 theorem newPayloadStep_accepted_iff {checked : CheckedBlock version} {hash : Hash32}
     (hCheck : checkNewPayload node.config version params = .ok (.ok checked))
     (hHash : checked.block.header.hash = .ok hash)
-    (hNew : ∀ b, node.blocks.lookup hash = some b → b.validity.isAccepted = true) :
+    (hNew : ∀ b, node.blocks[hash]? = some b → b.validity.isAccepted = true) :
     (node.newPayloadStep version params).1 = .ok (⟨.accepted, none⟩, none) ↔
-      ∃ b, node.blocks.lookup checked.block.header.parentHash = some b ∧
+      ∃ b, node.blocks[checked.block.header.parentHash]? = some b ∧
         ((∃ post, b.validity = .valid post ∧
           checked.block.header.parentHash ≠ node.forkchoice.headBlockHash) ∨
         b.validity.isAccepted = true) := by
   constructor
   · intro h
-    cases hb : node.blocks.lookup checked.block.header.parentHash with
+    cases hb : node.blocks[checked.block.header.parentHash]? with
     | none =>
       rw [newPayloadStep_syncing_of_unknown_parent hCheck hHash hNew hb] at h
       simp at h
@@ -348,9 +348,9 @@ theorem validState_of_newPayloadStep {checked : CheckedBlock version} {hash : Ha
     (h : node.newPayloadStep version params = (.ok (status, reason), next))
     (hValid : status.status = .valid) :
     status.latestValidHash = some hash ∧ ∃ post, next.validState hash = some post := by
-  by_cases hFresh : ∀ b, node.blocks.lookup hash = some b → b.validity.isAccepted = true
+  by_cases hFresh : ∀ b, node.blocks[hash]? = some b → b.validity.isAccepted = true
   · rw [newPayloadStep_of_fresh hCheck hHash hFresh] at h
-    cases hb : node.blocks.lookup checked.block.header.parentHash with
+    cases hb : node.blocks[checked.block.header.parentHash]? with
     | none =>
       simp only [onParent, hb, Prod.mk.injEq, Except.ok.injEq] at h
       obtain ⟨⟨rfl, -⟩, -⟩ := h
@@ -449,15 +449,15 @@ theorem validateHead_transition (node : Node) (version : Nat) (params : Lean.Jso
 
 /-- Recording a block keeps every other known block as it was. -/
 theorem record_lookup_of_ne {hash other : Hash32} (node : Node) (b : KnownBlock)
-    (hne : other ≠ hash) : (node.record hash b).blocks.lookup other = node.blocks.lookup other :=
-  ByHash.lookup_insert_of_ne _ _ hne
+    (hne : other ≠ hash) : (node.record hash b).blocks[other]? = node.blocks[other]? :=
+  ByHash.getElem?_insert_of_ne _ _ hne
 
 /-- A run keeps every other known block as it was. -/
 theorem executeOn_lookup_of_ne {hash other : Hash32} (node : Node)
     (block : (fork : Fork) × Block fork Transaction)
     (post : Execution.State.State) (version : Nat) (params : Lean.Json) (hne : other ≠ hash) :
-    (node.executeOn hash block post version params).2.blocks.lookup other =
-      node.blocks.lookup other := by
+    (node.executeOn hash block post version params).2.blocks[other]? =
+      node.blocks[other]? := by
   simp only [executeOn]
   split
   · rfl
@@ -470,8 +470,8 @@ theorem executeOn_lookup_of_ne {hash other : Hash32} (node : Node)
 
 /-- Validation keeps each known block that is not accepted as it was. -/
 theorem validateChain_lookup {node : Node} {fuel : Nat} {hash other : Hash32} {b : KnownBlock}
-    (h : node.blocks.lookup other = some b) (hb : b.validity.isAccepted = false) :
-    (node.validateChain fuel hash).blocks.lookup other = some b := by
+    (h : node.blocks[other]? = some b) (hb : b.validity.isAccepted = false) :
+    (node.validateChain fuel hash).blocks[other]? = some b := by
   induction fuel generalizing node hash with
   | zero => exact h
   | succ fuel ih =>
@@ -508,8 +508,8 @@ theorem validateHead_forkchoice (node : Node) (version : Nat) (params : Lean.Jso
 
 /-- The validation of an update keeps each known block that is not accepted as it was. -/
 theorem validateHead_lookup {hash : Hash32} {b : KnownBlock}
-    (h : node.blocks.lookup hash = some b) (hb : b.validity.isAccepted = false) :
-    (node.validateHead version params).blocks.lookup hash = some b := by
+    (h : node.blocks[hash]? = some b) (hb : b.validity.isAccepted = false) :
+    (node.validateHead version params).blocks[hash]? = some b := by
   simp only [validateHead]
   split
   · exact validateChain_lookup h hb
@@ -609,7 +609,7 @@ The chain of the head must pass the terminal block check. -/
 theorem forkchoiceUpdatedStep_of_invalid_head {state : ForkchoiceState}
     {attributes : Option Lean.Json} {b : KnownBlock}
     (hParams : forkchoiceUpdatedParams version params = .ok (state, attributes))
-    (hb : node.blocks.lookup state.headBlockHash = some b) (hInvalid : b.validity = .invalid)
+    (hb : node.blocks[state.headBlockHash]? = some b) (hInvalid : b.validity = .invalid)
     (hTerminal : chainPassesTerminalCheck node.transition (node.validateHead version params).tree
       state.headBlockHash = true) :
     node.forkchoiceUpdatedStep version params =
@@ -619,7 +619,7 @@ theorem forkchoiceUpdatedStep_of_invalid_head {state : ForkchoiceState}
     (by simp [hInvalid, Validity.isAccepted])
   have hNot : (node.validateHead version params).headAccepted version params = false := by
     simp [headAccepted, hParams, hb', hInvalid, Validity.isAccepted]
-  have hTree : (node.validateHead version params).tree.lookup state.headBlockHash =
+  have hTree : (node.validateHead version params).tree[state.headBlockHash]? =
       some b.toKnownPayload := by
     rw [tree_lookup, hb']
     rfl
@@ -635,8 +635,8 @@ theorem forkchoiceUpdatedStep_of_invalid_head {state : ForkchoiceState}
 So the node never applies a head that has not run and passed. -/
 theorem forkchoiceUpdatedStep_head_valid (node : Node) (version : Nat) (params : Lean.Json) :
     (node.forkchoiceUpdatedStep version params).2.forkchoice = node.forkchoice ∨
-      ∃ b, (node.forkchoiceUpdatedStep version params).2.blocks.lookup
-        (node.forkchoiceUpdatedStep version params).2.forkchoice.headBlockHash = some b ∧
+      ∃ b, (node.forkchoiceUpdatedStep version params).2.blocks[
+        (node.forkchoiceUpdatedStep version params).2.forkchoice.headBlockHash]? = some b ∧
         b.validity.isValid = true := by
   have hKeep := (validateHead_forkchoice node version params).1
   simp only [forkchoiceUpdatedStep]
@@ -727,7 +727,7 @@ The node does not change. -/
 theorem newPayloadStep_of_known_valid {checked : CheckedBlock version} {hash : Hash32}
     {b : KnownBlock} {post : Execution.State.State}
     (hCheck : checkNewPayload node.config version params = .ok (.ok checked))
-    (hHash : checked.block.header.hash = .ok hash) (hb : node.blocks.lookup hash = some b)
+    (hHash : checked.block.header.hash = .ok hash) (hb : node.blocks[hash]? = some b)
     (hValid : b.validity = .valid post) :
     node.newPayloadStep version params = (.ok (⟨.valid, some hash⟩, none), node) := by
   obtain ⟨blk, pow, v⟩ := b
@@ -743,7 +743,7 @@ The node does not change. -/
 theorem newPayloadStep_of_known_invalid {checked : CheckedBlock version} {hash : Hash32}
     {b : KnownBlock}
     (hCheck : checkNewPayload node.config version params = .ok (.ok checked))
-    (hHash : checked.block.header.hash = .ok hash) (hb : node.blocks.lookup hash = some b)
+    (hHash : checked.block.header.hash = .ok hash) (hb : node.blocks[hash]? = some b)
     (hInvalid : b.validity = .invalid) :
     node.newPayloadStep version params =
       (.ok (⟨.invalid, latestValidHash node.tree hash⟩, none), node) := by
@@ -766,17 +766,17 @@ theorem newPayloadStep_valid_of_newPayloadOnChain {checked : CheckedBlock versio
     (hHash : checked.block.header.hash = .ok hash)
     (hParent : node.validState checked.block.header.parentHash = some post)
     (hHead : checked.block.header.parentHash = node.forkchoice.headBlockHash)
-    (hKnown : ∀ b, node.blocks.lookup hash = some b → b.validity ≠ .invalid)
+    (hKnown : ∀ b, node.blocks[hash]? = some b → b.validity ≠ .invalid)
     (hOn : newPayloadOnChain node.transition (node.totalDifficulty checked.block.header.parentHash)
       (node.chainAt checked.block.header.parentHash post) version params =
         .ok (⟨.valid, checked.block.header.hash.toOption⟩, none, added)) :
     (node.newPayloadStep version params).1 = .ok (⟨.valid, some hash⟩, none) := by
   -- A payload that the node does not know as valid or invalid runs on the head, its parent.
-  have run (hNew : ∀ b, node.blocks.lookup hash = some b → b.validity.isAccepted = true) :
+  have run (hNew : ∀ b, node.blocks[hash]? = some b → b.validity.isAccepted = true) :
       (node.newPayloadStep version params).1 = .ok (⟨.valid, some hash⟩, none) := by
     rw [newPayloadStep_of_head hCheck hHash hNew hParent hHead, hOn]
     simp [hHash, Except.toOption, Functor.map, Except.map]
-  cases hb : node.blocks.lookup hash with
+  cases hb : node.blocks[hash]? with
   | none => exact run (by simp [hb])
   | some b =>
     obtain ⟨blk, pow, v⟩ := b
@@ -789,8 +789,8 @@ theorem newPayloadStep_valid_of_newPayloadOnChain {checked : CheckedBlock versio
 /-- The answer by the parent records only the payload, so it keeps every other known block. -/
 theorem onParent_lookup {hash other : Hash32} {block : (fork : Fork) × Block fork Transaction}
     {b : KnownBlock}
-    (hne : other ≠ hash) (h : node.blocks.lookup other = some b) :
-    (node.onParent hash block version params).2.blocks.lookup other = some b := by
+    (hne : other ≠ hash) (h : node.blocks[other]? = some b) :
+    (node.onParent hash block version params).2.blocks[other]? = some b := by
   simp only [onParent]
   split
   · split
@@ -805,8 +805,8 @@ theorem onParent_lookup {hash other : Hash32} {block : (fork : Fork) × Block fo
 So a block known as valid stays valid, with the same state, and one known as invalid stays invalid.
 -/
 theorem newPayloadStep_lookup {other : Hash32} {b : KnownBlock}
-    (h : node.blocks.lookup other = some b) (hb : b.validity.isAccepted = false) :
-    (node.newPayloadStep version params).2.blocks.lookup other = some b := by
+    (h : node.blocks[other]? = some b) (hb : b.validity.isAccepted = false) :
+    (node.newPayloadStep version params).2.blocks[other]? = some b := by
   cases hCheck : checkNewPayload node.config version params with
   | error e => simp [newPayloadStep, hCheck, h]
   | ok r =>
@@ -816,7 +816,7 @@ theorem newPayloadStep_lookup {other : Hash32} {b : KnownBlock}
       cases hHash : checked.block.header.hash with
       | error e => simp [newPayloadStep, hCheck, hHash, h]
       | ok hash =>
-        by_cases hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true
+        by_cases hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true
         · rw [newPayloadStep_of_fresh hCheck hHash hFresh]
           -- The payload is new or accepted, and the block here is neither, so they differ.
           have hne : other ≠ hash := by
@@ -834,8 +834,8 @@ theorem newPayloadStep_lookup {other : Hash32} {b : KnownBlock}
 /-- A step of `engine_forkchoiceUpdated` keeps every known block that is not accepted as it was.
 -/
 theorem forkchoiceUpdatedStep_lookup {other : Hash32} {b : KnownBlock}
-    (h : node.blocks.lookup other = some b) (hb : b.validity.isAccepted = false) :
-    (node.forkchoiceUpdatedStep version params).2.blocks.lookup other = some b := by
+    (h : node.blocks[other]? = some b) (hb : b.validity.isAccepted = false) :
+    (node.forkchoiceUpdatedStep version params).2.blocks[other]? = some b := by
   have hv := validateHead_lookup (version := version) (params := params) h hb
   simp only [forkchoiceUpdatedStep]
   split
@@ -932,7 +932,7 @@ theorem store_of_forkchoiceUpdatedBuildStep {builder : Builder} {status : Payloa
     (hNone : node.builds.lookup pid = none) (hStored : next.store pid = some stored) :
     ∃ state j decoded post b, forkchoiceUpdatedParams version params = .ok (state, some j) ∧
       payloadAttributesOfVersion version j = .ok decoded ∧
-      (node.forkchoiceUpdatedStep version params).2.blocks.lookup state.headBlockHash = some b ∧
+      (node.forkchoiceUpdatedStep version params).2.blocks[state.headBlockHash]? = some b ∧
       b.validity = .valid post ∧
       ((node.forkchoiceUpdatedStep version params).2.chainAt state.headBlockHash
         post).recent.getLast? = some b.block ∧
@@ -987,8 +987,8 @@ inductive Reachable (start : Node) : Node → Prop where
 
 /-- Every node that the steps reach keeps each known block that is not accepted as it was. -/
 theorem Reachable.lookup {start node : Node} {other : Hash32} {b : KnownBlock}
-    (hr : Reachable start node) (h : start.blocks.lookup other = some b)
-    (hb : b.validity.isAccepted = false) : node.blocks.lookup other = some b := by
+    (hr : Reachable start node) (h : start.blocks[other]? = some b)
+    (hb : b.validity.isAccepted = false) : node.blocks[other]? = some b := by
   induction hr with
   | refl => exact h
   | newPayload version params _ ih => exact newPayloadStep_lookup ih hb
@@ -1045,7 +1045,7 @@ theorem Reachable.config {start node : Node} (hr : Reachable start node) :
 
 /-- Every hash that one map of known blocks holds, a later one holds too. -/
 private def Grows (old new : ByHash KnownBlock) : Prop :=
-  ∀ hash : Hash32, new.lookup hash = none → old.lookup hash = none
+  ∀ hash : Hash32, new[hash]? = none → old[hash]? = none
 
 private theorem Grows.refl (m : ByHash KnownBlock) : Grows m m := fun _ => id
 
@@ -1059,7 +1059,7 @@ private theorem grows_insert (m : ByHash KnownBlock) (hash : Hash32) (b : KnownB
   by_cases hne : other = hash
   · subst hne
     simp at h
-  · rwa [ByHash.lookup_insert_of_ne m b hne] at h
+  · rwa [ByHash.getElem?_insert_of_ne m b hne] at h
 
 /-- A run keeps every known hash. -/
 private theorem executeOn_grows (node : Node) (hash : Hash32)
@@ -1149,13 +1149,13 @@ private theorem Reachable.blocks_grow {start node : Node} (hr : Reachable start 
 
 /-- A hash missing from known blocks that hold every hash of a node is missing from that node. -/
 private theorem lookup_eq_none_of_grows {later : Node} {hash : Hash32}
-    (hs : Grows node.blocks later.blocks) (h : later.blocks.lookup hash = none) :
-    node.blocks.lookup hash = none :=
+    (hs : Grows node.blocks later.blocks) (h : later.blocks[hash]? = none) :
+    node.blocks[hash]? = none :=
   hs hash h
 
 /-- A hash that a reached node does not know is unknown to the node it is reached from. -/
 theorem Reachable.lookup_eq_none {start node : Node} {hash : Hash32} (hr : Reachable start node)
-    (h : node.blocks.lookup hash = none) : start.blocks.lookup hash = none :=
+    (h : node.blocks[hash]? = none) : start.blocks[hash]? = none :=
   lookup_eq_none_of_grows hr.blocks_grow h
 
 /-! ## A later node keeps the blocks that are not accepted -/
@@ -1163,11 +1163,11 @@ theorem Reachable.lookup_eq_none {start node : Node} {hash : Hash32} (hr : Reach
 /-- A later node keeps the blocks that are not accepted, the known hashes and the configuration. -/
 structure Keeps (node later : Node) : Prop where
   /-- Each known block that is not accepted stays as it was. -/
-  lookup : ∀ {hash : Hash32} {b : KnownBlock}, node.blocks.lookup hash = some b →
-    b.validity.isAccepted = false → later.blocks.lookup hash = some b
+  lookup : ∀ {hash : Hash32} {b : KnownBlock}, node.blocks[hash]? = some b →
+    b.validity.isAccepted = false → later.blocks[hash]? = some b
   /-- A hash that the later node does not know was not known before. -/
-  lookup_eq_none : ∀ {hash : Hash32}, later.blocks.lookup hash = none →
-    node.blocks.lookup hash = none
+  lookup_eq_none : ∀ {hash : Hash32}, later.blocks[hash]? = none →
+    node.blocks[hash]? = none
   /-- The configuration stays the same. -/
   config : later.config = node.config
 
@@ -1196,8 +1196,8 @@ theorem Reachable.validState {start node : Node} {hash : Hash32} {post : Executi
 
 /-- A payload known as invalid in a node is invalid in every node that the steps reach from it. -/
 theorem Reachable.invalid {start node : Node} {hash : Hash32} {b : KnownBlock}
-    (hr : Reachable start node) (h : start.blocks.lookup hash = some b)
-    (hInvalid : b.validity = .invalid) : node.blocks.lookup hash = some b :=
+    (hr : Reachable start node) (h : start.blocks[hash]? = some b)
+    (hInvalid : b.validity = .invalid) : node.blocks[hash]? = some b :=
   hr.lookup h (by simp [hInvalid, Validity.isAccepted])
 
 /-! ## A payload sent again -/
@@ -1209,8 +1209,8 @@ theorem newPayloadStep_invalid_known {checked : CheckedBlock version} {hash : Ha
     (hHash : checked.block.header.hash = .ok hash)
     (h : node.newPayloadStep version params = (.ok (status, reason), next))
     (hs : status.status = .invalid) :
-    ∃ b, next.blocks.lookup hash = some b ∧ b.validity = .invalid := by
-  by_cases hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true
+    ∃ b, next.blocks[hash]? = some b ∧ b.validity = .invalid := by
+  by_cases hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true
   · rw [newPayloadStep_of_fresh hCheck hHash hFresh] at h
     simp only [onParent] at h
     split at h
@@ -1321,7 +1321,7 @@ theorem newPayloadStep_invalidBlockHash {status : PayloadStatus} {reason : Optio
         obtain ⟨⟨rfl, -⟩, -⟩ := h
         cases hs
       | ok hash =>
-        by_cases hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true
+        by_cases hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true
         · rw [newPayloadStep_of_fresh hCheck hHash hFresh] at h
           simp only [onParent] at h
           split at h

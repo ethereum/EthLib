@@ -33,7 +33,7 @@ def InvalidDescent (node : Node) : List Hash32 → Hash32 → Prop
   -- The path ends at a block known as valid.
   | [], valid => ∃ post, node.validState valid = some post
   -- Each block of the path is known as invalid, and its parent comes next.
-  | hash :: rest, valid => ∃ b, node.blocks.lookup hash = some b ∧ b.validity = .invalid ∧
+  | hash :: rest, valid => ∃ b, node.blocks[hash]? = some b ∧ b.validity = .invalid ∧
       b.block.header.parentHash = rest.headD valid ∧ node.InvalidDescent rest valid
 
 /-- A node is grounded when its invalid blocks descend from valid ones, through invalid blocks.
@@ -45,28 +45,28 @@ A valid block from Paris on sits on a valid parent, which is terminal if it is o
 A node that knows no block of proof of work needs no such parent. -/
 structure Grounded (node : Node) : Prop where
   /-- A known block has totals of proof of work exactly when it is from before Paris. -/
-  pow_iff : ∀ hash b, node.blocks.lookup hash = some b →
+  pow_iff : ∀ (hash : Hash32) b, node.blocks[hash]? = some b →
     (b.powTotalDifficulty.isSome ↔ b.block.fork < .paris)
   /-- A known block with totals of proof of work is valid. -/
-  valid_of_pow : ∀ hash b, node.blocks.lookup hash = some b →
+  valid_of_pow : ∀ (hash : Hash32) b, node.blocks[hash]? = some b →
     b.powTotalDifficulty.isSome → b.validity.isValid
   /-- A known invalid block starts a path of invalid blocks to a valid one, with no repeat. -/
-  descent : ∀ hash b, node.blocks.lookup hash = some b → b.validity = .invalid →
+  descent : ∀ (hash : Hash32) b, node.blocks[hash]? = some b → b.validity = .invalid →
     ∃ rest valid, node.InvalidDescent (hash :: rest) valid ∧ (hash :: rest ++ [valid]).Nodup
   /-- A known valid block with no totals sits on a valid parent, terminal if of proof of work.
 
   Otherwise the node knows no block of proof of work. -/
-  terminal : ∀ hash b, node.blocks.lookup hash = some b → b.validity.isValid →
+  terminal : ∀ (hash : Hash32) b, node.blocks[hash]? = some b → b.validity.isValid →
     b.powTotalDifficulty = none →
-      (∃ p, node.blocks.lookup b.block.header.parentHash = some p ∧ p.validity.isValid ∧
+      (∃ p, node.blocks[b.block.header.parentHash]? = some p ∧ p.validity.isValid ∧
         ∀ total parentTotal, p.powTotalDifficulty = some (total, parentTotal) →
           isTerminalPowBlock node.transition total parentTotal) ∨
-      ∀ other c, node.blocks.lookup other = some c → c.powTotalDifficulty = none
+      ∀ (other : Hash32) c, node.blocks[other]? = some c → c.powTotalDifficulty = none
 
 /-- A path of invalid blocks and its end are blocks that are not accepted. -/
 private theorem InvalidDescent.not_accepted {l : List Hash32} {v : Hash32}
     (h : node.InvalidDescent l v) :
-    ∀ x ∈ l ++ [v], ∃ c, node.blocks.lookup x = some c ∧ c.validity.isAccepted = false := by
+    ∀ x ∈ l ++ [v], ∃ c, node.blocks[x]? = some c ∧ c.validity.isAccepted = false := by
   induction l with
   | nil =>
     obtain ⟨post, hp⟩ := h
@@ -84,8 +84,8 @@ private theorem InvalidDescent.not_accepted {l : List Hash32} {v : Hash32}
 
 /-- A path of invalid blocks stays one in a node that keeps every block that is not accepted. -/
 private theorem InvalidDescent.mono {node' : Node} {l : List Hash32} {v : Hash32}
-    (hk : ∀ x c, node.blocks.lookup x = some c → c.validity.isAccepted = false →
-      node'.blocks.lookup x = some c)
+    (hk : ∀ (x : Hash32) c, node.blocks[x]? = some c → c.validity.isAccepted = false →
+      node'.blocks[x]? = some c)
     (h : node.InvalidDescent l v) : node'.InvalidDescent l v := by
   induction l with
   | nil =>
@@ -101,8 +101,8 @@ private theorem InvalidDescent.mono {node' : Node} {l : List Hash32} {v : Hash32
 private theorem Grounded.of_blocks {node' : Node} (hg : node.Grounded)
     (hb : node'.blocks = node.blocks) (ht : node'.transition = node.transition) :
     node'.Grounded := by
-  have hk : ∀ x c, node.blocks.lookup x = some c → c.validity.isAccepted = false →
-      node'.blocks.lookup x = some c := fun x c h _ => by rw [hb]; exact h
+  have hk : ∀ (x : Hash32) c, node.blocks[x]? = some c → c.validity.isAccepted = false →
+      node'.blocks[x]? = some c := fun x c h _ => by rw [hb]; exact h
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro hash b h
     rw [hb] at h
@@ -127,24 +127,25 @@ A valid block needs a known valid parent, terminal if it is of proof of work.
 
 The hash is new or that of an accepted block. -/
 private theorem Grounded.record {hash : Hash32} {b : KnownBlock} (hg : node.Grounded)
-    (hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true)
+    (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
     (hPow : b.powTotalDifficulty = none) (hFork : .paris ≤ b.block.fork)
-    (hInvalid : b.validity = .invalid → ∃ p, node.blocks.lookup b.block.header.parentHash = some p ∧
+    (hInvalid : b.validity = .invalid → ∃ p, node.blocks[b.block.header.parentHash]? = some p ∧
       p.validity.isAccepted = false)
-    (hValid : b.validity.isValid → ∃ p, node.blocks.lookup b.block.header.parentHash = some p ∧
+    (hValid : b.validity.isValid → ∃ p, node.blocks[b.block.header.parentHash]? = some p ∧
       p.validity.isValid ∧ ∀ total parentTotal, p.powTotalDifficulty = some (total, parentTotal) →
         isTerminalPowBlock node.transition total parentTotal) :
     (node.record hash b).Grounded := by
   -- A block that is not accepted is not the recorded one, so it keeps its entry.
-  have hne : ∀ x c, node.blocks.lookup x = some c → c.validity.isAccepted = false → x ≠ hash := by
+  have hne : ∀ (x : Hash32) c, node.blocks[x]? = some c → c.validity.isAccepted = false →
+      x ≠ hash := by
     rintro x c hc ha rfl
     rw [hFresh c hc] at ha
     cases ha
-  have hk : ∀ x c, node.blocks.lookup x = some c → c.validity.isAccepted = false →
-      (node.record hash b).blocks.lookup x = some c := fun x c hc ha => by
+  have hk : ∀ (x : Hash32) c, node.blocks[x]? = some c → c.validity.isAccepted = false →
+      (node.record hash b).blocks[x]? = some c := fun x c hc ha => by
     rw [record_lookup_of_ne _ _ (hne x c hc ha)]
     exact hc
-  have hNew : (node.record hash b).blocks.lookup hash = some b := by
+  have hNew : (node.record hash b).blocks[hash]? = some b := by
     simp [Node.record]
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro x c hc
@@ -222,8 +223,8 @@ The hash is new or that of an accepted block. -/
 private theorem Grounded.executeOn {hash : Hash32}
     {block : (fork : Fork) × Block fork Transaction} {post : Execution.State.State}
     {p : KnownBlock} (hg : node.Grounded) (hc : node.Consistent)
-    (hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true)
-    (hp : node.blocks.lookup block.2.header.parentHash = some p) (hpv : p.validity = .valid post)
+    (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
+    (hp : node.blocks[block.2.header.parentHash]? = some p) (hpv : p.validity = .valid post)
     (hFork : .paris ≤ block.1) :
     (node.executeOn hash block post version params).2.Grounded := by
   have hpa : p.validity.isAccepted = false := by simp [hpv, Validity.isAccepted]
@@ -263,7 +264,7 @@ private theorem Grounded.executeOn {hash : Hash32}
 The hash is new or that of an accepted block. -/
 private theorem Grounded.onParent {hash : Hash32}
     {block : (fork : Fork) × Block fork Transaction} (hg : node.Grounded) (hc : node.Consistent)
-    (hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true)
+    (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
     (hFork : .paris ≤ block.1) :
     (node.onParent hash block version params).2.Grounded := by
   -- An accepted block needs no parent.
@@ -284,7 +285,7 @@ private theorem Grounded.onParent {hash : Hash32}
 
 Each block of the set is known and accepted, and its parent is in the set. -/
 private theorem validateChain_of_closed {S : List Hash32}
-    (hS : ∀ y ∈ S, ∃ c, node.blocks.lookup y = some c ∧ c.validity.isAccepted = true ∧
+    (hS : ∀ y ∈ S, ∃ c, node.blocks[y]? = some c ∧ c.validity.isAccepted = true ∧
       c.block.header.parentHash ∈ S) :
     ∀ fuel x, x ∈ S → node.validateChain fuel x = node := by
   intro fuel
@@ -310,9 +311,9 @@ private theorem validateChain_of_closed {S : List Hash32}
 
 Each block of that set, but the kept one, is accepted, with its parent in the set. -/
 private theorem validateChain_lookup_or_cycle {y : Hash32} {c : KnownBlock}
-    (hy : node.blocks.lookup y = some c) :
-    ∀ fuel x, (node.validateChain fuel x).blocks.lookup y = some c ∨
-      ∃ S : List Hash32, x ∈ S ∧ y ∈ S ∧ ∀ z ∈ S, z = y ∨ ∃ d, node.blocks.lookup z = some d ∧
+    (hy : node.blocks[y]? = some c) :
+    ∀ fuel x, (node.validateChain fuel x).blocks[y]? = some c ∨
+      ∃ S : List Hash32, x ∈ S ∧ y ∈ S ∧ ∀ z ∈ S, z = y ∨ ∃ d, node.blocks[z]? = some d ∧
         d.validity.isAccepted = true ∧ d.block.header.parentHash ∈ S := by
   intro fuel
   induction fuel with
@@ -323,7 +324,7 @@ private theorem validateChain_lookup_or_cycle {y : Hash32} {c : KnownBlock}
     · subst hxy
       exact .inr ⟨[x], List.mem_singleton_self _, List.mem_singleton_self _, fun z hz =>
         .inl (List.mem_singleton.mp hz)⟩
-    cases hx : node.blocks.lookup x with
+    cases hx : node.blocks[x]? with
     | none => exact .inl (by simp only [Node.validateChain, hx]; exact hy)
     | some b =>
       obtain ⟨blk, pow, v⟩ := b
@@ -349,8 +350,8 @@ private theorem validateChain_lookup_or_cycle {y : Hash32} {c : KnownBlock}
 
 /-- Validation of the chain of the parent of an accepted block keeps that block accepted. -/
 private theorem validateChain_lookup_accepted {hash : Hash32} {c : KnownBlock}
-    (hk : node.blocks.lookup hash = some c) (ha : c.validity.isAccepted = true) (fuel : Nat) :
-    (node.validateChain fuel c.block.header.parentHash).blocks.lookup hash = some c := by
+    (hk : node.blocks[hash]? = some c) (ha : c.validity.isAccepted = true) (fuel : Nat) :
+    (node.validateChain fuel c.block.header.parentHash).blocks[hash]? = some c := by
   rcases validateChain_lookup_or_cycle hk fuel c.block.header.parentHash with
     hl | ⟨S, hp, hS, hClosed⟩
   · exact hl
@@ -379,9 +380,9 @@ private theorem Grounded.validateChain (hg : node.Grounded) (hc : node.Consisten
         · simp [Validity.isAccepted] at h
       obtain ⟨hg', hc'⟩ := ih hg hc block.2.header.parentHash
       -- The block is still accepted after the validation of the chain of its parent.
-      have hk : (node.validateChain fuel block.2.header.parentHash).blocks.lookup hash =
+      have hk : (node.validateChain fuel block.2.header.parentHash).blocks[hash]? =
           some _ := validateChain_lookup_accepted hb rfl fuel
-      have hFresh : ∀ c, (node.validateChain fuel block.2.header.parentHash).blocks.lookup hash =
+      have hFresh : ∀ c, (node.validateChain fuel block.2.header.parentHash).blocks[hash]? =
           some c → c.validity.isAccepted = true := by
         intro c hc
         rw [hk] at hc
@@ -413,11 +414,11 @@ theorem grounded_of_start {config : ChainConfig} {transition : TransitionConfigu
           ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow, .valid post⟩,
           ⟨hash, ZERO_HASH, ZERO_HASH⟩, none, []⟩ : Node).Grounded := by
       intro pow hp
-      have hl : ∀ other b, ByHash.lookup ((∅ : ByHash KnownBlock).insert hash
-          ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow, .valid post⟩) other =
+      have hl : ∀ (other : Hash32) b, ((∅ : ByHash KnownBlock).insert hash
+          ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow, .valid post⟩)[other]? =
             some b →
           b = ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow, .valid post⟩ :=
-        fun _ _ hb => ByHash.eq_of_lookup_insert_empty hb
+        fun _ _ hb => ByHash.eq_of_getElem?_insert_empty hb
       refine ⟨?_, ?_, ?_, ?_⟩
       · intro other b hb
         cases hl other b hb
@@ -462,7 +463,7 @@ theorem Grounded.newPayloadStep (hg : node.Grounded) (hc : node.Consistent) :
       · exact hg
       · rename_i hNotValid hNotInvalid
         -- The payload is neither valid nor invalid, so it is new or accepted.
-        have hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true := by
+        have hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true := by
           intro ⟨blk, pow, v⟩ hk
           cases v with
           | valid post => exact absurd hk (hNotValid blk pow post)
