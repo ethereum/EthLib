@@ -302,7 +302,7 @@ theorem removeFullDescendants_eq {gloas : .glamsterdam ≤ fork} {first : Root}
         first ∉ roots ∧
         after = { store.removeBlocks roots with
           latestMessages := (store.removeBlocks roots).latestMessages.filter fun _ message =>
-            !(message.root == first && message.payloadPresent gloas)
+            !(message.root == first && message.payloadPresent)
           payloads := fun _ => ((store.removeBlocks roots).payloads gloas).filter fun root _ =>
             root != first } := by
   unfold removeFullDescendants at removed
@@ -352,11 +352,11 @@ theorem removeFullDescendants_self {gloas : .glamsterdam ≤ fork} {first : Root
 
 /-- A vote for a node with its payload names a known block, and says the payload is present. -/
 private theorem getSupportedNode_full {gloas : .glamsterdam ≤ fork} {message : LatestMessage fork}
-    {root : Root} (supported : store.getSupportedNode message = .ok ⟨root, .full⟩) :
+    {root : Root} (supported : store.getSupportedNode ⟨fork, message⟩ = .ok ⟨root, .full⟩) :
     root = message.root ∧ message.payloadPresent gloas = true ∧
       ∃ block, store.blocks[message.root]? = some block := by
   unfold getSupportedNode at supported
-  simp only [gloas, ↓reduceDIte, bind_ok_iff] at supported
+  simp only [Forked.get?_self, gloas, ↓reduceDIte, bind_ok_iff] at supported
   obtain ⟨block, found, rest⟩ := supported
   by_cases lt : block.slot < message.slot gloas
   · simp only [lt, ↓reduceIte, pure, Except.pure, Except.ok.injEq,
@@ -373,10 +373,16 @@ private theorem getSupportedNode_full {gloas : .glamsterdam ≤ fork} {message :
 So no vote left adds weight to that node, or through that node to its ancestors. -/
 theorem removeFullDescendants_getSupportedNode {gloas : .glamsterdam ≤ fork} {first : Root}
     {after : Store preset fork} (removed : store.removeFullDescendants gloas first = .ok after)
-    {validator : ValidatorIndex} {message : LatestMessage fork}
+    {validator : ValidatorIndex} {message : ForkedLatestMessage}
     (voted : after.latestMessages[validator]? = some message) :
     after.getSupportedNode message ≠ .ok ⟨first, .full⟩ := by
   intro supported
+  obtain ⟨f, message⟩ := message
+  by_cases sameFork : f = fork
+  swap
+  · rw [getSupportedNode_of_otherFork sameFork] at supported
+    cases supported
+  subst sameFork
   obtain ⟨same, present, block, found⟩ := getSupportedNode_full (gloas := gloas) supported
   subst same
   rcases removeFullDescendants_eq removed with ⟨unknown, rfl⟩ | ⟨roots, -, -, -, rfl⟩
@@ -392,7 +398,7 @@ theorem removeFullDescendants_getSupportedNode {gloas : .glamsterdam ≤ fork} {
       split at voted
       · rename_i kept
         cases voted
-        simp [present] at kept
+        simp [ForkedLatestMessage.payloadPresent_mk gloas, present] at kept
       · cases voted
 
 /-- From Gloas, a removal keeps every block built on its root without the payload.

@@ -287,7 +287,7 @@ theorem Store.ForwardReachableWith.exists_voteOrigin_of_mem_supporters {checks :
 It must not be a known equivocator. -/
 private theorem not_mem_supporters_of_latest {lower : store.ParentsBelow}
     {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {c : Option Root}
-    {parentRoot : Root} {v : ValidatorIndex} {message : LatestMessage fork}
+    {parentRoot : Root} {v : ValidatorIndex} {message : ForkedLatestMessage}
     (isChild : (Store.blockTree lower).IsChild c (some parentRoot))
     (honest : v ∉ store.equivocatingIndices)
     (latest : store.latestMessages[v]? = some message) (voteRoot : message.root = parentRoot) :

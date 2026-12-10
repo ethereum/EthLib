@@ -193,8 +193,7 @@ def payloadParentGloas (config : Config) (checks : SignatureChecks) (store : Sto
   -- So the proposer should prepare again once the votes of the committee on the parent are in.
   if ← (store.shouldBuildOnFull gloas head state.slot).mapError .forkChoice then
     -- The payload that the store holds for the block of the head; none is an error.
-    let some envelope := (store.payloads gloas)[head.root]?
-      | throw (.forkChoice (.payloadNotVerified head.root))
+    let envelope ← (store.payload gloas head.root).mapError .forkChoice
     -- That payload applies to a copy of the state, before the withdrawals are computed.
     let state ← (applyParentExecutionPayload config checks state gloas
       envelope.executionRequests).mapError .transition

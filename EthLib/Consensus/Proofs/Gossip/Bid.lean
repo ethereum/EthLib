@@ -279,7 +279,8 @@ theorem builderMayExit_eq_ok_iff {state : BeaconState preset fork}
     {bid : ExecutionPayloadBid preset fork} {builder : Builder} {exiting : Bool} :
     builderMayExit store gloas state bid builder = .ok exiting ↔
       if bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash then
-        ∃ envelope, (store.payloads gloas)[bid.parentBlockRoot]? = some envelope ∧
+        ∃ envelope : ExecutionPayloadEnvelope preset fork,
+          (store.payloads gloas)[bid.parentBlockRoot]? = some ⟨fork, envelope⟩ ∧
           (exiting = true ↔
             ∃ request ∈ (envelope.executionRequests.builderExits gloas).data,
               builderExitRegistryKey fork request.pubkey = builder.pubkey ∧
@@ -287,34 +288,71 @@ theorem builderMayExit_eq_ok_iff {state : BeaconState preset fork}
       else exiting = false := by
   unfold builderMayExit ExecutionRequests.exitsBuilder
   by_cases latest : bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash
-  · cases stored : (store.payloads gloas)[bid.parentBlockRoot]? with
-    | none => simp [latest, throw, throwThe, MonadExceptOf.throw]
-    | some envelope =>
-      simp only [latest, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, pure, Except.pure,
-        Except.ok.injEq, Option.some.injEq, exists_eq_left']
-      cases exiting
-      · simp only [Bool.false_eq_true, false_iff, Bool.eq_false_iff, ne_eq, List.any_eq_true,
-          Bool.and_eq_true, beq_iff_eq, Array.mem_toList_iff]
-      · simp only [true_iff, List.any_eq_true, Bool.and_eq_true, beq_iff_eq, Array.mem_toList_iff]
+  · simp only [latest, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    cases stored : (store.payloads gloas)[bid.parentBlockRoot]? with
+    | none => simp [Store.payload_of_none stored, bind, Except.bind]
+    | some forked =>
+      by_cases same : forked.fork = fork
+      · obtain ⟨f, envelope⟩ := forked
+        obtain rfl : f = fork := same
+        simp only [Store.payload_ok_iff.mpr stored, bind, Except.bind, pure, Except.pure,
+          Except.ok.injEq, Option.some.injEq, Forked.mk.injEq, true_and, heq_eq_eq,
+          exists_eq_left']
+        cases exiting
+        · simp only [Bool.false_eq_true, false_iff, Bool.eq_false_iff, ne_eq, List.any_eq_true,
+            Bool.and_eq_true, beq_iff_eq, Array.mem_toList_iff]
+        · simp only [true_iff, List.any_eq_true, Bool.and_eq_true, beq_iff_eq,
+            Array.mem_toList_iff]
+      · simp only [Store.payload_of_otherFork stored same, bind, Except.bind, reduceCtorEq,
+          false_iff, not_exists, not_and]
+        intro x h
+        exact absurd (congrArg Forked.fork (Option.some.inj h)) same
   · cases exiting <;> simp [latest, pure, Except.pure]
 
-/-- The exit check fails exactly when it needs an envelope that the store lacks.
+/-- The exit check fails exactly when it needs an envelope that the store lacks or holds elsewhere.
+
+Elsewhere means at another fork.
 
 It needs one when the bid builds on the latest payload of the state.
 
-The error then names the parent block of the bid as a payload not verified. -/
+The error then names the parent block of the bid as a payload not verified.
+
+With a payload of another fork, the error names the parent block and that fork. -/
 theorem builderMayExit_eq_error_iff {state : BeaconState preset fork}
     {bid : ExecutionPayloadBid preset fork} {builder : Builder} {e : ForkChoiceError} :
     builderMayExit store gloas state bid builder = .error e ↔
       bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash ∧
-        (store.payloads gloas)[bid.parentBlockRoot]? = none ∧
-        e = .payloadNotVerified bid.parentBlockRoot := by
+        ((store.payloads gloas)[bid.parentBlockRoot]? = none ∧
+            e = .payloadNotVerified bid.parentBlockRoot ∨
+          ∃ forked : ForkedExecutionPayloadEnvelope preset,
+            (store.payloads gloas)[bid.parentBlockRoot]? = some forked ∧ forked.fork ≠ fork ∧
+              e = .payloadOfOtherFork bid.parentBlockRoot forked.fork) := by
   unfold builderMayExit
   by_cases latest : bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash
-  · cases stored : (store.payloads gloas)[bid.parentBlockRoot]? with
-    | none => simp [latest, throw, throwThe, MonadExceptOf.throw, eq_comm]
-    | some envelope => simp [latest, pure, Except.pure]
+  · simp only [latest, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, true_and]
+    cases stored : (store.payloads gloas)[bid.parentBlockRoot]? with
+    | none =>
+      simp [Store.payload_of_none stored, Functor.map, Except.map, eq_comm]
+    | some forked =>
+      by_cases same : forked.fork = fork
+      · obtain ⟨f, envelope⟩ := forked
+        subst same
+        simp [Store.payload_ok_iff.mpr stored, bind, Except.bind, pure, Except.pure]
+      · have same' : ¬fork = forked.fork := fun h => same h.symm
+        simp [Store.payload_of_otherFork stored same, same', Functor.map, Except.map, eq_comm]
   · simp [latest, pure, Except.pure]
+
+/-- A bid on the latest payload fails when the store holds the payload of its parent elsewhere. -/
+theorem builderMayExit_of_otherFork {state : BeaconState preset fork}
+    {bid : ExecutionPayloadBid preset fork} {builder : Builder}
+    {forked : ForkedExecutionPayloadEnvelope preset}
+    (latest : bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash)
+    (held : (store.payloads gloas)[bid.parentBlockRoot]? = some forked)
+    (other : forked.fork ≠ fork) :
+    builderMayExit store gloas state bid builder =
+      .error (.payloadOfOtherFork bid.parentBlockRoot forked.fork) := by
+  simp [builderMayExit, latest, Store.payload_of_otherFork held other, bind,
+    Except.bind]
 
 /-- A valid bid finds the parent state, that state advanced to its slot, its builder and its limit.
 
@@ -467,7 +505,8 @@ theorem exists_envelope_of_validateExecutionPayloadBid_eq_accept
         processSlots config checks state signed.message.slot = .ok advanced ∧
         (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder ∧
         (signed.message.parentBlockHash = (advanced.latestExecutionPayloadBid gloas).blockHash →
-          ∃ envelope, (store.payloads gloas)[signed.message.parentBlockRoot]? = some envelope ∧
+          ∃ envelope : ExecutionPayloadEnvelope preset fork,
+            (store.payloads gloas)[signed.message.parentBlockRoot]? = some ⟨fork, envelope⟩ ∧
             ∀ request ∈ (envelope.executionRequests.builderExits gloas).data,
               builderExitRegistryKey fork request.pubkey = builder.pubkey →
                 request.sourceAddress ≠ builder.executionAddress) := by

@@ -44,7 +44,7 @@ theorem Execution.mem_supportersOf_of_latest_signed {anchor : Store preset fork}
     (start : ∀ u ∈ J, e.start u = anchor) {last : ℕ}
     {v w : ValidatorIndex} (honest : v ∈ J) (receiver : w ∈ J) {k : ℕ}
     {message : LatestMessage fork}
-    (latest : ((e.world k).state w).latestMessages[v]? = some message)
+    (latest : ((e.world k).state w).latestMessages[v]? = some ⟨fork, message⟩)
     (counted : v ∉ ((e.world k).state w).equivocatingIndices)
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w)) (bounded : (e.world k).time ≤ last)
@@ -81,8 +81,10 @@ theorem Execution.mem_supportersOf_of_latest_signed {anchor : Store preset fork}
       (n k : ℕ) (hn : (e.world n).time ≤ last) (hk : (e.world k).time ≤ last) :=
     agree (v, n) ⟨hv, hn⟩ (u, k) ⟨hu, hk⟩
   left
-  obtain ⟨attestation, m, seen, rfl, signed, origin⟩ :=
+  obtain ⟨attestation, m, seen, originEq, signed, origin⟩ :=
     e.exists_signed_origin_of_latestMessages anchored start receiver latest
+  obtain rfl : message = LatestMessage.ofAttestation attestation :=
+    eq_of_heq (Forked.mk.inj originEq).2
   obtain ⟨n, earlier, duty⟩ :=
     e.exists_maySign_of_signed (e.view_subset_sent k w seen) signed honest
   obtain ⟨committee, _, deadline, genesis, current, honestData, _⟩ := duty
@@ -317,7 +319,8 @@ theorem Execution.latest_rank_of_voteAt {Δ time : ℕ} (dutyCtx : DutyCtx (e :=
         ⟨((e.world k').state w).finalizedCheckpoint.root, .pending⟩
         ⟨root, .pending⟩ = .ok true) :
     -- The receiver then holds a latest vote that ranks at least as high as the vote.
-    ((∃ message, ((e.world k).state w).latestMessages[v]? = some message ∧
+    ((∃ message : LatestMessage fork,
+      ((e.world k).state w).latestMessages[v]? = some ⟨fork, message⟩ ∧
       (LatestMessage.ofAttestation attestation).rank ≤ message.rank) ∨
       ((e.world k).state w).isAncestor
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩

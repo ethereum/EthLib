@@ -1118,7 +1118,8 @@ private theorem latest_rank_of_signed {Δ time : ℕ}
       ((e.world k).state w).isAncestor
         ⟨((e.world k').state w).finalizedCheckpoint.root, .pending⟩
         ⟨root, .pending⟩ = .ok true) :
-    ((∃ latest, ((e.world k).state w).latestMessages[v]? = some latest ∧
+    ((∃ latest : LatestMessage fork,
+      ((e.world k).state w).latestMessages[v]? = some ⟨fork, latest⟩ ∧
       (LatestMessage.ofAttestation (fork := fork) attestation).rank ≤ latest.rank) ∨
       -- Otherwise the receiver's justified block descends from the root.
       --
@@ -1257,7 +1258,7 @@ private theorem receiver_origins_fresh {Δ time : ℕ}
     (historyCovers : HonestHeadsCover (e := e) historical epochStartTime.toNat (e.world n).time)
     {attestation : Attestation preset fork}
     (latest : ((e.world n).state u).latestMessages[v]? =
-      some (LatestMessage.ofAttestation attestation))
+      some ⟨fork, LatestMessage.ofAttestation attestation⟩)
     (targetEpoch : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot)
     -- The caller's latest vote is from a slot at or after a historical block below its head.
     (voteAbove : (computeEpochAtSlot preset historicalBlock.slot).toNat ≤
@@ -1321,7 +1322,8 @@ private theorem receiver_origins_fresh {Δ time : ℕ}
       obtain ⟨original, m, seen, sameMessage, signedOriginal, origin⟩ :=
         e.exists_signed_origin_of_latestMessages anchored start caller latest
       have slotEq : original.data.slot = attestation.data.slot := by
-        simpa [LatestMessage.ofAttestation] using congrArg (·.slot gloas) sameMessage.symm
+        simpa [LatestMessage.ofAttestation] using
+          congrArg (·.slot gloas) (eq_of_heq (Forked.mk.inj sameMessage).2).symm
       have targetEq : original.data.target.epoch = later.data.target.epoch := by
         rw [origin.targetEpoch, slotEq, sameEpoch, laterEpoch]
       have dataEq := Execution.data_eq_of_signed_of_target_epoch slots
@@ -1404,7 +1406,7 @@ private theorem receiver_origins_fresh {Δ time : ℕ}
       signerHistorical signerDescends (fun k' le _ => .inl (.inl (fitsHistorical k' le))) with
     (⟨again, againOk, againRank⟩ | ⟨-, k', le, -, unfit⟩) | ⟨a, ha, b, hb, i, j, hi, hj, r, ev, s⟩
   · rw [latest, Option.some.injEq] at againOk
-    subst againOk
+    obtain rfl := eq_of_heq (Forked.mk.inj againOk).2
     exact absurd againRank (UInt64.not_le.mpr greater)
   · exact (unfit (.inl (fitsHistorical k' le))).elim
   · exact .inr ⟨a, ha, b, hb, i, j, hi.trans upToTime, hj.trans upToTime, r, ev, s⟩
@@ -1430,11 +1432,11 @@ private theorem historical_stores_or_collision {anchor : Store preset fork}
 private theorem signed_origin_before_slot {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ u ∈ J, e.start u = anchor) {u : ValidatorIndex} (caller : u ∈ J)
-    {n : ℕ} {v : ValidatorIndex} {message : LatestMessage fork} {slot : Slot}
+    {n : ℕ} {v : ValidatorIndex} {message : ForkedLatestMessage} {slot : Slot}
     (latest : ((e.world n).state u).latestMessages[v]? = some message)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot) :
     ∃ attestation : Attestation preset fork, ∃ m ∈ (e.world n).view u,
-      message = LatestMessage.ofAttestation attestation ∧
+      message = ⟨fork, LatestMessage.ofAttestation attestation⟩ ∧
       (v, attestation.data) ∈ statements config checks anchorState anchorBlock m ∧
       ((e.world n).state u).VoteOrigin config v attestation ∧ attestation.data.slot < slot := by
   obtain ⟨attestation, m, seen, same, signed, origin⟩ :=
@@ -1532,8 +1534,9 @@ private theorem caller_supporter_reaches {Δ time : ℕ}
   obtain ⟨attestation, signedIn, seen, messageEq, signed, origin, past⟩ :=
     signed_origin_before_slot anchored start caller latest slotOk
   subst messageEq
-  have rootOfMessage : (LatestMessage.ofAttestation (fork := fork) attestation).root =
-      attestation.data.beaconBlockRoot := rfl
+  have rootOfMessage :
+      ForkedLatestMessage.root ⟨fork, LatestMessage.ofAttestation attestation⟩ =
+        attestation.data.beaconBlockRoot := rfl
   rw [rootOfMessage] at voteDescends
   -- The vote is before the caller's slot, and at or after the root's slot.
   obtain ⟨voted, votedFound, votedLe⟩ := origin.voted
@@ -1575,7 +1578,7 @@ private theorem caller_supporter_reaches {Δ time : ℕ}
       e.exists_signed_origin_of_latestMessages anchored start receiver receivedOk
     obtain ⟨tip, tipFound, -⟩ := otherOrigin.voted
     have tipRoot : other.data.beaconBlockRoot = attestation.data.beaconBlockRoot := by
-      have := congrArg LatestMessage.root otherEq
+      have := congrArg ForkedLatestMessage.root otherEq
       simpa [LatestMessage.ofAttestation] using this.symm
     rw [tipRoot] at tipFound
     have receiverDescends := Store.isAncestor_of_same_blocks (reached w receiver k)
@@ -1904,10 +1907,10 @@ private theorem caller_parent_voter_reaches {Δ : ℕ}
         callerParticipantsOk v honest).mp inside)
     -- The receiver holds the parent alike, so it supports the same node.
     have receiverSupported : receiverStore.getSupportedNode
-        (LatestMessage.ofAttestation attestation) = .ok supported := by
+        ⟨fork, LatestMessage.ofAttestation attestation⟩ = .ok supported := by
       rw [← supportedOk]
-      simp only [Store.getSupportedNode, Store.block, LatestMessage.ofAttestation, votedRoot,
-        parentFound, parentKnown]
+      simp only [Store.getSupportedNode, Forked.get?_self, Store.block,
+        LatestMessage.ofAttestation, votedRoot, parentFound, parentKnown]
     refine .inl (.inr (.inl (Store.mem_parentVotersOf.mpr ⟨inWindow,
       ⟨validator, validatorFound, unslashed, isActive⟩, notCounted, _, _, receivedOk,
       receiverSupported, isParent⟩)))
@@ -2159,7 +2162,7 @@ private theorem genesis_of_honest_latest {Δ time : ℕ}
     (callerTime : (e.world n).time ≤ time) {slot : Slot} {begin : UInt64}
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
-    (timeEq : (e.world n).time = begin.toNat) {message : LatestMessage fork}
+    (timeEq : (e.world n).time = begin.toNat) {message : ForkedLatestMessage}
     (latest : ((e.world n).state u).latestMessages[v]? = some message) (k : ℕ) :
     ((e.world k).state w).genesisTimeMs = genesisTimeMs := by
   obtain ⟨attestation, signedIn, seen, -, signed, _, past⟩ :=

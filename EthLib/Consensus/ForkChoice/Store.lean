@@ -101,7 +101,7 @@ def getLatestMessageEpoch (preset : Preset) {fork : Fork} (message : LatestMessa
 
 /-- The number that orders the votes of one validator: its epoch before Gloas, its slot from Gloas.
 
-A vote replaces an earlier one of the validator only when this number grows. -/
+Of two votes on one side of Gloas, a vote replaces an earlier one only when this number grows. -/
 def LatestMessage.rank {fork : Fork} (message : LatestMessage fork) : UInt64 :=
   -- From Gloas the slot of the vote, before Gloas its target epoch.
   if gloas : .glamsterdam ≤ fork then message.slot gloas
@@ -119,6 +119,47 @@ def LatestMessage.ofAttestation {preset : Preset} {fork : Fork}
   root := attestation.data.beaconBlockRoot
   -- From Gloas the index of the data is the payload vote: 1 for present, as EIP-7732 specifies.
   payloadPresent := fun _ => attestation.data.index == 1
+
+/-- A latest vote together with its fork. -/
+abbrev ForkedLatestMessage : Type := Forked LatestMessage
+
+namespace ForkedLatestMessage
+
+variable (message : ForkedLatestMessage)
+
+/-- The root of the block of the vote. -/
+def root : Root := message.value.root
+
+/-- The epoch of the vote, read at the fork of the vote. -/
+def epoch (preset : Preset) : Epoch := getLatestMessageEpoch preset message.value
+
+/-- Whether the vote says that the payload of its block is present; only a vote from Gloas can. -/
+def payloadPresent : Bool :=
+  -- From Gloas, the payload vote of the message.
+  --
+  -- Before Gloas a vote has no payload vote, so false.
+  if gloas : .glamsterdam ≤ message.fork then message.value.payloadPresent gloas else false
+
+/-- Whether a vote replaces an older vote of the same validator.
+
+Two votes on one side of Gloas compare by rank: target epoch before, slot from Gloas.
+
+Two votes on opposite sides of Gloas compare by epoch. -/
+def replaces (preset : Preset) (new old : ForkedLatestMessage) : Bool :=
+  -- On one side of Gloas the newer vote has the greater rank, as each fork specifies.
+  if (.glamsterdam ≤ new.fork ↔ .glamsterdam ≤ old.fork) then old.value.rank < new.value.rank
+  -- EthLib's choice: across Gloas the newer vote has the greater epoch.
+  --
+  -- The source compares target epochs before Gloas and slots from Gloas, so it leaves that open.
+  --
+  -- Every vote has an epoch, and a validated vote has the target epoch of its slot.
+  --
+  -- For such votes the epoch order never contradicts the order of each fork.
+  --
+  -- A tie keeps the older vote.
+  else old.epoch preset < new.epoch preset
+
+end ForkedLatestMessage
 
 /-- The order of checkpoints by epoch, then by root, which keys the checkpoint states. -/
 def Checkpoint.compare (a b : Checkpoint) : Ordering :=
@@ -260,6 +301,14 @@ inductive ForkChoiceError where
 
   The error gives the checkpoint, then the fork of the state. -/
   | checkpointStateOfOtherFork (checkpoint : Checkpoint) (fork : Fork)
+  /-- The payload of the block with the root is of another fork than the rule that reads it.
+
+  The error gives the root of the block, then the fork of the payload. -/
+  | payloadOfOtherFork (root : Root) (fork : Fork)
+  /-- A latest vote is of another fork than the rule that reads it.
+
+  The error gives the root of the block of the vote, then the fork of the vote. -/
+  | latestMessageOfOtherFork (root : Root) (fork : Fork)
   deriving Repr
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -318,6 +367,8 @@ def ForkChoiceError.code : ForkChoiceError → UInt32
   | .blockOfOtherFork .. => 56
   | .blockStateOfOtherFork .. => 57
   | .checkpointStateOfOtherFork .. => 58
+  | .payloadOfOtherFork .. => 59
+  | .latestMessageOfOtherFork .. => 60
 
 /-- A root or a hash in hex, for the message of an error. -/
 def ForkChoiceError.hex {n : Nat} (bytes : Vector UInt8 n) : String :=
@@ -407,6 +458,10 @@ instance : ToString ForkChoiceError where
     | .checkpointStateOfOtherFork checkpoint fork =>
       s!"the state for the checkpoint at epoch {checkpoint.epoch}, root {hex checkpoint.root}, " ++
         s!"is of the other fork {fork.name}"
+    | .payloadOfOtherFork root fork =>
+      s!"the verified payload of the block {hex root} is of the other fork {fork.name}"
+    | .latestMessageOfOtherFork root fork =>
+      s!"a latest vote for the block {hex root} is of the other fork {fork.name}"
 
 variable (preset : Preset) (fork : Fork)
 
@@ -438,12 +493,12 @@ structure Store where
   ptcTimeliness : Since .glamsterdam fork (Std.TreeMap Root Bool)
   /-- The state at each checkpoint, with its fork and the checkpoint's epoch processed. -/
   checkpointStates : Std.TreeMap Checkpoint (ForkedBeaconState preset) Checkpoint.compare
-  /-- The latest vote of each validator. -/
-  latestMessages : Std.TreeMap ValidatorIndex (LatestMessage fork)
+  /-- The latest vote of each validator, with its fork. -/
+  latestMessages : Std.TreeMap ValidatorIndex ForkedLatestMessage
   /-- The unrealized justified checkpoint of each block. -/
   unrealizedJustifications : Std.TreeMap Root Checkpoint
-  /-- The verified payload of each block whose payload has arrived. -/
-  payloads : Since .glamsterdam fork (Std.TreeMap Root (ExecutionPayloadEnvelope preset fork))
+  /-- The verified payload of each block whose payload has arrived, with its fork. -/
+  payloads : Since .glamsterdam fork (Std.TreeMap Root (ForkedExecutionPayloadEnvelope preset))
   /-- The vote of each member of the payload committee on whether the payload came on time.
 
   In a store that the handlers build, each block has one entry per position of the committee. -/
@@ -566,9 +621,26 @@ def blockState? (root : Root) : Option (BeaconState preset fork) :=
   -- EthLib's choice: a state of another fork reads as none, as if the store held no state.
   (store.blockState root).toOption
 
+/-- From Gloas: the verified payload of a block at the fork of the store, or an error.
+
+The error is for no verified payload, or one of another fork. -/
+def payload (gloas : .glamsterdam ≤ fork) (root : Root) :
+    Except ForkChoiceError (ExecutionPayloadEnvelope preset fork) :=
+  match (store.payloads gloas)[root]? with
+  | some forked =>
+    -- The payload, when it is of the fork of the store.
+    --
+    -- A payload of another fork is an error.
+    match forked.get? fork with
+    | some envelope => return envelope
+    | none => throw (.payloadOfOtherFork root forked.fork)
+  | none => throw (.payloadNotVerified root)
+
 /-- Whether the store holds the verified payload of the block with a root, from Gloas. -/
 def isPayloadVerified (gloas : .glamsterdam ≤ fork) (root : Root) : Bool :=
   -- The root is a key of the verified payloads.
+  --
+  -- EthLib's choice: this presence check counts a payload of any fork, as the source's check does.
   (store.payloads gloas).contains root
 
 /-- The status of the payload of a parent that a child builds on, under the rules of a fork. -/

@@ -47,17 +47,17 @@ theorem Execution.exists_maySign_of_signed {n : ℕ} {m : Message preset fork}
 theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ u ∈ J, e.start u = anchor) {u : ValidatorIndex} (receiver : u ∈ J) {n : ℕ}
-    {v : ValidatorIndex} {message : LatestMessage fork}
+    {v : ValidatorIndex} {message : ForkedLatestMessage}
     (found : ((e.world n).state u).latestMessages[v]? = some message) :
     ∃ attestation : Attestation preset fork, ∃ m ∈ (e.world n).view u,
-      message = LatestMessage.ofAttestation attestation ∧
+      message = ⟨fork, LatestMessage.ofAttestation attestation⟩ ∧
       (v, attestation.data) ∈ statements config checks anchorState anchorBlock m ∧
       ((e.world n).state u).VoteOrigin config v attestation := by
   let Origin := fun (view : Set (Message preset fork)) (store : Store preset fork) =>
-    ∀ (v : ValidatorIndex) (message : LatestMessage fork),
+    ∀ (v : ValidatorIndex) (message : ForkedLatestMessage),
       store.latestMessages[v]? = some message →
       ∃ a : Attestation preset fork, ∃ m ∈ view,
-        message = LatestMessage.ofAttestation a ∧
+        message = ⟨fork, LatestMessage.ofAttestation a⟩ ∧
           (v, a.data) ∈ statements config checks anchorState anchorBlock m ∧
           store.VoteOrigin config v a
   have keep {s t : Store preset fork} {view} (old : Origin view s)
@@ -86,7 +86,7 @@ theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset 
       store.onAttestation config checks a source = .ok after → Origin view after := by
     intro store after view a source reachable old ⟨m, seen, carried⟩ handled v message found
     have keepOld {message} (previous : store.latestMessages[v]? = some message) :
-        ∃ b, ∃ m ∈ view, message = LatestMessage.ofAttestation b ∧
+        ∃ b, ∃ m ∈ view, message = ⟨fork, LatestMessage.ofAttestation b⟩ ∧
           (v, b.data) ∈ statements config checks anchorState anchorBlock m ∧
           after.VoteOrigin config v b := by
       obtain ⟨b, m, seen, same, signed, origin⟩ := old v message previous

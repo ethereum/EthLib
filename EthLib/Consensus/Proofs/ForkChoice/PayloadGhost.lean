@@ -696,7 +696,8 @@ theorem buildsOnFull_of_full
 theorem latestNode_ne_empty (gloas : .glamsterdam ≤ fork)
     (present : ∀ (index : ValidatorIndex) (message : LatestMessage fork)
       (block : ForkedBeaconBlock preset),
-      store.latestMessages[index]? = some message → store.blocks[message.root]? = some block →
+      store.latestMessages[index]? = some ⟨fork, message⟩ →
+      store.blocks[message.root]? = some block →
       block.slot < message.slot gloas → message.payloadPresent gloas = true)
     (index : ValidatorIndex) (root : Option Root) :
     store.latestNode index ≠ some (root, some false) := by
@@ -708,6 +709,11 @@ theorem latestNode_ne_empty (gloas : .glamsterdam ≤ fork)
   | none => simp [message] at vote
   | some message' =>
   simp only [message, Option.bind_some] at vote
+  obtain ⟨f, message'⟩ := message'
+  by_cases same : f = fork
+  swap
+  · simp [getSupportedNode_of_otherFork (message := ⟨f, message'⟩) same, Except.toOption] at vote
+  subst same
   cases found : store.blocks[message'.root]? with
   | none => simp [getSupportedNode_of_unknown gloas found, Except.toOption] at vote
   | some block =>
@@ -796,7 +802,8 @@ theorem getHead_eq_ghost_full_of_gloas {nodes : List ForkChoiceNode} {head : For
     -- Each vote from a later slot than its block says the payload is present.
     (present : ∀ (index : ValidatorIndex) (message : LatestMessage fork)
       (block : ForkedBeaconBlock preset),
-      store.latestMessages[index]? = some message → store.blocks[message.root]? = some block →
+      store.latestMessages[index]? = some ⟨fork, message⟩ →
+      store.blocks[message.root]? = some block →
       block.slot < message.slot gloas → message.payloadPresent gloas = true)
     -- The boost does not apply.
     (noBoost : store.shouldApplyProposerBoost config gloas = .ok false)
@@ -832,7 +839,8 @@ theorem getHead_eq_ghost_full_withBoost_of_gloas {nodes : List ForkChoiceNode}
     -- Each vote from a later slot than its block says the payload is present.
     (present : ∀ (index : ValidatorIndex) (message : LatestMessage fork)
       (block : ForkedBeaconBlock preset),
-      store.latestMessages[index]? = some message → store.blocks[message.root]? = some block →
+      store.latestMessages[index]? = some ⟨fork, message⟩ →
+      store.blocks[message.root]? = some block →
       block.slot < message.slot gloas → message.payloadPresent gloas = true)
     -- No viable node is a payload decision of the previous slot.
     (noDecision : ∀ n ∈ nodes, store.isPreviousSlotPayloadDecision config n = .ok false)
@@ -1063,7 +1071,8 @@ theorem getHead_eq_ghost_full_of_verified {nodes : List ForkChoiceNode} {head : 
     -- Each vote from a later slot than its block says the payload is present.
     (present : ∀ (index : ValidatorIndex) (message : LatestMessage fork)
       (block : ForkedBeaconBlock preset),
-      store.latestMessages[index]? = some message → store.blocks[message.root]? = some block →
+      store.latestMessages[index]? = some ⟨fork, message⟩ →
+      store.blocks[message.root]? = some block →
       block.slot < message.slot gloas → message.payloadPresent gloas = true)
     -- Every node of a known block is a viable leaf.
     (viable : ∀ (node : ForkChoiceNode) (block : ForkedBeaconBlock preset),
@@ -1100,7 +1109,8 @@ theorem getHead_eq_ghost_full_withBoost_of_verified {nodes : List ForkChoiceNode
     -- Each vote from a later slot than its block says the payload is present.
     (present : ∀ (index : ValidatorIndex) (message : LatestMessage fork)
       (block : ForkedBeaconBlock preset),
-      store.latestMessages[index]? = some message → store.blocks[message.root]? = some block →
+      store.latestMessages[index]? = some ⟨fork, message⟩ →
+      store.blocks[message.root]? = some block →
       block.slot < message.slot gloas → message.payloadPresent gloas = true)
     -- Every node of a known block is a viable leaf.
     (viable : ∀ (node : ForkChoiceNode) (block : ForkedBeaconBlock preset),

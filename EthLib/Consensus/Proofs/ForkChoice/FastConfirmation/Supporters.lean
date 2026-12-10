@@ -41,7 +41,8 @@ theorem VotesHaveOrigins.exists_attestation_of_mem_supportersOf
     {node : ForkChoiceNode} {block : ForkedBeaconBlock preset} {v : ValidatorIndex}
     (found : store.blocks[node.root]? = some block)
     (supporter : v ∈ store.supportersOf state node) :
-    ∃ attestation, store.latestMessages[v]? = some (LatestMessage.ofAttestation attestation) ∧
+    ∃ attestation,
+      store.latestMessages[v]? = some ⟨fork, LatestMessage.ofAttestation attestation⟩ ∧
       store.VoteOrigin config v attestation ∧ block.slot ≤ attestation.data.slot :=
   -- A supporter of a block votes for a node that descends from it.
   --
@@ -63,7 +64,8 @@ theorem VotesHaveOrigins.slot_mem_range_of_mem_supportersOf (holds : store.Votes
     -- It ends at the last slot before the current one.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
     (supporter : v ∈ store.supportersOf state ⟨root, .pending⟩) :
-    ∃ attestation, store.latestMessages[v]? = some (LatestMessage.ofAttestation attestation) ∧
+    ∃ attestation,
+      store.latestMessages[v]? = some ⟨fork, LatestMessage.ofAttestation attestation⟩ ∧
       store.VoteOrigin config v attestation ∧
       startSlot ≤ attestation.data.slot ∧ attestation.data.slot ≤ lastSlot := by
   have found : store.blocks[root]? = some block := block_ok_iff.mp blockOk

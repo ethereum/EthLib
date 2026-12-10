@@ -145,7 +145,9 @@ def treeParent (node : ForkChoiceNode) : Option ForkChoiceNode :=
   -- The source: null when the parent is not retained in the tree.
   (parentLink store node).filter (isTreeNode store)
 
-/-- The fork of a block: the fork of the epoch of its slot. -/
+/-- The fork of a block by the schedule: the fork of the epoch of its slot.
+
+It is not read from the fork that the store holds the block with. -/
 def blockFork (config : Config) (block : ForkedBeaconBlock preset) : Fork :=
   -- It can be older than the fork of the store, whose clock may already be past the next fork.
   config.forkAtEpoch (computeEpochAtSlot preset block.slot)

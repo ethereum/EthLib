@@ -123,8 +123,16 @@ variable (config : Config) (store : Store preset fork)
 
 /-- The node that a latest vote supports.
 
-From Gloas the store must hold the block of the vote. -/
-def getSupportedNode (message : LatestMessage fork) : Except ForkChoiceError ForkChoiceNode := do
+The vote must be of the fork of the store, and from Gloas the store must hold its block. -/
+def getSupportedNode (forked : ForkedLatestMessage) : Except ForkChoiceError ForkChoiceNode := do
+  -- The vote at the fork of the store; a vote of another fork is an error.
+  --
+  -- That is stricter than the source needs, which from Gloas reads the root, slot and payload vote.
+  --
+  -- A store of one fork never holds a vote of another, so the test is exact for such a store.
+  --
+  -- When the store crosses forks, the rules fork of the caller replaces the test.
+  let some message := forked.get? fork | throw (.latestMessageOfOtherFork forked.root forked.fork)
   if gloas : .glamsterdam ≤ fork then
     let block ← store.block message.root
     -- From Gloas a vote from a later slot than its block supports the full or the empty node.

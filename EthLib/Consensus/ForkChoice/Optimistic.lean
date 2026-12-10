@@ -65,6 +65,8 @@ def firstInvalidBlock (latestValidHash : Hash32) (child root : Root) :
   | none => pure none
   | some block =>
     -- When the hash names the payload of the block, the first invalid block is its child.
+    --
+    -- The block is read at its own fork, whatever the fork of the store.
     if marksLatestValid latestValidHash block.value then pure (some child)
     else
       -- Else the walk climbs to the parent, whose slot is lower.
@@ -174,7 +176,7 @@ def removeFullDescendants (gloas : .glamsterdam ≤ fork) (first : Root) :
   -- The votes for the block with its payload, and its payload, are dropped too.
   return { kept with
     latestMessages := kept.latestMessages.filter fun _ message =>
-      !(message.root == first && message.payloadPresent gloas)
+      !(message.root == first && message.payloadPresent)
     payloads := fun _ => (kept.payloads gloas).filter fun root _ => root != first }
 
 /-- The store after the execution layer finds the payload of a block invalid.

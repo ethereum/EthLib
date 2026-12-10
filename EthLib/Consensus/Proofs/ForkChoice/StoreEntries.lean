@@ -746,6 +746,31 @@ theorem Store.Reachable.fullParentsVerified
     subst parentFound'
     exact verified full
 
+/-- From Gloas, each verified payload of a reachable store is a payload of the store's fork. -/
+theorem Store.Reachable.payload_of_fork
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    (gloas : .glamsterdam ≤ fork) {root : Root} {envelope : ForkedExecutionPayloadEnvelope preset}
+    (found : (store.payloads gloas)[root]? = some envelope) :
+    ∃ value : ExecutionPayloadEnvelope preset fork, envelope = ⟨fork, value⟩ := by
+  induction reachable generalizing root envelope with
+  | anchor made =>
+    obtain ⟨_, -, -, -, fields⟩ := getForkchoiceStore_fields made
+    simp [(fields gloas).2.1] at found
+  | tick _ ticked ih => exact ih (onTick_payloads ticked gloas ▸ found)
+  | block _ added ih => exact ih (onBlock_payloads added gloas ▸ found)
+  | attestation _ attested ih => exact ih (onAttestation_payloads attested gloas ▸ found)
+  | attesterSlashing _ slashed ih => exact ih (onAttesterSlashing_payloads slashed gloas ▸ found)
+  | payloadAttestation _ voted ih =>
+    obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
+    exact ih found
+  | envelope _ accepted ih =>
+    -- The handler adds the envelope at the store's fork.
+    obtain ⟨_, -, -, -, rfl⟩ := onExecutionPayloadEnvelope_ok accepted
+    simp only [Std.TreeMap.getElem?_insert] at found
+    split at found
+    · exact ⟨_, (Option.some.inj found).symm⟩
+    · exact ih found
+
 /-- In a reachable store, each known block has an unrealized justification. -/
 theorem Store.Reachable.unrealizedJustification_isSome
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}

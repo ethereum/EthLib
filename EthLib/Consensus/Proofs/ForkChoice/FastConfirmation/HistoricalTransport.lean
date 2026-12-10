@@ -775,7 +775,7 @@ private theorem toNat_mem_nodeSupporters {store : Store preset fork}
     (atIndex : state.validators.data[v.toNat]? = some validator)
     (active : isActiveValidator validator (getCurrentEpoch state) = true)
     (unslashed : validator.slashed = false)
-    {message : LatestMessage fork} {supported : ForkChoiceNode}
+    {message : ForkedLatestMessage} {supported : ForkChoiceNode}
     (latest : store.latestMessages[v]? = some message)
     (clean : store.equivocatingIndices.contains v = false)
     (supportedOk : store.getSupportedNode message = .ok supported)
@@ -797,7 +797,7 @@ open Models.ForkChoice in
 /-- A clean latest vote supports only the ancestors of the node it supports. -/
 private theorem ancestor_of_mem_nodeSupporters {store : Store preset fork}
     {lower : store.ParentsBelow} {state : BeaconState preset fork} {nodes : List ForkChoiceNode}
-    {v : ValidatorIndex} {message : LatestMessage fork} {supported : ForkChoiceNode}
+    {v : ValidatorIndex} {message : ForkedLatestMessage} {supported : ForkChoiceNode}
     {x : Option Root × Status}
     (latest : store.latestMessages[v]? = some message)
     (clean : store.equivocatingIndices.contains v = false)
@@ -1169,7 +1169,10 @@ public theorem parent_read_or_collision {caller receiver : Store preset fork}
   have searched : Store.findBlockCollision caller receiver [parentRoot] =
       some (parentRoot, ⟨fork, parent⟩, ⟨fork, receiverParent⟩) := by
     simp [Store.findBlockCollision, callerParentFound, receiverParentFound, same]
-  have valid := Store.findBlockCollision_valid callerReached receiverReached searched
+  obtain ⟨_, _, left, right, valid⟩ :=
+    Store.findBlockCollision_valid callerReached receiverReached searched
+  simp only [Forked.mk.injEq, heq_eq_eq, true_and] at left right
+  subst left right
   exact .inr ⟨parent, receiverParent, searched, valid⟩
 
 private theorem guarded_stake_le {state : BeaconState preset fork}
@@ -1933,13 +1936,15 @@ public theorem Execution.latest_eq_of_rank_eq (slots : 0 < config.SLOT_DURATION_
     (anchored : ∀ w ∈ J, e.start w = anchor)
     {u w v : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J) (honest : v ∈ J)
     {n k : ℕ} {first second : LatestMessage fork}
-    (firstOk : ((e.world n).state u).latestMessages[v]? = some first)
-    (secondOk : ((e.world k).state w).latestMessages[v]? = some second)
+    (firstOk : ((e.world n).state u).latestMessages[v]? = some ⟨fork, first⟩)
+    (secondOk : ((e.world k).state w).latestMessages[v]? = some ⟨fork, second⟩)
     (rank : first.rank = second.rank) : first = second := by
-  obtain ⟨a, firstMessage, seenFirst, rfl, signedFirst, firstOrigin⟩ :=
+  obtain ⟨a, firstMessage, seenFirst, firstEq, signedFirst, firstOrigin⟩ :=
     e.exists_signed_origin_of_latestMessages anchorStore anchored caller firstOk
-  obtain ⟨b, secondMessage, seenSecond, rfl, signedSecond, secondOrigin⟩ :=
+  obtain rfl : first = LatestMessage.ofAttestation a := eq_of_heq (Forked.mk.inj firstEq).2
+  obtain ⟨b, secondMessage, seenSecond, secondEq, signedSecond, secondOrigin⟩ :=
     e.exists_signed_origin_of_latestMessages anchorStore anchored receiver secondOk
+  obtain rfl : second = LatestMessage.ofAttestation b := eq_of_heq (Forked.mk.inj secondEq).2
   have epoch : a.data.target.epoch = b.data.target.epoch := by
     by_cases gloas : .glamsterdam ≤ fork
     · -- Equal slots put both targets in the epoch of that slot.

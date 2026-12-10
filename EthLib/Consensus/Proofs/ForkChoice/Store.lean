@@ -70,9 +70,69 @@ theorem LatestMessage.ofAttestation_payloadPresent {attestation : Attestation pr
       attestation.data.index = 1 := by
   simp [LatestMessage.ofAttestation]
 
+namespace ForkedLatestMessage
+
+/-- The root of a vote with its fork is the root of the vote. -/
+@[simp] theorem root_mk (message : LatestMessage fork) :
+    ForkedLatestMessage.root ⟨fork, message⟩ = message.root := rfl
+
+/-- The epoch of a vote with its fork is the epoch of the vote at that fork. -/
+@[simp] theorem epoch_mk (message : LatestMessage fork) :
+    ForkedLatestMessage.epoch ⟨fork, message⟩ preset = getLatestMessageEpoch preset message := rfl
+
+/-- From Gloas the payload vote of a vote with its fork is the payload vote of the vote. -/
+theorem payloadPresent_mk (gloas : .glamsterdam ≤ fork) (message : LatestMessage fork) :
+    ForkedLatestMessage.payloadPresent ⟨fork, message⟩ = message.payloadPresent gloas := by
+  simp [ForkedLatestMessage.payloadPresent, gloas]
+
+/-- Before Gloas a vote with its fork says nothing of a payload. -/
+theorem payloadPresent_mk_of_lt (before : fork < .glamsterdam) (message : LatestMessage fork) :
+    ForkedLatestMessage.payloadPresent ⟨fork, message⟩ = false := by
+  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+  simp [ForkedLatestMessage.payloadPresent, later]
+
+/-- Two votes of one fork compare by rank. -/
+@[simp] theorem replaces_mk (new old : LatestMessage fork) :
+    replaces preset ⟨fork, new⟩ ⟨fork, old⟩ = decide (old.rank < new.rank) := by
+  simp [replaces]
+
+/-- Two votes on either side of Gloas compare by epoch. -/
+theorem replaces_of_across {new old : ForkedLatestMessage}
+    (across : ¬ (.glamsterdam ≤ new.fork ↔ .glamsterdam ≤ old.fork)) :
+    replaces preset new old = decide (old.epoch preset < new.epoch preset) := by
+  simp only [replaces, across, ↓reduceIte]
+
+end ForkedLatestMessage
+
 namespace Store
 
 variable {store : Store preset fork}
+
+/-- From Gloas the payload read at the store fork succeeds exactly when it is held there. -/
+theorem payload_ok_iff {gloas : .glamsterdam ≤ fork} {root : Root}
+    {envelope : ExecutionPayloadEnvelope preset fork} :
+    store.payload gloas root = .ok envelope ↔
+      (store.payloads gloas)[root]? = some ⟨fork, envelope⟩ := by
+  unfold Store.payload
+  rcases h : (store.payloads gloas)[root]? with _ | ⟨f, e⟩
+  · simp [throw, throwThe, MonadExceptOf.throw]
+  · by_cases same : f = fork
+    · subst same
+      simp [pure, Except.pure]
+    · simp [throw, throwThe, MonadExceptOf.throw, same]
+
+/-- From Gloas a root without a verified payload reads as the error that names it. -/
+theorem payload_of_none {gloas : .glamsterdam ≤ fork} {root : Root}
+    (absent : (store.payloads gloas)[root]? = none) :
+    store.payload gloas root = .error (.payloadNotVerified root) := by
+  simp [Store.payload, absent, throw, throwThe, MonadExceptOf.throw]
+
+/-- From Gloas a payload held at another fork reads as an error that names its fork. -/
+theorem payload_of_otherFork {gloas : .glamsterdam ≤ fork} {root : Root}
+    {forked : ForkedExecutionPayloadEnvelope preset}
+    (held : (store.payloads gloas)[root]? = some forked) (other : forked.fork ≠ fork) :
+    store.payload gloas root = .error (.payloadOfOtherFork root forked.fork) := by
+  simp [Store.payload, held, Forked.get?_eq_none _ other, throw, throwThe, MonadExceptOf.throw]
 
 /-- The lookup of a block succeeds exactly when the store holds it. -/
 theorem block_ok_iff {root : Root} {block : ForkedBeaconBlock preset} :
@@ -122,6 +182,12 @@ theorem blockState?_eq_some_iff {root : Root} {state : BeaconState preset fork} 
   unfold Store.blockState?
   cases store.blockState root <;> simp [Except.toOption]
 
+/-- The optional state read gives none exactly when no state is held at the fork of the store. -/
+theorem blockState?_eq_none_iff {root : Root} :
+    store.blockState? root = none ↔ ∀ state, store.blockStates[root]? ≠ some ⟨fork, state⟩ := by
+  rw [Option.eq_none_iff_forall_ne_some]
+  exact forall_congr' fun _ => not_congr blockState?_eq_some_iff
+
 /-- The optional state read gives none where the store holds no state. -/
 theorem blockState?_of_none {root : Root} (absent : store.blockStates[root]? = none) :
     store.blockState? root = none := by
@@ -148,6 +214,17 @@ theorem parentPayloadStatus_of_lt {block parent : ForkedBeaconBlock preset}
     (before : fork < .glamsterdam) : parentPayloadStatus fork block parent = .pending := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   simp only [parentPayloadStatus, notGloas, ↓reduceIte]
+
+/-- Under the rules from Gloas, a parent from before Gloas is empty, since it has no bid. -/
+theorem parentPayloadStatus_of_parent_lt {block parent : ForkedBeaconBlock preset}
+    (gloas : .glamsterdam ≤ fork) (before : parent.fork < .glamsterdam) :
+    parentPayloadStatus fork block parent = .empty := by
+  have later : ¬ .glamsterdam ≤ parent.fork := Nat.not_le_of_lt before
+  have noBid : parent.bidBlockHash = none := by
+    simp [ForkedBeaconBlock.bidBlockHash, later]
+  unfold parentPayloadStatus
+  simp only [gloas, ↓reduceIte, noBid]
+  split <;> simp
 
 /-- Under the rules from Gloas, a parent is empty or full, never pending. -/
 theorem parentPayloadStatus_ne_pending {block parent : ForkedBeaconBlock preset}
