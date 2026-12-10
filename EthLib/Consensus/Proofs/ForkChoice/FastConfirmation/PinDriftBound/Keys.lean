@@ -928,7 +928,7 @@ theorem step_balance_le_events {m n : ForkedBeaconState preset}
   have cover := coverage_run (Run.nil.snoc step) (getCurrentEpoch n.state).toNat
     (Nat.le_succ _) run false i
   have ends := Run.balancePath_ends (Run.nil.snoc step)
-  have rise := Apriori.Internal.balance_le_pathCredits i _ m n ends.1 ends.2
+  have rise := balance_le_pathCredits i _ m n ends.1 ends.2
   simp only [coveragePath, Bool.false_eq_true, ↓reduceIte, coverageDelta] at cover
   exact le_trans rise (Nat.add_le_add_left cover _)
 

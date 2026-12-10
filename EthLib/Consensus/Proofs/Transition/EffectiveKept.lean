@@ -279,6 +279,45 @@ def pathDebits (i : Nat) : List (ForkedBeaconState preset) → Nat
   | x :: y :: rest => (actualBalanceAt x i - actualBalanceAt y i) + pathDebits i (y :: rest)
   | _ => 0
 
+/-- The increases along two paths that share one state add up. -/
+theorem pathCredits_append (i : Nat) (a b : List (ForkedBeaconState preset))
+    (x : ForkedBeaconState preset) :
+    pathCredits i (a ++ x :: b) = pathCredits i (a ++ [x]) + pathCredits i (x :: b) := by
+  induction a with
+  | nil => simp [pathCredits]
+  | cons first rest ih =>
+    cases rest with
+    | nil => simp [pathCredits]
+    | cons second rest => simpa [pathCredits, Nat.add_assoc] using ih
+
+/-- The balance at the end of a path is at most the balance at its start and its increases. -/
+theorem balance_le_pathCredits (i : Nat) :
+    ∀ (path : List (ForkedBeaconState preset)) (a b : ForkedBeaconState preset),
+      path.head? = some a → path.getLast? = some b →
+        actualBalanceAt b i ≤ actualBalanceAt a i + pathCredits i path
+  | [], _, _, first, _ => by simp at first
+  | [c], a, b, first, last => by
+    simp only [List.head?_cons, Option.some.injEq, List.getLast?_singleton] at first last
+    subst first last
+    omega
+  | c :: d :: rest, a, b, first, last => by
+    simp only [List.head?_cons, Option.some.injEq] at first
+    subst first
+    have tail := balance_le_pathCredits i (d :: rest) d b rfl
+      (by simpa [List.getLast?_cons_cons] using last)
+    simp only [pathCredits]
+    omega
+
+/-- The increases along a run are those of its two parts. -/
+theorem Run.pathCredits_append {x m y : ForkedBeaconState preset} (pre : Run config checks x m)
+    (rest : Run config checks m y) (i : Nat) :
+    pathCredits i (pre.append rest).balancePath =
+      pathCredits i pre.balancePath + pathCredits i rest.balancePath := by
+  obtain ⟨initial, last⟩ := Run.balancePath_last pre
+  obtain ⟨later, head⟩ := Run.balancePath_head rest
+  rw [Run.balancePath_append, last, head, List.tail_cons, List.append_assoc,
+    List.singleton_append, EthLib.Consensus.pathCredits_append]
+
 /-- The activation balance is at most the largest effective balance before Electra.
 
 With the cap order, the two are equal, as the upgrade to Electra needs. -/
@@ -1123,16 +1162,6 @@ theorem Run.effectiveAt_le_of_same_epoch {x y : ForkedBeaconState preset}
     effectiveAt y i ≤ effectiveAt x i :=
   Nat.le_of_eq (tail.effectiveKept_of_same_epoch same i present)
 
-private theorem balanceDrift_credits_append (i : Nat) (a b : List (ForkedBeaconState preset))
-    (x : ForkedBeaconState preset) :
-    pathCredits i (a ++ x :: b) = pathCredits i (a ++ [x]) + pathCredits i (x :: b) := by
-  induction a with
-  | nil => simp [pathCredits]
-  | cons first rest ih =>
-    cases rest with
-    | nil => simp [pathCredits]
-    | cons second rest => simpa [pathCredits, Nat.add_assoc] using ih
-
 private theorem balanceDrift_gain {x y : ForkedBeaconState preset}
     (tail : Run config checks x y)
     (i : Nat) (present : i < x.state.validators.data.size) :
@@ -1153,7 +1182,7 @@ private theorem balanceDrift_gain {x y : ForkedBeaconState preset}
             (actualBalanceAt ⟨fork, run.result⟩ i - actualBalanceAt ⟨fork, before⟩ i) := by
         simp only [Run.balancePath, Step.balancePath, path, List.append_assoc]
         simp only [List.cons_append, List.nil_append]
-        rw [balanceDrift_credits_append]
+        rw [pathCredits_append]
         simp [pathCredits]
       rw [credits, kept]
       dsimp only at *
@@ -1171,7 +1200,7 @@ private theorem balanceDrift_gain {x y : ForkedBeaconState preset}
         simp only [Run.balancePath, Step.balancePath, advanced, Except.toOption,
           path, List.append_assoc]
         simp only [List.cons_append, List.nil_append]
-        rw [balanceDrift_credits_append]
+        rw [pathCredits_append]
         simp [pathCredits]
       rw [credits]
       omega
@@ -2294,13 +2323,13 @@ private theorem balanceDrift_join_of_admission {g x y : ForkedBeaconState preset
       | block engine signed due ok =>
         simp only [Run.balancePath, Step.balancePath, path, List.append_assoc,
           List.cons_append, List.nil_append]
-        rw [balanceDrift_credits_append]
+        rw [pathCredits_append]
         simp [pathCredits]
       | slot ok =>
         obtain ⟨next, advanced, _⟩ := bind_ok_iff.mp ok
         simp only [Run.balancePath, Step.balancePath, advanced, Except.toOption,
           path, List.append_assoc, List.cons_append, List.nil_append]
-        rw [balanceDrift_credits_append]
+        rw [pathCredits_append]
         simp [pathCredits]
     rw [credits]
     by_cases present : i < middle.state.validators.data.size
