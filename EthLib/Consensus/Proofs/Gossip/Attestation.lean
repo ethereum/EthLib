@@ -5,6 +5,7 @@ public import EthLib.Consensus.Proofs.Accessors
 public import EthLib.Consensus.Proofs.Gossip.SyncCommittee
 public import EthLib.Consensus.Proofs.Transition.StateTransition
 public import EthLib.Consensus.Proofs.ForkChoice.Store
+public import EthLib.Consensus.Proofs.Transition.ForkBoundary
 
 /-!
 # Proofs: the outcomes of the attestation and aggregate topics
@@ -84,11 +85,11 @@ theorem voteTimeOutcome_ne_reject {slot : Slot} {futureReason epochReason reason
       cases future <;>
         cases store.isCurrentOrPreviousEpoch config (computeEpochAtSlot preset slot)
           currentTimeMs <;>
-        simp [bind, Except.bind, pure, Except.pure, ignoreUnless, ValidationResult.andThenM] <;>
-        split <;> simp
-  · cases store.isWithinSlotRange config slot config.ATTESTATION_PROPAGATION_SLOT_RANGE
-      currentTimeMs <;> simp [bind, Except.bind, pure, Except.pure, ignoreUnless] <;>
+        simp [bind, Except.bind, pure, Except.pure, ignoreUnless, ValidationResult.andThenM]
       split <;> simp
+  · cases store.isWithinSlotRange config slot config.ATTESTATION_PROPAGATION_SLOT_RANGE
+      currentTimeMs <;> simp [bind, Except.bind, pure, Except.pure, ignoreUnless]
+    split <;> simp
 
 /-- The last checks of a vote: a wrong target rejects, and a block off the finalized chain ignores.
 
@@ -642,9 +643,7 @@ theorem validateAggregateAndProof_of_not_one_committee (electra : .pectra ≤ fo
       .ok (.reject "aggregate committee bits must specify exactly one committee") := by
   simp only [validateAggregateAndProof, dataIndexOutcome, electra, validIndex, dite_true,
     rejectUnless_andThenM, ite_true]
-  first
-    | rfl
-    | split <;> first | exact absurd ‹_› (notOne _) | rfl
+  rfl
 
 /-- From Electra the committee of an aggregate is the one that its committee bits name.
 
@@ -970,6 +969,8 @@ theorem voteState_of_within {base : BeaconState preset fork} (pq : .pq ≤ fork)
     (near : epoch ≤ getCurrentEpoch base + preset.MIN_SEED_LOOKAHEAD) :
     store.voteState config fork checks root epoch = .ok base := by
   have found := Store.forkedBlockState_ok_iff.mpr found
+  -- The bound in the form that the unfolded check reads.
+  have fits : _ < 18446744073709551616 := fits
   simp [Store.voteState, pq, found, addChecked, fits, UInt64.not_lt.mpr near,
     bind, Except.bind, Except.mapError, pure, Except.pure]
 
@@ -988,6 +989,8 @@ theorem voteState_of_past {base : BeaconState preset fork} (pq : .pq ≤ fork)
     store.voteState config fork checks root epoch =
       (processSlots config checks base start).mapError .transition := by
   have found := Store.forkedBlockState_ok_iff.mpr found
+  -- The bound in the form that the unfolded check reads.
+  have fits : _ < 18446744073709551616 := fits
   simp [Store.voteState, pq, found, addChecked, fits, past, startOf,
     bind, Except.bind, Except.mapError]
 
@@ -1000,27 +1003,31 @@ theorem blockStateAtEpoch_start_le_slot
     (startOf : computeStartSlotAtEpoch preset epoch = .ok start)
     (stateOf : store.blockStateAtEpoch config fork checks root epoch = .ok state) :
     start ≤ state.slot := by
-  rw [Store.blockStateAtEpoch] at stateOf
-  cases forkedOf : store.forkedBlockState root with
-  | error e => rw [forkedOf] at stateOf; simp [bind, Except.bind] at stateOf
-  | ok forked =>
-  rw [forkedOf] at stateOf
-  simp only [bind, Except.bind, startOf, Except.mapError] at stateOf
-  cases baseOf : forkedStateAt config fork checks root forked start with
-  | error e => simp only [baseOf] at stateOf; cases stateOf
-  | ok base =>
-    simp only [baseOf] at stateOf
-    split at stateOf
-    · -- The block is behind the epoch start, so its state is advanced to the epoch start.
-      have advanced : processSlots config checks base start = .ok state :=
-        mapError_ok_iff.mp stateOf
-      have reached : state.slot.toNat = start.toNat :=
-        congrArg UInt64.toNat (processSlots_slot advanced).2
-      rw [UInt64.le_iff_toNat_le]; omega
-    · -- The block is already at the epoch start or later, so its state is kept.
-      rename_i nlt
-      have hbase : base = state := by injection stateOf
-      exact hbase ▸ UInt64.not_lt.mp nlt
+  unfold Store.blockStateAtEpoch Store.forkedBlockStateAtEpoch at stateOf
+  simp only [bind_ok_iff, startOf, Except.mapError] at stateOf
+  obtain ⟨forked, ⟨base, -, start', startOk, computed⟩, read⟩ := stateOf
+  obtain rfl := Except.ok.inj startOk
+  -- The state with its fork is at the start of the epoch, or later when the block is.
+  have slotLe : start ≤ forked.state.slot := by
+    split at computed
+    · cases slots : processSlotsAcross config checks base start with
+      | error err =>
+        rw [slots] at computed
+        cases computed
+      | ok advanced =>
+        rw [slots] at computed
+        cases computed
+        exact UInt64.le_of_eq (processSlotsAcross_slot slots).2.symm
+    · simp only [pure, Except.pure, Except.ok.injEq] at computed
+      subst computed
+      exact UInt64.not_lt.mp ‹_›
+  -- The state read at the fork of the rule is that state.
+  split at read
+  · rename_i same
+    cases read
+    rw [ForkedBeaconState.get?_eq_some_iff.mp same] at slotLe
+    exact slotLe
+  · cases read
 
 end TargetEpoch
 

@@ -290,6 +290,9 @@ private theorem Execution.mem_window_of_target {anchor : Store preset}
     (targetOk : ((e.world k).state w).getCurrentTarget config fork head.root =
       .ok attestation.data.target)
     (origin : ((e.world k).state w).VoteOrigin config v attestation)
+    -- The next fork, if any, starts after the current epoch.
+    (forkWindow : ∀ next ∈ config.nextFork fork,
+      (computeEpochAtSlot preset slot).toNat < next.2.toNat)
     -- The target state and the state of the head must agree on the committees.
     --
     -- Those are the committees of the epoch of the vote.
@@ -343,7 +346,9 @@ private theorem Execution.mem_window_of_target {anchor : Store preset}
   -- The target state and the state of the head agree on the committees of the vote.
   obtain ⟨targetForked, index, committee, targetFound, below, committeeOk, member⟩ :=
     origin.exists_mem_committee
-  obtain ⟨targetState, rfl⟩ := reached.reachable.checkpointState_of_fork targetFound
+  -- The target epoch is the current one, so no upgrade comes before it.
+  obtain ⟨targetState, rfl⟩ := reached.reachable.checkpointState_of_fork
+    (fun next scheduled => targetEpoch ▸ forkWindow next scheduled) targetFound
   have agree : CommitteesKept config (computeEpochAtSlot preset attestation.data.slot) targetState
         headState ∧
       getCommitteeCountPerSlot config headState (computeEpochAtSlot preset attestation.data.slot) =
@@ -418,12 +423,16 @@ private theorem Execution.mem_window_of_target_or_stale {anchor : Store preset}
       .ok participants)
     (targetOk : ((e.world k).state w).getCurrentTarget config fork head.root =
       .ok attestation.data.target)
-    (origin : ((e.world k).state w).VoteOrigin config v attestation) :
+    (origin : ((e.world k).state w).VoteOrigin config v attestation)
+    -- The next fork, if any, starts after the current epoch.
+    (forkWindow : ∀ next ∈ config.nextFork fork,
+      (computeEpochAtSlot preset slot).toNat < next.2.toNat) :
     v ∈ participants := by
   by_cases atOrAfter : ∀ headBlock : ForkedBeaconBlock preset,
       ((e.world k).state w).blocks[head.root]? = some headBlock → first ≤ headBlock.slot
   · exact Execution.mem_window_of_target anchored start anchorSlot minLookahead
-      maxLookahead ring honest slotOk firstOk lastOk windowOk targetOk origin (.inr atOrAfter)
+      maxLookahead ring honest slotOk firstOk lastOk windowOk targetOk origin forkWindow
+      (.inr atOrAfter)
   -- The block of the head is before the start of the epoch, so it is the block of the target.
   obtain ⟨headBlock, headFound, below⟩ : ∃ headBlock : ForkedBeaconBlock preset,
       ((e.world k).state w).blocks[head.root]? = some headBlock ∧ headBlock.slot < first := by
@@ -448,7 +457,8 @@ private theorem Execution.mem_window_of_target_or_stale {anchor : Store preset}
   by_cases near : (computeEpochAtSlot preset slot).toNat ≤
       (computeEpochAtSlot preset headBlock.slot).toNat + 1
   · refine Execution.mem_window_of_target anchored start anchorSlot minLookahead
-      maxLookahead ring honest slotOk firstOk lastOk windowOk targetOk origin (.inl ?_)
+      maxLookahead ring honest slotOk firstOk lastOk windowOk targetOk origin forkWindow
+      (.inl ?_)
     intro rootBlock found
     rw [rootIsHead, headFound, Option.some.injEq] at found
     subst found
@@ -486,7 +496,10 @@ theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· �
     -- They hold a third of the margin on top of it.
     --
     -- The stake is read in the pulled-up state of the head.
-    (bounds : TargetCountBounds (e := e) margin u n head) :
+    (bounds : TargetCountBounds (e := e) margin u n head)
+    -- The next fork, if any, starts after the current epoch of the store.
+    (forkWindow : ∀ slot, ((e.world n).state u).getCurrentSlot config = .ok slot →
+      ∀ next ∈ config.nextFork fork, (computeEpochAtSlot preset slot).toNat < next.2.toNat) :
     HonestTargetVotes e margin u n head := by
   classical
   intro stateFork state support target slot epochStart lastSlot participants stateOk supportOk
@@ -563,7 +576,7 @@ theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· �
     exact Store.mem_activeMembers.mpr
       ⟨Execution.mem_window_of_target_or_stale anchored start anchorSlot minLookahead
         maxLookahead ring stale caller bounded headRead slotOk startOk lastOk participantsOk
-        currentTarget origin,
+        currentTarget origin (forkWindow slot slotOk),
         countedFound v (List.mem_toFinset.mp (Finset.mem_filter.mp member).1)⟩
   -- The Byzantine cap covers counted Byzantine voters and the disjoint known equivocators.
   obtain ⟨weight, equivocation, weightOk, equivocationOk⟩ :=

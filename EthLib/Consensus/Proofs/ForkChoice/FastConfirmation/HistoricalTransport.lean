@@ -410,7 +410,9 @@ private theorem mem_window_of_near_vote {store : Store preset} {v : ValidatorInd
       ⟨parentRoot, .pending⟩ = .ok true)
     (low : first ≤ attestation.data.slot) (high : attestation.data.slot ≤ finish)
     (near : attestation.data.target.epoch.toNat ≤
-      (computeEpochAtSlot preset parent.slot).toNat + 1) :
+      (computeEpochAtSlot preset parent.slot).toNat + 1)
+    -- The next fork, if any, starts after the current epoch.
+    (forkWindow : ∀ next ∈ config.nextFork fork, epoch.toNat < next.2.toNat) :
     v ∈ members := by
   have headLe := reached.forwardReachable.slot_le_of_blockState_of_getCurrentSlot
     (Store.blockState_ok_iff.mp headFound) slotRead
@@ -430,7 +432,15 @@ private theorem mem_window_of_near_vote {store : Store preset} {v : ValidatorInd
     exact Nat.div_le_div_right (by omega)
   obtain ⟨targetForked, index, committee, stored, below, committeeOk, member⟩ :=
     origin.exists_mem_committee
-  obtain ⟨targetState, rfl⟩ := reached.reachable.checkpointState_of_fork stored
+  -- The vote is before the current slot, so its target is at most the current epoch.
+  have targetLe : attestation.data.target.epoch.toNat ≤ epoch.toNat := by
+    obtain ⟨slot, slotOk, past⟩ := origin.past
+    rw [slotRead, Except.ok.injEq] at slotOk
+    subst slot
+    rw [origin.targetEpoch, ← epochEq]
+    exact epoch_le_of_slot_le _ _ (UInt64.le_iff_toNat_le.mp (UInt64.le_of_lt past))
+  obtain ⟨targetState, rfl⟩ := reached.reachable.checkpointState_of_fork
+    (fun next scheduled => Nat.lt_of_le_of_lt targetLe (forkWindow next scheduled)) stored
   obtain ⟨kept, count⟩ := reached.committeesKept_of_voteOrigin anchorSlot minLookahead
     maxLookahead (by omega) parentFound descends origin
     (voted := ⟨attestation.data.beaconBlockRoot, .pending⟩) rfl voteDescends
@@ -466,7 +476,10 @@ public theorem Execution.votersInHeadWindow_of_newlyActive
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (newVoters : NewlyActiveVotersInHeadWindow (e := e) parentRoot first last) :
+    (newVoters : NewlyActiveVotersInHeadWindow (e := e) parentRoot first last)
+    -- The epochs of the honest stores are within a horizon, before the next fork if any.
+    {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
+    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat) :
     VotersInHeadWindow (e := e) parentRoot first last := by
   intro w honest k after time parent members v attestation inWindow
   obtain ⟨head, current, first, finish, epoch, headRead, parentFound, descends, slotRead,
@@ -475,11 +488,16 @@ public theorem Execution.votersInHeadWindow_of_newlyActive
     (fun w member => (anchored w member) ▸ Store.ForwardReachableWith.anchor anchorStore) k w
     honest
   obtain ⟨headState, headFound⟩ := headState_of_descends reached parentFound descends
+  -- The store's epoch is within the horizon, so before the next fork.
+  have epochWindow : ∀ next ∈ config.nextFork fork, epoch.toNat < next.2.toNat :=
+    fun next scheduled => Nat.lt_of_le_of_lt
+      (UInt64.le_iff_toNat_le.mp (bounded w honest k epoch time epochRead))
+      (forkWindow next scheduled)
   by_cases near : attestation.data.target.epoch.toNat ≤
       (computeEpochAtSlot preset parent.slot).toNat + 1
   · exact mem_window_of_near_vote reached anchorSlot minLookahead maxLookahead ring headFound
       parentFound descends slotRead epochRead horizon firstOk window origin voteDescends low high
-      near
+      near epochWindow
   -- The target is the current epoch, two epochs after the ancestor.
   obtain ⟨slot, slotOk, past⟩ := origin.past
   rw [slotRead, Except.ok.injEq] at slotOk
@@ -501,7 +519,8 @@ public theorem Execution.votersInHeadWindow_of_newlyActive
   have far : (computeEpochAtSlot preset parent.slot).toNat + 2 =
       attestation.data.target.epoch.toNat := by omega
   obtain ⟨targetForked, -, stored, -⟩ := origin.committees
-  obtain ⟨targetState, rfl⟩ := reached.reachable.checkpointState_of_fork stored
+  obtain ⟨targetState, rfl⟩ := reached.reachable.checkpointState_of_fork
+    (fun next scheduled => Nat.lt_of_le_of_lt targetLe (epochWindow next scheduled)) stored
   let previous : Epoch := attestation.data.target.epoch - 1
   have previousNat : previous.toNat + 1 = attestation.data.target.epoch.toNat := by
     have one : (1 : Epoch) ≤ attestation.data.target.epoch :=

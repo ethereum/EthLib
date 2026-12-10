@@ -203,7 +203,10 @@ private theorem mem_committees_of_voteOrigin {checks : SignatureChecks}
       .ok participants)
     (origin : store.VoteOrigin config v attestation)
     (above : (Store.blockTree lower).Ancestor (some child)
-      (some attestation.data.beaconBlockRoot)) :
+      (some attestation.data.beaconBlockRoot))
+    -- The next fork, if any, starts after the current epoch.
+    (forkWindow : ∀ next ∈ config.nextFork fork,
+      (computeEpochAtSlot preset currentSlot).toNat < next.2.toNat) :
     v ∈ participants := by
   obtain ⟨low, high⟩ := Store.slot_mem_range_of_voteOrigin lower parentFound childFound childParent
     slotOk firstOk lastOk origin above
@@ -243,7 +246,14 @@ private theorem mem_committees_of_voteOrigin {checks : SignatureChecks}
   -- The target state and the head state agree on the committees of the vote.
   obtain ⟨targetForked, index, committee, targetFound, below, committeeOk, member⟩ :=
     origin.exists_mem_committee
-  obtain ⟨targetState, rfl⟩ := reached.reachable.checkpointState_of_fork targetFound
+  -- The target epoch is at most the current one, so no upgrade comes before it.
+  obtain ⟨targetState, rfl⟩ := reached.reachable.checkpointState_of_fork
+    (fun next scheduled => by
+      have := forkWindow next scheduled
+      have := epoch_le_of_slot_le (preset := preset) attestation.data.slot currentSlot
+        (by omega)
+      rw [origin.targetEpoch]
+      omega) targetFound
   obtain ⟨kept, count⟩ := reached.committeesKept_of_voteOrigin anchorSlot minLookahead
     maxLookahead (by omega) parentFound descends origin
     (voted := ⟨attestation.data.beaconBlockRoot, .pending⟩) rfl voteDescends voteNear targetFound
@@ -501,7 +511,10 @@ theorem Store.ForwardReachableWith.weight_add_weight_add_stake_le_withBoost
       state.validators.data[v.toNat]? = some validator ∧
         isActiveValidator validator (getCurrentEpoch state) = true)
     (neither : ∀ v ∈ N, v.toNat ∉ supporters (voters state) (view lower nodes) (some root) ∧
-      v.toNat ∉ supporters (voters state) (view lower nodes) sibling) :
+      v.toNat ∉ supporters (voters state) (view lower nodes) sibling)
+    -- The next fork, if any, starts after the current epoch.
+    (forkWindow : ∀ next ∈ config.nextFork fork,
+      (computeEpochAtSlot preset currentSlot).toNat < next.2.toNat) :
     weight (voters state).insertNone (boostStake (balanceAt state) score)
         ((view lower nodes).withBoost boosted) (some root) +
       weight (voters state).insertNone (boostStake (balanceAt state) score)
@@ -558,7 +571,7 @@ theorem Store.ForwardReachableWith.weight_add_weight_add_stake_le_withBoost
   exact mem_committees_of_voteOrigin lower anchorSlot reached minLookahead maxLookahead
     ring parentFound childFound childParent descends slotOk firstOk lastOk
     (isFullValidatorSetCovered_eq_false maximumOk (UInt64.le_trans low high) whole)
-    participantsOk origin above
+    participantsOk origin above forkWindow
 
 /-- Two children of a block and the rule's discount weigh at most its count, plus a boost score.
 
@@ -607,7 +620,10 @@ theorem Store.ForwardReachableWith.weight_add_weight_le_withBoost
         firstSlot lastSlot =
       .ok maximumSupport)
     (discountOk : store.computeEmptySlotSupportDiscount config fork head state
-        root = .ok discount) :
+        root = .ok discount)
+    -- The next fork, if any, starts after the current epoch.
+    (forkWindow : ∀ next ∈ config.nextFork fork,
+      (computeEpochAtSlot preset currentSlot).toNat < next.2.toNat) :
     weight (voters state).insertNone (boostStake (balanceAt state) score)
         ((view lower nodes).withBoost boosted) (some root) +
       weight (voters state).insertNone (boostStake (balanceAt state) score)
@@ -645,6 +661,7 @@ theorem Store.ForwardReachableWith.weight_add_weight_le_withBoost
       ⟨Store.not_mem_supporters_of_mem_parentVotersOf
         (Store.blockTree_isChild_iff.mpr ⟨block, found, rfl⟩) member,
       Store.not_mem_supporters_of_mem_parentVotersOf (mem_children.mp siblingChild).2 member⟩)
+    forkWindow
   omega
 
 end EthLib.Consensus

@@ -78,12 +78,12 @@ def ValidatedDutyVotes (last : Nat) : Prop :=
     IsAttestationDeadline fork config genesisTimeMs slot deadline →
     e.startTime ≤ deadline → deadline ≤ last →
     ∃ n attestation indexed, VoteAt e v slot committeeIndex deadline n attestation indexed ∧
-      ∀ withTarget targetState,
-        ((e.world n).state v).storeTargetCheckpointState config fork checks
+      ∀ withTarget target,
+        ((e.world n).state v).storeTargetCheckpointState config checks
           attestation.data.target =
           .ok withTarget →
-        withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
-        checkAttestationCommittees config targetState attestation = .ok ()
+        withTarget.checkpointState attestation.data.target = .ok target →
+        checkAttestationCommittees config target.state attestation = .ok ()
 
 /-- Honest assignment duties agree with the committee windows read from each eligible head. -/
 def AssignmentWindowAgreement (last : Nat) : Prop :=
@@ -670,6 +670,65 @@ def HeldStatesBeforeUpgrade (last : Nat) : Prop :=
     ∀ (root : Root) (state : BeaconState preset fork),
     ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
     state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat
+
+/-- A slot of an epoch within the horizon is before the next fork. -/
+theorem beforeFork_of_epoch {horizon : Epoch}
+    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) {slot : Slot}
+    (inside : slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ horizon.toNat) :
+    (∀ next ∈ config.nextFork fork,
+      slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) := fun next member =>
+  (Nat.div_lt_iff_lt_mul positive).mp (Nat.lt_of_le_of_lt inside (window next member))
+
+/-- A store whose epoch is within the horizon holds states before the next fork.
+
+Its current slot is at or after each held state, and in an epoch within the horizon. -/
+theorem held_beforeFork {store : Store preset} {horizon : Epoch}
+    (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (slots : 0 < config.SLOT_DURATION_MS)
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    (forward : Store.ForwardReachable config anchorState anchorBlock store)
+    (bounded : ∀ epoch, store.getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon) :
+    (∀ epoch, store.getCurrentStoreEpoch config = .ok epoch →
+      ∀ slot : Slot, slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ epoch.toNat →
+        (∀ next ∈ config.nextFork fork,
+      slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)) ∧
+    ∀ (root : Root) (state : BeaconState preset fork),
+      store.blockStates[root]? = some ⟨fork, state⟩ →
+        (∀ next ∈ config.nextFork fork,
+      state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) := by
+  obtain ⟨current, currentOk, -, statesLe⟩ :=
+    forward.slots_le_current slots (UInt64.le_of_eq anchorSlot)
+  have epochOk : store.getCurrentStoreEpoch config = .ok (computeEpochAtSlot preset current) := by
+    simp [Store.getCurrentStoreEpoch, currentOk, bind, Except.bind, pure, Except.pure]
+  have within := UInt64.le_iff_toNat_le.mp (bounded _ epochOk)
+  have currentNat : (computeEpochAtSlot preset current).toNat =
+      current.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+    simp only [computeEpochAtSlot, UInt64.toNat_div]
+  refine ⟨fun epoch ok slot inside => ?_, fun root state stored => ?_⟩
+  · have := UInt64.le_iff_toNat_le.mp (bounded epoch ok)
+    exact beforeFork_of_epoch window positive (by omega)
+  · have low := UInt64.le_iff_toNat_le.mp (statesLe root state stored)
+    exact beforeFork_of_epoch window positive
+      (Nat.le_trans (Nat.div_le_div_right low) (currentNat ▸ within))
+
+omit [DecidablePred (· ∈ J)] in
+/-- Honest stores whose epochs stay within a horizon before the next fork hold states before it.
+
+It discharges the premise that every held honest state is before the next fork. -/
+theorem Execution.heldStatesBeforeUpgrade_of_bounded {anchor : Store preset}
+    {horizon : Epoch} {limit : ℕ}
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
+    (bounded : HonestStoreEpochsBounded (e := e) horizon limit) :
+    HeldStatesBeforeUpgrade (e := e) limit := by
+  intro w honest k time next member root state stored
+  have forward := e.forwardReachableWith (anchorState := anchorState) (anchorBlock := anchorBlock)
+    (fun a member => (start a member) ▸ Store.ForwardReachableWith.anchor anchored) k w honest
+  exact (held_beforeFork forkWindow positive slots anchorSlot forward.forwardReachable
+    (fun epoch ok => bounded w honest k epoch time ok)).2 root state stored next member
 
 /-- Every run to a held state meets direct safety's stake floor at the selected epoch horizon. -/
 def HeldRunStakeFloor {g : ForkedBeaconState preset}

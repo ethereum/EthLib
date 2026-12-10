@@ -275,7 +275,7 @@ private theorem not_start_of_confirmed {store : Store preset}
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (slots : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {slot : Slot} (slotOk : store.getCurrentSlot config = .ok slot)
-    {root head : Root} {source : BeaconState preset fork}
+    {root head : Root} {sourceFork : Fork} {source : BeaconState preset sourceFork}
     (rootEpochOk : store.getBlockEpoch root = .ok (computeEpochAtSlot preset slot))
     (confirmed : store.isOneConfirmed config optimistic head source
       (store.tallyVotes fork source) root =
@@ -386,7 +386,7 @@ private theorem root_recent {store : Store preset}
     {E : ℕ} {c : Checkpoint} {slot : Slot} (slotOk : store.getCurrentSlot config = .ok slot)
     (hE : (computeEpochAtSlot preset slot).toNat = E) (below : c.epoch.toNat + 1 ≤ E)
     {fcr : FastConfirmationStore} {head start root : Root} {chain later : List Root}
-    {source : BeaconState preset fork}
+    {sourceFork : Fork} {source : BeaconState preset sourceFork}
     (startRec : Recent store fork E c start)
     (checked : store.FastConfirmationChecked fork config fcr head start root)
     (walked : store.getAncestorRoots head start = .ok (chain ++ root :: later))
@@ -1203,9 +1203,7 @@ private theorem facts_step (ctx : CallsCtx (e := e) anchor u events firstSlot li
   rcases result with same | ⟨-, checked, source, chain, later, sourceOk, walked, confirmed⟩
   · rw [same]
     exact startFacts
-  · obtain ⟨source, rfl⟩ :=
-      (ctx.forward n).reachable.checkpointState_of_fork (Store.checkpointState_ok_iff.mp sourceOk)
-    exact root_recent (ctx.forward n) ctx.sound ctx.positive ctx.slots
+  · exact root_recent (ctx.forward n) ctx.sound ctx.positive ctx.slots
       (UInt64.le_of_eq ctx.anchorSlot) slotOk hE cb startFacts checked walked
       (confirmed _ (by simp))
 
@@ -1458,7 +1456,9 @@ theorem walk_inputs [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset
       ((e.world n).state u).isOneConfirmed config (optimistic n) head.root source
         (((e.world n).state u).tallyVotes fork source) member = .ok true)
     (obligations : CallObligations (e := e) 0 limit u optimistic n fcr after)
-    (startInv : CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n start) :
+    (startInv : CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n start)
+    -- The next fork, if any, starts after the horizon.
+    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat) :
     CallCheckpointInputs (e := e) 0 anchor.finalizedCheckpoint.root u n after head start
       after.confirmedRoot := by
   obtain ⟨rootBlock, -, rootFound, -, -⟩ :=
@@ -1482,7 +1482,14 @@ theorem walk_inputs [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset
     exact Execution.honestTargetVotes_of_byzantineStakeAtMost ctx.anchored ctx.start
       (UInt64.le_of_eq ctx.anchorSlot) ctx.sound ctx.maxAligned ctx.slots
       ctx.minLookahead maxLookahead (by have := ctx.ring; omega) ctx.stale ctx.increment ctx.caller
-      nBound ⟨head, headOk, rfl⟩ bounds
+      nBound ⟨head, headOk, rfl⟩ bounds fun current currentOk next scheduled => by
+        -- The current epoch is within the horizon, which is before the next fork.
+        have epochOk : ((e.world n).state u).getCurrentStoreEpoch config =
+            .ok (computeEpochAtSlot preset current) := by
+          simp [Store.getCurrentStoreEpoch, currentOk, bind, Except.bind, pure, Except.pure]
+        have := UInt64.le_iff_toNat_le.mp (ctx.bounded u ctx.caller n _ nBound epochOk)
+        have := forkWindow next scheduled
+        omega
   · -- The start's checked target is covered up to `limit + 1`, so up to the next instant.
     intro epoch currentOk startOk
     obtain ⟨k, before, origin, rootOk, originOk, below, checkedOrigin, cover⟩ :=
@@ -1641,7 +1648,9 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset}
     (confirmedAll : ∀ member ∈ chain ++ [after.confirmedRoot],
       ((e.world n).state u).isOneConfirmed config (optimistic n) head.root source
         (((e.world n).state u).tallyVotes fork source) member = .ok true)
-    (obligations : CallObligations (e := e) 0 limit u optimistic n fcr after) :
+    (obligations : CallObligations (e := e) 0 limit u optimistic n fcr after)
+    -- The next fork, if any, starts after the horizon.
+    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat) :
     HonestHoldsFrom (e := e) after.confirmedRoot (e.world n).time limit ∨
       Bad (e := e) pre limit := by
   have rootMem : after.confirmedRoot ∈ chain ++ [after.confirmedRoot] := by simp
@@ -1748,7 +1757,14 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset}
   have inside := forwardWith.supportersOf_mem_committees_of_near (balanceSource := source) anchorLe
     ctx.minLookahead (by have : 3 ≤ preset.MAX_SEED_LOOKAHEAD.toNat := ctx.exitWindow; omega)
     (by have := ctx.ring; omega) slotOk blockOk startLe lastOk descends (by omega)
-    participantsOk
+    participantsOk (fun next scheduled => by
+      -- The current epoch is within the horizon, which is before the next fork.
+      have epochOk : ((e.world n).state u).getCurrentStoreEpoch config =
+          .ok (computeEpochAtSlot preset slot) := by
+        simp [Store.getCurrentStoreEpoch, slotOk, bind, Except.bind, pure, Except.pure]
+      have := UInt64.le_iff_toNat_le.mp (ctx.bounded u ctx.caller n _ nBound epochOk)
+      have := forkWindow next scheduled
+      omega)
   have noEquivocator : ∀ w ∈ J, ∀ v ∈ (e.start w).equivocatingIndices, v ∉ J := by
     intro w hw v member
     rw [ctx.start w hw, Store.getForkchoiceStore_equivocatingIndices ctx.anchored] at member
@@ -2048,6 +2064,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
     Execution.votersInHeadWindow_of_newlyActive ctx.fit.valid ctx.anchored ctx.start
     (UInt64.le_of_eq ctx.anchorSlot) ctx.positive ctx.minLookahead maxLookahead ctx.ring
     (fun w hw k low high => newlyActive w hw k low (high.trans hT))
+    (fun w hw k ep le => ctx.bounded w hw k ep (le.trans hT)) forkWindow
   -- The member is viable at each time up to `T`, since every member is covered up to it.
   have viableAt : ∀ T', (e.world n).time ≤ T' → T' ≤ T →
       HonestHeadsCover (e := e) m (e.world n).time T' →
@@ -2100,11 +2117,11 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
       (reserveAll x hx mRef referenceSlot finish referenceTime referenceUpToDate referenceSlotOk
         finishOk)
       hx (hT.trans referenceTime) referenceUpToDate referenceSlotOk finishOk
-      (fun w hw k ep le => ctx.bounded w hw k ep (le.trans hT))
+      (fun w hw k ep le => ctx.bounded w hw k ep (le.trans hT)) forkWindow
       (fun w hw k le => ctx.roots w hw k (le.trans hT))
       (fun w hw k s le => ctx.unslashed w hw k s (le.trans hT))
       (fun w hw k c s le => ctx.ceiling w hw k c s (le.trans hT)) ctx.scoreFits
-      ctx.parameters ctx.genesis pre (fun w hw k le => ctx.heldEarly w hw k (le.trans hT))
+      ctx.parameters ctx.genesis pre
       (fun w hw k le => ctx.enough w hw k (le.trans hT))
       (fun w hw k le => ctx.terminal w hw k (le.trans hT)) headDescends
       historicalBelowParent epochOk historicalEpochOk near epochStartOk epochStartTimeOk

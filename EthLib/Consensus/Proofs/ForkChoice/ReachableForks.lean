@@ -21,7 +21,9 @@ The state after a block is at the fork of the block.
 
 A payload is at the fork of its block, from Gloas.
 
-The state of a checkpoint is at or after the fork of the state after its block.
+The state of a checkpoint is the state after its block, advanced to the start of its epoch.
+
+The advance crosses the upgrades on the way, so it is at the fork of its block or a later one.
 
 The maps of the payload committee hold only blocks from Gloas.
 
@@ -187,12 +189,15 @@ private theorem onAttesterSlashing_sameMaps {fork : Fork} {a after : Store prese
   subst slashed
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Storing the state of a target keeps the store, or adds a state at a root with a state. -/
-private theorem storeTargetCheckpointState_cases {fork : Fork} {a after : Store preset}
+/-- Storing the state of a target keeps the store, or adds the state of the target's block.
+
+That state is advanced to the start of the target's epoch when it is earlier. -/
+private theorem storeTargetCheckpointState_cases {a after : Store preset}
     {checks : SignatureChecks} {target : Checkpoint}
-    (stored : a.storeTargetCheckpointState config fork checks target = .ok after) :
-    after = a ∨ ∃ base state, a.blockStates[target.root]? = some base ∧ base.fork ≤ fork ∧
-      after = { a with checkpointStates := a.checkpointStates.insert target ⟨fork, state⟩ } := by
+    (stored : a.storeTargetCheckpointState config checks target = .ok after) :
+    after = a ∨ ∃ state,
+      a.forkedBlockStateAtEpoch config checks target.root target.epoch = .ok state ∧
+      after = { a with checkpointStates := a.checkpointStates.insert target state } := by
   unfold storeTargetCheckpointState at stored
   split at stored
   · simp only [pure, Except.pure, Except.ok.injEq] at stored
@@ -200,15 +205,13 @@ private theorem storeTargetCheckpointState_cases {fork : Fork} {a after : Store 
   · simp only [bind_ok_iff] at stored
     obtain ⟨state, computed, stored⟩ := stored
     simp only [pure, Except.pure, Except.ok.injEq] at stored
-    unfold computeCheckpointState blockStateAtEpoch at computed
-    simp only [bind_ok_iff] at computed
-    obtain ⟨base, baseOk, _, -, _, read, -⟩ := computed
-    exact .inr ⟨base, state, forkedBlockState_ok_iff.mp baseOk, forkedStateAt_fork_le read,
-      stored.symm⟩
+    exact .inr ⟨state, computed, stored.symm⟩
 
 /-- An attestation keeps the payloads, the deadlines and the votes of the payload committee.
 
-It keeps the checkpoint states, or adds one at its target from the state of the target's block. -/
+It keeps the checkpoint states, or adds one at its target from the state of the target's block.
+
+That state is advanced to the start of the target's epoch when it is earlier. -/
 private theorem onAttestation_maps {fork : Fork} {a after : Store preset}
     {checks : SignatureChecks} {attestation : Attestation preset fork}
     {source : AttestationSource fork}
@@ -216,14 +219,14 @@ private theorem onAttestation_maps {fork : Fork} {a after : Store preset}
     after.payloads = a.payloads ∧ after.ptcTimeliness = a.ptcTimeliness ∧
       after.payloadTimelinessVote = a.payloadTimelinessVote ∧
       after.payloadDataAvailabilityVote = a.payloadDataAvailabilityVote ∧
-      (after.checkpointStates = a.checkpointStates ∨ ∃ base state,
-        a.blockStates[attestation.data.target.root]? = some base ∧ base.fork ≤ fork ∧
-        after.checkpointStates =
-          a.checkpointStates.insert attestation.data.target ⟨fork, state⟩) := by
+      (after.checkpointStates = a.checkpointStates ∨ ∃ state,
+        a.forkedBlockStateAtEpoch config checks attestation.data.target.root
+          attestation.data.target.epoch = .ok state ∧
+        after.checkpointStates = a.checkpointStates.insert attestation.data.target state) := by
   obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
-  rcases storeTargetCheckpointState_cases storing with rfl | ⟨base, state, baseFound, le, rfl⟩
+  rcases storeTargetCheckpointState_cases storing with rfl | ⟨state, computed, rfl⟩
   · exact ⟨rfl, rfl, rfl, rfl, .inl rfl⟩
-  · exact ⟨rfl, rfl, rfl, rfl, .inr ⟨base, state, baseFound, le, rfl⟩⟩
+  · exact ⟨rfl, rfl, rfl, rfl, .inr ⟨state, computed, rfl⟩⟩
 
 /-- Recording a payload committee vote adds no key to the vote maps. -/
 private theorem recordPtcVotes_noNewVotes {fork : Fork} {a after : Store preset}
@@ -523,6 +526,142 @@ theorem Reachable.payload_fork (reachable : Reachable config anchorState anchorB
     obtain ⟨block, known, same, gloas⟩ := ih found
     exact ⟨block, onBlock_blocks_of_found added known, same, gloas⟩
 
+/-! ## The state of each checkpoint, from the state after its block -/
+
+/-- Each state that the store keeps for a checkpoint is the state of its block at its epoch.
+
+That is the state after its block, advanced to the start of the epoch when it is earlier.
+
+The advance crosses the upgrades on the way, so the state is at the fork of that slot.
+
+The slots run with a setting of the signature checks that the given predicate allows. -/
+def CheckpointStatesAdvanced (config : Config) (allowed : SignatureChecks → Prop)
+    (store : Store preset) : Prop :=
+  ∀ ⦃checkpoint : Checkpoint⦄ ⦃state : ForkedBeaconState preset⦄,
+    store.checkpointStates[checkpoint]? = some state →
+      ∃ checks, allowed checks ∧
+        store.forkedBlockStateAtEpoch config checks checkpoint.root checkpoint.epoch = .ok state
+
+/-- A store whose block states only grow keeps the link of the checkpoint states it keeps. -/
+theorem CheckpointStatesAdvanced.of_states {allowed : SignatureChecks → Prop}
+    {after : Store preset} (holds : store.CheckpointStatesAdvanced config allowed)
+    (states : ∀ {root : Root} {state : ForkedBeaconState preset},
+      store.blockStates[root]? = some state → after.blockStates[root]? = some state)
+    (kept : after.checkpointStates = store.checkpointStates) :
+    after.CheckpointStatesAdvanced config allowed := by
+  intro checkpoint state found
+  rw [kept] at found
+  obtain ⟨checks, ok, computed⟩ := holds found
+  obtain ⟨base, start, baseFound, rest⟩ := forkedBlockStateAtEpoch_ok_iff.mp computed
+  exact ⟨checks, ok, forkedBlockStateAtEpoch_ok_iff.mpr ⟨base, start, states baseFound, rest⟩⟩
+
+/-- A store with the same states of blocks and of checkpoints keeps their link. -/
+theorem CheckpointStatesAdvanced.of_maps {allowed : SignatureChecks → Prop}
+    {after : Store preset} (holds : store.CheckpointStatesAdvanced config allowed)
+    (states : after.blockStates = store.blockStates)
+    (kept : after.checkpointStates = store.checkpointStates) :
+    after.CheckpointStatesAdvanced config allowed :=
+  holds.of_states (fun found => states ▸ found) kept
+
+/-- The store built from an anchor keeps the anchor state for its checkpoint.
+
+That state is at the start of its epoch or later, so it is the state of its block at that epoch. -/
+theorem CheckpointStatesAdvanced.anchor {allowed : SignatureChecks → Prop}
+    {checks : SignatureChecks} (ok : allowed checks)
+    (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
+    store.CheckpointStatesAdvanced config allowed := by
+  obtain ⟨anchorRoot, rootOk, states⟩ := getForkchoiceStore_checkpointStates made
+  obtain ⟨_, rootOk', -, blockStates⟩ := getForkchoiceStore_maps made
+  rw [rootOk, Except.ok.injEq] at rootOk'
+  subst rootOk'
+  intro checkpoint state found
+  rw [states, Std.TreeMap.getElem?_insert] at found
+  split at found
+  · rename_i same
+    cases found
+    obtain rfl := Checkpoint.eq_of_compare_eq same
+    have startOk := computeStartSlotAtEpoch_computeEpochAtSlot (preset := preset)
+      anchorState.slot
+    refine ⟨checks, ok, forkedBlockStateAtEpoch_ok_iff.mpr
+      ⟨_, _, by simp [blockStates], startOk, .inl ⟨?_, rfl⟩⟩⟩
+    obtain ⟨-, value⟩ := computeStartSlotAtEpoch_ok_iff.mp startOk
+    rw [UInt64.le_iff_toNat_le, value, computeEpochAtSlot, UInt64.toNat_div]
+    exact Nat.div_mul_le_self _ _
+  · simp at found
+
+/-- An attestation handled with an allowed setting keeps each checkpoint state linked to its block.
+
+Its target state is the state of the target's block at the target's epoch. -/
+theorem CheckpointStatesAdvanced.onAttestation {allowed : SignatureChecks → Prop} {fork : Fork}
+    {after : Store preset} {checks : SignatureChecks} {attestation : Attestation preset fork}
+    {source : AttestationSource fork} (ok : allowed checks)
+    (holds : store.CheckpointStatesAdvanced config allowed)
+    (attested : store.onAttestation config checks attestation source = .ok after) :
+    after.CheckpointStatesAdvanced config allowed := by
+  obtain ⟨-, -, states, -⟩ := onAttestation_frame attested
+  rcases (onAttestation_maps attested).2.2.2.2 with kept | ⟨computedState, computed, checkpoints⟩
+  · exact holds.of_maps states kept
+  intro checkpoint state found
+  rw [checkpoints, Std.TreeMap.getElem?_insert] at found
+  split at found
+  · rename_i same
+    cases found
+    obtain rfl := Checkpoint.eq_of_compare_eq same
+    obtain ⟨base, start, baseFound, rest⟩ := forkedBlockStateAtEpoch_ok_iff.mp computed
+    exact ⟨checks, ok, forkedBlockStateAtEpoch_ok_iff.mpr ⟨base, start, states ▸ baseFound, rest⟩⟩
+  · obtain ⟨held, heldOk, heldComputed⟩ := holds found
+    obtain ⟨base, start, baseFound, rest⟩ := forkedBlockStateAtEpoch_ok_iff.mp heldComputed
+    exact ⟨held, heldOk,
+      forkedBlockStateAtEpoch_ok_iff.mpr ⟨base, start, states ▸ baseFound, rest⟩⟩
+
+/-- A block of a reachable store keeps each checkpoint state linked to the state of its block.
+
+A new block adds its state at a root that has no state yet. -/
+theorem CheckpointStatesAdvanced.onBlock {allowed : SignatureChecks → Prop} {fork : Fork}
+    {after : Store preset} {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {signed : SignedBeaconBlock preset fork}
+    (prior : Reachable config anchorState anchorBlock store)
+    (holds : store.CheckpointStatesAdvanced config allowed)
+    (added : store.onBlock config checks sources signed = .ok after) :
+    after.CheckpointStatesAdvanced config allowed := by
+  rcases onBlock_maps added with same | ⟨blockRoot, fresh, -, ⟨_, states⟩, checkpoints, -, -⟩
+  · subst same
+    exact holds
+  refine holds.of_states (fun {root} {state} found => ?_) checkpoints
+  have other : blockRoot ≠ root := by
+    rintro rfl
+    obtain ⟨_, known, -⟩ := prior.blockState_fork found
+    rw [fresh] at known
+    cases known
+  rw [states, getElem?_insert_root]
+  simp only [other, ↓reduceIte]
+  exact found
+
+/-- Each state that a reachable store keeps for a checkpoint is the state of its block at its epoch.
+
+That is the state after its block, advanced to the start of the epoch when it is earlier.
+
+The advance crosses the upgrades on the way.
+
+The slots may run with any setting of the signature checks. -/
+theorem Reachable.checkpointStatesAdvanced
+    (reachable : Reachable config anchorState anchorBlock store) :
+    store.CheckpointStatesAdvanced config (fun _ => True) := by
+  induction reachable with
+  | anchor made => exact .anchor (checks := .acceptAll) trivial made
+  | tick _ ticked ih => exact ih.of_maps (onTick_frame ticked).2.2.2 (onTick_sameMaps ticked).1
+  | block prev added ih => exact .onBlock prev ih added
+  | attestation _ attested ih => exact .onAttestation trivial ih attested
+  | attesterSlashing _ slashed ih =>
+    exact ih.of_maps (onAttesterSlashing_frame slashed).2.2.1
+      (onAttesterSlashing_sameMaps slashed).1
+  | payloadAttestation _ voted ih =>
+    obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
+    exact ih
+  | envelope _ accepted ih =>
+    obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
+    exact ih
+
 /-- The state of a checkpoint of a reachable store is at the fork of the state after its block.
 
 Or it is at a later fork, when the state after its block crossed an upgrade to its epoch. -/
@@ -531,65 +670,11 @@ theorem Reachable.checkpointState_fork (reachable : Reachable config anchorState
     (found : store.checkpointStates[checkpoint]? = some state) :
     ∃ blockState, store.blockStates[checkpoint.root]? = some blockState ∧
       blockState.fork ≤ state.fork := by
-  induction reachable generalizing checkpoint state with
-  | anchor made =>
-    obtain ⟨anchorRoot, hashed, checkpoints⟩ := getForkchoiceStore_checkpointStates made
-    obtain ⟨anchorRoot', hashed', -, states⟩ := getForkchoiceStore_maps made
-    rw [hashed] at hashed'
-    cases hashed'
-    rw [checkpoints, Std.TreeMap.getElem?_insert] at found
-    split at found
-    · rename_i same
-      cases Checkpoint.eq_of_compare_eq same
-      obtain rfl := Option.some.inj found
-      refine ⟨_, ?_, Nat.le_refl _⟩
-      rw [states, getElem?_insert_root]
-      simp
-    · simp at found
-  | tick _ ticked ih =>
-    obtain ⟨-, -, -, states⟩ := onTick_frame ticked
-    rw [(onTick_sameMaps ticked).1] at found
-    rw [states]
-    exact ih found
-  | attestation _ attested ih =>
-    obtain ⟨-, -, states, -⟩ := onAttestation_frame attested
-    rw [states]
-    rcases (onAttestation_maps attested).2.2.2.2 with kept | ⟨base, _, baseFound, le, checkpoints⟩
-    · rw [kept] at found
-      exact ih found
-    · rw [checkpoints, Std.TreeMap.getElem?_insert] at found
-      split at found
-      · rename_i same
-        cases Checkpoint.eq_of_compare_eq same
-        obtain rfl := Option.some.inj found
-        exact ⟨_, baseFound, le⟩
-      · exact ih found
-  | attesterSlashing _ slashed ih =>
-    obtain ⟨-, -, states, -⟩ := onAttesterSlashing_frame slashed
-    rw [(onAttesterSlashing_sameMaps slashed).1] at found
-    rw [states]
-    exact ih found
-  | payloadAttestation _ voted ih =>
-    obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
-    exact ih found
-  | envelope _ accepted ih =>
-    obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
-    exact ih found
-  | block prev added ih =>
-    rcases onBlock_maps added with same | ⟨blockRoot, fresh, -, ⟨_, states⟩, checkpoints, -, -⟩
-    · subst same
-      exact ih found
-    rw [checkpoints] at found
-    obtain ⟨blockState, stateFound, same⟩ := ih found
-    refine ⟨blockState, ?_, same⟩
-    have other : blockRoot ≠ checkpoint.root := by
-      rintro rfl
-      obtain ⟨_, known, -⟩ := prev.blockState_fork stateFound
-      rw [fresh] at known
-      cases known
-    rw [states, getElem?_insert_root]
-    simp only [other, ↓reduceIte]
-    exact stateFound
+  obtain ⟨_, -, computed⟩ := reachable.checkpointStatesAdvanced found
+  obtain ⟨base, start, baseFound, -, advanced⟩ := forkedBlockStateAtEpoch_ok_iff.mp computed
+  rcases advanced with ⟨-, rfl⟩ | ⟨-, slots⟩
+  · exact ⟨_, baseFound, Nat.le_refl _⟩
+  · exact ⟨_, baseFound, processSlotsAcross_fork_le slots⟩
 
 /-- A key of the deadlines or of a vote map of a reachable store is a block from Gloas. -/
 private theorem keyIn_fork (reachable : Reachable config anchorState anchorBlock store)

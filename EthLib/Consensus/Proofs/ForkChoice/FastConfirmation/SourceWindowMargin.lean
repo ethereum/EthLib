@@ -342,7 +342,10 @@ private theorem supportersOf_mem_range_of_near_parent {checks : SignatureChecks}
     (near : (computeEpochAtSlot preset currentSlot).toNat ≤
       (computeEpochAtSlot preset parent.slot).toNat + 1)
     (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot lastSlot =
-      .ok participants) :
+      .ok participants)
+    -- The next fork, if any, starts after the current epoch.
+    (forkWindow : ∀ next ∈ config.nextFork fork,
+      (computeEpochAtSlot preset currentSlot).toNat < next.2.toNat) :
     ∀ v ∈ store.supportersOf fork balanceSource ⟨root, .pending⟩, v ∈ participants := by
   intro v supporter
   have found : store.blocks[root]? = some block := Store.block_ok_iff.mp blockOk
@@ -395,7 +398,12 @@ private theorem supportersOf_mem_range_of_near_parent {checks : SignatureChecks}
   -- The target state and the head state agree on the committees of the vote.
   obtain ⟨targetForked, index, committee, targetFound, below, committeeOk, member⟩ :=
     origin.exists_mem_committee
-  obtain ⟨targetState, rfl⟩ := reached.reachable.checkpointState_of_fork targetFound
+  -- The target epoch is at most the current one, so no upgrade comes before it.
+  obtain ⟨targetState, rfl⟩ := reached.reachable.checkpointState_of_fork
+    (fun next scheduled => by
+      have := forkWindow next scheduled
+      rw [origin.targetEpoch]
+      omega) targetFound
   obtain ⟨kept, count⟩ := reached.committeesKept_of_voteOrigin anchorSlot minLookahead
     maxLookahead (by omega) parentFound headParent origin votedRoot voteParent (by omega)
     targetFound headFound (by omega)
@@ -559,7 +567,10 @@ private theorem caller_margin_sets {checks : SignatureChecks}
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     (supportOk : store.scoreFromTally fork (store.tallyVotes fork source)
       ⟨root, .pending⟩ = .ok support)
-    (adversaryOk : store.getAdversarialWeight config fork head source root = .ok adversary) :
+    (adversaryOk : store.getAdversarialWeight config fork head source root = .ok adversary)
+    -- The next fork, if any, starts after the current epoch.
+    (forkWindow : ∀ next ∈ config.nextFork fork,
+      (computeEpochAtSlot preset slot).toNat < next.2.toNat) :
     ∃ startSlot advParticipants, ∃ I : Finset ValidatorIndex,
       first ≤ startSlot ∧ (startSlot ≤ last ∨ Store.activeMembers source advParticipants = ∅) ∧
       store.getCommitteesBetweenSlots config fork head startSlot last = .ok advParticipants ∧
@@ -583,7 +594,7 @@ private theorem caller_margin_sets {checks : SignatureChecks}
     Store.exists_stake_equivocatorsOf_of_getEquivocationScore equivocationOk
   have inRange := supportersOf_mem_range_of_near_parent anchorSlot reached
     minLookahead maxLookahead ring slotOk blockOk (Store.block_ok_iff.mp parentOk) lower startLe
-    lastOk descends near participantsOk (balanceSource := source)
+    lastOk descends near participantsOk forkWindow (balanceSource := source)
   have whole : ∀ v ∈ Store.activeMembers source participants,
       balanceAt source v.toNat % 100 = 0 := fun v _ =>
     Nat.mod_eq_zero_of_dvd
@@ -1055,11 +1066,11 @@ private theorem exists_dutyVote_of_signed {Δ time : ℕ}
       attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
       ∃ n committee duty indexed, VoteAt e v attestation.data.slot committee deadline n duty
         indexed ∧
-        ∀ withTarget targetState,
-          ((e.world n).state v).storeTargetCheckpointState config fork checks duty.data.target =
+        ∀ withTarget target,
+          ((e.world n).state v).storeTargetCheckpointState config checks duty.data.target =
             .ok withTarget →
-          withTarget.checkpointState duty.data.target = .ok ⟨fork, targetState⟩ →
-          checkAttestationCommittees config targetState duty = .ok () := by
+          withTarget.checkpointState duty.data.target = .ok target →
+          checkAttestationCommittees config target.state duty = .ok () := by
   -- The signer signed at the deadline of a duty of the slot of the vote.
   obtain ⟨signer, -, committee, assigned, deadlineOk, -, -, honestData, -⟩ :=
     e.exists_maySign_of_signed sent signed honest
@@ -2457,13 +2468,14 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
     (reserve : SourceWindowReserveWith (J := J) (config := config) ((e.world n).state u) head
       source first receiverLast exitAllowance) {horizon : Epoch}
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
+    -- The next fork, if any, starts after the horizon.
+    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
     (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) time)
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
     (keys : ¬ LegacyKeyCollision pre.legacyKeys)
-    (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
     (rootCovers : HonestHeadsCover (e := e) root (e.world n).time time)
@@ -2528,6 +2540,9 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
             {v ∈ ((e.world k).state w).parentVotersOf fork source participants ⟨fork, block⟩
               parent | v ∈ J}) ∨
       HonestCollision (e := e) time ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by
+  -- Honest stores hold only states before the next fork, from the horizon.
+  have heldEarly := e.heldStatesBeforeUpgrade_of_bounded anchorCtx.anchored anchorCtx.start
+    anchorCtx.anchorSlot dutyCtx.slots positive forkWindow bounded
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   classical
@@ -2680,6 +2695,12 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
     caller_margin_sets (UInt64.le_of_eq anchorSlot) (forward u caller n) callerAbsent
       minLookahead maxLookahead ring slotOk blockOk parentOk firstOk lastOk
       headDescends callerNear registry aligned increment supportOk adversaryOk
+      (fun next scheduled => by
+        -- The caller's epoch is within the horizon, which is before the next fork.
+        have := UInt64.le_iff_toNat_le.mp (bounded u caller n _ callerTime callerEpochOk)
+        rw [← Store.getCurrentStoreEpoch_eq slotOk callerEpochOk]
+        have := forkWindow next scheduled
+        omega)
   have anchorEmpty := Store.getForkchoiceStore_equivocatingIndices anchored
   have equivocatorsDishonest : ∀ v ∈ I, v ∉ J := fun v member =>
     e.equivocatingIndices_honest slots
@@ -2899,6 +2920,8 @@ public theorem Execution.source_surplus_or_historical_evidence [DecidablePred (�
     (reserve : SourceWindowReserve (J := J) (config := config) ((e.world n).state u) head source
       first receiverLast) {horizon : Epoch}
     (bounded : HonestStoreEpochsBounded (e := e) horizon time)
+    -- The next fork, if any, starts after the horizon.
+    (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
     (roots : HeldBlockStateRootsNonzero (e := e) time)
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
     -- The stake ceiling of `2 * 10^17` Gwei is `2 * 10^8` ETH, above mainnet's active stake.
@@ -2907,7 +2930,6 @@ public theorem Execution.source_surplus_or_historical_evidence [DecidablePred (�
     (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) time)
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
-    (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
     (rootCovers : HonestHeadsCover (e := e) root (e.world n).time time)
@@ -2979,8 +3001,8 @@ public theorem Execution.source_surplus_or_historical_evidence [DecidablePred (�
     ring half votes dutyCtx windows anchorCtx
     sound caller callerUpToDate headNode slotOk beginOk timeEq blockOk parentOk sourceOk boostOk
     firstOk lastOk beforeOk maximumOk parentParticipantsOk registry aligned increment supportOk
-    discountOk adversaryOk margin callerTime sourceReads reserve bounded roots unslashed ceiling
-    parameters genesis pre heldEarly enough terminal rootCovers headDescends historicalBelow
+    discountOk adversaryOk margin callerTime sourceReads reserve bounded forkWindow roots unslashed
+    ceiling parameters genesis pre enough terminal rootCovers headDescends historicalBelow
     callerEpochOk historicalEpochOk near epochStartOk epochStartTimeOk historyCovers receiver
     atTime upToDate known finality receiverHeadOk receiverParent stateOk currentOk receiverEpochOk
     receiverNear receiverLastOk windowOk participantsOk exit absent
@@ -3036,7 +3058,10 @@ public theorem Execution.honest_vote_of_caller_margin [DecidablePred (· ∈ J)]
     (callerEpochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok callerEpoch)
     (historicalEpochOk : ((e.world n).state u).getBlockEpoch historical = .ok historicalEpoch)
     (near : callerEpoch.toNat ≤ historicalEpoch.toNat + 1)
-    (absent : AnchorParentAbsent (e := e) time) :
+    (absent : AnchorParentAbsent (e := e) time)
+    -- The next fork, if any, starts after the current epoch.
+    (forkWindow : ∀ next ∈ config.nextFork fork,
+      (computeEpochAtSlot preset slot).toNat < next.2.toNat) :
     -- That supporter sent a vote, by the call, for a block above the root, before the call's slot.
     ∃ v ∈ J, ∃ i, (e.world i).time ≤ (e.world n).time ∧ ∃ m ∈ (e.world i).sent, ∃ data,
       (v, data) ∈ statements config checks anchorState anchorBlock m ∧ data.slot < slot ∧
@@ -3070,7 +3095,7 @@ public theorem Execution.honest_vote_of_caller_margin [DecidablePred (· ∈ J)]
     equivAre, apart, cover⟩ := caller_margin_sets (UInt64.le_of_eq anchorSlot) reached
       (absent u caller n callerTime) minLookahead maxLookahead ring slotOk blockOk
       parentOk firstOk lastOk headDescends nearParent registry aligned increment supportOk
-      adversaryOk
+      adversaryOk forkWindow
   -- The reserve bounds the Byzantine stake of the adversary's window, which ends by `finish`.
   --
   -- The adversary's window ends by the reserve's end.

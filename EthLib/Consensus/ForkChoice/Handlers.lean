@@ -506,39 +506,56 @@ def blockStateAcross (fork : Fork) (checks : SignatureChecks) (root : Root) (slo
   let forked ← store.forkedBlockState root
   forkedStateAt config fork checks root forked slot
 
-/-- The state of a block, advanced to the start of an epoch when the block is earlier.
+/-- The state after a block, with its fork, advanced to the start of an epoch when it is earlier.
 
-A state of an earlier fork crosses the upgrades on the way.
+A state before the start of the epoch crosses the upgrades on the way, to the fork of the epoch.
 
-EthLib's choice: a state of an earlier fork whose epoch is before the fork of the rule is an error.
-
-The source reads the state of the earlier fork there. -/
-def blockStateAtEpoch (fork : Fork) (checks : SignatureChecks) (root : Root) (epoch : Epoch) :
-    Except ForkChoiceError (BeaconState preset fork) := do
+A state at or after that start keeps the fork of its block. -/
+def forkedBlockStateAtEpoch (checks : SignatureChecks) (root : Root) (epoch : Epoch) :
+    Except ForkChoiceError (ForkedBeaconState preset) := do
   -- Let `e` be the epoch.
   --
   -- The state after the block, advanced to slot `e * SLOTS_PER_EPOCH` when it is earlier.
   let forked ← store.forkedBlockState root
   let start ← (computeStartSlotAtEpoch preset epoch).mapError .arith
-  let base ← forkedStateAt config fork checks root forked start
-  if base.slot < start then (processSlots config checks base start).mapError .transition
-  else pure base
+  if forked.state.slot < start then
+    (processSlotsAcross config checks forked start).mapError .transition
+  else pure forked
 
-/-- The state of a checkpoint: the state of its block, advanced to the start of its epoch. -/
-def computeCheckpointState (fork : Fork) (checks : SignatureChecks) (target : Checkpoint) :
-    Except ForkChoiceError (BeaconState preset fork) :=
+/-- The state of a block at the fork of a rule, advanced to the start of an epoch if earlier.
+
+A state of an earlier fork crosses the upgrades on the way.
+
+EthLib's choice: a state that then reaches another fork is an error.
+
+The source reads the state of that fork there. -/
+def blockStateAtEpoch (fork : Fork) (checks : SignatureChecks) (root : Root) (epoch : Epoch) :
+    Except ForkChoiceError (BeaconState preset fork) := do
+  let forked ← store.forkedBlockStateAtEpoch config checks root epoch
+  -- The state, when it is of the fork of the rule.
+  match forked.get? fork with
+  | some state => pure state
+  | none => throw (.blockStateOfOtherFork root forked.fork)
+
+/-- The state of a checkpoint, with its fork: the state of its block, advanced to its epoch.
+
+A state before the start of the epoch crosses the upgrades on the way, to the fork of the epoch.
+
+So an attestation whose target epoch is before its own fork may read a state of the earlier fork.
+
+A state the store holds already is kept, whatever its fork. -/
+def computeCheckpointState (checks : SignatureChecks) (target : Checkpoint) :
+    Except ForkChoiceError (ForkedBeaconState preset) :=
   -- The state of the checkpoint's block, advanced to the start of the checkpoint's epoch.
-  store.blockStateAtEpoch config fork checks target.root target.epoch
+  store.forkedBlockStateAtEpoch config checks target.root target.epoch
 
-/-- The store with the state of a checkpoint, unless it holds one already. -/
-def storeTargetCheckpointState (fork : Fork) (checks : SignatureChecks) (target : Checkpoint) :
+/-- The store with the state of a checkpoint, with its fork, unless it holds one already. -/
+def storeTargetCheckpointState (checks : SignatureChecks) (target : Checkpoint) :
     Except ForkChoiceError (Store preset) := do
   -- A checkpoint whose state the store holds keeps it.
-  --
-  -- A state of another fork counts as held too, and the rules read it at its own fork.
   if store.checkpointStates.contains target then return store
-  let state ← store.computeCheckpointState config fork checks target
-  return { store with checkpointStates := store.checkpointStates.insert target ⟨fork, state⟩ }
+  let state ← store.computeCheckpointState config checks target
+  return { store with checkpointStates := store.checkpointStates.insert target state }
 
 /-- The store with the vote of an attestation as the latest vote of its validators.
 
@@ -576,7 +593,7 @@ def onAttestation (checks : SignatureChecks) (attestation : Attestation preset f
   -- From PQ, one from a block uses the shuffling of its target.
   store.validateBlockShuffling attestation source
   -- The state of its target checkpoint, stored once.
-  let store ← store.storeTargetCheckpointState config fork checks attestation.data.target
+  let store ← store.storeTargetCheckpointState config checks attestation.data.target
   -- That state is read at its own fork.
   let ⟨_, targetState⟩ ← store.checkpointState attestation.data.target
   -- Its committees are those of its slot, one bit for each member, read in that state.

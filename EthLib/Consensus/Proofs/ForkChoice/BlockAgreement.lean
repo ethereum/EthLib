@@ -344,56 +344,49 @@ theorem Execution.checkpointStates_fixedChecks {anchor : Store preset}
   · simp only [lookaheadState, lt, ↓reduceIte]
     exact mapError_ok_iff.mpr computed
 
-/-- Newly cached target states have the same fixed-check origin as existing entries. -/
+/-- The target state that an honest store reads is the state of its block at its epoch.
+
+That is the state after the block, advanced across the upgrades with the execution's fixed checks.
+
+It holds for a state the store held already and for one it computes. -/
 theorem Execution.targetState_fixedChecks {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ u ∈ J, e.start u = anchor) {w : ValidatorIndex} (honest : w ∈ J) {k : ℕ}
-    {target : Checkpoint} {withTarget : Store preset} {state : BeaconState preset fork}
-    (stored : ((e.world k).state w).storeTargetCheckpointState config fork checks target =
+    {target : Checkpoint} {withTarget : Store preset} {state : ForkedBeaconState preset}
+    (stored : ((e.world k).state w).storeTargetCheckpointState config checks target =
       .ok withTarget)
-    (read : withTarget.checkpointState target = .ok ⟨fork, state⟩) :
-    ∃ base slot, ((e.world k).state w).blockStates[target.root]? = some ⟨fork, base⟩ ∧
-      computeStartSlotAtEpoch preset target.epoch = .ok slot ∧
-      lookaheadState config checks base slot = .ok state := by
+    (read : withTarget.checkpointState target = .ok state) :
+    ((e.world k).state w).forkedBlockStateAtEpoch config checks target.root target.epoch =
+      .ok state := by
   unfold Store.storeTargetCheckpointState at stored
   split at stored
   · simp only [pure, Except.pure, Except.ok.injEq] at stored
     subst withTarget
-    exact e.checkpointStates_fixedChecks anchored start honest
-      (Store.checkpointState_ok_iff.mp read)
+    have forward := e.forwardReachableWith
+      (fun u hu => (start u hu) ▸ Store.ForwardReachableWith.anchor anchored) k w honest
+    obtain ⟨_, rfl, computed⟩ :=
+      forward.checkpointStatesAdvanced (Store.checkpointState_ok_iff.mp read)
+    exact computed
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at stored
     obtain ⟨computed, computedOk, rfl⟩ := stored
     have eq : computed = state := by simpa using Store.checkpointState_ok_iff.mp read
     subst computed
-    unfold Store.computeCheckpointState Store.blockStateAtEpoch at computedOk
-    simp only [bind_ok_iff] at computedOk
-    obtain ⟨⟨baseFork, base⟩, held, slot, boundary, middle, middleOk, computedOk⟩ := computedOk
-    have held := Store.forkedBlockState_ok_iff.mp held
-    -- An honest store holds states of its own fork only, so the read crosses no upgrade.
-    have reachable := e.reachable
-      (fun w honest => (start w honest) ▸ Store.ReachableAt.anchor anchored) k w honest
-    have sameFork : baseFork = fork := reachable.fork_of_blockState held
-    subst baseFork
-    rw [forkedStateAt_self] at middleOk
-    have same := Except.ok.inj middleOk
-    subst middle
-    exact ⟨base, slot, held, mapError_ok_iff.mp boundary,
-      by simpa only [lookaheadState] using computedOk⟩
+    exact computedOk
 
-/-- Two honest stores read equal cached target states, or their bounded stores name a collision. -/
+/-- Two honest stores read equal target states, or their bounded stores name a collision. -/
 theorem Execution.targetStates_eq_or_collision {anchor : Store preset}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ u ∈ J, e.start u = anchor) {last : ℕ}
     {u w : ValidatorIndex} (first : u ∈ J) (second : w ∈ J) {n k : ℕ}
     (nBound : (e.world n).time ≤ last) (kBound : (e.world k).time ≤ last)
     {target : Checkpoint} {leftStore rightStore : Store preset}
-    {left right : BeaconState preset fork}
-    (leftStored : ((e.world n).state u).storeTargetCheckpointState config fork checks target =
+    {left right : ForkedBeaconState preset}
+    (leftStored : ((e.world n).state u).storeTargetCheckpointState config checks target =
       .ok leftStore)
-    (leftRead : leftStore.checkpointState target = .ok ⟨fork, left⟩)
-    (rightStored : ((e.world k).state w).storeTargetCheckpointState config fork checks target =
+    (leftRead : leftStore.checkpointState target = .ok left)
+    (rightStored : ((e.world k).state w).storeTargetCheckpointState config checks target =
       .ok rightStore)
-    (rightRead : rightStore.checkpointState target = .ok ⟨fork, right⟩) : left = right ∨
+    (rightRead : rightStore.checkpointState target = .ok right) : left = right ∨
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ last ∧ (e.world m).time ≤ last ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by
@@ -404,16 +397,30 @@ theorem Execution.targetStates_eq_or_collision {anchor : Store preset}
   · obtain ⟨⟨u, n⟩, ⟨hu, hn⟩, ⟨v, m⟩, ⟨hv, hm⟩, root, collision, found⟩ := collision
     exact .inr ⟨u, hu, v, hv, n, m, hn, hm, root, collision, found⟩
   left
-  obtain ⟨leftBase, leftSlot, leftFound, leftSlotOk, leftRun⟩ :=
-    e.targetState_fixedChecks anchored start first leftStored leftRead
-  obtain ⟨rightBase, rightSlot, rightFound, rightSlotOk, rightRun⟩ :=
-    e.targetState_fixedChecks anchored start second rightStored rightRead
+  have leftOk := e.targetState_fixedChecks anchored start first leftStored leftRead
+  have rightOk := e.targetState_fixedChecks anchored start second rightStored rightRead
+  obtain ⟨⟨leftFork, leftBase⟩, leftSlot, leftFound, leftSlotOk, leftRun⟩ :=
+    Store.forkedBlockStateAtEpoch_ok_iff.mp leftOk
+  obtain ⟨⟨rightFork, rightBase⟩, rightSlot, rightFound, rightSlotOk, rightRun⟩ :=
+    Store.forkedBlockStateAtEpoch_ok_iff.mp rightOk
+  -- Both stores hold states of the anchor's fork only.
+  obtain rfl : leftFork = fork := (e.reachable
+    (fun u hu => (start u hu) ▸ Store.ReachableAt.anchor anchored) n u first).fork_of_blockState
+      leftFound
+  obtain rfl : rightFork = leftFork := (e.reachable
+    (fun u hu => (start u hu) ▸ Store.ReachableAt.anchor anchored) k w second).fork_of_blockState
+      rightFound
   have baseEq := e.blockStates_eq anchored (start u first) (start w second)
     (agree (u, n) ⟨first, nBound⟩ (w, k) ⟨second, kBound⟩) leftFound rightFound
   have slotEq := Except.ok.inj (leftSlotOk.symm.trans rightSlotOk)
   subst rightBase
   subst rightSlot
-  exact Except.ok.inj (leftRun.symm.trans rightRun)
+  rcases leftRun with ⟨leftLe, rfl⟩ | ⟨leftLt, leftSlots⟩ <;>
+    rcases rightRun with ⟨rightLe, rfl⟩ | ⟨rightLt, rightSlots⟩
+  · rfl
+  · exact absurd rightLt (UInt64.not_lt.mpr leftLe)
+  · exact absurd leftLt (UInt64.not_lt.mpr rightLe)
+  · exact Except.ok.inj (leftSlots.symm.trans rightSlots)
 
 /-- Two honest stores collide on one root, by a time. -/
 def HonestCollision (time : ℕ) : Prop :=

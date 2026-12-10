@@ -897,8 +897,36 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
     · exact .inl facts.1
     · exact .inr bad
     · exact .inl inv
-  -- The source of balances is a state of the anchor's fork.
-  obtain ⟨source, rfl⟩ := (ctx.toCallsCtx.forward n).reachable.checkpointState_of_fork
+  -- The source checkpoint is at most the current epoch, which is within the horizon.
+  have forward := ctx.toCallsCtx.forward n
+  have anchorLe : anchorBlock.slot ≤ anchorState.slot := UInt64.le_of_eq ctx.anchorSlot
+  have epochOk : ((e.world n).state u).getCurrentStoreEpoch config =
+      .ok (computeEpochAtSlot preset slot) := by
+    simp [Store.getCurrentStoreEpoch, slotOk, bind, Except.bind, pure, Except.pure]
+  have nowLe := UInt64.le_iff_toNat_le.mp (ctx.bounded u ctx.caller n _ nBound epochOk)
+  have sourceLe : after.currentEpochObservedJustifiedCheckpoint.epoch.toNat ≤
+      (computeEpochAtSlot preset slot).toNat := by
+    rcases call_observed_origin ctx.toCallsCtx calls with anchorCase | ⟨-, m, -, -,
+        earlier, current, -, -, earlierOk, currentOk, -, epochLt, same⟩
+    · -- The anchor's finalized epoch is at most the store's justified epoch, so its current one.
+      obtain ⟨anchorRoot, -, -, -, -, finalizedEq, -, -⟩ := getForkchoiceStore_anchor ctx.anchored
+      rw [anchorCase, finalizedEq]
+      exact UInt64.le_iff_toNat_le.mp (UInt64.le_trans forward.reachable.anchor_le_finalized
+        (UInt64.le_trans (forward.reachable.finalized_le_justified ctx.sound)
+          (forward.justified_epoch_le_current ctx.sound ctx.slots anchorLe epochOk).1))
+    · -- An earlier call's unrealized justified epoch is at most its own, earlier, epoch.
+      rw [same]
+      obtain rfl : current = slot := Except.ok.inj (currentOk.symm.trans slotOk)
+      have earlierEpochOk : ((e.world m).state u).getCurrentStoreEpoch config =
+          .ok (computeEpochAtSlot preset earlier) := by
+        simp [Store.getCurrentStoreEpoch, earlierOk, bind, Except.bind, pure, Except.pure]
+      have := UInt64.le_iff_toNat_le.mp ((ctx.toCallsCtx.forward m).justified_epoch_le_current
+        ctx.sound ctx.slots anchorLe earlierEpochOk).2
+      have := UInt64.lt_iff_toNat_lt.mp epochLt
+      omega
+  -- So the source of balances is a state of the anchor's fork.
+  obtain ⟨source, rfl⟩ := forward.reachable.checkpointState_of_fork
+    (fun next scheduled => by have := forkWindow next scheduled; omega)
     (Store.checkpointState_ok_iff.mp sourceOk)
   -- A walk: the start's facts, then the walk's inputs, holding, coverage and invariant.
   have startBoth : (CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n start0 ∧
@@ -912,10 +940,10 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
   swap
   · exact .inr bad
   have inputs := walk_inputs ctx calls nBound headOk slotOk selects checked sourceOk walked
-    confirmedAll obligations startInv
+    confirmedAll obligations startInv forkWindow
   rcases walk_holds
       (keys := keys) ctx calls nBound headOk slotOk selects checked sourceOk walked
-      confirmedAll obligations with holds | bad
+      confirmedAll obligations forkWindow with holds | bad
   swap
   · exact .inr bad
   have onChainAll := sourceOnParentChain_of_walk ctx.toAnchorCtx ctx.sound

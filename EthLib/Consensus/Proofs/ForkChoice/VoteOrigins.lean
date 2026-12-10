@@ -160,7 +160,7 @@ private theorem VotesHaveOrigins.of_same (holds : store.VotesHaveOrigins config 
 
 /-- Storing the state of a target keeps the latest votes and the states already stored. -/
 theorem storeTargetCheckpointState_kept {checks : SignatureChecks} {target : Checkpoint}
-    (stored : store.storeTargetCheckpointState config fork checks target = .ok after) :
+    (stored : store.storeTargetCheckpointState config checks target = .ok after) :
     after.latestMessages = store.latestMessages ∧
       ∀ {checkpoint : Checkpoint} {state : ForkedBeaconState preset},
         store.checkpointStates[checkpoint]? = some state →
@@ -197,7 +197,7 @@ theorem onAttestation_latestMessages_read_cases {checks : SignatureChecks}
       (latest = ⟨fork, LatestMessage.ofAttestation attestation⟩ ∧
         after.VoteOrigin config validator attestation ∧
         ∃ stored targetState attesters,
-          store.storeTargetCheckpointState config fork checks attestation.data.target = .ok stored ∧
+          store.storeTargetCheckpointState config checks attestation.data.target = .ok stored ∧
           stored.checkpointState attestation.data.target = .ok targetState ∧
           getAttestingIndices config targetState.state attestation = .ok attesters ∧
           attesters ≠ [] ∧

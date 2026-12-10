@@ -44,7 +44,7 @@ private theorem UpToDate.checkpointState_of_accepted {time : ℕ}
     (seen : .attestation attestation ∈ view)
     (accepted : store.onAttestation config checks attestation .wire = .ok after)
     (reads : ReadsAttestation config checks store attestation indexed) :
-    ∃ state, store.checkpointState attestation.data.target = .ok ⟨fork, state⟩ := by
+    ∃ state, store.checkpointState attestation.data.target = .ok state := by
   have fixed : after = store := upToDate.2 after (.attestation seen accepted)
   obtain ⟨withTarget, stored, result⟩ := Store.onAttestation_eq_of_reads accepted reads
   obtain ⟨withTarget', targetState, stored', found, -⟩ := reads
@@ -252,9 +252,9 @@ variable {e : Execution (honestForkChoice config checks sources anchorState anch
 
 /-- A store keeps the state of each checkpoint at every later event. -/
 private theorem Execution.checkpointStates_of_le (w : ValidatorIndex) {n k : ℕ} (later : n ≤ k)
-    {checkpoint : Checkpoint} {state : BeaconState preset fork}
-    (found : ((e.world n).state w).checkpointStates[checkpoint]? = some ⟨fork, state⟩) :
-    ((e.world k).state w).checkpointStates[checkpoint]? = some ⟨fork, state⟩ := by
+    {checkpoint : Checkpoint} {state : ForkedBeaconState preset}
+    (found : ((e.world n).state w).checkpointStates[checkpoint]? = some state) :
+    ((e.world k).state w).checkpointStates[checkpoint]? = some state := by
   induction k, later using Nat.le_induction with
   | base => exact found
   | succ k _ ih =>
@@ -475,10 +475,14 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
   -- The receiver is a fixed point at arrival, so it already holds the target state, and keeps it.
   have seen := e.mem_view_of_send sync vote.sends hv hw (k := arrival) (by simpa using late)
   obtain ⟨state, stateOk⟩ := UpToDate.checkpointState_of_accepted arrivalCurrent seen accepted reads
-  refine ⟨state, ?_⟩
-  rw [← targetEq]
-  have kept := e.checkpointStates_of_le w arrivalLe (Store.checkpointState_ok_iff.mp stateOk)
-  exact Store.checkpointState_ok_iff.mpr kept
+  have kept := e.checkpointStates_of_le w arrivalLe
+    (EthLib.Consensus.Store.checkpointState_ok_iff.mp stateOk)
+  rw [targetEq] at kept
+  -- Every held state is before the next fork, so the justified epoch is, and its state is of it.
+  obtain ⟨state, rfl⟩ := (forward w hw k).reachable.checkpointState_of_fork
+    (fun next scheduled => ((forward w hw k).justified_epoch_lt_of_held sound
+      fun root held found => heldEarly w hw k hk next scheduled root held found).1) kept
+  exact ⟨state, EthLib.Consensus.Store.checkpointState_ok_iff.mpr kept⟩
 
 /-- An honest store that holds its justified state computes its viable nodes.
 

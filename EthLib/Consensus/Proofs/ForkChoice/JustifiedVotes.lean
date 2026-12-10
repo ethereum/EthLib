@@ -610,6 +610,10 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset}
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     (delay : preset.InclusionDelayPositive) {w : ValidatorIndex} (honest : w ∈ J) {k : ℕ}
     (absent : ((e.world k).state w).blocks[anchorBlock.parentRoot]? = none)
+    -- Each held state is before the first slot of the next fork, if any.
+    (early : ∀ next ∈ config.nextFork fork, ∀ (root : Root) (state : BeaconState preset fork),
+      ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ →
+      state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     {root : Root} {vote : ValidatorIndex × AttestationData} {slot : Slot}
     (cast : vote ∈ ((e.world k).state w).votesBelow fork config checks root)
     (target : ((e.world k).state w).getCheckpointBlock fork root vote.2.target.epoch =
@@ -764,21 +768,21 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset}
       · rw [attestersEq]
         exact List.ne_nil_of_mem member
   -- The store reads the attestation in that state, before PQ with a valid signature.
-  have computed : ((e.world k).state w).computeCheckpointState config fork checks
-      attestation.data.target = .ok boundary := by
-    unfold Store.computeCheckpointState Store.blockStateAtEpoch
-    rw [Store.forkedBlockState_ok_iff.mpr baseFound]
-    simp only [firstOk, Except.mapError, bind, Except.bind, forkedStateAt_self]
-    exact boundaryOk
+  --
+  -- The block's own state is held at its slot, so the start of the target epoch is before the fork.
+  obtain ⟨blockState, blockStateFound, -⟩ := reachable.blockStatesFromParents found
+  have blockStateSlot := reachable.blockState_slot_eq anchorSlot found blockStateFound
+  have computed : ((e.world k).state w).computeCheckpointState config checks
+      attestation.data.target = .ok ⟨fork, boundary⟩ :=
+    Store.forkedBlockStateAtEpoch_of_lookaheadState baseFound firstOk (fun next scheduled => by
+      have := early next scheduled _ _ blockStateFound
+      rw [blockStateSlot] at this
+      exact Nat.lt_trans (UInt64.lt_iff_toNat_lt.mp before) this) boundaryOk
   obtain ⟨withTarget, targetState, stored, read⟩ :=
-    Store.exists_storeTargetCheckpointState reachable computed
-  obtain ⟨base', first', baseFound', firstOk', targetOk⟩ :=
-    e.targetState_fixedChecks anchored start honest stored read
-  simp only [baseFound, Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and]
-      at baseFound'
-  rw [firstOk, Except.ok.injEq] at firstOk'
-  subst baseFound' firstOk'
-  rw [boundaryOk, Except.ok.injEq] at targetOk
+    Store.exists_storeTargetCheckpointState computed
+  have targetOk := e.targetState_fixedChecks anchored start honest stored read
+  rw [show ((e.world k).state w).forkedBlockStateAtEpoch config checks attestation.data.target.root
+    attestation.data.target.epoch = .ok ⟨fork, boundary⟩ from computed, Except.ok.injEq] at targetOk
   subst targetOk
   -- So the vote is a statement of the block in the sense of the network model.
   have reads : ReadsAttestation config checks ((e.world k).state w) attestation indexed' :=

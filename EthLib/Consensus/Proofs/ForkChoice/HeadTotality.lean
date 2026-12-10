@@ -206,7 +206,7 @@ private theorem onTickPerSlot_boost {timeMs : UInt64} {after : Store preset}
 
 private theorem storeTargetCheckpointState_boost {checks : SignatureChecks} {target : Checkpoint}
     {after : Store preset}
-    (stored : store.storeTargetCheckpointState config fork checks target = .ok after) :
+    (stored : store.storeTargetCheckpointState config checks target = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot := by
   unfold storeTargetCheckpointState at stored
   split at stored

@@ -116,7 +116,7 @@ private theorem updateProposerBoostRoot_equivocatingIndices {s s' : Store preset
 /-- Storing the state of a target keeps the equivocators. -/
 private theorem storeTargetCheckpointState_equivocatingIndices {s s' : Store preset}
     {target : Checkpoint}
-    (stored : s.storeTargetCheckpointState config fork checks target = .ok s') :
+    (stored : s.storeTargetCheckpointState config checks target = .ok s') :
     s'.equivocatingIndices = s.equivocatingIndices := by
   unfold storeTargetCheckpointState at stored
   split at stored

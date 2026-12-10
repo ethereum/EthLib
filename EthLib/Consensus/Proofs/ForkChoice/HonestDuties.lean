@@ -28,7 +28,11 @@ variable {preset : Preset} {fork : Fork} (config : Config) (checks : SignatureCh
 
 /-- A store reads an attestation as an indexed attestation, as its handler of attestations does.
 
-The store takes the state of the target at the fork of the attestation.
+The store takes the state of the target at its own fork.
+
+That fork may be earlier than the fork of the attestation.
+
+It happens when a later-fork block carries an attestation whose target epoch is in an earlier fork.
 
 It reads the indices that the bits name there.
 
@@ -37,14 +41,14 @@ Before PQ the indexed attestation must be valid there, signature included.
 From PQ it carries the attesters and the data, with one attester at least, and no signature. -/
 def ReadsAttestation (store : Store preset) (attestation : Attestation preset fork)
     (indexed : IndexedAttestation preset fork) : Prop :=
-  ∃ withTarget targetState,
-    store.storeTargetCheckpointState config fork checks attestation.data.target = .ok withTarget ∧
-      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ ∧
+  ∃ withTarget target,
+    store.storeTargetCheckpointState config checks attestation.data.target = .ok withTarget ∧
+      withTarget.checkpointState attestation.data.target = .ok target ∧
       (∀ before : fork < .pq,
-        getIndexedAttestation config targetState attestation (.absent before) = .ok indexed ∧
-          isValidIndexedAttestation config checks targetState indexed = .ok true) ∧
+        getIndexedAttestation config target.state attestation (.absent before) = .ok indexed ∧
+          isValidIndexedAttestation config checks target.state indexed = .ok true) ∧
       (.pq ≤ fork →
-        getAttestingIndices config targetState attestation =
+        getAttestingIndices config target.state attestation =
             .ok indexed.attestingIndices.data.toList ∧
           indexed.attestingIndices.data.toList ≠ [] ∧ indexed.data = attestation.data)
 
@@ -268,15 +272,15 @@ def Votes {J : Set ValidatorIndex} (stable : ℕ)
     -- It never commits a slashable offence.
     ∃ n attestation indexed, VoteAt e v slot committeeIndex time n attestation indexed
 
-/-- The committee check passes whenever the store reads the target state at the attestation's fork.
+/-- The committee check passes whenever the store reads the target state, at its own fork.
 
 This condition does not require the target cache operations themselves to succeed. -/
 def VoteCommittees (store : Store preset)
     (attestation : Attestation preset fork) : Prop :=
-  ∀ withTarget targetState,
-    store.storeTargetCheckpointState config fork checks attestation.data.target = .ok withTarget →
-    withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
-    checkAttestationCommittees config targetState attestation = .ok ()
+  ∀ withTarget target,
+    store.storeTargetCheckpointState config checks attestation.data.target = .ok withTarget →
+    withTarget.checkpointState attestation.data.target = .ok target →
+    checkAttestationCommittees config target.state attestation = .ok ()
 
 /-- Assigned honest validators vote in the half-open slot interval `[first, last)`.
 
@@ -412,7 +416,7 @@ private theorem readsAttestation_firstSeat {config : Config} {store : Store pres
     rw [Std.TreeMap.contains_eq_isSome_getElem?, stored]
     rfl
   have targetOk :
-      store.storeTargetCheckpointState config fork .acceptAll attestation.data.target =
+      store.storeTargetCheckpointState config .acceptAll attestation.data.target =
         .ok store := by
     simp [Store.storeTargetCheckpointState, contains, pure, Except.pure]
   have stateOk : store.checkpointState attestation.data.target = .ok ⟨fork, state⟩ := by
@@ -442,7 +446,7 @@ private theorem readsAttestation_firstSeat {config : Config} {store : Store pres
   have single : indexed.attestingIndices.data.toList = [v] := by
     rw [indices]
   suffices valid : isValidIndexedAttestation config .acceptAll state indexed = .ok true from
-    ⟨indexed, ⟨store, state, targetOk, stateOk, fun _ => ⟨indexedOk, valid⟩,
+    ⟨indexed, ⟨store, ⟨fork, state⟩, targetOk, stateOk, fun _ => ⟨indexedOk, valid⟩,
       fun later => absurd later (Nat.not_le.mpr bls)⟩, single⟩
   -- The validator sits in a committee, so it is in the registry, and every signature passes.
   obtain ⟨validator, found, -⟩ :=
@@ -614,7 +618,7 @@ theorem exists_votes_execution {anchorState : BeaconState preset fork}
     obtain ⟨readIndexed, -⟩ := signedRead bls
     rw [member.2]
     -- The read succeeds, so the signers have a value, and the indexed form keeps the data.
-    cases computed : getAttestingIndices config targetState attestation with
+    cases computed : getAttestingIndices config targetState.state attestation with
     | error failure =>
       rw [← getIndexedAttestation_eq_error_iff (proof := .absent bls), readIndexed] at computed
       cases computed

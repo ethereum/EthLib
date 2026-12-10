@@ -326,7 +326,8 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
   --
   -- The vote is a statement of a message sent by now, of a slot before the store's slot.
   obtain ⟨m, sent, signed, before⟩ := e.exists_sent_of_votesBelow anchored start anchorSlot slots
-    positive apart delay honest (absent w honest k high) below voteWalk slotOk
+    positive apart delay honest (absent w honest k high) (heldEarly w honest k high) below
+    voteWalk slotOk
   exact ⟨vote.1, voter, k, le_rfl, m, sent, vote.2, signed, target, before⟩
 
 /-- Each up-to-date honest store's justified checkpoint after an epoch has an honest signer.

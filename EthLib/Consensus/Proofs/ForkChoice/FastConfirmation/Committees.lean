@@ -80,7 +80,10 @@ theorem Store.ForwardReachableWith.supportersOf_mem_committees_of_near
       (computeEpochAtSlot preset startSlot).toNat + 1)
     -- The rule reads the committees in the state of the head.
     (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot lastSlot =
-      .ok participants) :
+      .ok participants)
+    -- The next fork, if any, starts after the current epoch.
+    (forkWindow : ∀ next ∈ config.nextFork fork,
+      (computeEpochAtSlot preset currentSlot).toNat < next.2.toNat) :
     ∀ v ∈ store.supportersOf fork balanceSource ⟨root, .pending⟩, v ∈ participants := by
   intro v supporter
   have found : store.blocks[root]? = some block := Store.block_ok_iff.mp blockOk
@@ -122,7 +125,12 @@ theorem Store.ForwardReachableWith.supportersOf_mem_committees_of_near
   -- The target state and the head state agree on the committees of the vote.
   obtain ⟨targetState, index, committee, targetFound, below, committeeOk, member⟩ :=
     origin.exists_mem_committee
-  obtain ⟨targetValue, rfl⟩ := reached.reachable.checkpointState_of_fork targetFound
+  -- The target epoch is at most the current one, so no upgrade comes before it.
+  obtain ⟨targetValue, rfl⟩ := reached.reachable.checkpointState_of_fork
+    (fun next scheduled => by
+      have := forkWindow next scheduled
+      rw [origin.targetEpoch]
+      omega) targetFound
   obtain ⟨kept, count⟩ := reached.committeesKept_of_voteOrigin anchorSlot minLookahead
     maxLookahead (by omega) found descends origin votedRoot voteDescends (by omega) targetFound
     headFound (by omega)
@@ -156,7 +164,10 @@ theorem Store.ForwardReachableWith.supportersOf_mem_committees {checks : Signatu
     (partialRange : isFullValidatorSetCovered preset startSlot lastSlot = .ok false)
     -- The rule reads the committees in the state of the head.
     (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot lastSlot =
-      .ok participants) :
+      .ok participants)
+    -- The next fork, if any, starts after the current epoch.
+    (forkWindow : ∀ next ∈ config.nextFork fork,
+      (computeEpochAtSlot preset currentSlot).toNat < next.2.toNat) :
     ∀ v ∈ store.supportersOf fork balanceSource ⟨root, .pending⟩, v ∈ participants :=
   reached.supportersOf_mem_committees_of_near anchorSlot minLookahead maxLookahead ring slotOk
     blockOk startLe lastOk descends
@@ -165,7 +176,7 @@ theorem Store.ForwardReachableWith.supportersOf_mem_committees {checks : Signatu
       obtain ⟨-, value⟩ := subChecked_ok_iff.mp lastOk
       simp only [UInt64.toNat_one] at value
       omega))
-    participantsOk
+    participantsOk forkWindow
 
 /-- Lemmas 4 and 3 for a confirmed block whose range of the adversary holds part of an epoch.
 
@@ -212,6 +223,9 @@ theorem Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRang
     (partialRange : isFullValidatorSetCovered preset startSlot lastSlot = .ok false)
     (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot lastSlot =
       .ok participants)
+    -- The next fork, if any, starts after the current epoch.
+    (forkWindow : ∀ next ∈ config.nextFork fork,
+      (computeEpochAtSlot preset currentSlot).toNat < next.2.toNat)
     -- The head descends from the block.
     (descends : store.isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
@@ -237,7 +251,7 @@ theorem Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRang
   Store.lt_two_mul_honest_supportersOf_of_isOneConfirmed indexable slotOk blockOk parentOk boostOk
     firstOk lastOk maximumOk discountOk adversaryOk rangeOk participantsOk confirmed
     (reached.supportersOf_mem_committees anchorSlot minLookahead maxLookahead ring slotOk
-      blockOk startLe lastOk descends partialRange participantsOk)
+      blockOk startLe lastOk descends partialRange participantsOk forkWindow)
     aligned increment dishonest byzantine
 
 end EthLib.Consensus

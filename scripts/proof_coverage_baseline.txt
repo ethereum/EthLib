@@ -7480,6 +7480,15 @@ touched pectra EthLib.Consensus.Store.forkedBlockState
 touched fusaka EthLib.Consensus.Store.forkedBlockState
 touched glamsterdam EthLib.Consensus.Store.forkedBlockState
 touched hegota EthLib.Consensus.Store.forkedBlockState
+touched phase0 EthLib.Consensus.Store.forkedBlockStateAtEpoch
+touched altair EthLib.Consensus.Store.forkedBlockStateAtEpoch
+touched bellatrix EthLib.Consensus.Store.forkedBlockStateAtEpoch
+touched shapella EthLib.Consensus.Store.forkedBlockStateAtEpoch
+touched dencun EthLib.Consensus.Store.forkedBlockStateAtEpoch
+touched pectra EthLib.Consensus.Store.forkedBlockStateAtEpoch
+touched fusaka EthLib.Consensus.Store.forkedBlockStateAtEpoch
+touched glamsterdam EthLib.Consensus.Store.forkedBlockStateAtEpoch
+touched hegota EthLib.Consensus.Store.forkedBlockStateAtEpoch
 touched phase0 EthLib.Consensus.Store.getAdversarialWeight
 touched altair EthLib.Consensus.Store.getAdversarialWeight
 touched bellatrix EthLib.Consensus.Store.getAdversarialWeight

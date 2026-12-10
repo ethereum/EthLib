@@ -602,12 +602,62 @@ theorem catchUp_ne_tickNotAdvancing {tickSlot slot : Slot} (start : Store preset
                 omega
       · simp [pure, Except.pure] at stalled
 
+/-- The state of a block at an epoch is the state after that block, with its fork.
+
+It is that state when it is at the start of the epoch or later.
+
+Otherwise it is that state advanced to the start of the epoch, across the upgrades on the way. -/
+theorem forkedBlockStateAtEpoch_ok_iff {checks : SignatureChecks} {root : Root} {epoch : Epoch}
+    {state : ForkedBeaconState preset} :
+    store.forkedBlockStateAtEpoch config checks root epoch = .ok state ↔
+      ∃ base start, store.blockStates[root]? = some base ∧
+        computeStartSlotAtEpoch preset epoch = .ok start ∧
+        ((start ≤ base.state.slot ∧ state = base) ∨
+          (base.state.slot < start ∧ processSlotsAcross config checks base start = .ok state)) := by
+  unfold forkedBlockStateAtEpoch
+  constructor
+  · intro computed
+    simp only [bind_ok_iff] at computed
+    obtain ⟨base, found, start, startOk, computed⟩ := computed
+    refine ⟨base, start, forkedBlockState_ok_iff.mp found, mapError_ok_iff.mp startOk, ?_⟩
+    split at computed
+    · exact .inr ⟨‹_›, mapError_ok_iff.mp computed⟩
+    · simp only [pure, Except.pure, Except.ok.injEq] at computed
+      exact .inl ⟨UInt64.not_lt.mp ‹_›, computed.symm⟩
+  · rintro ⟨base, start, found, startOk, (⟨le, rfl⟩ | ⟨lt, slots⟩)⟩
+    · simp [forkedBlockState_ok_iff.mpr found, startOk, Except.mapError, UInt64.not_lt.mpr le,
+        bind, Except.bind, pure, Except.pure]
+    · simp [forkedBlockState_ok_iff.mpr found, startOk, Except.mapError, lt, slots,
+        bind, Except.bind]
+
+/-- Before the next fork, the state of a block at an epoch is its lookahead state at its fork.
+
+The start of the epoch comes before the first slot of the next fork, so the slots cross no upgrade.
+-/
+theorem forkedBlockStateAtEpoch_of_lookaheadState {checks : SignatureChecks} {root : Root}
+    {epoch : Epoch} {start : Slot} {base boundary : BeaconState preset fork}
+    (found : store.blockStates[root]? = some ⟨fork, base⟩)
+    (startOk : computeStartSlotAtEpoch preset epoch = .ok start)
+    -- The start of the epoch is before the first slot of the next fork, if any.
+    (before : ∀ next ∈ config.nextFork fork,
+      start.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    (ran : lookaheadState config checks base start = .ok boundary) :
+    store.forkedBlockStateAtEpoch config checks root epoch = .ok ⟨fork, boundary⟩ := by
+  refine forkedBlockStateAtEpoch_ok_iff.mpr ⟨_, start, found, startOk, ?_⟩
+  unfold lookaheadState at ran
+  split at ran
+  · rw [processSlotsAcross_of_before before, mapError_ok_iff.mp ran]
+    exact .inr ⟨‹_›, rfl⟩
+  · simp only [pure, Except.pure, Except.ok.injEq] at ran
+    subst ran
+    exact .inl ⟨UInt64.not_lt.mp ‹_›, rfl⟩
+
 /-- Storing the state of a target keeps the checkpoints, the blocks, their states and the clock.
 
 It keeps the unrealized justifications too. -/
 theorem storeTargetCheckpointState_frame {checks : SignatureChecks} {target : Checkpoint}
     {after : Store preset}
-    (stored : store.storeTargetCheckpointState config fork checks target = .ok after) :
+    (stored : store.storeTargetCheckpointState config checks target = .ok after) :
     store.CheckpointsAdvance after ∧ after.blocks = store.blocks ∧
       after.blockStates = store.blockStates ∧
       SameClock store after ∧ SameCheckpoints store after ∧
@@ -626,7 +676,7 @@ theorem storeTargetCheckpointState_frame {checks : SignatureChecks} {target : Ch
 /-- Storing the state of a target keeps the latest votes. -/
 theorem storeTargetCheckpointState_latestMessages {checks : SignatureChecks} {target : Checkpoint}
     {after : Store preset}
-    (stored : store.storeTargetCheckpointState config fork checks target = .ok after) :
+    (stored : store.storeTargetCheckpointState config checks target = .ok after) :
     after.latestMessages = store.latestMessages := by
   unfold storeTargetCheckpointState at stored
   split at stored
@@ -654,7 +704,7 @@ theorem onAttestation_steps {checks : SignatureChecks} {attestation : Attestatio
     ∃ stored target attesters,
       store.validateOnAttestation config attestation source.isFromBlock = .ok () ∧
       store.validateBlockShuffling attestation source = .ok () ∧
-      store.storeTargetCheckpointState config fork checks attestation.data.target = .ok stored ∧
+      store.storeTargetCheckpointState config checks attestation.data.target = .ok stored ∧
       stored.checkpointState attestation.data.target = .ok target ∧
       checkAttestationCommittees config target.state attestation = .ok () ∧
       getAttestingIndices config target.state attestation = .ok attesters ∧

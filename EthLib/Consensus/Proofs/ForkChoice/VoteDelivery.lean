@@ -184,15 +184,14 @@ theorem VoteAt.data_target {anchor : Store preset}
     split at storing
     · simp only [pure, Except.pure, Except.ok.injEq] at storing
       subst withTarget
-      obtain ⟨base, _, held, -⟩ := reachable.checkpointStatesFromBlocks
+      obtain ⟨_, -, computed⟩ := reachable.reachable.checkpointStatesAdvanced
         (Store.checkpointState_ok_iff.mp reading)
+      obtain ⟨_, _, held, -⟩ := Store.forkedBlockStateAtEpoch_ok_iff.mp computed
       exact reachable.known_of_blockState held
     · simp only [bind_ok_iff] at storing
       obtain ⟨computedState, computed, -⟩ := storing
-      unfold Store.computeCheckpointState Store.blockStateAtEpoch at computed
-      simp only [bind_ok_iff] at computed
-      obtain ⟨base, held, -⟩ := computed
-      exact reachable.known_of_blockState (Store.forkedBlockState_ok_iff.mp held)
+      obtain ⟨_, _, held, -⟩ := Store.forkedBlockStateAtEpoch_ok_iff.mp computed
+      exact reachable.known_of_blockState held
   obtain ⟨targetBlock, targetKnown⟩ := known
   obtain ⟨head, headOk, read⟩ := vote.honestData.target_read reachable anchorSlot
     anchorAtBoundary nonzero reachable targetKnown
@@ -440,7 +439,7 @@ theorem Store.onAttestation_eq_of_reads {store after : Store preset}
     {indexed : IndexedAttestation preset fork}
     (accepted : store.onAttestation config checks attestation source = .ok after)
     (reads : ReadsAttestation config checks store attestation indexed) :
-    ∃ withTarget, store.storeTargetCheckpointState config fork checks attestation.data.target =
+    ∃ withTarget, store.storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget ∧
       after = withTarget.updateLatestMessages indexed.attestingIndices.data.toList attestation := by
   obtain ⟨withTarget, targetState, stored, found, signed, later⟩ := reads
@@ -609,23 +608,22 @@ private theorem validateOnAttestation_of_facts {store : Store preset}
       ← epoch, checkpoint, dueOk, currentOk, dueBound, bind, Except.bind, pure, Except.pure,
       Except.mapError, discard, Functor.mapConst, Except.map]
 
-/-- A reachable store that can compute the state of a target can store it and read it back. -/
+/-- A store that can compute the state of a target can store it and read it back.
+
+The state read back is the one the store held already, or the one it computed. -/
 theorem Store.exists_storeTargetCheckpointState {store : Store preset}
-    {target : Checkpoint} {state : BeaconState preset fork}
-    (reachable : Store.ReachableAt config anchorState anchorBlock store)
-    (computed : store.computeCheckpointState config fork checks target = .ok state) :
+    {target : Checkpoint} {state : ForkedBeaconState preset}
+    (computed : store.computeCheckpointState config checks target = .ok state) :
     ∃ withTarget targetState,
-      store.storeTargetCheckpointState config fork checks target = .ok withTarget ∧
-      withTarget.checkpointState target = .ok ⟨fork, targetState⟩ := by
+      store.storeTargetCheckpointState config checks target = .ok withTarget ∧
+      withTarget.checkpointState target = .ok targetState := by
   by_cases cached : store.checkpointStates.contains target
   · have member := Std.TreeMap.contains_iff_mem.mp cached
     have present := Std.TreeMap.mem_iff_isSome_getElem?.mp member
-    obtain ⟨cached, found⟩ := Option.isSome_iff_exists.mp present
-    -- The store keeps each checkpoint state at its own fork.
-    obtain ⟨targetState, rfl⟩ := reachable.checkpointState_of_fork found
-    refine ⟨store, targetState, ?_, EthLib.Consensus.Store.checkpointState_ok_iff.mpr found⟩
+    obtain ⟨held, found⟩ := Option.isSome_iff_exists.mp present
+    refine ⟨store, held, ?_, EthLib.Consensus.Store.checkpointState_ok_iff.mpr found⟩
     simp [EthLib.Consensus.Store.storeTargetCheckpointState, cached, pure, Except.pure]
-  · refine ⟨{ store with checkpointStates := store.checkpointStates.insert target ⟨fork, state⟩ },
+  · refine ⟨{ store with checkpointStates := store.checkpointStates.insert target state },
       state, ?_, EthLib.Consensus.Store.checkpointState_ok_iff.mpr (by simp)⟩
     simp [EthLib.Consensus.Store.storeTargetCheckpointState, cached, computed, bind, Except.bind,
       pure, Except.pure]
@@ -638,11 +636,11 @@ theorem VoteAt.accepted_of_target_known {anchor : Store preset}
     {slot : Slot} {committeeIndex : CommitteeIndex} {deadline n k : ℕ}
     {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
     (vote : VoteAt e v slot committeeIndex deadline n attestation indexed)
-    (committees : ∀ withTarget targetState,
-      ((e.world n).state v).storeTargetCheckpointState config fork checks attestation.data.target =
+    (committees : ∀ withTarget target,
+      ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget →
-      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
-      checkAttestationCommittees config targetState attestation = .ok ())
+      withTarget.checkpointState attestation.data.target = .ok target →
+      checkAttestationCommittees config target.state attestation = .ok ())
     (nBound : (e.world n).time ≤ last) (kBound : (e.world k).time ≤ last)
     {targetBlock : ForkedBeaconBlock preset}
     (known : ((e.world k).state w).blocks[attestation.data.target.root]? = some targetBlock)
@@ -659,8 +657,12 @@ theorem VoteAt.accepted_of_target_known {anchor : Store preset}
   · obtain ⟨⟨u, n⟩, ⟨hu, hn⟩, ⟨v, m⟩, ⟨hv, hm⟩, root, collision, found⟩ := collision
     exact .inr ⟨u, hu, v, hv, n, m, hn, hm, root, collision, found⟩
   obtain ⟨sourceStore, sourceState, sourceStored, sourceRead, indexedOk, signed⟩ := vote.reads
-  obtain ⟨base, boundary, baseFound, boundaryOk, ran⟩ :=
-    e.targetState_fixedChecks anchored start honest sourceStored sourceRead
+  -- The voter read the state of the target's block at the target's epoch.
+  obtain ⟨base, boundary, baseFound, boundaryOk, ran⟩ := Store.forkedBlockStateAtEpoch_ok_iff.mp
+    (e.targetState_fixedChecks anchored start honest sourceStored sourceRead)
+  have voter := e.reachable
+    (fun u hu => (start u hu).symm ▸ EthLib.Consensus.Store.ReachableAt.anchor anchored) n v honest
+  obtain ⟨base, rfl⟩ := voter.blockState_of_fork baseFound
   have reached := e.reachable
     (fun u hu => (start u hu).symm ▸ EthLib.Consensus.Store.ReachableAt.anchor anchored) k w
     receiver
@@ -669,13 +671,12 @@ theorem VoteAt.accepted_of_target_known {anchor : Store preset}
   have baseEq := e.blockStates_eq anchored (start v honest) (start w receiver)
     (agree (v, n) ⟨honest, nBound⟩ (w, k) ⟨receiver, kBound⟩) baseFound receiverBaseFound
   subst receiverBase
-  have computed : ((e.world k).state w).computeCheckpointState config fork checks
-      attestation.data.target = .ok sourceState := by
-    simpa [EthLib.Consensus.Store.computeCheckpointState, EthLib.Consensus.Store.blockStateAtEpoch,
-      EthLib.Consensus.Store.forkedBlockState_ok_iff.mpr receiverBaseFound, forkedStateAt_self,
-      boundaryOk, lookaheadState, bind, Except.bind, Except.mapError] using ran
+  -- The receiver holds the same state for that block, so it computes the same target state.
+  have computed : ((e.world k).state w).computeCheckpointState config checks
+      attestation.data.target = .ok sourceState :=
+    Store.forkedBlockStateAtEpoch_ok_iff.mpr ⟨_, boundary, receiverBaseFound, boundaryOk, ran⟩
   obtain ⟨withTarget, targetState, stored, read⟩ :=
-    Store.exists_storeTargetCheckpointState reached computed
+    Store.exists_storeTargetCheckpointState computed
   rcases e.targetStates_eq_or_collision anchored start honest receiver nBound
       kBound sourceStored sourceRead stored read with stateEq | collision
   swap
@@ -717,11 +718,11 @@ theorem VoteAt.accepted_at_slot_of_payloadVote {anchor : Store preset}
     {slot current : Slot} {committeeIndex : CommitteeIndex} {deadline n arrival : ℕ}
     {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
     (vote : VoteAt e v slot committeeIndex deadline n attestation indexed)
-    (committees : ∀ withTarget targetState,
-      ((e.world n).state v).storeTargetCheckpointState config fork checks attestation.data.target =
+    (committees : ∀ withTarget target,
+      ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget →
-      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
-      checkAttestationCommittees config targetState attestation = .ok ())
+      withTarget.checkpointState attestation.data.target = .ok target →
+      checkAttestationCommittees config target.state attestation = .ok ())
     (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok current)
     (recent : attestation.data.target.epoch = computeEpochAtSlot preset current ∨
       attestation.data.target.epoch = saturatingSub (computeEpochAtSlot preset current) 1)
@@ -765,11 +766,11 @@ theorem VoteAt.accepted_at_next_slot_of_payloadVote {anchor : Store preset}
     {slot next : Slot} {committeeIndex : CommitteeIndex} {deadline n arrival : ℕ}
     {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
     (vote : VoteAt e v slot committeeIndex deadline n attestation indexed)
-    (committees : ∀ withTarget targetState,
-      ((e.world n).state v).storeTargetCheckpointState config fork checks attestation.data.target =
+    (committees : ∀ withTarget target,
+      ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget →
-      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
-      checkAttestationCommittees config targetState attestation = .ok ())
+      withTarget.checkpointState attestation.data.target = .ok target →
+      checkAttestationCommittees config target.state attestation = .ok ())
     (dataSlot : attestation.data.slot = slot)
     (nextOk : addChecked slot 1 = .ok next)
     (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok next)
@@ -871,11 +872,11 @@ theorem VoteAt.accepted_at_next_slot (preGloas : fork < .glamsterdam) {anchor : 
     {slot next : Slot} {committeeIndex : CommitteeIndex} {deadline n arrival : ℕ}
     {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
     (vote : VoteAt e v slot committeeIndex deadline n attestation indexed)
-    (committees : ∀ withTarget targetState,
-      ((e.world n).state v).storeTargetCheckpointState config fork checks attestation.data.target =
+    (committees : ∀ withTarget target,
+      ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget →
-      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
-      checkAttestationCommittees config targetState attestation = .ok ())
+      withTarget.checkpointState attestation.data.target = .ok target →
+      checkAttestationCommittees config target.state attestation = .ok ())
     (dataSlot : attestation.data.slot = slot)
     (nextOk : addChecked slot 1 = .ok next)
     (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok next)
@@ -912,11 +913,11 @@ theorem VoteAt.recorded_at_slot {Δ : ℕ} (sync : e.Synchronous Δ)
     {slot current : Slot} {committeeIndex : CommitteeIndex} {deadline n arrival endpoint : ℕ}
     {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
     (vote : VoteAt e v slot committeeIndex deadline n attestation indexed)
-    (committees : ∀ withTarget targetState,
-      ((e.world n).state v).storeTargetCheckpointState config fork checks attestation.data.target =
+    (committees : ∀ withTarget target,
+      ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget →
-      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
-      checkAttestationCommittees config targetState attestation = .ok ())
+      withTarget.checkpointState attestation.data.target = .ok target →
+      checkAttestationCommittees config target.state attestation = .ok ())
     (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok current)
     (recent : attestation.data.target.epoch = computeEpochAtSlot preset current ∨
       attestation.data.target.epoch = saturatingSub (computeEpochAtSlot preset current) 1)
@@ -980,11 +981,11 @@ theorem VoteAt.recorded_at_next_slot {Δ : ℕ} (sync : e.Synchronous Δ)
     {slot next : Slot} {committeeIndex : CommitteeIndex} {deadline n arrival endpoint : ℕ}
     {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
     (vote : VoteAt e v slot committeeIndex deadline n attestation indexed)
-    (committees : ∀ withTarget targetState,
-      ((e.world n).state v).storeTargetCheckpointState config fork checks attestation.data.target =
+    (committees : ∀ withTarget target,
+      ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget →
-      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
-      checkAttestationCommittees config targetState attestation = .ok ())
+      withTarget.checkpointState attestation.data.target = .ok target →
+      checkAttestationCommittees config target.state attestation = .ok ())
     (dataSlot : attestation.data.slot = slot)
     (nextOk : addChecked slot 1 = .ok next)
     (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok next)

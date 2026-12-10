@@ -935,6 +935,45 @@ theorem Store.ForwardReachable.justified_epoch_le_current {config : Config}
         (stateBound root state held)
   exact ⟨each _ (.inl rfl), each _ (.inr rfl)⟩
 
+/-- Both justified epochs are before an epoch whose first slot comes after every held state.
+
+Each justified checkpoint is that of the anchor, of a held state, or of the pull-up of one. -/
+theorem Store.ForwardReachable.justified_epoch_lt_of_held {config : Config}
+    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    {store : Store preset}
+    (forward : Store.ForwardReachable config anchorState anchorBlock store)
+    (sound : Invariant anchorState) {next : Epoch}
+    -- Every held state is before the first slot of that epoch.
+    (early : ∀ (root : Root) (state : BeaconState preset fork),
+      store.blockStates[root]? = some ⟨fork, state⟩ →
+      state.slot.toNat < next.toNat * preset.SLOTS_PER_EPOCH.toNat) :
+    store.justifiedCheckpoint.epoch.toNat < next.toNat ∧
+      store.unrealizedJustifiedCheckpoint.epoch.toNat < next.toNat := by
+  have reached := forward.reachable
+  have stateBound : ∀ (r : Root) (s : BeaconState preset fork),
+      store.blockStates[r]? = some ⟨fork, s⟩ → (getCurrentEpoch s).toNat < next.toNat := by
+    intro r s held
+    rw [getCurrentEpoch_toNat]
+    exact Nat.div_lt_of_lt_mul (Nat.mul_comm next.toNat _ ▸ early r s held)
+  have anchorBound : (getCurrentEpoch anchorState).toNat < next.toNat := by
+    obtain ⟨root, _, held⟩ := reached.anchor_known
+    obtain ⟨state, found, same, _⟩ := reached.blockStatesFromParents held
+    simpa only [same rfl] using stateBound root state found
+  have each : ∀ checkpoint, (checkpoint = store.justifiedCheckpoint ∨
+      checkpoint = store.unrealizedJustifiedCheckpoint) → checkpoint.epoch.toNat < next.toNat := by
+    intro checkpoint selected
+    rcases reached.justified_origins checkpoint selected with
+      ⟨root, _, rfl⟩ | ⟨root, state, held, rfl⟩ | ⟨root, state, pulled, held, run, rfl⟩
+    · exact anchorBound
+    · exact Nat.lt_of_le_of_lt (UInt64.le_iff_toNat_le.mp
+        (UInt64.le_trans ((reached.ordered sound).2 held).settled (getPreviousEpoch_le _)))
+        (stateBound root state held)
+    · have inv := (reached.ordered sound).2 held
+      exact Nat.lt_of_le_of_lt (UInt64.le_iff_toNat_le.mp
+        (processJustificationAndFinalization_invariant inv.ordered inv.settled run).2.2.1)
+        (stateBound root state held)
+  exact ⟨each _ (.inl rfl), each _ (.inr rfl)⟩
+
 /-- From Gloas, a forward store with its epoch within a horizon keeps its registries in the limit.
 
 The anchor's registry must leave room for the pending deposits of each epoch up to the horizon.

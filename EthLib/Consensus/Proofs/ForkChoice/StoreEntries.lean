@@ -153,7 +153,7 @@ private theorem onTick_keeps {timeMs : UInt64} {after : Store preset}
 
 private theorem storeTargetCheckpointState_keeps {checks : SignatureChecks} {target : Checkpoint}
     {after : Store preset}
-    (stored : a.storeTargetCheckpointState config fork checks target = .ok after) :
+    (stored : a.storeTargetCheckpointState config checks target = .ok after) :
     Fixes fork a after := by
   unfold storeTargetCheckpointState at stored
   split at stored

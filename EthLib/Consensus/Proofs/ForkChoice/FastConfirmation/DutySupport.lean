@@ -281,11 +281,11 @@ theorem Execution.latest_rank_of_voteAt {Δ time : ℕ} (dutyCtx : DutyCtx (e :=
     {slot followingSlot : Slot} {committee : CommitteeIndex} {deadline n : ℕ}
     {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
     (vote : VoteAt e v slot committee deadline n attestation indexed)
-    (committees : ∀ withTarget targetState,
-      ((e.world n).state v).storeTargetCheckpointState config fork checks attestation.data.target =
+    (committees : ∀ withTarget target,
+      ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
         .ok withTarget →
-      withTarget.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ →
-      checkAttestationCommittees config targetState attestation = .ok ())
+      withTarget.checkpointState attestation.data.target = .ok target →
+      checkAttestationCommittees config target.state attestation = .ok ())
     {slotTime followingTime : UInt64}
     (nextSlotOk : addChecked slot 1 = .ok followingSlot)
     (slotTimeOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok slotTime)

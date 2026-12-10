@@ -82,7 +82,11 @@ EthLib's choice: a state of an earlier fork always crosses the upgrades to the s
 
 The source keeps it within the lookahead.
 
-From PQ that state has keys, actives and a domain that the upgrade changes. -/
+From PQ that state has keys, actives and a domain that the upgrade changes.
+
+A state that reaches another fork than the topic's is an error, as for the state of the epoch.
+
+The handler of attestations reads such a target state at its own fork instead. -/
 def Store.voteState (config : Config) (fork : Fork) (checks : SignatureChecks)
     (store : Store preset)
     (root : Root) (epoch : Epoch) : Except ForkChoiceError (BeaconState preset fork) :=

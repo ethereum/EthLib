@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.ForkChoice.ReachableForks
 public import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
+public import EthLib.Consensus.Proofs.Transition.Schedule
 
 /-!
 # `Consensus.Proofs.ForkChoice.PqCrossing`
@@ -13,6 +14,10 @@ So the first PQ block may build on a Heze block: it runs from the Heze state, ac
 That block keeps the votes of the payload committee on its Heze parent.
 
 The payload timeliness of the parent still reads those votes at the Heze committee size.
+
+The state of a target checkpoint crosses the upgrades from the state of its block to its epoch.
+
+So it is of the fork of that epoch, which may be earlier than the fork of the attestation.
 -/
 
 @[expose] public section
@@ -78,6 +83,52 @@ theorem onBlock_first_pq_keeps_parent_votes {anchorFork : Fork}
   simp only [payloadTimeliness, ptcVotes, voted, verified, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, bind, Except.bind, pure, Except.pure, Except.ok.injEq]
   exact Bool.eq_iff_iff.mpr (majority.trans decide_eq_true_iff.symm)
+
+/-- The state of a checkpoint is the state of its block advanced across the upgrades to its epoch.
+
+It is then of the fork of that epoch, when the forks start in order.
+
+The state of the block must be on the schedule and before the start of the epoch.
+
+That fork may be earlier than the fork of a vote for the checkpoint. -/
+theorem computeCheckpointState_forkAtEpoch {store : Store preset} {checks : SignatureChecks}
+    {target : Checkpoint} {base advanced : ForkedBeaconState preset} {start : Slot}
+    (ordered : config.ForkEpochsOrdered)
+    (found : store.blockStates[target.root]? = some base) (on : OnSchedule config base)
+    (startOk : computeStartSlotAtEpoch preset target.epoch = .ok start)
+    (earlier : base.state.slot < start)
+    (slots : processSlotsAcross config checks base start = .ok advanced) :
+    store.computeCheckpointState config checks target = .ok advanced ∧
+      advanced.fork = config.forkAtEpoch target.epoch := by
+  refine ⟨forkedBlockStateAtEpoch_ok_iff.mpr ⟨base, start, found, startOk, .inr ⟨earlier, slots⟩⟩,
+    ?_⟩
+  -- The slots keep the state on the schedule, and they end at the start of the epoch.
+  have reached : OnSchedule config advanced := processSlotsAcross_onSchedule ordered on slots
+  -- The start of the epoch is after a slot, so an epoch has slots.
+  have positive : 0 < preset.SLOTS_PER_EPOCH := by
+    have startNat := (computeStartSlotAtEpoch_ok_iff.mp startOk).2
+    have := UInt64.lt_iff_toNat_lt.mp earlier
+    refine UInt64.lt_iff_toNat_lt.mpr (Nat.pos_of_ne_zero fun zero => ?_)
+    rw [zero, Nat.mul_zero] at startNat
+    omega
+  unfold OnSchedule at reached
+  rw [reached, (processSlotsAcross_slot slots).2,
+    computeEpochAtSlot_computeStartSlotAtEpoch positive startOk]
+
+/-- A block state at the first slot of the epoch of a checkpoint is its state as is.
+
+On the schedule, that state is of the fork of the epoch too. -/
+theorem computeCheckpointState_forkAtEpoch_of_start {store : Store preset}
+    {checks : SignatureChecks} {target : Checkpoint} {base : ForkedBeaconState preset}
+    (positive : 0 < preset.SLOTS_PER_EPOCH)
+    (found : store.blockStates[target.root]? = some base) (on : OnSchedule config base)
+    (startOk : computeStartSlotAtEpoch preset target.epoch = .ok base.state.slot) :
+    store.computeCheckpointState config checks target = .ok base ∧
+      base.fork = config.forkAtEpoch target.epoch := by
+  refine ⟨forkedBlockStateAtEpoch_ok_iff.mpr
+    ⟨base, _, found, startOk, .inl ⟨UInt64.le_refl _, rfl⟩⟩, ?_⟩
+  unfold OnSchedule at on
+  rw [on, computeEpochAtSlot_computeStartSlotAtEpoch positive startOk]
 
 end Store
 
