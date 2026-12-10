@@ -4,15 +4,17 @@ public import EthLib.Consensus.Proofs.ForkChoice.HonestDuties
 public import EthLib.Consensus.Proofs.SlashingProtectionCollision
 
 /-!
-# Proofs: a signer that follows EIP-3076 meets the slashable clause of the honest signing rule
+# Proofs: the slashable clause of the honest signing rule, from slashing protection
 
 The rule asks that no vote of the validator in its view is slashable with the new vote.
 
-A signer accounts for a vote when it signed it, or its starting file records it.
+A signer accounts for a vote when it signed it, or its starting file records the vote's epochs.
 
-So when the signer accounts for each vote of the validator in its view, the clause holds.
+It also accounts for a vote older than each vote of a nonempty starting file.
 
-Otherwise SHA-256 collides on the signing data of the new vote and one of those votes.
+Let the signer account for each vote of the validator in its view.
+
+Then the clause holds, or SHA-256 collides on the signing data of the new vote and one of those.
 -/
 
 @[expose] public section
@@ -23,7 +25,7 @@ open Base Serialization.Ssz Cryptography.Bls
 
 variable {preset : Preset} {fork : Fork}
 
-/-- A signed vote meets the slashable clause of the honest signing rule, unless SHA-256 collides.
+/-- A vote that a run of the signer signs meets the slashable clause, unless SHA-256 collides.
 
 The signer must account for each vote of the validator in its view.
 
@@ -39,7 +41,7 @@ theorem maySign_notSlashable_or_collision_of_importAndSignAttestations
     -- The signer accounts for each vote of the validator in its view.
     (covered : ∀ m ∈ view, ∀ y ∈ statements config checks anchorState anchorBlock m,
       y.1 = validator → AttestationSignerCovers signingRootOf pubkey start steps y.2)
-    -- The root that the signer takes for each vote is its signing root in the domain of the vote.
+    -- The root that the signer takes for each vote is its signing root in a domain chosen per vote.
     (domainOf : AttestationData → Domain)
     (rooted : ∀ vote, computeSigningRoot vote (domainOf vote) = .ok (signingRootOf vote)) :
     (∀ m ∈ view, ∀ y ∈ statements config checks anchorState anchorBlock m, y.1 = validator →

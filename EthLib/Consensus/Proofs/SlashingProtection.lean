@@ -602,7 +602,8 @@ theorem signingRoot_eq_of_isSlashableWith_eq_false {signingRootOf : AttestationD
 
 /-- A record without a signing root that a check passed is not slashable with the new vote.
 
-Such a record is a different vote from every new vote, so it excludes a double vote outright. -/
+The check counts such a record as a different vote from every new vote, so it refuses a double vote.
+-/
 theorem isSlashableAttestationData_eq_false_of_isSlashableWith_none
     {old data : AttestationData} {root : Root}
     (passed : (⟨old.source.epoch, old.target.epoch, none⟩ : SignedAttestationRecord).isSlashableWith
