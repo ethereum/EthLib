@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `churnTerm_le` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the churn term of a justification step before Gloas (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  The term is the stake of the validators active in the previous epoch and not in the current one, which all exit at the current epoch.
+  A run from a state `x` from Electra bounds it by the validators already exiting there at `x`, one churn and one straddling call per queue, and the rise of the charged effective balances (`Run.departureRise`, new).
+  `departure_charges_at_epoch_le` (new, same file) bounds the charges of a run at one exit epoch, through `DepartureQueueTrace.epoch_le_weighted` (new, `DepartureQueue/Trace.lean`).
+  `Run.exitingStake_le` (new, same file) bounds the stake that exits at one epoch by those charges, and `Run.departure_origin_of_lt_glamsterdam` (new, `DepartureQueue/Charges.lean`) finds the charge of each exit.
+  `Run.departureCharge_amount_le` (`DepartureQueue/Window.lean`) moves from a private lemma of `DirectSafety/ExitCarry.lean`, which reads it.
+  No existing statement changes.
+
 - In Lean, `keccak256Indifferentiable` (new, `Cryptography/Proofs/Hash/Keccak/SpongeTight.lean`) proves `Keccak256Indifferentiable`, which was a hypothesis.
   It states that Keccak-256 over a uniform permutation is indifferentiable from a random oracle.
   Its bound is the closed form of [Bertoni et al.](https://keccak.team/files/SpongeIndifferentiability.pdf), §4.3, equation (6).

@@ -3,6 +3,10 @@ module
 public import EthLib.Consensus.Proofs.Transition.DepartureQueue.Charges
 public import EthLib.Consensus.Proofs.Transition.DepartureQueue.Sites
 public import EthLib.Consensus.Proofs.Transition.DepartureQueue.PreElectra
+public import EthLib.Consensus.Proofs.Transition.FfgStake
+import EthLib.Consensus.Proofs.Transition.FfgJustification
+import EthLib.Consensus.Proofs.Transition.ValidatorCaps
+import EthLib.Consensus.Proofs.Transition.Totality.Rewards
 -- The proofs use the private indexed traces and the counts of partial withdrawals.
 import all EthLib.Consensus.Proofs.Transition.DepartureQueue.Sites
 -- The proofs use the private cohort bounds for the part of a run before Electra.
@@ -301,8 +305,7 @@ theorem departure_charges_le_window_electra_cap {x y : ForkedBeaconState preset}
 
 /-- From Electra, the departures that a run charges at one exit epoch fit one churn per queue.
 
-Each queue adds one straddling call, or only its churn left at `x` when it is already at that
-epoch.
+Each queue adds one straddling call, unless it is already at that epoch at `x`.
 
 The exit churn where each step starts is at most `exitCap`, and each charge at most `big`. -/
 theorem departure_charges_at_epoch_le {x y : ForkedBeaconState preset}
@@ -1206,6 +1209,165 @@ theorem departure_charges_le_window {g x y : ForkedBeaconState preset}
   have consolidations := Nat.mul_le_mul_right consolidationCap
     (horizon (max (consolidationQueueStart x) config.ELECTRA_FORK_EPOCH.toNat))
   rw [Nat.mul_add (high + 2 - (getCurrentEpoch x.state).toNat) (_ + _), Nat.mul_add]
+  omega
+
+/-! ## The stake that leaves at one epoch -/
+
+/-- Every charge of a run from a state reached from genesis is at most the Electra cap. -/
+theorem _root_.EthLib.Consensus.Run.departureCharge_amount_le {g w x : ForkedBeaconState preset}
+    (suffix : Run config checks w x) (shared : Run config checks g w)
+    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset) :
+    ∀ c ∈ suffix.departureCharges, c.amount ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat := by
+  induction suffix with
+  | nil => simp [Run.departureCharges]
+  | @snoc middle last pre step ih =>
+    intro charge member
+    rcases List.mem_append.mp member with earlier | latest
+    · exact ih charge earlier
+    · obtain ⟨⟨old, i⟩, present, added⟩ := List.mem_filterMap.mp latest
+      dsimp only at added
+      split at added
+      · cases added
+      · split at added
+        · cases Option.some.inj added
+          have found : middle.state.validators.data[i]? = some old := by
+            simpa only [Array.getElem?_toList] using List.mem_zipIdx_iff_getElem?.mp present
+          -- The charge is an effective balance of a state reached from genesis.
+          have capped := UInt64.le_iff_toNat_le.mp ((shared.append pre).effectiveBalance_capped
+            genesis caps old (Array.mem_of_getElem? found))
+          have largest := withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset
+            middle.fork old
+          have activation := UInt64.le_iff_toNat_le.mp caps.activation
+          have compounding := UInt64.le_iff_toNat_le.mp caps.compounding
+          unfold Preset.largestEffectiveBalance at largest
+          dsimp only
+          omega
+        · cases added
+
+
+/-- How far the effective balances of the validators that a run charges at one exit epoch rise.
+
+Each charge reads the effective balance before the step that assigns the exit.
+
+The rise reads it at the end of the run. -/
+def _root_.EthLib.Consensus.Run.departureRise {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (target : Nat) : Nat :=
+  ((tail.departureCharges.filter fun c => c.epoch = target).map fun c =>
+    balanceAt y.state c.index - c.amount).sum
+
+/-- Before Gloas, the stake that exits at one epoch at the end of a run is bounded by its charges.
+
+The validators that already exit there at the start of the run count apart.
+
+The others count the charges of the run at that epoch and the rise of the charged balances. -/
+theorem _root_.EthLib.Consensus.Run.exitingStake_le {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam) (target : Nat)
+    (exiting : Finset ValidatorIndex)
+    -- Each member exits at the epoch at the end of the run.
+    (exits : ∀ i ∈ exiting, ∃ v, y.state.validators.data[i.toNat]? = some v ∧
+      v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧ v.exitEpoch.toNat = target) :
+    Models.stake (fun i => balanceAt y.state i.toNat) exiting ≤
+      -- The members that already exit at the epoch at the start.
+      Models.stake (fun i => balanceAt y.state i.toNat) (exiting.filter fun i =>
+        ∃ old, x.state.validators.data[i.toNat]? = some old ∧ old.exitEpoch.toNat = target) +
+      -- The charges of the run at the epoch.
+      ((tail.departureCharges.filter fun c => c.epoch = target).map (·.amount)).sum +
+      -- The rise of the charged effective balances.
+      tail.departureRise target := by
+  classical
+  let weight := fun i : ValidatorIndex => balanceAt y.state i.toNat
+  let inherited := exiting.filter fun i =>
+    ∃ old, x.state.validators.data[i.toNat]? = some old ∧ old.exitEpoch.toNat = target
+  let charged := tail.departureCharges.filter fun c => c.epoch = target
+  -- Every other member has a charge at the epoch, with its own position.
+  have covered : ∀ i ∈ exiting \ inherited, i.toNat ∈ (charged.map (·.index)).toFinset := by
+    intro i member
+    simp only [Finset.mem_sdiff, inherited, Finset.mem_filter, not_and] at member
+    obtain ⟨v, found, assigned, epoch⟩ := exits i member.1
+    rcases tail.departure_origin_of_lt_glamsterdam early i.toNat v found assigned with
+      ⟨old, oldFound, same⟩ | ⟨charge, present, index, chargeEpoch⟩
+    · exact absurd ⟨old, oldFound, by rw [same, epoch]⟩ (member.2 member.1)
+    · simp only [List.mem_toFinset, List.mem_map]
+      exact ⟨charge, List.mem_filter.mpr ⟨present, by simp [chargeEpoch, epoch]⟩, index⟩
+  -- A run charges each position once, so the charged positions sum without repeats.
+  have unique : (charged.map (·.index)).Nodup :=
+    (departureCharges_run_indices tail).sublist (List.Sublist.map _ List.filter_sublist)
+  have others : Models.stake weight (exiting \ inherited) ≤
+      (charged.map fun c => balanceAt y.state c.index).sum := by
+    unfold Models.stake
+    rw [← Finset.sum_image (f := fun n => balanceAt y.state n)
+      (fun _ _ _ _ same => UInt64.toNat_inj.mp same)]
+    calc
+      _ ≤ ∑ n ∈ (charged.map (·.index)).toFinset, balanceAt y.state n :=
+        Finset.sum_le_sum_of_subset (fun n member => by
+          obtain ⟨i, inside, rfl⟩ := Finset.mem_image.mp member
+          exact covered i inside)
+      _ = _ := by rw [List.sum_toFinset _ unique, List.map_map]; rfl
+  -- Each charged balance is its charge plus its rise.
+  have split : (charged.map fun c => balanceAt y.state c.index).sum ≤
+      (charged.map (·.amount)).sum + tail.departureRise target := by
+    unfold Run.departureRise
+    change _ ≤ (charged.map (·.amount)).sum +
+      (charged.map fun c => balanceAt y.state c.index - c.amount).sum
+    rw [← List.sum_map_add]
+    exact List.sum_le_sum fun c _ => by omega
+  have parts := Models.stake_add_stake_sdiff (w := weight) inherited exiting
+  rw [Finset.sdiff_eq_empty_iff_subset.mpr (Finset.filter_subset _ _), Models.stake_empty]
+    at parts
+  change Models.stake weight exiting ≤
+    Models.stake weight inherited + (charged.map (·.amount)).sum + tail.departureRise target
+  omega
+
+/-- Before Gloas, the churn term of a justification step is bounded by the departures of a run.
+
+The term is the stake of the validators active in the previous epoch and not in the current one.
+
+The run starts from Electra, and each of its charges is at most `big`. -/
+theorem churnTerm_le {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
+    -- An epoch has at least two slots, so the current epoch is not the far future.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (within : y.state.RegistryWithinLimit) (cap big : Nat)
+    -- The consolidation churn where each site of the run reads it is at most `cap`.
+    (rates : ∀ site ∈ tail.consolidationSites,
+      ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
+        getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap)
+    (bounded : ∀ charge ∈ tail.departureCharges, charge.amount ≤ big) :
+    Models.stake (fun i => balanceAt y.state i.toNat)
+        ((getActiveValidatorIndices y.state (getPreviousEpoch y.state)).toFinset \
+          (getActiveValidatorIndices y.state (getCurrentEpoch y.state)).toFinset) ≤
+      -- The validators that already exit at the current epoch at the start of the run.
+      Models.stake (fun i => balanceAt y.state i.toNat)
+        (((getActiveValidatorIndices y.state (getPreviousEpoch y.state)).toFinset \
+          (getActiveValidatorIndices y.state (getCurrentEpoch y.state)).toFinset).filter
+            fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
+              old.exitEpoch.toNat = (getCurrentEpoch y.state).toNat) +
+      -- One exit churn and one straddling call, or the exit churn left at that epoch.
+      (if (x.state.earliestExitEpoch electra).toNat < (getCurrentEpoch y.state).toNat then
+          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat + big
+        else if (x.state.earliestExitEpoch electra).toNat = (getCurrentEpoch y.state).toNat then
+          (x.state.exitBalanceToConsume electra).toNat else 0) +
+      -- The same for the consolidation queue, with its churn at most `cap`.
+      (if (x.state.earliestConsolidationEpoch electra).toNat < (getCurrentEpoch y.state).toNat
+          then cap + big
+        else if (x.state.earliestConsolidationEpoch electra).toNat =
+            (getCurrentEpoch y.state).toNat then
+          (x.state.consolidationBalanceToConsume electra).toNat else 0) +
+      -- The rise of the effective balances charged at that epoch.
+      tail.departureRise (getCurrentEpoch y.state).toNat := by
+  -- Each validator of the term exits at the current epoch.
+  have stake := tail.exitingStake_le early (getCurrentEpoch y.state).toNat _ fun i member => by
+    obtain ⟨v, found, exit⟩ := exists_exitEpoch_eq_of_mem_sdiff_active within member
+    exact ⟨v, found, exit ▸ getCurrentEpoch_ne_farFuture twoSlots y.state, by rw [exit]⟩
+  -- Before Gloas the exit churn is at most its cap, and every registry position fits 64 bits.
+  have charges := departure_charges_at_epoch_le tail electra (getCurrentEpoch y.state).toNat cap
+    config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat big
+    (fun {u _} _ contained =>
+      let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
+      BeaconState.RegistryWithinLimit.indexable (u.state.validators.size_le uEarly))
+    (fun {u _} _ contained =>
+      let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
+      ExitRateBelow.of_max uEarly u.state) rates bounded
   omega
 
 end EthLib.Consensus.DirectSafety

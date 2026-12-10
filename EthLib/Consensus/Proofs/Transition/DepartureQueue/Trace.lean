@@ -476,10 +476,7 @@ private theorem DepartureQueueCall.epoch_spend (call : DepartureQueueCall)
 
 /-- The weighted calls of a trace that land at one epoch spend at most its potential.
 
-Each weight is at most the amount of its call and at most `big`, and each rate at most `cap`.
-
-So they spend at most one churn and one straddling call, or the churn left when the trace starts
-at that epoch. -/
+Each weight is at most the amount of its call and at most `big`, and each rate at most `cap`. -/
 theorem DepartureQueueTrace.epoch_le_weighted (target cap big : Nat) :
     ∀ (items : List (DepartureQueueCall × Nat)) {earliest epoch : Epoch} {available left : Gwei},
       DepartureQueueTrace earliest available (items.map (·.1)) epoch left →

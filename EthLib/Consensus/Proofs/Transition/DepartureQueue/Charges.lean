@@ -212,6 +212,45 @@ theorem _root_.EthLib.Consensus.Run.departure_baseline
     · obtain ⟨charge, member, index, _⟩ := charged
       exact False.elim ((List.find?_eq_none.mp selected charge member) (by simp [index]))
 
+/-- Before Gloas, every assigned exit at the end of a run was inherited or charged.
+
+A validator that the run appends has no exit when it joins, so a later step charges it. -/
+theorem _root_.EthLib.Consensus.Run.departure_origin_of_lt_glamsterdam
+    {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    (early : y.fork < .glamsterdam) (i : Nat) (v : Validator)
+    (found : y.state.validators.data[i]? = some v)
+    (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    (∃ old, x.state.validators.data[i]? = some old ∧ old.exitEpoch = v.exitEpoch) ∨
+      ∃ charge ∈ tail.departureCharges, charge.index = i ∧ charge.epoch = v.exitEpoch.toNat := by
+  by_cases inside : i < x.state.validators.data.size
+  · exact tail.departure_origin i inside v found assigned
+  induction tail generalizing v with
+  | nil => exact absurd (Array.getElem?_eq_some_iff.mp found).1 inside
+  | @snoc middle last pre step ih =>
+    have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
+    by_cases present : i < middle.state.validators.data.size
+    · let old := middle.state.validators.data[i]
+      have oldFound : middle.state.validators.data[i]? = some old := by simp [old, present]
+      by_cases pending : old.exitEpoch = FAR_FUTURE_EPOCH
+      · -- The last step assigns the exit, so it charges the validator.
+        obtain ⟨charge, member, index, epoch⟩ :=
+          (Run.nil.snoc step).departure_charge_of_assigned i old v oldFound found pending assigned
+        exact Or.inr ⟨charge, List.mem_append_right _ member, index, epoch⟩
+      · -- The last step keeps the exit, which an earlier step charged.
+        obtain ⟨w, current, kept⟩ :=
+          (RegistryLifecycle.chainStep step.chainStep).validators i old oldFound
+        have same : w = v := Option.some.inj (current.symm.trans found)
+        have exit : v.exitEpoch = old.exitEpoch := same ▸ kept.exitEpoch pending
+        rcases ih middleEarly old oldFound pending with inherited | charged
+        · obtain ⟨initial, initialFound, epoch⟩ := inherited
+          exact Or.inl ⟨initial, initialFound, epoch.trans exit.symm⟩
+        · obtain ⟨charge, member, index, epoch⟩ := charged
+          exact Or.inr ⟨charge, List.mem_append_left _ member, index,
+            by simpa [exit] using epoch⟩
+    · -- A validator that the last step appends has no exit.
+      exact absurd (step.new_validators_unassigned early i v (Nat.le_of_not_lt present)
+        found).2 assigned
+
 /-- Queueing deposits keeps the queue fields and the effective balances of activated validators. -/
 private structure ElectraQueuesKept (a b : BeaconState preset .pectra) : Prop where
   slot : b.slot = a.slot

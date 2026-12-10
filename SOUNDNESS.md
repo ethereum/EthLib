@@ -6434,11 +6434,20 @@ Then twice the stake of the set of the target is at most three times the stake o
 The term is twice the stake of that set outside the active set of the current epoch, because the step divides by the active balance of the current epoch.
 `linkWithChurn_of_test` gives the same bound for one epoch whose test passes, when each counted attester is active in that epoch and cast a vote of the set for its link.
 `TargetFlagsVoted.attester` from Altair and `PendingVoted.attester` before it give that fact.
-With them, `linkWithChurn_of_test` would give the bound for the previous epoch when both pass, whose bit the finalization rules read; no theorem states that yet.
+`processJustificationAndFinalization_weighed` (same file) applies it to each recent epoch whose test passes, so it also gives the bound for the previous epoch when both pass, whose bit the finalization rules read.
 For the current epoch the term is zero.
 For the previous epoch, `exists_exitEpoch_eq_of_mem_sdiff_active` shows that it counts only validators that exit at the current epoch, when the registry stays within the limit of the preset.
 The theorem reads the unchecked active indices, and the bound makes each index equal to its registry position.
-The exit churn bounds that stake, but no theorem states that bound yet.
+`churnTerm_le` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds that stake, before Gloas, by a run from a state `x` from Electra to the state of the step.
+It charges four parts.
+The first is the stake of the validators that already exit at the current epoch at `x`.
+The second and third are one per queue: one churn and one straddling call when the queue at `x` is before the epoch, or the churn left at the epoch when the queue is already there.
+The last is the rise of the effective balances that the run charges at the epoch, from the charge to the step (`Run.departureRise`).
+A charge reads the effective balance when the exit is assigned, and from Electra a compounding validator may still gain rewards until it exits, so without the rise the bound is false.
+The rise is a term of the statement, not a bound: no theorem bounds it, as the weak subjectivity section says of the same rise.
+With no rise and no exits at the epoch at `x`, the term is at most the two churns and two straddling calls.
+Each straddling call is one charge, at most a bound `big` that the theorem takes; `Run.departureCharge_amount_le` gives `MAX_EFFECTIVE_BALANCE_ELECTRA` for a run from genesis.
+`departure_charges_at_epoch_le` (same file) gives the bound of the charges, and `Run.exitingStake_le` adds the other two parts.
 So one step gives the stake condition of a supermajority link of the model, up to that term.
 The beacon chain leaves slashed attesters out, and the model counts them, so the converse does not hold.
 The ancestry of the blocks of the link is not shown yet.
