@@ -195,6 +195,16 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_site {x y : ForkedBeaconSta
             assigned.1, assigned.2, rfl, rfl⟩
         · cases charged
 
+/-- A step charges each validator whose exit it assigns, at its effective balance before it. -/
+theorem _root_.EthLib.Consensus.Step.mem_departureCharges {x y : ForkedBeaconState preset}
+    (step : Step config checks x y) {i : Nat} {v w : Validator}
+    (before : x.state.validators.data[i]? = some v) (after : y.state.validators.data[i]? = some w)
+    (unset : v.exitEpoch = FAR_FUTURE_EPOCH) (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    ⟨i, w.exitEpoch.toNat, v.effectiveBalance.toNat⟩ ∈ step.departureCharges := by
+  refine List.mem_filterMap.mpr ⟨(v, i), ?_, ?_⟩
+  · simpa only [List.mem_zipIdx_iff_getElem?, Array.getElem?_toList] using before
+  · simp [after, unset, assigned]
+
 /-- Every assigned exit at the end of a run was assigned at its start or charged.
 
 Each step of the run that appends a validator at the position gives it no exit. -/

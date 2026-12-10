@@ -4,6 +4,8 @@ public import EthLib.Consensus.Proofs.DirectSafety.ConsolidationPool
 import all EthLib.Consensus.Proofs.DirectSafety.IntervalFunding
 import EthLib.Consensus.Proofs.Transition.EffectiveKept
 import EthLib.Consensus.Proofs.Transition.PendingConsolidations
+import EthLib.Consensus.Proofs.Transition.ActiveKept
+import Batteries.Data.List.Perm
 
 /-!
 # Consolidation credits and the charges of their sources
@@ -380,5 +382,62 @@ private theorem slot_queue {m m' : ForkedBeaconState preset}
         exact absurd (equal ▸ last) notLast
 
 end Slot
+
+section Block
+
+/-- A block appends entries to the queue, and records no consolidation.
+
+Each new entry comes with the departure charge of its source in the block, and the charges
+are distinct. -/
+private theorem block_queue {fork : Fork} {s t : BeaconState preset fork}
+    {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    {due : upgradeDue config ⟨fork, s⟩ = false}
+    {ok : applySignedBlock config checks engine s signed true = .ok t}
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    ∃ added : List (PendingConsolidation × DepartureCharge),
+      pendingQueue ⟨fork, t⟩ = pendingQueue ⟨fork, s⟩ ++ added.map (·.1) ∧
+      (added.map (·.2)).Nodup ∧
+      ∀ p ∈ added, p.2 ∈ (Step.block engine signed due ok).departureCharges ∧
+        p.2.index = p.1.sourceIndex.toNat := by
+  by_cases electra : .pectra ≤ fork
+  swap
+  · refine ⟨[], by simp [pendingQueue, electra], List.nodup_nil, by simp⟩
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+  obtain ⟨-, -, appends⟩ := ConsolidationQueueRise.appendStep_processBlock (Nat.le_trans (by decide) electra) delay
+    run.processedOk
+  obtain ⟨added, queue, fresh, unset, apart⟩ := appends electra
+  have active := activeKept_processBlock run.processedOk
+  -- Each new source was active at the start of the block, so it was there with no exit.
+  have charged : ∀ c ∈ added, ∃ v w, s.validators.data[c.sourceIndex.toNat]? = some v ∧
+      run.processed.validators.data[c.sourceIndex.toNat]? = some w ∧
+      v.exitEpoch = FAR_FUTURE_EPOCH ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH := by
+    intro c member
+    obtain ⟨w, read, later, assigned, activated⟩ := fresh c member
+    have activeAfter : isActiveAt run.processed (getCurrentEpoch s) c.sourceIndex.toNat = true :=
+      isActiveAt_eq_true_iff.mpr ⟨w, read, by simp [isActiveValidator, activated, later]⟩
+    rw [active _ (getCurrentEpoch_le_activityFixedEpoch s)] at activeAfter
+    obtain ⟨v, found, -⟩ := isActiveAt_eq_true_iff.mp activeAfter
+    exact ⟨v, w, found, read, unset c member v found, assigned⟩
+  let charge (c : PendingConsolidation) : DepartureCharge :=
+    ⟨c.sourceIndex.toNat,
+      ((run.processed.validators.data[c.sourceIndex.toNat]?).map (·.exitEpoch.toNat)).getD 0,
+      effectiveAt ⟨fork, s⟩ c.sourceIndex.toNat⟩
+  refine ⟨added.map fun c => (c, charge c), ?_, ?_, ?_⟩
+  · simp only [pendingQueue, electra, ↓reduceDIte, List.map_map]
+    rw [show List.map ((fun x => x.1) ∘ fun c => (c, charge c)) added = added from by simp [Function.comp_def]]
+    exact queue
+  · -- The charges name distinct sources.
+    rw [List.map_map]
+    refine List.Nodup.of_map (·.index) ?_
+    have distinct := List.Nodup.map (fun a b same => UInt64.toNat_inj.mp same) apart
+    simpa [List.map_map, Function.comp_def, charge] using distinct
+  · intro p member
+    obtain ⟨c, inside, rfl⟩ := List.mem_map.mp member
+    obtain ⟨v, w, found, read, unsetV, assigned⟩ := charged c inside
+    refine ⟨?_, rfl⟩
+    have mem := (Step.block engine signed due ok).mem_departureCharges found read unsetV assigned
+    simpa [charge, read, effectiveAt, found] using mem
+
+end Block
 
 end EthLib.Consensus.DirectSafety
