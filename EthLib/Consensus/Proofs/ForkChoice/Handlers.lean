@@ -188,13 +188,6 @@ theorem CheckpointsAdvance.trans {a b c : Store preset fork} (ab : a.Checkpoints
 
 variable {config : Config} {store : Store preset fork}
 
-/-- The lookup of the state of a block succeeds exactly when the store holds it. -/
-theorem blockState_ok_iff {root : Root} {state : BeaconState preset fork} :
-    store.blockState root = .ok state ↔ store.blockStates[root]? = some state := by
-  unfold blockState
-  cases store.blockStates[root]? <;>
-    simp [throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
-
 /-- Replacing the checkpoints is the store with each one taken when its epoch is greater.
 
 Every other field of the store stays. -/
@@ -347,7 +340,7 @@ theorem computePulledUpTip_frame {root : Root} {after : Store preset fork}
     (pulled : store.computePulledUpTip config root = .ok after) :
     store.CheckpointsAdvance after ∧ after.blocks = store.blocks ∧
       after.blockStates = store.blockStates ∧
-      SameClock store after ∧ ∃ state counted, store.blockStates[root]? = some state ∧
+      SameClock store after ∧ ∃ state counted, store.blockStates[root]? = some ⟨fork, state⟩ ∧
         -- It runs justification and finalization on the held state of the tip.
         processJustificationAndFinalization config state = .ok counted ∧
           ∃ moved : Store preset fork,
@@ -364,7 +357,7 @@ theorem computePulledUpTip_frame {root : Root} {after : Store preset fork}
   unfold computePulledUpTip at pulled
   simp only [bind_ok_iff] at pulled
   obtain ⟨state, found, counted, countedOk, block, -, epoch, -, pulled⟩ := pulled
-  have origin : store.blockStates[root]? = some state ∧
+  have origin : store.blockStates[root]? = some ⟨fork, state⟩ ∧
       processJustificationAndFinalization config state = .ok counted :=
     ⟨blockState_ok_iff.mp found, mapError_ok_iff.mp countedOk⟩
   split at pulled <;> simp only [pure, Except.pure, Except.ok.injEq] at pulled <;> subst pulled
@@ -1016,23 +1009,17 @@ theorem validateOnBlock_ok {checks : SignatureChecks} {sources : BlockSources pr
     {signed : SignedBeaconBlock preset fork}
     {blockRoot : Root} {state : BeaconState preset fork}
     (valid : store.validateOnBlock config checks sources signed blockRoot = .ok state) :
-    ∃ pre, store.blockStates[signed.message.parentRoot]? = some pre ∧
+    ∃ pre, store.blockStates[signed.message.parentRoot]? = some ⟨fork, pre⟩ ∧
       store.validateParentPayload signed.message = .ok () ∧
       validateDataAvailability config sources signed.message blockRoot = .ok () ∧
       stateTransition config checks sources.engine pre signed true = .ok state := by
   unfold validateOnBlock at valid
   dsimp only at valid
-  cases found : store.blockStates[signed.message.parentRoot]? with
-  | none =>
-    simp [blockState, found, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at valid
-  | some pre =>
-    simp only [blockState, found, bind_ok_iff] at valid
-    obtain ⟨a, ha, checked, parent, _, _, valid⟩ := valid
-    cases checked
-    refine ⟨pre, rfl, parent, ?_⟩
-    simp only [pure, Except.pure, Except.ok.injEq] at ha
-    subst ha
-    split at valid
+  simp only [bind_ok_iff] at valid
+  obtain ⟨pre, found, checked, parent, _, _, valid⟩ := valid
+  cases checked
+  refine ⟨pre, blockState_ok_iff.mp found, parent, ?_⟩
+  · split at valid
     · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at valid
     simp only [bind_ok_iff] at valid
     obtain ⟨_, _, valid⟩ := valid
@@ -1404,16 +1391,15 @@ theorem validateOnBlock_merge {checks : SignatureChecks} {sources : BlockSources
     {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
     {state pre : BeaconState preset fork} (bellatrix : fork = .bellatrix)
     (range : .bellatrix ≤ fork ∧ fork < .glamsterdam)
-    (found : store.blockStates[signed.message.parentRoot]? = some pre)
+    (found : store.blockStates[signed.message.parentRoot]? = some ⟨fork, pre⟩)
     (merge : isMergeTransitionBlock pre signed.message.body range = true)
     (valid : store.validateOnBlock config checks sources signed blockRoot = .ok state) :
     validateMergeBlock config sources.powBlock signed.message range = .ok () := by
   unfold validateOnBlock at valid
   dsimp only at valid
-  simp only [blockState, found, bind_ok_iff] at valid
+  simp only [bind_ok_iff] at valid
   obtain ⟨a, ha, _, _, _, _, valid⟩ := valid
-  simp only [pure, Except.pure, Except.ok.injEq] at ha
-  subst ha
+  obtain rfl : a = pre := by simpa using (blockState_ok_iff.mp ha).symm.trans found
   split at valid
   · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at valid
   simp only [bind_ok_iff] at valid
@@ -1437,8 +1423,8 @@ theorem validateOnBlock_of_parent_state {checks : SignatureChecks}
     {signed : SignedBeaconBlock preset fork} {root : Root}
     {state pre : BeaconState preset fork}
     (valid : store.validateOnBlock config checks sources signed root = .ok state)
-    (parent : store.blockStates[signed.message.parentRoot]? = some pre)
-    (otherParent : receiver.blockStates[signed.message.parentRoot]? = some pre)
+    (parent : store.blockStates[signed.message.parentRoot]? = some ⟨fork, pre⟩)
+    (otherParent : receiver.blockStates[signed.message.parentRoot]? = some ⟨fork, pre⟩)
     (payload : receiver.validateParentPayload signed.message = .ok ())
     {current finalizedSlot : Slot}
     (clock : receiver.getCurrentSlot config = .ok current)
@@ -1449,14 +1435,15 @@ theorem validateOnBlock_of_parent_state {checks : SignatureChecks}
       receiver.finalizedCheckpoint.epoch = .ok receiver.finalizedCheckpoint.root) :
     receiver.validateOnBlock config checks sources signed root = .ok state := by
   obtain ⟨p, pFound, _, available, transition⟩ := validateOnBlock_ok valid
-  have same : p = pre := Option.some.inj (pFound.symm.trans parent)
+  have same : p = pre := by simpa using pFound.symm.trans parent
   subst p
   have merge := fun (bellatrix : fork = .bellatrix)
       (range : .bellatrix ≤ fork ∧ fork < .glamsterdam)
       (h : isMergeTransitionBlock pre signed.message.body range = true) =>
     validateOnBlock_merge bellatrix range parent h valid
   unfold validateOnBlock
-  simp only [blockState, otherParent, pure, Except.pure, bind, Except.bind, payload, clock,
+  simp only [blockState_ok_iff.mpr otherParent, pure, Except.pure, bind, Except.bind, payload,
+    clock,
     UInt64.not_lt.mpr notFuture, ↓reduceIte, start, Except.mapError,
     UInt64.not_le.mpr above, ancestor, ne_eq, not_true_eq_false, available, transition]
   split
@@ -1475,9 +1462,9 @@ theorem addBlock_ok {checks : SignatureChecks} {sources : BlockSources preset fo
     {blockRoot : Root} {after : Store preset fork}
     (added : store.addBlock config checks sources signed blockRoot = .ok after) :
     store.CheckpointsAdvance after ∧ after.blocks[blockRoot]? = some ⟨fork, signed.message⟩ ∧
-      ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
+      ∃ pre state, store.blockStates[signed.message.parentRoot]? = some ⟨fork, pre⟩ ∧
         stateTransition config checks sources.engine pre signed true = .ok state ∧
-        after.blockStates[blockRoot]? = some state := by
+        after.blockStates[blockRoot]? = some ⟨fork, state⟩ := by
   unfold addBlock at added
   simp only [bind_ok_iff] at added
   obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
@@ -1611,9 +1598,9 @@ theorem onBlock_new {checks : SignatureChecks} {sources : BlockSources preset fo
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
     store.CheckpointsAdvance after ∧ after.blocks[blockRoot]? = some ⟨fork, signed.message⟩ ∧
-      ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
+      ∃ pre state, store.blockStates[signed.message.parentRoot]? = some ⟨fork, pre⟩ ∧
         stateTransition config checks sources.engine pre signed true = .ok state ∧
-        after.blockStates[blockRoot]? = some state := by
+        after.blockStates[blockRoot]? = some ⟨fork, state⟩ := by
   simp only [onBlock, root, new, bind, Except.bind, Except.mapError, ↓reduceIte,
     Bool.false_eq_true] at added
   exact addBlock_ok added
@@ -1649,9 +1636,9 @@ theorem onBlock_insert {checks : SignatureChecks} {sources : BlockSources preset
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
     after.blocks = store.blocks.insert blockRoot ⟨fork, signed.message⟩ ∧
-      ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
+      ∃ pre state, store.blockStates[signed.message.parentRoot]? = some ⟨fork, pre⟩ ∧
         stateTransition config checks sources.engine pre signed true = .ok state ∧
-        after.blockStates = store.blockStates.insert blockRoot state := by
+        after.blockStates = store.blockStates.insert blockRoot ⟨fork, state⟩ := by
   simp only [onBlock, root, new, bind, Except.bind, Except.mapError, ↓reduceIte,
     Bool.false_eq_true] at added
   unfold addBlock at added
@@ -1995,7 +1982,7 @@ theorem onAttestation_committees {checks : SignatureChecks}
     {attestation : Attestation preset fork} {source : AttestationSource fork}
     {after : Store preset fork}
     (attested : store.onAttestation config checks attestation source = .ok after) :
-    ∃ targetState, after.checkpointStates[attestation.data.target]? = some targetState ∧
+    ∃ targetState, after.checkpointStates[attestation.data.target]? = some ⟨fork, targetState⟩ ∧
       checkAttestationCommittees config targetState attestation = .ok () := by
   obtain ⟨stored, targetState, -, -, -, -, found, committees, -, -, -, rfl⟩ :=
     onAttestation_steps attested
@@ -2013,7 +2000,8 @@ theorem onAttestation_voted {checks : SignatureChecks} {attestation : Attestatio
     {source : AttestationSource fork} {after : Store preset fork}
     (proof : Since .pq fork (AttestationProof preset))
     (attested : store.onAttestation config checks attestation source = .ok after) :
-    ∃ targetState indexed, after.checkpointStates[attestation.data.target]? = some targetState ∧
+    ∃ targetState indexed,
+      after.checkpointStates[attestation.data.target]? = some ⟨fork, targetState⟩ ∧
       getIndexedAttestation config targetState attestation proof = .ok indexed ∧
       ∀ i ∈ indexed.attestingIndices.data.toList, i ∉ after.equivocatingIndices →
         ∃ m, after.latestMessages[i]? = some m ∧
@@ -2070,7 +2058,7 @@ theorem validatePayloadVote_ok_iff {gloas : .glamsterdam ≤ fork}
 theorem onPayloadAttestationMessage_of_other_slot {checks : SignatureChecks}
     {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
     {state : BeaconState preset fork}
-    (found : store.blockStates[message.data.beaconBlockRoot]? = some state)
+    (found : store.blockStates[message.data.beaconBlockRoot]? = some ⟨fork, state⟩)
     (other : message.data.slot ≠ state.slot) :
     store.onPayloadAttestationMessage config checks gloas message isFromBlock = .ok store := by
   simp [onPayloadAttestationMessage, blockState, found, other, bind, Except.bind, pure,
@@ -2098,7 +2086,7 @@ At each of its positions, the store then holds both values of the vote for that 
 theorem onPayloadAttestationMessage_votes {checks : SignatureChecks}
     {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage fork} {isFromBlock : Bool}
     {state : BeaconState preset fork} {after : Store preset fork}
-    (found : store.blockStates[message.data.beaconBlockRoot]? = some state)
+    (found : store.blockStates[message.data.beaconBlockRoot]? = some ⟨fork, state⟩)
     (same : message.data.slot = state.slot)
     (accepted : store.onPayloadAttestationMessage config checks gloas message isFromBlock =
       .ok after) :
@@ -2113,8 +2101,7 @@ theorem onPayloadAttestationMessage_votes {checks : SignatureChecks}
   unfold onPayloadAttestationMessage at accepted
   rw [bind_ok_iff] at accepted
   obtain ⟨_, stateOk, accepted⟩ := accepted
-  rw [blockState_ok_iff, found, Option.some.injEq] at stateOk
-  subst stateOk
+  obtain rfl : state = _ := by simpa [found] using blockState_ok_iff.mp stateOk
   simp only [same, ne_eq, not_true_eq_false, ↓reduceIte, bind_ok_iff, mapError_ok_iff] at accepted
   obtain ⟨ptc, ptcOk, first, firstOk, accepted⟩ := accepted
   have nonempty : ptcPositions ptc message.validatorIndex ≠ [] := by
@@ -2153,7 +2140,7 @@ theorem onExecutionPayloadEnvelope_ok {checks : SignatureChecks}
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset fork}
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after) :
-    ∃ state, store.blockStates[signed.message.beaconBlockRoot]? = some state ∧
+    ∃ state, store.blockStates[signed.message.beaconBlockRoot]? = some ⟨fork, state⟩ ∧
       -- The data of the payload is available against the bid in that state.
       validatePayloadData config sources signed.message.beaconBlockRoot
         (state.latestExecutionPayloadBid gloas) = .ok () ∧
@@ -2174,7 +2161,7 @@ With the theorem above, this makes acceptance an equivalence. -/
 theorem onExecutionPayloadEnvelope_of_ok {checks : SignatureChecks}
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} {state : BeaconState preset fork}
-    (found : store.blockStates[signed.message.beaconBlockRoot]? = some state)
+    (found : store.blockStates[signed.message.beaconBlockRoot]? = some ⟨fork, state⟩)
     (data : validatePayloadData config sources signed.message.beaconBlockRoot
       (state.latestExecutionPayloadBid gloas) = .ok ())
     (verified : verifyExecutionPayloadEnvelope config checks sources.engine state gloas signed =
@@ -2200,7 +2187,7 @@ theorem onExecutionPayloadEnvelope_of_data_error {checks : SignatureChecks}
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} {state : BeaconState preset fork}
     {e : ForkChoiceError}
-    (found : store.blockStates[signed.message.beaconBlockRoot]? = some state)
+    (found : store.blockStates[signed.message.beaconBlockRoot]? = some ⟨fork, state⟩)
     (data : validatePayloadData config sources signed.message.beaconBlockRoot
       (state.latestExecutionPayloadBid gloas) = .error e) :
     store.onExecutionPayloadEnvelope config checks sources gloas signed = .error e := by
@@ -2211,7 +2198,7 @@ theorem onExecutionPayloadEnvelope_of_invalid {checks : SignatureChecks}
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} {state : BeaconState preset fork}
     {e : TransitionError}
-    (found : store.blockStates[signed.message.beaconBlockRoot]? = some state)
+    (found : store.blockStates[signed.message.beaconBlockRoot]? = some ⟨fork, state⟩)
     (data : validatePayloadData config sources signed.message.beaconBlockRoot
       (state.latestExecutionPayloadBid gloas) = .ok ())
     (invalid : verifyExecutionPayloadEnvelope config checks sources.engine state gloas signed =

@@ -263,16 +263,18 @@ private theorem walk_realized_le_unrealized {store : Store preset fork}
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (sound : Invariant anchorState)
     {root : Root} {state : BeaconState preset fork} {checkpoint : Checkpoint}
-    (stored : store.blockStates[root]? = some state)
+    (stored : store.blockStates[root]? = some ⟨fork, state⟩)
     (entry : store.unrealizedJustifications[root]? = some checkpoint) :
     state.currentJustifiedCheckpoint.epoch ≤ checkpoint.epoch := by
   rcases reachable.unrealizedJustification_origin entry with ⟨epoch, held⟩ |
     ⟨base, pulled, held, run, same⟩
-  · rw [stored, Option.some.injEq] at held
+  · simp only [stored, Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and]
+        at held
     subst state
     rw [epoch]
     exact UInt64.le_trans sound.settled (getPreviousEpoch_le _)
-  · rw [stored, Option.some.injEq] at held
+  · simp only [stored, Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and]
+        at held
     subst base
     rw [same]
     exact processJustificationAndFinalization_currentJustified_mono
@@ -285,8 +287,8 @@ private theorem walk_realized_mono {store : Store preset fork}
     {root tip : Root} {block : ForkedBeaconBlock preset}
     {base state : BeaconState preset fork}
     (known : store.blocks[root]? = some block)
-    (baseStored : store.blockStates[root]? = some base)
-    (tipStored : store.blockStates[tip]? = some state)
+    (baseStored : store.blockStates[root]? = some ⟨fork, base⟩)
+    (tipStored : store.blockStates[tip]? = some ⟨fork, state⟩)
     (descends : store.isAncestor ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true) :
     base.currentJustifiedCheckpoint.epoch ≤ state.currentJustifiedCheckpoint.epoch := by
   obtain ⟨reached, walk, rooted⟩ := Store.getAncestor_of_isAncestor known descends
@@ -312,7 +314,7 @@ theorem Store.Reachable.realized_le_source {config : Config}
     {root tip : Root} {block : ForkedBeaconBlock preset} {base : BeaconState preset fork}
     {source : Checkpoint}
     (known : store.blocks[root]? = some block)
-    (stored : store.blockStates[root]? = some base)
+    (stored : store.blockStates[root]? = some ⟨fork, base⟩)
     (descends : store.isAncestor ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true)
     (read : store.getVotingSource config tip = .ok source) :
     base.currentJustifiedCheckpoint.epoch ≤ source.epoch := by
@@ -330,15 +332,17 @@ theorem Store.Reachable.realized_le_source {config : Config}
       simp only [entry, pure, Except.pure, Except.ok.injEq] at read
       subst source
       exact UInt64.le_trans mono (walk_realized_le_unrealized reachable sound held entry)
-  · simp only [held, pure, Except.pure, Except.ok.injEq] at read
-    subst source
+  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at read
+    obtain ⟨_, found, rfl⟩ := read
+    rw [Store.blockState_ok_iff, held] at found
+    obtain rfl : state = _ := by simpa using found
     exact mono
 
 /-- Every block state of a reachable store keeps both state properties. -/
 private theorem Store.Reachable.states_finalBelow {store : Store preset fork}
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (sound : Invariant anchorState) {root : Root} {state : BeaconState preset fork}
-    (found : store.blockStates[root]? = some state) :
+    (found : store.blockStates[root]? = some ⟨fork, state⟩) :
     FinalBelow (getCurrentEpoch anchorState).toNat state ∧
       BitLinked (getCurrentEpoch anchorState).toNat state :=
   reachable.blockState_induction reachable.blockStatesFromParents
@@ -430,7 +434,7 @@ private theorem Store.Reachable.storeBelow {store : Store preset fork}
       have updatedBelow := boostedBelow.update stateBelow
       obtain ⟨-, -, states, -, counted, countedState, countedFound, countedOk, moved, which,
         same, -⟩ := Store.computePulledUpTip_frame pulled
-      have afterFound : after.blockStates[blockRoot]? = some counted := by
+      have afterFound : after.blockStates[blockRoot]? = some ⟨fork, counted⟩ := by
         rw [states]
         exact countedFound
       obtain ⟨countedBelow, countedLinked⟩ := reachedAfter.states_finalBelow sound afterFound
@@ -495,12 +499,9 @@ theorem Store.ForwardReachable.votingSource_le_justified
         subst epochEq
         exact forward.justified_le_of_pulledUp sound positive slots slotOk
           (Store.block_ok_iff.mp blockOk) held run older
-  · cases held : store.blockStates[tip]? with
-    | none => simp [held] at read
-    | some state =>
-      simp only [held, pure, Except.pure, Except.ok.injEq] at read
-      subst source
-      exact reached.justified_le_of_blockState sound held
+  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at read
+    obtain ⟨state, found, rfl⟩ := read
+    exact reached.justified_le_of_blockState sound (Store.blockState_ok_iff.mp found)
 
 /-- The justified epoch of a reachable store is at most its unrealized justified epoch.
 
@@ -580,11 +581,10 @@ theorem Store.ForwardReachable.votingSource_epoch_le {store : Store preset fork}
       cases voted
       exact forward.unrealizedJustification_epoch_le sound positive slots found
     · cases voted
-  · split at voted
-    · rename_i state held
-      cases voted
-      exact UInt64.le_trans (forward.reachable.justified_le_of_blockState sound held)
-        (Store.Reachable.justified_epoch_le_unrealized sound forward.reachable)
-    · cases voted
+  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at voted
+    obtain ⟨state, found, rfl⟩ := voted
+    exact UInt64.le_trans
+      (forward.reachable.justified_le_of_blockState sound (Store.blockState_ok_iff.mp found))
+      (Store.Reachable.justified_epoch_le_unrealized sound forward.reachable)
 
 end EthLib.Consensus

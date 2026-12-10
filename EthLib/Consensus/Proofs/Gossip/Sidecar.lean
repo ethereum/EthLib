@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Gossip.Sidecar
 public import EthLib.Consensus.Proofs.Containers.Forked
+public import EthLib.Consensus.Proofs.ForkChoice.Store
 public import EthLib.Networking.Proofs.Gossip.Validation
 
 /-!
@@ -99,7 +100,8 @@ theorem validateSidecarHeader_of_parent_failed
           s!"{noun} is not from a slot greater than the latest finalized slot").andThen fun _ =>
         .reject s!"{noun}'s parent failed validation") := by
   unfold validateSidecarHeader
-  simp only [clock, start, known, failed, bind, Except.bind, pure, Except.pure, Except.mapError,
+  simp only [clock, start, known, failed, bind, Except.bind, pure,
+    Except.pure, Except.mapError,
     ignoreUnless_andThenM, ignoreUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
 
 /-- A header whose proposer index names no validator of the head state is rejected.
@@ -109,7 +111,7 @@ theorem validateSidecarHeader_of_proposer_out_of_range
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
-    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (outOfRange : state.validators.data[signed.message.proposerIndex.toNat]? = none) :
     validateSidecarHeader config checks store noun signedNoun signed currentTimeMs proofs =
@@ -118,7 +120,9 @@ theorem validateSidecarHeader_of_proposer_out_of_range
           s!"{noun} is not from a slot greater than the latest finalized slot").andThen fun _ =>
         .reject "proposer index out of range") := by
   unfold validateSidecarHeader
-  simp only [clock, start, known, parentKnown, head, outOfRange, bind, Except.bind, pure,
+  have parentKnownRead := Store.blockState_ok_iff.mpr parentKnown
+  simp only [clock, start, known, parentKnown, parentKnownRead,
+    head, outOfRange, bind, Except.bind, pure,
     Except.pure, Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
 
@@ -129,7 +133,7 @@ theorem validateSidecarHeader_eq
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
-    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -151,7 +155,9 @@ theorem validateSidecarHeader_eq
         rejectUnless (signed.message.proposerIndex == expected)
           s!"{noun} proposer_index does not match expected proposer") := by
   unfold validateSidecarHeader
-  simp only [clock, start, known, parentKnown, head, found, signature, checkpoint, data,
+  have parentKnownRead := Store.blockState_ok_iff.mpr parentKnown
+  simp only [clock, start, known, parentKnown, parentKnownRead,
+    head, found, signature, checkpoint, data,
     proposerOf, bind, Except.bind, pure, Except.pure, Except.mapError, ignoreUnless_andThenM,
     ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
@@ -174,6 +180,7 @@ theorem validateSidecarHeader_accept {proofs : Unit → Except ForkChoiceError V
   split at rest
   · simp [pure, Except.pure] at rest
   simp only [bind_ok_iff] at rest
+  obtain ⟨_, -, rest⟩ := rest
   obtain ⟨_, -, rest⟩ := rest
   split at rest
   · simp [pure, Except.pure] at rest
@@ -268,7 +275,7 @@ theorem validateBlobSidecar_eq
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
-      some parentState)
+      some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
@@ -321,7 +328,7 @@ theorem validateBlobSidecar_eq_accept
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
-      some parentState)
+      some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
@@ -357,7 +364,7 @@ theorem validateBlobSidecar_ignored
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
-      some parentState)
+      some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
@@ -391,7 +398,7 @@ theorem validateBlobSidecar_rejected
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
-      some parentState)
+      some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
@@ -548,7 +555,7 @@ theorem validateDataColumnSidecar_eq
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
-    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -599,7 +606,7 @@ theorem validateDataColumnSidecar_eq_accept
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
-    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -633,7 +640,7 @@ theorem validateDataColumnSidecar_ignored
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
-    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -665,7 +672,7 @@ theorem validateDataColumnSidecar_rejected
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
-    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -738,7 +745,7 @@ section GloasColumn
 
 variable {gloas : .glamsterdam ≤ fork} {sidecar : DataColumnSidecar preset fork}
   {subnet : SubnetID} {future valid : Bool} {block : BeaconBlock preset fork}
-  {state : BeaconState preset fork}
+  {state : ForkedBeaconState preset}
 
 /-- From Gloas the commitments of a sidecar are those of the bid it is checked against. -/
 theorem DataColumnSidecar.commitments_of_gloas
@@ -804,6 +811,25 @@ theorem validateGloasDataColumnSidecar_eq_accept
   rw [validateGloasDataColumnSidecar_eq subnetOf clock known held proofs]
   simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
   simp
+
+/-- EthLib's choice: a column sidecar whose block is held at another fork is rejected.
+
+That holds after the seen key, the subnet and the clock checks pass. -/
+theorem validateGloasDataColumnSidecar_of_otherFork
+    (fresh : (sidecar.beaconBlockRoot gloas, sidecar.index) ∉ seen.dataColumnSidecarRoots)
+    (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
+    (onSubnet : subnet = subnetId)
+    (clock : store.isFutureSlot config (sidecar.slot gloas) currentTimeMs = .ok future)
+    (notFuture : future = false)
+    {held : ForkedBeaconBlock preset}
+    (known : store.blocks[sidecar.beaconBlockRoot gloas]? = some held)
+    (other : held.fork ≠ fork) :
+    validateGloasDataColumnSidecar config setup seen store gloas sidecar currentTimeMs subnetId =
+      .ok (.reject "sidecar's block is of another fork") := by
+  subst onSubnet notFuture
+  simp [validateGloasDataColumnSidecar, fresh, subnetOf, clock, known,
+    Forked.get?_eq_none held other, bind, Except.bind, pure, Except.pure,
+    Except.mapError, ignoreUnless, rejectUnless, ValidationResult.andThenM]
 
 /-- From Gloas a valid column sidecar has the slot of its block.
 
@@ -996,7 +1022,7 @@ theorem partialHeaderOutcome_eq
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
-      some parentState)
+      some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
@@ -1047,7 +1073,7 @@ theorem partialHeaderOutcome_eq_accept
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
-      some parentState)
+      some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
@@ -1083,7 +1109,7 @@ theorem partialHeaderOutcome_ignored
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
-      some parentState)
+      some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
@@ -1117,7 +1143,7 @@ theorem partialHeaderOutcome_rejected
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
-      some parentState)
+      some ⟨fork, parentState⟩)
     (head : store.headState config = .ok state)
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
@@ -1338,7 +1364,7 @@ section GloasPartial
 
 variable {gloas : .glamsterdam ≤ fork} {sidecar : PartialDataColumnSidecar preset fork}
   {group : PartialDataColumnGroupID fork} {columnIndex : DataAvailability.ColumnIndex}
-  {block : BeaconBlock preset fork} {state : BeaconState preset fork} {valid : Bool}
+  {block : BeaconBlock preset fork} {state : ForkedBeaconState preset} {valid : Bool}
   {reason : String}
 
 /-- From Gloas the outcome of a partial sidecar is its chain of checks, in order.
@@ -1425,6 +1451,19 @@ theorem validateGloasPartialDataColumnSidecar_of_failed
       .ok (.reject "group id's block failed validation") := by
   unfold validateGloasPartialDataColumnSidecar
   simp [counts, known, failed, pure, Except.pure]
+
+/-- EthLib's choice: a partial sidecar whose block is held at another fork is rejected.
+
+That holds once its counts pass. -/
+theorem validateGloasPartialDataColumnSidecar_of_otherFork
+    (counts : partialCountsOutcome sidecar = .accept)
+    {held : ForkedBeaconBlock preset}
+    (known : store.blocks[group.beaconBlockRoot]? = some held)
+    (other : held.fork ≠ fork) :
+    validateGloasPartialDataColumnSidecar setup store gloas sidecar group columnIndex =
+      .ok (.reject "group id's block is of another fork") := by
+  unfold validateGloasPartialDataColumnSidecar
+  simp [counts, known, Forked.get?_eq_none held other, pure, Except.pure]
 
 end GloasPartial
 

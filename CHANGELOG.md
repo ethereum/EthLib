@@ -3043,6 +3043,19 @@ Not yet released.
   `Store.block_ok_iff` takes a forked block, `Store.blockAt_ok_iff` and `Store.parentPayloadStatus_mk` are new, and the theorems about the blocks of a store take forked blocks, or `some ⟨fork, block⟩` for a block that a rule reads at the fork of the store.
   `Store.Reachable.block_of_fork` (new) shows that a reachable store holds only blocks of its fork; the block states of a store, the block rewards and the light client bootstrap read a block with `some ⟨fork, block⟩`, and the optimistic removal lemmas read the bid parent hash through `bidParentBlockHash`.
 
+- In Lean on the PQ branch, the store of the fork choice holds each block state and checkpoint state with its fork, the third step of a store over every fork (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `ForkedBeaconState` moves from `Consensus/Transition/ForkBoundary.lean` to `Consensus/Containers/Forked.lean`, with the same name and fields; `ForkedBeaconState.toForked` and `ForkedBeaconState.get?` (new) read it as a `Forked` value, with `get?_self`, `get?_eq_none` and `get?_eq_some_iff`.
+  `Store.blockStates` and `Store.checkpointStates` map to a `ForkedBeaconState`; `getForkchoiceStore`, `addBlock` and `storeTargetCheckpointState` insert the state with the fork of the store.
+  `Store.blockState` and `Store.checkpointState` move from `ForkChoice/Head.lean` to `ForkChoice/Store.lean` and read a state at the fork of the store; a state of another fork is the new error `blockStateOfOtherFork` (code 57) or `checkpointStateOfOtherFork` (code 58).
+  The gossip checks of a block, a bid, a sidecar header, an envelope and proposer preferences keep the presence check of the specification, then read the state through `Store.blockState`; the voting source of a block reads through it too.
+  `Store.blockState?` (new) reads a state at the fork of the store as an option, and a state of another fork as none; the state identifiers, the attestation data and the light client bootstrap read through it.
+  The exports' `importGossipBlock` and `gossipCaseStore` keep each state with its fork.
+  `Store.blockState_ok_iff` and `Store.checkpointState_ok_iff` move to `Consensus/Proofs/ForkChoice/Store.lean` and read `some ⟨fork, state⟩`; `Store.blockState?_eq_some_iff`, `Store.blockState?_of_none`, `Store.blockState_of_otherFork` and `Store.checkpointState_of_otherFork` are new.
+  `Store.Reachable.blockState_of_fork` and `Store.Reachable.checkpointState_of_fork` (new) show that a reachable store holds only states of its fork; `Store.Reachable.known_of_blockState` takes any forked state.
+  `Store.exists_storeTargetCheckpointState` takes a reachable store, since a held checkpoint state of another fork does not read back.
+  The theorems about the states of a store read `some ⟨fork, state⟩`, and the store invariants over states speak of the states at the fork of the store.
+  `validateExecutionPayloadEnvelope_of_otherFork`, `validateGloasDataColumnSidecar_of_otherFork` and `validateGloasPartialDataColumnSidecar_of_otherFork` (new) state the rejection of a block of another fork.
+
 - On the PQ branch, the Lake library `LeanSphincsExports` is now `LeanVMExports`, and the archive of leanVM's packages is now `.lake/build/lib/libEthLib_LeanVMDeps.a`, since both hold the leanXMSS exports too (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   A build that ran `lake build Exports LeanSphincsExports` runs `lake build Exports LeanVMExports`; `setup.py`, `scripts/leanvm_deps.py`, CI and the docs use the new names, and the CI cache key of the archive moves to `v2`.
 - In Lean on the PQ branch, the codes stored as EIP-7851 indicators are kept by every block, at every fork (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).

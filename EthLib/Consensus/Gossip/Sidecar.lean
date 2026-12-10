@@ -79,7 +79,9 @@ def validateSidecarHeader (config : Config) (checks : SignatureChecks) (store : 
   -- Reject it unless the parent passed validation: the store holds the state of the parent.
   match store.blockStates[header.parentRoot]? with
   | none => return .reject s!"{noun}'s parent failed validation"
-  | some parentState => do
+  | some _ => do
+  -- The state at the fork of the store; one of another fork is an error, not a verdict.
+  let parentState ← store.blockState header.parentRoot
   -- The signature checks read the state of the head.
   let state ← store.headState config
   -- Reject it unless the proposer index names a validator of that state.

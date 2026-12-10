@@ -92,6 +92,57 @@ theorem blockAt_ok_iff {root : Root} {block : BeaconBlock preset fork} :
       simp [bind, Except.bind, pure, Except.pure]
     · simp [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw, same]
 
+/-- The state lookup at the fork of the store succeeds exactly when the store holds it there. -/
+theorem blockState_ok_iff {root : Root} {state : BeaconState preset fork} :
+    store.blockState root = .ok state ↔ store.blockStates[root]? = some ⟨fork, state⟩ := by
+  unfold Store.blockState
+  rcases h : store.blockStates[root]? with _ | ⟨f, s⟩
+  · simp [throw, throwThe, MonadExceptOf.throw]
+  · by_cases same : f = fork
+    · subst same
+      simp [pure, Except.pure]
+    · simp [throw, throwThe, MonadExceptOf.throw, same]
+
+/-- The checkpoint state lookup at the fork of the store succeeds exactly when it is held there. -/
+theorem checkpointState_ok_iff {checkpoint : Checkpoint} {state : BeaconState preset fork} :
+    store.checkpointState checkpoint = .ok state ↔
+      store.checkpointStates[checkpoint]? = some ⟨fork, state⟩ := by
+  unfold Store.checkpointState
+  rcases h : store.checkpointStates[checkpoint]? with _ | ⟨f, s⟩
+  · simp [throw, throwThe, MonadExceptOf.throw]
+  · by_cases same : f = fork
+    · subst same
+      simp [pure, Except.pure]
+    · simp [throw, throwThe, MonadExceptOf.throw, same]
+
+/-- The optional state read gives a state exactly when the store holds it at its fork. -/
+theorem blockState?_eq_some_iff {root : Root} {state : BeaconState preset fork} :
+    store.blockState? root = some state ↔ store.blockStates[root]? = some ⟨fork, state⟩ := by
+  rw [← blockState_ok_iff]
+  unfold Store.blockState?
+  cases store.blockState root <;> simp [Except.toOption]
+
+/-- The optional state read gives none where the store holds no state. -/
+theorem blockState?_of_none {root : Root} (absent : store.blockStates[root]? = none) :
+    store.blockState? root = none := by
+  simp [Store.blockState?, Store.blockState, absent, throw, throwThe, MonadExceptOf.throw,
+    Except.toOption]
+
+/-- A block state held at another fork reads as an error that names its fork. -/
+theorem blockState_of_otherFork {root : Root} {forked : ForkedBeaconState preset}
+    (held : store.blockStates[root]? = some forked) (other : forked.fork ≠ fork) :
+    store.blockState root = .error (.blockStateOfOtherFork root forked.fork) := by
+  simp [Store.blockState, held, ForkedBeaconState.get?_eq_none _ other, throw, throwThe,
+    MonadExceptOf.throw]
+
+/-- A checkpoint state held at another fork reads as an error that names its fork. -/
+theorem checkpointState_of_otherFork {checkpoint : Checkpoint} {forked : ForkedBeaconState preset}
+    (held : store.checkpointStates[checkpoint]? = some forked) (other : forked.fork ≠ fork) :
+    store.checkpointState checkpoint =
+      .error (.checkpointStateOfOtherFork checkpoint forked.fork) := by
+  simp [Store.checkpointState, held, ForkedBeaconState.get?_eq_none _ other, throw, throwThe,
+    MonadExceptOf.throw]
+
 /-- Under the rules of a fork before Gloas, a parent is pending. -/
 theorem parentPayloadStatus_of_lt {block parent : ForkedBeaconBlock preset}
     (before : fork < .glamsterdam) : parentPayloadStatus fork block parent = .pending := by
@@ -863,7 +914,7 @@ theorem getForkchoiceStore_anchor {config : Config} {anchorState : BeaconState p
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
     ∃ anchorRoot, SszType.hashTreeRoot anchorBlock = .ok anchorRoot ∧
       store.blocks[anchorRoot]? = some ⟨fork, anchorBlock⟩ ∧
-      store.blockStates[anchorRoot]? = some anchorState ∧
+      store.blockStates[anchorRoot]? = some ⟨fork, anchorState⟩ ∧
       store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩ ∧
       store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩ ∧
       store.unrealizedJustifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩ ∧
@@ -882,7 +933,8 @@ theorem getForkchoiceStore_maps {config : Config} {anchorState : BeaconState pre
       store.blocks =
         (∅ : Std.TreeMap Root (ForkedBeaconBlock preset)).insert anchorRoot ⟨fork, anchorBlock⟩ ∧
       store.blockStates =
-        (∅ : Std.TreeMap Root (BeaconState preset fork)).insert anchorRoot anchorState := by
+        (∅ : Std.TreeMap Root (ForkedBeaconState preset)).insert anchorRoot
+          ⟨fork, anchorState⟩ := by
   obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
   simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
     pure, Except.pure] at made
@@ -896,8 +948,8 @@ theorem getForkchoiceStore_checkpointStates {config : Config}
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
     ∃ anchorRoot, SszType.hashTreeRoot anchorBlock = .ok anchorRoot ∧
       store.checkpointStates =
-        (∅ : Std.TreeMap Checkpoint (BeaconState preset fork) Checkpoint.compare).insert
-          ⟨getCurrentEpoch anchorState, anchorRoot⟩ anchorState := by
+        (∅ : Std.TreeMap Checkpoint (ForkedBeaconState preset) Checkpoint.compare).insert
+          ⟨getCurrentEpoch anchorState, anchorRoot⟩ ⟨fork, anchorState⟩ := by
   obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
   simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
     pure, Except.pure] at made

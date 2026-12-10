@@ -332,7 +332,7 @@ theorem getHead_anchor_of_epoch {config : Config} {store : Store preset fork}
     (blocks : store.blocks =
       (∅ : Std.TreeMap Root (ForkedBeaconBlock preset)).insert anchorRoot ⟨fork, anchorBlock⟩)
     (states : store.blockStates =
-      (∅ : Std.TreeMap Root (BeaconState preset fork)).insert anchorRoot anchorState)
+      (∅ : Std.TreeMap Root (ForkedBeaconState preset)).insert anchorRoot ⟨fork, anchorState⟩)
     (justified : store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
     (finalized : store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
     (epoch : store.getCurrentStoreEpoch config = .ok 0) (stateZero : anchorState.slot = 0)
@@ -350,8 +350,8 @@ theorem getHead_anchor_of_epoch {config : Config} {store : Store preset fork}
     Store.getAncestor_of_le (block := ⟨fork, anchorBlock⟩) (by simp [blocks]) (by simp [blockZero])
   -- Both checkpoints sit at the genesis epoch, so the anchor is a viable leaf.
   have viable : store.isViableLeaf config ⟨anchorRoot, .pending⟩ = .ok true := by
-    simp [Store.isViableLeaf, epoch, Store.getVotingSource, Store.block, blocks, states,
-      Store.getCheckpointBlock, ancestor, justified, finalized, epochZero, GENESIS_EPOCH,
+    simp [Store.isViableLeaf, epoch, Store.getVotingSource, Store.blockState, Store.block, blocks,
+      states, Store.getCheckpointBlock, ancestor, justified, finalized, epochZero, GENESIS_EPOCH,
       computeStartSlotAtEpoch, Uint64.mulChecked, bind, Except.bind, pure, Except.pure,
       Except.mapError, blockZero, computeEpochAtSlot]
   have tree : store.getFilteredNodeTree config = .ok [⟨anchorRoot, .pending⟩] := by
@@ -374,7 +374,7 @@ theorem getHead_anchor {config : Config} {store : Store preset fork}
     (blocks : store.blocks =
       (∅ : Std.TreeMap Root (ForkedBeaconBlock preset)).insert anchorRoot ⟨fork, anchorBlock⟩)
     (states : store.blockStates =
-      (∅ : Std.TreeMap Root (BeaconState preset fork)).insert anchorRoot anchorState)
+      (∅ : Std.TreeMap Root (ForkedBeaconState preset)).insert anchorRoot ⟨fork, anchorState⟩)
     (justified : store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
     (finalized : store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
     (current : store.getCurrentSlot config = .ok 0) (stateZero : anchorState.slot = 0)
@@ -391,7 +391,7 @@ The store holds the state of the target, and the committee is that of the data t
 private theorem readsAttestation_firstSeat {config : Config} {store : Store preset fork}
     {state : BeaconState preset fork} (before : fork < .pectra)
     {attestation : Attestation preset fork}
-    (stored : store.checkpointStates[attestation.data.target]? = some state)
+    (stored : store.checkpointStates[attestation.data.target]? = some ⟨fork, state⟩)
     {committee : Array ValidatorIndex}
     (committeeOk : getBeaconCommittee config state 0 0 = .ok committee)
     (slotZero : attestation.data.slot = 0) (indexZero : attestation.data.index = 0)
@@ -532,7 +532,7 @@ theorem exists_votes_execution {anchorState : BeaconState preset fork}
       ∀ n, Store.Reachable config anchorState anchorBlock ((e.world n).state v) := by
   obtain ⟨anchorRoot, blockRooted, checkpoints⟩ := getForkchoiceStore_checkpointStates anchored
   have stored : store.checkpointStates[(⟨getCurrentEpoch anchorState, anchorRoot⟩ : Checkpoint)]? =
-      some anchorState := by
+      some ⟨fork, anchorState⟩ := by
     simp [checkpoints]
   -- The anchor sits at slot zero, so the clock of the store starts at genesis.
   have clock : store.timeMs = store.genesisTimeMs := by

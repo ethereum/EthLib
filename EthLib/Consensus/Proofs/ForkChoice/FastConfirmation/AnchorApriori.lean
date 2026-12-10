@@ -94,8 +94,8 @@ def AnchorAprioriEvidence {g : ForkedBeaconState preset}
     ∃ (stateA stateB : BeaconState preset fork)
       (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩),
-      (∃ r : Root, ((e.world i).state a).blockStates[r]? = some stateA) ∧
-      (∃ r : Root, ((e.world j).state b).blockStates[r]? = some stateB) ∧
+      (∃ r : Root, ((e.world i).state a).blockStates[r]? = some ⟨fork, stateA⟩) ∧
+      (∃ r : Root, ((e.world j).state b).blockStates[r]? = some ⟨fork, stateB⟩) ∧
       -- The bound reads the drift at the horizon.
       --
       -- When the guard of the drift fails there, the bound says nothing.
@@ -109,7 +109,7 @@ theorem Execution.heldState_epoch_le_horizon {anchor : Store preset fork}
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
     {w : ValidatorIndex} (member : w ∈ J) {k : Nat} (time : (e.world k).time ≤ last)
     {root : Root} {state : BeaconState preset fork}
-    (held : ((e.world k).state w).blockStates[root]? = some state) :
+    (held : ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩) :
     getCurrentEpoch state ≤ horizon := by
   have forward := e.forwardReachableWith
     (fun a ha => (anchored a ha) ▸ Store.ForwardReachableWith.anchor anchorStore) k w member
@@ -132,7 +132,7 @@ theorem Execution.heldJustified_epoch_le_horizon {anchor : Store preset fork}
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
     {w : ValidatorIndex} (member : w ∈ J) {k : Nat} (time : (e.world k).time ≤ last)
     {root : Root} {state : BeaconState preset fork}
-    (held : ((e.world k).state w).blockStates[root]? = some state) :
+    (held : ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩) :
     state.currentJustifiedCheckpoint.epoch ≤ horizon := by
   have forward := e.forwardReachableWith
     (fun a ha => (anchored a ha) ▸ Store.ForwardReachableWith.anchor anchorStore) k w member
@@ -157,7 +157,7 @@ theorem Execution.heldState_registry_small {anchor : Store preset fork}
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
     {w : ValidatorIndex} (member : w ∈ J) {k : Nat} (time : (e.world k).time ≤ last)
     {state : BeaconState preset fork} (reached : ∃ r : Root,
-      ((e.world k).state w).blockStates[r]? = some state)
+      ((e.world k).state w).blockStates[r]? = some ⟨fork, state⟩)
     (run : Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩) :
     .glamsterdam ≤ fork → state.validators.data.size ≤ 2 ^ 40 := fun gloas => by
   obtain ⟨root, held⟩ := reached

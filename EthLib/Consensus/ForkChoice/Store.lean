@@ -252,6 +252,14 @@ inductive ForkChoiceError where
 
   The error gives the root of the block, then its fork. -/
   | blockOfOtherFork (root : Root) (fork : Fork)
+  /-- The state after the block with the root is of another fork than the rule that reads it.
+
+  The error gives the root of the block, then the fork of the state. -/
+  | blockStateOfOtherFork (root : Root) (fork : Fork)
+  /-- The state of the checkpoint is of another fork than the rule that reads it.
+
+  The error gives the checkpoint, then the fork of the state. -/
+  | checkpointStateOfOtherFork (checkpoint : Checkpoint) (fork : Fork)
   deriving Repr
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -308,6 +316,8 @@ def ForkChoiceError.code : ForkChoiceError → UInt32
   | .shufflingMismatch .. => 54
   | .ptcPositionOutOfRange .. => 55
   | .blockOfOtherFork .. => 56
+  | .blockStateOfOtherFork .. => 57
+  | .checkpointStateOfOtherFork .. => 58
 
 /-- A root or a hash in hex, for the message of an error. -/
 def ForkChoiceError.hex {n : Nat} (bytes : Vector UInt8 n) : String :=
@@ -392,6 +402,11 @@ instance : ToString ForkChoiceError where
     | .ptcPositionOutOfRange root position =>
       s!"no payload committee vote at position {position} for the block {hex root}"
     | .blockOfOtherFork root fork => s!"the block {hex root} is of the other fork {fork.name}"
+    | .blockStateOfOtherFork root fork =>
+      s!"the state after the block {hex root} is of the other fork {fork.name}"
+    | .checkpointStateOfOtherFork checkpoint fork =>
+      s!"the state for the checkpoint at epoch {checkpoint.epoch}, root {hex checkpoint.root}, " ++
+        s!"is of the other fork {fork.name}"
 
 variable (preset : Preset) (fork : Fork)
 
@@ -415,14 +430,14 @@ structure Store where
   equivocatingIndices : List ValidatorIndex
   /-- The known blocks, each with its fork, by root. -/
   blocks : Std.TreeMap Root (ForkedBeaconBlock preset)
-  /-- The state after each known block, by root. -/
-  blockStates : Std.TreeMap Root (BeaconState preset fork)
+  /-- The state after each known block, with its fork, by root. -/
+  blockStates : Std.TreeMap Root (ForkedBeaconState preset)
   /-- Whether each block arrived in its slot before the attestation deadline. -/
   blockTimeliness : Std.TreeMap Root Bool
   /-- Whether each block arrived in its slot before the deadline of the payload committee. -/
   ptcTimeliness : Since .glamsterdam fork (Std.TreeMap Root Bool)
-  /-- The state at each checkpoint, with the checkpoint's epoch processed. -/
-  checkpointStates : Std.TreeMap Checkpoint (BeaconState preset fork) Checkpoint.compare
+  /-- The state at each checkpoint, with its fork and the checkpoint's epoch processed. -/
+  checkpointStates : Std.TreeMap Checkpoint (ForkedBeaconState preset) Checkpoint.compare
   /-- The latest vote of each validator. -/
   latestMessages : Std.TreeMap ValidatorIndex (LatestMessage fork)
   /-- The unrealized justified checkpoint of each block. -/
@@ -474,11 +489,11 @@ def getForkchoiceStore (config : Config) (anchorState : BeaconState preset fork)
     proposerBoostRoot := Vector.replicate 32 0
     equivocatingIndices := []
     blocks := Std.TreeMap.empty.insert anchorRoot ⟨fork, anchorBlock⟩
-    blockStates := Std.TreeMap.empty.insert anchorRoot anchorState
+    blockStates := Std.TreeMap.empty.insert anchorRoot ⟨fork, anchorState⟩
     -- From Gloas the anchor is timely for the attestation deadline.
     blockTimeliness := if .glamsterdam ≤ fork then Std.TreeMap.empty.insert anchorRoot true else ∅
     ptcTimeliness := fun _ => ptcTimeliness
-    checkpointStates := Std.TreeMap.empty.insert checkpoint anchorState
+    checkpointStates := Std.TreeMap.empty.insert checkpoint ⟨fork, anchorState⟩
     latestMessages := ∅
     unrealizedJustifications := Std.TreeMap.empty.insert anchorRoot checkpoint
     payloads := fun _ => ∅
@@ -521,6 +536,35 @@ def blockAt (root : Root) : Except ForkChoiceError (BeaconBlock preset fork) := 
   match block.get? fork with
   | some value => return value
   | none => throw (.blockOfOtherFork root block.fork)
+
+/-- The state of a checkpoint at the fork of the store, or an error for none or another fork. -/
+def checkpointState (checkpoint : Checkpoint) : Except ForkChoiceError (BeaconState preset fork) :=
+  match store.checkpointStates[checkpoint]? with
+  | some forked =>
+    -- The state, when it is of the fork of the store.
+    --
+    -- A state of another fork is an error.
+    match forked.get? fork with
+    | some state => return state
+    | none => throw (.checkpointStateOfOtherFork checkpoint forked.fork)
+  | none => throw (.unknownCheckpointState checkpoint)
+
+/-- The state after a block at the fork of the store, or an error for none or another fork. -/
+def blockState (root : Root) : Except ForkChoiceError (BeaconState preset fork) :=
+  match store.blockStates[root]? with
+  | some forked =>
+    -- The state, when it is of the fork of the store.
+    --
+    -- A state of another fork is an error.
+    match forked.get? fork with
+    | some state => return state
+    | none => throw (.blockStateOfOtherFork root forked.fork)
+  | none => throw (.unknownBlockState root)
+
+/-- The state after the block with a root, when the store holds it at the fork of the store. -/
+def blockState? (root : Root) : Option (BeaconState preset fork) :=
+  -- EthLib's choice: a state of another fork reads as none, as if the store held no state.
+  (store.blockState root).toOption
 
 /-- Whether the store holds the verified payload of the block with a root, from Gloas. -/
 def isPayloadVerified (gloas : .glamsterdam ≤ fork) (root : Root) : Bool :=

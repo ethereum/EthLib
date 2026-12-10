@@ -474,9 +474,11 @@ def computeCheckpointState (checks : SignatureChecks) (target : Checkpoint) :
 def storeTargetCheckpointState (checks : SignatureChecks) (target : Checkpoint) :
     Except ForkChoiceError (Store preset fork) := do
   -- A checkpoint whose state the store holds keeps it.
+  --
+  -- A state of another fork counts as held too, and a read of it at the store fork is an error.
   if store.checkpointStates.contains target then return store
   let state ← store.computeCheckpointState config checks target
-  return { store with checkpointStates := store.checkpointStates.insert target state }
+  return { store with checkpointStates := store.checkpointStates.insert target ⟨fork, state⟩ }
 
 /-- The store with the vote of an attestation as the latest vote of its validators.
 
@@ -798,7 +800,7 @@ def addBlock (checks : SignatureChecks) (sources : BlockSources preset fork)
   -- The store keeps the block and the state after it.
   let store := { store with
     blocks := store.blocks.insert blockRoot ⟨fork, signed.message⟩
-    blockStates := store.blockStates.insert blockRoot state }
+    blockStates := store.blockStates.insert blockRoot ⟨fork, state⟩ }
   -- From Gloas, the votes of the payload committee.
   let store ← store.recordBlockPtcVotes config checks signed blockRoot state
   -- Then its timeliness and the boost.

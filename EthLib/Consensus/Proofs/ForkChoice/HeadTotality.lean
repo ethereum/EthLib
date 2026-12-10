@@ -62,7 +62,7 @@ The weak-head test reads the justified state's balance of each equivocator in a 
 def ActiveEquivocatorsRegistered (store : Store preset fork) (state : BeaconState preset fork) :
     Prop :=
   ∀ (root : Root) (block : ForkedBeaconBlock preset) (held : BeaconState preset fork),
-    store.blocks[root]? = some block → store.blockStates[root]? = some held →
+    store.blocks[root]? = some block → store.blockStates[root]? = some ⟨fork, held⟩ →
     ∀ i ∈ store.equivocatingIndices, ∀ validator : Validator,
       held.validators.data[i.toNat]? = some validator →
       isActiveValidator validator (computeEpochAtSlot preset block.slot) →

@@ -32,7 +32,7 @@ variable {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock pres
 theorem Reachable.blockState_of_getHead
     (reachable : Reachable config anchorState anchorBlock store) {head : ForkChoiceNode}
     (found : store.getHead config = .ok head) :
-    ∃ state, store.blockStates[head.root]? = some state := by
+    ∃ state, store.blockStates[head.root]? = some ⟨fork, state⟩ := by
   obtain ⟨block, held⟩ := getHead_known found
   obtain ⟨_, atFork⟩ := reachable.block_of_fork held
   obtain ⟨state, stateHeld, -⟩ := reachable.blockStatesFromParents (atFork ▸ held)
@@ -63,7 +63,7 @@ theorem produceAttestationData_ne_internal_of_forwardReachable
     {optimistic : OptimisticStore preset fork} {slot : Slot} {committeeIndex : CommitteeIndex}
     {head : ForkChoiceNode} (found : store.getHead config = .ok head)
     -- The empty slots from the state of the head up to the slot succeed, when there are any.
-    (advances : ∀ headState, store.blockStates[head.root]? = some headState →
+    (advances : ∀ headState, store.blockStates[head.root]? = some ⟨fork, headState⟩ →
       headState.slot < slot → ∃ after, processSlots config .bls headState slot = .ok after) :
     ¬ ∃ error, produceAttestationData config store optimistic slot committeeIndex =
       .error error ∧ error.code = 500 := by
@@ -80,8 +80,10 @@ theorem produceAttestationData_ne_internal_of_forwardReachable
   subst got
   rcases rest with noBlock | noState | ⟨-, headState', -, held', -, rest⟩
   · simp [held] at noBlock
-  · simp [stateHeld] at noState
-  rw [stateHeld, Option.some.injEq] at held'
+  · rw [(Store.blockState?_eq_some_iff).mpr stateHeld] at noState
+    cases noState
+  simp only [stateHeld, Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and]
+    at held'
   subst held'
   rcases rest with ⟨fault, noSlot⟩ |
     ⟨current', currentOk', early, ⟨later, fault, stuck⟩ | ⟨state, atSlot, fault, noRoot⟩⟩

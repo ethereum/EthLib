@@ -57,7 +57,7 @@ def noBootstrap (root : Root) : ErrorMessage :=
 def bootstrapFor (config : Config) (store : Store preset fork) (root : Root) :
     Except ErrorMessage (LightClientBootstrap preset fork) :=
   -- The source: to fulfil a request, the post state of the block must be known.
-  match store.blocks[root]?, store.blockStates[root]? with
+  match store.blocks[root]?, store.blockState? root with
   | some forked, some state =>
     -- EthLib's choice: a block whose slot is of another fork than the store's gives code 404.
     if config.forkAtEpoch (computeEpochAtSlot preset forked.slot) ≠ fork then
@@ -76,6 +76,8 @@ def bootstrapFor (config : Config) (store : Store preset fork) (root : Root) :
           ⟨block, fun _ => Vector.replicate 96 0, fun _ => Vector.replicate _ 0⟩).mapError
         fun _ => noBootstrap root
   -- A block or a post state that the store lacks gives code 404 too.
+  --
+  -- EthLib's choice: so does a post state held at another fork.
   | _, _ => .error (noBootstrap root)
 
 /-- The response of the bootstrap endpoint, with the version of the store's fork. -/

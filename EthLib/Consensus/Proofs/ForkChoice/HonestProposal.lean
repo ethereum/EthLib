@@ -1001,7 +1001,7 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
         ⟨fork, anchorBlock⟩ := by
     rw [tickedDef, ← blocks]
   have tickedStates : ticked.blockStates =
-      (∅ : Std.TreeMap Root (BeaconState preset fork)).insert parentRoot anchorState := by
+      (∅ : Std.TreeMap Root (ForkedBeaconState preset)).insert parentRoot ⟨fork, anchorState⟩ := by
     rw [tickedDef, ← states]
   have tickedGenesis : ticked.genesisTimeMs = store.genesisTimeMs := by rw [tickedDef]
   have tickedTime : ticked.timeMs = start.toUInt64 := by rw [tickedDef]

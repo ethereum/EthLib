@@ -30,7 +30,7 @@ namespace Store
 /-- The state after each block of a reachable store holds the fork versions of the anchor state. -/
 theorem Reachable.blockState_forkVersions
     (reachable : Reachable config anchorState anchorBlock store) {root : Root}
-    {state : BeaconState preset fork} (stored : store.blockStates[root]? = some state) :
+    {state : BeaconState preset fork} (stored : store.blockStates[root]? = some ⟨fork, state⟩) :
     state.forkVersions = anchorState.forkVersions := by
   refine reachable.blockState_induction reachable.blockStatesFromParents
     (fun _ kept => kept.forkVersions = anchorState.forkVersions) (fun _ _ => rfl) ?_ stored
@@ -46,7 +46,7 @@ In a store that the handlers build from it, each state holds that version too.
 theorem Reachable.blockState_currentVersion
     (reachable : Reachable config anchorState anchorBlock store)
     (current : anchorState.forkVersions.currentVersion = config.forkVersion fork) {root : Root}
-    {state : BeaconState preset fork} (stored : store.blockStates[root]? = some state) :
+    {state : BeaconState preset fork} (stored : store.blockStates[root]? = some ⟨fork, state⟩) :
     state.forkVersions.currentVersion = config.forkVersion fork := by
   rw [reachable.blockState_forkVersions stored]
   exact current
@@ -71,7 +71,7 @@ theorem stateFork_mem_forkSchedule_of_reachable {checks : SignatureChecks} {gene
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨genesisFork, genesis⟩
       ⟨fork, anchorState⟩)
     {root : Root} {state : BeaconState preset fork}
-    (stored : store.blockStates[root]? = some state) :
+    (stored : store.blockStates[root]? = some ⟨fork, state⟩) :
     stateFork state ∈ forkSchedule config := by
   rw [stateFork, reachable.blockState_forkVersions stored]
   exact forkVersions_mem_forkSchedule_of_genesis_chainSteps initialized steps

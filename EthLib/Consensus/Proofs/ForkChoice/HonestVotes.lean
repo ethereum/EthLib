@@ -65,7 +65,7 @@ theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset 
       (blocks : ∀ {r : Root} {b : ForkedBeaconBlock preset},
         s.blocks[r]? = some b → t.blocks[r]? = some b)
       (states : ∀ {c : Checkpoint} {st : BeaconState preset fork},
-        s.checkpointStates[c]? = some st → t.checkpointStates[c]? = some st)
+        s.checkpointStates[c]? = some ⟨fork, st⟩ → t.checkpointStates[c]? = some ⟨fork, st⟩)
       (clock : ∀ {slot}, s.getCurrentSlot config = .ok slot →
         ∃ later, t.getCurrentSlot config = .ok later ∧ slot ≤ later) : Origin view t := by
     intro validator latest found
@@ -145,7 +145,7 @@ theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset 
       have reachable := e.reachable
         (fun w hw => (start w hw) ▸ Store.Reachable.anchor anchored) n u receiver
       have states := fun {c : Checkpoint} {st : BeaconState preset fork}
-        (known : ((e.world n).state u).checkpointStates[c]? = some st) =>
+        (known : ((e.world n).state u).checkpointStates[c]? = some ⟨fork, st⟩) =>
         handles.checkpointStates_of_found known
       cases handles with
       | tick timeLe fits ticked =>

@@ -602,9 +602,10 @@ private theorem validateOnAttestation_of_facts {store : Store preset fork}
       ← epoch, checkpoint, dueOk, currentOk, dueBound, bind, Except.bind, pure, Except.pure,
       Except.mapError, discard, Functor.mapConst, Except.map]
 
-/-- A store that can compute the state of a target can store it and read it back. -/
+/-- A reachable store that can compute the state of a target can store it and read it back. -/
 theorem Store.exists_storeTargetCheckpointState {store : Store preset fork}
     {target : Checkpoint} {state : BeaconState preset fork}
+    (reachable : Store.Reachable config anchorState anchorBlock store)
     (computed : store.computeCheckpointState config checks target = .ok state) :
     ∃ withTarget targetState,
       store.storeTargetCheckpointState config checks target = .ok withTarget ∧
@@ -612,10 +613,12 @@ theorem Store.exists_storeTargetCheckpointState {store : Store preset fork}
   by_cases cached : store.checkpointStates.contains target
   · have member := Std.TreeMap.contains_iff_mem.mp cached
     have present := Std.TreeMap.mem_iff_isSome_getElem?.mp member
-    obtain ⟨targetState, found⟩ := Option.isSome_iff_exists.mp present
+    obtain ⟨cached, found⟩ := Option.isSome_iff_exists.mp present
+    -- The store keeps each checkpoint state at its own fork.
+    obtain ⟨targetState, rfl⟩ := reachable.checkpointState_of_fork found
     refine ⟨store, targetState, ?_, EthLib.Consensus.Store.checkpointState_ok_iff.mpr found⟩
     simp [EthLib.Consensus.Store.storeTargetCheckpointState, cached, pure, Except.pure]
-  · refine ⟨{ store with checkpointStates := store.checkpointStates.insert target state },
+  · refine ⟨{ store with checkpointStates := store.checkpointStates.insert target ⟨fork, state⟩ },
       state, ?_, EthLib.Consensus.Store.checkpointState_ok_iff.mpr (by simp)⟩
     simp [EthLib.Consensus.Store.storeTargetCheckpointState, cached, computed, bind, Except.bind,
       pure, Except.pure]
@@ -663,7 +666,8 @@ theorem VoteAt.accepted_of_target_known {anchor : Store preset fork}
     simpa [EthLib.Consensus.Store.computeCheckpointState, EthLib.Consensus.Store.blockStateAtEpoch,
       EthLib.Consensus.Store.blockState_ok_iff.mpr receiverBaseFound,
       boundaryOk, lookaheadState, bind, Except.bind, Except.mapError] using ran
-  obtain ⟨withTarget, targetState, stored, read⟩ := Store.exists_storeTargetCheckpointState computed
+  obtain ⟨withTarget, targetState, stored, read⟩ :=
+    Store.exists_storeTargetCheckpointState reached computed
   rcases e.targetStates_eq_or_collision anchored start honest receiver nBound
       kBound sourceStored sourceRead stored read with stateEq | collision
   swap

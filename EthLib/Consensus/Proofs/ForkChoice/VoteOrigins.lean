@@ -42,7 +42,7 @@ structure VoteOrigin (config : Config) (store : Store preset fork) (validator : 
 
   In that state the committees of the attestation pass the check of block processing. -/
   committees : ∃ targetState attesters,
-    store.checkpointStates[attestation.data.target]? = some targetState ∧
+    store.checkpointStates[attestation.data.target]? = some ⟨fork, targetState⟩ ∧
       checkAttestationCommittees config targetState attestation = .ok () ∧
       getAttestingIndices config targetState attestation = .ok attesters ∧
       validator ∈ attesters
@@ -68,8 +68,8 @@ theorem VoteOrigin.mono {validator : ValidatorIndex} {attestation : Attestation 
     (blocks : ∀ {root : Root} {block : ForkedBeaconBlock preset},
       store.blocks[root]? = some block → after.blocks[root]? = some block)
     (states : ∀ {checkpoint : Checkpoint} {state : BeaconState preset fork},
-      store.checkpointStates[checkpoint]? = some state →
-        after.checkpointStates[checkpoint]? = some state)
+      store.checkpointStates[checkpoint]? = some ⟨fork, state⟩ →
+        after.checkpointStates[checkpoint]? = some ⟨fork, state⟩)
     (clock : ∀ {current : Slot}, store.getCurrentSlot config = .ok current →
       ∃ later, after.getCurrentSlot config = .ok later ∧ current ≤ later) :
     after.VoteOrigin config validator attestation := by
@@ -87,7 +87,7 @@ theorem VoteOrigin.exists_mem_committee {validator : ValidatorIndex}
     {attestation : Attestation preset fork}
     (origin : store.VoteOrigin config validator attestation) :
     ∃ targetState index committee,
-      store.checkpointStates[attestation.data.target]? = some targetState ∧
+      store.checkpointStates[attestation.data.target]? = some ⟨fork, targetState⟩ ∧
       index < getCommitteeCountPerSlot config targetState
         (computeEpochAtSlot preset attestation.data.slot) ∧
       getBeaconCommittee config targetState attestation.data.slot index = .ok committee ∧
@@ -159,8 +159,8 @@ theorem storeTargetCheckpointState_kept {checks : SignatureChecks} {target : Che
     (stored : store.storeTargetCheckpointState config checks target = .ok after) :
     after.latestMessages = store.latestMessages ∧
       ∀ {checkpoint : Checkpoint} {state : BeaconState preset fork},
-        store.checkpointStates[checkpoint]? = some state →
-          after.checkpointStates[checkpoint]? = some state := by
+        store.checkpointStates[checkpoint]? = some ⟨fork, state⟩ →
+          after.checkpointStates[checkpoint]? = some ⟨fork, state⟩ := by
   unfold storeTargetCheckpointState at stored
   split at stored
   · simp only [pure, Except.pure, Except.ok.injEq] at stored
@@ -246,8 +246,8 @@ theorem onAttestation_checkpointStates_of_found {checks : SignatureChecks}
     {checkpoint : Checkpoint}
     {state : BeaconState preset fork}
     (attested : store.onAttestation config checks attestation source = .ok after)
-    (found : store.checkpointStates[checkpoint]? = some state) :
-    after.checkpointStates[checkpoint]? = some state := by
+    (found : store.checkpointStates[checkpoint]? = some ⟨fork, state⟩) :
+    after.checkpointStates[checkpoint]? = some ⟨fork, state⟩ := by
   obtain ⟨stored, -, -, -, -, storing, -, -, -, -, -, rfl⟩ := onAttestation_steps attested
   exact (storeTargetCheckpointState_kept storing).2 found
 

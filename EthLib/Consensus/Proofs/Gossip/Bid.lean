@@ -4,6 +4,7 @@ public import EthLib.Base.Except
 public import EthLib.Base.Proofs.GasLimit
 public import EthLib.Consensus.Gossip.Bid
 public import EthLib.Consensus.Proofs.Containers.Forked
+public import EthLib.Consensus.Proofs.ForkChoice.Store
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Networking.Proofs.Gossip.Validation
 
@@ -322,7 +323,7 @@ private theorem steps_of_validateExecutionPayloadBid
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
     ∃ state advanced builder limit,
-      store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+      store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩ ∧
         processSlots config checks state signed.message.slot = .ok advanced ∧
         (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder ∧
         getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit ∧
@@ -345,8 +346,9 @@ private theorem steps_of_validateExecutionPayloadBid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
   cases held : store.blockStates[signed.message.parentBlockRoot]? with
   | none => simp [held, pure, Except.pure] at valid
-  | some state =>
+  | some _ =>
   simp only [held] at valid
+  obtain ⟨state, stateRead, valid⟩ := bind_ok_iff.mp valid
   obtain ⟨_, -, valid⟩ := bind_ok_iff.mp valid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
   obtain ⟨dependentRoot, -, valid⟩ := bind_ok_iff.mp valid
@@ -388,7 +390,9 @@ private theorem steps_of_validateExecutionPayloadBid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
   obtain ⟨exiting, exit, valid⟩ := bind_ok_iff.mp valid
   have staying := (andThenM_eq_ok_accept.mp valid).1
-  refine ⟨state, advanced, builder, limit, rfl, slots, found, bounded, by simpa using under, ?_⟩
+  have held' := Store.blockState_ok_iff.mp stateRead
+  rw [held] at held'
+  refine ⟨state, advanced, builder, limit, held', slots, found, bounded, by simpa using under, ?_⟩
   cases exiting
   · exact exit
   · simp at staying
@@ -403,7 +407,7 @@ theorem builderMayExit_of_validateExecutionPayloadBid_eq_accept
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
     ∃ state advanced builder,
-      store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+      store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩ ∧
         processSlots config checks state signed.message.slot = .ok advanced ∧
         (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder ∧
         builderMayExit store gloas advanced signed.message builder = .ok false := by
@@ -420,7 +424,7 @@ theorem lt_limit_of_validateExecutionPayloadBid_eq_accept
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
     ∃ state advanced limit,
-      store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+      store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩ ∧
         processSlots config checks state signed.message.slot = .ok advanced ∧
         getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit ∧
         seen.executionPayloadBidCount (signed.message.slot, signed.message.parentBlockHash,
@@ -436,7 +440,7 @@ theorem executionPayloadBidCount_le_limit_of_validateExecutionPayloadBid_eq_acce
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
     ∃ state advanced limit,
-      store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+      store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩ ∧
         processSlots config checks state signed.message.slot = .ok advanced ∧
         getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit ∧
         (seen.recordExecutionPayloadBid signed).executionPayloadBidCount (signed.message.slot,
@@ -459,7 +463,7 @@ theorem exists_envelope_of_validateExecutionPayloadBid_eq_accept
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
     ∃ state advanced builder,
-      store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+      store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩ ∧
         processSlots config checks state signed.message.slot = .ok advanced ∧
         (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder ∧
         (signed.message.parentBlockHash = (advanced.latestExecutionPayloadBid gloas).blockHash →
@@ -498,7 +502,7 @@ theorem validateExecutionPayloadBid_eq
     (clock : store.isCurrentOrNextSlot config signed.message.slot currentTimeMs = .ok timely)
     (deadline : store.previousPayloadAttestationDueMs config signed.message.slot = .ok due)
     (known : store.blocks[signed.message.parentBlockRoot]? = some parent)
-    (held : store.blockStates[signed.message.parentBlockRoot]? = some state)
+    (held : store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩)
     (reach : addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD = .ok lookahead)
     (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
@@ -558,7 +562,9 @@ theorem validateExecutionPayloadBid_eq
         (ignoreUnless (!exiting) "builder may exit").andThen fun _ =>
         rejectUnless valid "invalid bid signature") := by
   unfold validateExecutionPayloadBid
-  simp only [clock, deadline, known, held, reach, dependent, preferred, payload, gas, branch, mix,
+  have stateRead := Store.blockState_ok_iff.mpr held
+  simp only [clock, deadline, known, held, stateRead,
+    reach, dependent, preferred, payload, gas, branch, mix,
     slots, found, activity, bidLimit, funds, exit, signature, bind, Except.bind, pure,
     Except.pure, Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen,
     rejectUnless_andThenM,
@@ -569,7 +575,7 @@ theorem validateExecutionPayloadBid_eq_accept
     (clock : store.isCurrentOrNextSlot config signed.message.slot currentTimeMs = .ok timely)
     (deadline : store.previousPayloadAttestationDueMs config signed.message.slot = .ok due)
     (known : store.blocks[signed.message.parentBlockRoot]? = some parent)
-    (held : store.blockStates[signed.message.parentBlockRoot]? = some state)
+    (held : store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩)
     (reach : addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD = .ok lookahead)
     (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
@@ -617,7 +623,7 @@ theorem validateExecutionPayloadBid_ignored {reason : String}
     (clock : store.isCurrentOrNextSlot config signed.message.slot currentTimeMs = .ok timely)
     (deadline : store.previousPayloadAttestationDueMs config signed.message.slot = .ok due)
     (known : store.blocks[signed.message.parentBlockRoot]? = some parent)
-    (held : store.blockStates[signed.message.parentBlockRoot]? = some state)
+    (held : store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩)
     (reach : addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD = .ok lookahead)
     (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)

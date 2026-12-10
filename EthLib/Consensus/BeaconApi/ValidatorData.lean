@@ -101,7 +101,9 @@ def produceAttestationData (config : Config) (store : Store preset fork)
   -- The head of the store, its block and the state after it; a missing one gives code 500.
   let head ← (store.getHead config).mapError fun _ => internalError "no head"
   let some block := store.blocks[head.root]? | .error (internalError "unknown head block")
-  let some headState := store.blockStates[head.root]? | .error (internalError "unknown head state")
+  --
+  -- EthLib's choice: a head state of another fork gives code 500 too.
+  let some headState := store.blockState? head.root | .error (internalError "unknown head state")
   -- The source: code 503 when the block of the data is optimistic, here the head node.
   --
   -- EthLib's choice: an optimistic full head gives code 503 even for data of its own slot.

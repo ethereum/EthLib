@@ -191,7 +191,9 @@ def validateExecutionPayloadBid (config : Config) (checks : SignatureChecks) (se
   -- IGNORE unless the parent block has a state, which it has once the node imports it.
   match store.blockStates[bid.parentBlockRoot]? with
   | none => return .ignore "bid's parent block post-state is unavailable"
-  | some state => do
+  | some _ => do
+  -- The state at the fork of the store; one of another fork is an error, not a verdict.
+  let state ← store.blockState bid.parentBlockRoot
   -- IGNORE unless `e` is at most the current epoch of that state plus `MIN_SEED_LOOKAHEAD`.
   let lookahead ← (addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD).mapError .arith
   (ignoreUnless (proposalEpoch ≤ lookahead)

@@ -108,14 +108,6 @@ variable {config : Config} {store : Store preset fork}
 
 variable {tally : Except ForkChoiceError VoteTally}
 
-/-- The lookup of the state of a checkpoint succeeds exactly when the store holds it. -/
-theorem checkpointState_ok_iff {checkpoint : Checkpoint} {state : BeaconState preset fork} :
-    store.checkpointState checkpoint = .ok state ↔
-      store.checkpointStates[checkpoint]? = some state := by
-  unfold checkpointState
-  cases store.checkpointStates[checkpoint]? <;>
-    simp [throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
-
 /-- The node that a vote supports is a node of the block of the vote. -/
 theorem getSupportedNode_root {message : LatestMessage fork} {node : ForkChoiceNode}
     (supported : store.getSupportedNode message = .ok node) : node.root = message.root := by

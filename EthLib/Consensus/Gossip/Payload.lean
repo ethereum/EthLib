@@ -90,7 +90,9 @@ def validateExecutionPayloadEnvelope (config : Config) (checks : SignatureChecks
   -- REJECT unless the block has a state, since a block without one failed validation.
   match store.blockStates[root]? with
   | none => return .reject "envelope's block failed validation"
-  | some state => do
+  | some _ => do
+  -- The state at the fork of the store; one of another fork is an error, not a verdict.
+  let state ← store.blockState root
   -- IGNORE unless the slot of the payload is at least the first slot of the finalized epoch.
   let finalizedSlot ←
     (computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch).mapError .arith

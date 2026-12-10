@@ -210,10 +210,10 @@ def blockOfStateRoot (store : Store preset fork) (stateRoot : Root) : Option Roo
   -- The first block, in the order of roots, whose state root field is the root.
   (store.blocks.toList.find? fun (_, block) => block.stateRoot = stateRoot).map (·.1)
 
-/-- The root of a block and the state after it, when the store holds that state. -/
+/-- The root of a block and the state after it, when the store holds that state at its fork. -/
 def stateAfter (store : Store preset fork) (root : Root) :
     Option (Root × BeaconState preset fork) :=
-  store.blockStates[root]?.map (root, ·)
+  (store.blockState? root).map (root, ·)
 
 /-- The state that an identifier names in the store, with the root of the block it follows. -/
 def resolveStateId (config : Config) (store : Store preset fork) :

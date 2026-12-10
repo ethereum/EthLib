@@ -160,7 +160,7 @@ public theorem Execution.heldFinality_or_evidence {anchor : Store preset fork}
     -- That store is the same one or another.
     (∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
       ∀ (r : Root) (st : BeaconState preset fork),
-      ((e.world j).state b).blockStates[r]? = some st →
+      ((e.world j).state b).blockStates[r]? = some ⟨fork, st⟩ →
       -- The held state's realized justified checkpoint is after the anchor epoch.
       getCurrentEpoch anchorState < st.currentJustifiedCheckpoint.epoch →
       ((e.world i).state a).finalizedCheckpoint.epoch ≤ st.currentJustifiedCheckpoint.epoch →
@@ -177,7 +177,7 @@ public theorem Execution.heldFinality_or_evidence {anchor : Store preset fork}
   by_cases family : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last →
       (e.world j).time ≤ last →
       ∀ (r : Root) (st : BeaconState preset fork),
-      ((e.world j).state b).blockStates[r]? = some st →
+      ((e.world j).state b).blockStates[r]? = some ⟨fork, st⟩ →
       getCurrentEpoch anchorState < st.currentJustifiedCheckpoint.epoch →
       ((e.world i).state a).finalizedCheckpoint.epoch ≤ st.currentJustifiedCheckpoint.epoch →
       ((e.world j).state b).getCheckpointBlock st.currentJustifiedCheckpoint.root
@@ -296,12 +296,12 @@ public theorem Execution.carrier_delivered {Δ : ℕ} {anchor : Store preset for
       ((e.world k).state w))
     {root : Root} {block : ForkedBeaconBlock preset} {state : BeaconState preset fork}
     (known : ((e.world m).state u).blocks[root]? = some block)
-    (stored : ((e.world m).state u).blockStates[root]? = some state)
+    (stored : ((e.world m).state u).blockStates[root]? = some ⟨fork, state⟩)
     (final : ((e.world m).state u).getCheckpointBlock root
       ((e.world k).state w).finalizedCheckpoint.epoch =
         .ok ((e.world k).state w).finalizedCheckpoint.root) :
     ((e.world k).state w).blocks[root]? = some block ∧
-      ((e.world k).state w).blockStates[root]? = some state := by
+      ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ := by
   have reachedW := e.reachable (fun x hx => (start x hx).symm ▸ Store.Reachable.anchor anchored)
     k w receiver
   -- The receiver holds its finalized block, as the anchor state's root is not zero.
@@ -346,12 +346,12 @@ private theorem Execution.held_epoch_le_justified_of_late {Δ : ℕ}
         checkpoint = (⟨getCurrentEpoch anchorState, root⟩ : Checkpoint)) ∨
       -- Or it is the current justified checkpoint of a state the sender holds.
       (∃ (root : Root) (state : BeaconState preset fork),
-        ((e.world m).state u).blockStates[root]? = some state ∧
+        ((e.world m).state u).blockStates[root]? = some ⟨fork, state⟩ ∧
         checkpoint = state.currentJustifiedCheckpoint) ∨
       -- Or it is that checkpoint after justification and finalization on a held block's state.
       ∃ (root : Root) (block : BeaconBlock preset fork) (state pulled : BeaconState preset fork),
         ((e.world m).state u).blocks[root]? = some ⟨fork, block⟩ ∧
-        ((e.world m).state u).blockStates[root]? = some state ∧
+        ((e.world m).state u).blockStates[root]? = some ⟨fork, state⟩ ∧
         processJustificationAndFinalization config state = .ok pulled ∧
         checkpoint = pulled.currentJustifiedCheckpoint ∧
         -- That block is of an epoch before the receiver's current epoch.
@@ -380,11 +380,11 @@ private theorem Execution.held_epoch_le_justified_of_late {Δ : ℕ}
   -- A held block that reads the checkpoint reaches the receiver.
   have carry {root : Root} {state : BeaconState preset fork} {block : ForkedBeaconBlock preset}
       (known : ((e.world m).state u).blocks[root]? = some block)
-      (stored : ((e.world m).state u).blockStates[root]? = some state)
+      (stored : ((e.world m).state u).blockStates[root]? = some ⟨fork, state⟩)
       (read : ((e.world m).state u).getCheckpointBlock root checkpoint.epoch =
         .ok checkpoint.root) :
       ((e.world k).state w).blocks[root]? = some block ∧
-        ((e.world k).state w).blockStates[root]? = some state := by
+        ((e.world k).state w).blockStates[root]? = some ⟨fork, state⟩ := by
     refine Execution.carrier_delivered sync positive window admitted anchored sound anchorSlot start
       nonzero agree sender receiver mBound late bounded upToDate known stored ?_
     rw [Store.getCheckpointBlock_trans read (UInt64.le_of_lt below)]
