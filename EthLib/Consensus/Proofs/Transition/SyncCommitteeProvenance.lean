@@ -275,21 +275,27 @@ private theorem processEth1Data {before : fork < .hegota} {body : BeaconBlockBod
   rw [← rest]
   exact ⟨rfl, rfl, rfl, rfl⟩
 
-/-- A block keeps both committees, through each step of the block.
+/-- The steps of a block before its operations keep both committees.
 
 A block frame does not carry the committees.
 
 So the parent payload and the execution part keep their own short proofs. -/
+private theorem operationsInput {block : BeaconBlock preset fork}
+    {engine : ExecutionEngine preset fork}
+    (started : OperationsInput config checks engine state block after) :
+    SameSyncCommittees state after :=
+  OperationsInput.step_of SameSyncCommittees .refl (fun one two => one.trans two)
+    (fun _ paid => processParentExecutionPayload paid) processBlockHeader
+    (fun _ executed => processBlockExecution executed) processRandao
+    (fun _ voted => processEth1Data voted) started
+
+/-- A block keeps both committees, through each step of the block. -/
 private theorem processBlock {block : BeaconBlock preset fork}
     {engine : ExecutionEngine preset fork}
     (ok : Consensus.processBlock config checks engine state block = .ok after) :
     SameSyncCommittees state after := by
   obtain ⟨run, rfl⟩ := processBlock_ok ok
-  have head : SameSyncCommittees state run.input.result :=
-    OperationsInput.step_of SameSyncCommittees .refl (fun one two => one.trans two)
-      (fun _ paid => processParentExecutionPayload paid) processBlockHeader
-      (fun _ executed => processBlockExecution executed) processRandao
-      (fun _ voted => processEth1Data voted) (.of_run run.input)
+  have head : SameSyncCommittees state run.input.result := operationsInput (.of_run run.input)
   have tail : SameSyncCommittees run.operated run.result :=
     run.syncedStep_of SameSyncCommittees .refl fun _ synced => by
       obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
@@ -1157,6 +1163,13 @@ theorem processOperations_syncCommittee_activation_assigned
       obtain ⟨i, v, found, keyed, assigned⟩ := holds key member
       exact ⟨i, v, found, keyed, assigned, trivial⟩)
   exact ⟨i, v, found, keyed, assigned⟩
+
+/-- The steps of a block before its operations retain the current sync committee. -/
+theorem OperationsInput.currentSyncCommittee {block : BeaconBlock preset fork}
+    {engine : ExecutionEngine preset fork} {input : BeaconState preset fork}
+    (altair : .altair ≤ fork) (started : OperationsInput config checks engine state block input) :
+    input.currentSyncCommittee altair = state.currentSyncCommittee altair :=
+  congrFun (SameSyncCommittees.operationsInput started).1 altair
 
 /-- Block execution retains the current sync committee. -/
 theorem processBlockExecution_currentSyncCommittee {body : BeaconBlockBody preset fork}

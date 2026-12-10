@@ -5,6 +5,7 @@ public import EthLib.Consensus.Proofs.Transition.ForkVersions
 public import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
 public import EthLib.Consensus.Proofs.SignatureChecks
 import EthLib.Consensus.Proofs.Containers.Misc
+import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 
 /-!
 # Signatures of the accountable keys of direct safety
@@ -104,6 +105,36 @@ def verifyCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
           (some (computeEpochAtSlot preset header.message.slot)) = .ok domain ∧
         computeSigningRoot header.message domain = .ok root ∧
         call = (key, packBytes root, header.signature)}
+
+/-- From Gloas, the calls of the accepted payload attestation checks that blocks of the run made.
+
+Each check reads the state after the operations of its block.
+
+Each call holds the keys that the check read, its signing root as bytes, and the signature. -/
+def payloadAttestationCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
+    Set (Array BLSPubkey × ByteArray × BLSSignature) :=
+  {call | ∃ c : CheckSite run, ∃ block : BlockRun config checks c.engine c.before c.signed.message,
+    block.result = c.after ∧ ∃ gloas : .glamsterdam ≤ c.fork,
+    ∃ attestation ∈ (c.signed.message.body.payloadAttestations gloas).data.toList,
+    ∃ indexed domain root,
+      getIndexedPayloadAttestation config block.operated gloas attestation = .ok indexed ∧
+      isValidIndexedPayloadAttestation config checks block.operated indexed = .ok true ∧
+      (indexed.attestingIndices.data.toList.toArray.mapM fun index => do
+          return (← liftAccessor (getValidator block.operated index)).pubkey) = .ok call.1 ∧
+      getDomain config block.operated DOMAIN_PTC_ATTESTER
+          (some (computeEpochAtSlot preset indexed.data.slot)) = .ok domain ∧
+      computeSigningRoot indexed.data domain = .ok root ∧
+      call.2 = (packBytes root, indexed.signature)}
+
+/-- From Altair, the sync committees and the sync aggregates of the accepted sync checks of the run.
+
+Each check reads the current sync committee of the state after the operations of its block. -/
+def syncAggregateChecks {g a : ForkedBeaconState preset} (run : Run config checks g a) :
+    Set (SyncCommittee preset × SyncAggregate preset) :=
+  {pair | ∃ c : CheckSite run, ∃ block : BlockRun config checks c.engine c.before c.signed.message,
+    block.result = c.after ∧ ∃ altair : .altair ≤ c.fork,
+      pair = ((block.operated.currentSyncCommittee altair).value,
+        c.signed.message.body.syncAggregate altair)}
 
 /-- `key` signed `root`, the signing root of `object` in a domain of the given type and version.
 
@@ -617,6 +648,32 @@ theorem accountable_safety_signed_third {g x a b : ForkedBeaconState preset}
 
 /-! ## The deposits of the keys of accepted calls -/
 
+/-- A key of the registry after a block of a run from genesis is the key of a deposit of the run.
+
+The deposit is one of the genesis or one that a block of the run carries.
+
+The deposit check accepts it. -/
+private theorem CheckSite.deposited_after {g a : ForkedBeaconState preset}
+    {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    {run : Run config checks g a} (site : CheckSite run) {key : BLSPubkey}
+    (member : key ∈ validatorKeys site.after) :
+    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      data.pubkey = key ∧
+      isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
+        data.signature = .ok true := by
+  -- The run up to the block reaches the state after it.
+  obtain ⟨pre, post, same⟩ := run.contains_split _ site.member
+  obtain ⟨data, input, key, accepted⟩ :=
+    ((pre.snoc (.block site.engine site.signed site.due site.applied)).depositsWitnessed
+      initialized).keys _ member
+  refine ⟨data, input.imp_right fun earlier => ?_, key, accepted⟩
+  rw [same, Run.deposit_append]
+  exact .inl earlier
+
 /-- A key of the registry before a block of a run from genesis is the key of a deposit of the run.
 
 The deposit is one of the genesis or one that a block of the run carries.
@@ -633,11 +690,12 @@ private theorem CheckSite.deposited {g a : ForkedBeaconState preset} {eth1BlockH
       data.pubkey = key ∧
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
-  obtain ⟨pre, post, same⟩ := run.contains_split _ site.member
-  obtain ⟨data, input, key, accepted⟩ := (pre.depositsWitnessed initialized).keys _ member
-  refine ⟨data, input.imp_right fun earlier => ?_, key, accepted⟩
-  rw [same, Run.deposit_append]
-  exact .inl (by simp only [Run.Deposit]; exact .inl earlier)
+  -- The block keeps the keys of the registry before it.
+  obtain ⟨blockRun, same⟩ := applySignedBlock_steps site.applied
+  have kept := (frame_processBlock blockRun.processedOk).pubkeysPrefix
+  refine site.deposited_after initialized ?_
+  rw [same]
+  exact kept.subset member
 
 /-- Take an accepted aggregate check of an indexed attestation in a run from genesis.
 
@@ -703,5 +761,69 @@ theorem verifyCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash : 
       (validatorKeys_eq_of_prefix_size (frame_operationsInput c.started).pubkeysPrefix
         c.started.validators_size_eq)
   exact c.toCheckSite.deposited initialized (keys ▸ member)
+
+/-- From Gloas, take an accepted check of a payload attestation in a run from genesis.
+
+Each of its keys is the key of a deposit of the run.
+
+The deposit is one of the genesis or one that a block of the run carries.
+
+The deposit check accepts it. -/
+theorem payloadAttestationCalls_deposited {g a : ForkedBeaconState preset}
+    {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    {run : Run config checks g a} {call : Array BLSPubkey × ByteArray × BLSSignature}
+    (hcall : call ∈ payloadAttestationCalls run) {key : BLSPubkey} (hkey : key ∈ call.1) :
+    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      data.pubkey = key ∧
+      isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
+        data.signature = .ok true := by
+  obtain ⟨c, block, result, _, _, _, _, _, _, _, _, keysOk, _⟩ := hcall
+  -- The key is read from the registry of the state after the operations.
+  obtain ⟨index, -, read⟩ := Base.array_mapM_ok_mem keysOk key hkey
+  simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at read
+  obtain ⟨validator, found, rfl⟩ := read
+  have member : validator.pubkey ∈ validatorKeys block.operated :=
+    List.mem_map.mpr ⟨validator, Array.mem_toList_iff.mpr (mem_of_getValidator found), rfl⟩
+  -- The sync aggregate keeps the keys, so the state after the block holds it too.
+  have kept := block.frame_syncAggregate.pubkeysPrefix
+  refine c.deposited_after initialized ?_
+  rw [← result]
+  exact kept.subset member
+
+/-- From Altair, take an accepted sync check in a run from genesis.
+
+Each key of the sync committee that it reads is the key of a deposit of the run.
+
+The deposit is one of the genesis or one that a block of the run carries.
+
+The deposit check accepts it. -/
+theorem syncAggregateChecks_deposited {g a : ForkedBeaconState preset}
+    {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
+    (hpair : pair ∈ syncAggregateChecks run) {key : BLSPubkey}
+    (hkey : key ∈ pair.1.pubkeys.toList) :
+    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      data.pubkey = key ∧
+      isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
+        data.signature = .ok true := by
+  obtain ⟨c, block, -, altair, rfl⟩ := hpair
+  -- The steps before the sync aggregate keep the committee of the state before the block.
+  have same : block.operated.currentSyncCommittee altair = c.before.currentSyncCommittee altair :=
+    (processOperations_currentSyncCommittee altair block.operatedOk).trans
+      (OperationsInput.currentSyncCommittee altair (.of_run block.input))
+  rw [same] at hkey
+  -- On a run from genesis, each key of the current sync committee is in the registry.
+  obtain ⟨pre, -, -⟩ := run.contains_split _ c.member
+  have member := (pre.syncCommittee_keys
+    ⟨eth1BlockHash, eth1Timestamp, deposits, phase0, initialized⟩ altair).1 key hkey
+  exact c.deposited initialized member
 
 end EthLib.Consensus.DirectSafety

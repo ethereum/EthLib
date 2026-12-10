@@ -10900,7 +10900,15 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   From Electra each queued deposit is one of those deposits, or it is for a key of the registry, as the upgrade to Electra and a switch to compounding credentials queue it.
   `DirectSafety.aggregateCalls_deposited` and `DirectSafety.verifyCalls_deposited` (`Consensus/Proofs/DirectSafety/Signatures.lean`) apply it to each key of an accepted aggregate check of an indexed attestation, in an attestation or an attester slashing, and of an accepted check of a slashed header, in a run from genesis.
   So a reduction can read the deposit of each adversarial key, with its signature, off the run.
-  The aggregates of sync committees and of payload attestations are not among those checks, so for them this step stays open.
+  From Gloas, `DirectSafety.payloadAttestationCalls_deposited` (same file) gives the same for each key of an accepted check of a payload attestation, which [`process_payload_attestation`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/gloas/beacon-chain.md#new-process_payload_attestation) runs on the state after the operations of its block.
+  From Altair, `DirectSafety.syncAggregateChecks_deposited` gives it for each key of the current sync committee that an accepted check of a sync aggregate reads.
+  Those keys are in the registry by `Run.syncCommittee_keys`, and the steps of a block before the sync aggregate keep the committee (`OperationsInput.currentSyncCommittee`, `processOperations_currentSyncCommittee`).
+  The keys that the sync check verifies against are not always members' keys: [`process_sync_aggregate`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/altair/beacon-chain.md#sync-aggregate-processing) chooses them in three cases, which `syncParticipantPubkeys` follows.
+  When at most half of the committee signs, they are the keys of the members whose bit is set, so the step holds for each of them.
+  When all members sign, the check reads one point, the aggregate key of the committee.
+  When more than half but not all sign, it reads one point, that aggregate key less the sum of the keys of the members that did not sign.
+  Tying either point to the members' keys needs the aggregate key of each sync committee of the run to be the sum of its members' keys.
+  No theorem proves that sum along a run, so for those two cases the step stays open.
   The aggregate game itself is proved only in a stronger model than Ethereum's hash.
   A reduction on that hash must embed the challenge in the point of every adversarial deposit and not in any point the honest key signs.
   A signing root hides both its domain and its key, so a guess per point loses a factor exponential in the number of adversarial keys of the forgery.
