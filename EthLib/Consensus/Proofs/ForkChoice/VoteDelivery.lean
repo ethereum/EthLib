@@ -41,6 +41,22 @@ variable {config : Config} {checks : SignatureChecks} {sources : BlockSources pr
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
+/-- At the attestation deadline of a slot, an up-to-date store is in that slot.
+
+The deadline must fall inside the slot. -/
+theorem getCurrentSlot_of_attestationDeadline {store : Store preset fork} {slot : Slot}
+    {time : ℕ} {due : UInt64} (genesis : store.genesisTimeMs = genesisTimeMs)
+    (clock : store.timeMs.toNat = time)
+    (deadline : IsAttestationDeadline fork config genesisTimeMs slot time)
+    (dueOk : getAttestationDueMs config fork = .ok due) (inSlot : due < config.SLOT_DURATION_MS) :
+    store.getCurrentSlot config = .ok slot := by
+  obtain ⟨startTime, due', startOk, dueOk', timeEq⟩ := deadline
+  rw [dueOk, Except.ok.injEq] at dueOk'
+  subst due'
+  unfold Store.getCurrentSlot
+  rw [genesis]
+  exact mapError_ok_iff.mpr (computeSlotAtTimeMs_inside startOk (clock.trans timeEq) inSlot)
+
 /-- A duty vote names the head used by its voter and a block no later than its duty slot. -/
 theorem VoteAt.data_head {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -56,14 +72,8 @@ theorem VoteAt.data_head {anchor : Store preset fork}
       ∃ head block, ((e.world n).state v).getHead config = .ok head ∧
         ((e.world n).state v).blocks[head.root]? = some block ∧
         attestation.data.beaconBlockRoot = head.root ∧ block.slot ≤ slot := by
-  obtain ⟨startTime, due', startOk, dueOk', timeEq⟩ := deadline
-  rw [dueOk, Except.ok.injEq] at dueOk'
-  subst due'
-  have current : ((e.world n).state v).getCurrentSlot config = .ok slot := by
-    unfold Store.getCurrentSlot
-    rw [vote.genesis]
-    exact mapError_ok_iff.mpr (computeSlotAtTimeMs_inside startOk
-      (vote.upToDate.1.trans timeEq) inSlot)
+  have current : ((e.world n).state v).getCurrentSlot config = .ok slot :=
+    getCurrentSlot_of_attestationDeadline vote.genesis vote.upToDate.1 deadline dueOk inSlot
   have forward := e.forwardReachable
     (fun u hu => (start u hu) ▸ Store.ForwardReachable.anchor anchored) n v honest
   have positive : 0 < config.SLOT_DURATION_MS := by
