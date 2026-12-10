@@ -2336,25 +2336,6 @@ theorem BlockRun.syncAggregate_ok {block : BeaconBlock preset fork}
     rw [run.result_of_lt_altair (Nat.lt_of_not_le altair)]
     rfl
 
-
-/-- Successful operations run the proposer slashings, then the attester slashings, at every fork. -/
-private theorem processOperations_slashings_ok {config : Config} {checks : SignatureChecks}
-    {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
-    {parentSlot : Slot}
-    (computed : processOperations config checks state body parentSlot = .ok after) :
-    ∃ proposed slashed,
-      body.proposerSlashings.data.toList.foldlM (processProposerSlashing config checks) state =
-        .ok proposed ∧
-      body.attesterSlashings.data.toList.foldlM (processAttesterSlashing config checks)
-        proposed = .ok slashed := by
-  by_cases gloas : .glamsterdam ≤ fork
-  · obtain ⟨run, -⟩ := processOperations_steps_of_gloas gloas computed
-    exact ⟨_, _, run.proposerSlashedOk, run.attesterSlashedOk⟩
-  · simp only [processOperations, gloas, ↓reduceDIte, bind_ok_iff, ensure_ok_iff,
-      ← Array.foldlM_toList] at computed
-    obtain ⟨_, -, _, -, proposed, proposedOk, slashed, slashedOk, -⟩ := computed
-    exact ⟨proposed, slashed, proposedOk, slashedOk⟩
-
 /-- A block fails when one of its attester slashings fails.
 
 That slashing fails at the state that the steps before it reach. -/
@@ -2377,8 +2358,9 @@ theorem processBlock_ne_ok_of_processAttesterSlashing {config : Config}
   have sameInput : inputRun.result = run.input.result :=
     Except.ok.inj ((stateBeforeOperations_eq_result inputRun).symm.trans
       (stateBeforeOperations_eq_result run.input))
-  obtain ⟨proposed', slashed, proposedOk', slashedOk⟩ :=
-    processOperations_slashings_ok run.operatedOk
+  obtain ⟨proposed', slashed, -, proposedOk', slashedOk, -⟩ :=
+    processOperations_folds_of (fun _ _ => True) (fun _ => trivial) (fun _ _ => trivial)
+      (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) run.operatedOk
   rw [← sameInput] at proposedOk'
   rw [← Array.foldlM_toList] at proposedOk
   obtain rfl := Except.ok.inj (proposedOk.symm.trans proposedOk')

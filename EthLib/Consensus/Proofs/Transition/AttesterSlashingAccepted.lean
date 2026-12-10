@@ -131,23 +131,14 @@ private theorem foldlM_slashIfSlashable_flagged {config : Config}
   | cons index rest ih =>
     simp only [List.foldlM, bind_ok_iff] at computed
     obtain ⟨⟨next, nextFlag⟩, stepped, computed⟩ := computed
-    simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at stepped
-    obtain ⟨validator, -, stepped⟩ := stepped
-    split at stepped
-    · obtain ⟨_, -, stepped⟩ := bind_ok_iff.mp stepped
-      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at stepped
-      obtain ⟨rfl, rfl⟩ := stepped
-      exact ih computed
-    · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at stepped
-      obtain ⟨rfl, rfl⟩ := stepped
-      exact ih computed
+    obtain ⟨-, ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩⟩ := slashIfSlashable_cases stepped <;> exact ih computed
 
 /-- Steps that start with the flag unset set it exactly when one index names a slashable validator.
 
 The validator is slashable in the first state, at its epoch.
 
 Until a validator is slashed, each step returns the state it reads. -/
-theorem foldlM_slashIfSlashable_flag_iff {config : Config} {indices : List ValidatorIndex}
+private theorem foldlM_slashIfSlashable_flag_iff {config : Config} {indices : List ValidatorIndex}
     {state after : BeaconState preset fork} {flag : Bool}
     (computed : indices.foldlM (slashIfSlashable config) (state, false) = .ok (after, flag)) :
     flag = true ↔ ∃ index ∈ indices, ∃ validator, getValidator state index = .ok validator ∧
@@ -160,20 +151,12 @@ theorem foldlM_slashIfSlashable_flag_iff {config : Config} {indices : List Valid
   | cons index rest ih =>
     simp only [List.foldlM, bind_ok_iff] at computed
     obtain ⟨⟨next, nextFlag⟩, stepped, computed⟩ := computed
-    simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at stepped
-    obtain ⟨validator, found, stepped⟩ := stepped
-    split at stepped
+    obtain ⟨run, ⟨slashable, -, rfl⟩ | ⟨quiet, rfl, rfl⟩⟩ := slashIfSlashable_cases stepped
     · -- The first slashable index slashes its validator, and the flag stays set.
-      rename_i slashable
-      obtain ⟨_, -, stepped⟩ := bind_ok_iff.mp stepped
-      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at stepped
-      obtain ⟨rfl, rfl⟩ := stepped
-      exact ⟨fun _ => ⟨index, List.mem_cons_self .., validator, found, slashable⟩,
+      exact ⟨fun _ => ⟨index, List.mem_cons_self .., run.validator, run.validatorOk, slashable⟩,
         fun _ => foldlM_slashIfSlashable_flagged computed⟩
     · -- An index that is not slashable leaves the state and the flag.
-      rename_i quiet
-      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at stepped
-      obtain ⟨rfl, rfl⟩ := stepped
+      have found := run.validatorOk
       rw [ih computed]
       constructor
       · rintro ⟨other, member, rest⟩
@@ -182,7 +165,7 @@ theorem foldlM_slashIfSlashable_flag_iff {config : Config} {indices : List Valid
         rcases List.mem_cons.mp member with rfl | member
         · obtain rfl := Option.some.inj ((getValidator_eq_ok_iff.mp otherFound).symm.trans
             (getValidator_eq_ok_iff.mp found))
-          exact absurd slashable quiet
+          simp [slashable] at quiet
         · exact ⟨other, member, otherValidator, otherFound, slashable⟩
 
 /-- A failing step over indices fails with an accessor error. -/
