@@ -13,13 +13,16 @@ public import EthLib.Consensus.Proofs.AccountablePq.CrossingApriori
 public import EthLib.Consensus.Proofs.AccountablePq.DriftBridge
 public import EthLib.Consensus.Proofs.AccountablePq.IndexApriori
 public import EthLib.Consensus.Proofs.AccountablePq.IndexDrift
+public import EthLib.Consensus.Proofs.AccountablePq.PqEntryAdjacent
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryCount
+public import EthLib.Consensus.Proofs.AccountablePq.PqEntryCohortQueue
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryExits
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryFunding
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryEnvelope
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryQueues
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryScore
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntrySlashed
+public import EthLib.Consensus.Proofs.AccountablePq.PqEntrySources
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryUpgrade
 public import EthLib.Consensus.Proofs.AccountablePq.QuorumIndices
 public import EthLib.Consensus.Proofs.AccountablePq.UpgradeDrift

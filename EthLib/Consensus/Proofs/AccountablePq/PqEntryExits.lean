@@ -37,31 +37,42 @@ open Base Apriori
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- Whether the validator at position `i` of `u` is active and not slashed there. -/
-def activeUnslashedAt (u : ForkedBeaconState preset) (i : Nat) : Bool :=
+/-- Whether the validator at position `i` of `u` is active at `epoch` and not slashed. -/
+def activeUnslashedAtEpoch (u : ForkedBeaconState preset) (epoch : Epoch) (i : Nat) : Bool :=
   match u.state.validators.data[i]? with
   | none => false
-  | some w => isActiveValidator w (getCurrentEpoch u.state) && !w.slashed
+  | some w => isActiveValidator w epoch && !w.slashed
+
+/-- Whether the validator at position `i` of `u` is active and not slashed there. -/
+abbrev activeUnslashedAt (u : ForkedBeaconState preset) (i : Nat) : Bool :=
+  activeUnslashedAtEpoch u (getCurrentEpoch u.state) i
 
 /-- The rise of the effective balances of the exits set at `x` or charged by the run, by `last`.
 
-Only the validators active and not slashed at the end `u` count.
+Only the validators active at `epoch` and not slashed at the end `u` count.
 
 The validators active at `x` with an exit by `last` count their rise over their value at `x`.
 
 The validators that the run charges for an exit by `last` count their rise over their charge.
 
 Each rise is read at `u`, and is zero for a balance that fell. -/
-def scheduledExitRise {x u : ForkedBeaconState preset} (head : Run config checks x u)
+def exitRiseAt {x u : ForkedBeaconState preset} (head : Run config checks x u) (epoch : Epoch)
     (last : Nat) : Nat :=
   (x.state.validators.data.toList.zipIdx.map fun (v, i) =>
     if isActiveValidator v (getCurrentEpoch x.state) && decide (v.exitEpoch.toNat ≤ last) &&
-        activeUnslashedAt u i then
+        activeUnslashedAtEpoch u epoch i then
       effectiveAt u i - v.effectiveBalance.toNat
     else 0).sum +
   ((head.departureCharges.filter fun c =>
-      decide (c.epoch ≤ last) && activeUnslashedAt u c.index).map fun c =>
+      decide (c.epoch ≤ last) && activeUnslashedAtEpoch u epoch c.index).map fun c =>
     effectiveAt u c.index - c.amount).sum
+
+/-- The rise of the effective balances of the exits set at `x` or charged by the run, by `last`.
+
+Only the validators active and not slashed at the end `u` count. -/
+abbrev scheduledExitRise {x u : ForkedBeaconState preset} (head : Run config checks x u)
+    (last : Nat) : Nat :=
+  exitRiseAt head (getCurrentEpoch u.state) last
 
 /-- The effective stake of the validators active and slashed at `u`, with an exit by `last`. -/
 def slashedExitStake (u : ForkedBeaconState preset) (last : Nat) : Nat :=
@@ -238,8 +249,8 @@ theorem scheduledExitStake_le_of_run {g x u : ForkedBeaconState preset}
                 ↓reduceIte]
             omega
           have unslashed : activeUnslashedAt u i = true := by
-            simp only [activeUnslashedAt, found, isActiveValidator, activated, liveU, slashed,
-              decide_true, Bool.and_self, Bool.not_false]
+            simp only [activeUnslashedAt, activeUnslashedAtEpoch, found, isActiveValidator,
+              activated, liveU, slashed, decide_true, Bool.and_self, Bool.not_false]
           -- The window ends before the far future, so the exit is assigned.
           have assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH := by
             intro far
@@ -297,6 +308,23 @@ theorem scheduledExitStake_le_of_run {g x u : ForkedBeaconState preset}
   rw [rise]
   omega
 
+/-- The bound of both queues on the departures charged with an exit by `high + 3`.
+
+It is the carries of both queues at `x`, plus their churn bounds at the last ceiling of the window.
+
+Each churn counts once per epoch through `high + 3`, from the start of its queue at `x`.
+
+The flag says whether the churns of Gloas apply. -/
+noncomputable def queueChargeBound (config : Config) (gloas : Bool) (x : ForkedBeaconState preset)
+    (high : Nat) : Nat :=
+  exitBalanceCarry x + consolidationBalanceCarry x +
+    (driftHorizon x high + 2 - (exitQueueStart x - (getCurrentEpoch x.state).toNat)) *
+      exitCapFor preset config gloas
+        (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1)) +
+    (driftHorizon x high + 2 - (consolidationQueueStart x - (getCurrentEpoch x.state).toNat)) *
+      consolidationChurnFor preset config gloas
+        (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1))
+
 /-- On a supported branch from Electra, the charges with an exit by `high + 3` fit the queues.
 
 The branch has at least two slots per epoch.
@@ -313,14 +341,8 @@ theorem departureCharges_le_of_supported {gloas : Bool} {g x y : ForkedBeaconSta
     (supported : Apriori.Internal.SupportedWith gloas shared tail high)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (electra : .pectra ≤ x.fork) :
     ((tail.departureCharges.filter fun c => c.epoch ≤ high + 3).map (·.amount)).sum ≤
-      exitBalanceCarry x + consolidationBalanceCarry x +
-        (driftHorizon x high + 2 - (exitQueueStart x - (getCurrentEpoch x.state).toNat)) *
-          exitCapFor preset config gloas
-            (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1)) +
-        (driftHorizon x high + 2 -
-            (consolidationQueueStart x - (getCurrentEpoch x.state).toNat)) *
-          consolidationChurnFor preset config gloas
-            (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1)) := by
+      queueChargeBound config gloas x high := by
+  unfold queueChargeBound
   obtain ⟨exitRates, rates⟩ := churnRates_le_of_supported shared tail supported twoSlots electra
   have genesis := supported.1
   -- Each step starts at a reachable state, whose registry positions fit 64 bits.
@@ -406,12 +428,12 @@ private theorem supported_of_inactive {x u : ForkedBeaconState preset}
     cases active
   simp only [Models.supported, outside, ↓reduceIte]
 
-/-- A position active and unslashed at `u` holds such a validator there. -/
-private theorem activeUnslashedAt_spec {u : ForkedBeaconState preset} {i : Nat}
-    (chosen : activeUnslashedAt u i = true) :
+/-- A position active at `epoch` and unslashed at `u` holds such a validator there. -/
+private theorem activeUnslashedAtEpoch_spec {u : ForkedBeaconState preset} {epoch : Epoch} {i : Nat}
+    (chosen : activeUnslashedAtEpoch u epoch i = true) :
     ∃ w, u.state.validators.data[i]? = some w ∧
-      isActiveValidator w (getCurrentEpoch u.state) = true ∧ w.slashed = false := by
-  unfold activeUnslashedAt at chosen
+      isActiveValidator w epoch = true ∧ w.slashed = false := by
+  unfold activeUnslashedAtEpoch at chosen
   split at chosen
   · cases chosen
   · rename_i w located
@@ -420,20 +442,25 @@ private theorem activeUnslashedAt_spec {u : ForkedBeaconState preset} {i : Nat}
 
 /-- The key of a position active and unslashed at `u` is recent there and not previous-only at `x`.
 
+The activity is read at the current or the previous epoch of `u`, not before the epoch of `x`.
+
 The run from `x` to `u` must end before PQ. -/
 private theorem key_mem_gain {x u : ForkedBeaconState preset} (head : Run config checks x u)
     (early : u.fork < .pq) (indexableX : x.state.RegistryIndexable)
-    (indexableU : u.state.RegistryIndexable) (uniqueU : PubkeysDistinct u.state)
+    (indexableU : u.state.RegistryIndexable) (uniqueU : PubkeysDistinct u.state) {epoch : Epoch}
+    (recent : epoch = getCurrentEpoch u.state ∨ epoch = getPreviousEpoch u.state)
+    (since : (getCurrentEpoch x.state).toNat ≤ epoch.toNat)
     {i : Nat} {w : Validator} (located : u.state.validators.data[i]? = some w)
-    (active : isActiveValidator w (getCurrentEpoch u.state) = true)
+    (active : isActiveValidator w epoch = true)
     (unslashed : w.slashed = false) :
     w.pubkey ∈ recentKeys u.state \ Apriori.Internal.previousOnly x := by
   have prefixed := (validatorKeys_prefix_and_distinct_of_chainSteps head.chainSteps (.inl early)).1
-  have later := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps head.chainSteps)
   refine Finset.mem_sdiff.mpr ⟨?_, ?_⟩
   · simp only [recentKeys, Finset.mem_filter, Finset.mem_union]
-    exact ⟨.inl ((mem_keysAt_epoch_of_indexable indexableU _ _).mpr ⟨i, w, located, rfl, active⟩),
-      not_slashedAt uniqueU (by simpa using Array.mem_of_getElem? located) unslashed⟩
+    refine ⟨?_, not_slashedAt uniqueU (by simpa using Array.mem_of_getElem? located) unslashed⟩
+    rcases recent with rfl | rfl
+    · exact .inl ((mem_keysAt_epoch_of_indexable indexableU _ _).mpr ⟨i, w, located, rfl, active⟩)
+    · exact .inr ((mem_keysAt_epoch_of_indexable indexableU _ _).mpr ⟨i, w, located, rfl, active⟩)
   · intro member
     unfold Apriori.Internal.previousOnly at member
     obtain ⟨previous, current⟩ := Finset.mem_sdiff.mp member
@@ -454,7 +481,7 @@ private theorem key_mem_gain {x u : ForkedBeaconState preset} (head : Run config
     simp only [isActiveValidator, Bool.and_eq_true, Bool.and_eq_false_iff, decide_eq_true_eq,
       decide_eq_false_iff_not, UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt,
       getPreviousEpoch_toNat] at activePrevious notCurrent active
-    -- Its exit is at most the epoch of `x`, so it is not active at `u`.
+    -- Its exit is at most the epoch of `x`, so it is not active at `epoch`.
     by_cases assigned : v.exitEpoch = FAR_FUTURE_EPOCH
     · rw [assigned, far] at activePrevious notCurrent
       omega
@@ -539,7 +566,7 @@ private theorem charged_unset {x u : ForkedBeaconState preset} (head : Run confi
 
 /-- A position active at `x` and charged by the run loses at most its charge, down to its amount.
 
-The position must be active and unslashed at `u`.
+The position must be unslashed at `u`, whose epoch is before the far future.
 
 The run starts at a state reached from genesis, and ends before PQ and by epoch `high + 1`. -/
 private theorem charge_fall_le_keyLoss {g x u : ForkedBeaconState preset}
@@ -552,8 +579,8 @@ private theorem charge_fall_le_keyLoss {g x u : ForkedBeaconState preset}
     (member : c ∈ head.departureCharges) {v w : Validator}
     (found : x.state.validators.data[c.index]? = some v)
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    (farU : (getCurrentEpoch u.state).toNat < FAR_FUTURE_EPOCH.toNat)
     (located : u.state.validators.data[c.index]? = some w)
-    (activeU : isActiveValidator w (getCurrentEpoch u.state) = true)
     (unslashed : w.slashed = false) :
     effectiveAt x c.index - c.amount ≤ keyLoss x c.index events := by
   obtain ⟨a, b, pre, step, post, equal, va, -, before, -, unset, -, amount, -⟩ :=
@@ -570,10 +597,10 @@ private theorem charge_fall_le_keyLoss {g x u : ForkedBeaconState preset}
   have activeA : isActiveValidator va' (getCurrentEpoch a.state) = true := by
     have activation := life.activationEpoch (Consensus.Internal.assigned_of_active active)
     have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := by decide
-    have bound := w.exitEpoch.toNat_lt
     simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
-      UInt64.lt_iff_toNat_lt] at active activeU ⊢
+      UInt64.lt_iff_toNat_lt] at active ⊢
     rw [activation, unset, far]
+    rw [far] at farU
     omega
   -- A slashed validator at `a` would stay slashed at `u`.
   have unslashedA : va'.slashed = false := by
@@ -594,6 +621,224 @@ private theorem charge_fall_le_keyLoss {g x u : ForkedBeaconState preset}
   have baseline : effectiveAt a c.index = c.amount := by simp [effectiveAt, before, amount]
   rw [baseline] at fall
   exact fall.trans (keyLoss_le_append x c.index prior rest')
+
+open Apriori.Internal in
+/-- The rise of the exits read at an epoch of the end of a run is at most a gain and a loss.
+
+The gain is that of the keys at the end outside the previous-only keys of `x`.
+
+The loss is the one charged to the unslashed keys active at `x`, over the events of the run. -/
+theorem exitRiseAt_le {g x u : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a run from `x` reaches `u`.
+    (shared : Run config checks g x) (genesis : Genesis config checks g)
+    (head : Run config checks x u)
+    -- The preset orders its caps, and its largest effective balances are whole increments.
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- The run ends before PQ and by epoch `high + 1`.
+    (early : u.fork < .pq) {high : Nat}
+    (endEpoch : (getCurrentEpoch u.state).toNat ≤ high + 1) {epoch : Epoch}
+    -- The epoch read is the current epoch of `u`, or its previous epoch.
+    --
+    -- In the second case, `u` is in a later epoch than `x`, and before the far future.
+    (recent : epoch = getCurrentEpoch u.state ∨
+      epoch = getPreviousEpoch u.state ∧
+        (getCurrentEpoch x.state).toNat < (getCurrentEpoch u.state).toNat ∧
+        (getCurrentEpoch u.state).toNat < FAR_FUTURE_EPOCH.toNat)
+    -- The events replay the run through epoch `high`.
+    {events : List (BalanceEvent preset)} (replayed : head.balanceEvents high = .ok events)
+    -- The last exit epoch counted is before the far future.
+    (last : Nat) (below : last < FAR_FUTURE_EPOCH.toNat) :
+    exitRiseAt head epoch last ≤ gainWithoutPreviousOnly x u + lossCorrection x events := by
+  classical
+  have ⟨_, _, _, _, initialized⟩ := genesis
+  have earlyX : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps head.chainSteps) early
+  have uniqueX := (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
+    shared.chainSteps earlyX).2
+  have uniqueU := (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
+    (shared.append head).chainSteps early).2
+  have prefixed := (validatorKeys_prefix_and_distinct_of_chainSteps head.chainSteps (.inl early)).1
+  have indexableX := (run_justified_separated shared genesis).1.registryIndexable
+  have indexableU := (run_justified_separated (shared.append head) genesis).1.registryIndexable
+  have recentEpoch : epoch = getCurrentEpoch u.state ∨ epoch = getPreviousEpoch u.state :=
+    recent.imp id (·.1)
+  -- The epoch read is not before the epoch of `x`.
+  have since : (getCurrentEpoch x.state).toNat ≤ epoch.toNat := by
+    rcases recent with rfl | ⟨rfl, later, -⟩
+    · exact UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps head.chainSteps)
+    · rw [getPreviousEpoch_toNat]
+      omega
+  -- A position of `x` keeps its key at `u`, and is unslashed at `x` when unslashed at `u`.
+  have keyOf {i : Nat} {v w : Validator} (found : x.state.validators.data[i]? = some v)
+      (located : u.state.validators.data[i]? = some w) : w.pubkey = v.pubkey := by
+    obtain ⟨w', located', key⟩ := validators_getElem?_of_validatorKeys_prefix prefixed found
+    rw [← Option.some.inj (located'.symm.trans located), key]
+  have unslashedOf {i : Nat} {v w : Validator} (found : x.state.validators.data[i]? = some v)
+      (located : u.state.validators.data[i]? = some w) (unslashed : w.slashed = false) :
+      v.slashed = false := by
+    cases flag : v.slashed with
+    | false => rfl
+    | true =>
+      obtain ⟨w', located', slashed⟩ := head.slashedPersistence i v found flag
+      rw [Option.some.inj (located'.symm.trans located), unslashed] at slashed
+      cases slashed
+  -- The gain of the key at a position active and unslashed at `u`, and zero elsewhere.
+  let gainAt (i : Nat) : Nat :=
+    match u.state.validators.data[i]? with
+    | none => 0
+    | some w =>
+      if activeUnslashedAtEpoch u epoch i then effectiveWeight u.state w.pubkey -
+        Models.supported (unslashedKeys x.state) (effectiveWeight x.state) w.pubkey
+      else 0
+  -- The keys counted are distinct, so the gains of any positions fit the whole gain.
+  have gainSum (positions : Finset Nat) :
+      ∑ i ∈ positions, gainAt i ≤ gainWithoutPreviousOnly x u := by
+    let key (i : Nat) : Cryptography.Bls.BLSPubkey :=
+      ((u.state.validators.data[i]?).map (·.pubkey)).getD default
+    let gainOf (k : Cryptography.Bls.BLSPubkey) : Nat := effectiveWeight u.state k -
+      Models.supported (unslashedKeys x.state) (effectiveWeight x.state) k
+    let chosen := positions.filter fun i => activeUnslashedAtEpoch u epoch i = true
+    have rewrite : ∑ i ∈ positions, gainAt i = ∑ i ∈ chosen, gainOf (key i) := by
+      rw [Finset.sum_filter]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      cases located : u.state.validators.data[i]? with
+      | none => simp [gainAt, activeUnslashedAtEpoch, located]
+      | some w =>
+        by_cases flag : activeUnslashedAtEpoch u epoch i = true <;>
+          simp [gainAt, key, gainOf, located, flag]
+    rw [rewrite, ← Finset.sum_image (g := key) fun i inside j inside' same => by
+      obtain ⟨w, located, -⟩ := activeUnslashedAtEpoch_spec (Finset.mem_filter.mp inside).2
+      obtain ⟨w', located', -⟩ := activeUnslashedAtEpoch_spec (Finset.mem_filter.mp inside').2
+      simp only [key, located, located', Option.map_some, Option.getD_some] at same
+      exact uniqueU.index_eq located located' same]
+    unfold gainWithoutPreviousOnly
+    refine Finset.sum_le_sum_of_subset fun k member => ?_
+    obtain ⟨i, inside, rfl⟩ := Finset.mem_image.mp member
+    obtain ⟨w, located, active, unslashed⟩ :=
+      activeUnslashedAtEpoch_spec (Finset.mem_filter.mp inside).2
+    simp only [key, located, Option.map_some, Option.getD_some]
+    exact key_mem_gain head early indexableX indexableU uniqueU recentEpoch since located active
+      unslashed
+  let charges := head.departureCharges.filter fun c =>
+    decide (c.epoch ≤ last) && activeUnslashedAtEpoch u epoch c.index
+  let indices := (charges.map (·.index)).toFinset
+  have unique : (charges.map (·.index)).Nodup :=
+    (departureCharges_run_indices head).sublist (List.filter_sublist.map _)
+  -- Each charge rises over its amount by at most the gain and the loss at its position.
+  have charged : ∀ c ∈ charges,
+      effectiveAt u c.index - c.amount ≤ gainAt c.index + lossAt x events c.index := by
+    intro c member
+    obtain ⟨member, chosen⟩ := List.mem_filter.mp member
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at chosen
+    obtain ⟨w, located, activeU, unslashedU⟩ := activeUnslashedAtEpoch_spec chosen.2
+    have own : effectiveAt u c.index = w.effectiveBalance.toNat := by
+      simp [effectiveAt, located]
+    have weightU : effectiveWeight u.state w.pubkey = w.effectiveBalance.toNat :=
+      effectiveWeight_of_member uniqueU (by simpa using Array.mem_of_getElem? located)
+    have gain : gainAt c.index = effectiveWeight u.state w.pubkey -
+        Models.supported (unslashedKeys x.state) (effectiveWeight x.state) w.pubkey := by
+      simp only [gainAt, located, chosen.2, ↓reduceIte]
+    by_cases activeX : ∃ v, x.state.validators.data[c.index]? = some v ∧
+        isActiveValidator v (getCurrentEpoch x.state) = true
+    · -- An active position at `x` gains its rise over `x` and loses down to its charge.
+      obtain ⟨v, found, active⟩ := activeX
+      have unslashedX := unslashedOf found located unslashedU
+      have key := keyOf found located
+      have loss : lossAt x events c.index = keyLoss x c.index events := by
+        simp [lossAt, found, active, unslashedX]
+      -- The end is before the far future, read from the activity there or assumed.
+      have farU : (getCurrentEpoch u.state).toNat < FAR_FUTURE_EPOCH.toNat := by
+        rcases recent with rfl | ⟨-, -, far⟩
+        · have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := by decide
+          have bound := w.exitEpoch.toNat_lt
+          simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq,
+            UInt64.lt_iff_toNat_lt] at activeU
+          omega
+        · exact far
+      have fall := charge_fall_le_keyLoss shared genesis head caps aligned early endEpoch
+        replayed indexableX member found active farU located unslashedU
+      have before : effectiveAt x c.index = v.effectiveBalance.toNat := by
+        simp [effectiveAt, found]
+      rw [gain, weightU, key, supported_of_active indexableX uniqueX found active unslashedX,
+        loss]
+      omega
+    · -- Any other position gains its whole effective balance at `u`.
+      have zero := supported_of_inactive indexableX prefixed uniqueU located fun v found => by
+        cases flag : isActiveValidator v (getCurrentEpoch x.state)
+        · rfl
+        · exact absurd ⟨v, found, flag⟩ activeX
+      rw [gain, zero, weightU]
+      omega
+  -- A position counted at `x` has an assigned exit, so it is never charged.
+  have initial : ∀ i ∈ Finset.range x.state.validators.data.toList.length,
+      (x.state.validators.data.toList[i]?.map fun v =>
+        if isActiveValidator v (getCurrentEpoch x.state) && decide (v.exitEpoch.toNat ≤ last) &&
+            activeUnslashedAtEpoch u epoch i then
+          effectiveAt u i - v.effectiveBalance.toNat
+        else 0).getD 0 ≤ if i ∉ indices then gainAt i else 0 := by
+    intro i _
+    cases read : x.state.validators.data.toList[i]? with
+    | none => exact Nat.zero_le _
+    | some v =>
+      have found : x.state.validators.data[i]? = some v := by
+        simpa only [Array.getElem?_toList] using read
+      simp only [Option.map_some, Option.getD_some]
+      by_cases counted : (isActiveValidator v (getCurrentEpoch x.state) &&
+          decide (v.exitEpoch.toNat ≤ last) && activeUnslashedAtEpoch u epoch i) = true
+      · simp only [Bool.and_eq_true, decide_eq_true_eq] at counted
+        obtain ⟨⟨active, window⟩, chosen⟩ := counted
+        have fresh : i ∉ indices := by
+          intro inside
+          obtain ⟨c, member, index⟩ := List.mem_map.mp (List.mem_toFinset.mp inside)
+          have unset := charged_unset head early (List.mem_filter.mp member).1
+            (index ▸ found)
+          rw [unset] at window
+          omega
+        obtain ⟨w, located, -, unslashedU⟩ := activeUnslashedAtEpoch_spec chosen
+        have own : effectiveAt u i = w.effectiveBalance.toNat := by
+          simp [effectiveAt, located]
+        have weightU : effectiveWeight u.state w.pubkey = w.effectiveBalance.toNat :=
+          effectiveWeight_of_member uniqueU (by simpa using Array.mem_of_getElem? located)
+        simp only [active, window, chosen, decide_true, Bool.and_self, ↓reduceIte, fresh,
+          not_false_eq_true, gainAt, located]
+        rw [weightU, keyOf found located,
+          supported_of_active indexableX uniqueX found active
+            (unslashedOf found located unslashedU),
+          own]
+      · simp only [counted, Bool.false_eq_true, ↓reduceIte]
+        exact Nat.zero_le _
+  have firstSum : (x.state.validators.data.toList.zipIdx.map fun (v, i) =>
+      if isActiveValidator v (getCurrentEpoch x.state) && decide (v.exitEpoch.toNat ≤ last) &&
+          activeUnslashedAtEpoch u epoch i then
+        effectiveAt u i - v.effectiveBalance.toNat
+      else 0).sum ≤
+      ∑ i ∈ (Finset.range x.state.validators.data.toList.length).filter (· ∉ indices),
+        gainAt i := by
+    rw [funding_sum_zipIdx _ fun v i =>
+      if isActiveValidator v (getCurrentEpoch x.state) && decide (v.exitEpoch.toNat ≤ last) &&
+          activeUnslashedAtEpoch u epoch i then
+        effectiveAt u i - v.effectiveBalance.toNat
+      else 0, Finset.sum_filter]
+    exact Finset.sum_le_sum initial
+  have secondSum : (charges.map fun c => effectiveAt u c.index - c.amount).sum ≤
+      ∑ i ∈ indices, gainAt i + ∑ i ∈ indices, lossAt x events i := by
+    rw [← Finset.sum_add_distrib, List.sum_toFinset _ unique, List.map_map]
+    exact List.sum_le_sum fun c member => charged c member
+  have disjoint : Disjoint
+      ((Finset.range x.state.validators.data.toList.length).filter (· ∉ indices)) indices :=
+    Finset.disjoint_left.mpr fun i inside => (Finset.mem_filter.mp inside).2
+  have gains := gainSum
+    ((Finset.range x.state.validators.data.toList.length).filter (· ∉ indices) ∪ indices)
+  rw [Finset.sum_union disjoint] at gains
+  have losses := lossAt_sum_le indexableX events indices
+  have rise : exitRiseAt head epoch last =
+      (x.state.validators.data.toList.zipIdx.map fun (v, i) =>
+        if isActiveValidator v (getCurrentEpoch x.state) && decide (v.exitEpoch.toNat ≤ last) &&
+            activeUnslashedAtEpoch u epoch i then
+          effectiveAt u i - v.effectiveBalance.toNat
+        else 0).sum +
+      (charges.map fun c => effectiveAt u c.index - c.amount).sum := rfl
+  rw [rise]
+  omega
 
 open Apriori.Internal in
 /-- The rise of the exits at the end of a run before PQ is at most a gain and a loss.
@@ -617,178 +862,8 @@ theorem scheduledExitRise_le {g x u : ForkedBeaconState preset}
     {events : List (BalanceEvent preset)} (replayed : head.balanceEvents high = .ok events)
     -- The last exit epoch counted is before the far future.
     (last : Nat) (below : last < FAR_FUTURE_EPOCH.toNat) :
-    scheduledExitRise head last ≤ gainWithoutPreviousOnly x u + lossCorrection x events := by
-  classical
-  have ⟨_, _, _, _, initialized⟩ := genesis
-  have earlyX : x.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps head.chainSteps) early
-  have uniqueX := (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
-    shared.chainSteps earlyX).2
-  have uniqueU := (validatorKeys_prefix_and_distinct_of_genesis_chainSteps initialized
-    (shared.append head).chainSteps early).2
-  have prefixed := (validatorKeys_prefix_and_distinct_of_chainSteps head.chainSteps (.inl early)).1
-  have indexableX := (run_justified_separated shared genesis).1.registryIndexable
-  have indexableU := (run_justified_separated (shared.append head) genesis).1.registryIndexable
-  -- A position of `x` keeps its key at `u`, and is unslashed at `x` when unslashed at `u`.
-  have keyOf {i : Nat} {v w : Validator} (found : x.state.validators.data[i]? = some v)
-      (located : u.state.validators.data[i]? = some w) : w.pubkey = v.pubkey := by
-    obtain ⟨w', located', key⟩ := validators_getElem?_of_validatorKeys_prefix prefixed found
-    rw [← Option.some.inj (located'.symm.trans located), key]
-  have unslashedOf {i : Nat} {v w : Validator} (found : x.state.validators.data[i]? = some v)
-      (located : u.state.validators.data[i]? = some w) (unslashed : w.slashed = false) :
-      v.slashed = false := by
-    cases flag : v.slashed with
-    | false => rfl
-    | true =>
-      obtain ⟨w', located', slashed⟩ := head.slashedPersistence i v found flag
-      rw [Option.some.inj (located'.symm.trans located), unslashed] at slashed
-      cases slashed
-  -- The gain of the key at a position active and unslashed at `u`, and zero elsewhere.
-  let gainAt (i : Nat) : Nat :=
-    match u.state.validators.data[i]? with
-    | none => 0
-    | some w =>
-      if activeUnslashedAt u i then effectiveWeight u.state w.pubkey -
-        Models.supported (unslashedKeys x.state) (effectiveWeight x.state) w.pubkey
-      else 0
-  -- The keys counted are distinct, so the gains of any positions fit the whole gain.
-  have gainSum (positions : Finset Nat) :
-      ∑ i ∈ positions, gainAt i ≤ gainWithoutPreviousOnly x u := by
-    let key (i : Nat) : Cryptography.Bls.BLSPubkey :=
-      ((u.state.validators.data[i]?).map (·.pubkey)).getD default
-    let gainOf (k : Cryptography.Bls.BLSPubkey) : Nat := effectiveWeight u.state k -
-      Models.supported (unslashedKeys x.state) (effectiveWeight x.state) k
-    let chosen := positions.filter fun i => activeUnslashedAt u i = true
-    have rewrite : ∑ i ∈ positions, gainAt i = ∑ i ∈ chosen, gainOf (key i) := by
-      rw [Finset.sum_filter]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      cases located : u.state.validators.data[i]? with
-      | none => simp [gainAt, activeUnslashedAt, located]
-      | some w =>
-        by_cases flag : activeUnslashedAt u i = true <;> simp [gainAt, key, gainOf, located, flag]
-    rw [rewrite, ← Finset.sum_image (g := key) fun i inside j inside' same => by
-      obtain ⟨w, located, -⟩ := activeUnslashedAt_spec (Finset.mem_filter.mp inside).2
-      obtain ⟨w', located', -⟩ := activeUnslashedAt_spec (Finset.mem_filter.mp inside').2
-      simp only [key, located, located', Option.map_some, Option.getD_some] at same
-      exact uniqueU.index_eq located located' same]
-    unfold gainWithoutPreviousOnly
-    refine Finset.sum_le_sum_of_subset fun k member => ?_
-    obtain ⟨i, inside, rfl⟩ := Finset.mem_image.mp member
-    obtain ⟨w, located, active, unslashed⟩ :=
-      activeUnslashedAt_spec (Finset.mem_filter.mp inside).2
-    simp only [key, located, Option.map_some, Option.getD_some]
-    exact key_mem_gain head early indexableX indexableU uniqueU located active unslashed
-  let charges := head.departureCharges.filter fun c =>
-    decide (c.epoch ≤ last) && activeUnslashedAt u c.index
-  let indices := (charges.map (·.index)).toFinset
-  have unique : (charges.map (·.index)).Nodup :=
-    (departureCharges_run_indices head).sublist (List.filter_sublist.map _)
-  -- Each charge rises over its amount by at most the gain and the loss at its position.
-  have charged : ∀ c ∈ charges,
-      effectiveAt u c.index - c.amount ≤ gainAt c.index + lossAt x events c.index := by
-    intro c member
-    obtain ⟨member, chosen⟩ := List.mem_filter.mp member
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at chosen
-    obtain ⟨w, located, activeU, unslashedU⟩ := activeUnslashedAt_spec chosen.2
-    have own : effectiveAt u c.index = w.effectiveBalance.toNat := by
-      simp [effectiveAt, located]
-    have weightU : effectiveWeight u.state w.pubkey = w.effectiveBalance.toNat :=
-      effectiveWeight_of_member uniqueU (by simpa using Array.mem_of_getElem? located)
-    have gain : gainAt c.index = effectiveWeight u.state w.pubkey -
-        Models.supported (unslashedKeys x.state) (effectiveWeight x.state) w.pubkey := by
-      simp only [gainAt, located, chosen.2, ↓reduceIte]
-    by_cases activeX : ∃ v, x.state.validators.data[c.index]? = some v ∧
-        isActiveValidator v (getCurrentEpoch x.state) = true
-    · -- An active position at `x` gains its rise over `x` and loses down to its charge.
-      obtain ⟨v, found, active⟩ := activeX
-      have unslashedX := unslashedOf found located unslashedU
-      have key := keyOf found located
-      have loss : lossAt x events c.index = keyLoss x c.index events := by
-        simp [lossAt, found, active, unslashedX]
-      have fall := charge_fall_le_keyLoss shared genesis head caps aligned early endEpoch
-        replayed indexableX member found active located activeU unslashedU
-      have before : effectiveAt x c.index = v.effectiveBalance.toNat := by
-        simp [effectiveAt, found]
-      rw [gain, weightU, key, supported_of_active indexableX uniqueX found active unslashedX,
-        loss]
-      omega
-    · -- Any other position gains its whole effective balance at `u`.
-      have zero := supported_of_inactive indexableX prefixed uniqueU located fun v found => by
-        cases flag : isActiveValidator v (getCurrentEpoch x.state)
-        · rfl
-        · exact absurd ⟨v, found, flag⟩ activeX
-      rw [gain, zero, weightU]
-      omega
-  -- A position counted at `x` has an assigned exit, so it is never charged.
-  have initial : ∀ i ∈ Finset.range x.state.validators.data.toList.length,
-      (x.state.validators.data.toList[i]?.map fun v =>
-        if isActiveValidator v (getCurrentEpoch x.state) && decide (v.exitEpoch.toNat ≤ last) &&
-            activeUnslashedAt u i then
-          effectiveAt u i - v.effectiveBalance.toNat
-        else 0).getD 0 ≤ if i ∉ indices then gainAt i else 0 := by
-    intro i _
-    cases read : x.state.validators.data.toList[i]? with
-    | none => exact Nat.zero_le _
-    | some v =>
-      have found : x.state.validators.data[i]? = some v := by
-        simpa only [Array.getElem?_toList] using read
-      simp only [Option.map_some, Option.getD_some]
-      by_cases counted : (isActiveValidator v (getCurrentEpoch x.state) &&
-          decide (v.exitEpoch.toNat ≤ last) && activeUnslashedAt u i) = true
-      · simp only [Bool.and_eq_true, decide_eq_true_eq] at counted
-        obtain ⟨⟨active, window⟩, chosen⟩ := counted
-        have fresh : i ∉ indices := by
-          intro inside
-          obtain ⟨c, member, index⟩ := List.mem_map.mp (List.mem_toFinset.mp inside)
-          have unset := charged_unset head early (List.mem_filter.mp member).1
-            (index ▸ found)
-          rw [unset] at window
-          omega
-        obtain ⟨w, located, -, unslashedU⟩ := activeUnslashedAt_spec chosen
-        have own : effectiveAt u i = w.effectiveBalance.toNat := by
-          simp [effectiveAt, located]
-        have weightU : effectiveWeight u.state w.pubkey = w.effectiveBalance.toNat :=
-          effectiveWeight_of_member uniqueU (by simpa using Array.mem_of_getElem? located)
-        simp only [active, window, chosen, decide_true, Bool.and_self, ↓reduceIte, fresh,
-          not_false_eq_true, gainAt, located]
-        rw [weightU, keyOf found located,
-          supported_of_active indexableX uniqueX found active
-            (unslashedOf found located unslashedU),
-          own]
-      · simp only [counted, Bool.false_eq_true, ↓reduceIte]
-        exact Nat.zero_le _
-  have firstSum : (x.state.validators.data.toList.zipIdx.map fun (v, i) =>
-      if isActiveValidator v (getCurrentEpoch x.state) && decide (v.exitEpoch.toNat ≤ last) &&
-          activeUnslashedAt u i then
-        effectiveAt u i - v.effectiveBalance.toNat
-      else 0).sum ≤
-      ∑ i ∈ (Finset.range x.state.validators.data.toList.length).filter (· ∉ indices),
-        gainAt i := by
-    rw [funding_sum_zipIdx _ fun v i =>
-      if isActiveValidator v (getCurrentEpoch x.state) && decide (v.exitEpoch.toNat ≤ last) &&
-          activeUnslashedAt u i then
-        effectiveAt u i - v.effectiveBalance.toNat
-      else 0, Finset.sum_filter]
-    exact Finset.sum_le_sum initial
-  have secondSum : (charges.map fun c => effectiveAt u c.index - c.amount).sum ≤
-      ∑ i ∈ indices, gainAt i + ∑ i ∈ indices, lossAt x events i := by
-    rw [← Finset.sum_add_distrib, List.sum_toFinset _ unique, List.map_map]
-    exact List.sum_le_sum fun c member => charged c member
-  have disjoint : Disjoint
-      ((Finset.range x.state.validators.data.toList.length).filter (· ∉ indices)) indices :=
-    Finset.disjoint_left.mpr fun i inside => (Finset.mem_filter.mp inside).2
-  have gains := gainSum
-    ((Finset.range x.state.validators.data.toList.length).filter (· ∉ indices) ∪ indices)
-  rw [Finset.sum_union disjoint] at gains
-  have losses := lossAt_sum_le indexableX events indices
-  have rise : scheduledExitRise head last =
-      (x.state.validators.data.toList.zipIdx.map fun (v, i) =>
-        if isActiveValidator v (getCurrentEpoch x.state) && decide (v.exitEpoch.toNat ≤ last) &&
-            activeUnslashedAt u i then
-          effectiveAt u i - v.effectiveBalance.toNat
-        else 0).sum +
-      (charges.map fun c => effectiveAt u c.index - c.amount).sum := rfl
-  rw [rise]
-  omega
+    scheduledExitRise head last ≤ gainWithoutPreviousOnly x u + lossCorrection x events :=
+  exitRiseAt_le shared genesis head caps aligned early endEpoch (.inl rfl) replayed last below
 
 /-- On a supported branch from Electra before PQ, the scheduled exits at its end are bounded.
 
@@ -830,6 +905,7 @@ theorem scheduledExitStake_le_of_supported {gloas : Bool} {g x u : ForkedBeaconS
     supported twoSlots
   have loss := lossCorrection_le_lossBudgetWith shared head supported twoSlots bands replayed
   have charges := departureCharges_le_of_supported shared head supported twoSlots electra
+  unfold queueChargeBound at charges
   omega
 
 
