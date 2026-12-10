@@ -10907,7 +10907,8 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   From Altair, `DirectSafety.syncAggregateChecks_deposited` gives the same for each member key of the current sync committee that an accepted check of a sync aggregate reads from its state.
   Those keys are in the registry by `Run.syncCommittee_keys`, and the steps of a block before the sync aggregate keep the committee (`OperationsInput.currentSyncCommittee_eq`, `processOperations_currentSyncCommittee`, all three in `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`).
   The keys that the sync check reads are not always members' keys: [`process_sync_aggregate`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/altair/beacon-chain.md#sync-aggregate-processing) chooses them in three cases, which `syncParticipantPubkeys` (`Consensus/Transition/SyncAggregate.lean`) follows.
-  When at most half of the committee signs, they are the keys of the members whose bit is set (`syncParticipantPubkeys_mem_of_le_half`, `Consensus/Proofs/Transition/SyncAggregate.lean`), so the step holds for each of them (`DirectSafety.syncAggregateChecks_deposited_of_le_half`).
+  When at most half of the committee signs, they are the keys of the members whose bit is set, in committee order (`syncParticipantPubkeys_eq_of_le_half`, `Consensus/Proofs/Transition/SyncAggregate.lean`).
+  Each of them is then a member key (`syncParticipantPubkeys_mem_of_le_half`, same file), so the step holds for each of them (`DirectSafety.syncAggregateChecks_deposited_of_le_half`).
   When all members sign, the check reads one point, the aggregate key of the committee.
   When more than half but not all sign, it reads one point, that aggregate key less the sum of the keys of the members that did not sign.
   Tying either point to the members' keys needs the aggregate key of each sync committee of the run to be the sum of its members' keys.

@@ -717,10 +717,19 @@ private theorem mem_validatorKeys_of_mapM_getValidator {fork : Fork}
     (read : (indices.toArray.mapM fun index => do
         return (← liftAccessor (getValidator state index)).pubkey) = .ok keys)
     {key : BLSPubkey} (member : key ∈ keys) : key ∈ validatorKeys state := by
-  obtain ⟨index, -, found⟩ := Base.array_mapM_ok_mem read key member
-  simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at found
-  obtain ⟨validator, found, rfl⟩ := found
-  exact List.mem_map.mpr ⟨validator, Array.mem_toList_iff.mpr (mem_of_getValidator found), rfl⟩
+  rw [Array.mapM_eq_mapM_toList, List.toList_toArray] at read
+  cases listed : indices.mapM (fun index =>
+      liftAccessor (getValidator state index) >>= fun validator => pure validator.pubkey) with
+  | error => rw [listed] at read; cases read
+  | ok list =>
+    rw [listed] at read
+    cases read
+    -- The keys are those of the validators that the indices name.
+    obtain ⟨-, rfl⟩ := mapM_getValidator_pubkey_eq_ok_iff.mp listed
+    obtain ⟨index, -, found⟩ := List.mem_filterMap.mp (List.mem_toArray.mp member)
+    simp only [Option.map_eq_some_iff] at found
+    obtain ⟨validator, found, rfl⟩ := found
+    exact List.mem_map.mpr ⟨validator, Array.mem_toList_iff.mpr (Array.mem_of_getElem? found), rfl⟩
 
 /-- Take an accepted aggregate check of an indexed attestation in a run from genesis.
 
@@ -928,17 +937,10 @@ theorem payloadAttestationCalls_complete {g a : ForkedBeaconState preset}
       indexed := indexed
       indexedOk := indexedOk
       valid := validOk }
-  obtain ⟨-, -, inside, domain, root, domainOk, rootOk, -⟩ :=
-    isValidIndexedPayloadAttestation_eq_ok_true_iff.mp validOk
-  -- Each index names a validator, so the keys are read.
-  have keysOk : (indexed.attestingIndices.data.toList.toArray.mapM fun index => do
-      return (← liftAccessor (getValidator checked index)).pubkey) =
-      .ok (indexed.attestingIndices.data.toList.filterMap fun index =>
-        (checked.validators.data[index.toNat]?).map (·.pubkey)).toArray := by
-    rw [Array.mapM_eq_mapM_toList, List.toList_toArray,
-      mapM_getValidator_pubkey_eq_ok_iff.mpr ⟨inside, rfl⟩]
-    rfl
-  exact ⟨check, rfl, rfl, _, domain, root, keysOk, domainOk, rootOk,
+  -- The check computed its keys, its domain and its signing root.
+  obtain ⟨keys, domain, root, keysOk, domainOk, rootOk, -⟩ :=
+    isValidIndexedPayloadAttestation_call validOk
+  exact ⟨check, rfl, rfl, keys, domain, root, keysOk, domainOk, rootOk,
     check, domain, root, keysOk, domainOk, rootOk, rfl⟩
 
 end EthLib.Consensus.DirectSafety
