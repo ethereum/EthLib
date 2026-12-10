@@ -44,7 +44,7 @@ noncomputable def inheritedExitStake {fork : Base.Fork} (state : BeaconState pre
     ((getActiveValidatorIndices state (getCurrentEpoch state)).toFinset.filter fun i =>
       ∃ v, state.validators.data[i.toNat]? = some v ∧ v.exitEpoch ≤ e)
 
-/-- For each charge with exit epoch at most `e`, how far the balance at `x` exceeds the charge.
+/-- For each charge with exit epoch at most `e`, the fall to it from the effective balance at `x`.
 
 The charge is the effective balance before the step that assigns the exit.
 
