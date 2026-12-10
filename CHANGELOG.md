@@ -2623,10 +2623,10 @@ Not yet released.
   13 other proofs read only the first three facts, and are unchanged.
   Outside `Consensus/Proofs/Transition/EpochJustification.lean`, the proofs cited `weighJustificationAndFinalization_checkpoints` at 41 call sites, and now cite `weighJustificationAndFinalization_frame` at 28 and `weighJustificationAndFinalization_checkpoints` at 17.
   In an experiment on commit `c8e3e7c8`, a fork adds a Heze step at the end of the weighing, as its own function that writes the next builder index of the withdrawals.
-  The contract gains the fact of that field before its last fact, and its last fact and `weighJustificationAndFinalization_frame` name one more field.
+  `weighJustificationAndFinalization_checkpoints` gains the fact of that field before its last fact, and its last fact and `weighJustificationAndFinalization_frame` name one more field.
   The step then breaks 5 proofs outside `Consensus/Proofs/Transition/EpochJustification.lean`, against 33 before.
   4 of those 5 unfold the weighing, and the fifth reads that index after an epoch transition.
-  In another experiment, a Heze check that the new finalized epoch is at most the current epoch, as its own function that writes nothing, gives the contract that bound before its last fact.
+  In another experiment, a Heze check that the new finalized epoch is at most the current epoch, as its own function that writes nothing, gives `weighJustificationAndFinalization_checkpoints` that bound before its last fact.
   It breaks the same 4 proofs outside `Consensus/Proofs/Transition/EpochJustification.lean`, against 32 before.
   No existing statement changes.
 

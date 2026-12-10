@@ -178,14 +178,9 @@ theorem weighJustificationAndFinalization_frame {total previous current : Gwei}
       previousJustifiedCheckpoint := state.previousJustifiedCheckpoint,
       currentJustifiedCheckpoint := state.currentJustifiedCheckpoint,
       justificationBits := state.justificationBits,
-      finalizedCheckpoint := state.finalizedCheckpoint } = state := by
-  -- Unfold the weighing into the steps that it binds.
-  simp only [weighJustificationAndFinalization, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  -- The last step returns the state with the three checkpoints and the bits set.
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-  -- Putting their old values back gives the state before the weighing.
-  rfl
+      finalizedCheckpoint := state.finalizedCheckpoint } = state :=
+  -- The frame is the last fact of the contract of the weighing.
+  (weighJustificationAndFinalization_checkpoints computed).2.2.2
 
 /-- A rule of finalization applies only when its epochs are justified and its gap matches. -/
 theorem finalizes_eq_true {justified : Bool} {source gap currentEpoch : Epoch}
