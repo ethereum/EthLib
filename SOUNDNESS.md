@@ -4026,13 +4026,18 @@ So a peer can keep a list unfinished forever, and limiting that is up to the nod
 `receiveReceiptsPart_eq_complete_iff` states that a node completes a list exactly when the part continues the held receipts, the flag is clear and the held part followed by the new part matches the root.
 `receiveReceiptsPart_eq_held_iff` states when it keeps a list cut short.
 `receiveReceiptsPart_rest` states that, from eth/70, a held first part and the rest of a matching list, asked from the next index, complete that list.
-`receiveReceiptsPart_held_of_servesReceipts` states that, from eth/70, a part cut short by an honest server passes the checks of EIP-7975.
-The node asks for one block from the receipt after those it holds, and the server answers by the rule with the flag set.
-The node then keeps the receipts it held followed by the part, each with the size of its encoding.
-It needs the complete list of the block to pass the checks, read with the sizes of its encodings.
-No theorem shows that the receipts of a valid block pass them, so that condition stays open.
-It goes one way: it says nothing of a part that the server did not cut by the rule.
-`checkPartialReceipts_of_prefix` carries it: the checks pass on every prefix of a list that passes them.
+`receiveReceiptsPart_held_of_servesReceipts` states that, from eth/70, a node keeps the receipts it held followed by a part that an honest server cuts short.
+Here an honest server answers by the rule on the lists, `servesReceipts`, with the flag set.
+The theorem assumes that the complete list of the block, read with the sizes of its encodings, passes the checks of EIP-7975.
+The premise can fail for a valid block before London: the block counts its gas after refunds, which could reach half the gas used, while each byte of log data costs 8 gas before them.
+So the receipts of such a block can exceed its gas limit over 8 in total, and the node drops an honest part of them.
+From London, no theorem shows that the receipts of a valid block pass the checks, so the premise stays.
+Each receipt held and each receipt of the part comes with the size of its encoding.
+The node asks for one block, from the receipt after those it holds.
+No theorem covers an answer for several blocks, whose cut last list the node receives from receipt 0 with nothing held.
+The rule on the lists leaves out the size condition of the flag, so the theorem holds as well for a flag that `receiptsResponse` rejects.
+The converse is not stated: the node also keeps a part that a server cut against the rule, when its sizes pass the checks.
+The proof rests on `checkPartialReceipts_of_prefix`: the checks pass on every prefix of a list that passes them.
 
 ### The block access lists and the cells of the eth protocol
 
