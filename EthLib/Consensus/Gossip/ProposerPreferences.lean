@@ -116,9 +116,7 @@ def validateProposerPreferences (config : Config) (checks : SignatureChecks) (se
   -- IGNORE unless the dependent block has a state, since a block without one failed validation.
   match store.blockStates[preferences.dependentRoot]? with
   | none => return .ignore "dependent block failed validation"
-  | some _ => do
-  -- The state at the fork of the rule; one of another fork is an error, not a verdict.
-  let dependentState ← store.blockState fork preferences.dependentRoot
+  | some dependentState => do
   -- Let `d` be the dependent slot of `e`.
   --
   -- REJECT unless the dependent block is at a slot at most `d`.
@@ -129,15 +127,37 @@ def validateProposerPreferences (config : Config) (checks : SignatureChecks) (se
   let possible ← store.isValidDependentRoot config fork preferences.dependentRoot dependentSlot
   (ignoreUnless possible "dependent block is not a possible dependent block").andThenM
     fun _ => do
-  -- The state of the dependent block, advanced to `t` when it is earlier.
-  let state ← lookaheadState config checks dependentState start
+  -- The state of the dependent block at the fork of the rule, with the first slot of its lookahead.
+  let (state, start) ← match dependentState.get? fork with
+    -- A state of that fork advances to `t` when it is earlier.
+    | some state => do pure (← lookaheadState config checks state start, start)
+    -- EthLib's choice: a state of an earlier fork advances to the first slot of `e`.
+    --
+    -- It crosses the upgrades on the way, and its lookahead then starts at that slot.
+    --
+    -- The upgrade keeps the lookahead, so the proposer is the one of the earlier state.
+    | none => do
+      let first ← (computeStartSlotAtEpoch preset proposalEpoch).mapError .arith
+      let state ← forkedStateAt config fork checks preferences.dependentRoot dependentState first
+      pure (state, first)
   -- REJECT unless the validator is the proposer of the proposal slot in its lookahead.
   let proposer ←
     lookaheadProposer state (Nat.le_trans (by decide) gloas) start preferences.proposalSlot
   (rejectUnless (proposer == preferences.validatorIndex)
     "validator is not the proposer for the given slot").andThenM fun _ => do
+  -- The state that holds the key of the validator.
+  --
+  -- EthLib's choice: when the crossing passes the upgrade to PQ, the state after the head.
+  --
+  -- That upgrade takes the keys from the registrations, which later blocks can still change.
+  --
+  -- The head need not descend from the dependent block, so its registrations may differ.
+  --
+  -- The source reads the state of the earlier fork, which holds no key of PQ.
+  let keyState ← if dependentState.fork < .pq ∧ .pq ≤ fork then store.headState config fork checks
+    else pure state
   -- REJECT unless the validator signed the preferences with its key in that state.
-  let valid ← isValidProposerPreferencesSignature config checks state signed
+  let valid ← isValidProposerPreferencesSignature config checks keyState signed
   return rejectUnless valid "invalid proposer preferences signature"
 
 /-- The keys after valid preferences: their proposal slot and dependent root, with them. -/

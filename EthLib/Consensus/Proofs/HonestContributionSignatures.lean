@@ -278,7 +278,7 @@ theorem validateContributionAndProof_eq_accept_of_construct
         (fun (pubkey, bit) => if bit then some (secret pubkey) else none)).map (·.val)).sum ≠ 0)
     (clock : store.isCurrentSlot config signed.message.contribution.slot currentTimeMs =
       .ok current)
-    (head : store.headState config fork = .ok state)
+    (head : store.headState config fork .bls = .ok state)
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
     (seats : syncCommitteeAtSlot state altair signed.message.contribution.slot = some committee)
     (selection : isValidSignatureAtSlot config .bls state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
@@ -349,7 +349,7 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof
         (fun (pubkey, bit) => if bit then some (secret pubkey) else none)).map (·.val)).sum ≠ 0)
     (clock : store.isCurrentSlot config signed.message.contribution.slot currentTimeMs =
       .ok current)
-    (head : store.headState config fork = .ok state)
+    (head : store.headState config fork .bls = .ok state)
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
     (owned : aggregator.pubkey = Signatures.skToPk key)
     (seats : syncCommitteeAtSlot state altair signed.message.contribution.slot = some committee)

@@ -173,10 +173,30 @@ def isCurrentOrPreviousEpoch (epoch : Epoch) (currentTimeMs : UInt64) :
   let previous ← store.isWithinEpoch config next currentTimeMs
   return current || previous
 
-/-- The state after the head of the fork choice. -/
-def headState (fork : Fork) : Except ForkChoiceError (BeaconState preset fork) := do
-  -- The state that the store holds for the root of the head.
-  store.blockState fork (← store.getHead config fork).root
+/-- The state after the head of the fork choice, at the fork of a rule.
+
+A state of that fork is read as it is.
+
+A state of an earlier fork crosses the upgrades up to the first slot of the fork of the rule.
+
+EthLib's choice: the upgrade gives the version and the new fields of the fork of the rule.
+
+From PQ it also gives the keys.
+
+The source reads the state of the earlier fork. -/
+def headState (fork : Fork) (checks : SignatureChecks) :
+    Except ForkChoiceError (BeaconState preset fork) := do
+  let head ← store.getHead config fork
+  let forked ← store.forkedBlockState head.root
+  match forked.get? fork with
+  | some state => pure state
+  | none => do
+    -- The first slot of the consensus fork in force at the fork of the rule.
+    --
+    -- Every consensus fork has a first epoch, so the default epoch is never read.
+    let first ← (computeStartSlotAtEpoch preset
+      ((config.activationEpoch fork.consensus).getD 0)).mapError .arith
+    forkedStateAt config fork checks head.root forked first
 
 end Store
 

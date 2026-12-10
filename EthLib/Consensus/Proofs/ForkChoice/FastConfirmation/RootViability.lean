@@ -503,16 +503,17 @@ theorem Execution.honestTargetVotes_signed_of_checked {anchor : Store preset} {�
   have positive := fit.positive
   refine .inl ?_
   obtain ⟨callSlot, callBegin, callSlotOk, callBeginOk, atCall⟩ := atSlotStart
-  obtain ⟨state, total, target', slot, epochStart, lastCall, participants, voters, stateOk,
-    totalOk, targetOk', slotOk, epochOk, epochStartOk, lastCallOk, participantsOk, targetRead,
-    members, bound⟩ := quorum_of_current_target count
-      (fun pulledOk => (e.forwardReachable
-        (fun a ha => (start a ha) ▸ Store.ForwardReachable.anchor anchored) n u caller)
-          |>.pulledUpHeadState_fork_of_epoch positive forkWindow
-            (by
-              obtain ⟨_, _, epochOk, -, rfl⟩ := Store.getCurrentTarget_eq_ok_iff.mp targetOk
-              exact epochOk) pulledOk)
-      justified
+  obtain ⟨stateFork, state, total, target', slot, epochStart, lastCall, participants, voters,
+    stateOk, totalOk, targetOk', slotOk, epochOk, epochStartOk, lastCallOk, participantsOk,
+    targetRead, members, bound⟩ := quorum_of_current_target count justified
+  -- No upgrade falls at or before the epoch of the target, so the state is at the rules fork.
+  have sameFork : stateFork = fork := (e.forwardReachable
+    (fun a ha => (start a ha) ▸ Store.ForwardReachable.anchor anchored) n u caller)
+      |>.pulledUpHeadState_fork_of_epoch positive forkWindow
+        (by
+          obtain ⟨_, _, epochOk, -, rfl⟩ := Store.getCurrentTarget_eq_ok_iff.mp targetOk
+          exact epochOk) stateOk
+  subst stateFork
   rw [targetOk, Except.ok.injEq] at targetOk'
   subst target'
   rw [callSlotOk, Except.ok.injEq] at slotOk
@@ -928,11 +929,13 @@ private theorem late_justified_not_in_call_epoch {anchor : Store preset} {Δ tim
         nonzeroU ancStored
   -- The count with its pin reserve gives the pinned quorum.
   rcases quorum_of_no_conflicting_checkpoint (reservedN state0 anc fin target0 state0Ok target0Ok
-      ancStored finRead finAnchor) pulledFork
+      ancStored finRead finAnchor)
       check with targetOk |
-    ⟨state, total, target', slot', first, last, participants, voters, stateOk, totalOk, targetOk',
-      slotOk', targetEpochOk, firstOk, lastOk, participantsOk, read, members, large⟩
+    ⟨stateFork, state, total, target', slot', first, last, participants, voters, stateOk, totalOk,
+      targetOk', slotOk', targetEpochOk, firstOk, lastOk, participantsOk, read, members, large⟩
   · exact viaUnrealized targetOk
+  have sameStateFork : stateFork = fork := pulledFork stateOk
+  subst stateFork
   have sameState : state = state0 := by
     simpa using Except.ok.inj (stateOk.symm.trans state0Ok)
   have sameTarget := Except.ok.inj (targetOk'.symm.trans target0Ok)

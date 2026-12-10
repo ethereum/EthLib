@@ -163,9 +163,10 @@ def importGossipBlock {preset : Preset} (fork : Fork) (config : Config)
       else store
   let store ← importGossipEnvelope fork store root input.envelope
   if input.kind ≠ 0 then return (store, statuses)
-  let parentState ← toResult "fork choice" (store.blockState fork signed.message.parentRoot)
+  -- The state of the parent, with its fork, runs the block across the upgrades on the way.
+  let parentState ← toResult "fork choice" (store.forkedBlockState signed.message.parentRoot)
   let state ← toResult "fork choice"
-    ((stateTransition config checks (.constant true) parentState signed).mapError
+    ((stateTransitionAcross config checks (.constant true) parentState signed).mapError
       ForkChoiceError.transition)
   let store := { store with blockStates := store.blockStates.insert root ⟨fork, state⟩ }
   if .glamsterdam ≤ fork then

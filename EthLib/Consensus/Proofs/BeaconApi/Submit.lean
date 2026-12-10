@@ -210,7 +210,7 @@ private theorem syncSubnets_ne_nil : syncSubnets context altair message ≠ [] :
 
 /-- The subnets of a sync committee message come once each, in increasing order. -/
 theorem syncSubnets_pairwise : (syncSubnets context altair message).Pairwise (· < ·) := by
-  cases head : context.store.headState context.config fork with
+  cases head : context.store.headState context.config fork context.checks with
   | error => simp [syncSubnets, head]
   | ok state =>
     cases computed :
@@ -230,7 +230,7 @@ The seats are those of the sync committee that signs in the slot of the message.
 A subnet is among them exactly when a seat of the key of the validator falls in its subcommittee. -/
 theorem mem_syncSubnets_of_seat {state : BeaconState preset fork} {validator : Validator}
     {committee : SyncCommittee preset}
-    (head : context.store.headState context.config fork = .ok state)
+    (head : context.store.headState context.config fork context.checks = .ok state)
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     (seats : syncCommitteeAtSlot state altair message.slot = some committee)
     (seated : validator.pubkey ∈ committee.pubkeys.toList) :
@@ -262,12 +262,12 @@ theorem mem_syncSubnets_of_seat {state : BeaconState preset fork} {validator : V
 The same holds when the head state, the validator or the sync committee cannot be read. -/
 theorem syncSubnets_of_no_seat
     (unseated : ¬∃ state validator committee,
-      context.store.headState context.config fork = .ok state ∧
+      context.store.headState context.config fork context.checks = .ok state ∧
       state.validators.data[message.validatorIndex.toNat]? = some validator ∧
       syncCommitteeAtSlot state altair message.slot = some committee ∧
       validator.pubkey ∈ committee.pubkeys.toList) :
     syncSubnets context altair message = [0] := by
-  cases head : context.store.headState context.config fork with
+  cases head : context.store.headState context.config fork context.checks with
   | error => simp [syncSubnets, head]
   | ok state =>
     cases computed :
@@ -292,7 +292,8 @@ The seat is in the sync committee that signs in the slot of the message. -/
 theorem validateItem_syncSubnets_seat
     (passes : (validateItem context seen ((syncSubnets context altair message).map
       (.syncCommitteeMessage altair message))).1 = none) :
-    ∃ state validator committee, context.store.headState context.config fork = .ok state ∧
+    ∃ state validator committee,
+      context.store.headState context.config fork context.checks = .ok state ∧
       state.validators.data[message.validatorIndex.toNat]? = some validator ∧
       syncCommitteeAtSlot state altair message.slot = some committee ∧
       validator.pubkey ∈ committee.pubkeys.toList := by
@@ -320,7 +321,8 @@ The seat is in the sync committee that signs in the slot of the message. -/
 theorem submitPool_syncCommitteeMessages_seat {messages : List SyncCommitteeMessage}
     (accepted : (submitPool context seen (.syncCommitteeMessages altair messages)).1 = .accepted)
     (mem : message ∈ messages) :
-    ∃ state validator committee, context.store.headState context.config fork = .ok state ∧
+    ∃ state validator committee,
+      context.store.headState context.config fork context.checks = .ok state ∧
       state.validators.data[message.validatorIndex.toNat]? = some validator ∧
       syncCommitteeAtSlot state altair message.slot = some committee ∧
       validator.pubkey ∈ committee.pubkeys.toList := by

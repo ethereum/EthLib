@@ -201,10 +201,10 @@ It buys the honest target count of a call.
 -/
 def TargetCountBounds [DecidablePred (· ∈ J)] (margin : ℕ) (u : ValidatorIndex) (n : ℕ)
     (head : Root) : Prop :=
-  ∀ (state : BeaconState preset fork) (total soFar : Gwei) (slot epochStart lastSlot : Slot)
-    (participants : Std.TreeSet ValidatorIndex),
-    -- The state is the pulled-up state of the head, at the fork of the store.
-    ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, state⟩ →
+  ∀ (stateFork : Fork) (state : BeaconState preset stateFork) (total soFar : Gwei)
+    (slot epochStart lastSlot : Slot) (participants : Std.TreeSet ValidatorIndex),
+    -- The state is the pulled-up state of the head, at its own fork.
+    ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨stateFork, state⟩ →
     getTotalActiveBalance state = .ok total →
     ((e.world n).state u).getCurrentSlot config = .ok slot →
     computeStartSlotAtEpoch preset (computeEpochAtSlot preset slot) = .ok epochStart →
@@ -489,15 +489,15 @@ theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· �
     (bounds : TargetCountBounds (e := e) margin u n head) :
     HonestTargetVotes e margin u n head := by
   classical
-  intro state support target slot epochStart lastSlot participants stateOk supportOk targetOk
-    slotOk startOk lastOk participantsOk
+  intro stateFork state support target slot epochStart lastSlot participants stateOk supportOk
+    targetOk slotOk startOk lastOk participantsOk
   obtain ⟨node, headRead, rfl⟩ := headOk
   obtain ⟨total, soFar, epochStart', lastSlot', score, adversary, totalOk, startOk', lastOk',
     soFarOk, scoreOk, adversaryOk, supportEq⟩ :=
     Store.computeHonestFfgSupportForCurrentTarget_eq stateOk slotOk supportOk
   obtain rfl := Except.ok.inj (startOk'.symm.trans startOk)
   obtain rfl := Except.ok.inj (lastOk'.symm.trans lastOk)
-  obtain ⟨byzantine, remaining⟩ := bounds state total soFar slot epochStart' lastSlot'
+  obtain ⟨byzantine, remaining⟩ := bounds stateFork state total soFar slot epochStart' lastSlot'
     participants stateOk totalOk slotOk startOk lastOk soFarOk participantsOk
   have aligned :=
       (e.reachable (fun w honest => (start w honest) ▸ Store.ReachableAt.anchor anchored)

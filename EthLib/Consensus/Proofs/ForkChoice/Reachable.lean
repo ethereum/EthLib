@@ -527,7 +527,7 @@ def OneGenesisTime (store : Store preset) (fork : Fork) : Prop :=
 
 From Gloas the latest bid of the state has the block hash of the bid of that block.
 
-Otherwise the latest block hash of the state is the block hash of its latest bid. -/
+Or else its latest block hash is the block hash of its latest bid. -/
 def StatesKeepBids (store : Store preset) (fork : Fork) : Prop :=
   ∀ {root : Root} {state : BeaconState preset fork},
     store.blockStates[root]? = some ⟨fork, state⟩ →
@@ -536,6 +536,48 @@ def StatesKeepBids (store : Store preset) (fork : Fork) : Prop :=
           (state.latestExecutionPayloadBid gloas).blockHash =
               (block.body.signedExecutionPayloadBid gloas).message.blockHash ∨
             state.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).blockHash
+
+/-- Every two states that the store keeps, of any forks, have one genesis time. -/
+def OneGenesisTimeAcross (store : Store preset) : Prop :=
+  ∀ {root other : Root} {forked otherForked : ForkedBeaconState preset},
+    store.blockStates[root]? = some forked → store.blockStates[other]? = some otherForked →
+      forked.state.genesisTime = otherForked.state.genesisTime
+
+/-- Take a store whose states are all of one fork.
+
+Its links at that fork hold at every fork, since no state of another fork needs a block. -/
+theorem Linked.of_fork (linked : store.Linked fork orphanParent)
+    (only : ∀ {root : Root} {forked : ForkedBeaconState preset},
+      store.blockStates[root]? = some forked → forked.fork = fork)
+    (other : Fork) : store.Linked other orphanParent := by
+  refine ⟨fun root state found => ?_, linked.orphan, linked.parentsBelow⟩
+  obtain rfl : other = fork := only found
+  exact linked.stateAfter root state found
+
+/-- Take a store whose states are all of one fork.
+
+One genesis time at that fork is one genesis time across the forks. -/
+theorem OneGenesisTime.across (one : store.OneGenesisTime fork)
+    (only : ∀ {root : Root} {forked : ForkedBeaconState preset},
+      store.blockStates[root]? = some forked → forked.fork = fork) :
+    store.OneGenesisTimeAcross := by
+  intro root other forked otherForked found otherFound
+  obtain ⟨heldFork, state⟩ := forked
+  obtain ⟨otherFork, otherState⟩ := otherForked
+  obtain rfl : heldFork = fork := only found
+  obtain rfl : otherFork = heldFork := only otherFound
+  exact one found otherFound
+
+/-- Take a store whose states are all of one fork.
+
+Its states keep the bids of their blocks at every fork, since no state is of another fork. -/
+theorem StatesKeepBids.of_fork (bids : store.StatesKeepBids fork)
+    (only : ∀ {root : Root} {forked : ForkedBeaconState preset},
+      store.blockStates[root]? = some forked → forked.fork = fork)
+    (other : Fork) : store.StatesKeepBids other := by
+  intro root state found
+  obtain rfl : other = fork := only found
+  exact bids found
 
 /-- A store with the same states keeps one genesis time. -/
 private theorem OneGenesisTime.of_states (one : store.OneGenesisTime fork)
@@ -598,7 +640,7 @@ theorem ReachableAt.oneGenesisTime (reachable : ReachableAt config anchorState a
 
 From Gloas its latest bid has the block hash of the bid of that block.
 
-Otherwise its latest block hash is the block hash of its latest bid. -/
+Or else its latest block hash is the block hash of its latest bid. -/
 theorem ReachableAt.statesKeepBids (reachable : ReachableAt config anchorState anchorBlock store)
     -- The anchor state must meet the same condition with the anchor block.
     --

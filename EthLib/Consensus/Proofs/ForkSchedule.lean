@@ -120,21 +120,12 @@ theorem latestStarted_perm {α : Type} {first : α → Epoch} {entries others : 
 
 namespace Config
 
-/-- The first epoch of each consensus fork in a configuration, and nothing for other forks. -/
-def activationEpoch (config : Config) : Fork → Option Epoch
-  | .phase0 => some 0
-  | .altair => some config.ALTAIR_FORK_EPOCH
-  | .bellatrix => some config.BELLATRIX_FORK_EPOCH
-  | .shapella => some config.CAPELLA_FORK_EPOCH
-  | .dencun => some config.DENEB_FORK_EPOCH
-  | .pectra => some config.ELECTRA_FORK_EPOCH
-  | .fusaka => some config.FULU_FORK_EPOCH
-  | .glamsterdam => some config.GLOAS_FORK_EPOCH
-  | .hegota => some config.HEZE_FORK_EPOCH
-  | .pq => some config.PQ_FORK_EPOCH
-  | _ => none
-
 variable {config : Config}
+
+/-- Every consensus fork has a first epoch in a configuration. -/
+theorem activationEpoch_consensus_isSome (fork : Fork) :
+    (config.activationEpoch fork.consensus).isSome := by
+  cases fork <;> rfl
 
 /-- The fork at an epoch is a consensus fork that has started by that epoch. -/
 theorem activationEpoch_forkAtEpoch (epoch : Epoch) :

@@ -266,7 +266,7 @@ theorem validatePayloadAttestationMessage_eq
     (clock : store.isCurrentSlot config message.data.slot currentTimeMs = .ok current)
     (known : store.blocks[message.data.beaconBlockRoot]? = some block)
     (held : store.blockStates[message.data.beaconBlockRoot]? = some blockState)
-    (head : store.headState config fork = .ok state)
+    (head : store.headState config fork checks = .ok state)
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     (seated : getPtc config state gloas message.data.slot = .ok committee)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER
@@ -298,7 +298,7 @@ theorem validatePayloadAttestationMessage_ignored
     (clock : store.isCurrentSlot config message.data.slot currentTimeMs = .ok current)
     (known : store.blocks[message.data.beaconBlockRoot]? = some block)
     (held : store.blockStates[message.data.beaconBlockRoot]? = some blockState)
-    (head : store.headState config fork = .ok state)
+    (head : store.headState config fork checks = .ok state)
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     (seated : getPtc config state gloas message.data.slot = .ok committee)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER
@@ -322,7 +322,7 @@ theorem validatePayloadAttestationMessage_eq_accept
     (clock : store.isCurrentSlot config message.data.slot currentTimeMs = .ok current)
     (known : store.blocks[message.data.beaconBlockRoot]? = some block)
     (held : store.blockStates[message.data.beaconBlockRoot]? = some blockState)
-    (head : store.headState config fork = .ok state)
+    (head : store.headState config fork checks = .ok state)
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
     (seated : getPtc config state gloas message.data.slot = .ok committee)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER

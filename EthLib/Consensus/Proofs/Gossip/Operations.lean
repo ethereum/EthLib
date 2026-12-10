@@ -57,7 +57,7 @@ theorem validateVoluntaryExit_recordVoluntaryExit :
 That check comes after the checks of the seen keys and of the clock. -/
 theorem validateVoluntaryExit_of_missing
     (clock : store.isFutureEpoch config signed.message.epoch currentTimeMs = .ok future)
-    (head : store.headState config fork = .ok state)
+    (head : store.headState config fork checks = .ok state)
     (missing : state.validators.data[signed.message.validatorIndex.toNat]? = none) :
     validateVoluntaryExit config fork checks seen store signed currentTimeMs =
       .ok ((ignoreUnless (!seen.voluntaryExitIndices.contains signed.message.validatorIndex)
@@ -74,7 +74,7 @@ It holds once the clock, head state, eligible epoch, pending balance and signatu
 -/
 theorem validateVoluntaryExit_eq
     (clock : store.isFutureEpoch config signed.message.epoch currentTimeMs = .ok future)
-    (head : store.headState config fork = .ok state)
+    (head : store.headState config fork checks = .ok state)
     (found : state.validators.data[signed.message.validatorIndex.toNat]? = some validator)
     (sum : addChecked validator.activationEpoch config.SHARD_COMMITTEE_PERIOD = .ok eligible)
     (owed : pendingBalanceToWithdraw state signed.message.validatorIndex = .ok pending)
@@ -106,7 +106,7 @@ Or its validator is active and has been active long enough, but has a pending pa
 -/
 theorem validateVoluntaryExit_ignored
     (clock : store.isFutureEpoch config signed.message.epoch currentTimeMs = .ok future)
-    (head : store.headState config fork = .ok state)
+    (head : store.headState config fork checks = .ok state)
     (found : state.validators.data[signed.message.validatorIndex.toNat]? = some validator)
     (sum : addChecked validator.activationEpoch config.SHARD_COMMITTEE_PERIOD = .ok eligible)
     (owed : pendingBalanceToWithdraw state signed.message.validatorIndex = .ok pending)
@@ -127,7 +127,7 @@ theorem validateVoluntaryExit_ignored
 /-- Once its inputs are computed, an exit is valid exactly when every check passes. -/
 theorem validateVoluntaryExit_eq_accept
     (clock : store.isFutureEpoch config signed.message.epoch currentTimeMs = .ok future)
-    (head : store.headState config fork = .ok state)
+    (head : store.headState config fork checks = .ok state)
     (found : state.validators.data[signed.message.validatorIndex.toNat]? = some validator)
     (sum : addChecked validator.activationEpoch config.SHARD_COMMITTEE_PERIOD = .ok eligible)
     (owed : pendingBalanceToWithdraw state signed.message.validatorIndex = .ok pending)
@@ -168,7 +168,7 @@ theorem validateProposerSlashing_recordProposerSlashing :
 /-- The outcome of a proposer slashing is its chain of checks, in order.
 
 This holds once the head state and both signatures are computed. -/
-theorem validateProposerSlashing_eq (head : store.headState config fork = .ok state)
+theorem validateProposerSlashing_eq (head : store.headState config fork checks = .ok state)
     (found : state.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
       some proposer)
     (signature1 : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -196,7 +196,7 @@ theorem validateProposerSlashing_eq (head : store.headState config fork = .ok st
     apply_ite (Except.ok (ε := ForkChoiceError))]
 
 /-- Once its inputs are computed, a proposer slashing is valid exactly when every check passes. -/
-theorem validateProposerSlashing_eq_accept (head : store.headState config fork = .ok state)
+theorem validateProposerSlashing_eq_accept (head : store.headState config fork checks = .ok state)
     (found : state.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
       some proposer)
     (signature1 : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -219,7 +219,7 @@ theorem validateProposerSlashing_eq_accept (head : store.headState config fork =
 /-- A proposer slashing is ignored only as a duplicate.
 
 Once its inputs are computed, it is ignored exactly when its proposer has a valid slashing. -/
-theorem validateProposerSlashing_ignored (head : store.headState config fork = .ok state)
+theorem validateProposerSlashing_ignored (head : store.headState config fork checks = .ok state)
     (found : state.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
       some proposer)
     (signature1 : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -269,7 +269,7 @@ theorem validateAttesterSlashing_recordAttesterSlashing :
 
 This holds once the head state and the validity of both attestations are computed. -/
 theorem validateAttesterSlashing_eq (before : fork < .pq)
-    (head : store.headState config fork = .ok state)
+    (head : store.headState config fork checks = .ok state)
     (attestation1 : isValidIndexedAttestation config checks state slashing.attestation1 =
       .ok valid1)
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
@@ -337,7 +337,7 @@ private theorem checkAttestingIndices_of_valid {number : Nat}
 
 This holds once the head state and the validity of both attestations are computed. -/
 theorem validateAttesterSlashing_eq_of_pq (pq : .pq ≤ fork)
-    (head : store.headState config fork = .ok state)
+    (head : store.headState config fork checks = .ok state)
     (attestation1 : isValidIndexedAttestation config checks state slashing.attestation1 =
       .ok valid1)
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
@@ -372,7 +372,7 @@ theorem validateAttesterSlashing_eq_of_pq (pq : .pq ≤ fork)
 /-- An attester slashing is ignored only when it names no new validator.
 
 Once its inputs are computed, it is ignored exactly when each validator that both name is seen. -/
-theorem validateAttesterSlashing_ignored (head : store.headState config fork = .ok state)
+theorem validateAttesterSlashing_ignored (head : store.headState config fork checks = .ok state)
     (attestation1 : isValidIndexedAttestation config checks state slashing.attestation1 =
       .ok valid1)
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
@@ -398,7 +398,7 @@ theorem validateAttesterSlashing_ignored (head : store.headState config fork = .
     all_goals simp_all [seenKeys_contains_eq_false, andThen]
 
 /-- Once its inputs are computed, an attester slashing is valid exactly when each check passes. -/
-theorem validateAttesterSlashing_eq_accept (head : store.headState config fork = .ok state)
+theorem validateAttesterSlashing_eq_accept (head : store.headState config fork checks = .ok state)
     (attestation1 : isValidIndexedAttestation config checks state slashing.attestation1 =
       .ok valid1)
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
@@ -466,7 +466,7 @@ theorem validateBlsToExecutionChange_recordBlsToExecutionChange :
 This holds once the clock, the head state and the signature are computed. -/
 theorem validateBlsToExecutionChange_eq
     (clock : store.isFutureEpoch config config.CAPELLA_FORK_EPOCH currentTimeMs = .ok early)
-    (head : store.headState config fork = .ok state)
+    (head : store.headState config fork checks = .ok state)
     (found : state.validators.data[signed.message.validatorIndex.toNat]? = some validator)
     (signature : isValidBlsToExecutionChangeSignature config checks state signed = .ok valid) :
     validateBlsToExecutionChange config fork checks seen store signed currentTimeMs =
@@ -490,7 +490,7 @@ theorem validateBlsToExecutionChange_eq
 Its validator has a valid change already, or the clock is before Capella. -/
 theorem validateBlsToExecutionChange_ignored
     (clock : store.isFutureEpoch config config.CAPELLA_FORK_EPOCH currentTimeMs = .ok early)
-    (head : store.headState config fork = .ok state)
+    (head : store.headState config fork checks = .ok state)
     (found : state.validators.data[signed.message.validatorIndex.toNat]? = some validator)
     (signature : isValidBlsToExecutionChangeSignature config checks state signed = .ok valid) :
     (∃ reason, validateBlsToExecutionChange config fork checks seen store signed currentTimeMs =
@@ -505,7 +505,7 @@ theorem validateBlsToExecutionChange_ignored
 /-- Once its inputs are computed, a change of credentials is valid exactly when all checks pass. -/
 theorem validateBlsToExecutionChange_eq_accept
     (clock : store.isFutureEpoch config config.CAPELLA_FORK_EPOCH currentTimeMs = .ok early)
-    (head : store.headState config fork = .ok state)
+    (head : store.headState config fork checks = .ok state)
     (found : state.validators.data[signed.message.validatorIndex.toNat]? = some validator)
     (signature : isValidBlsToExecutionChangeSignature config checks state signed = .ok valid) :
     validateBlsToExecutionChange config fork checks seen store signed currentTimeMs = .ok accept ↔

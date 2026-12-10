@@ -59,7 +59,7 @@ def validateAttesterSlashingCheapFirst (config : Config) (checks : SignatureChec
   (rejectUnless (isSlashableAttestationData slashing.attestation1.data
     slashing.attestation2.data) "attestation data is not slashable").andThenM fun _ => do
   -- The checks that follow read the state after the head.
-  let state ← store.headState config fork
+  let state ← store.headState config fork checks
   -- REJECT unless every index of each attestation names a validator of that state.
   (rejectUnless (indicesInRange state slashing.attestation1)
     "validator index out of range in indexed attestation 1").andThenM fun _ =>
@@ -112,7 +112,7 @@ theorem indicesInRange_eq_true {attestation : IndexedAttestation preset fork} :
 
 This holds once the head state and the validity of both attestations are computed. -/
 theorem validateAttesterSlashingCheapFirst_eq {valid1 valid2 : Bool}
-    (head : store.headState config fork = .ok state)
+    (head : store.headState config fork checks = .ok state)
     (attestation1 : isValidIndexedAttestation config checks state slashing.attestation1 =
       .ok valid1)
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
@@ -147,7 +147,7 @@ It accepts, ignores and rejects the same attester slashings, at every fork. -/
 theorem validateAttesterSlashingCheapFirst_withoutReason :
     (validateAttesterSlashingCheapFirst config checks seen store slashing).map withoutReason =
       (validateAttesterSlashing config checks seen store slashing).map withoutReason := by
-  cases head : store.headState config fork with
+  cases head : store.headState config fork checks with
   | error e =>
     -- Both orders read the head state after the same two checks, so they fail alike.
     unfold validateAttesterSlashingCheapFirst validateAttesterSlashing

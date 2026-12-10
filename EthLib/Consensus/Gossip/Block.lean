@@ -126,18 +126,6 @@ def blobCountWithinLimit (config : Config) (before : fork < .glamsterdam)
   -- Before Deneb a block commits to no blob.
   else true
 
-/-- The state of the parent of a block, advanced through the empty slots up to its slot.
-
-A state of the fork of the block runs its slots.
-
-One of an earlier fork also crosses the upgrades, and must reach the fork of the block. -/
-def parentStateAtSlot (config : Config) (fork : Fork) (checks : SignatureChecks)
-    (parentRoot : Root) (parentState : ForkedBeaconState preset) (slot : Slot) :
-    Except ForkChoiceError (BeaconState preset fork) :=
-  match parentState.get? fork with
-  | some state => (processSlots config checks state slot).mapError .transition
-  | none => forkedStateAt config fork checks parentRoot parentState slot
-
 /-- The proposer that the state of the parent expects at the slot of a block.
 
 The state of the parent crosses the upgrades on the way when it is of an earlier fork.

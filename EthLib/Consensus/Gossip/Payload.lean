@@ -90,7 +90,11 @@ def validateExecutionPayloadEnvelope (config : Config) (checks : SignatureChecks
   match store.blockStates[root]? with
   | none => return .reject "envelope's block failed validation"
   | some _ => do
-  -- The state at the fork of the rule; one of another fork is an error, not a verdict.
+  -- The state after the block, at the fork of the block, which is the fork of the envelope here.
+  --
+  -- A store keeps the state after a block at the fork of that block.
+  --
+  -- A state of another fork is an error, not a verdict.
   let state ← store.blockState fork root
   -- IGNORE unless the slot of the payload is at least the first slot of the finalized epoch.
   let finalizedSlot ←
@@ -196,7 +200,7 @@ def validatePayloadAttestationMessage (config : Config) (checks : SignatureCheck
   (ignoreUnless (block.slot == data.slot)
     "payload attestation's block is not at the assigned slot").andThenM fun _ => do
   -- REJECT unless the index names a validator of the state after the head.
-  let state ← store.headState config fork
+  let state ← store.headState config fork checks
   match state.validators.data[index.toNat]? with
   | none => return .reject "validator index out of range"
   | some validator => do

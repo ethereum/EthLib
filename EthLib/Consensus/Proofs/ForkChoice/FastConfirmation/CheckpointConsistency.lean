@@ -82,7 +82,9 @@ def JustifiedPinned (anchorEpoch : Epoch) (margin first last : ℕ) : Prop :=
 
 The reserve reads the call's pulled-up head state and the state of its current target's block.
 
-It also reads the state of that block's finalized checkpoint, or the anchor state before then. -/
+It also reads the state of that block's finalized checkpoint, or the anchor state before then.
+
+It holds vacuously when one of those states is of another fork than the call. -/
 def ReservedTargetVotes (margin : ℕ) (u : ValidatorIndex) (n : ℕ) (head : Root) : Prop :=
   ∀ (pulled anc fin : BeaconState preset fork) (target : Checkpoint),
     ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, pulled⟩ →
@@ -302,12 +304,12 @@ private theorem targetVotes_of_reserved {u : ValidatorIndex} {n margin : ℕ} {h
       ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩)
     (finAnchor : anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState) :
     HonestTargetVotes e (margin + pinReserve config pulled anc fin) u n head := by
-  intro state support target' slot epochStart lastSlot participants stateOk supportOk targetOk'
-    slotOk startOk lastOk participantsOk
+  intro stateFork state support target' slot epochStart lastSlot participants stateOk supportOk
+    targetOk' slotOk startOk lastOk participantsOk
   cases Except.ok.inj (stateOk.symm.trans pulledOk)
   cases Except.ok.inj (targetOk'.symm.trans targetOk)
   obtain ⟨voters, members, bound⟩ := reserved pulled anc fin target pulledOk targetOk ancOk finRead
-    finAnchor pulled support target slot epochStart lastSlot participants pulledOk supportOk
+    finAnchor fork pulled support target slot epochStart lastSlot participants pulledOk supportOk
     targetOk slotOk startOk lastOk participantsOk
   exact ⟨voters, members, by omega⟩
 
@@ -315,9 +317,14 @@ private theorem targetVotes_of_reserved {u : ValidatorIndex} {n margin : ℕ} {h
 
 When the call's pulled-up state and target read succeed, `M` adds the pin reserve to the margin.
 
-Otherwise the count is vacuous. -/
+Otherwise the count is vacuous.
+
+It assumes that the pulled-up state of the head is at the rules fork. -/
 private theorem pinned_count {u : ValidatorIndex} {n margin : ℕ} {head : Root}
     (reachable : Store.ReachableAt config anchorState anchorBlock ((e.world n).state u))
+    -- The pulled-up state of the head is at the rules fork.
+    (atFork : ∀ {pulled : ForkedBeaconState preset},
+      ((e.world n).state u).getPulledUpHeadState config head = .ok pulled → pulled.fork = fork)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (params : DirectSafety.Parameters preset)
     (nonzero : HeldStateRootsNonzero ((e.world n).state u))
@@ -333,20 +340,15 @@ private theorem pinned_count {u : ValidatorIndex} {n margin : ℕ} {head : Root}
         M = margin + pinReserve config pulled anc fin := by
   cases pulledOk : ((e.world n).state u).getPulledUpHeadState config head with
   | error _ =>
-    refine ⟨0, fun _ _ _ _ _ _ _ stateOk => ?_, fun stateOk => ?_⟩ <;>
+    refine ⟨0, fun _ _ _ _ _ _ _ _ stateOk => ?_, fun stateOk => ?_⟩ <;>
       simp only [pulledOk, reduceCtorEq] at stateOk
   | ok forked =>
     obtain ⟨pulledFork, pulled⟩ := forked
-    -- A pulled-up state of another fork leaves the count at the fork of the store vacuous.
-    by_cases sameFork : pulledFork = fork
-    swap
-    · refine ⟨0, fun _ _ _ _ _ _ _ stateOk => ?_, fun stateOk => ?_⟩ <;>
-        simp only [pulledOk, Except.ok.injEq, ForkedBeaconState.mk.injEq] at stateOk <;>
-        exact absurd stateOk.1 sameFork
+    have sameFork : pulledFork = fork := atFork pulledOk
     subst pulledFork
     cases targetOk : ((e.world n).state u).getCurrentTarget config fork head with
     | error _ =>
-      refine ⟨0, fun _ _ _ _ _ _ _ _ _ targetOk' => ?_, fun _ targetOk' => ?_⟩ <;>
+      refine ⟨0, fun _ _ _ _ _ _ _ _ _ _ targetOk' => ?_, fun _ targetOk' => ?_⟩ <;>
         simp only [targetOk, reduceCtorEq] at targetOk'
     | ok target =>
       obtain ⟨anc, ancOk⟩ := exists_blockState_of_currentTarget reachable targetOk
@@ -741,7 +743,7 @@ private theorem justified_comparable_of_pin {anchor : Store preset} {Δ time T :
     exact callBefore (UInt64.le_iff_toNat_le.mpr (by simpa using Nat.le_of_sub_eq_zero eqNat))
   -- The count carries the pin reserve of the call's pulled-up, target and finalized states.
   have nonzero := roots u caller n nBound
-  obtain ⟨M, count, countMargin⟩ := pinned_count sr sound anchorSlot params nonzero
+  obtain ⟨M, count, countMargin⟩ := pinned_count sr pulledFork sound anchorSlot params nonzero
     (targetVotes slot slotOk offStart)
   -- Off the first slot, a counted quorum pins the justification to the target, or an unseen voter.
   have numeric {state : BeaconState preset fork} {total : Gwei} {target' : Checkpoint}
@@ -1010,18 +1012,24 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint
     rw [eq]
     exact epochOk
   have inHorizon := storeBound u caller n target.epoch callBound epochOk
-  obtain ⟨M, count, countMargin⟩ := pinned_count sr sound anchorSlot params nonzero reserved
-  rcases quorum_of_no_conflicting_checkpoint count
-      (fun pulledOk => (forward n u caller).pulledUpHeadState_fork_of_horizon params.slots window
-        (fun epoch epochOk => storeBound u caller n epoch callBound epochOk) pulledOk)
-      check with unrealized |
-    ⟨state, total, target', slot, epochStart, last, participants, voters, stateOk, totalOk,
-      targetOk', slotOk, -, epochStartOk, lastOk, participantsOk, read, members, quorum⟩
+  -- The caller's epoch is within the horizon, so its pulled-up state crosses no upgrade.
+  have pulledFork : ∀ {pulled : ForkedBeaconState preset},
+      ((e.world n).state u).getPulledUpHeadState config head.root = .ok pulled →
+        pulled.fork = fork := fun pulledOk =>
+    (forward n u caller).pulledUpHeadState_fork_of_horizon params.slots window
+      (fun epoch epochOk => storeBound u caller n epoch callBound epochOk) pulledOk
+  obtain ⟨M, count, countMargin⟩ :=
+    pinned_count sr pulledFork sound anchorSlot params nonzero reserved
+  rcases quorum_of_no_conflicting_checkpoint count check with unrealized |
+    ⟨stateFork, state, total, target', slot, epochStart, last, participants, voters, stateOk,
+      totalOk, targetOk', slotOk, -, epochStartOk, lastOk, participantsOk, read, members, quorum⟩
   -- The target is the caller's unrealized justified checkpoint, of the receiver's epoch.
   · have same := Except.ok.inj (targetOk.symm.trans unrealized)
     have agreed := selected w receiver u caller k n byTime callBound _ _ (.inl rfl) (.inr rfl)
       (by rw [← same, sameEpoch]) (sameEpoch ▸ inHorizon)
     exact agreed.trans same.symm
+  have sameFork : stateFork = fork := pulledFork stateOk
+  subst stateFork
   have targetEq := Except.ok.inj (targetOk'.symm.trans targetOk)
   subst target'
   have slotEq := Except.ok.inj (slotOk.symm.trans callOk)

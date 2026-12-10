@@ -66,31 +66,54 @@ def isGasLimitTargetCompatible (parentGasLimit gasLimit targetGasLimit : UInt64)
   -- The comparison runs on natural numbers, which give the 64-bit result once the bound holds.
   return gasLimit.toNat == gasLimitToward parentGasLimit.toNat targetGasLimit.toNat
 
-/-- Whether a bid builds on the branch of the head of the fork choice. -/
+/-- Whether a bid builds on the branch of the head of the fork choice.
+
+The block of the head is read at its own fork. -/
 def Store.isBidCompatibleWithHead (config : Config) (store : Store preset)
-    (gloas : .glamsterdam ≤ fork) (bid : ExecutionPayloadBid preset fork) :
+    (_gloas : .glamsterdam ≤ fork) (bid : ExecutionPayloadBid preset fork) :
     Except ForkChoiceError Bool := do
-  -- The head of the fork choice, its block and the bid of that block.
+  -- The head of the fork choice and its block.
   let head ← store.getHead config fork
-  let headBlock ← store.blockAt fork head.root
-  let headBid := (headBlock.body.signedExecutionPayloadBid gloas).message
-  -- The bid builds on the payload that the head block builds on.
-  let onParentPayload := bid.parentBlockHash == headBid.parentBlockHash
-  -- A bid on the parent of the head block, and on that payload, would reorg the head.
-  if bid.parentBlockRoot == headBlock.parentRoot && onParentPayload then
-    -- A proposer reorgs only a head of the slot before its own.
-    let nextSlot ← (addChecked headBlock.slot 1).mapError .arith
-    -- It does so only for a late head, or for a head whose proposer equivocated.
-    let late ← store.isHeadLate head.root
-    let equivocated ← store.isProposerEquivocation head.root
-    return nextSlot == bid.slot && (late || equivocated)
-  -- Otherwise the bid builds on the head block itself.
-  if bid.parentBlockRoot != head.root then return false
-  -- When a proposer would build on the full head, the bid builds on the payload of the head.
-  if ← store.shouldBuildOnFull head bid.slot then
-    return bid.parentBlockHash == headBid.blockHash
-  -- Else it builds on the payload that the head block builds on.
-  return onParentPayload
+  let ⟨headFork, headBlock⟩ ← store.block head.root
+  if headGloas : .glamsterdam ≤ headFork then
+    -- The bid of the head block.
+    let headBid := (headBlock.body.signedExecutionPayloadBid headGloas).message
+    -- The bid builds on the payload that the head block builds on.
+    let onParentPayload := bid.parentBlockHash == headBid.parentBlockHash
+    -- A bid on the parent of the head block, and on that payload, would reorg the head.
+    if bid.parentBlockRoot == headBlock.parentRoot && onParentPayload then
+      -- A proposer reorgs only a head of the slot before its own.
+      let nextSlot ← (addChecked headBlock.slot 1).mapError .arith
+      -- It does so only for a late head, or for a head whose proposer equivocated.
+      let late ← store.isHeadLate head.root
+      let equivocated ← store.isProposerEquivocation head.root
+      return nextSlot == bid.slot && (late || equivocated)
+    -- Otherwise the bid builds on the head block itself.
+    if bid.parentBlockRoot != head.root then return false
+    -- When a proposer would build on the full head, the bid builds on the payload of the head.
+    if ← store.shouldBuildOnFull head bid.slot then
+      return bid.parentBlockHash == headBid.blockHash
+    -- Else it builds on the payload that the head block builds on.
+    return onParentPayload
+  -- EthLib's choice: a head block before Gloas holds its payload, in place of the bid of the head.
+  --
+  -- The fork choice gives such a block the status empty.
+  --
+  -- The upgrade to Gloas sets the latest block hash to the hash of that payload, so both agree.
+  --
+  -- The source reads the bid of the head block unguarded, so it leaves that case open.
+  else if bellatrix : .bellatrix ≤ headFork then
+    let payload := headBlock.body.executionPayload ⟨bellatrix, Nat.lt_of_not_le headGloas⟩
+    -- A bid on the parent of the head block, and on its payload, would reorg the head.
+    if bid.parentBlockRoot == headBlock.parentRoot && bid.parentBlockHash == payload.parentHash then
+      let nextSlot ← (addChecked headBlock.slot 1).mapError .arith
+      let late ← store.isHeadLate head.root
+      let equivocated ← store.isProposerEquivocation head.root
+      return nextSlot == bid.slot && (late || equivocated)
+    -- Otherwise the bid builds on the head block itself and on its payload.
+    return bid.parentBlockRoot == head.root && bid.parentBlockHash == payload.blockHash
+  -- A head block before Bellatrix holds no payload, so no bid builds on it.
+  else return false
 
 /-- The best value of a valid bid for a slot, a parent payload and a parent block, if any. -/
 def Seen.bestExecutionPayloadBidFor (seen : Seen) (key : Slot × Hash32 × Root) : Option Gwei :=
@@ -116,6 +139,57 @@ def getBuilderBidLimit (state : BeaconState preset fork) (gloas : .glamsterdam �
 def Seen.executionPayloadGasLimitFor (seen : Seen) (blockHash : Hash32) : Option UInt64 :=
   seen.executionPayloadGasLimits.lookup blockHash
 
+/-- The gas limit of the payload that a block before Gloas holds, when that payload has a hash.
+
+A block from Gloas, or before Bellatrix, holds no payload. -/
+def ForkedBeaconBlock.heldPayloadGasLimit (block : ForkedBeaconBlock preset) (blockHash : Hash32) :
+    Option UInt64 :=
+  if gloas : .glamsterdam ≤ block.fork then none
+  else if bellatrix : .bellatrix ≤ block.fork then
+    let payload := block.value.body.executionPayload ⟨bellatrix, Nat.lt_of_not_le gloas⟩
+    if payload.blockHash == blockHash then some payload.gasLimit else none
+  else none
+
+/-- The gas limit of the payload with a hash that a block before Gloas holds, back along a chain.
+
+A block from Gloas whose bid builds on that hash leads to its parent block, for a count of steps.
+
+The walk stops at the first block before Gloas, or at a bid on another hash. -/
+def Store.heldPayloadGasLimitBack (store : Store preset) (blockHash : Hash32) :
+    Nat → ForkedBeaconBlock preset → Option UInt64
+  | 0, _ => none
+  | steps + 1, block =>
+    if .glamsterdam ≤ block.fork then
+      if block.bidParentBlockHash == some blockHash then
+        store.blocks[block.parentRoot]?.bind (store.heldPayloadGasLimitBack blockHash steps)
+      else none
+    else block.heldPayloadGasLimit blockHash
+
+/-- The gas limit of the payload that a bid builds on, from its parent block, if the node knows it.
+
+From Gloas it is the gas limit of a valid envelope with the hash of the bid.
+
+EthLib's choice: a block before Gloas holds its payload, which no envelope carries.
+
+So the gas limit may also be that of the payload of the last block before Gloas on its chain.
+
+That payload must have the hash of the bid, and each block from Gloas after it must build on it.
+
+A walk that reaches a block the store does not hold, or runs out of steps, gives none.
+
+So does a chain from an anchor from Gloas, whose parent block the store does not hold.
+
+Parent blocks lie at lower slots, so the slot of the parent block bounds the walk.
+
+The source reads only the envelopes, so it ignores every bid on such a payload. -/
+def Seen.parentGasLimitFor (seen : Seen) (store : Store preset) (parent : ForkedBeaconBlock preset)
+    (blockHash : Hash32) : Option UInt64 :=
+  let fromEnvelope := if .glamsterdam ≤ parent.fork then seen.executionPayloadGasLimitFor blockHash
+    else none
+  match fromEnvelope with
+  | some gasLimit => some gasLimit
+  | none => store.heldPayloadGasLimitBack blockHash (parent.slot.toNat + 1) parent
+
 /-- From Gloas: whether execution requests ask a builder to exit, from its own address. -/
 def ExecutionRequests.exitsBuilder (requests : ExecutionRequests preset fork)
     (gloas : .glamsterdam ≤ fork) (builder : Builder) : Bool :=
@@ -134,6 +208,10 @@ def builderMayExit (store : Store preset) (gloas : .glamsterdam ≤ fork)
     Except ForkChoiceError Bool := do
   -- The check applies only to a bid on the block hash of the latest bid of the state.
   if bid.parentBlockHash != (state.latestExecutionPayloadBid gloas).blockHash then return false
+  -- EthLib's choice: a parent block before Gloas has no envelope, and asks no builder to exit.
+  --
+  -- The source reads the envelope of that block, which does not exist.
+  if (← store.block bid.parentBlockRoot).fork < .glamsterdam then return false
   -- The payload is the envelope that the store keeps for the parent block, of its own fork.
   let envelope ← store.payload bid.parentBlockRoot
   -- Its requests, converted to the fork of the bid, ask the builder to exit.
@@ -192,9 +270,9 @@ def validateExecutionPayloadBid (config : Config) (checks : SignatureChecks) (se
   -- IGNORE unless the parent block has a state, which it has once the node imports it.
   match store.blockStates[bid.parentBlockRoot]? with
   | none => return .ignore "bid's parent block post-state is unavailable"
-  | some _ => do
-  -- The state at the fork of the rule; one of another fork is an error, not a verdict.
-  let state ← store.blockState fork bid.parentBlockRoot
+  | some parentState => do
+  -- That state is read at its own fork, for the fields that every fork has.
+  let ⟨_, state⟩ := parentState
   -- IGNORE unless `e` is at most the current epoch of that state plus `MIN_SEED_LOOKAHEAD`.
   let lookahead ← (addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD).mapError .arith
   (ignoreUnless (proposalEpoch ≤ lookahead)
@@ -212,7 +290,11 @@ def validateExecutionPayloadBid (config : Config) (checks : SignatureChecks) (se
   (ignoreUnless (bid.feeRecipient == preferences.feeRecipient)
     "bid's fee recipient does not match the proposer's preference").andThenM fun _ =>
   -- IGNORE unless the node holds a valid envelope whose payload has the parent block hash.
-  match seen.executionPayloadGasLimitFor bid.parentBlockHash with
+  --
+  -- Before Gloas a block holds that payload itself.
+  --
+  -- The last such block on the chain of the parent gives it, when the blocks after it build on it.
+  match seen.parentGasLimitFor store parent bid.parentBlockHash with
   | none => return .ignore "bid's parent block hash is not a known execution payload"
   | some parentGasLimit => do
   -- IGNORE unless the gas limit moves from the limit of that payload toward the target.
@@ -230,7 +312,9 @@ def validateExecutionPayloadBid (config : Config) (checks : SignatureChecks) (se
   (rejectUnless (bid.prevRandao == randao) "bid's previous randao is incorrect").andThenM
     fun _ => do
   -- The parent state, advanced through the empty slots up to the slot of the bid.
-  let state ← (processSlots config checks state bid.slot).mapError .transition
+  --
+  -- A state of an earlier fork crosses the upgrades on the way, to the fork of the bid.
+  let state ← parentStateAtSlot config fork checks bid.parentBlockRoot parentState bid.slot
   -- REJECT unless the builder index names a builder of that state.
   match (state.builders gloas).data[bid.builderIndex.toNat]? with
   | none => return .reject "builder index out of range"

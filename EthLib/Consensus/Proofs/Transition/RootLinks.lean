@@ -101,6 +101,78 @@ theorem latestBlockHeader_processUpgrades {forked after : ForkedBeaconState pres
     (property := fun state => state.state.latestBlockHeader = forked.state.latestBlockHeader)
     (fun same stepOk => (latestBlockHeader_upgradeNext stepOk).trans same) rfl computed
 
+/-- Each upgrade keeps the genesis time. -/
+private theorem genesisTime_upgradeNext {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (computed : upgradeNext config checks pre = .ok post) :
+    post.val.state.genesisTime = pre.state.genesisTime := by
+  obtain ⟨fork, before⟩ := pre
+  cases fork <;> simp only [upgradeNext] at computed
+  all_goals try solve | cases computed; rfl | cases computed
+  all_goals simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+  case phase0 =>
+    obtain ⟨after, upgraded, rfl⟩ := computed
+    obtain ⟨middle, folded, committee, rfl⟩ := upgradeToAltair_ok upgraded
+    obtain ⟨participation, rfl, _⟩ := foldlM_translateAttestation folded
+    rfl
+  case dencun =>
+    obtain ⟨after, upgraded, rfl⟩ := computed
+    simp only [upgradeToElectra, bind_ok_iff] at upgraded
+    obtain ⟨_, _, _, _, _, _, _, _, middle, queued, compounded⟩ := upgraded
+    exact ((PayloadInputs.foldlM (fun _ _ _ ok => payloadInputs_queuePreActivation ok)
+      queued).trans (PayloadInputs.foldlM
+        (fun _ _ _ ok => payloadInputs_queueCompoundingExcess ok) compounded)).genesisTime
+  case pectra =>
+    obtain ⟨after, upgraded, rfl⟩ := computed
+    simp only [upgradeToFulu, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at upgraded
+    obtain ⟨_, _, rfl⟩ := upgraded
+    rfl
+  case fusaka =>
+    obtain ⟨after, upgraded, rfl⟩ := computed
+    unfold upgradeToGloas at upgraded
+    obtain ⟨_, _, rest⟩ := bind_ok_iff.mp upgraded
+    obtain ⟨_, _, onboarded⟩ := bind_ok_iff.mp rest
+    obtain ⟨⟨_, _, rfl⟩, _⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+    rfl
+  case hegota =>
+    obtain ⟨after, upgraded, rfl⟩ := computed
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, rfl⟩ := upgradeToPq_ok_iff.mp upgraded
+    rfl
+
+/-- The upgrades due at a slot keep the genesis time. -/
+theorem genesisTime_processUpgrades {forked after : ForkedBeaconState preset}
+    (computed : processUpgrades config checks forked = .ok after) :
+    after.state.genesisTime = forked.state.genesisTime :=
+  processUpgrades_induction
+    (property := fun state => state.state.genesisTime = forked.state.genesisTime)
+    (fun same stepOk => (genesisTime_upgradeNext stepOk).trans same) rfl computed
+
+/-- A run of slots across the upgrades keeps the genesis time. -/
+private theorem genesisTime_advanceSlotsAcross :
+    ∀ (count : Nat) {forked after : ForkedBeaconState preset},
+      advanceSlotsAcross config checks count forked = .ok after →
+      after.state.genesisTime = forked.state.genesisTime
+  | 0, _, _, computed => by
+    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
+    rw [computed]
+  | count + 1, _, _, computed => by
+    simp only [advanceSlotsAcross, bind_ok_iff] at computed
+    obtain ⟨next, nextOk, rest⟩ := computed
+    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp nextOk
+    -- The slot keeps the genesis time, and so do the upgrades after it.
+    obtain ⟨_, cachedOk, genesisKept, -⟩ := advanceSlot_cachedRoots advancedOk
+    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+    rw [genesisTime_advanceSlotsAcross count rest, genesisTime_processUpgrades upgraded]
+    exact genesisKept
+
+/-- The slots up to a later slot, with the upgrades on the way, keep the genesis time. -/
+theorem genesisTime_processSlotsAcross {forked after : ForkedBeaconState preset} {slot : Slot}
+    (computed : processSlotsAcross config checks forked slot = .ok after) :
+    after.state.genesisTime = forked.state.genesisTime := by
+  simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at computed
+  obtain ⟨_, _, advanced⟩ := computed
+  exact genesisTime_advanceSlotsAcross _ advanced
+
 /-! ## One transition -/
 
 section Transition
@@ -216,6 +288,41 @@ theorem advanceSlotAcross_cases {forked after : ForkedBeaconState preset}
     exact getBlockRootAtSlot_advanceSlot_cases advancedOk read
   · obtain ⟨root, hashed, filled⟩ := advanceSlot_latestBlockHeader advancedOk
     exact ⟨root, hashed, by rw [header]; exact filled⟩
+
+/-- After one slot or more across the upgrades, the root at the slot before the last one is known.
+
+It is the root of the latest block header. -/
+private theorem advanceSlotsAcross_latestBlockRoot :
+    ∀ (count : Nat) {forked after : ForkedBeaconState preset},
+      advanceSlotsAcross config checks (count + 1) forked = .ok after →
+      ∃ root, hashTreeRoot after.state.latestBlockHeader = .ok root ∧
+        readCircular after.state.blockRoots.elements (after.state.slot - 1) = .ok root
+  | 0, _, _, computed => by
+    simp only [advanceSlotsAcross, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, first, rfl⟩ := computed
+    exact (advanceSlotAcross_cases first).2.1
+  | count + 1, _, _, computed => by
+    rw [advanceSlotsAcross, bind_ok_iff] at computed
+    obtain ⟨_, _, rest⟩ := computed
+    exact advanceSlotsAcross_latestBlockRoot count rest
+
+/-- After the slots up to a later slot across the upgrades, the root at the slot before it is known.
+
+It is the root of the latest block header of the result. -/
+theorem processSlotsAcross_latestBlockRoot {forked after : ForkedBeaconState preset} {slot : Slot}
+    (computed : processSlotsAcross config checks forked slot = .ok after) :
+    ∃ root, hashTreeRoot after.state.latestBlockHeader = .ok root ∧
+      readCircular after.state.blockRoots.elements (slot - 1) = .ok root := by
+  have reached := processSlotsAcross_slot computed
+  simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at computed
+  obtain ⟨_, later, advanced⟩ := computed
+  have later' := UInt64.lt_iff_toNat_lt.mp later
+  obtain ⟨count, counted⟩ : ∃ count, slot.toNat - forked.state.slot.toNat = count + 1 :=
+    ⟨slot.toNat - forked.state.slot.toNat - 1, by omega⟩
+  rw [counted] at advanced
+  obtain ⟨root, hashed, read⟩ := advanceSlotsAcross_latestBlockRoot count advanced
+  rw [reached.2] at read
+  exact ⟨root, hashed, read⟩
 
 /-- A state of a run that hashes to the zero root. -/
 private def ZeroPreimage (config : Config) (checks : SignatureChecks)

@@ -293,6 +293,18 @@ def forkedStateAt (config : Config) (fork : Fork) (checks : SignatureChecks) (ro
       | none => throw (.blockStateOfOtherFork root advanced.fork)
     else throw (.blockStateOfOtherFork root forked.fork)
 
+/-- The state of the parent of a block or a bid, advanced through the empty slots up to its slot.
+
+A state of the fork of the rule runs its slots.
+
+One of an earlier fork also crosses the upgrades, and must reach the fork of the rule. -/
+def parentStateAtSlot (config : Config) (fork : Fork) (checks : SignatureChecks)
+    (parentRoot : Root) (parentState : ForkedBeaconState preset) (slot : Slot) :
+    Except ForkChoiceError (BeaconState preset fork) :=
+  match parentState.get? fork with
+  | some state => (processSlots config checks state slot).mapError .transition
+  | none => forkedStateAt config fork checks parentRoot parentState slot
+
 /-- Where an attestation reaches the fork choice from: the wire or a block.
 
 From PQ a block also gives its root. -/

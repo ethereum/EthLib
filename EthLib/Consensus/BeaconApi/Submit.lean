@@ -142,7 +142,7 @@ The node then validates the item on subnet 0. -/
 /-- The subnet of the committee of an index, at the slot and the target epoch of a vote. -/
 def voteSubnet (context : SubmitContext preset fork) (data : AttestationData)
     (index : CommitteeIndex) : UInt64 :=
-  match context.store.headState context.config fork with
+  match context.store.headState context.config fork context.checks with
   -- Subnet 0 when the head state cannot be computed.
   | .error _ => 0
   | .ok state =>
@@ -157,7 +157,7 @@ def voteSubnet (context : SubmitContext preset fork) (data : AttestationData)
 /-- From Altair: the subnets of the seats of the validator of a message, once each, in order. -/
 def syncSubnets (context : SubmitContext preset fork) (altair : .altair ≤ fork)
     (message : SyncCommitteeMessage) : List UInt64 :=
-  match context.store.headState context.config fork with
+  match context.store.headState context.config fork context.checks with
   -- Subnet 0 alone when the head state cannot be computed.
   | .error _ => [0]
   | .ok state =>

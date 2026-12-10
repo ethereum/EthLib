@@ -22,7 +22,7 @@ open Base Uint64 Cryptography.Kzg Networking.Gossip Networking.Gossip.Validation
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
   {setup : TrustedSetup} {seen : Seen} {store : Store preset}
-  {currentTimeMs subnetId : UInt64}
+  {currentTimeMs subnetId : UInt64} {node : ForkChoiceNode}
 
 /-! ## Limits and keys -/
 
@@ -72,7 +72,8 @@ section Header
 variable {noun signedNoun : String} {signed : SignedBeaconBlockHeader fork}
   {proofs : Unit → Except ForkChoiceError ValidationResult} {future : Bool}
   {finalizedSlot : Slot} {parent : ForkedBeaconBlock preset}
-  {parentState state : BeaconState preset fork} {proposer : Validator} {valid : Bool}
+  {parentState state : BeaconState preset fork}
+  {parentForked : ForkedBeaconState preset} {proposer : Validator} {valid : Bool}
   {finalizedBlock : Root} {checked : ValidationResult} {expected : ValidatorIndex}
 
 /-- A header whose parent the node has not seen is ignored, after the clock checks. -/
@@ -107,13 +108,16 @@ theorem validateSidecarHeader_of_parent_failed
 
 /-- A header whose proposer index names no validator of the head state is rejected.
 
-That check comes after the clock checks and the checks of the parent. -/
-theorem validateSidecarHeader_of_proposer_out_of_range
+That check comes after the clock checks and the checks of the parent.
+
+The states of the parent and of the head are of the fork of the sidecar. -/
+theorem validateSidecarHeader_of_proposer_out_of_range_of_same_fork
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (outOfRange : state.validators.data[signed.message.proposerIndex.toNat]? = none) :
     validateSidecarHeader config checks store noun signedNoun signed currentTimeMs proofs =
       .ok ((ignoreUnless (!future) s!"{noun} is from a future slot").andThen fun _ =>
@@ -121,22 +125,48 @@ theorem validateSidecarHeader_of_proposer_out_of_range
           s!"{noun} is not from a slot greater than the latest finalized slot").andThen fun _ =>
         .reject "proposer index out of range") := by
   unfold validateSidecarHeader
-  obtain ⟨node, headOk, headRead⟩ := Store.headState_ok head
+  have headRead := head
   have headAcross := Store.blockStateAcross_of_blockState (config := config) (checks := checks)
     (slot := signed.message.slot) headRead
   simp only [clock, start, known, parentKnown, headOk, headAcross, outOfRange, bind, Except.bind,
     pure, Except.pure, Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
 
+/-- A header whose proposer index names no validator of the head state is rejected.
+
+That check comes after the clock checks and the checks of the parent.
+
+The states of the parent and of the head may be of earlier forks than the sidecar. -/
+theorem validateSidecarHeader_of_proposer_out_of_range
+    (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
+    (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    (known : store.blocks[signed.message.parentRoot]? = some parent)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentForked)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockStateAcross config fork checks node.root signed.message.slot = .ok state)
+    (outOfRange : state.validators.data[signed.message.proposerIndex.toNat]? = none) :
+    validateSidecarHeader config checks store noun signedNoun signed currentTimeMs proofs =
+      .ok ((ignoreUnless (!future) s!"{noun} is from a future slot").andThen fun _ =>
+        (ignoreUnless (decide (finalizedSlot < signed.message.slot))
+          s!"{noun} is not from a slot greater than the latest finalized slot").andThen fun _ =>
+        .reject "proposer index out of range") := by
+  unfold validateSidecarHeader
+  simp only [clock, start, known, parentKnown, headOk, head, outOfRange, bind, Except.bind,
+    pure, Except.pure, Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen,
+    apply_ite (Except.ok (ε := ForkChoiceError))]
+
 /-- The outcome of a header is its chain of checks, in order.
 
-This holds once the parent and its state are known and the fallible steps are computed. -/
-theorem validateSidecarHeader_eq
+This holds once the parent and its state are known and the fallible steps are computed.
+
+The states of the parent and of the head are of the fork of the sidecar. -/
+theorem validateSidecarHeader_eq_of_same_fork
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       signed = .ok valid)
@@ -158,10 +188,51 @@ theorem validateSidecarHeader_eq
         rejectUnless (signed.message.proposerIndex == expected)
           s!"{noun} proposer_index does not match expected proposer") := by
   unfold validateSidecarHeader
-  obtain ⟨node, headOk, headRead⟩ := Store.headState_ok head
+  have headRead := head
   have headAcross := Store.blockStateAcross_of_blockState (config := config) (checks := checks)
     (slot := signed.message.slot) headRead
   simp only [clock, start, known, parentKnown, headOk, headAcross, found, signature, checkpoint,
+    data,
+    proposerOf, bind, Except.bind, pure, Except.pure, Except.mapError, ignoreUnless_andThenM,
+    ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
+    apply_ite (Except.ok (ε := ForkChoiceError))]
+  cases checked <;> simp only [ValidationResult.andThenM, ValidationResult.andThen, pure,
+    Except.pure]
+
+/-- The outcome of a header is its chain of checks, in order.
+
+This holds once the parent and its state are known and the fallible steps are computed.
+
+The states of the parent and of the head may be of earlier forks than the sidecar. -/
+theorem validateSidecarHeader_eq
+    (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
+    (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    (known : store.blocks[signed.message.parentRoot]? = some parent)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentForked)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockStateAcross config fork checks node.root signed.message.slot = .ok state)
+    (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
+    (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+      signed = .ok valid)
+    (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
+      store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    (data : proofs () = .ok checked)
+    (proposerOf : expectedProposer config fork checks signed.message.parentRoot
+      parentForked signed.message.slot = .ok expected) :
+    validateSidecarHeader config checks store noun signedNoun signed currentTimeMs proofs =
+      .ok ((ignoreUnless (!future) s!"{noun} is from a future slot").andThen fun _ =>
+        (ignoreUnless (decide (finalizedSlot < signed.message.slot))
+          s!"{noun} is not from a slot greater than the latest finalized slot").andThen fun _ =>
+        (rejectUnless valid s!"invalid proposer signature on {signedNoun}").andThen fun _ =>
+        (rejectUnless (decide (parent.slot < signed.message.slot))
+          s!"{noun} is not from a higher slot than its parent").andThen fun _ =>
+        (rejectUnless (finalizedBlock == store.finalizedCheckpoint.root)
+          s!"finalized checkpoint is not an ancestor of {noun}'s block").andThen fun _ =>
+        checked.andThen fun _ =>
+        rejectUnless (signed.message.proposerIndex == expected)
+          s!"{noun} proposer_index does not match expected proposer") := by
+  unfold validateSidecarHeader
+  simp only [clock, start, known, parentKnown, headOk, head, found, signature, checkpoint,
     data,
     proposerOf, bind, Except.bind, pure, Except.pure, Except.mapError, ignoreUnless_andThenM,
     ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
@@ -226,6 +297,7 @@ theorem validateBlobSidecar_of_limit_le (unseen : blobSidecarKey sidecar ∉ see
 
 variable {subnet : SubnetID} {future : Bool} {finalizedSlot : Slot}
   {parent : ForkedBeaconBlock preset} {parentState state : BeaconState preset fork}
+  {parentForked : ForkedBeaconState preset}
   {proposer : Validator} {valid kzgValid : Bool} {finalizedBlock : Root}
   {expected : ValidatorIndex}
 
@@ -272,8 +344,10 @@ theorem blobSidecarProofs_of_invalid_commitment
 
 /-- The outcome of a blob sidecar is its chain of checks, in order.
 
-This holds once the parent and its state are known and the fallible steps are computed. -/
-theorem validateBlobSidecar_eq
+This holds once the parent and its state are known and the fallible steps are computed.
+
+The states of the parent and of the head are of the fork of the sidecar. -/
+theorem validateBlobSidecar_eq_of_same_fork
     (subnetOf : computeSubnetForBlobSidecar config fork sidecar.index = .ok subnet)
     (clock : store.isFutureSlot config sidecar.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
@@ -281,7 +355,8 @@ theorem validateBlobSidecar_eq
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -315,9 +390,10 @@ theorem validateBlobSidecar_eq
   unfold validateBlobSidecar
   simp only [subnetOf, bind, Except.bind, pure, Except.pure, Except.mapError,
     ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
-    validateSidecarHeader_eq (signed := blobSidecarHeader blobs sidecar)
+    validateSidecarHeader_eq_of_same_fork (signed := blobSidecarHeader blobs sidecar)
       (proofs := fun _ => blobSidecarProofs setup fork sidecar) clock start
-      known parentKnown head found signature checkpoint (blobSidecarProofs_eq kzg) proposerOf,
+      known parentKnown headOk head found signature checkpoint (blobSidecarProofs_eq kzg)
+      proposerOf,
     apply_ite (Except.ok (ε := ForkChoiceError))]
   simp only [toString, String.reduceAppend, ite_andThen, rejectUnless_andThen,
     blobSidecarHeader_message]
@@ -325,8 +401,70 @@ theorem validateBlobSidecar_eq
   -- The two sides agree up to the header read at the fork of the rule, which keeps its message.
   rfl
 
-/-- Once its inputs are computed, a blob sidecar is valid exactly when every check passes. -/
-theorem validateBlobSidecar_eq_accept
+/-- The outcome of a blob sidecar is its chain of checks, in order.
+
+This holds once the parent and its state are known and the fallible steps are computed.
+
+The states of the parent and of the head may be of earlier forks than the sidecar. -/
+theorem validateBlobSidecar_eq
+    (subnetOf : computeSubnetForBlobSidecar config fork sidecar.index = .ok subnet)
+    (clock : store.isFutureSlot config sidecar.signedBlockHeader.message.slot currentTimeMs =
+      .ok future)
+    (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
+    (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
+      some parentForked)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockStateAcross config fork checks node.root
+      sidecar.signedBlockHeader.message.slot = .ok state)
+    (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
+      some proposer)
+    (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+      (blobSidecarHeader blobs sidecar) = .ok valid)
+    (checkpoint : store.getCheckpointBlock fork sidecar.signedBlockHeader.message.parentRoot
+      store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
+      sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
+    (proposerOf : expectedProposer config fork checks sidecar.signedBlockHeader.message.parentRoot
+      parentForked sidecar.signedBlockHeader.message.slot = .ok expected) :
+    validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs subnetId =
+      .ok ((ignoreUnless (!seen.blobSidecarTuples.contains (blobSidecarKey sidecar))
+          "already seen blob sidecar from this proposer for this slot and index").andThen fun _ =>
+        (rejectUnless (decide (sidecar.index < blobSidecarLimit config fork))
+          "blob index out of range").andThen fun _ =>
+        (rejectUnless (subnet == subnetId) "blob sidecar is for wrong subnet").andThen fun _ =>
+        (ignoreUnless (!future) "blob sidecar is from a future slot").andThen fun _ =>
+        (ignoreUnless (decide (finalizedSlot < sidecar.signedBlockHeader.message.slot))
+          "blob sidecar is not from a slot greater than the latest finalized slot").andThen fun _ =>
+        (rejectUnless valid "invalid proposer signature on blob sidecar block header").andThen
+          fun _ =>
+        (rejectUnless (decide (parent.slot < sidecar.signedBlockHeader.message.slot))
+          "blob sidecar is not from a higher slot than its parent").andThen fun _ =>
+        (rejectUnless (finalizedBlock == store.finalizedCheckpoint.root)
+          "finalized checkpoint is not an ancestor of blob sidecar's block").andThen fun _ =>
+        (rejectUnless (verifyBlobSidecarInclusionProof preset fork sidecar)
+          "invalid blob sidecar inclusion proof").andThen fun _ =>
+        (rejectUnless kzgValid "invalid blob kzg proof").andThen fun _ =>
+        rejectUnless (sidecar.signedBlockHeader.message.proposerIndex == expected)
+          "blob sidecar proposer_index does not match expected proposer") := by
+  unfold validateBlobSidecar
+  simp only [subnetOf, bind, Except.bind, pure, Except.pure, Except.mapError,
+    ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
+    validateSidecarHeader_eq (signed := blobSidecarHeader blobs sidecar)
+      (proofs := fun _ => blobSidecarProofs setup fork sidecar) clock start
+      known parentKnown headOk head found signature checkpoint (blobSidecarProofs_eq kzg)
+      proposerOf,
+    apply_ite (Except.ok (ε := ForkChoiceError))]
+  simp only [toString, String.reduceAppend, ite_andThen, rejectUnless_andThen,
+    blobSidecarHeader_message]
+  simp only [ValidationResult.andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
+  -- The two sides agree up to the header read at the fork of the rule, which keeps its message.
+  rfl
+
+/-- Once its inputs are computed, a blob sidecar is valid exactly when every check passes.
+
+The states of the parent and of the head are of the fork of the sidecar. -/
+theorem validateBlobSidecar_eq_accept_of_same_fork
     (subnetOf : computeSubnetForBlobSidecar config fork sidecar.index = .ok subnet)
     (clock : store.isFutureSlot config sidecar.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
@@ -334,7 +472,8 @@ theorem validateBlobSidecar_eq_accept
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -354,15 +493,56 @@ theorem validateBlobSidecar_eq_accept
         finalizedBlock = store.finalizedCheckpoint.root ∧
         verifyBlobSidecarInclusionProof preset fork sidecar = true ∧ kzgValid = true ∧
         sidecar.signedBlockHeader.message.proposerIndex = expected := by
-  rw [validateBlobSidecar_eq subnetOf clock start known parentKnown head found signature
+  rw [validateBlobSidecar_eq_of_same_fork
+    subnetOf clock start known parentKnown headOk head found signature
+    checkpoint kzg proposerOf]
+  simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
+  grind
+
+/-- Once its inputs are computed, a blob sidecar is valid exactly when every check passes.
+
+The states of the parent and of the head may be of earlier forks than the sidecar. -/
+theorem validateBlobSidecar_eq_accept
+    (subnetOf : computeSubnetForBlobSidecar config fork sidecar.index = .ok subnet)
+    (clock : store.isFutureSlot config sidecar.signedBlockHeader.message.slot currentTimeMs =
+      .ok future)
+    (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
+    (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
+      some parentForked)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockStateAcross config fork checks node.root
+      sidecar.signedBlockHeader.message.slot = .ok state)
+    (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
+      some proposer)
+    (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+      (blobSidecarHeader blobs sidecar) = .ok valid)
+    (checkpoint : store.getCheckpointBlock fork sidecar.signedBlockHeader.message.parentRoot
+      store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
+      sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
+    (proposerOf : expectedProposer config fork checks sidecar.signedBlockHeader.message.parentRoot
+      parentForked sidecar.signedBlockHeader.message.slot = .ok expected) :
+    validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs subnetId =
+        .ok accept ↔
+      blobSidecarKey sidecar ∉ seen.blobSidecarTuples ∧
+        sidecar.index < blobSidecarLimit config fork ∧ subnet = subnetId ∧ future = false ∧
+        finalizedSlot < sidecar.signedBlockHeader.message.slot ∧ valid = true ∧
+        parent.slot < sidecar.signedBlockHeader.message.slot ∧
+        finalizedBlock = store.finalizedCheckpoint.root ∧
+        verifyBlobSidecarInclusionProof preset fork sidecar = true ∧ kzgValid = true ∧
+        sidecar.signedBlockHeader.message.proposerIndex = expected := by
+  rw [validateBlobSidecar_eq subnetOf clock start known parentKnown headOk head found signature
     checkpoint kzg proposerOf]
   simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
   grind
 
 /-- Once its inputs are computed, a blob sidecar is ignored in three cases.
 
-Its key was seen, or its index and subnet pass and it is early or not after the finalized slot. -/
-theorem validateBlobSidecar_ignored
+Its key was seen, or its index and subnet pass and it is early or not after the finalized slot.
+
+The states of the parent and of the head are of the fork of the sidecar. -/
+theorem validateBlobSidecar_ignored_of_same_fork
     (subnetOf : computeSubnetForBlobSidecar config fork sidecar.index = .ok subnet)
     (clock : store.isFutureSlot config sidecar.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
@@ -370,7 +550,8 @@ theorem validateBlobSidecar_ignored
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -386,7 +567,46 @@ theorem validateBlobSidecar_ignored
       blobSidecarKey sidecar ∈ seen.blobSidecarTuples ∨
         (sidecar.index < blobSidecarLimit config fork ∧ subnet = subnetId ∧
           (future = true ∨ sidecar.signedBlockHeader.message.slot ≤ finalizedSlot)) := by
-  rw [validateBlobSidecar_eq subnetOf clock start known parentKnown head found signature
+  rw [validateBlobSidecar_eq_of_same_fork
+    subnetOf clock start known parentKnown headOk head found signature
+    checkpoint kzg proposerOf]
+  simp only [Except.ok.injEq, andThen_eq_ignore, ignoreUnless_eq_ignore, rejectUnless_ne_ignore,
+    ignoreUnless_eq_accept, rejectUnless_eq_accept]
+  simp [UInt64.not_lt]
+  grind
+
+/-- Once its inputs are computed, a blob sidecar is ignored in three cases.
+
+Its key was seen, or its index and subnet pass and it is early or not after the finalized slot.
+
+The states of the parent and of the head may be of earlier forks than the sidecar. -/
+theorem validateBlobSidecar_ignored
+    (subnetOf : computeSubnetForBlobSidecar config fork sidecar.index = .ok subnet)
+    (clock : store.isFutureSlot config sidecar.signedBlockHeader.message.slot currentTimeMs =
+      .ok future)
+    (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
+    (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
+      some parentForked)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockStateAcross config fork checks node.root
+      sidecar.signedBlockHeader.message.slot = .ok state)
+    (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
+      some proposer)
+    (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+      (blobSidecarHeader blobs sidecar) = .ok valid)
+    (checkpoint : store.getCheckpointBlock fork sidecar.signedBlockHeader.message.parentRoot
+      store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
+      sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
+    (proposerOf : expectedProposer config fork checks sidecar.signedBlockHeader.message.parentRoot
+      parentForked sidecar.signedBlockHeader.message.slot = .ok expected) :
+    (∃ reason, validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs
+        subnetId = .ok (.ignore reason)) ↔
+      blobSidecarKey sidecar ∈ seen.blobSidecarTuples ∨
+        (sidecar.index < blobSidecarLimit config fork ∧ subnet = subnetId ∧
+          (future = true ∨ sidecar.signedBlockHeader.message.slot ≤ finalizedSlot)) := by
+  rw [validateBlobSidecar_eq subnetOf clock start known parentKnown headOk head found signature
     checkpoint kzg proposerOf]
   simp only [Except.ok.injEq, andThen_eq_ignore, ignoreUnless_eq_ignore, rejectUnless_ne_ignore,
     ignoreUnless_eq_accept, rejectUnless_eq_accept]
@@ -395,8 +615,10 @@ theorem validateBlobSidecar_ignored
 
 /-- Once its inputs are computed, a blob sidecar is rejected exactly when a check rejects it.
 
-Its key is unseen, and its index or subnet fails, or a check after the clock checks fails. -/
-theorem validateBlobSidecar_rejected
+Its key is unseen, and its index or subnet fails, or a check after the clock checks fails.
+
+The states of the parent and of the head are of the fork of the sidecar. -/
+theorem validateBlobSidecar_rejected_of_same_fork
     (subnetOf : computeSubnetForBlobSidecar config fork sidecar.index = .ok subnet)
     (clock : store.isFutureSlot config sidecar.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
@@ -404,7 +626,8 @@ theorem validateBlobSidecar_rejected
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -424,13 +647,60 @@ theorem validateBlobSidecar_rejected
               finalizedBlock ≠ store.finalizedCheckpoint.root ∨
               verifyBlobSidecarInclusionProof preset fork sidecar = false ∨ kzgValid = false ∨
               sidecar.signedBlockHeader.message.proposerIndex ≠ expected))) := by
+  have accepted := validateBlobSidecar_eq_accept_of_same_fork (seen := seen) (blobs := blobs)
+    (subnetId := subnetId) subnetOf clock start known parentKnown headOk head found signature
+    checkpoint kzg proposerOf
+  have ignored := validateBlobSidecar_ignored_of_same_fork (seen := seen) (blobs := blobs)
+    (subnetId := subnetId) subnetOf clock start known parentKnown headOk head found signature
+    checkpoint kzg proposerOf
+  rw [validateBlobSidecar_eq_of_same_fork
+    subnetOf clock start known parentKnown headOk head found signature
+    checkpoint kzg proposerOf] at accepted ignored ⊢
+  generalize ValidationResult.andThen _ _ = outcome at accepted ignored ⊢
+  cases outcome <;> simp [UInt64.not_le] at accepted ignored ⊢ <;> grind
+
+/-- Once its inputs are computed, a blob sidecar is rejected exactly when a check rejects it.
+
+Its key is unseen, and its index or subnet fails, or a check after the clock checks fails.
+
+The states of the parent and of the head may be of earlier forks than the sidecar. -/
+theorem validateBlobSidecar_rejected
+    (subnetOf : computeSubnetForBlobSidecar config fork sidecar.index = .ok subnet)
+    (clock : store.isFutureSlot config sidecar.signedBlockHeader.message.slot currentTimeMs =
+      .ok future)
+    (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
+    (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
+      some parentForked)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockStateAcross config fork checks node.root
+      sidecar.signedBlockHeader.message.slot = .ok state)
+    (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
+      some proposer)
+    (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+      (blobSidecarHeader blobs sidecar) = .ok valid)
+    (checkpoint : store.getCheckpointBlock fork sidecar.signedBlockHeader.message.parentRoot
+      store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
+      sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
+    (proposerOf : expectedProposer config fork checks sidecar.signedBlockHeader.message.parentRoot
+      parentForked sidecar.signedBlockHeader.message.slot = .ok expected) :
+    (∃ reason, validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs
+        subnetId = .ok (.reject reason)) ↔
+      blobSidecarKey sidecar ∉ seen.blobSidecarTuples ∧
+        (blobSidecarLimit config fork ≤ sidecar.index ∨ subnet ≠ subnetId ∨
+          (future = false ∧ finalizedSlot < sidecar.signedBlockHeader.message.slot ∧
+            (valid = false ∨ sidecar.signedBlockHeader.message.slot ≤ parent.slot ∨
+              finalizedBlock ≠ store.finalizedCheckpoint.root ∨
+              verifyBlobSidecarInclusionProof preset fork sidecar = false ∨ kzgValid = false ∨
+              sidecar.signedBlockHeader.message.proposerIndex ≠ expected))) := by
   have accepted := validateBlobSidecar_eq_accept (seen := seen) (blobs := blobs)
-    (subnetId := subnetId) subnetOf clock start known parentKnown head found signature checkpoint
-    kzg proposerOf
+    (subnetId := subnetId) subnetOf clock start known parentKnown headOk head found signature
+    checkpoint kzg proposerOf
   have ignored := validateBlobSidecar_ignored (seen := seen) (blobs := blobs)
-    (subnetId := subnetId) subnetOf clock start known parentKnown head found signature checkpoint
-    kzg proposerOf
-  rw [validateBlobSidecar_eq subnetOf clock start known parentKnown head found signature
+    (subnetId := subnetId) subnetOf clock start known parentKnown headOk head found signature
+    checkpoint kzg proposerOf
+  rw [validateBlobSidecar_eq subnetOf clock start known parentKnown headOk head found signature
     checkpoint kzg proposerOf] at accepted ignored ⊢
   generalize ValidationResult.andThen _ _ = outcome at accepted ignored ⊢
   cases outcome <;> simp [UInt64.not_le] at accepted ignored ⊢ <;> grind
@@ -537,6 +807,7 @@ theorem validateDataColumnSidecar_of_invalid
 variable {signed : SignedBeaconBlockHeader fork} {subnet : SubnetID} {future : Bool}
   {finalizedSlot : Slot} {parent : ForkedBeaconBlock preset}
   {parentState state : BeaconState preset fork}
+  {parentForked : ForkedBeaconState preset}
   {proposer : Validator} {valid kzgValid : Bool} {finalizedBlock : Root}
   {expected : ValidatorIndex}
 
@@ -553,15 +824,18 @@ theorem dataColumnSidecarProofs_eq {before : fork < .glamsterdam}
 
 /-- The outcome of a column sidecar is its chain of checks, in order.
 
-This holds once the parent and its state are known and the fallible steps are computed. -/
-theorem validateDataColumnSidecar_eq
+This holds once the parent and its state are known and the fallible steps are computed.
+
+The states of the parent and of the head are of the fork of the sidecar. -/
+theorem validateDataColumnSidecar_eq_of_same_fork
     (header : sidecar.signedBlockHeader columns.2 = signed)
     (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       signed = .ok valid)
@@ -594,9 +868,10 @@ theorem validateDataColumnSidecar_eq
         rejectUnless (signed.message.proposerIndex == expected)
           "sidecar proposer_index does not match expected proposer") := by
   subst header
-  have chain := validateSidecarHeader_eq (noun := "sidecar") (signedNoun := "sidecar block header")
+  have chain := validateSidecarHeader_eq_of_same_fork
+    (noun := "sidecar") (signedNoun := "sidecar block header")
     (proofs := fun _ => dataColumnSidecarProofs setup columns.2 sidecar) clock start known
-    parentKnown head found signature checkpoint
+    parentKnown headOk head found signature checkpoint
     (dataColumnSidecarProofs_eq (before := columns.2) kzg) proposerOf
   unfold validateDataColumnSidecar
   simp only [subnetOf, chain, bind, Except.bind, pure, Except.pure, Except.mapError,
@@ -605,15 +880,75 @@ theorem validateDataColumnSidecar_eq
   simp only [toString, String.reduceAppend, ite_andThen, rejectUnless_andThen]
   simp only [ValidationResult.andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- Once its inputs are computed, a column sidecar is valid exactly when every check passes. -/
-theorem validateDataColumnSidecar_eq_accept
+/-- The outcome of a column sidecar is its chain of checks, in order.
+
+This holds once the parent and its state are known and the fallible steps are computed.
+
+The states of the parent and of the head may be of earlier forks than the sidecar. -/
+theorem validateDataColumnSidecar_eq
+    (header : sidecar.signedBlockHeader columns.2 = signed)
+    (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
+    (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
+    (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    (known : store.blocks[signed.message.parentRoot]? = some parent)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentForked)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockStateAcross config fork checks node.root signed.message.slot = .ok state)
+    (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
+    (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+      signed = .ok valid)
+    (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
+      store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
+      kzgValid)
+    (proposerOf : expectedProposer config fork checks signed.message.parentRoot
+      parentForked signed.message.slot = .ok expected) :
+    validateDataColumnSidecar config checks setup seen store columns sidecar currentTimeMs
+        subnetId =
+      .ok ((ignoreUnless
+          (!seen.dataColumnSidecarTuples.contains (dataColumnSidecarKey columns.2 sidecar))
+          "already seen sidecar from this proposer for this slot and index").andThen fun _ =>
+        (rejectUnless (verifyDataColumnSidecar preset config sidecar (noBidBeforeGloas columns.2))
+          "invalid sidecar").andThen fun _ =>
+        (rejectUnless (subnet == subnetId) "sidecar is for wrong subnet").andThen fun _ =>
+        (ignoreUnless (!future) "sidecar is from a future slot").andThen fun _ =>
+        (ignoreUnless (decide (finalizedSlot < signed.message.slot))
+          "sidecar is not from a slot greater than the latest finalized slot").andThen fun _ =>
+        (rejectUnless valid "invalid proposer signature on sidecar block header").andThen
+          fun _ =>
+        (rejectUnless (decide (parent.slot < signed.message.slot))
+          "sidecar is not from a higher slot than its parent").andThen fun _ =>
+        (rejectUnless (finalizedBlock == store.finalizedCheckpoint.root)
+          "finalized checkpoint is not an ancestor of sidecar's block").andThen fun _ =>
+        (rejectUnless (verifyDataColumnSidecarInclusionProof preset columns.2 sidecar)
+          "invalid sidecar inclusion proof").andThen fun _ =>
+        (rejectUnless kzgValid "invalid sidecar kzg proofs").andThen fun _ =>
+        rejectUnless (signed.message.proposerIndex == expected)
+          "sidecar proposer_index does not match expected proposer") := by
+  subst header
+  have chain := validateSidecarHeader_eq (noun := "sidecar") (signedNoun := "sidecar block header")
+    (proofs := fun _ => dataColumnSidecarProofs setup columns.2 sidecar) clock start known
+    parentKnown headOk head found signature checkpoint
+    (dataColumnSidecarProofs_eq (before := columns.2) kzg) proposerOf
+  unfold validateDataColumnSidecar
+  simp only [subnetOf, chain, bind, Except.bind, pure, Except.pure, Except.mapError,
+    ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
+    apply_ite (Except.ok (ε := ForkChoiceError))]
+  simp only [toString, String.reduceAppend, ite_andThen, rejectUnless_andThen]
+  simp only [ValidationResult.andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
+
+/-- Once its inputs are computed, a column sidecar is valid exactly when every check passes.
+
+The states of the parent and of the head are of the fork of the sidecar. -/
+theorem validateDataColumnSidecar_eq_accept_of_same_fork
     (header : sidecar.signedBlockHeader columns.2 = signed)
     (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       signed = .ok valid)
@@ -633,22 +968,62 @@ theorem validateDataColumnSidecar_eq_accept
         finalizedBlock = store.finalizedCheckpoint.root ∧
         verifyDataColumnSidecarInclusionProof preset columns.2 sidecar = true ∧ kzgValid = true ∧
         signed.message.proposerIndex = expected := by
-  rw [validateDataColumnSidecar_eq header subnetOf clock start known parentKnown head found
+  rw [validateDataColumnSidecar_eq_of_same_fork
+    header subnetOf clock start known parentKnown headOk head found
+    signature checkpoint kzg proposerOf]
+  simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
+  grind
+
+/-- Once its inputs are computed, a column sidecar is valid exactly when every check passes.
+
+The states of the parent and of the head may be of earlier forks than the sidecar. -/
+theorem validateDataColumnSidecar_eq_accept
+    (header : sidecar.signedBlockHeader columns.2 = signed)
+    (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
+    (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
+    (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    (known : store.blocks[signed.message.parentRoot]? = some parent)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentForked)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockStateAcross config fork checks node.root signed.message.slot = .ok state)
+    (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
+    (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+      signed = .ok valid)
+    (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
+      store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
+      kzgValid)
+    (proposerOf : expectedProposer config fork checks signed.message.parentRoot
+      parentForked signed.message.slot = .ok expected) :
+    validateDataColumnSidecar config checks setup seen store columns sidecar currentTimeMs
+        subnetId = .ok accept ↔
+      dataColumnSidecarKey columns.2 sidecar ∉ seen.dataColumnSidecarTuples ∧
+        verifyDataColumnSidecar preset config sidecar (noBidBeforeGloas columns.2) = true ∧
+        subnet = subnetId ∧ future = false ∧
+        finalizedSlot < signed.message.slot ∧ valid = true ∧
+        parent.slot < signed.message.slot ∧
+        finalizedBlock = store.finalizedCheckpoint.root ∧
+        verifyDataColumnSidecarInclusionProof preset columns.2 sidecar = true ∧ kzgValid = true ∧
+        signed.message.proposerIndex = expected := by
+  rw [validateDataColumnSidecar_eq header subnetOf clock start known parentKnown headOk head found
     signature checkpoint kzg proposerOf]
   simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
   grind
 
 /-- Once its inputs are computed, a column sidecar is ignored in three cases.
 
-Its key was seen, or its shape and subnet pass and it is early or not after the finalized slot. -/
-theorem validateDataColumnSidecar_ignored
+Its key was seen, or its shape and subnet pass and it is early or not after the finalized slot.
+
+The states of the parent and of the head are of the fork of the sidecar. -/
+theorem validateDataColumnSidecar_ignored_of_same_fork
     (header : sidecar.signedBlockHeader columns.2 = signed)
     (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       signed = .ok valid)
@@ -664,7 +1039,44 @@ theorem validateDataColumnSidecar_ignored
         (verifyDataColumnSidecar preset config sidecar (noBidBeforeGloas columns.2) = true ∧
           subnet = subnetId ∧
           (future = true ∨ signed.message.slot ≤ finalizedSlot)) := by
-  rw [validateDataColumnSidecar_eq header subnetOf clock start known parentKnown head found
+  rw [validateDataColumnSidecar_eq_of_same_fork
+    header subnetOf clock start known parentKnown headOk head found
+    signature checkpoint kzg proposerOf]
+  simp only [Except.ok.injEq, andThen_eq_ignore, ignoreUnless_eq_ignore, rejectUnless_ne_ignore,
+    ignoreUnless_eq_accept, rejectUnless_eq_accept]
+  simp [UInt64.not_lt]
+  grind
+
+/-- Once its inputs are computed, a column sidecar is ignored in three cases.
+
+Its key was seen, or its shape and subnet pass and it is early or not after the finalized slot.
+
+The states of the parent and of the head may be of earlier forks than the sidecar. -/
+theorem validateDataColumnSidecar_ignored
+    (header : sidecar.signedBlockHeader columns.2 = signed)
+    (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
+    (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
+    (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    (known : store.blocks[signed.message.parentRoot]? = some parent)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentForked)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockStateAcross config fork checks node.root signed.message.slot = .ok state)
+    (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
+    (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+      signed = .ok valid)
+    (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
+      store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
+      kzgValid)
+    (proposerOf : expectedProposer config fork checks signed.message.parentRoot
+      parentForked signed.message.slot = .ok expected) :
+    (∃ reason, validateDataColumnSidecar config checks setup seen store columns sidecar
+        currentTimeMs subnetId = .ok (.ignore reason)) ↔
+      dataColumnSidecarKey columns.2 sidecar ∈ seen.dataColumnSidecarTuples ∨
+        (verifyDataColumnSidecar preset config sidecar (noBidBeforeGloas columns.2) = true ∧
+          subnet = subnetId ∧
+          (future = true ∨ signed.message.slot ≤ finalizedSlot)) := by
+  rw [validateDataColumnSidecar_eq header subnetOf clock start known parentKnown headOk head found
     signature checkpoint kzg proposerOf]
   simp only [Except.ok.injEq, andThen_eq_ignore, ignoreUnless_eq_ignore, rejectUnless_ne_ignore,
     ignoreUnless_eq_accept, rejectUnless_eq_accept]
@@ -673,15 +1085,18 @@ theorem validateDataColumnSidecar_ignored
 
 /-- Once its inputs are computed, a column sidecar is rejected exactly when a check rejects it.
 
-Its key is unseen, and its shape or subnet fails, or a check after the clock checks fails. -/
-theorem validateDataColumnSidecar_rejected
+Its key is unseen, and its shape or subnet fails, or a check after the clock checks fails.
+
+The states of the parent and of the head are of the fork of the sidecar. -/
+theorem validateDataColumnSidecar_rejected_of_same_fork
     (header : sidecar.signedBlockHeader columns.2 = signed)
     (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
       signed = .ok valid)
@@ -702,13 +1117,60 @@ theorem validateDataColumnSidecar_rejected
               verifyDataColumnSidecarInclusionProof preset columns.2 sidecar = false ∨
               kzgValid = false ∨
               signed.message.proposerIndex ≠ expected))) := by
+  have accepted := validateDataColumnSidecar_eq_accept_of_same_fork
+    (seen := seen) (columns := columns)
+    (subnetId := subnetId) header subnetOf clock start known parentKnown headOk head found signature
+    checkpoint kzg proposerOf
+  have ignored := validateDataColumnSidecar_ignored_of_same_fork (seen := seen) (columns := columns)
+    (subnetId := subnetId) header subnetOf clock start known parentKnown headOk head found signature
+    checkpoint kzg proposerOf
+  rw [validateDataColumnSidecar_eq_of_same_fork
+    header subnetOf clock start known parentKnown headOk head found
+    signature checkpoint kzg proposerOf] at accepted ignored ⊢
+  generalize ValidationResult.andThen _ _ = outcome at accepted ignored ⊢
+  cases outcome <;> simp [UInt64.not_le] at accepted ignored ⊢ <;> grind
+
+/-- Once its inputs are computed, a column sidecar is rejected exactly when a check rejects it.
+
+Its key is unseen, and its shape or subnet fails, or a check after the clock checks fails.
+
+The states of the parent and of the head may be of earlier forks than the sidecar. -/
+theorem validateDataColumnSidecar_rejected
+    (header : sidecar.signedBlockHeader columns.2 = signed)
+    (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
+    (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
+    (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    (known : store.blocks[signed.message.parentRoot]? = some parent)
+    (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentForked)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockStateAcross config fork checks node.root signed.message.slot = .ok state)
+    (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
+    (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+      signed = .ok valid)
+    (checkpoint : store.getCheckpointBlock fork signed.message.parentRoot
+      store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
+      kzgValid)
+    (proposerOf : expectedProposer config fork checks signed.message.parentRoot
+      parentForked signed.message.slot = .ok expected) :
+    (∃ reason, validateDataColumnSidecar config checks setup seen store columns sidecar
+        currentTimeMs subnetId = .ok (.reject reason)) ↔
+      dataColumnSidecarKey columns.2 sidecar ∉ seen.dataColumnSidecarTuples ∧
+        (verifyDataColumnSidecar preset config sidecar (noBidBeforeGloas columns.2) = false ∨
+          subnet ≠ subnetId ∨
+          (future = false ∧ finalizedSlot < signed.message.slot ∧
+            (valid = false ∨ signed.message.slot ≤ parent.slot ∨
+              finalizedBlock ≠ store.finalizedCheckpoint.root ∨
+              verifyDataColumnSidecarInclusionProof preset columns.2 sidecar = false ∨
+              kzgValid = false ∨
+              signed.message.proposerIndex ≠ expected))) := by
   have accepted := validateDataColumnSidecar_eq_accept (seen := seen) (columns := columns)
-    (subnetId := subnetId) header subnetOf clock start known parentKnown head found signature
+    (subnetId := subnetId) header subnetOf clock start known parentKnown headOk head found signature
     checkpoint kzg proposerOf
   have ignored := validateDataColumnSidecar_ignored (seen := seen) (columns := columns)
-    (subnetId := subnetId) header subnetOf clock start known parentKnown head found signature
+    (subnetId := subnetId) header subnetOf clock start known parentKnown headOk head found signature
     checkpoint kzg proposerOf
-  rw [validateDataColumnSidecar_eq header subnetOf clock start known parentKnown head found
+  rw [validateDataColumnSidecar_eq header subnetOf clock start known parentKnown headOk head found
     signature checkpoint kzg proposerOf] at accepted ignored ⊢
   generalize ValidationResult.andThen _ _ = outcome at accepted ignored ⊢
   cases outcome <;> simp [UInt64.not_le] at accepted ignored ⊢ <;> grind
@@ -967,7 +1429,8 @@ theorem partialCountsOutcome_bit_without_cell :
 
 variable {config : Config} {setup : TrustedSetup} {currentTimeMs : UInt64}
   {blockRoot : Root} {future : Bool} {finalizedSlot : Slot} {parent : ForkedBeaconBlock preset}
-  {parentState state : BeaconState preset fork} {proposer : Validator} {valid kzgValid : Bool}
+  {parentState state : BeaconState preset fork}
+  {parentForked : ForkedBeaconState preset} {proposer : Validator} {valid kzgValid : Bool}
   {finalizedBlock : Root} {expected : ValidatorIndex}
   {columnIndex : DataAvailability.ColumnIndex}
 
@@ -1021,8 +1484,10 @@ theorem partialHeaderOutcome_of_prechecks
 
 The checks that read only the headers seen and the header come first, then the clock and the store.
 
-This holds once the parent and its state are known and the fallible steps are computed. -/
-theorem partialHeaderOutcome_eq
+This holds once the parent and its state are known and the fallible steps are computed.
+
+The states of the parent and of the head are of the fork of the sidecar. -/
+theorem partialHeaderOutcome_eq_of_same_fork
     (hash : Serialization.Ssz.SszType.hashTreeRoot header.signedBlockHeader.message =
       .ok blockRoot)
     (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
@@ -1031,7 +1496,8 @@ theorem partialHeaderOutcome_eq
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -1062,9 +1528,9 @@ theorem partialHeaderOutcome_eq
           "invalid header inclusion proof").andThen fun _ =>
         rejectUnless (header.signedBlockHeader.message.proposerIndex == expected)
           "header proposer_index does not match expected proposer") := by
-  have chain := validateSidecarHeader_eq (noun := "header") (signedNoun := "header")
+  have chain := validateSidecarHeader_eq_of_same_fork (noun := "header") (signedNoun := "header")
     (proofs := fun _ => pure (rejectUnless (verifyPartialDataColumnHeaderInclusionProof preset
-      header) "invalid header inclusion proof")) clock start known parentKnown head found
+      header) "invalid header inclusion proof")) clock start known parentKnown headOk head found
     signature checkpoint rfl proposerOf
   unfold partialHeaderOutcome
   simp only [chain]
@@ -1072,8 +1538,69 @@ theorem partialHeaderOutcome_eq
     rejectUnless_andThenM, rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
   simp only [toString, String.reduceAppend]
 
-/-- Once its inputs are computed, a partial header is valid exactly when every check passes. -/
-theorem partialHeaderOutcome_eq_accept
+/-- The outcome of a partial header is its chain of checks, in order.
+
+The checks that read only the headers seen and the header come first, then the clock and the store.
+
+This holds once the parent and its state are known and the fallible steps are computed.
+
+The states of the parent and of the head may be of earlier forks than the sidecar. -/
+theorem partialHeaderOutcome_eq
+    (hash : Serialization.Ssz.SszType.hashTreeRoot header.signedBlockHeader.message =
+      .ok blockRoot)
+    (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
+      .ok future)
+    (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
+    (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
+      some parentForked)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockStateAcross config fork checks node.root
+      header.signedBlockHeader.message.slot = .ok state)
+    (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
+      some proposer)
+    (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+      header.signedBlockHeader = .ok valid)
+    (checkpoint : store.getCheckpointBlock fork header.signedBlockHeader.message.parentRoot
+      store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    (proposerOf : expectedProposer config fork checks header.signedBlockHeader.message.parentRoot
+      parentForked header.signedBlockHeader.message.slot = .ok expected) :
+    partialHeaderOutcome config checks headers store root header currentTimeMs =
+      .ok ((rejectUnless ((headers.find? root).all (· == header))
+          "header differs from previously validated header").andThen fun _ =>
+        (rejectUnless (blockRoot == root)
+          "header's block root does not match group id's block root").andThen fun _ =>
+        (rejectUnless (header.kzgCommitments.data.size != 0)
+          "header's kzg_commitments is empty").andThen fun _ =>
+        (rejectUnless (decide (header.kzgCommitments.data.size ≤ (config.getBlobParameters
+        (computeEpochAtSlot preset header.signedBlockHeader.message.slot)).maxBlobsPerBlock.toNat))
+          "header's kzg_commitments is too long").andThen fun _ =>
+        (ignoreUnless (!future) "header is from a future slot").andThen fun _ =>
+        (ignoreUnless (decide (finalizedSlot < header.signedBlockHeader.message.slot))
+          "header is not from a slot greater than the latest finalized slot").andThen fun _ =>
+        (rejectUnless valid "invalid proposer signature on header").andThen fun _ =>
+        (rejectUnless (decide (parent.slot < header.signedBlockHeader.message.slot))
+          "header is not from a higher slot than its parent").andThen fun _ =>
+        (rejectUnless (finalizedBlock == store.finalizedCheckpoint.root)
+          "finalized checkpoint is not an ancestor of header's block").andThen fun _ =>
+        (rejectUnless (verifyPartialDataColumnHeaderInclusionProof preset header)
+          "invalid header inclusion proof").andThen fun _ =>
+        rejectUnless (header.signedBlockHeader.message.proposerIndex == expected)
+          "header proposer_index does not match expected proposer") := by
+  have chain := validateSidecarHeader_eq (noun := "header") (signedNoun := "header")
+    (proofs := fun _ => pure (rejectUnless (verifyPartialDataColumnHeaderInclusionProof preset
+      header) "invalid header inclusion proof")) clock start known parentKnown headOk head found
+    signature checkpoint rfl proposerOf
+  unfold partialHeaderOutcome
+  simp only [chain]
+  simp only [hash, bind, Except.bind, pure, Except.pure, Except.mapError, ignoreUnless_andThen,
+    rejectUnless_andThenM, rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
+  simp only [toString, String.reduceAppend]
+
+/-- Once its inputs are computed, a partial header is valid exactly when every check passes.
+
+The states of the parent and of the head are of the fork of the sidecar. -/
+theorem partialHeaderOutcome_eq_accept_of_same_fork
     (hash : Serialization.Ssz.SszType.hashTreeRoot header.signedBlockHeader.message =
       .ok blockRoot)
     (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
@@ -1082,7 +1609,8 @@ theorem partialHeaderOutcome_eq_accept
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -1101,15 +1629,56 @@ theorem partialHeaderOutcome_eq_accept
         finalizedBlock = store.finalizedCheckpoint.root ∧
         verifyPartialDataColumnHeaderInclusionProof preset header = true ∧
         header.signedBlockHeader.message.proposerIndex = expected := by
-  rw [partialHeaderOutcome_eq hash clock start known parentKnown head found signature checkpoint
-    proposerOf]
+  rw [partialHeaderOutcome_eq_of_same_fork
+    hash clock start known parentKnown headOk head found signature
+    checkpoint proposerOf]
+  simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
+  cases headers.find? root <;> simp
+
+/-- Once its inputs are computed, a partial header is valid exactly when every check passes.
+
+The states of the parent and of the head may be of earlier forks than the sidecar. -/
+theorem partialHeaderOutcome_eq_accept
+    (hash : Serialization.Ssz.SszType.hashTreeRoot header.signedBlockHeader.message =
+      .ok blockRoot)
+    (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
+      .ok future)
+    (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
+    (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
+      some parentForked)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockStateAcross config fork checks node.root
+      header.signedBlockHeader.message.slot = .ok state)
+    (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
+      some proposer)
+    (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+      header.signedBlockHeader = .ok valid)
+    (checkpoint : store.getCheckpointBlock fork header.signedBlockHeader.message.parentRoot
+      store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    (proposerOf : expectedProposer config fork checks header.signedBlockHeader.message.parentRoot
+      parentForked header.signedBlockHeader.message.slot = .ok expected) :
+    partialHeaderOutcome config checks headers store root header currentTimeMs = .ok accept ↔
+      (∀ prior, headers.find? root = some prior → prior = header) ∧ blockRoot = root ∧
+        header.kzgCommitments.data.size ≠ 0 ∧
+        header.kzgCommitments.data.size ≤ (config.getBlobParameters
+        (computeEpochAtSlot preset header.signedBlockHeader.message.slot)).maxBlobsPerBlock.toNat ∧
+        future = false ∧ finalizedSlot < header.signedBlockHeader.message.slot ∧ valid = true ∧
+        parent.slot < header.signedBlockHeader.message.slot ∧
+        finalizedBlock = store.finalizedCheckpoint.root ∧
+        verifyPartialDataColumnHeaderInclusionProof preset header = true ∧
+        header.signedBlockHeader.message.proposerIndex = expected := by
+  rw [partialHeaderOutcome_eq hash clock start known parentKnown headOk head found signature
+    checkpoint proposerOf]
   simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
   cases headers.find? root <;> simp
 
 /-- Once its inputs are computed, a partial header is ignored exactly when the clock ignores it.
 
-The checks before the clock pass, and the header is early or not after the finalized slot. -/
-theorem partialHeaderOutcome_ignored
+The checks before the clock pass, and the header is early or not after the finalized slot.
+
+The states of the parent and of the head are of the fork of the sidecar. -/
+theorem partialHeaderOutcome_ignored_of_same_fork
     (hash : Serialization.Ssz.SszType.hashTreeRoot header.signedBlockHeader.message =
       .ok blockRoot)
     (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
@@ -1118,7 +1687,8 @@ theorem partialHeaderOutcome_ignored
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -1134,16 +1704,57 @@ theorem partialHeaderOutcome_ignored
         header.kzgCommitments.data.size ≤ (config.getBlobParameters
         (computeEpochAtSlot preset header.signedBlockHeader.message.slot)).maxBlobsPerBlock.toNat ∧
         (future = true ∨ header.signedBlockHeader.message.slot ≤ finalizedSlot) := by
-  rw [partialHeaderOutcome_eq hash clock start known parentKnown head found signature checkpoint
-    proposerOf]
+  rw [partialHeaderOutcome_eq_of_same_fork
+    hash clock start known parentKnown headOk head found signature
+    checkpoint proposerOf]
+  simp only [Except.ok.injEq, andThen_eq_ignore, ignoreUnless_eq_ignore, rejectUnless_ne_ignore,
+    ignoreUnless_eq_accept, rejectUnless_eq_accept]
+  cases headers.find? root <;> simp [UInt64.not_lt] <;> grind
+
+/-- Once its inputs are computed, a partial header is ignored exactly when the clock ignores it.
+
+The checks before the clock pass, and the header is early or not after the finalized slot.
+
+The states of the parent and of the head may be of earlier forks than the sidecar. -/
+theorem partialHeaderOutcome_ignored
+    (hash : Serialization.Ssz.SszType.hashTreeRoot header.signedBlockHeader.message =
+      .ok blockRoot)
+    (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
+      .ok future)
+    (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
+    (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
+      some parentForked)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockStateAcross config fork checks node.root
+      header.signedBlockHeader.message.slot = .ok state)
+    (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
+      some proposer)
+    (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+      header.signedBlockHeader = .ok valid)
+    (checkpoint : store.getCheckpointBlock fork header.signedBlockHeader.message.parentRoot
+      store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    (proposerOf : expectedProposer config fork checks header.signedBlockHeader.message.parentRoot
+      parentForked header.signedBlockHeader.message.slot = .ok expected) :
+    (∃ reason, partialHeaderOutcome config checks headers store root header currentTimeMs =
+        .ok (.ignore reason)) ↔
+      (∀ prior, headers.find? root = some prior → prior = header) ∧ blockRoot = root ∧
+        header.kzgCommitments.data.size ≠ 0 ∧
+        header.kzgCommitments.data.size ≤ (config.getBlobParameters
+        (computeEpochAtSlot preset header.signedBlockHeader.message.slot)).maxBlobsPerBlock.toNat ∧
+        (future = true ∨ header.signedBlockHeader.message.slot ≤ finalizedSlot) := by
+  rw [partialHeaderOutcome_eq hash clock start known parentKnown headOk head found signature
+    checkpoint proposerOf]
   simp only [Except.ok.injEq, andThen_eq_ignore, ignoreUnless_eq_ignore, rejectUnless_ne_ignore,
     ignoreUnless_eq_accept, rejectUnless_eq_accept]
   cases headers.find? root <;> simp [UInt64.not_lt] <;> grind
 
 /-- Once its inputs are computed, a partial header is rejected exactly when a check rejects it.
 
-A check before the clock fails, or the clock checks pass and a later check fails. -/
-theorem partialHeaderOutcome_rejected
+A check before the clock fails, or the clock checks pass and a later check fails.
+
+The states of the parent and of the head are of the fork of the sidecar. -/
+theorem partialHeaderOutcome_rejected_of_same_fork
     (hash : Serialization.Ssz.SszType.hashTreeRoot header.signedBlockHeader.message =
       .ok blockRoot)
     (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
@@ -1152,7 +1763,8 @@ theorem partialHeaderOutcome_rejected
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
       some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
     (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
@@ -1173,12 +1785,59 @@ theorem partialHeaderOutcome_rejected
             finalizedBlock ≠ store.finalizedCheckpoint.root ∨
             verifyPartialDataColumnHeaderInclusionProof preset header = false ∨
             header.signedBlockHeader.message.proposerIndex ≠ expected)) := by
+  have accepted := partialHeaderOutcome_eq_accept_of_same_fork (headers := headers) (root := root)
+    hash clock start known parentKnown headOk head found signature checkpoint proposerOf
+  have ignored := partialHeaderOutcome_ignored_of_same_fork (headers := headers) (root := root)
+    hash clock start known parentKnown headOk head found signature checkpoint proposerOf
+  rw [partialHeaderOutcome_eq_of_same_fork
+    hash clock start known parentKnown headOk head found signature
+    checkpoint proposerOf] at accepted ignored ⊢
+  generalize ValidationResult.andThen _ _ = outcome at accepted ignored ⊢
+  cases outcome <;> simp [UInt64.not_le] at accepted ignored ⊢ <;> grind
+
+/-- Once its inputs are computed, a partial header is rejected exactly when a check rejects it.
+
+A check before the clock fails, or the clock checks pass and a later check fails.
+
+The states of the parent and of the head may be of earlier forks than the sidecar. -/
+theorem partialHeaderOutcome_rejected
+    (hash : Serialization.Ssz.SszType.hashTreeRoot header.signedBlockHeader.message =
+      .ok blockRoot)
+    (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
+      .ok future)
+    (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
+    (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
+      some parentForked)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockStateAcross config fork checks node.root
+      header.signedBlockHeader.message.slot = .ok state)
+    (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
+      some proposer)
+    (signature : isValidHeaderSignature config checks state proposer.pubkey proposer.xmssPubkey
+      header.signedBlockHeader = .ok valid)
+    (checkpoint : store.getCheckpointBlock fork header.signedBlockHeader.message.parentRoot
+      store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    (proposerOf : expectedProposer config fork checks header.signedBlockHeader.message.parentRoot
+      parentForked header.signedBlockHeader.message.slot = .ok expected) :
+    (∃ reason, partialHeaderOutcome config checks headers store root header currentTimeMs =
+        .ok (.reject reason)) ↔
+      (∃ prior, headers.find? root = some prior ∧ prior ≠ header) ∨ blockRoot ≠ root ∨
+        header.kzgCommitments.data.size = 0 ∨
+        (config.getBlobParameters (computeEpochAtSlot preset
+          header.signedBlockHeader.message.slot)).maxBlobsPerBlock.toNat <
+          header.kzgCommitments.data.size ∨
+        (future = false ∧ finalizedSlot < header.signedBlockHeader.message.slot ∧
+          (valid = false ∨ header.signedBlockHeader.message.slot ≤ parent.slot ∨
+            finalizedBlock ≠ store.finalizedCheckpoint.root ∨
+            verifyPartialDataColumnHeaderInclusionProof preset header = false ∨
+            header.signedBlockHeader.message.proposerIndex ≠ expected)) := by
   have accepted := partialHeaderOutcome_eq_accept (headers := headers) (root := root)
-    hash clock start known parentKnown head found signature checkpoint proposerOf
+    hash clock start known parentKnown headOk head found signature checkpoint proposerOf
   have ignored := partialHeaderOutcome_ignored (headers := headers) (root := root)
-    hash clock start known parentKnown head found signature checkpoint proposerOf
-  rw [partialHeaderOutcome_eq hash clock start known parentKnown head found signature checkpoint
-    proposerOf] at accepted ignored ⊢
+    hash clock start known parentKnown headOk head found signature checkpoint proposerOf
+  rw [partialHeaderOutcome_eq hash clock start known parentKnown headOk head found signature
+    checkpoint proposerOf] at accepted ignored ⊢
   generalize ValidationResult.andThen _ _ = outcome at accepted ignored ⊢
   cases outcome <;> simp [UInt64.not_le] at accepted ignored ⊢ <;> grind
 

@@ -125,7 +125,7 @@ def validateAttesterSlashing (config : Config) (checks : SignatureChecks) (seen 
   (rejectUnless (isSlashableAttestationData slashing.attestation1.data
     slashing.attestation2.data) "attestation data is not slashable").andThenM fun _ => do
   -- The checks that follow read the state after the head.
-  let state ← store.headState config fork
+  let state ← store.headState config fork checks
   -- REJECT unless every index of the first attestation names a validator of that state.
   (rejectUnless (indicesInRange state slashing.attestation1)
     "validator index out of range in indexed attestation 1").andThenM fun _ => do
@@ -189,7 +189,7 @@ def validateProposerSlashing (config : Config) (checks : SignatureChecks) (seen 
   -- REJECT unless the two headers differ.
   (rejectUnless (header1 != header2) "headers are not different").andThenM fun _ => do
   -- The checks that follow read the state after the head.
-  let state ← store.headState config fork
+  let state ← store.headState config fork checks
   -- REJECT unless the proposer index names a validator of that state.
   match state.validators.data[index.toNat]? with
   | none => return .reject "proposer index out of range"
@@ -228,7 +228,7 @@ def validateVoluntaryExit (config : Config) (fork : Fork) (checks : SignatureChe
   let future ← store.isFutureEpoch config exit.epoch currentTimeMs
   (ignoreUnless (!future) "voluntary exit epoch is in the future").andThenM fun _ => do
   -- The checks that follow read the state after the head.
-  let state ← store.headState config fork
+  let state ← store.headState config fork checks
   -- REJECT unless the validator index names a validator of that state.
   match state.validators.data[index.toNat]? with
   | none => return .reject "validator index out of range"
@@ -290,7 +290,7 @@ def validateBlsToExecutionChange (config : Config) (fork : Fork) (checks : Signa
   let early ← store.isFutureEpoch config config.CAPELLA_FORK_EPOCH currentTimeMs
   (ignoreUnless (!early) "current epoch is pre-capella").andThenM fun _ => do
   -- The checks that follow read the state after the head.
-  let state ← store.headState config fork
+  let state ← store.headState config fork checks
   -- REJECT unless the validator index names a validator of that state.
   match state.validators.data[index.toNat]? with
   | none => return .reject "validator index out of range"

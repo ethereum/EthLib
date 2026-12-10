@@ -47,14 +47,31 @@ theorem Store.blockStateAcross_eq_blockState {root : Root}
     obtain rfl : heldFork = fork := sameFork held
     simp [forkedStateAt_self, bind, Except.bind, pure, Except.pure]
 
-/-- A head state with a value comes from a head with a value, read at the fork of the rule. -/
+/-- A head state with a value comes from a head with a value, whose state the store keeps.
+
+A kept state of the fork of the rule is the head state as it is.
+
+A kept state of another fork crosses the upgrades up to the first slot of the fork of the rule. -/
 theorem Store.headState_ok {state : BeaconState preset fork}
-    (head : store.headState config fork = .ok state) :
-    ∃ node, store.getHead config fork = .ok node ∧ store.blockState fork node.root = .ok state := by
+    (head : store.headState config fork checks = .ok state) :
+    ∃ node forked, store.getHead config fork = .ok node ∧
+      store.blockStates[node.root]? = some forked ∧
+      (forked.get? fork = some state ∨ forked.get? fork = none ∧ ∃ first,
+        computeStartSlotAtEpoch preset ((config.activationEpoch fork.consensus).getD 0) =
+          .ok first ∧
+        forkedStateAt config fork checks node.root forked first = .ok state) := by
   unfold Store.headState at head
-  cases headOk : store.getHead config fork with
-  | error e => simp [headOk, bind, Except.bind] at head
-  | ok node => exact ⟨node, rfl, by simpa [headOk, bind, Except.bind] using head⟩
+  obtain ⟨node, headOk, rest⟩ := bind_ok_iff.mp head
+  obtain ⟨forked, forkedOk, read⟩ := bind_ok_iff.mp rest
+  refine ⟨node, forked, headOk, Store.forkedBlockState_ok_iff.mp forkedOk, ?_⟩
+  cases same : forked.get? fork with
+  | some held =>
+    simp only [same, pure, Except.pure, Except.ok.injEq] at read
+    exact .inl (read ▸ rfl)
+  | none =>
+    simp only [same] at read
+    obtain ⟨first, firstOk, crossed⟩ := bind_ok_iff.mp read
+    exact .inr ⟨rfl, first, mapError_ok_iff.mp firstOk, crossed⟩
 
 /-- A parent state of the fork of the block runs its slots up to the slot. -/
 theorem parentStateAtSlot_self {root : Root} {state : BeaconState preset fork} {slot : Slot} :
@@ -259,7 +276,8 @@ theorem validateBeaconBlock_eq_of_same_fork (gloas : ¬ .glamsterdam ≤ fork)
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       signed.message.slot signed.message proposer.pubkey proposer.xmssPubkey signed.signature
@@ -290,7 +308,7 @@ theorem validateBeaconBlock_eq_of_same_fork (gloas : ¬ .glamsterdam ≤ fork)
           "too many blob kzg commitments").andThen fun _ =>
         rejectUnless (signed.message.proposerIndex == expected)
           "block proposer_index does not match expected proposer") := by
-  obtain ⟨node, headOk, headRead⟩ := Store.headState_ok head
+  have headRead := head
   exact validateBeaconBlock_eq gloas clock start known parentKnown headOk
     (Store.blockStateAcross_of_blockState headRead) found signature payloadChecks checkpoint
     proposerOf
@@ -338,7 +356,8 @@ theorem validateBeaconBlock_ignored_of_same_fork (gloas : ¬ .glamsterdam ≤ fo
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       signed.message.slot signed.message proposer.pubkey proposer.xmssPubkey signed.signature
@@ -356,7 +375,7 @@ theorem validateBeaconBlock_ignored_of_same_fork (gloas : ¬ .glamsterdam ≤ fo
         (.shapella ≤ fork ∧
           statuses.get signed.message.parentRoot = PAYLOAD_STATUS_INVALIDATED) ∨
         (valid = true ∧ ∃ reason, payload = .ignore reason) := by
-  obtain ⟨node, headOk, headRead⟩ := Store.headState_ok head
+  have headRead := head
   exact validateBeaconBlock_ignored gloas clock start known parentKnown headOk
     (Store.blockStateAcross_of_blockState headRead) found signature payloadChecks checkpoint
     proposerOf
@@ -401,7 +420,8 @@ theorem validateBeaconBlock_eq_accept_of_same_fork (gloas : ¬ .glamsterdam ≤ 
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       signed.message.slot signed.message proposer.pubkey proposer.xmssPubkey signed.signature
@@ -421,7 +441,7 @@ theorem validateBeaconBlock_eq_accept_of_same_fork (gloas : ¬ .glamsterdam ≤ 
         finalizedBlock = store.finalizedCheckpoint.root ∧
         blobCountWithinLimit config (Nat.lt_of_not_le gloas) signed.message = true ∧
         signed.message.proposerIndex = expected := by
-  obtain ⟨node, headOk, headRead⟩ := Store.headState_ok head
+  have headRead := head
   exact validateBeaconBlock_eq_accept gloas clock start known parentKnown headOk
     (Store.blockStateAcross_of_blockState headRead) found signature payloadChecks checkpoint
     proposerOf
@@ -514,7 +534,8 @@ theorem validateGloasBeaconBlock_eq_of_same_fork
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       signed.message.slot signed.message proposer.pubkey proposer.xmssPubkey signed.signature
@@ -549,7 +570,7 @@ theorem validateGloasBeaconBlock_eq_of_same_fork
         rejectUnless (Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent == .full ||
             bid.parentBlockHash == advanced.latestBlockHash gloas)
           "bid does not build on the parent's execution head") := by
-  obtain ⟨node, headOk, headRead⟩ := Store.headState_ok head
+  have headRead := head
   exact validateGloasBeaconBlock_eq clock start known parentKnown headOk
     (Store.blockStateAcross_of_blockState headRead) found signature checkpoint
     (by rw [parentStateAtSlot_self, slots]; rfl) proposerOf bidOf
@@ -597,7 +618,8 @@ theorem validateGloasBeaconBlock_eq_accept_of_same_fork
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     (known : store.blocks[signed.message.parentRoot]? = some parent)
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
-    (head : store.headState config fork = .ok state)
+    (headOk : store.getHead config fork = .ok node)
+    (head : store.blockState fork node.root = .ok state)
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
     (signature : isValidForkSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       signed.message.slot signed.message proposer.pubkey proposer.xmssPubkey signed.signature
@@ -620,7 +642,7 @@ theorem validateGloasBeaconBlock_eq_accept_of_same_fork
         signed.message.proposerIndex = expected ∧
         (Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent ≠ .full →
           bid.parentBlockHash = advanced.latestBlockHash gloas) := by
-  obtain ⟨node, headOk, headRead⟩ := Store.headState_ok head
+  have headRead := head
   exact validateGloasBeaconBlock_eq_accept clock start known parentKnown headOk
     (Store.blockStateAcross_of_blockState headRead) found signature checkpoint
     (by rw [parentStateAtSlot_self, slots]; rfl) proposerOf bidOf

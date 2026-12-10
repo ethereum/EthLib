@@ -57,6 +57,20 @@ open Base
 
 namespace Config
 
+/-- The first epoch of each consensus fork in a configuration, and nothing for other forks. -/
+def activationEpoch (config : Config) : Fork → Option Epoch
+  | .phase0 => some 0
+  | .altair => some config.ALTAIR_FORK_EPOCH
+  | .bellatrix => some config.BELLATRIX_FORK_EPOCH
+  | .shapella => some config.CAPELLA_FORK_EPOCH
+  | .dencun => some config.DENEB_FORK_EPOCH
+  | .pectra => some config.ELECTRA_FORK_EPOCH
+  | .fusaka => some config.FULU_FORK_EPOCH
+  | .glamsterdam => some config.GLOAS_FORK_EPOCH
+  | .hegota => some config.HEZE_FORK_EPOCH
+  | .pq => some config.PQ_FORK_EPOCH
+  | _ => none
+
 /-- The fork of the consensus layer at an epoch.
 
 It is the latest consensus fork whose first epoch is at or before the epoch. -/

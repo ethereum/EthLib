@@ -4,6 +4,7 @@ public import EthLib.Base.Except
 public import EthLib.Base.Proofs.GasLimit
 public import EthLib.Consensus.Gossip.Bid
 public import EthLib.Consensus.Proofs.Containers.Forked
+public import EthLib.Consensus.Proofs.ForkChoice.Ghost
 public import EthLib.Consensus.Proofs.ForkChoice.Store
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Networking.Proofs.Gossip.Validation
@@ -52,6 +53,81 @@ theorem isGasLimitTargetCompatible_close {parent gasLimit target : UInt64}
       parent.toNat < gasLimit.toNat + parent.toNat / 1024 := by
   have := isGasLimitTargetCompatible_bounds compatible
   omega
+
+/-! ## The gas limit of the parent payload -/
+
+/-- The walk back reads the payload that a block before Gloas holds, at any step. -/
+theorem Store.heldPayloadGasLimitBack_succ_of_lt_gloas {hash : Hash32} {steps : Nat}
+    {block : ForkedBeaconBlock preset} (before : block.fork < .glamsterdam) :
+    store.heldPayloadGasLimitBack hash (steps + 1) block = block.heldPayloadGasLimit hash := by
+  have notGloas : ¬ Fork.glamsterdam ≤ block.fork := Nat.not_le_of_lt before
+  simp [Store.heldPayloadGasLimitBack, notGloas]
+
+/-- From Gloas, the walk back goes to the parent block when the bid builds on the hash.
+
+Otherwise it finds no gas limit. -/
+theorem Store.heldPayloadGasLimitBack_succ_of_gloas {hash : Hash32} {steps : Nat}
+    {block : ForkedBeaconBlock preset} (gloas : .glamsterdam ≤ block.fork) :
+    store.heldPayloadGasLimitBack hash (steps + 1) block =
+      if block.bidParentBlockHash = some hash then
+        store.blocks[block.parentRoot]?.bind (store.heldPayloadGasLimitBack hash steps)
+      else none := by
+  simp [Store.heldPayloadGasLimitBack, gloas]
+
+/-- Take a store whose known blocks sit at higher slots than their known parents.
+
+From a known block, a walk back of more steps than its slot finds the same gas limit.
+
+Each step goes to a parent at a lower slot, so the slot bounds the steps the walk takes. -/
+theorem Store.heldPayloadGasLimitBack_of_slot_lt (below : store.ParentsBelow) {hash : Hash32} :
+    ∀ (steps more : Nat) {root : Root} {block : ForkedBeaconBlock preset},
+      store.blocks[root]? = some block → block.slot.toNat < steps →
+        block.slot.toNat < more →
+        store.heldPayloadGasLimitBack hash more block =
+          store.heldPayloadGasLimitBack hash steps block
+  | 0, _, _, _, _, short, _ => absurd short (Nat.not_lt_zero _)
+  | _, 0, _, _, _, _, short => absurd short (Nat.not_lt_zero _)
+  | steps + 1, more + 1, root, block, known, enough, enoughMore => by
+    by_cases gloas : .glamsterdam ≤ block.fork
+    · rw [Store.heldPayloadGasLimitBack_succ_of_gloas gloas,
+        Store.heldPayloadGasLimitBack_succ_of_gloas gloas]
+      split
+      · cases parentKnown : store.blocks[block.parentRoot]? with
+        | none => rfl
+        | some parent =>
+          -- The parent sits at a lower slot, so both walks have steps left past its slot.
+          have lower := UInt64.lt_iff_toNat_lt.mp (below root block parent known parentKnown)
+          exact Store.heldPayloadGasLimitBack_of_slot_lt below steps more parentKnown
+            (by omega) (by omega)
+      · rfl
+    · rw [Store.heldPayloadGasLimitBack_succ_of_lt_gloas (Nat.lt_of_not_le gloas),
+        Store.heldPayloadGasLimitBack_succ_of_lt_gloas (Nat.lt_of_not_le gloas)]
+
+/-- Take a store whose known blocks sit at higher slots than their known parents.
+
+From a known block, any walk back longer than its slot finds the same gas limit.
+
+That is the walk of the topic, which takes one more step than the slot. -/
+theorem Store.heldPayloadGasLimitBack_of_le (below : store.ParentsBelow) {hash : Hash32}
+    {steps : Nat} {root : Root} {block : ForkedBeaconBlock preset}
+    (known : store.blocks[root]? = some block) (enough : block.slot.toNat + 1 ≤ steps) :
+    store.heldPayloadGasLimitBack hash steps block =
+      store.heldPayloadGasLimitBack hash (block.slot.toNat + 1) block :=
+  Store.heldPayloadGasLimitBack_of_slot_lt below _ _ known (by omega) (by omega)
+
+/-- A parent block before Gloas gives the gas limit of the payload that it holds. -/
+theorem Seen.parentGasLimitFor_of_lt_gloas {hash : Hash32} {parent : ForkedBeaconBlock preset}
+    (before : parent.fork < .glamsterdam) :
+    seen.parentGasLimitFor store parent hash = parent.heldPayloadGasLimit hash := by
+  have notGloas : ¬ Fork.glamsterdam ≤ parent.fork := Nat.not_le_of_lt before
+  simp [Seen.parentGasLimitFor, notGloas, Store.heldPayloadGasLimitBack_succ_of_lt_gloas before]
+
+/-- From Gloas, a parent block gives the gas limit of a valid envelope with the hash. -/
+theorem Seen.parentGasLimitFor_of_envelope {hash : Hash32} {parent : ForkedBeaconBlock preset}
+    {gasLimit : UInt64} (gloas : .glamsterdam ≤ parent.fork)
+    (envelope : seen.executionPayloadGasLimitFor hash = some gasLimit) :
+    seen.parentGasLimitFor store parent hash = some gasLimit := by
+  simp [Seen.parentGasLimitFor, gloas, envelope]
 
 /-! ## Seen keys -/
 
@@ -124,12 +200,13 @@ If not, it passes exactly when that parent payload is the one that the head bloc
 
 A failure of that decision is a failure of the check. -/
 theorem isBidCompatibleWithHead_eq_ok_iff {bid : ExecutionPayloadBid preset fork}
-    {head : ForkChoiceNode} {headBlock : BeaconBlock preset fork} {compatible : Bool}
+    {head : ForkChoiceNode} {headFork : Fork} {headBlock : BeaconBlock preset headFork}
+    {compatible : Bool} (headGloas : .glamsterdam ≤ headFork)
     (chosen : store.getHead config fork = .ok head)
-    (stored : store.blocks[head.root]? = some ⟨fork, headBlock⟩) :
+    (stored : store.blocks[head.root]? = some ⟨headFork, headBlock⟩) :
     store.isBidCompatibleWithHead config gloas bid = .ok compatible ↔
       if bid.parentBlockRoot = headBlock.parentRoot ∧ bid.parentBlockHash =
-          (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash then
+          (headBlock.body.signedExecutionPayloadBid headGloas).message.parentBlockHash then
         ∃ next late equivocated, addChecked headBlock.slot 1 = .ok next ∧
           store.isHeadLate head.root = .ok late ∧
           store.isProposerEquivocation head.root = .ok equivocated ∧
@@ -137,15 +214,15 @@ theorem isBidCompatibleWithHead_eq_ok_iff {bid : ExecutionPayloadBid preset fork
       else if bid.parentBlockRoot ≠ head.root then compatible = false
       else ∃ full, store.shouldBuildOnFull head bid.slot = .ok full ∧
         (compatible = true ↔ bid.parentBlockHash =
-          if full then (headBlock.body.signedExecutionPayloadBid gloas).message.blockHash
-          else (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) := by
-  simp only [Store.isBidCompatibleWithHead, chosen, Store.blockAt, Store.block, stored,
-    Forked.get?_self, bind, Except.bind, pure, Except.pure]
+          if full then (headBlock.body.signedExecutionPayloadBid headGloas).message.blockHash
+          else (headBlock.body.signedExecutionPayloadBid headGloas).message.parentBlockHash) := by
+  simp only [Store.isBidCompatibleWithHead, chosen, Store.block, stored, headGloas, ↓reduceDIte,
+    bind, Except.bind, pure, Except.pure]
   by_cases onParent : bid.parentBlockRoot = headBlock.parentRoot ∧ bid.parentBlockHash =
-      (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash
+      (headBlock.body.signedExecutionPayloadBid headGloas).message.parentBlockHash
   · have both : (bid.parentBlockRoot == headBlock.parentRoot &&
         bid.parentBlockHash ==
-          (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) = true := by
+          (headBlock.body.signedExecutionPayloadBid headGloas).message.parentBlockHash) = true := by
       simpa using onParent
     simp only [onParent]
     cases added : addChecked headBlock.slot 1 with
@@ -161,7 +238,8 @@ theorem isBidCompatibleWithHead_eq_ok_iff {bid : ExecutionPayloadBid preset fork
             simp [Except.mapError, *]
   · have notBoth : (bid.parentBlockRoot == headBlock.parentRoot &&
         bid.parentBlockHash ==
-          (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) = false := by
+          (headBlock.body.signedExecutionPayloadBid headGloas).message.parentBlockHash) =
+          false := by
       simpa using onParent
     rw [ite_eq_right_of_eq_false _ _ (eq_false onParent), notBoth]
     by_cases onHead : bid.parentBlockRoot = head.root
@@ -170,58 +248,136 @@ theorem isBidCompatibleWithHead_eq_ok_iff {bid : ExecutionPayloadBid preset fork
       | ok full => cases full <;> cases compatible <;> simp [onHead]
     · cases compatible <;> simp [onHead]
 
+/-- The check of the head branch on a head block before Gloas.
+
+From Bellatrix the head block holds its payload.
+
+A bid on the parent of the head block, and on the parent hash of that payload, reorgs it.
+
+It passes exactly when its slot follows the head's and the head is late or its proposer equivocated.
+
+Otherwise the bid passes exactly when it builds on the head block and on the hash of its payload.
+
+Before Bellatrix no bid passes. -/
+theorem isBidCompatibleWithHead_eq_ok_iff_of_lt_gloas {bid : ExecutionPayloadBid preset fork}
+    {head : ForkChoiceNode} {headFork : Fork} {headBlock : BeaconBlock preset headFork}
+    {compatible : Bool} (headBefore : headFork < .glamsterdam)
+    (chosen : store.getHead config fork = .ok head)
+    (stored : store.blocks[head.root]? = some ⟨headFork, headBlock⟩) :
+    store.isBidCompatibleWithHead config gloas bid = .ok compatible ↔
+      if bellatrix : .bellatrix ≤ headFork then
+        if bid.parentBlockRoot = headBlock.parentRoot ∧ bid.parentBlockHash =
+            (headBlock.body.executionPayload ⟨bellatrix, headBefore⟩).parentHash then
+          ∃ next late equivocated, addChecked headBlock.slot 1 = .ok next ∧
+            store.isHeadLate head.root = .ok late ∧
+            store.isProposerEquivocation head.root = .ok equivocated ∧
+            (compatible = true ↔ next = bid.slot ∧ (late = true ∨ equivocated = true))
+        else (compatible = true ↔ bid.parentBlockRoot = head.root ∧ bid.parentBlockHash =
+          (headBlock.body.executionPayload ⟨bellatrix, headBefore⟩).blockHash)
+      else compatible = false := by
+  have notGloas : ¬ .glamsterdam ≤ headFork := Nat.not_le_of_lt headBefore
+  simp only [Store.isBidCompatibleWithHead, chosen, Store.block, stored, notGloas, ↓reduceDIte,
+    bind, Except.bind, pure, Except.pure]
+  by_cases bellatrix : .bellatrix ≤ headFork
+  · simp only [bellatrix, ↓reduceDIte]
+    by_cases onParent : bid.parentBlockRoot = headBlock.parentRoot ∧ bid.parentBlockHash =
+        (headBlock.body.executionPayload ⟨bellatrix, headBefore⟩).parentHash
+    · simp only [onParent]
+      cases added : addChecked headBlock.slot 1 with
+      | error e => simp [Except.mapError]
+      | ok next =>
+        cases timely : store.isHeadLate head.root with
+        | error e => simp [Except.mapError]
+        | ok late =>
+          cases equivocal : store.isProposerEquivocation head.root with
+          | error e => simp [Except.mapError]
+          | ok equivocated =>
+            cases late <;> cases equivocated <;> cases compatible <;>
+              simp [Except.mapError, *]
+    · have notBoth : (bid.parentBlockRoot == headBlock.parentRoot &&
+          bid.parentBlockHash ==
+            (headBlock.body.executionPayload ⟨bellatrix, headBefore⟩).parentHash) = false := by
+        simpa using onParent
+      rw [ite_eq_right_of_eq_false _ _ (eq_false onParent), notBoth]
+      cases compatible <;> simp
+  · cases compatible <;> simp [bellatrix]
+
 /-- A bid on the head branch builds on the head block, or on the parent of the head block.
 
-On the head block, its parent payload is the head's own payload or the one the head builds on.
+For a head block from Gloas, its parent payload on the head block is the head's own payload.
 
-On the parent, its parent payload is the one that the head block builds on.
+Or it is the one the head builds on.
+
+On the parent, its parent payload is the one that the head block builds on, at the next slot.
+
+A head block before Gloas is from Bellatrix.
+
+The bid builds on it and on its payload, or on its parent and on the parent hash of that payload.
 
 The head and its block are then known. -/
 theorem exists_head_of_isBidCompatibleWithHead {bid : ExecutionPayloadBid preset fork}
     (compatible : store.isBidCompatibleWithHead config gloas bid = .ok true) :
     ∃ head headBlock, store.getHead config fork = .ok head ∧
-      store.blocks[head.root]? = some ⟨fork, headBlock⟩ ∧
-      (bid.parentBlockRoot = head.root ∧
-          (bid.parentBlockHash =
-              (headBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+      store.blocks[head.root]? = some headBlock ∧
+      (∀ headGloas : .glamsterdam ≤ headBlock.fork,
+        (bid.parentBlockRoot = head.root ∧
+            (bid.parentBlockHash =
+                (headBlock.value.body.signedExecutionPayloadBid headGloas).message.blockHash ∨
+              bid.parentBlockHash = (headBlock.value.body.signedExecutionPayloadBid
+                headGloas).message.parentBlockHash) ∨
+          bid.parentBlockRoot = headBlock.value.parentRoot ∧
             bid.parentBlockHash =
-              (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∨
-        bid.parentBlockRoot = headBlock.parentRoot ∧
-          bid.parentBlockHash =
-            (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) := by
+              (headBlock.value.body.signedExecutionPayloadBid headGloas).message.parentBlockHash ∧
+            addChecked headBlock.value.slot 1 = .ok bid.slot)) ∧
+      (∀ headBefore : headBlock.fork < .glamsterdam, ∃ bellatrix : .bellatrix ≤ headBlock.fork,
+        (bid.parentBlockRoot = head.root ∧ bid.parentBlockHash =
+            (headBlock.value.body.executionPayload ⟨bellatrix, headBefore⟩).blockHash) ∨
+          bid.parentBlockRoot = headBlock.value.parentRoot ∧ bid.parentBlockHash =
+            (headBlock.value.body.executionPayload ⟨bellatrix, headBefore⟩).parentHash ∧
+            addChecked headBlock.value.slot 1 = .ok bid.slot) := by
   cases chosen : store.getHead config fork with
   | error e => simp [Store.isBidCompatibleWithHead, chosen, bind, Except.bind] at compatible
   | ok head =>
     cases stored : store.blocks[head.root]? with
     | none =>
-      simp [Store.isBidCompatibleWithHead, chosen, Store.blockAt, Store.block, stored, bind,
+      simp [Store.isBidCompatibleWithHead, chosen, Store.block, stored, bind,
         Except.bind, throw, throwThe, MonadExceptOf.throw] at compatible
     | some forked =>
-      obtain ⟨other, headBlock⟩ := forked
-      -- A block of another fork fails the lookup, so the check fails.
-      obtain rfl : other = fork := by
-        refine Classical.byContradiction fun same => ?_
-        have elsewhere : (⟨other, headBlock⟩ : ForkedBeaconBlock preset).get? fork = none :=
-          Forked.get?_eq_none _ same
-        have failed :
-            store.blockAt fork head.root = .error (.blockOfOtherFork head.root other) := by
-          simp [Store.blockAt, Store.block, stored, bind, Except.bind, throw, throwThe,
-            MonadExceptOf.throw, pure, Except.pure, elsewhere]
-        simp [Store.isBidCompatibleWithHead, chosen, failed, bind, Except.bind] at compatible
-      refine ⟨head, headBlock, rfl, stored, ?_⟩
-      have value := (isBidCompatibleWithHead_eq_ok_iff chosen stored).mp compatible
-      by_cases onParent : bid.parentBlockRoot = headBlock.parentRoot ∧ bid.parentBlockHash =
-          (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash
-      · exact Or.inr onParent
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false onParent)] at value
-        by_cases onHead : bid.parentBlockRoot = head.root
-        · simp only [onHead, ne_eq, not_true_eq_false, ↓reduceIte, true_iff] at value
-          obtain ⟨full, -, hash⟩ := value
-          refine Or.inl ⟨onHead, ?_⟩
-          cases full
-          · exact Or.inr (by simpa using hash)
-          · exact Or.inl (by simpa using hash)
-        · simp [onHead] at value
+      obtain ⟨headFork, headBlock⟩ := forked
+      refine ⟨head, ⟨headFork, headBlock⟩, rfl, stored, fun headGloas => ?_, fun headBefore => ?_⟩
+      · have value := (isBidCompatibleWithHead_eq_ok_iff headGloas chosen stored).mp compatible
+        dsimp only
+        by_cases onParent : bid.parentBlockRoot = headBlock.parentRoot ∧ bid.parentBlockHash =
+            (headBlock.body.signedExecutionPayloadBid headGloas).message.parentBlockHash
+        · -- A reorg needs the slot of the bid right after that of the head.
+          rw [ite_eq_left_of_eq_true _ _ (eq_true onParent)] at value
+          obtain ⟨next, late, equivocated, added, -, -, reorg⟩ := value
+          obtain ⟨rfl, -⟩ := reorg.mp rfl
+          exact Or.inr ⟨onParent.1, onParent.2, added⟩
+        · rw [ite_eq_right_of_eq_false _ _ (eq_false onParent)] at value
+          by_cases onHead : bid.parentBlockRoot = head.root
+          · simp only [onHead, ne_eq, not_true_eq_false, ↓reduceIte, true_iff] at value
+            obtain ⟨full, -, hash⟩ := value
+            refine Or.inl ⟨onHead, ?_⟩
+            cases full
+            · exact Or.inr (by simpa using hash)
+            · exact Or.inl (by simpa using hash)
+          · simp [onHead] at value
+      · have value :=
+          (isBidCompatibleWithHead_eq_ok_iff_of_lt_gloas headBefore chosen stored).mp compatible
+        dsimp only at headBefore ⊢
+        by_cases bellatrix : .bellatrix ≤ headFork
+        · simp only [bellatrix, ↓reduceDIte] at value
+          refine ⟨bellatrix, ?_⟩
+          by_cases onParent : bid.parentBlockRoot = headBlock.parentRoot ∧ bid.parentBlockHash =
+              (headBlock.body.executionPayload ⟨bellatrix, headBefore⟩).parentHash
+          · rw [ite_eq_left_of_eq_true _ _ (eq_true onParent)] at value
+            obtain ⟨next, late, equivocated, added, -, -, reorg⟩ := value
+            obtain ⟨rfl, -⟩ := reorg.mp trivial
+            exact .inr ⟨onParent.1, onParent.2, added⟩
+          · rw [ite_eq_right_of_eq_false _ _ (eq_false onParent)] at value
+            exact .inl (value.mp trivial)
+        · simp [bellatrix] at value
 
 /-- A valid bid passes the check of the head branch. -/
 theorem isBidCompatibleWithHead_of_validateExecutionPayloadBid_eq_accept
@@ -245,22 +401,37 @@ theorem isBidCompatibleWithHead_of_validateExecutionPayloadBid_eq_accept
 
 /-- A valid bid builds on the head block, or on the parent of the head block.
 
-On the head block, its parent payload is the head's own payload or the one the head builds on.
+For a head block from Gloas, its parent payload on the head block is the head's own payload.
 
-On the parent, its parent payload is the one that the head block builds on. -/
+Or it is the one the head builds on.
+
+On the parent, its parent payload is the one that the head block builds on, at the next slot.
+
+A head block before Gloas is from Bellatrix.
+
+The bid builds on it and on its payload, or on its parent and on the parent hash of that payload. -/
 theorem exists_head_of_validateExecutionPayloadBid_eq_accept
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
     ∃ head headBlock, store.getHead config fork = .ok head ∧
-      store.blocks[head.root]? = some ⟨fork, headBlock⟩ ∧
-      (signed.message.parentBlockRoot = head.root ∧
-          (signed.message.parentBlockHash =
-              (headBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+      store.blocks[head.root]? = some headBlock ∧
+      (∀ headGloas : .glamsterdam ≤ headBlock.fork,
+        (signed.message.parentBlockRoot = head.root ∧
+            (signed.message.parentBlockHash =
+                (headBlock.value.body.signedExecutionPayloadBid headGloas).message.blockHash ∨
+              signed.message.parentBlockHash = (headBlock.value.body.signedExecutionPayloadBid
+                headGloas).message.parentBlockHash) ∨
+          signed.message.parentBlockRoot = headBlock.value.parentRoot ∧
             signed.message.parentBlockHash =
-              (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∨
-        signed.message.parentBlockRoot = headBlock.parentRoot ∧
-          signed.message.parentBlockHash =
-            (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) :=
+              (headBlock.value.body.signedExecutionPayloadBid headGloas).message.parentBlockHash ∧
+            addChecked headBlock.value.slot 1 = .ok signed.message.slot)) ∧
+      (∀ headBefore : headBlock.fork < .glamsterdam, ∃ bellatrix : .bellatrix ≤ headBlock.fork,
+        (signed.message.parentBlockRoot = head.root ∧ signed.message.parentBlockHash =
+            (headBlock.value.body.executionPayload ⟨bellatrix, headBefore⟩).blockHash) ∨
+          signed.message.parentBlockRoot = headBlock.value.parentRoot ∧
+            signed.message.parentBlockHash =
+              (headBlock.value.body.executionPayload ⟨bellatrix, headBefore⟩).parentHash ∧
+            addChecked headBlock.value.slot 1 = .ok signed.message.slot) :=
   exists_head_of_isBidCompatibleWithHead
     (isBidCompatibleWithHead_of_validateExecutionPayloadBid_eq_accept valid)
 
@@ -270,7 +441,11 @@ theorem exists_head_of_validateExecutionPayloadBid_eq_accept
 
 A bid that does not build on the latest payload of the state gets the answer no.
 
-A bid on that payload needs the envelope that the store keeps for its parent block.
+A bid on that payload needs its parent block in the store.
+
+A parent block before Gloas has no envelope, and gets the answer no.
+
+From Gloas it needs the envelope that the store keeps for its parent block.
 
 The answer is then yes exactly when a request of that envelope has the builder's key and address.
 
@@ -282,20 +457,31 @@ theorem builderMayExit_eq_ok_iff {state : BeaconState preset fork}
     {bid : ExecutionPayloadBid preset fork} {builder : Builder} {exiting : Bool} :
     builderMayExit store gloas state bid builder = .ok exiting ↔
       if bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash then
-        ∃ envelope : ForkedExecutionPayloadEnvelope preset,
-          store.payloads[bid.parentBlockRoot]? = some envelope ∧
-          (exiting = true ↔
-            ∃ request ∈ ((envelope.executionRequestsAt fork gloas).builderExits gloas).data,
-              builderExitRegistryKey fork request.pubkey = builder.pubkey ∧
-                request.sourceAddress = builder.executionAddress)
+        ∃ parent, store.blocks[bid.parentBlockRoot]? = some parent ∧
+          if parent.fork < .glamsterdam then exiting = false
+          else ∃ envelope : ForkedExecutionPayloadEnvelope preset,
+            store.payloads[bid.parentBlockRoot]? = some envelope ∧
+            (exiting = true ↔
+              ∃ request ∈ ((envelope.executionRequestsAt fork gloas).builderExits gloas).data,
+                builderExitRegistryKey fork request.pubkey = builder.pubkey ∧
+                  request.sourceAddress = builder.executionAddress)
       else exiting = false := by
   unfold builderMayExit ExecutionRequests.exitsBuilder
   by_cases latest : bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash
   · simp only [latest, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    cases known : store.blocks[bid.parentBlockRoot]? with
+    | none =>
+      simp [Store.block, known, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+    | some parent =>
+    simp only [Store.block_ok_iff.mpr known, bind, Except.bind, Option.some.injEq,
+      exists_eq_left']
+    by_cases early : parent.fork < .glamsterdam
+    · cases exiting <;> simp [early, pure, Except.pure]
+    simp only [early, ↓reduceIte]
     cases stored : store.payloads[bid.parentBlockRoot]? with
-    | none => simp [Store.payload_of_none stored, bind, Except.bind]
+    | none => simp [Store.payload_of_none stored]
     | some envelope =>
-      simp only [Store.payload_ok_iff.mpr stored, bind, Except.bind, pure, Except.pure,
+      simp only [Store.payload_ok_iff.mpr stored, pure, Except.pure,
         Except.ok.injEq, Option.some.injEq, exists_eq_left']
       cases exiting
       · simp only [Bool.false_eq_true, false_iff, Bool.eq_false_iff, ne_eq, List.any_eq_true,
@@ -304,25 +490,41 @@ theorem builderMayExit_eq_ok_iff {state : BeaconState preset fork}
           Array.mem_toList_iff]
   · cases exiting <;> simp [latest, pure, Except.pure]
 
-/-- The exit check fails exactly when it needs an envelope that the store lacks.
+/-- The exit check fails exactly when it needs a block or an envelope that the store lacks.
 
-It needs one when the bid builds on the latest payload of the state.
+It needs them when the bid builds on the latest payload of the state.
 
-The error then names the parent block of the bid as a payload not verified. -/
+An unknown parent block is an error that names the parent root.
+
+Otherwise, from Gloas, the error names the parent block of the bid as a payload not verified. -/
 theorem builderMayExit_eq_error_iff {state : BeaconState preset fork}
     {bid : ExecutionPayloadBid preset fork} {builder : Builder} {e : ForkChoiceError} :
     builderMayExit store gloas state bid builder = .error e ↔
       bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash ∧
-        store.payloads[bid.parentBlockRoot]? = none ∧
-          e = .payloadNotVerified bid.parentBlockRoot := by
+        ((store.blocks[bid.parentBlockRoot]? = none ∧ e = .unknownBlock bid.parentBlockRoot) ∨
+          ∃ parent, store.blocks[bid.parentBlockRoot]? = some parent ∧
+            .glamsterdam ≤ parent.fork ∧ store.payloads[bid.parentBlockRoot]? = none ∧
+            e = .payloadNotVerified bid.parentBlockRoot) := by
   unfold builderMayExit
   by_cases latest : bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash
   · simp only [latest, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, true_and]
+    cases known : store.blocks[bid.parentBlockRoot]? with
+    | none =>
+      simp [Store.block, known, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+        eq_comm]
+    | some parent =>
+    simp only [Store.block_ok_iff.mpr known, bind, Except.bind, reduceCtorEq, false_and,
+      Option.some.injEq, exists_eq_left', false_or]
+    by_cases early : parent.fork < .glamsterdam
+    · simp only [early, ↓reduceIte, pure, Except.pure, reduceCtorEq, false_iff, not_and]
+      exact fun later => absurd later (Nat.not_le_of_lt early)
+    simp only [early, ↓reduceIte]
     cases stored : store.payloads[bid.parentBlockRoot]? with
     | none =>
-      simp [Store.payload_of_none stored, Functor.map, Except.map, eq_comm]
+      simp only [Store.payload_of_none stored, eq_comm, true_and, Except.error.injEq]
+      exact ⟨fun same => ⟨Nat.le_of_not_lt early, same⟩, fun both => both.2⟩
     | some envelope =>
-      simp [Store.payload_ok_iff.mpr stored, bind, Except.bind, pure, Except.pure]
+      simp [Store.payload_ok_iff.mpr stored, pure, Except.pure]
   · simp [latest, pure, Except.pure]
 
 /-- A valid bid finds the parent state, that state advanced to its slot, its builder and its limit.
@@ -332,8 +534,9 @@ private theorem steps_of_validateExecutionPayloadBid
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
     ∃ state advanced builder limit,
-      store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩ ∧
-        processSlots config checks state signed.message.slot = .ok advanced ∧
+      store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+        parentStateAtSlot config fork checks signed.message.parentBlockRoot state
+          signed.message.slot = .ok advanced ∧
         (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder ∧
         getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit ∧
         seen.executionPayloadBidCount (signed.message.slot, signed.message.parentBlockHash,
@@ -350,14 +553,13 @@ private theorem steps_of_validateExecutionPayloadBid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
   cases known : store.blocks[signed.message.parentBlockRoot]? with
   | none => simp [known, pure, Except.pure] at valid
-  | some _ =>
+  | some parent =>
   simp only [known] at valid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
   cases held : store.blockStates[signed.message.parentBlockRoot]? with
   | none => simp [held, pure, Except.pure] at valid
-  | some _ =>
+  | some parentState =>
   simp only [held] at valid
-  obtain ⟨state, stateRead, valid⟩ := bind_ok_iff.mp valid
   obtain ⟨_, -, valid⟩ := bind_ok_iff.mp valid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
   obtain ⟨dependentRoot, -, valid⟩ := bind_ok_iff.mp valid
@@ -366,7 +568,7 @@ private theorem steps_of_validateExecutionPayloadBid
   | some _ =>
   simp only [preferred] at valid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
-  cases payload : seen.executionPayloadGasLimitFor signed.message.parentBlockHash with
+  cases payload : seen.parentGasLimitFor store parent signed.message.parentBlockHash with
   | none => simp [payload, pure, Except.pure] at valid
   | some _ =>
   simp only [payload] at valid
@@ -377,9 +579,6 @@ private theorem steps_of_validateExecutionPayloadBid
   obtain ⟨_, -, valid⟩ := bind_ok_iff.mp valid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
   obtain ⟨advanced, slots, valid⟩ := bind_ok_iff.mp valid
-  replace slots : processSlots config checks state signed.message.slot = .ok advanced := by
-    revert slots
-    cases processSlots config checks state signed.message.slot <;> simp [Except.mapError]
   cases found : (advanced.builders gloas).data[signed.message.builderIndex.toNat]? with
   | none => simp [found, pure, Except.pure] at valid
   | some builder =>
@@ -399,9 +598,8 @@ private theorem steps_of_validateExecutionPayloadBid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
   obtain ⟨exiting, exit, valid⟩ := bind_ok_iff.mp valid
   have staying := (andThenM_eq_ok_accept.mp valid).1
-  have held' := Store.blockState_ok_iff.mp stateRead
-  rw [held] at held'
-  refine ⟨state, advanced, builder, limit, held', slots, found, bounded, by simpa using under, ?_⟩
+  refine ⟨parentState, advanced, builder, limit, rfl, slots, found, bounded,
+    by simpa using under, ?_⟩
   cases exiting
   · exact exit
   · simp at staying
@@ -416,8 +614,9 @@ theorem builderMayExit_of_validateExecutionPayloadBid_eq_accept
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
     ∃ state advanced builder,
-      store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩ ∧
-        processSlots config checks state signed.message.slot = .ok advanced ∧
+      store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+        parentStateAtSlot config fork checks signed.message.parentBlockRoot state
+          signed.message.slot = .ok advanced ∧
         (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder ∧
         builderMayExit store gloas advanced signed.message builder = .ok false := by
   obtain ⟨state, advanced, builder, _, held, slots, found, _, _, exit⟩ :=
@@ -433,8 +632,9 @@ theorem lt_limit_of_validateExecutionPayloadBid_eq_accept
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
     ∃ state advanced limit,
-      store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩ ∧
-        processSlots config checks state signed.message.slot = .ok advanced ∧
+      store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+        parentStateAtSlot config fork checks signed.message.parentBlockRoot state
+          signed.message.slot = .ok advanced ∧
         getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit ∧
         seen.executionPayloadBidCount (signed.message.slot, signed.message.parentBlockHash,
           signed.message.parentBlockRoot, signed.message.builderIndex) < limit.toNat := by
@@ -449,8 +649,9 @@ theorem executionPayloadBidCount_le_limit_of_validateExecutionPayloadBid_eq_acce
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
     ∃ state advanced limit,
-      store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩ ∧
-        processSlots config checks state signed.message.slot = .ok advanced ∧
+      store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+        parentStateAtSlot config fork checks signed.message.parentBlockRoot state
+          signed.message.slot = .ok advanced ∧
         getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit ∧
         (seen.recordExecutionPayloadBid signed).executionPayloadBidCount (signed.message.slot,
           signed.message.parentBlockHash, signed.message.parentBlockRoot,
@@ -461,7 +662,7 @@ theorem executionPayloadBidCount_le_limit_of_validateExecutionPayloadBid_eq_acce
   rw [executionPayloadBidCount_recordExecutionPayloadBid]
   omega
 
-/-- For a valid bid on the latest payload, the store holds the envelope of its parent block.
+/-- For a valid bid on the latest payload, the store holds the envelope of a parent from Gloas.
 
 No exit request of that envelope has both the key and the address of its builder.
 
@@ -474,10 +675,13 @@ theorem exists_envelope_of_validateExecutionPayloadBid_eq_accept
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
     ∃ state advanced builder,
-      store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩ ∧
-        processSlots config checks state signed.message.slot = .ok advanced ∧
+      store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+        parentStateAtSlot config fork checks signed.message.parentBlockRoot state
+          signed.message.slot = .ok advanced ∧
         (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder ∧
         (signed.message.parentBlockHash = (advanced.latestExecutionPayloadBid gloas).blockHash →
+          ∀ parent, store.blocks[signed.message.parentBlockRoot]? = some parent →
+            .glamsterdam ≤ parent.fork →
           ∃ envelope : ForkedExecutionPayloadEnvelope preset,
             store.payloads[signed.message.parentBlockRoot]? = some envelope ∧
             ∀ request ∈ ((envelope.executionRequestsAt fork gloas).builderExits gloas).data,
@@ -485,9 +689,13 @@ theorem exists_envelope_of_validateExecutionPayloadBid_eq_accept
                 request.sourceAddress ≠ builder.executionAddress) := by
   obtain ⟨state, advanced, builder, held, slots, found, exit⟩ :=
     builderMayExit_of_validateExecutionPayloadBid_eq_accept valid
-  refine ⟨state, advanced, builder, held, slots, found, fun latest => ?_⟩
+  refine ⟨state, advanced, builder, held, slots, found, fun latest parent known later => ?_⟩
   have value := builderMayExit_eq_ok_iff.mp exit
   rw [ite_eq_left_of_eq_true _ _ (eq_true latest)] at value
+  obtain ⟨parent', known', value⟩ := value
+  obtain rfl : parent' = parent := Option.some.inj (known'.symm.trans known)
+  have notEarly : ¬ parent'.fork < Fork.glamsterdam := Nat.not_lt_of_le later
+  simp only [notEarly, ↓reduceIte] at value
   obtain ⟨envelope, stored, exits⟩ := value
   refine ⟨envelope, stored, fun request mem key address => ?_⟩
   simpa using exits.mpr ⟨request, mem, key, address⟩
@@ -497,7 +705,8 @@ theorem exists_envelope_of_validateExecutionPayloadBid_eq_accept
 section Chain
 
 variable {timely onHead compatible active covered exiting valid : Bool}
-  {parent : ForkedBeaconBlock preset} {state advanced : BeaconState preset fork}
+  {parent : ForkedBeaconBlock preset} {parentState : ForkedBeaconState preset}
+  {advanced : BeaconState preset fork}
   {lookahead : Epoch} {dependentRoot : Root} {preferences : ProposerPreferences}
   {parentGasLimit due : UInt64} {randao : Bytes32} {builder : Builder} {limit : UInt64}
 
@@ -514,19 +723,21 @@ theorem validateExecutionPayloadBid_eq
     (clock : store.isCurrentOrNextSlot config signed.message.slot currentTimeMs = .ok timely)
     (deadline : store.previousPayloadAttestationDueMs config signed.message.slot = .ok due)
     (known : store.blocks[signed.message.parentBlockRoot]? = some parent)
-    (held : store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩)
-    (reach : addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD = .ok lookahead)
+    (held : store.blockStates[signed.message.parentBlockRoot]? = some parentState)
+    (reach : addChecked (getCurrentEpoch parentState.state) preset.MIN_SEED_LOOKAHEAD =
+      .ok lookahead)
     (dependent : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
     (preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) =
       some preferences)
-    (payload : seen.executionPayloadGasLimitFor signed.message.parentBlockHash =
+    (payload : seen.parentGasLimitFor store parent signed.message.parentBlockHash =
       some parentGasLimit)
     (gas : isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
       preferences.targetGasLimit = .ok compatible)
     (branch : store.isBidCompatibleWithHead config gloas signed.message = .ok onHead)
-    (mix : getRandaoMix state (getCurrentEpoch state) = .ok randao)
-    (slots : processSlots config checks state signed.message.slot = .ok advanced)
+    (mix : getRandaoMix parentState.state (getCurrentEpoch parentState.state) = .ok randao)
+    (slots : parentStateAtSlot config fork checks signed.message.parentBlockRoot parentState
+      signed.message.slot = .ok advanced)
     (found : (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder)
     (activity : isActiveBuilder advanced gloas signed.message.builderIndex = .ok active)
     (bidLimit : getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit)
@@ -574,8 +785,9 @@ theorem validateExecutionPayloadBid_eq
         (ignoreUnless (!exiting) "builder may exit").andThen fun _ =>
         rejectUnless valid "invalid bid signature") := by
   unfold validateExecutionPayloadBid
-  have stateRead := Store.blockState_ok_iff.mpr held
-  simp only [clock, deadline, known, held, stateRead,
+  -- The parent state is read at its own fork, for the fields that every fork has.
+  obtain ⟨parentFork, state⟩ := parentState
+  simp only [clock, deadline, known, held,
     reach, dependent, preferred, payload, gas, branch, mix,
     slots, found, activity, bidLimit, funds, exit, signature, bind, Except.bind, pure,
     Except.pure, Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen,
@@ -587,19 +799,21 @@ theorem validateExecutionPayloadBid_eq_accept
     (clock : store.isCurrentOrNextSlot config signed.message.slot currentTimeMs = .ok timely)
     (deadline : store.previousPayloadAttestationDueMs config signed.message.slot = .ok due)
     (known : store.blocks[signed.message.parentBlockRoot]? = some parent)
-    (held : store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩)
-    (reach : addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD = .ok lookahead)
+    (held : store.blockStates[signed.message.parentBlockRoot]? = some parentState)
+    (reach : addChecked (getCurrentEpoch parentState.state) preset.MIN_SEED_LOOKAHEAD =
+      .ok lookahead)
     (dependent : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
     (preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) =
       some preferences)
-    (payload : seen.executionPayloadGasLimitFor signed.message.parentBlockHash =
+    (payload : seen.parentGasLimitFor store parent signed.message.parentBlockHash =
       some parentGasLimit)
     (gas : isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
       preferences.targetGasLimit = .ok compatible)
     (branch : store.isBidCompatibleWithHead config gloas signed.message = .ok onHead)
-    (mix : getRandaoMix state (getCurrentEpoch state) = .ok randao)
-    (slots : processSlots config checks state signed.message.slot = .ok advanced)
+    (mix : getRandaoMix parentState.state (getCurrentEpoch parentState.state) = .ok randao)
+    (slots : parentStateAtSlot config fork checks signed.message.parentBlockRoot parentState
+      signed.message.slot = .ok advanced)
     (found : (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder)
     (activity : isActiveBuilder advanced gloas signed.message.builderIndex = .ok active)
     (bidLimit : getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit)
@@ -635,19 +849,21 @@ theorem validateExecutionPayloadBid_ignored {reason : String}
     (clock : store.isCurrentOrNextSlot config signed.message.slot currentTimeMs = .ok timely)
     (deadline : store.previousPayloadAttestationDueMs config signed.message.slot = .ok due)
     (known : store.blocks[signed.message.parentBlockRoot]? = some parent)
-    (held : store.blockStates[signed.message.parentBlockRoot]? = some ⟨fork, state⟩)
-    (reach : addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD = .ok lookahead)
+    (held : store.blockStates[signed.message.parentBlockRoot]? = some parentState)
+    (reach : addChecked (getCurrentEpoch parentState.state) preset.MIN_SEED_LOOKAHEAD =
+      .ok lookahead)
     (dependent : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
     (preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) =
       some preferences)
-    (payload : seen.executionPayloadGasLimitFor signed.message.parentBlockHash =
+    (payload : seen.parentGasLimitFor store parent signed.message.parentBlockHash =
       some parentGasLimit)
     (gas : isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
       preferences.targetGasLimit = .ok compatible)
     (branch : store.isBidCompatibleWithHead config gloas signed.message = .ok onHead)
-    (mix : getRandaoMix state (getCurrentEpoch state) = .ok randao)
-    (slots : processSlots config checks state signed.message.slot = .ok advanced)
+    (mix : getRandaoMix parentState.state (getCurrentEpoch parentState.state) = .ok randao)
+    (slots : parentStateAtSlot config fork checks signed.message.parentBlockRoot parentState
+      signed.message.slot = .ok advanced)
     (found : (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder)
     (activity : isActiveBuilder advanced gloas signed.message.builderIndex = .ok active)
     (bidLimit : getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit)

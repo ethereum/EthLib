@@ -1,6 +1,8 @@
 module
 
 public import EthLib.Consensus.Proofs.ForkChoice.Reachable
+public import EthLib.Consensus.Proofs.Transition.PayloadInputs
+public import EthLib.Consensus.Proofs.Transition.RootLinks
 
 /-!
 # Proofs: the stores that the handlers reach over every fork
@@ -9,9 +11,9 @@ A store is reachable over every fork when the handlers build it from an anchor.
 
 Each handler runs at the fork of its object, and a tick at any time.
 
-No handler crosses an upgrade yet.
+A block runs from the state of its parent across the upgrades on the way.
 
-Each reads the state of a parent, a target, its own block or the justified checkpoint at its fork.
+So does the state of the target of an attestation, up to the start of its epoch.
 
 In such a store the blocks, states and payloads agree on their forks.
 
@@ -19,9 +21,7 @@ The state after a block is at the fork of the block.
 
 A payload is at the fork of its block, from Gloas.
 
-The state of a checkpoint is at the fork of the state after its block.
-
-That equality is a limit of the model: the spec upgrades a state that it advances past a fork.
+The state of a checkpoint is at or after the fork of the state after its block.
 
 The maps of the payload committee hold only blocks from Gloas.
 
@@ -971,6 +971,260 @@ theorem Reachable.blockState_of_block (reachable : Reachable config anchorState 
       exact ⟨_, rfl⟩
     · simp only [same, ↓reduceIte] at held ⊢
       exact ih held
+
+/-! ## The invariants of the block topic over every fork -/
+
+/-- A block across the upgrades runs on a state at an earlier slot.
+
+It leaves the state at its own slot.
+
+It keeps the genesis time, and from Gloas it leaves its own bid as the latest bid. -/
+private theorem stateTransitionAcross_facts {fork : Fork} {checks : SignatureChecks}
+    {engine : ExecutionEngine preset fork} {forked : ForkedBeaconState preset}
+    {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
+    {after : BeaconState preset fork}
+    (computed :
+      stateTransitionAcross config checks engine forked signed validateResult = .ok after) :
+    forked.state.slot < signed.message.slot ∧ after.slot = signed.message.slot ∧
+      after.genesisTime = forked.state.genesisTime ∧
+      ∀ gloas : .glamsterdam ≤ fork,
+        after.latestExecutionPayloadBid gloas =
+          (signed.message.body.signedExecutionPayloadBid gloas).message := by
+  obtain ⟨advanced, slots, applied⟩ := stateTransitionAcross_ok computed
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+  have frame := frame_processBlock run.processedOk
+  have reached := processSlotsAcross_slot slots
+  exact ⟨reached.1, frame.slot.trans reached.2,
+    frame.genesisTime.trans (genesisTime_processSlotsAcross slots),
+    fun gloas => latestExecutionPayloadBid_processBlock gloas run.processedOk⟩
+
+/-- A store with the same blocks and states keeps its links at every fork. -/
+private theorem linkedAll_of_maps {orphanParent : Root} {after : Store preset}
+    (linked : ∀ other, store.Linked other orphanParent)
+    (blocks : after.blocks = store.blocks) (states : after.blockStates = store.blockStates) :
+    ∀ other, after.Linked other orphanParent :=
+  fun other => (linked other).of_maps blocks states
+
+/-- A new block keeps the links at every fork under three conditions.
+
+The state of its parent, of any fork, must sit at an earlier slot, and its own state at its slot.
+
+Its root must differ from the given parent root. -/
+private theorem linkedAll_insert {orphanParent root : Root} {after : Store preset}
+    {fork : Fork} {block : BeaconBlock preset fork} {pre : ForkedBeaconState preset}
+    {state : BeaconState preset fork} (linked : ∀ other, store.Linked other orphanParent)
+    (new : store.blocks[root]? = none) (notOrphanParent : root ≠ orphanParent)
+    (parentState : store.blockStates[block.parentRoot]? = some pre)
+    (earlier : pre.state.slot < block.slot) (atSlot : state.slot = block.slot)
+    (blocks : after.blocks = store.blocks.insert root ⟨fork, block⟩)
+    (states : after.blockStates = store.blockStates.insert root ⟨fork, state⟩) :
+    ∀ other, after.Linked other orphanParent := by
+  obtain ⟨parent, parentFound, parentLe⟩ := (linked pre.fork).stateAfter _ pre.state parentState
+  have parentNe : block.parentRoot ≠ root := fun same => by
+    rw [same, new] at parentFound
+    cases parentFound
+  intro other
+  refine ⟨fun r s found => ?_, fun r b found unknown => ?_, fun r b p found parentOf => ?_⟩
+  · rw [states, getElem?_insert_root] at found
+    rw [blocks, getElem?_insert_root]
+    by_cases same : root = r
+    · simp only [same, ↓reduceIte, Option.some.injEq, ForkedBeaconState.mk.injEq] at found ⊢
+      obtain ⟨rfl, found⟩ := found
+      obtain rfl := eq_of_heq found
+      exact ⟨_, rfl, atSlot ▸ UInt64.le_refl _⟩
+    · simp only [same, ↓reduceIte] at found ⊢
+      exact (linked other).stateAfter r s found
+  · rw [blocks, getElem?_insert_root] at found unknown
+    by_cases same : root = r
+    · simp only [same, ↓reduceIte, Option.some.injEq] at found
+      subst found
+      simp only [ForkedBeaconBlock.parentRoot_mk, Ne.symm parentNe, ↓reduceIte, parentFound]
+        at unknown
+      cases unknown
+    · simp only [same, ↓reduceIte] at found
+      by_cases hits : root = b.parentRoot
+      · simp [hits] at unknown
+      · simp only [hits, ↓reduceIte] at unknown
+        exact (linked other).orphan r b found unknown
+  · rw [blocks, getElem?_insert_root] at found parentOf
+    by_cases same : root = r
+    · simp only [same, ↓reduceIte, Option.some.injEq] at found
+      subst found
+      simp only [ForkedBeaconBlock.parentRoot_mk, Ne.symm parentNe, ↓reduceIte, parentFound,
+        Option.some.injEq] at parentOf
+      subst parentOf
+      exact UInt64.lt_of_le_of_lt parentLe earlier
+    · simp only [same, ↓reduceIte] at found
+      by_cases hits : root = b.parentRoot
+      · have orphaned := (linked other).orphan r b found (hits ▸ new)
+        exact absurd (hits.trans orphaned) notOrphanParent
+      · simp only [hits, ↓reduceIte] at parentOf
+        exact (linked other).parentsBelow r b p found parentOf
+
+/-- A reachable store is linked at every fork under the parent root of the anchor.
+
+Otherwise it knows that root.
+
+That needs the anchor block at or before the slot of the anchor state. -/
+theorem Reachable.linked (reachable : Reachable config anchorState anchorBlock store)
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) :
+    (∀ other, store.Linked other anchorBlock.parentRoot) ∨
+      store.blocks.contains anchorBlock.parentRoot := by
+  induction reachable with
+  | @anchor st made =>
+    -- The anchor store keeps one state, of the anchor fork.
+    obtain ⟨anchorRoot, -, -, states⟩ := getForkchoiceStore_maps made
+    have only : ∀ {root : Root} {forked : ForkedBeaconState preset},
+        st.blockStates[root]? = some forked → forked.fork = anchorFork := by
+      intro root forked found
+      rw [states, getElem?_insert_root] at found
+      by_cases same : anchorRoot = root
+      · simp only [same, ↓reduceIte, Option.some.injEq] at found
+        rw [← found]
+      · simp [same] at found
+    exact (linked_getForkchoiceStore made anchorSlot).imp_left (·.of_fork only)
+  | tick _ ticked holds =>
+    obtain ⟨-, -, blocks, states⟩ := onTick_frame ticked
+    exact holds.imp (linkedAll_of_maps · blocks states) (blocks ▸ ·)
+  | attestation _ attested holds =>
+    obtain ⟨-, blocks, states, -⟩ := onAttestation_frame attested
+    exact holds.imp (linkedAll_of_maps · blocks states) (blocks ▸ ·)
+  | attesterSlashing _ slashed holds =>
+    obtain ⟨-, blocks, states, -⟩ := onAttesterSlashing_frame slashed
+    exact holds.imp (linkedAll_of_maps · blocks states) (blocks ▸ ·)
+  | payloadAttestation _ voted holds =>
+    obtain ⟨-, blocks, states⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
+    exact holds.imp (linkedAll_of_maps · blocks states) (blocks ▸ ·)
+  | envelope _ accepted holds =>
+    obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
+    exact holds.imp (linkedAll_of_maps · blocks states) (blocks ▸ ·)
+  | @block fork before after checks sources signed _ added holds =>
+    rcases onBlock_same_or_insert added with same | ⟨blockRoot, -, new, blocks, inserted⟩
+    · exact same ▸ holds
+    obtain ⟨pre, state, parentState, transition, states⟩ := inserted
+    have contains : ∀ root, before.blocks.contains root → after.blocks.contains root := by
+      intro root known
+      rw [blocks, Std.TreeMap.contains_insert]
+      exact Bool.or_eq_true_iff.mpr (.inr known)
+    rcases holds with linked | known
+    · by_cases hits : blockRoot = anchorBlock.parentRoot
+      · right
+        rw [blocks, ← hits]
+        simp
+      · obtain ⟨earlier, atSlot, -⟩ := stateTransitionAcross_facts transition
+        exact .inl (linkedAll_insert linked new hits parentState earlier atSlot blocks states)
+    · exact .inr (contains _ known)
+
+/-- A store with the same states keeps one genesis time across the forks. -/
+private theorem oneGenesisTimeAcross_of_states {after : Store preset}
+    (one : store.OneGenesisTimeAcross) (states : after.blockStates = store.blockStates) :
+    after.OneGenesisTimeAcross :=
+  fun found otherFound => one (states ▸ found) (states ▸ otherFound)
+
+/-- All the states of a reachable store have one genesis time, whatever their forks.
+
+The anchor store keeps one state, and each block and each upgrade keeps the genesis time. -/
+theorem Reachable.oneGenesisTimeAcross
+    (reachable : Reachable config anchorState anchorBlock store) :
+    store.OneGenesisTimeAcross := by
+  induction reachable with
+  | @anchor st made =>
+    obtain ⟨anchorRoot, -, -, states⟩ := getForkchoiceStore_maps made
+    -- The only state is the anchor state.
+    have only : ∀ {r : Root} {s : ForkedBeaconState preset}, st.blockStates[r]? = some s →
+        s.state.genesisTime = anchorState.genesisTime := by
+      intro r s found
+      rw [states, getElem?_insert_root] at found
+      by_cases same : anchorRoot = r
+      · simp only [same, ↓reduceIte, Option.some.injEq] at found
+        rw [← found]
+      · simp [same] at found
+    intro _ _ _ _ found otherFound
+    rw [only found, only otherFound]
+  | tick _ ticked holds =>
+    exact oneGenesisTimeAcross_of_states holds (onTick_frame ticked).2.2.2
+  | attestation _ attested holds =>
+    exact oneGenesisTimeAcross_of_states holds (onAttestation_frame attested).2.2.1
+  | attesterSlashing _ slashed holds =>
+    exact oneGenesisTimeAcross_of_states holds (onAttesterSlashing_frame slashed).2.2.1
+  | payloadAttestation _ voted holds =>
+    exact oneGenesisTimeAcross_of_states holds
+      (onPayloadAttestationMessage_onlyPtcVotes voted).frame.2.2
+  | envelope _ accepted holds =>
+    exact oneGenesisTimeAcross_of_states holds (onExecutionPayloadEnvelope_frame accepted).2.2
+  | @block fork before after checks sources signed _ added holds =>
+    rcases onBlock_same_or_insert added with
+      same | ⟨blockRoot, -, -, -, pre, state, parentState, transition, states⟩
+    · exact same ▸ holds
+    -- Each state after the block has the genesis time of the parent state.
+    have sameGenesis : ∀ {r : Root} {kept : ForkedBeaconState preset},
+        after.blockStates[r]? = some kept → kept.state.genesisTime = pre.state.genesisTime := by
+      intro r kept found
+      rw [states, getElem?_insert_root] at found
+      by_cases same : blockRoot = r
+      · simp only [same, ↓reduceIte, Option.some.injEq] at found
+        rw [← found]
+        exact (stateTransitionAcross_facts transition).2.2.1
+      · simp only [same, ↓reduceIte] at found
+        exact holds found parentState
+    intro _ _ _ _ found otherFound
+    exact (sameGenesis found).trans (sameGenesis otherFound).symm
+
+/-- Each state of a reachable store has a block at its root, at every fork.
+
+From Gloas its latest bid has the block hash of the bid of that block.
+
+Or else its latest block hash is the block hash of its latest bid. -/
+theorem Reachable.statesKeepBids (reachable : Reachable config anchorState anchorBlock store)
+    -- The anchor state must meet the same condition with the anchor block.
+    (anchorBid : ∀ gloas : .glamsterdam ≤ anchorFork,
+      (anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+      anchorState.latestBlockHash gloas = (anchorState.latestExecutionPayloadBid gloas).blockHash)
+    (other : Fork) : store.StatesKeepBids other := by
+  induction reachable with
+  | anchor made =>
+    obtain ⟨anchorRoot, -, blocks, states⟩ := getForkchoiceStore_maps made
+    intro r s found
+    rw [states, getElem?_insert_root] at found
+    rw [blocks, getElem?_insert_root]
+    by_cases same : anchorRoot = r
+    · simp only [same, ↓reduceIte, Option.some.injEq, ForkedBeaconState.mk.injEq] at found ⊢
+      obtain ⟨rfl, found⟩ := found
+      obtain rfl := eq_of_heq found
+      exact ⟨anchorBlock, rfl, anchorBid⟩
+    · simp [same] at found
+  | tick _ ticked holds =>
+    obtain ⟨-, -, blocks, states⟩ := onTick_frame ticked
+    exact fun found => blocks ▸ holds (states ▸ found)
+  | attestation _ attested holds =>
+    obtain ⟨-, blocks, states, -⟩ := onAttestation_frame attested
+    exact fun found => blocks ▸ holds (states ▸ found)
+  | attesterSlashing _ slashed holds =>
+    obtain ⟨-, blocks, states, -⟩ := onAttesterSlashing_frame slashed
+    exact fun found => blocks ▸ holds (states ▸ found)
+  | payloadAttestation _ voted holds =>
+    obtain ⟨-, blocks, states⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
+    exact fun found => blocks ▸ holds (states ▸ found)
+  | envelope _ accepted holds =>
+    obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
+    exact fun found => blocks ▸ holds (states ▸ found)
+  | @block fork before after checks sources signed _ added holds =>
+    rcases onBlock_same_or_insert added with
+      same | ⟨blockRoot, -, -, blocks, pre, state, -, transition, states⟩
+    · exact same ▸ holds
+    intro r kept found
+    rw [states, getElem?_insert_root] at found
+    rw [blocks, getElem?_insert_root]
+    by_cases same : blockRoot = r
+    · simp only [same, ↓reduceIte, Option.some.injEq, ForkedBeaconState.mk.injEq] at found ⊢
+      obtain ⟨rfl, found⟩ := found
+      obtain rfl := eq_of_heq found
+      -- A block leaves its own bid as the latest bid of the state after it.
+      exact ⟨_, rfl, fun gloas =>
+        .inl (congrArg (·.blockHash) ((stateTransitionAcross_facts transition).2.2.2 gloas))⟩
+    · simp only [same, ↓reduceIte] at found ⊢
+      exact holds found
 
 /-- Before Gloas a store that the handlers build at the fork of the anchor holds no payload. -/
 theorem ReachableAt.payloads_eq_empty_of_lt
