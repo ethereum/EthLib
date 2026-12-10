@@ -161,9 +161,10 @@ theorem twoThirds_of_leakRun_start (altair : .altair ≤ fork)
     (bands : preset.IncrementWithinUpwardBand)
     (biasPos : 0 < config.INACTIVITY_SCORE_BIAS.toNat)
     (quotientPos : 0 < (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
     {states slotted : Nat → BeaconState preset fork} {epochs threshold start : Nat}
     {voters : List ValidatorIndex} {absents : List Nat}
-    {keys : Nat → Cryptography.Bls.BLSPubkey} {largest : Nat → Gwei}
+    {keys : Nat → Cryptography.Bls.BLSPubkey}
     {voterKeys : ValidatorIndex → Cryptography.Bls.BLSPubkey} {stake : ValidatorIndex → Nat}
     {total voterTotal : Gwei}
     (ends : ∀ t < epochs, ((states t).slot + 1) % preset.SLOTS_PER_EPOCH = 0)
@@ -176,9 +177,6 @@ theorem twoThirds_of_leakRun_start (altair : .altair ≤ fork)
     (untargeted : ∀ t < epochs, ∀ electra : .pectra ≤ fork,
       ∀ consolidation ∈ ((states t).pendingConsolidations electra).data,
         consolidation.targetIndex.toNat ∉ absents)
-    (capped : ∀ j ∈ absents, ∀ t < epochs, ∀ validator,
-      (states t).validators.data[j]? = some validator →
-        withdrawalMaxEffectiveBalance preset fork validator = largest j)
     -- On mainnet a validator that exits is no longer eligible.
     --
     -- So the threshold must be at least the effective balance of an absent validator when it exits.
@@ -193,9 +191,8 @@ theorem twoThirds_of_leakRun_start (altair : .altair ≤ fork)
       (states 0).balances.data[j]? = some balance ∧
       validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0 ∧
       (balance.toNat ≤ validator.effectiveBalance.toNat + preset.upwardBand ∨
-        largest j ≤ validator.effectiveBalance) ∧
+        withdrawalMaxEffectiveBalance preset fork validator ≤ validator.effectiveBalance) ∧
       balance.toNat ≤ start)
-    (largestAligned : ∀ j ∈ absents, largest j % preset.EFFECTIVE_BALANCE_INCREMENT = 0)
     (thresholdAligned : threshold % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
     (wide : preset.downwardBand < threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- The voters are distinct.
@@ -282,8 +279,8 @@ theorem twoThirds_of_leakRun_start (altair : .altair ≤ fork)
   have summed : (voters.map stake).sum ≤ voterTotal.toNat := by
     rw [totalEq, Models.stake, List.sum_toFinset _ distinct]
     exact Nat.le_trans (List.sum_le_sum each) (Nat.le_max_right _ _)
-  exact twoThirds_of_leakRun altair apart bands biasPos quotientPos ends epochSlot quiet within
-    unnamed untargeted capped absent started largestAligned thresholdAligned wide active voting
-    covered (Nat.le_trans strong summed) long
+  exact twoThirds_of_leakRun altair apart bands biasPos quotientPos caps aligned ends epochSlot
+    quiet within unnamed untargeted absent started thresholdAligned wide active voting covered
+    (Nat.le_trans strong summed) long
 
 end EthLib.Consensus

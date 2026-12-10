@@ -1244,8 +1244,10 @@ private theorem BalanceDown.balanceNotRaised {index : Nat} (down : BalanceDown i
   subst atFinal
   exact ⟨_, Array.getElem?_eq_getElem held, low⟩
 
-/-- A block keeps the balance of a validator that it does not credit, and does not raise it. -/
-private theorem down_processBlock
+/-- A block keeps the balance of a validator that it does not credit, and does not raise it.
+
+The balance also does not rise after the payload of the parent, nor after the operations. -/
+theorem down_processBlock_parts
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) {index : Nat}
@@ -1257,8 +1259,12 @@ private theorem down_processBlock
         member.2 = true → member.1 ≠ validator.pubkey)
     (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (block.body.deposits before).data,
       deposit.data.pubkey ≠ validator.pubkey) :
-    BalanceDown index state after := by
+    ∃ run : BlockRun config checks engine state block, after = run.result ∧
+      BalanceDown index state run.input.parented ∧
+      BalanceDown index run.input.parented run.operated ∧
+      BalanceDown index run.operated after := by
   obtain ⟨run, rfl⟩ := processBlock_ok computed
+  refine ⟨run, rfl, ?_⟩
   -- From Gloas the payload of the parent runs first, and keeps the fields and the keys.
   have paid : BalanceDown index state run.input.parented ∧ BlockFixed state run.input.parented ∧
       validatorKeys state <+: validatorKeys run.input.parented := by
@@ -1288,7 +1294,7 @@ private theorem down_processBlock
   have kept := before.trans (kept_processOperations apart run.operatedOk
     ((Steady.proposer apart before.2.1).trans read) notProposer atNow
     (by rw [sameKey]; exact undeposited))
-  refine paid.1.trans (kept.1.trans ?_)
+  refine ⟨paid.1, kept.1, ?_⟩
   -- From Altair the sync aggregate reads the committee and the proposer of the state before.
   by_cases altair : .altair ≤ fork
   · obtain ⟨final, atFinal, finalKey⟩ :=
@@ -1302,6 +1308,24 @@ private theorem down_processBlock
   -- Before Altair no sync aggregate runs, so the result is the state after the operations.
   · rw [run.result_of_lt_altair (Nat.lt_of_not_le altair)]
     exact BalanceDown.refl _ _
+
+/-- A block keeps the balance of a validator that it does not credit, and does not raise it. -/
+private theorem down_processBlock
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    {block : BeaconBlock preset fork}
+    (computed : processBlock config checks engine state block = .ok after) {index : Nat}
+    {validator : Validator} (found : state.validators.data[index]? = some validator)
+    (notProposer : block.proposerIndex.toNat ≠ index)
+    (unsigned : ∀ altair : .altair ≤ fork,
+      ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
+        (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
+        member.2 = true → member.1 ≠ validator.pubkey)
+    (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (block.body.deposits before).data,
+      deposit.data.pubkey ≠ validator.pubkey) :
+    BalanceDown index state after := by
+  obtain ⟨_, rfl, paid, kept, synced⟩ :=
+    down_processBlock_parts apart computed found notProposer unsigned undeposited
+  exact paid.trans (kept.trans synced)
 
 /-- A block raises no balance of a validator that it does not credit.
 

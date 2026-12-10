@@ -37,9 +37,10 @@ private theorem balance_of_processEffectiveBalanceUpdates
 theorem withdrawalMaxEffectiveBalance_of_credentials {old new : Validator}
     (same : new.withdrawalCredentials = old.withdrawalCredentials) :
     withdrawalMaxEffectiveBalance preset fork new =
-      withdrawalMaxEffectiveBalance preset fork old := by
-  unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance hasCompoundingWithdrawalCredential
-  rw [same]
+      withdrawalMaxEffectiveBalance preset fork old :=
+  withdrawalMaxEffectiveBalance_of_compounding (by
+    unfold hasCompoundingWithdrawalCredential
+    rw [same])
 
 /-- One leak epoch of a validator, from Altair: its balance does not rise.
 
