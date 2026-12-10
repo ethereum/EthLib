@@ -2106,7 +2106,8 @@ So an account that holds an indicator of EIP-7851 before a block has its key dis
 Disabled means that the key signs no transaction and no authorization (`Proofs/Transactions/EcdsaDisabled.lean`).
 For a frame transaction, that holds because the default code runs only at an account with no code.
 A frame at such an account succeeds only when its call to the account starts and ends with no error, never by the default code (`executeFrame_call_of_ecdsaDisabled`).
-From Hegotá, ECRECOVER returns the address of such an account only when the account vouches for the call in its own transient storage, by EIP-8151 (`output_checkSignerCode_of_isEcdsaDisabledDelegation`).
+From Hegotá, ECRECOVER returns the address of a signer whose code is neither empty nor an indicator of EIP-7702 only when the signer vouches for the call in its own transient storage, by EIP-8151 (`output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation`).
+An indicator of EIP-7851 is such code, so the same holds for such an account (`output_checkSignerCode_of_isEcdsaDisabledDelegation`).
 With a vouch and the gas for the check, it returns the address that it recovered, whatever the code of the signer (`output_checkSignerCode_of_vouched`).
 As EIP-8151 notes, only TSTORE in code that runs as the account writes that storage, so the key alone gets no address back; no theorem here states that.
 A call and a creation keep `IndicatorsStored` (`indicatorsStored_processMessage`, `Proofs/Evm/Call/IndicatorsStored.lean`), and so do a transaction, a frame transaction and a block (`processTransaction_indicatorsStored`, `processFrameTransaction_indicatorsStored`, `stateTransition_indicatorsStored`).
