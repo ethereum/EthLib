@@ -732,6 +732,17 @@ theorem keyValidatePoint_of_isValidDepositSignature {pubkey : BLSPubkey}
   simp only [pure, Except.pure, Except.ok.injEq] at verified
   exact Signatures.keyValidatePoint_of_verify verified
 
+/-- With the BLS checks, each key of a state whose keys are witnessed passes validation. -/
+theorem DepositsWitnessed.keysValid {state : BeaconState preset fork}
+    (held : DepositsWitnessed config .bls inputs state) :
+    ∀ validator ∈ state.validators.data,
+      ∃ point, G1.keyValidatePoint validator.pubkey.bytes = .ok point := by
+  intro validator member
+  obtain ⟨_, -, key, accepted⟩ := held.keys validator.pubkey
+    (List.mem_map_of_mem (Array.mem_toList_iff.mpr member))
+  rw [← key]
+  exact keyValidatePoint_of_isValidDepositSignature accepted
+
 /-- With the BLS checks, each key of a run from a Phase 0 genesis of deposits passes validation.
 
 Each key is that of a deposit that the deposit check accepts, at genesis or in a block. -/
@@ -742,12 +753,8 @@ theorem Run.keysValid {g last : ForkedBeaconState preset} {eth1BlockHash : Hash3
         .ok g.state)
     (run : Run config .bls g last) :
     ∀ validator ∈ last.state.validators.data,
-      ∃ point, G1.keyValidatePoint validator.pubkey.bytes = .ok point := by
-  intro validator member
-  obtain ⟨_, -, key, accepted⟩ := (run.depositsWitnessed initialized).keys validator.pubkey
-    (List.mem_map_of_mem (Array.mem_toList_iff.mpr member))
-  rw [← key]
-  exact keyValidatePoint_of_isValidDepositSignature accepted
+      ∃ point, G1.keyValidatePoint validator.pubkey.bytes = .ok point :=
+  (run.depositsWitnessed initialized).keysValid
 
 /-- With the BLS checks, each key that an epoch transition reads passes validation.
 
@@ -777,11 +784,7 @@ theorem Run.keysValid_of_epochTrace {g x : ForkedBeaconState preset} {eth1BlockH
   have second : Kept config .bls inputs cached reached :=
     trace.transport (Kept config .bls inputs) Kept.refl (fun one two => one.trans two)
       fun _ _ _ _ ok => .epochStage ok
-  intro validator member
-  obtain ⟨_, -, key, accepted⟩ := ((first.trans second).2 held).keys validator.pubkey
-    (List.mem_map_of_mem (Array.mem_toList_iff.mpr member))
-  rw [← key]
-  exact keyValidatePoint_of_isValidDepositSignature accepted
+  exact ((first.trans second).2 held).keysValid
 
 /-- With the BLS checks, each key of a state that a slot reaches from a run passes validation.
 
@@ -800,10 +803,6 @@ theorem Run.keysValid_of_advanceSlot {g x : ForkedBeaconState preset} {eth1Block
   let inputs := fun data => (∃ deposit ∈ deposits, deposit.data = data) ∨ tail.Deposit data
   have held : DepositsWitnessed config .bls inputs x.state := tail.depositsWitnessed initialized
   have slot : Kept config .bls inputs x.state advanced := .advanceSlot advancedOk
-  intro validator member
-  obtain ⟨_, -, key, accepted⟩ := (slot.2 held).keys validator.pubkey
-    (List.mem_map_of_mem (Array.mem_toList_iff.mpr member))
-  rw [← key]
-  exact keyValidatePoint_of_isValidDepositSignature accepted
+  exact (slot.2 held).keysValid
 
 end EthLib.Consensus

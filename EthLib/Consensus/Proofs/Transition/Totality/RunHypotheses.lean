@@ -3,7 +3,8 @@ module
 public import EthLib.Consensus.Proofs.Transition.Totality.EpochElectra
 public import EthLib.Consensus.Proofs.Transition.Totality.Quiet
 public import EthLib.Consensus.Transition.Genesis
-public import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
+public import EthLib.Consensus.Proofs.Transition.Trace
+import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
 
 /-!
 # Proofs: the hypotheses that a run of slots takes on the states it reaches
