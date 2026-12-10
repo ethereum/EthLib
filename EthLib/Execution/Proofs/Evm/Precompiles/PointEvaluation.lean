@@ -17,6 +17,7 @@ import EthLib.Base.Proofs.CodeInjective
 - Every successful call returns the same 64 bytes: 4096, then the BLS12-381 group order.
 - On the embedded setup, the check of the call is the KZG check of the cryptography layer.
 - An accepted proof satisfies the opening equation `c - y = w (τ - z)` of a well-formed setup.
+- A successful call reads `z` and `y` as integers below the BLS12-381 group order.
 -/
 
 @[expose] public section
@@ -90,12 +91,20 @@ theorem pointEvaluation_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArra
     intro h
     exact absurd h fits
 
-/-- A successful call has canonical encodings of both scalar inputs. -/
+/-- A successful call reads `z` and `y` as integers below `BLS_MODULUS`.
+
+They are bytes 32 to 64 and 64 to 96 of the call data.
+
+Source: [Point evaluation precompile][e4844] in EIP-4844.
+
+[e4844]: https://eips.ethereum.org/EIPS/eip-4844#point-evaluation-precompile -/
 theorem scalar_encodings_canonical_of_pointEvaluation_eq_ok
     {data : ByteArray} {gas : Nat} {out : ByteArray} (h : pointEvaluation data gas = .ok out) :
     ∃ fits : data.size = INPUT_BYTES,
+      -- The point `z`.
       EthLib.Base.ByteOrder.ofBE
         (readBytes data 32 32 (by simp [fits, INPUT_BYTES])).toList < Fr.modulus ∧
+      -- The value `y`.
       EthLib.Base.ByteOrder.ofBE
         (readBytes data 64 32 (by simp [fits, INPUT_BYTES])).toList < Fr.modulus := by
   obtain ⟨fits, -, -, hVerify, -⟩ := (pointEvaluation_eq_ok_iff data gas out).mp h
