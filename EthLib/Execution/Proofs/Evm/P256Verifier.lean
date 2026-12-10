@@ -153,6 +153,13 @@ theorem p256Verifier_size_key {key msg : Bytes32} {proof : ByteArray}
   obtain ⟨hsize, -, hkey, -⟩ := (p256Verifier_eq_true_iff key msg proof).mp h
   exact ⟨hsize, _, hkey⟩
 
+/-- The P-256 verifier accepts only a proof whose `s` is at most half the curve order. -/
+theorem lowS_of_p256Verifier {key msg : Bytes32} {proof : ByteArray}
+    (h : p256Verifier key msg proof = true) :
+    (claimWord proof 32).toNat ≤ Fn.modulus / 2 := by
+  obtain ⟨-, low, -⟩ := (p256Verifier_eq_true_iff key msg proof).mp h
+  exact low
+
 /-! ## Completeness from ECDSA verification and signing -/
 
 /-- A verified low-`s` P-256 signature proves its claim once the gas covers the verifier price. -/
