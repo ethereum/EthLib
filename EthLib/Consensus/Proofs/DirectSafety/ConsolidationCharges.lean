@@ -6,6 +6,7 @@ import EthLib.Consensus.Proofs.Transition.EffectiveKept
 import EthLib.Consensus.Proofs.Transition.PendingConsolidations
 import EthLib.Consensus.Proofs.Transition.ActiveKept
 import Batteries.Data.List.Perm
+import EthLib.Consensus.Proofs.Transition.DepartureQueue.Window
 
 /-!
 # Consolidation credits and the charges of their sources
@@ -439,5 +440,124 @@ private theorem block_queue {fork : Fork} {s t : BeaconState preset fork}
     simpa [charge, read, effectiveAt, found] using mem
 
 end Block
+
+section Run
+
+variable {w : ForkedBeaconState preset}
+
+/-- The bound of one entry of the queue along a run from `w`.
+
+An entry pending at `w` counts the larger of its source's effective balance and balance at `w`.
+
+An entry that the run queues counts the departure charge of its source.
+
+Each adds the source's balance above it at `w`, if any, and the source's credits along the run. -/
+private def entryBound {m : ForkedBeaconState preset} (run : Run config checks w m) :
+    PendingConsolidation × Option DepartureCharge → Nat
+  | (c, none) => max (effectiveAt w c.sourceIndex.toNat) (actualBalanceAt w c.sourceIndex.toNat) +
+      pathCredits c.sourceIndex.toNat run.balancePath
+  | (_, some d) => d.amount + ((actualBalanceAt w d.index - d.amount) +
+      pathCredits d.index run.balancePath)
+
+/-- A longer run bounds each entry by at least as much. -/
+private theorem entryBound_snoc {m m' : ForkedBeaconState preset} (run : Run config checks w m)
+    (step : Step config checks m m') (tag : PendingConsolidation × Option DepartureCharge) :
+    entryBound run tag ≤ entryBound (run.snoc step) tag := by
+  have credits (i : Nat) := Run.pathCredits_append run (Run.nil.snoc step) i
+  rcases tag with ⟨c, _ | d⟩
+  · have := credits c.sourceIndex.toNat
+    simp only [entryBound]
+    change _ ≤ _ + pathCredits _ (run.append (Run.nil.snoc step)).balancePath
+    omega
+  · have := credits d.index
+    simp only [entryBound]
+    change _ ≤ _ + (_ + pathCredits _ (run.append (Run.nil.snoc step)).balancePath)
+    omega
+
+/-- The tagged queue of a run from `w`: the entries pending at `w`, then those the run queued. -/
+private def tagged (w : ForkedBeaconState preset)
+    (added : List (PendingConsolidation × DepartureCharge)) :
+    List (PendingConsolidation × Option DepartureCharge) :=
+  (pendingQueue w).map (fun c => (c, none)) ++ added.map fun p => (p.1, some p.2)
+
+/-- The facts that a run from `w` keeps about its queue and its consolidation credits.
+
+The run has read the first `k` entries of the tagged queue, and the rest is its queue.
+
+The charges of the queued entries are charges of the run, each at most once.
+
+The consolidation credits are at most the bounds of the entries read. -/
+private def Ledger {m : ForkedBeaconState preset} (run : Run config checks w m)
+    (events : List (BalanceEvent preset)) : Prop :=
+  ∃ (added : List (PendingConsolidation × DepartureCharge)) (k : Nat),
+    k ≤ (tagged w added).length ∧
+    ((tagged w added).drop k).map (·.1) = pendingQueue m ∧
+    (added.map (·.2)).Subperm run.departureCharges ∧
+    (∀ p ∈ added, p.2.index = p.1.sourceIndex.toNat) ∧
+    consolidationCredits events ≤ (((tagged w added).take k).map (entryBound run)).sum
+
+/-- The consolidation credits of two lists add up. -/
+private theorem consolidationCredits_append (one two : List (BalanceEvent preset)) :
+    consolidationCredits (one ++ two) = consolidationCredits one + consolidationCredits two := by
+  simp [consolidationCredits]
+
+/-- The empty run has read nothing. -/
+private theorem Ledger.nil : Ledger (Run.nil : Run config checks w w) [] := by
+  refine ⟨[], 0, Nat.zero_le _, ?_, List.Subperm.refl _ |>.trans (by simp), by simp,
+    by simp [consolidationCredits]⟩
+  simp [tagged, List.map_map, Function.comp_def]
+
+/-- The source of each entry of the queue is in the registry. -/
+private theorem Ledger.present {m : ForkedBeaconState preset} {run : Run config checks w m}
+    {events : List (BalanceEvent preset)} (ledger : Ledger run events)
+    (sources : PendingSources w.state) :
+    ∀ c ∈ pendingQueue m, c.sourceIndex.toNat < m.state.validators.data.size := by
+  obtain ⟨added, k, -, queue, sub, index, -⟩ := ledger
+  intro c member
+  rw [← queue] at member
+  obtain ⟨tag, inside, rfl⟩ := List.mem_map.mp member
+  have size := run.registryLifecycle.size_le
+  rcases List.mem_append.mp (List.mem_of_mem_drop inside) with initial | queued
+  · obtain ⟨c, pending, rfl⟩ := List.mem_map.mp initial
+    unfold pendingQueue at pending
+    split at pending
+    · exact Nat.lt_of_lt_of_le (sources ‹_› c pending) size
+    · simp at pending
+  · obtain ⟨p, inAdded, rfl⟩ := List.mem_map.mp queued
+    have charge := sub.subset (List.mem_map_of_mem inAdded)
+    obtain ⟨a, b, -, -, post, -, -, z, -, found, -⟩ := run.departure_charge_site _ charge
+    rw [← index p inAdded]
+    exact Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp found).1
+      post.registryLifecycle.size_le
+
+/-- The effective balance of the source of an entry at the end of a run is within its bound. -/
+private theorem effective_le_entryBound {m : ForkedBeaconState preset}
+    (run : Run config checks w m) {added : List (PendingConsolidation × DepartureCharge)}
+    (sub : (added.map (·.2)).Subperm run.departureCharges)
+    (index : ∀ p ∈ added, p.2.index = p.1.sourceIndex.toNat) (sources : PendingSources w.state) :
+    ∀ tag ∈ tagged w added, effectiveAt m tag.1.sourceIndex.toNat ≤ entryBound run tag := by
+  intro tag member
+  rcases List.mem_append.mp member with initial | queued
+  · -- An entry pending at `w` gains at most its excess at `w` and its credits.
+    obtain ⟨c, pending, rfl⟩ := List.mem_map.mp initial
+    have present : c.sourceIndex.toNat < w.state.validators.data.size := by
+      unfold pendingQueue at pending
+      split at pending
+      · exact sources ‹_› c pending
+      · simp at pending
+    have gain := effective_gain_from_balance run _ present
+    simp only [entryBound]
+    rcases Nat.le_total (effectiveAt w c.sourceIndex.toNat)
+      (actualBalanceAt w c.sourceIndex.toNat) with le | le
+    · rw [Nat.max_eq_right le]; omega
+    · rw [Nat.max_eq_left le]; omega
+  · -- An entry that the run queued rises from its charge.
+    obtain ⟨p, inAdded, rfl⟩ := List.mem_map.mp queued
+    have rise := departureRise_charge_le run p.2 (sub.subset (List.mem_map_of_mem inAdded))
+    simp only [entryBound]
+    rw [← index p inAdded]
+    omega
+
+end Run
 
 end EthLib.Consensus.DirectSafety
