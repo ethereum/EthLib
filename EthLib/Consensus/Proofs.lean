@@ -212,6 +212,7 @@ public import EthLib.Consensus.Proofs.HonestBlockDeposits
 public import EthLib.Consensus.Proofs.HonestBlockInput
 public import EthLib.Consensus.Proofs.HonestContributionSignatures
 public import EthLib.Consensus.Proofs.HonestSlotAggregate
+public import EthLib.Consensus.Proofs.OnChainAggregate
 public import EthLib.Consensus.Proofs.HonestValidator
 public import EthLib.Consensus.Proofs.HonestProposer
 public import EthLib.Consensus.Proofs.HonestPtcSeat

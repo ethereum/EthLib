@@ -343,6 +343,80 @@ theorem committeeOfAggregate_eq_ok_iff {electra : .pectra ≤ fork}
   · rename_i none_
     simp [none_]
 
+/-- The indices of the set bits from a start increase strictly, and are at least the start. -/
+theorem filterMap_zipIdx_increasing (bits : List Bool) (start : Nat)
+    (small : start + bits.length ≤ 2 ^ 64) :
+    ((bits.zipIdx start).filterMap fun (bit, index) =>
+        if bit then some index.toUInt64 else none).Pairwise (· < ·) ∧
+      ∀ index ∈ (bits.zipIdx start).filterMap (fun (bit, index) =>
+        if bit then some index.toUInt64 else none), start ≤ index.toNat := by
+  induction bits generalizing start with
+  | nil => simp
+  | cons bit rest ih =>
+    obtain ⟨increasing, above⟩ := ih (start + 1) (by simp at small; omega)
+    have startNat : start.toUInt64.toNat = start := by
+      have lt : start < 2 ^ 64 := by simp at small; omega
+      rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' lt]
+    rw [List.zipIdx_cons, List.filterMap_cons]
+    cases bit with
+    | false =>
+      refine ⟨increasing, fun index member => ?_⟩
+      have := above index member
+      omega
+    | true =>
+      refine ⟨List.pairwise_cons.mpr ⟨fun index member => ?_, increasing⟩, fun index member => ?_⟩
+      · rw [UInt64.lt_iff_toNat_lt, startNat]
+        have := above index member
+        omega
+      · rcases List.mem_cons.mp member with rfl | member
+        · rw [startNat]
+        · have := above index member
+          omega
+
+/-- Joining arrays from an accumulator gives the accumulator, then each array in turn. -/
+theorem foldl_append_toList {α β : Type} (f : α → Array β) (l : List α) (acc : Array β) :
+    ((l.map f).foldl (· ++ ·) acc).toList = acc.toList ++ l.flatMap fun x => (f x).toList := by
+  induction l generalizing acc with
+  | nil => simp
+  | cons x rest ih => simp [ih]
+
+/-- From Electra, the committees that committee bits name are below their number. -/
+theorem lt_of_mem_getCommitteeIndices {count : Nat}
+    {bits : Serialization.Ssz.Bitvector count} {index : CommitteeIndex}
+    (member : index ∈ getCommitteeIndices bits) : index.toNat < count := by
+  unfold getCommitteeIndices at member
+  simp only [List.mem_filterMap, Option.ite_none_right_eq_some, Option.some.injEq,
+    List.mem_zipIdx_iff_getElem?, Prod.exists] at member
+  obtain ⟨bit, position, found, -, rfl⟩ := member
+  have inside := (List.getElem?_eq_some_iff.mp found).1
+  simp only [Vector.length_toList] at inside
+  rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']
+  exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) inside
+
+/-- The committees that committee bits name are the positions of the bits that are set. -/
+theorem mem_getCommitteeIndices {count : Nat} {bits : Serialization.Ssz.Bitvector count}
+    {index : CommitteeIndex} :
+    index ∈ getCommitteeIndices bits ↔
+      ∃ position : Fin count, bits.bits[position] = true ∧ position.val.toUInt64 = index := by
+  unfold getCommitteeIndices
+  simp only [List.mem_filterMap, Option.ite_none_right_eq_some, Option.some.injEq,
+    List.mem_zipIdx_iff_getElem?, Prod.exists]
+  constructor
+  · rintro ⟨bit, position, found, set, rfl⟩
+    obtain ⟨inside, read⟩ := List.getElem?_eq_some_iff.mp found
+    simp only [Vector.length_toList] at inside
+    refine ⟨⟨position, inside⟩, ?_, rfl⟩
+    simp only [Vector.getElem_toList] at read
+    rw [Fin.getElem_fin, read, set]
+  · rintro ⟨position, set, rfl⟩
+    exact ⟨true, position.val, by simpa [Fin.getElem_fin] using set, rfl, rfl⟩
+
+/-- The committees that committee bits name increase strictly. -/
+theorem getCommitteeIndices_sorted {count : Nat} (bits : Serialization.Ssz.Bitvector count)
+    (small : count ≤ 2 ^ 64) : (getCommitteeIndices bits).Pairwise (· < ·) := by
+  unfold getCommitteeIndices
+  exact (filterMap_zipIdx_increasing _ 0 (by simpa using small)).1
+
 /-- The order of the aggregates by their committee is transitive. -/
 theorem committee_le_trans (a b c : CommitteeIndex × Attestation preset fork)
     (ab : decide (a.1 ≤ b.1) = true) (bc : decide (b.1 ≤ c.1) = true) : decide (a.1 ≤ c.1) = true :=

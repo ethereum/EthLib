@@ -82,7 +82,7 @@ private theorem signature_of_coreVerify {pk msg sig dst : ByteArray}
   | some w => exact ⟨w, packBytes_of_exactBytes? hw⟩
 
 /-- A key that passes the core verification passes key validation. -/
-private theorem keyValidatePoint_of_coreVerify {pk msg sig dst : ByteArray}
+theorem keyValidatePoint_of_coreVerify {pk msg sig dst : ByteArray}
     (h : coreVerify pk msg sig dst = true) :
     ∃ v, packBytes v = pk ∧ ∃ P, G1.keyValidatePoint v = .ok P := by
   unfold coreVerify at h

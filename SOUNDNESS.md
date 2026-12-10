@@ -5760,8 +5760,22 @@ They are exactly the bits that its contributions set, each at the seat of its su
 When the signatures of the contributions aggregate to the point at infinity, the sync aggregate sets no bit instead, with that point as its signature.
 It also shows that the contributions name distinct subcommittees below the number of subnets.
 
-No theorem says that the on-chain aggregate of any network aggregates verifies, which rests on BLS and on the disjoint committees of the network aggregates.
-`processAttestation_honestSlotAggregate`, in the section on Casper FFG, shows it for the honest aggregate of a slot.
+`isValidIndexedAttestation_of_computeOnChainAggregate` (`Consensus/Proofs/OnChainAggregate.lean`) shows that, from Electra, the on-chain aggregate of network aggregates passes `isValidIndexedAttestation` with the BLS checks at a state when each of them passes it at that state.
+Every check reads that one state: the shuffle of the epoch of the slot, the committees at the slot, the keys of the registry and the domain of the target epoch.
+The network aggregates share one data, and each names exactly one committee of its slot, with one aggregation bit per member of it.
+`validateAggregateAndProof` rejects an aggregate that breaks either rule, but it reads the committee in the state of the vote's target, and no theorem relates that state to the state of the theorem.
+Their committees differ, and no validator attests in two of them; a proposer that joins two aggregates of one committee breaks the first, and the theorem then says nothing.
+Each attester is a member of its committee.
+`getBeaconCommittees_nodup` shows that the committees of a slot do not overlap when the shuffle of the slot fits 64 bits and the registry is within its limit.
+No theorem composes the two into the second condition.
+The theorem goes one way: an on-chain aggregate that passes says nothing of the network aggregates.
+The BLS step is `fastAggregateVerify_aggregate_of_verified` (`Cryptography/Proofs/Bls/AggregatePerm.lean`).
+Signatures that each pass `fastAggregateVerify` on one message under their own keys aggregate to a signature that passes under all of the keys, unless that aggregate is the point at infinity.
+It needs no condition on the keys, and so no proof of possession.
+The condition on the aggregate takes the place of the condition of `fastAggregateVerify_aggregate_of_groups` that the secret keys do not sum to zero.
+`computeOnChainAggregate_spec` gives that condition for every attestation that `computeOnChainAggregate` returns.
+`fastAggregateVerify_perm` shows that the order of the keys does not change the fast aggregate verification.
+`processAttestation_honestSlotAggregate`, in the section on Casper FFG, shows that an honest proposer's aggregate of a slot is also accepted by the attestation step.
 The Python suite checks the new state root against the state root of each valid sanity block case that the repository holds, at seven forks from Phase 0 to Heze.
 It checks the Eth1 vote, the pending deposit count, the custody requirement, the on-chain aggregate, the sync aggregate and the execution requests.
 The test works out the expected values from the guides, with py_ecc for the aggregate signatures.
