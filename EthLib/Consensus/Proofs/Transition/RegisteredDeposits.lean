@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.Transition.Operations
 public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Transition.EpochUpdates
 import EthLib.Consensus.Proofs.Transition.Genesis
@@ -734,9 +735,7 @@ theorem keyValidatePoint_of_isValidDepositSignature {pubkey : BLSPubkey}
 
 /-- With the BLS checks, each key of a state whose keys are witnessed passes validation. -/
 theorem DepositsWitnessed.keysValid {state : BeaconState preset fork}
-    (held : DepositsWitnessed config .bls inputs state) :
-    ∀ validator ∈ state.validators.data,
-      ∃ point, G1.keyValidatePoint validator.pubkey.bytes = .ok point := by
+    (held : DepositsWitnessed config .bls inputs state) : KeysValid state := by
   intro validator member
   obtain ⟨_, -, key, accepted⟩ := held.keys validator.pubkey
     (List.mem_map_of_mem (Array.mem_toList_iff.mpr member))
@@ -751,9 +750,7 @@ theorem Run.keysValid {g last : ForkedBeaconState preset} {eth1BlockHash : Hash3
     (initialized :
       initializeBeaconStateFromEth1 config .bls eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
-    (run : Run config .bls g last) :
-    ∀ validator ∈ last.state.validators.data,
-      ∃ point, G1.keyValidatePoint validator.pubkey.bytes = .ok point :=
+    (run : Run config .bls g last) : KeysValid last.state :=
   (run.depositsWitnessed initialized).keysValid
 
 /-- With the BLS checks, each key of a state that stages of an epoch reach passes validation.
@@ -770,8 +767,7 @@ theorem Run.keysValid_of_epochTrace {g x : ForkedBeaconState preset} {eth1BlockH
     (cachedOk : processSlot x.state = .ok cached) {stages : List EpochStage}
     {reached : BeaconState preset x.fork}
     (trace : EpochTrace (EpochStage.action config .bls) stages cached reached) :
-    ∀ validator ∈ reached.validators.data,
-      ∃ point, G1.keyValidatePoint validator.pubkey.bytes = .ok point := by
+    KeysValid reached := by
   let inputs := fun data => (∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data
   have held : DepositsWitnessed config .bls inputs x.state := run.depositsWitnessed initialized
   -- Caching the roots of the slot keeps the registry and the queue.
@@ -793,9 +789,7 @@ theorem Run.keysValid_of_advanceSlot {g x : ForkedBeaconState preset} {eth1Block
       initializeBeaconStateFromEth1 config .bls eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
     (tail : Run config .bls g x) {advanced : BeaconState preset x.fork}
-    (advancedOk : advanceSlot config .bls x.state = .ok advanced) :
-    ∀ validator ∈ advanced.validators.data,
-      ∃ point, G1.keyValidatePoint validator.pubkey.bytes = .ok point := by
+    (advancedOk : advanceSlot config .bls x.state = .ok advanced) : KeysValid advanced := by
   let inputs := fun data => (∃ deposit ∈ deposits, deposit.data = data) ∨ tail.Deposit data
   have held : DepositsWitnessed config .bls inputs x.state := tail.depositsWitnessed initialized
   have slot : Kept config .bls inputs x.state advanced := .advanceSlot advancedOk

@@ -64,6 +64,23 @@ theorem PubkeysDistinct.index_eq {state : BeaconState preset fork}
   exact unique.eq_of_getElem_eq (by simpa [validatorKeys] using hi)
     (by simpa [validatorKeys] using hj) (by simpa [validatorKeys] using key)
 
+/-- Every key of the registry passes validation. -/
+def KeysValid (state : BeaconState preset fork) : Prop :=
+  ∀ validator ∈ state.validators.data,
+    ∃ point, Cryptography.Bls.G1.keyValidatePoint validator.pubkey.bytes = .ok point
+
+/-- A state with the same keys keeps their validity. -/
+theorem KeysValid.of_keys {post : Fork} {state : BeaconState preset fork}
+    {after : BeaconState preset post} (same : validatorKeys after = validatorKeys state)
+    (valid : KeysValid state) : KeysValid after := by
+  intro validator member
+  have key : validator.pubkey ∈ validatorKeys after :=
+    List.mem_map_of_mem (Array.mem_toList_iff.mpr member)
+  rw [same] at key
+  obtain ⟨other, otherMember, otherKey⟩ := List.mem_map.mp key
+  rw [← otherKey]
+  exact valid other (Array.mem_toList_iff.mp otherMember)
+
 theorem balancesMatch_of_sameSizes (sizes : SameSizes state after)
     (holds : BalancesMatch state) : BalancesMatch after := by
   unfold BalancesMatch at holds ⊢
