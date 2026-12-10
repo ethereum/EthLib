@@ -5874,7 +5874,7 @@ Let the run account for each vote of the validator in its view.
 Then the clause holds for a vote that the run signs, or SHA-256 collides on the signing data of that vote and of one vote in the view.
 The premise is an assumption: no theorem shows that a node's view holds only votes that its signer accounts for.
 It fails on real inputs in at least two ways.
-A starting file that keeps only the latest messages of the key no longer records the older votes.
+A starting file that keeps only the latest messages of the key does not record the older votes.
 A vote recorded only in a file that the run imports partway through is not covered.
 
 When the node hash is a random oracle, `prEvent_signingRoot_le_two_pow` (`Consensus/Proofs/SigningRandomOracle.lean`) bounds the chance of finding two different messages of one type with one signing root whose counts fit their words, with the signing roots computed by the oracle.

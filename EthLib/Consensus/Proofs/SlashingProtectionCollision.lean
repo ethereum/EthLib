@@ -64,25 +64,9 @@ def AttestationSignerCovers (signingRootOf : AttestationData → Root) (pubkey :
     (⟨old.source.epoch, old.target.epoch, none⟩ : SignedAttestationRecord) ∈
       start.attestationsOf pubkey
 
-/-- A record without a signing root that a check passed is not slashable with the new vote.
-
-Such a record is a different vote from every new vote, so it excludes a double vote outright. -/
-private theorem isSlashableAttestationData_eq_false_of_isSlashableWith_none
-    {old data : AttestationData} {root : Root}
-    (passed : (⟨old.source.epoch, old.target.epoch, none⟩ : SignedAttestationRecord).isSlashableWith
-      data.source.epoch data.target.epoch root = false) :
-    isSlashableAttestationData old data = false ∧ isSlashableAttestationData data old = false := by
-  have unrooted : ((none : Option Root) != some root) = true := by simp
-  simp only [SignedAttestationRecord.isSlashableWith, unrooted, Bool.and_true, Bool.or_eq_false_iff,
-    beq_eq_false_iff_ne, Bool.and_eq_false_iff, decide_eq_false_iff_not] at passed
-  obtain ⟨⟨targets, around⟩, inside⟩ := passed
-  simp only [isSlashableAttestationData, Bool.or_eq_false_iff, Bool.and_eq_false_iff,
-    beq_eq_false_iff_ne, decide_eq_false_iff_not]
-  exact ⟨⟨.inr targets, inside⟩, ⟨.inr (Ne.symm targets), around⟩⟩
-
 /-- A vote that the signer accounts for is not slashable with a vote that it signs, in either order.
 
-Otherwise SHA-256 collides on their signing data: `findMessageCollision` returns the collision.
+Otherwise SHA-256 collides on their signing data, and the collision search returns it.
 
 It arises only when the two votes differ and share a signing root. -/
 theorem notSlashable_or_collision_of_attestationSignerCovers

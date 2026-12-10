@@ -4,9 +4,9 @@ public import EthLib.Consensus.Proofs.ForkChoice.HonestDuties
 public import EthLib.Consensus.Proofs.SlashingProtectionCollision
 
 /-!
-# Proofs: a signer that follows EIP-3076 meets the slashable clause of `MaySign`
+# Proofs: a signer that follows EIP-3076 meets the slashable clause of the honest signing rule
 
-`MaySign` asks that no vote of the validator in its view be slashable with the new vote.
+The rule asks that no vote of the validator in its view is slashable with the new vote.
 
 A signer accounts for a vote when it signed it, or its starting file records it.
 
@@ -23,7 +23,7 @@ open Base Serialization.Ssz Cryptography.Bls
 
 variable {preset : Preset} {fork : Fork}
 
-/-- A vote that a signer signs meets the slashable clause of `MaySign`, unless SHA-256 collides.
+/-- A signed vote meets the slashable clause of the honest signing rule, unless SHA-256 collides.
 
 The signer must account for each vote of the validator in its view.
 

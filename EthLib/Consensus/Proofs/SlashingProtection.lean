@@ -600,6 +600,22 @@ theorem signingRoot_eq_of_isSlashableWith_eq_false {signingRootOf : AttestationD
     signingRootOf earlier = signingRootOf later :=
   root_eq_of_isSlashableWith_eq_false passed slashable
 
+/-- A record without a signing root that a check passed is not slashable with the new vote.
+
+Such a record is a different vote from every new vote, so it excludes a double vote outright. -/
+theorem isSlashableAttestationData_eq_false_of_isSlashableWith_none
+    {old data : AttestationData} {root : Root}
+    (passed : (⟨old.source.epoch, old.target.epoch, none⟩ : SignedAttestationRecord).isSlashableWith
+      data.source.epoch data.target.epoch root = false) :
+    isSlashableAttestationData old data = false ∧ isSlashableAttestationData data old = false := by
+  have unrooted : ((none : Option Root) != some root) = true := by simp
+  simp only [SignedAttestationRecord.isSlashableWith, unrooted, Bool.and_true, Bool.or_eq_false_iff,
+    beq_eq_false_iff_ne, Bool.and_eq_false_iff, decide_eq_false_iff_not] at passed
+  obtain ⟨⟨targets, around⟩, inside⟩ := passed
+  simp only [isSlashableAttestationData, Bool.or_eq_false_iff, Bool.and_eq_false_iff,
+    beq_eq_false_iff_ne, decide_eq_false_iff_not]
+  exact ⟨⟨.inr targets, inside⟩, ⟨.inr (Ne.symm targets), around⟩⟩
+
 /-! ## A file that drops older messages
 
 A file may keep only the latest messages of a key, and drop the older ones.
