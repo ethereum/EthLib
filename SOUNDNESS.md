@@ -5579,11 +5579,13 @@ The index of the aggregate is then below the count of its target epoch.
 `lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations` does the same from Electra, for each committee that the committee bits name.
 `target_epoch_eq_of_getCommitteeAssignment` shows that the target epoch of that data is the epoch of the assignment.
 The count is read in the state of the assignment, while block processing reads it in its own state.
-No theorem shows that the two states give the same count.
-An argument without a theorem says that they agree on one chain.
-An activation or an exit set in an epoch takes effect at least `MAX_SEED_LOOKAHEAD + 1` epochs later.
-So the active validators of an epoch are fixed `MAX_SEED_LOOKAHEAD` epochs before it.
-The state of a duty is at most one epoch before the target, and block processing at most one after it.
+The two states give the same count when block processing runs on a chain from the state of the assignment.
+`getCommitteeCountPerSlot_eq_of_getCommitteeAssignment` shows this for every state that a run of chain steps reaches from it.
+A step keeps the active validators of each epoch up to the current epoch plus `MAX_SEED_LOOKAHEAD`.
+The epoch of an assignment is at most one after the current epoch.
+So it assumes that `MAX_SEED_LOOKAHEAD` is at least one epoch.
+`index_lt_of_constructAggregate_of_chainSteps` and `lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_chainSteps` carry the two bounds above to the state at the end of such a run.
+A block on another branch, which does not descend from the state of the assignment, is not covered.
 `constructSyncCommitteeContribution_spec` states the bits of a contribution.
 The bit of a seat is set when its key is the key of the validator of a message on the slot and the root.
 `fastAggregateVerify_getAggregateSignature` shows that honest signatures of attestations on one message aggregate to a signature that the fast aggregate verification accepts.
