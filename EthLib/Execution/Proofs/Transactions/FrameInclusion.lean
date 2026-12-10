@@ -56,6 +56,32 @@ theorem checkFrameInclusion_ok {fork : Fork} {chainId : UInt64} {env : BlockEnvi
     exact ⟨mapError_ok_iff.mp hv, checkGasCapacity_ok_iff.mp hc⟩
   · cases h
 
+/-- A frame transaction that may enter its block may enter it again on other gas counters.
+
+Only the capacity check reads the counters, so it suffices that the reservations fit them. -/
+theorem checkFrameInclusion_of_checkGasCapacity {fork : Fork} {chainId : UInt64}
+    {env : BlockEnvironment fork} {used other : BlockGas} {state : TransactionState}
+    {tx : FrameTransaction} {included : FrameIncluded fork}
+    (h : checkFrameInclusion chainId env used state tx = .ok included)
+    (hcapacity : checkGasCapacity env other (frameReservations included.validation tx).1
+      (frameReservations included.validation tx).2 (calculateTotalBlobGas (.frame tx)) = .ok ()) :
+    checkFrameInclusion chainId env other state tx = .ok included := by
+  unfold checkFrameInclusion at h ⊢
+  by_cases hf : Fork.hegota ≤ fork
+  · simp only [hf, ↓reduceDIte] at h ⊢
+    obtain ⟨validation, hv, h⟩ := bind_ok_iff.mp h
+    obtain ⟨unitResult, _, h⟩ := bind_ok_iff.mp h
+    cases unitResult
+    obtain ⟨fees, hfee, h⟩ := bind_ok_iff.mp h
+    obtain ⟨checked, hchecked, h⟩ := bind_ok_iff.mp h
+    cases h
+    -- The validation, the fees and the state checks do not read the counters.
+    exact bind_ok_iff.mpr ⟨validation, hv,
+      bind_ok_iff.mpr ⟨(), hcapacity,
+        bind_ok_iff.mpr ⟨fees, hfee, bind_ok_iff.mpr ⟨checked, hchecked, rfl⟩⟩⟩⟩
+  · simp only [hf, ↓reduceDIte] at h
+    cases h
+
 /-- A transaction fails to fit in what its block has left only for its gas or its blob gas. -/
 theorem checkGasCapacity_error {fork : Fork} {env : BlockEnvironment fork} {used : BlockGas}
     {execution state blob : Nat} {e : InclusionError}
