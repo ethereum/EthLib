@@ -43,7 +43,7 @@ variable {config : Config} {checks : SignatureChecks} {sources : BlockSources pr
 
 /-- At the attestation deadline of a slot, a store whose clock shows that time is in that slot.
 
-The deadline must fall inside the slot. -/
+The store uses the same genesis time, and the deadline must fall inside the slot. -/
 theorem getCurrentSlot_of_attestationDeadline {store : Store preset fork} {slot : Slot}
     {time : ℕ} {due : UInt64} (genesis : store.genesisTimeMs = genesisTimeMs)
     (clock : store.timeMs.toNat = time)

@@ -865,7 +865,7 @@ theorem isViableLeaf_finalized {config : Config} {node : ForkChoiceNode}
   · exact .inl genesis
   · exact .inr (same ▸ checkpointOk)
 
-/-- A node that passes the viable-leaf test meets one of three cases, in this order.
+/-- A node that passes the viable-leaf test meets one of three cases.
 
 The justified epoch of the store is the genesis epoch, or the voting source has that epoch.
 

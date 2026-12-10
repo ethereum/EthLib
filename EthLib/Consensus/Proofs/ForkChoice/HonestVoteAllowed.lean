@@ -13,11 +13,16 @@ An honest validator signs the vote that the head of its store gives.
 
 The rule's last clause asks that no vote of the validator in its view is slashable with it.
 
-It assumes a deadline inside the slot, a viable head, and a source not below its voting source.
+It takes four conditions that a caller meets:
+- the attestation deadline falls inside the slot;
+- the clock of the store shows the time of the event;
+- the head of the store is a viable leaf;
+- the view holds no other vote of the validator for the slot.
 
-It assumes own votes in the view, one per slot, with sources at most the store's justified epoch.
-
-That last bound fails in some executions.
+It takes three assumptions that can fail in reachable executions:
+- the source of the vote is at least the epoch of the voting source of the head;
+- each vote of the validator in its view is one that it signed;
+- each source of those votes is at most the justified epoch of the store.
 -/
 
 @[expose] public section
@@ -28,14 +33,13 @@ open Base Uint64
 
 variable {preset : Preset} {fork : Fork}
 
-/-- A vote whose source is at least one a viable leaf allows is not slashable with an earlier vote.
+/-- A later vote is not slashable with an earlier one when its source passes the viable-leaf test.
 
-The earlier source is at most the justified epoch `before`, and before its target unless zero.
+That is, its source is at least an epoch that the test of a viable leaf allows.
 
-Each case of the test of a viable leaf then puts it at most the later source. -/
+The earlier source is at most the justified epoch `after`, and before its target unless zero. -/
 theorem isSlashableAttestationData_eq_false_of_justified {old new : AttestationData}
-    {before after current voting : Epoch} (oldBelow : old.source.epoch ≤ before)
-    (advance : before ≤ after)
+    {after current voting : Epoch} (oldBelow : old.source.epoch ≤ after)
     -- The earlier source is before its target, or at the genesis epoch.
     (oldSettled : old.source.epoch.toNat + 1 ≤ old.target.epoch.toNat ∨ old.source.epoch.toNat = 0)
     (targets : old.target.epoch < new.target.epoch) (currentLe : new.target.epoch ≤ current)
@@ -46,7 +50,6 @@ theorem isSlashableAttestationData_eq_false_of_justified {old new : AttestationD
     isSlashableAttestationData old new = false ∧ isSlashableAttestationData new old = false := by
   refine isSlashableAttestationData_eq_false_of_le_of_lt (UInt64.le_iff_toNat_le.mpr ?_) targets
   have below := UInt64.le_iff_toNat_le.mp oldBelow
-  have up := UInt64.le_iff_toNat_le.mp advance
   have lt := UInt64.lt_iff_toNat_lt.mp targets
   have le := UInt64.le_iff_toNat_le.mp currentLe
   have atLeast := UInt64.le_iff_toNat_le.mp votingLe
@@ -63,7 +66,9 @@ variable {config : Config} {checks : SignatureChecks} {sources : BlockSources pr
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {assignment : Assignment preset} {genesisTimeMs : UInt64} {J : Set ValidatorIndex}
 
-/-- The source of an honest vote is before its target, or at the genesis epoch. -/
+/-- The source of an honest vote is before its target, or at the genesis epoch.
+
+The store must be reachable from a sound anchor. -/
 theorem HonestVoteData.source_settled {store : Store preset fork}
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (sound : Invariant anchorState) {slot : Slot} {committeeIndex : CommitteeIndex}
@@ -90,48 +95,58 @@ theorem HonestVoteData.source_settled {store : Store preset fork}
 
 No vote of `v` in its view is slashable with the vote of the head of its store, in either order.
 
-It assumes a deadline inside the slot, a viable head, and a source not below its voting source.
+It takes four conditions that a caller meets:
+- the attestation deadline falls inside the slot;
+- the clock of the store shows the time of the event;
+- the head of the store is a viable leaf;
+- the view holds no other vote of the validator for the slot.
 
-It assumes own votes in the view, one per slot, with sources at most the store's justified epoch. -/
+It takes three assumptions that can fail in reachable executions:
+- the source of the vote is at least the epoch of the voting source of the head;
+- each vote of the validator in its view is one that it signed;
+- each source of those votes is at most the justified epoch of the store. -/
 theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
     {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (sound : Invariant anchorState)
-    -- Premise: the deadline falls inside the slot.
+    -- Condition: the deadline falls inside the slot.
     {due : UInt64} (dueOk : getAttestationDueMs config fork = .ok due)
     (inSlot : due < config.SLOT_DURATION_MS)
     {v : ValidatorIndex} (honest : v ∈ J) {n : ℕ} {committeeIndex : CommitteeIndex}
     {data : AttestationData}
     -- The vote is for the slot of `v` in a committee, at its deadline, from the store's head.
-    --
-    -- Of being up to date, only the clock of the store is needed.
     (assigned : assignment.committee v data.slot = some committeeIndex)
     (deadline : IsAttestationDeadline fork config genesisTimeMs data.slot (e.world n).time)
     (genesis : ((e.world n).state v).genesisTimeMs = genesisTimeMs)
+    -- Condition: the clock of the store shows the time of the event.
+    --
+    -- Of being up to date, only the clock of the store is needed.
     (clock : ((e.world n).state v).timeMs.toNat = (e.world n).time)
     (honestData : HonestVoteData config checks ((e.world n).state v) data.slot committeeIndex
       data)
-    -- Premise: the head of the store is a viable leaf.
+    -- Condition: the head of the store is a viable leaf.
     (viable : ∀ head, ((e.world n).state v).getHead config = .ok head →
       ((e.world n).state v).isViableLeaf config head = .ok true)
-    -- Premise: the source of the vote is not below the epoch of the voting source of the head.
+    -- Assumption, can fail: the vote's source is at least the epoch of the head's voting source.
+    --
+    -- It can fail while an anchor after the genesis epoch is the head in a later epoch.
     (headSource : ∀ head, ((e.world n).state v).getHead config = .ok head →
       ∃ source, ((e.world n).state v).getVotingSource config head.root = .ok source ∧
         source.epoch ≤ data.source.epoch)
-    -- Premise: each vote of `v` in its view is one that `v` signed under the rule, by now.
+    -- Assumption, can fail: each vote of `v` in its view is one that `v` signed by now.
     --
-    -- An attester slashing carries votes whose signatures no store checks, so this is assumed.
+    -- It can fail since an attester slashing carries votes whose signatures no store checks.
     (own : ∀ m ∈ (e.world n).view v, ∀ y ∈ statements config checks anchorState anchorBlock m,
       y.1 = v → ∃ k ≤ n, MaySign config checks sources anchorState anchorBlock assignment
         genesisTimeMs v (e.world k).time ((e.world k).view v) ((e.world k).state v) y.2)
-    -- Premise, assumed: each source of a vote of `v` in its view is at most the justified epoch.
+    -- Assumption, can fail: each vote of `v` in its view has a source at most the justified epoch.
     --
-    -- It fails when the advance of a head state justifies an epoch that the store did not pull up.
+    -- It can fail when the advance of a head state justifies an epoch the store did not pull up.
     (sourceBound : ∀ m ∈ (e.world n).view v, ∀ y ∈ statements config checks anchorState
       anchorBlock m, y.1 = v →
       y.2.source.epoch ≤ ((e.world n).state v).justifiedCheckpoint.epoch)
-    -- Premise: the view holds no other vote of `v` for the slot.
+    -- Condition: the view holds no other vote of `v` for the slot.
     (alone : ∀ m ∈ (e.world n).view v, ∀ y ∈ statements config checks anchorState anchorBlock m,
       y.1 = v → y.2.slot = data.slot → y.2 = data) :
     ∀ m ∈ (e.world n).view v, ∀ y ∈ statements config checks anchorState anchorBlock m,
@@ -180,7 +195,7 @@ theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
     simp [Store.getCurrentStoreEpoch, nowSlot, bind, Except.bind, pure, Except.pure]
   have allowed := Store.isViableLeaf_justified (viable head headOk) newSourceOk nowEpoch
   exact isSlashableAttestationData_eq_false_of_justified (sourceBound m inView y signed own')
-    (UInt64.le_refl _) oldSettled targets (UInt64.le_of_eq newTarget) allowed newEpoch
+    oldSettled targets (UInt64.le_of_eq newTarget) allowed newEpoch
 
 end Models.Network
 
