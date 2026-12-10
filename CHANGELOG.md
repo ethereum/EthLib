@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, a validator PQ key moves to another validator only after its holder refreshes to a new key (`Consensus/Proofs/Transition/PqRegistrationRefresh.lean`).
+- In Lean on the PQ branch, a validator PQ key moves to another validator once its holder refreshes to a new key (`Consensus/Proofs/Transition/PqRegistrationRefresh.lean`).
   `processValidatorPqRegistrationRequest_handoff` (new) takes two validators with a registration: the refresh of the first, then the request of the second for the old key, writes both, while the other order skips the second request.
 
 - In Lean on the PQ branch, the head lemmas of the bid topic say when a bid may reorg the head (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).

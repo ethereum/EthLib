@@ -10,7 +10,7 @@ A batch of authorized refreshes of existing registrations, with fresh keys, succ
 
 Every order gives one state, which holds the data of each request at its registration.
 
-A validator can take a key only after its holder refreshes to another key.
+A validator can take a key once its holder refreshes to another key.
 
 In the other order, its request is skipped, since another validator holds the key.
 -/
