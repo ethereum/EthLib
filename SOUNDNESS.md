@@ -5536,6 +5536,7 @@ From Gloas, a validator also finds the slot of its payload timeliness committee 
 They are exactly the slots after the slot of the state whose proposer in the lookahead is the validator.
 `validatePtcMessage_getPayloadAttestationMessageSignature` covers a payload attestation message for the current slot that its validator signed.
 It shows that the message passes the wire checks of the fork choice: its slot and its signature.
+It rests on `fastAggregateVerify_sign`: an honest signature passes the fast aggregate verification under its one key.
 `onPayloadAttestationMessage_getPayloadAttestationMessageSignature` covers the other checks of the handler: a known block, the slot of the state and a seat in the committee.
 The message names a known block of its slot, and its validator holds a seat in the committee that the state of that block reads.
 The handler then records the votes of the message at each position of the validator.
@@ -5549,7 +5550,6 @@ It does not cover a common state before Gloas, since the upgrade to Gloas draws 
 It does not cover a block on another branch, which does not descend from the common state.
 It takes the signature under the state of the block, so a duty that signs under another state is not covered.
 No theorem derives from the network model that the slot is inside the lookahead of a common state.
-It rests on `fastAggregateVerify_sign`: an honest signature passes the fast aggregate verification under its one key.
 
 `isAssignedToSyncCommittee_ok_iff` states when the sync committee seat check succeeds.
 Its answer is then whether the validator's key is in the current or the next committee.
