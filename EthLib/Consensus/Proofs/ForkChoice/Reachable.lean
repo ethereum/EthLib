@@ -328,10 +328,11 @@ theorem Reachable.known_of_blockState
     · simp only [same, ↓reduceIte] at found ⊢
       exact ih found
 
-
 /-- In a reachable store, a known block whose parent is unknown has the parent root of the anchor.
 
-Each block that a handler adds has a parent with a state, so a known one. -/
+Each block that a handler adds has a parent with a state, so a known one.
+
+It is the orphan fact of a linked store, with no condition on the slot of the anchor. -/
 theorem Reachable.parentRoot_of_unknown_parent
     (reachable : Reachable config anchorState anchorBlock store) {root : Root}
     {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
@@ -389,6 +390,7 @@ theorem Reachable.parentRoot_of_unknown_parent
       split at unknown
       · cases unknown
       · exact holds found unknown
+
 /-- A reachable store keeps no state at a root without a known block. -/
 theorem Reachable.blockState_eq_none
     (reachable : Reachable config anchorState anchorBlock store) {root : Root}

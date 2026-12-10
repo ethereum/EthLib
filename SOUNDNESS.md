@@ -6158,9 +6158,11 @@ Both stores must hold the same blocks and start from the same first invalid bloc
 It also takes linked bids (`Store.LinkedBids`, `ForkChoice/Reachable.lean`).
 Each known block with a known parent has a bid whose parent block hash is the block hash of the parent's bid, or that bid's parent block hash.
 Without linked bids the payload chain and the edges that the fork choice walks can disagree in both directions.
-Two kernel-checked examples of three blocks show it, one for each direction.
-In each, the payload chain of the top block and the statuses of the edges that the fork choice walks disagree on whether that block builds on the first block's payload.
-The examples check those values only; they do not run either removal.
+Take three blocks, the first invalid block, a middle block on it and a top block on the middle one.
+If the middle block builds on the first without its payload while the top block names the first's payload, the payload chain of the top block keeps the first, but both edges are empty.
+If the middle block builds on the first's payload while the top block names a hash that no bid names, the payload chain keeps only the top block, but the walk reaches the first's payload.
+In both shapes the top block's parent hash is neither hash of the middle block's bid, so the bids are not linked.
+No theorem in the tree checks these shapes or runs either removal on them.
 `Reachable.linkedBids` discharges the premise for a store that the handlers build.
 Each block checks the parent hash of its bid against the latest block hash of the state that it runs on, and `Reachable.statesKeepBidHashes` names that hash.
 It takes two conditions on the anchor, which are the caller's.
