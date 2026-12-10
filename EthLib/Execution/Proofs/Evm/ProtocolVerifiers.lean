@@ -26,7 +26,6 @@ The Engine API exports keep the default: they take no payload from Hegotá.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base
-open EthLib.Cryptography.HashSignatures
 open EthLib.Execution.FrameTransactions
 
 /-- The checks of the exports prove no claim of the leanSPHINCS verifier.

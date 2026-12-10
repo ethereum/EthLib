@@ -117,7 +117,7 @@ theorem SignatureChecks.verifyAt_of_pq_le (checks : SignatureChecks) {fork : For
     (signingRoot : Root) (bls : Until .pq fork Cryptography.Bls.BLSSignature)
     (xmss : Since .pq fork XMSSSignature) :
     checks.verifyAt blsKey xmssKey signingRoot bls xmss =
-      checks.xmss.verify xmssKey signingRoot (xmss later) := by
+      checks.xmss.verify xmssKey (padToMessage signingRoot) (xmss later) := by
   have notBefore : ¬fork < .pq := Nat.not_lt.mpr later
   simp [SignatureChecks.verifyAt, notBefore]
 

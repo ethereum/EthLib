@@ -34,7 +34,7 @@ def XMSSChecks.AggregateSoundOn (checks : XMSSChecks)
     --
     -- The set can be the calls that a run made.
     (calls : Array XMSSAggregateStatement × ByteArray → Prop)
-    (signed : XMSSPubkey → Bytes32 → Prop) : Prop :=
+    (signed : XMSSPubkey → Bytes36 → Prop) : Prop :=
   ∀ statements proof, calls (statements, proof) →
     checks.verifyAggregates statements proof = true →
       ∀ statement ∈ statements, ∀ key ∈ statement.pubkeys, signed key statement.message
@@ -42,8 +42,8 @@ def XMSSChecks.AggregateSoundOn (checks : XMSSChecks)
 /-- The assumption has content: the checks that accept every proof fail it.
 
 This holds for every relation under which some key did not sign some message. -/
-theorem XMSSChecks.not_aggregateSoundOn_acceptAll (signed : XMSSPubkey → Bytes32 → Prop)
-    (key : XMSSPubkey) (message : Bytes32) (unsigned : ¬signed key message) :
+theorem XMSSChecks.not_aggregateSoundOn_acceptAll (signed : XMSSPubkey → Bytes36 → Prop)
+    (key : XMSSPubkey) (message : Bytes36) (unsigned : ¬signed key message) :
     ¬XMSSChecks.acceptAll.AggregateSoundOn (fun _ => True) signed :=
   -- The checks accept a proof of the one statement that this key signed this message.
   fun sound =>
@@ -63,24 +63,24 @@ A relation that some signature verifies holds for every accepted call, so it say
 An empty set of calls makes it hold for any check, so a use names the calls that a run made. -/
 def XMSSChecks.VerifySoundOn (checks : XMSSChecks)
     -- Each call holds the key, the message and the signature.
-    (calls : XMSSPubkey × Bytes32 × XMSSSignature → Prop)
-    (signed : XMSSPubkey → Bytes32 → Prop) : Prop :=
+    (calls : XMSSPubkey × Bytes36 × XMSSSignature → Prop)
+    (signed : XMSSPubkey → Bytes36 → Prop) : Prop :=
   ∀ key message signature, calls (key, message, signature) →
     checks.verify key message signature = true → signed key message
 
 /-- The assumption has content: the checks that accept every signature fail it.
 
 The set holds one call, and its key did not sign its message under the relation. -/
-theorem XMSSChecks.not_verifySoundOn_acceptAll (signed : XMSSPubkey → Bytes32 → Prop)
-    (key : XMSSPubkey) (message : Bytes32) (signature : XMSSSignature)
+theorem XMSSChecks.not_verifySoundOn_acceptAll (signed : XMSSPubkey → Bytes36 → Prop)
+    (key : XMSSPubkey) (message : Bytes36) (signature : XMSSSignature)
     (unsigned : ¬signed key message) :
     ¬XMSSChecks.acceptAll.VerifySoundOn (· = (key, message, signature)) signed :=
   fun sound => unsigned (sound key message signature rfl rfl)
 
 /-- The checks that reject every signature meet the assumption, for any calls and relation. -/
 theorem XMSSChecks.rejectAll_verifySoundOn
-    (calls : XMSSPubkey × Bytes32 × XMSSSignature → Prop)
-    (signed : XMSSPubkey → Bytes32 → Prop) : XMSSChecks.rejectAll.VerifySoundOn calls signed :=
+    (calls : XMSSPubkey × Bytes36 × XMSSSignature → Prop)
+    (signed : XMSSPubkey → Bytes36 → Prop) : XMSSChecks.rejectAll.VerifySoundOn calls signed :=
   fun _ _ _ _ accepted => absurd accepted Bool.false_ne_true
 
 /-! ## The assumption on a key pair -/

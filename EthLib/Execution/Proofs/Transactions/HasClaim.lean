@@ -31,7 +31,6 @@ Source: [EIP-8141, Proof Frames][proof-frames] and [EIP-8141, `HASCLAIM`][hascla
 namespace EthLib.Execution.Transactions
 
 open EthLib.Base
-open EthLib.Cryptography.HashSignatures
 open EthLib.Execution.Evm
 open EthLib.Execution.FrameTransactions
 open EthLib.Execution.State
@@ -345,7 +344,7 @@ theorem checkFrameInclusion_not_hasClaim_leanSphincs {fork : Fork} {chainId : UI
   have hcheck := (checkFrameInclusion_ok hinc).1
   unfold checkFrameTransaction at hcheck
   split at hcheck
-  swap
+  rotate_left
   · cases hcheck
   have hval : validateFrameTransaction fork tx = .ok included.validation :=
     mapError_ok_iff.mp hcheck

@@ -22,13 +22,13 @@ This module gives such checks and such a prover, from any check and any signer o
 
 A proof here lists each claim with its signature, and a merge joins the lists.
 
-Each entry takes 1,620 bytes, so a beacon chain proof of more than 647 signatures exceeds its limit.
+Each entry takes 1,966 bytes, so a beacon chain proof of more than 533 signatures exceeds its limit.
 
 The model meets the assumptions on the merge and on the proof of an aggregator.
 
 So neither assumption is contradictory, and neither holds only for checks that accept everything.
 
-[leanvm]: https://github.com/leanEthereum/leanVM/blob/7784c66c30b7dd8e06423058190a7cb4f73511ef/doc/leanvm/body/10-ethereum.tex
+[leanvm]: https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/doc/leanvm/body/10-ethereum.tex
 -/
 
 @[expose] public section
@@ -40,14 +40,14 @@ open Base
 /-! ## Claims and their encoding -/
 
 /-- A claim of a STARK proof: a key signed a message. -/
-abbrev XMSSClaim := XMSSPubkey × Bytes32
+abbrev XMSSClaim := XMSSPubkey × Bytes36
 
 /-- The claims of statements: each key of each statement, with the message of the statement. -/
 def XMSSAggregateStatement.claims (statements : Array XMSSAggregateStatement) : List XMSSClaim :=
   statements.toList.flatMap fun statement => statement.pubkeys.toList.map (·, statement.message)
 
 /-- The number of bytes of one entry of a proof: a key, a message, then a signature. -/
-def claimEntrySize : Nat := 32 + 32 + XMSS_SIGNATURE_SIZE.toNat
+def claimEntrySize : Nat := XMSS_PUBKEY_SIZE + 36 + XMSS_SIGNATURE_SIZE.toNat
 
 /-- The bytes of an entry: the key, the message, then the signature. -/
 def encodeClaimEntry (entry : XMSSClaim × XMSSSignature) : List UInt8 :=
@@ -55,9 +55,9 @@ def encodeClaimEntry (entry : XMSSClaim × XMSSSignature) : List UInt8 :=
 
 /-- The entry of some bytes: the key, the message, then the signature, by position. -/
 def decodeClaimEntry (bytes : List UInt8) : XMSSClaim × XMSSSignature :=
-  ((⟨Vector.ofFn fun i : Fin 32 => bytes.getD i.val 0⟩,
-      Vector.ofFn fun i : Fin 32 => bytes.getD (32 + i.val) 0),
-    Vector.ofFn fun i : Fin XMSS_SIGNATURE_SIZE.toNat => bytes.getD (64 + i.val) 0)
+  ((⟨Vector.ofFn fun i : Fin XMSS_PUBKEY_SIZE => bytes.getD i.val 0⟩,
+      Vector.ofFn fun i : Fin 36 => bytes.getD (36 + i.val) 0),
+    Vector.ofFn fun i : Fin XMSS_SIGNATURE_SIZE.toNat => bytes.getD (72 + i.val) 0)
 
 /-- The entries of some bytes, or none when their length is not a multiple of an entry. -/
 def decodeClaimEntries (bytes : List UInt8) : Option (List (XMSSClaim × XMSSSignature)) :=
@@ -80,7 +80,7 @@ decreasing_by
 They accept a proof for statements when its entries hold exactly the claims of the statements.
 
 Each entry must also carry a signature of its claim that the check of one signature accepts. -/
-def XMSSChecks.claimSet (verify : XMSSPubkey → Bytes32 → XMSSSignature → Bool) : XMSSChecks where
+def XMSSChecks.claimSet (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool) : XMSSChecks where
   verify := verify
   verifyAggregates statements proof :=
     match decodeClaimEntries proof.data.toList with
@@ -104,7 +104,7 @@ def claimSetEntries (statements : Array XMSSAggregateStatement)
 /-- The claim-set prover over a signer of one signature.
 
 A proof lists each claim with its signature, and a merge joins the entries of the proofs. -/
-def XMSSProver.claimSet (sign : Bytes32 → UInt64 → Bytes32 → XMSSSignature) : XMSSProver where
+def XMSSProver.claimSet (sign : Bytes32 → UInt64 → Bytes36 → XMSSSignature) : XMSSProver where
   sign := sign
   proveAggregates statements signatures :=
     ⟨((claimSetEntries statements signatures).flatMap encodeClaimEntry).toArray⟩
@@ -184,7 +184,7 @@ private theorem decodeClaimEntry_encodeClaimEntry (entry : XMSSClaim × XMSSSign
       [List.getD_eq_getElem?_getD]
   · ext i bound
     simp (disch := (simp only [List.length_append, Vector.length_toList, XMSS_PUBKEY_SIZE]; omega))
-      [List.getD_eq_getElem?_getD, show 64 + i - 32 - 32 = i by omega]
+      [List.getD_eq_getElem?_getD, show 72 + i - 36 - 36 = i by omega]
 
 /-- The bytes of an entry decode to that entry alone. -/
 private theorem decodeClaimEntries_encodeClaimEntry (entry : XMSSClaim × XMSSSignature) :
@@ -208,7 +208,7 @@ private theorem decodeClaimEntries_encode (entries : List (XMSSClaim × XMSSSign
 
 /-- The claim-set checks accept a proof when its entries are exactly the claims, each signed. -/
 private theorem claimSet_verifyAggregates_iff
-    (verify : XMSSPubkey → Bytes32 → XMSSSignature → Bool)
+    (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool)
     (statements : Array XMSSAggregateStatement) (proof : ByteArray) :
     (XMSSChecks.claimSet verify).verifyAggregates statements proof = true ↔
       ∃ entries, decodeClaimEntries proof.data.toList = some entries ∧
@@ -237,8 +237,8 @@ private theorem mem_claims_flatMap {parts : Array (Array XMSSAggregateStatement 
 /-! ## The entries of signatures -/
 
 /-- The entries of one statement and its signatures carry its claims, each signed. -/
-private theorem claimSetEntries_singleton {verify : XMSSPubkey → Bytes32 → XMSSSignature → Bool}
-    {message : Bytes32} :
+private theorem claimSetEntries_singleton {verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool}
+    {message : Bytes36} :
     ∀ {pubkeys : List XMSSPubkey} {signatures : List XMSSSignature},
       List.Forall₂ (fun pubkey signature => verify pubkey message signature = true)
         pubkeys signatures →
@@ -261,7 +261,7 @@ private theorem claimSetEntries_singleton {verify : XMSSPubkey → Bytes32 → X
     · exact verified entry member
 
 /-- The entries of statements and their signatures carry their claims, each signed. -/
-private theorem claimSetEntries_spec {verify : XMSSPubkey → Bytes32 → XMSSSignature → Bool} :
+private theorem claimSetEntries_spec {verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool} :
     ∀ {statements : List XMSSAggregateStatement} {signatures : List (Array XMSSSignature)},
       List.Forall₂ (fun statement signed => List.Forall₂
           (fun pubkey signature => verify pubkey statement.message signature = true)
@@ -294,8 +294,8 @@ private theorem claimSetEntries_spec {verify : XMSSPubkey → Bytes32 → XMSSSi
 
 So they are not the checks that accept every proof. -/
 theorem XMSSChecks.claimSet_verifyAggregates_empty
-    (verify : XMSSPubkey → Bytes32 → XMSSSignature → Bool) (pubkey : XMSSPubkey)
-    (message : Bytes32) :
+    (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool) (pubkey : XMSSPubkey)
+    (message : Bytes36) :
     (XMSSChecks.claimSet verify).verifyAggregates #[⟨#[pubkey], message⟩] .empty = false := by
   rw [Bool.eq_false_iff]
   intro accepted
@@ -311,8 +311,8 @@ theorem XMSSChecks.claimSet_verifyAggregates_empty
 
 This holds for every check and every signer of one signature. -/
 theorem XMSSProver.claimSet_mergeSoundOn
-    (verify : XMSSPubkey → Bytes32 → XMSSSignature → Bool)
-    (sign : Bytes32 → UInt64 → Bytes32 → XMSSSignature) :
+    (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool)
+    (sign : Bytes32 → UInt64 → Bytes36 → XMSSSignature) :
     (XMSSProver.claimSet sign).MergeSoundOn (XMSSChecks.claimSet verify) := by
   intro parts _ valid
   -- The proof of each part decodes.
@@ -350,8 +350,8 @@ theorem XMSSProver.claimSet_mergeSoundOn
 
 This holds for every check and every signer of one signature. -/
 theorem XMSSProver.claimSet_proveCompleteOn
-    (verify : XMSSPubkey → Bytes32 → XMSSSignature → Bool)
-    (sign : Bytes32 → UInt64 → Bytes32 → XMSSSignature) :
+    (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool)
+    (sign : Bytes32 → UInt64 → Bytes36 → XMSSSignature) :
     (XMSSProver.claimSet sign).ProveCompleteOn (XMSSChecks.claimSet verify) := by
   intro statements signatures _ _ signed
   obtain ⟨statements⟩ := statements

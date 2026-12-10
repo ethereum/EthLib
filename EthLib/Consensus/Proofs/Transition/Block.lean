@@ -490,7 +490,8 @@ theorem verifyBlockSignature_of_pq_le {config : Config} {checks : SignatureCheck
     verifyBlockSignature config checks state signed = (do
       let domain ← liftAccessor (getDomain config state DOMAIN_BEACON_PROPOSER)
       let signingRoot ← liftSsz (computeSigningRoot signed.message domain)
-      return checks.xmss.verify proposer.xmssPubkey signingRoot (signed.xmssSignature pq)) := by
+      return checks.xmss.verify proposer.xmssPubkey (padToMessage signingRoot)
+        (signed.xmssSignature pq)) := by
   have notBefore : ¬fork < .pq := Nat.not_lt.mpr pq
   simp only [verifyBlockSignature, found, liftAccessor, SignatureChecks.verifyAt, notBefore,
     ↓reduceDIte]

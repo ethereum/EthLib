@@ -32,9 +32,9 @@ theorem Xmss.verify_eq_verify_keccakF (publicKey : Xmss.PublicKey) (message : Me
 theorem Sphincs.verify_eq_verify_keccakF (publicKey : Sphincs.PublicKey) (message : Message)
     (signature : Sphincs.Signature) :
     Sphincs.verify publicKey message signature =
-      Id.run (_root_.Sphincs.Verification.verify (m := Id)
+      Id.run (_root_.Sphincs.verify (m := Id)
         (fun state => (keccakF (State.ofLeanVM state)).toLeanVM) publicKey message signature) := by
-  show Id.run (_root_.Sphincs.Verification.verify (m := Id) LeanVM.Semantics.keccakF1600 publicKey
+  show Id.run (_root_.Sphincs.verify (m := Id) LeanVM.Semantics.keccakF1600 publicKey
     message signature) = _
   rw [show (LeanVM.Semantics.keccakF1600 : LeanVM.Semantics.KeccakState → Id _) =
     fun state => (keccakF (State.ofLeanVM state)).toLeanVM from funext keccakF1600_eq_toLeanVM]

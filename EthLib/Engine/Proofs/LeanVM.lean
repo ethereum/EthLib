@@ -41,12 +41,13 @@ theorem SignatureChecks.leanVM_verifyAt_of_lt_pq {fork : Fork} (before : fork < 
   -- Both checks share the BLS verification.
   rfl
 
-/-- From PQ, the checks of the bindings run leanVM's leanXMSS verification on the same bytes. -/
+/-- From PQ, the checks of the bindings run leanVM's leanXMSS verification of the padded root. -/
 theorem SignatureChecks.leanVM_verifyAt_of_pq_le {fork : Fork} (since : .pq ≤ fork)
     (blsKey : Cryptography.Bls.BLSPubkey) (xmssKey : XMSSPubkey) (signingRoot : Root)
     (bls : Until .pq fork Cryptography.Bls.BLSSignature) (xmss : Since .pq fork XMSSSignature) :
     SignatureChecks.leanVM.verifyAt blsKey xmssKey signingRoot bls xmss =
-      Cryptography.HashSignatures.Xmss.verify xmssKey.toLeanVM (xmssMessageOf signingRoot)
+      Cryptography.HashSignatures.Xmss.verify xmssKey.toLeanVM
+        (xmssMessageOf (padToMessage signingRoot))
         (xmss since).toLeanVM := by
   have before : ¬fork < .pq := Nat.not_lt.mpr since
   simp only [SignatureChecks.verifyAt, before, dite_false]
