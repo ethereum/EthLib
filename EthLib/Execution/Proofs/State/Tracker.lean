@@ -218,6 +218,34 @@ theorem getTransientStorage_incorporateTxIntoBlock (tx : TransactionState) (addr
     (key : Bytes32) : tx.incorporateTxIntoBlock.getTransientStorage address key = 0 :=
   getTransientStorage_ofBlock _ address key
 
+/-- Clearing the transient storage commutes with a change of an account. -/
+theorem modifyState_clearTransient (fork : Fork) (tx : TransactionState) (address : Address)
+    (f : Account → Except StateError Account) :
+    (fun tx : TransactionState => { tx with transientStorage := ∅ }) <$>
+        tx.modifyState fork address f =
+      modifyState fork { tx with transientStorage := ∅ } address f := by
+  unfold modifyState
+  rw [map_bind]
+  refine congrArg (_ >>= ·) (funext fun account => ?_)
+  -- The write and the emptiness check do not read the transient storage.
+  dsimp only
+  rw [show (({ tx with transientStorage := ∅ } : TransactionState).recordAccountRead
+      address).setAccount address (some account) =
+    { (tx.recordAccountRead address).setAccount address (some account) with
+      transientStorage := ∅ } from rfl]
+  generalize (tx.recordAccountRead address).setAccount address (some account) = tx
+  rw [show (({ tx with transientStorage := ∅ } : TransactionState).accountExistsAndIsEmpty address)
+    = tx.accountExistsAndIsEmpty address from rfl]
+  split <;> rw [map_pure] <;> rfl
+
+/-- Clearing the transient storage commutes with clearing an account and keeping its balance. -/
+theorem clearAccountPreservingBalance_clearTransient (fork : Fork) (tx : TransactionState)
+    (address : Address) :
+    (fun tx : TransactionState => { tx with transientStorage := ∅ }) <$>
+        tx.clearAccountPreservingBalance fork address =
+      clearAccountPreservingBalance fork { tx with transientStorage := ∅ } address :=
+  modifyState_clearTransient fork (tx.destroyStorage address) address _
+
 /-! ## Rollback -/
 
 /-- After a rollback, every account reads as in the snapshot. -/
