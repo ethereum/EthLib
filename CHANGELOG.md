@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the head lemmas of the bid topic say when a bid may reorg the head (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `exists_head_of_isBidCompatibleWithHead` and `exists_head_of_validateExecutionPayloadBid_eq_accept` also give, for a bid on the parent of the head, that the head is late or its proposer equivocated, for a head block from Bellatrix on. `Seen.parentGasLimitFor_of_gloas_of_none` (new) gives the walk back through the store from Gloas when no valid envelope has the hash.
+
 - In Lean on the PQ branch, the `eth_session` export is proved to run the eth session at the fork that the schedule activates at the head, one event at a time (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `ethSessionOf_eq_of_activeFork` (`Execution/Proofs/Exports/Network.lean`): at any fork but PQ, the export is `ethOutcomesFrom` (`Execution/Exports/Session.lean`, new), the loop over the events, at that fork.
   `ethOutcomesFrom_sent`, `ethOutcomesFrom_refused` and `ethOutcomesFrom_received`: each event that decodes, and that the session does not reject, is one step of `sendEth` or `receiveEth` at that fork, and the rest runs from the session after it.

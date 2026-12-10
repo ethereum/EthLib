@@ -129,6 +129,16 @@ theorem Seen.parentGasLimitFor_of_envelope {hash : Hash32} {parent : ForkedBeaco
     seen.parentGasLimitFor store parent hash = some gasLimit := by
   simp [Seen.parentGasLimitFor, gloas, envelope]
 
+/-- From Gloas, with no valid envelope with the hash, a parent block walks back through the store.
+
+The walk takes one more step than the slot of the parent block. -/
+theorem Seen.parentGasLimitFor_of_gloas_of_none {hash : Hash32}
+    {parent : ForkedBeaconBlock preset} (gloas : .glamsterdam ≤ parent.fork)
+    (none : seen.executionPayloadGasLimitFor hash = none) :
+    seen.parentGasLimitFor store parent hash =
+      store.heldPayloadGasLimitBack hash (parent.slot.toNat + 1) parent := by
+  simp [Seen.parentGasLimitFor, gloas, none]
+
 /-! ## Seen keys -/
 
 /-- A valid bid adds one to the count of the bids of its builder for its slot and parents. -/
@@ -310,9 +320,13 @@ Or it is the one the head builds on.
 
 On the parent, its parent payload is the one that the head block builds on, at the next slot.
 
+That needs a late head, or a head whose proposer equivocated.
+
 A head block before Gloas is from Bellatrix.
 
 The bid builds on it and on its payload, or on its parent and on the parent hash of that payload.
+
+The second case needs the next slot and a late or equivocated head too.
 
 The head and its block are then known. -/
 theorem exists_head_of_isBidCompatibleWithHead {bid : ExecutionPayloadBid preset fork}
@@ -328,13 +342,19 @@ theorem exists_head_of_isBidCompatibleWithHead {bid : ExecutionPayloadBid preset
           bid.parentBlockRoot = headBlock.value.parentRoot ∧
             bid.parentBlockHash =
               (headBlock.value.body.signedExecutionPayloadBid headGloas).message.parentBlockHash ∧
-            addChecked headBlock.value.slot 1 = .ok bid.slot)) ∧
+            addChecked headBlock.value.slot 1 = .ok bid.slot ∧
+            (∃ late equivocated, store.isHeadLate head.root = .ok late ∧
+              store.isProposerEquivocation head.root = .ok equivocated ∧
+              (late = true ∨ equivocated = true)))) ∧
       (∀ headBefore : headBlock.fork < .glamsterdam, ∃ bellatrix : .bellatrix ≤ headBlock.fork,
         (bid.parentBlockRoot = head.root ∧ bid.parentBlockHash =
             (headBlock.value.body.executionPayload ⟨bellatrix, headBefore⟩).blockHash) ∨
           bid.parentBlockRoot = headBlock.value.parentRoot ∧ bid.parentBlockHash =
             (headBlock.value.body.executionPayload ⟨bellatrix, headBefore⟩).parentHash ∧
-            addChecked headBlock.value.slot 1 = .ok bid.slot) := by
+            addChecked headBlock.value.slot 1 = .ok bid.slot ∧
+            (∃ late equivocated, store.isHeadLate head.root = .ok late ∧
+              store.isProposerEquivocation head.root = .ok equivocated ∧
+              (late = true ∨ equivocated = true))) := by
   cases chosen : store.getHead config fork with
   | error e => simp [Store.isBidCompatibleWithHead, chosen, bind, Except.bind] at compatible
   | ok head =>
@@ -351,9 +371,10 @@ theorem exists_head_of_isBidCompatibleWithHead {bid : ExecutionPayloadBid preset
             (headBlock.body.signedExecutionPayloadBid headGloas).message.parentBlockHash
         · -- A reorg needs the slot of the bid right after that of the head.
           rw [ite_eq_left_of_eq_true _ _ (eq_true onParent)] at value
-          obtain ⟨next, late, equivocated, added, -, -, reorg⟩ := value
-          obtain ⟨rfl, -⟩ := reorg.mp rfl
-          exact Or.inr ⟨onParent.1, onParent.2, added⟩
+          obtain ⟨next, late, equivocated, added, lateOk, equivocatedOk, reorg⟩ := value
+          obtain ⟨rfl, either⟩ := reorg.mp rfl
+          exact Or.inr ⟨onParent.1, onParent.2, added, late, equivocated, lateOk,
+            equivocatedOk, either⟩
         · rw [ite_eq_right_of_eq_false _ _ (eq_false onParent)] at value
           by_cases onHead : bid.parentBlockRoot = head.root
           · simp only [onHead, ne_eq, not_true_eq_false, ↓reduceIte, true_iff] at value
@@ -372,9 +393,10 @@ theorem exists_head_of_isBidCompatibleWithHead {bid : ExecutionPayloadBid preset
           by_cases onParent : bid.parentBlockRoot = headBlock.parentRoot ∧ bid.parentBlockHash =
               (headBlock.body.executionPayload ⟨bellatrix, headBefore⟩).parentHash
           · rw [ite_eq_left_of_eq_true _ _ (eq_true onParent)] at value
-            obtain ⟨next, late, equivocated, added, -, -, reorg⟩ := value
-            obtain ⟨rfl, -⟩ := reorg.mp trivial
-            exact .inr ⟨onParent.1, onParent.2, added⟩
+            obtain ⟨next, late, equivocated, added, lateOk, equivocatedOk, reorg⟩ := value
+            obtain ⟨rfl, either⟩ := reorg.mp trivial
+            exact .inr ⟨onParent.1, onParent.2, added, late, equivocated, lateOk,
+              equivocatedOk, either⟩
           · rw [ite_eq_right_of_eq_false _ _ (eq_false onParent)] at value
             exact .inl (value.mp trivial)
         · simp [bellatrix] at value
@@ -407,9 +429,13 @@ Or it is the one the head builds on.
 
 On the parent, its parent payload is the one that the head block builds on, at the next slot.
 
+That needs a late head, or a head whose proposer equivocated.
+
 A head block before Gloas is from Bellatrix.
 
-The bid builds on it and on its payload, or on its parent and on the parent hash of that payload. -/
+The bid builds on it and on its payload, or on its parent and on the parent hash of that payload.
+
+The second case needs the next slot and a late or equivocated head too. -/
 theorem exists_head_of_validateExecutionPayloadBid_eq_accept
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
@@ -424,14 +450,20 @@ theorem exists_head_of_validateExecutionPayloadBid_eq_accept
           signed.message.parentBlockRoot = headBlock.value.parentRoot ∧
             signed.message.parentBlockHash =
               (headBlock.value.body.signedExecutionPayloadBid headGloas).message.parentBlockHash ∧
-            addChecked headBlock.value.slot 1 = .ok signed.message.slot)) ∧
+            addChecked headBlock.value.slot 1 = .ok signed.message.slot ∧
+            (∃ late equivocated, store.isHeadLate head.root = .ok late ∧
+              store.isProposerEquivocation head.root = .ok equivocated ∧
+              (late = true ∨ equivocated = true)))) ∧
       (∀ headBefore : headBlock.fork < .glamsterdam, ∃ bellatrix : .bellatrix ≤ headBlock.fork,
         (signed.message.parentBlockRoot = head.root ∧ signed.message.parentBlockHash =
             (headBlock.value.body.executionPayload ⟨bellatrix, headBefore⟩).blockHash) ∨
           signed.message.parentBlockRoot = headBlock.value.parentRoot ∧
             signed.message.parentBlockHash =
               (headBlock.value.body.executionPayload ⟨bellatrix, headBefore⟩).parentHash ∧
-            addChecked headBlock.value.slot 1 = .ok signed.message.slot) :=
+            addChecked headBlock.value.slot 1 = .ok signed.message.slot ∧
+            (∃ late equivocated, store.isHeadLate head.root = .ok late ∧
+              store.isProposerEquivocation head.root = .ok equivocated ∧
+              (late = true ∨ equivocated = true))) :=
   exists_head_of_isBidCompatibleWithHead
     (isBidCompatibleWithHead_of_validateExecutionPayloadBid_eq_accept valid)
 
