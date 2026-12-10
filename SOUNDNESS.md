@@ -4674,25 +4674,29 @@ An execution in which the check forbids that vote at every event of such a deadl
 `Execution.notSlashable_of_viableHead` takes an honest validator `v` at the attestation deadline of its slot, with the vote that [the FFG vote](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/validator.md#ffg-vote) builds from the head of its store.
 The vote takes the current justified checkpoint of the head state, advanced to the slot, as its source.
 No vote of `v` in its view is slashable with it, in either order, by [`is_slashable_attestation_data`](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/beacon-chain.md#is_slashable_attestation_data).
-It names four premises.
-- Each vote of `v` in its view is one that `v` sent under `MaySign` at an event up to this one.
-  Its source epoch is at most the justified epoch of the store of `v` at that event.
-  An attester slashing in the view carries votes whose signatures no store checks, so another sender can put a vote of `v` there.
-  A caller could discharge the first part with a view that holds only the votes that `v` itself sent; no theorem does so yet.
-  No theorem proves the second part.
-- The view holds no other vote of `v` for the slot.
-  A later event at the same deadline may see another head, and two votes of one slot with one target are a double vote.
+It names six premises, all assumed.
+- The attestation deadline falls inside the slot, as in `VoteAt.data_head`.
 - The head of the store is a viable leaf, the first case of `Store.getHead_viable`.
-  `Store.isViableLeaf_justified` (`Consensus/Proofs/ForkChoice/Ghost.lean`) reads the test of [`filter_node_tree`](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/fork-choice.md#filter_node_tree): the voting source has the justified epoch of the store, or is within two epochs of the current epoch, or the justified epoch is the genesis epoch.
+  `Store.isViableLeaf_justified` (`Consensus/Proofs/ForkChoice/Ghost.lean`) reads the test of [`filter_node_tree`](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/fork-choice.md#filter_node_tree).
+  The justified epoch of the store is the genesis epoch, or the voting source has that epoch, or the current epoch is at most two after the epoch of the voting source.
 - The source epoch of the vote is at least the epoch of the voting source of the head, [`get_voting_source`](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/fork-choice.md#get_voting_source).
-  No theorem proves it.
   The source is read from the head state advanced to the slot, which crosses each epoch boundary in between.
   The voting source of a block of an earlier epoch is its pulled-up justification instead.
   At the anchor after its epoch, the voting source is the anchor epoch.
   The justified epoch of the advanced anchor state can be earlier, so the premise can fail there unless the anchor is at the genesis epoch.
-  For another head, the first epoch boundary computes the pulled-up justification, and a later boundary does not lower the justified epoch; no theorem here proves either fact.
-The deadline must also fall inside the slot, as in `VoteAt.data_head`.
-The justified epoch of the store never decreases (`Execution.checkpointsAdvance_of_le`), so each earlier source is at most the justified epoch at the event.
+  For another head, no theorem here proves the premise.
+- Each vote of `v` in its view is one that `v` sent under `MaySign` at an event up to this one.
+  An attester slashing in the view carries votes whose signatures no store checks, so another sender can put a vote of `v` there.
+  A caller could discharge the premise with a view that holds only the votes that `v` itself sent; no theorem does so yet.
+- The source epoch of each vote of `v` in its view is at most the justified epoch of the store of `v`.
+  This premise is false in some reachable executions.
+  Take a genesis anchor, blocks of epoch 1 that carry target votes of at least two thirds of the stake, and no block in epoch 2.
+  The pulled-up justification of those blocks stays at epoch 0, since justification and finalization change nothing up to epoch 1.
+  So the justified epoch of the store stays 0.
+  A vote of `v` in epoch 3 from such a head crosses the end of epoch 2, which justifies epoch 1, so its source is 1.
+  In such an execution the vote of a later head whose state justifies only epoch 0, such as `(0, 4)`, surrounds the earlier vote `(1, 3)`, and the check of `MaySign` forbids it.
+- The view holds no other vote of `v` for the slot.
+  A later event at the same deadline may see another head, and two votes of one slot with one target are a double vote.
 `Assignment.once` puts each earlier vote in an earlier epoch, and the state invariant puts each source before its target, or at the genesis epoch.
 Then `isSlashableAttestationData_eq_false_of_justified` (same file) finds the earlier source at most the later one, and `isSlashableAttestationData_eq_false_of_le_of_lt` excludes both orders.
 No theorem decides the case where no leaf is viable, where the head is a node of the justified block and its state gives the source.

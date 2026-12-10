@@ -41,7 +41,7 @@ variable {config : Config} {checks : SignatureChecks} {sources : BlockSources pr
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- At the attestation deadline of a slot, an up-to-date store is in that slot.
+/-- At the attestation deadline of a slot, a store whose clock shows that time is in that slot.
 
 The deadline must fall inside the slot. -/
 theorem getCurrentSlot_of_attestationDeadline {store : Store preset fork} {slot : Slot}
