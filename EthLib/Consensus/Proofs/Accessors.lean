@@ -77,6 +77,23 @@ theorem withdrawalMaxEffectiveBalance_aligned (maxAligned : MaxEffectiveBalances
     · exact maxAligned.2.1
   · exact maxAligned.1
 
+/-- The largest effective balance of a validator depends only on whether it compounds. -/
+theorem withdrawalMaxEffectiveBalance_of_compounding {old new : Validator}
+    (same : hasCompoundingWithdrawalCredential new = hasCompoundingWithdrawalCredential old) :
+    withdrawalMaxEffectiveBalance preset fork new =
+      withdrawalMaxEffectiveBalance preset fork old := by
+  unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance
+  rw [same]
+
+/-- The largest effective balance of a validator depends only on its credentials. -/
+theorem withdrawalMaxEffectiveBalance_of_credentials {old new : Validator}
+    (same : new.withdrawalCredentials = old.withdrawalCredentials) :
+    withdrawalMaxEffectiveBalance preset fork new =
+      withdrawalMaxEffectiveBalance preset fork old :=
+  withdrawalMaxEffectiveBalance_of_compounding (by
+    unfold hasCompoundingWithdrawalCredential
+    rw [same])
+
 /-- A registry within the limit of the preset fits 64-bit validator indices. -/
 theorem BeaconState.RegistryWithinLimit.indexable {state : BeaconState preset fork}
     (within : state.RegistryWithinLimit) : state.RegistryIndexable :=

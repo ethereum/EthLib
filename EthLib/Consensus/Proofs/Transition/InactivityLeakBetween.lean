@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.Transition.BalanceNotRaisedBlock
 public import EthLib.Consensus.Proofs.Transition.EffectiveKept
 import EthLib.Consensus.Proofs.Transition.ValidatorKeys
+import EthLib.Consensus.Proofs.Transition.BlockLedger
 
 /-!
 # Proofs: the slots and blocks between two epochs of a leak
@@ -20,6 +21,10 @@ The module follows the validator through any sequence of such steps.
 After them the validator keeps its position, its key, its effective balance and its score.
 
 It still has a balance, and that balance is no higher.
+
+From Electra it also keeps whether it compounds.
+
+Otherwise a switch to compounding leaves its balance at most the activation balance.
 
 The steps stay within one fork.
 
@@ -138,5 +143,239 @@ theorem quietSteps_kept
       raised.trans
         (balanceNotRaised_processBlock apart ok atNow nowHeld notProposer unsigned undeposited),
       scored.trans (scoreKept_processBlock ok inside)⟩
+
+/-! ## Whether the validator compounds
+
+A request to switch to compounding is the only step that changes whether a validator compounds.
+
+It lowers the balance to at most the activation balance, and no later quiet step raises it.
+-/
+
+/-- From one state to another, the balance at a position does not rise.
+
+The validator there keeps whether it compounds.
+
+Otherwise it did not compound, and its balance ends at most the activation balance. -/
+def CompoundingSwitch (index : Nat) (state after : BeaconState preset fork) : Prop :=
+  ∀ validator, state.validators.data[index]? = some validator →
+    ∃ later, after.validators.data[index]? = some later ∧
+      actualBalanceAt ⟨fork, after⟩ index ≤ actualBalanceAt ⟨fork, state⟩ index ∧
+      (hasCompoundingWithdrawalCredential later = hasCompoundingWithdrawalCredential validator ∨
+        hasCompoundingWithdrawalCredential validator = false ∧
+          actualBalanceAt ⟨fork, after⟩ index ≤ preset.MIN_ACTIVATION_BALANCE.toNat)
+
+theorem CompoundingSwitch.refl (index : Nat) (state : BeaconState preset fork) :
+    CompoundingSwitch index state state :=
+  fun validator found => ⟨validator, found, Nat.le_refl _, .inl rfl⟩
+
+/-- A balance that does not rise keeps a switched validator within the activation balance. -/
+theorem CompoundingSwitch.trans {index : Nat} {first second third : BeaconState preset fork}
+    (one : CompoundingSwitch index first second) (two : CompoundingSwitch index second third) :
+    CompoundingSwitch index first third := by
+  intro validator found
+  obtain ⟨middle, atMiddle, down, kept⟩ := one validator found
+  obtain ⟨later, atLater, down', kept'⟩ := two middle atMiddle
+  refine ⟨later, atLater, Nat.le_trans down' down, ?_⟩
+  rcases kept with same | ⟨plain, low⟩
+  · rcases kept' with same' | ⟨plain', low'⟩
+    · exact .inl (same'.trans same)
+    · exact .inr ⟨by rw [← same]; exact plain', low'⟩
+  · exact .inr ⟨plain, Nat.le_trans down' low⟩
+
+/-- A step that keeps the registry, and does not raise the balance, keeps the validator. -/
+private theorem CompoundingSwitch.of_validators {index : Nat}
+    (same : after.validators = state.validators)
+    (down : actualBalanceAt ⟨fork, after⟩ index ≤ actualBalanceAt ⟨fork, state⟩ index) :
+    CompoundingSwitch index state after :=
+  fun validator found => ⟨validator, by rw [same]; exact found, down, .inl rfl⟩
+
+/-- Take a step that keeps whether each validator compounds, then one that may switch it.
+
+If the balance does not rise over both, they switch it at most once.
+
+The position must fit a validator index. -/
+private theorem CompoundingSwitch.of_kept {index : Nat} (fits : index.toUInt64.toNat = index)
+    {middle : BeaconState preset fork} (kept : BlockLedger.CompoundingKept state middle)
+    (switch : CompoundingSwitch index middle after)
+    (down : actualBalanceAt ⟨fork, after⟩ index ≤ actualBalanceAt ⟨fork, state⟩ index) :
+    CompoundingSwitch index state after := by
+  intro validator found
+  obtain ⟨current, atCurrent, same⟩ := kept.position fits found
+  obtain ⟨later, atLater, -, changed⟩ := switch current atCurrent
+  refine ⟨later, atLater, down, ?_⟩
+  rcases changed with same' | ⟨plain, low⟩
+  · exact .inl (same'.trans same)
+  · exact .inr ⟨by rw [← same]; exact plain, low⟩
+
+/-- A ledger that moves no balance but conversions keeps the validator, or switches it.
+
+A converted validator did not compound, and ends at most at the activation balance.
+
+The position must fit a validator index. -/
+private theorem CompoundingSwitch.of_ledger {index : Nat} (fits : index.toUInt64.toNat = index)
+    {conv : Finset ValidatorIndex} (ledger : BlockLedger.Ledger state after ∅ conv 0 0 0) :
+    CompoundingSwitch index state after := by
+  intro validator found
+  have up := ledger.up index.toUInt64
+  simp only [fits, Pi.zero_apply, Nat.add_zero] at up
+  by_cases converted : index.toUInt64 ∈ conv
+  · have plain := ledger.fresh _ converted validator (by rw [fits]; exact found)
+    obtain ⟨later, atLater, -⟩ := ledger.switched _ converted
+    have low := ledger.converted _ converted
+    simp only [fits, Pi.zero_apply, Nat.add_zero] at low atLater
+    exact ⟨later, atLater, up, .inr ⟨plain, low⟩⟩
+  · obtain ⟨later, atLater, same⟩ :=
+      ledger.kept _ validator converted (by rw [fits]; exact found)
+    rw [fits] at atLater
+    exact ⟨later, atLater, up, .inl same⟩
+
+/-- A balance that does not rise from a state with a balance reads no higher. -/
+private theorem BalanceDown.actual {index : Nat} (down : BalanceDown index state after)
+    {earlier : Gwei} (atState : state.balances.data[index]? = some earlier) :
+    actualBalanceAt ⟨fork, after⟩ index ≤ actualBalanceAt ⟨fork, state⟩ index := by
+  obtain ⟨later, atLater, low⟩ := down earlier atState
+  simp only [actualBalanceAt, atState, atLater, Option.map_some, Option.getD_some]
+  exact UInt64.le_iff_toNat_le.mp low
+
+/-- From Electra a deposit of a block raises no balance, and keeps whether each validator compounds.
+
+It only queues its amount, after a new validator at the end at most.
+
+The balances need not match the validators, so the ledger of a deposit does not apply. -/
+private theorem compoundingSwitch_processDeposit (electra : .pectra ≤ fork)
+    {before : fork < .hegota} {deposit : Deposit}
+    (computed : processDeposit config checks before state deposit = .ok after) (index : Nat) :
+    CompoundingSwitch index state after := by
+  obtain ⟨-, -, next, -, applied⟩ := processDeposit_ok computed
+  intro validator found
+  rcases applyDeposit_cases applied with rfl | ⟨_, middle, pending, added, -, rfl⟩ | ⟨early, -⟩
+  · exact ⟨validator, found, Nat.le_refl _, .inl rfl⟩
+  · rcases added with rfl | ⟨-, added⟩
+    · exact ⟨validator, found, Nat.le_refl _, .inl rfl⟩
+    · have inside := (Array.getElem?_eq_some_iff.mp found).1
+      obtain ⟨kept, balance, -, -⟩ :=
+        addValidatorToRegistry_kept (Nat.le_trans (by decide) electra) added inside
+      obtain ⟨later, atLater, same⟩ := kept index validator found
+      refine ⟨later, atLater, ?_, .inl ?_⟩
+      · show ((middle.balances.data[index]?).map (·.toNat)).getD 0 ≤
+          ((state.balances.data[index]?).map (·.toNat)).getD 0
+        rw [balance]
+      · unfold hasCompoundingWithdrawalCredential
+        rw [same.2.2.1]
+  · exact absurd electra (Nat.not_le_of_lt early)
+
+/-- From Electra, a block keeps whether a validator that it does not credit compounds.
+
+Otherwise the validator did not compound, and its balance ends at most the activation balance.
+
+The balance does not rise either way.
+
+The position must fit a validator index. -/
+theorem switch_processBlock
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (electra : .pectra ≤ fork) {engine : ExecutionEngine preset fork}
+    {block : BeaconBlock preset fork}
+    (computed : processBlock config checks engine state block = .ok after) {index : Nat}
+    (fits : index.toUInt64.toNat = index) {validator : Validator}
+    (found : state.validators.data[index]? = some validator)
+    (held : index < state.balances.data.size)
+    (notProposer : block.proposerIndex.toNat ≠ index)
+    (unsigned : ∀ altair : .altair ≤ fork,
+      ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
+        (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
+        member.2 = true → member.1 ≠ validator.pubkey)
+    (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (block.body.deposits before).data,
+      deposit.data.pubkey ≠ validator.pubkey) :
+    CompoundingSwitch index state after := by
+  -- No part of the block raises the balance.
+  obtain ⟨run, rfl, paid, operated, synced⟩ :=
+    down_processBlock_parts apart computed found notProposer unsigned undeposited
+  obtain ⟨balance, atStart⟩ : ∃ balance, state.balances.data[index]? = some balance :=
+    ⟨_, Array.getElem?_eq_getElem held⟩
+  obtain ⟨paidBalance, atPaid, -⟩ := paid balance atStart
+  obtain ⟨operatedBalance, atOperated, -⟩ := operated paidBalance atPaid
+  -- From Gloas the payload of the parent runs the requests, and may switch the validator.
+  have parentStep : CompoundingSwitch index state run.input.parented := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · obtain ⟨_, ledger, -⟩ :=
+        BlockLedger.ledger_processParentExecutionPayload (run.input.parentedOk gloas)
+      exact .of_ledger fits ledger
+    · rw [run.input.parentedBefore (Nat.lt_of_not_le gloas)]
+      exact .refl _ _
+  -- The header, the payload or the bid, the reveal and the vote keep the credentials.
+  have inputKept : BlockLedger.CompoundingKept run.input.parented run.input.result := by
+    have executed : BlockLedger.CompoundingKept run.input.headed run.input.executed := by
+      by_cases bellatrix : .bellatrix ≤ fork
+      · obtain ⟨_, ledger, -⟩ :=
+          BlockLedger.ledger_processBlockExecution (run.input.executedOk bellatrix)
+        exact .of_ledger ledger
+      · rw [run.input.executedBefore (Nat.lt_of_not_le bellatrix)]
+        exact .refl _
+    have voted : BlockLedger.CompoundingKept run.input.revealed run.input.result := by
+      by_cases early : fork < .hegota
+      · exact .of_ledger (BlockLedger.ledger_processEth1Data (run.input.votedOk early))
+      · rw [StateBeforeOperationsRun.result, run.input.votedSkipped (Nat.le_of_not_lt early)]
+        exact .refl _
+    exact (BlockLedger.CompoundingKept.of_ledger
+      (BlockLedger.ledger_processBlockHeader run.input.headedOk)).trans <| executed.trans <|
+      (BlockLedger.CompoundingKept.of_ledger
+        (BlockLedger.ledger_processRandao run.input.revealedOk)).trans voted
+  -- The slashings and attestations keep the credentials.
+  --
+  -- Before Gloas the requests end the operations, and may switch the validator.
+  obtain ⟨attested, first, last⟩ :=
+    processOperations_parts_of BlockLedger.CompoundingKept (CompoundingSwitch index)
+      BlockLedger.CompoundingKept.refl (fun one two => one.trans two)
+      (fun ok => by
+        obtain ⟨_, _, _, -, -, -, -, ledger, -⟩ := BlockLedger.ledger_processProposerSlashing ok
+        exact .of_ledger ledger)
+      (fun ok => by
+        obtain ⟨_, _, -, -, -, ledger⟩ := BlockLedger.ledger_processAttesterSlashing ok
+        exact .of_ledger ledger)
+      (fun ok => .of_validators (processAttestation_registry ok).1)
+      (CompoundingSwitch.refl index) (fun one two => one.trans two)
+      (fun ok => compoundingSwitch_processDeposit electra ok index)
+      (fun ok => .of_ledger fits (BlockLedger.ledger_processVoluntaryExit ok))
+      (fun ok => .of_ledger fits (BlockLedger.ledger_processBlsToExecutionChange ok))
+      (fun ok => by
+        obtain ⟨_, ledger, -⟩ := BlockLedger.ledger_processExecutionRequests ok
+        exact .of_ledger fits ledger)
+      run.operatedOk
+  -- The sync aggregate keeps the registry.
+  have syncKept : run.result.validators = run.operated.validators := by
+    by_cases altair : .altair ≤ fork
+    · exact (BlockLedger.processSyncAggregate_kept (run.syncedOk altair)).1
+    · rw [run.result_of_lt_altair (Nat.lt_of_not_le altair)]
+  exact parentStep.trans <|
+    (CompoundingSwitch.of_kept fits (inputKept.trans first) last (operated.actual atPaid)).trans
+      (.of_validators syncKept (synced.actual atOperated))
+
+/-- From Electra, steps that credit nothing to a validator keep whether it compounds.
+
+Otherwise it did not compound, and its balance ends at most the activation balance.
+
+The balance does not rise either way.
+
+The position must fit a validator index. -/
+theorem quietSteps_switch
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (electra : .pectra ≤ fork) {index : Nat} (fits : index.toUInt64.toNat = index)
+    {key : Cryptography.Bls.BLSPubkey}
+    (steps : Relation.ReflTransGen (QuietStep config checks index key) state after)
+    {validator : Validator} (found : state.validators.data[index]? = some validator)
+    (keyed : validator.pubkey = key) (held : index < state.balances.data.size) :
+    CompoundingSwitch index state after := by
+  induction steps with
+  | refl => exact .refl _ _
+  | @tail middle last prior step switched => ?_
+  obtain ⟨now, atNow, nowKey, -, nowHeld, -, -⟩ := quietSteps_kept apart prior found keyed held
+  refine switched.trans ?_
+  cases step with
+  | slot ok inside =>
+    obtain ⟨validators, balances, -⟩ := advanceSlot_quiet ok inside
+    exact .of_validators validators (by simp only [actualBalanceAt, balances, Nat.le_refl])
+  | block engine block ok notProposer unsigned undeposited =>
+    rw [← nowKey] at unsigned undeposited
+    exact switch_processBlock apart electra ok fits atNow nowHeld notProposer unsigned undeposited
 
 end EthLib.Consensus
