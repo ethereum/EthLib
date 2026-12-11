@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `TargetCountBounds.of_committees_to_come` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) derives the bounds of the fast confirmation target count from Assumption 2 on the committees still to come, read from the head (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It reads `Store.sub_computeCommitteeWeightBetweenSlots_le_remaining`, with the pulled-up state of the head as the source of balances.
+  It holds when the store's epoch is at most `MAX_SEED_LOOKAHEAD` epochs after the head state's, and says nothing otherwise.
+  `Store.mem_getActiveValidatorIndices_of_getPulledUpHeadState` (new, same file) shows that the validators active in the pulled-up state are then active in the head state.
+  `Store.getCommitteesBetweenSlots_exists_of_epoch_le` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`) reads every window that ends by the end of the current epoch, and `Store.getCommitteesBetweenSlots_exists` now follows from it.
+  `Store.not_mem_getCommitteesBetweenSlots_of_mem` (new, same file) shows that the committees still to come hold no member of the committees so far, with `Store.exists_mem_getBeaconCommittee_of_mem_getSlotCommittee` (new, same file).
+  No existing statement changes.
+
+
 - In Lean, `x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero` (new, `Cryptography/Proofs/X25519/SmallOrder.lean`) proves the all-zero output of RFC 7748 §6.1 for inputs of small order on the curve: X25519 of every input that decodes to the u-coordinate of a point `P` of Curve25519 with `8 • P = 0` is 32 zero bytes, for every key (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The theorem does not cover the input `p - 1`, which lies on the quadratic twist of the curve.
   No existing statement changes.
