@@ -1428,7 +1428,7 @@ def consensus_reqresp_decode_chunk(name: str, config: dict[str, Any] | None, gen
     """One response chunk at the bounds of its fork, with that fork, the code, context and payload."""
     ...
 
-def consensus_reqresp_response_valid(name: str, fork: str, protocol: str, request: bytes, items: list[tuple[int | bytes, ...]] | tuple[tuple[int | bytes, ...], ...], committee: list[int] | tuple[int, ...], genesis_validators_root: bytes | None, /) -> bool:
+def consensus_reqresp_response_valid(name: str, config: dict[str, Any] | None, fork: str, protocol: str, request: bytes, items: list[tuple[int | bytes, ...]] | tuple[tuple[int | bytes, ...], ...], committee: list[int] | tuple[int, ...], genesis_validators_root: bytes | None, /) -> bool:
     """Whether a response is valid for its request, as a Boolean."""
     ...
 

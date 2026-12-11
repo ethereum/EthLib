@@ -539,13 +539,22 @@ def reqresp_is_valid_response(
     committee: Sequence[int] = (),
     name: str = "mainnet",
     genesis_validators_root: bytes | None = None,
+    config: dict[str, Any] | None = None,
 ) -> bool:
     """Whether the items of a response are valid for the SSZ request of a protocol ID at a fork."""
     # The committee counts only for inclusion lists, as the validator of each seat.
     # The root of the genesis validators counts only for light clients, whose digests it sets.
+    # The configuration of the name holds, with the replacements that `config` gives.
     native_items: list[tuple[int | bytes, ...]] = list(items)
     return _native.consensus_reqresp_response_valid(
-        name, fork, protocol, request, native_items, list(committee), genesis_validators_root
+        name,
+        config,
+        fork,
+        protocol,
+        request,
+        native_items,
+        list(committee),
+        genesis_validators_root,
     )
 
 

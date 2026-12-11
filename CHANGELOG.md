@@ -9,6 +9,22 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `DirectSafety.twoRunsAggregateAnyFailProbabilityOn_signedSyncCalls_le_coCdhAdvantage_of_blockCount_le` (new, `Consensus/Proofs/DirectSafety/SignedCallsForgeryStep.lean`) bounds the probability that an aggregate, header, payload attestation or sync aggregate call of two runs wins at the oracle's hashes, in one deposit game, for one forger (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It reads the calls among `DirectSafety.TwoRuns.signedSyncCalls` (new, same file), the signed and payload attestation calls with the sync aggregate calls from Altair.
+  A sync aggregate call lists the keys of the members whose bit is set, and each count takes a key every time a call lists it.
+  It assumes a bound `B` on the blocks of the shared, left and right runs of the forger's output.
+  It also assumes that `2 * (qD + 2 * K) + 1` is at most the scalar field order, and its forger decides the win and reads each deposit classically, as SOUNDNESS.md says.
+  Applying it to Ethereum relies on the deposit game's two assumptions in SOUNDNESS.md, A4.
+  `DirectSafety.exists_winsOn_signedSyncCalls_of_not_bls` (new, same file) shows that a forgery that EthLib's checks accept on any of these calls is a winning call at concrete hashes.
+  `DirectSafety.TwoRuns.syncAggregateCalls`, `DirectSafety.TwoRuns.syncAggregateCallList` and `DirectSafety.TwoRunsAggregateForgery.signedSyncCallList` (new, same file) are the set and the lists that it reads.
+  `DirectSafety.TwoRuns.mem_syncAggregateCallList` and `DirectSafety.TwoRunsAggregateForgery.mem_signedSyncCallList` (new, same file) show that the lists hold the calls.
+  `DirectSafety.TwoRuns.keyCount_syncAggregateCallList_le` and `DirectSafety.TwoRunsAggregateForgery.signedSyncCallList_bounds` (new, same file) bound the calls and their keys: one more call for each block, of at most `SYNC_COMMITTEE_SIZE` keys.
+  The proof of `DirectSafety.TwoRunsAggregateForgery.signedPayloadCallList_bounds` now shares one private lemma with the new bounds, and its statement is unchanged.
+  `DirectSafety.TwoRunsAggregateForgery.exists_hasDeposit_of_mem_syncAggregateCalls` (new, same file) gives each key of a sync aggregate call of either run its accepted deposit.
+  `DirectSafety.syncAggregateCalls_signed` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) states what the aggregate assumption on the sync aggregate calls of a run gives: each key of a call signed the message of the call.
+  It assumes a run from a Phase 0 genesis of deposits under the BLS checks.
+  No existing statement changes.
+
 - In Lean, `Slasher.Spans` (new, `Consensus/Proofs/Slasher.lean`) stores the least and greatest target of the recorded votes of one validator at each epoch of a fixed window, as unsigned 64-bit distances, after the min-max surround design of eth2-surround (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It skips a vote whose source is before the window or after its target.
   It sits with the theorems, since no source fixes how a slasher stores its votes; the specification keeps only the list checks.
@@ -3335,6 +3351,17 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- A response for payload envelopes by range holds at most `MAX_REQUEST_PAYLOADS` envelopes, the limit of its list, as well as at most the count and the request limit of blocks ([#6072](https://github.com/ethereum/EthLib/pull/6072)).
+  From Deneb both limits are 128 in the mainnet and minimal configurations, so the binding answers as before unless its configuration lowers `MAX_REQUEST_PAYLOADS` below the other limits.
+  In Lean, the check also takes a fork before Deneb, where the mainnet request limit is 1024, and there it now rejects a response longer than `MAX_REQUEST_PAYLOADS`.
+  In Lean, `isValidExecutionPayloadEnvelopesByRangeResponse` (`Consensus/ReqResp/Validity.lean`) checks the new bound, and `isValidExecutionPayloadEnvelopesByRangeResponse_iff` (`Consensus/Proofs/ReqResp/Validity.lean`) states it as its third condition.
+  In Python, `reqresp_is_valid_response` takes a new last parameter `config`, a dictionary that replaces values of the named configuration, as `reqresp_decode_chunk` does.
+  It defaults to `None`, so existing Python calls do not change.
+  The C export `eth_consensus_reqresp_response_valid` takes those replacements after the name.
+
+  Migration: in a proof that projects the conditions of `isValidExecutionPayloadEnvelopesByRangeResponse_iff`, each condition after the second moves one place, so the slot range is `.2.2.2.1` instead of `.2.2.1`.
+  A direct caller of the C export passes `None`, or a dictionary of replacements, after the name.
 
 - In Lean, the specification reads list prefixes and suffixes with the core functions `List.isPrefixOf?` and `List.isSuffixOf?`, so each reader has one implementation ([#6071](https://github.com/ethereum/EthLib/pull/6071)).
   The core functions take the prefix or the suffix first, as the removed readers did, and test elements with `BEq`.

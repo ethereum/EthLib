@@ -231,11 +231,13 @@ def lightClientRoot : Option Root → Result Root
 
 The fork is the one in effect when the request is served, and it must define the protocol. -/
 def reqRespResponseValidOf
-    (args : String × String × String × ByteArray × List PyValue × List UInt64 × Option Root) :
+    (args : String × Option PyValue × String × String × ByteArray × List PyValue × List UInt64 ×
+      Option Root) :
     Result Bool := do
-  let (name, fork, protocol, request, items, committee, genesisValidatorsRoot) := args
+  let (name, replacements, fork, protocol, request, items, committee, genesisValidatorsRoot) :=
+    args
   let preset ← presetOf name
-  let config ← configOf name
+  let config ← configWithValue name replacements
   let fork ← forkUpTo .hegota fork.toUTF8
   let id ← protocolAtFork fork protocol
   let block := decodeItems (Slot × Root × Root) fun (slot, parentRoot, root) =>
@@ -300,9 +302,11 @@ def reqRespResponseValidOf
 
 /-- Whether a response is valid for its request, as a Boolean.
 
-The arguments are the name of the preset and the configuration, the fork and the protocol ID.
+The arguments are the name of the preset and the configuration, the replacements and the fork.
 
-They go on with the request as SSZ bytes, the items of the response and the committee.
+Then come the protocol ID, the request as SSZ bytes, the items of the response and the committee.
+
+The configuration of the name holds, with the replacements that a `dict` gives.
 
 Each item is the tuple of what the check reads, in the order of the fields of its form.
 
