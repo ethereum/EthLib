@@ -327,4 +327,241 @@ theorem attemptApproval_approved_noPayment {fork : Fork} {state state1 : Transac
   obtain ⟨_, -, -, -, -, -, rules⟩ := attemptApproval_approved_rules h
   exact rules noPayment
 
+/-! ## Halts and constructive approvals -/
+
+/-- An approval halts when the scope, flags and solvency hold, and the nonce or pool blocks payment.
+
+The legacy account nonce has reached `MAX_NONCE_SEQ`, or the pool cannot pay `nonceStateGas`. -/
+theorem attemptApproval_eq_halted_iff {fork : Fork} {state : TransactionState} {view : FrameView}
+    {pool : Nat} {st : FrameTxState} {scope : Nat} :
+    attemptApproval fork state view pool st scope = .halted ↔
+      ∃ frame, view.frame? = some frame ∧
+        scope ≤ 3 ∧
+        scope.testBit 0 = true ∧
+        frame.flags.approvePayment = true ∧
+        (scope.testBit 1 = true →
+          frame.flags.approveExecution = true ∧
+          st.senderApproved = false ∧
+          view.env.tx.resolveTarget frame = view.env.tx.sender) ∧
+        st.payer = none ∧
+        (st.senderApproved = true ∨ scope.testBit 1 = true) ∧
+        view.env.maxCost ≤ (state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat ∧
+        ((view.env.tx.nonceKeys.isEmpty = true ∧
+            MAX_NONCE_SEQ ≤ (state.getAccount view.env.tx.sender).nonce) ∨
+          pool < nonceStateGas state view.env.tx) := by
+  dsimp only [attemptApproval, Id.run, bind, pure]
+  cases hf : view.frame? with
+  | none =>
+    simp only [reduceCtorEq, false_iff]
+    rintro ⟨_, h, -⟩
+    cases h
+  | some frame =>
+    dsimp only
+    by_cases hscope :
+        scope = 0 ∨ 4 ≤ scope ∨
+        (scope.testBit 0 = true ∧ (!frame.flags.approvePayment) = true) ∨
+        (scope.testBit 1 = true ∧ (!frame.flags.approveExecution) = true)
+    · rw [ite_eq_left hscope]
+      simp only [reduceCtorEq, false_iff]
+      rintro ⟨_, hfeq, h3, hpay, hpayFlag, hexec, -⟩
+      cases hfeq
+      rcases hscope with rfl | h4 | ⟨-, hnp⟩ | ⟨he, hne⟩
+      · simp at hpay
+      · omega
+      · simp [hpayFlag] at hnp
+      · simp [(hexec he).1] at hne
+    rw [ite_eq_right hscope]
+    have h3 : scope ≤ 3 := by
+      have hlt4 : scope < 4 := Nat.lt_of_not_ge fun hge => hscope (.inr (.inl hge))
+      omega
+    by_cases hexecBad :
+        scope.testBit 1 = true ∧
+        (st.senderApproved = true ∨ view.env.tx.resolveTarget frame ≠ view.env.tx.sender)
+    · rw [ite_eq_left hexecBad]
+      simp only [reduceCtorEq, false_iff]
+      rintro ⟨_, hfeq, -, -, -, hexec, -⟩
+      cases hfeq
+      obtain ⟨-, hsa, htg⟩ := hexec hexecBad.1
+      rcases hexecBad.2 with htrue | hne
+      · rw [hsa] at htrue
+        cases htrue
+      · exact hne htg
+    rw [ite_eq_right hexecBad]
+    by_cases hpayBad :
+        scope.testBit 0 = true ∧
+        (st.payer.isSome = true ∨ ¬(st.senderApproved = true ∨ scope.testBit 1 = true) ∨
+          (state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat < view.env.maxCost)
+    · rw [ite_eq_left hpayBad]
+      simp only [reduceCtorEq, false_iff]
+      rintro ⟨_, hfeq, -, -, -, -, hpayer, horder, hbal, -⟩
+      cases hfeq
+      rcases hpayBad.2 with hsome | hno | hlt
+      · simp [hpayer] at hsome
+      · exact hno horder
+      · omega
+    rw [ite_eq_right hpayBad]
+    cases hpay : scope.testBit 0
+    · simp only [Bool.false_eq_true, ↓reduceIte, reduceCtorEq, false_iff]
+      rintro ⟨_, _, -, hp, -⟩
+      cases hp
+    simp only [↓reduceIte]
+    have hpayFlag : frame.flags.approvePayment = true := by
+      cases hpf : frame.flags.approvePayment
+      · exact absurd (.inr (.inr (.inl ⟨hpay, by simp [hpf]⟩))) hscope
+      · rfl
+    have hexecOk : scope.testBit 1 = true →
+        frame.flags.approveExecution = true ∧
+        st.senderApproved = false ∧
+        view.env.tx.resolveTarget frame = view.env.tx.sender := by
+      intro he
+      have hef : frame.flags.approveExecution = true := by
+        cases h : frame.flags.approveExecution
+        · exact absurd (.inr (.inr (.inr ⟨he, by simp [h]⟩))) hscope
+        · rfl
+      have hsa : st.senderApproved = false := by
+        cases h : st.senderApproved
+        · rfl
+        · exact absurd ⟨he, .inl h⟩ hexecBad
+      have htg : view.env.tx.resolveTarget frame = view.env.tx.sender := by
+        by_cases h : view.env.tx.resolveTarget frame = view.env.tx.sender
+        · exact h
+        · exact absurd ⟨he, .inr h⟩ hexecBad
+      exact ⟨hef, hsa, htg⟩
+    have hpayer : st.payer = none := by
+      cases hp : st.payer
+      · rfl
+      · exact absurd ⟨hpay, .inl (by simp [hp])⟩ hpayBad
+    have horder : st.senderApproved = true ∨ scope.testBit 1 = true := by
+      by_cases h : st.senderApproved = true ∨ scope.testBit 1 = true
+      · exact h
+      · exact absurd ⟨hpay, .inr (.inl h)⟩ hpayBad
+    have hbal :
+        view.env.maxCost ≤ (state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat := by
+      by_cases h :
+          view.env.maxCost ≤ (state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat
+      · exact h
+      · exact absurd ⟨hpay, .inr (.inr (Nat.lt_of_not_ge h))⟩ hpayBad
+    by_cases hnonce :
+        view.env.tx.nonceKeys.isEmpty = true ∧
+        MAX_NONCE_SEQ ≤ (state.getAccount view.env.tx.sender).nonce
+    · rw [ite_eq_left hnonce]
+      simp only [true_iff]
+      exact ⟨frame, rfl, h3, trivial, hpayFlag, hexecOk, hpayer, horder, hbal, .inl hnonce⟩
+    rw [ite_eq_right hnonce]
+    by_cases hpool : pool < nonceStateGas state view.env.tx
+    · rw [ite_eq_left hpool]
+      simp only [true_iff]
+      exact ⟨frame, rfl, h3, trivial, hpayFlag, hexecOk, hpayer, horder, hbal, .inr hpool⟩
+    rw [ite_eq_right hpool]
+    cases consumeNonceSet fork state view.env.tx with
+    | error _ =>
+      simp only [reduceCtorEq, false_iff]
+      rintro ⟨_, _, -, -, -, -, -, -, -, hbad⟩
+      rcases hbad with hn | hp
+      · exact hnonce hn
+      · exact hpool hp
+    | ok state1 =>
+      dsimp only
+      cases state1.setAccountBalance fork (view.env.tx.resolveTarget frame)
+          (BitVec.ofNat 256
+            ((state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat -
+              view.env.maxCost)) with
+      | error _ =>
+        simp only [reduceCtorEq, false_iff]
+        rintro ⟨_, _, -, -, -, -, -, -, -, hbad⟩
+        rcases hbad with hn | hp
+        · exact hnonce hn
+        · exact hpool hp
+      | ok _ =>
+        simp only [reduceCtorEq, false_iff]
+        rintro ⟨_, _, -, -, -, -, -, -, -, hbad⟩
+        rcases hbad with hn | hp
+        · exact hnonce hn
+        · exact hpool hp
+
+/-- An execution-only approval (`scope = 2`) succeeds without spending state gas or writing state.
+
+It needs the execution flag, no earlier execution approval, and the sender as frame target. -/
+theorem attemptApproval_eq_approved_of_noPayment {fork : Fork} {state : TransactionState}
+    {view : FrameView} {pool : Nat} {st : FrameTxState} {frame : Frame}
+    (hframe : view.frame? = some frame)
+    (hflag : frame.flags.approveExecution = true)
+    (hnot : st.senderApproved = false)
+    (hsender : view.env.tx.resolveTarget frame = view.env.tx.sender) :
+    attemptApproval fork state view pool st 2 =
+      .approved state pool { st with senderApproved := true } := by
+  dsimp only [attemptApproval, Id.run, bind, pure]
+  rw [hframe]
+  simp only [hflag, hnot, hsender, Bool.not_true, Bool.false_eq_true, ne_eq, not_true_eq_false,
+    or_self, and_false, false_and, ↓reduceIte,
+    show (2 : Nat).testBit 0 = false by decide,
+    show (2 : Nat).testBit 1 = true by decide]
+  simp
+
+/-- A payment approval (`scope = 1` or `3`) consumes nonces, collects escrow, and sets the payer.
+
+It takes `nonceStateGas` from the state gas pool and sets `senderApproved` when bit `1` is set. -/
+theorem attemptApproval_eq_approved_of_payment {fork : Fork}
+    {state state1 state2 : TransactionState} {view : FrameView} {pool : Nat}
+    {st : FrameTxState} {scope : Nat} {frame : Frame}
+    (hframe : view.frame? = some frame)
+    (h3 : scope ≤ 3)
+    (hpay : scope.testBit 0 = true)
+    (hpayFlag : frame.flags.approvePayment = true)
+    (hexec : scope.testBit 1 = true →
+      frame.flags.approveExecution = true ∧
+      st.senderApproved = false ∧
+      view.env.tx.resolveTarget frame = view.env.tx.sender)
+    (hpayer : st.payer = none)
+    (horder : st.senderApproved = true ∨ scope.testBit 1 = true)
+    (hbal : view.env.maxCost ≤
+      (state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat)
+    (hnonce : view.env.tx.nonceKeys.isEmpty = true →
+      (state.getAccount view.env.tx.sender).nonce < MAX_NONCE_SEQ)
+    (hpool : nonceStateGas state view.env.tx ≤ pool)
+    (hconsume : consumeNonceSet fork state view.env.tx = .ok state1)
+    (hsetBal : state1.setAccountBalance fork (view.env.tx.resolveTarget frame)
+      (BitVec.ofNat 256
+        ((state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat -
+          view.env.maxCost)) = .ok state2) :
+    attemptApproval fork state view pool st scope =
+      .approved state2 (pool - nonceStateGas state view.env.tx)
+        { (if scope.testBit 1 then { st with senderApproved := true } else st) with
+          payer := some (view.env.tx.resolveTarget frame) } := by
+  dsimp only [attemptApproval, Id.run, bind, pure]
+  rw [hframe]
+  dsimp only
+  have hscope : ¬(scope = 0 ∨ 4 ≤ scope ∨
+      (scope.testBit 0 = true ∧ (!frame.flags.approvePayment) = true) ∨
+      (scope.testBit 1 = true ∧ (!frame.flags.approveExecution) = true)) := by
+    rintro (rfl | h4 | ⟨-, hnp⟩ | ⟨he, hne⟩)
+    · simp at hpay
+    · omega
+    · simp [hpayFlag] at hnp
+    · simp [(hexec he).1] at hne
+  have hexecBad : ¬(scope.testBit 1 = true ∧
+      (st.senderApproved = true ∨ view.env.tx.resolveTarget frame ≠ view.env.tx.sender)) := by
+    rintro ⟨he, hsa | hne⟩
+    · rw [(hexec he).2.1] at hsa
+      cases hsa
+    · exact hne (hexec he).2.2
+  have hpayBad : ¬(scope.testBit 0 = true ∧
+      (st.payer.isSome = true ∨ ¬(st.senderApproved = true ∨ scope.testBit 1 = true) ∨
+        (state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat <
+          view.env.maxCost)) := by
+    rintro ⟨-, hsome | hno | hlt⟩
+    · simp [hpayer] at hsome
+    · exact hno horder
+    · omega
+  have hnonceBad : ¬(view.env.tx.nonceKeys.isEmpty = true ∧
+      MAX_NONCE_SEQ ≤ (state.getAccount view.env.tx.sender).nonce) := by
+    rintro ⟨hemp, hge⟩
+    have := hnonce hemp
+    omega
+  have hpoolBad : ¬pool < nonceStateGas state view.env.tx := Nat.not_lt.mpr hpool
+  rw [ite_eq_right hscope, ite_eq_right hexecBad, ite_eq_right hpayBad, ite_eq_left hpay,
+    ite_eq_right hnonceBad, ite_eq_right hpoolBad, hconsume]
+  dsimp only
+  rw [hsetBal]
+
 end EthLib.Execution.Evm
