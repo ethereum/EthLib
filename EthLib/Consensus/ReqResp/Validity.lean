@@ -131,7 +131,7 @@ From Gloas, a request names the payload envelopes of a range of slots, or of som
 The rules of a range follow those of blocks by range.
 
 - The response has at most as many envelopes as the count, and at most the request limit.
-- It also has at most `MAX_REQUEST_PAYLOADS` envelopes, so the lower of the two limits bounds it.
+- It also has at most `MAX_REQUEST_PAYLOADS` envelopes, the limit of the list of the response.
 - Each envelope lies in the requested slots, with slots that increase.
 - The payload of each envelope names the payload before it as its parent.
 
