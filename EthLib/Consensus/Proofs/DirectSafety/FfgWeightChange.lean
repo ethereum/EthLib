@@ -301,7 +301,7 @@ theorem change_le_stateDrift {epoch : Epoch}
 
 end Bridge
 
-/-- The weight of a state on a chain changes from that of `x` by at most the drift, at every fork.
+/-- At every fork, a state's weight changes from that of `x` by at most the drift and slashed terms.
 
 The change starts from the unslashed set of `x`, and is read on the set of an epoch of the state.
 

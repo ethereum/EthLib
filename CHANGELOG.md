@@ -14,6 +14,8 @@ Not yet released.
   The bound is the a priori drift of the window plus `slashed`, plus twice the queue terms at `x`, `inherited` and `rise`.
   The caller supplies `inherited`, `rise` and `slashed`: bounds for the exits already set at `x`, for the rise of the charged balances, and for the two terms of slashed validators.
   The sets and weights of every checkpoint come from one chain, so a fork of two chains is outside the theorem.
+  Under the ancestry of roots, checkpoints of one chain conflict only when roots collide, though no theorem states it, so the theorem is a step toward a form for two chains.
+  Offenders slashed on the chain inside the window count in `slashed`, twice under the weights of `x`, so they can push the guaranteed share below a third.
   `exists_state_of_mem_justifyingBalances` (new, `Consensus/Proofs/Transition/FfgSlackActive.lean`) opens a weight of a checkpoint as a state on the chain, followed by a slot step, and an epoch; the slack and change bounds along a chain follow from it, with their statements unchanged.
   `change_le_forkDrift_of_chainSteps` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) states the change bound for a given state, and `Run.departureAllowance_le` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the departure allowance by the queues at `x` and the rise.
   `Models.stake_supported` (new, `Consensus/Proofs/Models/Stake.lean`) gives the stake of a set under a weight supported on another set.

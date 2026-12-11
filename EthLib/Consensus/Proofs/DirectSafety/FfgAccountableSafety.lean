@@ -14,6 +14,10 @@ Their stake under the effective balances of a state `x` from Electra is bounded 
 
 The sets and weights of every checkpoint come from one chain, so a fork of two chains is outside.
 
+Under the ancestry of roots, checkpoints of one chain conflict only when roots collide.
+
+No theorem states that yet.
+
 The model is Gasper §8.6 and its Theorem 8.3, with slack links.
 
 The paper is [arXiv 2003.03052v3](https://arxiv.org/abs/2003.03052v3).
@@ -43,7 +47,7 @@ def WindowState (config : Config) (checks : SignatureChecks) (first last : Forke
 open scoped Classical in
 /-- Two conflicting finalized checkpoints along one chain have slashable validators, from Electra.
 
-Let `s` be the stake of those that are unslashed at `x`, and `b` the bound below.
+Let `s` be the stake of those in the sets of two checkpoints between them, unslashed at `x`.
 
 The unslashed active stake of `x` is then at most `3 s + 2 b`.
 
@@ -62,8 +66,11 @@ theorem accountable_safety_slack_of_runs {β : Type*} [Preorder β] {block : Roo
     -- A run from genesis reaches a state `x` from Electra.
     {g x : ForkedBeaconState preset} (shared : Run config checks g x)
     (genesis : Genesis config checks g) (electra : .pectra ≤ x.fork)
+    -- The preset meets the parameters of the drift, its cap order and aligned largest balances.
     (parameters : Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots, and the seed lookahead is at least one epoch.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- Assume the guard of the window through `high + 1` holds at `x`.
     {high : Nat} (guard : Apriori.forkGuardAt config x high)
