@@ -1516,10 +1516,12 @@ That includes the escapes of the solidus, the backspace, the form feed and the t
 The printer of EthLib never writes those escapes, so the round trip of the printer and the reader does not cover them.
 These theorems do not establish HMAC unforgeability.
 
+### The JSON reader against RFC 8259
+
 `Base.Json.jsonText_of_read` (`Base/Proofs/Json/Rfc8259.lean`) proves that, when the JSON reader returns a value for a text, a model of the grammar of RFC 8259 §§2 to 7 derives the text with that value.
 So the reader returns a value for no text outside that grammar.
 The model (`Base/Proofs/Models/Rfc8259.lean`) imports nothing from the reader, and it writes whitespace on both sides of each of the six structural characters, as §2 does.
-RFC 8259 gives a text no value, so the value is a choice of the model.
+RFC 8259 fixes no representation of a value, so the value is a choice of the model.
 A number has the mantissa and the exponent that its digits write, an array keeps its values in order, and an object keeps every member in order, a repeated name included.
 No theorem shows that the model gives a text only one value.
 The model has no lone surrogate escape, which the grammar of §7 admits.
