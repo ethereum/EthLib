@@ -15,12 +15,31 @@ Not yet released.
   `Run.exitChurn_le_of_lt_glamsterdam` (new, same file) gives that cap before Gloas.
   `exitChurnLimitAtFork_le_of_total` (new, `Consensus/Proofs/Churn.lean`) gives the cap from Gloas, from a ceiling on the total active balance; it was private in `ForkChoice/FastConfirmation/PinDriftBound/ExitCharges.lean`.
 
-- In Lean, `change_le_forkDrift_of_mem_justifyingBalances` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) bounds the change term of `accountable_safety_of_change_slack` under each weight of a checkpoint along a chain by the a priori drift of the window, at every fork (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `change_le_forkDrift_of_mem_justifyingBalances` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) bounds the joins, twice the leaves and the change of weights in the change hypothesis of `accountable_safety_of_change_slack`, under each weight of a checkpoint along a chain, by the a priori drift of the window, at every fork (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The reference is the unslashed active set of a state `x`, with its effective balances.
+  It takes a run from `x` to the state of the weight, which no theorem yet gives from the chain.
   Twice the reference stake slashed at the state of the weight, and the stake of the checkpoint's set slashed there, stay unbounded.
   `change_le_stateDrift` (new, same file) gives the step with the observed drift `stateDrift`, and `unslashedSetAt` and `slashedIn` (new, same file) name the two sets.
   `stake_add_weightChange_supported` (new, `Consensus/Proofs/Models/Stake.lean`) writes the change from weights supported on a reference as a gain over the set and twice a loss over the reference.
-  `mem_keysAt_epoch_iff` (new, `Consensus/Proofs/DirectSafety/ChurnBounds.lean`) reads the activity of a key at any epoch, in a registry with distinct keys, and `activeKey_iff_of_indexable` now follows from it.
+  `mem_keysAt_epoch_iff` (new, `Consensus/Proofs/DirectSafety/ChurnBounds.lean`) reads the activity of a key at any epoch, in a registry with distinct keys whose positions fit 64 bits, and `activeKey_iff_of_indexable` follows from it.
+  `index_eq_of_keyAt_eq` and `index_eq_of_validatorKeys_prefix` (new, same file) find the position of a key in a registry with distinct keys, read at one state or at an earlier one.
+
+- In Lean, `LightClientForgery.multiForgeAdvantage_le` (new, `Consensus/Proofs/LightClient/Unforgeable.lean`) bounds a forger against `n` honest keys at once (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It holds in the random oracle model, for a forger within `q` message and `qK` key hash calls, when every signer carries a proof of possession.
+  The forger wins when the light client accepts an update with some honest member's bit set, on a root that member never signed.
+  The bound is `n` times the bound for one member, for the forger that guesses the member.
+  `Pop.multiForgeAdvantage_le_coCdhAdvantage` (new, `Cryptography/Proofs/Bls/Security/PopMulti.lean`) states it for the group game, and `Pop.multiByteForgeAdvantage_le_coCdhAdvantage` (new, `PopMultiBytes.lean`) on EthLib's bytes.
+  The keys are honest from the start, and the game has no corruption oracle.
+  By `Pop.multiForgeAdvantage_le` (new, same file), a forger against `n` keys wins at most `n` times as often as the forger built from it against one key.
+  `Pop.hashCallBound_guess` (new, same file) gives that forger the same hash-call bound.
+  `Security.prEvent_multi_le_mul_guess_of_evalDistEq` (new, `MultiKey.lean`) states that factor `n` when the one-key run has only the law of the guess.
+  `Pop.multiByteForgeAdvantage_le`, `Pop.multiByteHashCallBound_iff`, `Pop.map_multiByteRunAt_read`, `Pop.prEvent_multiByteRunAt_le` and `Pop.multiByteHashCallBound_read_iff` (new, `PopMultiBytes.lean`) carry the group game to bytes.
+  `Pop.encodedKeyHash` (new, `PopByteGame.lean`) answers key bytes once for both byte games of proofs of possession; `Pop.encodingImpl` now calls it, with the same answers.
+  `Security.map_toState_multiHash`, `Security.map_toState_multiSign_self` and `Security.map_toState_multiSign_of_ne` (new, `MultiKey.lean`) state once how the oracles against `n` keys read for one key; the key, deposit and proof-of-possession games read them.
+  `Security.run_simulateQ_liftM_of_coins`, `Security.run_simulateQ_bind_evalDistEq`, `Security.lookup_append_of_ne` and the hash table read as a map, `Security.State.view` with its lemmas, are new in `Reduction.lean`.
+  `Deposit.run_multiImpl_liftM` (`MultiDepositLog.lean`) and `Deposit.pop_simulateQ_liftM` (`DepositReduction.lean`) read `Security.run_simulateQ_liftM_of_coins`; their statements are unchanged.
+  `Security.prEvent_bind_le_of_map_eq` and `Security.forall_mem_support_iff_of_map_eq` (new, `Reduction.lean`) state once how a run read through a map of its outputs bounds an event and keeps a property; `Pop.prEvent_runAt_le` and `Deposit.prEvent_multiRunAt_le` read the first, with their statements unchanged.
+  `Pop.forgeAdvantage_eq_lintegral` moves from `PopBound.lean` to `PopZeroKey.lean`, with the same name and conclusion; it takes a commutative ring of scalars instead of a field, so every existing use still holds.
 
 - In Lean, `stateTransition_expectedBaseFee_lt_two_pow_256` (new, `Execution/Proofs/Blocks/BaseFeeBound.lean`) shows that from London a block that passes the transition with a base fee below `2^256` passes on a base fee below `2^256` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It reads `stateTransition_baseFee_mul_txGas_lt` (new, same file): from London, the gas limit of each transaction of a block that passes the transition, times the base fee, is below `2^256`.

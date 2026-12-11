@@ -653,6 +653,13 @@ The game requires a proof of possession that passes PopVerify, §3.3.3, under th
 Ethereum registers a validator key with a deposit signature instead, a signature on a message that holds the key, under the message tag and the deposit domain.
 The bound does not cover that form of proof.
 The deposit game below models it, under a stronger idealisation of the hash.
+`Pop.multiForgeAdvantage_le_coCdhAdvantage` (`Proofs/Bls/Security/PopMulti.lean`) extends the group bound of `Pop.forgeAdvantage_le` to `n` honest keys, each with its proof, at a factor `n`.
+The forger wins when some honest key is among its keys and never signed the message.
+The reduction guesses that key, draws the other secret keys itself, and makes their proofs and signatures from the hash (`Pop.multiForgeAdvantage_le`).
+The game hashes the honest keys for their proofs in index order, and the one-key game hashes its key first.
+The order does not change the law of what the bound reads: the output, the signed messages and the counts of hash calls.
+`Pop.multiByteForgeAdvantage_le_coCdhAdvantage` (`Proofs/Bls/Security/PopMultiBytes.lean`) carries it to EthLib's bytes.
+`LightClientForgery.multiForgeAdvantage_le` applies it to the light client, against `n` honest keys of the committee.
 
 `Security.byteForgeAdvantage_le` (`Proofs/Bls/Security/Refinement.lean`) turns a forger on byte encodings into a named group-element forger with at least the same advantage.
 The byte forger receives a compressed key and compressed hash and signing answers, and returns arbitrary message and signature bytes.
@@ -6484,8 +6491,31 @@ Under it, `validateLightClientUpdate_signed` shows that every member whose bit i
 `LightClientForgery.forgeAdvantage_le` bounds how often a forger makes the light client accept an aggregate with one designated honest member's bit set, on a root that member never signed.
 It assumes the random oracle model, a proof of possession for every signer, and at most `q` and `qK` hash calls; the bound is small if co-CDH is hard and the solver built from the forger is efficient, which no theorem bounds.
 It is not a proof of the assumption, and Ethereum's keys carry deposit signatures, not those proofs.
-The bound protects that member's bit only.
-Covering every honest member of a committee needs a guess among them, losing up to a factor of the number of honest seats; that step is not proved.
+That bound protects one member's bit only.
+`LightClientForgery.multiForgeAdvantage_le` covers `n` honest members at once.
+Its forger gets the honest keys with their proofs and may ask any of them to sign.
+It wins when the light client accepts an update with some honest member's bit set, on a root that member never signed.
+The bound is `n` times the bound for one member, for the forger that guesses the member.
+Here `n` counts honest keys, not seats: a key that holds several seats counts once.
+The forger chooses the store, and so the committee, so `n` counts every honest key that it may place there.
+For a client that follows several sync committee periods, that is every honest key that can join one of their committees, not the keys of one committee.
+The guess draws the member uniformly, which needs `NeZero n`.
+With no honest member no forgery wins, so that premise only lets the bound name the guess.
+The key count `qK` includes the `n` hashes of the honest proofs and at most one hash per signer at verification.
+No theorem shows that the factor `n` is needed.
+The `n` honest keys are fixed from the start, and the game has no corruption oracle, so a member cannot become corrupted during the run.
+No theorem covers a member corrupted during the run.
+The bound is small if co-CDH is hard and the solver built from the guessing forger is efficient, which no theorem bounds, as for one member.
+The guess draws a uniform index and `n` uniform scalars, and hashes the `n - 1` other honest keys for their proofs.
+It answers each signing request to another honest key with one message hash and one scalar multiplication.
+No theorem bounds that cost either.
+The one-member premises carry over: at most `q >= 1` message and `qK` key hash calls with `qK` at most `r`.
+The premise that every signer carries a proof of possession asks for the proof of the BLS draft, §3.3.2.
+That proof is the secret key times the hash of the key under a key tag of its own.
+The specification's deposit check, which it calls a proof of possession, gives something else.
+For a new key, `apply_deposit` of Phase 0 accepts a signature under the message hash on the signing root of the deposit message, which holds the key.
+From Electra the same check runs when the pending deposit is applied.
+So every registered key passed that check, but none carries the draft's proof, and neither theorem takes the deposit check in its place.
 Updates signed by corrupted members alone are still accepted, so the safety of headers also needs an honest supermajority of the committee.
 The reduction loses a factor `q`, the number of all message hash calls, and no theorem bounds its running time.
 A deposit signature cannot simply count as a proof of possession here: it is a signature under the message hash, and Ristenpart and Yilek ([ePrint 2007/264](https://eprint.iacr.org/2007/264)) show that such proofs fail when the honest key signs chosen messages.
@@ -6576,17 +6606,20 @@ Before Gloas `Run.exitChurn_le_of_lt_glamsterdam` (`Consensus/Proofs/Transition/
 From Gloas the exit churn of EIP-8061 has no cap of its own and grows with the total active balance.
 `exitChurnLimitAtFork_le_of_total` (`Consensus/Proofs/Churn.lean`) gives `exitCap` from a ceiling `wide` on the total active balance at each step: the exit churn of EIP-8061 at `wide`, rounded down to an increment.
 The theorems above do not supply that ceiling; a caller brings it for each step of the run.
-The churn would not bound the change of weights alone: the inactivity leak, penalties and slashings lower effective balances outside any churn, so a bound over a window also needs a budget for those losses.
+The churn would not bound the rest of the change term alone: the inactivity leak, penalties and slashings lower effective balances outside any churn, so a bound over a window also needs a budget for those losses, which the drift below gives.
 
 `change_le_forkDrift_of_mem_justifyingBalances` (`Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) bounds the change term of `accountable_safety_of_change_slack` under each weight of a checkpoint along a chain, at every fork, by the drift of direct safety and two terms for slashed validators.
+The change term is the joins, twice the leaves and the change of weights; the slack, the fourth summand of that hypothesis, is the subject of the slack bound above.
 Its reference set is the unslashed validators active at the current epoch of a state `x`, and its reference weights are their effective balances at `x`, and zero outside that set.
 The validator set of the checkpoint is the active set of its epoch, as in the refinement above.
 The theorem takes a run from a genesis state to `x` and a run from `x` to the state of the weight, as `stateDrift_le_forkDrift` does.
 It takes the premises of that theorem on the preset: its parameters, its cap order, aligned largest effective balances and at least two slots per epoch.
 It also takes them on the window: at most `2^40` keys from Gloas on, the state of the weight by epoch `high + 1` and the guard `forkGuardAt` of the window at `x`.
-Last, it takes the epoch of the checkpoint at least the current epoch of `x`.
+Last, it requires the epoch of the checkpoint to be at least the current epoch of `x`.
+It also returns that epoch as the current or the previous epoch of the state of the weight, so a caller can meet the window premise from the epochs of the checkpoints.
 The run to the state of the weight is a premise for the same reason as above: no theorem gives it from the chain.
 `change_le_stateDrift` (same file) is the step: the joins, twice the leaves and the change of weights, in Gwei of effective balances, are at most `stateDrift` from `x` to the state of the weight, plus the two terms.
+The reference weights are zero outside the reference set, so the joins weigh zero, and the weight of a validator that joins counts as a gain.
 `stateDrift` charges, by public key, each loss of weight of an unslashed reference validator twice, each gain or join once, and twice the boundary stake, the unslashed validators active at the previous epoch of the state of the weight and not at its current one.
 `stateDrift_le_forkDrift` bounds it by `forkDrift`, the a priori drift of the window, which reads only `x` and the epoch `high`.
 The theorem leaves two terms unbounded.
@@ -6594,12 +6627,17 @@ The first is twice the stake at `x` of the reference validators that the state o
 The second is the stake, under the weight, of the validators of the set of the checkpoint that the state of the weight records as slashed, among them those already slashed at `x` that are still active.
 The drift charges neither term, since it reads only keys unslashed at the state of the weight: `referenceLoss` skips a key slashed there, and `recentKeys` holds only unslashed keys.
 Direct safety charges such keys through `accountableKeys` instead, when a block of either tail applies a slashing that names them, but an on-chain slashing need not be an offence of the model.
-The second term covers every validator of the set slashed at the state of the weight, not only those slashed at `x`: a validator slashed after `x` is out of the key sets of the drift, and its effective balance can still rise, for example by a top-up deposit.
+The second term covers every validator of the set slashed at the state of the weight, not only those slashed at `x`: a validator slashed after `x` is out of the key sets of the drift, and before Electra its effective balance can still rise, for example by a top-up deposit.
 For example, a reference validator that proposes two blocks at one slot is slashed by a proposer slashing, which schedules its exit; it cast no attestation, so no two of its votes conflict.
 Once it has left the active set, the change charges twice its stake at `x`, and the drift charges nothing for its key.
 Likewise, a validator slashed before `x` and still active in the epoch of the checkpoint joins the set from a reference weight of zero, and the drift does not charge it.
-No theorem bounds the stake that the slashings of a window remove or keep; such a bound would need the number of slashings that the blocks of the window can carry, or another budget.
+Both terms charge the whole stake of a slashed validator, not its change: a slashed reference validator still in the set costs twice its stake at `x` plus its weight.
+So an FFG offence that a block of the window includes as an attester slashing puts each offender in the first term when it is in the reference set, and in the second when it is in the set of the checkpoint.
+The bound of `accountable_safety_of_change_slack` then charges its stake as change, in addition to or instead of accountable stake.
+No theorem bounds the two terms.
+A slashed validator leaves through the exit churn, which the departure queues bound from Electra to before Gloas, as above; what is missing is a bound on the weight of slashed validators that are still active, which the drift does not read.
 No theorem outside its module uses the bound yet: none combines it with the slack bound above into `accountable_safety_of_change_slack`.
+For a checkpoint of the previous epoch of the state of the weight, its slack holds the boundary stake, which the drift already charges twice, so such a combination would count that stake twice more.
 
 `accountable_safety_dynamic` (`AccountableSafety.lean`) is Gasper Theorem 8.3.
 It takes two finalized checkpoints whose blocks conflict.
@@ -10985,10 +11023,11 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   That is the draft's scheme, whose proofs of possession hash the key under the key tag.
   Ethereum registers keys with deposit signatures under the message tag instead, which that game does not model.
   `LightClientForgery.forgeAdvantage_le` bounds the probability that the light client accepts a forged signature of one designated honest member, when every signer carries a proof of possession that passes PopVerify, §3.3.3.
+  `LightClientForgery.multiForgeAdvantage_le` bounds a forged signature of any of `n` honest keys, at a factor `n`.
   The relation of real signatures relates a key held by the adversary to every message, and an honest member to the roots it signed.
   For it, the assumption says that no honest member whose bit is set was forged on the accepted call of the update.
   Given an accepted update, this is close to the conclusion; the theorems add that the client's check is that call, and the bound on participants.
-  The bound gives the probability of a forgery for one member; reading it as the absence of forgery on one update is left informal.
+  The bounds give the probability of a forgery for one member or for any of `n` honest keys; reading either as the absence of forgery on one update is left informal.
   The form over every input would hold, with the BLS checks, only for a relation that relates every valid key to every message (`verify_sign`, `fastAggregateVerify_sign`), so the theorems take the form on one call.
 - Direct accountable safety, signed form: the accepted aggregate checks that blocks of the two runs made accept only if every key of the call signed its message (`SignatureChecks.AggregateSoundOn`, `Consensus/Proofs/SignatureChecks.lean`).
   The accepted header checks of their proposer slashings accept only if the key signed the header (`SignatureChecks.VerifySoundOn`).
@@ -11022,6 +11061,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   `Security.multiByteForgeAdvantage_le_coCdhAdvantage` (`Cryptography/Proofs/Bls/Security/MultiKeyBytes.lean`) carries it to EthLib's bytes.
   The tighter reduction that spreads one challenge key over all `n` keys does not apply: honest keys sign the same attestation data, so a forgery for one key can fall on a message the challenge key already signed for another.
   For aggregates, the notion is that of the proof-of-possession scheme of [draft-irtf-cfrg-bls-signature-04, §3.3](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3), whose proofs hash the key alone under a tag of their own (§3.3.1); `Pop.byteForgeAdvantage_le_coCdhAdvantage` bounds it on EthLib's bytes.
+  `Pop.multiByteForgeAdvantage_le_coCdhAdvantage` (`Cryptography/Proofs/Bls/Security/PopMultiBytes.lean`) extends it to `n` honest keys at a factor `n`, as the deposit game does.
   Ethereum's deposit signature differs from that proof in two ways, which that game does not model.
   It signs the signing root of a deposit message, which holds the key, the withdrawal credentials and the amount, so one key can have many proofs.
   It hashes under the message tag in the deposit domain, so it shares the oracle of the other signatures.
