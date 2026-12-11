@@ -1003,11 +1003,13 @@ X25519 of every encoding of `0` is 32 zero bytes, for every key, and `x25519_enc
 With `u = 0`, each step sets the second coordinate of both pairs to `0`, so the final division gives `0` for every key.
 `x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero` (`Proofs/X25519/SmallOrder.lean`) gives the all-zero output of RFC 7748 §6.1 for every input of small order on the curve.
 For a point `P` of the curve with `8 • P = 0`, X25519 of every input that decodes to the u-coordinate of `P` is 32 zero bytes, for every key.
-A clamped scalar is a multiple of 8, so it sends `P` to the point at infinity, and the ladder then ends with the projective u-coordinate `Z = 0`.
-The theorem reads the input through its decoding, so a non-canonical encoding counts as the value that it decodes to.
-Bernstein's [notes on Curve25519](https://cr.yp.to/ecdh.html) list the inputs of small order: `0`, `1`, two u-coordinates of order 8, `p - 1`, and non-canonical encodings of these such as `p` and `p + 1`.
-Each of `1` and the two u-coordinates of order 8 solves the curve equation, and three doublings of the ladder reach `Z = 0`; no theorem in the tree checks them, so the theorem applies to them only through a caller's proof that `8 • P = 0`.
-He gives the curve `8 ℓ` points and its quadratic twist 4 times a prime.
+A clamped scalar is a multiple of 8, so it sends `P` to the point at infinity, whose u-coordinate is `0`.
+Bernstein's [notes on Curve25519](https://cr.yp.to/ecdh.html) list 12 inputs to reject: `0`, `1`, two u-coordinates of order 8, `p - 1`, and seven values that differ from these by `p` or `2 p`.
+With bit 255 masked, as RFC 7748 §5 requires, five of the seven decode to values that do not have small order.
+The inputs of small order are then the 32-byte strings whose low 255 bits, read in little-endian order, are `0`, `1`, the two of order 8, `p - 1`, `p` or `p + 1`, 14 strings in all.
+Each of `1` and the two u-coordinates of order 8 solves the curve equation, and at most three doublings of the ladder reach `Z = 0`.
+No theorem in the tree checks these values, so the theorem applies to them only through a caller's proof that `8 • P = 0`.
+The same notes count `8 ℓ` points on the curve and 4 times a prime on its quadratic twist.
 `p - 1` lies on the twist, since `A - 2 = 486660` is not a square modulo `p`; no theorem shows either.
 So the theorem cannot apply to `p - 1`.
 No theorem covers a u-coordinate on the quadratic twist of the curve, though X25519 accepts it.
