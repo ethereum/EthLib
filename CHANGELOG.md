@@ -28,8 +28,12 @@ Not yet released.
 - In Lean on the PQ branch, KECCAK256 of the range that CALLDATACOPY or CODECOPY just wrote hashes the zero-padded window of the source (`Execution/Proofs/Evm/Instructions/MemoryData.lean`).
   `keccak256Step_of_copyToMemory` (new): the hash keeps memory, pays only its price, pushes the hash of that window and moves to the next byte.
   `memoryReadBytes_copyToMemory` (new): after the copy, its range reads as the window of the source, with zeros past its end.
+
+- In Lean on the PQ branch, KECCAK256 of the range that CALLDATACOPY or CODECOPY wrote, on the memory the copy left, hashes the zero-padded window of the source (`Execution/Proofs/Evm/Instructions/MemoryData.lean`).
+  `keccak256Step_of_copyToMemory` (new) states the step in full: it pays only its price, pushes the hash of that window, keeps memory and moves to the next byte.
+  It needs a size of memory that is a multiple of 32 before the copy.
+  `memoryReadBytes_copyToMemory` (new): after the copy, its range reads as the window of the source, with zeros past its end, under the same condition.
   `extendMemory_copyToMemory` (new): after the copy, a read of the same range grows nothing.
-  Each needs a size of memory that is a multiple of 32 before the copy.
   `Execution/Proofs/Evm/Instructions/StackOnly.lean`: `keccak256Step_of_extendMemory_eq_zero` (new) states that KECCAK256 on a range that needs no growth pays only its price and keeps memory.
   `extendMemory_of_le` moves to `Execution/Proofs/Evm/Gas/Memory.lean`; see the changes that break callers.
 
@@ -3279,7 +3283,7 @@ Not yet released.
 
 - In Lean on the PQ branch, `EthLib.Execution.Evm.Logic.extendMemory_of_le` moves from `Execution/Proofs/Evm/Logic/Region.lean` to `Execution/Proofs/Evm/Gas/Memory.lean`, as `EthLib.Execution.Evm.extendMemory_of_le`, so that the instruction proofs use it.
   Its statement does not change.
-  A caller that names it in full drops the `Logic.` prefix.
+  A caller that writes `Logic.extendMemory_of_le`, or that opens only `EthLib.Execution.Evm.Logic`, now names `EthLib.Execution.Evm.extendMemory_of_le`.
 
 - In Lean on the PQ branch, `Logic.popTopics_append` moves from `Execution/Proofs/Evm/Logic/Log.lean` to `Execution/Proofs/Evm/Instructions/LogData.lean`, as `popTopics_append` in the namespace `EthLib.Execution.Evm`, so that the LOG step lemmas use it.
   Its statement does not change.

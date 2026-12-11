@@ -797,7 +797,7 @@ private theorem copyToMemory_eq_memoryWrite {base : Nat} {data : ByteArray}
 
 The source reads as zeros past its end.
 
-Memory must start at a size that is a multiple of 32. -/
+Memory must start at a size that is a multiple of 32, as every frame keeps it. -/
 theorem memoryReadBytes_copyToMemory {base : Nat} {data : ByteArray}
     {evm after : Evm fork Meter} {start offset size : U256} {rest : List U256}
     (hstack : evm.stack.val = start :: offset :: size :: rest) (hmod : evm.memory.size % 32 = 0)
@@ -815,51 +815,71 @@ theorem memoryReadBytes_copyToMemory {base : Nat} {data : ByteArray}
       (by rw [size_bufferBytes]; exact fit empty)
     rwa [size_bufferBytes, ← written] at read
 
-/-- After a copy to memory, memory holds its range, so a read of it right then grows nothing.
-
-Memory must start at a size that is a multiple of 32. -/
+/-- After a copy to memory, memory holds its range, so a read of it right then grows nothing. -/
 theorem extendMemory_copyToMemory {base : Nat} {data : ByteArray}
     {evm after : Evm fork Meter} {start offset size : U256} {rest : List U256}
-    (hstack : evm.stack.val = start :: offset :: size :: rest) (hmod : evm.memory.size % 32 = 0)
+    (hstack : evm.stack.val = start :: offset :: size :: rest)
     (h : copyToMemory base data evm = .ok after) :
     extendMemory after.memory.size [(start, size)] = ⟨0, 0⟩ := by
-  obtain ⟨memory, fit, written⟩ := copyToMemory_eq_memoryWrite hstack hmod h
-  by_cases empty : size = 0
-  · subst empty
-    exact extendMemory_cons_zero _ _ []
-  · apply extendMemory_of_le
-    rw [written, size_memoryWrite (by rw [size_bufferBytes]; exact fit empty)]
-    exact fit empty
+  rw [copyToMemory_cons hstack] at h
+  dsimp only at h
+  -- The charge grows memory past the rounded end of the range, onto a multiple of 32.
+  have cover := le_ceil32_add_expandBy evm.memory.size [(start, size)] (start, size) (by simp)
+  have rounded := ceil32_add_expandBy_mod evm.memory.size [(start, size)]
+  have whole := ceil32_mod evm.memory.size
+  generalize (extendMemory evm.memory.size [(start, size)]).expandBy = grown at h cover rounded
+  cases charged : GasMeter.charge evm.gas
+      (base + OPCODE_COPY_PER_WORD * wordCount size.toNat +
+        (extendMemory evm.memory.size [(start, size)]).cost) with
+  | error err => simp only [charged, Except.map, reduceCtorEq] at h
+  | ok gas =>
+    simp only [charged, Except.map, Except.ok.injEq] at h
+    subst after
+    apply extendMemory_eq_zero
+    intro range member
+    rw [List.mem_singleton.mp member]
+    by_cases empty : size = 0
+    · exact .inl empty
+    · refine .inr (ceil32_le (ceil32_mod _) (Nat.le_trans (cover empty) ?_))
+      -- The growth is whole words, so rounding the grown memory keeps it above the range.
+      have words : ceil32 evm.memory.size + grown ≤ ceil32 (evm.memory.size + grown) := by
+        have multiple : grown % 32 = 0 := by omega
+        clear cover rounded whole charged
+        unfold ceil32 WORD_BYTES
+        split <;> split <;> omega
+      -- A write never shrinks memory.
+      refine Nat.le_trans words (ceil32_mono ?_)
+      rw [← size_memoryExtend, memoryWrite_eq]
+      split
+      · exact Nat.le_refl _
+      · simp only [ByteArray.size_append, ByteArray.size_extract]
+        omega
 
-/-- KECCAK256 of the range that a copy just wrote hashes the zero-padded window of the source.
+/-- KECCAK256 of a copied range, on the memory the copy left, hashes the zero-padded source window.
 
-The hash keeps memory as the copy left it, pays only its price and moves to the next byte.
+It pays only its price, keeps memory and moves to the next byte.
 
 Use the message data for CALLDATACOPY and the executing code for CODECOPY. -/
 theorem keccak256Step_of_copyToMemory {base : Nat} {data : ByteArray}
-    {evm copied hashInput hashed : Evm fork Meter} {start offset size : U256}
+    {evm copied hashInput : Evm fork Meter} {start offset size : U256}
     {copyRest hashRest : List U256}
     (copyStack : evm.stack.val = start :: offset :: size :: copyRest)
-    -- Memory must start at a size that is a multiple of 32.
+    -- Memory must start at a size that is a multiple of 32, as every frame keeps it.
     (hmod : evm.memory.size % 32 = 0)
     (copiedOk : copyToMemory base data evm = .ok copied)
     -- The words below the start and the size may differ from those below the copy.
     (hashStack : hashInput.stack.val = start :: size :: hashRest)
-    (sameMemory : hashInput.memory = copied.memory)
-    (hashedOk : keccak256Step hashInput = .ok hashed) :
-    hashed.stack.val = keccak (bufferBytes data offset.toNat size.toNat) :: hashRest ∧
-    hashed.memory = copied.memory ∧
-    GasMeter.charge hashInput.gas (keccak256Cost size) = .ok hashed.gas ∧
-    hashed.pc = hashInput.pc + 1 := by
-  have noGrowth := extendMemory_copyToMemory copyStack hmod copiedOk
-  rw [← sameMemory] at noGrowth
-  rw [keccak256Step_of_extendMemory_eq_zero hashStack noGrowth] at hashedOk
-  cases charged : GasMeter.charge hashInput.gas (keccak256Cost size) with
-  | error err => simp only [charged, Except.map, reduceCtorEq] at hashedOk
-  | ok gas =>
-    simp only [charged, Except.map, Except.ok.injEq] at hashedOk
-    subst hashed
-    refine ⟨?_, sameMemory, rfl, rfl⟩
-    rw [sameMemory, memoryReadBytes_copyToMemory copyStack hmod copiedOk]
+    (sameMemory : hashInput.memory = copied.memory) :
+    keccak256Step hashInput =
+      (GasMeter.charge hashInput.gas (keccak256Cost size)).map fun gas =>
+        { hashInput with
+          stack := ⟨keccak (bufferBytes data offset.toNat size.toNat) :: hashRest,
+            length_cons_le (dropped := [start, size]) hashStack (by simp)⟩,
+          gas, pc := hashInput.pc + 1 } := by
+  have noGrowth := extendMemory_copyToMemory copyStack copiedOk
+  have read := memoryReadBytes_copyToMemory copyStack hmod copiedOk
+  rw [← sameMemory] at noGrowth read
+  rw [keccak256Step_of_extendMemory_eq_zero hashStack noGrowth]
+  simp only [read]
 
 end EthLib.Execution.Evm
