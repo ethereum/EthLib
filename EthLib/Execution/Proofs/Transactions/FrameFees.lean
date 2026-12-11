@@ -109,4 +109,60 @@ theorem frameDisbursement_priorityFee_le (tx : FrameTransaction)
       tx.fees.maxPriorityFeePerGas * gasUsed :=
   Nat.min_le_left _ _
 
+private theorem priorityFee_endpoints (bid available base g cap : Nat)
+    (h₁ : 1 ≤ g) (h₂ : g ≤ cap) (covered : base * cap ≤ available) :
+    min (bid * g) (available - base * g) =
+      min (min bid (available - base) * g)
+        (min (bid * cap) (available - base * cap) + base * (cap - g)) := by
+  have hb : base ≤ base * g := by
+    simpa only [Nat.mul_one] using Nat.mul_le_mul_left base h₁
+  have hbc : base * g ≤ base * cap := Nat.mul_le_mul_left base h₂
+  have hp : bid * g ≤ bid * cap := Nat.mul_le_mul_left bid h₂
+  have hsplit : base * cap = base * g + base * (cap - g) := by
+    rw [← Nat.mul_add, Nat.add_sub_of_le h₂]
+  have fuel : available - base * g =
+      (available - base * cap) + base * (cap - g) := by omega
+  have hleft : available - base * g ≤ available - base := by omega
+  have hscale : available - base ≤ (available - base) * g := by
+    simpa only [Nat.mul_one] using Nat.mul_le_mul_left (available - base) h₁
+  by_cases lo : bid ≤ available - base
+  · rw [Nat.min_eq_left lo]
+    by_cases hi : bid * cap ≤ available - base * cap
+    · rw [Nat.min_eq_left hi]
+      have hd : bid * g ≤ available - base * g := by omega
+      rw [Nat.min_eq_left hd, Nat.min_eq_left (by omega : bid * g ≤ bid * cap + base * (cap - g))]
+    · rw [Nat.min_eq_right (by omega : available - base * cap ≤ bid * cap), fuel]
+  · rw [Nat.min_eq_right (by omega : available - base ≤ bid)]
+    have hmult := Nat.mul_le_mul_right g (show available - base ≤ bid by omega)
+    have hg : available - base * g ≤ bid * g := by omega
+    have hhc : available - base * cap ≤ bid * cap := by omega
+    rw [Nat.min_eq_right hg, Nat.min_eq_right hhc, ← fuel]
+    exact (Nat.min_eq_right (by omega : available - base * g ≤ (available - base) * g)).symm
+
+/-- The tips at one gas and at the funded gas cap determine the tip at each gas use between them. -/
+theorem frameDisbursement_priorityFee_eq_min_endpoints (tx : FrameTransaction)
+    (escrow cap gasUsed baseFee blobBaseFee : Nat) (positive : 1 ≤ gasUsed) (within : gasUsed ≤ cap)
+    (funded : cap * baseFee + frameBlobGas tx * blobBaseFee ≤ escrow) :
+    (frameDisbursement tx escrow gasUsed baseFee blobBaseFee).priorityFee =
+      min ((frameDisbursement tx escrow 1 baseFee blobBaseFee).priorityFee * gasUsed)
+        ((frameDisbursement tx escrow cap baseFee blobBaseFee).priorityFee +
+          baseFee * (cap - gasUsed)) := by
+  let charge := frameBlobGas tx * blobBaseFee
+  let available := escrow - charge
+  let bid := tx.fees.maxPriorityFeePerGas
+  have hfunded : baseFee * cap ≤ available := by
+    dsimp [available, charge]
+    rw [Nat.mul_comm baseFee cap]
+    omega
+  have burn (n : Nat) : escrow - (n * baseFee + charge) = available - baseFee * n := by
+    dsimp [available]
+    rw [Nat.mul_comm baseFee n]
+    omega
+  have line (n : Nat) : (frameDisbursement tx escrow n baseFee blobBaseFee).priorityFee =
+      min (bid * n) (available - baseFee * n) := by
+    change min (bid * n) (escrow - (n * baseFee + charge)) = _
+    rw [burn]
+  rw [line gasUsed, line 1, line cap, Nat.mul_one, Nat.mul_one]
+  exact priorityFee_endpoints bid available baseFee gasUsed cap positive within hfunded
+
 end EthLib.Execution.Transactions
