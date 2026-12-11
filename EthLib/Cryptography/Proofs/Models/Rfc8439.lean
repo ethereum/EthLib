@@ -100,7 +100,9 @@ def block (key : List UInt8) (counter : Nat) (nonce : List UInt8) : List UInt8 :
 
 Block `j` of the key stream has the counter `counter + j`, and the text is XORed with the stream.
 
-The last block is cut to the length of the text, as the pseudocode does for a partial block. -/
+The last block is cut to the length of the text, as the pseudocode does for a partial block.
+
+The counter does not wrap at `2^32`, so the model follows the RFC only within its limit. -/
 def encrypt (key : List UInt8) (counter : Nat) (nonce : List UInt8) (plaintext : List UInt8) :
     List UInt8 :=
   let stream := (List.range ((plaintext.length + 63) / 64)).flatMap fun j =>
