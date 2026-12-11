@@ -122,24 +122,19 @@ private theorem deposit_match_state {α : Type} {x : Except EvmError (Evm fork M
 
 /-- An observed run that succeeds keeps an invariant that the record keeps at frames with `G`.
 
-Assume that a call starts with `L` of its message, state, substate and meter.
-
-A creation starts with `L` of the state that its preparation gives.
-
-Assume that the first frame has `G`, and that each step and each resume keep `G`.
-
-Assume that each message that a frame with `G` sends starts with `L`, and ends by `E`. -/
+A message starts with `L`, and the laws pass `G` from frame to frame and `L` to each message. -/
 theorem process_inv_of_frames
     (L : Message fork → TransactionState → Substate → Meter → Prop) (G : Evm fork Meter → Prop)
     (E : Evm fork Meter → Message fork → Evm fork Meter → Prop) (inv : σ → Prop)
     (f : RunEvent fork Meter → σ → σ)
     (keeps : ∀ evm result s, G evm → inv s → inv (f (.step evm result) s))
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
-    -- The first frame of a message that selects no precompile has `G`.
+    -- The first frame of each message that starts with `L` and selects no precompile has `G`.
     (starts : ∀ {message state substate meter entry entrySubstate},
       L message state substate meter →
       Entered fork message state substate entry entrySubstate →
       precompileAddress fork message = none → G (startFrame message entry entrySubstate meter))
+    -- A step and a resume after a message that ends by `E` keep `G`.
     (next : ∀ {evm after}, G evm → evm.running = true → step fork evm = .ok (.next after) →
       G after)
     (resumes : ∀ {evm caller message resume child after}, G evm → evm.running = true →
@@ -153,14 +148,16 @@ theorem process_inv_of_frames
       step fork evm = .ok (.child caller message resume) → message.target = none →
       prepareCreation fork caller.state message.currentTarget = .ok prepared →
       L message prepared caller.substate.child (GasMeter.start message.gas message.reservoir))
-    -- The message that a caller sends ends by `E`.
-    (callEnds : ∀ {caller : Evm fork Meter} {message : Message fork} {held} {s : σ} {r},
+    -- A call or a creation that a frame with `G` sends ends by `E`.
+    (callEnds : ∀ {evm caller : Evm fork Meter} {message : Message fork} {resume held} {s : σ} {r},
+      G evm → evm.running = true → step fork evm = .ok (.child caller message resume) →
       message.target ≠ none →
       processMessageWith (M := StateT σ (Except EvmError)) fork (fun event => modify (f event))
         message caller.state caller.substate.child
         (GasMeter.start message.gas message.reservoir) held s = .ok r →
       E caller message r.1.val)
-    (createEnds : ∀ {caller : Evm fork Meter} {message : Message fork} {held} {s : σ} {r},
+    (createEnds : ∀ {evm caller : Evm fork Meter} {message : Message fork} {resume held} {s : σ}
+      {r}, G evm → evm.running = true → step fork evm = .ok (.child caller message resume) →
       message.target = none →
       processCreateMessageWith (M := StateT σ (Except EvmError)) fork
         (fun event => modify (f event)) message caller.state caller.substate.child
@@ -225,10 +222,10 @@ theorem process_inv_of_frames
           cases ht : child.target <;> simp only [ht] at h
           · exact ⟨(ih _ lt' child rfl).2 _ _ _ _ _ _
               (fun _ prepared => launchCreate holds running hs ht prepared) st h,
-              createEnds ht h⟩
+              createEnds holds running hs ht h⟩
           · exact ⟨(ih _ lt' child rfl).1 _ _ _ _ _ _
               (launchCall holds running hs (by simp [ht])) st h,
-              callEnds (by simp [ht]) h⟩
+              callEnds holds running hs (by simp [ht]) h⟩
         · first
             | exact starts launched (.inr ⟨‹_›, hmv, rfl⟩) hp
             | exact starts launched (.inl ⟨‹_›, rfl, rfl⟩) hp

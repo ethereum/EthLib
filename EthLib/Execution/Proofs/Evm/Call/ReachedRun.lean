@@ -92,7 +92,8 @@ private theorem process_inv_of_reaches (top : BurnStart fork Meter) (inv : Ïƒ â†
     (fun reached running hs target preparation _ child => reached.trans (.childRun running hs (by
       rw [BurnStart.child_eq_create target]
       exact .create preparation child)))
-    runBurns_of_processMessageWith runBurns_of_processCreateMessageWith
+    (fun _ _ _ target h => runBurns_of_processMessageWith target h)
+    (fun _ _ _ target h => runBurns_of_processCreateMessageWith target h)
 
 /-- In a call that succeeds, every frame that the observed run steps is reached from the call.
 

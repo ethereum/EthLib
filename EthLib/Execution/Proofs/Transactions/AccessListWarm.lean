@@ -136,7 +136,7 @@ theorem accessListWarm_of_runReaches {chainId : Nat} {message : Message fork}
 
 variable [LawfulGasMeter Meter] {σ : Type}
 
-/-- When the call of the first frame of a transaction succeeds, the access list stays warm.
+/-- When the call of the first frame of a transaction succeeds, its access list is warm.
 
 It is warm in every frame that the observed run steps.
 
@@ -158,7 +158,7 @@ theorem processMessageWith_inv_of_accessListWarm {chainId : Nat} {message : Mess
     (fun _ _ _ reach => keeps _ _ _ (accessListWarm_of_runReaches prepared (.inl rfl) reach))
     ends first.held start run
 
-/-- When the creation of the first frame of a transaction succeeds, the access list stays warm.
+/-- When the creation of the first frame of a transaction succeeds, its access list is warm.
 
 It is warm in every frame that the observed run steps.
 

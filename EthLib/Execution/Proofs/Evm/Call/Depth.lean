@@ -198,6 +198,7 @@ private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
     (keeps : ∀ evm result s, Q evm.message → framePotential evm ≤ evm.message.gas →
       inv s → inv (f (.step evm result) s))
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
+    -- Each message that such a frame sends has `Q`.
     (closed : ∀ (evm caller : Evm fork Meter) message resume, Q evm.message →
       framePotential evm ≤ evm.message.gas →
       step fork evm = .ok (.child caller message resume) → Q message) :
@@ -234,8 +235,8 @@ private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
     (fun g _ hs _ => ⟨closed _ _ _ _ g.1 g.2.2 hs, Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)⟩)
     (fun g _ hs _ _ => ⟨closed _ _ _ _ g.1 g.2.2 hs,
       Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)⟩)
-    (fun _ h => framePotential_processMessageWith h)
-    (fun _ h => framePotential_processCreateMessageWith h) message
+    (fun _ _ _ _ h => framePotential_processMessageWith h)
+    (fun _ _ _ _ h => framePotential_processCreateMessageWith h) message
   exact ⟨fun state substate meter held s r => both.1 state substate meter held s r ⟨holds, held⟩,
     fun state substate meter held s r => both.2 state substate meter held s r
       fun _ _ => ⟨holds, held⟩⟩
