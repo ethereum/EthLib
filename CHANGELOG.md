@@ -12,7 +12,7 @@ Not yet released.
 - In Lean, `Evm.rollbackOnError_cases` (new, `Execution/Proofs/Evm/Call/MessageCall.lean`) states the two ends of a message, each with the fact about its error (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   A frame that failed gets back the writes of the snapshot, and after a revert its state gas is rolled back.
   A frame with no error is kept as it is.
-  Twenty places in `Execution/Proofs/Evm/Call/` that unfolded the rollback and read the state of each branch, in 18 proofs over 17 files, read it now.
+  Twenty of the places in `Execution/Proofs/Evm/Call/` that unfolded the rollback and split on its error, in 18 proofs over 17 files, now take the lemma apart instead.
   No statement changes.
 
 - In Lean, `committeeSizes_of_length_le` (new, `Consensus/Proofs/PlausibleLiveness.lean`) shows that every committee of the current epoch of a state has at most `MAX_VALIDATORS_PER_COMMITTEE` members, on a preset that meets `Preset.CommitteeSizesFit`, when at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE` validators are active in that epoch (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
