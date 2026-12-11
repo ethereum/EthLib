@@ -126,9 +126,9 @@ def yDen (I x : F) : F :=
 `x = x_num / x_den` and `y = y' * y_num / y_den`.
 
 Where a denominator is `0`, §6.6.3 asks for the identity point of `E`, which is `none` here. -/
-def isoMap [DecidableEq F] (I x y : F) : Option (F × F) :=
-  if xDen I x = 0 ∨ yDen I x = 0 then none
-  else some (xNum I x / xDen I x, y * yNum I x / yDen I x)
+def isoMap [DecidableEq F] (I : F) (point : F × F) : Option (F × F) :=
+  if xDen I point.1 = 0 ∨ yDen I point.1 = 0 then none
+  else some (xNum I point.1 / xDen I point.1, point.2 * yNum I point.1 / yDen I point.1)
 
 /-! ## The constants in characteristic `p`
 
@@ -269,7 +269,7 @@ variable [DecidableEq F]
 
 Both denominators are `0` there, and neither is `0` elsewhere. -/
 theorem isoMap_eq_none_iff (hI : I * I = -1) (x y : F) :
-    isoMap I x y = none ↔ x = -6 + 6 * I := by
+    isoMap I (x, y) = none ↔ x = -6 + 6 * I := by
   have pole : x + 6 - 6 * I = 0 ↔ x = -6 + 6 * I :=
     ⟨fun h => by linear_combination h, fun h => by linear_combination h⟩
   simp [isoMap, xDen_eq hI, yDen_eq hI, pole]
@@ -281,7 +281,7 @@ theorem isoMap_eq_none_iff (hI : I * I = -1) (x y : F) :
 The field has the characteristic `p`, and `I^2 = -1`. -/
 theorem isoMap_curve (hI : I * I = -1) {x y : F}
     (curve : y ^ 2 = x ^ 3 + 240 * I * x + 1012 * (1 + I)) (pole : x ≠ -6 + 6 * I) :
-    ∃ a b, isoMap I x y = some (a, b) ∧ b ^ 2 = a ^ 3 + 4 * (1 + I) := by
+    ∃ a b, isoMap I (x, y) = some (a, b) ∧ b ^ 2 = a ^ 3 + 4 * (1 + I) := by
   have hd : x + 6 - 6 * I ≠ 0 := fun h => pole (by linear_combination h)
   refine ⟨xNum I x / xDen I x, y * yNum I x / yDen I x, ?_, ?_⟩
   · simp [isoMap, xDen_eq hI, yDen_eq hI, hd]

@@ -140,14 +140,16 @@ private theorem yDen_eq_spec (x : Fp2) :
   rw [k42_eq_spec, k41_eq_spec, k40_eq_spec, Rfc9380Iso.yDen]
   ring
 
-/-- The isogeny as written is the map of the model of RFC 9380 Appendix E.3.
+/-- The point of `G2` that an output of the model stands for.
 
-Where the model returns the identity point, it returns the point at infinity. -/
+The model's `none` is the identity point, and a pair is the affine point with those coordinates. -/
+def Affine.pointOfModel : Option (Fp2 × Fp2) → G2
+  | none => G2.zero
+  | some (a, b) => ⟨a, b, Fp2.one⟩
+
+/-- The isogeny as written is the map of the model of RFC 9380 Appendix E.3. -/
 theorem Affine.isoMapG2_eq_spec (x y : Fp2) :
-    Affine.isoMapG2 x y =
-      match Rfc9380Iso.isoMap I x y with
-      | none => G2.zero
-      | some (a, b) => ⟨a, b, Fp2.one⟩ := by
+    Affine.isoMapG2 x y = Affine.pointOfModel (Rfc9380Iso.isoMap I (x, y)) := by
   -- The isogeny as written tests its denominators with `isZero`.
   have written : Affine.isoMapG2 x y =
       if (Rfc9380Iso.xDen I x).isZero || (Rfc9380Iso.yDen I x).isZero then G2.zero
@@ -157,13 +159,19 @@ theorem Affine.isoMapG2_eq_spec (x y : Fp2) :
     dsimp only
     rw [xNum_eq_spec, xDen_eq_spec, yNum_eq_spec, yDen_eq_spec]
   rw [written, Rfc9380Iso.isoMap]
+  dsimp only
   -- The two tests agree, since `isZero` decides equality with zero.
   generalize Rfc9380Iso.xNum I x = xNum
   generalize Rfc9380Iso.xDen I x = xDen
   generalize Rfc9380Iso.yNum I x = yNum
   generalize Rfc9380Iso.yDen I x = yDen
-  by_cases zeroX : xDen = 0 <;> by_cases zeroY : yDen = 0 <;>
-    simp [zeroX, zeroY, Fp2.isZero_iff]
+  have test : (xDen.isZero || yDen.isZero) = true ↔ xDen = 0 ∨ yDen = 0 := by
+    rw [Bool.or_eq_true, Fp2.isZero_iff, Fp2.isZero_iff]
+  split_ifs with isZero zero zero
+  · rfl
+  · exact absurd (test.mp isZero) zero
+  · exact absurd (test.mpr zero) isZero
+  · rfl
 
 /-! ## The isogeny sends `E'` to the twist -/
 
@@ -180,17 +188,20 @@ private theorem yDen_eq (x : Fp2) :
     x * x * x + k42 * (x * x) + k41 * x + k40 = (d x) ^ 3 :=
   (yDen_eq_spec x).trans (Rfc9380Iso.yDen_eq Fp2.i_sq x)
 
+-- The denominators `9` and `27` of the constants are not zero in `Fp2`.
+private theorem nine_ne_zero : (9 : Fp2) ≠ 0 := by decide_eq_at_model []
+
+private theorem twentySeven_ne_zero : (27 : Fp2) ≠ 0 := by decide_eq_at_model []
+
 private theorem xNum_eq (x : Fp2) :
     k13 * (x * x * x) + k12 * (x * x) + k11 * x + k10 = xn x / 9 := by
-  have h9 : (9 : Fp2) ≠ 0 := by decide_eq_at_model []
-  rw [xNum_eq_spec, eq_div_iff h9, mul_comm, Rfc9380Iso.nine_mul_xNum]
+  rw [xNum_eq_spec, eq_div_iff nine_ne_zero, mul_comm, Rfc9380Iso.nine_mul_xNum]
   unfold xn
   ring
 
 private theorem yNum_eq (x : Fp2) :
     k33 * (x * x * x) + k32 * (x * x) + k31 * x + k30 = yn x / 27 := by
-  have h27 : (27 : Fp2) ≠ 0 := by decide_eq_at_model []
-  rw [yNum_eq_spec, eq_div_iff h27, mul_comm, Rfc9380Iso.twentySeven_mul_yNum]
+  rw [yNum_eq_spec, eq_div_iff twentySeven_ne_zero, mul_comm, Rfc9380Iso.twentySeven_mul_yNum]
   unfold yn
   ring
 
@@ -249,7 +260,7 @@ theorem Affine.isoMapG2_curve_eq {x y : Fp2} (h : y * y = swuG x) :
     ∃ a b, Affine.isoMapG2 x y = ⟨a, b, Fp2.one⟩ ∧ b * b = a * a * a + G2.bTwist := by
   -- The model sends the point to a point of `y^2 = x^3 + 4 (1 + I)`.
   obtain ⟨a, b, model, curve⟩ := Rfc9380Iso.isoMap_curve Fp2.i_sq (curve_spec h) (ne_pole h)
-  refine ⟨a, b, by rw [Affine.isoMapG2_eq_spec, model], ?_⟩
+  refine ⟨a, b, by rw [Affine.isoMapG2_eq_spec, model]; rfl, ?_⟩
   have hb : G2.bTwist = 4 + 4 * I := by decide_eq_at_model [G2.map_bTwist]
   rw [hb]
   linear_combination curve
@@ -302,8 +313,8 @@ private theorem isoMapG2_jacobian (x t y : Fp2) (ht : t ≠ 0) (h : y * y = swuG
   have hv : G2.Valid ⟨xn x / (9 * (d x) ^ 2), y * yn x / (27 * (d x) ^ 3), Fp2.one⟩ :=
     isoMapG2_eq hdx ▸ Affine.isoMapG2_valid h
   have hu : IsUnit (t ^ 3 * d x ^ 2 * (t ^ 3 * d x ^ 3)) := (mul_ne_zero hB0 hD0).isUnit
-  have h9 : (9 : Fp2) ≠ 0 := by decide_eq_at_model []
-  have h27 : (27 : Fp2) ≠ 0 := by decide_eq_at_model []
+  have h9 := nine_ne_zero
+  have h27 := twentySeven_ne_zero
   have hr := G2.rep_eq_smul
     (t ^ 3 * (xn x / 9) * (t ^ 3 * d x ^ 2) * (t ^ 3 * d x ^ 3 * (t ^ 3 * d x ^ 3)))
     (y * (t ^ 3 * (yn x / 27)) * (t ^ 3 * d x ^ 3 * (t ^ 3 * d x ^ 3)) *

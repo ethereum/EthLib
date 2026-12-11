@@ -15,7 +15,7 @@ It does so for every choice of square root, since `Z` and `g(B' / (Z A'))` meet 
 
 The library's `sgn0` is the `sgn0` of §4.1 for `m = 2`, read on the coordinates in `ZMod p`.
 
-The 3-isogeny of Appendix E.3 has no model here; only the map onto `E'` is compared.
+With the model of the 3-isogeny of Appendix E.3, the two maps give the point of both models.
 -/
 
 @[expose] public section
@@ -179,5 +179,23 @@ theorem simpleSwu_eq_map_rfc {sqrt : Fp2 → Fp2} (hsqrt : ∀ a, IsSquare a →
         (240 * Fp2.i) (1012 * (1 + Fp2.i)) (-(2 + Fp2.i)) u :=
   -- The specification's map gives the point of the map as written, which is the model's.
   Except.ok.inj ((simpleSwu_eq_affine u).symm.trans (Affine.simpleSwu_eq_map_rfc hsqrt u))
+
+/-! ## The two maps of §6.6.3 -/
+
+/-- The specification's map before cofactor clearing gives the point of the models of RFC 9380.
+
+It is the isogeny of Appendix E.3 at the point of the map of §6.6.2, as §6.6.3 composes them.
+
+The point holds for every choice of square root. -/
+theorem toPoint_isoMapG2_simpleSwu_eq_spec {sqrt : Fp2 → Fp2}
+    (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a) (u : Fp2) :
+    G2.toPoint (isoMapG2 (simpleSwu u)) =
+      G2.toPoint (Affine.pointOfModel (Rfc9380Iso.isoMap Fp2.i
+        (Rfc9380Sswu.map sqrt (fun y => Rfc9380Sswu.sgn0Fp2 (Fp.toZMod y.c0) (Fp.toZMod y.c1))
+          (240 * Fp2.i) (1012 * (1 + Fp2.i)) (-(2 + Fp2.i)) u))) := by
+  obtain ⟨point, written, eq⟩ := toPoint_isoMapG2_simpleSwu u
+  -- The point of the map as written is the point of the model.
+  have model := Except.ok.inj (written.symm.trans (Affine.simpleSwu_eq_map_rfc hsqrt u))
+  rw [eq, Affine.isoMapG2_eq_spec, ← model]
 
 end EthLib.Cryptography.Bls.HashToCurve
