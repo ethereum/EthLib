@@ -706,7 +706,7 @@ theorem ChainHolds.of_processBlock {fork : Fork} {engine : ExecutionEngine prese
     (bounded : BlockBounded limits block.body)
     (spentLe : blockSpend block.body ≤ step.allowance)
     (within : state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
-    -- One more block fits the slots since the first epoch of the chain.
+    -- Assume that one more block fits the slots since the first epoch of the chain.
     (counted : blocks + 1 ≤ state.slot.toNat + 1 - startEpoch * preset.SLOTS_PER_EPOCH.toNat)
     (blockOk : processBlock config checks engine state block = .ok after) :
     ChainHolds config (start.spend (blockSpend block.body))

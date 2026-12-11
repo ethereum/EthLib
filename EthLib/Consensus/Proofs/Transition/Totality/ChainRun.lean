@@ -177,9 +177,9 @@ theorem ChainHolds.of_run {start : RunStart} {step : BlockStep}
     -- The increment is at most the least balance to activate.
     (activationIncrement : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
     (holds : ChainHolds config start step budget startEpoch blocks first.state)
-    -- A first state after its latest block header has no block at its slot.
+    -- Assume that one more block fits the count at a first state after its latest block header.
     --
-    -- One more block then fits the slots since the first epoch of the chain.
+    -- Such a state has no block at its slot, and the count is of the slots since the first epoch.
     (room : first.state.latestBlockHeader.slot < first.state.slot →
       blocks + 1 ≤ first.state.slot.toNat + 1 - startEpoch * preset.SLOTS_PER_EPOCH.toNat)
     (run : Run config checks first last)
@@ -280,9 +280,9 @@ theorem advanceSlotAcross_exists_ok_of_run
     -- The increment is at most the least balance to activate.
     (activationIncrement : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
     (holds : ChainHolds config start step budget startEpoch blocks first.state)
-    -- A first state after its latest block header has no block at its slot.
+    -- Assume that one more block fits the count at a first state after its latest block header.
     --
-    -- One more block then fits the slots since the first epoch of the chain.
+    -- Such a state has no block at its slot, and the count is of the slots since the first epoch.
     (room : first.state.latestBlockHeader.slot < first.state.slot →
       blocks + 1 ≤ first.state.slot.toNat + 1 - startEpoch * preset.SLOTS_PER_EPOCH.toNat)
     (run : Run config checks first last)
