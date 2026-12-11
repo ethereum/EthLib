@@ -3453,14 +3453,14 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean and Python, a full node builds a light client update whose finalized block is of Phase 0.
-  The finalized checkpoint of an Altair state names such a block until a checkpoint from the Altair fork epoch is finalized.
+- In Lean and Python, a full node builds a light client update whose finalized block is of Phase 0 ([#6088](https://github.com/ethereum/EthLib/pull/6088)).
+  The finalized checkpoint of an Altair state names such a block until the chain finalizes a checkpoint whose block is of Altair.
   The full node rules of the light client in consensus-specs build the header of a block with no fork check.
-  Their Deneb notes add that during a fork transition the finalized header may point to an earlier fork.
-  `blockToLightClientHeader` (`Consensus/LightClient/FullNode.lean`) reads no fork, and gives the beacon header alone for a block before Capella, Phase 0 included.
+  From Capella, the same rules note that during a fork transition the finalized header may point to an earlier fork.
+  `blockToLightClientHeader` (`Consensus/LightClient/FullNode.lean`) no longer requires Altair, and gives the beacon header alone for a block before Capella, Phase 0 included.
   `createLightClientUpdate` (same file) then upgrades that header to the fork of the attested block, as it does for the other earlier forks.
   In Python, `create_light_client_update` takes `finalized_fork="phase0"`, and the C export `eth_consensus_create_light_client_update` reads that fork, where both failed with `fork phase0 has no light client` before.
-  `block_to_light_client_header` still takes a fork from Altair.
+  In Python, `block_to_light_client_header` still rejects a fork before Altair.
   `blockToLightClientHeader_valid` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) takes the new explicit hypothesis `.altair ≤ fork` before `made`, since a light client header is valid only from Altair.
   `blockToLightClientHeader_exists` (same file) holds at every fork, and no longer takes `.altair ≤ fork`.
 

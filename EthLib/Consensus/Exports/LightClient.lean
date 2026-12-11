@@ -286,7 +286,7 @@ def createLightClientUpdateOf
     attestedBlock, finalizedBlock) := args
   let (preset, fork) ← lightClientPresetAndFork name.toUTF8 fork.toUTF8
   let (_, attestedFork) ← lightClientPresetAndFork name.toUTF8 attestedFork.toUTF8
-  -- The finalized block can be of Phase 0, before the fork of the light client.
+  -- The finalized block can be of Phase 0, before the light client starts at Altair.
   let finalizedFork ← forkOf finalizedFork.toUTF8
   let config ← configWithValue name replacements
   if earlier : finalizedFork ≤ attestedFork then

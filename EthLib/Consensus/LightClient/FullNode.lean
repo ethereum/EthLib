@@ -29,7 +29,7 @@ Of the updates that it derives, a full node serves the best one of each sync com
 
 Two updates of different forks are ranked with the older one upgraded, and each is kept as it is.
 
-These rules hold from Altair, as the sync protocol does.
+These rules hold from Altair, as the sync protocol does, but a finalized block can be of Phase 0.
 -/
 
 @[expose] public section
@@ -44,7 +44,7 @@ variable {preset : Preset} {fork : Fork}
 
 /-- The light client header of a block.
 
-A block of Phase 0 has one too, since the finalized block of an update can be of Phase 0. -/
+A block of Phase 0 has one too, valid only once upgraded to a fork from Altair. -/
 def blockToLightClientHeader (config : Config) (block : SignedBeaconBlock preset fork) :
     Except LightClientError (LightClientHeader preset fork) := do
   let message := block.message
@@ -123,7 +123,7 @@ def createLightClientBootstrap (config : Config) (state : BeaconState preset for
 
 The update is of the fork of the attested block, which the block may follow across a fork epoch.
 
-The finalized block may be of an earlier fork, which can be Phase 0 before Altair starts. -/
+The finalized block may be of an earlier fork, Phase 0 included. -/
 def createLightClientUpdate (config : Config) {signatureFork finalizedFork : Fork}
     (state : BeaconState preset signatureFork) (block : SignedBeaconBlock preset signatureFork)
     (attestedState : BeaconState preset fork) (attestedBlock : SignedBeaconBlock preset fork)
