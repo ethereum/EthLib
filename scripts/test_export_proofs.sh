@@ -48,7 +48,7 @@ shutil.copyfile("lean-toolchain", project / "lean-toolchain")
     + '  roots := #[`Consumer]\n  precompileModules := true\n'
     + '\nlean_exe «compiled-consumer» where\n  root := `ConsumerMain\n'
 )
-# The link helpers, and the root of the leanVM exports, which the real check also walks.
+# The link helpers, and the two roots of the leanVM exports, which the real check also walks.
 helpers = [
     node for node in ast.parse(Path("setup.py").read_text()).body
     if (
@@ -56,10 +56,11 @@ helpers = [
         and node.name in {"_collect_lean_objects", "_native_link_args", "_lean_runtime_link"}
     ) or (
         isinstance(node, ast.Assign)
-        and [ast.unparse(target) for target in node.targets] == ["LEANVM_ROOT"]
+        and [ast.unparse(target) for target in node.targets]
+        in (["LEANVM_ROOT"], ["LEANVM_TEST_ROOT"])
     )
 ]
-assert len(helpers) == 4
+assert len(helpers) == 5
 (project / "setup_helpers.py").write_text(ast.unparse(ast.Module(body=helpers, type_ignores=[])))
 
 
@@ -221,8 +222,12 @@ namespace = {
 
 helpers = Path(sys.argv[3]).read_text()
 exec(compile(helpers, "setup.py", "exec"), namespace)
-# `setup.py` links the objects of both roots; the fixture has only the first.
-roots = ["EthLib.Exports", namespace["LEANVM_ROOT"]] if real_library else ["EthLib.Exports"]
+# `setup.py` links the objects of these roots; the fixture has only the first.
+# Only an extension built for the tests links the last one, but its objects must be selected too.
+roots = (
+    ["EthLib.Exports", namespace["LEANVM_ROOT"], namespace["LEANVM_TEST_ROOT"]]
+    if real_library else ["EthLib.Exports"]
+)
 objects = sorted({
     Path(path).relative_to(project)
     for root in roots for path in namespace["_collect_lean_objects"](root)
