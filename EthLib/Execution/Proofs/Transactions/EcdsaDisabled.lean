@@ -26,9 +26,7 @@ This file proves the three rules of validation of that EIP, and the rule of EIP-
 
 It keeps it too when the account vouches in its transient storage.
 
-A run that reaches no frame at the signer keeps the transient storage of the signer.
-
-So when its vouch slot starts at 0, ECRECOVER returns nothing at every reached frame and call.
+A run that reaches no frame at the signer keeps its transient storage, so the run adds no vouch.
 
 [eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#validation
 [eip8151]: https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#modified-ecrecover-behavior
@@ -258,43 +256,9 @@ theorem output_checkSignerCode_of_vouched {fork : Fork} {Meter : Type} [GasMeter
           rw [← hs] at vouched
           exact absurd vouched hnot
 
-/-- From Hegotá, ECRECOVER returns nothing for a signer with non-empty code, not of EIP-7702.
+/-- From Hegotá, a call to ECRECOVER returns nothing for a signer that has not vouched.
 
-The run starts with 0 at the vouch slot and reaches no frame at the signer.
-
-Only TSTORE in a frame at the signer writes its transient storage, so the slot stays 0. -/
-theorem output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation_of_runsAway
-    {fork : Fork} {Meter : Type} [GasMeter Meter] {signer : Address}
-    {start : BurnStart fork Meter} {evm after : Evm fork Meter} {code : ByteArray}
-    (away : RunsAway signer start)
-    (reach : RunReaches fork Meter start evm)
-    (unvouched : start.state.getTransientStorage signer
-      (Precompiles.Ecrecover.vouchSlot evm.message.data) = 0)
-    (hcode : evm.state.getCode (evm.state.getAccount signer).codeHash = .ok code)
-    (hne : code.isEmpty = false)
-    (hv : isValidDelegation code = false)
-    (h : checkSignerCode signer evm = .ok after) : after.output = .empty :=
-  output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation_of_unvouched hcode hne hv
-    ((reach.getTransientStorage_eq_of_away away _).trans unvouched) h
-
-/-- From Hegotá, ECRECOVER returns nothing for an EIP-7851 account when no frame runs there.
-
-The run starts with 0 at the vouch slot and reaches no frame at the signer. -/
-theorem output_checkSignerCode_of_isEcdsaDisabledDelegation_of_runsAway
-    {fork : Fork} {Meter : Type} [GasMeter Meter] {signer : Address}
-    {start : BurnStart fork Meter} {evm after : Evm fork Meter} {code : ByteArray}
-    (away : RunsAway signer start)
-    (reach : RunReaches fork Meter start evm)
-    (unvouched : start.state.getTransientStorage signer
-      (Precompiles.Ecrecover.vouchSlot evm.message.data) = 0)
-    (hcode : evm.state.getCode (evm.state.getAccount signer).codeHash = .ok code)
-    (hd : isEcdsaDisabledDelegation code = true)
-    (h : checkSignerCode signer evm = .ok after) : after.output = .empty :=
-  output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation_of_runsAway away reach unvouched
-    hcode (isEmpty_eq_false_of_isEcdsaDisabledDelegation hd)
-    (isValidDelegation_eq_false_of_isEcdsaDisabledDelegation hd) h
-
-/-- From Hegotá, a call to ECRECOVER returns nothing for an unvouched non-empty non-7702 signer.
+The signer has non-empty code that is not an indicator of EIP-7702.
 
 This covers both an out-of-gas halt and a completed code check with 0 at the vouch slot. -/
 theorem output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_of_unvouched
@@ -338,11 +302,13 @@ theorem output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_o
           gas := _, output := Precompiles.Ecrecover.compute evm.message.data, running := false })
         hcode hne hv unvouched hcheck
 
-/-- From Hegotá, a call to ECRECOVER sent from a run away from the signer returns nothing.
+/-- From Hegotá, a call to ECRECOVER from a reached frame returns nothing for the signer.
 
 The signer has non-empty code that is not an indicator of EIP-7702.
 
-The run starts with 0 at the vouch slot and reaches no frame at the signer. -/
+The run starts with 0 at the vouch slot and reaches no frame at the signer.
+
+That covers the whole run, also the frames after the call. -/
 theorem output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_of_runsAway
     {fork : Fork} {Meter : Type} [GasMeter Meter] {signer : Address}
     {start : BurnStart fork Meter} {evm caller after : Evm fork Meter}
@@ -375,9 +341,11 @@ theorem output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_o
   exact output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_of_unvouched
     (evm := startFrame message entry entrySubstate meter) hfork hsigner hcode hne hv hunv h
 
-/-- From Hegotá, a call to ECRECOVER returns nothing when sent away from an EIP-7851 signer.
+/-- From Hegotá, the same holds for a signer whose code is an indicator of EIP-7851.
 
-The run starts with 0 at the vouch slot and reaches no frame at the signer. -/
+The run starts with 0 at the vouch slot and reaches no frame at the signer.
+
+That covers the whole run, also the frames after the call. -/
 theorem output_runPrecompile_ecrecover_of_isEcdsaDisabledDelegation_of_runsAway
     {fork : Fork} {Meter : Type} [GasMeter Meter] {signer : Address}
     {start : BurnStart fork Meter} {evm caller after : Evm fork Meter}

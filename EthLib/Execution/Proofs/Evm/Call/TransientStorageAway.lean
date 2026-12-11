@@ -7,7 +7,9 @@ public import EthLib.Execution.Proofs.Evm.Call.StorageAway
 
 A run of a call or a creation reaches the frames that its certificate steps through.
 
-Only TSTORE writes transient storage, and it writes only at the current target of its frame.
+Within a run, only TSTORE writes transient storage, at the current target of its frame.
+
+A rollback only restores an earlier state.
 
 When no reached frame runs at an address, the transient storage of that address stays unchanged.
 
@@ -194,7 +196,9 @@ private theorem getTransientStorage_setselfdelegateStep {evm after : Evm fork Me
   rw [heq]
   simp only [c3.state, getTransientStorage]
 
-/-- Each single-frame instruction at another account keeps the transient storage of `address`. -/
+/-- An instruction that sends no message keeps the transient storage of `address`.
+
+Its frame is at another account. -/
 private theorem getTransientStorage_instruction_of_ne {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hrun : instruction fork op = some run) (h : run evm = .ok after)
@@ -248,7 +252,7 @@ private theorem getTransientStorage_instruction_of_ne {op : Op}
     subst hf
     exact getTransientStorage_setselfdelegateStep h address key
 
-/-- The frame produced before any child runs in a step result. -/
+/-- The frame that a step result holds before any child runs. -/
 private def StepResult.beforeChild : StepResult fork Meter → Evm fork Meter
   | .next after => after
   | .child caller _ _ => caller
@@ -281,8 +285,7 @@ private theorem getTransientStorage_finishCall {kind : CallKind} {call : CallOpe
     · cases h
       exact getTransientStorage_staticStep pre other key
 
-/-- A call instruction keeps the transient storage of every address up to its next frame or child.
--/
+/-- A call instruction keeps every transient storage slot up to its next frame or child. -/
 private theorem getTransientStorage_callStep {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : callStep kind evm = .ok result)
     (other : Address) (key : Bytes32) :
@@ -363,7 +366,7 @@ private theorem getTransientStorage_createStep {create2 : Bool} {evm : Evm fork 
   obtain ⟨_, _, _, _, _, _, -, sc, -, -, -, launched⟩ := createStep_eq_ok h
   exact (getTransientStorage_launchCreate launched other key).trans (by rw [sc.state])
 
-/-- A single step at another account keeps the transient storage of `address`. -/
+/-- A step in a frame at another account keeps the transient storage of `address`. -/
 private theorem getTransientStorage_step_of_ne {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : step fork evm = .ok result)
     (hne : evm.message.currentTarget ≠ address) (key : Bytes32) :
