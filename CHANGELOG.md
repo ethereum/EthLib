@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, more consensus rules get their contract (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `Consensus/Proofs/ValidatorClientContracts.lean` (new): a slashing limit raised over some records is the greatest of the limit and their slots, sources or targets, the limits of a key over one entry, when a builder entry serves a slot, and the forked state as a value with its fork.
+  `Consensus/Proofs/AggregationCommitteeContracts.lean`: the bytes that the seed of an aggregation committee and the seed of each draw hash.
+  `Consensus/Proofs/DataAvailability/PartialSidecarSize.lean`: the largest size of a partial sidecar is the greatest serialized size of one within the largest blob limit, as one statement.
+  `Consensus/Proofs/Transition/StarkContracts.lean`: an attestation that names no committee has no statement, and reads no shuffle.
+  `discard_ok_iff` (`Base/Proofs/Except.lean`) and `initializeAggregationCommitteeWindow_eq_ok_iff_entries` (`Consensus/Proofs/AggregationCommittee.lean`) are new.
+
 - In Lean on the PQ branch, the aggregation committees, their window in the state and the STARK rules get their contracts, in three new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Consensus/Proofs/AggregationCommitteeContracts.lean`: the draws of an aggregation committee as picks in order, each the balance-weighted pick among the members not yet picked, and the committees of a slot, one per beacon committee.
   `Consensus/Proofs/AggregationWindowContracts.lean`: the position of a slot in a window of committees, which exists exactly for the epochs the window holds when it fits 64 bits; the window when it first appears and when it moves; and a slot keeps its committees while the window moves with the epoch.
@@ -3142,6 +3149,17 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean and Python on the PQ branch, the statements of an attestation that names no committee read no shuffle, as the spec reads no committee then (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `getAttestationStatements` (`Consensus/Transition/Block.lean`) failed when the shuffle of the epoch failed, which no named preset reaches.
+  `getAttestationStatements_eq_ok_iff` now takes an attestation that names a committee; `getAttestationStatements_eq_ok_iff_of_nil` (new) states the other case.
+
+- In Lean and Python on the PQ branch, the move of a window of committees fails when the slot after the epoch it draws does not fit in 64 bits, as the exclusive end of the spec's range of slots does (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  This holds for the payload timeliness window from Gloas (`processPtcWindow`) and the aggregation window from PQ (`shiftCommitteeWindow`), and for the first aggregation window (`initializeAggregationCommitteeWindow`), which needs the first slot of the epoch after the lookahead to fit.
+  Before, each slot was checked alone, so a drawn epoch whose last slot is 2^64 - 1 was accepted.
+  `processPtcWindow_eq` and `shiftCommitteeWindow_eq` restate the new check; `shiftCommitteeWindow_eq_ok_iff`, `shiftAggregationCommitteeWindow_eq_ok_iff` and `initializeAggregationCommitteeWindow_eq_ok_iff` gain the condition.
+  The totality theorems `processPtcWindow_ok`, `processAggregationCommitteeWindow_ok`, `initializeAggregationCommitteeWindow_ok`, `processEpoch_total_of_electra` and the field `PqUpgradeReady.slotRoom` take the bound on that slot strictly below 2^64.
+  `committeeWindowPosition_eq_ok_iff` drops its hypothesis that an epoch has a slot.
 
 - In Lean on the PQ branch, `validatorPqRegistrationsAfter` and `builderPqRegistrationsAfter` (`Consensus/Proofs/Transition/PqRegistrationContracts.lean`) are removed, so that each PQ registration request rule exists once (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `processValidatorPqRegistrationRequest_eq_ok_iff` and `processBuilderPqRegistrationRequest_eq_ok_iff` now state the result of the request directly, and `processParentPqRegistrations_eq_ok_iff` states the result as the fold of the request rules.
