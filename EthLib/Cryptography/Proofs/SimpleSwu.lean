@@ -1,0 +1,163 @@
+module
+
+public import EthLib.Cryptography.Proofs.ShortWeierstrass
+public import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
+
+/-!
+# Proofs: the simplified SWU map of RFC 9380 lands on its curve
+
+The model follows [RFC 9380 §6.6.2][sswu] over any field, for the curve `y^2 = x^3 + A x + B`.
+
+Over a finite field, when `Z` is not a square and `g(B / (Z A))` is, it always finds a point of the curve.
+
+[sswu]: https://www.rfc-editor.org/rfc/rfc9380#section-6.6.2
+-/
+
+@[expose] public section
+
+namespace EthLib.Cryptography.SimpleSwu
+
+open ShortWeierstrass
+
+variable {F : Type*} [Field F] [DecidableEq F]
+
+/-! ## The model -/
+
+/-- `g(x) = x^3 + A x + B`, the right-hand side of the curve, RFC 9380 §6.6.2. -/
+def g (A B x : F) : F :=
+  x ^ 3 + A * x + B
+
+/-- The first abscissa `x1` of RFC 9380 §6.6.2, steps 1 to 3.
+
+`tv1 = inv0(Z^2 u^4 + Z u^2)`, where `inv0` is the inverse with `inv0(0) = 0`, as `⁻¹` is here. -/
+def x1 (A B Z u : F) : F :=
+  let tv1 := (Z ^ 2 * u ^ 4 + Z * u ^ 2)⁻¹
+  -- Step 2: `x1 = (-B / A) * (1 + tv1)`, and step 3: if `tv1 = 0`, then `x1 = B / (Z * A)`.
+  if tv1 = 0 then B / (Z * A) else (-B / A) * (1 + tv1)
+
+/-- The second abscissa `x2 = Z u^2 x1` of RFC 9380 §6.6.2, step 5. -/
+def x2 (A B Z u : F) : F :=
+  Z * u ^ 2 * x1 A B Z u
+
+open Classical in
+/-- The abscissa of RFC 9380 §6.6.2, steps 6 to 8: `x1` when `g(x1)` is a square, else `x2`. -/
+noncomputable def x (A B Z u : F) : F :=
+  if IsSquare (g A B (x1 A B Z u)) then x1 A B Z u else x2 A B Z u
+
+/-- The simplified SWU map of RFC 9380 §6.6.2, with `sqrt` any choice of square root.
+
+Step 8 takes `y = sqrt(g(x))`, and step 9 makes the sign of `y` that of `u`, by `sgn0` of §4.1. -/
+noncomputable def map (sqrt : F → F) (sgn0 : F → Bool) (A B Z u : F) : F × F :=
+  let y := sqrt (g A B (x A B Z u))
+  (x A B Z u, if sgn0 u = sgn0 y then y else -y)
+
+/-! ## The map lands on the curve -/
+
+/-- Away from the exceptional case, `g(x2) = Z^3 u^6 g(x1)`, the identity behind RFC 9380 §6.6.2. -/
+theorem g_x2 {A B Z u : F} (hA : A ≠ 0) (hden : Z ^ 2 * u ^ 4 + Z * u ^ 2 ≠ 0) :
+    g A B (x2 A B Z u) = Z ^ 3 * u ^ 6 * g A B (x1 A B Z u) := by
+  -- With `t = Z u^2`, the denominator is `t (t + 1)`.
+  have ht : Z * u ^ 2 ≠ 0 := fun h => hden (by linear_combination (Z * u ^ 2 + 1) * h)
+  have ht1 : Z * u ^ 2 + 1 ≠ 0 := fun h => hden (by linear_combination (Z * u ^ 2) * h)
+  simp only [x2, x1, g, inv_eq_zero, hden, ite_false]
+  rw [show Z ^ 2 * u ^ 4 = (Z * u ^ 2) ^ 2 by ring, show Z ^ 3 * u ^ 6 = (Z * u ^ 2) ^ 3 by ring]
+  generalize Z * u ^ 2 = t at *
+  field_simp
+  ring
+
+/-- Over a finite field, the product of two non-squares is a square. -/
+theorem isSquare_mul_of_not [Fintype F] {a b : F} (ha : ¬IsSquare a)
+    (hb : ¬IsSquare b) : IsSquare (a * b) := by
+  have ha0 : a ≠ 0 := fun h => ha (h ▸ IsSquare.zero)
+  have hb0 : b ≠ 0 := fun h => hb (h ▸ IsSquare.zero)
+  rw [← quadraticChar_one_iff_isSquare (mul_ne_zero ha0 hb0), map_mul,
+    (quadraticChar_neg_one_iff_not_isSquare).mpr ha,
+    (quadraticChar_neg_one_iff_not_isSquare).mpr hb]
+  norm_num
+
+/-- Under the side conditions of RFC 9380 §6.6.2, `g(x1)` or `g(x2)` is a square.
+
+So the map succeeds.
+
+The conditions are that `Z` is not a square and that `g(B / (Z A))` is a square. -/
+theorem isSquare_g_x1_or_x2 [Fintype F] {A B Z : F} (hA : A ≠ 0)
+    (hZ : ¬IsSquare Z) (hgZ : IsSquare (g A B (B / (Z * A)))) (u : F) :
+    IsSquare (g A B (x1 A B Z u)) ∨ IsSquare (g A B (x2 A B Z u)) := by
+  by_cases hden : Z ^ 2 * u ^ 4 + Z * u ^ 2 = 0
+  · -- The exceptional case of step 3: `x1 = B / (Z A)`.
+    left
+    simpa [x1, hden] using hgZ
+  by_cases h1 : IsSquare (g A B (x1 A B Z u))
+  · exact .inl h1
+  right
+  rw [g_x2 hA hden]
+  have hu : u ≠ 0 := fun h => hden (by simp [h])
+  have hZ0 : Z ≠ 0 := fun h => hZ (h ▸ IsSquare.zero)
+  -- `Z^3 u^6 = Z (Z u^3)^2` is not a square, since `Z` is not.
+  have hc : ¬IsSquare (Z ^ 3 * u ^ 6) := by
+    rintro ⟨r, hr⟩
+    apply hZ
+    refine ⟨r / (Z * u ^ 3), ?_⟩
+    field_simp
+    linear_combination hr
+  exact isSquare_mul_of_not hc h1
+
+/-- The map of RFC 9380 §6.6.2 gives a point of `y^2 = x^3 + A x + B`, under its side conditions.
+
+It holds for any choice of square root, and any `sgn0`. -/
+theorem map_equation [Fintype F] {sqrt : F → F} (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a)
+    (sgn0 : F → Bool) {A B Z : F} (hA : A ≠ 0) (hZ : ¬IsSquare Z)
+    (hgZ : IsSquare (g A B (B / (Z * A)))) (u : F) :
+    (curve A B).Equation (map sqrt sgn0 A B Z u).1 (map sqrt sgn0 A B Z u).2 := by
+  rw [equation_iff]
+  -- The abscissa that the map takes has a square `g`, so `y^2 = g(x)` up to the sign of `y`.
+  have square : IsSquare (g A B (x A B Z u)) := by
+    unfold x
+    split
+    · assumption
+    · exact (isSquare_g_x1_or_x2 hA hZ hgZ u).resolve_left ‹_›
+  have hy := hsqrt _ square
+  -- Step 9 only chooses the sign of `y`, which `y^2` does not see.
+  have sign : (map sqrt sgn0 A B Z u).2 * (map sqrt sgn0 A B Z u).2 =
+      sqrt (g A B (x A B Z u)) * sqrt (g A B (x A B Z u)) := by
+    simp only [map]
+    split <;> ring
+  rw [sign, hy]
+  simp only [map, g]
+  ring
+
+/-! ## `sgn0` fixes the root -/
+
+/-- Step 9 gives one value for both square roots `y` and `-y`, when `sgn0` tells them apart.
+
+`sgn0` of RFC 9380 §4.1 tells `y` from `-y` for every `y ≠ 0` in odd characteristic. -/
+theorem signed_neg (sgn0 : F → Bool) (hsgn : ∀ y : F, y ≠ 0 → sgn0 (-y) ≠ sgn0 y) (u y : F) :
+    (if sgn0 u = sgn0 (-y) then -y else - -y) = if sgn0 u = sgn0 y then y else -y := by
+  by_cases hy : y = 0
+  · simp [hy]
+  have h := hsgn y hy
+  -- `sgn0 u` equals exactly one of `sgn0 y` and `sgn0 (-y)`, which differ.
+  cases hu : sgn0 u <;> cases hn : sgn0 (-y) <;> cases hp : sgn0 y <;> simp_all
+
+/-- The map does not depend on the choice of square root, when `sgn0` tells `y` from `-y`.
+
+So the point of RFC 9380 §6.6.2 is unique, though its `sqrt` may return either root. -/
+theorem map_eq_of_sqrt [Fintype F] {sqrt sqrt' : F → F}
+    (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a)
+    (hsqrt' : ∀ a, IsSquare a → sqrt' a * sqrt' a = a)
+    (sgn0 : F → Bool) (hsgn : ∀ y : F, y ≠ 0 → sgn0 (-y) ≠ sgn0 y) {A B Z : F} (hA : A ≠ 0)
+    (hZ : ¬IsSquare Z) (hgZ : IsSquare (g A B (B / (Z * A)))) (u : F) :
+    map sqrt' sgn0 A B Z u = map sqrt sgn0 A B Z u := by
+  have square : IsSquare (g A B (x A B Z u)) := by
+    unfold x
+    split
+    · assumption
+    · exact (isSquare_g_x1_or_x2 hA hZ hgZ u).resolve_left ‹_›
+  -- Both choices square to `g(x)`, so they are equal or opposite.
+  have roots := (hsqrt' _ square).trans (hsqrt _ square).symm
+  simp only [map]
+  rcases mul_self_eq_mul_self_iff.mp roots with same | opposite
+  · rw [same]
+  · rw [opposite, signed_neg sgn0 hsgn]
+
+end EthLib.Cryptography.SimpleSwu
