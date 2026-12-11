@@ -24,6 +24,14 @@ Not yet released.
   `Consensus/Proofs/DataAvailability/ColumnReads.lean` (new): `toNat_computeMaxRequestDataColumnSidecars`, `computeMatrixRow_eq_ok_iff`, `computeMatrixRow_eq_error_iff`, `getDataColumnSidecars_eq_ok_iff`, `getDataColumnSidecarsFromColumnSidecar_eq_ok_iff` and `getElem_commitmentVersionedHash` state the request limit for column sidecars, the row of a blob, the build of the column sidecars and their rebuild from one sidecar, and the bytes of the versioned hash of a commitment.
   `Consensus/Proofs/ReqResp/ResponseReads.lean` (new): `ResponseBlock.ofSigned_eq_ok_iff`, `ResponseBlock.ancestryLinked_iff`, `ResponseSidecar.ofBlob_eq_ok_iff`, `ResponseSidecar.ofColumn_eq_ok_iff` and `ResponseEnvelope.ofSigned_eq` state what a response check reads, and `statusForkOfVersion_eq_some_iff` the fork of each status version.
 
+- In Lean, the withdrawal step gets the exact conditions of its outcomes, and the sum of the balances after the expected withdrawals (port of [#6027](https://github.com/ethereum/EthLib/pull/6027) from the PQ branch).
+  `Consensus/Proofs/Transition/Withdrawals.lean`: `processWithdrawals_eq_ok_iff_of_lt` and `processWithdrawals_eq_error_iff_of_lt` state, before Gloas, when the step passes and which check fails first, with the first difference of a wrong payload.
+  `processWithdrawals_eq_ok_iff_of_le` and `processWithdrawals_eq_error_iff_of_le` state, from Gloas, that a parent without its payload keeps the state, and that otherwise the step passes or fails as the expected withdrawals do.
+  `Consensus/Proofs/Transition/Operations.lean`: `balanceSum_applyExpectedWithdrawals` shows that the expected withdrawals lower the sum of the balances by their amounts.
+  From Gloas a withdrawal of a builder counts zero there, since it lowers the balance of its builder.
+  `Consensus/Proofs/Transition/HelperReads.lean`: `getElem?_firstDifference_ne` shows that, under a lawful equality, two different arrays differ at their first difference, where an entry may be missing.
+  No existing statement changes.
+
 - In Lean, sixteen consensus rules gain theorems, fourteen of them a statement of their whole result (port of the generic part of a PQ branch commit).
   `Consensus/Proofs/Transition/HelperReads.lean` (new): `isPendingValidator_eq_ok_iff` shows that the search of a deposit queue for a key never fails, and finds a validator exactly when a deposit has the key and a valid signature.
   `firstDifference_eq_iff` characterizes the first index at which two arrays disagree, and `leavesBand_eq_ok_iff` the test of the band around an effective balance.

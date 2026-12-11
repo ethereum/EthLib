@@ -11,6 +11,8 @@ public import EthLib.Consensus.Transition.Withdrawals
 
 A payload passes the withdrawal step only with exactly the withdrawals that the state expects.
 
+The step passes or fails exactly as its checks say, at each fork.
+
 The withdrawal step and a change of credentials keep the sizes of the registry and the balances.
 
 From Gloas, a builder withdrawal pays a queued entry, or all that a withdrawable builder has left.
@@ -717,16 +719,106 @@ theorem applyExpectedWithdrawals_frame {state after : BeaconState preset fork}
   rw [four.2]
   exact three.2 gloas
 
+section
+variable {state after : BeaconState preset fork} {capella : .shapella ≤ fork}
+  {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+
+/-- Before Gloas, the withdrawal step passes exactly when the expected withdrawals apply.
+
+The payload must carry them. -/
+theorem processWithdrawals_eq_ok_iff_of_lt (before : fork < .glamsterdam) :
+    processWithdrawals state capella payload = .ok after ↔
+      ∃ expected, getExpectedWithdrawals state capella = .ok expected ∧
+        ((payload before).withdrawals capella).data = expected.withdrawals ∧
+        applyExpectedWithdrawals state capella expected = .ok after := by
+  unfold processWithdrawals
+  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+  rw [dite_eq_right notGloas]
+  simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, exists_const]
+
+/-- Before Gloas, the withdrawal step fails in the order of its checks.
+
+The expected withdrawals may fail.
+
+Otherwise the payload may carry others, and the error names their first difference and sizes.
+
+Otherwise applying them may fail. -/
+theorem processWithdrawals_eq_error_iff_of_lt (before : fork < .glamsterdam)
+    {error : TransitionError} :
+    processWithdrawals state capella payload = .error error ↔
+      getExpectedWithdrawals state capella = .error error ∨
+      ∃ expected, getExpectedWithdrawals state capella = .ok expected ∧
+        let carried := ((payload before).withdrawals capella).data
+        (carried ≠ expected.withdrawals ∧ error = .wrongWithdrawals
+            (firstDifference carried expected.withdrawals) carried.size
+            expected.withdrawals.size) ∨
+        (carried = expected.withdrawals ∧ ∃ accessorError,
+          applyExpectedWithdrawals state capella expected = .error accessorError ∧
+          error = .accessor accessorError) := by
+  unfold processWithdrawals
+  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+  rw [dite_eq_right notGloas]
+  dsimp only
+  cases expectedOk : getExpectedWithdrawals state capella with
+  | error found =>
+    simp only [bind, Except.bind, Except.error.injEq, reduceCtorEq, false_and, exists_false,
+      or_false]
+  | ok expected =>
+    simp only [bind, Except.bind, reduceCtorEq, false_or, Except.ok.injEq, exists_eq_left']
+    by_cases carried : ((payload before).withdrawals capella).data = expected.withdrawals
+    · cases appliedOk : applyExpectedWithdrawals state capella expected <;>
+        simp [ensure, carried, liftAccessor, Except.mapError, eq_comm]
+    · simp only [ensure, carried, ↓reduceIte, Except.error.injEq, ne_eq, not_false_eq_true,
+        true_and, false_and, or_false]
+      exact eq_comm
+
+/-- From Gloas, the withdrawal step passes in exactly two ways.
+
+After a parent without its payload, it keeps the state.
+
+After a parent with its payload, it applies the expected withdrawals. -/
+theorem processWithdrawals_eq_ok_iff_of_le (gloas : .glamsterdam ≤ fork) :
+    processWithdrawals state capella payload = .ok after ↔
+      (isParentBlockFull state gloas = false ∧ after = state) ∨
+      (isParentBlockFull state gloas = true ∧ ∃ expected,
+        getExpectedWithdrawals state capella = .ok expected ∧
+        applyExpectedWithdrawals state capella expected = .ok after) := by
+  unfold processWithdrawals
+  rw [dite_eq_left gloas]
+  cases isParentBlockFull state gloas
+  · simp [pure, Except.pure, eq_comm]
+  · simp only [Bool.true_eq_false, false_and, ↓reduceIte, true_and, false_or, bind_ok_iff,
+      liftAccessor_ok]
+
+/-- From Gloas, the withdrawal step fails only after a parent with its payload.
+
+Then the expected withdrawals fail, or applying them fails. -/
+theorem processWithdrawals_eq_error_iff_of_le (gloas : .glamsterdam ≤ fork)
+    {error : TransitionError} :
+    processWithdrawals state capella payload = .error error ↔
+      isParentBlockFull state gloas = true ∧
+        (getExpectedWithdrawals state capella = .error error ∨
+          ∃ expected accessorError, getExpectedWithdrawals state capella = .ok expected ∧
+            applyExpectedWithdrawals state capella expected = .error accessorError ∧
+            error = .accessor accessorError) := by
+  unfold processWithdrawals
+  rw [dite_eq_left gloas]
+  cases isParentBlockFull state gloas
+  · simp [pure, Except.pure]
+  · cases expectedOk : getExpectedWithdrawals state capella with
+    | error found => simp [bind, Except.bind, eq_comm]
+    | ok expected =>
+      cases appliedOk : applyExpectedWithdrawals state capella expected <;>
+        simp [bind, Except.bind, appliedOk, liftAccessor, Except.mapError, eq_comm]
+
+end
+
 /-- From Gloas, a block whose parent has no payload changes nothing. -/
 theorem processWithdrawals_of_parentEmpty {state : BeaconState preset fork}
     {capella : .shapella ≤ fork} (payload : Until .glamsterdam fork (ExecutionPayload preset fork))
     (gloas : .glamsterdam ≤ fork) (empty : isParentBlockFull state gloas = false) :
-    processWithdrawals state capella payload = .ok state := by
-  unfold processWithdrawals
-  split
-  · simp only [empty, Bool.false_eq_true, ↓reduceIte]
-    rfl
-  · contradiction
+    processWithdrawals state capella payload = .ok state :=
+  (processWithdrawals_eq_ok_iff_of_le gloas).mpr (.inl ⟨empty, rfl⟩)
 
 /-- Before Gloas, a payload passes the withdrawal step only with the expected withdrawals.
 
@@ -737,13 +829,8 @@ theorem processWithdrawals_expected {state after : BeaconState preset fork}
     (computed : processWithdrawals state capella payload = .ok after) :
     ∃ expected : ExpectedWithdrawals, getExpectedWithdrawals state capella = .ok expected ∧
       ((payload before).withdrawals capella).data = expected.withdrawals ∧
-      applyExpectedWithdrawals state capella expected = .ok after := by
-  unfold processWithdrawals at computed
-  split at computed
-  · exact absurd ‹.glamsterdam ≤ fork› (Nat.not_le_of_lt before)
-  · simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨expected, found, _, carried, applied⟩ := computed
-    exact ⟨expected, found, carried, applied⟩
+      applyExpectedWithdrawals state capella expected = .ok after :=
+  (processWithdrawals_eq_ok_iff_of_lt before).mp computed
 
 /-- From Gloas, after a parent with its payload, the step applies the expected withdrawals.
 
@@ -755,12 +842,11 @@ theorem processWithdrawals_recorded {state after : BeaconState preset fork}
     ∃ expected : ExpectedWithdrawals, getExpectedWithdrawals state capella = .ok expected ∧
       applyExpectedWithdrawals state capella expected = .ok after ∧
       (after.payloadExpectedWithdrawals gloas).data = expected.withdrawals := by
-  unfold processWithdrawals at computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨expected, found, applied⟩ := computed
-    exact ⟨expected, found, applied, (applyExpectedWithdrawals_frame applied).2 gloas⟩
-  · contradiction
+  obtain (⟨empty, -⟩ | ⟨-, expected, found, applied⟩) :=
+    (processWithdrawals_eq_ok_iff_of_le gloas).mp computed
+  · rw [full] at empty
+    cases empty
+  · exact ⟨expected, found, applied, (applyExpectedWithdrawals_frame applied).2 gloas⟩
 
 /-- A relation holds across the withdrawal step when it holds of the state to itself.
 
