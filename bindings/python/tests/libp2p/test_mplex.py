@@ -2,8 +2,11 @@
 
 import pytest
 
+from ethlib.cryptography import _native
 from ethlib.networking.libp2p import mplex
+from ethlib.networking.libp2p._types import MplexFrameValue
 from raising import raises
+from records import conforms
 
 # The format is mplex/README.md of libp2p/specs at commit 5f432e114507f910297e3c1093c0b9e0eed9a1f6.
 # Its sections are "Message format", "Flag Values" and "Writing to a stream".
@@ -34,6 +37,13 @@ def test_encode(frame: mplex.Frame, encoded: str) -> None:
 @pytest.mark.parametrize(("frame", "encoded"), CASES)
 def test_decode_returns_the_bytes_after_the_frame(frame: mplex.Frame, encoded: str) -> None:
     assert mplex.decode(bytes.fromhex(encoded) + b"\x00") == (frame, b"\x00")
+
+
+@pytest.mark.parametrize("encoded", [encoded for _, encoded in CASES])
+def test_native_decode_conforms_to_the_stub(encoded: str) -> None:
+    # The cases cover all seven flags, so each flag name the extension writes is checked.
+    data = bytes.fromhex(encoded) + b"\x00"
+    assert conforms(_native.mplex_decode(data), tuple[MplexFrameValue, bytes])
 
 
 def test_data_of_one_mebibyte() -> None:

@@ -8,6 +8,7 @@ from ethlib.networking.noise._types import CipherState, Completion, HandshakeSta
 from ethlib.consensus._types import ApiAnswer, ApiQuery, ApiRead, CheckpointRead, DepositSubtree, DepositTree, DepositTreeSnapshot, Eth1Data, FastConfirmationRead, ForkChoiceStep, GossipOutcome, HeadRead, KnownUpdate, LeafRead, StepRead, StoreRead, SyncHeader, UpdateType
 from ethlib.networking.discv5._types import Challenge, FindnodeMessage, HandshakePacket, LocalNode, Message, MessagePacket, NodeState, NodesMessage, OpenedHandshake, Packet, PendingRequest, PingMessage, PongMessage, Randoms, RegconfirmationMessage, RegtopicMessage, SentChallenge, Session, TalkreqMessage, TalkrespMessage, TopicnodesMessage, TopicqueryMessage, WhoareyouPacket
 from ethlib.networking.dnsdisc._types import BranchEntry, EnrEntry, Entry, LinkEntry, RootEntry
+from ethlib.networking.libp2p._types import MplexFrameValue
 from ethlib.execution.rpc._types import BlockParam, BlockTag, SignedCode
 from ethlib.serialization.rlp._types import Item
 from ethlib._types import JsonValue
@@ -1979,11 +1980,11 @@ def libp2p_upgrade(dialer_yamux: bool, listener_yamux: bool, /) -> tuple[bytes, 
     """The security protocol and the multiplexer of a TCP connection between consensus nodes."""
     ...
 
-def mplex_encode(frame: dict[str, Any], /) -> bytes:
+def mplex_encode(frame: MplexFrameValue, /) -> bytes:
     """The bytes of a valid mplex frame."""
     ...
 
-def mplex_decode(data: bytes, /) -> tuple[dict[str, Any], bytes]:
+def mplex_decode(data: bytes, /) -> tuple[MplexFrameValue, bytes]:
     """The mplex frame at the start of the bytes, and the bytes after it."""
     ...
 
