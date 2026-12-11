@@ -1295,9 +1295,17 @@ theorem syncAggregateCalls_complete {g a : ForkedBeaconState preset}
 
 It is the signing root of the parent root that the block names, in a sync committee domain.
 
-It assumes a run from a genesis of deposits. -/
+It assumes that the first state of the run records the root of its latest block header.
+
+A run from genesis meets this. -/
 theorem CheckSite.syncAggregateCall_message {g a : ForkedBeaconState preset}
-    {run : Run config checks g a} (c : CheckSite run) (genesis : Genesis config checks g)
+    {run : Run config checks g a} (c : CheckSite run)
+    -- Assume that the first state records the root of its latest header at the slot before.
+    --
+    -- This matters only if the first state is after the slot of that header.
+    (first : g.state.latestBlockHeader.slot < g.state.slot → ∃ root,
+      readCircular g.state.blockRoots.elements (g.state.slot - 1) = .ok root ∧
+        SszType.hashTreeRoot g.state.latestBlockHeader = .ok root)
     (block : BlockRun config checks c.engine c.before c.signed.message) {altair : .altair ≤ c.fork}
     {call : Array BLSPubkey × ByteArray × BLSSignature}
     (called : syncAggregateCall config block.operated altair
@@ -1307,9 +1315,9 @@ theorem CheckSite.syncAggregateCall_message {g a : ForkedBeaconState preset}
       --
       -- The state before the block reads its version, at the epoch of the slot before the block.
       --
-      -- The block is after the slot of a block header, so its slot is at least 1.
+      -- The block is after the slot of the latest header of the state before it.
       --
-      -- So `slot - 1` does not wrap.
+      -- So its slot is at least 1, and `slot - 1` does not wrap.
       computeDomain config DOMAIN_SYNC_COMMITTEE
         (c.before.forkVersions.versionAt (computeEpochAtSlot preset (c.signed.message.slot - 1)))
         g.state.genesisValidatorsRoot = .ok domain ∧
@@ -1318,18 +1326,14 @@ theorem CheckSite.syncAggregateCall_message {g a : ForkedBeaconState preset}
       call.2.1 = bytesOfVector root := by
   obtain ⟨recorded, domain, root, rootOk, domainOk, signingRootOk, rfl⟩ :=
     syncAggregateCall_eq_some_iff.mp called
-  obtain ⟨hash, time, deposits, phase0, initialized⟩ := genesis
   obtain ⟨pre, -, -⟩ := run.contains_split _ c.member
   -- The block is at the slot of the state before it, after the slot of the latest block header.
   obtain ⟨blockRun, -⟩ := applySignedBlock_steps c.applied
   obtain ⟨atSlot, newer, parentOk⟩ := processBlock_parentRoot blockRun.processedOk
   rw [atSlot] at newer
-  -- So that state records the root of the header at the slot before, as the genesis state is at 0.
-  obtain ⟨parent, hashed, read⟩ := latestBlockHeader_recorded_of_chainSteps pre.chainSteps
-    (fun lt => by
-      rw [(initializeBeaconStateFromEth1_checkpoints initialized).1] at lt
-      exact absurd lt (UInt64.not_lt.mpr (UInt64.zero_le)))
-    newer
+  -- So that state records the root of the header at the slot before, as the first state does.
+  obtain ⟨parent, read, hashed⟩ :=
+    latestBlockHeader_recorded_of_chainSteps pre.chainSteps first newer
   obtain rfl : parent = c.signed.message.parentRoot :=
     Except.ok.inj (hashed.symm.trans parentOk)
   -- The steps before the sync aggregate keep the slot, the block roots and what a domain reads.
@@ -1352,9 +1356,11 @@ theorem CheckSite.syncAggregateCall_message {g a : ForkedBeaconState preset}
       c.genesisValidatorsRoot] at domainOk
   exact ⟨domain, root, domainOk, signingRootOk, rfl⟩
 
-/-- From Altair, each key of the sync aggregate call of a block signed the block's parent root.
+/-- From Altair, each key of a block's sync aggregate call signed its parent root's signing root.
 
-The key signed the signing root of the parent root that the block names.
+The signing root is in a sync committee domain.
+
+What "signed" means is the relation that the assumption on the aggregate check names.
 
 It assumes that the aggregate check accepts no forged sync aggregate call of the run.
 
@@ -1379,13 +1385,20 @@ theorem CheckSite.syncAggregateCall_signedIn {g a : ForkedBeaconState preset}
     --
     -- The state before the block reads its version, at the epoch of the slot before the block.
     --
-    -- The block is after the slot of a block header, so `slot - 1` does not wrap.
+    -- The block is after the slot of the latest header of the state before it.
+    --
+    -- So its slot is at least 1, and `slot - 1` does not wrap.
     ∃ root, SignedIn config g.state.genesisValidatorsRoot signed key DOMAIN_SYNC_COMMITTEE
       (c.before.forkVersions.versionAt (computeEpochAtSlot preset (c.signed.message.slot - 1)))
       c.signed.message.parentRoot root := by
-  obtain ⟨domain, root, domainOk, rootOk, message⟩ := c.syncAggregateCall_message
-    ⟨eth1BlockHash, eth1Timestamp, deposits, phase0, initialized⟩ block called
-  -- The block gives one state, so the steps end at the state after the block step of the run.
+  -- The genesis state is at slot 0, so it is not after the slot of its latest header.
+  have first : g.state.latestBlockHeader.slot < g.state.slot → ∃ root,
+      readCircular g.state.blockRoots.elements (g.state.slot - 1) = .ok root ∧
+        SszType.hashTreeRoot g.state.latestBlockHeader = .ok root := fun lt => by
+    rw [(initializeBeaconStateFromEth1_checkpoints initialized).1] at lt
+    exact absurd lt (UInt64.not_lt.mpr UInt64.zero_le)
+  obtain ⟨domain, root, domainOk, rootOk, message⟩ := c.syncAggregateCall_message first block called
+  -- Block processing gives one result, so the steps end at the state after the block step.
   obtain ⟨blockRun, after⟩ := applySignedBlock_steps c.applied
   have result : block.result = c.after :=
     (Except.ok.inj ((processBlock_eq_result block).symm.trans blockRun.processedOk)).trans

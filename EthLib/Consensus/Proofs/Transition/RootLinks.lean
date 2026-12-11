@@ -213,7 +213,7 @@ theorem advanceSlotAcross_cases {forked after : ForkedBeaconState preset}
 A step that keeps the slot leaves the latest block header at that slot.
 
 A step to the next slot records the root of that header at the slot before the new one. -/
-theorem ChainStep.latestBlockHeader_recorded {before last : ForkedBeaconState preset}
+theorem ChainStep.latestBlockHeader_cases {before last : ForkedBeaconState preset}
     (step : ChainStep config checks before last) :
     (last.state.slot = before.state.slot ∧
         last.state.latestBlockHeader.slot = last.state.slot) ∨
@@ -243,18 +243,18 @@ It assumes the same of the first state. -/
 theorem latestBlockHeader_recorded_of_chainSteps {first last : ForkedBeaconState preset}
     (steps : Relation.ReflTransGen (ChainStep config checks) first last)
     (recorded : first.state.latestBlockHeader.slot < first.state.slot → ∃ root,
-      hashTreeRoot first.state.latestBlockHeader = .ok root ∧
-        readCircular first.state.blockRoots.elements (first.state.slot - 1) = .ok root)
+      readCircular first.state.blockRoots.elements (first.state.slot - 1) = .ok root ∧
+        hashTreeRoot first.state.latestBlockHeader = .ok root)
     (newer : last.state.latestBlockHeader.slot < last.state.slot) :
-    ∃ root, hashTreeRoot last.state.latestBlockHeader = .ok root ∧
-      readCircular last.state.blockRoots.elements (last.state.slot - 1) = .ok root := by
+    ∃ root, readCircular last.state.blockRoots.elements (last.state.slot - 1) = .ok root ∧
+      hashTreeRoot last.state.latestBlockHeader = .ok root := by
   obtain rfl | ⟨before, -, step⟩ := steps.cases_tail
   · exact recorded newer
   -- The last step did not keep the slot, which would leave the header at the slot of the state.
-  · rcases step.latestBlockHeader_recorded with ⟨-, same⟩ | ⟨-, root, read, hashed⟩
+  · rcases step.latestBlockHeader_cases with ⟨-, same⟩ | ⟨-, recorded⟩
     · rw [same] at newer
       exact absurd newer (UInt64.lt_irrefl _)
-    · exact ⟨root, hashed, read⟩
+    · exact recorded
 
 /-- A state of a run that hashes to the zero root. -/
 private def ZeroPreimage (config : Config) (checks : SignatureChecks)

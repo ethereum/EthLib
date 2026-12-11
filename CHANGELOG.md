@@ -11,12 +11,13 @@ Not yet released.
 
 - In Lean, `DirectSafety.CheckSite.syncAggregateCall_message` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) shows that the message of the sync aggregate call of a block of a run is the signing root of the parent root that the block names, as bytes ([#6099](https://github.com/ethereum/EthLib/pull/6099), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The domain of that signing root has the type `DOMAIN_SYNC_COMMITTEE`, the genesis validators root of the run and the fork version that the state before the block reads at the epoch of the slot before the block.
-  It assumes a run from a Phase 0 genesis of deposits.
-  `DirectSafety.CheckSite.syncAggregateCall_signedIn` (new, same file) shows that each key of that call signed that signing root.
+  It assumes that the first state of the run, if it is after the slot of its latest block header, records the root of that header at the slot before its own.
+  A run from genesis meets this, since the genesis state is at the slot of its latest block header.
+  `DirectSafety.CheckSite.syncAggregateCall_signedIn` (new, same file) shows that each key of that call signed that signing root, in the sense of the relation that the aggregate assumption names.
   It assumes that the aggregate check accepts no forged sync aggregate call of the run, and a run from a Phase 0 genesis of deposits under the BLS checks.
   `latestBlockHeader_recorded_of_chainSteps` (new, `Consensus/Proofs/Transition/RootLinks.lean`) shows that, along a chain, a state after the slot of its latest block header records the root of that header at the slot before its own.
   It assumes the same of the first state of the chain.
-  `ChainStep.latestBlockHeader_recorded` (new, same file) shows that a step of a chain keeps the slot and leaves the latest block header at that slot, or moves to the next slot and records the root of that header at the slot before the new one.
+  `ChainStep.latestBlockHeader_cases` (new, same file) shows that a step of a chain keeps the slot and leaves the latest block header at that slot, or moves to the next slot and records the root of that header at the slot before the new one.
   The state after either step meets the condition that `rootLinks_cases_of_chainSteps` and `zeroPreimage_or_rootLinks_le_of_chainSteps` (same file) ask of the first state of a chain.
   Neither new theorem on the call says that the parent root is the root of a block of the run.
   No existing statement changes.
