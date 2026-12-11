@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `accountable_safety_slack_of_runs` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives Casper FFG accountable safety along a chain at every fork: two conflicting finalized checkpoints of the slack refinement have slashable validators of at least a third of the unslashed active stake of a state `x`, less two thirds of a bound (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  The bound is the a priori drift of the window and the queues at `x`, plus two bounds that the caller supplies: one for the exits already set at `x` and the rise of the charged balances, and one for the two terms of slashed validators.
+  `exists_state_of_mem_justifyingBalances` (new, `Consensus/Proofs/Transition/FfgSlackActive.lean`) opens a weight of a checkpoint as a state on the chain and an epoch, and the slack and change bounds along a chain now follow from it with their statements unchanged.
+  `change_le_forkDrift_of_chainSteps` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) states the change bound for a given state, and `Run.departureAllowance_le` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the departure allowance by the queues at `x` and the rise.
+
 - In Lean, `transport_writeMessage_readMessage_writeMessage` and `transport_readMessage_writeMessage_readMessage` (new, `Networking/Proofs/Noise/Handshake.lean`) show that each peer's Noise XX transport succeeds after message 3 (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Their keys are the two HKDF outputs of the chaining key that mixes `ee`, `es` and `se`.
   The remote ephemeral key in them is the first 32 bytes of message 2 for the initiator and of message 1 for the responder.

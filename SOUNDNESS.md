@@ -6837,8 +6837,17 @@ So an FFG offence that a block of the window includes as an attester slashing pu
 The bound of `accountable_safety_of_change_slack` then charges its stake as change, in addition to or instead of accountable stake.
 No theorem bounds the two terms.
 A slashed validator leaves through the exit churn, which the departure queues bound from Electra to before Gloas, as above; what is missing is a bound on the weight of slashed validators that are still active, which the drift does not read.
-No theorem outside its module uses the bound yet: none combines it with the slack bound above into `accountable_safety_of_change_slack`.
-For a checkpoint of the previous epoch of the state of the weight, its slack holds the boundary stake, which the drift already charges twice, so such a combination would count that stake twice more.
+
+`accountable_safety_slack_of_runs` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) puts both bounds into `accountable_safety_of_change_slack` along a chain, at every fork.
+Two finalized checkpoints of the refinement whose blocks conflict give two slack-justified checkpoints between them, with slashable validators of both sets.
+The unslashed active stake at `x` is at most three times their stake, plus twice a bound `b`, all under the effective balances of `x`.
+The bound `b` is the a priori drift `forkDrift` of the window, plus twice the larger of each queue's cap and `big` and its churn left at `x`, plus two bounds that the caller supplies.
+`exists_state_of_mem_justifyingBalances` (`Consensus/Proofs/Transition/FfgSlackActive.lean`) opens each weight of a checkpoint once, as the state on the chain and the epoch that both bounds read; `change_le_forkDrift_of_chainSteps` (same file as the change bound) is the change bound for that state.
+The first bound that the caller supplies, `left`, holds the exits already set at `x` at the next epoch and the rise of the balances that the run charges there; no theorem bounds them uniformly from `x`, and `Run.departureRise_le` bounds the rise for each run.
+The second, `slashed`, holds the two terms of the validators slashed at the state of the weight, which no theorem bounds.
+The theorem takes the two checkpoints from the current epoch of `x` to `high`, and the premises of both bounds for the state of each weight.
+It also takes a run from `x` to each state of the chain whose epoch lies in that range, which no theorem gives from the chain, as above.
+For a checkpoint of the previous epoch of the state of the weight, its slack holds the boundary stake, which the drift already charges twice, so the bound counts that stake twice more.
 
 `accountable_safety_dynamic` (`AccountableSafety.lean`) is Gasper Theorem 8.3.
 It takes two finalized checkpoints whose blocks conflict.
