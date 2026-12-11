@@ -10,15 +10,11 @@ public import EthLib.Execution.Transactions.FrameProcess
 
 The default code of a `SENDER` frame to the sender can give it an indicator of EIP-7851.
 
-The operation reverts, halts, or writes the indicator.
-
-A frame with no value that pays its target access ends in the outcome of the operation.
+A frame with no value, its access paid and no precompile, reverts, halts, or writes that indicator.
 
 The write sets the code of the sender to that indicator, and changes no other account.
 
-It leaves the key of the sender disabled.
-
-It runs only at an empty code hash, so never for an account whose key is already disabled.
+It leaves the key of the sender disabled, and never runs once that key is disabled.
 
 Source: [EIP-8141][eip-8141].
 
@@ -272,7 +268,7 @@ theorem ecdsaDisabled_of_setDelegateOperation (nonempty : IndicatorsNotEmpty)
 
 /-! ## When it runs -/
 
-/-- The operation runs exactly from Hegotá in a `SENDER` frame to the sender with no code.
+/-- The operation runs exactly from Hegotá in a `SENDER` frame to the sender, at empty code.
 
 The sender is no precompile and no protocol verifier, and the data starts with the selector. -/
 theorem runsSetDelegate_eq_true_iff {env : FrameTxEnv} {frame : Frame} {account : Account} :
@@ -287,6 +283,16 @@ theorem runsSetDelegate_eq_true_iff {env : FrameTxEnv} {frame : Frame} {account 
       frame.data.extract 0 4 = SET_DELEGATE_SELECTOR := by
   simp only [runsSetDelegate, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true',
     beq_iff_eq, and_assoc]
+
+/-- With no override of the precompiles, the sender of a set-delegate frame maps to none. -/
+theorem isPrecompile_eq_false_of_runsSetDelegate {env : FrameTxEnv} {frame : Frame}
+    {account : Account} (h : runsSetDelegate fork env frame account = true) :
+    ∀ address, some env.tx.sender = some address →
+      Precompiles.isPrecompile fork address.toU256.toNat = false := by
+  obtain ⟨_, hnotPre, _, _, _, htarget, _, _⟩ := runsSetDelegate_eq_true_iff.mp h
+  rintro _ ⟨⟩
+  rw [htarget] at hnotPre
+  exact isPrecompile_eq_false_of_not_mem_precompileAddresses hnotPre
 
 /-- The operation runs only from Hegotá. -/
 theorem hegota_le_of_runsSetDelegate {env : FrameTxEnv} {frame : Frame} {account : Account}
@@ -338,8 +344,6 @@ theorem runsSetDelegate_eq_false_of_ecdsaDisabled_read {state : TransactionState
 
 /-- A set-delegate frame with no value that pays its target access runs the set-delegate operation.
 
-The precompile map, which a simulation can override, must send the sender to no precompile.
-
 Its call to empty code stops with no error and keeps all remaining execution and state gas. -/
 theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
@@ -349,6 +353,7 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
     (hvalue : frame.value = 0)
     (hbudget : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
       frame.limits.execution.toNat)
+    -- The precompile map, which a simulation can override, sends the sender to no precompile.
     (hpre : ∀ address, precompiles env.tx.sender = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false) :
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
@@ -478,8 +483,6 @@ theorem executeFrame_eq_of_runsSetDelegate {blockEnv : BlockEnvironment fork} {e
 
 /-- A set-delegate frame with wrong data or a missing claim fails and charges only target access.
 
-The frame carries no value, pays its target access, and maps the sender to no precompile.
-
 It uses no state gas, keeps only the read of the sender, and does not warm the sender. -/
 theorem executeFrame_setDelegate_reverted {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
@@ -489,6 +492,7 @@ theorem executeFrame_setDelegate_reverted {blockEnv : BlockEnvironment fork} {en
     (hvalue : frame.value = 0)
     (hbudget : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
       frame.limits.execution.toNat)
+    -- The precompile map, which a simulation can override, sends the sender to no precompile.
     (hpre : ∀ address, precompiles env.tx.sender = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false)
     (hrev : ∀ hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH,
@@ -504,10 +508,6 @@ theorem executeFrame_setDelegate_reverted {blockEnv : BlockEnvironment fork} {en
 
 /-- A set-delegate frame with valid data and claim halts when its state or execution gas is short.
 
-The frame carries no value, pays its target access, and maps the sender to no precompile.
-
-No code is pending when the frame starts.
-
 It consumes its execution budget, uses no state gas, and keeps only the read of the sender. -/
 theorem executeFrame_setDelegate_halted {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
     {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
@@ -517,8 +517,10 @@ theorem executeFrame_setDelegate_halted {blockEnv : BlockEnvironment fork} {env 
     (hvalue : frame.value = 0)
     (hbudget : accountAccessCost fork (env.tx.sender ∉ frameWarm fork blockEnv run) ≤
       frame.limits.execution.toNat)
+    -- The precompile map, which a simulation can override, sends the sender to no precompile.
     (hpre : ∀ address, precompiles env.tx.sender = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false)
+    -- No code is pending when the frame starts.
     (hpending : run.state.pendingCode = ∅)
     (hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH)
     (hzero : setDelegateAddress frame.data hsize ≠ NULL_ADDRESS)
@@ -547,10 +549,6 @@ theorem executeFrame_setDelegate_halted {blockEnv : BlockEnvironment fork} {env 
 
 /-- A set-delegate frame with valid data, claim and gas writes the indicator of EIP-7851.
 
-The frame carries no value and maps the sender to no precompile.
-
-No code is pending when the frame starts.
-
 Its execution gas is the target access plus the write of the account.
 
 Its state gas is the base cost of an authorization, plus a new account if the sender is dead.
@@ -562,8 +560,10 @@ theorem executeFrame_setDelegate_written {blockEnv : BlockEnvironment fork} {env
     (hruns : runsSetDelegate fork env frame (run.state.getAccount (env.tx.resolveTarget frame)) =
       true)
     (hvalue : frame.value = 0)
+    -- The precompile map, which a simulation can override, sends the sender to no precompile.
     (hpre : ∀ address, precompiles env.tx.sender = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false)
+    -- No code is pending when the frame starts.
     (hpending : run.state.pendingCode = ∅)
     (hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH)
     (hzero : setDelegateAddress frame.data hsize ≠ NULL_ADDRESS)

@@ -49,7 +49,7 @@ theorem _root_.EthLib.Execution.State.StateError.code_injective (e₁ e₂ : Sta
     (tx.recordAccountRead address).createdAccounts = tx.createdAccounts := rfl
 
 /-- A second record of the same account read changes nothing. -/
-theorem recordAccountRead_recordAccountRead (tx : TransactionState) (address : Address) :
+@[simp] theorem recordAccountRead_recordAccountRead (tx : TransactionState) (address : Address) :
     (tx.recordAccountRead address).recordAccountRead address = tx.recordAccountRead address := by
   simp only [recordAccountRead]
   congr 1
@@ -291,7 +291,7 @@ theorem createdAccounts_restoreTxState (tx snapshot : TransactionState) :
     (tx.restoreTxState snapshot).createdAccounts = tx.createdAccounts := rfl
 
 /-- A rollback of a state to itself changes nothing. -/
-theorem restoreTxState_self (tx : TransactionState) : tx.restoreTxState tx = tx := by
+@[simp] theorem restoreTxState_self (tx : TransactionState) : tx.restoreTxState tx = tx := by
   cases tx
   rfl
 

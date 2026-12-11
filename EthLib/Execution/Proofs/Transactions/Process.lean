@@ -6,6 +6,7 @@ public import EthLib.Execution.Proofs.Transactions.Authorization
 public import EthLib.Execution.Proofs.Transactions.FirstFrame
 public import EthLib.Execution.Proofs.Transactions.Settlement
 public import EthLib.Execution.Transactions.Process
+import EthLib.Base.Proofs.Address
 
 /-!
 # Proofs: the start of a transaction, and its gas used
@@ -70,6 +71,18 @@ theorem mem_ADDRESSES_of_isPrecompile {address : Nat}
   split at h
   · exact mem_ADDRESSES_of_addedAt (by assumption)
   · simp at h
+
+/-- An address outside the precompile addresses of a fork holds no precompile of that fork. -/
+theorem isPrecompile_eq_false_of_not_mem_precompileAddresses {address : Address}
+    (h : address ∉ precompileAddresses fork) :
+    Precompiles.isPrecompile fork address.toU256.toNat = false := by
+  cases hp : Precompiles.isPrecompile fork address.toU256.toNat with
+  | false => rfl
+  | true =>
+    refine absurd ?_ h
+    have hmem := List.mem_map_of_mem (f := fun n => toAddressMasked (BitVec.ofNat 256 n))
+      (List.mem_filter.mpr ⟨mem_ADDRESSES_of_isPrecompile hp, hp⟩)
+    rwa [BitVec.ofNat_toNat, BitVec.setWidth_eq, toAddressMasked_toU256] at hmem
 
 /-- From Berlin, a transaction starts with every precompile of its fork accessed. -/
 theorem precompile_mem_startAccessedAddresses {address : Nat} (h : .berlin ≤ fork)
