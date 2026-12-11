@@ -27,7 +27,8 @@ Not yet released.
 - In Lean, `Base.Json.jsonText_toText` (new, `Base/Proofs/Json/Document.lean`) shows that the model of RFC 8259 derives the printed text of every document, with the value of the document (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Base.Json.toValue` (new, same file) is that value: the value that the reader builds from the printed text.
   `Base.Json.toValueItems` and `Base.Json.toValueMembers` (new, same file) give it for the items of an array and the members of an object.
-  `Base.Json.read_toText` (new, same file) shows that the reader reads the printed text of every document as that value.
+  `Base.Json.read_toText` (new, same file) shows that the value reader, `Base.Json.read`, reads the printed text of every document as that value.
+  `Base.Json.toValue_arr` (new, same file) states the value of an array.
   No premise asks that the names of an object be distinct.
   The proof of `Base.Json.ofText_toText`, that a printed document reads back, now reads `Base.Json.read_toText`.
   The proofs of `Base/Proofs/Json/Document.lean` on the readers of a value, an array, an object, a string and a number go away.

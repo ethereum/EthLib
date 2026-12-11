@@ -372,6 +372,12 @@ private theorem toValueItems_eq (items : List Lean.Json) :
   | nil => simp [toValueItems]
   | cons x xs ih => simp [toValueItems, ih]
 
+/-- The value of an array holds the values of its items. -/
+@[simp] theorem toValue_arr (items : Array Lean.Json) :
+    toValue (.arr items) = .arr (items.toList.map toValue) := by
+  obtain ⟨items⟩ := items
+  simp [toValue, toValueItems_eq]
+
 private theorem toValueMembers_eq (t : Std.DTreeMap.Internal.Impl String (fun _ => Lean.Json)) :
     toValueMembers t = (inorder t).map fun p => (p.1, toValue p.2) := by
   induction t with
