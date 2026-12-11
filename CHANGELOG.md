@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `stateTransition_expectedBaseFee_lt_two_pow_256` (new, `Execution/Proofs/Blocks/BaseFeeBound.lean`) shows that from London a block that passes the transition with a base fee below `2^256` passes on a base fee below `2^256` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It reads `stateTransition_baseFee_mul_txGas_lt` (new, same file): each transaction of such a block has a gas limit of at least 12000 and its gas limit at the base fee below `2^256`.
+  It also reads `stateTransition_gasUsed_of_nil` (new, `Execution/Proofs/Blocks/BodyGas.lean`): such a block with no transaction uses no gas.
+  `ChainRun.baseFee_lt_two_pow_256` and `stateTransition_baseFee_eq` (new, `Execution/Proofs/Blocks/BaseFeeChain.lean`) carry the bound along a run of blocks that pass the transition, when the chain gives the first block a base fee below `2^256`.
+  No existing statement changes.
+
 - In Lean, `headerNumber_eq_add_of_checkHeaders` and `headerNumber_eq_sub_of_checkHeaders` (new, `Execution/Proofs/Network/Blocks.lean`) give the number of each header of an answer that passes `checkHeaders`, from the number of its first header.
   The header at index `i` is `i * (skip + 1)` blocks after the first in a rising answer, and that many blocks before it in a falling one.
   `mul_le_headerNumber_of_checkHeaders` (new, same file) shows that the first number of a falling answer is at least `i * (skip + 1)` for each index `i` of the answer, so the falling form subtracts exactly.

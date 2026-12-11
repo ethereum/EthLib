@@ -10483,8 +10483,17 @@ So from London to before Glamsterdam, the base fee that a block passes on is at 
 Here `S` is the supply before the block plus the ether it creates, and `t` is its target, its gas limit over 2.
 It stays below `2^64` while `S / (t + 1)` stays below `2^63` (`stateTransition_expectedBaseFee_lt_two_pow_64`).
 The supply is a sum of balances with no bound of its own, so these bounds alone do not keep the base fee below `2^64`.
-A rise needs a block above its target, whose senders pay the base fee from balances below `2^256`, but that bound below `2^256` is not proved here.
-A genesis can also set any base fee, so the hypothesis on the base fee of BASEFEE stays.
+A rise needs a block above its target, whose senders pay the base fee from balances below `2^256`.
+From London, a block that passes the transition with a base fee below `2^256` passes on a base fee below `2^256` (`stateTransition_expectedBaseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeBound.lean`).
+A block above its target holds a transaction, since a block with no transaction uses no gas (`stateTransition_gasUsed_of_nil`, `Proofs/Blocks/BodyGas.lean`).
+That transaction passed the inclusion checks, so its maximum fee covers the base fee and its gas limit is at least 12000.
+Its sender holds that gas limit at that price in a balance below `2^256` (`stateTransition_baseFee_mul_txGas_lt`).
+So the base fee is below `2^256 / 12000`, and the rule raises it by at most itself plus 1, for every gas limit, a target of 0 included.
+At or below its target the base fee does not rise.
+These read only the header check and the inclusion checks, so they hold at every fork from London at which a block passes the transition.
+Along a run of blocks that pass the transition, every base fee from London is below `2^256` when the chain gives the first block of the run a base fee below `2^256` (`ChainRun.baseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeChain.lean`).
+A genesis can set any base fee, so that premise stays, and so does the hypothesis on the base fee of BASEFEE in a single block.
+The bound is one way: no theorem shows that a base fee can come near `2^256`.
 With a mainnet supply near `2^87` wei, `S / (t + 1)` is below `2^63` from a target of about 13 million gas, below the mainnet target.
 From Glamsterdam, the burn counts the gas of the fees rather than the gas used of the header, and no such bound is stated yet.
 The number of a block grows by one per block.
