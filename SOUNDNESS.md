@@ -6231,7 +6231,15 @@ If the middle block builds on the first's payload while the top block names a ha
 In both shapes the top block's parent hash is neither hash of the middle block's bid, so the bids are not linked.
 No theorem in the tree checks these shapes or runs either removal on them.
 `Reachable.linkedBids` discharges the premise for a store that the handlers build, before any removal.
-No theorem yet shows that a removal keeps linked bids, so a second invalidation after a first one is not covered.
+Every removal keeps linked bids, with no other premise (`Store.LinkedBids.onInvalidPayload`, `ForkChoice/Optimistic.lean`).
+Linked bids constrain only blocks from Gloas, so before Gloas every store has them.
+A removal changes no block that it keeps, and linked bids read only known blocks and their known parents.
+So right after a first invalidation that succeeds, the fork choice store still meets this premise.
+`Reachable` has no step for a removal, so no theorem gives linked bids to a store that takes blocks after one.
+The premise that both stores hold the same blocks fails once the first removal has dropped a block, since the optimistic store keeps every block (`onInvalidatedPayload_spec`).
+A removal on a known root filters the map of blocks, even when it drops no block.
+No theorem shows that the filtered map equals the old one.
+So no theorem covers a second invalidation of the optimistic store that the first one returned, after a first removal that ran a filter.
 Each block checks the parent hash of its bid against the latest block hash of the state that it runs on, and `Reachable.statesKeepBidHashes` names that hash.
 It takes a condition on the anchor state and one on the final store, which are the caller's.
 The parent root of the anchor names no known block, so no later block becomes its parent.
