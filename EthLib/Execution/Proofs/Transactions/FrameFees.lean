@@ -10,6 +10,8 @@ The escrow covers the fee at the base fees and never exceeds the maximum fee.
 Once the gas used is at most the maximum gas, the burn, the tip and the refund add up to the escrow.
 
 So the split of the escrow never pays out more than the payer escrowed.
+
+The tips at one unit of gas and at a covered gas cap give the tip at each gas use up to that cap.
 -/
 
 @[expose] public section
@@ -114,19 +116,21 @@ private theorem priorityFee_endpoints (bid available base g cap : Nat)
     min (bid * g) (available - base * g) =
       min (min bid (available - base) * g)
         (min (bid * cap) (available - base * cap) + base * (cap - g)) := by
-  have hb : base ≤ base * g := by
-    simpa only [Nat.mul_one] using Nat.mul_le_mul_left base h₁
+  have hb : base ≤ base * g := Nat.le_mul_of_pos_right base h₁
   have hbc : base * g ≤ base * cap := Nat.mul_le_mul_left base h₂
   have hp : bid * g ≤ bid * cap := Nat.mul_le_mul_left bid h₂
   have hsplit : base * cap = base * g + base * (cap - g) := by
     rw [← Nat.mul_add, Nat.add_sub_of_le h₂]
+  -- The escrow left after the burn at `g` is the one at the cap plus the base fee on `cap - g`.
   have fuel : available - base * g =
       (available - base * cap) + base * (cap - g) := by omega
   have hleft : available - base * g ≤ available - base := by omega
-  have hscale : available - base ≤ (available - base) * g := by
-    simpa only [Nat.mul_one] using Nat.mul_le_mul_left (available - base) h₁
+  have hscale : available - base ≤ (available - base) * g :=
+    Nat.le_mul_of_pos_right (available - base) h₁
+  -- Case on whether the tip per unit of gas fits in the escrow left after one unit of gas.
   by_cases lo : bid ≤ available - base
   · rw [Nat.min_eq_left lo]
+    -- Then on whether the tip on the cap fits in the escrow left after the burn at the cap.
     by_cases hi : bid * cap ≤ available - base * cap
     · rw [Nat.min_eq_left hi]
       have hd : bid * g ≤ available - base * g := by omega
@@ -139,18 +143,28 @@ private theorem priorityFee_endpoints (bid available base g cap : Nat)
     rw [Nat.min_eq_right hg, Nat.min_eq_right hhc, ← fuel]
     exact (Nat.min_eq_right (by omega : available - base * g ≤ (available - base) * g)).symm
 
-/-- The tips at one gas and at the funded gas cap determine the tip at each gas use between them. -/
+/-- When the escrow covers the fee at the base fees for a gas cap, two tips give every tip up to it.
+
+One is the tip at one unit of gas, times the gas used.
+
+The other is the tip at the cap, plus the base fee on the gas below the cap.
+
+The tip at each gas use up to the cap is the smaller of the two. -/
 theorem frameDisbursement_priorityFee_eq_min_endpoints (tx : FrameTransaction)
-    (escrow cap gasUsed baseFee blobBaseFee : Nat) (positive : 1 ≤ gasUsed) (within : gasUsed ≤ cap)
-    (funded : cap * baseFee + frameBlobGas tx * blobBaseFee ≤ escrow) :
+    (escrow cap gasUsed baseFee blobBaseFee : Nat) (within : gasUsed ≤ cap)
+    (funded : requiredMaxFee tx cap baseFee blobBaseFee ≤ escrow) :
     (frameDisbursement tx escrow gasUsed baseFee blobBaseFee).priorityFee =
       min ((frameDisbursement tx escrow 1 baseFee blobBaseFee).priorityFee * gasUsed)
         ((frameDisbursement tx escrow cap baseFee blobBaseFee).priorityFee +
           baseFee * (cap - gasUsed)) := by
+  -- With no gas used, both sides are 0.
+  rcases Nat.eq_zero_or_pos gasUsed with rfl | positive
+  · simp [frameDisbursement]
   let charge := frameBlobGas tx * blobBaseFee
   let available := escrow - charge
   let bid := tx.fees.maxPriorityFeePerGas
   have hfunded : baseFee * cap ≤ available := by
+    unfold requiredMaxFee at funded
     dsimp [available, charge]
     rw [Nat.mul_comm baseFee cap]
     omega
@@ -158,9 +172,10 @@ theorem frameDisbursement_priorityFee_eq_min_endpoints (tx : FrameTransaction)
     dsimp [available]
     rw [Nat.mul_comm baseFee n]
     omega
+  -- At each gas use, the tip is the bid on that gas, capped by the escrow left after the burn.
   have line (n : Nat) : (frameDisbursement tx escrow n baseFee blobBaseFee).priorityFee =
       min (bid * n) (available - baseFee * n) := by
-    change min (bid * n) (escrow - (n * baseFee + charge)) = _
+    simp only [frameDisbursement]
     rw [burn]
   rw [line gasUsed, line 1, line cap, Nat.mul_one, Nat.mul_one]
   exact priorityFee_endpoints bid available baseFee gasUsed cap positive within hfunded
