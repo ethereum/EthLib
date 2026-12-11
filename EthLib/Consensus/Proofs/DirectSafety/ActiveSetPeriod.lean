@@ -14,7 +14,7 @@ From Electra, the departures of every run from `x` fit a budget read at `x`, und
 
 So the accountable safety bound on active sets keeps the margin of the period, less an excess.
 
-The period is that of the weak subjectivity document of the consensus specifications.
+The period is `compute_weak_subjectivity_period` of the Electra weak subjectivity document.
 -/
 
 @[expose] public section
