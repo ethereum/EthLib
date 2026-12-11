@@ -295,7 +295,7 @@ theorem getCustodyGroups_mono {id : NodeID} {count count' : UInt64} {fuel fuel' 
 
 /-! ## The search as a scan of the IDs -/
 
-/-- The groups that a scan of the `fuel` IDs `id + i`, for `i < fuel`, adds to `groups`.
+/-- The groups `groups`, then each new group of the `fuel` IDs `id + i`, for `i < fuel`.
 
 The IDs wrap around at `2^256`.
 
@@ -307,7 +307,9 @@ def custodyScan (config : Config) (fuel : Nat) (id : NodeID) (groups : List Cust
   ((List.range fuel).map fun i => groupOfId config (id + BitVec.ofNat 256 i)).foldl
     (fun acc group => if group ∈ acc then acc else acc ++ [group]) groups
 
-/-- A scan of one more ID first adds the group of `id`, then scans from `id + 1`. -/
+/-- A scan of one more ID first adds the group of `id`, unless it is there already.
+
+It then scans from `id + 1`. -/
 theorem custodyScan_succ (fuel : Nat) (id : NodeID) (groups : List CustodyIndex) :
     custodyScan config (fuel + 1) id groups =
       custodyScan config fuel (id + 1)
@@ -375,7 +377,9 @@ theorem collectGroups_eq_custodyScan {count fuel : Nat} {id : NodeID}
 
 /-- Below the number of groups, the search for `count` groups is the scan of all its fuel.
 
-It succeeds exactly when the scan finds at least `count` groups, and returns the first, sorted.
+It succeeds exactly when the scan finds at least `count` groups.
+
+It then returns the first `count` of them, sorted.
 
 Else the error gives the number of groups that the scan finds. -/
 theorem getCustodyGroups_eq_custodyScan {id : NodeID} {count : UInt64} {fuel : Nat}
@@ -392,7 +396,9 @@ theorem getCustodyGroups_eq_custodyScan {id : NodeID} {count : UInt64} {fuel : N
 
 /-- The search for `count` groups succeeds exactly in two cases.
 
-The count is the number of groups, or it is below and the scan of all the fuel finds as many. -/
+The count is the number of groups.
+
+Or it is below, and the scan of all the fuel finds at least `count` groups. -/
 theorem exists_getCustodyGroups_eq_ok_iff {id : NodeID} {count : UInt64} {fuel : Nat} :
     (∃ groups, getCustodyGroups config id count fuel = .ok groups) ↔
       count = config.NUMBER_OF_CUSTODY_GROUPS ∨

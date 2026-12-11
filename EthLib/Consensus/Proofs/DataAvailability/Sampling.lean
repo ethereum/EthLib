@@ -143,7 +143,9 @@ theorem getSamplingColumns_eq_error_iff {preset : Preset} {nodeId : NodeID}
 
 /-- Sampling succeeds exactly in two cases, where `s` is the sampling size.
 
-Either `s` is the number of groups, or it is below and the scan of the fuel finds `s` groups. -/
+Either `s` is the number of groups.
+
+Or it is below, and the scan of all the fuel finds at least `s` groups. -/
 theorem exists_getSamplingColumns_eq_ok_iff {preset : Preset} {nodeId : NodeID}
     {custodyGroupCount : UInt64} {fuel : Nat} :
     (∃ sampled, getSamplingColumns config preset nodeId custodyGroupCount fuel = .ok sampled) ↔
