@@ -17,6 +17,12 @@ Not yet released.
 - In Lean, the bits that a node has seen cover new bits exactly when one of them has the length of the new bits and sets each bit that the new bits set (`isNonStrictSuperset_eq_true_iff`, new, `Consensus/Proofs/Gossip/Seen.lean`, [#5913](https://github.com/ethereum/EthLib/pull/5913)).
   `isNonStrictSuperset_mono` (new, same file): seeing more bits keeps every cover.
 
+- In Lean, the balance mutators get composition laws, in `Consensus/Proofs/Mutators.lean` ([#6022](https://github.com/ethereum/EthLib/pull/6022)).
+  `decreaseBalance_of_increaseBalance`: a successful raise of a balance, then a lowering by the same amount, restores the state.
+  `increaseBalance_of_decreaseBalance`: after a lowering, a raise by the same amount always succeeds, and the balance becomes the larger of the original balance and the amount.
+  `increaseBalance_eq_ok_self_iff_of_decreaseBalance`: that raise restores the state exactly when the amount is at most the original balance.
+  `increaseBalance_comm` and `decreaseBalance_comm`: two successful raises, or two lowerings, give the same state in the other order, at any two indices.
+
 - In Lean, `DirectSafety.CheckSite.syncAggregateCall_message` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) shows that the message of the sync aggregate call of a block of a run is the signing root of the parent root that the block names, as bytes ([#6099](https://github.com/ethereum/EthLib/pull/6099), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The domain of that signing root has the type `DOMAIN_SYNC_COMMITTEE`, the genesis validators root of the run and the fork version that the state before the block reads at the epoch of the slot before the block.
   It assumes that the first state of the run, if it is after the slot of its latest block header, records the root of that header at the slot before its own.
