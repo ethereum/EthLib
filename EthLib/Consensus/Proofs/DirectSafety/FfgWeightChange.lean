@@ -323,10 +323,14 @@ theorem change_le_forkDrift_of_mem_justifyingBalances {β : Type*} {block : Root
         (_parameters : Parameters preset) (_caps : CapOrder preset)
         (_aligned : MaxEffectiveBalancesAligned preset)
         (_twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+        -- Assume that from Gloas the registry at that state has at most `2^40` keys.
         (_room : .glamsterdam ≤ forked.fork → forked.state.validators.data.size ≤ 2 ^ 40)
+        -- Assume its epoch is at most `high + 1`, and the guard of the window holds at `x`.
         {high : Nat} (_window : (getCurrentEpoch forked.state).toNat ≤ high + 1)
         (_guard : Apriori.forkGuardAt config x high)
+        -- Assume the epoch of the checkpoint is at least the current epoch of `x`.
         (_after : (getCurrentEpoch x.state).toNat ≤ c.epoch),
+        -- The joins weigh zero under these reference weights: a join counts as a gain.
         stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
             (activeSetAt last.state c.epoch \ unslashedSetAt x.state) +
           2 * stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))

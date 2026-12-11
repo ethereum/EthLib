@@ -6600,7 +6600,7 @@ The theorems take the state of the weight before Gloas, at least two slots per e
 The caller supplies the run from `x`: the weights come from any chain of steps, whose blocks need not be validated, while a run takes validated blocks with no upgrade due.
 No theorem gives a run to the state of a weight, even when the chain comes from a run, since `Run.chainSteps` goes only one way; a caller with only the chain cannot yet discharge this premise.
 `stake_sdiff_getActiveValidatorIndices_le_of_run` gives that bound for any epoch and the next one, when the next one is not the far future; `churnTerm_le` follows from it.
-The churn would not bound the change of weights alone: the inactivity leak, penalties and slashings lower effective balances outside any churn, so a bound over a window also needs a budget for those losses.
+The churn would not bound the rest of the change term alone: the inactivity leak, penalties and slashings lower effective balances outside any churn, so a bound over a window also needs a budget for those losses, which the drift below gives.
 
 `change_le_forkDrift_of_mem_justifyingBalances` (`Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) bounds the change term of `accountable_safety_of_change_slack` under each weight of a checkpoint along a chain, at every fork, by the drift of direct safety and two terms for slashed validators.
 The change term is the joins, twice the leaves and the change of weights; the slack, the fourth summand of that hypothesis, is the subject of the slack bound above.
@@ -6626,7 +6626,8 @@ For example, a reference validator that proposes two blocks at one slot is slash
 Once it has left the active set, the change charges twice its stake at `x`, and the drift charges nothing for its key.
 Likewise, a validator slashed before `x` and still active in the epoch of the checkpoint joins the set from a reference weight of zero, and the drift does not charge it.
 Both terms charge the whole stake of a slashed validator, not its change: a slashed reference validator still in the set costs twice its stake at `x` plus its weight.
-So an FFG offence that a block of the window includes as an attester slashing puts its offenders in both terms, and the bound of `accountable_safety_of_change_slack` then charges them as change rather than as accountable stake.
+So an FFG offence that a block of the window includes as an attester slashing puts each offender in the first term when it is in the reference set, and in the second when it is in the set of the checkpoint.
+The bound of `accountable_safety_of_change_slack` then charges its stake as change, in addition to or instead of accountable stake.
 No theorem bounds the two terms.
 A slashed validator leaves through the exit churn, which the departure queues bound from Electra to before Gloas, as above; what is missing is a bound on the weight of slashed validators that are still active, which the drift does not read.
 No theorem outside its module uses the bound yet: none combines it with the slack bound above into `accountable_safety_of_change_slack`.
