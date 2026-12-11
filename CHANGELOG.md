@@ -10,11 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `transactionMessage_eq` (new, `Execution/Proofs/Transactions/Unfold.lean`) states the first message of a transaction as one record (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
-  Only the data and the code differ between a call and a creation, so they are the two conditional fields.
+  Only the data and the code are conditional: the target and the code address are the recipient on both sides.
   Fifteen places in 8 files unfolded the message and split on the recipient.
-  Ten read fields of the message, and five showed that the message never fails.
-  They read the lemma.
-  A proof about the call RPC also split on the result of the message, and now reads the lemma with no helper.
+  Nine read fields of the message and five showed that it never fails; they read the lemma.
+  The fifteenth was a private helper of the call RPC proofs, which is gone: its one caller reads the lemma.
   No statement of a public theorem changes.
 
 - In Lean, `Fees.GasLimit.le_pow_mul_of_checkGasLimit` (new, `Execution/Proofs/Fees/GasLimit.lean`) shows that over `k` blocks that each pass the gas limit rule, the gas limit stays at least `(1023 / 1024)^k` times the first: `1023^k` times the first limit is at most `1024^k` times the last.

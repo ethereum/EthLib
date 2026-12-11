@@ -110,7 +110,7 @@ theorem processTransaction_unfold {fork : Fork} (env : BlockEnvironment fork)
 
 The first message of a transaction splits on whether the transaction has a recipient.
 
-Only the data and the code differ between a call and a creation. -/
+Only the data and the code are conditional: the target and the code address are the recipient. -/
 
 /-- The first message of a transaction is one record, for a call and a creation alike. -/
 theorem transactionMessage_eq {fork : Fork} {env : BlockEnvironment fork}
