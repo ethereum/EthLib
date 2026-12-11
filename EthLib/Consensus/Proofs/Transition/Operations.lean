@@ -1111,7 +1111,7 @@ theorem setOrAppendList_getElem? {switch : Base.Fork} {α : Type} {limit : Nat}
 /-- A list with the value at the index and every other entry kept is what a set or append gives.
 
 Such a list has no gap, so the index is at most the size of the list. -/
-theorem setOrAppendList_of_getElem? {switch : Base.Fork} {α : Type} {limit : Nat}
+theorem setOrAppendList_eq_ok_of_getElem? {switch : Base.Fork} {α : Type} {limit : Nat}
     {progressive : Option Nat} {list list' : ForkList switch fork α limit progressive}
     {index : UInt64} {value : α}
     (written : ∀ i, list'.data[i]? = if i = index.toNat then some value else list.data[i]?) :
@@ -1341,16 +1341,16 @@ theorem addValidatorToRegistry_eq_result {pubkey : BLSPubkey} {withdrawalCredent
       exact congrArg Except.ok (RootedForkList.ext (by simp [validatorsOk]))
     -- Each other list of the run is what its set or append gives at the index.
     have balancesStep : setOrAppendList state.balances index amount = .ok balances :=
-      setOrAppendList_of_getElem? fun i => by rw [balancesOk, positionOk altair, indexOk]
+      setOrAppendList_eq_ok_of_getElem? fun i => by rw [balancesOk, positionOk altair, indexOk]
     have previousStep : setOrAppendList (state.previousEpochParticipation altair) index 0 =
         .ok (previous altair) :=
-      setOrAppendList_of_getElem? fun i => by rw [previousOk altair, indexOk]
+      setOrAppendList_eq_ok_of_getElem? fun i => by rw [previousOk altair, indexOk]
     have currentStep : setOrAppendList (state.currentEpochParticipation altair) index 0 =
         .ok (current altair) :=
-      setOrAppendList_of_getElem? fun i => by rw [currentOk altair, indexOk]
+      setOrAppendList_eq_ok_of_getElem? fun i => by rw [currentOk altair, indexOk]
     have scoresStep : setOrAppendList (state.inactivityScores altair) index 0 =
         .ok (scores altair) :=
-      setOrAppendList_of_getElem? fun i => by rw [scoresOk altair, indexOk]
+      setOrAppendList_eq_ok_of_getElem? fun i => by rw [scoresOk altair, indexOk]
     -- Each step gives the value of the run, so the steps return its result.
     simp only [addValidatorToRegistryAltair, indexStep, validatorsStep, balancesStep,
       previousStep, currentStep, scoresStep, liftAccessor, bind, Except.bind, pure, Except.pure,
