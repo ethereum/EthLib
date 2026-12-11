@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the reveal handler admits the payload envelope of an honest builder for a fresh block exactly when five checks pass (`Consensus/Proofs/ForkChoice/HonestPayloadEnvelope.lean`).
+  `Store.onExecutionPayloadEnvelope_ok_iff_of_honest_pq` (new): the bid and the envelope come from one payload, and the envelope is signed with leanXMSS from the state stored after the block.
+  The reveal may reach any later store that holds that state.
+  It is admitted exactly when the data check passes and the execution layer accepts the payload.
+  The payload must also have the block's slot, the slot's time and the expected withdrawals.
+  The theorem assumes that the supplied leanXMSS check accepts the signatures of the chosen secret key and leaf.
+  `Consensus/Proofs/ForkChoice/Handlers.lean`: `Store.validateParentPayload_of_onExecutionPayloadEnvelope` (new) states that after an accepted envelope, a child of its block at the same fork passes the parent payload check.
+
 - In Lean on the PQ branch, aligned 32-byte loads determine a buffer exactly when they cover it (`Execution/Proofs/Evm/Instructions/MemoryData.lean`).
   `loadWord_aligned_determine_iff` (new): the loads at offsets `32 * i`, for `i < m`, fix every buffer of `n` bytes exactly when `wordCount n ≤ m`.
   `loadWord_aligned_eq_append_zeros` (new): when they cover the buffer, their big-endian bytes are the buffer followed by zeros.

@@ -5904,16 +5904,19 @@ From Gloas the parent, header, RANDAO and bid steps each change one of them, and
 The supplied checker must accept the signatures from the secret key and leaf under that public key.
 `Store.onExecutionPayloadEnvelope_ok_iff_of_honest_pq` (`Consensus/Proofs/ForkChoice/HonestPayloadEnvelope.lean`) starts with a new PQ block that the block handler accepted.
 Its bid and envelope must be built from the same payload and requests.
-The envelope must be signed with the state that the store holds after the block.
-The reveal handler accepts exactly when five conditions hold.
-Its data check must pass on the bid's commitments.
+The envelope must be signed with the state that the store holds after the block, and the theorem takes the checker assumption above.
+The reveal may come to any later store that still holds that state, with its own sources.
+The reveal handler accepts exactly when five conditions hold, and it then keeps the exact envelope message with its fork.
+The data check must pass on the bid's commitments.
 The payload slot must match the block slot, and the timestamp must match the time computed for that slot in the stored state.
 The withdrawals in the payload and those that the stored state expects must hash to the same root.
-The execution layer must accept the request built from the envelope and the bid's bounded commitments.
-The handler then stores the exact envelope message with its fork and marks its payload verified.
-A child at the same fork that names the block as its parent passes the parent payload check, including a child that builds on the full payload.
-The result uses the handler's data check, which trusts the source to supply every sampled column.
-It gives no guarantee of data availability, execution layer acceptance or delivery.
+The execution layer must accept the request built from the envelope and the bid's commitments.
+The slot, the time and the withdrawals are up to the builder, and no theorem shows that an honest payload meets them.
+The data check trusts the source to supply every sampled column.
+It fails when the source has no answer, even for a payload without blobs.
+The result gives no guarantee of data availability, execution layer acceptance, delivery or canonical inclusion of the payload.
+`Store.validateParentPayload_of_onExecutionPayloadEnvelope` (`Consensus/Proofs/ForkChoice/Handlers.lean`) shows that after any accepted envelope, a child at the same fork passes the parent payload check.
+The store must hold the block of the envelope, and the child may build on the full payload.
 
 The Python suite builds the envelope of a fork choice case at Gloas from its block, payload and requests, and compares it with the envelope of the case.
 It also builds the self-built bid of that block and compares it with the bid of the block.
