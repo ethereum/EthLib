@@ -26,7 +26,9 @@ open EthLib.Execution.State (TransactionState)
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 omit [GasMeter Meter] in
-/-- The fact that the frame is not static, then the state after the transfer, with its fact. -/
+/-- The steps of a successful end of SELFDESTRUCT: the frame is not static, then the transfer.
+
+Only the frame after the run reads the refund. -/
 structure FinishSelfdestructRun (beneficiary : Address) (refund : Nat) (evm : Evm fork Meter) where
   /-- At every fork, the frame before the end is not static. -/
   dynamicOk :
@@ -61,7 +63,9 @@ abbrev FinishSelfdestructRun.result {beneficiary : Address} {refund : Nat}
         (evm.state.getAccount evm.message.currentTarget).balance false
       -- The refund counter grows by the refund that the end is given.
       refundCounter := evm.substate.refundCounter + refund
-      -- From Spurious Dragon, before Paris, a beneficiary is touched if it is empty after the move.
+      -- From Spurious Dragon, before Paris, a beneficiary empty after the move is touched.
+      --
+      -- A beneficiary that does not exist is not empty.
       touchedAccounts :=
         if fork ≥ .spuriousDragon ∧ fork < .paris ∧
             run.state.accountExistsAndIsEmpty beneficiary then

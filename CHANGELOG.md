@@ -3495,7 +3495,7 @@ Not yet released.
 
 - In Lean, `finishSelfdestruct_eq_ok` (`Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) is removed ([#6092](https://github.com/ethereum/EthLib/issues/6092)).
   It restated by position the fact that the frame is not static, the fact of the transfer and the frame that the step returns.
-  No proof read it.
+  Every proof that read it now reads the run, so no proof reads it after this change.
   Migration: take the run with `obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h`, then read `run.dynamicOk` and `run.stateOk` by name.
   The frame after the step is then `run.result`, whose state is `run.state`, and `dsimp only [FinishSelfdestructRun.result]` unfolds its substate.
 
