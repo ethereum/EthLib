@@ -12,7 +12,11 @@ The one exception is a double vote with two different data of one root.
 
 A window of recent epochs loses the votes before it that surround a new vote or double it.
 
-Stored spans give the same surround checks for a new vote from the window, source at most target.
+Spans stored over a window give the same surround checks for a new vote from the window.
+
+They follow the min-max surround design of [eth2-surround], with 64-bit distances.
+
+[eth2-surround]: https://github.com/protolambda/eth2-surround/blob/58c6a9dacc49e243a42e6c698553a4b824f593d9/README.md#min-max-surround
 -/
 
 @[expose] public section
@@ -185,9 +189,88 @@ theorem doubleVoteRecorded_recent_iff {root : AttestationData → Root} {first :
         root vote ≠ root data := by
   simp [doubleVoteRecorded_iff, recent, and_assoc]
 
+/-- The spans that a slasher stores for one validator, over a window of epochs.
+
+Each holds, at each epoch of the window, the distance from that epoch to one target, if any. -/
+structure Spans (window : Nat) where
+  -- The design also suggests 16-bit distances and compression, which these leave out.
+  /-- The first epoch of the window. -/
+  first : Epoch
+  /-- Once votes are recorded, the distance to the least target of those with a later source. -/
+  minDistances : Vector (Option UInt64) window
+  /-- Once votes are recorded, the distance to the greatest target of those around the epoch. -/
+  maxDistances : Vector (Option UInt64) window
+
 namespace Spans
 
 variable {window : Nat}
+
+/-- The spans of no recorded vote, over a window from its first epoch. -/
+def empty (first : Epoch) : Spans window :=
+  ⟨first, .replicate window none, .replicate window none⟩
+
+/-- The epoch at a position of the window.
+
+It wraps past `2^64 - 1`, at a position that no epoch of the window reaches. -/
+def epochAt (spans : Spans window) (position : Fin window) : Epoch :=
+  spans.first + position.val.toUInt64
+
+/-- The position of an epoch in the window, if the window holds it. -/
+def position? (spans : Spans window) (epoch : Epoch) : Option (Fin window) :=
+  if inside : spans.first ≤ epoch ∧ (epoch - spans.first).toNat < window then
+    some ⟨(epoch - spans.first).toNat, inside.2⟩
+  else none
+
+/-- Record a vote in the spans. -/
+def record (spans : Spans window) (vote : AttestationData) : Spans window :=
+  -- This follows the min-max surround design of the module header, as plain vectors.
+  --
+  -- A vote whose source is before the window is not recorded, as in the window of the list rule.
+  --
+  -- Nor is a vote whose source is after its target: the design assumes a source before the target.
+  --
+  -- A vote with its source at its target is recorded, as a vote of epoch 0 has.
+  if spans.first ≤ vote.source.epoch ∧ vote.source.epoch ≤ vote.target.epoch then
+    { spans with
+      -- Before the source, the least target falls to the target of the vote.
+      minDistances := Vector.ofFn fun position =>
+        if spans.epochAt position < vote.source.epoch then
+          some ((spans.minDistances[position]).elim
+            (vote.target.epoch - spans.epochAt position)
+            (min (vote.target.epoch - spans.epochAt position)))
+        else spans.minDistances[position]
+      -- Strictly between the source and the target, the greatest target rises to it.
+      maxDistances := Vector.ofFn fun position =>
+        if vote.source.epoch < spans.epochAt position ∧
+            spans.epochAt position < vote.target.epoch then
+          some ((spans.maxDistances[position]).elim
+            (vote.target.epoch - spans.epochAt position)
+            (max (vote.target.epoch - spans.epochAt position)))
+        else spans.maxDistances[position] }
+  else spans
+
+/-- The stored least target at an epoch, if the window holds the epoch. -/
+def minTarget (spans : Spans window) (epoch : Epoch) : Option Epoch := do
+  let position ← spans.position? epoch
+  let distance ← spans.minDistances[position]
+  pure (epoch + distance)
+
+/-- The stored greatest target at an epoch, if the window holds the epoch. -/
+def maxTarget (spans : Spans window) (epoch : Epoch) : Option Epoch := do
+  let position ← spans.position? epoch
+  let distance ← spans.maxDistances[position]
+  pure (epoch + distance)
+
+/-- Whether a new vote surrounds a recorded vote, read from the stored least target. -/
+def surrounds (spans : Spans window) (data : AttestationData) : Bool :=
+  -- A vote whose source is after its target is rejected: the design assumes a source before it.
+  decide (data.source.epoch ≤ data.target.epoch) &&
+    (spans.minTarget data.source.epoch).any fun target => target < data.target.epoch
+
+/-- Whether a recorded vote surrounds a new vote, read from the stored greatest target. -/
+def surroundedBy (spans : Spans window) (data : AttestationData) : Bool :=
+  decide (data.source.epoch ≤ data.target.epoch) &&
+    (spans.maxTarget data.source.epoch).any fun target => data.target.epoch < target
 
 /-- The votes that spans keep: source not before the first epoch of the window, at most target. -/
 def kept (first : Epoch) (votes : List AttestationData) : List AttestationData :=
@@ -300,7 +383,9 @@ theorem maxDistances_record {spans : Spans window} {vote : AttestationData}
   · simp [recorded]
   · simp [recorded]
 
-/-- At each position, the stored least distance is the distance to the least span of kept votes. -/
+/-- At each position, the stored least distance is the distance to the least span of kept votes.
+
+The epoch of a position wraps as the epoch of a position does. -/
 theorem minDistances_recordAll {first : Epoch} {votes : List AttestationData}
     (position : Fin window) :
     (recordAll first votes : Spans window).minDistances[position] =
@@ -325,7 +410,9 @@ theorem minDistances_recordAll {first : Epoch} {votes : List AttestationData}
 
 /-- At each position, the stored greatest distance is the distance to the greatest span.
 
-That span is over the kept votes whose target is after the epoch of the position. -/
+That span is over the kept votes whose target is after the epoch of the position.
+
+The epoch of a position wraps as the epoch of a position does. -/
 theorem maxDistances_recordAll {first : Epoch} {votes : List AttestationData}
     (position : Fin window) :
     (recordAll first votes : Spans window).maxDistances[position] =
@@ -393,15 +480,24 @@ theorem maxTarget_recordAll {first epoch : Epoch} {votes : List AttestationData}
 
 /-- The stored check reports a new vote from the window exactly when the least span does.
 
-The new vote has its source at most its target, and the span is over the kept votes. -/
+The span is over the kept votes. -/
 theorem surrounds_recordAll {first : Epoch} {votes : List AttestationData}
     {data : AttestationData}
-    (inside : first ≤ data.source.epoch ∧ (data.source.epoch - first).toNat < window)
-    (ordered : data.source.epoch ≤ data.target.epoch) :
+    (inside : first ≤ data.source.epoch ∧ (data.source.epoch - first).toNat < window) :
     (recordAll first votes : Spans window).surrounds data =
       surroundsRecorded (kept first votes) data := by
-  simp only [surrounds, surroundsRecorded, minTarget_recordAll inside, ordered, decide_true,
-    Bool.true_and]
+  simp only [surrounds, surroundsRecorded, minTarget_recordAll inside]
+  by_cases ordered : data.source.epoch ≤ data.target.epoch
+  · simp only [ordered, decide_true, Bool.true_and]
+  -- A kept vote after the new source has its target after it, so not before the new target.
+  · simp only [ordered, decide_false, Bool.false_and]
+    cases found : minSpan (kept first votes) data.source.epoch with
+    | none => rfl
+    | some target =>
+      have after := lt_of_minSpan ordered_kept found
+      simp only [Option.any_some]
+      exact (decide_eq_false (UInt64.not_lt.mpr (UInt64.le_of_lt
+        (UInt64.lt_of_lt_of_le (UInt64.not_le.mp ordered) (UInt64.le_of_lt after))))).symm
 
 /-- The stored check reports a new vote from the window exactly when the greatest span does.
 

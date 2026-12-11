@@ -9,12 +9,15 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `Slasher.Spans` (new, `Consensus/Slasher.lean`) stores the least and greatest target of the recorded votes of one validator at each epoch of a fixed window, as unsigned 64-bit distances, after the min-max surround design of eth2-surround (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `Slasher.Spans` (new, `Consensus/Proofs/Slasher.lean`) stores the least and greatest target of the recorded votes of one validator at each epoch of a fixed window, as unsigned 64-bit distances, after the min-max surround design of eth2-surround (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It skips a vote whose source is before the window or after its target.
-  `Slasher.Spans.minTarget_recordAll` (new, `Consensus/Proofs/Slasher.lean`) shows that, at each epoch of the window, the stored least target is the least span of the kept votes.
+  It sits with the theorems, since no source fixes how a slasher stores its votes; the specification keeps only the list checks.
+  `Slasher.Spans.minTarget_recordAll` (new, same file) shows that, at each epoch of the window, the stored least target is the least span of the kept votes.
   `Slasher.Spans.maxTarget_recordAll` (new, same file) shows that the stored greatest target is the greatest span of the kept votes whose target is after the epoch.
-  `Slasher.Spans.surrounds_recordAll` and `Slasher.Spans.surroundedBy_recordAll` (new, same file) show that the stored surround checks agree with the list checks, for a new vote whose source is in the window and at most its target.
+  `Slasher.Spans.surrounds_recordAll` (new, same file) shows that the stored check of the least span agrees with the list check on the kept votes, for a new vote whose source is in the window.
+  `Slasher.Spans.surroundedBy_recordAll` (new, same file) shows the same for the greatest span, for such a vote whose source is at most its target.
   For a new vote whose source is outside the window, the stored checks report nothing, while the list checks may still report it.
+  A recorded vote whose source is after its target is skipped, so the stored checks miss a surround vote with it, which the list checks on all recorded votes report.
   Double votes are not covered.
 
 - In Lean, `ChainHolds.of_run` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) shows that a run of slot steps and block steps keeps the facts of a chain, with its blocks counted and what they spend moved from the allowance into the start (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
