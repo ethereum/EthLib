@@ -16,7 +16,7 @@ After the peer's Status, a response must answer a pending request.
 
 Along any run of a session, a Transactions message sends no transaction that went out before.
 
-Nor does it send one back to the peer it came from.
+Nor does it send one back to the peer it came from, or that the peer announced.
 -/
 
 @[expose] public section
@@ -61,7 +61,8 @@ private theorem receiveEth_active_response (s : Schedule) (number timestamp : Na
       if session.pending.any (Message.answers · m) = true then
         .ok ({ session with
               pending := session.pending.eraseP (Message.answers · m)
-              receivedTxs := session.receivedTxs ++ m.transactionHashes }, .accept)
+              receivedTxs := session.receivedTxs ++ m.transactionHashes
+              announcedTxs := session.announcedTxs ++ m.announcedHashes }, .accept)
       else .error (.unsolicited i) := by
   cases m <;> simp_all [receiveEth, Message.responseId?] <;> split <;> rfl
 
@@ -105,12 +106,15 @@ theorem receiveEth_unsolicited (s : Schedule) (number timestamp : Nat) (session 
     cases hqa
   · rfl
 
-/-- One receive leaves the hashes sent alone and appends those of the message received. -/
+/-- One receive leaves the hashes sent alone and appends those of the message received.
+
+It appends the hashes that the message announces too. -/
 private theorem receiveEth_txs (s : Schedule) (number timestamp : Nat) (session next : EthSession)
     (v : EthVerdict) (m : Message)
     (h : receiveEth s number timestamp session m = .ok (next, v)) :
     next.sentTxs = session.sentTxs ∧
-      next.receivedTxs = session.receivedTxs ++ m.transactionHashes := by
+      next.receivedTxs = session.receivedTxs ++ m.transactionHashes ∧
+      next.announcedTxs = session.announcedTxs ++ m.announcedHashes := by
   unfold receiveEth at h
   cases hs : session.remoteStatus with
   | none =>
@@ -120,7 +124,7 @@ private theorem receiveEth_txs (s : Schedule) (number timestamp : Nat) (session 
     · rename_i st
       simp only [bind_ok_iff] at h
       obtain ⟨-, -, rfl, -⟩ := h
-      simp [Message.transactionHashes]
+      simp [Message.transactionHashes, Message.announcedHashes]
     · simp at h
   | some st =>
     rw [hs] at h
@@ -128,12 +132,12 @@ private theorem receiveEth_txs (s : Schedule) (number timestamp : Nat) (session 
     split at h
     · simp at h
     · obtain ⟨rfl, -⟩ := Prod.mk.inj (Except.ok.inj h)
-      simp [Message.transactionHashes]
+      simp [Message.transactionHashes, Message.announcedHashes]
     · obtain ⟨rfl, -⟩ := Prod.mk.inj (Except.ok.inj h)
-      simp [Message.transactionHashes]
+      simp [Message.transactionHashes, Message.announcedHashes]
     · split at h
       · obtain ⟨rfl, -⟩ := Prod.mk.inj (Except.ok.inj h)
-        simp [Message.transactionHashes]
+        simp [Message.transactionHashes, Message.announcedHashes]
       · simp at h
     · split at h <;> (try split at h) <;>
         simp [bind_ok_iff, pure, Except.pure] at h <;>
@@ -152,7 +156,14 @@ theorem receiveEth_receivedTxs (s : Schedule) (number timestamp : Nat)
     (session next : EthSession) (v : EthVerdict) (m : Message)
     (h : receiveEth s number timestamp session m = .ok (next, v)) :
     next.receivedTxs = session.receivedTxs ++ m.transactionHashes :=
-  (receiveEth_txs s number timestamp session next v m h).2
+  (receiveEth_txs s number timestamp session next v m h).2.1
+
+/-- A received message appends to the hashes announced exactly those that it announces. -/
+theorem receiveEth_announcedTxs (s : Schedule) (number timestamp : Nat)
+    (session next : EthSession) (v : EthVerdict) (m : Message)
+    (h : receiveEth s number timestamp session m = .ok (next, v)) :
+    next.announcedTxs = session.announcedTxs ++ m.announcedHashes :=
+  (receiveEth_txs s number timestamp session next v m h).2.2
 
 /-- A sent message adds itself to the pending requests exactly when it is a request. -/
 theorem sendEth_pending (session next : EthSession) (m : Message)
@@ -162,11 +173,13 @@ theorem sendEth_pending (session next : EthSession) (m : Message)
     simp [sendEth, hb, Message.isRequest, Message.transactionHashes] at h ⊢
   all_goals first | (obtain ⟨_, _, _, rfl⟩ := h; rfl) | (subst h; rfl)
 
-/-- One send records the hashes of its message as sent, and keeps the hashes received. -/
+/-- One send records the hashes of its message as sent, and keeps the hashes received.
+
+It keeps the hashes announced too. -/
 private theorem sendEth_step (session next : EthSession) (m : Message)
     (h : sendEth session m = some next) :
     next.sentTxs = session.sentTxs ++ (EthEvent.sent m).sentHashes ∧
-      next.receivedTxs = session.receivedTxs := by
+      next.receivedTxs = session.receivedTxs ∧ next.announcedTxs = session.announcedTxs := by
   cases m <;> cases hb : session.statusSent && session.remoteStatus.isSome <;>
     simp [sendEth, hb, EthEvent.sentHashes, Message.transactionHashes, Message.isRequest] at h ⊢
   all_goals first
@@ -179,7 +192,8 @@ private theorem sendEth_step (session next : EthSession) (m : Message)
 private theorem sendEth_transactions (session next : EthSession) (txs : List Encoded)
     (h : sendEth session (.transactions txs) = some next) :
     txs.map wireHash ≠ [] ∧ (txs.map wireHash).Nodup ∧
-      ∀ x ∈ txs.map wireHash, x ∉ session.sentTxs ∧ x ∉ session.receivedTxs := by
+      ∀ x ∈ txs.map wireHash,
+        x ∉ session.sentTxs ∧ x ∉ session.receivedTxs ∧ x ∉ session.announcedTxs := by
   cases hb : session.statusSent && session.remoteStatus.isSome <;>
     simp only [sendEth, hb] at h
   · cases h
@@ -189,11 +203,11 @@ private theorem sendEth_transactions (session next : EthSession) (txs : List Enc
       obtain ⟨hne, hscan, hall, -⟩ := fresh
       refine ⟨hne, ?_, fun x hx => ?_⟩
       · simpa [Message.transactionHashes] using hscan
-      -- A hash outside the search tree is in neither list.
+      -- A hash outside the search tree is in none of the lists.
       · have hx' := List.all_eq_true.mp hall x hx
-        simp only [Std.TreeSet.contains_ofList, Bool.not_eq_true', List.contains_eq_mem,
-          decide_eq_false_iff_not, List.mem_append, not_or] at hx'
-        exact hx'
+        simp only [EthSession.knownTxs, Std.TreeSet.contains_ofList, Bool.not_eq_true',
+          List.contains_eq_mem, decide_eq_false_iff_not, List.mem_append, not_or] at hx'
+        exact ⟨hx'.1.1, hx'.1.2, hx'.2⟩
     · cases h
 
 /-- This node never sends a Transactions message that holds a transaction it may not send whole. -/
@@ -208,6 +222,52 @@ theorem sendEth_blob (session : EthSession) {txs : List Encoded} {tx : Encoded}
       obtain ⟨-, -, -, hall⟩ := fresh
       simpa [hblob] using List.all_eq_true.mp hall tx hmem
     · rfl
+
+/-- This node never sends a Transactions message that holds a transaction the peer announced. -/
+theorem sendEth_announced (session : EthSession) {txs : List Encoded} {tx : Encoded}
+    (hmem : tx ∈ txs) (hann : wireHash tx ∈ session.announcedTxs) :
+    sendEth session (.transactions txs) = none := by
+  cases h : sendEth session (.transactions txs) with
+  | none => rfl
+  | some next =>
+    -- A send that goes through holds no hash that the peer announced.
+    exact absurd hann
+      ((sendEth_transactions session next txs h).2.2 _ (List.mem_map_of_mem hmem)).2.2
+
+/-- In an active session, this node sends an answer of PooledTransactions whatever the peer knows.
+
+Its hashes then count as sent, and nothing else changes. -/
+theorem sendEth_pooledTransactions (session : EthSession) (requestId : UInt64)
+    (txs : List Encoded) (sent : session.statusSent = true)
+    (active : session.remoteStatus.isSome = true) :
+    sendEth session (.pooledTransactions requestId txs) =
+      some { session with sentTxs := session.sentTxs ++ txs.map wireHash } := by
+  simp [sendEth, sent, active, Message.transactionHashes]
+
+/-- In an active session, this node sends any NewPooledTransactionHashes, and nothing changes.
+
+It is never refused, even when the peer knows a hash that it announces. -/
+theorem sendEth_newPooledTransactionHashes (session : EthSession) (a : Announcement)
+    (sent : session.statusSent = true) (active : session.remoteStatus.isSome = true) :
+    sendEth session (.newPooledTransactionHashes a) = some session := by
+  simp [sendEth, sent, active, Message.isRequest]
+
+/-- The hashes that this node may announce are the hashes that the peer does not know, in order.
+
+The peer knows a hash when this node sent it, or the peer sent or announced it. -/
+theorem announceable_eq_filter (session : EthSession) (hashes : List Hash32) :
+    session.announceable hashes = hashes.filter fun x =>
+      !(session.sentTxs.contains x || session.receivedTxs.contains x ||
+        session.announcedTxs.contains x) := by
+  simp [EthSession.announceable, EthSession.knownTxs, Std.TreeSet.contains_ofList, Bool.and_assoc]
+
+/-- A hash may be announced exactly when it is among the hashes and the peer does not know it.
+
+The peer knows it when this node sent it, or the peer sent or announced it. -/
+theorem mem_announceable_iff (session : EthSession) (hashes : List Hash32) (x : Hash32) :
+    x ∈ session.announceable hashes ↔ x ∈ hashes ∧
+      x ∉ session.sentTxs ∧ x ∉ session.receivedTxs ∧ x ∉ session.announcedTxs := by
+  simp [EthSession.announceable, EthSession.knownTxs, List.mem_filter, Std.TreeSet.contains_ofList]
 
 /-- Before the peer's Status, this node may send nothing but Status. -/
 theorem sendEth_beforeStatus (session : EthSession) (m : Message)
@@ -269,15 +329,16 @@ private theorem run_append (s : Schedule) (number timestamp : Nat) (session : Et
   simp only [EthSession.run, List.foldlM_append]
   rfl
 
-/-- One event records the hashes it sends, and appends the hashes it receives. -/
+/-- One event records the hashes it sends, and appends the hashes it receives and announces. -/
 private theorem step_tracks (s : Schedule) (number timestamp : Nat) (session next : EthSession)
     (event : EthEvent) (h : EthSession.step s number timestamp session event = some next) :
     next.sentTxs = session.sentTxs ++ event.sentHashes ∧
-      next.receivedTxs = session.receivedTxs ++ event.receivedHashes := by
+      next.receivedTxs = session.receivedTxs ++ event.receivedHashes ∧
+      next.announcedTxs = session.announcedTxs ++ event.announcedHashes := by
   cases event with
   | sent m =>
-    obtain ⟨h1, h2⟩ := sendEth_step session next m h
-    simp [EthEvent.receivedHashes, h1, h2]
+    obtain ⟨h1, h2, h3⟩ := sendEth_step session next m h
+    simp [EthEvent.receivedHashes, EthEvent.announcedHashes, h1, h2, h3]
   | received m =>
     simp only [EthSession.step] at h
     cases hr : receiveEth s number timestamp session m with
@@ -286,14 +347,15 @@ private theorem step_tracks (s : Schedule) (number timestamp : Nat) (session nex
       obtain ⟨next', v⟩ := r
       simp [hr, Except.toOption] at h
       subst h
-      obtain ⟨hs, hr2⟩ := receiveEth_txs s number timestamp session next' v m hr
-      simp [EthEvent.sentHashes, EthEvent.receivedHashes, hs, hr2]
+      obtain ⟨hs, hr2, ha⟩ := receiveEth_txs s number timestamp session next' v m hr
+      simp [EthEvent.sentHashes, EthEvent.receivedHashes, EthEvent.announcedHashes, hs, hr2, ha]
 
 /-- A run records the hashes of its events, in order. -/
 private theorem run_tracks (s : Schedule) (number timestamp : Nat) (events : List EthEvent) :
     ∀ (session next : EthSession), session.run s number timestamp events = some next →
       next.sentTxs = session.sentTxs ++ events.flatMap EthEvent.sentHashes ∧
-        next.receivedTxs = session.receivedTxs ++ events.flatMap EthEvent.receivedHashes := by
+        next.receivedTxs = session.receivedTxs ++ events.flatMap EthEvent.receivedHashes ∧
+        next.announcedTxs = session.announcedTxs ++ events.flatMap EthEvent.announcedHashes := by
   induction events with
   | nil =>
     intro session next h
@@ -304,9 +366,9 @@ private theorem run_tracks (s : Schedule) (number timestamp : Nat) (events : Lis
     intro session next h
     rw [run_cons] at h
     obtain ⟨s1, h1, h2⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨a1, a2⟩ := step_tracks s number timestamp session s1 e h1
-    obtain ⟨b1, b2⟩ := ih s1 next h2
-    simp [b1, b2, a1, a2]
+    obtain ⟨a1, a2, a3⟩ := step_tracks s number timestamp session s1 e h1
+    obtain ⟨b1, b2, b3⟩ := ih s1 next h2
+    simp [b1, b2, b3, a1, a2, a3]
 
 /-- A run appends to the hashes sent those of each Transactions and PooledTransactions it sends.
 -/
@@ -315,32 +377,56 @@ theorem run_sentTxs (s : Schedule) (number timestamp : Nat) (session next : EthS
     next.sentTxs = session.sentTxs ++ events.flatMap EthEvent.sentHashes :=
   (run_tracks s number timestamp events session next h).1
 
+/-- A run appends to the hashes announced those of each NewPooledTransactionHashes it receives. -/
+theorem run_announcedTxs (s : Schedule) (number timestamp : Nat) (session next : EthSession)
+    (events : List EthEvent) (h : session.run s number timestamp events = some next) :
+    next.announcedTxs = session.announcedTxs ++ events.flatMap EthEvent.announcedHashes :=
+  (run_tracks s number timestamp events session next h).2.2
+
+/-- After a run, a hash may be announced exactly when no event shows that the peer knows it.
+
+It must be among the hashes, and neither the run nor the session before it sent it to the peer.
+
+The peer must not have sent or announced it either. -/
+theorem mem_announceable_run (s : Schedule) (number timestamp : Nat) (session next : EthSession)
+    (events : List EthEvent) (h : session.run s number timestamp events = some next)
+    (hashes : List Hash32) (x : Hash32) :
+    x ∈ next.announceable hashes ↔ x ∈ hashes ∧
+      x ∉ session.sentTxs ∧ x ∉ events.flatMap EthEvent.sentHashes ∧
+      x ∉ session.receivedTxs ∧ x ∉ events.flatMap EthEvent.receivedHashes ∧
+      x ∉ session.announcedTxs ∧ x ∉ events.flatMap EthEvent.announcedHashes := by
+  obtain ⟨t1, t2, t3⟩ := run_tracks s number timestamp events session next h
+  rw [mem_announceable_iff, t1, t2, t3]
+  simp only [List.mem_append, not_or, and_assoc]
+
 /-- Each Transactions message of a run holds at least one transaction, and none twice.
 
 None of its transactions went to the peer before, in the run or before the run.
 
-None came from the peer before, in the run or before the run. -/
+None came from the peer before, in the run or before the run, and the peer announced none. -/
 theorem run_no_resend (s : Schedule) (number timestamp : Nat) (session next : EthSession)
     (events before after : List EthEvent) (txs : List Encoded)
     (h : session.run s number timestamp events = some next)
     (hev : events = before ++ .sent (.transactions txs) :: after) :
     (txs.map wireHash) ≠ [] ∧ (txs.map wireHash).Nodup ∧
       ∀ x ∈ txs.map wireHash, x ∉ session.sentTxs ∧ x ∉ before.flatMap EthEvent.sentHashes ∧
-        x ∉ session.receivedTxs ∧ x ∉ before.flatMap EthEvent.receivedHashes := by
+        x ∉ session.receivedTxs ∧ x ∉ before.flatMap EthEvent.receivedHashes ∧
+        x ∉ session.announcedTxs ∧ x ∉ before.flatMap EthEvent.announcedHashes := by
   subst hev
   rw [run_append] at h
   obtain ⟨s1, hr, h2⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨t1, t2⟩ := run_tracks s number timestamp before session s1 hr
+  obtain ⟨t1, t2, t3⟩ := run_tracks s number timestamp before session s1 hr
   rw [run_cons] at h2
   obtain ⟨s2, h3, -⟩ := Option.bind_eq_some_iff.mp h2
   have h3 : sendEth s1 (.transactions txs) = some s2 := h3
   obtain ⟨hne, hnd, hf⟩ := sendEth_transactions s1 s2 txs h3
   refine ⟨hne, hnd, fun x hx => ?_⟩
-  obtain ⟨c1, c2⟩ := hf x hx
+  obtain ⟨c1, c2, c3⟩ := hf x hx
   rw [t1] at c1
   rw [t2] at c2
-  simp only [List.mem_append, not_or] at c1 c2
-  exact ⟨c1.1, c1.2, c2.1, c2.2⟩
+  rw [t3] at c3
+  simp only [List.mem_append, not_or] at c1 c2 c3
+  exact ⟨c1.1, c1.2, c2.1, c2.2, c3.1, c3.2⟩
 
 /-- Each transaction of each Transactions message of a run is one that may go whole. -/
 theorem run_no_blob (s : Schedule) (number timestamp : Nat) (session next : EthSession)

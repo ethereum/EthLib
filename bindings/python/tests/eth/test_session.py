@@ -8,12 +8,14 @@ from ethlib.execution.network import (
     GET_RECEIPTS,
     NEW_BLOCK,
     NEW_BLOCK_HASHES,
+    NEW_POOLED_TRANSACTION_HASHES,
     POOLED_TRANSACTIONS,
     RECEIPTS,
     STATUS,
     TRANSACTIONS,
     EthWireError,
     session,
+    wire_hash,
 )
 from ethlib.networking import forkid
 from ethlib.networking.forkid import BLOCK
@@ -25,6 +27,7 @@ from raising import raises
 # Commit: 277ceb399c15df86efb17d51eb58200c26879784
 #
 # The sections are "Basic Operation", "Protocol Messages" and "Transactions (0x02)".
+# The rule on the transactions that the peer announced comes from "Transaction Exchange".
 # No official vectors exist, so each message is RLP built here.
 
 GENESIS = bytes.fromhex("d4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3")
@@ -76,6 +79,13 @@ def _receipts(request_id: int) -> bytes:
 
 def _transactions(*txs: tuple[bytes, bytes]) -> bytes:
     return rlp.encode([list(tx) for tx in txs])
+
+
+def _announcement(*txs: tuple[bytes, bytes]) -> bytes:
+    # The legacy type, the size and the hash of each transaction, as eth/69 announces them.
+    encoded = [rlp.encode(list(tx)) for tx in txs]
+    sizes = [_p(len(tx)) for tx in encoded]
+    return rlp.encode([bytes(len(txs)), sizes, [wire_hash(tx) for tx in encoded]])
 
 
 def _run(*events: tuple[bool, int, bytes]) -> list[tuple[str, int]]:
@@ -272,6 +282,31 @@ def test_received_pooled_transactions_are_known() -> None:
         (RECEIVED, POOLED_TRANSACTIONS, pooled),
         (SENT, TRANSACTIONS, _transactions(TX3)),
     ) == [("sent", 0), ("accept", 0), ("sent", 1), ("accept", 0), ("refused", 0)]
+
+
+def test_announced_transactions_are_known() -> None:
+    pooled = rlp.encode([_p(5), [list(TX0)]])
+    # The peer announced TX0, so it knows TX0, which must not go to it in Transactions.
+    # An answer to a request still carries TX0, and a transaction the peer never named still goes.
+    assert _run(
+        STATUS_OUT,
+        STATUS_IN,
+        (RECEIVED, NEW_POOLED_TRANSACTION_HASHES, _announcement(TX0)),
+        (SENT, TRANSACTIONS, _transactions(TX0)),
+        (SENT, POOLED_TRANSACTIONS, pooled),
+        (SENT, TRANSACTIONS, _transactions(TX3)),
+    ) == [("sent", 0), ("accept", 0), ("accept", 0), ("refused", 0), ("sent", 0), ("sent", 0)]
+
+
+def test_announcements_never_refused() -> None:
+    # An announcement goes out even with hashes that the peer announced or sent.
+    assert _run(
+        STATUS_OUT,
+        STATUS_IN,
+        (RECEIVED, NEW_POOLED_TRANSACTION_HASHES, _announcement(TX0)),
+        (RECEIVED, TRANSACTIONS, _transactions(TX3)),
+        (SENT, NEW_POOLED_TRANSACTION_HASHES, _announcement(TX0, TX3)),
+    ) == [("sent", 0), ("accept", 0), ("accept", 0), ("accept", 0), ("sent", 0)]
 
 
 @pytest.mark.parametrize("direction", [SENT, RECEIVED])
