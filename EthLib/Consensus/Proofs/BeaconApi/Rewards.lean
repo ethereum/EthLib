@@ -1796,7 +1796,9 @@ theorem processBlock_stateBeforeOperations {config : Config} {checks : Signature
 
 That validator is read in the state before the slashing, and it can be the proposer itself.
 
-The step succeeds exactly when the slashing does and the sum stays below `2^64`. -/
+A successful slashing reads that validator.
+
+So the step succeeds exactly when the slashing does and the sum stays below `2^64`. -/
 theorem proposerSlashingReward_eq_ok_iff {config : Config} {checks : SignatureChecks}
     {after : BeaconState preset fork} {earned total : Gwei} {slashing : ProposerSlashing} :
     proposerSlashingReward config checks (state, earned) slashing = .ok (after, total) ↔

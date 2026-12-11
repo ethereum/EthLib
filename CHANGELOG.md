@@ -3477,11 +3477,11 @@ Not yet released.
   `slashValidator` (same file) now computes its whistleblower reward with `whistleblowerReward`, so the Beacon API and the transition share one definition.
   `proposerSlashingReward`, `attesterSlashingReward` and `attesterSlashingIndexReward` (new, `Consensus/BeaconApi/Rewards.lean`) are the steps of these sums.
   An attester slashing adds the reward only for a validator that the state before it can slash, so no validator counts twice.
-  In Python, `api_block_rewards` and `api_consensus_block_value` change only for a block that slashes its own proposer.
+  In Python, `api_block_rewards` and `api_consensus_block_value` change the value they report only for a block that slashes its own proposer; a slashing part past `2^64` Gwei is now an overflow error.
   In Lean, `proposerSlashingReward_eq_ok_iff`, `attesterSlashingReward_eq_ok_iff`, `attesterSlashingIndexReward_eq_ok_iff`, `blockRewards_slashings` and `blockRewards_proposerSlashings_of_single` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) state the sums.
   `attesterSlashingIndexReward_of_slashed` and `slashingIndices_nodup` (new, same file) show that a validator already slashed adds nothing, and that an attester slashing names each validator once.
   `SlashValidatorRun.proposerShare_ok` and `SlashValidatorRun.balance_result` (new, `Consensus/Proofs/Mutators.lean`) give the proposer's share and the balances after a slashing, from the values of its run; `balance_slashValidator` (same file) now follows from them, with its statement unchanged.
-  `slashValidator_slot_proposer` and `balance_slashValidator_proposer` (new, `Consensus/Proofs/Transition/BalanceNotRaisedBlock.lean`) show that a slashing keeps the slot and its proposer, and that a slashing of another validator pays that proposer the whole whistleblower reward.
+  `slashValidator_slot_proposer` and `balance_slashValidator_proposer` (new, `Consensus/Proofs/Transition/BalanceNotRaisedBlock.lean`) show that a slashing keeps the slot and its proposer, and that a slashing of another validator with no whistleblower given pays that proposer the whole whistleblower reward, when the mixes span more than the seed lookahead plus two epochs.
   The statements of `blockRewards_total`, `blockRewards_syncAggregate`, `blockRewards_of_lt_altair`, `blockRewards_balance` and `blockRewards_error_of_processBlock` do not change.
 
   Migration: a caller that read a slashing part as a change of the proposer's balance subtracts the penalty of a slashing of the proposer itself.

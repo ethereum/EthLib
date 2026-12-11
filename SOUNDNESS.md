@@ -9852,7 +9852,8 @@ The reward is the effective balance of the validator over the whistleblower rewa
 `whistleblowerReward` (`Consensus/Mutators.lean`) computes it, and `slashValidator` pays it with the same definition.
 `proposerSlashingReward_eq_ok_iff` shows that a proposer slashing adds that reward for the validator that it slashes, also when that validator is the proposer.
 `attesterSlashingReward_eq_ok_iff` and `attesterSlashingIndexReward_eq_ok_iff` show that an attester slashing adds it for each validator in both attestations that the state before the slashing can slash.
-A validator that an earlier slashing of the block slashed cannot be slashed again, so it adds nothing, as `attesterSlashingIndexReward_of_slashed` shows.
+`processAttesterSlashing_slashed_of_slashable` (`Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) shows that the slashing slashes each of these validators.
+An earlier slashing of the block marks its validator slashed (`slashValidator_slashedFlag`), and `attesterSlashingIndexReward_of_slashed` shows that a validator already slashed adds nothing.
 `slashingIndices_nodup` shows that an attester slashing names each validator once.
 `blockRewards_slashings` shows that the two slashing parts are these sums over the slashings of the block, and `blockRewards_proposerSlashings_of_single` gives the part of a block with one proposer slashing.
 `processBlock` itself runs these steps through `stateBeforeOperations`; `processBlock_stateBeforeOperations` shows that it then runs its operations and its sync aggregate on that state.

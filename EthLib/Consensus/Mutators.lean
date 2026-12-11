@@ -275,7 +275,7 @@ def slashValidator (config : Config) (state : BeaconState preset fork)
   -- The whistleblower is the proposer of the slot unless one is given.
   let proposerIndex ← getBeaconProposerIndex state
   let whistleblowerIndex := whistleblowerIndex.getD proposerIndex
-  -- The whistleblower reward is `w = floor(b / WHISTLEBLOWER_REWARD_QUOTIENT)`, by the fork.
+  -- The whistleblower reward `w` of the slashed validator, by the fork.
   let whistleblowerReward := whistleblowerReward preset fork validator
   -- The proposer earns its share of `w`, and the whistleblower the rest.
   let proposerReward ← proposerShare preset fork whistleblowerReward
