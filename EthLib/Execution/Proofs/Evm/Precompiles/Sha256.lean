@@ -81,7 +81,7 @@ theorem sha256_ok_size {data : ByteArray} {gas : Nat} {out : ByteArray} (ok : sh
 
 /-- Below 2^61 bytes of call data, the output is the SHA-256 of FIPS 180-4 §6.2.
 
-FIPS 180-4 §5.1.1 admits messages of fewer than 2^64 bits, which is 2^61 bytes. -/
+FIPS 180-4 §6.2 admits messages of fewer than 2^64 bits, which is 2^61 bytes. -/
 theorem sha256_ok_eq_spec {data : ByteArray} {gas : Nat} {out : ByteArray} (ok : sha256 data gas = .ok out)
     (admitted : data.size < 2 ^ 61) : out = Cryptography.Hash.Sha256.Spec.hash data := by
   rw [((sha256_eq_ok_iff data gas out).mp ok).2]

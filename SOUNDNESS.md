@@ -1598,7 +1598,16 @@ It applies to any 128 bytes of a byte array, from any offset.
 It takes no bound on the length, since the code and the model compute the same length field.
 On a message of 2^128 bits or more, past the limit of FIPS 180-4 §1, both keep the low 128 bits of the length.
 The model takes the initial hash value as its own literal, and `interpret_initial` shows that the code's value equals it.
-The padding and the parsing are modelled on bytes; no theorem relates them to the bit strings of §5.1.2 and §5.2.2, as `padded_bits` does for SHA-256.
+`pad_bits` proves that the padding, read as bits, is the padding of §5.1.2 on the bit string of the message.
+That padding appends a 1 bit, then the fewest zero bits that bring the length to 896 modulo 1024, then the low 128 bits of the bit length.
+It needs no bound on the message, since the code also writes the low 128 bits of the bit length.
+`padded_bits` proves the same of the model.
+`inputWords_bits` reads a block of 128 bytes that starts at byte `start` of a byte array, as §5.2.2 parses a block.
+It proves that bit `i` from the left of word `t` is bit `8 start + 64 t + i` of the array.
+`inputWord_bits` states the same of one word of 8 bytes, from any byte of the array.
+SHA-256 and SHA-512 read bytes as bits with one definition (`Cryptography/Proofs/Hash/Padding.lean`).
+Their padding on bits is one definition of that file, taken at their block and length sizes.
+`Padding.pad_bits` proves the padding on bits once for both hashes, given length bytes that hold the low bits of the bit length.
 The Python suite checks SHA-512 against the short-message, long-message and Monte Carlo files of NIST CAVP.
 It checks HMAC-SHA-512 and PBKDF2-HMAC-SHA-512 against Wycheproof, and the seed against the 288 vectors that BIP-39 links.
 It checks the sentence of an entropy and its reverse against the 24 English vectors that BIP-39 links.
