@@ -14,8 +14,9 @@ From Electra, the departures of every run from `x` fit a budget read at `x`, und
 
 So the accountable safety bound on active sets keeps the margin of the period, less an excess.
 
-The period is the withdrawal delay plus the epochs in which the balance churn of EIP-7251 spends
-`SAFETY_DECAY` percent of half the total.
+The period is the withdrawal delay plus the epochs of churn that it allows.
+
+In them the balance churn of EIP-7251 spends `SAFETY_DECAY` percent of half the total.
 -/
 
 @[expose] public section
@@ -79,17 +80,19 @@ theorem departureCharges_le_budget_of_guard {g x y : ForkedBeaconState preset}
 
 It holds the stake of the validators waiting for activation at `x`, which no churn bounds.
 
-It holds, twice, the exits scheduled at `x` by `high`, the drop, and the departure budget above
-`churn` in each epoch of the window.
+It holds twice the exits scheduled at `x` by `high`, the drop and the budget above `churn`.
 
-That budget part holds the carry of the queues at `x`, two epochs past the window when a queue is
-open at `x`, two largest effective balances, and the partial withdrawals due.
+That budget part holds the carry of the queues at `x` and two largest effective balances.
+
+It also holds two epochs past the window when a queue is open at `x`, and the partials due.
 
 It also holds the rates of the last stake ceiling above `churn` in each epoch.
 
-The exit rate there is the cap on the activation and exit churn, so the excess grows with the window
-when the balance churn at `x` is below that cap. -/
-noncomputable def activeSetPeriodExcess (x : ForkedBeaconState preset) (high drop churn : Nat) : Nat :=
+The exit rate there is the cap on the activation and exit churn.
+
+So the excess grows with the window when the balance churn at `x` is below that cap. -/
+noncomputable def activeSetPeriodExcess (x : ForkedBeaconState preset) (high drop churn : Nat) :
+    Nat :=
   preActiveStake x +
     2 * (scheduledExitStake x (high - (getCurrentEpoch x.state).toNat - 1) + drop +
       (departureBudgetAt (config := config) x high + duePartialWithdrawals x (driftHorizon x high) -
@@ -104,8 +107,9 @@ Let `s` be the stake of the slashable validators of two justified sets between t
 
 Then `100 U ≤ 300 s + 2 SAFETY_DECAY T + 200 X`, with `U` the active stake and `T` the total at `x`.
 
-The excess `X` holds the validators waiting at `x`, the exits set there, the drop and the budget
-above the churn of the period.
+The excess `X` holds the validators waiting at `x`, the exits set there and the drop.
+
+It also holds the budget above the churn of the period.
 
 It assumes each justified set is an active set of a run from `x`.
 
