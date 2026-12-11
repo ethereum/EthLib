@@ -316,6 +316,14 @@ theorem incrementNonce_eq_of_prepareCreation (hfork : .spuriousDragon ≤ fork)
   · exact h
   · exact absurd hfork (Nat.not_le_of_lt hlt)
 
+/-- From Spurious Dragon, the start of a creation gives its address a nonce. -/
+theorem nonce_prepareCreation (hfork : .spuriousDragon ≤ fork) {target : Address}
+    {state prepared : TransactionState} (hp : prepareCreation fork state target = .ok prepared) :
+    1 ≤ (prepared.getAccount target).nonce := by
+  have hinc := incrementNonce_eq_of_prepareCreation hfork hp
+  rw [(TransactionState.getAccount_incrementNonce hinc).1]
+  exact Nat.succ_le_of_lt (Nat.succ_pos _)
+
 /-- The start of a creation never fails: a raise of a nonce always succeeds. -/
 theorem prepareCreation_ne_error {state : TransactionState} {address : Address}
     {e : EvmError} : prepareCreation fork state address ≠ .error e := by

@@ -598,10 +598,7 @@ theorem RebuildState.prepareCreation (hfork : .spuriousDragon ≤ fork) {block :
   have hk := keepsNonceOrCode_prepareCreation h
   have hinc := incrementNonce_eq_of_prepareCreation hfork h
   obtain ⟨v2, -, -⟩ := (valid.destroyStorage_markAccountCreated hdep).incrementNonce hinc
-  obtain ⟨hself, -⟩ := TransactionState.getAccount_incrementNonce hinc
-  refine ⟨v2, hk, ?_⟩
-  rw [hself]
-  exact Nat.succ_le_of_lt (Nat.succ_pos _)
+  exact ⟨v2, hk, nonce_prepareCreation hfork h⟩
 
 /-- Setting the code of an account with a positive nonce keeps the rebuild property. -/
 theorem RebuildState.setCode {block : BlockState} {tx tx' : TransactionState}

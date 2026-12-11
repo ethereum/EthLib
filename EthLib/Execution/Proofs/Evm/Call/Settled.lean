@@ -191,10 +191,8 @@ theorem settledLe_prepareCreation {tx tx' : TransactionState} {address : Address
 /-- From Spurious Dragon, a successful preparation of a creation gives the new address a nonce. -/
 theorem nonce_ne_zero_prepareCreation {tx tx' : TransactionState} {address : Address}
     (h : prepareCreation fork tx address = .ok tx') (hfork : .spuriousDragon ≤ fork) :
-    (tx'.getAccount address).nonce ≠ 0 := by
-  have hinc := incrementNonce_eq_of_prepareCreation hfork h
-  rw [(TransactionState.getAccount_incrementNonce hinc).1]
-  exact Nat.succ_ne_zero _
+    (tx'.getAccount address).nonce ≠ 0 :=
+  Nat.pos_iff_ne_zero.mp (nonce_prepareCreation hfork h)
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT keeps every settled account. -/
