@@ -156,15 +156,17 @@ theorem hexBytesFrom?_map_toUpper :
   | high :: low :: rest, out => by
     simp only [List.map_cons, hexBytesFrom?, hexValue?_toUpper, hexBytesFrom?_map_toUpper rest]
 
-/-- Decoding succeeds exactly on pairs of hex digits, and appends the byte of each pair.
-
-Byte `i` is sixteen times the digit at `2 i` plus the digit at `2 i + 1`. -/
+/-- Decoding succeeds exactly on pairs of hex digits, and appends the byte of each pair. -/
 theorem hexBytesFrom?_eq_some_iff :
     ∀ {cs : List Char} {out r : ByteArray},
+      -- Decoding the digits `cs` onto the bytes `out` gives `r` exactly when the rest holds.
       hexBytesFrom? cs out = some r ↔
+        -- Some bytes `xs` take two digits each, and `r` is `out` followed by them.
         ∃ xs : List UInt8, cs.length = 2 * xs.length ∧ r = out ++ ⟨xs.toArray⟩ ∧
+          -- Byte `i` reads its digits at `2 i` and `2 i + 1`, in either letter case.
           ∀ (i : Nat) (hi : i < xs.length), ∃ u v : UInt8,
             cs[2 * i]?.bind (hexValue? ·) = some u ∧ cs[2 * i + 1]?.bind (hexValue? ·) = some v ∧
+              -- The byte is sixteen times its first digit plus its second.
               xs[i] = 16 * u + v
   | [], out, r => by
     simp only [hexBytesFrom?, Option.some.injEq, List.length_nil]
