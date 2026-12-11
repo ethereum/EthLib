@@ -96,7 +96,9 @@ theorem ContinuationConditions.toFork {honest : Finset ValidatorIndex}
 
 /-- The bounds on the preset that let every committee of a state with at most `2^40` keys read.
 
-The products count `2^40` keys, not the registry limit, so they hold from Gloas too. -/
+Unlike the bounds of the committee windows, they bound the epoch of the latest slot, not time.
+
+The committee bound counts `2^40` keys, not the registry limit, so it serves from Gloas too. -/
 structure Preset.ContinuationCommitteesFit (preset : Preset) : Prop where
   /-- The epoch of the latest slot, plus the history of mixes, fits in 64 bits. -/
   seeds : (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat +
@@ -117,24 +119,35 @@ theorem Preset.continuationCommitteesFit_minimal : Preset.minimal.ContinuationCo
 
 /-- With at most `2^40` keys, the active validators times the committees of the epoch fit.
 
-Every committee of each slot of the current epoch then has a value. -/
-theorem shuffleRoom_and_committees_of_size_le {fork : Base.Fork} (state : BeaconState preset fork)
+They fit in 64 bits, when `2^40` keys times a bound on the committees of an epoch do. -/
+theorem shuffleRoom_of_size_le {fork : Base.Fork} (state : BeaconState preset fork)
+    -- Assume the preset meets the committee bounds.
+    (fit : preset.ContinuationCommitteesFit)
+    -- Assume the registry has at most `2^40` keys.
+    (few : state.validators.data.size ≤ 2 ^ 40) :
+    (getActiveValidatorIndices state (getCurrentEpoch state)).length *
+      ((getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat *
+        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 :=
+  (committeeCount_fits _
+    (Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ few))
+      fit.committeeRoom)).2
+
+/-- With at most `2^40` keys, every committee of each slot of the current epoch has a value.
+
+It needs bounds on the preset. -/
+theorem committees_of_size_le {fork : Base.Fork} (state : BeaconState preset fork)
     -- Assume the preset meets the parameters of accountable safety and the committee bounds.
     (parameters : DirectSafety.Parameters preset) (fit : preset.ContinuationCommitteesFit)
     -- Assume the registry has at most `2^40` keys.
     (few : state.validators.data.size ≤ 2 ^ 40) :
-    (getActiveValidatorIndices state (getCurrentEpoch state)).length *
-        ((getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat *
-          preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 ∧
-      ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch state →
-        ∃ committees : List (Array ValidatorIndex), (List.range
-            (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat).mapM
-          (fun position => getBeaconCommittee state slot position.toUInt64) = .ok committees := by
-  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := parameters.slots
+    ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch state →
+      ∃ committees : List (Array ValidatorIndex), (List.range
+          (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat).mapM
+        (fun position => getBeaconCommittee state slot position.toUInt64) = .ok committees := by
+  intro slot epochEq
   have room : state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
       preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 :=
     Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ few)) fit.committeeRoom
-  refine ⟨(committeeCount_fits _ room).2, fun slot epochEq => ?_⟩
   -- The epoch of a slot is at most that of the latest slot, so its seed fits.
   have seedRoom : (computeEpochAtSlot preset slot).toNat +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64 := by
@@ -149,7 +162,7 @@ theorem shuffleRoom_and_committees_of_size_le {fork : Base.Fork} (state : Beacon
     have := parameters.lookahead
     omega
   rw [← epochEq]
-  exact getBeaconCommittees_exists seedRoom lookahead few room positive
+  exact getBeaconCommittees_exists seedRoom lookahead few room parameters.slots
 
 /-- The conditions on a state of the continuation other than its committees, before Gloas. -/
 structure ContinuationSteps (config : Config) (honest : Finset ValidatorIndex)
@@ -197,9 +210,10 @@ theorem ContinuationSteps.toConditions {honest : Finset ValidatorIndex}
     (parameters : DirectSafety.Parameters preset) (fit : preset.ContinuationCommitteesFit)
     (steps : ContinuationSteps config honest payloadVote key proposals gap w) :
     ContinuationConditions config honest payloadVote key proposals gap w :=
-  have fits := shuffleRoom_and_committees_of_size_le w.state parameters fit
-    (Nat.le_trans (BeaconState.registryWithinLimit_of_lt steps.beforeGloas w.state) fit.registry)
-  ⟨steps.beforeGloas, steps.slot, fits.1, fits.2, steps.propose⟩
+  have few := Nat.le_trans (BeaconState.registryWithinLimit_of_lt steps.beforeGloas w.state)
+    fit.registry
+  ⟨steps.beforeGloas, steps.slot, shuffleRoom_of_size_le w.state fit few,
+    committees_of_size_le w.state parameters fit few, steps.propose⟩
 
 /-- The steps of a state give its conditions at every fork.
 
@@ -216,8 +230,8 @@ theorem ForkContinuationSteps.toConditions {honest : Finset ValidatorIndex}
     · exact steps.room gloas
     · exact Nat.le_trans
         (BeaconState.registryWithinLimit_of_lt (Nat.lt_of_not_le gloas) w.state) fit.registry
-  have fits := shuffleRoom_and_committees_of_size_le w.state parameters fit few
-  exact ⟨steps.room, steps.slot, fits.1, fits.2, steps.propose⟩
+  exact ⟨steps.room, steps.slot, shuffleRoom_of_size_le w.state fit few,
+    committees_of_size_le w.state parameters fit few, steps.propose⟩
 
 /-- An honest continuation through a later epoch, from its first state, reaches its last slot.
 

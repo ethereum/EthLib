@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `shuffleRoom_and_committees_of_size_le` (new, `Consensus/Proofs/PlausibleLiveness.lean`) shows that, under bounds on the preset, a state with at most `2^40` keys meets the two committee conditions of the plausible liveness continuation: the active validators times the committees of its epoch fit in 64 bits, and every committee of each slot of that epoch has a value (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `shuffleRoom_of_size_le` and `committees_of_size_le` (new, `Consensus/Proofs/PlausibleLiveness.lean`) show that, under bounds on the preset, a state with at most `2^40` keys meets the two committee conditions of the plausible liveness continuation (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  The active validators times the committees of its epoch fit in 64 bits, and every committee of each slot of that epoch has a value.
   `getBeaconCommittees_exists` (new, `Consensus/Proofs/Accessors.lean`) gives the committees of one slot, from the bounds of a single committee.
   `Preset.ContinuationCommitteesFit` (new, same file as the first) names the bounds on the preset beyond `DirectSafety.Parameters`; `Preset.continuationCommitteesFit_mainnet` and `Preset.continuationCommitteesFit_minimal` (new, same file) prove them for mainnet and minimal.
   `ContinuationSteps` and `ForkContinuationSteps` (new, same file) are the conditions of the continuation without the two committee conditions, and their `toConditions` (new) add them back.
