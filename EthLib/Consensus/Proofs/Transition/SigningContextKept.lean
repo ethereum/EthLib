@@ -98,9 +98,9 @@ theorem runKept_attestationState {block : BeaconBlock preset fork}
   let ⟨frame, active, mixes⟩ := attestationState_kept started proposers slashings attested
   ⟨.of_frame frame active mixes, .of_frame frame⟩
 
-/-- An indexed attestation valid in one state is valid in another that keeps one common context.
+/-- An indexed attestation valid in one state is valid in another that follows the same state.
 
-Both states keep what a signature check reads in a common state.
+Both keep what a signature check reads in that common state.
 
 The signers must be in the registry of that common state. -/
 theorem SigningContextKept.isValidIndexedAttestation {common one other : BeaconState preset fork}
@@ -128,13 +128,15 @@ theorem SigningContextKept.isValidIndexedAttestation {common one other : BeaconS
 
 An attestation that passes both checks after one run passes them after the other run too.
 
-This needs the epoch of its slot in the common state's lookahead and fixed activity.
+Its target must be the epoch of its slot.
+
+That epoch must be within the lookahead of the common state, and its activity fixed there.
 
 Each run must also end before the mix of that epoch's seed is rewritten. -/
 theorem RunKept.attestationChecks (electra : .pectra ≤ fork)
     {common one other : BeaconState preset fork}
     {attestation : Attestation preset fork}
-    -- Both runs start at the common state, keep its committees and its signing context.
+    -- Both runs start at the common state and keep its signing context.
     (oneRun : RunKept common one) (otherRun : RunKept common other)
     (oneContext : SigningContextKept common one) (otherContext : SigningContextKept common other)
     -- The epoch of the slot is at most the last epoch of the lookahead of the common state.

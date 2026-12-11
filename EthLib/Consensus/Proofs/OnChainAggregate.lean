@@ -652,7 +652,7 @@ theorem onChainAggregate_checks_of_gossip_of_runKept (electra : .pectra ≤ fork
     {common block : BeaconState preset fork}
     -- The signed aggregates share one data.
     (sameData : ∀ signed ∈ signedAggregates, signed.message.aggregate.data = data)
-    -- Gossip accepts each of them, at a store whose state for their vote is the state.
+    -- Gossip accepts each of them, at a store whose state for their vote is the vote state.
     (accepted : ∀ signed ∈ signedAggregates, ∃ (seen : Seen) (store : Store preset fork)
       (statuses : PayloadStatuses) (currentTimeMs : UInt64),
       validateAggregateAndProof config .bls seen store statuses signed currentTimeMs =

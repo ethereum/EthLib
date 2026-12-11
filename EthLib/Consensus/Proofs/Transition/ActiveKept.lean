@@ -1305,11 +1305,11 @@ theorem processBlock_attestationSplit
     fun _ member => getAttestingIndices_attestationsStart apart started proposers slashings
       attested (Array.mem_toList_iff.mpr member), attested, tail⟩
 
-/-- A state at which a block runs an attestation keeps what the state before the block reads.
+/-- A state at which a block runs an attestation is a frame of the state before the block.
 
 It follows the steps before the operations, the slashings and some attestations of the block.
 
-It is a frame of that state, it keeps activity, and it writes at most the mix of its epoch. -/
+It keeps activity up to the fixed epoch and writes at most the mix of the current epoch. -/
 theorem attestationState_kept {engine : ExecutionEngine preset fork}
     {state : BeaconState preset fork} {block : BeaconBlock preset fork}
     {input proposersDone first mid : BeaconState preset fork}

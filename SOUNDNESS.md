@@ -5975,7 +5975,7 @@ Slots and whole blocks are such runs, and so is the part of a block up to the st
 The epoch of the slot must be at most the current epoch of the common state plus `MIN_SEED_LOOKAHEAD`, and each run must end before the mix that the seed of that epoch reads is written again, as `RunKept.committees_agree` asks.
 The first bound is not only a limit of the proof: two branches that split earlier can read different mixes for the seed of that epoch, and so different committees.
 The theorem also asks that `MIN_SEED_LOOKAHEAD` be at most `MAX_SEED_LOOKAHEAD`, as in the mainnet and minimal presets, so that the activity of that epoch is fixed in the common state.
-`RunKept.attestationChecks` (same file) states this transfer for any attestation that passes both checks after one of the runs.
+`RunKept.attestationChecks` (same file) states this transfer for any attestation whose target is the epoch of its slot and that passes both checks after one of the runs.
 Each signer is active at the epoch of the slot in the common state, so it is in that registry and has one key in both states.
 No theorem derives the common state from a store for this pair of states: a caller supplies the two runs.
 `Store.ForwardReachableWith.relation_of_checkpointState` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`) derives such a run from a store, from the state of a checkpoint to the state of a block above it, for any relation that slots and blocks keep.
