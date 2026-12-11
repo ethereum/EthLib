@@ -23,6 +23,8 @@ Not yet released.
   `DirectSafety.TwoRunsAggregateForgery.exists_hasDeposit_of_mem_syncAggregateCalls` (new, same file) gives each key of a sync aggregate call of either run its accepted deposit.
   `DirectSafety.syncAggregateCalls_signed` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) states what the aggregate assumption on the sync aggregate calls of a run gives: each key of a call signed the message of the call.
   It assumes a run from a Phase 0 genesis of deposits under the BLS checks.
+  No existing statement changes.
+
 - In Lean, `Slasher.Spans` (new, `Consensus/Proofs/Slasher.lean`) stores the least and greatest target of the recorded votes of one validator at each epoch of a fixed window, as unsigned 64-bit distances, after the min-max surround design of eth2-surround (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It skips a vote whose source is before the window or after its target.
   It sits with the theorems, since no source fixes how a slasher stores its votes; the specification keeps only the list checks.
