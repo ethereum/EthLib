@@ -392,6 +392,15 @@ def dnsdiscEnrRecord : PythonRecord := ⟨dnsdiscTypesModule, "EnrEntry",
 def dnsdiscEntryAlias : PythonAlias := ⟨dnsdiscTypesModule, "Entry",
   "An entry in a DNS node list.", "RootEntry | BranchEntry | LinkEntry | EnrEntry"⟩
 
+/-- The Python type of an mplex frame at the libp2p exports. -/
+def mplexFrameRecord : PythonRecord := ⟨"ethlib.networking.libp2p._types", "MplexFrameValue",
+  "An mplex frame with its stream ID, flag and data.",
+  [("stream_id", "int"),
+    ("flag", "Literal['new_stream', 'message_receiver', 'message_initiator', 'close_receiver', " ++
+      "'close_initiator', 'reset_receiver', 'reset_initiator']"),
+    ("data", "bytes")],
+  some `EthLib.Networking.Libp2p.Mplex.Frame⟩
+
 /-- The module of the execution JSON-RPC aliases. -/
 def rpcTypesModule : String := "ethlib.execution.rpc._types"
 
@@ -617,7 +626,7 @@ def pythonTypes : List PythonType := [.alias noiseCipherAlias, .alias noiseState
   .record discv5TopicnodesRecord, .alias discv5MessageAlias, .record discv5ChallengeRecord,
   .record discv5OpenedHandshakeRecord, .record dnsdiscRootRecord, .record dnsdiscBranchRecord,
   .record dnsdiscLinkRecord, .record dnsdiscEnrRecord, .alias dnsdiscEntryAlias,
-  .alias rpcSignedCodeAlias, .alias rpcBlockTagAlias,
+  .record mplexFrameRecord, .alias rpcSignedCodeAlias, .alias rpcBlockTagAlias,
   .alias rpcBlockParamAlias, .alias rlpItemAlias, .alias jsonValueAlias,
   .alias enginePayloadStatusNameAlias, .alias engineForkchoiceStatusNameAlias,
   .alias gossipValidationAlias, .record gossipParametersRecord, .record gossipChoicesRecord,
@@ -2389,10 +2398,10 @@ def bindings : List Binding := [
     "(dialer_yamux: bool, listener_yamux: bool) -> tuple[bytes, bytes]",
     [], some "MultistreamError"⟩,
   ⟨"mplex_encode", `EthLib.Networking.Libp2p.Exports.mplexEncodeExport,
-    "(frame: dict[str, Any]) -> bytes",
+    "(frame: MplexFrameValue) -> bytes",
     [], some "MplexError"⟩,
   ⟨"mplex_decode", `EthLib.Networking.Libp2p.Exports.mplexDecodeExport,
-    "(data: bytes) -> tuple[dict[str, Any], bytes]",
+    "(data: bytes) -> tuple[MplexFrameValue, bytes]",
     [`EthLib.Networking.Libp2p.Mplex.MplexError], some "MplexError"⟩,
   ⟨"mplex_session", `EthLib.Networking.Libp2p.Exports.mplexSessionExport,
     "(events: list[tuple[bool, bytes]]) -> list[tuple[int, bool, str]]",
