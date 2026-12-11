@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Base.Denominations
+public import EthLib.Base.Ether
 public import EthLib.Base.Fork
 public import EthLib.Base.U256
 public import EthLib.Execution.Evm.Gas.StateGas

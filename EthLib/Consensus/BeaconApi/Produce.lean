@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Base.Denominations
+public import EthLib.Base.Ether
 public import EthLib.Consensus.BeaconApi.Rewards
 public import EthLib.Consensus.BuilderApi
 public import EthLib.Consensus.Builders

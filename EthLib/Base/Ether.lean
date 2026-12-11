@@ -1,7 +1,7 @@
 module
 
 /-!
-# `Base.Denominations`
+# `Base.Ether`
 
 The units of ether that both layers use.
 -/
