@@ -145,14 +145,10 @@ private theorem keepsCodeRules_rollbackOnError {P : ByteArray → Prop}
 private theorem codeWrites_prepareCreation {state prepared : TransactionState}
     {address : Address} (hp : prepareCreation fork state address = .ok prepared) :
     prepared.codeWrites = state.codeWrites := by
-  unfold prepareCreation at hp
-  dsimp only at hp
-  split at hp
-  · have hn := Base.mapError_ok_iff.mp hp
-    unfold TransactionState.incrementNonce at hn
+  rcases prepareCreation_eq_ok hp with ⟨-, hn⟩ | ⟨-, rfl⟩
+  · unfold TransactionState.incrementNonce at hn
     exact (codeWrites_modifyState hn).trans rfl
-  · cases hp
-    rfl
+  · rfl
 
 /-- A deposit of code puts back the state before the creation, keeps the state, or writes code.
 

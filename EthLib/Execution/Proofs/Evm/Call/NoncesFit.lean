@@ -247,14 +247,12 @@ private theorem noncesFit_prepareCreation_depositCode {state prepared : Transact
   have hpar : evm.state.parent = state.parent := hm.2.trans (parent_prepareCreation hp)
   refine ⟨fun hfit hlt => ?_, (parent_depositCode hd).trans hpar⟩
   have hprep : prepared.NoncesFit := by
-    unfold prepareCreation at hp
     have h0 : ((state.destroyStorage address).markAccountCreated address).NoncesFit :=
       NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun _ => rfl) hfit
-    split at hp
+    rcases prepareCreation_eq_ok hp with ⟨-, hinc⟩ | ⟨-, rfl⟩
     -- From Spurious Dragon, a creation also raises the nonce of its new address.
-    · exact noncesFit_incrementNonce h0 (Nat.ne_of_lt hlt) (Base.mapError_ok_iff.mp hp)
-    · cases hp
-      exact h0
+    · exact noncesFit_incrementNonce h0 (Nat.ne_of_lt hlt) hinc
+    · exact h0
   have hevm := hm.1 hprep
   rcases (depositCode_cases hd).2.2 with hs | hs | hs
   · rw [hs]

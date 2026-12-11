@@ -237,11 +237,9 @@ theorem keepsAt_prepareCreation (hyp : CodeHyp code) {target : Address}
   have wipe : KeepsAt address code tx ((tx.destroyStorage target).markAccountCreated target) :=
     .of_eq rfl
       (fun _ => rfl) (funext fun key => getStorage_destroyStorage_of_ne tx hne key)
-  unfold prepareCreation at h
-  split at h
-  · exact wipe.trans (keepsAt_incrementNonce hyp (Base.mapError_ok_iff.mp h))
-  · cases h
-    exact wipe
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
+  · exact wipe.trans (keepsAt_incrementNonce hyp h)
+  · exact wipe
 
 /-- The state that a message enters keeps the account that holds `code`. -/
 theorem keepsAt_entered (hyp : CodeHyp code) {message : Message fork}

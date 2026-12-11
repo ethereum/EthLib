@@ -86,11 +86,9 @@ theorem sameOutside_prepareCreation {target : Address} {tx tx' : TransactionStat
   have wipe : SameOutside [target] tx ((tx.destroyStorage target).markAccountCreated target) :=
     ((sameOutside_destroyStorage tx target).trans (sameOutside_markAccountCreated _ target)).mono
       (by simp)
-  unfold prepareCreation at h
-  split at h
-  · exact (wipe.trans (sameOutside_incrementNonce (Base.mapError_ok_iff.mp h))).mono (by simp)
-  · cases h
-    exact wipe
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
+  · exact (wipe.trans (sameOutside_incrementNonce h)).mono (by simp)
+  · exact wipe
 
 /-- The state that a message enters keeps the storage of `address`, or wipes an empty account.
 

@@ -121,13 +121,10 @@ private theorem hasCodes_prepareCreation {state prepared : TransactionState} {ad
         HasPreCodes ((state.destroyStorage address).markAccountCreated address)) :=
     ⟨hasCodes_of_getCode (fun _ => rfl) fun _ => .inl rfl,
       hasPreCodes_of_getCode (fun _ => rfl) rfl⟩
-  unfold prepareCreation at h
-  split at h
-  · have hn := Base.mapError_ok_iff.mp h
-    exact ⟨fun h => hasCodes_incrementNonce hn (marked.1 h),
+  rcases prepareCreation_eq_ok h with ⟨-, hn⟩ | ⟨-, rfl⟩
+  · exact ⟨fun h => hasCodes_incrementNonce hn (marked.1 h),
       fun h => hasPreCodes_modifyState hn (marked.2 h)⟩
-  · cases h
-    exact marked
+  · exact marked
 
 omit [GasMeter Meter] in
 /-- A rollback to a snapshot of the same block keeps the block and the codes of the snapshot.

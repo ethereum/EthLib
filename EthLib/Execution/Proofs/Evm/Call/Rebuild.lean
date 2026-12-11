@@ -596,9 +596,7 @@ theorem RebuildState.prepareCreation (hfork : .spuriousDragon ≤ fork) {block :
     RebuildState block prepared ∧ KeepsNonceOrCode tx prepared ∧
       1 ≤ (prepared.getAccount address).nonce := by
   have hk := keepsNonceOrCode_prepareCreation h
-  unfold Evm.prepareCreation at h
-  simp only [show fork ≥ .spuriousDragon from hfork, ↓reduceIte] at h
-  have hinc := Base.mapError_ok_iff.mp h
+  have hinc := incrementNonce_eq_of_prepareCreation hfork h
   obtain ⟨v2, -, -⟩ := (valid.destroyStorage_markAccountCreated hdep).incrementNonce hinc
   obtain ⟨hself, -⟩ := TransactionState.getAccount_incrementNonce hinc
   refine ⟨v2, hk, ?_⟩

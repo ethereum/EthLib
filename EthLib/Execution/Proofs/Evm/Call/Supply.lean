@@ -229,12 +229,10 @@ theorem supplyLe_finishSelfdestruct {beneficiary : Address} {refund : Nat}
 /-- A successful preparation of a creation keeps the supply exactly. -/
 theorem supply_prepareCreation {tx tx' : TransactionState} {address : Address}
     (h : prepareCreation fork tx address = .ok tx') : tx'.supply = tx.supply := by
-  unfold prepareCreation at h
-  split at h
-  · rw [TransactionState.supply_incrementNonce (Base.mapError_ok_iff.mp h),
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
+  · rw [TransactionState.supply_incrementNonce h,
       TransactionState.supply_markAccountCreated, TransactionState.supply_destroyStorage]
-  · cases h
-    rw [TransactionState.supply_markAccountCreated, TransactionState.supply_destroyStorage]
+  · rw [TransactionState.supply_markAccountCreated, TransactionState.supply_destroyStorage]
 
 /-- A successful preparation of a creation keeps the supply. -/
 theorem supplyLe_prepareCreation {tx tx' : TransactionState} {address : Address}

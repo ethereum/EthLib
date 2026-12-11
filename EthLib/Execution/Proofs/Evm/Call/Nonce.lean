@@ -153,14 +153,12 @@ theorem nonceLe_selfdestructTransfer {tx tx' : TransactionState}
 /-- A successful preparation of a creation keeps or raises every nonce. -/
 theorem nonceLe_prepareCreation {tx tx' : TransactionState} {address : Address}
     (h : prepareCreation fork tx address = .ok tx') : NonceLe tx tx' := by
-  unfold prepareCreation at h
   have h0 : NonceLe tx ((tx.destroyStorage address).markAccountCreated address) :=
     NonceLe.of_getAccountOptional fun _ => rfl
-  split at h
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
   -- From Spurious Dragon, a creation raises the nonce of the new account.
-  · exact h0.trans (nonceLe_incrementNonce (Base.mapError_ok_iff.mp h))
-  · cases h
-    exact h0
+  · exact h0.trans (nonceLe_incrementNonce h)
+  · exact h0
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT lowers no nonce. -/

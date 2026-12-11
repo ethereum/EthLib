@@ -268,14 +268,11 @@ private theorem prepareCreation_eq {state prepared : TransactionState} {address 
     (hp : prepareCreation fork state address = .ok prepared) :
     prepared.createdAccounts = state.createdAccounts.insert address ∧
       ∀ other, other ≠ address → prepared.getAccount other = state.getAccount other := by
-  unfold prepareCreation at hp
-  split at hp
-  · have h := Base.mapError_ok_iff.mp hp
-    obtain ⟨_, -, -, hother⟩ := TransactionState.modifyState_eq_ok h
+  rcases prepareCreation_eq_ok hp with ⟨-, h⟩ | ⟨-, rfl⟩
+  · obtain ⟨_, -, -, hother⟩ := TransactionState.modifyState_eq_ok h
     exact ⟨TransactionState.createdAccounts_modifyState h,
       fun other hne => (hother other hne).trans rfl⟩
-  · cases hp
-    exact ⟨rfl, fun _ _ => rfl⟩
+  · exact ⟨rfl, fun _ _ => rfl⟩
 
 /-- A preparation of a creation creates only its own address.
 

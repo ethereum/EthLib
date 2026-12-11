@@ -289,11 +289,9 @@ theorem keepsCodeOrigin_prepareCreation {state prepared : TransactionState}
   have hwipe :
       KeepsCodeOrigin state ((state.destroyStorage address).markAccountCreated address) :=
     ⟨rfl, fun _ hc => hc, fun _ => .inr (.inr rfl)⟩
-  unfold prepareCreation at hp
-  split at hp
-  · exact hwipe.trans (.incrementNonce (Base.mapError_ok_iff.mp hp))
-  · cases hp
-    exact hwipe
+  rcases prepareCreation_eq_ok hp with ⟨-, hp⟩ | ⟨-, rfl⟩
+  · exact hwipe.trans (.incrementNonce hp)
+  · exact hwipe
 
 /-- A deposit of code keeps the origin of the code hashes of the state before the creation. -/
 private theorem keepsCodeOrigin_depositCode {state prepared : TransactionState}

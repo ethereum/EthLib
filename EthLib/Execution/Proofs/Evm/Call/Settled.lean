@@ -182,23 +182,19 @@ theorem settledLe_selfdestructTransfer {tx tx' : TransactionState}
 /-- A successful preparation of a creation keeps every settled account. -/
 theorem settledLe_prepareCreation {tx tx' : TransactionState} {address : Address}
     (h : prepareCreation fork tx address = .ok tx') : SettledLe fork tx tx' := by
-  unfold prepareCreation at h
   have h0 : SettledLe fork tx ((tx.destroyStorage address).markAccountCreated address) :=
     SettledLe.of_getAccountOptional fun _ => rfl
-  split at h
-  · exact h0.trans (settledLe_incrementNonce (Base.mapError_ok_iff.mp h))
-  · cases h
-    exact h0
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
+  · exact h0.trans (settledLe_incrementNonce h)
+  · exact h0
 
 /-- From Spurious Dragon, a successful preparation of a creation gives the new address a nonce. -/
 theorem nonce_ne_zero_prepareCreation {tx tx' : TransactionState} {address : Address}
     (h : prepareCreation fork tx address = .ok tx') (hfork : .spuriousDragon ≤ fork) :
     (tx'.getAccount address).nonce ≠ 0 := by
-  unfold prepareCreation at h
-  split at h
-  · rw [(TransactionState.getAccount_incrementNonce (Base.mapError_ok_iff.mp h)).1]
-    exact Nat.succ_ne_zero _
-  · contradiction
+  have hinc := incrementNonce_eq_of_prepareCreation hfork h
+  rw [(TransactionState.getAccount_incrementNonce hinc).1]
+  exact Nat.succ_ne_zero _
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT keeps every settled account. -/

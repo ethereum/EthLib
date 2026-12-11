@@ -65,9 +65,8 @@ private theorem keepsNonceOrCode_depositCode_of_prepared (hfork : .spuriousDrago
   --
   -- So the address of the creation has a positive nonce once prepared.
   have hnonce : 1 ≤ (prepared.getAccount address).nonce := by
-    unfold prepareCreation at hp
-    simp only [show fork ≥ .spuriousDragon from hfork, ↓reduceIte] at hp
-    rw [(TransactionState.getAccount_incrementNonce (Base.mapError_ok_iff.mp hp)).1]
+    have hinc := incrementNonce_eq_of_prepareCreation hfork hp
+    rw [(TransactionState.getAccount_incrementNonce hinc).1]
     exact Nat.succ_le_of_lt (Nat.succ_pos _)
   -- So the code it deposits, even empty code, leaves a nonce at the address.
   --
