@@ -5,6 +5,7 @@ public import EthLib.Consensus.BeaconApi.Rewards
 public import EthLib.Consensus.BuilderApi
 public import EthLib.Consensus.Builders
 public import EthLib.Consensus.Containers.BuilderConfig
+public import EthLib.Consensus.Gossip.Bid
 
 /-!
 # `Consensus.BeaconApi.Produce`
@@ -65,6 +66,12 @@ structure CandidateBid where
   value : Gwei
   /-- What the builder pays the proposer on the execution layer, in Gwei. -/
   executionPayment : Gwei
+  /-- The address that the payload of the bid pays its fees and the builder's payment to. -/
+  feeRecipient : ExecutionAddress
+  /-- The gas limit of the payload of the bid. -/
+  gasLimit : UInt64
+  /-- The gas limit of the payload that the bid builds on, the one of its parent hash. -/
+  parentGasLimit : UInt64
   /-- The terms that apply to the bid. -/
   terms : BidTerms
   deriving DecidableEq
@@ -75,14 +82,19 @@ Its signer is the key of the builder that the bid names, from the registry of th
 
 So the signature of the bid must have been checked first.
 
+The caller gives the gas limit of the payload whose block hash is the parent hash of the bid.
+
 It fails when the registry has no such builder. -/
 def CandidateBid.ofBid (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
-    (signed : SignedExecutionPayloadBid preset fork) (terms : BidTerms) :
+    (signed : SignedExecutionPayloadBid preset fork) (terms : BidTerms) (parentGasLimit : UInt64) :
     Except AccessorError CandidateBid := do
   -- The builder that the bid names, from the registry of the state.
   let builder ← getBuilder state gloas signed.message.builderIndex
   -- Its key is the signer of the bid.
-  return ⟨builder.pubkey, signed.message.value, signed.message.executionPayment, terms⟩
+  return { signer := builder.pubkey, value := signed.message.value,
+           executionPayment := signed.message.executionPayment,
+           feeRecipient := signed.message.feeRecipient, gasLimit := signed.message.gasLimit,
+           parentGasLimit, terms }
 
 /-- The value of a bid, in Gwei: its value plus its execution payment, counted up to its cap. -/
 def cappedBidValue (bid : CandidateBid) : Nat :=
@@ -100,6 +112,26 @@ def bidAccepted (bid : CandidateBid) : Bool :=
   (bid.terms.builderPubkeys.isEmpty || bid.terms.builderPubkeys.contains bid.signer) &&
     -- The source: a bid whose counted value is below the minimum bid must be rejected.
     bid.terms.minBid.toNat ≤ cappedBidValue bid
+
+/-- From Gloas: whether a bid of an external builder fits the proposer of its slot.
+
+The fee recipient and the target gas limit are the proposer's for the slot.
+
+When the proposer sent preferences for the slot, they are those of its preferences. -/
+def bidEligible (feeRecipient : ExecutionAddress) (targetGasLimit : UInt64)
+    (bid : CandidateBid) : Bool :=
+  -- Both rules hold for every external bid, from gossip or from a builder.
+  --
+  -- They hold even when the proposer sent no preferences for the slot.
+  --
+  -- The bid pays the fee recipient of the proposer.
+  bid.feeRecipient == feeRecipient &&
+    -- Its gas limit is the step from the gas limit of its parent payload toward the target.
+    --
+    -- A parent's limit whose upper bound passes 2^64 - 1 gives an error, and the bid does not fit.
+    match isGasLimitTargetCompatible bid.parentGasLimit bid.gasLimit targetGasLimit with
+    | .ok compatible => compatible
+    | .error _ => false
 
 /-- The weight of a bid: its value times its factor, in hundredths of a Gwei. -/
 def bidWeight (bid : CandidateBid) : Nat :=
@@ -119,10 +151,15 @@ def heaviestBid : List CandidateBid → Option CandidateBid
 
 /-- From Gloas: the bid that the node commits to, or none for its local payload.
 
+The fee recipient and the target gas limit are the proposer's, for the slot of the block.
+
 The local value is in Wei, the value of the local payload that the execution layer gives. -/
-def selectPayload (localValue : Nat) (bids : List CandidateBid) : Option CandidateBid :=
+def selectPayload (feeRecipient : ExecutionAddress) (targetGasLimit : UInt64) (localValue : Nat)
+    (bids : List CandidateBid) : Option CandidateBid :=
+  -- Only the bids that fit the fee recipient and the target gas limit of the proposer compete.
+  let eligible := bids.filter (bidEligible feeRecipient targetGasLimit)
   -- The source: the bids that their terms accept, and the heaviest of them.
-  (heaviestBid (bids.filter bidAccepted)).filter fun bid =>
+  (heaviestBid (eligible.filter bidAccepted)).filter fun bid =>
     -- The source: it competes with the local value weighted by 100, and the local build wins a tie.
     --
     -- Both sides are in hundredths of a Wei, so the bid must weigh strictly more.

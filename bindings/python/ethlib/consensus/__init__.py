@@ -1744,7 +1744,8 @@ def api_prefer_local_v3(
 
 def api_capped_bid_value(bid: dict[str, Any]) -> int:
     """The Gwei value of a candidate bid, its execution payment capped, saturated at 2**64 - 1."""
-    # A bid has the keys signer, value, execution_payment and terms.
+    # A bid has the keys signer, value, execution_payment, fee_recipient and gas_limit.
+    # It also has the keys parent_gas_limit and terms.
     # Its terms have the keys builder_pubkeys, max_execution_payment, min_bid, builder_boost_factor.
     return _native.consensus_api_capped_bid_value(bid)
 
@@ -1754,10 +1755,15 @@ def api_bid_accepted(bid: dict[str, Any]) -> bool:
     return _native.consensus_api_bid_accepted(bid)
 
 
-def api_select_payload(local_value: int, bids: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
+def api_select_payload(
+    fee_recipient: bytes, target_gas_limit: int, local_value: int, bids: Sequence[dict[str, Any]]
+) -> dict[str, Any] | None:
     """The bid that the v4 block production rule commits to, or None for the local payload."""
+    # Only a bid that pays the fee recipient and steps its gas limit toward the target competes.
     # The local value is in Wei, as the execution layer gives it; bid values are in Gwei.
-    return _native.consensus_api_select_payload(local_value, list(bids))
+    return _native.consensus_api_select_payload(
+        fee_recipient, target_gas_limit, local_value, list(bids)
+    )
 
 
 def api_builder_config_terms(data: bytes, slot: int) -> tuple[dict[str, Any], list[dict[str, Any]]]:

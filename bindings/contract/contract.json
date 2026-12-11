@@ -5283,14 +5283,14 @@
   {"summary":
    "From Gloas: the bid that the node commits to, or none for its local payload.",
    "signature":
-   "(local_value: int, bids: list[dict[str, Any]] | tuple[dict[str, Any], ...]) -> dict[str, Any] | None",
+   "(fee_recipient: bytes, target_gas_limit: int, local_value: int, bids: list[dict[str, Any]] | tuple[dict[str, Any], ...]) -> dict[str, Any] | None",
    "sequence_reader": "list_or_tuple",
    "operation": "EthLib.Consensus.BeaconApi.selectPayload",
    "method": "consensus_api_select_payload",
    "errors": [],
    "error_class": "ConsensusError",
    "docstring":
-   "From Gloas: the bid that the node commits to, or none for its local payload.\n\nThe local value is in Wei, the value of the local payload that the execution layer gives."},
+   "From Gloas: the bid that the node commits to, or none for its local payload.\n\nThe fee recipient and the target gas limit are the proposer's, for the slot of the block.\n\nThe local value is in Wei, the value of the local payload that the execution layer gives."},
   {"summary":
    "From Gloas, the terms that the SSZ bytes of a builder configuration give.",
    "signature":

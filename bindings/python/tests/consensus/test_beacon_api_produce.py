@@ -20,6 +20,10 @@ ALICE = bytes([0xA1]) * 48
 BOB = bytes([0xB0]) * 48
 # The slot of the block production requests below.
 SLOT = 7
+# The proposer's fee recipient and target gas limit for the slot, and another address.
+FEE_RECIPIENT = bytes([0xFE]) * 20
+OTHER_RECIPIENT = bytes([0x0E]) * 20
+GAS_LIMIT = 30_000_000
 
 
 def _terms(
@@ -47,10 +51,33 @@ def _bid(
     cap: int = UINT64_MAX,
     min_bid: int = 0,
     boost: int = PROFIT,
+    fee_recipient: bytes = FEE_RECIPIENT,
+    gas_limit: int = GAS_LIMIT,
+    parent_gas_limit: int = GAS_LIMIT,
 ) -> dict[str, Any]:
     """A candidate bid in Gwei, signed by one key, under the given terms."""
     terms = _terms(pubkeys=pubkeys, cap=cap, min_bid=min_bid, boost=boost)
-    return {"signer": signer, "value": value, "execution_payment": payment, "terms": terms}
+    # By default the bid pays the proposer's fee recipient and keeps the gas limit at the target.
+    return {
+        "signer": signer,
+        "value": value,
+        "execution_payment": payment,
+        "fee_recipient": fee_recipient,
+        "gas_limit": gas_limit,
+        "parent_gas_limit": parent_gas_limit,
+        "terms": terms,
+    }
+
+
+def _select(
+    local_value: int,
+    bids: Sequence[dict[str, Any]],
+    *,
+    fee_recipient: bytes = FEE_RECIPIENT,
+    target: int = GAS_LIMIT,
+) -> dict[str, Any] | None:
+    """The bid that a proposer with a fee recipient and a target gas limit commits to, or None."""
+    return consensus.api_select_payload(fee_recipient, target, local_value, bids)
 
 
 # The v3 rule, in Wei: the local payload wins when it pays at least the boosted builder value.
@@ -126,71 +153,110 @@ def test_select_payload_example():
     # Local values in Wei: bid A weighs 4.2e9 hundredths of a Gwei, and bid B is below its floor.
     a = _bid(40_000_000, 5_000_000, cap=2_000_000, min_bid=30_000_000)
     b = _bid(45_000_000, min_bid=50_000_000)
-    assert consensus.api_select_payload(41_000_000 * GWEI, [a, b]) == a
+    assert _select(41_000_000 * GWEI, [a, b]) == a
     # With a local build worth 42e6 Gwei the weights tie, and the local build wins.
-    assert consensus.api_select_payload(42_000_000 * GWEI, [a, b]) is None
+    assert _select(42_000_000 * GWEI, [a, b]) is None
     # One Wei less and bid A wins again: the comparison is exact, in Wei.
-    assert consensus.api_select_payload(42_000_000 * GWEI - 1, [a, b]) == a
+    assert _select(42_000_000 * GWEI - 1, [a, b]) == a
 
 
 def test_select_payload_no_bid():
-    assert consensus.api_select_payload(0, []) is None
-    assert consensus.api_select_payload(0, [_bid(10, min_bid=11)]) is None
+    assert _select(0, []) is None
+    assert _select(0, [_bid(10, min_bid=11)]) is None
 
 
 def test_select_payload_boundary_factors():
     # Factor 0 weighs nothing, so the local payload wins even when it is worth nothing.
-    assert consensus.api_select_payload(0, [_bid(UINT64_MAX, boost=PREFER_LOCAL)]) is None
+    assert _select(0, [_bid(UINT64_MAX, boost=PREFER_LOCAL)]) is None
     # Factor 2**64 - 1 on a 1 Gwei bid beats a local payload below (2**64 - 1) / 100 Gwei.
     favored = _bid(1, boost=PREFER_BUILDER)
     tie = UINT64_MAX * GWEI // 100
-    assert consensus.api_select_payload(tie - 1, [favored]) == favored
-    assert consensus.api_select_payload(tie, [favored]) is None
+    assert _select(tie - 1, [favored]) == favored
+    assert _select(tie, [favored]) is None
     # The weight of the largest bid fills 128 bits without overflow.
     largest = _bid(UINT64_MAX, UINT64_MAX, boost=PREFER_BUILDER)
     tie = UINT64_MAX * UINT64_MAX * GWEI // 100
-    assert consensus.api_select_payload(tie - 1, [largest]) == largest
-    assert consensus.api_select_payload(tie, [largest]) is None
+    assert _select(tie - 1, [largest]) == largest
+    assert _select(tie, [largest]) is None
 
 
 def test_select_payload_heaviest_and_first():
     light = _bid(10, signer=ALICE)
     heavy = _bid(11, signer=BOB)
     # The heaviest bid wins, wherever it stands.
-    assert consensus.api_select_payload(0, [light, heavy]) == heavy
-    assert consensus.api_select_payload(0, [heavy, light]) == heavy
+    assert _select(0, [light, heavy]) == heavy
+    assert _select(0, [heavy, light]) == heavy
     # The source does not order two bids of one weight; EthLib keeps the first in the list.
     twin = _bid(11, signer=ALICE)
-    assert consensus.api_select_payload(0, [heavy, twin]) == heavy
-    assert consensus.api_select_payload(0, [twin, heavy]) == twin
+    assert _select(0, [heavy, twin]) == heavy
+    assert _select(0, [twin, heavy]) == twin
     # A refused bid never wins, however heavy.
     refused = _bid(1000, signer=BOB, pubkeys=[ALICE])
-    assert consensus.api_select_payload(0, [refused, light]) == light
+    assert _select(0, [refused, light]) == light
 
 
 def test_select_payload_factor_weighs_value():
     # A boost of 200 doubles a bid's weight, so 6 Gwei at 200 beats 11 Gwei at 100.
     boosted = _bid(6, boost=200, signer=ALICE)
     plain = _bid(11, signer=BOB)
-    assert consensus.api_select_payload(0, [plain, boosted]) == boosted
+    assert _select(0, [plain, boosted]) == boosted
 
 
 def test_select_payload_payment_above_cap():
     # Capped at 5, both bids weigh 15 and the rival, first, wins; uncapped, the raised bid would.
     rival = _bid(15, signer=BOB)
     capped = _bid(10, 5, cap=5, signer=ALICE)
-    assert consensus.api_select_payload(0, [rival, capped]) == rival
+    assert _select(0, [rival, capped]) == rival
     raised = _bid(10, UINT64_MAX, cap=5, signer=ALICE)
-    assert consensus.api_select_payload(0, [rival, raised]) == rival
+    assert _select(0, [rival, raised]) == rival
     # Under gossip terms the whole payment counts, so the same payment wins.
     gossip = _bid(10, UINT64_MAX, signer=ALICE)
-    assert consensus.api_select_payload(0, [rival, gossip]) == gossip
+    assert _select(0, [rival, gossip]) == gossip
+
+
+def test_select_payload_fee_recipient():
+    # A bid that pays another address never wins, however heavy.
+    stranger = _bid(1000, signer=BOB, fee_recipient=OTHER_RECIPIENT)
+    light = _bid(10, signer=ALICE)
+    assert _select(0, [stranger, light]) == light
+    assert _select(0, [stranger]) is None
+    # The same bids under a proposer whose fee recipient the heavy one pays.
+    assert _select(0, [stranger, light], fee_recipient=OTHER_RECIPIENT) == stranger
+
+
+# Values worked out by hand from the rule of the gas limit.
+# From a parent's limit p, a block moves at most d = max(floor(p / 1024) - 1, 0) toward the target.
+# For p = 30_000_000, floor(p / 1024) = 29_296, so d = 29_295.
+@pytest.mark.parametrize(
+    ("parent", "target", "gas_limit", "expected"),
+    [
+        # A target above p + d: the bid must take p + d = 30_029_295, no less and no more.
+        (30_000_000, 36_000_000, 30_029_295, True),
+        (30_000_000, 36_000_000, 30_029_294, False),
+        (30_000_000, 36_000_000, 30_029_296, False),
+        (30_000_000, 36_000_000, 36_000_000, False),
+        # A target below p - d: the bid must take p - d = 29_970_705.
+        (30_000_000, 20_000_000, 29_970_705, True),
+        (30_000_000, 20_000_000, 29_970_706, False),
+        # A target within one step is the gas limit itself, and the parent's limit is not.
+        (30_000_000, 30_000_100, 30_000_100, True),
+        (30_000_000, 30_000_100, 30_000_000, False),
+        # Below 2048 the step is 0, so the bid keeps the parent's limit whatever the target.
+        (1_000, 2_000, 1_000, True),
+        (1_000, 2_000, 1_001, False),
+        # An upper bound p + d past 2**64 - 1 fails the check, so even the target is refused.
+        (UINT64_MAX, UINT64_MAX, UINT64_MAX, False),
+    ],
+)
+def test_select_payload_gas_limit(parent: int, target: int, gas_limit: int, expected: bool):
+    bid = _bid(10, gas_limit=gas_limit, parent_gas_limit=parent)
+    assert (_select(0, [bid], target=target) == bid) is expected
 
 
 def test_select_payload_rejects_bad_amount():
     message = f"value: expected an int below {2**64}, got {2**64}"
     with raises(ConsensusError, message) as info:
-        consensus.api_select_payload(0, [_bid(2**64)])
+        _select(0, [_bid(2**64)])
     assert info.value.code == 0
 
 

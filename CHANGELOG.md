@@ -3271,6 +3271,17 @@ Not yet released.
   `forkchoiceUpdatedParams_eq_ok_iff` (same file) now follows from `forkchoiceUpdatedParamsWithCustody_eq_ok_iff`, with its statement unchanged.
   In Python, each object that `engine.run_node` returns gains the key `custodyColumns`: the 16 bytes that the node holds after the request, as a `0x` hex string, or `None`.
 
+- In Lean and Python, from Gloas the choice of a bid in block production drops each external bid that does not fit the proposer, as the honest validator guide of consensus-specs `v1.7.0-beta.6` asks of every external bid, however the proposer obtained it.
+  A bid fits when it pays the proposer's fee recipient, and its gas limit is the step from the gas limit of its parent payload toward the proposer's target (`bidEligible`, new, `Consensus/BeaconApi/Produce.lean`).
+  A check of the step that fails, past 2^64 - 1, makes the bid one that does not fit.
+  `selectPayload` takes the proposer's fee recipient and target gas limit as its first two arguments, and so does `consensus.api_select_payload`.
+  `CandidateBid` gains `feeRecipient`, `gasLimit` and `parentGasLimit`, so a bid crosses to Python with the keys `fee_recipient`, `gas_limit` and `parent_gas_limit`, and `CandidateBid.ofBid` takes the gas limit of the parent payload as its last argument.
+  `selectPayload_accepted`, `selectPayload_max`, `selectPayload_eq_none_iff`, `selectPayload_map` and `selectPayload_cap` (`Consensus/Proofs/BeaconApi/Produce.lean`) take the two new arguments.
+  The first three add the fit of a bid to their conditions, and `selectPayload_map` asks that the change keep it.
+  `bidEligible_eq_true_iff`, `selectPayload_eligible`, `selectPayload_ne_of_bidEligible_eq_false`, `selectPayload_filter_bidEligible`, `selectPayload_eq_none_of_forall_bidEligible_eq_false` and `bidEligible_ofBid_of_validateBid` (new, same file) state what fitting means, that a bid that does not fit is never chosen, and that a bid that passes the proposer's checks of a fetched bid fits the preferences that they read.
+
+  Migration: pass the proposer's fee recipient and target gas limit for the slot, those of its preferences when it sent them, and give each candidate the gas limit of the payload of its parent hash.
+
 - In Lean, the reading of bytes as bits of FIPS 180-4 §3.1 moves from `Sha256.Spec` (`Cryptography/Proofs/Hash/Sha256.lean`) to `Padding` (`Cryptography/Proofs/Hash/Padding.lean`), so that the SHA-512 proofs share it (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `byteBits`, `messageBits`, `byteBits_zero`, `byteBits_length`, `byteBits_getElem`, `messageBits_eq`, `flatMap_byteBits_length`, `flatMap_byteBits_getElem`, `messageBits_append`, `messageBits_push`, `messageBits_length`, `messageBits_getElem`, `messageBits_replicate_zero` and `byteBits_delimiter` keep their statements in the new namespace.
   `Sha256.Spec.find_padding_bits` is removed: `Padding.find_paddingBits` (new) gives the same count for 64-byte blocks and 8 length bytes.
