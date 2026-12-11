@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, aligned 32-byte loads determine a buffer exactly when they cover it (`Execution/Proofs/Evm/Instructions/MemoryData.lean`).
+  `loadWord_aligned_determine_iff` (new): the loads at offsets `32 * i`, for `i < m`, fix every buffer of `n` bytes exactly when `wordCount n ≤ m`.
+  `loadWord_aligned_eq_append_zeros` (new): when they cover the buffer, their big-endian bytes are the buffer followed by zeros.
+  `calldataloadStep_cons_nat` (new): with one counter of gas, CALLDATALOAD fails out of gas below 3.
+  Otherwise it replaces its offset with the word of call data there.
+  `Execution/Proofs/Evm/Machine/Memory.lean`: `bufferRead_of_size_le` and `bufferRead_eq_append_zeros` (new) state that a read past the end of a buffer gives zeros.
+
 - In Lean on the PQ branch, the two counts of the gas of a block, by EIP-7778 and EIP-8037, get exact forms.
   `Execution/Proofs/Transactions/Settlement.lean`: `transactionBlockGas_refundCounter_eq` (new) states that, from Glamsterdam, the refund counter changes none of the block counts of a transaction.
   `transactionBlockGas_execution_add_state` (new): from Glamsterdam, the execution gas and the state gas of a transaction add up to the larger of the gas used before the refund and the call data floor plus the state gas.

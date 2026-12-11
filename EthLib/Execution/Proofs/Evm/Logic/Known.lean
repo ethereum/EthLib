@@ -257,15 +257,6 @@ theorem loadWord_wordBytes (word : U256) : loadWord (wordBytes word) 0 32 = word
 /-- The bytes of the word of the first 32 bytes of a block are those bytes. -/
 theorem wordBytes_loadWord {b : ByteArray} (h : 32 ≤ b.size) :
     wordBytes (loadWord b 0 32) = memoryReadBytes b 0 32 := by
-  have hlen : (bufferRead b 0 32).length = 32 := bufferRead_length b 0 32
-  have hnat : (loadWord b 0 32).toNat = EthLib.Base.ByteOrder.ofBE (bufferRead b 0 32) := by
-    have h := EthLib.Base.ByteOrder.ofBE_lt (bufferRead b 0 32)
-    rw [hlen] at h
-    simp only [loadWord, BitVec.toNat_ofNat]
-    exact Nat.mod_eq_of_lt h
-  have hlist : (U256.toBeBytes (loadWord b 0 32)).toList = bufferRead b 0 32 := by
-    rw [U256.toBeBytes, hnat]
-    exact EthLib.Base.ByteOrder.toList_toBE_ofBE_of_length hlen
   have hbb : bufferBytes b 0 32 = memoryReadBytes b 0 32 := by
     have hs : (b.extract 0 32).size = 32 := by
       simp only [ByteArray.size_extract]; omega
@@ -275,7 +266,7 @@ theorem wordBytes_loadWord {b : ByteArray} (h : 32 ≤ b.size) :
   rw [← hbb, bufferBytes_eq]
   simp only [wordBytes]
   congr 1
-  rw [← hlist]
+  rw [← toList_toBeBytes_loadWord b 0]
   rfl
 
 /-- A frame knows the bytes that a read along its facts gives, as a fact. -/
