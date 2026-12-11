@@ -215,6 +215,73 @@ theorem processSyncAggregate_balance {config : Config} {checks : SignatureChecks
   rw [proposerRewardOk.2, scaledOk.2]
   rfl
 
+/-- When every member signed, the closed form of the sync rewards keeps or raises a balance.
+
+It adds at least the reward when a member has the index of that balance. -/
+private theorem le_foldl_syncReward_of_signed (reward proposerReward : Gwei)
+    (chosen : ValidatorIndex) (j : Nat) :
+    ∀ {members : List (ValidatorIndex × Bool)} (start : Nat), (∀ m ∈ members, m.2 = true) →
+      let final := members.foldl (fun balance member =>
+        if member.2 then balance + (if member.1.toNat = j then reward.toNat else 0) +
+          (if chosen.toNat = j then proposerReward.toNat else 0)
+        else if member.1.toNat = j then balance - reward.toNat else balance) start
+      start ≤ final ∧ ((∃ m ∈ members, m.1.toNat = j) → start + reward.toNat ≤ final)
+  | [], start, _ => ⟨Nat.le_refl start, fun ⟨_, absent, _⟩ => absurd absent List.not_mem_nil⟩
+  | member :: members, start, signed => by
+    obtain ⟨index, bit⟩ := member
+    obtain rfl : bit = true := signed _ List.mem_cons_self
+    obtain ⟨kept, raised⟩ := le_foldl_syncReward_of_signed reward proposerReward chosen j
+      (start + (if index.toNat = j then reward.toNat else 0) +
+        (if chosen.toNat = j then proposerReward.toNat else 0))
+      fun m member => signed m (List.mem_cons_of_mem _ member)
+    simp only [List.foldl_cons, ↓reduceIte]
+    refine ⟨by omega, fun ⟨m, member, same⟩ => ?_⟩
+    rcases List.mem_cons.mp member with rfl | member
+    · have same : index.toNat = j := same
+      simp only [same, ↓reduceIte] at kept ⊢
+      omega
+    · have := raised ⟨m, member, same⟩
+      omega
+
+/-- From Altair, the sync aggregate step run again on its result changes it.
+
+That holds when the reward is positive and every member of the committee signed. -/
+theorem processSyncAggregate_replay_ne {checks : SignatureChecks}
+    {altair : .altair ≤ fork ∧ fork < .pq} {aggregate : SyncAggregate preset}
+    (run : SyncAggregateRun config checks state altair aggregate) (positive : 0 < run.reward)
+    (signed : ∀ m ∈ (run.members.zip aggregate.syncCommitteeBits.bits.toArray).toList,
+      m.2 = true) :
+    processSyncAggregate config checks run.result altair aggregate ≠ .ok run.result := by
+  intro same
+  rw [processSyncAggregate_replay, ← Array.foldlM_toList] at same
+  obtain ⟨first, rest, split⟩ := List.exists_cons_of_ne_nil run.members_ne_nil
+  -- The first member signed, so the balance at its index exists in the result.
+  have inside : first.1.toNat < run.result.balances.data.size := by
+    have stepped := same
+    rw [split, List.foldlM_cons, bind_ok_iff] at stepped
+    obtain ⟨_, step, -⟩ := stepped
+    have member : first ∈ (run.members.zip aggregate.syncCommitteeBits.bits.toArray).toList :=
+      split ▸ List.mem_cons_self
+    obtain ⟨paid, -⟩ := applySyncReward_ok_of_signed (signed first member) step
+    exact (increaseBalance_eq_ok_iff.mp paid.raisedOk).1
+  -- The proposer is fixed when the state has one, and otherwise no member signed.
+  let chosen : ValidatorIndex := match getBeaconProposerIndex state with
+    | .ok index => index
+    | .error _ => 0
+  have read : ∀ index, getBeaconProposerIndex state = .ok index → index = chosen := by
+    intro index found
+    simp [chosen, found]
+  -- The fold returns the result unchanged, yet it adds the reward at the first member.
+  obtain ⟨-, balances⟩ := foldlM_applySyncReward_balance read same
+  obtain ⟨final, found, value⟩ := balances first.1.toNat _ (Array.getElem?_eq_getElem inside)
+  rw [Array.getElem?_eq_getElem inside, Option.some.injEq] at found
+  subst found
+  obtain ⟨-, raised⟩ := le_foldl_syncReward_of_signed run.reward run.proposerReward chosen
+    first.1.toNat (run.result.balances.data[first.1.toNat]).toNat signed
+  have := raised ⟨first, split ▸ List.mem_cons_self, rfl⟩
+  have : 0 < run.reward.toNat := positive
+  omega
+
 /-! ## The proposer reward of an attestation -/
 
 /-- Adding one participation flag keeps whether another flag is set. -/
