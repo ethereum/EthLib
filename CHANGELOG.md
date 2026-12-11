@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the aggregation committees, their window in the state and the STARK rules get their contracts, in three new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `Consensus/Proofs/AggregationCommitteeContracts.lean`: the draws of an aggregation committee as picks in order, each the balance-weighted pick among the members not yet picked, and the committees of a slot, one per beacon committee.
+  `Consensus/Proofs/AggregationWindowContracts.lean`: the position of a slot in a window of committees, which exists exactly for the epochs the window holds when it fits 64 bits; the window when it first appears and when it moves; and a slot keeps its committees while the window moves with the epoch.
+  `Consensus/Proofs/Transition/StarkContracts.lean`: the keys and messages of the statements that an attestation, a block and an aggregate hand to the STARK check or prover, and when the check of a block passes.
+  `Consensus/Proofs/DataAvailability/PartialSidecarSize.lean`: the bound on a serialized partial sidecar now also takes the largest blob limit.
+
 - In Lean on the PQ branch, nine more consensus rules get their contract, mostly in two new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Consensus/Proofs/Transition/UpgradePq/Contract.lean`: the fields of the upgrade to PQ from the Heze state and the computed parts; the fields that the Heze state alone gives form a parent structure of the upgrade contract; a migrated validator stated through the last registration of its index.
   `Consensus/Proofs/Transition/PqRegistrationContracts.lean`: at Heze, one PQ registration request of a validator or a builder, and the PQ registration requests of a payload as two folds, with the exact condition of failure; before Heze they change nothing.
@@ -3136,6 +3142,9 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, `validatorPqRegistrationsAfter` and `builderPqRegistrationsAfter` (`Consensus/Proofs/Transition/PqRegistrationContracts.lean`) are removed, so that each PQ registration request rule exists once (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `processValidatorPqRegistrationRequest_eq_ok_iff` and `processBuilderPqRegistrationRequest_eq_ok_iff` now state the result of the request directly, and `processParentPqRegistrations_eq_ok_iff` states the result as the fold of the request rules.
 
 - In Lean on the PQ branch, `getAggregateXmssSignatures_ok` (`Consensus/Proofs/HonestAggregateSignatures.lean`) is removed: the forward direction of `getAggregateXmssSignatures_eq_ok_iff` states it, and `committeeSingles_find?` (new) turns one search into the other (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   The upgrade contract `UpgradedToPq` now extends `CarriedToPq` (new), so its anonymous constructor takes the carried fields as one first argument; field names are unchanged.
