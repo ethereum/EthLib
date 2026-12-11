@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, LOG0 to LOG4 get their step behavior from their stack operands, for any gas meter, in `Execution/Proofs/Evm/Instructions/LogData.lean`.
+  `logStep_cons`: with the offset, the size and the topic words on the stack, LOGn pays for the log and the growth of memory.
+  Then it fails in a static frame, and otherwise pops them and appends one log.
+  `logStep_of_charge_eq_error`: a charge that fails makes LOGn fail with its error, even in a static frame.
+  `logStep_of_gas_lt` and `logStep_of_gasLeft_lt`: with one counter of gas, and with the meter of Glamsterdam, LOGn fails out of gas below its price.
+  That price is 375, 8 for each byte of data, 375 for each topic, and the growth of memory.
+  `logStep_of_isStatic`: once paid, LOGn in a static frame fails as a write in a static context.
+  `logStep_of_length_lt`: LOGn on a stack of fewer than `n + 2` words fails with a stack underflow.
+
 - In Lean on the PQ branch, from eth/70, a node keeps receipts that arrive in several parts cut short exactly when there is no part, or the last list it holds passes.
   `Execution/Proofs/Network/Receipts.lean`: `checkPartialReceipts_of_prefix` (new) states that the checks of EIP-7975 pass for every prefix of a list that passes them.
   `receiveHeldParts` (new) runs the receiver over parts cut short, each asked from the index after the held receipts, and `ReceiptsProgress.held?` (new) reads what a step holds.
@@ -3207,6 +3216,9 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, `Logic.popTopics_append` moves from `Execution/Proofs/Evm/Logic/Log.lean` to `Execution/Proofs/Evm/Instructions/LogData.lean`, as `popTopics_append` in the namespace `EthLib.Execution.Evm`, so that the LOG step lemmas use it.
+  Its statement does not change.
 
 - In Lean and Python on the PQ branch, the statements of an attestation that names no committee read no shuffle, as the spec reads no committee then (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `getAttestationStatements` (`Consensus/Transition/Block.lean`) failed when the shuffle of the epoch failed, which no named preset reaches.
