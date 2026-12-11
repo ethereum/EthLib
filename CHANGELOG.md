@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `lookaheadState_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) states the result of a lookahead on each side of its start slot (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  From a state before the start, the lookahead ends where processing slots to the start ends.
+  From a state at or after the start, it ends at that state.
+  Fifteen places unfolded the lookahead and split on the slot, and 18 passed it to `simp`, most with a fact that picks one side.
+  These 33 places in 11 files under `Consensus/Proofs/ForkChoice/` read the lemma now.
+  No statement changes.
+
 - In Lean, `Evm.incorporateChild_eq` (new, `Execution/Evm/Call/Child.lean`) states the caller after its child as one record (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   The two sides of the error differ only in the substate, so it is the one conditional field.
   Eighteen places unfolded the definition and split on the error where the record form needs no split.

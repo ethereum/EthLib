@@ -323,10 +323,10 @@ private theorem lookahead_runsTo (anchorSlot : anchorBlock.slot = anchorState.sl
     · have reached := (processSlots_slot processed).2
       rcases UInt64.lt_or_eq_of_le (reached ▸ later) with lower | same
       · obtain ⟨middle, firstOk, restOk⟩ := processSlots_split baseBelow lower processed
-        exact ⟨middle, by simp [lookaheadState, baseBelow, firstOk, Except.mapError],
+        exact ⟨middle, lookaheadState_eq_ok_iff.mpr (.inl ⟨baseBelow, firstOk⟩),
           RunsTo.ofProcessSlots restOk⟩
       · subst same
-        exact ⟨state, by simp [lookaheadState, baseBelow, processed, Except.mapError],
+        exact ⟨state, lookaheadState_eq_ok_iff.mpr (.inl ⟨baseBelow, processed⟩),
           RunsTo.refl _⟩
 
 /-- The lookahead of a held state to the start of an epoch follows a boundary state there. -/
@@ -353,8 +353,9 @@ private theorem boundary_of_lookahead {g : ForkedBeaconState preset}
   rcases UInt64.lt_or_eq_of_le baseLe with below | same
   · -- Slots reach the start, and the last of them runs the epoch transition.
     have processed : processSlots config checks base start = .ok middle := by
-      simp only [lookaheadState, below, ↓reduceIte] at lookOk
-      exact mapError_ok_iff.mp lookOk
+      rcases lookaheadState_eq_ok_iff.mp lookOk with ⟨-, processed⟩ | ⟨late, -⟩
+      · exact processed
+      · exact absurd below (UInt64.not_lt.mpr late)
     have atSlot := (processSlots_slot processed).2
     obtain ⟨slotRun⟩ := run_of_processSlots processed startBefore
     exact ⟨atSlot, middle, atSlot, hysteresis_of_processSlots bands processed atStart,
@@ -362,8 +363,9 @@ private theorem boundary_of_lookahead {g : ForkedBeaconState preset}
       fun electra => processSlots_pendingPartialWithdrawals (Nat.le_trans (by decide) electra)
         processed electra⟩
   · -- The held state is at the start, after its own block; the boundary state is before it.
-    obtain rfl : base = middle := by
-      simpa [lookaheadState, same, UInt64.lt_irrefl, pure, Except.pure] using lookOk
+    rcases lookaheadState_eq_ok_iff.mp lookOk with ⟨early, -⟩ | ⟨-, kept⟩
+    · exact absurd (same ▸ early) (UInt64.lt_irrefl _)
+    subst middle
     obtain ⟨boundary, atSlot, banded, first, ⟨edge⟩⟩ :=
       run_boundaryState genesis bands caps activation (history.append baseRun)
         (show base.slot % preset.SLOTS_PER_EPOCH = 0 from same ▸ atStart)
@@ -375,11 +377,9 @@ private theorem boundary_of_lookahead {g : ForkedBeaconState preset}
 private theorem reach_of_lookahead {base middle : BeaconState preset fork} {start : Slot}
     (lookOk : lookaheadState config checks base start = .ok middle) :
     middle = base ∨ ∃ slot, processSlots config checks base slot = .ok middle := by
-  unfold lookaheadState at lookOk
-  split at lookOk
-  · exact .inr ⟨start, mapError_ok_iff.mp lookOk⟩
-  · simp only [pure, Except.pure, Except.ok.injEq] at lookOk
-    exact .inl lookOk.symm
+  rcases lookaheadState_eq_ok_iff.mp lookOk with ⟨-, lookOk⟩ | ⟨-, rfl⟩
+  · exact .inr ⟨start, lookOk⟩
+  · exact .inl rfl
 
 /-- A successful current-target read implies a slot duration above zero. -/
 private theorem slotDuration_pos_of_target {store : Store preset fork} {head : Root}

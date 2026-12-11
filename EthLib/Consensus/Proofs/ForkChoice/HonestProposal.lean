@@ -1045,7 +1045,7 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
   have names : IsProposer config .acceptAll ticked 1 v :=
     ⟨_, anchorBlock, anchorState, run.advanced, head, anchorHeld, by simp [blockZero],
       by simp [Store.blockState, tickedStates, pure, Except.pure],
-      by simp [lookaheadState, stateZero, slotsOk, Except.mapError], proposerOk⟩
+      lookaheadState_eq_ok_iff.mpr (.inl ⟨by simp [stateZero], slotsOk⟩), proposerOk⟩
   -- The store holds only the anchor, so the block is new, and the handler accepts it.
   have notHeld : ticked.blocks.contains root = false := by
     simp [tickedBlocks, Ne.symm fresh]
