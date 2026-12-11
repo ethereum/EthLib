@@ -6212,7 +6212,7 @@ An optimistic root then leaves the optimistic set exactly when `Store.removeDesc
 It rests on `mem_chain_iff_isAncestor`, which holds at every fork.
 It states that a root is in the chain of another exactly when, by `isAncestor`, that other root descends from it.
 The premise of the same blocks holds only up to the first removal.
-The optimistic store keeps the blocks that the fork choice drops, so no theorem covers a later invalid payload.
+The optimistic store keeps the blocks that the fork choice drops, so before Gloas no theorem covers a later invalid payload.
 It takes both removals as successful.
 `Reachable.removeDescendants_ok` shows that the removal in the fork choice succeeds on a reachable store with two conditions.
 Its anchor block sits at or before the slot of its state, and its parent root names no known block.
@@ -6260,6 +6260,7 @@ So right after a first invalidation that succeeds, the fork choice store still m
 Equal maps of blocks would fail once the first removal has dropped a block, since the optimistic store keeps every block (`onInvalidatedPayload_spec`).
 Ancestor closure needs no such equality.
 From Gloas, both removals of one invalid payload keep the premises of the relation (`AncestorClosed.onInvalidatedPayload_removeFullDescendants`).
+It combines `AncestorClosed.removeFullDescendants`, `contains_of_removeFullDescendants` and the lemmas for linked bids and parents.
 The stores stay ancestor closed, the bids stay linked, and the fork choice store knows each optimistic root that stays.
 Each known parent in the fork choice store also stays below its child (`Store.ParentsBelow`).
 So from Gloas, a second invalidation is covered when it runs on the two stores that the first one returns.

@@ -2812,6 +2812,7 @@ Not yet released.
   `onInvalidatedPayload_removeFullDescendants` (`Consensus/Proofs/ForkChoice/OptimisticSync.lean`) takes `closed : store.AncestorClosed forkChoice` in place of `same : store.blocks = forkChoice.blocks`, and a new premise `tracked` that the fork choice store knows the root.
   `OptimisticStore.AncestorClosed` (new, same file) asks that each fork choice block be a block of the optimistic store, unchanged, and keep each parent that the optimistic store knows.
   `AncestorClosed.onInvalidatedPayload_removeFullDescendants` (new, same file) shows, from Gloas, that both removals of one invalid payload keep those premises, linked bids and `ParentsBelow`.
+  It combines `AncestorClosed.removeFullDescendants` and `contains_of_removeFullDescendants` (new, same file), which give the closure and the known roots apart.
   `AncestorClosed.of_eq` and `contains_of_onInvalidatedPayload` (new, same file) give both premises from the same blocks, the second from the invalidation, at every fork.
   `AncestorClosed.unknown` (new, same file) says that the fork choice store does not know a root that the optimistic store lacks.
   `ParentsBelow.mono` (new, `Consensus/Proofs/ForkChoice/Ghost.lean`), `ParentsBelow.removeBlocks`, `blocks_of_removeBlocks`, `mem_of_parentRoot_mem`, `blocks_of_removeFullDescendants`, `parent_of_removeFullDescendants` and `ParentsBelow.removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) are the shared steps.

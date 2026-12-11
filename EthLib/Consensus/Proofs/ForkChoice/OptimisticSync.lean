@@ -1592,6 +1592,41 @@ theorem onInvalidatedPayload_removeFullDescendants (gloas : .glamsterdam ≤ for
       simp [absent, reached, known]
 
 variable {store} in
+/-- From Gloas, both removals of one invalid payload keep the fork choice store ancestor closed.
+
+Each known parent of the fork choice store must sit below its child before the removals. -/
+theorem AncestorClosed.removeFullDescendants (gloas : .glamsterdam ≤ fork)
+    {forkChoice : Store preset fork} (closed : store.AncestorClosed forkChoice)
+    (below : forkChoice.ParentsBelow) {first : Root} {kept : OptimisticStore preset fork}
+    (invalidated : store.onInvalidatedPayload first = .ok kept) {after : Store preset fork}
+    (removed : forkChoice.removeFullDescendants gloas first = .ok after) :
+    kept.AncestorClosed after := by
+  have same := (onInvalidatedPayload_spec store invalidated).2.2
+  -- The fork choice only drops blocks, and keeps the known parent of each block that stays.
+  have fromBefore := fun (root : Root) (block : BeaconBlock preset fork) found =>
+    Store.blocks_of_removeFullDescendants (root := root) (block := block) removed found
+  exact ⟨fun _ _ found => same ▸ closed.kept _ _ (fromBefore _ _ found),
+    fun _ _ _ found parentFound => Store.parent_of_removeFullDescendants below removed found
+      (closed.parents _ _ _ (fromBefore _ _ found) (same ▸ parentFound))⟩
+
+variable {store} in
+/-- From Gloas, the fork choice store knows each optimistic root that stays after both removals.
+
+It must know each optimistic root before them. -/
+theorem contains_of_removeFullDescendants (gloas : .glamsterdam ≤ fork)
+    {forkChoice : Store preset fork} (closed : store.AncestorClosed forkChoice)
+    (linked : forkChoice.LinkedBids)
+    (tracked : ∀ root ∈ store.optimisticRoots, forkChoice.blocks.contains root) {first : Root}
+    {kept : OptimisticStore preset fork} (invalidated : store.onInvalidatedPayload first = .ok kept)
+    {after : Store preset fork}
+    (removed : forkChoice.removeFullDescendants gloas first = .ok after) :
+    ∀ root ∈ kept.optimisticRoots, after.blocks.contains root := fun root stays => by
+  -- An optimistic root that stays is one that the fork choice keeps.
+  have optimistic := ((onInvalidatedPayload_spec store invalidated).1 root |>.mp stays).1
+  exact ((onInvalidatedPayload_removeFullDescendants gloas closed linked invalidated removed
+    optimistic (tracked root optimistic)).mp stays).2
+
+variable {store} in
 /-- From Gloas, both removals of one invalid payload keep the premises of their relation.
 
 The fork choice store stays ancestor closed, with linked bids and each known parent below its child.
@@ -1599,25 +1634,18 @@ The fork choice store stays ancestor closed, with linked bids and each known par
 It knows each optimistic root that stays, given that it knows each one before. -/
 theorem AncestorClosed.onInvalidatedPayload_removeFullDescendants (gloas : .glamsterdam ≤ fork)
     {forkChoice : Store preset fork} (closed : store.AncestorClosed forkChoice)
-    (linked : forkChoice.LinkedBids) (below : forkChoice.ParentsBelow)
+    (linked : forkChoice.LinkedBids)
+    -- Each known parent of the fork choice store sits below its child.
+    (below : forkChoice.ParentsBelow)
     (tracked : ∀ root ∈ store.optimisticRoots, forkChoice.blocks.contains root) {first : Root}
     {kept : OptimisticStore preset fork} (invalidated : store.onInvalidatedPayload first = .ok kept)
     {after : Store preset fork}
     (removed : forkChoice.removeFullDescendants gloas first = .ok after) :
     kept.AncestorClosed after ∧ after.LinkedBids ∧ after.ParentsBelow ∧
-      ∀ root ∈ kept.optimisticRoots, after.blocks.contains root := by
-  have spec := onInvalidatedPayload_spec store invalidated
-  -- The fork choice only drops blocks, and keeps the known parent of each block that stays.
-  have fromBefore := fun (root : Root) (block : BeaconBlock preset fork) found =>
-    Store.blocks_of_removeFullDescendants (root := root) (block := block) removed found
-  refine ⟨⟨fun root block found => spec.2.2 ▸ closed.kept _ _ (fromBefore _ _ found),
-      fun root block parent found parentFound => Store.parent_of_removeFullDescendants below
-        removed found (closed.parents _ _ _ (fromBefore _ _ found) (spec.2.2 ▸ parentFound))⟩,
-    linked.removeFullDescendants removed, below.removeFullDescendants removed, fun root stays => ?_⟩
-  -- An optimistic root that stays is one that the fork choice keeps.
-  have optimistic := ((spec.1 root).mp stays).1
-  exact ((OptimisticStore.onInvalidatedPayload_removeFullDescendants gloas closed linked
-    invalidated removed optimistic (tracked root optimistic)).mp stays).2
+      ∀ root ∈ kept.optimisticRoots, after.blocks.contains root :=
+  ⟨closed.removeFullDescendants gloas below invalidated removed,
+    linked.removeFullDescendants removed, below.removeFullDescendants removed,
+    contains_of_removeFullDescendants gloas closed linked tracked invalidated removed⟩
 
 end OptimisticStore
 
