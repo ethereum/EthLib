@@ -1294,11 +1294,13 @@ The corresponding client and server step lemmas establish these conditions when 
 `clientStep_peerId` and `serverStep_peerId` prove that every returned completion reports the peer ID of certificate authentication; the client result also equals its expected ID.
 Completion checks the saved chain again, so these identity theorems hold even for caller-constructed states.
 That is certificate validation only: a caller-built state in a Finished phase can complete without any CertificateVerify check.
-`Reachable` (`Networking/Quic/Tls/Handshake.lean`) names the states that a start, then accepted steps of one endpoint, produce.
-`Reachable.certificateVerify_verified` (`Networking/Proofs/Quic/Tls/Handshake.lean`) proves that on such a state past the peer's CertificateVerify, a P-256 signature verified under the key of the peer's authenticated certificate.
-Its content is that of the peer's role, RFC 9846 §4.5.2, over a transcript that the transcript of the state extends.
-`clientStep_completion_verified` and `serverStep_completion_verified` give that signature for the chain of each completion that a step returns on a reachable state, and the check of the peer's Finished at that step.
-So a completion on a reachable state follows a signature under the certificate key; that this proves possession of the key rests on the unforgeability of P-256 signatures, which no theorem here proves.
+`Reachable` (`Networking/Proofs/Quic/Tls/Handshake.lean`) names the states that a start, then accepted steps of one endpoint, produce.
+`Reachable.certificateVerify_verified` (same file) proves that on such a state past the peer's CertificateVerify, the signature of that message verified under the key of the peer's authenticated certificate.
+Its content is that of the peer's role, RFC 9846 §4.5.2, and hashes the transcript before that message, which the transcript of the state extends.
+No theorem shows that this transcript ends with the Certificate message that carried the chain.
+`clientStep_completion_certificateVerify` and `serverStep_completion_certificateVerify` give that signature for the chain of each completion that a step returns on a reachable state.
+`clientStep_completion_finished` and `serverStep_completion_finished` prove, for every state, that only the step at the peer's Finished completes, and that this Finished passes its check on the state before it.
+So a completion on a reachable state follows a signature under the certificate key; reading it as possession of the key assumes that P-256 signatures cannot be forged, an assumption that no theorem can prove outright.
 No theorem proves handshake unforgeability or secrecy: that both endpoints saw one transcript, or that the traffic secrets stay secret.
 `completion_secrets_eq_of_inputs` proves that two completions with equal ECDHE secrets and equal hello and server-Finished transcript boundaries report equal schedule secrets.
 That is only the fact that the schedule is a function of those inputs; it does not prove that received key shares yield equal ECDHE secrets or that the peers saw one transcript.

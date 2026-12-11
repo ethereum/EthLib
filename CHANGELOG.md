@@ -10,9 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, a completion of the libp2p QUIC TLS handshake on a state reached from a start follows the peer's CertificateVerify and Finished (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  `Reachable` (new, `Networking/Quic/Tls/Handshake.lean`) names the states that a start, then accepted steps of one endpoint, produce.
-  `Reachable.certificateVerify_verified` (new, `Networking/Proofs/Quic/Tls/Handshake.lean`) shows that past the peer's CertificateVerify, a P-256 signature on the content of the peer's role verified under the key of the peer's authenticated certificate.
-  `clientStep_completion_verified` and `serverStep_completion_verified` (new, same file) give that signature for each completion's chain, and the check of the peer's Finished.
+  `Reachable` (new, `Networking/Proofs/Quic/Tls/Handshake.lean`) names the states that a start, then accepted steps of one endpoint, produce.
+  `Reachable.certificateVerify_verified` (new, same file) shows that past the peer's CertificateVerify, its P-256 signature on the content of the peer's role verified under the key of the peer's authenticated certificate.
+  `clientStep_completion_certificateVerify` and `serverStep_completion_certificateVerify` (new, same file) give that signature for each completion's chain.
+  `clientStep_completion_finished` and `serverStep_completion_finished` (new, same file) show, for every state, that only the peer's Finished completes, after its check.
   Handshake unforgeability and secrecy stay open.
   No existing statement changes.
 
