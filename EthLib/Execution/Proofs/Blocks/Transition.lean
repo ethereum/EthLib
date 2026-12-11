@@ -246,6 +246,20 @@ theorem outputRoots_transactions {transactions : List Transaction}
   cases h
   exact mapError_ok_iff.mp htx
 
+/-- The roots of an output hold the receipts root of its receipts. -/
+theorem outputRoots_receipts {transactions : List Transaction}
+    {withdrawals : Since .shapella fork (List Withdrawal)} {output : BlockOutput fork}
+    {post : State} {roots : OutputRoots}
+    (h : outputRoots transactions withdrawals output post = .ok roots) :
+    receiptsRoot output.receipts = .ok roots.receipts := by
+  rw [outputRoots_unfold] at h
+  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, hr, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
+  cases h
+  exact mapError_ok_iff.mp hr
+
 /-- From Shapella, the roots of an output hold the withdrawals root of the withdrawals. -/
 theorem outputRoots_withdrawals {transactions : List Transaction}
     {withdrawals : Since .shapella fork (List Withdrawal)} {output : BlockOutput fork}
@@ -272,6 +286,16 @@ theorem outputChecks_transactions {header : Header fork} {output : BlockOutput f
   have all := (firstFailure_eq_ok_iff _).mp h
   have := all (decide (roots.transactions = header.transactionsRoot),
     .wrongTransactionsRoot header.transactionsRoot roots.transactions) (by simp [outputChecks])
+  simpa using this
+
+/-- A block that passes its output checks has the receipts root of its body. -/
+theorem outputChecks_receipts {header : Header fork} {output : BlockOutput fork}
+    {roots : OutputRoots} (h : firstFailure (outputChecks header output roots) = .ok ()) :
+    roots.receipts = header.receiptRoot := by
+  have all := (firstFailure_eq_ok_iff _).mp h
+  have := all (decide (roots.receipts = header.receiptRoot),
+    .wrongReceiptRoot header.receiptRoot roots.receipts)
+    (by simp [outputChecks])
   simpa using this
 
 /-- From Shapella, a block that passes its output checks has the withdrawals root of its body. -/
@@ -403,8 +427,8 @@ theorem applyTransaction_eq_ok {env : BlockEnvironment fork} {index : Nat}
 
 /-- A transaction that enters the body adds one receipt, with the new cumulative gas. -/
 theorem applyTransaction_receipts {env : BlockEnvironment fork} {index : Nat}
-    {before after : BodyOutput fork} {tx : Transaction}
-    (h : applyTransaction env index before tx = .ok after) :
+    {before after : BodyOutput fork} {tx : Transaction} {overrides : BodyOverrides}
+    (h : applyTransaction env index before tx overrides = .ok after) :
     ∃ outcome logs, after.receipts =
       before.receipts ++ [(tx.type, makeReceipt outcome after.cumulativeGasUsed logs)] := by
   rw [applyTransaction_unfold] at h
@@ -813,6 +837,49 @@ theorem applyTransactions_receipts_not_frame {env : BlockEnvironment fork} {body
       · cases List.mem_singleton.mp hp
         rfl) (by simp) h
 
+/-- The transactions of a body that runs give receipts whose types are below `0xc0`. -/
+theorem applyTransactions_receipts_type_lt {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {overrides : BodyOverrides} {output : BodyOutput fork}
+    (h : applyTransactions env body transactions overrides = .ok output) :
+    ∀ p ∈ output.receipts, p.1 < 0xc0 :=
+  applyTransactions_invariant (fun b : BodyOutput fork => ∀ p ∈ b.receipts, p.1 < 0xc0)
+    (fun {_ _ _ tx} _ hb hstep => by
+      obtain ⟨_, hr, -⟩ := applyBodyTransaction_receipts hstep
+      intro p hp
+      rw [hr] at hp
+      rcases List.mem_append.mp hp with hp | hp
+      · exact hb p hp
+      · cases List.mem_singleton.mp hp
+        -- The type of a transaction is at most 6.
+        exact UInt8.lt_of_le_of_lt (Transaction.type_le tx) (by decide)) (by simp) h
+
+/-- A body that runs gives frame receipts exactly for the type of a frame transaction. -/
+theorem applyTransactions_receipts_isFrame {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {overrides : BodyOverrides} {output : BodyOutput fork}
+    (h : applyTransactions env body transactions overrides = .ok output) :
+    ∀ p ∈ output.receipts, p.2.isFrame = (p.1 == FrameTransactions.FRAME_TX_TYPE) :=
+  applyTransactions_invariant
+    (fun b : BodyOutput fork =>
+      ∀ p ∈ b.receipts, p.2.isFrame = (p.1 == FrameTransactions.FRAME_TX_TYPE))
+    (fun {_ before after tx} _ hb hstep => by
+      obtain ⟨receipt, hr, hform⟩ : ∃ receipt : Receipt fork,
+          after.receipts = before.receipts ++ [(tx.type, receipt)] ∧
+            receipt.isFrame = (tx.type == FrameTransactions.FRAME_TX_TYPE) := by
+        rcases applyBodyTransaction_cases hstep with
+          ⟨notFrame, regular⟩ | ⟨_, rfl, _, framed⟩
+        -- A transaction with one call has a receipt of one call, and a type other than 6.
+        · obtain ⟨_, _, hr⟩ := applyTransaction_receipts regular
+          exact ⟨_, hr, by cases tx <;> first | rfl | cases notFrame⟩
+        -- A frame transaction has a frame receipt, of type 6.
+        · obtain ⟨_, _, _, _, _, _, _, hr, _, _⟩ := applyFrameTransaction_eq_ok framed
+          exact ⟨_, hr, rfl⟩
+      intro p hp
+      rw [hr] at hp
+      rcases List.mem_append.mp hp with hp | hp
+      · exact hb p hp
+      · cases List.mem_singleton.mp hp
+        exact hform) (by simp) h
+
 /-- A transaction that enters the body joins its state to the body, at position `index + 1`. -/
 theorem applyBodyTransaction_join {env : BlockEnvironment fork} {index : Nat}
     {before after : BodyOutput fork} {tx : Transaction}
@@ -1114,6 +1181,44 @@ theorem runBody_eq_ok {chain : BlockChain} {block : Block fork Transaction}
   · rintro ⟨hashes, hHashes, hOutput, hRoots⟩
     simp only [runBody_unfold, hHashes, hOutput, hRoots, bind, Except.bind, pure, Except.pure]
 
+/-- A body whose output passes the checks of its header has the receipts root of that header. -/
+theorem receiptsRoot_of_runBody {chain : BlockChain} {block : Block fork Transaction}
+    {result : BodyResult fork} (body : runBody chain block = .ok result)
+    (checks : firstFailure (outputChecks block.header result.output result.roots) = .ok ()) :
+    receiptsRoot result.output.receipts = .ok block.header.receiptRoot := by
+  obtain ⟨_, -, -, roots⟩ := runBody_eq_ok.mp body
+  rw [outputRoots_receipts roots, outputChecks_receipts checks]
+
+/-- With no observer, the transition of a block gives a body result exactly when four steps pass.
+
+The fork is active, the block checks pass, the body runs to that result and the output checks pass.
+
+The body runs with the supplied verifiers, and the state root is that of the whole state. -/
+theorem stateTransitionWith_eq_ok {chain : BlockChain} {block : Block fork Transaction}
+    {checkSeal : Bool} {verifiers : ProofVerifiers} {result : BodyResult fork} :
+    stateTransitionWith .none chain block checkSeal (verifiers := verifiers) = .ok result ↔
+      chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork ∧
+      checkBlock chain.config checkSeal chain.recent block = .ok () ∧
+      runBody { chain with verifiers := verifiers } block = .ok result ∧
+      firstFailure (outputChecks block.header result.output result.roots) = .ok () := by
+  rw [stateTransitionWith]
+  simp only [liftExcept_except]
+  constructor
+  · intro h
+    split at h
+    · rename_i activeOk
+      obtain ⟨_, checksOk, h⟩ := bind_ok_iff.mp h
+      obtain ⟨body, bodyOk, h⟩ := bind_ok_iff.mp h
+      obtain ⟨_, outputChecksOk, h⟩ := bind_ok_iff.mp h
+      cases h
+      exact ⟨activeOk, checksOk, bodyOk, outputChecksOk⟩
+    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  · rintro ⟨activeOk, checksOk, bodyOk, outputChecksOk⟩
+    -- With no observer, the body runs as on a chain with the supplied verifiers.
+    have bodyOk : runBodyWith .none chain block (verifiers := verifiers) = .ok result := bodyOk
+    simp only [activeOk, ↓reduceIte, checksOk, bodyOk, outputChecksOk, bind, Except.bind, pure,
+      Except.pure]
+
 /-- A block that passes the execution state transition gives its body result and each step's fact.
 
 The facts come in the order that the transition takes the steps. -/
@@ -1139,19 +1244,10 @@ abbrev StateTransitionRun.result {chain : BlockChain} {block : Block fork Transa
 theorem stateTransition_steps {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State} (h : stateTransition chain block checkSeal = .ok post) :
     ∃ run : StateTransitionRun chain block checkSeal, post = run.result := by
-  rw [stateTransition_unfold] at h
-  dsimp only at h
-  -- The chain activates the fork of the block, or the transition fails.
-  split at h
-  · rename_i activeOk
-    obtain ⟨_, checksOk, h⟩ := bind_ok_iff.mp h
-    obtain ⟨body, bodyOk, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, outputChecksOk, h⟩ := bind_ok_iff.mp h
-    -- The transition returns the state that the body gives.
-    cases h
-    exact ⟨⟨activeOk, checksOk, body, bodyOk, outputChecksOk⟩, rfl⟩
-  -- A fork that the chain does not activate fails.
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  rw [stateTransition] at h
+  obtain ⟨body, hBody, hPost⟩ := map_ok_iff.mp h
+  obtain ⟨activeOk, checksOk, bodyOk, outputChecksOk⟩ := stateTransitionWith_eq_ok.mp hBody
+  exact ⟨⟨activeOk, checksOk, body, bodyOk, outputChecksOk⟩, hPost.symm⟩
 
 /-- Given a run, the transition of the block succeeds and returns its result. -/
 theorem stateTransition_eq_result {chain : BlockChain} {block : Block fork Transaction}

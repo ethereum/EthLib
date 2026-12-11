@@ -142,31 +142,6 @@ theorem Valid.hash_blockByNumber_rawHeader {v : ChainView} {checkSeal : Bool}
   simp only [blockByNumber, hr, bind, Except.bind] at hb
   rw [Rpc.getObjVal_blockJson hb (by simp [headerNames]), getObjVal_hash_headerObject, hk]
 
-/-- The roots of an output hold the receipts root of its receipts. -/
-private theorem outputRoots_receipts {fork : Fork} {transactions : List Transaction}
-    {withdrawals : Since .shapella fork (List Withdrawal)} {output : BlockOutput fork}
-    {post : State.State} {roots : OutputRoots}
-    (h : outputRoots transactions withdrawals output post = .ok roots) :
-    receiptsRoot output.receipts = .ok roots.receipts := by
-  rw [outputRoots_unfold] at h
-  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, hr, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
-  cases h
-  exact mapError_ok_iff.mp hr
-
-/-- A block that passes its output checks has the receipts root of its body. -/
-private theorem outputChecks_receipts {fork : Fork} {header : Header fork}
-    {output : BlockOutput fork} {roots : OutputRoots}
-    (h : firstFailure (outputChecks header output roots) = .ok ()) :
-    roots.receipts = header.receiptRoot := by
-  have all := (firstFailure_eq_ok_iff _).mp h
-  have := all (decide (roots.receipts = header.receiptRoot),
-    .wrongReceiptRoot header.receiptRoot roots.receipts)
-    (by simp [outputChecks])
-  simpa using this
-
 /-- In a valid view, the raw receipts of a canonical block after the lowest have its receipts root.
 
 The root is that of the trie that keys each receipt by its index.
@@ -182,9 +157,8 @@ theorem Valid.rawReceipts_root {v : ChainView} {checkSeal : Bool} (hv : v.Valid 
   obtain ⟨run, -⟩ := stateTransition_steps hst
   -- The transition and the record ran the same body.
   obtain rfl : run.body = result := Except.ok.inj (run.bodyOk.symm.trans hbody)
-  obtain ⟨-, -, -, hroots⟩ := runBody_eq_ok.mp hbody
-  have hroot := outputRoots_receipts hroots
-  rw [outputChecks_receipts run.outputChecksOk, hreceipts] at hroot
+  have hroot := receiptsRoot_of_runBody hbody run.outputChecksOk
+  rw [hreceipts] at hroot
   obtain ⟨raws, hraws, hindexed⟩ := receiptsRoot_eq_ok_iff.mp hroot
   refine ⟨raws, ?_, hindexed⟩
   unfold BlockRecord.rawReceipts

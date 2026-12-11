@@ -110,6 +110,25 @@ theorem toConsensus_ofConsensus (t : UInt8) (r : Receipt fork) :
       simp [ofConsensus, toConsensus, Receipt.isFrame, Receipt.bloom]
     · simp [ofConsensus, ht, Receipt.isFrame, since]
 
+/-- Receipts are, in order, the consensus forms of their eth/69 wire forms under two conditions.
+
+Each has the Bloom filter of its logs.
+
+From Hegotá, each is a frame receipt exactly when its type is that of a frame transaction. -/
+theorem map_toConsensus_filterMap_ofConsensus {receipts : List (UInt8 × Receipt fork)}
+    (h : ∀ entry ∈ receipts, entry.2.bloom = logsBloom entry.2.logs ∧
+      (Fork.hegota ≤ fork → entry.2.isFrame = (entry.1 == FrameTransactions.FRAME_TX_TYPE))) :
+    (receipts.filterMap ofConsensus).map toConsensus = receipts := by
+  induction receipts with
+  | nil => rfl
+  | cons entry rest ih =>
+    obtain ⟨t, r⟩ := entry
+    have back := (toConsensus_ofConsensus t r).mpr (h _ List.mem_cons_self)
+    have rest' := ih fun e he => h e (List.mem_cons_of_mem _ he)
+    cases found : ofConsensus (t, r) with
+    | none => simp [found] at back
+    | some w => simp_all
+
 end WireReceipt
 
 /-- From eth/69 on, a receipt reads as its consensus form, with the filter of its logs. -/
@@ -128,6 +147,17 @@ theorem consensusOfItem_eq_ok_iff {version : EthVersion} (hv : version ≠ .eth6
       ∃ w : WireReceipt fork, Codec.ofItem item = .ok w ∧ c = w.toConsensus := by
   cases hd : (Codec.ofItem item : Except RlpError (WireReceipt fork)) <;>
     simp [consensusOfItem, hv, hd, Functor.map, Except.map, Except.mapError, eq_comm]
+
+/-- From eth/69 on, two items that read as one consensus form are the same item. -/
+theorem eq_of_consensusOfItem_eq_ok {version : EthVersion} (hv : version ≠ .eth68) {a b : Item}
+    {c : UInt8 × Receipt fork} (ha : consensusOfItem version fork a = .ok c)
+    (hb : consensusOfItem version fork b = .ok c) : a = b := by
+  obtain ⟨wa, hwa, rfl⟩ := (consensusOfItem_eq_ok_iff hv).mp ha
+  obtain ⟨wb, hwb, hc⟩ := (consensusOfItem_eq_ok_iff hv).mp hb
+  -- A wire receipt comes back from its consensus form, so the two receipts are one.
+  obtain rfl : wa = wb := Option.some.inj <| by
+    rw [← WireReceipt.ofConsensus_toConsensus wa, ← WireReceipt.ofConsensus_toConsensus wb, hc]
+  rw [← LawfulCodec.toItem_of_ofItem hwa, ← LawfulCodec.toItem_of_ofItem hwb]
 
 /-- When bytes hold a receipt, they are not empty.
 
@@ -242,6 +272,15 @@ theorem receiptsMatch_eq_true_iff {version : EthVersion} {root : Hash32} {receip
     have hcs : receipts.mapM (consensusOfItem version fork) = .ok cs :=
       mapM_eq_ok_iff.mpr ⟨hlen, fun k hk => hget k (by omega) hk⟩
     simp [hcs, hroot]
+
+/-- Receipts that read in consensus form match a root exactly when those forms have that root. -/
+theorem receiptsMatch_eq_true_iff_of_mapM {version : EthVersion} {root : Hash32}
+    {receipts : List Item} {cs : List (UInt8 × Receipt fork)}
+    (h : receipts.mapM (consensusOfItem version fork) = .ok cs) :
+    receiptsMatch version fork root receipts = true ↔ receiptsRoot cs = .ok root := by
+  unfold receiptsMatch
+  rw [h]
+  cases hr : receiptsRoot cs <;> simp [hr]
 
 /-- A partial list that passes the checks of EIP-7975 has no more receipts than transactions.
 
