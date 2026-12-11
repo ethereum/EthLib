@@ -8,6 +8,8 @@ import EthLib.Consensus.Proofs.HonestVrf
 /-!
 # Proofs: the contracts of the PQ honest helpers
 
+The leaves and nodes of the tree of a seed, and when a node has a value.
+
 The reveal of a slot, entry by entry, and the bytes that the secret of a slot hashes.
 
 The keys derived from a BLS key, as the bytes that they hash.
@@ -22,6 +24,45 @@ namespace EthLib.Consensus
 open Base Cryptography.Vrf Cryptography.Xmss
 
 variable {preset : Preset} {fork : Base.Fork}
+
+/-- Leaf `j` of the tree of a seed commits to the secret at `j`, with `j` read as a 64-bit index.
+
+An index from `2^64` wraps. -/
+theorem vrfLeaves_eq (vrfSeed : Bytes32) (j : Nat) :
+    (vrfLeaves vrfSeed j).run =
+      computeVrfLeaf (computeVrfSecret vrfSeed (UInt64.ofNat j)) (UInt64.ofNat j) :=
+  rfl
+
+/-- A node of the tree of a seed hashes its two children, the same way at every position. -/
+theorem vrfNodeHash_eq (position : Cryptography.Merkle.Position) (left right : Bytes32) :
+    (vrfNodeHash position left right).run = hashVrfChildren left right :=
+  rfl
+
+/-- A node of the tree of a seed has a value exactly when every leaf below it is under `2^64`.
+
+That value is the node of the tree at that position. -/
+theorem computeVrfNode_eq_ok_iff {vrfSeed : Bytes32} {height index : UInt64} {value : Bytes32} :
+    computeVrfNode vrfSeed height index = .ok value ↔
+      (index.toNat + 1) * 2 ^ height.toNat ≤ 2 ^ 64 ∧
+        value = (Cryptography.Merkle.node vrfNodeHash (vrfLeaves vrfSeed)
+          ⟨height.toNat, index.toNat⟩).run := by
+  by_cases fits : (index.toNat + 1) * 2 ^ height.toNat ≤ 2 ^ 64
+  · rw [computeVrfNode_of_le fits, Except.ok.injEq]
+    exact ⟨fun same => ⟨fits, same.symm⟩, fun ⟨_, same⟩ => same.symm⟩
+  · simp [computeVrfNode, fits]
+
+/-- A node of the tree of a seed fails exactly when a leaf below it is at `2^64` or more.
+
+The error is then an overflow. -/
+theorem computeVrfNode_eq_error_iff {vrfSeed : Bytes32} {height index : UInt64}
+    {error : ArithError} :
+    computeVrfNode vrfSeed height index = .error error ↔
+      2 ^ 64 < (index.toNat + 1) * 2 ^ height.toNat ∧ error = .overflow := by
+  by_cases fits : (index.toNat + 1) * 2 ^ height.toNat ≤ 2 ^ 64
+  · rw [computeVrfNode_of_le fits]
+    simp only [reduceCtorEq, false_iff, not_and]
+    exact fun over => absurd fits (Nat.not_le_of_lt over)
+  · simp [computeVrfNode, fits, Nat.lt_of_not_le fits, eq_comm]
 
 /-- The reveal of a slot, entry by entry: the secret of the slot, then the branch of its leaf.
 
@@ -66,6 +107,19 @@ theorem computeLegacyVrfRoot_eq (key : Vector UInt8 48) :
     computeLegacyVrfRoot key = Cryptography.Hash.Keccak.keccak256 ⟨key.toArray.push 1⟩ :=
   rfl
 
+/-- The first single attestation of a committee with some data that a member made, in one search.
+
+It is the first single attestation with that data, that committee and that attester. -/
+theorem committeeSingles_find? (data : AttestationData) (committeeIndex : CommitteeIndex)
+    (singles : List (SingleAttestation fork)) (member : ValidatorIndex) :
+    (committeeSingles data committeeIndex singles).find? (·.attesterIndex = member) =
+      singles.find? fun single => single.data = data ∧
+        single.committeeIndex = committeeIndex ∧ single.attesterIndex = member := by
+  rw [committeeSingles, List.find?_filter]
+  congr 1
+  funext single
+  simp [and_assoc]
+
 /-- From PQ, the signatures that an aggregator collects, in committee order.
 
 They are those of the members that attest.
@@ -82,16 +136,7 @@ theorem getAggregateXmssSignatures_eq_ok_iff {config : Config} {state : BeaconSt
           (singles.find? fun single => single.data = data ∧
               single.committeeIndex = committeeIndex ∧ single.attesterIndex = member).map
             (·.xmssSignature pq) := by
-  -- The first single attestation of the committee with the data, for a member, in one search.
-  have same : ∀ member : ValidatorIndex,
-      (committeeSingles data committeeIndex singles).find? (·.attesterIndex = member) =
-        singles.find? fun single => single.data = data ∧
-          single.committeeIndex = committeeIndex ∧ single.attesterIndex = member :=
-    fun member => by
-      rw [committeeSingles, List.find?_filter]
-      congr 1
-      funext single
-      simp [and_assoc]
+  have same := committeeSingles_find? data committeeIndex singles
   unfold getAggregateXmssSignatures
   cases committeeOk : getBeaconCommittee config state data.slot committeeIndex with
   | error cause => simp [Except.mapError, bind, Except.bind]

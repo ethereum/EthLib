@@ -16,7 +16,7 @@ The upgrade of a Heze state to PQ, field by field, as [EIP-8530] specifies it.
 It succeeds exactly when five conditions hold:
 
 - the registry fits 64-bit indices;
-- the withdrawable epoch of each unregistered validator that is not slashed fits 64 bits;
+- for each unregistered validator not slashed, the current epoch plus the delay fits 64 bits;
 - each payment slot with a bid names a builder;
 - the quorum and the window of aggregation committees compute;
 - and a PQ payload committee is no larger.
@@ -453,12 +453,10 @@ theorem computeBuilders_eq_iff {pre : BeaconState preset .hegota} {builders : Bu
     cases builders
     exact congrArg ProgressiveList.mk same
 
-/-- The state of PQ that the upgrade of a Heze state gives, field by field.
+/-- The fields of a PQ state that the upgrade takes from the Heze state alone.
 
-The last four fields are conditions under which the upgrade succeeds.
-
-The quorum of the builder withdrawals and the computed window are the other two. -/
-structure UpgradedToPq (config : Config) (pre : BeaconState preset .hegota)
+They stay, or take the new fork versions, or start empty. -/
+structure CarriedToPq (config : Config) (pre : BeaconState preset .hegota)
     (after : BeaconState preset .pq) : Prop where
   /-- The genesis time stays. -/
   genesisTime : after.genesisTime = pre.genesisTime
@@ -479,34 +477,6 @@ structure UpgradedToPq (config : Config) (pre : BeaconState preset .hegota)
   stateRoots : after.stateRoots = pre.stateRoots
   /-- The historical roots stay. -/
   historicalRoots : after.historicalRoots = pre.historicalRoots
-  /-- The registry keeps its size. -/
-  validatorsSize : after.validators.data.size = pre.validators.data.size
-  /-- A validator with a registration takes the key and VRF root of its last one.
-
-  A registration of a legacy key of a validator does not count.
-
-  Another validator takes its legacy keys and exits now, unless sooner.
-
-  Unless slashed, it becomes withdrawable after the unregistered delay, unless sooner. -/
-  validators : ∀ (position : Nat) (validator : Validator),
-    pre.validators.data[position]? = some validator →
-      after.validators.data[position]? = some
-        (match (getValidatorPqRegistrations pre).findRev?
-            (·.validatorIndex == position.toUInt64) with
-        | some registration =>
-          { validator with
-            pubkey := requestPubkey ⟨pqKey registration.pqData⟩
-            xmssPubkey := ⟨pqKey registration.pqData⟩
-            vrfRoot := pqVrfRoot registration.pqData }
-        | none =>
-          { validator with
-            pubkey := requestPubkey (computeLegacyXmssPubkey validator.pubkey.bytes)
-            xmssPubkey := computeLegacyXmssPubkey validator.pubkey.bytes
-            vrfRoot := computeLegacyVrfRoot validator.pubkey.bytes
-            exitEpoch := min validator.exitEpoch (getCurrentEpoch pre)
-            withdrawableEpoch := if validator.slashed then validator.withdrawableEpoch
-              else min validator.withdrawableEpoch
-                (getCurrentEpoch pre + config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY) })
   /-- The balances stay. -/
   balances : after.balances.data = pre.balances.data
   /-- The RANDAO mixes stay. -/
@@ -554,6 +524,105 @@ structure UpgradedToPq (config : Config) (pre : BeaconState preset .hegota)
   /-- The earliest consolidation epoch stays. -/
   earliestConsolidationEpoch : after.earliestConsolidationEpoch (by decide) =
     pre.earliestConsolidationEpoch (by decide)
+  /-- The pending partial withdrawals stay. -/
+  pendingPartialWithdrawals : (after.pendingPartialWithdrawals (by decide)).data =
+    (pre.pendingPartialWithdrawals (by decide)).data
+  /-- The pending consolidations stay. -/
+  pendingConsolidations : (after.pendingConsolidations (by decide)).data =
+    (pre.pendingConsolidations (by decide)).data
+  /-- The proposer lookahead stays. -/
+  proposerLookahead : after.proposerLookahead (by decide) = pre.proposerLookahead (by decide)
+  /-- The next builder of the withdrawal sweep stays. -/
+  nextWithdrawalBuilderIndex : after.nextWithdrawalBuilderIndex (by decide) =
+    pre.nextWithdrawalBuilderIndex (by decide)
+  /-- The availability bits of execution payloads stay. -/
+  executionPayloadAvailability : after.executionPayloadAvailability (by decide) =
+    pre.executionPayloadAvailability (by decide)
+  /-- The latest bid stays, as a bid of PQ. -/
+  latestExecutionPayloadBid : after.latestExecutionPayloadBid (by decide) =
+    carryBid (by decide) (pre.latestExecutionPayloadBid (by decide))
+  /-- The expected withdrawals of the payload stay. -/
+  payloadExpectedWithdrawals : (after.payloadExpectedWithdrawals (by decide)).data =
+    (pre.payloadExpectedWithdrawals (by decide)).data
+  /-- The validator preregistrations start empty. -/
+  validatorPreregistrations : (after.validatorPreregistrations (by decide)).data = #[]
+  /-- The builder preregistrations start empty. -/
+  builderPreregistrations : (after.builderPreregistrations (by decide)).data = #[]
+
+/-- The fields of the upgrade give a PQ state exactly when it has the carried fields.
+
+Each computed part must also be in its field.
+
+The pending deposits are those of the Heze state, read against the computed validators.
+
+The builders are those that the upgrade computes.
+
+The window of aggregation committees is empty. -/
+theorem upgradePqFields_eq_iff {pre : BeaconState preset .hegota} {validators : Array Validator}
+    {payments : BuilderPendingPayments preset} {withdrawals : BuilderPendingWithdrawals}
+    {ptcWindow : PayloadTimelinessCommitteeWindow preset .pq} {after : BeaconState preset .pq} :
+    upgradePqFields config pre validators payments withdrawals ptcWindow = after ↔
+      CarriedToPq config pre after ∧ after.validators.data = validators ∧
+        after.pendingDeposits (by decide) = computePendingDeposits pre validators ∧
+        after.builders (by decide) = computeBuilders pre ∧
+        after.builderPendingPayments (by decide) = payments ∧
+        after.builderPendingWithdrawals (by decide) = withdrawals ∧
+        after.ptcWindow (by decide) = ptcWindow ∧
+        after.aggregationCommitteeWindow (by decide) = Vector.replicate _ ⟨#[]⟩ := by
+  constructor
+  · rintro rfl
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · rintro ⟨carried, rfl, _, _, rfl, rfl, rfl, _⟩
+    cases carried
+    cases after
+    unfold upgradePqFields
+    -- Each field is a hypothesis, or a function on an empty domain.
+    congr 1 <;> (try funext _) <;> first
+      | exact absurd ‹_› (by decide)
+      | exact RootedForkList.ext rfl
+      | (apply Eq.symm; assumption)
+      | (apply forkList_ext; apply Eq.symm; assumption)
+      | (apply progressiveList_ext; apply Eq.symm; assumption)
+
+/-- The state of PQ that the upgrade of a Heze state gives, field by field.
+
+The fields that the Heze state alone gives come first.
+
+The last four fields are conditions under which the upgrade succeeds.
+
+The quorum of the builder withdrawals and the computed window are the other two. -/
+structure UpgradedToPq (config : Config) (pre : BeaconState preset .hegota)
+    (after : BeaconState preset .pq) : Prop extends CarriedToPq config pre after where
+  /-- The registry keeps its size. -/
+  validatorsSize : after.validators.data.size = pre.validators.data.size
+  /-- A validator with a registration takes the key and VRF root of its last one.
+
+  A registration of a legacy key of a validator does not count.
+
+  Another validator takes its legacy keys and exits now, unless sooner.
+
+  Unless slashed, it becomes withdrawable after the unregistered delay, unless sooner. -/
+  validators : ∀ (position : Nat) (validator : Validator),
+    pre.validators.data[position]? = some validator →
+      after.validators.data[position]? = some
+        (match (getValidatorPqRegistrations pre).findRev?
+            (·.validatorIndex == position.toUInt64) with
+        | some registration =>
+          { validator with
+            pubkey := requestPubkey ⟨pqKey registration.pqData⟩
+            xmssPubkey := ⟨pqKey registration.pqData⟩
+            vrfRoot := pqVrfRoot registration.pqData }
+        | none =>
+          { validator with
+            pubkey := requestPubkey (computeLegacyXmssPubkey validator.pubkey.bytes)
+            xmssPubkey := computeLegacyXmssPubkey validator.pubkey.bytes
+            vrfRoot := computeLegacyVrfRoot validator.pubkey.bytes
+            exitEpoch := min validator.exitEpoch (getCurrentEpoch pre)
+            withdrawableEpoch := if validator.slashed then validator.withdrawableEpoch
+              else min validator.withdrawableEpoch
+                (getCurrentEpoch pre + config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY) })
   /-- The pending deposits keep their number. -/
   pendingDepositsSize : (after.pendingDeposits (by decide)).data.size =
     (pre.pendingDeposits (by decide)).data.size
@@ -567,14 +636,6 @@ structure UpgradedToPq (config : Config) (pre : BeaconState preset .hegota)
             (after.validators.data[·]?) with
         | some validator => { deposit with pubkey := requestPubkey validator.xmssPubkey }
         | none => deposit)
-  /-- The pending partial withdrawals stay. -/
-  pendingPartialWithdrawals : (after.pendingPartialWithdrawals (by decide)).data =
-    (pre.pendingPartialWithdrawals (by decide)).data
-  /-- The pending consolidations stay. -/
-  pendingConsolidations : (after.pendingConsolidations (by decide)).data =
-    (pre.pendingConsolidations (by decide)).data
-  /-- The proposer lookahead stays. -/
-  proposerLookahead : after.proposerLookahead (by decide) = pre.proposerLookahead (by decide)
   /-- The builders keep their number. -/
   buildersSize : (after.builders (by decide)).data.size = (pre.builders (by decide)).data.size
   /-- A builder with a registration takes the key of the last one of its BLS key.
@@ -595,12 +656,6 @@ structure UpgradedToPq (config : Config) (pre : BeaconState preset .hegota)
             pubkey := requestPubkey (computeLegacyXmssPubkey builder.pubkey.bytes)
             withdrawableEpoch := min builder.withdrawableEpoch (getCurrentEpoch pre)
             xmssPubkey := computeLegacyXmssPubkey builder.pubkey.bytes })
-  /-- The next builder of the withdrawal sweep stays. -/
-  nextWithdrawalBuilderIndex : after.nextWithdrawalBuilderIndex (by decide) =
-    pre.nextWithdrawalBuilderIndex (by decide)
-  /-- The availability bits of execution payloads stay. -/
-  executionPayloadAvailability : after.executionPayloadAvailability (by decide) =
-    pre.executionPayloadAvailability (by decide)
   /-- A payment slot stays if it holds no bid or its builder registered, and else is emptied. -/
   builderPendingPayments : ∀ (slot : Nat) (inside : slot < 2 * preset.SLOTS_PER_EPOCH.toNat),
     (after.builderPendingPayments (by decide)).elements[slot] =
@@ -621,26 +676,16 @@ structure UpgradedToPq (config : Config) (pre : BeaconState preset .hegota)
               (fun builder =>
                 !(getBuilderPqRegistrations pre).any (·.builderPubkey == builder.pubkey)) &&
             decide (quorum ≤ payment.weight)).map (·.withdrawal)
-  /-- The latest bid stays, as a bid of PQ. -/
-  latestExecutionPayloadBid : after.latestExecutionPayloadBid (by decide) =
-    carryBid (by decide) (pre.latestExecutionPayloadBid (by decide))
-  /-- The expected withdrawals of the payload stay. -/
-  payloadExpectedWithdrawals : (after.payloadExpectedWithdrawals (by decide)).data =
-    (pre.payloadExpectedWithdrawals (by decide)).data
   /-- Each payload committee of the window keeps its first members, as many as at PQ. -/
   ptcWindow : (after.ptcWindow (by decide)).elements.toList.map (·.toList) =
     (pre.ptcWindow (by decide)).elements.toList.map (·.toList.take (ptcSize preset .pq).toNat)
-  /-- The validator preregistrations start empty. -/
-  validatorPreregistrations : (after.validatorPreregistrations (by decide)).data = #[]
-  /-- The builder preregistrations start empty. -/
-  builderPreregistrations : (after.builderPreregistrations (by decide)).data = #[]
   /-- The window of aggregation committees is the one computed on the result with it empty. -/
   aggregationCommitteeWindow : initializeAggregationCommitteeWindow config
       { after with aggregationCommitteeWindow := fun _ => Vector.replicate _ ⟨#[]⟩ } =
     .ok (after.aggregationCommitteeWindow (by decide))
   /-- Each position of the registry fits a 64-bit validator index. -/
   registryFits : pre.validators.data.size ≤ 2 ^ 64
-  /-- The withdrawable epoch of each unregistered validator that is not slashed fits 64 bits. -/
+  /-- For each unregistered validator not slashed, the current epoch plus the delay fits 64 bits. -/
   delayFits : ∀ (position : Nat) (validator : Validator),
     pre.validators.data[position]? = some validator →
       (getValidatorPqRegistrations pre).findRev? (·.validatorIndex == position.toUInt64) = none →
@@ -731,28 +776,58 @@ theorem upgradeToPq_eq_ok_iff {pre : BeaconState preset .hegota}
     have fields : upgradePqFields config pre after.validators.data
         (after.builderPendingPayments (by decide)) (after.builderPendingWithdrawals (by decide))
         (after.ptcWindow (by decide)) =
-          { after with aggregationCommitteeWindow := fun _ => Vector.replicate _ ⟨#[]⟩ } := by
-      have deposits : computePendingDeposits pre after.validators.data =
-          after.pendingDeposits (by decide) :=
-        forkList_ext (eq_of_getElem?_some (computePendingDeposits_size pre _)
-          upgraded.pendingDepositsSize
-          (fun _ _ deposit => computePendingDeposits_getElem? upgraded.validatorsSize deposit)
-          upgraded.pendingDeposits)
-      have builders := computeBuilders_eq_iff.mpr ⟨upgraded.buildersSize, upgraded.builders⟩
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := upgraded
-      cases after
-      unfold upgradePqFields
-      -- Each field is a hypothesis, or a function on an empty domain.
-      congr 1 <;> (try funext _) <;> first
-        | assumption
-        | exact absurd ‹_› (by decide)
-        | exact RootedForkList.ext rfl
-        | (apply Eq.symm; assumption)
-        | (apply forkList_ext; apply Eq.symm; assumption)
-        | (apply progressiveList_ext; apply Eq.symm; assumption)
+          { after with aggregationCommitteeWindow := fun _ => Vector.replicate _ ⟨#[]⟩ } :=
+      upgradePqFields_eq_iff.mpr ⟨{ upgraded.toCarriedToPq with }, rfl,
+        forkList_ext (eq_of_getElem?_some upgraded.pendingDepositsSize
+          (computePendingDeposits_size pre _) upgraded.pendingDeposits
+          (fun _ _ deposit => computePendingDeposits_getElem? upgraded.validatorsSize deposit)),
+        (computeBuilders_eq_iff.mpr ⟨upgraded.buildersSize, upgraded.builders⟩).symm,
+        rfl, rfl, rfl, rfl⟩
     refine upgradeToPq_ok_iff.mpr ⟨_, _, _, _, after.aggregationCommitteeWindow (by decide),
       computed, paid, withdrawn, cut, by rw [fields]; exact upgraded.aggregationCommitteeWindow, ?_⟩
     rw [fields]
+
+/-- A validator migrates to PQ exactly when it takes the value that the upgrade contract states.
+
+That value comes from the last registration of its index, or else from its legacy keys.
+
+Without a registration, and unless slashed, the current epoch plus the delay must fit 64 bits. -/
+theorem pqMigrated_iff {pre : BeaconState preset .hegota} {index : ValidatorIndex}
+    {validator migrated : Validator} :
+    PqMigrated config pre index validator migrated ↔
+      migrated =
+          (match (getValidatorPqRegistrations pre).findRev? (·.validatorIndex == index) with
+          | some registration =>
+            { validator with
+              pubkey := requestPubkey ⟨pqKey registration.pqData⟩
+              xmssPubkey := ⟨pqKey registration.pqData⟩
+              vrfRoot := pqVrfRoot registration.pqData }
+          | none =>
+            { validator with
+              pubkey := requestPubkey (computeLegacyXmssPubkey validator.pubkey.bytes)
+              xmssPubkey := computeLegacyXmssPubkey validator.pubkey.bytes
+              vrfRoot := computeLegacyVrfRoot validator.pubkey.bytes
+              exitEpoch := min validator.exitEpoch (getCurrentEpoch pre)
+              withdrawableEpoch := if validator.slashed then validator.withdrawableEpoch
+                else min validator.withdrawableEpoch
+                  (getCurrentEpoch pre + config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY) }) ∧
+        ((getValidatorPqRegistrations pre).findRev? (·.validatorIndex == index) = none →
+          validator.slashed = false →
+            (getCurrentEpoch pre).toNat +
+              config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64) := by
+  unfold PqMigrated
+  rw [validatorPqData_getElem?_eq]
+  cases (getValidatorPqRegistrations pre).findRev? (·.validatorIndex == index) <;>
+    simp [and_comm]
+
+/-- After the upgrade to PQ, the validator at each position is the one there before, migrated. -/
+theorem UpgradedToPq.pqMigrated {pre : BeaconState preset .hegota}
+    {after : BeaconState preset .pq} (upgraded : UpgradedToPq config pre after) {position : Nat}
+    {validator migrated : Validator} (before : pre.validators.data[position]? = some validator)
+    (now : after.validators.data[position]? = some migrated) :
+    PqMigrated config pre position.toUInt64 validator migrated := by
+  have image := upgraded.validators position validator before
+  rw [now] at image
+  exact pqMigrated_iff.mpr ⟨Option.some.inj image, upgraded.delayFits position validator before⟩
 
 end EthLib.Consensus

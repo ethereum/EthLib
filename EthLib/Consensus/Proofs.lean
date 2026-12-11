@@ -176,6 +176,7 @@ public import EthLib.Consensus.Proofs.DataAvailability.Column
 public import EthLib.Consensus.Proofs.DataAvailability.ColumnReads
 public import EthLib.Consensus.Proofs.DataAvailability.Custody
 public import EthLib.Consensus.Proofs.DataAvailability.DataColumnRandomOracle
+public import EthLib.Consensus.Proofs.DataAvailability.PartialSidecarSize
 public import EthLib.Consensus.Proofs.DataAvailability.Sampling
 public import EthLib.Consensus.Proofs.DataAvailability.SamplingRandomOracle
 public import EthLib.Consensus.Proofs.DepositPubkey
@@ -414,6 +415,7 @@ public import EthLib.Consensus.Proofs.Transition.PendingTail
 public import EthLib.Consensus.Proofs.Transition.PqBuilderRegistrationReplay
 public import EthLib.Consensus.Proofs.Transition.PqDepositLifecycle
 public import EthLib.Consensus.Proofs.Transition.PqPtcSelection
+public import EthLib.Consensus.Proofs.Transition.PqRegistrationContracts
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationRemovals
 public import EthLib.Consensus.Proofs.Transition.PqRegistrations
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationInterchange

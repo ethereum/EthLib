@@ -6,6 +6,7 @@ public import EthLib.Consensus.Proofs.Transition.StarkStatements
 import EthLib.Cryptography.Proofs.Bls.AggregatePerm
 import EthLib.Consensus.Proofs.Gossip.Attestation
 import EthLib.Consensus.Proofs.HonestValidator
+import EthLib.Consensus.Proofs.HonestPqContracts
 import EthLib.Base.Proofs.Forall2
 import Mathlib.Data.List.Sort
 
@@ -394,25 +395,6 @@ theorem getAttestationStatements_constructAggregateOfSingleAttestations
     simp only [validatorOk, Except.ok.injEq] at read
     exact ⟨validator, rfl, read⟩
 
-/-- From PQ the signatures of an aggregate are those of the members that attest, in order.
-
-Each is the signature of the first single attestation of the committee with the data of its member.
--/
-theorem getAggregateXmssSignatures_ok {state : BeaconState preset fork} {pq : .pq ≤ fork}
-    {data : AttestationData} {committeeIndex : CommitteeIndex}
-    {singles : List (SingleAttestation fork)} {signatures : Array XMSSSignature}
-    (signed : getAggregateXmssSignatures config state pq data committeeIndex singles =
-      .ok signatures) :
-    ∃ committee, getBeaconCommittee config state data.slot committeeIndex = .ok committee ∧
-      signatures.toList = committee.toList.filterMap fun member =>
-        ((committeeSingles data committeeIndex singles).find?
-            (·.attesterIndex = member)).map (·.xmssSignature pq) := by
-  unfold getAggregateXmssSignatures at signed
-  obtain ⟨committee, committeeOk, signed⟩ := bind_ok_iff.mp signed
-  simp only [pure, Except.pure, Except.ok.injEq] at signed
-  subst signed
-  exact ⟨committee, mapError_ok_iff.mp committeeOk, by simp⟩
-
 /-- From PQ the STARK proof of an aggregate of honest single attesters passes its statement check.
 
 Each attester's leanXMSS key must accept the signatures of its secret key at the leaf used.
@@ -450,7 +432,8 @@ theorem verifyAggregates_constructAggregateOfSingleAttestations {state : BeaconS
   obtain ⟨statements, stated⟩ := stated
   obtain ⟨committee, domain, root, statement, committeeOk, domained, rooted, rfl, message, keys⟩ :=
     getAttestationStatements_constructAggregateOfSingleAttestations pq built stated
-  obtain ⟨other, otherOk, listed⟩ := getAggregateXmssSignatures_ok signed
+  obtain ⟨other, otherOk, listed⟩ := getAggregateXmssSignatures_eq_ok_iff.mp signed
+  simp only [← committeeSingles_find?] at listed
   rw [committeeOk, Except.ok.injEq] at otherOk
   subst otherOk
   refine ⟨_, stated, verifyAggregates_getAggregateStark pq proves stated ?_ ?_ proved⟩

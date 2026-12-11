@@ -18,6 +18,10 @@ A snapshot made from finalized roots and a count carries the root they compute.
 
 So it passes its own root check.
 
+A snapshot computes a root exactly when its count and its roots fit the tree.
+
+The root is then that climb, with the count mixed in.
+
 The genesis root of the first deposits is the SSZ root of their list, within its limit.
 -/
 
@@ -198,6 +202,71 @@ theorem DepositTreeSnapshot.calculateRoot_of_fromTreeParts {finalized : List Roo
   obtain ⟨root, computed, held, rooted, counted, -, -⟩ :=
     DepositTreeSnapshot.fromTreeParts_eq_ok_iff.mp made
   rw [DepositTreeSnapshot.calculateRoot, held, counted, computed, rooted]
+
+/-- A snapshot computes a root exactly when two conditions hold.
+
+Its count is below the number of leaves of the tree.
+
+Its finalized roots number the set bits of the count among the levels of the tree.
+
+The root then mixes the count, as a 32-byte little-endian word, into the climb from the zero leaf.
+
+For a set bit, a level of the climb takes the next finalized root, from the last one.
+
+For a clear bit, it takes the zero subtree of that level. -/
+theorem DepositTreeSnapshot.calculateRoot_eq_ok_iff {snapshot : DepositTreeSnapshot}
+    {root : Root} :
+    snapshot.calculateRoot = .ok root ↔
+      let count := snapshot.depositCount.toNat
+      let depth := DEPOSIT_CONTRACT_TREE_DEPTH.toNat
+      let pending := snapshot.finalized.data.toList.reverse
+      count < 2 ^ depth ∧
+        pending.length = ((List.range depth).filter count.testBit).length ∧
+        (⟨root.toArray⟩ : ByteArray) = mixIn
+          ⟨(Cryptography.Merkle.climb (m := Id) (fun _ => DepositMerkleTree.hashPair)
+            ⟨0, count⟩ (DepositMerkleTree.zeroNode 0)
+            ((List.range depth).map fun i =>
+              if count.testBit i then
+                pending.getD ((List.range i).filter count.testBit).length
+                  (DepositMerkleTree.zeroNode 0)
+              else DepositMerkleTree.zeroNode i)).run.toArray⟩
+          (uintBytes bytesPerChunk count) := by
+  have depth : DEPOSIT_CONTRACT_TREE_DEPTH.toNat = 32 := rfl
+  -- Below the capacity, the count mixes in, and the root is fixed by its bytes.
+  have mixes : ∀ top : Root, snapshot.depositCount.toNat < 2 ^ 256 →
+      (DepositMerkleTree.mixInCount top snapshot.depositCount.toNat = .ok root ↔
+        (⟨root.toArray⟩ : ByteArray) =
+          mixIn ⟨top.toArray⟩ (uintBytes bytesPerChunk snapshot.depositCount.toNat)) := by
+    intro top small
+    obtain ⟨mixed, made, bytes⟩ := DepositMerkleTree.mixInCount_eq_ok top small
+    rw [made, Except.ok.injEq, ← bytes]
+    exact ⟨fun same => same ▸ rfl,
+      fun same => (Vector.toArray_inj.mp (congrArg ByteArray.data same)).symm⟩
+  simp only [DepositTreeSnapshot.calculateRoot, DepositTreeSnapshot.calculateRootOf,
+    DepositTreeSnapshot.climbFinalized, bind, Except.bind, throw, throwThe,
+    MonadExceptOf.throw, pure, Except.pure]
+  by_cases full : 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat ≤ snapshot.depositCount.toNat
+  · simp only [full, ↓reduceIte, reduceCtorEq, false_iff, not_and]
+    exact fun below => absurd full (Nat.not_le_of_lt below)
+  · simp only [full, ↓reduceIte, Nat.lt_of_not_le full, true_and]
+    have small : snapshot.depositCount.toNat < 2 ^ 256 := by
+      rw [depth] at full
+      omega
+    cases found : DepositTreeSnapshot.finalizedSiblings snapshot.finalized.data.toList.reverse
+        snapshot.depositCount.toNat 0 DEPOSIT_CONTRACT_TREE_DEPTH.toNat with
+    | error error =>
+      simp only [reduceCtorEq, false_iff, not_and]
+      intro counted
+      have computed := (DepositTreeSnapshot.finalizedSiblings_eq_ok_iff
+        (pending := snapshot.finalized.data.toList.reverse) (size := snapshot.depositCount.toNat)
+        (level := 0) (levels := DEPOSIT_CONTRACT_TREE_DEPTH.toNat)).mpr
+        ⟨by simpa only [Nat.zero_add] using counted, rfl⟩
+      rw [found] at computed
+      cases computed
+    | ok siblings =>
+      obtain ⟨counted, rfl⟩ := DepositTreeSnapshot.finalizedSiblings_eq_ok_iff.mp found
+      simp only [Nat.zero_add] at counted
+      simp only [mixes _ small, counted, true_and, Nat.shiftRight_zero, Nat.zero_add]
 
 /-- The genesis root of the first deposits is the SSZ root of their list.
 
