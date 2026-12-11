@@ -4,7 +4,7 @@ public import EthLib.Consensus.Containers.SyncCommittee
 public import EthLib.Consensus.Proofs.Containers.Misc
 
 /-!
-# Proofs: the sync committee containers are lawful
+# Proofs: the sync committee containers and the keys of their signers
 
 Each container has distinct field names, and converts to and from its fields.
 
@@ -59,7 +59,7 @@ private theorem map_filter_zip_eq_filterMap_zip {β : Type} : ∀ (keys : List �
 
 /-- The keys of the members whose bit is set are the bits zipped with the keys, kept on the bit.
 
-The rule of the light client writes the list in this form, and the definition is equal to it. -/
+The light client specification writes the list in this form, bits first. -/
 theorem SyncCommittee.participantKeys_eq_filterMap_zip (committee : SyncCommittee preset)
     (bits : Bitvector preset.SYNC_COMMITTEE_SIZE.toNat) :
     committee.participantKeys bits =

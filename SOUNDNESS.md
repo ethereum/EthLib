@@ -11826,10 +11826,11 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The sync check reads keys that are not always members' keys, as above, and only member keys are shown to have deposits.
   So `DirectSafety.syncAggregateCalls` (`Consensus/Proofs/DirectSafety/Signatures.lean`) states, from Altair, a call for each accepted sync check of a run, when the reads of the call succeed.
   The call holds the signers' keys, those of the members whose bit is set, in committee order, and the signature of the aggregate (`DirectSafety.syncAggregateCall`, same file).
-  Those keys are `SyncCommittee.participantKeys` (`Consensus/Containers/SyncCommittee.lean`), the one definition that the sync check of a block and the signature check of a light client update also read.
   Its message is the signing root of the block root at the slot before the state's, under `DOMAIN_SYNC_COMMITTEE`.
   It reads the state after the operations of its block, as the sync check does.
-  `DirectSafety.syncAggregateCalls_complete` (same file) shows that those reads succeed for each block of a run at a fork from Altair on, so each such block has its call.
+  The signers' keys are `SyncCommittee.participantKeys` (`Consensus/Containers/SyncCommittee.lean`).
+  The signature check of a light client update reads the same definition, and the sync check of a block reads it when at most half of the committee signs.
+  `DirectSafety.syncAggregateCalls_complete` (`Consensus/Proofs/DirectSafety/Signatures.lean`) shows that the reads of the call succeed for each block of a run at a fork from Altair on, so each such block has its call.
   A key can hold several seats of a sync committee.
   The call lists it once for each of its seats whose bit is set, and each count below takes every listing.
   `DirectSafety.syncAggregateCalls_syncAggregateVerify` (same file) shows that the sync check of BLS, `syncAggregateVerify` with the BLS checks, accepts each sync aggregate call of a run from a Phase 0 genesis built from deposits under the BLS checks.
