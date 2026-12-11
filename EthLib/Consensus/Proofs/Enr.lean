@@ -12,7 +12,7 @@ The digest stays the same at every epoch from the current one up to the next for
 
 At a BPO epoch, the fork does not change, so the next fork version is the current version.
 
-A node reading a record built from these entries, at the writer's fork, gets them back.
+A record built from these entries reads back at the writer's fork and subnet count.
 
 A node never disconnects for a different next fork before the earlier next fork epoch.
 -/
@@ -161,21 +161,25 @@ theorem nextForkVersion_of_nextDigestEpoch {config : Config} {genesisValidatorsR
 
 /-! ## Reading back the written entries -/
 
-/-- A record built from the consensus pairs of a node reads back its entries at the node's fork.
+/-- A record built from a node's consensus pairs reads back at the node's fork and subnet count.
 
 The sync committee subnets read back from Altair, the custody group count and `nfd` from Fulu. -/
 theorem readConsensusEntries_consensusPairs {config : Config} {genesisValidatorsRoot : Root}
-    {epoch : Epoch} {count : UInt64} [NeZero count.toNat] {attnets : Attnets count}
-    {syncnets : Syncnets} {cgc : UInt64} {pairs : List (ByteArray × Serialization.Rlp.Item)}
-    {eth2 : EnrForkId} {nfd : ForkDigest} {sk : Fn} {seq : UInt64} {r : Enr}
+    {epoch : Epoch}
+    -- The SSZ laws of a bit vector assume at least one bit, so at least one attestation subnet.
+    [NeZero config.ATTESTATION_SUBNET_COUNT.toNat]
+    {attnets : Attnets config.ATTESTATION_SUBNET_COUNT} {syncnets : Syncnets} {cgc : UInt64}
+    {pairs : List (ByteArray × Serialization.Rlp.Item)} {eth2 : EnrForkId} {nfd : ForkDigest}
+    {sk : Fn} {seq : UInt64} {r : Enr}
     (hp : consensusPairs config genesisValidatorsRoot epoch attnets syncnets cgc = .ok pairs)
     (heth2 : enrForkId config genesisValidatorsRoot epoch = .ok eth2)
     (hnfd : nextForkDigest config genesisValidatorsRoot epoch = .ok nfd)
     (hr : makeRecordV4 sk seq pairs = .ok r) :
-    readConsensusEntries count (config.consensusForkAtEpoch epoch) r = .ok ⟨eth2, some attnets,
-      if .altair ≤ config.consensusForkAtEpoch epoch then some syncnets else none,
-      if .fusaka ≤ config.consensusForkAtEpoch epoch then some cgc else none,
-      if .fusaka ≤ config.consensusForkAtEpoch epoch then some nfd else none⟩ := by
+    readConsensusEntries config.ATTESTATION_SUBNET_COUNT (config.consensusForkAtEpoch epoch) r =
+      .ok ⟨eth2, some attnets,
+        if .altair ≤ config.consensusForkAtEpoch epoch then some syncnets else none,
+        if .fusaka ≤ config.consensusForkAtEpoch epoch then some cgc else none,
+        if .fusaka ≤ config.consensusForkAtEpoch epoch then some nfd else none⟩ := by
   simp only [consensusPairs, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at hp
   obtain ⟨eth2', h1, eth2Bytes, heb, attB, hab, synB, hsb, nfd', h2, hpairs⟩ := hp
   rw [heth2, Except.ok.injEq] at h1
@@ -231,9 +235,9 @@ theorem readConsensusEntries_consensusPairs {config : Config} {genesisValidators
 
 /-- Once Fulu has an epoch, a record built from the consensus pairs holds `cgc` and `nfd`. -/
 private theorem lookup_fulu_of_consensusPairs {config : Config} {genesisValidatorsRoot : Root}
-    {epoch : Epoch} {count : UInt64} {attnets : Attnets count} {syncnets : Syncnets} {cgc : UInt64}
-    {pairs : List (ByteArray × Serialization.Rlp.Item)} {nfd : ForkDigest} {sk : Fn}
-    {seq : UInt64} {r : Enr}
+    {epoch : Epoch} {attnets : Attnets config.ATTESTATION_SUBNET_COUNT} {syncnets : Syncnets}
+    {cgc : UInt64} {pairs : List (ByteArray × Serialization.Rlp.Item)} {nfd : ForkDigest}
+    {sk : Fn} {seq : UInt64} {r : Enr}
     (hp : consensusPairs config genesisValidatorsRoot epoch attnets syncnets cgc = .ok pairs)
     (hnfd : nextForkDigest config genesisValidatorsRoot epoch = .ok nfd)
     (hr : makeRecordV4 sk seq pairs = .ok r)
@@ -255,9 +259,9 @@ private theorem lookup_fulu_of_consensusPairs {config : Config} {genesisValidato
 
 This holds at every epoch, before Fulu too, as a node must write it once Fulu has an epoch. -/
 theorem lookup_cgc_of_consensusPairs {config : Config} {genesisValidatorsRoot : Root}
-    {epoch : Epoch} {count : UInt64} {attnets : Attnets count} {syncnets : Syncnets} {cgc : UInt64}
-    {pairs : List (ByteArray × Serialization.Rlp.Item)} {nfd : ForkDigest} {sk : Fn}
-    {seq : UInt64} {r : Enr}
+    {epoch : Epoch} {attnets : Attnets config.ATTESTATION_SUBNET_COUNT} {syncnets : Syncnets}
+    {cgc : UInt64} {pairs : List (ByteArray × Serialization.Rlp.Item)} {nfd : ForkDigest}
+    {sk : Fn} {seq : UInt64} {r : Enr}
     (hp : consensusPairs config genesisValidatorsRoot epoch attnets syncnets cgc = .ok pairs)
     (hnfd : nextForkDigest config genesisValidatorsRoot epoch = .ok nfd)
     (hr : makeRecordV4 sk seq pairs = .ok r)
@@ -269,9 +273,9 @@ theorem lookup_cgc_of_consensusPairs {config : Config} {genesisValidatorsRoot : 
 
 This holds at every epoch, before Fulu too, as a node must write it once Fulu has an epoch. -/
 theorem lookup_nfd_of_consensusPairs {config : Config} {genesisValidatorsRoot : Root}
-    {epoch : Epoch} {count : UInt64} {attnets : Attnets count} {syncnets : Syncnets} {cgc : UInt64}
-    {pairs : List (ByteArray × Serialization.Rlp.Item)} {nfd : ForkDigest} {sk : Fn}
-    {seq : UInt64} {r : Enr}
+    {epoch : Epoch} {attnets : Attnets config.ATTESTATION_SUBNET_COUNT} {syncnets : Syncnets}
+    {cgc : UInt64} {pairs : List (ByteArray × Serialization.Rlp.Item)} {nfd : ForkDigest}
+    {sk : Fn} {seq : UInt64} {r : Enr}
     (hp : consensusPairs config genesisValidatorsRoot epoch attnets syncnets cgc = .ok pairs)
     (hnfd : nextForkDigest config genesisValidatorsRoot epoch = .ok nfd)
     (hr : makeRecordV4 sk seq pairs = .ok r)

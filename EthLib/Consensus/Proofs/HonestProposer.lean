@@ -1318,8 +1318,9 @@ theorem lookup_cgc_of_advertiseCustody {metadata' : MetaData config fork}
     {status' : Status fork}
     (advertised :
       advertiseCustody metadata status fulu requirement slot = .ok (metadata', status'))
-    {genesisValidatorsRoot : Root} {epoch : Epoch} {count : UInt64}
-    {attnets : Networking.Enr.Attnets count} {syncnets : Networking.Enr.Syncnets}
+    {genesisValidatorsRoot : Root} {epoch : Epoch}
+    {attnets : Networking.Enr.Attnets config.ATTESTATION_SUBNET_COUNT}
+    {syncnets : Networking.Enr.Syncnets}
     {pairs : List (ByteArray × Serialization.Rlp.Item)} {nfd : ForkDigest}
     {sk : Cryptography.Secp256k1.Fn} {seq : UInt64} {record : Networking.Enr.Enr}
     (written : consensusPairs config genesisValidatorsRoot epoch attnets syncnets

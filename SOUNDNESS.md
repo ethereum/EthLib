@@ -4314,13 +4314,14 @@ It holds the digest now, then the version and the epoch of the next fork.
 From Fulu, the next fork is the next epoch at which the digest can change, as the [Fulu networking text](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/fulu/p2p-interface.md#L865-L954) asks.
 So it counts the epochs of the blob schedule.
 `nextForkDigest` gives the `nfd` value, the digest at that epoch, or four zero bytes when no fork is planned.
-`consensusPairs` writes all the entries as pairs for a new record.
+`consensusPairs` writes all the entries as pairs for a new record, with as many attestation subnets as its configuration has.
 `mayDisconnect` says when a node may leave a peer for its fork entries.
 
 `computeForkDigest_of_lt_nextForkEpoch` (`Consensus/Proofs/Enr.lean`) states that the digest is the same at every epoch from the current one up to the next fork epoch.
 A next digest epoch that is the first epoch of no consensus fork is a BPO epoch.
 `nextForkVersion_of_nextDigestEpoch` states that before such an epoch, the next version is the current one.
-`readConsensusEntries_consensusPairs` states that a node reading a record built from these pairs, at the writer's fork, gets back the values written.
+`readConsensusEntries_consensusPairs` states that a node reading a record built from these pairs, at the writer's fork and with the count of attestation subnets of the writer's configuration, gets back the values written.
+It assumes a configuration with at least one attestation subnet, which the SSZ laws of a bit vector need.
 `lookup_cgc_of_consensusPairs` and `lookup_nfd_of_consensusPairs` state that once Fulu has an epoch, such a record holds `cgc` and `nfd` at every epoch, as the Fulu text requires.
 `mayDisconnect_of_lt` states that with the same digest, a node never disconnects before the earlier of the two next fork epochs.
 `mayDisconnect_of_le` states that it may from then on, when the entries differ.
