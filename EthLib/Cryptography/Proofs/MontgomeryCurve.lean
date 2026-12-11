@@ -79,6 +79,20 @@ theorem Represents.uCoord_eq {X Z : F} {Q : (curve A).Point} (h : Represents X Z
   | zero => simp [uCoord, Point.xRep]
   | some u v hv => simp [uCoord, Point.xRep, mul_right_comm t u, ht]
 
+/-- An affine point `(u, v)` has the pair `(u : 1)`. -/
+theorem Represents.some {u v : F} (h : (curve A).Nonsingular u v) :
+    Represents u 1 (Point.some u v h) :=
+  ⟨1, one_ne_zero, by simp [Point.xRep], by simp [Point.xRep]⟩
+
+/-- Only the point at infinity has a pair `(X : 0)`. -/
+theorem Represents.eq_zero {X : F} {Q : (curve A).Point} (h : Represents X 0 Q) : Q = 0 := by
+  obtain ⟨t, ht, -, hz⟩ := h
+  cases Q with
+  | zero => rfl
+  | some u v hv =>
+    simp only [Point.xRep, Matrix.cons_val_one, Matrix.cons_val_zero, mul_one] at hz
+    exact absurd hz.symm ht
+
 /-- The addition-and-subtraction map of the curve, written out. -/
 private lemma addSubMap_curve (v : Fin 3 → F) :
     (addSubMap (curve A) · |>.eval v) =

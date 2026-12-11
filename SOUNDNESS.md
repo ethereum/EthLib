@@ -1001,7 +1001,15 @@ After the pending swap, the ladder ends with projective u-coordinates of `[k] P`
 `x25519_eq_encodeUCoordinate_zero_of_decodeUCoordinate_eq_zero` covers the input u-coordinate `0`, which `ladder_represents` excludes.
 X25519 of every encoding of `0` is 32 zero bytes, for every key, and `x25519_encodeUCoordinate_zero` states it for the canonical encoding.
 With `u = 0`, each step sets the second coordinate of both pairs to `0`, so the final division gives `0` for every key.
-No theorem states the all-zero output for the other inputs of small order, though RFC 7748 §6.1 says that they produce it.
+`x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero` (`Proofs/X25519/SmallOrder.lean`) gives the all-zero output of RFC 7748 §6.1 for every input of small order on the curve.
+For a point `P` of the curve with `8 • P = 0`, X25519 of every input that decodes to the u-coordinate of `P` is 32 zero bytes, for every key.
+A clamped scalar is a multiple of 8, so it sends `P` to the point at infinity, and the ladder then ends with the projective u-coordinate `Z = 0`.
+RFC 7748 §4.1 gives the curve the order `8 ℓ`, so its points of order dividing 8 are the point at infinity and seven points with four u-coordinates; no theorem proves the order of the curve.
+The same file names them, from a v-coordinate that solves the curve equation and three doublings of the ladder that the kernel evaluates.
+They are `u = 1` and the two u-coordinates `smallOrderU₁` and `smallOrderU₂`, of orders 4 and 8 in RFC 7748; the theorems show only that 8 times each point is the point at infinity.
+`u = 0`, the point of order 2, is the case above.
+`decodeUCoordinate_toLE_modulus` and `decodeUCoordinate_toLE_modulus_add_one` show that the non-canonical encodings `p` and `p + 1` decode to `0` and `1`, so they give the same output.
+The input `u = p - 1` of RFC 7748 §6.1 lies on the quadratic twist of the curve, so these theorems do not cover it.
 No theorem covers a u-coordinate on the quadratic twist of the curve, though X25519 accepts it.
 No theorem assumes or bounds the hardness of the Diffie-Hellman problem on the curve.
 
