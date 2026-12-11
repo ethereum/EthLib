@@ -5918,7 +5918,15 @@ It also shows that the contributions name distinct subcommittees below the numbe
 Every check reads that one state: the shuffle of the epoch of the slot, the committees at the slot, the keys of the registry and the domain of the target epoch.
 The network aggregates share one data, and each names exactly one committee of its slot, with one aggregation bit per member of it.
 `validateAggregateAndProof` checks each aggregate alone: it rejects an aggregate that names other than one committee or has other than one bit per member of it.
-It reads that committee in the state of the vote's target, and no theorem relates that state to the state of the theorem.
+It reads that committee in the state of the voted block, advanced to the start of the target epoch when the block is earlier (`Store.blockStateAtEpoch`).
+consensus-specs reads it in the head state instead; EthLib reads the voted block's state, so that the committee is the vote's own on its branch.
+From Electra, `onChainAggregate_checks_of_gossip` (`Consensus/Proofs/OnChainAggregate.lean`) takes that state as the state of the theorem.
+Gossip may accept each network aggregate at its own time, against its own store, and the theorem asks that each of those stores give that state for the vote.
+`AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) reads from the acceptance of each the checks that it passes there: the target is the epoch of the slot, the committee index is below the count, the bits have one bit per member, the aggregate has an attester, and its indexed form passes `isValidIndexedAttestation`.
+When their committees differ, the on-chain aggregate of them then passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at that state.
+From Gloas, the theorem also takes the registry bound of `nodup_flatten_of_distinct_committees` at that state, which gossip does not check; before Gloas the type of the state gives it.
+It takes the 64-bit bound of that theorem from the shuffle that gossip runs, which has at most `2^40` active validators, when the preset allows fewer than `2^24` committees in an epoch, as the mainnet and minimal presets do.
+No theorem relates that state to the state of the block that includes the aggregate.
 Nothing in gossip makes aggregates share one data; the proposer, not gossip, groups the aggregates by their data.
 Their committees differ, and no validator attests in two of them.
 A proposer that joins two aggregates of one committee breaks the condition that the committees differ, and the theorem then says nothing.
