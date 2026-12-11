@@ -13,6 +13,8 @@ Within one fork, slots and blocks keep the keys of the registry as a prefix of t
 
 They keep the fork versions and the genesis validators root.
 
+So do the steps of a block up to each of its attestations.
+
 Two such runs from one state carry the committee check and the indexed check of an attestation.
 -/
 
@@ -45,6 +47,10 @@ theorem SigningContextKept.trans {first second third : BeaconState preset fork}
   ⟨one.keys.trans two.keys, two.forkVersions.trans one.forkVersions,
     two.genesisValidatorsRoot.trans one.genesisValidatorsRoot⟩
 
+/-- A frame keeps what a signature check reads. -/
+theorem SigningContextKept.of_frame (frame : Frame state after) : SigningContextKept state after :=
+  ⟨frame.pubkeysPrefix, frame.forkVersions, frame.genesisValidatorsRoot⟩
+
 /-- One slot keeps what a signature check reads. -/
 theorem signingContextKept_advanceSlot (computed : advanceSlot config checks state = .ok after) :
     SigningContextKept state after :=
@@ -55,37 +61,42 @@ theorem signingContextKept_advanceSlot (computed : advanceSlot config checks sta
 theorem signingContextKept_processBlock {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     SigningContextKept state after :=
-  let frame := frame_processBlock computed
-  ⟨frame.pubkeysPrefix, frame.forkVersions, frame.genesisValidatorsRoot⟩
-
-/-- Some count of slots keeps what a signature check reads. -/
-private theorem signingContextKept_advanceSlots :
-    ∀ {count : Nat} {state after : BeaconState preset fork},
-      advanceSlots config checks count state = .ok after → SigningContextKept state after
-  | 0, state, after, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ SigningContextKept.refl state
-  | count + 1, state, after, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact (signingContextKept_advanceSlot nextOk).trans (signingContextKept_advanceSlots rest)
+  .of_frame (frame_processBlock computed)
 
 /-- Advancing to a later slot keeps what a signature check reads. -/
 theorem signingContextKept_processSlots {slot : Slot}
     (computed : processSlots config checks state slot = .ok after) :
-    SigningContextKept state after := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨-, -, advanced⟩ := computed
-  exact signingContextKept_advanceSlots advanced
+    SigningContextKept state after :=
+  relation_of_processSlots SigningContextKept SigningContextKept.refl
+    (fun one two => one.trans two) (fun ok => signingContextKept_advanceSlot ok) computed
 
 /-- The state transition of a block keeps what a signature check reads. -/
 theorem signingContextKept_stateTransition {signed : SignedBeaconBlock preset fork}
     {validateResult : Bool}
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
-    SigningContextKept state after := by
-  obtain ⟨run, rfl⟩ := stateTransition_steps computed
-  exact (signingContextKept_processSlots run.advancedOk).trans
-    (signingContextKept_processBlock run.block.processedOk)
+    SigningContextKept state after :=
+  relation_of_stateTransition SigningContextKept SigningContextKept.refl
+    (fun one two => one.trans two) (fun ok => signingContextKept_advanceSlot ok)
+    (fun ok => signingContextKept_processBlock ok) computed
+
+/-- A state at which a block runs an attestation follows the state before the block by a run.
+
+It follows the steps before the operations, the slashings and some attestations of the block.
+
+It keeps the committees of nearby epochs and what a signature check reads. -/
+theorem runKept_attestationState {block : BeaconBlock preset fork}
+    {input proposersDone first mid : BeaconState preset fork}
+    (started : OperationsInput config checks engine state block input)
+    (proposers : block.body.proposerSlashings.data.toList.foldlM
+      (processProposerSlashing config checks) input = .ok proposersDone)
+    (slashings : block.body.attesterSlashings.data.toList.foldlM
+      (processAttesterSlashing config checks) proposersDone = .ok first)
+    {parentSlot : Slot} {earlier : List (Attestation preset fork)}
+    -- The attestations that run before it.
+    (attested : earlier.foldlM (processAttestation config checks · parentSlot ·) first = .ok mid) :
+    RunKept state mid ∧ SigningContextKept state mid :=
+  let ⟨frame, active, mixes⟩ := attestationState_kept started proposers slashings attested
+  ⟨.of_frame frame active mixes, .of_frame frame⟩
 
 /-- An indexed attestation valid in one state is valid in another that keeps one common context.
 

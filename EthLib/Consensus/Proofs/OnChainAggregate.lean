@@ -636,13 +636,15 @@ theorem onChainAggregate_checks_of_gossip (electra : .pectra ≤ fork)
   obtain ⟨-, -, _, -, pass⟩ := each aggregate member
   exact pass.valid
 
-/-- From Electra, within one fork, the on-chain aggregate passes two checks at a block's state.
+/-- From Electra, within one fork, the on-chain aggregate passes two checks at a later state.
 
 The aggregates share one data, gossip accepts each of them, their committees differ, and they join.
 
 The checks are those of the committees and of the indexed form, with the BLS checks.
 
-The state that gossip reads for the vote and the state of the block follow one common state by runs.
+The state that gossip reads for the vote and the later state follow one common state by runs.
+
+The later state can be the one at which a block runs the attestation.
 -/
 theorem onChainAggregate_checks_of_gossip_of_runKept (electra : .pectra ≤ fork)
     {config : Config} {signedAggregates : List (SignedAggregateAndProof preset fork)}
@@ -670,10 +672,12 @@ theorem onChainAggregate_checks_of_gossip_of_runKept (electra : .pectra ≤ fork
     (voteContext : SigningContextKept common state)
     (blockContext : SigningContextKept common block)
     -- The epoch of the slot is at most the last epoch of the lookahead of the common state.
+    --
+    -- Two branches that split earlier can read different mixes, and so different committees.
     (final : (computeEpochAtSlot preset data.slot).toNat ≤
       (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
-    -- The activity of that epoch is fixed in the common state.
-    (fixed : computeEpochAtSlot preset data.slot ≤ activityFixedEpoch common)
+    -- The preset fixes activity at least as far ahead, as mainnet and minimal do.
+    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- Each run ends before the mix that the seed of that epoch reads is written again.
     (voteInRing : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset data.slot).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
@@ -699,6 +703,11 @@ theorem onChainAggregate_checks_of_gossip_of_runKept (electra : .pectra ≤ fork
       computeEpochAtSlot preset attestation.data.slot := by
     rw [attestationData, ← sameData signed signedMember]
     exact pass.slotEpoch
+  -- The activity of that epoch is fixed in the common state.
+  have fixed : computeEpochAtSlot preset data.slot ≤ activityFixedEpoch common := by
+    rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
+    have := (computeEpochAtSlot preset data.slot).toNat_lt
+    omega
   rw [← attestationData] at final fixed voteInRing blockInRing
   exact voteRun.attestationChecks electra blockRun voteContext blockContext final fixed
     voteInRing blockInRing slotEpoch checked valid

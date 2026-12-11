@@ -9,10 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `onChainAggregate_checks_of_gossip_of_runKept` (new, `Consensus/Proofs/OnChainAggregate.lean`) carries, from Electra and within one fork, the two checks of `onChainAggregate_checks_of_gossip` from the vote state to the state of a block, when both follow one common state by runs (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  `SigningContextKept` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) names what a run keeps for a signature check: the registry keys as a prefix, the fork versions and the genesis validators root; `signingContextKept_advanceSlot`, `signingContextKept_processBlock`, `signingContextKept_processSlots` and `signingContextKept_stateTransition` build it, as their `runKept_` counterparts build `RunKept`.
+- In Lean, `onChainAggregate_checks_of_gossip_of_runKept` (new, `Consensus/Proofs/OnChainAggregate.lean`) carries, from Electra and within one fork, the two checks of `onChainAggregate_checks_of_gossip` from the vote state to a later state, when both follow one common state by runs (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `runKept_attestationState` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) gives such a run from the state before a block to the state at which the block runs an attestation, where it runs both checks; it reads `attestationState_kept` (new, `Consensus/Proofs/Transition/ActiveKept.lean`).
+  `SigningContextKept` (new, `SigningContextKept.lean`) names what a run keeps for a signature check: the registry keys as a prefix, the fork versions and the genesis validators root; `SigningContextKept.of_frame`, `signingContextKept_advanceSlot`, `signingContextKept_processBlock`, `signingContextKept_processSlots` and `signingContextKept_stateTransition` build it, as their `runKept_` counterparts build `RunKept`.
+  It replaces a private copy of it in `Consensus/Proofs/ForkChoice/JustifiedVotes.lean`.
   `SigningContextKept.isValidIndexedAttestation` and `RunKept.attestationChecks` (new, same file) carry the indexed check, and both checks, between two states that follow one common state.
   `CommitteesKept.attestationCommitteesSize` and `CommitteesKept.checkAttestationCommittees` (new, `Consensus/Proofs/Transition/Committees.lean`) carry the walk over the committees and, from Electra, the committee check between two states with the same committees.
+  `RunKept.of_frame`, `relation_of_processSlots` and `relation_of_stateTransition` (new, `Consensus/Proofs/Transition/RunKept.lean`) build a run within one slot from a frame, and a relation over slots and a block from its steps; `runKept_processBlock`, `runKept_processSlots` and `runKept_stateTransition` now follow from them.
   No existing statement changes.
 
 - In Lean, `DirectSafety.twoRunsAggregateAnyFailProbabilityOn_signedCalls_le_coCdhAdvantage_of_blockCount_le` (new, `Consensus/Proofs/DirectSafety/SignedCallsForgeryStep.lean`) bounds the probability that a header or aggregate call of two runs wins at the oracle's hashes, in one deposit game, for one forger (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
@@ -83,7 +86,7 @@ Not yet released.
 - In Lean, `onChainAggregate_checks_of_gossip` (new, `Consensus/Proofs/OnChainAggregate.lean`) shows that, from Electra, when network aggregates of one data that gossip accepts, with distinct committees, join into an attestation, it passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at the state that gossip reads for their vote (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Gossip may accept each aggregate against its own store, as long as each store gives that state for the vote.
   It takes the registry bound of `nodup_flatten_of_distinct_committees` at that state from Gloas, and a preset that allows fewer than `2^24` committees in an epoch, as mainnet and minimal do.
-  `onChainAggregate_checks_of_gossip_of_runKept` (above) carries the checks to the state of the block that includes the attestation, given runs from one common state.
+  `onChainAggregate_checks_of_gossip_of_runKept` (above) carries the checks to a later state, such as the one at which a block runs the attestation, given runs from one common state.
   `AggregateChecksPass` and `AggregateChecksPass.of_accept` (new, `Consensus/Proofs/Gossip/Attestation.lean`) name and read five checks that an aggregate accepted in a committee passes at that state.
   `validateAggregateAndProof_eq_accept_iff_of_electra` (new, same file) states that, from Electra, gossip accepts an aggregate exactly when its data index is allowed and it is accepted in the one committee that it names.
   `AggregateChecksPass.checkAttestationCommittees` (new, `OnChainAggregate.lean`) gives the committee check from those checks, from Electra.

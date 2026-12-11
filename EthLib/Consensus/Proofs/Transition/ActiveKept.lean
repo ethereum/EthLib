@@ -1305,6 +1305,38 @@ theorem processBlock_attestationSplit
     fun _ member => getAttestingIndices_attestationsStart apart started proposers slashings
       attested (Array.mem_toList_iff.mpr member), attested, tail⟩
 
+/-- A state at which a block runs an attestation keeps what the state before the block reads.
+
+It follows the steps before the operations, the slashings and some attestations of the block.
+
+It is a frame of that state, it keeps activity, and it writes at most the mix of its epoch. -/
+theorem attestationState_kept {engine : ExecutionEngine preset fork}
+    {state : BeaconState preset fork} {block : BeaconBlock preset fork}
+    {input proposersDone first mid : BeaconState preset fork}
+    (started : OperationsInput config checks engine state block input)
+    (proposers : block.body.proposerSlashings.data.toList.foldlM
+      (processProposerSlashing config checks) input = .ok proposersDone)
+    (slashings : block.body.attesterSlashings.data.toList.foldlM
+      (processAttesterSlashing config checks) proposersDone = .ok first)
+    {parentSlot : Slot} {earlier : List (Attestation preset fork)}
+    -- The attestations that run before it.
+    (attested : earlier.foldlM (processAttestation config checks · parentSlot ·) first = .ok mid) :
+    Frame state mid ∧ ActiveKept (activityFixedEpoch state) state mid ∧
+      MixesKeptBut (getCurrentEpoch state) state mid := by
+  let Votes := fun (s t : BeaconState preset fork) =>
+    Frame s t ∧ StepKeeps s t ∧ MixesKeptBut (getCurrentEpoch s) s t
+  have votesTrans : ∀ {s m t}, Votes s m → Votes m t → Votes s t := fun {s m _} one two => by
+    have epoch : getCurrentEpoch m = getCurrentEpoch s := by simp only [getCurrentEpoch, one.1.slot]
+    exact ⟨one.1.trans two.1, one.2.1.trans two.2.1,
+      fun other apart => (two.2.2 other (epoch ▸ apart)).trans (one.2.2 other apart)⟩
+  have head := beforeVotes_attestationsStart started proposers slashings
+  -- An attestation writes only flags and balances, so it keeps the mixes.
+  have votes := (foldlM_ok_steps Votes (fun s => ⟨Frame.refl s, StepKeeps.refl s, fun _ _ => rfl⟩)
+    votesTrans (fun _ _ _ ok => ⟨frame_processAttestation ok, stepKeeps_processAttestation ok,
+      fun _ _ => by rw [(payloadInputs_processAttestation ok).randaoMixes]⟩) attested).1
+  have all := votesTrans ⟨head.frame.toFrame, head.step, head.mixes⟩ votes
+  exact ⟨all.1, all.2.1.2.2, all.2.2⟩
+
 /-- One slot keeps activity up to the current epoch plus `MAX_SEED_LOOKAHEAD`, at every fork. -/
 theorem activeKept_advanceSlot
     (computed : advanceSlot config checks state = .ok after) :

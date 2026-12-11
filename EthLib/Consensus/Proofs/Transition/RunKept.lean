@@ -70,45 +70,80 @@ theorem runKept_advanceSlot (computed : advanceSlot config checks state = .ok af
       apart _ later (UInt64.le_refl _) same.symm,
     activeKept_advanceSlot computed⟩
 
+/-- A frame within one slot is a run step when it keeps activity and writes at most one mix.
+
+That mix is the one of its current epoch. -/
+theorem RunKept.of_frame (frame : Frame state after)
+    (active : ActiveKept (activityFixedEpoch state) state after)
+    (mixes : MixesKeptBut (getCurrentEpoch state) state after) : RunKept state after := by
+  have same : getCurrentEpoch after = getCurrentEpoch state := by
+    simp only [getCurrentEpoch, frame.slot]
+  exact ⟨same ▸ UInt64.le_refl _, frame.registryGrows,
+    fun epoch apart => mixes epoch fun eq =>
+      apart _ (UInt64.le_refl _) (same ▸ UInt64.le_refl _) eq.symm,
+    active⟩
+
 /-- A block is a run step.
 
 A block writes at most the RANDAO mix of an epoch between the current epochs of the run. -/
 theorem runKept_processBlock {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
-    RunKept state after := by
-  have frame := frame_processBlock computed
-  have same : getCurrentEpoch after = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, frame.slot]
-  exact ⟨same ▸ UInt64.le_refl _, frame.registryGrows,
-    fun epoch apart => mixesKeptBut_processBlock computed epoch fun eq =>
-      apart _ (UInt64.le_refl _) (same ▸ UInt64.le_refl _) eq.symm,
-    activeKept_processBlock computed⟩
+    RunKept state after :=
+  .of_frame (frame_processBlock computed) (activeKept_processBlock computed)
+    (mixesKeptBut_processBlock computed)
 
-/-- Some count of slots is a run step. -/
-private theorem runKept_advanceSlots :
+/-- Some count of slots keeps a relation that each slot keeps. -/
+private theorem relation_of_advanceSlots
+    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, R s s)
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    (slot : ∀ {s t : BeaconState preset fork}, advanceSlot config checks s = .ok t → R s t) :
     ∀ {count : Nat} {state after : BeaconState preset fork},
-      advanceSlots config checks count state = .ok after → RunKept state after
+      advanceSlots config checks count state = .ok after → R state after
   | 0, state, after, computed => by
     simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ RunKept.refl state
+    exact computed ▸ refl state
   | count + 1, state, after, computed => by
     simp only [advanceSlots, bind_ok_iff] at computed
     obtain ⟨next, nextOk, rest⟩ := computed
-    exact (runKept_advanceSlot nextOk).trans (runKept_advanceSlots rest)
+    exact trans (slot nextOk) (relation_of_advanceSlots R refl trans slot rest)
+
+/-- Advancing to a later slot keeps a relation that each slot keeps. -/
+theorem relation_of_processSlots
+    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, R s s)
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    (slot : ∀ {s t : BeaconState preset fork}, advanceSlot config checks s = .ok t → R s t)
+    {slotTo : Slot} (computed : processSlots config checks state slotTo = .ok after) :
+    R state after := by
+  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
+  obtain ⟨-, -, advanced⟩ := computed
+  exact relation_of_advanceSlots R refl trans slot advanced
+
+/-- The state transition of a block keeps a relation that each slot and each block keep. -/
+theorem relation_of_stateTransition
+    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, R s s)
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    (slot : ∀ {s t : BeaconState preset fork}, advanceSlot config checks s = .ok t → R s t)
+    (block : ∀ {s t : BeaconState preset fork} {b : BeaconBlock preset fork},
+      processBlock config checks engine s b = .ok t → R s t)
+    {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
+    (computed : stateTransition config checks engine state signed validateResult = .ok after) :
+    R state after := by
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  exact trans (relation_of_processSlots R refl trans slot run.advancedOk)
+    (block run.block.processedOk)
 
 /-- Advancing to a later slot is a run step. -/
 theorem runKept_processSlots {slot : Slot}
-    (computed : processSlots config checks state slot = .ok after) : RunKept state after := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨-, -, advanced⟩ := computed
-  exact runKept_advanceSlots advanced
+    (computed : processSlots config checks state slot = .ok after) : RunKept state after :=
+  relation_of_processSlots RunKept RunKept.refl (fun one two => one.trans two)
+    (fun ok => runKept_advanceSlot ok) computed
 
 /-- The state transition of a block is a run step. -/
 theorem runKept_stateTransition {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
-    RunKept state after := by
-  obtain ⟨run, rfl⟩ := stateTransition_steps computed
-  exact (runKept_processSlots run.advancedOk).trans (runKept_processBlock run.block.processedOk)
+    RunKept state after :=
+  relation_of_stateTransition RunKept RunKept.refl (fun one two => one.trans two)
+    (fun ok => runKept_advanceSlot ok) (fun ok => runKept_processBlock ok) computed
 
 /-- Advancing by a sum of slot counts advances by the first count, then by the second. -/
 private theorem advanceSlots_add :
