@@ -12,7 +12,7 @@ So its bytes decode back to it.
 
 A vector or bit vector whose length comes from the preset needs that length to be positive.
 
-The keys of the members whose bit is set are keys of the committee, in its order, one for each bit.
+The keys of the members whose bit is set are keys of the committee, in order, one for each set bit.
 -/
 
 @[expose] public section
@@ -47,6 +47,29 @@ instance : LawfulSszType SyncAggregatorSelectionData :=
   .container (by decide) (fun _ => rfl) (fun _ => rfl)
 
 /-! ## The keys of the members whose bit is set -/
+
+/-- Keys zipped with bits and kept on the bit are bits zipped with keys and kept on the bit. -/
+private theorem map_filter_zip_eq_filterMap_zip {β : Type} : ∀ (keys : List β) (bits : List Bool),
+    ((keys.zip bits).filter (·.2)).map (·.1) =
+      (bits.zip keys).filterMap fun (bit, key) => if bit then some key else none
+  | [], _ => by simp
+  | _ :: _, [] => by simp
+  | key :: keys, bit :: bits => by
+    cases bit <;> simp [map_filter_zip_eq_filterMap_zip keys bits]
+
+/-- The keys of the members whose bit is set, in the form that zips each bit with its key.
+
+The rule of the light client writes the list in this form, and the definition is equal to it. -/
+theorem SyncCommittee.participantKeys_eq_filterMap_zip (committee : SyncCommittee preset)
+    (bits : Bitvector preset.SYNC_COMMITTEE_SIZE.toNat) :
+    committee.participantKeys bits =
+      ((bits.bits.toList.zip committee.pubkeys.toList).filterMap
+        fun (bit, key) => if bit then some key else none).toArray := by
+  rw [← map_filter_zip_eq_filterMap_zip]
+  apply Array.ext'
+  simp only [SyncCommittee.participantKeys, Array.toList_map, Array.toList_filter,
+    Array.toList_zip]
+  rfl
 
 /-- The key of a member whose bit is set is a key of the committee. -/
 theorem SyncCommittee.mem_pubkeys_of_mem_participantKeys {committee : SyncCommittee preset}
