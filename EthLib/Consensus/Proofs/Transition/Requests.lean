@@ -974,4 +974,216 @@ theorem consolidationRequest_cases {fork : Fork} {s t : BeaconState preset fork}
       getElem?_toNat_of_ofNatChecked checked, valid⟩, liftAccessor_ok.mp ok⟩)
   · exact (eq_or_queueConsolidation_of_processConsolidationRequest same ok).imp_right .inr
 
+/-- A validator can request a withdrawal once active for the required period and before exit. -/
+theorem canRequest_eq_ok_true_iff {validator : Validator} :
+    canRequest config state validator = .ok true ↔
+      isActiveValidator validator (getCurrentEpoch state) = true ∧
+      validator.exitEpoch = FAR_FUTURE_EPOCH ∧
+      validator.activationEpoch.toNat + config.SHARD_COMMITTEE_PERIOD.toNat ≤
+        (getCurrentEpoch state).toNat := by
+  unfold canRequest
+  dsimp only
+  split
+  · rename_i hact
+    simp only [pure, Except.pure, Except.ok.injEq, Bool.false_eq_true, false_iff]
+    simp only [Bool.or_eq_true, bne_iff_ne] at hact
+    rintro ⟨ia, xe, _⟩
+    rcases hact with h | h
+    · rw [ia] at h
+      cases h
+    · exact h xe
+  · rename_i hact
+    simp only [Bool.or_eq_true, Bool.not_eq_true, bne_iff_ne, not_or] at hact
+    have active : isActiveValidator validator (getCurrentEpoch state) = true := by
+      simpa using hact.1
+    have notExiting : validator.exitEpoch = FAR_FUTURE_EPOCH :=
+      Classical.byContradiction hact.2
+    simp only [bind, Except.bind, liftAccessor, liftArith, Except.mapError, pure, Except.pure]
+    by_cases hov : 2 ^ 64 ≤ validator.activationEpoch.toNat + config.SHARD_COMMITTEE_PERIOD.toNat
+    · have herr : addChecked validator.activationEpoch config.SHARD_COMMITTEE_PERIOD =
+          .error .overflow := by
+        simp only [addChecked]
+        rw [ite_eq_right (by omega)]
+      rw [herr]
+      simp only [reduceCtorEq, false_iff]
+      rintro ⟨_, _, dv⟩
+      have : (getCurrentEpoch state).toNat < 2 ^ 64 := (getCurrentEpoch state).toNat_lt
+      omega
+    · have hfv : validator.activationEpoch.toNat + config.SHARD_COMMITTEE_PERIOD.toNat < 2 ^ 64 :=
+        by omega
+      rw [addChecked_of_lt hfv]
+      simp only [Except.ok.injEq]
+      constructor
+      · intro h
+        have hle : validator.activationEpoch + config.SHARD_COMMITTEE_PERIOD ≤
+            getCurrentEpoch state := of_decide_eq_true h
+        have hsum : (validator.activationEpoch + config.SHARD_COMMITTEE_PERIOD).toNat =
+            validator.activationEpoch.toNat + config.SHARD_COMMITTEE_PERIOD.toNat :=
+          toNat_add_of_lt hfv
+        have := UInt64.le_iff_toNat_le.mp hle
+        exact ⟨active, notExiting, by omega⟩
+      · rintro ⟨_, _, dv⟩
+        have hsum : (validator.activationEpoch + config.SHARD_COMMITTEE_PERIOD).toNat =
+            validator.activationEpoch.toNat + config.SHARD_COMMITTEE_PERIOD.toNat :=
+          toNat_add_of_lt hfv
+        have hle : validator.activationEpoch + config.SHARD_COMMITTEE_PERIOD ≤
+            getCurrentEpoch state := UInt64.le_iff_toNat_le.mpr (by omega)
+        simp [hle]
+
+/-- If a partial withdrawal changes the state, it appends exactly one entry.
+
+The amount is at most the amount requested.
+
+The validator balance covers the new amount, the amount already pending and the activation floor. -/
+theorem requestPartialWithdrawal_of_ne {electra : .pectra ≤ fork}
+    {index : ValidatorIndex} {validator : Validator} {amount owed : Gwei}
+    (computed : requestPartialWithdrawal config state electra index validator amount owed =
+      .ok after) (changed : after ≠ state) :
+    ∃ balance withdrawal, getBalance state index = .ok balance ∧
+      (after.pendingPartialWithdrawals electra).data =
+        (state.pendingPartialWithdrawals electra).data.push withdrawal ∧
+      withdrawal.validatorIndex = index ∧ withdrawal.amount.toNat ≤ amount.toNat ∧
+      withdrawal.amount.toNat + owed.toNat + preset.MIN_ACTIVATION_BALANCE.toNat ≤
+        balance.toNat := by
+  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at computed
+  obtain ⟨balance, found, kept, checked, rest⟩ := computed
+  have keptOk : addChecked preset.MIN_ACTIVATION_BALANCE owed = .ok kept :=
+    mapError_ok_iff.mp checked
+  have keptNat := (addChecked_ok_iff.mp keptOk).2
+  split at rest
+  · rename_i eligible
+    obtain ⟨⟨churned, exitEpoch⟩, churn, rest⟩ := bind_ok_iff.mp rest
+    obtain ⟨withdrawableEpoch, _, rest⟩ := bind_ok_iff.mp rest
+    obtain ⟨pending, appended, result⟩ := bind_ok_iff.mp rest
+    have resultEq := (Except.ok.inj result).symm
+    subst after
+    have dataEq := appendWithinLimit_data (liftAccessor_ok.mp appended)
+    obtain ⟨run, churnEq⟩ := computeExitEpochAndUpdateChurn_steps (liftAccessor_ok.mp churn)
+    have queueEq : (churned.pendingPartialWithdrawals electra).data =
+        (state.pendingPartialWithdrawals electra).data := by
+      rw [show churned = run.result.1 from congrArg Prod.fst churnEq]
+    simp only [Bool.and_eq_true] at eligible
+    have keepsLess : kept < balance := of_decide_eq_true eligible.2
+    have keepsLessNat : kept.toNat < balance.toNat := keepsLess
+    have difference : (balance - kept).toNat = balance.toNat - kept.toNat :=
+      UInt64.toNat_sub_of_le balance kept (UInt64.le_iff_toNat_le.mpr (by omega))
+    refine ⟨balance, ⟨index, min (balance - kept) amount, withdrawableEpoch⟩,
+      found, ?_, rfl, ?_, ?_⟩
+    · change pending.data = _
+      rw [dataEq, queueEq]
+    all_goals
+      dsimp only
+      by_cases less : balance - kept ≤ amount
+      · have lessNat := UInt64.le_iff_toNat_le.mp less
+        rw [show min (balance - kept) amount = balance - kept by simp [min, less]]
+        omega
+      · have lessNat : ¬ (balance - kept).toNat ≤ amount.toNat :=
+          fun le => less (UInt64.le_iff_toNat_le.mpr le)
+        rw [show min (balance - kept) amount = amount by simp [min, less]]
+        omega
+  · exact (changed (Except.ok.inj rest).symm).elim
+
+private theorem withdrawalRequest_balance_cases {electra : .pectra ≤ fork}
+    {request : WithdrawalRequest}
+    (computed : processWithdrawalRequest config state electra request = .ok after) :
+    after = state ∨ (∃ index, initiateValidatorExit config state index = .ok after) ∨
+      ∃ index validator owed, getPendingBalanceToWithdraw state electra index = .ok owed ∧
+        requestPartialWithdrawal config state electra index validator request.amount owed =
+          .ok after := by
+  unfold processWithdrawalRequest at computed
+  simp only [bind, Except.bind, pure, Except.pure] at computed
+  repeat' split at computed
+  all_goals try first
+    | (cases computed; exact .inl rfl)
+    | (cases computed; done)
+  all_goals subst_vars
+  · exact .inr (.inl ⟨_, liftAccessor_ok.mp computed⟩)
+  · exact .inr (.inr ⟨_, _, _, liftAccessor_ok.mp ‹_›, computed⟩)
+
+private theorem pendingPartialWithdrawals_initiateValidatorExit {electra : .pectra ≤ fork}
+    {index : ValidatorIndex} (computed : initiateValidatorExit config state index = .ok after) :
+    after.pendingPartialWithdrawals electra = state.pendingPartialWithdrawals electra := by
+  obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
+  · rfl
+  · obtain ⟨_, _, rfl⟩ := exitQueue_eq queue
+    obtain ⟨_, rfl⟩ := setValidator_ok set
+    rfl
+
+/-- The sum of the pending partial withdrawals of a validator. -/
+def pendingPartialWithdrawalTotal (state : BeaconState preset fork) (electra : .pectra ≤ fork)
+    (index : ValidatorIndex) : Nat :=
+  (((state.pendingPartialWithdrawals electra).data.toList.filter
+    (·.validatorIndex = index)).map (·.amount.toNat)).sum
+
+private theorem processWithdrawalRequest_pendingPartialWithdrawalTotal
+    {electra : .pectra ≤ fork} {request : WithdrawalRequest} {index : ValidatorIndex}
+    {balance : Gwei} (computed : processWithdrawalRequest config state electra request = .ok after)
+    (found : getBalance state index = .ok balance) :
+    after.balances = state.balances ∧
+      (pendingPartialWithdrawalTotal after electra index ≤
+        pendingPartialWithdrawalTotal state electra index ∨
+        pendingPartialWithdrawalTotal after electra index + preset.MIN_ACTIVATION_BALANCE.toNat ≤
+          balance.toNat) := by
+  rcases withdrawalRequest_balance_cases computed with
+    rfl | ⟨_, exited⟩ | ⟨requester, _, owed, pending, partialOk⟩
+  · exact ⟨rfl, .inl (Nat.le_refl _)⟩
+  · refine ⟨balances_initiateValidatorExit exited, .inl ?_⟩
+    unfold pendingPartialWithdrawalTotal
+    rw [pendingPartialWithdrawals_initiateValidatorExit exited]
+    exact Nat.le_refl _
+  · refine ⟨(requestPartialWithdrawal_kept partialOk).2.1, ?_⟩
+    by_cases changed : after = state
+    · exact .inl (by
+        rw [changed]
+        exact Nat.le_refl _)
+    · obtain ⟨requesterBalance, withdrawal, requesterFound, appended, withdrawalIndex, _, bound⟩ :=
+        requestPartialWithdrawal_of_ne partialOk changed
+      have totalEq : pendingPartialWithdrawalTotal after electra index =
+          pendingPartialWithdrawalTotal state electra index +
+            (if requester = index then withdrawal.amount.toNat else 0) := by
+        unfold pendingPartialWithdrawalTotal
+        rw [appended, Array.toList_push, List.filter_append, List.map_append, List.sum_append]
+        by_cases same : requester = index <;> simp [withdrawalIndex, same]
+      rw [totalEq]
+      by_cases same : requester = index
+      · rw [same] at requesterFound pending
+        rw [ite_eq_left same]
+        have balanceEq : requesterBalance = balance :=
+          Except.ok.inj (requesterFound.symm.trans found)
+        have owedEq : owed.toNat = pendingPartialWithdrawalTotal state electra index :=
+          (getPendingBalanceToWithdraw_ok_iff.mp pending).2
+        rw [balanceEq, owedEq] at bound
+        exact .inr (by omega)
+      · exact .inl (by simp [same])
+
+/-- If successful requests raise the pending total, the original balance covers it and the floor. -/
+theorem foldlM_processWithdrawalRequest_pendingPartialWithdrawalTotal
+    {electra : .pectra ≤ fork} {requests : List WithdrawalRequest} {index : ValidatorIndex}
+    {balance : Gwei}
+    (computed : requests.foldlM (fun s r => processWithdrawalRequest config s electra r)
+      state = .ok after) (found : getBalance state index = .ok balance) :
+    pendingPartialWithdrawalTotal after electra index ≤
+      pendingPartialWithdrawalTotal state electra index ∨
+      pendingPartialWithdrawalTotal after electra index + preset.MIN_ACTIVATION_BALANCE.toNat ≤
+        balance.toNat := by
+  have invariant := foldlM_ok_invariant_of_mem
+    (fun s => getBalance s index = .ok balance ∧
+      (pendingPartialWithdrawalTotal s electra index ≤
+        pendingPartialWithdrawalTotal state electra index ∨
+        pendingPartialWithdrawalTotal s electra index + preset.MIN_ACTIVATION_BALANCE.toNat ≤
+          balance.toNat))
+    (fun _ _ _ _ ⟨read, previous⟩ step => by
+      obtain ⟨balances, total⟩ := processWithdrawalRequest_pendingPartialWithdrawalTotal step read
+      refine ⟨?_, ?_⟩
+      · rw [getBalance_eq_ok_iff] at read ⊢
+        rw [balances]
+        exact read
+      · rcases total with kept | covered
+        · rcases previous with prevKept | prevCovered
+          · exact .inl (Nat.le_trans kept prevKept)
+          · exact .inr (by omega)
+        · exact .inr covered)
+    ⟨found, .inl (Nat.le_refl _)⟩ computed
+  exact invariant.2
+
 end EthLib.Consensus
