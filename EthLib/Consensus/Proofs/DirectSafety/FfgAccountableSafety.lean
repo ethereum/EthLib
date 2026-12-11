@@ -6,11 +6,13 @@ public import EthLib.Consensus.Proofs.Models.Ffg.AccountableSafety
 import EthLib.Consensus.Proofs.Transition.ChainRoots
 
 /-!
-# Proofs: Casper FFG accountable safety along a chain, at every fork
+# Proofs: Casper FFG accountable safety along one chain, from Electra
 
 Two conflicting finalized checkpoints of the slack refinement of a chain give slashable validators.
 
-Their stake under the effective balances of a state `x` is bounded from below, at every fork.
+Their stake under the effective balances of a state `x` from Electra is bounded from below.
+
+The sets and weights of every checkpoint come from one chain, so a fork of two chains is outside.
 
 The model is Gasper §8.6 and its Theorem 8.3, with slack links.
 
@@ -27,26 +29,25 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- A state of the chain from `first` to `last` at the last slot of an epoch in `[lo, hi + 1]`.
 
-Each weight of a checkpoint with an epoch in `[lo, hi]` is the effective balances of such a state.
+A slot step of the chain follows it toward `last`.
 
-No run from a state reaches such a state before it on the chain.
-
-Slots never fall, and a slot takes at most one block, though no theorem states it. -/
+Each weight of a checkpoint of an epoch in `[lo, hi]` is the effective balances of such a state. -/
 def WindowState (config : Config) (checks : SignatureChecks) (first last : ForkedBeaconState preset)
     (lo hi : Nat) (forked : ForkedBeaconState preset) : Prop :=
   Relation.ReflTransGen (ChainStep config checks) first forked ∧
-    Relation.ReflTransGen (ChainStep config checks) forked last ∧
+    (∃ after, ChainStep config checks forked after ∧ after.state.slot ≠ forked.state.slot ∧
+      Relation.ReflTransGen (ChainStep config checks) after last) ∧
     (forked.state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 ∧
     lo ≤ (getCurrentEpoch forked.state).toNat ∧ (getCurrentEpoch forked.state).toNat ≤ hi + 1
 
 open scoped Classical in
-/-- Two conflicting finalized checkpoints along a chain have slashable validators, at every fork.
+/-- Two conflicting finalized checkpoints along one chain have slashable validators, from Electra.
 
-The stake of the unslashed active set of `x` is at most three times their stake, plus twice `b`.
+Let `s` be the stake of those that are unslashed at `x`, and `b` the bound below.
 
-The bound `b` holds the a priori drift of the window and the queues at `x`.
+The unslashed active stake of `x` is then at most `3 s + 2 b`.
 
-It also holds `inherited`, `rise` and `slashed`, bounds of terms that no theorem bounds from `x`. -/
+The bound sums the drift, the queues at `x` and three caller bounds; it says little when large. -/
 theorem accountable_safety_slack_of_runs {β : Type*} [Preorder β] {block : Root → β}
     {first last : ForkedBeaconState preset} {genesisBlock : β}
     {votes : Set (Models.Ffg.Vote ValidatorIndex β)} {c₁ c₂ : Models.Ffg.Checkpoint β}
@@ -69,7 +70,11 @@ theorem accountable_safety_slack_of_runs {β : Type*} [Preorder β] {block : Roo
     -- Assume both checkpoints lie from the current epoch of `x` to `high`.
     (from_x : (getCurrentEpoch x.state).toNat ≤ min c₁.epoch c₂.epoch)
     (to_high : max c₁.epoch c₂.epoch ≤ high)
-    -- Assume a run from `x` reaches each state of the chain that ends an epoch in that range.
+    -- Assume a run from `x` reaches each state of the window.
+    --
+    -- Slots never fall along a run, and the step after such a state moves the slot.
+    --
+    -- So no run from `x` reaches such a state before `x` on the chain.
     (runTo : ∀ forked, WindowState config checks first last (min c₁.epoch c₂.epoch)
       (max c₁.epoch c₂.epoch) forked → Run config checks x forked)
     -- Assume that from Gloas the registry of each such state has at most `2^40` keys.
@@ -123,8 +128,8 @@ theorem accountable_safety_slack_of_runs {β : Type*} [Preorder β] {block : Roo
         (justifyingBalances config checks block first last) genesisBlock votes r ∧
       stake (fun i => balanceAt x.state i.toNat) (unslashedSetAt x.state) ≤
         3 * stake (fun i => balanceAt x.state i.toNat)
-          {v ∈ activeSetAt last.state l.epoch ∩ activeSetAt last.state r.epoch |
-            Models.Ffg.Slashable votes v} +
+          ({v ∈ activeSetAt last.state l.epoch ∩ activeSetAt last.state r.epoch |
+            Models.Ffg.Slashable votes v} ∩ unslashedSetAt x.state) +
         2 * (Apriori.forkDrift (config := config) x high + slashed +
           2 * (max (exitCap + big) (x.state.exitBalanceToConsume electra).toNat +
             max (cap + big) (x.state.consolidationBalanceToConsume electra).toNat +
@@ -138,26 +143,30 @@ theorem accountable_safety_slack_of_runs {β : Type*} [Preorder β] {block : Roo
           max (cap + big) (x.state.consolidationBalanceToConsume electra).toNat +
             inherited + rise))
       fun c low high' _ w member => by
-      obtain ⟨forked, after, reach, step, toLast, ends, rfl, epoch, recent, epochEq⟩ :=
+      -- Open the weight as a state at the last slot of an epoch, and the epoch it reads.
+      obtain ⟨forked, after, reach, step, moves, toLast, ends, rfl, epoch, recent, epochEq⟩ :=
         exists_state_of_mem_justifyingBalances member
       have previous := getPreviousEpoch_toNat forked.state
       have current : epoch.toNat ≤ (getCurrentEpoch forked.state).toNat ∧
           (getCurrentEpoch forked.state).toNat ≤ epoch.toNat + 1 := by
         rcases recent with h | h <;> rw [h] <;> omega
-      have toForked : Relation.ReflTransGen (ChainStep config checks) forked last :=
+      have forkedToLast : Relation.ReflTransGen (ChainStep config checks) forked last :=
         .head step toLast
+      -- That state lies in the window, so the caller gives a run from `x` to it.
       have window : WindowState config checks first last (min c₁.epoch c₂.epoch)
           (max c₁.epoch c₂.epoch) forked :=
-        ⟨reach, toForked, ends, by omega, by omega⟩
+        ⟨reach, ⟨after, step, moves, toLast⟩, ends, by omega, by omega⟩
       let tail := runTo forked window
       have indexable :=
         (Run.invariant (Genesis.invariant genesis) (shared.append tail)).registryIndexable
+      -- The change bound and the slack bound read the same state and epoch.
       have change := change_le_forkDrift_of_chainSteps step toLast recent shared tail genesis
         parameters caps aligned twoSlots (room forked window)
         (high := high) (by omega) guard (by omega)
-      have slack := stake_sdiff_activeSetAt_le_of_rates toForked tail electra twoSlots
+      have slack := stake_sdiff_activeSetAt_le_of_rates forkedToLast tail electra twoSlots
         maxLookahead exitCap cap big indexable (exitRates forked window)
         (rates forked window) (bounded forked window) recent
+      -- The queues at `x` and the rise bound the allowance of the slack.
       have queues := tail.departureAllowance_le electra exitCap cap big (epoch + 1).toNat
       have exits := inheritedExits forked window epoch recent
       have rose := rises forked window epoch recent
@@ -166,17 +175,7 @@ theorem accountable_safety_slack_of_runs {β : Type*} [Preorder β] {block : Roo
       rw [epochEq]
       omega
   refine ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, ?_⟩
-  -- The reference weights agree with the effective balances of `x` on its unslashed set.
-  have same : stake w₀ V₀ = stake (fun i => balanceAt x.state i.toNat) V₀ :=
-    stake_congr fun v member => by simp [w₀, supported, member]
-  have slashable : stake w₀ {v ∈ activeSetAt last.state l.epoch ∩ activeSetAt last.state r.epoch |
-      Models.Ffg.Slashable votes v} ≤ stake (fun i => balanceAt x.state i.toNat)
-        {v ∈ activeSetAt last.state l.epoch ∩ activeSetAt last.state r.epoch |
-          Models.Ffg.Slashable votes v} :=
-    Finset.sum_le_sum fun v _ => by
-      simp only [w₀, supported]
-      split <;> simp
-  rw [same] at bound
-  exact bound.trans (by omega)
+  -- The reference weights are the effective balances of `x` on its unslashed set, zero outside.
+  rwa [stake_supported, stake_supported, Finset.inter_self] at bound
 
 end EthLib.Consensus.DirectSafety

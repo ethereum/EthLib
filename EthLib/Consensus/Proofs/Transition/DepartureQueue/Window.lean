@@ -1434,7 +1434,7 @@ def _root_.EthLib.Consensus.Run.departureAllowance {x y : ForkedBeaconState pres
   -- The rise of the effective balances charged at that epoch.
   tail.departureRise (· = target)
 
-/-- The bound on the stake that a run lets exit at an epoch reads the queues at `x` and the rise.
+/-- The bound on the stake that leaves at an epoch is at most a term per queue, plus the rise.
 
 Each queue adds its cap and `big`, or the churn left in it at `x`, whichever is larger. -/
 theorem _root_.EthLib.Consensus.Run.departureAllowance_le {x y : ForkedBeaconState preset}

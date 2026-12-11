@@ -305,7 +305,7 @@ end Bridge
 
 The change starts from the unslashed set of `x`, and is read on the set of an epoch of the state.
 
-That epoch is the current or the previous epoch of the state, and the chain then goes on. -/
+That epoch is the current or the previous epoch of the state, and a step leads on toward `last`. -/
 theorem change_le_forkDrift_of_chainSteps {forked after last : ForkedBeaconState preset}
     (step : ChainStep config checks forked after)
     (toLast : Relation.ReflTransGen (ChainStep config checks) after last) {epoch : Epoch}
@@ -363,7 +363,6 @@ theorem change_le_forkDrift_of_chainSteps {forked after last : ForkedBeaconState
   rw [same, activeSetAt_toNat]
   omega
 
-
 /-- The set and each weight of a checkpoint along a chain change from `x` by at most the drift.
 
 The drift is the a priori one of the window, at every fork, and two slashed terms stay open. -/
@@ -407,7 +406,7 @@ theorem change_le_forkDrift_of_mem_justifyingBalances {β : Type*} {block : Root
           2 * stake (fun i => balanceAt x.state i.toNat)
             (slashedIn forked.state (unslashedSetAt x.state)) +
           stake weights (slashedIn forked.state (activeSetAt last.state c.epoch)) := by
-  obtain ⟨forked, after, toForked, step, toLast, -, rfl, epoch, recent, epochEq⟩ :=
+  obtain ⟨forked, after, toForked, step, -, toLast, -, rfl, epoch, recent, epochEq⟩ :=
     exists_state_of_mem_justifyingBalances member
   refine ⟨forked, toForked, rfl, epoch, recent, epochEq, ?_⟩
   intro g x shared tail genesis parameters caps aligned twoSlots room high window guard later

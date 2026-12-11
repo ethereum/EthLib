@@ -190,6 +190,12 @@ theorem stake_inter [DecidableEq ν] {V A B : Finset ν} (hA : A ⊆ V) (hB : B 
 def supported [DecidableEq ν] (S : Finset ν) (w : ν → ℕ) (v : ν) : ℕ :=
   if v ∈ S then w v else 0
 
+/-- A weight supported on `S` gives a set the stake of its part inside `S`. -/
+theorem stake_supported [DecidableEq ν] (S T : Finset ν) :
+    stake (supported S w) T = stake w (T ∩ S) := by
+  unfold stake supported
+  rw [Finset.sum_ite_mem]
+
 private theorem sum_supported [DecidableEq ν] (S U : Finset ν) (w : ν → ℕ)
     (inside : S ⊆ U) : (∑ v ∈ U, supported S w v) = stake w S := by
   unfold stake

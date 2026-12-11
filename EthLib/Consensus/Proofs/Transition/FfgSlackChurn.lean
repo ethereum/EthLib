@@ -168,7 +168,7 @@ theorem slack_le_of_mem_justifyingBalances_of_rates {β : Type*} {block : Root �
                   fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
                     old.exitEpoch.toNat = (epoch + 1).toNat) +
             tail.departureAllowance electra exitCap cap big (epoch + 1).toNat := by
-  obtain ⟨forked, after, toForked, step, toLast, -, rfl, epoch, recent, epochEq⟩ :=
+  obtain ⟨forked, after, toForked, step, -, toLast, -, rfl, epoch, recent, epochEq⟩ :=
     exists_state_of_mem_justifyingBalances member
   refine ⟨forked, toForked, rfl, epoch, recent, epochEq, ?_⟩
   intro x tail electra exitCap cap big indexable exitRates rates bounded
