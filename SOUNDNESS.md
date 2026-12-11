@@ -1291,10 +1291,11 @@ The secret is then the x-coordinate of `d Q` in 32 big-endian octets.
 The third condition always holds once the first two do, since `n` is prime and the cofactor is 1.
 `sharedSecret_p256_eq_ok_of_valid` proves it: every key in range and every share that decodes give a secret.
 `keyShare_p256_eq_ok_iff` gives the key share as the uncompressed encoding of `d G`, for such a scalar.
+`keyShare_p256_eq_ok_of_valid` shows that the key share succeeds for every key in range.
 `sharedSecret_p256_agree` derives agreement: when both key shares succeed, both peers accept one shared secret, the x-coordinate of `(d e) G`.
 It takes each peer's share as the other made it, so it does not cover a share changed in transit.
 `Point.mul_mul` (`Cryptography/Proofs/Secp256r1/Ecdsa.lean`) gives the step `d (e G) = (d e) G`, and `d e` is not `0` modulo the prime `n`, so `(d e) G` is not the point at infinity.
-A private key of `0`, or of `n` or more, makes the key share fail, so the agreement theorem does not cover it.
+By `keyShare_p256_eq_ok_iff` and `readScalar_eq_ok_iff`, a private key of `0`, or of `n` or more, makes the key share fail, so the agreement theorem does not cover it.
 No theorem proves handshake unforgeability.
 The step theorems do not establish a complete invariant over every state reachable from initialization.
 The Python tests use independently signed libp2p certificates with known private keys and check both groups, both suites and retries against independent shared-secret, signature, HKDF and HMAC calculations.

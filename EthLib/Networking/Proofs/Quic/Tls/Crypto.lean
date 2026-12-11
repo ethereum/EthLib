@@ -95,6 +95,15 @@ theorem keyShare_p256_eq_ok_iff (privateKey : Vector UInt8 32) (share : ByteArra
   · rintro ⟨d, x, y, hd, hxy, rfl⟩
     exact ⟨d, hd, by rw [hxy]; rfl⟩
 
+/-- A P-256 key share succeeds for every key in `[1, n - 1]`, since `d G` is then not `O`. -/
+theorem keyShare_p256_eq_ok_of_valid {privateKey : Vector UInt8 32} {d : Secp256r1.Fn}
+    (hd : readScalar privateKey .privateKey = .ok d) :
+    ∃ x y : Secp256r1.Fp, Secp256r1.Point.mul d .generator = .affine x y ∧
+      keyShare 0x0017 privateKey = .ok (Secp256r1.Point.affine x y).encodeUncompressed := by
+  obtain ⟨x, y, hxy⟩ :=
+    Secp256r1.Point.exists_mul_generator_eq_affine ((readScalar_eq_ok_iff _ _ _).mp hd).2
+  exact ⟨x, y, hxy, (keyShare_p256_eq_ok_iff _ _).mpr ⟨d, x, y, hd, hxy, rfl⟩⟩
+
 /-- P-256 ECDHE returns the secret of SEC 1 v2 §3.3.1 exactly when these hold.
 
 The key reads as a big-endian scalar `d` in `[1, n - 1]`, for the order `n` of the generator.
