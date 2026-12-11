@@ -10,10 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero` (new, `Cryptography/Proofs/X25519/SmallOrder.lean`) proves the all-zero output of RFC 7748 §6.1 for inputs of small order: X25519 of every input that decodes to the u-coordinate of a point `P` of Curve25519 with `8 • P = 0` is 32 zero bytes, for every key (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  The same file applies it to the inputs of small order of the curve: `u = 1` and the two u-coordinates of order 8, `smallOrderU₁` and `smallOrderU₂` (new), and shows that the non-canonical encodings `p` and `p + 1` decode to `0` and `1`.
-  `Represents.some` and `Represents.eq_zero` (new, `Cryptography/Proofs/MontgomeryCurve.lean`) give the pair of an affine point and show that only the point at infinity has a pair with `Z = 0`.
-  `nonsingular_of_mul_self` (new, `Cryptography/Proofs/X25519/Ladder.lean`) makes a point of Curve25519 from a solution of its equation, and `four_mul_a24` there is now public.
-  The input `u = p - 1`, on the quadratic twist, stays open.
+  The theorem does not cover the input `p - 1`, which Bernstein places on the quadratic twist of the curve.
   No existing statement changes.
 
 

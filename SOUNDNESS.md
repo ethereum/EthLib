@@ -1004,12 +1004,11 @@ With `u = 0`, each step sets the second coordinate of both pairs to `0`, so the 
 `x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero` (`Proofs/X25519/SmallOrder.lean`) gives the all-zero output of RFC 7748 §6.1 for every input of small order on the curve.
 For a point `P` of the curve with `8 • P = 0`, X25519 of every input that decodes to the u-coordinate of `P` is 32 zero bytes, for every key.
 A clamped scalar is a multiple of 8, so it sends `P` to the point at infinity, and the ladder then ends with the projective u-coordinate `Z = 0`.
-RFC 7748 §4.1 gives the curve the order `8 ℓ`, so its points of order dividing 8 are the point at infinity and seven points with four u-coordinates; no theorem proves the order of the curve.
-The same file names them, from a v-coordinate that solves the curve equation and three doublings of the ladder that the kernel evaluates.
-They are `u = 1` and the two u-coordinates `smallOrderU₁` and `smallOrderU₂`, of orders 4 and 8 in RFC 7748; the theorems show only that 8 times each point is the point at infinity.
-`u = 0`, the point of order 2, is the case above.
-`decodeUCoordinate_toLE_modulus` and `decodeUCoordinate_toLE_modulus_add_one` show that the non-canonical encodings `p` and `p + 1` decode to `0` and `1`, so they give the same output.
-The input `u = p - 1` of RFC 7748 §6.1 lies on the quadratic twist of the curve, so these theorems do not cover it.
+The theorem reads the input through its decoding, so a non-canonical encoding counts as the value that it decodes to.
+Bernstein's [notes on Curve25519](https://cr.yp.to/ecdh.html) list the inputs of small order: `0`, `1`, two u-coordinates of order 8, `p - 1`, and non-canonical encodings of these such as `p` and `p + 1`.
+Each of `1` and the two u-coordinates of order 8 solves the curve equation, and three doublings of the ladder reach `Z = 0`; no theorem in the tree checks them, so the theorem applies to them only through a caller's proof that `8 • P = 0`.
+He gives the curve `8 ℓ` points and its quadratic twist 4 times a prime, and `p - 1` lies on the twist; no theorem shows either.
+So the theorem does not cover the input `p - 1`.
 No theorem covers a u-coordinate on the quadratic twist of the curve, though X25519 accepts it.
 No theorem assumes or bounds the hardness of the Diffie-Hellman problem on the curve.
 

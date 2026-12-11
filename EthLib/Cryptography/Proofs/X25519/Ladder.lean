@@ -28,16 +28,6 @@ open MontgomeryCurve
 abbrev curve25519 : WeierstrassCurve.Affine (ZMod modulus) :=
   MontgomeryCurve.curve (486662 : ZMod modulus)
 
-/-- The discriminant of Curve25519 is not `0`, by evaluation. -/
-private theorem discriminant_ne_zero : (16 : ZMod modulus) * (486662 ^ 2 - 4) ≠ 0 := by
-  decide
-
-/-- A solution of the equation of Curve25519 is a point of it. -/
-theorem nonsingular_of_mul_self {u v : ZMod modulus}
-    (h : v * v = u * u * u + 486662 * u * u + u) : curve25519.Nonsingular u v :=
-  (WeierstrassCurve.Affine.equation_iff_nonsingular_of_Δ_ne_zero
-    (by rw [discriminant_eq]; exact discriminant_ne_zero)).mp ((equation_iff _ _ _).mpr h)
-
 /-- Swapping by an exclusive or is swapping twice. -/
 private theorem conditionalSwap_bne (a b : Bool) (s : LadderState) :
     conditionalSwap (a != b) s = conditionalSwap b (conditionalSwap a s) := by
@@ -60,7 +50,7 @@ private theorem ladderStep_second (u : Fp) (bit : Bool) (s : LadderState) :
   constructor <;> rfl
 
 /-- The constant of the doubling is `(A - 2) / 4` for Curve25519. -/
-theorem four_mul_a24 : 4 * (121665 : ZMod modulus) = 486662 - 2 := by
+private theorem four_mul_a24 : 4 * (121665 : ZMod modulus) = 486662 - 2 := by
   norm_num
 
 /-- `2` is not zero in the field of Curve25519. -/
