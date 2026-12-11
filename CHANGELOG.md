@@ -3013,6 +3013,7 @@ Not yet released.
   They now take the run with `obtain ⟨run, rfl⟩` at the same 29 call sites, and read its facts by name.
   2 of the 26 proofs also cite a lemma of the run: `addValidatorToRegistry_balance` (`Consensus/Proofs/Transition/BalanceNotRaisedBlock.lean`) cites `AddValidatorRun.position_cases`, and `addValidatorToRegistry_potential` (`Consensus/Proofs/Transition/Totality/PotentialSteps.lean`) cites `AddValidatorRun.position_eq_size`.
   No proof outside `Consensus/Proofs/Transition/Operations.lean` cites `addValidatorToRegistry_eq_result`.
+  `addValidatorToRegistry_size_lt` (same file) now reads its bound of `2^64` from the run instead of unfolding the step, with its statement unchanged.
   In an experiment on commit `053782c0`, the state gains a Heze list with one number for each validator, and from Heze a new validator gets 0 in it, written after the inactivity scores.
   The old statement gained the list as a sixth value and its fact after the facts from Altair, and the run gained the list and its fact as two fields.
   The list then breaks 4 proofs outside `Consensus/Proofs/Transition/Operations.lean`, against 29 before.

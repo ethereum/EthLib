@@ -1211,7 +1211,7 @@ structure AddValidatorRun (state : BeaconState preset fork) (pubkey : BLSPubkey)
     (withdrawalCredentials : Bytes32) (amount : Gwei) where
   /-- The index of the new validator, which the step computes from Altair.
 
-  Before Altair the balance may sit at another position. -/
+  Before Altair the step computes no index, and the balance may sit at another position. -/
   index : ValidatorIndex
   /-- The index is the size of the registry before the deposit. -/
   indexOk : index.toNat = state.validators.data.size
