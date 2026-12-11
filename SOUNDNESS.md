@@ -6487,16 +6487,16 @@ The kept votes are those whose source is not before the first epoch of the windo
 The stored checks report it exactly when `surroundsRecorded` and `surroundedByRecorded` do on the kept votes.
 A recorded vote around such a new vote has its target after the new target, so after the new source, and the greatest span keeps it.
 So the stored checks cover only a new vote whose source lies in the window.
-`surrounds_eq_false_of_outside` and `surroundedBy_eq_false_of_outside` show that they report nothing for a new vote whose source is before the window or at or after its end, while the list rule on the kept votes may still report it, on both sides of the window.
+`surrounds_eq_false_of_outside` and `surroundedBy_eq_false_of_outside` show that they report nothing for a new vote whose source is before the window or at or after its end.
+The list rule on the kept votes may still report such a vote, on both sides of the window.
 Take a window from epoch 0 of eight epochs, a recorded vote with source 3 and target 30, and a new vote with source 9 and target 20.
 The recorded vote surrounds the new one, but the source 9 lies past the window, so the stored check misses it.
-For every new vote whose source is at or after the end of the window, the stored checks report nothing.
 Take instead a window from epoch 2 of eight epochs, a recorded vote with source 3 and target 5, and a new vote with source 1 and target 6.
 The new vote surrounds the recorded one, but its source 1 lies before the window, so the stored check misses it.
 `record_eq_self` shows that recording skips a vote whose source is before the window or after its target.
 The list rule on all recorded votes still pairs a skipped vote with a new vote, and the slashing check of the beacon chain accepts such a pair.
-Take a window from epoch 0 of eight epochs, a recorded vote with source 10 and target 4, and a new vote with source 8 and target 6.
-The least span at epoch 8 of all recorded votes is 4, below 6, so the list rule reports the new vote, but the spans never recorded the old one.
+Take a window from epoch 0 of eight epochs, a recorded vote with source 7 and target 4, and a new vote with source 5 and target 6.
+The least span at epoch 5 of all recorded votes is 4, below 6, so the list rule reports the new vote, but the spans never recorded the old one.
 `surrounds_eq_false_of_lt` and `surroundedBy_eq_false_of_lt` show that the stored checks report nothing for a new vote whose source is after its target.
 On the kept votes, only the greatest span of the list rule may still report such a vote.
 The spans cover the surround checks only: the storage of votes by target epoch, which finds double votes and fetches the slashable vote, is outside this model.

@@ -12,9 +12,9 @@ The one exception is a double vote with two different data of one root.
 
 A window of recent epochs loses the votes before it that surround a new vote or double it.
 
-Spans stored over a window give the same surround checks for a new vote from the window.
+Stored spans agree with the list surround checks on their kept votes, for a source in the window.
 
-They follow the min-max surround design of [eth2-surround], with 64-bit distances.
+The spans follow the min-max surround design of [eth2-surround], with 64-bit distances.
 
 [eth2-surround]: https://github.com/protolambda/eth2-surround/blob/58c6a9dacc49e243a42e6c698553a4b824f593d9/README.md#min-max-surround
 -/
@@ -385,7 +385,7 @@ theorem maxDistances_record {spans : Spans window} {vote : AttestationData}
 
 /-- At each position, the stored least distance is the distance to the least span of kept votes.
 
-The epoch of a position wraps as the epoch of a position does. -/
+The epoch of a position is the first epoch plus the position, modulo `2^64`. -/
 theorem minDistances_recordAll {first : Epoch} {votes : List AttestationData}
     (position : Fin window) :
     (recordAll first votes : Spans window).minDistances[position] =
@@ -412,7 +412,7 @@ theorem minDistances_recordAll {first : Epoch} {votes : List AttestationData}
 
 That span is over the kept votes whose target is after the epoch of the position.
 
-The epoch of a position wraps as the epoch of a position does. -/
+The epoch of a position is the first epoch plus the position, modulo `2^64`. -/
 theorem maxDistances_recordAll {first : Epoch} {votes : List AttestationData}
     (position : Fin window) :
     (recordAll first votes : Spans window).maxDistances[position] =

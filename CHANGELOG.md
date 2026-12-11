@@ -16,7 +16,9 @@ Not yet released.
   `Slasher.Spans.maxTarget_recordAll` (new, same file) shows that the stored greatest target is the greatest span of the kept votes whose target is after the epoch.
   `Slasher.Spans.surrounds_recordAll` (new, same file) shows that the stored check of the least span agrees with the list check on the kept votes, for a new vote whose source is in the window.
   `Slasher.Spans.surroundedBy_recordAll` (new, same file) shows the same for the greatest span, for such a vote whose source is at most its target.
-  For a new vote whose source is outside the window, the stored checks report nothing, while the list checks may still report it.
+  `Slasher.Spans.surrounds_eq_false_of_outside` and `Slasher.Spans.surroundedBy_eq_false_of_outside` (new, same file) show that the stored checks report nothing for a new vote whose source is outside the window, while the list checks may still report it.
+  `Slasher.Spans.surrounds_eq_false_of_lt` and `Slasher.Spans.surroundedBy_eq_false_of_lt` (new, same file) show the same for a new vote whose source is after its target.
+  `Slasher.Spans.record_eq_self` (new, same file) shows that recording skips a vote whose source is before the window or after its target.
   A recorded vote whose source is after its target is skipped, so the stored checks miss a surround vote with it, which the list checks on all recorded votes report.
   Double votes are not covered.
 
