@@ -24,7 +24,7 @@ theorem writesRegistry_addValidatorToRegistry {pubkey : BLSPubkey} {credentials 
     {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey credentials amount = .ok after) :
     WritesRegistry state after := by
-  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok computed
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok computed
   exact .of_eq
 
 theorem writesRegistry_applyPendingDeposit {deposit : PendingDeposit}

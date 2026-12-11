@@ -144,7 +144,7 @@ private theorem addValidator_keeps {pubkey : BLSPubkey} {withdrawalCredentials :
     {amount : Gwei}
     (ok : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
     after.slot = state.slot ∧ after.finalizedCheckpoint = state.finalizedCheckpoint := by
-  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok ok
   exact ⟨rfl, rfl⟩
 
 namespace Kept

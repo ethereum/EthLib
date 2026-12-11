@@ -2996,6 +2996,34 @@ Not yet released.
   The counter then breaks no proof outside `Execution/Proofs/Blocks/Transition.lean`, against 11 before.
   No statement that stays changes.
 
+- In Lean, `AddValidatorRun` (`Consensus/Proofs/Transition/Operations.lean`) names what a new validator writes, each value with the fact of its write ([#5956](https://github.com/ethereum/EthLib/issues/5956)).
+  It holds the index of the new validator, `index`, and `indexOk`, which states that the index is the size of the registry before the deposit.
+  It holds the registry after the deposit, `validators`, and `validatorsOk`, which states that the validator that the deposit gives joins its end.
+  It holds the position of the new balance, `position`: the size of the registry from Altair, by `positionOk`, and the size of the balances before Altair, by `positionBefore`.
+  It holds the balances after the deposit, `balances`, and `balancesOk`, which states that the amount goes at the position and every other balance stays.
+  From Altair, it holds the flags of the previous and the current epoch and the inactivity scores, `previous`, `current` and `scores`.
+  Their facts, `previousOk`, `currentOk` and `scoresOk`, state that the new validator has 0 at the size of the registry before the deposit, and that every other entry stays.
+  `AddValidatorRun.result` is the state before the deposit, with the five lists of the run.
+  `AddValidatorRun.position_cases` states that the position is the size of the registry or the size of the balances.
+  `AddValidatorRun.position_eq_size` states that with one balance for each validator, the position is the size of the registry.
+  `addValidatorToRegistry_ok` now gives a run whose result is the state that the step returns (see below), and `addValidatorToRegistry_eq_result` takes a given run and states that the step returns `run.result`.
+  `setOrAppendList_of_getElem?`, which that converse cites, states that a list with the value at the index and every other entry kept is what a set or an append gives.
+  26 proofs in 23 files outside `Consensus/Proofs/Transition/Operations.lean` took the old statement of `addValidatorToRegistry_ok` apart by position, at 29 call sites.
+  At 18 of those call sites they read only the state after the step, and at 11 they read the facts of the lists.
+  They now take the run with `obtain ⟨run, rfl⟩` at the same 29 call sites, and read its facts by name.
+  2 of the 26 proofs also cite a lemma of the run: `addValidatorToRegistry_balance` (`Consensus/Proofs/Transition/BalanceNotRaisedBlock.lean`) cites `AddValidatorRun.position_cases`, and `addValidatorToRegistry_potential` (`Consensus/Proofs/Transition/Totality/PotentialSteps.lean`) cites `AddValidatorRun.position_eq_size`.
+  No proof outside `Consensus/Proofs/Transition/Operations.lean` cites `addValidatorToRegistry_eq_result`.
+  In an experiment on commit `053782c0`, the state gains a Heze list with one number for each validator, and from Heze a new validator gets 0 in it, written after the inactivity scores.
+  The old statement gained the list as a sixth value and its fact after the facts from Altair, and the run gained the list and its fact as two fields.
+  The list then breaks 4 proofs outside `Consensus/Proofs/Transition/Operations.lean`, against 29 before.
+  On both sides, `addValidatorToRegistry_matches` and `addValidatorToRegistry_exists_ok` (`Consensus/Proofs/Transition/Totality/PendingDeposits.lean`) break, since they unfold the step.
+  On both sides, the lawful encoding of the state (`Consensus/Proofs/Containers/State.lean`) breaks too, since the experiment leaves the list out of the encoding.
+  The fourth, `writesRegistry_addValidatorToRegistry` (`Consensus/Proofs/Transition/RegistryWrites.lean`), states which fields the step keeps, and the list is a new write.
+  In another experiment on that commit, a Heze check comes before the writes, as its own function that can fail and writes nothing.
+  The old statement gained the fact of the check after the equation of the state, and the run gained it as its first field.
+  The check then breaks the same 2 proofs of `Consensus/Proofs/Transition/Totality/PendingDeposits.lean`, against 13 before.
+  No other existing statement changes.
+
 ### Changes that break callers
 
 - In Lean, `consensusPairs` (`Consensus/Enr.lean`) takes attestation subnets of `config.ATTESTATION_SUBNET_COUNT` bits, the count of its own configuration, in place of a bit vector of any length.
@@ -3038,6 +3066,13 @@ Not yet released.
   `ParentsBelow.mono` (new, `Consensus/Proofs/ForkChoice/Ghost.lean`), `ParentsBelow.removeBlocks`, `blocks_of_removeBlocks`, `mem_of_parentRoot_mem`, `blocks_of_removeFullDescendants`, `parent_of_removeFullDescendants` and `ParentsBelow.removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) are the shared steps.
 
   Migration: use `AncestorClosed.of_eq same` for `same`, and `contains_of_onInvalidatedPayload same invalidated root optimistic` for `tracked`.
+
+- In Lean, `addValidatorToRegistry_ok` (`Consensus/Proofs/Transition/Operations.lean`) now gives an `AddValidatorRun` whose result is the state that the step returns ([#5956](https://github.com/ethereum/EthLib/issues/5956)).
+  It stated the same writes as 5 values and 4 facts in a fixed order, the last a conjunction of 4 facts from Altair.
+  Every proof that read the old statement, at 29 call sites outside `Consensus/Proofs/Transition/Operations.lean` and 6 in it, now reads the run, so no proof reads the old statement.
+  Migration: take the run with `obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed`, then read `run.validatorsOk`, `run.balancesOk`, `run.previousOk`, `run.currentOk` and `run.scoresOk` by name.
+  The balance position of the old statement is `run.position`, with `run.position_cases` for the two cases it stated, or `run.position_eq_size` with one balance for each validator.
+  The balance fact from Altair is `run.balancesOk i`, rewritten with `run.positionOk altair`.
 
 - In Lean, `withdrawalMaxEffectiveBalance` (`Consensus/Credentials.lean`) becomes `maxEffectiveBalanceAtFork`, with the lemmas whose names contain it.
   It is the cap on the effective balance of a validator at a fork, which deposits and effective-balance updates read as well as withdrawals.

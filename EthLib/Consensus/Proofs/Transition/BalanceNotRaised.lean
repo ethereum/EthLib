@@ -463,13 +463,14 @@ theorem addValidatorToRegistry_keeps {pubkey : Cryptography.Bls.BLSPubkey}
     have below := (Array.getElem?_eq_some_iff.mp found).1
     rw [pushed, Array.getElem?_push, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
     exact found
-  obtain ⟨_, _, _, _, _, rfl, -, -, written⟩ := addValidatorToRegistry_ok computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
   refine ⟨kept, rfl, fun index inside => ⟨?_, fun _ => ?_⟩, fun i v found => ?_⟩
-  · rw [(written altair index).1, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
+  · rw [run.balancesOk index, run.positionOk altair,
+      ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
   · show _ = _
-    rw [(written altair index).2.2.2, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
+    rw [run.scoresOk altair index, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
   · simp only at found
-    rw [(written altair i).2.2.2] at found
+    rw [run.scoresOk altair i] at found
     split at found
     · exact .inr (Option.some.inj found).symm
     · exact .inl found

@@ -2128,7 +2128,7 @@ private theorem CapStep.add {f : Fork} {s t : BeaconState preset f}
       (∀ c, PartialsAt c s → PartialsAt c t) := by
   have data := addValidatorToRegistry_validators_eq_push ok
   have partials : t.pendingPartialWithdrawals = s.pendingPartialWithdrawals := by
-    obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+    obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok ok
     rfl
   have forward : getCurrentEpoch s ≤ getCurrentEpoch t := by
     rw [getCurrentEpoch, getCurrentEpoch, addValidatorToRegistry_slot ok]
@@ -2160,7 +2160,7 @@ private theorem CapStep.add {f : Fork} {s t : BeaconState preset f}
     exact UInt64.le_refl _
   · exact Nat.le_refl _
   · have cache : t.proposerLookahead = s.proposerLookahead := by
-      obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+      obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok ok
       rfl
     intro held fulu i member
     rw [cache] at member
@@ -2199,7 +2199,7 @@ private theorem CapStep.add {f : Fork} {s t : BeaconState preset f}
     exact ⟨rfl, id⟩
   case targetsAt =>
     have queue : t.pendingConsolidations = s.pendingConsolidations := by
-      obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+      obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok ok
       rfl
     intro _ held
     exact held.transfer (.append data) forward (fun _ _ member => queue ▸ member)

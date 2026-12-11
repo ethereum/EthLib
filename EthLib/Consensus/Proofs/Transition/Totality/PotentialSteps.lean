@@ -978,19 +978,14 @@ theorem addValidatorToRegistry_potential {s t : BeaconState preset fork}
     t.slashings = s.slashings ∧ t.pendingDeposits = s.pendingDeposits ∧
       supplyPotential t epoch ≤ supplyPotential s epoch + amount.toNat := by
   have slashings : t.slashings = s.slashings := by
-    obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+    obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok ok
     rfl
   -- The balance at the new position is the amount.
   have fresh : t.balances.data[s.validators.data.size]? = some amount := by
-    obtain ⟨_, _, _, _, _, rfl, -, ⟨k, position, written⟩, -⟩ := addValidatorToRegistry_ok ok
-    -- With one balance for each validator, both ends are the same position.
-    have atEnd : s.validators.data.size = k := by
-      unfold BalancesMatch at matched
-      rcases position with rfl | rfl
-      · rfl
-      · exact matched.symm
+    obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok ok
     show _ = _
-    rw [written, ite_eq_left atEnd]
+    -- With one balance for each validator, the new balance goes at the end of the registry.
+    rw [run.balancesOk, ite_eq_left (run.position_eq_size matched).symm]
   have pushed := addValidatorToRegistry_validators_eq_push ok
   refine ⟨slashings, addValidatorToRegistry_pendingDeposits ok, ?_⟩
   rw [supplyPotential_eq, supplyPotential_eq, pushed, Array.size_push, List.range_succ,

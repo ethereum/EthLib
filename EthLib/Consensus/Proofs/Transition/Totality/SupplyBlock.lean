@@ -585,7 +585,7 @@ private theorem add_facts {s t : BeaconState preset fork} {key : Cryptography.Bl
     t.slashings = s.slashings ∧ t.pendingDeposits = s.pendingDeposits ∧
       balanceSum t ≤ balanceSum s + amount.toNat := by
   have sum := balanceSum_addValidatorToRegistry_le ok
-  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok ok
   exact ⟨rfl, rfl, sum⟩
 
 /-- A deposit of a block raises the supply by at most its amount. -/
@@ -838,10 +838,10 @@ theorem flagsBelow_add {s t : BeaconState preset fork} {key : Cryptography.Bls.B
     (ok : addValidatorToRegistry s key credentials amount = .ok t) :
     ParticipationKeptBelow s t := by
   intro altair j inside
-  obtain ⟨_, _, _, _, _, rfl, -, -, written⟩ := addValidatorToRegistry_ok ok
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok ok
   have apart : j ≠ s.validators.data.size := by omega
-  exact ⟨by simpa [apart] using (written altair j).2.1,
-    by simpa [apart] using (written altair j).2.2.1⟩
+  exact ⟨by simpa [apart] using run.previousOk altair j,
+    by simpa [apart] using run.currentOk altair j⟩
 
 /-- A deposit of a block keeps the flags below the size of the registry. -/
 theorem flagsBelow_deposit {s t : BeaconState preset fork} {before : fork < .hegota}
