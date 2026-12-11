@@ -12,9 +12,9 @@ Each of the others is the u-coordinate of a point of the quadratic twist of the 
 
 On the twist too, X25519 returns the u-coordinate of the multiple by the clamped scalar.
 
-The curve and its twist are those of [RFC 7748 §4.1][rfc4].
+[RFC 7748 §7][rfc7] says that the ladder accepts a point on the twist.
 
-[rfc4]: https://www.rfc-editor.org/rfc/rfc7748#section-4.1
+[rfc7]: https://www.rfc-editor.org/rfc/rfc7748#section-7
 -/
 
 @[expose] public section
@@ -33,10 +33,6 @@ abbrev curve25519Twist : WeierstrassCurve.Affine (ZMod modulus) :=
 theorem not_isSquare_two : ¬IsSquare (2 : ZMod modulus) := by
   rw [ZMod.exists_sq_eq_two_iff (by decide)]
   decide
-
-/-- `2` is not zero modulo `p`. -/
-private theorem two_ne_zero' : (2 : ZMod modulus) ≠ 0 :=
-  fun zero => not_isSquare_two (by rw [zero]; exact IsSquare.zero)
 
 /-- A u-coordinate at which the right side of the curve equation is a square is on the curve. -/
 theorem exists_uCoord_eq_of_isSquare {u : ZMod modulus}

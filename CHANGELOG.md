@@ -23,6 +23,8 @@ Not yet released.
   `X25519.exists_uCoord_eq_of_isSquare` and `X25519.exists_twistUCoord_eq_of_not_isSquare` (new, same file) show that `u` is the u-coordinate of a point of the curve when `u^3 + 486662 u^2 + u` is a square, and of a point of the twist when it is not.
   `X25519.x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero_twist` (new, same file) shows that X25519 of the u-coordinate of a point of the twist whose order divides 8 is 32 zero bytes, for every key.
   `X25519.decodeScalar_nsmul_eq_zero` (new, `Cryptography/Proofs/X25519/SmallOrder.lean`) shows that a clamped scalar sends an element whose order divides 8 to zero.
+  `X25519.two_ne_zero'` (`Cryptography/Proofs/X25519/Ladder.lean`) is public.
+  It was private, and its statement is unchanged.
   No theorem shows that `p - 1` is the u-coordinate of a point of the twist of order 4, and no theorem counts the points of either curve.
   No existing statement changes.
 

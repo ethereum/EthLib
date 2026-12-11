@@ -56,7 +56,7 @@ private theorem four_mul_a24 : 4 * (121665 : ZMod modulus) = 486662 - 2 := by
   norm_num
 
 /-- `2` is not zero in the field of Curve25519. -/
-private theorem two_ne_zero' : (2 : ZMod modulus) ≠ 0 := by
+theorem two_ne_zero' : (2 : ZMod modulus) ≠ 0 := by
   intro h
   have h2 : ((2 : ℕ) : ZMod modulus) = 0 := by exact_mod_cast h
   rw [ZMod.natCast_eq_zero_iff] at h2
@@ -76,9 +76,7 @@ private theorem curve25519_eq_twist : curve25519 = twist 486662 1 :=
   curve_eq_twist _
 
 /-- A point and its negation share their u-coordinate. -/
-private theorem twistUCoord_neg (hW : W = twist 486662 B) (P : W.Point) :
-    twistUCoord B (-P) = twistUCoord B P := by
-  subst hW
+private theorem twistUCoord_neg (P : W.Point) : twistUCoord B (-P) = twistUCoord B P := by
   cases P <;> rfl
 
 /-- A pair of `(n • P, (n + 1) • P)` after the pending swap. -/
@@ -116,7 +114,7 @@ private theorem inv_ladderStep (hW : W = twist 486662 B) (hB : B ≠ 0) {P : W.P
     rw [h1, h2, h3, h4]
     refine ⟨?_, ?_⟩
     · have hd : twistUCoord B (n • P - (n + 1) • P) = toZMod u := by
-        rw [add_nsmul, one_nsmul, sub_add_cancel_left, twistUCoord_neg rfl, hu]
+        rw [add_nsmul, one_nsmul, sub_add_cancel_left, twistUCoord_neg, hu]
       have := hR.diffAdd two_ne_zero' hB hQ hd hu0
       rwa [← add_nsmul, add_comm (n + 1) n, ← add_assoc, ← two_mul] at this
     · have := hR.double four_mul_a24
