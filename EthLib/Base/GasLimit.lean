@@ -12,6 +12,10 @@ Consensus checks a builder's bid with it, and Engine builds a payload with it.
 So it sits below both.
 
 It also gives the highest limit after a parent's, which bounds the transactions of an envelope.
+
+Section 4.4.4 of the Yellow Paper, Shanghai version, bounds the change: [`Paper.tex`][yp].
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 -/
 
 @[expose] public section
@@ -20,11 +24,11 @@ namespace EthLib.Base
 
 open Uint64 (addChecked saturatingSub)
 
-/-- The gas limit that moves from a parent's limit toward a target, by at most one step.
-
-The payload build of this library follows this step, and a bid of Gloas must follow it. -/
+/-- The gas limit closest to a target, within one step of a parent's limit. -/
 def gasLimitToward (parentGasLimit target : Nat) : Nat :=
   -- A block may change the gas limit by less than a 1024th of the parent's.
+  --
+  -- Section 4.4.4: `p - floor(p / 1024) < H_l < p + floor(p / 1024)`, for the parent's limit `p`.
   --
   -- So the step is a 1024th of the parent's limit, minus one, and 0 for a limit below 2048.
   let step := parentGasLimit / 1024 - 1
