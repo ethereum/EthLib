@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the balance mutators get composition laws, in `Consensus/Proofs/Mutators.lean`.
+  `decreaseBalance_of_increaseBalance`: a successful raise of a balance, then a lowering by the same amount, restores the state.
+  `increaseBalance_of_decreaseBalance`: after a lowering, a raise by the same amount always succeeds, and the balance becomes the larger of the original balance and the amount.
+  `increaseBalance_eq_ok_self_iff_of_decreaseBalance`: that raise restores the state exactly when the amount is at most the original balance.
+  `increaseBalance_comm` and `decreaseBalance_comm`: two successful raises, or two lowerings, give the same state in the other order, at any two indices.
+
 - In Lean on the PQ branch, the receipts that the eth protocol completes for a block are bound to the receipts that the block executes, from eth/69.
   `Execution/Proofs/Network/ReceiptBinding.lean` (new): `map_toConsensus_of_stateTransitionWith` gives the wire form of each receipt of a block that passes its transition.
   `receiveReceiptsPart_of_stateTransitionWith` completes those forms against the receipts root of the header, when they arrive in parts that continue what the node holds.

@@ -904,6 +904,123 @@ theorem balance_decreaseBalance {state after : BeaconState preset fork}
       by simp [toNat_saturatingSub]⟩
   · exact ⟨balance, by simp [BeaconState.putBalance, same, found], by simp [same]⟩
 
+/-- A successful raise of a balance, then a lowering by the same amount, restores the state. -/
+theorem decreaseBalance_of_increaseBalance {state after : BeaconState preset fork}
+    {index : ValidatorIndex} {delta : Gwei}
+    (increased : increaseBalance state index delta = .ok after) :
+    decreaseBalance after index delta = .ok state := by
+  obtain ⟨inside, fits, rfl⟩ := increaseBalance_eq_ok_iff.mp increased
+  refine decreaseBalance_eq_ok_iff.mpr ⟨by simpa [BeaconState.putBalance] using inside, ?_⟩
+  have restored : saturatingSub (state.balances.data[index.toNat] + delta) delta =
+      state.balances.data[index.toNat] :=
+    UInt64.toNat_inj.mp (by rw [toNat_saturatingSub, toNat_add_of_lt fits]; omega)
+  simp [BeaconState.putBalance, restored]
+
+/-- After a lowering of a balance, a raise by the same amount always succeeds.
+
+The balance becomes the larger of the original balance and the amount. -/
+theorem increaseBalance_of_decreaseBalance {state after : BeaconState preset fork}
+    {index : ValidatorIndex} {delta : Gwei}
+    (decreased : decreaseBalance state index delta = .ok after) :
+    ∃ inside : index.toNat < state.balances.data.size,
+      increaseBalance after index delta =
+        .ok (state.putBalance index.toNat inside (max state.balances.data[index.toNat] delta)) := by
+  obtain ⟨inside, rfl⟩ := decreaseBalance_eq_ok_iff.mp decreased
+  have := state.balances.data[index.toNat].toNat_lt_size
+  have := delta.toNat_lt_size
+  have sum :
+      (saturatingSub state.balances.data[index.toNat] delta).toNat + delta.toNat < 2 ^ 64 := by
+    rw [toNat_saturatingSub]
+    simp only [UInt64.size] at *
+    omega
+  refine ⟨inside, increaseBalance_eq_ok_iff.mpr ⟨by simpa [BeaconState.putBalance] using inside,
+    by simpa [BeaconState.putBalance] using sum, ?_⟩⟩
+  have value : saturatingSub state.balances.data[index.toNat] delta + delta =
+      max state.balances.data[index.toNat] delta := by
+    apply UInt64.toNat_inj.mp
+    rw [toNat_add_of_lt sum, toNat_saturatingSub, UInt64.max_def]
+    split <;> rename_i order <;> rw [UInt64.le_iff_toNat_le] at order <;> omega
+  simp [BeaconState.putBalance, value]
+
+/-- A raise by the same amount undoes a lowering exactly when the amount is at most the balance. -/
+theorem increaseBalance_eq_ok_self_iff_of_decreaseBalance {state after : BeaconState preset fork}
+    {index : ValidatorIndex} {delta : Gwei}
+    (decreased : decreaseBalance state index delta = .ok after)
+    (inside : index.toNat < state.balances.data.size) :
+    increaseBalance after index delta = .ok state ↔ delta ≤ state.balances.data[index.toNat] := by
+  obtain ⟨_, restored⟩ := increaseBalance_of_decreaseBalance decreased
+  rw [restored, Except.ok.injEq]
+  have value : max state.balances.data[index.toNat] delta = state.balances.data[index.toNat] ↔
+      delta ≤ state.balances.data[index.toNat] := by
+    rw [UInt64.max_def]
+    split <;> rename_i order <;> rw [UInt64.le_iff_toNat_le] at order
+    · rw [← UInt64.toNat_inj, UInt64.le_iff_toNat_le]
+      omega
+    · rw [UInt64.le_iff_toNat_le]
+      simp only [true_iff]
+      omega
+  constructor
+  · intro same
+    have := congrArg (fun s : BeaconState preset fork => s.balances.data[index.toNat]?) same
+    simp [BeaconState.putBalance, inside] at this
+    exact value.mp this
+  · intro le
+    simp [BeaconState.putBalance, value.mpr le]
+
+/-- Two successful raises also succeed in the other order, with the same state.
+
+The two indices may be equal. -/
+theorem increaseBalance_comm {state first second : BeaconState preset fork}
+    {index other : ValidatorIndex} {delta otherDelta : Gwei}
+    (firstOk : increaseBalance state index delta = .ok first)
+    (secondOk : increaseBalance first other otherDelta = .ok second) :
+    ∃ swapped, increaseBalance state other otherDelta = .ok swapped ∧
+      increaseBalance swapped index delta = .ok second := by
+  obtain ⟨inside, fits, rfl⟩ := increaseBalance_eq_ok_iff.mp firstOk
+  obtain ⟨otherInside, otherFits, rfl⟩ := increaseBalance_eq_ok_iff.mp secondOk
+  by_cases distinct : other.toNat ≠ index.toNat
+  · simp only [BeaconState.putBalance, Array.size_set, Array.getElem_set, Ne.symm distinct,
+      ite_false] at otherInside otherFits ⊢
+    refine ⟨_, increaseBalance_eq_ok_iff.mpr ⟨otherInside, otherFits, rfl⟩,
+      increaseBalance_eq_ok_iff.mpr ⟨by simpa [BeaconState.putBalance] using inside, ?_, ?_⟩⟩
+    · simpa [BeaconState.putBalance, Array.getElem_set, distinct, Ne.symm distinct] using fits
+    · simp [BeaconState.putBalance, Array.getElem_set, distinct, Array.set_comm _ _ distinct]
+  · obtain rfl : other = index := UInt64.toNat_inj.mp (Classical.not_not.mp distinct)
+    simp only [BeaconState.putBalance, Array.getElem_set_self, toNat_add_of_lt fits]
+      at otherFits ⊢
+    have swappedFits :
+        state.balances.data[other.toNat].toNat + otherDelta.toNat < 2 ^ 64 := by
+      omega
+    refine ⟨_, increaseBalance_eq_ok_iff.mpr ⟨inside, swappedFits, rfl⟩,
+      increaseBalance_eq_ok_iff.mpr ⟨by simpa [BeaconState.putBalance] using inside, ?_, ?_⟩⟩
+    · simp only [BeaconState.putBalance, Array.getElem_set_self, toNat_add_of_lt swappedFits]
+      omega
+    · simp [BeaconState.putBalance, UInt64.add_assoc, UInt64.add_comm delta]
+
+/-- Two lowerings of balances give the same state in either order.
+
+The two indices may be equal. -/
+theorem decreaseBalance_comm {state first second : BeaconState preset fork}
+    {index other : ValidatorIndex} {delta otherDelta : Gwei}
+    (firstOk : decreaseBalance state index delta = .ok first)
+    (secondOk : decreaseBalance first other otherDelta = .ok second) :
+    ∃ swapped, decreaseBalance state other otherDelta = .ok swapped ∧
+      decreaseBalance swapped index delta = .ok second := by
+  obtain ⟨inside, rfl⟩ := decreaseBalance_eq_ok_iff.mp firstOk
+  obtain ⟨otherInside, rfl⟩ := decreaseBalance_eq_ok_iff.mp secondOk
+  simp only [BeaconState.putBalance, Array.size_set] at otherInside
+  refine ⟨_, decreaseBalance_eq_ok_iff.mpr ⟨otherInside, rfl⟩,
+    decreaseBalance_eq_ok_iff.mpr ⟨by simpa [BeaconState.putBalance] using inside, ?_⟩⟩
+  by_cases distinct : other.toNat ≠ index.toNat
+  · simp [BeaconState.putBalance, Array.getElem_set, distinct, Ne.symm distinct,
+      Array.set_comm _ _ distinct]
+  · obtain rfl : other = index := UInt64.toNat_inj.mp (Classical.not_not.mp distinct)
+    have swapped : saturatingSub (saturatingSub state.balances.data[other.toNat] delta)
+          otherDelta =
+        saturatingSub (saturatingSub state.balances.data[other.toNat] otherDelta) delta :=
+      UInt64.toNat_inj.mp (by simp only [toNat_saturatingSub]; omega)
+    simp [BeaconState.putBalance, swapped]
+
 /-- Equal slashed flags at the position of an index give equal reads of the flag at that index. -/
 theorem slashedFlag_eq_of_slashed {state after : BeaconState preset fork} {index : ValidatorIndex}
     (same : slashedFlagAt after index.toNat = slashedFlagAt state index.toNat) :
