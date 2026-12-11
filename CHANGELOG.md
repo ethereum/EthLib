@@ -3237,7 +3237,7 @@ Not yet released.
   A proof that unfolds `forkchoiceUpdatedParams` also unfolds `forkchoiceUpdatedParamsWithCustody`.
   `forkchoiceUpdatedCustody` (new, same file) gives the columns of a request, and none when its parameters do not decode.
   `Node.Reachable` (`Engine/Proofs/Node.lean`) has the new constructor `adoptCustody`, so a proof by induction on it needs a new case.
-  `Node.Reachable.forkchoiceUpdatedCustody` (new, `Engine/Proofs/Node/Custody.lean`) shows that the node after the step with the custody set is reachable, so every fact of the reachable nodes covers the node that the export runs.
+  `Node.Reachable.forkchoiceUpdatedCustody` (new, `Engine/Proofs/Node/Custody.lean`) shows that the node after the step with the custody set is reachable, so every invariant of the reachable nodes covers the node that the export runs.
   `Node.forkchoiceUpdatedCustodyStep_eq` (new, same file) states the step: the answer and the node of the update that builds, with the custody set of the request, or the set before.
   `Node.forkchoiceUpdatedCustodyStep_answer`, `Node.forkchoiceUpdatedCustodyStep_custody` and `Node.forkchoiceUpdatedCustodyStep_with_custody` (new, same file) give its answer, its custody set, and the step on a node with another set.
   `Node.forkchoiceUpdatedCustodyStep_answer_with_custody`, `Node.forkchoiceUpdatedCustodyStep_custody_of_some`, `Node.forkchoiceUpdatedCustodyStep_custody_of_decoded`, `Node.forkchoiceUpdatedCustodyStep_of_none`, `Node.forkchoiceUpdatedCustodyStep_of_custody_eq` and `Node.forkchoiceUpdatedCustodyStep_of_error` (new, same file) state that the answer never reads the set, that the node adopts the columns whatever the answer, and that `null`, the same set and a request that gives `-32602` change nothing.

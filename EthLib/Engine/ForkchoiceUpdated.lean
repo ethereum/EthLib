@@ -514,10 +514,6 @@ def forkchoiceUpdatedCustody (version : Nat) (params : Json) : Option (Vector UI
   match forkchoiceUpdatedParamsWithCustody version params with
   | .ok (_, _, custody) => custody
   -- Parameters that do not decode are `-32602`, and the request gives no columns.
-  --
-  -- The source does not say whether such a request changes the custody set.
-  --
-  -- EthLib's choice: it does not.
   | .error _ => none
 
 /-- The parameters of a version of the method as JSON.

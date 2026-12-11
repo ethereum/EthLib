@@ -39,8 +39,8 @@ theorem adoptCustody_of_custody_eq {node : Node} {columns : Vector UInt8 16}
 /-- After adoption, the custody set is the given columns, or the set before when none are given.
 -/
 theorem adoptCustody_custody (node : Node) (columns : Option (Vector UInt8 16)) :
-    (node.adoptCustody columns).custody = columns.or node.custody := by
-  cases columns <;> rfl
+    (node.adoptCustody columns).custody = columns.or node.custody :=
+  rfl
 
 /-! ## The steps of an update never read the custody set -/
 
@@ -300,7 +300,7 @@ theorem forkchoiceUpdatedCustodyStep_of_error {node : Node} {builder : Builder} 
 
 /-- The node after the step with the custody set is reachable from every node before it.
 
-So each fact of the reachable nodes holds for the node that the export runs. -/
+So each invariant of the reachable nodes holds for the node that the export runs. -/
 theorem Reachable.forkchoiceUpdatedCustody {start node : Node} (builder : Builder)
     (version : Nat) (params : Lean.Json) (hr : Reachable start node) :
     Reachable start (node.forkchoiceUpdatedCustodyStep builder version params).2 :=

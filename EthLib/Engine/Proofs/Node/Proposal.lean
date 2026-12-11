@@ -225,7 +225,7 @@ theorem Reachable.consistent {start : Node} (hs : start.Consistent) (hr : Reacha
   | forkchoiceUpdatedBuild builder version params _ ih =>
     exact Consistent.forkchoiceUpdatedBuildStep ih builder
   | getPayload setup version id _ ih => exact ih
-  | adoptCustody columns _ ih => cases columns <;> exact ih
+  | adoptCustody columns _ ih => exact ih
 
 /-! ## The proposal -/
 

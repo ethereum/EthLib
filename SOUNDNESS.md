@@ -8254,7 +8254,7 @@ That is EthLib's reading of step 3.4, which says only that the custody update ne
 `forkchoiceUpdatedCustody_eq_some_iff` (`Proofs/ForkchoiceUpdated.lean`) states when a request gives columns: from version 4, when its parameters decode and its third value is 16 bytes.
 Neither source says what a request whose parameters give `-32602` does to the custody set.
 EthLib's choice is that the node keeps its set (`forkchoiceUpdatedCustodyStep_of_error`).
-`Node.Reachable.forkchoiceUpdatedCustody` shows that the node after this step is reachable, so every fact of the reachable nodes holds for the node that the export runs.
+`Node.Reachable.forkchoiceUpdatedCustody` shows that the node after this step is reachable, so every invariant of the reachable nodes holds for the node that the export runs.
 
 The model holds the custody set only.
 It does not model the sampling requests, the announcements of `NewPooledTransactionHashes` or the pruning of cells that a change of the set drives, and there the two sources differ in strength.

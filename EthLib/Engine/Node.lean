@@ -105,6 +105,8 @@ structure Node where
   --
   -- The 16 bytes are a bitarray of the 128 columns, whose bit order no source fixes.
   --
+  -- EthLib reads column `i` as bit `i mod 8` of byte `i / 8`, the order of an SSZ bitvector.
+  --
   -- The node keeps the bytes as they come and never reads a bit.
   /-- The custody columns that the node adopted last, or none if it has adopted none. -/
   custody : Option (Vector UInt8 16)
@@ -401,18 +403,18 @@ def forkchoiceUpdatedBuildStep (node : Node) (builder : Builder) (version : Nat)
   | other => other
 
 /-- The node after it adopts the custody columns that an update gives, if it gives any. -/
-def adoptCustody (node : Node) : Option (Vector UInt8 16) → Node
+def adoptCustody (node : Node) (columns : Option (Vector UInt8 16)) : Node :=
   -- `engine_forkchoiceUpdatedV4`, step 3.2: the node adopts the given custody set.
   --
   -- EIP-8070, step 4: the set that the node holds already leaves it as it was.
-  | some columns => { node with custody := some columns }
+  --
   -- Step 3 applies only to columns that are not `null`.
   --
   -- The method reads `null` as a consensus layer without custody services, and EIP-8070 as no
   -- update.
   --
   -- EthLib follows EIP-8070, step 4: `null` changes nothing.
-  | none => node
+  { node with custody := columns.or node.custody }
 
 /-- The step of `engine_forkchoiceUpdated` with its custody set: the response, and the next node.
 
@@ -437,6 +439,10 @@ def forkchoiceUpdatedCustodyStep (node : Node) (builder : Builder) (version : Na
   -- EIP-8070, step 2: every later sampling request uses that set.
   --
   -- A request whose parameters do not decode gives no columns, so the node keeps its set.
+  --
+  -- The sources do not say whether such a request changes the custody set.
+  --
+  -- EthLib's choice: it does not.
   (answer, next.adoptCustody (forkchoiceUpdatedCustody version params))
 
 /-- The step of `engine_getPayload`: the build of a payload ID, and the node as it was.
