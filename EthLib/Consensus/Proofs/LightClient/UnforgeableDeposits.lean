@@ -10,7 +10,11 @@ This bounds the light client's forgery game when each signer carries a deposit s
 
 Its advantage is at most the deposit game's bound against `n` honest keys.
 
-Each signer's deposit is a validator deposit, whose signature the deposit check of the chain reads.
+A deposit signs the game's hash of its key and extra data, not the signing root the chain checks.
+
+The light client's check is FastAggregateVerify, §3.3.4 of the BLS draft.
+
+<https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3.4>
 -/
 
 @[expose] public section
@@ -19,7 +23,6 @@ namespace EthLib.Consensus.LightClientForgery
 
 open OracleComp ENNReal Base
 open EthLib.Cryptography.Bls EthLib.Cryptography.Bls.Security
-open scoped Classical
 
 variable {preset : Preset} {fork : Fork} {n : ℕ} {D : Type} [DecidableEq D]
 
@@ -55,7 +58,7 @@ def DepositForgery.toAggregate (f : DepositForgery preset fork D) :
   (f.depositTriples, f.toForgery.message,
     bytesOfVector f.update.syncAggregate.syncCommitteeSignature)
 
-/-- A forger against a committee with `n` honest members, which gives deposits for the signers.
+/-- A forger against `n` honest keys, which it may place in the committee it chooses.
 
 It receives the encoded honest keys, and can ask any of them to sign messages and deposits. -/
 structure DepositAdversary (preset : Preset) (fork : Fork) (n : ℕ) (D : Type) where
@@ -76,7 +79,7 @@ noncomputable def depositWins (pks : Fin n → G1Sub) (signed : List (Fin n × B
     -- Some honest key is among the signers and never signed the signing root.
     (List.finRange n).any (fun j => decide (G1Sub.encode (pks j) ∈ f.toForgery.signers) &&
       decide ((j, f.toForgery.message) ∉ signed)) &&
-    -- There is one deposit per signer.
+    -- There is exactly one deposit per signer.
     decide (f.deposits.length = f.toForgery.signers.length) &&
     decide (hs.length = f.toForgery.signers.length) &&
     -- Each deposit signature passes the check on the hash of its deposit pair.
@@ -99,7 +102,9 @@ noncomputable def depositExperiment (adversary : DepositAdversary preset fork n 
 noncomputable def depositForgeAdvantage (adversary : DepositAdversary preset fork n D) : ℝ≥0∞ :=
   Pr{let z ← depositExperiment adversary}[z.1 = true]
 
-/-- Every run makes at most `q` message hash calls and `qD` deposit hash calls. -/
+/-- Every run makes at most `q` message and `qD` deposit hash calls, verification included.
+
+The deposit count leaves out pairs whose key bytes do not decode to a multiple of `g1`. -/
 def DepositHashCallBound (adversary : DepositAdversary preset fork n D) (q qD : ℕ) : Prop :=
   ∀ z ∈ support (depositExperiment adversary), z.2.msg.calls ≤ q ∧ z.2.dep.calls ≤ qD
 
@@ -126,22 +131,12 @@ theorem multiByteWins_of_depositWins {pks : Fin n → G1Sub} {signed : List (Fin
     Deposit.multiByteWins pks signed f.toAggregate h hs = true := by
   simp only [depositWins, Bool.and_eq_true, decide_eq_true_eq] at hw
   obtain ⟨⟨⟨⟨hv, hpk⟩, hlen⟩, hlen'⟩, hall⟩ := hw
-  obtain ⟨_, _, _, _, r, hr, hfa⟩ := validateLightClientUpdate_proves hv
-  have hmsg : f.toForgery.message = bytesOfVector r := by
-    simp only [Forgery.message, DepositForgery.toForgery, hr]
-  rw [← hmsg] at hfa
-  simp only [oracleChecks, decide_true, Bool.true_and] at hfa
   have hkeys := DepositForgery.map_fst_depositTriples hlen
   have hz' : f.depositTriples.length = f.toForgery.signers.length := by
     rw [← hkeys, List.length_map]
-  have hsig : f.toForgery.signers.toArray = Array.map (bytesOfVector ·.bytes)
-      ((f.store.signatureCommittee f.update).participantKeys f.update.syncAggregate) := by
-    rw [Forgery.signers, ← Array.toList_map, Array.toArray_toList]
-    rfl
   simp only [Deposit.multiByteWins, DepositForgery.toAggregate, hkeys, hz', hlen',
     Bool.and_eq_true, decide_true, and_true]
-  rw [hsig]
-  exact ⟨⟨hpk, hall⟩, hfa⟩
+  exact ⟨⟨hpk, hall⟩, Forgery.byteFastAggregateVerify_of_accepted hv⟩
 
 /-- A forger wins at most as often as its reading as a forger of aggregates. -/
 theorem depositForgeAdvantage_le_multiByteForgeAdvantage
@@ -158,17 +153,23 @@ theorem depositHashCallBound_iff (adversary : DepositAdversary preset fork n D) 
     (Deposit.snd_map_multiRunAt adversary.main DepositForgery.toAggregate depositWins)
     fun s => s.msg.calls ≤ q ∧ s.dep.calls ≤ qD
 
-/-- **A light client rarely accepts a forged signature of any of `n` members with deposits.**
+/-- **A light client rarely accepts a forged signature of any of `n` honest keys, with deposits.**
 
-This holds in the random oracle model of the deposit game.
+This holds in the random oracle model of the deposit game, which hashes a key and extra data.
 
-Assume at most `q >= 1` message and `qD` deposit hash calls, and `2 * qD + 1 <= r`.
+Ethereum's deposits sign a signing root instead, which this covers only by that idealisation.
 
 The advantage is at most `n` times the deposit game's bound for one key, for the guessing forger.
 -/
 theorem depositForgeAdvantage_le [NeZero n] (adversary : DepositAdversary preset fork n D)
+    -- The forger makes at most `q >= 1` message and `qD` deposit hash calls.
+    --
+    -- This needs `2 * qD + 1` at most `r`, the order of the groups.
     {q qD : ℕ} (hq0 : 0 < q) (hchar : 2 * qD + 1 ≤ Fr.modulus)
     (hq : DepositHashCallBound adversary q qD) :
+    -- The bound is small when co-CDH is hard, if the solver runs in about the forger's time.
+    --
+    -- That running time is not proved.
     depositForgeAdvantage adversary ≤
       n * (q * coCdhAdvantage Scalar g1 g2
         (Pop.reduction (F := Scalar) g2

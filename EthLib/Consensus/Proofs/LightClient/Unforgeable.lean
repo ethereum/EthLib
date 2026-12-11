@@ -166,26 +166,31 @@ def Adversary.toAggregate (adversary : Adversary preset fork) : Pop.ByteAdversar
 
 /-! ## The bound -/
 
+/-- When the light client accepts the update, the signers' aggregate passes on the hash `h`. -/
+theorem Forgery.byteFastAggregateVerify_of_accepted {f : Forgery preset fork} {h : G2Sub}
+    (hv : validateLightClientUpdate f.config (oracleChecks f.message h) f.store f.update
+      f.currentSlot f.genesisValidatorsRoot = .ok ()) :
+    byteFastAggregateVerify f.signers.toArray
+      (bytesOfVector f.update.syncAggregate.syncCommitteeSignature) h = true := by
+  obtain ⟨_, _, _, _, r, hr, hfa⟩ := validateLightClientUpdate_proves hv
+  have hmsg : f.message = bytesOfVector r := by simp only [Forgery.message, hr]
+  rw [← hmsg] at hfa
+  simp only [oracleChecks, decide_true, Bool.true_and] at hfa
+  rw [Forgery.signers, ← Array.toList_map, Array.toArray_toList]
+  exact hfa
+
 /-- A winning forgery is a winning aggregate forgery, on the same hashes. -/
 theorem byteWins_of_wins {pk : G1Sub} {signed : List ByteArray} {f : Forgery preset fork}
     {h : G2Sub} {hs : List G2Sub} (hw : wins pk signed f h hs = true) :
     Pop.byteWins pk signed f.toAggregate h hs = true := by
   simp only [wins, Bool.and_eq_true, decide_eq_true_eq] at hw
   obtain ⟨⟨⟨⟨⟨hv, hpk⟩, hm⟩, hlen⟩, hlen'⟩, hall⟩ := hw
-  obtain ⟨_, _, _, _, r, hr, hfa⟩ := validateLightClientUpdate_proves hv
-  have hmsg : f.message = bytesOfVector r := by simp only [Forgery.message, hr]
-  rw [← hmsg] at hfa
-  simp only [oracleChecks, decide_true, Bool.true_and] at hfa
   have hz : (f.signers.zip f.proofs).map Prod.fst = f.signers := List.map_fst_zip hlen.ge
   have hz' : (f.signers.zip f.proofs).length = f.signers.length := by
     simp only [List.length_zip, hlen, Nat.min_self]
-  simp only [Pop.byteWins, Forgery.toAggregate, hz, Bool.and_eq_true, decide_eq_true_eq]
-  have hsig : f.signers.toArray = Array.map (bytesOfVector ·.bytes)
-      ((f.store.signatureCommittee f.update).participantKeys f.update.syncAggregate) := by
-    rw [Forgery.signers, ← Array.toList_map, Array.toArray_toList]
-  rw [hsig]
-  simp only [hz', decide_eq_true_eq]
-  exact ⟨⟨⟨⟨hpk, decide_eq_true hm⟩, hlen'⟩, hall⟩, hfa⟩
+  simp only [Pop.byteWins, Forgery.toAggregate, hz, hz', Bool.and_eq_true, decide_eq_true_eq]
+  exact ⟨⟨⟨⟨hpk, decide_eq_true hm⟩, hlen'⟩, hall⟩,
+    Forgery.byteFastAggregateVerify_of_accepted hv⟩
 
 /-- A forger wins at most as often as its reading as a forger of aggregates. -/
 theorem forgeAdvantage_le_byteForgeAdvantage (adversary : Adversary preset fork) :
