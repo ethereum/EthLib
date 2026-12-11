@@ -67,6 +67,23 @@ theorem signAtEpoch_verifies {α : Type} [SszType α] {config : Config}
   subst signs
   exact ⟨domain, root, domained, rooted, verifies⟩
 
+/-- A signature at an epoch is the same in two states that read one domain at that epoch.
+
+The domain reads the fork version of the epoch and the genesis validators root. -/
+theorem signAtEpoch_eq_of_versionAt {α : Type} [SszType α] {post : Base.Fork} {config : Config}
+    {state : BeaconState preset fork} {other : BeaconState preset post}
+    {domainType : DomainType} {epoch : Epoch} {object : α} {key : Signatures.SecretKey}
+    -- Assume the two states read one fork version at the epoch.
+    (version : other.forkVersions.versionAt epoch = state.forkVersions.versionAt epoch)
+    -- Assume they have one genesis validators root.
+    (root : other.genesisValidatorsRoot = state.genesisValidatorsRoot) :
+    signAtEpoch config other domainType epoch object key =
+      signAtEpoch config state domainType epoch object key := by
+  have domain : getDomain config other domainType (some epoch) =
+      getDomain config state domainType (some epoch) := by
+    simp only [getDomain, Option.getD_some, version, root]
+  simp only [signAtEpoch, domain]
+
 /-- A signature at an epoch passes the check of a signature at that epoch, under its public key. -/
 theorem isValidSignatureAtEpoch_of_signAtEpoch {α : Type} [SszType α]
     {config : Config} {state : BeaconState preset fork} {domainType : DomainType}

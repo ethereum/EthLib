@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `onPayloadAttestationMessage_of_getPtcAssignment_of_dutySigned` (new, `Consensus/Proofs/HonestPtcSeat.lean`) shows that, from Gloas, the handler takes the message of a PTC member that signs under the state of its duty, when that state, the state of the block and their common state are at one fork (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `signAtEpoch_eq_of_versionAt` (new, `Consensus/Proofs/HonestValidator.lean`) gives one signature at an epoch in two states that read one fork version there and one genesis validators root.
+  `SigningContextKept.of_chainSteps` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) builds the signing context from chain steps that start and end at one fork.
+  No existing statement changes.
+
 - In Lean, `Evm.prepareCreation_eq_ok` (new, `Execution/Proofs/Evm/Call/MessageCall.lean`) states what a successful start of a creation gives, on each side of Spurious Dragon (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   From Spurious Dragon, the start wipes the storage of the address, records it as created and raises its nonce; before, it stops after the record.
   `Evm.incrementNonce_eq_of_prepareCreation` (new, same file) gives the raise of the nonce from Spurious Dragon, and `Evm.prepareCreation_ne_error` (new, same file) states that the start never fails.
@@ -3070,6 +3075,11 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `genesisValidatorsRoot_chainStep` and `genesisValidatorsRoot_chainSteps` move from `Consensus/Proofs/DirectSafety/Signatures.lean` to `Consensus/Proofs/Transition/ForkVersions.lean`, beside the other facts that chain steps keep, and out of the `DirectSafety` namespace.
+  Their statements are unchanged.
+
+  Migration: write `genesisValidatorsRoot_chainSteps` for `DirectSafety.genesisValidatorsRoot_chainSteps`, and `genesisValidatorsRoot_chainStep` for `DirectSafety.genesisValidatorsRoot_chainStep`, and import `Consensus.Proofs.Transition.ForkVersions`.
 
 - In Lean, `consensusPairs` (`Consensus/Enr.lean`) takes attestation subnets of `config.ATTESTATION_SUBNET_COUNT` bits, the count of its own configuration, in place of a bit vector of any length.
   A record that it writes then holds an `attnets` entry that a reader of the same network reads back.

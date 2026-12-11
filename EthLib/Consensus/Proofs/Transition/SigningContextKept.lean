@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.Transition.ForkVersions
 public import EthLib.Consensus.Proofs.Transition.RunKept
 public import EthLib.Consensus.Proofs.Transition.TargetSlots
 public import EthLib.Consensus.Proofs.Transition.ValidatorKeys
@@ -78,6 +79,23 @@ theorem signingContextKept_stateTransition {signed : SignedBeaconBlock preset fo
   relation_of_stateTransition SigningContextKept SigningContextKept.refl
     (fun one two => one.trans two) (fun ok => signingContextKept_advanceSlot ok)
     (fun ok => signingContextKept_processBlock ok) computed
+
+/-- Steps of a chain that start and end at one fork keep what a signature check reads.
+
+No upgrade lies between, so the fork versions stay. -/
+theorem SigningContextKept.of_chainSteps {first last : BeaconState preset fork}
+    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, first⟩ ⟨fork, last⟩) :
+    SigningContextKept first last := by
+  -- Along the steps the fork never drops below the first, and it keeps the versions while equal.
+  have versions := chainSteps_forkVersions (config := config) (checks := checks)
+    (property := fun reached versions =>
+      fork ≤ reached ∧ (reached = fork → versions = first.forkVersions))
+    (fun {pre post} _ _ holds =>
+      ⟨Nat.le_of_lt (Nat.lt_of_le_of_lt holds.1 post.property),
+        fun same => absurd (same ▸ post.property) (Nat.not_lt_of_le holds.1)⟩)
+    steps ⟨Nat.le_refl _, fun _ => rfl⟩
+  exact ⟨(validatorKeys_prefix_and_distinct_of_chainSteps steps).1, versions.2 rfl,
+    genesisValidatorsRoot_chainSteps steps⟩
 
 /-- A state at which a block runs an attestation follows the state before the block by a run.
 

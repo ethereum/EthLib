@@ -5875,7 +5875,13 @@ The theorem does not apply when no common state has the epoch of the slot inside
 
 When the block that the message names is from an earlier slot, the handler ignores the message and keeps the store.
 An honest member that has seen no block of its slot sends no message.
-`onPayloadAttestationMessage_of_getPtcAssignment` takes the signature under the state of the block, so a duty that signs under another state is not covered.
+`onPayloadAttestationMessage_of_getPtcAssignment` takes the signature under the state of the block.
+An honest member signs under the state of its duty.
+From Gloas, `onPayloadAttestationMessage_of_getPtcAssignment_of_dutySigned` takes the signature under that state instead, when the state of the duty, the state of the block and their common state are all at one fork.
+A signature reads only the fork version of the epoch of the slot and the genesis validators root (`signAtEpoch_eq_of_versionAt`, `Consensus/Proofs/HonestValidator.lean`).
+Chain steps that start and end at one fork keep both (`SigningContextKept.of_chainSteps`, `Consensus/Proofs/Transition/SigningContextKept.lean`), so the two signatures are equal.
+The theorem takes no premise on the signing context: it builds both contexts from the chain steps that reach the state of the duty and the state of the block.
+When an upgrade lies between the common state and the state of the duty or of the block, no theorem relates the two signatures: the upgrade writes a new current fork version.
 No theorem derives from the network model that the slot is inside the lookahead of a common state.
 
 `isAssignedToSyncCommittee_ok_iff` states when the sync committee seat check succeeds.

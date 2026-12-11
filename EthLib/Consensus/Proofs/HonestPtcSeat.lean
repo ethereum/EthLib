@@ -6,6 +6,7 @@ public import EthLib.Consensus.Proofs.Transition.Chain
 import EthLib.Consensus.Proofs.HonestValidator
 import EthLib.Consensus.Proofs.PayloadTimeliness
 import EthLib.Consensus.Proofs.Transition.PtcKept
+import EthLib.Consensus.Proofs.Transition.SigningContextKept
 
 /-!
 # Proofs: an honest member of a payload timeliness committee keeps its seat on its chain
@@ -90,5 +91,60 @@ theorem onPayloadAttestationMessage_of_getPtcAssignment {config : Config}
   rw [← forSlot] at ptcOk
   exact ⟨_, ptcOk, onPayloadAttestationMessage_getPayloadAttestationMessageSignature known atSlot
     ptcOk member signed found keyed current⟩
+
+/-- From Gloas, within one fork, the handler takes the message of a member that signs for its duty.
+
+The validator found the slot of its committee in the state of its duty, and signs under that state.
+
+The state of the duty and the state of the block follow one common state of the same fork.
+
+So both states read one domain, and the signature is the one under the state of the block. -/
+theorem onPayloadAttestationMessage_of_getPtcAssignment_of_dutySigned {config : Config}
+    {checks : SignatureChecks} {store : Store preset fork} {gloas : .glamsterdam ≤ fork}
+    {base duty state : BeaconState preset fork} {epoch : Epoch} {slot : Slot}
+    {message : PayloadAttestationMessage} {key : Signatures.SecretKey}
+    {signature : BLSSignature}
+    (assigned : getPtcAssignment config duty gloas epoch message.validatorIndex = .ok (some slot))
+    -- Assume the message is for that slot, and names a known block of that slot.
+    (forSlot : message.data.slot = slot)
+    (known : store.blockStates[message.data.beaconBlockRoot]? = some state)
+    (atSlot : message.data.slot = state.slot)
+    -- Assume chain steps reach the state of the duty and the state of the block from one state.
+    --
+    -- All three states are at one fork, so no upgrade lies between them.
+    (toDuty : Relation.ReflTransGen (ChainStep config checks) ⟨fork, base⟩ ⟨fork, duty⟩)
+    (toBlock : Relation.ReflTransGen (ChainStep config checks) ⟨fork, base⟩ ⟨fork, state⟩)
+    -- Assume the epoch is at most the last epoch of the lookahead of the common state.
+    (lookahead : epoch.toNat ≤
+      (getCurrentEpoch base).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- Assume the last epoch of the lookahead of the block's state fits in 64 bits.
+    --
+    -- Assume the length of the window fits too.
+    (blockFits : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
+    (windowFits :
+      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- Assume the validator signs under the state of its duty, with the key of its public key.
+    (signed : getPayloadAttestationMessageSignature config duty message key = .ok signature)
+    {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
+    (keyed : validator.pubkey = Signatures.skToPk key)
+    -- Assume the message is for the current slot.
+    (current : store.getCurrentSlot config = .ok message.data.slot) :
+    ∃ ptc : PayloadTimelinessCommittee preset,
+      getPtc config state gloas message.data.slot = .ok ptc ∧
+      store.onPayloadAttestationMessage config .bls gloas { message with signature } false =
+        store.recordPtcVotes gloas message.data (ptcPositions ptc message.validatorIndex) := by
+  -- Both states keep the fork versions and the genesis validators root of the common state.
+  have dutyContext := SigningContextKept.of_chainSteps toDuty
+  have blockContext := SigningContextKept.of_chainSteps toBlock
+  have underBlock : getPayloadAttestationMessageSignature config state message key =
+      .ok signature := by
+    unfold getPayloadAttestationMessageSignature at signed ⊢
+    rw [signAtEpoch_eq_of_versionAt (state := duty)
+      (by rw [blockContext.forkVersions, dutyContext.forkVersions])
+      (blockContext.genesisValidatorsRoot.trans dutyContext.genesisValidatorsRoot.symm)]
+    exact signed
+  exact onPayloadAttestationMessage_of_getPtcAssignment (duty := ⟨fork, duty⟩)
+    (dutyGloas := gloas) assigned forSlot known atSlot gloas toDuty toBlock lookahead blockFits
+    windowFits underBlock found keyed current
 
 end EthLib.Consensus
