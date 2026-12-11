@@ -20,6 +20,7 @@ Every output is the 32-byte word 0 or 1.
 
 namespace EthLib.Execution.Evm.Precompiles.Bls12381
 
+open EthLib.Base (bind_ok_iff)
 open EthLib.Cryptography.Bls (pairingCheck)
 
 /-- The pairing check rejects an empty input or a length that is not a whole number of pairs, whatever the gas. -/
@@ -70,25 +71,11 @@ theorem bls12Pairing_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArray) 
       rw [ite_eq_right_of_eq_false _ _ (eq_false hsize)]
       dsimp only
       rw [ite_eq_right_of_eq_false _ _ (eq_false hgas)]
-      simp only [hsize, not_false_eq_true, Nat.not_lt.mp hgas, true_and, bind, Except.bind]
-      split
-      · rename_i hm
-        simp [hm]
-      · rename_i rawPairs hm
-        split
-        · rename_i hq
-          simp [hm, hq]
-        · rename_i pairs hq
-          simp only [pure, Except.pure, Except.ok.injEq] at hm hq ⊢
-          constructor
-          · rintro rfl
-            exact ⟨rawPairs, pairs, hm, hq, rfl⟩
-          · rintro ⟨rawPairs', pairs', hm', hq', rfl⟩
-            rw [hm] at hm'
-            cases hm'
-            rw [hq] at hq'
-            cases hq'
-            rfl
+      -- Each step of the `do` block must succeed, so the output follows from both of its results.
+      simp only [hsize, not_false_eq_true, Nat.not_lt.mp hgas, true_and, bind_ok_iff, pure,
+        Except.pure, Except.ok.injEq]
+      exact ⟨fun ⟨rawPairs, hm, pairs, hq, h⟩ => ⟨rawPairs, pairs, hm, hq, h.symm⟩,
+        fun ⟨rawPairs, pairs, hm, hq, h⟩ => ⟨rawPairs, hm, pairs, hq, h.symm⟩⟩
 
 /-- The words of the two booleans differ. -/
 theorem boolWord_injective : Function.Injective boolWord := by
