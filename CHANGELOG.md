@@ -9,10 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `Fees.GasLimit.le_pow_mul_of_checkGasLimit` (new, `Execution/Proofs/Fees/GasLimit.lean`) shows that over `k` blocks that each pass the gas limit rule, the gas limit falls by `(1023 / 1024)^k` at most: `1023^k` times the first limit is at most `1024^k` times the last.
-  `Fees.GasLimit.le_pow_mul_of_lt_mul` and `Fees.GasLimit.lt_pow_succ_mul_of_lt_mul` (new, same file) are the induction on any sequence of numbers and its one step, as for the upper bound.
+- In Lean, `Fees.GasLimit.le_pow_mul_of_checkGasLimit` (new, `Execution/Proofs/Fees/GasLimit.lean`) shows that over `k` blocks that each pass the gas limit rule, the gas limit stays at least `(1023 / 1024)^k` times the first: `1023^k` times the first limit is at most `1024^k` times the last.
+  `Fees.GasLimit.le_pow_mul_of_lt_mul` and `Fees.GasLimit.lt_pow_succ_mul_of_lt_mul` (new, same file) are the induction on any sequence of numbers and its one step, as `Fees.GasLimit.pow_mul_le_of_mul_lt` and `Fees.GasLimit.pow_succ_mul_lt_of_mul_lt` are for the upper bound.
   The rule here reads the parent's gas limit as it is.
-  So the theorem says nothing across the first London block, where the rule reads it doubled.
+  At the first London block the rule reads it doubled, which only raises the floor, but no theorem states the bound across that block.
   No existing statement changes.
 
 

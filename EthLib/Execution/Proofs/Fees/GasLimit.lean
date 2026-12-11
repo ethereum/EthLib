@@ -106,15 +106,14 @@ theorem lt_pow_succ_mul_of_lt_mul {a b c k : Nat} (hLe : 1023 ^ k * c ≤ 1024 ^
     _ < 1024 ^ k * (1024 * b) := Nat.mul_lt_mul_of_pos_left hStep (Nat.pow_pos (by decide))
     _ = 1024 ^ (k + 1) * b := by rw [Nat.pow_succ, Nat.mul_assoc]
 
-/-- After `k` steps that each multiply by more than `1023 / 1024`, `x` falls by that power at most.
--/
+/-- After `k` steps each above `1023 / 1024`, `x` is at least that power times its start. -/
 theorem le_pow_mul_of_lt_mul (x : Nat → Nat) :
     ∀ k : Nat, (∀ i < k, 1023 * x i < 1024 * x (i + 1)) → 1023 ^ k * x 0 ≤ 1024 ^ k * x k
   | 0, _ => by simp
   | k + 1, h => Nat.le_of_lt <| lt_pow_succ_mul_of_lt_mul
       (le_pow_mul_of_lt_mul x k fun i hi => h i (by omega)) (h k (by omega))
 
-/-- After `k` blocks that each follow the rule, the gas limit falls by `(1023 / 1024)^k` at most. -/
+/-- After `k` blocks under the rule, the gas limit is at least `(1023 / 1024)^k` of the first. -/
 theorem le_pow_mul_of_checkGasLimit (limit : Nat → Nat) :
     ∀ k : Nat, (∀ i < k, checkGasLimit (limit (i + 1)) (limit i) = true) →
       1023 ^ k * limit 0 ≤ 1024 ^ k * limit k :=
