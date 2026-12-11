@@ -16,7 +16,7 @@ The stored spans follow the min-max surround design of [eth2-surround], as vecto
 That design suggests 16-bit values and compression, while these keep 64-bit distances as they are.
 
 [Casper FFG]: https://arxiv.org/abs/1710.09437v4
-[eth2-surround]: https://github.com/protolambda/eth2-surround#min-max-surround
+[eth2-surround]: https://github.com/protolambda/eth2-surround/blob/58c6a9dacc49e243a42e6c698553a4b824f593d9/README.md#min-max-surround
 -/
 
 @[expose] public section
@@ -77,7 +77,7 @@ structure Spans (window : Nat) where
   first : Epoch
   /-- The distance to the least target of the votes whose source is after the epoch. -/
   minDistances : Vector (Option UInt64) window
-  /-- The distance to the greatest target of the votes with source before it, target at or after. -/
+  /-- The distance to the greatest target of the votes with source before it and target after. -/
   maxDistances : Vector (Option UInt64) window
 
 namespace Spans
@@ -88,7 +88,9 @@ variable {window : Nat}
 def empty (first : Epoch) : Spans window :=
   ⟨first, .replicate window none, .replicate window none⟩
 
-/-- The epoch at a position of the window. -/
+/-- The epoch at a position of the window.
+
+It wraps past `2^64 - 1`, at a position that no epoch of the window reaches. -/
 def epochAt (spans : Spans window) (position : Fin window) : Epoch :=
   spans.first + position.val.toUInt64
 
@@ -104,9 +106,11 @@ def record (spans : Spans window) (vote : AttestationData) : Spans window :=
   --
   -- A vote whose source is before the window is not recorded.
   --
-  -- Nor is a vote whose source is after its target, which the design calls invalid.
+  -- Nor is a vote whose source is after its target: the design assumes a source before the target.
   --
-  -- [eth2-surround]: https://github.com/protolambda/eth2-surround#min-max-surround
+  -- A vote with its source at its target is recorded, as a vote of epoch 0 has.
+  --
+  -- [eth2-surround]: https://github.com/protolambda/eth2-surround/blob/58c6a9dacc49e243a42e6c698553a4b824f593d9/README.md#min-max-surround
   if spans.first ≤ vote.source.epoch ∧ vote.source.epoch ≤ vote.target.epoch then
     { spans with
       -- Before the source, the least target falls to the target of the vote.
@@ -116,10 +120,10 @@ def record (spans : Spans window) (vote : AttestationData) : Spans window :=
             (vote.target.epoch - spans.epochAt position)
             (min (vote.target.epoch - spans.epochAt position)))
         else spans.minDistances[position]
-      -- After the source, up to the target, the greatest target rises to it.
+      -- Strictly between the source and the target, the greatest target rises to it.
       maxDistances := Vector.ofFn fun position =>
         if vote.source.epoch < spans.epochAt position ∧
-            spans.epochAt position ≤ vote.target.epoch then
+            spans.epochAt position < vote.target.epoch then
           some ((spans.maxDistances[position]).elim
             (vote.target.epoch - spans.epochAt position)
             (max (vote.target.epoch - spans.epochAt position)))
@@ -140,7 +144,7 @@ def maxTarget (spans : Spans window) (epoch : Epoch) : Option Epoch := do
 
 /-- Whether a new vote surrounds a recorded vote, read from the stored least target. -/
 def surrounds (spans : Spans window) (data : AttestationData) : Bool :=
-  -- A vote whose source is after its target is rejected, as the design calls it invalid.
+  -- A vote whose source is after its target is rejected: the design assumes a source before it.
   decide (data.source.epoch ≤ data.target.epoch) &&
     (spans.minTarget data.source.epoch).any fun target => target < data.target.epoch
 

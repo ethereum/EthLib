@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Slasher.Spans` (new, `Consensus/Slasher.lean`) stores the least and greatest target of the recorded votes of one validator at each epoch of a fixed window, as unsigned 64-bit distances, after the min-max surround design of eth2-surround (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It skips a vote whose source is before the window or after its target.
+  `Slasher.Spans.minTarget_recordAll` (new, `Consensus/Proofs/Slasher.lean`) shows that, at each epoch of the window, the stored least target is the least span of the kept votes.
+  `Slasher.Spans.maxTarget_recordAll` (new, same file) shows that the stored greatest target is the greatest span of the kept votes whose target is after the epoch.
+  `Slasher.Spans.surrounds_recordAll` and `Slasher.Spans.surroundedBy_recordAll` (new, same file) show that the stored surround checks agree with the list checks, for a new vote whose source is in the window and at most its target.
+  For a new vote whose source is outside the window, the stored checks report nothing, while the list checks may still report it.
+  Double votes are not covered.
+
 - In Lean, `ChainHolds.of_run` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) shows that a run of slot steps and block steps keeps the facts of a chain, with its blocks counted and what they spend moved from the allowance into the start (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes the conditions of the chain, a chain that ends by the last epoch of the conditions, a step that covers the limits, a positive inclusion delay, a positive withdrawal delay and an increment at most the activation balance.
   It takes the facts at the first state and, if that state is after its latest block header, that one more block than those counted fits the slots since the first epoch of the chain.
@@ -348,12 +356,6 @@ Not yet released.
   `ContinuationSteps` and `ForkContinuationSteps` (new, same file) are the conditions of the continuation without the two committee conditions, and their `toConditions` (new) add them back.
   `plausible_liveness_beacon_of_steps` and `plausible_liveness_beacon_fork_of_steps` (new, same file) restate the two plausible liveness theorems with those conditions and the bounds on the preset.
   No existing statement changes.
-
-- In Lean, `Slasher.Spans.minTarget_recordAll` and `Slasher.Spans.maxTarget_recordAll` (new, `Consensus/Proofs/Slasher.lean`) show that the spans a slasher stores over a window give the least and greatest spans of the recorded votes (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  `Slasher.Spans` (new, `Consensus/Slasher.lean`) stores them as unsigned 64-bit distances, after the min-max surround design of eth2-surround, and skips a vote before the window or with its source after its target.
-  `Slasher.Spans.surrounds_recordAll` and `Slasher.Spans.surroundedBy_recordAll` (new) show that its surround checks agree with the list checks on those votes, for a new vote from the window whose source is at most its target.
-  Its checks report nothing for a new vote outside the window or with its source after its target.
-  Double votes are not covered.
 
 - In Lean, `DirectSafety.twoRunsAggregateAnyFailProbabilityOn_signedCalls_le_coCdhAdvantage_of_blockCount_le` (new, `Consensus/Proofs/DirectSafety/SignedCallsForgeryStep.lean`) bounds the probability that a header or aggregate call of two runs wins at the oracle's hashes, in one deposit game, for one forger (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It reads each header call as the aggregate call of its one key, among `DirectSafety.TwoRuns.signedCalls` (new, same file).

@@ -6473,17 +6473,27 @@ The module models a slasher that records only the votes whose source is in a win
 `surroundedByRecorded_recent_iff` and `doubleVoteRecorded_recent_iff` show that it finds only the recorded votes in the window that surround a new vote or are double votes with it.
 So a vote whose source is before the window is missed in both cases.
 
-`Spans` (`Consensus/Slasher.lean`) stores the two spans of one validator as vectors over a window of epochs, after the [min-max surround design](https://github.com/protolambda/eth2-surround#min-max-surround) of eth2-surround.
+`Spans` (`Consensus/Slasher.lean`) stores the two spans of one validator as vectors over a window of epochs, after the [min-max surround design](https://github.com/protolambda/eth2-surround/blob/58c6a9dacc49e243a42e6c698553a4b824f593d9/README.md#min-max-surround) of eth2-surround.
 It keeps each span as the unsigned distance from its epoch to the target, in 64 bits, without the 16-bit values and compression that the design suggests.
 The window has a fixed first epoch; the model does not move it forward.
-Recording skips a vote whose source is before the window or after its target, and keeps the greatest target of a vote only at epochs up to that target, where the distance is defined.
-`minTarget_recordAll` shows that at each epoch of the window the stored least target is `minSpan` of the kept votes, those in the window whose source is at most their target.
-`maxTarget_recordAll` shows that the stored greatest target is `maxSpan` of the kept votes whose target is at or after the epoch.
+The design assumes that each vote has its source before its target.
+Recording skips a vote whose source is before the window or after its target, and keeps a vote whose source is its target, as a vote of epoch 0 has.
+As in the design, the greatest target of a vote is kept only at the epochs strictly between its source and its target.
+`minTarget_recordAll` shows that at each epoch of the window the stored least target is `minSpan` of the kept votes.
+The kept votes are those whose source is not before the first epoch of the window and at most their target; a source past the end of the window is kept.
+`maxTarget_recordAll` shows that the stored greatest target is `maxSpan` of the kept votes whose target is after the epoch.
 `surrounds_recordAll` and `surroundedBy_recordAll` follow for a new vote from the window whose source is at most its target.
 The stored checks report it exactly when `surroundsRecorded` and `surroundedByRecorded` do on the kept votes.
 A recorded vote around such a new vote has its target after the new target, so after the new source, and the greatest span keeps it.
-`surrounds_eq_false_and_surroundedBy_eq_false_of_outside` shows that the stored checks report nothing for a new vote whose source the window does not hold, and `record_eq_self` that recording skips the same votes.
-`surrounds_eq_false_and_surroundedBy_eq_false_of_lt` shows that they report nothing for a new vote whose source is after its target, which the design calls invalid; the list rule above still reports such a vote.
+So the stored checks cover only a new vote whose source lies in the window.
+`surrounds_eq_false_of_outside` and `surroundedBy_eq_false_of_outside` show that they report nothing for a new vote whose source is before the window or at or after its end, while the list rule on the kept votes may still report it, on both sides of the window.
+Take a window from epoch 0 of eight epochs, a recorded vote with source 3 and target 30, and a new vote with source 9 and target 20.
+The recorded vote surrounds the new one, but the source 9 lies past the window, so the stored check misses it.
+Once the chain is past the end of the window, every new vote is of this kind, and the stored checks report nothing.
+Take instead a window from epoch 2, a recorded vote with source 3 and target 5, and a new vote with source 1 and target 6.
+The new vote surrounds the recorded one, but its source 1 lies before the window, so the stored check misses it.
+`record_eq_self` shows that recording skips a vote whose source is before the window or after its target.
+`surrounds_eq_false_of_lt` and `surroundedBy_eq_false_of_lt` show that the stored checks report nothing for a new vote whose source is after its target; the list rule above still reports such a vote.
 The spans cover the surround checks only: the storage of votes by target epoch, which finds double votes and fetches the slashable vote, is outside this model.
 
 ### Optimistic sync

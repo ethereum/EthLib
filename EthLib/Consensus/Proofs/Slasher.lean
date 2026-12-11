@@ -12,7 +12,7 @@ The one exception is a double vote with two different data of one root.
 
 A window of recent epochs loses the votes before it that surround a new vote or double it.
 
-Stored spans give the same surround checks, for votes whose source is at most their target.
+Stored spans give the same surround checks for a new vote from the window, source at most target.
 -/
 
 @[expose] public section
@@ -189,7 +189,7 @@ namespace Spans
 
 variable {window : Nat}
 
-/-- The votes that spans keep: those in the window whose source is at most their target. -/
+/-- The votes that spans keep: source not before the first epoch of the window, at most target. -/
 def kept (first : Epoch) (votes : List AttestationData) : List AttestationData :=
   recent first (votes.filter fun vote => vote.source.epoch ≤ vote.target.epoch)
 
@@ -248,10 +248,10 @@ private theorem lt_of_minSpan {votes : List AttestationData} {epoch target : Epo
     simpa [List.mem_map, List.mem_filter] using List.min?_mem found
   exact UInt64.lt_of_lt_of_le after (ordered vote member)
 
-/-- The greatest span of votes whose target is at or after its epoch lies there or after it. -/
-private theorem le_of_maxSpan {votes : List AttestationData} {epoch target : Epoch}
-    (found : maxSpan (votes.filter fun vote => epoch ≤ vote.target.epoch) epoch = some target) :
-    epoch ≤ target := by
+/-- The greatest span of votes whose target is after its epoch lies after it. -/
+private theorem lt_of_maxSpan {votes : List AttestationData} {epoch target : Epoch}
+    (found : maxSpan (votes.filter fun vote => epoch < vote.target.epoch) epoch = some target) :
+    epoch < target := by
   have member := List.max?_mem found
   simp only [List.mem_map, List.mem_filter, decide_eq_true_eq] at member
   obtain ⟨vote, ⟨⟨-, reaches⟩, -⟩, rfl⟩ := member
@@ -284,13 +284,13 @@ theorem minDistances_record {spans : Spans window} {vote : AttestationData}
   · simp [recorded]
   · simp [recorded]
 
-/-- Recording a vote raises the greatest distance after its source, up to its target. -/
+/-- Recording a vote raises the greatest distance strictly between its source and its target. -/
 theorem maxDistances_record {spans : Spans window} {vote : AttestationData}
     (position : Fin window) :
     (spans.record vote).maxDistances[position] =
       if (spans.first ≤ vote.source.epoch ∧ vote.source.epoch ≤ vote.target.epoch) ∧
           vote.source.epoch < spans.epochAt position ∧
-          spans.epochAt position ≤ vote.target.epoch then
+          spans.epochAt position < vote.target.epoch then
         some ((spans.maxDistances[position]).elim
           (vote.target.epoch - spans.epochAt position)
           (max (vote.target.epoch - spans.epochAt position)))
@@ -325,12 +325,12 @@ theorem minDistances_recordAll {first : Epoch} {votes : List AttestationData}
 
 /-- At each position, the stored greatest distance is the distance to the greatest span.
 
-That span is over the kept votes whose target is at or after the epoch of the position. -/
+That span is over the kept votes whose target is after the epoch of the position. -/
 theorem maxDistances_recordAll {first : Epoch} {votes : List AttestationData}
     (position : Fin window) :
     (recordAll first votes : Spans window).maxDistances[position] =
       (maxSpan ((kept first votes).filter fun vote =>
-          first + position.val.toUInt64 ≤ vote.target.epoch)
+          first + position.val.toUInt64 < vote.target.epoch)
         (first + position.val.toUInt64)).map (· - (first + position.val.toUInt64)) := by
   induction votes with
   | nil => simp [recordAll, empty, kept, recent, maxSpan]
@@ -338,27 +338,31 @@ theorem maxDistances_recordAll {first : Epoch} {votes : List AttestationData}
     rw [recordAll_cons, maxDistances_record, kept_cons, epochAt, first_recordAll, ih]
     by_cases recorded : first ≤ vote.source.epoch ∧ vote.source.epoch ≤ vote.target.epoch
     · simp only [recorded, true_and, ↓reduceIte, List.filter_cons]
-      by_cases reaches : first + position.val.toUInt64 ≤ vote.target.epoch
+      by_cases reaches : first + position.val.toUInt64 < vote.target.epoch
       · simp only [reaches, decide_true, ↓reduceIte, and_true, maxSpan_cons]
         by_cases after : vote.source.epoch < first + position.val.toUInt64
         · simp only [after, ↓reduceIte]
           cases found : maxSpan ((kept first votes).filter fun vote =>
-              first + position.val.toUInt64 ≤ vote.target.epoch)
+              first + position.val.toUInt64 < vote.target.epoch)
               (first + position.val.toUInt64) with
           | none => rfl
           | some target =>
             simp only [Option.elim, Option.map_some, Option.some.injEq]
-            exact max_sub reaches (le_of_maxSpan found)
+            exact max_sub (UInt64.le_of_lt reaches) (UInt64.le_of_lt (lt_of_maxSpan found))
         · simp only [after, ↓reduceIte]
       · simp only [reaches, decide_false, and_false, ↓reduceIte, Bool.false_eq_true]
     · simp only [recorded, false_and, ↓reduceIte]
+
+/-- The first epoch of a window plus the offset of an epoch from it is that epoch. -/
+private theorem add_toUInt64_sub (first epoch : Epoch) :
+    first + (epoch - first).toNat.toUInt64 = epoch := by
+  rw [Nat.toUInt64_eq, UInt64.ofNat_toNat, UInt64.add_comm, UInt64.sub_add_cancel]
 
 /-- At an epoch of the window, the stored least target is the least span of the kept votes. -/
 theorem minTarget_recordAll {first epoch : Epoch} {votes : List AttestationData}
     (inside : first ≤ epoch ∧ (epoch - first).toNat < window) :
     (recordAll first votes : Spans window).minTarget epoch = minSpan (kept first votes) epoch := by
-  have at_epoch : first + (epoch - first).toNat.toUInt64 = epoch := by
-    rw [Nat.toUInt64_eq, UInt64.ofNat_toNat, UInt64.add_comm, UInt64.sub_add_cancel]
+  have at_epoch := add_toUInt64_sub first epoch
   simp only [minTarget, position?, first_recordAll, inside, and_self, ↓reduceDIte,
     minDistances_recordAll]
   dsimp only [bind, Option.bind, pure]
@@ -371,18 +375,17 @@ theorem minTarget_recordAll {first epoch : Epoch} {votes : List AttestationData}
 
 /-- At an epoch of the window, the stored greatest target is the greatest span.
 
-That span is over the kept votes whose target is at or after the epoch. -/
+That span is over the kept votes whose target is after the epoch. -/
 theorem maxTarget_recordAll {first epoch : Epoch} {votes : List AttestationData}
     (inside : first ≤ epoch ∧ (epoch - first).toNat < window) :
     (recordAll first votes : Spans window).maxTarget epoch =
-      maxSpan ((kept first votes).filter fun vote => epoch ≤ vote.target.epoch) epoch := by
-  have at_epoch : first + (epoch - first).toNat.toUInt64 = epoch := by
-    rw [Nat.toUInt64_eq, UInt64.ofNat_toNat, UInt64.add_comm, UInt64.sub_add_cancel]
+      maxSpan ((kept first votes).filter fun vote => epoch < vote.target.epoch) epoch := by
+  have at_epoch := add_toUInt64_sub first epoch
   simp only [maxTarget, position?, first_recordAll, inside, and_self, ↓reduceDIte,
     maxDistances_recordAll]
   dsimp only [bind, Option.bind, pure]
   rw [at_epoch]
-  cases maxSpan ((kept first votes).filter fun vote => epoch ≤ vote.target.epoch) epoch with
+  cases maxSpan ((kept first votes).filter fun vote => epoch < vote.target.epoch) epoch with
   | none => rfl
   | some target =>
     dsimp only [Option.map]
@@ -417,21 +420,31 @@ theorem surroundedBy_recordAll {first : Epoch} {votes : List AttestationData}
   · rintro ⟨vote, ⟨member, -⟩, around⟩
     exact ⟨vote, member, around⟩
   · rintro ⟨vote, member, source, target⟩
-    exact ⟨vote, ⟨member, UInt64.le_of_lt (UInt64.lt_of_le_of_lt ordered target)⟩, source, target⟩
+    exact ⟨vote, ⟨member, UInt64.lt_of_le_of_lt ordered target⟩, source, target⟩
 
-/-- The stored checks report nothing for a new vote whose source is after its target. -/
-theorem surrounds_eq_false_and_surroundedBy_eq_false_of_lt {spans : Spans window}
-    {data : AttestationData} (backward : data.target.epoch < data.source.epoch) :
-    spans.surrounds data = false ∧ spans.surroundedBy data = false := by
-  simp [surrounds, surroundedBy, UInt64.not_le.mpr backward]
+/-- The stored check of the least span reports nothing for a vote with source after target. -/
+theorem surrounds_eq_false_of_lt {spans : Spans window} {data : AttestationData}
+    (backward : data.target.epoch < data.source.epoch) : spans.surrounds data = false := by
+  simp [surrounds, UInt64.not_le.mpr backward]
 
-/-- The stored checks report nothing for a new vote whose source the window does not hold. -/
-theorem surrounds_eq_false_and_surroundedBy_eq_false_of_outside {spans : Spans window}
-    {data : AttestationData}
+/-- The stored check of the greatest span reports nothing for a vote with source after target. -/
+theorem surroundedBy_eq_false_of_lt {spans : Spans window} {data : AttestationData}
+    (backward : data.target.epoch < data.source.epoch) : spans.surroundedBy data = false := by
+  simp [surroundedBy, UInt64.not_le.mpr backward]
+
+/-- The stored check of the least span reports nothing for a vote whose source is outside. -/
+theorem surrounds_eq_false_of_outside {spans : Spans window} {data : AttestationData}
     (outside : ¬(spans.first ≤ data.source.epoch ∧
       (data.source.epoch - spans.first).toNat < window)) :
-    spans.surrounds data = false ∧ spans.surroundedBy data = false := by
-  simp [surrounds, surroundedBy, minTarget, maxTarget, position?, outside]
+    spans.surrounds data = false := by
+  simp [surrounds, minTarget, position?, outside]
+
+/-- The stored check of the greatest span reports nothing for a vote whose source is outside. -/
+theorem surroundedBy_eq_false_of_outside {spans : Spans window} {data : AttestationData}
+    (outside : ¬(spans.first ≤ data.source.epoch ∧
+      (data.source.epoch - spans.first).toNat < window)) :
+    spans.surroundedBy data = false := by
+  simp [surroundedBy, maxTarget, position?, outside]
 
 /-- Recording leaves the spans unchanged for a vote before the window or after its target. -/
 theorem record_eq_self {spans : Spans window} {vote : AttestationData}
