@@ -11,7 +11,7 @@ public import EthLib.Base.Proofs.MapM
 
 Completion reports the peer ID of certificate authentication and reconstructs the TLS key schedule.
 
-No theorem here ties a completion to an earlier CertificateVerify over every reachable state.
+On a state reached from a start, a completion follows the peer's CertificateVerify and Finished.
 -/
 
 @[expose] public section
@@ -423,5 +423,420 @@ theorem completion_secrets_eq_of_inputs (clientConfig serverConfig : Config) (ex
     serverOutput serverStepResult server serverBoundary serverCompleted
   rw [← shared, ← hello, ← finished] at serverSchedule
   exact Except.ok.inj (clientSchedule.symm.trans serverSchedule)
+
+/-! ## States reached from a start -/
+
+/-- A message other than a retry extends the transcript by its exact bytes. -/
+private theorem append_of_decoded {transcript : Transcript} {encoded : ByteArray}
+    {message : Message} (decoded : Wire.exact (decodeList 32) encoded.data.toList = .ok message)
+    (notRetry : message.isRetry = false) :
+    transcript.append encoded = .ok ⟨transcript.bytes ++ encoded, transcript.retried⟩ := by
+  simp [Transcript.append, decoded, notRetry, bind, Except.bind, pure, Except.pure]
+
+/-- Receiving a message other than a retry extends the transcript and keeps the other fields. -/
+private theorem appendReceived_of_read {state after : State} {level : Level}
+    {input : FlightMessage} {message : Message}
+    (read : readMessage level input = .ok message) (notRetry : message.isRetry = false)
+    (appended : appendReceived state input = .ok after) :
+    after = { state with transcript := ⟨state.transcript.bytes ++ input.data,
+      state.transcript.retried⟩ } := by
+  simp only [readMessage, bind_ok_iff, liftWireError, mapError_ok_iff] at read
+  obtain ⟨_, _, decoded⟩ := read
+  simp only [appendReceived, liftWireError, append_of_decoded decoded notRetry,
+    Except.mapError, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at appended
+  exact appended.symm
+
+/-- Sending a message other than a retry extends the transcript and keeps the other fields. -/
+private theorem emit_of_notRetry {state after : State} {level : Level} {message : Message}
+    {output : FlightMessage} (notRetry : message.isRetry = false)
+    (emitted : emit state level message = .ok (after, output)) :
+    after = { state with transcript := ⟨state.transcript.bytes ++ output.data,
+      state.transcript.retried⟩ } := by
+  simp only [emit, bind_ok_iff, liftWireError, mapError_ok_iff, encode] at emitted
+  obtain ⟨data, encoded, transcript, appended, same⟩ := emitted
+  cases written : encodeList 32 message with
+  | error e => simp [written, Except.map] at encoded
+  | ok list =>
+  simp only [written, Except.map, Except.ok.injEq] at encoded
+  subst encoded
+  have decoded : Wire.exact (decodeList 32) list.toByteArray.data.toList = .ok message := by
+    have whole := decodeList_encodeList written []
+    rw [List.append_nil] at whole
+    simp [Wire.exact, whole, bind, Except.bind, pure, Except.pure]
+  rw [append_of_decoded decoded notRetry] at appended
+  simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at same appended
+  obtain ⟨rfl, rfl⟩ := same
+  rw [appended]
+
+/-- Sending a message keeps the phase and the peer's chain. -/
+private theorem emit_phase {state after : State} {level : Level} {message : Message}
+    {output : FlightMessage} (emitted : emit state level message = .ok (after, output)) :
+    after.phase = state.phase ∧ after.peerChain = state.peerChain := by
+  simp only [emit, bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at emitted
+  obtain ⟨_, _, _, _, rfl, _⟩ := emitted
+  exact ⟨rfl, rfl⟩
+
+/-- Receiving a message keeps the phase and the peer's chain. -/
+private theorem appendReceived_phase {state after : State} {input : FlightMessage}
+    (appended : appendReceived state input = .ok after) :
+    after.phase = state.phase ∧ after.peerChain = state.peerChain := by
+  simp only [appendReceived, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at appended
+  obtain ⟨_, _, rfl⟩ := appended
+  exact ⟨rfl, rfl⟩
+
+/-- Fixing the handshake secrets keeps the phase and the peer's chain. -/
+private theorem negotiate_phase {state after : State} {suite group : Wire.CodePoint}
+    {shared : Vector UInt8 32} (negotiated : negotiate state suite group shared = .ok after) :
+    after.phase = state.phase ∧ after.peerChain = state.peerChain := by
+  simp only [negotiate, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at negotiated
+  obtain ⟨_, _, rfl⟩ := negotiated
+  exact ⟨rfl, rfl⟩
+
+/-- A retry keeps the dialer waiting for ServerHello. -/
+private theorem clientRetry_phase (config : Config) (state : State) (hello : ClientHello)
+    (server : ServerHello) (input : FlightMessage) (step : Step)
+    (accepted : clientRetry config state hello server input = .ok step) :
+    step.state.phase = state.phase := by
+  simp only [clientRetry, bind_ok_iff] at accepted
+  obtain ⟨_, _, _, _, group, _, cookie, _, _, _, accepted⟩ := accepted
+  cases group <;>
+    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+  all_goals aesop (add safe forward [emit_phase, appendReceived_phase])
+
+/-- ServerHello leaves the dialer waiting for another ServerHello or for EncryptedExtensions. -/
+private theorem clientServerHello_phase (config : Config) (state : State)
+    (server : ServerHello) (input : FlightMessage) (step : Step)
+    (accepted : clientServerHello config state server input = .ok step) :
+    step.state.phase = state.phase ∨ step.state.phase = .encryptedExtensions := by
+  simp only [clientServerHello, bind_ok_iff, pure, Except.pure] at accepted
+  aesop (config := { maxRuleApplicationDepth := 100 })
+    (add norm simp [bind_ok_iff, pure, Except.pure, Except.ok.injEq])
+    (add safe forward clientRetry_phase)
+
+/-- EncryptedExtensions leaves the dialer waiting for CertificateRequest. -/
+private theorem clientEncryptedExtensions_phase (state : State) (extensions : List Extension)
+    (input : FlightMessage) (step : Step)
+    (accepted : clientEncryptedExtensions state extensions input = .ok step) :
+    step.state.phase = .certificateRequest := by
+  simp only [clientEncryptedExtensions, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+  rcases accepted with ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+  rfl
+
+/-- CertificateRequest leaves the dialer waiting for the server Certificate. -/
+private theorem clientCertificateRequest_phase (config : Config) (state : State)
+    (request : CertificateRequest) (input : FlightMessage) (step : Step)
+    (accepted : clientCertificateRequest config state request input = .ok step) :
+    step.state.phase = .serverCertificate := by
+  simp only [clientCertificateRequest, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+  rcases accepted with ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩
+  rfl
+
+/-- ClientHello leaves the listener waiting for another ClientHello or for the client Certificate.
+-/
+private theorem serverClientHello_phase (config : Config) (state : State) (hello : ClientHello)
+    (input : FlightMessage) (step : Step)
+    (accepted : serverClientHello config state hello input = .ok step) :
+    step.state.phase = state.phase ∨ step.state.phase = .clientCertificate := by
+  have flight : ∀ state hello suite group share step,
+      serverFlight config state hello suite group share = .ok step →
+        step.state.phase = .clientCertificate := by
+    intro state hello suite group share step accepted
+    simp only [serverFlight, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+    rcases accepted with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+    rfl
+  simp only [serverClientHello, bind_ok_iff, pure, Except.pure] at accepted
+  aesop (config := { maxRuleApplicationDepth := 100 })
+    (add norm simp [bind_ok_iff, pure, Except.pure, Except.ok.injEq])
+    (add safe forward [emit_phase, appendReceived_phase])
+
+/-- A later state keeps the peer's chain, and its transcript extends the earlier one. -/
+private def Extends (before after : State) : Prop :=
+  after.peerChain = before.peerChain ∧
+    ∃ rest, after.transcript.bytes = before.transcript.bytes ++ rest
+
+private theorem Extends.trans {first second third : State} (one : Extends first second)
+    (two : Extends second third) : Extends first third := by
+  obtain ⟨chain, rest, bytes⟩ := one
+  obtain ⟨chain', rest', bytes'⟩ := two
+  exact ⟨chain'.trans chain, rest ++ rest', by rw [bytes', bytes, ByteArray.append_assoc]⟩
+
+/-- Sending a message other than a retry extends the state. -/
+private theorem emit_extends {state after : State} {level : Level} {message : Message}
+    {output : FlightMessage} (notRetry : message.isRetry = false)
+    (emitted : emit state level message = .ok (after, output)) : Extends state after := by
+  rw [emit_of_notRetry notRetry emitted]
+  exact ⟨rfl, output.data, rfl⟩
+
+/-- The dialer's final flight, after server Finished, extends the state and completes it. -/
+private theorem clientFinished_extends {config : Config} {expected : ByteArray} {state : State}
+    {value : ByteArray} {input : FlightMessage} {step : Step}
+    (read : readMessage .handshake input = .ok (.finished value))
+    (accepted : clientFinished config expected state value input = .ok step) :
+    Extends state step.state ∧ step.state.phase = .complete := by
+  simp only [clientFinished, bind_ok_iff] at accepted
+  obtain ⟨_, _, received, appended, bounded, boundary, request, _, offered, _,
+    ⟨sent, certificate⟩, certified, ⟨signed, cv⟩, verified, ⟨finished, last⟩, final, done⟩ :=
+    accepted
+  have first : Extends state received := by
+    rw [appendReceived_of_read read rfl appended]
+    exact ⟨rfl, input.data, rfl⟩
+  have second : Extends received bounded := by
+    simp only [serverBoundary, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at boundary
+    obtain ⟨_, _, _, _, rfl⟩ := boundary
+    exact ⟨rfl, .empty, by simp⟩
+  have third := emit_extends rfl certified
+  have fourth : Extends sent signed := by
+    simp only [sendCertificateVerify, bind_ok_iff] at verified
+    obtain ⟨_, _, _, _, emitted⟩ := verified
+    exact emit_extends rfl emitted
+  have fifth : Extends signed finished := by
+    simp only [sendFinished, bind_ok_iff] at final
+    obtain ⟨_, _, _, _, emitted⟩ := final
+    exact emit_extends rfl emitted
+  simp only [complete, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at done
+  obtain ⟨_, _, _, _, _, _, rfl⟩ := done
+  exact ⟨first.trans (second.trans (third.trans (fourth.trans fifth))) |>.trans
+    ⟨rfl, .empty, by simp⟩, rfl⟩
+
+/-- On a reachable state past the peer's CertificateVerify, that signature verified.
+
+It verified under the key of the peer's authenticated certificate, on the content of its role.
+
+That content hashes a transcript that the transcript of the state extends. -/
+theorem Reachable.certificateVerify_verified {config : Config} {expected : Option ByteArray}
+    {state : State} (reached : Reachable config expected state)
+    -- The state waits for the peer's Finished, or is complete.
+    (past : state.phase = (if expected.isSome then .serverFinished else .clientFinished) ∨
+      state.phase = .complete) :
+    ∃ (signed : Transcript) (signature : ByteArray) (peer : Libp2p.Tls.AuthenticatedPeer),
+      (∃ rest, state.transcript.bytes = signed.bytes ++ rest) ∧
+      authenticate config expected state.peerChain = .ok peer ∧
+      Libp2p.Tls.verifyP256 peer.certificate.spki
+        (certificateVerifyInput expected.isSome signed.hash) signature = true := by
+  induction reached with
+  | clientStart started =>
+    simp only [Handshake.clientStart, bind_ok_iff, pure, Except.pure] at started
+    obtain ⟨_, _, _, _, ⟨sent, _⟩, emitted, same⟩ := started
+    cases Except.ok.inj same
+    have := (emit_phase emitted).1
+    simp_all [initialState]
+  | serverStart started =>
+    simp only [Handshake.serverStart, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at started
+    obtain ⟨_, _, _, _, rfl⟩ := started
+    simp_all [initialState]
+  | @clientStep expected state input step prior accepted ih =>
+    simp only [Option.isSome_some, ite_true] at past ih ⊢
+    simp only [Handshake.clientStep] at accepted
+    cases phase : state.phase <;> simp only [phase] at accepted
+    case serverHello =>
+      obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+      cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+      have := clientServerHello_phase _ _ _ _ _ accepted
+      rw [phase] at this
+      rcases this with same | same <;> simp [same] at past
+    case encryptedExtensions =>
+      obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+      cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+      simp [clientEncryptedExtensions_phase _ _ _ _ accepted] at past
+    case certificateRequest =>
+      obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+      cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+      simp [clientCertificateRequest_phase _ _ _ _ _ accepted] at past
+    case serverCertificate =>
+      obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+      cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+      simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+      obtain ⟨_, _, _, _, _, _, rfl⟩ := accepted
+      simp at past
+    case serverCertificateVerify =>
+      obtain ⟨message, read, accepted⟩ := bind_ok_iff.mp accepted
+      cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+      rename_i algorithm signature
+      simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+      obtain ⟨_, _, offered, _, _, checked, received, appended, rfl⟩ := accepted
+      obtain ⟨_, _, _, peer, authenticated, verified⟩ :=
+        (checkCertificateVerify_eq_ok_iff _ _ _ _ _ _ _).mp checked
+      rw [appendReceived_of_read read rfl appended]
+      exact ⟨state.transcript, signature, peer, ⟨input.data, rfl⟩, authenticated, verified⟩
+    case serverFinished =>
+      obtain ⟨message, read, accepted⟩ := bind_ok_iff.mp accepted
+      cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+      obtain ⟨⟨chain, rest, bytes⟩, -⟩ := clientFinished_extends read accepted
+      obtain ⟨signed, signature, peer, ⟨rest', bytes'⟩, authenticated, verified⟩ :=
+        ih (.inl phase)
+      exact ⟨signed, signature, peer, ⟨rest' ++ rest, by rw [bytes, bytes',
+        ByteArray.append_assoc]⟩, by rw [chain]; exact authenticated, verified⟩
+    case complete =>
+      simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+      obtain ⟨_, _, rfl⟩ := accepted
+      exact ih (.inr phase)
+    all_goals simp [throw, throwThe, MonadExceptOf.throw] at accepted
+  | @serverStep state input step prior accepted ih =>
+    simp only [Option.isSome_none, Bool.false_eq_true, ite_false] at past ih ⊢
+    simp only [Handshake.serverStep] at accepted
+    cases phase : state.phase <;> simp only [phase] at accepted
+    case clientHello =>
+      obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+      cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+      have := serverClientHello_phase _ _ _ _ _ accepted
+      rw [phase] at this
+      rcases this with same | same <;> simp [same] at past
+    case clientCertificate =>
+      obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+      cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+      simp only [bind_ok_iff, ensure_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+      obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := accepted
+      simp at past
+    case clientCertificateVerify =>
+      obtain ⟨message, read, accepted⟩ := bind_ok_iff.mp accepted
+      cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+      rename_i algorithm signature
+      simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+      obtain ⟨_, _, offered, _, _, checked, received, appended, rfl⟩ := accepted
+      obtain ⟨_, _, _, peer, authenticated, verified⟩ :=
+        (checkCertificateVerify_eq_ok_iff _ _ _ _ _ _ _).mp checked
+      rw [appendReceived_of_read read rfl appended]
+      exact ⟨state.transcript, signature, peer, ⟨input.data, rfl⟩, authenticated, verified⟩
+    case clientFinished =>
+      obtain ⟨message, read, accepted⟩ := bind_ok_iff.mp accepted
+      cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+      simp only [bind_ok_iff] at accepted
+      obtain ⟨_, _, received, appended, done⟩ := accepted
+      simp only [complete, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at done
+      obtain ⟨_, _, _, _, _, _, rfl⟩ := done
+      rw [appendReceived_of_read read rfl appended] at *
+      obtain ⟨signed, signature, peer, ⟨rest, bytes⟩, authenticated, verified⟩ := ih (.inl phase)
+      exact ⟨signed, signature, peer, ⟨rest ++ input.data, by
+        simp [bytes, ByteArray.append_assoc]⟩, authenticated, verified⟩
+    all_goals simp [throw, throwThe, MonadExceptOf.throw, bind_ok_iff] at accepted
+
+/-- A reachable dialer completes only after the server's CertificateVerify and Finished.
+
+The completion's chain authenticates a key under which the server's signature verified.
+
+The signed content hashes a transcript that the completed transcript extends.
+
+The step checked server Finished on the state before it. -/
+theorem clientStep_completion_verified {config : Config} {expected : ByteArray}
+    {state : State} {input : FlightMessage} {step : Step} {result : Completion}
+    (reached : Reachable config (some expected) state)
+    (accepted : clientStep config expected state input = .ok step)
+    (completed : step.completion = some result) :
+    (∃ (signed : Transcript) (signature : ByteArray) (peer : Libp2p.Tls.AuthenticatedPeer),
+      (∃ rest, step.state.transcript.bytes = signed.bytes ++ rest) ∧
+      authenticate config (some expected) result.peerChain = .ok peer ∧
+      Libp2p.Tls.verifyP256 peer.certificate.spki (certificateVerifyInput true signed.hash)
+        signature = true) ∧
+    ∃ value, checkFinished true state value = .ok () := by
+  obtain ⟨final, output, boundary⟩ :=
+    clientStep_complete config expected state input step result accepted completed
+  -- The completion reports the chain of the completed state, which is past CertificateVerify.
+  have chain : result.peerChain = step.state.peerChain ∧ step.state.phase = .complete := by
+    simp only [complete, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at boundary
+    obtain ⟨_, _, _, _, _, _, rfl⟩ := boundary
+    simp only [Option.some.injEq] at completed
+    subst completed
+    exact ⟨rfl, rfl⟩
+  refine ⟨?_, ?_⟩
+  · rw [chain.1]
+    exact (Reachable.clientStep reached accepted).certificateVerify_verified (.inr chain.2)
+  -- Only the step at server Finished completes, and it checks that Finished first.
+  simp only [Handshake.clientStep] at accepted
+  cases phase : state.phase <;> simp only [phase] at accepted
+  case serverFinished =>
+    obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+    cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+    rename_i value _
+    simp only [clientFinished, bind_ok_iff] at accepted
+    obtain ⟨u, checked, _⟩ := accepted
+    exact ⟨value, by cases u; exact checked⟩
+  -- Every other phase throws, or returns no completion.
+  case serverHello =>
+    obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+    cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+    simp [clientServerHello_completion _ _ _ _ _ accepted] at completed
+  case encryptedExtensions =>
+    obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+    cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+    simp [clientEncryptedExtensions_completion _ _ _ _ accepted] at completed
+  case certificateRequest =>
+    obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+    cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+    simp [clientCertificateRequest_completion _ _ _ _ _ accepted] at completed
+  case serverCertificate =>
+    obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+    cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+    obtain ⟨_, _, _, _, _, _, rfl⟩ := accepted
+    simp at completed
+  case serverCertificateVerify =>
+    obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+    cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+    obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := accepted
+    simp at completed
+  case complete =>
+    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+    obtain ⟨_, _, rfl⟩ := accepted
+    simp at completed
+  all_goals simp [throw, throwThe, MonadExceptOf.throw] at accepted
+
+/-- A reachable listener completes only after the client's CertificateVerify and Finished.
+
+The completion's chain authenticates a key under which the client's signature verified.
+
+The signed content hashes a transcript that the completed transcript extends.
+
+The step checked client Finished on the state before it. -/
+theorem serverStep_completion_verified {config : Config} {state : State} {input : FlightMessage}
+    {step : Step} {result : Completion} (reached : Reachable config none state)
+    (accepted : serverStep config state input = .ok step)
+    (completed : step.completion = some result) :
+    (∃ (signed : Transcript) (signature : ByteArray) (peer : Libp2p.Tls.AuthenticatedPeer),
+      (∃ rest, step.state.transcript.bytes = signed.bytes ++ rest) ∧
+      authenticate config none result.peerChain = .ok peer ∧
+      Libp2p.Tls.verifyP256 peer.certificate.spki (certificateVerifyInput false signed.hash)
+        signature = true) ∧
+    ∃ value, checkFinished false state value = .ok () := by
+  obtain ⟨final, output, boundary⟩ :=
+    serverStep_complete config state input step result accepted completed
+  have chain : result.peerChain = step.state.peerChain ∧ step.state.phase = .complete := by
+    simp only [complete, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at boundary
+    obtain ⟨_, _, _, _, _, _, rfl⟩ := boundary
+    simp only [Option.some.injEq] at completed
+    subst completed
+    exact ⟨rfl, rfl⟩
+  refine ⟨?_, ?_⟩
+  · rw [chain.1]
+    exact (Reachable.serverStep reached accepted).certificateVerify_verified (.inr chain.2)
+  simp only [Handshake.serverStep] at accepted
+  cases phase : state.phase <;> simp only [phase] at accepted
+  case clientFinished =>
+    obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+    cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+    rename_i value _
+    simp only [bind_ok_iff] at accepted
+    obtain ⟨u, checked, _⟩ := accepted
+    exact ⟨value, by cases u; exact checked⟩
+  -- Every other phase throws, or returns no completion.
+  case clientHello =>
+    obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+    cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+    simp [serverClientHello_completion _ _ _ _ _ accepted] at completed
+  case clientCertificate =>
+    obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+    cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+    simp only [bind_ok_iff, ensure_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+    obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := accepted
+    simp at completed
+  case clientCertificateVerify =>
+    obtain ⟨message, _, accepted⟩ := bind_ok_iff.mp accepted
+    cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
+    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+    obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := accepted
+    simp at completed
+  all_goals simp [throw, throwThe, MonadExceptOf.throw, bind_ok_iff] at accepted
 
 end EthLib.Networking.Quic.Tls.Handshake

@@ -197,7 +197,7 @@ structure State where
 
 On a state reached from initialization, the peer's CertificateVerify and Finished were checked.
 
-No theorem yet proves that for every reachable state. -/
+A theorem proves that for every reachable state. -/
 structure Completion where
   peerId : ByteArray
   peerChain : List ByteArray
@@ -1212,5 +1212,25 @@ def serverStep (config : Config) (state : State) (input : FlightMessage) : Excep
     throw .unexpectedMessage
   -- A phase of the client is not a state of the server.
   | _ => throw .unexpectedMessage
+
+/-- The states that a start, then accepted steps of one endpoint, produce.
+
+The index is the peer ID that a dialer expects, and none for a listener. -/
+inductive Reachable (config : Config) : Option ByteArray → State → Prop where
+  /-- The dialer's state after it sends ClientHello. -/
+  | clientStart {expected : ByteArray} {step : Step} (started : clientStart config = .ok step) :
+    Reachable config (some expected) step.state
+  /-- The listener's state before ClientHello. -/
+  | serverStart {state : State} (started : serverStart config = .ok state) :
+    Reachable config none state
+  /-- The dialer's state after an accepted step. -/
+  | clientStep {expected : ByteArray} {state : State} {input : FlightMessage} {step : Step}
+    (prior : Reachable config (some expected) state)
+    (accepted : clientStep config expected state input = .ok step) :
+    Reachable config (some expected) step.state
+  /-- The listener's state after an accepted step. -/
+  | serverStep {state : State} {input : FlightMessage} {step : Step}
+    (prior : Reachable config none state) (accepted : serverStep config state input = .ok step) :
+    Reachable config none step.state
 
 end EthLib.Networking.Quic.Tls.Handshake

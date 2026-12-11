@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a completion of the libp2p QUIC TLS handshake on a state reached from a start follows the peer's CertificateVerify and Finished (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Reachable` (new, `Networking/Quic/Tls/Handshake.lean`) names the states that a start, then accepted steps of one endpoint, produce.
+  `Reachable.certificateVerify_verified` (new, `Networking/Proofs/Quic/Tls/Handshake.lean`) shows that past the peer's CertificateVerify, a P-256 signature on the content of the peer's role verified under the key of the peer's authenticated certificate.
+  `clientStep_completion_verified` and `serverStep_completion_verified` (new, same file) give that signature for each completion's chain, and the check of the peer's Finished.
+  Handshake unforgeability and secrecy stay open.
+  No existing statement changes.
+
 - In Lean, `Run.builderKeysDistinct` (new, `Consensus/Proofs/Transition/BuilderKeys.lean`) proves that a run with any signature checks keeps the keys of the builder registry distinct, from a start whose builder keys are distinct (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `BuilderKeysDistinct` (new, same file) states that no two builders share a key, and `BuilderKeysDistinct.of_lt` gives it for every state before Gloas.
   A builder key may still equal a validator key.
