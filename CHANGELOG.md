@@ -2999,7 +2999,8 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, `consensusPairs` (`Consensus/Enr.lean`) takes attestation subnets of `config.ATTESTATION_SUBNET_COUNT` bits, the count of its own configuration, in place of a bit vector of any length.
-  A record that it writes then holds an `attnets` entry that a reader of the same network reads back, and subnets of another length no longer type-check.
+  A record that it writes then holds an `attnets` entry that a reader of the same network reads back, when the configuration has at least one subnet.
+  Subnets of another length no longer type-check.
   `readConsensusEntries_consensusPairs` (`Consensus/Proofs/Enr.lean`) reads the record with `config.ATTESTATION_SUBNET_COUNT`, and takes `[NeZero config.ATTESTATION_SUBNET_COUNT.toNat]` in place of its `count` argument and `[NeZero count.toNat]`.
   `lookup_cgc_of_consensusPairs`, `lookup_nfd_of_consensusPairs` (same file) and `lookup_cgc_of_advertiseCustody` (`Consensus/Proofs/HonestProposer.lean`) drop their `count` argument.
   The C export already read the subnets with that count, so the Python bindings do not change.

@@ -12,7 +12,7 @@ The digest stays the same at every epoch from the current one up to the next for
 
 At a BPO epoch, the fork does not change, so the next fork version is the current version.
 
-A node reading a record built from these entries, at the writer's fork, gets them back.
+A record built from these entries reads back at the writer's fork and subnet count.
 
 A node never disconnects for a different next fork before the earlier next fork epoch.
 -/
@@ -161,11 +161,13 @@ theorem nextForkVersion_of_nextDigestEpoch {config : Config} {genesisValidatorsR
 
 /-! ## Reading back the written entries -/
 
-/-- A record built from the consensus pairs of a node reads back its entries at the node's fork.
+/-- A record built from a node's consensus pairs reads back at the node's fork and subnet count.
 
 The sync committee subnets read back from Altair, the custody group count and `nfd` from Fulu. -/
 theorem readConsensusEntries_consensusPairs {config : Config} {genesisValidatorsRoot : Root}
-    {epoch : Epoch} [NeZero config.ATTESTATION_SUBNET_COUNT.toNat]
+    {epoch : Epoch}
+    -- SSZ makes an empty bit vector illegal, so the configuration has an attestation subnet.
+    [NeZero config.ATTESTATION_SUBNET_COUNT.toNat]
     {attnets : Attnets config.ATTESTATION_SUBNET_COUNT} {syncnets : Syncnets} {cgc : UInt64}
     {pairs : List (ByteArray × Serialization.Rlp.Item)} {eth2 : EnrForkId} {nfd : ForkDigest}
     {sk : Fn} {seq : UInt64} {r : Enr}

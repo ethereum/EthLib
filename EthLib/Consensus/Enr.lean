@@ -96,9 +96,9 @@ def consensusPairs (config : Config) (genesisValidatorsRoot : Root) (epoch : Epo
   let eth2 ← SszType.serialize (← enrForkId config genesisValidatorsRoot epoch)
   -- The subnets are their SSZ encodings, as bit vectors.
   --
-  -- The attestation subnets have `ATTESTATION_SUBNET_COUNT` bits, the count of the configuration.
+  -- The attestation subnets have one bit for each subnet of the configuration.
   --
-  -- A reader on the same network reads a bit vector of that length.
+  -- A reader on the same network expects a bit vector of that length.
   let attnets ← SszType.serialize attnets
   let syncnets ← SszType.serialize syncnets
   -- A fork digest is four bytes, which are its SSZ encoding.

@@ -4321,6 +4321,7 @@ So it counts the epochs of the blob schedule.
 A next digest epoch that is the first epoch of no consensus fork is a BPO epoch.
 `nextForkVersion_of_nextDigestEpoch` states that before such an epoch, the next version is the current one.
 `readConsensusEntries_consensusPairs` states that a node reading a record built from these pairs, at the writer's fork and with the count of attestation subnets of the writer's configuration, gets back the values written.
+It assumes a configuration with at least one attestation subnet, since SSZ makes an empty bit vector illegal.
 `lookup_cgc_of_consensusPairs` and `lookup_nfd_of_consensusPairs` state that once Fulu has an epoch, such a record holds `cgc` and `nfd` at every epoch, as the Fulu text requires.
 `mayDisconnect_of_lt` states that with the same digest, a node never disconnects before the earlier of the two next fork epochs.
 `mayDisconnect_of_le` states that it may from then on, when the entries differ.
