@@ -480,7 +480,7 @@ theorem processProposerSlashing_slashed {config : Config} {checks : SignatureChe
 
 /-- **An accepted proposer slashing slashes only a proposer that was slashable before it.**
 
-A validator slashed after it was slashed already, or it is the proposer of the two headers.
+Each validator slashed afterwards was slashed before, or is the proposer of the two headers.
 
 In the second case it was slashable at the epoch of the state before the slashing. -/
 theorem processProposerSlashing_slashed_or_slashable {config : Config}
@@ -494,10 +494,8 @@ theorem processProposerSlashing_slashed_or_slashable {config : Config}
   by_cases same : index = slashing.signedHeader1.message.proposerIndex
   · -- The slashing read the proposer and checked that it was slashable.
     subst same
-    unfold processProposerSlashing at computed
-    simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨-, -, -, -, -, -, proposer, found, -, slashable, -⟩ := computed
-    exact .inr ⟨rfl, proposer, found, slashable⟩
+    obtain ⟨run, -⟩ := processProposerSlashing_steps computed
+    exact .inr ⟨rfl, run.proposer, run.proposerOk, run.slashable⟩
   · -- Another validator keeps its record.
     have kept := getValidator_slashValidator_of_ne
       (slashValidator_of_processProposerSlashing computed) same

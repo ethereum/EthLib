@@ -7278,21 +7278,27 @@ The other state reads the fork version of the first at the target epoch of the d
 `processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys` (`DirectSafety/Includable.lean`) applies it to the two attestations of a slashing, each valid in its own state, as the state of an accepted check of a run is (`AttestationCheck.valid`).
 The slashing then fails at its last check exactly when no validator in both is slashable at the slashing state.
 `processAttesterSlashing_slashed_of_slashable` (`Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) shows that an accepted slashing slashes every validator in both that was slashable before it.
-`processAttesterSlashing_slashed_or_slashable` (same file) proves the converse.
-A validator that an accepted slashing leaves slashed was slashed already, or it is in both attestations and was slashable at the epoch of the state before it.
-`processProposerSlashing_slashed_or_slashable` (`Consensus/Proofs/Transition/Block.lean`) gives the same for a proposer slashing, with the proposer of the two headers.
-Along a run, `Run.slashed_evidence` (`DirectSafety/Evidence.lean`) names the block whose slashing names a newly slashed key.
-`signedConflict_of_slashed` (`DirectSafety/Signatures.lean`) reads that slashing as signatures, as `signedConflict_of_accountable` does for accountable keys.
-Take a validator at `x` on a run from a genesis built from deposits, unslashed there, and slashed at the end of a tail from `x`.
-Its key then signed two different roots of conflicting objects, or SHA-256 collides in the signing roots of the checks of the run from genesis.
-This holds only under the two assumptions of A4 on the accepted checks of the run from genesis through the tail.
-They say that an accepted check that names the key carries only objects that the key signed.
-It says nothing about a forged or rogue-key aggregate outside those assumptions.
 The condition on the keys is the caller's.
 It fails when the slashing state holds another key at a signer's position, as a branch that registered another validator there does, or when the position is past its registry.
 On one chain the registry keeps its keys as a prefix, so the condition holds for each signer inside the registry of the later state (`isValidIndexedAttestation_of_keys`).
 The three states must be at one fork, so a check at an earlier fork than the slashing state is not covered.
 For states of runs from one genesis, `Run.genesisValidatorsRoot` gives the root, and the fork windows of the single slashing above give the fork versions at the target epochs.
+
+`processAttesterSlashing_slashed_or_slashable` (`Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) proves the converse of `processAttesterSlashing_slashed_of_slashable`.
+A validator that an accepted slashing leaves slashed was slashed already, or it is in both attestations.
+In the second case it was slashable at the epoch of the state before the slashing.
+`processProposerSlashing_slashed_or_slashable` (`Consensus/Proofs/Transition/Block.lean`) gives the same for a proposer slashing, with the proposer of the two headers.
+
+Along a run, `Run.slashed_evidence` (`DirectSafety/Evidence.lean`) names the block whose slashing names a newly slashed key.
+`signedConflict_of_slashed` (`DirectSafety/Signatures.lean`) reads that slashing as signatures, as `signedConflict_of_accountable` does for accountable keys.
+Take a run from a genesis built from deposits to a state `x`, and a tail from `x`.
+Take a validator at `x` whose key no slashed validator holds at `x`, but a slashed validator holds at the end of the tail.
+Its key then signed two different roots of conflicting objects, or SHA-256 collides in the signing roots of the checks of the run.
+This holds only under the two assumptions of A4, on the accepted checks of the run from genesis through the tail.
+They say that every key of an accepted aggregate or header check of that run signed the message of the check.
+The conclusion uses them only for the checks that name the slashed key.
+The theorem says nothing about a run whose checks accepted a forgery.
+
 Slashing can fail on checked arithmetic (exit queue, withdrawable epoch, slashings sum, balances) or on the proposer lookup.
 `slashValidator_total_of_room` (`Consensus/Proofs/Transition/Totality/SlashValidator.lean`) shows that it succeeds on a state with room for each of those steps (`SlashRoom`), with the proposer as whistleblower; the room is sufficient, not necessary.
 `slashValidator_total_of_block` (`Consensus/Proofs/Transition/Totality/ChainBlock.lean`) derives that room inside a block and returns the success of slashing.
@@ -11136,7 +11142,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The accepted header checks of their proposer slashings accept only if the key signed the header (`SignatureChecks.VerifySoundOn`).
   For the relation of real signatures, these say that none of those calls accepted a forgery.
   That relation relates a key held by the adversary to every message the adversary chose to sign with it.
-  `signedConflict_of_slashed` (`Consensus/Proofs/DirectSafety/Signatures.lean`) takes the same two assumptions on the checks of one run from genesis.
+  `signedConflict_of_slashed` (`Consensus/Proofs/DirectSafety/Signatures.lean`) takes the same two assumptions on the checks of one run from genesis, in place of two runs.
   `Security.byteForgeAdvantage_le_coCdhAdvantage_of_byteHashCallBound` (`Cryptography/Proofs/Bls/Security/Refinement.lean`) bounds a forger of one signature of one honest key on EthLib's bytes, under chosen messages, in the random oracle model.
   Its bound is `q` times the advantage of a named co-Diffie-Hellman solver, where `q` counts hash calls.
   `DirectSafety.twoRunsForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedForgery.lean`) extends it to `n` honest keys and to the header calls of two runs.

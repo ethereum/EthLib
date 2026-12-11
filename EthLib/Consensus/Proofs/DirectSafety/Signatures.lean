@@ -19,6 +19,8 @@ This holds under two assumptions on the signature checks that blocks of the runs
 
 They say that none of those checks accepted a forgery.
 
+Under the same assumptions, a key that one run newly slashes signed two conflicting objects.
+
 This module does not show that a block of either run could include a slashing of those keys.
 
 With a signature by the key alone on each data, a separate module shows when a state accepts one.
@@ -434,7 +436,7 @@ private theorem headerRoots_ne_or_evidence {g a b : ForkedBeaconState preset}
 
 /-- A slashing that a tail of a run applied gives the key two signed conflicting objects.
 
-Otherwise SHA-256 collides in the signing roots of two runs `one` and `two` from the genesis. -/
+Otherwise SHA-256 collides in the signing roots of two runs `left` and `right` from the genesis. -/
 theorem signedConflict_of_slashingEvidence {g x z a b : ForkedBeaconState preset}
     -- The run reaches `x` from a genesis built from deposits.
     (shared : Run config checks g x) (genesis : Genesis config checks g)
@@ -447,12 +449,12 @@ theorem signedConflict_of_slashingEvidence {g x z a b : ForkedBeaconState preset
     (votes : checks.AggregateSoundOn (· ∈ aggregateCalls (shared.append tail)) signed)
     (headers : checks.VerifySoundOn (· ∈ verifyCalls (shared.append tail)) signed)
     -- The signings of the tail lie among those of the two runs.
-    {one : Run config checks g a} {two : Run config checks g b}
+    {left : Run config checks g a} {right : Run config checks g b}
     (votesIn : attestationSignings (shared.append tail) ⊆
-      attestationSignings one ∪ attestationSignings two)
-    (headersIn : headerSignings (shared.append tail) ⊆ headerSignings one ∪ headerSignings two) :
+      attestationSignings left ∪ attestationSignings right)
+    (headersIn : headerSignings (shared.append tail) ⊆ headerSignings left ∪ headerSignings right) :
     SignedConflict config g.state.genesisValidatorsRoot x signed key ∨
-      SigningEvidence one two := by
+      SigningEvidence left right := by
   rcases checked_of_slashingEvidence evidence with ⟨one, two, conflict⟩ | ⟨c, conflict⟩
   · obtain ⟨f₁, read₁⟩ := (one.lift shared).versionAt genesis one.indexed.data.target.epoch
     obtain ⟨f₂, read₂⟩ := (two.lift shared).versionAt genesis two.indexed.data.target.epoch
@@ -488,7 +490,7 @@ theorem signedConflict_of_slashingEvidence {g x z a b : ForkedBeaconState preset
 
 /-- **A run slashes a validator only if its key signed two conflicting objects.**
 
-They are two slashable attestation data, or two headers of one slot.
+They are two slashable attestation data, or two different headers of one slot and one proposer.
 
 Otherwise SHA-256 collides in the signing roots that the checks of the run from genesis compute. -/
 theorem signedConflict_of_slashed {g x a : ForkedBeaconState preset}
@@ -500,7 +502,9 @@ theorem signedConflict_of_slashed {g x a : ForkedBeaconState preset}
     -- An accepted check that names the key then carries only objects that the key signed.
     (votes : checks.AggregateSoundOn (· ∈ aggregateCalls (shared.append tail)) signed)
     (headers : checks.VerifySoundOn (· ∈ verifyCalls (shared.append tail)) signed)
-    -- A validator at `x`, unslashed there, has its key slashed at the end of the tail.
+    -- A validator at `x` has a key that no slashed validator holds at `x`.
+    --
+    -- A slashed validator holds that key at the end of the tail.
     {i : Nat} {v : Validator} (found : x.state.validators.data[i]? = some v)
     (unslashed : ¬ SlashedAt x.state v.pubkey) (slashed : SlashedAt a.state v.pubkey) :
     SignedConflict config g.state.genesisValidatorsRoot x signed v.pubkey ∨
