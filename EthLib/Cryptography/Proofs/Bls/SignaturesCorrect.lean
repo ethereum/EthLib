@@ -328,16 +328,27 @@ theorem represents_keyScalar {key : BLSPubkey} {P : G1}
 
 /-- The public key of a representative of `s • g1` has the scalar `s`.
 
-The key must pass key validation. -/
-theorem keyScalar_pointToPubkey {R : G1} {s : Fr} (hR : G1.Represents R s) {P : G1}
-    (valid : G1.keyValidatePoint (pointToPubkey R).bytes = .ok P) :
+For `s = 0` the key encodes the point at infinity, which fails key validation, and its scalar is 0.
+-/
+theorem keyScalar_pointToPubkey {R : G1} {s : Fr} (hR : G1.Represents R s) :
     keyScalar (pointToPubkey R) = s := by
-  obtain ⟨decoded, -⟩ := G1.keyValidatePoint_eq_ok_iff.mp valid
-  -- The key is the compressed form of `R`, which decodes to a representative of `s • g1`.
-  obtain ⟨Q, hQ, represents⟩ := G1.uncompress_compress_of_represents hR
-  change G1.uncompress (G1.compress R) = .ok P at decoded
-  obtain rfl : Q = P := Except.ok.inj (hQ.symm.trans decoded)
-  exact (represents_keyScalar valid).unique represents
+  by_cases zero : s = 0
+  · -- The point at infinity fails key validation, so the scalar is the fallback 0.
+    subst zero
+    unfold keyScalar
+    split
+    · rename_i passes
+      obtain ⟨P, a, valid, -⟩ := passes
+      obtain ⟨decoded, -, notInfinity, -⟩ := G1.keyValidatePoint_eq_ok_iff.mp valid
+      -- The key decodes to a representative of `0 • g1`, which key validation rejects.
+      obtain ⟨Q, hQ, represents⟩ := G1.uncompress_compress_of_represents hR
+      change G1.uncompress (G1.compress R) = .ok P at decoded
+      obtain rfl : Q = P := Except.ok.inj (hQ.symm.trans decoded)
+      exact absurd (by rw [represents.2, G1.toPoint_mul_generator, G1.ofFr_zero]) notInfinity
+    · rfl
+  · -- A nonzero multiple passes key validation, at a point that represents `s`.
+    obtain ⟨Q, valid, represents⟩ := G1.keyValidatePoint_compress_of_represents hR zero
+    exact (represents_keyScalar valid).unique represents
 
 /-- The scalar of the public key of a secret key is that secret key. -/
 theorem keyScalar_skToPk (sk : SecretKey) : keyScalar (skToPk sk) = sk.val := by
@@ -802,6 +813,17 @@ theorem ethAggregatePubkeys_skToPk (sks : List SecretKey) (hne : sks ≠ []) :
   obtain ⟨P, hP, hPrep⟩ := aggregatePubkeyPoint_skToPk sks hne
   unfold ethAggregatePubkeys
   rw [hP, bind_ok_pure, pointToPubkey_eq_of_represents hPrep]
+
+/-- A successful Ethereum key aggregation is the key of a point that represents the scalar sum.
+
+That point is the sum of the keys, as the fast aggregate verification computes it. -/
+theorem ethAggregatePubkeys_represents {keys : Array BLSPubkey} {aggregate : BLSPubkey}
+    (ok : ethAggregatePubkeys keys = .ok aggregate) :
+    ∃ P, aggregatePubkeyPoint keys = .ok P ∧ aggregate = pointToPubkey P ∧
+      G1.Represents P (keys.toList.map keyScalar).sum := by
+  simp only [ethAggregatePubkeys, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+  obtain ⟨P, summed, rfl⟩ := ok
+  exact ⟨P, summed, rfl, represents_of_aggregatePubkeyPoint (by simpa using summed)⟩
 
 /-- With no keys, the Ethereum fast aggregate verification accepts only the point at infinity. -/
 theorem ethFastAggregateVerify_empty (msg : ByteArray) (sig : BLSSignature) :

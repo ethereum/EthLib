@@ -10,10 +10,12 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `Run.syncCommittee_aggregate` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) shows that in every state `x` of a run from genesis with `altair : .altair ≤ x.fork`, the aggregate key of the current and of the next sync committee is the aggregate of its keys (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  `Run.syncCommittees_of_draw` (new, same file) gives it: a property that every successful draw of a committee gives holds of both committees along the run.
-  `DirectSafety.syncAggregateChecks_represents` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) uses it: for each accepted sync check of a run from genesis, a key sum of the keys that the check reads, when it has a value, represents the sum of the scalars of the members whose bit is set.
-  It covers the three cases of `syncParticipantPubkeys`, through `DirectSafety.syncParticipantPubkeys_represents` (new, same file) for one committee.
-  `G1.uncompress_compress_of_represents` (new, `Cryptography/Proofs/Bls/KeyValidate.lean`) and `Signatures.keyScalar_pointToPubkey` (new, `Cryptography/Proofs/Bls/SignaturesCorrect.lean`) give the decoded point and the scalar of a compressed representative; `G1.keyValidatePoint_compress_of_represents` now derives from the first.
+  `Run.syncCommittees_of_draw` (new, same file) proves it: a property that every successful draw of a committee gives holds of both committees of each such state.
+  `DirectSafety.syncAggregateChecks_keyScalar_sum` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) uses it: for each accepted sync check of a run from genesis, the scalars of the keys that the check reads sum to the scalars of the members whose bit is set.
+  `DirectSafety.syncAggregateChecks_represents` (new, same file) states it of points: a key sum of the keys that the check reads, when it has a value, represents that sum.
+  `syncParticipantPubkeys_keyScalar_sum` and `syncParticipantPubkeys_represents` (new, `Consensus/Proofs/Transition/SyncAggregateKeys.lean`) are the same facts for one committee, in the three cases of `syncParticipantPubkeys`.
+  `G1.uncompress_compress_of_represents` (new, `Cryptography/Proofs/Bls/KeyValidate.lean`) and `Signatures.keyScalar_pointToPubkey` (new, `Cryptography/Proofs/Bls/SignaturesCorrect.lean`) give the decoded point and the scalar of a compressed representative, the point at infinity included; `G1.keyValidatePoint_compress_of_represents` now derives from the first.
+  `Signatures.ethAggregatePubkeys_represents` (new, same file) shows that a successful Ethereum key aggregation is the key of a point that represents the sum of the scalars.
   `Run.syncCommittee_activation_bounded` now derives from the same induction; no existing theorem statement changes.
 
 - In Lean, every removal of an invalid payload from the fork choice store that succeeds keeps linked bids, with no other premise (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

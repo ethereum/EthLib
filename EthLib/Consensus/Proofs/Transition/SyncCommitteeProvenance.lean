@@ -20,6 +20,8 @@ The block and epoch proofs traverse the concrete operations to retain the two co
 The registry keys only grow by appending, so membership survives those operations and admissions.
 
 Altair initializes both committees, and epoch rotation samples the next one again.
+
+The same induction carries any property that every draw gives, such as the aggregate key.
 -/
 
 @[expose] public section
@@ -1316,8 +1318,8 @@ theorem processAttestation_proposerLookahead {attestation : Attestation preset f
     after.proposerLookahead = state.proposerLookahead :=
   (SameSyncCommittees.processAttestation ok).2.2.1
 
-/-- Along a run from genesis, both committees keep their provenance and a property of every draw. -/
-private theorem Run.syncCommitteeKeys {g x : ForkedBeaconState preset}
+/-- Along a run from genesis, both committees keep their provenance and each property of a draw. -/
+private theorem Run.syncCommitteeProvenance {g x : ForkedBeaconState preset}
     (run : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g) (drawn : DrawGives P) :
     SyncCommitteeKeys P x.state := by
@@ -1348,7 +1350,7 @@ theorem Run.syncCommittee_activation_bounded {g x : ForkedBeaconState preset}
         v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
         v.activationEpoch.toNat ≤ (getCurrentEpoch x.state).toNat + 1) := by
   obtain ⟨current, next, -⟩ :=
-    run.syncCommitteeKeys (P := fun _ => True) genesis (fun _ _ _ _ => trivial) altair
+    run.syncCommitteeProvenance (P := fun _ => True) genesis (fun _ _ _ _ => trivial) altair
   exact ⟨current, next⟩
 
 /-- A property that every successful draw gives holds of both sync committees.
@@ -1364,14 +1366,12 @@ theorem Run.syncCommittees_of_draw {g x : ForkedBeaconState preset}
       getNextSyncCommittee state = .ok committee → P committee)
     (altair : .altair ≤ x.fork) :
     P (x.state.currentSyncCommittee altair).value ∧ P (x.state.nextSyncCommittee altair).value := by
-  obtain ⟨-, -, current, next⟩ := run.syncCommitteeKeys genesis drawn altair
+  obtain ⟨-, -, current, next⟩ := run.syncCommitteeProvenance genesis drawn altair
   exact ⟨current, next⟩
 
-/-- The aggregate key of each sync committee is the aggregate of its member keys.
+/-- The aggregate key of the current and of the next sync committee is the aggregate of its keys.
 
-It holds in every state `x` of a run from genesis with `altair : .altair ≤ x.fork`.
-
-It holds for the current and the next committee. -/
+It holds in every state `x` of a run from genesis with `altair : .altair ≤ x.fork`. -/
 theorem Run.syncCommittee_aggregate {g x : ForkedBeaconState preset}
     (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (altair : .altair ≤ x.fork) :
