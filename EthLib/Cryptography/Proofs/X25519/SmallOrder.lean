@@ -20,25 +20,22 @@ namespace EthLib.Cryptography.X25519
 
 open MontgomeryCurve
 
-/-- X25519 of an input of a point whose order divides 8 is 32 zero bytes, for every key.
+/-- X25519 of the u-coordinate of a point whose order divides 8 is 32 zero bytes, for every key.
 
 The input may be any encoding that decodes to the u-coordinate of the point. -/
 theorem x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero (key u : Key)
     (P : curve25519.Point) (hu : toZMod (decodeUCoordinate u) = uCoord P) (h8 : 8 • P = 0) :
     x25519 key u = encodeUCoordinate 0 := by
   by_cases hP : uCoord P = 0
-  · -- The input decodes to `0`, which the ladder of `0` covers.
-    refine x25519_eq_encodeUCoordinate_zero_of_decodeUCoordinate_eq_zero key u ?_
-    rw [hP] at hu
-    exact toZMod.injective (by rw [hu, map_zero])
+  · -- The input decodes to `0`, and the ladder from `0` ends in `0` for every key.
+    exact x25519_eq_encodeUCoordinate_zero_of_decodeUCoordinate_eq_zero key u
+      ((map_eq_zero_iff _ toZMod.injective).mp (hu.trans hP))
   · -- A clamped scalar is a multiple of 8, so it sends the point to the point at infinity.
     have hk : decodeScalar key • P = 0 := by
       obtain ⟨m, hm⟩ := Nat.dvd_of_mod_eq_zero (decodeScalar_mod_eight key)
       rw [hm, mul_comm, mul_smul, h8, nsmul_zero]
-    have hdecoded : decodeUCoordinate u = toZMod.symm (uCoord P) := by
-      rw [← hu, RingEquiv.symm_apply_apply]
-    rw [← x25519_encodeUCoordinate_decodeUCoordinate, hdecoded,
-      x25519_encodeUCoordinate key P hP, hk]
+    rw [← x25519_encodeUCoordinate_decodeUCoordinate,
+      ← toZMod.symm_apply_apply (decodeUCoordinate u), hu, x25519_encodeUCoordinate key P hP, hk]
     rfl
 
 end EthLib.Cryptography.X25519
