@@ -73,9 +73,11 @@ structure BlockSources (preset : Preset) (fork : Fork) where
   columns : Root → Option (Array (DataColumnSidecar preset fork))
   /-- The indices of the columns that the node samples for the block with a root.
 
-  From Fulu a node samples the columns of at least `SAMPLES_PER_SLOT` custody groups.
+  From Fulu a node should sample the columns of at least `SAMPLES_PER_SLOT` custody groups.
 
-  They include the columns of the groups that it custodies. -/
+  They should include the columns of the groups that it custodies.
+
+  EthLib does not check this list. -/
   sampled : Root → List DataAvailability.ColumnIndex
   /-- The trusted setup of KZG, with which the node checks the blobs and the columns. -/
   setup : TrustedSetup

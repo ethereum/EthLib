@@ -3279,9 +3279,10 @@ Not yet released.
   `sampledColumnsAvailable` now validates only the returned columns at sampled indices, as consensus-specs checks only the columns to sample.
   `columnsAvailable` is replaced by `columnsValid` (new), which checks given columns and reads no source, and `columnsAvailable_ok_iff` by `columnsValid_iff` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`).
   `sampledColumnsAvailable_ok_iff`, `validateDataAvailability_ok_of_fulu` and `validatePayloadData_ok_iff` (same file) add the condition on the sampled columns, and require only the columns at sampled indices to be valid.
-  `validateDataAvailability_ok_of_fulu` also passes the commitments of the body to the column checks, which read them only from Gloas, so its meaning at Fulu is the same.
+  `validateDataAvailability_ok_of_fulu` also passes the commitments of the body to the column checks; these read them only from Gloas, so that argument adds no condition at Fulu.
   `sampledColumnsAvailable_of_no_blobs` (same file) now characterizes a pass, in place of an equation with the check without the list.
   `sampledColumnsAvailable_sampled`, `sampledColumnsAvailable_of_indices`, `isDataAvailable_of_indices`, `validateDataAvailability_of_missing`, `validatePayloadData_of_indices`, `validatePayloadData_of_missing`, `onBlock_sampled`, `onBlock_of_missing`, `onExecutionPayloadEnvelope_sampled` and `onExecutionPayloadEnvelope_of_missing` (new, same file) state the new checks.
+  `onBlock_custody` and `onExecutionPayloadEnvelope_custody` (new, same file) show that a node whose list is its sampling columns gets each column that it custodies, each valid, when the handler accepts a new block or payload with blobs.
   The replay of the fork choice vectors (`Consensus/Exports/ForkChoice.lean`) samples the indices of the columns of each step, so its outcomes do not change.
   `emptySources` (`Consensus/Exports/BeaconApiPost.lean`) samples no column.
 
