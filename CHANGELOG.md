@@ -31,10 +31,11 @@ Not yet released.
   No premise asks that the names of an object be distinct.
   The proof of `Base.Json.ofText_toText`, that a printed document reads back, now reads `Base.Json.read_toText`.
   The proofs of `Base/Proofs/Json/Document.lean` on the readers of a value, an array, an object, a string and a number go away.
-  `Base.Models.Rfc8259.Ws.nil` and `Base.Models.Rfc8259.Structural.single` (new, `Base/Proofs/Models/Rfc8259.lean`) show that the empty list is whitespace, and that a structural character alone is a structural character of the model.
+  `Base.Models.Rfc8259.Ws.nil` and `Base.Models.Rfc8259.Structural.single` (new, `Base/Proofs/Models/Rfc8259.lean`) show that the empty list is whitespace, and that a character with no whitespace around it is a structural text of that character in the model.
   They replace the private `ws_nil` of `Base/Proofs/Json/Rfc8259.lean`.
   `Base/Proofs/Json/Document.lean` no longer imports `Base/Proofs/Json/Escape.lean` and `Base/Proofs/Json/Number.lean` directly, and now imports the model, `Base/Proofs/Models/Rfc8259.lean`, and `Base/Proofs/Json/Rfc8259.lean` publicly.
   No existing statement changes.
+
 - In Lean, `ChainHolds.of_run` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) shows that a run of slot steps and block steps keeps the facts of a chain, with its blocks counted and what they spend moved from the allowance into the start (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes the conditions of the chain, a chain that ends by the last epoch of the conditions, a step that covers the limits, a positive inclusion delay, a positive withdrawal delay and an increment at most the activation balance.
   It takes the facts at the first state and, if that state is after its latest block header, that one more block than those counted fits the slots since the first epoch of the chain.

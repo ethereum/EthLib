@@ -1543,7 +1543,7 @@ The proof of `Base.Json.exists_read_eq_some_of_jsonText` supplies one, or the en
 It derives that text with the value of the document, `Base.Json.toValue`.
 No premise asks that the names of an object be distinct.
 `Base.Json.read_toText` then proves that the reader reads the printed text of every document as that value.
-The section on ERC-2335 keystores says what `Base.Json.ofText_toText` proves of the document read back.
+The section on the Keymanager API says what `Base.Json.ofText_toText` proves of the document read back.
 
 ### ERC-2335 keystores
 

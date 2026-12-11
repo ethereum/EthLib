@@ -18,7 +18,7 @@ So the document read back holds the same names and values, though a tree may dif
 
 A name looked up in a rebuilt object gives the rebuilt value that the object held under it.
 
-The model of RFC 8259 derives the printed text of every document with its value, so the reader reads it.
+The model of RFC 8259 derives the printed text of every document, so the value reader reads it.
 -/
 
 @[expose] public section
@@ -385,7 +385,7 @@ private theorem hex_hexDigitChar : ∀ n : Fin 16, Models.Rfc8259.Hex (hexDigitC
   unfold Models.Rfc8259.Hex
   decide
 
-/-- The text of a character, then a text of the string rule of the model, is a text of that rule.
+/-- The text of a character, then characters of a string in the model, are characters of a string.
 
 It stands for that character, then for the characters of the text after it. -/
 private theorem chars_esc {c : Char} {cs ds : List Char} (rest : Models.Rfc8259.Chars cs ds) :
@@ -430,7 +430,7 @@ private theorem chars_flatMap_esc : ∀ cs : List Char, Models.Rfc8259.Chars (cs
     rw [List.flatMap_cons]
     exact chars_esc (chars_flatMap_esc cs)
 
-/-- The text of a number is a number of the model, with its mantissa and its exponent negated. -/
+/-- The text of a number is a number of the model, with its mantissa and its negated exponent. -/
 private theorem number_numText (n : JsonNumber) :
     Models.Rfc8259.Number (numText n) n.mantissa (-(n.exponent : Int)) := by
   obtain ⟨m, e⟩ := n
@@ -445,7 +445,7 @@ private theorem number_numText (n : JsonNumber) :
     rcases Nat.eq_zero_or_pos k with rfl | positive
     · exact .inl (Nat.toDigits_zero 10)
     · exact .inr ⟨isDigits k, head?_toDigits_ne_zero k positive⟩
-  -- The exponent, when it is not zero, is a minus sign and its digits.
+  -- The exponent, when it is not zero, is `e-` and its digits.
   have isExp : Models.Rfc8259.Exp (if e = 0 then [] else 'e' :: '-' :: Nat.toDigits 10 e)
       (-(e : Int)) := by
     split

@@ -46,7 +46,7 @@ def Structural (c : Char) (cs : List Char) : Prop :=
 /-- The empty list is whitespace. -/
 theorem Ws.nil : Ws [] := fun _ mem => nomatch mem
 
-/-- A structural character alone, with no whitespace around it. -/
+/-- A character with no whitespace around it is a structural text of that character. -/
 theorem Structural.single (c : Char) : Structural c [c] := ⟨[], [], Ws.nil, Ws.nil, rfl⟩
 
 /-! ## Numbers, §6 -/
