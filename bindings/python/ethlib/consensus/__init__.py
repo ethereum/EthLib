@@ -1744,8 +1744,8 @@ def api_prefer_local_v3(
 
 def api_capped_bid_value(bid: dict[str, Any]) -> int:
     """The Gwei value of a candidate bid, its execution payment capped, saturated at 2**64 - 1."""
-    # A bid has the keys signer, value, execution_payment, fee_recipient and gas_limit.
-    # It also has the keys parent_gas_limit and terms.
+    # A bid has the keys signer, value, execution_payment and terms.
+    # It also has the keys fee_recipient, gas_limit and parent_gas_limit of its payload.
     # Its terms have the keys builder_pubkeys, max_execution_payment, min_bid, builder_boost_factor.
     return _native.consensus_api_capped_bid_value(bid)
 

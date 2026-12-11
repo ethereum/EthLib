@@ -9776,9 +9776,12 @@ Through Fulu, `preferLocalV3` is the rule of the v3 endpoint, and `preferLocalV3
 From Gloas, the containers of the builder configuration of the v4 endpoint are in `Consensus/Containers/BuilderConfig.lean`, with the terms that each gives to a bid.
 `selectPayload` first drops each bid that does not fit the proposer (`bidEligible`).
 A bid fits when it pays the proposer's fee recipient, and its gas limit is the step from the gas limit of its parent payload toward the proposer's target, by `isGasLimitTargetCompatible`.
-The honest validator guide of consensus-specs, from its release `v1.7.0-beta.6`, asks this of every external bid, however the proposer obtained it, and also when the proposer sent no preferences.
+The honest validator guide of consensus-specs asks this of every external bid from its release `v1.7.0-beta.6`, after the `v1.7.0-beta.5` that the tests pin.
+It asks it however the proposer obtained the bid, and also when the proposer sent no preferences.
 When it sent them, the fee recipient and the target are those of its preferences, and the caller of `selectPayload` passes them.
 `CandidateBid.ofBid` takes the gas limit of the parent payload from its caller, since it depends on the parent hash of each bid.
+EthLib does not check that value against the payload, so the check of the gas limit holds only for the value that the caller gives.
+The selection checks nothing else of a bid but its terms: the caller passes bids that already pass the other checks, such as those of gossip or of a fetched bid.
 `selectPayload` then drops the bids that their terms refuse, keeps the first one of largest weight, and commits to it only when its weight beats 100 times the local value.
 `selectPayload_accepted`, `selectPayload_max` and `selectPayload_beats_local` show that a chosen bid fits the proposer and is accepted, weighs the most among such bids, and beats the local payload.
 `selectPayload_eligible`, with `bidEligible_eq_true_iff`, shows that a chosen bid pays the proposer's fee recipient and that its gas limit passes the check of the step.
@@ -9790,6 +9793,7 @@ When it sent them, the fee recipient and the target are those of its preferences
 `selectPayload_cap` shows that changing an execution payment at or above its cap to another at or above it keeps the choice, and `bidWeight_lt` that a weight fits in 128 bits.
 The Python tests check the factors 0, 100 and 2^64 - 1 that the source names, and the saturation of a bid's value at 2^64 - 1.
 They also check that a bid that pays another address never wins, and the gas limit at both bounds of one step, within one step, below a parent's limit of 2048 and past 2^64 - 1.
+They check that a fee recipient of 19 bytes and a gas limit of 2^64 are refused.
 Five points of the source are decided here, and a reviewer may question them:
 
 - The v4 rule compares a bid in Gwei with the local value that the Engine API gives in Wei; the comparison multiplies the bid's weight by 10^9, so no value is rounded.

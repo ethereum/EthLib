@@ -66,7 +66,7 @@ structure CandidateBid where
   value : Gwei
   /-- What the builder pays the proposer on the execution layer, in Gwei. -/
   executionPayment : Gwei
-  /-- The address that the payload of the bid pays its fees and the builder's payment to. -/
+  /-- The address that receives the builder's payment. -/
   feeRecipient : ExecutionAddress
   /-- The gas limit of the payload of the bid. -/
   gasLimit : UInt64
@@ -82,8 +82,6 @@ Its signer is the key of the builder that the bid names, from the registry of th
 
 So the signature of the bid must have been checked first.
 
-The caller gives the gas limit of the payload whose block hash is the parent hash of the bid.
-
 It fails when the registry has no such builder. -/
 def CandidateBid.ofBid (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
     (signed : SignedExecutionPayloadBid preset fork) (terms : BidTerms) (parentGasLimit : UInt64) :
@@ -91,6 +89,9 @@ def CandidateBid.ofBid (state : BeaconState preset fork) (gloas : .glamsterdam �
   -- The builder that the bid names, from the registry of the state.
   let builder ← getBuilder state gloas signed.message.builderIndex
   -- Its key is the signer of the bid.
+  -- The caller gives the gas limit of the payload whose block hash is the parent hash of the bid.
+  --
+  -- Nothing here checks it against that payload.
   return { signer := builder.pubkey, value := signed.message.value,
            executionPayment := signed.message.executionPayment,
            feeRecipient := signed.message.feeRecipient, gasLimit := signed.message.gasLimit,
@@ -120,7 +121,7 @@ The fee recipient and the target gas limit are the proposer's for the slot.
 When the proposer sent preferences for the slot, they are those of its preferences. -/
 def bidEligible (feeRecipient : ExecutionAddress) (targetGasLimit : UInt64)
     (bid : CandidateBid) : Bool :=
-  -- Both rules hold for every external bid, from gossip or from a builder.
+  -- Both rules apply to every external bid, from gossip or from a builder.
   --
   -- They hold even when the proposer sent no preferences for the slot.
   --
@@ -128,7 +129,7 @@ def bidEligible (feeRecipient : ExecutionAddress) (targetGasLimit : UInt64)
   bid.feeRecipient == feeRecipient &&
     -- Its gas limit is the step from the gas limit of its parent payload toward the target.
     --
-    -- A parent's limit whose upper bound passes 2^64 - 1 gives an error, and the bid does not fit.
+    -- When the parent's limit plus one step passes 2^64 - 1, the check fails: the bid does not fit.
     match isGasLimitTargetCompatible bid.parentGasLimit bid.gasLimit targetGasLimit with
     | .ok compatible => compatible
     | .error _ => false
@@ -151,7 +152,9 @@ def heaviestBid : List CandidateBid → Option CandidateBid
 
 /-- From Gloas: the bid that the node commits to, or none for its local payload.
 
-The fee recipient and the target gas limit are the proposer's, for the slot of the block.
+The fee recipient and the target gas limit are the proposer's, from its preferences if it sent them.
+
+The bids must already pass the other checks of a bid, such as its signature, slot and parents.
 
 The local value is in Wei, the value of the local payload that the execution layer gives. -/
 def selectPayload (feeRecipient : ExecutionAddress) (targetGasLimit : UInt64) (localValue : Nat)

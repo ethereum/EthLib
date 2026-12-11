@@ -5290,7 +5290,7 @@
    "errors": [],
    "error_class": "ConsensusError",
    "docstring":
-   "From Gloas: the bid that the node commits to, or none for its local payload.\n\nThe fee recipient and the target gas limit are the proposer's, for the slot of the block.\n\nThe local value is in Wei, the value of the local payload that the execution layer gives."},
+   "From Gloas: the bid that the node commits to, or none for its local payload.\n\nThe fee recipient and the target gas limit are the proposer's, from its preferences if it sent them.\n\nThe bids must already pass the other checks of a bid, such as its signature, slot and parents.\n\nThe local value is in Wei, the value of the local payload that the execution layer gives."},
   {"summary":
    "From Gloas, the terms that the SSZ bytes of a builder configuration give.",
    "signature":

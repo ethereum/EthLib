@@ -17,8 +17,6 @@ Through Fulu, a factor of zero keeps the local payload.
 
 From Gloas, a chosen bid fits the proposer, is accepted, weighs most and beats the local payload.
 
-It pays the proposer's fee recipient, and its gas limit steps toward the proposer's target.
-
 No bid is chosen exactly when no such bid beats the local payload, so it wins a tie.
 
 Changing an execution payment that reaches its cap to another at or above it keeps the choice.
@@ -169,25 +167,23 @@ private theorem heaviestBid_map {change : CandidateBid → CandidateBid}
       simp only [Option.map_some, weight]
       split <;> simp
 
-/-- The heaviest accepted bid of a list, if it beats the local value, or none. -/
-private def chooseAccepted (localValue : Nat) (bids : List CandidateBid) : Option CandidateBid :=
-  (heaviestBid (bids.filter bidAccepted)).filter fun bid =>
-    100 * localValue < bidWeight bid * GWEI_TO_WEI
-
-/-- The node chooses among the bids that fit the proposer. -/
-private theorem selectPayload_eq_chooseAccepted {feeRecipient : ExecutionAddress}
-    {targetGasLimit : UInt64} {localValue : Nat} {bids : List CandidateBid} :
-    selectPayload feeRecipient targetGasLimit localValue bids =
-      chooseAccepted localValue (bids.filter (bidEligible feeRecipient targetGasLimit)) :=
-  rfl
-
-/-- A chosen bid is the heaviest of the accepted ones, and beats the local value. -/
-private theorem chooseAccepted_some {localValue : Nat} {bids : List CandidateBid}
-    {bid : CandidateBid} (chosen : chooseAccepted localValue bids = some bid) :
-    heaviestBid (bids.filter bidAccepted) = some bid ∧
+/-- A chosen bid is the heaviest of the accepted bids that fit, and beats the local value. -/
+private theorem selectPayload_some {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
+    {localValue : Nat} {bids : List CandidateBid} {bid : CandidateBid}
+    (chosen : selectPayload feeRecipient targetGasLimit localValue bids = some bid) :
+    heaviestBid ((bids.filter (bidEligible feeRecipient targetGasLimit)).filter bidAccepted) =
+        some bid ∧
       100 * localValue < bidWeight bid * GWEI_TO_WEI := by
-  unfold chooseAccepted at chosen
-  cases h : heaviestBid (bids.filter bidAccepted) with
+  -- The bids that compete: those that fit the proposer, then those that their terms accept.
+  generalize competing : (bids.filter (bidEligible feeRecipient targetGasLimit)).filter
+    bidAccepted = candidates
+  have unfolded : selectPayload feeRecipient targetGasLimit localValue bids =
+      (heaviestBid candidates).filter fun bid =>
+        100 * localValue < bidWeight bid * GWEI_TO_WEI := by
+    rw [← competing]
+    rfl
+  rw [unfolded] at chosen
+  cases h : heaviestBid candidates with
   | none => simp [h] at chosen
   | some o =>
     simp only [h, Option.filter_some] at chosen
@@ -197,16 +193,26 @@ private theorem chooseAccepted_some {localValue : Nat} {bids : List CandidateBid
       exact ⟨rfl, by simpa using hp⟩
     · simp at chosen
 
-/-- The choice keeps the local payload exactly when no accepted bid weighs more than it. -/
-private theorem chooseAccepted_eq_none_iff {localValue : Nat} {bids : List CandidateBid} :
-    chooseAccepted localValue bids = none ↔
-      ∀ bid ∈ bids, bidAccepted bid = true → bidWeight bid * GWEI_TO_WEI ≤ 100 * localValue := by
+/-- The node keeps its local payload exactly when no accepted bid that fits weighs more. -/
+private theorem selectPayload_eq_none_iff_mem_filter {feeRecipient : ExecutionAddress}
+    {targetGasLimit : UInt64} {localValue : Nat} {bids : List CandidateBid} :
+    selectPayload feeRecipient targetGasLimit localValue bids = none ↔
+      ∀ bid ∈ bids.filter (bidEligible feeRecipient targetGasLimit), bidAccepted bid = true →
+        bidWeight bid * GWEI_TO_WEI ≤ 100 * localValue := by
+  -- The bids that fit the proposer, among which the node chooses.
+  generalize eligible : bids.filter (bidEligible feeRecipient targetGasLimit) = fit
+  have unfolded : selectPayload feeRecipient targetGasLimit localValue bids =
+      (heaviestBid (fit.filter bidAccepted)).filter fun bid =>
+        100 * localValue < bidWeight bid * GWEI_TO_WEI := by
+    rw [← eligible]
+    rfl
+  rw [unfolded]
   constructor
   · intro none other listed accepted
     by_contra lt
     have lt : 100 * localValue < bidWeight other * GWEI_TO_WEI := by omega
     have inl := List.mem_filter.mpr ⟨listed, accepted⟩
-    cases h : heaviestBid (bids.filter bidAccepted) with
+    cases h : heaviestBid (fit.filter bidAccepted) with
     | none =>
       simp [heaviestBid_eq_none] at h
       rw [h other listed] at accepted
@@ -215,12 +221,10 @@ private theorem chooseAccepted_eq_none_iff {localValue : Nat} {bids : List Candi
       have le := heaviestBid_max h other inl
       have lt' : 100 * localValue < bidWeight o * GWEI_TO_WEI :=
         Nat.lt_of_lt_of_le lt (Nat.mul_le_mul_right _ le)
-      unfold chooseAccepted at none
       simp [h] at none
       omega
   · intro all
-    unfold chooseAccepted
-    cases h : heaviestBid (bids.filter bidAccepted) with
+    cases h : heaviestBid (fit.filter bidAccepted) with
     | none => simp
     | some o =>
       have mem := List.mem_filter.mp (heaviestBid_mem h)
@@ -228,26 +232,8 @@ private theorem chooseAccepted_eq_none_iff {localValue : Nat} {bids : List Candi
       simp only [Option.filter_some]
       simp [Nat.not_lt.mpr this]
 
-/-- A change of bids that keeps their acceptance and their weights keeps the choice. -/
-private theorem chooseAccepted_map {localValue : Nat} {change : CandidateBid → CandidateBid}
-    (accepted : ∀ bid, bidAccepted (change bid) = bidAccepted bid)
-    (weight : ∀ bid, bidWeight (change bid) = bidWeight bid) (bids : List CandidateBid) :
-    chooseAccepted localValue (bids.map change) = (chooseAccepted localValue bids).map change := by
-  have filt : (bids.map change).filter bidAccepted = (bids.filter bidAccepted).map change := by
-    rw [List.filter_map]
-    congr 1
-    exact List.filter_congr (fun bid _ => accepted bid)
-  unfold chooseAccepted
-  rw [filt, heaviestBid_map weight]
-  cases heaviestBid (bids.filter bidAccepted) with
-  | none => simp
-  | some o =>
-    simp only [Option.map_some, Option.filter_some, weight]
-    split <;> simp
-
-/-- A bid fits the proposer exactly when it pays the proposer's fee recipient.
-
-Its gas limit must also be the step from that of its parent payload toward the target. -/
+/-- A bid fits exactly when it pays the proposer's fee recipient and its gas limit passes the step.
+-/
 theorem bidEligible_eq_true_iff {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
     {bid : CandidateBid} :
     bidEligible feeRecipient targetGasLimit bid = true ↔
@@ -263,9 +249,8 @@ theorem selectPayload_accepted {feeRecipient : ExecutionAddress} {targetGasLimit
     {localValue : Nat} {bids : List CandidateBid} {bid : CandidateBid}
     (chosen : selectPayload feeRecipient targetGasLimit localValue bids = some bid) :
     bid ∈ bids ∧ bidEligible feeRecipient targetGasLimit bid = true ∧ bidAccepted bid = true := by
-  rw [selectPayload_eq_chooseAccepted] at chosen
   obtain ⟨eligible, accepted⟩ :=
-    List.mem_filter.mp (heaviestBid_mem (chooseAccepted_some chosen).1)
+    List.mem_filter.mp (heaviestBid_mem (selectPayload_some chosen).1)
   obtain ⟨listed, fits⟩ := List.mem_filter.mp eligible
   exact ⟨listed, fits, accepted⟩
 
@@ -294,7 +279,7 @@ theorem selectPayload_filter_bidEligible {feeRecipient : ExecutionAddress}
     selectPayload feeRecipient targetGasLimit localValue
         (bids.filter (bidEligible feeRecipient targetGasLimit)) =
       selectPayload feeRecipient targetGasLimit localValue bids := by
-  simp only [selectPayload_eq_chooseAccepted, List.filter_filter, Bool.and_self]
+  simp only [selectPayload, List.filter_filter, Bool.and_self]
 
 /-- When no bid of the list fits the proposer, the node keeps its local payload. -/
 theorem selectPayload_eq_none_of_forall_bidEligible_eq_false {feeRecipient : ExecutionAddress}
@@ -316,17 +301,15 @@ theorem selectPayload_max {feeRecipient : ExecutionAddress} {targetGasLimit : UI
     (fits : bidEligible feeRecipient targetGasLimit other = true)
     (accepted : bidAccepted other = true) :
     bidWeight other ≤ bidWeight bid := by
-  rw [selectPayload_eq_chooseAccepted] at chosen
-  exact heaviestBid_max (chooseAccepted_some chosen).1 other
+  exact heaviestBid_max (selectPayload_some chosen).1 other
     (List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨listed, fits⟩, accepted⟩)
 
 /-- A chosen bid weighs more than 100 times the local value, in Wei. -/
 theorem selectPayload_beats_local {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
     {localValue : Nat} {bids : List CandidateBid} {bid : CandidateBid}
     (chosen : selectPayload feeRecipient targetGasLimit localValue bids = some bid) :
-    100 * localValue < bidWeight bid * GWEI_TO_WEI := by
-  rw [selectPayload_eq_chooseAccepted] at chosen
-  exact (chooseAccepted_some chosen).2
+    100 * localValue < bidWeight bid * GWEI_TO_WEI :=
+  (selectPayload_some chosen).2
 
 /-- The node keeps its local payload exactly when no bid that fits and is accepted weighs more.
 
@@ -336,7 +319,7 @@ theorem selectPayload_eq_none_iff {feeRecipient : ExecutionAddress} {targetGasLi
     selectPayload feeRecipient targetGasLimit localValue bids = none ↔
       ∀ bid ∈ bids, bidEligible feeRecipient targetGasLimit bid = true →
         bidAccepted bid = true → bidWeight bid * GWEI_TO_WEI ≤ 100 * localValue := by
-  rw [selectPayload_eq_chooseAccepted, chooseAccepted_eq_none_iff]
+  rw [selectPayload_eq_none_iff_mem_filter]
   constructor
   · intro all bid listed fits accepted
     exact all bid (List.mem_filter.mpr ⟨listed, fits⟩) accepted
@@ -344,9 +327,7 @@ theorem selectPayload_eq_none_iff {feeRecipient : ExecutionAddress} {targetGasLi
     obtain ⟨listed, fits⟩ := List.mem_filter.mp eligible
     exact all bid listed fits accepted
 
-/-- A change of bids that keeps their signers, terms and values keeps the choice.
-
-The change must also keep whether each bid fits the proposer. -/
+/-- A change of bids that keeps their signers, terms, values and fit keeps the choice. -/
 theorem selectPayload_map {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
     {localValue : Nat} {bids : List CandidateBid} {change : CandidateBid → CandidateBid}
     (signer : ∀ bid, (change bid).signer = bid.signer)
@@ -362,15 +343,26 @@ theorem selectPayload_map {feeRecipient : ExecutionAddress} {targetGasLimit : UI
   have weight : ∀ bid, bidWeight (change bid) = bidWeight bid := by
     intro bid
     simp [bidWeight, terms, value]
-  have eligible : (bids.map change).filter (bidEligible feeRecipient targetGasLimit) =
-      (bids.filter (bidEligible feeRecipient targetGasLimit)).map change := by
-    rw [List.filter_map]
-    congr 1
-    exact List.filter_congr (fun bid _ => fits bid)
-  rw [selectPayload_eq_chooseAccepted, selectPayload_eq_chooseAccepted, eligible]
-  exact chooseAccepted_map accepted weight _
+  -- The change commutes with both filters, so it maps the bids that compete.
+  have filt : ((bids.map change).filter (bidEligible feeRecipient targetGasLimit)).filter
+        bidAccepted =
+      ((bids.filter (bidEligible feeRecipient targetGasLimit)).filter bidAccepted).map change := by
+    have fits' : bidEligible feeRecipient targetGasLimit ∘ change =
+        bidEligible feeRecipient targetGasLimit := funext fits
+    have accepted' : bidAccepted ∘ change = bidAccepted := funext accepted
+    rw [List.filter_map, fits', List.filter_map, accepted']
+  show (heaviestBid (((bids.map change).filter (bidEligible feeRecipient targetGasLimit)).filter
+      bidAccepted)).filter _ = Option.map change ((heaviestBid
+        ((bids.filter (bidEligible feeRecipient targetGasLimit)).filter bidAccepted)).filter _)
+  rw [filt, heaviestBid_map weight]
+  cases heaviestBid ((bids.filter (bidEligible feeRecipient targetGasLimit)).filter
+      bidAccepted) with
+  | none => simp
+  | some o =>
+    simp only [Option.map_some, Option.filter_some, weight]
+    split <;> simp
 
-/-- A bid that the proposer validated gives a candidate that fits the preferences it read.
+/-- A bid that passes the proposer's checks gives a candidate that fits the preferences they read.
 
 They are the preferences for the slot of the bid and the dependent root on the chain of its parent.
 
@@ -380,29 +372,23 @@ theorem bidEligible_ofBid_of_validateBid {config : Config} {checks : SignatureCh
     {preferences : Slot × Root → Option ProposerPreferences} {parentGasLimit : UInt64}
     {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} {terms : BidTerms} {bid : CandidateBid}
+    {dependentRoot : Root} {known : ProposerPreferences}
     (valid : BuilderApi.validateBid config checks store state gloas parentHash preferences
       parentGasLimit parentRequests signed = .ok ())
+    (root : store.getShufflingDependentRoot signed.message.parentBlockRoot
+      (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
+    (found : preferences (signed.message.slot, dependentRoot) = some known)
     (candidate : CandidateBid.ofBid state gloas signed terms parentGasLimit = .ok bid) :
-    ∃ dependentRoot known, store.getShufflingDependentRoot signed.message.parentBlockRoot
-        (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot ∧
-      preferences (signed.message.slot, dependentRoot) = some known ∧
-      bidEligible known.feeRecipient known.targetGasLimit bid = true := by
-  obtain ⟨-, _, -, -, -, -, dependentRoot, known, root, found, fee, -, -, -, -, -, gas, -, -⟩ :=
+    bidEligible known.feeRecipient known.targetGasLimit bid = true := by
+  obtain ⟨-, _, -, -, -, -, root', known', rootEq, foundEq, fee, -, -, -, -, -, gas, -, -⟩ :=
     BuilderApi.validateBid_ok_iff.mp valid
+  -- The validation read the same dependent root, so the same preferences.
+  obtain rfl : root' = dependentRoot := Except.ok.inj (rootEq.symm.trans root)
+  obtain rfl : known' = known := Option.some.inj (foundEq.symm.trans found)
   -- The candidate copies the fee recipient and the gas limit of the bid.
-  have fields : bid.feeRecipient = signed.message.feeRecipient ∧
-      bid.gasLimit = signed.message.gasLimit ∧ bid.parentGasLimit = parentGasLimit := by
-    unfold CandidateBid.ofBid at candidate
-    cases h : getBuilder state gloas signed.message.builderIndex with
-    | error e => simp [h, bind, Except.bind] at candidate
-    | ok builder =>
-      simp only [h, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at candidate
-      subst candidate
-      exact ⟨rfl, rfl, rfl⟩
-  refine ⟨dependentRoot, known, root, found, bidEligible_eq_true_iff.mpr ⟨?_, ?_⟩⟩
-  · exact fields.1.trans fee
-  · rw [fields.2.1, fields.2.2]
-    exact gas
+  obtain ⟨builder, -, made⟩ := bind_ok_iff.mp candidate
+  cases made
+  exact bidEligible_eq_true_iff.mpr ⟨fee, gas⟩
 
 /-- An execution payment at or above its cap counts as the cap, whatever its size. -/
 theorem cappedBidValue_cap {bid : CandidateBid} {payment : Gwei}

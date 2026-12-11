@@ -20,7 +20,7 @@ ALICE = bytes([0xA1]) * 48
 BOB = bytes([0xB0]) * 48
 # The slot of the block production requests below.
 SLOT = 7
-# The proposer's fee recipient and target gas limit for the slot, and another address.
+# The proposer's fee recipient, another address, and the proposer's target gas limit.
 FEE_RECIPIENT = bytes([0xFE]) * 20
 OTHER_RECIPIENT = bytes([0x0E]) * 20
 GAS_LIMIT = 30_000_000
@@ -257,6 +257,32 @@ def test_select_payload_rejects_bad_amount():
     message = f"value: expected an int below {2**64}, got {2**64}"
     with raises(ConsensusError, message) as info:
         _select(0, [_bid(2**64)])
+    assert info.value.code == 0
+
+
+@pytest.mark.parametrize(
+    ("field", "bad", "message"),
+    [
+        ("fee_recipient", bytes(19), "expected 20 bytes, got 19"),
+        ("gas_limit", 2**64, f"expected an int below {2**64}, got {2**64}"),
+        ("parent_gas_limit", 2**64, f"expected an int below {2**64}, got {2**64}"),
+    ],
+)
+def test_select_payload_rejects_bad_bid_field(field: str, bad: bytes | int, message: str):
+    bid = _bid(10)
+    bid[field] = bad
+    with raises(ConsensusError, f"{field}: {message}") as info:
+        _select(0, [bid])
+    assert info.value.code == 0
+
+
+def test_select_payload_rejects_bad_proposer():
+    # The proposer's fee recipient is 20 bytes, and its target gas limit is below 2**64.
+    with raises(ConsensusError, "expected 20 bytes, got 19") as info:
+        _select(0, [], fee_recipient=bytes(19))
+    assert info.value.code == 0
+    with raises(ConsensusError, f"expected an int below {2**64}, got {2**64}") as info:
+        _select(0, [], target=2**64)
     assert info.value.code == 0
 
 
