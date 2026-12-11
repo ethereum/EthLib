@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the byte specification of a DER ECDSA signature agrees with the general DER reader (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  `isEcdsaSignature_iff_exact` (new, `Serialization/Proofs/Der.lean`) shows that `IsEcdsaSignature r s signature` holds exactly when r and s lie in [1, 2 ^ 256) and the general reader reads the input as one SEQUENCE of two INTEGERs.
+  `isEcdsaSignature_iff_exact` (new, `Serialization/Proofs/Der.lean`) shows that `IsEcdsaSignature r s signature` holds exactly when r and s lie in [1, 2 ^ 256) and the general reader reads the whole input as one SEQUENCE of two INTEGERs.
   `natural` must read these INTEGERs as r and s.
   No existing statement changes.
 

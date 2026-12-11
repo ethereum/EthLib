@@ -2276,9 +2276,9 @@ private theorem ecdsaSequence_eq (rb sb : List UInt8) :
   rw [len]
   simp only [List.cons_append, List.nil_append, List.append_assoc]
 
-/-- For n in [1, 2 ^ 256), an INTEGER reads as n exactly when its tag is 2.
+/-- For n in [1, 2 ^ 256), a value reads as n exactly when two facts hold.
 
-Its content must be the minimal content of n. -/
+Its tag is 2, and its content is the minimal content of n. -/
 private theorem natural_ok_iff_isScalarContent {value : Value} {n : Nat} (pos : 0 < n)
     (hn : n < 2 ^ 256) :
     natural value = .ok n ↔ value.tag = 2 ∧ IsScalarContent n value.content.data.toList := by
