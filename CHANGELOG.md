@@ -10,10 +10,13 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `transport_writeMessage_readMessage_writeMessage` and `transport_readMessage_writeMessage_readMessage` (new, `Networking/Proofs/Noise/Handshake.lean`) show that each peer's Noise XX transport succeeds after message 3 (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  Its keys are the two HKDF outputs of the chaining key that mixes `ee`, `es` and `se`, where the remote ephemeral key is the first 32 bytes of the other peer's first message.
-  They read `remoteEphemeral_readMessage` and `transport_eq_ok_iff` (new, `Networking/Proofs/Noise.lean`).
+  Its keys are the two HKDF outputs of the chaining key that mixes `ee`, `es` and `se`.
+  The remote ephemeral key in them is the first 32 bytes of the other peer's first message.
+  The remote static key in them is the one that the final state stores.
+  Their proofs use `remoteEphemeral_readMessage` and `transport_eq_ok_iff` (new, `Networking/Proofs/Noise.lean`).
+  `chainingKey_initializeSymmetric` (new, same file) states that the first chaining key is the 32-byte protocol name.
   `chainingKey_mixKey` and `mixKey_cipher` move from private lemmas of `Noise/Handshake.lean` to public ones in `Networking/Proofs/Noise.lean`, with their statements unchanged.
-  Each received message may be any bytes that reading accepts, so the keys hold whatever the other peer sent.
+  Each received message may be any bytes that reading accepts, so the theorems hold whatever the other peer sent.
   Secrecy and the libp2p suite stay open.
   No existing statement changes.
 

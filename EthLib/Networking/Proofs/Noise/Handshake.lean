@@ -13,7 +13,7 @@ The XX pattern of [Noise revision 34, §7.5][noise] sends three messages.
 - `<- e, ee, s, es`
 - `-> s, se`
 
-Each peer's transport keys come from the three X25519 values; no theorem here states secrecy.
+Each peer's transport keys come from the protocol name and the three X25519 values.
 
 [noise]: https://noiseprotocol.org/noise_rev34.pdf
 -/
@@ -460,7 +460,9 @@ theorem chainingKey_readMessage_writeMessage_readMessage {sr er : Key}
 
 That chaining key mixes `ee`, `es` and `se`, and `re` is the first 32 bytes of message 2.
 
-The initiator sends with the first output and receives with the second, Noise revision 34, §5.2. -/
+`rs` is the remote static key that the state stores, not tied here to the bytes of message 2.
+
+The initiator sends with the first output and receives with the second, Noise revision 34, §5. -/
 theorem transport_writeMessage_readMessage_writeMessage {si ei : Key}
     {prologue p₁ p₂ p₃ m₁ m₂ m₃ : ByteArray} {i₁ i₂ i₃ : HandshakeState}
     (h₁ : writeMessage (initializeHandshake true si ei prologue) p₁ = .ok (i₁, m₁))
@@ -491,7 +493,9 @@ theorem transport_writeMessage_readMessage_writeMessage {si ei : Key}
 
 That chaining key mixes `ee`, `es` and `se`, and `re` is the first 32 bytes of message 1.
 
-The responder sends with the second output and receives with the first, Noise revision 34, §5.2. -/
+`rs` is the remote static key that the state stores, not tied here to the bytes of message 3.
+
+The responder sends with the second output and receives with the first, Noise revision 34, §5. -/
 theorem transport_readMessage_writeMessage_readMessage {sr er : Key}
     {prologue p₁ p₂ p₃ m₁ m₂ m₃ : ByteArray} {r₁ r₂ r₃ : HandshakeState}
     (h₁ : readMessage (initializeHandshake false sr er prologue) m₁ = .ok (r₁, p₁))
