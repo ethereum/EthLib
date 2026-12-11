@@ -220,7 +220,7 @@ theorem forkchoiceUpdatedCustodyStep_answer (node : Node) (builder : Builder) (v
 
 /-- After the step, the node holds the custody columns of the request, or the set before.
 
-That holds whatever the answer: valid, syncing, invalid, or an error of the payload attributes. -/
+That holds whatever the answer: valid, syncing, invalid, or an error of the update. -/
 theorem forkchoiceUpdatedCustodyStep_custody (node : Node) (builder : Builder) (version : Nat)
     (params : Lean.Json) :
     (node.forkchoiceUpdatedCustodyStep builder version params).2.custody =
@@ -297,6 +297,14 @@ theorem forkchoiceUpdatedCustodyStep_of_error {node : Node} {builder : Builder} 
     node.forkchoiceUpdatedCustodyStep builder version params =
       node.forkchoiceUpdatedBuildStep builder version params :=
   forkchoiceUpdatedCustodyStep_of_none (forkchoiceUpdatedCustody_of_error h)
+
+/-- The node after the step with the custody set is reachable from every node before it.
+
+So each fact of the reachable nodes holds for the node that the export runs. -/
+theorem Reachable.forkchoiceUpdatedCustody {start node : Node} (builder : Builder)
+    (version : Nat) (params : Lean.Json) (hr : Reachable start node) :
+    Reachable start (node.forkchoiceUpdatedCustodyStep builder version params).2 :=
+  (hr.forkchoiceUpdatedBuild builder version params).adoptCustody _
 
 end Node
 

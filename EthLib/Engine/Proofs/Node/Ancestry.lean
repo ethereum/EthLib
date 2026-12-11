@@ -267,6 +267,7 @@ theorem Reachable.validParents {start : Node} {root : Hash32} (hv : start.ValidP
   | forkchoiceUpdatedBuild builder version params _ ih =>
     exact ih.forkchoiceUpdatedStep.of_blocks_eq (forkchoiceUpdatedBuildStep_keeps _ _ _ _).1
   | getPayload setup version id _ ih => exact ih
+  | adoptCustody columns _ ih => cases columns <;> exact ih.of_blocks_eq rfl
 
 /-! ## The chain that ends at a valid block -/
 

@@ -21,7 +21,11 @@ Sources, at commit `1ca0818` of execution-apis:
 - the method [`engine_getPayloadV1`][get] of Paris
 - the [payload building][building] of Paris, which the builds follow
 - the method [`engine_forkchoiceUpdatedV4`][fcu4] of Amsterdam, whose custody set the node adopts
-- the [Engine API extensions][eip8070] of EIP-8070, which add that custody set
+- the method [`engine_forkchoiceUpdatedV5`][fcu5] of Bogota, which follows version 4
+
+The custody set comes from the [Engine API extensions][eip8070] of EIP-8070, at commit `edba685`.
+
+At that commit the EIP is in Last Call, so its text may still change.
 
 [validation]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#payload-validation
 [new]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_newpayloadv1
@@ -29,6 +33,7 @@ Sources, at commit `1ca0818` of execution-apis:
 [get]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_getpayloadv1
 [building]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#payload-building
 [fcu4]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#engine_forkchoiceupdatedv4
+[fcu5]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_forkchoiceupdatedv5
 [eip8070]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions
 -/
 
@@ -98,7 +103,9 @@ structure Node where
   builds : List (PayloadId × StoredPayload)
   -- `engine_forkchoiceUpdatedV4`, step 3.2: the node samples blob transactions with this set.
   --
-  -- Bit `i` of the 16 bytes is set when the set holds column `i`.
+  -- The 16 bytes are a bitarray of the 128 columns, whose bit order no source fixes.
+  --
+  -- The node keeps the bytes as they come and never reads a bit.
   /-- The custody columns that the node adopted last, or none if it has adopted none. -/
   custody : Option (Vector UInt8 16)
 
@@ -401,21 +408,31 @@ def adoptCustody (node : Node) : Option (Vector UInt8 16) → Node
   | some columns => { node with custody := some columns }
   -- Step 3 applies only to columns that are not `null`.
   --
-  -- EIP-8070, step 4: `null` changes nothing.
+  -- The method reads `null` as a consensus layer without custody services, and EIP-8070 as no
+  -- update.
+  --
+  -- EthLib follows EIP-8070, step 4: `null` changes nothing.
   | none => node
 
 /-- The step of `engine_forkchoiceUpdated` with its custody set: the response, and the next node.
 
 The response is that of the update that builds, and so is the next node, apart from its custody.
 
-The node then adopts the custody columns of the request, whatever the response. -/
+The node then adopts the custody columns of the request, whatever the response.
+
+That reading of the Engine API is EthLib's: no source says it for an error of the update. -/
 def forkchoiceUpdatedCustodyStep (node : Node) (builder : Builder) (version : Nat)
     (params : Json) : Except EngineError (PayloadStatus × Option PayloadId) × Node :=
   -- `engine_forkchoiceUpdatedV4`, step 3.4: the custody set updates apart from the update.
   --
   -- So the update and its build run first, and neither reads the custody set.
   let (answer, next) := node.forkchoiceUpdatedBuildStep builder version params
-  -- Step 3.2: the node adopts the custody columns of the request, whatever the answer.
+  -- Step 3.2: the node adopts the custody columns of the request.
+  --
+  -- Step 3.4 says only that the adoption never changes the answer, not that an answer of
+  -- `-38002`, `-38003` or `-38005` cancels it.
+  --
+  -- EthLib's choice: the node adopts the columns whatever the answer.
   --
   -- EIP-8070, step 2: every later sampling request uses that set.
   --

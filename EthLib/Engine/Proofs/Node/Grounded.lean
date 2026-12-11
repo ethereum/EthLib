@@ -521,6 +521,7 @@ theorem Reachable.grounded {start : Node} (hg : start.Grounded) (hc : start.Cons
   | forkchoiceUpdatedBuild builder version params hr ih =>
     exact ih.forkchoiceUpdatedBuildStep (hr.consistent hc) builder
   | getPayload setup version id _ ih => exact ih
+  | adoptCustody columns _ ih => cases columns <;> exact ih.of_blocks rfl rfl
 
 end Node
 

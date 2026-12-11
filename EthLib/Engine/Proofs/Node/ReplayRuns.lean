@@ -375,6 +375,7 @@ private theorem Reachable.head_valid {config : ChainConfig} {transition : Transi
       exact ⟨s, (Reachable.forkchoiceUpdated version params .refl).validPostState hs⟩
     · exact validPostState_of_isValid hb hv
   | getPayload setup version id _ ih => exact ih
+  | adoptCustody columns _ ih => cases columns <;> exact ih
 
 /-- In every node reached from a starting block, each accepted block is the block of its request. -/
 private theorem Reachable.decodes {config : ChainConfig} {transition : TransitionConfiguration}
@@ -396,6 +397,7 @@ private theorem Reachable.decodes {config : ChainConfig} {transition : Transitio
     rw [(forkchoiceUpdatedBuildStep_keeps _ _ _ _).2.1]
     exact ih.forkchoiceUpdatedStep x c v p hc hval
   | getPayload setup version id _ ih => exact ih
+  | adoptCustody columns _ ih => cases columns <;> exact ih
 
 /-- In every node reached from a starting block, each valid block runs on the chain of its parent.
 
@@ -434,6 +436,7 @@ private theorem Reachable.runs {config : ChainConfig} {transition : TransitionCo
     exact hF.mono ((hr'.validParents hv₀).forkchoiceUpdatedStep) (keeps_of_blocks_eq hb hc) hRoot
       fun x b _ h _ => by rw [← hb]; exact h
   | getPayload setup version id _ ih => exact ih hRoot
+  | adoptCustody columns _ ih => cases columns <;> exact ih hRoot
 
 end Node
 

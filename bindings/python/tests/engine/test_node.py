@@ -414,10 +414,10 @@ COLUMNS = bytes([0x01] + [0x00] * 14 + [0x80])
 OTHER_COLUMNS = bytes([0xFF] * 16)
 
 
-def _update_v4(head: bytes, custody: bytes | None) -> dict[str, Any]:
-    """The request of version 4 for a head, without payload attributes, with custody columns."""
+def _update_v4(head: bytes, custody: bytes | None, version: int = 4) -> dict[str, Any]:
+    """The request of version 4 or later for a head, without attributes, with custody columns."""
     request = _update(head)
-    request["method"] = "engine_forkchoiceUpdatedV4"
+    request["method"] = f"engine_forkchoiceUpdatedV{version}"
     request["params"] = [*request["params"], None if custody is None else _hex(custody)]
     return request
 
@@ -471,6 +471,15 @@ def test_custody_columns_whatever_the_status() -> None:
     assert wrong_state["custodyColumns"] == _hex(COLUMNS)
     assert wrong_attributes["response"]["error"]["code"] == "-38003"
     assert wrong_attributes["custodyColumns"] == _hex(OTHER_COLUMNS)
+
+
+def test_update_v5_adopts_custody_columns() -> None:
+    """An update of version 5 adopts custody columns, as version 4 does."""
+    # The head is unknown, so the update is syncing and needs no inclusion list verdict.
+    (update,) = _run(_update_v4(B1.hash, COLUMNS, version=5))
+    status = {**_status("SYNCING", None), "inclusionListSatisfied": None}
+    assert update["response"]["result"]["payloadStatus"] == status
+    assert update["custodyColumns"] == _hex(COLUMNS)
 
 
 @pytest.mark.parametrize("custody", [_hex(bytes(15)), _hex(bytes(17)), "0x"])
