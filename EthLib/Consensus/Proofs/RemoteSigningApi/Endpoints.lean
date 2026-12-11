@@ -33,7 +33,7 @@ theorem protectAndSign_status_ne_404 (protect : SlashingPolicy preset) (state : 
     (pubkey : BLSPubkey) (key : Signatures.SecretKey) (request : SigningRequest preset)
     (root : Root) : (protectAndSign protect state pubkey key request root).1.status ≠ 404 := by
   -- Rewrite the signing call before the split: the kernel replay of a split on it fills memory.
-  obtain ⟨signature, signs, -⟩ := Signatures.verify_sign key (packBytes root)
+  obtain ⟨signature, signs, -⟩ := Signatures.verify_sign key (bytesOfVector root)
   unfold protectAndSign
   simp only [signs]
   split <;> simp [SignResult.status]
@@ -77,8 +77,8 @@ theorem sign_status_eq_404_iff :
 theorem protectAndSign_signed {pubkey : BLSPubkey} {key : Signatures.SecretKey}
     {request : SigningRequest preset} {root : Root} {signature : BLSSignature}
     (signed : (protectAndSign protect state pubkey key request root).1 = .signed signature) :
-    Signatures.verify (Signatures.skToPk key) (packBytes root) signature = true := by
-  obtain ⟨signature', signs, verifies⟩ := Signatures.verify_sign key (packBytes root)
+    Signatures.verify (Signatures.skToPk key) (bytesOfVector root) signature = true := by
+  obtain ⟨signature', signs, verifies⟩ := Signatures.verify_sign key (bytesOfVector root)
   unfold protectAndSign at signed
   -- Rewrite the signing call before the split: the kernel replay of a split on it fills memory.
   simp only [signs] at signed
@@ -98,7 +98,7 @@ theorem sign_signed {signature : BLSSignature}
     ∃ request pubkey root, SigningRequest.ofJson preset document = .ok request ∧
       readIdentifier identifier = some pubkey ∧ pubkey ∈ publicKeys state ∧
       requestSigningRoot config request = .ok root ∧
-      Signatures.verify pubkey (packBytes root) signature = true := by
+      Signatures.verify pubkey (bytesOfVector root) signature = true := by
   unfold sign at signed
   split at signed
   · simp at signed
@@ -130,7 +130,7 @@ theorem protectAndSign_state_of_not_signed {pubkey : BLSPubkey} {key : Signature
       .signed signature) :
     (protectAndSign protect state pubkey key request root).2 = state := by
   -- Rewrite the signing call before the split: the kernel replay of a split on it fills memory.
-  obtain ⟨signature, signs, -⟩ := Signatures.verify_sign key (packBytes root)
+  obtain ⟨signature, signs, -⟩ := Signatures.verify_sign key (bytesOfVector root)
   unfold protectAndSign at *
   simp only [signs] at unsigned ⊢
   split
@@ -194,7 +194,7 @@ theorem protectAndSign_slashingProtection_eq (pubkey : BLSPubkey) (key : Signatu
         protect state.slashingProtection pubkey request root =
           .ok (protectAndSign protect state pubkey key request root).2.slashingProtection) := by
   -- Rewrite the signing call before the split: the kernel replay of a split on it fills memory.
-  obtain ⟨signature, signs, -⟩ := Signatures.verify_sign key (packBytes root)
+  obtain ⟨signature, signs, -⟩ := Signatures.verify_sign key (bytesOfVector root)
   unfold protectAndSign
   simp only [signs]
   split
@@ -209,7 +209,7 @@ theorem protectAndSign_recorded {pubkey : BLSPubkey} {key : Signatures.SecretKey
     protect state.slashingProtection pubkey request root =
       .ok (protectAndSign protect state pubkey key request root).2.slashingProtection := by
   -- Rewrite the signing call before the split: the kernel replay of a split on it fills memory.
-  obtain ⟨signature', signs, -⟩ := Signatures.verify_sign key (packBytes root)
+  obtain ⟨signature', signs, -⟩ := Signatures.verify_sign key (bytesOfVector root)
   unfold protectAndSign at signed ⊢
   simp only [signs] at signed ⊢
   split at signed

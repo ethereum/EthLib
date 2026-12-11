@@ -251,7 +251,7 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
       (∀ index ∈ indicesOf aggregate, ∃ validator,
         getValidator state index = .ok validator ∧ validator.pubkey = pubkeyOf index) ∧
       Signatures.fastAggregateVerify ((indicesOf aggregate).map pubkeyOf).toArray
-        (Base.packBytes root) aggregate.signature = true := by
+        (Base.bytesOfVector root) aggregate.signature = true := by
     intro aggregate member
     obtain ⟨indexed, indexedOk, checked⟩ := valid aggregate member
     obtain ⟨indices, pubkeys, domain', root', computed, nonempty, keyed, domained', rooted',
@@ -338,7 +338,7 @@ theorem isValidIndexedAttestation_of_computeOnChainAggregate {config : Config}
       (flatSigners.nodup_iff.mpr disjoint)).mpr members
   -- The signature verifies under the keys of all the attesters, in the order of the aggregates.
   have verified : List.Forall₂ (fun keys signature =>
-        Signatures.fastAggregateVerify keys.toArray (Base.packBytes root) signature = true)
+        Signatures.fastAggregateVerify keys.toArray (Base.bytesOfVector root) signature = true)
       (ordered.map fun keyed => (indicesOf keyed.2).map pubkeyOf)
       (ordered.map fun keyed => keyed.2.signature) := by
     refine List.forall₂_map_left_iff.mpr (List.forall₂_map_right_iff.mpr

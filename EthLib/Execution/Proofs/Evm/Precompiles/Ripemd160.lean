@@ -27,8 +27,8 @@ private theorem padding_size :
 
 /-- The digest is 20 bytes. -/
 private theorem digest_size (data : ByteArray) :
-    (Base.packBytes (Cryptography.Hash.ripemd160 data)).size = 20 := by
-  simp [Base.packBytes, ByteArray.size]
+    (Base.bytesOfVector (Cryptography.Hash.ripemd160 data)).size = 20 := by
+  simp [Base.bytesOfVector, ByteArray.size]
 
 /-- The output is 32 bytes, whatever the call data. -/
 @[simp] theorem output_size (data : ByteArray) : (output data).size = OUTPUT_BYTES := by
@@ -55,7 +55,7 @@ theorem output_digest (data : ByteArray) (i : Nat) (within : i < 20) :
   simp only [EthLib.Execution.Evm.Precompiles.Ripemd160.output]
   -- The digest is the right part of the concatenation, after the twelve zeros.
   rw [ByteArray.getElem_append_right (by rw [padding_size]; omega)]
-  simp [padding_size, Base.packBytes, ByteArray.getElem_eq_getElem_data]
+  simp [padding_size, Base.bytesOfVector, ByteArray.getElem_eq_getElem_data]
 
 /-! ## The price -/
 

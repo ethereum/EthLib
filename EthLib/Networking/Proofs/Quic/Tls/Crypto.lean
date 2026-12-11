@@ -51,7 +51,7 @@ theorem readScalar_eq_ok_iff (bytes : Vector UInt8 32) (error : Error) (scalar :
 
 /-- X25519 accepts exactly its nonzero shared output, without rewriting its bytes. -/
 theorem sharedSecret_x25519_eq_ok_iff (privateKey peer output : Vector UInt8 32) :
-    sharedSecret 0x001d privateKey (packBytes peer) = .ok output ↔
+    sharedSecret 0x001d privateKey (bytesOfVector peer) = .ok output ↔
       X25519.x25519 privateKey peer = output ∧ output ≠ Vector.replicate 32 0 := by
   simp [sharedSecret, bind_ok_iff, ensure_ok_iff, pure, Except.pure]
   constructor
@@ -62,14 +62,14 @@ theorem sharedSecret_x25519_eq_ok_iff (privateKey peer output : Vector UInt8 32)
 
 /-- The all-zero X25519 output is never accepted, RFC 9846 §7.4.2. -/
 theorem sharedSecret_x25519_nonzero (privateKey peer output : Vector UInt8 32)
-    (accepted : sharedSecret 0x001d privateKey (packBytes peer) = .ok output) :
+    (accepted : sharedSecret 0x001d privateKey (bytesOfVector peer) = .ok output) :
     output ≠ Vector.replicate 32 0 :=
   (sharedSecret_x25519_eq_ok_iff privateKey peer output).mp accepted |>.2
 
 /-- Two honest X25519 public shares give the same accepted result or the same rejection. -/
 theorem sharedSecret_x25519_agree (a b : Vector UInt8 32) :
-    sharedSecret 0x001d a (packBytes (X25519.publicKey b)) =
-      sharedSecret 0x001d b (packBytes (X25519.publicKey a)) := by
+    sharedSecret 0x001d a (bytesOfVector (X25519.publicKey b)) =
+      sharedSecret 0x001d b (bytesOfVector (X25519.publicKey a)) := by
   simp [sharedSecret, X25519.x25519_agree a b, bind, Except.bind]
 
 /-- CertificateVerify checks both the P-256/SHA-256 identifier and its strict DER signature. -/

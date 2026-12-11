@@ -615,7 +615,7 @@ def processVoluntaryExit (config : Config) (checks : SignatureChecks)
     -- The validator signed the exit, under the domain of a voluntary exit.
     let domain ← voluntaryExitDomain config state exit.epoch
     let signingRoot ← liftSsz (computeSigningRoot exit domain)
-    ensure (checks.verify validator.pubkey (packBytes signingRoot) signed.signature = true)
+    ensure (checks.verify validator.pubkey (bytesOfVector signingRoot) signed.signature = true)
       (.invalidExitSignature exit.validatorIndex signingRoot)
     -- The validator starts to exit.
     liftAccessor (initiateValidatorExit config state exit.validatorIndex)

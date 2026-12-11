@@ -316,7 +316,7 @@ def computeForkDigestOf (args : String × Option PyValue × Root × UInt64) : Re
   let (name, replacements, genesisValidatorsRoot, epoch) := args
   let config ← configWithValue name replacements
   let digest ← toResult "root rejected" (computeForkDigest config genesisValidatorsRoot epoch)
-  return Base.packBytes digest
+  return Base.bytesOfVector digest
 
 /-- The fork digest at an epoch, on the chain with the given root of the genesis validators.
 

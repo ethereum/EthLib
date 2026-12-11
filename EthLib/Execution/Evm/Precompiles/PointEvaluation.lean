@@ -23,7 +23,7 @@ Source: Point evaluation precompile, in [EIP-4844][eip-4844].
 
 namespace EthLib.Execution.Evm.Precompiles.PointEvaluation
 
-open EthLib.Base (Bytes32 ByteOrder.toBE packBytes readBytes)
+open EthLib.Base (Bytes32 ByteOrder.toBE bytesOfVector readBytes)
 open EthLib.Cryptography.Bls (Fr)
 open EthLib.Cryptography.Kzg (Bytes48 TrustedSetup VersionedHash kzgCommitmentToVersionedHash
   validateKzgG1Point verifyKzgProofWith)

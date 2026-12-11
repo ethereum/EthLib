@@ -67,12 +67,12 @@ def processRandao (config : Config) (checks : SignatureChecks) (state : BeaconSt
   -- The reveal is the proposer's signature of `e`, under the RANDAO domain.
   let domain ← liftAccessor (getDomain config state DOMAIN_RANDAO)
   let signingRoot ← liftSsz (computeSigningRoot epoch domain)
-  ensure (checks.verify proposer.pubkey (packBytes signingRoot)
+  ensure (checks.verify proposer.pubkey (bytesOfVector signingRoot)
     body.randaoReveal = true) (.invalidRandaoReveal index epoch)
   -- The new mix is the mix of `e` XOR the SHA-256 hash of the reveal.
   let mix ← liftAccessor (getRandaoMix state epoch)
   let mix :=
-    Vector.zipWith (· ^^^ ·) mix (Cryptography.Hash.Sha256.hash32 (packBytes body.randaoReveal))
+    Vector.zipWith (· ^^^ ·) mix (Cryptography.Hash.Sha256.hash32 (bytesOfVector body.randaoReveal))
   -- It is entry `e mod EPOCHS_PER_HISTORICAL_VECTOR` of the mixes.
   let randaoMixes ← liftAccessor (writeCircularRooted state.randaoMixes epoch mix)
   return { state with randaoMixes }
@@ -141,7 +141,7 @@ def isValidIndexedAttestation (config : Config) (checks : SignatureChecks)
       (getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch))
     -- The signature is their aggregate signature of the data, which FastAggregateVerify checks.
     let signingRoot ← liftSsz (computeSigningRoot attestation.data domain)
-    return checks.fastAggregateVerify pubkeys (packBytes signingRoot)
+    return checks.fastAggregateVerify pubkeys (bytesOfVector signingRoot)
       attestation.signature
 
 /-- The check that a signed header is signed by a key, in the epoch of its slot. -/
@@ -153,7 +153,7 @@ def checkHeaderSignature (config : Config) (checks : SignatureChecks)
     (some (computeEpochAtSlot preset signed.message.slot)))
   -- The signature of the header verifies under the key.
   let signingRoot ← liftSsz (computeSigningRoot signed.message domain)
-  ensure (checks.verify pubkey (packBytes signingRoot) signed.signature = true)
+  ensure (checks.verify pubkey (bytesOfVector signingRoot) signed.signature = true)
     (.invalidHeaderSignature signed.message.proposerIndex signingRoot)
 
 /-- The state after a proposer slashing. -/
@@ -227,7 +227,7 @@ def verifyBlockSignature (config : Config) (checks : SignatureChecks)
   let domain ← liftAccessor (getDomain config state DOMAIN_BEACON_PROPOSER)
   -- The signature of the block verifies under that key.
   let signingRoot ← liftSsz (computeSigningRoot signed.message domain)
-  return checks.verify proposer.pubkey (packBytes signingRoot)
+  return checks.verify proposer.pubkey (bytesOfVector signingRoot)
     signed.signature
 
 end EthLib.Consensus

@@ -103,7 +103,7 @@ def signExport (privateKey hash : ByteArray) : Result ByteArray := toResult none
   let d ← readPrivateKey privateKey .badPrivateKeySize .privateKeyTooLarge
   let h ← readHash hash
   let (r, s, odd) ← Ecdsa.sign d h
-  return Base.packBytes (Cryptography.Ecdsa.toRecoverableBytes r.val s.val odd)
+  return Base.bytesOfVector (Cryptography.Ecdsa.toRecoverableBytes r.val s.val odd)
 
 /-- The ECDH shared secret of SEC 1 v2 §3.3.1: the 32-byte `x` of `d Q`.
 

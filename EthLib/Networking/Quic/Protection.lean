@@ -105,12 +105,12 @@ def encryptPayload (suite : CipherSuite) (keys : PacketKeys suite) (number : Pac
   match suite with
   -- AEAD_AES_128_GCM, with its 16-byte tag.
   | .aes128GcmSha256 =>
-    (Aes.Gcm.encrypt (Aes.ciph .aes128 keys.key) 16 (packBytes (nonce keys.iv number))
+    (Aes.Gcm.encrypt (Aes.ciph .aes128 keys.key) 16 (bytesOfVector (nonce keys.iv number))
       plaintext header).mapError .aes
   -- AEAD_CHACHA20_POLY1305, with its 16-byte tag.
   | .chacha20Poly1305Sha256 =>
     ((ChaCha20Poly1305.encrypt keys.key (nonce keys.iv number) header plaintext).map
-      fun (ciphertext, tag) => (ciphertext, packBytes tag)).mapError .chacha
+      fun (ciphertext, tag) => (ciphertext, bytesOfVector tag)).mapError .chacha
 
 /-- Authenticate the payload under the recovered header and packet number, RFC 9001 §5.3. -/
 def decryptPayload (suite : CipherSuite) (keys : PacketKeys suite) (number : PacketNumber)
@@ -119,7 +119,7 @@ def decryptPayload (suite : CipherSuite) (keys : PacketKeys suite) (number : Pac
   match suite with
   -- AEAD_AES_128_GCM, with its 16-byte tag.
   | .aes128GcmSha256 =>
-    (Aes.Gcm.decrypt (Aes.ciph .aes128 keys.key) 16 (packBytes (nonce keys.iv number))
+    (Aes.Gcm.decrypt (Aes.ciph .aes128 keys.key) 16 (bytesOfVector (nonce keys.iv number))
       ciphertext header tag).mapError .aes
   -- AEAD_CHACHA20_POLY1305, whose tag has exactly 16 bytes; another size fails first.
   | .chacha20Poly1305Sha256 => do
@@ -359,7 +359,7 @@ def retryTag (originalDcid retry : ByteArray) : Except Error ByteArray := do
   let aad := ByteArray.mk #[UInt8.ofNat originalDcid.size] ++ originalDcid ++ retry
   -- AEAD_AES_128_GCM with the fixed `K` and `N`, and an empty plaintext `P`.
   let (_, tag) ← (Aes.Gcm.encrypt (Aes.ciph .aes128 RETRY_KEY) 16
-    (packBytes RETRY_NONCE) .empty aad).mapError .aes
+    (bytesOfVector RETRY_NONCE) .empty aad).mapError .aes
   -- The 128-bit output is the Retry Integrity Tag.
   return tag
 

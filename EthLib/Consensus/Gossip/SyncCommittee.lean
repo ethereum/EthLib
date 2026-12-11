@@ -103,7 +103,7 @@ def isSyncCommitteeAggregator (preset : Preset) (signature : BLSSignature) : Boo
     (preset.SYNC_COMMITTEE_SIZE / SYNC_COMMITTEE_SUBNET_COUNT /
       TARGET_AGGREGATORS_PER_SYNC_SUBCOMMITTEE)
   -- Let `h` be the SHA-256 hash of the proof.
-  let hash := Cryptography.Hash.Sha256.hash32 (packBytes signature)
+  let hash := Cryptography.Hash.Sha256.hash32 (bytesOfVector signature)
   -- The integer of the first 8 bytes of `h`, read little-endian, is a multiple of the modulus.
   UInt64.ofNat (ByteOrder.ofLE (Vector.ofFn fun i : Fin 8 => hash[i.val])) % modulo == 0
 
@@ -129,7 +129,7 @@ def isValidContributionSignature (config : Config) (checks : SignatureChecks)
     (some (computeEpochAtSlot preset contribution.slot))).mapError .accessor
   let signingRoot ← (computeSigningRoot contribution.beaconBlockRoot domain).mapError .ssz
   -- The participants signed the block root, as one aggregate signature.
-  return syncAggregateVerify checks participants.toArray (packBytes signingRoot)
+  return syncAggregateVerify checks participants.toArray (bytesOfVector signingRoot)
     contribution.signature
 
 /-! ## Sync committee messages -/

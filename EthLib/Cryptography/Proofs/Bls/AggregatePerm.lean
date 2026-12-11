@@ -57,7 +57,7 @@ private theorem fastAggregateVerify_iff {keys : List BLSPubkey} {message : ByteA
     · -- A key sum of zero is the point at infinity, which key validation rejects.
       refine iff_of_false (fun verified => ?_) fun ⟨_, _, nonzero, _⟩ => nonzero zero
       obtain ⟨v, packed, P', hP'⟩ := keyValidatePoint_of_coreVerify verified
-      obtain rfl := Base.packBytes_injective packed
+      obtain rfl := Base.bytesOfVector_injective packed
       obtain ⟨q, hq, hqp⟩ := G1.uncompress_compress hP.1
       obtain ⟨-, -, nonzeroPoint, -⟩ := G1.keyValidatePoint_eq_ok_iff.mp hP'
       obtain rfl : P' = q := Except.ok.inj ((G1.keyValidatePoint_eq_ok_iff.mp hP').1.symm.trans hq)

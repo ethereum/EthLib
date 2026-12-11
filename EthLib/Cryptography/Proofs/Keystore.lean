@@ -28,7 +28,7 @@ namespace EthLib.Cryptography.Keystore
 /-- Comparing 32-byte checksums gives the same mismatch result as comparing their bytes. -/
 theorem passwordChecksum_bne_eq (key message : ByteArray) (checksum : Vector UInt8 32) :
     (passwordChecksum key message != checksum) =
-      (Hash.Sha256.hash (key.extract 16 32 ++ message) != Base.packBytes checksum) := by
+      (Hash.Sha256.hash (key.extract 16 32 ++ message) != Base.bytesOfVector checksum) := by
   change (!(passwordChecksum key message == checksum)) =
     !((passwordChecksum key message).toArray == checksum.toArray)
   rw [Vector.toArray_beq_toArray]

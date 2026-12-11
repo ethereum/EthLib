@@ -157,7 +157,7 @@ theorem isValidContributionSignature_constructSyncCommitteeContribution
       message.beaconBlockRoot = blockRoot → ∀ validator,
       getValidator state message.validatorIndex = .ok validator →
         validator.pubkey = Signatures.skToPk (secret validator.pubkey) ∧
-          Signatures.sign (secret validator.pubkey) (Base.packBytes signingRoot) =
+          Signatures.sign (secret validator.pubkey) (Base.bytesOfVector signingRoot) =
             .ok message.signature)
     (nonzero : ((((syncSubcommitteePubkeys committee subcommitteeIndex.toNat).zip
         contribution.aggregationBits.bits.toList).filterMap
@@ -190,7 +190,7 @@ theorem isValidContributionSignature_constructSyncCommitteeContribution
       simp [Vector.toList_ofFn, List.finRange, List.map_ofFn, Function.comp_def]
     have entriesHonest : ∀ entry ∈ keyed,
         entry.1 = Signatures.skToPk (secret entry.1) ∧
-          Signatures.sign (secret entry.1) (Base.packBytes signingRoot) =
+          Signatures.sign (secret entry.1) (Base.bytesOfVector signingRoot) =
             .ok entry.2.signature := by
       rintro ⟨pubkey, message⟩ member
       obtain ⟨original, originalMember, read⟩ := mapM_ok_mem keyedOk _ member
@@ -218,7 +218,8 @@ theorem isValidContributionSignature_constructSyncCommitteeContribution
         (·.val)).sum ≠ 0 := by
       rw [selected]
       simpa only [bitsEq] using nonzero
-    have verifies := contributionEntries_verify keyed pubkeys secret (Base.packBytes signingRoot)
+    have verifies := contributionEntries_verify keyed pubkeys secret
+        (Base.bytesOfVector signingRoot)
       entriesHonest aggregated' nonzero'
     have participants :
         (pubkeys.zip (pubkeys.map fun pubkey => keyed.any (·.1 = pubkey))).filterMap
@@ -271,7 +272,7 @@ theorem validateContributionAndProof_eq_accept_of_construct
       message.beaconBlockRoot = blockRoot → ∀ validator,
       getValidator state message.validatorIndex = .ok validator →
         validator.pubkey = Signatures.skToPk (secret validator.pubkey) ∧
-          Signatures.sign (secret validator.pubkey) (Base.packBytes signingRoot) =
+          Signatures.sign (secret validator.pubkey) (Base.bytesOfVector signingRoot) =
             .ok message.signature)
     (nonzero : ((((syncSubcommitteePubkeys committee subcommitteeIndex.toNat).zip
         signed.message.contribution.aggregationBits.bits.toList).filterMap
@@ -342,7 +343,7 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof
       message.beaconBlockRoot = blockRoot → ∀ validator,
       getValidator state message.validatorIndex = .ok validator →
         validator.pubkey = Signatures.skToPk (secret validator.pubkey) ∧
-          Signatures.sign (secret validator.pubkey) (Base.packBytes signingRoot) =
+          Signatures.sign (secret validator.pubkey) (Base.bytesOfVector signingRoot) =
             .ok message.signature)
     (nonzero : ((((syncSubcommitteePubkeys committee subcommitteeIndex.toNat).zip
         signed.message.contribution.aggregationBits.bits.toList).filterMap

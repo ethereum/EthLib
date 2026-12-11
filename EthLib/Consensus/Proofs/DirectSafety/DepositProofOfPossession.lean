@@ -48,7 +48,7 @@ theorem isValidDepositMessageSignature_bls_eq (domainType : DomainType) (pubkey 
     (hd : computeDomain config domainType = .ok domain)
     (hr : computeSigningRoot (⟨pubkey, wc, amount⟩ : DepositMessage) domain = .ok signingRoot) :
     isValidDepositMessageSignature config SignatureChecks.bls domainType pubkey wc amount sig =
-      .ok (verify pubkey (packBytes signingRoot) sig) := by
+      .ok (verify pubkey (bytesOfVector signingRoot) sig) := by
   simp only [isValidDepositMessageSignature, hd, hr, liftSsz, Except.mapError, bind, Except.bind,
     pure, Except.pure, SignatureChecks.bls]
 
@@ -60,10 +60,10 @@ theorem isValidDepositMessageSignature_bls_oracle (domainType : DomainType) (pub
     (hd : computeDomain config domainType = .ok domain)
     (hr : computeSigningRoot (⟨pubkey, wc, amount⟩ : DepositMessage) domain = .ok signingRoot) :
     isValidDepositMessageSignature config SignatureChecks.bls domainType pubkey wc amount sig =
-      .ok (byteVerify (packBytes pubkey.bytes) (packBytes sig)
-        (hashPoint (packBytes signingRoot))) := by
+      .ok (byteVerify (bytesOfVector pubkey.bytes) (bytesOfVector sig)
+        (hashPoint (bytesOfVector signingRoot))) := by
   rw [isValidDepositMessageSignature_bls_eq domainType pubkey wc amount sig hd hr,
-    byteVerify_hashPoint pubkey (packBytes signingRoot) sig]
+    byteVerify_hashPoint pubkey (bytesOfVector signingRoot) sig]
 
 /-- The validator deposit check is the proof-of-possession test under the deposit domain.
 
@@ -73,8 +73,8 @@ theorem isValidDepositSignature_bls_oracle (pubkey : BLSPubkey) (wc : Bytes32) (
     (hd : computeDomain config DOMAIN_DEPOSIT = .ok domain)
     (hr : computeSigningRoot (⟨pubkey, wc, amount⟩ : DepositMessage) domain = .ok signingRoot) :
     isValidDepositSignature config SignatureChecks.bls pubkey wc amount sig =
-      .ok (byteVerify (packBytes pubkey.bytes) (packBytes sig)
-        (hashPoint (packBytes signingRoot))) :=
+      .ok (byteVerify (bytesOfVector pubkey.bytes) (bytesOfVector sig)
+        (hashPoint (bytesOfVector signingRoot))) :=
   isValidDepositMessageSignature_bls_oracle DOMAIN_DEPOSIT pubkey wc amount sig hd hr
 
 /-- An honest key's deposit signature exists and passes the deposit check.
@@ -86,9 +86,9 @@ theorem exists_sign_isValidDepositSignature (sk : SecretKey) (wc : Bytes32) (amo
     {domain : Domain} {signingRoot : Root}
     (hd : computeDomain config DOMAIN_DEPOSIT = .ok domain)
     (hr : computeSigningRoot (⟨skToPk sk, wc, amount⟩ : DepositMessage) domain = .ok signingRoot) :
-    ∃ sig, sign sk (packBytes signingRoot) = .ok sig ∧
+    ∃ sig, sign sk (bytesOfVector signingRoot) = .ok sig ∧
       isValidDepositSignature config SignatureChecks.bls (skToPk sk) wc amount sig = .ok true := by
-  obtain ⟨sig, hsig, hver⟩ := verify_sign sk (packBytes signingRoot)
+  obtain ⟨sig, hsig, hver⟩ := verify_sign sk (bytesOfVector signingRoot)
   exact ⟨sig, hsig, by
     rw [isValidDepositSignature,
       isValidDepositMessageSignature_bls_eq DOMAIN_DEPOSIT (skToPk sk) wc amount sig hd hr, hver]⟩

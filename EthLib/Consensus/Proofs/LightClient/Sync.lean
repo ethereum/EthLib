@@ -906,7 +906,7 @@ theorem validateLightClientUpdate_eq_ok_iff {config : Config} {checks : Signatur
         -- It accepts them on that signing root.
         checks.fastAggregateVerify
           ((store.signatureCommittee update).participantKeys update.syncAggregate)
-          (packBytes signingRoot) update.syncAggregate.syncCommitteeSignature = true := by
+          (bytesOfVector signingRoot) update.syncAggregate.syncCommitteeSignature = true := by
   -- A check returns the unit value, so a check that passes returns exactly that value.
   have unit {P : Unit → Prop} : (∃ u, P u) ↔ P () := ⟨fun ⟨(), h⟩ => h, fun h => ⟨(), h⟩⟩
   unfold validateLightClientUpdate

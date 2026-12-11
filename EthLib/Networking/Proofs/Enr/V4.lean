@@ -108,9 +108,10 @@ theorem verifyV4_of_verify {r : Enr} {q : Point} {rr ss : Fn} {content : ByteArr
   have hmod (x : Fn) : x.val % 256 ^ 32 = x.val :=
     Nat.mod_eq_of_lt (lt_trans x.isLt (by decide : Fn.modulus < 256 ^ 32))
   -- The signature is the written form of `(r, s)`, so it reads back as `(r, s)`.
-  have hsig' : r.signature = Base.packBytes (Cryptography.Ecdsa.toBytes rr.val ss.val) := hsig
+  have hsig' : r.signature = Base.bytesOfVector (Cryptography.Ecdsa.toBytes rr.val ss.val) := hsig
   unfold verifyV4
-  simp only [publicKeyV4_of_get hcurve hinf hid hkey, hc, hsig', Cryptography.Ecdsa.read?_packBytes,
+  simp only [publicKeyV4_of_get hcurve hinf hid hkey, hc, hsig',
+      Cryptography.Ecdsa.read?_bytesOfVector,
     Cryptography.Ecdsa.toNats_toBytes, hmod]
   exact hv
 

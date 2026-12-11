@@ -212,7 +212,7 @@ theorem getElem_toLEBytes (v : UInt64) (k : Nat) (hk : k < 8) :
     List.getElem?_eq_getElem (by simpa), Option.getD_some, Vector.getElem_toList]
 
 /-- The lane of 8 bytes is the lane read at offset 0 of those bytes. -/
-theorem ofLEBytes_eq_laneAt (b : Base.Bytes8) : ofLEBytes b = laneAt (Base.packBytes b) 0 :=
+theorem ofLEBytes_eq_laneAt (b : Base.Bytes8) : ofLEBytes b = laneAt (Base.bytesOfVector b) 0 :=
   rfl
 
 /-- The lane read at byte `s` of a buffer is the lane of the buffer's bytes `s` to `s + 7`.
@@ -225,7 +225,7 @@ theorem laneAt_eq_ofLEBytes (bytes : ByteArray) (s : Nat) :
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
   rw [ofLEBytes_eq_laneAt, laneAt_testBit _ _ _ hi, laneAt_testBit _ _ _ hi, Nat.zero_add,
-    Base.byteAtOrZero_packBytes _ (by omega), Vector.getElem_ofFn]
+    Base.byteAtOrZero_bytesOfVector _ (by omega), Vector.getElem_ofFn]
 
 /-- The lane of the bytes of a lane is that lane. -/
 @[simp] theorem ofLEBytes_toLEBytes (v : UInt64) : ofLEBytes (toLEBytes v) = v := by
@@ -239,7 +239,7 @@ theorem laneAt_eq_ofLEBytes (bytes : ByteArray) (s : Nat) :
   apply Vector.ext
   intro k hk
   rw [getElem_toLEBytes _ _ hk, ← getD_bytesOfLane _ _ hk, ofLEBytes_eq_laneAt,
-    getD_bytesOfLane_laneAt _ _ _ hk, Nat.zero_add, Base.byteAtOrZero_packBytes _ hk]
+    getD_bytesOfLane_laneAt _ _ _ hk, Nat.zero_add, Base.byteAtOrZero_bytesOfVector _ hk]
 
 /-- The lane of 8 bytes is the integer they encode, least significant byte first. -/
 theorem toNat_ofLEBytes (b : Base.Bytes8) : (ofLEBytes b).toNat = Base.ByteOrder.ofLE b := by
@@ -387,14 +387,14 @@ theorem Lanes4.bytes_injective : Function.Injective Lanes4.bytes := by
   simp_all
 
 /-- The four lanes read from 32 bytes have those bytes. -/
-theorem Lanes4.bytes_read_packBytes (d : Vector UInt8 32) :
-    (Lanes4.read (Base.packBytes d) 0).bytes = d := by
-  have h : 0 + 32 ≤ (Base.packBytes d).size := by simp
-  exact (Lanes4.bytes_read _ 0 h).trans (Base.readBytes_packBytes d h)
+theorem Lanes4.bytes_read_bytesOfVector (d : Vector UInt8 32) :
+    (Lanes4.read (Base.bytesOfVector d) 0).bytes = d := by
+  have h : 0 + 32 ≤ (Base.bytesOfVector d).size := by simp
+  exact (Lanes4.bytes_read _ 0 h).trans (Base.readBytes_bytesOfVector d h)
 
 /-- Every 32 bytes are the bytes of exactly one set of four lanes. -/
 theorem Lanes4.bytes_bijective : Function.Bijective Lanes4.bytes :=
-  ⟨Lanes4.bytes_injective, fun d => ⟨_, Lanes4.bytes_read_packBytes d⟩⟩
+  ⟨Lanes4.bytes_injective, fun d => ⟨_, Lanes4.bytes_read_bytesOfVector d⟩⟩
 
 /-! ## Strings of lanes with lanes appended -/
 
@@ -507,8 +507,8 @@ theorem card_lanes4 : Fintype.card Lanes4 = 2 ^ 256 := by
 /-- Four lanes are their 32 bytes. -/
 def lanes4BytesEquiv : Lanes4 ≃ Vector UInt8 32 where
   toFun := Lanes4.bytes
-  invFun d := Lanes4.read (Base.packBytes d) 0
-  left_inv w := Lanes4.bytes_injective (Lanes4.bytes_read_packBytes w.bytes)
-  right_inv := Lanes4.bytes_read_packBytes
+  invFun d := Lanes4.read (Base.bytesOfVector d) 0
+  left_inv w := Lanes4.bytes_injective (Lanes4.bytes_read_bytesOfVector w.bytes)
+  right_inv := Lanes4.bytes_read_bytesOfVector
 
 end EthLib.Cryptography.Hash.Keccak
