@@ -17,7 +17,6 @@ Not yet released.
   For a slashing state of a chain from the genesis state of deposits, the condition on the fork version holds only when the state that checked the attestation read, at the target epoch, the version of the fork of the slashing state or of the consensus fork before it.
   No existing statement changes.
 
-
 - In Lean, scrypt equals a model of RFC 7914 §§3 to 6, within the bounds of §2, which force a positive `r`, and the input lengths that SHA-256 admits (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Cryptography/Proofs/Models/Rfc7914.lean` (new) holds the model, which imports nothing from the code, shares its octets with the model of RFC 8439 and takes HMAC-SHA-256 as a parameter; it reads the Salsa20/8 words little-endian, by §8 of the Salsa20 specification that RFC 7914 §3 cites.
   `salsa208_eq_ok_iff_spec`, `blockMix_eq_ok_iff_spec`, `romix_eq_ok_iff_spec` and `scrypt_eq_ok_iff_spec` (new, `Cryptography/Proofs/Hash/Scrypt/Rfc7914.lean`) give each step on bytes: what it accepts, exactly, and its value.
