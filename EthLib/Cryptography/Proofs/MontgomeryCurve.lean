@@ -260,7 +260,9 @@ theorem TwistRepresents.double {a24 X Z : F} {Q : (twist A B).Point}
 
 /-- The differential addition of pairs of points `Q` and `R` of a twist is a pair of `Q + R`.
 
-It needs the u-coordinate `u` of `R - Q`, with `u ≠ 0`, a field in which `2 ≠ 0`, and `B ≠ 0`. -/
+It needs the u-coordinate `u` of `R - Q`, with `u ≠ 0`, and a field in which `2 ≠ 0`.
+
+It takes `B ≠ 0`, as on a twist; at `B = 0` every u-coordinate reads as `0`. -/
 theorem TwistRepresents.diffAdd {u X2 Z2 X3 Z3 : F} {Q R : (twist A B).Point} (h2 : (2 : F) ≠ 0)
     (hB : B ≠ 0) (hQ : TwistRepresents B X2 Z2 Q) (hR : TwistRepresents B X3 Z3 R)
     (hd : twistUCoord B (R - Q) = u) (hu : u ≠ 0) :

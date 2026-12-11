@@ -66,8 +66,7 @@ theorem exists_twistUCoord_eq_of_not_isSquare {u : ZMod modulus}
 
 /-- X25519 of every input encodes the u-coordinate of a multiple of a point of either curve.
 
-The point is on the curve when the right side of its equation at the decoded input is a square,
-and on the twist when it is not.
+The point is on the curve when the right side of its equation is a square there, else on the twist.
 
 The point has the decoded input as its u-coordinate, and the multiple is by the clamped scalar. -/
 theorem x25519_eq_curve_or_twist (key u : Key) :

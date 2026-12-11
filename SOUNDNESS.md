@@ -1059,7 +1059,8 @@ X25519 accepts a u-coordinate on the quadratic twist of the curve, and the theor
 `twist` (`Proofs/MontgomeryCurve.lean`) is the curve `B v^2 = u^3 + A u^2 + u`, as a Weierstrass curve in `x = B u` and `y = B^2 v`.
 The curve itself is the case `B = 1` (`curve_eq_twist`).
 `TwistRepresents.double` and `TwistRepresents.diffAdd` prove the two formulas of the ladder on it, since the formulas do not read `B`.
-The doubling holds for every `B`; the differential addition needs `B ≠ 0`, `2 ≠ 0` in the field and a difference whose u-coordinate is not `0`.
+The differential addition needs `2 ≠ 0` in the field and a difference whose u-coordinate is not `0`.
+The theorems on a twist take `B ≠ 0`: at `B = 0` the curve is singular, and every u-coordinate reads as `0`.
 `x25519_encodeUCoordinate_twist` (`Proofs/X25519/Ladder.lean`) follows, for `A = 486662` and each `B` other than `0`: X25519 of the encoded u-coordinate of a point `Q` of that curve encodes the u-coordinate of `[k] Q` for the clamped scalar `k`.
 `x25519_eq_encodeUCoordinate_of_decodeUCoordinate_eq_twist` states the same for any 32 bytes that decode to the u-coordinate of `Q`.
 The quadratic twist of Curve25519 is the case `B = 2` (`curve25519Twist`, `Proofs/X25519/Twist.lean`): `not_isSquare_two` proves that `2` is not a square modulo `p`, which is 5 modulo 8.

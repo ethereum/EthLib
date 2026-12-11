@@ -216,7 +216,7 @@ The pending swap is applied first, as X25519 applies it.
 
 The second pair is then a projective u-coordinate of `[k + 1] Q`.
 
-It needs `B ≠ 0`, `k` below `2^255`, and a point `Q` whose u-coordinate is not `0`. -/
+It takes `B ≠ 0`, `k` below `2^255`, and a point `Q` whose u-coordinate is not `0`. -/
 theorem ladder_twistRepresents (hB : B ≠ 0) (k : Nat) (hk : k < 2 ^ 255)
     (Q : (twist 486662 B).Point) (hQ : twistUCoord B Q ≠ 0) :
     let s := conditionalSwap (ladder k (toZMod.symm (twistUCoord B Q))).swap
