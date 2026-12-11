@@ -80,18 +80,44 @@ theorem CheckSite.genesisValidatorsRoot {g a : ForkedBeaconState preset}
   obtain ⟨pre, -, -⟩ := run.contains_split _ site.member
   exact pre.genesisValidatorsRoot
 
+/-- The call of a check of an indexed attestation on a state, when each of its reads succeeds.
+
+It holds the keys that the check reads, the signing root as bytes, and the signature. -/
+def indexedCall {fork : Fork} (config : Config) (state : BeaconState preset fork)
+    (indexed : IndexedAttestation preset fork) :
+    Option (Array BLSPubkey × ByteArray × BLSSignature) := do
+  let keys ← (indexed.attestingIndices.data.toList.toArray.mapM fun index => do
+    return (← liftAccessor (getValidator state index)).pubkey).toOption
+  let domain ← (getDomain config state DOMAIN_BEACON_ATTESTER
+    (some indexed.data.target.epoch)).toOption
+  let root ← (computeSigningRoot indexed.data domain).toOption
+  return (keys, bytesOfVector root, indexed.signature)
+
+/-- The call of a check is some call exactly when each of its reads succeeds with that call. -/
+theorem indexedCall_eq_some_iff {fork : Fork} {state : BeaconState preset fork}
+    {indexed : IndexedAttestation preset fork} {call : Array BLSPubkey × ByteArray × BLSSignature} :
+    indexedCall config state indexed = some call ↔ ∃ domain root,
+      (indexed.attestingIndices.data.toList.toArray.mapM fun index => do
+          return (← liftAccessor (getValidator state index)).pubkey) = .ok call.1 ∧
+        getDomain config state DOMAIN_BEACON_ATTESTER (some indexed.data.target.epoch) =
+          .ok domain ∧
+        computeSigningRoot indexed.data domain = .ok root ∧
+        call.2 = (bytesOfVector root, indexed.signature) := by
+  obtain ⟨keys, bytes, signature⟩ := call
+  simp only [indexedCall, Option.bind_eq_some_iff, bind, pure, Option.some.injEq,
+    toOption_eq_some_iff, Prod.mk.injEq]
+  constructor
+  · rintro ⟨_, keysOk, domain, domainOk, root, rootOk, rfl, rfl, rfl⟩
+    exact ⟨domain, root, keysOk, domainOk, rootOk, rfl, rfl⟩
+  · rintro ⟨domain, root, keysOk, domainOk, rootOk, rfl, rfl⟩
+    exact ⟨_, keysOk, domain, domainOk, root, rootOk, rfl, rfl, rfl⟩
+
 /-- The aggregate calls of the accepted checks of indexed attestations that blocks of the run made.
 
 Each call holds the keys that the check read, its signing root as bytes, and the signature. -/
 def aggregateCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
     Set (Array BLSPubkey × ByteArray × BLSSignature) :=
-  {call | ∃ key, ∃ c : AttestationCheck run key, ∃ domain root,
-    (c.indexed.attestingIndices.data.toList.toArray.mapM fun index => do
-        return (← liftAccessor (getValidator c.checked index)).pubkey) = .ok call.1 ∧
-      getDomain config c.checked DOMAIN_BEACON_ATTESTER (some c.indexed.data.target.epoch) =
-        .ok domain ∧
-      computeSigningRoot c.indexed.data domain = .ok root ∧
-      call.2 = (bytesOfVector root, c.indexed.signature)}
+  {call | ∃ key, ∃ c : AttestationCheck run key, indexedCall config c.checked c.indexed = some call}
 
 /-- The calls of the accepted checks of slashed headers that blocks of the run made.
 
@@ -239,7 +265,7 @@ theorem AttestationCheck.signedIn {g a : ForkedBeaconState preset} {run : Run co
     isValidIndexedAttestation_signature c.valid
   -- The call is one of the aggregate calls of the run.
   have call : (pubkeys, bytesOfVector root, c.indexed.signature) ∈ aggregateCalls run :=
-    ⟨key, c, domain, root, keysOk, domainOk, rootOk, rfl⟩
+    ⟨key, c, indexedCall_eq_some_iff.mpr ⟨domain, root, keysOk, domainOk, rootOk, rfl⟩⟩
   -- The data and its domain are one of the attestation signings of the run.
   have signing : (c.indexed.data, domain) ∈ attestationSignings run := ⟨key, c, rfl, domainOk⟩
   obtain ⟨i, member, v, found, rfl⟩ := c.signer
@@ -750,7 +776,8 @@ theorem aggregateCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash
       data.pubkey = key ∧
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
-  obtain ⟨_, c, _, _, keysOk, _, _, _⟩ := hcall
+  obtain ⟨_, c, called⟩ := hcall
+  obtain ⟨_, _, keysOk, -, -, -⟩ := indexedCall_eq_some_iff.mp called
   -- The key is read from the registry of the state that the check reads.
   have member := mem_validatorKeys_of_mapM_getValidator keysOk hkey
   -- The steps from the state before the block to that state keep the keys.

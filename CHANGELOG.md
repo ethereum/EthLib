@@ -9,6 +9,19 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Run.aggregateCallList` (new, `Consensus/Proofs/DirectSafety/AttestationCalls.lean`) lists the aggregate calls of a run by replaying each of its blocks up to its operations (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Run.mem_aggregateCallList` (new, same file) shows that each aggregate call of the run is in the list, and `Run.aggregateCalls_finite` (new, same file) that the aggregate calls of a run are finite.
+  `Preset.largestAggregateCallsPerBlock` and `Preset.largestAttesters` (new, same file) bound the aggregate calls of a block and the indices of an indexed attestation, at any fork.
+  `Run.length_aggregateCallList_le` (new, same file) bounds the list by `Preset.largestAggregateCallsPerBlock` calls for each block of the run.
+  `Run.keyCount_aggregateCallList_le` (new, same file) bounds the keys of its calls by `Preset.largestAttesters` for each call, counting each key every time a call lists it.
+  `Run.aggregateCallList_append` (new, same file) splits the list of two runs in sequence.
+  `DirectSafety.TwoRunsAggregateForgery.aggregateCallList` (new, `Consensus/Proofs/DirectSafety/SignedAggregateForgeryStep.lean`) lists the calls of the shared, left and right runs of a forger's output, the shared run once.
+  `DirectSafety.TwoRunsAggregateForgery.mem_aggregateCallList` (new, same file) shows that it holds every aggregate call of the two runs.
+  `DirectSafety.twoRunsAggregateAnyFailProbability_le_coCdhAdvantage_of_blockCount_le` (new, same file) discharges the list premise of the any-call bound with that list.
+  It assumes a bound `B` on the blocks of the shared, left and right runs of the forger's output, each block counted once.
+  `foldlMCollect` (new, `Base/Proofs/MapM.lean`) collects the values that a function gives at each element and the state that a fold reaches there, through the first step that fails.
+  The definition of `DirectSafety.aggregateCalls` changes; see Changes that break callers.
+
 - In Lean, in a run that succeeds, every frame that the observed run of a call or a creation steps is reached from its start (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `processMessageWith_inv_of_reaches` and `processCreateMessageWith_inv_of_reaches` (new, `Execution/Proofs/Evm/Call/ReachedRun.lean`) state it for a record of the run.
   `processMessageWith_inv_of_accessListWarm` and `processCreateMessageWith_inv_of_accessListWarm` (new, `Execution/Proofs/Transactions/AccessListWarm.lean`) give that the access list of a transaction is warm in each frame that the run of its first frame steps, with `AccessListWarm` (new, same file) naming that fact.
@@ -2832,6 +2845,10 @@ Not yet released.
   No statement that stays changes.
 
 ### Changes that break callers
+
+- In Lean, `DirectSafety.aggregateCalls` (`Consensus/Proofs/DirectSafety/Signatures.lean`) now holds the calls that `DirectSafety.indexedCall` (new, same file) gives for its accepted checks, so the reads of a call are written once (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `DirectSafety.indexedCall_eq_some_iff` (new, same file) gives the old form: the reads of the keys, the domain and the signing root succeed, and the call holds them with the signature.
+  So the set is the same, but a proof that builds or takes apart a member with the old anonymous constructor now goes through that lemma.
 
 - In Lean, the departure lemmas below change, move or go away, so that the slack bound holds at every fork; migrate each call as listed (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   - `Step.new_validators_unassigned` drops `early`.
