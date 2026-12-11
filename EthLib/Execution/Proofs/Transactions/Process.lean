@@ -12,8 +12,9 @@ public import EthLib.Execution.Transactions.Process
 
 The theorems say what a transaction starts with and what its first frame is.
 
-They give the gas that its run uses, the gas that it adds to its block, and the state errors
-of its first frame and of the deletions at the end.
+They also give the gas that its run uses and the gas that it adds to its block.
+
+They also say which state errors the first frame and the deletions at the end can give.
 
 They lift an invariant of each run of the first frame to the whole transaction.
 
@@ -1040,8 +1041,7 @@ def FirstFrameRuns (f : RunEvent fork Meter → σ → σ)
 
 /-- An observed run of a transaction keeps an invariant when its run at each meter does.
 
-Before Glamsterdam the transaction runs with the meter of one number, and from Glamsterdam with
-the meter of state gas.
+Before Glamsterdam its meter counts one number of gas, and from Glamsterdam also state gas.
 
 From Hegotá the transaction fails, so this says nothing there. -/
 theorem processTransactionWith_inv_of_runTransactionWith (inv : σ → Prop)

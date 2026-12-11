@@ -222,13 +222,11 @@ theorem processCreateMessageWith_inv_of_accessListWarm {chainId : Nat} {message 
 
 /-- When a transaction runs without an error, its access list is warm in every frame it steps.
 
-A call that reverts or halts is such a run.
+That holds at every meter; a call that reverts or halts runs without an error.
 
-That holds at every meter, as a call or as a creation.
+So a record keeps an invariant that it keeps at each warm frame and at the end of each message.
 
-So a record keeps an invariant when it keeps it at each frame where the access list is warm.
-
-It must keep it at the end of every message, and at any refund of the authorizations.
+It must also keep it at any refund of the authorizations.
 
 From Hegotá the transaction fails, so this says nothing there. -/
 theorem processTransactionWith_inv_of_accessListWarm (inv : σ → Prop)
@@ -245,8 +243,8 @@ theorem processTransactionWith_inv_of_accessListWarm (inv : σ → Prop)
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
     inv r.2 :=
-  processTransactionWith_inv_of_firstFrameRuns inv f env block included tx precompiles lifted authorize
-    authorizes (fun _ _ _ _ _ _ prepared _ _ start h => h.elim
+  processTransactionWith_inv_of_firstFrameRuns inv f env block included tx precompiles lifted
+    authorize authorizes (fun _ _ _ _ _ _ prepared _ _ start h => h.elim
       (processMessageWith_inv_of_accessListWarm prepared inv f keeps ends start)
       (processCreateMessageWith_inv_of_accessListWarm prepared inv f keeps ends start)) start run
 

@@ -91,8 +91,8 @@ private theorem runTransactionWith_inv [LawfulGasMeter Meter] {fork : Fork}
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
     inv r.2 := by
-  refine runTransactionWith_inv_of_firstFrameRuns inv f env block included tx precompiles lifted authorize
-    authorizes (fun message _ _ first depth gas hp _ _ start h => ?_) start run
+  refine runTransactionWith_inv_of_firstFrameRuns inv f env block included tx precompiles lifted
+    authorize authorizes (fun message _ _ first depth gas hp _ _ start h => ?_) start run
   -- The first frame keeps the depth of the message, and holds at most its gas.
   have first_holds : P first.message.depth first.message.gas := by
     rw [depth_prepareFirstFrame hp]
