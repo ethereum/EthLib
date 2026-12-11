@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.Totality.Justification
 public import EthLib.Consensus.Proofs.Transition.Totality.SupplyBeforeAltair
+import EthLib.Consensus.Proofs.Transition.FfgStake
 
 /-!
 # Proofs: the supply after one epoch, at every fork
@@ -14,7 +15,7 @@ It holds when the signers of the previous epoch hold at most the total active ba
 
 That condition holds when no pending attestation is left and no participation flag is set.
 
-From Altair it also holds when no signer of the previous epoch exits at the epoch boundary.
+From Altair it also holds when each signer of the previous epoch is active in the current epoch.
 -/
 
 @[expose] public section
@@ -79,8 +80,25 @@ theorem SignersWithinActive.of_signersActive (altair : .altair ≤ fork)
   refine ⟨fun before => absurd altair (Nat.not_le_of_lt before),
     fun _ flagIndex indices _ listed weighed => ?_⟩
   -- The signers are among the active validators, so they weigh at most as much.
-  exact getTotalBalance_le_of_subset (stay flagIndex indices listed) weighed
-    (getTotalActiveBalance_ok active)
+  exact getTotalBalance_le_of_subset (getTotalActiveBalance_ok active)
+    (stay flagIndex indices listed) weighed
+
+/-- Before Altair, the signers hold at most the total active balance when each is still active.
+
+It assumes that each unslashed signer of a pending attestation of the previous epoch is active now.
+-/
+theorem SignersWithinActive.of_attestersActive (before : fork < .altair)
+    (stay : ∀ (attestations : Array (PendingAttestation preset)) (attesters : List ValidatorIndex),
+      getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations →
+      getUnslashedAttestingIndices state attestations = .ok attesters →
+      ∀ index ∈ attesters, index ∈ getActiveValidatorIndices state (getCurrentEpoch state)) :
+    SignersWithinActive state := by
+  intro total active
+  refine ⟨fun _ attestations attesters _ matching listed weighed => ?_,
+    fun altair => absurd altair (Nat.not_le_of_lt before)⟩
+  -- The signers are among the active validators, so they weigh at most as much.
+  exact getTotalBalance_le_of_subset (getTotalActiveBalance_ok active)
+    (stay attestations attesters matching listed) weighed
 
 /-- No unslashed validator that is active in the previous epoch exits at the current epoch.
 
@@ -92,9 +110,26 @@ def NoExitAtBoundary (state : BeaconState preset fork) : Prop :=
     isActiveValidator validator (getPreviousEpoch state) = true →
       validator.exitEpoch ≠ getCurrentEpoch state
 
-/-- From Altair, the signers hold at most the total active balance when none exits at the boundary.
+/-- Each unslashed validator active in the previous epoch is active in the current epoch.
 
-At the genesis epoch the previous epoch is the current one, and the condition always holds. -/
+It assumes that none of them exits at the current epoch. -/
+theorem NoExitAtBoundary.isActiveValidator_currentEpoch (noExit : NoExitAtBoundary state)
+    {validator : Validator} (member : validator ∈ state.validators.data)
+    (unslashed : validator.slashed = false)
+    (wasActive : isActiveValidator validator (getPreviousEpoch state) = true) :
+    isActiveValidator validator (getCurrentEpoch state) = true := by
+  have stays := noExit validator member unslashed wasActive
+  -- The current epoch is the previous one or the next, and the exit is after the previous one.
+  have previous := getPreviousEpoch_toNat state
+  simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
+    UInt64.lt_iff_toNat_lt] at wasActive ⊢
+  have differ : validator.exitEpoch.toNat ≠ (getCurrentEpoch state).toNat :=
+    fun same => stays (UInt64.toNat_inj.mp same)
+  omega
+
+/-- From Altair, the signers hold at most the total active balance under a condition on the exits.
+
+It assumes that no unslashed validator active in the previous epoch exits at the current epoch. -/
 theorem NoExitAtBoundary.signersWithinActive (altair : .altair ≤ fork)
     (noExit : NoExitAtBoundary state) : SignersWithinActive state := by
   refine .of_signersActive altair fun flagIndex indices listed index member => ?_
@@ -105,16 +140,8 @@ theorem NoExitAtBoundary.signersWithinActive (altair : .altair ≤ fork)
     (getActiveValidatorIndicesChecked_of_getUnslashedParticipatingIndices listed)).mp activeBefore
   have present := getValidator_eq_ok_iff.mp found
   obtain rfl : other = validator := Option.some.inj (read.symm.trans present)
-  have stays := noExit other (Array.mem_of_getElem? present) unslashed wasActive
-  refine mem_getActiveValidatorIndices_of_isActiveAt
-    (isActiveAt_eq_true_iff.mpr ⟨other, present, ?_⟩)
-  -- The current epoch is the previous one or the next, and the exit is after the previous one.
-  have previous := getPreviousEpoch_toNat state
-  simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
-    UInt64.lt_iff_toNat_lt] at wasActive ⊢
-  have differ : other.exitEpoch.toNat ≠ (getCurrentEpoch state).toNat :=
-    fun same => stays (UInt64.toNat_inj.mp same)
-  omega
+  exact mem_getActiveValidatorIndices_of_isActiveAt (isActiveAt_eq_true_iff.mpr
+    ⟨other, present, noExit.isActiveValidator_currentEpoch (Array.mem_of_getElem? present) unslashed wasActive⟩)
 
 /-- At the genesis epoch no validator exits at the boundary.
 
@@ -131,14 +158,6 @@ theorem NoExitAtBoundary.of_processSlot {cached : BeaconState preset fork}
     NoExitAtBoundary cached := by
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
   exact noExit
-
-/-- From Altair, after the caching of a slot the signers hold at most the total active balance.
-
-It assumes that no validator exits at the boundary in the state before the caching. -/
-theorem NoExitAtBoundary.signersWithinActive_of_processSlot {cached : BeaconState preset fork}
-    (altair : .altair ≤ fork) (noExit : NoExitAtBoundary state)
-    (cachedOk : processSlot state = .ok cached) : SignersWithinActive cached :=
-  (noExit.of_processSlot cachedOk).signersWithinActive altair
 
 /-- The first three steps of the epoch raise a measure by at most the issuance of a budget.
 

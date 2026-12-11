@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.Transition.Totality.Supply
 import EthLib.Base.Proofs.FilterM
 import EthLib.Consensus.Proofs.Transition.Committees
+import EthLib.Consensus.Proofs.Transition.FfgStake
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 import Batteries.Data.UInt
 
@@ -352,7 +353,7 @@ private theorem four_mul_componentReward_le_of_subset (before : fork < .altair)
   obtain ⟨-, few, fewBalance, -, fewListed, fewWeighed, -⟩ :=
     getAttestationComponentDeltas_getD within.indexable computed
   have among := mem_getUnslashedAttestingIndices_of_subset sub fewListed listed
-  have lighter := getTotalBalance_le_of_subset among fewWeighed weighed
+  have lighter := getTotalBalance_le_of_subset weighed among fewWeighed
   refine Nat.le_trans (four_mul_componentReward_le before within computed active fewListed
     fewWeighed (UInt64.le_trans lighter kept) inside) ?_
   by_cases signed : j.toUInt64 ∈ few
