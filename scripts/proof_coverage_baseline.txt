@@ -10935,6 +10935,7 @@ touched dencun EthLib.Consensus.isCandidateBlock
 touched pectra EthLib.Consensus.isCandidateBlock
 touched fusaka EthLib.Consensus.isCandidateBlock
 touched glamsterdam EthLib.Consensus.isCandidateBlock
+touched fusaka EthLib.Consensus.isDataAvailable
 touched phase0 EthLib.Consensus.isDataColumnSidecarOfBlock
 touched altair EthLib.Consensus.isDataColumnSidecarOfBlock
 touched bellatrix EthLib.Consensus.isDataColumnSidecarOfBlock

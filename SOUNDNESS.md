@@ -2012,13 +2012,20 @@ These theorems assume that the search for groups succeeds within its fuel, which
 The source states the sampling size and the success of sampling without a requirement keyword, and EthLib reads both as rules.
 
 The data check of the fork choice reads the columns of a block from a source that stands for the network.
-It takes on trust that the source returns every column that the node samples, as the source leaves that retrieval to the implementation.
-`sampledColumnsAvailable` (`Consensus/ForkChoice/Handlers.lean`) also takes the list of the sampled columns and the commitments of the blobs of the block.
-For a block with blobs it fails when a sampled column is missing; a block without blobs has no column to sample, but the source must still answer for it.
-`isSampledDataAvailable` passes it the commitments of the body of a block at Fulu, and `isSampledPayloadDataAvailable` those of the bid of a block from Gloas.
-The fork choice itself still runs the check without the list, so the handlers of blocks and payloads keep their behaviour.
-`sampledColumnsAvailable_ok_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`) characterizes a pass, and `sampledColumnsAvailable_of_missing` shows the failure on a missing sampled column.
-`sampledColumnsAvailable_of_no_blobs` shows that, for a block without blobs, it is the check without the list.
+The same sources give the indices of the columns that the node samples for the block, since the source leaves their retrieval to the implementation.
+The theorems hold for every such list, and the theorem at the end of this paragraph links it to the custody of a node.
+At Fulu the check of a block runs `isSampledDataAvailable` with the commitments of its body, and from Gloas the check of a payload runs `isSampledPayloadDataAvailable` with those of the bid of its block.
+Both run `sampledColumnsAvailable` (`Consensus/ForkChoice/Handlers.lean`).
+For a block with blobs, a sampled column that the source does not return makes the columns unavailable (`columnsUnavailable`), as a source that returns no column does.
+A block without blobs has no column to sample, but the source must still answer for it.
+Each column that the source returns must also be valid, or the check fails with `invalidColumns`.
+`sampledColumnsAvailable_ok_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`) characterizes a pass, and `sampledColumnsAvailable_of_missing` gives the error on a missing sampled column.
+`sampledColumnsAvailable_of_no_blobs` shows that, for a block without blobs, it is the check without the list, and `sampledColumnsAvailable_of_returned` shows the same when the source returns every sampled column.
+`validateDataAvailability_ok_of_fulu` and `validatePayloadData_ok_iff` characterize the checks of the handlers, and `validateDataAvailability_of_missing` and `validatePayloadData_of_missing` give their error on a missing sampled column.
+`onBlock_sampled` shows that, at Fulu, a new block with blobs that the handler accepts has every sampled column among the returned columns, each valid, and `onBlock_of_missing` shows that the handler rejects it without one.
+`onExecutionPayloadEnvelope_sampled` and `onExecutionPayloadEnvelope_of_missing` state the same for the envelope of a new payload whose bid has blobs, with the exact error.
+The fork choice vectors give each block the columns that the node samples, so their replay (`Consensus/Exports/ForkChoice.lean`) samples exactly the columns that a step gives.
+`isDataAvailable_of_indices` and `validatePayloadData_of_indices` show that the checks are then those without the list, so the replay keeps its outcomes.
 `custodyColumns_available_of_sampled` shows that a node whose sampling of a block with blobs passes gets every column that it custodies, each valid.
 
 `getDataColumnSidecars_spec` (`Consensus/Proofs/DataAvailability/Column.lean`) shows that a build of the sidecars of a block that succeeds gives one sidecar per column, or none when there is no row.
@@ -10074,7 +10081,7 @@ It checks that a valid block and a valid envelope get 200 at every level, and th
 It checks that the consensus levels refuse a block with a wrong state root that gossip accepts, and that the default level is the gossip level.
 It checks that the highest level refuses a valid block whose rival the store holds, and that the consensus level does not.
 The export behind it (`Consensus/Exports/BeaconApiPost.lean`) runs a node whose clock reaches the time of each request, which holds no blobs, and whose execution layer accepts every payload.
-So a block with blobs before Fulu gets 202, while from Fulu the node takes the data on trust; it never integrates the block of the merge, and from Heze every payload satisfies the inclusion lists.
+So a block with blobs before Fulu gets 202, while from Fulu the node samples no column and takes the data on trust; it never integrates the block of the merge, and from Heze every payload satisfies the inclusion lists.
 
 Points that remain open:
 

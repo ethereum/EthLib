@@ -1002,10 +1002,7 @@ private theorem unless_ok_iff {ε : Type} {test : Except ε Bool} {e : ε} :
 
 Each column must belong to the block, have a valid shape, and match the commitments by its proofs.
 
-The source must return every column that the node samples.
-
-The check takes that on trust: it reads no list of sampled columns, so it cannot find a missing one.
--/
+The check reads no list of sampled columns, so it cannot find a missing one. -/
 theorem columnsAvailable_ok_iff {sources : BlockSources preset fork} {root : Root}
     {bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)} :
     columnsAvailable config sources root bidCommitments = .ok true ↔
@@ -1062,18 +1059,19 @@ theorem sampledColumnsAvailable_ok_iff {sources : BlockSources preset fork} {roo
           ∀ column ∈ sampled, ∃ sidecar ∈ sidecars, sidecar.index = column) := by
       simp only [Bool.or_eq_true, Array.isEmpty_iff_size_eq_zero, List.all_eq_true,
         Array.any_eq_true', beq_iff_eq]
-    split
-    · rename_i all
+    by_cases all : (commitments.data.isEmpty ||
+        sampled.all fun column => sidecars.any (·.index == column)) = true
+    · simp only [all, ite_true]
       refine columnsAvailable_ok_iff.trans ?_
       rw [found]
       simp only [Option.some.injEq, exists_eq_left']
       exact ⟨fun valid => ⟨covered.mp all, valid⟩, fun ⟨_, valid⟩ => valid⟩
-    · rename_i missing
+    · simp only [all]
       constructor
       · intro passed
-        cases passed
-      · rintro ⟨all, _⟩
-        exact absurd (covered.mpr all) missing
+        simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at passed
+      · rintro ⟨covers, _⟩
+        exact absurd (covered.mpr covers) all
 
 /-- A block with no blob needs no sampled column: the check is the one without the list. -/
 theorem sampledColumnsAvailable_of_no_blobs {sources : BlockSources preset fork} {root : Root}
@@ -1085,14 +1083,14 @@ theorem sampledColumnsAvailable_of_no_blobs {sources : BlockSources preset fork}
   unfold sampledColumnsAvailable columnsAvailable
   cases sources.columns root <;> simp [empty]
 
-/-- For a block with blobs, a sampled column that the source does not return fails the check. -/
+/-- For a block with blobs, a sampled column that the source does not return is unavailable. -/
 theorem sampledColumnsAvailable_of_missing {sources : BlockSources preset fork} {root : Root}
     {commitments : BlobKZGCommitments preset fork} {sampled : List DataAvailability.ColumnIndex}
     {sidecars : Array (DataColumnSidecar preset fork)} {column : DataAvailability.ColumnIndex}
     (blobs : commitments.data.size ≠ 0) (found : sources.columns root = some sidecars)
     (sampledColumn : column ∈ sampled) (missing : ∀ sidecar ∈ sidecars, sidecar.index ≠ column) :
     sampledColumnsAvailable config sources root commitments sampled =
-      .ok false := by
+      .error (.columnsUnavailable root) := by
   unfold sampledColumnsAvailable
   rw [found]
   have notEmpty : commitments.data.isEmpty = false := by
@@ -1104,7 +1102,43 @@ theorem sampledColumnsAvailable_of_missing {sources : BlockSources preset fork} 
     rw [List.all_eq_true] at all
     obtain ⟨sidecar, mem, same⟩ := Array.any_eq_true'.mp (all column sampledColumn)
     exact missing sidecar mem (beq_iff_eq.mp same)
-  simp [notEmpty, notAll, pure, Except.pure]
+  simp [notEmpty, notAll, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+
+/-- When the source returns every sampled column, the sampled check is the check without the list.
+-/
+theorem sampledColumnsAvailable_of_returned {sources : BlockSources preset fork} {root : Root}
+    {commitments : BlobKZGCommitments preset fork} {sampled : List DataAvailability.ColumnIndex}
+    (returned : ∀ sidecars, sources.columns root = some sidecars →
+      ∀ column ∈ sampled, ∃ sidecar ∈ sidecars, sidecar.index = column) :
+    sampledColumnsAvailable config sources root commitments sampled =
+      columnsAvailable config sources root fun _ => commitments := by
+  unfold sampledColumnsAvailable
+  cases found : sources.columns root with
+  | none => simp [columnsAvailable, found, throw, throwThe, MonadExceptOf.throw]
+  | some sidecars =>
+    -- Each sampled column is among the columns that the source returns.
+    have all : (sampled.all fun column => sidecars.any (·.index == column)) = true := by
+      rw [List.all_eq_true]
+      intro column sampledColumn
+      obtain ⟨sidecar, mem, same⟩ := returned sidecars found column sampledColumn
+      exact Array.any_eq_true'.mpr ⟨sidecar, mem, beq_iff_eq.mpr same⟩
+    simp [all]
+
+/-- The columns that the source returns cover the list of their own indices. -/
+private theorem returned_of_indices {sources : BlockSources preset fork} {root : Root}
+    (indices : ∀ sidecars, sources.columns root = some sidecars →
+      sources.sampled root = sidecars.toList.map (·.index)) :
+    ∀ sidecars, sources.columns root = some sidecars →
+      ∀ column ∈ sources.sampled root, ∃ sidecar ∈ sidecars, sidecar.index = column := by
+  intro sidecars found column sampledColumn
+  rw [indices sidecars found, List.mem_map] at sampledColumn
+  obtain ⟨sidecar, mem, same⟩ := sampledColumn
+  exact ⟨sidecar, Array.mem_toList_iff.mp mem, same⟩
+
+/-- Two values of a field that appears at Gloas are equal before Gloas, since neither holds one. -/
+private theorem since_glamsterdam_eq {α : Type} (before : fork < .glamsterdam)
+    (f g : Since .glamsterdam fork α) : f = g :=
+  funext fun gloas => absurd gloas (not_glamsterdam_le before)
 
 /-- A node whose sampling of a block with blobs passes gets every column that it custodies.
 
@@ -1149,52 +1183,123 @@ theorem isSampledPayloadDataAvailable_eq {sources : BlockSources preset fork} {r
       sampledColumnsAvailable config sources root bid.blobKzgCommitments sampled :=
   rfl
 
-/-- At Fulu, the check passes exactly when the source returns columns, each of them valid.
+/-- At Fulu, the check of the data reads the columns of the sources against their sampled list.
+
+When the sampled list holds the indices of the returned columns, it is the check without the list.
+-/
+theorem isDataAvailable_of_indices {sources : BlockSources preset fork}
+    {block : BeaconBlock preset fork} {root : Root} {range : .dencun ≤ fork ∧ fork < .glamsterdam}
+    (fulu : .fusaka ≤ fork)
+    (indices : ∀ sidecars, sources.columns root = some sidecars →
+      sources.sampled root = sidecars.toList.map (·.index)) :
+    isDataAvailable config sources block root range =
+      columnsAvailable config sources root fun gloas =>
+        absurd gloas (not_glamsterdam_le range.2) := by
+  unfold isDataAvailable
+  simp only [fulu, dite_true, isSampledDataAvailable_eq]
+  rw [sampledColumnsAvailable_of_returned (returned_of_indices indices)]
+  -- Before Gloas no bid holds commitments, so the two values of the commitments of the bid agree.
+  exact congrArg _ (since_glamsterdam_eq range.2 _ _)
+
+/-- At Fulu, the check passes exactly when the source returns every sampled column, each valid.
+
+A block with no blob needs no sampled column.
 
 Each column must carry the header of the block, and a branch from its commitments to the body.
 
-It must also have a valid shape, and the proofs of its cells must match its commitments.
-
-The source must return every column that the node samples.
-
-The check takes that on trust: it reads no list of sampled columns, so it cannot find a missing one.
--/
+It must also have a valid shape, and the proofs of its cells must match its commitments. -/
 theorem validateDataAvailability_ok_of_fulu {sources : BlockSources preset fork}
     {block : BeaconBlock preset fork} {blockRoot : Root}
     (fulu : .fusaka ≤ fork) (before : fork < .glamsterdam) :
     validateDataAvailability config sources block blockRoot = .ok () ↔
-      ∃ sidecars, sources.columns blockRoot = some sidecars ∧ ∀ sidecar ∈ sidecars,
-        isDataColumnSidecarOfBlock preset sidecar blockRoot = true ∧
-        verifyDataColumnSidecar preset config sidecar
-            (fun gloas => absurd gloas (not_glamsterdam_le before)) = true ∧
-          verifyDataColumnSidecarKzgProofs sources.setup sidecar
-            (fun gloas => absurd gloas (not_glamsterdam_le before)) = true := by
+      ∃ sidecars, sources.columns blockRoot = some sidecars ∧
+        ((block.body.blobKzgCommitments ⟨Nat.le_trans (by decide) fulu, before⟩).data.size = 0 ∨
+          ∀ column ∈ sources.sampled blockRoot, ∃ sidecar ∈ sidecars, sidecar.index = column) ∧
+        ∀ sidecar ∈ sidecars,
+          isDataColumnSidecarOfBlock preset sidecar blockRoot = true ∧
+          verifyDataColumnSidecar preset config sidecar
+              (fun _ => block.body.blobKzgCommitments
+                ⟨Nat.le_trans (by decide) fulu, before⟩) = true ∧
+            verifyDataColumnSidecarKzgProofs sources.setup sidecar
+              (fun _ => block.body.blobKzgCommitments
+                ⟨Nat.le_trans (by decide) fulu, before⟩) = true := by
   have deneb : .dencun ≤ fork := Nat.le_trans (by decide) fulu
   have gloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   unfold validateDataAvailability isDataAvailable
-  simp only [gloas, deneb, fulu, dite_false, dite_true, ite_true]
+  simp only [gloas, deneb, fulu, dite_false, dite_true, ite_true, isSampledDataAvailable_eq]
   rw [unless_ok_iff]
-  exact columnsAvailable_ok_iff
+  exact sampledColumnsAvailable_ok_iff
+
+/-- At Fulu, for a block with blobs, a sampled column that the source does not return is an error.
+
+The error is that the columns of the block are unavailable. -/
+theorem validateDataAvailability_of_missing {sources : BlockSources preset fork}
+    {block : BeaconBlock preset fork} {blockRoot : Root}
+    {sidecars : Array (DataColumnSidecar preset fork)} {column : DataAvailability.ColumnIndex}
+    (fulu : .fusaka ≤ fork) (before : fork < .glamsterdam)
+    (blobs : (block.body.blobKzgCommitments ⟨Nat.le_trans (by decide) fulu, before⟩).data.size ≠ 0)
+    (found : sources.columns blockRoot = some sidecars)
+    (sampledColumn : column ∈ sources.sampled blockRoot)
+    (missing : ∀ sidecar ∈ sidecars, sidecar.index ≠ column) :
+    validateDataAvailability config sources block blockRoot =
+      .error (.columnsUnavailable blockRoot) := by
+  have deneb : .dencun ≤ fork := Nat.le_trans (by decide) fulu
+  have gloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+  unfold validateDataAvailability isDataAvailable
+  simp only [gloas, deneb, fulu, dite_false, dite_true, isSampledDataAvailable_eq]
+  rw [sampledColumnsAvailable_of_missing blobs found sampledColumn missing]
+  rfl
+
+/-- From Gloas, the check of a payload reads the columns of the sources against their sampled list.
+
+When the sampled list holds the indices of the returned columns, it is the check without the list.
+-/
+theorem validatePayloadData_of_indices {sources : BlockSources preset fork} {root : Root}
+    {bid : ExecutionPayloadBid preset fork}
+    (indices : ∀ sidecars, sources.columns root = some sidecars →
+      sources.sampled root = sidecars.toList.map (·.index)) :
+    validatePayloadData config sources root bid = (do
+      unless ← columnsAvailable config sources root (fun _ => bid.blobKzgCommitments) do
+        throw (.invalidColumns root)) := by
+  unfold validatePayloadData
+  rw [isSampledPayloadDataAvailable_eq,
+    sampledColumnsAvailable_of_returned (returned_of_indices indices)]
 
 /-- From Gloas the data of a payload is available exactly when the source returns valid columns.
 
-The commitments are those of the bid.
+They must include every sampled column, unless the bid commits to no blob.
 
-The source must return every column that the node samples.
-
-The check takes that on trust: it reads no list of sampled columns, so it cannot find a missing one.
--/
+The commitments are those of the bid. -/
 theorem validatePayloadData_ok_iff {sources : BlockSources preset fork} {root : Root}
     {bid : ExecutionPayloadBid preset fork} :
     validatePayloadData config sources root bid = .ok () ↔
-      ∃ sidecars, sources.columns root = some sidecars ∧ ∀ sidecar ∈ sidecars,
-        isDataColumnSidecarOfBlock preset sidecar root = true ∧
-        verifyDataColumnSidecar preset config sidecar (fun _ => bid.blobKzgCommitments) = true ∧
-          verifyDataColumnSidecarKzgProofs sources.setup sidecar
-            (fun _ => bid.blobKzgCommitments) = true := by
+      ∃ sidecars, sources.columns root = some sidecars ∧
+        (bid.blobKzgCommitments.data.size = 0 ∨
+          ∀ column ∈ sources.sampled root, ∃ sidecar ∈ sidecars, sidecar.index = column) ∧
+        ∀ sidecar ∈ sidecars,
+          isDataColumnSidecarOfBlock preset sidecar root = true ∧
+          verifyDataColumnSidecar preset config sidecar (fun _ => bid.blobKzgCommitments) = true ∧
+            verifyDataColumnSidecarKzgProofs sources.setup sidecar
+              (fun _ => bid.blobKzgCommitments) = true := by
   unfold validatePayloadData
-  rw [unless_ok_iff]
-  exact columnsAvailable_ok_iff
+  rw [unless_ok_iff, isSampledPayloadDataAvailable_eq]
+  exact sampledColumnsAvailable_ok_iff
+
+/-- From Gloas, for a bid with blobs, a sampled column that the source does not return is an error.
+
+The error is that the columns of the block are unavailable. -/
+theorem validatePayloadData_of_missing {sources : BlockSources preset fork} {root : Root}
+    {bid : ExecutionPayloadBid preset fork}
+    {sidecars : Array (DataColumnSidecar preset fork)} {column : DataAvailability.ColumnIndex}
+    (blobs : bid.blobKzgCommitments.data.size ≠ 0)
+    (found : sources.columns root = some sidecars)
+    (sampledColumn : column ∈ sources.sampled root)
+    (missing : ∀ sidecar ∈ sidecars, sidecar.index ≠ column) :
+    validatePayloadData config sources root bid = .error (.columnsUnavailable root) := by
+  unfold validatePayloadData
+  rw [isSampledPayloadDataAvailable_eq, sampledColumnsAvailable_of_missing blobs found
+    sampledColumn missing]
+  rfl
 
 /-- The first payload passes exactly when it follows a terminal block of proof of work. -/
 theorem validateMergeBlock_ok {powBlock : Hash32 → Option PowBlock}
@@ -1417,6 +1522,62 @@ theorem onBlock_checks {checks : SignatureChecks} {sources : BlockSources preset
   simp only [bind_ok_iff] at added
   obtain ⟨_, valid, -⟩ := added
   exact validateOnBlock_checks valid
+
+/-- At Fulu, a new block with blobs that the handler accepts has every sampled column, each valid.
+
+Each sampled column is among the columns that the source returns for the block.
+
+Each of those columns belongs to the block, has a valid shape, and its proofs match. -/
+theorem onBlock_sampled {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {signed : SignedBeaconBlock preset fork}
+    {blockRoot : Root} {after : Store preset fork}
+    (fulu : .fusaka ≤ fork) (before : fork < .glamsterdam)
+    (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    (new : ¬ store.blocks.contains blockRoot)
+    (blobs : (signed.message.body.blobKzgCommitments
+      ⟨Nat.le_trans (by decide) fulu, before⟩).data.size ≠ 0)
+    (added : store.onBlock config checks sources signed = .ok after) :
+    ∃ sidecars, sources.columns blockRoot = some sidecars ∧
+      ∀ column ∈ sources.sampled blockRoot, ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+        isDataColumnSidecarOfBlock preset sidecar blockRoot = true ∧
+        verifyDataColumnSidecar preset config sidecar
+            (fun _ => signed.message.body.blobKzgCommitments
+              ⟨Nat.le_trans (by decide) fulu, before⟩) = true ∧
+          verifyDataColumnSidecarKzgProofs sources.setup sidecar
+            (fun _ => signed.message.body.blobKzgCommitments
+              ⟨Nat.le_trans (by decide) fulu, before⟩) = true := by
+  simp only [onBlock, root, new, bind, Except.bind, Except.mapError, ↓reduceIte,
+    Bool.false_eq_true] at added
+  unfold addBlock at added
+  simp only [bind_ok_iff] at added
+  obtain ⟨_, valid, -⟩ := added
+  -- The block passed the check of its data, which reads the sampled columns.
+  obtain ⟨sidecars, found, covered, checked⟩ :=
+    (validateDataAvailability_ok_of_fulu fulu before).mp
+      (validateOnBlock_ok valid).choose_spec.2.2.1
+  refine ⟨sidecars, found, fun column sampledColumn => ?_⟩
+  obtain ⟨sidecar, mem, same⟩ := covered.resolve_left blobs column sampledColumn
+  exact ⟨sidecar, mem, same, checked sidecar mem⟩
+
+/-- At Fulu, the handler rejects a new block with blobs when the source lacks a sampled column. -/
+theorem onBlock_of_missing {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
+    {sidecars : Array (DataColumnSidecar preset fork)} {column : DataAvailability.ColumnIndex}
+    (fulu : .fusaka ≤ fork) (before : fork < .glamsterdam)
+    (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    (new : ¬ store.blocks.contains blockRoot)
+    (blobs : (signed.message.body.blobKzgCommitments
+      ⟨Nat.le_trans (by decide) fulu, before⟩).data.size ≠ 0)
+    (found : sources.columns blockRoot = some sidecars)
+    (sampledColumn : column ∈ sources.sampled blockRoot)
+    (missing : ∀ sidecar ∈ sidecars, sidecar.index ≠ column) (after : Store preset fork) :
+    store.onBlock config checks sources signed ≠ .ok after := by
+  intro added
+  obtain ⟨returned, returnedFound, all⟩ := onBlock_sampled fulu before root new blobs added
+  rw [found, Option.some.injEq] at returnedFound
+  subst returnedFound
+  obtain ⟨sidecar, mem, same, -⟩ := all column sampledColumn
+  exact missing sidecar mem same
 
 /-- A block keeps each of its two checkpoints, or moves it to one at a greater epoch. -/
 theorem onBlock_checkpointsAdvance {checks : SignatureChecks} {sources : BlockSources preset fork}
@@ -1973,6 +2134,55 @@ theorem onExecutionPayloadEnvelope_of_data_error {checks : SignatureChecks}
     store.onExecutionPayloadEnvelope config checks sources gloas signed = .error e := by
   simp [onExecutionPayloadEnvelope, not_known_of_fresh fresh, blockState_ok_iff.mpr found, data,
     bind, Except.bind]
+
+/-- From Gloas, an accepted envelope for a new payload whose bid has blobs has every sampled column.
+
+Each of them is among the columns that the source returns, each valid against the bid. -/
+theorem onExecutionPayloadEnvelope_sampled {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
+    {signed : SignedExecutionPayloadEnvelope preset fork} {state : BeaconState preset fork}
+    {after : Store preset fork}
+    -- From Heze, the store holds no payload for this block yet.
+    (fresh : .hegota ≤ fork →
+      store.isPayloadVerified gloas signed.message.beaconBlockRoot = false)
+    (found : store.blockStates[signed.message.beaconBlockRoot]? = some state)
+    (blobs : (state.latestExecutionPayloadBid gloas).blobKzgCommitments.data.size ≠ 0)
+    (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after) :
+    ∃ sidecars, sources.columns signed.message.beaconBlockRoot = some sidecars ∧
+      ∀ column ∈ sources.sampled signed.message.beaconBlockRoot,
+        ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+          isDataColumnSidecarOfBlock preset sidecar signed.message.beaconBlockRoot = true ∧
+          verifyDataColumnSidecar preset config sidecar
+              (fun _ => (state.latestExecutionPayloadBid gloas).blobKzgCommitments) = true ∧
+            verifyDataColumnSidecarKzgProofs sources.setup sidecar
+              (fun _ => (state.latestExecutionPayloadBid gloas).blobKzgCommitments) = true := by
+  obtain ⟨held, heldFound, data, -⟩ := onExecutionPayloadEnvelope_ok fresh accepted
+  rw [found, Option.some.injEq] at heldFound
+  subst heldFound
+  obtain ⟨sidecars, columnsFound, covered, checked⟩ := validatePayloadData_ok_iff.mp data
+  refine ⟨sidecars, columnsFound, fun column sampledColumn => ?_⟩
+  obtain ⟨sidecar, mem, same⟩ := covered.resolve_left blobs column sampledColumn
+  exact ⟨sidecar, mem, same, checked sidecar mem⟩
+
+/-- From Gloas, an envelope for a new payload whose bid has blobs fails without a sampled column.
+
+The error is that the columns of the block are unavailable. -/
+theorem onExecutionPayloadEnvelope_of_missing {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
+    {signed : SignedExecutionPayloadEnvelope preset fork} {state : BeaconState preset fork}
+    {sidecars : Array (DataColumnSidecar preset fork)} {column : DataAvailability.ColumnIndex}
+    -- From Heze, the store holds no payload for this block yet.
+    (fresh : .hegota ≤ fork →
+      store.isPayloadVerified gloas signed.message.beaconBlockRoot = false)
+    (found : store.blockStates[signed.message.beaconBlockRoot]? = some state)
+    (blobs : (state.latestExecutionPayloadBid gloas).blobKzgCommitments.data.size ≠ 0)
+    (returned : sources.columns signed.message.beaconBlockRoot = some sidecars)
+    (sampledColumn : column ∈ sources.sampled signed.message.beaconBlockRoot)
+    (missing : ∀ sidecar ∈ sidecars, sidecar.index ≠ column) :
+    store.onExecutionPayloadEnvelope config checks sources gloas signed =
+      .error (.columnsUnavailable signed.message.beaconBlockRoot) :=
+  onExecutionPayloadEnvelope_of_data_error fresh found
+    (validatePayloadData_of_missing blobs returned sampledColumn missing)
 
 /-- For a new payload with the state and the data, an envelope that fails is a transition error. -/
 theorem onExecutionPayloadEnvelope_of_invalid {checks : SignatureChecks}
