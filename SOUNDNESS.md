@@ -6237,7 +6237,8 @@ A removal changes no block that it keeps, and linked bids read only known blocks
 So right after a first invalidation that succeeds, the fork choice store still meets this premise.
 `Reachable` has no step for a removal, so no theorem gives linked bids to a store that takes blocks after one.
 The premise that both stores hold the same blocks fails once the first removal has dropped a block, since the optimistic store keeps every block (`onInvalidatedPayload_spec`).
-A removal on a known root filters the map of blocks, even when it drops no block, and no theorem shows that the filtered map equals the old one.
+A removal on a known root filters the map of blocks, even when it drops no block.
+No theorem shows that the filtered map equals the old one.
 So no theorem covers a second invalidation of the optimistic store that the first one returned, after a first removal that ran a filter.
 Each block checks the parent hash of its bid against the latest block hash of the state that it runs on, and `Reachable.statesKeepBidHashes` names that hash.
 It takes a condition on the anchor state and one on the final store, which are the caller's.
