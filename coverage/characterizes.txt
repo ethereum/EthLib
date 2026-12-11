@@ -25,3 +25,4 @@ EthLib.Consensus.mayBuilderSubmitBid EthLib.Consensus.mayBuilderSubmitBid_eq_ok_
 EthLib.Consensus.Slasher.doubleVoteRecorded EthLib.Consensus.Slasher.doubleVoteRecorded_iff
 EthLib.Consensus.Slasher.surroundedByRecorded EthLib.Consensus.Slasher.surroundedByRecorded_iff
 EthLib.Consensus.Slasher.surroundsRecorded EthLib.Consensus.Slasher.surroundsRecorded_iff
+EthLib.Consensus.DataAvailability.collectGroups EthLib.Consensus.DataAvailability.collectGroups_eq_custodyScan
