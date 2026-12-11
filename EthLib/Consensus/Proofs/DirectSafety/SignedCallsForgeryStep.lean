@@ -474,7 +474,7 @@ theorem twoRunsAggregateAnyFailProbabilityOn_signedSyncCalls_le_coCdhAdvantage_o
     -- Its deposit oracle hashes tagged pairs of key bytes and extra data, not signing roots.
     (adversary : TwoRunsAggregateOnlyAdversary preset n)
     {q qD B : ℕ} (hq : TwoRunsAggregateOnlyHashCallBound adversary q qD)
-    -- Assume that the shared, left and right runs of each forger output have at most `B` blocks.
+    -- Assume that the shared, left and right runs of each forger output total at most `B` blocks.
     --
     -- The replay of a block lists at most `c` aggregate calls of at most `v` keys each.
     --
