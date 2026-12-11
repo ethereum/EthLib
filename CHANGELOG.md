@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `onChainAggregate_checks_of_gossip_of_runKept` (new, `Consensus/Proofs/OnChainAggregate.lean`) carries, from Electra and within one fork, the two checks of `onChainAggregate_checks_of_gossip` from the vote state to the state of a block, when both follow one common state by runs (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  `SigningContextKept` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) names what a run keeps for a signature check: the registry keys as a prefix, the fork versions and the genesis validators root; `signingContextKept_advanceSlot` and `signingContextKept_processBlock` build it.
+  `SigningContextKept` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) names what a run keeps for a signature check: the registry keys as a prefix, the fork versions and the genesis validators root; `signingContextKept_advanceSlot`, `signingContextKept_processBlock`, `signingContextKept_processSlots` and `signingContextKept_stateTransition` build it, as their `runKept_` counterparts build `RunKept`.
   `SigningContextKept.isValidIndexedAttestation` and `RunKept.attestationChecks` (new, same file) carry the indexed check, and both checks, between two states that follow one common state.
   `CommitteesKept.attestationCommitteesSize` and `CommitteesKept.checkAttestationCommittees` (new, `Consensus/Proofs/Transition/Committees.lean`) carry the walk over the committees and, from Electra, the committee check between two states with the same committees.
   No existing statement changes.

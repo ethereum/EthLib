@@ -20,6 +20,8 @@ Two such runs from one state carry the committee check and the indexed check of 
 
 namespace EthLib.Consensus
 
+open Base
+
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
   {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
 
@@ -55,6 +57,35 @@ theorem signingContextKept_processBlock {block : BeaconBlock preset fork}
     SigningContextKept state after :=
   let frame := frame_processBlock computed
   ⟨frame.pubkeysPrefix, frame.forkVersions, frame.genesisValidatorsRoot⟩
+
+/-- Some count of slots keeps what a signature check reads. -/
+private theorem signingContextKept_advanceSlots :
+    ∀ {count : Nat} {state after : BeaconState preset fork},
+      advanceSlots config checks count state = .ok after → SigningContextKept state after
+  | 0, state, after, computed => by
+    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
+    exact computed ▸ SigningContextKept.refl state
+  | count + 1, state, after, computed => by
+    simp only [advanceSlots, bind_ok_iff] at computed
+    obtain ⟨next, nextOk, rest⟩ := computed
+    exact (signingContextKept_advanceSlot nextOk).trans (signingContextKept_advanceSlots rest)
+
+/-- Advancing to a later slot keeps what a signature check reads. -/
+theorem signingContextKept_processSlots {slot : Slot}
+    (computed : processSlots config checks state slot = .ok after) :
+    SigningContextKept state after := by
+  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
+  obtain ⟨-, -, advanced⟩ := computed
+  exact signingContextKept_advanceSlots advanced
+
+/-- The state transition of a block keeps what a signature check reads. -/
+theorem signingContextKept_stateTransition {signed : SignedBeaconBlock preset fork}
+    {validateResult : Bool}
+    (computed : stateTransition config checks engine state signed validateResult = .ok after) :
+    SigningContextKept state after := by
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  exact (signingContextKept_processSlots run.advancedOk).trans
+    (signingContextKept_processBlock run.block.processedOk)
 
 /-- An indexed attestation valid in one state is valid in another that keeps one common context.
 
