@@ -1188,7 +1188,7 @@ theorem exists_mem_syncAggregateChecks_of_mem_syncAggregateCalls {g a : ForkedBe
 
 /-- From Altair, take a sync aggregate call of a run from genesis.
 
-Each of its keys is the key of a deposit of the run, for each time that the call lists it.
+Each of its keys is the key of a deposit of the run.
 
 The deposit is one of the genesis or one that a block of the run carries.
 
@@ -1218,12 +1218,15 @@ The block's own check may have read other keys, and the call may list no key. -/
 theorem syncAggregateCalls_verified {g a : ForkedBeaconState preset}
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
     {phase0 : g.fork = .phase0}
+    -- Assume that the run checks signatures with BLS.
+    (bls : checks = .bls)
     (initialized :
-      initializeBeaconStateFromEth1 config .bls eth1BlockHash eth1Timestamp deposits phase0 =
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
-    {run : Run config .bls g a} {call : Array BLSPubkey × ByteArray × BLSSignature}
+    {run : Run config checks g a} {call : Array BLSPubkey × ByteArray × BLSSignature}
     (hcall : call ∈ syncAggregateCalls run) :
     syncAggregateVerify .bls call.1 call.2.1 call.2.2 = true := by
+  subst bls
   obtain ⟨c, block, after, altair, called⟩ := hcall
   obtain ⟨root, domain, signingRoot, rootOk, domainOk, signingRootOk, rfl⟩ :=
     syncAggregateCall_eq_some_iff.mp called
@@ -1244,14 +1247,16 @@ The call is one of a run from genesis under the BLS checks. -/
 theorem syncAggregateCalls_fastAggregateVerify {g a : ForkedBeaconState preset}
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
     {phase0 : g.fork = .phase0}
+    -- Assume that the run checks signatures with BLS.
+    (bls : checks = .bls)
     (initialized :
-      initializeBeaconStateFromEth1 config .bls eth1BlockHash eth1Timestamp deposits phase0 =
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
-    {run : Run config .bls g a} {call : Array BLSPubkey × ByteArray × BLSSignature}
+    {run : Run config checks g a} {call : Array BLSPubkey × ByteArray × BLSSignature}
     (hcall : call ∈ syncAggregateCalls run) (listed : call.1 ≠ #[]) :
     SignatureChecks.bls.fastAggregateVerify call.1 call.2.1 call.2.2 = true :=
   (syncAggregateVerify_of_ne_empty listed _ _).symm.trans
-    (syncAggregateCalls_verified initialized hcall)
+    (syncAggregateCalls_verified bls initialized hcall)
 
 /-- From Altair, each block of the run has its sync aggregate call: each read of the call succeeds.
 
