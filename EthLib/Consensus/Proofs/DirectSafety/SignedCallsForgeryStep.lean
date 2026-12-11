@@ -68,12 +68,9 @@ def TwoRunsAggregateForgery.signedPayloadCallList (f : TwoRunsAggregateForgery p
 /-- The key of a header call of either run from genesis has an accepted deposit in the runs. -/
 theorem TwoRunsAggregateForgery.exists_hasDeposit_of_mem_headerCalls
     (f : TwoRunsAggregateForgery preset) {call : BLSPubkey × ByteArray × BLSSignature}
-    (hcall : call ∈ f.toTwoRuns.headerCalls) : ∃ data, f.HasDeposit call.1 data := by
-  rcases hcall with hleft | hright
-  · obtain ⟨data, hin, hpk, hval⟩ := verifyCalls_deposited f.initialized hleft
-    exact ⟨data, hin.imp_right Or.inl, hpk, hval⟩
-  · obtain ⟨data, hin, hpk, hval⟩ := verifyCalls_deposited f.initialized hright
-    exact ⟨data, hin.imp_right Or.inr, hpk, hval⟩
+    (hcall : call ∈ f.toTwoRuns.headerCalls) : ∃ data, f.HasDeposit call.1 data :=
+  f.exists_hasDeposit_of_left_or_right
+    (hcall.imp (verifyCalls_deposited f.initialized ·) (verifyCalls_deposited f.initialized ·))
 
 /-- When EthLib's header check accepts a forgery on two runs, a signed call wins at concrete hashes.
 
@@ -116,19 +113,17 @@ theorem exists_winsOn_signedCalls_of_not_bls (f : TwoRunsAggregateForgery preset
       ({ f with call := call } : TwoRunsAggregateForgery preset).depositHashPoints := by
   rcases hfail with aggregate | header
   · obtain ⟨call, hw⟩ := exists_wins_of_not_bls_aggregateSoundOn f hbls pks signed aggregate
-    exact ⟨call, Or.inl hw.1, hw.2⟩
+    exact ⟨call, TwoRunsAggregateForgery.WinsOn.mono (fun _ => Set.subset_union_left) hw⟩
   · exact exists_winsOn_signedCalls_of_not_bls_verifySoundOn f hbls pks signed header
 
 /-- Every key of a payload attestation call of either run from genesis has an accepted deposit. -/
 theorem TwoRunsAggregateForgery.exists_hasDeposit_of_mem_payloadAttestationCalls
     (f : TwoRunsAggregateForgery preset) {call : Array BLSPubkey × ByteArray × BLSSignature}
     (hcall : call ∈ f.toTwoRuns.payloadAttestationCalls) {key : BLSPubkey}
-    (hkey : key ∈ call.1) : ∃ data, f.HasDeposit key data := by
-  rcases hcall with hleft | hright
-  · obtain ⟨data, hin, hpk, hval⟩ := payloadAttestationCalls_deposited f.initialized hleft hkey
-    exact ⟨data, hin.imp_right Or.inl, hpk, hval⟩
-  · obtain ⟨data, hin, hpk, hval⟩ := payloadAttestationCalls_deposited f.initialized hright hkey
-    exact ⟨data, hin.imp_right Or.inr, hpk, hval⟩
+    (hkey : key ∈ call.1) : ∃ data, f.HasDeposit key data :=
+  f.exists_hasDeposit_of_left_or_right (hcall.imp
+    (payloadAttestationCalls_deposited f.initialized · hkey)
+    (payloadAttestationCalls_deposited f.initialized · hkey))
 
 /-- When an EthLib check fails on the calls of two runs, a signed or payload call wins.
 
@@ -147,12 +142,10 @@ theorem exists_winsOn_signedPayloadCalls_of_not_bls (f : TwoRunsAggregateForgery
     ∃ call, ({ f with call := call } : TwoRunsAggregateForgery preset).WinsOn
       TwoRuns.signedPayloadCalls pks signed (hashPoint call.2.1)
       ({ f with call := call } : TwoRunsAggregateForgery preset).depositHashPoints := by
-  rcases hfail with aggregate | header | payload
-  · obtain ⟨call, hw⟩ := exists_winsOn_signedCalls_of_not_bls f hbls pks signed (.inl aggregate)
-    exact ⟨call, Or.inl hw.1, hw.2⟩
-  · obtain ⟨call, hw⟩ := exists_winsOn_signedCalls_of_not_bls f hbls pks signed (.inr header)
-    exact ⟨call, Or.inl hw.1, hw.2⟩
-  · exact exists_winsOn_of_not_bls_aggregateSoundOn f hbls pks signed TwoRuns.signedPayloadCalls _
+  rcases or_assoc.mpr hfail with signedFail | payload
+  · obtain ⟨call, hw⟩ := exists_winsOn_signedCalls_of_not_bls f hbls pks signed signedFail
+    exact ⟨call, hw.mono fun _ => Set.subset_union_left⟩
+  · exact exists_winsOn_of_not_bls_aggregateSoundOn f hbls pks signed TwoRuns.signedPayloadCalls
       (fun _ member => Or.inr member)
       (fun _ member _ hkey => f.exists_hasDeposit_of_mem_payloadAttestationCalls member hkey)
       payload
@@ -216,7 +209,7 @@ theorem TwoRunsAggregateForgery.mem_signedPayloadCallList (f : TwoRunsAggregateF
   · exact List.mem_append_left _ (f.mem_signedCallList signed)
   · exact List.mem_append_right _ (f.toTwoRuns.mem_payloadAttestationCallList payload)
 
-/-- The signed and payload call list of at most `B` blocks has at most `B` times a block's calls.
+/-- Runs of at most `B` blocks list at most `B` times the most signed and payload calls of a block.
 
 The same holds for their keys, counted each time a call lists them. -/
 theorem TwoRunsAggregateForgery.signedPayloadCallList_bounds (f : TwoRunsAggregateForgery preset)

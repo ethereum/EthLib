@@ -17,10 +17,14 @@ Not yet released.
   `Run.payloadAttestationCallList` (new, `Consensus/Proofs/DirectSafety/PayloadAttestationCalls.lean`) lists the payload attestation calls of a run by replaying each block through its operations, and `Run.mem_payloadAttestationCallList` (new, same file) shows that it holds them all.
   `Run.length_payloadAttestationCallList_le` and `Run.keys_size_le_of_mem_payloadAttestationCallList` (both new, same file) bound the list by `MAX_PAYLOAD_ATTESTATIONS` calls per block and each call by `PTC_SIZE` keys.
   `DirectSafety.keys_size_le_of_indexedPayloadCall` (new, same file) bounds the keys of one call, and `DirectSafety.TwoRuns.keyCount_payloadAttestationCallList_le` (new, `Consensus/Proofs/DirectSafety/SignedCallsForgeryStep.lean`) the keys of the list of two runs.
-  `DirectSafety.exists_winsOn_of_not_bls_aggregateSoundOn` (new, `Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`) turns a failed aggregate check on any calls with deposits into a winning call, and the existing aggregate form now reads it.
+  `DirectSafety.exists_winsOn_of_not_bls_aggregateSoundOn` (new, `Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`) turns a failed aggregate check on any calls with deposits into a winning call among any set that holds them, and the existing aggregate form now reads it.
+  `DirectSafety.TwoRunsAggregateForgery.exists_hasDeposit_of_left_or_right` and `DirectSafety.TwoRunsAggregateForgery.WinsOn.mono` (both new, same file) lift a deposit of either run to the two runs, and a win among some calls to a win among more.
+  The deposit and win lemmas of the aggregate, header and payload attestation calls read them.
   `DirectSafety.checkCall` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) is the call of an aggregate check.
-  The existing `DirectSafety.indexedCall` is now its instance, with its statement unchanged, and `DirectSafety.indexedPayloadCall` (new, same file) is the payload instance.
+  The existing `DirectSafety.indexedCall` is now its instance, with its type and the statement of `DirectSafety.indexedCall_eq_some_iff` unchanged, and `DirectSafety.indexedPayloadCall` (new, same file) is the payload instance.
+  `DirectSafety.size_of_checkCall_eq_some` (new, same file) counts one key for each signer, and both key bounds of one call read it.
   `DirectSafety.TwoRuns.of_mem_stepList` (new, `Consensus/Proofs/DirectSafety/SignedForgery.lean`) gives a value of the list of two runs each property of the values of every run's list, and both key counts read it.
+  `Run.of_mem_stepList` (new, `Consensus/Proofs/Transition/Trace.lean`) gives each value of a run's list a property that each block's values have, and the key bounds of the aggregate and payload attestation lists read it.
   The body of the definition `DirectSafety.payloadAttestationCalls` changes, as listed under changes that break callers.
 
 - In Lean, the simplified SWU map of the hash to G2 equals a model of RFC 9380 §6.6.2, for every square root that is correct on the squares (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

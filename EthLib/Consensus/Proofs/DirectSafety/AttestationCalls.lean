@@ -153,10 +153,9 @@ theorem keys_size_le_of_indexedCall {fork : Fork} {state : BeaconState preset fo
     {indexed : IndexedAttestation preset fork} {call : Array BLSPubkey × ByteArray × BLSSignature}
     (called : indexedCall config state indexed = some call) :
     call.1.size ≤ preset.largestAttesters := by
-  obtain ⟨-, -, mapped, -, -, -⟩ := indexedCall_eq_some_iff.mp called
-  have sized := (array_mapM_ok mapped).1
+  have sized := size_of_checkCall_eq_some called
   have limit := indexed.attestingIndices.size_le_limit
-  simp only [List.size_toArray, Array.length_toList] at sized
+  simp only [Array.length_toList] at sized
   unfold Preset.largestAttesters
   by_cases electra : Fork.pectra ≤ fork
   · have bound := maxAttesters_of_le (preset := preset) electra
@@ -240,11 +239,8 @@ theorem _root_.EthLib.Consensus.Run.keys_size_le_of_mem_aggregateCallList
     ∀ {last : ForkedBeaconState preset} {run : Run config checks first last}
       {call : Array BLSPubkey × ByteArray × BLSSignature},
       call ∈ run.aggregateCallList → call.1.size ≤ preset.largestAttesters
-  | _, _, _, member => by
-    obtain ⟨_, _, step, -, inStep⟩ := Run.exists_of_mem_stepList _ member
-    cases step with
-    | slot _ => simp [Step.aggregateCallList] at inStep
-    | block engine signed _ _ => exact keys_size_le_of_mem_blockAggregateCalls inStep
+  | _, _, _, member => Run.of_mem_stepList _ (P := fun call => call.1.size ≤ _) (fun _ => rfl)
+      (fun _ _ _ _ _ => keys_size_le_of_mem_blockAggregateCalls) member
 
 /-- A run gives at most the bound on the calls of a block, for each of its blocks. -/
 theorem _root_.EthLib.Consensus.Run.length_aggregateCallList_le

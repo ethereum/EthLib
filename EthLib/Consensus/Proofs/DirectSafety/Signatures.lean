@@ -109,6 +109,16 @@ theorem checkCall_eq_some_iff {α : Type} [SszType α] {fork : Fork}
   · rintro ⟨domain, root, keysOk, domainOk, rootOk, rfl, rfl⟩
     exact ⟨_, keysOk, domain, domainOk, root, rootOk, rfl, rfl, rfl⟩
 
+/-- The call of a check holds one key for each signer. -/
+theorem size_of_checkCall_eq_some {α : Type} [SszType α] {fork : Fork}
+    {state : BeaconState preset fork} {indices : List ValidatorIndex} {domainType : DomainType}
+    {epoch : Epoch} {data : α} {signature : BLSSignature}
+    {call : Array BLSPubkey × ByteArray × BLSSignature}
+    (called : checkCall config state indices domainType epoch data signature = some call) :
+    call.1.size = indices.length := by
+  obtain ⟨-, -, mapped, -, -, -⟩ := checkCall_eq_some_iff.mp called
+  simpa using (array_mapM_ok mapped).1
+
 /-- The call of a check of an indexed attestation on a state, when each of its reads succeeds.
 
 It holds the keys that the check reads, the signing root as bytes, and the signature. -/

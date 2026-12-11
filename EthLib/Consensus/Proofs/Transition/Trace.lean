@@ -392,6 +392,27 @@ theorem Run.exists_of_mem_stepList {γ : Type}
       exact ⟨x, y, earlierStep, .earlier contained step, inStep⟩
     · exact ⟨_, _, step, .last pre step, last⟩
 
+/-- Each value of a run has a property, when `f` gives no value at a slot.
+
+This holds when each value that `f` gives at a block has it. -/
+theorem Run.of_mem_stepList {γ : Type}
+    (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ) {P : γ → Prop}
+    -- Assume that `f` gives no value at a slot.
+    (slot : ∀ {x y : ForkedBeaconState preset} (ok : advanceSlotAcross config checks x = .ok y),
+      f (.slot ok) = [])
+    -- Assume that each value that `f` gives at a block has the property.
+    (each : ∀ {fork : Fork} {before after : BeaconState preset fork}
+      (engine : ExecutionEngine preset fork) (signed : SignedBeaconBlock preset fork)
+      (due : upgradeDue config ⟨fork, before⟩ = false)
+      (ok : applySignedBlock config checks engine before signed true = .ok after),
+      ∀ value ∈ f (.block engine signed due ok), P value)
+    {first last : ForkedBeaconState preset} {run : Run config checks first last} {value : γ}
+    (member : value ∈ run.stepList f) : P value := by
+  obtain ⟨_, _, step, -, inStep⟩ := Run.exists_of_mem_stepList f member
+  cases step with
+  | slot ok => simp [slot ok] at inStep
+  | block engine signed due ok => exact each engine signed due ok _ inStep
+
 /-- A run gives at most `bound` values for each of its blocks, when `f` gives none at a slot. -/
 theorem Run.length_stepList_le {γ : Type}
     (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ) (bound : Nat)

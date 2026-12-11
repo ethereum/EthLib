@@ -31,10 +31,7 @@ def payloadAttestationCall {fork : Fork} (config : Config) (gloas : .glamsterdam
 
 /-- The payload attestation calls of a block, from the state before it.
 
-From Gloas the block is replayed through its operations.
-
-The payload attestations keep the state, so the fold restarts from the state after the operations.
--/
+From Gloas the block is replayed through its operations. -/
 def blockPayloadAttestationCalls {fork : Fork} (config : Config) (checks : SignatureChecks)
     (engine : ExecutionEngine preset fork) (before : BeaconState preset fork)
     (block : BeaconBlock preset fork) : List (Array BLSPubkey × ByteArray × BLSSignature) :=
@@ -46,6 +43,7 @@ def blockPayloadAttestationCalls {fork : Fork} (config : Config) (checks : Signa
           before.latestBlockHeader.slot with
       | .error _ => []
       | .ok operated =>
+        -- The payload attestations keep the state, so their fold can start after the operations.
         foldlMCollect (processPayloadAttestation config checks · gloas ·)
           (payloadAttestationCall config gloas) operated
           (block.body.payloadAttestations gloas).data.toList
@@ -95,7 +93,7 @@ theorem length_blockPayloadAttestationCalls_le {fork : Fork}
       preset.MAX_PAYLOAD_ATTESTATIONS.toNat := by
   unfold blockPayloadAttestationCalls
   split
-  · rename_i gloas
+  next gloas =>
     split
     · simp
     split
@@ -115,10 +113,9 @@ theorem keys_size_le_of_indexedPayloadCall {fork : Fork} {state : BeaconState pr
     {call : Array BLSPubkey × ByteArray × BLSSignature}
     (called : indexedPayloadCall config state indexed = some call) :
     call.1.size ≤ preset.PTC_SIZE.toNat := by
-  obtain ⟨-, -, mapped, -, -, -⟩ := indexedPayloadCall_eq_some_iff.mp called
-  have sized := (array_mapM_ok mapped).1
+  have sized := size_of_checkCall_eq_some called
   have limit := indexed.attestingIndices.bound
-  simp only [List.size_toArray, Array.length_toList] at sized
+  simp only [Array.length_toList] at sized
   omega
 
 /-- Each payload attestation call of a block lists at most one key for each seat of the committee.
@@ -147,13 +144,10 @@ theorem _root_.EthLib.Consensus.Run.keys_size_le_of_mem_payloadAttestationCallLi
     ∀ {last : ForkedBeaconState preset} {run : Run config checks first last}
       {call : Array BLSPubkey × ByteArray × BLSSignature},
       call ∈ run.payloadAttestationCallList → call.1.size ≤ preset.PTC_SIZE.toNat
-  | _, _, _, member => by
-    obtain ⟨_, _, step, -, inStep⟩ := Run.exists_of_mem_stepList _ member
-    cases step with
-    | slot _ => simp [Step.payloadAttestationCallList] at inStep
-    | block engine signed _ _ => exact keys_size_le_of_mem_blockPayloadAttestationCalls inStep
+  | _, _, _, member => Run.of_mem_stepList _ (P := fun call => call.1.size ≤ _) (fun _ => rfl)
+      (fun _ _ _ _ _ => keys_size_le_of_mem_blockPayloadAttestationCalls) member
 
-/-- A run gives at most one payload attestation call for each payload attestation of a block. -/
+/-- A run gives at most the block limit on payload attestation calls, for each of its blocks. -/
 theorem _root_.EthLib.Consensus.Run.length_payloadAttestationCallList_le
     {first : ForkedBeaconState preset} :
     ∀ {last : ForkedBeaconState preset} (run : Run config checks first last),
