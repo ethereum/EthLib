@@ -107,12 +107,19 @@ theorem twist_equation_iff {B : F} (hB : B ≠ 0) (u v : F) :
     linear_combination h
   · linear_combination B ^ 3 * h
 
-/-- The u-coordinate `x / B` of a point of a twist, and `0` at infinity. -/
+/-- The discriminant of a twist is `16 B^6 (A^2 - 4)`. -/
+theorem twist_discriminant_eq (A B : F) : (twist A B).Δ = 16 * B ^ 6 * (A ^ 2 - 4) := by
+  simp only [WeierstrassCurve.Δ, b₂, b₄, b₆, b₈, twist]
+  ring
+
+/-- The u-coordinate `x / B` of a point, in the coordinates of the twist by `B`.
+
+It is `0` at infinity. -/
 def twistUCoord (B : F) {W : WeierstrassCurve.Affine F} : W.Point → F
   | .zero => 0
   | .some x _ _ => x / B
 
-/-- `(X : Z)` is a nonzero multiple of `(x : B)` for the point `(x, y)` of a twist.
+/-- `(X : Z)` is a nonzero multiple of `(x : B)` for the point `(x, y)` of the twist by `B`.
 
 At infinity, it is a nonzero multiple of `(1 : 0)`. -/
 def TwistRepresents (B : F) {W : WeierstrassCurve.Affine F} (X Z : F) (Q : W.Point) : Prop :=

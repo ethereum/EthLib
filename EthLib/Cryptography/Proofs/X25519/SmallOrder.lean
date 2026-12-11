@@ -22,6 +22,12 @@ namespace EthLib.Cryptography.X25519
 
 open MontgomeryCurve
 
+/-- A clamped scalar is a multiple of 8, so it sends a point whose order divides 8 to zero. -/
+theorem decodeScalar_nsmul_eq_zero {G : Type*} [AddMonoid G] (key : Key) {P : G}
+    (h8 : 8 • P = 0) : decodeScalar key • P = 0 := by
+  obtain ⟨m, hm⟩ := Nat.dvd_of_mod_eq_zero (decodeScalar_mod_eight key)
+  rw [hm, mul_comm, mul_smul, h8, nsmul_zero]
+
 /-- X25519 of the u-coordinate of a point whose order divides 8 is 32 zero bytes, for every key.
 
 The input may be any encoding that decodes to the u-coordinate of the point. -/
@@ -33,11 +39,9 @@ theorem x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero (key u : Key)
     exact x25519_eq_encodeUCoordinate_zero_of_decodeUCoordinate_eq_zero key u
       ((map_eq_zero_iff _ toZMod.injective).mp (hu.trans hP))
   · -- A clamped scalar is a multiple of 8, so it sends the point to the point at infinity.
-    have hk : decodeScalar key • P = 0 := by
-      obtain ⟨m, hm⟩ := Nat.dvd_of_mod_eq_zero (decodeScalar_mod_eight key)
-      rw [hm, mul_comm, mul_smul, h8, nsmul_zero]
     rw [← x25519_encodeUCoordinate_decodeUCoordinate,
-      ← toZMod.symm_apply_apply (decodeUCoordinate u), hu, x25519_encodeUCoordinate key P hP, hk]
+      ← toZMod.symm_apply_apply (decodeUCoordinate u), hu, x25519_encodeUCoordinate key P hP,
+      decodeScalar_nsmul_eq_zero key h8]
     rfl
 
 end EthLib.Cryptography.X25519

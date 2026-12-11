@@ -70,6 +70,7 @@ public import EthLib.Cryptography.Proofs.X25519.Field
 public import EthLib.Cryptography.Proofs.X25519.Ladder
 public import EthLib.Cryptography.Proofs.X25519.Agreement
 public import EthLib.Cryptography.Proofs.X25519.SmallOrder
+public import EthLib.Cryptography.Proofs.X25519.Twist
 public import EthLib.Cryptography.Proofs.ChaCha20Poly1305
 public import EthLib.Cryptography.Proofs.Octets
 public import EthLib.Cryptography.Proofs.ChaCha20Poly1305.Rfc8439
