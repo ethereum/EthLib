@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the gossip rules of PQ are characterized (`Consensus/Proofs/Gossip/Pq.lean`, new; part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `Config.gossipTopics_of_pq` lists the ten kinds of topics of PQ, and `Config.removed_not_mem_gossipTopics_of_pq` excludes the exits, the sync committee, the credential changes, the light client updates and the blob sidecars.
+  `aggregateSignaturesOutcome_of_pq` and `aggregateSignaturesOutcome_eq_accept_iff_of_pq` give the checks of an aggregate at PQ: its aggregator is in the aggregation committee, its leanXMSS signature verifies, and its proof verifies, under the checks given, for its statements.
+  `validateAggregateInCommittee_eq_accept_iff_of_pq` gives every condition under which an aggregate in a given committee passes the checks of the aggregate topic at PQ.
+  `syncCommitteeOfPeriod_of_pq` and `syncCommitteeOfPeriod_eq_some_iff` say which sync committee a state holds: none from PQ, the current and the next one before.
+
 - In Lean on the PQ branch, each leanXMSS signature of an honest validator or builder is exactly the signature of its signing root at the leaf given (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `xmssSignAtEpoch_eq_ok_iff` (`Consensus/Proofs/HonestValidator.lean`), and `get*XmssSignature_eq_ok_iff` for blocks, attestations, aggregates, payload attestations and preferences (`Consensus/Proofs/XmssLeaves.lean`) and for bids and envelopes (`Consensus/Proofs/HonestBuilder.lean`).
   The `_signsAt` theorems are now their forward directions; `coverage/characterizes.txt` claims the new theorems.
