@@ -278,6 +278,42 @@ theorem verifyExecutionPayloadEnvelopeSignature_of_sign {config : Config}
 
 /-! ## leanXMSS signatures from PQ -/
 
+/-- From PQ the bid signature at a leaf is the signature of the signing root of the bid there.
+
+It fails only when that root does. -/
+theorem getExecutionPayloadBidXmssSignature_eq_ok_iff {config : Config} {signerFork : Base.Fork}
+    {signer : BeaconState preset signerFork} {prover : XMSSProver}
+    {bid : ExecutionPayloadBid preset fork} {key : Bytes32} {leaf : UInt64}
+    {signature : XMSSSignature} :
+    getExecutionPayloadBidXmssSignature config signer prover bid key leaf = .ok signature ↔
+      ∃ root, executionPayloadBidSigningRoot config signer bid = .ok root ∧
+        signature = prover.sign key leaf root := by
+  unfold getExecutionPayloadBidXmssSignature
+  simp only [bind_ok_iff, mapError_ok_iff, liftSsz_ok, pure, Except.pure, Except.ok.injEq]
+  constructor
+  · rintro ⟨root, rooted, signed⟩
+    exact ⟨root, rooted, signed.symm⟩
+  · rintro ⟨root, rooted, rfl⟩
+    exact ⟨root, rooted, rfl⟩
+
+/-- From PQ the envelope signature at a leaf is the signature of its builder signing root there.
+
+The root is under the builder domain at the current epoch of the state. -/
+theorem getExecutionPayloadEnvelopeXmssSignature_eq_ok_iff {config : Config}
+    {prover : XMSSProver} {envelope : ExecutionPayloadEnvelope preset fork} {key : Bytes32}
+    {leaf : UInt64} {signature : XMSSSignature} :
+    getExecutionPayloadEnvelopeXmssSignature config state prover envelope key leaf =
+        .ok signature ↔
+      ∃ root, builderSigningRoot config state envelope = .ok root ∧
+        signature = prover.sign key leaf root := by
+  unfold getExecutionPayloadEnvelopeXmssSignature
+  simp only [bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq]
+  constructor
+  · rintro ⟨root, rooted, signed⟩
+    exact ⟨root, rooted, signed.symm⟩
+  · rintro ⟨root, rooted, rfl⟩
+    exact ⟨root, rooted, rfl⟩
+
 /-- From PQ a bid signature signs the signing root of the bid at the leaf given. -/
 theorem getExecutionPayloadBidXmssSignature_signsAt {config : Config} {signerFork : Base.Fork}
     {signer : BeaconState preset signerFork} {prover : XMSSProver}
@@ -286,12 +322,8 @@ theorem getExecutionPayloadBidXmssSignature_signsAt {config : Config} {signerFor
     (signed : getExecutionPayloadBidXmssSignature config signer prover bid key leaf =
       .ok signature) :
     ∃ root, executionPayloadBidSigningRoot config signer bid = .ok root ∧
-      signature = prover.sign key leaf root := by
-  unfold getExecutionPayloadBidXmssSignature at signed
-  obtain ⟨root, rooted, signed⟩ := bind_ok_iff.mp signed
-  rw [mapError_ok_iff] at rooted
-  simp only [pure, Except.pure, Except.ok.injEq] at signed
-  exact ⟨root, liftSsz_ok.mp rooted, signed.symm⟩
+      signature = prover.sign key leaf root :=
+  getExecutionPayloadBidXmssSignature_eq_ok_iff.mp signed
 
 /-- From PQ an envelope signature signs the builder signing root of the envelope at the leaf given.
 
@@ -302,12 +334,8 @@ theorem getExecutionPayloadEnvelopeXmssSignature_signsAt {config : Config} {prov
     (signed : getExecutionPayloadEnvelopeXmssSignature config state prover envelope key leaf =
       .ok signature) :
     ∃ root, builderSigningRoot config state envelope = .ok root ∧
-      signature = prover.sign key leaf root := by
-  unfold getExecutionPayloadEnvelopeXmssSignature at signed
-  obtain ⟨root, rooted, signed⟩ := bind_ok_iff.mp signed
-  rw [mapError_ok_iff] at rooted
-  simp only [pure, Except.pure, Except.ok.injEq] at signed
-  exact ⟨root, rooted, signed.symm⟩
+      signature = prover.sign key leaf root :=
+  getExecutionPayloadEnvelopeXmssSignature_eq_ok_iff.mp signed
 
 /-- From PQ a bid that its builder signs with leanXMSS passes the check of its signature.
 

@@ -79,6 +79,24 @@ theorem isValidSignatureAtEpoch_of_signAtEpoch {α : Type} [SszType α]
   simp only [domained, rooted, bind, Except.bind, Except.mapError, pure, Except.pure]
   exact congrArg Except.ok verifies
 
+/-- From PQ a leanXMSS signature at an epoch is the signature of the signing root there.
+
+It is made at the leaf given, and fails only when the domain or the root does. -/
+theorem xmssSignAtEpoch_eq_ok_iff {α : Type} [SszType α] {state : BeaconState preset fork}
+    {prover : XMSSProver} {domainType : DomainType} {epoch : Epoch} {object : α}
+    {leafIndex : UInt64} {key : Bytes32} {signature : XMSSSignature} :
+    xmssSignAtEpoch config state prover domainType epoch object leafIndex key = .ok signature ↔
+      ∃ domain root, getDomain config state domainType (some epoch) = .ok domain ∧
+        computeSigningRoot object domain = .ok root ∧
+        signature = prover.sign key leafIndex root := by
+  unfold xmssSignAtEpoch
+  simp only [bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq]
+  constructor
+  · rintro ⟨domain, domained, root, rooted, signed⟩
+    exact ⟨domain, root, domained, rooted, signed.symm⟩
+  · rintro ⟨domain, root, domained, rooted, rfl⟩
+    exact ⟨domain, domained, root, rooted, rfl⟩
+
 /-- From PQ a leanXMSS signature at an epoch signs the signing root there, at the leaf given. -/
 theorem xmssSignAtEpoch_ok {α : Type} [SszType α] {state : BeaconState preset fork}
     {prover : XMSSProver} {domainType : DomainType} {epoch : Epoch} {object : α}
@@ -86,13 +104,8 @@ theorem xmssSignAtEpoch_ok {α : Type} [SszType α] {state : BeaconState preset 
     (signed : xmssSignAtEpoch config state prover domainType epoch object leafIndex key =
       .ok signature) :
     ∃ domain root, getDomain config state domainType (some epoch) = .ok domain ∧
-      computeSigningRoot object domain = .ok root ∧ signature = prover.sign key leafIndex root := by
-  unfold xmssSignAtEpoch at signed
-  obtain ⟨domain, domained, signed⟩ := bind_ok_iff.mp signed
-  obtain ⟨root, rooted, signed⟩ := bind_ok_iff.mp signed
-  rw [mapError_ok_iff] at domained rooted
-  simp only [pure, Except.pure, Except.ok.injEq] at signed
-  exact ⟨domain, root, domained, rooted, signed.symm⟩
+      computeSigningRoot object domain = .ok root ∧ signature = prover.sign key leafIndex root :=
+  xmssSignAtEpoch_eq_ok_iff.mp signed
 
 /-- From PQ a leanXMSS signature at an epoch passes the check of a signature of the fork there.
 

@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, each leanXMSS signature of an honest validator or builder is exactly the signature of its signing root at the leaf given (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `xmssSignAtEpoch_eq_ok_iff` (`Consensus/Proofs/HonestValidator.lean`), and `get*XmssSignature_eq_ok_iff` for blocks, attestations, aggregates, payload attestations and preferences (`Consensus/Proofs/XmssLeaves.lean`) and for bids and envelopes (`Consensus/Proofs/HonestBuilder.lean`).
+  The `_signsAt` theorems are now their forward directions; `coverage/characterizes.txt` claims the new theorems.
+
 - In Lean on the PQ branch, the preregistration requests are characterized (`Consensus/Proofs/Transition/Preregistrations.lean`; part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `processValidatorPreregistrationRequest_eq_ok_iff` and `processBuilderPreregistrationRequest_eq_ok_iff`: a request stores a record with its key, its credentials and, for a validator, its VRF root, expiring `PREREGISTRATION_EXPIRY_EPOCHS` after the current epoch, exactly when the list has room and the key has no record, and, for a validator, no validator holds the key and no pending deposit names it, or, for a builder, no builder holds it; a request that fails these checks leaves the state unchanged. The `_eq_error_iff` theorems give the one failure, an expiry epoch past 64 bits; `isPendingXmssKey_iff` reads the pending check.
   `*_pubkeys_nodup`: each request, each validator or builder deposit that uses a record and the expiry keep at most one record per key.

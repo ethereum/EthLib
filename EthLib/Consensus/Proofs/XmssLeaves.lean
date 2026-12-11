@@ -32,6 +32,74 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
 /-! ## The duties sign at the leaves given -/
 
+/-- From PQ the block signature at a leaf is the signature of the block root there.
+
+The root is under the proposer domain at the epoch of the slot. -/
+theorem getBlockXmssSignature_eq_ok_iff {state : BeaconState preset fork} {prover : XMSSProver}
+    {block : BeaconBlock preset fork} {key : Bytes32} {leaf : UInt64}
+    {signature : XMSSSignature} :
+    getBlockXmssSignature config state prover block key leaf = .ok signature ↔
+      ∃ domain root, getDomain config state DOMAIN_BEACON_PROPOSER
+          (some (computeEpochAtSlot preset block.slot)) = .ok domain ∧
+        computeSigningRoot block domain = .ok root ∧ signature = prover.sign key leaf root :=
+  xmssSignAtEpoch_eq_ok_iff
+
+/-- From PQ the attestation signature at a leaf is the signature of the root of its data there.
+
+The root is under the attester domain at the target epoch. -/
+theorem getAttestationXmssSignature_eq_ok_iff {state : BeaconState preset fork}
+    {prover : XMSSProver} {data : AttestationData} {key : Bytes32} {leaf : UInt64}
+    {signature : XMSSSignature} :
+    getAttestationXmssSignature config state prover data key leaf = .ok signature ↔
+      ∃ domain root, getDomain config state DOMAIN_BEACON_ATTESTER
+          (some data.target.epoch) = .ok domain ∧
+        computeSigningRoot data domain = .ok root ∧ signature = prover.sign key leaf root :=
+  xmssSignAtEpoch_eq_ok_iff
+
+/-- From PQ the aggregate and proof signature at a leaf is the signature of its root there.
+
+The root is under the aggregate and proof domain at the epoch of the slot of the aggregate. -/
+theorem getAggregateAndProofXmssSignature_eq_ok_iff {state : BeaconState preset fork}
+    {prover : XMSSProver} {message : AggregateAndProof preset fork} {key : Bytes32}
+    {leaf : UInt64} {signature : XMSSSignature} :
+    getAggregateAndProofXmssSignature config state prover message key leaf = .ok signature ↔
+      ∃ domain root, getDomain config state DOMAIN_AGGREGATE_AND_PROOF
+          (some (computeEpochAtSlot preset message.aggregate.data.slot)) = .ok domain ∧
+        computeSigningRoot message domain = .ok root ∧ signature = prover.sign key leaf root :=
+  xmssSignAtEpoch_eq_ok_iff
+
+/-- From PQ the payload attestation signature at a leaf is the signature of its data root there.
+
+The root is under the PTC attester domain at the epoch of the slot. -/
+theorem getPayloadAttestationMessageXmssSignature_eq_ok_iff {state : BeaconState preset fork}
+    {prover : XMSSProver} {message : PayloadAttestationMessage fork} {key : Bytes32}
+    {leaf : UInt64} {signature : XMSSSignature} :
+    getPayloadAttestationMessageXmssSignature config state prover message key leaf =
+        .ok signature ↔
+      ∃ domain root, getDomain config state DOMAIN_PTC_ATTESTER
+          (some (computeEpochAtSlot preset message.data.slot)) = .ok domain ∧
+        computeSigningRoot message.data domain = .ok root ∧
+        signature = prover.sign key leaf root :=
+  xmssSignAtEpoch_eq_ok_iff
+
+/-- From PQ the signature of preferences at a leaf is the signature of their root there.
+
+The root is under the preferences domain, at the fork version of the proposal epoch. -/
+theorem getProposerPreferencesXmssSignature_eq_ok_iff {state : BeaconState preset fork}
+    {prover : XMSSProver} {preferences : ProposerPreferences} {key : Bytes32} {leaf : UInt64}
+    {signature : XMSSSignature} :
+    getProposerPreferencesXmssSignature config state prover preferences key leaf =
+        .ok signature ↔
+      ∃ root, proposerPreferencesSigningRoot config state preferences = .ok root ∧
+        signature = prover.sign key leaf root := by
+  unfold getProposerPreferencesXmssSignature
+  simp only [bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq]
+  constructor
+  · rintro ⟨root, rooted, signed⟩
+    exact ⟨root, rooted, signed.symm⟩
+  · rintro ⟨root, rooted, rfl⟩
+    exact ⟨root, rooted, rfl⟩
+
 /-- From PQ a block signature signs the root of the block at the leaf given.
 
 The root is under the proposer domain at the epoch of the slot. -/
@@ -41,7 +109,7 @@ theorem getBlockXmssSignature_signsAt {state : BeaconState preset fork} {prover 
     ∃ domain root, getDomain config state DOMAIN_BEACON_PROPOSER
         (some (computeEpochAtSlot preset block.slot)) = .ok domain ∧
       computeSigningRoot block domain = .ok root ∧ signature = prover.sign key leaf root :=
-  xmssSignAtEpoch_ok signed
+  getBlockXmssSignature_eq_ok_iff.mp signed
 
 /-- From PQ an aggregate and proof signature signs its root at the leaf given.
 
@@ -54,7 +122,7 @@ theorem getAggregateAndProofXmssSignature_signsAt {state : BeaconState preset fo
     ∃ domain root, getDomain config state DOMAIN_AGGREGATE_AND_PROOF
         (some (computeEpochAtSlot preset message.aggregate.data.slot)) = .ok domain ∧
       computeSigningRoot message domain = .ok root ∧ signature = prover.sign key leaf root :=
-  xmssSignAtEpoch_ok signed
+  getAggregateAndProofXmssSignature_eq_ok_iff.mp signed
 
 /-- From PQ a payload attestation signature signs the root of its data at the leaf given.
 
@@ -67,7 +135,7 @@ theorem getPayloadAttestationMessageXmssSignature_signsAt {state : BeaconState p
     ∃ domain root, getDomain config state DOMAIN_PTC_ATTESTER
         (some (computeEpochAtSlot preset message.data.slot)) = .ok domain ∧
       computeSigningRoot message.data domain = .ok root ∧ signature = prover.sign key leaf root :=
-  xmssSignAtEpoch_ok signed
+  getPayloadAttestationMessageXmssSignature_eq_ok_iff.mp signed
 
 /-- From PQ a signature of preferences signs their root at the leaf given.
 
@@ -78,12 +146,8 @@ theorem getProposerPreferencesXmssSignature_signsAt {state : BeaconState preset 
     (signed : getProposerPreferencesXmssSignature config state prover preferences key leaf =
       .ok signature) :
     ∃ root, proposerPreferencesSigningRoot config state preferences = .ok root ∧
-      signature = prover.sign key leaf root := by
-  unfold getProposerPreferencesXmssSignature at signed
-  obtain ⟨root, rooted, signed⟩ := bind_ok_iff.mp signed
-  rw [mapError_ok_iff] at rooted
-  simp only [pure, Except.pure, Except.ok.injEq] at signed
-  exact ⟨root, rooted, signed.symm⟩
+      signature = prover.sign key leaf root :=
+  getProposerPreferencesXmssSignature_eq_ok_iff.mp signed
 
 /-- From PQ an attestation signature signs the root of its data at the leaf given.
 
@@ -95,7 +159,7 @@ theorem getAttestationXmssSignature_signsAt {state : BeaconState preset fork}
     ∃ domain root, getDomain config state DOMAIN_BEACON_ATTESTER
         (some data.target.epoch) = .ok domain ∧
       computeSigningRoot data domain = .ok root ∧ signature = prover.sign key leaf root :=
-  xmssSignAtEpoch_ok signed
+  getAttestationXmssSignature_eq_ok_iff.mp signed
 
 /-! ## One run for every duty -/
 
