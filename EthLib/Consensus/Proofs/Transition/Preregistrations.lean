@@ -6,21 +6,13 @@ public import EthLib.Consensus.Transition.Preregistrations
 /-!
 # Proofs: the preregistrations of PQ
 
-A preregistration request changes only the records of its kind.
+A request stores the key and credentials, plus the VRF root for a validator.
 
-The expiry of the records changes only the records.
+A request or deposit that changes the records changes only the records of its kind.
 
-A deposit that meets a record changes only the records of validators.
+Expiry removes expired records of both kinds.
 
-A request stores a record with its key, its credentials and, for a validator, its VRF root.
-
-A validator request stores one when the list has room, the key has none, and no validator holds it.
-
-It also needs that no pending deposit names the key.
-
-A builder request stores one when the list has room, the key has none, and no builder holds it.
-
-Each request, each deposit that uses a record and the expiry keep at most one record per key.
+Requests, deposits and expiry preserve uniqueness of preregistration keys.
 -/
 
 @[expose] public section
@@ -124,18 +116,13 @@ private theorem any_key_eq_true_iff {α : Type} {xs : Array α} {key : α → XM
     fun none => Classical.byContradiction fun some => none fun x member same =>
       some ⟨x, member, same⟩⟩
 
-/-- A validator preregistration request stores its record exactly when:
+/-- A validator request needs room in the list and a key absent from the records and registry.
 
-- the list has room below `PREREGISTRATIONS_LIMIT`;
-- no record has its key;
-- no validator holds its key, in the request form of the registry;
-- and no pending deposit names its key.
+No pending deposit may name the validator key.
 
-The record carries the key, the credentials and the VRF root of the request.
+The expiry epoch must fit in 64 bits.
 
-It expires `PREREGISTRATION_EXPIRY_EPOCHS` after the current epoch, which must fit in 64 bits.
-
-A request that fails one of these checks leaves the state as it is. -/
+A failed check leaves the state as it is. -/
 theorem processValidatorPreregistrationRequest_eq_ok_iff {pq : .pq ≤ fork}
     {request : ValidatorPreregistrationRequest} :
     processValidatorPreregistrationRequest state pq request = .ok after ↔
@@ -196,17 +183,11 @@ theorem processValidatorPreregistrationRequest_eq_error_iff {pq : .pq ≤ fork}
     repeat' split
     all_goals grind
 
-/-- A builder preregistration request stores its record exactly when:
+/-- A builder request needs room in the list and a key absent from the records and registry.
 
-- the list has room below `PREREGISTRATIONS_LIMIT`;
-- no record has its key;
-- and no builder holds its key, in the request form of the registry.
+The expiry epoch must fit in 64 bits.
 
-The record carries the key and the credentials of the request.
-
-It expires `PREREGISTRATION_EXPIRY_EPOCHS` after the current epoch, which must fit in 64 bits.
-
-A request that fails one of these checks leaves the state as it is. -/
+A failed check leaves the state as it is. -/
 theorem processBuilderPreregistrationRequest_eq_ok_iff {pq : .pq ≤ fork}
     {request : BuilderPreregistrationRequest} :
     processBuilderPreregistrationRequest state pq request = .ok after ↔
@@ -372,5 +353,151 @@ theorem usePreregistration_eq_none_iff {request : DepositRequest} :
     · cases rejected
   · rintro ⟨pq, record, found, differs⟩
     simp only [usePreregistration, pq, ↓reduceDIte, found, differs, ↓reduceIte]
+
+/-! ## Expiry and deposit binding -/
+
+private def expiryEpochOfBid (state : BeaconState preset fork) (pq : .pq ≤ fork) : Epoch :=
+  computeEpochAtSlot preset
+    (state.latestExecutionPayloadBid (Nat.le_trans (by decide) pq)).slot
+
+private def matchesDeposit (request : DepositRequest) (row : ValidatorPreregistration) : Bool :=
+  row.pubkey == computeDepositPubkey request.pubkey.bytes
+
+private def isLive (epoch : Epoch) (row : ValidatorPreregistration) : Bool :=
+  decide (epoch < row.expiryEpoch)
+
+private def bindingAgrees (request : DepositRequest) (row : ValidatorPreregistration) : Prop :=
+  request.withdrawalCredentials = row.withdrawalCredentials ∧
+    (Vector.ofFn fun i : Fin 32 => request.signature[i.val]) = row.vrfRoot
+
+private instance (request : DepositRequest) (row : ValidatorPreregistration) :
+    Decidable (bindingAgrees request row) := by
+  unfold bindingAgrees
+  infer_instance
+
+private def eraseDeposit (state : BeaconState preset fork) (pq : .pq ≤ fork)
+    (request : DepositRequest) : BeaconState preset fork :=
+  { state with validatorPreregistrations := fun _ =>
+    ⟨(state.validatorPreregistrations pq).data.filter (fun row => !matchesDeposit request row)⟩ }
+
+private theorem find?_filter_of_unique {α : Type} {rows : Array α} {key keep : α → Bool}
+    {record : α} (found : rows.find? key = some record)
+    (unique : ∀ row ∈ rows, key row → row = record) :
+    (rows.filter keep).find? key = if keep record then some record else none := by
+  by_cases retained : keep record
+  · simp only [retained, ↓reduceIte]
+    cases read : (rows.filter keep).find? key with
+    | none =>
+      have member : record ∈ rows.filter keep :=
+        Array.mem_filter.mpr ⟨Array.mem_of_find?_eq_some found, retained⟩
+      exact False.elim ((Array.find?_eq_none.mp read) record member (Array.find?_some found))
+    | some row =>
+      have member := Array.mem_of_find?_eq_some read
+      exact congrArg some (unique row (Array.mem_filter.mp member).1 (Array.find?_some read))
+  · simp only [retained]
+    apply Array.find?_eq_none.mpr
+    intro row member matched
+    have both := Array.mem_filter.mp member
+    have eq := unique row both.1 matched
+    exact retained (eq ▸ both.2)
+
+private theorem use_none (state : BeaconState preset fork) (pq : .pq ≤ fork)
+    (request : DepositRequest)
+    (found : (state.validatorPreregistrations pq).data.find? (matchesDeposit request) = none) :
+    usePreregistration state request = some state := by
+  unfold matchesDeposit at found
+  simp only [usePreregistration, pq, ↓reduceDIte, found]
+
+private theorem use_some (state : BeaconState preset fork) (pq : .pq ≤ fork)
+    (request : DepositRequest) (record : ValidatorPreregistration)
+    (found : (state.validatorPreregistrations pq).data.find?
+      (matchesDeposit request) = some record) :
+    usePreregistration state request =
+      if bindingAgrees request record then some (eraseDeposit state pq request) else none := by
+  unfold matchesDeposit at found
+  simp only [usePreregistration, pq, ↓reduceDIte, found, bindingAgrees, eraseDeposit,
+    matchesDeposit, bne]
+
+private theorem expiry_rows (state : BeaconState preset fork) (pq : .pq ≤ fork) :
+    ((processPreregistrationExpiry state).validatorPreregistrations pq).data =
+      (state.validatorPreregistrations pq).data.filter (isLive (expiryEpochOfBid state pq)) := by
+  simp only [processPreregistrationExpiry, pq, ↓reduceDIte, expiryEpochOfBid] <;> rfl
+
+private theorem expiry_erase (state : BeaconState preset fork) (pq : .pq ≤ fork)
+    (request : DepositRequest) :
+    processPreregistrationExpiry (eraseDeposit state pq request) =
+      eraseDeposit (processPreregistrationExpiry state) pq request := by
+  let rows := (state.validatorPreregistrations pq).data
+  let keep := isLive (expiryEpochOfBid state pq)
+  let other := fun row => !matchesDeposit request row
+  have swap : (rows.filter other).filter keep = (rows.filter keep).filter other := by
+    simp only [Array.filter_filter, Bool.and_comm]
+  simp only [processPreregistrationExpiry, pq, ↓reduceDIte, eraseDeposit]
+  exact congrArg (fun entries : Array ValidatorPreregistration =>
+    { state with
+      validatorPreregistrations := fun _ => ⟨entries⟩
+      builderPreregistrations := fun _ =>
+        ⟨(state.builderPreregistrations pq).data.filter
+          (fun row => expiryEpochOfBid state pq < row.expiryEpoch)⟩ }) swap
+
+/-- Expiry and deposit binding disagree exactly when an expired record rejects the deposit.
+
+The matching record must be unique.
+
+If expiry removes it first, the deposit proceeds with no binding from that record. -/
+theorem usePreregistration_expiry_ne_iff (state : BeaconState preset fork) (pq : .pq ≤ fork)
+    (request : DepositRequest) (record : ValidatorPreregistration)
+    (found : (state.validatorPreregistrations pq).data.find?
+      (fun row => row.pubkey == computeDepositPubkey request.pubkey.bytes) = some record)
+    (unique : ∀ row ∈ (state.validatorPreregistrations pq).data,
+      (row.pubkey == computeDepositPubkey request.pubkey.bytes) → row = record) :
+    (usePreregistration (processPreregistrationExpiry state) request ≠
+      (usePreregistration state request).map processPreregistrationExpiry ↔
+      record.expiryEpoch ≤ computeEpochAtSlot preset
+        (state.latestExecutionPayloadBid (Nat.le_trans (by decide) pq)).slot ∧
+        usePreregistration state request = none) ∧
+    (record.expiryEpoch ≤ computeEpochAtSlot preset
+        (state.latestExecutionPayloadBid (Nat.le_trans (by decide) pq)).slot →
+      usePreregistration (processPreregistrationExpiry state) request =
+        some (processPreregistrationExpiry state)) := by
+  have before := use_some state pq request record found
+  have survives := find?_filter_of_unique (keep := isLive (expiryEpochOfBid state pq))
+    (key := matchesDeposit request) found unique
+  change (_ ↔ record.expiryEpoch ≤ expiryEpochOfBid state pq ∧ _) ∧
+    (record.expiryEpoch ≤ expiryEpochOfBid state pq → _)
+  by_cases fresh : expiryEpochOfBid state pq < record.expiryEpoch
+  · have kept : isLive (expiryEpochOfBid state pq) record := decide_eq_true fresh
+    have notStale : ¬record.expiryEpoch ≤ expiryEpochOfBid state pq := UInt64.not_le.mpr fresh
+    have filtered : ((processPreregistrationExpiry state).validatorPreregistrations pq).data.find?
+        (matchesDeposit request) = some record := by
+      rw [expiry_rows, survives]; simp [kept]
+    have after := use_some (processPreregistrationExpiry state) pq request record filtered
+    constructor
+    · rw [after, before]
+      by_cases matching : bindingAgrees request record <;>
+        simp [matching, expiry_erase, notStale]
+    · intro stale
+      exact False.elim (notStale stale)
+  · have dropped : ¬isLive (expiryEpochOfBid state pq) record := by
+      simpa [isLive] using fresh
+    have stale : record.expiryEpoch ≤ expiryEpochOfBid state pq := UInt64.not_lt.mp fresh
+    have filtered : ((processPreregistrationExpiry state).validatorPreregistrations pq).data.find?
+        (matchesDeposit request) = none := by
+      rw [expiry_rows, survives]; simp [dropped]
+    have after := use_none (processPreregistrationExpiry state) pq request filtered
+    have noChange : eraseDeposit (processPreregistrationExpiry state) pq request =
+        processPreregistrationExpiry state := by
+      have keeps : ∀ row ∈
+          ((processPreregistrationExpiry state).validatorPreregistrations pq).data,
+          !matchesDeposit request row := by
+        intro row member
+        have absent := (Array.find?_eq_none.mp filtered) row member
+        exact Bool.not_eq.mpr absent
+      have unchanged := Array.filter_eq_self.mpr keeps
+      simp only [eraseDeposit, unchanged] <;> rfl
+    refine ⟨?_, fun _ => after⟩
+    rw [after, before]
+    by_cases matching : bindingAgrees request record <;>
+      simp [matching, expiry_erase, noChange, stale]
 
 end EthLib.Consensus
