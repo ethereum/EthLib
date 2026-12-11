@@ -6,9 +6,9 @@ public import EthLib.Consensus.Proofs.Transition.Genesis
 import EthLib.Consensus.Proofs.Transition.TargetSlots
 
 /-!
-# Proofs: the fork versions along a chain
+# Proofs: the fork versions and the genesis validators root along a chain
 
-A slot keeps the fork versions of a state, and so does a block.
+A slot and a block keep the fork versions and the genesis validators root of a state.
 
 An upgrade moves the current version to the previous one, and writes the version of its fork.
 
@@ -350,5 +350,33 @@ theorem versionAt_ne_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32
     read | ⟨previous, first, next, read⟩
   · exact current read
   · exact before previous first next read
+
+/-- A step of a chain keeps the genesis validators root.
+
+A slot keeps it, each upgrade that the slot reaches keeps it, and a block keeps it. -/
+theorem genesisValidatorsRoot_chainStep {x y : ForkedBeaconState preset}
+    (step : ChainStep config checks x y) :
+    y.state.genesisValidatorsRoot = x.state.genesisValidatorsRoot := by
+  cases step with
+  | slot computed =>
+    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
+    refine processUpgrades_induction_due
+      (property := fun forked => forked.state.genesisValidatorsRoot =
+        x.state.genesisValidatorsRoot)
+      (fun _ holds stepOk => (upgradeFrame_upgradeNext stepOk).genesisValidatorsRoot.trans holds)
+      ?_ upgraded
+    exact (advanceSlot_kept advancedOk).2.1
+  | block engine signed _ computed =>
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps computed
+    have blockOk := run.processedOk
+    exact (frame_processBlock blockOk).genesisValidatorsRoot
+
+/-- Steps of a chain keep the genesis validators root of their first state. -/
+theorem genesisValidatorsRoot_chainSteps {x y : ForkedBeaconState preset}
+    (steps : Relation.ReflTransGen (ChainStep config checks) x y) :
+    y.state.genesisValidatorsRoot = x.state.genesisValidatorsRoot := by
+  induction steps with
+  | refl => rfl
+  | tail _ step ih => exact (genesisValidatorsRoot_chainStep step).trans ih
 
 end EthLib.Consensus
