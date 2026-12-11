@@ -714,6 +714,14 @@ theorem LinkedBids.removeBlocks {roots : List Root} (linked : store.LinkedBids) 
     · cases found
     · exact found
 
+/-- The removal of a block and its descendants keeps linked bids. -/
+theorem LinkedBids.removeDescendants {first : Root} {after : Store preset fork}
+    (linked : store.LinkedBids) (removed : store.removeDescendants first = .ok after) :
+    after.LinkedBids := by
+  rcases removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, rfl⟩
+  · exact linked
+  · exact linked.removeBlocks
+
 /-- From Gloas, the removal of the blocks built on the payload of a block keeps linked bids. -/
 theorem LinkedBids.removeFullDescendants {gloas : .glamsterdam ≤ fork} {first : Root}
     {after : Store preset fork} (linked : store.LinkedBids)

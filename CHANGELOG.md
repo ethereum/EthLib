@@ -9,8 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, every removal of an invalid payload from the fork choice store keeps linked bids, with no other premise (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  `Store.LinkedBids.removeBlocks`, `Store.LinkedBids.removeFullDescendants` (from Gloas) and `Store.LinkedBids.onInvalidPayload` (all new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) state it for each removal.
+- In Lean, every removal of an invalid payload from the fork choice store that succeeds keeps linked bids, with no other premise (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Store.LinkedBids.removeBlocks`, `Store.LinkedBids.removeDescendants`, `Store.LinkedBids.removeFullDescendants` (from Gloas) and `Store.LinkedBids.onInvalidPayload` (all new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) state it for each removal.
   Linked bids constrain only blocks from Gloas, so before Gloas every store has them.
   `Store.LinkedBids.mono` (new, `Consensus/Proofs/ForkChoice/Reachable.lean`) is the step they share: a store whose known blocks all appear, unchanged, in a store with linked bids has them too.
   No existing statement changes.
