@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a failed queueing of a consolidation is characterized, from Electra.
+  `queueConsolidation_eq_error_iff` (`Consensus/Proofs/Transition/Requests.lean`) gives the first of its four checked steps to fail, with the results of the steps before it.
+
 - In Lean on the PQ branch, the tips of an EIP-8141 frame transaction at one unit of gas and at a gas cap give every tip up to the cap.
   The escrow must cover the fee at the base fees for that cap.
   The tip is the smaller of the tip at one unit of gas times the gas used, and the tip at the cap plus the base fee on the unused gas.
