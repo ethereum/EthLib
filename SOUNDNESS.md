@@ -11826,6 +11826,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The sync check reads keys that are not always members' keys, as above, and only member keys are shown to have deposits.
   So `DirectSafety.syncAggregateCalls` (`Consensus/Proofs/DirectSafety/Signatures.lean`) states, from Altair, a call for each accepted sync check of a run, when the reads of the call succeed.
   The call holds the signers' keys, those of the members whose bit is set, in committee order, and the signature of the aggregate (`DirectSafety.syncAggregateCall`, same file).
+  Those keys are `SyncCommittee.participantKeys` (`Consensus/Containers/SyncCommittee.lean`), the one definition that the sync check of a block and the signature check of a light client update also read.
   Its message is the signing root of the block root at the slot before the state's, under `DOMAIN_SYNC_COMMITTEE`.
   It reads the state after the operations of its block, as the sync check does.
   `DirectSafety.syncAggregateCalls_complete` (same file) shows that those reads succeed for each block of a run at a fork from Altair on, so each such block has its call.
@@ -11837,7 +11838,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The scalars of the keys read and of the signers' keys have one sum by `syncParticipantPubkeys_keyScalar_sum`.
   Each member key passes key validation because the aggregate of the committee has a value.
   `fastAggregateVerify_signers_of_syncParticipantPubkeys` and `syncAggregateVerify_signers_of_syncParticipantPubkeys` (`Consensus/Proofs/Transition/SyncAggregateKeys.lean`) state that step for one committee whose aggregate key is the aggregate of its keys, with no run.
-  When the check reads no key, no bit is set (`map_filter_zip_eq_empty_of_syncParticipantPubkeys`, `Consensus/Proofs/Transition/SyncAggregate.lean`), so the call lists no key either.
+  When the check reads no key, no bit is set (`SyncCommittee.participantKeys_eq_empty_of_syncParticipantPubkeys`, `Consensus/Proofs/Transition/SyncAggregate.lean`), so the call lists no key either.
   The sync check of BLS then accepts only the signature of the point at infinity (`syncAggregateVerify_empty` with `bls_fastAggregateVerify_empty`, same file).
   A win of the deposit game names an honest key of its call (`DirectSafety.TwoRunsAggregateForgery.WinsOn`, `Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`), so a call that lists no key is never a win.
   `DirectSafety.syncAggregateCalls_fastAggregateVerify` (`Consensus/Proofs/DirectSafety/Signatures.lean`) gives the BLS fast aggregate check itself for each call that lists a key.
