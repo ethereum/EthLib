@@ -656,6 +656,27 @@ theorem validateAggregateAndProof_of_electra (electra : .pectra ≤ fork)
         currentTimeMs := by
   simp [validateAggregateAndProof, dataIndexOutcome, electra, validIndex, one]
 
+/-- From Electra an aggregate is accepted on its topic exactly when:
+
+- the index in its data is allowed at the fork;
+- its committee bits name exactly one committee;
+- and it is accepted in that committee. -/
+theorem validateAggregateAndProof_eq_accept_iff_of_electra (electra : .pectra ≤ fork) :
+    validateAggregateAndProof config checks seen store statuses signed currentTimeMs =
+        .ok accept ↔
+      isValidDataIndex fork signed.message.aggregate.data.index = true ∧
+        ∃ index, getCommitteeIndices (signed.message.aggregate.committeeBits electra) = [index] ∧
+          validateAggregateInCommittee config checks seen store statuses signed index
+            currentTimeMs = .ok accept := by
+  simp only [validateAggregateAndProof, electra, dite_true, ValidationResult.andThenM_eq_ok_accept,
+    dataIndexOutcome_eq_accept]
+  refine and_congr_right fun _ => ?_
+  split
+  · next index one => simp [one]
+  · next notOne =>
+    simp only [pure, Except.pure]
+    exact ⟨fun h => (by cases h), fun ⟨index, one, _⟩ => absurd one (notOne index)⟩
+
 /-- Before PQ, the checks of an aggregate in its committee equal those that call the accessors.
 
 There the committee, the participants and the indexed form are each read from the state.

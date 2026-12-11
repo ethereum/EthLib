@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, an aggregate is characterized on its topic at PQ, with no value assumed computed (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `aggregateSignaturesOutcome_eq_accept_iff_exists_of_pq` and `validateAggregateInCommittee_eq_accept_iff_exists_of_pq` (`Consensus/Proofs/Gossip/Pq.lean`): an accept holds exactly when every value that the checks compute is computed and passes.
+  `validateAggregateAndProof_eq_accept_iff_of_electra` (`Consensus/Proofs/Gossip/Attestation.lean`) and `validateAggregateAndProof_eq_accept_iff_of_pq`: the index in the data is allowed, the committee bits name one committee, and the aggregate passes in it.
+  `syncCommitteeOfPeriod_eq_some_iff` moves to `Consensus/Proofs/Gossip/SyncCommittee.lean`.
+
+- In Lean on the PQ branch, seven more consensus rules get their contract (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `checkBlockSignature_eq_ok_iff` and `checkStateRoot_eq_ok_iff` (`Consensus/Proofs/Transition/StateTransition.lean`): the two checks of a signed block when its result is validated.
+  `pqKey_append`, `pqVrfRoot_append` and `pqKey_append_pqVrfRoot` (`Consensus/Proofs/Transition/PqRegistrations.lean`): the PQ data of a validator is its PQ key, then its VRF root.
+  `computePendingDeposits_getElem` (`Consensus/Proofs/Transition/UpgradePq/DepositKeys.lean`), `isCompoundingWithdrawalCredential_iff` and `isAssignedToSyncCommittee_of_pq`.
+  `coverage/characterizes.txt` claims these, and the existing contracts of `computeBuilders`, `isAggregatorOf`, `shouldBroadcastAggregate` and `syncCommitteeOfPeriod`.
+
 - In Lean on the PQ branch, the gossip rules of PQ are characterized (`Consensus/Proofs/Gossip/Pq.lean`, new; part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Config.gossipTopics_of_pq` lists the ten kinds of topics of PQ, and `Config.removed_not_mem_gossipTopics_of_pq` excludes the exits, the sync committee, the credential changes, the light client updates and the blob sidecars.
   `aggregateSignaturesOutcome_of_pq` and `aggregateSignaturesOutcome_eq_accept_iff_of_pq` give the checks of an aggregate at PQ: its aggregator is in the aggregation committee, its leanXMSS signature verifies, and its proof verifies, under the checks given, for its statements.

@@ -5,6 +5,7 @@
 # The report fails on a claim whose rule or theorem does not exist, or whose statement does not
 # mention the rule.
 
+EthLib.Consensus.aggregateSignaturesOutcome EthLib.Consensus.aggregateSignaturesOutcome_eq_accept_iff_exists_of_pq
 EthLib.Consensus.checkAttestationSigning EthLib.Consensus.checkAttestationSigning_eq_ok_iff
 EthLib.Consensus.checkBlockSignature EthLib.Consensus.checkBlockSignature_eq_ok_iff
 EthLib.Consensus.checkBlockSigning EthLib.Consensus.checkBlockSigning_eq_ok_iff
@@ -45,6 +46,8 @@ EthLib.Consensus.processValidatorPreregistrationRequest EthLib.Consensus.process
 EthLib.Consensus.shouldBroadcastAggregate EthLib.Consensus.shouldBroadcastAggregate_eq_false_iff
 EthLib.Consensus.syncCommitteeOfPeriod EthLib.Consensus.syncCommitteeOfPeriod_eq_some_iff
 EthLib.Consensus.syncCommitteeOfPeriod EthLib.Consensus.syncCommitteeOfPeriod_of_pq
+EthLib.Consensus.validateAggregateAndProof EthLib.Consensus.validateAggregateAndProof_eq_accept_iff_of_electra
+EthLib.Consensus.validateAggregateInCommittee EthLib.Consensus.validateAggregateInCommittee_eq_accept_iff_exists_of_pq
 EthLib.Consensus.xmssSignAtEpoch EthLib.Consensus.xmssSignAtEpoch_eq_ok_iff
 EthLib.Consensus.Slasher.doubleVoteRecorded EthLib.Consensus.Slasher.doubleVoteRecorded_iff
 EthLib.Consensus.Slasher.surroundedByRecorded EthLib.Consensus.Slasher.surroundedByRecorded_iff
