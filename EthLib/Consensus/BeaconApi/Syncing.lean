@@ -17,7 +17,7 @@ So the caller gives the two other flags.
 
 SOUNDNESS.md records how this module reads the points that the source leaves open.
 
-[syncing]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/node/syncing.yaml
+[syncing]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/node/syncing.yaml
 -/
 
 @[expose] public section
@@ -75,9 +75,9 @@ def syncingStatus (config : Config) (store : Store preset fork)
   return { headSlot := block.slot, syncDistance := syncDistance current block.slot,
            -- The source: whether the node is syncing, which the node itself knows.
            isSyncing,
-           -- The source: whether the node is optimistically tracking the head.
+           -- The source: whether the head of the fork choice is optimistic.
            --
-           -- EthLib reads it as the head node of the fork choice, with its payload status.
+           -- From Gloas that is the head node, with its payload status.
            --
            -- The flag reads that node, not the head that the optimistic store records.
            isOptimistic := isNodeExecutionOptimistic optimistic head,

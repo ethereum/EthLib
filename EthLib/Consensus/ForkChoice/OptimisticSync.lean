@@ -283,7 +283,11 @@ From Gloas it reads the payload that the bid of the block builds on.
 
 Unlike the check of a node, a payload that no known block names counts as not optimistic.
 
-The anchor's parent payload is such a payload, and optimistic sync may take it as valid. -/
+The anchor's parent payload is such a payload, and optimistic sync may take it as valid.
+
+The payload of Fulu that the first block of Gloas builds on is another.
+
+It counts as not optimistic even when it is, unlike the source, a choice of EthLib. -/
 def isPendingOptimistic (root : Root) (block : BeaconBlock preset fork) : Bool :=
   if gloas : .glamsterdam ≤ fork then
     -- From Gloas, the payload that the bid builds on.

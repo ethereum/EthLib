@@ -21,7 +21,7 @@ SOUNDNESS.md records how this module reads the points that the source leaves ope
 
 [fork choice endpoint]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/debug/fork_choice.v2.yaml
 [node type]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/types/fork_choice.yaml
-[heads endpoint]: https://github.com/ethereum/beacon-APIs/blob/9341b5ce809aeff0d62ca3bbdd3f591fe020238a/apis/debug/heads.v2.yaml
+[heads endpoint]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/debug/heads.v2.yaml
 -/
 
 @[expose] public section
