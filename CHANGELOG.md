@@ -13,7 +13,7 @@ Not yet released.
   It gives `100 U <= 300 s + 2 SAFETY_DECAY T + 200 X`: a margin of about 26.7% when the excess `X` is zero, against about 23.3% for the envelope route.
   `X`, `activeSetPeriodExcess` (new, same file), holds the validators waiting for activation at `x`, which no churn bounds, and grows with the window when the balance churn at `x` is below the activation and exit churn cap.
   It still assumes that each justified set is an active set of a run from `x`.
-  `departureCharges_le_budget_of_guard` (new, same file) bounds the departure charges of every run from `x` by the departure budget read at `x`, and `run_joint_departures_budget_of_ceiling` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`) is now public.
+  `departureCharges_le_budget_of_guard` (new, same file) bounds the departure charges of every run from `x` by `departureBudgetAt` plus `duePartialWithdrawals`, both read at `x`, and `run_joint_departures_budget_of_ceiling` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`) is now public.
 
 - In Lean, `pad_bits`, `padded_bits`, `inputWord_bits` and `inputWords_bits` (new, `Cryptography/Proofs/Hash/Sha512.lean`) state the SHA-512 padding of FIPS 180-4 §5.1.2 and the word split of §5.2.2 on bit strings (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Spec.bitPad` (new, same file) is the padding on bits with blocks of 1024 bits and 128 length bits, and `messageBits_lengthBytes` (new, same file) reads the 128 length bits.
