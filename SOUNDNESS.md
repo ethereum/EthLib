@@ -3931,7 +3931,9 @@ For this form, EthLib takes two readings:
 `checkHeaders_eq_ok_iff` (`Execution/Proofs/Network/Blocks.lean`) states the conditions under which an answer passes: it holds at most as many headers as asked, its first header is the start block, and each header follows the one before it.
 `followsIn_eq_ok_iff` states that one header follows another exactly when it has the next number of the request and, when the request skips no block, the later block names the earlier one by its hash.
 `headerParent_of_checkHeaders` draws the consequence for a whole answer to a request that skips no block.
-Block numbers start at 0, so a falling answer ends at a header numbered below `skip + 1` (`HeaderRequest.next_eq_none_iff`).
+`headerNumber_eq_add_of_checkHeaders` and `headerNumber_eq_sub_of_checkHeaders` give the number of each header of an answer from the number of the first.
+`mul_le_headerNumber_of_checkHeaders` shows that the subtraction of the falling form is exact, and `headerNumber_getElem_zero_of_checkHeaders` gives the first number of a request by number.
+Block numbers start at 0, so a falling answer ends at a header numbered below `skip + 1` (`HeaderRequest.nextNumber_eq_none_iff`).
 A header after it fails with `pastGenesis`, which carries the two numbers and no expected one (`followsIn_eq_error_pastGenesis`).
 No theorem checks a header against the chain or its validity rules.
 
@@ -10503,10 +10505,21 @@ So from London to before Glamsterdam, the base fee that a block passes on is at 
 Here `S` is the supply before the block plus the ether it creates, and `t` is its target, its gas limit over 2.
 It stays below `2^64` while `S / (t + 1)` stays below `2^63` (`stateTransition_expectedBaseFee_lt_two_pow_64`).
 The supply is a sum of balances with no bound of its own, so these bounds alone do not keep the base fee below `2^64`.
-A rise needs a block above its target, whose senders pay the base fee from balances below `2^256`, but that bound below `2^256` is not proved here.
-A genesis can also set any base fee, so the hypothesis on the base fee of BASEFEE stays.
 With a mainnet supply near `2^87` wei, `S / (t + 1)` is below `2^63` from a target of about 13 million gas, below the mainnet target.
-From Glamsterdam, the burn counts the gas of the fees rather than the gas used of the header, and no such bound is stated yet.
+From Glamsterdam, the burn counts the gas of the fees rather than the gas used of the header, and no bound below `2^64` is stated yet.
+A rise needs a block above its target, whose senders pay the base fee from balances below `2^256`.
+From London, a block that passes the transition with a base fee below `2^256` passes on a base fee below `2^256` (`stateTransition_expectedBaseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeBound.lean`).
+A block above its target holds a transaction, since a block with no transaction uses no gas (`stateTransition_gasUsed_of_nil`, `Proofs/Blocks/BodyGas.lean`).
+That transaction passed the inclusion checks, so its gas limit is at least 12000 (`stateTransition_txGas_ge`, same file).
+Its sender holds that gas limit at a price of at least the base fee in a balance below `2^256` (`stateTransition_baseFee_mul_txGas_lt`).
+So twice the base fee is below `2^256`, and the rule raises it by at most itself plus 1, for every gas limit, a target of 0 included (`calculateBaseFeePerGas_lt_two_pow_256`, `Proofs/Fees/BaseFee.lean`).
+At or below its target the base fee does not rise.
+These read the header check, the inclusion checks and the gas that the body counts, so they hold at every fork from London at which a block passes the transition.
+Along a run of blocks that pass the transition, every base fee from London is below `2^256` when the chain gives the first block of the run a base fee below `2^256` (`ChainRun.baseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeChain.lean`).
+A genesis can set any base fee, so that premise stays, and so does the hypothesis on the base fee of BASEFEE in a single block.
+No theorem reads `ChainRun.baseFee_lt_two_pow_256` yet.
+The BASEFEE rule (`basefee_ruleG`, `Proofs/Evm/Logic/Environment.lean`), the words of a block environment (`BlockEnvironment.WordsFit`, `Proofs/Evm/Call/StateAborts.lean`) and the hash of a header (`hash_exists_ok`, `Proofs/Blocks/Header.lean`) still take the bound per block.
+The bound is one way: no theorem shows that a base fee can come near `2^256`.
 The number of a block grows by one per block.
 GAS needs no such rule here: the gas limit of a transaction is a word, so the gas left of a frame stays below `2^256`.
 

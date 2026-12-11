@@ -16,6 +16,20 @@ Not yet released.
   `stake_add_weightChange_supported` (new, `Consensus/Proofs/Models/Stake.lean`) writes the change from weights supported on a reference as a gain over the set and twice a loss over the reference.
   `mem_keysAt_epoch_iff` (new, `Consensus/Proofs/DirectSafety/ChurnBounds.lean`) reads the activity of a key at any epoch, in a registry with distinct keys, and `activeKey_iff_of_indexable` now follows from it.
 
+- In Lean, `stateTransition_expectedBaseFee_lt_two_pow_256` (new, `Execution/Proofs/Blocks/BaseFeeBound.lean`) shows that from London a block that passes the transition with a base fee below `2^256` passes on a base fee below `2^256` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It reads `stateTransition_baseFee_mul_txGas_lt` (new, same file): from London, the gas limit of each transaction of a block that passes the transition, times the base fee, is below `2^256`.
+  It also reads two facts of `Execution/Proofs/Blocks/BodyGas.lean` that hold at every fork for a block that passes the transition.
+  By `stateTransition_gasUsed_of_nil` (new), such a block with no transaction uses no gas, and by `stateTransition_txGas_ge` (new), each of its transactions has a gas limit of at least 12000.
+  `calculateBaseFeePerGas_lt_two_pow_256` (new, `Execution/Proofs/Fees/BaseFee.lean`) bounds the rule: a parent within its gas limit, with twice its base fee below `2^256`, gives a base fee below `2^256`.
+  `stateTransition_baseFee_eq` (new, `Execution/Proofs/Blocks/BaseFeeBound.lean`) gives the base fee of a block that passes the transition from the last recent block of its chain.
+  `ChainRun.baseFee_lt_two_pow_256` (new, `Execution/Proofs/Blocks/BaseFeeChain.lean`) carries the bound along a run of blocks that pass the transition, when the chain gives the first block a base fee below `2^256`.
+  No existing statement changes.
+
+- In Lean, `headerNumber_eq_add_of_checkHeaders` and `headerNumber_eq_sub_of_checkHeaders` (new, `Execution/Proofs/Network/Blocks.lean`) give the number of each header of an answer that passes `checkHeaders`, from the number of its first header.
+  The header at index `i` is `i * (skip + 1)` blocks after the first in a rising answer, and that many blocks before it in a falling one.
+  `mul_le_headerNumber_of_checkHeaders` (new, same file) shows that the first number of a falling answer is at least `i * (skip + 1)` for each index `i` of the answer, so the falling form subtracts exactly.
+  `headerNumber_getElem_zero_of_checkHeaders` (new, same file) gives the number of the first header when the request starts from a number.
+
 - In Lean, `LinkWithChurn.le_of_run` (new, `Consensus/Proofs/Transition/FfgSlackChurn.lean`) bounds the churn term of a link of the current or the previous epoch, at the state that caches the roots of the last slot of a run, by twice the bound of `churnTerm_le` at the end of the run (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes the link as a premise, and follows from `stake_sdiff_processSlot_le_of_run` (new, same file), which bounds that churn term with no link.
   `stake_sdiff_getActiveValidatorIndices_processSlot` (new, same file) shows that caching the roots of a slot keeps the stake of the validators active in one epoch and not in another.
