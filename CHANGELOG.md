@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `pad_bits`, `padded_bits`, `inputWord_bits` and `inputWords_bits` (new, `Cryptography/Proofs/Hash/Sha512.lean`) state the SHA-512 padding of FIPS 180-4 §5.1.2 and the word split of §5.2.2 on bit strings (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Spec.bitPad` and `Spec.find_padding_bits` (new, same file) give the padding on bits, and `messageBits_lengthBytes` (new, same file) the 128 length bits.
+  They read bytes as bits with SHA-256's `messageBits`, so the SHA-512 proofs now import the SHA-256 proofs.
+
 - In Lean, the byte specification of a DER ECDSA signature agrees with the general DER reader (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `isEcdsaSignature_iff_exact` (new, `Serialization/Proofs/Der.lean`) shows that `IsEcdsaSignature r s signature` holds exactly when r and s lie in [1, 2 ^ 256) and the general reader reads the whole input as one SEQUENCE of two INTEGERs.
   `natural` must read these INTEGERs as r and s.

@@ -1598,7 +1598,11 @@ It applies to any 128 bytes of a byte array, from any offset.
 It takes no bound on the length, since the code and the model compute the same length field.
 On a message of 2^128 bits or more, past the limit of FIPS 180-4 §1, both keep the low 128 bits of the length.
 The model takes the initial hash value as its own literal, and `interpret_initial` shows that the code's value equals it.
-The padding and the parsing are modelled on bytes; no theorem relates them to the bit strings of §5.1.2 and §5.2.2, as `padded_bits` does for SHA-256.
+`pad_bits` proves that the padding, read as bits, is the padding of §5.1.2 on the bit string of the message.
+That padding appends a 1 bit, the fewest zero bits that reach 896 modulo 1024, and the low 128 bits of the bit length.
+It needs no bound on the message, since the code keeps those 128 bits, and `padded_bits` proves the same of the model.
+`inputWords_bits` proves that bit `i` of word `t` of a block is bit `8 start + 64 t + i` of its bytes, as §5.2.2 parses a block.
+These statements read bytes as bits with the `messageBits` of SHA-256's model.
 The Python suite checks SHA-512 against the short-message, long-message and Monte Carlo files of NIST CAVP.
 It checks HMAC-SHA-512 and PBKDF2-HMAC-SHA-512 against Wycheproof, and the seed against the 288 vectors that BIP-39 links.
 It checks the sentence of an entropy and its reverse against the 24 English vectors that BIP-39 links.

@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.ByteOrder
 public import EthLib.Cryptography.Hash.Sha512
 public import EthLib.Cryptography.Proofs.Hash.Padding
 public import EthLib.Cryptography.Proofs.Hash.PrimeRoots
+public import EthLib.Cryptography.Proofs.Hash.Sha256
 
 /-!
 # Proofs: SHA-512
@@ -14,7 +15,7 @@ The model shares only the 80 round constants with the code of SHA-512.
 
 Theorems below derive them, and the code's initial hash value, from the roots of the first primes.
 
-The padding and the parsing are modelled on bytes, not on the bit strings of the standard.
+The last section states the padding and the words of a block on bit strings, as the standard does.
 
 The padded message is whole 128-byte blocks, and every digest is 64 bytes long.
 -/
@@ -468,5 +469,163 @@ theorem hash_eq_spec (message : ByteArray) : hash message = Spec.hash message :=
 /-- The digest as a vector holds the bytes of the digest. -/
 @[simp] theorem hash64_toArray (message : ByteArray) :
     (hash64 message).toArray = (hash message).data := rfl
+
+/-! ## The message in bits
+
+FIPS 180-4 defines the padding and the parsing on bit strings.
+
+The statements below read the byte arrays as those bit strings, with the bits of SHA-256's model.
+-/
+
+namespace Spec
+
+open Sha256.Spec (byteBits messageBits)
+
+/--
+The padding of a message `M` of `ℓ` bits, FIPS 180-4 §5.1.2.
+
+It appends the bit 1, then `k` zero bits, then the low 128 bits of `ℓ`, most significant first.
+
+FIPS 180-4 §5.1.2 admits only `ℓ < 2^128`, where these 128 bits are `ℓ` itself.
+
+The number `k` is the smallest non-negative solution of `ℓ + 1 + k ≡ 896 (mod 1024)`.
+-/
+def bitPad (M : List Bool) : List Bool :=
+  let ℓ := M.length
+  -- The solutions repeat every 1024, so the smallest one is below 1024.
+  let k := ((List.range 1024).find? fun k => (ℓ + 1 + k) % 1024 = 896).getD 0
+  M ++ [true] ++ List.replicate k false ++ (List.range 128).reverse.map ℓ.testBit
+
+/-- The padding congruence of FIPS 180-4 §5.1.2 first holds at `7` plus eight bits per zero byte. -/
+theorem find_padding_bits (size : Nat) :
+    ((List.range 1024).find? fun k => (8 * size + 1 + k) % 1024 = 896).getD 0 =
+      7 + 8 * Padding.paddingZeros BLOCK_SIZE_BYTES LENGTH_SIZE_BYTES size := by
+  have below : Padding.paddingZeros BLOCK_SIZE_BYTES LENGTH_SIZE_BYTES size < 128 := by
+    unfold Padding.paddingZeros BLOCK_SIZE_BYTES LENGTH_SIZE_BYTES
+    omega
+  have found : (List.range 1024).find? (fun k => decide ((8 * size + 1 + k) % 1024 = 896)) =
+      some (7 + 8 * Padding.paddingZeros BLOCK_SIZE_BYTES LENGTH_SIZE_BYTES size) := by
+    rw [List.find?_eq_some_iff_getElem]
+    refine ⟨?_, 7 + 8 * Padding.paddingZeros BLOCK_SIZE_BYTES LENGTH_SIZE_BYTES size,
+      by simp; omega, by simp, ?_⟩
+    · simp only [decide_eq_true_eq]
+      unfold Padding.paddingZeros BLOCK_SIZE_BYTES LENGTH_SIZE_BYTES
+      omega
+    · intro j smaller
+      simp only [List.getElem_range, Bool.not_eq_true', decide_eq_false_iff_not]
+      unfold Padding.paddingZeros BLOCK_SIZE_BYTES LENGTH_SIZE_BYTES at smaller
+      omega
+  rw [found]
+  rfl
+
+end Spec
+
+open Sha256.Spec (byteBits messageBits messageBits_length messageBits_getElem)
+
+/-- The 128 bits of the length are the low bits of the bit length, `8 size` modulo 2^128. -/
+theorem messageBits_lengthBytes (size : Nat) :
+    messageBits (lengthBytes size) = (List.range 128).reverse.map (8 * size).testBit := by
+  apply List.ext_getElem
+  · simp [messageBits_length, lengthBytes_size, LENGTH_SIZE_BYTES]
+  · intro j left right
+    rw [messageBits_getElem]
+    have inside : j < 128 := by simpa using right
+    simp only [lengthBytes, ByteArray.getElem_eq_getElem_data, Array.getElem_ofFn,
+      List.getElem_map, List.getElem_reverse, List.getElem_range, List.length_range]
+    have byte : 7 - j % 8 < 8 := by omega
+    have index : 120 - 8 * (j / 8) + (7 - j % 8) = 128 - 1 - j := by omega
+    -- Byte `j / 8` keeps the eight bits of the length from bit `120 - 8 (j / 8)` on.
+    rw [UInt8.toNat_ofNat', Nat.testBit_mod_two_pow, Nat.testBit_shiftRight, index,
+      Nat.mul_comm size 8]
+    simp [byte]
+
+/--
+The padded bytes are the padded bits of FIPS 180-4 §5.1.2.
+
+The 128 length bits are the low bits of `ℓ`, so the statement needs no bound on the message.
+-/
+theorem pad_bits (message : ByteArray) :
+    messageBits (pad message) = Spec.bitPad (messageBits message) := by
+  unfold Spec.bitPad
+  simp only [messageBits_length, Spec.find_padding_bits]
+  -- The message, the delimiter byte, the zero bytes and the length are the four parts.
+  simp only [pad, Padding.pad, Sha256.Spec.messageBits_append, Sha256.Spec.messageBits_push,
+    Sha256.Spec.messageBits_replicate_zero, messageBits_lengthBytes,
+    Sha256.Spec.byteBits_delimiter]
+  rw [← List.replicate_append_replicate]
+  simp [List.append_assoc]
+
+/-- The model's padded message is the padded bits of FIPS 180-4 §5.1.2, for every message. -/
+theorem padded_bits (message : ByteArray) :
+    messageBits (Spec.padded message) = Spec.bitPad (messageBits message) := by
+  rw [← pad_eq_spec message, pad_bits]
+
+/-- A word of a block is its 64 bits from the offset, FIPS 180-4 §5.2.2, byte by byte. -/
+private theorem inputWord_getMsbD (block : ByteArray) (start : Nat) (whole : start + 8 ≤ block.size)
+    (i : Nat) (inside : i < 64) :
+    (Spec.inputWord block start).getMsbD i =
+      (block[start + i / 8]'(by omega)).toNat.testBit (7 - i % 8) := by
+  have b0 : block[start]! = block[start]'(by omega) := getElem!_pos block start (by omega)
+  have b1 : block[start + 1]! = block[start + 1]'(by omega) :=
+    getElem!_pos block (start + 1) (by omega)
+  have b2 : block[start + 2]! = block[start + 2]'(by omega) :=
+    getElem!_pos block (start + 2) (by omega)
+  have b3 : block[start + 3]! = block[start + 3]'(by omega) :=
+    getElem!_pos block (start + 3) (by omega)
+  have b4 : block[start + 4]! = block[start + 4]'(by omega) :=
+    getElem!_pos block (start + 4) (by omega)
+  have b5 : block[start + 5]! = block[start + 5]'(by omega) :=
+    getElem!_pos block (start + 5) (by omega)
+  have b6 : block[start + 6]! = block[start + 6]'(by omega) :=
+    getElem!_pos block (start + 6) (by omega)
+  have b7 : block[start + 7]! = block[start + 7]'(by omega) :=
+    getElem!_pos block (start + 7) (by omega)
+  obtain ⟨q, r, hr, hq, rfl⟩ : ∃ q r, r < 8 ∧ q < 8 ∧ i = 8 * q + r :=
+    ⟨i / 8, i % 8, by omega, by omega, by omega⟩
+  have high (byte : UInt8) (k : Nat) (above : 8 ≤ k) : byte.toNat.testBit k = false :=
+    Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le (UInt8.toNat_lt byte)
+      (Nat.pow_le_pow_right (by decide) above))
+  have quotient : (8 * q + r) / 8 = q := by omega
+  have remainder : (8 * q + r) % 8 = r := by omega
+  simp only [quotient, remainder]
+  rw [BitVec.getMsbD_eq_getLsbD]
+  rcases (by omega : q = 0 ∨ q = 1 ∨ q = 2 ∨ q = 3 ∨ q = 4 ∨ q = 5 ∨ q = 6 ∨ q = 7) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    rcases (by omega : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 ∨ r = 6 ∨ r = 7) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (simp only [Spec.inputWord, b0, b1, b2, b3, b4, b5, b6, b7, BitVec.getLsbD_or,
+      BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ofNat]
+     simp [high])
+
+/--
+A word of a block is its 64 bits from the offset, FIPS 180-4 §5.2.2.
+
+Bit `i` from the left of the word is bit `8 start + i` of the block, for each `i` below 64.
+-/
+theorem inputWord_bits (block : ByteArray) (start : Nat) (whole : start + 8 ≤ block.size)
+    (i : Nat) (inside : i < 64) :
+    (Spec.inputWord block start).getMsbD i =
+      (messageBits block)[8 * start + i]'(by
+        rw [messageBits_length]
+        omega) := by
+  rw [messageBits_getElem, inputWord_getMsbD block start whole i inside]
+  simp only [show (8 * start + i) / 8 = start + i / 8 by omega,
+    show (8 * start + i) % 8 = i % 8 by omega]
+
+/--
+Word `t` of the block from byte `start` is its bits `64 t` to `64 t + 63`, FIPS 180-4 §5.2.2.
+
+Bit `i` from the left of the word is bit `8 start + 64 t + i` of the bytes, for each `i` below 64.
+-/
+theorem inputWords_bits (block : ByteArray) (start : Nat) (whole : start + 128 ≤ block.size)
+    (t : Fin 16) (i : Nat) (inside : i < 64) :
+    (Spec.inputWords block start)[t].getMsbD i =
+      (messageBits block)[8 * start + 64 * t.val + i]'(by
+        rw [messageBits_length]
+        omega) := by
+  have word : (Spec.inputWords block start)[t] = Spec.inputWord block (start + 8 * t.val) := by
+    simp [Spec.inputWords]
+  rw [word, inputWord_bits block (start + 8 * t.val) (by omega) i inside]
+  simp only [show 8 * (start + 8 * t.val) + i = 8 * start + 64 * t.val + i by omega]
 
 end EthLib.Cryptography.Hash.Sha512
