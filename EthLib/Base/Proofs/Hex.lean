@@ -159,7 +159,7 @@ theorem hexBytesFrom?_map_toUpper :
 /-- Decoding succeeds exactly on pairs of hex digits, and appends the byte of each pair. -/
 theorem hexBytesFrom?_eq_some_iff :
     ∀ {cs : List Char} {out r : ByteArray},
-      -- The digits `cs`, read after the bytes `out`, give `r` exactly when the rest holds.
+      -- Decoding the digits `cs` onto the bytes `out` gives `r` exactly when the rest holds.
       hexBytesFrom? cs out = some r ↔
         -- Some bytes `xs` take two digits each, and `r` is `out` followed by them.
         ∃ xs : List UInt8, cs.length = 2 * xs.length ∧ r = out ++ ⟨xs.toArray⟩ ∧
