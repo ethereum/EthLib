@@ -230,6 +230,7 @@ public import EthLib.Consensus.Proofs.HonestSlotAggregate
 public import EthLib.Consensus.Proofs.OnChainAggregate
 public import EthLib.Consensus.Proofs.HonestValidator
 public import EthLib.Consensus.Proofs.HonestProposer
+public import EthLib.Consensus.Proofs.HonestBlockLimits
 public import EthLib.Consensus.Proofs.HonestRunSlotSteps
 public import EthLib.Consensus.Proofs.HonestPtcSeat
 public import EthLib.Consensus.Proofs.InclusionListCommittee
