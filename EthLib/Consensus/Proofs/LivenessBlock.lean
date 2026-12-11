@@ -94,7 +94,9 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
       preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64
   /-- Each committee of the current epoch has at most the largest size of a committee.
 
-  This is an assumption. -/
+  This is an assumption.
+
+  A bound on the active count gives it, for a preset whose committee sizes fit. -/
   committeeSizes : ∀ (slot : Slot) (index : CommitteeIndex) committee,
     computeEpochAtSlot preset slot = getCurrentEpoch state →
     index < getCommitteeCountPerSlot state (getCurrentEpoch state) →

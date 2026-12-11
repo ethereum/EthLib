@@ -13,6 +13,8 @@ import Batteries.Data.UInt
 
 It proves what the accessors of the beacon state return, from active indices to circular buffers.
 
+It also gives the size of a beacon committee, and bounds it when the active count is bounded.
+
 Before Gloas the type of the registry keeps it within the limit of the preset.
 
 From Gloas the registry is a progressive list.
@@ -788,6 +790,21 @@ theorem getCommitteeCountPerSlot_le (state : BeaconState preset fork) (epoch : E
   repeat' split
   all_goals simp_all [UInt64.le_iff_toNat_le]
   all_goals omega
+
+/-- The committee count of a slot, as a natural number, for fewer than `2^64` active validators.
+
+It divides the active count by the slots of an epoch, then by the target size.
+
+It caps that at the most committees of a slot, then raises it to at least one. -/
+theorem toNat_getCommitteeCountPerSlot {state : BeaconState preset fork} {epoch : Epoch}
+    (small : (getActiveValidatorIndices state epoch).length < 2 ^ 64) :
+    (getCommitteeCountPerSlot state epoch).toNat =
+      max 1 (min preset.MAX_COMMITTEES_PER_SLOT.toNat
+        ((getActiveValidatorIndices state epoch).length / preset.SLOTS_PER_EPOCH.toNat /
+          preset.TARGET_COMMITTEE_SIZE.toNat)) := by
+  simp only [getCommitteeCountPerSlot, committeeCountOf, UInt64.toNat_max, UInt64.toNat_min,
+    UInt64.toNat_div, toNat_toUInt64 small]
+  rfl
 
 /-- The committees of an epoch fit in 64 bits, and so do the active validators times them.
 
@@ -1649,6 +1666,139 @@ theorem attesterShuffle_ok_of_getBeaconCommittee {state : BeaconState preset for
   cases shuffleOk : attesterShuffle state (computeEpochAtSlot preset slot) with
   | error e => simp only [shuffleOk, bind, Except.bind] at computed; cases computed
   | ok pair => exact ⟨pair.1, pair.2, rfl⟩
+
+/-- A beacon committee that is cut has the size of its range of positions in the epoch. -/
+theorem size_of_beaconCommitteeOf {slot : Slot} {index : CommitteeIndex} {perSlot : UInt64}
+    {active : Array ValidatorIndex} {shuffled : Array UInt64} {committee : Array ValidatorIndex}
+    (cut : beaconCommitteeOf preset slot index perSlot active shuffled = .ok committee) :
+    committee.size = active.size * ((slot % preset.SLOTS_PER_EPOCH).toNat * perSlot.toNat +
+        index.toNat + 1) / (perSlot.toNat * preset.SLOTS_PER_EPOCH.toNat) -
+      active.size * ((slot % preset.SLOTS_PER_EPOCH).toNat * perSlot.toNat + index.toNat) /
+        (perSlot.toNat * preset.SLOTS_PER_EPOCH.toNat) := by
+  simp only [beaconCommitteeOf, bind_ok_iff, liftArith, mapError_ok_iff,
+    Base.Uint64.mulChecked_ok_iff, Base.Uint64.addChecked_ok_iff] at cut
+  obtain ⟨position, ⟨product, ⟨_, productEq⟩, _, positionEq⟩,
+    count, ⟨_, countEq⟩, committeeOk⟩ := cut
+  rw [(size_of_shuffledCommittee committeeOk).2, positionEq, productEq, countEq]
+
+/-- A beacon committee holds the gap between the bounds of its place among those of the epoch.
+
+Its place counts the committees of the earlier slots of the epoch, then its index. -/
+theorem size_of_getBeaconCommittee {state : BeaconState preset fork}
+    {slot : Slot} {index : CommitteeIndex} {committee : Array ValidatorIndex}
+    (computed : getBeaconCommittee state slot index = .ok committee) :
+    committee.size =
+      (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length *
+          ((slot % preset.SLOTS_PER_EPOCH).toNat *
+            (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat +
+              index.toNat + 1) /
+        ((getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *
+          preset.SLOTS_PER_EPOCH.toNat) -
+      (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length *
+          ((slot % preset.SLOTS_PER_EPOCH).toNat *
+            (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat +
+              index.toNat) /
+        ((getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *
+          preset.SLOTS_PER_EPOCH.toNat) := by
+  -- The committee is cut from the shuffle of the validators active in the epoch of its slot.
+  rw [getBeaconCommittee_eq, bind_ok_iff] at computed
+  obtain ⟨⟨active, shuffled⟩, shuffleOk, cut⟩ := computed
+  obtain ⟨-, -, -, rfl⟩ := attesterShuffle_ok shuffleOk
+  rw [size_of_beaconCommitteeOf cut, List.size_toArray]
+
+/-- A beacon committee that has a value has at most `bound` members, for few active validators.
+
+Few means that at most the committees of its epoch times the bound are active in that epoch. -/
+theorem size_le_of_getBeaconCommittee {state : BeaconState preset fork} {slot : Slot}
+    {index : CommitteeIndex} {committee : Array ValidatorIndex} {bound : Nat}
+    (computed : getBeaconCommittee state slot index = .ok committee)
+    (few : (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length ≤
+      (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *
+        preset.SLOTS_PER_EPOCH.toNat * bound) :
+    committee.size ≤ bound := by
+  rw [size_of_getBeaconCommittee computed]
+  generalize (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length = n at few ⊢
+  generalize (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *
+    preset.SLOTS_PER_EPOCH.toNat = count at few ⊢
+  generalize (slot % preset.SLOTS_PER_EPOCH).toNat * _ + index.toNat = place
+  rcases Nat.eq_zero_or_pos count with zero | positive
+  · simp [zero]
+  -- The upper bound of the place is `floor((n * place + n) / count)`, and `n ≤ count * bound`.
+  have upper : n * (place + 1) / count ≤ n * place / count + bound := by
+    rw [Nat.mul_add_one]
+    exact Nat.le_trans (Nat.div_le_div_right (Nat.add_le_add_left few _))
+      (Nat.le_of_eq (Nat.add_mul_div_left _ _ positive))
+  omega
+
+/-- The validators active in an epoch are at most the committees of the epoch times `bound`.
+
+Assume the target size of a committee is positive, and at most half the bound.
+
+Assume the active count is at most the slots times the most committees of a slot times the bound.
+
+It also needs the active count below `2^64`. -/
+theorem length_getActiveValidatorIndices_le_committeeCount_mul {state : BeaconState preset fork}
+    {epoch : Epoch} {bound : Nat}
+    (small : (getActiveValidatorIndices state epoch).length < 2 ^ 64)
+    (target : 0 < preset.TARGET_COMMITTEE_SIZE.toNat)
+    (twice : 2 * preset.TARGET_COMMITTEE_SIZE.toNat ≤ bound)
+    (few : (getActiveValidatorIndices state epoch).length ≤
+      preset.SLOTS_PER_EPOCH.toNat * preset.MAX_COMMITTEES_PER_SLOT.toNat * bound) :
+    (getActiveValidatorIndices state epoch).length ≤
+      (getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat * bound := by
+  -- Let `n` be the active count, `P = SLOTS_PER_EPOCH` and `T = TARGET_COMMITTEE_SIZE`.
+  --
+  -- With `q = floor(floor(n / P) / T)`, a slot has `max(1, min(MAX_COMMITTEES_PER_SLOT, q))`.
+  rw [toNat_getCommitteeCountPerSlot small]
+  generalize (getActiveValidatorIndices state epoch).length = n at few ⊢
+  -- With no slot in an epoch, the assumption leaves no active validator.
+  rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | positive
+  · rw [zero, Nat.zero_mul, Nat.zero_mul] at few
+    exact Nat.le_trans few (Nat.zero_le _)
+  -- The two divisions round down, so `n < P * T * (q + 1)`.
+  have below : n < preset.SLOTS_PER_EPOCH.toNat * (preset.TARGET_COMMITTEE_SIZE.toNat *
+      (n / preset.SLOTS_PER_EPOCH.toNat / preset.TARGET_COMMITTEE_SIZE.toNat + 1)) :=
+    Nat.lt_of_lt_of_le (Nat.lt_mul_div_succ n positive) (Nat.mul_le_mul_left _
+      (Nat.succ_le_of_lt (Nat.lt_mul_div_succ (n / preset.SLOTS_PER_EPOCH.toNat) target)))
+  generalize n / preset.SLOTS_PER_EPOCH.toNat / preset.TARGET_COMMITTEE_SIZE.toNat = q at below ⊢
+  rcases Nat.lt_or_ge q preset.MAX_COMMITTEES_PER_SLOT.toNat with fewer | capped
+  -- Below the most committees, a slot has `max(1, q)` of them, and `q + 1` is at most twice that.
+  · have double : q + 1 ≤ 2 * max 1 (min preset.MAX_COMMITTEES_PER_SLOT.toNat q) := by omega
+    calc n ≤ preset.SLOTS_PER_EPOCH.toNat * (preset.TARGET_COMMITTEE_SIZE.toNat * (q + 1)) :=
+          Nat.le_of_lt below
+      _ ≤ preset.SLOTS_PER_EPOCH.toNat * (preset.TARGET_COMMITTEE_SIZE.toNat *
+          (2 * max 1 (min preset.MAX_COMMITTEES_PER_SLOT.toNat q))) :=
+          Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ double)
+      _ = max 1 (min preset.MAX_COMMITTEES_PER_SLOT.toNat q) * preset.SLOTS_PER_EPOCH.toNat *
+          (2 * preset.TARGET_COMMITTEE_SIZE.toNat) := by ac_rfl
+      _ ≤ _ := Nat.mul_le_mul_left _ twice
+  -- At the most committees, the assumption on the count is the bound.
+  · rcases Nat.eq_zero_or_pos preset.MAX_COMMITTEES_PER_SLOT.toNat with none | some
+    · rw [none, Nat.mul_zero, Nat.zero_mul] at few
+      exact Nat.le_trans few (Nat.zero_le _)
+    · rw [show max 1 (min preset.MAX_COMMITTEES_PER_SLOT.toNat q) =
+        preset.MAX_COMMITTEES_PER_SLOT.toNat by omega, Nat.mul_comm _ preset.SLOTS_PER_EPOCH.toNat]
+      exact few
+
+/-- A beacon committee that has a value has at most `bound` members, for few active validators.
+
+Assume the target size of a committee is positive, and at most half the bound.
+
+Few means at most the slots of an epoch times the most committees of a slot times the bound. -/
+theorem size_le_of_getBeaconCommittee_of_length_le {state : BeaconState preset fork}
+    {slot : Slot} {index : CommitteeIndex} {committee : Array ValidatorIndex} {bound : Nat}
+    (target : 0 < preset.TARGET_COMMITTEE_SIZE.toNat)
+    (twice : 2 * preset.TARGET_COMMITTEE_SIZE.toNat ≤ bound)
+    (few : (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length ≤
+      preset.SLOTS_PER_EPOCH.toNat * preset.MAX_COMMITTEES_PER_SLOT.toNat * bound)
+    (computed : getBeaconCommittee state slot index = .ok committee) :
+    committee.size ≤ bound := by
+  -- The shuffle of the committee has a value, so at most `2^40` validators are active.
+  obtain ⟨_, _, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee computed
+  have small := Nat.lt_of_le_of_lt
+    (length_getActiveValidatorIndices_le_of_attesterShuffle shuffleOk) (by decide : 2 ^ 40 < 2 ^ 64)
+  exact size_le_of_getBeaconCommittee computed
+    (length_getActiveValidatorIndices_le_committeeCount_mul small target twice few)
 
 /-- With a shuffle that has a value, an attestation shows the signers cut from that shuffle.
 

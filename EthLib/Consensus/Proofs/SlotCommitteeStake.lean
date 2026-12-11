@@ -26,31 +26,6 @@ open Base Models DirectSafety DirectSafety.Apriori
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- A beacon committee holds the gap between the bounds of its place among those of the epoch.
-
-Its place counts the committees of the earlier slots of the epoch, then its index. -/
-private theorem size_of_getBeaconCommittee {fork : Base.Fork} {state : BeaconState preset fork}
-    {slot : Slot} {index : CommitteeIndex} {committee : Array ValidatorIndex}
-    (computed : getBeaconCommittee state slot index = .ok committee) :
-    committee.size =
-      (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length *
-          ((slot % preset.SLOTS_PER_EPOCH).toNat *
-            (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat +
-              index.toNat + 1) /
-        ((getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *
-          preset.SLOTS_PER_EPOCH.toNat) -
-      (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length *
-          ((slot % preset.SLOTS_PER_EPOCH).toNat *
-            (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat +
-              index.toNat) /
-        ((getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *
-          preset.SLOTS_PER_EPOCH.toNat) := by
-  obtain ⟨seed, position, count, -, positionEq, countEq, committeeOk⟩ :=
-    getBeaconCommittee_ok computed
-  rw [computeCommittee, bind_ok_iff] at committeeOk
-  obtain ⟨shuffled, -, cut⟩ := committeeOk
-  rw [(size_of_shuffledCommittee cut).2, positionEq, countEq, List.size_toArray]
-
 /-- The committees of a slot hold at most the active count over the slots of an epoch, plus one.
 
 The count is that of the active validators in the epoch of the slot.

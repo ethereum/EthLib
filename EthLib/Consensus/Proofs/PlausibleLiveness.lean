@@ -164,6 +164,42 @@ theorem committees_of_size_le {fork : Base.Fork} (state : BeaconState preset for
   rw [← epochEq]
   exact getBeaconCommittees_exists seedRoom lookahead few room parameters.slots
 
+/-- The bounds on the preset that let a count of active validators bound every committee.
+
+The parameters of accountable safety give neither. -/
+structure Preset.CommitteeSizesFit (preset : Preset) : Prop where
+  /-- The target size of a committee is not zero. -/
+  target : 0 < preset.TARGET_COMMITTEE_SIZE.toNat
+  /-- Twice the target size of a committee is at most the largest size. -/
+  twice : 2 * preset.TARGET_COMMITTEE_SIZE.toNat ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat
+
+/-- The committee sizes of mainnet fit. -/
+theorem Preset.committeeSizesFit_mainnet : Preset.mainnet.CommitteeSizesFit := by
+  constructor <;> decide
+
+/-- The committee sizes of minimal fit. -/
+theorem Preset.committeeSizesFit_minimal : Preset.minimal.CommitteeSizesFit := by
+  constructor <;> decide
+
+/-- With few active validators, every committee of the current epoch has at most the largest size.
+
+Few means at most the slots of an epoch times the most committees of a slot times that size. -/
+theorem committeeSizes_of_length_le {fork : Base.Fork} (state : BeaconState preset fork)
+    -- Assume the preset meets the committee size bounds.
+    (fit : preset.CommitteeSizesFit)
+    -- Assume few validators are active in the current epoch.
+    (few : (getActiveValidatorIndices state (getCurrentEpoch state)).length ≤
+      preset.SLOTS_PER_EPOCH.toNat * preset.MAX_COMMITTEES_PER_SLOT.toNat *
+        preset.MAX_VALIDATORS_PER_COMMITTEE.toNat) :
+    ∀ (slot : Slot) (index : CommitteeIndex) committee,
+      computeEpochAtSlot preset slot = getCurrentEpoch state →
+      index < getCommitteeCountPerSlot state (getCurrentEpoch state) →
+      getBeaconCommittee state slot index = .ok committee →
+        committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat :=
+  fun _ _ _ epochEq _ computed =>
+    size_le_of_getBeaconCommittee_of_length_le
+      fit.target fit.twice (epochEq ▸ few) computed
+
 /-- The conditions on a state of the continuation other than its committees, before Gloas. -/
 structure ContinuationSteps (config : Config) (honest : Finset ValidatorIndex)
     (payloadVote : Slot → UInt64)

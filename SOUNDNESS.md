@@ -65,7 +65,7 @@ Most of these theorems are about correctness: an honest run gives the expected a
 Some of them state a security property.
 The unforgeability of BLS signatures holds for a scheme that EthLib's signing and verification compute.
 The accountable safety and the plausible liveness of Casper FFG hold for an abstract model of votes.
-Plausible liveness also holds on the beacon chain from Altair to Fulu, outside the epochs just before the Electra upgrade, under conditions on the states of the continuation.
+Plausible liveness also holds on the beacon chain at every fork from Altair, outside the epochs just before the Electra upgrade, under conditions on the states of the continuation.
 The evaluation binding of single KZG proofs reduces to the strong Diffie–Hellman problem.
 The binding of the batch check of KZG openings reduces to the same problem, or to a challenge that is a root of a nonzero polynomial.
 The binding of the batch check of KZG cells reduces to the bilinear variant of that problem, or to such a root.
@@ -6980,7 +6980,11 @@ Take a validator whose old votes hold no pair that a slashing punishes.
 It casts new votes, at most one for each target epoch, and a later target never has an earlier source.
 Each new vote has a source at least, and a target after, those of each old vote.
 Then the old and new votes together hold no such pair.
-`plausible_liveness_beacon` applies it to the votes of an honest run; no theorem yet applies it to the slashing conditions of the model.
+`plausible_liveness_beacon` and `plausible_liveness_beacon_fork` apply it to the votes of an honest run.
+Their conclusion is on attestation data: among the old votes and those of the run, no honest validator signed two data that the slashing check accepts.
+A caller gets the slashing conditions of the model by applying `exists_isSlashableAttestationData_of_slashable` (`Consensus/Proofs/Transition/FfgVotes.lean`) to that conclusion: no honest validator is slashable in the model under the votes that those data cast, for every map from roots to blocks.
+No theorem states that composition.
+The model form is weaker, since the beacon chain slashes two kinds of pairs that the model does not see (`SameLinkDoubleVote.not_ffg` and `BackwardSurroundVote.not_ffg`, same file).
 `justificationTest_iff_stake` (`Consensus/Proofs/Transition/FfgStake.lean`) reads the test of justification as a comparison of stakes.
 There the stake of a validator is its effective balance, and the indices count as a set.
 It needs an active stake of more than one and a half increments.
@@ -7073,7 +7077,7 @@ The two steps may be at different forks, so the second epoch may start a new for
 Each step caches the roots of its slot before the epoch transition, which keeps the registry, the flags and the slot, and it applies the upgrades now due after it.
 When the two steps are slot steps of a run, every state in the statement is a state of that run: the vote hypotheses read the states at the last slot of each epoch, and the conclusion reads the states after the two steps.
 The epoch transition after justification, and the upgrades, keep the checkpoints and the bits.
-That form starts at Altair because plausible liveness covers Altair to Fulu; before Altair it would also need the target root to stay in the buffer of block roots.
+That form starts at Altair because plausible liveness starts at Altair; before Altair it would also need the target root to stay in the buffer of block roots.
 `plausible_liveness_beacon` derives the hypotheses of the two steps from an honest run.
 
 `quorum_of_stakeMargin` (`Consensus/Proofs/StakeMovement.lean`) moves the two-thirds hypothesis of those steps to a starting state `x`.
@@ -7215,7 +7219,7 @@ Before Electra it carries one attestation for each committee of those slots with
 Each vote heads the latest block at its slot or before, targets the root of the latest block at the first slot of the epoch or before, and has the current justified checkpoint as source.
 The gap times the attestations of one slot must fit in a block.
 On mainnet that allows a gap of two slots before Electra, when a slot has 64 committees, and of eight slots from Electra.
-Each committee of the epoch must fit the largest committee size, an assumption.
+Each committee of the epoch must fit the largest committee size, an assumption; the next paragraph reduces it to a bound on the active count.
 The honest validators must hold their keys in the registry, and the proposer must not be slashed.
 The honest keys of each attestation must not sum to zero, an assumption.
 The state must meet the budget and room conditions of the honest block above.
@@ -7242,6 +7246,27 @@ The number of aggregates and the attesters of each meet the other Gloas conditio
 Then the block, signed by the proposer, passes the block step of a run with the signature and state-root checks, it is an honest step, and it gives the flag to every honest member of those slots.
 `honestSlotAggregate_signers` (`HonestSlotAggregate.lean`) states that each signer of the honest aggregate of a slot is an honest member of a committee of that slot.
 
+`committeeSizes_of_length_le` (`Consensus/Proofs/PlausibleLiveness.lean`) gives the committee size condition of a proposal from a bound on the active count, on a preset whose committee sizes fit.
+The count bound asks that at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE` validators are active in the current epoch of the state.
+The preset must have a nonzero target size of a committee, and twice that target at most the largest size (`Preset.CommitteeSizesFit`); `Preset.committeeSizesFit_mainnet` and `Preset.committeeSizesFit_minimal` show that mainnet and minimal do.
+The count bound is an assumption: no rule caps the active validators below the registry limit, `2^40` on mainnet before Gloas; from Gloas the registry has no limit in its type.
+A genesis state takes any list of fewer than `2^64` deposits that pass and that the registry has room for, and each of its validators with an effective balance of `MAX_EFFECTIVE_BALANCE` is active at genesis.
+On mainnet the bound is `32 * 64 * 2048 = 4,194,304` validators, and with 4,194,305 active validators the last of the 2048 committees of an epoch has 2049 members.
+So the count bound fails at a genesis state built from 4,194,305 deposits of `MAX_EFFECTIVE_BALANCE`, which the genesis rule accepts.
+The theorem reads the condition only at states of the continuation, from Altair; no theorem shows that the bound fails at such a state, and an argument, not a Lean witness, says that a run from that genesis state reaches one.
+Take a run from a genesis state built from deposits to a state `x`, and a run from `x` to a state before Electra.
+`activeCount_le_countPath` (`Consensus/Proofs/DirectSafety/CountPath.lean`) bounds the validators active in the current epoch of that state by a count path from the validators active or scheduled at `x`, at the epochs since `x`.
+`committeeSizes_of_length_le` does not use it, and no theorem derives the count bound from it.
+
+The proof of `committeeSizes_of_length_le` reads the committee formula.
+Committee `i` of the `c` committees of an epoch with `n` active validators holds the shuffled positions from `floor(n * i / c)` up to `floor(n * (i + 1) / c)`, so it has at most `b` members when `n <= c * b` (`size_le_of_getBeaconCommittee`, `Consensus/Proofs/Accessors.lean`).
+`length_getActiveValidatorIndices_le_committeeCount_mul` (same file) gives `n <= c * b` from the count bound with `b` in place of the largest size, for `n` below `2^64`.
+Below the most committees of a slot, the committee count keeps `n` below `c` times twice the target size; at the most committees, the count bound is `n <= c * b`.
+`size_le_of_getBeaconCommittee_of_length_le` (same file) joins the two for a committee that has a value, at any slot, since the shuffle of that committee has a value only for at most `2^40` active validators.
+When either bound on the preset is dropped, some preset has a committee of more than `b` members under the count bound.
+Take one slot in an epoch, a target size of zero, at most two committees in a slot and a largest size of one: the division by the target gives zero, so two active validators form one committee of two.
+Take two slots in an epoch, a target size of one, at most two committees in a slot and a largest size of one: three active validators form one committee in each slot, of one and of two.
+
 `targetIndices_of_votesGathered` (`Consensus/Proofs/LivenessVotes.lean`) reads those flags in the justification test, from Altair.
 The committees of an epoch hold each of its active validators, so an active honest validator sits in a committee of some slot of the epoch.
 At the last slot, with the votes of the other slots gathered, every active and unslashed honest validator outside the committees of that slot is a target index of the epoch.
@@ -7253,8 +7278,11 @@ It needs the ring of RANDAO mixes to span more than the seed lookahead plus two 
 `Run.Honest.slashed_of_slashed` shows that an honest run slashes no one: its blocks, as modelled, carry no slashing, its slot steps and upgrades keep every slashed flag, and its deposits add unslashed validators.
 These are the facts that `not_slashableIn_union_of_fresh` and the stake margin of `quorum_without_slot_of_stakeMargin` need along the continuation.
 
-`plausible_liveness_beacon` (`Consensus/Proofs/PlausibleLiveness.lean`) is Theorem 2 of Casper FFG on the beacon chain, from Altair to Fulu.
-It stops before Gloas because its stake margin rests on the a priori drift of the stake, which is proved only before Gloas; the honest block of the gathering theorem holds from Altair, Gloas and Heze included.
+`plausible_liveness_beacon_fork` (`Consensus/Proofs/PlausibleLiveness.lean`) is Theorem 2 of Casper FFG on the beacon chain, at every fork from Altair.
+Its guard and its stake margin take the churns of Gloas when the window through `e + 2` may reach Gloas (`forkGuardAt`, `forkStakeMargin`), and it then asks that the buffer of block roots holds two epochs.
+`plausible_liveness_beacon` (same file) is the plain form: its guard and its margin leave out those churns, so every state of its continuation must be before Gloas.
+The honest block of the gathering theorem holds from Altair, Gloas and Heze included.
+The two forms share the statement below, with the guard, the margin and the conditions of the continuation of each form.
 A run from a genesis state built from deposits reaches a state `x` of epoch `e`, past the first epoch, from Altair.
 Then a run from `x`, whose steps are honest, finalizes epoch `e + 1`, so above the current justified epoch of `x`.
 Its votes are votes of honest validators, and no honest validator is slashable among the old votes and the new ones.
@@ -7267,7 +7295,7 @@ Its hypotheses are these.
 - For `e + 1` and `e + 2`, three times the honest stake outside any set of at most one slot's share of the active validators covers twice the active stake plus the stake margin at `x`.
 - No honest validator is slashable among the old votes, and each old vote of an honest validator has a source at most the current justified epoch of `x` and a target at most `e`.
 - Every slot of `e + 1` and `e + 2` but the last of its epoch has a slot of a proposal after it in its epoch, within a gap.
-- Every honest run from `x` that applies blocks only at the slots of proposals meets the conditions of the continuation on its states up to `e + 2`: the state is before Gloas, its slot step succeeds, the active validators times the committees fit in 64 bits, the committees of each slot of its epoch have values, and at a slot of a proposal after its latest block header the proposer is honest and the state meets the conditions of its proposal.
+- Every honest run from `x` that applies blocks only at the slots of proposals meets the conditions of the continuation on its states up to `e + 2`: in the plain form the state is before Gloas, and in the form at every fork its registry has at most `2^40` keys from Gloas on; its slot step succeeds, the active validators times the committees fit in 64 bits, the committees of each slot of its epoch have values, and at a slot of a proposal after its latest block header the proposer is honest and the state meets the conditions of its proposal.
 Those proposal conditions hold three assumptions: the execution layer accepts the honest payload, the deposits due have Merkle proofs to the deposit root, and the signatures of the vote of each committee by its honest members (from Electra, also of each slot) do not aggregate to the point at infinity.
 The last one implies that the secret keys of those members do not sum to zero.
 It also needs the hash of the signing root of each vote to differ from the point at infinity, a fact about one hash for each vote.
