@@ -55,9 +55,9 @@ private theorem prepareFirstFrame_nonce_code {chainId : Nat} {message : Message 
         first.state.getCode (first.state.getAccount t).codeHash = .ok first.message.code) := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨hdeploy, -⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, -⟩ := prepareFirstFrame_create_steps htarget h
     refine ⟨fun _ => ?_, nofun⟩
-    simpa using State.TransactionState.nonce_eq_zero_of_accountDeployable hdeploy
+    simpa using State.TransactionState.nonce_eq_zero_of_accountDeployable run.deployable
   | some target =>
     refine ⟨nofun, fun hp t ht => ?_⟩
     cases ht

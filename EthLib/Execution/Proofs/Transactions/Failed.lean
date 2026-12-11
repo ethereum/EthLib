@@ -202,7 +202,7 @@ theorem prepareFirstFrame_sameOutside {chainId : Nat} {message : Message fork}
     SameOutside (auths.filterMap recoverAuthority) state first.state := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact (State.TransactionState.sameOutside_recordAccountRead _ _).mono (List.nil_subset _)
   | some target =>
     have read : ∀ {s : State.TransactionState} (address : Address),
@@ -562,7 +562,7 @@ theorem prepareFirstFrame_reads {chainId : Nat} {message : Message fork}
         ∀ codeHash, first.state.getCode codeHash = done.state.getCode codeHash := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact ⟨sameOutside_recordAccountRead _ _, fun _ => rfl⟩
   | some target =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
@@ -605,7 +605,7 @@ theorem createdAccounts_prepareFirstFrame {chainId : Nat} {message : Message for
     first.state.createdAccounts = state.createdAccounts := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     rfl
   | some target =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h

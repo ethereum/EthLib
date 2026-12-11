@@ -45,7 +45,7 @@ theorem accessesLe_prepareFirstFrame {chainId : Nat} {message : Message fork}
   cases htarget : message.target with
   -- A creation keeps the substate.
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact .refl _
   -- A call takes the accessed addresses after the authorizations, with its delegate if any.
   | some _ =>

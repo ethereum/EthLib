@@ -114,7 +114,7 @@ private theorem funded_prepareFirstFrame {chainId : Nat} {message : Message fork
     fun _ _ _ => by simp
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact Funded.of_balance funded rfl rfl rfl (read _ _ _)
   | some target =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h

@@ -37,7 +37,7 @@ private theorem logs_prepareFirstFrame {chainId : Nat} {message : Message fork}
       first.substate.simulatedLogs = substate.simulatedLogs := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact ⟨rfl, rfl⟩
   | some _ =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h

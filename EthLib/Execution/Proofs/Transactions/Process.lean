@@ -335,7 +335,10 @@ theorem meter_prepareFirstFrame (commit : ∀ meter : Meter, Q meter (GasMeter.c
   cases htarget : message.target with
   | none =>
     -- A creation pays at most the state gas of a new account.
-    obtain ⟨-, meter, hmeter, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
+    have hmeter := run.meterOk
+    -- The frame of the run starts with the meter of the run.
+    show Q _ run.meter
     split at hmeter
     · exact chargeState hmeter
     · rw [hmeter]
@@ -370,7 +373,7 @@ theorem gas_prepareFirstFrame {chainId : Nat} {message : Message fork}
     first.message.gas = GasMeter.gasHeld first.meter := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     rfl
   | some _ =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
@@ -391,7 +394,7 @@ theorem currentRead_prepareFirstFrame {chainId : Nat} {message : Message fork}
     message.currentTarget ∈ first.state.accountReads := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact Std.ExtTreeSet.mem_insert_self
   | some target =>
     obtain rfl := recipient target htarget

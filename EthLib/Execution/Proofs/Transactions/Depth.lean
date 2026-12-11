@@ -42,7 +42,7 @@ private theorem depth_prepareFirstFrame {fork : Fork} {chainId : Nat} {message :
     first.message.depth = message.depth := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     rfl
   | some _ =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h

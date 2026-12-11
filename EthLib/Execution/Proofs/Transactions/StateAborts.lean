@@ -114,7 +114,7 @@ private theorem env_prepareFirstFrame {chainId : Nat} {message : Message fork}
     first.message.blockEnv = message.blockEnv ∧ first.message.txEnv = message.txEnv := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact ⟨rfl, rfl⟩
   | some _ =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h

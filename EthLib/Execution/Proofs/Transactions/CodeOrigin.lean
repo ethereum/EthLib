@@ -99,7 +99,7 @@ theorem keepsCodeOrigin_prepareFirstFrame {chainId : Nat}
     KeepsCodeOrigin state first.state := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact keepsCodeOrigin_recordAccountRead _ _
   | some target =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h

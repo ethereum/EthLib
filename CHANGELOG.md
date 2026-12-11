@@ -3489,6 +3489,29 @@ Not yet released.
   The step then breaks 26 proofs outside `Execution/Proofs/Evm/Instructions/SelfDestruct.lean`, against 35 before.
   The 21 proofs that read `run.stateOk` break, since the state of the result is no longer the state of the transfer.
   5 of the 6 proofs that unfold the step break too.
+
+- In Lean, `FirstFrameCreateRun` (`Execution/Proofs/Transactions/FirstFrame.lean`) names the values that a creation computes before its first frame runs ([#6092](https://github.com/ethereum/EthLib/issues/6092)).
+  It holds the fact that the message is a creation, `targetOk`.
+  It holds the fact of the check of EIP-684 that the created address holds no code and no nonce, `deployable`.
+  It then holds the meter after the state gas of a new account, `meter`.
+  Its fact, `meterOk`, states that from Glamsterdam the fresh meter pays that gas when the account was empty before the transaction.
+  It takes every input of the step, as `FirstFrameCallRun` does, though a creation reads neither the chain identifier, the authorizations nor the paid accounts.
+  `FirstFrameCreateRun.result` is the frame of the message, from the state of the read of the created address, with the substate given, no refund and the meter of the run.
+  `prepareFirstFrame_create_steps` gives a run, and `prepareFirstFrame_create_eq_result` takes a given run and states that the preparation succeeds and returns `run.result`.
+  26 proofs in 20 files outside `Execution/Proofs/Transactions/FirstFrame.lean` took `prepareFirstFrame_create_eq_ok` apart by position, at 26 call sites.
+  At 20 of those call sites they read only the frame, at 4 the fact of the check and the frame, at 1 only that fact, and at 1 the meter, its fact and the frame.
+  They now take the run with `prepareFirstFrame_create_steps` at the same 26 call sites, and read `run.deployable` and `run.meterOk` by name.
+  No proof outside `Execution/Proofs/Transactions/FirstFrame.lean` cites `prepareFirstFrame_create_eq_result`.
+  `prepareFirstFrame_create_eq_ok` then has no reader left, so it is removed (see below).
+  In an experiment on commit `4a3ead91`, a fork adds a Hegotá check of the creation after the check of EIP-684 and before the state gas.
+  The check is its own function, which can fail and writes nothing.
+  `prepareFirstFrame_create_eq_ok` gained its fact after the fact of EIP-684, and the run gained it as a field after `deployable`.
+  The check then breaks 4 proofs outside `Execution/Proofs/Transactions/FirstFrame.lean`, against 29 before.
+  Those 4, `prepareFirstFrame_ne_state` (`Execution/Proofs/Transactions/Process.lean`), `noMissRead_prepareFirstFrame` (`Execution/Proofs/Transactions/Codes.lean`), `prepareFirstFrame_framesAgree` (`Execution/Proofs/Transactions/Noninterference.lean`) and `calm_prepareFirstFrame` (`Execution/Proofs/Transactions/StateAborts.lean`), unfold the preparation and break on both sides.
+  In another experiment on that commit, a fork adds a Hegotá charge of the meter after the state gas, of a new constant amount.
+  `prepareFirstFrame_create_eq_ok` gained the meter after that charge and its fact before the frame, and the run gained them as two fields, with its result on the new meter.
+  The charge then breaks 3 proofs outside `Execution/Proofs/Transactions/FirstFrame.lean`, against 27 before.
+  Those 3 are `noMissRead_prepareFirstFrame`, `prepareFirstFrame_framesAgree` and `meter_prepareFirstFrame` (`Execution/Proofs/Transactions/Process.lean`), which states how the meter of the frame relates to the fresh meter, and so needs one more step.
   No statement that stays changes.
 
 ### Changes that break callers
@@ -3498,6 +3521,11 @@ Not yet released.
   Every proof that read it now reads the run, so no proof reads it after this change.
   Migration: take the run with `obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h`, then read `run.dynamicOk` and `run.stateOk` by name.
   The frame after the step is then `run.result`, whose state is `run.state`, and `dsimp only [FinishSelfdestructRun.result]` unfolds its substate.
+
+- In Lean, `prepareFirstFrame_create_eq_ok` (`Execution/Proofs/Transactions/FirstFrame.lean`) is removed ([#6092](https://github.com/ethereum/EthLib/issues/6092)).
+  It restated by position the check of EIP-684, the meter after the state gas and the frame of a creation, and after the change above no proof reads it.
+  Migration: take the run with `obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h`, then read `run.deployable` and `run.meterOk` by name.
+  The meter of the old statement is `run.meter`, and the frame is `run.result`.
 
 - The block rewards of the Beacon API report what the slashings of a block pay its proposer: the whole whistleblower reward of each validator that they slash ([#6089](https://github.com/ethereum/EthLib/pull/6089)).
   The schema of beacon-APIs names each slashing part the reward component due to the slashings that the block includes.
