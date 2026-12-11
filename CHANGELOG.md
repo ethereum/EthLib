@@ -3352,13 +3352,13 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, six public theorems of the KZG proofs are removed.
+- In Lean, six public theorems of the KZG proofs are removed ([#6080](https://github.com/ethereum/EthLib/pull/6080), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   Each one restated an existing theorem under a second name.
   The existing theorem takes the same explicit arguments and proves the same equation.
   A caller of a removed name calls its replacement.
-  For `_commitmentIndex_oob` and `_cellIndex_oob`, the replacement declares the implicit argument `index` before the size hypotheses.
+  For the fourth and the fifth names below, the replacement declares the implicit argument `index` before the size hypotheses.
   The removed theorem declared it after them and before `found`.
-  A caller that passes one of those two as `@name` with positional arguments must put `index` before the size hypotheses.
+  A caller that passes one of those two replacements as `@name` with positional arguments must put `index` before the size hypotheses.
   A caller that passes only the explicit arguments is unaffected.
   - `Kzg.computeVerifyCellKzgProofBatchChallenge_mismatch_cellIndices` (`Cryptography/Proofs/Kzg/Cells.lean`) becomes `Kzg.verifyCellKzgProofBatchImpl_cellIndices_mismatch`.
   - `Kzg.computeVerifyCellKzgProofBatchChallenge_mismatch_cosetsEvals` (`Cryptography/Proofs/Kzg/Cells.lean`) becomes `Kzg.verifyCellKzgProofBatchImpl_cosetsEvals_mismatch`.
