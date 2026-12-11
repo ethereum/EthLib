@@ -456,8 +456,8 @@ private theorem noMiss_runTransaction [LawfulGasMeter Meter] {env : BlockEnviron
   have vb := allCodes_buyGas (allCodes_ofBlock available) (Base.mapError_ok_iff.mp hBought)
   dsimp only at h
   rcases Base.bind_eq_error h with h | ⟨message, -, h⟩
-  · unfold transactionMessage at h
-    split at h <;> cases h
+  · rw [transactionMessage_eq] at h
+    cases h
   rcases Base.bind_eq_error h with h | ⟨output, hOutput, h⟩
   · exact noMiss_processMessageCall vb _ h c rfl
   rcases Base.bind_eq_error h with h | ⟨⟨settled, used⟩, -, h⟩
