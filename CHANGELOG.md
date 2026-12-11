@@ -3063,6 +3063,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, on a state at PQ the signature check of a backfilled envelope skips the envelopes of the blocks before the PQ fork, as the `pq` branch of consensus-specs does at ba67f6b (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  An envelope of the PQ fork is checked with the leanXMSS key that the state holds (`verifyBackfilledEnvelopeSignature`, `Consensus/ReqResp/EnvelopeBackfill.lean`); `verifyBackfilledEnvelopeSignature_of_before_pq` (new) states the skip.
+
 - In Lean and Python on the PQ branch, the check of a payload envelope against the state after its block checks the signature last, after the match with the block and its bid, the timestamp and the withdrawals, as consensus-specs#5771 orders it (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   An envelope that fails several checks reports the first that fails in the new order (`verifyExecutionPayloadEnvelope`, `Consensus/Transition/Payload.lean`).
   The match is `checkEnvelopeMatchesBlock` (new), and `checkEnvelopeMatchesBlock_ok_iff` (new) states it; `verifyExecutionPayloadEnvelope_ok_iff` keeps its statement.

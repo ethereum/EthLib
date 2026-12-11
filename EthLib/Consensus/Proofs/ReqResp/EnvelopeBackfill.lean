@@ -11,9 +11,13 @@ A backfilled envelope passes its checks exactly when each check of the specifica
 
 A builder held its index at a slot exactly when it is in the registry with an earlier deposit.
 
+On a state from PQ, the signature of an envelope before the PQ fork is never checked.
+
 An envelope whose signer the state does not know passes the signature check.
 
 When the state knows the signer, the check passes exactly when the signature verifies.
+
+A failed lookup of the signer is an error.
 -/
 
 @[expose] public section
@@ -107,6 +111,15 @@ theorem backfilledEnvelopeSignerKey_of_not_original {blockFork : Base.Fork}
     backfilledEnvelopeSignerKey state gloas block builderIndex = .ok none := by
   simp [backfilledEnvelopeSignerKey, notSelf, notOriginal, pure, Except.pure]
 
+/-- From PQ, the signature of an envelope of a block before the PQ fork is not checked. -/
+theorem verifyBackfilledEnvelopeSignature_of_before_pq {blockFork : Base.Fork} {config : Config}
+    {checks : SignatureChecks} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {block : BeaconBlock preset blockFork}
+    {signed : SignedExecutionPayloadEnvelope preset blockFork}
+    (pq : .pq ≤ fork) (before : computeEpochAtSlot preset block.slot < config.PQ_FORK_EPOCH) :
+    verifyBackfilledEnvelopeSignature config checks state gloas block signed = .ok () := by
+  simp [verifyBackfilledEnvelopeSignature, pq, before, pure, Except.pure]
+
 /-- The signature of an envelope whose signer the state does not know is not checked. -/
 theorem verifyBackfilledEnvelopeSignature_of_unknown {blockFork : Base.Fork} {config : Config}
     {checks : SignatureChecks} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
@@ -115,9 +128,28 @@ theorem verifyBackfilledEnvelopeSignature_of_unknown {blockFork : Base.Fork} {co
     (unknown : backfilledEnvelopeSignerKey state gloas block signed.message.builderIndex =
       .ok none) :
     verifyBackfilledEnvelopeSignature config checks state gloas block signed = .ok () := by
-  simp [verifyBackfilledEnvelopeSignature, unknown, bind, Except.bind, pure, Except.pure]
+  unfold verifyBackfilledEnvelopeSignature
+  by_cases skipped : .pq ≤ fork ∧ computeEpochAtSlot preset block.slot < config.PQ_FORK_EPOCH
+  · simp [skipped, pure, Except.pure]
+  · simp [skipped, unknown, bind, Except.bind, pure, Except.pure]
+
+/-- An error in the lookup of the signer is the error of the check.
+
+It is a self-build whose proposer is not a validator of the state. -/
+theorem verifyBackfilledEnvelopeSignature_of_signer_error {blockFork : Base.Fork}
+    {config : Config} {checks : SignatureChecks} {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {block : BeaconBlock preset blockFork}
+    {signed : SignedExecutionPayloadEnvelope preset blockFork} {e : EnvelopeBackfillError}
+    (checked : ¬(.pq ≤ fork ∧ computeEpochAtSlot preset block.slot < config.PQ_FORK_EPOCH))
+    (failed : backfilledEnvelopeSignerKey state gloas block signed.message.builderIndex =
+      .error e) :
+    verifyBackfilledEnvelopeSignature config checks state gloas block signed = .error e := by
+  unfold verifyBackfilledEnvelopeSignature
+  simp only [checked, ↓reduceIte, failed, bind, Except.bind]
 
 /-- When the state knows the signer, the check passes exactly when the signature verifies.
+
+The case of a block before the PQ fork, on a state from PQ, is excluded: it is not checked.
 
 The domain is that of builders at the fork version of the epoch of the block. -/
 theorem verifyBackfilledEnvelopeSignature_ok_iff {blockFork : Base.Fork} {config : Config}
@@ -125,6 +157,7 @@ theorem verifyBackfilledEnvelopeSignature_ok_iff {blockFork : Base.Fork} {config
     {block : BeaconBlock preset blockFork}
     {signed : SignedExecutionPayloadEnvelope preset blockFork}
     {pubkey : BLSPubkey} {xmssPubkey : XMSSPubkey}
+    (checked : ¬(.pq ≤ fork ∧ computeEpochAtSlot preset block.slot < config.PQ_FORK_EPOCH))
     (known : backfilledEnvelopeSignerKey state gloas block signed.message.builderIndex =
       .ok (some (pubkey, xmssPubkey))) :
     verifyBackfilledEnvelopeSignature config checks state gloas block signed = .ok () ↔
@@ -136,7 +169,7 @@ theorem verifyBackfilledEnvelopeSignature_ok_iff {blockFork : Base.Fork} {config
         checks.verifyAt pubkey xmssPubkey signingRoot signed.signature signed.xmssSignature =
           true := by
   unfold verifyBackfilledEnvelopeSignature
-  simp only [known, bind, Except.bind]
+  simp only [checked, ↓reduceIte, known, bind, Except.bind]
   cases domained : computeDomain config DOMAIN_BEACON_BUILDER
       (config.computeForkVersion (computeEpochAtSlot preset block.slot))
       state.genesisValidatorsRoot with

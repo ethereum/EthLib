@@ -24,6 +24,10 @@ So it checks the signature only when a later state still holds the key that sign
 
 That is the proposer of the block for a self-build, or a builder that held its index at that slot.
 
+From PQ, the envelopes before the PQ fork carry BLS signatures, and the state holds no BLS keys.
+
+So a node at PQ does not check their signatures.
+
 The node stores and serves every other envelope as it received it.
 -/
 
@@ -127,6 +131,14 @@ The signature is under the builder domain, at the fork version of the epoch of t
 
 Before PQ it is a BLS signature, and from PQ a leanXMSS signature.
 
+The fork of the envelope chooses the scheme.
+
+The caller passes an envelope of the fork of the epoch of its block, and a state at or after it.
+
+From PQ, an envelope of a block before the PQ fork is not checked.
+
+Its BLS signature has no key in the state, and the PQ variant of this check returns at once.
+
 A signer whose key the state does not hold is not checked either. -/
 def verifyBackfilledEnvelopeSignature {blockFork : Base.Fork} (config : Config)
     (checks : SignatureChecks) (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
@@ -134,6 +146,8 @@ def verifyBackfilledEnvelopeSignature {blockFork : Base.Fork} (config : Config)
     (signed : SignedExecutionPayloadEnvelope preset blockFork) :
     Except EnvelopeBackfillError Unit := do
   let epoch := computeEpochAtSlot preset block.slot
+  -- From PQ: a block before the PQ fork has no key in the state.
+  if .pq ≤ fork ∧ epoch < config.PQ_FORK_EPOCH then return
   let envelope := signed.message
   -- The keys of the signer, when the state holds them.
   match ← backfilledEnvelopeSignerKey state gloas block envelope.builderIndex with

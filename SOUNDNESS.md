@@ -4273,6 +4273,9 @@ The source says that the signature of a backfilled envelope adds no security for
 It gives a signature check for a state at or after the block, which `verifyBackfilledEnvelopeSignature` follows.
 The key is that of the proposer of the block for a self-build, or that of a builder whose first deposit is in an epoch before that of the block (`isOriginalBuilder`); for any other envelope there is no check.
 `verifyBackfilledEnvelopeSignature_of_unknown` and `verifyBackfilledEnvelopeSignature_ok_iff` state the two cases.
+From PQ the check skips the envelopes of the blocks before the PQ fork, whose BLS keys the state no longer holds, and verifies the others with leanXMSS keys.
+The fork of the envelope chooses the scheme, so EthLib assumes, as the source does, that the envelope is of the fork of the epoch of its block, and the state at or after it; no theorem ties the two.
+EthLib takes the skip when the state is at PQ and the epoch of the block is before the PQ fork epoch; `verifyBackfilledEnvelopeSignature_of_before_pq` states it.
 The model does not say when a node runs the signature check, nor how it stores the envelopes that it cannot check.
 
 From Fulu, the status of a node gives its earliest available slot: the slot of its earliest block.
