@@ -16,6 +16,8 @@ From eth/70, a partial list of receipts passes the EIP-7975 checks exactly when 
 
 The size of each receipt is that of its encoding, read from its slice of the list.
 
+From eth/70, a node keeps a run of parts cut short exactly when the last list it holds passes.
+
 From eth/70, the answer of a node is a prefix of its complete answer, but for a cut last list.
 -/
 
@@ -343,6 +345,33 @@ theorem checkPartialReceipts_eq_ok_iff {gasLimits : List Nat} {blockGasLimit : N
     exact hall i hi.1 hi.2.2
   simp [Nat.not_lt.mpr hl, hf, Nat.not_lt.mpr ht, pure, Except.pure]
 
+-- Begin adapted material from using-system's Blueprints #711.
+--
+-- https://github.com/MuncleUscles/pq-evm-blueprints/pull/711
+--
+-- SPDX-SnippetBegin
+-- SPDX-License-Identifier: CC0-1.0 OR MIT OR Apache-2.0
+--
+-- EthLib uses the CC0-1.0 option for this passage.
+
+/-- The checks of EIP-7975 pass for every prefix of a list that passes them. -/
+theorem checkPartialReceipts_of_prefix {gasLimits sizes full : List Nat} {blockGasLimit : Nat}
+    (hprefix : sizes <+: full)
+    (checked : checkPartialReceipts gasLimits blockGasLimit full = .ok ()) :
+    checkPartialReceipts gasLimits blockGasLimit sizes = .ok () := by
+  obtain ⟨tail, rfl⟩ := hprefix
+  obtain ⟨count, each, total⟩ := checkPartialReceipts_eq_ok_iff.mp checked
+  rw [List.length_append] at count
+  rw [List.sum_append] at total
+  refine checkPartialReceipts_eq_ok_iff.mpr ⟨by omega, fun i inside gasIndex => ?_, by omega⟩
+  have extended : i < (sizes ++ tail).length := by
+    simp only [List.length_append]
+    omega
+  simpa only [List.getElem_append_left inside] using each i extended gasIndex
+
+-- SPDX-SnippetEnd
+-- End adapted material from Blueprints #711.
+
 /-- Sizes read from encodings related to the items are the sizes of the encodings of the items. -/
 private theorem map_size_iff {items : List Item} {encodings : List ByteArray} :
     List.Forall₂ (fun item e => encode item = .ok e) items encodings →
@@ -487,6 +516,81 @@ theorem receiveReceiptsPart_rest {version : EthVersion} (hv : .eth70 ≤ version
   obtain ⟨rest, rfl⟩ := hprefix
   exact receiveReceiptsPart_eq_complete_iff.mpr
     ⟨by simp [continuesHeld, hv], rfl, by simp, hmatch⟩
+
+-- Begin adapted material from using-system's Blueprints #711.
+--
+-- https://github.com/MuncleUscles/pq-evm-blueprints/pull/711
+--
+-- SPDX-SnippetBegin
+-- SPDX-License-Identifier: CC0-1.0 OR MIT OR Apache-2.0
+--
+-- EthLib uses the CC0-1.0 option for this passage.
+
+/-- The receipts that a node holds of a list cut short, and none once it is complete or dropped. -/
+def ReceiptsProgress.held? : ReceiptsProgress → Option (List (Item × Nat))
+  | .held receipts => some receipts
+  | _ => none
+
+/-- What a node holds of a block after parts of its receipts arrive, each with the flag set.
+
+Each part is asked for from the index after the held receipts, as from eth/70.
+
+It is none once a part leaves nothing held. -/
+def receiveHeldParts (version : EthVersion) (fork : Fork) (root : Hash32) (gasLimits : List Nat)
+    (blockGasLimit : Nat) (held : List (Item × Nat)) (parts : List (List (Item × Nat))) :
+    Option (List (Item × Nat)) :=
+  parts.foldlM (fun current part =>
+    (receiveReceiptsPart version fork root gasLimits blockGasLimit current current.length part
+      true).held?) held
+
+/-- From eth/70, a node keeps every part cut short exactly when the last list it holds passes.
+
+That list is the held receipts followed by every part.
+
+With at least one part, it has fewer receipts than the block has transactions and passes the
+checks of EIP-7975, which then hold for every earlier list too.
+
+With no part, the held receipts are kept unchecked. -/
+theorem receiveHeldParts_eq_some_iff {version : EthVersion} (hv : .eth70 ≤ version) {fork : Fork}
+    {root : Hash32} {gasLimits : List Nat} {blockGasLimit : Nat}
+    {held retained : List (Item × Nat)} {parts : List (List (Item × Nat))} :
+    receiveHeldParts version fork root gasLimits blockGasLimit held parts = some retained ↔
+      retained = held ++ parts.flatten ∧
+        (parts = [] ∨ retained.length < gasLimits.length ∧
+          checkPartialReceipts gasLimits blockGasLimit (retained.map (·.2)) = .ok ()) := by
+  -- One part is kept exactly when the held list grows by it and still passes.
+  have keeps {current part next : List (Item × Nat)} :
+      (receiveReceiptsPart version fork root gasLimits blockGasLimit current current.length part
+          true).held? = some next ↔
+        next = current ++ part ∧ next.length < gasLimits.length ∧
+          checkPartialReceipts gasLimits blockGasLimit (next.map (·.2)) = .ok () := by
+    have kept (progress : ReceiptsProgress) :
+        progress.held? = some next ↔ progress = .held next := by
+      cases progress <;> simp [ReceiptsProgress.held?, eq_comm]
+    rw [kept, receiveReceiptsPart_eq_held_iff]
+    simp [continuesHeld, hv]
+  unfold receiveHeldParts
+  induction parts generalizing held retained with
+  | nil => simp [eq_comm]
+  | cons part rest ih =>
+    simp only [List.foldlM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, keeps, ih,
+      List.flatten_cons, List.cons_ne_nil, false_or]
+    constructor
+    · rintro ⟨middle, ⟨rfl, count, checked⟩, joined, last⟩
+      refine ⟨by simpa only [List.append_assoc] using joined, ?_⟩
+      rcases last with rfl | checkedLast
+      · simpa only [List.flatten_nil, List.append_nil, joined] using And.intro count checked
+      · exact checkedLast
+    · rintro ⟨rfl, count, checked⟩
+      refine ⟨held ++ part, ⟨rfl, ?_, ?_⟩, (List.append_assoc _ _ _).symm,
+        Or.inr ⟨count, checked⟩⟩
+      · simp only [List.length_append] at count ⊢
+        omega
+      · apply checkPartialReceipts_of_prefix (List.prefix_append _ (rest.flatten.map (·.2)))
+        simpa only [List.append_assoc, List.map_append] using checked
+
+-- SPDX-SnippetEnd
+-- End adapted material from Blueprints #711.
 
 /-! ## The answer of a node -/
 

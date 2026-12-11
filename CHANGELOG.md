@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from eth/70, whether a node keeps receipts that arrive in several parts cut short depends only on the last list it holds.
+  `Execution/Proofs/Network/Receipts.lean`: `checkPartialReceipts_of_prefix` (new) states that the checks of EIP-7975 pass for every prefix of a list that passes them.
+  `receiveHeldParts` (new) runs the receiver over parts cut short, each asked from the index after the held receipts, and `ReceiptsProgress.held?` (new) reads what a step holds.
+  `receiveHeldParts_eq_some_iff` (new): the node keeps every part exactly when there is no part, or the last list it holds has fewer receipts than gas limits and passes the checks.
+  `Execution/Proofs/Network/ReceiptBinding.lean`: `receiveHeldParts_receiveReceiptsPart_iff_of_stateTransitionWith` (new) states when such parts, then a last part with the flag clear, complete the wire forms of the receipts of a block that passes its transition.
+
 - In Lean on the PQ branch, two builder PQ registration requests in a row cannot swap the different PQ data of any two builder registrations (`Consensus/Proofs/Transition/PqRegistrations.lean`).
   `processBuilderPqRegistrationRequest_exists_getElem?_eq`: one request changes the registration at one position at most, to PQ data that no registration held before.
   `processBuilderPqRegistrationRequest_twice_not_swap` derives the result from it.
