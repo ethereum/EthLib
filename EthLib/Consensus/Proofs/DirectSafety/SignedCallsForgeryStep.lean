@@ -206,15 +206,8 @@ theorem exists_winsOn_signedSyncCalls_of_not_bls (f : TwoRunsAggregateForgery pr
     ∃ call, ({ f with call := call } : TwoRunsAggregateForgery preset).WinsOn
       TwoRuns.signedSyncCalls pks signed (hashPoint call.2.1)
       ({ f with call := call } : TwoRunsAggregateForgery preset).depositHashPoints := by
-  rcases hfail with aggregate | header | payload | sync
-  · obtain ⟨call, hw⟩ :=
-      exists_winsOn_signedPayloadCalls_of_not_bls f hbls pks signed (.inl aggregate)
-    exact ⟨call, hw.mono fun _ => Set.subset_union_left⟩
-  · obtain ⟨call, hw⟩ :=
-      exists_winsOn_signedPayloadCalls_of_not_bls f hbls pks signed (.inr (.inl header))
-    exact ⟨call, hw.mono fun _ => Set.subset_union_left⟩
-  · obtain ⟨call, hw⟩ :=
-      exists_winsOn_signedPayloadCalls_of_not_bls f hbls pks signed (.inr (.inr payload))
+  rcases or_assoc.mpr (hfail.imp_right or_assoc.mpr) with earlier | sync
+  · obtain ⟨call, hw⟩ := exists_winsOn_signedPayloadCalls_of_not_bls f hbls pks signed earlier
     exact ⟨call, hw.mono fun _ => Set.subset_union_left⟩
   · exact exists_winsOn_of_not_bls_aggregateSoundOn f hbls pks signed TwoRuns.signedSyncCalls
       (fun _ member => Or.inr member)

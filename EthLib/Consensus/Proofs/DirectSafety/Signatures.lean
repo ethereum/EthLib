@@ -1252,7 +1252,7 @@ theorem syncAggregateCalls_fastAggregateVerify {g a : ForkedBeaconState preset}
 
 The call is one of a run from genesis under the BLS checks.
 
-So each member whose bit is set signed the signing root, whichever keys the block's check read. -/
+So the key of each member whose bit is set signed, whichever keys the check of the block read. -/
 theorem syncAggregateCalls_signed {g a : ForkedBeaconState preset}
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
     {phase0 : g.fork = .phase0}
