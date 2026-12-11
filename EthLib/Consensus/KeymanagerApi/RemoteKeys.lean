@@ -39,11 +39,6 @@ def getRemoteKeys (state : KeyState) : Response × KeyState :=
 
 /-! ## Importing -/
 
-/-- Whether a key is known to the client: held locally, or a remote key. -/
-def KeyState.isKnown (state : KeyState) (pubkey : BLSPubkey) : Bool :=
-  -- The source: already known to the client; EthLib reads a key held locally as known too.
-  state.isActive pubkey || state.remoteKeys.any (·.pubkey == pubkey)
-
 /-- A request to import remote keys, from its object. -/
 def readImportRemoteKeysRequest (document : Json) :
     Except KeymanagerError (List ImportRemoteSignerDefinition) :=

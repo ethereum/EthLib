@@ -61,9 +61,9 @@ def readImportKeystoresRequest (text : JsonText) (document : Json) :
 
 /-- The status of one keystore of a request. -/
 inductive ImportStatus where
-  /-- The keystore decoded to a key that was not active, and the key is now active. -/
+  /-- The keystore decoded to a key that was not known to the client, which now holds it. -/
   | imported
-  /-- The keystore decoded to a key that was already active. -/
+  /-- The keystore decoded to a key already known to the client, as a local or a remote key. -/
   | duplicate
   /-- The keystore was not imported: it did not decode to a key, or its data failed to load.
 
@@ -137,10 +137,14 @@ def importKeystore (text : JsonText) (limits : Keystore.KdfLimits) (file : Optio
   | .ok key =>
     -- Flow, step 4: verify that the key is not active, else status duplicate.
     --
+    -- The schema: duplicate means a key already known to the keymanager.
+    --
+    -- EthLib reads a remote key as known, as the remote import does, so no key is held both ways.
+    --
     -- A key imported earlier in the request is active, so it is a duplicate, as the use cases say.
     --
-    -- The data of a duplicate is not loaded: step 4 loads it only for a key that is not active.
-    if state.isActive key.pubkey then (.duplicate, state)
+    -- The data of a duplicate is not loaded: step 4 loads it only for a key that is not known.
+    if state.isKnown key.pubkey then (.duplicate, state)
     -- Flow, step 4: data that fails to load gives status error, and the key is not imported.
     --
     -- EthLib's reading: data of another chain fails to load, whether or not it names the key.

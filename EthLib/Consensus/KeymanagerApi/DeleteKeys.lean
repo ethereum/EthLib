@@ -99,6 +99,14 @@ structure DeleteKeysResponse where
 def deleteLocalKey (state : KeyState) (pubkey : BLSPubkey) : DeleteStatus × KeyState :=
   -- The source gives a read-only key no status; EthLib's choice is error, and the key stays.
   if state.isReadonly pubkey then (.error "the key is read-only", state)
+  -- The source: a delete guarantees that a key signs no more, and only then returns its data.
+  --
+  -- This call cannot stop a remote signer, so a remote key stays, with status error.
+  --
+  -- The schema: error is a key that was found but could not stop signing.
+  --
+  -- So its data is not returned, even when the record names it.
+  else if state.isRemote pubkey then (.error "the key is held by a remote signer", state)
   -- Flow, steps 2.1 and 2.5: a key the client holds stops signing, and is provisionally deleted.
   --
   -- EthLib's choice: steps 2.2 to 2.4 act on storage, which each client handles itself.

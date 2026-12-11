@@ -78,6 +78,8 @@ private theorem keyed_deleteLocalKey {state : KeyState} (keyed : state.Keyed)
   split
   · exact keyed
   · split
+    · exact keyed
+    split
     · intro k mem
       exact keyed k (List.mem_of_mem_filter mem)
     · exact keyed

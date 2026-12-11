@@ -3289,6 +3289,17 @@ Not yet released.
   The dictionaries that `consensus.api_capped_bid_value` and `consensus.api_bid_accepted` read need the three new keys too.
   Read the result of `selectPayload_accepted` as a triple, and pass the fit of the other bid to `selectPayload_max` and the kept fit to `selectPayload_map`.
 
+- `POST /eth/v1/keystores` of the Keymanager API gives the status `duplicate` to a keystore whose key a remote signer holds, as `POST /eth/v1/remotekeys` already does for a local key.
+  `DELETE /eth/v1/keystores` gives such a key the status `error`, with the message "the key is held by a remote signer", and returns no data for it, even when the record names it.
+  The call cannot stop the remote signer, and the source returns data only for a key that no longer signs.
+  In Lean, `KeyState.isRemote` and `KeyState.isKnown` are in `Consensus/KeymanagerApi/Client.lean`, and `importKeystore` refuses a key that `isKnown` reads as known.
+  `importKeystore_eq_imported_iff`, `importKeystore_eq_duplicate_iff`, `importKeystore_of_sameChain_eq_false`, `duplicate_iff_importKeystorePairs` and `duplicate_iff_of_importKeystores` (`Consensus/Proofs/KeymanagerApi/LocalKeys.lean`) read `isKnown` in place of `isActive`.
+  `error_iff_of_deleteKeys` (`Consensus/Proofs/KeymanagerApi/DeleteKeys.lean`) gains the case `state.isRemote pubkey = true`, and `isActive_deleteLocalKey_self` takes `notRemote : state.isRemote pubkey = false`.
+  `isReadonly_of_isActive_deleteKeys` is now `isReadonly_or_isRemote_of_isActive_deleteKeys`, with the conclusion `state.isReadonly pubkey = true ∨ state.isRemote pubkey = true`.
+  `data_deleteKeys_singleton`, `checkBlock_of_move`, `checkAttestation_of_move` and `isActive_of_move` (`Consensus/Proofs/KeymanagerApi/Move.lean`) take `notRemote : old.isRemote pubkey = false`.
+  `KeyState.Disjoint` (new, `LocalKeys.lean`) says that no key is both a local and a remote key, and `disjoint_handleRequest` and `disjoint_of_run` (new, `Consensus/Proofs/KeymanagerApi/RemoteKeys.lean`) show that every call and every run keep it.
+  The other new theorems are `isRemote_eq_false_of_mem_slashingProtection_deleteKeys`, `getElem?_data_deleteKeys_of_isRemote`, `isRemote_of_deleteKeys`, `isRemote_deleteLocalKey`, `isRemote_deleteLocalKeys`, `remoteKeys_importKeystore`, `isKnown_importKeystore`, `disjoint_importKeystore`, `disjoint_importKeystorePairs`, `disjoint_importKeystores`, `disjoint_postKeystores`, `KeyState.Disjoint.of_le`, `disjoint_importRemoteKey`, `disjoint_importRemoteKeys`, `disjoint_deleteRemoteKeys` and `disjoint_deleteKeys`.
+
 - In Lean, the reading of bytes as bits of FIPS 180-4 §3.1 moves from `Sha256.Spec` (`Cryptography/Proofs/Hash/Sha256.lean`) to `Padding` (`Cryptography/Proofs/Hash/Padding.lean`), so that the SHA-512 proofs share it (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `byteBits`, `messageBits`, `byteBits_zero`, `byteBits_length`, `byteBits_getElem`, `messageBits_eq`, `flatMap_byteBits_length`, `flatMap_byteBits_getElem`, `messageBits_append`, `messageBits_push`, `messageBits_length`, `messageBits_getElem`, `messageBits_replicate_zero` and `byteBits_delimiter` keep their statements in the new namespace.
   `Sha256.Spec.find_padding_bits` is removed: `Padding.find_paddingBits` (new) gives the same count for 64-byte blocks and 8 length bytes.

@@ -10681,7 +10681,7 @@ A request whose lists of keystores and passwords differ in length is refused (`i
 A request with no keystore succeeds with no status, whatever its data (`importKeystores_of_keystores_eq_nil`).
 A call that succeeds gives one status for each keystore, in order (`length_of_importKeystores`).
 A keystore with the status `imported` holds a key that the client holds afterwards (`mem_localKeys_of_importKeystores`), and no key held before is removed (`localKeys_prefix_of_importKeystores`).
-A keystore is a `duplicate` exactly when its key was held before the call, or a keystore before it in the request imported it (`duplicate_iff_of_importKeystores`).
+A keystore is a `duplicate` exactly when its key was known before the call, as a local or a remote key, or a keystore before it in the request imported it (`duplicate_iff_of_importKeystores`).
 A keystore that decodes holds the public key of its key in its `pubkey` field (`pubkey_eq_of_decodeKeystore`), so a keystore whose field is missing or holds another key is refused.
 When such a keystore reads, decrypts and holds a BLS secret key, its error says that it does not hold the public key of its secret (`decodeKeystore_eq_error_of_pubkey_ne`).
 A keystore written with the public key of its secret key, under limits that admit its key derivation, decodes to that secret key (`decodeKeystore_of_encrypt`).
@@ -10703,7 +10703,8 @@ The source leaves six points about the import open, and EthLib takes these readi
   So the data of a keystore that is a duplicate is not loaded either.
   Loading more data would refuse more messages, so the other reading is not less safe.
 - What `duplicate` compares against: "already known to the keymanager", or "not currently active".
-  EthLib compares against the local keys only, so a remote key of the same public key does not make a keystore a duplicate.
+  EthLib compares against every key that the client knows, local or remote, as the remote import does.
+  So the keystore of a key that a remote signer holds is a `duplicate`, and no key is held both ways, as the paragraph on remote keys below shows.
 - Which public key identifies a keystore.
   The schema of ERC-2335 does not list the `pubkey` field as required, but its section PubKey requires the field "if the secret being stored within the keystore is a private key".
   The import accepts only a secret that is a BLS secret key, so EthLib requires the field.
@@ -10734,19 +10735,25 @@ The source leaves six points about the import open, and EthLib takes these readi
 The calls `GET` and `DELETE /eth/v1/keystores` list the keys of a client and delete some of them (`Consensus/KeymanagerApi/DeleteKeys.lean`).
 The list gives the public key of each key that the client holds, in order (`map_validatingPubkey_listKeys`, `Consensus/Proofs/KeymanagerApi/DeleteKeys.lean`).
 A delete gives one status for each key of the request, in order (`length_data_deleteKeys`, `getElem?_data_deleteKeys`), and keeps the record (`slashingProtection_of_deleteKeys`), as the source requires.
-Afterwards the client holds no key of the request, unless it holds that key read-only (`isReadonly_of_isActive_deleteKeys`).
+Afterwards the client holds no key of the request, unless it holds that key read-only or through a remote signer (`isReadonly_or_isRemote_of_isActive_deleteKeys`).
 A key named twice in a request is not deleted the second time (`ne_deleted_of_deleteKeys`).
 The data returned names only keys of the request whose status is `deleted` or `not_active` (`exists_of_mem_slashingProtection_deleteKeys`).
 For each such key it holds every block and vote that the record holds (`blocksOf_slashingProtection_deleteKeys`, `attestationsOf_slashingProtection_deleteKeys`).
+It names no key that the client signs with through a remote signer (`isRemote_eq_false_of_mem_slashingProtection_deleteKeys`).
 A delete sent again to the state that it leaves returns the same data (`slashingProtection_deleteKeys_again`), so that "both will have access to slashing protection data".
 The Python suite runs the source's use case "Delete a key", which the flow's steps also give.
 
-The source leaves two points about the delete open, and EthLib takes these readings:
+The source leaves three points about the delete open, and EthLib takes these readings:
 
 - A read-only key "cannot be deleted from the API", but the source gives no status for a request that names one.
   EthLib keeps the key and gives it the status `error`, the only one that fits (`error_iff_of_deleteKeys`).
   So it returns no data for that key, as the source asks for a key with an `error` status.
   No call of the API makes a key read-only, so the Python suite cannot reach this case.
+- A key that the client signs with through a remote signer, which this call does not delete.
+  The source requires that a deleted key can "not produce any more signature", and "only then" that its data is serialized.
+  This call cannot stop the remote signer, and the schema describes `error` as a key that was found but that the client "couldn't stop using".
+  EthLib keeps the key and gives it the status `error` (`getElem?_data_deleteKeys_of_isRemote`), so it returns no data for that key, even when the record names it.
+  The Python suite runs a key that is imported, deleted, then imported as a remote key, and deleted again.
 - The flow sets every status to `error` when the export of the data fails.
   EthLib's record is a pure value whose export cannot fail, so it has no such case; that failure is taken to be one of storage.
 
@@ -10828,7 +10835,7 @@ The source leaves three points about the exit open, and EthLib takes these readi
 
 A key moved between two clients keeps its slashing protection, by the use case "Move a key" of the source (`Consensus/Proofs/KeymanagerApi/Move.lean`).
 The old client holds the key, and every key that it holds under that public key can be deleted.
-With a read-only copy, the delete refuses the key and returns no data for it, so the statement needs this.
+With a read-only copy, or with the key held by a remote signer too, the delete refuses the key and returns no data for it, so the statement needs this.
 A delete of that key alone gives data, and an import of its keystore with that data into a new client whose record has the same genesis validators root imports it.
 Then the new client accepts a block or a vote of the key only if the old client accepted it (`checkBlock_of_move`, `checkAttestation_of_move`), and the old client no longer holds the key as a local key (`isActive_of_move`).
 The scope is one key and one move.
@@ -10848,14 +10855,17 @@ An import adds only a key that the client does not know, and a delete only remov
 The other calls leave the remote keys as they were.
 So every call keeps the public keys of the remote keys distinct (`remoteDistinct_handleRequest`).
 After any run of calls from a client whose remote keys have distinct public keys, they still do (`remoteDistinct_of_run`).
+Each import also adds only a key that the client knows in neither way, so no call makes a key both a local key and a remote key (`disjoint_handleRequest`).
+After any run of calls from a client that holds no key both ways, none is held both ways (`disjoint_of_run`).
 The Python suite runs the example of issue #2139: an import of `a, b, b` onto `a`, then a delete of `b, c`.
 
 The source leaves five points about remote keys open, and EthLib takes these readings:
 
 - Whether a local key is "already known to the validator client" for a remote import.
   EthLib reads it as known, so its remote import is a `duplicate`.
-  The local import of #2136 compares with the local keys only, so a key imported remotely and then locally is held both ways.
-  A local delete of such a key then returns its data while the remote signer can still sign with it; the implementers should say whether the local import must refuse it.
+  The local import reads a remote key as known in the same way, so a key is never imported both ways.
+  A local delete of a remote key returns no data, so no data leaves while the remote signer can still sign with the key.
+  The implementers should say whether the local import must refuse such a key, as EthLib does.
 - The source lists no HTTP 400 for the remote calls; EthLib answers a body that does not read with HTTP 400, as for the local calls.
 - What a missing `url` means is left to the client; EthLib keeps the key without one.
 - A remote key imported through the API is marked as one that can be deleted.
