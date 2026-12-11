@@ -37,6 +37,13 @@ Not yet released.
   `Execution/Proofs/Evm/Instructions/StackOnly.lean`: `keccak256Step_of_extendMemory_eq_zero` (new) states that KECCAK256 on a range that needs no growth pays only its price and keeps memory.
   `extendMemory_of_le` moves to `Execution/Proofs/Evm/Gas/Memory.lean`; see the changes that break callers.
 
+- In Lean on the PQ branch, the penalties that a validator cannot pay in epoch rewards and penalties have a closed form (`Consensus/Proofs/Transition/EpochRewards.lean`).
+  `unpaidPenalty` (new) sums, over a list of rewards and penalties, what each penalty takes beyond the balance plus its reward.
+  `unpaidPenalty_eq_max_prefix` (new): that total is the largest amount by which the penalties of a prefix exceed the start balance plus its rewards.
+  `unpaidPenalty_balance` and `unpaidPenalty_eq_zero_of_sum_le` (new): the final balance plus the penalties is the start balance plus the rewards plus that total, which is zero when the start balance covers every penalty.
+  `processRewardsAndPenalties_balance_unpaid_of_altair` and `processRewardsAndPenalties_balance_unpaid_of_lt_altair` (new) state that equation for a successful step after the first epoch.
+  From Altair it applies the deltas of each flag, then the inactivity deltas, and each stops at zero; before Altair one summed pair applies once.
+
 - In Lean on the PQ branch, from Altair to Heze, the sync aggregate step run again on its own result repeats its reward fold.
   `Consensus/Proofs/Transition/SyncAggregate.lean`: `processSyncAggregate_replay` (new) states that the second run is the reward fold of the first, with its reward, share, members and proposer, on the result.
   `SyncAggregateRun.members_ne_nil` (new): the members of a successful step, each paired with its bit, are not empty, since the reward divides by its size.

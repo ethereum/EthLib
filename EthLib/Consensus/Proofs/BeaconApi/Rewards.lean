@@ -39,26 +39,15 @@ private theorem foldlM_toNat (i : Nat) :
       (deltas.map fun delta => (delta.2.getD i 0).toNat).sum ≤ balance.toNat →
       (result.toNat : Int) = balance.toNat +
         (deltas.map fun delta => (delta.1.getD i 0).toNat).sum -
-          (deltas.map fun delta => (delta.2.getD i 0).toNat).sum
-  | [], balance, result, run, _ => by
-    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at run
-    subst run
-    simp
-  | delta :: rest, balance, result, run, covered => by
-    rw [List.foldlM_cons] at run
-    cases added : Uint64.addChecked balance (delta.1.getD i 0) with
-    | error e =>
-      rw [added] at run
-      cases run
-    | ok raised =>
-      rw [added] at run
-      change List.foldlM _ _ rest = _ at run
-      obtain ⟨fits, raisedNat⟩ := Uint64.addChecked_ok_iff.mp added
-      simp only [List.map_cons, List.sum_cons] at covered ⊢
-      have stepNat := Uint64.toNat_saturatingSub raised (delta.2.getD i 0)
-      have next := foldlM_toNat i rest (Uint64.saturatingSub raised (delta.2.getD i 0)) result
-        run (by omega)
-      omega
+          (deltas.map fun delta => (delta.2.getD i 0).toNat).sum := by
+  intro deltas balance result run covered
+  -- With every penalty covered, nothing goes unpaid in the balance equation of the run.
+  have equation := unpaidPenalty_balance balance.toNat
+    (deltas.map fun delta => ((delta.1.getD i 0).toNat, (delta.2.getD i 0).toNat))
+  rw [← toNat_foldlM_addChecked_saturatingSub run, unpaidPenalty_eq_zero_of_sum_le
+    (by simpa [List.map_map, Function.comp_def] using covered)] at equation
+  simp only [List.map_map, Function.comp_def] at equation
+  omega
 
 /-- Summed over some deltas, the net rewards are the rewards minus the penalties. -/
 private theorem sum_netDelta (i : Nat) :
