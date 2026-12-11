@@ -344,7 +344,7 @@ private theorem fp_sgn0_neg {a : Fp} (h : a ≠ 0) : BaseField.sgn0 (-a) = !Base
     simp [h2, h3]
 
 /-- Negating a nonzero element of `Fp2` flips its sign `sgn0`. -/
-theorem fp2_sgn0_neg {y : Fp2} (hy : y ≠ 0) : Fp2.sgn0 (-y) = !Fp2.sgn0 y := by
+private theorem fp2_sgn0_neg {y : Fp2} (hy : y ≠ 0) : Fp2.sgn0 (-y) = !Fp2.sgn0 y := by
   simp only [Fp2.sgn0, Fp2.neg_c0, Fp2.neg_c1, Fp.baseField_isZero]
   by_cases hc0 : y.c0 = 0
   -- When `y0 = 0`, the sign is that of `y1`, which is not 0.
