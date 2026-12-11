@@ -11204,10 +11204,11 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   `largestAttesters` is the larger of the limits on the indices of an indexed attestation before and from Electra.
   On the mainnet preset these are 132 calls for each block and 131072 keys for each call.
   Before Electra an indexed attestation lists at most 2048 keys, so the key bound is loose there.
-  From Electra a block gives at most 10 calls, so the product of the two bounds is about 13 times the most keys that one block can list.
+  From Electra a block gives at most 10 calls, so the product of the two bounds is about 13 times the most keys that the block limits allow from Electra.
   `DirectSafety.twoRunsAggregateAnyFailProbability_le_coCdhAdvantage_of_blockCount_le` (`Consensus/Proofs/DirectSafety/SignedAggregateForgeryStep.lean`) applies the bound with that list, at `H = B * largestAggregateCallsPerBlock` and `K = H * largestAttesters`.
   It assumes that the shared, left and right runs of each output of the forger have at most `B` blocks in all.
-  No theorem bounds the blocks of the forger's runs, so `B` stays a premise.
+  `Run.blocks_le_slots` (`Consensus/Proofs/Transition/Trace.lean`) gives a run at most one block for each of its 64-bit slots, so the premise always holds at `B = 3 * 2^64`.
+  A useful bound needs a much smaller `B`, which no theorem gives, so `B` stays a premise.
   The solver of the bound is not an algorithm as stated.
   Its forger decides the win classically: whether a call is among the runs' aggregate calls, a set, and whether each key has an accepted deposit in the runs.
   It also reads each key's deposit through a classical choice among the accepted deposits, both to hash the deposit pairs and to verify them.

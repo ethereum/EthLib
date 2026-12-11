@@ -606,7 +606,7 @@ theorem twoRunsAggregateAnyFailProbability_le_coCdhAdvantage [NeZero n]
     (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature))
     -- The list of each output of the forger's run holds every aggregate call of its runs.
     --
-    -- The replay of the blocks of the runs below gives such a list.
+    -- The list of the forger's output that replays the blocks of its runs is such a list.
     (hcalls : ∀ a, ∀ z ∈ support (adversary.runAt a), ∀ call,
       call ∈ aggregateCalls (z.1.shared.append z.1.left) ∪
         aggregateCalls (z.1.shared.append z.1.right) → call ∈ calls z.1)
@@ -654,9 +654,9 @@ theorem TwoRunsAggregateForgery.mem_aggregateCallList (f : TwoRunsAggregateForge
 
 The blocks are those of the shared, left and right runs, each counted once.
 
-The bound is the any-call bound at `H = B` times the bound on the calls of a block.
+The bound is the any-call bound at `H = B * c`, with `c` the bound on the calls of a block.
 
-Their keys number at most `K = H` times the bound on the validators of an attestation. -/
+It counts at most `K = H * v` keys, with `v` the bound on the validators of an attestation. -/
 theorem twoRunsAggregateAnyFailProbability_le_coCdhAdvantage_of_blockCount_le [NeZero n]
     (adversary : TwoRunsAggregateOnlyAdversary preset n)
     {q qD B : ℕ} (hq : TwoRunsAggregateOnlyHashCallBound adversary q qD)
