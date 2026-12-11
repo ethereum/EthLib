@@ -713,13 +713,6 @@ SlotIndex: an offset of 0 indicates that no data is present for the slot. -/
 abbrev IsEmptyOffsetText (offset : Int) : Prop :=
   offset = 0
 
-/-- The slots that the text gives a block in an index at `indexAt`, with where each points. -/
-def textIndexedSlots (indexAt : Nat) (index : E2store.Index) : List (Nat × Int) :=
-  -- SlotIndex: another offset counts bytes from the beginning of the index record.
-  index.offsets.zipIdx.filterMap fun (offset, i) =>
-    if IsEmptyOffsetText offset then none
-    else some (index.start + i, (indexAt : Int) + offset)
-
 /-- EthLib reads an offset as the text does, unless it points at the Version record. -/
 theorem isEmptyOffset_iff_text {versionAt indexAt : Nat} {offset : Int}
     -- Assume an offset other than 0 points elsewhere than the Version record.
@@ -729,6 +722,27 @@ theorem isEmptyOffset_iff_text {versionAt indexAt : Nat} {offset : Int}
   · simp [IsEmptyOffset, zero]
   · simp [IsEmptyOffset, zero, apart zero]
 
+/-- The slots that the text gives a block in an index at `indexAt`, with where each points.
+
+They are those that EthLib gives, with the Version record taken at the index itself. -/
+def textIndexedSlots (indexAt : Nat) (index : E2store.Index) : List (Nat × Int) :=
+  -- At the index itself, no offset other than 0 reaches the Version record.
+  --
+  -- So EthLib's test is then that of the text, an offset of 0.
+  indexedSlots indexAt indexAt index
+
+/-- The text gives each entry whose offset is not 0 a block, where the offset points.
+
+The offset counts bytes from the beginning of the index record. -/
+theorem textIndexedSlots_eq (indexAt : Nat) (index : E2store.Index) :
+    textIndexedSlots indexAt index = index.offsets.zipIdx.filterMap fun (offset, i) =>
+      if IsEmptyOffsetText offset then none
+      else some (index.start + i, (indexAt : Int) + offset) := by
+  unfold textIndexedSlots indexedSlots
+  refine List.filterMap_congr fun ⟨offset, i⟩ _ => ?_
+  dsimp only
+  rw [if_congr (isEmptyOffset_iff_text fun nonzero => by omega) rfl rfl]
+
 /-- EthLib gives the slots of an index the blocks that the text gives them.
 
 That holds unless an offset other than 0 points at the Version record. -/
@@ -736,7 +750,8 @@ theorem indexedSlots_eq_textIndexedSlots {versionAt indexAt : Nat} {index : E2st
     -- Assume each offset other than 0 points elsewhere than the Version record.
     (apart : ∀ offset ∈ index.offsets, offset ≠ 0 → (indexAt : Int) + offset ≠ versionAt) :
     indexedSlots versionAt indexAt index = textIndexedSlots indexAt index := by
-  unfold indexedSlots textIndexedSlots
+  rw [textIndexedSlots_eq]
+  unfold indexedSlots
   refine List.filterMap_congr fun ⟨offset, i⟩ member => ?_
   rw [List.mk_mem_zipIdx_iff_getElem?] at member
   dsimp only
@@ -780,6 +795,7 @@ theorem apart_of_matchBlocks_text {versionAt indexAt : Nat} {index : E2store.Ind
   -- The text gives that entry a block, so a block record starts at the Version record.
   obtain ⟨i, found⟩ := List.getElem?_of_mem inside
   have given : (index.start + i, (indexAt : Int) + offset) ∈ textIndexedSlots indexAt index := by
+    rw [textIndexedSlots_eq]
     refine List.mem_filterMap.mpr ⟨(offset, i), ?_, ?_⟩
     · rw [List.mk_mem_zipIdx_iff_getElem?]
       exact found

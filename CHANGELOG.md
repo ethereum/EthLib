@@ -11,6 +11,7 @@ Not yet released.
 
 - In Lean, `matchBlocks_of_text` and `decodeEra_emptyOffset` (new, `Consensus/Proofs/History/Era.lean`) show that EthLib's reading of empty slots in era files agrees with the SlotIndex text wherever the text reads a block, and reads no block that is not there (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `IsEmptyOffsetText` and `textIndexedSlots` (new, same file) model the reading of the text, in which only an offset of 0 marks an empty slot.
+  `textIndexedSlots` is `indexedSlots` with the Version record taken at the index itself, and `textIndexedSlots_eq` (new, same file) shows that it gives a block to each entry whose offset is not 0.
   `isEmptyOffset_iff_text` and `indexedSlots_eq_textIndexedSlots` (new, same file) show that the two readings agree unless an offset other than 0 points at the Version record of its group.
   `apart_of_matchBlocks_text` (new, same file) shows that no such offset survives where the text matches the slots with block records after the Version record.
   `decodeEra_emptyOffset` shows that, in an accepted file, an entry that marks an empty slot points at the header of the index record or of the Version record.
