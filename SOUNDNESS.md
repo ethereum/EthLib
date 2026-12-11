@@ -11730,7 +11730,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The call holds the signers' keys, those of the members whose bit is set, in committee order, and the signature of the aggregate (`DirectSafety.syncAggregateCall`, same file).
   Its message is the signing root of the block root at the slot before the state's, under `DOMAIN_SYNC_COMMITTEE`.
   It reads the state after the operations of its block, as the sync check does.
-  `DirectSafety.syncAggregateCalls_complete` (same file) shows that those reads succeed for each block of a run from Altair, so each such block has its call.
+  `DirectSafety.syncAggregateCalls_complete` (same file) shows that those reads succeed for each block of a run at a fork from Altair on, so each such block has its call.
   A key can hold several seats of a sync committee.
   The call lists it once for each of its seats whose bit is set, and each count below takes every listing.
   `DirectSafety.syncAggregateCalls_syncAggregateVerify` (same file) shows that the sync check of BLS, `syncAggregateVerify` with the BLS checks, accepts each sync aggregate call of a run from a Phase 0 genesis built from deposits under the BLS checks.
