@@ -25,6 +25,18 @@ Not yet released.
   `exists_getCustodyColumns_eq_ok_iff` and `getCustodyColumns_eq_error_iff` (new): the custody columns succeed or fail exactly as the choice of the groups does.
   `Consensus/Proofs/DataAvailability/Sampling.lean`: `exists_getSamplingColumns_eq_ok_iff` and `getSamplingColumns_eq_error_iff` (new) state the same for sampling, at the sampling size.
 
+- In Lean on the PQ branch, KECCAK256 of the range that CALLDATACOPY or CODECOPY just wrote hashes the zero-padded window of the source (`Execution/Proofs/Evm/Instructions/MemoryData.lean`).
+  `keccak256Step_of_copyToMemory` (new): the hash keeps memory, pays only its price, pushes the hash of that window and moves to the next byte.
+  `memoryReadBytes_copyToMemory` (new): after the copy, its range reads as the window of the source, with zeros past its end.
+
+- In Lean on the PQ branch, KECCAK256 of the range that CALLDATACOPY or CODECOPY wrote, on the memory the copy left, hashes the zero-padded window of the source (`Execution/Proofs/Evm/Instructions/MemoryData.lean`).
+  `keccak256Step_of_copyToMemory` (new) states the step in full: it pays only its price, pushes the hash of that window, keeps memory and moves to the next byte.
+  It needs a size of memory that is a multiple of 32 before the copy.
+  `memoryReadBytes_copyToMemory` (new): after the copy, its range reads as the window of the source, with zeros past its end, under the same condition.
+  `extendMemory_copyToMemory` (new): after the copy, a read of the same range grows nothing.
+  `Execution/Proofs/Evm/Instructions/StackOnly.lean`: `keccak256Step_of_extendMemory_eq_zero` (new) states that KECCAK256 on a range that needs no growth pays only its price and keeps memory.
+  `extendMemory_of_le` moves to `Execution/Proofs/Evm/Gas/Memory.lean`; see the changes that break callers.
+
 - In Lean on the PQ branch, from Altair to Heze, the sync aggregate step run again on its own result repeats its reward fold.
   `Consensus/Proofs/Transition/SyncAggregate.lean`: `processSyncAggregate_replay` (new) states that the second run is the reward fold of the first, with its reward, share, members and proposer, on the result.
   `SyncAggregateRun.members_ne_nil` (new): the members of a successful step, each paired with its bit, are not empty, since the reward divides by its size.
@@ -3268,6 +3280,10 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, `EthLib.Execution.Evm.Logic.extendMemory_of_le` moves from `Execution/Proofs/Evm/Logic/Region.lean` to `Execution/Proofs/Evm/Gas/Memory.lean`, as `EthLib.Execution.Evm.extendMemory_of_le`, so that the instruction proofs use it.
+  Its statement does not change.
+  A caller that writes `Logic.extendMemory_of_le`, or that opens only `EthLib.Execution.Evm.Logic`, now names `EthLib.Execution.Evm.extendMemory_of_le`.
 
 - In Lean on the PQ branch, `Logic.popTopics_append` moves from `Execution/Proofs/Evm/Logic/Log.lean` to `Execution/Proofs/Evm/Instructions/LogData.lean`, as `popTopics_append` in the namespace `EthLib.Execution.Evm`, so that the LOG step lemmas use it.
   Its statement does not change.
