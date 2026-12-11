@@ -345,7 +345,7 @@ theorem TargetCountBounds.of_remaining [DecidablePred (· ∈ J)] {margin : ℕ}
 
 Those are the committees from the current slot to the end of its epoch, read from the head.
 
-Limitation: it says nothing when the head state is over `MAX_SEED_LOOKAHEAD` epochs behind. -/
+Limitation: silent when the head state is more than `MAX_SEED_LOOKAHEAD` epochs behind the store. -/
 theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
     {anchor : Store preset fork} {margin : ℕ} {u : ValidatorIndex} {n : ℕ} {head : Root}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -357,9 +357,11 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
     (near : ∀ headState epoch, ((e.world n).state u).blockState head = .ok headState →
       ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch →
       epoch.toNat ≤ (getCurrentEpoch headState).toNat + preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- The slot after the end of the current epoch fits in 64 bits.
-    (room : ∀ slot, ((e.world n).state u).getCurrentSlot config = .ok slot →
-      ((computeEpochAtSlot preset slot).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- The latest slot of a 64-bit time, plus an epoch, fits in 64 bits.
+    --
+    -- So the slot after the end of the current epoch fits too.
+    (slots : (2 ^ 64 - 1) / config.SLOT_DURATION_MS.toNat + preset.SLOTS_PER_EPOCH.toNat <
+      2 ^ 64)
     -- The Byzantine validators hold at most the threshold share of the active members so far.
     (soFar : ∀ (state : BeaconState preset fork) (total weight : Gwei)
       (slot epochStart lastSlot : Slot) (participants : Std.TreeSet ValidatorIndex),
@@ -420,7 +422,11 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
         preset.SLOTS_PER_EPOCH.toNat := by
     simp only [computeEpochAtSlot, UInt64.toNat_div]
     exact ⟨Nat.div_mul_le_self _ _, Nat.lt_mul_of_div_lt (Nat.lt_succ_self _) positive⟩
-  have roomNat := room slot slotOk
+  have roomNat : ((computeEpochAtSlot preset slot).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat <
+      2 ^ 64 := by
+    have := computeSlotAtTimeMs_le (mapError_ok_iff.mp slotOk)
+    rw [Nat.succ_mul]
+    omega
   rw [Nat.succ_mul] at slotNat roomNat
   -- The last slot of the epoch.
   let epochEnd : Slot := UInt64.ofNat (epochStart.toNat + preset.SLOTS_PER_EPOCH.toNat - 1)
