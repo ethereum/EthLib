@@ -904,15 +904,6 @@ theorem balance_decreaseBalance {state after : BeaconState preset fork}
       by simp [toNat_saturatingSub]⟩
   · exact ⟨balance, by simp [BeaconState.putBalance, same, found], by simp [same]⟩
 
-/-- The larger of two amounts is the larger of their values on `Nat`. -/
-private theorem toNat_max (a b : UInt64) : (max a b).toNat = max a.toNat b.toNat := by
-  rw [UInt64.max_def, Nat.max_def]
-  split <;> split <;> rename_i first second
-  · rfl
-  · exact absurd (UInt64.le_iff_toNat_le.mp first) second
-  · exact absurd (UInt64.le_iff_toNat_le.mpr second) first
-  · rfl
-
 /-- A successful raise of a balance, then a lowering by the same amount, restores the state. -/
 theorem decreaseBalance_of_increaseBalance {state after : BeaconState preset fork}
     {index : ValidatorIndex} {delta : Gwei}
@@ -947,13 +938,11 @@ theorem increaseBalance_of_decreaseBalance {state after : BeaconState preset for
   have value : saturatingSub state.balances.data[index.toNat] delta + delta =
       max state.balances.data[index.toNat] delta := by
     apply UInt64.toNat_inj.mp
-    rw [toNat_add_of_lt sum, toNat_saturatingSub, toNat_max]
-    omega
+    rw [toNat_add_of_lt sum, toNat_saturatingSub, UInt64.max_def]
+    split <;> rename_i order <;> rw [UInt64.le_iff_toNat_le] at order <;> omega
   simp [BeaconState.putBalance, value]
 
-/-- After a lowering of a balance, a raise by the same amount restores the state.
-
-It does so exactly when the amount is at most the original balance. -/
+/-- A raise by the same amount undoes a lowering exactly when the amount is at most the balance. -/
 theorem increaseBalance_eq_ok_self_iff_of_decreaseBalance {state after : BeaconState preset fork}
     {index : ValidatorIndex} {delta : Gwei}
     (decreased : decreaseBalance state index delta = .ok after)
@@ -963,8 +952,13 @@ theorem increaseBalance_eq_ok_self_iff_of_decreaseBalance {state after : BeaconS
   rw [restored, Except.ok.injEq]
   have value : max state.balances.data[index.toNat] delta = state.balances.data[index.toNat] ↔
       delta ≤ state.balances.data[index.toNat] := by
-    rw [← UInt64.toNat_inj, toNat_max, UInt64.le_iff_toNat_le]
-    omega
+    rw [UInt64.max_def]
+    split <;> rename_i order <;> rw [UInt64.le_iff_toNat_le] at order
+    · rw [← UInt64.toNat_inj, UInt64.le_iff_toNat_le]
+      omega
+    · rw [UInt64.le_iff_toNat_le]
+      simp only [true_iff]
+      omega
   constructor
   · intro same
     have := congrArg (fun s : BeaconState preset fork => s.balances.data[index.toNat]?) same
