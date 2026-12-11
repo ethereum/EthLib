@@ -11192,7 +11192,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The forger must hash each call, and a set of calls cannot be enumerated in its run.
   `DirectSafety.TwoRunsAggregateForgery.winsAtTable_of_wins` (same file) is the bridge: under that premise a winning aggregate call is a listed call that wins.
   Without the premise a call outside the list reads the zero scalar's hash, the identity, for its message and deposits, so that event would read junk hashes.
-  `DirectSafety.TwoRunsAggregateForgery.aggregateCallList` (same file) meets the premise with a list that a replay of the runs computes.
+  `DirectSafety.TwoRunsAggregateForgery.aggregateCallList` (same file) meets the premise with a list that a replay of the shared, left and right runs computes, each run listed once.
   `Run.aggregateCallList` (`Consensus/Proofs/DirectSafety/AttestationCalls.lean`) replays each block of a run up to its operations, since a check reads the registry of the state at that point.
   It then walks the proposer slashings, the attester slashings and the attestations of the block in operation order.
   It lists a call for each side of each attester slashing and for each attestation whose reads succeed.
@@ -11205,8 +11205,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   On the mainnet preset these are 132 calls for each block and 131072 keys for each call.
   Before Electra an indexed attestation lists at most 2048 keys, so the key bound is loose there.
   `DirectSafety.twoRunsAggregateAnyFailProbability_le_coCdhAdvantage_of_blockCount_le` (same file as the bound) applies the bound with that list, at `H = B * largestAggregateCallsPerBlock` and `K = H * largestAttesters`.
-  It assumes that the two runs of each output of the forger have at most `B` blocks.
-  The blocks of the shared run count once in each run.
+  It assumes that the shared, left and right runs of each output of the forger have at most `B` blocks in all.
   No theorem bounds the blocks of the forger's runs, so `B` stays a premise.
   The solver of the bound is not an algorithm as stated.
   Its forger decides the win classically: whether a call is among the runs' aggregate calls, a set, and whether each key has an accepted deposit in the runs.

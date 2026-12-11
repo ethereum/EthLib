@@ -94,6 +94,14 @@ def _root_.EthLib.Consensus.Run.aggregateCallList {first : ForkedBeaconState pre
   | _, .nil => []
   | _, .snoc pre step => pre.aggregateCallList ++ step.aggregateCallList
 
+/-- The calls of two runs in sequence are the calls of each, in order. -/
+theorem _root_.EthLib.Consensus.Run.aggregateCallList_append {a b c : ForkedBeaconState preset}
+    (pre : Run config checks a b) (tail : Run config checks b c) :
+    (pre.append tail).aggregateCallList = pre.aggregateCallList ++ tail.aggregateCallList := by
+  induction tail with
+  | nil => simp [Run.append, Run.aggregateCallList]
+  | snoc tail step ih => simp [Run.append, Run.aggregateCallList, ih]
+
 /-- The calls of a step that a run contains are calls of the run. -/
 theorem _root_.EthLib.Consensus.Run.mem_aggregateCallList_of_contains
     {first last before after : ForkedBeaconState preset} {run : Run config checks first last}
@@ -292,16 +300,7 @@ The count takes each key every time a call lists it. -/
 theorem _root_.EthLib.Consensus.Run.keyCount_aggregateCallList_le
     {first last : ForkedBeaconState preset} (run : Run config checks first last) :
     (run.aggregateCallList.map fun call => call.1.size).sum ≤
-      run.aggregateCallList.length * preset.largestAttesters := by
-  have each : ∀ call ∈ run.aggregateCallList, call.1.size ≤ preset.largestAttesters :=
-    fun _ member => run.keys_size_le_of_mem_aggregateCallList member
-  generalize run.aggregateCallList = calls at each ⊢
-  induction calls with
-  | nil => simp
-  | cons call rest ih =>
-    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.succ_mul]
-    have first := each call List.mem_cons_self
-    have later := ih fun c member => each c (List.mem_cons_of_mem _ member)
-    omega
+      run.aggregateCallList.length * preset.largestAttesters :=
+  sum_map_le fun _ member => run.keys_size_le_of_mem_aggregateCallList member
 
 end EthLib.Consensus.DirectSafety
