@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `onChainAggregate_checks_of_gossip` (new, `Consensus/Proofs/OnChainAggregate.lean`) shows that, from Electra, network aggregates of one data that gossip accepts, with distinct committees, join into an attestation that passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at the state that gossip reads for their vote (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It takes the registry and 64-bit bounds of `nodup_flatten_of_distinct_committees` at that state.
+  `AggregateChecksPass` and `AggregateChecksPass.of_accept` (new, `Consensus/Proofs/Gossip/Attestation.lean`) name and read the checks that an aggregate accepted in a committee passes at that state.
+  `validateAggregateAndProof_eq_accept_of_electra` (new, same file) reads the one committee and the data index of an accepted aggregate, from Electra.
+  `AggregateChecksPass.checkAttestationCommittees` (new, `OnChainAggregate.lean`) gives the committee check from those checks, from Electra.
+  `getCommitteeCountPerSlotChecked_of_attesterShuffle` (new, `Consensus/Proofs/Accessors.lean`) gives the checked committee count from a successful shuffle.
+  No existing statement changes.
+
 - In Lean, `Store.sub_computeCommitteeWeightBetweenSlots_le_remaining` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Indicators.lean`) bounds the weight still to vote of the fast confirmation rule by the stake of the active validators in the committees of the slots still to come, plus the excess of the total over the active stake (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It reads the committees from the head state, and asks that each validator active in the source of balances be active in the head state in the epoch that the range and those slots hold.
   It also asks that the read of the committees still to come succeed, a read that the rule does not make.

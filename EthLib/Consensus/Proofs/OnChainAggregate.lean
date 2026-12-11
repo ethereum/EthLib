@@ -520,13 +520,13 @@ theorem AggregateChecksPass.checkAttestationCommittees (electra : .pectra ≤ fo
       attestersOk, someAttester, attestationCommitteesSize_nil, ne_eq, not_false_eq_true,
       Nat.zero_add, sized]
 
-/-- From Electra, network aggregates that gossip accepts join into an attestation that passes the
-committee check and the indexed check at the state that gossip reads for their vote.
+/-- From Electra, network aggregates that gossip accepts join into an attestation that passes two
+checks at the state that gossip reads for their vote.
 
-The network aggregates share one data, and their committees differ.
+The checks are `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks.
 
-The checks use the BLS signature checks. -/
-theorem checks_of_validateAggregateAndProof_computeOnChainAggregate (electra : .pectra ≤ fork)
+The network aggregates share one data, and their committees differ. -/
+theorem onChainAggregate_checks_of_gossip (electra : .pectra ≤ fork)
     {config : Config} {seen : Seen} {store : Store preset fork} {statuses : PayloadStatuses}
     {currentTimeMs : UInt64} {signedAggregates : List (SignedAggregateAndProof preset fork)}
     {data : AttestationData} {attestation : Attestation preset fork}
