@@ -7545,8 +7545,8 @@ The carried attestation is valid in a state of the other fork under the same con
 `processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys_atFork` (`DirectSafety/Includable.lean`) applies it to a slashing whose two attestations were checked in states of other forks.
 The condition on the fork version stays the caller's.
 A state reads its previous version at every epoch before its fork epoch.
-So, where the versions of the forks differ, the condition fails when the target epoch of the data lies two or more forks before the fork of the slashing state, whichever state checked the data.
-For states of runs from one genesis, `Run.genesisValidatorsRoot` gives the root, and the fork windows of the single slashing above give the fork versions at the target epochs.
+So the condition fails when the version that the checking state read at the target epoch is neither the version of the fork of the slashing state nor that of the consensus fork before it (`versionAt_ne_of_genesis_chainSteps`, for a slashing state of a chain from the genesis state of deposits).
+For states of runs from one genesis, `Run.genesisValidatorsRoot` gives the root, and the hypothesis of the single slashing above on the fork versions gives them at the target epochs.
 
 `processAttesterSlashing_slashed_or_slashable` (`Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) proves the converse of `processAttesterSlashing_slashed_of_slashable`.
 A validator that an accepted slashing leaves slashed was slashed already, or it is in both attestations.
