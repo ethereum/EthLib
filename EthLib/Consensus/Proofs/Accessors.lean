@@ -1084,6 +1084,21 @@ theorem getBeaconCommittee_exists {state : BeaconState preset fork} {slot : Slot
   exact beaconCommitteeOf_ok_of_lt positive countFits
     (by simpa only [List.size_toArray] using activeFits) below
 
+/-- Every committee of a slot has a value, when the bounds of a single committee fit. -/
+theorem getBeaconCommittees_exists {state : BeaconState preset fork} {slot : Slot}
+    (seedRoom : (computeEpochAtSlot preset slot).toNat +
+      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
+    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (few : state.validators.data.size ≤ 2 ^ 40)
+    (committeeRoom : state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
+      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) :
+    ∃ committees, (List.range
+        (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat).mapM
+      (fun position => getBeaconCommittee state slot position.toUInt64) = .ok committees :=
+  mapM_exists_ok fun _ inside => getBeaconCommittee_exists seedRoom lookahead few committeeRoom
+    positive (toUInt64_lt_of_lt (List.mem_range.mp inside))
+
 /-- Each member of a committee is active in the epoch of its slot. -/
 theorem mem_getActiveValidatorIndices_of_getBeaconCommittee {state : BeaconState preset fork}
     {slot : Slot} {index : CommitteeIndex} {committee : Array ValidatorIndex}
