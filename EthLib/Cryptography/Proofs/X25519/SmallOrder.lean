@@ -7,7 +7,9 @@ public import EthLib.Cryptography.Proofs.X25519.Ladder
 
 [RFC 7748 §6.1][rfc6] says that X25519 of an input of small order is the all-zero value.
 
-It proves this for every point of Curve25519 whose order divides 8, the cofactor, for every key.
+This module proves it for every key and every point of Curve25519 of order dividing 8.
+
+It does not cover the input `p - 1`, with `p = 2^255 - 19`, of order 4 on the quadratic twist.
 
 This is a derived fact about the ladder, not a rule of the RFC.
 
