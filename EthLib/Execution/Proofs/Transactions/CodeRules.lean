@@ -102,7 +102,7 @@ private theorem keepsCodeRules_prepareFirstFrame {chainId : Nat} {message : Mess
     KeepsCodeRules (TxCodeRules fork) state first.state := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact .of_codeWrites rfl
   | some target =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h

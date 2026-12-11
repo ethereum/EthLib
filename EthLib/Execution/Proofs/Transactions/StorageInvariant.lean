@@ -112,7 +112,8 @@ theorem prepareFirstFrame_keepsAt (hyp : CodeHyp code) {chainId : Nat} {message 
   cases htarget : message.target with
   | none =>
     -- A creation runs at its new address, which holds no code.
-    obtain ⟨hdep, _, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
+    have hdep := run.deployable
     refine ⟨keepsAt_recordAccountRead _ _, fun hold hat => ?_, fun _ => rfl⟩
     rw [hcur] at hat
     subst hat

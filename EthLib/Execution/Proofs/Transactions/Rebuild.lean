@@ -277,9 +277,9 @@ theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
         HasNonceOrCode first.state first.message.currentTarget) := by
   cases htgt : message.target with
   | none =>
-    obtain ⟨hdeploy, _, -, rfl⟩ := prepareFirstFrame_create_eq_ok htgt h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htgt h
     exact ⟨valid.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl, hcaller,
-      fun _ => hdeploy, fun hne => absurd rfl hne⟩
+      fun _ => run.deployable, fun hne => absurd rfl hne⟩
   | some target =>
     have hcur : message.currentTarget = target := htarget target htgt
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htgt h

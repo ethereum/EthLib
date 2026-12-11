@@ -50,7 +50,7 @@ theorem substate_prepareFirstFrame {chainId : Nat} {message : Message fork}
       first.message.currentTarget = message.currentTarget := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact ⟨rfl, rfl, htarget, rfl⟩
   | some _ =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
@@ -66,7 +66,7 @@ theorem refundCounter_prepareFirstFrame {chainId : Nat} {message : Message fork}
     first.substate.refundCounter = substate.refundCounter := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     rfl
   | some _ =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h

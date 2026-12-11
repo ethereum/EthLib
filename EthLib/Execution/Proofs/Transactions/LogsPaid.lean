@@ -36,7 +36,7 @@ private theorem logs_prepareFirstFrame {Meter : Type} [GasMeter Meter] {chainId 
     first.substate.logs = substate.logs := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     rfl
   | some _ =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h

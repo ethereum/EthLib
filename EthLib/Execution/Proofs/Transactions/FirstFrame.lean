@@ -6,9 +6,9 @@ public import EthLib.Execution.Transactions.Process
 /-!
 # Proofs: what a first frame that starts is made of
 
-A creation and a call each have one lemma that inverts a successful preparation of the frame.
+A creation and a call each have a run.
 
-A call also has a run, which holds the value of each step of its preparation with its fact.
+A run holds the value of each step of its preparation with its fact.
 
 Proofs about the first frame start from them instead of the steps of the preparation.
 -/
@@ -54,33 +54,72 @@ private theorem ite_mapError_bind_of_ok {c : Prop} [Decidable c] {α β ε ε' :
     simp only [hc, ↓reduceIte, h]
     rfl
 
-/-- A creation that starts its first frame reads its address, which holds no code and no nonce.
+/-- The fact that the message is a creation, then each value that prepares its frame with its fact.
 
-The frame runs the message with the substate given and no refund. -/
-theorem prepareFirstFrame_create_eq_ok (htarget : message.target = none)
+It takes every input of the step, even those that a creation never reads. -/
+structure FirstFrameCreateRun (chainId : Nat) (message : Message fork) (state : TransactionState)
+    (substate : Substate) (auths : List Authorization) (paid : Std.ExtTreeSet Address) where
+  /-- The message is a creation. -/
+  targetOk : message.target = none
+  /-- At every fork, the created address holds no code and no nonce, by EIP-684. -/
+  deployable :
+    -- The check reads the state after the read of the created address, which EIP-7928 records.
+    (state.recordAccountRead message.currentTarget).accountDeployable message.currentTarget = true
+  /-- The fresh meter, after the state gas of a new account when that gas is charged. -/
+  meter : Meter
+  /-- From Glamsterdam, the state gas of a new account is charged from the fresh meter. -/
+  meterOk :
+    -- It is charged when the account at the created address was empty before the transaction.
+    --
+    -- Otherwise, and before Glamsterdam, the meter is the fresh meter of the message.
+    if fork ≥ .glamsterdam ∧ (state.recordAccountRead message.currentTarget).getPreStateAccount
+        message.currentTarget = EMPTY_ACCOUNT then
+      GasMeter.chargeState (GasMeter.start message.gas message.reservoir) NEW_ACCOUNT_STATE_GAS =
+        .ok meter
+    else meter = GasMeter.start message.gas message.reservoir
+
+/-- The first frame of a creation, which runs the message at the created address. -/
+abbrev FirstFrameCreateRun.result {chainId : Nat} {message : Message fork}
+    {state : TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address}
+    (run : FirstFrameCreateRun (Meter := Meter) chainId message state substate auths paid) :
+    FirstFrame fork Meter :=
+  -- The frame starts from the state of the read of the created address, with the meter of the run.
+  --
+  -- It takes the substate given and no refund.
+  .ofMeter message (state.recordAccountRead message.currentTarget) substate 0 run.meter
+
+/-- A creation that starts its first frame gives a run whose result is the frame it returns. -/
+theorem prepareFirstFrame_create_steps (htarget : message.target = none)
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    -- No code and no nonce is at the address, by EIP-684.
-    (state.recordAccountRead message.currentTarget).accountDeployable message.currentTarget =
-      true ∧
-    ∃ meter : Meter,
-      -- From Glamsterdam, the meter pays the state gas of an account empty before the transaction.
-      (if fork ≥ .glamsterdam ∧ (state.recordAccountRead message.currentTarget).getPreStateAccount
-          message.currentTarget = EMPTY_ACCOUNT then
-        GasMeter.chargeState (GasMeter.start message.gas message.reservoir)
-          NEW_ACCOUNT_STATE_GAS = .ok meter
-      else meter = GasMeter.start message.gas message.reservoir) ∧
-      first = .ofMeter message (state.recordAccountRead message.currentTarget) substate 0
-        meter := by
+    ∃ run : FirstFrameCreateRun chainId message state substate auths paid, first = run.result := by
   unfold prepareFirstFrame at h
   rw [htarget] at h
+  -- The local definitions of the preparation unfold, so the check of EIP-684 is the first step.
   dsimp only at h
   split at h
   · rename_i deployable
-    obtain ⟨meter, hmeter, h⟩ := ite_mapError_bind_eq_ok h
+    obtain ⟨meter, meterOk, h⟩ := ite_mapError_bind_eq_ok h
     cases h
-    exact ⟨deployable, meter, hmeter, rfl⟩
+    exact ⟨⟨htarget, deployable, meter, meterOk⟩, rfl⟩
   · cases h
+
+/-- Given a run, the preparation of the creation succeeds and returns its result. -/
+theorem prepareFirstFrame_create_eq_result
+    (run : FirstFrameCreateRun (Meter := Meter) chainId message state substate auths paid) :
+    prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok run.result := by
+  obtain ⟨htarget, deployable, meter, meterOk⟩ := run
+  unfold prepareFirstFrame
+  rw [htarget]
+  -- The local definitions of the preparation unfold.
+  dsimp only
+  -- The check of EIP-684 passes.
+  simp only [deployable, ↓reduceIte]
+  -- The charge of the state gas, if it runs, gives the meter of the run.
+  rw [ite_mapError_bind_of_ok meterOk]
+  rfl
 
 /-- The fact that the message is a call, then each value that prepares its frame with its fact. -/
 structure FirstFrameCallRun (chainId : Nat) (message : Message fork) (state : TransactionState)

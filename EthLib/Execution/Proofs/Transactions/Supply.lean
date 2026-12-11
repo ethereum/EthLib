@@ -86,7 +86,7 @@ theorem supply_prepareFirstFrame {chainId : Nat} {message : Message fork}
     State.TransactionState.supply_recordAccountRead
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact read _ _
   | some target =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h

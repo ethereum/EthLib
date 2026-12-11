@@ -107,7 +107,7 @@ private theorem allCodes_prepareFirstFrame {chainId : Nat} {message : Message fo
     AllCodes first.state := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact available.recordAccountRead _
   | some target =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h

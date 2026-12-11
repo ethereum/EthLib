@@ -120,9 +120,9 @@ private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId
         HasNonceOrCode first.state target := by
   cases htgt : message.target with
   | none =>
-    obtain ⟨hdep, _, -, rfl⟩ := prepareFirstFrame_create_eq_ok htgt h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htgt h
     -- A creation reads its address, which has no nonce and no code.
-    obtain ⟨hn, hc⟩ := TransactionState.accountDeployable_eq_true_iff.mp hdep
+    obtain ⟨hn, hc⟩ := TransactionState.accountDeployable_eq_true_iff.mp run.deployable
     refine ⟨subset_of_eq (freshSlots_recordAccountRead _ _), rfl, fun _ hnc => ?_, fun _ => nofun⟩
     rcases hnc with hnc | hnc
     · simp only [FirstFrame.ofMeter, TransactionState.getAccount_recordAccountRead] at hn hnc

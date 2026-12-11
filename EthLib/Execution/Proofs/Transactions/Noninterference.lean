@@ -653,7 +653,7 @@ private theorem currentTarget_prepareFirstFrame {chainId : Nat} {message : Messa
     first.message.currentTarget = message.currentTarget := by
   cases htarget : message.target with
   | none =>
-    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     rfl
   | some _ =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
