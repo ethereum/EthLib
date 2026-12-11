@@ -18,7 +18,7 @@ Each member whose bit is set must carry a valid proof of possession, §3.3.3 of 
 
 Ethereum registers keys with deposit signatures instead, so the bound does not cover its keys.
 
-A second bound covers every honest key of the committee at once, at a factor of their number.
+A second bound covers `n` honest keys at once, which the forger may place anywhere, at a factor `n`.
 -/
 
 @[expose] public section
@@ -233,7 +233,7 @@ theorem forgeAdvantage_le (adversary : Adversary preset fork) {q qK : ℕ} (hq0 
 
 /-! ## Every honest member -/
 
-/-- A forger against a committee with `n` honest keys.
+/-- A forger against `n` honest keys, which it may place in the committee it chooses.
 
 It receives the encoded honest keys and their proofs, and can ask any of those keys to sign.
 
@@ -249,7 +249,7 @@ variable {n : ℕ}
 
 The light client accepts the update, and the encoding of `j`'s key is among the signers.
 
-The member `j` never signed the signing root. -/
+The member `j` never signed the signing root, and the proof of every signer passes. -/
 def multiWins (a : Fin n → Scalar) (st : Pop.MultiState n Scalar G1Sub ByteArray)
     (f : Forgery preset fork) (h : G2Sub) (hs : List G2Sub) : Prop :=
   ∃ j, wins (a j • g1) (st.signedBy j) f h hs = true
@@ -264,7 +264,9 @@ noncomputable def multiForgeAdvantage (adversary : MultiAdversary preset fork n)
 
 /-- Every run makes at most `q` message hash calls and `qK` key hash calls.
 
-The key count includes the hashes of the honest proofs and one hash per signer at verification. -/
+The key count includes the hashes of the honest proofs.
+
+It also includes at most one hash per signer at verification. -/
 def MultiHashCallBound (adversary : MultiAdversary preset fork n) (q qK : ℕ) : Prop :=
   ∀ a, ∀ z ∈ support (Pop.multiByteRunAt adversary.main Forgery.toAggregate a),
     z.2.msg.calls ≤ q ∧ z.2.key.calls ≤ qK

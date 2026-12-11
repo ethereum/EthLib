@@ -6501,7 +6501,7 @@ The forger chooses the store, and so the committee, so `n` counts every honest k
 For a client that follows several sync committee periods, that is every honest key that can join one of their committees, not the keys of one committee.
 The guess draws the member uniformly, which needs `NeZero n`.
 With no honest member no forgery wins, so that premise only lets the bound name the guess.
-The key count `qK` includes the `n` hashes of the honest proofs and one hash per signer at verification.
+The key count `qK` includes the `n` hashes of the honest proofs and at most one hash per signer at verification.
 No theorem shows that the factor `n` is needed.
 The `n` honest keys are fixed from the start, and the game has no corruption oracle, so a member cannot become corrupted during the run.
 No theorem covers a member corrupted during the run.
