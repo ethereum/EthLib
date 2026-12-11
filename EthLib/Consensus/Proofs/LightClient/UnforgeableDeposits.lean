@@ -162,9 +162,7 @@ theorem depositHashCallBound_iff (adversary : DepositAdversary preset fork n D) 
 
 This holds in the random oracle model of the deposit game.
 
-Assume the forger makes at most `q >= 1` message and `qD` deposit hash calls.
-
-Assume `2 * qD + 1 <= r`.
+Assume at most `q >= 1` message and `qD` deposit hash calls, and `2 * qD + 1 <= r`.
 
 The advantage is at most `n` times the deposit game's bound for one key, for the guessing forger.
 -/
