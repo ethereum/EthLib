@@ -10,8 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, ChaCha20-Poly1305 equals a model of RFC 8439 §§2.1 to 2.8, for every input (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  `Cryptography/Proofs/ChaCha20Poly1305/Spec.lean` (new) holds the model, `ChaCha20Poly1305.Spec`, which shares no definition with the code.
-  `block_eq_spec`, `poly1305_eq_spec` and `poly1305Key_eq_spec` (new, same file) tie the block, Poly1305 and the one-time key to it.
+  `Cryptography/Proofs/Models/Rfc8439.lean` (new) holds the model, which imports nothing from the code.
+  `block_eq_spec`, `poly1305_eq_spec` and `poly1305Key_eq_spec` (new, `Cryptography/Proofs/ChaCha20Poly1305/Rfc8439.lean`) tie the block, Poly1305 and the one-time key to it.
   `crypt_eq_ok_iff_spec`, `encrypt_eq_ok_iff_spec` and `decrypt_eq_ok_iff_spec` (new, same file) tie the cipher and the AEAD to it, within the limits of §§2.3 and 2.8.
   No existing statement changes.
 

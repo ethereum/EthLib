@@ -1050,13 +1050,14 @@ It gives the tag too: the Poly1305 tag of the MAC input of RFC 8439 §2.8, writt
 `pad16_eq_iff` proves that the padding of the MAC input is the fewest zero bytes that complete a multiple of 16, so aligned input gets none.
 `getElem_serializeState` gives each byte of the serialized state, the least significant byte of each word first.
 `stateOfBytes_serializeState` and `serializeState_stateOfBytes` prove that reading 64 bytes as a state undoes the serialization.
-The code equals a model of RFC 8439 §§2.1 to 2.8 (`Proofs/ChaCha20Poly1305/Spec.lean`).
-The model shares no definition with the code: its words are natural numbers below `2^32`, its state is a function of the index of a word, and it reads and writes numbers with its own little-endian functions.
+The code equals a model of RFC 8439 §§2.1 to 2.8 (`Proofs/Models/Rfc8439.lean`).
+The model imports nothing from the code: its words are natural numbers below `2^32`, its state is a function of the index of a word, and it reads and writes numbers with its own little-endian functions.
 Its Poly1305 works over natural numbers modulo `2^130 - 5`, one 16-byte chunk at a time, as the pseudocode of §2.5.1 does.
-`block_eq_spec` proves that the block of the code is the model's block, for every key, counter and nonce, through the quarter round (`quarterRound_eq_spec`) and the inner block of §2.3.1.
+`block_eq_spec` (`Proofs/ChaCha20Poly1305/Rfc8439.lean`) proves that the block of the code is the model's block, for every key, counter and nonce, through the quarter round (`quarterRound_eq_spec`) and the inner block of §2.3.1.
 `poly1305_eq_spec` and `poly1305Key_eq_spec` prove the same for Poly1305, for every key and message, and for the one-time key of §2.6.
 `crypt_eq_ok_iff_spec` proves that the cipher accepts exactly when `counter + ⌈len/64⌉ ≤ 2^32`, so no block's counter passes `2^32 - 1` (§2.3), and then gives the model's ciphertext of §2.4.1.
-`encrypt_eq_ok_iff_spec` and `decrypt_eq_ok_iff_spec` prove that the AEAD accepts exactly within the limits of §2.8, and then gives the model's ciphertext and tag, or the model's plaintext.
+`encrypt_eq_ok_iff_spec` proves that encryption accepts exactly within the limits of §2.8, and then gives the model's ciphertext and tag.
+`decrypt_eq_ok_iff_spec` proves that decryption returns a plaintext exactly when the lengths are within those limits and the model returns that plaintext.
 The model has no limits of its own, so the theorems carry them.
 The theorems hold for every input, with no evaluation of test vectors in the kernel.
 Like the theorems above, they are about what the definitions compute, not about their security or their timing.

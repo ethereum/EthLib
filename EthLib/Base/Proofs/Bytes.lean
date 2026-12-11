@@ -216,6 +216,11 @@ theorem byteAtOrZero_bytesOfVector {n : Nat} (v : Vector UInt8 n) {i : Nat} (h :
     byteAtOrZero (bytesOfVector v) i = v[i] := by
   simp [byteAtOrZero_eq_getD, bytesOfVector, Array.getD_eq_getD_getElem?, h]
 
+/-- A byte within the buffer reads as itself. -/
+theorem byteAtOrZero_of_lt {data : ByteArray} {i : Nat} (h : i < data.size) :
+    byteAtOrZero data i = data[i] := by
+  simp [byteAtOrZero, h]
+
 /-- Past the end of the buffer every byte reads as zero. -/
 theorem byteAtOrZero_of_size_le {data : ByteArray} {i : Nat} (h : data.size ≤ i) :
     byteAtOrZero data i = 0 := by
