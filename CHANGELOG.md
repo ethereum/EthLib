@@ -26,6 +26,34 @@ Not yet released.
   The proof of `Run.blocks_le_slots` reads `Run.blockCount_add_le`.
   No existing statement changes.
 
+- In Lean, each accepted sync check of a run has a call under the keys of the members that signed, a first step towards the sync aggregates in the deposit game (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `DirectSafety.syncAggregateCalls` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) holds, from Altair, the call that `DirectSafety.syncAggregateCall` (new, same file) gives on the state after the operations of each block of a run.
+  The call holds the keys of the members whose bit is set, in committee order, the signing root of the block root at the slot before under `DOMAIN_SYNC_COMMITTEE`, and the signature of the aggregate.
+  A key that holds several seats is listed once for each of its seats whose bit is set, and each bound counts every listing.
+  `DirectSafety.syncAggregateCall_eq_some_iff` (new, same file) states the reads of a call, and `DirectSafety.syncAggregateCalls_complete` (new, same file) shows that they succeed for each block of a run at a fork from Altair on.
+  `DirectSafety.syncAggregateCalls_syncAggregateVerify` (new, same file) shows that the sync check of BLS accepts each of these calls, in a run from a Phase 0 genesis of deposits under the BLS checks.
+  It holds when the check of the block read the aggregate key or that key less the absent keys, and when no bit is set.
+  `DirectSafety.syncAggregateCalls_fastAggregateVerify` (new, same file) gives the BLS fast aggregate check for each such call that lists a key.
+  `DirectSafety.syncAggregateCalls_deposited` (new, same file) gives each key of a call its accepted deposit, in a run from a Phase 0 genesis of deposits.
+  `Signatures.fastAggregateVerify_of_keyScalar_sum_eq` (new, `Cryptography/Proofs/Bls/AggregatePerm.lean`) is a fact of EthLib's BLS check: fast aggregate verification that accepts some keys accepts any keys that each pass key validation and whose scalars have the same sum.
+  `fastAggregateVerify_signers_of_syncParticipantPubkeys` and `syncAggregateVerify_signers_of_syncParticipantPubkeys` (both new, `Consensus/Proofs/Transition/SyncAggregateKeys.lean`) apply it to a committee whose aggregate key is the aggregate of its keys.
+  Each of the BLS fast aggregate check and the sync check of BLS, when it accepts the keys that a sync check reads, accepts the keys of the members whose bit is set.
+  `syncAggregateVerify_of_ne_empty`, `mem_pubkeys_of_mem_map_filter_zip` and `map_filter_zip_eq_empty_of_syncParticipantPubkeys` (all new, `Consensus/Proofs/Transition/SyncAggregate.lean`) are their helpers.
+  With a key the sync check is the configured fast aggregate check, the key of a member whose bit is set is a key of the committee, and a sync check that reads no key has no bit set.
+  The proof of `syncParticipantPubkeys_mem_of_le_half` now reads the second helper, and its statement is unchanged.
+  `DirectSafety.syncAggregateChecks_aggregatePubkeys` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) states once that the committee of an accepted sync check of a run from genesis has the aggregate of its keys as its aggregate key.
+  The proofs of `DirectSafety.syncAggregateChecks_keyScalar_sum` and `DirectSafety.syncAggregateChecks_represents` now read it, and their statements are unchanged.
+  `DirectSafety.keyedCall` (new, same file) is the call of an aggregate check of given keys, and `DirectSafety.keyedCall_eq_some_iff` (new, same file) states its reads.
+  `DirectSafety.checkCall`, new in this version, now reads its keys and then calls `DirectSafety.keyedCall`, so a proof that unfolds `DirectSafety.checkCall` also unfolds `DirectSafety.keyedCall`.
+  The statement of `DirectSafety.checkCall_eq_some_iff` is unchanged.
+  `Run.syncAggregateCallList` (new, `Consensus/Proofs/DirectSafety/SyncAggregateCalls.lean`) lists the sync aggregate calls of a run by replaying each block through its operations.
+  `DirectSafety.blockSyncAggregateCalls` and `Step.syncAggregateCallList` (both new, same file) are the calls of one block and of one step.
+  `Run.mem_syncAggregateCallList` (new, same file) shows that the list holds each sync aggregate call of the run, so `Run.syncAggregateCalls_finite` (new, same file) shows the set finite.
+  `Run.length_syncAggregateCallList_le` and `Run.keys_size_le_of_mem_syncAggregateCallList` (both new, same file) bound the list by one call for each block and each call by `SYNC_COMMITTEE_SIZE` keys.
+  `DirectSafety.length_blockSyncAggregateCalls_le`, `DirectSafety.keys_size_le_of_mem_blockSyncAggregateCalls` and `DirectSafety.keys_size_le_of_syncAggregateCall` (all new, same file) are the same bounds for one block and for one call.
+  No game lists these calls yet, so the signed-call bounds still cover no aggregate of sync committees.
+  No existing statement changes.
+
 - In Lean, `lookaheadState_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) states the result of a lookahead on each side of its start slot (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   From a state before the start, the lookahead ends where processing slots to the start ends.
   From a state at or after the start, it ends at that state.
