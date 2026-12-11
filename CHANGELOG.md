@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Evm.rollbackOnError_cases` (new, `Execution/Proofs/Evm/Call/MessageCall.lean`) states the two ends of a message, each with the fact about its error (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  A frame that failed gets the state of the snapshot, and its meter is refilled only after a revert.
+  A frame with no error is kept as it is.
+  The 19 places in 16 files under `Execution/Proofs/Evm/Call/` that unfolded the rollback and read the state of each branch read it now.
+  No statement changes.
+
 - In Lean, `committeeSizes_of_length_le` (new, `Consensus/Proofs/PlausibleLiveness.lean`) shows that every committee of the current epoch of a state has at most `MAX_VALIDATORS_PER_COMMITTEE` members, on a preset that meets `Preset.CommitteeSizesFit`, when at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE` validators are active in that epoch (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   That is the `committeeSizes` condition of `ProposalConditions`, the conditions of an honest proposal in the plausible liveness continuation, whose statement is unchanged.
   The count bound is an assumption, since no rule caps the active validators below the registry limit before Gloas, and from Gloas the registry has no limit in its type; it is false in some executions that the model reaches.

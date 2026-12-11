@@ -242,8 +242,7 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
     rw [hsub] at hrun
     rw [(createdAccounts_rollbackOnError state ended).2]
     refine ⟨?_, hrun.2⟩
-    unfold rollbackOnError
-    split
+    rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
     · -- A call that fails gives back the state it was sent from.
       exact .of_sameOutside (sameOutside_restoreTxState parent) List.not_mem_nil
     · exact hentry.trans hrun.1

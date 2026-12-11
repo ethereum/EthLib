@@ -224,8 +224,7 @@ private theorem noncesFit_rollbackOnError {message : Message fork}
       (rollbackOnError state ended).state.parent = state.parent := by
   have hp : ended.state.parent = state.parent := hrun.2.trans (parent_entered hentry)
   refine ⟨fun hfit => ?_, (parent_rollbackOnError state ended).trans hp⟩
-  unfold rollbackOnError
-  split
+  rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   -- A frame that fails rolls back to its snapshot.
   · exact NoncesFit.of_nonceLe (nonceLe_restoreTxState_rev hp) hfit
   · apply hrun.1

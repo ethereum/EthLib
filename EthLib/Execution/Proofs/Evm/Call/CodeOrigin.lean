@@ -276,8 +276,7 @@ theorem keepsCodeOrigin_entered {message : Message fork}
 private theorem keepsCodeOrigin_rollbackOnError {snapshot : TransactionState}
     {ended : Evm fork Meter} (hk : KeepsCodeOrigin snapshot ended.state) :
     KeepsCodeOrigin snapshot (rollbackOnError snapshot ended).state := by
-  unfold rollbackOnError
-  split
+  rcases rollbackOnError_cases snapshot ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   -- A rollback restores a snapshot with the same block.
   · exact .restoreTxState hk.1
   · exact hk

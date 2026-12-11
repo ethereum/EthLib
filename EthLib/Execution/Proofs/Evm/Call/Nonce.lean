@@ -261,8 +261,7 @@ theorem nonceLe_rollbackOnError {message : Message fork} {state entry : Transact
   obtain ⟨hle, hpar⟩ := hrun
   have hp : ended.state.parent = state.parent := hpar.trans h1.2
   refine ⟨?_, (parent_rollbackOnError state ended).trans hp⟩
-  unfold rollbackOnError
-  split
+  rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   -- A frame that fails rolls back to its snapshot, whose nonces are those at its start.
   · exact nonceLe_restoreTxState hp
   · exact h1.1.trans hle

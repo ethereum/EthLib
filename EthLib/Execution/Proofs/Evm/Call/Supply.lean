@@ -348,8 +348,7 @@ theorem processMessage_supplyLe [LawfulGasMeter Meter] (n : Nat) :
       have hp : ended.state.parent = state.parent := hpar.trans h1.2
       refine ⟨?_, (parent_rollbackOnError state ended).trans hp⟩
       -- A frame that fails rolls back to its snapshot, which gives back the supply of its start.
-      unfold rollbackOnError
-      split
+      rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
       · exact SupplyLe.of_supply_eq (TransactionState.supply_restoreTxState hp)
           fun x hx => (h1.1.trans hle).2.1 x hx
       · exact h1.1.trans hle)

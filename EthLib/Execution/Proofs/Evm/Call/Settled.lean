@@ -312,12 +312,10 @@ private theorem processMessage_settled_induction [LawfulGasMeter Meter] (n : Nat
     -- A frame that fails rolls back to its snapshot.
     --
     -- There, every settled account of its start is settled.
-    · unfold rollbackOnError
-      split
+    · rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
       · exact settledLe_restoreTxState hpar
       · exact hs0.trans hs
-    · unfold rollbackOnError
-      split
+    · rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
       · exact nonceLe_restoreTxState hpar
       · exact hn0.trans hn
   · intro message state prepared substate meter evm after hprep hmcall hdep

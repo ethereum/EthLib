@@ -143,8 +143,7 @@ theorem readsLe_runFrame [LawfulGasMeter Meter] {bound : Nat}
 /-- A rollback keeps every read of the frame that it undoes. -/
 theorem readsLe_rollbackOnError (snapshot : TransactionState) (evm : Evm fork Meter) :
     evm.state.ReadsLe (rollbackOnError snapshot evm).state := by
-  unfold rollbackOnError
-  split
+  rcases rollbackOnError_cases snapshot evm with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   · exact ⟨fun _ h => h, fun _ _ h => h⟩
   · exact .refl _
 

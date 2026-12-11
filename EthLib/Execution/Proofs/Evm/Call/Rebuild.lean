@@ -680,8 +680,7 @@ theorem RebuildState.rollbackOnError {block : BlockState} {snapshot : Transactio
     RebuildState block (rollbackOnError snapshot ended).state ∧
       KeepsNonceOrCode snapshot (rollbackOnError snapshot ended).state := by
   refine ⟨?_, keepsNonceOrCode_rollbackOnError hk (vended.parent.trans vsnap.parent.symm)⟩
-  unfold Evm.rollbackOnError
-  split
+  rcases rollbackOnError_cases snapshot ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   · exact vsnap.restoreTxState vended
   · exact vended
 

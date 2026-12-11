@@ -202,8 +202,7 @@ theorem readRel_processMessage_induction (address : Address) (n : Nat) :
     have hparent : ended.state.parent = state.parent := hp.trans (parent_entered hentry)
     refine ⟨(parent_rollbackOnError state ended).trans hparent,
       (hle.trans hrl).trans (readsLe_rollbackOnError _ _), ?_⟩
-    unfold rollbackOnError
-    split
+    rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
     · exact .inl (.of_eq fun key => getStorage_restoreTxState hparent address key)
     · exact .of_keptOrWiped (keptOrWiped_entered hentry) hkr
   · -- A creation wipes the storage of its account, runs its init code, then deposits the code.

@@ -726,13 +726,10 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
     rw [← hval]
     obtain ⟨t, ht, hpar, hmeq, hrec⟩ := core
     -- A message that fails rolls back to its start, so the statements hold for it too.
-    unfold rollbackOnError
-    split
+    rcases rollbackOnError_cases state ended0.val with ⟨-, hr⟩ | ⟨herr, hr⟩ <;> rw [hr]
     · exact ⟨[], TouchesOnly.of_sameOutside (TransactionState.sameOutside_restoreTxState hpar),
         hpar, hmeq, by simp⟩
-    · rename_i hnot
-      have herr : ended0.val.error = none := Option.not_isSome_iff_eq_none.mp hnot
-      exact ⟨t, ht, hpar, hmeq, fun addr ha => ⟨herr, (hrec addr ha).1, (hrec addr ha).2⟩⟩
+    · exact ⟨t, ht, hpar, hmeq, fun addr ha => ⟨herr, (hrec addr ha).1, (hrec addr ha).2⟩⟩
 
 /-- A message in a static frame leaves the state as it was, up to the records of its reads.
 
