@@ -147,6 +147,13 @@ theorem mul_generator_ne_infinity {d : Fn} (hd : d ≠ 0) : mul d generator ≠ 
   · exact hd (Fn.toZMod.injective (h0.trans (map_zero _).symm))
   · exact toPoint_generator_ne_zero h0
 
+/-- Multiplying by `e`, then by `d`, multiplies by `d e`, for a point on the curve. -/
+theorem mul_mul (d e : Fn) {p : Point} (hp : p.isOnCurve = true) :
+    mul d (mul e p) = mul (d * e) p := by
+  refine (toPoint_inj (isOnCurve_mul d (isOnCurve_mul e hp)) (isOnCurve_mul _ hp)).mp ?_
+  rw [toPoint_mul' d (isOnCurve_mul e hp), toPoint_mul' e hp, toPoint_mul' _ hp, smul_smul,
+    map_mul]
+
 /-- A nonzero scalar gives an affine public key `d G`. -/
 theorem exists_mul_generator_eq_affine {d : Fn} (hd : d ≠ 0) :
     ∃ qx qy : Fp, mul d generator = .affine qx qy := by
