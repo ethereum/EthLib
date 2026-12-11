@@ -11681,7 +11681,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The header calls have their own bound, `DirectSafety.twoRunsFailProbability_le_coCdhAdvantage`, in a game without a deposit oracle.
   The signed-call bound below also covers them, with the aggregate calls, in the deposit game.
   A second bound below adds the payload attestation calls from Gloas.
-  No theorem covers the sync aggregates.
+  No bound covers the sync aggregates: their calls are stated below, but no game lists them.
   No theorem proves the converse: that every win of `withCalls` is a winning aggregate call of the runs.
   The bound with a named call loses `log2 n + log2 q` bits against the co-Diffie-Hellman solver, and the runs-only bound loses `log2 n + log2 (q + H + 1)`.
   Applying that game to Ethereum still relies on two things outside the theorem.
@@ -11725,6 +11725,35 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   At `B = 3 * 2^64` on the mainnet preset its `H` is still about `2^73`, since a block adds at most 4 calls to its 164.
   Those are 132 aggregate calls, the limit before Electra, and 32 header calls.
   It covers no single check other than those of slashed headers, and no aggregate of sync committees.
+  The sync check reads keys that are not always members' keys, as above, and only member keys are shown to have deposits.
+  So `DirectSafety.syncAggregateCalls` (`Consensus/Proofs/DirectSafety/Signatures.lean`) states, from Altair, a call for each accepted sync check of a run, when the reads of the call succeed.
+  The call holds the signers' keys, those of the members whose bit is set, in committee order, and the signature of the aggregate (`DirectSafety.syncAggregateCall`, same file).
+  Its message is the signing root of the block root at the slot before the state's, under `DOMAIN_SYNC_COMMITTEE`.
+  It reads the state after the operations of its block, as the sync check does.
+  `DirectSafety.syncAggregateCalls_complete` (same file) shows that those reads succeed for each block of a run at a fork from Altair on, so each such block has its call.
+  A key can hold several seats of a sync committee.
+  The call lists it once for each of its seats whose bit is set, and each count below takes every listing.
+  `DirectSafety.syncAggregateCalls_syncAggregateVerify` (same file) shows that the sync check of BLS, `syncAggregateVerify` with the BLS checks, accepts each sync aggregate call of a run from a Phase 0 genesis built from deposits under the BLS checks.
+  The check of the block accepted the keys that it read, with the same signing root and signature.
+  `Signatures.fastAggregateVerify_of_keyScalar_sum_eq` (`Cryptography/Proofs/Bls/AggregatePerm.lean`) shows that fast aggregate verification that accepts some keys accepts any keys that each pass key validation and whose scalars have the same sum.
+  The scalars of the keys read and of the signers' keys have one sum by `syncParticipantPubkeys_keyScalar_sum`.
+  Each member key passes key validation because the aggregate of the committee has a value.
+  `fastAggregateVerify_signers_of_syncParticipantPubkeys` and `syncAggregateVerify_signers_of_syncParticipantPubkeys` (`Consensus/Proofs/Transition/SyncAggregateKeys.lean`) state that step for one committee whose aggregate key is the aggregate of its keys, with no run.
+  When the check reads no key, no bit is set (`map_filter_zip_eq_empty_of_syncParticipantPubkeys`, `Consensus/Proofs/Transition/SyncAggregate.lean`), so the call lists no key either.
+  The sync check of BLS then accepts only the signature of the point at infinity (`syncAggregateVerify_empty` with `bls_fastAggregateVerify_empty`, same file).
+  A win of the deposit game names an honest key of its call (`DirectSafety.TwoRunsAggregateForgery.WinsOn`, `Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`), so a call that lists no key is never a win.
+  `DirectSafety.syncAggregateCalls_fastAggregateVerify` (`Consensus/Proofs/DirectSafety/Signatures.lean`) gives the BLS fast aggregate check itself for each call that lists a key.
+  The step is a fact of EthLib's BLS check, which validates each key and then reads only the sum of their scalars.
+  That key validation is EthLib's addition to fast aggregate verification.
+  `SignatureChecks` allows any two functions, and the step fails for checks that accept each list of one key and no other list: when all of at least 2 members sign, they accept the aggregate key and refuse the signers' keys.
+  `DirectSafety.syncAggregateCalls_deposited` (same file) gives each key of a sync aggregate call its accepted deposit, in a run from a Phase 0 genesis built from deposits.
+  It reads `DirectSafety.syncAggregateChecks_deposited`: each key of the call is a key of the committee of the accepted sync check of its block.
+  `Run.syncAggregateCallList` (`Consensus/Proofs/DirectSafety/SyncAggregateCalls.lean`) replays each block from Altair through the steps before its operations and through its operations.
+  It lists the call on the state after them when that replay and the reads of the call succeed.
+  `Run.mem_syncAggregateCallList` (same file) shows that each sync aggregate call of the run is in that list, and `Run.syncAggregateCalls_finite` (same file) that the sync aggregate calls of a run are finite.
+  `Run.length_syncAggregateCallList_le` (same file) bounds the list by one call for each block of the run.
+  `Run.keys_size_le_of_mem_syncAggregateCallList` (same file) bounds each call by `SYNC_COMMITTEE_SIZE` keys.
+  No theorem bounds the probability that a sync aggregate call wins: no game lists these calls yet.
 - ECDSA: the bijection in the middle of the conversion `x_R mod n` is a uniform permutation, which the adversary evaluates in both directions.
   In ECDSA that bijection is the identity on integers below `2^256`, so the model idealises the conversion, as §4 of [Fersch, Kiltz and Poettering](https://doi.org/10.1145/2976749.2978413) does.
   The model draws the deterministic nonces of RFC 6979 as a random function of the message, so each message has one signature.
