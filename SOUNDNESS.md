@@ -1659,7 +1659,7 @@ Its scrypt runs PBKDF2 of RFC 8018 §5.2 with one iteration, and takes HMAC-SHA-
 The cost bound `N < 2^(16 * r)` of §2 already forces a positive `r`, so the conjunct `0 < r` of both statements adds no condition.
 `MAX_LENGTH_eq_spec` (same file) shows that the code's `Pbkdf2.MAX_LENGTH` is that value.
 The model itself has no bound on `N`, `r`, `p` or `dkLen`, and none on the octets that SHA-256 admits; the theorems carry the bounds of the code, `password.size < 2^61` and `64 + salt.size + 4 < 2^61` among them.
-The model follows the published text, which bounds `N` below `2^(128 * r / 8)`; reported errata 5971 to 5973 would drop that bound, and reported erratum 6452 rereads Integerify, but none of them is verified.
+The theorems follow the published text, which bounds `N` below `2^(128 * r / 8)`; reported errata 5971 to 5973 would drop that bound, and reported erratum 6452 rereads Integerify, but none of them is verified.
 It leaves out the ASN.1 syntax of §7 and the test vectors of §§8 to 13.
 Like the theorems above, these state what the definitions compute, not the memory-hardness of ROMix, the security of scrypt or its timing.
 The Python tests (`bindings/python/tests/hmac_kdf/test_password_kdf.py`) check the Salsa20/8, BlockMix, ROMix, PBKDF2-HMAC-SHA256 and scrypt vectors of RFC 7914 §§8 to 12.

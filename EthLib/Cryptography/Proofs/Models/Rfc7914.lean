@@ -7,7 +7,7 @@ public import EthLib.Cryptography.Proofs.Models.Octets
 
 The model follows [RFC 7914][rfc] §§3 to 6, without §7 (ASN.1) or the vectors of §§8 to 13.
 
-It imports nothing from the implementation, and takes HMAC-SHA-256 as the parameter `prf`.
+It imports nothing from the implementation, and takes HMAC-SHA-256 of §6 as a parameter `prf`.
 
 It writes PBKDF2 from [RFC 8018 §5.2][pbkdf2], for the one iteration that §6 uses.
 
