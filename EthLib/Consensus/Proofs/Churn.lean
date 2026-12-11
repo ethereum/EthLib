@@ -627,7 +627,11 @@ theorem toNat_roundToIncrement (preset : Preset) (amount : Gwei) :
 
 /-- From Gloas, a ceiling `wide` on the total active balance bounds the exit churn of a state.
 
-The bound is the exit churn of EIP-8061 at `wide`, rounded down to an increment. -/
+The bound is the exit churn of EIP-8061 at `wide`, rounded down to an increment.
+
+It rounds after the least churn, so it is at most the Gloas envelope at `wide`.
+
+The pin needs that tighter form. -/
 theorem exitChurnLimitAtFork_le_of_total {config : Config} {s : BeaconState preset fork}
     (gloas : .glamsterdam ≤ fork) {rate : Gwei} (wide : Nat)
     (band : ∀ t : Gwei, getTotalActiveBalance s = .ok t → t.toNat ≤ wide)

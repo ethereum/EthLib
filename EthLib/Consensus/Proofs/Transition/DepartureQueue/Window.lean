@@ -1438,7 +1438,7 @@ def _root_.EthLib.Consensus.Run.departureAllowance {x y : ForkedBeaconState pres
 
 It is the stake, at the end of the run, of the validators active in one epoch and not the next.
 
-It assumes each charge of the run is at most `big`, and each exit churn it reads at most `exitCap`.
+It assumes each charge is at most `big`, and the exit churn at each step start at most `exitCap`.
 
 It assumes each consolidation churn it reads is at most `cap`, and 64-bit positions at the end. -/
 theorem stake_sdiff_getActiveValidatorIndices_le_of_rates {x y : ForkedBeaconState preset}
