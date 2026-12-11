@@ -11,11 +11,11 @@ Not yet released.
 
 - In Lean, `accountable_safety_of_activeSetRuns_of_period` (new, `Consensus/Proofs/DirectSafety/ActiveSetPeriod.lean`) keeps the margin of the weak subjectivity period under the accountable safety bound on active sets, less an excess, from Electra and before Gloas, under the a priori guard (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes `x` reached from genesis and a window that fits in the period less the withdrawal delay.
-  It gives `100 U <= 300 s + 2 SAFETY_DECAY T + 200 X`: a margin of about 26.7% when the excess `X` is zero, against about 23.3% for the envelope route.
+  It gives `100 U <= 300 s + 2 SAFETY_DECAY T + 200 X`: a margin of about 26.7% when the excess `X` is zero, against about 23.3% for the envelope route, though the two excesses differ and the margins are not directly comparable.
   `X`, `activeSetPeriodExcess` (new, same file), holds the validators waiting for activation at `x`, the drop, and the scheduled exits and the departure budget above the churn of the window.
   It can grow with the window, since the budget reads the rates of the last stake ceiling and the cap on the activation and exit churn.
   It still assumes that each justified set is an active set of a run from `x`.
-  `departureCharges_le_departureBudgetAt_of_guard` (new, same file) bounds the departure charges of every run from `x` by `departureBudgetAt` read at `x`.
+  `departureCharges_le_departureBudgetAt_of_guard` (new, same file) bounds the departure charges of every run from `x` that ends before Gloas by `departureBudgetAt` read at `x`.
   `churn_le_of_computeWeakSubjectivityPeriod_eq_ok` (new, `Consensus/Proofs/WeakSubjectivity.lean`) bounds the churn of a window within the period less the delay, and the three period margins of `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean` now read it, with their statements unchanged.
 
 - In Lean, `pad_bits`, `padded_bits`, `inputWord_bits` and `inputWords_bits` (new, `Cryptography/Proofs/Hash/Sha512.lean`) state the SHA-512 padding of FIPS 180-4 §5.1.2 and the word split of §5.2.2 on bit strings (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

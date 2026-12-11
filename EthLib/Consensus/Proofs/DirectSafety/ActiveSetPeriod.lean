@@ -101,7 +101,7 @@ noncomputable def activeSetPeriodExcess (x : ForkedBeaconState preset) (high dro
     2 * (drop +
       -- The exits scheduled at `x` and the departure budget, above the churn of the window.
       --
-      -- The budget holds the carry of the queues at `x` and two largest effective balances.
+      -- The budget holds the carry of the queues at `x` and twice the largest effective balance.
       --
       -- Its rates are those of the last stake ceiling, and its exit rate is the churn cap.
       --
@@ -111,7 +111,7 @@ noncomputable def activeSetPeriodExcess (x : ForkedBeaconState preset) (high dro
         driftHorizon x high * churn))
 
 open scoped Classical in
-/-- From Electra and before Gloas, the change of active sets keeps the margin of the period.
+/-- From Electra and before Gloas, active-set change keeps the period's margin, less an excess.
 
 It gives `100 U ≤ 300 s + 2 SAFETY_DECAY T + 200 X`, all at `x`, for the excess `X` above. -/
 theorem accountable_safety_of_activeSetRuns_of_period {β : Type*} [Preorder β]
