@@ -308,7 +308,8 @@ theorem transactionBlockGas_refundCounter_eq {fork : Fork} (hFork : fork ≥ .gl
       transactionBlockGas fork sender tx gasLeft refundCounter' stateGasUsed := by
   simp only [transactionBlockGas, hFork, ↓reduceIte]
 
-/-- From Glamsterdam, the two counts of a transaction add up to the larger of two amounts.
+/-- From Glamsterdam, the execution gas and the state gas of a transaction add up to the larger
+of two amounts.
 
 The first is the gas used before the refund.
 
