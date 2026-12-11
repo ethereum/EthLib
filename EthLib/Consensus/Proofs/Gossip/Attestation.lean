@@ -862,9 +862,11 @@ theorem validateAggregateInCommittee_eq_accept
   simp
   grind
 
-/-- The checks of the attestation step that an aggregate passes in a committee at a state.
+/-- Five checks of the attestation step that an aggregate passes in a committee at a state.
 
-Gossip reads them at the state of the voted block, advanced to the epoch of the target. -/
+Gossip reads them at the state of the voted block, advanced to the start of the target epoch.
+
+It advances that state only when the block is earlier. -/
 structure AggregateChecksPass (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (aggregate : Attestation preset fork)
     (index : CommitteeIndex) : Prop where
@@ -924,23 +926,35 @@ theorem AggregateChecksPass.of_accept
   rw [← validTrue]
   exact mapError_ok_iff.mp validOk
 
-/-- From Electra, an aggregate that gossip accepts names one committee and is accepted in it.
+/-- From Electra, gossip accepts an aggregate exactly when it names one committee and passes there.
 
-Its data index is allowed for the fork. -/
-theorem validateAggregateAndProof_eq_accept_of_electra (electra : .pectra ≤ fork)
-    (accepted : validateAggregateAndProof config checks seen store statuses signed currentTimeMs =
-      .ok .accept) :
-    isValidDataIndex fork signed.message.aggregate.data.index = true ∧
-      ∃ index, getCommitteeIndices (signed.message.aggregate.committeeBits electra) = [index] ∧
-        validateAggregateInCommittee config checks seen store statuses signed index
-          currentTimeMs = .ok .accept := by
-  simp only [validateAggregateAndProof, electra, dite_true] at accepted
-  obtain ⟨validIndex, accepted⟩ := andThenM_eq_ok_accept.mp accepted
-  simp only [dataIndexOutcome, rejectUnless_eq_accept] at validIndex
-  refine ⟨validIndex, ?_⟩
-  split at accepted
-  · exact ⟨_, ‹_›, accepted⟩
-  · simp [pure, Except.pure] at accepted
+Its data index must also be allowed for the fork. -/
+theorem validateAggregateAndProof_eq_accept_iff_of_electra (electra : .pectra ≤ fork) :
+    validateAggregateAndProof config checks seen store statuses signed currentTimeMs =
+        .ok .accept ↔
+      isValidDataIndex fork signed.message.aggregate.data.index = true ∧
+        ∃ index, getCommitteeIndices (signed.message.aggregate.committeeBits electra) = [index] ∧
+          validateAggregateInCommittee config checks seen store statuses signed index
+            currentTimeMs = .ok .accept := by
+  refine ⟨fun accepted => ?_, fun ⟨validIndex, _, one, accepted⟩ => ?_⟩
+  · -- Each other branch of the dispatch rejects.
+    by_cases validIndex : isValidDataIndex fork signed.message.aggregate.data.index = true
+    · refine ⟨validIndex, ?_⟩
+      by_cases one : ∃ index,
+          getCommitteeIndices (signed.message.aggregate.committeeBits electra) = [index]
+      · obtain ⟨index, one⟩ := one
+        exact ⟨index, one, (validateAggregateAndProof_of_electra electra validIndex one) ▸ accepted⟩
+      · rw [validateAggregateAndProof_of_not_one_committee electra validIndex
+          (fun index named => one ⟨index, named⟩)] at accepted
+        cases accepted
+    · by_cases gloas : .glamsterdam ≤ fork
+      · rw [isValidDataIndex_of_gloas gloas, UInt64.not_le] at validIndex
+        rw [validateAggregateAndProof_of_gloas_index gloas validIndex] at accepted
+        cases accepted
+      · rw [isValidDataIndex_of_lt_gloas gloas] at validIndex
+        rw [validateAggregateAndProof_of_index_ne_zero gloas electra validIndex] at accepted
+        cases accepted
+  · rw [validateAggregateAndProof_of_electra electra validIndex one, accepted]
 
 /-- Once its inputs are computed, an aggregate in its committee is ignored in five cases.
 

@@ -10,10 +10,15 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `onChainAggregate_checks_of_gossip` (new, `Consensus/Proofs/OnChainAggregate.lean`) shows that, from Electra, network aggregates of one data that gossip accepts, with distinct committees, join into an attestation that passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at the state that gossip reads for their vote (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  It takes the registry and 64-bit bounds of `nodup_flatten_of_distinct_committees` at that state.
-  `AggregateChecksPass` and `AggregateChecksPass.of_accept` (new, `Consensus/Proofs/Gossip/Attestation.lean`) name and read the checks that an aggregate accepted in a committee passes at that state.
-  `validateAggregateAndProof_eq_accept_of_electra` (new, same file) reads the one committee and the data index of an accepted aggregate, from Electra.
+  Gossip may accept each aggregate against its own store, as long as each store gives that state for the vote.
+  It takes the registry bound of `nodup_flatten_of_distinct_committees` at that state, and a preset that allows fewer than `2^24` committees in an epoch, as mainnet and minimal do.
+  No theorem relates that state to the state of the block that includes the attestation.
+  `AggregateChecksPass` and `AggregateChecksPass.of_accept` (new, `Consensus/Proofs/Gossip/Attestation.lean`) name and read five checks that an aggregate accepted in a committee passes at that state.
+  `validateAggregateAndProof_eq_accept_iff_of_electra` (new, same file) states that, from Electra, gossip accepts an aggregate exactly when its data index is allowed and it is accepted in the one committee that it names.
   `AggregateChecksPass.checkAttestationCommittees` (new, `OnChainAggregate.lean`) gives the committee check from those checks, from Electra.
+  `AggregateChecksPass.length_mul_lt` (new, same file) gives the 64-bit bound from those checks, for such a preset.
+  `getCommitteeCountPerSlotChecked_of_attesterShuffle` and `length_getActiveValidatorIndices_le_of_attesterShuffle` (new, `Consensus/Proofs/Accessors.lean`) give the checked committee count and at most `2^40` active validators from a successful shuffle.
+
   `getCommitteeCountPerSlotChecked_of_attesterShuffle` (new, `Consensus/Proofs/Accessors.lean`) gives the checked committee count from a successful shuffle.
 
 - In Lean, an accepted slashing slashes only validators that were slashable before it (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
