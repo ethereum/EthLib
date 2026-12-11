@@ -68,7 +68,7 @@ theorem _root_.EthLib.Consensus.Run.syncAggregateCalls_finite {g a : ForkedBeaco
 
 /-- A sync aggregate call holds at most one key for each seat of the sync committee.
 
-A key that several members hold counts once for each of them whose bit is set. -/
+A key that holds several seats counts once for each of them whose bit is set. -/
 theorem keys_size_le_of_syncAggregateCall {fork : Fork} {state : BeaconState preset fork}
     {altair : .altair ≤ fork} {aggregate : SyncAggregate preset}
     {call : Array BLSPubkey × ByteArray × BLSSignature}
@@ -95,7 +95,9 @@ theorem keys_size_le_of_mem_blockSyncAggregateCalls {fork : Fork}
     exact keys_size_le_of_syncAggregateCall (Option.mem_toList.mp member)
   · simp at member
 
-/-- Each sync aggregate call of a run lists at most one key for each seat of the committee. -/
+/-- Each sync aggregate call of a run lists at most one key for each seat of the committee.
+
+A key that holds several seats counts once for each of them whose bit is set. -/
 theorem _root_.EthLib.Consensus.Run.keys_size_le_of_mem_syncAggregateCallList
     {first : ForkedBeaconState preset} :
     ∀ {last : ForkedBeaconState preset} {run : Run config checks first last}

@@ -269,11 +269,11 @@ def syncAggregateChecks {g a : ForkedBeaconState preset} (run : Run config check
 
 /-- From Altair, the call of the check of a sync aggregate on a state, when its reads succeed.
 
-It holds the keys of the members whose bit is set, in committee order, each as often as listed.
+It holds the keys of the members whose bit is set, in committee order, one for each such seat.
 
 It also holds the signing root of the block root at the slot before as bytes, and the signature.
 
-The check itself may read other keys, of the same sum. -/
+The check itself may read other keys. -/
 def syncAggregateCall {fork : Fork} (config : Config) (state : BeaconState preset fork)
     (altair : .altair ≤ fork) (aggregate : SyncAggregate preset) :
     Option (Array BLSPubkey × ByteArray × BLSSignature) := do
@@ -1215,7 +1215,7 @@ theorem syncAggregateCalls_deposited {g a : ForkedBeaconState preset}
 The sync check of BLS accepts its keys, its signing root and its signature.
 
 The block's own check may have read other keys, and the call may list no key. -/
-theorem syncAggregateCalls_verified {g a : ForkedBeaconState preset}
+theorem syncAggregateCalls_syncAggregateVerify {g a : ForkedBeaconState preset}
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
     {phase0 : g.fork = .phase0}
     -- Assume that the run checks signatures with BLS.
@@ -1256,7 +1256,7 @@ theorem syncAggregateCalls_fastAggregateVerify {g a : ForkedBeaconState preset}
     (hcall : call ∈ syncAggregateCalls run) (listed : call.1 ≠ #[]) :
     SignatureChecks.bls.fastAggregateVerify call.1 call.2.1 call.2.2 = true :=
   (syncAggregateVerify_of_ne_empty listed _ _).symm.trans
-    (syncAggregateCalls_verified bls initialized hcall)
+    (syncAggregateCalls_syncAggregateVerify bls initialized hcall)
 
 /-- From Altair, each block of the run has its sync aggregate call: each read of the call succeeds.
 

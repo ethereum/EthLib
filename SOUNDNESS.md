@@ -11726,24 +11726,24 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   Those are 132 aggregate calls, the limit before Electra, and 32 header calls.
   It covers no single check other than those of slashed headers, and no aggregate of sync committees.
   The sync check reads keys that are not always members' keys, as above, and only member keys are shown to have deposits.
-  So `DirectSafety.syncAggregateCalls` (`Consensus/Proofs/DirectSafety/Signatures.lean`) states, from Altair, a call under the members' keys for each accepted sync check of a run, when the reads of the call succeed.
-  The call holds the keys of the members whose bit is set, in committee order, and the signature of the aggregate (`DirectSafety.syncAggregateCall`, same file).
+  So `DirectSafety.syncAggregateCalls` (`Consensus/Proofs/DirectSafety/Signatures.lean`) states, from Altair, a call for each accepted sync check of a run, when the reads of the call succeed.
+  The call holds the signers' keys, those of the members whose bit is set, in committee order, and the signature of the aggregate (`DirectSafety.syncAggregateCall`, same file).
   Its message is the signing root of the block root at the slot before the state's, under `DOMAIN_SYNC_COMMITTEE`.
   It reads the state after the operations of its block, as the sync check does.
   `DirectSafety.syncAggregateCalls_complete` (same file) shows that those reads succeed for each block of a run from Altair, so each such block has its call.
   A key can hold several seats of a sync committee.
   The call lists it once for each of its seats whose bit is set, and each count below takes every listing.
-  `DirectSafety.syncAggregateCalls_verified` (same file) shows that the sync check of BLS, `syncAggregateVerify` with the BLS checks, accepts each sync aggregate call of a run from a Phase 0 genesis built from deposits under the BLS checks.
+  `DirectSafety.syncAggregateCalls_syncAggregateVerify` (same file) shows that the sync check of BLS, `syncAggregateVerify` with the BLS checks, accepts each sync aggregate call of a run from a Phase 0 genesis built from deposits under the BLS checks.
   The check of the block accepted the keys that it read, with the same signing root and signature.
   `Signatures.fastAggregateVerify_of_keyScalar_sum_eq` (`Cryptography/Proofs/Bls/AggregatePerm.lean`) shows that fast aggregate verification that accepts some keys accepts any keys that each pass key validation and whose scalars have the same sum.
-  The scalars of the keys read and of the members' keys have one sum by `syncParticipantPubkeys_keyScalar_sum`.
+  The scalars of the keys read and of the signers' keys have one sum by `syncParticipantPubkeys_keyScalar_sum`.
   Each member key passes key validation because the aggregate of the committee has a value.
   `fastAggregateVerify_signers_of_syncParticipantPubkeys` and `syncAggregateVerify_bls_signers` (`Consensus/Proofs/Transition/SyncAggregateKeys.lean`) state that step for one committee whose aggregate key is the aggregate of its keys, with no run.
   When the check reads no key, no bit is set (`map_filter_zip_eq_empty_of_syncParticipantPubkeys`, `Consensus/Proofs/Transition/SyncAggregate.lean`), so the call lists no key either.
   The sync check of BLS then accepts only the signature of the point at infinity (`syncAggregateVerify_empty` with `bls_fastAggregateVerify_empty`, same file).
   A win of the deposit game names an honest key of its call (`DirectSafety.TwoRunsAggregateForgery.WinsOn`, `Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`), so a call that lists no key is never a win.
   `DirectSafety.syncAggregateCalls_fastAggregateVerify` (`Consensus/Proofs/DirectSafety/Signatures.lean`) gives the BLS fast aggregate check itself for each call that lists a key.
-  For signature checks other than those of BLS, no theorem carries an accepted sync check to the call under the members' keys.
+  For signature checks other than those of BLS, no theorem carries an accepted sync check to the call under the signers' keys.
   `DirectSafety.syncAggregateCalls_deposited` (same file) gives each key of a sync aggregate call its accepted deposit, in a run from a Phase 0 genesis built from deposits.
   It reads `DirectSafety.syncAggregateChecks_deposited` through `DirectSafety.exists_mem_syncAggregateChecks_of_mem_syncAggregateCalls` (same file), which ties the keys and the signature of each call to an accepted sync check of the run.
   `Run.syncAggregateCallList` (`Consensus/Proofs/DirectSafety/SyncAggregateCalls.lean`) replays each block from Altair through the steps before its operations and through its operations.

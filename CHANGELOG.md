@@ -14,7 +14,7 @@ Not yet released.
   The call holds the keys of the members whose bit is set, in committee order, the signing root of the block root at the slot before under `DOMAIN_SYNC_COMMITTEE`, and the signature of the aggregate.
   A key that holds several seats is listed once for each of its seats whose bit is set, and each bound counts every listing.
   `DirectSafety.syncAggregateCall_eq_some_iff` (new, same file) states the reads of a call, and `DirectSafety.syncAggregateCalls_complete` (new, same file) shows that they succeed for each block of a run from Altair.
-  `DirectSafety.syncAggregateCalls_verified` (new, same file) shows that the sync check of BLS accepts each of these calls, in a run from a Phase 0 genesis of deposits under the BLS checks.
+  `DirectSafety.syncAggregateCalls_syncAggregateVerify` (new, same file) shows that the sync check of BLS accepts each of these calls, in a run from a Phase 0 genesis of deposits under the BLS checks.
   It holds when the check of the block read the aggregate key or that key less the absent keys, and when no bit is set.
   `DirectSafety.syncAggregateCalls_fastAggregateVerify` (new, same file) gives the BLS fast aggregate check for each such call that lists a key.
   `DirectSafety.syncAggregateCalls_deposited` (new, same file) gives each key of a call its accepted deposit.
