@@ -66,9 +66,9 @@ theorem TwoRuns.mem_stepList {γ : Type} (r : TwoRuns preset)
   simp only [Run.stepList_append, List.mem_append] at member ⊢
   tauto
 
-/-- A value of the list of two runs is a value of the list of the shared, left or right run.
+/-- A value of the list of two runs has each property that every value of a run's list has.
 
-So it has each property that every value of the list of a run has. -/
+The value comes from the list of the shared, left or right run. -/
 theorem TwoRuns.of_mem_stepList {γ : Type} (r : TwoRuns preset)
     (f : ∀ {x y : ForkedBeaconState preset}, Step r.config r.checks x y → List γ)
     {P : γ → Prop}
