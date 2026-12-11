@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `branchWins_of_isValidLightClientHeader` (new, `Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) composes the block hash check of a light client header from Gloas with the branch bound of `BranchRandomOracle.lean` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `branchWins_of_isValidLightClientHeader` (new, `Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) composes the block hash check of a light client header of a fork from Gloas with the branch experiment of `BranchRandomOracle.lean` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Two valid headers with one body root and different block hashes, at slots from Capella that pick one index, win the branch experiment at the depth of that index, with SHA-256 as the node hash.
   `executionBlockHashGindexAtSlot` (new, `Consensus/Proofs/LightClient/Execution.lean`) names the index that the slot picks, and `two_le_executionBlockHashGindexAtSlot` (new, same file) shows that it names a node below the root.
   `branchWins_of_isValidNormalizedMerkleBranch` and `normalizedClaim` (new, `Serialization/Proofs/Ssz/BranchRandomOracle.lean`) give the step for any two normalized branches, and `isValidMerkleBranch_of_isValidNormalizedMerkleBranch` (new, `Serialization/Proofs/Ssz/Merkle/Branch.lean`) reads the rest of a normalized branch as a branch of the exact depth.
