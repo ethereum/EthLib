@@ -801,6 +801,90 @@ def test_block_signatures_are_checked(case: Path) -> None:
     )
 
 
+class EnvelopeRun(NamedTuple):
+    """An anchor, the steps to a block, and the signed envelope of the payload of that block."""
+
+    anchor_state: bytes
+    anchor_block: bytes
+    steps: list[consensus.ForkChoiceStep]
+    envelope: bytes
+    builder_index: int
+    block_root: str
+
+
+def _self_built_envelope() -> EnvelopeRun:
+    """The payload of the block of slot 1, which its proposer builds."""
+    case = _case(
+        "minimal/fork_choice/on_execution_payload_envelope/on_execution_payload_envelope_valid"
+    )
+    (block,) = case.glob("block_0x*.ssz_snappy")
+    (envelope,) = case.glob("execution_payload_envelope_0x*.ssz_snappy")
+    return EnvelopeRun(
+        _read(case / "anchor_state.ssz_snappy"),
+        _read(case / "anchor_block.ssz_snappy"),
+        [("tick", 6), ("block", _read(block))],
+        _read(envelope),
+        2**64 - 1,
+        block.name.removeprefix("block_").removesuffix(".ssz_snappy"),
+    )
+
+
+def _builder_envelope() -> EnvelopeRun:
+    """The payload of the anchor block of a gossip case, which builder 0 builds."""
+    case = _case(
+        "minimal/networking/gossip_execution_payload_envelope/"
+        "gossip_execution_payload_envelope__valid_max_withdrawals"
+    )
+    # The state of the case is the state after its first block, which anchors the store.
+    anchor = gossip_meta(case)["blocks"][0]
+    payload = anchor.get("payload")
+    assert payload is not None
+    signed = _read(case / f"{anchor['block']}.ssz_snappy")
+    message = signed[int.from_bytes(signed[:4], "little") :]
+    root, _ = consensus.ssz_static("minimal", "pq", "BeaconBlock", message)
+    return EnvelopeRun(
+        _read(case / "state.ssz_snappy"),
+        message,
+        # The envelope handler reads no time of the store, so no tick is needed.
+        [],
+        _read(case / f"{payload}.ssz_snappy"),
+        0,
+        "0x" + root.hex(),
+    )
+
+
+@pytest.mark.parametrize("at", XMSS_FIELD_BYTES.values(), ids=XMSS_FIELD_BYTES)
+@pytest.mark.parametrize(
+    "envelope", [_self_built_envelope, _builder_envelope], ids=["self_build", "builder"]
+)
+def test_envelope_signatures_are_checked(envelope: Callable[[], EnvelopeRun], at: int) -> None:
+    # A self-built envelope is signed with the leanXMSS key of the proposer of its block.
+    # Any other envelope is signed with the leanXMSS key of its builder.
+    # Both are checked: a flipped byte in any field of the signature drops the envelope.
+    run = envelope()
+
+    def last_outcome(
+        signed: bytes, verify: bool
+    ) -> list[consensus.StepRead | consensus.ForkChoiceError | None]:
+        steps: list[consensus.ForkChoiceStep] = [*run.steps, ("execution_payload", signed)]
+        return consensus.fork_choice(
+            "minimal", "pq", run.anchor_state, run.anchor_block, steps, verify
+        )[-1]
+
+    assert last_outcome(run.envelope, verify=True) == [None]
+    # A signed envelope, like a signed block, starts with the offset of its message.
+    changed = _flip_signature(run.envelope, at)
+    (rejection,) = last_outcome(changed, verify=True)
+    assert isinstance(rejection, consensus.ForkChoiceError)
+    assert rejection.code == 10
+    assert str(rejection) == (
+        "the state transition fails: EthLib.Consensus.TransitionError.invalidEnvelopeSignature "
+        f"{run.builder_index} {run.block_root}"
+    )
+    # With the checks off the store keeps the same envelope: only its signature changed.
+    assert last_outcome(changed, verify=False) == [None]
+
+
 @pytest.mark.parametrize("case", _params("transition", "core"))
 def test_transition(case: Path) -> None:
     # Each block names the root of the state after it, and the transition checks it.
