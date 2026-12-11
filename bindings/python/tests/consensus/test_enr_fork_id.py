@@ -1,4 +1,4 @@
-"""The eth2 and nfd entries that a node writes into its record, on mainnet."""
+"""The eth2 and nfd entries that a node writes into its record, on mainnet and with 10 subnets."""
 
 from typing import Any
 
@@ -149,7 +149,7 @@ def test_record_with_the_subnet_count_of_its_configuration() -> None:
 @pytest.mark.parametrize(
     ("config", "attnets", "error"),
     [
-        # Bitvector[8] on mainnet, which has 64 subnets.
+        # One byte on mainnet, which expects 8.
         (None, bytes(1), "scope 8 1"),
         # Bitvector[64] with 10 subnets.
         (TEN_SUBNETS, ATTNETS, "scope 2 8"),

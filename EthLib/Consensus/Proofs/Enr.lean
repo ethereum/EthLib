@@ -166,7 +166,7 @@ theorem nextForkVersion_of_nextDigestEpoch {config : Config} {genesisValidatorsR
 The sync committee subnets read back from Altair, the custody group count and `nfd` from Fulu. -/
 theorem readConsensusEntries_consensusPairs {config : Config} {genesisValidatorsRoot : Root}
     {epoch : Epoch}
-    -- SSZ makes an empty bit vector illegal, so the configuration has an attestation subnet.
+    -- The SSZ laws of a bit vector assume at least one bit, so at least one attestation subnet.
     [NeZero config.ATTESTATION_SUBNET_COUNT.toNat]
     {attnets : Attnets config.ATTESTATION_SUBNET_COUNT} {syncnets : Syncnets} {cgc : UInt64}
     {pairs : List (ByteArray × Serialization.Rlp.Item)} {eth2 : EnrForkId} {nfd : ForkDigest}
