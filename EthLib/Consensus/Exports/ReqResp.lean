@@ -302,7 +302,7 @@ def reqRespResponseValidOf
 
 /-- Whether a response is valid for its request, as a Boolean.
 
-The arguments are the name of the preset and the configuration, its replacements and the fork.
+The arguments are the name of the preset and the configuration, the replacements and the fork.
 
 Then come the protocol ID, the request as SSZ bytes, the items of the response and the committee.
 
