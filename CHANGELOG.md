@@ -9,10 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `transport_writeMessage_readMessage_writeMessage` and `transport_readMessage_writeMessage_readMessage` (new, `Networking/Proofs/Noise/Handshake.lean`) give each peer's Noise XX transport keys as the two HKDF outputs of the chaining key that mixes `ee`, `es` and `se`, with the remote ephemeral key read from the first 32 bytes of the other peer's first message (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  They read `remoteEphemeral_readMessage_of_step_eq_zero`, `remoteEphemeral_readMessage_of_step_eq_one` and `transport_eq_ok_iff` (new, `Networking/Proofs/Noise.lean`).
+- In Lean, `transport_writeMessage_readMessage_writeMessage` and `transport_readMessage_writeMessage_readMessage` (new, `Networking/Proofs/Noise/Handshake.lean`) show that each peer's Noise XX transport succeeds after message 3 (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  Its keys are the two HKDF outputs of the chaining key that mixes `ee`, `es` and `se`, where the remote ephemeral key is the first 32 bytes of the other peer's first message.
+  They read `remoteEphemeral_readMessage` and `transport_eq_ok_iff` (new, `Networking/Proofs/Noise.lean`).
   `chainingKey_mixKey` and `mixKey_cipher` move from private lemmas of `Noise/Handshake.lean` to public ones in `Networking/Proofs/Noise.lean`, with their statements unchanged.
-  Secrecy, deviating peers and the libp2p suite stay open.
+  Each received message may be any bytes that reading accepts, so the keys hold whatever the other peer sent.
+  Secrecy and the libp2p suite stay open.
   No existing statement changes.
 
 - In Lean, `finality_after_leakRun` (new, `Consensus/Proofs/PlausibleLivenessLeak.lean`) shows that finality can resume after an inactivity leak that stays within one fork, at every fork from Altair (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

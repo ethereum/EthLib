@@ -1383,7 +1383,7 @@ Both peers end with the same symmetric state, and each stores the static public 
 The send cipher of each peer is then the receive cipher of the other.
 The proof uses `x25519_agree` for the three tokens `ee`, `es` and `se`, so it needs no assumption on X25519.
 It says nothing about a peer that deviates from the specification, nor about secrecy.
-Secrecy is a computational property that needs a model of the adversary and a hardness assumption on X25519, which these functional theorems do not have; a deviating peer is outside the honest runs that they describe.
+Secrecy is a computational property that needs a model of the adversary and a hardness assumption on X25519, which `handshake_complete` does not have; it assumes both peers honest.
 `libp2p_complete` (`Networking/Proofs/Noise/Libp2pHandshake.lean`) lifts it to the libp2p suite.
 It assumes that making each identity payload succeeds and that each payload fits in its message.
 Making a payload fails on the zero secret or when signing fails, so its success is a hypothesis.
@@ -1396,13 +1396,14 @@ For each message of XX, one theorem for writing it and one for reading it name t
 After message 3, each chaining key starts from the one that the protocol name sets, then mixes `ee`, `es` and `se` in that order.
 Each token takes the local key that Noise §5.3 assigns to its role, and each remote key is the one that the final state stores.
 If both peers computed `es` or `se` from their two ephemeral keys, they would still agree and `handshake_complete` would still hold, but these theorems would not.
-`remoteEphemeral_readMessage_of_step_eq_zero` and `remoteEphemeral_readMessage_of_step_eq_one` (`Networking/Proofs/Noise.lean`) tie each stored remote ephemeral key to the first 32 bytes of the message that carried it, message 1 for the responder and message 2 for the initiator, by the token `e` of Noise revision 34, §5.3.
+`remoteEphemeral_readMessage` (`Networking/Proofs/Noise.lean`) ties each stored remote ephemeral key to the first 32 bytes of the message that carried it, message 1 for the responder and message 2 for the initiator, by the token `e` of Noise revision 34, §5.3.
 `chainingKey_mixKey` and `mixKey_cipher` (same file) state what each `MixKey` of §5.2 sets: the chaining key and the cipher key are the two HKDF outputs of the chaining key and the X25519 output, with nonce 0.
 `transport_eq_ok_iff` (same file) gives the transport ciphers after message 3 as the two HKDF outputs of the final chaining key with empty input, by `Split` of §5.2.
 The initiator sends with the first and the responder with the second.
 `transport_writeMessage_readMessage_writeMessage` and `transport_readMessage_writeMessage_readMessage` compose these with the chaining-key theorems above.
-Each peer's transport keys are the HKDF outputs of the chaining key that mixes `ee`, `es` and `se`.
+After message 3, each peer's transport succeeds, with keys the HKDF outputs of the chaining key that mixes `ee`, `es` and `se`.
 In them `re` is the first 32 bytes of the other peer's first message.
+Each theorem takes the other peer's messages as any bytes that reading accepts, so it holds against a deviating peer too; only `handshake_complete` assumes both peers honest.
 No theorem lifts these keys to `libp2p_complete`.
 Only the libp2p read verifies an identity, and completion checks that the stored remote has the remote static key of the handshake.
 The raw transport split of an XX state checks neither.

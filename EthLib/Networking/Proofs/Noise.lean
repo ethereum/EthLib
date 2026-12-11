@@ -138,49 +138,31 @@ theorem keys_of_readMessage {s next : HandshakeState} {message payload : ByteArr
   cases h
   split at hv <;> (repeat' split at hv) <;> cases hv <;> exact ⟨rfl, rfl⟩
 
-/-- Reading message 1 stores its first 32 bytes as the remote ephemeral key.
+/-- Reading message 1 or 2 stores its first 32 bytes as the remote ephemeral key.
 
 This is the token `e` of Noise revision 34, §5.3.
 
-The responder reads it at step 0. -/
-theorem remoteEphemeral_readMessage_of_step_eq_zero {s next : HandshakeState}
+The responder reads message 1 at step 0, and the initiator reads message 2 at step 1. -/
+theorem remoteEphemeral_readMessage {s next : HandshakeState}
     {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
-    (hs : s.step = 0) :
+    (hs : s.step = 0 ∨ s.step = 1) :
     ∃ hm : 32 ≤ message.size, next.remoteEphemeral = some (readBytes message 0 32 hm) := by
-  simp only [readMessage, hs] at h
-  split at h <;> try contradiction
-  obtain ⟨⟨_, _⟩, tokens, rest⟩ := bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, -, result⟩ := bind_ok_iff.mp rest
-  split at tokens <;> try contradiction
-  split at tokens
-  · rename_i hm
-    cases tokens
-    cases result
-    exact ⟨hm, rfl⟩
-  · cases tokens
-
-/-- Reading message 2 stores its first 32 bytes as the remote ephemeral key.
-
-This is the token `e` of Noise revision 34, §5.3.
-
-The initiator reads it at step 1. -/
-theorem remoteEphemeral_readMessage_of_step_eq_one {s next : HandshakeState}
-    {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
-    (hs : s.step = 1) :
-    ∃ hm : 32 ≤ message.size, next.remoteEphemeral = some (readBytes message 0 32 hm) := by
-  simp only [readMessage, hs] at h
-  split at h <;> try contradiction
-  obtain ⟨⟨_, _⟩, tokens, rest⟩ := bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, -, result⟩ := bind_ok_iff.mp rest
-  split at tokens <;> try contradiction
-  split at tokens
-  · rename_i hm
-    obtain ⟨⟨_, _⟩, -, tokens⟩ := bind_ok_iff.mp tokens
-    obtain ⟨_, -, tokens⟩ := bind_ok_iff.mp tokens
-    cases tokens
-    cases result
-    exact ⟨by omega, rfl⟩
-  · cases tokens
+  rcases hs with hs | hs <;> simp only [readMessage, hs] at h <;>
+    split at h <;> try contradiction
+  all_goals
+    obtain ⟨⟨_, _⟩, tokens, rest⟩ := bind_ok_iff.mp h
+    obtain ⟨⟨_, _⟩, -, result⟩ := bind_ok_iff.mp rest
+    split at tokens <;> try contradiction
+    split at tokens
+    · rename_i hm
+      cases result
+      first
+        | (cases tokens; exact ⟨hm, rfl⟩)
+        | (obtain ⟨⟨_, _⟩, -, tokens⟩ := bind_ok_iff.mp tokens
+           obtain ⟨_, -, tokens⟩ := bind_ok_iff.mp tokens
+           cases tokens
+           exact ⟨by omega, rfl⟩)
+    · cases tokens
 
 /-- Mixing a key sets the chaining key to the first HKDF output of the chaining key and that key.
 
