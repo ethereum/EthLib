@@ -45,11 +45,13 @@ def gasLimitToward (parentGasLimit target : Nat) : Nat :=
 
 /-- The highest gas limit within one step of a parent's limit.
 
-A limit past `2^64 - 1` is an error, since a gas limit has 64 bits. -/
+A limit past `2^64 - 1` is an error. -/
 def maxGasLimitAfter (parentGasLimit : UInt64) : Except ArithError UInt64 :=
   -- Section 4.4.4 of the Yellow Paper: `H_l < p + floor(p / 1024)`, for the parent's limit `p`.
   --
-  -- So the highest is `p + floor(p / 1024) - 1`, and `p` when a 1024th of `p` is 0.
+  -- So the highest is `p + floor(p / 1024) - 1` for a parent's limit of at least 1024.
+  --
+  -- Below 1024 the bound allows no limit, and the result is `p`.
   addChecked parentGasLimit (saturatingSub (parentGasLimit / 1024) 1)
 
 end EthLib.Base
