@@ -2761,7 +2761,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the departure lemmas below hold at every fork and drop their `early` argument; drop it at each call (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, the departure lemmas below change so that they hold at every fork; migrate each call as listed (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   - `Step.new_validators_unassigned` drops `early`.
   - `Run.chargedExitStake_le` drops `early`.
   - `Run.exitingStake_le` drops `early`.
