@@ -29,6 +29,46 @@ theorem sumGwei_nil {α : Type} {weight : α → Except ForkChoiceError Gwei} :
     sumGwei [] weight = .ok 0 := by
   simp [sumGwei, bind, Except.bind, pure, Except.pure]
 
+/-- The fold of a sum succeeds exactly when each weight does, and adds them to its start. -/
+private theorem foldlM_sumGwei_ok_iff {α : Type} {weight : α → Except ForkChoiceError Gwei} :
+    ∀ {items : List α} {start sum : Nat},
+      items.foldlM (fun sum item => return sum + (← weight item).toNat) start = .ok sum ↔
+        ∃ weights : List Gwei, items.mapM weight = .ok weights ∧
+          sum = start + (weights.map UInt64.toNat).sum
+  | [], start, sum => by
+    simp [pure, Except.pure, eq_comm]
+  | first :: rest, start, sum => by
+    simp only [List.foldlM_cons, bind_ok_iff, pure, Except.pure, Except.ok.injEq, mapM_cons_ok]
+    constructor
+    · rintro ⟨_, ⟨value, valueOk, rfl⟩, folded⟩
+      obtain ⟨weights, weightsOk, rfl⟩ := foldlM_sumGwei_ok_iff.mp folded
+      exact ⟨value :: weights, ⟨value, weights, valueOk, weightsOk, rfl⟩, by simp; omega⟩
+    · rintro ⟨_, ⟨value, weights, valueOk, weightsOk, rfl⟩, rfl⟩
+      exact ⟨_, ⟨value, valueOk, rfl⟩,
+        foldlM_sumGwei_ok_iff.mpr ⟨weights, weightsOk, by simp; omega⟩⟩
+
+/-- A sum of weights is computed exactly when each weight is computed, in order.
+
+The sum of the weights is then the total, so it fits in 64 bits. -/
+theorem sumGwei_eq_ok_iff {α : Type} {items : List α} {weight : α → Except ForkChoiceError Gwei}
+    {total : Gwei} :
+    sumGwei items weight = .ok total ↔ ∃ weights : List Gwei, items.mapM weight = .ok weights ∧
+      (weights.map UInt64.toNat).sum < 2 ^ 64 ∧ total.toNat = (weights.map UInt64.toNat).sum := by
+  simp only [sumGwei, bind_ok_iff, foldlM_sumGwei_ok_iff, Nat.zero_add]
+  constructor
+  · rintro ⟨_, ⟨weights, weightsOk, rfl⟩, summed⟩
+    split at summed
+    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at summed
+    · rename_i small
+      simp only [pure, Except.pure, Except.ok.injEq] at summed
+      subst summed
+      refine ⟨weights, weightsOk, by omega, ?_⟩
+      rw [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+  · rintro ⟨weights, weightsOk, small, summed⟩
+    refine ⟨_, ⟨weights, weightsOk, rfl⟩, ?_⟩
+    simp only [Nat.not_le.mpr small, ↓reduceIte, pure, Except.pure, Except.ok.injEq]
+    rw [← summed, Nat.toUInt64_eq, UInt64.ofNat_toNat]
+
 /-- A sum that the store computes is the sum of its weights. -/
 theorem toNat_eq_of_sumGwei {α : Type} {items : List α}
     {weight : α → Except ForkChoiceError Gwei} {value : α → Nat} {total : Gwei}
@@ -36,38 +76,23 @@ theorem toNat_eq_of_sumGwei {α : Type} {items : List α}
     (each : ∀ item ∈ items, ∀ computed, weight item = .ok computed →
       computed.toNat = value item) :
     total.toNat = (items.map value).sum := by
-  -- The fold adds each weight to the running sum.
-  have fold : ∀ (rest : List α) (start sum : Nat),
-      (∀ item ∈ rest, ∀ computed, weight item = .ok computed → computed.toNat = value item) →
-      rest.foldlM (fun sum item => return sum + (← weight item).toNat) start = .ok sum →
-      sum = start + (rest.map value).sum := by
-    intro rest
-    induction rest with
+  obtain ⟨weights, weightsOk, -, totalEq⟩ := sumGwei_eq_ok_iff.mp summed
+  -- Each weight is the value of its item, so the two lists of numbers agree.
+  have same : ∀ (xs : List α) (ws : List Gwei),
+      (∀ item ∈ xs, ∀ computed, weight item = .ok computed → computed.toNat = value item) →
+      xs.mapM weight = .ok ws → ws.map UInt64.toNat = xs.map value := by
+    intro xs
+    induction xs with
     | nil =>
-      intro start sum _ folded
-      simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at folded
-      simp [folded]
+      intro ws _ mapped
+      simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at mapped
+      simp [← mapped]
     | cons first rest ih =>
-      intro start sum each folded
-      simp only [List.foldlM_cons, bind_ok_iff, pure, Except.pure] at folded
-      obtain ⟨next, ⟨computed, computedOk, nextOk⟩, folded⟩ := folded
-      simp only [Except.ok.injEq] at nextOk
-      subst nextOk
-      have head := each first List.mem_cons_self computed computedOk
-      have tail := ih _ _ (fun item member => each item (List.mem_cons_of_mem first member))
-        folded
-      simp only [List.map_cons, List.sum_cons]
-      omega
-  simp only [sumGwei, bind_ok_iff] at summed
-  obtain ⟨sum, sumOk, summed⟩ := summed
-  have exact := fold items 0 sum each sumOk
-  split at summed
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at summed
-  · rename_i small
-    simp only [pure, Except.pure, Except.ok.injEq] at summed
-    subst summed
-    rw [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
-    omega
+      intro ws each mapped
+      obtain ⟨computed, others, head, tail, rfl⟩ := mapM_cons_ok.mp mapped
+      simp [each first List.mem_cons_self computed head,
+        ih others (fun item member => each item (List.mem_cons_of_mem _ member)) tail]
+  rw [totalEq, same items weights each weightsOk]
 
 /-- A sum that the store computes is at most the sum of bounds on its weights. -/
 theorem toNat_le_of_sumGwei {α : Type} {items : List α}
