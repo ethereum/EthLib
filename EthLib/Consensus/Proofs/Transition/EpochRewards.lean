@@ -1018,7 +1018,7 @@ def unpaidPenalty : Nat → List (Nat × Nat) → Nat
   | balance, delta :: rest =>
     (delta.2 - (balance + delta.1)) + unpaidPenalty (applyRewardPenaltyNat balance delta) rest
 
-/-- After the deltas, the balance plus the penalties is the start plus the rewards and the unpaid. -/
+/-- The run ends at the start balance plus the rewards and the unpaid total, minus the penalties. -/
 theorem unpaidPenalty_balance (balance : Nat) (deltas : List (Nat × Nat)) :
     deltas.foldl applyRewardPenaltyNat balance + (deltas.map Prod.snd).sum =
       balance + (deltas.map Prod.fst).sum + unpaidPenalty balance deltas := by
@@ -1120,9 +1120,9 @@ theorem foldlM_applyAllDeltas_balance_unpaid {deltas : List (Array Gwei × Array
   rw [toNat_foldlM_addChecked_saturatingSub (checked inside balance held)]
   exact unpaidPenalty_balance _ _
 
-/-- From Altair and after the first epoch, a successful step obeys that equation for a balance.
+/-- From Altair and after the first epoch, the unpaid total closes a balance of a successful step.
 
-The deltas are those of each flag in order, then the inactivity deltas. -/
+Its final value plus the penalties is the old one plus the rewards plus the unpaid total. -/
 theorem processRewardsAndPenalties_balance_unpaid_of_altair {config : Config} {i : Nat}
     {balance : Gwei} (altair : .altair ≤ fork) (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
     (inside : i < state.validators.data.size) (held : state.balances.data[i]? = some balance)
@@ -1132,7 +1132,7 @@ theorem processRewardsAndPenalties_balance_unpaid_of_altair {config : Config} {i
         .ok flagDeltas ∧
       getInactivityPenaltyDeltas config state = .ok inactivityDeltas ∧
       after.balances.data[i]? = some result ∧
-      -- The reward and the penalty of the validator in each set, in the order they apply.
+      -- The reward and the penalty of the validator in each flag's set, then in the inactivity set.
       let amounts := (flagDeltas ++ [inactivityDeltas]).map fun delta =>
         ((delta.1.getD i 0).toNat, (delta.2.getD i 0).toNat)
       -- The final balance plus the penalties is the old balance plus the rewards plus the unpaid.
@@ -1144,9 +1144,9 @@ theorem processRewardsAndPenalties_balance_unpaid_of_altair {config : Config} {i
   obtain ⟨result, found, unpaid⟩ := foldlM_applyAllDeltas_balance_unpaid inside held applied
   exact ⟨flags, inactivity, result, flagged, penalized, found, unpaid⟩
 
-/-- Before Altair and after the first epoch, a successful step obeys that equation for a balance.
+/-- Before Altair and after the first epoch, the unpaid total closes a balance of a successful step.
 
-The attestation deltas sum every reward and every penalty into one pair, which applies once. -/
+Its final value plus the penalty is the old one plus the reward plus the unpaid total. -/
 theorem processRewardsAndPenalties_balance_unpaid_of_lt_altair {config : Config} {i : Nat}
     {balance : Gwei} (before : fork < .altair) (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
     (inside : i < state.validators.data.size) (held : state.balances.data[i]? = some balance)
@@ -1154,7 +1154,7 @@ theorem processRewardsAndPenalties_balance_unpaid_of_lt_altair {config : Config}
     ∃ rewards penalties result,
       getAttestationDeltas config state before = .ok (rewards, penalties) ∧
       after.balances.data[i]? = some result ∧
-      -- The one reward and the one penalty of the validator.
+      -- The attestation deltas sum every reward and every penalty into one pair, applied once.
       let amounts := [((rewards.getD i 0).toNat, (penalties.getD i 0).toNat)]
       -- The final balance plus the penalty is the old balance plus the reward plus the unpaid.
       result.toNat + (amounts.map Prod.snd).sum =

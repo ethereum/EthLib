@@ -38,9 +38,13 @@ Not yet released.
   `extendMemory_of_le` moves to `Execution/Proofs/Evm/Gas/Memory.lean`; see the changes that break callers.
 
 - In Lean on the PQ branch, the penalties that a validator cannot pay in epoch rewards and penalties have a closed form (`Consensus/Proofs/Transition/EpochRewards.lean`).
-  `unpaidPenalty` (new) sums, over a list of rewards and penalties, what each penalty takes beyond the balance plus its reward.
+  `applyRewardPenaltyNat` (new): one step on a natural balance, which adds the reward and subtracts the penalty, stopping at zero.
+  `unpaidPenalty` (new) sums, over a list of rewards and penalties, the part of each penalty above the balance plus its reward.
   `unpaidPenalty_eq_max_prefix` (new): that total is the largest amount by which the penalties of a prefix exceed the start balance plus its rewards.
-  `unpaidPenalty_balance` and `unpaidPenalty_eq_zero_of_sum_le` (new): the final balance plus the penalties is the start balance plus the rewards plus that total, which is zero when the start balance covers every penalty.
+  `unpaidPenalty_balance` (new): the final balance plus the penalties is the start balance plus the rewards plus that total.
+  `unpaidPenalty_eq_zero_of_sum_le` (new): that total is zero when the start balance covers every penalty.
+  `toNat_foldlM_addChecked_saturatingSub` (new): a successful checked run over delta sets ends at the natural run.
+  `foldlM_applyAllDeltas_balance_unpaid` (new): when a list of delta sets applies, each balance in the registry obeys that equation.
   `processRewardsAndPenalties_balance_unpaid_of_altair` and `processRewardsAndPenalties_balance_unpaid_of_lt_altair` (new) state that equation for a successful step after the first epoch.
   From Altair it applies the deltas of each flag, then the inactivity deltas, and each stops at zero; before Altair one summed pair applies once.
 
