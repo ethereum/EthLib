@@ -261,16 +261,22 @@ theorem TwoRunsAggregateForgery.byteVerify_depositOf {f : TwoRunsAggregateForger
   rw [hdep]
   exact byteVerify_depositHashPoint_of_isValid hval
 
-/-- When EthLib's aggregate check accepts a forgery on two runs, some call wins at concrete hashes.
+/-- When EthLib's aggregate check accepts a forgery on calls `P`, a call wins among calls `S`.
+
+It wins at concrete hashes, if each call of `P` is in `S` and each of its keys has a deposit.
 
 The message hash is the hash to `G2`; each key's deposit hash is its deposit hash point. -/
-theorem exists_wins_of_not_bls_aggregateSoundOn (f : TwoRunsAggregateForgery preset)
+theorem exists_winsOn_of_not_bls_aggregateSoundOn (f : TwoRunsAggregateForgery preset)
     (hbls : f.checks = SignatureChecks.bls) (pks : Fin n → ByteArray)
     (signed : List (Fin n × ByteArray))
-    (hfail : ¬SignatureChecks.bls.AggregateSoundOn
-      (· ∈ aggregateCalls (f.shared.append f.left) ∪ aggregateCalls (f.shared.append f.right))
-      (HonestSigned pks signed)) :
-    ∃ call, ({ f with call := call } : TwoRunsAggregateForgery preset).Wins pks signed
+    (S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature))
+    (P : Array BLSPubkey × ByteArray × BLSSignature → Prop)
+    -- Assume that each call of `P` is among the calls `S` of the runs.
+    (inS : ∀ call, P call → call ∈ S f.toTwoRuns)
+    -- Assume that each key of a call of `P` has an accepted deposit in the runs.
+    (deposited : ∀ call, P call → ∀ key ∈ call.1, ∃ data, f.HasDeposit key data)
+    (hfail : ¬SignatureChecks.bls.AggregateSoundOn P (HonestSigned pks signed)) :
+    ∃ call, ({ f with call := call } : TwoRunsAggregateForgery preset).WinsOn S pks signed
       (hashPoint call.2.1)
       ({ f with call := call } : TwoRunsAggregateForgery preset).depositHashPoints := by
   -- Unpack the failing aggregate call and the unsigned honest key inside it.
@@ -279,9 +285,7 @@ theorem exists_wins_of_not_bls_aggregateSoundOn (f : TwoRunsAggregateForgery pre
   simp only [HonestSigned, not_or, not_forall, not_not, not_exists, not_and] at hunsigned
   obtain ⟨⟨j, hj⟩, hfresh⟩ := hunsigned
   let f' : TwoRunsAggregateForgery preset := { f with call := (keys, message, signature) }
-  have hcall' : f'.call ∈ aggregateCalls (f'.shared.append f'.left) ∪
-      aggregateCalls (f'.shared.append f'.right) := hcall
-  refine ⟨(keys, message, signature), hcall', ⟨key, hkey, ⟨j, hj⟩, hfresh⟩,
+  refine ⟨(keys, message, signature), inS _ hcall, ⟨key, hkey, ⟨j, hj⟩, hfresh⟩,
     by simp [TwoRunsAggregateForgery.depositHashPoints], ?_, ?_⟩
   · -- Verify every extracted deposit signature against its concrete deposit hash point.
     have hall : ∀ l : List BLSPubkey, (∀ k ∈ l, k ∈ keys) →
@@ -295,11 +299,28 @@ theorem exists_wins_of_not_bls_aggregateSoundOn (f : TwoRunsAggregateForgery pre
       | cons k rest ih =>
         simp only [List.map_cons, List.zip_cons_cons, List.all_cons, Bool.and_eq_true]
         refine ⟨?_, ih fun k' hk' => hl k' (List.mem_cons_of_mem _ hk')⟩
-        have hk_mem : k ∈ f'.call.1 := hl k (List.mem_cons_self ..)
-        exact f'.byteVerify_depositOf hbls (f'.exists_hasDeposit hcall' hk_mem)
+        exact f'.byteVerify_depositOf hbls
+          (deposited _ hcall k (hl k (List.mem_cons_self ..)))
     exact hall keys.toList fun k hk => Array.mem_toList_iff.mp hk
   · -- Translate EthLib's aggregate check to the byte check at the message hash point.
     simpa only [SignatureChecks.bls, byteFastAggregateVerify_hashPoint] using haccept
+
+/-- When EthLib's aggregate check accepts a forgery on two runs, some call wins at concrete hashes.
+
+The message hash is the hash to `G2`; each key's deposit hash is its deposit hash point. -/
+theorem exists_wins_of_not_bls_aggregateSoundOn (f : TwoRunsAggregateForgery preset)
+    (hbls : f.checks = SignatureChecks.bls) (pks : Fin n → ByteArray)
+    (signed : List (Fin n × ByteArray))
+    (hfail : ¬SignatureChecks.bls.AggregateSoundOn
+      (· ∈ aggregateCalls (f.shared.append f.left) ∪ aggregateCalls (f.shared.append f.right))
+      (HonestSigned pks signed)) :
+    ∃ call, ({ f with call := call } : TwoRunsAggregateForgery preset).Wins pks signed
+      (hashPoint call.2.1)
+      ({ f with call := call } : TwoRunsAggregateForgery preset).depositHashPoints :=
+  exists_winsOn_of_not_bls_aggregateSoundOn f hbls pks signed TwoRuns.aggregateCalls _
+    (fun _ member => member) (fun call member _ hkey =>
+      ({ f with call := call } : TwoRunsAggregateForgery preset).exists_hasDeposit member hkey)
+    hfail
 
 /-! ## The co-CDH bound -/
 

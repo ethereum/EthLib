@@ -76,18 +76,47 @@ theorem CheckSite.stateBeforeOperations_eq {g a : ForkedBeaconState preset}
   rw [inputEq]
   exact stateBeforeOperations_eq_result inputRun
 
+/-- The call of an aggregate check of signers on a state, when each of its reads succeeds.
+
+It holds the keys of the signers, the signing root of the data as bytes, and the signature. -/
+def checkCall {α : Type} [SszType α] {fork : Fork} (config : Config)
+    (state : BeaconState preset fork) (indices : List ValidatorIndex) (domainType : DomainType)
+    (epoch : Epoch) (data : α) (signature : BLSSignature) :
+    Option (Array BLSPubkey × ByteArray × BLSSignature) := do
+  let keys ← (indices.toArray.mapM fun index => do
+    return (← liftAccessor (getValidator state index)).pubkey).toOption
+  let domain ← (getDomain config state domainType (some epoch)).toOption
+  let root ← (computeSigningRoot data domain).toOption
+  return (keys, bytesOfVector root, signature)
+
+/-- The call of a check is some call exactly when each of its reads succeeds with that call. -/
+theorem checkCall_eq_some_iff {α : Type} [SszType α] {fork : Fork}
+    {state : BeaconState preset fork} {indices : List ValidatorIndex} {domainType : DomainType}
+    {epoch : Epoch} {data : α} {signature : BLSSignature}
+    {call : Array BLSPubkey × ByteArray × BLSSignature} :
+    checkCall config state indices domainType epoch data signature = some call ↔ ∃ domain root,
+      (indices.toArray.mapM fun index => do
+          return (← liftAccessor (getValidator state index)).pubkey) = .ok call.1 ∧
+        getDomain config state domainType (some epoch) = .ok domain ∧
+        computeSigningRoot data domain = .ok root ∧
+        call.2 = (bytesOfVector root, signature) := by
+  obtain ⟨keys, bytes, signature⟩ := call
+  simp only [checkCall, Option.bind_eq_some_iff, bind, pure, Option.some.injEq,
+    toOption_eq_some_iff, Prod.mk.injEq]
+  constructor
+  · rintro ⟨_, keysOk, domain, domainOk, root, rootOk, rfl, rfl, rfl⟩
+    exact ⟨domain, root, keysOk, domainOk, rootOk, rfl, rfl⟩
+  · rintro ⟨domain, root, keysOk, domainOk, rootOk, rfl, rfl⟩
+    exact ⟨_, keysOk, domain, domainOk, root, rootOk, rfl, rfl, rfl⟩
+
 /-- The call of a check of an indexed attestation on a state, when each of its reads succeeds.
 
 It holds the keys that the check reads, the signing root as bytes, and the signature. -/
 def indexedCall {fork : Fork} (config : Config) (state : BeaconState preset fork)
     (indexed : IndexedAttestation preset fork) :
-    Option (Array BLSPubkey × ByteArray × BLSSignature) := do
-  let keys ← (indexed.attestingIndices.data.toList.toArray.mapM fun index => do
-    return (← liftAccessor (getValidator state index)).pubkey).toOption
-  let domain ← (getDomain config state DOMAIN_BEACON_ATTESTER
-    (some indexed.data.target.epoch)).toOption
-  let root ← (computeSigningRoot indexed.data domain).toOption
-  return (keys, bytesOfVector root, indexed.signature)
+    Option (Array BLSPubkey × ByteArray × BLSSignature) :=
+  checkCall config state indexed.attestingIndices.data.toList DOMAIN_BEACON_ATTESTER
+    indexed.data.target.epoch indexed.data indexed.signature
 
 /-- The call of a check is some call exactly when each of its reads succeeds with that call. -/
 theorem indexedCall_eq_some_iff {fork : Fork} {state : BeaconState preset fork}
@@ -98,15 +127,30 @@ theorem indexedCall_eq_some_iff {fork : Fork} {state : BeaconState preset fork}
         getDomain config state DOMAIN_BEACON_ATTESTER (some indexed.data.target.epoch) =
           .ok domain ∧
         computeSigningRoot indexed.data domain = .ok root ∧
-        call.2 = (bytesOfVector root, indexed.signature) := by
-  obtain ⟨keys, bytes, signature⟩ := call
-  simp only [indexedCall, Option.bind_eq_some_iff, bind, pure, Option.some.injEq,
-    toOption_eq_some_iff, Prod.mk.injEq]
-  constructor
-  · rintro ⟨_, keysOk, domain, domainOk, root, rootOk, rfl, rfl, rfl⟩
-    exact ⟨domain, root, keysOk, domainOk, rootOk, rfl, rfl⟩
-  · rintro ⟨domain, root, keysOk, domainOk, rootOk, rfl, rfl⟩
-    exact ⟨_, keysOk, domain, domainOk, root, rootOk, rfl, rfl, rfl⟩
+        call.2 = (bytesOfVector root, indexed.signature) :=
+  checkCall_eq_some_iff
+
+/-- From Gloas, the call of a check of an indexed payload attestation, when its reads succeed.
+
+It holds the keys that the check reads, the signing root as bytes, and the signature. -/
+def indexedPayloadCall {fork : Fork} (config : Config) (state : BeaconState preset fork)
+    (indexed : IndexedPayloadAttestation preset) :
+    Option (Array BLSPubkey × ByteArray × BLSSignature) :=
+  checkCall config state indexed.attestingIndices.data.toList DOMAIN_PTC_ATTESTER
+    (computeEpochAtSlot preset indexed.data.slot) indexed.data indexed.signature
+
+/-- The call of a payload attestation check is some call exactly when its reads give that call. -/
+theorem indexedPayloadCall_eq_some_iff {fork : Fork} {state : BeaconState preset fork}
+    {indexed : IndexedPayloadAttestation preset}
+    {call : Array BLSPubkey × ByteArray × BLSSignature} :
+    indexedPayloadCall config state indexed = some call ↔ ∃ domain root,
+      (indexed.attestingIndices.data.toList.toArray.mapM fun index => do
+          return (← liftAccessor (getValidator state index)).pubkey) = .ok call.1 ∧
+        getDomain config state DOMAIN_PTC_ATTESTER
+            (some (computeEpochAtSlot preset indexed.data.slot)) = .ok domain ∧
+        computeSigningRoot indexed.data domain = .ok root ∧
+        call.2 = (bytesOfVector root, indexed.signature) :=
+  checkCall_eq_some_iff
 
 /-- The call that checks a signed header under `key`, when its domain and signing root compute.
 
@@ -179,13 +223,8 @@ structure PayloadAttestationCheck {g a : ForkedBeaconState preset} (run : Run co
 Each call holds the keys that the check read, its signing root as bytes, and the signature. -/
 def payloadAttestationCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
     Set (Array BLSPubkey × ByteArray × BLSSignature) :=
-  {call | ∃ c : PayloadAttestationCheck run, ∃ domain root,
-    (c.indexed.attestingIndices.data.toList.toArray.mapM fun index => do
-        return (← liftAccessor (getValidator c.checked index)).pubkey) = .ok call.1 ∧
-      getDomain config c.checked DOMAIN_PTC_ATTESTER
-          (some (computeEpochAtSlot preset c.indexed.data.slot)) = .ok domain ∧
-      computeSigningRoot c.indexed.data domain = .ok root ∧
-      call.2 = (bytesOfVector root, c.indexed.signature)}
+  {call | ∃ c : PayloadAttestationCheck run,
+    indexedPayloadCall config c.checked c.indexed = some call}
 
 /-- From Altair, the sync committees and the sync aggregates of the accepted sync checks of the run.
 
@@ -901,7 +940,8 @@ theorem payloadAttestationCalls_deposited {g a : ForkedBeaconState preset}
       data.pubkey = key ∧
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
-  obtain ⟨c, _, _, keysOk, _⟩ := hcall
+  obtain ⟨c, called⟩ := hcall
+  obtain ⟨_, _, keysOk, -, -, -⟩ := indexedPayloadCall_eq_some_iff.mp called
   -- The key is read from the registry of the state that the check reads.
   have member := mem_validatorKeys_of_mapM_getValidator keysOk hkey
   -- The payload attestations keep the state, so that state is the one after the operations.
@@ -1089,6 +1129,6 @@ theorem payloadAttestationCalls_complete {g a : ForkedBeaconState preset}
   obtain ⟨keys, domain, root, keysOk, domainOk, rootOk, -⟩ :=
     isValidIndexedPayloadAttestation_call validOk
   exact ⟨check, rfl, rfl, keys, domain, root, keysOk, domainOk, rootOk,
-    check, domain, root, keysOk, domainOk, rootOk, rfl⟩
+    check, indexedPayloadCall_eq_some_iff.mpr ⟨domain, root, keysOk, domainOk, rootOk, rfl⟩⟩
 
 end EthLib.Consensus.DirectSafety

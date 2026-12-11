@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.DirectSafety.PayloadAttestationCalls
 public import EthLib.Consensus.Proofs.DirectSafety.SignedAggregateForgeryStep
 public import EthLib.Consensus.Proofs.DirectSafety.SignedForgeryStep
 
@@ -95,6 +96,39 @@ theorem exists_winsOn_signedCalls_of_not_bls (f : TwoRunsAggregateForgery preset
     exact ⟨call, Or.inl hw.1, hw.2⟩
   · exact exists_winsOn_signedCalls_of_not_bls_verifySoundOn f hbls pks signed header
 
+/-! ## The lists and their size -/
+
+/-- Each signed call of the two runs of a forger's output is in its list. -/
+theorem TwoRunsAggregateForgery.mem_signedCallList (f : TwoRunsAggregateForgery preset)
+    {call : Array BLSPubkey × ByteArray × BLSSignature} (member : call ∈ f.toTwoRuns.signedCalls) :
+    call ∈ f.signedCallList := by
+  unfold TwoRunsAggregateForgery.signedCallList
+  rcases member with aggregate | ⟨c, header, rfl⟩
+  · exact List.mem_append_left _ (f.mem_aggregateCallList aggregate)
+  · exact List.mem_append_right _ (List.mem_map_of_mem (f.toTwoRuns.mem_headerCallList header))
+
+/-- The signed-call list of a forger's output whose runs hold at most `B` blocks has at most
+`B` times the calls of a block, with at most their keys counted each time a call lists them. -/
+theorem TwoRunsAggregateForgery.signedCallList_bounds (f : TwoRunsAggregateForgery preset)
+    {B : ℕ} (blocks : f.shared.blockCount + f.left.blockCount + f.right.blockCount ≤ B) :
+    f.signedCallList.length ≤
+        B * (preset.largestAggregateCallsPerBlock + 2 * preset.MAX_PROPOSER_SLASHINGS.toNat) ∧
+      (f.signedCallList.map fun call => call.1.size).sum ≤
+        B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
+          B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) := by
+  have aggregateCalls : f.aggregateCallList.length ≤ B * preset.largestAggregateCallsPerBlock :=
+    f.length_stepList_le _ Run.length_aggregateCallList_le blocks
+  have aggregateKeys := f.keyCount_aggregateCallList_le.trans
+    (Nat.mul_le_mul_right preset.largestAttesters aggregateCalls)
+  have headerCalls : f.toTwoRuns.headerCallList.length ≤
+      B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) :=
+    f.toTwoRuns.length_stepList_le _ Run.length_headerCallList_le blocks
+  unfold TwoRunsAggregateForgery.signedCallList
+  simp only [List.length_append, List.length_map, List.map_append, List.sum_append,
+    List.map_map, Function.comp_def, headerAggregateCall, List.size_toArray,
+    List.length_singleton, List.map_const', List.sum_replicate_nat, Nat.mul_one, Nat.mul_add]
+  omega
+
 /-! ## The bound -/
 
 /-- **A signed call of two runs with at most `B` blocks rarely wins at the oracle's hashes.**
@@ -139,26 +173,9 @@ theorem twoRunsAggregateAnyFailProbabilityOn_signedCalls_le_coCdhAdvantage_of_bl
         ((q + B * (preset.largestAggregateCallsPerBlock + 2 * preset.MAX_PROPOSER_SLASHINGS.toNat) +
           1 + 4 * (qD + 2 * (B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
             B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat))) + 1 : ℕ) : ℝ≥0∞) *
-          (Fr.modulus : ℝ≥0∞)⁻¹) := by
-  refine twoRunsAggregateAnyFailProbabilityOn_le_coCdhAdvantage TwoRuns.signedCalls adversary _
-    (fun _ z _ call member => ?_) hq (fun a z hz => ?_) hchar
-  · unfold TwoRunsAggregateForgery.signedCallList
-    rcases member with aggregate | ⟨c, header, rfl⟩
-    · exact List.mem_append_left _ (z.1.mem_aggregateCallList aggregate)
-    · exact List.mem_append_right _ (List.mem_map_of_mem (z.1.toTwoRuns.mem_headerCallList header))
-  -- The aggregate calls and the header calls each have at most their share of `H` and `K`.
-  · have blocks := hB a z hz
-    have aggregateCalls : z.1.aggregateCallList.length ≤ B * preset.largestAggregateCallsPerBlock :=
-      z.1.length_stepList_le _ Run.length_aggregateCallList_le blocks
-    have aggregateKeys := z.1.keyCount_aggregateCallList_le.trans
-      (Nat.mul_le_mul_right preset.largestAttesters aggregateCalls)
-    have headerCalls : z.1.toTwoRuns.headerCallList.length ≤
-        B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) :=
-      z.1.toTwoRuns.length_stepList_le _ Run.length_headerCallList_le blocks
-    unfold TwoRunsAggregateForgery.signedCallList
-    simp only [List.length_append, List.length_map, List.map_append, List.sum_append,
-      List.map_map, Function.comp_def, headerAggregateCall, List.size_toArray,
-      List.length_singleton, List.map_const', List.sum_replicate_nat, Nat.mul_one, Nat.mul_add]
-    omega
+          (Fr.modulus : ℝ≥0∞)⁻¹) :=
+  twoRunsAggregateAnyFailProbabilityOn_le_coCdhAdvantage TwoRuns.signedCalls adversary _
+    (fun _ z _ _ member => z.1.mem_signedCallList member) hq
+    (fun a z hz => z.1.signedCallList_bounds (hB a z hz)) hchar
 
 end EthLib.Consensus.DirectSafety
