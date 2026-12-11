@@ -3,13 +3,14 @@ module
 public import EthLib.Cryptography.Proofs.Bls.HashToCurve
 public import EthLib.Cryptography.Proofs.Bls.G2Validity
 public import EthLib.Cryptography.Proofs.Bls.HashToCurveMap
+public import EthLib.Cryptography.Proofs.Models.Rfc9380Iso
 
 /-!
 # Proofs: the 3-isogeny sends `E'` onto the twist
 
 Source: RFC 9380 §8.8.2 and Appendix E.3.
 
-The kernel checks the 13 coefficients of Appendix E.3 against closed rational forms.
+The isogeny as written is the model of Appendix E.3 over `Fp2`, with the 13 constants as printed.
 
 Both denominators vanish only at `x = -6 + 6 * i`, and no point of `E'` has that abscissa.
 
@@ -21,6 +22,7 @@ So the isogeny sends every point of `E'` to a valid affine point of the twist.
 namespace EthLib.Cryptography.Bls.HashToCurve
 
 open EthLib.Cryptography.Bls
+open EthLib.Cryptography.Models
 
 set_option maxRecDepth 8000
 
@@ -53,63 +55,142 @@ end Affine
 
 local notation "I" => (Fp2.i : Fp2)
 
+/-! ## The isogeny as written is the model of Appendix E.3 -/
+
+/-- The multiple of `1` by the `p` of RFC 9380 §8.8.2 is zero in `Fp2`. -/
+private theorem natCast_p : ((Rfc9380Iso.p : ℕ) : Fp2) = 0 := by
+  rw [Fp2.natCast_eq]
+  decide_eq_at_model [Rfc9380Iso.p]
+
+/-- `Fp2` has the characteristic `p` of RFC 9380 §8.8.2. -/
+theorem charP_fp2 : CharP Fp2 Rfc9380Iso.p :=
+  (CharP.charP_iff_prime_eq_zero (show Nat.Prime Rfc9380Iso.p from Fp.modulus_prime)).mpr natCast_p
+
+attribute [local instance] charP_fp2
+
+/-- The constant `k_(1,0)` is the one that RFC 9380 Appendix E.3 prints. -/
+theorem k10_eq_spec : (k10 : Fp2) = Rfc9380Iso.k10 I := by
+  decide_eq_at_model [k10, Rfc9380Iso.k10, Rfc9380Iso.element, Fp2.ofNats, Fp2.natCast_eq]
+
+/-- The constant `k_(1,1)` is the one that RFC 9380 Appendix E.3 prints. -/
+theorem k11_eq_spec : (k11 : Fp2) = Rfc9380Iso.k11 I := by
+  decide_eq_at_model [k11, Rfc9380Iso.k11, Rfc9380Iso.element, Fp2.ofNats, Fp2.natCast_eq]
+
+/-- The constant `k_(1,2)` is the one that RFC 9380 Appendix E.3 prints. -/
+theorem k12_eq_spec : (k12 : Fp2) = Rfc9380Iso.k12 I := by
+  decide_eq_at_model [k12, Rfc9380Iso.k12, Rfc9380Iso.element, Fp2.ofNats, Fp2.natCast_eq]
+
+/-- The constant `k_(1,3)` is the one that RFC 9380 Appendix E.3 prints. -/
+theorem k13_eq_spec : (k13 : Fp2) = Rfc9380Iso.k13 I := by
+  decide_eq_at_model [k13, Rfc9380Iso.k13, Rfc9380Iso.element, Fp2.ofNats, Fp2.natCast_eq]
+
+/-- The constant `k_(2,0)` is the one that RFC 9380 Appendix E.3 prints. -/
+theorem k20_eq_spec : (k20 : Fp2) = Rfc9380Iso.k20 I := by
+  decide_eq_at_model [k20, Rfc9380Iso.k20, Rfc9380Iso.element, Fp2.ofNats, Fp2.natCast_eq]
+
+/-- The constant `k_(2,1)` is the one that RFC 9380 Appendix E.3 prints. -/
+theorem k21_eq_spec : (k21 : Fp2) = Rfc9380Iso.k21 I := by
+  decide_eq_at_model [k21, Rfc9380Iso.k21, Rfc9380Iso.element, Fp2.ofNats, Fp2.natCast_eq]
+
+/-- The constant `k_(3,0)` is the one that RFC 9380 Appendix E.3 prints. -/
+theorem k30_eq_spec : (k30 : Fp2) = Rfc9380Iso.k30 I := by
+  decide_eq_at_model [k30, Rfc9380Iso.k30, Rfc9380Iso.element, Fp2.ofNats, Fp2.natCast_eq]
+
+/-- The constant `k_(3,1)` is the one that RFC 9380 Appendix E.3 prints. -/
+theorem k31_eq_spec : (k31 : Fp2) = Rfc9380Iso.k31 I := by
+  decide_eq_at_model [k31, Rfc9380Iso.k31, Rfc9380Iso.element, Fp2.ofNats, Fp2.natCast_eq]
+
+/-- The constant `k_(3,2)` is the one that RFC 9380 Appendix E.3 prints. -/
+theorem k32_eq_spec : (k32 : Fp2) = Rfc9380Iso.k32 I := by
+  decide_eq_at_model [k32, Rfc9380Iso.k32, Rfc9380Iso.element, Fp2.ofNats, Fp2.natCast_eq]
+
+/-- The constant `k_(3,3)` is the one that RFC 9380 Appendix E.3 prints. -/
+theorem k33_eq_spec : (k33 : Fp2) = Rfc9380Iso.k33 I := by
+  decide_eq_at_model [k33, Rfc9380Iso.k33, Rfc9380Iso.element, Fp2.ofNats, Fp2.natCast_eq]
+
+/-- The constant `k_(4,0)` is the one that RFC 9380 Appendix E.3 prints. -/
+theorem k40_eq_spec : (k40 : Fp2) = Rfc9380Iso.k40 I := by
+  decide_eq_at_model [k40, Rfc9380Iso.k40, Rfc9380Iso.element, Fp2.ofNats, Fp2.natCast_eq]
+
+/-- The constant `k_(4,1)` is the one that RFC 9380 Appendix E.3 prints. -/
+theorem k41_eq_spec : (k41 : Fp2) = Rfc9380Iso.k41 I := by
+  decide_eq_at_model [k41, Rfc9380Iso.k41, Rfc9380Iso.element, Fp2.ofNats, Fp2.natCast_eq]
+
+/-- The constant `k_(4,2)` is the one that RFC 9380 Appendix E.3 prints. -/
+theorem k42_eq_spec : (k42 : Fp2) = Rfc9380Iso.k42 I := by
+  decide_eq_at_model [k42, Rfc9380Iso.k42, Rfc9380Iso.element, Fp2.ofNats, Fp2.natCast_eq]
+
+-- The four polynomials of the isogeny as written are those of the model.
+private theorem xNum_eq_spec (x : Fp2) :
+    k13 * (x * x * x) + k12 * (x * x) + k11 * x + k10 = Rfc9380Iso.xNum I x := by
+  rw [k13_eq_spec, k12_eq_spec, k11_eq_spec, k10_eq_spec, Rfc9380Iso.xNum]
+  ring
+
+private theorem xDen_eq_spec (x : Fp2) : x * x + k21 * x + k20 = Rfc9380Iso.xDen I x := by
+  rw [k21_eq_spec, k20_eq_spec, Rfc9380Iso.xDen]
+  ring
+
+private theorem yNum_eq_spec (x : Fp2) :
+    k33 * (x * x * x) + k32 * (x * x) + k31 * x + k30 = Rfc9380Iso.yNum I x := by
+  rw [k33_eq_spec, k32_eq_spec, k31_eq_spec, k30_eq_spec, Rfc9380Iso.yNum]
+  ring
+
+private theorem yDen_eq_spec (x : Fp2) :
+    x * x * x + k42 * (x * x) + k41 * x + k40 = Rfc9380Iso.yDen I x := by
+  rw [k42_eq_spec, k41_eq_spec, k40_eq_spec, Rfc9380Iso.yDen]
+  ring
+
+/-- The isogeny as written is the map of the model of RFC 9380 Appendix E.3.
+
+Where the model returns the identity point, it returns the point at infinity. -/
+theorem Affine.isoMapG2_eq_spec (x y : Fp2) :
+    Affine.isoMapG2 x y =
+      match Rfc9380Iso.isoMap I x y with
+      | none => G2.zero
+      | some (a, b) => ⟨a, b, Fp2.one⟩ := by
+  -- The isogeny as written tests its denominators with `isZero`.
+  have written : Affine.isoMapG2 x y =
+      if (Rfc9380Iso.xDen I x).isZero || (Rfc9380Iso.yDen I x).isZero then G2.zero
+      else ⟨Rfc9380Iso.xNum I x / Rfc9380Iso.xDen I x,
+        y * Rfc9380Iso.yNum I x / Rfc9380Iso.yDen I x, Fp2.one⟩ := by
+    unfold Affine.isoMapG2
+    dsimp only
+    rw [xNum_eq_spec, xDen_eq_spec, yNum_eq_spec, yDen_eq_spec]
+  rw [written, Rfc9380Iso.isoMap]
+  -- The two tests agree, since `isZero` decides equality with zero.
+  generalize Rfc9380Iso.xNum I x = xNum
+  generalize Rfc9380Iso.xDen I x = xDen
+  generalize Rfc9380Iso.yNum I x = yNum
+  generalize Rfc9380Iso.yDen I x = yDen
+  by_cases zeroX : xDen = 0 <;> by_cases zeroY : yDen = 0 <;>
+    simp [zeroX, zeroY, Fp2.isZero_iff]
+
+/-! ## The isogeny sends `E'` to the twist -/
+
 private def xn (x : Fp2) := x ^ 3 + (12 - 12 * I) * x ^ 2 - 24 * I * x + 304 + 304 * I
 private def yn (x : Fp2) := -x ^ 3 + (-18 + 18 * I) * x ^ 2 + 264 * I * x + 752 + 752 * I
 private def d (x : Fp2) := x + 6 - 6 * I
 
-private theorem iso_poly (x : Fp2) :
-    (x ^ 3 + (240 * I) * x + 1012 + 1012 * I) * (yn x) ^ 2 =
-      (xn x) ^ 3 + (4 + 4 * I) * 729 * (d x) ^ 6 := by
-  unfold xn yn d
-  ring_nf
-  have h2 : I ^ 2 = -1 := by simpa [pow_two] using Fp2.i_sq
-  have h3 : I ^ 3 = -I := by rw [pow_succ, h2]; ring
-  have h4 : I ^ 4 = 1 := by rw [show (4 : Nat) = 2 * 2 by decide, pow_mul, h2]; ring
-  have h5 : I ^ 5 = I := by rw [pow_succ, h4]; ring
-  have h6 : I ^ 6 = -1 := by rw [show (6 : Nat) = 2 * 3 by decide, pow_mul, h2]; ring
-  have h7 : I ^ 7 = -I := by rw [pow_succ, h6]; ring
-  rw [h2, h3, h4, h5, h6, h7]
-  ring
-
-private theorem k10_eq : (k10 : Fp2) = (304 + 304 * I) / 9 := by decide_eq_at_model [map_k10]
-private theorem k11_eq : (k11 : Fp2) = (-24 * I) / 9 := by decide_eq_at_model [map_k11]
-private theorem k12_eq : (k12 : Fp2) = (12 - 12 * I) / 9 := by decide_eq_at_model [map_k12]
-private theorem k13_eq : (k13 : Fp2) = 1 / 9 := by decide_eq_at_model [map_k13]
-private theorem k20_eq : (k20 : Fp2) = -72 * I := by decide_eq_at_model [map_k20]
-private theorem k21_eq : (k21 : Fp2) = 12 - 12 * I := by decide_eq_at_model [map_k21]
-private theorem k30_eq : (k30 : Fp2) = (752 + 752 * I) / 27 := by decide_eq_at_model [map_k30]
-private theorem k31_eq : (k31 : Fp2) = (264 * I) / 27 := by decide_eq_at_model [map_k31]
-private theorem k32_eq : (k32 : Fp2) = (-18 + 18 * I) / 27 := by decide_eq_at_model [map_k32]
-private theorem k33_eq : (k33 : Fp2) = -1 / 27 := by decide_eq_at_model [map_k33]
-private theorem k40_eq : (k40 : Fp2) = -432 - 432 * I := by decide_eq_at_model [map_k40]
-private theorem k41_eq : (k41 : Fp2) = -216 * I := by decide_eq_at_model [map_k41]
-private theorem k42_eq : (k42 : Fp2) = 18 - 18 * I := by decide_eq_at_model [map_k42]
-
 -- The denominator `x_den` is `d(x)^2`.
-private theorem xDen_eq (x : Fp2) : x * x + k21 * x + k20 = (d x) ^ 2 := by
-  rw [k21_eq, k20_eq]
-  unfold d
-  linear_combination -36 * Fp2.i_sq
+private theorem xDen_eq (x : Fp2) : x * x + k21 * x + k20 = (d x) ^ 2 :=
+  (xDen_eq_spec x).trans (Rfc9380Iso.xDen_eq Fp2.i_sq x)
 
 -- The denominator `y_den` is `d(x)^3`.
 private theorem yDen_eq (x : Fp2) :
-    x * x * x + k42 * (x * x) + k41 * x + k40 = (d x) ^ 3 := by
-  rw [k42_eq, k41_eq, k40_eq]
-  unfold d
-  have hi3 : I ^ 3 = -I := by rw [pow_succ, pow_two, Fp2.i_sq]; ring
-  ring_nf
-  rw [show I ^ 2 = -1 by simpa [pow_two] using Fp2.i_sq, hi3]
-  ring
+    x * x * x + k42 * (x * x) + k41 * x + k40 = (d x) ^ 3 :=
+  (yDen_eq_spec x).trans (Rfc9380Iso.yDen_eq Fp2.i_sq x)
 
 private theorem xNum_eq (x : Fp2) :
     k13 * (x * x * x) + k12 * (x * x) + k11 * x + k10 = xn x / 9 := by
-  rw [k13_eq, k12_eq, k11_eq, k10_eq]
+  have h9 : (9 : Fp2) ≠ 0 := by decide_eq_at_model []
+  rw [xNum_eq_spec, eq_div_iff h9, mul_comm, Rfc9380Iso.nine_mul_xNum]
   unfold xn
   ring
 
 private theorem yNum_eq (x : Fp2) :
     k33 * (x * x * x) + k32 * (x * x) + k31 * x + k30 = yn x / 27 := by
-  rw [k33_eq, k32_eq, k31_eq, k30_eq]
+  have h27 : (27 : Fp2) ≠ 0 := by decide_eq_at_model []
+  rw [yNum_eq_spec, eq_div_iff h27, mul_comm, Rfc9380Iso.twentySeven_mul_yNum]
   unfold yn
   ring
 
@@ -129,15 +210,23 @@ private theorem pole_not_on_curve (y : Fp2) : y * y ≠ 4 + 4 * I := by
   field_simp [h4]
   linear_combination hz
 
+-- The equation of `E'` at a point, with the constants of RFC 9380 §8.8.2 written out.
+private theorem curve_spec {x y : Fp2} (h : y * y = swuG x) :
+    y ^ 2 = x ^ 3 + 240 * I * x + 1012 * (1 + I) := by
+  have ha : Aprime = 240 * I := by decide_eq_at_model [map_Aprime]
+  have hb : Bprime = 1012 + 1012 * I := by decide_eq_at_model [map_Bprime]
+  unfold swuG at h
+  rw [ha, hb] at h
+  linear_combination h
+
+-- No point of `E'` is at the pole, since `4 (1 + I)` is not a square.
+private theorem ne_pole {x y : Fp2} (h : y * y = swuG x) : x ≠ -6 + 6 * I :=
+  Rfc9380Iso.ne_pole_of_not_isSquare Fp2.i_sq
+    (fun ⟨r, hr⟩ => pole_not_on_curve r (by rw [← hr]; ring)) (curve_spec h)
+
 private theorem d_ne_zero {x y : Fp2} (h : y * y = swuG x) : d x ≠ 0 := by
   intro hd
-  have hx : x = -6 + 6 * I := by
-    unfold d at hd
-    linear_combination hd
-  have hc : swuG (-6 + 6 * I) = 4 + 4 * I := by
-    decide_eq_at_model [swuG, map_Aprime, map_Bprime]
-  rw [hx, hc] at h
-  exact pole_not_on_curve y h
+  exact ne_pole h (by unfold d at hd; linear_combination hd)
 
 -- Off the pole, the isogeny gives the affine point of its rational map.
 private theorem isoMapG2_eq {x y : Fp2} (hd : d x ≠ 0) :
@@ -158,19 +247,12 @@ Its denominators never vanish on `E'`, so it never returns the identity there.
 -/
 theorem Affine.isoMapG2_curve_eq {x y : Fp2} (h : y * y = swuG x) :
     ∃ a b, Affine.isoMapG2 x y = ⟨a, b, Fp2.one⟩ ∧ b * b = a * a * a + G2.bTwist := by
-  have hd := d_ne_zero h
-  refine ⟨_, _, isoMapG2_eq hd, ?_⟩
-  have h9 : (9 : Fp2) ≠ 0 := by decide_eq_at_model []
-  have h27 : (27 : Fp2) ≠ 0 := by decide_eq_at_model []
+  -- The model sends the point to a point of `y^2 = x^3 + 4 (1 + I)`.
+  obtain ⟨a, b, model, curve⟩ := Rfc9380Iso.isoMap_curve Fp2.i_sq (curve_spec h) (ne_pole h)
+  refine ⟨a, b, by rw [Affine.isoMapG2_eq_spec, model], ?_⟩
   have hb : G2.bTwist = 4 + 4 * I := by decide_eq_at_model [G2.map_bTwist]
-  have ha : Aprime = 240 * I := by decide_eq_at_model [map_Aprime]
-  have hb' : Bprime = 1012 + 1012 * I := by decide_eq_at_model [map_Bprime]
   rw [hb]
-  unfold swuG at h
-  rw [ha, hb'] at h
-  field_simp
-  have hp := iso_poly x
-  linear_combination 729 * ((yn x) ^ 2 * h + hp)
+  linear_combination curve
 
 /-- Mapping a source-curve point produces a nonsingular `G2` point. -/
 theorem Affine.isoMapG2_valid {x y : Fp2} (h : y * y = swuG x) :

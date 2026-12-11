@@ -68,6 +68,8 @@ refinement = [
   "EthLib.Cryptography.Proofs.ChaCha20Poly1305.Rfc8439",
   # The simplified SWU map of the hash to G2 against the model of RFC 9380.
   "EthLib.Cryptography.Proofs.Bls.SimpleSwuModel",
+  # The 3-isogeny of the hash to G2 against the model of RFC 9380 Appendix E.3.
+  "EthLib.Cryptography.Proofs.Bls.Isogeny",
   # scrypt of the specification against the model of RFC 7914.
   "EthLib.Cryptography.Proofs.Hash.Scrypt.Rfc7914",
   # The JSON reader of the specification, and its strings, against the model of RFC 8259.
