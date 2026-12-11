@@ -575,13 +575,13 @@ def invAffine (b : UInt8) : UInt8 :=
     if bit (i + 2) ^^ bit (i + 5) ^^ bit (i + 7) ^^ d.testBit i then acc + 2 ^ i
     else acc) 0).toUInt8
 
-/-- The inverse S-box of the model: the inverse of the affine transformation, then `x^254`.
+/-- The inverse S-box of the model: the inverse of the affine transformation, then `b^254`.
 
 FIPS 197 §5.3.2 defines INVSBOX as the inverse of SBOX, and prints it as Table 6.
 
 The 2001 edition of FIPS 197 builds it the same way, in the text of its §5.3.2.
 
-The byte `{00}` has no inverse in GF(2^8), so `x^254` maps it to `{00}`, as (5.2) does. -/
+As (5.2) does, it maps the byte `{00}`, which has no inverse in GF(2^8), to `{00}`. -/
 def invSbox (b : UInt8) : UInt8 :=
   let t := invAffine b
   if t = 0 then 0 else inv t
@@ -620,7 +620,9 @@ def invCipher (Nr : Nat) (w : Nat → Word) (input : Vector UInt8 16) : Vector U
   -- Line 13: `out[r + 4c] = s[r, c]`, (3.7).
   Vector.ofFn fun i => state ⟨i.val % 4, by omega⟩ ⟨i.val / 4, by omega⟩
 
-/-- The inverse of AES-128 and AES-256 of FIPS 197 (5.1), with `Nk` and `Nr` of Table 3. -/
+/-- The inverse of AES-128 and AES-256: FIPS 197 (5.1) with INVCIPHER for CIPHER.
+
+`Nk` and `Nr` are those of Table 3. -/
 def ciphInv : (k : KeySize) → Key k → Block → Block
   | .aes128, key, input => invCipher 10 (keyExpansion 4 (by decide) key) input
   | .aes256, key, input => invCipher 14 (keyExpansion 8 (by decide) key) input
@@ -946,7 +948,7 @@ theorem toState_round (s : Block) {Nr : Nat} (w : Vector Word (4 * (Nr + 1)))
   rw [round, toState_addRoundKey _ w W hw, toState_mixColumns, toState_shiftRows,
     toState_subBytes]
 
-/-- A fold of a round of the code is the fold of the model's round, when one round is. -/
+/-- If one step of the code maps to one step of the model, a fold of the steps does too. -/
 theorem toState_foldl {Nr : Nat} (step : Block → { r : Nat // r ≤ Nr } → Block)
     (specStep : Spec.State → Nat → Spec.State)
     (hstep : ∀ s r, toState (step s r) = specStep (toState s) r.val)
