@@ -784,18 +784,18 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
     unfold BeaconState.RegistryIndexable
     rw [addValidatorToRegistry_validators_eq_push computed, Array.size_push]
     exact addValidatorToRegistry_size_lt computed
-  obtain ⟨_, _, _, _, _, rfl, -, -, written⟩ := addValidatorToRegistry_ok computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
   -- The new validator gets a zero byte of flags at the registry size, and each other byte stays.
   refine ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, grows, kept, distinct, slashed, balances,
     exits, aligned, .of_kept grows rfl, .of_kept (fun _ => Nat.le_refl _) rfl,
     .of_kept grows rfl, indexable⟩, rfl, rfl, rfl, rfl⟩,
     fun altair position flags => ⟨fun found => ?_, fun found => ?_⟩⟩
-  · rw [(written altair position).2.1] at found
+  · rw [run.previousOk altair position] at found
     split at found
     · rename_i hit
       exact .inr ⟨(Option.some.inj found).symm, by omega⟩
     · exact .inl found
-  · rw [(written altair position).2.2.1] at found
+  · rw [run.currentOk altair position] at found
     split at found
     · rename_i hit
       exact .inr ⟨(Option.some.inj found).symm, by omega⟩

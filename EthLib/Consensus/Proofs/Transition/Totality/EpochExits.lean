@@ -91,7 +91,7 @@ private theorem consolidationKept_addValidator {s t : BeaconState preset fork}
     {pubkey : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     (computed : addValidatorToRegistry s pubkey credentials amount = .ok t) :
     ConsolidationKept s t := by
-  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok computed
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok computed
   rfl
 
 /-- Every write that an epoch step makes keeps the end of the consolidation queue. -/

@@ -1564,9 +1564,9 @@ private theorem addValidatorToRegistry_zero_balance {f : Fork} {s t : BeaconStat
     (ok : addValidatorToRegistry s pubkey credentials 0 = .ok t) (i : ℕ) :
     ((t.balances.data[i]?).map (·.toNat)).getD 0 ≤
       ((s.balances.data[i]?).map (·.toNat)).getD 0 := by
-  obtain ⟨_, _, _, _, _, rfl, -, -, written⟩ := addValidatorToRegistry_ok ok
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok ok
   show ((_ : Option Gwei).map (·.toNat)).getD 0 ≤ _
-  rw [(written altair i).1]
+  rw [run.balancesOk i, run.positionOk altair]
   split <;> simp
 
 /-- From Electra, a block deposit raises no balance. -/

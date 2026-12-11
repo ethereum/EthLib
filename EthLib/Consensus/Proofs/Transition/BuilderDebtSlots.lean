@@ -76,7 +76,7 @@ theorem builderFrame_initiateValidatorExit {index : ValidatorIndex}
 theorem builderFrame_addValidatorToRegistry {pubkey withdrawalCredentials amount}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
     BuilderFrame state after := by
-  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok computed
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok computed
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Keeping the builder fields and the two slots satisfies the laws of the epoch steps. -/

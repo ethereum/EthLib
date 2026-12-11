@@ -2145,8 +2145,9 @@ private theorem addValidatorToRegistry_one_key {f : Fork} {s t : BeaconState pre
     {pubkey : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     (ok : addValidatorToRegistry s pubkey credentials amount = .ok t) :
     ∃ k : ℕ, ∀ i, i ≠ k → t.balances.data[i]? = s.balances.data[i]? := by
-  obtain ⟨_, _, _, _, _, rfl, -, ⟨k, -, written⟩, -⟩ := addValidatorToRegistry_ok ok
-  exact ⟨k, fun i ne => by rw [written, ite_eq_right_of_eq_false _ _ (eq_false ne)]⟩
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok ok
+  exact ⟨run.position, fun i ne => by
+    rw [run.balancesOk, ite_eq_right_of_eq_false _ _ (eq_false ne)]⟩
 
 /-- Before Electra, a block deposit raises the balance at one position at most. -/
 private theorem processDeposit_one_key {f : Fork} {before : f < .hegota}

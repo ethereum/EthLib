@@ -513,10 +513,10 @@ private theorem kept_attestation {attestation : Attestation preset fork} {parent
 private theorem kept_addValidator {key : Cryptography.Bls.BLSPubkey} {credentials : Bytes32}
     {amount : Gwei} (ok : addValidatorToRegistry s key credentials amount = .ok t) :
     BlockKept s t := by
-  obtain ⟨_, _, _, _, _, rfl, -, -, written⟩ := addValidatorToRegistry_ok ok
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok ok
   refine ⟨rfl, rfl, rfl, fun altair i => ?_⟩
   simp only
-  rw [(written altair i).2.2.2]
+  rw [run.scoresOk altair i]
   split
   · exact .inr rfl
   · exact .inl rfl

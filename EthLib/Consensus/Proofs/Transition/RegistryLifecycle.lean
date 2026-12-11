@@ -379,7 +379,7 @@ theorem EpochStage.Edge.exitQueue {stage : EpochStage} {s t : BeaconState preset
       · exact ⟨rfl, rfl⟩
       · obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp raised
         exact ⟨rfl, rfl⟩
-      · obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok added
+      · obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok added
         exact ⟨rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl⟩

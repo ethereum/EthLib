@@ -168,7 +168,7 @@ theorem addValidator_departureQueues {fork : Fork} {s t : BeaconState preset for
     {credentials : Bytes32} {amount : Gwei}
     (ok : addValidatorToRegistry s key credentials amount = .ok t) :
     departureQueues electra t = departureQueues electra s := by
-  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok ok
   rfl
 
 /-- Applying a deposit keeps both departure queues. -/

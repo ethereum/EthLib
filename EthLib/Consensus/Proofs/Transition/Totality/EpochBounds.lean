@@ -57,10 +57,10 @@ private theorem ScoresAtMost.of_addValidator {altair : .altair ≤ fork} {bound 
     {pubkey : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey credentials amount = .ok after)
     (scored : ScoresAtMost altair bound state) : ScoresAtMost altair bound after := by
-  obtain ⟨_, _, _, _, _, rfl, -, -, written⟩ := addValidatorToRegistry_ok computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
   intro score member
   obtain ⟨i, _, rfl⟩ := Array.mem_iff_getElem.mp member
-  have found := (written altair i).2.2.2
+  have found := run.scoresOk altair i
   rw [Array.getElem?_eq_getElem ‹_›] at found
   split at found
   · rw [Option.some.injEq] at found

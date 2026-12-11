@@ -194,7 +194,7 @@ private theorem same_add {s t : BeaconState preset fork} {key : Cryptography.Bls
     {credentials : Bytes32} {amount : Gwei}
     (ok : addValidatorToRegistry s key credentials amount = .ok t) :
     t.slashings = s.slashings := by
-  obtain ⟨_, _, _, _, _, rfl, -⟩ := addValidatorToRegistry_ok ok
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok ok
   rfl
 
 private theorem same_deposit {s t : BeaconState preset fork} {before : fork < .hegota}

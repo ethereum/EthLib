@@ -516,10 +516,10 @@ private theorem fixed_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubke
     rw [addValidatorToRegistry_validators_eq_push computed, Array.size_push]
     exact Nat.le_succ _
   have original := computed
-  obtain ⟨_, _, _, _, _, rfl, -, -, written⟩ := addValidatorToRegistry_ok computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
   refine ⟨⟨rfl, rfl, rfl, rfl, grows, fun i below altair => ?_⟩, fun later i v found => ?_⟩
   · show _ = _
-    rw [(written altair i).2.2.2, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
+    rw [run.scoresOk altair i, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
   · exact (addValidatorToRegistry_keeps later original).2.2.2 i v found
 
 /-- A deposit keeps the fields. -/
@@ -752,12 +752,13 @@ theorem addValidatorToRegistry_balance {pubkey : Cryptography.Bls.BLSPubkey}
     (inside : index < state.validators.data.size) {earlier : Gwei}
     (found : state.balances.data[index]? = some earlier) :
     after.balances.data[index]? = some earlier := by
-  obtain ⟨_, _, _, _, _, rfl, -, ⟨k, position, written⟩, -⟩ := addValidatorToRegistry_ok computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
   -- The new balance goes at the end of the registry or of the balances, so past this index.
   have below := (Array.getElem?_eq_some_iff.mp found).1
-  have apart : index ≠ k := by rcases position with rfl | rfl <;> omega
+  have apart : index ≠ run.position := by
+    rcases run.position_cases with position | position <;> omega
   show _ = _
-  rw [written, ite_eq_right_of_eq_false _ _ (eq_false apart)]
+  rw [run.balancesOk, ite_eq_right_of_eq_false _ _ (eq_false apart)]
   exact found
 
 /-- A new validator keeps the balance at a position of the registry from rising. -/
