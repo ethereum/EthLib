@@ -4609,7 +4609,15 @@ The conclusion is informative only when that second term is small beside the act
 That each justified set is such an active set is the caller's premise; the theorem does not take the sets from the stores or from the blocks of the runs.
 The finality premises are weighed at the effective balances of `x`, and the chain's own finality does not give them, since the chain weighs each justification at the balances of its own state.
 Weight changes after `x` are not covered: top-ups, consolidations and the balance of a validator that joins the registry after `x` weigh as at `x`, so a new deposit weighs zero.
-No theorem yet derives the weak subjectivity period from this bound.
+`accountable_safety_of_activeSetRuns_of_period` (`Consensus/Proofs/DirectSafety/ActiveSetPeriod.lean`) derives the period from this bound, from Electra and before Gloas, for `x` reached from genesis under the a priori guard through two epochs past `E`.
+`departureCharges_le_budget_of_guard` (same file) bounds the charges of every run from `x` by the departure budget read at `x`, so the theorem takes no bound on the charges.
+When the window fits in the period less the withdrawal delay, it gives `100 U <= 300 s + 2 SAFETY_DECAY T + 200 X`, with `T` the total active balance at `x`.
+The excess `X` holds `preActiveStake x`, the exits scheduled at `x`, the drop, and the departure budget above the churn of the period at `x`.
+With `SAFETY_DECAY` at 10 and no excess, the margin is about 26.7%, where `source_safety_of_weakSubjectivityPeriod_of_guard` gives about 23.3%.
+The two margins are not directly comparable.
+Both charge a departure four times, but the envelope route also charges deposits one churn per epoch, while this route keeps the validators waiting at `x` in its excess, and no churn bounds them.
+The drop also stays in the excess, since the inactivity leak and penalties lower effective balances outside any churn.
+The theorem keeps the premise that each justified set is an active set of a run from `x`, so it does not take the sets from the chain.
 
 `departure_charges_le_funded_window` (`Consensus/Proofs/DirectSafety/IntervalBounds.lean`) derives `consolidationCap` instead of assuming it.
 It applies `departure_charges_le_window_from` with a cap computed from the funded window, a bound on the active balance.

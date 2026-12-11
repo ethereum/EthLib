@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `accountable_safety_of_activeSetRuns_of_period` (new, `Consensus/Proofs/DirectSafety/ActiveSetPeriod.lean`) derives the weak subjectivity period from the accountable safety bound on active sets, from Electra and before Gloas, under the a priori guard (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It gives `100 U <= 300 s + 2 SAFETY_DECAY T + 200 X`: a margin of about 26.7% with no excess, against about 23.3% for the envelope route, though the excess `X` here holds the validators waiting for activation at `x`, which no churn bounds.
+  It still assumes that each justified set is an active set of a run from `x`.
+  `departureCharges_le_budget_of_guard` (new, same file) bounds the departure charges of every run from `x` by the departure budget read at `x`, and `run_joint_departures_budget_of_ceiling` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`) is now public.
+
 - In Lean, `pad_bits`, `padded_bits`, `inputWord_bits` and `inputWords_bits` (new, `Cryptography/Proofs/Hash/Sha512.lean`) state the SHA-512 padding of FIPS 180-4 §5.1.2 and the word split of §5.2.2 on bit strings (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Spec.bitPad` (new, same file) is the padding on bits with blocks of 1024 bits and 128 length bits, and `messageBits_lengthBytes` (new, same file) reads the 128 length bits.
   `Padding.bitPad` (new, `Cryptography/Proofs/Hash/Padding.lean`) is the padding of §5.1 on bits for any block size and any positive length size up to it.
