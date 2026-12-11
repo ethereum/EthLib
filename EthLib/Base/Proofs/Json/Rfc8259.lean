@@ -63,7 +63,7 @@ end
 mutual
 
 /-- Two values of the reader that are one value of the model are equal. -/
-theorem Value.toModel_inj : ∀ {a b : Value}, a.toModel = b.toModel → a = b
+theorem Value.toModel_injective : ∀ {a b : Value}, a.toModel = b.toModel → a = b
   | .null, b, h => by cases b <;> simp [Value.toModel] at h ⊢
   | .bool _, b, h => by cases b <;> simp_all [Value.toModel]
   | .num ⟨mantissa, exponent⟩, b, h => by
@@ -75,20 +75,20 @@ theorem Value.toModel_inj : ∀ {a b : Value}, a.toModel = b.toModel → a = b
     rw [String.toList_inj.mp h]
   | .arr items, b, h => by
     cases b <;> simp only [Value.toModel, reduceCtorEq, Rfc8259.Json.array.injEq] at h
-    rw [toModelItems_inj h]
+    rw [toModelItems_injective h]
   | .obj members, b, h => by
     cases b <;> simp only [Value.toModel, reduceCtorEq, Rfc8259.Json.object.injEq] at h
-    rw [toModelMembers_inj h]
+    rw [toModelMembers_injective h]
 
 /-- Two lists of items that are one list of values of the model are equal. -/
-theorem toModelItems_inj : ∀ {a b : List Value}, toModelItems a = toModelItems b → a = b
+theorem toModelItems_injective : ∀ {a b : List Value}, toModelItems a = toModelItems b → a = b
   | [], b, h => by cases b <;> simp [toModelItems] at h ⊢
   | item :: rest, b, h => by
     cases b <;> simp only [toModelItems, reduceCtorEq, List.cons.injEq] at h
-    rw [Value.toModel_inj h.1, toModelItems_inj h.2]
+    rw [Value.toModel_injective h.1, toModelItems_injective h.2]
 
 /-- Two lists of members that are one list of members of the model are equal. -/
-theorem toModelMembers_inj : ∀ {a b : List (String × Value)},
+theorem toModelMembers_injective : ∀ {a b : List (String × Value)},
     toModelMembers a = toModelMembers b → a = b
   | [], b, h => by
     cases b with
@@ -100,7 +100,7 @@ theorem toModelMembers_inj : ∀ {a b : List (String × Value)},
     | cons member others =>
       obtain ⟨other, second⟩ := member
       simp only [toModelMembers, List.cons.injEq, Prod.mk.injEq] at h
-      rw [String.toList_inj.mp h.1.1, Value.toModel_inj h.1.2, toModelMembers_inj h.2]
+      rw [String.toList_inj.mp h.1.1, Value.toModel_injective h.1.2, toModelMembers_injective h.2]
 
 end
 
@@ -177,14 +177,15 @@ private theorem digits_takeWhile {cs : List Char} (some : (cs.takeWhile digit).l
   ⟨fun empty => some (by rw [empty]; rfl), fun _ mem => digit_iff.mp (List.mem_takeWhile_imp mem)⟩
 
 /-- The model reads decimal digits in base 10, as the core library does. -/
-private theorem decimal_eq (ds : List Char) : Rfc8259.decimal ds = Nat.ofDigitChars 10 ds 0 := by
+theorem decimal_eq_ofDigitChars (ds : List Char) :
+    Rfc8259.decimal ds = Nat.ofDigitChars 10 ds 0 := by
   rw [Nat.ofDigitChars_eq_foldl]
   rfl
 
 /-- The value that the reader gives a run of digits is its value in the model. -/
 private theorem foldl_digitStep_takeWhile (cs : List Char) :
     (cs.takeWhile digit).foldl digitStep 0 = Rfc8259.decimal (cs.takeWhile digit) := by
-  rw [decimal_eq]
+  rw [decimal_eq_ofDigitChars]
   exact foldl_digitStep_eq_ofDigitChars (fun _ mem => List.mem_takeWhile_imp mem) 0
 
 /-- An exponent that the reader returns is an exponent of the model. -/
@@ -236,7 +237,7 @@ private theorem foldl_digitStep_append {whole fd : List Char}
     (wholeDigits : ∀ c ∈ whole, digit c = true) (fdDigits : ∀ c ∈ fd, digit c = true) :
     fd.foldl digitStep (whole.foldl digitStep 0) = Rfc8259.decimal (whole ++ fd) := by
   rw [foldl_digitStep_eq_ofDigitChars fdDigits, foldl_digitStep_eq_ofDigitChars wholeDigits,
-    ← Nat.ofDigitChars_append, decimal_eq]
+    ← Nat.ofDigitChars_append, decimal_eq_ofDigitChars]
 
 /-- The characters that the reader reads for a number match the number rule of the model.
 
@@ -546,15 +547,9 @@ theorem jsonText_of_read {text : String} {v : Value} (h : read text = some v) :
 
 /-! ## The reader reads the numbers of the model -/
 
-/-- The next character continues no number: no digit, no decimal point and no exponent letter.
-
-The end of the text continues none either. -/
-def EndsNumber (rest : List Char) : Prop :=
-  ∀ c ∈ rest.head?, digit c = false ∧ c ≠ '.' ∧ c ≠ 'e' ∧ c ≠ 'E'
-
 /-- The characters that may follow a value: whitespace, a comma, or a closing bracket or brace.
 
-Nothing may follow it at all. -/
+The end of the text may follow it too. -/
 private def Follows (rest : List Char) : Prop :=
   ∀ c ∈ rest.head?, whitespace c = true ∨ c = ',' ∨ c = ']' ∨ c = '}'
 
@@ -651,7 +646,7 @@ private theorem exponentPart_of_exp {p : text.Pos} {e tail : List Char} {x : Int
       digits_eq ((expect q1 '-').getD ((expect q1 '+').getD q1)) 0 0
     have taken := List.takeWhile_append_of_head? allDigits (fun c mem => (stop c mem).1)
     have dropped := List.dropWhile_append_of_head? allDigits (fun c mem => (stop c mem).1)
-    rw [eq2, taken, foldl_digitStep_eq_ofDigitChars allDigits, ← decimal_eq] at read
+    rw [eq2, taken, foldl_digitStep_eq_ofDigitChars allDigits, ← decimal_eq_ofDigitChars] at read
     rw [eq2, dropped] at eq3
     refine ⟨q3, ?_, eq3⟩
     have some : ¬(0 + (d :: more).length = 0) := by simp
@@ -792,6 +787,18 @@ private theorem follows_structural {c : Char} {before tail : List Char}
     obtain rfl : first = head := by simpa using mem
     exact .inl (ws_iff_forall_whitespace.mp space _ (by simp))
 
+/-- After whitespace of the model, a structural character comes next, and what follows it is left.
+
+The reader skips the whitespace and finds that character at the position it reaches. -/
+private theorem skipWhitespace_structural {q : text.Pos} {space before tail : List Char}
+    {c : Char} (eq : after q = space ++ (before ++ c :: tail)) (isSpace : Rfc8259.Ws space)
+    (spaceBefore : Rfc8259.Ws before) (mark : whitespace c = false) :
+    ∃ notEnd : skipWhitespace q ≠ text.endPos,
+      (skipWhitespace q).get notEnd = c ∧ after ((skipWhitespace q).next notEnd) = tail := by
+  have eq2 := after_skipWhitespace q
+  rw [eq, dropWhile_ws_append isSpace, dropWhile_structural spaceBefore mark] at eq2
+  exact after_eq_cons eq2
+
 /-- The characters of the number rule of the model start with a minus sign or a digit. -/
 private theorem head_number {cs : List Char} {mantissa exponent : Int}
     (number : Rfc8259.Number cs mantissa exponent) :
@@ -915,10 +922,8 @@ private theorem arrayComplete_succ {n : Nat} (values : ValueComplete text n)
   | one isValue =>
     obtain ⟨notEnd, v, q1, space, open_, read, model, isSpace, eq1⟩ := first isValue eq
       (by simpa using follows_structural (tail := trailing ++ rest) spaceBefore (.inr (.inl rfl)))
-    have eq2 : after (skipWhitespace q1) = ']' :: (trailing ++ rest) := by
-      rw [after_skipWhitespace, eq1, dropWhile_ws_append isSpace, List.append_assoc,
-        List.cons_append, dropWhile_structural spaceBefore (by decide)]
-    obtain ⟨notEnd2, bracket, eq3⟩ := after_eq_cons eq2
+    obtain ⟨notEnd2, bracket, eq3⟩ := skipWhitespace_structural (c := ']')
+      (tail := trailing ++ rest) (by simpa using eq1) isSpace spaceBefore (by decide)
     refine ⟨[v], _, trailing, ?_, by simp [toModelItems, model], spaceTrailing, eq3⟩
     rw [array]
     simp [notEnd, open_, read, notEnd2, bracket, bind, Option.bind]
@@ -927,9 +932,8 @@ private theorem arrayComplete_succ {n : Nat} (values : ValueComplete text n)
     simp only [List.append_assoc, List.cons_append] at eq
     obtain ⟨notEnd, v, q1, space, open_, read, model, isSpace, eq1⟩ := first isValue eq
       (follows_structural spaceBefore2 (.inl rfl))
-    have eq2 := after_skipWhitespace q1
-    rw [eq1, dropWhile_ws_append isSpace, dropWhile_structural spaceBefore2 (by decide)] at eq2
-    obtain ⟨notEnd2, isComma, eq3⟩ := after_eq_cons eq2
+    obtain ⟨notEnd2, isComma, eq3⟩ :=
+      skipWhitespace_structural eq1 isSpace spaceBefore2 (by decide)
     have eq4 := after_skipWhitespace ((skipWhitespace q1).next notEnd2)
     rw [eq3, dropWhile_ws_append spaceAfter2] at eq4
     have shorter := length_after_lt_of_value read
@@ -978,9 +982,7 @@ private theorem objectComplete_succ {n : Nat} (values : ValueComplete text n)
       follows_structural spaceBefore (.inr (.inr rfl))
     obtain ⟨notEnd, q1, q2, q3, v, space, quote, readKey, readColon, read, model, isSpace, eq1⟩ :=
       member key separator isValue (by simpa using eq) followsClose
-    have eq2 := after_skipWhitespace q3
-    rw [eq1, dropWhile_ws_append isSpace, dropWhile_structural spaceBefore (by decide)] at eq2
-    obtain ⟨notEnd2, brace, eq3⟩ := after_eq_cons eq2
+    obtain ⟨notEnd2, brace, eq3⟩ := skipWhitespace_structural eq1 isSpace spaceBefore (by decide)
     refine ⟨[("" ++ String.ofList name, v)], _, trailing, ?_, by simp [toModelMembers, model],
       spaceTrailing, eq3⟩
     rw [object]
@@ -993,9 +995,8 @@ private theorem objectComplete_succ {n : Nat} (values : ValueComplete text n)
         (tail := before2 ++ ',' :: (after2 ++ ('"' :: more ++ (before ++ '}' :: trailing ++ rest))))
         key nameSeparator isValue (by simpa using eq)
         (follows_structural spaceBefore2 (.inl rfl))
-    have eq2 := after_skipWhitespace q3
-    rw [eq1, dropWhile_ws_append isSpace, dropWhile_structural spaceBefore2 (by decide)] at eq2
-    obtain ⟨notEnd2, isComma, eq3⟩ := after_eq_cons eq2
+    obtain ⟨notEnd2, isComma, eq3⟩ :=
+      skipWhitespace_structural eq1 isSpace spaceBefore2 (by decide)
     have eq4 := after_skipWhitespace ((skipWhitespace q3).next notEnd2)
     rw [eq3, dropWhile_ws_append spaceAfter2, List.cons_append,
       List.dropWhile_cons_of_neg (by decide)] at eq4
@@ -1067,10 +1068,8 @@ private theorem valueComplete_succ {n : Nat} (arrays : ArrayComplete text n)
     simp only [List.append_assoc, List.cons_append] at eq
     rw [dropWhile_structural spaceBefore (by decide)] at eq
     obtain ⟨notEnd, letter, eq0⟩ := after_eq_cons eq
-    have eq1 := after_skipWhitespace ((skipWhitespace p).next notEnd)
-    rw [eq0, dropWhile_ws_append spaceAfterOpen,
-      dropWhile_structural spaceBeforeClose (by decide)] at eq1
-    obtain ⟨notEnd2, bracket, eq2⟩ := after_eq_cons eq1
+    obtain ⟨notEnd2, bracket, eq2⟩ :=
+      skipWhitespace_structural eq0 spaceAfterOpen spaceBeforeClose (by decide)
     have stepped := length_after_next notEnd
     obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
     exact ⟨.arr [], _, trailing,
@@ -1095,10 +1094,8 @@ private theorem valueComplete_succ {n : Nat} (arrays : ArrayComplete text n)
     simp only [List.append_assoc, List.cons_append] at eq
     rw [dropWhile_structural spaceBefore (by decide)] at eq
     obtain ⟨notEnd, letter, eq0⟩ := after_eq_cons eq
-    have eq1 := after_skipWhitespace ((skipWhitespace p).next notEnd)
-    rw [eq0, dropWhile_ws_append spaceAfterOpen,
-      dropWhile_structural spaceBeforeClose (by decide)] at eq1
-    obtain ⟨notEnd2, brace, eq2⟩ := after_eq_cons eq1
+    obtain ⟨notEnd2, brace, eq2⟩ :=
+      skipWhitespace_structural eq0 spaceAfterOpen spaceBeforeClose (by decide)
     have stepped := length_after_next notEnd
     obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
     exact ⟨.obj [], _, trailing,
@@ -1119,7 +1116,9 @@ private theorem valueComplete_succ {n : Nat} (arrays : ArrayComplete text n)
     exact ⟨.obj members, q, space, by simp [notEnd, letter, read, bind, Option.bind],
       by simp [Value.toModel, model], isSpace, eq2⟩
 
-/-- The three readers read what the model derives, at any fuel above twice the characters left. -/
+/-- The three readers read what the model derives, at any fuel above twice the characters left.
+
+The readers of an array and of an object need one unit more. -/
 private theorem complete (text : String) :
     ∀ fuel, ValueComplete text fuel ∧ ArrayComplete text fuel ∧ ObjectComplete text fuel
   | 0 => ⟨fun _ _ _ fuel => by omega, fun _ _ _ fuel => by omega, fun _ _ _ fuel => by omega⟩
@@ -1162,6 +1161,6 @@ theorem read_eq_some_iff {text : String} {v : Value} :
     read text = some v ↔ Rfc8259.JsonText text.toList v.toModel := by
   refine ⟨jsonText_of_read, fun derives => ?_⟩
   obtain ⟨found, found_eq, model⟩ := exists_read_eq_some_of_jsonText derives
-  rw [found_eq, Value.toModel_inj model]
+  rw [found_eq, Value.toModel_injective model]
 
 end EthLib.Base.Json

@@ -481,7 +481,11 @@ theorem exists_chars_of_string_eq_some : ∀ (fuel : Nat) {p q : text.Pos} {acc 
         · rw [es, ← String.toList_inj]
           simp
 
-/-- Characters that stand for others are read as what they stand for, given more fuel than them. -/
+/-- The reader of a string reads characters of the model that a quotation mark ends.
+
+It needs more fuel than those characters.
+
+It appends what they stand for to what it has read, and it stops after the quotation mark. -/
 theorem exists_string_eq_some_of_chars {cs ds : List Char} (un : Rfc8259.Chars cs ds) :
     ∀ {fuel : Nat} {p : text.Pos} {acc : String} {X : List Char}, cs.length < fuel →
       after p = cs ++ '"' :: X →
