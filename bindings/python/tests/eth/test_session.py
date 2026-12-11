@@ -82,7 +82,7 @@ def _transactions(*txs: tuple[bytes, bytes]) -> bytes:
 
 
 def _announcement(*txs: tuple[bytes, bytes]) -> bytes:
-    # The legacy type, the size and the hash of each transaction, as eth/69 announces them.
+    # The legacy type, the size and the hash of each transaction, as eth/68 and later announce them.
     encoded = [rlp.encode(list(tx)) for tx in txs]
     sizes = [_p(len(tx)) for tx in encoded]
     return rlp.encode([bytes(len(txs)), sizes, [wire_hash(tx) for tx in encoded]])
@@ -296,6 +296,17 @@ def test_announced_transactions_are_known() -> None:
         (SENT, POOLED_TRANSACTIONS, pooled),
         (SENT, TRANSACTIONS, _transactions(TX3)),
     ) == [("sent", 0), ("accept", 0), ("accept", 0), ("refused", 0), ("sent", 0), ("sent", 0)]
+
+
+def test_announced_transaction_refuses_whole_message() -> None:
+    # TX3 is new, but TX0 was announced, so the message is refused whole and TX3 stays unsent.
+    assert _run(
+        STATUS_OUT,
+        STATUS_IN,
+        (RECEIVED, NEW_POOLED_TRANSACTION_HASHES, _announcement(TX0)),
+        (SENT, TRANSACTIONS, _transactions(TX3, TX0)),
+        (SENT, TRANSACTIONS, _transactions(TX3)),
+    ) == [("sent", 0), ("accept", 0), ("accept", 0), ("refused", 0), ("sent", 0)]
 
 
 def test_announcements_never_refused() -> None:

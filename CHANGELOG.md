@@ -3348,15 +3348,16 @@ Not yet released.
   - `DnsDisc.dropPrefix_root_branch`, `dropPrefix_root_url`, `dropPrefix_branch_url`, `dropPrefix_root_enr`, `dropPrefix_branch_enr`, `dropPrefix_url_enr` and `Root.dropPrefix_toText` become `DnsDisc.isPrefixOf?_root_branch`, `isPrefixOf?_root_url`, `isPrefixOf?_branch_url`, `isPrefixOf?_root_enr`, `isPrefixOf?_branch_enr`, `isPrefixOf?_url_enr` and `Root.isPrefixOf?_toText`, and state `List.isPrefixOf?`.
   - `Base.replaceKey`, `Base.lookup_replaceKey_self` and `Base.lookup_replaceKey_of_ne` are removed: no specification function used them.
 
-- In Lean and Python, the eth session keeps the hashes that the peer announces in NewPooledTransactionHashes, and this node no longer sends their transactions in Transactions.
-  Transaction Exchange of `caps/eth.md` asks this of a transaction that the peer informed the node of.
+- In Lean and Python, the eth session keeps the hashes that the peer announces in NewPooledTransactionHashes, and this node no longer sends their transactions in Transactions ([#6073](https://github.com/ethereum/EthLib/pull/6073)).
+  Transaction Exchange of `caps/eth.md` says that a node should never send a transaction to a peer that it can determine already knows of it, and the session makes that should a rule.
+  The session keeps every announced hash for the whole session, though the source only asks to remember recent ones.
   `EthSession` (`Execution/Network/Session.lean`) has the new field `announcedTxs`, so its constructor changes, and `EthSession.init` starts it empty.
   `receiveEth` appends to it the hashes of an announcement, and `sendEth` refuses a Transactions message that holds one of them.
-  `EthSession.knownTxs` (new, same file) gives the hashes that the peer knows, and `EthSession.announceable` (new, same file) those among some hashes that this node may announce to the peer.
+  `EthSession.knownTxs` (new, same file) gives the hashes that the peer knows, as far as the session can tell.
   In an active session, a NewPooledTransactionHashes or PooledTransactions message that this node sends is still never refused.
   `Message.announcedHashes` and `EthEvent.announcedHashes` (new, same file) give the hashes that a message or an event announces.
   `run_no_resend` (`Execution/Proofs/Network/Session.lean`) also states that a Transactions message holds no hash that the peer announced, with two more conditions at its end.
-  `receiveEth_announcedTxs`, `run_announcedTxs`, `sendEth_announced`, `sendEth_pooledTransactions`, `sendEth_newPooledTransactionHashes`, `announceable_eq_filter`, `mem_announceable_iff` and `mem_announceable_run` are new, in the same file.
+  `receiveEth_announcedTxs`, `run_announcedTxs`, `sendEth_announced`, `sendEth_pooledTransactions` and `sendEth_newPooledTransactionHashes` are new, in the same file.
   In Python, `session` of `ethlib.execution.network` refuses such a Transactions message.
 
   Migration: give `announcedTxs` wherever an `EthSession` is built, such as `[]` for a new session, and read the two new conditions at the end of `run_no_resend`.

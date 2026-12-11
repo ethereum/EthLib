@@ -3302,7 +3302,11 @@ Before the peer's Status, only a Status that passes `checkStatus` is accepted, a
 The session keeps the requests that this node sent and that no response has answered yet, and a response must answer one of them.
 It keeps the hashes of the transactions sent, in Transactions or PooledTransactions, and received, and refuses a Transactions message that would send a transaction twice, or back to the peer that sent it.
 It also keeps the hashes that the peer announced in NewPooledTransactionHashes, and refuses a Transactions message that holds one of them.
-[Transaction Exchange](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#transaction-exchange) says that a node should never send a transaction back to a peer that it can determine already knows of it, "because it was informed from this peer originally", and EthLib makes that a rule of the session.
+[Transaction Exchange](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#transaction-exchange) says that a node "should never send a transaction back to a peer that it can determine already knows of it", and an announcement shows that the peer knows it.
+That rule is a should, and EthLib makes it a rule of the session, so a node that follows the session never breaks it.
+The source adds that a node usually remembers the hashes "recently relayed by the peer".
+The session keeps every announced hash until it ends, so it may refuse a Transactions message that a client which forgets old hashes would send.
+A Transactions message that holds one new transaction and one that the peer announced is refused whole, as one that holds a resend is.
 It also refuses an empty Transactions message, which "Transactions (0x02)" forbids.
 It refuses a Transactions message that holds a blob transaction, since the [Networking section of EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#networking) says that nodes must not automatically broadcast one, and only announce it.
 On the proof-of-stake networks that the session assumes, NewBlockHashes and NewBlock are discarded.
@@ -3338,12 +3342,10 @@ A peer that sends a blob transaction in Transactions breaks the rule of EIP-4844
 [NewPooledTransactionHashes (0x08)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#newpooledtransactionhashes-0x08) asks a node to announce only the hashes that the peer could reasonably be considered not to know, "but it is better to return more transactions than to have a nonce gap in the pool".
 Transaction Exchange also asks both ends to announce all the hashes of their pools when a connection starts, which may name hashes that the peer has just announced.
 So in an active session, the session never refuses a NewPooledTransactionHashes message that this node sends (`sendEth_newPooledTransactionHashes`).
-`EthSession.announceable` gives the hashes, among some, that this node may announce to the peer.
-Those are the hashes that this node did not send it, and that the peer did not send or announce.
-`announceable_eq_filter` and `mem_announceable_iff` state the rule, and `mem_announceable_run` states it along a run, from the events of the run and the session before it.
-The session does not record the hashes that this node announces, so `announceable` may give one of them again, and a Transactions message may later carry its transaction.
+The source fixes no set of hashes to leave out of an announcement, so which hashes to announce is a choice of each client, and EthLib states none.
+The session does not record the hashes that this node announces, so a Transactions message may later carry the transaction of one of them.
 A PooledTransactions answer is never refused for a resend in an active session, and the session counts its transactions as sent, since "must not resend the same transaction" names no message.
-It is not refused for a transaction that the peer announced either, since the peer asked for it (`sendEth_pooledTransactions`).
+It is not refused for a transaction that the peer announced either, since PooledTransactions answers a request of the peer, which the session does not check (`sendEth_pooledTransactions`).
 The session does not track the requests of the peer, so it does not check what a sent response answers, and two answers may carry one transaction.
 The session accepts a message from the peer before this node has sent its own Status, though the peer must wait for it; the source fixes no reaction.
 It reads every message, sent or received, as one of the negotiated version, which the decoder of that version ensures.

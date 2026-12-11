@@ -252,23 +252,6 @@ theorem sendEth_newPooledTransactionHashes (session : EthSession) (a : Announcem
     sendEth session (.newPooledTransactionHashes a) = some session := by
   simp [sendEth, sent, active, Message.isRequest]
 
-/-- The hashes that this node may announce are the hashes that the peer does not know, in order.
-
-The peer knows a hash when this node sent it, or the peer sent or announced it. -/
-theorem announceable_eq_filter (session : EthSession) (hashes : List Hash32) :
-    session.announceable hashes = hashes.filter fun x =>
-      !(session.sentTxs.contains x || session.receivedTxs.contains x ||
-        session.announcedTxs.contains x) := by
-  simp [EthSession.announceable, EthSession.knownTxs, Std.TreeSet.contains_ofList, Bool.and_assoc]
-
-/-- A hash may be announced exactly when it is among the hashes and the peer does not know it.
-
-The peer knows it when this node sent it, or the peer sent or announced it. -/
-theorem mem_announceable_iff (session : EthSession) (hashes : List Hash32) (x : Hash32) :
-    x ∈ session.announceable hashes ↔ x ∈ hashes ∧
-      x ∉ session.sentTxs ∧ x ∉ session.receivedTxs ∧ x ∉ session.announcedTxs := by
-  simp [EthSession.announceable, EthSession.knownTxs, List.mem_filter, Std.TreeSet.contains_ofList]
-
 /-- Before the peer's Status, this node may send nothing but Status. -/
 theorem sendEth_beforeStatus (session : EthSession) (m : Message)
     (h : session.remoteStatus = none) (hm : ∀ st, m ≠ .status st) :
@@ -382,22 +365,6 @@ theorem run_announcedTxs (s : Schedule) (number timestamp : Nat) (session next :
     (events : List EthEvent) (h : session.run s number timestamp events = some next) :
     next.announcedTxs = session.announcedTxs ++ events.flatMap EthEvent.announcedHashes :=
   (run_tracks s number timestamp events session next h).2.2
-
-/-- After a run, a hash may be announced exactly when no event shows that the peer knows it.
-
-It must be among the hashes, and neither the run nor the session before it sent it to the peer.
-
-The peer must not have sent or announced it either. -/
-theorem mem_announceable_run (s : Schedule) (number timestamp : Nat) (session next : EthSession)
-    (events : List EthEvent) (h : session.run s number timestamp events = some next)
-    (hashes : List Hash32) (x : Hash32) :
-    x ∈ next.announceable hashes ↔ x ∈ hashes ∧
-      x ∉ session.sentTxs ∧ x ∉ events.flatMap EthEvent.sentHashes ∧
-      x ∉ session.receivedTxs ∧ x ∉ events.flatMap EthEvent.receivedHashes ∧
-      x ∉ session.announcedTxs ∧ x ∉ events.flatMap EthEvent.announcedHashes := by
-  obtain ⟨t1, t2, t3⟩ := run_tracks s number timestamp events session next h
-  rw [mem_announceable_iff, t1, t2, t3]
-  simp only [List.mem_append, not_or, and_assoc]
 
 /-- Each Transactions message of a run holds at least one transaction, and none twice.
 
