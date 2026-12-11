@@ -89,6 +89,35 @@ theorem RunStack.runReaches {start : BurnStart fork Meter} {callers : List (Evm 
   | call entered _ ih => exact .call entered ih
   | create preparation _ ih => exact .create preparation ih
 
+/-- A frame that a run reaches holds every access of the start of the run.
+
+So does each caller that waits for a message there. -/
+theorem RunStack.accessesLe {start : BurnStart fork Meter} {callers : List (Evm fork Meter)}
+    {reached : Evm fork Meter} (h : RunStack fork Meter start callers reached) :
+    start.substate.AccessesLe reached.substate ∧
+      ∀ caller ∈ callers, start.substate.AccessesLe caller.substate := by
+  induction h with
+  | here => exact ⟨.refl _, by simp⟩
+  | next _ step _ ih =>
+    have le := stepRules_accessesLe.step step
+    exact ⟨le.trans ih.1, fun caller mem => le.trans (ih.2 caller mem)⟩
+  | childRun _ step _ ih =>
+    -- The caller holds the accesses of the frame, and the message starts with the caller's.
+    have le := (stepRules_accessesLe.step step).1
+    refine ⟨le.trans ((BurnStart.accessesLe_child _ _).trans ih.1), fun caller mem => ?_⟩
+    rcases List.mem_cons.mp mem with rfl | mem
+    · exact le
+    · exact le.trans ((BurnStart.accessesLe_child _ _).trans (ih.2 caller mem))
+  | childTail _ step run resumed _ ih =>
+    have le := (stepRules_accessesLe.step step).2 _ _ resumed
+      ((BurnStart.accessesLe_child _ _).trans run.accessesLe)
+    exact ⟨le.trans ih.1, fun caller mem => le.trans (ih.2 caller mem)⟩
+  | body _ _ ih => exact ih
+  | call entered _ ih =>
+    have le := accessesLe_entered entered
+    exact ⟨le.trans ih.1, fun caller mem => le.trans (ih.2 caller mem)⟩
+  | create _ _ ih => exact ih
+
 /-- A frame that a run reaches is reached with some list of callers. -/
 theorem RunReaches.runStack {start : BurnStart fork Meter} {reached : Evm fork Meter}
     (h : RunReaches fork Meter start reached) :

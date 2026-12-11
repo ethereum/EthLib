@@ -160,6 +160,11 @@ Not yet released.
   `change_le_forkDrift_of_chainSteps` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) states the change bound for a given state, and `Run.departureAllowance_le` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the departure allowance by the queues at `x` and the rise.
   `Models.stake_supported` (new, `Consensus/Proofs/Models/Stake.lean`) gives the stake of a set under a weight supported on another set.
 
+- In Lean, `processTransactionWith_inv_of_accessListWarm` (new, `Execution/Proofs/Transactions/AccessListWarm.lean`) shows that, when a transaction succeeds, its access list is warm in every frame that its run steps, at both gas meters (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `accessListWarm_of_runStack` (new, same file) shows that it is warm in each caller that waits for a message too, through `RunStack.accessesLe` (new, `Execution/Proofs/Transactions/RefundStack.lean`).
+  `FirstFrameRuns`, `processMessageCallWith_inv_of_first`, `runTransactionWith_inv_of_first` and `processTransactionWith_inv_of_first` (new, `Execution/Proofs/Transactions/Depth.lean`) lift an invariant of each run of the first frame to the message and to the transaction; the depth bounds there now read them.
+  No existing statement changes.
+
 - In Lean, `transport_writeMessage_readMessage_writeMessage` and `transport_readMessage_writeMessage_readMessage` (new, `Networking/Proofs/Noise/Handshake.lean`) show that each peer's Noise XX transport succeeds after message 3 (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Their keys are the two HKDF outputs of the chaining key that mixes `ee`, `es` and `se`.
   The remote ephemeral key in them is the first 32 bytes of message 2 for the initiator and of message 1 for the responder.

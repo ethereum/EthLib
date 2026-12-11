@@ -3,7 +3,9 @@ module
 public import EthLib.Execution.Proofs.Evm.Call.AccessesRun
 public import EthLib.Execution.Proofs.Evm.Call.ReachedRun
 public import EthLib.Execution.Proofs.Transactions.Authorization
+public import EthLib.Execution.Proofs.Transactions.Depth
 public import EthLib.Execution.Proofs.Transactions.Process
+public import EthLib.Execution.Proofs.Transactions.RefundStack
 
 /-!
 # Proofs: the access list of a transaction stays warm in every frame of its message
@@ -72,6 +74,32 @@ theorem accessesLe_of_runReaches {chainId : Nat} {message : Message fork}
   refine (accessesLe_prepareFirstFrame prepared).trans ?_
   rcases starts with rfl | rfl <;> exact reach.accessesLe
 
+omit [GasMeter Meter] in
+/-- A storage key that the access list names is warm in a frame with the starting accesses. -/
+private theorem accessStorageKey_fst_of_accessesLe {coinbase sender target : Address}
+    {tx : Transaction} {evm : Evm fork Meter} {access : Access} {key : Bytes32}
+    (le : (startSubstate fork coinbase sender target tx).AccessesLe evm.substate)
+    (listed : access ∈ tx.accesses) (slot : key ∈ access.slots) :
+    (accessStorageKey evm access.account key).1 = false := by
+  by_cases hfork : .berlin ≤ fork
+  · -- From Berlin the key starts accessed, and the frame keeps it.
+    refine accessStorageKey_fst_of_mem (le.storageKeys _ _ ?_)
+    exact (mem_startAccessedStorageKeys hfork).mpr ⟨access, listed, rfl, slot⟩
+  · -- Before Berlin no access is cold.
+    rw [accessStorageKey_of_lt_berlin (Nat.lt_of_not_le hfork)]
+
+omit [GasMeter Meter] in
+/-- An address that the access list names is warm in a frame with the starting accesses. -/
+private theorem accessAddress_fst_of_accessesLe {coinbase sender target : Address}
+    {tx : Transaction} {evm : Evm fork Meter} {access : Access}
+    (le : (startSubstate fork coinbase sender target tx).AccessesLe evm.substate)
+    (listed : access ∈ tx.accesses) : (accessAddress evm access.account).1 = false := by
+  by_cases hfork : .berlin ≤ fork
+  · -- From Berlin the address starts accessed, and the frame keeps it.
+    exact accessAddress_fst_of_mem (le.addresses _ (access_mem_startAccessedAddresses hfork listed))
+  · -- Before Berlin no access is cold.
+    rw [accessAddress_of_lt_berlin (Nat.lt_of_not_le hfork)]
+
 /-- A storage key that the access list names is warm in every frame of the transaction's message.
 
 So SLOAD and SSTORE price an access to it there as warm, at any depth and after any revert. -/
@@ -85,14 +113,8 @@ theorem accessStorageKey_fst_of_mem_accesses {chainId : Nat} {message : Message 
       start = .create first.message first.state first.substate first.meter)
     (reach : RunReaches fork Meter start reached) (listed : access ∈ tx.accesses)
     (slot : key ∈ access.slots) :
-    (accessStorageKey reached access.account key).1 = false := by
-  by_cases hfork : .berlin ≤ fork
-  · -- From Berlin the key starts accessed, and every reached frame keeps it.
-    refine accessStorageKey_fst_of_mem
-      ((accessesLe_of_runReaches prepared starts reach).storageKeys _ _ ?_)
-    exact (mem_startAccessedStorageKeys hfork).mpr ⟨access, listed, rfl, slot⟩
-  · -- Before Berlin no access is cold.
-    rw [accessStorageKey_of_lt_berlin (Nat.lt_of_not_le hfork)]
+    (accessStorageKey reached access.account key).1 = false :=
+  accessStorageKey_fst_of_accessesLe (accessesLe_of_runReaches prepared starts reach) listed slot
 
 /-- An address that the access list names is warm in every frame of the transaction's message.
 
@@ -106,13 +128,8 @@ theorem accessAddress_fst_of_mem_accesses {chainId : Nat} {message : Message for
     (starts : start = .call first.message first.state first.substate first.meter ∨
       start = .create first.message first.state first.substate first.meter)
     (reach : RunReaches fork Meter start reached) (listed : access ∈ tx.accesses) :
-    (accessAddress reached access.account).1 = false := by
-  by_cases hfork : .berlin ≤ fork
-  · -- From Berlin the address starts accessed, and every reached frame keeps it.
-    exact accessAddress_fst_of_mem ((accessesLe_of_runReaches prepared starts reach).addresses _
-      (access_mem_startAccessedAddresses hfork listed))
-  · -- Before Berlin no access is cold.
-    rw [accessAddress_of_lt_berlin (Nat.lt_of_not_le hfork)]
+    (accessAddress reached access.account).1 = false :=
+  accessAddress_fst_of_accessesLe (accessesLe_of_runReaches prepared starts reach) listed
 
 /-- In the frame, each address and each storage key that the transaction lists is warm. -/
 def AccessListWarm (tx : Transaction) (evm : Evm fork Meter) : Prop :=
@@ -133,6 +150,29 @@ theorem accessListWarm_of_runReaches {chainId : Nat} {message : Message fork}
     (reach : RunReaches fork Meter start reached) : AccessListWarm tx reached :=
   fun _ listed => ⟨accessAddress_fst_of_mem_accesses prepared starts reach listed,
     fun _ slot => accessStorageKey_fst_of_mem_accesses prepared starts reach listed slot⟩
+
+/-- The access list is warm in every frame that a run of the first frame of a transaction reaches.
+
+It is warm in each caller that waits there for a message too. -/
+theorem accessListWarm_of_runStack {chainId : Nat} {message : Message fork}
+    {state : State.TransactionState} {coinbase sender target : Address} {tx : Transaction}
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    {start : BurnStart fork Meter} {callers : List (Evm fork Meter)} {reached : Evm fork Meter}
+    (prepared : prepareFirstFrame (Meter := Meter) chainId message state
+      (startSubstate fork coinbase sender target tx) auths paid = .ok first)
+    (starts : start = .call first.message first.state first.substate first.meter ∨
+      start = .create first.message first.state first.substate first.meter)
+    (stack : RunStack fork Meter start callers reached) :
+    AccessListWarm tx reached ∧ ∀ caller ∈ callers, AccessListWarm tx caller := by
+  -- The run starts from the substate of the first frame, which holds the starting accesses.
+  have first : first.substate = start.substate := by rcases starts with rfl | rfl <;> rfl
+  have le := accessesLe_prepareFirstFrame prepared
+  rw [first] at le
+  have warm : ∀ evm : Evm fork Meter, start.substate.AccessesLe evm.substate →
+      AccessListWarm tx evm := fun _ h _ listed =>
+    ⟨accessAddress_fst_of_accessesLe (le.trans h) listed,
+      fun _ slot => accessStorageKey_fst_of_accessesLe (le.trans h) listed slot⟩
+  exact ⟨warm _ stack.accessesLe.1, fun caller mem => warm _ (stack.accessesLe.2 caller mem)⟩
 
 variable [LawfulGasMeter Meter] {σ : Type}
 
@@ -179,5 +219,29 @@ theorem processCreateMessageWith_inv_of_accessListWarm {chainId : Nat} {message 
   processCreateMessageWith_inv_of_reaches inv f
     (fun _ _ _ reach => keeps _ _ _ (accessListWarm_of_runReaches prepared (.inr rfl) reach))
     ends first.held start run
+
+/-- When a transaction succeeds, its access list is warm in every frame that the run steps.
+
+That holds at every meter, after its authorizations, as a call or as a creation.
+
+So a record keeps an invariant when it keeps it at each frame where the access list is warm. -/
+theorem processTransactionWith_inv_of_accessListWarm (inv : σ → Prop)
+    (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
+    (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
+    (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
+    (keeps : ∀ {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) result s,
+      AccessListWarm tx evm → inv s → inv (f (.step evm result) s))
+    (ends : ∀ {Meter : Type} [GasMeter Meter] (child : Evm fork Meter) s, inv s →
+      inv (f (.ended child) s))
+    (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    {s : σ} (start : inv s) {r : TransactionOutput × σ}
+    (run : processTransactionWith (M := StateT σ (Except EvmError))
+      (fun event => modify (f event)) env block included tx precompiles lifted
+      (fun refund => modify (authorize refund)) s = .ok r) :
+    inv r.2 :=
+  processTransactionWith_inv_of_first inv f env block included tx precompiles lifted authorize
+    authorizes (fun _ _ _ _ _ _ prepared _ _ start h => h.elim
+      (processMessageWith_inv_of_accessListWarm prepared inv f keeps ends start)
+      (processCreateMessageWith_inv_of_accessListWarm prepared inv f keeps ends start)) start run
 
 end EthLib.Execution.Transactions

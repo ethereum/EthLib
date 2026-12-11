@@ -89,27 +89,29 @@ private theorem gas_le_prepareFirstFrame [LawfulGasMeter Meter] {fork : Fork}
   rw [gas_prepareFirstFrame h]
   exact Nat.le_trans held (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _))
 
-/-- An observed message of a transaction whose depth and gas have a property keeps an invariant.
+/-! ## A run of a transaction is the run of its first frame -/
 
-The property `P` of the depth and the gas must hold for less gas too.
+/-- The first frame of a message runs as a call or as a creation, and ends with `r`. -/
+def FirstFrameRuns [LawfulGasMeter Meter] {fork : Fork} (f : RunEvent fork Meter → σ → σ)
+    (first : FirstFrame fork Meter) (s : σ)
+    (r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ first.message.gas } × σ) : Prop :=
+  processMessageWith (M := StateT σ (Except EvmError)) fork (fun event => modify (f event))
+      first.message first.state first.substate first.meter first.held s = .ok r ∨
+    processCreateMessageWith (M := StateT σ (Except EvmError)) fork
+      (fun event => modify (f event)) first.message first.state first.substate first.meter
+      first.held s = .ok r
 
-Each message that a frame with the property sends must have it.
+/-- An observed message keeps an invariant when each run of a first frame prepared from it does.
 
-The record must keep the invariant at the end of every message too. -/
-private theorem processMessageCallWith_inv [LawfulGasMeter Meter] {fork : Fork}
-    (P : Nat → Nat → Prop) (mono : ∀ {depth gas gas'}, gas' ≤ gas → P depth gas → P depth gas')
-    (commit : ∀ meter : Meter, GasMeter.gasHeld (GasMeter.commit meter) ≤ GasMeter.gasHeld meter)
+The record of the refund of the authorizations must keep the invariant at any refund. -/
+theorem processMessageCallWith_inv_of_first [LawfulGasMeter Meter] {fork : Fork}
     (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
-    (keeps : ∀ evm result s, P evm.message.depth evm.message.gas →
-      framePotential evm ≤ evm.message.gas → inv s → inv (f (.step evm result) s))
-    (ends : ∀ child s, inv s → inv (f (.ended child) s))
-    (closed : ∀ (evm caller : Evm fork Meter) message resume,
-      P evm.message.depth evm.message.gas → framePotential evm ≤ evm.message.gas →
-      step fork evm = .ok (.child caller message resume) → P message.depth message.gas)
     (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
-    (chainId : Nat) (message : Message fork) (holds : P message.depth message.gas)
-    (state : State.TransactionState) (substate : Substate) (auths : List Authorization)
-    (paid : Std.ExtTreeSet Address) {s : σ} (start : inv s) {r : CallOutput × σ}
+    {chainId : Nat} {message : Message fork} {state : State.TransactionState}
+    {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
+    (runs : ∀ first, prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first → ∀ {s r}, inv s → FirstFrameRuns f first s r → inv r.2)
+    {s : σ} (start : inv s) {r : CallOutput × σ}
     (run : processMessageCallWith (Meter := Meter) (M := StateT σ (Except EvmError))
       (fun event => modify (f event)) chainId message state substate auths paid
       (fun refund => modify (authorize refund)) s = .ok r) :
@@ -124,10 +126,6 @@ private theorem processMessageCallWith_inv [LawfulGasMeter Meter] {fork : Fork}
     subst run
     exact start
   · rw [hp] at run
-    -- The first frame keeps the depth of the message, and holds at most its gas.
-    have first_holds : P first.message.depth first.message.gas := by
-      rw [depth_prepareFirstFrame hp]
-      exact mono (gas_le_prepareFirstFrame commit hp) holds
     dsimp only at run
     -- The refund of the authorizations keeps the invariant.
     obtain ⟨⟨_, s⟩, hs, run⟩ := Base.stateT_bind_eq_ok run
@@ -136,12 +134,84 @@ private theorem processMessageCallWith_inv [LawfulGasMeter Meter] {fork : Fork}
     cases ht : message.target <;> simp only [ht] at run
     · obtain ⟨⟨⟨evm, used⟩, s'⟩, hrun, rest⟩ := Base.stateT_bind_eq_ok run
       cases rest
-      exact processCreateMessageWith_inv_of (fun m => P m.depth m.gas) inv f keeps ends closed
-        first_holds _ _ _ _ start hrun
+      exact runs first hp start (Or.inr hrun)
     · obtain ⟨⟨⟨evm, used⟩, s'⟩, hrun, rest⟩ := Base.stateT_bind_eq_ok run
       cases rest
-      exact processMessageWith_inv_of (fun m => P m.depth m.gas) inv f keeps ends closed
-        first_holds _ _ _ _ start hrun
+      exact runs first hp start (Or.inl hrun)
+
+/-- An observed run of a transaction with one gas meter keeps an invariant.
+
+It does so when each run of a first frame prepared from the message of the transaction does.
+
+That message starts at depth 0, with the execution gas of the transaction.
+
+Its frame is prepared from the substate of the transaction and its authorizations. -/
+theorem runTransactionWith_inv_of_first [LawfulGasMeter Meter] {fork : Fork}
+    (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
+    (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
+    (precompiles : Address → Option Address) (lifted : LiftedRules)
+    (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    (runs : ∀ (message : Message fork) state target first, message.depth = 0 →
+      message.gas = (allocateGas fork tx included.intrinsicGas lifted).execution →
+      prepareFirstFrame (Meter := Meter) env.chainId.toNat message state
+        (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
+        (paidWrites included.sender target tx) = .ok first →
+      ∀ {s r}, inv s → FirstFrameRuns f first s r → inv r.2)
+    {s : σ} (start : inv s) {r : TransactionOutput × σ}
+    (run : runTransactionWith Meter (M := StateT σ (Except EvmError))
+      (fun event => modify (f event)) env block included tx precompiles lifted
+      (fun refund => modify (authorize refund)) s = .ok r) :
+    inv r.2 := by
+  rw [runTransactionWith] at run
+  obtain ⟨target, -, run⟩ := liftExcept_bind_eq_ok run
+  obtain ⟨state, -, run⟩ := liftExcept_bind_eq_ok run
+  obtain ⟨message, hm, run⟩ := liftExcept_bind_eq_ok run
+  obtain ⟨⟨output, s'⟩, hcall, run⟩ := Base.stateT_bind_eq_ok run
+  have back : inv s' := processMessageCallWith_inv_of_first inv f authorize authorizes
+    (runs _ state target · (by simp only [depth_transactionMessage hm])
+      (by simp only [gas_transactionMessage hm])) start hcall
+  obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
+  obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
+  cases run
+  exact back
+
+/-- An observed run of a transaction keeps an invariant at every meter.
+
+It does so when each run of a first frame prepared from the message of the transaction does.
+
+That message starts at depth 0, with the execution gas of the transaction.
+
+Its frame is prepared from the substate of the transaction and its authorizations. -/
+theorem processTransactionWith_inv_of_first {fork : Fork} (inv : σ → Prop)
+    (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
+    (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
+    (precompiles : Address → Option Address) (lifted : LiftedRules)
+    (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    (runs : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] (message : Message fork)
+      state target (first : FirstFrame fork Meter), message.depth = 0 →
+      message.gas = (allocateGas fork tx included.intrinsicGas lifted).execution →
+      prepareFirstFrame (Meter := Meter) env.chainId.toNat message state
+        (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
+        (paidWrites included.sender target tx) = .ok first →
+      ∀ {s r}, inv s → FirstFrameRuns f first s r → inv r.2)
+    {s : σ} (start : inv s) {r : TransactionOutput × σ}
+    (run : processTransactionWith (M := StateT σ (Except EvmError))
+      (fun event => modify (f event)) env block included tx precompiles lifted
+      (fun refund => modify (authorize refund)) s = .ok r) :
+    inv r.2 := by
+  rw [processTransactionWith] at run
+  by_cases hegota : .hegota ≤ fork
+  · rw [ite_eq_left hegota] at run
+    cases run
+  rw [ite_eq_right hegota] at run
+  -- Each fork runs the transaction with one meter.
+  by_cases glamsterdam : fork ≥ .glamsterdam
+  · rw [ite_eq_left glamsterdam] at run
+    exact runTransactionWith_inv_of_first inv f env block included tx precompiles lifted
+      authorize authorizes runs start run
+  · rw [ite_eq_right glamsterdam] at run
+    exact runTransactionWith_inv_of_first inv f env block included tx precompiles lifted
+      authorize authorizes runs start run
 
 /-- An observed run of a transaction with one gas meter keeps an invariant.
 
@@ -167,19 +237,17 @@ private theorem runTransactionWith_inv [LawfulGasMeter Meter] {fork : Fork}
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
     inv r.2 := by
-  rw [runTransactionWith] at run
-  obtain ⟨target, -, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨state, -, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨message, hm, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨⟨output, s'⟩, hcall, run⟩ := Base.stateT_bind_eq_ok run
-  have back : inv s' := processMessageCallWith_inv P mono commit inv f keeps ends closed authorize
-    authorizes _ _
-    (by simp only [depth_transactionMessage hm, gas_transactionMessage hm]; exact holds)
-    _ _ _ _ start hcall
-  obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
-  cases run
-  exact back
+  refine runTransactionWith_inv_of_first inv f env block included tx precompiles lifted authorize
+    authorizes (fun message _ _ first depth gas hp _ _ start h => ?_) start run
+  -- The first frame keeps the depth of the message, and holds at most its gas.
+  have first_holds : P first.message.depth first.message.gas := by
+    rw [depth_prepareFirstFrame hp]
+    exact mono (gas_le_prepareFirstFrame commit hp) (by rw [depth, gas]; exact holds)
+  rcases h with h | h
+  · exact processMessageWith_inv_of (fun m => P m.depth m.gas) inv f keeps ends closed
+      first_holds _ _ _ _ start h
+  · exact processCreateMessageWith_inv_of (fun m => P m.depth m.gas) inv f keeps ends closed
+      first_holds _ _ _ _ start h
 
 /-- A commit does not raise the gas that the meter before Glamsterdam holds. -/
 private theorem gasHeld_commit_nat (meter : Nat) :
