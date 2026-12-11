@@ -11025,7 +11025,6 @@ It does not read which position `addBuilderToRegistry` picks (`getIndexForNewBui
 It does not read the amount; neither step checks a minimum.
 In the upgrade it does not read whether the key names a validator or a pending deposit kept so far.
 No theorem proves the converse: that a builder registry whose keys pass validation comes from such a run.
-No theorem outside `Consensus/Proofs/Transition/BuilderKeys.lean` uses `BuilderKeysValid` or `BuilderKeysDistinct`: the run theorems still read only `KeysValid`.
 
 `BuilderKeysDistinct` (same file) states that no two builders of the registry share a key.
 `Run.builderKeysDistinct` (same file) proves it at the end of a run with any signature checks whose start has distinct builder keys.
@@ -11033,13 +11032,17 @@ A start before Gloas has no builder registry, so it meets that premise (`Builder
 Both steps that add a builder look the key up first, and add it only when `findBuilderByPubkey` finds no builder.
 `findBuilderByPubkey_eq_none_iff` (`Consensus/Proofs/Transition/BuilderRequests.lean`) shows that the lookup finds none exactly when no position of the registry holds the key.
 So the new key differs from every key of the registry, whether it takes a reused position or comes at the end.
+A reused position drops the key it held, so the keys are distinct within each state but not tied to positions.
+Along a run, a position may hold several keys in turn.
+A dropped key may return at another position, through a new deposit whose signature the check accepts.
 This proof does not read the signature check, so it holds with every setting of the checks.
 Both results come from one induction over the run, `Run.builderKeysHold`, for any law of the list of keys that the empty list meets and a new key keeps (`BuilderKeyLaw`).
 A new key is one that the list lacks, with a deposit signature that the check accepts.
-A builder key may equal the key of a validator.
-The two registries are keyed independently by design, as [EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#motivation) says, and no theorem relates their keys.
-At the fork to Gloas, EthLib follows that rule rather than EIP-7732, as the paragraph on `onboardDeposit` above records.
-[EIPs#12627](https://github.com/ethereum/EIPs/pull/12627), still open, brings the rule to the fork onboarding of EIP-7732.
+No theorem outside `Consensus/Proofs/Transition/BuilderKeys.lean` uses `BuilderKeysValid` or `BuilderKeysDistinct`: the run theorems still read only `KeysValid`.
+A builder key may equal the key of a validator, and no theorem relates the keys of the two registries.
+After the fork to Gloas, [EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#motivation) keys the two registries independently.
+EIP-8282 keeps the onboarding of EIP-7732 at the fork, which never converts the key of an existing or pending validator.
+EthLib keys the two registries independently at the fork too, as the paragraph on `onboardDeposit` above records.
 
 From Gloas, builder payment settlement succeeds when an epoch has at least six slots.
 The registry must also be within its limit, and the sum of effective balances below `2^64`.
