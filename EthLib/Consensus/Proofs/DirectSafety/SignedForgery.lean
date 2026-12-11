@@ -51,6 +51,40 @@ structure TwoRuns (preset : Preset) where
 def TwoRuns.headerCalls (r : TwoRuns preset) : Set (BLSPubkey × ByteArray × BLSSignature) :=
   verifyCalls (r.shared.append r.left) ∪ verifyCalls (r.shared.append r.right)
 
+/-- The values that `f` gives at each step of the shared, left and right runs, each run once. -/
+def TwoRuns.stepList {γ : Type} (r : TwoRuns preset)
+    (f : ∀ {x y : ForkedBeaconState preset}, Step r.config r.checks x y → List γ) : List γ :=
+  r.shared.stepList f ++ r.left.stepList f ++ r.right.stepList f
+
+/-- A value of either full run is a value of the shared, left or right run. -/
+theorem TwoRuns.mem_stepList {γ : Type} (r : TwoRuns preset)
+    (f : ∀ {x y : ForkedBeaconState preset}, Step r.config r.checks x y → List γ) {value : γ}
+    (member : value ∈ (r.shared.append r.left).stepList f ∨
+      value ∈ (r.shared.append r.right).stepList f) :
+    value ∈ r.stepList f := by
+  unfold TwoRuns.stepList
+  simp only [Run.stepList_append, List.mem_append] at member ⊢
+  tauto
+
+/-- The list has at most `bound` values for each block of the shared, left and right runs.
+
+This holds when each run gives at most `bound` values for each of its blocks. -/
+theorem TwoRuns.length_stepList_le {γ : Type} (r : TwoRuns preset)
+    (f : ∀ {x y : ForkedBeaconState preset}, Step r.config r.checks x y → List γ)
+    {bound B : Nat}
+    -- Assume that each run gives at most `bound` values for each of its blocks.
+    (runs : ∀ {x y : ForkedBeaconState preset} (run : Run r.config r.checks x y),
+      (run.stepList f).length ≤ run.blockCount * bound)
+    -- Assume that the shared, left and right runs have at most `B` blocks.
+    (blocks : r.shared.blockCount + r.left.blockCount + r.right.blockCount ≤ B) :
+    (r.stepList f).length ≤ B * bound := by
+  unfold TwoRuns.stepList
+  simp only [List.length_append]
+  refine Nat.le_trans (Nat.add_le_add (Nat.add_le_add (runs r.shared) (runs r.left))
+    (runs r.right)) ?_
+  rw [← Nat.add_mul, ← Nat.add_mul]
+  exact Nat.mul_le_mul_right _ blocks
+
 /-- The output of a forger: two runs from one state, under checks the win does not read, and a call.
 -/
 structure TwoRunsForgery (preset : Preset) extends TwoRuns preset where

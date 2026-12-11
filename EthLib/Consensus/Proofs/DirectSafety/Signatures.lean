@@ -84,6 +84,15 @@ theorem CheckSite.genesisValidatorsRoot {g a : ForkedBeaconState preset}
   obtain ⟨pre, -, -⟩ := run.contains_split _ site.member
   exact pre.genesisValidatorsRoot
 
+/-- The steps before the operations of a block of the run reach the state at which they start. -/
+theorem CheckSite.stateBeforeOperations_eq {g a : ForkedBeaconState preset}
+    {run : Run config checks g a} (site : CheckSite run) :
+    stateBeforeOperations config checks site.engine site.before site.signed.message =
+      .ok site.input := by
+  obtain ⟨inputRun, inputEq⟩ := site.started.exists_run
+  rw [inputEq]
+  exact stateBeforeOperations_eq_result inputRun
+
 /-- The call of a check of an indexed attestation on a state, when each of its reads succeeds.
 
 It holds the keys that the check reads, the signing root as bytes, and the signature. -/
@@ -116,6 +125,33 @@ theorem indexedCall_eq_some_iff {fork : Fork} {state : BeaconState preset fork}
   · rintro ⟨domain, root, keysOk, domainOk, rootOk, rfl, rfl⟩
     exact ⟨_, keysOk, domain, domainOk, root, rootOk, rfl, rfl, rfl⟩
 
+/-- The call that checks a signed header under `key`, when its domain and signing root compute.
+
+It holds the key, the signing root as bytes, and the signature. -/
+def headerCall {fork : Fork} (config : Config) (state : BeaconState preset fork)
+    (key : BLSPubkey) (header : SignedBeaconBlockHeader) :
+    Option (BLSPubkey × ByteArray × BLSSignature) := do
+  let domain ← (getDomain config state DOMAIN_BEACON_PROPOSER
+    (some (computeEpochAtSlot preset header.message.slot))).toOption
+  let root ← (computeSigningRoot header.message domain).toOption
+  return (key, bytesOfVector root, header.signature)
+
+/-- The call of a header check is some call exactly when its domain and signing root give it. -/
+theorem headerCall_eq_some_iff {fork : Fork} {state : BeaconState preset fork} {key : BLSPubkey}
+    {header : SignedBeaconBlockHeader} {call : BLSPubkey × ByteArray × BLSSignature} :
+    headerCall config state key header = some call ↔ ∃ domain root,
+      getDomain config state DOMAIN_BEACON_PROPOSER
+          (some (computeEpochAtSlot preset header.message.slot)) = .ok domain ∧
+        computeSigningRoot header.message domain = .ok root ∧
+        call = (key, bytesOfVector root, header.signature) := by
+  simp only [headerCall, Option.bind_eq_some_iff, bind, pure, Option.some.injEq,
+    toOption_eq_some_iff]
+  constructor
+  · rintro ⟨domain, domainOk, root, rootOk, rfl⟩
+    exact ⟨domain, root, domainOk, rootOk, rfl⟩
+  · rintro ⟨domain, root, domainOk, rootOk, rfl⟩
+    exact ⟨domain, domainOk, root, rootOk, rfl⟩
+
 /-- The aggregate calls of the accepted checks of indexed attestations that blocks of the run made.
 
 Each call holds the keys that the check read, its signing root as bytes, and the signature. -/
@@ -131,11 +167,8 @@ Each proposer slashing gives two calls, one for each of its headers. -/
 def verifyCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
     Set (BLSPubkey × ByteArray × BLSSignature) :=
   {call | ∃ key, ∃ c : HeaderCheck run key,
-    ∃ header ∈ [c.slashing.signedHeader1, c.slashing.signedHeader2], ∃ domain root,
-      getDomain config c.checked DOMAIN_BEACON_PROPOSER
-          (some (computeEpochAtSlot preset header.message.slot)) = .ok domain ∧
-        computeSigningRoot header.message domain = .ok root ∧
-        call = (key, bytesOfVector root, header.signature)}
+    ∃ header ∈ [c.slashing.signedHeader1, c.slashing.signedHeader2],
+      headerCall config c.checked key header = some call}
 
 /-- From Gloas, a check of a payload attestation that a block of the run executed and accepted.
 
@@ -335,7 +368,7 @@ theorem HeaderCheck.signedIn {g a : ForkedBeaconState preset} {run : Run config 
   obtain ⟨domain, root, domainOk, rootOk, verified⟩ := checkHeaderSignature_ok checked
   -- The call is one of the header calls of the run.
   have call : (key, bytesOfVector root, header.signature) ∈ verifyCalls run :=
-    ⟨key, c, header, member, domain, root, domainOk, rootOk, rfl⟩
+    ⟨key, c, header, member, headerCall_eq_some_iff.mpr ⟨domain, root, domainOk, rootOk, rfl⟩⟩
   -- The header and its domain are one of the header signings of the run.
   have signing : (header.message, domain) ∈ headerSignings run :=
     ⟨key, c, header, member, rfl, domainOk⟩
@@ -850,7 +883,8 @@ theorem verifyCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash : 
       data.pubkey = call.1 ∧
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
-  obtain ⟨_, c, _, _, _, _, _, _, rfl⟩ := hcall
+  obtain ⟨_, c, _, _, called⟩ := hcall
+  obtain ⟨_, _, _, _, rfl⟩ := headerCall_eq_some_iff.mp called
   -- The key is the one of the proposer in the registry of the state that the check reads.
   obtain ⟨validator, found, rfl⟩ := c.proposer
   have member : validator.pubkey ∈ validatorKeys c.checked :=

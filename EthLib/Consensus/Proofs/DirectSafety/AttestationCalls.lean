@@ -76,10 +76,9 @@ def _root_.EthLib.Consensus.Step.aggregateCallList {x y : ForkedBeaconState pres
   | .block engine signed _ _ => blockAggregateCalls config checks engine x.state signed.message
 
 /-- The aggregate calls of the steps of a run, in order. -/
-def _root_.EthLib.Consensus.Run.aggregateCallList {first : ForkedBeaconState preset} :
-    {last : ForkedBeaconState preset} → Run config checks first last →
-      List (Array BLSPubkey × ByteArray × BLSSignature)
-  | _, run => run.stepList Step.aggregateCallList
+def _root_.EthLib.Consensus.Run.aggregateCallList {first last : ForkedBeaconState preset}
+    (run : Run config checks first last) : List (Array BLSPubkey × ByteArray × BLSSignature) :=
+  run.stepList Step.aggregateCallList
 
 /-- The calls of two runs in sequence are the calls of each, in order. -/
 theorem _root_.EthLib.Consensus.Run.aggregateCallList_append {a b c : ForkedBeaconState preset}
@@ -130,10 +129,7 @@ theorem _root_.EthLib.Consensus.Run.mem_aggregateCallList {g a : ForkedBeaconSta
   obtain ⟨key, c, called⟩ := member
   refine Run.mem_aggregateCallList_of_contains c.member ?_
   -- The replay of the block reaches the state at which its operations start.
-  obtain ⟨inputRun, inputEq⟩ := c.started.exists_run
-  have inputOk := stateBeforeOperations_eq_result inputRun
-  rw [← inputEq] at inputOk
-  exact mem_blockAggregateCalls_of_site inputOk c.site called
+  exact mem_blockAggregateCalls_of_site c.stateBeforeOperations_eq c.site called
 
 /-- The aggregate calls of a run are finite: its list holds them all. -/
 theorem _root_.EthLib.Consensus.Run.aggregateCalls_finite {g a : ForkedBeaconState preset}
@@ -245,7 +241,7 @@ theorem _root_.EthLib.Consensus.Run.keys_size_le_of_mem_aggregateCallList
       {call : Array BLSPubkey × ByteArray × BLSSignature},
       call ∈ run.aggregateCallList → call.1.size ≤ preset.largestAttesters
   | _, _, _, member => by
-    obtain ⟨_, _, step, inStep⟩ := Run.exists_of_mem_stepList _ member
+    obtain ⟨_, _, step, -, inStep⟩ := Run.exists_of_mem_stepList _ member
     cases step with
     | slot _ => simp [Step.aggregateCallList] at inStep
     | block engine signed _ _ => exact keys_size_le_of_mem_blockAggregateCalls inStep
@@ -254,11 +250,9 @@ theorem _root_.EthLib.Consensus.Run.keys_size_le_of_mem_aggregateCallList
 theorem _root_.EthLib.Consensus.Run.length_aggregateCallList_le
     {first : ForkedBeaconState preset} :
     ∀ {last : ForkedBeaconState preset} (run : Run config checks first last),
-      run.aggregateCallList.length ≤ run.blockCount * preset.largestAggregateCallsPerBlock
-  | _, run => Run.length_stepList_le _ _ (fun _ => rfl) (fun step => by
-      cases step with
-      | slot _ => simp [Step.aggregateCallList]
-      | block engine signed _ _ => exact length_blockAggregateCalls_le engine _ signed.message) run
+      run.aggregateCallList.length ≤ run.blockCount * preset.largestAggregateCallsPerBlock :=
+  fun run => Run.length_stepList_le _ _ (fun _ => rfl)
+    (fun engine signed _ _ => length_blockAggregateCalls_le engine _ signed.message) run
 
 /-- The calls of a run list at most the bound on the validators of an attestation, per call.
 

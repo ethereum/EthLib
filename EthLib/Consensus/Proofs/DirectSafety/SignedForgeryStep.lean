@@ -298,15 +298,23 @@ example {n : ℕ} [NeZero n] (r : TwoRuns preset) (L : List (BLSPubkey × ByteAr
 
 /-- The header calls of the shared, left and right runs of two runs, each listed once. -/
 def TwoRuns.headerCallList (r : TwoRuns preset) : List (BLSPubkey × ByteArray × BLSSignature) :=
-  r.shared.headerCallList ++ r.left.headerCallList ++ r.right.headerCallList
+  r.stepList Step.headerCallList
 
-/-- **The single check rarely accepts an unsigned header call of two runs with at most `B` blocks.**
+/-- Each header call of two runs is in their list. -/
+theorem TwoRuns.mem_headerCallList (r : TwoRuns preset)
+    {call : BLSPubkey × ByteArray × BLSSignature} (member : call ∈ r.headerCalls) :
+    call ∈ r.headerCallList :=
+  r.mem_stepList _ (member.imp Run.mem_headerCallList Run.mem_headerCallList)
+
+/-- **With the random oracle, the single check rarely accepts an unsigned header call of two runs.**
+
+The shared, left and right runs hold at most `B` blocks in all.
 
 The list has at most two calls for each proposer slashing that a block of the runs may hold. -/
 theorem twoRunsFailProbability_le_coCdhAdvantage_of_blockCount_le [NeZero n]
     (adversary : TwoRunsOnlyAdversary preset n)
     {q B : ℕ} (hq : TwoRunsOnlyHashCallBound adversary q)
-    -- Assume that the shared, left and right runs of each forger output have at most `B` blocks.
+    -- Assume that the shared, left and right runs of each output hold at most `B` blocks in all.
     (hB : ∀ a, ∀ z ∈ support (adversary.runAt a),
       z.1.shared.blockCount + z.1.left.blockCount + z.1.right.blockCount ≤ B) :
     twoRunsFailProbability adversary (·.headerCallList) ≤
@@ -315,28 +323,9 @@ theorem twoRunsFailProbability_le_coCdhAdvantage_of_blockCount_le [NeZero n]
           (reduction (F := Scalar) g2
             ((adversary.withCalls (·.headerCallList)).toMulti.toGroup.guess Scalar g1)
             (q + B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) + 1))) := by
-  refine twoRunsFailProbability_le_coCdhAdvantage adversary _ (fun _ z _ call member => ?_) hq
-    (fun a z hz => ?_)
-  · unfold TwoRuns.headerCallList
-    rcases member with left | right
-    · have listed := Run.mem_headerCallList left
-      rw [Run.headerCallList_append] at listed
-      rcases List.mem_append.mp listed with shared | left
-      · exact List.mem_append_left _ (List.mem_append_left _ shared)
-      · exact List.mem_append_left _ (List.mem_append_right _ left)
-    · have listed := Run.mem_headerCallList right
-      rw [Run.headerCallList_append] at listed
-      rcases List.mem_append.mp listed with shared | right
-      · exact List.mem_append_left _ (List.mem_append_left _ shared)
-      · exact List.mem_append_right _ right
-  · have blocks := hB a z hz
-    have sharedCalls := z.1.shared.length_headerCallList_le
-    have leftCalls := z.1.left.length_headerCallList_le
-    have rightCalls := z.1.right.length_headerCallList_le
-    unfold TwoRuns.headerCallList
-    simp only [List.length_append]
-    refine Nat.le_trans (Nat.add_le_add (Nat.add_le_add sharedCalls leftCalls) rightCalls) ?_
-    rw [← Nat.add_mul, ← Nat.add_mul]
-    exact Nat.mul_le_mul_right _ blocks
+  refine twoRunsFailProbability_le_coCdhAdvantage adversary _
+    (fun _ z _ _ member => z.1.mem_headerCallList member) hq (fun a z hz => ?_)
+  -- The replay lists at most two calls for each proposer slashing of each block.
+  exact z.1.length_stepList_le _ Run.length_headerCallList_le (hB a z hz)
 
 end EthLib.Consensus.DirectSafety

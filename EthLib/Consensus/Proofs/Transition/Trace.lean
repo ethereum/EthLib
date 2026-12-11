@@ -377,18 +377,20 @@ theorem Run.mem_stepList_of_contains {γ : Type}
   | last pre step => exact List.mem_append_right _ inStep
   | earlier member next ih => exact List.mem_append_left _ (ih inStep)
 
-/-- Each value of a run is a value that `f` gives at some step. -/
+/-- Each value of a run is a value that `f` gives at some step of the run. -/
 theorem Run.exists_of_mem_stepList {γ : Type}
     (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ)
     {first : ForkedBeaconState preset} :
     ∀ {last : ForkedBeaconState preset} {run : Run config checks first last} {value : γ},
       value ∈ run.stepList f →
-        ∃ (x y : ForkedBeaconState preset) (step : Step config checks x y), value ∈ f step
+        ∃ (x y : ForkedBeaconState preset) (step : Step config checks x y),
+          run.Contains step ∧ value ∈ f step
   | _, .nil, _, member => by simp [Run.stepList] at member
   | _, .snoc pre step, _, member => by
     rcases List.mem_append.mp member with earlier | last
-    · exact Run.exists_of_mem_stepList f earlier
-    · exact ⟨_, _, step, last⟩
+    · obtain ⟨x, y, earlierStep, contained, inStep⟩ := Run.exists_of_mem_stepList f earlier
+      exact ⟨x, y, earlierStep, .earlier contained step, inStep⟩
+    · exact ⟨_, _, step, .last pre step, last⟩
 
 /-- A run gives at most `bound` values for each of its blocks, when `f` gives none at a slot. -/
 theorem Run.length_stepList_le {γ : Type}
@@ -396,9 +398,12 @@ theorem Run.length_stepList_le {γ : Type}
     -- Assume that `f` gives no value at a slot.
     (slot : ∀ {x y : ForkedBeaconState preset} (ok : advanceSlotAcross config checks x = .ok y),
       f (.slot ok) = [])
-    -- Assume that `f` gives at most `bound` values at each step.
-    (each : ∀ {x y : ForkedBeaconState preset} (step : Step config checks x y),
-      (f step).length ≤ bound)
+    -- Assume that `f` gives at most `bound` values at each block.
+    (each : ∀ {fork : Fork} {before after : BeaconState preset fork}
+      (engine : ExecutionEngine preset fork) (signed : SignedBeaconBlock preset fork)
+      (due : upgradeDue config ⟨fork, before⟩ = false)
+      (ok : applySignedBlock config checks engine before signed true = .ok after),
+      (f (.block engine signed due ok)).length ≤ bound)
     {first : ForkedBeaconState preset} :
     ∀ {last : ForkedBeaconState preset} (run : Run config checks first last),
       (run.stepList f).length ≤ run.blockCount * bound
@@ -408,7 +413,7 @@ theorem Run.length_stepList_le {γ : Type}
     cases step with
     | slot ok => simpa [Run.stepList, Run.blockCount, slot ok] using earlier
     | block engine signed due ok =>
-      have here := each (.block engine signed due ok)
+      have here := each engine signed due ok
       simp only [Run.stepList, Run.blockCount, List.length_append, Nat.add_mul, Nat.one_mul]
       omega
 
