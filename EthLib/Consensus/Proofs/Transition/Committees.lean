@@ -285,6 +285,61 @@ theorem CommitteesKept.of_eq {post : Base.Fork} {other : BeaconState preset post
     (by unfold getActiveValidatorIndicesChecked; rw [validators])
     (by unfold getSeed getRandaoMix; rw [mixes])
 
+/-- The walk over the committees of an attestation passes in a state with the same committees.
+
+The committees of the epoch of the slot, and their count per slot, are the same in both states.
+
+The target is the epoch of the slot, so the walk reads the count of that epoch. -/
+theorem CommitteesKept.attestationCommitteesSize {other : BeaconState preset fork}
+    {data : AttestationData}
+    (kept : CommitteesKept (computeEpochAtSlot preset data.slot) state other)
+    (count : getCommitteeCountPerSlot other (computeEpochAtSlot preset data.slot) =
+      getCommitteeCountPerSlot state (computeEpochAtSlot preset data.slot))
+    (slotEpoch : data.target.epoch = computeEpochAtSlot preset data.slot) (bits : Array Bool) :
+    ∀ {committees : List CommitteeIndex} {offset size : Nat},
+      attestationCommitteesSize state data bits committees offset = .ok size →
+        attestationCommitteesSize other data bits committees offset = .ok size
+  | [], _, _, walked => walked
+  | index :: rest, offset, size, walked => by
+    rw [attestationCommitteesSize_cons] at walked ⊢
+    obtain ⟨countState, countOk, walked⟩ := bind_ok_iff.mp walked
+    rw [getCommitteeCountPerSlotChecked_ok (liftAccessor_ok.mp countOk)] at walked
+    obtain ⟨below, walked⟩ := bind_unit_ok_iff.mp walked
+    obtain ⟨committee, committeeOk, walked⟩ := bind_ok_iff.mp walked
+    have read := liftAccessor_ok.mp committeeOk
+    -- The other state reads the same committee, from a shuffle that checked its count.
+    have readOther : getBeaconCommittee other data.slot index = .ok committee := by
+      rw [kept data.slot index rfl]
+      exact read
+    obtain ⟨active, shuffled, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee readOther
+    have countOther := getCommitteeCountPerSlotChecked_of_attesterShuffle shuffleOk
+    rw [← slotEpoch] at countOther count
+    obtain ⟨attesters, attestersOk, walked⟩ := bind_ok_iff.mp walked
+    obtain ⟨some, walked⟩ := bind_unit_ok_iff.mp walked
+    have rest := CommitteesKept.attestationCommitteesSize kept (slotEpoch ▸ count) slotEpoch bits
+      walked
+    have here := liftAccessor_ok.mp attestersOk
+    simp only [ensure_ok_iff] at below some
+    simp only [countOther, readOther, here, liftAccessor, Except.mapError, bind, Except.bind,
+      count, ensure, below, rest, ↓reduceIte]
+    rw [ite_eq_left some]
+
+/-- From Electra, a state with the same committees keeps the committee check of an attestation.
+
+The committees of the epoch of its slot, and their count per slot, are the same in both states. -/
+theorem CommitteesKept.checkAttestationCommittees (electra : .pectra ≤ fork)
+    {other : BeaconState preset fork} {attestation : Attestation preset fork}
+    (kept : CommitteesKept (computeEpochAtSlot preset attestation.data.slot) state other)
+    (count : getCommitteeCountPerSlot other (computeEpochAtSlot preset attestation.data.slot) =
+      getCommitteeCountPerSlot state (computeEpochAtSlot preset attestation.data.slot))
+    -- The target is the epoch of the slot.
+    (slotEpoch : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot)
+    (checked : checkAttestationCommittees state attestation = .ok ()) :
+    checkAttestationCommittees other attestation = .ok () := by
+  obtain ⟨index, walked⟩ := (checkAttestationCommittees_eq_ok_iff_of_electra electra).mp checked
+  exact (checkAttestationCommittees_eq_ok_iff_of_electra electra).mpr
+    ⟨index, kept.attestationCommitteesSize count slotEpoch _ walked⟩
+
 /-- The seed of an epoch is the same in two states with the same mix at the position it reads.
 
 That position is the epoch plus the length of the ring, less `MIN_SEED_LOOKAHEAD + 1`. -/

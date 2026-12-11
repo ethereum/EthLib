@@ -23,6 +23,17 @@ Not yet released.
   `activeStake_le_of_effectiveBalance_le` (new, `Consensus/Proofs/Transition/InactivityLeakStake.lean`) bounds the active stake, and `Models.two_mul_stake_add_le_three_mul_stake_sdiff` (new, `Consensus/Proofs/Models/Stake.lean`) keeps the margin under a removal.
   `twoThirds_of_leakRun` keeps its statement.
 
+- In Lean, `onChainAggregate_checks_of_gossip_of_runKept` (new, `Consensus/Proofs/OnChainAggregate.lean`) carries, from Electra and within one fork, the two checks of `onChainAggregate_checks_of_gossip` from the vote state to a later state, when both follow one common state by runs (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It asks that the epoch of the slot be at most the current epoch of the common state plus `MIN_SEED_LOOKAHEAD`, and that each run end before the mix for that epoch is written again, with a preset whose `MIN_SEED_LOOKAHEAD` is at most its `MAX_SEED_LOOKAHEAD`, as mainnet and minimal have.
+  `runKept_attestationsPrefix` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) gives such a run from the state before a block to the state after the steps before its operations, its slashings and any attestations, which is where the block runs both checks of its next attestation; it reads `kept_attestationsPrefix` (new, `Consensus/Proofs/Transition/ActiveKept.lean`).
+  `SigningContextKept` (new, `SigningContextKept.lean`) names what a run keeps for a signature check: the registry keys as a prefix, the fork versions and the genesis validators root; `SigningContextKept.of_frame`, `signingContextKept_advanceSlot`, `signingContextKept_processBlock`, `signingContextKept_processSlots` and `signingContextKept_stateTransition` build it, as their `runKept_` counterparts build `RunKept`.
+  It replaces a private copy of it in `Consensus/Proofs/ForkChoice/JustifiedVotes.lean`.
+  `SigningContextKept.isValidIndexedAttestation` and `RunKept.attestationChecks` (new, `SigningContextKept.lean`) carry the indexed check, when the signers are in the common registry, and, from Electra, both checks under the bounds above, between two states that follow one common state.
+  The first reads `isValidIndexedAttestation_of_common_keys` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`), the sibling of `isValidIndexedAttestation_of_keys` for a common state before both.
+  `CommitteesKept.attestationCommitteesSize` and `CommitteesKept.checkAttestationCommittees` (new, `Consensus/Proofs/Transition/Committees.lean`) carry the walk over the committees and, from Electra, the committee check between two states with the same committees.
+  `RunKept.of_frame` (new, `Consensus/Proofs/Transition/RunKept.lean`) builds a run within one slot from a frame, and `relation_of_processSlots` and `relation_of_stateTransition` (new, `Consensus/Proofs/Transition/StateTransition.lean`) build a relation over slots and a block from its steps; `runKept_processBlock` follows from the first, and `runKept_processSlots` and `runKept_stateTransition` from the other two.
+  No existing statement changes.
+
 - In Lean, `shuffleRoom_of_size_le` and `committees_of_size_le` (new, `Consensus/Proofs/PlausibleLiveness.lean`) show that, under bounds on the preset, a state with at most `2^40` keys meets the two committee conditions of the plausible liveness continuation (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The active validators times the committees of its epoch fit in 64 bits, and every committee of each slot of that epoch has a value.
   `getBeaconCommittees_exists` (new, `Consensus/Proofs/Accessors.lean`) gives the committees of one slot, from the bounds of a single committee.
@@ -99,7 +110,7 @@ Not yet released.
 - In Lean, `onChainAggregate_checks_of_gossip` (new, `Consensus/Proofs/OnChainAggregate.lean`) shows that, from Electra, when network aggregates of one data that gossip accepts, with distinct committees, join into an attestation, it passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at the state that gossip reads for their vote (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Gossip may accept each aggregate against its own store, as long as each store gives that state for the vote.
   It takes the registry bound of `nodup_flatten_of_distinct_committees` at that state from Gloas, and a preset that allows fewer than `2^24` committees in an epoch, as mainnet and minimal do.
-  No theorem relates that state to the state of the block that includes the attestation.
+  `onChainAggregate_checks_of_gossip_of_runKept` (above) carries the checks to a later state, such as the one at which a block runs the attestation, given runs from one common state.
   `AggregateChecksPass` and `AggregateChecksPass.of_accept` (new, `Consensus/Proofs/Gossip/Attestation.lean`) name and read five checks that an aggregate accepted in a committee passes at that state.
   `validateAggregateAndProof_eq_accept_iff_of_electra` (new, same file) states that, from Electra, gossip accepts an aggregate exactly when its data index is allowed and it is accepted in the one committee that it names.
   `AggregateChecksPass.checkAttestationCommittees` (new, `OnChainAggregate.lean`) gives the committee check from those checks, from Electra.

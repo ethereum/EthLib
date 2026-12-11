@@ -6001,7 +6001,17 @@ Gossip may accept each network aggregate at its own time, against its own store,
 When their committees differ, the on-chain aggregate of them then passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at that state.
 From Gloas, the theorem also takes the registry bound of `nodup_flatten_of_distinct_committees` at that state, which gossip does not check; before Gloas the type of the state gives it.
 It takes the 64-bit bound of that theorem from the shuffle that gossip runs, which has at most `2^40` active validators, when the preset allows fewer than `2^24` committees in an epoch, as the mainnet and minimal presets do.
-No theorem relates that state to the state of the block that includes the aggregate.
+From Electra and within one fork, `onChainAggregate_checks_of_gossip_of_runKept` carries both checks to a later state, when that state and the vote state follow one common state by runs.
+Each run is a `RunKept`, which keeps the committees of nearby epochs, and a `SigningContextKept` (`Consensus/Proofs/Transition/SigningContextKept.lean`), which keeps the registry keys as a prefix, the fork versions and the genesis validators root.
+Slots and whole blocks are such runs, and so is the part of a block up to the state at which it runs an attestation (`runKept_attestationsPrefix`, same file): the block runs both checks at that state.
+The epoch of the slot must be at most the current epoch of the common state plus `MIN_SEED_LOOKAHEAD`, and each run must end before the mix that the seed of that epoch reads is written again, as `RunKept.committees_agree` asks.
+The first bound is not only a limit of the proof: two branches that split earlier can read different mixes for the seed of that epoch, and so different committees.
+The theorem also asks that `MIN_SEED_LOOKAHEAD` be at most `MAX_SEED_LOOKAHEAD`, as in the mainnet and minimal presets, so that the activity of that epoch is fixed in the common state.
+`RunKept.attestationChecks` (same file) states this transfer for any attestation whose target is the epoch of its slot and that passes both checks after one of the runs.
+Each signer is active at the epoch of the slot in the common state, so it is in that registry and has one key in both states.
+No theorem derives the common state from a store for this pair of states: a caller supplies the two runs.
+`Store.ForwardReachableWith.relation_of_checkpointState` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`) derives such a run from a store, from the state of a checkpoint to the state of a block above it, for any relation that slots and blocks keep.
+The theorem takes the states at one fork, so it says nothing of an aggregate whose vote and inclusion fall on two sides of an upgrade: an upgrade changes the fork versions that the domain reads.
 Nothing in gossip makes aggregates share one data; the proposer, not gossip, groups the aggregates by their data.
 Their committees differ, and no validator attests in two of them.
 A proposer that joins two aggregates of one committee breaks the condition that the committees differ, and the theorem then says nothing.

@@ -113,6 +113,39 @@ theorem isValidIndexedAttestation_of_keys {post : Fork} {one other : BeaconState
   subst foundC'
   exact ⟨w, getValidator_eq_ok_iff.mpr foundOther, keyC'.symm.trans keyC⟩
 
+/-- An indexed attestation valid in one state is valid in another state.
+
+It is enough that the keys of a common state are a prefix of the keys of both.
+
+The signers must be in the registry of that common state.
+
+The two states must agree on the fork versions and the genesis validators root. -/
+theorem isValidIndexedAttestation_of_common_keys {post : Fork}
+    {one other : BeaconState preset fork} {common : BeaconState preset post}
+    {indexed : IndexedAttestation preset fork}
+    (valid : isValidIndexedAttestation config checks one indexed = .ok true)
+    (oneKeys : validatorKeys common <+: validatorKeys one)
+    (otherKeys : validatorKeys common <+: validatorKeys other)
+    -- The two states must agree on the fork versions.
+    (forkVersions : other.forkVersions = one.forkVersions)
+    -- They must also agree on the genesis validators root.
+    (genesisValidatorsRoot : other.genesisValidatorsRoot = one.genesisValidatorsRoot)
+    -- The signers must be in the registry of the common state.
+    (inside : ∀ index ∈ indexed.attestingIndices.data.toList,
+      index.toNat < common.validators.data.size) :
+    isValidIndexedAttestation config checks other indexed = .ok true := by
+  refine isValidIndexedAttestation_of_signerKeys valid (fun index member validator read => ?_)
+    (by rw [forkVersions]) genesisValidatorsRoot
+  -- Each signer has the key of the common state at its position, in either state.
+  obtain ⟨c, foundC⟩ : ∃ c, common.validators.data[index.toNat]? = some c :=
+    ⟨_, Array.getElem?_eq_getElem (inside index member)⟩
+  obtain ⟨atOne, foundOne, keyOne⟩ := validators_getElem?_of_validatorKeys_prefix oneKeys foundC
+  obtain ⟨atOther, foundOther, keyOther⟩ :=
+    validators_getElem?_of_validatorKeys_prefix otherKeys foundC
+  rw [getValidator_eq_ok_iff.mp read, Option.some.injEq] at foundOne
+  subst foundOne
+  exact ⟨atOther, getValidator_eq_ok_iff.mpr foundOther, keyOther.trans keyOne.symm⟩
+
 /-- One slot keeps the public keys as a prefix, and keeps distinct keys distinct. -/
 theorem keys_advanceSlot {state after : BeaconState preset fork}
     (computed : advanceSlot config checks state = .ok after) :
