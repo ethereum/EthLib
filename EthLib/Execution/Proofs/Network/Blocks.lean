@@ -232,6 +232,50 @@ theorem numbers_of_checkHeaders {r : HeaderRequest} {headers : List Encoded}
       r.nextNumber na = some nb :=
   numbers_of_followsIn (followsIn_of_followAll (followAll_of_checkHeaders h) i hi)
 
+/-- A readable first number determines all the numbers in a rising answer that passes the check.
+
+At index `i`, the number is `i * (skip + 1)` blocks after the first. -/
+theorem headerNumber_forward_of_checkHeaders {r : HeaderRequest} {headers : List Encoded}
+    (h : checkHeaders r headers = .ok ()) (hr : r.reverse = false) (h0 : 0 < headers.length)
+    {n0 : Nat} (hfirst : headerNumber headers[0].item = .ok n0)
+    (i : Nat) (hi : i < headers.length) :
+    ∃ n, headerNumber headers[i].item = .ok n ∧ n = n0 + i * (r.skip + 1) := by
+  induction i with
+  | zero => exact ⟨n0, hfirst, by simp⟩
+  | succ i ih =>
+    obtain ⟨prev, hprev, hdist⟩ := ih (by omega)
+    obtain ⟨na, n, ha, hn, hnext⟩ := numbers_of_checkHeaders h i hi
+    have heq := Except.ok.inj (ha.symm.trans hprev)
+    subst na
+    simp [HeaderRequest.nextNumber, hr] at hnext
+    refine ⟨n, hn, ?_⟩
+    rw [Nat.succ_mul]
+    omega
+
+/-- A readable first number determines all the numbers in a falling answer that passes the check.
+
+At index `i`, the number plus `i * (skip + 1)` equals the first. -/
+theorem headerNumber_reverse_of_checkHeaders {r : HeaderRequest} {headers : List Encoded}
+    (h : checkHeaders r headers = .ok ()) (hr : r.reverse = true) (h0 : 0 < headers.length)
+    {n0 : Nat} (hfirst : headerNumber headers[0].item = .ok n0)
+    (i : Nat) (hi : i < headers.length) :
+    ∃ n, headerNumber headers[i].item = .ok n ∧ n + i * (r.skip + 1) = n0 := by
+  induction i with
+  | zero => exact ⟨n0, hfirst, by simp⟩
+  | succ i ih =>
+    obtain ⟨prev, hprev, hdist⟩ := ih (by omega)
+    obtain ⟨na, n, ha, hn, hnext⟩ := numbers_of_checkHeaders h i hi
+    have heq := Except.ok.inj (ha.symm.trans hprev)
+    subst na
+    refine ⟨n, hn, ?_⟩
+    -- A next number exists only when the subtraction stays at or above block 0.
+    simp only [HeaderRequest.nextNumber, hr, ite_true] at hnext
+    split at hnext
+    · simp only [Option.some.injEq] at hnext
+      rw [Nat.succ_mul]
+      omega
+    · contradiction
+
 /-- An answer passes the check of a request exactly when three conditions hold.
 
 They read only the number, the hash and the parent hash of each header, not whether it is valid. -/
