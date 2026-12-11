@@ -105,4 +105,104 @@ theorem memory_transientStorageStep {op : Op}
     · cases h
       simp only [advance, memory_chargeGas h3, (popWord_eq_ok h2).2.1, (popWord_eq_ok h1).2.1]
 
+/-- TSTORE with two words charges gas before checking whether the frame is static. -/
+theorem tstoreStep_cons {evm : Evm fork Meter} {key value : U256} {rest : List U256}
+    (stack : evm.stack.val = key :: value :: rest) :
+    tstoreStep evm = (do
+      let gas ← GasMeter.charge evm.gas OPCODE_TSTORE
+      if evm.message.isStatic then throw .writeInStaticContext
+      else
+        return { evm with
+          stack := ⟨rest, by
+            have size := evm.stack.property
+            rw [stack] at size
+            simp only [List.length_cons] at size
+            omega⟩
+          gas
+          pc := evm.pc + 1
+          state := evm.state.setTransientStorage evm.message.currentTarget (U256.toBeBytes key)
+            value }) := by
+  have fullStack : evm.stack = ⟨key :: value :: rest, stack ▸ evm.stack.property⟩ :=
+    Subtype.ext stack
+  cases charged : GasMeter.charge evm.gas OPCODE_TSTORE <;>
+    simp [tstoreStep, popWord, chargeGas, fullStack, Stack.pop, advance, charged, bind,
+      Except.bind, pure, Except.pure]
+
+/-- TLOAD with a key on the stack fails when the natural-number meter cannot pay for it. -/
+theorem tloadStep_outOfGas {evm : Evm fork Nat} {key : U256} {rest : List U256}
+    (stack : evm.stack.val = key :: rest) (short : evm.gas < OPCODE_TLOAD) :
+    tloadStep evm = .error .outOfGas := by
+  rw [tloadStep_cons stack]
+  simp [GasMeter.charge, short, Except.map]
+
+/-- TSTORE with two words fails for lack of gas even in a static frame. -/
+theorem tstoreStep_outOfGas {evm : Evm fork Nat} {key value : U256} {rest : List U256}
+    (stack : evm.stack.val = key :: value :: rest) (short : evm.gas < OPCODE_TSTORE) :
+    tstoreStep evm = .error .outOfGas := by
+  rw [tstoreStep_cons stack]
+  simp [GasMeter.charge, short, bind, Except.bind]
+
+/-- At the required gas or above, TSTORE with two words fails in a static frame. -/
+theorem tstoreStep_writeInStaticContext {evm : Evm fork Nat} {key value : U256} {rest : List U256}
+    (stack : evm.stack.val = key :: value :: rest) (enough : OPCODE_TSTORE ≤ evm.gas)
+    (static : evm.message.isStatic = true) :
+    tstoreStep evm = .error .writeInStaticContext := by
+  rw [tstoreStep_cons stack]
+  simp [GasMeter.charge, Nat.not_lt.mpr enough, bind, Except.bind, static, throw, throwThe,
+    MonadExceptOf.throw]
+
+/-- A successful TLOAD replaces its key with the transient word of the current account. -/
+theorem tloadStep_stack {evm after : Evm fork Meter} {key : U256} {rest : List U256}
+    (stack : evm.stack.val = key :: rest) (loaded : tloadStep evm = .ok after) :
+    after.stack.val =
+      evm.state.getTransientStorage evm.message.currentTarget (U256.toBeBytes key) :: rest := by
+  rw [tloadStep_cons stack] at loaded
+  cases charged : GasMeter.charge evm.gas OPCODE_TLOAD <;>
+    simp only [charged, Except.map, reduceCtorEq, Except.ok.injEq] at loaded
+  subst after
+  rfl
+
+/-- A TLOAD of the written key in the same context reads the word of the successful TSTORE. -/
+theorem tloadStep_of_tstoreStep {evm stored load after : Evm fork Meter} {key value : U256}
+    {storeRest loadRest : List U256} (storeStack : evm.stack.val = key :: value :: storeRest)
+    (storeOk : tstoreStep evm = .ok stored) (stateEq : load.state = stored.state)
+    (targetEq : load.message.currentTarget = evm.message.currentTarget)
+    (loadStack : load.stack.val = key :: loadRest) (loadOk : tloadStep load = .ok after) :
+    after.stack.val = value :: loadRest := by
+  rw [tloadStep_stack loadStack loadOk, stateEq, targetEq,
+    tstoreStep_getTransientStorage storeStack storeOk]
+
+/-- The state after TSTORE is the original state with the selected transient slot set. -/
+theorem tstoreStep_state {evm after : Evm fork Meter} {key value : U256}
+    {rest : List U256} (stack : evm.stack.val = key :: value :: rest)
+    (stored : tstoreStep evm = .ok after) :
+    after.state =
+      evm.state.setTransientStorage evm.message.currentTarget (U256.toBeBytes key) value := by
+  rw [tstoreStep_cons stack] at stored
+  obtain ⟨_, _, stored⟩ := Base.bind_ok_iff.mp stored
+  split at stored
+  · cases stored
+  · cases stored
+    rfl
+
+/-- A successful TSTORE keeps the transaction's account and storage read sets. -/
+theorem tstoreStep_reads {evm after : Evm fork Meter} {key value : U256}
+    {rest : List U256} (stack : evm.stack.val = key :: value :: rest)
+    (stored : tstoreStep evm = .ok after) :
+    after.state.accountReads = evm.state.accountReads ∧
+      after.state.storageReads = evm.state.storageReads := by
+  rw [tstoreStep_state stack stored]
+  exact State.TransactionState.reads_setTransientStorage _ _ _ _
+
+/-- A successful TSTORE leaves the transient word at every other account or key as it was. -/
+theorem tstoreStep_getTransientStorage_of_ne {evm after : Evm fork Meter}
+    {key value otherKey : U256} {rest : List U256} {other : Base.Address}
+    (stack : evm.stack.val = key :: value :: rest) (stored : tstoreStep evm = .ok after)
+    (different : other ≠ evm.message.currentTarget ∨ U256.toBeBytes otherKey ≠ U256.toBeBytes key) :
+    after.state.getTransientStorage other (U256.toBeBytes otherKey) =
+      evm.state.getTransientStorage other (U256.toBeBytes otherKey) := by
+  rw [tstoreStep_state stack stored]
+  exact State.TransactionState.getTransientStorage_setTransientStorage_of_ne evm.state value
+    different
+
 end EthLib.Execution.Evm
