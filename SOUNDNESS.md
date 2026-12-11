@@ -4615,7 +4615,7 @@ It takes the period at `x` and a window that fits in the period less the withdra
 It then gives `100 U <= 300 s + 2 SAFETY_DECAY T + 200 X`, with `T` the total active balance at `x`, which is `U` unless `U` is below one increment.
 The excess `X` is `activeSetPeriodExcess` (same file): `preActiveStake x`, the exits scheduled at `x`, the drop, and that budget above the churn of the period at `x`.
 That budget part holds the carry of the queues at `x`, two epochs past the window when a queue is open at `x`, two largest effective balances, the due partial withdrawals, and the rates of the last stake ceiling above the churn at `x`.
-The exit rate of the budget is the cap `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`, so when the balance churn at `x` is below it, as for an active stake below `256 * 65536` ether with mainnet constants, every epoch of the window adds the difference and the excess grows with the window.
+The exit rate of the budget is the cap `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`, so when the balance churn at `x` is below it, as for a total active balance at `x` below `256 * 65536` ether with mainnet constants, every epoch of the window adds the difference and the excess grows with the window.
 With `SAFETY_DECAY` at 10 and no excess, the margin is about 26.7%, where `source_safety_of_weakSubjectivityPeriod_of_guard` gives about 23.3%; the excess does not vanish in general, and on a small stake it eats the margin.
 The two margins are not directly comparable.
 The envelope route charges exits two rates per epoch and lets deposits and the consolidation charge share a third, as the paragraph on the envelope rates says.
