@@ -38,6 +38,8 @@ Not yet released.
   `Bls.HashToCurve.k10_eq_spec` to `Bls.HashToCurve.k42_eq_spec` (new, `Cryptography/Proofs/Bls/Isogeny.lean`) show that the 13 constants of the implementation are those of the model.
   `Bls.HashToCurve.Affine.isoMapG2_eq_spec` (new, same file) shows that the isogeny as written is the model's map over `Fp2`, through `Bls.HashToCurve.Affine.pointOfModel` (new, same file), which reads the model's missing point as the point at infinity.
   `Bls.HashToCurve.modulus_eq_spec` and `Bls.HashToCurve.charP_fp2` (new, same file) show that the prime of the implementation is the `p` of §8.8.2, and that `Fp2` has that characteristic.
+  `Bls.HashToCurve.Z_eq_spec`, `Bls.HashToCurve.Aprime_eq_spec` and `Bls.HashToCurve.Bprime_eq_spec` are now in `Cryptography/Proofs/Bls/HashToCurve.lean`, where `Cryptography/Proofs/Bls/Isogeny.lean` reads them.
+  They were in `Cryptography/Proofs/Bls/SimpleSwuModel.lean`, in this unreleased version, and their statements are unchanged.
   The proof of `Bls.HashToCurve.Affine.isoMapG2_curve_eq` now reads `Models.Rfc9380Iso.isoMap_curve`, in place of its own proof of the same identity of polynomials.
   `Bls.HashToCurve.toPoint_isoMapG2_simpleSwu_eq_spec` (new, `Cryptography/Proofs/Bls/SimpleSwuModel.lean`) joins the two models: the specification's map before cofactor clearing gives the point of the model's isogeny at the point of the model's SWU map, for every choice of square root.
   No theorem shows that the model's map is a group homomorphism, or that its degree is 3.
@@ -398,7 +400,7 @@ Not yet released.
   `Affine.simpleSwu_eq_map_of_sqrt` (new, `Cryptography/Proofs/Bls/SimpleSwuModel.lean`) ties the map as written to the model on `E'`, through `Z_not_isSquare` and `isSquare_g_exceptional` (new, same file), and `swuX1_eq_spec`, `swuX2_eq_spec` and `swuG_eq_spec` (new, same file) equate `x1`, `x2` and `g` with the model's.
   `sgn0_eq_spec` (new, same file) shows that the library's `sgn0` is `Models.Rfc9380Sswu.sgn0Fp2`, `sgn0` of §4.1 for `m = 2`.
   `Affine.simpleSwu_eq_map_rfc` (new, same file) states the map with that `sgn0` and the constants of §8.8.2 as the RFC writes them, which `Z_eq_spec`, `Aprime_eq_spec` and `Bprime_eq_spec` (new, `Cryptography/Proofs/Bls/HashToCurve.lean`) prove equal to the library's.
-  `simpleSwu_eq_map_rfc` (new, same file) states the same of the specification's map, read in affine coordinates, and `bprime_ne_zero` (new, same file) states that `B'` is not zero.
+  `simpleSwu_eq_map_rfc` (new, `Cryptography/Proofs/Bls/SimpleSwuModel.lean`) states the same of the specification's map, read in affine coordinates, and `bprime_ne_zero` (new, same file) states that `B'` is not zero.
   `affine_of_sqrt_x1`, `affine_of_sqrt_x2` and `aprime_ne_zero` (`Cryptography/Proofs/Bls/HashToCurve.lean`) become public, with their statements unchanged, `exists_sqrt_swuG_exceptional` (new, same file) gives the root of the exceptional case, and `sgn0_neg_ne` (new, same file) states that `sgn0` tells `y` from `-y`.
 
 - In Lean, `onPayloadAttestationMessage_of_getPtcAssignment_of_dutySigned` (new, `Consensus/Proofs/HonestPtcSeat.lean`) shows that, from Gloas, the handler takes the message of a PTC member that signs under the state of its duty, when that state, the state of the block and their common state are at one fork (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
