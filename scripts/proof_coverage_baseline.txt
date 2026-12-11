@@ -239,6 +239,8 @@ touched pectra EthLib.Consensus.BeaconApi.BuilderStatus.parse
 touched fusaka EthLib.Consensus.BeaconApi.BuilderStatus.parse
 touched glamsterdam EthLib.Consensus.BeaconApi.BuilderStatus.parse
 touched hegota EthLib.Consensus.BeaconApi.BuilderStatus.parse
+touched glamsterdam EthLib.Consensus.BeaconApi.CandidateBid.ofBid
+touched hegota EthLib.Consensus.BeaconApi.CandidateBid.ofBid
 touched phase0 EthLib.Consensus.BeaconApi.ChainEvent.data
 touched altair EthLib.Consensus.BeaconApi.ChainEvent.data
 touched bellatrix EthLib.Consensus.BeaconApi.ChainEvent.data
@@ -665,6 +667,15 @@ touched pectra EthLib.Consensus.BeaconApi.bidAccepted
 touched fusaka EthLib.Consensus.BeaconApi.bidAccepted
 touched glamsterdam EthLib.Consensus.BeaconApi.bidAccepted
 touched hegota EthLib.Consensus.BeaconApi.bidAccepted
+characterized phase0 EthLib.Consensus.BeaconApi.bidEligible
+characterized altair EthLib.Consensus.BeaconApi.bidEligible
+characterized bellatrix EthLib.Consensus.BeaconApi.bidEligible
+characterized shapella EthLib.Consensus.BeaconApi.bidEligible
+characterized dencun EthLib.Consensus.BeaconApi.bidEligible
+characterized pectra EthLib.Consensus.BeaconApi.bidEligible
+characterized fusaka EthLib.Consensus.BeaconApi.bidEligible
+characterized glamsterdam EthLib.Consensus.BeaconApi.bidEligible
+characterized hegota EthLib.Consensus.BeaconApi.bidEligible
 touched phase0 EthLib.Consensus.BeaconApi.bidWeight
 touched altair EthLib.Consensus.BeaconApi.bidWeight
 touched bellatrix EthLib.Consensus.BeaconApi.bidWeight

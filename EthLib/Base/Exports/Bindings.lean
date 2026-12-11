@@ -1351,7 +1351,8 @@ def bindings : List Binding := [
     "(bid: dict[str, Any]) -> bool",
     [], some "ConsensusError"⟩,
   ⟨"consensus_api_select_payload", `EthLib.Consensus.BeaconApi.selectPayload,
-    "(local_value: int, bids: list[dict[str, Any]]) -> dict[str, Any] | None",
+    "(fee_recipient: bytes, target_gas_limit: int, local_value: int, " ++
+      "bids: list[dict[str, Any]]) -> dict[str, Any] | None",
     [], some "ConsensusError"⟩,
   ⟨"consensus_api_builder_config_terms",
     `EthLib.Consensus.Exports.apiBuilderConfigTermsExport,

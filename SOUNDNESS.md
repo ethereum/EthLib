@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1414 | 14 |
-| altair | 1430 | 14 |
-| bellatrix | 1441 | 14 |
-| shapella | 1451 | 14 |
-| dencun | 1465 | 14 |
-| pectra | 1491 | 14 |
-| fusaka | 1497 | 14 |
-| glamsterdam | 1609 | 16 |
-| hegota | 1596 | 16 |
+| phase0 | 1415 | 15 |
+| altair | 1431 | 15 |
+| bellatrix | 1442 | 15 |
+| shapella | 1452 | 15 |
+| dencun | 1466 | 15 |
+| pectra | 1492 | 15 |
+| fusaka | 1498 | 15 |
+| glamsterdam | 1611 | 17 |
+| hegota | 1598 | 17 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -9774,18 +9774,33 @@ Its export is tested against the block rewards of the pinned random, finality an
 The choice between the local payload and a builder's payload is in the same module.
 Through Fulu, `preferLocalV3` is the rule of the v3 endpoint, and `preferLocalV3_zero` shows that a factor of zero keeps the local payload.
 From Gloas, the containers of the builder configuration of the v4 endpoint are in `Consensus/Containers/BuilderConfig.lean`, with the terms that each gives to a bid.
-`selectPayload` drops the bids that their terms refuse, keeps the first one of largest weight, and commits to it only when its weight beats 100 times the local value.
-`selectPayload_accepted`, `selectPayload_max` and `selectPayload_beats_local` show that a chosen bid is accepted, weighs the most and beats the local payload.
-`selectPayload_eq_none_iff` shows that the local payload is kept exactly when no accepted bid beats it, so it wins a tie.
-`selectPayload_map` shows that a change of bids that keeps their signers, terms and values keeps the choice.
+`selectPayload` first drops each bid that does not fit the proposer (`bidEligible`).
+A bid fits when it pays the proposer's fee recipient, and its gas limit is the step from the gas limit of its parent payload toward the proposer's target, by `isGasLimitTargetCompatible`.
+The honest validator guide of consensus-specs asks this of every external bid from its release `v1.7.0-beta.6`, after the `v1.7.0-beta.5` that the tests pin.
+It asks it however the proposer obtained the bid, and also when the proposer sent no preferences.
+When it sent them, the fee recipient and the target are those of its preferences, and the caller of `selectPayload` passes them.
+`CandidateBid.ofBid` takes the gas limit of the parent payload from its caller, since it depends on the parent hash of each bid.
+EthLib does not check that value against the payload, so the check of the gas limit holds only for the value that the caller gives.
+The selection checks nothing else of a bid but its terms: the caller passes bids that already pass the other checks, such as those of gossip or of a fetched bid.
+`selectPayload` then drops the bids that their terms refuse, keeps the first one of largest weight, and commits to it only when its weight beats 100 times the local value.
+`selectPayload_accepted`, `selectPayload_max` and `selectPayload_beats_local` show that a chosen bid fits the proposer and is accepted, weighs the most among such bids, and beats the local payload.
+`selectPayload_eligible`, with `bidEligible_eq_true_iff`, shows that a chosen bid pays the proposer's fee recipient and that its gas limit passes the check of the step.
+`selectPayload_ne_of_bidEligible_eq_false` shows that a bid that does not fit is never chosen, whatever its weight.
+`selectPayload_filter_bidEligible` shows that the choice among the bids that fit is the choice among all of them, and `selectPayload_eq_none_of_forall_bidEligible_eq_false` that the local payload is kept when no bid fits.
+`bidEligible_ofBid_of_validateBid` shows that a fetched bid that passes the checks of the proposer (`validateBid`) gives a candidate that fits the preferences that those checks read.
+`selectPayload_eq_none_iff` shows that the local payload is kept exactly when no accepted bid that fits beats it, so it wins a tie.
+`selectPayload_map` shows that a change of bids that keeps their signers, terms, values and fit keeps the choice.
 `selectPayload_cap` shows that changing an execution payment at or above its cap to another at or above it keeps the choice, and `bidWeight_lt` that a weight fits in 128 bits.
 The Python tests check the factors 0, 100 and 2^64 - 1 that the source names, and the saturation of a bid's value at 2^64 - 1.
-Four points of the source are decided here, and a reviewer may question them:
+They also check that a bid that pays another address never wins, and the gas limit at both bounds of one step, within one step, below a parent's limit of 2048 and past 2^64 - 1.
+They check that a fee recipient of 19 bytes and a gas limit of 2^64 are refused.
+Five points of the source are decided here, and a reviewer may question them:
 
 - The v4 rule compares a bid in Gwei with the local value that the Engine API gives in Wei; the comparison multiplies the bid's weight by 10^9, so no value is rounded.
 - A bid received on gossip has no cap in the source, so its terms count the whole execution payment, up to the saturation at 2^64 - 1.
 - The source does not order two bids of the same weight; the first one in the list wins, which the Python tests check.
 - What makes a builder payload safe in v3 is the node's choice, so the rule takes the two values once both are valid.
+- The check of the gas limit fails when the parent's limit plus one step passes 2^64 - 1, and the source then has no 64-bit result, so the selection reads such a bid as one that does not fit.
 
 The URL of a builder entry is a JSON string, and its SSZ form holds the UTF-8 bytes of that string.
 EthLib holds it as a Lean string, which is valid UTF-8, within the limit of 2048 bytes (`SszString` in `Serialization/Ssz/Typed/Text.lean`).

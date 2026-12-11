@@ -502,7 +502,7 @@ py_consensus_api_select_payload(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_api_select_payload, args, 2, CONSENSUS_ERROR);
+  return call_pyvalue_export(eth_consensus_api_select_payload, args, 4, CONSENSUS_ERROR);
 }
 
 extern lean_object*
