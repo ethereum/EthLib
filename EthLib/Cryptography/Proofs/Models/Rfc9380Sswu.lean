@@ -7,7 +7,7 @@ public import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
 
 The model follows [RFC 9380 §6.6.2][sswu] over any field, for the curve `y^2 = x^3 + A x + B`.
 
-It covers §6.6.2 and the sign of §4.1, and imports nothing from the implementation.
+It covers §6.6.2, and `sgn0` of §4.1 for `m = 2`, and imports nothing from the implementation.
 
 Over a finite field, when `Z` is not a square and `g(B / (Z A))` is, it always finds a point.
 
@@ -45,10 +45,21 @@ noncomputable def x (A B Z u : F) : F :=
 
 /-- The simplified SWU map of RFC 9380 §6.6.2, with `sqrt` any choice of square root.
 
-Step 8 takes `y = sqrt(g(x))`, and step 9 makes the sign of `y` that of `u`, by `sgn0` of §4.1. -/
+Steps 7 and 8 take `y = sqrt(g(x))`, and step 9 makes the sign of `y` that of `u`, by `sgn0`. -/
 noncomputable def map (sqrt : F → F) (sgn0 : F → Bool) (A B Z u : F) : F × F :=
   let y := sqrt (g A B (x A B Z u))
   (x A B Z u, if sgn0 u = sgn0 y then y else -y)
+
+/-- `sgn0` of RFC 9380 §4.1 for `m = 2`, on `x = x_0 + x_1 I` with coordinates in `ZMod p`.
+
+Each coordinate's sign is the parity of its representative below `p`. -/
+def sgn0Fp2 {p : ℕ} (x0 x1 : ZMod p) : Bool :=
+  -- Steps 1 to 3: `sign_0 = x_0 mod 2`, `zero_0 = x_0 == 0` and `sign_1 = x_1 mod 2`.
+  let sign0 := x0.val % 2 == 1
+  let zero0 := x0 == 0
+  let sign1 := x1.val % 2 == 1
+  -- Steps 4 and 5: `s = sign_0 OR (zero_0 AND sign_1)`.
+  sign0 || (zero0 && sign1)
 
 /-! ## The map lands on the curve -/
 

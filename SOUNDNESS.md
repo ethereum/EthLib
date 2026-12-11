@@ -615,10 +615,11 @@ Those references (`HashToCurve.Affine`, `MapToCurve.Affine`) are transcriptions 
 The map onto `E'` equals a model of RFC 9380 §6.6.2 (`Proofs/Models/Rfc9380Sswu.lean`), which imports nothing from the implementation and works over any Mathlib field.
 Over a finite field, the model always finds a point of `y^2 = x^3 + A x + B` when `A` is nonzero, `Z` is not a square and `g(B / (Z A))` is a square.
 Its point does not depend on the square root chosen, when `sgn0` tells each nonzero root from its negation, as §4.1's `sgn0` does in odd characteristic.
-The RFC also asks that `Z` differ from `-1` and that `g(x) - Z` be irreducible.
+The RFC also asks that `Z` differ from `-1` and that `g(x) - Z` be irreducible, and Appendix H.2 asks for them for its own reasons, not for these theorems.
 The proofs need neither of these, and no odd characteristic: the only step on squares is that two non-squares multiply to a square, which holds in every finite field.
 For `E'` with `Z = -(2 + i)`, `Z` is not a square, since its norm 5 is not a square modulo `p`, and `g(B' / (Z A'))` is, by its norm.
 `Affine.simpleSwu_eq_map_of_sqrt` (`Proofs/Bls/SimpleSwuModel.lean`) then states that the map as written gives the model's point for every choice of square root.
+The model also has `sgn0` of §4.1 for `m = 2` on pairs of `ZMod p`, and the library's `sgn0` equals it through the map to `ZMod p` (`sgn0_eq_spec`), so `Affine.simpleSwu_eq_map_rfc` states the map with the RFC's `sgn0`.
 The model does not cover the straight-line form of Appendix F.2, which the existing theorems above tie to the map as written.
 No model covers the 3-isogeny of Appendix E.3.
 Its rational maps carry 13 constants of `Fp2`, and `Proofs/Bls/Isogeny.lean` checks them in the kernel only on the implementation's field.

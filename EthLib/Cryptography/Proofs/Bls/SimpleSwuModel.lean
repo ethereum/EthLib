@@ -14,6 +14,8 @@ The map of §6.6.2 as written, on `E'` with `Z = -(2 + i)`, equals the model ove
 
 It does so for every choice of square root, since `Z` and `g(B' / (Z A'))` meet the side conditions.
 
+The library's `sgn0` is the `sgn0` of §4.1 for `m = 2`, read on the coordinates in `ZMod p`.
+
 The 3-isogeny of Appendix E.3 has no model here; only the map onto `E'` is compared.
 -/
 
@@ -90,7 +92,7 @@ theorem swuG_eq (x : Fp2) : swuG x = Rfc9380Sswu.g (Aprime : Fp2) Bprime x := by
 
 /-- The map of §6.6.2 as written gives the point of the model, with the library's square root.
 
-By `Rfc9380Sswu.map_eq_of_sqrt`, any other choice of square root gives the same point. -/
+The model's point does not depend on the root, so any other choice gives the same point. -/
 theorem Affine.simpleSwu_eq_map (u : Fp2) :
     Affine.simpleSwu u = .ok (Rfc9380Sswu.map sqrtOrZero Fp2.sgn0 Aprime Bprime Z u) := by
   simp only [Rfc9380Sswu.map, Rfc9380Sswu.x]
@@ -123,5 +125,21 @@ theorem Affine.simpleSwu_eq_map_of_sqrt {sqrt : Fp2 → Fp2}
     Affine.simpleSwu u = .ok (Rfc9380Sswu.map sqrt Fp2.sgn0 Aprime Bprime Z u) := by
   rw [Affine.simpleSwu_eq_map, Rfc9380Sswu.map_eq_of_sqrt (fun _ h => sqrtOrZero_mul_self h) hsqrt
     Fp2.sgn0 (fun _ hy => sgn0_neg_ne hy) aprime_ne_zero Z_not_isSquare isSquare_g_exceptional]
+
+/-- `sgn0` of the library is `sgn0` of RFC 9380 §4.1 for `m = 2`, on the coordinates in `ZMod p`. -/
+theorem sgn0_eq_spec (y : Fp2) :
+    Fp2.sgn0 y = Rfc9380Sswu.sgn0Fp2 (Fp.toZMod y.c0) (Fp.toZMod y.c1) := by
+  have zero : y.c0.isZero = (Fp.toZMod y.c0 == 0) := by
+    rw [Bool.eq_iff_iff, Fp.isZero_iff, beq_iff_eq, ← Fp.toZMod_zero]
+    exact Fp.toZMod.injective.eq_iff.symm
+  simp only [Fp2.sgn0, Rfc9380Sswu.sgn0Fp2, Fp.baseField_sgn0, Fp.baseField_isZero, Fp.val_eq,
+    zero]
+
+/-- The map of §6.6.2 as written gives the model's point, with `sgn0` of §4.1, for every root. -/
+theorem Affine.simpleSwu_eq_map_rfc {sqrt : Fp2 → Fp2}
+    (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a) (u : Fp2) :
+    Affine.simpleSwu u = .ok (Rfc9380Sswu.map sqrt
+      (fun y => Rfc9380Sswu.sgn0Fp2 (Fp.toZMod y.c0) (Fp.toZMod y.c1)) Aprime Bprime Z u) := by
+  rw [Affine.simpleSwu_eq_map_of_sqrt hsqrt, ← funext sgn0_eq_spec]
 
 end EthLib.Cryptography.Bls.HashToCurve
