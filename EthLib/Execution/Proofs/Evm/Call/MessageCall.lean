@@ -273,7 +273,7 @@ theorem incorporateChild_of_success {caller child : Evm fork Meter} (ok : child.
         caller.substate.logs ++ child.substate.logs ∧
       (incorporateChild fork caller child).substate.refundCounter =
         caller.substate.refundCounter + child.substate.refundCounter := by
-  simp [incorporateChild, ok]
+  simp [incorporateChild_eq, ok]
 
 /-- A message that fails passes on no log, no refund, no account to delete and no access. -/
 theorem incorporateChild_of_error {caller child : Evm fork Meter} (failed : child.error.isSome) :
@@ -284,7 +284,7 @@ theorem incorporateChild_of_error {caller child : Evm fork Meter} (failed : chil
       after.substate.accessedAddresses = caller.substate.accessedAddresses ∧
       after.substate.accessedStorageKeys = caller.substate.accessedStorageKeys := by
   have : child.error.isNone = false := by cases h : child.error <;> simp_all
-  simp [incorporateChild, this]
+  simp [incorporateChild_eq, this]
 
 omit [GasMeter Meter] in
 /-- Outside Spurious Dragon to Paris, a failed message leaves the touched accounts alone. -/

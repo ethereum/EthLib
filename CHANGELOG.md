@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Evm.incorporateChild_eq` (new, `Execution/Evm/Call/Child.lean`) states the caller after its child as one record (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  The two sides of the error differ only in the substate, so it is the one conditional field.
+  Eighteen places unfolded the definition and split on the error where the record form needs no split.
+  Eleven unfolded it with a fact about the error that picks one side.
+  These 29 places in 13 files read the lemma now.
+  No statement changes.
+
 - In Lean, `matchBlocks_checkEmptySlots_of_text` and `decodeEra_emptyOffset` (new, `Consensus/Proofs/History/Era.lean`) show that EthLib's reading of empty slots in era files agrees with the SlotIndex text wherever the text reads a block, and reads no block that is not there (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `IsEmptyOffsetText` and `textIndexedSlots` (new, same file) model the reading of the text, in which only an offset of 0 marks an empty slot.
   `textIndexedSlots` is `indexedSlots` with the Version record taken at the index itself, and `textIndexedSlots_eq` (new, same file) shows that it gives a block to each entry whose offset is not 0.

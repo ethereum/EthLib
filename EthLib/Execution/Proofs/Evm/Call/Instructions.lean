@@ -75,7 +75,7 @@ theorem resumeCall_gas_of_error [GasMeter Meter] {caller child after : Evm fork 
   cases h1
   have hn : child.error.isNone = false := by
     cases e : child.error <;> simp_all
-  simp only [advance, hn, Bool.false_eq_true, ite_false, refillStateGas, incorporateChild]
+  simp only [advance, hn, Bool.false_eq_true, ite_false, refillStateGas, incorporateChild_eq]
 
 /-- A callee that succeeds gives the caller back its gas, and no state gas. -/
 theorem resumeCall_gas_of_success [GasMeter Meter] {caller child after : Evm fork Meter}
@@ -86,7 +86,7 @@ theorem resumeCall_gas_of_success [GasMeter Meter] {caller child after : Evm for
   cases h
   obtain ⟨_, -, h1⟩ := Base.bind_ok_iff.mp h1
   cases h1
-  simp only [advance, ok, Option.isNone_none, ite_true, incorporateChild]
+  simp only [advance, ok, Option.isNone_none, ite_true, incorporateChild_eq]
 
 /-- A call that lacks the value runs no message.
 
@@ -184,8 +184,7 @@ theorem byteAtOrZero_resumeCall [GasMeter Meter] {caller child after : Evm fork 
   obtain ⟨_, -, h1⟩ := Base.bind_ok_iff.mp h1
   cases h1
   have hm : (incorporateChild fork caller child).memory = caller.memory := by
-    unfold incorporateChild
-    split <;> rfl
+    rw [incorporateChild_eq]
   have hm' : (if child.error.isNone then incorporateChild fork caller child
       else refillStateGas (incorporateChild fork caller child) newAccount).memory =
       caller.memory := by
@@ -624,9 +623,9 @@ theorem resumeCall_of_error {caller child after : Evm fork Meter}
   cases h1
   simp only [hn, Bool.false_eq_true, ite_false] at hs ⊢
   have hst := (Stack.push_eq_ok_iff.mp hs).2
-  simp only [incorporateChild, hn, Bool.false_eq_true, ite_false, refillStateGas] at hst
+  simp only [incorporateChild_eq, hn, Bool.false_eq_true, ite_false, refillStateGas] at hst
   refine ⟨stack, hst, ?_⟩
-  simp only [incorporateChild, hn, Bool.false_eq_true, ite_false, refillStateGas]
+  simp only [incorporateChild_eq, hn, Bool.false_eq_true, ite_false, refillStateGas]
 
 /-- After a message that fails, the caller has the writes of its state before the call.
 
@@ -667,8 +666,7 @@ theorem size_resumeCall {caller child after : Evm fork Meter} {newAccount : Nat}
   obtain ⟨_, -, h1⟩ := Base.bind_ok_iff.mp h1
   cases h1
   have hc : (incorporateChild fork caller child).memory = caller.memory := by
-    unfold incorporateChild
-    split <;> rfl
+    rw [incorporateChild_eq]
   have hm : (if child.error.isNone then incorporateChild fork caller child
       else refillStateGas (incorporateChild fork caller child) newAccount).memory =
       caller.memory := by

@@ -101,17 +101,36 @@ def incorporateChild (fork : Fork) (caller child : Evm fork Meter) : Evm fork Me
       state := child.state
       substate := { caller.substate with touchedAccounts := touchedOnError fork caller child } }
 
+/-- The caller after its child, with the substate that it gets on each side of the error. -/
+theorem incorporateChild_eq (caller child : Evm fork Meter) :
+    incorporateChild fork caller child =
+      { caller with
+        gas := GasMeter.absorb caller.gas child.gas child.error.isNone
+        state := child.state
+        substate :=
+          if child.error.isNone then
+            { accountsToDelete :=
+                caller.substate.accountsToDelete.insertMany child.substate.accountsToDelete.toList
+              logs := caller.substate.logs ++ child.substate.logs
+              simulatedLogs := caller.substate.simulatedLogs ++ child.substate.simulatedLogs
+              touchedAccounts := touchedOnSuccess fork caller child
+              refundCounter := caller.substate.refundCounter + child.substate.refundCounter
+              accessedAddresses := child.substate.accessedAddresses
+              accessedStorageKeys := child.substate.accessedStorageKeys }
+          else { caller.substate with touchedAccounts := touchedOnError fork caller child } } := by
+  unfold incorporateChild
+  split <;> simp_all
+
 /-- The caller gets back exactly the gas that the child holds. -/
 theorem gasHeld_incorporateChild [LawfulGasMeter Meter] (caller child : Evm fork Meter) :
     GasMeter.gasHeld (incorporateChild fork caller child).gas =
       GasMeter.gasHeld caller.gas + GasMeter.gasHeld child.gas := by
-  unfold incorporateChild
-  split <;> exact LawfulGasMeter.gasHeld_absorb _ _ _
+  rw [incorporateChild_eq]
+  exact LawfulGasMeter.gasHeld_absorb _ _ _
 
 /-- The caller runs after its callee exactly when it ran before. -/
 theorem running_incorporateChild (caller child : Evm fork Meter) :
     (incorporateChild fork caller child).running = caller.running := by
-  unfold incorporateChild
-  split <;> rfl
+  rw [incorporateChild_eq]
 
 end EthLib.Execution.Evm

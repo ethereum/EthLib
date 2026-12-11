@@ -362,8 +362,7 @@ theorem staticTouchStep_resumeCall {caller child after : Evm fork Meter} {touche
     obtain ⟨herr, hlt, hmem⟩ := hrec address ha
     refine ⟨hlt, fun hsd => ?_⟩
     show address ∈ e.substate.touchedAccounts
-    rw [htouch]
-    unfold incorporateChild
+    rw [htouch, incorporateChild_eq]
     simp only [herr, Option.isNone_none, ↓reduceIte]
     refine mem_touchedOnSuccess caller child (Or.inr ⟨hsd, hlt, ?_⟩)
     rcases hmem with hsub | rfl

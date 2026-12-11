@@ -96,10 +96,8 @@ private theorem incorporateChild_withState (caller child : Evm fork Meter)
       child.state.accountExistsAndIsEmpty child.message.currentTarget) :
     incorporateChild fork { caller with state := s } { child with state := s' } =
       { incorporateChild fork caller child with state := s' } := by
-  unfold incorporateChild
-  rw [touchedOnError_withState caller child s s' hempty,
+  rw [incorporateChild_eq, incorporateChild_eq, touchedOnError_withState caller child s s' hempty,
     touchedOnSuccess_withState caller child s s' hempty]
-  split <;> rfl
 
 /-- A call resumes alike from a child with a replaced state, and keeps the state of the child. -/
 private theorem resumeCall_withState (caller child : Evm fork Meter) (s s' : TransactionState)

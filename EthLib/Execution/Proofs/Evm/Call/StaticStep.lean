@@ -117,20 +117,17 @@ theorem staticStep_skipCall {evm after : Evm fork Meter} {gas reservoir : Nat}
 /-- The caller that takes in a child has the state of the child. -/
 theorem state_incorporateChild (caller child : Evm fork Meter) :
     (incorporateChild fork caller child).state = child.state := by
-  unfold incorporateChild
-  split <;> rfl
+  rw [incorporateChild_eq]
 
 /-- The caller that takes in a child keeps its code. -/
 theorem code_incorporateChild (caller child : Evm fork Meter) :
     (incorporateChild fork caller child).code = caller.code := by
-  unfold incorporateChild
-  split <;> rfl
+  rw [incorporateChild_eq]
 
 /-- The caller that takes in a child keeps its message. -/
 theorem message_incorporateChild (caller child : Evm fork Meter) :
     (incorporateChild fork caller child).message = caller.message := by
-  unfold incorporateChild
-  split <;> rfl
+  rw [incorporateChild_eq]
 
 /-- The caller that takes in a child marks an address for deletion when one of two things holds.
 
