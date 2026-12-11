@@ -4,13 +4,18 @@ public import EthLib.Base.Proofs.Except
 public import EthLib.Networking.Quic.Tls.Crypto
 public import EthLib.Base.Proofs.Bytes
 public import EthLib.Cryptography.Proofs.X25519.Agreement
+public import EthLib.Cryptography.Proofs.Secp256r1.Encoding
 public import EthLib.Cryptography.Proofs.Secp256r1.Sign
 public import EthLib.Serialization.Proofs.Der
 
 /-!
 # Proofs: handshake cryptographic checks
 
-X25519 exchanges agree and reject the all-zero result required by RFC 9846 §7.4.2.
+X25519 and P-256 exchanges agree.
+
+X25519 rejects an all-zero result, as RFC 9846 §7.4.2 requires.
+
+No theorem here proves that the handshake is unforgeable.
 
 CertificateVerify uses the certificate's key and the advertised P-256/SHA-256 scheme.
 -/
@@ -71,6 +76,112 @@ theorem sharedSecret_x25519_agree (a b : Vector UInt8 32) :
     sharedSecret 0x001d a (bytesOfVector (X25519.publicKey b)) =
       sharedSecret 0x001d b (bytesOfVector (X25519.publicKey a)) := by
   simp [sharedSecret, X25519.x25519_agree a b, bind, Except.bind]
+
+/-- A P-256 key share is the uncompressed encoding of `d G`, for the scalar `d` of the key. -/
+theorem keyShare_p256_eq_ok_iff (privateKey : Vector UInt8 32) (share : ByteArray) :
+    keyShare 0x0017 privateKey = .ok share ↔
+      ∃ (d : Secp256r1.Fn) (x y : Secp256r1.Fp), readScalar privateKey .privateKey = .ok d ∧
+        Secp256r1.Point.mul d .generator = .affine x y ∧
+        share = (Secp256r1.Point.affine x y).encodeUncompressed := by
+  simp only [keyShare, show (0x0017 : Wire.CodePoint).val = 0x0017 from rfl,
+    show (0x0017 : Nat) ≠ 0x001d from by decide, ↓reduceIte, bind_ok_iff]
+  constructor
+  · rintro ⟨d, hd, h⟩
+    split at h
+    · cases h
+    · rename_i x y hxy
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      exact ⟨d, x, y, hd, hxy, h.symm⟩
+  · rintro ⟨d, x, y, hd, hxy, rfl⟩
+    exact ⟨d, hd, by rw [hxy]; rfl⟩
+
+/-- A P-256 key share succeeds for every key in `[1, n - 1]`, since `d G` is then not `O`. -/
+theorem keyShare_p256_eq_ok_of_valid {privateKey : Vector UInt8 32} {d : Secp256r1.Fn}
+    (hd : readScalar privateKey .privateKey = .ok d) :
+    ∃ x y : Secp256r1.Fp, Secp256r1.Point.mul d .generator = .affine x y ∧
+      keyShare 0x0017 privateKey = .ok (Secp256r1.Point.affine x y).encodeUncompressed := by
+  obtain ⟨x, y, hxy⟩ :=
+    Secp256r1.Point.exists_mul_generator_eq_affine ((readScalar_eq_ok_iff _ _ _).mp hd).2
+  exact ⟨x, y, hxy, (keyShare_p256_eq_ok_iff _ _).mpr ⟨d, x, y, hd, hxy, rfl⟩⟩
+
+/-- P-256 ECDHE returns the secret of SEC 1 v2 §3.3.1 exactly when these hold.
+
+The key reads as a big-endian scalar `d` in `[1, n - 1]`, for the order `n` of the generator.
+
+The share decodes to an uncompressed point `Q` of the curve.
+
+The point `d Q` is not the point at infinity, and the output is its x-coordinate in 32 octets. -/
+theorem sharedSecret_p256_eq_ok_iff (privateKey : Vector UInt8 32) (peer : ByteArray)
+    (output : Vector UInt8 32) :
+    sharedSecret 0x0017 privateKey peer = .ok output ↔
+      ∃ (d : Secp256r1.Fn) (q : Secp256r1.Point) (x y : Secp256r1.Fp),
+        readScalar privateKey .privateKey = .ok d ∧
+        Secp256r1.Point.decodeUncompressed peer = some q ∧
+        Secp256r1.Point.mul d q = .affine x y ∧ output = coordinate x := by
+  simp only [sharedSecret, show (0x0017 : Wire.CodePoint).val = 0x0017 from rfl,
+    show (0x0017 : Nat) ≠ 0x001d from by decide, ↓reduceIte, bind_ok_iff, readP256Share]
+  constructor
+  · rintro ⟨d, hd, q, hq, h⟩
+    split at hq
+    · rename_i q' hq'
+      simp only [Except.ok.injEq] at hq
+      subst hq
+      split at h
+      · cases h
+      · rename_i x y hxy
+        simp only [pure, Except.pure, Except.ok.injEq] at h
+        exact ⟨d, q', x, y, hd, hq', hxy, h.symm⟩
+    · cases hq
+  · rintro ⟨d, q, x, y, hd, hq, hxy, rfl⟩
+    exact ⟨d, hd, q, by rw [hq], by rw [hxy]; rfl⟩
+
+/-- P-256 ECDHE succeeds for every key in `[1, n - 1]` and every share that decodes.
+
+The point `d Q` is then never the point at infinity, since the cofactor is 1 and `n` is prime. -/
+theorem sharedSecret_p256_eq_ok_of_valid {privateKey : Vector UInt8 32} {peer : ByteArray}
+    {d : Secp256r1.Fn} {q : Secp256r1.Point} (hd : readScalar privateKey .privateKey = .ok d)
+    (hq : Secp256r1.Point.decodeUncompressed peer = some q) :
+    ∃ x y : Secp256r1.Fp, Secp256r1.Point.mul d q = .affine x y ∧
+      sharedSecret 0x0017 privateKey peer = .ok (coordinate x) := by
+  obtain ⟨qx, qy, rfl, on, -⟩ := Secp256r1.Point.decodeUncompressed_eq_some_iff.mp hq
+  cases hm : Secp256r1.Point.mul d (.affine qx qy) with
+  | infinity =>
+    exact absurd hm (Secp256r1.Point.mul_ne_infinity ((readScalar_eq_ok_iff _ _ _).mp hd).2 on
+      (by simp))
+  | affine x y =>
+    exact ⟨x, y, rfl, (sharedSecret_p256_eq_ok_iff _ _ _).mpr ⟨d, _, x, y, hd, hq, hm, rfl⟩⟩
+
+/-- Two honest P-256 key shares give both peers the same accepted shared secret.
+
+It is the x-coordinate of `(d e) G`, for the scalars `d` and `e` of the two keys. -/
+theorem sharedSecret_p256_agree {a b : Vector UInt8 32} {shareA shareB : ByteArray}
+    (madeA : keyShare 0x0017 a = .ok shareA) (madeB : keyShare 0x0017 b = .ok shareB) :
+    ∃ (d e : Secp256r1.Fn) (x y : Secp256r1.Fp),
+      readScalar a .privateKey = .ok d ∧ readScalar b .privateKey = .ok e ∧
+      Secp256r1.Point.mul (d * e) .generator = .affine x y ∧
+      sharedSecret 0x0017 a shareB = .ok (coordinate x) ∧
+      sharedSecret 0x0017 b shareA = .ok (coordinate x) := by
+  obtain ⟨d, xa, ya, hd, ha, rfl⟩ := (keyShare_p256_eq_ok_iff a shareA).mp madeA
+  obtain ⟨e, xb, yb, he, hb, rfl⟩ := (keyShare_p256_eq_ok_iff b shareB).mp madeB
+  have onA := Secp256r1.Point.isOnCurve_mul d Secp256r1.Point.isOnCurve_generator
+  have onB := Secp256r1.Point.isOnCurve_mul e Secp256r1.Point.isOnCurve_generator
+  -- Each share decodes to the point it encodes.
+  have decodedA := Secp256r1.Point.decodeUncompressed_encodeUncompressed (ha ▸ onA)
+  have decodedB := Secp256r1.Point.decodeUncompressed_encodeUncompressed (hb ▸ onB)
+  -- Both peers compute `(d e) G`, which is not the point at infinity, since `d e ≠ 0`.
+  have nonzero : d * e ≠ 0 := by
+    have inj := Secp256r1.Fn.toZMod.injective
+    rw [Ne, ← map_eq_zero_iff _ inj, map_mul]
+    exact mul_ne_zero ((map_ne_zero_iff _ inj).mpr ((readScalar_eq_ok_iff a _ d).mp hd).2)
+      ((map_ne_zero_iff _ inj).mpr ((readScalar_eq_ok_iff b _ e).mp he).2)
+  obtain ⟨x, y, hxy⟩ := Secp256r1.Point.exists_mul_generator_eq_affine nonzero
+  have sideA : Secp256r1.Point.mul d (.affine xb yb) = .affine x y := by
+    rw [← hb, Secp256r1.Point.mul_mul d e Secp256r1.Point.isOnCurve_generator, hxy]
+  have sideB : Secp256r1.Point.mul e (.affine xa ya) = .affine x y := by
+    rw [← ha, Secp256r1.Point.mul_mul e d Secp256r1.Point.isOnCurve_generator, mul_comm, hxy]
+  exact ⟨d, e, x, y, hd, he, hxy,
+    (sharedSecret_p256_eq_ok_iff a _ _).mpr ⟨d, _, x, y, hd, decodedB, sideA, rfl⟩,
+    (sharedSecret_p256_eq_ok_iff b _ _).mpr ⟨e, _, x, y, he, decodedA, sideB, rfl⟩⟩
 
 /-- CertificateVerify checks both the P-256/SHA-256 identifier and its strict DER signature. -/
 theorem verifyCertificateVerify_eq_true_iff (algorithm : Wire.CodePoint)

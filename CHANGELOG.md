@@ -15,6 +15,32 @@ Not yet released.
   `CommitteesKept.attestationCommitteesSize` and `CommitteesKept.checkAttestationCommittees` (new, `Consensus/Proofs/Transition/Committees.lean`) carry the walk over the committees and, from Electra, the committee check between two states with the same committees.
   No existing statement changes.
 
+- In Lean, `Run.headerCallList` (new, `Consensus/Proofs/DirectSafety/HeaderCalls.lean`) lists the header calls of a run by replaying each of its blocks up to its operations (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Run.mem_headerCallList` (new, same file) shows that each header call of the run is in the list.
+  `Run.verifyCalls_finite` (new, same file) shows that the header calls of a run are finite.
+  `Run.length_headerCallList_le` (new, same file) bounds the list by `2 * MAX_PROPOSER_SLASHINGS` calls for each block of the run.
+  `Run.stepList` (new, `Consensus/Proofs/Transition/Trace.lean`) lists the values that a function of the steps gives at each step of a run.
+  Its lemmas cover two runs in sequence, membership and length.
+  `Run.headerCallList` and `Run.aggregateCallList` are both instances of it, and the lemmas of each follow from those of `Run.stepList`.
+  `DirectSafety.TwoRuns.stepList` (new, `Consensus/Proofs/DirectSafety/SignedForgery.lean`) joins the lists of the shared, left and right runs of two runs, each run once.
+  `DirectSafety.TwoRuns.mem_stepList` and `DirectSafety.TwoRuns.length_stepList_le` (new, same file) give its membership and its length for a bound on the blocks.
+  `DirectSafety.TwoRuns.headerCallList` (new, `Consensus/Proofs/DirectSafety/SignedForgeryStep.lean`) and `DirectSafety.TwoRunsAggregateForgery.aggregateCallList` are both that join.
+  `DirectSafety.TwoRuns.mem_headerCallList` (new, same file) shows that each header call of the two runs is in it.
+  `DirectSafety.CheckSite.stateBeforeOperations_eq` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) states that the steps before the operations of a checked block reach the state at which they start; both call lists read it.
+  `DirectSafety.twoRunsFailProbability_le_coCdhAdvantage_of_blockCount_le` (new, `SignedForgeryStep.lean`) discharges the list premise of the header-call bound with that list.
+  It assumes a bound `B` on the blocks of the shared, left and right runs of the forger's output, each block counted once.
+  The definitions of `DirectSafety.verifyCalls` and of the two aggregate call lists change; see Changes that break callers.
+
+- In Lean, `sharedSecret_p256_agree` (new, `Networking/Proofs/Quic/Tls/Crypto.lean`) proves P-256 ECDHE agreement for the key share and shared secret functions that the QUIC TLS handshake calls: when both key shares succeed, both peers accept one shared secret, the x-coordinate of `(d e) G`, for the scalars `d` and `e` of the two private keys and the generator `G` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It derives from `sharedSecret_p256_eq_ok_iff` (new, same file), which gives the shared secret as SEC 1 v2 §3.3.1 computes it, and `keyShare_p256_eq_ok_iff` (new, same file), which gives the key share as the uncompressed encoding of `d G`.
+  `Ecdsa.Curve.Laws.mul_mul` (new, `Cryptography/Proofs/Ecdsa/Curve.lean`) states `d (e P) = (d e) P` for a point on a curve that satisfies the shared laws, and `Secp256r1.Point.mul_mul` (new, `Cryptography/Proofs/Secp256r1/Ecdsa.lean`) is its P-256 instance.
+  `Secp256k1.mul_mul_generator_comm` now follows from it; its statement is unchanged.
+  `sharedSecret_p256_eq_ok_of_valid` (new, `Networking/Proofs/Quic/Tls/Crypto.lean`) shows that the P-256 shared secret succeeds for every private key in `[1, n - 1]` and every share that decodes, and `keyShare_p256_eq_ok_of_valid` (new, same file) shows the same for the key share.
+  It reads `Ecdsa.Curve.Laws.mul_ne_infinity` (new, `Cryptography/Proofs/Ecdsa/Curve.lean`), whose P-256 instance is `Secp256r1.Point.mul_ne_infinity` (new, `Cryptography/Proofs/Secp256r1/Ecdsa.lean`); `Secp256k1.mul_ne_infinity` now follows from it, and its statement is unchanged.
+  `Secp256r1.Point.decodeUncompressed_encodeUncompressed` (new, `Cryptography/Proofs/Secp256r1/Encoding.lean`) decodes the uncompressed encoding of a point of the curve other than `O` back to that point.
+  Handshake unforgeability stays open.
+  No existing statement changes.
+
 - In Lean, `branchWins_of_isValidLightClientHeader` (new, `Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) composes the block hash check of a light client header of a fork from Gloas with the branch experiment of `BranchRandomOracle.lean` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Two valid headers with one body root and different block hashes, at slots from Capella that pick one index, win the branch experiment at the depth of that index, with SHA-256 as the node hash.
   `executionBlockHashGindexAtSlot` (new, `Consensus/Proofs/LightClient/Execution.lean`) names the index that the slot picks, and `two_le_executionBlockHashGindexAtSlot` (new, same file) shows that it names a node below the root.
@@ -2889,12 +2915,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `DirectSafety.verifyCalls` (`Consensus/Proofs/DirectSafety/Signatures.lean`) now holds the calls that `DirectSafety.headerCall` (new, same file) gives for the two headers of its accepted checks, so the reads of a header call are written once (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `DirectSafety.headerCall_eq_some_iff` (new, same file) gives the old form: the domain and the signing root compute, and the call holds the key, the root and the signature.
+  So the set is the same, but a proof that builds or takes apart a member with the old anonymous constructor now goes through that lemma.
+
 - In Lean, `isValidLightClientHeader_blockHashBranch` (`Consensus/Proofs/LightClient/Execution.lean`) states its index as `executionBlockHashGindexAtSlot`, definitionally the same as its old `if` chain (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   A caller that simplifies the index adds `executionBlockHashGindexAtSlot` to its simp set.
 
 - In Lean, `DirectSafety.aggregateCalls` (`Consensus/Proofs/DirectSafety/Signatures.lean`) now holds the calls that `DirectSafety.indexedCall` (new, same file) gives for its accepted checks, so the reads of a call are written once (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `DirectSafety.indexedCall_eq_some_iff` (new, same file) gives the old form: the reads of the keys, the domain and the signing root succeed, and the call holds them with the signature.
   So the set is the same, but a proof that builds or takes apart a member with the old anonymous constructor now goes through that lemma.
+  `Run.aggregateCallList` (`Consensus/Proofs/DirectSafety/AttestationCalls.lean`) and `DirectSafety.TwoRunsAggregateForgery.aggregateCallList` (`Consensus/Proofs/DirectSafety/SignedAggregateForgeryStep.lean`) now go through `Run.stepList` and `DirectSafety.TwoRuns.stepList`, with the same values.
+  A proof that unfolds either one also unfolds `Run.stepList` or `DirectSafety.TwoRuns.stepList`, or rewrites with `Run.stepList_append`.
 
 - In Lean, the departure lemmas below change, move or go away, so that the slack bound holds at every fork; migrate each call as listed (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   - `Step.new_validators_unassigned` drops `early`.

@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.DirectSafety.HeaderCalls
 public import EthLib.Consensus.Proofs.DirectSafety.SignedForgery
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiKeyLog
 import EthLib.Base.Proofs.ListFind
@@ -197,6 +198,8 @@ theorem twoRunsFailProbability_le_coCdhAdvantage [NeZero n]
     (adversary : TwoRunsOnlyAdversary preset n)
     (calls : TwoRuns preset → List (BLSPubkey × ByteArray × BLSSignature))
     -- The list of each pair of runs the forger can output holds every header call of the runs.
+    --
+    -- The list that replays the blocks of the runs is such a list.
     (hcalls : ∀ a, ∀ z ∈ support (adversary.runAt a), ∀ call ∈ z.1.headerCalls, call ∈ calls z.1)
     {q H : ℕ} (hq : TwoRunsOnlyHashCallBound adversary q)
     -- The list has at most `H` calls; each costs one hash call, and the game makes one more.
@@ -292,5 +295,37 @@ example {n : ℕ} [NeZero n] (r : TwoRuns preset) (L : List (BLSPubkey × ByteAr
       Set.mem_singleton_iff] at hz
     subst hz
     exact le_refl _
+
+/-- The header calls of the shared, left and right runs of two runs, each listed once. -/
+def TwoRuns.headerCallList (r : TwoRuns preset) : List (BLSPubkey × ByteArray × BLSSignature) :=
+  r.stepList Step.headerCallList
+
+/-- Each header call of two runs is in their list. -/
+theorem TwoRuns.mem_headerCallList (r : TwoRuns preset)
+    {call : BLSPubkey × ByteArray × BLSSignature} (member : call ∈ r.headerCalls) :
+    call ∈ r.headerCallList :=
+  r.mem_stepList _ (member.imp Run.mem_headerCallList Run.mem_headerCallList)
+
+/-- **With the random oracle, the single check rarely accepts an unsigned header call of two runs.**
+
+The shared, left and right runs hold at most `B` blocks in all.
+
+The list has at most two calls for each proposer slashing that a block of the runs may hold. -/
+theorem twoRunsFailProbability_le_coCdhAdvantage_of_blockCount_le [NeZero n]
+    (adversary : TwoRunsOnlyAdversary preset n)
+    {q B : ℕ} (hq : TwoRunsOnlyHashCallBound adversary q)
+    -- Assume that the shared, left and right runs of each output hold at most `B` blocks in all.
+    (hB : ∀ a, ∀ z ∈ support (adversary.runAt a),
+      z.1.shared.blockCount + z.1.left.blockCount + z.1.right.blockCount ≤ B) :
+    twoRunsFailProbability adversary (·.headerCallList) ≤
+      n * ((q + B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) + 1 : ℕ) *
+        coCdhAdvantage Scalar g1 g2
+          (reduction (F := Scalar) g2
+            ((adversary.withCalls (·.headerCallList)).toMulti.toGroup.guess Scalar g1)
+            (q + B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) + 1))) := by
+  refine twoRunsFailProbability_le_coCdhAdvantage adversary _
+    (fun _ z _ _ member => z.1.mem_headerCallList member) hq (fun a z hz => ?_)
+  -- The replay lists at most two calls for each proposer slashing of each block.
+  exact z.1.length_stepList_le _ Run.length_headerCallList_le (hB a z hz)
 
 end EthLib.Consensus.DirectSafety

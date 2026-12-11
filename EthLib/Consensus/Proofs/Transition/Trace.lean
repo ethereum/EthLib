@@ -349,6 +349,74 @@ theorem Run.blockCount_append {a b c : ForkedBeaconState preset}
   | snoc tail step ih =>
     cases step <;> simp only [Run.append, Run.blockCount, ih, Nat.add_assoc]
 
+/-- The values that `f` gives at each step of a run, in the order of the steps. -/
+def Run.stepList {γ : Type}
+    (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ)
+    {first : ForkedBeaconState preset} :
+    {last : ForkedBeaconState preset} → Run config checks first last → List γ
+  | _, .nil => []
+  | _, .snoc pre step => pre.stepList f ++ f step
+
+/-- The values of two runs in sequence are the values of each, in order. -/
+theorem Run.stepList_append {γ : Type}
+    (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ)
+    {a b c : ForkedBeaconState preset} (pre : Run config checks a b)
+    (tail : Run config checks b c) :
+    (pre.append tail).stepList f = pre.stepList f ++ tail.stepList f := by
+  induction tail with
+  | nil => simp [Run.append, Run.stepList]
+  | snoc tail step ih => simp [Run.append, Run.stepList, ih]
+
+/-- The values that `f` gives at a step that a run contains are values of the run. -/
+theorem Run.mem_stepList_of_contains {γ : Type}
+    (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ)
+    {first last before after : ForkedBeaconState preset} {run : Run config checks first last}
+    {step : Step config checks before after} (member : run.Contains step) {value : γ}
+    (inStep : value ∈ f step) : value ∈ run.stepList f := by
+  induction member with
+  | last pre step => exact List.mem_append_right _ inStep
+  | earlier member next ih => exact List.mem_append_left _ (ih inStep)
+
+/-- Each value of a run is a value that `f` gives at some step of the run. -/
+theorem Run.exists_of_mem_stepList {γ : Type}
+    (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ)
+    {first : ForkedBeaconState preset} :
+    ∀ {last : ForkedBeaconState preset} {run : Run config checks first last} {value : γ},
+      value ∈ run.stepList f →
+        ∃ (x y : ForkedBeaconState preset) (step : Step config checks x y),
+          run.Contains step ∧ value ∈ f step
+  | _, .nil, _, member => by simp [Run.stepList] at member
+  | _, .snoc pre step, _, member => by
+    rcases List.mem_append.mp member with earlier | last
+    · obtain ⟨x, y, earlierStep, contained, inStep⟩ := Run.exists_of_mem_stepList f earlier
+      exact ⟨x, y, earlierStep, .earlier contained step, inStep⟩
+    · exact ⟨_, _, step, .last pre step, last⟩
+
+/-- A run gives at most `bound` values for each of its blocks, when `f` gives none at a slot. -/
+theorem Run.length_stepList_le {γ : Type}
+    (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ) (bound : Nat)
+    -- Assume that `f` gives no value at a slot.
+    (slot : ∀ {x y : ForkedBeaconState preset} (ok : advanceSlotAcross config checks x = .ok y),
+      f (.slot ok) = [])
+    -- Assume that `f` gives at most `bound` values at each block.
+    (each : ∀ {fork : Fork} {before after : BeaconState preset fork}
+      (engine : ExecutionEngine preset fork) (signed : SignedBeaconBlock preset fork)
+      (due : upgradeDue config ⟨fork, before⟩ = false)
+      (ok : applySignedBlock config checks engine before signed true = .ok after),
+      (f (.block engine signed due ok)).length ≤ bound)
+    {first : ForkedBeaconState preset} :
+    ∀ {last : ForkedBeaconState preset} (run : Run config checks first last),
+      (run.stepList f).length ≤ run.blockCount * bound
+  | _, .nil => by simp [Run.stepList]
+  | _, .snoc pre step => by
+    have earlier := Run.length_stepList_le f bound slot each pre
+    cases step with
+    | slot ok => simpa [Run.stepList, Run.blockCount, slot ok] using earlier
+    | block engine signed due ok =>
+      have here := each engine signed due ok
+      simp only [Run.stepList, Run.blockCount, List.length_append, Nat.add_mul, Nat.one_mul]
+      omega
+
 /-- A run of empty slots, when the last of them stays before the next fork.
 
 The run has no block step.

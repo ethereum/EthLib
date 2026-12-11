@@ -93,6 +93,11 @@ theorem decodeUncompressed_eq_some_iff {bytes : ByteArray} {point : Point} :
     simp only [size_encodeUncompressed, ↓reduceIte, Base.toOption_eq_some_iff]
     exact decode_encodeUncompressed hon (by simp)
 
+/-- The uncompressed decoder returns each point of the curve other than `O` from its encoding. -/
+theorem decodeUncompressed_encodeUncompressed {x y : Fp} (hp : (affine x y).isOnCurve = true) :
+    decodeUncompressed (affine x y).encodeUncompressed = some (affine x y) :=
+  decodeUncompressed_eq_some_iff.mpr ⟨x, y, rfl, hp, rfl⟩
+
 end Point
 
 end EthLib.Cryptography.Secp256r1

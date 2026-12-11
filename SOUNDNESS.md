@@ -1281,8 +1281,22 @@ That is certificate validation only: a caller-built state in a Finished phase ca
 `completion_secrets_eq_of_inputs` proves that two completions with equal ECDHE secrets and equal hello and server-Finished transcript boundaries report equal schedule secrets.
 That is only the fact that the schedule is a function of those inputs; it does not prove that received key shares yield equal ECDHE secrets or that the peers saw one transcript.
 
-The cryptographic proofs (`Networking/Proofs/Quic/Tls/Crypto.lean`) prove agreement of honest X25519 exchanges, rejection of all-zero X25519 output, and verification of a generated P-256 CertificateVerify under the matching certificate key.
-No theorem proves P-256 ECDHE agreement here or handshake unforgeability.
+The cryptographic proofs (`Networking/Proofs/Quic/Tls/Crypto.lean`) prove agreement of honest X25519 and P-256 exchanges, rejection of all-zero X25519 output, and verification of a generated P-256 CertificateVerify under the matching certificate key.
+`sharedSecret_p256_eq_ok_iff` gives the P-256 shared secret as SEC 1 v2 §3.3.1 computes it.
+It succeeds exactly when three conditions hold.
+The private key reads as a big-endian scalar `d` in `[1, n - 1]`, for the order `n` of the generator `G`.
+The peer share decodes as an uncompressed point `Q` of the curve (`04 || X || Y`, 65 octets).
+The point `d Q` is not the point at infinity.
+The secret is then the x-coordinate of `d Q` in 32 big-endian octets.
+The third condition always holds once the first two do, since `n` is prime and the cofactor is 1.
+`sharedSecret_p256_eq_ok_of_valid` proves it: every key in range and every share that decodes give a secret.
+`keyShare_p256_eq_ok_iff` gives the key share as the uncompressed encoding of `d G`, for such a scalar.
+`keyShare_p256_eq_ok_of_valid` shows that the key share succeeds for every key in range.
+`sharedSecret_p256_agree` derives agreement: when both key shares succeed, both peers accept one shared secret, the x-coordinate of `(d e) G`.
+It takes each peer's share as the other made it, so it does not cover a share changed in transit.
+`Point.mul_mul` (`Cryptography/Proofs/Secp256r1/Ecdsa.lean`) gives the step `d (e G) = (d e) G`, and `d e` is not `0` modulo the prime `n`, so `(d e) G` is not the point at infinity.
+By `keyShare_p256_eq_ok_iff` and `readScalar_eq_ok_iff`, a private key of `0`, or of `n` or more, makes the key share fail, so the agreement theorem does not cover it.
+No theorem proves handshake unforgeability.
 The step theorems do not establish a complete invariant over every state reachable from initialization.
 The Python tests use independently signed libp2p certificates with known private keys and check both groups, both suites and retries against independent shared-secret, signature, HKDF and HMAC calculations.
 They also check malformed negotiation, signatures, Finished values and post-handshake messages.
@@ -11184,7 +11198,21 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The theorem takes, for each pair of runs the forger can output, a list of at most `H` calls that holds every header call, because those calls form a set.
   Without that premise a failing call outside the list is never hashed, and the forger can miss it.
   A caller discharges it with the two signed headers of each proposer slashing in the blocks of the runs.
-  Those are the headers that phase0 `process_proposer_slashing` checks with `bls.Verify`, and no definition in EthLib builds that list yet.
+  Those are the headers that phase0 `process_proposer_slashing` checks with `bls.Verify`.
+  `Run.headerCallList` (`Consensus/Proofs/DirectSafety/HeaderCalls.lean`) builds that list by replaying each block of a run up to its operations.
+  It lists the call of each header of a proposer slashing whose domain and signing root compute, under the key of the proposer in the state the check reads.
+  `Run.mem_headerCallList` (same file) shows that each header call of the run is in that list.
+  `Run.verifyCalls_finite` (same file) shows that the header calls of a run are finite.
+  `Run.length_headerCallList_le` (same file) bounds the list by `2 * MAX_PROPOSER_SLASHINGS` calls for each block of the run, 32 on the mainnet preset.
+  `DirectSafety.twoRunsFailProbability_le_coCdhAdvantage_of_blockCount_le` (`Consensus/Proofs/DirectSafety/SignedForgeryStep.lean`) applies the bound with that list, at `H = B * (2 * MAX_PROPOSER_SLASHINGS)`.
+  It assumes that the shared, left and right runs of each output of the forger have at most `B` blocks in all.
+  `Run.blocks_le_slots` (`Consensus/Proofs/Transition/Trace.lean`) gives a run at most one block for each of its 64-bit slots, so the premise holds at `B = 3 * 2^64`.
+  A useful bound needs a much smaller `B`, which no theorem gives.
+  The solver of the bound is not an algorithm as stated.
+  Its forger decides the win classically: whether a call is among the header calls of the runs, a set.
+  It also names the honest key of a call through a classical choice among the indices that hold the call's key bytes.
+  The list replays the runs, but the win test still asks whether a call is in the set, not in that list.
+  So reading the bound as the advantage of an efficient co-CDH solver needs that test and that choice to be efficient, and the replay to be fast, which no theorem shows.
   The bound covers no other single check of the runs: not the block signature (`verifyBlockSignature`), the RANDAO reveal (`processRandao`), voluntary exits (`processVoluntaryExit`), BLS-to-execution changes (`processBlsToExecutionChange`) or deposit signatures (`isValidDepositMessageSignature`), nor from Gloas the bid and envelope signatures (`verifyExecutionPayloadBidSignature`, `verifyExecutionPayloadEnvelopeSignature`).
   No theorem proves the converse: that every win of `withCalls` is a failure of the assumption.
   Each bound loses `log2 n` bits plus `log2` of its hash-call count against the co-Diffie-Hellman solver: `q` for a forger that names its call, `q + H + 1` for one that outputs only runs.
