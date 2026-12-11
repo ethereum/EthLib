@@ -255,8 +255,8 @@ private theorem attestation {attestation : Attestation preset fork} {parentSlot 
   have flagged : ∀ (current : Bool) (participation : EpochParticipation preset fork),
       QueueKept state (setEpochParticipation state current participation) := by
     intro current participation
-    unfold setEpochParticipation
-    split <;> rfl
+    rw [setEpochParticipation_eq]
+    rfl
   exact (flagged _ _).trans ((increase run.raisedOk).trans last)
 
 private theorem withdrawals {capella : .shapella ≤ fork}

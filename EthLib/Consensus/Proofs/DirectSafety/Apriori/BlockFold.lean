@@ -429,8 +429,8 @@ private theorem processAttestation_kept {fork : Fork}
   -- The state after the proposer reward is the state with the new flags and one balance set.
   obtain ⟨_, raised⟩ := setBalance_ok set
   rw [raised]
-  unfold setEpochParticipation
-  split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  simp only [setEpochParticipation_eq]
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The attestations of a block replay as one operation, one rewards event each. -/
 private theorem guardedReplay_attestations {guard : Ownership → Prop}

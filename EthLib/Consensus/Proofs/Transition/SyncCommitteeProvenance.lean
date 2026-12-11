@@ -213,8 +213,8 @@ private theorem processAttestation {attestation : Attestation preset fork} {pare
     have flags : ∀ (current : Bool) (participation : EpochParticipation preset fork),
         SameSyncCommittees state (setEpochParticipation state current participation) := by
       intro current participation
-      unfold setEpochParticipation
-      split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+      rw [setEpochParticipation_eq]
+      exact ⟨rfl, rfl, rfl, rfl⟩
     exact (flags _ _).trans ((of_writes (writesRegistry_increaseBalance run.raisedOk)).trans last)
   obtain ⟨_, _, _, _, _, recorded, _⟩ := processAttestation_records (Nat.lt_of_not_le altair) ok
   have kept := recordPendingAttestation_ok recorded

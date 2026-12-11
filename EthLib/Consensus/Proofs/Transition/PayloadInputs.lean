@@ -416,8 +416,8 @@ theorem payloadInputs_processAttestation {attestation : Attestation preset fork}
     have flags : ∀ (current : Bool) (participation : EpochParticipation preset fork),
         PayloadInputs state (setEpochParticipation state current participation) := by
       intro current participation
-      unfold setEpochParticipation
-      split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rw [setEpochParticipation_eq]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     exact (flags _ _).trans ((payloadInputs_increaseBalance run.raisedOk).trans last)
   obtain ⟨_, _, _, _, _, recorded, _⟩ :=
     processAttestation_records (Nat.lt_of_not_le altair) computed
@@ -742,8 +742,8 @@ private theorem expectedWithdrawalsKept_processOperations {body : BeaconBlockBod
       have flags : ∀ (current : Bool) (participation : EpochParticipation preset fork),
           ExpectedWithdrawalsKept s (setEpochParticipation s current participation) := by
         intro current participation
-        unfold setEpochParticipation
-        split <;> rfl
+        rw [setEpochParticipation_eq]
+        rfl
       exact laws.trans (flags _ _) (laws.trans (laws.increaseBalance run.raisedOk) last)
     obtain ⟨_, _, _, _, _, recorded, _⟩ :=
       processAttestation_records (Nat.lt_of_not_le altair) ok

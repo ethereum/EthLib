@@ -130,8 +130,7 @@ theorem loadKept_processAttestation {attestation : Attestation preset fork}
     have last : run.result.pendingDeposits = run.raised.pendingDeposits := by
       rw [run.result_writes]
     refine last.trans ((loadKeptLaws.increaseBalance run.raisedOk).2.trans ?_)
-    unfold setEpochParticipation
-    split <;> rfl
+    rw [setEpochParticipation_eq]
   obtain ⟨_, _, _, _, _, recorded, _⟩ :=
     processAttestation_records (Nat.lt_of_not_le altair) computed
   have kept := recordPendingAttestation_ok recorded

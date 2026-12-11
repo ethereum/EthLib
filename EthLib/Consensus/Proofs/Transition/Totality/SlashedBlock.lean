@@ -223,8 +223,7 @@ private theorem same_attestation {s t : BeaconState preset fork}
     have flagged : (setEpochParticipation s
         (attestation.data.target.epoch == getCurrentEpoch s) run.updated).slashings =
           s.slashings := by
-      unfold setEpochParticipation
-      split <;> rfl
+      rw [setEpochParticipation_eq]
     have raised := (same_increase run.raisedOk).trans flagged
     rw [run.result_writes]
     exact raised

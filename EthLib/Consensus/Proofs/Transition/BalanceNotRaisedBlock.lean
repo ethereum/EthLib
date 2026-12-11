@@ -494,8 +494,8 @@ private theorem fixed_processAttestation {attestation : Attestation preset fork}
     have flags : ∀ (current : Bool) (participation : EpochParticipation preset fork),
         FixedZ state (setEpochParticipation state current participation) := by
       intro current participation
-      unfold setEpochParticipation
-      split <;> exact FixedZ.of_eq
+      rw [setEpochParticipation_eq]
+      exact FixedZ.of_eq
     exact (flags _ _).trans ((fixed_increaseBalance run.raisedOk).trans last)
   obtain ⟨_, _, _, _, _, recorded, _⟩ :=
     processAttestation_records (Nat.lt_of_not_le altair) computed

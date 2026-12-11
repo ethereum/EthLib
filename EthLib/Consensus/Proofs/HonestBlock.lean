@@ -295,8 +295,8 @@ private theorem processAttestation_shape {checks : SignatureChecks} {parentSlot 
   obtain ⟨inside, -, raised⟩ := increaseBalance_eq_ok_iff.mp run.raisedOk
   -- The state after the proposer reward is the state with the new flags and one balance set.
   rw [run.result_writes, raised]
-  unfold setEpochParticipation
-  split <;> exact ⟨_, _, _, _, rfl⟩
+  simp only [setEpochParticipation_eq]
+  exact ⟨_, _, _, _, rfl⟩
 
 /-- From Altair, the attestation steps change only balances, flags and pending payments. -/
 private theorem foldlM_processAttestation_shape {checks : SignatureChecks} {parentSlot : Slot}

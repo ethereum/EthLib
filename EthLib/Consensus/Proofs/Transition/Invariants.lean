@@ -684,8 +684,8 @@ theorem frame_processAttesterSlashing {slashing : AttesterSlashing preset fork}
 theorem frame_setEpochParticipation (current : Bool)
     (participation : EpochParticipation preset fork) :
     Frame state (setEpochParticipation state current participation) := by
-  unfold setEpochParticipation
-  split <;> exact Frame.of_validators ⟨rfl, rfl⟩
+  rw [setEpochParticipation_eq]
+  exact Frame.of_validators ⟨rfl, rfl⟩
 
 /-- From Altair, an attestation sets flags, pays the proposer, and from Gloas weighs a payment. -/
 theorem frame_processAttestationAltair {attestation : Attestation preset fork}

@@ -1241,8 +1241,8 @@ private theorem rise_attestation (altair : .altair ≤ fork) {first s t : Beacon
       (attestation.data.target.epoch == getCurrentEpoch s) run.updated) = supply s ∧
       (setEpochParticipation s (attestation.data.target.epoch == getCurrentEpoch s)
         run.updated).slashings = s.slashings := by
-    unfold setEpochParticipation
-    split <;> exact ⟨rfl, rfl⟩
+    rw [setEpochParticipation_eq]
+    exact ⟨rfl, rfl⟩
   have moved : run.numerator.toNat + potential altair first perIncrement.toNat s ≤
       potential altair first perIncrement.toNat run.result := by
     simp only [potential_eq]
@@ -1790,8 +1790,7 @@ private theorem attestation_slashings {s t : BeaconState preset fork} {parentSlo
       rw [run.result_writes]
     rw [last, (increase_facts run.raisedOk).1]
     -- Writing the flags keeps the slashings.
-    unfold setEpochParticipation
-    split <;> rfl
+    rw [setEpochParticipation_eq]
   · obtain ⟨_, _, _, _, _, recorded, _⟩ := processAttestation_records (Nat.lt_of_not_le altair) ok
     have kept := recordPendingAttestation_ok recorded
     split at kept

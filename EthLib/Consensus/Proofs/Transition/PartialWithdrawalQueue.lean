@@ -214,8 +214,8 @@ theorem attestation_departureQueues {fork : Fork} {s t : BeaconState preset fork
     rw [run.result_writes]
     rfl
   rw [last, departureQueues_increase electra run.raisedOk]
-  unfold setEpochParticipation
-  split <;> rfl
+  rw [setEpochParticipation_eq]
+  rfl
 
 /-- Changing withdrawal credentials leaves both departure queues unchanged. -/
 theorem credentials_departureQueues {fork : Fork} {s t : BeaconState preset fork}

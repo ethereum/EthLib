@@ -831,8 +831,8 @@ private theorem Plain.attestation {a b : BeaconState preset fork}
     obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
     have flagged : Plain a (setEpochParticipation a
         (attestation.data.target.epoch == getCurrentEpoch a) run.updated) := by
-      unfold setEpochParticipation
-      split <;> exact Plain.of_validators
+      rw [setEpochParticipation_eq]
+      exact Plain.of_validators
     have raised := flagged.trans (Plain.increase run.raisedOk)
     rw [run.result_writes]
     exact raised.trans Plain.of_validators

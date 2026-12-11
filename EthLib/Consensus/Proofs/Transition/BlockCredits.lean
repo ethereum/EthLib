@@ -210,8 +210,7 @@ private theorem attestation_credit {attestation : Attestation preset fork}
     run.proposerOk, ?_, fun base count big reads => ?_⟩
   · have kept : (setEpochParticipation s (attestation.data.target.epoch == getCurrentEpoch s)
         run.updated).balances = s.balances := by
-      unfold setEpochParticipation
-      split <;> rfl
+      rw [setEpochParticipation_eq]
     have sizes := (sameSizes_increaseBalance run.raisedOk).2
     rw [kept] at sizes
     refine Ledger.of_rise (by rw [registry]) fun v => ?_

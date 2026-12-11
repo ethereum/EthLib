@@ -234,13 +234,26 @@ theorem processAttestation_records {attestation : Attestation preset fork}
   subst validTrue
   exact ⟨_, rfl, rfl, rfl, proposerOk, recorded, indexed, indexedOk, validOk⟩
 
+/-- Writing the flags of an epoch changes only the flags of the current and the previous epoch.
+
+Each of the two fields gets the new flags when it is the epoch written, and keeps its flags else. -/
+theorem setEpochParticipation_eq (state : BeaconState preset fork) (current : Bool)
+    (participation : EpochParticipation preset fork) :
+    setEpochParticipation state current participation =
+      { state with
+        currentEpochParticipation :=
+          if current then fun _ => participation else state.currentEpochParticipation
+        previousEpochParticipation :=
+          if current then state.previousEpochParticipation else fun _ => participation } := by
+  cases current <;> rfl
+
 /-- From Altair, writing the flags of an epoch keeps the sizes of the registry and the balances.
 -/
 theorem sameSizes_setEpochParticipation (current : Bool)
     (participation : EpochParticipation preset fork) :
     SameSizes state (setEpochParticipation state current participation) := by
-  unfold setEpochParticipation
-  split <;> exact SameSizes.refl _
+  rw [setEpochParticipation_eq]
+  exact SameSizes.refl _
 
 /-- Before Deneb, the inclusion deadline passes exactly when two facts hold.
 
