@@ -18,6 +18,8 @@ The reader rebuilds each object from its members, in increasing order of names.
 So the document read back holds the same names and values, though a tree may differ in shape.
 
 A name looked up in a rebuilt object gives the rebuilt value that the object held under it.
+
+A printed number is read through `exists_number_eq_some_of_number`, on the model of RFC 8259.
 -/
 
 @[expose] public section
@@ -477,7 +479,7 @@ The reader reads them as the number rule of the RFC 8259 model does. -/
 private theorem number_digits {s : String} (neg : Bool) (a : Nat)
     (X rest : List Char) (expo : Int) (hr : Good rest)
     (hX : (X = rest ∧ expo = 0) ∨
-      ∃ b, 0 < b ∧ X = 'e' :: '-' :: (Nat.toDigits 10 b ++ rest) ∧ expo = -(b : Int))
+      ∃ b, X = 'e' :: '-' :: (Nat.toDigits 10 b ++ rest) ∧ expo = -(b : Int))
     (p : s.Pos) (hp : after p = (if neg then ['-'] else []) ++ Nat.toDigits 10 a ++ X) :
     ∃ q, number p = some (⟨if neg then -(a : Int) else a, expo⟩, q) ∧ after q = rest := by
   -- The digits of a natural number are digits of the model, with that number as their value.
@@ -493,7 +495,7 @@ private theorem number_digits {s : String} (neg : Bool) (a : Nat)
     · exact .inr ⟨digits a, head?_toDigits_ne_zero a positive⟩
   -- The exponent, when there is one, is a minus sign and the digits of a number.
   obtain ⟨e, exp, rfl⟩ : ∃ e, Models.Rfc8259.Exp e expo ∧ X = e ++ rest := by
-    rcases hX with ⟨rfl, rfl⟩ | ⟨b, -, rfl, rfl⟩
+    rcases hX with ⟨rfl, rfl⟩ | ⟨b, rfl, rfl⟩
     · exact ⟨[], .none, rfl⟩
     · exact ⟨'e' :: '-' :: Nat.toDigits 10 b,
         by simpa [value] using Models.Rfc8259.Exp.minus (.inl rfl) (digits b), by simp⟩
@@ -509,12 +511,12 @@ private theorem number_numText {s : String} (n : JsonNumber) (rest : List Char) 
     ∃ q, number p = some (⟨n.mantissa, -(n.exponent : Int)⟩, q) ∧ after q = rest := by
   obtain ⟨m, e⟩ := n
   have hX : (((if e = 0 then [] else 'e' :: '-' :: Nat.toDigits 10 e) ++ rest) = rest ∧
-      -(e : Int) = 0) ∨ ∃ b, 0 < b ∧
+      -(e : Int) = 0) ∨ ∃ b,
         ((if e = 0 then [] else 'e' :: '-' :: Nat.toDigits 10 e) ++ rest) =
           'e' :: '-' :: (Nat.toDigits 10 b ++ rest) ∧ -(e : Int) = -(b : Int) := by
     by_cases he : e = 0
     · left; simp [he]
-    · right; exact ⟨e, by omega, by simp [he], rfl⟩
+    · right; exact ⟨e, by simp [he], rfl⟩
   simp only [numText, List.append_assoc, Nat.toList_repr] at hp
   rw [Int.repr_eq_ite] at hp
   by_cases hm : 0 ≤ m

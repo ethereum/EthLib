@@ -12,6 +12,10 @@ The decimal digits of a natural number are digits of the grammar of RFC 8259 §6
 They read back as that number, and a positive number has no leading zero.
 
 So the reader takes exactly those digits as the integer part of a number.
+
+`EndsNumber` says that the next character continues no number.
+
+The reader of a number stops before such a character.
 -/
 
 @[expose] public section
