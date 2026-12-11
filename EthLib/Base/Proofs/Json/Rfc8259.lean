@@ -4,13 +4,13 @@ public import EthLib.Base.Proofs.Models.Rfc8259
 public import EthLib.Base.Proofs.Json.Escape
 
 /-!
-# Proofs: the JSON reader reads the grammar of RFC 8259
+# Proofs: the JSON reader returns values of the grammar of RFC 8259
 
-The reader returns a value for a text exactly when the model of [RFC 8259][rfc] derives the text.
+A value that the reader returns for a text is the value that the model of [RFC 8259][rfc] gives it.
 
-The value is then the one that the model gives the text.
+So the reader accepts no text outside the grammar of the model, which has no lone surrogate escape.
 
-The model has no lone surrogate escape, which the reader refuses.
+No theorem here shows that the reader returns a value for every text of the model.
 
 [rfc]: https://www.rfc-editor.org/rfc/rfc8259#section-2
 -/
@@ -243,6 +243,7 @@ private theorem number_eq (p : text.Pos) : number p =
     else fractionStage negative whole p) := by
   rfl
 
+/-- A minus sign is read, or none comes next. -/
 private theorem minusSign_cases (p : text.Pos) :
     (∃ q, minusSign p = (true, q) ∧ after p = '-' :: after q) ∨
       (minusSign p = (false, p) ∧ (after p).head? ≠ some '-') := by
@@ -251,6 +252,7 @@ private theorem minusSign_cases (p : text.Pos) :
   · exact .inl ⟨q, by rw [read], eq⟩
   · exact .inr ⟨by rw [read], head⟩
 
+/-- The letter of an exponent is read, in either case, or none comes next. -/
 private theorem marker_cases (p : text.Pos) :
     (∃ letter q, (letter = 'e' ∨ letter = 'E') ∧ marker p = some q ∧
         after p = letter :: after q) ∨
@@ -262,6 +264,7 @@ private theorem marker_cases (p : text.Pos) :
     · exact .inl ⟨'E', q, .inr rfl, by rw [read, upper], eq⟩
     · exact .inr ⟨by rw [read, upper], head, headUpper⟩
 
+/-- A minus sign or a plus sign is read, or neither comes next. -/
 private theorem exponentSign_cases (p : text.Pos) :
     (∃ q, exponentSign p = (true, q) ∧ after p = '-' :: after q) ∨
       (∃ q, exponentSign p = (false, q) ∧ after p = '+' :: after q) ∨
@@ -292,8 +295,8 @@ private theorem exponentStage_eq_some {negative : Bool} {mantissa fractionCount 
   unfold exponentStage at h
   rcases marker_cases p with ⟨letter, q1, isLetter, marked, eq1⟩ | ⟨marked, -, -⟩
   · obtain ⟨minus, q2, sign, signed⟩ : ∃ minus q2, exponentSign q1 = (minus, q2) ∧
-        ((minus = true ∧ after q1 = '-' :: after q2) ∨ (minus = false ∧ after q1 = '+' :: after q2) ∨
-          (minus = false ∧ q2 = q1)) := by
+        ((minus = true ∧ after q1 = '-' :: after q2) ∨
+          (minus = false ∧ after q1 = '+' :: after q2) ∨ (minus = false ∧ q2 = q1)) := by
       rcases exponentSign_cases q1 with ⟨q2, sign, eq⟩ | ⟨q2, sign, eq⟩ | ⟨sign, -, -⟩
       · exact ⟨true, q2, sign, .inl ⟨rfl, eq⟩⟩
       · exact ⟨false, q2, sign, .inr (.inl ⟨rfl, eq⟩)⟩
@@ -416,6 +419,7 @@ private def ObjectSound (text : String) (fuel : Nat) : Prop :=
       after p = cs ++ closing ++ after q ∧ members = acc.reverse ++ rest ∧
       ((rest = [] ∧ cs = [] ∧ empty = true) ∨ Rfc8259.Members cs (toModelMembers rest))
 
+/-- One more unit of fuel keeps what the reader of an array returns in the model. -/
 private theorem arraySound_succ {n : Nat} (values : ValueSound text n)
     (arrays : ArraySound text n) : ArraySound text (n + 1) := by
   intro p q acc items empty h
@@ -435,39 +439,48 @@ private theorem arraySound_succ {n : Nat} (values : ValueSound text n)
         rfl
       · cases h
     · -- Otherwise a value comes first, then whitespace.
-      cases read : value n p with
-      | none => simp [read] at h
-      | some result =>
-        obtain ⟨item, q1⟩ := result
-        simp only [read, bind, Option.bind] at h
-        obtain ⟨ws, cs1, space, eq1, first⟩ := values read
-        obtain ⟨w1, space1, eq2⟩ := exists_ws_skipWhitespace q1
+      obtain ⟨⟨item, q1⟩, read, h⟩ := Option.bind_eq_some_iff.mp h
+      dsimp only at h
+      obtain ⟨ws, cs1, space, eq1, first⟩ := values read
+      obtain ⟨w1, space1, eq2⟩ := exists_ws_skipWhitespace q1
+      split at h
+      · cases h
+      · rename_i notEnd2
         split at h
-        · cases h
-        · rename_i notEnd2
-          split at h
-          · -- A closing bracket ends the array after its last value.
-            rename_i bracket
-            obtain ⟨rfl, rfl⟩ : (item :: acc).reverse = items ∧ _ = q := by simpa using h
-            refine ⟨ws, cs1, w1 ++ [']'], [item], space, ⟨w1, [], space1, ws_nil, rfl⟩, ?_,
-              by simp, .inr (.one first)⟩
-            rw [eq1, eq2, after_eq_get_cons notEnd2, bracket]
-            simp
-          · split at h
-            · -- A comma, then the other values.
-              rename_i comma
-              obtain ⟨w2, space2, eq3⟩ :=
-                exists_ws_skipWhitespace ((skipWhitespace q1).next notEnd2)
-              obtain ⟨ws2, cs2, closing, rest, space3, close, eq4, rfl, more⟩ := arrays h
-              rcases more with ⟨-, -, absurd⟩ | more
-              · cases absurd
-              · refine ⟨ws, cs1 ++ (w1 ++ ',' :: (w2 ++ ws2)) ++ cs2, closing, item :: rest, space,
-                  close, ?_, by simp,
-                  .inr (.cons first ⟨w1, w2 ++ ws2, space1, ws_append space2 space3, rfl⟩ more)⟩
-                rw [eq1, eq2, after_eq_get_cons notEnd2, comma, eq3, eq4]
-                simp
-            · cases h
+        · -- A closing bracket ends the array after its last value.
+          rename_i bracket
+          obtain ⟨rfl, rfl⟩ : (item :: acc).reverse = items ∧ _ = q := by simpa using h
+          refine ⟨ws, cs1, w1 ++ [']'], [item], space, ⟨w1, [], space1, ws_nil, rfl⟩, ?_,
+            by simp, .inr (.one first)⟩
+          rw [eq1, eq2, after_eq_get_cons notEnd2, bracket]
+          simp
+        · split at h
+          · -- A comma, then the other values.
+            rename_i comma
+            obtain ⟨w2, space2, eq3⟩ :=
+              exists_ws_skipWhitespace ((skipWhitespace q1).next notEnd2)
+            obtain ⟨ws2, cs2, closing, rest, space3, close, eq4, rfl, more⟩ := arrays h
+            rcases more with ⟨-, -, absurd⟩ | more
+            · cases absurd
+            · refine ⟨ws, cs1 ++ (w1 ++ ',' :: (w2 ++ ws2)) ++ cs2, closing, item :: rest, space,
+                close, ?_, by simp,
+                .inr (.cons first ⟨w1, w2 ++ ws2, space1, ws_append space2 space3, rfl⟩ more)⟩
+              rw [eq1, eq2, after_eq_get_cons notEnd2, comma, eq3, eq4]
+              simp
+          · cases h
 
+/-- A character that is read before the rest of a reader comes next in the text. -/
+private theorem expect_bind {α : Type} {p : text.Pos} {c : Char} {k : text.Pos → Option α}
+    {r : α} (h : (expect p c).bind k = some r) : ∃ q, after p = c :: after q ∧ k q = some r := by
+  cases read : expect p c with
+  | none =>
+    rw [read] at h
+    cases h
+  | some q =>
+    rw [read] at h
+    exact ⟨q, after_of_expect read, h⟩
+
+/-- One more unit of fuel keeps what the reader of an object returns in the model. -/
 private theorem objectSound_succ {n : Nat} (values : ValueSound text n)
     (objects : ObjectSound text n) : ObjectSound text (n + 1) := by
   intro p q acc members empty h
@@ -490,73 +503,53 @@ private theorem objectSound_succ {n : Nat} (values : ValueSound text n)
     · split at h
       · -- Otherwise a member comes first: a string, a colon and a value, then whitespace.
         rename_i quote
-        cases readKey : string n (p.next notEnd) "" with
-        | none => simp [readKey] at h
-        | some result =>
-          obtain ⟨key, q1⟩ := result
-          simp only [readKey, bind, Option.bind] at h
-          obtain ⟨ks, name, eq1, chars, rfl⟩ := exists_unescapes_of_string_eq_some n readKey
-          obtain ⟨w1, space1, eq2⟩ := exists_ws_skipWhitespace q1
-          cases readColon : expect (skipWhitespace q1) ':' with
-          | none => simp [readColon] at h
-          | some q2 =>
-            simp only [readColon] at h
-            have eq3 := after_of_expect readColon
-            cases readValue : value n q2 with
-            | none => simp [readValue] at h
-            | some result =>
-              obtain ⟨item, q3⟩ := result
-              simp only [readValue] at h
-              obtain ⟨w2, cs1, space2, eq4, first⟩ := values readValue
-              obtain ⟨w3, space3, eq5⟩ := exists_ws_skipWhitespace q3
-              have member := unescapes_iff_chars.mp chars
-              have colon : Rfc8259.Structural ':' (w1 ++ ':' :: w2) := ⟨w1, w2, space1, space2, rfl⟩
-              split at h
-              · cases h
-              · rename_i notEnd2
-                split at h
-                · -- A closing brace ends the object after its last member.
-                  rename_i brace
-                  obtain ⟨rfl, rfl⟩ :
-                      (("" ++ String.ofList name, item) :: acc).reverse = members ∧ _ = q := by
-                    simpa using h
-                  refine ⟨'"' :: ks ++ '"' :: (w1 ++ ':' :: w2) ++ cs1, w3 ++ ['}'],
-                    [("" ++ String.ofList name, item)], ⟨w3, [], space3, ws_nil, rfl⟩, ?_, by simp,
-                    .inr ?_⟩
-                  · rw [after_eq_get_cons notEnd, quote, eq1, eq2, eq3, eq4, eq5,
-                      after_eq_get_cons notEnd2, brace]
-                    simp
-                  · simpa [toModelMembers] using Rfc8259.Members.one member colon first
-                · split at h
-                  · -- A comma, then the other members.
-                    rename_i comma
-                    obtain ⟨w4, space4, eq6⟩ :=
-                      exists_ws_skipWhitespace ((skipWhitespace q3).next notEnd2)
-                    obtain ⟨cs2, closing, rest, close, eq7, rfl, more⟩ := objects h
-                    rcases more with ⟨-, -, absurd⟩ | more
-                    · cases absurd
-                    · refine ⟨'"' :: ks ++ '"' :: (w1 ++ ':' :: w2) ++ cs1 ++ (w3 ++ ',' :: w4) ++ cs2,
-                        closing, ("" ++ String.ofList name, item) :: rest, close, ?_, by simp,
-                        .inr ?_⟩
-                      · rw [after_eq_get_cons notEnd, quote, eq1, eq2, eq3, eq4, eq5,
-                          after_eq_get_cons notEnd2, comma, eq6, eq7]
-                        simp
-                      · simpa [toModelMembers] using
-                          Rfc8259.Members.cons member colon first ⟨w3, w4, space3, space4, rfl⟩ more
-                  · cases h
+        obtain ⟨⟨key, q1⟩, readKey, h⟩ := Option.bind_eq_some_iff.mp h
+        dsimp only at h
+        obtain ⟨ks, name, eq1, chars, rfl⟩ := exists_unescapes_of_string_eq_some n readKey
+        obtain ⟨w1, space1, eq2⟩ := exists_ws_skipWhitespace q1
+        obtain ⟨q2, eq3, h⟩ := expect_bind h
+        obtain ⟨⟨item, q3⟩, readValue, h⟩ := Option.bind_eq_some_iff.mp h
+        dsimp only at h
+        obtain ⟨w2, cs1, space2, eq4, first⟩ := values readValue
+        obtain ⟨w3, space3, eq5⟩ := exists_ws_skipWhitespace q3
+        have member := unescapes_iff_chars.mp chars
+        have colon : Rfc8259.Structural ':' (w1 ++ ':' :: w2) := ⟨w1, w2, space1, space2, rfl⟩
+        split at h
+        · cases h
+        · rename_i notEnd2
+          split at h
+          · -- A closing brace ends the object after its last member.
+            rename_i brace
+            obtain ⟨rfl, rfl⟩ :
+                (("" ++ String.ofList name, item) :: acc).reverse = members ∧ _ = q := by
+              simpa using h
+            refine ⟨'"' :: ks ++ '"' :: (w1 ++ ':' :: w2) ++ cs1, w3 ++ ['}'],
+              [("" ++ String.ofList name, item)], ⟨w3, [], space3, ws_nil, rfl⟩, ?_, by simp,
+              .inr ?_⟩
+            · rw [after_eq_get_cons notEnd, quote, eq1, eq2, eq3, eq4, eq5,
+                after_eq_get_cons notEnd2, brace]
+              simp
+            · simpa [toModelMembers] using Rfc8259.Members.one member colon first
+          · split at h
+            · -- A comma, then the other members.
+              rename_i comma
+              obtain ⟨w4, space4, eq6⟩ :=
+                exists_ws_skipWhitespace ((skipWhitespace q3).next notEnd2)
+              obtain ⟨cs2, closing, rest, close, eq7, rfl, more⟩ := objects h
+              rcases more with ⟨-, -, absurd⟩ | more
+              · cases absurd
+              · refine ⟨'"' :: ks ++ '"' :: (w1 ++ ':' :: w2) ++ cs1 ++ (w3 ++ ',' :: w4) ++ cs2,
+                  closing, ("" ++ String.ofList name, item) :: rest, close, ?_, by simp,
+                  .inr ?_⟩
+                · rw [after_eq_get_cons notEnd, quote, eq1, eq2, eq3, eq4, eq5,
+                    after_eq_get_cons notEnd2, comma, eq6, eq7]
+                  simp
+                · simpa [toModelMembers] using
+                    Rfc8259.Members.cons member colon first ⟨w3, w4, space3, space4, rfl⟩ more
+            · cases h
       · cases h
 
-/-- A character that is read before the rest of a reader comes next in the text. -/
-private theorem expect_bind {α : Type} {p : text.Pos} {c : Char} {k : text.Pos → Option α}
-    {r : α} (h : (expect p c).bind k = some r) : ∃ q, after p = c :: after q ∧ k q = some r := by
-  cases read : expect p c with
-  | none =>
-    rw [read] at h
-    cases h
-  | some q =>
-    rw [read] at h
-    exact ⟨q, after_of_expect read, h⟩
-
+/-- One more unit of fuel keeps what the reader of a value returns in the model. -/
 private theorem valueSound_succ {n : Nat} (arrays : ArraySound text n)
     (objects : ObjectSound text n) : ValueSound text (n + 1) := by
   intro p q v h
@@ -571,51 +564,42 @@ private theorem valueSound_succ {n : Nat} (arrays : ArraySound text n)
     split at h
     · -- A string.
       rename_i quote
-      cases readString : string n ((skipWhitespace p).next notEnd) "" with
-      | none => simp [readString] at h
-      | some result =>
-        obtain ⟨content, q1⟩ := result
-        simp only [readString, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        obtain ⟨ks, chars, eq2, un, rfl⟩ := exists_unescapes_of_string_eq_some n readString
-        refine ⟨w0, '"' :: ks ++ ['"'], space0, by rw [eq0, start, quote, eq2]; simp, ?_⟩
-        simpa [Value.toModel] using Rfc8259.Value.string (unescapes_iff_chars.mp un)
+      obtain ⟨⟨content, q1⟩, readString, h⟩ := Option.bind_eq_some_iff.mp h
+      simp only [pure, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      obtain ⟨ks, chars, eq2, un, rfl⟩ := exists_unescapes_of_string_eq_some n readString
+      refine ⟨w0, '"' :: ks ++ ['"'], space0, by rw [eq0, start, quote, eq2]; simp, ?_⟩
+      simpa [Value.toModel] using Rfc8259.Value.string (unescapes_iff_chars.mp un)
     · split at h
       · -- An object.
         rename_i brace
-        cases readObject : object n (skipWhitespace ((skipWhitespace p).next notEnd)) [] true with
-        | none => simp [readObject] at h
-        | some result =>
-          obtain ⟨members, q1⟩ := result
-          simp only [readObject, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl⟩ := h
-          obtain ⟨cs, closing, rest, close, eq2, rfl, more⟩ := objects readObject
-          have opening : Rfc8259.Structural '{' ('{' :: w1) := ⟨[], w1, ws_nil, space1, rfl⟩
-          rcases more with ⟨rfl, rfl, -⟩ | more
-          · refine ⟨w0, '{' :: w1 ++ closing, space0, by rw [eq0, start, brace, eq1, eq2]; simp, ?_⟩
-            simpa [Value.toModel, toModelMembers] using Rfc8259.Value.emptyObject opening close
-          · refine ⟨w0, '{' :: w1 ++ cs ++ closing, space0,
-              by rw [eq0, start, brace, eq1, eq2]; simp, ?_⟩
-            simpa [Value.toModel] using Rfc8259.Value.object opening more close
+        obtain ⟨⟨members, q1⟩, readObject, h⟩ := Option.bind_eq_some_iff.mp h
+        simp only [pure, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        obtain ⟨cs, closing, rest, close, eq2, rfl, more⟩ := objects readObject
+        have opening : Rfc8259.Structural '{' ('{' :: w1) := ⟨[], w1, ws_nil, space1, rfl⟩
+        rcases more with ⟨rfl, rfl, -⟩ | more
+        · refine ⟨w0, '{' :: w1 ++ closing, space0, by rw [eq0, start, brace, eq1, eq2]; simp, ?_⟩
+          simpa [Value.toModel, toModelMembers] using Rfc8259.Value.emptyObject opening close
+        · refine ⟨w0, '{' :: w1 ++ cs ++ closing, space0,
+            by rw [eq0, start, brace, eq1, eq2]; simp, ?_⟩
+          simpa [Value.toModel] using Rfc8259.Value.object opening more close
       · split at h
         · -- An array.
           rename_i bracket
-          cases readArray : array n (skipWhitespace ((skipWhitespace p).next notEnd)) [] true with
-          | none => simp [readArray] at h
-          | some result =>
-            obtain ⟨items, q1⟩ := result
-            simp only [readArray, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at h
-            obtain ⟨rfl, rfl⟩ := h
-            obtain ⟨w2, cs, closing, rest, space2, close, eq2, rfl, more⟩ := arrays readArray
-            have opening : Rfc8259.Structural '[' ('[' :: (w1 ++ w2)) :=
-              ⟨[], w1 ++ w2, ws_nil, ws_append space1 space2, rfl⟩
-            rcases more with ⟨rfl, rfl, -⟩ | more
-            · refine ⟨w0, '[' :: (w1 ++ w2) ++ closing, space0,
-                by rw [eq0, start, bracket, eq1, eq2]; simp, ?_⟩
-              simpa [Value.toModel, toModelItems] using Rfc8259.Value.emptyArray opening close
-            · refine ⟨w0, '[' :: (w1 ++ w2) ++ cs ++ closing, space0,
-                by rw [eq0, start, bracket, eq1, eq2]; simp, ?_⟩
-              simpa [Value.toModel] using Rfc8259.Value.array opening more close
+          obtain ⟨⟨items, q1⟩, readArray, h⟩ := Option.bind_eq_some_iff.mp h
+          simp only [pure, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          obtain ⟨w2, cs, closing, rest, space2, close, eq2, rfl, more⟩ := arrays readArray
+          have opening : Rfc8259.Structural '[' ('[' :: (w1 ++ w2)) :=
+            ⟨[], w1 ++ w2, ws_nil, ws_append space1 space2, rfl⟩
+          rcases more with ⟨rfl, rfl, -⟩ | more
+          · refine ⟨w0, '[' :: (w1 ++ w2) ++ closing, space0,
+              by rw [eq0, start, bracket, eq1, eq2]; simp, ?_⟩
+            simpa [Value.toModel, toModelItems] using Rfc8259.Value.emptyArray opening close
+          · refine ⟨w0, '[' :: (w1 ++ w2) ++ cs ++ closing, space0,
+              by rw [eq0, start, bracket, eq1, eq2]; simp, ?_⟩
+            simpa [Value.toModel] using Rfc8259.Value.array opening more close
         · split at h
           · -- The literal name of true.
             rename_i letter
@@ -642,15 +626,11 @@ private theorem valueSound_succ {n : Nat} (arrays : ArraySound text n)
                 obtain ⟨rfl, rfl⟩ : Value.null = v ∧ q3 = q := by simpa using h
                 exact ⟨w0, _, space0, by rw [eq0, start, letter, e1, e2, e3]; simp, .nullName⟩
               · -- Otherwise a number.
-                cases readNumber : number (skipWhitespace p) with
-                | none => simp [readNumber] at h
-                | some result =>
-                  obtain ⟨num, q1⟩ := result
-                  simp only [readNumber, bind, Option.bind, pure, Option.some.injEq,
-                    Prod.mk.injEq] at h
-                  obtain ⟨rfl, rfl⟩ := h
-                  obtain ⟨cs, eq2, isNumber⟩ := exists_number_of_number_eq_some readNumber
-                  exact ⟨w0, cs, space0, by rw [eq0, eq2]; simp, .number isNumber⟩
+                obtain ⟨⟨num, q1⟩, readNumber, h⟩ := Option.bind_eq_some_iff.mp h
+                simp only [pure, Option.some.injEq, Prod.mk.injEq] at h
+                obtain ⟨rfl, rfl⟩ := h
+                obtain ⟨cs, eq2, isNumber⟩ := exists_number_of_number_eq_some readNumber
+                exact ⟨w0, cs, space0, by rw [eq0, eq2]; simp, .number isNumber⟩
 
 /-- At any fuel, what the three readers return is in the model. -/
 private theorem sound (text : String) :
@@ -666,18 +646,15 @@ private theorem sound (text : String) :
 theorem jsonText_of_read {text : String} {v : Value} (h : read text = some v) :
     Rfc8259.JsonText text.toList v.toModel := by
   unfold read at h
-  cases readValue : value (2 * text.length + 1) text.startPos with
-  | none => simp [readValue] at h
-  | some result =>
-    obtain ⟨document, rest⟩ := result
-    simp only [readValue, bind, Option.bind] at h
-    split at h
-    · rename_i atEnd
-      obtain rfl : document = v := by simpa using h
-      obtain ⟨ws, cs, space, eq, isValue⟩ := (sound text _).1 readValue
-      obtain ⟨trailing, space2, eq2⟩ := exists_ws_skipWhitespace rest
-      rw [atEnd, after_eq_nil_iff.mpr rfl, List.append_nil] at eq2
-      exact ⟨ws, cs, trailing, space, isValue, space2, by rw [← after_startPos, eq, eq2]⟩
-    · cases h
+  obtain ⟨⟨document, rest⟩, readValue, h⟩ := Option.bind_eq_some_iff.mp h
+  dsimp only at h
+  split at h
+  · rename_i atEnd
+    obtain rfl : document = v := by simpa using h
+    obtain ⟨ws, cs, space, eq, isValue⟩ := (sound text _).1 readValue
+    obtain ⟨trailing, space2, eq2⟩ := exists_ws_skipWhitespace rest
+    rw [atEnd, after_eq_nil_iff.mpr rfl, List.append_nil] at eq2
+    exact ⟨ws, cs, trailing, space, isValue, space2, by rw [← after_startPos, eq, eq2]⟩
+  · cases h
 
 end EthLib.Base.Json

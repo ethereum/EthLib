@@ -5,6 +5,8 @@ module
 
 The model follows the grammar of [RFC 8259][rfc] §§2 to 7, and gives each text the value it writes.
 
+RFC 8259 gives a text no value, so the value is a choice of the model.
+
 It imports nothing from the reader.
 
 Not in RFC 8259: the grammar of §7 admits a lone surrogate escape, and the model has none.
