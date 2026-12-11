@@ -414,7 +414,7 @@ theorem grounded_of_ofAnchor {config : ChainConfig} {transition : TransitionConf
     have hOne : ∀ pow, (pow.isSome ↔ anchor.fork < .paris) →
         (⟨config, transition, (∅ : ByHash KnownBlock).insert hash
           ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow, .valid post⟩,
-          ⟨hash, ZERO_HASH, ZERO_HASH⟩, none, []⟩ : Node).Grounded := by
+          ⟨hash, ZERO_HASH, ZERO_HASH⟩, none, [], none⟩ : Node).Grounded := by
       intro pow hp
       have hl : ∀ (other : Hash32) b, ((∅ : ByHash KnownBlock).insert hash
           ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow, .valid post⟩)[other]? =
@@ -521,6 +521,7 @@ theorem Reachable.grounded {start : Node} (hg : start.Grounded) (hc : start.Cons
   | forkchoiceUpdatedBuild builder version params hr ih =>
     exact ih.forkchoiceUpdatedBuildStep (hr.consistent hc) builder
   | getPayload setup version id _ ih => exact ih
+  | adoptCustody columns _ ih => exact ih.of_blocks rfl rfl
 
 end Node
 

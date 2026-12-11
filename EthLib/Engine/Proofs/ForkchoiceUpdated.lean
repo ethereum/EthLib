@@ -554,30 +554,35 @@ theorem forkchoiceStateOfJson_eq_ok_iff {j : Lean.Json} {s : ForkchoiceState} :
     simp only [bind_ok_iff, Json.liftM_eq_ok_iff, field_eq_ok_iff]
     exact ⟨head, hl1, _, hf1, safe, hl2, _, hf2, fin, hl3, _, hf3, rfl⟩
 
-/-- The parameters decode exactly when they are a JSON array of the state and the attributes.
+/-- The parameters are those that the decoder with the custody columns gives, without the columns.
+-/
+theorem forkchoiceUpdatedParams_eq_map (version : Nat) (params : Lean.Json) :
+    forkchoiceUpdatedParams version params =
+      (fun r => (r.1, r.2.1)) <$> forkchoiceUpdatedParamsWithCustody version params := by
+  unfold forkchoiceUpdatedParams
+  cases forkchoiceUpdatedParamsWithCustody version params <;> rfl
 
-The attributes may be absent, and from version 4 the custody columns may follow them.
+/-- The parameters decode with their custody columns exactly when they form a JSON array.
 
-The first value must decode as a forkchoice state.
+It holds the state, then the attributes, then from version 4 the custody columns.
 
-The second value, `null` when absent, must be `null` or an object.
+A value that is absent reads as `null`, and `null` columns are none.
 
-The custody columns, `null` when absent, must decode.
-
-The result is that state, and the payload attributes when they are an object. -/
-theorem forkchoiceUpdatedParams_eq_ok_iff {version : Nat} {params : Lean.Json}
-    {r : ForkchoiceState × Option Lean.Json} :
-    forkchoiceUpdatedParams version params = .ok r ↔
-      ∃ stateJson attributes custody s,
-        ((params = .arr #[stateJson, attributes] ∨ params = .arr #[stateJson] ∧ attributes = .null) ∧
+The state and the columns must decode, and the attributes must be `null` or an object. -/
+theorem forkchoiceUpdatedParamsWithCustody_eq_ok_iff {version : Nat} {params : Lean.Json}
+    {r : ForkchoiceState × Option Lean.Json × Option (Vector UInt8 16)} :
+    forkchoiceUpdatedParamsWithCustody version params = .ok r ↔
+      ∃ stateJson attributes custody s columns,
+        ((params = .arr #[stateJson, attributes] ∨
+            params = .arr #[stateJson] ∧ attributes = .null) ∧
             custody = .null ∨
           4 ≤ version ∧ params = .arr #[stateJson, attributes, custody]) ∧
         forkchoiceStateOfJson stateJson = .ok s ∧
-        (∃ columns, custodyColumnsOfJson custody = .ok columns) ∧
-        (attributes = .null ∧ r = (s, none) ∨
-          ∃ kvs, attributes = .obj kvs ∧ r = (s, some (.obj kvs))) := by
+        custodyColumnsOfJson custody = .ok columns ∧
+        (attributes = .null ∧ r = (s, none, columns) ∨
+          ∃ kvs, attributes = .obj kvs ∧ r = (s, some (.obj kvs), columns)) := by
   have hNull : custodyColumnsOfJson .null = .ok none := rfl
-  unfold forkchoiceUpdatedParams
+  unfold forkchoiceUpdatedParamsWithCustody
   cases params with
   | arr items =>
     obtain ⟨l⟩ := items
@@ -601,6 +606,55 @@ theorem forkchoiceUpdatedParams_eq_ok_iff {version : Nat} {params : Lean.Json}
     | _ :: _ :: _ :: _ :: _ => simp [paramsArray, bind, Except.bind, pure, Except.pure]
   | _ => simp [paramsArray, bind, Except.bind]
 
+/-- The parameters decode exactly when they are a JSON array of the state and the attributes.
+
+The attributes may be absent, and from version 4 the custody columns may follow them.
+
+The first value must decode as a forkchoice state.
+
+The second value, `null` when absent, must be `null` or an object.
+
+The custody columns, `null` when absent, must decode.
+
+The result is that state, and the payload attributes when they are an object. -/
+theorem forkchoiceUpdatedParams_eq_ok_iff {version : Nat} {params : Lean.Json}
+    {r : ForkchoiceState × Option Lean.Json} :
+    forkchoiceUpdatedParams version params = .ok r ↔
+      ∃ stateJson attributes custody s,
+        ((params = .arr #[stateJson, attributes] ∨
+            params = .arr #[stateJson] ∧ attributes = .null) ∧
+            custody = .null ∨
+          4 ≤ version ∧ params = .arr #[stateJson, attributes, custody]) ∧
+        forkchoiceStateOfJson stateJson = .ok s ∧
+        (∃ columns, custodyColumnsOfJson custody = .ok columns) ∧
+        (attributes = .null ∧ r = (s, none) ∨
+          ∃ kvs, attributes = .obj kvs ∧ r = (s, some (.obj kvs))) := by
+  rw [forkchoiceUpdatedParams_eq_map]
+  constructor
+  · intro h
+    cases hw : forkchoiceUpdatedParamsWithCustody version params with
+    | error e =>
+      rw [hw] at h
+      cases h
+    | ok r' =>
+      rw [hw] at h
+      cases h
+      obtain ⟨stateJson, attributes, custody, s, columns, hShape, hs, hc, hr⟩ :=
+        forkchoiceUpdatedParamsWithCustody_eq_ok_iff.mp hw
+      refine ⟨stateJson, attributes, custody, s, hShape, hs, ⟨columns, hc⟩, ?_⟩
+      rcases hr with ⟨ha, rfl⟩ | ⟨kvs, ha, rfl⟩
+      · exact .inl ⟨ha, rfl⟩
+      · exact .inr ⟨kvs, ha, rfl⟩
+  · rintro ⟨stateJson, attributes, custody, s, hShape, hs, ⟨columns, hc⟩, hr⟩
+    have hw : forkchoiceUpdatedParamsWithCustody version params = .ok (r.1, r.2, columns) := by
+      apply forkchoiceUpdatedParamsWithCustody_eq_ok_iff.mpr
+      refine ⟨stateJson, attributes, custody, s, columns, hShape, hs, hc, ?_⟩
+      rcases hr with ⟨ha, rfl⟩ | ⟨kvs, ha, rfl⟩
+      · exact .inl ⟨ha, rfl⟩
+      · exact .inr ⟨kvs, ha, rfl⟩
+    rw [hw]
+    rfl
+
 /-- Payload attributes that are neither `null` nor an object are an invalid parameter.
 
 That holds for every version and every forkchoice state that decodes.
@@ -611,7 +665,7 @@ theorem forkchoiceUpdatedParams_not_object {version : Nat} {stateJson attributes
     (hNull : attributes ≠ .null) (hObj : ∀ kvs, attributes ≠ .obj kvs) :
     forkchoiceUpdatedParams version (.arr #[stateJson, attributes]) =
       .error (.invalidParams "payloadAttributes: not an object") := by
-  unfold forkchoiceUpdatedParams
+  unfold forkchoiceUpdatedParams forkchoiceUpdatedParamsWithCustody
   cases attributes <;> simp_all [paramsArray, bind, Except.bind, pure, Except.pure]
 
 /-- From version 4, custody columns that decode leave the parameters as they are without them. -/
@@ -622,8 +676,86 @@ theorem forkchoiceUpdatedParams_custody {version : Nat} (four : 4 ≤ version)
       forkchoiceUpdatedParams version (.arr #[stateJson, attributes]) := by
   have hNull : custodyColumnsOfJson .null = .ok none := rfl
   cases hs : forkchoiceStateOfJson stateJson <;> cases attributes <;>
-    simp [forkchoiceUpdatedParams, paramsArray, four, decoded, hNull, hs, bind, Except.bind,
-      pure, Except.pure]
+    simp [forkchoiceUpdatedParams, forkchoiceUpdatedParamsWithCustody, paramsArray, four, decoded,
+      hNull, hs, bind, Except.bind, pure, Except.pure]
+
+/-- From version 4, a request whose parameters decode gives the columns of its third value.
+
+That value is 16 bytes, which give those columns, or `null`, which gives none. -/
+theorem forkchoiceUpdatedCustody_of_decoded {version : Nat} (four : 4 ≤ version)
+    {stateJson attributes custody : Lean.Json} {s : ForkchoiceState}
+    {columns : Option (Vector UInt8 16)} (hs : forkchoiceStateOfJson stateJson = .ok s)
+    (ha : attributes = .null ∨ ∃ kvs, attributes = .obj kvs)
+    (decoded : custodyColumnsOfJson custody = .ok columns) :
+    forkchoiceUpdatedCustody version (.arr #[stateJson, attributes, custody]) = columns := by
+  have hp : ∃ r, forkchoiceUpdatedParamsWithCustody version
+      (.arr #[stateJson, attributes, custody]) = .ok (s, r, columns) := by
+    rcases ha with rfl | ⟨kvs, rfl⟩
+    · exact ⟨none, forkchoiceUpdatedParamsWithCustody_eq_ok_iff.mpr
+        ⟨stateJson, .null, custody, s, columns, .inr ⟨four, rfl⟩, hs, decoded, .inl ⟨rfl, rfl⟩⟩⟩
+    · exact ⟨some (.obj kvs), forkchoiceUpdatedParamsWithCustody_eq_ok_iff.mpr
+        ⟨stateJson, .obj kvs, custody, s, columns, .inr ⟨four, rfl⟩, hs, decoded,
+          .inr ⟨kvs, rfl, rfl⟩⟩⟩
+  obtain ⟨r, hp⟩ := hp
+  unfold forkchoiceUpdatedCustody
+  rw [hp]
+
+/-- A request gives custody columns exactly when, from version 4, it has three values that decode.
+
+Its third value must then be the 16 bytes of the columns, and not `null`. -/
+theorem forkchoiceUpdatedCustody_eq_some_iff {version : Nat} {params : Lean.Json}
+    {columns : Vector UInt8 16} :
+    forkchoiceUpdatedCustody version params = some columns ↔
+      ∃ stateJson attributes custody s, 4 ≤ version ∧
+        params = .arr #[stateJson, attributes, custody] ∧
+        forkchoiceStateOfJson stateJson = .ok s ∧
+        (attributes = .null ∨ ∃ kvs, attributes = .obj kvs) ∧
+        custodyColumnsOfJson custody = .ok (some columns) := by
+  have hNull : custodyColumnsOfJson .null = .ok none := rfl
+  unfold forkchoiceUpdatedCustody
+  constructor
+  · intro h
+    split at h
+    · next state attributes custody hp =>
+      subst h
+      obtain ⟨stateJson, attributesJson, custodyJson, s, decoded, hShape, hs, hc, hr⟩ :=
+        forkchoiceUpdatedParamsWithCustody_eq_ok_iff.mp hp
+      -- The columns of the third value are those of the result.
+      have hcol : decoded = some columns := by
+        rcases hr with ⟨-, hr⟩ | ⟨_, -, hr⟩ <;> simp only [Prod.mk.injEq] at hr <;>
+          exact hr.2.2.symm
+      subst hcol
+      rcases hShape with ⟨-, rfl⟩ | ⟨four, rfl⟩
+      · rw [hNull] at hc
+        cases hc
+      · refine ⟨stateJson, attributesJson, custodyJson, s, four, rfl, hs, ?_, hc⟩
+        rcases hr with ⟨ha, -⟩ | ⟨kvs, ha, -⟩
+        · exact .inl ha
+        · exact .inr ⟨kvs, ha⟩
+    · cases h
+  · rintro ⟨stateJson, attributes, custody, s, four, rfl, hs, ha, hc⟩
+    exact forkchoiceUpdatedCustody_of_decoded four hs ha hc
+
+/-- Before version 4, a request gives no custody columns. -/
+theorem forkchoiceUpdatedCustody_of_lt_four {version : Nat} (h : version < 4)
+    (params : Lean.Json) : forkchoiceUpdatedCustody version params = none := by
+  cases hc : forkchoiceUpdatedCustody version params with
+  | none => rfl
+  | some columns =>
+    obtain ⟨-, -, -, -, four, -⟩ := forkchoiceUpdatedCustody_eq_some_iff.mp hc
+    exact absurd four (Nat.not_le.mpr h)
+
+/-- A request whose parameters do not decode gives no custody columns. -/
+theorem forkchoiceUpdatedCustody_of_error {version : Nat} {params : Lean.Json} {e : EngineError}
+    (h : forkchoiceUpdatedParams version params = .error e) :
+    forkchoiceUpdatedCustody version params = none := by
+  rw [forkchoiceUpdatedParams_eq_map] at h
+  unfold forkchoiceUpdatedCustody
+  split
+  · next hp =>
+    rw [hp] at h
+    cases h
+  · rfl
 
 /-- In version 4, custody columns that decode never change the answer of the method.
 
@@ -643,8 +775,8 @@ theorem forkchoiceUpdatedCall_of_null {version version' : Nat} {stateJson : Lean
       forkchoiceUpdatedCall config transition version' tree finalized
         (.arr #[stateJson, .null]) := by
   cases hs : forkchoiceStateOfJson stateJson <;>
-    simp [forkchoiceUpdatedCall, forkchoiceUpdatedParams, paramsArray, custodyColumnsOfJson,
-      hs, bind, Except.bind, pure, Except.pure]
+    simp [forkchoiceUpdatedCall, forkchoiceUpdatedParams, forkchoiceUpdatedParamsWithCustody,
+      paramsArray, custodyColumnsOfJson, hs, bind, Except.bind, pure, Except.pure]
 
 /-- Version 4 with custody columns that decode and no attributes answers as version 3. -/
 theorem forkchoiceUpdatedCall_four_of_null {stateJson custody : Lean.Json}
@@ -703,8 +835,8 @@ theorem forkchoiceUpdatedCall_eq_error_of_attributes {version : Nat}
   have hm : payloadAttributesOfVersion version (.obj kvs) = .error .invalidPayloadAttributes :=
     payloadAttributesOfVersion_eq_error_iff.mpr ⟨rfl, fun v hv =>
       ⟨_, payloadAttributesOfJson_wrong_fields hfs (hx v hv)⟩⟩
-  simp [forkchoiceUpdatedCall, forkchoiceUpdatedParams, paramsArray, custodyColumnsOfJson,
-    hs, hf, hm, bind, Except.bind, pure, Except.pure]
+  simp [forkchoiceUpdatedCall, forkchoiceUpdatedParams, forkchoiceUpdatedParamsWithCustody,
+    paramsArray, custodyColumnsOfJson, hs, hf, hm, bind, Except.bind, pure, Except.pure]
 
 /-- When the update applies no head, the payload attributes are not read.
 
@@ -716,8 +848,8 @@ theorem forkchoiceUpdatedCall_of_no_head {version : Nat}
     (hf : forkchoiceUpdated transition tree finalized s = .ok (status, none)) :
     forkchoiceUpdatedCall config transition version tree finalized (.arr #[stateJson, .obj kvs]) =
       .ok (status, none, none) := by
-  simp [forkchoiceUpdatedCall, forkchoiceUpdatedParams, paramsArray, custodyColumnsOfJson,
-    hs, hf, bind, Except.bind, pure, Except.pure]
+  simp [forkchoiceUpdatedCall, forkchoiceUpdatedParams, forkchoiceUpdatedParamsWithCustody,
+    paramsArray, custodyColumnsOfJson, hs, hf, bind, Except.bind, pure, Except.pure]
 
 /-- An applied head is the head that the update names, and a valid block that the tree holds. -/
 theorem valid_of_forkchoiceUpdated {status : PayloadStatus} {head : Hash32}
@@ -783,8 +915,9 @@ theorem forkchoiceUpdatedCall_of_attributes {version : Nat}
       (checkAttributes config version known decoded).map
         fun attributes => (status, some head, some attributes) := by
   cases hc : checkAttributes config version known decoded <;>
-    simp [forkchoiceUpdatedCall, forkchoiceUpdatedParams, paramsArray, custodyColumnsOfJson,
-      hs, hf, hk, ha, hc, bind, Except.bind, pure, Except.pure, Except.map]
+    simp [forkchoiceUpdatedCall, forkchoiceUpdatedParams, forkchoiceUpdatedParamsWithCustody,
+      paramsArray, custodyColumnsOfJson, hs, hf, hk, ha, hc, bind, Except.bind, pure, Except.pure,
+      Except.map]
 
 /-- Attributes move to a fork exactly when their structure is that of the fork. -/
 theorem PayloadAttributes.atFork_isSome_iff {a : Σ f, PayloadAttributes f} {fork : Fork} :

@@ -975,7 +975,10 @@ theorem payloadStore_of_forkchoiceUpdatedBuildStep {builder : Builder} {status :
   · rename_i hNot
     exact absurd hStep (hNot _ _ _)
 
-/-- The nodes that the steps reach from a node, by any sequence of calls. -/
+/-- The nodes that the steps reach from a node, by any sequence of calls.
+
+Between two steps, a node may also adopt any custody set, so the nodes are more than calls reach.
+-/
 inductive Reachable (start : Node) : Node → Prop where
   /-- The node itself. -/
   | refl : Reachable start start
@@ -992,6 +995,11 @@ inductive Reachable (start : Node) : Node → Prop where
   /-- The node after a step of `engine_getPayload`. -/
   | getPayload {node : Node} (setup : TrustedSetup) (version : Nat) (id : PayloadId) :
     Reachable start node → Reachable start (node.getPayloadStep setup version id).2
+  /-- The node after it adopts any custody columns, which the step of an update from version 4 does.
+
+  The columns need not come from a request. -/
+  | adoptCustody {node : Node} (columns : Option (Vector UInt8 16)) :
+    Reachable start node → Reachable start (node.adoptCustody columns)
 
 /-- Every node that the steps reach keeps each known block that is not accepted as it was. -/
 theorem Reachable.lookup {start node : Node} {other : Hash32} {b : KnownBlock}
@@ -1005,6 +1013,7 @@ theorem Reachable.lookup {start node : Node} {other : Hash32} {b : KnownBlock}
     rw [(forkchoiceUpdatedBuildStep_keeps _ _ _ _).1]
     exact forkchoiceUpdatedStep_lookup ih hb
   | getPayload setup version id _ ih => exact ih
+  | adoptCustody columns _ ih => exact ih
 
 /-- A step of `engine_newPayload` changes only the known blocks of the node. -/
 theorem newPayloadStep_with_blocks (node : Node) (version : Nat) (params : Lean.Json) :
@@ -1048,6 +1057,7 @@ theorem Reachable.config {start node : Node} (hr : Reachable start node) :
   | forkchoiceUpdatedBuild builder version params _ ih =>
     rw [(forkchoiceUpdatedBuildStep_keeps _ _ _ _).2.1, forkchoiceUpdatedStep_config, ih]
   | getPayload setup version id _ ih => exact ih
+  | adoptCustody columns _ ih => exact ih
 
 /-! ## The known hashes only grow -/
 
@@ -1154,6 +1164,7 @@ private theorem Reachable.blocks_grow {start node : Node} (hr : Reachable start 
     rw [(forkchoiceUpdatedBuildStep_keeps _ _ _ _).1]
     exact ih.trans (forkchoiceUpdatedStep_grows _ _ _)
   | getPayload setup version id _ ih => exact ih
+  | adoptCustody columns _ ih => exact ih
 
 /-- A hash missing from known blocks that hold every hash of a node is missing from that node. -/
 private theorem lookup_eq_none_of_grows {later : Node} {hash : Hash32}

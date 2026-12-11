@@ -3227,6 +3227,26 @@ Not yet released.
   `Rfc8439.leNum`, `Rfc8439.leBytes`, `Rfc8439.add`, `Rfc8439.length_leBytes`, `Rfc8439.getElem?_leBytes`, `Rfc8439.leNum_eq_foldr` and `Rfc8439.leNum_append_singleton` become `Models.leNum`, `Models.leBytes`, `Models.add`, `Models.length_leBytes`, `Models.getElem?_leBytes`, `Models.leNum_eq_foldr` and `Models.leNum_append_singleton`, with the same bodies and statements.
   `ChaCha20Poly1305.toList_toLE_eq_leBytes` and `ChaCha20Poly1305.ofLE_eq_leNum` become `Models.toList_toLE_eq_leBytes` and `Models.ofLE_eq_leNum`, in `Cryptography/Proofs/Octets.lean` (new), with the same statements over the shared functions.
   Callers replace the old names with the new ones.
+- In Lean and Python, an execution node adopts the custody columns of `engine_forkchoiceUpdatedV4` and `engine_forkchoiceUpdatedV5`, as steps 3.2 and 3.4 of the method of version 4 and step 4 of EIP-8070 ask.
+  At the pinned text, EIP-8070 is in Last Call.
+  `Node` (`Engine/Node.lean`) has the new field `custody`, the custody columns that the node adopted last, so its constructor changes.
+  `Node.ofAnchor` starts with none.
+  `Node.adoptCustody` (new, same file) adopts the columns that an update gives, and `Node.forkchoiceUpdatedCustodyStep` (new, same file) runs the update that builds, then adopts the columns of the request, whatever the answer.
+  Adoption on an error of the update is EthLib's reading of step 3.4, and so is keeping the set on a request whose parameters give `-32602`.
+  `forkchoiceUpdatedParamsWithCustody` (new, `Engine/ForkchoiceUpdated.lean`) decodes the parameters with the custody columns, and `forkchoiceUpdatedParams` now projects its result, with the same values.
+  A proof that unfolds `forkchoiceUpdatedParams` also unfolds `forkchoiceUpdatedParamsWithCustody`.
+  `forkchoiceUpdatedCustody` (new, same file) gives the columns of a request, and none when its parameters do not decode.
+  `Node.Reachable` (`Engine/Proofs/Node.lean`) has the new constructor `adoptCustody`, so a proof by induction on it needs a new case.
+  `Node.Reachable.forkchoiceUpdatedCustody` (new, `Engine/Proofs/Node/Custody.lean`) shows that the node after the step with the custody set is reachable, so every invariant of the reachable nodes covers the node that the export runs.
+  `Node.forkchoiceUpdatedCustodyStep_eq` (new, same file) states the step: the answer and the node of the update that builds, with the custody set of the request, or the set before.
+  `Node.forkchoiceUpdatedCustodyStep_answer`, `Node.forkchoiceUpdatedCustodyStep_custody` and `Node.forkchoiceUpdatedCustodyStep_with_custody` (new, same file) give its answer, its custody set, and the step on a node with another set.
+  `Node.forkchoiceUpdatedCustodyStep_answer_with_custody`, `Node.forkchoiceUpdatedCustodyStep_custody_of_some`, `Node.forkchoiceUpdatedCustodyStep_custody_of_decoded`, `Node.forkchoiceUpdatedCustodyStep_of_none`, `Node.forkchoiceUpdatedCustodyStep_of_custody_eq` and `Node.forkchoiceUpdatedCustodyStep_of_error` (new, same file) state that the answer never reads the set, that the node adopts the columns whatever the answer, and that `null`, the same set and a request that gives `-32602` change nothing.
+  `Node.adoptCustody_some`, `Node.adoptCustody_none`, `Node.adoptCustody_of_custody_eq` and `Node.adoptCustody_custody` (new, same file) state the adoption.
+  `Node.recordExecution_with_custody`, `Node.executeOn_with_custody`, `Node.validateChain_with_custody`, `Node.validateHead_with_custody`, `Node.forkchoiceUpdatedOnValidatedHead_with_custody`, `Node.forkchoiceUpdatedStep_with_custody`, `Node.storeBuild_with_custody` and `Node.forkchoiceUpdatedBuildStep_with_custody` (new, same file) state that each step of an update never reads the custody set.
+  `Node.forkchoiceUpdatedBuildStep_custody` (new, same file) states that an update that builds keeps it.
+  `forkchoiceUpdatedParams_eq_map`, `forkchoiceUpdatedParamsWithCustody_eq_ok_iff`, `forkchoiceUpdatedCustody_eq_some_iff`, `forkchoiceUpdatedCustody_of_decoded`, `forkchoiceUpdatedCustody_of_lt_four` and `forkchoiceUpdatedCustody_of_error` (new, `Engine/Proofs/ForkchoiceUpdated.lean`) state the decoder.
+  `forkchoiceUpdatedParams_eq_ok_iff` (same file) now follows from `forkchoiceUpdatedParamsWithCustody_eq_ok_iff`, with its statement unchanged.
+  In Python, each object that `engine.run_node` returns gains the key `custodyColumns`: the 16 bytes that the node holds after the request, as a `0x` hex string, or `None`.
 
 - In Lean, the reading of bytes as bits of FIPS 180-4 §3.1 moves from `Sha256.Spec` (`Cryptography/Proofs/Hash/Sha256.lean`) to `Padding` (`Cryptography/Proofs/Hash/Padding.lean`), so that the SHA-512 proofs share it (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `byteBits`, `messageBits`, `byteBits_zero`, `byteBits_length`, `byteBits_getElem`, `messageBits_eq`, `flatMap_byteBits_length`, `flatMap_byteBits_getElem`, `messageBits_append`, `messageBits_push`, `messageBits_length`, `messageBits_getElem`, `messageBits_replicate_zero` and `byteBits_delimiter` keep their statements in the new namespace.
