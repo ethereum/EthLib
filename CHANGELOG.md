@@ -10,8 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the byte specification of a DER ECDSA signature agrees with the general DER reader (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  `isEcdsaSignature_iff_exact` (new, `Serialization/Proofs/Der.lean`) shows that `IsEcdsaSignature r s signature` holds exactly when r and s lie in [1, 2 ^ 256) and the reader reads the input as one SEQUENCE of two INTEGERs that `natural` reads as r and s.
-  `ecdsaInteger_eq` keeps its statement; its proof now reads the bound on the content of an INTEGER that the new theorem uses.
+  `isEcdsaSignature_iff_exact` (new, `Serialization/Proofs/Der.lean`) shows that `IsEcdsaSignature r s signature` holds exactly when r and s lie in [1, 2 ^ 256) and the general reader reads the input as one SEQUENCE of two INTEGERs.
+  `natural` must read these INTEGERs as r and s.
   No existing statement changes.
 
 - In Lean, `DirectSafety.twoRunsAggregateAnyFailProbabilityOn_signedPayloadCalls_le_coCdhAdvantage_of_blockCount_le` (new, `Consensus/Proofs/DirectSafety/SignedCallsForgeryStep.lean`) bounds the probability that an aggregate, header or payload attestation call of two runs wins at the oracle's hashes, in one deposit game, for one forger (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

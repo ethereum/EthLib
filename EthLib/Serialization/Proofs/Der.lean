@@ -2030,7 +2030,9 @@ private theorem minimal_toBE {n i : Nat} (hn : n < 2 ^ 256) (low : 256 ^ i ≤ n
   have h256 : n < 256 ^ 32 := by simpa using hn
   rw [Nat.mod_eq_of_lt h256, ByteOrder.byteLength_eq_of_bounds low high]
 
-/-- `128 * 256 ^ k` is `2 ^ (8 * (k + 1) - 1)`, the bound of an INTEGER of `k + 1` octets. -/
+/-- `128 * 256 ^ k` is `2 ^ (8 * (k + 1) - 1)`.
+
+A nonnegative INTEGER of `k + 1` octets is below it. -/
 private theorem signedBound_eq (k : Nat) : 128 * 256 ^ k = 2 ^ (8 * (k + 1) - 1) := by
   rw [show 8 * (k + 1) - 1 = 7 + 8 * k by omega, Nat.pow_add, Nat.pow_mul]
 
@@ -2262,7 +2264,9 @@ theorem IsEcdsaSignature.unique {r s r' s' : Nat} {signature : ByteArray}
 
 /-! ## The ECDSA signature and the general reader -/
 
-/-- For a scalar in range, the reader of nonnegative INTEGERs reads exactly its minimal content. -/
+/-- For n in [1, 2 ^ 256), an INTEGER reads as n exactly when its tag is 2.
+
+Its content must be the minimal content of n. -/
 private theorem natural_ok_iff_isScalarContent {value : Value} {n : Nat} (pos : 0 < n)
     (hn : n < 2 ^ 256) :
     natural value = .ok n ↔ value.tag = 2 ∧ IsScalarContent n value.content.data.toList := by
@@ -2273,7 +2277,7 @@ private theorem natural_ok_iff_isScalarContent {value : Value} {n : Nat} (pos : 
     have fits : n < 256 ^ (k + 1) := by
       rw [Nat.pow_succ]
       omega
-    -- One octet more than 33 would need `n` at least `2 ^ 256`.
+    -- 34 octets or more would need `n` at least `2 ^ 263`, above `2 ^ 256`.
     have short : k ≤ 32 := Nat.le_of_not_lt fun big => by
       have least := low 32 big
       have whole : 2 ^ 256 = 256 ^ 32 := by
@@ -2307,9 +2311,11 @@ private theorem natural_ok_iff_isScalarContent {value : Value} {n : Nat} (pos : 
 
 /-- The ECDSA byte specification agrees with the general reader of the module.
 
-A signature of `(r, s)` reads as one SEQUENCE whose two values are INTEGERs that read as r and s.
+A signature of `(r, s)` has r and s in [1, 2 ^ 256).
 
-Conversely, such a read with r and s in `[1, 2 ^ 256)` gives the signature of `(r, s)`. -/
+It reads, with no octet left over, as one SEQUENCE of two INTEGERs that read as r and s.
+
+Conversely, such a read with r and s in [1, 2 ^ 256) gives the signature of `(r, s)`. -/
 theorem isEcdsaSignature_iff_exact {r s : Nat} {signature : ByteArray} :
     IsEcdsaSignature r s signature ↔ 0 < r ∧ r < 2 ^ 256 ∧ 0 < s ∧ s < 2 ^ 256 ∧
       ∃ sequence first second, exact 0x30 signature = .ok sequence ∧
@@ -2320,7 +2326,7 @@ theorem isEcdsaSignature_iff_exact {r s : Nat} {signature : ByteArray} :
     refine ⟨hr.1, hr.2.1, hs.1, hs.2.1, ?_⟩
     have rShort := hr.2.2.2.2.1
     have sShort := hs.2.2.2.2.1
-    -- The SEQUENCE, then each INTEGER, has a length below 128, so its short form.
+    -- Each INTEGER, then the SEQUENCE, has a length below 128, so it takes the short form.
     have rRead := read_eq_ok_of_length_lt (tag := 2) (content := rb)
       (rest := 0x02 :: UInt8.ofNat sb.length :: sb) (by decide) (by decide) (by omega)
     have sRead := read_eq_ok_of_length_lt (tag := 2) (content := sb) (rest := [])
