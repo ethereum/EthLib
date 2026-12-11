@@ -8,7 +8,7 @@ public import EthLib.Cryptography.Proofs.Bls.Security.MultiDepositBytes
 
 This bounds the light client's forgery game when each signer carries a deposit signature.
 
-The bound is that of the deposit game against `n` honest members, at a factor `n`.
+Its advantage is at most the deposit game's bound against `n` honest keys.
 
 <https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/phase0/beacon-chain.md#deposits>
 -/
@@ -65,9 +65,9 @@ structure DepositAdversary (preset : Preset) (fork : Fork) (n : ℕ) (D : Type) 
 
 /-- Whether a forgery wins against the honest keys `pks`, given the hashes of verification.
 
-The light client accepts the update, and some honest member signed among the signers.
+The light client accepts the update, and some honest key is among the signers.
 
-That member never signed the signing root, and every signer's deposit passes the deposit check. -/
+That key never signed the signing root, and every signer's deposit passes the deposit check. -/
 noncomputable def depositWins (pks : Fin n → G1Sub) (signed : List (Fin n × ByteArray))
     (f : DepositForgery preset fork D) (h : G2Sub) (hs : List G2Sub) : Bool :=
   -- The light client accepts the update, with the oracle's hash `h` of the signing root.
@@ -162,7 +162,9 @@ theorem depositHashCallBound_iff (adversary : DepositAdversary preset fork n D) 
 
 This holds in the random oracle model of the deposit game.
 
-The forger makes at most `q >= 1` message and `qD` deposit hash calls.
+Assume the forger makes at most `q >= 1` message and `qD` deposit hash calls.
+
+Assume `2 * qD + 1 <= r`.
 
 The advantage is at most `n` times the deposit game's bound for one key, for the guessing forger.
 -/
