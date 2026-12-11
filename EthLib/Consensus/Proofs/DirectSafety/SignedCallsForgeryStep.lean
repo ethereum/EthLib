@@ -42,8 +42,7 @@ def TwoRunsAggregateForgery.signedCallList (f : TwoRunsAggregateForgery preset) 
     List (Array BLSPubkey × ByteArray × BLSSignature) :=
   f.aggregateCallList ++ f.toTwoRuns.headerCallList.map headerAggregateCall
 
-/-- The payload attestation calls of two runs: the accepted payload attestation checks in either
-run. -/
+/-- The payload attestation calls of two runs: the accepted payload checks in either run. -/
 def TwoRuns.payloadAttestationCalls (r : TwoRuns preset) :
     Set (Array BLSPubkey × ByteArray × BLSSignature) :=
   DirectSafety.payloadAttestationCalls (r.shared.append r.left) ∪
@@ -133,8 +132,9 @@ theorem TwoRunsAggregateForgery.exists_hasDeposit_of_mem_payloadAttestationCalls
 
 /-- When an EthLib check fails on the calls of two runs, a signed or payload call wins.
 
-It wins at concrete hashes. The aggregate check fails on an aggregate call or a payload attestation
-call, or the header check on a header call. -/
+It wins at concrete hashes.
+
+The aggregate check fails on an aggregate or payload attestation call, or the header check fails. -/
 theorem exists_winsOn_signedPayloadCalls_of_not_bls (f : TwoRunsAggregateForgery preset)
     (hbls : f.checks = SignatureChecks.bls) (pks : Fin n → ByteArray)
     (signed : List (Fin n × ByteArray))
@@ -168,8 +168,9 @@ theorem TwoRunsAggregateForgery.mem_signedCallList (f : TwoRunsAggregateForgery 
   · exact List.mem_append_left _ (f.mem_aggregateCallList aggregate)
   · exact List.mem_append_right _ (List.mem_map_of_mem (f.toTwoRuns.mem_headerCallList header))
 
-/-- The signed-call list of a forger's output whose runs hold at most `B` blocks has at most
-`B` times the calls of a block, with at most their keys counted each time a call lists them. -/
+/-- The signed-call list of `B` blocks has at most `B` times a block's calls.
+
+The same holds for their keys, counted each time a call lists them. -/
 theorem TwoRunsAggregateForgery.signedCallList_bounds (f : TwoRunsAggregateForgery preset)
     {B : ℕ} (blocks : f.shared.blockCount + f.left.blockCount + f.right.blockCount ≤ B) :
     f.signedCallList.length ≤
@@ -206,8 +207,9 @@ theorem TwoRunsAggregateForgery.mem_signedPayloadCallList (f : TwoRunsAggregateF
   · exact List.mem_append_left _ (f.mem_signedCallList signed)
   · exact List.mem_append_right _ (f.toTwoRuns.mem_payloadAttestationCallList payload)
 
-/-- The signed and payload call list of a forger's output whose runs hold at most `B` blocks has at
-most `B` times the calls of a block, with at most their keys counted each time a call lists them. -/
+/-- The signed and payload call list of `B` blocks has at most `B` times a block's calls.
+
+The same holds for their keys, counted each time a call lists them. -/
 theorem TwoRunsAggregateForgery.signedPayloadCallList_bounds (f : TwoRunsAggregateForgery preset)
     {B : ℕ} (blocks : f.shared.blockCount + f.left.blockCount + f.right.blockCount ≤ B) :
     f.signedPayloadCallList.length ≤
@@ -281,14 +283,14 @@ theorem twoRunsAggregateAnyFailProbabilityOn_signedCalls_le_coCdhAdvantage_of_bl
     (fun _ z _ _ member => z.1.mem_signedCallList member) hq
     (fun a z hz => z.1.signedCallList_bounds (hB a z hz)) hchar
 
-/-- **A signed or payload attestation call of two runs with at most `B` blocks rarely wins.**
+/-- **A signed or payload call of two runs with at most `B` blocks rarely wins.**
 
-It wins at the oracle's hashes. The bound is the deposit game's at `q + H + 1` message and
-`qD + 2 * K` deposit hash calls.
+It wins at the oracle's hashes.
+
+The bound is the deposit game's at `q + H + 1` message and `qD + 2 * K` deposit hash calls.
 
 Applying it to Ethereum assumes honest keys sign only their own deposits and Ethereum signing roots.
-
-It also treats the hash to `G2` of a deposit signing root as the oracle on its tagged pair. -/
+-/
 theorem twoRunsAggregateAnyFailProbabilityOn_signedPayloadCalls_le_coCdhAdvantage_of_blockCount_le
     [NeZero n]
     -- The game draws honest scalars uniformly, zero included.
@@ -304,8 +306,7 @@ theorem twoRunsAggregateAnyFailProbabilityOn_signedPayloadCalls_le_coCdhAdvantag
     --
     -- It also lists two header calls of one key for each of at most `p` proposer slashings.
     --
-    -- It also lists one payload attestation call of at most `s` keys for each of at most `m`
-    -- payload attestations.
+    -- It also lists one call of at most `s` keys for each of at most `m` payload attestations.
     --
     -- So the list has at most `H = B * (c + 2 * p + m)` calls.
     (hB : ∀ a, ∀ z ∈ support (adversary.runAt a),

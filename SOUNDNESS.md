@@ -11514,7 +11514,8 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   From Gloas the aggregate check also reads each payload attestation, and its call goes into the same game.
   `DirectSafety.twoRunsAggregateAnyFailProbabilityOn_signedPayloadCalls_le_coCdhAdvantage_of_blockCount_le` (`Consensus/Proofs/DirectSafety/SignedCallsForgeryStep.lean`) bounds the aggregate, header and payload attestation calls of two runs in one deposit game, for one forger.
   Its list replays each block through its operations and lists the call of each payload attestation that the fold checks.
-  Here `H` also adds `B` times the limit on payload attestations of a block, and `K` adds `B` times that limit times `PTC_SIZE`, the most keys of a payload attestation call.
+  Here `H` also adds `B` times the limit on payload attestations of a block.
+  `K` adds `B` times that limit times `PTC_SIZE`, the most keys of a payload attestation call.
   `DirectSafety.exists_winsOn_signedPayloadCalls_of_not_bls` (same file) turns a failure of either check on these calls into a winning call at concrete hashes.
   A key of a payload attestation call has its accepted deposit by `DirectSafety.payloadAttestationCalls_deposited`.
   The same two assumptions and the same classical win test apply, and no theorem proves the converse.
