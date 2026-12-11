@@ -5018,6 +5018,8 @@ The rule rounds the weight still to vote down to a whole percent, which only low
 It asks that the honest unslashed members of those committees hold the honest share of the active stake in them, plus the excess of the total, with a third of the margin on top.
 It reads the weight bound by the slots still to come of the honest support above, with the pulled-up state as the source of balances.
 It also asks that the store's epoch be at most `MAX_SEED_LOOKAHEAD` epochs after the head state's, and that the slot after the end of the current epoch fit in 64 bits.
+That slot fits on mainnet, where the current slot is at most `(2^64 - 1) / 12000`.
+No other premise gives it: with slots of 1 ms and 2 slots an epoch, the epoch of the last 64-bit slot ends at `2^64`.
 Limitation: it says nothing when the head state is more than `MAX_SEED_LOOKAHEAD` epochs behind the store.
 Where both apply, its premise gives that of `TargetCountBounds.of_remaining`, so the premise of `of_remaining` is the weaker one there.
 Its stake is over the committees still to come, which hold the active validators outside the committees so far, and its honest stake is over a subset of the honest validators outside them.
