@@ -12,7 +12,10 @@ Not yet released.
 - In Lean, `Run.builderKeysDistinct` (new, `Consensus/Proofs/Transition/BuilderKeys.lean`) proves that a run with any signature checks keeps the keys of the builder registry distinct, from a start whose builder keys are distinct (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `BuilderKeysDistinct` (new, same file) states that no two builders share a key, and `BuilderKeysDistinct.of_lt` gives it for every state before Gloas.
   A builder key may still equal a validator key.
-  `Run.builderKeysHold` (new, same file) keeps any law of the builder keys that a new key with an accepted deposit signature keeps (`BuilderKeyLaw`, new), and `Run.builderKeysValid` and the `BuilderKeysValid` step theorems now read it, with the same statements.
+  `Run.builderKeysHold` (new, same file) keeps any law of the builder keys that the empty list meets and a new key with an accepted deposit signature keeps (`BuilderKeyLaw`, new).
+  `Run.builderKeysValid` now reads it, and the `BuilderKeysValid` step theorems read the `BuilderKeysHold` step lemmas (new, same file), with the same statements.
+  `BuilderKeysValid.putBuilder` and `BuilderKeysValid.addBuilderToRegistry` keep their own proofs.
+  `builderKeys` (new, `Consensus/Proofs/Transition/BuilderRequests.lean`) names the keys of the builder registry in order.
   `findBuilderByPubkey_eq_none_iff` (new, `Consensus/Proofs/Transition/BuilderRequests.lean`) shows that the lookup of a key finds no builder exactly when no builder has the key.
 
 - In Lean, `versionAt_of_genesis_chainSteps` (new, `Consensus/Proofs/Transition/ForkVersions.lean`) shows that a state of a chain from the genesis state of deposits reads, at each epoch, the version of its fork or that of the consensus fork before it (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

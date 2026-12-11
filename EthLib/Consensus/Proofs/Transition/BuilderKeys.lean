@@ -19,7 +19,9 @@ import Mathlib.Data.List.Nodup
 
 A run keeps each law of the builder keys that a new key keeps.
 
-With the BLS checks, it keeps every key valid; with any checks, it keeps the keys distinct.
+With the BLS checks, it keeps every key valid.
+
+With any checks, it keeps the keys distinct.
 -/
 
 @[expose] public section
@@ -34,24 +36,31 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 The empty list meets it.
 
-A key that the list lacks, with a valid deposit signature, keeps it.
+A key that the list lacks, with a deposit signature that the check accepts, keeps it.
 
 That holds whether the key replaces one at a position or comes at the end. -/
 structure BuilderKeyLaw (config : Config) (checks : SignatureChecks)
     (law : List BLSPubkey → Prop) : Prop where
   /-- The empty list meets the law. -/
   nil : law []
-  /-- A new key with a valid deposit signature keeps the law, in place or at the end. -/
-  added {keys : List BLSPubkey} {key : BLSPubkey} {domainType : DomainType}
+  /-- A new key with an accepted deposit signature keeps the law in place of the key at `i`. -/
+  replaced {keys : List BLSPubkey} {key : BLSPubkey} {domainType : DomainType}
+    {withdrawalCredentials : Bytes32} {amount : Gwei} {signature : BLSSignature} (i : Nat) :
+    law keys → key ∉ keys →
+    isValidDepositMessageSignature config checks domainType key withdrawalCredentials amount
+      signature = .ok true →
+    law (keys.set i key)
+  /-- A new key with an accepted deposit signature keeps the law at the end. -/
+  appended {keys : List BLSPubkey} {key : BLSPubkey} {domainType : DomainType}
     {withdrawalCredentials : Bytes32} {amount : Gwei} {signature : BLSSignature} :
     law keys → key ∉ keys →
     isValidDepositMessageSignature config checks domainType key withdrawalCredentials amount
       signature = .ok true →
-    (∀ i, law (keys.set i key)) ∧ law (keys ++ [key])
+    law (keys ++ [key])
 
 /-- The keys of the builder registry, in order, meet a law; a state before Gloas has none. -/
 def BuilderKeysHold (law : List BLSPubkey → Prop) (state : BeaconState preset fork) : Prop :=
-  ∀ gloas : .glamsterdam ≤ fork, law ((state.builders gloas).data.toList.map (·.pubkey))
+  ∀ gloas : .glamsterdam ≤ fork, law (builderKeys state gloas)
 
 namespace BuilderKeysHold
 
@@ -69,10 +78,9 @@ theorem of_keys {state after : BeaconState preset fork} (held : BuilderKeysHold 
         ((state.builders gloas).data[i]?).map (·.pubkey)) :
     BuilderKeysHold law after := by
   intro gloas
-  have same : (after.builders gloas).data.toList.map (·.pubkey) =
-      (state.builders gloas).data.toList.map (·.pubkey) :=
+  have same : builderKeys after gloas = builderKeys state gloas :=
     List.ext_getElem? fun i => by
-      simp only [List.getElem?_map, Array.getElem?_toList, keys gloas i]
+      simp only [builderKeys, List.getElem?_map, Array.getElem?_toList, keys gloas i]
   rw [same]
   exact held gloas
 
@@ -92,21 +100,21 @@ theorem putBuilder_same {state : BeaconState preset fork} (held : BuilderKeysHol
       simp [BeaconState.putBuilder, Array.getElem?_eq_getElem inside, same]
     · simp [BeaconState.putBuilder, here]
 
-/-- Adding a builder with a new key and a valid deposit signature keeps a law of new keys. -/
+/-- Adding a builder with a new key and an accepted deposit signature keeps a law of new keys. -/
 theorem addBuilderToRegistry (lawful : BuilderKeyLaw config checks law)
     {state after : BeaconState preset fork} (held : BuilderKeysHold law state)
     {gloas : .glamsterdam ≤ fork} {pubkey : BLSPubkey} {version : UInt8}
     {executionAddress : ExecutionAddress} {amount : Gwei} {slot : Slot}
     {domainType : DomainType} {withdrawalCredentials : Bytes32} {depositAmount : Gwei}
     {signature : BLSSignature}
-    -- Assume the key is that of no builder, and its deposit signature is valid.
+    -- Assume the key is that of no builder, and the check accepts its deposit signature.
     (unknown : findBuilderByPubkey state gloas pubkey = none)
     (signed : isValidDepositMessageSignature config checks domainType pubkey withdrawalCredentials
       depositAmount signature = .ok true)
     (computed : addBuilderToRegistry state gloas pubkey version executionAddress amount slot =
       .ok after) :
     BuilderKeysHold law after := by
-  have added := lawful.added (held gloas) (findBuilderByPubkey_eq_none_iff.mp unknown) signed
+  have fresh := findBuilderByPubkey_eq_none_iff.mp unknown
   unfold Consensus.addBuilderToRegistry at computed
   simp only [bind_ok_iff] at computed
   obtain ⟨_, -, computed⟩ := computed
@@ -114,11 +122,12 @@ theorem addBuilderToRegistry (lawful : BuilderKeyLaw config checks law)
   · -- The key replaces the one at a reused position.
     cases computed
     intro _
-    simpa [BeaconState.putBuilder, Array.toList_set, List.map_set] using added.1 _
+    simpa [builderKeys, BeaconState.putBuilder, Array.toList_set, List.map_set] using
+      lawful.replaced _ (held gloas) fresh signed
   · -- The key comes at the end.
     cases computed
     intro _
-    simpa [Array.toList_push] using added.2
+    simpa [builderKeys, Array.toList_push] using lawful.appended (held gloas) fresh signed
 
 /-- A builder deposit request keeps a law of new keys. -/
 theorem processBuilderDepositRequest (lawful : BuilderKeyLaw config checks law)
@@ -131,7 +140,7 @@ theorem processBuilderDepositRequest (lawful : BuilderKeyLaw config checks law)
   · cases computed
     exact held
   split at computed
-  · -- A new key joins only when the signature verifies under it, in the builder deposit domain.
+  · -- A new key joins only when the check accepts its signature, in the builder deposit domain.
     rename_i unknown
     simp only [bind_ok_iff] at computed
     obtain ⟨accepted, acceptedOk, computed⟩ := computed
@@ -227,7 +236,7 @@ theorem onboardDeposit (lawful : BuilderKeyLaw config checks law)
     obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
     cases computed
     exact held.putBuilder_same _ rfl
-  · -- A new key joins only when the signature verifies under it, in the deposit domain.
+  · -- A new key joins only when the check accepts its signature, in the deposit domain.
     rename_i unknown
     obtain ⟨accepted, acceptedOk, computed⟩ := bind_ok_iff.mp computed
     split at computed
@@ -257,7 +266,7 @@ theorem upgradeToGloas (lawful : BuilderKeyLaw config checks law)
   have empty : BuilderKeysHold law
       { upgradeGloasFields config pre root with ptcWindow := fun _ => window } := by
     intro gloas
-    simpa [upgradeGloasFields] using lawful.nil
+    simpa [builderKeys, upgradeGloasFields] using lawful.nil
   have onboardedHeld := foldlM_ok_invariant (fun pair => BuilderKeysHold law pair.1)
     (fun _ _ _ before ok => before.onboardDeposit lawful ok) empty foldedOk
   exact onboardedHeld.of_eq rfl
@@ -310,7 +319,7 @@ end BuilderKeysHold
 
 /-- A run keeps a law of new keys.
 
-A key joins the registry only through a deposit whose signature verifies under that key.
+A key joins the registry only through a deposit for that key whose signature the check accepts.
 
 It joins only when no builder has it, and every other step keeps the key at each position.
 
@@ -330,16 +339,15 @@ def KeysPassValidation (keys : List BLSPubkey) : Prop :=
 /-- With the BLS checks, a new key keeps the keys valid, since its signature verifies under it. -/
 theorem BuilderKeyLaw.keysPassValidation : BuilderKeyLaw config .bls KeysPassValidation where
   nil := by simp [KeysPassValidation]
-  added held _ signed := by
-    have valid := keyValidatePoint_of_isValidDepositMessageSignature signed
-    refine ⟨fun _ key member => ?_, fun key member => ?_⟩
-    · rcases List.mem_or_eq_of_mem_set member with old | rfl
-      · exact held key old
-      · exact valid
-    · rcases List.mem_append.mp member with old | single
-      · exact held key old
-      · rw [List.mem_singleton.mp single]
-        exact valid
+  replaced _ held _ signed key member := by
+    rcases List.mem_or_eq_of_mem_set member with old | rfl
+    · exact held key old
+    · exact keyValidatePoint_of_isValidDepositMessageSignature signed
+  appended held _ signed key member := by
+    rcases List.mem_append.mp member with old | single
+    · exact held key old
+    · rw [List.mem_singleton.mp single]
+      exact keyValidatePoint_of_isValidDepositMessageSignature signed
 
 /-- Every key of the builder registry passes key validation; a state before Gloas has none. -/
 def BuilderKeysValid (state : BeaconState preset fork) : Prop :=
@@ -351,7 +359,7 @@ namespace BuilderKeysValid
 /-- Valid builder keys are the keys of the registry meeting the law of valid keys. -/
 theorem iff_hold {state : BeaconState preset fork} :
     BuilderKeysValid state ↔ BuilderKeysHold KeysPassValidation state := by
-  simp [BuilderKeysValid, BuilderKeysHold, KeysPassValidation]
+  simp [BuilderKeysValid, BuilderKeysHold, builderKeys, KeysPassValidation]
 
 /-- A state before Gloas has valid builder keys. -/
 theorem of_lt (state : BeaconState preset fork) (early : fork < .glamsterdam) :
@@ -477,9 +485,9 @@ theorem Run.builderKeysValid {x y : ForkedBeaconState preset} (run : Run config 
 /-- A new key keeps the keys distinct, since the list lacks it. -/
 theorem BuilderKeyLaw.nodup : BuilderKeyLaw config checks List.Nodup where
   nil := List.nodup_nil
-  added held fresh _ := by
-    refine ⟨fun _ => List.Nodup.set held fresh,
-      List.nodup_append.mpr ⟨held, by simp, ?_⟩⟩
+  replaced _ held fresh _ := List.Nodup.set held fresh
+  appended held fresh _ := by
+    refine List.nodup_append.mpr ⟨held, by simp, ?_⟩
     intro key member other single same
     rw [List.mem_singleton.mp single] at same
     exact fresh (same ▸ member)
@@ -488,7 +496,7 @@ theorem BuilderKeyLaw.nodup : BuilderKeyLaw config checks List.Nodup where
 
 A builder may still share its key with a validator, since the two registries are apart. -/
 def BuilderKeysDistinct (state : BeaconState preset fork) : Prop :=
-  ∀ gloas : .glamsterdam ≤ fork, ((state.builders gloas).data.toList.map (·.pubkey)).Nodup
+  BuilderKeysHold List.Nodup state
 
 /-- A state before Gloas has distinct builder keys. -/
 theorem BuilderKeysDistinct.of_lt (state : BeaconState preset fork) (early : fork < .glamsterdam) :
