@@ -90,20 +90,6 @@ theorem PtcDrawable.of_eq {fork' : Fork}
   ⟨drawable.ends.of_eq validators mixes electra, validators ▸ drawable.few,
     validators ▸ drawable.committeeRoom⟩
 
-/-- A beacon committee that is cut has the size of its range of positions in the epoch. -/
-private theorem size_beaconCommitteeOf {slot : Slot} {index : CommitteeIndex} {perSlot : UInt64}
-    {active : Array ValidatorIndex} {shuffled : Array UInt64} {committee : Array ValidatorIndex}
-    (cut : beaconCommitteeOf preset slot index perSlot active shuffled = .ok committee) :
-    committee.size = active.size * ((slot % preset.SLOTS_PER_EPOCH).toNat * perSlot.toNat +
-        index.toNat + 1) / (perSlot.toNat * preset.SLOTS_PER_EPOCH.toNat) -
-      active.size * ((slot % preset.SLOTS_PER_EPOCH).toNat * perSlot.toNat + index.toNat) /
-        (perSlot.toNat * preset.SLOTS_PER_EPOCH.toNat) := by
-  simp only [beaconCommitteeOf, bind_ok_iff, liftArith, mapError_ok_iff,
-    Base.Uint64.mulChecked_ok_iff, Base.Uint64.addChecked_ok_iff] at cut
-  obtain ⟨position, ⟨product, ⟨_, productEq⟩, _, positionEq⟩,
-    count, ⟨_, countEq⟩, committeeOk⟩ := cut
-  rw [(size_of_shuffledCommittee committeeOk).2, positionEq, productEq, countEq]
-
 /-- The committees of a slot, one after the other, cut the range of their positions. -/
 private theorem size_foldlM_committees {slot : Slot} {perSlot : UInt64}
     {active : Array ValidatorIndex} {shuffled : Array UInt64} (m : Nat)

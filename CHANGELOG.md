@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `committeeSizes_of_length_le` (new, `Consensus/Proofs/PlausibleLiveness.lean`) shows that every committee of the current epoch of a state has at most `MAX_VALIDATORS_PER_COMMITTEE` members, when at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE` validators are active in that epoch (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  That is the `committeeSizes` condition of `ProposalConditions`, the conditions of an honest proposal in the plausible liveness continuation, whose statement is unchanged.
+  The count bound is an assumption, since no rule caps the active validators below the registry limit before Gloas, and from Gloas the registry has no limit in its type; it is false in some executions that the model reaches.
+  `Preset.CommitteeSizesFit` (new, same file) names the two bounds on the preset: the target size of a committee is not zero, and twice that target is at most the largest size.
+  `Preset.committeeSizesFit_mainnet` and `Preset.committeeSizesFit_minimal` (new, same file) prove them for mainnet and minimal.
+  `size_le_of_getBeaconCommittee_of_length_le` (new, `Consensus/Proofs/Accessors.lean`) states the bound for a committee of any slot, with any bound of at least twice the target size in place of the largest size.
+  `size_le_of_getBeaconCommittee` (new, same file) bounds a committee from the committees of its epoch.
+  `length_getActiveValidatorIndices_le_committeeCount_mul` (new, same file) bounds the active validators by those committees, for fewer than `2^64` active validators.
+  `toNat_getCommitteeCountPerSlot` (new, same file) gives the committee count of a slot as a natural number, under the same bound.
+  `size_of_getBeaconCommittee` and `size_beaconCommitteeOf` move from private lemmas of `Consensus/Proofs/SlotCommitteeStake.lean` and `Consensus/Proofs/Transition/Totality/PtcWindow.lean` to public ones in `Consensus/Proofs/Accessors.lean`, with their statements unchanged; the first now reads the second.
+  No existing statement changes.
+
 - In Lean, `accountable_safety_of_activeSetRuns_of_period` (new, `Consensus/Proofs/DirectSafety/ActiveSetPeriod.lean`) keeps the margin of the weak subjectivity period under the accountable safety bound on active sets, less an excess, from Electra and before Gloas, under the a priori guard (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes `x` reached from genesis and a window that fits in the period less the withdrawal delay.
   It gives `100 U <= 300 s + 2 SAFETY_DECAY T + 200 X`: a margin of about 26.7% when the excess `X` is zero, against about 23.3% for the envelope route, though the two excesses differ and the margins are not directly comparable.
@@ -243,8 +255,6 @@ Not yet released.
   `AggregateChecksPass.checkAttestationCommittees` (new, `OnChainAggregate.lean`) gives the committee check from those checks, from Electra.
   `AggregateChecksPass.length_mul_lt` (new, same file) gives the 64-bit bound from those checks, for such a preset.
   `getCommitteeCountPerSlotChecked_of_attesterShuffle` and `length_getActiveValidatorIndices_le_of_attesterShuffle` (new, `Consensus/Proofs/Accessors.lean`) give the checked committee count and at most `2^40` active validators from a successful shuffle.
-
-  `getCommitteeCountPerSlotChecked_of_attesterShuffle` (new, `Consensus/Proofs/Accessors.lean`) gives the checked committee count from a successful shuffle.
 
 - In Lean, an accepted slashing slashes only validators that were slashable before it (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `processAttesterSlashing_slashed_or_slashable` (new, `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) shows that a validator an accepted attester slashing leaves slashed was slashed already, or is in both attestations and was slashable at the epoch of the state before it.
