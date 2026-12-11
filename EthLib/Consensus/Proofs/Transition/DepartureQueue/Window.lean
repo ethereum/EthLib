@@ -1407,7 +1407,9 @@ theorem _root_.EthLib.Consensus.Run.exitingStake_le {x y : ForkedBeaconState pre
   change Models.stake weight exiting ≤ Models.stake weight inherited + _ + _
   omega
 
-/-- Before Gloas, the stake that a run from Electra lets exit at an epoch, past exits at its start.
+/-- Before Gloas, a bound on the stake that a run from Electra lets exit at an epoch.
+
+It leaves out the exits set at the start of the run.
 
 It counts the exit queue, the consolidation queue and the rise of the balances charged there. -/
 def _root_.EthLib.Consensus.Run.departureAllowance {x y : ForkedBeaconState preset}

@@ -6691,8 +6691,8 @@ The beacon chain leaves slashed attesters out, and the model counts them, so the
 The ancestry of the blocks of the link is not shown yet.
 The justification step of the next slot reads the state that caches the roots of the last slot of the run of `churnTerm_le`.
 Caching keeps the registry, the effective balances and the slot, so that state has the same stake outside the current active set (`stake_sdiff_getActiveValidatorIndices_processSlot`, `Consensus/Proofs/Transition/FfgSlackChurn.lean`).
-`LinkWithChurn.le_of_run` (same file) states the link for a link of the current or the previous epoch at that state, the form that `processJustificationAndFinalization_linkWithChurn` gives.
-The churn term of a link of the previous epoch is then at most twice the bound of `churnTerm_le` at the end of the run, read from `x`; that of the current epoch is zero.
+`stake_sdiff_processSlot_le_of_run` (same file) bounds the stake behind the churn term at that state, for the current or the previous epoch, by the bound of `churnTerm_le` at the end of the run, read from `x`; for the current epoch that stake is zero.
+`LinkWithChurn.le_of_run` (same file) states the link for a link of the current or the previous epoch at that state, the form that `processJustificationAndFinalization_linkWithChurn` gives, with its churn term at most twice that bound.
 It takes the premises of `churnTerm_le`: `x` from Electra, the end `y` before Gloas, at least two slots per epoch, the cap `cap` on the consolidation churn at each site of the run and the bound `big` on each charge.
 It also takes the link itself; it does not show that the step justifies a link.
 
