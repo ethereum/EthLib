@@ -773,6 +773,12 @@ theorem parent_of_removeFullDescendants {gloas : .glamsterdam ≤ fork} {first :
     stays (mem_of_parentRoot_mem below members known member)
   simp [parentStays, parentFound]
 
+/-- From Gloas, the removal on a payload keeps each known parent below its child. -/
+theorem ParentsBelow.removeFullDescendants {gloas : .glamsterdam ≤ fork} {first : Root}
+    {after : Store preset fork} (below : store.ParentsBelow)
+    (removed : store.removeFullDescendants gloas first = .ok after) : after.ParentsBelow :=
+  below.mono fun _ _ found => blocks_of_removeFullDescendants removed found
+
 /-- The store after an invalid payload keeps linked bids. -/
 theorem LinkedBids.onInvalidPayload {block : BeaconBlock preset fork}
     {latestValidHash : Option Hash32} {after : Store preset fork} (linked : store.LinkedBids)

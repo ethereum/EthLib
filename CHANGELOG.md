@@ -2814,7 +2814,7 @@ Not yet released.
   `AncestorClosed.onInvalidatedPayload_removeFullDescendants` (new, same file) shows, from Gloas, that both removals of one invalid payload keep those premises, linked bids and `ParentsBelow`.
   `AncestorClosed.of_eq` and `contains_of_onInvalidatedPayload` (new, same file) give both premises from the same blocks, the second from the invalidation, at every fork.
   `AncestorClosed.unknown` (new, same file) says that the fork choice store does not know a root that the optimistic store lacks.
-  `ParentsBelow.mono` (new, `Consensus/Proofs/ForkChoice/Ghost.lean`), `ParentsBelow.removeBlocks`, `blocks_of_removeBlocks`, `mem_of_parentRoot_mem`, `blocks_of_removeFullDescendants` and `parent_of_removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) are the shared steps.
+  `ParentsBelow.mono` (new, `Consensus/Proofs/ForkChoice/Ghost.lean`), `ParentsBelow.removeBlocks`, `blocks_of_removeBlocks`, `mem_of_parentRoot_mem`, `blocks_of_removeFullDescendants`, `parent_of_removeFullDescendants` and `ParentsBelow.removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) are the shared steps.
 
   Migration: use `AncestorClosed.of_eq same` for `same`, and `contains_of_onInvalidatedPayload same invalidated root optimistic` for `tracked`.
 

@@ -1613,7 +1613,7 @@ theorem AncestorClosed.onInvalidatedPayload_removeFullDescendants (gloas : .glam
   refine ⟨⟨fun root block found => spec.2.2 ▸ closed.kept _ _ (fromBefore _ _ found),
       fun root block parent found parentFound => Store.parent_of_removeFullDescendants below
         removed found (closed.parents _ _ _ (fromBefore _ _ found) (spec.2.2 ▸ parentFound))⟩,
-    linked.removeFullDescendants removed, below.mono fromBefore, fun root stays => ?_⟩
+    linked.removeFullDescendants removed, below.removeFullDescendants removed, fun root stays => ?_⟩
   -- An optimistic root that stays is one that the fork choice keeps.
   have optimistic := ((spec.1 root).mp stays).1
   exact ((OptimisticStore.onInvalidatedPayload_removeFullDescendants gloas closed linked
