@@ -11481,7 +11481,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The signed form of direct safety reads none of those aggregates, and of the single checks only those of slashed headers.
   The header calls have their own bound, `DirectSafety.twoRunsFailProbability_le_coCdhAdvantage`, in a game without a deposit oracle.
   The signed-call bound below also covers them, with the aggregate calls, in the deposit game.
-  The signed and payload call bound below adds the payload attestation calls from Gloas.
+  A second bound below adds the payload attestation calls from Gloas.
   No theorem covers the sync aggregates.
   No theorem proves the converse: that every win of `withCalls` is a winning aggregate call of the runs.
   The bound with a named call loses `log2 n + log2 q` bits against the co-Diffie-Hellman solver, and the runs-only bound loses `log2 n + log2 (q + H + 1)`.
@@ -11520,7 +11520,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   Here `H` also adds `B` times the limit on payload attestations of a block.
   `K` adds `B` times that limit times `PTC_SIZE`, the most keys of a payload attestation call.
   `DirectSafety.exists_winsOn_signedPayloadCalls_of_not_bls` (same file) turns a failure of the aggregate check on the aggregate or payload attestation calls, or of the header check on the header calls, into a winning call at concrete hashes.
-  A key of a payload attestation call has its accepted deposit by `DirectSafety.payloadAttestationCalls_deposited`.
+  In a run from a Phase 0 genesis of deposits, a key of a payload attestation call has its accepted deposit by `DirectSafety.payloadAttestationCalls_deposited`.
   The same two assumptions apply, and the Ethereum domain types they name include `DOMAIN_PTC_ATTESTER`, under which a payload attestation is signed.
   The same classical win test and the same classical deposit choice apply, and no theorem proves the converse.
   At `B = 3 * 2^64` on the mainnet preset its `H` is still about `2^73`, since a block adds at most 4 calls to its 164.

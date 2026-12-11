@@ -42,7 +42,7 @@ def TwoRunsAggregateForgery.signedCallList (f : TwoRunsAggregateForgery preset) 
     List (Array BLSPubkey × ByteArray × BLSSignature) :=
   f.aggregateCallList ++ f.toTwoRuns.headerCallList.map headerAggregateCall
 
-/-- The payload attestation calls of two runs: the accepted payload checks in either run. -/
+/-- The payload attestation calls of either of two runs, one for each accepted check. -/
 def TwoRuns.payloadAttestationCalls (r : TwoRuns preset) :
     Set (Array BLSPubkey × ByteArray × BLSSignature) :=
   DirectSafety.payloadAttestationCalls (r.shared.append r.left) ∪
@@ -125,7 +125,7 @@ theorem TwoRunsAggregateForgery.exists_hasDeposit_of_mem_payloadAttestationCalls
     (payloadAttestationCalls_deposited f.initialized · hkey)
     (payloadAttestationCalls_deposited f.initialized · hkey))
 
-/-- When an EthLib check fails on the calls of two runs, a signed or payload call wins.
+/-- When an EthLib check fails on the calls of two runs, a signed or payload attestation call wins.
 
 It wins at concrete hashes.
 
@@ -209,7 +209,9 @@ theorem TwoRunsAggregateForgery.mem_signedPayloadCallList (f : TwoRunsAggregateF
   · exact List.mem_append_left _ (f.mem_signedCallList signed)
   · exact List.mem_append_right _ (f.toTwoRuns.mem_payloadAttestationCallList payload)
 
-/-- Runs of at most `B` blocks list at most `B` times the most signed and payload calls of a block.
+/-- The signed and payload attestation call list has at most `B` times a block's calls.
+
+It holds for runs of at most `B` blocks.
 
 The same holds for their keys, counted each time a call lists them. -/
 theorem TwoRunsAggregateForgery.signedPayloadCallList_bounds (f : TwoRunsAggregateForgery preset)
@@ -280,7 +282,7 @@ theorem twoRunsAggregateAnyFailProbabilityOn_signedCalls_le_coCdhAdvantage_of_bl
     (fun _ z _ _ member => z.1.mem_signedCallList member) hq
     (fun a z hz => z.1.signedCallList_bounds (hB a z hz)) hchar
 
-/-- **A signed or payload call of runs of at most `B` blocks rarely wins at the oracle's hashes.**
+/-- **A signed or payload attestation call of at most `B` blocks rarely wins at oracle hashes.**
 
 The bound is the deposit game's at `q + H + 1` message and `qD + 2 * K` deposit hash calls.
 
