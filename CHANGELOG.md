@@ -3352,6 +3352,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- A response for payload envelopes by range holds at most `MAX_REQUEST_PAYLOADS` envelopes, the limit of its list, as well as at most the count and the request limit of blocks ([#6072](https://github.com/ethereum/EthLib/pull/6072)).
+  From Deneb both limits are 128 in the mainnet and minimal configurations, so the binding answers as before unless its configuration lowers `MAX_REQUEST_PAYLOADS` below the other limits.
+  In Lean, the check also takes a fork before Deneb, where the mainnet request limit is 1024, and there it now rejects a response longer than `MAX_REQUEST_PAYLOADS`.
+  In Lean, `isValidExecutionPayloadEnvelopesByRangeResponse` (`Consensus/ReqResp/Validity.lean`) checks the new bound, and `isValidExecutionPayloadEnvelopesByRangeResponse_iff` (`Consensus/Proofs/ReqResp/Validity.lean`) states it as its third condition.
+  In Python, `reqresp_is_valid_response` takes a new last parameter `config`, a dictionary that replaces values of the named configuration, as `reqresp_decode_chunk` does.
+  It defaults to `None`, so existing Python calls do not change.
+  The C export `eth_consensus_reqresp_response_valid` takes those replacements after the name.
+
+  Migration: in a proof that projects the conditions of `isValidExecutionPayloadEnvelopesByRangeResponse_iff`, each condition after the second moves one place, so the slot range is `.2.2.2.1` instead of `.2.2.1`.
+  A direct caller of the C export passes `None`, or a dictionary of replacements, after the name.
+
 - In Lean, the specification reads list prefixes and suffixes with the core functions `List.isPrefixOf?` and `List.isSuffixOf?`, so each reader has one implementation ([#6071](https://github.com/ethereum/EthLib/pull/6071)).
   The core functions take the prefix or the suffix first, as the removed readers did, and test elements with `BEq`.
   Each element type at the call sites is `Char`, whose `BEq` is its decidable equality, so every parser returns the same results.
@@ -3363,6 +3374,22 @@ Not yet released.
     Write `(List.append_eq_of_isPrefixOf?_eq_some h).symm` and `(List.append_eq_of_isSuffixOf?_eq_some h).symm`.
   - `DnsDisc.dropPrefix_root_branch`, `dropPrefix_root_url`, `dropPrefix_branch_url`, `dropPrefix_root_enr`, `dropPrefix_branch_enr`, `dropPrefix_url_enr` and `Root.dropPrefix_toText` become `DnsDisc.isPrefixOf?_root_branch`, `isPrefixOf?_root_url`, `isPrefixOf?_branch_url`, `isPrefixOf?_root_enr`, `isPrefixOf?_branch_enr`, `isPrefixOf?_url_enr` and `Root.isPrefixOf?_toText`, and state `List.isPrefixOf?`.
   - `Base.replaceKey`, `Base.lookup_replaceKey_self` and `Base.lookup_replaceKey_of_ne` are removed: no specification function used them.
+
+- In Lean and Python, the eth session keeps the hashes that the peer announces in NewPooledTransactionHashes, and this node no longer sends their transactions in Transactions ([#6073](https://github.com/ethereum/EthLib/pull/6073)).
+  Transaction Exchange of `caps/eth.md` says that a node should never send a transaction back to a peer that it can determine already knows of it.
+  The session turns that recommendation into a rule for Transactions.
+  The session keeps every announced hash for the whole session, though the source says that a node usually remembers only recent ones.
+  `EthSession` (`Execution/Network/Session.lean`) has the new field `announcedTxs`, so its constructor changes, and `EthSession.init` starts it empty.
+  `receiveEth` appends to it the hashes of an announcement, and `sendEth` refuses a Transactions message that holds one of them.
+  `EthSession.knownTxs` (new, same file) gives the hashes that the peer knows, as far as the session can tell.
+  Once both Status messages have passed, a NewPooledTransactionHashes or PooledTransactions message that this node sends is still never refused.
+  `Message.announcedHashes` and `EthEvent.announcedHashes` (new, same file) give the hashes that a message or an event announces.
+  `run_no_resend` (`Execution/Proofs/Network/Session.lean`) also states that a Transactions message holds no hash that the peer announced before it: its conclusion has two more conjuncts at its end.
+  `receiveEth_announcedTxs`, `run_announcedTxs`, `sendEth_announced`, `sendEth_transactions_of_fresh`, `sendEth_pooledTransactions` and `sendEth_newPooledTransactionHashes` are new, in the same file.
+  `sendEth_transactions_of_fresh` shows that a Transactions message of new transactions, none twice and none a blob transaction, is sent once both Status messages have passed.
+  In Python, `session` of `ethlib.execution.network` refuses such a Transactions message.
+
+  Migration: give `announcedTxs` wherever an `EthSession` is built, such as `[]` for a new session, and take six components instead of four from each hash in the conclusion of `run_no_resend`.
 
 - In Lean, the string theorems of the JSON reader state their characters with `Base.Models.Rfc8259.Chars` (new, `Base/Proofs/Models/Rfc8259.lean`), the string rule of the model of RFC 8259, so the grammar of §7 is written once (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Base.Json.string_eq_some_iff` (`Base/Proofs/Json/Escape.lean`) reads it in place of `Base.Json.Unescapes`, which is removed and had the same cases.

@@ -25,6 +25,7 @@ from raising import raises
 # The values below are those of the mainnet preset and configuration:
 #
 # - MAX_REQUEST_BLOCKS is 1024, and MAX_REQUEST_BLOCKS_DENEB 128 from Deneb.
+# - MAX_REQUEST_PAYLOADS is 128.
 # - MAX_BLOBS_PER_BLOCK is 6, and MAX_BLOBS_PER_BLOCK_ELECTRA 9 from Electra.
 # - NUMBER_OF_COLUMNS is 128.
 # - INCLUSION_LIST_COMMITTEE_SIZE and MAX_REQUEST_INCLUSION_LIST are both 16.
@@ -616,6 +617,27 @@ def test_execution_payload_envelopes_by_range_request_limit() -> None:
     assert consensus.reqresp_is_valid_response("glamsterdam", protocol, request, full)
     over = _envelopes(0, 129)
     assert not consensus.reqresp_is_valid_response("glamsterdam", protocol, request, over)
+
+
+@pytest.mark.parametrize(
+    "lowered",
+    [
+        pytest.param("MAX_REQUEST_PAYLOADS", id="payload-limit-lower"),
+        pytest.param("MAX_REQUEST_BLOCKS_DENEB", id="block-limit-lower"),
+    ],
+)
+def test_execution_payload_envelopes_by_range_lower_limit(lowered: str) -> None:
+    # The response holds at most the lower of the two limits, here 64, and the other stays 128.
+    request, protocol = _u64(0, 200), _id("execution_payload_envelopes_by_range")
+    config = {lowered: 64}
+    full = _envelopes(0, 64)
+    assert consensus.reqresp_is_valid_response(
+        "glamsterdam", protocol, request, full, config=config
+    )
+    over = _envelopes(0, 65)
+    assert not consensus.reqresp_is_valid_response(
+        "glamsterdam", protocol, request, over, config=config
+    )
 
 
 # Payload envelopes by root: the block roots A and B.
