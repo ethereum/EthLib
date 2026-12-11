@@ -149,7 +149,7 @@ theorem stepRules_noncesFit :
     (NonceLe.of_getAccountOptional fun address => (h.state address List.not_mem_nil).1.symm)
   sstore _ _ _ _ h _ := NoncesFit.of_nonceLe
     (NonceLe.of_getAccountOptional fun _ => (TransactionState.getAccountOptional_setStorage h).symm)
-  tstore _ _ _ _ := NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun _ => rfl)
+  tstore _ _ _ := NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun _ => rfl)
   log _ hs _ _ _ h := hs ▸ h
   selfdestruct _ _ h := NoncesFit.of_nonceLe (nonceLe_finishSelfdestruct_rev h)
   -- CREATE and CREATE2 raise the nonce of the creator only when it is below the bound.

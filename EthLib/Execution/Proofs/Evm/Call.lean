@@ -75,6 +75,7 @@ public import EthLib.Execution.Proofs.Evm.Call.Supply
 public import EthLib.Execution.Proofs.Evm.Call.ToDelete
 public import EthLib.Execution.Proofs.Evm.Call.Touched
 public import EthLib.Execution.Proofs.Evm.Call.TransferLog
+public import EthLib.Execution.Proofs.Evm.Call.TransientStorageAway
 public import EthLib.Execution.Proofs.Evm.Call.Unmarked
 
 /-!

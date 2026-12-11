@@ -46,12 +46,6 @@ def BurnStart.Funded (address : Address) : BurnStart fork Meter → Prop
   | .call message state _ _ => SenderHasNonce address message state
   | .create message state _ _ => SenderHasNonce address message state ∧ message.codeAddress = none
 
-/-- No frame that a run from `start` reaches runs at `address`.
-
-A precompile runs no frame. -/
-def RunsAway (address : Address) (start : BurnStart fork Meter) : Prop :=
-  ReachesAll (fun reached => reached.message.currentTarget ≠ address) start
-
 /-- The keyed nonces of the frame transaction of `txEnv`, if any, live at another account.
 
 An approval with payment writes them at the nonce manager, by EIP-8250.
@@ -267,7 +261,7 @@ theorem stepRules_keptOrWipedEmpty (address : Address) :
   -- SSTORE writes the storage of the account of the frame, which is another one.
   sstore _ _ _ _ h _ := ⟨rfl, fun hne =>
     .of_sameOutside (sameOutside_setStorage h) (by simpa using Ne.symm hne)⟩
-  tstore _ _ _ _ := ⟨rfl, fun _ => .of_eq rfl fun _ => rfl⟩
+  tstore _ _ _ := ⟨rfl, fun _ => .of_eq rfl fun _ => rfl⟩
   log _ hs _ hm _ := ⟨hm, fun _ => by rw [hs]; exact .refl _ _⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, keptOrWipedEmpty_finishSelfdestruct h⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keptOrWipedEmpty_incrementNonce h⟩
@@ -288,7 +282,7 @@ theorem stepRules_payerKept :
   trans hab hbc hp := hbc (hab hp)
   static h hp := h.payer ▸ hp
   sstore _ _ _ _ _ _ hp := hp
-  tstore _ _ _ _ hp := hp
+  tstore _ _ _ hp := hp
   log _ _ hsub _ _ hp := by rw [hsub]; exact hp
   selfdestruct _ _ h hp := by
     obtain ⟨-, st, -, rfl⟩ := finishSelfdestruct_eq_ok h

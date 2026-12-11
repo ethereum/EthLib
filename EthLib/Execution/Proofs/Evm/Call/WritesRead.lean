@@ -224,7 +224,7 @@ theorem stepRules_writesRead (frame : Option FrameView) :
   trans hab hbc w := hbc (hab w)
   static h w := w.of_readsMore h.tracker
   sstore _ _ _ _ h hr w := w.setStorage h (.inl hr)
-  tstore _ _ _ _ w := ⟨w.account, w.slot⟩
+  tstore _ _ _ w := ⟨w.account, w.slot⟩
   log _ hs _ _ _ w := hs ▸ w
   selfdestruct _ _ h w := by
     obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h

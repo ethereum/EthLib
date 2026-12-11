@@ -139,7 +139,7 @@ theorem stepRules_readsLe :
   trans hab hbc := hab.trans hbc
   static h := h.tracker.readsLe
   sstore _ _ _ _ h _ := readsLe_setStorage h
-  tstore _ _ _ _ := ⟨fun _ h => h, fun _ _ h => h⟩
+  tstore _ _ _ := ⟨fun _ h => h, fun _ _ h => h⟩
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := readsLe_finishSelfdestruct h
   incrementNonce _ _ _ h := readsLe_modifyState h
