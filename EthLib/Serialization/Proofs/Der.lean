@@ -15,7 +15,7 @@ The reader is stated against X.690 itself, in terms of octets and numbers.
 
 For r and s in [1, 2 ^ 256), the ECDSA encoder gives the unique DER signature of `(r, s)`.
 
-The ECDSA decoder accepts exactly these encodings.
+The ECDSA decoder accepts exactly these encodings, which the general reader reads as r and s.
 -/
 
 @[expose] public section
@@ -2255,5 +2255,120 @@ theorem IsEcdsaSignature.unique {r s r' s' : Nat} {signature : ByteArray}
     (decodeEcdsaScalars_eq_some_iff_isEcdsaSignature.mpr h')
   cases e
   exact ⟨rfl, rfl⟩
+
+/-! ## The ECDSA signature and the general reader -/
+
+/-- `128 * 256 ^ k` is `2 ^ (8 * (k + 1) - 1)`, the bound of an INTEGER of `k + 1` octets. -/
+private theorem signedBound_eq (k : Nat) : 128 * 256 ^ k = 2 ^ (8 * (k + 1) - 1) := by
+  rw [show 8 * (k + 1) - 1 = 7 + 8 * k by omega, Nat.pow_add, Nat.pow_mul]
+
+/-- For a scalar in range, the reader of nonnegative INTEGERs reads exactly its minimal content. -/
+private theorem natural_ok_iff_isScalarContent {value : Value} {n : Nat} (pos : 0 < n)
+    (hn : n < 2 ^ 256) :
+    natural value = .ok n ↔ value.tag = 2 ∧ IsScalarContent n value.content.data.toList := by
+  rw [natural_ok_iff]
+  refine and_congr_right fun _ => ?_
+  constructor
+  · rintro ⟨k, high, low, content⟩
+    have fits : n < 256 ^ (k + 1) := by
+      rw [Nat.pow_succ]
+      omega
+    -- One octet more than 33 would need `n` at least `2 ^ 256`.
+    have short : k ≤ 32 := Nat.le_of_not_lt fun big => by
+      have least := low 32 big
+      have whole : 2 ^ 256 = 256 ^ 32 := by
+        rw [show (256 : Nat) = 2 ^ 8 by rfl, ← Nat.pow_mul]
+      omega
+    rw [content]
+    refine ⟨pos, hn, ByteOrder.ofBE_toBE_of_lt fits, ?_⟩
+    simp only [ByteOrder.length_toList_toBE]
+    refine ⟨by omega, by omega, by rw [← signedBound_eq]; exact high, ?_⟩
+    rcases k with _ | k
+    · exact .inl rfl
+    · refine .inr ?_
+      have := low k (by omega)
+      rw [signedBound_eq] at this
+      simpa only [Nat.add_sub_cancel] using this
+  · rintro ⟨-, -, value_eq, one, -, high, low⟩
+    refine ⟨value.content.data.toList.length - 1, ?_, fun j lt => ?_, ?_⟩
+    · rw [signedBound_eq, show value.content.data.toList.length - 1 + 1 =
+        value.content.data.toList.length by omega]
+      exact high
+    · rcases low with single | low
+      · omega
+      · calc 128 * 256 ^ j ≤ 128 * 256 ^ (value.content.data.toList.length - 1 - 1) :=
+              Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) (by omega))
+          _ ≤ n := by
+            rw [signedBound_eq, show value.content.data.toList.length - 1 - 1 + 1 =
+              value.content.data.toList.length - 1 by omega]
+            exact low
+    · rw [show value.content.data.toList.length - 1 + 1 = value.content.data.toList.length by
+        omega, ← value_eq, ByteOrder.toList_toBE_ofBE]
+
+/-- The ECDSA byte specification agrees with the general reader of the module.
+
+A signature of `(r, s)` reads as one SEQUENCE whose two values are INTEGERs that read as r and s.
+
+Conversely, such a read with r and s in `[1, 2 ^ 256)` gives the signature of `(r, s)`. -/
+theorem isEcdsaSignature_iff_exact {r s : Nat} {signature : ByteArray} :
+    IsEcdsaSignature r s signature ↔ 0 < r ∧ r < 2 ^ 256 ∧ 0 < s ∧ s < 2 ^ 256 ∧
+      ∃ sequence first second, exact 0x30 signature = .ok sequence ∧
+        children sequence.content = .ok [first, second] ∧
+        natural first = .ok r ∧ natural second = .ok s := by
+  constructor
+  · rintro ⟨rb, sb, hr, hs, rfl⟩
+    refine ⟨hr.1, hr.2.1, hs.1, hs.2.1, ?_⟩
+    have rShort := hr.2.2.2.2.1
+    have sShort := hs.2.2.2.2.1
+    -- The SEQUENCE, then each INTEGER, has a length below 128, so its short form.
+    have rRead := read_eq_ok_of_length_lt (tag := 2) (content := rb)
+      (rest := 0x02 :: UInt8.ofNat sb.length :: sb) (by decide) (by decide) (by omega)
+    have sRead := read_eq_ok_of_length_lt (tag := 2) (content := sb) (rest := [])
+      (by decide) (by decide) (by omega)
+    have seqRead := read_eq_ok_of_length_lt (tag := 0x30)
+      (content := 0x02 :: UInt8.ofNat rb.length :: (rb ++ 0x02 :: UInt8.ofNat sb.length :: sb))
+      (rest := []) (by decide) (by decide) (by simp; omega)
+    have shape : ([0x30, UInt8.ofNat (rb.length + sb.length + 4), 0x02, UInt8.ofNat rb.length]
+        ++ rb ++ [0x02, UInt8.ofNat sb.length] ++ sb) =
+        0x30 :: UInt8.ofNat (0x02 :: UInt8.ofNat rb.length ::
+          (rb ++ 0x02 :: UInt8.ofNat sb.length :: sb)).length ::
+          ((0x02 :: UInt8.ofNat rb.length :: (rb ++ 0x02 :: UInt8.ofNat sb.length :: sb)) ++
+            []) := by
+      simp only [List.length_cons, List.length_append, List.append_nil, List.cons_append,
+        List.nil_append, List.append_assoc]
+      congr 2
+    rw [shape]
+    rw [List.append_nil] at sRead
+    refine ⟨_, _, _, exact_ok_iff.mpr ⟨_, readTag_ok_iff.mpr ⟨seqRead, rfl⟩, rfl⟩,
+      children_eq_ok_cons_of_read rRead (children_eq_ok_cons_of_read sRead children_empty),
+      (natural_ok_iff_isScalarContent hr.1 hr.2.1).mpr ⟨rfl, by simpa using hr⟩,
+      (natural_ok_iff_isScalarContent hs.1 hs.2.1).mpr ⟨rfl, by simpa using hs⟩⟩
+  · rintro ⟨hr, hr256, hs, hs256, sequence, first, second, exactly, kids, rNat, sNat⟩
+    obtain ⟨rest, tagged, empty⟩ := exact_ok_iff.mp exactly
+    obtain ⟨whole, seqTag⟩ := readTag_ok_iff.mp tagged
+    obtain ⟨middle, last, firstRead, secondRead, lastEmpty⟩ :=
+      exists_read_of_children_eq_ok_pair kids
+    obtain ⟨firstTag, hrc⟩ := (natural_ok_iff_isScalarContent hr hr256).mp rNat
+    obtain ⟨secondTag, hsc⟩ := (natural_ok_iff_isScalarContent hs hs256).mp sNat
+    have rShort := hrc.2.2.2.2.1
+    have sShort := hsc.2.2.2.2.1
+    -- Each INTEGER, then the SEQUENCE, is short, so each read has its short form.
+    have secondBytes := data_toList_eq_of_read_ok secondRead rfl (by omega)
+    rw [data_toList_eq_nil_of_isEmpty lastEmpty, List.append_nil, secondTag] at secondBytes
+    have firstBytes := data_toList_eq_of_read_ok firstRead rfl (by omega)
+    rw [secondBytes, firstTag] at firstBytes
+    have seqBytes := data_toList_eq_of_read_ok whole rfl
+      (by rw [firstBytes]; simp only [List.length_cons, List.length_append]; omega)
+    rw [data_toList_eq_nil_of_isEmpty empty, List.append_nil, seqTag, firstBytes] at seqBytes
+    refine ⟨_, _, hrc, hsc, ?_⟩
+    cases signature with
+    | mk data =>
+      congr 1
+      apply Array.toList_inj.mp
+      simp only at seqBytes
+      rw [seqBytes]
+      simp only [List.length_cons, List.length_append, List.cons_append, List.nil_append,
+        List.append_assoc]
+      congr 2
 
 end EthLib.Serialization.Proofs.Der

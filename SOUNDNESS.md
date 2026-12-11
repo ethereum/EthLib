@@ -1474,7 +1474,9 @@ With 1 to 33 content octets per INTEGER and three two-octet headers, the complet
 All three lengths use the short form (X.690 §§8.1.3.4 and 10.1).
 `decodeEcdsaScalars_eq_some_iff_isEcdsaSignature` proves that the reader returns (r, s) exactly when the entire input has this encoding for the pair.
 `IsEcdsaSignature.unique` proves that one byte string encodes at most one pair.
-This byte specification is written for ECDSA signatures alone, and no theorem relates it to the general DER reader of the same module.
+This byte specification is written for ECDSA signatures alone.
+`isEcdsaSignature_iff_exact` relates it to the general DER reader of the same module.
+A signature of `(r, s)` with r and s in [1, 2 ^ 256) is exactly an input that `exact 0x30` reads as one SEQUENCE whose contents `children` reads as two values, which `natural` reads as r and s.
 `decodeSignature_eq_ok_iff` (`Networking/Proofs/Libp2p/PeerId.lean`) proves that the identity decoder accepts exactly the encodings of r in [1, N) and s in [1, N/2], where N is the order of the secp256k1 group, and returns r and s.
 So each accepted pair r, s has exactly one byte encoding.
 `verify_sign` (`Networking/Proofs/Libp2p/PeerId.lean`) proves that a signature that a secret makes verifies under the key protobuf of that secret, since signing returns a low s that the strict decoder accepts.
