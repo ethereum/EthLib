@@ -6538,7 +6538,8 @@ That proof is the secret key times the hash of the key under a key tag of its ow
 The specification's deposit check, which it calls a proof of possession, gives something else.
 For a new key, `apply_deposit` of Phase 0 accepts a signature under the message hash on the signing root of the deposit message, which holds the key.
 From Electra the same check runs when the pending deposit is applied.
-So every registered key passed that check, but none carries the draft's proof, and neither of these two theorems takes the deposit check in its place.
+So every registered key passed that check, but none carries the draft's proof.
+Neither `LightClientForgery.forgeAdvantage_le` nor `LightClientForgery.multiForgeAdvantage_le` takes the deposit check in its place.
 `LightClientForgery.depositForgeAdvantage_le` takes a deposit for each signer instead.
 Its forger gets the encoded honest keys, may ask any of them to sign messages and deposits, and gives each signer extra data and a deposit signature.
 It wins when the light client accepts the update, some honest key is among the signers and never signed the root, and every signer's deposit passes the byte deposit check.
@@ -6546,11 +6547,17 @@ The bound is `n` times the bound of the deposit game for one key, for the forger
 It holds in the model of the deposit game, whose one random oracle hashes the pair of a key and its extra data.
 That oracle does not hash the signing root of a deposit message, as the specification's check does.
 The forger chooses the store, so nothing ties the committee or its deposits to a run of the chain.
+Here `n` counts honest keys, not seats: a key that holds several seats counts once.
+Since the forger chooses the committee, `n` counts every honest key that it may place there, across periods for a client that follows several.
+No theorem shows that the factor `n` is needed.
 The `n` honest keys are fixed from the start, and the game has no corruption oracle.
 With no honest key no forgery wins, so `NeZero n` only lets the bound name the guess.
 The premise `0 < q` excludes `q = 0`; the game's verification always hashes the message, but no theorem states that a run needs that call.
 It also assumes `2 * qD + 1 <= r`, as the deposit game does.
-No theorem bounds the running time of its solver.
+The guess draws a uniform index and `n` uniform scalars, and computes the other `n - 1` public keys.
+It answers each signing or deposit request to another honest key with one hash and one scalar multiplication.
+The deposit game hashes no key for a proof, so the guess makes no key hash of its own.
+No theorem bounds that cost or the running time of its solver.
 Updates signed by corrupted members alone are still accepted, so the safety of headers also needs an honest supermajority of the committee.
 The reduction loses a factor `q`, the number of all message hash calls, and no theorem bounds its running time.
 A deposit signature cannot simply count as a proof of possession here: it is a signature under the message hash, and Ristenpart and Yilek ([ePrint 2007/264](https://eprint.iacr.org/2007/264)) show that such proofs fail when the honest key signs chosen messages.
