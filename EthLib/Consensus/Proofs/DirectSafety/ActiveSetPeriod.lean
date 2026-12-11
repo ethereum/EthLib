@@ -16,7 +16,7 @@ So the accountable safety bound on active sets keeps the margin of the period, l
 
 The period is the withdrawal delay plus the epochs of churn that it allows.
 
-In them the balance churn of EIP-7251 spends `SAFETY_DECAY` percent of half the total.
+In them the balance churn of EIP-7251 spends at most `SAFETY_DECAY` percent of half the total.
 -/
 
 @[expose] public section

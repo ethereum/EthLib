@@ -4618,7 +4618,7 @@ That budget part holds the carry of the queues at `x`, two epochs past the windo
 The exit rate of the budget is the cap `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`, so when the balance churn at `x` is below it, as for an active stake below `256 * 65536` ether with mainnet constants, every epoch of the window adds the difference and the excess grows with the window.
 With `SAFETY_DECAY` at 10 and no excess, the margin is about 26.7%, where `source_safety_of_weakSubjectivityPeriod_of_guard` gives about 23.3%; the excess does not vanish in general, and on a small stake it eats the margin.
 The two margins are not directly comparable.
-The envelope route charges exits two rates per epoch and lets deposits and the consolidation charge share a third, as above.
+The envelope route charges exits two rates per epoch and lets deposits and the consolidation charge share a third, as the paragraph on the envelope rates says.
 This route charges exits and consolidations alike as departures, four times each over the window, and charges no deposits, so it keeps the validators waiting at `x` in its excess, and no churn bounds them.
 The drop also stays in the excess, since the inactivity leak and penalties lower effective balances outside any churn.
 The theorem keeps the premise that each justified set is an active set of a run from `x`, so it does not take the sets from the chain.
