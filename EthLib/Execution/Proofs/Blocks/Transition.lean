@@ -427,8 +427,8 @@ theorem applyTransaction_eq_ok {env : BlockEnvironment fork} {index : Nat}
 
 /-- A transaction that enters the body adds one receipt, with the new cumulative gas. -/
 theorem applyTransaction_receipts {env : BlockEnvironment fork} {index : Nat}
-    {before after : BodyOutput fork} {tx : Transaction}
-    (h : applyTransaction env index before tx = .ok after) :
+    {before after : BodyOutput fork} {tx : Transaction} {overrides : BodyOverrides}
+    (h : applyTransaction env index before tx overrides = .ok after) :
     ∃ outcome logs, after.receipts =
       before.receipts ++ [(tx.type, makeReceipt outcome after.cumulativeGasUsed logs)] := by
   rw [applyTransaction_unfold] at h
@@ -855,8 +855,8 @@ theorem applyTransactions_receipts_type_lt {env : BlockEnvironment fork} {body :
 
 /-- A body that runs gives frame receipts exactly for the type of a frame transaction. -/
 theorem applyTransactions_receipts_isFrame {env : BlockEnvironment fork} {body : BodyState}
-    {transactions : List Transaction} {output : BodyOutput fork}
-    (h : applyTransactions env body transactions = .ok output) :
+    {transactions : List Transaction} {overrides : BodyOverrides} {output : BodyOutput fork}
+    (h : applyTransactions env body transactions overrides = .ok output) :
     ∀ p ∈ output.receipts, p.2.isFrame = (p.1 == FrameTransactions.FRAME_TX_TYPE) :=
   applyTransactions_invariant
     (fun b : BodyOutput fork =>
@@ -1189,9 +1189,11 @@ theorem receiptsRoot_of_runBody {chain : BlockChain} {block : Block fork Transac
   obtain ⟨_, -, -, roots⟩ := runBody_eq_ok.mp body
   rw [outputRoots_receipts roots, outputChecks_receipts checks]
 
-/-- With no observer, a block returns a body result exactly when the transition gives it.
+/-- With no observer, the transition of a block gives a body result exactly when four steps pass.
 
 The chain activates the fork of the block, the block checks pass, and the body runs to that result.
+
+The state root is that of the whole state.
 
 The body runs on a chain whose protocol verifiers are the supplied ones.
 

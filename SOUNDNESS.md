@@ -4081,8 +4081,11 @@ From eth/69, the wire forms of the receipts that the block executes complete aga
 They must arrive in parts that continue what the node holds, with the flag of the last part clear.
 `receiveReceiptsPart_binding_of_stateTransitionWith` states the converse: a list that completes is those wire forms and reads as those receipts, or a search over the bytes finds a Keccak-256 collision.
 It asks that each type the list reads be below `0xc0`, as `receiptsRoot_binding` does.
-The reader from eth/69 takes any byte as a type, so a list with a larger type is outside the statement.
-Neither statement covers eth/68.
+The reader from eth/69 takes any byte as a type, so a list with a larger type is outside that statement.
+`receiveReceiptsPart_bytes_of_stateTransitionWith` covers every completed list, at every version and type.
+The list reads as receipts whose bytes are those of the block's receipts, or a search finds a Keccak-256 collision.
+Only reading those bytes back as the same receipts needs the bound on the types.
+The first two statements do not cover eth/68.
 
 `servesReceipts` (`Execution/Network/Receipts.lean`) states the other side: the rule that a node follows when it answers GetReceipts.
 It reads the receipt lists that the node holds, by block hash, in the form that the version sends.

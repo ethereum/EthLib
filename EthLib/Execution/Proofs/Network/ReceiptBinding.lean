@@ -11,7 +11,9 @@ A block that passes its transition gives receipts that each have a form on the w
 
 Those items, sent in parts that continue what a node holds, complete against the receipts root.
 
-A completed list whose types are below `0xc0` is those items, or names a Keccak-256 collision.
+A completed list has the bytes of the receipts of the block, or names a Keccak-256 collision.
+
+When its types are below `0xc0`, it is those items.
 
 [EIP-7642][eth69] gives the eth/69 form, and [EIP-8141][eip-8141] that of a frame receipt.
 
@@ -84,6 +86,39 @@ theorem receiveReceiptsPart_of_stateTransitionWith {chain : BlockChain}
       (mapM_consensusOfItem_of_stateTransitionWith versionOk checked)).mpr
       (receiptsRoot_of_runBody (stateTransitionWith_eq_ok.mp checked).2.2.1
         (stateTransitionWith_eq_ok.mp checked).2.2.2)⟩
+
+/-- A list that completes against a block that passes its transition is bound to its bytes.
+
+The list reads as receipts whose bytes are those of the receipts of the block.
+
+Otherwise the search over those bytes finds a Keccak-256 collision in the proofs of one index.
+
+It holds at every version and for every type that the list reads. -/
+theorem receiveReceiptsPart_bytes_of_stateTransitionWith {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {verifiers : ProofVerifiers}
+    {result : BodyResult fork} {version : EthVersion}
+    (checked : stateTransitionWith .none chain block checkSeal (verifiers := verifiers) =
+      .ok result)
+    {gasLimits : List Nat} {blockGasLimit : Nat} {held part : List (Item × Nat)}
+    {firstIndex : Nat} {items : List Item} {decoded : List (UInt8 × Receipt fork)}
+    (completed : receiveReceiptsPart version fork block.header.receiptRoot gasLimits
+      blockGasLimit held firstIndex part false = .complete items)
+    (read : items.mapM (consensusOfItem version fork) = .ok decoded) :
+    ∃ peerBytes blockBytes,
+      decoded.mapM (fun (type, r) => encodeReceipt (fork := fork) type r) = .ok peerBytes ∧
+      result.output.receipts.mapM (fun (type, r) => encodeReceipt (fork := fork) type r) =
+        .ok blockBytes ∧
+      (peerBytes = blockBytes ∨ ∃ pair,
+        findIndexedCollision keccak256 peerBytes blockBytes = some pair ∧
+          IsCollision keccak256 pair) := by
+  obtain ⟨-, -, bodyOk, checksOk⟩ := stateTransitionWith_eq_ok.mp checked
+  have peerRoot := (receiptsMatch_eq_true_iff_of_mapM read).mp
+    (receiveReceiptsPart_eq_complete_iff.mp completed).2.2.2
+  obtain ⟨peerBytes, peerEncoded, peerIndexed⟩ := receiptsRoot_eq_ok_iff.mp peerRoot
+  obtain ⟨blockBytes, blockEncoded, blockIndexed⟩ :=
+    receiptsRoot_eq_ok_iff.mp (receiptsRoot_of_runBody bodyOk checksOk)
+  exact ⟨peerBytes, blockBytes, peerEncoded, blockEncoded,
+    indexedRoot_binding peerIndexed blockIndexed⟩
 
 /-- From eth/69, a list that completes against a block that passes its transition is bound to it.
 
