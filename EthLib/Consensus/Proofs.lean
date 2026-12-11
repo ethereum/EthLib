@@ -82,6 +82,7 @@ public import EthLib.Consensus.Proofs.BuilderApi.GloasBid
 public import EthLib.Consensus.Proofs.BuilderApi.GloasFlow
 public import EthLib.Consensus.Proofs.BuilderApi.Registration
 public import EthLib.Consensus.Proofs.BuilderApi.Submit
+public import EthLib.Consensus.Proofs.BuilderReads
 public import EthLib.Consensus.Proofs.Builders
 public import EthLib.Consensus.Proofs.Churn
 public import EthLib.Consensus.Proofs.ChurnReservations
@@ -138,6 +139,7 @@ public import EthLib.Consensus.Proofs.Frames
 public import EthLib.Consensus.Proofs.Mutators
 public import EthLib.Consensus.Proofs.Participation
 public import EthLib.Consensus.Proofs.PayloadTimeliness
+public import EthLib.Consensus.Proofs.PeerTables
 public import EthLib.Consensus.Proofs.PlausibleLiveness
 public import EthLib.Consensus.Proofs.PlausibleLivenessPq
 public import EthLib.Consensus.Proofs.PlausibleLivenessPqLate
@@ -180,6 +182,7 @@ public import EthLib.Consensus.Proofs.DepositPubkey
 public import EthLib.Consensus.Proofs.DepositRandomOracle
 public import EthLib.Consensus.Proofs.DepositRandomOracleAccepted
 public import EthLib.Consensus.Proofs.DepositTree
+public import EthLib.Consensus.Proofs.DepositTreeParts
 public import EthLib.Consensus.Proofs.DepositVrfRoot
 public import EthLib.Consensus.Proofs.ForkChoice.AncestorRoots
 public import EthLib.Consensus.Proofs.ForkChoice.AttestationScores
