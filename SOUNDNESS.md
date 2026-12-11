@@ -704,6 +704,7 @@ Its random oracle is on the key and the extra data, not on the signing root that
 `Deposit.forgeAdvantage_le` (`Proofs/Bls/Security/DepositBound.lean`) bounds that game by co-CDH.
 `Deposit.multiByteForgeAdvantage_le_coCdhAdvantage` (`Proofs/Bls/Security/MultiDepositBytes.lean`) carries the bound to `n` honest keys and to EthLib's byte checks.
 `DirectSafety.twoRunsAggregateForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`) applies it to the aggregate calls of two runs from a Phase 0 deposit genesis.
+`LightClientForgery.depositForgeAdvantage_le` (`Consensus/Proofs/LightClient/UnforgeableDeposits.lean`) applies it to the light client, with a deposit for each signer in place of a proof.
 
 ### SEC 1 point encoding
 
@@ -2739,7 +2740,13 @@ That holds at any depth of nested calls, and after any call that failed.
 Both rest on `RunReaches.accessesLe` (`Execution/Proofs/Evm/Call/AccessesRun.lean`): every reached frame holds the accesses of the start of the run.
 A call that fails drops only the accesses that it added, as EIP-2929 asks of a reverted scope.
 A reached frame is one that the step relation of `Execution/Proofs/Evm/Call/BurnRun.lean` reaches.
-No theorem yet shows that every frame the interpreter runs is such a frame.
+In a run that succeeds, every frame that the observed run of a call or a creation steps is reached from its start (`processMessageWith_inv_of_reaches` and `processCreateMessageWith_inv_of_reaches`, `Execution/Proofs/Evm/Call/ReachedRun.lean`).
+A caller that resumes after a message is reached through the certificate of that message, which `processMessage_runBurns` gives.
+So in a run of the first frame of a transaction that succeeds, the access list is warm in every frame that the run steps (`processMessageWith_inv_of_accessListWarm` and `processCreateMessageWith_inv_of_accessListWarm`).
+Before Berlin no access is cold, so this holds at every fork.
+The two access-list theorems start from the first frame of the transaction, after its authorizations; no theorem states them for `processTransactionWith` itself.
+They say nothing of a run that the interpreter aborts with an error; a call that reverts or halts is a run that succeeds.
+`RunReaches.runStack` (`Execution/Proofs/Transactions/RefundStack.lean`) turns a reached frame into one reached with its callers; no theorem states the `RunStack` form.
 
 ### Nonces within 64 bits
 
@@ -6537,11 +6544,37 @@ That proof is the secret key times the hash of the key under a key tag of its ow
 The specification's deposit check, which it calls a proof of possession, gives something else.
 For a new key, `apply_deposit` of Phase 0 accepts a signature under the message hash on the signing root of the deposit message, which holds the key.
 From Electra the same check runs when the pending deposit is applied.
-So every registered key passed that check, but none carries the draft's proof, and neither theorem takes the deposit check in its place.
+So every registered key passed that check, but none carries the draft's proof.
+Neither `LightClientForgery.forgeAdvantage_le` nor `LightClientForgery.multiForgeAdvantage_le` takes the deposit check in its place.
 Updates signed by corrupted members alone are still accepted, so the safety of headers also needs an honest supermajority of the committee.
 The reduction loses a factor `q`, the number of all message hash calls, and no theorem bounds its running time.
 A deposit signature cannot simply count as a proof of possession here: it is a signature under the message hash, and Ristenpart and Yilek ([ePrint 2007/264](https://eprint.iacr.org/2007/264)) show that such proofs fail when the honest key signs chosen messages.
-With the signing oracle of this game, the honest key's signature on the deposit message of a rogue key `x g1 - pk` gives that key a valid deposit signature.
+With the signing oracle of the proof-of-possession game, the honest key's signature on the deposit message of a rogue key `x g1 - pk` gives that key a valid deposit signature.
+`LightClientForgery.depositForgeAdvantage_le` takes a deposit for each signer instead.
+Its forger gets the encoded honest keys, may ask any of them to sign messages and deposits, and gives each signer extra data and a deposit signature.
+It wins when the light client accepts the update, some honest key is among the signers and never signed the root, and every signer's deposit passes the byte deposit check.
+The bound is `n` times the bound of the deposit game for one key, for the forger that guesses the key: `n * (q * coCdh + (q + 4 * qD + 1) / r)`.
+Against the co-CDH solver it loses a factor `n * q`, that is `log2 n + log2 q` bits.
+It holds in the model of the deposit game, whose one random oracle hashes the pair of a key and its extra data.
+That oracle does not hash the signing root of a deposit message, as the specification's check does.
+It hashes messages and deposit pairs under separate tags, so a signature on a message is not a deposit signature in the model, and the rogue-key attack above does not apply in it.
+On the chain both are signatures under the message hash, kept apart only by the deposit domain inside the signing root.
+So applying the theorem to Ethereum relies on the two assumptions of the deposit game listed in the deposit bullet of direct accountable safety in A4.
+An honest key signs a deposit message only for its own key and signs nothing but signing roots of Ethereum domain types, and the hash to `G2` of a deposit signing root is treated as the oracle on its tagged pair, which no theorem justifies.
+The honest scalars of the game include zero, which EthLib's secret keys exclude.
+The forger chooses the store, so nothing ties the committee or its deposits to a run of the chain.
+Here `n` counts honest keys, not seats: a key that holds several seats counts once.
+Since the forger chooses the committee, `n` counts every honest key that it may place there, across periods for a client that follows several.
+No theorem shows that the factor `n` is needed.
+The `n` honest keys are fixed from the start, and the game has no corruption oracle.
+With no honest key no forgery wins, so `NeZero n` only lets the bound name the guess.
+The premise `0 < q` excludes `q = 0`; the game's verification always hashes the message, but no theorem states that a run needs that call.
+It also assumes `2 * qD + 1 <= r`, as the deposit game does.
+The guess draws a uniform index and `n` uniform scalars, and computes the other `n - 1` public keys.
+It answers each signing request to another honest key with one hash and one scalar multiplication, and each deposit request with one hash and two, since it recomputes the key.
+The deposit game hashes no key for a proof, so the guess makes no key hash of its own.
+The step to proofs of possession then makes one key hash and draws one scalar per new deposit pair, and multiplies each deposit answer and each output deposit by a scalar.
+No theorem bounds that cost or the running time of its solver.
 The header slots of the store never move back.
 `applyLightClientUpdate_finalizedSlot_le`, `processLightClientUpdate_finalizedSlot_le` and `processLightClientStoreForceUpdate_finalizedSlot_le` show that the finalized slot never decreases.
 `applyLightClientUpdate_optimisticSlot_le`, `processLightClientUpdate_optimisticSlot_le` and `processLightClientStoreForceUpdate_optimisticSlot_le` show the same for the optimistic slot.
@@ -11050,6 +11083,9 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   Ethereum registers keys with deposit signatures under the message tag instead, which that game does not model.
   `LightClientForgery.forgeAdvantage_le` bounds the probability that the light client accepts a forged signature of one designated honest member, when every signer carries a proof of possession that passes PopVerify, §3.3.3.
   `LightClientForgery.multiForgeAdvantage_le` bounds a forged signature of any of `n` honest keys, at a factor `n`.
+  `LightClientForgery.depositForgeAdvantage_le` bounds the same event when every signer carries a deposit signature that passes the byte deposit check, in the deposit game's model.
+  That game hashes deposit pairs `(key, extra)` under a tag of their own, not signing roots under the message tag.
+  So applying it to Ethereum's keys relies on the two assumptions stated for the deposit game under direct accountable safety, below.
   The relation of real signatures relates a key held by the adversary to every message, and an honest member to the roots it signed.
   For it, the assumption says that no honest member whose bit is set was forged on the accepted call of the update.
   Given an accepted update, this is close to the conclusion; the theorems add that the client's check is that call, and the bound on participants.

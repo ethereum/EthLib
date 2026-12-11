@@ -9,6 +9,23 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, in a run that succeeds, every frame that the observed run of a call or a creation steps is reached from its start (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `processMessageWith_inv_of_reaches` and `processCreateMessageWith_inv_of_reaches` (new, `Execution/Proofs/Evm/Call/ReachedRun.lean`) state it for a record of the run.
+  `processMessageWith_inv_of_accessListWarm` and `processCreateMessageWith_inv_of_accessListWarm` (new, `Execution/Proofs/Transactions/AccessListWarm.lean`) give that the access list of a transaction is warm in each frame that the run of its first frame steps, with `AccessListWarm` (new, same file) naming that fact.
+  `accessListWarm_of_runReaches` (new, same file) gives it for each frame that such a run reaches.
+  `process_inv_of_frames` (new, `Execution/Proofs/Evm/Call/ObserveFrames.lean`) is the induction over an observed run that both the depth bound and this result read, for any property of frames that the run keeps.
+  `RunReaches.trans` (new, `Execution/Proofs/Evm/Call/BurnRun.lean`) joins two reached runs.
+  `BurnStart.child_eq_call` and `BurnStart.child_eq_create` (new, same file) give the start of a message by its target.
+
+
+- In Lean, `LightClientForgery.depositForgeAdvantage_le` (new, `Consensus/Proofs/LightClient/UnforgeableDeposits.lean`) bounds a light-client forger whose signers carry deposit signatures, against `n` honest keys at once (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It holds in the model of the deposit game, whose one random oracle hashes the pair of a key and its extra data, for a forger within `q` message and `qD` deposit hash calls.
+  The forger wins when the light client accepts the update, some honest key is among the signers and never signed the root, and every signer's deposit passes the byte deposit check.
+  Ethereum's deposits sign a signing root under the message tag instead, so applying the bound to Ethereum relies on the deposit game's two assumptions in SOUNDNESS.md, A4.
+  The bound is `Deposit.multiByteForgeAdvantage_le_coCdhAdvantage`'s, through `Deposit.prEvent_multiRunAt_le`.
+  `LightClientForgery.Forgery.byteFastAggregateVerify_of_accepted` (new, `Consensus/Proofs/LightClient/Unforgeable.lean`) is the step from an accepted update to the byte fast aggregate check, which both light-client bounds now use.
+  No existing statement changes.
+
 - In Lean, `slack_le_of_mem_justifyingBalances_of_rates` (new, `Consensus/Proofs/Transition/FfgSlackChurn.lean`) bounds the slack of a checkpoint along a chain under each of its weights by the departure queues, for a run from Electra that ends at any fork, Gloas included, with a cap `exitCap` on the exit churn and 64-bit registry positions that the caller supplies (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `stake_sdiff_activeSetAt_le_of_rates` (new, same file) and `stake_sdiff_getActiveValidatorIndices_le_of_rates` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) are its steps.
   `stake_sdiff_getActiveValidatorIndices_le_of_run`, `stake_sdiff_activeSetAt_le_of_run` and `slack_le_of_mem_justifyingBalances` now follow from them, with `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` as the cap.
