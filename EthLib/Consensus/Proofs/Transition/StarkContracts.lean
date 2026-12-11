@@ -149,9 +149,39 @@ theorem attestationStatementsOf_eq_ok_iff {state : BeaconState preset fork} (pq 
   · rintro ⟨domain, message, groups, domainOk, messageOk, groupsOk, keys, messages⟩
     exact ⟨domain, domainOk, message, messageOk, groups, groupsOk, keys, messages⟩
 
-/-- From PQ, the statements of an attestation are those cut from the shuffle of its epoch. -/
+/-- From PQ, the statements of an attestation that names no committee.
+
+There are none, once the domain of attesters at the target and the signing root of the data compute.
+
+No shuffle is read. -/
+theorem getAttestationStatements_eq_ok_iff_of_nil {state : BeaconState preset fork}
+    (pq : .pq ≤ fork) {attestation : Attestation preset fork}
+    (noCommittee :
+      getCommitteeIndices (attestation.committeeBits (Nat.le_trans (by decide) pq)) = [])
+    {statements : Array XMSSAggregateStatement} :
+    getAttestationStatements config state pq attestation = .ok statements ↔
+      statements = #[] ∧ ∃ domain,
+        getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch) =
+          .ok domain ∧ ∃ message, computeSigningRoot attestation.data domain = .ok message := by
+  unfold getAttestationStatements
+  simp only [noCommittee, ↓reduceIte]
+  rw [attestationStatementsOf_eq_ok_iff pq, noCommittee]
+  simp only [committeesAttesterGroupsOf, Except.ok.injEq, exists_and_left, exists_eq_left',
+    List.map_nil]
+  constructor
+  · rintro ⟨domain, domainOk, message, messageOk, keys, -⟩
+    exact ⟨Array.toList_eq_nil_iff.mp (List.map_eq_nil_iff.mp keys), domain, domainOk, message,
+      messageOk⟩
+  · rintro ⟨rfl, domain, domainOk, message, messageOk⟩
+    exact ⟨domain, domainOk, message, messageOk, rfl, by simp⟩
+
+/-- From PQ, the statements of an attestation that names a committee.
+
+They are those cut from the shuffle of the epoch of its slot. -/
 theorem getAttestationStatements_eq_ok_iff {state : BeaconState preset fork} (pq : .pq ≤ fork)
-    {attestation : Attestation preset fork} {statements : Array XMSSAggregateStatement} :
+    {attestation : Attestation preset fork}
+    (named : getCommitteeIndices (attestation.committeeBits (Nat.le_trans (by decide) pq)) ≠ [])
+    {statements : Array XMSSAggregateStatement} :
     getAttestationStatements config state pq attestation = .ok statements ↔
       ∃ active shuffled,
         attesterShuffle state (computeEpochAtSlot preset attestation.data.slot) =
@@ -161,14 +191,9 @@ theorem getAttestationStatements_eq_ok_iff {state : BeaconState preset fork} (pq
               (computeEpochAtSlot preset attestation.data.slot))
             active shuffled =
           .ok statements := by
-  constructor
-  · intro stated
-    simp only [getAttestationStatements, liftAccessor, bind_ok_iff, mapError_ok_iff] at stated
-    obtain ⟨⟨active, shuffled⟩, shuffleOk, cut⟩ := stated
-    exact ⟨active, shuffled, shuffleOk, cut⟩
-  · rintro ⟨active, shuffled, shuffleOk, cut⟩
-    rw [getAttestationStatements_of_attesterShuffle pq shuffleOk]
-    exact cut
+  unfold getAttestationStatements
+  simp only [named, ↓reduceIte]
+  simp only [liftAccessor, bind_ok_iff, mapError_ok_iff, Prod.exists]
 
 /-- The statements gathered from a start are the start, then those of each attestation in turn. -/
 private theorem foldlM_statements_ok_iff {state : BeaconState preset fork} (pq : .pq ≤ fork) :

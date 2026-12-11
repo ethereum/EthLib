@@ -221,9 +221,9 @@ structure PqUpgradeReady (config : Config) (pre : BeaconState preset .hegota) : 
     preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64
   /-- The seed lookahead is shorter than that history. -/
   lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat
-  /-- The first slot of the epoch after the last one drawn is at most `2^64`. -/
+  /-- The first slot of the epoch after the last one drawn is below `2^64`. -/
   slotRoom : ((getCurrentEpoch pre).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1) *
-    preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64
+    preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64
   /-- An epoch has at least six slots, so the quorum of a payment fits in 64 bits. -/
   slots : 6 ≤ preset.SLOTS_PER_EPOCH.toNat
   /-- The registry holds at most `2^40` validators. -/

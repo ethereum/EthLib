@@ -188,7 +188,9 @@ def initializeCommitteeWindow {α β : Type} [SszType α] (state : BeaconState p
 
 It drops its first epoch, and appends the entries of the epoch after the lookahead.
 
-Those entries are computed from inputs that their epoch shares. -/
+Those entries are computed from inputs that their epoch shares.
+
+The slot after that epoch must fit 64 bits. -/
 def shiftCommitteeWindow {α β : Type} [SszType α] (state : BeaconState preset fork)
     (window : RootedVector α
       ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat))
@@ -197,7 +199,10 @@ def shiftCommitteeWindow {α β : Type} [SszType α] (state : BeaconState preset
       ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)) := do
   -- The epoch `e + MIN_SEED_LOOKAHEAD + 1`, for the current epoch `e`.
   let nextEpoch ← liftArith do
-    addChecked (← addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD) 1
+    let next ← addChecked (← addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD) 1
+    -- Its slots end before its first slot plus `SLOTS_PER_EPOCH`, which must fit 64 bits.
+    discard <| addChecked (← computeStartSlotAtEpoch preset next) preset.SLOTS_PER_EPOCH
+    return next
   -- The inputs of that epoch are computed once.
   let epochInputs := inputs nextEpoch
   let fresh ← (Vector.range preset.SLOTS_PER_EPOCH.toNat).mapM fun offset => do
@@ -366,6 +371,8 @@ def initializePtcWindow (config : Config) (state : BeaconState preset fork) :
 /-- The state with its window of committees moved by one epoch.
 
 The last epoch of the window becomes the epoch after the lookahead, with its computed committees.
+
+The slot after that epoch must fit 64 bits.
 -/
 def processPtcWindow (config : Config) (state : BeaconState preset fork)
     (gloas : .glamsterdam ≤ fork) :
@@ -373,7 +380,10 @@ def processPtcWindow (config : Config) (state : BeaconState preset fork)
   let perEpoch := preset.SLOTS_PER_EPOCH.toNat
   -- The epoch `e + MIN_SEED_LOOKAHEAD + 1`, for the current epoch `e`.
   let nextEpoch ← liftArith do
-    addChecked (← addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD) 1
+    let next ← addChecked (← addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD) 1
+    -- Its slots end before its first slot plus `SLOTS_PER_EPOCH`, which must fit 64 bits.
+    discard <| addChecked (← computeStartSlotAtEpoch preset next) preset.SLOTS_PER_EPOCH
+    return next
   -- The new committees read the same two seeds, shuffle and count, so these are computed once.
   let inputs : Except AccessorError _ := do
     return (← getSeed state nextEpoch DOMAIN_PTC_ATTESTER,

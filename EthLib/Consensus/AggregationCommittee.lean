@@ -126,9 +126,15 @@ def windowAggregationCommittee (window : AggregationCommitteeWindow preset)
 
 The previous epoch holds no committee.
 
-The other epochs hold their computed committees. -/
+The other epochs hold their computed committees.
+
+Their slots end before the first slot of the epoch after the lookahead, which must fit 64 bits. -/
 def initializeAggregationCommitteeWindow (config : Config) (state : BeaconState preset fork) :
-    Except AccessorError (AggregationCommitteeWindow preset) :=
+    Except AccessorError (AggregationCommitteeWindow preset) := do
+  -- The first slot of the epoch `e + MIN_SEED_LOOKAHEAD + 1`, for the current epoch `e`.
+  discard <| liftArith do
+    computeStartSlotAtEpoch preset
+      (← addChecked (← addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD) 1)
   RootedVector.elements <$> initializeCommitteeWindow state ⟨#[]⟩ (aggregationInputs config state)
     (aggregationCommitteesAt config state)
     (.aggregationSlotOutOfRange · state.slot)

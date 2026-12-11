@@ -77,12 +77,9 @@ A slot of the previous epoch takes its place in its epoch as position.
 
 The current epoch and each epoch of the lookahead follow, one epoch of positions each.
 
-The last epoch of the lookahead and the position must fit in 64 bits.
-
-An epoch must have at least one slot. -/
+The last epoch of the lookahead and the position must fit in 64 bits. -/
 theorem committeeWindowPosition_eq_ok_iff {outOfRange : AccessorError}
-    {state : BeaconState preset fork} {slot : Slot} {position : UInt64}
-    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) :
+    {state : BeaconState preset fork} {slot : Slot} {position : UInt64} :
     committeeWindowPosition outOfRange state slot = .ok position ↔
       ((computeEpochAtSlot preset slot).toNat + 1 = (getCurrentEpoch state).toNat ∧
           position.toNat = slot.toNat % preset.SLOTS_PER_EPOCH.toNat) ∨
@@ -162,7 +159,12 @@ theorem committeeWindowPosition_eq_ok_iff {outOfRange : AccessorError}
           (computeEpochAtSlot preset slot - getCurrentEpoch state).toNat + (1 : UInt64).toNat <
             2 ^ 64 := by
         rw [difference, one]
-        exact Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ positive) mulFits
+        rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | positive
+        -- With no slot in an epoch, every slot is in epoch 0.
+        · have epochZero : (computeEpochAtSlot preset slot).toNat = 0 := by
+            rw [computeEpochAtSlot, UInt64.toNat_div, zero, Nat.div_zero]
+          omega
+        · exact Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ positive) mulFits
       have plusOneOk := addChecked_ok_iff.mpr ⟨plusOneFits, toNat_add_of_lt plusOneFits⟩
       have plusOneNat :
           (computeEpochAtSlot preset slot - getCurrentEpoch state + 1).toNat =
@@ -195,7 +197,7 @@ theorem committeeWindowPosition_lt {outOfRange : AccessorError}
     (computed : committeeWindowPosition outOfRange state slot = .ok position) :
     position.toNat < (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat := by
   have restLt := Nat.mod_lt slot.toNat positive
-  rcases (committeeWindowPosition_eq_ok_iff positive).mp computed with
+  rcases committeeWindowPosition_eq_ok_iff.mp computed with
     ⟨-, positionNat⟩ | ⟨currentLe, lookahead, -, -, positionNat⟩
   · have big : preset.SLOTS_PER_EPOCH.toNat ≤
         (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat :=
@@ -288,7 +290,7 @@ Each entry that stays moves one epoch toward the start.
 
 The last epoch holds the entries of the epoch after the lookahead, each that of its slot.
 
-That epoch must fit in 64 bits.
+That epoch must fit in 64 bits, and so must the first slot of the epoch after it.
 
 The computation from the inputs of the epoch of a slot must agree with the direct one. -/
 theorem shiftCommitteeWindow_eq_ok_iff {α β : Type} [SszType α]
@@ -299,6 +301,8 @@ theorem shiftCommitteeWindow_eq_ok_iff {α β : Type} [SszType α]
       ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)} :
     shiftCommitteeWindow state window inputs compute = .ok after ↔
       (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 < 2 ^ 64 ∧
+      ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
+        preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧
       ∀ (position : Nat) (inRange : position <
           (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat),
         (∀ kept : position + preset.SLOTS_PER_EPOCH.toNat <
@@ -316,17 +320,25 @@ theorem shiftCommitteeWindow_eq_ok_iff {α β : Type} [SszType α]
       (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat :=
     Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
   rw [shiftCommitteeWindow_eq state window inputs compute direct agree]
-  simp only [bind_ok_iff, liftArith, mapError_ok_iff, addChecked_ok_iff,
-    pure, Except.pure, Except.ok.injEq]
+  simp only [bind_ok_iff, liftArith, mapError_ok_iff, addChecked_ok_iff, discard_ok_iff,
+    computeStartSlotAtEpoch, mulChecked_ok_iff, pure, Except.pure, Except.ok.injEq]
   constructor
-  · rintro ⟨nextEpoch, ⟨lookahead, ⟨lookFits, first⟩, nextFits, second⟩, fresh, freshOk, rfl⟩
+  · rintro ⟨_, ⟨lookahead, ⟨lookFits, first⟩, nextEpoch, ⟨nextFits, second⟩, start,
+      ⟨-, startNat⟩, _, ⟨_, endFits, -⟩, rfl⟩, fresh, freshOk, rfl⟩
     have lookNat := toNat_add_of_lt lookFits
     have nextEq : nextEpoch = getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1 := by
       apply UInt64.toNat_inj.mp
       rw [toNat_add_of_lt (by rw [lookNat, one]; omega), lookNat, one]
       omega
+    -- The end of the slots of the new epoch is the first slot of the epoch after it.
+    have endNat : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
+        preset.SLOTS_PER_EPOCH.toNat =
+        ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1) *
+          preset.SLOTS_PER_EPOCH.toNat + preset.SLOTS_PER_EPOCH.toNat :=
+      Nat.succ_mul _ _
+    rw [startNat, second, first, one] at endFits
     subst nextEq
-    refine ⟨by omega, fun position inRange => ⟨fun kept => ?_, fun last => ?_⟩⟩
+    refine ⟨by omega, by omega, fun position inRange => ⟨fun kept => ?_, fun last => ?_⟩⟩
     · rw [RootedVector.elements_shift, RootedVector.getElem_shiftElements _ _ _ _ inRange,
         dite_eq_left kept]
     · have offsetLt : position + preset.SLOTS_PER_EPOCH.toNat -
@@ -339,7 +351,7 @@ theorem shiftCommitteeWindow_eq_ok_iff {α β : Type} [SszType α]
       rw [RootedVector.elements_shift, RootedVector.getElem_shiftElements _ _ _ _ inRange,
         dite_eq_right (by omega)]
       exact entryOk
-  · rintro ⟨fits, each⟩
+  · rintro ⟨fits, endFits, each⟩
     have lookFits : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64 := by
       omega
     have lookNat := toNat_add_of_lt lookFits
@@ -347,8 +359,25 @@ theorem shiftCommitteeWindow_eq_ok_iff {α β : Type} [SszType α]
         (1 : UInt64).toNat < 2 ^ 64 := by
       rw [lookNat, one]
       exact fits
+    have nextNat := toNat_add_of_lt nextFits
+    -- The first slot of the new epoch, and the end of its slots, fit 64 bits.
+    have endNat : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
+        preset.SLOTS_PER_EPOCH.toNat =
+        ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1) *
+          preset.SLOTS_PER_EPOCH.toNat + preset.SLOTS_PER_EPOCH.toNat :=
+      Nat.succ_mul _ _
+    have startFits : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat *
+        preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
+      rw [nextNat, lookNat, one]
+      omega
+    obtain ⟨start, startNat⟩ := exists_toNat_eq startFits
+    have lastFits : start.toNat + preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
+      rw [startNat, nextNat, lookNat, one]
+      omega
+    obtain ⟨last, lastNat⟩ := exists_toNat_eq lastFits
     -- The fresh entries are those of the last epoch of the moved window.
-    refine ⟨_, ⟨_, ⟨lookFits, lookNat⟩, nextFits, toNat_add_of_lt nextFits⟩,
+    refine ⟨_, ⟨_, ⟨lookFits, lookNat⟩, _, ⟨nextFits, nextNat⟩, start, ⟨startFits, startNat⟩,
+      (), ⟨last, lastFits, lastNat⟩, rfl⟩,
       Vector.ofFn fun offset : Fin preset.SLOTS_PER_EPOCH.toNat =>
         after.elements[(preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat -
           preset.SLOTS_PER_EPOCH.toNat + offset],
@@ -379,10 +408,15 @@ theorem shiftCommitteeWindow_eq_ok_iff {α β : Type} [SszType α]
 
 The previous epoch holds no committee.
 
-Each later position holds the committees of its slot, from the first slot of the current epoch. -/
+Each later position holds the committees of its slot, from the first slot of the current epoch.
+
+The epoch after the lookahead must fit in 64 bits, and so must its first slot. -/
 theorem initializeAggregationCommitteeWindow_eq_ok_iff {state : BeaconState preset fork}
     {window : AggregationCommitteeWindow preset} :
     initializeAggregationCommitteeWindow config state = .ok window ↔
+      (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 < 2 ^ 64 ∧
+      ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1) *
+        preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧
       ∀ (position : Nat) (inRange : position <
           (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat),
         (position < preset.SLOTS_PER_EPOCH.toNat → window[position] = ⟨#[]⟩) ∧
@@ -390,8 +424,8 @@ theorem initializeAggregationCommitteeWindow_eq_ok_iff {state : BeaconState pres
           committeeWindowSlot preset (getCurrentEpoch state)
               (position - preset.SLOTS_PER_EPOCH.toNat) = .ok slot ∧
             computeAggregationCommittees config state slot = .ok window[position]) := by
-  unfold initializeAggregationCommitteeWindow
-  rw [map_ok_iff]
+  rw [initializeAggregationCommitteeWindow_eq_ok_iff_entries]
+  refine and_congr_right fun _ => and_congr_right fun _ => ?_
   constructor
   · rintro ⟨rooted, inner, rfl⟩
     exact (initializeCommitteeWindow_eq_ok_iff
@@ -406,11 +440,13 @@ The committees that stay move one epoch toward the start.
 
 The last epoch holds the committees of each slot of the epoch after the lookahead.
 
-That epoch must fit in 64 bits. -/
+That epoch must fit in 64 bits, and so must the first slot of the epoch after it. -/
 theorem shiftAggregationCommitteeWindow_eq_ok_iff {state : BeaconState preset fork}
     {window after : AggregationCommitteeWindow preset} :
     shiftAggregationCommitteeWindow config state window = .ok after ↔
       (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 < 2 ^ 64 ∧
+      ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
+        preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧
       ∀ (position : Nat) (inRange : position <
           (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat),
         (∀ kept : position + preset.SLOTS_PER_EPOCH.toNat <
@@ -474,7 +510,7 @@ theorem windowAggregationCommittee_initialize_previous {state : BeaconState pres
   have positionOk :
       committeeWindowPosition (.aggregationSlotOutOfRange slot state.slot) state slot =
         .ok (slot % preset.SLOTS_PER_EPOCH) :=
-    (committeeWindowPosition_eq_ok_iff positive).mpr (Or.inl ⟨previous, UInt64.toNat_mod _ _⟩)
+    committeeWindowPosition_eq_ok_iff.mpr (Or.inl ⟨previous, UInt64.toNat_mod _ _⟩)
   have inEpoch : slot.toNat % preset.SLOTS_PER_EPOCH.toNat < preset.SLOTS_PER_EPOCH.toNat :=
     Nat.mod_lt _ positive
   rw [windowAggregationCommittee_of_position positionOk (UInt64.toNat_mod _ _)
@@ -503,7 +539,7 @@ theorem windowAggregationCommittee_shift {fork' : Base.Fork} {state : BeaconStat
     (index : CommitteeIndex) :
     windowAggregationCommittee after next slot index =
       windowAggregationCommittee window state slot index := by
-  obtain ⟨fits, each⟩ := shiftAggregationCommitteeWindow_eq_ok_iff.mp shifted
+  obtain ⟨fits, -, each⟩ := shiftAggregationCommitteeWindow_eq_ok_iff.mp shifted
   -- The position of the slot in the window before the move.
   obtain ⟨before, beforeOk, beforeNat⟩ :=
     committeeWindowPosition_of_le (outOfRange := .aggregationSlotOutOfRange slot state.slot)
@@ -514,7 +550,7 @@ theorem windowAggregationCommittee_shift {fork' : Base.Fork} {state : BeaconStat
       committeeWindowPosition (.aggregationSlotOutOfRange slot next.slot) next slot =
         .ok moved ∧ before.toNat = moved.toNat + preset.SLOTS_PER_EPOCH.toNat := by
     by_cases same : (computeEpochAtSlot preset slot).toNat = (getCurrentEpoch state).toNat
-    · refine ⟨slot % preset.SLOTS_PER_EPOCH, (committeeWindowPosition_eq_ok_iff positive).mpr
+    · refine ⟨slot % preset.SLOTS_PER_EPOCH, committeeWindowPosition_eq_ok_iff.mpr
         (Or.inl ⟨by omega, UInt64.toNat_mod _ _⟩), ?_⟩
       rw [beforeNat, UInt64.toNat_mod, same, Nat.sub_self, Nat.zero_add, Nat.one_mul]
       omega
@@ -554,7 +590,7 @@ theorem windowAggregationCommittee_shift_last {fork' : Base.Fork}
     (index : CommitteeIndex) :
     windowAggregationCommittee after next slot index =
       (computeAggregationCommittees config state slot >>= (aggregationCommitteeAt · index)) := by
-  obtain ⟨fits, each⟩ := shiftAggregationCommitteeWindow_eq_ok_iff.mp shifted
+  obtain ⟨fits, -, each⟩ := shiftAggregationCommitteeWindow_eq_ok_iff.mp shifted
   have one : (1 : UInt64).toNat = 1 := rfl
   have epochLt := (computeEpochAtSlot preset slot).toNat_lt
   have restLt := Nat.mod_lt slot.toNat positive

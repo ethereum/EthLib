@@ -478,6 +478,44 @@ theorem aggregationCommitteesAt_aggregationInputs (state : BeaconState preset fo
       computeAggregationCommittees config state slot :=
   rfl
 
+/-- The window of aggregation committees, when it first appears, is the shared first window.
+
+The epoch after the lookahead must also fit 64 bits, and so must its first slot. -/
+theorem initializeAggregationCommitteeWindow_eq_ok_iff_entries {state : BeaconState preset fork}
+    {window : AggregationCommitteeWindow preset} :
+    initializeAggregationCommitteeWindow config state = .ok window ↔
+      (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 < 2 ^ 64 ∧
+      ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1) *
+        preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧
+      ∃ rooted, initializeCommitteeWindow state ⟨#[]⟩ (aggregationInputs config state)
+          (aggregationCommitteesAt config state) (.aggregationSlotOutOfRange · state.slot) =
+        .ok rooted ∧ rooted.elements = window := by
+  have one : (1 : UInt64).toNat = 1 := rfl
+  unfold initializeAggregationCommitteeWindow
+  simp only [bind_ok_iff, discard_ok_iff, liftArith, mapError_ok_iff, addChecked_ok_iff,
+    computeStartSlotAtEpoch, mulChecked_ok_iff, map_ok_iff]
+  constructor
+  · rintro ⟨_, ⟨_, _, ⟨-, lookNat⟩, _, ⟨nextFits, nextNat⟩, startFits, -⟩, rest⟩
+    rw [nextNat, lookNat, one] at startFits
+    rw [lookNat, one] at nextFits
+    exact ⟨nextFits, startFits, rest⟩
+  · rintro ⟨nextFits, startFits, rest⟩
+    have lookFits : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64 := by
+      omega
+    have lookNat := Base.Uint64.toNat_add_of_lt lookFits
+    have nextFits' : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD).toNat +
+        (1 : UInt64).toNat < 2 ^ 64 := by
+      rw [lookNat, one]
+      exact nextFits
+    have nextNat := Base.Uint64.toNat_add_of_lt nextFits'
+    have startFits' : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat *
+        preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
+      rw [nextNat, lookNat, one]
+      exact startFits
+    obtain ⟨start, startNat⟩ := Base.Uint64.exists_toNat_eq startFits'
+    exact ⟨(), ⟨start, _, ⟨lookFits, lookNat⟩, _, ⟨nextFits', nextNat⟩, startFits', startNat⟩,
+      rest⟩
+
 /-- After the window is initialized, the previous epoch holds no aggregation committee. -/
 theorem initializeAggregationCommitteeWindow_previous {state : BeaconState preset fork}
     {window : AggregationCommitteeWindow preset}
@@ -485,7 +523,8 @@ theorem initializeAggregationCommitteeWindow_previous {state : BeaconState prese
     (previous : position < preset.SLOTS_PER_EPOCH.toNat) :
     window[position]'(Nat.lt_of_lt_of_le previous
       (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))) = ⟨#[]⟩ := by
-  obtain ⟨rooted, inner, rfl⟩ := map_ok_iff.mp initialized
+  obtain ⟨-, -, rooted, inner, rfl⟩ :=
+    initializeAggregationCommitteeWindow_eq_ok_iff_entries.mp initialized
   exact initializeCommitteeWindow_previous inner previous
 
 /-- After the window is initialized, it reads the computed committee of a slot at an index.
@@ -508,7 +547,8 @@ theorem windowAggregationCommittee_initialize {state : BeaconState preset fork}
     (index : CommitteeIndex) :
     windowAggregationCommittee window state slot index =
       (computeAggregationCommittees config state slot >>= (aggregationCommitteeAt · index)) := by
-  obtain ⟨rooted, inner, rfl⟩ := map_ok_iff.mp initialized
+  obtain ⟨-, -, rooted, inner, rfl⟩ :=
+    initializeAggregationCommitteeWindow_eq_ok_iff_entries.mp initialized
   obtain ⟨position, positionOk, inRange, computed⟩ :=
     initializeCommitteeWindow_entry (direct := computeAggregationCommittees config state)
       (fun _ => rfl) inner (.aggregationSlotOutOfRange slot state.slot) positive current

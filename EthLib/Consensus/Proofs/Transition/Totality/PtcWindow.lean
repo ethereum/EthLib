@@ -341,9 +341,9 @@ theorem processPtcWindow_ok (gloas : .glamsterdam ≤ fork) {state : BeaconState
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
     -- The seed lookahead is shorter than that history.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The first slot of the epoch after it is at most `2^64`, so every slot of it fits in 64 bits.
+    -- The first slot of the epoch after it is below `2^64`.
     (slotRoom : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
-      preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
+      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (perEpoch : preset.SLOTS_PER_EPOCH ≠ 0)
     (drawable : PtcDrawable config state (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)) :
     ∃ after, processPtcWindow config state gloas = .ok after ∧
@@ -362,17 +362,32 @@ theorem processPtcWindow_ok (gloas : .glamsterdam ≤ fork) {state : BeaconState
   have second := Base.Uint64.toNat_add_of_lt secondFits
   have epochNat : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat =
       (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 := by omega
-  have startFits : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat *
-      preset.SLOTS_PER_EPOCH.toNat + preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64 := by
+  have endFits : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat *
+      preset.SLOTS_PER_EPOCH.toNat + preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
     rw [epochNat, ← Nat.succ_mul]
     exact slotRoom
+  have startFits := endFits.le
+  -- The first slot of the new epoch and the end of its slots fit 64 bits.
+  have mulFits : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat *
+      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by omega
+  have startNat : ((getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) *
+      preset.SLOTS_PER_EPOCH).toNat =
+        (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat *
+          preset.SLOTS_PER_EPOCH.toNat := by
+    rw [UInt64.toNat_mul, Nat.mod_eq_of_lt mulFits]
+  have endOk := Base.Uint64.addChecked_of_lt
+    (a := (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) * preset.SLOTS_PER_EPOCH)
+    (b := preset.SLOTS_PER_EPOCH) (by rw [startNat]; exact endFits)
   -- Each offset of the new epoch of the window names a slot of the epoch after the lookahead.
   have slotOk : ∀ offset < preset.SLOTS_PER_EPOCH.toNat, ∃ slot,
       committeeWindowSlot preset (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) offset =
         .ok slot := fun _ lt => committeeWindowSlot_ok epochPos startFits lt
   rw [processPtcWindow_eq]
   simp only [liftArith, Base.Uint64.addChecked_of_lt firstFits,
-    Base.Uint64.addChecked_of_lt secondFits, bind, Except.bind, Except.mapError]
+    Base.Uint64.addChecked_of_lt secondFits, computeStartSlotAtEpoch,
+    Base.Uint64.mulChecked_of_lt mulFits, endOk, discard, Functor.mapConst, Function.comp_apply,
+    Except.map, pure, Except.pure, bind,
+    Except.bind, Except.mapError]
   obtain ⟨fresh, freshOk⟩ : ∃ fresh, (Vector.range preset.SLOTS_PER_EPOCH.toNat).mapM
       (fun offset => (do
         computePtc config state

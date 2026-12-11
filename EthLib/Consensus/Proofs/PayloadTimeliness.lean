@@ -348,17 +348,17 @@ The two sides fail with the same error too. -/
 theorem processPtcWindow_eq (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) :
     processPtcWindow config state gloas = (do
       let nextEpoch ← liftArith do
-        addChecked (← addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD) 1
+        let next ← addChecked (← addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD) 1
+        discard <| addChecked (← computeStartSlotAtEpoch preset next) preset.SLOTS_PER_EPOCH
+        return next
       let fresh ← (Vector.range preset.SLOTS_PER_EPOCH.toNat).mapM fun offset => do
         computePtc config state (← committeeWindowSlot preset nextEpoch offset)
       return { state with
         ptcWindow := fun _ => (state.ptcWindow gloas).shift fresh
           (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)) }) := by
   unfold processPtcWindow
+  refine congrArg (liftArith _ >>= ·) (funext fun nextEpoch => ?_)
   simp only [bind, Except.bind]
-  split
-  · rfl
-  rename_i nextEpoch _
   rw [vector_mapM_congr (g := fun offset => do
       computePtc config state (← committeeWindowSlot preset nextEpoch offset))]
   · rfl
@@ -398,7 +398,8 @@ theorem processPtcWindow_spec {state after : BeaconState preset fork}
   rw [processPtcWindow_eq] at computed
   simp only [bind_ok_iff, liftArith, mapError_ok_iff, addChecked_ok_iff,
     pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨nextEpoch, ⟨lookahead, ⟨_, first⟩, _, second⟩, fresh, freshOk, rfl⟩ := computed
+  obtain ⟨_, ⟨lookahead, ⟨_, first⟩, nextEpoch, ⟨_, second⟩, _, _, _, _, rfl⟩, fresh, freshOk,
+    rfl⟩ := computed
   have one : (1 : UInt64).toNat = 1 := rfl
   refine ⟨fun position kept => ?_, nextEpoch, by omega, fun position inRange last => ?_⟩
   · show (RootedVector.shift _ fresh _).elements[position] = _
@@ -719,15 +720,15 @@ theorem shiftCommitteeWindow_eq {α β : Type} [SszType α] (state : BeaconState
     (agree : ∀ slot, compute slot (inputs (computeEpochAtSlot preset slot)) = direct slot) :
     shiftCommitteeWindow state window inputs compute = (do
       let nextEpoch ← liftArith do
-        addChecked (← addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD) 1
+        let next ← addChecked (← addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD) 1
+        discard <| addChecked (← computeStartSlotAtEpoch preset next) preset.SLOTS_PER_EPOCH
+        return next
       let fresh ← (Vector.range preset.SLOTS_PER_EPOCH.toNat).mapM fun offset => do
         direct (← committeeWindowSlot preset nextEpoch offset)
       return window.shift fresh (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))) := by
   unfold shiftCommitteeWindow
+  refine congrArg (liftArith _ >>= ·) (funext fun nextEpoch => ?_)
   simp only [bind, Except.bind]
-  split
-  · rfl
-  rename_i nextEpoch _
   rw [vector_mapM_congr (g := fun offset => do
       direct (← committeeWindowSlot preset nextEpoch offset))]
   · rfl
@@ -768,7 +769,8 @@ theorem shiftCommitteeWindow_spec {α β : Type} [SszType α] {state : BeaconSta
   rw [shiftCommitteeWindow_eq state window inputs compute direct agree] at computed
   simp only [bind_ok_iff, liftArith, mapError_ok_iff, addChecked_ok_iff,
     pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨nextEpoch, ⟨lookahead, ⟨_, first⟩, _, second⟩, fresh, freshOk, rfl⟩ := computed
+  obtain ⟨_, ⟨lookahead, ⟨_, first⟩, nextEpoch, ⟨_, second⟩, _, _, _, _, rfl⟩, fresh, freshOk,
+    rfl⟩ := computed
   have one : (1 : UInt64).toNat = 1 := rfl
   refine ⟨fun position kept => ?_, nextEpoch, by omega, fun position inRange last => ?_⟩
   · show (RootedVector.shift _ fresh _).elements[position] = _

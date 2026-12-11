@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.AggregationCommittee
 public import EthLib.Consensus.Proofs.Transition.Totality.PtcWindow
+import EthLib.Consensus.Proofs.AggregationCommittee
 
 /-!
 # Proofs: the window of aggregation committees moves at PQ
@@ -117,9 +118,9 @@ theorem processAggregationCommitteeWindow_ok (valid : config.CommitteeCountsVali
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
     -- The seed lookahead is shorter than that history.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The first slot of the epoch after it is at most `2^64`, so every slot of it fits in 64 bits.
+    -- The first slot of the epoch after it is below `2^64`.
     (slotRoom : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
-      preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
+      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (perEpoch : preset.SLOTS_PER_EPOCH ≠ 0)
     (ends : AggregationDrawsEnd config state
       (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1))
@@ -144,16 +145,31 @@ theorem processAggregationCommitteeWindow_ok (valid : config.CommitteeCountsVali
   have second := Base.Uint64.toNat_add_of_lt secondFits
   have epochNat : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat =
       (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 := by omega
-  have startFits : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat *
-      preset.SLOTS_PER_EPOCH.toNat + preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64 := by
+  have endFits : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat *
+      preset.SLOTS_PER_EPOCH.toNat + preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
     rw [epochNat, ← Nat.succ_mul]
     exact slotRoom
+  have startFits := endFits.le
+  -- The first slot of the new epoch and the end of its slots fit 64 bits.
+  have mulFits : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat *
+      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by omega
+  have startNat : ((getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) *
+      preset.SLOTS_PER_EPOCH).toNat =
+        (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat *
+          preset.SLOTS_PER_EPOCH.toNat := by
+    rw [UInt64.toNat_mul, Nat.mod_eq_of_lt mulFits]
+  have endOk := Base.Uint64.addChecked_of_lt
+    (a := (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) * preset.SLOTS_PER_EPOCH)
+    (b := preset.SLOTS_PER_EPOCH) (by rw [startNat]; exact endFits)
   unfold processAggregationCommitteeWindow shiftAggregationCommitteeWindow
   rw [shiftCommitteeWindow_eq state _ (aggregationInputs config state)
     (aggregationCommitteesAt config state) (computeAggregationCommittees config state)
     fun _ => rfl]
   simp only [liftArith, Base.Uint64.addChecked_of_lt firstFits,
-    Base.Uint64.addChecked_of_lt secondFits, bind, Except.bind, Except.mapError]
+    Base.Uint64.addChecked_of_lt secondFits, computeStartSlotAtEpoch,
+    Base.Uint64.mulChecked_of_lt mulFits, endOk, discard, Functor.mapConst, Function.comp_apply,
+    Except.map, pure, Except.pure, bind,
+    Except.bind, Except.mapError]
   obtain ⟨fresh, freshOk⟩ : ∃ fresh, (Vector.range preset.SLOTS_PER_EPOCH.toNat).mapM
       (fun offset => (do
         computeAggregationCommittees config state
@@ -198,9 +214,9 @@ theorem initializeAggregationCommitteeWindow_ok (valid : config.CommitteeCountsV
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
     -- The seed lookahead is shorter than that history.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The first slot of the epoch after the last one drawn is at most `2^64`.
+    -- The first slot of the epoch after the last one drawn is below `2^64`.
     (slotRoom : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1) *
-      preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
+      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (perEpoch : preset.SLOTS_PER_EPOCH ≠ 0)
     (ends : ∀ offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat,
       AggregationDrawsEnd config state (getCurrentEpoch state + offset.toUInt64))
@@ -213,7 +229,7 @@ theorem initializeAggregationCommitteeWindow_ok (valid : config.CommitteeCountsV
     ∃ window, initializeAggregationCommitteeWindow config state = .ok window := by
   have size : UInt64.size = 2 ^ 64 := rfl
   obtain ⟨entries, ok⟩ := committeeWindowEntries_exists_ok (state := state)
-    (⟨#[]⟩ : AggregationCommittees) (computeAggregationCommittees config state) slotRoom perEpoch
+    (⟨#[]⟩ : AggregationCommittees) (computeAggregationCommittees config state) slotRoom.le perEpoch
     fun offset le slot epochEq => by
       have offsetNat : offset.toUInt64.toNat = offset := by
         rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' (by
@@ -223,10 +239,14 @@ theorem initializeAggregationCommitteeWindow_ok (valid : config.CommitteeCountsV
         (by rw [epochEq, Base.Uint64.toNat_add_of_lt (by rw [offsetNat]; omega), offsetNat]; omega)
         lookahead perEpoch (epochEq ▸ ends offset le) few committeeRoom
   -- The committees of a slot from the inputs of its epoch are those computed directly.
-  unfold initializeAggregationCommitteeWindow
-  rw [initializeCommitteeWindow_eq state _ (aggregationInputs config state)
-    (aggregationCommitteesAt config state) _ (computeAggregationCommittees config state)
-    fun _ => rfl, ok]
-  exact ⟨_, rfl⟩
+  have inner : initializeCommitteeWindow state ⟨#[]⟩ (aggregationInputs config state)
+      (aggregationCommitteesAt config state) (.aggregationSlotOutOfRange · state.slot) =
+      .ok (Serialization.Ssz.RootedVector.ofVector entries) := by
+    rw [initializeCommitteeWindow_eq state _ (aggregationInputs config state)
+      (aggregationCommitteesAt config state) _ (computeAggregationCommittees config state)
+      fun _ => rfl, ok]
+    rfl
+  exact ⟨_, initializeAggregationCommitteeWindow_eq_ok_iff_entries.mpr
+    ⟨by omega, slotRoom, _, inner, rfl⟩⟩
 
 end EthLib.Consensus

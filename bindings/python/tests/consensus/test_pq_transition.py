@@ -403,6 +403,34 @@ def test_aggregation_committee_window_runs_at_pq(active_pq_state: bytes) -> None
     assert read_state(after) == read_state(active_pq_state)
 
 
+# The first epoch at which a window step fails.
+#
+# The epoch that the step draws, two later, ends at slot 2^64 - 1.
+#
+# The slot after that epoch does not fit in 64 bits.
+FIRST_FAILING_EPOCH = 2**64 // SLOTS_PER_EPOCH - 3
+
+
+def at_slot(data: bytes, slot: int) -> bytes:
+    """The state with its slot replaced; the slot follows the genesis time and root."""
+    return data[:40] + struct.pack("<Q", slot) + data[48:]
+
+
+@pytest.mark.parametrize("handler", ["ptc_window", "aggregation_committee_window"])
+def test_window_step_needs_the_end_of_the_drawn_epoch(active_pq_state: bytes, handler: str) -> None:
+    # One epoch earlier, the drawn epoch ends 8 slots below 2^64, so the step runs.
+    before = at_slot(active_pq_state, (FIRST_FAILING_EPOCH - 1) * SLOTS_PER_EPOCH)
+    consensus.process_epoch(PRESET, "pq", handler, before)
+    edge = at_slot(active_pq_state, FIRST_FAILING_EPOCH * SLOTS_PER_EPOCH)
+    message = (
+        "EthLib.Consensus.TransitionError.accessor "
+        "(EthLib.Consensus.AccessorError.arith (EthLib.Base.ArithError.overflow))"
+    )
+    with raises(consensus.TransitionError, message) as error:
+        consensus.process_epoch(PRESET, "pq", handler, edge)
+    assert error.value.code == 1
+
+
 def test_no_sync_committee_updates_at_pq(pq_state: bytes) -> None:
     with raises(consensus.TransitionError, "no epoch step sync_committee_updates at pq") as error:
         consensus.process_epoch(PRESET, "pq", "sync_committee_updates", pq_state)

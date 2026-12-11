@@ -35,8 +35,12 @@ theorem getAttestationStatements_of_attesterShuffle {state : BeaconState preset 
       attestationStatementsOf config state pq attestation
         (getCommitteeCountPerSlot config state (computeEpochAtSlot preset attestation.data.slot))
         active shuffled := by
-  simp only [getAttestationStatements, shuffleOk, liftAccessor, Except.mapError, bind,
-    Except.bind]
+  unfold getAttestationStatements
+  split
+  -- With no committee, the cut reads neither the count nor the shuffle.
+  · rename_i empty
+    simp only [attestationStatementsOf, empty, committeesAttesterGroupsOf]
+  · simp only [shuffleOk, liftAccessor, Except.mapError, bind, Except.bind]
 
 /-- The groups of attesters of the committees, one after another, are the attesters of them all. -/
 theorem committeesAttestersOf_of_groups {slot : Slot} {bits : Array Bool} {perSlot : UInt64}

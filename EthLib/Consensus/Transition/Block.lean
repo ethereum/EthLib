@@ -239,15 +239,22 @@ def attestationStatementsOf (config : Config) (state : BeaconState preset fork)
 
 /-- From PQ: the statements that the signatures of an attestation prove.
 
-The committees share one shuffle of the epoch of the slot, computed once. -/
+The committees share one shuffle of the epoch of the slot, computed once.
+
+An attestation that names no committee computes no shuffle. -/
 def getAttestationStatements (config : Config) (state : BeaconState preset fork)
     (pq : .pq ≤ fork) (attestation : Attestation preset fork) :
     Except TransitionError (Array XMSSAggregateStatement) := do
-  -- The active validators, the shuffle and the count of committees per slot of the epoch.
-  let epoch := computeEpochAtSlot preset attestation.data.slot
-  let (active, shuffled) ← liftAccessor (attesterShuffle state epoch)
-  attestationStatementsOf config state pq attestation (getCommitteeCountPerSlot config state epoch)
-    active shuffled
+  -- The rule reads no committee for an empty list, so it reads no shuffle either.
+  if getCommitteeIndices (attestation.committeeBits (Nat.le_trans (by decide) pq)) = [] then
+    -- No committee is cut, so the count, the active validators and the shuffle go unread.
+    attestationStatementsOf config state pq attestation 0 #[] #[]
+  else
+    -- The active validators, the shuffle and the count of committees per slot of the epoch.
+    let epoch := computeEpochAtSlot preset attestation.data.slot
+    let (active, shuffled) ← liftAccessor (attesterShuffle state epoch)
+    attestationStatementsOf config state pq attestation
+      (getCommitteeCountPerSlot config state epoch) active shuffled
 
 /-- The check that a signed header is signed by a signer, in the epoch of its slot.
 
