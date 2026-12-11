@@ -6837,8 +6837,29 @@ So an FFG offence that a block of the window includes as an attester slashing pu
 The bound of `accountable_safety_of_change_slack` then charges its stake as change, in addition to or instead of accountable stake.
 No theorem bounds the two terms.
 A slashed validator leaves through the exit churn, which the departure queues bound from Electra to before Gloas, as above; what is missing is a bound on the weight of slashed validators that are still active, which the drift does not read.
-No theorem outside its module uses the bound yet: none combines it with the slack bound above into `accountable_safety_of_change_slack`.
-For a checkpoint of the previous epoch of the state of the weight, its slack holds the boundary stake, which the drift already charges twice, so such a combination would count that stake twice more.
+
+`accountable_safety_slack_of_runs` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) puts both bounds into `accountable_safety_of_change_slack` along a chain, for a state `x` from Electra, Gloas included.
+Two finalized checkpoints of the refinement whose blocks conflict give two slack-justified checkpoints between them, with slashable validators of both sets.
+The unslashed active stake at `x` is at most three times the stake of those slashable validators that are unslashed at `x`, plus twice a bound `b`, all under the effective balances of `x`.
+It covers one chain: the sets and weights of every checkpoint come from the chain from `first` to `last`, so each slack-justified checkpoint other than genesis names a root that the chain records.
+Under the ancestry of roots, two such checkpoints conflict only when roots collide, though no theorem states it; a theorem for two chains, as `accountable_safety` (`Consensus/Proofs/DirectSafety/Safety.lean`) gives for direct safety, is open.
+The bound `b` is the a priori drift `forkDrift` of the window, plus `slashed`, plus twice the queue terms, `inherited` and `rise`.
+The queue term of each queue is the larger of its cap plus `big` and its churn left at `x`.
+`exists_state_of_mem_justifyingBalances` (`Consensus/Proofs/Transition/FfgSlackActive.lean`) opens each weight of a checkpoint once, as the state on the chain and the epoch that both bounds read.
+`change_le_forkDrift_of_chainSteps` (`Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) is the change bound for that state.
+That state is at the last slot of an epoch, and its next step on the chain is a slot.
+The caller supplies three bounds, each for every such state of the window.
+`inherited` bounds the exits already set at `x` for the next epoch, which no theorem bounds from `x`.
+`rise` bounds the rise of the balances that the run charges there; `Run.departureRise_le` bounds it for each run, but not uniformly from `x`.
+`slashed` bounds the two terms of the validators slashed at the state of the weight, which no theorem bounds.
+The theorem takes the two checkpoints from the current epoch of `x` to `high`, and the premises of both bounds for the state of each weight.
+It assumes a run from `x` to each state of the chain at the last slot of an epoch, followed by a slot step, from the lower checkpoint epoch to one past the higher one.
+No theorem gives that run from the chain, even for a chain that comes from a run, since `Run.chainSteps` goes one way.
+No run from `x` can reach such a state that comes before `x` on the chain: slots never fall along a run (`Run.slot_le`, `Consensus/Proofs/DirectSafety/Hashes.lean`), and the step after such a state moves the slot.
+No theorem derives that fact.
+The assumption can hold when `x` is a state of the chain whose epoch is at most the lower one, since every such state is then `x` or comes after it.
+Each block step of the chain after `x` must also be validated with no upgrade due, as a step of a run requires.
+For a checkpoint of the previous epoch of the state of the weight, its slack holds the boundary stake, which the drift already charges twice, so the bound counts that stake twice more.
 
 `accountable_safety_dynamic` (`AccountableSafety.lean`) is Gasper Theorem 8.3.
 It takes two finalized checkpoints whose blocks conflict.

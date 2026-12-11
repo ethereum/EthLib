@@ -301,6 +301,68 @@ theorem change_le_stateDrift {epoch : Epoch}
 
 end Bridge
 
+/-- At every fork, a state's weight changes from that of `x` by at most the drift and slashed terms.
+
+The change starts from the unslashed set of `x`, and is read on the set of an epoch of the state.
+
+That epoch is the current or the previous epoch of the state, and a step leads on toward `last`. -/
+theorem change_le_forkDrift_of_chainSteps {forked after last : ForkedBeaconState preset}
+    (step : ChainStep config checks forked after)
+    (toLast : Relation.ReflTransGen (ChainStep config checks) after last) {epoch : Epoch}
+    (recent : epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state)
+    -- A run from genesis reaches `x`, and a branch continues it to the state.
+    --
+    -- The reference is the unslashed set of `x`, weighed by its effective balances.
+    {g x : ForkedBeaconState preset} (shared : Run config checks g x)
+    (tail : Run config checks x forked) (genesis : Genesis config checks g)
+    (parameters : Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Assume that from Gloas the registry at the state has at most `2^40` keys.
+    (room : .glamsterdam ≤ forked.fork → forked.state.validators.data.size ≤ 2 ^ 40)
+    -- Assume its epoch is at most `high + 1`, and the guard of the window holds at `x`.
+    {high : Nat} (window : (getCurrentEpoch forked.state).toNat ≤ high + 1)
+    (guard : Apriori.forkGuardAt config x high)
+    -- Assume the epoch is at least the current epoch of `x`.
+    (later : (getCurrentEpoch x.state).toNat ≤ epoch.toNat) :
+    -- The joins weigh zero under these reference weights: a join counts as a gain.
+    stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
+        (activeSetAt last.state epoch.toNat \ unslashedSetAt x.state) +
+      2 * stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
+        (unslashedSetAt x.state \ activeSetAt last.state epoch.toNat) +
+      weightChange (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
+        (fun i => balanceAt forked.state i.toNat) (activeSetAt last.state epoch.toNat) ≤
+    -- Twice the stake of the reference that the state records as slashed stays open.
+    --
+    -- So does the stake under its weight of the validators of the set slashed there.
+    Apriori.forkDrift (config := config) x high +
+      2 * stake (fun i => balanceAt x.state i.toNat)
+        (slashedIn forked.state (unslashedSetAt x.state)) +
+      stake (fun i => balanceAt forked.state i.toNat)
+        (slashedIn forked.state (activeSetAt last.state epoch.toNat)) := by
+  -- The chain from the weight's state keeps the activity of its epoch.
+  --
+  -- The epoch is at most the current one, so no seed lookahead is needed.
+  have previous := getPreviousEpoch_toNat forked.state
+  have atMost : epoch ≤ getCurrentEpoch forked.state := by
+    rw [UInt64.le_iff_toNat_le]
+    rcases recent with h | h
+    · rw [h]
+    · rw [h]
+      omega
+  have same : activeSetAt last.state epoch.toNat = activeSetAt forked.state epoch.toNat :=
+    (activeSetAt_eq_of_chainSteps .refl (.head step toLast)
+      (UInt64.le_trans atMost (getCurrentEpoch_le_activityFixedEpoch forked.state))).symm
+  have unique := (shared.append tail).pubkeysDistinct genesis
+  have indexable :=
+    (Run.invariant (Genesis.invariant genesis) (shared.append tail)).registryIndexable
+  have bound := change_le_stateDrift tail.chainSteps unique indexable recent
+    (UInt64.le_iff_toNat_le.mpr later)
+  have drift := stateDrift_le_forkDrift shared tail genesis parameters caps aligned twoSlots room
+    window guard
+  change _ + 2 * _ + _ ≤ _ at bound
+  rw [same, activeSetAt_toNat]
+  omega
+
 /-- The set and each weight of a checkpoint along a chain change from `x` by at most the drift.
 
 The drift is the a priori one of the window, at every fork, and two slashed terms stay open. -/
@@ -344,39 +406,12 @@ theorem change_le_forkDrift_of_mem_justifyingBalances {β : Type*} {block : Root
           2 * stake (fun i => balanceAt x.state i.toNat)
             (slashedIn forked.state (unslashedSetAt x.state)) +
           stake weights (slashedIn forked.state (activeSetAt last.state c.epoch)) := by
-  -- The weight is that of a state on the chain, whose next step ends an epoch.
-  obtain ⟨forked, after, toForked, step, -, -, toLast, current, root, -, rfl, rfl⟩ := member
-  obtain ⟨epoch, recent, chosen⟩ : ∃ epoch : Epoch,
-      (epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) ∧
-        (if current then getCurrentEpoch forked.state else getPreviousEpoch forked.state) =
-          epoch :=
-    ⟨_, by cases current <;> simp, rfl⟩
-  refine ⟨forked, toForked, rfl, epoch, recent, by rw [chosen], ?_⟩
+  obtain ⟨forked, after, toForked, step, -, toLast, -, rfl, epoch, recent, epochEq⟩ :=
+    exists_state_of_mem_justifyingBalances member
+  refine ⟨forked, toForked, rfl, epoch, recent, epochEq, ?_⟩
   intro g x shared tail genesis parameters caps aligned twoSlots room high window guard later
-  dsimp only at later ⊢
-  rw [chosen] at later ⊢
-  -- The chain from the weight's state keeps the activity of its epoch.
-  --
-  -- The epoch is at most the current one, so no seed lookahead is needed.
-  have previous := getPreviousEpoch_toNat forked.state
-  have atMost : epoch ≤ getCurrentEpoch forked.state := by
-    rw [UInt64.le_iff_toNat_le]
-    rcases recent with h | h
-    · rw [h]
-    · rw [h]
-      omega
-  have same : activeSetAt last.state epoch.toNat = activeSetAt forked.state epoch.toNat :=
-    (activeSetAt_eq_of_chainSteps .refl (.head step toLast)
-      (UInt64.le_trans atMost (getCurrentEpoch_le_activityFixedEpoch forked.state))).symm
-  have unique := (shared.append tail).pubkeysDistinct genesis
-  have indexable :=
-    (Run.invariant (Genesis.invariant genesis) (shared.append tail)).registryIndexable
-  have bound := change_le_stateDrift tail.chainSteps unique indexable recent
-    (UInt64.le_iff_toNat_le.mpr later)
-  have drift := stateDrift_le_forkDrift shared tail genesis parameters caps aligned twoSlots room
-    window guard
-  change _ + 2 * _ + _ ≤ _ at bound
-  rw [same, activeSetAt_toNat]
-  omega
+  rw [epochEq] at later ⊢
+  exact change_le_forkDrift_of_chainSteps step toLast recent shared tail genesis parameters caps
+    aligned twoSlots room window guard later
 
 end EthLib.Consensus.DirectSafety

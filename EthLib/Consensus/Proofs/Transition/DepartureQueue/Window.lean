@@ -1434,6 +1434,18 @@ def _root_.EthLib.Consensus.Run.departureAllowance {x y : ForkedBeaconState pres
   -- The rise of the effective balances charged at that epoch.
   tail.departureRise (· = target)
 
+/-- The bound on the stake that leaves at an epoch is at most a term per queue, plus the rise.
+
+Each queue adds its cap and `big`, or the churn left in it at `x`, whichever is larger. -/
+theorem _root_.EthLib.Consensus.Run.departureAllowance_le {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (exitCap cap big target : Nat) :
+    tail.departureAllowance electra exitCap cap big target ≤
+      max (exitCap + big) (x.state.exitBalanceToConsume electra).toNat +
+        max (cap + big) (x.state.consolidationBalanceToConsume electra).toNat +
+        tail.departureRise (· = target) := by
+  unfold Run.departureAllowance
+  split_ifs <;> omega
+
 /-- A run from Electra bounds the stake that leaves the active set at an epoch, Gloas included.
 
 It is the stake, at the end of the run, of the validators active in one epoch and not the next.
