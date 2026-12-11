@@ -1311,7 +1311,9 @@ private def expectedStatus (gloas : .glamsterdam ≤ fork) (block : BeaconBlock 
 
 /-- Each block of a fork choice store is a block of the optimistic store, unchanged.
 
-Each parent of such a block that the optimistic store knows is in the fork choice store too. -/
+Each parent of such a block that the optimistic store knows is in the fork choice store too.
+
+The store that carries the predicate is the optimistic one; the argument is the closed store. -/
 structure AncestorClosed (forkChoice : Store preset fork) : Prop where
   /-- Each block of the fork choice store is a block of the optimistic store. -/
   kept : ∀ (root : Root) (block : BeaconBlock preset fork), forkChoice.blocks[root]? = some block →
@@ -1612,7 +1614,7 @@ theorem AncestorClosed.removeFullDescendants (gloas : .glamsterdam ≤ fork)
 variable {store} in
 /-- From Gloas, the fork choice store knows each optimistic root that stays after both removals.
 
-It must know each optimistic root before them. -/
+It must know each optimistic root before them, be ancestor closed, and have linked bids. -/
 theorem contains_of_removeFullDescendants (gloas : .glamsterdam ≤ fork)
     {forkChoice : Store preset fork} (closed : store.AncestorClosed forkChoice)
     (linked : forkChoice.LinkedBids)
