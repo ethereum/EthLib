@@ -10,15 +10,13 @@ import EthLib.Consensus.Proofs.Transition.Committees
 /-!
 # Proofs: the drift bounds the change of the weights of a checkpoint along a chain
 
-`change_le_forkDrift_of_mem_justifyingBalances` bounds the change term by the drift, at every fork.
+Along a chain, the drift of direct safety bounds the change of the sets and weights, at every fork.
 
-The change term is that of the slack links of the FFG refinement; two slashed terms stay open.
+The change is that of the slack links of the FFG refinement, outside the slack itself.
 
-The drift is that of direct safety, which reads the effective balances of the keys.
+Two terms for slashed validators stay open.
 
-The model with weights is Gasper §8.6.
-
-The paper is [arXiv 2003.03052v3](https://arxiv.org/abs/2003.03052v3).
+The model with weights is Gasper §8.6, [arXiv 2003.03052v3](https://arxiv.org/abs/2003.03052v3).
 -/
 
 @[expose] public section
@@ -29,19 +27,16 @@ open Base Models Cryptography.Bls
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-open scoped Classical in
 /-- The unslashed validators active at the current epoch of a state, by index. -/
-noncomputable def unslashedSetAt {fork : Fork} (state : BeaconState preset fork) :
+def unslashedSetAt {fork : Fork} (state : BeaconState preset fork) :
     Finset ValidatorIndex :=
   (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset.filter fun i =>
     (state.validators.data[i.toNat]?).map (·.slashed) = some false
 
-open scoped Classical in
 /-- The validators of a set that a state records as slashed. -/
-noncomputable def slashedIn {fork : Fork} (state : BeaconState preset fork)
+def slashedIn {fork : Fork} (state : BeaconState preset fork)
     (S : Finset ValidatorIndex) : Finset ValidatorIndex :=
   S.filter fun i => (state.validators.data[i.toNat]?).map (·.slashed) = some true
-
 
 section Bridge
 
@@ -50,17 +45,8 @@ variable {x y : ForkedBeaconState preset}
   (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
 include steps unique indexable
 
-omit indexable in
-/-- A position of the registry at `x` that holds the key of a position at `y` is that position. -/
-private theorem index_eq_of_key {i j : Nat} {vx vy : Validator}
-    (atX : x.state.validators.data[i]? = some vx) (atY : y.state.validators.data[j]? = some vy)
-    (key : vx.pubkey = vy.pubkey) : i = j := by
-  obtain ⟨u, atYi, same⟩ := validators_getElem?_of_validatorKeys_prefix
-    (validatorKeys_prefix_and_distinct_of_chainSteps steps).1 atX
-  exact unique.index_eq atYi atY (same.trans key)
-
 /-- The keys of `x` are a prefix of those of `y`, distinct, and each position fits 64 bits. -/
-private theorem start_facts :
+private theorem prefix_distinct_indexable :
     validatorKeys x.state <+: validatorKeys y.state ∧ PubkeysDistinct x.state ∧
       x.state.RegistryIndexable := by
   have kept := (validatorKeys_prefix_and_distinct_of_chainSteps steps).1
@@ -73,7 +59,7 @@ private theorem supported_unslashedSetAt {i : ValidatorIndex} {vy : Validator}
     supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat) i =
       supported (unslashedKeys x.state) (effectiveWeight x.state) vy.pubkey := by
   classical
-  obtain ⟨kept, uniqueX, indexableX⟩ := start_facts steps unique indexable
+  obtain ⟨kept, uniqueX, indexableX⟩ := prefix_distinct_indexable steps unique indexable
   by_cases member : i ∈ unslashedSetAt x.state
   · obtain ⟨active, unslashed⟩ := Finset.mem_filter.mp member
     obtain ⟨vx, atX, activeX⟩ :=
@@ -96,7 +82,8 @@ private theorem supported_unslashedSetAt {i : ValidatorIndex} {vy : Validator}
       obtain ⟨active, unslashed⟩ := Finset.mem_filter.mp keyIn
       obtain ⟨j, u, atX, key, activeX⟩ :=
         (mem_keysAt_epoch_of_indexable indexableX _ _).mp active
-      have same := index_eq_of_key steps unique atX atY key
+      have same := index_eq_of_validatorKeys_prefix
+        (validatorKeys_prefix_and_distinct_of_chainSteps steps).1 unique atX atY key
       subst same
       have flag : u.slashed = false := by
         cases h : u.slashed with
@@ -108,7 +95,7 @@ private theorem supported_unslashedSetAt {i : ValidatorIndex} {vy : Validator}
         by simp [atX, flag]⟩)
     simp [supported, member, keyOut]
 
-/-- The gains of the set of an epoch of `y` are the gains of its keys, outside slashed validators.
+/-- The gains of the set of an epoch of `y` are at most those of its keys, plus its slashed stake.
 
 The epoch is the current or the previous epoch of `y`. -/
 private theorem gain_le {epoch : Epoch}
@@ -147,8 +134,7 @@ private theorem gain_le {epoch : Epoch}
       supported (unslashedKeys x.state) (effectiveWeight x.state) k) fun i one j two same => by
     obtain ⟨vi, atI, -⟩ := named i (Finset.mem_filter.mp one).1
     obtain ⟨vj, atJ, -⟩ := named j (Finset.mem_filter.mp two).1
-    have keys : vi.pubkey = vj.pubkey := by simpa [key, keyAt, atI, atJ] using same
-    exact UInt64.toNat_inj.mp (unique.index_eq atI atJ keys)]
+    exact UInt64.toNat_inj.mp (index_eq_of_keyAt_eq unique atI atJ same)]
   refine Finset.sum_le_sum_of_subset_of_nonneg (fun k member => ?_) fun _ _ _ => Nat.zero_le _
   obtain ⟨i, inside, rfl⟩ := Finset.mem_image.mp member
   obtain ⟨inV, unslashed⟩ := Finset.mem_filter.mp inside
@@ -162,7 +148,9 @@ private theorem gain_le {epoch : Epoch}
     · exact Finset.mem_union_right _ ((mem_keysAt_epoch_iff indexable unique atY _).mpr active)
   · exact not_slashedAt unique (by simpa using Array.mem_of_getElem? atY) flag slashed
 
-/-- The losses of the unslashed set of `x` against the set of an epoch of `y` are those of its keys.
+/-- The losses of the unslashed set of `x` are at most those of its keys, plus its slashed stake.
+
+The losses are against the set of an epoch of `y`.
 
 A validator that left the set and is still recent and unslashed at `y` is in its boundary stake.
 
@@ -178,7 +166,7 @@ private theorem loss_le {epoch : Epoch}
         stake (fun i => balanceAt x.state i.toNat)
           (slashedIn y.state (unslashedSetAt x.state)) := by
   classical
-  obtain ⟨kept, uniqueX, indexableX⟩ := start_facts steps unique indexable
+  obtain ⟨kept, uniqueX, indexableX⟩ := prefix_distinct_indexable steps unique indexable
   let V₀ := unslashedSetAt x.state
   let key : ValidatorIndex → BLSPubkey := fun i => keyAt y.state i.toNat
   -- Each index of the reference names a validator of `x`, unslashed and active there.
@@ -254,8 +242,7 @@ private theorem loss_le {epoch : Epoch}
     fun i one j two same => by
       obtain ⟨-, vi, -, -, atI, -⟩ := named i (Finset.mem_filter.mp one).1
       obtain ⟨-, vj, -, -, atJ, -⟩ := named j (Finset.mem_filter.mp two).1
-      have keys : vi.pubkey = vj.pubkey := by simpa [key, keyAt, atI, atJ] using same
-      exact UInt64.toNat_inj.mp (unique.index_eq atI atJ keys)
+      exact UInt64.toNat_inj.mp (index_eq_of_keyAt_eq unique atI atJ same)
   refine (Finset.sum_le_sum point).trans ?_
   rw [Finset.sum_add_distrib,
     ← Finset.sum_image (g := key) (f := fun k => effectiveWeight x.state k -
@@ -314,7 +301,7 @@ theorem change_le_stateDrift {epoch : Epoch}
 
 end Bridge
 
-/-- Each weight of a checkpoint along a chain changes from that of `x` by at most the drift.
+/-- The set and each weight of a checkpoint along a chain change from `x` by at most the drift.
 
 The drift is the a priori one of the window, at every fork, and two slashed terms stay open. -/
 theorem change_le_forkDrift_of_mem_justifyingBalances {β : Type*} {block : Root → β}
@@ -323,8 +310,12 @@ theorem change_le_forkDrift_of_mem_justifyingBalances {β : Type*} {block : Root
     -- The weight is the effective balances of a state whose epoch step may justify the checkpoint.
     (member : weights ∈ justifyingBalances config checks block first last c) :
     ∃ forked, Relation.ReflTransGen (ChainStep config checks) first forked ∧
-      weights = (fun i => balanceAt forked.state i.toNat) ∧
+      weights = (fun i => balanceAt forked.state i.toNat) ∧ ∃ epoch : Epoch,
+        (epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) ∧
+        c.epoch = epoch.toNat ∧
       -- A run from genesis reaches `x`, and a branch continues it to that state.
+      --
+      -- The run ends at the state that membership picks; the caller cannot choose it.
       --
       -- The reference is the unslashed set of `x`, weighed by its effective balances.
       ∀ {g x : ForkedBeaconState preset} (_shared : Run config checks g x)
@@ -349,15 +340,15 @@ theorem change_le_forkDrift_of_mem_justifyingBalances {β : Type*} {block : Root
           2 * stake (fun i => balanceAt x.state i.toNat)
             (slashedIn forked.state (unslashedSetAt x.state)) +
           stake weights (slashedIn forked.state (activeSetAt last.state c.epoch)) := by
-  -- The weight is that of a state on a run, whose next step ends an epoch.
+  -- The weight is that of a state on the chain, whose next step ends an epoch.
   obtain ⟨forked, after, toForked, step, -, -, toLast, current, root, -, rfl, rfl⟩ := member
-  refine ⟨forked, toForked, rfl, ?_⟩
-  intro g x shared tail genesis parameters caps aligned twoSlots room high window guard later
   obtain ⟨epoch, recent, chosen⟩ : ∃ epoch : Epoch,
       (epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) ∧
         (if current then getCurrentEpoch forked.state else getPreviousEpoch forked.state) =
           epoch :=
     ⟨_, by cases current <;> simp, rfl⟩
+  refine ⟨forked, toForked, rfl, epoch, recent, by rw [chosen], ?_⟩
+  intro g x shared tail genesis parameters caps aligned twoSlots room high window guard later
   dsimp only at later ⊢
   rw [chosen] at later ⊢
   -- The chain from the weight's state keeps the activity of its epoch.

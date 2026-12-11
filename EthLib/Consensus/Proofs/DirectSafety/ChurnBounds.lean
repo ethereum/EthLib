@@ -92,6 +92,24 @@ theorem mem_keysAt_epoch_iff {fork : Fork} {state : BeaconState preset fork}
     exact Option.some.inj found ▸ active
   · exact fun active => ⟨i, v, found, rfl, active⟩
 
+/-- With distinct keys, two positions of the registry that read the same key are the same. -/
+theorem index_eq_of_keyAt_eq {fork : Fork} {state : BeaconState preset fork}
+    (unique : PubkeysDistinct state) {i j : Nat} {v w : Validator}
+    (one : state.validators.data[i]? = some v) (two : state.validators.data[j]? = some w)
+    (same : keyAt state i = keyAt state j) : i = j :=
+  unique.index_eq one two (by simpa [keyAt, one, two] using same)
+
+/-- When the keys of a registry grow, a position that holds the key of a later position is it.
+
+The later registry must have distinct keys. -/
+theorem index_eq_of_validatorKeys_prefix {fork post : Fork} {state : BeaconState preset fork}
+    {later : BeaconState preset post} (kept : validatorKeys state <+: validatorKeys later)
+    (unique : PubkeysDistinct later) {i j : Nat} {v w : Validator}
+    (early : state.validators.data[i]? = some v) (late : later.validators.data[j]? = some w)
+    (key : v.pubkey = w.pubkey) : i = j := by
+  obtain ⟨u, read, same⟩ := validators_getElem?_of_validatorKeys_prefix kept early
+  exact unique.index_eq read late (same.trans key)
+
 /-- A key of an epoch is the key of a validator active at that epoch. -/
 theorem mem_keysAt_epoch {fork : Fork} {state : BeaconState preset fork}
     (early : fork < .glamsterdam) (epoch : Epoch) (key : Cryptography.Bls.BLSPubkey) :
