@@ -152,30 +152,28 @@ theorem depth_le_of_step_eq_child {evm caller : Evm fork Meter} {message : Messa
 
 /-! ## A run of a frame -/
 
-/-- An observed run of a frame whose message has a property `Q` keeps an invariant of the record.
+/-- An observed run of a frame keeps an invariant of the record at each frame with a property `G`.
 
-The record must keep the invariant at each frame whose message has `Q`, given its gas bound.
+The record must keep the invariant at each such frame, and at the end of every message.
 
-That bound counts the gas the frame holds plus the price of its memory.
+`G` must pass to the next frame, and to the caller that resumes after a message that ends by `E`.
 
-It must keep it at the end of every message too.
-
-Each message that such a frame sends must have `Q`, and keep the invariant when it runs. -/
-private theorem runFrameWith_inv (Q : Message fork → Prop) (inv : σ → Prop)
+Each message that such a frame sends must keep the invariant, and end by `E`. -/
+private theorem runFrameWith_frames (G : Evm fork Meter → Prop)
+    (E : Evm fork Meter → Message fork → Evm fork Meter → Prop) (inv : σ → Prop)
     (f : RunEvent fork Meter → σ → σ)
-    (keeps : ∀ evm result s, Q evm.message → framePotential evm ≤ evm.message.gas →
-      inv s → inv (f (.step evm result) s))
+    (keeps : ∀ evm result s, G evm → inv s → inv (f (.step evm result) s))
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
-    (closed : ∀ (evm caller : Evm fork Meter) message resume, Q evm.message →
-      framePotential evm ≤ evm.message.gas →
-      step fork evm = .ok (.child caller message resume) → Q message)
+    (next : ∀ {evm after}, G evm → evm.running = true → step fork evm = .ok (.next after) →
+      G after)
+    (resumes : ∀ {evm caller message resume child after}, G evm → evm.running = true →
+      step fork evm = .ok (.child caller message resume) → E caller message child →
+      resume child = .ok after → G after)
     {bound : Nat} {runChild : MessageRunnerIn (StateT σ (Except EvmError)) fork Meter bound}
-    (children : ∀ caller (message : Message fork) lt s r,
-      Q message → inv s → runChild caller message lt s = .ok r →
-        inv r.2 ∧ framePotential r.1.val ≤ message.gas)
-    (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound)
-    (hbound : evm.message.gas = bound) (holds : Q evm.message)
-    (paid : evm.memory.size % 32 = 0 ∧ framePotential evm ≤ evm.message.gas) {s : σ}
+    (children : ∀ evm caller (message : Message fork) resume lt s r, G evm →
+      evm.running = true → step fork evm = .ok (.child caller message resume) → inv s →
+      runChild caller message lt s = .ok r → inv r.2 ∧ E caller message r.1.val)
+    (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound) (holds : G evm) {s : σ}
     (start : inv s)
     {r : { after : Evm fork Meter // GasMeter.gasHeld after.gas ≤ bound } × σ}
     (run : runFrameWith (fun event => modify (f event)) (step fork)
@@ -184,7 +182,6 @@ private theorem runFrameWith_inv (Q : Message fork → Prop) (inv : σ → Prop)
   induction h : measure evm using Nat.strongRecOn generalizing evm s r with
   | _ n ih =>
   subst h
-  have held := paid.2
   generalize hm : runFrameWith (fun event => modify (f event)) (step fork)
     (step_decreases fork) bound runChild evm within = m at run
   rw [runFrameWith] at hm
@@ -197,28 +194,23 @@ private theorem runFrameWith_inv (Q : Message fork → Prop) (inv : σ → Prop)
           modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, throw, throwThe,
           MonadExceptOf.throw, StateT.lift] at run
       subst run
-      exact keeps _ _ _ holds held start
+      exact keeps _ _ _ holds start
     · rename_i after
       simp only [bind, StateT.bind, modify, modifyGet, MonadStateOf.modifyGet,
         StateT.modifyGet, pure, Except.bind, Except.pure] at run
-      -- The next frame keeps the message.
-      have kept : after.message = evm.message := (stepRules_messageCode.step hs).1
-      -- The next frame keeps the size of memory a multiple of 32, and no more potential.
-      have next : PotentialKept evm after := potentialKept_step running hs
-      exact ih _ (step_decreases fork running hs) _ _ (kept ▸ hbound) (kept ▸ holds)
-        ⟨(next paid.1).1, kept ▸ Nat.le_trans (next paid.1).2 held⟩
-        (keeps _ _ _ holds held start) run rfl
+      exact ih _ (step_decreases fork running hs) _ _ (next holds running hs)
+        (keeps _ _ _ holds start) run rfl
     · rename_i caller message resume
       simp only [bind, StateT.bind, modify, modifyGet, MonadStateOf.modifyGet,
         StateT.modifyGet, pure, Except.bind, Except.pure] at run
       generalize Nat.lt_of_lt_of_le (step_decreases fork running hs).1 within = lt at run
-      have mid := keeps evm (.ok (.child caller message resume)) s holds held start
+      have mid := keeps evm (.ok (.child caller message resume)) s holds start
       cases hr : runChild caller message lt (f (.step evm (.ok (.child caller message resume))) s)
       all_goals rw [hr] at run
       · cases run
       rename_i a
       obtain ⟨⟨child, used⟩, s'⟩ := a
-      obtain ⟨back, ended⟩ := children _ _ _ _ _ (closed _ _ _ _ holds held hs) mid hr
+      obtain ⟨back, ended⟩ := children _ _ _ _ _ _ _ holds running hs mid hr
       have back := ends child s' back
       dsimp only at run
       cases hres : resume child with
@@ -231,16 +223,8 @@ private theorem runFrameWith_inv (Q : Message fork → Prop) (inv : σ → Prop)
         exact back
       | ok after =>
         rw [runFrameWith_match_ok hres] at run
-        -- The caller resumes with its own message, which is the message of the frame.
-        have kept : after.message = evm.message := by
-          rw [(sameContext_of_step_eq_child hs hres).message, message_incorporateChild]
-          exact (stepRules_messageCode.step hs).1.1
-        -- The child ends within the gas of its message, so the caller resumes within its own.
-        have resumed : PotentialKept evm after :=
-          (potentialKept_step running hs).2 child after hres ended
-        exact ih _ ((step_decreases fork running hs).2 child _ used hres) _ _ (kept ▸ hbound)
-          (kept ▸ holds) ⟨(resumed paid.1).1, kept ▸ Nat.le_trans (resumed paid.1).2 held⟩ back
-          run rfl
+        exact ih _ ((step_decreases fork running hs).2 child _ used hres) _ _
+          (resumes holds running hs ended hres) back run rfl
   · simp only [running] at hm
     subst hm
     cases run
@@ -301,34 +285,70 @@ private theorem framePotential_processCreateMessageWith {f : RunEvent fork Meter
   rw [h] at e
   exact Nat.le_trans (processCreateMessage_framePotential e.symm) held
 
-/-- An observed run of a message or a creation with a property `Q` keeps an invariant.
+/-- An observed run of a message or a creation keeps an invariant at each frame with a property `G`.
+
+A message starts with `L` of its message, state, substate and meter; its first frame has `G`.
+
+Each message that a frame with `G` sends starts with `L`, and ends by `E`.
 
 The message has gas `n`, the measure of the induction. -/
-private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
+theorem process_inv_of_frames
+    (L : Message fork → TransactionState → Substate → Meter → Prop) (G : Evm fork Meter → Prop)
+    (E : Evm fork Meter → Message fork → Evm fork Meter → Prop) (inv : σ → Prop)
     (f : RunEvent fork Meter → σ → σ)
-    (keeps : ∀ evm result s, Q evm.message → framePotential evm ≤ evm.message.gas →
-      inv s → inv (f (.step evm result) s))
+    (keeps : ∀ evm result s, G evm → inv s → inv (f (.step evm result) s))
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
-    (closed : ∀ (evm caller : Evm fork Meter) message resume, Q evm.message →
-      framePotential evm ≤ evm.message.gas →
-      step fork evm = .ok (.child caller message resume) → Q message) (n : Nat) :
-    ∀ message : Message fork, message.gas = n → Q message →
-      (∀ state substate (meter : Meter) held s r, inv s →
+    -- The first frame of a message that selects no precompile has `G`.
+    (starts : ∀ {message state substate meter entry entrySubstate},
+      L message state substate meter →
+      Entered fork message state substate entry entrySubstate →
+      precompileAddress fork message = none → G (startFrame message entry entrySubstate meter))
+    (next : ∀ {evm after}, G evm → evm.running = true → step fork evm = .ok (.next after) →
+      G after)
+    (resumes : ∀ {evm caller message resume child after}, G evm → evm.running = true →
+      step fork evm = .ok (.child caller message resume) → E caller message child →
+      resume child = .ok after → G after)
+    -- A call or a creation that a frame with `G` sends starts with `L`.
+    (launchCall : ∀ {evm caller message resume}, G evm → evm.running = true →
+      step fork evm = .ok (.child caller message resume) → message.target ≠ none →
+      L message caller.state caller.substate.child (GasMeter.start message.gas message.reservoir))
+    (launchCreate : ∀ {evm caller message resume prepared}, G evm → evm.running = true →
+      step fork evm = .ok (.child caller message resume) → message.target = none →
+      prepareCreation fork caller.state message.currentTarget = .ok prepared →
+      L message prepared caller.substate.child (GasMeter.start message.gas message.reservoir))
+    -- The message that a caller sends ends by `E`.
+    (callEnds : ∀ {caller : Evm fork Meter} {message : Message fork} {held} {s : σ} {r},
+      message.target ≠ none →
+      processMessageWith (M := StateT σ (Except EvmError)) fork (fun event => modify (f event))
+        message caller.state caller.substate.child
+        (GasMeter.start message.gas message.reservoir) held s = .ok r →
+      E caller message r.1.val)
+    (createEnds : ∀ {caller : Evm fork Meter} {message : Message fork} {held} {s : σ} {r},
+      message.target = none →
+      processCreateMessageWith (M := StateT σ (Except EvmError)) fork
+        (fun event => modify (f event)) message caller.state caller.substate.child
+        (GasMeter.start message.gas message.reservoir) held s = .ok r →
+      E caller message r.1.val)
+    (n : Nat) :
+    ∀ message : Message fork, message.gas = n →
+      (∀ state substate (meter : Meter) held s r, L message state substate meter → inv s →
         processMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (f event)) message state substate meter held s =
             .ok r → inv r.2) ∧
-      (∀ state substate (meter : Meter) held s r, inv s →
+      (∀ state substate (meter : Meter) held s r,
+        (∀ prepared, prepareCreation fork state message.currentTarget = .ok prepared →
+          L message prepared substate meter) → inv s →
         processCreateMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (f event)) message state substate meter held s =
             .ok r → inv r.2) := by
   induction n using Nat.strongRecOn with
   | _ n ih =>
-  intro message gas within
-  have call : ∀ state substate (meter : Meter) held s r, inv s →
-      processMessageWith (M := StateT σ (Except EvmError)) fork
+  intro message gas
+  have call : ∀ state substate (meter : Meter) held s r, L message state substate meter →
+      inv s → processMessageWith (M := StateT σ (Except EvmError)) fork
         (fun event => modify (f event)) message state substate meter held s =
           .ok r → inv r.2 := by
-    intro state substate meter held s r start run
+    intro state substate meter held s r launched start run
     rw [processMessageWith] at run
     obtain ⟨r', run, hr⟩ := Base.stateT_map_eq_ok run
     rw [hr]
@@ -348,15 +368,20 @@ private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
     all_goals
       rcases hp : precompileAddress fork message with _ | address
       · simp only [hp] at run
-        refine runFrameWith_inv (bound := message.gas) Q inv f keeps ends closed
-          (fun caller child lt s' r'' depth st h => ?_) _ held rfl within (startFrame_paid held)
+        refine runFrameWith_frames (bound := message.gas) G E inv f keeps ends next resumes
+          (fun evm caller child resume lt s' r'' holds running hs st h => ?_) _ held ?_
           start run
-        have lt' : child.gas < n := gas ▸ lt
-        cases ht : child.target <;> simp only [ht] at h
-        · exact ⟨(ih _ lt' child rfl depth).2 _ _ _ _ _ _ st h,
-            framePotential_processCreateMessageWith h⟩
-        · exact ⟨(ih _ lt' child rfl depth).1 _ _ _ _ _ _ st h,
-            framePotential_processMessageWith h⟩
+        · have lt' : child.gas < n := gas ▸ lt
+          cases ht : child.target <;> simp only [ht] at h
+          · exact ⟨(ih _ lt' child rfl).2 _ _ _ _ _ _
+              (fun _ prepared => launchCreate holds running hs ht prepared) st h,
+              createEnds ht h⟩
+          · exact ⟨(ih _ lt' child rfl).1 _ _ _ _ _ _
+              (launchCall holds running hs (by simp [ht])) st h,
+              callEnds (by simp [ht]) h⟩
+        · first
+            | exact starts launched (.inr ⟨‹_›, hmv, rfl⟩) hp
+            | exact starts launched (.inl ⟨‹_›, rfl, rfl⟩) hp
       · simp only [hp] at run
         by_cases hd : message.disablePrecompiles = true
         · rw [ite_eq_left hd] at run
@@ -366,7 +391,7 @@ private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
           rw [precompile_match_state run]
           exact start
   refine ⟨call, ?_⟩
-  intro state substate meter held s r start run
+  intro state substate meter held s r launched start run
   rw [processCreateMessageWith] at run
   cases hpc : prepareCreation fork state message.currentTarget
   · simp [hpc, liftExcept, bind, StateT.bind, throw, throwThe, MonadExceptOf.throw,
@@ -381,10 +406,64 @@ private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
   rename_i ended
   obtain ⟨⟨evm, used⟩, s'⟩ := ended
   rw [hpm] at run
-  have back : inv s' := call _ _ _ _ _ _ start hpm
+  have back : inv s' := call _ _ _ _ _ _ (launched _ hpc) start hpm
   dsimp only at run
   rw [deposit_match_state run]
   exact back
+
+/-- An observed run of a message or a creation with a property `Q` keeps an invariant.
+
+Each frame on the way has a message with `Q` and aligned memory.
+
+It holds at most the gas of its message, with the price of its memory.
+
+The message has gas `n`, the measure of the induction. -/
+private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
+    (f : RunEvent fork Meter → σ → σ)
+    (keeps : ∀ evm result s, Q evm.message → framePotential evm ≤ evm.message.gas →
+      inv s → inv (f (.step evm result) s))
+    (ends : ∀ child s, inv s → inv (f (.ended child) s))
+    (closed : ∀ (evm caller : Evm fork Meter) message resume, Q evm.message →
+      framePotential evm ≤ evm.message.gas →
+      step fork evm = .ok (.child caller message resume) → Q message) (n : Nat) :
+    ∀ message : Message fork, message.gas = n → Q message →
+      (∀ state substate (meter : Meter) held s r, inv s →
+        processMessageWith (M := StateT σ (Except EvmError)) fork
+          (fun event => modify (f event)) message state substate meter held s =
+            .ok r → inv r.2) ∧
+      (∀ state substate (meter : Meter) held s r, inv s →
+        processCreateMessageWith (M := StateT σ (Except EvmError)) fork
+          (fun event => modify (f event)) message state substate meter held s =
+            .ok r → inv r.2) := by
+  intro message gas holds
+  have both := process_inv_of_frames
+    (L := fun message _ _ meter => Q message ∧ GasMeter.gasHeld meter ≤ message.gas)
+    (G := fun evm => Q evm.message ∧ evm.memory.size % 32 = 0 ∧
+      framePotential evm ≤ evm.message.gas)
+    (E := fun _ message child => framePotential child ≤ message.gas) inv f
+    (fun _ _ _ g start => keeps _ _ _ g.1 g.2.2 start) ends
+    (fun launched _ _ => ⟨launched.1, (startFrame_paid launched.2).1, (startFrame_paid
+      launched.2).2⟩)
+    (fun {evm after} g running hs => by
+      -- The next frame keeps the message, aligned memory and no more potential.
+      have kept : after.message = evm.message := (stepRules_messageCode.step hs).1
+      have k := potentialKept_step running hs g.2.1
+      exact ⟨kept ▸ g.1, k.1, kept ▸ Nat.le_trans k.2 g.2.2⟩)
+    (fun {evm caller message resume child after} g running hs ended hres => by
+      -- The caller resumes with its own message, within its gas once the child ends within its own.
+      have kept : after.message = evm.message := by
+        rw [(sameContext_of_step_eq_child hs hres).message, message_incorporateChild]
+        exact (stepRules_messageCode.step hs).1.1
+      have k := (potentialKept_step running hs).2 child after hres ended g.2.1
+      exact ⟨kept ▸ g.1, k.1, kept ▸ Nat.le_trans k.2 g.2.2⟩)
+    (fun g _ hs _ => ⟨closed _ _ _ _ g.1 g.2.2 hs, Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)⟩)
+    (fun g _ hs _ _ => ⟨closed _ _ _ _ g.1 g.2.2 hs,
+      Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)⟩)
+    (fun _ h => framePotential_processMessageWith h)
+    (fun _ h => framePotential_processCreateMessageWith h) n message gas
+  exact ⟨fun state substate meter held s r => both.1 state substate meter held s r ⟨holds, held⟩,
+    fun state substate meter held s r => both.2 state substate meter held s r
+      fun _ _ => ⟨holds, held⟩⟩
 
 /-- From a message within the depth limit, a run that succeeds keeps an invariant of its record.
 

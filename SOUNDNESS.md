@@ -2740,7 +2740,13 @@ That holds at any depth of nested calls, and after any call that failed.
 Both rest on `RunReaches.accessesLe` (`Execution/Proofs/Evm/Call/AccessesRun.lean`): every reached frame holds the accesses of the start of the run.
 A call that fails drops only the accesses that it added, as EIP-2929 asks of a reverted scope.
 A reached frame is one that the step relation of `Execution/Proofs/Evm/Call/BurnRun.lean` reaches.
-No theorem yet shows that every frame the interpreter runs is such a frame.
+In a run that succeeds, every frame that the observed run of a call or a creation steps is reached from its start (`processMessageWith_inv_of_reaches` and `processCreateMessageWith_inv_of_reaches`, `Execution/Proofs/Evm/Call/ReachedRun.lean`).
+A caller that resumes after a message is reached through the certificate of that message, which `processMessage_runBurns` gives.
+So in a run of the first frame of a transaction that succeeds, the access list is warm in every frame that the run steps (`processMessageWith_inv_of_accessListWarm` and `processCreateMessageWith_inv_of_accessListWarm`).
+Before Berlin no access is cold, so this holds at every fork.
+The theorems start from the first frame of the transaction, after its authorizations; no theorem states them for `processTransactionWith` itself.
+They say nothing of a run that fails, whose frames the observer may still have seen.
+`RunReaches.runStack` (`Execution/Proofs/Transactions/RefundStack.lean`) turns a reached frame into one reached with its callers, so the frames of `RunStack` are covered the same way.
 
 ### Nonces within 64 bits
 

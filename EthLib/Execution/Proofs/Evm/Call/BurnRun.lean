@@ -179,6 +179,19 @@ inductive RunReaches (fork : Fork) (Meter : Type) [GasMeter Meter] :
       (run : RunReaches fork Meter (.call message prepared substate meter) reached) :
       RunReaches fork Meter (.create message state substate meter) reached
 
+/-- A run reaches each frame that a frame it reaches reaches. -/
+theorem RunReaches.trans {start : BurnStart fork Meter} {evm reached : Evm fork Meter}
+    (h : RunReaches fork Meter start evm) (tail : RunReaches fork Meter (.frame evm) reached) :
+    RunReaches fork Meter start reached := by
+  induction h with
+  | here _ => exact tail
+  | next running hs _ ih => exact .next running hs (ih tail)
+  | childRun running hs _ ih => exact .childRun running hs (ih tail)
+  | childTail running hs run resumed _ ih => exact .childTail running hs run resumed (ih tail)
+  | body selected _ ih => exact .body selected (ih tail)
+  | call entered _ ih => exact .call entered (ih tail)
+  | create preparation _ ih => exact .create preparation (ih tail)
+
 /-- Every frame that a run from `start` reaches meets `P`. -/
 def ReachesAll (P : Evm fork Meter → Prop) (start : BurnStart fork Meter) : Prop :=
   ∀ reached, RunReaches fork Meter start reached → P reached

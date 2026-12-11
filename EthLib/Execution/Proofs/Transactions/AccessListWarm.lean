@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Call.AccessesRun
+public import EthLib.Execution.Proofs.Evm.Call.ReachedRun
 public import EthLib.Execution.Proofs.Transactions.Authorization
 public import EthLib.Execution.Proofs.Transactions.Process
 
@@ -8,6 +9,8 @@ public import EthLib.Execution.Proofs.Transactions.Process
 # Proofs: the access list of a transaction stays warm in every frame of its message
 
 From Berlin, the access list starts accessed, and every frame that the message reaches keeps it.
+
+In a run that succeeds, so does every frame that the run of the message steps.
 
 Sources:
 
@@ -110,5 +113,71 @@ theorem accessAddress_fst_of_mem_accesses {chainId : Nat} {message : Message for
       (access_mem_startAccessedAddresses hfork listed))
   · -- Before Berlin no access is cold.
     rw [accessAddress_of_lt_berlin (Nat.lt_of_not_le hfork)]
+
+/-- Each address and each storage key that the access list of a transaction names is warm. -/
+def AccessListWarm (tx : Transaction) (evm : Evm fork Meter) : Prop :=
+  ∀ access ∈ tx.accesses, (accessAddress evm access.account).1 = false ∧
+    ∀ key ∈ access.slots, (accessStorageKey evm access.account key).1 = false
+
+/-- The access list is warm in every frame that a run of the first frame of a transaction reaches.
+
+That holds at every fork, since no access is cold before Berlin. -/
+theorem accessListWarm_of_runReaches {chainId : Nat} {message : Message fork}
+    {state : State.TransactionState} {coinbase sender target : Address} {tx : Transaction}
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    {start : BurnStart fork Meter} {reached : Evm fork Meter}
+    (prepared : prepareFirstFrame (Meter := Meter) chainId message state
+      (startSubstate fork coinbase sender target tx) auths paid = .ok first)
+    (starts : start = .call first.message first.state first.substate first.meter ∨
+      start = .create first.message first.state first.substate first.meter)
+    (reach : RunReaches fork Meter start reached) : AccessListWarm tx reached :=
+  fun _ listed => ⟨accessAddress_fst_of_mem_accesses prepared starts reach listed,
+    fun _ slot => accessStorageKey_fst_of_mem_accesses prepared starts reach listed slot⟩
+
+variable [LawfulGasMeter Meter] {σ : Type}
+
+/-- In a call of the first frame of a transaction that succeeds, the access list stays warm.
+
+It is warm in every frame that the observed run steps.
+
+So a record keeps an invariant when it keeps it at each frame where the access list is warm. -/
+theorem processMessageWith_inv_of_accessListWarm {chainId : Nat} {message : Message fork}
+    {state : State.TransactionState} {coinbase sender target : Address} {tx : Transaction}
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    (prepared : prepareFirstFrame (Meter := Meter) chainId message state
+      (startSubstate fork coinbase sender target tx) auths paid = .ok first)
+    (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
+    (keeps : ∀ evm result s, AccessListWarm tx evm → inv s → inv (f (.step evm result) s))
+    (ends : ∀ child s, inv s → inv (f (.ended child) s)) {s : σ} (start : inv s)
+    {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ first.message.gas } × σ}
+    (run : processMessageWith (M := StateT σ (Except EvmError)) fork
+      (fun event => modify (f event)) first.message first.state first.substate first.meter
+      first.held s = .ok r) :
+    inv r.2 :=
+  processMessageWith_inv_of_reaches inv f
+    (fun _ _ _ reach => keeps _ _ _ (accessListWarm_of_runReaches prepared (.inl rfl) reach))
+    ends first.held start run
+
+/-- In a creation of the first frame of a transaction that succeeds, the access list stays warm.
+
+It is warm in every frame that the observed run steps.
+
+So a record keeps an invariant when it keeps it at each frame where the access list is warm. -/
+theorem processCreateMessageWith_inv_of_accessListWarm {chainId : Nat} {message : Message fork}
+    {state : State.TransactionState} {coinbase sender target : Address} {tx : Transaction}
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    (prepared : prepareFirstFrame (Meter := Meter) chainId message state
+      (startSubstate fork coinbase sender target tx) auths paid = .ok first)
+    (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
+    (keeps : ∀ evm result s, AccessListWarm tx evm → inv s → inv (f (.step evm result) s))
+    (ends : ∀ child s, inv s → inv (f (.ended child) s)) {s : σ} (start : inv s)
+    {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ first.message.gas } × σ}
+    (run : processCreateMessageWith (M := StateT σ (Except EvmError)) fork
+      (fun event => modify (f event)) first.message first.state first.substate first.meter
+      first.held s = .ok r) :
+    inv r.2 :=
+  processCreateMessageWith_inv_of_reaches inv f
+    (fun _ _ _ reach => keeps _ _ _ (accessListWarm_of_runReaches prepared (.inr rfl) reach))
+    ends first.held start run
 
 end EthLib.Execution.Transactions
