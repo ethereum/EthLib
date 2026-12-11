@@ -86,7 +86,7 @@ private theorem hexDigitChar_toUpper_val (digit : Fin 16) :
   revert digit
   decide
 
-/-- A character that decodes is the hex digit of its value, in a letter case the read allows. -/
+/-- A decoded character is the lowercase digit of its value, or uppercase if allowed. -/
 theorem hexValue?_eq_some {c : Char} {upper : Bool} {n : UInt8}
     -- The character `c` reads as the value `n`, with uppercase allowed when `upper` holds.
     (read : hexValue? c upper = some n) :
