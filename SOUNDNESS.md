@@ -949,9 +949,10 @@ So the model shares no table and no GF(2^8) arithmetic with the code.
 `getElem_keyExpansion_of_lt` proves that the first `Nk` words of the key schedule are the words of the key.
 `getElem_keyExpansion_of_le` proves that each later word follows the recurrence of Algorithm 2, for a key of at least one word.
 `ciphInv_eq_spec` proves that the inverse cipher of AES-128 and AES-256 equals a model of Algorithm 3 of FIPS 197 §5.3, for every key and every block.
-That model applies INVSHIFTROWS, INVSUBBYTES and INVMIXCOLUMNS of §5.3.1 to §5.3.3 with the same key schedule.
+That model applies INVSHIFTROWS, INVSUBBYTES and INVMIXCOLUMNS of §5.3.1 to §5.3.3, with the key schedule of the model of Algorithm 2.
 Its inverse S-box is the inverse of the affine map (5.3) of §5.1.1 followed by `b^254`, so it copies no table.
 `Spec.invSbox_sbox` proves that this inverse S-box undoes the S-box of the model, which is how §5.3.2 defines INVSBOX.
+Its proof goes through Tables 4 and 6, which the kernel checks against both S-boxes of the model.
 `invSbox_eq_spec` proves that each entry of the inverse S-box table equals the inverse S-box of the model.
 `ciphInv_spec_ciph` proves that the inverse cipher undoes the cipher of the model.
 EthLib has no AES-192, so no theorem covers it, for the cipher or the inverse cipher.

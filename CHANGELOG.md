@@ -9,8 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `ciphInv_eq_spec` (new, `Cryptography/Proofs/Aes/Block.lean`) proves that the AES-128 and AES-256 inverse cipher equals a model of FIPS 197 §5.3, Algorithm 3, for every key and every block (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  The model builds its inverse S-box from the inverse of the affine map (5.3) and `b^254`, and `invSbox_eq_spec` (new, same file) checks the table against it with the kernel.
+- In Lean, `ciphInv_eq_spec` (new, `Cryptography/Proofs/Aes/Block.lean`) proves that the inverse ciphers of AES-128 and AES-256 equal a model of FIPS 197 §5.3, Algorithm 3, for every key and every block (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  The model builds its inverse S-box from the inverse of the affine map (5.3) and `b^254`, with no table.
+  `invSbox_eq_spec` (new, same file) checks Table 6 against it, entry by entry, with the kernel.
   `Spec.invSbox_sbox` (new, same file) proves that this inverse S-box undoes the S-box of the model, as FIPS 197 §5.3.2 defines INVSBOX.
   EthLib has no AES-192, so no theorem covers it.
 
