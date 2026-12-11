@@ -7,8 +7,7 @@ public import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 /-!
 # Proofs: a run of slots and blocks within one fork keeps what a signature check reads
 
-A signature check of an attestation reads the keys of its signers, the fork versions and the genesis
-validators root.
+A signature check reads the keys of the signers, the fork versions and the genesis validators root.
 
 Within one fork, slots and blocks keep the keys of the registry as a prefix of the later keys.
 
@@ -87,8 +86,9 @@ theorem SigningContextKept.isValidIndexedAttestation {common one other : BeaconS
 
 Each run keeps the committees and what a signature check reads.
 
-An attestation that passes the committee check and the indexed check after one run passes both
-after the other.
+Take an attestation that passes the committee check and the indexed check after one run.
+
+It passes both after the other run too.
 
 The epoch of its slot is within the bounds of `RunKept.committees_agree`. -/
 theorem RunKept.attestationChecks (electra : .pectra ≤ fork)

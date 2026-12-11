@@ -315,8 +315,7 @@ theorem CommitteesKept.attestationCommitteesSize {other : BeaconState preset for
       count, ensure, below, rest, ↓reduceIte]
     rw [ite_eq_left some]
 
-/-- From Electra, an attestation that passes the committee check in one state passes it in a state
-with the same committees.
+/-- From Electra, a state with the same committees keeps the committee check of an attestation.
 
 The committees of the epoch of its slot, and their count per slot, are the same in both states. -/
 theorem CommitteesKept.checkAttestationCommittees (electra : .pectra ≤ fork)

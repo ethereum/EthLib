@@ -613,8 +613,7 @@ theorem onChainAggregate_checks_of_gossip (electra : .pectra ≤ fork)
   obtain ⟨-, -, _, -, pass⟩ := each aggregate member
   exact pass.valid
 
-/-- From Electra, within one fork, the attestation that gossip-accepted aggregates join into passes
-the two checks at the state of a block.
+/-- From Electra, within one fork, gossip-accepted aggregates pass two checks at a block's state.
 
 The checks are `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks.
 
