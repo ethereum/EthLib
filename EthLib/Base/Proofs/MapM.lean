@@ -515,6 +515,63 @@ theorem foldlM_ok_invariant_of_mem {g : β → α → Except ε β} (P : β → 
 def FoldVisits (g : β → α → Except ε β) (init : β) (xs : List α) (before : β) (x : α) : Prop :=
   ∃ pre post, xs = pre ++ x :: post ∧ pre.foldlM g init = .ok before
 
+/-- What `c` gives at each element of `xs`, with the value that a fold of `g` reaches there.
+
+The collection stops at the first step of `g` that fails, after that step's own values. -/
+def foldlMCollect {γ : Type} (g : β → α → Except ε β) (c : β → α → List γ) :
+    β → List α → List γ
+  | _, [] => []
+  | b, x :: rest => c b x ++
+    match g b x with
+    | .ok next => foldlMCollect g c next rest
+    | .error _ => []
+
+/-- A value that `c` gives where the fold visits an element is one of the collected values. -/
+theorem mem_foldlMCollect_of_visits {γ : Type} {g : β → α → Except ε β} {c : β → α → List γ}
+    {y : γ} : ∀ {xs : List α} {init before : β} {x : α},
+      FoldVisits g init xs before x → y ∈ c before x → y ∈ foldlMCollect g c init xs
+  | [], _, _, _, ⟨pre, post, split, _⟩, _ => by simp at split
+  | z :: rest, init, before, x, ⟨pre, post, split, reached⟩, member => by
+    cases pre with
+    | nil =>
+      simp only [List.nil_append, List.cons.injEq] at split
+      obtain ⟨rfl, -⟩ := split
+      simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at reached
+      subst reached
+      exact List.mem_append_left _ member
+    | cons w pre =>
+      simp only [List.cons_append, List.cons.injEq] at split
+      obtain ⟨rfl, tail⟩ := split
+      rw [List.foldlM_cons, bind_ok_iff] at reached
+      obtain ⟨next, first, rest'⟩ := reached
+      refine List.mem_append_right _ ?_
+      rw [first]
+      exact mem_foldlMCollect_of_visits ⟨pre, post, tail, rest'⟩ member
+
+/-- At most the sum over `xs` of a bound on what `c` gives at each element is collected. -/
+theorem length_foldlMCollect_le {γ : Type} {g : β → α → Except ε β} {c : β → α → List γ}
+    (bound : α → Nat) (each : ∀ b x, (c b x).length ≤ bound x) :
+    ∀ (init : β) (xs : List α), (foldlMCollect g c init xs).length ≤ (xs.map bound).sum
+  | _, [] => by simp [foldlMCollect]
+  | b, x :: rest => by
+    simp only [foldlMCollect, List.length_append, List.map_cons, List.sum_cons]
+    refine Nat.add_le_add (each b x) ?_
+    split
+    · exact length_foldlMCollect_le bound each _ rest
+    · exact Nat.zero_le _
+
+/-- The sum over the collected values is at most the sum over `xs` of a bound at each element. -/
+theorem sum_foldlMCollect_le {γ : Type} {g : β → α → Except ε β} {c : β → α → List γ}
+    (size : γ → Nat) (bound : α → Nat) (each : ∀ b x, ((c b x).map size).sum ≤ bound x) :
+    ∀ (init : β) (xs : List α), ((foldlMCollect g c init xs).map size).sum ≤ (xs.map bound).sum
+  | _, [] => by simp [foldlMCollect]
+  | b, x :: rest => by
+    simp only [foldlMCollect, List.map_append, List.sum_append, List.map_cons, List.sum_cons]
+    refine Nat.add_le_add (each b x) ?_
+    split
+    · exact sum_foldlMCollect_le size bound each _ rest
+    · exact Nat.zero_le _
+
 /-- A fold keeps a property when each step from a value that the fold reaches keeps it. -/
 theorem foldlM_ok_invariant_of_visits {g : β → α → Except ε β} (P : β → Prop) :
     ∀ {xs : List α} {init b' : β},

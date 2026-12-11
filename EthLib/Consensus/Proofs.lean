@@ -58,6 +58,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.ActiveSetChange
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori.BoundMono
 public import EthLib.Consensus.Proofs.DirectSafety.AprioriFork
+public import EthLib.Consensus.Proofs.DirectSafety.AttestationCalls
 public import EthLib.Consensus.Proofs.DirectSafety.BalanceSources
 public import EthLib.Consensus.Proofs.DirectSafety.CeilingFloor
 public import EthLib.Consensus.Proofs.DirectSafety.ChurnBounds
