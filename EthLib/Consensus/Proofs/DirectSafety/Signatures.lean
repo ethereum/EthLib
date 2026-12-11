@@ -21,6 +21,8 @@ They say that none of those checks accepted a forgery.
 
 Under the same assumptions, a key that one run newly slashes signed two conflicting objects.
 
+Otherwise SHA-256 collides in the signing roots of that run.
+
 This module does not show that a block of either run could include a slashing of those keys.
 
 With a signature by the key alone on each data, a separate module shows when a state accepts one.

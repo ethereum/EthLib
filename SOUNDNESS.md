@@ -7296,7 +7296,6 @@ Take a validator at `x` whose key no slashed validator holds at `x`, but a slash
 Its key then signed two different roots of conflicting objects, or SHA-256 collides in the signing roots of the checks of the run.
 This holds only under the two assumptions of A4, on the accepted checks of the run from genesis through the tail.
 They say that every key of an accepted aggregate or header check of that run signed the message of the check.
-The conclusion uses them only for the checks that name the slashed key.
 The theorem says nothing about a run whose checks accepted a forgery.
 
 Slashing can fail on checked arithmetic (exit queue, withdrawable epoch, slashings sum, balances) or on the proposer lookup.
