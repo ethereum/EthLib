@@ -130,7 +130,7 @@ theorem indexedCall_eq_some_iff {fork : Fork} {state : BeaconState preset fork}
         call.2 = (bytesOfVector root, indexed.signature) :=
   checkCall_eq_some_iff
 
-/-- From Gloas, the call of a check of an indexed payload attestation, when its reads succeed.
+/-- The call of a check of an indexed payload attestation, when each of its reads succeeds.
 
 It holds the keys that the check reads, the signing root as bytes, and the signature. -/
 def indexedPayloadCall {fork : Fork} (config : Config) (state : BeaconState preset fork)

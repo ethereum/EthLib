@@ -11511,6 +11511,8 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The game's verification adds at most one message and `K` deposit hash calls.
   Its win test and deposit choice are classical, as above, so it is not an algorithm and has no running time to bound.
   `Run.blocks_le_slots` bounds the blocks of the forger's runs only at `B = 3 * 2^64`, and no theorem gives a smaller `B`.
+  At that `B` on the mainnet preset, `H` is about `2^73`, so the bound loses about `log2 n + 73` bits.
+  The signed-call bound covers no single check other than those of slashed headers, and no aggregate of sync committees or payload attestations.
   From Gloas the aggregate check also reads each payload attestation, and its call goes into the same game.
   `DirectSafety.twoRunsAggregateAnyFailProbabilityOn_signedPayloadCalls_le_coCdhAdvantage_of_blockCount_le` (`Consensus/Proofs/DirectSafety/SignedCallsForgeryStep.lean`) bounds the aggregate, header and payload attestation calls of two runs in one deposit game, for one forger.
   Its list replays each block through its operations and lists the call of each payload attestation that the fold checks.
@@ -11519,8 +11521,8 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   `DirectSafety.exists_winsOn_signedPayloadCalls_of_not_bls` (same file) turns a failure of either check on these calls into a winning call at concrete hashes.
   A key of a payload attestation call has its accepted deposit by `DirectSafety.payloadAttestationCalls_deposited`.
   The same two assumptions and the same classical win test apply, and no theorem proves the converse.
-  At that `B` on the mainnet preset, `H` is about `2^73`, so the bound loses about `log2 n + 73` bits.
-  The signed-call bound covers no single check other than those of slashed headers, and no aggregate of sync committees or payload attestations.
+  At `B = 3 * 2^64` on the mainnet preset its `H` is still about `2^73`, since a block adds at most 4 calls to 164.
+  It covers no single check other than those of slashed headers, and no aggregate of sync committees.
 - ECDSA: the bijection in the middle of the conversion `x_R mod n` is a uniform permutation, which the adversary evaluates in both directions.
   In ECDSA that bijection is the identity on integers below `2^256`, so the model idealises the conversion, as §4 of [Fersch, Kiltz and Poettering](https://doi.org/10.1145/2976749.2978413) does.
   The model draws the deterministic nonces of RFC 6979 as a random function of the message, so each message has one signature.

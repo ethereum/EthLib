@@ -66,6 +66,20 @@ theorem TwoRuns.mem_stepList {γ : Type} (r : TwoRuns preset)
   simp only [Run.stepList_append, List.mem_append] at member ⊢
   tauto
 
+/-- A value of the list of two runs is a value of the list of the shared, left or right run.
+
+So it has each property that every value of the list of a run has. -/
+theorem TwoRuns.of_mem_stepList {γ : Type} (r : TwoRuns preset)
+    (f : ∀ {x y : ForkedBeaconState preset}, Step r.config r.checks x y → List γ)
+    {P : γ → Prop}
+    -- Assume that every value of the list of each run has the property.
+    (runs : ∀ {x y : ForkedBeaconState preset} (run : Run r.config r.checks x y),
+      ∀ value ∈ run.stepList f, P value)
+    {value : γ} (member : value ∈ r.stepList f) : P value := by
+  unfold TwoRuns.stepList at member
+  simp only [List.mem_append] at member
+  rcases member with (listed | listed) | listed <;> exact runs _ _ listed
+
 /-- The list has at most `bound` values for each block of the shared, left and right runs.
 
 This holds when each run gives at most `bound` values for each of its blocks. -/

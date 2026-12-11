@@ -198,6 +198,15 @@ theorem TwoRuns.mem_payloadAttestationCallList (r : TwoRuns preset)
   r.mem_stepList _
     (member.imp Run.mem_payloadAttestationCallList Run.mem_payloadAttestationCallList)
 
+/-- The payload attestation calls of two runs list at most `PTC_SIZE` keys per call.
+
+The count takes each key every time a call lists it. -/
+theorem TwoRuns.keyCount_payloadAttestationCallList_le (r : TwoRuns preset) :
+    (r.payloadAttestationCallList.map fun call => call.1.size).sum ≤
+      r.payloadAttestationCallList.length * preset.PTC_SIZE.toNat :=
+  sum_map_le fun _ =>
+    r.of_mem_stepList _ fun _ _ => Run.keys_size_le_of_mem_payloadAttestationCallList
+
 /-- Each signed or payload attestation call of the two runs of a forger's output is in its list. -/
 theorem TwoRunsAggregateForgery.mem_signedPayloadCallList (f : TwoRunsAggregateForgery preset)
     {call : Array BLSPubkey × ByteArray × BLSSignature}
@@ -223,13 +232,8 @@ theorem TwoRunsAggregateForgery.signedPayloadCallList_bounds (f : TwoRunsAggrega
   have payloadCalls : f.toTwoRuns.payloadAttestationCallList.length ≤
       B * preset.MAX_PAYLOAD_ATTESTATIONS.toNat :=
     f.toTwoRuns.length_stepList_le _ Run.length_payloadAttestationCallList_le blocks
-  have payloadKeys : (f.toTwoRuns.payloadAttestationCallList.map fun call => call.1.size).sum ≤
-      f.toTwoRuns.payloadAttestationCallList.length * preset.PTC_SIZE.toNat :=
-    sum_map_le fun _ member => by
-      simp only [TwoRuns.payloadAttestationCallList, TwoRuns.stepList, List.mem_append] at member
-      rcases member with (listed | listed) | listed <;>
-        exact Run.keys_size_le_of_mem_payloadAttestationCallList listed
-  have payloadBound := payloadKeys.trans (Nat.mul_le_mul_right preset.PTC_SIZE.toNat payloadCalls)
+  have payloadBound := f.toTwoRuns.keyCount_payloadAttestationCallList_le.trans
+    (Nat.mul_le_mul_right preset.PTC_SIZE.toNat payloadCalls)
   unfold TwoRunsAggregateForgery.signedPayloadCallList
   simp only [List.length_append, List.map_append, List.sum_append, Nat.mul_add] at *
   omega
@@ -283,14 +287,13 @@ theorem twoRunsAggregateAnyFailProbabilityOn_signedCalls_le_coCdhAdvantage_of_bl
     (fun _ z _ _ member => z.1.mem_signedCallList member) hq
     (fun a z hz => z.1.signedCallList_bounds (hB a z hz)) hchar
 
-/-- **A signed or payload call of two runs with at most `B` blocks rarely wins.**
-
-It wins at the oracle's hashes.
+/-- **A signed or payload call of runs of at most `B` blocks rarely wins at the oracle's hashes.**
 
 The bound is the deposit game's at `q + H + 1` message and `qD + 2 * K` deposit hash calls.
 
 Applying it to Ethereum assumes honest keys sign only their own deposits and Ethereum signing roots.
--/
+
+It also treats the hash to `G2` of a deposit signing root as the oracle on its tagged pair. -/
 theorem twoRunsAggregateAnyFailProbabilityOn_signedPayloadCalls_le_coCdhAdvantage_of_blockCount_le
     [NeZero n]
     -- The game draws honest scalars uniformly, zero included.

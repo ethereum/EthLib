@@ -21,7 +21,8 @@ open Base Cryptography.Bls Serialization.Ssz
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- From Gloas, the call of the check of a payload attestation on a state, when its reads succeed.
--/
+
+The list holds at most that one call. -/
 def payloadAttestationCall {fork : Fork} (config : Config) (gloas : .glamsterdam ≤ fork)
     (state : BeaconState preset fork) (attestation : PayloadAttestation preset) :
     List (Array BLSPubkey × ByteArray × BLSSignature) :=
@@ -30,7 +31,10 @@ def payloadAttestationCall {fork : Fork} (config : Config) (gloas : .glamsterdam
 
 /-- The payload attestation calls of a block, from the state before it.
 
-From Gloas the block is replayed through its operations, which the payload attestations keep. -/
+From Gloas the block is replayed through its operations.
+
+The payload attestations keep the state, so the fold restarts from the state after the operations.
+-/
 def blockPayloadAttestationCalls {fork : Fork} (config : Config) (checks : SignatureChecks)
     (engine : ExecutionEngine preset fork) (before : BeaconState preset fork)
     (block : BeaconBlock preset fork) : List (Array BLSPubkey × ByteArray × BLSSignature) :=
@@ -56,10 +60,9 @@ def _root_.EthLib.Consensus.Step.payloadAttestationCallList {x y : ForkedBeaconS
     blockPayloadAttestationCalls config checks engine x.state signed.message
 
 /-- The payload attestation calls of the steps of a run, in order. -/
-def _root_.EthLib.Consensus.Run.payloadAttestationCallList {first : ForkedBeaconState preset} :
-    {last : ForkedBeaconState preset} → Run config checks first last →
-      List (Array BLSPubkey × ByteArray × BLSSignature)
-  | _, run => run.stepList Step.payloadAttestationCallList
+def _root_.EthLib.Consensus.Run.payloadAttestationCallList {first last : ForkedBeaconState preset}
+    (run : Run config checks first last) : List (Array BLSPubkey × ByteArray × BLSSignature) :=
+  run.stepList Step.payloadAttestationCallList
 
 /-- Each payload attestation call of a run is a call of its list.
 
@@ -105,6 +108,19 @@ theorem length_blockPayloadAttestationCalls_le {fork : Fork}
       omega
   · simp
 
+/-- A call of an indexed payload attestation holds at most one key for each seat of the committee.
+-/
+theorem keys_size_le_of_indexedPayloadCall {fork : Fork} {state : BeaconState preset fork}
+    {indexed : IndexedPayloadAttestation preset}
+    {call : Array BLSPubkey × ByteArray × BLSSignature}
+    (called : indexedPayloadCall config state indexed = some call) :
+    call.1.size ≤ preset.PTC_SIZE.toNat := by
+  obtain ⟨-, -, mapped, -, -, -⟩ := indexedPayloadCall_eq_some_iff.mp called
+  have sized := (array_mapM_ok mapped).1
+  have limit := indexed.attestingIndices.bound
+  simp only [List.size_toArray, Array.length_toList] at sized
+  omega
+
 /-- Each payload attestation call of a block lists at most one key for each seat of the committee.
 -/
 theorem keys_size_le_of_mem_blockPayloadAttestationCalls {fork : Fork}
@@ -121,11 +137,7 @@ theorem keys_size_le_of_mem_blockPayloadAttestationCalls {fork : Fork}
     obtain ⟨state, attestation, -, inCall⟩ := exists_of_mem_foldlMCollect member
     simp only [payloadAttestationCall, Option.mem_toList, Option.bind_eq_some_iff] at inCall
     obtain ⟨indexed, -, called⟩ := inCall
-    obtain ⟨-, -, mapped, -, -, -⟩ := indexedPayloadCall_eq_some_iff.mp called
-    have sized := (array_mapM_ok mapped).1
-    have limit := indexed.attestingIndices.bound
-    simp only [List.size_toArray, Array.length_toList] at sized
-    omega
+    exact keys_size_le_of_indexedPayloadCall called
   · simp at member
 
 /-- Each payload attestation call of a run lists at most one key for each seat of the committee.
