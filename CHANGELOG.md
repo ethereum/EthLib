@@ -70,6 +70,14 @@ Not yet released.
   `exists_getCustodyColumns_eq_ok_iff` and `getCustodyColumns_eq_error_iff` (new): the custody columns succeed or fail exactly as the choice of the groups does.
   `Consensus/Proofs/DataAvailability/Sampling.lean`: `exists_getSamplingColumns_eq_ok_iff` and `getSamplingColumns_eq_error_iff` (new) state the same for sampling, at the sampling size.
 
+- In Lean, KECCAK256 of the range that CALLDATACOPY or CODECOPY wrote, on the memory the copy left, hashes the zero-padded window of the source (`Execution/Proofs/Evm/Instructions/MemoryData.lean`, [#6074](https://github.com/ethereum/EthLib/pull/6074)).
+  `keccak256Step_of_copyToMemory` (new) states the step in full: it pays only its price, pushes the hash of that window, keeps memory and moves to the next byte.
+  It needs a size of memory that is a multiple of 32 before the copy.
+  `memoryReadBytes_copyToMemory` (new): after the copy, its range reads as the window of the source, with zeros past its end, under the same condition.
+  `extendMemory_copyToMemory` (new): after the copy, a read of the same range grows nothing.
+  `Execution/Proofs/Evm/Instructions/StackOnly.lean`: `keccak256Step_of_extendMemory_eq_zero` (new) states that KECCAK256 on a range that needs no growth pays only its price and keeps memory.
+  `extendMemory_of_le` moves to `Execution/Proofs/Evm/Gas/Memory.lean`; see the changes that break callers.
+
 - In Lean, `DirectSafety.CheckSite.syncAggregateCall_message` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) shows that the message of the sync aggregate call of a block of a run is the signing root of the parent root that the block names, as bytes ([#6099](https://github.com/ethereum/EthLib/pull/6099), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The domain of that signing root has the type `DOMAIN_SYNC_COMMITTEE`, the genesis validators root of the run and the fork version that the state before the block reads at the epoch of the slot before the block.
   It assumes that the first state of the run, if it is after the slot of its latest block header, records the root of that header at the slot before its own.
@@ -3592,6 +3600,10 @@ Not yet released.
 
 - In Lean, `Logic.popTopics_append` moves from `Execution/Proofs/Evm/Logic/Log.lean` to `Execution/Proofs/Evm/Instructions/LogData.lean`, as `popTopics_append` in the namespace `EthLib.Execution.Evm`, so that the LOG step lemmas use it ([#6047](https://github.com/ethereum/EthLib/pull/6047)).
   Its statement does not change.
+
+- In Lean, `EthLib.Execution.Evm.Logic.extendMemory_of_le` moves from `Execution/Proofs/Evm/Logic/Region.lean` to `Execution/Proofs/Evm/Gas/Memory.lean`, as `EthLib.Execution.Evm.extendMemory_of_le`, so that the instruction proofs use it ([#6074](https://github.com/ethereum/EthLib/pull/6074)).
+  Its statement does not change.
+  A caller that writes `Logic.extendMemory_of_le`, or that opens only `EthLib.Execution.Evm.Logic`, now names `EthLib.Execution.Evm.extendMemory_of_le`.
 
 - In Lean, `finishSelfdestruct_eq_ok` (`Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) is removed ([#6092](https://github.com/ethereum/EthLib/issues/6092)).
   It restated by position the fact that the frame is not static, the fact of the transfer and the frame that the step returns.
