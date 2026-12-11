@@ -234,9 +234,9 @@ theorem processAttestation_records {attestation : Attestation preset fork}
   subst validTrue
   exact ⟨_, rfl, rfl, rfl, proposerOk, recorded, indexed, indexedOk, validOk⟩
 
-/-- Writing the flags of an epoch changes only the flags of the current and the previous epoch.
+/-- Writing the flags of an epoch changes only the flags of that epoch, the current or the previous.
 
-Each of the two fields gets the new flags when it is the epoch written, and keeps its flags else. -/
+The field of the epoch written gets the new flags, and the other field keeps its flags. -/
 theorem setEpochParticipation_eq (state : BeaconState preset fork) (current : Bool)
     (participation : EpochParticipation preset fork) :
     setEpochParticipation state current participation =
