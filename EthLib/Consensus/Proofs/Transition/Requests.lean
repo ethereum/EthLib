@@ -13,6 +13,8 @@ A withdrawal request and a consolidation request keep one balance for each valid
 The pending consolidations of an epoch keep the registry and the sum of the balances.
 
 From Electra, a request that meets every condition computes as the queueing of its source.
+
+Withdrawal requests raise a pending total only within the balance above `MIN_ACTIVATION_BALANCE`.
 -/
 
 @[expose] public section
@@ -862,25 +864,57 @@ theorem WithdrawalAccepted.lt_size {request : WithdrawalRequest} {index : Valida
     index.toNat < state.validators.data.size :=
   (Array.getElem?_eq_some_iff.mp accepted.found).1
 
+/-- A validator may make a request exactly when the three checks of the rule pass.
+
+It is active, has not started an exit, and has been active for `SHARD_COMMITTEE_PERIOD` epochs. -/
+theorem canRequestWithdrawal_eq_ok_true_iff {validator : Validator} :
+    canRequestWithdrawal config state validator = .ok true ↔
+      isActiveValidator validator (getCurrentEpoch state) = true ∧
+      validator.exitEpoch = FAR_FUTURE_EPOCH ∧
+      validator.activationEpoch.toNat + config.SHARD_COMMITTEE_PERIOD.toNat ≤
+        (getCurrentEpoch state).toNat := by
+  have bound := (getCurrentEpoch state).toNat_lt
+  unfold canRequestWithdrawal
+  simp only [bind, Except.bind, liftAccessor, liftArith, Except.mapError, pure, Except.pure]
+  -- The check fails at once when the validator is inactive or has an exit epoch set.
+  split
+  · rename_i failed
+    simp only [Bool.or_eq_true, bne_iff_ne] at failed
+    simp only [Except.ok.injEq, Bool.false_eq_true, false_iff, not_and]
+    rintro active exiting
+    rcases failed with inactive | exiting'
+    · simp_all
+    · exact absurd exiting exiting'
+  · rename_i passed
+    simp only [Bool.or_eq_true, Bool.not_eq_true, bne_iff_ne, not_or, ne_eq,
+      Classical.not_not] at passed
+    -- Otherwise the sum of the activation epoch and the period decides, and an overflow fails.
+    by_cases fits : validator.activationEpoch.toNat + config.SHARD_COMMITTEE_PERIOD.toNat < 2 ^ 64
+    · rw [addChecked_of_lt fits]
+      simp only [Except.ok.injEq, decide_eq_true_eq, UInt64.le_iff_toNat_le, toNat_add_of_lt fits]
+      simp_all
+    · rw [show addChecked validator.activationEpoch config.SHARD_COMMITTEE_PERIOD = .error .overflow
+        by simp only [addChecked]; rw [ite_eq_right (by omega)]]
+      simp only [reduceCtorEq, false_iff, not_and]
+      intro _ _ _
+      omega
+
 /-- A validator that may make a request is active. -/
 theorem isActiveValidator_of_canRequestWithdrawal {validator : Validator}
     (allowed : canRequestWithdrawal config state validator = .ok true) :
-    isActiveValidator validator (getCurrentEpoch state) = true := by
-  unfold canRequestWithdrawal at allowed
-  dsimp only at allowed
-  split at allowed
-  · cases allowed
-  · rename_i active
-    have both := (not_or.mp (by simpa only [Bool.or_eq_true] using active)).1
-    simpa using both
+    isActiveValidator validator (getCurrentEpoch state) = true :=
+  (canRequestWithdrawal_eq_ok_true_iff.mp allowed).1
 
-/-- Withdrawal requests do nothing, exit an accepted validator, or run its partial withdrawal. -/
-theorem withdrawalRequest_cases {fork : Fork} {s t : BeaconState preset fork}
+/-- Withdrawal requests do nothing, exit an accepted validator, or run its partial withdrawal.
+
+The partial withdrawal is given the amount that already waits for the validator. -/
+theorem withdrawalRequest_cases_owed {fork : Fork} {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {request : WithdrawalRequest}
     (ok : processWithdrawalRequest config s electra request = .ok t) :
     t = s ∨ (∃ index validator, WithdrawalAccepted config s request index validator ∧
         initiateValidatorExit config s index = .ok t) ∨
       ∃ index validator owed, WithdrawalAccepted config s request index validator ∧
+        getPendingBalanceToWithdraw s electra index = .ok owed ∧
         requestPartialWithdrawal config s electra index validator request.amount owed = .ok t := by
   have accepted {position : Fin s.validators.data.size} {index : ValidatorIndex}
       (located : findValidatorByPubkey s request.validatorPubkey = some position)
@@ -902,7 +936,20 @@ theorem withdrawalRequest_cases {fork : Fork} {s t : BeaconState preset fork}
     | (cases ok; done)
   all_goals subst_vars
   · exact .inr (.inl ⟨_, _, accepted ‹_› ‹_› ‹_› ‹_›, liftAccessor_ok.mp ok⟩)
-  · exact .inr (.inr ⟨_, _, _, accepted ‹_› ‹_› ‹_› ‹_›, ok⟩)
+  · exact .inr (.inr ⟨_, _, _, accepted ‹_› ‹_› ‹_› ‹_›, liftAccessor_ok.mp ‹_›, ok⟩)
+
+/-- Withdrawal requests do nothing, exit an accepted validator, or run its partial withdrawal. -/
+theorem withdrawalRequest_cases {fork : Fork} {s t : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {request : WithdrawalRequest}
+    (ok : processWithdrawalRequest config s electra request = .ok t) :
+    t = s ∨ (∃ index validator, WithdrawalAccepted config s request index validator ∧
+        initiateValidatorExit config s index = .ok t) ∨
+      ∃ index validator owed, WithdrawalAccepted config s request index validator ∧
+        requestPartialWithdrawal config s electra index validator request.amount owed = .ok t :=
+  (withdrawalRequest_cases_owed ok).imp_right <| Or.imp_right
+    fun ⟨index, validator, owed, accepted, _, partialOk⟩ =>
+      ⟨index, validator, owed, accepted, partialOk⟩
+
 /-- Consolidation requests either do nothing, switch to compounding, or queue an accepted source. -/
 theorem consolidationRequest_cases {fork : Fork} {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {request : ConsolidationRequest}
@@ -924,5 +971,168 @@ theorem consolidationRequest_cases {fork : Fork} {s t : BeaconState preset fork}
     exact .inr (.inl ⟨index, _, ⟨same, by simp [same, located, value],
       getElem?_toNat_of_ofNatChecked checked, valid⟩, liftAccessor_ok.mp ok⟩)
   · exact (eq_or_queueConsolidation_of_processConsolidationRequest same ok).imp_right .inr
+
+/-- A partial withdrawal leaves the state, or appends one entry for the validator to the queue.
+
+When it appends, the validator has compounding credentials.
+
+Its effective balance is then `MIN_ACTIVATION_BALANCE` or more.
+
+Its balance then also exceeds `MIN_ACTIVATION_BALANCE` plus the given amount `owed`.
+
+The entry withdraws the lesser of that excess and the amount requested. -/
+theorem requestPartialWithdrawal_cases {electra : .pectra ≤ fork}
+    {index : ValidatorIndex} {validator : Validator} {amount owed : Gwei}
+    (computed : requestPartialWithdrawal config state electra index validator amount owed =
+      .ok after) :
+    after = state ∨ ∃ balance withdrawal, getBalance state index = .ok balance ∧
+      hasCompoundingWithdrawalCredential validator = true ∧
+      preset.MIN_ACTIVATION_BALANCE ≤ validator.effectiveBalance ∧
+      preset.MIN_ACTIVATION_BALANCE.toNat + owed.toNat < balance.toNat ∧
+      (after.pendingPartialWithdrawals electra).data =
+        (state.pendingPartialWithdrawals electra).data.push withdrawal ∧
+      withdrawal.validatorIndex = index ∧
+      withdrawal.amount.toNat =
+        min (balance.toNat - preset.MIN_ACTIVATION_BALANCE.toNat - owed.toNat) amount.toNat := by
+  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at computed
+  obtain ⟨balance, found, kept, checked, rest⟩ := computed
+  have keptNat := (addChecked_ok_iff.mp (mapError_ok_iff.mp checked)).2
+  split at rest
+  · rename_i eligible
+    obtain ⟨⟨churned, exitEpoch⟩, churn, rest⟩ := bind_ok_iff.mp rest
+    obtain ⟨withdrawableEpoch, _, rest⟩ := bind_ok_iff.mp rest
+    obtain ⟨pending, appended, result⟩ := bind_ok_iff.mp rest
+    have resultEq := (Except.ok.inj result).symm
+    subst after
+    have dataEq := appendWithinLimit_data (liftAccessor_ok.mp appended)
+    obtain ⟨run, churnEq⟩ := computeExitEpochAndUpdateChurn_steps (liftAccessor_ok.mp churn)
+    have queueEq : (churned.pendingPartialWithdrawals electra).data =
+        (state.pendingPartialWithdrawals electra).data := by
+      rw [show churned = run.result.1 from congrArg Prod.fst churnEq]
+    simp only [Bool.and_eq_true] at eligible
+    have keepsLess : kept < balance := of_decide_eq_true eligible.2
+    have keepsLessNat : kept.toNat < balance.toNat := keepsLess
+    have difference : (balance - kept).toNat = balance.toNat - kept.toNat :=
+      UInt64.toNat_sub_of_le balance kept (UInt64.le_iff_toNat_le.mpr (by omega))
+    refine .inr ⟨balance, ⟨index, min (balance - kept) amount, withdrawableEpoch⟩,
+      found, eligible.1.1, of_decide_eq_true eligible.1.2, by omega, ?_, rfl, ?_⟩
+    · change pending.data = _
+      rw [dataEq, queueEq]
+    · dsimp only
+      -- The amount is the lesser of the requested amount and the balance above what is kept.
+      by_cases less : balance - kept ≤ amount
+      · have lessNat := UInt64.le_iff_toNat_le.mp less
+        rw [show min (balance - kept) amount = balance - kept by simp [min, less]]
+        omega
+      · have lessNat : ¬ (balance - kept).toNat ≤ amount.toNat :=
+          fun le => less (UInt64.le_iff_toNat_le.mpr le)
+        rw [show min (balance - kept) amount = amount by simp [min, less]]
+        omega
+  · exact .inl (Except.ok.inj rest).symm
+
+/-- Starting an exit keeps the queue of pending partial withdrawals. -/
+theorem pendingPartialWithdrawals_initiateValidatorExit {electra : .pectra ≤ fork}
+    {index : ValidatorIndex} (computed : initiateValidatorExit config state index = .ok after) :
+    after.pendingPartialWithdrawals electra = state.pendingPartialWithdrawals electra := by
+  obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
+  · rfl
+  · obtain ⟨_, _, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
+    obtain ⟨_, rfl⟩ := setValidator_ok set
+    rfl
+
+/-- The sum, in natural numbers, of the amounts of the pending partial withdrawals of a validator.
+
+The pending balance to withdraw is this sum, when it is below `2^64`. -/
+def pendingPartialWithdrawalTotal (state : BeaconState preset fork) (electra : .pectra ≤ fork)
+    (index : ValidatorIndex) : Nat :=
+  (((state.pendingPartialWithdrawals electra).data.toList.filter
+    (·.validatorIndex = index)).map (·.amount.toNat)).sum
+
+/-- A withdrawal request keeps the balances, and never lowers the pending total of a validator.
+
+When it raises that total, the balance covers the new total and `MIN_ACTIVATION_BALANCE`. -/
+private theorem processWithdrawalRequest_pendingPartialWithdrawalTotal
+    {electra : .pectra ≤ fork} {request : WithdrawalRequest} {index : ValidatorIndex}
+    {balance : Gwei} (computed : processWithdrawalRequest config state electra request = .ok after)
+    (found : getBalance state index = .ok balance) :
+    after.balances = state.balances ∧
+      pendingPartialWithdrawalTotal state electra index ≤
+        pendingPartialWithdrawalTotal after electra index ∧
+      (pendingPartialWithdrawalTotal state electra index <
+          pendingPartialWithdrawalTotal after electra index →
+        pendingPartialWithdrawalTotal after electra index + preset.MIN_ACTIVATION_BALANCE.toNat ≤
+          balance.toNat) := by
+  rcases withdrawalRequest_cases_owed computed with
+    rfl | ⟨_, _, _, exited⟩ | ⟨requester, _, owed, _, pending, partialOk⟩
+  · exact ⟨rfl, Nat.le_refl _, fun less => absurd less (Nat.lt_irrefl _)⟩
+  · have same : pendingPartialWithdrawalTotal after electra index =
+        pendingPartialWithdrawalTotal state electra index := by
+      unfold pendingPartialWithdrawalTotal
+      rw [pendingPartialWithdrawals_initiateValidatorExit exited]
+    exact ⟨balances_initiateValidatorExit exited, by omega, fun _ => by omega⟩
+  · refine ⟨(requestPartialWithdrawal_kept partialOk).2.1, ?_⟩
+    rcases requestPartialWithdrawal_cases partialOk with
+      rfl | ⟨requesterBalance, withdrawal, requesterFound, -, -, -, appended, withdrawalIndex,
+        amountEq⟩
+    · exact ⟨Nat.le_refl _, fun less => absurd less (Nat.lt_irrefl _)⟩
+    -- The new total is the old one, plus the new amount when the request names this validator.
+    have totalEq : pendingPartialWithdrawalTotal after electra index =
+        pendingPartialWithdrawalTotal state electra index +
+          (if requester = index then withdrawal.amount.toNat else 0) := by
+      unfold pendingPartialWithdrawalTotal
+      rw [appended, Array.toList_push, List.filter_append, List.map_append, List.sum_append]
+      by_cases same : requester = index <;> simp [withdrawalIndex, same]
+    rw [totalEq]
+    by_cases same : requester = index
+    · subst same
+      rw [ite_eq_left rfl]
+      have balanceEq : requesterBalance = balance :=
+        Except.ok.inj (requesterFound.symm.trans found)
+      subst balanceEq
+      have owedEq : owed.toNat = pendingPartialWithdrawalTotal state electra requester :=
+        (getPendingBalanceToWithdraw_ok_iff.mp pending).2
+      exact ⟨Nat.le_add_right _ _, fun _ => by omega⟩
+    · rw [ite_eq_right same]
+      exact ⟨Nat.le_refl _, fun less => absurd less (Nat.lt_irrefl _)⟩
+
+/-- Withdrawal requests keep the balance of a validator, and never lower its pending total.
+
+When they raise that total, the balance covers the new total and `MIN_ACTIVATION_BALANCE`.
+
+This bounds the queue when the requests run, not the balance when the withdrawals pay. -/
+theorem foldlM_processWithdrawalRequest_pendingPartialWithdrawalTotal
+    {electra : .pectra ≤ fork} {requests : List WithdrawalRequest} {index : ValidatorIndex}
+    {balance : Gwei}
+    (computed : requests.foldlM (fun s r => processWithdrawalRequest config s electra r)
+      state = .ok after) (found : getBalance state index = .ok balance) :
+    getBalance after index = .ok balance ∧
+      pendingPartialWithdrawalTotal state electra index ≤
+        pendingPartialWithdrawalTotal after electra index ∧
+      (pendingPartialWithdrawalTotal state electra index <
+          pendingPartialWithdrawalTotal after electra index →
+        pendingPartialWithdrawalTotal after electra index + preset.MIN_ACTIVATION_BALANCE.toNat ≤
+          balance.toNat) :=
+  foldlM_ok_invariant
+    (fun s => getBalance s index = .ok balance ∧
+      pendingPartialWithdrawalTotal state electra index ≤
+        pendingPartialWithdrawalTotal s electra index ∧
+      (pendingPartialWithdrawalTotal state electra index <
+          pendingPartialWithdrawalTotal s electra index →
+        pendingPartialWithdrawalTotal s electra index + preset.MIN_ACTIVATION_BALANCE.toNat ≤
+          balance.toNat))
+    (fun before _ next ⟨read, grown, covered⟩ step => by
+      obtain ⟨balances, rises, bound⟩ :=
+        processWithdrawalRequest_pendingPartialWithdrawalTotal step read
+      refine ⟨?_, Nat.le_trans grown rises, fun less => ?_⟩
+      · rw [getBalance_eq_ok_iff] at read ⊢
+        rw [balances]
+        exact read
+      -- A total that this step leaves alone was already covered before it.
+      · by_cases raised : pendingPartialWithdrawalTotal before electra index <
+            pendingPartialWithdrawalTotal next electra index
+        · exact bound raised
+        · have := covered (by omega)
+          omega)
+    ⟨found, Nat.le_refl _, fun less => absurd less (Nat.lt_irrefl _)⟩ computed
 
 end EthLib.Consensus

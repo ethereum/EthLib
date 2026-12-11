@@ -43,6 +43,14 @@ Not yet released.
   `Consensus/Proofs/Transition/BlobLimits.lean` (new): `maxBlobsPerBlock_of_lt_pectra`, `maxBlobsPerBlock_of_pectra` and `maxBlobsPerBlock_of_fusaka` give the blob limit of a block before Electra, at Electra and from Fulu.
   `Consensus/Proofs/ProposerSlots.lean` (new): `computeProposerIndices_eq_ok_iff`, `votingPeriodStartTime_eq_ok_iff` and `isCandidateBlock_eq_ok_iff` characterize the proposers of an epoch, the start of the Eth1 voting period and the test of a candidate Eth1 block.
   `Consensus/Proofs/Time.lean`: `getSyncMessageDueMs_of_gloas`, `getContributionDueMs_of_gloas` and `toNat_millisecondsToSeconds` are new.
+
+- In Lean, withdrawal requests raise the pending partial withdrawals of a validator only within its balance above `MIN_ACTIVATION_BALANCE` (port of [#6024](https://github.com/ethereum/EthLib/pull/6024) from the PQ branch).
+  `Consensus/Proofs/Transition/Requests.lean`: `foldlM_processWithdrawalRequest_pendingPartialWithdrawalTotal` states that a run of withdrawal requests keeps the balance of a validator and never lowers its pending total.
+  When the run raises that total, the total plus `MIN_ACTIVATION_BALANCE` fits in the balance.
+  `pendingPartialWithdrawalTotal` (new) is that total in natural numbers.
+  `requestPartialWithdrawal_cases` (new) states that a partial withdrawal leaves the state or appends one entry.
+  The entry withdraws the lesser of the excess balance and the amount requested.
+  `canRequestWithdrawal_eq_ok_true_iff`, `withdrawalRequest_cases_owed` and `pendingPartialWithdrawals_initiateValidatorExit` are new; `isActiveValidator_of_canRequestWithdrawal` and `withdrawalRequest_cases` now follow from the first two.
   No existing statement changes.
 
 - In Lean, the slots of the blocks along a run strictly increase (`block_slot_lt_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`, [#5627](https://github.com/ethereum/EthLib/issues/5627)).
