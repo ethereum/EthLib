@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the transient storage instructions of EIP-1153 get their step behavior, in `Execution/Proofs/Evm/Instructions/TransientStorage.lean`.
+  `tstoreStep_cons`: TSTORE with a key and a value pays, then fails in a static frame, else writes.
+  `tloadStep_of_charge_eq_error` and `tstoreStep_of_charge_eq_error`, for any meter, and `tloadStep_of_gas_lt` and `tstoreStep_of_gas_lt`, for one counter of gas: without enough gas both fail for lack of gas, TSTORE even in a static frame.
+  `tstoreStep_of_isStatic`: once paid, TSTORE in a static frame fails as a write in a static context.
+  `tloadStep_stack` and `tstoreStep_state`: the stack after TLOAD, and the state after TSTORE.
+  `tloadStep_stack_of_tstoreStep`: a TLOAD of the same key by the same account, on the state TSTORE left, reads the stored word.
+  `tstoreStep_reads` and `tstoreStep_getTransientStorage_of_ne`: TSTORE keeps the account and storage read sets, and every other transient word.
+
 - In Lean on the PQ branch, withdrawal requests raise the pending partial withdrawals of a validator only within its balance above `MIN_ACTIVATION_BALANCE`.
   `Consensus/Proofs/Transition/Requests.lean`: `foldlM_processWithdrawalRequest_pendingPartialWithdrawalTotal` states that a run of withdrawal requests keeps the balance of a validator and never lowers its pending total.
   When the run raises that total, the total plus `MIN_ACTIVATION_BALANCE` fits in the balance.
