@@ -7,17 +7,11 @@ public import EthLib.Execution.Proofs.Network.Receipts
 /-!
 # Proofs: completed eth receipts and block execution
 
-A block that passes its transition gives receipts that each have a form on the wire from eth/69.
+A block that passes its transition gives receipts with wire forms that complete against its root.
 
-Those items, sent in parts that continue what a node holds, complete against the receipts root.
+A completed list has their bytes, and is those items for types below `0xc0`, or names a collision.
 
-A completed list has the bytes of the receipts of the block, or names a Keccak-256 collision.
-
-When its types are below `0xc0`, it is those items.
-
-[EIP-7642][eth69] gives the eth/69 form, and [EIP-8141][eip-8141] that of a frame receipt.
-
-[EIP-7975][eth70] gives the partial lists of eth/70.
+[EIP-7642][eth69], [EIP-8141][eip-8141] and [EIP-7975][eth70] give the wire forms and partial lists.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#networking
 [eth69]: https://eips.ethereum.org/EIPS/eip-7642#receipts-message-changes

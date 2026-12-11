@@ -1191,13 +1191,9 @@ theorem receiptsRoot_of_runBody {chain : BlockChain} {block : Block fork Transac
 
 /-- With no observer, the transition of a block gives a body result exactly when four steps pass.
 
-The chain activates the fork of the block, the block checks pass, and the body runs to that result.
+The fork is active, the block checks pass, the body runs to that result and the output checks pass.
 
-The state root is that of the whole state.
-
-The body runs on a chain whose protocol verifiers are the supplied ones.
-
-The output checks of the header then pass on that result. -/
+The body runs with the supplied verifiers, and the state root is that of the whole state. -/
 theorem stateTransitionWith_eq_ok {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {verifiers : ProofVerifiers} {result : BodyResult fork} :
     stateTransitionWith .none chain block checkSeal (verifiers := verifiers) = .ok result ↔
