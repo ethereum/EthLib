@@ -36,13 +36,6 @@ theorem isValidDepositSignature_exists_ok (config : Config) (checks : SignatureC
   simp [isValidDepositSignature, isValidDepositMessageSignature, domainOk, rootOk, liftSsz, bind,
     Except.bind, pure, Except.pure, Except.mapError]
 
-/-- An entry added at the end of a list with room succeeds. -/
-private theorem setOrAppendList_exists_ok {switch : Base.Fork} {α : Type} {limit : Nat}
-    (list : ForkList switch fork α limit none) {index : UInt64} (value : α)
-    (atEnd : index.toNat = list.data.size) (room : list.data.size + 1 ≤ limit) :
-    ∃ next, setOrAppendList list index value = .ok next := by
-  simp [setOrAppendList, atEnd, appendWithinLimit, withinBound_forkLimit_none fun _ => room]
-
 /-- A new validator succeeds in a registry with room, with one entry per validator in each list. -/
 theorem addValidatorToRegistry_exists_ok {state : BeaconState preset fork}
     (matched : BalancesMatch state) (sized : ParticipationMatches state)
@@ -52,33 +45,33 @@ theorem addValidatorToRegistry_exists_ok {state : BeaconState preset fork}
     ∃ after, addValidatorToRegistry state pubkey credentials amount = .ok after := by
   have small : state.validators.data.size < 2 ^ 64 :=
     Nat.lt_trans room preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
-  unfold addValidatorToRegistry
-  split
-  · rename_i altair
-    have index : getIndexForNewValidator state = .ok state.validators.data.size.toUInt64 := by
-      simp [getIndexForNewValidator, ofNatChecked_of_lt small, liftArith, Except.mapError]
-    have atEnd : state.validators.data.size.toUInt64.toNat = state.validators.data.size := by
-      simpa using small
-    obtain ⟨validators, validatorsOk⟩ : ∃ validators, setOrAppendRooted state.validators
-        state.validators.data.size.toUInt64
-        (getValidatorFromDeposit preset fork pubkey credentials amount) = .ok validators := by
-      simp [setOrAppendRooted, atEnd, withinBound_forkLimit_none (switch := .glamsterdam)
-        (fork := fork) fun _ => Nat.succ_le_of_lt room]
-    obtain ⟨balances, balancesOk⟩ := setOrAppendList_exists_ok state.balances amount
-      (atEnd.trans matched.symm) (by unfold BalancesMatch at matched; omega)
-    obtain ⟨previous, previousOk⟩ := setOrAppendList_exists_ok
-      (state.previousEpochParticipation altair) 0 (atEnd.trans (sized altair).1.symm)
-      (by have := (sized altair).1; omega)
-    obtain ⟨current, currentOk⟩ := setOrAppendList_exists_ok
-      (state.currentEpochParticipation altair) 0 (atEnd.trans (sized altair).2.symm)
-      (by have := (sized altair).2; omega)
-    obtain ⟨scores, scoresOk⟩ := setOrAppendList_exists_ok
-      (state.inactivityScores altair) 0 (atEnd.trans (scored altair).symm)
-      (by have := scored altair; omega)
-    simp [addValidatorToRegistryAltair, index, validatorsOk, balancesOk, previousOk, currentOk,
-      scoresOk, liftAccessor, bind, Except.bind, pure, Except.pure, Except.mapError]
-  · unfold BalancesMatch at matched
-    simp [room, matched]
+  unfold BalancesMatch at matched
+  -- A list with one entry per validator has room for one more, as the registry has.
+  have fits : ∀ size, size = state.validators.data.size →
+      withinBound (forkLimit .glamsterdam fork preset.VALIDATOR_REGISTRY_LIMIT.toNat none)
+        (size + 1) :=
+    fun _ same => withinBound_forkLimit_none fun _ => by omega
+  -- The run pushes the new entry onto the end of each list.
+  exact ⟨_, addValidatorToRegistry_eq_result
+    { index := state.validators.data.size.toUInt64
+      indexOk := by simpa using small
+      validators := state.validators.push
+        (getValidatorFromDeposit preset fork pubkey credentials amount) (fits _ rfl)
+      validatorsOk := rfl
+      position := state.validators.data.size
+      positionOk := fun _ => rfl
+      positionBefore := fun _ => matched.symm
+      balances := ⟨state.balances.data.push amount, by rw [Array.size_push]; exact fits _ matched⟩
+      balancesOk := fun i => by simp only [Array.getElem?_push, matched]
+      previous := fun altair => ⟨(state.previousEpochParticipation altair).data.push 0,
+        by rw [Array.size_push]; exact fits _ (sized altair).1⟩
+      previousOk := fun altair i => by simp only [Array.getElem?_push, (sized altair).1]
+      current := fun altair => ⟨(state.currentEpochParticipation altair).data.push 0,
+        by rw [Array.size_push]; exact fits _ (sized altair).2⟩
+      currentOk := fun altair i => by simp only [Array.getElem?_push, (sized altair).2]
+      scores := fun altair => ⟨(state.inactivityScores altair).data.push 0,
+        by rw [Array.size_push]; exact fits _ (scored altair)⟩
+      scoresOk := fun altair i => by simp only [Array.getElem?_push, scored altair] }⟩
 
 /-- A pending deposit succeeds in a registry with room.
 
@@ -125,29 +118,18 @@ theorem addValidatorToRegistry_matches {state after : BeaconState preset fork}
     (computed : addValidatorToRegistry state pubkey credentials amount = .ok after)
     (sized : ParticipationMatches state) (scored : InactivityScoresMatch state) :
     ParticipationMatches after ∧ InactivityScoresMatch after := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · rename_i altair
-    simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨index, indexOk, _, validatorsOk, _, _, _, previousOk, _, currentOk, _, scoresOk,
-      rfl⟩ := computed
-    have atEnd := (getIndexForNewValidator_ok_iff.mp indexOk).2
-    have validators := setOrAppendRooted_size validatorsOk
-    have previous := setOrAppendList_size previousOk
-    have current := setOrAppendList_size currentOk
-    have scores := setOrAppendList_size scoresOk
-    have one := (sized altair).1
-    have two := (sized altair).2
-    have three := scored altair
-    refine ⟨fun _ => ⟨?_, ?_⟩, fun _ => ?_⟩ <;>
-      simp only at validators previous current scores ⊢ <;>
-      split at validators <;> split at previous <;> split at current <;>
-      split at scores <;> omega
-  · split at computed
-    · cases computed
-      exact ⟨fun altair => absurd altair ‹_›, fun altair => absurd altair ‹_›⟩
-    · cases computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
+  -- A list with one entry per validator, with the new entry at the end, keeps one per validator.
+  have grows {α : Type} {list list' : Array α} {value : α}
+      (written : ∀ i, list'[i]? = if i = state.validators.data.size then some value else list[i]?)
+      (full : list.size = state.validators.data.size) :
+      list'.size = run.validators.data.size := by
+    have pushed : list' = list.push value :=
+      Array.ext_getElem? fun i => by rw [written, Array.getElem?_push, full]
+    rw [pushed, run.validatorsOk, Array.size_push, Array.size_push, full]
+  exact ⟨fun altair => ⟨grows (run.previousOk altair) (sized altair).1,
+      grows (run.currentOk altair) (sized altair).2⟩,
+    fun altair => grows (run.scoresOk altair) (scored altair)⟩
 
 /-- A pending deposit keeps one entry for each validator in the flags and the scores. -/
 theorem applyPendingDeposit_matches {config : Config} {checks : SignatureChecks}
