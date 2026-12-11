@@ -8,13 +8,12 @@ public import EthLib.Execution.Proofs.Transactions.Settlement
 public import EthLib.Execution.Transactions.Process
 
 /-!
-# Proofs: the start of a transaction, and its gas used
+# Proofs: the start of a transaction, its gas used, and its first frame
 
 The theorems say what a transaction starts with and what its first frame is.
 
-They also give the gas that its run uses and the gas that it adds to its block.
-
-They also say which state errors the first frame and the deletions at the end can give.
+They give the gas that its run uses, the gas that it adds to its block, and the state errors
+of its first frame and of the deletions at the end.
 
 They lift an invariant of each run of the first frame to the whole transaction.
 
@@ -405,7 +404,7 @@ end Meter
 /-! ## The gas used -/
 
 /-- The message of a transaction starts at depth 0. -/
-theorem depth_transactionMessage {fork : Fork} {env : BlockEnvironment fork}
+theorem depth_transactionMessage {env : BlockEnvironment fork}
     {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}
     {tx : Transaction} {message : Message fork}
     (h : transactionMessage env txEnv sender target gas tx = .ok message) :
@@ -1014,6 +1013,8 @@ theorem prepareFirstFrame_ne_state (read : State.TransactionState) :
 
 end FirstFrame
 
+/-! ## An invariant of each run of the first frame holds for the transaction -/
+
 section FirstFrameRun
 
 variable {σ : Type}
@@ -1027,9 +1028,7 @@ private theorem liftExcept_bind_eq_ok {α β : Type} {x : Except EvmError α}
   | error e => cases h
   | ok a => exact ⟨a, rfl, h⟩
 
-/-! ## A run of a transaction is the run of its first frame -/
-
-/-- The first frame of a message runs as a call or as a creation, and ends with `r`. -/
+/-- The observed run of the first frame, as a call or as a creation, ends with `r`. -/
 def FirstFrameRuns (f : RunEvent fork Meter → σ → σ)
     (first : FirstFrame fork Meter) (s : σ)
     (r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ first.message.gas } × σ) : Prop :=
@@ -1039,10 +1038,46 @@ def FirstFrameRuns (f : RunEvent fork Meter → σ → σ)
       (fun event => modify (f event)) first.message first.state first.substate first.meter
       first.held s = .ok r
 
+/-- An observed run of a transaction keeps an invariant when its run at each meter does.
+
+Before Glamsterdam the transaction runs with the meter of one number, and from Glamsterdam with
+the meter of state gas.
+
+From Hegotá the transaction fails, so this says nothing there. -/
+theorem processTransactionWith_inv_of_runTransactionWith (inv : σ → Prop)
+    (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
+    (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
+    (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
+    (authorize : Nat → σ → σ)
+    (nat : ∀ {s : σ} {r : TransactionOutput × σ}, inv s →
+      runTransactionWith Nat (M := StateT σ (Except EvmError)) (fun event => modify (f event))
+        env block included tx precompiles lifted (fun refund => modify (authorize refund)) s =
+          .ok r → inv r.2)
+    (stateGas : ∀ {s : σ} {r : TransactionOutput × σ}, inv s →
+      runTransactionWith StateGasMeter (M := StateT σ (Except EvmError))
+        (fun event => modify (f event)) env block included tx precompiles lifted
+        (fun refund => modify (authorize refund)) s = .ok r → inv r.2)
+    {s : σ} (start : inv s) {r : TransactionOutput × σ}
+    (run : processTransactionWith (M := StateT σ (Except EvmError))
+      (fun event => modify (f event)) env block included tx precompiles lifted
+      (fun refund => modify (authorize refund)) s = .ok r) :
+    inv r.2 := by
+  rw [processTransactionWith] at run
+  by_cases hegota : .hegota ≤ fork
+  · rw [ite_eq_left hegota] at run
+    cases run
+  rw [ite_eq_right hegota] at run
+  -- Each fork runs the transaction with one meter.
+  by_cases glamsterdam : fork ≥ .glamsterdam
+  · rw [ite_eq_left glamsterdam] at run
+    exact stateGas start run
+  · rw [ite_eq_right glamsterdam] at run
+    exact nat start run
+
 /-- An observed message keeps an invariant when each run of a first frame prepared from it does.
 
 The record of the refund of the authorizations must keep the invariant at any refund. -/
-theorem processMessageCallWith_inv_of_first
+theorem processMessageCallWith_inv_of_firstFrameRuns
     (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
     (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
     {chainId : Nat} {message : Message fork} {state : State.TransactionState}
@@ -1083,8 +1118,10 @@ It does so when each run of a first frame prepared from the message of the trans
 
 That message starts at depth 0, with the execution gas of the transaction.
 
-Its frame is prepared from the substate of the transaction and its authorizations. -/
-theorem runTransactionWith_inv_of_first
+The first frame is prepared from the starting substate of the transaction and its authorizations.
+
+The record of the refund of the authorizations must keep the invariant at any refund. -/
+theorem runTransactionWith_inv_of_firstFrameRuns
     (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
     (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
     (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
@@ -1105,7 +1142,7 @@ theorem runTransactionWith_inv_of_first
   obtain ⟨state, -, run⟩ := liftExcept_bind_eq_ok run
   obtain ⟨message, hm, run⟩ := liftExcept_bind_eq_ok run
   obtain ⟨⟨output, s'⟩, hcall, run⟩ := Base.stateT_bind_eq_ok run
-  have back : inv s' := processMessageCallWith_inv_of_first inv f authorize authorizes
+  have back : inv s' := processMessageCallWith_inv_of_firstFrameRuns inv f authorize authorizes
     (runs _ state target · (by simp only [depth_transactionMessage hm])
       (by simp only [gas_transactionMessage hm])) start hcall
   obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
@@ -1119,8 +1156,12 @@ It does so when each run of a first frame prepared from the message of the trans
 
 That message starts at depth 0, with the execution gas of the transaction.
 
-Its frame is prepared from the substate of the transaction and its authorizations. -/
-theorem processTransactionWith_inv_of_first (inv : σ → Prop)
+The first frame is prepared from the starting substate of the transaction and its authorizations.
+
+The record of the refund of the authorizations must keep the invariant at any refund.
+
+From Hegotá the transaction fails, so this says nothing there. -/
+theorem processTransactionWith_inv_of_firstFrameRuns (inv : σ → Prop)
     (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
     (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
     (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
@@ -1136,20 +1177,13 @@ theorem processTransactionWith_inv_of_first (inv : σ → Prop)
     (run : processTransactionWith (M := StateT σ (Except EvmError))
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
-    inv r.2 := by
-  rw [processTransactionWith] at run
-  by_cases hegota : .hegota ≤ fork
-  · rw [ite_eq_left hegota] at run
-    cases run
-  rw [ite_eq_right hegota] at run
-  -- Each fork runs the transaction with one meter.
-  by_cases glamsterdam : fork ≥ .glamsterdam
-  · rw [ite_eq_left glamsterdam] at run
-    exact runTransactionWith_inv_of_first inv f env block included tx precompiles lifted
-      authorize authorizes runs start run
-  · rw [ite_eq_right glamsterdam] at run
-    exact runTransactionWith_inv_of_first inv f env block included tx precompiles lifted
-      authorize authorizes runs start run
+    inv r.2 :=
+  processTransactionWith_inv_of_runTransactionWith inv f env block included tx precompiles lifted
+    authorize
+    (fun start run => runTransactionWith_inv_of_firstFrameRuns inv f env block included tx
+      precompiles lifted authorize authorizes runs start run)
+    (fun start run => runTransactionWith_inv_of_firstFrameRuns inv f env block included tx
+      precompiles lifted authorize authorizes runs start run) start run
 
 end FirstFrameRun
 

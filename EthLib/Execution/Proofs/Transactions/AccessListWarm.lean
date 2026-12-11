@@ -13,6 +13,8 @@ From Berlin, the access list starts accessed, and every frame that the message r
 
 In a run that succeeds, so does every frame that the run of the message steps.
 
+So does each caller that waits for a message, and the result carries to the whole transaction.
+
 Sources:
 
 - [EIP-2929, Specification][eip2929]: the price of a cold and of a warm access, and the revert.
@@ -74,7 +76,7 @@ theorem accessesLe_of_runReaches {chainId : Nat} {message : Message fork}
   rcases starts with rfl | rfl <;> exact reach.accessesLe
 
 omit [GasMeter Meter] in
-/-- A storage key that the access list names is warm in a frame with the starting accesses. -/
+/-- A storage key that the access list names is warm in a frame that holds the starting accesses. -/
 private theorem accessStorageKey_fst_of_accessesLe {coinbase sender target : Address}
     {tx : Transaction} {evm : Evm fork Meter} {access : Access} {key : Bytes32}
     (le : (startSubstate fork coinbase sender target tx).AccessesLe evm.substate)
@@ -88,7 +90,7 @@ private theorem accessStorageKey_fst_of_accessesLe {coinbase sender target : Add
     rw [accessStorageKey_of_lt_berlin (Nat.lt_of_not_le hfork)]
 
 omit [GasMeter Meter] in
-/-- An address that the access list names is warm in a frame with the starting accesses. -/
+/-- An address that the access list names is warm in a frame that holds the starting accesses. -/
 private theorem accessAddress_fst_of_accessesLe {coinbase sender target : Address}
     {tx : Transaction} {evm : Evm fork Meter} {access : Access}
     (le : (startSubstate fork coinbase sender target tx).AccessesLe evm.substate)
@@ -150,9 +152,9 @@ theorem accessListWarm_of_runReaches {chainId : Nat} {message : Message fork}
   fun _ listed => ⟨accessAddress_fst_of_mem_accesses prepared starts reach listed,
     fun _ slot => accessStorageKey_fst_of_mem_accesses prepared starts reach listed slot⟩
 
-/-- The access list is warm in each caller that waits for a message in a run of the first frame.
+/-- The access list is warm in each caller that waits in a run of the first frame of a transaction.
 
-That run is the run of the first frame of a transaction, as a call or as a creation. -/
+The run starts as a call or as a creation. -/
 theorem accessListWarm_caller_of_runStack {chainId : Nat} {message : Message fork}
     {state : State.TransactionState} {coinbase sender target : Address} {tx : Transaction}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
@@ -165,9 +167,9 @@ theorem accessListWarm_caller_of_runStack {chainId : Nat} {message : Message for
     ∀ caller ∈ callers, AccessListWarm tx caller := by
   intro caller mem
   -- The run starts from the substate of the first frame, which holds the starting accesses.
-  have first : first.substate = start.substate := by rcases starts with rfl | rfl <;> rfl
+  have same : first.substate = start.substate := by rcases starts with rfl | rfl <;> rfl
   have le := accessesLe_prepareFirstFrame prepared
-  rw [first] at le
+  rw [same] at le
   have held := le.trans (stack.accessesLe_caller caller mem)
   exact fun _ listed => ⟨accessAddress_fst_of_accessesLe held listed,
     fun _ slot => accessStorageKey_fst_of_accessesLe held listed slot⟩
@@ -218,11 +220,17 @@ theorem processCreateMessageWith_inv_of_accessListWarm {chainId : Nat} {message 
     (fun _ _ _ reach => keeps _ _ _ (accessListWarm_of_runReaches prepared (.inr rfl) reach))
     ends first.held start run
 
-/-- When a transaction succeeds, its access list is warm in every frame that the run steps.
+/-- When a transaction runs without an error, its access list is warm in every frame it steps.
 
-That holds at every meter, after its authorizations, as a call or as a creation.
+A call that reverts or halts is such a run.
 
-So a record keeps an invariant when it keeps it at each frame where the access list is warm. -/
+That holds at every meter, as a call or as a creation.
+
+So a record keeps an invariant when it keeps it at each frame where the access list is warm.
+
+It must keep it at the end of every message, and at any refund of the authorizations.
+
+From Hegotá the transaction fails, so this says nothing there. -/
 theorem processTransactionWith_inv_of_accessListWarm (inv : σ → Prop)
     (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
     (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
@@ -237,7 +245,7 @@ theorem processTransactionWith_inv_of_accessListWarm (inv : σ → Prop)
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
     inv r.2 :=
-  processTransactionWith_inv_of_first inv f env block included tx precompiles lifted authorize
+  processTransactionWith_inv_of_firstFrameRuns inv f env block included tx precompiles lifted authorize
     authorizes (fun _ _ _ _ _ _ prepared _ _ start h => h.elim
       (processMessageWith_inv_of_accessListWarm prepared inv f keeps ends start)
       (processCreateMessageWith_inv_of_accessListWarm prepared inv f keeps ends start)) start run

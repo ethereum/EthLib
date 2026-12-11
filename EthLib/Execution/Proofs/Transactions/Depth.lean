@@ -91,7 +91,7 @@ private theorem runTransactionWith_inv [LawfulGasMeter Meter] {fork : Fork}
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
     inv r.2 := by
-  refine runTransactionWith_inv_of_first inv f env block included tx precompiles lifted authorize
+  refine runTransactionWith_inv_of_firstFrameRuns inv f env block included tx precompiles lifted authorize
     authorizes (fun message _ _ first depth gas hp _ _ start h => ?_) start run
   -- The first frame keeps the depth of the message, and holds at most its gas.
   have first_holds : P first.message.depth first.message.gas := by
@@ -135,23 +135,19 @@ theorem processTransactionWith_inv_of_depth_le {fork : Fork} (inv : σ → Prop)
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
     inv r.2 := by
-  rw [processTransactionWith] at run
-  by_cases hegota : .hegota ≤ fork
-  · rw [ite_eq_left hegota] at run
-    cases run
-  rw [ite_eq_right hegota] at run
-  -- Each fork runs the transaction with one meter, and the observer keeps the invariant at it.
-  by_cases glamsterdam : fork ≥ .glamsterdam
-  · rw [ite_eq_left glamsterdam] at run
-    exact runTransactionWith_inv (fun depth _ => depth ≤ STACK_DEPTH_LIMIT) (fun _ h => h)
-      gasHeld_commit_stateGas inv f (fun evm result s depth _ => keeps evm result s depth) ends
-      (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) env block included tx precompiles lifted
-      authorize authorizes (Nat.zero_le _) start run
-  · rw [ite_eq_right glamsterdam] at run
-    exact runTransactionWith_inv (fun depth _ => depth ≤ STACK_DEPTH_LIMIT) (fun _ h => h)
-      gasHeld_commit_nat inv f (fun evm result s depth _ => keeps evm result s depth) ends
-      (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) env block included tx precompiles lifted
-      authorize authorizes (Nat.zero_le _) start run
+  refine processTransactionWith_inv_of_firstFrameRuns inv f env block included tx precompiles
+    lifted authorize authorizes (fun _ _ _ first depth _ hp _ _ start h => ?_) start run
+  -- The first frame keeps the depth 0 of the message.
+  have holds : first.message.depth ≤ STACK_DEPTH_LIMIT := by
+    rw [depth_prepareFirstFrame hp, depth]
+    exact Nat.zero_le _
+  rcases h with h | h
+  · exact processMessageWith_inv_of (fun m => m.depth ≤ STACK_DEPTH_LIMIT) inv f
+      (fun evm result s depth _ => keeps evm result s depth) ends
+      (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) holds _ _ _ _ start h
+  · exact processCreateMessageWith_inv_of (fun m => m.depth ≤ STACK_DEPTH_LIMIT) inv f
+      (fun evm result s depth _ => keeps evm result s depth) ends
+      (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) holds _ _ _ _ start h
 
 /-! ## The gas and the depth of the frames from Berlin -/
 
@@ -304,22 +300,17 @@ theorem processTransactionWith_inv_of_gasAtDepth {fork : Fork} (hfork : .berlin 
     rw [depth_of_step_eq_child h]
     refine ⟨Nat.le_trans hgas (maxMessageCallGas_mono (Nat.sub_le_sub_right hframe 100)), ?_⟩
     exact Or.inr (by simpa using Nat.le_trans hundred hframe)
-  rw [processTransactionWith] at run
-  by_cases hegota : .hegota ≤ fork
-  · rw [ite_eq_left hegota] at run
-    cases run
-  rw [ite_eq_right hegota] at run
-  by_cases glamsterdam : fork ≥ .glamsterdam
-  · rw [ite_eq_left glamsterdam] at run
-    exact runTransactionWith_inv P mono gasHeld_commit_stateGas inv f
-      (fun evm result s hp held => keeps evm result s (Nat.le_trans held hp.1) hp.2) ends
-      (closed charge_le_gasLeft_stateGas) env block included tx precompiles lifted authorize
-      authorizes holds start run
-  · rw [ite_eq_right glamsterdam] at run
-    exact runTransactionWith_inv P mono gasHeld_commit_nat inv f
+  -- Each fork runs the transaction with one meter, and the observer keeps the invariant at it.
+  refine processTransactionWith_inv_of_runTransactionWith inv f env block included tx precompiles
+    lifted authorize (fun start run => ?_) (fun start run => ?_) start run
+  · exact runTransactionWith_inv P mono gasHeld_commit_nat inv f
       (fun evm result s hp held => keeps evm result s (Nat.le_trans held hp.1) hp.2) ends
       (closed charge_le_gasLeft_nat) env block included tx precompiles lifted authorize authorizes
       holds start run
+  · exact runTransactionWith_inv P mono gasHeld_commit_stateGas inv f
+      (fun evm result s hp held => keeps evm result s (Nat.le_trans held hp.1) hp.2) ends
+      (closed charge_le_gasLeft_stateGas) env block included tx precompiles lifted authorize
+      authorizes holds start run
 
 /-- From Fusaka, a valid transaction gives its message at most `2^24` execution gas.
 

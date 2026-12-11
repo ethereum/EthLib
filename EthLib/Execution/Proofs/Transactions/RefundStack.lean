@@ -8,6 +8,8 @@ public import EthLib.Execution.Proofs.Transactions.Refund
 
 A run of a message keeps a stack of frames: the frame that runs, and the callers that wait.
 
+Each caller that waits holds every access of the start of the run.
+
 From the first frame of a transaction, these counters sum to at least zero after every step.
 
 Source: [EIP-2200][eip2200], the refunds of net gas metering.
