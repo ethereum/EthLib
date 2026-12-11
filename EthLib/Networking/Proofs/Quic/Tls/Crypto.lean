@@ -95,7 +95,9 @@ theorem keyShare_p256_eq_ok_iff (privateKey : Vector UInt8 32) (share : ByteArra
 
 /-- P-256 ECDHE succeeds exactly as SEC 1 v2 §3.3.1 computes it.
 
-The scalar `d` of the key lies in `[1, n - 1]`, and the share decodes to an uncompressed point `Q`.
+The scalar `d` of the key lies in `[1, n - 1]`, for the order `n` of the generator `G`.
+
+The share decodes to an uncompressed point `Q`.
 
 Then `d Q` is not the point at infinity, and the output is its x-coordinate in 32 octets. -/
 theorem sharedSecret_p256_eq_ok_iff (privateKey : Vector UInt8 32) (peer : ByteArray)

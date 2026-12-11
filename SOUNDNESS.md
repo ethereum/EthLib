@@ -1283,9 +1283,10 @@ That is only the fact that the schedule is a function of those inputs; it does n
 
 The cryptographic proofs (`Networking/Proofs/Quic/Tls/Crypto.lean`) prove agreement of honest X25519 exchanges, rejection of all-zero X25519 output, and verification of a generated P-256 CertificateVerify under the matching certificate key.
 `sharedSecret_p256_eq_ok_iff` gives the P-256 shared secret as SEC 1 v2 §3.3.1 computes it.
-It succeeds exactly when the private key reads as a big-endian scalar `d` in `[1, n - 1]`, the peer share decodes as an uncompressed point `Q` of the curve (`04 || X || Y`, 65 octets), and `d Q` is not the point at infinity; the secret is then the x-coordinate of `d Q` in 32 big-endian octets.
+It succeeds exactly when the private key reads as a big-endian scalar `d` in `[1, n - 1]`, for the order `n` of the generator `G`, the peer share decodes as an uncompressed point `Q` of the curve (`04 || X || Y`, 65 octets), and `d Q` is not the point at infinity; the secret is then the x-coordinate of `d Q` in 32 big-endian octets.
 `keyShare_p256_eq_ok_iff` gives the key share as the uncompressed encoding of `d G`, for such a scalar.
 `sharedSecret_p256_agree` derives agreement: when both key shares succeed, both peers accept one shared secret, the x-coordinate of `(d e) G`.
+It takes each peer's share as the other made it; a share changed in transit is outside it, so the warning above on received shares stands.
 `Point.mul_mul` (`Cryptography/Proofs/Secp256r1/Order.lean`) gives the step `d (e G) = (d e) G`, and `d e` is not `0` modulo the prime `n`, so `(d e) G` is not the point at infinity.
 A private key of `0`, or of `n` or more, makes the key share fail, so the theorem says nothing of it.
 No theorem proves handshake unforgeability.
