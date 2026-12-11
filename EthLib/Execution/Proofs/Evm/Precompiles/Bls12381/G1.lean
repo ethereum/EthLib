@@ -119,25 +119,12 @@ theorem bls12G1Msm_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArray) :
       rw [ite_eq_right_of_eq_false _ _ (eq_false hsize)]
       dsimp only
       rw [ite_eq_right_of_eq_false _ _ (eq_false hgas)]
-      simp only [hsize, not_false_eq_true, Nat.not_lt.mp hgas, true_and, bind, Except.bind]
-      split
-      · rename_i hm
-        simp [hm]
-      · rename_i pairs hm
-        split
-        · rename_i hq
-          simp [hm, hq]
-        · rename_i q hq
-          simp only [pure, Except.pure, Except.ok.injEq] at hm ⊢
-          constructor
-          · rintro rfl
-            exact ⟨pairs, q, hm, hq, rfl⟩
-          · rintro ⟨pairs', q', hm', hq', rfl⟩
-            rw [hm] at hm'
-            cases hm'
-            rw [hq] at hq'
-            cases hq'
-            rfl
+      -- Each step of the `do` block must succeed, and the output is built from the last result.
+      simp only [hsize, not_false_eq_true, Nat.not_lt.mp hgas, true_and, bind_ok_iff, pure,
+        Except.pure, Except.ok.injEq]
+      -- Move both witnesses to the front and turn the output equation around.
+      exact ⟨fun ⟨pairs, hm, q, hq, h⟩ => ⟨pairs, q, hm, hq, h.symm⟩,
+        fun ⟨pairs, q, hm, hq, h⟩ => ⟨pairs, hm, q, hq, h.symm⟩⟩
 
 /-- Every output of G1MSM has 128 bytes. -/
 theorem bls12G1Msm_size {data : ByteArray} {gas : Nat} {out : ByteArray} (h : bls12G1Msm data gas = .ok out) :
