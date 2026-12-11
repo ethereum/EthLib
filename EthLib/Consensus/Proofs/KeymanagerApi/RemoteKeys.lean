@@ -54,7 +54,7 @@ theorem fst_deleteRemoteKey (state : KeyState) (pubkey : BLSPubkey) :
     (deleteRemoteKey state pubkey).1 =
       if state.remoteKeys.any (fun key => key.pubkey == pubkey && key.readonly == some true) then
         .error "the key is read-only"
-      else if state.remoteKeys.any (·.pubkey == pubkey) then .deleted else .notFound := by
+      else if state.isRemote pubkey then .deleted else .notFound := by
   unfold deleteRemoteKey
   split
   · rfl
@@ -194,14 +194,15 @@ theorem fst_deleteRemoteKeys_importRemoteKeys (state : KeyState)
         [.deleted] := by
   have absent : ∀ key ∈ state.remoteKeys, key.pubkey ≠ definition.pubkey := by
     intro key member same
-    simp only [KeyState.isKnown, Bool.or_eq_false_iff, List.any_eq_false, beq_iff_eq] at unknown
+    simp only [KeyState.isKnown, KeyState.isRemote, Bool.or_eq_false_iff, List.any_eq_false,
+      beq_iff_eq] at unknown
     exact unknown.2 key member same
   have notReadonly : (state.remoteKeys.any fun key =>
       key.pubkey == definition.pubkey && key.readonly == some true) = false := by
     simp only [List.any_eq_false, Bool.and_eq_true, beq_iff_eq, not_and]
     exact fun key member same => absurd same (absent key member)
   simp [importRemoteKeys, importRemoteKey, unknown, deleteRemoteKeys, deleteRemoteKey,
-    List.any_append, notReadonly]
+    KeyState.isRemote, List.any_append, notReadonly]
 
 /-- Importing one key that the client does not know, then deleting it, restores the remote keys. -/
 theorem remoteKeys_deleteRemoteKeys_importRemoteKeys (state : KeyState)
@@ -211,10 +212,11 @@ theorem remoteKeys_deleteRemoteKeys_importRemoteKeys (state : KeyState)
       state.remoteKeys := by
   have absent : ∀ key ∈ state.remoteKeys, key.pubkey ≠ definition.pubkey := by
     intro key member same
-    simp only [KeyState.isKnown, Bool.or_eq_false_iff, List.any_eq_false, beq_iff_eq] at unknown
+    simp only [KeyState.isKnown, KeyState.isRemote, Bool.or_eq_false_iff, List.any_eq_false,
+      beq_iff_eq] at unknown
     exact unknown.2 key member same
   simp only [importRemoteKeys, importRemoteKey, unknown, Bool.false_eq_true, ↓reduceIte,
-    deleteRemoteKeys, deleteRemoteKey]
+    deleteRemoteKeys, deleteRemoteKey, KeyState.isRemote]
   simp only [List.any_append, List.any_cons, List.any_nil, beq_self_eq_true, Bool.true_and,
     Bool.or_false]
   have notReadonly : (state.remoteKeys.any fun key =>
@@ -239,8 +241,8 @@ theorem remoteDistinct_importRemoteKey {state : KeyState} (distinct : state.Remo
   · exact distinct
   · rename_i unknown
     -- A key that the client does not know has the public key of no remote key.
-    simp only [KeyState.isKnown, Bool.or_eq_true, List.any_eq_true, beq_iff_eq, not_or,
-      not_exists, not_and] at unknown
+    simp only [KeyState.isKnown, KeyState.isRemote, Bool.or_eq_true, List.any_eq_true, beq_iff_eq,
+      not_or, not_exists, not_and] at unknown
     simp only [KeyState.RemoteDistinct, List.map_append, List.map_cons, List.map_nil,
       List.nodup_append, List.nodup_cons, List.not_mem_nil, not_false_eq_true, List.nodup_nil,
       and_self, List.mem_map, List.mem_singleton, ne_eq, forall_exists_index, and_imp,
@@ -267,18 +269,10 @@ theorem remoteDistinct_handleRequest {state : KeyState} (distinct : state.Remote
   -- A call that keeps the remote keys keeps them distinct.
   have kept : ∀ after : KeyState, after.remoteKeys = state.remoteKeys → after.RemoteDistinct :=
     fun after same => by rw [KeyState.RemoteDistinct, same]; exact distinct
-  -- The calls on the settings of a key change only their own mappings.
-  have setting : ∀ {α : Type} (calls : SettingCalls α), calls.setting.Lawful →
-      ∀ method pubkey body, (calls.handle config state method pubkey body).2.RemoteDistinct :=
-    fun _ lawful method pubkey body =>
-      kept _ (SettingCalls.remoteKeys_handle lawful config state method pubkey body)
-  unfold handleRequest
-  dsimp only
-  split
-  · exact distinct
-  · exact kept _ (remoteKeys_postKeystores state body)
-  · exact kept _ (remoteKeys_deleteKeystores text state body)
-  · exact distinct
+  refine KeyState.of_handleRequest (fun after _ same => kept after same)
+    (fun _ _ body => kept _ (remoteKeys_postKeystores state body))
+    (fun text body => kept _ (remoteKeys_deleteKeystores text state body))
+    (fun body => ?_) (fun body => ?_) text config chain method path body
   · unfold postRemoteKeys
     split
     · exact distinct
@@ -287,12 +281,6 @@ theorem remoteDistinct_handleRequest {state : KeyState} (distinct : state.Remote
     split
     · exact distinct
     · exact remoteDistinct_deleteRemoteKeys distinct _
-  · exact KeyState.of_withPubkey distinct fun _ => setting _ feeRecipientSetting_lawful _ _ body
-  · exact KeyState.of_withPubkey distinct fun _ => setting _ gasLimitSetting_lawful _ _ body
-  · exact KeyState.of_withPubkey distinct fun _ => setting _ graffitiSetting_lawful _ _ body
-  · exact KeyState.of_withPubkey distinct fun _ => setting _ builderConfigSetting_lawful _ _ body
-  · exact KeyState.of_withPubkey distinct fun _ => distinct
-  · exact distinct
 
 /-- After a run of calls, the remote keys of a client still have distinct public keys.
 

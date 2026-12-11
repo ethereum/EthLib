@@ -1,11 +1,14 @@
 module
 
 public import EthLib.Consensus.KeymanagerApi.Server
+public import EthLib.Consensus.Proofs.KeymanagerApi.BuilderConfig
 
 /-!
 # Proofs: a property that every call keeps holds after every run of calls
 
 A run of calls is a sequence of states, each the one that a call leaves from the state before it.
+
+A property of the keys alone holds after a call if each of the four calls on keys keeps it.
 -/
 
 @[expose] public section
@@ -23,6 +26,42 @@ theorem KeyState.of_withPubkey {holds : KeyState → Prop} {state : KeyState} (s
   unfold withPubkey
   split
   · exact step _
+  · exact start
+
+/-- A property of the keys that the four calls on keys keep holds after every call.
+
+The other calls keep the local and the remote keys, so they keep the property. -/
+theorem KeyState.of_handleRequest {holds : KeyState → Prop} {state : KeyState}
+    (kept : ∀ after : KeyState, after.localKeys = state.localKeys →
+      after.remoteKeys = state.remoteKeys → holds after)
+    (postLocal : ∀ text limits body, holds (postKeystores text limits state body).2)
+    (deleteLocal : ∀ text body, holds (deleteKeystores text state body).2)
+    (postRemote : ∀ body, holds (postRemoteKeys state body).2)
+    (deleteRemote : ∀ body, holds (deleteRemoteKeysCall state body).2)
+    (text : JsonText) (config : ClientConfig) (chain : Option ChainView) (method path : String)
+    (body : Json) : holds (handleRequest text config chain state method path body).2 := by
+  -- A call that leaves the state as it was keeps the property.
+  have start : holds state := kept state rfl rfl
+  -- A call on the setting of a key changes only the mappings of that setting.
+  have setting : ∀ {α : Type} (calls : SettingCalls α), calls.setting.Lawful →
+      ∀ method pubkey body, holds (calls.handle config state method pubkey body).2 :=
+    fun _ lawful method pubkey body =>
+      kept _ (SettingCalls.localKeys_handle lawful config state method pubkey body)
+        (SettingCalls.remoteKeys_handle lawful config state method pubkey body)
+  unfold handleRequest
+  dsimp only
+  split
+  · exact start
+  · exact postLocal _ _ _
+  · exact deleteLocal _ _
+  · exact start
+  · exact postRemote _
+  · exact deleteRemote _
+  · exact KeyState.of_withPubkey start fun _ => setting _ feeRecipientSetting_lawful _ _ body
+  · exact KeyState.of_withPubkey start fun _ => setting _ gasLimitSetting_lawful _ _ body
+  · exact KeyState.of_withPubkey start fun _ => setting _ graffitiSetting_lawful _ _ body
+  · exact KeyState.of_withPubkey start fun _ => setting _ builderConfigSetting_lawful _ _ body
+  · exact KeyState.of_withPubkey start fun _ => start
   · exact start
 
 /-- A property that every call of the Keymanager API keeps holds after a run of calls.

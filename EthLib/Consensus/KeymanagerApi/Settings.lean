@@ -28,8 +28,8 @@ open Lean Base Cryptography.Bls
 
 /-- Whether the client manages a key: it holds it, or signs with it through a remote signer. -/
 def KeyState.isManaged (state : KeyState) (pubkey : BLSPubkey) : Bool :=
-  -- EthLib reads the keys that the server manages as its local and its remote keys.
-  state.isActive pubkey || state.remoteKeys.any (·.pubkey == pubkey)
+  -- EthLib reads the keys that the server manages as the keys that it knows, local or remote.
+  state.isKnown pubkey
 
 /-- A setting of each key: where the state keeps its mappings, and its default. -/
 structure Setting (α : Type) where
