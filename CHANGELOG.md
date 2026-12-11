@@ -15,7 +15,7 @@ Not yet released.
   `isEmptyOffset_iff_text` and `indexedSlots_eq_textIndexedSlots` (new, same file) show that the two readings agree unless an offset other than 0 points at the Version record of its group.
   `apart_of_matchBlocks_text` (new, same file) shows that no such offset survives where the text matches the slots with block records after the Version record.
   `decodeEra_emptyOffset` shows that, in an accepted file, an entry that marks an empty slot points at a position where a header reads, with the type of a SlotIndex record or of a Version record.
-  `decodeEra_blockIndexAt` (new, same file) shows that a SlotIndex record sits at the position of the index of blocks of each group, and that its data reads as that index.
+  `decodeEra_blockIndexAt` (new, same file) shows that a SlotIndex record sits at the position of the index of blocks of each group that has one, and that its data reads as that index.
   The proof of `decodeEra_block` now reads it, with the same statement.
   `matchBlocks_of_text` assumes that every block record starts after the Version record of its group.
   `lt_of_mem_groupsOf` (new, same file) shows that for each record of a group of a decoded file.

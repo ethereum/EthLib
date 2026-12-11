@@ -556,12 +556,10 @@ private theorem decodeEra_block_facts {preset : Preset} {config : Config} {bytes
     {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
     {group : EraGroup preset} (hg : group ∈ groups) {block : EraBlock preset}
     (hb : block ∈ group.blocks) :
-    ∃ (records : List E2store.Record) (indexAt : Located) (index : E2store.Index) (slot : Nat)
+    ∃ (records : List E2store.Record) (indexAt : Nat) (index : E2store.Index) (slot : Nat)
       (start : Nat) (record : E2store.Record), E2store.decode bytes = .ok records ∧
-      indexAt ∈ (E2store.recordStarts 0 records).zip records ∧
-      indexAt.2.type = SLOT_INDEX ∧ group.blockIndex = some (indexAt.1, index) ∧
-      E2store.readIndex indexAt.2.data = .ok index ∧
-      (slot, (start : Int)) ∈ indexedSlots group.versionAt indexAt.1 index ∧
+      group.blockIndex = some (indexAt, index) ∧
+      (slot, (start : Int)) ∈ indexedSlots group.versionAt indexAt index ∧
       (start, record) ∈ (E2store.recordStarts 0 records).zip records ∧
       record.type = COMPRESSED_SIGNED_BEACON_BLOCK ∧
       readBlock preset config group.state slot record = .ok block := by
@@ -571,8 +569,7 @@ private theorem decodeEra_block_facts {preset : Preset} {config : Config} {bytes
     cases hb
   obtain ⟨⟨slot, record⟩, hsm, hrb⟩ := mapM_ok_mem hread.blocks block hb
   obtain ⟨start, hsl, hrec⟩ := matchBlocks_mem hread.matched hsm
-  exact ⟨records, bi, blockIndex, slot, start, record, hdec, mem_of_mem_groupsOf hgm hread.mem,
-    hread.type, hread.found, hread.read, hsl,
+  exact ⟨records, bi.1, blockIndex, slot, start, record, hdec, hread.found, hsl,
     mem_of_mem_groupsOf hgm ((List.takeWhile_prefix _).subset hrec),
     by simpa using List.all_eq_true.mp List.all_takeWhile _ hrec, hrb⟩
 
@@ -634,12 +631,12 @@ theorem decodeEra_block {preset : Preset} {config : Config} {bytes : ByteArray}
           E2store.readHeader bytes pos = .ok ⟨COMPRESSED_SIGNED_BEACON_BLOCK, length⟩ ∧
           Networking.Snappy.decodeFrames (bytes.extract (pos + 8) (pos + 8 + length)) = .ok ssz ∧
           Ssz.SszType.deserialize (SignedBeaconBlock preset block.fork) ssz = .ok block.block := by
-  obtain ⟨records, indexAt, index, slot, start, record, hdec, -, -, hbig, -, hsl, hrec, hrt, hrb⟩ :=
+  obtain ⟨records, indexAt, index, slot, start, record, hdec, hbig, hsl, hrec, hrt, hrb⟩ :=
     decodeEra_block_facts h hg hb
   obtain ⟨i, hi, hne, hslot, hstart⟩ := mem_indexedSlots hsl
   obtain ⟨ssz, hd, -, hs, -, hbs, -, -⟩ := readBlock_facts hrb
   obtain ⟨hh, hx⟩ := E2store.record_at_mem hdec hrec
-  refine ⟨indexAt.1, index, hbig, decodeEra_blockIndexAt h hg hbig, i, hi, ?_, hne, start,
+  refine ⟨indexAt, index, hbig, decodeEra_blockIndexAt h hg hbig, i, hi, ?_, hne, start,
     record.data.size, ssz, hstart, ?_, ?_, hs⟩
   · rw [hbs, hslot]
   · rw [hh, hrt]
@@ -658,7 +655,7 @@ theorem decodeEra_blockRoot {preset : Preset} {config : Config} {bytes : ByteArr
       block.fork = forkAtSlot preset config block.slot.toNat ∧
       Ssz.SszType.hashTreeRoot block.block.message = .ok block.root ∧
       getBlockRootAtSlot group.state block.slot = .ok block.root := by
-  obtain ⟨_, _, _, slot, _, _, -, -, -, -, -, -, -, -, hrb⟩ := decodeEra_block_facts h hg hb
+  obtain ⟨_, _, _, slot, _, _, -, -, -, -, -, hrb⟩ := decodeEra_block_facts h hg hb
   obtain ⟨-, -, hfork, -, hms, hbs, hroot, hget⟩ := readBlock_facts hrb
   exact ⟨hms, hbs ▸ hfork, hroot, hget⟩
 
