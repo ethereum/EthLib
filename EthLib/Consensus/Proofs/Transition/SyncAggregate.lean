@@ -38,6 +38,13 @@ theorem syncAggregateVerify_empty {message : ByteArray} {signature : BLSSignatur
   -- In every other case the configured check decides.
   simp [syncAggregateVerify, rejectsEmpty]
 
+/-- With a key, the check is the configured fast aggregate check. -/
+theorem syncAggregateVerify_of_ne_empty {keys : Array BLSPubkey} (listed : keys ≠ #[])
+    (message : ByteArray) (signature : BLSSignature) :
+    syncAggregateVerify checks keys message signature =
+      checks.fastAggregateVerify keys message signature := by
+  simp [syncAggregateVerify, listed]
+
 /-- The checks of BLS reject an empty key list. -/
 theorem bls_fastAggregateVerify_empty (message : ByteArray) (signature : BLSSignature) :
     SignatureChecks.bls.fastAggregateVerify #[] message signature = false := by
@@ -317,6 +324,16 @@ theorem syncParticipantPubkeys_eq_of_le_half [NeZero preset.SYNC_COMMITTEE_SIZE.
   simp only [notAll, notMore, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at computed
   exact computed.symm
 
+/-- The key of a member whose bit is set is a key of the committee. -/
+theorem mem_pubkeys_of_mem_map_filter_zip {committee : SyncCommittee preset}
+    {bits : Serialization.Ssz.Bitvector preset.SYNC_COMMITTEE_SIZE.toNat} {key : BLSPubkey}
+    (member : key ∈ ((committee.pubkeys.toArray.zip bits.bits.toArray).filter (·.2)).map (·.1)) :
+    key ∈ committee.pubkeys.toList := by
+  -- The key is the first part of a pair of a member's key and its bit.
+  obtain ⟨pair, kept, rfl⟩ := Array.mem_map.mp member
+  have paired := (Array.of_mem_zip (Array.mem_filter.mp kept).1).1
+  simpa using paired
+
 /-- When at most half of a nonempty committee signs, the check reads only keys of members. -/
 theorem syncParticipantPubkeys_mem_of_le_half [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
     {committee : SyncCommittee preset}
@@ -325,9 +342,22 @@ theorem syncParticipantPubkeys_mem_of_le_half [NeZero preset.SYNC_COMMITTEE_SIZE
     (half : bits.bits.toArray.countP id ≤ preset.SYNC_COMMITTEE_SIZE.toNat / 2)
     {key : BLSPubkey} (member : key ∈ keys) : key ∈ committee.pubkeys.toList := by
   rw [syncParticipantPubkeys_eq_of_le_half computed half] at member
-  -- The key is the first part of a pair of a member's key and its bit.
-  obtain ⟨pair, kept, rfl⟩ := Array.mem_map.mp member
-  have paired := (Array.of_mem_zip (Array.mem_filter.mp kept).1).1
-  simpa using paired
+  exact mem_pubkeys_of_mem_map_filter_zip member
+
+/-- A sync check that reads no key has no signer: no bit of the committee is set. -/
+theorem map_filter_zip_eq_empty_of_syncParticipantPubkeys {committee : SyncCommittee preset}
+    {bits : Serialization.Ssz.Bitvector preset.SYNC_COMMITTEE_SIZE.toNat}
+    (computed : syncParticipantPubkeys committee bits = .ok #[]) :
+    ((committee.pubkeys.toArray.zip bits.bits.toArray).filter (·.2)).map (·.1) = #[] := by
+  unfold syncParticipantPubkeys at computed
+  dsimp only at computed
+  -- The first two cases read one key, and the third reads the keys of the signers.
+  split at computed
+  · simp [pure, Except.pure] at computed
+  · split at computed
+    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+      obtain ⟨_, _, _, _, _, _, one⟩ := computed
+      simp at one
+    · simpa [pure, Except.pure] using computed
 
 end EthLib.Consensus

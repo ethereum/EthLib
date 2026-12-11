@@ -8,6 +8,8 @@ import EthLib.Base.Proofs.Forall2
 
 A permutation of the keys leaves fast aggregate verification unchanged.
 
+If it accepts some keys, it accepts any keys that pass key validation with the same scalar sum.
+
 Signatures that each verify on the same message aggregate to one that verifies under all keys.
 
 The source is [draft-04][draft-04], §2.8 and §3.3.4.
@@ -67,6 +69,24 @@ private theorem fastAggregateVerify_iff {keys : List BLSPubkey} {message : ByteA
       rw [coreVerify_iff hP' hP'rep hQ hb]
       simp only [ne_eq, nonempty, not_false_eq_true, zero, true_and]
       exact ⟨fun verified => ⟨valid, verified⟩, And.right⟩
+
+/-- Fast aggregate verification that accepts some keys accepts any valid keys of the same sum.
+
+Each of the other keys must pass key validation, and the scalars of both lists have one sum. -/
+theorem fastAggregateVerify_of_keyScalar_sum_eq {keys keys' : List BLSPubkey}
+    {message : ByteArray} {signature : BLSSignature}
+    (valid : ∀ key ∈ keys', ∃ P, G1.keyValidatePoint key.bytes = .ok P)
+    (sums : (keys'.map keyScalar).sum = (keys.map keyScalar).sum)
+    (accepted : fastAggregateVerify keys.toArray message signature = true) :
+    fastAggregateVerify keys'.toArray message signature = true := by
+  obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup message DST DST_size_ne_zero
+  obtain ⟨b, hb⟩ := (G2.inSubgroup_iff_exists_represents hv).mp hs
+  obtain ⟨-, -, nonzero, decodes⟩ := (fastAggregateVerify_iff hQ hb).mp accepted
+  rw [← sums] at nonzero decodes
+  -- The accepted sum is not zero, and no scalars sum to zero, so the other list holds a key.
+  refine (fastAggregateVerify_iff hQ hb).mpr ⟨?_, valid, nonzero, decodes⟩
+  rintro rfl
+  exact nonzero (by simp)
 
 /-! ## The order of the keys -/
 
