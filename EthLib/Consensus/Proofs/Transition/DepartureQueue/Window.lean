@@ -222,6 +222,16 @@ private theorem exit_calls_le_window_electra_cap {x y : ForkedBeaconState preset
   simp only [List.filter_append, List.map_append, List.sum_append]
   omega
 
+/-- Before Gloas, the exit churn at the start of each step of a run is at most its cap. -/
+theorem _root_.EthLib.Consensus.Run.exitChurn_le_of_lt_glamsterdam {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam) :
+    ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), tail.Contains step →
+      ∀ rate : Gwei, exitChurnLimitAtFork config u.state = .ok rate →
+        rate.toNat ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat :=
+  fun {u _} _ contained =>
+    let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
+    ExitRateBelow.of_max uEarly u.state
+
 /-- The exit-queue calls of a run from Electra, and their spending in a window, before Gloas. -/
 private theorem exit_calls_le_window_electra {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
@@ -269,12 +279,9 @@ private theorem exit_calls_le_window_electra {x y : ForkedBeaconState preset}
         (high + 2 - max (getCurrentEpoch x.state).toNat
           (x.state.earliestConsolidationEpoch electra).toNat) * cap :=
   exit_calls_le_window_electra_cap tail electra high cap _
-    (fun {u _} _ contained =>
-      let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-      BeaconState.RegistryWithinLimit.indexable (u.state.validators.size_le uEarly))
-    (fun {u _} _ contained =>
-      let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-      ExitRateBelow.of_max uEarly u.state) rates
+    (tail.steps_indexable
+      (BeaconState.RegistryWithinLimit.indexable (y.state.validators.size_le early)))
+    (tail.exitChurn_le_of_lt_glamsterdam early) rates
 
 /-- Post-Electra departures spend only carry-in capacity and eligible epochs in the window.
 
@@ -1412,7 +1419,7 @@ It leaves out the exits set at the start of the run.
 
 It counts the exit queue, the consolidation queue and the rise of the balances charged there.
 
-The exit churn is at most `exitCap`, and the consolidation churn at most `cap`. -/
+It counts `exitCap` as the exit churn and `cap` as the consolidation churn. -/
 def _root_.EthLib.Consensus.Run.departureAllowance {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (exitCap cap big target : Nat) :
     Nat :=
@@ -1427,23 +1434,13 @@ def _root_.EthLib.Consensus.Run.departureAllowance {x y : ForkedBeaconState pres
   -- The rise of the effective balances charged at that epoch.
   tail.departureRise (· = target)
 
-/-- Before Gloas, the exit churn at the start of each step of a run is at most its cap. -/
-theorem _root_.EthLib.Consensus.Run.exitChurn_le_of_lt_glamsterdam {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam) :
-    ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), tail.Contains step →
-      ∀ rate : Gwei, exitChurnLimitAtFork config u.state = .ok rate →
-        rate.toNat ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat :=
-  fun {u _} _ contained =>
-    let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-    ExitRateBelow.of_max uEarly u.state
-
-/-- At every fork, a run from Electra bounds the stake that leaves the active set at an epoch.
+/-- A run from Electra bounds the stake that leaves the active set at an epoch, Gloas included.
 
 It is the stake, at the end of the run, of the validators active in one epoch and not the next.
 
-Each charge of the run is at most `big`, and each exit churn it reads at most `exitCap`.
+It assumes each charge of the run is at most `big`, and each exit churn it reads at most `exitCap`.
 
-Each consolidation churn it reads is at most `cap`, and its end has 64-bit registry positions. -/
+It assumes each consolidation churn it reads is at most `cap`, and 64-bit positions at the end. -/
 theorem stake_sdiff_getActiveValidatorIndices_le_of_rates {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (exitCap cap big : Nat)
     -- Assume the end of the run has 64-bit registry positions, so each step before it does too.

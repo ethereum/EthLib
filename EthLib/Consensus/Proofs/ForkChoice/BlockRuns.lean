@@ -8,7 +8,6 @@ import EthLib.Consensus.Proofs.Transition.Totality.EpochBounds
 import EthLib.Consensus.Proofs.Transition.ForkBoundary
 import EthLib.Consensus.Proofs.Transition.Totality.RegistryLoadBlock
 import EthLib.Consensus.Proofs.Containers.State
-import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 
 /-!
 # Proofs: the states of a store run on along its chains of blocks

@@ -307,9 +307,8 @@ theorem exitCarryExcess_le_of_settled {g w x : ForkedBeaconState preset}
   obtain ⟨exits, consolidations, -, matched, exitTrace, consolidationTrace, exitCalls,
     consolidationCalls, -⟩ :=
     run_indexedTrace_sites_cap suffix electra xElectra consolidationCap exitCap
-      (fun {u _} _ contained =>
-        let ⟨_, _, _, uEarly, _⟩ := Apriori.Internal.Run.contains_step_facts contained early
-        BeaconState.RegistryWithinLimit.indexable (u.state.validators.size_le uEarly))
+      (suffix.steps_indexable
+        (BeaconState.RegistryWithinLimit.indexable (x.state.validators.size_le early)))
       (fun step contained => exitRates step contained) siteRates
   let e := (getCurrentEpoch x.state).toNat
   let most := preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
