@@ -168,7 +168,7 @@ def test_rejects_wrong_types() -> None:
 
 
 def test_rejects_non_bytes() -> None:
-    # The BLS wrappers keep their own message, unlike the other wrappers.
+    # Key generation reads its arguments through the BLS parser, which keeps its own message.
     with raises(TypeError, "input keying material: expected bytes"):
         # A wrong type on purpose: the test asserts the runtime rejection.
         bls.key_gen("ikm")  # ty: ignore[invalid-argument-type]
