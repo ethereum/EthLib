@@ -894,12 +894,4 @@ theorem processBlock_parentRoot {block : BeaconBlock preset fork}
   rw [header] at newer parent
   exact ⟨atSlot.trans slot, newer, parent⟩
 
-/-- A block leaves the latest block header at the slot of the state it reaches. -/
-theorem headerSlot_of_processBlock {block : BeaconBlock preset fork}
-    (computed : processBlock config checks engine state block = .ok after) :
-    after.latestBlockHeader.slot = after.slot := by
-  obtain ⟨atSlot, -, -⟩ := processBlock_parentRoot computed
-  obtain ⟨_, -, header⟩ := latestBlockHeader_processBlock computed
-  rw [header, (frame_processBlock computed).slot, ← atSlot]
-
 end EthLib.Consensus

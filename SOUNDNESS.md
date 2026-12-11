@@ -11377,7 +11377,7 @@ A block step of a run applies its block to a state already at the slot of the bl
 The run takes the hypotheses of the chain, read on its steps, and each stays an assumption: every block within the limits (`Run.Bounded`), what the blocks spend within the allowance (`Run.spent`), and the signers within the active balance at each slot step that ends an epoch (`Run.SignersAtEnds`).
 It also takes the conditions of the chain (`ChainConditions`), a step that covers the limits, a positive inclusion delay, a positive withdrawal delay, an increment at most the activation balance, and the last slot of the run within the epochs of the chain.
 The count of blocks needs one more hypothesis: if the first state is after its latest block header, one more block than those counted so far fits the slots since the first epoch of the chain.
-The header check of a block then gives each later block a slot of its own.
+`Run.blockCount_add_le` (`Proofs/Transition/Trace.lean`) then gives each later block a slot of its own: the header check puts a block after the latest block header, and the block moves that header to its slot.
 `advanceSlotAcross_exists_ok_of_run` (same file) gives the slot step from the last state of such a run, with the upgrades due.
 It adds the hypotheses of one slot step at that state: the epoch of the next slot within the epochs of the chain, the signers and the draws of the epoch transition if that slot ends an epoch, the draws of the upgrades due, a sized state from Gloas, and the epoch limit before Altair.
 No theorem shows these hypotheses for the runs of plausible liveness, and no mainnet corollary instantiates the run form.

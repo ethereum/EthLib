@@ -18,7 +18,7 @@ Not yet released.
   `ChainHolds.of_processBlock` (new, `Consensus/Proofs/Transition/Totality/ChainBlock.lean`) keeps the facts across a block within the limits, on a state at the slot of the block, when one more block fits the slots since the first epoch and the block spends within the allowance.
   `ChainHolds.of_stateTransitionAcross` keeps its statement, and its proof now reads that lemma after the slots that lead to the block.
   `processBlock_pending` (new, `Consensus/Proofs/Transition/Totality/PendingBlock.lean`) keeps the facts on the pending attestations across such a block, and the proof of `stateTransitionAcross_pending` now reads it.
-  `headerSlot_of_processBlock` (new, `Consensus/Proofs/Transition/PayloadInputs.lean`) states that a block leaves the latest block header at the slot of the state it reaches.
+  `Run.blockCount_add_le` (`Consensus/Proofs/Transition/Trace.lean`) bounds the blocks of a run by the slots that it crosses, counting the slot of a state after its latest block header as free at both ends; it was the private `Run.blockCount_le`, which counted a free slot at the last state only, and the proof of `Run.blocks_le_slots` reads it.
   No existing statement changes.
 
 - In Lean, `Base.Json.jsonText_of_read` (new, `Base/Proofs/Json/Rfc8259.lean`) shows that, when the JSON reader returns a value for a text, a model of the grammar of RFC 8259 §§2 to 7 derives the text with that value (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
