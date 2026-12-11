@@ -443,7 +443,7 @@ theorem signedConflict_of_slashingEvidence {g x z a b : ForkedBeaconState preset
     (found : x.state.validators.data[i]? = some v) (keyEq : v.pubkey = key)
     -- A tail from `x` applied a slashing that names the key.
     (tail : Run config checks x z) (evidence : tail.SlashingEvidence key)
-    -- The tail's accepted aggregate and header checks are sound for `signed`.
+    -- The accepted aggregate and header checks of the run from genesis are sound for `signed`.
     (votes : checks.AggregateSoundOn (· ∈ aggregateCalls (shared.append tail)) signed)
     (headers : checks.VerifySoundOn (· ∈ verifyCalls (shared.append tail)) signed)
     -- The signings of the tail lie among those of the two runs.
@@ -490,12 +490,12 @@ theorem signedConflict_of_slashingEvidence {g x z a b : ForkedBeaconState preset
 
 They are two slashable attestation data, or two headers of one slot.
 
-Otherwise SHA-256 collides in the signing roots that the tail's checks compute. -/
+Otherwise SHA-256 collides in the signing roots that the checks of the run from genesis compute. -/
 theorem signedConflict_of_slashed {g x a : ForkedBeaconState preset}
     -- A run reaches `x` from a genesis built from deposits, and a tail goes on from `x`.
     (shared : Run config checks g x) (tail : Run config checks x a)
     (genesis : Genesis config checks g) {signed : BLSPubkey → ByteArray → Prop}
-    -- The tail's accepted aggregate and header checks are sound for `signed`.
+    -- The accepted aggregate and header checks of the run from genesis are sound for `signed`.
     --
     -- An accepted check that names the key then carries only objects that the key signed.
     (votes : checks.AggregateSoundOn (· ∈ aggregateCalls (shared.append tail)) signed)

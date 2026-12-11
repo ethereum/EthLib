@@ -7280,12 +7280,13 @@ The slashing then fails at its last check exactly when no validator in both is s
 `processAttesterSlashing_slashed_of_slashable` (`Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) shows that an accepted slashing slashes every validator in both that was slashable before it.
 `processAttesterSlashing_slashed_or_slashable` (same file) proves the converse.
 A validator that an accepted slashing leaves slashed was slashed already, or it is in both attestations and was slashable at the epoch of the state before it.
-`processProposerSlashing_slashed_or_slashable` gives the same for a proposer slashing, with the proposer of the two headers.
+`processProposerSlashing_slashed_or_slashable` (`Consensus/Proofs/Transition/Block.lean`) gives the same for a proposer slashing, with the proposer of the two headers.
 Along a run, `Run.slashed_evidence` (`DirectSafety/Evidence.lean`) names the block whose slashing names a newly slashed key.
 `signedConflict_of_slashed` (`DirectSafety/Signatures.lean`) reads that slashing as signatures, as `signedConflict_of_accountable` does for accountable keys.
 Take a validator at `x` on a run from a genesis built from deposits, unslashed there, and slashed at the end of a tail from `x`.
-Its key then signed two different roots of conflicting objects, or SHA-256 collides in the signing roots of the tail's checks.
-This holds only under the two assumptions of A4 on the tail's accepted checks: an accepted check that names the key carries only objects that the key signed.
+Its key then signed two different roots of conflicting objects, or SHA-256 collides in the signing roots of the checks of the run from genesis.
+This holds only under the two assumptions of A4 on the accepted checks of the run from genesis through the tail.
+They say that an accepted check that names the key carries only objects that the key signed.
 It says nothing about a forged or rogue-key aggregate outside those assumptions.
 The condition on the keys is the caller's.
 It fails when the slashing state holds another key at a signer's position, as a branch that registered another validator there does, or when the position is past its registry.
@@ -11135,6 +11136,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The accepted header checks of their proposer slashings accept only if the key signed the header (`SignatureChecks.VerifySoundOn`).
   For the relation of real signatures, these say that none of those calls accepted a forgery.
   That relation relates a key held by the adversary to every message the adversary chose to sign with it.
+  `signedConflict_of_slashed` (`Consensus/Proofs/DirectSafety/Signatures.lean`) takes the same two assumptions on the checks of one run from genesis.
   `Security.byteForgeAdvantage_le_coCdhAdvantage_of_byteHashCallBound` (`Cryptography/Proofs/Bls/Security/Refinement.lean`) bounds a forger of one signature of one honest key on EthLib's bytes, under chosen messages, in the random oracle model.
   Its bound is `q` times the advantage of a named co-Diffie-Hellman solver, where `q` counts hash calls.
   `DirectSafety.twoRunsForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedForgery.lean`) extends it to `n` honest keys and to the header calls of two runs.

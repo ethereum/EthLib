@@ -478,6 +478,31 @@ theorem processProposerSlashing_slashed {config : Config} {checks : SignatureChe
   have slashed := slashValidator_of_processProposerSlashing computed
   exact (slashValidator_slashedFlag slashed).1
 
+/-- **An accepted proposer slashing slashes only a proposer that was slashable before it.**
+
+A validator slashed after it was slashed already, or it is the proposer of the two headers.
+
+In the second case it was slashable at the epoch of the state before the slashing. -/
+theorem processProposerSlashing_slashed_or_slashable {config : Config}
+    {checks : SignatureChecks} {state after : BeaconState preset fork} {slashing : ProposerSlashing}
+    (computed : processProposerSlashing config checks state slashing = .ok after)
+    {index : ValidatorIndex} (slashed : slashedFlag after index = .ok true) :
+    slashedFlag state index = .ok true ∨
+      index = slashing.signedHeader1.message.proposerIndex ∧ ∃ validator,
+        getValidator state index = .ok validator ∧
+          isSlashableValidator validator (getCurrentEpoch state) = true := by
+  by_cases same : index = slashing.signedHeader1.message.proposerIndex
+  · -- The slashing read the proposer and checked that it was slashable.
+    subst same
+    unfold processProposerSlashing at computed
+    simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
+    obtain ⟨-, -, -, -, -, -, proposer, found, -, slashable, -⟩ := computed
+    exact .inr ⟨rfl, proposer, found, slashable⟩
+  · -- Another validator keeps its record.
+    have kept := getValidator_slashValidator_of_ne
+      (slashValidator_of_processProposerSlashing computed) same
+    exact .inl (by rw [slashedFlag, ← kept]; exact slashed)
+
 theorem sameSizes_processProposerSlashing {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
