@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, in a run that succeeds, every frame that the observed run of a call or a creation steps is reached from its start (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `processMessageWith_inv_of_reaches` and `processCreateMessageWith_inv_of_reaches` (new, `Execution/Proofs/Evm/Call/ReachedRun.lean`) state it for a record of the run.
-  `processMessageWith_inv_of_accessListWarm` and `processCreateMessageWith_inv_of_accessListWarm` (new, `Execution/Proofs/Transactions/AccessListWarm.lean`) give that the access list of a transaction is warm in each frame that the run of its first frame steps, with `AccessListWarm` (new) naming that fact.
+  `processMessageWith_inv_of_accessListWarm` and `processCreateMessageWith_inv_of_accessListWarm` (new, `Execution/Proofs/Transactions/AccessListWarm.lean`) give that the access list of a transaction is warm in each frame that the run of its first frame steps, with `AccessListWarm` (new, same file) naming that fact.
   `accessListWarm_of_runReaches` (new, same file) gives it for each frame that such a run reaches.
   `process_inv_of_frames` (new, `Execution/Proofs/Evm/Call/Depth.lean`) is the induction over an observed run that both the depth bound and this result read, for any property of frames that the run keeps.
   `RunReaches.trans` (new, `Execution/Proofs/Evm/Call/BurnRun.lean`) joins two reached runs.

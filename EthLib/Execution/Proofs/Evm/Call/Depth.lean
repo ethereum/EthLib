@@ -152,7 +152,7 @@ theorem depth_le_of_step_eq_child {evm caller : Evm fork Meter} {message : Messa
 
 /-! ## A run of a frame -/
 
-/-- An observed run of a frame keeps an invariant of the record at each frame with a property `G`.
+/-- An observed run of a frame with `G` keeps an invariant that the record keeps at such frames.
 
 Assume that the record keeps the invariant at each such frame, and at the end of every message.
 
@@ -285,11 +285,13 @@ private theorem framePotential_processCreateMessageWith {f : RunEvent fork Meter
   rw [h] at e
   exact Nat.le_trans (processCreateMessage_framePotential e.symm) held
 
-/-- An observed run of a message or a creation keeps an invariant at each frame with a property `G`.
+/-- An observed run that succeeds keeps an invariant that the record keeps at frames with `G`.
 
-Assume that a message starts with `L` of its message, state, substate and meter.
+Assume that a call starts with `L` of its message, state, substate and meter.
 
-Assume that its first frame then has `G`.
+A creation starts with `L` of the state that its preparation gives.
+
+Assume that the first frame has `G`, and that each step and each resume keep `G`.
 
 Assume that each message that a frame with `G` sends starts with `L`, and ends by `E`. -/
 theorem process_inv_of_frames
@@ -426,9 +428,9 @@ theorem process_inv_of_frames
 
 /-- An observed run of a message or a creation with a property `Q` keeps an invariant.
 
-Each frame on the way has a message with `Q` and aligned memory.
+The record must keep it at each frame whose message has `Q`, given its gas bound.
 
-It holds at most the gas of its message, with the price of its memory. -/
+That bound counts the gas the frame holds plus the price of its memory. -/
 private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
     (f : RunEvent fork Meter → σ → σ)
     (keeps : ∀ evm result s, Q evm.message → framePotential evm ≤ evm.message.gas →

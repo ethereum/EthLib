@@ -2744,8 +2744,8 @@ In a run that succeeds, every frame that the observed run of a call or a creatio
 A caller that resumes after a message is reached through the certificate of that message, which `processMessage_runBurns` gives.
 So in a run of the first frame of a transaction that succeeds, the access list is warm in every frame that the run steps (`processMessageWith_inv_of_accessListWarm` and `processCreateMessageWith_inv_of_accessListWarm`).
 Before Berlin no access is cold, so this holds at every fork.
-The theorems start from the first frame of the transaction, after its authorizations; no theorem states them for `processTransactionWith` itself.
-They say nothing of a run that fails, whose frames the observer may still have seen.
+The two access-list theorems start from the first frame of the transaction, after its authorizations; no theorem states them for `processTransactionWith` itself.
+They say nothing of a run that fails.
 `RunReaches.runStack` (`Execution/Proofs/Transactions/RefundStack.lean`) turns a reached frame into one reached with its callers; no theorem states the `RunStack` form.
 
 ### Nonces within 64 bits

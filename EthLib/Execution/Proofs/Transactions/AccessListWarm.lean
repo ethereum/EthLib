@@ -114,7 +114,7 @@ theorem accessAddress_fst_of_mem_accesses {chainId : Nat} {message : Message for
   · -- Before Berlin no access is cold.
     rw [accessAddress_of_lt_berlin (Nat.lt_of_not_le hfork)]
 
-/-- Each address and each storage key that the access list of a transaction names is warm. -/
+/-- In the frame, each address and each storage key that the transaction lists is warm. -/
 def AccessListWarm (tx : Transaction) (evm : Evm fork Meter) : Prop :=
   ∀ access ∈ tx.accesses, (accessAddress evm access.account).1 = false ∧
     ∀ key ∈ access.slots, (accessStorageKey evm access.account key).1 = false
@@ -136,7 +136,7 @@ theorem accessListWarm_of_runReaches {chainId : Nat} {message : Message fork}
 
 variable [LawfulGasMeter Meter] {σ : Type}
 
-/-- In a call of the first frame of a transaction that succeeds, the access list stays warm.
+/-- When the call of the first frame of a transaction succeeds, the access list stays warm.
 
 It is warm in every frame that the observed run steps.
 
@@ -158,7 +158,7 @@ theorem processMessageWith_inv_of_accessListWarm {chainId : Nat} {message : Mess
     (fun _ _ _ reach => keeps _ _ _ (accessListWarm_of_runReaches prepared (.inl rfl) reach))
     ends first.held start run
 
-/-- In a creation of the first frame of a transaction that succeeds, the access list stays warm.
+/-- When the creation of the first frame of a transaction succeeds, the access list stays warm.
 
 It is warm in every frame that the observed run steps.
 

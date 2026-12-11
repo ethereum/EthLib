@@ -22,7 +22,7 @@ open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {σ : Type}
 
-/-- A call that a run of a message ends has a certificate from the start of the child. -/
+/-- A call that succeeds has a certificate of its run from the start of the child. -/
 private theorem runBurns_of_processMessageWith {f : RunEvent fork Meter → σ → σ}
     {caller : Evm fork Meter} {message : Message fork} {held} {s : σ} {r}
     (target : message.target ≠ none)
@@ -38,7 +38,7 @@ private theorem runBurns_of_processMessageWith {f : RunEvent fork Meter → σ �
   rw [some]
   exact (processMessage_runBurns _).1 _ _ _ _ _ rfl _ e.symm
 
-/-- A creation that a run of a message ends has a certificate from the start of the child. -/
+/-- A creation that succeeds has a certificate of its run from the start of the child. -/
 private theorem runBurns_of_processCreateMessageWith {f : RunEvent fork Meter → σ → σ}
     {caller : Evm fork Meter} {message : Message fork} {held} {s : σ} {r}
     (target : message.target = none)

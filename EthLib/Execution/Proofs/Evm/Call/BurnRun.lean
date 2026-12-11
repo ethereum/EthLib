@@ -179,7 +179,7 @@ inductive RunReaches (fork : Fork) (Meter : Type) [GasMeter Meter] :
       (run : RunReaches fork Meter (.call message prepared substate meter) reached) :
       RunReaches fork Meter (.create message state substate meter) reached
 
-/-- A run reaches each frame that a frame it reaches reaches. -/
+/-- The frames reached from a reached frame are reached. -/
 theorem RunReaches.trans {start : BurnStart fork Meter} {evm reached : Evm fork Meter}
     (h : RunReaches fork Meter start evm) (tail : RunReaches fork Meter (.frame evm) reached) :
     RunReaches fork Meter start reached := by
