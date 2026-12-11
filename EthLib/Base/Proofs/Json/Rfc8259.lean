@@ -63,7 +63,7 @@ end
 mutual
 
 /-- Two values of the reader that are one value of the model are equal. -/
-theorem Value.toModel_injective : ∀ {a b : Value}, a.toModel = b.toModel → a = b
+theorem Value.toModel_injective : Function.Injective Value.toModel
   | .null, b, h => by cases b <;> simp [Value.toModel] at h ⊢
   | .bool _, b, h => by cases b <;> simp_all [Value.toModel]
   | .num ⟨mantissa, exponent⟩, b, h => by
@@ -81,15 +81,14 @@ theorem Value.toModel_injective : ∀ {a b : Value}, a.toModel = b.toModel → a
     rw [toModelMembers_injective h]
 
 /-- Two lists of items that are one list of values of the model are equal. -/
-theorem toModelItems_injective : ∀ {a b : List Value}, toModelItems a = toModelItems b → a = b
+theorem toModelItems_injective : Function.Injective toModelItems
   | [], b, h => by cases b <;> simp [toModelItems] at h ⊢
   | item :: rest, b, h => by
     cases b <;> simp only [toModelItems, reduceCtorEq, List.cons.injEq] at h
     rw [Value.toModel_injective h.1, toModelItems_injective h.2]
 
 /-- Two lists of members that are one list of members of the model are equal. -/
-theorem toModelMembers_injective : ∀ {a b : List (String × Value)},
-    toModelMembers a = toModelMembers b → a = b
+theorem toModelMembers_injective : Function.Injective toModelMembers
   | [], b, h => by
     cases b with
     | nil => rfl
@@ -547,6 +546,12 @@ theorem jsonText_of_read {text : String} {v : Value} (h : read text = some v) :
 
 /-! ## The reader reads the numbers of the model -/
 
+/-- The next character is no digit, no decimal point and no exponent letter, or the text ends.
+
+The reader of a number stops before such a character. -/
+def EndsNumber (rest : List Char) : Prop :=
+  ∀ c ∈ rest.head?, digit c = false ∧ c ≠ '.' ∧ c ≠ 'e' ∧ c ≠ 'E'
+
 /-- The characters that may follow a value: whitespace, a comma, or a closing bracket or brace.
 
 The end of the text may follow it too. -/
@@ -701,15 +706,17 @@ private theorem digit_of_intPart {ds : List Char} (int : Rfc8259.IntPart ds) :
 
 /-- The reader reads the characters of the number rule of the model.
 
-It needs a next character that continues no number, and it stops before that character.
+It needs the text to end there, or a next character that continues no number.
+
+It stops before that character.
 
 It returns the mantissa and the exponent that the model gives those characters. -/
 theorem exists_number_eq_some_of_number {p : text.Pos} {cs rest : List Char}
     {mantissa exponent : Int}
-    (number : Rfc8259.Number cs mantissa exponent) (eq : after p = cs ++ rest)
+    (isNumber : Rfc8259.Number cs mantissa exponent) (eq : after p = cs ++ rest)
     -- Assume the character after the number is no digit, decimal point or exponent letter.
     (stop : EndsNumber rest) :
-    ∃ q, Json.number p = some (⟨mantissa, exponent⟩, q) ∧ after q = rest := by
+    ∃ q, number p = some (⟨mantissa, exponent⟩, q) ∧ after q = rest := by
   -- Both cases of the sign read one way.
   obtain ⟨negative, whole, f, fd, e, x, int, frac, exp, rfl, rfl, rfl⟩ :
       ∃ (negative : Bool) (whole f fd e : List Char) (x : Int),
@@ -717,7 +724,7 @@ theorem exists_number_eq_some_of_number {p : text.Pos} {cs rest : List Char}
       cs = (if negative then ['-'] else []) ++ (whole ++ (f ++ e)) ∧
       mantissa = (if negative then -(Rfc8259.decimal (whole ++ fd) : Int)
         else Rfc8259.decimal (whole ++ fd)) ∧ exponent = x - fd.length := by
-    cases number with
+    cases isNumber with
     | positive int frac exp => exact ⟨false, _, _, _, _, _, int, frac, exp, by simp, rfl, rfl⟩
     | negative int frac exp => exact ⟨true, _, _, _, _, _, int, frac, exp, by simp, rfl, rfl⟩
   have wholeDigits := digit_of_intPart int
@@ -768,11 +775,11 @@ theorem exists_number_eq_some_of_number {p : text.Pos} {cs rest : List Char}
 
 /-! ## The reader reads the texts of the model -/
 
-/-- Whitespace of the model, a character that is none, then any characters: dropping stops there. -/
+/-- Dropping whitespace of the model stops at the next character that is no whitespace. -/
 private theorem dropWhile_structural {c : Char} {before tail : List Char}
     (space : Rfc8259.Ws before) (mark : whitespace c = false) :
-    (before ++ c :: tail).dropWhile whitespace = c :: tail := by
-  rw [dropWhile_ws_append space, List.dropWhile_cons_of_neg (by simp [mark])]
+    (before ++ c :: tail).dropWhile whitespace = c :: tail :=
+  List.dropWhile_append_of_head? (ws_iff_forall_whitespace.mp space) (by simpa using mark)
 
 /-- A separator or a closing character of the model, with its whitespace, may follow a value. -/
 private theorem follows_structural {c : Char} {before tail : List Char}
@@ -874,7 +881,7 @@ private theorem length_after_lt_of_value {fuel : Nat} {p q : text.Pos} {v : Valu
   simp only [List.length_append]
   omega
 
-/-- The reader reads each value of the model, up to whitespace before it.
+/-- The reader reads each value of the model, after any whitespace before it.
 
 It needs a character after the value that may follow one, and fuel above twice what is left. -/
 private def ValueComplete (text : String) (fuel : Nat) : Prop :=

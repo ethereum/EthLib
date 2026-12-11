@@ -18,8 +18,6 @@ The reader rebuilds each object from its members, in increasing order of names.
 So the document read back holds the same names and values, though a tree may differ in shape.
 
 A name looked up in a rebuilt object gives the rebuilt value that the object held under it.
-
-A printed number is read through `exists_number_eq_some_of_number`, on the model of RFC 8259.
 -/
 
 @[expose] public section

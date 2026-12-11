@@ -12,21 +12,11 @@ The decimal digits of a natural number are digits of the grammar of RFC 8259 §6
 They read back as that number, and a positive number has no leading zero.
 
 So the reader takes exactly those digits as the integer part of a number.
-
-`EndsNumber` says that the next character continues no number.
-
-The reader of a number stops before such a character.
 -/
 
 @[expose] public section
 
 namespace EthLib.Base.Json
-
-/-- The next character continues no number: no digit, no decimal point and no exponent letter.
-
-The end of the text continues none either. -/
-def EndsNumber (rest : List Char) : Prop :=
-  ∀ c ∈ rest.head?, digit c = false ∧ c ≠ '.' ∧ c ≠ 'e' ∧ c ≠ 'E'
 
 /-- A decimal digit of a natural number is a digit of the grammar. -/
 theorem digit_of_mem_toDigits {c : Char} {n : Nat} (h : c ∈ Nat.toDigits 10 n) :

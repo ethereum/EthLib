@@ -1527,13 +1527,15 @@ RFC 8259 fixes no representation of a value, so the value is a choice of the mod
 A number has the mantissa and the exponent that its digits write, an array keeps its values in order, and an object keeps every member in order, a repeated name included.
 `Base.Json.jsonText_unique` proves that the model derives a text with at most one value.
 The model has no lone surrogate escape, which the grammar of §7 admits.
+So the reader returns no value for a text with a lone surrogate escape, as `Base.Json.read_eq_some_iff` shows.
 A text of the model is a list of Unicode scalar values, so no surrogate code point stands unescaped in it.
 The range of `unescaped` holds those code points, and the encoding of §8 is outside the model.
 `Base.Json.exists_number_of_number_eq_some` proves that the characters that the number reader reads match the number rule of the model.
 The reader of a number is greedy: it reads the digits, a fraction and an exponent as far as they go.
-So `Base.Json.exists_number_eq_some_of_number` proves that the number reader reads the characters of the number rule of the model, and stops after them, when the next character continues no number (`EndsNumber`): it is no digit, no decimal point and no exponent letter, or the text ends.
-Each character that may follow a value in the model is such a character: whitespace, a comma, or a closing bracket or brace.
-The proof of the main theorem supplies one, or the end of the text, at each place where the model puts a value.
+So `Base.Json.exists_number_eq_some_of_number` asks for a condition on what follows the number (`Base.Json.EndsNumber`): no digit, no decimal point and no exponent letter comes next, or the text ends.
+Under that condition, the number reader reads the characters of the number rule of the model and stops after them.
+Each character that may follow a value in the model meets it: whitespace, a comma, or a closing bracket or brace.
+The proof of `Base.Json.exists_read_eq_some_of_jsonText` supplies one, or the end of the text, at each place where the model puts a value.
 
 ### ERC-2335 keystores
 

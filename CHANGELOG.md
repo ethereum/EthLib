@@ -67,15 +67,20 @@ Not yet released.
   `decodeEra_block` keeps its statement, and its proof now reads `decodeEra_blockIndexAt`.
   No existing statement changes.
 
-- In Lean, `Base.Json.read_eq_some_iff` (new, `Base/Proofs/Json/Rfc8259.lean`) shows that the JSON reader returns a value for a text exactly when the model of the grammar of RFC 8259 derives the text with that value (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `Base.Json.read_eq_some_iff` (new, `Base/Proofs/Json/Rfc8259.lean`) shows that the JSON reader returns a value for a text exactly when the model of the grammar of RFC 8259 §§2 to 7 derives the text with that value (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Base.Json.exists_read_eq_some_of_jsonText` (new, same file) shows that the reader returns a value for each text of the model, whatever value the model derives it with, and that its fuel of twice the number of characters of the text, plus one, is enough.
   `Base.Json.jsonText_unique` (new, same file) shows that the model derives a text with at most one value.
-  `Base.Json.exists_number_eq_some_of_number` (new, same file) shows that the number reader, which is greedy, reads the characters of the number rule of the model and stops after them when the next character continues no number: `Base.Json.EndsNumber` (new, `Base/Proofs/Json/Number.lean`) asks for no digit, no decimal point and no exponent letter, or the end of the text.
-  The proof that a printed document reads back (`Base/Proofs/Json/Document.lean`) now reads this theorem for its numbers, in place of a second proof on the number reader; its statements are unchanged.
+  `Base.Json.exists_number_eq_some_of_number` (new, same file) shows that the number reader, which is greedy, reads the characters of the number rule of the model and stops after them when the next character continues no number.
+  `Base.Json.EndsNumber` (new, same file) is that condition: no digit, no decimal point and no exponent letter comes next, or the text ends.
   `Base.Json.Value.toModel_injective` (new, same file) shows that two values of the reader that are one value of the model are equal, with `Base.Json.toModelItems_injective` and `Base.Json.toModelMembers_injective` (new, same file) for lists of items and of members.
-  `Base.Json.exists_string_eq_some_of_chars` (`Base/Proofs/Json/Escape.lean`) is public; it was the private `string_of_chars`, and its statement is unchanged.
-  `Base.Json.decimal_eq_ofDigitChars` (`Base/Proofs/Json/Rfc8259.lean`) is public; it was the private `decimal_eq`, and its statement is unchanged.
-  `List.takeWhile_append_of_head?` and `List.dropWhile_append_of_head?` (new, `Base/Proofs/List.lean`) split a run that a predicate keeps from what follows it, when the predicate rejects the element after the run or nothing follows; `Base.Json.takeWhile_toDigits` and `Base.Json.dropWhile_toDigits` (`Base/Proofs/Json/Number.lean`) now read them, with their statements unchanged.
+  The proof that a printed document reads back (`Base/Proofs/Json/Document.lean`) now reads its numbers through `Base.Json.exists_number_eq_some_of_number`, in place of a second proof on the number reader.
+  Its statements are unchanged.
+  `Base.Json.exists_string_eq_some_of_chars` (`Base/Proofs/Json/Escape.lean`) is public.
+  It was the private `string_of_chars`, and its statement is unchanged.
+  `Base.Json.decimal_eq_ofDigitChars` (`Base/Proofs/Json/Rfc8259.lean`) is public.
+  It was the private `decimal_eq`, and its statement is unchanged.
+  `List.takeWhile_append_of_head?` and `List.dropWhile_append_of_head?` (new, `Base/Proofs/List.lean`) split a run that a predicate keeps from what follows it, when the predicate rejects the element after the run or nothing follows.
+  `Base.Json.takeWhile_toDigits` and `Base.Json.dropWhile_toDigits` (`Base/Proofs/Json/Number.lean`) now read them, with their statements unchanged.
   No existing statement changes.
 
 - In Lean, `Base.Json.jsonText_of_read` (new, `Base/Proofs/Json/Rfc8259.lean`) shows that, when the JSON reader returns a value for a text, a model of the grammar of RFC 8259 §§2 to 7 derives the text with that value (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
