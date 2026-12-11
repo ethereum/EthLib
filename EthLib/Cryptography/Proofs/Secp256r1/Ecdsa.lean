@@ -48,6 +48,16 @@ theorem laws : domain.Laws toPoint Fn.toZMod where
     · exact Or.inr (Fp.toZMod.injective (h.trans (Fp.toZMod_neg y).symm))
   toZMod_inv := Fn.toZMod_inv
 
+/-- Multiplying by `e`, then by `d`, multiplies by `d e`, for a point on the curve. -/
+theorem Point.mul_mul (d e : Fn) {p : Point} (hp : p.isOnCurve = true) :
+    mul d (mul e p) = mul (d * e) p :=
+  laws.mul_mul d e hp
+
+/-- `k P` is not `O`, for a nonzero `k` and a point `P` of the curve other than `O`. -/
+theorem Point.mul_ne_infinity {k : Fn} (hk : k ≠ 0) {p : Point} (hp : p.isOnCurve = true)
+    (hinf : p ≠ .infinity) : mul k p ≠ .infinity :=
+  laws.mul_ne_infinity hk hp hinf
+
 /-- A valid signature has `r` and `s` in `[1, n - 1]`. -/
 theorem verify_range {q : Point} {e r s : Nat} (h : verify q e r s = true) :
     (0 < r ∧ r < Fn.modulus) ∧ (0 < s ∧ s < Fn.modulus) :=
