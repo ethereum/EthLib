@@ -82,9 +82,7 @@ theorem Run.Honest.spent_eq_zero_of_fusaka {run : Run config checks first last}
 
 The blocks are those of the model's honest proposer, so the run takes no limit and no allowance.
 
-It assumes the facts of a chain at the first state, for a step that covers some limits.
-
-It assumes the signers within the active balance at each epoch end, and that the draws end. -/
+It keeps every other hypothesis of the slot step after any run, such as the facts of a chain. -/
 theorem Run.Honest.advanceSlotAcross_exists_ok
     [∀ fork, Serialization.Ssz.LawfulSszType (BeaconState preset fork)]
     [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]

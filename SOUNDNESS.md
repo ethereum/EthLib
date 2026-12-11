@@ -7416,7 +7416,7 @@ The bounds on the preset are those of `DirectSafety.Parameters` (`Consensus/Proo
 The other conditions are not derived from bounds at `x`.
 The slot step of each state stays an assumption.
 `advanceSlotAcross_exists_ok_of_run` (`Consensus/Proofs/Transition/Totality/ChainRun.lean`) reduces it, for any run, to the hypotheses of the totality lemmas on that run, which the paragraph on `ChainHolds.of_run` lists.
-`Run.Honest.advanceSlotAcross_exists_ok` (`Consensus/Proofs/HonestRunSlotSteps.lean`) discharges the two hypotheses on the blocks for the honest block of the model, when the run starts at a fork from Fulu on.
+`Run.Honest.advanceSlotAcross_exists_ok` (`Consensus/Proofs/HonestRunSlotSteps.lean`) discharges the two hypotheses on the blocks, and the epoch limit before Altair, for the honest block of the model, when the run starts at a fork from Fulu on.
 No theorem shows the other hypotheses along an honest run, and no theorem of plausible liveness reads either theorem.
 The proposal conditions are expected to hold on bounded states.
 With two slots or more in an epoch, the last slot of each tested epoch must have an honest proposer.

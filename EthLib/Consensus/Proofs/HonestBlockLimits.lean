@@ -20,7 +20,6 @@ open Base Cryptography.Bls
 
 variable {preset : Preset} {config : Config}
 
-
 variable {fork : Fork} {state : BeaconState preset fork} {key : Signatures.SecretKey}
   {block : BeaconBlock preset fork}
 
@@ -149,6 +148,5 @@ theorem HonestBlock.blockSpend_eq_zero_of_fusaka (honest : HonestBlock config st
   unfold blockSpend
   rw [honest.blockDepositAmount_eq_zero_of_fusaka fulu, load]
   rfl
-
 
 end EthLib.Consensus

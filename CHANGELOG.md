@@ -20,7 +20,7 @@ Not yet released.
   The bound on the Gwei of the deposits is an assumption before Fulu.
   `HonestBlock.blockBounded_of_deposits` (new, same file) states the same from bounds on the Gwei and the count of the deposits of the block, and on the load of that count, or twice it from Electra.
   `HonestBlock.blockBounded_of_fusaka` and `HonestBlock.blockSpend_eq_zero_of_fusaka` (new, same file) show that from Fulu an honest block is within any limits and spends nothing.
-  `HonestBlock.blockSlashingCount_eq_zero`, `HonestBlock.blockWithdrawalRequests_eq_nil` and `HonestBlock.blockRequestCount_eq_zero` (new, same file) state that an honest block names no slashed validator and carries no request, at every fork.
+  `HonestBlock.blockSlashingCount_eq_zero`, `HonestBlock.blockWithdrawalRequests_eq_nil` and `HonestBlock.blockRequestCount_eq_zero` (new, same file) state that an honest block names no slashed validator and carries no deposit, withdrawal or consolidation request, at every fork.
   `HonestBlock.deposits_eq_empty_of_fusaka` (new, `Consensus/Proofs/HonestBlockInput.lean`), `HonestBlock.blockDepositCount_eq_zero_of_fusaka` and `HonestBlock.blockDepositAmount_eq_zero_of_fusaka` (new, `Consensus/Proofs/HonestBlockLimits.lean`) state that from Fulu an honest block carries no deposit.
   The proof of the private `processBlock_honestBlock_of_attested` (`Consensus/Proofs/HonestBlock.lean`) now reads `HonestBlock.deposits_eq_empty_of_fusaka`.
   `Run.Honest.blocksBounded` (new, `Consensus/Proofs/HonestRunSlotSteps.lean`) gives `Run.BlocksBounded` for an honest run, with the bound on the Gwei of the deposits assumed at each step, as a bound on `Step.spent`.
