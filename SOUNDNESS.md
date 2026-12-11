@@ -11744,7 +11744,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   A win of the deposit game names an honest key of its call (`DirectSafety.TwoRunsAggregateForgery.WinsOn`, `Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`), so a call that lists no key is never a win.
   `DirectSafety.syncAggregateCalls_fastAggregateVerify` (`Consensus/Proofs/DirectSafety/Signatures.lean`) gives the BLS fast aggregate check itself for each call that lists a key.
   The step is a fact of BLS, which reads keys only through key validation and the sum of their scalars.
-  `SignatureChecks` allows any two functions, and the step fails for checks that accept only a list of one key: when all of at least 2 members sign, they accept the aggregate key and refuse the signers' keys.
+  `SignatureChecks` allows any two functions, and the step fails for checks that accept each list of one key and no other list: when all of at least 2 members sign, they accept the aggregate key and refuse the signers' keys.
   `DirectSafety.syncAggregateCalls_deposited` (same file) gives each key of a sync aggregate call its accepted deposit, in a run from a Phase 0 genesis built from deposits.
   It reads `DirectSafety.syncAggregateChecks_deposited` through `DirectSafety.exists_mem_syncAggregateChecks_of_mem_syncAggregateCalls` (same file), which ties the keys and the signature of each call to an accepted sync check of the run.
   `Run.syncAggregateCallList` (`Consensus/Proofs/DirectSafety/SyncAggregateCalls.lean`) replays each block from Altair through the steps before its operations and through its operations.
