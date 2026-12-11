@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, running the expiry of the preregistrations before a validator deposit changes the deposit's outcome exactly when an expired record would reject it (`Consensus/Proofs/Transition/PreregistrationContracts.lean`).
+  `usePreregistration_processPreregistrationExpiry_of_lt`: a deposit meets a live record the same way in both orders.
+  `usePreregistration_processPreregistrationExpiry_of_le`: once the expiry removes the only record of the key, the deposit passes and changes no record.
+  `usePreregistration_processPreregistrationExpiry_ne_iff`: with at most one record per key, the two orders differ exactly when the record has expired and rejects the deposit.
+
 - In Lean on the PQ branch, LOG0 to LOG4 get their step behavior from their stack operands, for any gas meter, in `Execution/Proofs/Evm/Instructions/LogData.lean`.
   `logStep_cons`: with the offset, the size and the topic words on the stack, LOGn pays for the log and the growth of memory.
   Then it fails in a static frame, and otherwise pops them and appends one log.

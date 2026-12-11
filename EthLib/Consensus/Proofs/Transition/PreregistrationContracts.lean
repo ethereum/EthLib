@@ -8,6 +8,7 @@ import EthLib.Consensus.Proofs.Transition.Preregistrations
 # Proofs: the contracts of the preregistrations
 
 - The expiry of the preregistrations, and a deposit that meets one, at every fork.
+- A deposit before or after the expiry: the outcomes differ only when an expired record rejects it.
 - The preregistration requests of a payload from PQ, in closed form: which requests store a record.
 - Before PQ the state has no records, so each of these rules leaves it as it is.
 -/
@@ -154,6 +155,140 @@ theorem useBuilderPreregistration_eq_some_iff {state after : BeaconState preset 
     unfold useBuilderPreregistration
     rw [dite_eq_right pq]
     exact ⟨fun h => (Option.some.inj h).symm, fun h => congrArg some h.symm⟩
+
+/-! ## A deposit before or after the expiry -/
+
+/-- A filter that keeps the first match of a search keeps it as the first match. -/
+private theorem find?_filter_of_find?_eq_some {α : Type} {rows : Array α} {test keep : α → Bool}
+    {record : α} (found : rows.find? test = some record) (kept : keep record) :
+    (rows.filter keep).find? test = some record := by
+  rw [Array.find?_filter]
+  grind [Array.find?_eq_some_iff_getElem]
+
+/-- A filter that drops the one element of a key leaves no element of that key. -/
+private theorem find?_filter_eq_none {α K : Type} [BEq K] [LawfulBEq K] {rows : Array α}
+    {key : α → K} {k : K} {keep : α → Bool} {record : α}
+    (nodup : (rows.toList.map key).Nodup) (found : rows.find? (key · == k) = some record)
+    (dropped : keep record = false) :
+    (rows.filter keep).find? (key · == k) = none := by
+  rw [Array.find?_filter, Array.find?_eq_none]
+  intro row member
+  have same : key record = k := by simpa using Array.find?_some found
+  -- Distinct keys make the record the only element of its key.
+  have distinct := List.pairwise_map.mp nodup
+  have inj := List.Pairwise.forall_of_forall_of_flip (R := fun x y => key x = key y → x = y)
+    (fun _ _ _ => rfl) (distinct.imp fun ne same => absurd same ne)
+    (distinct.imp fun ne same => absurd same.symm ne) (Array.mem_toList_iff.mpr member)
+    (Array.mem_toList_iff.mpr (Array.mem_of_find?_eq_some found))
+  grind
+
+/-- The expiry commutes with dropping the validator records of one key. -/
+private theorem processPreregistrationExpiry_filter_pubkey (state : BeaconState preset fork)
+    (pubkey : XMSSPubkey) :
+    processPreregistrationExpiry { state with validatorPreregistrations := fun pq =>
+        ⟨(state.validatorPreregistrations pq).data.filter (·.pubkey != pubkey)⟩ } =
+      { processPreregistrationExpiry state with validatorPreregistrations := fun pq =>
+        ⟨((processPreregistrationExpiry state).validatorPreregistrations pq).data.filter
+          (·.pubkey != pubkey)⟩ } := by
+  simp only [processPreregistrationExpiry_eq_filter, Array.filter_filter, Bool.and_comm]
+
+/-- From PQ, a deposit meets a live record the same way before or after the expiry.
+
+A record is live while the epoch of the latest bid is before its expiry epoch.
+
+The two orders then give the same state, or both reject the deposit. -/
+theorem usePreregistration_processPreregistrationExpiry_of_lt {state : BeaconState preset fork}
+    {request : DepositRequest} {record : ValidatorPreregistration} (pq : .pq ≤ fork)
+    (found : (state.validatorPreregistrations pq).data.find?
+      (·.pubkey == computeDepositPubkey request.pubkey.bytes) = some record)
+    (live : computeEpochAtSlot preset
+        (state.latestExecutionPayloadBid (Nat.le_trans (by decide) pq)).slot <
+      record.expiryEpoch) :
+    usePreregistration (processPreregistrationExpiry state) request =
+      (usePreregistration state request).map processPreregistrationExpiry := by
+  have kept := find?_filter_of_find?_eq_some
+    (keep := fun record => decide (computeEpochAtSlot preset
+      (state.latestExecutionPayloadBid (Nat.le_trans (by decide) pq)).slot < record.expiryEpoch))
+    found (decide_eq_true live)
+  rw [processPreregistrationExpiry_eq_filter state]
+  simp only [usePreregistration, pq, ↓reduceDIte, found, kept]
+  split
+  -- A deposit that matches drops the records of its key, which commutes with the expiry.
+  · rw [Option.map_some, processPreregistrationExpiry_filter_pubkey,
+      processPreregistrationExpiry_eq_filter]
+  · rfl
+
+/-- From PQ, after the expiry removes the one record of a deposit's key, the deposit passes.
+
+It then changes no record. -/
+theorem usePreregistration_processPreregistrationExpiry_of_le {state : BeaconState preset fork}
+    {request : DepositRequest} {record : ValidatorPreregistration} (pq : .pq ≤ fork)
+    (nodup : ((state.validatorPreregistrations pq).data.toList.map (·.pubkey)).Nodup)
+    (found : (state.validatorPreregistrations pq).data.find?
+      (·.pubkey == computeDepositPubkey request.pubkey.bytes) = some record)
+    (expired : record.expiryEpoch ≤ computeEpochAtSlot preset
+        (state.latestExecutionPayloadBid (Nat.le_trans (by decide) pq)).slot) :
+    usePreregistration (processPreregistrationExpiry state) request =
+      some (processPreregistrationExpiry state) := by
+  have gone := find?_filter_eq_none (keep := fun record => decide (computeEpochAtSlot preset
+      (state.latestExecutionPayloadBid (Nat.le_trans (by decide) pq)).slot < record.expiryEpoch))
+    nodup found (decide_eq_false (UInt64.not_lt.mpr expired))
+  rw [processPreregistrationExpiry_eq_filter state]
+  simp only [usePreregistration, pq, ↓reduceDIte, gone]
+
+/-- From PQ, expiry first changes a deposit's outcome exactly when an expired record rejects it.
+
+The other order runs the deposit, then the expiry.
+
+Each key must have at most one record. -/
+theorem usePreregistration_processPreregistrationExpiry_ne_iff {state : BeaconState preset fork}
+    {request : DepositRequest} (pq : .pq ≤ fork)
+    (nodup : ((state.validatorPreregistrations pq).data.toList.map (·.pubkey)).Nodup) :
+    usePreregistration (processPreregistrationExpiry state) request ≠
+        (usePreregistration state request).map processPreregistrationExpiry ↔
+      usePreregistration state request = none ∧ ∃ record,
+        (state.validatorPreregistrations pq).data.find?
+            (·.pubkey == computeDepositPubkey request.pubkey.bytes) = some record ∧
+          record.expiryEpoch ≤ computeEpochAtSlot preset
+            (state.latestExecutionPayloadBid (Nat.le_trans (by decide) pq)).slot := by
+  cases found : (state.validatorPreregistrations pq).data.find?
+      (·.pubkey == computeDepositPubkey request.pubkey.bytes) with
+  -- Without a record of the key, both orders pass and change no record.
+  | none =>
+    have before : usePreregistration state request = some state := by
+      simp only [usePreregistration, pq, ↓reduceDIte, found]
+    have gone : ((state.validatorPreregistrations pq).data.filter fun record =>
+        computeEpochAtSlot preset
+          (state.latestExecutionPayloadBid (Nat.le_trans (by decide) pq)).slot <
+            record.expiryEpoch).find?
+        (·.pubkey == computeDepositPubkey request.pubkey.bytes) = none := by
+      rw [Array.find?_filter]
+      grind [Array.find?_eq_none]
+    have after : usePreregistration (processPreregistrationExpiry state) request =
+        some (processPreregistrationExpiry state) := by
+      rw [processPreregistrationExpiry_eq_filter state]
+      simp only [usePreregistration, pq, ↓reduceDIte, gone]
+    simp [before, after]
+  | some record =>
+    by_cases live : computeEpochAtSlot preset
+        (state.latestExecutionPayloadBid (Nat.le_trans (by decide) pq)).slot < record.expiryEpoch
+    -- A live record gives the same outcome in both orders.
+    · rw [usePreregistration_processPreregistrationExpiry_of_lt pq found live]
+      simp [UInt64.not_le.mpr live]
+    -- After the expiry the deposit passes, so the orders differ when the record rejects it.
+    · have expired := UInt64.not_lt.mp live
+      rw [usePreregistration_processPreregistrationExpiry_of_le pq nodup found expired]
+      cases rejected : usePreregistration state request with
+      | none => simp [expired]
+      -- A deposit that matches drops the record, as the expiry does.
+      | some after =>
+        have erased := (usePreregistration_eq_some_iff.mp rejected).2
+        have kept := (usePreregistration_eq_some_iff.mp
+          (usePreregistration_processPreregistrationExpiry_of_le pq nodup found expired)).2
+        simp only [Option.map_some, ne_eq, Option.some.injEq, reduceCtorEq, false_and,
+          iff_false]
+        rw [erased, processPreregistrationExpiry_filter_pubkey, ← kept]
+        exact fun differ => differ rfl
 
 /-! ## The requests of a payload -/
 
