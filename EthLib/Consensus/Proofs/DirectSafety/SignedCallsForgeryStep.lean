@@ -272,6 +272,19 @@ theorem TwoRunsAggregateForgery.mem_signedPayloadCallList (f : TwoRunsAggregateF
   · exact List.mem_append_left _ (f.mem_signedCallList signed)
   · exact List.mem_append_right _ (f.toTwoRuns.mem_payloadAttestationCallList payload)
 
+/-- A list of calls joined to a second list has at most the calls and the keys of both.
+
+The second list has at most `B * m` calls, of at most `s` keys each. -/
+private theorem append_bounds {calls more : List (Array BLSPubkey × ByteArray × BLSSignature)}
+    {B a k m s : ℕ} (length : calls.length ≤ B * a)
+    (keys : (calls.map fun call => call.1.size).sum ≤ k) (moreLength : more.length ≤ B * m)
+    (moreKeys : (more.map fun call => call.1.size).sum ≤ more.length * s) :
+    (calls ++ more).length ≤ B * (a + m) ∧
+      ((calls ++ more).map fun call => call.1.size).sum ≤ k + B * m * s := by
+  have := moreKeys.trans (Nat.mul_le_mul_right s moreLength)
+  simp only [List.length_append, List.map_append, List.sum_append, Nat.mul_add]
+  omega
+
 /-- The signed and payload attestation call list has at most `B` times a block's calls.
 
 It holds for runs of at most `B` blocks.
@@ -286,15 +299,10 @@ theorem TwoRunsAggregateForgery.signedPayloadCallList_bounds (f : TwoRunsAggrega
         B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
           B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) +
           B * preset.MAX_PAYLOAD_ATTESTATIONS.toNat * preset.PTC_SIZE.toNat := by
-  obtain ⟨signedCalls, signedKeys⟩ := f.signedCallList_bounds blocks
-  have payloadCalls : f.toTwoRuns.payloadAttestationCallList.length ≤
-      B * preset.MAX_PAYLOAD_ATTESTATIONS.toNat :=
-    f.toTwoRuns.length_stepList_le _ Run.length_payloadAttestationCallList_le blocks
-  have payloadBound := f.toTwoRuns.keyCount_payloadAttestationCallList_le.trans
-    (Nat.mul_le_mul_right preset.PTC_SIZE.toNat payloadCalls)
-  unfold TwoRunsAggregateForgery.signedPayloadCallList
-  simp only [List.length_append, List.map_append, List.sum_append, Nat.mul_add] at *
-  omega
+  obtain ⟨calls, keys⟩ := f.signedCallList_bounds blocks
+  exact append_bounds calls keys
+    (f.toTwoRuns.length_stepList_le _ Run.length_payloadAttestationCallList_le blocks)
+    f.toTwoRuns.keyCount_payloadAttestationCallList_le
 
 /-- Each sync aggregate call of two runs is in their list. -/
 theorem TwoRuns.mem_syncAggregateCallList (r : TwoRuns preset)
@@ -335,16 +343,13 @@ theorem TwoRunsAggregateForgery.signedSyncCallList_bounds (f : TwoRunsAggregateF
           B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) +
           B * preset.MAX_PAYLOAD_ATTESTATIONS.toNat * preset.PTC_SIZE.toNat +
           B * preset.SYNC_COMMITTEE_SIZE.toNat := by
-  obtain ⟨earlierCalls, earlierKeys⟩ := f.signedPayloadCallList_bounds blocks
-  have syncCalls : f.toTwoRuns.syncAggregateCallList.length ≤ B * 1 :=
-    f.toTwoRuns.length_stepList_le _
-      (fun run => (Nat.mul_one _).symm ▸ run.length_syncAggregateCallList_le) blocks
-  have syncKeys := f.toTwoRuns.keyCount_syncAggregateCallList_le.trans
-    (Nat.mul_le_mul_right preset.SYNC_COMMITTEE_SIZE.toNat syncCalls)
-  unfold TwoRunsAggregateForgery.signedSyncCallList
-  simp only [List.length_append, List.map_append, List.sum_append, Nat.mul_add, Nat.mul_one]
-    at *
-  omega
+  obtain ⟨calls, keys⟩ := f.signedPayloadCallList_bounds blocks
+  -- A block gives at most one sync aggregate call.
+  have bounds := append_bounds (m := 1) calls keys
+    (f.toTwoRuns.length_stepList_le _
+      (fun run => (Nat.mul_one _).symm ▸ run.length_syncAggregateCallList_le) blocks)
+    f.toTwoRuns.keyCount_syncAggregateCallList_le
+  rwa [Nat.mul_one] at bounds
 
 /-! ## The bound -/
 
@@ -453,7 +458,7 @@ theorem twoRunsAggregateAnyFailProbabilityOn_signedPayloadCalls_le_coCdhAdvantag
 
 /-- **A signed, payload attestation or sync aggregate call rarely wins at oracle hashes.**
 
-It holds for runs of at most `B` blocks in all.
+It assumes that the runs of each forger output hold at most `B` blocks in all.
 
 The bound is the deposit game's at `q + H + 1` message and `qD + 2 * K` deposit hash calls.
 

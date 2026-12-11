@@ -19,6 +19,7 @@ Not yet released.
   `DirectSafety.TwoRuns.syncAggregateCalls`, `DirectSafety.TwoRuns.syncAggregateCallList` and `DirectSafety.TwoRunsAggregateForgery.signedSyncCallList` (new, same file) are the set and the lists that it reads.
   `DirectSafety.TwoRuns.mem_syncAggregateCallList` and `DirectSafety.TwoRunsAggregateForgery.mem_signedSyncCallList` (new, same file) show that the lists hold the calls.
   `DirectSafety.TwoRuns.keyCount_syncAggregateCallList_le` and `DirectSafety.TwoRunsAggregateForgery.signedSyncCallList_bounds` (new, same file) bound the calls and their keys: one more call for each block, of at most `SYNC_COMMITTEE_SIZE` keys.
+  The proof of `DirectSafety.TwoRunsAggregateForgery.signedPayloadCallList_bounds` now shares one private lemma with the new bounds, and its statement is unchanged.
   `DirectSafety.TwoRunsAggregateForgery.exists_hasDeposit_of_mem_syncAggregateCalls` (new, same file) gives each key of a sync aggregate call of either run its accepted deposit.
   `DirectSafety.syncAggregateCalls_signed` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) states what the aggregate assumption on the sync aggregate calls of a run gives: each key of a call signed the message of the call.
   It assumes a run from a Phase 0 genesis of deposits under the BLS checks.

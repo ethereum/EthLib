@@ -11766,11 +11766,12 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   `K` adds `B` times `SYNC_COMMITTEE_SIZE`, the most keys of a sync aggregate call.
   `DirectSafety.exists_winsOn_signedSyncCalls_of_not_bls` (same file) turns a failure of the aggregate check on the aggregate, payload attestation or sync aggregate calls, or of the header check on the header calls, into a winning call at concrete hashes.
   A failure on a sync aggregate call is a failure on the signers' keys, not on the keys that the check of the block read.
-  `DirectSafety.syncAggregateCalls_signed` (`Consensus/Proofs/DirectSafety/Signatures.lean`) states what the aggregate assumption on these calls gives: each key of a sync aggregate call signed the message of the call.
+  `DirectSafety.syncAggregateCalls_signed` (`Consensus/Proofs/DirectSafety/Signatures.lean`) states what the aggregate assumption on the sync aggregate calls of a run gives: each key of a sync aggregate call signed the message of the call.
   It holds in a run from a Phase 0 genesis built from deposits under the BLS checks, whichever keys the check of the block read.
   The same two assumptions apply, and the Ethereum domain types they name include `DOMAIN_SYNC_COMMITTEE`, under which the members of a sync committee sign a block root.
   The same classical win test and the same classical deposit choice apply, and no theorem proves the converse.
-  At `B = 3 * 2^64` on the mainnet preset its `H` is still about `2^73`, since a block adds one call to its 168.
+  At `B = 3 * 2^64` on the mainnet preset its `H` is still about `2^73`, since a block adds one call to the 168 counted above.
+  At that `B`, `K` is about `2^90`, so the premise on `K` holds for every `qD` up to about `2^253`, the scalar field order being about `2^255`.
   It covers no single check other than those of slashed headers.
 - ECDSA: the bijection in the middle of the conversion `x_R mod n` is a uniform permutation, which the adversary evaluates in both directions.
   In ECDSA that bijection is the identity on integers below `2^256`, so the model idealises the conversion, as §4 of [Fersch, Kiltz and Poettering](https://doi.org/10.1145/2976749.2978413) does.

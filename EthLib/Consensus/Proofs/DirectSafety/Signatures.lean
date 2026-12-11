@@ -1248,9 +1248,11 @@ theorem syncAggregateCalls_fastAggregateVerify {g a : ForkedBeaconState preset}
   (syncAggregateVerify_of_ne_empty listed _ _).symm.trans
     (syncAggregateCalls_syncAggregateVerify bls initialized hcall)
 
-/-- From Altair, each key of a sync aggregate call signed its message, if no such call is forged.
+/-- From Altair, each key of a sync aggregate call of a run signed the message of the call.
 
-The call is one of a run from genesis under the BLS checks.
+It assumes that the aggregate check accepts no forged sync aggregate call of the run.
+
+The run is from genesis under the BLS checks.
 
 So the key of each member whose bit is set signed, whichever keys the check of the block read. -/
 theorem syncAggregateCalls_signed {g a : ForkedBeaconState preset}
