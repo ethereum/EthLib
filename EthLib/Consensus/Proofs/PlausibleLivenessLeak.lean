@@ -6,6 +6,8 @@ public import EthLib.Consensus.Proofs.Transition.InactivityLeakRun
 /-!
 # Proofs: finality can resume after an inactivity leak
 
+The result covers Altair to Fulu, since plausible liveness here asks for states before Gloas.
+
 A leak lowers the effective balances of the validators that do not vote.
 
 Once it has lasted long enough, the voters hold two thirds of the active stake and a margin.

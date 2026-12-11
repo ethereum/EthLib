@@ -4630,7 +4630,8 @@ Either some epoch of the run does not leak or raises the finalized epoch, or the
 The first case is the expected one on mainnet when the voters vote: they should reach two thirds before the bound, and finality should resume.
 It reads the balance of the voters in the final state.
 `PlausibleLivenessLeak.lean` shows that finality can then resume, from Altair to Fulu (`finality_after_leakRun`).
-From Gloas the theorem says nothing: its continuation premise asks for states before Gloas, as plausible liveness does.
+From Gloas the theorem says nothing: it applies `plausible_liveness_beacon`, whose continuation premise asks for states before Gloas.
+`plausible_liveness_beacon_fork` covers every fork, and no theorem composes the leak run with it.
 Either some epoch of the run does not leak or raises the finalized epoch, or an honest run from its end finalizes the next epoch.
 No voter becomes slashable in that honest run.
 It assumes that the voters' stake at the end covers twice the absent bound, the margin of plausible liveness and three times `removed`.
