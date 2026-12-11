@@ -53,11 +53,6 @@ def IndexedAttestation.atFork {post : Fork} (indexed : IndexedAttestation preset
   data := indexed.data
   signature := indexed.signature
 
-/-- An indexed attestation in the form of its own fork is itself. -/
-theorem IndexedAttestation.atFork_refl (indexed : IndexedAttestation preset fork) :
-    indexed.atFork indexed.attestingIndices.size_le_limit = indexed :=
-  rfl
-
 /-- An indexed attestation valid in one state is valid, carried, in a state of another fork.
 
 Its signers must fit the bound of that fork, and each must name there the key it names in the first.

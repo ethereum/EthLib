@@ -35,7 +35,9 @@ theorem maxAttesters_of_le (after : .pectra ≤ fork) :
       preset.MAX_VALIDATORS_PER_COMMITTEE.toNat * preset.MAX_COMMITTEES_PER_SLOT.toNat := by
   simp [maxAttesters, after]
 
-/-- The bound on the attesters grows from one fork to a later one, when a slot has a committee. -/
+/-- The bound on the attesters grows from one fork to a later one.
+
+Assume the preset allows at least one committee per slot. -/
 theorem maxAttesters_le_of_le {post : Fork} (later : fork ≤ post)
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT) :
     maxAttesters preset fork ≤ maxAttesters preset post := by
