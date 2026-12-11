@@ -47,6 +47,20 @@ theorem stake_union_le [DecidableEq ν] (S T : Finset ν) :
     Finset.sum_union_inter
   omega
 
+/-- The honest stake left after a removal keeps two thirds of the active stake and a margin.
+
+Assume `removed` bounds the honest stake removed, and the bound holds with three times it added. -/
+theorem two_mul_stake_add_le_three_mul_stake_sdiff [DecidableEq ν]
+    {honest active excluded : Finset ν} {margin removed : ℕ}
+    (removedLe : stake w (honest ∩ excluded) ≤ removed)
+    -- Assume twice the active stake, the margin and three removals fit three honest stakes.
+    (strong : 2 * stake w active + margin + 3 * removed ≤ 3 * stake w honest) :
+    2 * stake w active + margin ≤ 3 * stake w (honest \ excluded) := by
+  -- The honest set splits into what the removal takes and what stays.
+  have split := Finset.sum_inter_add_sum_sdiff honest excluded w
+  unfold stake at *
+  omega
+
 /-- A set and what it lacks of another weigh as much as the other and what it lacks of the set. -/
 theorem stake_add_stake_sdiff [DecidableEq ν] (s t : Finset ν) :
     stake w s + stake w (t \ s) = stake w t + stake w (s \ t) := by

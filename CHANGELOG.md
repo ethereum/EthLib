@@ -9,6 +9,20 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `finality_after_leakRun` (new, `Consensus/Proofs/PlausibleLivenessLeak.lean`) shows that finality can resume after an inactivity leak that stays within one fork, at every fork from Altair (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  Either some epoch of the leak run does not leak or raises the finalized epoch, or an honest run of the voters from its end finalizes the next epoch.
+  No voter becomes slashable in that run.
+  It assumes that the voters' stake at the end covers twice the number of absent validators times the threshold, the margin of plausible liveness and three times `removed`.
+  Here `removed` bounds the voters' stake in any removal of `bound` validators.
+  It also assumes that the voters meet the other premises of plausible liveness at the end.
+  The leak does not supply them, and two of them can fail.
+  Each earlier vote of a voter needs a source at most the justified epoch and a target at most the epoch at the end.
+  With two slots or more in an epoch, the last slot of each of the next two epochs needs an honest proposer.
+  `AbsentLeakRun` (new, `Consensus/Proofs/Transition/InactivityLeakRun.lean`) bundles the premises of a leak run on its absent validators.
+  `absents_effectiveBalance_le_of_leakRun` (new, same file) bounds the effective balance of each absent validator by the threshold, unless the leak stops or finality rises, and `twoThirdsMargin_of_leakRun` (new, same file) gives the margin after the leak.
+  `activeStake_le_of_effectiveBalance_le` (new, `Consensus/Proofs/Transition/InactivityLeakStake.lean`) bounds the active stake, and `Models.two_mul_stake_add_le_three_mul_stake_sdiff` (new, `Consensus/Proofs/Models/Stake.lean`) keeps the margin under a removal.
+  `twoThirds_of_leakRun` keeps its statement.
+
 - In Lean, `shuffleRoom_of_size_le` and `committees_of_size_le` (new, `Consensus/Proofs/PlausibleLiveness.lean`) show that, under bounds on the preset, a state with at most `2^40` keys meets the two committee conditions of the plausible liveness continuation (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The active validators times the committees of its epoch fit in 64 bits, and every committee of each slot of that epoch has a value.
   `getBeaconCommittees_exists` (new, `Consensus/Proofs/Accessors.lean`) gives the committees of one slot, from the bounds of a single committee.
