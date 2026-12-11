@@ -74,21 +74,24 @@ theorem isValidDepositSignature_requestPubkey (key : XMSSPubkey) (credentials : 
     bind, Except.bind, Except.mapError, pure, Except.pure, SignatureChecks.bls,
     verify_requestPubkey]
 
-/-- At Heze, a deposit to a new key in request form changes nothing on a real chain.
+/-- Before PQ, a deposit to a new key in request form changes nothing on a real chain.
 
-BLS credentials are refused, and any other credentials fail the BLS check. -/
-theorem applyPendingDeposit_hegota_requestPubkey {state : BeaconState preset .hegota}
+From Heze BLS credentials are refused.
+
+Any other credentials, and every credential before Heze, fail the BLS check. -/
+theorem applyPendingDeposit_requestPubkey_of_lt_pq (before : fork < .pq)
+    {state : BeaconState preset fork}
     {deposit : PendingDeposit} {key : XMSSPubkey} (named : deposit.pubkey = requestPubkey key)
     (new : ∀ validator ∈ state.validators.data, validator.pubkey ≠ deposit.pubkey) :
     applyPendingDeposit config .bls state deposit = .ok state := by
   have absent : state.validators.data.findIdx?
-      (·.pubkey == depositRegistryKey .hegota deposit.pubkey) = none := by
-    rw [depositRegistryKey_of_lt_pq (by decide), Array.findIdx?_eq_none_iff]
+      (·.pubkey == depositRegistryKey fork deposit.pubkey) = none := by
+    rw [depositRegistryKey_of_lt_pq before, Array.findIdx?_eq_none_iff]
     exact fun validator member => by simpa using new validator member
   obtain ⟨pubkey, credentials, amount, signature, slot⟩ := deposit
   subst named
   simp only [applyPendingDeposit, absent,
-    depositSignatureAccepted_of_lt_pq (fork := .hegota) (by decide),
+    depositSignatureAccepted_of_lt_pq before,
     isValidDepositSignature_requestPubkey, bind, Except.bind, pure, Except.pure]
   split <;> simp
 
@@ -170,7 +173,7 @@ theorem pendingDeposit_requestPubkey_diverges {pre : BeaconState preset .hegota}
                 { DepositExtras.none with vrfRoot := Vector.ofFn fun i =>
                   ((after.pendingDeposits (by decide)).data[index]).signature[i.val] } := by
   obtain ⟨queued', kept⟩ := upgradeToPq_pendingDeposit_of_new upgraded queued new
-  refine ⟨applyPendingDeposit_hegota_requestPubkey named new, queued', kept,
+  refine ⟨applyPendingDeposit_requestPubkey_of_lt_pq (by decide) named new, queued', kept,
     fun checks state fresh notBls => ?_⟩
   exact applyPendingDeposit_pq_requestPubkey (by decide) (kept ▸ named) fresh notBls
 

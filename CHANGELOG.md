@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the preregistration requests are characterized (`Consensus/Proofs/Transition/Preregistrations.lean`; part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `processValidatorPreregistrationRequest_eq_ok_iff` and `processBuilderPreregistrationRequest_eq_ok_iff`: a request stores a record with its key, its credentials and, for a validator, its VRF root, expiring `PREREGISTRATION_EXPIRY_EPOCHS` after the current epoch, exactly when the list has room and the key has no record, and, for a validator, no validator holds the key and no pending deposit names it, or, for a builder, no builder holds it; a request that fails these checks leaves the state unchanged. The `_eq_error_iff` theorems give the one failure, an expiry epoch past 64 bits; `isPendingXmssKey_iff` reads the pending check.
+  `*_pubkeys_nodup`: each request, each validator or builder deposit that uses a record and the expiry keep at most one record per key.
+  `usePreregistration_eq_none_iff`: a record rejects a deposit request exactly from PQ, when the request's key derives a record's key and its credentials or the first 32 bytes of its signature differ.
+  `applyPendingDeposit_requestPubkey_of_lt_pq` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) replaces `applyPendingDeposit_hegota_requestPubkey`, at every fork before PQ.
+
 - In Lean on the PQ branch, a run that reaches no frame at an account keeps the transient storage of that account, so from Hegotá ECRECOVER returns nothing for a signer that has not vouched before the run, by EIP-8151 (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `RunReaches.getTransientStorage_eq_of_away`, `RunBurns.getTransientStorage_eq_of_away`, `getTransientStorage_processMessage_of_away` and `getTransientStorage_processCreateMessage_of_away` (`Execution/Proofs/Evm/Call/TransientStorageAway.lean`, new) state it at every reached frame and at the end of a call or a creation.
   `output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_of_unvouched` (`Execution/Proofs/Transactions/EcdsaDisabled.lean`): from Hegotá, a call to ECRECOVER gives empty output, also when it halts, for a signer whose code is neither empty nor an indicator of EIP-7702 and whose vouch slot holds 0; `output_runPrecompile_ecrecover_of_isEcdsaDisabledDelegation_of_unvouched` gives it for an indicator of EIP-7851.
