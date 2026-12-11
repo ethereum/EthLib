@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Proofs.List
 public import EthLib.Execution.Proofs.State.Tracker
 public import EthLib.Execution.Proofs.Transactions.Validity
 public import EthLib.Execution.Transactions.Settlement
@@ -299,6 +300,38 @@ theorem gasUsed_sub_le_transactionBlockGas {fork : Fork} (hFork : fork ≥ .glam
   simp only [transactionBlockGas, gasUsed, hFork, hPectra, ↓reduceIte]
   omega
 
+/-- From Glamsterdam, the refund counter changes none of the block counts of a transaction. -/
+theorem transactionBlockGas_refundCounter_eq {fork : Fork} (hFork : fork ≥ .glamsterdam)
+    (sender : Address) (tx : Transaction) (gasLeft refundCounter refundCounter' : Nat)
+    (stateGasUsed : Int) :
+    transactionBlockGas fork sender tx gasLeft refundCounter stateGasUsed =
+      transactionBlockGas fork sender tx gasLeft refundCounter' stateGasUsed := by
+  simp only [transactionBlockGas, hFork, ↓reduceIte]
+
+/-- From Glamsterdam, the two counts of a transaction add up to the larger of two amounts.
+
+The first is the gas used before the refund.
+
+The second is the call data floor plus the state gas, where a negative state gas counts as 0. -/
+theorem transactionBlockGas_execution_add_state {fork : Fork} (hFork : fork ≥ .glamsterdam)
+    (sender : Address) (tx : Transaction) (gasLeft refundCounter : Nat) (stateGasUsed : Int) :
+    (transactionBlockGas fork sender tx gasLeft refundCounter stateGasUsed).execution +
+        (transactionBlockGas fork sender tx gasLeft refundCounter stateGasUsed).state =
+      max (tx.gas.toNat - gasLeft) (calldataFloor fork sender tx + stateGasUsed.toNat) := by
+  simp only [transactionBlockGas, hFork, ↓reduceIte]
+  omega
+
+/-- From Glamsterdam, the execution gas of a transaction is within its gas limit iff its floor is.
+
+The execution gas is the gas used before the refund minus the state gas, and at least the floor. -/
+theorem transactionBlockGas_execution_le_gas_iff {fork : Fork} (hFork : fork ≥ .glamsterdam)
+    (sender : Address) (tx : Transaction) (gasLeft refundCounter : Nat) (stateGasUsed : Int) :
+    (transactionBlockGas fork sender tx gasLeft refundCounter stateGasUsed).execution ≤
+        tx.gas.toNat ↔
+      calldataFloor fork sender tx ≤ tx.gas.toNat := by
+  simp only [transactionBlockGas, hFork, ↓reduceIte]
+  omega
+
 /-- With no state gas, as before Glamsterdam, the gas used in the header is the execution gas. -/
 theorem BlockGas.gasUsed_of_state_eq_zero {counts : BlockGas} (h : counts.state = 0) :
     counts.gasUsed = counts.execution := by
@@ -333,87 +366,59 @@ theorem BlockGas.gasUsed_sum {parts : List BlockGas} (h : ∀ p ∈ parts, p.sta
     simp only [List.mem_cons, forall_eq_or_imp] at h
     simp [h.1, ih h.2]
 
-/-- From Glamsterdam, the block gas count is independent of the refund counter. -/
-theorem transactionBlockGas_refund_eq {fork : Fork} (glamsterdam : .glamsterdam ≤ fork)
-    (sender : Address) (tx : Transaction) (gasLeft refund refund' : Nat) (stateGasUsed : Int) :
-    transactionBlockGas fork sender tx gasLeft refund stateGasUsed =
-      transactionBlockGas fork sender tx gasLeft refund' stateGasUsed := by
-  simp only [transactionBlockGas, glamsterdam, ↓reduceIte]
-
-/-- From Glamsterdam, the total of both components is the larger of two amounts.
-
-They are gas used before refunds and the call data floor plus nonnegative state gas. -/
-theorem transactionBlockGas_execution_add_state {fork : Fork}
-    (glamsterdam : .glamsterdam ≤ fork) (sender : Address) (tx : Transaction)
-    (gasLeft refund : Nat) (stateGasUsed : Int) :
-    let counts := transactionBlockGas fork sender tx gasLeft refund stateGasUsed
-    counts.execution + counts.state =
-      max (tx.gas.toNat - gasLeft) (calldataFloor fork sender tx + stateGasUsed.toNat) := by
-  simp only [transactionBlockGas, glamsterdam, ↓reduceIte]
-  omega
-
-/-- From Glamsterdam, excess over the gas limit comes from the call data floor or state gas. -/
-theorem transactionBlockGas_gasUsed_sub_limit {fork : Fork}
-    (glamsterdam : .glamsterdam ≤ fork) (sender : Address) (tx : Transaction)
-    (gasLeft refund : Nat) (stateGasUsed : Int) :
-    (transactionBlockGas fork sender tx gasLeft refund stateGasUsed).gasUsed - tx.gas.toNat =
-      max (calldataFloor fork sender tx - tx.gas.toNat) (stateGasUsed.toNat - tx.gas.toNat) := by
-  simp only [transactionBlockGas, glamsterdam, ↓reduceIte, BlockGas.gasUsed]
-  omega
-
-/-- From Glamsterdam, the header count is within the limit iff both the floor and state gas are. -/
-theorem transactionBlockGas_gasUsed_le_limit_iff {fork : Fork}
-    (glamsterdam : .glamsterdam ≤ fork) (sender : Address) (tx : Transaction)
-    (gasLeft refund : Nat) (stateGasUsed : Int) :
-    (transactionBlockGas fork sender tx gasLeft refund stateGasUsed).gasUsed ≤ tx.gas.toNat ↔
-      calldataFloor fork sender tx ≤ tx.gas.toNat ∧ stateGasUsed.toNat ≤ tx.gas.toNat := by
-  have excess := transactionBlockGas_gasUsed_sub_limit glamsterdam sender tx gasLeft refund
-    stateGasUsed
-  omega
-
-/-- The header counts the larger of the execution and state totals. -/
+/-- The gas used in the header of some parts together is the larger of their two summed counts. -/
 theorem BlockGas.gasUsed_sum_eq_max (parts : List BlockGas) :
     (BlockGas.sum parts).gasUsed =
       max (parts.map (·.execution)).sum (parts.map (·.state)).sum := by
   rw [BlockGas.gasUsed, BlockGas.sum_execution, BlockGas.sum_state]
 
-private theorem sum_gasUsed_eq_totals (parts : List BlockGas) :
-    (parts.map BlockGas.gasUsed).sum =
-      (parts.map (·.execution)).sum + (parts.map fun p => p.state - p.execution).sum ∧
-    (parts.map BlockGas.gasUsed).sum =
-      (parts.map (·.state)).sum + (parts.map fun p => p.execution - p.state).sum := by
-  induction parts with
-  | nil => exact ⟨rfl, rfl⟩
-  | cons part rest ih =>
-    obtain ⟨execution, state⟩ := ih
-    simp only [List.map_cons, List.sum_cons, BlockGas.gasUsed]
-    constructor <;> omega
+/-- The larger count of one part is its execution gas plus the state gas above it. -/
+theorem BlockGas.gasUsed_eq_execution_add (counts : BlockGas) :
+    counts.gasUsed = counts.execution + (counts.state - counts.execution) := by
+  simp only [BlockGas.gasUsed]
+  omega
 
-/-- Summing the header counts of the parts overcounts the block by the smaller excess total. -/
+/-- The larger count of one part is its state gas plus the execution gas above it. -/
+theorem BlockGas.gasUsed_eq_state_add (counts : BlockGas) :
+    counts.gasUsed = counts.state + (counts.execution - counts.state) := by
+  simp only [BlockGas.gasUsed]
+  omega
+
+/-- Adding the larger count of each part overcounts the block by the smaller of two totals.
+
+One total adds the execution gas above the state gas in each part, the other the reverse. -/
 theorem BlockGas.sum_gasUsed_sub_gasUsed_sum (parts : List BlockGas) :
     (parts.map BlockGas.gasUsed).sum - (BlockGas.sum parts).gasUsed =
       min (parts.map fun p => p.execution - p.state).sum
         (parts.map fun p => p.state - p.execution).sum := by
-  obtain ⟨execution, state⟩ := sum_gasUsed_eq_totals parts
+  have hExecution : (parts.map BlockGas.gasUsed).sum =
+      (parts.map (·.execution)).sum + (parts.map fun p => p.state - p.execution).sum := by
+    rw [← sum_map_add]
+    exact congrArg _ (List.map_congr_left fun p _ => BlockGas.gasUsed_eq_execution_add p)
+  have hState : (parts.map BlockGas.gasUsed).sum =
+      (parts.map (·.state)).sum + (parts.map fun p => p.execution - p.state).sum := by
+    rw [← sum_map_add]
+    exact congrArg _ (List.map_congr_left fun p _ => BlockGas.gasUsed_eq_state_add p)
   rw [BlockGas.gasUsed_sum_eq_max]
   omega
 
-/-- The header counts add to the block count iff the same component dominates every part. -/
+/-- The larger counts of the parts add to that of the block iff one count leads in every part.
+
+The leading count is the same in every part, and a tie counts for either. -/
 theorem BlockGas.sum_gasUsed_eq_gasUsed_sum_iff (parts : List BlockGas) :
     (parts.map BlockGas.gasUsed).sum = (BlockGas.sum parts).gasUsed ↔
       (∀ p ∈ parts, p.execution ≤ p.state) ∨ (∀ p ∈ parts, p.state ≤ p.execution) := by
-  have shortfall := BlockGas.sum_gasUsed_sub_gasUsed_sum parts
-  obtain ⟨execution, state⟩ := sum_gasUsed_eq_totals parts
-  have bound : (BlockGas.sum parts).gasUsed ≤ (parts.map BlockGas.gasUsed).sum := by
+  have hExcess := BlockGas.sum_gasUsed_sub_gasUsed_sum parts
+  have hLe : (BlockGas.sum parts).gasUsed ≤ (parts.map BlockGas.gasUsed).sum := by
     rw [BlockGas.gasUsed_sum_eq_max]
-    omega
-  have nonnegative (f : BlockGas → Nat) :
-      (parts.map f).sum = 0 ↔ ∀ p ∈ parts, f p = 0 := by
+    exact Nat.max_le.mpr ⟨sum_map_le_sum_map fun _ _ => Nat.le_max_left _ _,
+      sum_map_le_sum_map fun _ _ => Nat.le_max_right _ _⟩
+  have hZero (f : BlockGas → Nat) : (parts.map f).sum = 0 ↔ ∀ p ∈ parts, f p = 0 := by
     simp [List.sum_eq_zero_iff_forall_eq_nat]
-  have executionZero := nonnegative (fun p => p.execution - p.state)
-  have stateZero := nonnegative (fun p => p.state - p.execution)
-  simp only [Nat.sub_eq_zero_iff_le] at executionZero stateZero
-  rw [← executionZero, ← stateZero]
+  have hExecutionZero := hZero fun p => p.execution - p.state
+  have hStateZero := hZero fun p => p.state - p.execution
+  simp only [Nat.sub_eq_zero_iff_le] at hExecutionZero hStateZero
+  rw [← hExecutionZero, ← hStateZero]
   omega
 
 /-! ## The changes to the state -/
