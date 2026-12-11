@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.HonestProposer
 public import EthLib.Consensus.Proofs.HonestAggregateSignatures
 public import EthLib.Consensus.Proofs.Gossip.Attestation
+public import EthLib.Consensus.Proofs.Transition.SigningContextKept
 import EthLib.Base.Proofs.Forall2
 import EthLib.Consensus.Proofs.Accessors
 import EthLib.Consensus.Proofs.BeaconApi.Pool
@@ -611,5 +612,65 @@ theorem onChainAggregate_checks_of_gossip (electra : .pectra ≤ fork)
       (fun aggregate member => ?_) attesters disjoint joined⟩
   obtain ⟨-, -, _, -, pass⟩ := each aggregate member
   exact pass.valid
+
+/-- From Electra, within one fork, the attestation that gossip-accepted aggregates join into passes
+the two checks at the state of a block.
+
+The checks are `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks.
+
+The state that gossip reads for the vote and the state of the block follow one common state by runs.
+-/
+theorem onChainAggregate_checks_of_gossip_of_runKept (electra : .pectra ≤ fork)
+    {config : Config} {seen : Seen} {store : Store preset fork} {statuses : PayloadStatuses}
+    {currentTimeMs : UInt64} {signedAggregates : List (SignedAggregateAndProof preset fork)}
+    {data : AttestationData} {attestation : Attestation preset fork}
+    {common block : BeaconState preset fork}
+    (sameData : ∀ signed ∈ signedAggregates, signed.message.aggregate.data = data)
+    (accepted : ∀ signed ∈ signedAggregates, validateAggregateAndProof config .bls seen store
+      statuses signed currentTimeMs = .ok .accept)
+    (head : store.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch =
+      .ok state)
+    (within : state.RegistryWithinLimit)
+    (fits : (getActiveValidatorIndices state (computeEpochAtSlot preset data.slot)).length *
+      ((getCommitteeCountPerSlot state (computeEpochAtSlot preset data.slot)).toNat *
+        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    (distinct : ((signedAggregates.map (·.message.aggregate)).flatMap fun aggregate =>
+        getCommitteeIndices (aggregate.committeeBits electra)).Nodup)
+    (joined : computeOnChainAggregate electra (signedAggregates.map (·.message.aggregate)) =
+      .ok (some attestation))
+    -- The vote state and the state of the block follow the common state by runs.
+    (voteRun : RunKept common state) (blockRun : RunKept common block)
+    (voteContext : SigningContextKept common state)
+    (blockContext : SigningContextKept common block)
+    -- The epoch of the slot is within the bounds of `RunKept.committees_agree`.
+    (final : (computeEpochAtSlot preset data.slot).toNat ≤
+      (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    (fixed : computeEpochAtSlot preset data.slot ≤ activityFixedEpoch common)
+    (voteInRing : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
+      (computeEpochAtSlot preset data.slot).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (blockInRing : (getCurrentEpoch block).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
+      (computeEpochAtSlot preset data.slot).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
+    checkAttestationCommittees block attestation = .ok () ∧
+      ∃ indexed, getIndexedAttestation block attestation = .ok indexed ∧
+        isValidIndexedAttestation config .bls block indexed = .ok true := by
+  obtain ⟨checked, valid⟩ := onChainAggregate_checks_of_gossip electra sameData accepted head
+    within fits distinct joined
+  -- The attestation has the shared data, and gossip checked that its target is its slot's epoch.
+  obtain ⟨ordered, permuted, -, -, -, -, -, first, firstHead, firstData⟩ :=
+    computeOnChainAggregate_spec joined
+  obtain ⟨signed, signedMember, signedEq⟩ :=
+    List.mem_map.mp (permuted.mem_iff.mp (List.mem_map_of_mem (List.mem_of_head? firstHead)))
+  have attestationData : attestation.data = data :=
+    firstData.trans (signedEq ▸ sameData signed signedMember)
+  obtain ⟨-, index, -, inCommittee⟩ :=
+    validateAggregateAndProof_eq_accept_of_electra electra (accepted signed signedMember)
+  obtain ⟨_, -, pass⟩ := AggregateChecksPass.of_accept inCommittee
+  have slotEpoch : attestation.data.target.epoch =
+      computeEpochAtSlot preset attestation.data.slot := by
+    rw [attestationData, ← sameData signed signedMember]
+    exact pass.slotEpoch
+  rw [← attestationData] at final fixed voteInRing blockInRing
+  exact voteRun.attestationChecks electra blockRun voteContext blockContext final fixed
+    voteInRing blockInRing slotEpoch checked valid
 
 end EthLib.Consensus
