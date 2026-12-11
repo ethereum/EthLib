@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, nine more consensus rules get their contract, mostly in two new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `Consensus/Proofs/Transition/UpgradePq/Contract.lean`: the fields of the upgrade to PQ from the Heze state and the computed parts; the fields that the Heze state alone gives form a parent structure of the upgrade contract; a migrated validator stated through the last registration of its index.
+  `Consensus/Proofs/Transition/PqRegistrationContracts.lean`: at Heze, one PQ registration request of a validator or a builder, and the PQ registration requests of a payload as two folds, with the exact condition of failure; before Heze they change nothing.
+  `Consensus/Proofs/DataAvailability/PartialSidecarSize.lean`: from Gloas, a serialized partial sidecar within the blob limit of an epoch never exceeds the largest size that the spec computes, and a sidecar that covers the largest blob limit reaches it.
+  `Consensus/Proofs/HonestPqContracts.lean`: the leaves, nodes and node hash of the VRF tree of a seed, and when a node has a value.
+  `Consensus/Proofs/DepositTreeParts.lean`: the root of a deposit snapshot, accepted exactly when its count and roots fit the tree.
+
 - In Lean on the PQ branch, sixteen more consensus rules get their contract, and the builders of the upgrade to PQ get a full one, mostly in four new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   Three claims use existing theorems: the VRF root of a seed, a builder registration removed from PQ, and the preregistration requests before PQ.
   `Consensus/Proofs/Transition/UpgradePq/Contract.lean`: the upgrade of a Heze state to PQ, field by field, with the conditions under which it succeeds, and the builders it computes.
@@ -3129,6 +3136,9 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, `getAggregateXmssSignatures_ok` (`Consensus/Proofs/HonestAggregateSignatures.lean`) is removed: the forward direction of `getAggregateXmssSignatures_eq_ok_iff` states it, and `committeeSingles_find?` (new) turns one search into the other (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  The upgrade contract `UpgradedToPq` now extends `CarriedToPq` (new), so its anonymous constructor takes the carried fields as one first argument; field names are unchanged.
 
 - In Lean on the PQ branch, the rule `FrameStepRules.tstore` (`Execution/Proofs/Evm/Call/StepRules.lean`) asks only for a write at the account of the frame, the only one that TSTORE makes; an instance drops the address argument.
   `RunsAway` moves from `Execution/Proofs/Evm/Call/StorageAway.lean` to `Execution/Proofs/Evm/Call/BurnRun.lean`, in the same namespace.
