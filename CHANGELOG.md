@@ -9,6 +9,19 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the simplified SWU map of the hash to G2 equals a model of RFC 9380 §6.6.2, for every square root that is correct on the squares (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Cryptography/Proofs/Models/Rfc9380Sswu.lean` (new) holds the model over any field, with `Models.Rfc9380Sswu.map_mul_self`, `Models.Rfc9380Sswu.isSquare_g_x` and `Models.Rfc9380Sswu.isSquare_g_x1_or_x2`: over a finite field, with `Z` not a square and `g(B / (Z A))` a square, the map always gives a point of the curve.
+  These theorems need no `A ≠ 0`, though at `A = 0` the model divides by zero as Lean does and is not the RFC's map.
+  `Models.Rfc9380Sswu.map_eq_of_sqrt` (same file) shows that the point does not depend on the square root when `sgn0` tells a root from its negation.
+  `Models.Rfc9380Sswu.g_x2` (same file) gives `g(x2) = Z^3 u^6 g(x1)` for `A ≠ 0` and away from the exceptional case, and `Models.Rfc9380Sswu.isSquare_mul_of_not_isSquare` that two non-squares of a finite field multiply to a square.
+  `SignedRoot.signed_neg` and `SignedRoot.signed_eq_of_mul_self_eq` (new, `Cryptography/Proofs/SignedRoot.lean`) show that step 9 gives one value for both roots of a square; the model and the hash to G2 both read them.
+  `Affine.simpleSwu_eq_map_of_sqrt` (new, `Cryptography/Proofs/Bls/SimpleSwuModel.lean`) ties the map as written to the model on `E'`, through `Z_not_isSquare` and `isSquare_g_exceptional` (new, same file), and `swuX1_eq_spec`, `swuX2_eq_spec` and `swuG_eq_spec` (new, same file) equate `x1`, `x2` and `g` with the model's.
+  `sgn0_eq_spec` (new, same file) shows that the library's `sgn0` is `Models.Rfc9380Sswu.sgn0Fp2`, `sgn0` of §4.1 for `m = 2`.
+  `Affine.simpleSwu_eq_map_rfc` (new, same file) states the map with that `sgn0` and the constants of §8.8.2 as the RFC writes them, which `Z_eq_spec`, `Aprime_eq_spec` and `Bprime_eq_spec` (new, same file) prove equal to the library's.
+  `simpleSwu_eq_map_rfc` (new, same file) states the same of the specification's map, read in affine coordinates, and `bprime_ne_zero` (new, same file) states that `B'` is not zero.
+  The 3-isogeny of Appendix E.3 has no model yet.
+  `affine_of_sqrt_x1`, `affine_of_sqrt_x2` and `aprime_ne_zero` (`Cryptography/Proofs/Bls/HashToCurve.lean`) become public, with their statements unchanged, `exists_sqrt_swuG_exceptional` (new, same file) gives the root of the exceptional case, and `sgn0_neg_ne` (new, same file) states that `sgn0` tells `y` from `-y`.
+
 - In Lean, `onPayloadAttestationMessage_of_getPtcAssignment_of_dutySigned` (new, `Consensus/Proofs/HonestPtcSeat.lean`) shows that, from Gloas, the handler takes the message of a PTC member that signs under the state of its duty, when that state, the state of the block and their common state are at one fork (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `signAtEpoch_eq_of_versionAt` (new, `Consensus/Proofs/HonestValidator.lean`) gives one signature at an epoch in two states that read one fork version there and one genesis validators root.
   `SigningContextKept.of_chainSteps` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) builds the signing context from chain steps that start and end at one fork.

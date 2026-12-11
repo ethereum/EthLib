@@ -1,23 +1,22 @@
 module
 
-public import EthLib.Cryptography.Proofs.ShortWeierstrass
 public import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
 
 /-!
-# Proofs: the simplified SWU map of RFC 9380 lands on its curve
+# The simplified SWU map as RFC 9380 writes it
 
 The model follows [RFC 9380 §6.6.2][sswu] over any field, for the curve `y^2 = x^3 + A x + B`.
 
-Over a finite field, when `Z` is not a square and `g(B / (Z A))` is, it always finds a point of the curve.
+It covers §6.6.2 and the sign of §4.1, and imports nothing from the implementation.
+
+Over a finite field, when `Z` is not a square and `g(B / (Z A))` is, it always finds a point.
 
 [sswu]: https://www.rfc-editor.org/rfc/rfc9380#section-6.6.2
 -/
 
 @[expose] public section
 
-namespace EthLib.Cryptography.SimpleSwu
-
-open ShortWeierstrass
+namespace EthLib.Cryptography.Models.Rfc9380Sswu
 
 variable {F : Type*} [Field F] [DecidableEq F]
 
@@ -102,14 +101,13 @@ theorem isSquare_g_x1_or_x2 [Fintype F] {A B Z : F} (hA : A ≠ 0)
     linear_combination hr
   exact isSquare_mul_of_not hc h1
 
-/-- The map of RFC 9380 §6.6.2 gives a point of `y^2 = x^3 + A x + B`, under its side conditions.
+/-- The map of RFC 9380 §6.6.2 gives a point `(x, y)` with `y^2 = g(x)`, under its side conditions.
 
 It holds for any choice of square root, and any `sgn0`. -/
-theorem map_equation [Fintype F] {sqrt : F → F} (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a)
+theorem map_mul_self [Fintype F] {sqrt : F → F} (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a)
     (sgn0 : F → Bool) {A B Z : F} (hA : A ≠ 0) (hZ : ¬IsSquare Z)
     (hgZ : IsSquare (g A B (B / (Z * A)))) (u : F) :
-    (curve A B).Equation (map sqrt sgn0 A B Z u).1 (map sqrt sgn0 A B Z u).2 := by
-  rw [equation_iff]
+    (map sqrt sgn0 A B Z u).2 * (map sqrt sgn0 A B Z u).2 = g A B (map sqrt sgn0 A B Z u).1 := by
   -- The abscissa that the map takes has a square `g`, so `y^2 = g(x)` up to the sign of `y`.
   have square : IsSquare (g A B (x A B Z u)) := by
     unfold x
@@ -123,8 +121,7 @@ theorem map_equation [Fintype F] {sqrt : F → F} (hsqrt : ∀ a, IsSquare a →
     simp only [map]
     split <;> ring
   rw [sign, hy]
-  simp only [map, g]
-  ring
+  rfl
 
 /-! ## `sgn0` fixes the root -/
 
@@ -160,4 +157,4 @@ theorem map_eq_of_sqrt [Fintype F] {sqrt sqrt' : F → F}
   · rw [same]
   · rw [opposite, signed_neg sgn0 hsgn]
 
-end EthLib.Cryptography.SimpleSwu
+end EthLib.Cryptography.Models.Rfc9380Sswu

@@ -81,7 +81,7 @@ public import EthLib.Cryptography.Proofs.MillerReciprocity
 public import EthLib.Cryptography.Proofs.MillerUnique
 public import EthLib.Cryptography.Proofs.MillerAte
 public import EthLib.Cryptography.Proofs.ScaledCurve
-public import EthLib.Cryptography.Proofs.SimpleSwu
+public import EthLib.Cryptography.Proofs.Models.Rfc9380Sswu
 
 /-!
 # `EthLib.Cryptography.Proofs`

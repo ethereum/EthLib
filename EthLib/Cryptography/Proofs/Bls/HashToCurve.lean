@@ -82,7 +82,7 @@ def swuX1 {F : Type} [BaseField F] (u : Fp2 F) : Fp2 F :=
 def swuX2 {F : Type} [BaseField F] (u : Fp2 F) : Fp2 F :=
   Z * (u * u) * swuX1 u
 
-private theorem aprime_ne_zero : Aprime ≠ (0 : Fp2) := by
+theorem aprime_ne_zero : Aprime ≠ (0 : Fp2) := by
   decide_eq_at_model [Aprime]
 
 private theorem swuG_x2_aux (t A B invA invD : Fp2)
@@ -168,6 +168,12 @@ private def sqrtNormGx1Zero : Fp :=
 private theorem sqrtNormGx1Zero_sq :
     sqrtNormGx1Zero * sqrtNormGx1Zero = Fp2.norm (swuG (Bprime * zaInv)) := by
   decide_eq_at_model [sqrtNormGx1Zero, swuG, Aprime, Bprime, zaInv]
+
+/-- In the exceptional case of §6.6.2, `g(B' / (Z A'))` has a square root in `Fp2`. -/
+theorem exists_sqrt_swuG_exceptional :
+    ∃ c, Fp2.sqrt (swuG (Bprime * ((Z : Fp2) * Aprime).inverse)) = some c := by
+  rw [za_inverse_eq]
+  exact sqrt_of_norm_sq sqrtNormGx1Zero_sq
 
 private theorem norm_gx2_sq_zmod {nz nu ng sz sg : ZMod Fp.modulus}
     (hsz : sz * sz = -nz) (hsg : sg * sg = -ng) :
@@ -302,7 +308,7 @@ private theorem simpleSwu_cases {F : Type} [BaseField F] (u : Fp2 F)
   h _ _ _ _ _ _ rfl rfl rfl rfl rfl rfl
 
 /-- When `g(x1)` has a root, the map of §6.6.2 returns `x1` and that root, up to sign. -/
-private theorem affine_of_sqrt_x1 {F : Type} [BaseField F] (u y : Fp2 F)
+theorem affine_of_sqrt_x1 {F : Type} [BaseField F] (u y : Fp2 F)
     (h : Fp2.sqrt (swuG (swuX1 u)) = some y) :
     Affine.simpleSwu u = .ok (swuX1 u, if Fp2.sgn0 u = Fp2.sgn0 y then y else -y) := by
   unfold swuG swuX1 at h
@@ -312,7 +318,7 @@ private theorem affine_of_sqrt_x1 {F : Type} [BaseField F] (u y : Fp2 F)
   rfl
 
 /-- When only `g(x2)` has a root, the map of §6.6.2 returns `x2` and that root, up to sign. -/
-private theorem affine_of_sqrt_x2 {F : Type} [BaseField F] (u y : Fp2 F)
+theorem affine_of_sqrt_x2 {F : Type} [BaseField F] (u y : Fp2 F)
     (h1 : Fp2.sqrt (swuG (swuX1 u)) = none) (h : Fp2.sqrt (swuG (swuX2 u)) = some y) :
     Affine.simpleSwu u = .ok (swuX2 u, if Fp2.sgn0 u = Fp2.sgn0 y then y else -y) := by
   unfold swuG swuX1 at h1
@@ -338,7 +344,7 @@ private theorem fp_sgn0_neg {a : Fp} (h : a ≠ 0) : BaseField.sgn0 (-a) = !Base
     simp [h2, h3]
 
 /-- Negating a nonzero element of `Fp2` flips its sign `sgn0`. -/
-private theorem fp2_sgn0_neg {y : Fp2} (hy : y ≠ 0) : Fp2.sgn0 (-y) = !Fp2.sgn0 y := by
+theorem fp2_sgn0_neg {y : Fp2} (hy : y ≠ 0) : Fp2.sgn0 (-y) = !Fp2.sgn0 y := by
   simp only [Fp2.sgn0, Fp2.neg_c0, Fp2.neg_c1, Fp.baseField_isZero]
   by_cases hc0 : y.c0 = 0
   -- When `y0 = 0`, the sign is that of `y1`, which is not 0.

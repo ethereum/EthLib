@@ -1,0 +1,132 @@
+module
+
+public import EthLib.Cryptography.Proofs.Bls.HashToCurve
+public import EthLib.Cryptography.Proofs.Bls.TwistFrobenius
+public import EthLib.Cryptography.Proofs.Models.Rfc9380Sswu
+public import EthLib.Cryptography.Proofs.PowMod
+
+/-!
+# Proofs: the map of the hash to G2 is the simplified SWU map of RFC 9380
+
+Source: RFC 9380 §4.1, §6.6.2 and §8.8.2.
+
+The map of §6.6.2 as written, on `E'` with `Z = -(2 + i)`, equals the model over the field `Fp2`.
+
+It does so for every choice of square root, since `Z` and `g(B' / (Z A'))` meet the side conditions.
+
+The 3-isogeny of Appendix E.3 has no model here; only the map onto `E'` is compared.
+-/
+
+@[expose] public section
+
+namespace EthLib.Cryptography.Bls.HashToCurve
+
+open EthLib.Cryptography.Bls
+open EthLib.Cryptography.Models
+
+local notation "I" => (Fp2.i : Fp2)
+
+/-! ## The side conditions of §6.6.2 for `E'` -/
+
+/-- `Z = -(2 + i)` is not a square in `Fp2`, as RFC 9380 §8.8.2 requires.
+
+Its norm is 5, and 5 is not a square modulo `p`. -/
+theorem Z_not_isSquare : ¬IsSquare (Z : Fp2) := by
+  rintro ⟨r, hr⟩
+  have hn := congrArg Fp2.norm hr
+  rw [Fp2.norm_mul, show Fp2.norm (Z : Fp2) = Fp.ofNat 5 by
+    decide_eq_at_model [Z, Fp2.norm]] at hn
+  have hz := congrArg Fp.toZMod hn
+  push_toZMod at hz
+  -- The kernel computes `5^((p - 1) / 2) ≠ 1`, Euler's criterion for a non-square.
+  exact PowMod.pow_ne_natCast 2 5 (by decide) (by decide) (by decide +kernel)
+    (Fp.toZMod (Fp2.norm r)) (by rw [pow_two, Nat.cast_ofNat, ← hz])
+
+/-- `g(B' / (Z A'))` is a square in `Fp2`, the other side condition of RFC 9380 §6.6.2. -/
+theorem isSquare_g_exceptional :
+    IsSquare (Rfc9380Sswu.g (Aprime : Fp2) Bprime (Bprime / (Z * Aprime))) := by
+  obtain ⟨c, hc⟩ := exists_sqrt_swuG_exceptional
+  refine ⟨c, ?_⟩
+  rw [Fp2.sqrt_mul_self hc, Fp2.div_eq_mul_inverse]
+  simp only [swuG, Rfc9380Sswu.g]
+  ring
+
+/-! ## The map as written is the model -/
+
+/-- A square root of `Fp2` that the model can use: the library's, and 0 off the squares. -/
+noncomputable def sqrtOrZero (a : Fp2) : Fp2 :=
+  (Fp2.sqrt a).getD 0
+
+/-- On a square, the root squares back. -/
+theorem sqrtOrZero_mul_self {a : Fp2} (h : IsSquare a) : sqrtOrZero a * sqrtOrZero a = a := by
+  obtain ⟨b, hb⟩ := h
+  obtain ⟨c, hc⟩ := Fp2.sqrt_complete hb.symm
+  simp only [sqrtOrZero, hc, Option.getD_some]
+  exact Fp2.sqrt_mul_self hc
+
+/-- `sgn0` of RFC 9380 §4.1 tells a nonzero `y` from `-y`. -/
+theorem sgn0_neg_ne {y : Fp2} (hy : y ≠ 0) : Fp2.sgn0 (-y) ≠ Fp2.sgn0 y := by
+  rw [fp2_sgn0_neg hy]
+  cases Fp2.sgn0 y <;> decide
+
+/-- The first abscissa of the map as written is the model's `x1`, RFC 9380 §6.6.2 steps 1 to 3. -/
+theorem swuX1_eq (u : Fp2) : swuX1 u = Rfc9380Sswu.x1 (Aprime : Fp2) Bprime Z u := by
+  unfold swuX1
+  dsimp only
+  have hd : Z * (u * u) * (Z * (u * u)) + Z * (u * u) = (Z : Fp2) ^ 2 * u ^ 4 + Z * u ^ 2 := by
+    ring
+  rw [hd]
+  unfold Rfc9380Sswu.x1
+  dsimp only
+  by_cases h : (Z : Fp2) ^ 2 * u ^ 4 + Z * u ^ 2 = 0
+  · rw [ite_eq_left (Fp2.isZero_iff.mpr h), ite_eq_left (by rw [h, inv_zero])]
+  · rw [ite_eq_right (fun t => h (Fp2.isZero_iff.mp t)), ite_eq_right (inv_ne_zero h),
+      Fp2.one_eq_one, ← Fp2.inv_eq_inverse]
+
+/-- The second abscissa is the model's `x2`, RFC 9380 §6.6.2 step 5. -/
+theorem swuX2_eq (u : Fp2) : swuX2 u = Rfc9380Sswu.x2 (Aprime : Fp2) Bprime Z u := by
+  rw [swuX2, swuX1_eq, Rfc9380Sswu.x2]
+  ring
+
+/-- `g` of the map as written is the model's `g`. -/
+theorem swuG_eq (x : Fp2) : swuG x = Rfc9380Sswu.g (Aprime : Fp2) Bprime x := by
+  rw [swuG, Rfc9380Sswu.g]
+  ring
+
+/-- The map of §6.6.2 as written gives the point of the model, with the library's square root.
+
+By `Rfc9380Sswu.map_eq_of_sqrt`, any other choice of square root gives the same point. -/
+theorem Affine.simpleSwu_eq_map (u : Fp2) :
+    Affine.simpleSwu u = .ok (Rfc9380Sswu.map sqrtOrZero Fp2.sgn0 Aprime Bprime Z u) := by
+  simp only [Rfc9380Sswu.map, Rfc9380Sswu.x]
+  cases h1 : Fp2.sqrt (swuG (swuX1 u)) with
+  | some y =>
+    -- `g(x1)` has the root `y`, so both take `x1` and the root `y`.
+    have square :
+        IsSquare (Rfc9380Sswu.g (Aprime : Fp2) Bprime (Rfc9380Sswu.x1 Aprime Bprime Z u)) :=
+      ⟨y, by rw [← swuX1_eq, ← swuG_eq, Fp2.sqrt_mul_self h1]⟩
+    rw [affine_of_sqrt_x1 u y h1]
+    simp only [square, ↓reduceIte]
+    rw [← swuX1_eq, ← swuG_eq, sqrtOrZero, h1, Option.getD_some]
+  | none =>
+    -- `g(x1)` is not a square, so both take `x2`, whose `g` has a root by completeness.
+    have notSquare :
+        ¬IsSquare (Rfc9380Sswu.g (Aprime : Fp2) Bprime (Rfc9380Sswu.x1 Aprime Bprime Z u)) := by
+      rintro ⟨b, hb⟩
+      rw [← swuX1_eq, ← swuG_eq] at hb
+      exact Fp2.sqrt_eq_none_iff.mp h1 b hb.symm
+    obtain ⟨y, h2⟩ := (simpleSwu_sqrt_complete u).resolve_left (fun ⟨_, h⟩ => by simp [h1] at h)
+    rw [affine_of_sqrt_x2 u y h1 h2]
+    simp only [notSquare, ↓reduceIte]
+    rw [← swuX2_eq, ← swuG_eq, sqrtOrZero, h2, Option.getD_some]
+
+/-- The map of §6.6.2 as written gives the point of the model, for every choice of square root.
+
+The side conditions of §6.6.2 hold for `E'`, so the model's point does not depend on the root. -/
+theorem Affine.simpleSwu_eq_map_of_sqrt {sqrt : Fp2 → Fp2}
+    (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a) (u : Fp2) :
+    Affine.simpleSwu u = .ok (Rfc9380Sswu.map sqrt Fp2.sgn0 Aprime Bprime Z u) := by
+  rw [Affine.simpleSwu_eq_map, Rfc9380Sswu.map_eq_of_sqrt (fun _ h => sqrtOrZero_mul_self h) hsqrt
+    Fp2.sgn0 (fun _ hy => sgn0_neg_ne hy) aprime_ne_zero Z_not_isSquare isSquare_g_exceptional]
+
+end EthLib.Cryptography.Bls.HashToCurve
