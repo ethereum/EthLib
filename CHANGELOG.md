@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, withdrawal requests raise the pending partial withdrawals of a validator only within its balance above `MIN_ACTIVATION_BALANCE`.
+  `Consensus/Proofs/Transition/Requests.lean`: `foldlM_processWithdrawalRequest_pendingPartialWithdrawalTotal` states that a run of withdrawal requests keeps the balance of a validator and never lowers its pending total.
+  When the run raises that total, the total plus `MIN_ACTIVATION_BALANCE` fits in the balance.
+  `pendingPartialWithdrawalTotal` (new) is that total in natural numbers.
+  `requestPartialWithdrawal_cases` (new) states that a partial withdrawal leaves the state or appends one entry.
+  The entry withdraws the lesser of the excess balance and the amount requested.
+  `canRequest_eq_ok_true_iff`, `withdrawalRequest_cases_owed` and `pendingPartialWithdrawals_initiateValidatorExit` are new; `isActiveValidator_of_canRequest` and `withdrawalRequest_cases` now follow from the first two.
+
 - In Lean on the PQ branch, a failed queueing of a consolidation is characterized, from Electra.
   `queueConsolidation_eq_error_iff` (`Consensus/Proofs/Transition/Requests.lean`) gives the first of its four checked steps to fail, with the results of the steps before it.
 
