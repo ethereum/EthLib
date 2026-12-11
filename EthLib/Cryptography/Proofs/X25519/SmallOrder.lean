@@ -9,7 +9,7 @@ public import EthLib.Cryptography.Proofs.X25519.Ladder
 
 This module proves it for every key and every point of order dividing 8, on the curve or a twist.
 
-No theorem shows that the input `p - 1`, with `p = 2^255 - 19`, is such a point of the twist.
+No theorem shows that `p - 1`, with `p = 2^255 - 19`, is the u-coordinate of such a point there.
 
 This is a derived fact about the ladder, not a rule of the RFC.
 
@@ -29,7 +29,7 @@ theorem x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero (key u : Key)
     (P : curve25519.Point) (hu : toZMod (decodeUCoordinate u) = uCoord P) (h8 : 8 • P = 0) :
     x25519 key u = encodeUCoordinate 0 := by
   -- A clamped scalar is a multiple of 8, so it sends the point to the point at infinity.
-  rw [x25519_eq_encodeUCoordinate_of_decodeUCoordinate key u P hu,
+  rw [x25519_eq_encodeUCoordinate_of_decodeUCoordinate_eq key u P hu,
     decodeScalar_nsmul_eq_zero key h8]
   rfl
 
@@ -43,7 +43,7 @@ theorem x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero_twist {B : ZMod m
     (hu : toZMod (decodeUCoordinate u) = twistUCoord B Q) (h8 : 8 • Q = 0) :
     x25519 key u = encodeUCoordinate 0 := by
   -- A clamped scalar is a multiple of 8, so it sends the point to the point at infinity.
-  rw [x25519_eq_encodeUCoordinate_of_decodeUCoordinate_twist hB key u Q hu,
+  rw [x25519_eq_encodeUCoordinate_of_decodeUCoordinate_eq_twist hB key u Q hu,
     decodeScalar_nsmul_eq_zero key h8]
   rfl
 

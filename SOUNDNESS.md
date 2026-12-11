@@ -1030,8 +1030,10 @@ The differential addition needs the u-coordinate of the difference of its two po
 `ladder_represents` takes a point `P` whose u-coordinate is not `0` and a scalar `k` below `2 ^ 255`.
 After the pending swap, the ladder ends with projective u-coordinates of `[k] P` and `[k + 1] P`.
 `x25519_encodeUCoordinate` follows, for every point `P` of the curve: X25519 of the encoded u-coordinate of `P` encodes the u-coordinate of `[k] P` for the clamped scalar `k`, and `0` when `[k] P` is the point at infinity.
-A point whose u-coordinate is `0` is the point at infinity or `(0, 0)`, and its double is zero (`two_nsmul_eq_zero_of_uCoord_eq_zero`, `Proofs/MontgomeryCurve.lean`), so the theorem needs no premise on `P`.
-`x25519_eq_encodeUCoordinate_of_decodeUCoordinate` states the same for any 32 bytes that decode to the u-coordinate of `P`.
+A point whose u-coordinate is `0` is the point at infinity or `(0, 0)`, and its double is zero (`two_nsmul_eq_zero_of_uCoord_eq_zero`, `Proofs/MontgomeryCurve.lean`).
+A clamped scalar is even, so it sends such a point to the point at infinity, and X25519 of `0` is `0`.
+So the theorem needs no premise on `P`.
+`x25519_eq_encodeUCoordinate_of_decodeUCoordinate_eq` states the same for any 32 bytes that decode to the u-coordinate of `P`.
 `modulus_prime` and `order_prime` prove, by Pratt certificates that the kernel checks, that `2 ^ 255 - 19` and the order `ℓ` of RFC 7748 §4.1 are prime.
 `addOrderOf_basePoint` proves that the base point `(9, v)` has order `ℓ`, from one run of the ladder that the kernel evaluates.
 `uCoord_decodeScalar_smul_ne_zero` proves that `[k] B` has a u-coordinate other than `0` for every clamped scalar `k`, since `k` is a multiple of 8 with `2 ^ 254 ≤ k < 2 ^ 255 < 8 ℓ`.
@@ -1057,7 +1059,7 @@ X25519 accepts a u-coordinate on the quadratic twist of the curve, and the theor
 The curve itself is the case `B = 1` (`curve_eq_twist`).
 `TwistRepresents.double` and `TwistRepresents.diffAdd` prove the two formulas of the ladder on it, since the formulas do not read `B`.
 `x25519_encodeUCoordinate_twist` (`Proofs/X25519/Ladder.lean`) follows, for `A = 486662` and each `B` other than `0`: X25519 of the encoded u-coordinate of a point `Q` of that curve encodes the u-coordinate of `[k] Q` for the clamped scalar `k`.
-`x25519_eq_encodeUCoordinate_of_decodeUCoordinate_twist` states the same for any 32 bytes that decode to the u-coordinate of `Q`.
+`x25519_eq_encodeUCoordinate_of_decodeUCoordinate_eq_twist` states the same for any 32 bytes that decode to the u-coordinate of `Q`.
 The quadratic twist of Curve25519 is the case `B = 2` (`curve25519Twist`, `Proofs/X25519/Twist.lean`): `not_isSquare_two` proves that `2` is not a square modulo `p`, which is 5 modulo 8.
 `exists_uCoord_eq_of_isSquare` proves that `u` is the u-coordinate of a point of the curve when `u^3 + A u^2 + u` is a square modulo `p`.
 `exists_twistUCoord_eq_of_not_isSquare` proves that it is the u-coordinate of a point of the twist when that value is not a square.

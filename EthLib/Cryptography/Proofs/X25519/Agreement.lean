@@ -331,7 +331,7 @@ theorem addOrderOf_basePoint : addOrderOf basePoint = order := by
 /-- The public key encodes the u-coordinate of `[k] B`, for the clamped scalar `k`. -/
 theorem publicKey_eq (key : Key) :
     publicKey key = encodeUCoordinate (toZMod.symm (uCoord (decodeScalar key • basePoint))) := by
-  -- The public key is X25519 on the u-coordinate `9` of `B`, which is not `0`.
+  -- The public key is X25519 on the u-coordinate `9` of `B`.
   rw [← x25519_encodeUCoordinate key basePoint, toZMod_symm_uCoord_basePoint]
   rfl
 
@@ -376,7 +376,7 @@ Here `a` and `b` stand for the clamped scalars. -/
 theorem x25519_publicKey (a b : Key) :
     x25519 a (publicKey b) =
       encodeUCoordinate (toZMod.symm (uCoord ((decodeScalar a * decodeScalar b) • basePoint))) := by
-  -- The ladder theorem needs an input whose u-coordinate is not `0`: here `[b] B`.
+  -- X25519 on the public key of `b` is X25519 on the encoded u-coordinate of `[b] B`.
   rw [publicKey_eq, x25519_encodeUCoordinate a _, mul_smul]
 
 /-- X25519 key agreement: both parties derive the same shared secret, RFC 7748 §6.1. -/

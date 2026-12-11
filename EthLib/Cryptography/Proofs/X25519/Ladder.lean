@@ -17,6 +17,10 @@ X25519 encodes the point at infinity by the u-coordinate `0`.
 
 It also proves what X25519 returns for the input u-coordinate `0`.
 
+So X25519 of any 32 bytes that decode to the u-coordinate of a point returns that of its multiple.
+
+The multiple is by the clamped scalar, and the point may have the u-coordinate `0`.
+
 [rfc]: https://www.rfc-editor.org/rfc/rfc7748#section-5
 -/
 
@@ -54,13 +58,6 @@ private theorem ladderStep_second (u : Fp) (bit : Bool) (s : LadderState) :
 /-- The constant of the doubling is `(A - 2) / 4` for Curve25519. -/
 private theorem four_mul_a24 : 4 * (121665 : ZMod modulus) = 486662 - 2 := by
   norm_num
-
-/-- `2` is not zero in the field of Curve25519. -/
-private theorem two_ne_zero' : (2 : ZMod modulus) ≠ 0 := by
-  intro h
-  have h2 : ((2 : ℕ) : ZMod modulus) = 0 := by exact_mod_cast h
-  rw [ZMod.natCast_eq_zero_iff] at h2
-  exact absurd (Nat.le_of_dvd (by norm_num) h2) (by unfold modulus; norm_num)
 
 /-! ## The ladder on a twist
 
@@ -108,14 +105,14 @@ private theorem inv_ladderStep (hW : W = twist 486662 B) (hB : B ≠ 0) {P : W.P
       rwa [← add_nsmul, ← two_mul] at this
     · have hd : twistUCoord B ((n + 1) • P - n • P) = toZMod u := by
         rw [add_nsmul, one_nsmul, add_sub_cancel_left, hu]
-      have := hQ.diffAdd two_ne_zero' hB hR hd hu0
+      have := hQ.diffAdd zmod_two_ne_zero hB hR hd hu0
       rwa [← add_nsmul, ← add_assoc, ← two_mul] at this
   · simp only [conditionalSwap, ite_true] at h1 h2 h3 h4 ⊢
     rw [h1, h2, h3, h4]
     refine ⟨?_, ?_⟩
     · have hd : twistUCoord B (n • P - (n + 1) • P) = toZMod u := by
         rw [add_nsmul, one_nsmul, sub_add_cancel_left, twistUCoord_neg, hu]
-      have := hR.diffAdd two_ne_zero' hB hQ hd hu0
+      have := hR.diffAdd zmod_two_ne_zero hB hQ hd hu0
       rwa [← add_nsmul, add_comm (n + 1) n, ← add_assoc, ← two_mul] at this
     · have := hR.double four_mul_a24
       rw [← add_nsmul] at this
@@ -315,7 +312,7 @@ theorem x25519_encodeUCoordinate_zero (key : Key) :
 
 /-! ## X25519 of an input
 
-The theorems above exclude the points whose u-coordinate is `0`, and these do not.
+The ladder theorems exclude the points whose u-coordinate is `0`, and these do not.
 -/
 
 /-- A clamped scalar is a multiple of 8, so it sends an element whose order divides 8 to zero. -/
@@ -349,7 +346,7 @@ private theorem x25519_eq_of_eq_twist (hW : W = twist 486662 B) (hB : B ≠ 0) (
 Here `k` is the clamped scalar, and the u-coordinate of the point at infinity is `0`.
 
 The input may be any 32 bytes that decode to that u-coordinate. -/
-theorem x25519_eq_encodeUCoordinate_of_decodeUCoordinate (key u : Key) (P : curve25519.Point)
+theorem x25519_eq_encodeUCoordinate_of_decodeUCoordinate_eq (key u : Key) (P : curve25519.Point)
     (hu : toZMod (decodeUCoordinate u) = uCoord P) :
     x25519 key u = encodeUCoordinate (toZMod.symm (uCoord (decodeScalar key • P))) := by
   rw [← twistUCoord_one]
@@ -359,7 +356,7 @@ theorem x25519_eq_encodeUCoordinate_of_decodeUCoordinate (key u : Key) (P : curv
 /-- X25519 of an input that decodes to the u-coordinate of `Q` on a twist encodes that of `[k] Q`.
 
 Here `k` is the clamped scalar, the u-coordinate of the point at infinity is `0`, and `B ≠ 0`. -/
-theorem x25519_eq_encodeUCoordinate_of_decodeUCoordinate_twist (hB : B ≠ 0) (key u : Key)
+theorem x25519_eq_encodeUCoordinate_of_decodeUCoordinate_eq_twist (hB : B ≠ 0) (key u : Key)
     (Q : (twist 486662 B).Point) (hu : toZMod (decodeUCoordinate u) = twistUCoord B Q) :
     x25519 key u = encodeUCoordinate (toZMod.symm (twistUCoord B (decodeScalar key • Q))) :=
   x25519_eq_of_eq_twist rfl hB key u Q hu
@@ -370,7 +367,7 @@ Here `k` is the clamped scalar, and the u-coordinate of the point at infinity is
 theorem x25519_encodeUCoordinate (key : Key) (P : curve25519.Point) :
     x25519 key (encodeUCoordinate (toZMod.symm (uCoord P))) =
       encodeUCoordinate (toZMod.symm (uCoord (decodeScalar key • P))) :=
-  x25519_eq_encodeUCoordinate_of_decodeUCoordinate key _ P
+  x25519_eq_encodeUCoordinate_of_decodeUCoordinate_eq key _ P
     (by rw [decodeUCoordinate_encodeUCoordinate, toZMod.apply_symm_apply])
 
 /-- X25519 of the encoded u-coordinate of a point `Q` of a twist encodes that of `[k] Q`.
@@ -379,7 +376,7 @@ Here `k` is the clamped scalar, the u-coordinate of the point at infinity is `0`
 theorem x25519_encodeUCoordinate_twist (hB : B ≠ 0) (key : Key) (Q : (twist 486662 B).Point) :
     x25519 key (encodeUCoordinate (toZMod.symm (twistUCoord B Q))) =
       encodeUCoordinate (toZMod.symm (twistUCoord B (decodeScalar key • Q))) :=
-  x25519_eq_encodeUCoordinate_of_decodeUCoordinate_twist hB key _ Q
+  x25519_eq_encodeUCoordinate_of_decodeUCoordinate_eq_twist hB key _ Q
     (by rw [decodeUCoordinate_encodeUCoordinate, toZMod.apply_symm_apply])
 
 end EthLib.Cryptography.X25519
