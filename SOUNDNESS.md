@@ -11523,7 +11523,8 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   A key of a payload attestation call has its accepted deposit by `DirectSafety.payloadAttestationCalls_deposited`.
   The same two assumptions apply, and the Ethereum domain types they name include `DOMAIN_PTC_ATTESTER`, under which a payload attestation is signed.
   The same classical win test and the same classical deposit choice apply, and no theorem proves the converse.
-  At `B = 3 * 2^64` on the mainnet preset its `H` is still about `2^73`, since a block adds at most 4 calls to its 164, which are 132 aggregate and 32 header calls.
+  At `B = 3 * 2^64` on the mainnet preset its `H` is still about `2^73`, since a block adds at most 4 calls to its 164.
+  Those are 132 aggregate calls, the limit before Electra, and 32 header calls.
   It covers no single check other than those of slashed headers, and no aggregate of sync committees.
 - ECDSA: the bijection in the middle of the conversion `x_R mod n` is a uniform permutation, which the adversary evaluates in both directions.
   In ECDSA that bijection is the identity on integers below `2^256`, so the model idealises the conversion, as §4 of [Fersch, Kiltz and Poettering](https://doi.org/10.1145/2976749.2978413) does.
