@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Models.Rfc7914
 public import EthLib.Cryptography.Proofs.Hash.Scrypt
+public import EthLib.Cryptography.Proofs.Octets
 import EthLib.Base.Proofs.Word32
 import EthLib.Base.Proofs.Bytes
 import EthLib.Base.Proofs.ByteOrder
@@ -95,10 +96,10 @@ theorem toModel_rounds (n : Nat) (s : State) :
 /-- The core of the code adds each input word after the rounds, `out[i] = x[i] + in[i]`. -/
 theorem toModel_salsa208Core (s : State) :
     (salsa208Core s).toModel =
-      fun i => Rfc7914.add (Nat.repeat Rfc7914.doubleRound 4 s.toModel i) (s.toModel i) := by
+      fun i => Models.add (Nat.repeat Rfc7914.doubleRound 4 s.toModel i) (s.toModel i) := by
   rw [← toModel_rounds]
   funext ⟨i, hi⟩
-  simp only [State.toModel, Rfc7914.add]
+  simp only [State.toModel, Models.add]
   interval_cases i <;> simp [salsa208Core, State.get, UInt32.toNat_add]
 
 /-! ## Words as octets -/
@@ -106,20 +107,20 @@ theorem toModel_salsa208Core (s : State) :
 /-- The four octets of a word, least significant first, are the model's octets of its number. -/
 private theorem uint32Bytes_eq_leBytes (w : UInt32) :
     [uint32Byte w 0, uint32Byte w 1, uint32Byte w 2, uint32Byte w 3] =
-      Rfc7914.leBytes 4 w.toNat := by
+      leBytes 4 w.toNat := by
   have hw := w.toNat_lt
-  simp only [Rfc7914.leBytes, List.cons.injEq, and_true]
+  simp only [leBytes, List.cons.injEq, and_true]
   refine ⟨?_, ?_, ?_, ?_⟩ <;> apply UInt8.toNat_inj.mp <;>
     simp [uint32Byte, UInt32.toNat_toUInt8, UInt32.toNat_shiftRight, Nat.shiftRight_eq_div_pow,
       Nat.toUInt8, Nat.div_div_eq_div_mul]
 
 /-- The model reads the four octets of a word back as its number. -/
 private theorem leNum_uint32Bytes (w : UInt32) :
-    Rfc7914.leNum [uint32Byte w 0, uint32Byte w 1, uint32Byte w 2, uint32Byte w 3] = w.toNat := by
+    leNum [uint32Byte w 0, uint32Byte w 1, uint32Byte w 2, uint32Byte w 3] = w.toNat := by
   have h := EthLib.Base.toNat_uint32OfBytes (uint32Byte w 0) (uint32Byte w 1) (uint32Byte w 2)
     (uint32Byte w 3)
   rw [EthLib.Base.uint32OfBytes_uint32Byte] at h
-  simp only [Rfc7914.leNum, h]
+  simp only [leNum, h]
   omega
 
 /-- An octet of the exclusive or of two words is the exclusive or of their octets. -/
@@ -131,14 +132,14 @@ private theorem uint32Byte_xor (a b : UInt32) (k : Nat) :
 /-- The serialized state is each word in four octets, least significant first. -/
 theorem State.toList_bytes (s : State) :
     s.bytes.data.toList =
-      (List.finRange 16).flatMap fun i => Rfc7914.leBytes 4 (s.toModel i) := by
+      (List.finRange 16).flatMap fun i => leBytes 4 (s.toModel i) := by
   simp only [State.toModel, ← uint32Bytes_eq_leBytes]
   cases s
   rfl
 
 /-- The model reads word `i` of the serialized state as word `i` of the state. -/
 theorem State.leNum_bytes (s : State) (i : Fin 16) :
-    Rfc7914.leNum ((s.bytes.data.toList.drop (4 * i.val)).take 4) = s.toModel i := by
+    leNum ((s.bytes.data.toList.drop (4 * i.val)).take 4) = s.toModel i := by
   obtain ⟨i, hi⟩ := i
   cases s
   interval_cases i <;> simp [State.bytes, State.toModel, State.get, leNum_uint32Bytes]
@@ -339,13 +340,6 @@ private theorem toList_xorByteArray {a b : ByteArray} (h : a.size = b.size) :
     dite_true, ite_true] at byte
   simpa [Rfc7914.xorOctets, ByteArray.getElem_eq_getElem_data] using byte
 
-/-- The model reads octets as the code's fold from the last octet down. -/
-private theorem leNum_eq_foldr (l : List UInt8) :
-    Rfc7914.leNum l = l.foldr (fun byte acc => byte.toNat + 256 * acc) 0 := by
-  induction l with
-  | nil => rfl
-  | cons b l ih => simp [Rfc7914.leNum, ih]
-
 /-- Integerify of the code is the model's, RFC 7914 §5. -/
 private theorem integerify_eq_model (r : Nat) (x : MixBlock r) :
     integerify r x = Rfc7914.integerify r x.val.data.toList := by
@@ -418,14 +412,6 @@ theorem romix_eq_ok_iff_spec (input output : ByteArray) (n r : Nat) :
 /-- `Hmac.hmacSha256` of the code on octet lists, the pseudorandom function that the model takes. -/
 def hmacSha256List (key message : List UInt8) : List UInt8 :=
   (Hmac.hmacSha256 ⟨key.toArray⟩ ⟨message.toArray⟩).toList
-
-/-- The code's little-endian octets are the model's. -/
-private theorem toList_toLE_eq_leBytes : ∀ (n x : Nat),
-    (EthLib.Base.ByteOrder.toLE n x).toList = Rfc7914.leBytes n x
-  | 0, _ => rfl
-  | n + 1, x => by
-    rw [EthLib.Base.ByteOrder.toList_toLE_succ, toList_toLE_eq_leBytes n, Rfc7914.leBytes,
-      Nat.toUInt8, UInt8.ofNat_mod_size]
 
 /-- The blocks of the code with one iteration are the model's `PRF (P, S || INT (i))`. -/
 private theorem toList_blocks (password salt : ByteArray) :

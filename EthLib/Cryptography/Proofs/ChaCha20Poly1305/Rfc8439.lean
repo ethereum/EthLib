@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Models.Rfc8439
+public import EthLib.Cryptography.Proofs.Octets
 public import EthLib.Cryptography.Proofs.ChaCha20Poly1305
 import EthLib.Base.Proofs.ByteOrder
 import EthLib.Base.Proofs.List
@@ -39,7 +40,7 @@ theorem quarterRound_eq_spec (a b c d : UInt32) :
     ((quarterRound a b c d).1.toNat, (quarterRound a b c d).2.1.toNat,
         (quarterRound a b c d).2.2.1.toNat, (quarterRound a b c d).2.2.2.toNat) =
       Rfc8439.quarterRound a.toNat b.toNat c.toNat d.toNat := by
-  simp only [quarterRound, Rfc8439.quarterRound, Rfc8439.add, Rfc8439.roll, UInt32.toNat_add,
+  simp only [quarterRound, Rfc8439.quarterRound, Models.add, Rfc8439.roll, UInt32.toNat_add,
     UInt32.toNat_xor, Base.toNat_rotl32 _ 16 (by decide),
     Base.toNat_rotl32 _ 12 (by decide), Base.toNat_rotl32 _ 8 (by decide),
     Base.toNat_rotl32 _ 7 (by decide)]
@@ -80,21 +81,6 @@ theorem toSpec_foldl_doubleRound (s : State) (n : Nat) :
 
 /-! ## Bytes and numbers -/
 
-/-- The code's little-endian encoding is the model's. -/
-theorem toList_toLE_eq_leBytes (n x : Nat) :
-    (Base.ByteOrder.toLE n x).toList = Rfc8439.leBytes n x := by
-  apply List.ext_getElem?
-  intro k
-  rw [Rfc8439.getElem?_leBytes, Vector.getElem?_toList, Base.ByteOrder.toLE_eq_div]
-  split
-  · simp [*]
-  · simp [*]
-
-/-- The code's little-endian reading is the model's. -/
-theorem ofLE_eq_leNum {n : Nat} (v : Vector UInt8 n) :
-    Base.ByteOrder.ofLE v = Rfc8439.leNum v.toList := by
-  rw [Base.ByteOrder.ofLE_eq_foldr, Rfc8439.leNum_eq_foldr]
-
 /-- Four bytes from position `n` of a list are its entries `n` to `n + 3`. -/
 private theorem take_four_drop {α : Type} (l : List α) (n : Nat) (h : n + 4 ≤ l.length) :
     (l.drop n).take 4 = [l[n], l[n + 1], l[n + 2], l[n + 3]] := by
@@ -110,11 +96,11 @@ private theorem take_four_drop {α : Type} (l : List α) (n : Nat) (h : n + 4 �
 
 /-- Four bytes of a vector from position `m`, read by the model, are the code's word of them. -/
 private theorem leNum_take_four {n : Nat} (v : Vector UInt8 n) (m : Nat) (h : m + 4 ≤ n) :
-    Rfc8439.leNum ((v.toList.drop m).take 4) =
+    leNum ((v.toList.drop m).take 4) =
       (Base.uint32OfBytes (v[m]'(by omega)) (v[m + 1]'(by omega)) (v[m + 2]'(by omega))
         (v[m + 3]'(by omega))).toNat := by
   rw [take_four_drop _ _ (by simp; omega), Base.toNat_uint32OfBytes]
-  simp [Rfc8439.leNum]
+  simp [leNum]
 
 /-- Word `i` of the code's initial state, RFC 8439 §2.3. -/
 private theorem getElem_initialState (key : Key) (counter : UInt32) (nonce : Nonce) (i : Nat)
@@ -151,14 +137,14 @@ theorem toSpec_initialState (key : Key) (counter : UInt32) (nonce : Nonce) :
 /-- The serialized state is the model's serialization, each word little-endian, RFC 8439 §2.3. -/
 theorem toList_serializeState (w : State) :
     (serializeState w).toList =
-      (List.finRange 16).flatMap fun j => Rfc8439.leBytes 4 w[j].toNat := by
+      (List.finRange 16).flatMap fun j => leBytes 4 w[j].toNat := by
   apply List.ext_getElem?
   intro i
-  rw [getElem?_flatMap_div_mod (k := 4) (by decide) (fun _ _ => Rfc8439.length_leBytes _ _)]
+  rw [getElem?_flatMap_div_mod (k := 4) (by decide) (fun _ _ => length_leBytes _ _)]
   by_cases hi : i < 64
   · rw [Vector.getElem?_toList, Vector.getElem?_eq_getElem hi, getElem_serializeState,
       List.getElem?_eq_getElem (by simp; omega)]
-    simp [Rfc8439.getElem?_leBytes, show i % 4 < 4 by omega]
+    simp [getElem?_leBytes, show i % 4 < 4 by omega]
   · rw [Vector.getElem?_toList, Vector.getElem?_eq_none (by omega),
       List.getElem?_eq_none (by simp; omega)]
     rfl
@@ -172,11 +158,11 @@ theorem block_eq_spec (key : Key) (counter : UInt32) (nonce : Nonce) :
   unfold block Rfc8439.block
   rw [toList_serializeState]
   refine congrArg (fun g => List.flatMap g (List.finRange 16)) (funext fun j => ?_)
-  refine congrArg (Rfc8439.leBytes 4) ?_
+  refine congrArg (leBytes 4) ?_
   have r := congrFun rounds j
   simp only [toSpec, Fin.getElem_fin] at r
   rw [Fin.getElem_fin, Vector.getElem_zipWith, UInt32.toNat_add, r, ← toSpec_initialState]
-  simp only [toSpec, Fin.getElem_fin, Rfc8439.add, Nat.add_comm]
+  simp only [toSpec, Fin.getElem_fin, Models.add, Nat.add_comm]
 
 /-! ## The cipher -/
 
@@ -293,7 +279,7 @@ private theorem toList_ofFn_offset (key : Key) (m : Nat) (h : m + 16 ≤ 32) :
 
 /-- The clamped `r` of the code is the model's `clamp(r)`, RFC 8439 §2.5.1. -/
 theorem clampR_eq_spec (key : Key) :
-    clampR key = Rfc8439.clamp (Rfc8439.leNum (key.toList.take 16)) := by
+    clampR key = Rfc8439.clamp (leNum (key.toList.take 16)) := by
   have := toList_ofFn_offset key 0 (by decide)
   simp only [Nat.zero_add, List.drop_zero] at this
   rw [clampR, Rfc8439.clamp, ofLE_eq_leNum, this]
@@ -310,15 +296,15 @@ private theorem chunk_toList (message : ByteArray) (i : Nat) :
 theorem poly1305Accumulator_eq_spec (key : Key) (message : ByteArray) :
     poly1305Accumulator (clampR key) message =
       (List.range ((message.data.toList.length + 15) / 16)).foldl (fun a i =>
-        (Rfc8439.clamp (Rfc8439.leNum (key.toList.take 16)) *
-          (a + Rfc8439.leNum ((message.data.toList.drop (16 * i)).take 16 ++ [0x01]))) %
+        (Rfc8439.clamp (leNum (key.toList.take 16)) *
+          (a + leNum ((message.data.toList.drop (16 * i)).take 16 ++ [0x01]))) %
             (2 ^ 130 - 5)) 0 := by
   unfold poly1305Accumulator
   rw [clampR_eq_spec]
   simp only [Array.length_toList, ByteArray.size_data]
   congr 1
   funext a i
-  rw [Rfc8439.leNum_append_singleton, ofLE_eq_leNum]
+  rw [leNum_append_singleton, ofLE_eq_leNum]
   simp only [Vector.toList_mk, chunk_toList]
   have hsize : (message.extract (16 * i) (16 * i + 16)).size =
       ((message.data.toList.drop (16 * i)).take 16).length := by

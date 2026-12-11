@@ -1074,7 +1074,8 @@ It gives the tag too: the Poly1305 tag of the MAC input of RFC 8439 §2.8, writt
 `getElem_serializeState` gives each byte of the serialized state, the least significant byte of each word first.
 `stateOfBytes_serializeState` and `serializeState_stateOfBytes` prove that reading 64 bytes as a state undoes the serialization.
 The code equals a model of RFC 8439 §§2.1 to 2.6 and 2.8 (`Proofs/Models/Rfc8439.lean`).
-The model imports nothing from the code, and it reads and writes numbers with its own little-endian functions.
+The model imports nothing from the code.
+It reads and writes numbers with little-endian functions that it shares with the model of RFC 7914, and that also import nothing from the code (`Proofs/Models/Octets.lean`).
 Its words are natural numbers, and its state is a function of the index of a word.
 Its Poly1305 works over natural numbers modulo `2^130 - 5`, one 16-byte chunk at a time, as the pseudocode of §2.5.1 does.
 `block_eq_spec` (`Proofs/ChaCha20Poly1305/Rfc8439.lean`) proves that the block of the code is the model's block, for every key, counter and nonce, through the quarter round (`quarterRound_eq_spec`) and the inner block of §2.3.1.
@@ -1647,7 +1648,7 @@ It goes one way: no theorem states that buffers meeting the three steps under th
 These theorems state ROMix in terms of BlockMix as the code computes BlockMix.
 The theorems below state the values of Salsa20/8 and BlockMix, and the converse for the derivation, against a model.
 `Proofs/Models/Rfc7914.lean` models RFC 7914 §§3 to 6 from its text: Salsa20/8 Core as the 32 lines of the C code of §3, scryptBlockMix with the even blocks `Y[0], Y[2], ...` before the odd ones, scryptROMix and scrypt.
-It imports nothing from the code; its words are natural numbers, read from octets least significant first.
+It imports nothing from the code; its words are natural numbers, read from octets least significant first with the functions it shares with the model of RFC 8439.
 The RFC gives the C code without that octet order and cites §8 of the Salsa20 specification for it, so the model takes the order from there.
 Its scrypt runs PBKDF2 of RFC 8018 §5.2 with one iteration, and takes HMAC-SHA-256 as a parameter, its one piece of code from outside.
 `hmacSha256List` (`Proofs/Hash/Scrypt/Rfc7914.lean`) supplies `Hmac.hmacSha256` of the code on octet lists, so the theorems inherit whatever that HMAC computes.

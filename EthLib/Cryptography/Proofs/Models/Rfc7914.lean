@@ -1,11 +1,17 @@
 module
 
+public import EthLib.Cryptography.Proofs.Models.Octets
+
 /-!
 # scrypt as RFC 7914 writes it
 
-The model follows [RFC 7914][rfc] §§3 to 6, and leaves out §7 (ASN.1) and the vectors of §§8 to 13.
+The model follows [RFC 7914][rfc] §§3 to 6.
+
+It leaves out §7 (ASN.1) and the vectors of §§8 to 13.
 
 It imports nothing from the implementation, and takes HMAC-SHA-256 as the parameter `prf`.
+
+It reads and writes numbers with the octets of the models, and adds words as the `uint32` of §3.
 
 It writes PBKDF2 from [RFC 8018 §5.2][pbkdf2], for the one iteration that §6 uses.
 
@@ -22,16 +28,6 @@ The model itself has no bound on `N`, `r`, `p` or `dkLen`; the theorems on the c
 
 namespace EthLib.Cryptography.Models.Rfc7914
 
-/-- The number that octets encode, least significant octet first. -/
-def leNum : List UInt8 → Nat
-  | [] => 0
-  | b :: bs => b.toNat + 256 * leNum bs
-
-/-- The `n` low octets of a number, least significant first. -/
-def leBytes : Nat → Nat → List UInt8
-  | 0, _ => []
-  | n + 1, x => (x % 256).toUInt8 :: leBytes n (x / 256)
-
 /-- The exclusive or of two octet strings, octet by octet. -/
 def xorOctets (a b : List UInt8) : List UInt8 :=
   List.zipWith (· ^^^ ·) a b
@@ -41,10 +37,6 @@ def block64 (b : List UInt8) (i : Nat) : List UInt8 :=
   (b.drop (64 * i)).take 64
 
 /-! ## Salsa20/8 Core, §3 -/
-
-/-- Addition of two 32-bit words, the `+` of `uint32` in the C code of §3. -/
-def add (a b : Nat) : Nat :=
-  (a + b) % 2 ^ 32
 
 /-- `R(a, b)` of §3: `((a) << (b)) | ((a) >> (32 - (b)))` on a 32-bit word.
 
