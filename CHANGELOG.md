@@ -349,6 +349,12 @@ Not yet released.
   `plausible_liveness_beacon_of_steps` and `plausible_liveness_beacon_fork_of_steps` (new, same file) restate the two plausible liveness theorems with those conditions and the bounds on the preset.
   No existing statement changes.
 
+- In Lean, `Slasher.Spans.minTarget_recordAll` and `Slasher.Spans.maxTarget_recordAll` (new, `Consensus/Proofs/Slasher.lean`) show that the spans a slasher stores over a window give the least and greatest spans of the recorded votes (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Slasher.Spans` (new, `Consensus/Slasher.lean`) stores them as unsigned 64-bit distances, after the min-max surround design of eth2-surround, and skips a vote before the window or with its source after its target.
+  `Slasher.Spans.surrounds_recordAll` and `Slasher.Spans.surroundedBy_recordAll` (new) show that its surround checks agree with the list checks on those votes, for a new vote from the window whose source is at most its target.
+  Its checks report nothing for a new vote outside the window or with its source after its target.
+  Double votes are not covered.
+
 - In Lean, `DirectSafety.twoRunsAggregateAnyFailProbabilityOn_signedCalls_le_coCdhAdvantage_of_blockCount_le` (new, `Consensus/Proofs/DirectSafety/SignedCallsForgeryStep.lean`) bounds the probability that a header or aggregate call of two runs wins at the oracle's hashes, in one deposit game, for one forger (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It reads each header call as the aggregate call of its one key, among `DirectSafety.TwoRuns.signedCalls` (new, same file).
   It assumes a bound `B` on the blocks of the shared, left and right runs of the forger's output.
