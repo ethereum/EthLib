@@ -34,15 +34,6 @@ open EthLib.Execution.Evm.GasCosts (TX_MAX_GAS_LIMIT)
 
 variable {Meter : Type} [GasMeter Meter] {σ : Type}
 
-omit [GasMeter Meter] in
-/-- A lifted result that leads to a successful run is a success, and the rest runs from it. -/
-private theorem liftExcept_bind_eq_ok {α β : Type} {x : Except EvmError α}
-    {g : α → StateT σ (Except EvmError) β} {s : σ} {r : β × σ}
-    (h : (liftExcept x >>= g) s = .ok r) : ∃ a, x = .ok a ∧ g a s = .ok r := by
-  cases x with
-  | error e => cases h
-  | ok a => exact ⟨a, rfl, h⟩
-
 /-- The first frame of a message keeps the depth of the message. -/
 private theorem depth_prepareFirstFrame {fork : Fork} {chainId : Nat} {message : Message fork}
     {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
@@ -57,19 +48,6 @@ private theorem depth_prepareFirstFrame {fork : Fork} {chainId : Nat} {message :
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
     -- With or without a delegate, the frame keeps the depth of the message.
     exact run.result_of (fun _ => rfl) fun _ _ _ => rfl
-
-/-- The message of a transaction starts at depth 0. -/
-private theorem depth_transactionMessage {fork : Fork} {env : BlockEnvironment fork}
-    {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}
-    {tx : Transaction} {message : Message fork}
-    (h : transactionMessage env txEnv sender target gas tx = .ok message) :
-    message.depth = 0 := by
-  unfold transactionMessage at h
-  split at h
-  · cases h
-    rfl
-  · cases h
-    rfl
 
 /-- The first frame of a message holds at most the gas of the message.
 
@@ -88,130 +66,6 @@ private theorem gas_le_prepareFirstFrame [LawfulGasMeter Meter] {fork : Fork}
     (fun hc => LawfulGasMeter.gasHeld_chargeState hc) commit h
   rw [gas_prepareFirstFrame h]
   exact Nat.le_trans held (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _))
-
-/-! ## A run of a transaction is the run of its first frame -/
-
-/-- The first frame of a message runs as a call or as a creation, and ends with `r`. -/
-def FirstFrameRuns [LawfulGasMeter Meter] {fork : Fork} (f : RunEvent fork Meter → σ → σ)
-    (first : FirstFrame fork Meter) (s : σ)
-    (r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ first.message.gas } × σ) : Prop :=
-  processMessageWith (M := StateT σ (Except EvmError)) fork (fun event => modify (f event))
-      first.message first.state first.substate first.meter first.held s = .ok r ∨
-    processCreateMessageWith (M := StateT σ (Except EvmError)) fork
-      (fun event => modify (f event)) first.message first.state first.substate first.meter
-      first.held s = .ok r
-
-/-- An observed message keeps an invariant when each run of a first frame prepared from it does.
-
-The record of the refund of the authorizations must keep the invariant at any refund. -/
-theorem processMessageCallWith_inv_of_first [LawfulGasMeter Meter] {fork : Fork}
-    (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
-    (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
-    {chainId : Nat} {message : Message fork} {state : State.TransactionState}
-    {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
-    (runs : ∀ first, prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
-      .ok first → ∀ {s r}, inv s → FirstFrameRuns f first s r → inv r.2)
-    {s : σ} (start : inv s) {r : CallOutput × σ}
-    (run : processMessageCallWith (Meter := Meter) (M := StateT σ (Except EvmError))
-      (fun event => modify (f event)) chainId message state substate auths paid
-      (fun refund => modify (authorize refund)) s = .ok r) :
-    inv r.2 := by
-  rw [processMessageCallWith] at run
-  rcases hp : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
-    with ⟨e, read⟩ | first
-  · rw [hp] at run
-    by_cases aborts : e.aborts <;>
-      simp [aborts, pure, StateT.pure, throw, throwThe, MonadExceptOf.throw, StateT.lift,
-        bind, Except.bind, Except.pure] at run
-    subst run
-    exact start
-  · rw [hp] at run
-    dsimp only at run
-    -- The refund of the authorizations keeps the invariant.
-    obtain ⟨⟨_, s⟩, hs, run⟩ := Base.stateT_bind_eq_ok run
-    cases hs
-    replace start := authorizes first.refund _ start
-    cases ht : message.target <;> simp only [ht] at run
-    · obtain ⟨⟨⟨evm, used⟩, s'⟩, hrun, rest⟩ := Base.stateT_bind_eq_ok run
-      cases rest
-      exact runs first hp start (Or.inr hrun)
-    · obtain ⟨⟨⟨evm, used⟩, s'⟩, hrun, rest⟩ := Base.stateT_bind_eq_ok run
-      cases rest
-      exact runs first hp start (Or.inl hrun)
-
-/-- An observed run of a transaction with one gas meter keeps an invariant.
-
-It does so when each run of a first frame prepared from the message of the transaction does.
-
-That message starts at depth 0, with the execution gas of the transaction.
-
-Its frame is prepared from the substate of the transaction and its authorizations. -/
-theorem runTransactionWith_inv_of_first [LawfulGasMeter Meter] {fork : Fork}
-    (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
-    (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
-    (precompiles : Address → Option Address) (lifted : LiftedRules)
-    (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
-    (runs : ∀ (message : Message fork) state target first, message.depth = 0 →
-      message.gas = (allocateGas fork tx included.intrinsicGas lifted).execution →
-      prepareFirstFrame (Meter := Meter) env.chainId.toNat message state
-        (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
-        (paidWrites included.sender target tx) = .ok first →
-      ∀ {s r}, inv s → FirstFrameRuns f first s r → inv r.2)
-    {s : σ} (start : inv s) {r : TransactionOutput × σ}
-    (run : runTransactionWith Meter (M := StateT σ (Except EvmError))
-      (fun event => modify (f event)) env block included tx precompiles lifted
-      (fun refund => modify (authorize refund)) s = .ok r) :
-    inv r.2 := by
-  rw [runTransactionWith] at run
-  obtain ⟨target, -, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨state, -, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨message, hm, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨⟨output, s'⟩, hcall, run⟩ := Base.stateT_bind_eq_ok run
-  have back : inv s' := processMessageCallWith_inv_of_first inv f authorize authorizes
-    (runs _ state target · (by simp only [depth_transactionMessage hm])
-      (by simp only [gas_transactionMessage hm])) start hcall
-  obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
-  cases run
-  exact back
-
-/-- An observed run of a transaction keeps an invariant at every meter.
-
-It does so when each run of a first frame prepared from the message of the transaction does.
-
-That message starts at depth 0, with the execution gas of the transaction.
-
-Its frame is prepared from the substate of the transaction and its authorizations. -/
-theorem processTransactionWith_inv_of_first {fork : Fork} (inv : σ → Prop)
-    (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
-    (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
-    (precompiles : Address → Option Address) (lifted : LiftedRules)
-    (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
-    (runs : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] (message : Message fork)
-      state target (first : FirstFrame fork Meter), message.depth = 0 →
-      message.gas = (allocateGas fork tx included.intrinsicGas lifted).execution →
-      prepareFirstFrame (Meter := Meter) env.chainId.toNat message state
-        (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
-        (paidWrites included.sender target tx) = .ok first →
-      ∀ {s r}, inv s → FirstFrameRuns f first s r → inv r.2)
-    {s : σ} (start : inv s) {r : TransactionOutput × σ}
-    (run : processTransactionWith (M := StateT σ (Except EvmError))
-      (fun event => modify (f event)) env block included tx precompiles lifted
-      (fun refund => modify (authorize refund)) s = .ok r) :
-    inv r.2 := by
-  rw [processTransactionWith] at run
-  by_cases hegota : .hegota ≤ fork
-  · rw [ite_eq_left hegota] at run
-    cases run
-  rw [ite_eq_right hegota] at run
-  -- Each fork runs the transaction with one meter.
-  by_cases glamsterdam : fork ≥ .glamsterdam
-  · rw [ite_eq_left glamsterdam] at run
-    exact runTransactionWith_inv_of_first inv f env block included tx precompiles lifted
-      authorize authorizes runs start run
-  · rw [ite_eq_right glamsterdam] at run
-    exact runTransactionWith_inv_of_first inv f env block included tx precompiles lifted
-      authorize authorizes runs start run
 
 /-- An observed run of a transaction with one gas meter keeps an invariant.
 

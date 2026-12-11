@@ -2877,9 +2877,10 @@ In a run that succeeds, every frame that the observed run of a call or a creatio
 A caller that resumes after a message is reached through the certificate of that message, which `processMessage_runBurns` gives.
 So in a run of the first frame of a transaction that succeeds, the access list is warm in every frame that the run steps (`processMessageWith_inv_of_accessListWarm` and `processCreateMessageWith_inv_of_accessListWarm`).
 Before Berlin no access is cold, so this holds at every fork.
-`processTransactionWith_inv_of_accessListWarm` (`Execution/Proofs/Transactions/AccessListWarm.lean`) carries the two theorems to `processTransactionWith` itself, at both gas meters, from the first frame that the authorizations prepare.
+`processTransactionWith_inv_of_accessListWarm` (`Execution/Proofs/Transactions/AccessListWarm.lean`) carries the two theorems to `processTransactionWith` itself, at both gas meters, from the first frame that the authorizations prepare; from Hegotá `processTransactionWith` fails, so the theorem says nothing there.
 These theorems say nothing of a run that the interpreter aborts with an error; a call that reverts or halts is a run that succeeds.
-`RunReaches.runStack` (`Execution/Proofs/Transactions/RefundStack.lean`) turns a reached frame into one reached with its callers, and `accessListWarm_of_runStack` shows that the access list is warm in that frame and in each caller that waits there.
+`RunReaches.runStack` (`Execution/Proofs/Transactions/RefundStack.lean`) turns a reached frame into one reached with its callers.
+The reached frame has a warm access list by `accessListWarm_of_runReaches` through `RunStack.runReaches`, and `accessListWarm_caller_of_runStack` (`AccessListWarm.lean`) shows that each caller that waits there has one too.
 
 ### Nonces within 64 bits
 

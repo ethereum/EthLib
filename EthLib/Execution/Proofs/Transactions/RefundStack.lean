@@ -89,33 +89,28 @@ theorem RunStack.runReaches {start : BurnStart fork Meter} {callers : List (Evm 
   | call entered _ ih => exact .call entered ih
   | create preparation _ ih => exact .create preparation ih
 
-/-- A frame that a run reaches holds every access of the start of the run.
-
-So does each caller that waits for a message there. -/
-theorem RunStack.accessesLe {start : BurnStart fork Meter} {callers : List (Evm fork Meter)}
-    {reached : Evm fork Meter} (h : RunStack fork Meter start callers reached) :
-    start.substate.AccessesLe reached.substate ∧
-      ∀ caller ∈ callers, start.substate.AccessesLe caller.substate := by
+/-- Each caller that waits for a message in a run holds every access of the start of the run. -/
+theorem RunStack.accessesLe_caller {start : BurnStart fork Meter}
+    {callers : List (Evm fork Meter)} {reached : Evm fork Meter}
+    (h : RunStack fork Meter start callers reached) :
+    ∀ caller ∈ callers, start.substate.AccessesLe caller.substate := by
   induction h with
-  | here => exact ⟨.refl _, by simp⟩
+  | here => simp
   | next _ step _ ih =>
-    have le := stepRules_accessesLe.step step
-    exact ⟨le.trans ih.1, fun caller mem => le.trans (ih.2 caller mem)⟩
+    exact fun caller mem => (stepRules_accessesLe.step step).trans (ih caller mem)
   | childRun _ step _ ih =>
     -- The caller holds the accesses of the frame, and the message starts with the caller's.
     have le := (stepRules_accessesLe.step step).1
-    refine ⟨le.trans ((BurnStart.accessesLe_child _ _).trans ih.1), fun caller mem => ?_⟩
+    intro caller mem
     rcases List.mem_cons.mp mem with rfl | mem
     · exact le
-    · exact le.trans ((BurnStart.accessesLe_child _ _).trans (ih.2 caller mem))
+    · exact le.trans ((BurnStart.accessesLe_child _ _).trans (ih caller mem))
   | childTail _ step run resumed _ ih =>
     have le := (stepRules_accessesLe.step step).2 _ _ resumed
       ((BurnStart.accessesLe_child _ _).trans run.accessesLe)
-    exact ⟨le.trans ih.1, fun caller mem => le.trans (ih.2 caller mem)⟩
+    exact fun caller mem => le.trans (ih caller mem)
   | body _ _ ih => exact ih
-  | call entered _ ih =>
-    have le := accessesLe_entered entered
-    exact ⟨le.trans ih.1, fun caller mem => le.trans (ih.2 caller mem)⟩
+  | call entered _ ih => exact fun caller mem => (accessesLe_entered entered).trans (ih caller mem)
   | create _ _ ih => exact ih
 
 /-- A frame that a run reaches is reached with some list of callers. -/

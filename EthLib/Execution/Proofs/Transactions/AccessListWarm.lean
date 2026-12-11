@@ -3,7 +3,6 @@ module
 public import EthLib.Execution.Proofs.Evm.Call.AccessesRun
 public import EthLib.Execution.Proofs.Evm.Call.ReachedRun
 public import EthLib.Execution.Proofs.Transactions.Authorization
-public import EthLib.Execution.Proofs.Transactions.Depth
 public import EthLib.Execution.Proofs.Transactions.Process
 public import EthLib.Execution.Proofs.Transactions.RefundStack
 
@@ -151,10 +150,10 @@ theorem accessListWarm_of_runReaches {chainId : Nat} {message : Message fork}
   fun _ listed => ⟨accessAddress_fst_of_mem_accesses prepared starts reach listed,
     fun _ slot => accessStorageKey_fst_of_mem_accesses prepared starts reach listed slot⟩
 
-/-- The access list is warm in every frame that a run of the first frame of a transaction reaches.
+/-- The access list is warm in each caller that waits for a message in a run of the first frame.
 
-It is warm in each caller that waits there for a message too. -/
-theorem accessListWarm_of_runStack {chainId : Nat} {message : Message fork}
+That run is the run of the first frame of a transaction, as a call or as a creation. -/
+theorem accessListWarm_caller_of_runStack {chainId : Nat} {message : Message fork}
     {state : State.TransactionState} {coinbase sender target : Address} {tx : Transaction}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     {start : BurnStart fork Meter} {callers : List (Evm fork Meter)} {reached : Evm fork Meter}
@@ -163,16 +162,15 @@ theorem accessListWarm_of_runStack {chainId : Nat} {message : Message fork}
     (starts : start = .call first.message first.state first.substate first.meter ∨
       start = .create first.message first.state first.substate first.meter)
     (stack : RunStack fork Meter start callers reached) :
-    AccessListWarm tx reached ∧ ∀ caller ∈ callers, AccessListWarm tx caller := by
+    ∀ caller ∈ callers, AccessListWarm tx caller := by
+  intro caller mem
   -- The run starts from the substate of the first frame, which holds the starting accesses.
   have first : first.substate = start.substate := by rcases starts with rfl | rfl <;> rfl
   have le := accessesLe_prepareFirstFrame prepared
   rw [first] at le
-  have warm : ∀ evm : Evm fork Meter, start.substate.AccessesLe evm.substate →
-      AccessListWarm tx evm := fun _ h _ listed =>
-    ⟨accessAddress_fst_of_accessesLe (le.trans h) listed,
-      fun _ slot => accessStorageKey_fst_of_accessesLe (le.trans h) listed slot⟩
-  exact ⟨warm _ stack.accessesLe.1, fun caller mem => warm _ (stack.accessesLe.2 caller mem)⟩
+  have held := le.trans (stack.accessesLe_caller caller mem)
+  exact fun _ listed => ⟨accessAddress_fst_of_accessesLe held listed,
+    fun _ slot => accessStorageKey_fst_of_accessesLe held listed slot⟩
 
 variable [LawfulGasMeter Meter] {σ : Type}
 

@@ -161,8 +161,9 @@ Not yet released.
   `Models.stake_supported` (new, `Consensus/Proofs/Models/Stake.lean`) gives the stake of a set under a weight supported on another set.
 
 - In Lean, `processTransactionWith_inv_of_accessListWarm` (new, `Execution/Proofs/Transactions/AccessListWarm.lean`) shows that, when a transaction succeeds, its access list is warm in every frame that its run steps, at both gas meters (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  `accessListWarm_of_runStack` (new, same file) shows that it is warm in each caller that waits for a message too, through `RunStack.accessesLe` (new, `Execution/Proofs/Transactions/RefundStack.lean`).
-  `FirstFrameRuns`, `processMessageCallWith_inv_of_first`, `runTransactionWith_inv_of_first` and `processTransactionWith_inv_of_first` (new, `Execution/Proofs/Transactions/Depth.lean`) lift an invariant of each run of the first frame to the message and to the transaction; the depth bounds there now read them.
+  `accessListWarm_caller_of_runStack` (new, same file) shows that it is warm in each caller that waits for a message too, through `RunStack.accessesLe_caller` (new, `Execution/Proofs/Transactions/RefundStack.lean`).
+  `FirstFrameRuns`, `processMessageCallWith_inv_of_first`, `runTransactionWith_inv_of_first` and `processTransactionWith_inv_of_first` (new, `Execution/Proofs/Transactions/Process.lean`) lift an invariant of each run of the first frame to the message and to the transaction, and the depth bounds of `Depth.lean` now read them.
+  `depth_transactionMessage` (same file) becomes public beside `gas_transactionMessage`, with its statement unchanged.
   No existing statement changes.
 
 - In Lean, `transport_writeMessage_readMessage_writeMessage` and `transport_readMessage_writeMessage_readMessage` (new, `Networking/Proofs/Noise/Handshake.lean`) show that each peer's Noise XX transport succeeds after message 3 (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
