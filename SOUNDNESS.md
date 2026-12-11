@@ -643,6 +643,12 @@ It must pass EthLib's proof verification for every key and EthLib's fast aggrega
 The key hash of bytes that decode to a multiple of `g1` is the group oracle on the decoded element; other bytes get independent uniform answers.
 The key-call count leaves those other bytes out, since verification never hashes them.
 `LightClientForgery.forgeAdvantage_le` (`Consensus/Proofs/LightClient/Unforgeable.lean`) applies the bound to the light client.
+`Pop.multiForgeAdvantage_le_coCdhAdvantage` (`Proofs/Bls/Security/PopMulti.lean`) extends the group bound to `n` honest keys, each with its proof, at a factor `n`.
+The forger wins when some honest key is among its keys and never signed the message.
+The reduction guesses that key, draws the other secret keys itself, and makes their proofs and signatures from the hash (`Pop.multiForgeAdvantage_le`).
+The game hashes the honest keys for their proofs in index order, and the one-key game hashes its key first.
+The order does not change the law of what the bound reads: the output, the signed messages and the counts of hash calls.
+`Pop.multiByteForgeAdvantage_le_coCdhAdvantage` (`Proofs/Bls/Security/PopMultiBytes.lean`) carries it to EthLib's bytes.
 One sync committee member is honest; the forger chooses the configuration, the store, the update and the clock, and gives a proof of possession for each signer.
 It wins if `validateLightClientUpdate` accepts the update with the honest member's bit set, with the oracle's hash of the signing root, and the honest member never signed that root.
 Its advantage is at most the byte bound above.
@@ -6484,8 +6490,26 @@ Under it, `validateLightClientUpdate_signed` shows that every member whose bit i
 `LightClientForgery.forgeAdvantage_le` bounds how often a forger makes the light client accept an aggregate with one designated honest member's bit set, on a root that member never signed.
 It assumes the random oracle model, a proof of possession for every signer, and at most `q` and `qK` hash calls; the bound is small if co-CDH is hard and the solver built from the forger is efficient, which no theorem bounds.
 It is not a proof of the assumption, and Ethereum's keys carry deposit signatures, not those proofs.
-The bound protects that member's bit only.
-Covering every honest member of a committee needs a guess among them, losing up to a factor of the number of honest seats; that step is not proved.
+That bound protects one member's bit only.
+`LightClientForgery.multiForgeAdvantage_le` covers `n` honest members at once.
+Its forger gets the honest keys with their proofs and may ask any of them to sign.
+It wins when the light client accepts an update with some honest member's bit set, on a root that member never signed.
+The bound is `n` times the bound for one member, for the forger that guesses the member.
+Here `n` counts honest keys, not seats: a key that holds several seats counts once.
+The guess draws the member uniformly, which needs `NeZero n`.
+With no honest member no forgery wins, so that premise only lets the bound name the guess.
+The key count `qK` includes the `n` hashes of the honest proofs and one hash per signer at verification.
+No theorem shows that the factor `n` is needed.
+The `n` honest keys are fixed from the start, and the game has no corruption oracle, so a member cannot become corrupted during the run.
+No theorem covers a member corrupted during the run.
+The bound is small if co-CDH is hard and the solver built from the guessing forger is efficient, which no theorem bounds, as for one member.
+The guess adds a uniform index, `n` uniform scalars and `n` key hashes for the other honest proofs, all efficient.
+The one-member premises carry over: at most `q >= 1` message and `qK` key hash calls with `qK` at most `r`.
+The premise that every signer carries a proof of possession asks for the proof of the BLS draft, §3.3.2.
+That proof is the secret key times the hash of the key under a key tag of its own.
+The specification's deposit check, which it calls a proof of possession, gives something else.
+For a new key, `apply_deposit` of Phase 0 accepts a signature under the message hash on the signing root of the deposit message, which holds the key.
+So every registered key passed that check, but none carries the draft's proof, and neither theorem takes the deposit check in its place.
 Updates signed by corrupted members alone are still accepted, so the safety of headers also needs an honest supermajority of the committee.
 The reduction loses a factor `q`, the number of all message hash calls, and no theorem bounds its running time.
 A deposit signature cannot simply count as a proof of possession here: it is a signature under the message hash, and Ristenpart and Yilek ([ePrint 2007/264](https://eprint.iacr.org/2007/264)) show that such proofs fail when the honest key signs chosen messages.
@@ -10993,6 +11017,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   `Security.multiByteForgeAdvantage_le_coCdhAdvantage` (`Cryptography/Proofs/Bls/Security/MultiKeyBytes.lean`) carries it to EthLib's bytes.
   The tighter reduction that spreads one challenge key over all `n` keys does not apply: honest keys sign the same attestation data, so a forgery for one key can fall on a message the challenge key already signed for another.
   For aggregates, the notion is that of the proof-of-possession scheme of [draft-irtf-cfrg-bls-signature-04, §3.3](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3), whose proofs hash the key alone under a tag of their own (§3.3.1); `Pop.byteForgeAdvantage_le_coCdhAdvantage` bounds it on EthLib's bytes.
+  `Pop.multiByteForgeAdvantage_le_coCdhAdvantage` (`Cryptography/Proofs/Bls/Security/PopMultiBytes.lean`) extends it to `n` honest keys at a factor `n`, as the deposit game does.
   Ethereum's deposit signature differs from that proof in two ways, which that game does not model.
   It signs the signing root of a deposit message, which holds the key, the withdrawal credentials and the amount, so one key can have many proofs.
   It hashes under the message tag in the deposit domain, so it shares the oracle of the other signatures.

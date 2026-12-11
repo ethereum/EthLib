@@ -157,6 +157,17 @@ def MultiAdversary.guess (g₁ : G₁) (adversary : MultiAdversary n G₁ G₂ M
 
 variable {F}
 
+omit [DecidableEq M] [DecidableEq G₁] [DecidableEq D] [CommRing F] [SampleableType F]
+  [AddCommGroup G₁] [Module F G₁] [NeZero n] in
+/-- A message-part oracle against `n` keys, seen from key `i`, keeps the deposit part. -/
+private theorem map_toState_multiOnMsg {α : Type} (i : Fin n)
+    (step : StateT (Security.MultiState n F M) ProbComp α) (st : MultiState n F G₁ D M) :
+    Prod.map id (MultiState.toState i) <$> multiOnMsg step st =
+      (fun z => (z.1, { st.toState i with msg := z.2 })) <$>
+        (Prod.map id (Security.MultiState.toState i) <$> step st.msg) := by
+  simp only [multiOnMsg, Functor.map_map]
+  rfl
+
 omit [NeZero n] in
 /-- Each `n`-key oracle, projected to key `i`, matches the guess's oracle on key `i`. -/
 private theorem map_toState_multiImpl (g₁ : G₁) (g₂ : G₂) (a : F) (i : Fin n) (b : Fin n → F)
@@ -172,14 +183,8 @@ private theorem map_toState_multiImpl (g₁ : G₁) (g₂ : G₂) (a : F) (i : F
     rw [Functor.map_map]
     rfl
   · simp only [guessImpl, simulateQ_HasQuery_query]
-    change Prod.map id (MultiState.toState i) <$>
-        ((fun z => (z.1, { st with msg := z.2 })) <$>
-          ((fun z => (z.1, { st.msg with table := z.2.table, calls := z.2.calls })) <$>
-            hash g₂ m (⟨st.msg.table, [], st.msg.calls⟩ : Security.State F M))) =
-      (fun z => (z.1, { st.toState i with msg := z.2 })) <$>
-        hash g₂ m ⟨st.msg.table, (st.msg.signed.filter (·.1 = i)).map Prod.snd, st.msg.calls⟩
-    conv_rhs => rw [Security.hash_mk]
-    simp only [Functor.map_map]
+    change Prod.map id (MultiState.toState i) <$> multiOnMsg (multiHash g₂ m) st = _
+    rw [map_toState_multiOnMsg, Security.map_toState_multiHash]
     rfl
   · simp only [guessImpl, simulateQ_HasQuery_query]
     change Prod.map id (MultiState.toState i) <$>
@@ -191,32 +196,17 @@ private theorem map_toState_multiImpl (g₁ : G₁) (g₂ : G₂) (a : F) (i : F
     · subst hj
       simp only [guessImpl, ↓reduceIte, simulateQ_HasQuery_query]
       change Prod.map id (MultiState.toState j) <$>
-          ((fun z => (z.1, { st with msg := z.2 })) <$>
-            ((fun z => (Function.update b j a j • z.1,
-                { z.2 with signed := z.2.signed ++ [(j, m)] })) <$>
-              ((fun z => (z.1, { st.msg with table := z.2.table, calls := z.2.calls })) <$>
-                hash g₂ m (⟨st.msg.table, [], st.msg.calls⟩ : Security.State F M)))) =
-        (fun z => (z.1, { st.toState j with msg := z.2 })) <$>
-          ((fun z => (a • z.1, { z.2 with signed := z.2.signed ++ [m] })) <$>
-            hash g₂ m ⟨st.msg.table, (st.msg.signed.filter (·.1 = j)).map Prod.snd, st.msg.calls⟩)
-      conv_rhs => rw [Security.hash_mk]
-      simp only [Functor.map_map]
-      refine congrArg (· <$> _) (funext fun z => ?_)
-      simp [MultiState.toState, Security.MultiState.toState]
+          multiOnMsg (multiSign g₂ (Function.update b j a) (j, m)) st = _
+      rw [map_toState_multiOnMsg, Security.map_toState_multiSign_self, Function.update_self]
+      rfl
     · simp only [guessImpl, hj, ↓reduceIte, simulateQ_map, simulateQ_HasQuery_query, StateT.run_map]
       change Prod.map id (MultiState.toState i) <$>
-          ((fun z => (z.1, { st with msg := z.2 })) <$>
-            ((fun z => (Function.update b i a j • z.1,
-                { z.2 with signed := z.2.signed ++ [(j, m)] })) <$>
-              ((fun z => (z.1, { st.msg with table := z.2.table, calls := z.2.calls })) <$>
-                hash g₂ m (⟨st.msg.table, [], st.msg.calls⟩ : Security.State F M)))) =
+          multiOnMsg (multiSign g₂ (Function.update b i a) (j, m)) st =
         (fun p => (b j • p.1, p.2)) <$>
-          ((fun z => (z.1, { st.toState i with msg := z.2 })) <$>
-            hash g₂ m ⟨st.msg.table, (st.msg.signed.filter (·.1 = i)).map Prod.snd, st.msg.calls⟩)
-      conv_rhs => rw [Security.hash_mk]
+          ((fun z => (z.1, { st.toState i with msg := z.2 })) <$> hash g₂ m (st.msg.toState i))
+      rw [map_toState_multiOnMsg, Security.map_toState_multiSign_of_ne _ _ hj,
+        Function.update_of_ne hj]
       simp only [Functor.map_map]
-      refine congrArg (· <$> _) (funext fun z => ?_)
-      simp [MultiState.toState, Security.MultiState.toState, hj]
   · by_cases hj : j = i
     · subst hj
       simp only [guessImpl, ↓reduceIte, simulateQ_HasQuery_query]
@@ -250,30 +240,6 @@ private theorem map_toState_run (g₁ : G₁) (g₂ : G₂) (a : F) (i : Fin n) 
   exact OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _ _
     (map_toState_multiImpl g₁ g₂ a i b) oa st
 
-omit [AddCommGroup G₁] [Module F G₁] [NeZero n] in
-/-- Coins lifted into the one-key deposit game leave the state alone. -/
-private theorem run_simulateQ_impl_liftM (g₂ : G₂) (a : F) (pk : G₁) {α : Type} (p : ProbComp α)
-    (st : State F G₁ D M) :
-    (simulateQ (impl g₂ a pk) (liftM p : OracleComp (Spec M G₁ D G₂) α)).run st =
-      (·, st) <$> p := by
-  rw [← OracleComp.liftComp_eq_liftM]
-  refine QueryImpl.Stateful.simulateQ_liftComp_run_of_query _ (fun t s => ?_) p st
-  rw [liftComp_query]
-  change (simulateQ (impl g₂ a pk) (liftM ((Spec M G₁ D G₂).query (.inl t)))).run s = _
-  rw [simulateQ_spec_query]
-  rfl
-
-omit [DecidableEq M] [DecidableEq G₁] [DecidableEq D] [SampleableType F] [NeZero n] in
-/-- Pushing the guess oracles through the verification deposit hashes keeps the same queries. -/
-private theorem simulateQ_guessImpl_mapM_dep (g₁ : G₁) (i : Fin n) (b : Fin n → F)
-    (l : List (G₁ × D × G₂)) :
-    simulateQ (guessImpl (M := M) (D := D) (G₂ := G₂) g₁ i b) (depQueries (n := n) l) =
-      l.mapM fun k => query (spec := Spec M G₁ D G₂) (.inr (.inl (.inr (k.1, k.2.1)))) := by
-  induction l with
-  | nil => simp [depQueries, simulateQ_pure]
-  | cons k rest ih =>
-    simp [depQueries, List.mapM_cons, simulateQ_bind, guessImpl]
-
 omit [DecidableEq M] [DecidableEq G₁] [DecidableEq D] in
 /-- The run of the guess draws `i` and `b`, then the run against `n` keys under the guess oracles.
 -/
@@ -285,7 +251,7 @@ private theorem run_guess (g₁ : G₁) (adversary : MultiAdversary n G₁ G₂ 
             (multiRun adversary (Function.update (fun j => b j • g₁) i pk)) := by
   simp only [run, MultiAdversary.guess, multiRun, bind_assoc, simulateQ_bind]
   refine bind_congr fun i => bind_congr fun b => bind_congr fun out => ?_
-  rw [simulateQ_guessImpl_mapM_dep]
+  rw [depQueries, simulateQ_mapM]
   simp [guessImpl, simulateQ_pure]
 
 /-- Running the guess under secret `a` runs the `n`-key game and projects its state to `i`. -/
@@ -296,12 +262,14 @@ private theorem run_impl_guess (g₁ : G₁) (g₂ : G₂) (adversary : MultiAdv
         Prod.map id (MultiState.toState i) <$>
           (simulateQ (multiImpl g₂ (Function.update b i a) (fun j => Function.update b i a j • g₁))
             (multiRun adversary fun j => Function.update b i a j • g₁)).run MultiState.init := by
+  have hcoins := fun {α : Type} (p : ProbComp α) =>
+    Security.run_simulateQ_liftM_of_coins (impl (M := M) (D := D) g₂ a (a • g₁)) (fun _ _ => rfl) p
   have hpk : ∀ i (b : Fin n → F), Function.update (fun j => b j • g₁) i (a • g₁) =
       fun j => Function.update b i a j • g₁ := fun i b =>
     (Function.comp_update (· • g₁) b i a).symm
-  rw [run_guess, simulateQ_bind, StateT.run_bind, run_simulateQ_impl_liftM, bind_map_left]
+  rw [run_guess, simulateQ_bind, StateT.run_bind, hcoins, bind_map_left]
   refine bind_congr fun i => ?_
-  rw [simulateQ_bind, StateT.run_bind, run_simulateQ_impl_liftM, bind_map_left]
+  rw [simulateQ_bind, StateT.run_bind, hcoins, bind_map_left]
   refine bind_congr fun b => ?_
   rw [hpk, show (State.init : State F G₁ D M) = MultiState.toState i MultiState.init from rfl,
     ← map_toState_run]

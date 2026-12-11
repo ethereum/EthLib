@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `LightClientForgery.multiForgeAdvantage_le` (new, `Consensus/Proofs/LightClient/Unforgeable.lean`) bounds a forger against `n` honest members of a sync committee at once.
+  It holds in the random oracle model, for a forger within `q` message and `qK` key hash calls, when every signer carries a proof of possession.
+  The forger wins when the light client accepts an update with some honest member's bit set, on a root that member never signed.
+  The bound is `n` times the bound for one member, for the forger that guesses the member.
+  `Pop.multiForgeAdvantage_le_coCdhAdvantage` (new, `Cryptography/Proofs/Bls/Security/PopMulti.lean`) states it for the group game, and `Pop.multiByteForgeAdvantage_le_coCdhAdvantage` (new, `PopMultiBytes.lean`) on EthLib's bytes.
+  The keys are honest from the start, and the game has no corruption oracle.
+  `Security.map_toState_multiHash`, `Security.map_toState_multiSign_self` and `Security.map_toState_multiSign_of_ne` (new, `MultiKey.lean`) state once how the oracles against `n` keys read for one key; the key, deposit and proof-of-possession games read them.
+  `Security.simulateQ_mapM`, `Security.run_simulateQ_liftM_of_coins`, `Security.run_simulateQ_bind_evalDistEq`, `Security.lookup_append_of_ne` and the hash table read as a map, `Security.State.view` with its lemmas, are new in `Reduction.lean`.
+  `Deposit.run_multiImpl_liftM` (`MultiDepositLog.lean`) and `Deposit.pop_simulateQ_liftM` (`DepositReduction.lean`) read `Security.run_simulateQ_liftM_of_coins`; their statements are unchanged.
+  `Security.prEvent_bind_le_of_map_eq` and `Security.forall_mem_support_iff_of_map_eq` (new, `Reduction.lean`) state once how a run read through a map of its outputs bounds an event and keeps a property; `Pop.prEvent_runAt_le` and `Deposit.prEvent_multiRunAt_le` read the first, with their statements unchanged.
+  `Pop.forgeAdvantage_eq_lintegral` moves from `PopBound.lean` to `PopZeroKey.lean` and now needs only a commutative ring of scalars; its statement is unchanged.
+
 - In Lean, `stateTransition_expectedBaseFee_lt_two_pow_256` (new, `Execution/Proofs/Blocks/BaseFeeBound.lean`) shows that from London a block that passes the transition with a base fee below `2^256` passes on a base fee below `2^256` (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It reads `stateTransition_baseFee_mul_txGas_lt` (new, same file): from London, the gas limit of each transaction of a block that passes the transition, times the base fee, is below `2^256`.
   It also reads two facts of `Execution/Proofs/Blocks/BodyGas.lean` that hold at every fork for a block that passes the transition.

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.LightClient.Authenticate
 public import EthLib.Cryptography.Proofs.Bls.Security.PopByteGame
+public import EthLib.Cryptography.Proofs.Bls.Security.PopMultiBytes
 
 /-!
 # Proofs: a light client rarely accepts a forged signature, when every signer proves possession
@@ -228,5 +229,64 @@ theorem forgeAdvantage_le (adversary : Adversary preset fork) {q qK : ℕ} (hq0 
   (forgeAdvantage_le_byteForgeAdvantage adversary).trans
     (Pop.byteForgeAdvantage_le_coCdhAdvantage adversary.toAggregate hq0 hchar
       ((hashCallBound_iff adversary q qK).mp hq))
+
+/-! ## Every honest member -/
+
+/-- A forger against a committee with `n` honest members.
+
+It receives the encoded keys and proofs of the honest members, and can ask any of them to sign.
+
+It chooses everything else, the other members of the committee included. -/
+structure MultiAdversary (preset : Preset) (fork : Fork) (n : ℕ) where
+  /-- The forger's run. -/
+  main : (Fin n → ByteArray) → (Fin n → ByteArray) →
+    OracleComp (Pop.MultiSpec n ByteArray ByteArray ByteArray) (Forgery preset fork)
+
+variable {n : ℕ}
+
+/-- Whether a forgery wins against some honest member `j`, given the hashes of verification.
+
+The light client accepts the update, and the encoding of `j`'s key is among the signers.
+
+The member `j` never signed the signing root. -/
+def multiWins (a : Fin n → Scalar) (st : Pop.MultiState n Scalar G1Sub ByteArray)
+    (f : Forgery preset fork) (h : G2Sub) (hs : List G2Sub) : Prop :=
+  ∃ j, wins (a j • g1) (st.signedBy j) f h hs = true
+
+/-- The probability that the light client accepts a forged signature of some honest member.
+
+The game draws the `n` honest secret scalars uniformly and independently. -/
+noncomputable def multiForgeAdvantage (adversary : MultiAdversary preset fork n) : ℝ≥0∞ :=
+  Pr{let a ← $ᵗ (Fin n → Scalar)
+     let z ← Pop.multiByteRunAt adversary.main Forgery.toAggregate a}[
+    multiWins a z.2 z.1.1 z.1.2.1 z.1.2.2]
+
+/-- Every run makes at most `q` message hash calls and `qK` key hash calls.
+
+The key count includes the hashes of the honest proofs and one hash per signer at verification. -/
+def MultiHashCallBound (adversary : MultiAdversary preset fork n) (q qK : ℕ) : Prop :=
+  ∀ a, ∀ z ∈ support (Pop.multiByteRunAt adversary.main Forgery.toAggregate a),
+    z.2.msg.calls ≤ q ∧ z.2.key.calls ≤ qK
+
+/-- The forger read as a forger of aggregates against `n` keys. -/
+def MultiAdversary.toAggregate (adversary : MultiAdversary preset fork n) :
+    Pop.MultiByteAdversary n where
+  main pks proofs := Forgery.toAggregate <$> adversary.main pks proofs
+
+/-- **A light client rarely accepts a forged signature of any of `n` honest members.**
+
+This holds in the random oracle model, when every signer carries a proof of possession.
+
+The advantage is at most `n` times the bound for one member, for the guessing forger. -/
+theorem multiForgeAdvantage_le [NeZero n] (adversary : MultiAdversary preset fork n) {q qK : ℕ}
+    (hq0 : 0 < q) (hchar : qK ≤ Fr.modulus) (hq : MultiHashCallBound adversary q qK) :
+    multiForgeAdvantage adversary ≤
+      n * (q * coCdhAdvantage Scalar g1 g2
+          (Pop.reduction (F := Scalar) g2 (adversary.toAggregate.toGroup.guess Scalar g1) q) +
+        ((q + qK - 1 : ℕ) : ℝ≥0∞) * (Fr.modulus : ℝ≥0∞)⁻¹) :=
+  (Pop.prEvent_multiByteRunAt_le adversary.main Forgery.toAggregate multiWins
+      fun ⟨j, hj⟩ => ⟨j, byteWins_of_wins hj⟩).trans
+    (Pop.multiByteForgeAdvantage_le_coCdhAdvantage adversary.toAggregate hq0 hchar
+      ((Pop.multiByteHashCallBound_read_iff adversary.main Forgery.toAggregate q qK).mpr hq))
 
 end EthLib.Consensus.LightClientForgery
