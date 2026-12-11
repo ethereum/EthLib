@@ -11,10 +11,10 @@ Not yet released.
 
 - In Lean, `isValidIndexedAttestation_atFork_of_signerKeys` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`) shows that an indexed attestation valid in a state of one fork, carried to another fork whose bound fits its indices, is valid in a state of that fork (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes the conditions of `isValidIndexedAttestation_of_signerKeys` on the keys of the signers, the fork version at the target epoch and the genesis validators root, and `isValidIndexedAttestation_of_signerKeys` is its case at one fork.
-  Along a chain from the genesis state of deposits, the condition on the fork version holds only when the state that checked the attestation read, at the target epoch, the version of the fork of the slashing state or of the consensus fork before it.
   `IndexedAttestation.atFork` (new, `Consensus/Proofs/Containers/Attestation.lean`) carries the attestation with its indices, data and signature, and `IndexedAttestation.upgradeToGloas_eq_atFork` (new, same file) shows that the upgrade to Gloas is that carry.
   `maxAttesters_mono` (new, same file) shows that the bound on the indices does not shrink at a later fork when the preset allows at least one committee per slot.
   `processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys_atFork` (new, `Consensus/Proofs/DirectSafety/Includable.lean`) applies it to a slashing whose two attestations were checked at other forks, and `processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys` is its case at one fork.
+  For a slashing state of a chain from the genesis state of deposits, the condition on the fork version holds only when the state that checked the attestation read, at the target epoch, the version of the fork of the slashing state or of the consensus fork before it.
   No existing statement changes.
 
 

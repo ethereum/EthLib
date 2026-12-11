@@ -15,7 +15,7 @@ So the public keys before a step are a prefix of the keys after it.
 
 Keys that are distinct before a step are distinct after it.
 
-An indexed attestation stays valid in a state of any fork with the same signer keys and domain.
+An indexed attestation stays valid at a fork whose bound fits it, with the same keys and domain.
 -/
 
 @[expose] public section

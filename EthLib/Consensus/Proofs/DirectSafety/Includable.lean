@@ -144,7 +144,9 @@ theorem processAttesterSlashing_single_eq_slashValidator_run {config : Config}
 
 That slashing fails at its last check exactly when no validator in both is slashable.
 
-Each signer must keep its key there, and that state must read the same versions and root. -/
+Each signer must keep its key there.
+
+That state must read their fork versions at the target epochs, and their genesis validators root. -/
 theorem processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys_atFork {config : Config}
     {checks : SignatureChecks} {fork1 fork2 post : Base.Fork} {one : BeaconState preset fork1}
     {two : BeaconState preset fork2} {state : BeaconState preset post}
