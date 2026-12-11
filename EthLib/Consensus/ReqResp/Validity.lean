@@ -131,6 +131,7 @@ From Gloas, a request names the payload envelopes of a range of slots, or of som
 The rules of a range follow those of blocks by range.
 
 - The response has at most as many envelopes as the count, and at most the request limit.
+- It also has at most `MAX_REQUEST_PAYLOADS` envelopes, so the lower of the two limits bounds it.
 - Each envelope lies in the requested slots, with slots that increase.
 - The payload of each envelope names the payload before it as its parent.
 
@@ -517,8 +518,11 @@ def isValidExecutionPayloadEnvelopesByRangeResponse (config : Config) (fork : Fo
     (request : ExecutionPayloadEnvelopesByRangeRequest) (envelopes : List ResponseEnvelope) :
     Bool :=
   -- At most as many envelopes as the count, and at most the request limit of blocks at the fork.
+  --
+  -- At most `MAX_REQUEST_PAYLOADS` too, the limit of the list of the response.
   envelopes.length ≤ request.count.toNat &&
     envelopes.length ≤ (config.maxRequestBlocks fork).toNat &&
+    envelopes.length ≤ config.MAX_REQUEST_PAYLOADS.toNat &&
     -- Each envelope lies in the requested slots.
     envelopes.all (fun envelope =>
       decide (InCountRange request.startSlot request.count envelope.slot)) &&

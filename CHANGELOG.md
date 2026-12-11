@@ -3336,6 +3336,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- A response for payload envelopes by range holds at most `MAX_REQUEST_PAYLOADS` envelopes, the limit of its list, as well as at most the count and the request limit of blocks.
+  Both limits are 128 in the mainnet and minimal configurations, so only a configuration that lowers `MAX_REQUEST_PAYLOADS` below the other limits sees the change.
+  In Lean, `isValidExecutionPayloadEnvelopesByRangeResponse` (`Consensus/ReqResp/Validity.lean`) checks the new bound, and `isValidExecutionPayloadEnvelopesByRangeResponse_iff` (`Consensus/Proofs/ReqResp/Validity.lean`) states it as its third condition.
+  In Python, `reqresp_is_valid_response` takes the new keyword `config`, the replacements of the configuration of the name, as `reqresp_decode_chunk` does.
+  The C export `eth_consensus_reqresp_response_valid` takes those replacements after the name.
+
+  Migration: a proof that reads the conditions of `isValidExecutionPayloadEnvelopesByRangeResponse_iff` in order skips the new third one, and a direct caller of the C export passes `None` after the name.
+
 - In Lean, the specification reads list prefixes and suffixes with the core functions `List.isPrefixOf?` and `List.isSuffixOf?`, so each reader has one implementation ([#6071](https://github.com/ethereum/EthLib/pull/6071)).
   The core functions take the prefix or the suffix first, as the removed readers did, and test elements with `BEq`.
   Each element type at the call sites is `Char`, whose `BEq` is its decidable equality, so every parser returns the same results.

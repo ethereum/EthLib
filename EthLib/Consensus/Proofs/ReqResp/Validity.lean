@@ -543,12 +543,15 @@ theorem nextEnvelope_iff (a b : ResponseEnvelope) :
 
 /-- The rules that a valid response for payload envelopes by range meets, and no others.
 
+It has at most as many envelopes as the count, the request limit and `MAX_REQUEST_PAYLOADS`.
+
 Its slots increase, and each of its payloads names the one before it as its parent. -/
 theorem isValidExecutionPayloadEnvelopesByRangeResponse_iff (config : Config) (fork : Base.Fork)
     (request : ExecutionPayloadEnvelopesByRangeRequest) (envelopes : List ResponseEnvelope) :
     isValidExecutionPayloadEnvelopesByRangeResponse config fork request envelopes = true ↔
       envelopes.length ≤ request.count.toNat ∧
       envelopes.length ≤ (config.maxRequestBlocks fork).toNat ∧
+      envelopes.length ≤ config.MAX_REQUEST_PAYLOADS.toNat ∧
       (∀ envelope ∈ envelopes, request.startSlot.toNat ≤ envelope.slot.toNat ∧
         envelope.slot.toNat < request.startSlot.toNat + request.count.toNat) ∧
       (∀ i (h : i + 1 < envelopes.length),
