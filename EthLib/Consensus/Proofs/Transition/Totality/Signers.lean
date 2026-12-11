@@ -104,6 +104,8 @@ theorem SignersWithinActive.of_attestersActive (before : fork < .altair)
 
 Such a validator may sign in the previous epoch and is not active in the current one.
 
+The condition reads each such validator, signer or not, so that it reads the registry alone.
+
 A real chain has exits set, so the condition fails in the exit epoch of such a validator. -/
 def NoExitAtBoundary (state : BeaconState preset fork) : Prop :=
   ∀ validator ∈ state.validators.data, validator.slashed = false →
