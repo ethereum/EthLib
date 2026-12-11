@@ -631,4 +631,44 @@ theorem stateTransition_eq_result {signed : SignedBeaconBlock preset fork} {vali
     stateTransition config checks engine state signed validateResult = .ok run.result := by
   simp only [stateTransition, run.advancedOk, run.applied, bind, Except.bind]
 
+/-- Some count of slots keeps a relation that each slot keeps. -/
+private theorem relation_of_advanceSlots
+    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, R s s)
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    (slot : ∀ {s t : BeaconState preset fork}, advanceSlot config checks s = .ok t → R s t) :
+    ∀ {count : Nat} {state after : BeaconState preset fork},
+      advanceSlots config checks count state = .ok after → R state after
+  | 0, state, after, computed => by
+    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
+    exact computed ▸ refl state
+  | count + 1, state, after, computed => by
+    simp only [advanceSlots, bind_ok_iff] at computed
+    obtain ⟨next, nextOk, rest⟩ := computed
+    exact trans (slot nextOk) (relation_of_advanceSlots R refl trans slot rest)
+
+/-- Advancing to a later slot keeps a relation that each slot keeps. -/
+theorem relation_of_processSlots
+    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, R s s)
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    (slot : ∀ {s t : BeaconState preset fork}, advanceSlot config checks s = .ok t → R s t)
+    {slotTo : Slot} (computed : processSlots config checks state slotTo = .ok after) :
+    R state after := by
+  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
+  obtain ⟨-, -, advanced⟩ := computed
+  exact relation_of_advanceSlots R refl trans slot advanced
+
+/-- The state transition of a block keeps a relation that each slot and each block keep. -/
+theorem relation_of_stateTransition
+    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, R s s)
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    (slot : ∀ {s t : BeaconState preset fork}, advanceSlot config checks s = .ok t → R s t)
+    (block : ∀ {s t : BeaconState preset fork} {b : BeaconBlock preset fork},
+      processBlock config checks engine s b = .ok t → R s t)
+    {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
+    (computed : stateTransition config checks engine state signed validateResult = .ok after) :
+    R state after := by
+  obtain ⟨run, rfl⟩ := stateTransition_steps computed
+  exact trans (relation_of_processSlots R refl trans slot run.advancedOk)
+    (block run.block.processedOk)
+
 end EthLib.Consensus

@@ -84,7 +84,7 @@ theorem signingContextKept_stateTransition {signed : SignedBeaconBlock preset fo
 It follows the steps before the operations, the slashings and some attestations of the block.
 
 It keeps the committees of nearby epochs and what a signature check reads. -/
-theorem runKept_attestationState {block : BeaconBlock preset fork}
+theorem runKept_attestationsPrefix {block : BeaconBlock preset fork}
     {input proposersDone first mid : BeaconState preset fork}
     (started : OperationsInput config checks engine state block input)
     (proposers : block.body.proposerSlashings.data.toList.foldlM
@@ -95,7 +95,7 @@ theorem runKept_attestationState {block : BeaconBlock preset fork}
     -- The attestations that run before it.
     (attested : earlier.foldlM (processAttestation config checks · parentSlot ·) first = .ok mid) :
     RunKept state mid ∧ SigningContextKept state mid :=
-  let ⟨frame, active, mixes⟩ := attestationState_kept started proposers slashings attested
+  let ⟨frame, active, mixes⟩ := kept_attestationsPrefix started proposers slashings attested
   ⟨.of_frame frame active mixes, .of_frame frame⟩
 
 /-- An indexed attestation valid in one state is valid in another that follows the same state.
@@ -110,19 +110,10 @@ theorem SigningContextKept.isValidIndexedAttestation {common one other : BeaconS
     (inside : ∀ index ∈ indexed.attestingIndices.data.toList,
       index.toNat < common.validators.data.size)
     (valid : isValidIndexedAttestation config checks one indexed = .ok true) :
-    isValidIndexedAttestation config checks other indexed = .ok true := by
-  refine isValidIndexedAttestation_of_signerKeys valid (fun index member validator read => ?_)
-    (by rw [toOther.forkVersions, toOne.forkVersions])
-    (toOther.genesisValidatorsRoot.trans toOne.genesisValidatorsRoot.symm)
-  -- Each signer has the key of the common state at its position, in either state.
-  obtain ⟨c, foundC⟩ : ∃ c, common.validators.data[index.toNat]? = some c :=
-    ⟨_, Array.getElem?_eq_getElem (inside index member)⟩
-  obtain ⟨atOne, foundOne, keyOne⟩ := validators_getElem?_of_validatorKeys_prefix toOne.keys foundC
-  obtain ⟨atOther, foundOther, keyOther⟩ :=
-    validators_getElem?_of_validatorKeys_prefix toOther.keys foundC
-  rw [getValidator_eq_ok_iff.mp read, Option.some.injEq] at foundOne
-  subst foundOne
-  exact ⟨atOther, getValidator_eq_ok_iff.mpr foundOther, keyOther.trans keyOne.symm⟩
+    isValidIndexedAttestation config checks other indexed = .ok true :=
+  isValidIndexedAttestation_of_common_keys valid toOne.keys toOther.keys
+    (toOther.forkVersions.trans toOne.forkVersions.symm)
+    (toOther.genesisValidatorsRoot.trans toOne.genesisValidatorsRoot.symm) inside
 
 /-- From Electra, two runs from one state within one fork carry the checks of an attestation.
 

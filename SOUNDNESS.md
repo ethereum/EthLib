@@ -5971,7 +5971,7 @@ From Gloas, the theorem also takes the registry bound of `nodup_flatten_of_disti
 It takes the 64-bit bound of that theorem from the shuffle that gossip runs, which has at most `2^40` active validators, when the preset allows fewer than `2^24` committees in an epoch, as the mainnet and minimal presets do.
 From Electra and within one fork, `onChainAggregate_checks_of_gossip_of_runKept` carries both checks to a later state, when that state and the vote state follow one common state by runs.
 Each run is a `RunKept`, which keeps the committees of nearby epochs, and a `SigningContextKept` (`Consensus/Proofs/Transition/SigningContextKept.lean`), which keeps the registry keys as a prefix, the fork versions and the genesis validators root.
-Slots and whole blocks are such runs, and so is the part of a block up to the state at which it runs an attestation (`runKept_attestationState`, same file): the block runs both checks at that state.
+Slots and whole blocks are such runs, and so is the part of a block up to the state at which it runs an attestation (`runKept_attestationsPrefix`, same file): the block runs both checks at that state.
 The epoch of the slot must be at most the current epoch of the common state plus `MIN_SEED_LOOKAHEAD`, and each run must end before the mix that the seed of that epoch reads is written again, as `RunKept.committees_agree` asks.
 The first bound is not only a limit of the proof: two branches that split earlier can read different mixes for the seed of that epoch, and so different committees.
 The theorem also asks that `MIN_SEED_LOOKAHEAD` be at most `MAX_SEED_LOOKAHEAD`, as in the mainnet and minimal presets, so that the activity of that epoch is fixed in the common state.

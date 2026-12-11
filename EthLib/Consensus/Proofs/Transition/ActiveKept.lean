@@ -1310,7 +1310,7 @@ theorem processBlock_attestationSplit
 It follows the steps before the operations, the slashings and some attestations of the block.
 
 It keeps activity up to the fixed epoch and writes at most the mix of the current epoch. -/
-theorem attestationState_kept {engine : ExecutionEngine preset fork}
+theorem kept_attestationsPrefix {engine : ExecutionEngine preset fork}
     {state : BeaconState preset fork} {block : BeaconBlock preset fork}
     {input proposersDone first mid : BeaconState preset fork}
     (started : OperationsInput config checks engine state block input)
@@ -1331,9 +1331,9 @@ theorem attestationState_kept {engine : ExecutionEngine preset fork}
       fun other apart => (two.2.2 other (epoch ▸ apart)).trans (one.2.2 other apart)⟩
   have head := beforeVotes_attestationsStart started proposers slashings
   -- An attestation writes only flags and balances, so it keeps the mixes.
-  have votes := (foldlM_ok_steps Votes (fun s => ⟨Frame.refl s, StepKeeps.refl s, fun _ _ => rfl⟩)
+  have votes := foldlM_ok_rel Votes (fun s => ⟨Frame.refl s, StepKeeps.refl s, fun _ _ => rfl⟩)
     votesTrans (fun _ _ _ ok => ⟨frame_processAttestation ok, stepKeeps_processAttestation ok,
-      fun _ _ => by rw [(payloadInputs_processAttestation ok).randaoMixes]⟩) attested).1
+      fun _ _ => by rw [(payloadInputs_processAttestation ok).randaoMixes]⟩) attested
   have all := votesTrans ⟨head.frame.toFrame, head.step, head.mixes⟩ votes
   exact ⟨all.1, all.2.1.2.2, all.2.2⟩
 
