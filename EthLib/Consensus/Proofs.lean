@@ -39,6 +39,8 @@ public import EthLib.Consensus.Proofs.AccountablePq.QuorumIndices
 public import EthLib.Consensus.Proofs.AccountablePq.UpgradeDrift
 public import EthLib.Consensus.Proofs.AggregationCommittee
 public import EthLib.Consensus.Proofs.AggregationCommitteeBias
+public import EthLib.Consensus.Proofs.AggregationCommitteeContracts
+public import EthLib.Consensus.Proofs.AggregationWindowContracts
 public import EthLib.Consensus.Proofs.BeaconApi.Blocks
 public import EthLib.Consensus.Proofs.BeaconApi.Committees
 public import EthLib.Consensus.Proofs.BeaconApi.ChainEvents
@@ -443,6 +445,7 @@ public import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 public import EthLib.Consensus.Proofs.Transition.SlashingAccepted
 public import EthLib.Consensus.Proofs.Transition.SlashingsHistory
 public import EthLib.Consensus.Proofs.Transition.Slot
+public import EthLib.Consensus.Proofs.Transition.StarkContracts
 public import EthLib.Consensus.Proofs.Transition.StarkStatements
 public import EthLib.Consensus.Proofs.Transition.StateTransition
 public import EthLib.Consensus.Proofs.Transition.SyncAggregate

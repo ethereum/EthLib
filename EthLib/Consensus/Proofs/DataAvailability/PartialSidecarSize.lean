@@ -12,7 +12,9 @@ import EthLib.Serialization.Proofs.Ssz.Typed.ForkKind
 
 From Gloas, a serialized partial sidecar never exceeds the largest size.
 
-Its bitmap, its cells and its proofs must each number at most the blob limit of some epoch.
+Its bitmap, its cells and its proofs must each number at most the largest blob limit.
+
+The blob limit of any epoch is at most the largest one, so it bounds them too.
 
 Some sidecar that covers the largest blob limit has exactly that size.
 -/
@@ -115,6 +117,25 @@ private theorem minSize_partialDataColumnSidecar {preset : Preset} :
 
 /-- From Gloas, a serialized partial sidecar is no longer than the largest size of one.
 
+Its bitmap, its cells and its proofs must each number at most the largest blob limit. -/
+theorem serialize_size_le_computeMaxPartialDataColumnSidecarSize_of_largest {preset : Preset}
+    {config : Config} {fork : Fork} (gloas : .glamsterdam ≤ fork)
+    {sidecar : PartialDataColumnSidecar preset fork} {data : ByteArray}
+    (bits : sidecar.cellsPresentBitmap.bits.size ≤ config.largestBlobLimit.toNat)
+    (cells : sidecar.partialColumn.data.size ≤ config.largestBlobLimit.toNat)
+    (proofs : sidecar.kzgProofs.data.size ≤ config.largestBlobLimit.toNat)
+    (wrote : SszType.serialize sidecar = .ok data) :
+    data.size ≤ (computeMaxPartialDataColumnSidecarSize preset config).toNat := by
+  have size := size_of_serialize_partialSidecar gloas wrote
+  have moreCells := Nat.mul_le_mul_right BYTES_PER_CELL cells
+  have moreProofs := Nat.mul_le_mul_right BYTES_PER_PROOF proofs
+  have moreBits := Nat.div_le_div_right (c := 8) bits
+  have max : 2 ^ 32 ≤ UINT64_MAX.toNat := by decide
+  rw [toNat_computeMaxPartialDataColumnSidecarSize, minSize_partialDataColumnSidecar, Nat.mul_add]
+  omega
+
+/-- From Gloas, a serialized partial sidecar is no longer than the largest size of one.
+
 Its bitmap, its cells and its proofs must each number at most the blob limit of some epoch. -/
 theorem serialize_size_le_computeMaxPartialDataColumnSidecarSize {preset : Preset}
     {config : Config} {fork : Fork} (gloas : .glamsterdam ≤ fork) (epoch : Epoch)
@@ -127,15 +148,10 @@ theorem serialize_size_le_computeMaxPartialDataColumnSidecarSize {preset : Prese
       (config.getBlobParameters epoch).maxBlobsPerBlock.toNat)
     (wrote : SszType.serialize sidecar = .ok data) :
     data.size ≤ (computeMaxPartialDataColumnSidecarSize preset config).toNat := by
-  have size := size_of_serialize_partialSidecar gloas wrote
   have largest := UInt64.le_iff_toNat_le.mp
     (Config.getBlobParameters_le_largestBlobLimit (config := config) epoch)
-  have moreCells := Nat.mul_le_mul_right BYTES_PER_CELL (cells.trans largest)
-  have moreProofs := Nat.mul_le_mul_right BYTES_PER_PROOF (proofs.trans largest)
-  have moreBits := Nat.div_le_div_right (c := 8) (bits.trans largest)
-  have max : 2 ^ 32 ≤ UINT64_MAX.toNat := by decide
-  rw [toNat_computeMaxPartialDataColumnSidecarSize, minSize_partialDataColumnSidecar, Nat.mul_add]
-  omega
+  exact serialize_size_le_computeMaxPartialDataColumnSidecarSize_of_largest gloas
+    (bits.trans largest) (cells.trans largest) (proofs.trans largest) wrote
 
 /-- A value of a byte-vector type has the size of the vector, when an offset can point past it. -/
 private theorem representable_of_byteVector {α : Type} [SszType α] [LawfulSszType α]
