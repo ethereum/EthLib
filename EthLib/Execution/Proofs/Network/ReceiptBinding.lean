@@ -11,7 +11,7 @@ A block that passes its transition gives receipts that each have a form on the w
 
 Those items, sent in parts that continue what a node holds, complete against the receipts root.
 
-A completed list is those items, or a search over the bytes finds a Keccak-256 collision.
+A completed list whose types are below `0xc0` is those items, or names a Keccak-256 collision.
 
 [EIP-7642][eth69] gives the eth/69 form, and [EIP-8141][eip-8141] that of a frame receipt.
 
@@ -52,7 +52,7 @@ theorem map_toConsensus_of_stateTransitionWith {chain : BlockChain}
     ⟨(applyTransactions_receipts executed).1 entry member,
       fun _ => applyTransactions_receipts_isFrame executed entry member⟩
 
-/-- From eth/69, the wire forms of the receipts of a block that passes its transition read back. -/
+/-- From eth/69, the wire forms of the receipts of a checked block read back as those receipts. -/
 private theorem mapM_consensusOfItem_of_stateTransitionWith {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {verifiers : ProofVerifiers}
     {result : BodyResult fork} {version : EthVersion} (versionOk : version ≠ .eth68)

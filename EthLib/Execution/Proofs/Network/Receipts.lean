@@ -110,12 +110,11 @@ theorem toConsensus_ofConsensus (t : UInt8) (r : Receipt fork) :
       simp [ofConsensus, toConsensus, Receipt.isFrame, Receipt.bloom]
     · simp [ofConsensus, ht, Receipt.isFrame, since]
 
-/-- Receipts that can each come back through eth/69 are the consensus forms of their wire forms.
+/-- Receipts are, in order, the consensus forms of their eth/69 wire forms under two conditions.
 
-Each must have the Bloom filter of its logs.
+Each has the Bloom filter of its logs.
 
-From Hegotá, each must be a frame receipt exactly when its type is that of a frame transaction.
--/
+From Hegotá, each is a frame receipt exactly when its type is that of a frame transaction. -/
 theorem map_toConsensus_filterMap_ofConsensus {receipts : List (UInt8 × Receipt fork)}
     (h : ∀ entry ∈ receipts, entry.2.bloom = logsBloom entry.2.logs ∧
       (Fork.hegota ≤ fork → entry.2.isFrame = (entry.1 == FrameTransactions.FRAME_TX_TYPE))) :

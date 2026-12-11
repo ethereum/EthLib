@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean on the PQ branch, the receipts that the eth protocol completes for a block are bound to the receipts that the block executes, from eth/69.
   `Execution/Proofs/Network/ReceiptBinding.lean` (new): `map_toConsensus_of_stateTransitionWith` gives the wire form of each receipt of a block that passes its transition.
-  `receiveReceiptsPart_of_stateTransitionWith` completes those forms against the receipts root of the header.
+  `receiveReceiptsPart_of_stateTransitionWith` completes those forms against the receipts root of the header, when they arrive in parts that continue what the node holds.
   `receiveReceiptsPart_binding_of_stateTransitionWith` shows that a completed list with types below `0xc0` is those forms, or names a Keccak-256 collision.
   `Execution/Proofs/Blocks/Transition.lean`: `stateTransitionWith_eq_ok`, `receiptsRoot_of_runBody`, `applyTransactions_receipts_type_lt` and `applyTransactions_receipts_isFrame` are new.
   `outputRoots_receipts` and `outputChecks_receipts` move there from `Execution/Proofs/Rpc/Raw.lean`, where they were private, and become public.

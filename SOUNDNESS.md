@@ -4077,7 +4077,8 @@ From eth/69 on, the reader does not check the type of a receipt against the fork
 The caller gives the receipts root, the fork of the block and the eth version, and the check trusts them.
 
 `receiveReceiptsPart_of_stateTransitionWith` (`Execution/Proofs/Network/ReceiptBinding.lean`) takes that root from a block that passes its transition, with no observer and any protocol verifiers.
-From eth/69, the wire forms of the receipts that the block executes complete against the root of its header, when they arrive in parts that continue what the node holds.
+From eth/69, the wire forms of the receipts that the block executes complete against the root of its header.
+They must arrive in parts that continue what the node holds, with the flag of the last part clear.
 `receiveReceiptsPart_binding_of_stateTransitionWith` states the converse: a list that completes is those wire forms and reads as those receipts, or a search over the bytes finds a Keccak-256 collision.
 It asks that each type the list reads be below `0xc0`, as `receiptsRoot_binding` does.
 The reader from eth/69 takes any byte as a type, so a list with a larger type is outside the statement.

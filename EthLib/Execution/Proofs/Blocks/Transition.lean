@@ -853,8 +853,7 @@ theorem applyTransactions_receipts_type_lt {env : BlockEnvironment fork} {body :
         -- The type of a transaction is at most 6.
         exact UInt8.lt_of_le_of_lt (Transaction.type_le tx) (by decide)) (by simp) h
 
-/-- The transactions of a body that runs give a frame receipt exactly for the type of a frame
-transaction. -/
+/-- A body that runs gives frame receipts exactly for the type of a frame transaction. -/
 theorem applyTransactions_receipts_isFrame {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {output : BodyOutput fork}
     (h : applyTransactions env body transactions = .ok output) :
@@ -866,7 +865,8 @@ theorem applyTransactions_receipts_isFrame {env : BlockEnvironment fork} {body :
       obtain ⟨receipt, hr, hform⟩ : ∃ receipt : Receipt fork,
           after.receipts = before.receipts ++ [(tx.type, receipt)] ∧
             receipt.isFrame = (tx.type == FrameTransactions.FRAME_TX_TYPE) := by
-        rcases applyBodyTransaction_cases hstep with ⟨notFrame, regular⟩ | ⟨_, rfl, _, framed⟩
+        rcases applyBodyTransaction_cases hstep with
+          ⟨notFrame, regular⟩ | ⟨_, rfl, _, framed⟩
         -- A transaction with one call has a receipt of one call, and a type other than 6.
         · obtain ⟨_, _, hr⟩ := applyTransaction_receipts regular
           exact ⟨_, hr, by cases tx <;> first | rfl | cases notFrame⟩
@@ -1189,9 +1189,13 @@ theorem receiptsRoot_of_runBody {chain : BlockChain} {block : Block fork Transac
   obtain ⟨_, -, -, roots⟩ := runBody_eq_ok.mp body
   rw [outputRoots_receipts roots, outputChecks_receipts checks]
 
-/-- With no observer, a block returns its body result exactly when each transition check passes.
+/-- With no observer, a block returns a body result exactly when the transition gives it.
 
-The body runs on a chain whose protocol verifiers are the supplied ones. -/
+The chain activates the fork of the block, the block checks pass, and the body runs to that result.
+
+The body runs on a chain whose protocol verifiers are the supplied ones.
+
+The output checks of the header then pass on that result. -/
 theorem stateTransitionWith_eq_ok {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {verifiers : ProofVerifiers} {result : BodyResult fork} :
     stateTransitionWith .none chain block checkSeal (verifiers := verifiers) = .ok result ↔
