@@ -30,6 +30,7 @@ open EthLib.Cryptography.Models
 /-- The `Z = -(2 + i)` of RFC 9380 §8.8.2 is not a square in `Fp2`, as §6.6.2 requires.
 
 A root `r` of `Z` makes `N(Z)` the square of `N(r)`, and `-N(Z)` is a square in `Fp`.
+
 Then `-1` is a square in `Fp`, which `p ≡ 3 (mod 4)` rules out. -/
 theorem Z_not_isSquare : ¬IsSquare (Z : Fp2) := by
   rintro ⟨r, hr⟩
@@ -63,7 +64,8 @@ private noncomputable def sqrtOrZero (a : Fp2) : Fp2 :=
   (Fp2.sqrt a).getD 0
 
 /-- On a square, the root squares back. -/
-private theorem sqrtOrZero_mul_self {a : Fp2} (h : IsSquare a) : sqrtOrZero a * sqrtOrZero a = a := by
+private theorem sqrtOrZero_mul_self {a : Fp2} (h : IsSquare a) :
+    sqrtOrZero a * sqrtOrZero a = a := by
   obtain ⟨b, hb⟩ := h
   obtain ⟨c, hc⟩ := Fp2.sqrt_complete hb.symm
   simp only [sqrtOrZero, hc, Option.getD_some]
