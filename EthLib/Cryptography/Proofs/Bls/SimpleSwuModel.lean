@@ -1,13 +1,14 @@
 module
 
 public import EthLib.Cryptography.Proofs.Bls.HashToCurve
+public import EthLib.Cryptography.Proofs.Bls.Isogeny
 public import EthLib.Cryptography.Proofs.Bls.TwistFrobenius
 public import EthLib.Cryptography.Proofs.Models.Rfc9380Sswu
 
 /-!
 # Proofs: the map of the hash to G2 is the simplified SWU map of RFC 9380
 
-Source: RFC 9380 §4.1, §6.6.2 and §8.8.2.
+Source: RFC 9380 §4.1, §6.6.2, §6.6.3, §8.8.2 and Appendix E.3.
 
 The map of §6.6.2 as written equals the model over the library's `Fp2`, with the §8.8.2 constants.
 
@@ -15,7 +16,7 @@ It does so for every choice of square root, since `Z` and `g(B' / (Z A'))` meet 
 
 The library's `sgn0` is the `sgn0` of §4.1 for `m = 2`, read on the coordinates in `ZMod p`.
 
-The 3-isogeny of Appendix E.3 has no model here; only the map onto `E'` is compared.
+The map followed by the isogeny gives the model's isogeny at the model's point of §6.6.2.
 -/
 
 @[expose] public section
@@ -25,25 +26,11 @@ namespace EthLib.Cryptography.Bls.HashToCurve
 open EthLib.Cryptography.Bls
 open EthLib.Cryptography.Models
 
-/-! ## The constants of §8.8.2 -/
-
-/-- `Z = -(2 + I)`, RFC 9380 §8.8.2. -/
-theorem Z_eq_spec : (Z : Fp2) = -(2 + Fp2.i) := by
-  decide_eq_at_model [Z]
-
-/-- `A' = 240 * I`, RFC 9380 §8.8.2. -/
-theorem Aprime_eq_spec : (Aprime : Fp2) = 240 * Fp2.i := by
-  decide_eq_at_model [Aprime]
-
-/-- `B' = 1012 * (1 + I)`, RFC 9380 §8.8.2. -/
-theorem Bprime_eq_spec : (Bprime : Fp2) = 1012 * (1 + Fp2.i) := by
-  decide_eq_at_model [Bprime, Fp2.ofNats]
+/-! ## The side conditions of §6.6.2 for `E'` -/
 
 /-- `B' = 1012 * (1 + I)` is not zero, as §6.6.2 asks of `B`. -/
 theorem bprime_ne_zero : Bprime ≠ (0 : Fp2) := by
   decide_eq_at_model [Bprime, Fp2.ofNats]
-
-/-! ## The side conditions of §6.6.2 for `E'` -/
 
 /-- The `Z = -(2 + i)` of RFC 9380 §8.8.2 is not a square in `Fp2`, as §6.6.2 requires.
 
@@ -179,5 +166,23 @@ theorem simpleSwu_eq_map_rfc {sqrt : Fp2 → Fp2} (hsqrt : ∀ a, IsSquare a →
         (240 * Fp2.i) (1012 * (1 + Fp2.i)) (-(2 + Fp2.i)) u :=
   -- The specification's map gives the point of the map as written, which is the model's.
   Except.ok.inj ((simpleSwu_eq_affine u).symm.trans (Affine.simpleSwu_eq_map_rfc hsqrt u))
+
+/-! ## The two maps of §6.6.3 -/
+
+/-- The specification's map before cofactor clearing gives the point of the models of RFC 9380.
+
+It is the isogeny of Appendix E.3 at the point of §6.6.2, for every choice of square root.
+
+An invalid triple stands for `0`, and separate theorems show that both points are valid. -/
+theorem toPoint_isoMapG2_simpleSwu_eq_spec {sqrt : Fp2 → Fp2}
+    (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a) (u : Fp2) :
+    G2.toPoint (isoMapG2 (simpleSwu u)) =
+      G2.toPoint (Affine.pointOfModel (Rfc9380Iso.isoMap Fp2.i
+        (Rfc9380Sswu.map sqrt (fun y => Rfc9380Sswu.sgn0Fp2 (Fp.toZMod y.c0) (Fp.toZMod y.c1))
+          (240 * Fp2.i) (1012 * (1 + Fp2.i)) (-(2 + Fp2.i)) u))) := by
+  obtain ⟨point, written, eq⟩ := toPoint_isoMapG2_simpleSwu u
+  -- The point of the map as written is the point of the model.
+  have model := Except.ok.inj (written.symm.trans (Affine.simpleSwu_eq_map_rfc hsqrt u))
+  rw [eq, Affine.isoMapG2_eq_spec, ← model]
 
 end EthLib.Cryptography.Bls.HashToCurve

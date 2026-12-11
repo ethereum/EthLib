@@ -628,9 +628,22 @@ The library's `sgn0` equals it through the map to `ZMod p` (`sgn0_eq_spec`).
 `simpleSwu_eq_map_rfc` (same file) states the same of the specification's map of Appendix F.2, read in affine coordinates, through `simpleSwu_eq_affine`.
 The field of both statements is still the library's `Fp2`, with `I` its element `(0, 1)`, whose square is `-1` by `Fp2.i_sq`; no theorem maps `Fp2` onto a field built in Mathlib.
 The model itself is the map of §6.6.2, not the straight-line form of Appendix F.2.
-No model covers the 3-isogeny of Appendix E.3.
-Its rational maps carry 13 constants of `Fp2`, and `Proofs/Bls/Isogeny.lean` checks them in the kernel only on the implementation's field.
-A model needs the same maps over a field of its own, with those constants and the curve identity proved there.
+`Rfc9380Iso.isoMap` (`Proofs/Models/Rfc9380Iso.lean`) is the 3-isogeny of Appendix E.3 over any field with an element `I`, with the 13 constants as the RFC prints them.
+The module imports nothing from the implementation.
+The model takes a point of `E'` as an affine pair, so the identity point of `E'` is not an input.
+It returns no point where a denominator is `0`, which §6.6.3 reads as the identity point.
+`Rfc9380Iso.isoMap_eq_none_iff` proves that it returns no point exactly at `x' = -6 + 6 I`, in a field of the characteristic `p` of §8.8.2 with `I^2 = -1`.
+In such a field, `Rfc9380Iso.isoMap_curve` proves that it sends every other point of `E'` to a point of `E`.
+`Rfc9380Iso.ne_pole_of_not_isSquare` proves that no point of `E'` has that abscissa when `4 (1 + I)` is not a square.
+`Fp2` meets the two premises on the field, by `charP_fp2` (`Proofs/Bls/Isogeny.lean`) and `Fp2.i_sq`.
+There `4 (1 + I)` has the norm 32 and is not a square, which `Affine.isoMapG2_curve_eq` (same file) uses.
+`k10_eq_spec` to `k42_eq_spec` (`Proofs/Bls/Isogeny.lean`) prove that the 13 constants of the implementation are those of the model.
+`Affine.isoMapG2_eq_spec` (same file) proves that the isogeny as written is the model's map over `Fp2`, with the point at infinity where the model returns no point.
+`toPoint_isoMapG2_simpleSwu_eq_spec` (`Proofs/Bls/SimpleSwuModel.lean`) joins the two models, for every choice of square root.
+The specification's map before cofactor clearing gives the point of the model's isogeny at the point of the model's SWU map.
+It compares the two points through `G2.toPoint`, and both points are valid.
+The left one is valid by `simpleSwu_isoMapG2_valid`, and the right one, the isogeny as written at the point of the map as written, by `Affine.simpleSwu_isoMapG2_valid` (both in `Proofs/Bls/Isogeny.lean`).
+No theorem shows that the model's map is a group homomorphism, or that its degree is 3.
 
 `sign_ok` and `popProve_ok` (`Proofs/Bls/Signatures.lean`) prove that BLS signing never fails.
 `exists_aggregate_eq_error_iff` proves that aggregation fails exactly on an empty list, or on a signature that does not decode.

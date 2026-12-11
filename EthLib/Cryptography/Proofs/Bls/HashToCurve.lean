@@ -83,6 +83,18 @@ def swuX1 {F : Type} [BaseField F] (u : Fp2 F) : Fp2 F :=
 def swuX2 {F : Type} [BaseField F] (u : Fp2 F) : Fp2 F :=
   Z * (u * u) * swuX1 u
 
+/-- `Z = -(2 + I)`, RFC 9380 §8.8.2. -/
+theorem Z_eq_spec : (Z : Fp2) = -(2 + Fp2.i) := by
+  decide_eq_at_model [Z]
+
+/-- `A' = 240 * I`, RFC 9380 §8.8.2. -/
+theorem Aprime_eq_spec : (Aprime : Fp2) = 240 * Fp2.i := by
+  decide_eq_at_model [Aprime]
+
+/-- `B' = 1012 * (1 + I)`, RFC 9380 §8.8.2. -/
+theorem Bprime_eq_spec : (Bprime : Fp2) = 1012 * (1 + Fp2.i) := by
+  decide_eq_at_model [Bprime, Fp2.ofNats]
+
 /-- `A' = 240 * I` is not zero, as §6.6.2 asks of `A`. -/
 theorem aprime_ne_zero : Aprime ≠ (0 : Fp2) := by
   decide_eq_at_model [Aprime]

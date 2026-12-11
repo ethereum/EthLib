@@ -29,6 +29,22 @@ Not yet released.
   `getTotalBalance_le_of_subset` (`Consensus/Proofs/Transition/FfgStake.lean`) replaces a private lemma of the same name in `Consensus/Proofs/Transition/Totality/SupplyBeforeAltair.lean`, with its hypotheses in the order of `getTotalBalance_exists_of_subset`, and the proof of the private `four_mul_componentReward_le_of_subset` there now reads it.
   No public statement changes.
 
+- In Lean, `Models.Rfc9380Iso.isoMap` (new, `Cryptography/Proofs/Models/Rfc9380Iso.lean`) is a model of the 3-isogeny of RFC 9380 Appendix E.3, with the 13 constants as the RFC prints them (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+
+- In Lean, `Models.Rfc9380Iso.isoMap` (new, `Cryptography/Proofs/Models/Rfc9380Iso.lean`) is a model of the 3-isogeny of RFC 9380 Appendix E.3, with the 13 constants as the RFC prints them ([#6091](https://github.com/ethereum/EthLib/pull/6091), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  The model imports nothing from the implementation, and it returns no point where a denominator is `0`, which §6.6.3 reads as the identity point.
+  `Models.Rfc9380Iso.isoMap_curve` (new, same file) shows that, in a field of the characteristic `p` of §8.8.2 with `I^2 = -1`, the model sends a point of `E'` to a point of `E`, unless `x' = -6 + 6 I`.
+  `Models.Rfc9380Iso.isoMap_eq_none_iff` (new, same file) shows that the model returns no point exactly at that abscissa.
+  `Models.Rfc9380Iso.ne_pole_of_not_isSquare` (new, same file) shows that no point of `E'` has that abscissa when `4 (1 + I)` is not a square.
+  `Models.Rfc9380Iso.xDen_eq`, `Models.Rfc9380Iso.yDen_eq`, `Models.Rfc9380Iso.nine_mul_xNum` and `Models.Rfc9380Iso.twentySeven_mul_yNum` (new, same file) give the four polynomials of the model with small coefficients.
+  `Bls.HashToCurve.k10_eq_spec` to `Bls.HashToCurve.k42_eq_spec` (new, `Cryptography/Proofs/Bls/Isogeny.lean`) show that the 13 constants of the implementation are those of the model.
+  `Bls.HashToCurve.Affine.isoMapG2_eq_spec` (new, same file) shows that the isogeny as written is the model's map over `Fp2`, through `Bls.HashToCurve.Affine.pointOfModel` (new, same file), which reads the model's missing point as the point at infinity.
+  `Bls.HashToCurve.modulus_eq_spec` and `Bls.HashToCurve.charP_fp2` (new, same file) show that the prime of the implementation is the `p` of §8.8.2, and that `Fp2` has that characteristic.
+  `Bls.HashToCurve.Z_eq_spec`, `Bls.HashToCurve.Aprime_eq_spec` and `Bls.HashToCurve.Bprime_eq_spec` move to `Cryptography/Proofs/Bls/HashToCurve.lean` with their statements unchanged, so that `Cryptography/Proofs/Bls/Isogeny.lean` reads the last two.
+  `Bls.HashToCurve.toPoint_isoMapG2_simpleSwu_eq_spec` (new, `Cryptography/Proofs/Bls/SimpleSwuModel.lean`) joins the two models: the specification's map before cofactor clearing gives the point of the model's isogeny at the point of the model's SWU map, for every choice of square root.
+  No theorem shows that the model's map is a group homomorphism, or that its degree is 3.
+  No existing public statement changes.
+
 - In Lean, `X25519.x25519_eq_curve_or_twist` (new, `Cryptography/Proofs/X25519/Twist.lean`) shows what X25519 returns for every key and every input of 32 bytes (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   X25519 returns the encoded u-coordinate of `[k] P`, for the clamped scalar `k` and a point `P` of Curve25519 or of its quadratic twist whose u-coordinate is the decoded input.
   The point is on Curve25519 when `u^3 + 486662 u^2 + u` is a square at the decoded input `u`, and on the twist when it is not.
@@ -383,9 +399,8 @@ Not yet released.
   `SignedRoot.signed_neg` and `SignedRoot.signed_eq_of_mul_self_eq` (new, `Cryptography/Proofs/SignedRoot.lean`) show that step 9 gives one value for both roots of a square; the model and the hash to G2 both read them.
   `Affine.simpleSwu_eq_map_of_sqrt` (new, `Cryptography/Proofs/Bls/SimpleSwuModel.lean`) ties the map as written to the model on `E'`, through `Z_not_isSquare` and `isSquare_g_exceptional` (new, same file), and `swuX1_eq_spec`, `swuX2_eq_spec` and `swuG_eq_spec` (new, same file) equate `x1`, `x2` and `g` with the model's.
   `sgn0_eq_spec` (new, same file) shows that the library's `sgn0` is `Models.Rfc9380Sswu.sgn0Fp2`, `sgn0` of §4.1 for `m = 2`.
-  `Affine.simpleSwu_eq_map_rfc` (new, same file) states the map with that `sgn0` and the constants of §8.8.2 as the RFC writes them, which `Z_eq_spec`, `Aprime_eq_spec` and `Bprime_eq_spec` (new, same file) prove equal to the library's.
-  `simpleSwu_eq_map_rfc` (new, same file) states the same of the specification's map, read in affine coordinates, and `bprime_ne_zero` (new, same file) states that `B'` is not zero.
-  The 3-isogeny of Appendix E.3 has no model yet.
+  `Affine.simpleSwu_eq_map_rfc` (new, same file) states the map with that `sgn0` and the constants of §8.8.2 as the RFC writes them, which `Z_eq_spec`, `Aprime_eq_spec` and `Bprime_eq_spec` (new, `Cryptography/Proofs/Bls/HashToCurve.lean`) prove equal to the library's.
+  `simpleSwu_eq_map_rfc` (new, `Cryptography/Proofs/Bls/SimpleSwuModel.lean`) states the same of the specification's map, read in affine coordinates, and `bprime_ne_zero` (new, same file) states that `B'` is not zero.
   `affine_of_sqrt_x1`, `affine_of_sqrt_x2` and `aprime_ne_zero` (`Cryptography/Proofs/Bls/HashToCurve.lean`) become public, with their statements unchanged, `exists_sqrt_swuG_exceptional` (new, same file) gives the root of the exceptional case, and `sgn0_neg_ne` (new, same file) states that `sgn0` tells `y` from `-y`.
 
 - In Lean, `onPayloadAttestationMessage_of_getPtcAssignment_of_dutySigned` (new, `Consensus/Proofs/HonestPtcSeat.lean`) shows that, from Gloas, the handler takes the message of a PTC member that signs under the state of its duty, when that state, the state of the block and their common state are at one fork (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

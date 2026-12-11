@@ -16,8 +16,8 @@ models = [
   "EthLib.Consensus.Proofs.Models",
   "EthLib.Consensus.Proofs.ForkChoiceNetworkModel",
   # Keccak-f[1600] over bit vectors, ChaCha20-Poly1305 as RFC 8439 writes it, the simplified SWU
-  # map of RFC 9380, scrypt as RFC 7914 writes it, and the octets that the models of RFC 8439
-  # and RFC 7914 share.
+  # map and the 3-isogeny of RFC 9380, scrypt as RFC 7914 writes it, and the octets that the
+  # models of RFC 8439 and RFC 7914 share.
   "EthLib.Cryptography.Proofs.Models",
   # The grammar of JSON as RFC 8259 writes it.
   "EthLib.Base.Proofs.Models",
@@ -68,6 +68,8 @@ refinement = [
   "EthLib.Cryptography.Proofs.ChaCha20Poly1305.Rfc8439",
   # The simplified SWU map of the hash to G2 against the model of RFC 9380.
   "EthLib.Cryptography.Proofs.Bls.SimpleSwuModel",
+  # The 3-isogeny of the hash to G2, in affine form, against the model of RFC 9380 Appendix E.3.
+  "EthLib.Cryptography.Proofs.Bls.Isogeny",
   # scrypt of the specification against the model of RFC 7914.
   "EthLib.Cryptography.Proofs.Hash.Scrypt.Rfc7914",
   # The JSON reader of the specification, and its strings, against the model of RFC 8259.
