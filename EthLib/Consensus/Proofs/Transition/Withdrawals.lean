@@ -1630,4 +1630,349 @@ theorem getBalanceAfterWithdrawals_exists {state : BeaconState preset fork} {ind
   rw [read, ok_bind, ← Array.foldlM_toList, folded, ok_bind]
   simp only [liftArith, Uint64.subChecked, le, ↓reduceIte, Except.mapError]
 
+/-- At the first difference of unequal withdrawal arrays, all earlier entries agree.
+
+The differing entries can include a missing entry at the end of the shorter array. -/
+theorem firstDifference_withdrawals {a b : Array Withdrawal} (ne : a ≠ b) :
+    firstDifference a b ≤ min a.size b.size ∧
+    (∀ i, i < firstDifference a b → a[i]? = b[i]?) ∧
+    a[firstDifference a b]? ≠ b[firstDifference a b]? := by
+  unfold firstDifference
+  cases h : (a.zip b).findIdx? (fun (x, y) => x != y) with
+  | some d =>
+    simp only [Option.getD_some]
+    obtain ⟨hd, hdiff, hmin⟩ := Array.findIdx?_eq_some_iff_getElem.mp h
+    have hz : (a.zip b).size = min a.size b.size := Array.size_zip
+    have hdlt : d < min a.size b.size := hz ▸ hd
+    have hzip : ∀ i (hi : i < min a.size b.size),
+        (a.zip b)[i]'(hz ▸ hi) = (a[i]'(Nat.lt_of_lt_of_le hi (Nat.min_le_left _ _)),
+          b[i]'(Nat.lt_of_lt_of_le hi (Nat.min_le_right _ _))) :=
+      fun i hi => Array.getElem_zip
+    refine ⟨Nat.le_of_lt hdlt, ?_, ?_⟩
+    · intro i hi
+      have hilt : i < min a.size b.size := Nat.lt_trans hi hdlt
+      have hnot := hmin i hi
+      rw [hzip i hilt] at hnot
+      simp only [bne_iff_ne, ne_eq] at hnot
+      have heq : a[i]'(Nat.lt_of_lt_of_le hilt (Nat.min_le_left _ _)) =
+          b[i]'(Nat.lt_of_lt_of_le hilt (Nat.min_le_right _ _)) :=
+        Classical.byContradiction (fun hne => hnot hne)
+      rw [Array.getElem?_eq_getElem (Nat.lt_of_lt_of_le hilt (Nat.min_le_left _ _)),
+        Array.getElem?_eq_getElem (Nat.lt_of_lt_of_le hilt (Nat.min_le_right _ _)), heq]
+    · have hd2 := hdiff
+      rw [hzip d hdlt] at hd2
+      simp only [bne_iff_ne] at hd2
+      rw [Array.getElem?_eq_getElem (Nat.lt_of_lt_of_le hdlt (Nat.min_le_left _ _)),
+        Array.getElem?_eq_getElem (Nat.lt_of_lt_of_le hdlt (Nat.min_le_right _ _))]
+      exact fun he => hd2 (Option.some.inj he)
+  | none =>
+    simp only [Option.getD_none]
+    have hnone : ∀ i (hi : i < min a.size b.size),
+        a[i]'(Nat.lt_of_lt_of_le hi (Nat.min_le_left _ _)) =
+        b[i]'(Nat.lt_of_lt_of_le hi (Nat.min_le_right _ _)) := by
+      intro i hi
+      have hz : (a.zip b).size = min a.size b.size := Array.size_zip
+      have hall := Array.findIdx?_eq_none_iff.mp h
+      have hf := hall ((a.zip b)[i]'(hz ▸ hi)) (Array.getElem_mem (hz ▸ hi))
+      rw [Array.getElem_zip] at hf
+      simpa using hf
+    refine ⟨Nat.le_refl _, ?_, ?_⟩
+    · intro i hi
+      rw [Array.getElem?_eq_getElem (Nat.lt_of_lt_of_le hi (Nat.min_le_left _ _)),
+        Array.getElem?_eq_getElem (Nat.lt_of_lt_of_le hi (Nat.min_le_right _ _)), hnone i hi]
+    · by_cases hsz : a.size = b.size
+      · exfalso
+        apply ne
+        apply Array.ext hsz
+        intro i hi1 _
+        exact hnone i (by omega)
+      · by_cases hlt : a.size < b.size
+        · have hmin : min a.size b.size = a.size := Nat.min_eq_left (Nat.le_of_lt hlt)
+          rw [hmin, Array.getElem?_eq_none_iff.mpr (Nat.le_refl _),
+            Array.getElem?_eq_getElem hlt]
+          simp
+        · have hgt : b.size < a.size := by omega
+          have hmin : min a.size b.size = b.size := Nat.min_eq_right (Nat.le_of_lt hgt)
+          rw [hmin, Array.getElem?_eq_none_iff.mpr (Nat.le_refl _),
+            Array.getElem?_eq_getElem hgt]
+          simp
+
+section
+variable {state after : BeaconState preset fork} {capella : .shapella ≤ fork}
+  {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+
+/-- The fork, the parent and the payload determine when the expected withdrawals apply. -/
+theorem processWithdrawals_eq_ok_iff : processWithdrawals state capella payload = .ok after ↔
+    (∃ gloas, isParentBlockFull state gloas = false ∧ after = state) ∨
+    (∃ expected, getExpectedWithdrawals state capella = .ok expected ∧
+      applyExpectedWithdrawals state capella expected = .ok after ∧
+      (∀ before, ((payload before).withdrawals capella).data = expected.withdrawals) ∧
+      (∀ gloas, isParentBlockFull state gloas = true)) := by
+  constructor
+  · intro h
+    by_cases gloas : .glamsterdam ≤ fork
+    · cases full : isParentBlockFull state gloas
+      · rw [processWithdrawals_of_parentEmpty payload gloas full] at h
+        exact .inl ⟨gloas, full, (Except.ok.inj h).symm⟩
+      · obtain ⟨expected, hEX, hAP, -⟩ := processWithdrawals_recorded gloas full h
+        exact .inr ⟨expected, hEX, hAP, fun before => (Nat.not_le_of_lt before gloas).elim,
+          fun _ => full⟩
+    · obtain ⟨expected, hEX, hCD, hAP⟩ := processWithdrawals_expected (Nat.lt_of_not_le gloas) h
+      exact .inr ⟨expected, hEX, hAP, fun _ => hCD, fun g => absurd g gloas⟩
+  · rintro (⟨gloas, hempty, rfl⟩ | ⟨expected, hEX, hAP, hCD, hFU⟩)
+    · exact processWithdrawals_of_parentEmpty payload gloas hempty
+    · by_cases gloas : .glamsterdam ≤ fork
+      · unfold processWithdrawals
+        rw [dite_eq_left gloas, hEX]
+        dsimp only [Bind.bind, Except.bind]
+        simp [hFU gloas, liftAccessor, hAP, Except.mapError]
+      · unfold processWithdrawals
+        rw [dite_eq_right gloas, hEX]
+        dsimp only [Bind.bind, Except.bind]
+        simp [ensure, hCD (Nat.lt_of_not_le gloas), liftAccessor, hAP, Except.mapError]
+
+/-- The first failing check gives the withdrawal error. -/
+theorem processWithdrawals_eq_error_iff {e : TransitionError} :
+    processWithdrawals state capella payload = .error e ↔
+      (∃ before expected, getExpectedWithdrawals state capella = .ok expected ∧
+        let carried := ((payload before).withdrawals capella).data
+        carried ≠ expected.withdrawals ∧
+          e = .wrongWithdrawals (firstDifference carried expected.withdrawals)
+            carried.size expected.withdrawals.size) ∨
+      (getExpectedWithdrawals state capella = .error e ∧
+        ∀ gloas, isParentBlockFull state gloas = true) ∨
+      (∃ expected accessorError, getExpectedWithdrawals state capella = .ok expected ∧
+        applyExpectedWithdrawals state capella expected = .error accessorError ∧
+        e = .accessor accessorError ∧
+        (∀ before, ((payload before).withdrawals capella).data = expected.withdrawals) ∧
+        (∀ gloas, isParentBlockFull state gloas = true)) := by
+  constructor
+  · intro h
+    by_cases gloas : .glamsterdam ≤ fork
+    · cases full : isParentBlockFull state gloas
+      · rw [processWithdrawals_of_parentEmpty payload gloas full] at h
+        cases h
+      · unfold processWithdrawals at h
+        rw [dite_eq_left gloas] at h
+        cases hEX : getExpectedWithdrawals state capella with
+        | error ee =>
+          rw [hEX] at h
+          dsimp only [Bind.bind, Except.bind] at h
+          simp only [full, ↓reduceIte] at h
+          exact .inr (.inl ⟨congrArg Except.error (Except.error.inj h), fun _ => full⟩)
+        | ok expected =>
+          rw [hEX] at h
+          dsimp only [Bind.bind, Except.bind] at h
+          simp only [full, ↓reduceIte] at h
+          cases hAP : applyExpectedWithdrawals state capella expected with
+          | error ae =>
+            rw [hAP] at h
+            simp only [liftAccessor, Except.mapError, Except.error.injEq] at h
+            exact .inr (.inr ⟨expected, ae, rfl, hAP, h.symm,
+              fun before => (Nat.not_le_of_lt before gloas).elim, fun _ => full⟩)
+          | ok _ =>
+            rw [hAP] at h
+            simp [liftAccessor, Except.mapError] at h
+    · unfold processWithdrawals at h
+      rw [dite_eq_right gloas] at h
+      cases hEX : getExpectedWithdrawals state capella with
+      | error ee =>
+        rw [hEX] at h
+        dsimp only [Bind.bind, Except.bind] at h
+        exact .inr (.inl ⟨congrArg Except.error (Except.error.inj h), fun g => absurd g gloas⟩)
+      | ok expected =>
+        rw [hEX] at h
+        dsimp only [Bind.bind, Except.bind] at h
+        by_cases hCD :
+            ((payload (Nat.lt_of_not_le gloas)).withdrawals capella).data =
+              expected.withdrawals
+        · cases hAP : applyExpectedWithdrawals state capella expected with
+          | error ae =>
+            rw [hAP] at h
+            simp only [ensure, hCD, ↓reduceIte, liftAccessor,
+              Except.mapError, Except.error.injEq] at h
+            exact .inr (.inr ⟨expected, ae, rfl, hAP, h.symm, fun _ => hCD,
+              fun g => absurd g gloas⟩)
+          | ok _ =>
+            rw [hAP] at h
+            simp [ensure, hCD, liftAccessor, Except.mapError] at h
+        · simp only [ensure, hCD, ↓reduceIte, Except.error.injEq] at h
+          exact .inl ⟨Nat.lt_of_not_le gloas, expected, rfl, hCD, h.symm⟩
+  · rintro (⟨before, expected, hEX, hCD, rfl⟩ | ⟨hEX, hFU⟩ |
+      ⟨expected, ae, hEX, hAP, rfl, hCD, hFU⟩)
+    · unfold processWithdrawals
+      have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+      rw [dite_eq_right notGloas, hEX]
+      dsimp only [Bind.bind, Except.bind]
+      simp [ensure, hCD]
+    · by_cases gloas : .glamsterdam ≤ fork
+      · unfold processWithdrawals
+        rw [dite_eq_left gloas, hEX]
+        dsimp only [Bind.bind, Except.bind]
+        simp [hFU gloas]
+      · unfold processWithdrawals
+        rw [dite_eq_right gloas, hEX]
+        dsimp only [Bind.bind, Except.bind]
+    · by_cases gloas : .glamsterdam ≤ fork
+      · unfold processWithdrawals
+        rw [dite_eq_left gloas, hEX]
+        dsimp only [Bind.bind, Except.bind]
+        simp [hFU gloas, liftAccessor, hAP, Except.mapError]
+      · unfold processWithdrawals
+        rw [dite_eq_right gloas, hEX]
+        dsimp only [Bind.bind, Except.bind]
+        simp [ensure, hCD (Nat.lt_of_not_le gloas), liftAccessor, hAP, Except.mapError]
+
+end
+
+private abbrev validatorBalanceTotal (state : BeaconState preset fork) : Nat :=
+  (state.balances.data.toList.map (·.toNat)).sum
+
+private theorem sum_set_withdrawals : ∀ (l : List Nat) (i v : Nat) (h : i < l.length),
+    (l.set i v).sum + l[i] = l.sum + v
+  | [], _, _, h => by simp at h
+  | _ :: _, 0, v, _ => by
+    simp only [List.set_cons_zero, List.sum_cons, List.getElem_cons_zero]
+    omega
+  | _ :: xs, i + 1, v, h => by
+    simp only [List.set_cons_succ, List.sum_cons, List.getElem_cons_succ]
+    have := sum_set_withdrawals xs i v (by simpa using h)
+    omega
+-- total validator-balance conservation over a withdrawal list
+private theorem foldlM_applyWithdrawal_total :
+    ∀ (ws : List Withdrawal) (s af : BeaconState preset fork),
+    ws.foldlM applyWithdrawal s = .ok af →
+    (∀ (index : ValidatorIndex) (balance : Gwei),
+      s.balances.data[index.toNat]? = some balance →
+      withdrawnFrom ws.toArray index ≤ balance.toNat) →
+    validatorBalanceTotal af +
+      (ws.map (fun w => if .glamsterdam ≤ fork ∧ isBuilderIndex w.validatorIndex = true
+        then 0 else w.amount.toNat)).sum = validatorBalanceTotal s
+  | [], s, af, computed, _ => by
+    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
+    subst af
+    simp
+  | w :: rest, s, af, computed, bounded => by
+    rw [List.foldlM_cons, bind_ok_iff] at computed
+    obtain ⟨middle, step, restOk⟩ := computed
+    obtain ⟨_, ⟨named, _, hmid⟩ | ⟨notNamed, lowered⟩⟩ := applyWithdrawal_cases step
+    · -- builder withdrawal: validator balances unchanged, contribution 0
+      have hTV : (if (.glamsterdam ≤ fork ∧ isBuilderIndex w.validatorIndex = true)
+          then 0 else w.amount.toNat) = 0 := ite_eq_left named
+      have hbal : middle.balances = s.balances := by rw [hmid]; rfl
+      have hbound : ∀ (index : ValidatorIndex) (balance : Gwei),
+          middle.balances.data[index.toNat]? = some balance →
+          withdrawnFrom rest.toArray index ≤ balance.toNat := by
+        intro index balance found
+        rw [hbal] at found
+        have hcons := bounded index balance found
+        rw [withdrawnFrom_cons] at hcons
+        by_cases same : w.validatorIndex = index
+        · simp only [same, ↓reduceIte] at hcons
+          omega
+        · simp only [same, ↓reduceIte, Nat.zero_add] at hcons
+          exact hcons
+      have ih := foldlM_applyWithdrawal_total rest middle af restOk hbound
+      have totalEq : validatorBalanceTotal middle = validatorBalanceTotal s := by
+        unfold validatorBalanceTotal
+        rw [hbal]
+      rw [totalEq] at ih
+      simp only [List.map_cons, List.sum_cons, hTV, Nat.zero_add]
+      exact ih
+    · -- validator withdrawal: balance lowered by exactly the amount
+      obtain ⟨inside, rfl⟩ := decreaseBalance_eq_ok_iff.mp lowered
+      have hTV : (if (.glamsterdam ≤ fork ∧ isBuilderIndex w.validatorIndex = true)
+          then 0 else w.amount.toNat) = w.amount.toNat := ite_eq_right notNamed
+      have hold : s.balances.data[w.validatorIndex.toNat]? =
+          some s.balances.data[w.validatorIndex.toNat] :=
+        Array.getElem?_eq_getElem inside
+      have hle : w.amount.toNat ≤ s.balances.data[w.validatorIndex.toNat].toNat := by
+        have hcons := bounded w.validatorIndex _ hold
+        rw [withdrawnFrom_cons] at hcons
+        simp only [↓reduceIte] at hcons
+        omega
+      let loweredState := s.putBalance w.validatorIndex.toNat inside
+        (saturatingSub s.balances.data[w.validatorIndex.toNat] w.amount)
+      have hbound : ∀ (index : ValidatorIndex) (balance : Gwei),
+          loweredState.balances.data[index.toNat]? = some balance →
+          withdrawnFrom rest.toArray index ≤ balance.toNat := by
+        intro index balance found
+        by_cases same : w.validatorIndex = index
+        · subst same
+          have hcons := bounded w.validatorIndex _ hold
+          rw [withdrawnFrom_cons] at hcons
+          simp only [↓reduceIte] at hcons
+          have hbal : balance.toNat =
+              s.balances.data[w.validatorIndex.toNat].toNat - w.amount.toNat := by
+            have h1 : loweredState.balances.data[w.validatorIndex.toNat]? =
+                some (saturatingSub s.balances.data[w.validatorIndex.toNat] w.amount) := by
+              simp [loweredState, BeaconState.putBalance]
+            rw [h1] at found
+            have h2 := Option.some.inj found
+            rw [← h2, toNat_saturatingSub]
+          omega
+        · have hne : w.validatorIndex.toNat ≠ index.toNat :=
+            fun h => same (UInt64.toNat_inj.mp h)
+          have hcons := bounded index balance (by
+            have h1 : loweredState.balances.data[index.toNat]? =
+                s.balances.data[index.toNat]? := by
+              simp [loweredState, BeaconState.putBalance, hne]
+            rw [h1] at found
+            exact found)
+          rw [withdrawnFrom_cons] at hcons
+          simp only [same, ↓reduceIte, Nat.zero_add] at hcons
+          exact hcons
+      have ih := foldlM_applyWithdrawal_total rest _ af restOk hbound
+      have hTB : validatorBalanceTotal (s.putBalance w.validatorIndex.toNat inside
+            (saturatingSub s.balances.data[w.validatorIndex.toNat] w.amount)) +
+          w.amount.toNat = validatorBalanceTotal s := by
+        have hset := sum_set_withdrawals (s.balances.data.toList.map (·.toNat))
+          w.validatorIndex.toNat
+          (saturatingSub s.balances.data[w.validatorIndex.toNat] w.amount).toNat
+          (by simp [inside])
+        have hget :
+            (s.balances.data.toList.map (·.toNat))[w.validatorIndex.toNat]'(by simp [inside]) =
+            s.balances.data[w.validatorIndex.toNat].toNat := by
+          simp [Array.getElem_toList]
+        have hbaldata : (s.putBalance w.validatorIndex.toNat inside
+            (saturatingSub s.balances.data[w.validatorIndex.toNat] w.amount)).balances.data =
+            s.balances.data.set w.validatorIndex.toNat
+              (saturatingSub s.balances.data[w.validatorIndex.toNat] w.amount) inside := rfl
+        unfold validatorBalanceTotal
+        rw [hbaldata, Array.toList_set]
+        simp only [List.map_set]
+        rw [toNat_saturatingSub, hget] at hset
+        have h1 : (((s.balances.data.toList.map (·.toNat)).set w.validatorIndex.toNat
+              (s.balances.data[w.validatorIndex.toNat].toNat - w.amount.toNat)).sum +
+            w.amount.toNat) + s.balances.data[w.validatorIndex.toNat].toNat =
+            (s.balances.data.toList.map (·.toNat)).sum +
+            s.balances.data[w.validatorIndex.toNat].toNat := by
+          rw [Nat.add_assoc, Nat.add_comm w.amount.toNat _, ← Nat.add_assoc, hset,
+            Nat.add_assoc, Nat.sub_add_cancel hle]
+        rw [toNat_saturatingSub]
+        exact Nat.add_right_cancel h1
+      simp only [List.map_cons, List.sum_cons, hTV]
+      omega
+
+/-- Funded validator payments debit the total validator balance by their sum. -/
+theorem applyExpectedWithdrawals_validatorBalanceTotal {state after : BeaconState preset fork}
+    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
+    (applied : applyExpectedWithdrawals state capella expected = .ok after)
+    (covered : ∀ (index : ValidatorIndex) (balance : Gwei),
+      state.balances.data[index.toNat]? = some balance →
+      withdrawnFrom expected.withdrawals index ≤ balance.toNat) :
+    (after.balances.data.toList.map (·.toNat)).sum +
+      (expected.withdrawals.toList.map (fun withdrawal =>
+        if .glamsterdam ≤ fork ∧ isBuilderIndex withdrawal.validatorIndex = true
+        then 0 else withdrawal.amount.toNat)).sum =
+      (state.balances.data.toList.map (·.toNat)).sum := by
+  obtain ⟨withdrawn, paid, balances, _⟩ := applyExpectedWithdrawals_balances applied
+  have total := foldlM_applyWithdrawal_total expected.withdrawals.toList state withdrawn
+    (by simpa only [Array.foldlM_toList, applyWithdrawals] using paid) (by simpa using covered)
+  change validatorBalanceTotal after + _ = _
+  rw [show validatorBalanceTotal after = validatorBalanceTotal withdrawn by
+    unfold validatorBalanceTotal
+    rw [balances]]
+  exact total
+
 end EthLib.Consensus
