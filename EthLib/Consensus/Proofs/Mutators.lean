@@ -1525,4 +1525,212 @@ theorem balance_slashValidator {config : Config} {state after : BeaconState pres
     refine ⟨paid, by rw [kept]; exact paidAt, ?_⟩
     rw [paidValue, rewardedValue, penalizedValue, UInt64.toNat_sub_of_le _ _ bound]
 
+private theorem putBalance_size (s : BeaconState preset fork) (i : Nat)
+    (inside : i < s.balances.data.size) (b : Gwei) :
+    (s.putBalance i inside b).balances.data.size = s.balances.data.size := by
+  change (s.balances.data.set i b inside).size = _
+  rw [Array.size_set]
+
+private theorem putBalance_getElem_self (s : BeaconState preset fork) (i : Nat)
+    (inside : i < s.balances.data.size) (b : Gwei) :
+    (s.putBalance i inside b).balances.data[i]'(by rw [putBalance_size]; exact inside) = b := by
+  simp [BeaconState.putBalance]
+
+private theorem putBalance_putBalance (s : BeaconState preset fork) (i : Nat)
+    (inside : i < s.balances.data.size) (b c : Gwei)
+    (stillInside : i < (s.putBalance i inside b).balances.data.size) :
+    (s.putBalance i inside b).putBalance i stillInside c = s.putBalance i inside c := by
+  simp [BeaconState.putBalance, Array.set_set]
+
+private theorem putBalance_getElem (s : BeaconState preset fork) (i : Nat)
+    (inside : i < s.balances.data.size) :
+    s.putBalance i inside s.balances.data[i] = s := by
+  simp [BeaconState.putBalance]
+
+/-- Increasing a balance and then decreasing it by the same amount restores the state. -/
+theorem decreaseBalance_of_increaseBalance {state after : BeaconState preset fork}
+    {index : ValidatorIndex} {delta : Gwei}
+    (increased : increaseBalance state index delta = .ok after) :
+    decreaseBalance after index delta = .ok state := by
+  have saturatingSub_add_cancel : ∀ (bal d : Gwei),
+      bal.toNat + d.toNat < 2 ^ 64 →
+      saturatingSub (bal + d) d = bal := by
+    intro bal d h
+    apply UInt64.toNat_inj.mp
+    rw [toNat_saturatingSub, UInt64.toNat_add,
+      Nat.mod_eq_of_lt h]
+    omega
+  obtain ⟨inside, fits, rfl⟩ := increaseBalance_eq_ok_iff.mp increased
+  rw [decreaseBalance_eq_ok_iff]
+  refine ⟨by rw [putBalance_size]; exact inside, ?_⟩
+  rw [putBalance_getElem_self, saturatingSub_add_cancel _ _ fits, putBalance_putBalance,
+    putBalance_getElem]
+
+/-- Increasing a balance after decreasing it by the same amount gives the larger amount.
+
+The final balance is the larger of the original balance and the amount of the update. -/
+theorem increaseBalance_of_decreaseBalance {state after : BeaconState preset fork}
+    {index : ValidatorIndex} {delta : Gwei}
+    (decreased : decreaseBalance state index delta = .ok after) :
+    ∃ inside : index.toNat < state.balances.data.size,
+      increaseBalance after index delta =
+        .ok (state.putBalance index.toNat inside (max state.balances.data[index.toNat] delta)) := by
+  obtain ⟨inside, rfl⟩ := decreaseBalance_eq_ok_iff.mp decreased
+  have insideAfter : index.toNat < (state.putBalance index.toNat inside
+      (saturatingSub state.balances.data[index.toNat] delta)).balances.data.size := by
+    simpa only [putBalance_size] using inside
+  have balanceBound : state.balances.data[index.toNat].toNat < 2 ^ 64 :=
+    UInt64.toNat_lt_size _
+  have deltaBound : delta.toNat < 2 ^ 64 := UInt64.toNat_lt_size _
+  have sumBound :
+      (state.balances.data[index.toNat].toNat - delta.toNat) + delta.toNat < 2 ^ 64 := by
+    omega
+  refine ⟨inside, increaseBalance_eq_ok_iff.mpr ⟨insideAfter, ?_, ?_⟩⟩
+  · rw [putBalance_getElem_self, toNat_saturatingSub]
+    exact sumBound
+  · rw [putBalance_getElem_self, putBalance_putBalance]
+    congr 1
+    apply UInt64.toNat_inj.mp
+    rw [UInt64.toNat_add, toNat_saturatingSub, Nat.mod_eq_of_lt sumBound]
+    by_cases le : state.balances.data[index.toNat] ≤ delta
+    · have h := UInt64.le_iff_toNat_le.mp le
+      rw [show max state.balances.data[index.toNat] delta = delta by simp [max, le]]
+      omega
+    · have h : ¬ state.balances.data[index.toNat].toNat ≤ delta.toNat :=
+        fun h => le (UInt64.le_iff_toNat_le.mpr h)
+      rw [show max state.balances.data[index.toNat] delta = state.balances.data[index.toNat] by
+        simp [max, le]]
+      omega
+
+/-- Lowering and then raising a balance restores it exactly when the full amount was subtracted. -/
+theorem increaseBalance_of_decreaseBalance_eq_original_iff {state after : BeaconState preset fork}
+    {index : ValidatorIndex} {delta : Gwei}
+    (decreased : decreaseBalance state index delta = .ok after) :
+    increaseBalance after index delta = .ok state ↔
+      ∃ inside : index.toNat < state.balances.data.size,
+        delta ≤ state.balances.data[index.toNat] := by
+  obtain ⟨inside, restored⟩ := increaseBalance_of_decreaseBalance decreased
+  rw [restored, Except.ok.injEq]
+  by_cases covers : delta ≤ state.balances.data[index.toNat]
+  · have value : max state.balances.data[index.toNat] delta = state.balances.data[index.toNat] := by
+      by_cases le : state.balances.data[index.toNat] ≤ delta
+      · have equal : delta = state.balances.data[index.toNat] :=
+          UInt64.le_antisymm covers le
+        rw [equal]
+        simp [max]
+      · simp [max, le]
+    rw [value, putBalance_getElem]
+    exact ⟨fun _ => ⟨inside, covers⟩, fun _ => rfl⟩
+  · have le : state.balances.data[index.toNat] ≤ delta := by
+      apply UInt64.le_iff_toNat_le.mpr
+      have outside : ¬ delta.toNat ≤ state.balances.data[index.toNat].toNat :=
+        fun h => covers (UInt64.le_iff_toNat_le.mpr h)
+      omega
+    rw [show max state.balances.data[index.toNat] delta = delta by simp [max, le]]
+    constructor
+    · intro equal
+      have atIndex := congrArg (fun s : BeaconState preset fork =>
+        s.balances.data[index.toNat]?) equal
+      have afterInside :
+          index.toNat < (state.putBalance index.toNat inside delta).balances.data.size := by
+        rwa [putBalance_size]
+      rw [Array.getElem?_eq_getElem afterInside, Array.getElem?_eq_getElem inside,
+        putBalance_getElem_self] at atIndex
+      have fits : delta ≤ state.balances.data[index.toNat] := by
+        rw [Option.some.inj atIndex]
+        exact UInt64.le_refl _
+      exact (covers fits).elim
+    · rintro ⟨_, fits⟩
+      exact (covers fits).elim
+
+/-- Raising balances at distinct indices commutes whenever both updates succeed. -/
+theorem increaseBalance_comm {state first second : BeaconState preset fork}
+    {index other : ValidatorIndex} {delta otherDelta : Gwei}
+    (distinct : other.toNat ≠ index.toNat)
+    (firstOk : increaseBalance state index delta = .ok first)
+    (secondOk : increaseBalance first other otherDelta = .ok second) :
+    ∃ swapped, increaseBalance state other otherDelta = .ok swapped ∧
+      increaseBalance swapped index delta = .ok second := by
+  obtain ⟨inside, fits, rfl⟩ := increaseBalance_eq_ok_iff.mp firstOk
+  obtain ⟨insideOtherAfter, otherFits, rfl⟩ := increaseBalance_eq_ok_iff.mp secondOk
+  have otherInside : other.toNat < state.balances.data.size := by
+    simpa only [putBalance_size] using insideOtherAfter
+  have otherValue : (state.putBalance index.toNat inside
+      (state.balances.data[index.toNat] + delta)).balances.data[other.toNat] =
+      state.balances.data[other.toNat] :=
+    Array.getElem_set_ne inside otherInside (Ne.symm distinct)
+  rw [otherValue] at otherFits
+  refine ⟨state.putBalance other.toNat otherInside
+      (state.balances.data[other.toNat] + otherDelta),
+    increaseBalance_eq_ok_iff.mpr ⟨otherInside, otherFits, rfl⟩, ?_⟩
+  rw [increaseBalance_eq_ok_iff]
+  refine ⟨by rw [putBalance_size]; exact inside, ?_, ?_⟩
+  · have val : (state.putBalance other.toNat otherInside
+        (state.balances.data[other.toNat] + otherDelta)).balances.data[index.toNat]'(by
+          rw [putBalance_size]; exact inside) =
+        state.balances.data[index.toNat] :=
+      Array.getElem_set_ne otherInside inside distinct
+    exact val ▸ fits
+  · have indexValue : (state.putBalance other.toNat otherInside
+        (state.balances.data[other.toNat] + otherDelta)).balances.data[index.toNat]'(by
+          rw [putBalance_size]; exact inside) =
+        state.balances.data[index.toNat] :=
+      Array.getElem_set_ne otherInside inside distinct
+    refine Eq.trans (congrArg (fun v =>
+      (state.putBalance index.toNat inside
+        (state.balances.data[index.toNat] + delta)).putBalance
+        other.toNat insideOtherAfter (v + otherDelta)) otherValue) ?_
+    refine Eq.trans ?_ (congrArg (fun v =>
+      (state.putBalance other.toNat otherInside
+        (state.balances.data[other.toNat] + otherDelta)).putBalance
+        index.toNat (by rw [putBalance_size]; exact inside) (v + delta)) indexValue).symm
+    simp only [BeaconState.putBalance]
+    congr 2
+    exact Array.set_comm _ _ (Ne.symm distinct)
+
+/-- Lowering balances at distinct indices commutes whenever both updates succeed. -/
+theorem decreaseBalance_comm {state first second : BeaconState preset fork}
+    {index other : ValidatorIndex} {delta otherDelta : Gwei}
+    (distinct : other.toNat ≠ index.toNat)
+    (firstOk : decreaseBalance state index delta = .ok first)
+    (secondOk : decreaseBalance first other otherDelta = .ok second) :
+    ∃ swapped, decreaseBalance state other otherDelta = .ok swapped ∧
+      decreaseBalance swapped index delta = .ok second := by
+  obtain ⟨inside, rfl⟩ := decreaseBalance_eq_ok_iff.mp firstOk
+  obtain ⟨insideOtherAfter, rfl⟩ := decreaseBalance_eq_ok_iff.mp secondOk
+  have otherInside : other.toNat < state.balances.data.size := by
+    simpa only [putBalance_size] using insideOtherAfter
+  refine ⟨state.putBalance other.toNat otherInside
+      (saturatingSub
+        state.balances.data[other.toNat] otherDelta),
+    decreaseBalance_eq_ok_iff.mpr ⟨otherInside, rfl⟩, ?_⟩
+  rw [decreaseBalance_eq_ok_iff]
+  refine ⟨by rw [putBalance_size]; exact inside, ?_⟩
+  have otherValue : (state.putBalance index.toNat inside
+      (saturatingSub
+        state.balances.data[index.toNat] delta)).balances.data[other.toNat] =
+      state.balances.data[other.toNat] :=
+    Array.getElem_set_ne inside otherInside (Ne.symm distinct)
+  have indexValue : (state.putBalance other.toNat otherInside
+      (saturatingSub
+        state.balances.data[other.toNat] otherDelta)).balances.data[index.toNat]'(by
+          rw [putBalance_size]; exact inside) =
+      state.balances.data[index.toNat] :=
+    Array.getElem_set_ne otherInside inside distinct
+  refine Eq.trans (congrArg (fun v =>
+    (state.putBalance index.toNat inside
+      (saturatingSub
+        state.balances.data[index.toNat] delta)).putBalance
+      other.toNat insideOtherAfter
+      (saturatingSub v otherDelta)) otherValue) ?_
+  refine Eq.trans ?_ (congrArg (fun v =>
+    (state.putBalance other.toNat otherInside
+      (saturatingSub
+        state.balances.data[other.toNat] otherDelta)).putBalance
+      index.toNat (by rw [putBalance_size]; exact inside)
+      (saturatingSub v delta)) indexValue).symm
+  simp only [BeaconState.putBalance]
+  congr 2
+  exact Array.set_comm _ _ (Ne.symm distinct)
+
 end EthLib.Consensus
