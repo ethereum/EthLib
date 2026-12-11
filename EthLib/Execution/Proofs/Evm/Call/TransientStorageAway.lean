@@ -10,8 +10,6 @@ A run of a call or a creation reaches the frames that its certificate steps thro
 
 Within a run, only TSTORE writes transient storage, at the current target of its frame.
 
-A rollback only restores an earlier state.
-
 When no reached frame runs at an address, the transient storage of that address stays unchanged.
 
 That holds at every reached frame and at the end of the run, including after rollbacks.

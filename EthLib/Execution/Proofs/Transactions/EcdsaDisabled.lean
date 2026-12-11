@@ -302,6 +302,22 @@ theorem output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_o
           gas := _, output := Precompiles.Ecrecover.compute evm.message.data, running := false })
         hcode hne hv unvouched hcheck
 
+/-- From Hegotá, a call to ECRECOVER returns nothing for an EIP-7851 signer with no vouch. -/
+theorem output_runPrecompile_ecrecover_of_isEcdsaDisabledDelegation_of_unvouched
+    {fork : Fork} {Meter : Type} [GasMeter Meter] {signer : Address}
+    {evm after : Evm fork Meter} {code : ByteArray}
+    (hfork : .hegota ≤ fork)
+    (hsigner : Precompiles.Ecrecover.outputSigner
+      (Precompiles.Ecrecover.compute evm.message.data) = some signer)
+    (hcode : evm.state.getCode (evm.state.getAccount signer).codeHash = .ok code)
+    (hd : isEcdsaDisabledDelegation code = true)
+    (unvouched : evm.state.getTransientStorage signer
+      (Precompiles.Ecrecover.vouchSlot evm.message.data) = 0)
+    (h : runPrecompile fork 0x01 evm = .ok (some after)) : after.output = .empty :=
+  output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_of_unvouched hfork
+    hsigner hcode (isEmpty_eq_false_of_isEcdsaDisabledDelegation hd)
+    (isValidDelegation_eq_false_of_isEcdsaDisabledDelegation hd) unvouched h
+
 /-- From Hegotá, a call to ECRECOVER from a reached frame returns nothing for the signer.
 
 The signer has non-empty code that is not an indicator of EIP-7702.
