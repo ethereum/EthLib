@@ -5876,13 +5876,15 @@ The theorem does not apply when no common state has the epoch of the slot inside
 When the block that the message names is from an earlier slot, the handler ignores the message and keeps the store.
 An honest member that has seen no block of its slot sends no message.
 `onPayloadAttestationMessage_of_getPtcAssignment` takes the signature under the state of the block.
-An honest member can sign under the state of its duty instead.
+The honest validator guide does not name the state that a member signs under, so a member can sign under the state of its duty.
 From Gloas, `onPayloadAttestationMessage_of_getPtcAssignment_of_dutySigned` takes the signature under that state, when the state of the duty, the state of the block and their common state are all at one fork.
 From the state, a signature reads only the fork version at the epoch of the slot and the genesis validators root (`signAtEpoch_eq_of_versionAt`, `Consensus/Proofs/HonestValidator.lean`).
 Chain steps that start and end at one fork keep both (`SigningContextKept.of_chainSteps`, `Consensus/Proofs/Transition/SigningContextKept.lean`), so the two signatures are equal.
 The theorem takes no premise on the signing context: it builds both contexts from the chain steps that reach the state of the duty and the state of the block.
 The theorem does not apply when an upgrade lies between the common state and the two states.
 From a genesis of deposits, `forkVersions_eq_of_fork` (`Consensus/Proofs/Transition/ForkVersions.lean`) gives two states at one fork the same versions across upgrades, but no PTC theorem uses it.
+The theorem does not apply either when the state of the duty is before an upgrade and the state of the block after it.
+At an epoch from that upgrade, the first reads the version before the upgrade and the second the version of the new fork, so the two signatures can differ.
 No theorem derives from the network model that the slot is inside the lookahead of a common state.
 
 `isAssignedToSyncCommittee_ok_iff` states when the sync committee seat check succeeds.

@@ -15,11 +15,11 @@ A validator finds the slot of its payload timeliness committee in the state of i
 
 The handler of its message checks the seat in the state of the block that the message names.
 
-The two states agree on that committee when chain steps reach both from one state.
-
-That common state is from Gloas.
+The two states agree on that committee when chain steps reach both from one state of Gloas.
 
 The epoch of the slot is at most the last epoch of the lookahead of that state.
+
+When all three states are at one fork, the member can sign under the state of its duty.
 -/
 
 @[expose] public section
