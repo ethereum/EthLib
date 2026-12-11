@@ -183,7 +183,7 @@ theorem Preset.committeeSizesFit_minimal : Preset.minimal.CommitteeSizesFit := b
 
 /-- With few active validators, every committee of the current epoch has at most the largest size.
 
-Few means at most the slots of an epoch times the most committees of a slot and that size. -/
+Few means at most the slots of an epoch times the most committees of a slot times that size. -/
 theorem committeeSizes_of_length_le {fork : Base.Fork} (state : BeaconState preset fork)
     -- Assume the preset meets the committee size bounds.
     (fit : preset.CommitteeSizesFit)

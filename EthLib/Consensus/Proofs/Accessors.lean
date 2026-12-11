@@ -793,7 +793,9 @@ theorem getCommitteeCountPerSlot_le (state : BeaconState preset fork) (epoch : E
 
 /-- The committee count of a slot, as a natural number, for fewer than `2^64` active validators.
 
-It is the active count over the slots and the target size, from one to the most committees. -/
+It divides the active count by the slots of an epoch, then by the target size.
+
+It caps that at the most committees of a slot, then raises it to at least one. -/
 theorem toNat_getCommitteeCountPerSlot {state : BeaconState preset fork} {epoch : Epoch}
     (small : (getActiveValidatorIndices state epoch).length < 2 ^ 64) :
     (getCommitteeCountPerSlot state epoch).toNat =

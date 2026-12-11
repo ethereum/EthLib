@@ -9,16 +9,16 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `committeeSizes_of_length_le` (new, `Consensus/Proofs/PlausibleLiveness.lean`) shows that every committee of the current epoch of a state has at most `MAX_VALIDATORS_PER_COMMITTEE` members, when at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE` validators are active in that epoch (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `committeeSizes_of_length_le` (new, `Consensus/Proofs/PlausibleLiveness.lean`) shows that every committee of the current epoch of a state has at most `MAX_VALIDATORS_PER_COMMITTEE` members, on a preset that meets `Preset.CommitteeSizesFit`, when at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE` validators are active in that epoch (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   That is the `committeeSizes` condition of `ProposalConditions`, the conditions of an honest proposal in the plausible liveness continuation, whose statement is unchanged.
   The count bound is an assumption, since no rule caps the active validators below the registry limit before Gloas, and from Gloas the registry has no limit in its type; it is false in some executions that the model reaches.
   `Preset.CommitteeSizesFit` (new, same file) names the two bounds on the preset: the target size of a committee is not zero, and twice that target is at most the largest size.
   `Preset.committeeSizesFit_mainnet` and `Preset.committeeSizesFit_minimal` (new, same file) prove them for mainnet and minimal.
-  `size_le_of_getBeaconCommittee_of_length_le` (new, `Consensus/Proofs/Accessors.lean`) states the bound for a committee of any slot, with any bound of at least twice the target size in place of the largest size.
+  `size_le_of_getBeaconCommittee_of_length_le` (new, `Consensus/Proofs/Accessors.lean`) states the bound for a committee of any slot, for a nonzero target size, with any bound of at least twice that target in place of the largest size.
   `size_le_of_getBeaconCommittee` (new, same file) bounds a committee from the committees of its epoch.
-  `length_getActiveValidatorIndices_le_committeeCount_mul` (new, same file) bounds the active validators by those committees, for fewer than `2^64` active validators.
-  `toNat_getCommitteeCountPerSlot` (new, same file) gives the committee count of a slot as a natural number, under the same bound.
-  `size_of_getBeaconCommittee` and `size_beaconCommitteeOf` move from private lemmas of `Consensus/Proofs/SlotCommitteeStake.lean` and `Consensus/Proofs/Transition/Totality/PtcWindow.lean` to public ones in `Consensus/Proofs/Accessors.lean`, with their statements unchanged; the first now reads the second.
+  `length_getActiveValidatorIndices_le_committeeCount_mul` (new, same file) bounds the active validators by the committees of the epoch times a bound, from the count bound with that bound, for a nonzero target size at most half the bound and fewer than `2^64` active validators.
+  `toNat_getCommitteeCountPerSlot` (new, same file) gives the committee count of a slot as a natural number, for fewer than `2^64` active validators.
+  `size_of_getBeaconCommittee` and `size_beaconCommitteeOf` move from private lemmas of `Consensus/Proofs/SlotCommitteeStake.lean` and `Consensus/Proofs/Transition/Totality/PtcWindow.lean` to public ones in `Consensus/Proofs/Accessors.lean`, with their statements unchanged.
   No existing statement changes.
 
 - In Lean, `accountable_safety_of_activeSetRuns_of_period` (new, `Consensus/Proofs/DirectSafety/ActiveSetPeriod.lean`) keeps the margin of the weak subjectivity period under the accountable safety bound on active sets, less an excess, from Electra and before Gloas, under the a priori guard (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

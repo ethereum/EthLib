@@ -7219,24 +7219,7 @@ Before Electra it carries one attestation for each committee of those slots with
 Each vote heads the latest block at its slot or before, targets the root of the latest block at the first slot of the epoch or before, and has the current justified checkpoint as source.
 The gap times the attestations of one slot must fit in a block.
 On mainnet that allows a gap of two slots before Electra, when a slot has 64 committees, and of eight slots from Electra.
-Each committee of the epoch must fit the largest committee size.
-`committeeSizes_of_length_le` (`Consensus/Proofs/PlausibleLiveness.lean`) gives that condition when at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE` validators are active in the current epoch of the state.
-That count bound is an assumption, and it is false in some executions that the model reaches: no rule caps the active validators below the registry limit, `2^40` on mainnet before Gloas; from Gloas the registry has no limit in its type.
-A genesis state takes any list of fewer than `2^64` deposits that pass and that the registry has room for, and each of its validators with an effective balance of `MAX_EFFECTIVE_BALANCE` is active at genesis.
-On mainnet the bound is `32 * 64 * 2048 = 4,194,304` validators, and with 4,194,305 active validators the last of the 2048 committees of an epoch has 2049 members.
-That run was checked by argument, not by a Lean witness.
-Take a run from a genesis state built from deposits to a state `x`, and a run from `x` to a state before Electra.
-`activeCount_le_countPath` (`Consensus/Proofs/DirectSafety/CountPath.lean`) bounds the validators active in the current epoch of that state by a count path from the validators active or scheduled at `x`, at the epochs since `x`.
-`committeeSizes_of_length_le` does not use it, and no theorem derives the count bound from it.
-`committeeSizes_of_length_le` reads the committee formula.
-Committee `i` of the `c` committees of an epoch with `n` active validators holds the shuffled positions from `floor(n * i / c)` up to `floor(n * (i + 1) / c)`, so it has at most `b` members when `n <= c * b` (`size_le_of_getBeaconCommittee`, `Consensus/Proofs/Accessors.lean`).
-`length_getActiveValidatorIndices_le_committeeCount_mul` (same file) gives `n <= c * b` from the count bound with `b` in place of the largest size, for `n` below `2^64`.
-Below the most committees of a slot, the committee count keeps `n` below `c` times twice the target size; at the most committees, the count bound is `n <= c * b`.
-`size_le_of_getBeaconCommittee_of_length_le` (same file) joins the two for a committee that has a value, at any slot, since the shuffle of that committee has a value only for at most `2^40` active validators.
-The preset must have a nonzero target size of a committee, and twice that target at most `b` (`Preset.CommitteeSizesFit`, with `b` the largest size); `Preset.committeeSizesFit_mainnet` and `Preset.committeeSizesFit_minimal` show that mainnet and minimal do.
-When either bound is dropped, some preset has a committee of more than `b` members under the count bound.
-Take one slot in an epoch, a target size of zero, at most two committees in a slot and a largest size of one: the division by the target gives zero, so two active validators form one committee of two.
-Take two slots in an epoch, a target size of one, at most two committees in a slot and a largest size of one: three active validators form one committee in each slot, of one and of two.
+Each committee of the epoch must fit the largest committee size, an assumption; the next paragraph reduces it to a bound on the active count.
 The honest validators must hold their keys in the registry, and the proposer must not be slashed.
 The honest keys of each attestation must not sum to zero, an assumption.
 The state must meet the budget and room conditions of the honest block above.
@@ -7262,6 +7245,27 @@ Its execution part is then not assumed to pass, since from Gloas the payload run
 The number of aggregates and the attesters of each meet the other Gloas conditions of the honest block by construction, and the payload votes give the index condition.
 Then the block, signed by the proposer, passes the block step of a run with the signature and state-root checks, it is an honest step, and it gives the flag to every honest member of those slots.
 `honestSlotAggregate_signers` (`HonestSlotAggregate.lean`) states that each signer of the honest aggregate of a slot is an honest member of a committee of that slot.
+
+`committeeSizes_of_length_le` (`Consensus/Proofs/PlausibleLiveness.lean`) gives the committee size condition of a proposal from a bound on the active count, on a preset whose committee sizes fit.
+The count bound asks that at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE` validators are active in the current epoch of the state.
+The preset must have a nonzero target size of a committee, and twice that target at most the largest size (`Preset.CommitteeSizesFit`); `Preset.committeeSizesFit_mainnet` and `Preset.committeeSizesFit_minimal` show that mainnet and minimal do.
+The count bound is an assumption: no rule caps the active validators below the registry limit, `2^40` on mainnet before Gloas; from Gloas the registry has no limit in its type.
+A genesis state takes any list of fewer than `2^64` deposits that pass and that the registry has room for, and each of its validators with an effective balance of `MAX_EFFECTIVE_BALANCE` is active at genesis.
+On mainnet the bound is `32 * 64 * 2048 = 4,194,304` validators, and with 4,194,305 active validators the last of the 2048 committees of an epoch has 2049 members.
+So the count bound fails at a genesis state built from 4,194,305 deposits of `MAX_EFFECTIVE_BALANCE`, which the genesis rule accepts.
+The theorem reads the condition only at states of the continuation, from Altair; no theorem shows that the bound fails at such a state, and an argument, not a Lean witness, says that a run from that genesis state reaches one.
+Take a run from a genesis state built from deposits to a state `x`, and a run from `x` to a state before Electra.
+`activeCount_le_countPath` (`Consensus/Proofs/DirectSafety/CountPath.lean`) bounds the validators active in the current epoch of that state by a count path from the validators active or scheduled at `x`, at the epochs since `x`.
+`committeeSizes_of_length_le` does not use it, and no theorem derives the count bound from it.
+
+The proof of `committeeSizes_of_length_le` reads the committee formula.
+Committee `i` of the `c` committees of an epoch with `n` active validators holds the shuffled positions from `floor(n * i / c)` up to `floor(n * (i + 1) / c)`, so it has at most `b` members when `n <= c * b` (`size_le_of_getBeaconCommittee`, `Consensus/Proofs/Accessors.lean`).
+`length_getActiveValidatorIndices_le_committeeCount_mul` (same file) gives `n <= c * b` from the count bound with `b` in place of the largest size, for `n` below `2^64`.
+Below the most committees of a slot, the committee count keeps `n` below `c` times twice the target size; at the most committees, the count bound is `n <= c * b`.
+`size_le_of_getBeaconCommittee_of_length_le` (same file) joins the two for a committee that has a value, at any slot, since the shuffle of that committee has a value only for at most `2^40` active validators.
+When either bound on the preset is dropped, some preset has a committee of more than `b` members under the count bound.
+Take one slot in an epoch, a target size of zero, at most two committees in a slot and a largest size of one: the division by the target gives zero, so two active validators form one committee of two.
+Take two slots in an epoch, a target size of one, at most two committees in a slot and a largest size of one: three active validators form one committee in each slot, of one and of two.
 
 `targetIndices_of_votesGathered` (`Consensus/Proofs/LivenessVotes.lean`) reads those flags in the justification test, from Altair.
 The committees of an epoch hold each of its active validators, so an active honest validator sits in a committee of some slot of the epoch.
