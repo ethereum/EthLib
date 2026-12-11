@@ -289,6 +289,200 @@ theorem effectiveBalance_le_of_leakRun (altair : .altair ≤ fork)
   refine ⟨now, atNow, ?_⟩
   simpa only [effectiveAt, atNow, Option.map_some, Option.getD_some] using bound
 
+/-- After a leak run, each absent validator has an effective balance at most the threshold.
+
+Otherwise some visited state does not leak, or the finalized epoch rises in the slot leaving it.
+
+Assume the run meets the assumptions of the two-thirds bound that concern the absent validators. -/
+theorem absentLow_of_leakRun (altair : .altair ≤ fork)
+    -- The mixes must span more than the seed lookahead plus two epochs.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The increment must be positive and at most the upward band, as on mainnet.
+    (bands : preset.IncrementWithinUpwardBand)
+    -- The score bias and the penalty quotient must be positive.
+    (biasPos : 0 < config.INACTIVITY_SCORE_BIAS.toNat)
+    (quotientPos : 0 < (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)
+    -- The activation balance is at most the compounding cap.
+    --
+    -- The caps of the preset are whole numbers of increments.
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    (aligned : MaxEffectiveBalancesAligned preset)
+    {states slotted : Nat → BeaconState preset fork} {epochs threshold start : Nat}
+    {absents : List Nat}
+    {keys : Nat → Cryptography.Bls.BLSPubkey}
+    -- The run visits a state before each of its epoch transitions.
+    --
+    -- The slot that leaves each such state ends an epoch, and leads to a second state.
+    (ends : ∀ t < epochs, ((states t).slot + 1) % preset.SLOTS_PER_EPOCH = 0)
+    (epochSlot : ∀ t < epochs, advanceSlot config checks (states t) = .ok (slotted t))
+    -- Steps that credit nothing to any absent validator then lead to the next visited state.
+    (quiet : ∀ j ∈ absents, ∀ t < epochs,
+      Relation.ReflTransGen (QuietStep config checks j (keys j)) (slotted t) (states (t + 1)))
+    -- The registry stays within its limit, up to the final state.
+    (within : ∀ t ≤ epochs, (states t).RegistryWithinLimit)
+    -- No pending deposit carries the key of one, and no pending consolidation targets one.
+    (unnamed : ∀ j ∈ absents, ∀ t < epochs, ∀ electra : .pectra ≤ fork,
+      ∀ deposit ∈ ((states t).pendingDeposits electra).data, deposit.pubkey ≠ keys j)
+    (untargeted : ∀ t < epochs, ∀ electra : .pectra ≤ fork,
+      ∀ consolidation ∈ ((states t).pendingConsolidations electra).data,
+        consolidation.targetIndex.toNat ∉ absents)
+    -- While the effective balance of one is above the threshold, it is eligible.
+    --
+    -- It then misses the target.
+    (absent : ∀ j ∈ absents, ∀ t < epochs, ∀ validator,
+      (states t).validators.data[j]? = some validator →
+        threshold < validator.effectiveBalance.toNat →
+        isEligibleValidator (getPreviousEpoch (states t)) validator = .ok true ∧
+          ∀ flags, ((states t).previousEpochParticipation altair).data[j]? = some flags →
+            hasFlag flags TIMELY_TARGET_FLAG_INDEX = false)
+    -- Each one is in the registry at the start, with its key and a balance at most a common limit.
+    --
+    -- At the start its effective balance is a whole number of increments.
+    --
+    -- At the start its balance is at most its effective balance plus the upward band.
+    --
+    -- Otherwise its effective balance is at least its cap.
+    (started : ∀ j ∈ absents, ∃ validator balance,
+      (states 0).validators.data[j]? = some validator ∧ validator.pubkey = keys j ∧
+      (states 0).balances.data[j]? = some balance ∧
+      validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0 ∧
+      (balance.toNat ≤ validator.effectiveBalance.toNat + preset.upwardBand ∨
+        maxEffectiveBalanceAtFork preset fork validator ≤ validator.effectiveBalance) ∧
+      balance.toNat ≤ start)
+    -- The threshold is a whole number of increments.
+    --
+    -- With an increment, the threshold exceeds the downward band.
+    (thresholdAligned : threshold % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    (wide : preset.downwardBand < threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- The run lasts at least the number of epochs of the trace bound, from that common limit.
+    (long : leakEpochs (threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+      config.INACTIVITY_SCORE_BIAS.toNat
+      (config.INACTIVITY_SCORE_BIAS.toNat *
+        (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)
+      (start + preset.downwardBand + 1 -
+        (threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤ epochs) :
+    (∃ t < epochs, isInInactivityLeak (states t) ≠ .ok true ∨
+      (states t).finalizedCheckpoint.epoch < (slotted t).finalizedCheckpoint.epoch) ∨
+      ∀ j ∈ absents, ∀ inside : j < (states epochs).validators.data.size,
+        (states epochs).validators.data[j].effectiveBalance.toNat ≤ threshold := by
+  by_cases stopped : ∃ t < epochs, isInInactivityLeak (states t) ≠ .ok true ∨
+      (states t).finalizedCheckpoint.epoch < (slotted t).finalizedCheckpoint.epoch
+  · exact .inl stopped
+  simp only [not_exists, not_and, not_or, ne_eq, not_not, UInt64.not_lt] at stopped
+  have leak : ∀ t < epochs, isInInactivityLeak (states t) = .ok true :=
+    fun t during => (stopped t during).1
+  have stalled : ∀ t < epochs,
+      (slotted t).finalizedCheckpoint.epoch ≤ (states t).finalizedCheckpoint.epoch :=
+    fun t during => (stopped t during).2
+  refine .inr fun j member inside => ?_
+  obtain ⟨validator, balance, found, keyed, held, startAligned, startAbove, bounded⟩ :=
+    started j member
+  obtain ⟨now, atNow, low⟩ := effectiveBalance_le_of_leakRun altair apart bands biasPos
+    quotientPos compounding aligned ends epochSlot (quiet j member)
+    (fun t during => within t (Nat.le_of_lt during))
+    leak stalled (unnamed j member)
+    (fun t during electra consolidation listed same =>
+      untargeted t during electra consolidation listed (same ▸ member))
+    (absent j member) found keyed held startAligned thresholdAligned startAbove wide
+    (Nat.le_trans (leakEpochs_mono (by omega)) long)
+  rw [(Array.getElem?_eq_some_iff.mp atNow).2]
+  exact low
+
+/-- **After a leak run, the voters hold two thirds of the active stake and a margin.**
+
+The margin survives the removal of any `bound` validators, each of stake at most `cap`.
+
+Otherwise some visited state does not leak, or the finalized epoch rises in the slot leaving it. -/
+theorem twoThirdsMargin_of_leakRun (altair : .altair ≤ fork)
+    -- The mixes must span more than the seed lookahead plus two epochs.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The increment must be positive and at most the upward band, as on mainnet.
+    (bands : preset.IncrementWithinUpwardBand)
+    -- The score bias and the penalty quotient must be positive.
+    (biasPos : 0 < config.INACTIVITY_SCORE_BIAS.toNat)
+    (quotientPos : 0 < (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)
+    -- The activation balance is at most the compounding cap.
+    --
+    -- The caps of the preset are whole numbers of increments.
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    (aligned : MaxEffectiveBalancesAligned preset)
+    {states slotted : Nat → BeaconState preset fork} {epochs threshold start : Nat}
+    {voters : List ValidatorIndex} {absents : List Nat} {cap bound margin : Nat}
+    {keys : Nat → Cryptography.Bls.BLSPubkey}
+    -- The run visits a state before each of its epoch transitions.
+    --
+    -- The slot that leaves each such state ends an epoch, and leads to a second state.
+    (ends : ∀ t < epochs, ((states t).slot + 1) % preset.SLOTS_PER_EPOCH = 0)
+    (epochSlot : ∀ t < epochs, advanceSlot config checks (states t) = .ok (slotted t))
+    -- Steps that credit nothing to any absent validator then lead to the next visited state.
+    (quiet : ∀ j ∈ absents, ∀ t < epochs,
+      Relation.ReflTransGen (QuietStep config checks j (keys j)) (slotted t) (states (t + 1)))
+    -- The registry stays within its limit, up to the final state.
+    (within : ∀ t ≤ epochs, (states t).RegistryWithinLimit)
+    -- No pending deposit carries the key of one, and no pending consolidation targets one.
+    (unnamed : ∀ j ∈ absents, ∀ t < epochs, ∀ electra : .pectra ≤ fork,
+      ∀ deposit ∈ ((states t).pendingDeposits electra).data, deposit.pubkey ≠ keys j)
+    (untargeted : ∀ t < epochs, ∀ electra : .pectra ≤ fork,
+      ∀ consolidation ∈ ((states t).pendingConsolidations electra).data,
+        consolidation.targetIndex.toNat ∉ absents)
+    -- While the effective balance of one is above the threshold, it is eligible.
+    --
+    -- It then misses the target.
+    (absent : ∀ j ∈ absents, ∀ t < epochs, ∀ validator,
+      (states t).validators.data[j]? = some validator →
+        threshold < validator.effectiveBalance.toNat →
+        isEligibleValidator (getPreviousEpoch (states t)) validator = .ok true ∧
+          ∀ flags, ((states t).previousEpochParticipation altair).data[j]? = some flags →
+            hasFlag flags TIMELY_TARGET_FLAG_INDEX = false)
+    -- Each one is in the registry at the start, with its key and a balance at most a common limit.
+    --
+    -- At the start its effective balance is a whole number of increments.
+    --
+    -- At the start its balance is at most its effective balance plus the upward band.
+    --
+    -- Otherwise its effective balance is at least its cap.
+    (started : ∀ j ∈ absents, ∃ validator balance,
+      (states 0).validators.data[j]? = some validator ∧ validator.pubkey = keys j ∧
+      (states 0).balances.data[j]? = some balance ∧
+      validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0 ∧
+      (balance.toNat ≤ validator.effectiveBalance.toNat + preset.upwardBand ∨
+        maxEffectiveBalanceAtFork preset fork validator ≤ validator.effectiveBalance) ∧
+      balance.toNat ≤ start)
+    -- The threshold is a whole number of increments.
+    --
+    -- With an increment, the threshold exceeds the downward band.
+    (thresholdAligned : threshold % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    (wide : preset.downwardBand < threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- The run lasts at least the number of epochs of the trace bound, from that common limit.
+    (long : leakEpochs (threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+      config.INACTIVITY_SCORE_BIAS.toNat
+      (config.INACTIVITY_SCORE_BIAS.toNat *
+        (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)
+      (start + preset.downwardBand + 1 -
+        (threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤ epochs)
+    -- Assume each active validator of the final state is a voter or an absent validator.
+    (covered : ∀ j (inside : j < (states epochs).validators.data.size),
+      isActiveValidator (states epochs).validators.data[j] (getCurrentEpoch (states epochs)) =
+        true → j.toUInt64 ∈ voters ∨ j ∈ absents)
+    -- Assume each stake of the final state is at most the cap.
+    (capped : ∀ index : ValidatorIndex, balanceAt (states epochs) index.toNat ≤ cap)
+    -- Assume the voters' stake covers twice the absent bound, the margin and three removals.
+    (strong : 2 * absents.length * threshold + margin + 3 * (bound * cap) ≤
+      Models.stake (fun index => balanceAt (states epochs) index.toNat) voters.toFinset) :
+    (∃ t < epochs, isInInactivityLeak (states t) ≠ .ok true ∨
+      (states t).finalizedCheckpoint.epoch < (slotted t).finalizedCheckpoint.epoch) ∨
+      ∀ excluded : Finset ValidatorIndex, excluded.card ≤ bound →
+        2 * Models.stake (fun index => balanceAt (states epochs) index.toNat)
+            (getActiveValidatorIndices (states epochs)
+              (getCurrentEpoch (states epochs))).toFinset + margin ≤
+          3 * Models.stake (fun index => balanceAt (states epochs) index.toNat)
+            (voters.toFinset \ excluded) := by
+  refine (absentLow_of_leakRun altair apart bands biasPos quotientPos compounding aligned ends
+    epochSlot quiet within unnamed untargeted absent started thresholdAligned wide long).imp_right
+      fun low excluded few => ?_
+  have active := activeStake_le_of_effectiveBalance_le (within epochs (Nat.le_refl _)) covered low
+  exact twoThirdsMargin_sdiff capped (by rw [Nat.mul_assoc] at strong; omega) few
+
 /-- A run of a leak stops leaking, advances finality, or ends with two thirds for the voters.
 
 This holds from Altair.
@@ -399,28 +593,10 @@ theorem twoThirds_of_leakRun (altair : .altair ≤ fork)
     (∃ t < epochs, isInInactivityLeak (states t) ≠ .ok true ∨
       (states t).finalizedCheckpoint.epoch < (slotted t).finalizedCheckpoint.epoch) ∨
       2 * total.toNat ≤ 3 * voterTotal.toNat := by
-  by_cases stopped : ∃ t < epochs, isInInactivityLeak (states t) ≠ .ok true ∨
-      (states t).finalizedCheckpoint.epoch < (slotted t).finalizedCheckpoint.epoch
-  · exact .inl stopped
-  simp only [not_exists, not_and, not_or, ne_eq, not_not, UInt64.not_lt] at stopped
-  have leak : ∀ t < epochs, isInInactivityLeak (states t) = .ok true :=
-    fun t during => (stopped t during).1
-  have stalled : ∀ t < epochs,
-      (slotted t).finalizedCheckpoint.epoch ≤ (states t).finalizedCheckpoint.epoch :=
-    fun t during => (stopped t during).2
-  refine .inr (twoThirds_of_effectiveBalance_le (within epochs (Nat.le_refl _)) active voting
-    covered (fun j member inside => ?_) strong)
-  obtain ⟨validator, balance, found, keyed, held, startAligned, startAbove, bounded⟩ :=
-    started j member
-  obtain ⟨now, atNow, low⟩ := effectiveBalance_le_of_leakRun altair apart bands biasPos
-    quotientPos compounding aligned ends epochSlot (quiet j member)
-    (fun t during => within t (Nat.le_of_lt during))
-    leak stalled (unnamed j member)
-    (fun t during electra consolidation listed same =>
-      untargeted t during electra consolidation listed (same ▸ member))
-    (absent j member) found keyed held startAligned thresholdAligned startAbove wide
-    (Nat.le_trans (leakEpochs_mono (by omega)) long)
-  rw [(Array.getElem?_eq_some_iff.mp atNow).2]
-  exact low
+  refine (absentLow_of_leakRun altair apart bands biasPos quotientPos compounding aligned ends
+    epochSlot quiet within unnamed untargeted absent started thresholdAligned wide long).imp_right
+      fun low => ?_
+  exact twoThirds_of_effectiveBalance_le (within epochs (Nat.le_refl _)) active voting covered low
+    strong
 
 end EthLib.Consensus

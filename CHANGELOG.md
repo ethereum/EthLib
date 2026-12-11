@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `finality_after_leakRun` (new, `Consensus/Proofs/PlausibleLivenessLeak.lean`) shows that finality can resume after an inactivity leak, from Altair (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  Either some epoch of the leak run does not leak or raises the finalized epoch, or an honest run from its end finalizes the next epoch and no voter becomes slashable.
+  It assumes that the voters' stake at the end covers twice the absent bound, the margin of plausible liveness and three removals, and the other premises of plausible liveness for the voters.
+  `twoThirdsMargin_of_leakRun` and `absentLow_of_leakRun` (new, `Consensus/Proofs/Transition/InactivityLeakRun.lean`) give the margin after the leak.
+  `activeStake_le_of_effectiveBalance_le`, `twoThirdsMargin_of_effectiveBalance_le` and `twoThirdsMargin_sdiff` (new, `InactivityLeakStake.lean`) bound the active stake and keep the margin under removals.
+
 - In Lean, `shuffleRoom_of_size_le` and `committees_of_size_le` (new, `Consensus/Proofs/PlausibleLiveness.lean`) show that, under bounds on the preset, a state with at most `2^40` keys meets the two committee conditions of the plausible liveness continuation (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The active validators times the committees of its epoch fit in 64 bits, and every committee of each slot of that epoch has a value.
   `getBeaconCommittees_exists` (new, `Consensus/Proofs/Accessors.lean`) gives the committees of one slot, from the bounds of a single committee.

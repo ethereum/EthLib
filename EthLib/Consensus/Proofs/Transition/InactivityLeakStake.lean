@@ -31,30 +31,25 @@ open Base Uint64 Models
 
 variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
 
-/-- The voters hold two thirds of the active balance when the absent stake is small.
+/-- The active stake is at most the voters' stake plus the absent validators times a threshold.
 
-That happens once a leak brings the effective balance of each absent validator low enough.
-
-Twice the active balance is then at most three times the balance of the voters. -/
-theorem twoThirds_of_effectiveBalance_le {voters : List ValidatorIndex} {absents : List Nat}
-    -- The registry must stay within its limit, so that each position is its own index.
-    {threshold : Nat} {total voterTotal : Gwei} (within : state.RegistryWithinLimit)
-    -- The active balance counts the effective balance of each active validator.
-    (active : getTotalActiveBalance state = .ok total)
-    (voting : getTotalBalance state voters = .ok voterTotal)
-    -- Each active validator is a voter or an absent validator.
+Each absent validator must have an effective balance at most the threshold. -/
+theorem activeStake_le_of_effectiveBalance_le {voters : List ValidatorIndex}
+    {absents : List Nat} {threshold : Nat}
+    -- Assume the registry stays within its limit, so that each position is its own index.
+    (within : state.RegistryWithinLimit)
+    -- Assume each active validator is a voter or an absent validator.
     (covered : ∀ j (inside : j < state.validators.data.size),
       isActiveValidator state.validators.data[j] (getCurrentEpoch state) = true →
         j.toUInt64 ∈ voters ∨ j ∈ absents)
-    -- Each absent validator has an effective balance at most a threshold.
+    -- Assume each absent validator has an effective balance at most the threshold.
     (low : ∀ j ∈ absents, ∀ inside : j < state.validators.data.size,
-      state.validators.data[j].effectiveBalance.toNat ≤ threshold)
-    -- Their number times twice the threshold is at most the balance of the voters.
-    (strong : 2 * absents.length * threshold ≤ voterTotal.toNat) :
-    2 * total.toNat ≤ 3 * voterTotal.toNat := by
+      state.validators.data[j].effectiveBalance.toNat ≤ threshold) :
+    stake (fun index => balanceAt state index.toNat)
+        (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤
+      stake (fun index => balanceAt state index.toNat) voters.toFinset +
+        absents.length * threshold := by
   classical
-  obtain ⟨-, -, activeEq⟩ := getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok active)
-  obtain ⟨-, -, voterEq⟩ := getTotalBalance_ok_iff_stake.mp voting
   set weight : ValidatorIndex → ℕ := fun index => balanceAt state index.toNat with hweight
   set absentSet : Finset ValidatorIndex :=
     ((absents.filter (· < state.validators.data.size)).toFinset).image Nat.toUInt64 with habsent
@@ -84,9 +79,81 @@ theorem twoThirds_of_effectiveBalance_le {voters : List ValidatorIndex} {absents
     · refine Nat.mul_le_mul_right _ ((Finset.card_image_le).trans ?_)
       exact (List.toFinset_card_le _).trans (List.length_filter_le _ _)
   -- The active stake is at most the stake of the voters plus the absent stake.
-  have bound : stake weight (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤
-      stake weight voters.toFinset + absents.length * threshold :=
-    (stake_mono subset).trans ((stake_union_le _ _).trans (Nat.add_le_add_left absentLe _))
+  exact (stake_mono subset).trans ((stake_union_le _ _).trans (Nat.add_le_add_left absentLe _))
+
+/-- The voters hold two thirds of the active stake and a margin when the absent stake is small.
+
+Twice the active stake, plus the margin, is then at most three times the stake of the voters. -/
+theorem twoThirdsMargin_of_effectiveBalance_le {voters : List ValidatorIndex} {absents : List Nat}
+    {threshold margin : Nat}
+    (within : state.RegistryWithinLimit)
+    (covered : ∀ j (inside : j < state.validators.data.size),
+      isActiveValidator state.validators.data[j] (getCurrentEpoch state) = true →
+        j.toUInt64 ∈ voters ∨ j ∈ absents)
+    (low : ∀ j ∈ absents, ∀ inside : j < state.validators.data.size,
+      state.validators.data[j].effectiveBalance.toNat ≤ threshold)
+    -- Assume their number times twice the threshold, plus the margin, is at most the voters' stake.
+    (strong : 2 * absents.length * threshold + margin ≤
+      stake (fun index => balanceAt state index.toNat) voters.toFinset) :
+    2 * stake (fun index => balanceAt state index.toNat)
+        (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset + margin ≤
+      3 * stake (fun index => balanceAt state index.toNat) voters.toFinset := by
+  have := activeStake_le_of_effectiveBalance_le within covered low
+  rw [Nat.mul_assoc] at strong
+  omega
+
+/-- Removing a few validators from a set lowers its stake by at most their number times a cap.
+
+So a margin of three times that loss, beyond two thirds and a margin, survives any such removal. -/
+theorem twoThirdsMargin_sdiff {honest active : Finset ValidatorIndex} {cap bound margin : Nat}
+    -- Assume each stake is at most the cap.
+    (capped : ∀ index : ValidatorIndex, balanceAt state index.toNat ≤ cap)
+    -- Assume twice the active stake, the margin and three removals' worth fit three honest stakes.
+    (strong : 2 * stake (fun index => balanceAt state index.toNat) active + margin +
+        3 * (bound * cap) ≤ 3 * stake (fun index => balanceAt state index.toNat) honest)
+    {excluded : Finset ValidatorIndex} (few : excluded.card ≤ bound) :
+    2 * stake (fun index => balanceAt state index.toNat) active + margin ≤
+      3 * stake (fun index => balanceAt state index.toNat) (honest \ excluded) := by
+  classical
+  have removed : stake (fun index => balanceAt state index.toNat) (honest ∩ excluded) ≤
+      bound * cap := by
+    unfold stake
+    refine (Finset.sum_le_card_nsmul _ _ cap fun index _ => capped index).trans ?_
+    show _ * cap ≤ _
+    exact Nat.mul_le_mul_right _
+      ((Finset.card_le_card (Finset.inter_subset_right (s₁ := honest))).trans few)
+  have split : stake (fun index => balanceAt state index.toNat) (honest \ excluded) +
+      stake (fun index => balanceAt state index.toNat) (honest ∩ excluded) =
+        stake (fun index => balanceAt state index.toNat) honest := by
+    unfold stake
+    rw [← Finset.sdiff_inter_self_right honest excluded, Finset.inter_comm excluded honest]
+    exact Finset.sum_sdiff Finset.inter_subset_left
+  omega
+
+/-- The voters hold two thirds of the active balance when the absent stake is small.
+
+That happens once a leak brings the effective balance of each absent validator low enough.
+
+Twice the active balance is then at most three times the balance of the voters. -/
+theorem twoThirds_of_effectiveBalance_le {voters : List ValidatorIndex} {absents : List Nat}
+    -- The registry must stay within its limit, so that each position is its own index.
+    {threshold : Nat} {total voterTotal : Gwei} (within : state.RegistryWithinLimit)
+    -- The active balance counts the effective balance of each active validator.
+    (active : getTotalActiveBalance state = .ok total)
+    (voting : getTotalBalance state voters = .ok voterTotal)
+    -- Each active validator is a voter or an absent validator.
+    (covered : ∀ j (inside : j < state.validators.data.size),
+      isActiveValidator state.validators.data[j] (getCurrentEpoch state) = true →
+        j.toUInt64 ∈ voters ∨ j ∈ absents)
+    -- Each absent validator has an effective balance at most a threshold.
+    (low : ∀ j ∈ absents, ∀ inside : j < state.validators.data.size,
+      state.validators.data[j].effectiveBalance.toNat ≤ threshold)
+    -- Their number times twice the threshold is at most the balance of the voters.
+    (strong : 2 * absents.length * threshold ≤ voterTotal.toNat) :
+    2 * total.toNat ≤ 3 * voterTotal.toNat := by
+  obtain ⟨-, -, activeEq⟩ := getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok active)
+  obtain ⟨-, -, voterEq⟩ := getTotalBalance_ok_iff_stake.mp voting
+  have bound := activeStake_le_of_effectiveBalance_le within covered low
   -- So once twice that bound is at most the balance of the voters, they hold two thirds.
   rw [Nat.mul_assoc] at strong
   rw [activeEq]

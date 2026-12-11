@@ -4627,8 +4627,14 @@ So the premise that no pending deposit carries the key admits a switch that queu
 A switch from a balance at most the activation balance queues nothing.
 `twoThirds_of_leakRun` applies that run to each absent validator.
 Either some epoch of the run does not leak or raises the finalized epoch, or the voters hold two thirds of the active stake at the end.
-The first case is the expected one on mainnet when the voters vote: they should reach two thirds before the bound, and finality should resume; no theorem shows this.
+The first case is the expected one on mainnet when the voters vote: they should reach two thirds before the bound, and finality should resume.
 It reads the balance of the voters in the final state.
+`PlausibleLivenessLeak.lean` shows that finality can then resume (`finality_after_leakRun`).
+Either some epoch of the run does not leak or raises the finalized epoch, or an honest run from its end finalizes the next epoch and no voter becomes slashable.
+It assumes that the voters' stake at the end covers twice the absent bound, the margin of plausible liveness and three removals.
+Each removal takes at most `bound` validators, and each stake at the end is at most `cap`.
+It also assumes the other premises of plausible liveness, with the voters as the honest set and their continuation conditions over the next two epochs.
+No theorem shows that the voters meet those premises after the leak.
 `InactivityLeakVoterRun.lean` bounds the effective balance of a voter at the end from below by values read at the start of the run, from Altair (`effectiveBalance_ge_of_voterRun`).
 It assumes that every epoch of the run leaks, that the finalized epoch does not rise, and that the registry stays within its limit.
 The voter stays unslashed and is the source of no pending consolidation.
