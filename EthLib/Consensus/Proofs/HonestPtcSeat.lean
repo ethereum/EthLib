@@ -92,7 +92,7 @@ theorem onPayloadAttestationMessage_of_getPtcAssignment {config : Config}
   exact ⟨_, ptcOk, onPayloadAttestationMessage_getPayloadAttestationMessageSignature known atSlot
     ptcOk member signed found keyed current⟩
 
-/-- From Gloas, within one fork, the handler takes the message of a member that signs for its duty.
+/-- From Gloas, in one fork, the handler takes a message signed under the state of its duty.
 
 The validator found the slot of its committee in the state of its duty, and signs under that state.
 

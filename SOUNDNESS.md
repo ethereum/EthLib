@@ -5881,9 +5881,9 @@ From Gloas, `onPayloadAttestationMessage_of_getPtcAssignment_of_dutySigned` take
 From the state, a signature reads only the fork version at the epoch of the slot and the genesis validators root (`signAtEpoch_eq_of_versionAt`, `Consensus/Proofs/HonestValidator.lean`).
 Chain steps that start and end at one fork keep both (`SigningContextKept.of_chainSteps`, `Consensus/Proofs/Transition/SigningContextKept.lean`), so the two signatures are equal.
 The theorem takes no premise on the signing context: it builds both contexts from the chain steps that reach the state of the duty and the state of the block.
-The theorem does not apply when an upgrade lies between the common state and the two states.
-From a genesis of deposits, `forkVersions_eq_of_fork` (`Consensus/Proofs/Transition/ForkVersions.lean`) gives two states at one fork the same versions across upgrades, but no PTC theorem uses it.
-The theorem does not apply either when the state of the duty is before an upgrade and the state of the block after it.
+The theorem does not apply when an upgrade lies between the common state and either of the two states.
+When both states are past the upgrade, `forkVersions_eq_of_fork` (`Consensus/Proofs/Transition/ForkVersions.lean`) gives them the same versions from a genesis of deposits, but no PTC theorem uses it.
+When the state of the duty is before an upgrade and the state of the block after it, the two can read different versions.
 At an epoch from that upgrade, the first reads the version before the upgrade and the second the version of the new fork, so the two signatures can differ.
 No theorem derives from the network model that the slot is inside the lookahead of a common state.
 

@@ -8,7 +8,7 @@ import EthLib.Consensus.Proofs.Transition.TargetSlots
 /-!
 # Proofs: the fork versions and the genesis validators root along a chain
 
-A slot keeps the fork versions of a state, and so does a block.
+A slot and a block keep the fork versions and the genesis validators root of a state.
 
 An upgrade moves the current version to the previous one, and writes the version of its fork.
 
