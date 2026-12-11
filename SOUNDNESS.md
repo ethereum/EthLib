@@ -1514,12 +1514,13 @@ Those characters follow the grammar of §7, with no lone surrogate escape.
 So each two-character escape stands for its character in the table of §7.
 That includes the escapes of the solidus, the backspace, the form feed and the tab.
 The printer of EthLib never writes those escapes, so the round trip of the printer and the reader does not cover them.
-`Base.Json.jsonText_of_read` (`Base/Proofs/Json/Rfc8259.lean`) proves that a value that the reader returns for a text is the value that a model of the grammar of RFC 8259 §§2 to 7 gives that text.
+`Base.Json.jsonText_of_read` (`Base/Proofs/Json/Rfc8259.lean`) proves that, when the reader returns a value for a text, a model of the grammar of RFC 8259 §§2 to 7 derives the text with that value.
 So the reader returns a value for no text outside that grammar.
 The model (`Base/Proofs/Models/Rfc8259.lean`) imports nothing from the reader, and it writes whitespace on both sides of each of the six structural characters, as §2 does.
 RFC 8259 gives a text no value, so the value is a choice of the model.
 A number has the mantissa and the exponent that its digits write, an array keeps its values in order, and an object keeps every member in order, a repeated name included.
 The model has no lone surrogate escape, which the grammar of §7 admits.
+A text of the model is a list of Unicode scalar values, so no surrogate code point stands unescaped in it, though the range of `unescaped` holds those code points; the encoding of §8 is outside the model.
 `Base.Json.exists_number_of_number_eq_some` proves that a number that the number reader returns is a number of the model, and `Base.Json.unescapes_iff_chars` that the relation of the string theorems above is the string rule of the model.
 No theorem shows that the reader returns a value for every text of the model.
 These theorems do not establish HMAC unforgeability.

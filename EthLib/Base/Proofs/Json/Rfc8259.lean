@@ -2,11 +2,12 @@ module
 
 public import EthLib.Base.Proofs.Models.Rfc8259
 public import EthLib.Base.Proofs.Json.Escape
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: the JSON reader returns values of the grammar of RFC 8259
 
-A value that the reader returns for a text is the value that the model of [RFC 8259][rfc] gives it.
+When the reader returns a value for a text, the model of [RFC 8259][rfc] derives the text with it.
 
 So the reader accepts no text outside the grammar of the model, which has no lone surrogate escape.
 
@@ -60,22 +61,9 @@ end
 theorem ws_iff {cs : List Char} : Rfc8259.Ws cs ↔ ∀ c ∈ cs, whitespace c = true := by
   simp [Rfc8259.Ws, whitespace, or_assoc]
 
-/-- A character of a run that a test keeps passes the test. -/
-private theorem of_mem_takeWhile {f : Char → Bool} {c : Char} :
-    ∀ {cs : List Char}, c ∈ cs.takeWhile f → f c = true
-  | [], mem => by simp at mem
-  | d :: cs, mem => by
-    rw [List.takeWhile_cons] at mem
-    split at mem
-    · rename_i holds
-      rcases List.mem_cons.mp mem with rfl | mem
-      · exact holds
-      · exact of_mem_takeWhile mem
-    · simp at mem
-
 /-- The whitespace that starts a list is whitespace of the model. -/
 theorem ws_takeWhile (cs : List Char) : Rfc8259.Ws (cs.takeWhile whitespace) :=
-  ws_iff.mpr fun _ mem => of_mem_takeWhile mem
+  ws_iff.mpr fun _ mem => List.of_mem_takeWhile mem
 
 /-- Whitespace of the model, then whitespace of the model, is whitespace of the model. -/
 private theorem ws_append {a b : List Char} (first : Rfc8259.Ws a) (second : Rfc8259.Ws b) :
@@ -258,12 +246,12 @@ private theorem exponentSign_cases (p : text.Pos) :
 /-- The run of digits at a position is one digit or more of the model when it is not empty. -/
 private theorem digits_takeWhile {cs : List Char} (some : (cs.takeWhile digit).length ≠ 0) :
     Rfc8259.Digits (cs.takeWhile digit) :=
-  ⟨fun empty => some (by rw [empty]; rfl), fun _ mem => digit_iff.mp (of_mem_takeWhile mem)⟩
+  ⟨fun empty => some (by rw [empty]; rfl), fun _ mem => digit_iff.mp (List.of_mem_takeWhile mem)⟩
 
 /-- The value that the reader gives a run of digits is its value in the model. -/
 private theorem foldl_digitStep_takeWhile (cs : List Char) :
     (cs.takeWhile digit).foldl digitStep 0 = Rfc8259.decimal (cs.takeWhile digit) :=
-  foldl_digitStep (fun _ mem => of_mem_takeWhile mem) 0
+  foldl_digitStep (fun _ mem => List.of_mem_takeWhile mem) 0
 
 /-- What the reader returns from the exponent on is an exponent of the model. -/
 private theorem exponentStage_eq_some {negative : Bool} {mantissa fractionCount : Nat}
@@ -320,7 +308,7 @@ private theorem fractionStage_eq_some {negative : Bool} {whole : Nat} {p q : tex
       have run := List.takeWhile_append_dropWhile (p := digit) (l := after q1)
       rw [← eq2, eq3] at run
       exact ⟨_, _, e, x, .some (digits_takeWhile some), exp, by simp [eq1, run],
-        fun _ mem => of_mem_takeWhile mem, rfl⟩
+        fun _ mem => List.of_mem_takeWhile mem, rfl⟩
   · simp only [read, bind, Option.bind] at h
     obtain ⟨e, x, exp, eq3, rfl⟩ := exponentStage_eq_some h
     exact ⟨[], [], e, x, .none, exp, by simpa using eq3, by simp, by simp⟩
@@ -362,7 +350,7 @@ theorem exists_number_of_number_eq_some {p q : text.Pos} {n : Number}
         rw [List.length_eq_zero_iff.mp (by omega : rest.length = 0)]
       · exact .inr ⟨digits_takeWhile ok.1, zero⟩
     have value := foldl_digitStep_append (whole := (after p1).takeWhile digit)
-      (fun _ mem => of_mem_takeWhile mem) fdDigits
+      (fun _ mem => List.of_mem_takeWhile mem) fdDigits
     cases negative
     · refine ⟨(after p1).takeWhile digit ++ f ++ e, by simp [eq1, run], ?_⟩
       simp only [Bool.false_eq_true, ↓reduceIte, value]
@@ -610,7 +598,7 @@ private theorem sound (text : String) :
     ⟨valueSound_succ arrays objects, arraySound_succ values arrays,
       objectSound_succ values objects⟩
 
-/-- A value that the reader returns for a text is the value that the model gives the text. -/
+/-- When the reader returns a value for a text, the model derives the text with that value. -/
 theorem jsonText_of_read {text : String} {v : Value} (h : read text = some v) :
     Rfc8259.JsonText text.toList v.toModel := by
   unfold read at h

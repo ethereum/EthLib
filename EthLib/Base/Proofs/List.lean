@@ -436,6 +436,19 @@ theorem _root_.List.takeWhile_eq_take {α : Type} (p : α → Bool) :
     · simp only [List.takeWhile_cons, h, ↓reduceIte, List.length_cons, List.take_succ_cons]
       exact congrArg _ (List.takeWhile_eq_take p l)
 
+/-- An element of the prefix that a predicate keeps passes the predicate. -/
+theorem _root_.List.of_mem_takeWhile {α : Type} {p : α → Bool} {a : α} :
+    ∀ {l : List α}, a ∈ l.takeWhile p → p a = true
+  | [], mem => by simp at mem
+  | b :: l, mem => by
+    rw [List.takeWhile_cons] at mem
+    split at mem
+    · rename_i holds
+      rcases List.mem_cons.mp mem with rfl | mem
+      · exact holds
+      · exact List.of_mem_takeWhile mem
+    · simp at mem
+
 /-- The loop of a split adds the elements that pass, then stops at the first that fails. -/
 private theorem span_loop_append_cons {α : Type} {p : α → Bool} {c : α} {r : List α}
     (hc : p c = false) : ∀ (l acc : List α), (∀ a ∈ l, p a = true) →

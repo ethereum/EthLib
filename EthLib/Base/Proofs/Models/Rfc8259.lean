@@ -3,13 +3,15 @@ module
 /-!
 # The grammar of JSON as RFC 8259 writes it
 
-The model follows the grammar of [RFC 8259][rfc] §§2 to 7, and gives each text the value it writes.
+The model follows the grammar of [RFC 8259][rfc] §§2 to 7, and relates each text to a value it writes.
 
 RFC 8259 gives a text no value, so the value is a choice of the model.
 
 It imports nothing from the reader.
 
-Not in RFC 8259: the grammar of §7 admits a lone surrogate escape, and the model has none.
+Left out: a lone surrogate escape, which the grammar of §7 admits.
+
+A text is a list of Unicode scalar values, so no surrogate stands unescaped, and §8 is outside.
 
 [rfc]: https://www.rfc-editor.org/rfc/rfc8259#section-2
 -/
@@ -129,7 +131,7 @@ def escapes : List (Char × Char) :=
 
 /-- The characters of a string between its quotation marks, `*char`, and what they stand for.
 
-Not in RFC 8259: its grammar admits a lone surrogate escape (§8.2), and no case here takes one. -/
+Left out: a lone surrogate escape, which the grammar admits (§8.2); no case here takes one. -/
 inductive Chars : List Char → List Char → Prop
   /-- No characters stand for no characters. -/
   | nil : Chars [] []
