@@ -488,6 +488,25 @@ theorem decodeEra_versionAt {preset : Preset} {config : Config} {bytes : ByteArr
     simp
   rw [(readGroup_facts hrg).2.2, (E2store.record_at_mem hdec hmem).1, htype, hsize]
 
+/-- In an accepted file, a SlotIndex record sits at the position of the index of blocks of a group.
+
+Its data reads as that index. -/
+theorem decodeEra_blockIndexAt {preset : Preset} {config : Config} {bytes : ByteArray}
+    {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
+    {group : EraGroup preset} (hg : group ∈ groups) {indexAt : Nat} {index : E2store.Index}
+    (hi : group.blockIndex = some (indexAt, index)) :
+    ∃ length, E2store.readHeader bytes indexAt = .ok ⟨SLOT_INDEX, length⟩ ∧
+      E2store.readIndex (bytes.extract (indexAt + 8) (indexAt + 8 + length)) = .ok index := by
+  obtain ⟨records, _, g, hdec, hgm, hrg⟩ := decodeEra_group h hg
+  rcases (readGroup_facts hrg).2.1 with ⟨-, -, hnone⟩ | ⟨-, bi, blockIndex, slots, hread⟩
+  · rw [hnone] at hi
+    cases hi
+  have same := hread.found.symm.trans hi
+  simp only [Option.some.injEq, Prod.mk.injEq] at same
+  obtain ⟨rfl, rfl⟩ := same
+  obtain ⟨header, data⟩ := E2store.record_at_mem hdec (mem_of_mem_groupsOf hgm hread.mem)
+  exact ⟨_, by rw [header, hread.type], by rw [data, hread.read]⟩
+
 /-- In an accepted file, the indices of each group follow the Version record at its position.
 
 No other Version record comes between that one and the indices of the group. -/
@@ -615,16 +634,13 @@ theorem decodeEra_block {preset : Preset} {config : Config} {bytes : ByteArray}
           E2store.readHeader bytes pos = .ok ⟨COMPRESSED_SIGNED_BEACON_BLOCK, length⟩ ∧
           Networking.Snappy.decodeFrames (bytes.extract (pos + 8) (pos + 8 + length)) = .ok ssz ∧
           Ssz.SszType.deserialize (SignedBeaconBlock preset block.fork) ssz = .ok block.block := by
-  obtain ⟨records, indexAt, index, slot, start, record, hdec, hbim, hbit, hbig, hbidx, hsl, hrec,
-    hrt, hrb⟩ := decodeEra_block_facts h hg hb
+  obtain ⟨records, indexAt, index, slot, start, record, hdec, -, -, hbig, -, hsl, hrec, hrt, hrb⟩ :=
+    decodeEra_block_facts h hg hb
   obtain ⟨i, hi, hne, hslot, hstart⟩ := mem_indexedSlots hsl
   obtain ⟨ssz, hd, -, hs, -, hbs, -, -⟩ := readBlock_facts hrb
-  obtain ⟨hih, hix⟩ := E2store.record_at_mem hdec hbim
   obtain ⟨hh, hx⟩ := E2store.record_at_mem hdec hrec
-  refine ⟨indexAt.1, index, hbig, ⟨indexAt.2.data.size, ?_, ?_⟩, i, hi, ?_, hne, start,
+  refine ⟨indexAt.1, index, hbig, decodeEra_blockIndexAt h hg hbig, i, hi, ?_, hne, start,
     record.data.size, ssz, hstart, ?_, ?_, hs⟩
-  · rw [hih, hbit]
-  · rw [hix, hbidx]
   · rw [hbs, hslot]
   · rw [hh, hrt]
   · rw [hx, hd]
@@ -830,15 +846,8 @@ theorem decodeEra_emptyOffset {preset : Preset} {config : Config} {bytes : ByteA
       (header.type = SLOT_INDEX ∨ header.type = E2store.VERSION) := by
   rcases hz with zero | version
   · -- An offset of 0 points at the index record itself.
-    obtain ⟨records, _, g, hdec, hgm, hrg⟩ := decodeEra_group h hg
-    rcases (readGroup_facts hrg).2.1 with ⟨-, -, hnone⟩ | ⟨-, bi, blockIndex, slots, hread⟩
-    · rw [hnone] at hi
-      cases hi
-    have same := hread.found.symm.trans hi
-    simp only [Option.some.injEq, Prod.mk.injEq] at same
-    obtain ⟨rfl, -⟩ := same
-    have header := (E2store.record_at_mem hdec (mem_of_mem_groupsOf hgm hread.mem)).1
-    exact ⟨bi.1, _, by rw [zero, Int.add_zero], header, .inl hread.type⟩
+    obtain ⟨_, read, -⟩ := decodeEra_blockIndexAt h hg hi
+    exact ⟨indexAt, _, by rw [zero, Int.add_zero], read, .inl rfl⟩
   · -- The other form points at the Version record of the group.
     exact ⟨group.versionAt, _, version, decodeEra_versionAt h hg, .inr rfl⟩
 
