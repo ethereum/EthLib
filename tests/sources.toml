@@ -102,7 +102,7 @@ commit = "946606459314e55d029c85f9a8c46f8809467f0f"
 commit = "09453d5c20b769042492a7a19bca9d73ada3d5ad"
 
 [repositories."ethereum/devp2p"]
-commit = "277ceb399c15df86efb17d51eb58200c26879784"
+commit = "9a2eb4d5b9f652063eb28e55753fb877a311e07d"
 
 # A mainnet block after Shapella, which the check of a received body reads.
 [repositories."ethereum/portal-spec-tests"]

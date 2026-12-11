@@ -20,7 +20,7 @@ from json_values import as_object, as_str, load
 from raising import raises
 
 # The hashes come from the TransactionTests of ethereum/tests at the pin in tests/sources.toml.
-# The messages are RLP built here, from caps/eth.md, EIP-2976, EIP-5793 and EIP-8070.
+# The messages are RLP built here, from execution/eth.md, EIP-2976, EIP-5793 and EIP-8070.
 
 FIXTURES = Path(__file__).resolve().parents[4] / "tests/execution/ethereum_tests/TransactionTests"
 

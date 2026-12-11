@@ -13,9 +13,11 @@ The range check accepts that answer, and it shows whether the trie holds a key a
 
 The entries are values of the trie, so an account is in its full encoding, not the slim one.
 
-The source is [`caps/snap.md`][snap], sections "AccountRange (0x01)" and "StorageRanges (0x03)".
+The source is [`execution/snap.md`][snap].
 
-[snap]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md
+The relevant sections are "AccountRange (0x01)" and "StorageRanges (0x03)".
+
+[snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md
 -/
 
 @[expose] public section

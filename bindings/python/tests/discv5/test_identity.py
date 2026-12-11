@@ -5,9 +5,9 @@ from raising import raises
 
 # The test vectors of the discv5 wire protocol.
 #
-# File: discv5/discv5-wire-test-vectors.md
+# File: discovery/discv5/discv5-wire-test-vectors.md
 # Repository: ethereum/devp2p
-# Commit: 277ceb399c15df86efb17d51eb58200c26879784
+# Commit: 9a2eb4d5b9f652063eb28e55753fb877a311e07d
 
 H = bytes.fromhex
 

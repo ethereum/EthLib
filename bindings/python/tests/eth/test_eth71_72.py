@@ -16,7 +16,7 @@ from raising import raises
 
 from .test_snap import BALS, _bal
 
-# The forms come from caps/eth.md of ethereum/devp2p at the pin.
+# The forms come from execution/eth.md of ethereum/devp2p at the pin.
 # The access lists and their hashes come from tests/execution/blocks/block_access_lists.json.
 # No official vectors exist for the messages, so each one is RLP built here.
 

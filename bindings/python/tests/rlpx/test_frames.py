@@ -1,6 +1,6 @@
 """RLPx frames against a transcription of the sections "Framing" and "MAC" of rlpx.md."""
 
-# The source is rlpx.md of ethereum/devp2p at commit 277ceb399c15df86efb17d51eb58200c26879784.
+# Source: transport/rlpx.md of ethereum/devp2p at commit 9a2eb4d5b9f652063eb28e55753fb877a311e07d.
 #
 # rlpx.md has no framing vectors, so the model below writes the frames from its text.
 # It uses only two primitives of the bindings, each checked by its own vector suite.

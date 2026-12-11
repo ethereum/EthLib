@@ -11,7 +11,7 @@ A client checks against a root alone that the range holds every key between its 
 
 That holds when the hash resists collisions, as Keccak-256 is assumed to.
 
-The snap capability of devp2p sends such ranges, as [`caps/snap.md`][snap] says.
+The snap capability of devp2p sends such ranges, as [`execution/snap.md`][snap] says.
 
 Its sections AccountRange (0x01) and StorageRanges (0x03) describe the proofs.
 
@@ -19,7 +19,7 @@ Those sections state what the proof shows, not how to check it.
 
 The check below is EthLib's own algorithm.
 
-[snap]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md
+[snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md
 -/
 
 @[expose] public section

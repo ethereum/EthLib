@@ -3177,7 +3177,7 @@ The keys are listed by increasing hash, and the proof contains the proofs of the
 That order assumes the keys of each trie have distinct Keccak-256 hashes; no search returns two keys with one hash.
 The account theorem uses a successful full encoding of each account; `fullAccount_slimAccount` proves that the conversion returns the full form.
 An account body is the slim form nested in its entry as an RLP list, the encoding used on the network.
-[AccountRange (0x01)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#accountrange-0x01) types it `B`, a byte string, and [ethereum/devp2p#295](https://github.com/ethereum/devp2p/pull/295) proposes the correction.
+[AccountRange (0x01)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#accountrange-0x01) types it `B`, a byte string, and [ethereum/devp2p#295](https://github.com/ethereum/devp2p/pull/295) proposes the correction.
 `fullAccount_bytes` states that a byte string is never an account body, so the range check refuses an answer in that form.
 The storage theorem assumes whole tries before the last range; every range starts at the requested hash for one account and at the zero hash for several.
 `verifyAccountRange_complete_nil`, `verifyStorageRanges_complete_nil`, `verifyAccountRange_whole` and `verifyStorageRanges_whole` cover empty last ranges and whole tries; whole tries need no proof and no collision alternative.
@@ -3193,13 +3193,13 @@ Two keys with one hash stay outside it, since the completeness theorems assume i
 
 `servesStorageRanges` (`Execution/Network/Snap.lean`) states the other side: the rule that a node follows when it answers GetStorageRanges.
 It reads the slots that the node holds for each account under each state root, and assumes them listed by increasing hash.
-[GetStorageRanges (0x02)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#getstorageranges-0x02) says that a node without the state for the requested root, or for any requested account, must return an empty reply.
+[GetStorageRanges (0x02)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getstorageranges-0x02) says that a node without the state for the requested root, or for any requested account, must return an empty reply.
 `servesStorageRanges_of_none` (`Execution/Proofs/Network/Snap.lean`) states that the empty reply, no range and no proof, is then the only answer that follows the rule, and `storageRangesWanted_eq_none_iff` names that case.
 `servesStorageRanges_missing` gives an example: with two accounts and the second missing, a range for the first one does not follow the rule.
 With the state, `servesStorageRanges_of_some` states that the answer holds at most one range for each account, for the first accounts in the order of the request.
 Its ranges are whole, but the last one may stop early.
 It must hold a slot unless none is wanted, as the section asks.
-[StorageRanges (0x03)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#storageranges-0x03) has one list per account, so EthLib asks for the list of the first account, even an empty one.
+[StorageRanges (0x03)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#storageranges-0x03) has one list per account, so EthLib asks for the list of the first account, even an empty one.
 `servesStorageRanges_nil_of_some` states that a node with the state therefore never sends the empty reply, which the range check above reads as `noState`.
 `length_le_of_servesStorageRanges` states that no answer holds more ranges than requested accounts, and `servesStorageRanges_wanted` that the wanted ranges themselves pass.
 `le_of_servesStorageRanges_single` states that a single account is never served below the starting hash.
@@ -3252,10 +3252,10 @@ So the readers of an answer and of a slot reject an object with another key, eve
 ### The RLPx session
 
 `receiveFrame` (`Networking/Devp2p/Session.lean`) follows an RLPx session after the handshake, frame by frame.
-It follows ["p2p" Capability](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#p2p-capability), [Message Encoding](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#message-encoding) and [Message ID-based Multiplexing](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#message-id-based-multiplexing) in `rlpx.md`.
+It follows ["p2p" Capability](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#p2p-capability), [Message Encoding](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#message-encoding) and [Message ID-based Multiplexing](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#message-id-based-multiplexing) in `rlpx.md`.
 Before the peer's Hello, only Hello and Disconnect pass, and Hello opens the session.
-The Hello must name the static key that the RLPx handshake authenticated; `rlpx.md` does not say so.
-Checking it is an EthLib choice: a Hello with another key gets a Disconnect for an unexpected identity, `0x09`, and closes the session.
+The Hello must name the static key that the RLPx handshake authenticated, as the `nodeKey` of [Hello (0x00)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#hello-0x00) requires.
+A Hello with another key gets a Disconnect for an unexpected identity, `0x09`, and closes the session.
 Without the check, a peer could claim any node ID in its Hello while it holds only its own key.
 In an active session, a Ping asks for a Pong.
 After a Disconnect, every frame is rejected.
@@ -3288,7 +3288,7 @@ No theorem says anything about timeouts.
 The source leaves three points open, and the session reads them as follows.
 It reads a Disconnect sent instead of Hello uncompressed, as it reads Hello, though "All messages following Hello are compressed" could be read otherwise.
 It never rejects a Hello for its version, as "Implementations must ignore any difference in protocol version" asks.
-It does not check the identities that the reasons `0x07`, `0x09` and `0x0a` name, which the source does not require.
+It does not check the identities that the reasons `0x07` and `0x0a` name, which the source does not require.
 
 The session also rejects the data of a capability message above 16 MiB, compressed or not.
 "Message Encoding" says that messages carrying more "should be rejected by closing the connection".
@@ -3297,12 +3297,12 @@ Compressed data is rejected when its Snappy header declares more, before it is d
 ### The eth session
 
 `receiveEth` and `sendEth` (`Execution/Network/Session.lean`) follow an eth session with one peer, message by message, and `EthSession.run` follows a list of sent and received messages.
-They follow [Basic Operation](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#basic-operation), [Protocol Messages](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#protocol-messages) and [Transactions (0x02)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#transactions-0x02) in `caps/eth.md`, with the rule of [Transaction Exchange](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#transaction-exchange) on what the peer knows.
+They follow [Basic Operation](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#basic-operation), [Protocol Messages](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#protocol-messages) and [Transactions (0x02)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#transactions-0x02) in `execution/eth.md`, with the rule of [Transaction Exchange](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#transaction-exchange) on what the peer knows.
 Before the peer's Status, only a Status that passes `checkStatus` is accepted, and until both Status messages have passed, this node sends nothing but Status.
 The session keeps the requests that this node sent and that no response has answered yet, and a response must answer one of them.
 It keeps the hashes of the transactions sent, in Transactions or PooledTransactions, and received, and refuses a Transactions message that would send a transaction twice, or back to the peer that sent it.
 It also keeps the hashes that the peer announced in NewPooledTransactionHashes, and refuses a Transactions message that holds one of them.
-[Transaction Exchange](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#transaction-exchange) says that a node "should never send a transaction back to a peer that it can determine already knows of it", and an announcement shows that the peer knows it.
+[Transaction Exchange](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#transaction-exchange) says that a node "should never send a transaction back to a peer that it can determine already knows of it", and an announcement shows that the peer knows it.
 That rule is a should, and EthLib makes it a rule for Transactions, so no Transactions message of a run holds a transaction that the peer announced before it (`run_no_resend`).
 The source adds that a node usually remembers the hashes "recently relayed by the peer".
 The session keeps every announced hash until it ends, so it may refuse a Transactions message that a client which forgets old hashes would send.
@@ -3310,7 +3310,7 @@ A Transactions message that holds one new transaction and one that the peer anno
 It also refuses an empty Transactions message, which "Transactions (0x02)" forbids.
 It refuses a Transactions message that holds a blob transaction, since the [Networking section of EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#networking) says that nodes must not automatically broadcast one, and only announce it.
 On the proof-of-stake networks that the session assumes, NewBlockHashes and NewBlock are discarded.
-`snapAllowed` says whether the shared capabilities meet the requirement of snap, since [Relation to eth](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#relation-to-eth) makes snap "a dependent satellite of eth".
+`snapAllowed` says whether the shared capabilities meet the requirement of snap, since [Relation to eth](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#relation-to-eth) makes snap "a dependent satellite of eth".
 
 `receiveEth_beforeStatus`, `receiveEth_status_iff`, `receiveEth_response`, `receiveEth_unsolicited`, `receiveEth_discard`, `receiveEth_secondStatus`, `receiveEth_sentTxs`, `receiveEth_receivedTxs` and `receiveEth_announcedTxs` (`Execution/Proofs/Network/Session.lean`) state the receiving steps.
 `sendEth_beforeStatus`, `sendEth_beforeOwnStatus`, `sendEth_pending`, `sendEth_blob`, `sendEth_announced`, `sendEth_transactions_of_fresh`, `sendEth_pooledTransactions` and `sendEth_newPooledTransactionHashes` state the sending steps.
@@ -3320,7 +3320,7 @@ On the proof-of-stake networks that the session assumes, NewBlockHashes and NewB
 `snapAllowed_iff` states that the requirement holds exactly when a capability named eth is shared.
 The session pairs a response with its request; the content of the response is judged apart, by `checkHeaders`, `receiptsMatch` and the other checks.
 
-[BlockRangeUpdate (0x11)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#blockrangeupdate-0x11) asks that a peer whose range starts after it ends be disconnected.
+[BlockRangeUpdate (0x11)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockrangeupdate-0x11) asks that a peer whose range starts after it ends be disconnected.
 It also asks clients "to not disconnect all syncing peers purely on the basis of their BlockRangeUpdate".
 The source allows a node to drop some syncing peers for their BlockRangeUpdate, so that it can leave a neighbourhood of syncing peers, and forbids only dropping all of them.
 The session never uses the range for that.
@@ -3337,9 +3337,9 @@ A response that answers no pending request gives `unsolicited`; the source fixes
 A snap message on a connection without eth has no reaction in the source, and `snapAllowed` only names the case.
 A peer that keeps sending NewBlock or NewBlockHashes "should be disconnected", with no count, so each such message is only discarded.
 A peer that sends a transaction twice, or back to this node, breaks the rule of "Transactions (0x02)", but the source fixes no reaction, so the session accepts the message.
-A peer that sends a blob transaction in Transactions breaks the rule of EIP-4844, but neither EIP-4844 nor `caps/eth.md` fixes a reaction, so the session accepts the message.
+A peer that sends a blob transaction in Transactions breaks the rule of EIP-4844, but neither EIP-4844 nor `execution/eth.md` fixes a reaction, so the session accepts the message.
 
-[NewPooledTransactionHashes (0x08)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#newpooledtransactionhashes-0x08) asks a node to announce only the hashes that the peer could reasonably be considered not to know, "but it is better to return more transactions than to have a nonce gap in the pool".
+[NewPooledTransactionHashes (0x08)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#newpooledtransactionhashes-0x08) asks a node to announce only the hashes that the peer could reasonably be considered not to know, "but it is better to return more transactions than to have a nonce gap in the pool".
 Transaction Exchange also asks both ends to announce all the hashes of their pools when a connection starts, which may name hashes that the peer has just announced.
 So once both Status messages have passed, the session never refuses a NewPooledTransactionHashes message that this node sends (`sendEth_newPooledTransactionHashes`).
 The source fixes no set of hashes to leave out of an announcement, so which hashes to announce is a choice of each client, and EthLib states none.
@@ -3351,13 +3351,13 @@ The session accepts a message from the peer before this node has sent its own St
 It reads every message, sent or received, as one of the negotiated version, which the decoder of that version ensures.
 Two pending requests may share a request ID, and a response then removes the oldest one that it answers.
 No decoded item fails to encode, since a length must reach `2^64` for that.
-If one did, its transaction would have no hash and would reject its whole message, while [Transaction Encoding and Validity](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#transaction-encoding-and-validity) asks only to discard invalid transactions.
+If one did, its transaction would have no hash and would reject its whole message, while [Transaction Encoding and Validity](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#transaction-encoding-and-validity) asks only to discard invalid transactions.
 The session accepts an empty Transactions message from the peer, which the source only discourages.
 
 ### DNS node lists
 
 `Entry.parse` and `Entry.toText` (`Networking/DnsDisc.lean`) read and write the entries of a node list of [EIP-1459](https://eips.ethereum.org/EIPS/eip-1459): the root, a branch, a link and a node record.
-They follow the [DNS Record Structure](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/dnsdisc.md#L20-L102) of `dnsdisc.md`, the maintained text of the EIP.
+They follow the [DNS Record Structure](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/dnsdisc.md#L20-L102) of `dnsdisc.md`, the maintained text of the EIP.
 The hashes and keys are in the base32 of RFC 4648, the signature in its URL-safe base64, both without padding.
 `subdomain` gives the name at which an entry sits, and `Root.verify` checks the signature of a root against the compressed public key of a URL.
 
@@ -3369,13 +3369,8 @@ A link must name a point of the curve, and a record must read back from its own 
 `Base32.decodeList_encodeList` and `Base32.encodeList_of_decodeList` (`Networking/Proofs/Encoding/Base32.lean`) state that base32 is a bijection between lists of bytes and the lists of characters that the decoder accepts.
 
 The source leaves these points open, and EthLib reads them as follows.
-[devp2p#298](https://github.com/ethereum/devp2p/pull/298), [#299](https://github.com/ethereum/devp2p/pull/299), [#300](https://github.com/ethereum/devp2p/pull/300) and [#301](https://github.com/ethereum/devp2p/pull/301) report the first four upstream.
 The hash that names an entry is "abbreviated" to a length that the text does not give.
 EthLib keeps 16 bytes, 26 characters, as the examples do.
-The text calls the key of a URL "the compressed 32-byte binary public key", while a compressed key has 33 bytes, as the example has; EthLib reads 33 bytes.
-The example URL decodes to another key than the one that the text says signs the list.
-The signature of the example root recovers the second key, and the Python suite checks both.
-Step 1 of the client protocol writes `enrtree-root=v1`, while the record structure writes `enrtree-root:v1`; EthLib reads the second.
 The 512-byte limit on a record is a "should", so the reader does not enforce it.
 The sequence number is read without leading zeros, so that each root has one text, and with no upper bound.
 The recovery id of the signature is 0 or 1, and a high `s` is accepted, since the source fixes neither.
@@ -3409,7 +3404,7 @@ The root itself is bound by its signature only under the unforgeability of ECDSA
 ### The discv4 endpoint proof
 
 `receive` (`Networking/Discv4/Exchange.lean`) follows what a node of discv4 does with a packet from an address: the state it keeps, and the packets it sends back.
-It follows [Endpoint Proof and the packet sections](https://github.com/ethereum/devp2p/blob/88f1c80800d622cc3a542a2125bbe33cc18c9f9c/discv4.md#L48-L170) of `discv4.md`.
+It follows [Endpoint Proof and the packet sections](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#L48-L170) of `discv4.md`.
 A node is proven at an IP address when it signed a Pong from that IP address, at most 12 hours earlier.
 That Pong carried the hash of the node's most recent Ping to its key at that IP address.
 A FindNode gets Neighbors, at most twelve nodes per packet, and an ENRRequest gets an ENRResponse.
@@ -3441,7 +3436,6 @@ The record of an ENRResponse must be signed by the key of the response, and the 
 
 The source leaves four more points open.
 "Within the last 12 hours" counts 12 hours exactly as proven, and a Pong recorded after the current time proves nothing.
-The proof is kept for the sender's IP address and UDP port, since the amplification it guards against targets an address.
 The closest 16 nodes take two Neighbors packets, since twelve IPv6 nodes already make a packet of 1201 bytes.
 An empty table still gets one Neighbors packet with no node, a case that the source leaves open.
 The node's own Ping after 12 hours without contact, which the source says "should be sent", is left to the caller.
@@ -3449,7 +3443,7 @@ The node's own Ping after 12 hours without contact, which the source says "shoul
 ### The session states of a discv5 node
 
 `receivePacket` (`Networking/Discv5/Node.lean`) follows a discv5 node through the packets that it receives, and `sendRequest` through the requests that it sends.
-It follows [Sessions to Session Cache](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-theory.md#sessions) of `discv5-theory.md`, with the handshake of `Discv5/Handshake.lean`.
+It follows [Sessions to Session Cache](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md#sessions) of `discv5-theory.md`, with the handshake of `Discv5/Handshake.lean`.
 The node keeps its sessions and the WHOAREYOU challenges that it sent by node ID and endpoint, and its pending requests by endpoint.
 Each step takes the time in milliseconds.
 Every random value, such as an ID nonce, a masking IV or an ephemeral key, is an input of the step.
@@ -3472,7 +3466,7 @@ A replay that comes after a new challenge for that key is rejected only if it fa
 `counter_add_ne` states that the counters of `2^32` messages in a row differ.
 
 The source leaves four points open, and EthLib reads them as follows.
-A challenge lasts "a short duration": EthLib takes the handshake timeout of 1 s that [UDP Communication](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-wire.md#udp-communication) of `discv5-wire.md` gives as a good value.
+A challenge lasts "a short duration": EthLib takes the handshake timeout of 1 s that [UDP Communication](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#udp-communication) of `discv5-wire.md` gives as a good value.
 The session cache holds "a limited number of sessions" in an LRU cache; `MAX_SESSIONS`, 1024, is an EthLib choice, and a session counts as used when it opens or seals a message.
 The source bounds a challenge only by time, so a flood of packets with forged source IDs and endpoints could fill the store within one timeout.
 EthLib keeps at most `MAX_CHALLENGES`, 1024, challenges in all, an EthLib choice, keyed like sessions by node ID and endpoint.
@@ -3494,7 +3488,7 @@ Each must also lie at one of the requested logarithmic distances from the node t
 `acceptNodes` keeps the answers to the request, at most the smaller of `total` and a limit of the caller.
 `talkResponse` answers a TALKREQ.
 The answers to the topic requests REGTOPIC and TOPICQUERY are not covered.
-They follow [Protocol Messages](https://github.com/ethereum/devp2p/blob/88f1c80800d622cc3a542a2125bbe33cc18c9f9c/discv5/discv5-wire.md#L156-L239) in `discv5-wire.md`.
+They follow [Protocol Messages](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#L158-L241) in `discv5-wire.md`.
 
 `nodesMatch_zero` (`Networking/Proofs/Discv5/Exchange.lean`) states that with distance 0 alone, every record of a matching answer has the recipient's node ID.
 `nodesMatch_append` states that an answer in several NODES messages matches exactly when each message matches.
@@ -3502,22 +3496,21 @@ They follow [Protocol Messages](https://github.com/ethereum/devp2p/blob/88f1c808
 `talkResponse_unknown` states that a TALKREQ for an unknown protocol gets a TALKRESP with its request ID and an empty response, which the source requires.
 `answersRequest_talkResponse` states that this TALKRESP answers the TALKREQ.
 
-The source leaves two points open, and EthLib reads them as follows.
-The message table calls a FINDNODE distance "a positive integer", while the next sentence gives distance 0 a meaning; EthLib accepts 0, and [devp2p#297](https://github.com/ethereum/devp2p/pull/297) proposes that reading.
-The source recommends at most 16 nodes in an answer but fixes no limit on `total`, so the limit is an input.
+A FINDNODE distance is "a non-negative integer", so EthLib accepts 0, which the text gives a meaning.
+The source leaves one point open: it recommends at most 16 nodes in an answer but fixes no limit on `total`, so the limit is an input.
 
 ### Widths that the networking sources leave open
 
 Where a networking source gives a number no width, EthLib picks one, and this section records each choice with its reason.
 
 - The ports of a discv4 endpoint are `UInt16` (`Networking/Discv4/Packet.lean`).
-  [`discv4.md`](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv4.md#ping-packet-0x01) gives a port no width, but a UDP or TCP port is 16 bits ([RFC 768](https://www.rfc-editor.org/rfc/rfc768), [RFC 9293 §3.1](https://www.rfc-editor.org/rfc/rfc9293#section-3.1)), so a larger port is refused.
+  [`discv4.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#ping-packet-0x01) gives a port no width, but a UDP or TCP port is 16 bits ([RFC 768](https://www.rfc-editor.org/rfc/rfc768), [RFC 9293 §3.1](https://www.rfc-editor.org/rfc/rfc9293#section-3.1)), so a larger port is refused.
 - `total` of NODES, REGCONFIRMATION and TOPICNODES, and `wait-time` of REGCONFIRMATION, are `UInt64` (`Networking/Discv5/Message.lean`).
-  [`discv5-wire.md`](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-wire.md#protocol-messages) gives them no width, while its [WHOAREYOU packet](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-wire.md#whoareyou-packet-flag--1) types `enr-seq` as `uint64`.
+  [`discv5-wire.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#protocol-messages) gives them no width, while its [WHOAREYOU packet](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#whoareyou-packet-flag--1) types `enr-seq` as `uint64`.
   No count of responses or wait in milliseconds comes near `2^64`, so refusing a larger value loses nothing.
 - The outgoing counter of a discv5 session is `UInt32` and wraps after `2^32` messages (`Networking/Discv5/Node.lean`).
-  [`discv5-wire.md`](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-wire.md#packet-encoding) requires a unique nonce for each message packet.
-  [`discv5-theory.md`](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-theory.md#session-cache) recommends the counter in the first 32 bits and random data in the other 64.
+  [`discv5-wire.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#packet-encoding) requires a unique nonce for each message packet.
+  [`discv5-theory.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md#session-cache) recommends the counter in the first 32 bits and random data in the other 64.
   It limits the messages per key without a number.
   After a wrap, two nonces of one session repeat only if they share the counter and the 8 random bytes.
   Of `n` messages sealed under one key, at most `n^2 / 2^33` pairs share a counter.
@@ -4093,7 +4086,7 @@ The export decodes every frame first, so the table does not check the size of th
 
 ### The transaction pool of the eth protocol
 
-The eth capability lists the checks on a transaction that a peer sends: a known type, a valid signature, a gas limit that covers the intrinsic gas, a sender that holds the cost, and a nonce at least the sender's ([`caps/eth.md`](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#transaction-encoding-and-validity)).
+The eth capability lists the checks on a transaction that a peer sends: a known type, a valid signature, a gas limit that covers the intrinsic gas, a sender that holds the cost, and a nonce at least the sender's ([`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#transaction-encoding-and-validity)).
 `admitToPool` (`Execution/Network/Pool.lean`) runs them, and keeps a transaction exactly when they pass (`admitToPool_eq_ok_iff`, `Execution/Proofs/Network/Pool.lean`).
 A transaction that the next block could include is kept (`admitToPool_of_checkInclusion`).
 A kept transaction whose nonce is ahead of its sender's can enter no block at that state (`admitToPool_future_nonce`).
@@ -4142,7 +4135,7 @@ No theorem checks a header against the chain or its validity rules.
 
 A node fetches the bodies of blocks after their headers, with the BlockBodies message of the eth protocol.
 `checkBody` (`Execution/Network/Bodies.lean`) checks such a body against the header that the node asked it for.
-It follows "Block Encoding and Validity" in [`caps/eth.md`](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#block-encoding-and-validity).
+It follows "Block Encoding and Validity" in [`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#block-encoding-and-validity).
 The body must be the list of the transactions and the ommers, with the withdrawals from Shapella.
 The transactions and the withdrawals must have the roots of the header.
 The ommers list must hold at most two items, and its Keccak-256 hash must be the ommers hash of the header.
@@ -4185,7 +4178,7 @@ It does not check the ommer headers against the chain, which needs the recent bl
 ### The receipts of the eth protocol
 
 `receiptsMatch` (`Execution/Network/Receipts.lean`) checks the receipts of one block in a Receipts answer against the receipts root of its header.
-It follows "Receipt Encoding and Validity" in [`caps/eth.md`](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#receipt-encoding-and-validity).
+It follows "Receipt Encoding and Validity" in [`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#receipt-encoding-and-validity).
 Each receipt is put back in its consensus form.
 On eth/68 it keeps the Bloom filter that the peer sent; from eth/69 on the filter of its logs is computed again.
 The trie root of the list must be the root of the header.
@@ -4207,20 +4200,20 @@ Before eth/70, [Receipts (0x10)](https://github.com/ethereum/devp2p/blob/b0c213d
 That text sets no order, and EthLib reads it as the order of the request, which eth/70 then states.
 It does not ask for a list for every block, so a node may leave out any block, even one that it has.
 `servesReceipts_of_lt` (`Execution/Proofs/Network/Receipts.lean`) states that such an answer keeps the complete lists of some of the requested blocks that the node has, in order.
-From eth/70, [the same section](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#receipts-0x10) says that a node without the receipts of a block "should end the response at that block".
+From eth/70, [the same section](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#receipts-0x10) says that a node without the receipts of a block "should end the response at that block".
 It also says that the first list "should start at that index", where [EIP-7975](https://eips.ethereum.org/EIPS/eip-7975#specification) says shall.
 A list cannot name its block, so EthLib takes both recommendations as the rule.
-[Basic Operation](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#basic-operation) asks for soft limits on responses, and EthLib reads such a limit as a cut at the end, so any prefix of the complete answer passes.
+[Basic Operation](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#basic-operation) asks for soft limits on responses, and EthLib reads such a limit as a cut at the end, so any prefix of the complete answer passes.
 `servesReceipts_false_iff` and `servesReceipts_true_iff` state that a passing answer is a prefix of the complete answer that `serveReceipts` gives.
 When the flag is set, the last list is cut short by a non-empty tail.
 `length_le_of_servesReceipts` states that the answer does not go past a block that the node does not have.
 `servesReceipts_skip` states that an answer which skips that block follows the rule on eth/69 but not on eth/70.
 `servesReceipts_firstIndex` and `servesReceipts_lastIncomplete` show the first index and the flag at work, and `servesReceipts_serveReceipts` that the complete answer passes at every version.
-That rule reads the lists only, so it leaves out the size condition of the flag: the last list "would overflow a message size of 10MB".
+That rule reads the lists only, so it leaves out the size condition of the flag: the last list "would overflow a message size of 10 MiB".
 `receiptsResponse` (`Execution/Network/Message.lean`) is the rule on the whole message, and it adds that condition.
 A set flag needs the message with its last list complete to be larger than `RECEIPTS_SIZE_LIMIT` once encoded, before Snappy compression.
 `serveReceipts_take_of_servesReceiptsFrom` states that this message is the response with its last list completed by a non-empty tail.
-The section writes 10MB, while [Basic Operation](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#basic-operation) and the [Motivation of EIP-7975](https://eips.ethereum.org/EIPS/eip-7975#motivation) write 10 MiB; EthLib reads 10 MiB, and [devp2p#333](https://github.com/ethereum/devp2p/pull/333) proposes that unit for the section.
+The section and [Basic Operation](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#basic-operation) write 10 MiB, as does the [Motivation of EIP-7975](https://eips.ethereum.org/EIPS/eip-7975#motivation).
 The rule is strict, so a flag set below that size fails, a cut at the soft limit of 2 MiB included; such a node ends its answer before the block instead.
 The section says only that the flag "indicates" the overflow, so this condition, and the reading of the overflow as that of the response with its last list complete, are EthLib's.
 The rule does not bound the size of the response itself, which is a limit of the receiver.
@@ -4231,7 +4224,7 @@ A cut last list may be empty, and a first index past the end of the first list l
 `receiveReceiptsPart` (`Execution/Network/Receipts.lean`) is the side of the node that asks for a list in parts.
 It holds the receipts of a block received so far, each with the size of its encoding in the answer, and adds each new part after them.
 The sizes are those that `receiptSizes` reads from the answer, and the rule trusts them, as `checkPartialReceipts` does.
-[GetReceipts (0x0f)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#getreceipts-0x0f) gives the first index for that, so a part continues the held receipts only when the request starts right after them (`continuesHeld`); otherwise EthLib drops them.
+[GetReceipts (0x0f)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#getreceipts-0x0f) gives the first index for that, so a part continues the held receipts only when the request starts right after them (`continuesHeld`); otherwise EthLib drops them.
 Before eth/70 a list always arrives whole, so nothing is held and no flag is read.
 The rule reads the flag only for the last list of an answer, and the first index only for its first block.
 The node cannot check that the server was right to set the flag, so it trusts it.
@@ -4262,7 +4255,7 @@ The proof rests on `checkPartialReceipts_of_prefix`: the checks pass on every pr
 ### The block access lists and the cells of the eth protocol
 
 `accessListsResponse` (`Execution/Network/Message.lean`) checks a BlockAccessLists answer of eth/71 against the access list hashes of the requested blocks.
-It follows "BlockAccessLists (0x13)" in [`caps/eth.md`](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#blockaccesslists-0x13), and the response size limit of [EIP-8159](https://eips.ethereum.org/EIPS/eip-8159#response-size-limit).
+It follows "BlockAccessLists (0x13)" in [`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockaccesslists-0x13), and the response size limit of [EIP-8159](https://eips.ethereum.org/EIPS/eip-8159#response-size-limit).
 The soft limit there tells the peer when to stop appending entries, so a response may hold only the first entries that its request asks for.
 `accessListsResponse_eq_true_iff` (`Execution/Proofs/Network/Message.lean`) states when an answer passes: it repeats the request ID and has no more entries than the hashes that the caller gives.
 Each entry is the RLP empty string, or the bytes it was decoded from have that hash under Keccak-256.
@@ -4287,7 +4280,7 @@ The source leaves these points open, and the check takes one reading of each.
 - An empty path is an error, since it is no compact encoding; the root of a trie has the compact path `0x00`.
 
 `checkCellsResponse_eq_ok_iff` (`Execution/Proofs/Network/Message.lean`) states that a Cells answer of eth/72 passes exactly when it repeats the request ID and its cells pass `checkCells` (`Execution/Network/Cells.lean`).
-That check follows "Cells (0x15)" in [`caps/eth.md`](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#cells-0x15).
+That check follows "Cells (0x15)" in [`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#cells-0x15).
 `checkCells_eq_ok_iff` (`Execution/Proofs/Network/Cells.lean`) states the rules of those cells.
 The caller gives the number of blobs of each transaction, and the check trusts it.
 

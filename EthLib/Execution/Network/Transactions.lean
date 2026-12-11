@@ -9,9 +9,9 @@ public import EthLib.Serialization.Rlp.Codec
 /-!
 # `Execution.Network.Transactions`
 
-The transaction exchange of the eth capability, from Protocol Messages in [`caps/eth.md`][eth].
+The transaction exchange of the eth capability, from Protocol Messages in [`execution/eth.md`][eth].
 
-[eth]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#protocol-messages
+[eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#protocol-messages
 -/
 
 @[expose] public section

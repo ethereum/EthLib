@@ -8,7 +8,7 @@ public import EthLib.Base.ByteOrder
 The distance between two node IDs of the Node Discovery Protocol v5 (discv5).
 
 The source is the section Nodes, Records and Distances of `discv5-theory.md` in `ethereum/devp2p`:
-<https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-theory.md>
+<https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md>
 
 The logarithmic distance is 0 for equal IDs, and 256 when the first bits differ.
 -/

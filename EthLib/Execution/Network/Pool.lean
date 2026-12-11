@@ -8,9 +8,9 @@ public import EthLib.Execution.Transactions.Inclusion
 
 The rules by which a node keeps a transaction that a peer sends, in its pool of transactions.
 
-The source is the section Transaction Encoding and Validity of [`caps/eth.md`][eth] in devp2p.
+The source is the section Transaction Encoding and Validity of [`execution/eth.md`][eth] in devp2p.
 
-[eth]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#transaction-encoding-and-validity
+[eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#transaction-encoding-and-validity
 
 A transaction must pass these rules when it is received:
 

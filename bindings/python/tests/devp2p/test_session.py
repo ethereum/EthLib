@@ -10,9 +10,9 @@ from raising import raises
 # The frames follow these sections of rlpx.md: "p2p" Capability and Hello (0x00).
 # They also follow Message Encoding and Message ID-based Multiplexing.
 #
-# File: rlpx.md
+# File: transport/rlpx.md
 # Repository: ethereum/devp2p
-# Commit: 277ceb399c15df86efb17d51eb58200c26879784
+# Commit: 9a2eb4d5b9f652063eb28e55753fb877a311e07d
 
 # The peer's static key from the handshake, as the 64 bytes `x || y`: the generator G of secp256k1.
 NODE_ID = bytes.fromhex(

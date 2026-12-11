@@ -15,7 +15,7 @@ from raising import raises
 from rlp_items import as_bytes, as_int, as_list
 from trie_reference import Trie
 
-# The rules come from "Block Encoding and Validity" in caps/eth.md of ethereum/devp2p at the pin.
+# The rules come from "Block Encoding and Validity" in execution/eth.md of ethereum/devp2p.
 # The accepted bodies are the blocks of tests/execution/blocks/blockchain_tests.json.
 # The blocks of era 0 of mainnet are accepted too, and tests/sources.toml pins their archive.
 # So is block 19426587 of mainnet, after Shapella, which portal_block_data holds.

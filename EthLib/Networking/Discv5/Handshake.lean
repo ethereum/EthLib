@@ -9,7 +9,7 @@ public import EthLib.Networking.Discv5.Packet
 The two sides of the discv5 handshake for the identity scheme v4.
 
 The source is the section Handshake Steps of `discv5-theory.md` in `ethereum/devp2p`:
-<https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-theory.md#handshake-steps>
+<https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md#handshake-steps>
 
 Node A starts the handshake, and node B sent it the WHOAREYOU challenge.
 
@@ -142,7 +142,7 @@ structure HandshakeReceived where
 /-- Node A's handshake message packet for node B, and the session keys of node A.
 
 The section Handshake Message Packet of `discv5-wire.md` defines the packet:
-<https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-wire.md#handshake-message-packet-flag--2>
+<https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#handshake-message-packet-flag--2>
 
 The caller chooses the masking IV, the nonce and whether to send the record.
 

@@ -4,7 +4,7 @@ from ethlib.networking import discv5, enr
 from ethlib.serialization import rlp
 from raising import raises
 
-# The steps come from "Sessions" in discv5/discv5-theory.md of ethereum/devp2p.
+# The steps come from "Sessions" in discovery/discv5/discv5-theory.md of ethereum/devp2p.
 # No official vectors exist for a run of several packets, so the run is built here.
 # Node A has the private key 1 and node B the private key 2.
 # Their compressed public keys are those of the points G and 2G of secp256k1, from SEC 2 §2.4.1.

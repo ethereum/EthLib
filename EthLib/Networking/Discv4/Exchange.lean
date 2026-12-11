@@ -19,7 +19,7 @@ It states the other rules with should or may, and this module makes them all rul
 
 The node's own Ping, after 12 hours without contact, is left to the caller.
 
-[discv4]: https://github.com/ethereum/devp2p/blob/88f1c80800d622cc3a542a2125bbe33cc18c9f9c/discv4.md#L48-L170
+[discv4]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#L48-L170
 -/
 
 @[expose] public section
@@ -163,11 +163,9 @@ def receive (node : Local) (now : Nat) (state : PeerState) (address : Address)
         neighborsPackets node.expiration (node.neighbors target) else [])
     -- ENRRequest: an ENRResponse with the node's record, only from a verified sender.
     --
-    -- Its `request-hash` is the hash of the entire ENRRequest packet.
+    -- Its `request-hash` is the `hash` field of the header of the ENRRequest packet.
     --
-    -- EthLib takes the `hash` of its header, the value that a Pong echoes as `ping-hash`.
-    --
-    -- That hash covers every byte of the packet after it.
+    -- A Pong similarly echoes the header hash of its Ping.
     | .enrRequest _ =>
       (state, if proven now state (received.sender, address.ip) then
         [.enrResponse received.hash node.record] else [])
@@ -177,9 +175,9 @@ def receive (node : Local) (now : Nat) (state : PeerState) (address : Address)
 /-- Whether an ENRResponse answers an ENRRequest that the node sent to the node of a key. -/
 def acceptEnrResponse (queried : Point) (request response : Received) : Bool :=
   match request.packet, response.packet with
-  -- `request-hash` is the hash of the entire ENRRequest packet being replied to.
+  -- `request-hash` is the `hash` field of the header of the ENRRequest packet being replied to.
   --
-  -- EthLib compares it with the `hash` of the request header, as for `ping-hash`.
+  -- So EthLib compares it with the `hash` of the request header, as for `ping-hash`.
   --
   -- Not in the source: the response must be signed by the node that the request went to.
   --

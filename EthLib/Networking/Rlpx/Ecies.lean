@@ -10,7 +10,7 @@ public import EthLib.Cryptography.Secp256k1.Ecdh
 
 The ECIES encryption of RLPx, from the section "ECIES Encryption" of [`rlpx.md`][rlpx].
 
-[rlpx]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#ecies-encryption
+[rlpx]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#ecies-encryption
 
 A ciphertext of the message `m` is `R || iv || c || d`.
 
@@ -52,7 +52,7 @@ inductive EciesError where
   | keyAgreement (error : Secp256k1Error)
   /-- The key derivation failed. -/
   | keyDerivation (error : Hash.ConcatKdf.ConcatKdfError)
-  /-- The tag `d` did not match the tag of `iv || c`. -/
+  /-- The tag `d` did not match the tag of `iv || c || s`. -/
   | tagMismatch
 deriving DecidableEq, Repr
 
@@ -98,9 +98,9 @@ The shared data `s` is the `AUTHDATA` of the section "Notation" of `rlpx.md`.
 It is authenticated, but it is not part of the ciphertext.
 -/
 def tag (macKey : ByteArray) (iv : Aes.Block) (c sharedMac : ByteArray) : ByteArray :=
-  -- `d = MAC(sha256(k_M), iv || c)`, and `MAC(k, m)` is HMAC with SHA-256.
+  -- `d = MAC(sha256(k_M), iv || c || s)`, and `MAC(k, m)` is HMAC with SHA-256.
   --
-  -- The section "ECIES Encryption" leaves out `s`, but "Notation" writes `AUTHDATA` to the HMAC.
+  -- The section "ECIES Encryption" writes `s` as the `AUTHDATA` of `ecies.encrypt`.
   --
   -- The handshake passes `auth-size` and `ack-size` as `AUTHDATA`, so the tag covers `s`.
   --
@@ -151,11 +151,9 @@ def decrypt (key : Fn) (sharedMac ciphertext : ByteArray) : Except EciesError By
         simp [OVERHEAD, EPHEMERAL_KEY_SIZE, IV_SIZE, TAG_SIZE] at h ⊢; omega⟩
     let c : ByteArray :=
       ⟨((bytes.drop (EPHEMERAL_KEY_SIZE + IV_SIZE)).take (bytes.length - OVERHEAD)).toArray⟩
-    -- Bob checks whether `d = MAC(sha256(k_M), iv || c)`, with `s` as the tag says.
+    -- Bob checks whether `d = MAC(sha256(k_M), iv || c || s)`.
     if bytes.drop (bytes.length - TAG_SIZE) = (tag macKey iv c sharedMac).data.toList then
-      -- The source writes `m = AES(k_E, iv || c)`, but `iv` is the counter block of `AES`.
-      --
-      -- So `m = AES(k_E, iv, c)`: CTR mode decrypts with the encryption function.
+      -- `m = AES(k_E, iv, c)`: CTR mode decrypts with the encryption function.
       .ok (cipher encKey iv c)
     else .error .tagMismatch
 

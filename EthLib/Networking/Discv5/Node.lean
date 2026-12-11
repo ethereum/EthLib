@@ -17,8 +17,8 @@ A challenge lasts the handshake timeout, and the node keeps a bounded number of 
 
 Its session cache is bounded too.
 
-[the theory text]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-theory.md#sessions
-[the wire text]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-wire.md#udp-communication
+[the theory text]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md#sessions
+[the wire text]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#udp-communication
 -/
 
 @[expose] public section
@@ -224,7 +224,11 @@ After a wrap, two nonces repeat only if their 8 random bytes repeat too.
 def counterNonce (counter : UInt32) (tail : Vector UInt8 8) : Vector UInt8 12 :=
   -- Session Cache: the outgoing message count in the first 32 bits of the 96-bit nonce.
   --
-  -- The remaining 64 bits are random; the source gives no byte order, and EthLib takes big-endian.
+  -- The remaining 64 bits are random.
+  --
+  -- The nonce is a big-endian `uint96`, so its first 32 bits are its high bits.
+  --
+  -- So the counter is written big-endian.
   (Base.ByteOrder.toBE 4 counter.toNat : Vector UInt8 4)
     ++ tail
 

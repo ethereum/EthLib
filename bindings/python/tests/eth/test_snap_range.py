@@ -1,8 +1,8 @@
 """The checks of AccountRange and StorageRanges answers, built from reference tries."""
 
-# The answers follow caps/snap.md of ethereum/devp2p, at the commit that EthLib cites.
+# The answers follow execution/snap.md of ethereum/devp2p, at the commit that EthLib cites.
 #
-# Commit: 277ceb399c15df86efb17d51eb58200c26879784
+# Commit: 9a2eb4d5b9f652063eb28e55753fb877a311e07d
 #
 # The reference trie in `trie_reference.py` builds each root and proof apart from EthLib.
 
@@ -97,7 +97,7 @@ def test_rejects_a_full_body() -> None:
 @pytest.mark.parametrize(
     "body",
     [
-        # A byte string that holds the slim form, as caps/snap.md writes `accBody: B`.
+        # A byte string that holds the slim form, as execution/snap.md writes `accBody: B`.
         rlp.encode(_slim(FULL[HASHES[1]])),
         # Bytes that are not RLP.
         b"\xc5\x01",

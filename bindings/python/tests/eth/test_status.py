@@ -14,7 +14,7 @@ from ethlib.networking.forkid import BLOCK
 from ethlib.serialization import rlp
 from raising import raises
 
-# The forms come from caps/eth.md of ethereum/devp2p at the pin.
+# The forms come from execution/eth.md of ethereum/devp2p at the pin.
 # The sections are "Status (0x00)" and "BlockRangeUpdate (0x11)".
 # EIP-7642 "Status message changes" gives the rest.
 # No official vectors exist, so each message is RLP built here.

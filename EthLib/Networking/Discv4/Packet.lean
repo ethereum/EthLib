@@ -10,7 +10,7 @@ The packets of the Node Discovery Protocol v4.
 
 The source is the section Wire Protocol of [`discv4.md`][discv4].
 
-[discv4]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv4.md#wire-protocol
+[discv4]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#wire-protocol
 
 A packet is a header, then its data, an RLP list with one form for each packet type.
 
