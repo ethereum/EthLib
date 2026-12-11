@@ -225,6 +225,23 @@ theorem Config.committeeWindowsFit_mainnet : Config.mainnet.CommitteeWindowsFit 
 theorem Config.committeeWindowsFit_minimal : Config.minimal.CommitteeWindowsFit Preset.minimal := by
   constructor <;> decide
 
+/-- The parameter bounds that let every committee of a state with at most `2^40` keys read.
+
+They bound the slot rather than the time, and the keys by `2^40` rather than by the limit. -/
+structure Preset.ContinuationCommitteesFit (preset : Preset) : Prop where
+  /-- An epoch has a slot. -/
+  positive : 0 < preset.SLOTS_PER_EPOCH.toNat
+  /-- The shortest seed lookahead is shorter than the history of mixes. -/
+  lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat
+  /-- The epoch of the latest slot, plus the history of mixes, fits in 64 bits. -/
+  seeds : (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat +
+    preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64
+  /-- `2^40` keys times a bound on the committees of an epoch fit in 64 bits. -/
+  committeeRoom :
+    2 ^ 40 * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64
+  /-- The registry limit is at most `2^40`. -/
+  registry : preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40
+
 namespace Store
 
 variable {config : Config} {store : Store preset fork} {optimistic : OptimisticStore preset fork}

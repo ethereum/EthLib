@@ -7124,10 +7124,10 @@ The last one implies that the secret keys of those members do not sum to zero.
 It also needs the hash of the signing root of each vote to differ from the point at infinity, a fact about one hash for each vote.
 The stake hypothesis is on `x` alone, as the decision on #3571 asks; the margin pays for the movement of the stake in the window and for the committees of the last slot of each tested epoch.
 The conditions on the continuation quantify over the runs that it may take, since it is not known at `x`; before Fulu the proposers of `e + 2` depend on effective balances that the run moves, so the slots of proposals must suit every such run.
-Two of them follow from the preset on every state (`shuffleRoom_and_committees_of_size_le`, `Consensus/Proofs/PlausibleLiveness.lean`): the active validators times the committees of the epoch fit in 64 bits, and every committee of each slot of the epoch has a value.
+Two of them follow from the preset on every state with at most `2^40` keys (`shuffleRoom_and_committees_of_size_le`, `Consensus/Proofs/PlausibleLiveness.lean`): the active validators times the committees of the epoch fit in 64 bits, and every committee of each slot of the epoch has a value.
 They need a registry of at most `2^40` keys, which the type of the registry gives before Gloas and the conditions at every fork assume from Gloas.
 So they need no bound on the deposits that the run adds, and the builders of Gloas have a registry of their own.
-They also need the epoch of the latest slot plus the history of mixes, and `2^40` keys times a bound on the committees of an epoch, to fit in 64 bits; the mainnet and minimal presets meet both.
+They also need the epoch of the latest slot plus the history of mixes, and `2^40` keys times a bound on the committees of an epoch, to fit in 64 bits, as `Preset.ContinuationCommitteesFit` (`Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`) states; an evaluation, not a Lean theorem, shows that the mainnet and minimal presets meet both.
 `plausible_liveness_beacon_of_steps` and `plausible_liveness_beacon_fork_of_steps` (same file) take the conditions without those two, as `ContinuationSteps` and `ForkContinuationSteps`.
 The other conditions are not derived from bounds at `x`: no theorem yet gives the slot steps from the totality lemmas of `Transition/Totality/` along an honest run, and the proposal conditions are expected to hold on bounded states.
 With two slots or more in an epoch, the last slot of each tested epoch must have an honest proposer.
