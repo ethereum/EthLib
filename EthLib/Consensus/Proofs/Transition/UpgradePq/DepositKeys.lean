@@ -29,6 +29,34 @@ open Base
 
 variable {preset : Preset} {config : Config}
 
+/-- The pending deposits at PQ are as many as at Heze. -/
+theorem computePendingDeposits_size (pre : BeaconState preset .hegota)
+    (validators : Array Validator) :
+    (computePendingDeposits pre validators).data.size =
+      (pre.pendingDeposits (by decide)).data.size := by
+  simp [computePendingDeposits]
+
+/-- The pending deposit at a position at PQ, from the deposit at that position at Heze.
+
+The first validator with its key gives the request form of its leanXMSS key, from its PQ form.
+
+A deposit for the key of no validator stays as it is.
+
+Every other field stays. -/
+theorem computePendingDeposits_getElem (pre : BeaconState preset .hegota)
+    (validators : Array Validator) (i : Nat)
+    (inside : i < (pre.pendingDeposits (by decide)).data.size) :
+    (computePendingDeposits pre validators).data[i]'
+        ((computePendingDeposits_size pre validators).symm ▸ inside) =
+      match (pre.validators.data.zip validators).find?
+          (·.1.pubkey == ((pre.pendingDeposits (by decide)).data[i]).pubkey) with
+      | some (_, validator) =>
+        { (pre.pendingDeposits (by decide)).data[i] with
+          pubkey := requestPubkey validator.xmssPubkey }
+      | none => (pre.pendingDeposits (by decide)).data[i] := by
+  simp only [computePendingDeposits, Array.getElem_map]
+  rfl
+
 /-- In two zipped arrays of equal size, the first match is the pair at the first left match. -/
 private theorem find?_zip_of_findIdx? {α β : Type} {as : Array α} {bs : Array β}
     {p : α → Bool} {position : Nat} (same : bs.size = as.size)

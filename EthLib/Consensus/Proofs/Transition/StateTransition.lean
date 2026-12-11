@@ -523,6 +523,30 @@ theorem stateBeforeOperations_eq_result {block : BeaconBlock preset fork}
   simp only [stateBeforeOperations, bind_ok_iff]
   exact ⟨_, run.parentedStepOk, _, run.headedOk, _, executed, _, run.revealedOk, voted⟩
 
+/-- The signature check of a block passes exactly when its proposer's signature verifies.
+
+It needs that only when the result is validated; otherwise it always passes. -/
+theorem checkBlockSignature_eq_ok_iff {signed : SignedBeaconBlock preset fork}
+    {validateResult : Bool} :
+    checkBlockSignature validateResult config checks state signed = .ok () ↔
+      (validateResult = true → verifyBlockSignature config checks state signed = .ok true) := by
+  cases validateResult <;>
+    simp [checkBlockSignature, bind_ok_iff, ensure_ok_iff, pure, Except.pure]
+
+/-- The state root check of a block passes exactly when the root of the state is its state root.
+
+It needs that only when the result is validated; otherwise it always passes. -/
+theorem checkStateRoot_eq_ok_iff {block : BeaconBlock preset fork} {validateResult : Bool} :
+    checkStateRoot validateResult state block = .ok () ↔
+      (validateResult = true → hashTreeRoot state = .ok block.stateRoot) := by
+  cases validateResult
+  · simp [checkStateRoot, pure, Except.pure]
+  · simp only [checkStateRoot, ↓reduceIte, bind_ok_iff, ensure_ok_iff, liftSsz_ok, forall_const]
+    constructor
+    · rintro ⟨root, rootOk, same⟩
+      rw [rootOk, same]
+    · exact fun rootOk => ⟨_, rootOk, rfl⟩
+
 /-- The state after a valid signed block, with the step that gives it.
 
 When the result is validated, the two checks of the block come with their facts. -/
