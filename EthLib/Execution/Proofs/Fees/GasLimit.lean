@@ -93,6 +93,26 @@ theorem pow_mul_le_of_checkGasLimit (limit : Nat → Nat) :
       1024 ^ k * limit k ≤ 1025 ^ k * limit 0 :=
   fun k h => pow_mul_le_of_mul_lt limit k fun i hi => mul_lt_of_checkGasLimit (h i hi)
 
+/--
+After `k` accepted steps, the gas limit is at least `(1023 / 1024)^k` times its initial value.
+-/
+theorem pow_mul_le_pow_mul_of_checkGasLimit (limit : Nat → Nat) :
+    ∀ k : Nat, (∀ i < k, checkGasLimit (limit (i + 1)) (limit i) = true) →
+      1023 ^ k * limit 0 ≤ 1024 ^ k * limit k
+  | 0, _ => by simp
+  | k + 1, h => by
+    have ih := pow_mul_le_pow_mul_of_checkGasLimit limit k fun i hi =>
+      h i (Nat.lt_trans hi (Nat.lt_succ_self k))
+    have hStep := lt_mul_of_checkGasLimit (h k (Nat.lt_succ_self k))
+    calc 1023 ^ (k + 1) * limit 0
+        = 1023 * (1023 ^ k * limit 0) := by
+          rw [Nat.pow_succ, Nat.mul_assoc, Nat.mul_left_comm (1023 ^ k)]
+      _ ≤ 1023 * (1024 ^ k * limit k) := Nat.mul_le_mul_left _ ih
+      _ = 1024 ^ k * (1023 * limit k) := by rw [Nat.mul_left_comm 1023]
+      -- Scale the one-block lower bound by `1024^k`.
+      _ ≤ 1024 ^ k * (1024 * limit (k + 1)) := Nat.mul_le_mul_left _ (Nat.le_of_lt hStep)
+      _ = 1024 ^ (k + 1) * limit (k + 1) := by rw [Nat.pow_succ, Nat.mul_assoc]
+
 /-! ## The first London block
 
 The first London block may double a parent's gas limit of at least 2500.
