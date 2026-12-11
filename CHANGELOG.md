@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, in a run that succeeds, every frame that the observed run of a call or a creation steps is reached from its start (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `processMessageWith_inv_of_reaches` and `processCreateMessageWith_inv_of_reaches` (new, `Execution/Proofs/Evm/Call/ReachedRun.lean`) state it for a record of the run.
+  `processMessageWith_inv_of_accessListWarm` and `processCreateMessageWith_inv_of_accessListWarm` (new, `Execution/Proofs/Transactions/AccessListWarm.lean`) give that the access list of a transaction is warm in each frame that the run of its first frame steps, with `AccessListWarm` (new, same file) naming that fact.
+  `accessListWarm_of_runReaches` (new, same file) gives it for each frame that such a run reaches.
+  `process_inv_of_frames` (new, `Execution/Proofs/Evm/Call/ObserveFrames.lean`) is the induction over an observed run that both the depth bound and this result read, for any property of frames that the run keeps.
+  `RunReaches.trans` (new, `Execution/Proofs/Evm/Call/BurnRun.lean`) joins two reached runs.
+  `BurnStart.child_eq_call` and `BurnStart.child_eq_create` (new, same file) give the start of a message by its target.
+
+
 - In Lean, `LightClientForgery.depositForgeAdvantage_le` (new, `Consensus/Proofs/LightClient/UnforgeableDeposits.lean`) bounds a light-client forger whose signers carry deposit signatures, against `n` honest keys at once (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It holds in the model of the deposit game, whose one random oracle hashes the pair of a key and its extra data, for a forger within `q` message and `qD` deposit hash calls.
   The forger wins when the light client accepts the update, some honest key is among the signers and never signed the root, and every signer's deposit passes the byte deposit check.
