@@ -10,7 +10,7 @@ This bounds the light client's forgery game when each signer carries a deposit s
 
 Its advantage is at most the deposit game's bound against `n` honest keys.
 
-<https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/phase0/beacon-chain.md#deposits>
+Each signer's deposit is a validator deposit, whose signature the deposit check of the chain reads.
 -/
 
 @[expose] public section
