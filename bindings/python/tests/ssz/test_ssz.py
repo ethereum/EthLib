@@ -90,8 +90,9 @@ def test_illegal_type_rejected(ssz_type, fault: str) -> None:
 
 
 def test_unknown_type_rejected() -> None:
+    assert ssz.SszError is SszError
     # A type that names no SSZ type has code 0, which no SSZ error has.
-    with raises(SszError, "type: unknown SSZ type float") as caught:
+    with raises(ssz.SszError, "type: unknown SSZ type float") as caught:
         ssz.serialize({"float": 4}, {"uint": 1})
     assert caught.value.code == 0
 
