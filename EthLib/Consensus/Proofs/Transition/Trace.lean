@@ -542,16 +542,19 @@ theorem run_of_stateTransition {fork : Fork} {state after : BeaconState preset f
 
 /-- Each block spends its state's free slot, and each slot step supplies at most one more.
 
-A slot is free when the latest block header is before it. -/
-private theorem Run.blockCount_le {first last : ForkedBeaconState preset}
+A slot is free when the latest block header is before it.
+
+The count takes the free slot of the last state, and the bound that of the first. -/
+theorem Run.blockCount_add_le {first last : ForkedBeaconState preset}
     (run : Run config checks first last) :
     run.blockCount +
       (if last.state.latestBlockHeader.slot < last.state.slot then 1 else 0) +
-        first.state.slot.toNat ≤ last.state.slot.toNat + 1 := by
+        first.state.slot.toNat ≤ last.state.slot.toNat +
+          (if first.state.latestBlockHeader.slot < first.state.slot then 1 else 0) := by
   induction run with
   | nil =>
     simp only [Run.blockCount]
-    split <;> omega
+    omega
   | @snoc middle last pre step ih =>
     cases step with
     | slot ok =>
@@ -580,8 +583,8 @@ private theorem Run.blockCount_le {first last : ForkedBeaconState preset}
 theorem Run.blocks_le_slots {first last : ForkedBeaconState preset}
     (run : Run config checks first last) {a b : Nat} (low : a ≤ first.state.slot.toNat)
     (high : last.state.slot.toNat ≤ b) : run.blockCount ≤ b - a + 1 := by
-  have := run.blockCount_le
-  split at this <;> omega
+  have := run.blockCount_add_le
+  split at this <;> split at this <;> omega
 
 /-- A run has at most one block for each slot of the epochs that it touches. -/
 theorem Run.blockCount_le_epochs {x y : ForkedBeaconState preset}

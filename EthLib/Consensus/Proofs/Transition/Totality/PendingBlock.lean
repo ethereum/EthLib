@@ -362,6 +362,32 @@ private theorem PendingFacts.of_advanceSlotsAcross
     exact PendingFacts.of_advanceSlotsAcross apart
       ((facts.of_advanceSlot apart advancedOk).of_processUpgrades upgraded) rest
 
+/-- A block keeps the facts on the pending attestations, on a state at the slot of the block.
+
+At every fork, the early justified checkpoints stay equal.
+
+The least inclusion delay must be positive.
+
+There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
+theorem processBlock_pending {block : BeaconBlock preset fork}
+    (delay : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (wellFormed : PendingWellFormed state) (resolved : PendingResolved state)
+    (voted : PendingVoted Set.univ state) (early : JustifiedEarly state)
+    (computed : processBlock config checks engine state block = .ok after) :
+    PendingWellFormed after ∧ PendingResolved after ∧ PendingVoted Set.univ after ∧
+      JustifiedEarly after := by
+  -- Before Altair, the pending attestations stay well formed and resolved.
+  refine ⟨wellFormed.of_processBlock delay computed,
+    resolved.of_processBlock apart wellFormed computed, ?_,
+    early.of_frame (frame_processBlock computed)⟩
+  -- Each keeps its target in the epoch of its list and of its slot.
+  --
+  -- Each keeps its source at the checkpoint.
+  by_cases before : fork < .altair
+  · exact (voted.of_processBlock before apart computed).mono (Set.subset_univ _)
+  · exact PendingVoted.of_altair (Nat.le_of_not_lt before) after
+
 /-- A block that the transition accepts keeps the facts on the pending attestations.
 
 At every fork, the early justified checkpoints stay equal.
@@ -386,16 +412,7 @@ theorem stateTransitionAcross_pending {forked : ForkedBeaconState preset}
   obtain ⟨wellFormed', resolved', voted', early'⟩ : PendingFacts advanced :=
     PendingFacts.of_advanceSlotsAcross apart ⟨wellFormed, resolved, voted, early⟩ advancedOk
   obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
-  have blockOk := run.processedOk
-  -- Before Altair, the pending attestations stay well formed and resolved.
-  refine ⟨wellFormed'.of_processBlock delay blockOk,
-    resolved'.of_processBlock apart wellFormed' blockOk, ?_,
-    early'.of_frame (frame_processBlock blockOk)⟩
-  -- Each keeps its target in the epoch of its list and of its slot.
-  --
-  -- Each keeps its source at the checkpoint.
-  by_cases before : fork < .altair
-  · exact (voted'.of_processBlock before apart blockOk).mono (Set.subset_univ _)
-  · exact PendingVoted.of_altair (Nat.le_of_not_lt before) run.result
+  -- The block then keeps them, on the state at its slot.
+  exact processBlock_pending delay apart wellFormed' resolved' voted' early' run.processedOk
 
 end EthLib.Consensus
