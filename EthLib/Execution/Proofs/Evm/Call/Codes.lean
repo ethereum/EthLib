@@ -164,15 +164,14 @@ theorem processMessage_hasCodes [LawfulGasMeter Meter] (n : Nat) :
   have keeps := (stepRules_hasCodes (fork := fork) (Meter := Meter)).processMessage
     (M := fun _ state _ _ ended => ended.state.parent = state.parent ∧
       (HasCodes state → HasCodes ended.state) ∧ (HasPreCodes state → HasPreCodes ended.state))
-    (fun {message state _ _ _ _ _} hentry hrun => by
+    (fun {message state _ _ _ _ ended} hentry hrun => by
       obtain ⟨codes, preCodes⟩ := hasCodes_entered hentry
       have parent := hrun.1.trans (parent_entered hentry)
-      unfold rollbackOnError
-      split
-      · exact hasCodes_rollback parent (.inl rfl) (fun h => hrun.2.1 (codes h))
-          (fun h => hrun.2.2 (preCodes h))
-      · exact hasCodes_rollback parent (.inr rfl) (fun h => hrun.2.1 (codes h))
-          (fun h => hrun.2.2 (preCodes h)))
+      refine hasCodes_rollback parent ?_ (fun h => hrun.2.1 (codes h))
+        (fun h => hrun.2.2 (preCodes h))
+      rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
+      · exact .inl rfl
+      · exact .inr rfl)
     (fun {message state _ _ _ _ _} hp hm hd => by
       obtain ⟨codes, preCodes⟩ := hasCodes_prepareCreation hp
       have parent := hm.1.trans (parent_prepareCreation hp)

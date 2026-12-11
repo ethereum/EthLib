@@ -188,6 +188,20 @@ theorem SameWrites.getStorage {tx snapshot : TransactionState}
     tx.getStorage address key = snapshot.getStorage address key := by
   simp only [TransactionState.getStorage, h.storageWrites, h.storageClears, hp]
 
+/-- The end of a message either rolls back a frame that failed, or keeps a frame with no error.
+
+A rollback puts back the writes of the snapshot, and after a revert it rolls back the state gas. -/
+theorem rollbackOnError_cases (snapshot : TransactionState) (evm : Evm fork Meter) :
+    (evm.error.isSome = true ∧ rollbackOnError snapshot evm =
+        { evm with
+          state := evm.state.restoreTxState snapshot
+          gas := if evm.error = some .revert then GasMeter.rollback evm.gas else evm.gas }) ∨
+      (evm.error = none ∧ rollbackOnError snapshot evm = evm) := by
+  unfold rollbackOnError
+  split
+  · exact .inl ⟨‹_›, rfl⟩
+  · exact .inr ⟨Option.not_isSome_iff_eq_none.mp ‹_›, rfl⟩
+
 /-- A message that fails leaves the writes of the transaction as they were before it.
 
 Only the record of the created accounts may differ. -/
@@ -201,10 +215,9 @@ theorem processMessage_sameWrites_of_error [LawfulGasMeter Meter] {message : Mes
   have hval := congrArg Subtype.val rolled
   simp only at hval
   subst hval
-  unfold rollbackOnError at failed ⊢
-  split
+  rcases rollbackOnError_cases state ended.val with ⟨-, hr⟩ | ⟨hn, hr⟩ <;> rw [hr] at failed ⊢
   · exact sameWrites_restoreTxState _ _
-  · simp_all
+  · simp [hn] at failed
 
 /-- A message that fails ends with a state that rolls back to the state it started from.
 
@@ -220,10 +233,9 @@ theorem processMessage_state_of_error [LawfulGasMeter Meter] {message : Message 
   have hval := congrArg Subtype.val rolled
   simp only at hval
   subst hval
-  unfold rollbackOnError at failed ⊢
-  split
+  rcases rollbackOnError_cases state ended.val with ⟨-, hr⟩ | ⟨hn, hr⟩ <;> rw [hr] at failed ⊢
   · exact ⟨_, rfl⟩
-  · simp_all
+  · simp [hn] at failed
 
 /-- A message ends with at most the execution gas it was given. -/
 theorem gasLeft_processMessage_le [LawfulGasMeter Meter] {message : Message fork}

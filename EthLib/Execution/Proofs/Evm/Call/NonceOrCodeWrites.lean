@@ -278,8 +278,7 @@ The frame must end on the block of the snapshot. -/
 theorem keepsNonceOrCode_rollbackOnError {snapshot : TransactionState} {ended : Evm fork Meter}
     (hk : KeepsNonceOrCode snapshot ended.state) (hp : ended.state.parent = snapshot.parent) :
     KeepsNonceOrCode snapshot (rollbackOnError snapshot ended).state := by
-  unfold rollbackOnError
-  split
+  rcases rollbackOnError_cases snapshot ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   · -- The restored state has the accounts of the snapshot.
     exact (sameWrites_restoreTxState ended.state snapshot).keepsNonceOrCode hp
   · exact hk

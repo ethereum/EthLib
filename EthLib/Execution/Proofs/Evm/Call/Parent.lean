@@ -198,12 +198,10 @@ theorem processMessage_reads_of_error [LawfulGasMeter Meter] {message : Message 
   have hp := parent_processMessage h
   obtain ⟨last, hl⟩ := exists_rollbackOnError_processMessage h
   rw [hl] at herr hp ⊢
-  unfold rollbackOnError at herr hp ⊢
-  split at herr
-  · simp only [‹last.error.isSome = true›, ↓reduceIte] at hp ⊢
-    -- A rollback to a snapshot of the same block gives back the snapshot, code included.
-    exact TransactionState.readsAs_restoreTxState hp
-  · exact absurd herr ‹_›
+  rcases rollbackOnError_cases state last with ⟨-, hr⟩ | ⟨hn, hr⟩ <;> rw [hr] at herr hp ⊢
+  -- A rollback to a snapshot of the same block gives back the snapshot, code included.
+  · exact TransactionState.readsAs_restoreTxState hp
+  · simp [hn] at herr
 
 /-- A call that ends with an error reads as the state it is sent from, at every address.
 

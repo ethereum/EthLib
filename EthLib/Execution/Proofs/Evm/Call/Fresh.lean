@@ -248,14 +248,12 @@ theorem createsFresh_rollbackOnError {message : Message fork} {state entry : Tra
   refine ⟨hn, hp, fun x hx => hc ▸ h.created x hx, fun x hx hnot => h.fresh x (hc ▸ hx) hnot,
     fun x hx hcode => ?_, fun x hx hcode => ?_⟩
   · rw [hc] at hx
-    unfold rollbackOnError
-    split
+    rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
     · unfold TransactionState.getAccount
       rw [TransactionState.getAccountOptional_restoreTxState h.parent]
       exact hcode
     · exact h.code x hx hcode
-  · unfold rollbackOnError at hcode
-    split at hcode
+  · rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr] at hcode
     · unfold TransactionState.getAccount at hcode
       rw [TransactionState.getAccountOptional_restoreTxState h.parent] at hcode
       exact hcode

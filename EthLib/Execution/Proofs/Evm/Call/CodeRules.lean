@@ -135,8 +135,7 @@ private theorem keepsCodeRules_rollbackOnError {P : ByteArray → Prop}
     {snapshot : TransactionState} {ended : Evm fork Meter}
     (hk : KeepsCodeRules P snapshot ended.state) :
     KeepsCodeRules P snapshot (rollbackOnError snapshot ended).state := by
-  unfold rollbackOnError
-  split
+  rcases rollbackOnError_cases snapshot ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   -- A rollback puts back the written codes of a snapshot, so it writes no new code.
   · exact .of_codeWrites (sameWrites_restoreTxState ended.state snapshot).codeWrites
   · exact hk

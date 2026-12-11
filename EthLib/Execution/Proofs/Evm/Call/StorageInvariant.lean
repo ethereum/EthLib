@@ -583,13 +583,11 @@ theorem goodAt_processMessage_induction (hyp : CodeHyp code)
     refine ⟨(message_rollbackOnError state ended).trans hmessage,
       (parent_rollbackOnError state ended).trans hparent, ⟨_, .call hentry run hparent⟩,
       fun apart good hruns => ?_⟩
-    unfold rollbackOnError
-    split
+    rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨hok, hr⟩ <;> rw [hr]
     · exact good.of_keepsAt (keepsAt_restoreTxState hparent)
-    · rename_i hok
-      exact hgood message entry entrySubstate meter rfl
+    · exact hgood message entry entrySubstate meter rfl
         (fun hpre r hr => apart r (.call hentry (.body hpre hr)))
-        (good.of_keepsAt (keepsAt_entered hyp hentry)) hruns (Option.not_isSome_iff_eq_none.mp hok)
+        (good.of_keepsAt (keepsAt_entered hyp hentry)) hruns hok
   · -- A creation at another address prepares it, runs its init code, then deposits the code.
     obtain ⟨hmessage, hp', ⟨log, run⟩, hgood⟩ := hm
     have hparent : evm.state.parent = state.parent := hp'.trans (parent_prepareCreation hp)
