@@ -109,7 +109,9 @@ theorem firstDifference_eq_iff {α : Type} [BEq α] {a b : Array α} {n : Nat} :
     rw [differ inA inB] at this
     contradiction
 
-/-- Two different arrays differ at their first difference, where an entry may be missing. -/
+/-- Under a lawful equality, two different arrays differ at their first difference.
+
+One of the two entries there may be missing. -/
 theorem getElem?_firstDifference_ne {α : Type} [BEq α] [LawfulBEq α] {a b : Array α}
     (ne : a ≠ b) : a[firstDifference a b]? ≠ b[firstDifference a b]? := by
   obtain ⟨le, agree, differ⟩ := (firstDifference_eq_iff (a := a) (b := b)).mp rfl
