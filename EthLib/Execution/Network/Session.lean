@@ -6,9 +6,9 @@ public import EthLib.Execution.Network.Message
 /-!
 # `Execution.Network.Session`
 
-The rules of an eth session, from [`caps/eth.md`][eth], and when snap may run beside it.
+The rules of an eth session, from [`execution/eth.md`][eth], and when snap may run beside it.
 
-[eth]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md
+[eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md
 
 The ban on the broadcast of a blob transaction comes from [EIP-4844][eip-4844].
 
@@ -262,11 +262,11 @@ def sendEth (session : EthSession) (m : Message) : Option EthSession :=
 
 /-- Whether these shared capabilities, with their first IDs, meet the eth requirement of snap.
 
-`caps/snap.md` calls snap a dependent satellite of eth, in [Relation to eth][rel].
+`execution/snap.md` calls snap a dependent satellite of eth, in [Relation to eth][rel].
 
 So snap needs some version of eth among the shared capabilities.
 
-[rel]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#relation-to-eth
+[rel]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#relation-to-eth
 -/
 def snapAllowed (offsets : List (Capability × Nat)) : Bool :=
   offsets.any fun entry => entry.1.name == ETH_NAME

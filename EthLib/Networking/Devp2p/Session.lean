@@ -7,7 +7,7 @@ public import EthLib.Networking.Devp2p.P2p
 
 The life of an RLPx session after the handshake, from the p2p capability of [`rlpx.md`][p2p].
 
-[p2p]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#p2p-capability
+[p2p]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#p2p-capability
 
 The frame layer hands the session the data of each frame: the message ID, then the message.
 
@@ -19,7 +19,7 @@ The IDs from `0x10` on belong to the capabilities that both peers share.
 
 [Message ID-based Multiplexing][mux] gives their order.
 
-[mux]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#message-id-based-multiplexing
+[mux]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#message-id-based-multiplexing
 
 The source leaves three points open, and the comments of the session step say how EthLib reads them.
 -/
@@ -30,7 +30,7 @@ namespace EthLib.Networking.Devp2p
 
 /-- A reason of Disconnect, from the table of [Disconnect (0x01)][disc].
 
-[disc]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#disconnect-0x01
+[disc]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#disconnect-0x01
 -/
 inductive DisconnectReason where
   /-- `0x00`: the disconnection was requested. -/
@@ -208,9 +208,9 @@ def receiveFrame (length : Capability → Nat) (ours : Hello) (phase : Phase)
     --
     -- Open point: EthLib never rejects a Hello for its version.
     --
-    -- `nodeId` is the secp256k1 public key corresponding to the node's private key.
+    -- `nodeKey`, which EthLib calls `nodeId`, is the secp256k1 public key of the node.
     --
-    -- Not in the source: it must be the static key that the RLPx handshake authenticated.
+    -- It must equal the static key that the RLPx handshake authenticated.
     --
     -- A Hello that names another key gets a Disconnect for an unexpected identity, `0x09`.
     | .hello theirs =>

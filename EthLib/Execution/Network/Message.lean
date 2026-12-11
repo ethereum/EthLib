@@ -16,7 +16,7 @@ A message on the wire is its message ID, then the RLP list of its data.
 
 The section Message Encoding of [`rlpx.md`][rlpx] defines this form.
 
-[rlpx]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#message-encoding
+[rlpx]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#message-encoding
 
 Each transaction, header and access list of a message keeps the bytes it was read from.
 
@@ -383,9 +383,7 @@ def receiptsResponse (version : EthVersion) (stored : Hash32 → Option (List It
     let lastIncomplete := lastIncomplete.getD false
     -- The response mirrors the request ID, by EIP-2481, and its lists follow the rule of a node.
     i == j && servesReceipts version stored firstIndex hashes lastIncomplete lists &&
-      -- Receipts (0x10): a set flag says that the last list would overflow a message of 10MB.
-      --
-      -- The section writes 10MB, and EthLib reads 10 MiB.
+      -- Receipts (0x10): a set flag says that the last list would overflow a message of 10 MiB.
       --
       -- EthLib's reading: the overflow is that of the response with its last list complete.
       --

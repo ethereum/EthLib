@@ -18,7 +18,7 @@ The sections are DNS Record Structure, URL Scheme and Client Protocol of [dnsdis
 Each text has one value, and each value one text.
 
 [EIP-1459]: https://github.com/ethereum/EIPs/blob/1464f938e7851f2dd4b6104690e5f570615a0454/EIPS/eip-1459.md
-[dnsdisc]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/dnsdisc.md#L20-L102
+[dnsdisc]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/dnsdisc.md#L20-L102
 -/
 
 @[expose] public section
@@ -236,8 +236,6 @@ def URL_PREFIX : List Char := "enrtree://".toList
 /-- The text of a URL, which is also the text of a link entry. -/
 def Url.toText (u : Url) : List Char :=
   -- URL Scheme: `enrtree://<key>@<fqdn>`, the key the base32 of the compressed public key.
-  --
-  -- The source writes 32 bytes, but a compressed secp256k1 key has 33, as its example decodes.
   URL_PREFIX ++ Base32.encodeList u.key.toList ++ '@' :: u.domain.toList
 
 /-- The URL in the text after its prefix. -/

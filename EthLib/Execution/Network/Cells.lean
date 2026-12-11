@@ -10,9 +10,11 @@ The cell exchange of eth/72, GetCells (0x14) and Cells (0x15), which [EIP-8070][
 
 EIP-8070 is in Last Call.
 
-Source: [`caps/eth.md`][eth], three sections: Blob Transaction and Cell Exchange, GetCells, Cells.
+Source: [`execution/eth.md`][eth], three sections.
 
-[eth]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#getcells-0x14
+They are Blob Transaction and Cell Exchange, GetCells and Cells.
+
+[eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#getcells-0x14
 [eip-8070]: https://eips.ethereum.org/EIPS/eip-8070#specification
 -/
 

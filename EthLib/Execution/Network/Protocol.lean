@@ -7,9 +7,9 @@ public import EthLib.Networking.Devp2p.P2p
 
 The versions of the eth capability, and the message IDs that each version uses.
 
-The source is [`caps/eth.md`][eth] of the devp2p specifications, with its change log.
+The source is [`execution/eth.md`][eth] of the devp2p specifications, with its change log.
 
-[eth]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md
+[eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md
 
 EthLib specifies the versions from eth/68 on, which nodes of every current fork speak.
 

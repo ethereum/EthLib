@@ -11,9 +11,11 @@ A range that passes the range check gives each key between its two ends the trie
 
 A hash of any input to 32 bytes has collisions, so the theorem names a search that returns one.
 
-The source is [`caps/snap.md`][snap], sections "AccountRange (0x01)" and "StorageRanges (0x03)".
+The source is [`execution/snap.md`][snap].
 
-[snap]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md
+Its sections are "AccountRange (0x01)" and "StorageRanges (0x03)".
+
+[snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md
 -/
 
 @[expose] public section

@@ -10,13 +10,13 @@ public import EthLib.Execution.Network.Blocks
 
 The check of a block body against the header that it was requested for.
 
-It follows the section Block Encoding and Validity of [`caps/eth.md`][eth].
+It follows the section Block Encoding and Validity of [`execution/eth.md`][eth].
 
 A node fetches headers first, then asks for their bodies with GetBlockBodies (0x05).
 
 BlockBodies (0x06) answers with one body for each hash.
 
-[eth]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#block-encoding-and-validity
+[eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#block-encoding-and-validity
 -/
 
 @[expose] public section

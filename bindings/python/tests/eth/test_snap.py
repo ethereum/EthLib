@@ -31,7 +31,7 @@ from json_values import as_object, as_str, load
 from raising import raises
 from rlp_items import as_list
 
-# The snap/2 forms come from caps/snap.md of ethereum/devp2p at its pin.
+# The snap/2 forms come from execution/snap.md of ethereum/devp2p at its pin.
 # The trie node messages are those of snap/1, whose text EthLib/Execution/Network/Snap.lean cites.
 # The pinned file records only their removal by snap/2.
 # The access lists and their hashes come from tests/execution/blocks/block_access_lists.json.
@@ -118,7 +118,7 @@ def test_full_account() -> None:
 
 
 # AccountRange 1 with one account: nonce 1, balance 2, no storage and no code, no proof.
-# On the network its slim form is a list nested in the entry, while caps/snap.md types it `B`.
+# On the network its slim form is a list nested in the entry, while execution/snap.md types it `B`.
 NESTED = bytes.fromhex("ea01e7e6a0" + "11" * 32 + "c401028080" + "c0")
 # The same account as a byte string that holds the list, `accBody: B` read literally.
 WRAPPED = bytes.fromhex("eb01e8e7a0" + "11" * 32 + "85c401028080" + "c0")

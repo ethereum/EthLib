@@ -22,9 +22,9 @@ from ethlib.networking.forkid import BLOCK
 from ethlib.serialization import rlp
 from raising import raises
 
-# The rules come from caps/eth.md of ethereum/devp2p.
+# The rules come from execution/eth.md of ethereum/devp2p.
 #
-# Commit: 277ceb399c15df86efb17d51eb58200c26879784
+# Commit: 9a2eb4d5b9f652063eb28e55753fb877a311e07d
 #
 # The sections are "Basic Operation", "Protocol Messages" and "Transactions (0x02)".
 # The rule on the transactions that the peer announced comes from "Transaction Exchange".

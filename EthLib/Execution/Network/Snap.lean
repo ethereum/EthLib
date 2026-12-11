@@ -10,9 +10,9 @@ public import EthLib.Execution.Trie.Proof
 
 The snap capability, which a node uses to download the state of a recent block.
 
-The source is [`caps/snap.md`][snap] of the devp2p specifications.
+The source is [`execution/snap.md`][snap] of the devp2p specifications.
 
-[snap]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md
+[snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md
 
 - snap/1 has the IDs 0x00 to 0x07, as `snap.md` gave them at [`a1d196b`][snap1].
 - snap/2, [EIP-8189][eip-8189], status Last Call, removes GetTrieNodes (0x06) and TrieNodes (0x07).
@@ -74,7 +74,7 @@ It is the count of an eth or snap version that EthLib specifies, and 0 for any o
 
 The source is [RLPx][rlpx], section Message ID-based Multiplexing.
 
-[rlpx]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#message-id-based-multiplexing -/
+[rlpx]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#message-id-based-multiplexing -/
 def capabilityLength (c : Networking.Devp2p.Capability) : Nat :=
   -- RLPx: each capability states how many message IDs it needs.
   --
@@ -90,13 +90,9 @@ An account crosses the wire in this form. -/
 def slimAccount (account : State.Account) (storageRoot : Hash32) : Item :=
   -- Data format: the fields of the account in their order, the nonce and the balance first.
   .list [Codec.toItem account.nonce, Codec.toItem account.balance,
-    -- The section Data format calls the empty root and the empty code hash an empty list.
+    -- The section Data format writes the empty root and the empty code hash as the empty string.
     --
-    -- But RLP writes an empty field as the empty string.
-    --
-    -- Its encoding is `0x80`.
-    --
-    -- EthLib reads them as that string.
+    -- Its RLP encoding is `0x80`.
     --
     -- Data format: the root of the empty trie becomes empty, here the empty string.
     if storageRoot = Trie.emptyTrieRoot Cryptography.Hash.Keccak.keccak256 then .bytes .empty
@@ -511,8 +507,8 @@ The caller passes the starting hash on 32 bytes, and an empty one as the zero ha
 
 The sources are the sections [GetStorageRanges (0x02)][get] and [StorageRanges (0x03)][ranges].
 
-[get]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#getstorageranges-0x02
-[ranges]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#storageranges-0x03
+[get]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getstorageranges-0x02
+[ranges]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#storageranges-0x03
 -/
 def servesStorageRanges
     (storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray))))

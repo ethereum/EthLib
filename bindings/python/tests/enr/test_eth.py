@@ -7,7 +7,7 @@ from ethlib.networking import enr, forkid
 from ethlib.serialization import rlp
 from raising import raises
 
-# The entry is `[[forkHash, forkNext], ...]`, from enr-entries/eth.md of ethereum/devp2p at the pin.
+# The entry `[[forkHash, forkNext], ...]` is from discovery/enr-entries/eth.md of ethereum/devp2p.
 # No official vectors exist, so each record is RLP built here with a placeholder signature.
 # The reader does not check the signature.
 

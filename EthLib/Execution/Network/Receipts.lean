@@ -6,11 +6,11 @@ public import EthLib.Execution.Network.Protocol
 /-!
 # `Execution.Network.Receipts`
 
-The receipt exchange of the eth capability, from two sections of [`caps/eth.md`][eth].
+The receipt exchange of the eth capability, from two sections of [`execution/eth.md`][eth].
 
 They are Receipt Encoding and Validity, and Protocol Messages.
 
-[eth]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#receipt-encoding-and-validity
+[eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#receipt-encoding-and-validity
 
 - GetReceipts (0x0f) asks for the receipts of blocks by hash.
 - Receipts (0x10) answers with one list of receipts for each block.
@@ -39,9 +39,7 @@ def RECEIPTS_ID : Nat := 0x10
 
 /-- The size in bytes that a Receipts message must overflow to cut a list short: 10 MiB.
 
-The section Receipts (0x10) writes 10MB, and Basic Operation calls 10 MiB the usual limit.
-
-EthLib reads 10 MiB, the unit of Basic Operation and of the Motivation of EIP-7975. -/
+The section Receipts (0x10) and Basic Operation write 10 MiB, as does the Motivation of EIP-7975. -/
 def RECEIPTS_SIZE_LIMIT : Nat := 10 * 1024 * 1024
 
 /-- A receipt at fork `fork` as eth/69 sends it, without its Bloom filter.
@@ -341,8 +339,8 @@ The sources are the sections [GetReceipts (0x0f)][get] and [Receipts (0x10)][rec
 
 Before eth/70, the source is the section Receipts (0x10) at [`b0c213d`][receipts69].
 
-[get]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#getreceipts-0x0f
-[receipts]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#receipts-0x10
+[get]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#getreceipts-0x0f
+[receipts]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#receipts-0x10
 [eip-7975]: https://eips.ethereum.org/EIPS/eip-7975#specification
 [receipts69]: https://github.com/ethereum/devp2p/blob/b0c213de97978053a0f62c3ea4d23c0a3d8784bc/caps/eth.md#receipts-0x10
 -/
@@ -373,7 +371,7 @@ def servesReceipts (version : EthVersion) (stored : Hash32 → Option (List Item
   --
   -- EthLib's reading: such a limit cuts the answer at the end, so any prefix passes.
   --
-  -- A set flag cuts the last list short, as the whole list would pass 10 MB in the message.
+  -- A set flag cuts the last list short, as the whole list would pass 10 MiB in the message.
   --
   -- That size depends on the encoding of the whole message, so the rule on the message checks it.
   else servesReceiptsFrom stored lastIncomplete firstIndex hashes lists

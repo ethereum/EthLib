@@ -4,7 +4,7 @@ from ethlib.networking import discv5, enr
 from ethlib.serialization import rlp
 from raising import raises
 
-# The rules come from "Protocol Messages" of discv5/discv5-wire.md in ethereum/devp2p.
+# The rules come from "Protocol Messages" of discovery/discv5/discv5-wire.md in ethereum/devp2p.
 # No official vectors exist for them, so the messages are RLP built here.
 # Each record is a "v4" record made by the library from a test key, with no other pair.
 # A node ID is 32 bytes, and the logarithmic distance counts the bits of the XOR of two IDs.

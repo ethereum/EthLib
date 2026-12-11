@@ -8,7 +8,7 @@ public import EthLib.Base.ByteOrder
 
 The frames of RLPx and their MAC, from the sections "Framing" and "MAC" of [`rlpx.md`][rlpx].
 
-[rlpx]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#framing
+[rlpx]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#framing
 
 Each direction of a connection has one cipher stream and one Keccak-256 MAC state.
 
@@ -73,9 +73,7 @@ def macDigest (h : Hasher256) : Aes.Block :=
 def macSeed (macKey : Aes.Key .aes256) (h : Hasher256) (value : List UInt8) : ByteArray :=
   -- `aes(mac-secret, keccak256.digest(mac)[:16]) ^ value`, where every caller passes 16 bytes.
   --
-  -- `rlpx.md` writes `aes` with no key size: `mac-secret` has 32 bytes, so EthLib takes AES-256.
-  --
-  -- EthLib reads `aes` here as the forward cipher on one block, since its input is one block.
+  -- Here `aes(mac-secret, x)` is the AES-256 encryption of the single 16-byte block `x`.
   ⟨(List.zipWith (· ^^^ ·) (Aes.ciph .aes256 macKey (macDigest h)).toList value).toArray⟩
 
 /-- The MAC state after it absorbs the seed of `value`. -/
@@ -100,9 +98,7 @@ Data XORed with the cipher stream of AES-256 in counter mode, from the counter b
 One stream runs on across the frames of a direction.
 -/
 def crypt (aesKey : Aes.Key .aes256) (counter : Aes.Block) (data : ByteArray) : ByteArray :=
-  -- `aes(aes-secret, data)`: `rlpx.md` names CTR mode only in Known Issues, with no key size.
-  --
-  -- `aes-secret` has 32 bytes, so EthLib takes AES-256 in counter mode.
+  -- `aes(aes-secret, data)` is AES-256 in CTR mode, with the 32-byte `aes-secret` as the key.
   --
   -- Each next counter block is the one before plus one, modulo `2^128` (SP 800-38A, Appendix B.1).
   Aes.ctr (Aes.ciph .aes256 aesKey) 128 counter data
@@ -223,7 +219,7 @@ Who knows the plaintext of one direction can then decrypt the other at the same 
 def Secrets.egress (s : Secrets) : FrameState :=
   -- The keys `aes-secret` and `mac-secret`, and `egress-mac`.
   --
-  -- `rlpx.md` does not fix the first counter block, and EthLib takes the zero block.
+  -- The first counter block is the all-zero IV of `rlpx.md`.
   ⟨⟨s.aesSecret.toArray, by simp [Aes.KeySize.Nk]⟩, Vector.replicate 16 0,
     ⟨s.macSecret.toArray, by simp [Aes.KeySize.Nk]⟩, s.egressMac⟩
 
@@ -231,7 +227,7 @@ def Secrets.egress (s : Secrets) : FrameState :=
 def Secrets.ingress (s : Secrets) : FrameState :=
   -- The keys `aes-secret` and `mac-secret`, and `ingress-mac`.
   --
-  -- `rlpx.md` does not fix the first counter block, and EthLib takes the zero block.
+  -- The first counter block is the all-zero IV of `rlpx.md`.
   ⟨⟨s.aesSecret.toArray, by simp [Aes.KeySize.Nk]⟩, Vector.replicate 16 0,
     ⟨s.macSecret.toArray, by simp [Aes.KeySize.Nk]⟩, s.ingressMac⟩
 

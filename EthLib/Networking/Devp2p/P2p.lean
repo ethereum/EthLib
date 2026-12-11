@@ -8,7 +8,7 @@ public import EthLib.Networking.Snappy.Compress
 
 The messages Hello, Disconnect, Ping and Pong of the p2p capability, from [`rlpx.md`][rlpx].
 
-[rlpx]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#capability-messaging
+[rlpx]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#capability-messaging
 
 The module follows its sections Message Encoding, Message ID-based Multiplexing and p2p Capability.
 
@@ -108,7 +108,7 @@ instance : Codec Hello where
     match ← Rlpx.leadingFields 5 item with
     -- `capabilities = [[cap1, capVersion1], [cap2, capVersion2], ...]`.
     --
-    -- The list names the last field `nodeKey: B_64`, and the text calls it `nodeId`.
+    -- The last field is `nodeKey: B_64`, the static public key of the sender.
     | [v, c, caps, p, n] =>
       return ⟨← Codec.ofItem v, ← Codec.ofItem c, ← Codec.ofItem caps, ← Codec.ofItem p,
         ← Codec.ofItem n⟩

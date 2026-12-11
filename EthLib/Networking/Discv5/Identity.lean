@@ -13,7 +13,7 @@ public import EthLib.Networking.Discv5.Distance
 The cryptography of the discv5 handshake for the identity scheme v4.
 
 The source is `discv5-theory.md` in `ethereum/devp2p`:
-<https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-theory.md>
+<https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md>
 
 Its sections are Identity-Specific Cryptography in the Handshake, and Steps 3 and 4 of it.
 
