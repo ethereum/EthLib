@@ -9,11 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `TargetCountBounds.of_committees_to_come` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) derives the bounds of the fast confirmation target count from Assumption 2 on the committees still to come, read from the head (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `TargetCountBounds.of_committees_to_come` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) derives the second bound of the fast confirmation target count, on the honest validators of the slots still to come, from Assumption 2 on the committees still to come, read from the head (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It takes the first bound, on the committees so far, as a premise.
   It reads `Store.sub_computeCommitteeWeightBetweenSlots_le_remaining`, with the pulled-up state of the head as the source of balances.
   It holds when the store's epoch is at most `MAX_SEED_LOOKAHEAD` epochs after the head state's, and says nothing otherwise.
+  It also asks that the latest slot of a 64-bit time, plus one epoch, fit in 64 bits.
   `Store.mem_getActiveValidatorIndices_of_getPulledUpHeadState` (new, same file) shows that the validators active in the pulled-up state are then active in the head state.
-  `Store.getCommitteesBetweenSlots_exists_of_epoch_le` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`) reads every window that ends by the end of the current epoch, and `Store.getCommitteesBetweenSlots_exists` now follows from it.
+  `Store.getCommitteesBetweenSlots_exists_of_epoch_le` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`) reads, from a held head state whose registry stays within its limit, every window that ends by the end of the current epoch and before the last 64-bit slot, and `Store.getCommitteesBetweenSlots_exists` now follows from it.
   `Store.not_mem_getCommitteesBetweenSlots_of_mem` (new, same file) shows that the committees still to come hold no member of the committees so far, with `Store.exists_mem_getBeaconCommittee_of_mem_getSlotCommittee` (new, same file).
   No existing statement changes.
 

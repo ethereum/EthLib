@@ -373,6 +373,25 @@ theorem mem_getSlotCommittee {head : Root} {slot : Slot} {headState : BeaconStat
   · rw [back, committeeOk]
     rfl
 
+/-- A member that the rule reads for a slot is in a committee of the slot in the state of the head.
+
+The index of that committee is below the count of committees per slot of the epoch of the slot. -/
+theorem exists_mem_getBeaconCommittee_of_mem_getSlotCommittee {head : Root} {slot : Slot}
+    {headState : BeaconState preset fork} {members : Std.TreeSet ValidatorIndex}
+    {validator : ValidatorIndex}
+    (computed : store.getSlotCommittee head slot = .ok members)
+    (stateOk : store.blockState head = .ok headState) (member : validator ∈ members) :
+    ∃ index committee,
+      index < getCommitteeCountPerSlot headState (computeEpochAtSlot preset slot) ∧
+      getBeaconCommittee headState slot index = .ok committee ∧ validator ∈ committee := by
+  simp only [getSlotCommittee, stateOk, bind, Except.bind] at computed
+  rcases (mem_foldlM_add_iff (fun _ _ => mem_array_foldl_insert) computed).mp member with
+    empty | ⟨item, inside, committee, committeeOk, inCommittee⟩
+  · simp at empty
+  · refine ⟨item.toUInt64, committee,
+      Base.Uint64.toUInt64_lt_of_lt (List.mem_range.mp inside), ?_, inCommittee⟩
+    exact mapError_ok_iff.mp committeeOk
+
 /-- A successful read of a range reads every slot inside it. -/
 theorem getSlotCommittee_ok_of_getCommitteesBetweenSlots {head : Root} {first last : Slot}
     {members : Std.TreeSet ValidatorIndex}
@@ -511,25 +530,6 @@ theorem mem_getCommitteesBetweenSlots {head : Root} {startSlot endSlot slot : Sl
   exact (mem_getCommitteesBetweenSlots_iff computed validator).mpr
     ⟨slot, low, high, members, membersOk,
       mem_getSlotCommittee membersOk stateOk below committeeOk member⟩
-
-/-- A member that the rule reads for a slot is in a committee of the slot in the state of the head.
-
-The index of that committee is below the count of committees per slot of the epoch of the slot. -/
-theorem exists_mem_getBeaconCommittee_of_mem_getSlotCommittee {head : Root} {slot : Slot}
-    {headState : BeaconState preset fork} {members : Std.TreeSet ValidatorIndex}
-    {validator : ValidatorIndex}
-    (computed : store.getSlotCommittee head slot = .ok members)
-    (stateOk : store.blockState head = .ok headState) (member : validator ∈ members) :
-    ∃ index committee,
-      index < getCommitteeCountPerSlot headState (computeEpochAtSlot preset slot) ∧
-      getBeaconCommittee headState slot index = .ok committee ∧ validator ∈ committee := by
-  simp only [getSlotCommittee, stateOk, bind, Except.bind] at computed
-  rcases (mem_foldlM_add_iff (fun _ _ => mem_array_foldl_insert) computed).mp member with
-    empty | ⟨item, inside, committee, committeeOk, inCommittee⟩
-  · simp at empty
-  · refine ⟨item.toUInt64, committee,
-      Base.Uint64.toUInt64_lt_of_lt (List.mem_range.mp inside), ?_, inCommittee⟩
-    exact mapError_ok_iff.mp committeeOk
 
 /-- No validator is in the committees of a range and in those of later slots of the same epoch.
 

@@ -5018,15 +5018,19 @@ The rule rounds the weight still to vote down to a whole percent, which only low
 It asks that the honest unslashed members of those committees hold the honest share of the active stake in them, plus the excess of the total, with a third of the margin on top.
 It reads the weight bound by the slots still to come of the honest support above, with the pulled-up state as the source of balances.
 It also asks that the store's epoch be at most `MAX_SEED_LOOKAHEAD` epochs after the head state's.
-That premise fails when no block lands for more than `MAX_SEED_LOOKAHEAD` epochs.
+That premise fails when the head's block is further behind, for instance when no block lands on its chain for that long.
 Limitation: it says nothing when the head state is more than `MAX_SEED_LOOKAHEAD` epochs behind the store.
+A run keeps the committees of an epoch only up to `MIN_SEED_LOOKAHEAD` epochs after its start (`Consensus/Proofs/Transition/RunKept.lean`).
+When the head state is further behind, no theorem shows that its committees still to come are those of the pulled-up state.
+Limitation: the premise then bounds the committees of the head state, and no theorem derives it from Assumption 2 on the committees that attest.
 It also asks that the latest slot of a 64-bit time in milliseconds, plus one epoch, fit in 64 bits, so that the read of the committees still to come can name the slot after its last.
 The mainnet and minimal configurations meet that, with slots of 12000 and 6000 ms.
-No theorem states that its premise gives that of `TargetCountBounds.of_remaining`.
-Three facts give it where both apply, `near` and two lemmas of `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`.
+No theorem compares its premise with that of `TargetCountBounds.of_remaining`.
+Three facts relate them where both apply, `near` and two lemmas of `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`.
 `Store.mem_getCommitteesBetweenSlots_of_not_mem` places the active validators outside the committees so far in the committees still to come, when `near` lets the pulled-up state's active validators be read in the head state.
-`Store.not_mem_getCommitteesBetweenSlots_of_mem` makes the honest members still to come a subset of the honest validators outside the committees so far.
-So where both apply, the premise of `of_remaining` is the weaker one, and `of_remaining` also applies when the head state is further behind.
+`Store.not_mem_getCommitteesBetweenSlots_of_mem` shows that the committees still to come hold no member of the committees so far.
+So where both apply, an active validator is outside the committees so far exactly when it is in those still to come, and the two premises are equivalent.
+`of_remaining` also applies when the head state is further behind.
 The rule checks none of these; they are assumptions on the run.
 The theorem takes an anchored store from an anchor state with `Invariant` and a positive slot duration, at every fork.
 It takes two seed lookaheads of at least one epoch, and a ring of mixes longer than the minimum lookahead plus one.

@@ -155,7 +155,6 @@ private theorem computeHonestFfgSupportForCurrentTarget_eq
 Both are read at the current epoch of the pulled-up state. -/
 theorem mem_getActiveValidatorIndices_of_getPulledUpHeadState {head : Root}
     {headState state : BeaconState preset fork} {epoch : Epoch}
-    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (stateOk : store.getPulledUpHeadState config head = .ok state)
     (headStateOk : store.blockState head = .ok headState)
     (epochOk : store.getCurrentStoreEpoch config = .ok epoch)
@@ -170,13 +169,20 @@ theorem mem_getActiveValidatorIndices_of_getPulledUpHeadState {head : Root}
     obtain ⟨first, firstOk, processed⟩ := bind_ok_iff.mp stateOk
     have firstOk := mapError_ok_iff.mp firstOk
     have processed := mapError_ok_iff.mp processed
-    have stateEpoch : getCurrentEpoch state = epoch := by
-      rw [getCurrentEpoch, (processSlots_slot processed).2]
-      exact computeEpochAtSlot_computeStartSlotAtEpoch (UInt64.lt_iff_toNat_lt.mpr positive)
-        firstOk
     -- Those slots keep the activity of each epoch up to the fixed epoch of the head state.
     have kept := (runKept_processSlots processed).active
     have within : getCurrentEpoch state ≤ activityFixedEpoch headState := by
+      rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with empty | positive
+      · -- With no slot in an epoch, every epoch reads as zero.
+        have zero : preset.SLOTS_PER_EPOCH = 0 := UInt64.toNat_inj.mp (by simpa using empty)
+        have epochZero : getCurrentEpoch state = 0 := by
+          simp [getCurrentEpoch, computeEpochAtSlot, zero]
+        rw [epochZero]
+        exact UInt64.zero_le
+      have stateEpoch : getCurrentEpoch state = epoch := by
+        rw [getCurrentEpoch, (processSlots_slot processed).2]
+        exact computeEpochAtSlot_computeStartSlotAtEpoch (UInt64.lt_iff_toNat_lt.mpr positive)
+          firstOk
       rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat, stateEpoch]
       have := epoch.toNat_lt
       omega
@@ -292,7 +298,7 @@ private theorem honestCount_le_of_sub_le {total weight : Gwei} {bound held margi
 
 It stands in for Assumption 2 on the slots still to come.
 
-`TargetCountBounds.of_committees_to_come` takes Assumption 2 on those slots' committees instead.
+Another bound takes Assumption 2 on the committees of those slots instead.
 
 The Byzantine, the slashed and the total's excess over the active stake count as not honest. -/
 theorem TargetCountBounds.of_remaining [DecidablePred (· ∈ J)] {margin : ℕ} {u : ValidatorIndex}
@@ -341,9 +347,11 @@ theorem TargetCountBounds.of_remaining [DecidablePred (· ∈ J)] {margin : ℕ}
   exact honestCount_le_of_sub_le _ (Store.sub_computeCommitteeWeightBetweenSlots_le total.toNat
     checked participantsOk weightOk) honest
 
-/-- The bounds of a count follow from Assumption 2 on the committees still to come.
+/-- The second bound of a count follows from Assumption 2 on the committees still to come.
 
 Those are the committees from the current slot to the end of its epoch, read from the head.
+
+The first bound, on the committees so far, is a premise.
 
 Limitation: silent when the head state is more than `MAX_SEED_LOOKAHEAD` epochs behind the store. -/
 theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
@@ -354,6 +362,8 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
     -- From Gloas, the registries of the held states stay within the limit.
     (registries : .glamsterdam ≤ fork → HeldRegistriesWithinLimit ((e.world n).state u))
     -- The store's epoch is at most `MAX_SEED_LOOKAHEAD` epochs after the head state's.
+    --
+    -- An assumption on the run.
     (near : ∀ headState epoch, ((e.world n).state u).blockState head = .ok headState →
       ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch →
       epoch.toNat ≤ (getCurrentEpoch headState).toNat + preset.MAX_SEED_LOOKAHEAD.toNat)
@@ -382,6 +392,12 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
     -- That share is of the active stake in them, plus the total's excess over the active stake.
     --
     -- They hold a third of the margin on top of it.
+    --
+    -- An assumption on the run, on the committees of the head state.
+    --
+    -- Limitation: they may not be the committees that attest.
+    --
+    -- No theorem relates them to those of the pulled-up state past `MIN_SEED_LOOKAHEAD` epochs.
     (toCome : ∀ (state : BeaconState preset fork) (total : Gwei)
       (slot epochStart epochEnd : Slot) (later : Std.TreeSet ValidatorIndex),
       ((e.world n).state u).getPulledUpHeadState config head = .ok state →
@@ -417,17 +433,13 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
   have startNat := (computeStartSlotAtEpoch_ok_iff.mp startOk).2
   have lastNat := subChecked_ok_iff.mp lastOk
   simp only [UInt64.toNat_one] at lastNat
-  have slotNat : (computeEpochAtSlot preset slot).toNat * preset.SLOTS_PER_EPOCH.toNat ≤
-      slot.toNat ∧ slot.toNat < ((computeEpochAtSlot preset slot).toNat + 1) *
-        preset.SLOTS_PER_EPOCH.toNat := by
-    simp only [computeEpochAtSlot, UInt64.toNat_div]
-    exact ⟨Nat.div_mul_le_self _ _, Nat.lt_mul_of_div_lt (Nat.lt_succ_self _) positive⟩
+  have slotNat := computeStartSlotAtEpoch_le_lt (UInt64.lt_iff_toNat_lt.mpr positive) startOk
   have roomNat : ((computeEpochAtSlot preset slot).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat <
       2 ^ 64 := by
     have := computeSlotAtTimeMs_le (mapError_ok_iff.mp slotOk)
     rw [Nat.succ_mul]
     omega
-  rw [Nat.succ_mul] at slotNat roomNat
+  rw [Nat.succ_mul] at roomNat
   -- The last slot of the epoch.
   let epochEnd : Slot := UInt64.ofNat (epochStart.toNat + preset.SLOTS_PER_EPOCH.toNat - 1)
   have endNat : epochEnd.toNat + 1 = epochStart.toNat + preset.SLOTS_PER_EPOCH.toNat := by
@@ -460,7 +472,7 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
   obtain ⟨indices, checked, -⟩ := bind_ok_iff.mp totalOk
   have toVote := Store.sub_computeCommitteeWeightBetweenSlots_le_remaining
     (epoch := getCurrentEpoch state) total.toNat headStateOk checked
-    (fun v active => Store.mem_getActiveValidatorIndices_of_getPulledUpHeadState positive stateOk
+    (fun v active => Store.mem_getActiveValidatorIndices_of_getPulledUpHeadState stateOk
       headStateOk epochOk (near headState _ headStateOk epochOk) active)
     participantsOk weightOk (by omega) laterOk positive (by rw [stateEpoch]; omega)
     (by rw [stateEpoch, Nat.succ_mul]; omega)
