@@ -1110,7 +1110,7 @@ theorem setOrAppendList_getElem? {switch : Base.Fork} {α : Type} {limit : Nat}
 
 /-- A list with the value at the index and every other entry kept is what a set or append gives.
 
-Such a list has no gap, so the index is at most the size of the list. -/
+Such a list has no gap, so the index is at most the size of the list before the write. -/
 theorem setOrAppendList_eq_ok_of_getElem? {switch : Base.Fork} {α : Type} {limit : Nat}
     {progressive : Option Nat} {list list' : ForkList switch fork α limit progressive}
     {index : UInt64} {value : α}
@@ -1139,7 +1139,7 @@ theorem setOrAppendList_eq_ok_of_getElem? {switch : Base.Fork} {α : Type} {limi
           · simp [same, Ne.symm same]
       subst replaced
       simp only [atEnd, ↓reduceIte, inside, ↓reduceDIte]
-    · -- Past the size, the entry at the size would be missing from the list but held after it.
+    · -- Past the size, the old list has no entry at its size, but the new list has one.
       have missing := written list.data.size
       rw [ite_eq_right (Ne.symm atEnd), Array.getElem?_eq_none (Nat.le_refl _)] at missing
       exact absurd (Array.getElem?_eq_none_iff.mp missing) (by omega)
@@ -1204,10 +1204,14 @@ theorem getIndexForNewValidator_ok_iff {index : ValidatorIndex} :
 
 /-- The index of a new validator, and each list that it writes with the fact of the write.
 
-The validator joins the end of the registry, and from Altair its flags and its score are zero. -/
+The validator joins the end of the registry, and its balance goes at one position.
+
+From Altair its flags and its score are zero. -/
 structure AddValidatorRun (state : BeaconState preset fork) (pubkey : BLSPubkey)
     (withdrawalCredentials : Bytes32) (amount : Gwei) where
-  /-- The index of the new validator. -/
+  /-- The index of the new validator, which the step computes from Altair.
+
+  Before Altair the balance may sit at another position. -/
   index : ValidatorIndex
   /-- The index is the size of the registry before the deposit. -/
   indexOk : index.toNat = state.validators.data.size
@@ -1309,7 +1313,7 @@ theorem addValidatorToRegistry_ok {pubkey : BLSPubkey} {withdrawalCredentials : 
       -- The registry is below its limit, so its size fits a validator index.
       have small : state.validators.data.size < 2 ^ 64 :=
         Nat.lt_trans fits.1 preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
-      -- Before Altair the balance joins the end of the balances, and no other list is written.
+      -- Before Altair the validator and the balance are pushed, and the lists of Altair stay.
       exact ⟨⟨state.validators.data.size.toUInt64, by simpa using small, _, rfl,
         state.balances.data.size, fun altair => absurd altair notAltair, fun _ => rfl, _,
         fun _ => Array.getElem?_push, state.previousEpochParticipation,
@@ -1330,7 +1334,7 @@ theorem addValidatorToRegistry_eq_result {pubkey : BLSPubkey} {withdrawalCredent
   unfold addValidatorToRegistry
   split
   · rename_i altair
-    -- From Altair the index succeeds, since it is the size of the registry.
+    -- From Altair the step computes the index of the run, the size of the registry.
     have indexStep : getIndexForNewValidator state = .ok index :=
       getIndexForNewValidator_ok_iff.mpr ⟨indexOk ▸ index.toNat_lt, indexOk⟩
     -- The validator joins the end of the registry, which has room for it.
@@ -1360,7 +1364,7 @@ theorem addValidatorToRegistry_eq_result {pubkey : BLSPubkey} {withdrawalCredent
     -- The balances after the deposit are those before, with the amount pushed.
     have pushed : balances.data = state.balances.data.push amount :=
       Array.ext_getElem? fun i => by rw [balancesOk, positionBefore early, Array.getElem?_push]
-    -- Before Altair both lists stay below the registry limit after the push.
+    -- Before Altair both lists are below the registry limit, since each fits it after the push.
     have fits : state.validators.data.size < preset.VALIDATOR_REGISTRY_LIMIT.toNat ∧
         state.balances.data.size < preset.VALIDATOR_REGISTRY_LIMIT.toNat := by
       have validatorsBelow := validators.size_le (Nat.lt_trans early (by decide))

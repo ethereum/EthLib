@@ -3007,7 +3007,7 @@ Not yet released.
   `AddValidatorRun.position_cases` states that the position is the size of the registry or the size of the balances.
   `AddValidatorRun.position_eq_size` states that with one balance for each validator, the position is the size of the registry.
   `addValidatorToRegistry_ok` now gives a run whose result is the state that the step returns (see below), and `addValidatorToRegistry_eq_result` takes a given run and states that the step returns `run.result`.
-  `setOrAppendList_eq_ok_of_getElem?`, which that converse cites, states that a list with the value at the index and every other entry kept is what a set or an append gives.
+  `setOrAppendList_eq_ok_of_getElem?`, which `addValidatorToRegistry_eq_result` cites, states that a list with the value at the index and every other entry kept is what a set or an append gives.
   26 proofs in 23 files outside `Consensus/Proofs/Transition/Operations.lean` took the old statement of `addValidatorToRegistry_ok` apart by position, at 29 call sites.
   At 18 of those call sites they read only the state after the step, and at 11 they read the facts of the lists.
   They now take the run with `obtain ⟨run, rfl⟩` at the same 29 call sites, and read its facts by name.
