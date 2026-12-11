@@ -640,12 +640,8 @@ theorem TwoRunsAggregateForgery.mem_aggregateCallList (f : TwoRunsAggregateForge
       aggregateCalls (f.shared.append f.right)) :
     call ∈ f.aggregateCallList := by
   unfold TwoRunsAggregateForgery.aggregateCallList
-  rcases member with left | right
-  · have listed := Run.mem_aggregateCallList left
-    rw [Run.aggregateCallList_append] at listed
-    simp only [List.mem_append] at listed ⊢
-    tauto
-  · have listed := Run.mem_aggregateCallList right
+  rcases member with inRun | inRun <;>
+  · have listed := Run.mem_aggregateCallList inRun
     rw [Run.aggregateCallList_append] at listed
     simp only [List.mem_append] at listed ⊢
     tauto

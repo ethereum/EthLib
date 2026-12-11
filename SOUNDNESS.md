@@ -11195,7 +11195,8 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   `DirectSafety.TwoRunsAggregateForgery.aggregateCallList` (same file) meets the premise with a list that a replay of the shared, left and right runs computes, the shared run listed once.
   `Run.aggregateCallList` (`Consensus/Proofs/DirectSafety/AttestationCalls.lean`) replays each block of a run up to its operations, since a check reads the registry of the state at that point.
   It then walks the proposer slashings, the attester slashings and the attestations of the block in operation order.
-  It lists a call for each side of each attester slashing and for each attestation whose reads succeed, up to the first operation that fails.
+  It lists a call for each side of each attester slashing and for each attestation whose check reads succeed; before Altair the attestation step must also succeed.
+  It stops after the first operation that fails, with that operation's calls kept.
   Each call holds the keys that the check reads, the signing root and the signature.
   `Run.mem_aggregateCallList` (same file) shows that each aggregate call of the run is in that list, and `Run.aggregateCalls_finite` (same file) that the aggregate calls of a run are finite.
   `Run.length_aggregateCallList_le` (same file) bounds the list by `largestAggregateCallsPerBlock` calls for each block of the run.
