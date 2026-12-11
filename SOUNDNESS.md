@@ -92,7 +92,7 @@ The report itself also prints the number of rules at each fork.
 | shapella | 1455 | 15 |
 | dencun | 1469 | 15 |
 | pectra | 1495 | 15 |
-| fusaka | 1501 | 15 |
+| fusaka | 1502 | 15 |
 | glamsterdam | 1614 | 17 |
 | hegota | 1601 | 17 |
 <!-- end generated -->
