@@ -1449,15 +1449,9 @@ theorem addValidatorToRegistry_size_lt {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
     state.validators.data.size < 2 ^ 64 := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff] at computed
-    obtain ⟨_, indexOk, _⟩ := computed
-    exact (getIndexForNewValidator_ok_iff.mp indexOk).1
-  · split at computed
-    · rename_i fits
-      exact Nat.lt_trans fits.1 preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
-    · cases computed
+  obtain ⟨run, -⟩ := addValidatorToRegistry_ok computed
+  -- The size of the registry is the index of the new validator, a 64-bit number.
+  exact run.indexOk ▸ run.index.toNat_lt
 
 /-- A new validator joins the end of the registry, and its balance joins the end of the balances.
 
