@@ -2012,21 +2012,22 @@ These theorems assume that the search for groups succeeds within its fuel, which
 The source states the sampling size and the success of sampling without a requirement keyword, and EthLib reads both as rules.
 
 The data check of the fork choice reads the columns of a block from a source that stands for the network.
-The same sources give the indices of the columns that the node samples for the block, since the source leaves their retrieval to the implementation.
-The theorems hold for every such list, and the theorem at the end of this paragraph links it to the custody of a node.
+The same sources give the indices of the columns that the node samples for the block, since consensus-specs leaves the retrieval of the columns to the implementation.
+EthLib does not check that this list is the sampling columns of the node: the theorems hold for every list, and a node that samples no column checks no column.
 At Fulu the check of a block runs `isSampledDataAvailable` with the commitments of its body, and from Gloas the check of a payload runs `isSampledPayloadDataAvailable` with those of the bid of its block.
 Both run `sampledColumnsAvailable` (`Consensus/ForkChoice/Handlers.lean`).
-For a block with blobs, a sampled column that the source does not return makes the columns unavailable (`columnsUnavailable`), as a source that returns no column does.
-A block without blobs has no column to sample, but the source must still answer for it.
-Each column that the source returns must also be valid, or the check fails with `invalidColumns`.
+For a block with blobs, a sampled column that the source does not return makes the columns unavailable (`columnsUnavailable`), as a source that cannot answer does.
+A block without blobs has no column to sample, but the source must still answer for it, and a column that it returns at a sampled index is still checked.
+Each returned column at a sampled index must also be valid (`columnsValid`), and the check does not read the other returned columns, as consensus-specs checks only the columns to sample.
 `sampledColumnsAvailable_ok_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`) characterizes a pass, and `sampledColumnsAvailable_of_missing` gives the error on a missing sampled column.
-`sampledColumnsAvailable_of_no_blobs` shows that, for a block without blobs, it is the check without the list, and `sampledColumnsAvailable_of_returned` shows the same when the source returns every sampled column.
+`sampledColumnsAvailable_sampled` shows that a pass for a block with blobs gives every sampled column, each valid, and `sampledColumnsAvailable_of_no_blobs` characterizes a pass for a block without blobs.
 `validateDataAvailability_ok_of_fulu` and `validatePayloadData_ok_iff` characterize the checks of the handlers, and `validateDataAvailability_of_missing` and `validatePayloadData_of_missing` give their error on a missing sampled column.
 `onBlock_sampled` shows that, at Fulu, a new block with blobs that the handler accepts has every sampled column among the returned columns, each valid, and `onBlock_of_missing` shows that the handler rejects it without one.
 `onExecutionPayloadEnvelope_sampled` and `onExecutionPayloadEnvelope_of_missing` state the same for the envelope of a new payload whose bid has blobs, with the exact error.
 The fork choice vectors give each block the columns that the node samples, so their replay (`Consensus/Exports/ForkChoice.lean`) samples exactly the columns that a step gives.
-`isDataAvailable_of_indices` and `validatePayloadData_of_indices` show that the checks are then those without the list, so the replay keeps its outcomes.
-`custodyColumns_available_of_sampled` shows that a node whose sampling of a block with blobs passes gets every column that it custodies, each valid.
+`sampledColumnsAvailable_of_indices`, `isDataAvailable_of_indices` and `validatePayloadData_of_indices` show that, when the list is the indices of the returned columns, the checks check every returned column, so the replay gives the outcomes of checking each column.
+No vector reaches the error on a missing sampled column; only the theorems cover it.
+`custodyColumns_available_of_sampled` shows that a node whose sampling of a block with blobs passes gets every column that it custodies, each valid, when the list is the sampling columns of the node.
 
 `getDataColumnSidecars_spec` (`Consensus/Proofs/DataAvailability/Column.lean`) shows that a build of the sidecars of a block that succeeds gives one sidecar per column, or none when there is no row.
 EthLib builds none for a block with no blob, as consensus-specs does from its release `v1.7.0-beta.5`.

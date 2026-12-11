@@ -69,9 +69,13 @@ structure BlockSources (preset : Preset) (fork : Fork) where
   powBlock : Hash32 → Option PowBlock
   /-- The blobs of the block with a root and their proofs, if the node holds them all. -/
   blobsAndProofs : Root → Option (Array Blob × Array KZGProof)
-  /-- The columns that the node gets for the block with a root, or none if it gets none. -/
+  /-- The columns that the node gets for the block with a root, or none if it cannot get them. -/
   columns : Root → Option (Array (DataColumnSidecar preset fork))
-  /-- The indices of the columns that the node samples for the block with a root. -/
+  /-- The indices of the columns that the node samples for the block with a root.
+
+  From Fulu a node samples the columns of at least `SAMPLES_PER_SLOT` custody groups.
+
+  They include the columns of the groups that it custodies. -/
   sampled : Root → List DataAvailability.ColumnIndex
   /-- The trusted setup of KZG, with which the node checks the blobs and the columns. -/
   setup : TrustedSetup
@@ -109,25 +113,18 @@ def validateMergeBlock (config : Config) (powBlock : Hash32 → Option PowBlock)
   -- The first of them is terminal.
   unless isValidTerminalPowBlock config terminal parent do throw (.notTerminalPowBlock parentHash)
 
-/-- From Fulu: whether the source returns columns for a block, each of them valid.
-
-It reads no list of sampled columns, so it cannot find a missing one.
-
-The sampled check reads that list, and runs this one when no sampled column is missing.
+/-- From Fulu: whether each of some columns of a block is valid.
 
 From Gloas the commitments are those of the bid of the block, and before they are in each column.
 -/
-def columnsAvailable (config : Config) (sources : BlockSources preset fork) (root : Root)
-    (bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)) :
-    Except ForkChoiceError Bool := do
-  -- The source returns columns for the block.
-  let some sidecars := sources.columns root | throw (.columnsUnavailable root)
+def columnsValid (config : Config) (setup : TrustedSetup) (root : Root)
+    (sidecars : Array (DataColumnSidecar preset fork))
+    (bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)) : Bool :=
   -- Each column belongs to the block, has a valid shape, and its proofs match the commitments.
-  sidecars.allM fun sidecar =>
-    if isDataColumnSidecarOfBlock preset sidecar root &&
-        verifyDataColumnSidecar preset config sidecar bidCommitments then
-      pure (verifyDataColumnSidecarKzgProofs sources.setup sidecar bidCommitments)
-    else pure false
+  sidecars.all fun sidecar =>
+    isDataColumnSidecarOfBlock preset sidecar root &&
+      verifyDataColumnSidecar preset config sidecar bidCommitments &&
+      verifyDataColumnSidecarKzgProofs setup sidecar bidCommitments
 
 /-- From Fulu: whether the source returns every column of a block that the node samples, each valid.
 
@@ -141,11 +138,14 @@ def sampledColumnsAvailable (config : Config) (sources : BlockSources preset for
   let some sidecars := sources.columns root | throw (.columnsUnavailable root)
   -- Unless the block has no blob, each sampled column is among the columns of the source.
   --
-  -- A sampled column that the source does not return is unavailable, as when it returns none.
+  -- A sampled column that the source does not return is unavailable, as when it cannot answer.
   unless commitments.data.isEmpty || sampled.all fun column => sidecars.any (·.index == column) do
     throw (.columnsUnavailable root)
-  -- Each column that the source returns is valid, against the commitments from Gloas.
-  columnsAvailable config sources root fun _ => commitments
+  -- Each returned column at a sampled index is valid, against the commitments from Gloas.
+  --
+  -- The specification checks only the columns to sample, so a column outside the list is not read.
+  pure (columnsValid config sources.setup root
+    (sidecars.filter fun sidecar => sampled.contains sidecar.index) fun _ => commitments)
 
 /-- At Fulu: whether a node gets every column of a block that it samples, each valid.
 
@@ -175,7 +175,7 @@ Each proof must show that its blob matches the commitment at its position, as [E
 
 From Fulu the node must get every column that it samples, as [EIP-7594] asks.
 
-The sources give the columns that the node samples for the block.
+The sources give the indices of the columns that the node samples, and the columns that it gets.
 
 At Fulu a column must carry the header of the block, and a branch from its commitments to the body.
 
@@ -741,7 +741,9 @@ It must get every column that it samples, each valid against the commitments of 
 def validatePayloadData (config : Config) (sources : BlockSources preset fork) (root : Root)
     (bid : ExecutionPayloadBid preset fork) :
     Except ForkChoiceError Unit := do
-  -- Each sampled column is returned, and each returned column is valid against the bid.
+  -- Unless the bid has no blob, each sampled column is returned.
+  --
+  -- Each returned column at a sampled index is valid against the bid.
   unless ← isSampledPayloadDataAvailable config sources root bid (sources.sampled root) do
     throw (.invalidColumns root)
 
