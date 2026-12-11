@@ -34,6 +34,16 @@ theorem addChecked_ok_iff {a b c : UInt64} :
     simp only [reduceCtorEq, false_iff, not_and]
     omega
 
+/-- A checked sum returns overflow exactly when the sum on `Nat` is at least `2^64`. -/
+theorem addChecked_error_iff {a b : UInt64} {fault : ArithError} :
+    addChecked a b = .error fault ↔ fault = .overflow ∧ 2 ^ 64 ≤ a.toNat + b.toNat := by
+  unfold addChecked
+  split
+  · rename_i fits
+    simp only [reduceCtorEq, Nat.not_le_of_lt fits, and_false]
+  · rename_i tooLarge
+    simp only [Except.error.injEq, Nat.le_of_not_lt tooLarge, and_true, eq_comm]
+
 /-- A wrapping sum below `2^64` is the sum on `Nat`. -/
 theorem toNat_add_of_lt {a b : UInt64} (h : a.toNat + b.toNat < 2 ^ 64) :
     (a + b).toNat = a.toNat + b.toNat := by
@@ -183,6 +193,16 @@ theorem mulChecked_ok_iff {a b c : UInt64} :
   · rename_i h
     simp only [reduceCtorEq, false_iff, not_and]
     omega
+
+/-- A checked product returns overflow exactly when the product on `Nat` is at least `2^64`. -/
+theorem mulChecked_error_iff {a b : UInt64} {fault : ArithError} :
+    mulChecked a b = .error fault ↔ fault = .overflow ∧ 2 ^ 64 ≤ a.toNat * b.toNat := by
+  unfold mulChecked
+  split
+  · rename_i fits
+    simp only [reduceCtorEq, Nat.not_le_of_lt fits, and_false]
+  · rename_i tooLarge
+    simp only [Except.error.injEq, Nat.le_of_not_lt tooLarge, and_true, eq_comm]
 
 /-- A product below `2^64` succeeds, and it returns the wrapping product. -/
 theorem mulChecked_of_lt {a b : UInt64} (h : a.toNat * b.toNat < 2 ^ 64) :

@@ -2037,9 +2037,9 @@ theorem blockRewards_balance {config : Config} {checks : SignatureChecks}
 private theorem error_of_checked {a b : UInt64} {fault : ArithError}
     (failed : Uint64.addChecked a b = .error fault ∨ Uint64.mulChecked a b = .error fault) :
     fault = .overflow := by
-  rcases failed with failed | failed <;>
-  · simp only [Uint64.addChecked, Uint64.mulChecked] at failed
-    split at failed <;> simp_all
+  rcases failed with failed | failed
+  · exact (Uint64.addChecked_error_iff.mp failed).1
+  · exact (Uint64.mulChecked_error_iff.mp failed).1
 
 /-- The three sums of the total fail only when one overflows. -/
 private theorem sums_error {a b c d : UInt64} {fault : ArithError}
