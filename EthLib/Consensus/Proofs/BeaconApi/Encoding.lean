@@ -59,18 +59,18 @@ theorem fieldSpelling_hasText {shape : Desc} {marks : List (String × Spelling)}
     (fieldSpelling shape marks).hasText = false := by
   have mark : ∀ (name : String) (marks : List (String × Spelling)),
       (∀ mark ∈ marks, mark.2.hasText = false) →
-      ((marks.lookup name).getD .opaque).hasText = false := by
+      ((marks.lookup name).getD .unmarked).hasText = false := by
     intro name marks plain
     induction marks with
-    | nil => simp [List.lookup, Spelling.opaque, Spelling.hasText, Spelling.anyText]
+    | nil => simp [List.lookup, Spelling.unmarked, Spelling.hasText, Spelling.anyText]
     | cons head rest ih =>
       have first := plain head (by simp)
       have others := ih fun mark inside => plain mark (by simp [inside])
       by_cases same : name == head.1
       · simp [List.lookup, same, first]
       · simp [List.lookup, same, others]
-  have none : Spelling.opaque.hasText = false := by
-    simp [Spelling.opaque, Spelling.hasText, Spelling.anyText]
+  have none : Spelling.unmarked.hasText = false := by
+    simp [Spelling.unmarked, Spelling.hasText, Spelling.anyText]
   unfold fieldSpelling
   split <;> first
     | exact none

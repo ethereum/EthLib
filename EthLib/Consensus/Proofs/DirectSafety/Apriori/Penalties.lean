@@ -2408,7 +2408,7 @@ private theorem floorProducer_pre {g x y : ForkedBeaconState preset}
   · have cap := shared.effectiveBalance_capped genesis caps v
       (Array.mem_of_getElem? initial)
     have notAfter : ¬ .pectra ≤ x.fork := Nat.not_le_of_gt before
-    simp only [withdrawalMaxEffectiveBalance, notAfter, ↓reduceIte] at cap
+    simp only [maxEffectiveBalanceAtFork, notAfter, ↓reduceIte] at cap
     have numeric := UInt64.le_iff_toNat_le.mp cap
     have atStart : effectiveAt x i = v.effectiveBalance.toNat := by simp [effectiveAt, initial]
     simp only [base, before, ↓reduceIte]
@@ -2933,7 +2933,7 @@ theorem pre_validator_cap (shared : Run config checks g x)
   have caps := supported.2.2.1
   have bound := (shared.append tail).effectiveBalance_capped supported.1 caps v member
   have notElectra : ¬ Fork.pectra ≤ y.fork := Nat.not_le_of_lt early
-  simpa [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance, notElectra] using
+  simpa [maxEffectiveBalanceAtFork, getMaxEffectiveBalance, notElectra] using
     UInt64.le_iff_toNat_le.mp bound
 
 /-- The current active stake is bounded independently of the endpoint floor. -/

@@ -24,12 +24,12 @@ public section
 namespace EthLib.Engine
 
 open EthLib.Base
-open EthLib.Serialization.JsonRpc (field field_eq_ok_iff fields fixed hasExactly paramsArray
+open EthLib.Serialization.JsonRpc (field field_eq_ok_iff fields fixedBytes hasExactly paramsArray
   dataJson quantityJson listJson optionJson fields_mkObj hasExactly_of_perm field_of_perm
-  lookup_of_mem fixed_hexString uint64 uint64_toDigits address array
-  fixed_dataJson address_dataJson lookup_of_perm)
+  lookup_of_mem fixedBytes_hexString uint64 uint64_toDigits address array
+  fixedBytes_dataJson address_dataJson lookup_of_perm)
 open EthLib.Execution.Rpc (withdrawal withdrawalJson)
-open EthLib.Engine.Json (liftM_ok exists_since_iff sinceValue_of_since)
+open EthLib.Engine.Json (liftM_ok exists_sinceOfOption_iff sinceValue_of_sinceOfOption)
 
 variable {transition : TransitionConfiguration} {tree : PayloadTree} {finalized : Option Hash32}
   {state : ForkchoiceState} {config : ChainConfig}
@@ -74,9 +74,9 @@ theorem findOnChain_eq {β : Type} (test : Hash32 → KnownPayload → Option β
       | none => simp [hp, ht, ih]
 
 /-- The latest valid block is the first valid block of the chain. -/
-theorem latestValid_eq (h : Hash32) :
-    latestValid tree h = (chainOf tree h).find? fun x => (tree[x]?).any (·.valid) := by
-  unfold latestValid chainOf
+theorem latestValidOnChain_eq (h : Hash32) :
+    latestValidOnChain tree h = (chainOf tree h).find? fun x => (tree[x]?).any (·.valid) := by
+  unfold latestValidOnChain chainOf
   rw [findOnChain_eq]
   generalize ancestors tree tree.size h = l
   induction l with
@@ -112,21 +112,21 @@ theorem onChainOf_eq (top hash : Hash32) :
     · simp [hp, hx, ih, Ne.symm hx]
 
 /-- The latest valid block of a chain is a valid block of that chain. -/
-theorem latestValid_spec {h v : Hash32} (hv : latestValid tree h = some v) :
+theorem latestValidOnChain_spec {h v : Hash32} (hv : latestValidOnChain tree h = some v) :
     v ∈ chainOf tree h ∧ (tree[v]?).any (·.valid) = true := by
-  rw [latestValid_eq] at hv
+  rw [latestValidOnChain_eq] at hv
   have hValid := List.find?_some hv
   exact ⟨List.mem_of_find?_eq_some hv, hValid⟩
 
 /-- The latest valid block of a chain is its valid block nearest the head.
 
 Every block between the head and it is invalid. -/
-theorem latestValid_eq_some_iff {h v : Hash32} :
-    latestValid tree h = some v ↔
+theorem latestValidOnChain_eq_some_iff {h v : Hash32} :
+    latestValidOnChain tree h = some v ↔
       ∃ (i : Nat) (hi : i < (chainOf tree h).length), (chainOf tree h)[i] = v ∧
         (tree[v]?).any (·.valid) = true ∧
         ∀ (j : Nat) (hj : j < i), (tree[(chainOf tree h)[j]]?).any (·.valid) = false := by
-  rw [latestValid_eq]
+  rw [latestValidOnChain_eq]
   rw [List.find?_eq_some_iff_getElem]
   constructor
   · rintro ⟨hv, i, hi, rfl, hj⟩
@@ -135,9 +135,9 @@ theorem latestValid_eq_some_iff {h v : Hash32} :
     exact ⟨hv, i, hi, rfl, fun j hj' => by simpa using hj j hj'⟩
 
 /-- A chain has no latest valid block exactly when none of its blocks is valid. -/
-theorem latestValid_eq_none_iff {h : Hash32} :
-    latestValid tree h = none ↔ ∀ x ∈ chainOf tree h, (tree[x]?).any (·.valid) = false := by
-  rw [latestValid_eq]
+theorem latestValidOnChain_eq_none_iff {h : Hash32} :
+    latestValidOnChain tree h = none ↔ ∀ x ∈ chainOf tree h, (tree[x]?).any (·.valid) = false := by
+  rw [latestValidOnChain_eq]
   simp [List.find?_eq_none]
 
 /-- Each block of the ancestors of a block, after the first, is the parent of the one before. -/
@@ -179,11 +179,11 @@ theorem latestValidHash_spec {h v : Hash32} (hv : latestValidHash tree h = some 
     v = ZERO_HASH ∨
       v ∈ chainOf tree h ∧ ∃ p, tree[v]? = some p ∧ p.valid = true ∧ p.isPow = false := by
   unfold latestValidHash at hv
-  cases hl : latestValid tree h with
+  cases hl : latestValidOnChain tree h with
   | none => simp [hl] at hv
   | some w =>
     simp only [hl, Option.map_some, Option.some.injEq] at hv
-    obtain ⟨hmem, hvalid⟩ := latestValid_spec hl
+    obtain ⟨hmem, hvalid⟩ := latestValidOnChain_spec hl
     cases hk : tree[w]? with
     | none => simp [hk] at hvalid
     | some p =>
@@ -199,13 +199,13 @@ theorem latestValidHash_spec {h v : Hash32} (hv : latestValidHash tree h = some 
 /-- The latest valid hash is that of the latest valid block, or zero for a block of proof of work.
 -/
 theorem latestValidHash_eq_some_iff {h v : Hash32} :
-    latestValidHash tree h = some v ↔ ∃ w p, latestValid tree h = some w ∧
+    latestValidHash tree h = some v ↔ ∃ w p, latestValidOnChain tree h = some w ∧
       tree[w]? = some p ∧ v = if p.isPow then ZERO_HASH else w := by
   unfold latestValidHash
-  cases hl : latestValid tree h with
+  cases hl : latestValidOnChain tree h with
   | none => simp
   | some w =>
-    obtain ⟨-, hvalid⟩ := latestValid_spec hl
+    obtain ⟨-, hvalid⟩ := latestValidOnChain_spec hl
     cases hk : tree[w]? with
     | none => simp [hk] at hvalid
     | some p =>
@@ -220,7 +220,7 @@ theorem latestValidHash_eq_some_iff {h v : Hash32} :
 
 /-- The latest valid hash is zero when the latest valid block is of proof of work. -/
 theorem latestValidHash_of_isPow {h v : Hash32} {p : KnownPayload}
-    (hv : latestValid tree h = some v) (hp : tree[v]? = some p) (hPow : p.isPow = true) :
+    (hv : latestValidOnChain tree h = some v) (hp : tree[v]? = some p) (hPow : p.isPow = true) :
     latestValidHash tree h = some ZERO_HASH := by
   simp [latestValidHash, hv, hp, hPow]
 
@@ -341,8 +341,8 @@ theorem forkchoiceUpdated_valid {result : PayloadStatus × Option Hash32}
       chainPassesTerminalCheck transition tree state.headBlockHash = true ∧
       zeroAfterTransition tree finalized state = false ∧
       result = (⟨.valid, some state.headBlockHash⟩, some state.headBlockHash) ∧
-      onChain tree state.headBlockHash state.safeBlockHash = true ∧
-      onChain tree state.headBlockHash state.finalizedBlockHash = true := by
+      zeroOrOnChainOf tree state.headBlockHash state.safeBlockHash = true ∧
+      zeroOrOnChainOf tree state.headBlockHash state.finalizedBlockHash = true := by
   unfold forkchoiceUpdated at h
   cases hp : tree[state.headBlockHash]? with
   | none =>
@@ -355,8 +355,8 @@ theorem forkchoiceUpdated_valid {result : PayloadStatus × Option Hash32}
     · by_cases hv : p.valid = true
       · by_cases hz : zeroAfterTransition tree finalized state = true
         · simp [hT, hv, hAbove, hz, throw, throwThe, MonadExceptOf.throw] at h
-        · by_cases hc : onChain tree state.headBlockHash state.safeBlockHash = true ∧
-              onChain tree state.headBlockHash state.finalizedBlockHash = true
+        · by_cases hc : zeroOrOnChainOf tree state.headBlockHash state.safeBlockHash = true ∧
+              zeroOrOnChainOf tree state.headBlockHash state.finalizedBlockHash = true
           · simp only [hT, hv, hAbove, hz, hc, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
               Bool.and_self, pure, Except.pure, Except.ok.injEq] at h
             subst h
@@ -415,8 +415,8 @@ theorem forkchoiceUpdated_valid_none_iff {result : PayloadStatus × Option Hash3
             simp
         · by_cases hz : zeroAfterTransition tree finalized state = true
           · simp [hT, hv, hb, hz, throw, throwThe, MonadExceptOf.throw]
-          · by_cases hc : onChain tree state.headBlockHash state.safeBlockHash = true ∧
-                onChain tree state.headBlockHash state.finalizedBlockHash = true
+          · by_cases hc : zeroOrOnChainOf tree state.headBlockHash state.safeBlockHash = true ∧
+                zeroOrOnChainOf tree state.headBlockHash state.finalizedBlockHash = true
             · simp [hT, hv, hb, hz, hc, pure, Except.pure]
               rintro rfl
               simp
@@ -450,13 +450,13 @@ The chain of the head must pass the terminal block check.
 The head must not be below the known finalized block.
 
 Zero hashes are allowed only until the transition block is finalized. -/
-theorem forkchoiceUpdated_of_onChain {p : KnownPayload}
+theorem forkchoiceUpdated_of_zeroOrOnChainOf {p : KnownPayload}
     (hp : tree[state.headBlockHash]? = some p) (hValid : p.valid = true)
     (hTerminal : chainPassesTerminalCheck transition tree state.headBlockHash = true)
     (hAbove : belowFinalized tree finalized state.headBlockHash = false)
     (hZero : zeroAfterTransition tree finalized state = false)
-    (hSafe : onChain tree state.headBlockHash state.safeBlockHash = true)
-    (hFinalized : onChain tree state.headBlockHash state.finalizedBlockHash = true) :
+    (hSafe : zeroOrOnChainOf tree state.headBlockHash state.safeBlockHash = true)
+    (hFinalized : zeroOrOnChainOf tree state.headBlockHash state.finalizedBlockHash = true) :
     forkchoiceUpdated transition tree finalized state =
       .ok (⟨.valid, some state.headBlockHash⟩, some state.headBlockHash) := by
   simp [forkchoiceUpdated, hp, hValid, hTerminal, hAbove, hZero, hSafe, hFinalized, pure,
@@ -496,8 +496,8 @@ theorem forkchoiceUpdated_eq_error_iff {e : EngineError} :
           chainPassesTerminalCheck transition tree state.headBlockHash = true ∧
           belowFinalized tree finalized state.headBlockHash = false ∧
           (zeroAfterTransition tree finalized state = true ∨
-            ¬(onChain tree state.headBlockHash state.safeBlockHash = true ∧
-              onChain tree state.headBlockHash state.finalizedBlockHash = true)) := by
+            ¬(zeroOrOnChainOf tree state.headBlockHash state.safeBlockHash = true ∧
+              zeroOrOnChainOf tree state.headBlockHash state.finalizedBlockHash = true)) := by
   unfold forkchoiceUpdated
   cases hp : tree[state.headBlockHash]? with
   | none => simp [pure, Except.pure]
@@ -509,8 +509,8 @@ theorem forkchoiceUpdated_eq_error_iff {e : EngineError} :
         · by_cases hz : zeroAfterTransition tree finalized state = true
           · simp [hT, hv, hb, hz, throw, throwThe, MonadExceptOf.throw]
             exact eq_comm
-          · by_cases hc : onChain tree state.headBlockHash state.safeBlockHash = true ∧
-                onChain tree state.headBlockHash state.finalizedBlockHash = true
+          · by_cases hc : zeroOrOnChainOf tree state.headBlockHash state.safeBlockHash = true ∧
+                zeroOrOnChainOf tree state.headBlockHash state.finalizedBlockHash = true
             · simp [hT, hv, hb, hz, hc, pure, Except.pure]
             · simp [hT, hv, hb, hz, hc, throw, throwThe, MonadExceptOf.throw]
               exact eq_comm
@@ -531,9 +531,9 @@ theorem forkchoiceStateOfJson_eq_ok_iff {j : Lean.Json} {s : ForkchoiceState} :
         hasExactly fs ["headBlockHash", "safeBlockHash", "finalizedBlockHash"] = true ∧
         ∃ head safe finalized, fs.lookup "headBlockHash" = some head ∧
           fs.lookup "safeBlockHash" = some safe ∧ fs.lookup "finalizedBlockHash" = some finalized ∧
-          fixed "headBlockHash" 32 head = .ok s.headBlockHash ∧
-          fixed "safeBlockHash" 32 safe = .ok s.safeBlockHash ∧
-          fixed "finalizedBlockHash" 32 finalized = .ok s.finalizedBlockHash := by
+          fixedBytes "headBlockHash" 32 head = .ok s.headBlockHash ∧
+          fixedBytes "safeBlockHash" 32 safe = .ok s.safeBlockHash ∧
+          fixedBytes "finalizedBlockHash" 32 finalized = .ok s.finalizedBlockHash := by
   unfold forkchoiceStateOfJson
   simp only [bind_ok_iff, Json.liftM_eq_ok_iff]
   constructor
@@ -745,10 +745,10 @@ theorem exists_lookup_of_forkchoiceUpdated {status : PayloadStatus} {head : Hash
 /-- An update applies only the head that it names, with its safe and finalized blocks on its chain.
 
 Each of the two blocks may instead be the zero hash. -/
-theorem onChain_of_forkchoiceUpdated {status : PayloadStatus} {head : Hash32}
+theorem zeroOrOnChainOf_of_forkchoiceUpdated {status : PayloadStatus} {head : Hash32}
     (hf : forkchoiceUpdated transition tree finalized state = .ok (status, some head)) :
-    head = state.headBlockHash ∧ onChain tree head state.safeBlockHash = true ∧
-      onChain tree head state.finalizedBlockHash = true := by
+    head = state.headBlockHash ∧ zeroOrOnChainOf tree head state.safeBlockHash = true ∧
+      zeroOrOnChainOf tree head state.finalizedBlockHash = true := by
   unfold forkchoiceUpdated at hf
   split at hf
   · simp [pure, Except.pure] at hf
@@ -761,9 +761,10 @@ theorem onChain_of_forkchoiceUpdated {status : PayloadStatus} {head : Hash32}
           simpa using hc)
 
 /-- A block that is on the chain of a head and is not the zero hash is a block of that chain. -/
-theorem mem_chainOf_of_onChain {head hash : Hash32} (h : onChain tree head hash = true)
+theorem mem_chainOf_of_zeroOrOnChainOf {head hash : Hash32}
+    (h : zeroOrOnChainOf tree head hash = true)
     (nonzero : hash ≠ ZERO_HASH) : hash ∈ chainOf tree head := by
-  simpa [onChain, onChainOf_eq, nonzero] using h
+  simpa [zeroOrOnChainOf, onChainOf_eq, nonzero] using h
 
 /-- On an applied valid head, decoded attributes give the answer of their checks against it.
 
@@ -877,10 +878,12 @@ theorem checkAttributes_eq_error_of_unsupportedFork {version : Nat} {head : Know
 The structure is that of the payload attributes at the fork. -/
 theorem attributesTakeFork_eq_true_iff (version : Nat) (fork : Fork) :
     attributesTakeFork version fork = true ↔
-      .paris ≤ fork ∧ attributesForkAt fork ∈ (attributesVersions version).map attributesFork := by
+      .paris ≤ fork ∧ attributesForkAt fork ∈ (attributesVersions version).map
+          attributesForkOfVersion := by
   match version with
   | 0 | 1 | 2 | 3 | 4 => cases fork <;> decide
-  | n + 5 => cases fork <;> simp [attributesTakeFork, attributesVersions, attributesFork] <;> decide
+  | n + 5 => cases fork <;> simp
+      [attributesTakeFork, attributesVersions, attributesForkOfVersion] <;> decide
 
 /-- Some version of the method takes a fork exactly when the fork is from Paris on. -/
 theorem exists_attributesTakeFork_iff (fork : Fork) :
@@ -902,7 +905,7 @@ theorem exists_attributesTakeFork_iff (fork : Fork) :
 So only version 2 can give `-38003` for the structure at the fork. -/
 theorem attributesForkAt_of_attributesTakeFork {version : Nat} (hv : version ≠ 2) {fork : Fork}
     (h : attributesTakeFork version fork = true) :
-    attributesForkAt fork = attributesFork version := by
+    attributesForkAt fork = attributesForkOfVersion version := by
   have hmem := ((attributesTakeFork_eq_true_iff version fork).mp h).2
   match version, hv with
   | 0, _ | 1, _ | 3, _ | _ + 4, _ => simpa [attributesVersions] using hmem
@@ -949,7 +952,7 @@ theorem forkchoiceStateOfJson_json (state : ForkchoiceState) :
     lookup_of_mem (hp.pairwise_iff (fun h => Ne.symm h) |>.mpr hd) (hp.mem_iff.mpr (by simp)),
     lookup_of_mem (hp.pairwise_iff (fun h => Ne.symm h) |>.mpr hd) (hp.mem_iff.mpr (by simp)),
     lookup_of_mem (hp.pairwise_iff (fun h => Ne.symm h) |>.mpr hd) (hp.mem_iff.mpr (by simp)),
-    fixed_dataJson _ _ _, fixed_dataJson _ _ _, fixed_dataJson _ _ _⟩
+    fixedBytes_dataJson _ _ _, fixedBytes_dataJson _ _ _, fixedBytes_dataJson _ _ _⟩
 
 /-- The pairs of the JSON of payload attributes: those of the fields that their fork has. -/
 private def attributePairs {fork : Fork} (a : PayloadAttributes fork) :
@@ -989,7 +992,7 @@ private theorem attributePairs_present {fork : Fork} (a : PayloadAttributes fork
 
 /-- When a version has the fork of the attributes, its fields are the names of the pairs. -/
 private theorem attributesFields_eq {fork : Fork} (a : PayloadAttributes fork) {v : Nat}
-    (hv : attributesFork v = attributesForkAt fork) :
+    (hv : attributesForkOfVersion v = attributesForkAt fork) :
     attributesFields v = (attributePairs a).map Prod.fst := by
   have h1 := shapella_le_attributesForkAt_iff fork
   have h2 := dencun_le_attributesForkAt_iff fork
@@ -998,7 +1001,7 @@ private theorem attributesFields_eq {fork : Fork} (a : PayloadAttributes fork) {
   rw [← hv] at h1 h2 h3 h4
   unfold attributePairs
   rcases v with _ | _ | _ | _ | _ | n <;>
-    simp (config := {decide := true}) [attributesFork] at h1 h2 h3 h4 <;>
+    simp (config := {decide := true}) [attributesForkOfVersion] at h1 h2 h3 h4 <;>
     simp [attributesFields, attributesFieldsV1, attributesFieldsV2, attributesFieldsV3,
       attributesFieldsV4, attributesFieldsV5, h1, h2, h3, h4]
 
@@ -1078,7 +1081,7 @@ private theorem isSome_sinceValue {f fork : Fork} {α : Type} (x : Since f fork 
 
 /-- The decoder of a version reads back the JSON of attributes at a fork of that version. -/
 private theorem payloadAttributesOfJson_json {fork : Fork} (a : PayloadAttributes fork) {v : Nat}
-    (hv : attributesFork v = attributesForkAt fork) :
+    (hv : attributesForkOfVersion v = attributesForkAt fork) :
     ∃ c, payloadAttributesOfJson v (payloadAttributesJson a) = .ok c ∧
       c.timestamp = a.timestamp ∧ c.prevRandao = a.prevRandao ∧
       c.suggestedFeeRecipient = a.suggestedFeeRecipient ∧
@@ -1110,7 +1113,7 @@ private theorem payloadAttributesOfJson_json {fork : Fork} (a : PayloadAttribute
       simp only [Option.map_some]
       rw [Execution.Rpc.array_withdrawal_listJson]
       rfl
-  have o2 : optionalField fs "parentBeaconBlockRoot" (fixed "parentBeaconBlockRoot" 32) =
+  have o2 : optionalField fs "parentBeaconBlockRoot" (fixedBytes "parentBeaconBlockRoot" 32) =
       Except.ok (sinceValue a.parentBeaconBlockRoot) := by
     unfold optionalField
     rw [lk, attributePairs_lookup_beacon]
@@ -1118,7 +1121,7 @@ private theorem payloadAttributesOfJson_json {fork : Fork} (a : PayloadAttribute
     | none => rfl
     | some ws =>
       simp only [Option.map_some]
-      rw [fixed_dataJson]
+      rw [fixedBytes_dataJson]
       rfl
   have o3 : optionalField fs "slotNumber" (uint64 "slotNumber") =
       Except.ok (sinceValue a.slotNumber) := by
@@ -1155,24 +1158,25 @@ private theorem payloadAttributesOfJson_json {fork : Fork} (a : PayloadAttribute
   have s3 := glamsterdam_le_attributesForkAt_iff fork
   have s4 := hegota_le_attributesForkAt_iff fork
   rw [← hv] at s1 s2 s3 s4
-  obtain ⟨x1, hx1⟩ := exists_since_iff (what := "withdrawals") |>.mpr
+  obtain ⟨x1, hx1⟩ := exists_sinceOfOption_iff (what := "withdrawals") |>.mpr
     ((isSome_sinceValue a.withdrawals).trans s1.symm)
-  obtain ⟨x2, hx2⟩ := exists_since_iff (what := "parentBeaconBlockRoot") |>.mpr
+  obtain ⟨x2, hx2⟩ := exists_sinceOfOption_iff (what := "parentBeaconBlockRoot") |>.mpr
     ((isSome_sinceValue a.parentBeaconBlockRoot).trans s2.symm)
-  obtain ⟨x3, hx3⟩ := exists_since_iff (what := "slotNumber") |>.mpr
+  obtain ⟨x3, hx3⟩ := exists_sinceOfOption_iff (what := "slotNumber") |>.mpr
     ((isSome_sinceValue a.slotNumber).trans s3.symm)
-  obtain ⟨x4, hx4⟩ := exists_since_iff (what := "targetGasLimit") |>.mpr
+  obtain ⟨x4, hx4⟩ := exists_sinceOfOption_iff (what := "targetGasLimit") |>.mpr
     ((isSome_sinceValue a.targetGasLimit).trans s3.symm)
-  obtain ⟨x5, hx5⟩ := exists_since_iff (what := "inclusionListTransactions") |>.mpr
+  obtain ⟨x5, hx5⟩ := exists_sinceOfOption_iff (what := "inclusionListTransactions") |>.mpr
     ((isSome_sinceValue a.inclusionListTransactions).trans s4.symm)
   unfold payloadAttributesOfJson
   rw [payloadAttributesJson_eq]
   simp only [hfs, liftM_ok, Base.ok_bind]
   rw [ite_eq_left hex]
   simp only [r1, r2, r3, o1, o2, o3, o4, o5, hx1, hx2, hx3, hx4, hx5, liftM_ok, Base.ok_bind,
-    uint64_toDigits, fixed_dataJson, address_dataJson]
-  exact ⟨_, rfl, rfl, rfl, rfl, sinceValue_of_since hx1, sinceValue_of_since hx2,
-    sinceValue_of_since hx3, sinceValue_of_since hx4, sinceValue_of_since hx5⟩
+    uint64_toDigits, fixedBytes_dataJson, address_dataJson]
+  exact ⟨_, rfl, rfl, rfl, rfl, sinceValue_of_sinceOfOption hx1, sinceValue_of_sinceOfOption hx2,
+    sinceValue_of_sinceOfOption hx3, sinceValue_of_sinceOfOption hx4,
+        sinceValue_of_sinceOfOption hx5⟩
 
 /-- Two fields from a fork that give the same option are equal. -/
 private theorem since_ext {f fork : Fork} {α : Type} {x y : Since f fork α}
@@ -1211,13 +1215,13 @@ The structure of the fork of the attributes must be one that the version takes.
 The attributes read back are those of that structure, and at the fork they are the attributes. -/
 theorem payloadAttributesOfVersion_json {fork : Fork} (a : PayloadAttributes fork)
     {version : Nat}
-    (takes : ∃ v ∈ attributesVersions version, attributesFork v = attributesForkAt fork) :
+    (takes : ∃ v ∈ attributesVersions version, attributesForkOfVersion v = attributesForkAt fork) :
     ∃ b, payloadAttributesOfVersion version (payloadAttributesJson a) = .ok b ∧
       PayloadAttributes.atFork b fork = some a := by
   obtain ⟨v, hmem, hv⟩ := takes
   obtain ⟨c, hc, e1, e2, e3, e4, e5, e6, e7, e8⟩ := payloadAttributesOfJson_json a hv
-  refine ⟨⟨attributesFork v, c⟩, ?_,
-    atFork_eq_some a ⟨attributesFork v, c⟩ hv e1 e2 e3 e4 e5 e6 e7 e8⟩
+  refine ⟨⟨attributesForkOfVersion v, c⟩, ?_,
+    atFork_eq_some a ⟨attributesForkOfVersion v, c⟩ hv e1 e2 e3 e4 e5 e6 e7 e8⟩
   unfold payloadAttributesOfVersion
   by_cases h2 : version = 2
   · subst h2
@@ -1255,7 +1259,7 @@ theorem custodyColumnsOfJson_json (custody : Option (Vector UInt8 16)) :
   cases custody with
   | none => rfl
   | some c =>
-    simp only [optionJson, custodyColumnsOfJson, dataJson, fixed_hexString, liftM_ok]
+    simp only [optionJson, custodyColumnsOfJson, dataJson, fixedBytes_hexString, liftM_ok]
     rfl
 
 /-- The decoder of the parameters reads back the state and the JSON of the attributes.
@@ -1420,7 +1424,7 @@ theorem forkchoiceUpdatedResponseOfJson_json (s : PayloadStatus) (e : Option Str
     simp [field, l1]; rfl
   unfold forkchoiceUpdatedResponseOfJson forkchoiceUpdatedResponseJson
   simp only [hfs, liftM_ok, Base.ok_bind, hall, ite_true, hf, l2, Json.payloadStatusOfJson_json, h]
-  cases id <;> simp [Json.lift, fixed_dataJson, Option.mapM] <;> rfl
+  cases id <;> simp [Json.lift, fixedBytes_dataJson, Option.mapM] <;> rfl
 
 /-- A JSON value reads as a forkchoice response exactly when it is an object of the form below.
 
@@ -1459,7 +1463,7 @@ theorem forkchoiceUpdatedResponseOfJson_eq_ok_iff {j : Lean.Json} {s : PayloadSt
       by_cases hr : s'.status.restricted = true
       · simp only [hr, ite_true, bind_ok_iff,
           Json.lift_mapM_eq_ok_iff fun _ _ =>
-            Serialization.JsonRpc.fixed_false_eq_ok_iff] at h
+            Serialization.JsonRpc.fixedBytes_false_eq_ok_iff] at h
         obtain ⟨i, hi, h⟩ := h
         cases h
         exact ⟨⟨status, hs, hp⟩, restrictedIff.mp hr, hi⟩
@@ -1472,7 +1476,7 @@ theorem forkchoiceUpdatedResponseOfJson_eq_ok_iff {j : Lean.Json} {s : PayloadSt
       refine ⟨status, hs, (s, e), hp, ?_⟩
       simp only [restrictedIff.mpr hr, ite_true, bind_ok_iff,
         Json.lift_mapM_eq_ok_iff fun _ _ =>
-          Serialization.JsonRpc.fixed_false_eq_ok_iff]
+          Serialization.JsonRpc.fixedBytes_false_eq_ok_iff]
       exact ⟨id, hi, rfl⟩
   -- A member of another name fails with an invalid parameter, never with a response.
   · constructor
@@ -1501,7 +1505,7 @@ theorem forkchoiceUpdatedResponseOfJson_call {version : Nat} {params : Lean.Json
 /-- A fork that a version of the method takes has the structure of a version that it takes. -/
 theorem exists_attributesVersions_of_attributesTakeFork {version : Nat} {fork : Fork}
     (h : attributesTakeFork version fork = true) :
-    ∃ v ∈ attributesVersions version, attributesFork v = attributesForkAt fork :=
+    ∃ v ∈ attributesVersions version, attributesForkOfVersion v = attributesForkAt fork :=
   List.mem_map.mp ((attributesTakeFork_eq_true_iff version fork).mp h).2
 
 /-- Attributes sent with a head that the update applies come back at the fork of the next block.

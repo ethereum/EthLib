@@ -174,7 +174,7 @@ theorem getBaseReward_exists_le {budget scoreBound : Nat} (altair : .altair ≤ 
   have capped := holds.capped _ (Array.getElem_mem inside)
   exact getBaseReward_le altair perOk perLe fits (Array.getElem?_eq_getElem inside)
     ((UInt64.le_iff_toNat_le.mp capped).trans
-      (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset fork _))
+      (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork _))
 
 /-- Distinct indices below a size are at most that many. -/
 theorem length_le_of_toNat_nodup {indices : List ValidatorIndex} {size : Nat}

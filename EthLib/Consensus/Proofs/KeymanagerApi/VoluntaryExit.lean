@@ -69,7 +69,7 @@ theorem verify_of_signVoluntaryExit
     ∃ validator domain root, getValidator state signed.message.validatorIndex = .ok validator ∧
       voluntaryExitDomain config state signed.message.epoch = .ok domain ∧
       computeSigningRoot signed.message domain = .ok root ∧
-      Signatures.verify validator.pubkey (packBytes root) signed.signature = true := by
+      Signatures.verify validator.pubkey (bytesOfVector root) signed.signature = true := by
   unfold signVoluntaryExit at call
   split at call
   · rename_i key found
@@ -112,7 +112,7 @@ theorem verify_of_signVoluntaryExit_of_dencun_le
     ∃ validator domain root, getValidator later signed.message.validatorIndex = .ok validator ∧
       voluntaryExitDomain config later signed.message.epoch = .ok domain ∧
       computeSigningRoot signed.message domain = .ok root ∧
-      Signatures.verify validator.pubkey (packBytes root) signed.signature = true := by
+      Signatures.verify validator.pubkey (bytesOfVector root) signed.signature = true := by
   obtain ⟨validator, domain, root, validated, domained, rooted, verifies⟩ :=
     verify_of_signVoluntaryExit keyed call
   obtain ⟨validator', validated', kept⟩ := registry validator validated

@@ -635,7 +635,7 @@ def validateLightClientUpdate (config : Config) (checks : SignatureChecks)
   -- The root of the attested beacon header, at the fork version of slot `max(s, 1) - 1`.
   let signingRoot ← syncCommitteeSigningRoot config update genesisValidatorsRoot
   -- The aggregate signature verifies for those keys and that root.
-  ensure (checks.fastAggregateVerify keys (packBytes signingRoot)
+  ensure (checks.fastAggregateVerify keys (bytesOfVector signingRoot)
     aggregate.syncCommitteeSignature = true) (.invalidSignature signingRoot)
 
 /-- The store after it applies an update that it has checked. -/

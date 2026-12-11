@@ -42,7 +42,7 @@ class LawfulSszFields (β : Type) [SszFields β] : Prop where
   encodes_eq : ∀ b : β,
     encodes b = serializeFields (descs β) (toValues b)
   /-- Decoding the fields written in place refuses what the untyped check of them refuses. -/
-  decodeSlots_check : ∀ slots : List Slot,
+  decodeSlots_check : ∀ slots : List FixedPartSlot,
     (fun _ => ()) <$> decodeSlots (β := β) slots =
       checkInline (descs β) slots
   /--
@@ -50,7 +50,7 @@ class LawfulSszFields (β : Type) [SszFields β] : Prop where
 
   This holds with one slot for each field and one body for each slot behind an offset.
   -/
-  decodeSlots_read : ∀ {slots : List Slot} {read : List ByteArray → Except Err β}
+  decodeSlots_read : ∀ {slots : List FixedPartSlot} {read : List ByteArray → Except Err β}
     (bodies : List ByteArray), decodeSlots slots = .ok read →
     slots.length = (descs β).length → (bodyStarts slots).length = bodies.length →
     read bodies = (do ofValues (β := β) (← deserializeFields (descs β) (fillSlots slots bodies)))
@@ -75,7 +75,8 @@ theorem LawfulSszType.decode_cases {α : Type} [SszType α] [LawfulSszType α] (
     | ok a => exact .inr ⟨value, a, rfl, made, by simp [made, bind, Except.bind]⟩
 
 /-- Fields all written in place decode in order, so they fail where their check fails. -/
-private theorem deserializeFields_of_checkInline : ∀ (fields : List Desc) (slots : List Slot)
+private theorem deserializeFields_of_checkInline : ∀ (fields : List Desc)
+    (slots : List FixedPartSlot)
     (bodies : List ByteArray) {fault : Err}, bodyStarts slots = [] →
     checkInline fields slots = .error fault →
     deserializeFields fields (fillSlots slots bodies) = .error fault

@@ -245,7 +245,7 @@ theorem activeBalanceAt_previous_le {state : BeaconState preset fork}
   unfold activeBalanceAt
   refine sum_filter_le _ _ _ _ fun v member => ?_
   exact (UInt64.le_iff_toNat_le.mp (capped v (Array.mem_toList_iff.mp member))).trans
-    (withdrawalMaxEffectiveBalance_le_largestEffectiveBalance preset fork v)
+    (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork v)
 
 /-- The weight of the flags for one validator that leaves the active set.
 

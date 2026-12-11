@@ -222,7 +222,7 @@ def isValidIndexedPayloadAttestation (config : Config) (checks : SignatureChecks
   let domain ← liftAccessor (getDomain config state DOMAIN_PTC_ATTESTER
     (some (computeEpochAtSlot preset attestation.data.slot)))
   let signingRoot ← liftSsz (computeSigningRoot attestation.data domain)
-  return checks.fastAggregateVerify pubkeys (packBytes signingRoot)
+  return checks.fastAggregateVerify pubkeys (bytesOfVector signingRoot)
     attestation.signature
 
 /-- The state after a payload attestation of a block, which the state does not change. -/

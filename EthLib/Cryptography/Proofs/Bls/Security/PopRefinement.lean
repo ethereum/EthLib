@@ -24,11 +24,12 @@ open EthLib.Base EthLib.Cryptography.Bls EthLib.Cryptography.Bls.Signatures
 
 /-- With the hash of the key under the key tag, the check is EthLib's proof verification, §3.3.3. -/
 theorem byteVerify_eq_popVerify (pk : BLSPubkey) (proof : BLSSignature) :
-    byteVerify (packBytes pk.bytes) (packBytes proof)
-        (hashPointWith POP_DST POP_DST_size_ne_zero (packBytes pk.bytes)) =
+    byteVerify (bytesOfVector pk.bytes) (bytesOfVector proof)
+        (hashPointWith POP_DST POP_DST_size_ne_zero (bytesOfVector pk.bytes)) =
       popVerify pk proof :=
-  byteVerify_hashPointWith POP_DST POP_DST_size_ne_zero (packBytes pk.bytes) (packBytes pk.bytes)
-    (packBytes proof)
+  byteVerify_hashPointWith POP_DST POP_DST_size_ne_zero (bytesOfVector pk.bytes)
+      (bytesOfVector pk.bytes)
+    (bytesOfVector proof)
 
 /-- EthLib's proof of possession compresses a point of `sk • H'(pk)`.
 
@@ -45,7 +46,7 @@ theorem popProve_eq (sk : SecretKey) :
     coreSign_eq hQ sk
   refine ⟨_, hs, ?_⟩
   rw [pointToSignature_bytes]
-  refine congrArg packBytes ?_
+  refine congrArg bytesOfVector ?_
   refine G2.compress_congr (G2.valid_mul hv sk.val) (G2Sub.represents_rep _).1 ?_
   rw [G2.toPoint_mul hv, G2Sub.toPoint_rep, G2Sub.coe_smul, Scalar.val_ofFr]
   rfl
@@ -69,17 +70,17 @@ noncomputable def byteFastAggregateVerify
   else
     match pubkeys.foldlM byteAddKey G1.zero with
     | .error _ => false
-    | .ok agg => byteVerify (packBytes (G1.compress agg)) sigBytes h
+    | .ok agg => byteVerify (bytesOfVector (G1.compress agg)) sigBytes h
 
 /-- The sum on bytes succeeds exactly when the key sum succeeds, and with the same point. -/
 private theorem foldlM_byteAddKey (l : List BLSPubkey) (idx : Nat) (acc R : G1) :
-    (l.map (packBytes ·.bytes)).foldlM byteAddKey acc = .ok R ↔
+    (l.map (bytesOfVector ·.bytes)).foldlM byteAddKey acc = .ok R ↔
       (l.zipIdx idx).foldlM addPubkeyPoint acc = .ok R := by
   induction l generalizing idx acc with
   | nil => rfl
   | cons pk l ih =>
     simp only [List.map_cons, List.zipIdx_cons, List.foldlM_cons, byteAddKey, addPubkeyPoint,
-      exactBytes?_packBytes]
+      exactBytes?_bytesOfVector]
     cases G1.keyValidatePoint pk.bytes with
     | error _ => simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind, Functor.map,
         Except.map]
@@ -90,7 +91,8 @@ private theorem foldlM_byteAddKey (l : List BLSPubkey) (idx : Nat) (acc R : G1) 
 The hash of the message is the hash to `G2` under the message tag. -/
 theorem byteFastAggregateVerify_hashPoint (pubkeys : Array BLSPubkey) (msg : ByteArray)
     (sig : BLSSignature) :
-    byteFastAggregateVerify (pubkeys.map (packBytes ·.bytes)) (packBytes sig) (hashPoint msg) =
+    byteFastAggregateVerify (pubkeys.map (bytesOfVector ·.bytes)) (bytesOfVector sig)
+        (hashPoint msg) =
       fastAggregateVerify pubkeys msg sig := by
   obtain ⟨l, rfl⟩ : ∃ l, pubkeys = l.toArray := ⟨pubkeys.toList, by simp⟩
   by_cases he : l.toArray.isEmpty = true
@@ -98,10 +100,10 @@ theorem byteFastAggregateVerify_hashPoint (pubkeys : Array BLSPubkey) (msg : Byt
     rw [fastAggregateVerify_empty]
     simp [byteFastAggregateVerify]
   · unfold byteFastAggregateVerify fastAggregateVerify aggregatePubkeyPoint
-    have he' : (l.map (packBytes ·.bytes)).toArray.isEmpty = false := by simpa using he
+    have he' : (l.map (bytesOfVector ·.bytes)).toArray.isEmpty = false := by simpa using he
     simp only [List.map_toArray, he', he, Bool.false_eq_true, ↓reduceIte, Array.zipIdx_toArray,
       List.foldlM_toArray, List.map_toArray]
-    cases hb : (l.map (packBytes ·.bytes)).foldlM byteAddKey G1.zero with
+    cases hb : (l.map (bytesOfVector ·.bytes)).foldlM byteAddKey G1.zero with
     | error _ =>
       cases ha : (l.zipIdx 0).foldlM addPubkeyPoint G1.zero with
       | error _ => rfl
@@ -133,7 +135,7 @@ private theorem foldlM_decode (ks : List ByteArray) :
     | none => simp [hx, bind, Except.bind] at h
     | some v =>
     rw [hx] at h
-    obtain rfl := packBytes_of_exactBytes? hx
+    obtain rfl := bytesOfVector_of_exactBytes? hx
     cases hp : G1.keyValidatePoint v with
     | error _ => simp [hp, bind, Except.bind, Functor.map, Except.map] at h
     | ok P =>
@@ -170,13 +172,14 @@ theorem isDh_of_byteFastAggregateVerify {pubkeys : Array ByteArray} {sig : ByteA
   cases ha : pubkeys.foldlM byteAddKey G1.zero with
   | error _ => simp [byteFastAggregateVerify, he, ha] at hv
   | ok R =>
-    have hv' : byteVerify (packBytes (G1.compress R)) sig h = true := by
+    have hv' : byteVerify (bytesOfVector (G1.compress R)) sig h = true := by
       simpa [byteFastAggregateVerify, he, ha] using hv
     obtain ⟨xs, hxs, hRv, hRe⟩ := exists_mapM_decodeKey ha
     refine ⟨xs, hxs, ?_⟩
     obtain ⟨x, hdk, hdh⟩ := exists_decodeKey_isDh_of_byteVerify hv'
     have h1 := encode_eq_of_decodeKey hdk
-    have h2 : G1Sub.encode xs.sum = packBytes (G1.compress R) := G1Sub.encode_eq_compress hRv hRe
+    have h2 : G1Sub.encode xs.sum = bytesOfVector (G1.compress R) :=
+        G1Sub.encode_eq_compress hRv hRe
     have h3 := decodeKey_encode x
     rw [h1, ← h2, decodeKey_encode] at h3
     rw [Option.some.inj h3]

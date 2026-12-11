@@ -88,7 +88,7 @@ The caps rule out the capped branch. -/
 private theorem effective_drop_balance_lt {fork : Fork} {s t : BeaconState preset fork}
     (ok : processEffectiveBalanceUpdates s = .ok t)
     (caps : ∀ v ∈ s.validators.data,
-      v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork v)
+      v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork v)
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) (i : Nat)
     (drop : effectiveAt ⟨fork, t⟩ i < effectiveAt ⟨fork, s⟩ i) :
     actualBalanceAt ⟨fork, s⟩ i <
@@ -112,7 +112,7 @@ private theorem effective_drop_balance_lt {fork : Fork} {s t : BeaconState prese
         have m2 := Nat.mod_le b.toNat preset.EFFECTIVE_BALANCE_INCREMENT.toNat
         rw [rounded, UInt64.min_def] at drop ⊢
         by_cases small : b - b % preset.EFFECTIVE_BALANCE_INCREMENT ≤
-            withdrawalMaxEffectiveBalance preset fork v
+            maxEffectiveBalanceAtFork preset fork v
         · rw [ite_eq_left small] at drop ⊢
           rw [r]
           omega
@@ -186,7 +186,7 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (caps : ∀ v ∈ s.validators.data,
-      v.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork v)
+      v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork v)
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
     (sources : ∀ tag ∈ queue, ∃ w, s.validators.data[tag.entry.sourceIndex.toNat]? = some w ∧

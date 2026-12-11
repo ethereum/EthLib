@@ -415,8 +415,8 @@ theorem digest_eq_bytes (H : State) : digest H =
   simp only [hash, digest_size]
 
 /-- The 32-byte digest holds exactly the bytes of the byte-array digest. -/
-@[simp] theorem packBytes_hash32 (message : ByteArray) :
-    Base.packBytes (hash32 message) = hash message := rfl
+@[simp] theorem bytesOfVector_hash32 (message : ByteArray) :
+    Base.bytesOfVector (hash32 message) = hash message := rfl
 
 /-- The blocks from any block on continue the model's chain of blocks. -/
 theorem chain_toState (block : ByteArray) (initial : Spec.State) :
@@ -473,7 +473,7 @@ theorem hash_eq_spec (message : ByteArray) (admitted : message.size < 2 ^ 61) :
 
 /-- The 32-byte digest agrees with FIPS 180-4 on every message shorter than 2^61 bytes. -/
 theorem hash32_eq_spec (message : ByteArray) (admitted : message.size < 2 ^ 61) :
-    Base.packBytes (hash32 message) = Spec.hash message :=
+    Base.bytesOfVector (hash32 message) = Spec.hash message :=
   hash_eq_spec message admitted
 
 /-! ## The message in bits

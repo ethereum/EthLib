@@ -26,7 +26,7 @@ def jwtBuild (args : ByteArray × Nat) : Result String :=
 
 /-- Check the secret, compact token, HS256 signature and issued-at time against the clock. -/
 def jwtCheck (args : ByteArray × String × Nat) : Result Bool :=
-  pure (Jwt.check args.1 args.2.1 args.2.2)
+  pure (Jwt.acceptsToken args.1 args.2.1 args.2.2)
 
 /-- Build an HS256 Engine token from a 32-byte secret and an issued-at time in seconds.
 

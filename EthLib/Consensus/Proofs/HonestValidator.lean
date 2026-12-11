@@ -55,14 +55,14 @@ theorem signAtEpoch_verifies {α : Type} [SszType α] {config : Config}
     (signed : signAtEpoch config state domainType epoch object key = .ok signature) :
     ∃ domain root, getDomain config state domainType (some epoch) = .ok domain ∧
       computeSigningRoot object domain = .ok root ∧
-      Signatures.verify (Signatures.skToPk key) (packBytes root)
+      Signatures.verify (Signatures.skToPk key) (bytesOfVector root)
         signature = true := by
   unfold signAtEpoch at signed
   -- Split the binds with lemmas, so the kernel never evaluates the signature.
   obtain ⟨domain, domained, signed⟩ := bind_ok_iff.mp signed
   obtain ⟨root, rooted, signs⟩ := bind_ok_iff.mp signed
   rw [mapError_ok_iff] at domained rooted signs
-  obtain ⟨signature', signs', verifies⟩ := Signatures.verify_sign key (packBytes root)
+  obtain ⟨signature', signs', verifies⟩ := Signatures.verify_sign key (bytesOfVector root)
   rw [signs', Except.ok.injEq] at signs
   subst signs
   exact ⟨domain, root, domained, rooted, verifies⟩
@@ -1201,7 +1201,7 @@ theorem isValidIndexedPayloadAttestation_getPayloadAttestationMessageSignature
   obtain ⟨domain, domained, signed⟩ := bind_ok_iff.mp signed
   obtain ⟨root, rooted, signs⟩ := bind_ok_iff.mp signed
   rw [mapError_ok_iff] at domained rooted signs
-  have verifies := Signatures.fastAggregateVerify_sign key (packBytes root) signs
+  have verifies := Signatures.fastAggregateVerify_sign key (bytesOfVector root) signs
   unfold isValidIndexedPayloadAttestation
   simp only [List.mergeSort_singleton, List.toArray, ne_eq, not_true_eq_false, or_false,
     reduceCtorEq, ite_false, liftAccessor, liftSsz, domained, rooted, Except.mapError, bind,
@@ -1303,7 +1303,7 @@ theorem isValidProposerPreferencesSignature_of_sign {config : Config}
   -- Split the bind with lemmas, so the kernel never evaluates the signature.
   obtain ⟨root, rooted, signs⟩ := bind_ok_iff.mp signedBy
   rw [mapError_ok_iff] at rooted signs
-  obtain ⟨signature, signs', verifies⟩ := Signatures.verify_sign key (packBytes root)
+  obtain ⟨signature, signs', verifies⟩ := Signatures.verify_sign key (bytesOfVector root)
   rw [signs', Except.ok.injEq] at signs
   subst signs
   unfold isValidProposerPreferencesSignature

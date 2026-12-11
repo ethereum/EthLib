@@ -11,7 +11,7 @@ namespace EthLib.Serialization.Ssz
 
 /-- The paths of a request hold one node per level below the root for each claim. -/
 theorem claimPaths_length (indices : List Nat) :
-    (claimPaths indices).length = (indices.map levelOf).sum := by
+    (claimPaths indices).length = (indices.map gindexDepthOf).sum := by
   -- Each claim contributes one node per level, and the level is the logarithm.
   simp [claimPaths]
   rfl
@@ -26,9 +26,9 @@ theorem getHelperIndices_length_le_claimPaths {indices helpers : List Nat}
     fun index member => ((frontier index).mp member).1) ?_
   simp
 
-private theorem sum_map_levelOf {indices : List Nat} {depth : Nat}
-    (uniform : ∀ index ∈ indices, levelOf index = depth) :
-    (indices.map levelOf).sum = indices.length * depth := by
+private theorem sum_map_gindexDepthOf {indices : List Nat} {depth : Nat}
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) :
+    (indices.map gindexDepthOf).sum = indices.length * depth := by
   induction indices <;> simp_all [Nat.add_mul]
   omega
 
@@ -39,9 +39,9 @@ This is the crude bound: every claim pays for its whole branch, with no sharing 
 -/
 theorem getHelperIndices_length_le_depth {indices helpers : List Nat} {depth : Nat}
     (built : getHelperIndices indices = .ok helpers)
-    (uniform : ∀ index ∈ indices, levelOf index = depth) :
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) :
     helpers.length ≤ indices.length * depth := by
-  simpa [claimPaths_length, sum_map_levelOf uniform] using
+  simpa [claimPaths_length, sum_map_gindexDepthOf uniform] using
     getHelperIndices_length_le_claimPaths built
 
 /--
@@ -51,7 +51,7 @@ Every sibling of an ancestor of a claim is an ancestor of another claim, so none
 -/
 theorem getHelperIndices_full_level {indices helpers : List Nat} {depth : Nat}
     (built : getHelperIndices indices = .ok helpers)
-    (uniform : ∀ index ∈ indices, levelOf index = depth)
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth)
     (complete : ∀ index, 2 ^ depth ≤ index → index < 2 ^ (depth + 1) → index ∈ indices) :
     helpers = [] := by
   obtain ⟨_, valid, frontier⟩ := getHelperIndices_frontier built
@@ -125,7 +125,7 @@ private theorem sum_map_const (l : List Nat) (value : Nat) :
   rw [List.map_const', List.sum_replicate_nat]
 
 private theorem claimPaths_lt {indices : List Nat} {depth : Nat}
-    (uniform : ∀ index ∈ indices, levelOf index = depth) {node : Nat}
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) {node : Nat}
     (member : node ∈ claimPaths indices) : node < 2 ^ (depth + 1) := by
   obtain ⟨claim, claimed, stepMember⟩ := List.mem_flatMap.mp member
   obtain ⟨step, _, reached⟩ := List.mem_map.mp stepMember
@@ -135,7 +135,7 @@ private theorem claimPaths_lt {indices : List Nat} {depth : Nat}
 
 private theorem helper_lt {indices helpers : List Nat} {depth : Nat}
     (built : getHelperIndices indices = .ok helpers)
-    (uniform : ∀ index ∈ indices, levelOf index = depth) {node : Nat}
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) {node : Nat}
     (member : node ∈ helpers) : node < 2 ^ (depth + 1) := by
   obtain ⟨_, _, frontier⟩ := getHelperIndices_frontier built
   obtain ⟨mapped, _⟩ := (frontier node).mp member
@@ -164,7 +164,7 @@ private theorem children_length (parents : List Nat) :
 
 private theorem frontier_subset_children {indices helpers : List Nat} {depth : Nat}
     (built : getHelperIndices indices = .ok helpers)
-    (uniform : ∀ index ∈ indices, levelOf index = depth) :
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) :
     helpers ++ sharedPaths indices ⊆
       (((sharedPaths indices).filter fun node => node < 2 ^ depth) ++ [1]).flatMap
         fun parent => [2 * parent, 2 * parent + 1] := by
@@ -189,7 +189,7 @@ private theorem frontier_subset_children {indices helpers : List Nat} {depth : N
 
 private theorem claim_lower {indices : List Nat} {depth : Nat}
     (valid : ∀ index ∈ indices, 2 ≤ index)
-    (uniform : ∀ index ∈ indices, levelOf index = depth) {claim : Nat}
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) {claim : Nat}
     (claimed : claim ∈ indices) : 2 ^ depth ≤ claim := by
   have claimDepth : Nat.log2 claim = depth := uniform claim claimed
   exact claimDepth ▸ Nat.log2_self_le (by have := valid claim claimed; omega)
@@ -203,7 +203,7 @@ The shared ancestors at the claimed level are the claims themselves.
 -/
 theorem getHelperIndices_length_add_le {indices helpers : List Nat} {depth : Nat}
     (built : getHelperIndices indices = .ok helpers)
-    (uniform : ∀ index ∈ indices, levelOf index = depth) :
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) :
     helpers.length + 2 * indices.length ≤ (sharedPaths indices).length + 2 := by
   obtain ⟨_, valid, _⟩ := getHelperIndices_frontier built
   have accepted : rejectRelated indices = .ok () := (getHelperIndices_ok built).1
@@ -228,7 +228,7 @@ The cut is free: above it every node of the tree is allowed.
 Below the cut each level holds at most one ancestor per claim.
 -/
 theorem sharedPaths_length_le {indices : List Nat} {depth : Nat}
-    (uniform : ∀ index ∈ indices, levelOf index = depth)
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth)
     (valid : ∀ index ∈ indices, 2 ≤ index) (cut : Nat) :
     (sharedPaths indices).length ≤ 2 ^ (cut + 1) - 2 + (depth - cut) * indices.length := by
   have flatLength : ((List.range (depth - cut)).flatMap
@@ -268,7 +268,7 @@ Only the levels below the logarithm of the claim count cost one helper each.
 -/
 theorem getHelperIndices_length_le_shared {indices helpers : List Nat} {depth : Nat}
     (built : getHelperIndices indices = .ok helpers)
-    (uniform : ∀ index ∈ indices, levelOf index = depth) :
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) :
     helpers.length ≤ indices.length * (depth - Nat.log2 indices.length) := by
   obtain ⟨nonempty, valid, _⟩ := getHelperIndices_frontier built
   have positive : 1 ≤ indices.length := List.length_pos_iff.mpr nonempty
@@ -296,7 +296,7 @@ private theorem children_nodup {parents : List Nat} (distinct : parents.Nodup) :
 
 private theorem children_subset_frontier {indices helpers : List Nat} {depth : Nat}
     (built : getHelperIndices indices = .ok helpers)
-    (uniform : ∀ index ∈ indices, levelOf index = depth) :
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) :
     (((sharedPaths indices).filter fun node => node < 2 ^ depth) ++ [1]).flatMap
         (fun parent => [2 * parent, 2 * parent + 1]) ⊆ helpers ++ sharedPaths indices := by
   obtain ⟨_, valid, _⟩ := getHelperIndices_frontier built
@@ -326,7 +326,7 @@ That is what makes the two counts determine each other.
 -/
 theorem getHelperIndices_length_add_ge {indices helpers : List Nat} {depth : Nat}
     (built : getHelperIndices indices = .ok helpers)
-    (uniform : ∀ index ∈ indices, levelOf index = depth) :
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) :
     (sharedPaths indices).length + 2 ≤ helpers.length + 2 * indices.length := by
   obtain ⟨_, valid, _⟩ := getHelperIndices_frontier built
   have parents : (((sharedPaths indices).filter fun node => node < 2 ^ depth) ++ [1]).Nodup := by
@@ -564,7 +564,7 @@ theorem sharedPaths_length_ge_run {first count depth : Nat}
 /-- The helper count and the claim count together fix how many ancestors the claims have. -/
 theorem getHelperIndices_length_add_eq {indices helpers : List Nat} {depth : Nat}
     (built : getHelperIndices indices = .ok helpers)
-    (uniform : ∀ index ∈ indices, levelOf index = depth) :
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) :
     helpers.length + 2 * indices.length = (sharedPaths indices).length + 2 :=
   Nat.le_antisymm (getHelperIndices_length_add_le built uniform)
     (getHelperIndices_length_add_ge built uniform)
@@ -581,7 +581,7 @@ theorem getHelperIndices_length_ge_run {first count depth : Nat} {helpers : List
     (positive : 0 < count) (lower : 2 ^ depth ≤ first)
     (upper : first + count ≤ 2 ^ (depth + 1)) :
     depth - Nat.log2 count ≤ helpers.length := by
-  have uniform : ∀ index ∈ List.range' first count, levelOf index = depth := by
+  have uniform : ∀ index ∈ List.range' first count, gindexDepthOf index = depth := by
     intro index member
     obtain ⟨atLeast, atMost⟩ := List.mem_range'_1.mp member
     exact (Nat.log2_eq_iff (by omega)).mpr ⟨by omega, by omega⟩

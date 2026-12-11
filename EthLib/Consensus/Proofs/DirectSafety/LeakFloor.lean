@@ -322,7 +322,7 @@ private theorem step_floor {g x m n : ForkedBeaconState preset}
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
-    (low : Nat) (lowCap : low ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat) :
+    (low : Nat) (lowCap : low ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat) :
     ∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
       min low (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
         Apriori.Internal.floorPenaltyDebit i e +
@@ -346,7 +346,7 @@ private theorem step_floor {g x m n : ForkedBeaconState preset}
   have retained := retained_of_recent reached genesis twoSlots delay atM recentM
   -- The floor is at most the cap of the key at the start of the step.
   have capped : max (min low (actualBalanceAt e.before (UInt64.ofNat i).toNat)) 0 ≤
-      (withdrawalMaxEffectiveBalance preset m.fork u).toNat :=
+      (maxEffectiveBalanceAtFork preset m.fork u).toNat :=
     Nat.max_le.mpr ⟨(Nat.min_le_left _ _).trans (lowCap.trans (UInt64.le_iff_toNat_le.mp capLe)),
       Nat.zero_le _⟩
   have start : Apriori.Internal.FloorTrace
@@ -379,7 +379,7 @@ private theorem step_floor_capped {g x m n : ForkedBeaconState preset}
     ∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
       ((e.source = .withdrawals ∨ e.source = .excess) →
         ∀ w, e.before.state.validators.data[i]? = some w →
-          low ≤ (withdrawalMaxEffectiveBalance preset e.before.fork w).toNat) →
+          low ≤ (maxEffectiveBalanceAtFork preset e.before.fork w).toNat) →
       min low (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
         Apriori.Internal.floorPenaltyDebit i e +
           Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e := by
@@ -470,7 +470,7 @@ private theorem run_walk {g x : ForkedBeaconState preset} (shared : Run config c
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (high : Nat)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
-    (low : Nat) (lowCap : low ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat) :
+    (low : Nat) (lowCap : low ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat) :
     ∀ {y : ForkedBeaconState preset} (tail : Run config checks x y),
       (.glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40) →
       (.pectra ≤ x.fork ∨ y.fork < .pectra) → (getCurrentEpoch y.state).toNat ≤ high + 1 →
@@ -486,7 +486,7 @@ private theorem run_walk {g x : ForkedBeaconState preset} (shared : Run config c
         ∀ low', ∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
           ((e.source = .withdrawals ∨ e.source = .excess) →
             ∀ w, e.before.state.validators.data[i]? = some w →
-              low' ≤ (withdrawalMaxEffectiveBalance preset e.before.fork w).toNat) →
+              low' ≤ (maxEffectiveBalanceAtFork preset e.before.fork w).toNat) →
           min low' (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
             Apriori.Internal.floorPenaltyDebit i e +
               Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e := by
@@ -579,10 +579,10 @@ private theorem sum_le_runningDrop {debit credit : BalanceEvent preset → Nat} 
 /-- Each cap of a key is a whole number of increments. -/
 private theorem cap_aligned (aligned : MaxEffectiveBalancesAligned preset) (fork : Fork)
     (w : Validator) :
-    (withdrawalMaxEffectiveBalance preset fork w).toNat %
+    (maxEffectiveBalanceAtFork preset fork w).toNat %
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
   obtain ⟨one, two, three⟩ := aligned
-  unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance
+  unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance
   split
   · split
     · simpa [UInt64.toNat_mod] using congrArg UInt64.toNat three
@@ -607,7 +607,7 @@ theorem escapeDrop_le_floorWith {gloas : Bool} {g x y : ForkedBeaconState preset
   obtain ⟨_, _, _, _, _, _, _, _, _, delay, _⟩ := guard
   -- The floor is at most the effective balance, so at most the cap of the key.
   have lowCap : min (effectiveAt x i) (actualBalanceAt x i) ≤
-      (withdrawalMaxEffectiveBalance preset x.fork v).toNat :=
+      (maxEffectiveBalanceAtFork preset x.fork v).toNat :=
     (Nat.min_le_left _ _).trans
       (Apriori.Internal.effectiveAt_le_withdrawalMax shared genesis caps found)
   obtain ⟨linked, order, -, floors, -⟩ := run_walk shared genesis caps twoSlots delay high i v found
@@ -635,7 +635,7 @@ theorem increment_lt_debits_of_escapesWith {gloas : Bool} {g x y : ForkedBeaconS
   obtain ⟨_, _, _, _, _, _, _, _, _, delay, _⟩ := guard
   obtain ⟨positive, within⟩ := bands
   have lowCap : min (effectiveAt x i) (actualBalanceAt x i) ≤
-      (withdrawalMaxEffectiveBalance preset x.fork v).toNat :=
+      (maxEffectiveBalanceAtFork preset x.fork v).toNat :=
     (Nat.min_le_left _ _).trans
       (Apriori.Internal.effectiveAt_le_withdrawalMax shared genesis caps found)
   obtain ⟨linked, order, -, -, capped⟩ := run_walk shared genesis caps twoSlots delay high i v

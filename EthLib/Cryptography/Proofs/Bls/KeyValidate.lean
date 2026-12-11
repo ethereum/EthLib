@@ -79,16 +79,23 @@ theorem exists_keyValidatePoint_of_isOk {bytes : Vector UInt8 48}
   | error e => simp [hp, Except.isOk, Except.toBool] at h
   | ok P => exact ⟨P, rfl⟩
 
+/-- A compressed representative of `a • g1` decodes to a point that represents `a • g1`.
+
+Decoding does not check the subgroup, and the point may be the point at infinity. -/
+theorem uncompress_compress_of_represents {P : G1} {a : Fr} (hP : Represents P a) :
+    ∃ Q, uncompress (compress P) = .ok Q ∧ Represents Q a := by
+  obtain ⟨q, hq, hqp⟩ := uncompress_compress hP.1
+  exact ⟨q, hq, uncompress_valid hq, hqp.trans hP.2⟩
+
 /-- A compressed representative of a nonzero multiple of `g1` passes key validation. -/
 theorem keyValidatePoint_compress_of_represents {P : G1} {a : Fr} (hP : Represents P a)
     (ha : a ≠ 0) : ∃ Q, keyValidatePoint (compress P) = .ok Q ∧ Represents Q a := by
-  obtain ⟨q, hq, hqp⟩ := uncompress_compress hP.1
-  have hv := uncompress_valid hq
-  refine ⟨q, keyValidatePoint_eq_ok_iff.mpr ⟨hq, hv, ?_, ?_⟩, hv, hqp.trans hP.2⟩
-  · rw [hqp, hP.2, Ne, ← isInfinity_eq_true_iff_toPoint_eq_zero (valid_mul valid_generator a),
+  obtain ⟨q, hq, hv, hqa⟩ := uncompress_compress_of_represents hP
+  refine ⟨q, keyValidatePoint_eq_ok_iff.mpr ⟨hq, hv, ?_, ?_⟩, hv, hqa⟩
+  · rw [hqa, Ne, ← isInfinity_eq_true_iff_toPoint_eq_zero (valid_mul valid_generator a),
       mul_generator_isInfinity_iff]
     exact ha
-  · rw [hqp, hP.2]
+  · rw [hqa]
     exact modulus_smul_toPoint_mul_generator a
 
 /-- The compressed form of a nonzero multiple `a • g1` passes key validation. -/

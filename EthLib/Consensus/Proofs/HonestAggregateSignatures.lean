@@ -48,7 +48,7 @@ theorem sign_of_getAttestationSignature {config : Config} {state : BeaconState p
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain)
     (rooted : computeSigningRoot data domain = .ok root)
     (signed : getAttestationSignature config state data key = .ok signature) :
-    Signatures.sign key (Base.packBytes root) = .ok signature := by
+    Signatures.sign key (Base.bytesOfVector root) = .ok signature := by
   unfold getAttestationSignature signAtEpoch at signed
   obtain ⟨domain', domained', signed⟩ := bind_ok_iff.mp signed
   rw [mapError_ok_iff, domained, Except.ok.injEq] at domained'
@@ -76,7 +76,7 @@ theorem isValidIndexedAttestation_of_fastAggregateVerify_pubkeys {config : Confi
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain)
     (rooted : computeSigningRoot data domain = .ok root)
     (verifies : Signatures.fastAggregateVerify (signers.map pubkey).toArray
-      (Base.packBytes root) attestation.signature = true) :
+      (Base.bytesOfVector root) attestation.signature = true) :
     ∃ indexed, getIndexedAttestation state attestation = .ok indexed ∧
       isValidIndexedAttestation config .bls state indexed = .ok true := by
   obtain ⟨indexed, indexedOf, sameIndices, indexedData, indexedSignature⟩ :=
@@ -106,7 +106,7 @@ theorem isValidIndexedAttestation_of_fastAggregateVerify_pubkeys {config : Confi
   --
   -- Fast aggregate verification does not depend on that order.
   have verifiesSorted : Signatures.fastAggregateVerify ((indices.map pubkey).toArray)
-      (Base.packBytes root) attestation.signature = true :=
+      (Base.bytesOfVector root) attestation.signature = true :=
     (Signatures.fastAggregateVerify_perm (permuted.map pubkey) _ _).trans verifies
   refine ⟨indexed, indexedOf, ?_⟩
   unfold isValidIndexedAttestation
@@ -139,7 +139,7 @@ theorem isValidIndexedAttestation_of_fastAggregateVerify {config : Config}
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain)
     (rooted : computeSigningRoot data domain = .ok root)
     (verifies : Signatures.fastAggregateVerify ((signers.map key).map Signatures.skToPk).toArray
-      (Base.packBytes root) attestation.signature = true) :
+      (Base.bytesOfVector root) attestation.signature = true) :
     ∃ indexed, getIndexedAttestation state attestation = .ok indexed ∧
       isValidIndexedAttestation config .bls state indexed = .ok true :=
   isValidIndexedAttestation_of_fastAggregateVerify_pubkeys (pubkey := fun index =>
@@ -163,7 +163,8 @@ theorem fastAggregateVerify_of_isValidIndexedAttestation {config : Config}
       getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch) =
         .ok domain ∧
       computeSigningRoot attestation.data domain = .ok root ∧
-      Signatures.fastAggregateVerify pubkeys.toArray (Base.packBytes root) attestation.signature =
+      Signatures.fastAggregateVerify pubkeys.toArray (Base.bytesOfVector root)
+          attestation.signature =
         true := by
   obtain ⟨indices, computed, indexedOk⟩ := bind_ok_iff.mp indexedOk
   obtain ⟨indexed', indexedOk', sameIndices, indexedData, indexedSignature⟩ :=
@@ -202,7 +203,8 @@ private theorem indexed_attestation_of_aggregate {config : Config}
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain)
     (rooted : computeSigningRoot data domain = .ok root)
     (signed : List.Forall₂ (fun secret signature =>
-      Signatures.sign secret (Base.packBytes root) = .ok signature) (signers.map key) signatures)
+      Signatures.sign secret (Base.bytesOfVector root) = .ok signature)
+          (signers.map key) signatures)
     (sum : ((signers.map key).map (·.val)).sum ≠ 0)
     (aggregated : Signatures.aggregate signatures.toArray =
       .ok attestation.signature) :
@@ -260,7 +262,7 @@ theorem isValidIndexedAttestation_constructAggregate {config : Config}
   obtain ⟨_, _, _, _, _, signedOne⟩ := constructAttestation_spec made
   obtain ⟨domain, root, domained, rooted⟩ := attestation_signing_root signedOne
   have signed : List.Forall₂ (fun secret signature =>
-      Signatures.sign secret (Base.packBytes root) = .ok signature)
+      Signatures.sign secret (Base.bytesOfVector root) = .ok signature)
       (signers.map key) ((attestations.filter (·.data = data)).map (·.signature)) := by
     rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
     exact honest.imp fun _ _ made =>
@@ -333,7 +335,7 @@ theorem isValidIndexedAttestation_constructAggregateOfSingleAttestations {config
   obtain ⟨_, _, _, signedOne⟩ := constructSingleAttestation_spec made
   obtain ⟨domain, root, domained, rooted⟩ := attestation_signing_root signedOne
   have signed : List.Forall₂ (fun secret signature =>
-      Signatures.sign secret (Base.packBytes root) = .ok signature)
+      Signatures.sign secret (Base.bytesOfVector root) = .ok signature)
       (signers.map key) ((singles.filter fun single =>
         single.data = data ∧ single.committeeIndex = committeeIndex).map (·.signature)) := by
     rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]

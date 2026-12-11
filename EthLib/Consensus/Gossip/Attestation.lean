@@ -164,7 +164,7 @@ def isAggregator (committeeSize : Nat) (selectionProof : BLSSignature) : Bool :=
   -- The modulus is `max(1, floor(n / TARGET_AGGREGATORS_PER_COMMITTEE))`.
   let modulo := max 1 (committeeSize.toUInt64 / TARGET_AGGREGATORS_PER_COMMITTEE)
   -- Let `h` be the SHA-256 hash of the proof.
-  let hash := Cryptography.Hash.Sha256.hash32 (packBytes selectionProof)
+  let hash := Cryptography.Hash.Sha256.hash32 (bytesOfVector selectionProof)
   -- The integer of the first 8 bytes of `h`, read little-endian, is a multiple of the modulus.
   UInt64.ofNat (ByteOrder.ofLE (Vector.ofFn fun i : Fin 8 => hash[i.val])) % modulo == 0
 

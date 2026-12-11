@@ -60,18 +60,18 @@ private theorem one_mul_add_neg_mul (a b : Fr) : 1 * (a * b) + -a * b = 0 := by
 
 It is stated on a variable point, so the kernel never evaluates a compression. -/
 theorem pointToPubkey_bytes (p : G1) :
-    (⟨(pointToPubkey p).bytes.toArray⟩ : ByteArray) = packBytes (G1.compress p) :=
+    (⟨(pointToPubkey p).bytes.toArray⟩ : ByteArray) = bytesOfVector (G1.compress p) :=
   rfl
 
 /-- The bytes of the signature of a point are its compression. -/
 theorem pointToSignature_bytes (p : G2) :
-    (⟨(pointToSignature p).toArray⟩ : ByteArray) = packBytes (G2.compress p) :=
+    (⟨(pointToSignature p).toArray⟩ : ByteArray) = bytesOfVector (G2.compress p) :=
   rfl
 
 /-- The bytes of the public key of a secret key are the compressed multiple of the generator. -/
 theorem skToPk_bytes (sk : SecretKey) :
     (⟨(skToPk sk).bytes.toArray⟩ : ByteArray) =
-      packBytes (G1.compress (G1.mul G1.generator sk.val)) := by
+      bytesOfVector (G1.compress (G1.mul G1.generator sk.val)) := by
   unfold skToPk
   exact pointToPubkey_bytes _
 
@@ -108,16 +108,16 @@ theorem coreVerify_of_represents {P : G1} {S Q : G2} {a b : Fr}
     {msg dst : ByteArray} (hP : G1.Represents P a) (ha : a ≠ 0)
     (hQ : HashToCurve.hashToG2 msg dst = .ok Q) (hb : G2.Represents Q b)
     (hS : G2.Represents S (a * b)) :
-    coreVerify (packBytes (G1.compress P)) msg (packBytes (G2.compress S)) dst = true := by
+    coreVerify (bytesOfVector (G1.compress P)) msg (bytesOfVector (G2.compress S)) dst = true := by
   obtain ⟨r, hr, hsub, hrep⟩ := G2.uncompress_compress_of_represents hS
   obtain ⟨P', hP', hP'rep⟩ := G1.keyValidatePoint_compress_of_represents hP ha
   have hcheck := (pairingLaws.two_pairs G1.represents_generator hrep hP'rep.neg hb).mpr
     (one_mul_add_neg_mul a b)
   unfold coreVerify
   -- Rewrite every discriminant first, or the kernel evaluates the hash on a variable message.
-  rw [exactBytes?_packBytes (G2.compress S)]
+  rw [exactBytes?_bytesOfVector (G2.compress S)]
   dsimp only
-  rw [hr, exactBytes?_packBytes]
+  rw [hr, exactBytes?_bytesOfVector]
   dsimp only
   rw [hP', hQ]
   dsimp only
@@ -136,17 +136,17 @@ Here the key validates to a representative of `a • g1`, and the message hashes
 theorem coreVerify_iff {pk : Vector UInt8 48} {sig : Vector UInt8 96} {msg dst : ByteArray}
     {P : G1} {Q : G2} {a b : Fr} (hP : G1.keyValidatePoint pk = .ok P) (hPa : G1.Represents P a)
     (hQ : HashToCurve.hashToG2 msg dst = .ok Q) (hb : G2.Represents Q b) :
-    coreVerify (packBytes pk) msg (packBytes sig) dst = true ↔
+    coreVerify (bytesOfVector pk) msg (bytesOfVector sig) dst = true ↔
       ∃ R, G2.uncompress sig = .ok R ∧ G2.Represents R (a * b) := by
   unfold coreVerify
-  rw [exactBytes?_packBytes sig]
+  rw [exactBytes?_bytesOfVector sig]
   dsimp only
   cases hu : G2.uncompress sig with
   | error e => exact iff_of_false (fun h => by cases h) (fun ⟨R, hR, _⟩ => by cases hR)
   | ok R =>
     have hRv := G2.valid_of_uncompress hu
     -- Rewrite every discriminant first, or the kernel evaluates the hash on a variable message.
-    rw [exactBytes?_packBytes]
+    rw [exactBytes?_bytesOfVector]
     dsimp only
     rw [hP, hQ]
     dsimp only
@@ -166,7 +166,7 @@ theorem coreVerify_iff {pk : Vector UInt8 48} {sig : Vector UInt8 96} {msg dst :
 /-- A key that passes the core verification passes key validation. -/
 theorem keyValidatePoint_of_coreVerify {pk msg sig dst : ByteArray}
     (h : coreVerify pk msg sig dst = true) :
-    ∃ v, packBytes v = pk ∧ ∃ P, G1.keyValidatePoint v = .ok P := by
+    ∃ v, bytesOfVector v = pk ∧ ∃ P, G1.keyValidatePoint v = .ok P := by
   unfold coreVerify at h
   -- A signature of another length than 96 bytes fails the verification.
   split at h
@@ -177,7 +177,7 @@ theorem keyValidatePoint_of_coreVerify {pk msg sig dst : ByteArray}
   cases hx : exactBytes? 48 pk with
   | none => rw [hx] at h; simp at h
   | some v =>
-    refine ⟨v, packBytes_of_exactBytes? hx, ?_⟩
+    refine ⟨v, bytesOfVector_of_exactBytes? hx, ?_⟩
     cases hk : G1.keyValidatePoint v with
     | ok P => exact ⟨P, rfl⟩
     | error e =>
@@ -283,7 +283,7 @@ private theorem foldlM_aggregate {α : Type} (pt : α → G2) (sc : α → Fr)
 
 /-- The public key of a secret key is the compressed multiple of the generator. -/
 theorem pkBytes_eq (sk : SecretKey) :
-    pkBytes sk = packBytes (G1.compress (G1.mul G1.generator sk.val)) :=
+    pkBytes sk = bytesOfVector (G1.compress (G1.mul G1.generator sk.val)) :=
   skToPk_bytes sk
 
 /-- Key validation accepts the public key of a secret key, as a representative of its scalar. -/
@@ -325,6 +325,30 @@ theorem represents_keyScalar {key : BLSPubkey} {P : G1}
   obtain ⟨chosen, represents⟩ := h.choose_spec.choose_spec
   obtain rfl : h.choose = P := Except.ok.inj (chosen.symm.trans valid)
   exact represents
+
+/-- The public key of a representative of `s • g1` has the scalar `s`.
+
+For `s = 0` the key encodes the point at infinity, which fails key validation, and its scalar is 0.
+-/
+theorem keyScalar_pointToPubkey {R : G1} {s : Fr} (hR : G1.Represents R s) :
+    keyScalar (pointToPubkey R) = s := by
+  by_cases zero : s = 0
+  · -- The point at infinity fails key validation, so the scalar is the fallback 0.
+    subst zero
+    unfold keyScalar
+    split
+    · rename_i passes
+      obtain ⟨P, a, valid, -⟩ := passes
+      obtain ⟨decoded, -, notInfinity, -⟩ := G1.keyValidatePoint_eq_ok_iff.mp valid
+      -- The key decodes to a representative of `0 • g1`, which key validation rejects.
+      obtain ⟨Q, hQ, represents⟩ := G1.uncompress_compress_of_represents hR
+      change G1.uncompress (G1.compress R) = .ok P at decoded
+      obtain rfl : Q = P := Except.ok.inj (hQ.symm.trans decoded)
+      exact absurd (by rw [represents.2, G1.toPoint_mul_generator, G1.ofFr_zero]) notInfinity
+    · rfl
+  · -- A nonzero multiple passes key validation, at a point that represents `s`.
+    obtain ⟨Q, valid, represents⟩ := G1.keyValidatePoint_compress_of_represents hR zero
+    exact (represents_keyScalar valid).unique represents
 
 /-- The scalar of the public key of a secret key is that secret key. -/
 theorem keyScalar_skToPk (sk : SecretKey) : keyScalar (skToPk sk) = sk.val := by
@@ -680,9 +704,9 @@ private theorem mapM_sign_pairs (l : List (SecretKey × ByteArray)) :
 It is stated on a variable key, so the kernel never evaluates a key to check its length. -/
 private theorem keyMessagePair_of_valid {k : Vector UInt8 48} {msg : ByteArray} {P : G1}
     {Q : G2} (hk : G1.keyValidatePoint k = .ok P) (hq : HashToCurve.hashToG2 msg DST = .ok Q) :
-    keyMessagePair DST (packBytes k, msg) = .ok (G1.neg P, Q) := by
+    keyMessagePair DST (bytesOfVector k, msg) = .ok (G1.neg P, Q) := by
   unfold keyMessagePair
-  rw [exactBytes?_packBytes]
+  rw [exactBytes?_bytesOfVector]
   dsimp only
   rw [hk, hq]
   rfl
@@ -695,7 +719,7 @@ It stays a variable, so the kernel never evaluates a key to check its length. -/
 private theorem mapM_pairs (keyOf : SecretKey × ByteArray → BLSPubkey)
     (hkey : ∀ p, G1.keyValidatePoint (keyOf p).bytes = .ok (keyPoint p.1))
     (l : List (SecretKey × ByteArray)) :
-    (l.map fun p => (packBytes (keyOf p).bytes, p.2)).mapM (keyMessagePair DST) =
+    (l.map fun p => (bytesOfVector (keyOf p).bytes, p.2)).mapM (keyMessagePair DST) =
       .ok (l.map fun p => (G1.neg (keyPoint p.1), hashPoint p.2)) := by
   induction l with
   | nil => rfl
@@ -741,7 +765,7 @@ theorem aggregateVerify_aggregate (l : List (SecretKey × ByteArray))
     rw [ite_eq_right (by cases l with
       | nil => exact absurd rfl hne
       | cons _ _ => simp)]
-    rw [pointToSignature_eq S, exactBytes?_packBytes]
+    rw [pointToSignature_eq S, exactBytes?_bytesOfVector]
     dsimp only
     rw [hr]
     dsimp only
@@ -789,6 +813,17 @@ theorem ethAggregatePubkeys_skToPk (sks : List SecretKey) (hne : sks ≠ []) :
   obtain ⟨P, hP, hPrep⟩ := aggregatePubkeyPoint_skToPk sks hne
   unfold ethAggregatePubkeys
   rw [hP, bind_ok_pure, pointToPubkey_eq_of_represents hPrep]
+
+/-- A successful Ethereum key aggregation is the key of a point that represents the scalar sum.
+
+That point is the sum of the keys, as the fast aggregate verification computes it. -/
+theorem ethAggregatePubkeys_represents {keys : Array BLSPubkey} {aggregate : BLSPubkey}
+    (ok : ethAggregatePubkeys keys = .ok aggregate) :
+    ∃ P, aggregatePubkeyPoint keys = .ok P ∧ aggregate = pointToPubkey P ∧
+      G1.Represents P (keys.toList.map keyScalar).sum := by
+  simp only [ethAggregatePubkeys, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+  obtain ⟨P, summed, rfl⟩ := ok
+  exact ⟨P, summed, rfl, represents_of_aggregatePubkeyPoint (by simpa using summed)⟩
 
 /-- With no keys, the Ethereum fast aggregate verification accepts only the point at infinity. -/
 theorem ethFastAggregateVerify_empty (msg : ByteArray) (sig : BLSSignature) :

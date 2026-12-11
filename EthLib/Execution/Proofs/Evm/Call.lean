@@ -23,6 +23,7 @@ public import EthLib.Execution.Proofs.Evm.Call.LogWeight
 public import EthLib.Execution.Proofs.Evm.Call.LogsPaid
 public import EthLib.Execution.Proofs.Evm.Call.LogsPaidSteps
 public import EthLib.Execution.Proofs.Evm.Call.Marks
+public import EthLib.Execution.Proofs.Evm.Call.MemoryPaid
 public import EthLib.Execution.Proofs.Evm.Call.MessageCall
 public import EthLib.Execution.Proofs.Evm.Call.MeterRules
 public import EthLib.Execution.Proofs.Evm.Call.MeterSteps

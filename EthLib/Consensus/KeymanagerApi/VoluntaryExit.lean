@@ -63,7 +63,7 @@ def signVoluntaryExit (config : Config) (state : BeaconState preset fork) (keys 
   -- The signing root: the root of the signing data, made of the root of the exit and the domain.
   let .ok root := computeSigningRoot message domain | throw .signing
   -- The BLS signature of the signing root under the secret key.
-  let .ok signature := Signatures.sign key.secretKey (packBytes root) | throw .signing
+  let .ok signature := Signatures.sign key.secretKey (bytesOfVector root) | throw .signing
   -- The source: the signed voluntary exit, the exit with its signature.
   return { message, signature }
 

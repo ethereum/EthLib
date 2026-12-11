@@ -58,8 +58,8 @@ def RegistryEntriesKept (u v : BeaconState preset fork) : Prop :=
   ∀ (i : Nat) (w : Validator), v.validators.data[i]? = some w → ∃ old,
     u.validators.data[i]? = some old ∧ w.pubkey = old.pubkey ∧
       w.effectiveBalance = old.effectiveBalance ∧
-      withdrawalMaxEffectiveBalance preset fork w =
-        withdrawalMaxEffectiveBalance preset fork old ∧
+      maxEffectiveBalanceAtFork preset fork w =
+        maxEffectiveBalanceAtFork preset fork old ∧
       (w.slashed = false → old.slashed = false) ∧ ValidatorLifecycle old w
 
 /-- The registry of a later state, which may be of a later fork.

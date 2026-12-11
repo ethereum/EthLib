@@ -188,14 +188,14 @@ private theorem verify_of_signed {key : Signatures.SecretKey}
     {rootResult : Except TransitionError Root} {signature : BLSSignature}
     (signedBy : (do
         let root ← rootResult.mapError BuilderSigningError.root
-        (Signatures.sign key (packBytes root)).mapError .bls :
+        (Signatures.sign key (bytesOfVector root)).mapError .bls :
           Except BuilderSigningError BLSSignature) = .ok signature) :
     ∃ root, rootResult = .ok root ∧ Signatures.verify (Signatures.skToPk key)
-      (packBytes root) signature = true := by
+      (bytesOfVector root) signature = true := by
   -- Split the bind with lemmas, so the kernel never evaluates the signature.
   obtain ⟨root, rooted, signs⟩ := bind_ok_iff.mp signedBy
   rw [mapError_ok_iff] at rooted signs
-  obtain ⟨signature', signs', verifies⟩ := Signatures.verify_sign key (packBytes root)
+  obtain ⟨signature', signs', verifies⟩ := Signatures.verify_sign key (bytesOfVector root)
   rw [signs', Except.ok.injEq] at signs
   subst signs
   exact ⟨root, rooted, verifies⟩
@@ -224,7 +224,7 @@ theorem verifyExecutionPayloadBidSignature_of_sign {config : Config}
   unfold verifyExecutionPayloadBidSignature
   rw [show liftAccessor (getBuilder state gloas signed.message.builderIndex) = .ok builder by
     rw [registered]; rfl, checked]
-  show Except.ok (Signatures.verify builder.pubkey (packBytes root)
+  show Except.ok (Signatures.verify builder.pubkey (bytesOfVector root)
     signed.signature) = .ok true
   rw [owned]
   exact congrArg Except.ok verifies
@@ -261,7 +261,7 @@ theorem verifyExecutionPayloadEnvelopeSignature_of_sign {config : Config}
   obtain ⟨root, rooted, verifies⟩ := verify_of_signed signedBy
   unfold verifyExecutionPayloadEnvelopeSignature
   rw [owned, show builderSigningRoot config state signed.message = .ok root from rooted]
-  show Except.ok (Signatures.verify (Signatures.skToPk key) (packBytes root)
+  show Except.ok (Signatures.verify (Signatures.skToPk key) (bytesOfVector root)
     signed.signature) = .ok true
   exact congrArg Except.ok verifies
 

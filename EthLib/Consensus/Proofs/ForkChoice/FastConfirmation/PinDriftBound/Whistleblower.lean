@@ -4223,10 +4223,10 @@ private theorem cons_slack_le (h : Setting config checks g split fin pulled anc 
     replayedFin replayedC T
   have caps : ∀ H, H ≤ (getCurrentEpoch pulled).toNat →
       ((Internal.dueList fin H T).map fun v =>
-        (withdrawalMaxEffectiveBalance preset fork v).toNat).sum ≤
+        (maxEffectiveBalanceAtFork preset fork v).toNat).sum ≤
           (pinTerms config pulled anc fin).consolidationsX := fun H later =>
     (Internal.dueList_sum_mono fin later T fun v =>
-      (withdrawalMaxEffectiveBalance preset fork v).toNat).trans (Internal.dueList_caps_le h T)
+      (maxEffectiveBalanceAtFork preset fork v).toNat).trans (Internal.dueList_caps_le h T)
   have bands : ∀ H, H ≤ (getCurrentEpoch pulled).toNat →
       10 * ∑ v ∈ T, Internal.bandX fin H v.toNat ≤ (pinTerms config pulled anc fin).consolidationsX
         :=

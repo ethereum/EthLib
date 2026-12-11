@@ -177,7 +177,7 @@ theorem access_accessJson (a : Access) : access (accessJson a) = .ok a := by
   rw [ite_eq_left hex]
   simp only [r1, r2, Base.ok_bind, address_dataJson, array_of_items _ (bytes32 "storage key")
     (fun (k : Bytes32) => dataJson k.toList) _
-    (fun k _ => fixed_dataJson "storage key" k false)]
+    (fun k _ => fixedBytes_dataJson "storage key" k false)]
   rfl
 
 /-- The reader of authorizations reads back the authorization that its writer writes. -/

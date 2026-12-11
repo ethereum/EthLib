@@ -1299,13 +1299,14 @@ theorem oid_ok_iff {value : Value} {bytes : ByteArray} :
 /-! ## The certificate subset -/
 
 /-- A value of a tag other than 48 and 49 is validated by the primitive check. -/
-private theorem validate_eq_primitive {value : Value} (h : value.tag ≠ 48 ∧ value.tag ≠ 49) :
-    validate value = primitive value := by
+private theorem validate_eq_validatePrimitive {value : Value}
+    (h : value.tag ≠ 48 ∧ value.tag ≠ 49) :
+    validate value = validatePrimitive value := by
   rw [validate, ite_eq_right (fun h' => h'.elim h.1 h.2)]
 
 /-- A value of tag 1 passes the primitive check exactly when its content is 00 or FF. -/
-private theorem primitive_boolean_ok_iff {value : Value} (tag : value.tag = 1) :
-    primitive value = .ok () ↔
+private theorem validatePrimitive_boolean_ok_iff {value : Value} (tag : value.tag = 1) :
+    validatePrimitive value = .ok () ↔
       value.content.data.toList = [0x00] ∨ value.content.data.toList = [0xFF] := by
   have hb : (∃ b, boolean value = .ok b) ↔
       value.content.data.toList = [0x00] ∨ value.content.data.toList = [0xFF] := by
@@ -1316,69 +1317,69 @@ private theorem primitive_boolean_ok_iff {value : Value} (tag : value.tag = 1) :
     · rintro (h | h)
       · exact ⟨false, by simp [h]⟩
       · exact ⟨true, by simp [h]⟩
-  rw [← hb, primitive, tag]
+  rw [← hb, validatePrimitive, tag]
   cases boolean value <;> simp [bind, Except.bind, pure, Except.pure]
 
 /-- A value of tag 3 passes the primitive check exactly when its contents do. -/
-private theorem primitive_bitString {value : Value} (tag : value.tag = 3) :
-    primitive value = validBits value.content := by
-  rw [primitive, tag]
+private theorem validatePrimitive_bitString {value : Value} (tag : value.tag = 3) :
+    validatePrimitive value = validBits value.content := by
+  rw [validatePrimitive, tag]
   rfl
 
 /-- A value of tag 30 passes the primitive check exactly when it writes scalar values.
 
 Each takes two octets. -/
-private theorem primitive_bmpString_ok_iff {value : Value} (tag : value.tag = 30) :
-    primitive value = .ok () ↔ ∃ chars : List Nat,
+private theorem validatePrimitive_bmpString_ok_iff {value : Value} (tag : value.tag = 30) :
+    validatePrimitive value = .ok () ↔ ∃ chars : List Nat,
       (∀ c ∈ chars, c < 256 ^ 2 ∧ c ≤ 0x10FFFF ∧ (c < 0xD800 ∨ 0xDFFF < c)) ∧
       value.content.data.toList = chars.flatMap (fun x => (ByteOrder.toBE 2 x).toList) := by
-  rw [← fixedString_eq_true_iff (by decide), primitive, tag]
+  rw [← fixedString_eq_true_iff (by decide), validatePrimitive, tag]
   split <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 /-- A value of tag 28 passes the primitive check exactly when it writes scalar values.
 
 Each takes four octets. -/
-private theorem primitive_universalString_ok_iff {value : Value} (tag : value.tag = 28) :
-    primitive value = .ok () ↔ ∃ chars : List Nat,
+private theorem validatePrimitive_universalString_ok_iff {value : Value} (tag : value.tag = 28) :
+    validatePrimitive value = .ok () ↔ ∃ chars : List Nat,
       (∀ c ∈ chars, c < 256 ^ 4 ∧ c ≤ 0x10FFFF ∧ (c < 0xD800 ∨ 0xDFFF < c)) ∧
       value.content.data.toList = chars.flatMap (fun x => (ByteOrder.toBE 4 x).toList) := by
-  rw [← fixedString_eq_true_iff (by decide), primitive, tag]
+  rw [← fixedString_eq_true_iff (by decide), validatePrimitive, tag]
   split <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 /-- A value of tag 1 passes validation exactly when its content is the octet 00 or the octet FF. -/
 theorem validate_boolean_ok_iff {value : Value} (tag : value.tag = 1) :
     validate value = .ok () ↔
       value.content.data.toList = [0x00] ∨ value.content.data.toList = [0xFF] := by
-  rw [validate_eq_primitive (by simp [tag])]
-  exact primitive_boolean_ok_iff tag
+  rw [validate_eq_validatePrimitive (by simp [tag])]
+  exact validatePrimitive_boolean_ok_iff tag
 
 /-- A value of tag 3 passes validation exactly when its contents are those of a BIT STRING. -/
 theorem validate_bitString {value : Value} (tag : value.tag = 3) :
     validate value = validBits value.content := by
-  rw [validate_eq_primitive (by simp [tag])]
-  exact primitive_bitString tag
+  rw [validate_eq_validatePrimitive (by simp [tag])]
+  exact validatePrimitive_bitString tag
 
 /-- A BMPString passes validation exactly when it writes Unicode scalar values, two octets each. -/
 theorem validate_bmpString_ok_iff {value : Value} (tag : value.tag = 30) :
     validate value = .ok () ↔ ∃ chars : List Nat,
       (∀ c ∈ chars, c < 256 ^ 2 ∧ c ≤ 0x10FFFF ∧ (c < 0xD800 ∨ 0xDFFF < c)) ∧
       value.content.data.toList = chars.flatMap (fun x => (ByteOrder.toBE 2 x).toList) := by
-  rw [validate_eq_primitive (by simp [tag])]
-  exact primitive_bmpString_ok_iff tag
+  rw [validate_eq_validatePrimitive (by simp [tag])]
+  exact validatePrimitive_bmpString_ok_iff tag
 
 /-- A UniversalString passes validation exactly when it writes scalar values, four octets each. -/
 theorem validate_universalString_ok_iff {value : Value} (tag : value.tag = 28) :
     validate value = .ok () ↔ ∃ chars : List Nat,
       (∀ c ∈ chars, c < 256 ^ 4 ∧ c ≤ 0x10FFFF ∧ (c < 0xD800 ∨ 0xDFFF < c)) ∧
       value.content.data.toList = chars.flatMap (fun x => (ByteOrder.toBE 4 x).toList) := by
-  rw [validate_eq_primitive (by simp [tag])]
-  exact primitive_universalString_ok_iff tag
+  rw [validate_eq_validatePrimitive (by simp [tag])]
+  exact validatePrimitive_universalString_ok_iff tag
 
 /-- A value of tag 6 passes the primitive check exactly when it is subidentifiers.
 
 Each has bit 8 set on all its octets but the last, and a first octet other than 80. -/
-private theorem primitive_oid_ok_iff {value : Value} (tag : value.tag = 6) :
-    primitive value = .ok () ↔
+private theorem validatePrimitive_oid_ok_iff {value : Value} (tag : value.tag = 6) :
+    validatePrimitive value = .ok () ↔
       ∃ parts : List (List UInt8), parts ≠ [] ∧ value.content.data.toList = parts.flatten ∧
         ∀ p ∈ parts, p.head? ≠ some 0x80 ∧ ∃ init last, p = init ++ [last] ∧
           (∀ b ∈ init, 0x80 ≤ b.toNat) ∧ last.toNat < 0x80 := by
@@ -1387,26 +1388,26 @@ private theorem primitive_oid_ok_iff {value : Value} (tag : value.tag = 6) :
         ∃ init last, p = init ++ [last] ∧ (∀ b ∈ init, 0x80 ≤ b.toNat) ∧
           last.toNat < 0x80 := by
     simp only [oid_ok_iff, tag, true_and, exists_eq_left]
-  rw [← ho, primitive, tag]
+  rw [← ho, validatePrimitive, tag]
   cases oid value <;> simp [bind, Except.bind, pure, Except.pure]
 
 /-- A value of tag 5 passes the primitive check exactly when its content is empty.
 
 That is the NULL of X.690 §8.8.2. -/
-private theorem primitive_null_ok_iff {value : Value} (tag : value.tag = 5) :
-    primitive value = .ok () ↔ value.content.data.toList = [] := by
+private theorem validatePrimitive_null_ok_iff {value : Value} (tag : value.tag = 5) :
+    validatePrimitive value = .ok () ↔ value.content.data.toList = [] := by
   have hsize : value.content.size = value.content.data.toList.length := by
     rw [Array.length_toList]
     rfl
-  rw [primitive, tag]
+  rw [validatePrimitive, tag]
   simp only [ByteArray.isEmpty, hsize, beq_iff_eq, List.length_eq_zero_iff]
   split <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 /-- A value of tag 12 passes the primitive check exactly when it is UTF-8 characters.
 
 That is the UTF8String of X.690 §8.23.10. -/
-private theorem primitive_utf8String_ok_iff {value : Value} (tag : value.tag = 12) :
-    primitive value = .ok () ↔
+private theorem validatePrimitive_utf8String_ok_iff {value : Value} (tag : value.tag = 12) :
+    validatePrimitive value = .ok () ↔
       ∃ chars : List Char, value.content = chars.utf8Encode := by
   have hv : (String.fromUTF8? value.content).isSome = true ↔
       ∃ chars : List Char, value.content = chars.utf8Encode := by
@@ -1417,7 +1418,7 @@ private theorem primitive_utf8String_ok_iff {value : Value} (tag : value.tag = 1
     · simp only [String.fromUTF8?, h, dite_false, Option.isSome_none, Bool.false_eq_true,
         false_iff, not_exists]
       exact fun chars hc => h ⟨chars, hc⟩
-  rw [← hv, primitive, tag]
+  rw [← hv, validatePrimitive, tag]
   split <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 /-- The marks of PrintableString besides the letters and digits (X.680 §41.4). -/
@@ -1442,14 +1443,14 @@ private theorem printable_iff (b : UInt8) :
 /-- A value of tag 19 passes the primitive check exactly when it is PrintableString.
 
 Each octet is then a Latin letter, a digit, a space or one of `'()+,-./:=?` (X.680 §41.4). -/
-private theorem primitive_printableString_ok_iff {value : Value}
+private theorem validatePrimitive_printableString_ok_iff {value : Value}
     (tag : value.tag = 19) :
-    primitive value = .ok () ↔ ∀ b ∈ value.content.data.toList,
+    validatePrimitive value = .ok () ↔ ∀ b ∈ value.content.data.toList,
       (Char.ofNat b.toNat).isAlphanum ∨
         Char.ofNat b.toNat ∈ [' ', '\'', '(', ')', '+', ',', '-', '.', '/', ':', '=', '?'] := by
   simp only [show [' ', '\'', '(', ')', '+', ',', '-', '.', '/', ':', '=', '?'] = printableMarks
     from rfl, ← printable_iff]
-  rw [← List.all_eq_true, primitive, tag]
+  rw [← List.all_eq_true, validatePrimitive, tag]
   split <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 /-- A value of tag 2 passes the primitive check exactly when it is a DER INTEGER.
@@ -1457,12 +1458,12 @@ private theorem primitive_printableString_ok_iff {value : Value}
 Its content has one octet or more (X.690 §8.3.1).
 
 With two octets or more, its first nine bits are neither all zero nor all one (X.690 §8.3.2). -/
-private theorem primitive_integer_ok_iff {value : Value} (tag : value.tag = 2) :
-    primitive value = .ok () ↔ value.content.data.toList ≠ [] ∧
+private theorem validatePrimitive_integer_ok_iff {value : Value} (tag : value.tag = 2) :
+    validatePrimitive value = .ok () ↔ value.content.data.toList ≠ [] ∧
       ∀ first next rest, value.content.data.toList = first :: next :: rest →
         ¬(first = 0x00 ∧ next.toNat < 0x80) ∧ ¬(first = 0xFF ∧ 0x80 ≤ next.toNat) := by
-  have step : primitive value = (do let _ ← integer value; pure ()) := by
-    rw [primitive, tag]
+  have step : validatePrimitive value = (do let _ ← integer value; pure ()) := by
+    rw [validatePrimitive, tag]
     rfl
   rw [step, integer]
   simp only [tag, bne_self_eq_false, Bool.false_eq_true, ite_false]
@@ -1485,20 +1486,20 @@ private theorem primitive_integer_ok_iff {value : Value} (tag : value.tag = 2) :
       exact ⟨fun h => hr (.inl h), fun h => hr (.inr h)⟩
 
 /-- A value of tag 4 passes the primitive check whatever its content. -/
-private theorem primitive_octetString {value : Value} (tag : value.tag = 4) :
-    primitive value = .ok () := by
-  rw [primitive, tag]
+private theorem validatePrimitive_octetString {value : Value} (tag : value.tag = 4) :
+    validatePrimitive value = .ok () := by
+  rw [validatePrimitive, tag]
   rfl
 
 /-- A value of tag 22 passes the primitive check exactly when each octet is below 128.
 
 Those are the 128 characters of IA5, one octet each. -/
-private theorem primitive_ia5String_ok_iff {value : Value} (tag : value.tag = 22) :
-    primitive value = .ok () ↔ ∀ b ∈ value.content.data.toList, b.toNat < 0x80 := by
+private theorem validatePrimitive_ia5String_ok_iff {value : Value} (tag : value.tag = 22) :
+    validatePrimitive value = .ok () ↔ ∀ b ∈ value.content.data.toList, b.toNat < 0x80 := by
   have hall : (value.content.data.toList.all fun b => decide (b.toNat < 128)) = true ↔
       ∀ b ∈ value.content.data.toList, b.toNat < 0x80 := by
     simp only [List.all_eq_true, decide_eq_true_eq]
-  rw [← hall, primitive, tag]
+  rw [← hall, validatePrimitive, tag]
   split <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 /-- A value of any tag outside the certificate subset fails the primitive check by its tag.
@@ -1508,10 +1509,10 @@ The subset is BOOLEAN, INTEGER, BIT STRING, OCTET STRING, NULL and OBJECT IDENTI
 It also holds the UTF8String, PrintableString, IA5String, UniversalString and BMPString.
 
 The constructed SEQUENCE and SET have identifier octets 48 and 49. -/
-private theorem primitive_eq_error_tag {value : Value}
+private theorem validatePrimitive_eq_error_tag {value : Value}
     (tag : value.tag.toNat ∉ [1, 2, 3, 4, 5, 6, 12, 19, 22, 28, 30, 48, 49]) :
-    primitive value = .error (.tag none value.tag) := by
-  rw [primitive]
+    validatePrimitive value = .error (.tag none value.tag) := by
+  rw [validatePrimitive]
   split <;> simp_all <;> rfl
 
 /-- A value of tag 6 passes validation exactly when its content is one or more subidentifiers.
@@ -1522,20 +1523,20 @@ theorem validate_oid_ok_iff {value : Value} (tag : value.tag = 6) :
       ∃ parts : List (List UInt8), parts ≠ [] ∧ value.content.data.toList = parts.flatten ∧
         ∀ p ∈ parts, p.head? ≠ some 0x80 ∧ ∃ init last, p = init ++ [last] ∧
           (∀ b ∈ init, 0x80 ≤ b.toNat) ∧ last.toNat < 0x80 := by
-  rw [validate_eq_primitive (by simp [tag])]
-  exact primitive_oid_ok_iff tag
+  rw [validate_eq_validatePrimitive (by simp [tag])]
+  exact validatePrimitive_oid_ok_iff tag
 
 /-- A NULL passes validation exactly when its content is empty (X.690 §8.8.2). -/
 theorem validate_null_ok_iff {value : Value} (tag : value.tag = 5) :
     validate value = .ok () ↔ value.content.data.toList = [] := by
-  rw [validate_eq_primitive (by simp [tag])]
-  exact primitive_null_ok_iff tag
+  rw [validate_eq_validatePrimitive (by simp [tag])]
+  exact validatePrimitive_null_ok_iff tag
 
 /-- A UTF8String passes validation exactly when it is the UTF-8 encoding of some characters. -/
 theorem validate_utf8String_ok_iff {value : Value} (tag : value.tag = 12) :
     validate value = .ok () ↔ ∃ chars : List Char, value.content = chars.utf8Encode := by
-  rw [validate_eq_primitive (by simp [tag])]
-  exact primitive_utf8String_ok_iff tag
+  rw [validate_eq_validatePrimitive (by simp [tag])]
+  exact validatePrimitive_utf8String_ok_iff tag
 
 /-- A PrintableString passes validation exactly when each octet is one of its characters.
 
@@ -1544,8 +1545,8 @@ theorem validate_printableString_ok_iff {value : Value} (tag : value.tag = 19) :
     validate value = .ok () ↔ ∀ b ∈ value.content.data.toList,
       (Char.ofNat b.toNat).isAlphanum ∨
         Char.ofNat b.toNat ∈ [' ', '\'', '(', ')', '+', ',', '-', '.', '/', ':', '=', '?'] := by
-  rw [validate_eq_primitive (by simp [tag])]
-  exact primitive_printableString_ok_iff tag
+  rw [validate_eq_validatePrimitive (by simp [tag])]
+  exact validatePrimitive_printableString_ok_iff tag
 
 /-- An INTEGER passes validation exactly when its content is the fewest octets of its value.
 
@@ -1556,21 +1557,21 @@ theorem validate_integer_ok_iff {value : Value} (tag : value.tag = 2) :
     validate value = .ok () ↔ value.content.data.toList ≠ [] ∧
       ∀ first next rest, value.content.data.toList = first :: next :: rest →
         ¬(first = 0x00 ∧ next.toNat < 0x80) ∧ ¬(first = 0xFF ∧ 0x80 ≤ next.toNat) := by
-  rw [validate_eq_primitive (by simp [tag])]
-  exact primitive_integer_ok_iff tag
+  rw [validate_eq_validatePrimitive (by simp [tag])]
+  exact validatePrimitive_integer_ok_iff tag
 
 /-- An OCTET STRING passes validation whatever its content (X.690 §8.7.2). -/
 theorem validate_octetString {value : Value} (tag : value.tag = 4) : validate value = .ok () := by
-  rw [validate_eq_primitive (by simp [tag])]
-  exact primitive_octetString tag
+  rw [validate_eq_validatePrimitive (by simp [tag])]
+  exact validatePrimitive_octetString tag
 
 /-- An IA5String passes validation exactly when each octet is below 128.
 
 Those are the 128 characters of IA5, one octet each (X.680 §41.1, Table 8). -/
 theorem validate_ia5String_ok_iff {value : Value} (tag : value.tag = 22) :
     validate value = .ok () ↔ ∀ b ∈ value.content.data.toList, b.toNat < 0x80 := by
-  rw [validate_eq_primitive (by simp [tag])]
-  exact primitive_ia5String_ok_iff tag
+  rw [validate_eq_validatePrimitive (by simp [tag])]
+  exact validatePrimitive_ia5String_ok_iff tag
 
 /-- A value of a tag outside the certificate subset fails validation with a tag error.
 
@@ -1578,8 +1579,8 @@ The error names that tag, and no expected one. -/
 theorem validate_eq_error_tag {value : Value}
     (tag : value.tag.toNat ∉ [1, 2, 3, 4, 5, 6, 12, 19, 22, 28, 30, 48, 49]) :
     validate value = .error (.tag none value.tag) := by
-  rw [validate_eq_primitive ⟨fun h => tag (by simp [h]), fun h => tag (by simp [h])⟩]
-  exact primitive_eq_error_tag tag
+  rw [validate_eq_validatePrimitive ⟨fun h => tag (by simp [h]), fun h => tag (by simp [h])⟩]
+  exact validatePrimitive_eq_error_tag tag
 
 /-! ## SEQUENCE and SET OF -/
 
@@ -1903,10 +1904,10 @@ private theorem walk_ok_iff : ∀ (fuel : Nat) (input : ByteArray) (hs : List He
           exact hf g' hg'
         · exact hr g hg
   · simp only [validate.walk, ite_eq_right ht]
-    have hval : validate (h.value input) = primitive (h.value input) :=
-      validate_eq_primitive (by simpa [Header.value, not_or] using ht)
+    have hval : validate (h.value input) = validatePrimitive (h.value input) :=
+      validate_eq_validatePrimitive (by simpa [Header.value, not_or] using ht)
     rw [hval]
-    cases hp : primitive (h.value input) with
+    cases hp : validatePrimitive (h.value input) with
     | error e => simp
     | ok u =>
       simp only [true_and]

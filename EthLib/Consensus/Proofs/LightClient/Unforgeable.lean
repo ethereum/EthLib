@@ -63,20 +63,20 @@ structure Adversary (preset : Preset) (fork : Fork) where
 /-- The keys of the members whose bit is set, as bytes. -/
 def Forgery.signers (f : Forgery preset fork) : List ByteArray :=
   ((f.store.signatureCommittee f.update).participantKeys f.update.syncAggregate).toList.map
-    (packBytes ·.bytes)
+    (bytesOfVector ·.bytes)
 
 /-- The message that the signers sign: the signing root of the update, as bytes.
 
 If the root cannot be computed, the light client rejects the update, and it is empty. -/
 def Forgery.message (f : Forgery preset fork) : ByteArray :=
   match syncCommitteeSigningRoot f.config f.update f.genesisValidatorsRoot with
-  | .ok root => packBytes root
+  | .ok root => bytesOfVector root
   | .error _ => .empty
 
 /-- The forgery read as an aggregate forgery: signers with proofs, the message, the signature. -/
 def Forgery.toAggregate (f : Forgery preset fork) :
     List (ByteArray × ByteArray) × ByteArray × ByteArray :=
-  (f.signers.zip f.proofs, f.message, packBytes f.update.syncAggregate.syncCommitteeSignature)
+  (f.signers.zip f.proofs, f.message, bytesOfVector f.update.syncAggregate.syncCommitteeSignature)
 
 /-- The checks of the light client, with the oracle's hash `h` of the message `msg`.
 
@@ -86,7 +86,8 @@ The light client never checks a single signature, so that check rejects. -/
 noncomputable def oracleChecks (msg : ByteArray) (h : G2Sub) : SignatureChecks where
   verify _ _ _ := false
   fastAggregateVerify keys m sig :=
-    decide (m = msg) && byteFastAggregateVerify (keys.map (packBytes ·.bytes)) (packBytes sig) h
+    decide (m = msg) && byteFastAggregateVerify (keys.map (bytesOfVector ·.bytes))
+        (bytesOfVector sig) h
 
 /-- With the hash to `G2` of the message, the aggregate check is the light client's. -/
 theorem oracleChecks_hashPoint (msg : ByteArray) (keys : Array BLSPubkey) (sig : BLSSignature) :
@@ -102,7 +103,8 @@ theorem validateLightClientUpdate_oracleChecks {config : Config}
     {store : LightClientStore preset fork} {update : LightClientUpdate preset fork}
     {currentSlot : Slot} {genesisValidatorsRoot : Root} {root : Root}
     (rooted : syncCommitteeSigningRoot config update genesisValidatorsRoot = .ok root) :
-    validateLightClientUpdate config (oracleChecks (packBytes root) (hashPoint (packBytes root)))
+    validateLightClientUpdate config
+        (oracleChecks (bytesOfVector root) (hashPoint (bytesOfVector root)))
         store update currentSlot genesisValidatorsRoot =
       validateLightClientUpdate config SignatureChecks.bls store update currentSlot
         genesisValidatorsRoot := by
@@ -169,14 +171,14 @@ theorem byteWins_of_wins {pk : G1Sub} {signed : List ByteArray} {f : Forgery pre
   simp only [wins, Bool.and_eq_true, decide_eq_true_eq] at hw
   obtain ⟨⟨⟨⟨⟨hv, hpk⟩, hm⟩, hlen⟩, hlen'⟩, hall⟩ := hw
   obtain ⟨_, _, _, _, r, hr, hfa⟩ := validateLightClientUpdate_proves hv
-  have hmsg : f.message = packBytes r := by simp only [Forgery.message, hr]
+  have hmsg : f.message = bytesOfVector r := by simp only [Forgery.message, hr]
   rw [← hmsg] at hfa
   simp only [oracleChecks, decide_true, Bool.true_and] at hfa
   have hz : (f.signers.zip f.proofs).map Prod.fst = f.signers := List.map_fst_zip hlen.ge
   have hz' : (f.signers.zip f.proofs).length = f.signers.length := by
     simp only [List.length_zip, hlen, Nat.min_self]
   simp only [Pop.byteWins, Forgery.toAggregate, hz, Bool.and_eq_true, decide_eq_true_eq]
-  have hsig : f.signers.toArray = Array.map (packBytes ·.bytes)
+  have hsig : f.signers.toArray = Array.map (bytesOfVector ·.bytes)
       ((f.store.signatureCommittee f.update).participantKeys f.update.syncAggregate) := by
     rw [Forgery.signers, ← Array.toList_map, Array.toArray_toList]
   rw [hsig]

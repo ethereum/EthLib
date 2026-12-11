@@ -140,7 +140,7 @@ def protectAndSign {preset : Preset} (protect : SlashingPolicy preset) (state : 
   | .error error => (.slashable error, state)
   | .ok protection =>
     -- The BLS signature of the signing root under the secret key.
-    match Signatures.sign key (packBytes root) with
+    match Signatures.sign key (bytesOfVector root) with
     | .error error => (.signingFailed error, state)
     -- The record takes the request only with the signature.
     | .ok signature => (.signed signature, { state with slashingProtection := protection })

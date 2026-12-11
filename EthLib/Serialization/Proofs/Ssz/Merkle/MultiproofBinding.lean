@@ -156,7 +156,7 @@ private theorem Accepted.claim {leaves proof : List Bytes} {indices helpers : Li
       have := shiftRight_le (index >>> steps) (Nat.log2 index - steps)
       rwa [← Nat.shiftRight_add, Nat.add_sub_cancel' short, shiftRight_depth claimed.1] at this
     have shallow : Nat.log2 (index >>> steps) ≤ height :=
-      Nat.le_trans (levelOf_mono positive (shiftRight_le index steps)) claimed.2
+      Nat.le_trans (gindexDepthOf_mono positive (shiftRight_le index steps)) claimed.2
     have same := injective _ _ (deep g gMember).1 (deep g gMember).2 positive shallow hsteps
     rw [getHelperIndices_antichain valid.helperIndices index claimedIndex g gMember steps same.symm]
 

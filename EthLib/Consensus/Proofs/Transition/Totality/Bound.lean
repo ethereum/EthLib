@@ -273,7 +273,7 @@ def InactivityScoresMatch (state : BeaconState preset fork) : Prop :=
 /-- Each effective balance is at most the largest one of its validator, at the fork of the state. -/
 def EffectiveBalancesCapped (state : BeaconState preset fork) : Prop :=
   ∀ validator ∈ state.validators.data,
-    validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork validator
+    validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator
 
 /-- From Electra, each queued consolidation names two validators of the registry. -/
 def ConsolidationsInside (state : BeaconState preset fork) : Prop :=
@@ -343,7 +343,7 @@ structure WithinBudget (budget scoreBound : Nat) (state : BeaconState preset for
   matched : BalancesMatch state
   -- Each effective balance is at most the largest one of its validator.
   capped : ∀ validator ∈ state.validators.data,
-    validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork validator
+    validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator
   -- The budget covers the pending deposits.
   --
   -- It also covers the larger of each balance and its effective balance.

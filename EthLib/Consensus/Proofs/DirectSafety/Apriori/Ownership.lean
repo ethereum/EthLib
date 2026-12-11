@@ -426,7 +426,7 @@ def initialPot (x : ForkedBeaconState preset) (high pot index : Nat) : Nat × Na
         if v.withdrawableEpoch.toNat ≤ horizonEnd x high then
           if pot = 2 then min (actualBalanceAt x i) v.effectiveBalance.toNat
           else if pot = 3 && !isActiveValidator v (getCurrentEpoch x.state) then
-            min (actualBalanceAt x i) (withdrawalMaxEffectiveBalance preset x.fork v).toNat -
+            min (actualBalanceAt x i) (maxEffectiveBalanceAtFork preset x.fork v).toNat -
               v.effectiveBalance.toNat
           else 0
         else 0).getD 0)
@@ -471,17 +471,17 @@ def ReserveCut (x : ForkedBeaconState preset) (high : Nat)
       initial.exitEpoch ≠ FAR_FUTURE_EPOCH → u.state.validators.data[i]? = some v →
       (∃ epoch, demandEpoch ≤ epoch ∧ SupportedAt epoch v) →
       max (effectiveAt u i)
-        (min (actualBalanceAt u i) (withdrawalMaxEffectiveBalance preset u.fork v).toNat) ≤
+        (min (actualBalanceAt u i) (maxEffectiveBalanceAtFork preset u.fork v).toNat) ≤
           effectiveAt x i + (held o i ∩ o.endpoint).card) ∧
     (∀ i, InitialPending x high i → i ∉ o.retired →
       FundingRelevant u demandEpoch suffix i → ∀ v,
       u.state.validators.data[i]? = some v →
-      min (actualBalanceAt u i) (withdrawalMaxEffectiveBalance preset u.fork v).toNat ≤
+      min (actualBalanceAt u i) (maxEffectiveBalanceAtFork preset u.fork v).toNat ≤
         (held o i).card) ∧
     (∀ c ∈ suffix, ∀ v, u.state.validators.data[c.sourceIndex.toNat]? = some v →
       v.withdrawableEpoch ≤ demandEpoch → ¬ NewReference x c.sourceIndex.toNat →
       min (actualBalanceAt u c.sourceIndex.toNat)
-        (withdrawalMaxEffectiveBalance preset u.fork v).toNat ≤
+        (maxEffectiveBalanceAtFork preset u.fork v).toNat ≤
           (held o c.sourceIndex.toNat).card) ∧
     (∀ i v, u.state.validators.data[i]? = some v → ¬ NewReference x i →
       (¬ ∃ c ∈ pendingQueue x, c.sourceIndex.toNat = i) →
@@ -492,13 +492,13 @@ def ReserveCut (x : ForkedBeaconState preset) (high : Nat)
         (∃ c ∈ suffix, c.sourceIndex.toNat = i) ∧
           (¬ ∃ c ∈ pendingQueue x, c.sourceIndex.toNat = i)) →
       max (effectiveAt u i)
-        (min (actualBalanceAt u i) (withdrawalMaxEffectiveBalance preset u.fork v).toNat) ≤
+        (min (actualBalanceAt u i) (maxEffectiveBalanceAtFork preset u.fork v).toNat) ≤
           (held o i).card) ∧
     (∀ i, InitialPending x high i → ∀ v initial,
       u.state.validators.data[i]? = some v → x.state.validators.data[i]? = some initial →
       isActiveValidator initial (getCurrentEpoch x.state) → i ∉ o.retired →
       FundingRelevant u demandEpoch suffix i →
-      min (actualBalanceAt u i) (withdrawalMaxEffectiveBalance preset u.fork v).toNat ≤
+      min (actualBalanceAt u i) (maxEffectiveBalanceAtFork preset u.fork v).toNat ≤
         effectiveAt x i + (held o i ∩ o.endpoint).card ∧
       effectiveAt u i ≤ effectiveAt x i + (held o i ∩ o.endpoint).card) ∧
     (∀ i v, u.state.validators.data[i]? = some v → SupportedAt demandEpoch v →

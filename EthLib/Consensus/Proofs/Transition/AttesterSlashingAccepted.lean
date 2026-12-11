@@ -38,7 +38,7 @@ def SignsAttestationAt (config : Config) (checks : SignatureChecks)
   ∃ domain root,
     getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain ∧
       computeSigningRoot data domain = .ok root ∧
-      checks.fastAggregateVerify #[key] (packBytes root) signature = true
+      checks.fastAggregateVerify #[key] (bytesOfVector root) signature = true
 
 /-- The set of one index is that index alone. -/
 private theorem sortedSet_singleton (index : ValidatorIndex) : sortedSet [index] = [index] := by

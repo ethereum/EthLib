@@ -254,7 +254,7 @@ theorem isValidIndexedPayloadAttestation_eq_ok_true_iff {config : Config}
           checks.fastAggregateVerify
             (attestation.attestingIndices.data.toList.filterMap fun index =>
               (state.validators.data[index.toNat]?).map (·.pubkey)).toArray
-            (packBytes root) attestation.signature = true := by
+            (bytesOfVector root) attestation.signature = true := by
   by_cases guard : attestation.attestingIndices.data.toList = [] ∨
       attestation.attestingIndices.data.toList ≠
         attestation.attestingIndices.data.toList.mergeSort (· ≤ ·)
@@ -303,7 +303,7 @@ theorem isValidIndexedPayloadAttestation_call {config : Config} {checks : Signat
         getDomain config state DOMAIN_PTC_ATTESTER
             (some (computeEpochAtSlot preset attestation.data.slot)) = .ok domain ∧
         computeSigningRoot attestation.data domain = .ok root ∧
-        checks.fastAggregateVerify keys (packBytes root) attestation.signature = true := by
+        checks.fastAggregateVerify keys (bytesOfVector root) attestation.signature = true := by
   obtain ⟨-, -, inside, domain, root, domainOk, rootOk, verified⟩ :=
     isValidIndexedPayloadAttestation_eq_ok_true_iff.mp valid
   -- Each index names a validator, so the keys are read.

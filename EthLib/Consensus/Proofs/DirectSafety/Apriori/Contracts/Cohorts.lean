@@ -488,7 +488,7 @@ private theorem prefix_account_regime
         (events.map (floorPartialDebit i)).sum ∧
       effectiveAt outer i.toNat ≤ account.high ∧ account.slashedHigh = none ∧
       max (min (effectiveAt x i.toNat) (actualBalanceAt x i.toNat)) account.high ≤
-        (withdrawalMaxEffectiveBalance preset outer.fork u).toNat := by
+        (maxEffectiveBalanceAtFork preset outer.fork u).toNat := by
   have parameters := guard
   obtain ⟨_, _, _, _, _, _, _, positive, _, delay, _⟩ := parameters
   have localReplay : pre.balanceEvents localHigh = .ok events := by

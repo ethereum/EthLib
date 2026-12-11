@@ -139,7 +139,7 @@ def configOfJson (j : Json) : Result ChainConfig := do
     | rejectArgument none "config: no activations"
   let activations ← activations.toList.mapM activationOfJson
   -- EIP-6122 puts forks by time after forks by block, so none comes before a fork by block.
-  unless activationsOrdered activations do
+  unless blockForksPrecedeTimeForks activations do
     rejectArgument none "config: a fork by block comes after a fork by time"
   let schedules ← match j.getObjValD "blobSchedules" with
     | .arr entries => entries.toList.mapM blobScheduleOfJson

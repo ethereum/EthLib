@@ -82,7 +82,7 @@ def Error.code : Error → UInt32
 A JSON number reads as a natural number when it has no fraction part.
 
 So `1e3` reads as 1000, and `1000.0` is refused. -/
-def readTime (j : Json) (fork : Fork) (name : String) : Except Error (Option Nat) :=
+def readForkTime (j : Json) (fork : Fork) (name : String) : Except Error (Option Nat) :=
   -- The key of a fork's time is its name followed by `Time`, such as `cancunTime`.
   match j.getObjVal? (name ++ "Time") with
   | .error _ => pure none
@@ -103,7 +103,7 @@ def readBlobSchedule (fork : Fork) (v : Json) : Except Error BlobSchedule :=
   | _, _, _ => throw (.blobEntryMalformed fork)
 
 /-- The activation by time that a configuration gives a fork, if it gives one. -/
-def timeOf (config : ChainConfig) (fork : Fork) : Option Nat :=
+def forkTimeOf (config : ChainConfig) (fork : Fork) : Option Nat :=
   config.activations.findSome? fun (other, activation) =>
     match activation with
     | .time time => if other = fork then some time else none
@@ -122,7 +122,7 @@ def readFork (base : ChainConfig) (j blobScheduleObject : Json) (fork : Fork) (n
   -- The file may leave out a time that the base gives.
   --
   -- EIP-7892 requires a time only for a fork after Prague.
-  let time := (← readTime j fork name) <|> timeOf base fork
+  let time := (← readForkTime j fork name) <|> forkTimeOf base fork
   -- The entry of the fork, from Dencun on.
   --
   -- Blob schedules start at Dencun, as in the object of EIP-7840, so an earlier entry is ignored.
@@ -203,7 +203,7 @@ def write (config : ChainConfig) : Json :=
     --
     -- The time of a fork with no name in a file is left out.
     forkNames.filterMap fun (fork, name) =>
-      (timeOf config fork).map fun time => (name ++ "Time", toJson time)
+      (forkTimeOf config fork).map fun time => (name ++ "Time", toJson time)
 
 /-- A configuration that a configuration file holds whole, so that the writer loses nothing. -/
 def Writable (config : ChainConfig) : Prop :=

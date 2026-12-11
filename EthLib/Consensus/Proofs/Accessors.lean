@@ -66,11 +66,11 @@ theorem maxEffectiveBalancesAligned_minimal : MaxEffectiveBalancesAligned Preset
   decide
 
 /-- With aligned largest values in the preset, the largest of each validator is aligned. -/
-theorem withdrawalMaxEffectiveBalance_aligned (maxAligned : MaxEffectiveBalancesAligned preset)
+theorem maxEffectiveBalanceAtFork_aligned (maxAligned : MaxEffectiveBalancesAligned preset)
     (validator : Validator) :
-    withdrawalMaxEffectiveBalance preset fork validator % preset.EFFECTIVE_BALANCE_INCREMENT =
+    maxEffectiveBalanceAtFork preset fork validator % preset.EFFECTIVE_BALANCE_INCREMENT =
       0 := by
-  unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance
+  unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance
   split
   · split
     · exact maxAligned.2.2
@@ -78,19 +78,19 @@ theorem withdrawalMaxEffectiveBalance_aligned (maxAligned : MaxEffectiveBalances
   · exact maxAligned.1
 
 /-- The largest effective balance of a validator depends only on whether it compounds. -/
-theorem withdrawalMaxEffectiveBalance_of_compounding {old new : Validator}
+theorem maxEffectiveBalanceAtFork_of_compounding {old new : Validator}
     (same : hasCompoundingWithdrawalCredential new = hasCompoundingWithdrawalCredential old) :
-    withdrawalMaxEffectiveBalance preset fork new =
-      withdrawalMaxEffectiveBalance preset fork old := by
-  unfold withdrawalMaxEffectiveBalance getMaxEffectiveBalance
+    maxEffectiveBalanceAtFork preset fork new =
+      maxEffectiveBalanceAtFork preset fork old := by
+  unfold maxEffectiveBalanceAtFork getMaxEffectiveBalance
   rw [same]
 
 /-- The largest effective balance of a validator depends only on its credentials. -/
-theorem withdrawalMaxEffectiveBalance_of_credentials {old new : Validator}
+theorem maxEffectiveBalanceAtFork_of_credentials {old new : Validator}
     (same : new.withdrawalCredentials = old.withdrawalCredentials) :
-    withdrawalMaxEffectiveBalance preset fork new =
-      withdrawalMaxEffectiveBalance preset fork old :=
-  withdrawalMaxEffectiveBalance_of_compounding (by
+    maxEffectiveBalanceAtFork preset fork new =
+      maxEffectiveBalanceAtFork preset fork old :=
+  maxEffectiveBalanceAtFork_of_compounding (by
     unfold hasCompoundingWithdrawalCredential
     rw [same])
 

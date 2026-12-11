@@ -50,7 +50,7 @@ private theorem blockAccessFields_mkObj {pairs : List (String × Json)}
 theorem storageWordOfJson_wordJson (word : U256) :
     storageWordOfJson (wordJson word) = .ok word := by
   unfold storageWordOfJson wordJson hash32
-  rw [fixed_dataJson]
+  rw [fixedBytes_dataJson]
   change Except.ok (U256.fromBeBytes (U256.toBeBytes word)) = .ok word
   rw [U256.fromBeBytes_toBeBytes]
 

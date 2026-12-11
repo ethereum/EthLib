@@ -77,7 +77,7 @@ theorem of_getPayload_eq_ok {config : ChainConfig} {setup : TrustedSetup}
       config.activeFork r.stored.built.block.header.number
         r.stored.built.block.header.timestamp.toNat = some r.stored.fork ∧
       acceptsGetPayloadFork version r.stored.fork = true ∧
-      requestsOfFork r.stored.fork r.stored.built.requests = true ∧
+      requestsFitFork r.stored.fork r.stored.built.requests = true ∧
       r.stored.built.blockValue < 2 ^ 256 ∧
       payloadOfBlock r.stored.built.block = some r.payload ∧
       (∃ block, r.stored.blockOfPayload r.payload = .ok block) ∧
@@ -182,11 +182,11 @@ theorem getPayload_eq_error_of_acceptsGetPayloadFork_eq_false (hs : store id = s
   simp [getPayload, hs, hf, hv, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
 /-- A build whose stored requests do not have the shape of its fork is refused. -/
-theorem getPayload_eq_error_of_requestsOfFork_eq_false (hs : store id = some stored)
+theorem getPayload_eq_error_of_requestsFitFork_eq_false (hs : store id = some stored)
     (hf : config.activeFork stored.built.block.header.number
       stored.built.block.header.timestamp.toNat = some stored.fork)
     (hv : acceptsGetPayloadFork version stored.fork = true)
-    (hr : requestsOfFork stored.fork stored.built.requests = false) :
+    (hr : requestsFitFork stored.fork stored.built.requests = false) :
     getPayload config setup store version id = .error .requests := by
   simp [getPayload, hs, hf, hv, hr, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
@@ -195,7 +195,7 @@ theorem getPayload_eq_error_of_blockValue_ge (hs : store id = some stored)
     (hf : config.activeFork stored.built.block.header.number
       stored.built.block.header.timestamp.toNat = some stored.fork)
     (hv : acceptsGetPayloadFork version stored.fork = true)
-    (hr : requestsOfFork stored.fork stored.built.requests = true)
+    (hr : requestsFitFork stored.fork stored.built.requests = true)
     (hb : ¬stored.built.blockValue < 2 ^ 256) :
     getPayload config setup store version id = .error (.blockValue stored.built.blockValue) := by
   simp [getPayload, hs, hf, hv, hr, hb, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
@@ -205,7 +205,7 @@ theorem getPayload_eq_error_of_payloadOfBlock_eq_none (hs : store id = some stor
     (hf : config.activeFork stored.built.block.header.number
       stored.built.block.header.timestamp.toNat = some stored.fork)
     (hv : acceptsGetPayloadFork version stored.fork = true)
-    (hr : requestsOfFork stored.fork stored.built.requests = true)
+    (hr : requestsFitFork stored.fork stored.built.requests = true)
     (hb : stored.built.blockValue < 2 ^ 256)
     (hp : payloadOfBlock stored.built.block = none) :
     getPayload config setup store version id = .error .noPayload := by
@@ -218,7 +218,7 @@ theorem getPayload_eq_error_of_blockOfPayload_eq_error
     (hf : config.activeFork stored.built.block.header.number
       stored.built.block.header.timestamp.toNat = some stored.fork)
     (hv : acceptsGetPayloadFork version stored.fork = true)
-    (hr : requestsOfFork stored.fork stored.built.requests = true)
+    (hr : requestsFitFork stored.fork stored.built.requests = true)
     (hb : stored.built.blockValue < 2 ^ 256)
     (hp : payloadOfBlock stored.built.block = some payload)
     (hh : stored.blockOfPayload payload = .error error) :
@@ -234,7 +234,7 @@ theorem getPayload_eq_error_of_validateBlobs_eq_error
     (hf : config.activeFork stored.built.block.header.number
       stored.built.block.header.timestamp.toNat = some stored.fork)
     (hv : acceptsGetPayloadFork version stored.fork = true)
-    (hr : requestsOfFork stored.fork stored.built.requests = true)
+    (hr : requestsFitFork stored.fork stored.built.requests = true)
     (hb : stored.built.blockValue < 2 ^ 256)
     (hp : payloadOfBlock stored.built.block = some payload)
     (hh : stored.blockOfPayload payload = .ok block)
@@ -259,7 +259,7 @@ theorem getPayloadParams_eq_ok_iff {params : Lean.Json} {id : PayloadId} :
     | [] => simp [bind, Except.bind, pure, Except.pure]
     | [j] =>
       simp only [Lean.Json.arr.injEq, Array.mk.injEq, List.cons.injEq, and_true,
-        ← Serialization.JsonRpc.fixed_false_eq_ok_iff (what := "payloadId")]
+        ← Serialization.JsonRpc.fixedBytes_false_eq_ok_iff (what := "payloadId")]
       simp [bind, Except.bind, pure, Except.pure]
     | _ :: _ :: _ => simp [bind, Except.bind, pure, Except.pure]
   | _ => simp [getPayloadParams, Serialization.JsonRpc.paramsArray, bind, Except.bind]
@@ -293,21 +293,21 @@ theorem blobsBundleOfJson_json (version : Nat) (b : BlobsBundle)
     (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
   -- A commitment is written as its bytes, and read back as the bytes it holds.
   have commitments : Serialization.JsonRpc.array "commitments"
-      (Serialization.JsonRpc.fixed "commitment" 48)
+      (Serialization.JsonRpc.fixedBytes "commitment" 48)
       (Serialization.JsonRpc.listJson (Serialization.JsonRpc.dataJson ·.bytes.toList)
         b.commitments) = .ok (b.commitments.map (·.bytes)) := by
-    have read := Serialization.JsonRpc.array_fixed_listJson "commitments" "commitment"
+    have read := Serialization.JsonRpc.array_fixedBytes_listJson "commitments" "commitment"
       (b.commitments.map (·.bytes))
     simpa [Serialization.JsonRpc.listJson, Array.map_map, Function.comp_def] using read
   -- A proof is written as its bytes, and read back as the bytes it holds.
   have proofs : Serialization.JsonRpc.array "proofs"
-      (Serialization.JsonRpc.fixed "proof" 48)
+      (Serialization.JsonRpc.fixedBytes "proof" 48)
       (Serialization.JsonRpc.listJson (Serialization.JsonRpc.dataJson ·.bytes.toList)
         b.proofs) = .ok (b.proofs.map (·.bytes)) := by
-    have read := Serialization.JsonRpc.array_fixed_listJson "proofs" "proof"
+    have read := Serialization.JsonRpc.array_fixedBytes_listJson "proofs" "proof"
       (b.proofs.map (·.bytes))
     simpa [Serialization.JsonRpc.listJson, Array.map_map, Function.comp_def] using read
-  simp only [hfs, hex, r1, r2, r3, Serialization.JsonRpc.array_fixed_listJson, commitments,
+  simp only [hfs, hex, r1, r2, r3, Serialization.JsonRpc.array_fixedBytes_listJson, commitments,
     proofs, Json.liftM_ok, bind, Except.bind, ite_true]
   simp [List.map_map, Function.comp_def]
   cases b
@@ -359,19 +359,20 @@ private theorem resultPayloadOfJson_payloadJson {fork : Fork} (r : GetPayloadRes
   · obtain rfl := hv4.mpr hg
     obtain ⟨any, hany, hat⟩ := Json.payloadV4_executionPayloadV4Json r.payload
       (r.blockAccessList hg) (r.slotNumber hg) (Std.le_trans (by decide) hg) extra
-    have h1 : Json.since "blockAccessList" (some (r.blockAccessList hg)) =
-        .ok r.blockAccessList := Json.since_eq_ok_iff.mpr (by simp [sinceValue, hg])
-    have h2 : Json.since "slotNumber" (some (r.slotNumber hg)) = .ok r.slotNumber :=
-      Json.since_eq_ok_iff.mpr (by simp [sinceValue, hg])
+    have h1 : Json.sinceOfOption "blockAccessList" (some (r.blockAccessList hg)) =
+        .ok r.blockAccessList := Json.sinceOfOption_eq_ok_iff.mpr (by simp [sinceValue, hg])
+    have h2 : Json.sinceOfOption "slotNumber" (some (r.slotNumber hg)) = .ok r.slotNumber :=
+      Json.sinceOfOption_eq_ok_iff.mpr (by simp [sinceValue, hg])
     simp only [resultPayloadOfJson, GetPayloadResult.payloadJson, hg, dite_true, ite_true, hany,
       hat, Functor.map, Except.map, bind, Except.bind, Option.map, h1, h2, pure, Except.pure]
   · have hf : v4 = false := by simpa [hg] using hv4
     subst hf
     obtain ⟨any, hany, hat⟩ := Json.anyPayload_executionPayloadJson r.payload extra
-    have h1 : Json.since "blockAccessList" (none : Option ByteArray) = .ok r.blockAccessList :=
-      Json.since_eq_ok_iff.mpr (by simp [sinceValue, hg])
-    have h2 : Json.since "slotNumber" (none : Option UInt64) = .ok r.slotNumber :=
-      Json.since_eq_ok_iff.mpr (by simp [sinceValue, hg])
+    have h1 : Json.sinceOfOption "blockAccessList" (none : Option ByteArray) = .ok
+        r.blockAccessList :=
+      Json.sinceOfOption_eq_ok_iff.mpr (by simp [sinceValue, hg])
+    have h2 : Json.sinceOfOption "slotNumber" (none : Option UInt64) = .ok r.slotNumber :=
+      Json.sinceOfOption_eq_ok_iff.mpr (by simp [sinceValue, hg])
     simp only [resultPayloadOfJson, GetPayloadResult.payloadJson, hg, dite_false, hany,
       Bool.false_eq_true, ite_false,
       hat, Functor.map, Except.map, bind, Except.bind, Option.map, h1, h2, pure, Except.pure]
@@ -493,7 +494,7 @@ theorem getPayloadResultOfJson_json {r : GetPayloadResponse}
         (Serialization.JsonRpc.dataJson ·.data.toList) r.stored.built.requests)
         (by simp [hL, her, h4])
       have hvr : validRequests r.stored.built.requests = true := by
-        simpa [requestsOfFork, hpec h4] using hreq
+        simpa [requestsFitFork, hpec h4] using hreq
       simp only [h3, h4, r3, r4, r5, hbj, Serialization.JsonRpc.array_bytes_listJson, hvr,
         Json.liftM_ok, ite_true, Functor.map, Except.map, Json.lift, Serialization.JsonRpc.bool,
         Except.mapError, pure, Except.pure]
@@ -526,7 +527,7 @@ The checks then give the stored block, at the fork of the build. -/
 theorem checkNewPayload_of_getPayload {r : GetPayloadResponse} {version' : Nat}
     (h : getPayload config setup store version id = .ok r)
     (hBlock : r.stored.blockOfPayload r.payload = .ok r.stored.built.block)
-    (accepts : acceptsFork version' r.stored.fork = true) :
+    (accepts : acceptsNewPayloadFork version' r.stored.fork = true) :
     checkNewPayload config version' (newPayloadParamsJson version' r.payload
         (if hf : .glamsterdam ≤ r.stored.fork then
           some (r.stored.built.blockAccessList hf, r.stored.built.block.header.slotNumber hf)
@@ -537,7 +538,7 @@ theorem checkNewPayload_of_getPayload {r : GetPayloadResponse} {version' : Nat}
       .ok (.ok ⟨r.stored.fork, accepts, r.stored.built.block⟩) := by
   obtain ⟨-, hActive, hServes, hReq, -, hPay, -, -⟩ := of_getPayload_eq_ok h
   obtain ⟨-, -, -, -, three, four, five, six⟩ :=
-    (acceptsFork_eq_true_iff version' r.stored.fork).mp accepts
+    (acceptsNewPayloadFork_eq_true_iff version' r.stored.fork).mp accepts
   obtain ⟨-, -, -, hHegota, -, threeGet, -⟩ :=
     (acceptsGetPayloadFork_eq_true_iff version r.stored.fork).mp hServes
   -- A fork that a version of the request serves comes before Hegotá, so version 6 is not taken.
@@ -568,16 +569,16 @@ theorem checkNewPayload_of_getPayload {r : GetPayloadResponse} {version' : Nat}
     by_cases h4 : 4 ≤ version'
     · simp only [h4, ite_true, Option.some.injEq] at e
       subst e
-      simpa [requestsOfFork, four.mp h4] using hReq
+      simpa [requestsFitFork, four.mp h4] using hReq
     · simp [h4] at e
   -- Each field from a later fork is present exactly from its fork, with the value of the block.
-  · refine Json.since_eq_ok_iff.mpr ?_
+  · refine Json.sinceOfOption_eq_ok_iff.mpr ?_
     by_cases hf : Fork.dencun ≤ r.stored.fork <;> simp [sinceValue, hf, three]
-  · refine Json.since_eq_ok_iff.mpr ?_
+  · refine Json.sinceOfOption_eq_ok_iff.mpr ?_
     by_cases hf : Fork.pectra ≤ r.stored.fork <;> simp [sinceValue, hf, four]
-  · refine Json.since_eq_ok_iff.mpr ?_
+  · refine Json.sinceOfOption_eq_ok_iff.mpr ?_
     by_cases hf : Fork.glamsterdam ≤ r.stored.fork <;> simp [sinceValue, hf]
-  · refine Json.since_eq_ok_iff.mpr ?_
+  · refine Json.sinceOfOption_eq_ok_iff.mpr ?_
     by_cases hf : Fork.glamsterdam ≤ r.stored.fork <;> simp [sinceValue, hf]
   -- From version 3 the commitments of the bundle hash to the blob hashes of the block.
   · intro hs e

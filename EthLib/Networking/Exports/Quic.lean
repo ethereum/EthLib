@@ -86,7 +86,8 @@ def packetExport (args : PyValue) : Result PyValue :=
   pyExport (fun (suite, secret) => do
     let suite ← readSuite suite
     let keys ← toResult none (packetKeys suite secret)
-    return (Base.packBytes keys.key, Base.packBytes keys.iv, Base.packBytes keys.hp)) args
+    return (Base.bytesOfVector keys.key, Base.bytesOfVector keys.iv,
+        Base.bytesOfVector keys.hp)) args
 
 /-- Return the early, handshake, main, two handshake traffic and two application traffic secrets.
 

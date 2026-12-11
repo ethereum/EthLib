@@ -696,7 +696,7 @@ theorem mixesKeptBut_processRandao {body : BeaconBlockBody preset fork}
   intro other apart
   have plain := writeCircularRooted_elements state.randaoMixes (getCurrentEpoch state)
     (Vector.zipWith (· ^^^ ·) run.mix
-      (Cryptography.Hash.Sha256.hash32 (Base.packBytes body.randaoReveal)))
+      (Cryptography.Hash.Sha256.hash32 (Base.bytesOfVector body.randaoReveal)))
   rw [run.randaoMixesOk] at plain
   exact readCircular_writeCircular_of_ne plain.symm (Ne.symm apart)
 

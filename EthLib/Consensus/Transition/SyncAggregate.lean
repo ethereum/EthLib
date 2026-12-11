@@ -147,7 +147,7 @@ def processSyncAggregate (config : Config) (checks : SignatureChecks)
   -- The participants sign the root of the block at that slot.
   let root ← liftAccessor (getBlockRootAtSlot state previousSlot)
   let signingRoot ← liftSsz (computeSigningRoot root domain)
-  ensure (syncAggregateVerify checks pubkeys (packBytes signingRoot)
+  ensure (syncAggregateVerify checks pubkeys (bytesOfVector signingRoot)
     aggregate.syncCommitteeSignature = true)
     (.invalidSyncAggregate previousSlot (bits.bits.toArray.countP id) signingRoot)
   -- The reward of a participant, and the share of the proposer for each.

@@ -48,18 +48,18 @@ private theorem encryptAndHash_of_key_some {s : SymmetricState} {p : ByteArray}
     (hn : ¬s.cipher.nonce = 2 ^ 64 - 1) (hp : p.size + 16 ≤ 65535) :
     ∃ next c, c.size = p.size + 16 ∧ next.cipher = ⟨some key, s.cipher.nonce + 1⟩ ∧
       encryptAndHash s p = .ok (next, c) := by
-  obtain ⟨c, t, he⟩ := encrypt_ok key (cipherNonce s.cipher.nonce) (packBytes s.hash.bytes) p
+  obtain ⟨c, t, he⟩ := encrypt_ok key (cipherNonce s.cipher.nonce) (bytesOfVector s.hash.bytes) p
     (by simp) (by omega)
-  refine ⟨mixHash { s with cipher := ⟨some key, s.cipher.nonce + 1⟩ } (c ++ packBytes t),
-    c ++ packBytes t, ?_, rfl, ?_⟩
-  · rw [ByteArray.size_append, size_packBytes, ChaCha20Poly1305.encrypt_size _ _ _ _ _ _ he]
+  refine ⟨mixHash { s with cipher := ⟨some key, s.cipher.nonce + 1⟩ } (c ++ bytesOfVector t),
+    c ++ bytesOfVector t, ?_, rfl, ?_⟩
+  · rw [ByteArray.size_append, size_bytesOfVector, ChaCha20Poly1305.encrypt_size _ _ _ _ _ _ he]
   · unfold encryptAndHash
     rw [encryptWithAd_eq_ok_of_encrypt hk (by omega) hn he]
     rfl
 
 /-- Mixing a key installs the second HKDF output as the cipher key, with nonce 0. -/
 private theorem mixKey_cipher (s : SymmetricState) (input : Key) :
-    (mixKey s input).cipher = ⟨some (hkdf2 s.chainingKey (packBytes input)).2, 0⟩ := rfl
+    (mixKey s input).cipher = ⟨some (hkdf2 s.chainingKey (bytesOfVector input)).2, 0⟩ := rfl
 
 /-- Nonce 0 is not the reserved greatest nonce. -/
 private theorem zero_ne_max : ¬(0 : UInt64) = 2 ^ 64 - 1 := by decide +kernel
@@ -68,29 +68,29 @@ private theorem zero_ne_max : ¬(0 : UInt64) = 2 ^ 64 - 1 := by decide +kernel
 private theorem one_ne_max : ¬(0 + 1 : UInt64) = 2 ^ 64 - 1 := by decide +kernel
 
 /-- A 32-byte key read back from its bytes is that key. -/
-private theorem readKey_packBytes (v : Key) : readKey (packBytes v) = .ok v := by
+private theorem readKey_bytesOfVector (v : Key) : readKey (bytesOfVector v) = .ok v := by
   unfold readKey
-  rw [exactBytes_of_size_eq _ (size_packBytes v)]
+  rw [exactBytes_of_size_eq _ (size_bytesOfVector v)]
   rfl
 
 /-- The first 32 bytes of a key followed by other bytes are that key. -/
-private theorem readBytes_packBytes_append (v : Key) (q : ByteArray) (h) :
-    readBytes (packBytes v ++ q) 0 32 h = v := by
+private theorem readBytes_bytesOfVector_append (v : Key) (q : ByteArray) (h) :
+    readBytes (bytesOfVector v ++ q) 0 32 h = v := by
   apply Vector.ext
   intro i hi
   simp only [readBytes_eq_ofFn_data, Vector.getElem_ofFn, ByteArray.data_append]
-  rw [Array.getElem_append_left (by simp [packBytes]; omega)]
-  simp [packBytes]
+  rw [Array.getElem_append_left (by simp [bytesOfVector]; omega)]
+  simp [bytesOfVector]
 
 /-- The first 32 bytes of a key followed by two other byte arrays are that key. -/
-private theorem readBytes_packBytes_append_append (v : Key) (q r : ByteArray) (h) :
-    readBytes (packBytes v ++ q ++ r) 0 32 h = v := by
+private theorem readBytes_bytesOfVector_append_append (v : Key) (q r : ByteArray) (h) :
+    readBytes (bytesOfVector v ++ q ++ r) 0 32 h = v := by
   apply Vector.ext
   intro i hi
   simp only [readBytes_eq_ofFn_data, Vector.getElem_ofFn, ByteArray.data_append]
-  rw [Array.getElem_append_left (by simp [packBytes]; omega),
-    Array.getElem_append_left (by simp [packBytes]; omega)]
-  simp [packBytes]
+  rw [Array.getElem_append_left (by simp [bytesOfVector]; omega),
+    Array.getElem_append_left (by simp [bytesOfVector]; omega)]
+  simp [bytesOfVector]
 
 /-- The middle part of three appended byte arrays is cut out by its bounds. -/
 private theorem extract_append_append_mid {a b c : ByteArray} {i j : Nat} (hi : i = a.size)
@@ -125,26 +125,26 @@ theorem handshake_complete (si ei sr er : Key) (prologue p₁ p₂ p₃ : ByteAr
       transport r₃ = .ok (c₂, c₁) := by
   -- Message 1 carries the ephemeral key of the initiator and the payload, unencrypted.
   have he₁ := encryptAndHash_of_key_none
-    (s := mixHash (mixHash initializeSymmetric prologue) (packBytes (X25519.publicKey ei)))
+    (s := mixHash (mixHash initializeSymmetric prologue) (bytesOfVector (X25519.publicKey ei)))
     (p := p₁) rfl (by omega)
   have hw₁ : writeMessage (initializeHandshake true si ei prologue) p₁ = .ok
       (⟨true, si, ei, none, none, 1, mixHash (mixHash (mixHash initializeSymmetric prologue)
-        (packBytes (X25519.publicKey ei))) p₁⟩, packBytes (X25519.publicKey ei) ++ p₁) := by
+        (bytesOfVector (X25519.publicKey ei))) p₁⟩, bytesOfVector (X25519.publicKey ei) ++ p₁) := by
     simp only [writeMessage, initializeHandshake, show ¬(p₁.size + 32 > 65535) by omega,
       ite_false, bind, Except.bind, pure, Except.pure, he₁]
   have hr₁ : readMessage (initializeHandshake false sr er prologue)
-      (packBytes (X25519.publicKey ei) ++ p₁) = .ok
+      (bytesOfVector (X25519.publicKey ei) ++ p₁) = .ok
       (⟨false, sr, er, none, some (X25519.publicKey ei), 1, mixHash (mixHash
-        (mixHash initializeSymmetric prologue) (packBytes (X25519.publicKey ei))) p₁⟩, p₁) := by
-    have hs : (packBytes (X25519.publicKey ei) ++ p₁).size = 32 + p₁.size := by
-      rw [ByteArray.size_append, size_packBytes]
-    have hx : (packBytes (X25519.publicKey ei) ++ p₁).extract 32 (32 + p₁.size) = p₁ :=
-      ByteArray.extract_append_eq_right (size_packBytes _).symm (by rw [size_packBytes])
+        (mixHash initializeSymmetric prologue) (bytesOfVector (X25519.publicKey ei))) p₁⟩, p₁) := by
+    have hs : (bytesOfVector (X25519.publicKey ei) ++ p₁).size = 32 + p₁.size := by
+      rw [ByteArray.size_append, size_bytesOfVector]
+    have hx : (bytesOfVector (X25519.publicKey ei) ++ p₁).extract 32 (32 + p₁.size) = p₁ :=
+      ByteArray.extract_append_eq_right (size_bytesOfVector _).symm (by rw [size_bytesOfVector])
     simp only [readMessage, initializeHandshake, hs, show ¬(32 + p₁.size > 65535) by omega,
       show 32 ≤ 32 + p₁.size by omega, ite_false, dite_true, bind, Except.bind, pure, Except.pure,
-      readBytes_packBytes_append, hx, decryptAndHash_encryptAndHash he₁]
+      readBytes_bytesOfVector_append, hx, decryptAndHash_encryptAndHash he₁]
   generalize mixHash (mixHash (mixHash initializeSymmetric prologue)
-    (packBytes (X25519.publicKey ei))) p₁ = S₁ at hw₁ hr₁
+    (bytesOfVector (X25519.publicKey ei))) p₁ = S₁ at hw₁ hr₁
   -- Each token `ee`, `es` and `se` mixes one X25519 shared secret into the chaining key.
   --
   -- The two peers compute it from opposite ends.
@@ -155,44 +155,44 @@ theorem handshake_complete (si ei sr er : Key) (prologue p₁ p₂ p₃ : ByteAr
   have hag₁ := X25519.x25519_agree ei er
   have hag₂ := X25519.x25519_agree ei sr
   obtain ⟨B, cs₂, hcs₂, -, hes₂⟩ := encryptAndHash_of_key_some
-    (p := packBytes (X25519.publicKey sr))
-    (s := mixKey (mixHash S₁ (packBytes (X25519.publicKey er))) (X25519.x25519 er
+    (p := bytesOfVector (X25519.publicKey sr))
+    (s := mixKey (mixHash S₁ (bytesOfVector (X25519.publicKey er))) (X25519.x25519 er
       (X25519.publicKey ei))) (by rw [mixKey_cipher]) (by rw [mixKey_cipher]; exact zero_ne_max)
-    (by rw [size_packBytes]; omega)
+    (by rw [size_bytesOfVector]; omega)
   obtain ⟨D, cp₂, hcp₂, hD, hep₂⟩ := encryptAndHash_of_key_some (p := p₂)
     (s := mixKey B (X25519.x25519 sr (X25519.publicKey ei))) (by rw [mixKey_cipher])
     (by rw [mixKey_cipher]; exact zero_ne_max) (by omega)
   have hw₂ : writeMessage ⟨false, sr, er, none, some (X25519.publicKey ei), 1, S₁⟩ p₂ = .ok
       (⟨false, sr, er, none, some (X25519.publicKey ei), 2, D⟩,
-        packBytes (X25519.publicKey er) ++ cs₂ ++ cp₂) := by
+        bytesOfVector (X25519.publicKey er) ++ cs₂ ++ cp₂) := by
     simp only [writeMessage, show ¬(p₂.size + 96 > 65535) by omega, ite_false, requireKey,
       bind, Except.bind, pure, Except.pure, hes₂, hep₂]
   have hr₂ : readMessage ⟨true, si, ei, none, none, 1, S₁⟩
-      (packBytes (X25519.publicKey er) ++ cs₂ ++ cp₂) = .ok
+      (bytesOfVector (X25519.publicKey er) ++ cs₂ ++ cp₂) = .ok
       (⟨true, si, ei, some (X25519.publicKey sr), some (X25519.publicKey er), 2, D⟩, p₂) := by
-    have hs : (packBytes (X25519.publicKey er) ++ cs₂ ++ cp₂).size = p₂.size + 96 := by
-      simp only [ByteArray.size_append, size_packBytes]
-      rw [size_packBytes] at hcs₂
+    have hs : (bytesOfVector (X25519.publicKey er) ++ cs₂ ++ cp₂).size = p₂.size + 96 := by
+      simp only [ByteArray.size_append, size_bytesOfVector]
+      rw [size_bytesOfVector] at hcs₂
       omega
-    have hx₁ : (packBytes (X25519.publicKey er) ++ cs₂ ++ cp₂).extract 32 80 = cs₂ :=
-      extract_append_append_mid (size_packBytes _).symm
-        (by rw [size_packBytes, hcs₂, size_packBytes])
-    have hx₂ : (packBytes (X25519.publicKey er) ++ cs₂ ++ cp₂).extract 80
-        (packBytes (X25519.publicKey er) ++ cs₂ ++ cp₂).size = cp₂ :=
+    have hx₁ : (bytesOfVector (X25519.publicKey er) ++ cs₂ ++ cp₂).extract 32 80 = cs₂ :=
+      extract_append_append_mid (size_bytesOfVector _).symm
+        (by rw [size_bytesOfVector, hcs₂, size_bytesOfVector])
+    have hx₂ : (bytesOfVector (X25519.publicKey er) ++ cs₂ ++ cp₂).extract 80
+        (bytesOfVector (X25519.publicKey er) ++ cs₂ ++ cp₂).size = cp₂ :=
       ByteArray.extract_append_eq_right
-        (by rw [ByteArray.size_append, size_packBytes, hcs₂, size_packBytes])
+        (by rw [ByteArray.size_append, size_bytesOfVector, hcs₂, size_bytesOfVector])
         ByteArray.size_append
     rw [hs] at hx₂
     simp only [readMessage, show ¬(p₂.size + 96 > 65535) by omega, hs,
       show 96 ≤ p₂.size + 96 by omega, ite_false, dite_true, bind, Except.bind, pure,
-      Except.pure, readBytes_packBytes_append_append, hag₁, hx₁,
-      decryptAndHash_encryptAndHash hes₂, readKey_packBytes, hag₂,
+      Except.pure, readBytes_bytesOfVector_append_append, hag₁, hx₁,
+      decryptAndHash_encryptAndHash hes₂, readKey_bytesOfVector, hag₂,
       hx₂, decryptAndHash_encryptAndHash hep₂]
   -- Message 3: both peers mix the same `se` after the encrypted static key of the initiator.
   have hag₃ := X25519.x25519_agree er si
   obtain ⟨E, cs₃, hcs₃, -, hes₃⟩ := encryptAndHash_of_key_some (s := D)
-    (p := packBytes (X25519.publicKey si)) (by rw [hD])
-    (by rw [hD, mixKey_cipher]; exact one_ne_max) (by rw [size_packBytes]; omega)
+    (p := bytesOfVector (X25519.publicKey si)) (by rw [hD])
+    (by rw [hD, mixKey_cipher]; exact one_ne_max) (by rw [size_bytesOfVector]; omega)
   obtain ⟨G, cp₃, hcp₃, -, hep₃⟩ := encryptAndHash_of_key_some (p := p₃)
     (s := mixKey E (X25519.x25519 si (X25519.publicKey er))) (by rw [mixKey_cipher])
     (by rw [mixKey_cipher]; exact zero_ne_max) (by omega)
@@ -204,7 +204,7 @@ theorem handshake_complete (si ei sr er : Key) (prologue p₁ p₂ p₃ : ByteAr
   have hr₃ : readMessage ⟨false, sr, er, none, some (X25519.publicKey ei), 2, D⟩
       (cs₃ ++ cp₃) = .ok
       (⟨false, sr, er, some (X25519.publicKey si), some (X25519.publicKey ei), 3, G⟩, p₃) := by
-    rw [size_packBytes] at hcs₃
+    rw [size_bytesOfVector] at hcs₃
     have hs : (cs₃ ++ cp₃).size = p₃.size + 64 := by
       rw [ByteArray.size_append]
       omega
@@ -214,7 +214,7 @@ theorem handshake_complete (si ei sr er : Key) (prologue p₁ p₂ p₃ : ByteAr
       ByteArray.extract_append_eq_right hcs₃.symm (by omega)
     simp only [readMessage, show ¬(p₃.size + 64 > 65535) by omega, hs,
       show 64 ≤ p₃.size + 64 by omega, ite_false, ite_true, bind, Except.bind, pure,
-      Except.pure, hx₁, decryptAndHash_encryptAndHash hes₃, readKey_packBytes, hag₃,
+      Except.pure, hx₁, decryptAndHash_encryptAndHash hes₃, readKey_bytesOfVector, hag₃,
       hx₂, decryptAndHash_encryptAndHash hep₃]
   exact ⟨_, _, _, _, _, _, _, _, _, _, _, hw₁, hr₁, hw₂, hr₂, hw₃, hr₃, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -229,13 +229,13 @@ A token that used another local key or remote field would make the theorem of it
 
 /-- Mixing a key sets the chaining key to the first HKDF output of the chaining key and that key. -/
 private theorem chainingKey_mixKey (s : SymmetricState) (input : Key) :
-    (mixKey s input).chainingKey = ⟨(hkdf2 s.chainingKey (packBytes input)).1⟩ := rfl
+    (mixKey s input).chainingKey = ⟨(hkdf2 s.chainingKey (bytesOfVector input)).1⟩ := rfl
 
 /-- Encrypting and hashing keeps the chaining key. -/
 private theorem chainingKey_of_encryptAndHash {s next : SymmetricState} {p c : ByteArray}
     (h : encryptAndHash s p = .ok (next, c)) : next.chainingKey = s.chainingKey := by
   unfold encryptAndHash at h
-  cases hc : encryptWithAd s.cipher (packBytes s.hash.bytes) p with
+  cases hc : encryptWithAd s.cipher (bytesOfVector s.hash.bytes) p with
   | error e => simp [hc, bind, Except.bind] at h
   | ok r =>
     simp only [hc, bind, Except.bind, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
@@ -246,7 +246,7 @@ private theorem chainingKey_of_encryptAndHash {s next : SymmetricState} {p c : B
 private theorem chainingKey_of_decryptAndHash {s next : SymmetricState} {c p : ByteArray}
     (h : decryptAndHash s c = .ok (next, p)) : next.chainingKey = s.chainingKey := by
   unfold decryptAndHash at h
-  cases hc : decryptWithAd s.cipher (packBytes s.hash.bytes) c with
+  cases hc : decryptWithAd s.cipher (bytesOfVector s.hash.bytes) c with
   | error e => simp [hc, bind, Except.bind] at h
   | ok r =>
     simp only [hc, bind, Except.bind, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
@@ -299,8 +299,8 @@ theorem chainingKey_writeMessage_of_step_eq_one {s next : HandshakeState}
     {payload message : ByteArray} (h : writeMessage s payload = .ok (next, message))
     (hs : s.step = 1) :
     ∃ re, s.remoteEphemeral = some re ∧ next.symmetric.chainingKey =
-      ⟨(hkdf2 ⟨(hkdf2 s.symmetric.chainingKey (packBytes (X25519.x25519 s.ephemeralKey re))).1⟩
-        (packBytes (X25519.x25519 s.staticKey re))).1⟩ := by
+      ⟨(hkdf2 ⟨(hkdf2 s.symmetric.chainingKey (bytesOfVector (X25519.x25519 s.ephemeralKey re))).1⟩
+        (bytesOfVector (X25519.x25519 s.staticKey re))).1⟩ := by
   -- `hs` fixes the message pattern, so only the role of the sender is left to match.
   simp only [writeMessage, hs] at h
   -- Both the token pass and the payload operation succeeded.
@@ -331,8 +331,9 @@ theorem chainingKey_readMessage_of_step_eq_one {s next : HandshakeState}
     (hs : s.step = 1) :
     ∃ re rs, next.remoteEphemeral = some re ∧ next.remoteStatic = some rs ∧
       next.symmetric.chainingKey =
-        ⟨(hkdf2 ⟨(hkdf2 s.symmetric.chainingKey (packBytes (X25519.x25519 s.ephemeralKey re))).1⟩
-          (packBytes (X25519.x25519 s.ephemeralKey rs))).1⟩ := by
+        ⟨(hkdf2 ⟨(hkdf2 s.symmetric.chainingKey
+            (bytesOfVector (X25519.x25519 s.ephemeralKey re))).1⟩
+          (bytesOfVector (X25519.x25519 s.ephemeralKey rs))).1⟩ := by
   -- `hs` fixes the message pattern; a message over 65535 bytes is an error.
   simp only [readMessage, hs] at h
   split at h <;> try contradiction
@@ -358,7 +359,7 @@ theorem chainingKey_writeMessage_of_step_eq_two {s next : HandshakeState}
     {payload message : ByteArray} (h : writeMessage s payload = .ok (next, message))
     (hs : s.step = 2) :
     ∃ re, s.remoteEphemeral = some re ∧ next.symmetric.chainingKey =
-      ⟨(hkdf2 s.symmetric.chainingKey (packBytes (X25519.x25519 s.staticKey re))).1⟩ := by
+      ⟨(hkdf2 s.symmetric.chainingKey (bytesOfVector (X25519.x25519 s.staticKey re))).1⟩ := by
   -- `hs` fixes the message pattern, so only the role of the sender is left to match.
   simp only [writeMessage, hs] at h
   -- Both the token pass and the payload operation succeeded.
@@ -386,7 +387,7 @@ theorem chainingKey_readMessage_of_step_eq_two {s next : HandshakeState}
     (hs : s.step = 2) :
     next.remoteEphemeral = s.remoteEphemeral ∧ ∃ rs, next.remoteStatic = some rs ∧
       next.symmetric.chainingKey =
-        ⟨(hkdf2 s.symmetric.chainingKey (packBytes (X25519.x25519 s.ephemeralKey rs))).1⟩ := by
+        ⟨(hkdf2 s.symmetric.chainingKey (bytesOfVector (X25519.x25519 s.ephemeralKey rs))).1⟩ := by
   -- `hs` fixes the message pattern; a message over 65535 bytes is an error.
   simp only [readMessage, hs] at h
   split at h <;> try contradiction
@@ -418,8 +419,8 @@ theorem chainingKey_writeMessage_readMessage_writeMessage {si ei : Key}
       i₃.symmetric.chainingKey =
         -- The first chaining key is the one that the protocol name sets, Noise §5.2.
         ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
-          (packBytes (X25519.x25519 ei re))).1⟩ (packBytes (X25519.x25519 ei rs))).1⟩
-          (packBytes (X25519.x25519 si re))).1⟩ := by
+          (bytesOfVector (X25519.x25519 ei re))).1⟩ (bytesOfVector (X25519.x25519 ei rs))).1⟩
+          (bytesOfVector (X25519.x25519 si re))).1⟩ := by
   have c₁ := chainingKey_writeMessage_of_step_eq_zero h₁ rfl
   have k₁ := keys_of_writeMessage h₁
   have s₁ := (writeMessage_ok h₁).2.1
@@ -448,8 +449,8 @@ theorem chainingKey_readMessage_writeMessage_readMessage {sr er : Key}
       r₃.symmetric.chainingKey =
         -- The first chaining key is the one that the protocol name sets, Noise §5.2.
         ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
-          (packBytes (X25519.x25519 er re))).1⟩ (packBytes (X25519.x25519 sr re))).1⟩
-          (packBytes (X25519.x25519 er rs))).1⟩ := by
+          (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
+          (bytesOfVector (X25519.x25519 er rs))).1⟩ := by
   have c₁ := chainingKey_readMessage_of_step_eq_zero h₁ rfl
   have k₁ := keys_of_readMessage h₁
   have s₁ := (readMessage_ok h₁).2.1
