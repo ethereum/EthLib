@@ -12,15 +12,24 @@ import EthLib.Consensus.Proofs.Transition.BuilderDebtWithdrawals
 import EthLib.Consensus.Proofs.Transition.ParentPayload
 import EthLib.Consensus.Proofs.Transition.StateTransition
 import EthLib.Consensus.Proofs.Transition.Upgrade
+import Mathlib.Data.List.Nodup
 
 /-!
-# Proofs: every builder key passes key validation
+# Proofs: every builder key passes key validation, and no two builders share a key
 
-With the BLS checks, a run keeps every key of the builder registry valid.
+A key joins the builder registry only through a deposit whose signature verifies under that key.
 
-A key joins the registry only through a deposit whose signature verifies under that key.
+It joins only when no builder of the registry has it.
 
 Every other step keeps the key at each position of the registry.
+
+So a run keeps each law of the keys that a new key of that kind keeps.
+
+With the BLS checks, it keeps every key valid.
+
+With any checks, it keeps the keys distinct.
+
+A builder may share its key with a validator, since the two registries are apart.
 -/
 
 @[expose] public section
@@ -29,7 +38,314 @@ namespace EthLib.Consensus
 
 open Base Cryptography.Bls
 
-variable {preset : Preset} {fork : Fork} {config : Config}
+variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
+
+/-- A law of lists of builder keys that a new key keeps.
+
+The empty list meets it.
+
+A key that the list lacks, with a valid deposit signature, keeps it.
+
+That holds whether the key replaces one at a position or comes at the end. -/
+structure BuilderKeyLaw (config : Config) (checks : SignatureChecks)
+    (law : List BLSPubkey → Prop) : Prop where
+  /-- The empty list meets the law. -/
+  nil : law []
+  /-- A new key with a valid deposit signature keeps the law, in place or at the end. -/
+  added {keys : List BLSPubkey} {key : BLSPubkey} {domainType : DomainType}
+    {withdrawalCredentials : Bytes32} {amount : Gwei} {signature : BLSSignature} :
+    law keys → key ∉ keys →
+    isValidDepositMessageSignature config checks domainType key withdrawalCredentials amount
+      signature = .ok true →
+    (∀ i, law (keys.set i key)) ∧ law (keys ++ [key])
+
+/-- The keys of the builder registry, in order, meet a law; a state before Gloas has none. -/
+def BuilderKeysHold (law : List BLSPubkey → Prop) (state : BeaconState preset fork) : Prop :=
+  ∀ gloas : .glamsterdam ≤ fork, law ((state.builders gloas).data.toList.map (·.pubkey))
+
+namespace BuilderKeysHold
+
+variable {law : List BLSPubkey → Prop}
+
+/-- A state before Gloas meets every law. -/
+theorem of_lt (state : BeaconState preset fork) (early : fork < .glamsterdam) :
+    BuilderKeysHold law state :=
+  fun gloas => absurd gloas (Nat.not_le_of_lt early)
+
+/-- A state with the same key at each position of the registry keeps the law. -/
+theorem of_keys {state after : BeaconState preset fork} (held : BuilderKeysHold law state)
+    (keys : ∀ gloas : .glamsterdam ≤ fork, ∀ i : Nat,
+      ((after.builders gloas).data[i]?).map (·.pubkey) =
+        ((state.builders gloas).data[i]?).map (·.pubkey)) :
+    BuilderKeysHold law after := by
+  intro gloas
+  have same : (after.builders gloas).data.toList.map (·.pubkey) =
+      (state.builders gloas).data.toList.map (·.pubkey) :=
+    List.ext_getElem? fun i => by
+      simp only [List.getElem?_map, Array.getElem?_toList, keys gloas i]
+  rw [same]
+  exact held gloas
+
+/-- A state with the same builders keeps the law. -/
+theorem of_eq {state after : BeaconState preset fork} (held : BuilderKeysHold law state)
+    (builders : after.builders = state.builders) : BuilderKeysHold law after :=
+  held.of_keys fun _ _ => by rw [builders]
+
+/-- Writing a builder with the key it had keeps the law. -/
+theorem putBuilder_same {state : BeaconState preset fork} (held : BuilderKeysHold law state)
+    {gloas : .glamsterdam ≤ fork} {index : Nat} (inside : index < (state.builders gloas).data.size)
+    {builder : Builder} (same : builder.pubkey = ((state.builders gloas).data[index]).pubkey) :
+    BuilderKeysHold law (state.putBuilder gloas index inside builder) :=
+  held.of_keys fun _ i => by
+    by_cases here : index = i
+    · subst here
+      simp [BeaconState.putBuilder, Array.getElem?_eq_getElem inside, same]
+    · simp [BeaconState.putBuilder, here]
+
+/-- Adding a builder with a new key and a valid deposit signature keeps a law of new keys. -/
+theorem addBuilderToRegistry (lawful : BuilderKeyLaw config checks law)
+    {state after : BeaconState preset fork} (held : BuilderKeysHold law state)
+    {gloas : .glamsterdam ≤ fork} {pubkey : BLSPubkey} {version : UInt8}
+    {executionAddress : ExecutionAddress} {amount : Gwei} {slot : Slot}
+    {domainType : DomainType} {withdrawalCredentials : Bytes32} {depositAmount : Gwei}
+    {signature : BLSSignature}
+    -- Assume the key is that of no builder, and its deposit signature is valid.
+    (unknown : findBuilderByPubkey state gloas pubkey = none)
+    (signed : isValidDepositMessageSignature config checks domainType pubkey withdrawalCredentials
+      depositAmount signature = .ok true)
+    (computed : addBuilderToRegistry state gloas pubkey version executionAddress amount slot =
+      .ok after) :
+    BuilderKeysHold law after := by
+  have added := lawful.added (held gloas) (findBuilderByPubkey_eq_none_iff.mp unknown) signed
+  unfold Consensus.addBuilderToRegistry at computed
+  simp only [bind_ok_iff] at computed
+  obtain ⟨_, -, computed⟩ := computed
+  split at computed
+  · -- The key replaces the one at a reused position.
+    cases computed
+    intro _
+    simpa [BeaconState.putBuilder, Array.toList_set, List.map_set] using added.1 _
+  · -- The key comes at the end.
+    cases computed
+    intro _
+    simpa [Array.toList_push] using added.2
+
+/-- A builder deposit request keeps a law of new keys. -/
+theorem processBuilderDepositRequest (lawful : BuilderKeyLaw config checks law)
+    {state after : BeaconState preset fork} (held : BuilderKeysHold law state)
+    {gloas : .glamsterdam ≤ fork} {request : BuilderDepositRequest}
+    (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
+    BuilderKeysHold law after := by
+  unfold Consensus.processBuilderDepositRequest at computed
+  split at computed
+  · cases computed
+    exact held
+  split at computed
+  · -- A new key joins only when the signature verifies under it, in the builder deposit domain.
+    rename_i unknown
+    simp only [bind_ok_iff] at computed
+    obtain ⟨accepted, acceptedOk, computed⟩ := computed
+    split at computed
+    · rename_i yes
+      subst yes
+      exact held.addBuilderToRegistry lawful unknown acceptedOk computed
+    · cases computed
+      exact held
+  · -- A known key keeps its builder, with a new balance and withdrawable epoch.
+    dsimp only at computed
+    obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+    split at computed
+    all_goals
+      obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+      obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+      cases computed
+      exact held.putBuilder_same _ rfl
+
+/-- A builder exit request keeps the law. -/
+theorem processBuilderExitRequest {state after : BeaconState preset fork}
+    (held : BuilderKeysHold law state) {gloas : .glamsterdam ≤ fork} {request : BuilderExitRequest}
+    (computed : processBuilderExitRequest config state gloas request = .ok after) :
+    BuilderKeysHold law after := by
+  rcases processBuilderExitRequest_cases computed with rfl | ⟨_, _, _, _, _, exited⟩
+  · exact held
+  simp only [initiateBuilderExit, bind_ok_iff] at exited
+  obtain ⟨builder, found, _, -, set⟩ := exited
+  obtain ⟨inside, rfl⟩ := setBuilder_ok set
+  refine held.putBuilder_same inside ?_
+  have read := getBuilder_eq_ok_iff.mp found
+  simp only [Array.getElem?_eq_getElem inside, Option.some.injEq] at read
+  rw [read]
+
+/-- The payload of the parent keeps a law of new keys. -/
+theorem processParentExecutionPayload (lawful : BuilderKeyLaw config checks law)
+    {state after : BeaconState preset fork} (held : BuilderKeysHold law state)
+    {gloas : .glamsterdam ≤ fork} {body : BeaconBlockBody preset fork}
+    (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
+    BuilderKeysHold law after := by
+  rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
+    ⟨-, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
+      exitsOk, -, rfl⟩
+  · exact held
+  -- The payment and the requests of validators keep the builders.
+  have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
+  have consolidated := (held.of_eq (settleParentPayment_builders settledOk)).of_eq frame.builders
+  -- The requests of builders keep the law one at a time.
+  have deposited := foldlM_ok_invariant (BuilderKeysHold law)
+    (fun _ _ _ before ok => before.processBuilderDepositRequest lawful ok) consolidated buildersOk
+  exact (foldlM_ok_invariant (BuilderKeysHold law)
+    (fun _ _ _ before ok => before.processBuilderExitRequest ok) deposited exitsOk).of_eq rfl
+
+/-- A block keeps a law of new keys. -/
+theorem processBlock (lawful : BuilderKeyLaw config checks law)
+    {state after : BeaconState preset fork} (held : BuilderKeysHold law state)
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    (computed : Consensus.processBlock config checks engine state block = .ok after) :
+    BuilderKeysHold law after := by
+  refine if gloas : .glamsterdam ≤ fork then ?_ else of_lt after (Nat.lt_of_not_le gloas)
+  obtain ⟨parented, headed, withdrawn, bidded, voted, operated, payload, parentOk, headedOk,
+    withdrawnOk, biddedOk, votedFrame, operatedOk, afterFrame, -, -⟩ :=
+    processBlock_gloas_steps gloas computed
+  have parentedHeld := held.processParentExecutionPayload lawful parentOk
+  -- The header writes no builder.
+  have headedHeld : BuilderKeysHold law headed := by
+    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headedOk
+    exact parentedHeld.of_eq rfl
+  -- The withdrawals write only balances of builders.
+  have withdrawnHeld : BuilderKeysHold law withdrawn :=
+    headedHeld.of_keys fun gloas' i =>
+      processWithdrawals_builderKeys (gloas := gloas') withdrawnOk i
+  have biddedHeld := withdrawnHeld.of_eq (processExecutionPayloadBid_builders gloas biddedOk)
+  have votedHeld := biddedHeld.of_eq votedFrame.builders
+  have operatedHeld := votedHeld.of_eq (processOperations_builders gloas operatedOk)
+  exact operatedHeld.of_eq afterFrame.builders
+
+/-- Onboarding one pending deposit keeps a law of new keys. -/
+theorem onboardDeposit (lawful : BuilderKeyLaw config checks law)
+    {validatorKeys : List BLSPubkey}
+    {pair after : BeaconState preset .glamsterdam × Array PendingDeposit} {deposit : PendingDeposit}
+    (held : BuilderKeysHold law pair.1)
+    (computed : onboardDeposit config checks validatorKeys pair deposit = .ok after) :
+    BuilderKeysHold law after.1 := by
+  obtain ⟨state, kept⟩ := pair
+  dsimp only [Consensus.onboardDeposit] at computed
+  split at computed
+  · cases computed
+    exact held
+  split at computed
+  · -- A known builder keeps its key, with a new balance.
+    obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+    obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+    cases computed
+    exact held.putBuilder_same _ rfl
+  · -- A new key joins only when the signature verifies under it, in the deposit domain.
+    rename_i unknown
+    obtain ⟨accepted, acceptedOk, computed⟩ := bind_ok_iff.mp computed
+    split at computed
+    · rename_i yes
+      subst yes
+      obtain ⟨added, addedOk, computed⟩ := bind_ok_iff.mp computed
+      cases computed
+      exact held.addBuilderToRegistry lawful unknown acceptedOk addedOk
+    -- Otherwise the deposit stays in the queue or is dropped, and the state is kept.
+    · split at computed
+      · cases computed
+        exact held
+      obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
+      split at computed <;> cases computed <;> exact held
+
+/-- The upgrade to Gloas meets a law of new keys. -/
+theorem upgradeToGloas (lawful : BuilderKeyLaw config checks law)
+    {pre : BeaconState preset .fusaka} {after : BeaconState preset .glamsterdam}
+    (computed : upgradeToGloas config checks pre = .ok after) : BuilderKeysHold law after := by
+  simp only [Consensus.upgradeToGloas, bind_ok_iff, liftAccessor_ok] at computed
+  obtain ⟨root, -, window, -, onboarded⟩ := computed
+  unfold onboardBuildersFromPendingDeposits at onboarded
+  obtain ⟨⟨folded, kept⟩, foldedOk, rest⟩ := bind_ok_iff.mp onboarded
+  cases rest
+  rw [← Array.foldlM_toList] at foldedOk
+  -- The registry starts empty, and each pending deposit keeps the law.
+  have empty : BuilderKeysHold law
+      { upgradeGloasFields config pre root with ptcWindow := fun _ => window } := by
+    intro gloas
+    simpa [upgradeGloasFields] using lawful.nil
+  have onboardedHeld := foldlM_ok_invariant (fun pair => BuilderKeysHold law pair.1)
+    (fun _ _ _ before ok => before.onboardDeposit lawful ok) empty foldedOk
+  exact onboardedHeld.of_eq rfl
+
+/-- An upgrade keeps a law of new keys. -/
+theorem upgradeNext (lawful : BuilderKeyLaw config checks law) {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (held : BuilderKeysHold law pre.state) (computed : upgradeNext config checks pre = .ok post) :
+    BuilderKeysHold law post.val.state := by
+  obtain ⟨fork, state⟩ := pre
+  cases fork <;>
+    simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
+      throwThe, MonadExceptOf.throw, reduceCtorEq] at computed
+  · obtain ⟨_, -, rfl⟩ := computed
+    exact of_lt _ (show Fork.altair < .glamsterdam by decide)
+  · subst computed
+    exact of_lt _ (show Fork.bellatrix < .glamsterdam by decide)
+  · subst computed
+    exact of_lt _ (show Fork.shapella < .glamsterdam by decide)
+  · subst computed
+    exact of_lt _ (show Fork.dencun < .glamsterdam by decide)
+  · obtain ⟨_, -, rfl⟩ := computed
+    exact of_lt _ (show Fork.pectra < .glamsterdam by decide)
+  · obtain ⟨_, -, rfl⟩ := computed
+    exact of_lt _ (show Fork.fusaka < .glamsterdam by decide)
+  · obtain ⟨_, upgraded, rfl⟩ := computed
+    exact upgradeToGloas lawful upgraded
+  · obtain ⟨_, upgraded, rfl⟩ := computed
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    intro _
+    exact held (show Fork.glamsterdam ≤ .glamsterdam by decide)
+
+/-- A step keeps a law of new keys. -/
+theorem step (lawful : BuilderKeyLaw config checks law) {x y : ForkedBeaconState preset}
+    (step : Step config checks x y) (held : BuilderKeysHold law x.state) :
+    BuilderKeysHold law y.state := by
+  cases step with
+  | slot computed =>
+    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
+    -- A slot keeps the builders, and each upgrade keeps the law.
+    have slot : BuilderKeysHold law advanced :=
+      held.of_keys fun gloas _ => by rw [advanceSlot_builders gloas advancedOk]
+    exact processUpgrades_induction (property := fun u => BuilderKeysHold law u.state)
+      (fun before stepOk => before.upgradeNext lawful stepOk) slot upgraded
+  | block _ _ _ computed =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
+    exact held.processBlock lawful blockRun.processedOk
+
+end BuilderKeysHold
+
+/-- A run keeps a law of new keys.
+
+Its start must meet the law, as every state before Gloas does. -/
+theorem Run.builderKeysHold {law : List BLSPubkey → Prop}
+    (lawful : BuilderKeyLaw config checks law)
+    {x y : ForkedBeaconState preset} (run : Run config checks x y)
+    (start : BuilderKeysHold law x.state) : BuilderKeysHold law y.state := by
+  induction run with
+  | nil => exact start
+  | snoc _ step ih => exact BuilderKeysHold.step lawful step ih
+
+/-- Each key of a list passes key validation. -/
+def KeysPassValidation (keys : List BLSPubkey) : Prop :=
+  ∀ key ∈ keys, ∃ point, G1.keyValidatePoint key.bytes = .ok point
+
+/-- With the BLS checks, a new key keeps the keys valid, since its signature verifies under it. -/
+theorem BuilderKeyLaw.keysPassValidation : BuilderKeyLaw config .bls KeysPassValidation where
+  nil := by simp [KeysPassValidation]
+  added held _ signed := by
+    have valid := keyValidatePoint_of_isValidDepositMessageSignature signed
+    refine ⟨fun _ key member => ?_, fun key member => ?_⟩
+    · rcases List.mem_or_eq_of_mem_set member with old | rfl
+      · exact held key old
+      · exact valid
+    · rcases List.mem_append.mp member with old | single
+      · exact held key old
+      · rw [List.mem_singleton.mp single]
+        exact valid
 
 /-- Every key of the builder registry passes key validation; a state before Gloas has none. -/
 def BuilderKeysValid (state : BeaconState preset fork) : Prop :=
@@ -38,32 +354,28 @@ def BuilderKeysValid (state : BeaconState preset fork) : Prop :=
 
 namespace BuilderKeysValid
 
+/-- Valid builder keys are the keys of the registry meeting the law of valid keys. -/
+theorem iff_hold {state : BeaconState preset fork} :
+    BuilderKeysValid state ↔ BuilderKeysHold KeysPassValidation state := by
+  simp [BuilderKeysValid, BuilderKeysHold, KeysPassValidation]
+
 /-- A state before Gloas has valid builder keys. -/
 theorem of_lt (state : BeaconState preset fork) (early : fork < .glamsterdam) :
     BuilderKeysValid state :=
-  fun gloas => absurd gloas (Nat.not_le_of_lt early)
+  iff_hold.mpr (BuilderKeysHold.of_lt state early)
 
 /-- A state with the same key at each position of the registry keeps the validity. -/
 theorem of_keys {state after : BeaconState preset fork} (held : BuilderKeysValid state)
     (keys : ∀ gloas : .glamsterdam ≤ fork, ∀ i : Nat,
       ((after.builders gloas).data[i]?).map (·.pubkey) =
         ((state.builders gloas).data[i]?).map (·.pubkey)) :
-    BuilderKeysValid after := by
-  intro gloas builder member
-  obtain ⟨i, found⟩ := Array.getElem?_of_mem member
-  have same := keys gloas i
-  rw [found] at same
-  cases old : (state.builders gloas).data[i]? with
-  | none => simp [old] at same
-  | some earlier =>
-    rw [old, Option.map_some, Option.map_some, Option.some.injEq] at same
-    rw [same]
-    exact held gloas earlier (Array.mem_of_getElem? old)
+    BuilderKeysValid after :=
+  iff_hold.mpr ((iff_hold.mp held).of_keys keys)
 
 /-- A state with the same builders keeps their validity. -/
 theorem of_eq {state after : BeaconState preset fork} (held : BuilderKeysValid state)
     (builders : after.builders = state.builders) : BuilderKeysValid after :=
-  held.of_keys fun _ _ => by rw [builders]
+  iff_hold.mpr ((iff_hold.mp held).of_eq builders)
 
 /-- Writing a builder with a valid key at a position keeps the validity. -/
 theorem putBuilder {state : BeaconState preset fork} (held : BuilderKeysValid state)
@@ -80,7 +392,7 @@ theorem putBuilder_same {state : BeaconState preset fork} (held : BuilderKeysVal
     {gloas : .glamsterdam ≤ fork} {index : Nat} (inside : index < (state.builders gloas).data.size)
     {builder : Builder} (same : builder.pubkey = ((state.builders gloas).data[index]).pubkey) :
     BuilderKeysValid (state.putBuilder gloas index inside builder) :=
-  held.putBuilder inside (same ▸ held gloas _ (Array.getElem_mem inside))
+  iff_hold.mpr ((iff_hold.mp held).putBuilder_same inside same)
 
 /-- Adding a builder with a valid key keeps the validity. -/
 theorem addBuilderToRegistry {state after : BeaconState preset fork} (held : BuilderKeysValid state)
@@ -106,182 +418,57 @@ theorem addBuilderToRegistry {state after : BeaconState preset fork} (held : Bui
 theorem processBuilderDepositRequest {state after : BeaconState preset fork}
     (held : BuilderKeysValid state) {gloas : .glamsterdam ≤ fork} {request : BuilderDepositRequest}
     (computed : processBuilderDepositRequest config .bls state gloas request = .ok after) :
-    BuilderKeysValid after := by
-  unfold Consensus.processBuilderDepositRequest at computed
-  split at computed
-  · cases computed
-    exact held
-  split at computed
-  · -- A new key joins only when the signature verifies under it, in the builder deposit domain.
-    simp only [bind_ok_iff] at computed
-    obtain ⟨accepted, acceptedOk, computed⟩ := computed
-    split at computed
-    · rename_i yes
-      subst yes
-      exact held.addBuilderToRegistry
-        (keyValidatePoint_of_isValidDepositMessageSignature acceptedOk) computed
-    · cases computed
-      exact held
-  · -- A known key keeps its builder, with a new balance and withdrawable epoch.
-    dsimp only at computed
-    obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
-    split at computed
-    all_goals
-      obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
-      obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
-      cases computed
-      exact held.putBuilder_same _ rfl
+    BuilderKeysValid after :=
+  iff_hold.mpr
+    ((iff_hold.mp held).processBuilderDepositRequest BuilderKeyLaw.keysPassValidation computed)
 
 /-- A builder exit request keeps the validity. -/
 theorem processBuilderExitRequest {state after : BeaconState preset fork}
     (held : BuilderKeysValid state) {gloas : .glamsterdam ≤ fork} {request : BuilderExitRequest}
     (computed : processBuilderExitRequest config state gloas request = .ok after) :
-    BuilderKeysValid after := by
-  rcases processBuilderExitRequest_cases computed with rfl | ⟨_, _, _, _, _, exited⟩
-  · exact held
-  simp only [initiateBuilderExit, bind_ok_iff] at exited
-  obtain ⟨builder, found, _, -, set⟩ := exited
-  obtain ⟨inside, rfl⟩ := setBuilder_ok set
-  refine held.putBuilder_same inside ?_
-  have read := getBuilder_eq_ok_iff.mp found
-  simp only [Array.getElem?_eq_getElem inside, Option.some.injEq] at read
-  rw [read]
+    BuilderKeysValid after :=
+  iff_hold.mpr ((iff_hold.mp held).processBuilderExitRequest computed)
 
 /-- With the BLS checks, the payload of the parent keeps the validity. -/
 theorem processParentExecutionPayload {state after : BeaconState preset fork}
     (held : BuilderKeysValid state) {gloas : .glamsterdam ≤ fork}
     {body : BeaconBlockBody preset fork}
     (computed : processParentExecutionPayload config .bls state gloas body = .ok after) :
-    BuilderKeysValid after := by
-  rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, -, rfl⟩
-  · exact held
-  -- The payment and the requests of validators keep the builders.
-  have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
-  have consolidated := (held.of_eq (settleParentPayment_builders settledOk)).of_eq frame.builders
-  -- The requests of builders keep the validity one at a time.
-  have deposited := foldlM_ok_invariant BuilderKeysValid
-    (fun _ _ _ before ok => before.processBuilderDepositRequest ok) consolidated buildersOk
-  exact (foldlM_ok_invariant BuilderKeysValid
-    (fun _ _ _ before ok => before.processBuilderExitRequest ok) deposited exitsOk).of_eq rfl
+    BuilderKeysValid after :=
+  iff_hold.mpr
+    ((iff_hold.mp held).processParentExecutionPayload BuilderKeyLaw.keysPassValidation computed)
 
 /-- With the BLS checks, a block keeps the validity. -/
 theorem processBlock {state after : BeaconState preset fork} (held : BuilderKeysValid state)
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     (computed : Consensus.processBlock config .bls engine state block = .ok after) :
-    BuilderKeysValid after := by
-  refine if gloas : .glamsterdam ≤ fork then ?_ else of_lt after (Nat.lt_of_not_le gloas)
-  obtain ⟨parented, headed, withdrawn, bidded, voted, operated, payload, parentOk, headedOk,
-    withdrawnOk, biddedOk, votedFrame, operatedOk, afterFrame, -, -⟩ :=
-    processBlock_gloas_steps gloas computed
-  have parentedValid := held.processParentExecutionPayload parentOk
-  -- The header writes no builder.
-  have headedValid : BuilderKeysValid headed := by
-    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headedOk
-    exact parentedValid.of_eq rfl
-  -- The withdrawals write only balances of builders.
-  have withdrawnValid : BuilderKeysValid withdrawn :=
-    headedValid.of_keys fun gloas' i =>
-      processWithdrawals_builderKeys (gloas := gloas') withdrawnOk i
-  have biddedValid := withdrawnValid.of_eq (processExecutionPayloadBid_builders gloas biddedOk)
-  have votedValid := biddedValid.of_eq votedFrame.builders
-  have operatedValid := votedValid.of_eq (processOperations_builders gloas operatedOk)
-  exact operatedValid.of_eq afterFrame.builders
+    BuilderKeysValid after :=
+  iff_hold.mpr ((iff_hold.mp held).processBlock BuilderKeyLaw.keysPassValidation computed)
 
 /-- With the BLS checks, onboarding one pending deposit keeps the validity. -/
 theorem onboardDeposit {validatorKeys : List BLSPubkey}
     {pair after : BeaconState preset .glamsterdam × Array PendingDeposit} {deposit : PendingDeposit}
     (held : BuilderKeysValid pair.1)
     (computed : onboardDeposit config .bls validatorKeys pair deposit = .ok after) :
-    BuilderKeysValid after.1 := by
-  obtain ⟨state, kept⟩ := pair
-  dsimp only [Consensus.onboardDeposit] at computed
-  split at computed
-  · cases computed
-    exact held
-  split at computed
-  · -- A known builder keeps its key, with a new balance.
-    obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
-    obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
-    cases computed
-    exact held.putBuilder_same _ rfl
-  · -- A new key joins only when the signature verifies under it, in the deposit domain.
-    obtain ⟨accepted, acceptedOk, computed⟩ := bind_ok_iff.mp computed
-    split at computed
-    · rename_i yes
-      subst yes
-      obtain ⟨added, addedOk, computed⟩ := bind_ok_iff.mp computed
-      cases computed
-      exact held.addBuilderToRegistry
-        (keyValidatePoint_of_isValidDepositMessageSignature acceptedOk) addedOk
-    -- Otherwise the deposit stays in the queue or is dropped, and the state is kept.
-    · split at computed
-      · cases computed
-        exact held
-      obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
-      split at computed <;> cases computed <;> exact held
+    BuilderKeysValid after.1 :=
+  iff_hold.mpr ((iff_hold.mp held).onboardDeposit BuilderKeyLaw.keysPassValidation computed)
 
 /-- With the BLS checks, the upgrade to Gloas makes every builder key valid. -/
 theorem upgradeToGloas {pre : BeaconState preset .fusaka} {after : BeaconState preset .glamsterdam}
-    (computed : upgradeToGloas config .bls pre = .ok after) : BuilderKeysValid after := by
-  simp only [Consensus.upgradeToGloas, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨root, -, window, -, onboarded⟩ := computed
-  unfold onboardBuildersFromPendingDeposits at onboarded
-  obtain ⟨⟨folded, kept⟩, foldedOk, rest⟩ := bind_ok_iff.mp onboarded
-  cases rest
-  rw [← Array.foldlM_toList] at foldedOk
-  -- The registry starts empty, and each pending deposit keeps the validity.
-  have empty : BuilderKeysValid
-      { upgradeGloasFields config pre root with ptcWindow := fun _ => window } := by
-    intro gloas builder member
-    simp [upgradeGloasFields] at member
-  have onboardedValid := foldlM_ok_invariant (fun pair => BuilderKeysValid pair.1)
-    (fun _ _ _ before ok => before.onboardDeposit ok) empty foldedOk
-  exact onboardedValid.of_eq rfl
+    (computed : upgradeToGloas config .bls pre = .ok after) : BuilderKeysValid after :=
+  iff_hold.mpr (BuilderKeysHold.upgradeToGloas BuilderKeyLaw.keysPassValidation computed)
 
 /-- With the BLS checks, an upgrade keeps the validity. -/
 theorem upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (held : BuilderKeysValid pre.state) (computed : upgradeNext config .bls pre = .ok post) :
-    BuilderKeysValid post.val.state := by
-  obtain ⟨fork, state⟩ := pre
-  cases fork <;>
-    simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
-      throwThe, MonadExceptOf.throw, reduceCtorEq] at computed
-  · obtain ⟨_, -, rfl⟩ := computed
-    exact of_lt _ (show Fork.altair < .glamsterdam by decide)
-  · subst computed
-    exact of_lt _ (show Fork.bellatrix < .glamsterdam by decide)
-  · subst computed
-    exact of_lt _ (show Fork.shapella < .glamsterdam by decide)
-  · subst computed
-    exact of_lt _ (show Fork.dencun < .glamsterdam by decide)
-  · obtain ⟨_, -, rfl⟩ := computed
-    exact of_lt _ (show Fork.pectra < .glamsterdam by decide)
-  · obtain ⟨_, -, rfl⟩ := computed
-    exact of_lt _ (show Fork.fusaka < .glamsterdam by decide)
-  · obtain ⟨_, upgraded, rfl⟩ := computed
-    exact upgradeToGloas upgraded
-  · obtain ⟨_, upgraded, rfl⟩ := computed
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    intro _ builder member
-    exact held (show Fork.glamsterdam ≤ .glamsterdam by decide) builder member
+    BuilderKeysValid post.val.state :=
+  iff_hold.mpr ((iff_hold.mp held).upgradeNext BuilderKeyLaw.keysPassValidation computed)
 
 /-- With the BLS checks, a step keeps the validity. -/
 theorem step {x y : ForkedBeaconState preset} (step : Step config .bls x y)
-    (held : BuilderKeysValid x.state) : BuilderKeysValid y.state := by
-  cases step with
-  | slot computed =>
-    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
-    -- A slot keeps the builders, and each upgrade keeps the validity.
-    have slot : BuilderKeysValid advanced :=
-      held.of_keys fun gloas _ => by rw [advanceSlot_builders gloas advancedOk]
-    exact processUpgrades_induction (property := fun u => BuilderKeysValid u.state)
-      (fun before stepOk => before.upgradeNext stepOk) slot upgraded
-  | block _ _ _ computed =>
-    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
-    exact held.processBlock blockRun.processedOk
+    (held : BuilderKeysValid x.state) : BuilderKeysValid y.state :=
+  iff_hold.mpr (BuilderKeysHold.step BuilderKeyLaw.keysPassValidation step (iff_hold.mp held))
 
 end BuilderKeysValid
 
@@ -289,9 +476,34 @@ end BuilderKeysValid
 
 Its start must have valid builder keys, as every state before Gloas has. -/
 theorem Run.builderKeysValid {x y : ForkedBeaconState preset} (run : Run config .bls x y)
-    (start : BuilderKeysValid x.state) : BuilderKeysValid y.state := by
-  induction run with
-  | nil => exact start
-  | snoc _ step ih => exact BuilderKeysValid.step step ih
+    (start : BuilderKeysValid x.state) : BuilderKeysValid y.state :=
+  BuilderKeysValid.iff_hold.mpr (run.builderKeysHold BuilderKeyLaw.keysPassValidation
+    (BuilderKeysValid.iff_hold.mp start))
+
+/-- A new key keeps the keys distinct, since the list lacks it. -/
+theorem BuilderKeyLaw.nodup : BuilderKeyLaw config checks List.Nodup where
+  nil := List.nodup_nil
+  added held fresh _ := by
+    refine ⟨fun _ => List.Nodup.set held fresh,
+      List.nodup_append.mpr ⟨held, by simp, ?_⟩⟩
+    intro key member other single same
+    rw [List.mem_singleton.mp single] at same
+    exact fresh (same ▸ member)
+
+/-- No two builders of the registry share a key; a state before Gloas has no builders. -/
+def BuilderKeysDistinct (state : BeaconState preset fork) : Prop :=
+  ∀ gloas : .glamsterdam ≤ fork, ((state.builders gloas).data.toList.map (·.pubkey)).Nodup
+
+/-- A state before Gloas has distinct builder keys. -/
+theorem BuilderKeysDistinct.of_lt (state : BeaconState preset fork) (early : fork < .glamsterdam) :
+    BuilderKeysDistinct state :=
+  BuilderKeysHold.of_lt state early
+
+/-- With any checks, a run keeps the builder keys distinct.
+
+Its start must have distinct builder keys, as every state before Gloas has. -/
+theorem Run.builderKeysDistinct {x y : ForkedBeaconState preset} (run : Run config checks x y)
+    (start : BuilderKeysDistinct x.state) : BuilderKeysDistinct y.state :=
+  run.builderKeysHold BuilderKeyLaw.nodup start
 
 end EthLib.Consensus
