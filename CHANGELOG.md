@@ -35,6 +35,15 @@ Not yet released.
   `tloadStep_stack_of_tstoreStep`: a TLOAD of the same key by the same account, on the state TSTORE left, reads the stored word.
   `tstoreStep_reads` and `tstoreStep_getTransientStorage_of_ne`: TSTORE keeps the account and storage read sets, and every other transient word.
 
+- In Lean, LOG0 to LOG4 get their step behavior from their stack operands, for any gas meter, in `Execution/Proofs/Evm/Instructions/LogData.lean` ([#6047](https://github.com/ethereum/EthLib/pull/6047)).
+  `logStep_cons`: with the offset, the size and the topic words on the stack, LOGn pays for the log and the growth of memory.
+  Then it fails in a static frame, and otherwise pops them and appends one log.
+  `logStep_of_charge_eq_error`: a charge that fails makes LOGn fail with its error, even in a static frame.
+  `logStep_of_gas_lt` and `logStep_of_gasLeft_lt`: with one counter of gas, and with the meter of Glamsterdam, LOGn fails out of gas below its price.
+  That price is 375, 8 for each byte of data, 375 for each topic, and the growth of memory.
+  `logStep_of_isStatic`: once paid, LOGn in a static frame fails as a write in a static context.
+  `logStep_of_length_lt`: LOGn on a stack of fewer than `n + 2` words fails with a stack underflow.
+
 - In Lean, `DirectSafety.CheckSite.syncAggregateCall_message` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) shows that the message of the sync aggregate call of a block of a run is the signing root of the parent root that the block names, as bytes ([#6099](https://github.com/ethereum/EthLib/pull/6099), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The domain of that signing root has the type `DOMAIN_SYNC_COMMITTEE`, the genesis validators root of the run and the fork version that the state before the block reads at the epoch of the slot before the block.
   It assumes that the first state of the run, if it is after the slot of its latest block header, records the root of that header at the slot before its own.
@@ -3554,6 +3563,9 @@ Not yet released.
   No statement that stays changes.
 
 ### Changes that break callers
+
+- In Lean, `Logic.popTopics_append` moves from `Execution/Proofs/Evm/Logic/Log.lean` to `Execution/Proofs/Evm/Instructions/LogData.lean`, as `popTopics_append` in the namespace `EthLib.Execution.Evm`, so that the LOG step lemmas use it ([#6047](https://github.com/ethereum/EthLib/pull/6047)).
+  Its statement does not change.
 
 - In Lean, `finishSelfdestruct_eq_ok` (`Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) is removed ([#6092](https://github.com/ethereum/EthLib/issues/6092)).
   It restated by position the fact that the frame is not static, the fact of the transfer and the frame that the step returns.
