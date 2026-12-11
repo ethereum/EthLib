@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `LightClientForgery.depositForgeAdvantage_le` (new, `Consensus/Proofs/LightClient/UnforgeableDeposits.lean`) bounds a light-client forger whose signers carry deposit signatures, against `n` honest keys at once (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It holds in the model of the deposit game, whose one random oracle hashes the pair of a key and its extra data, for a forger within `q` message and `qD` deposit hash calls.
+  The forger wins when the light client accepts the update, some honest key is among the signers and never signed the root, and every signer's deposit passes the byte deposit check.
+  The bound is `Deposit.multiByteForgeAdvantage_le_coCdhAdvantage`'s, through `Deposit.prEvent_multiRunAt_le`.
+  No existing statement changes.
+
 - In Lean, `change_le_forkDrift_of_mem_justifyingBalances` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) bounds the joins, twice the leaves and the change of weights in the change hypothesis of `accountable_safety_of_change_slack`, under each weight of a checkpoint along a chain, by the a priori drift of the window, at every fork (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The reference is the unslashed active set of a state `x`, with its effective balances.
   It takes a run from `x` to the state of the weight, which no theorem yet gives from the chain.

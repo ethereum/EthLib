@@ -660,6 +660,7 @@ The game hashes the honest keys for their proofs in index order, and the one-key
 The order does not change the law of what the bound reads: the output, the signed messages and the counts of hash calls.
 `Pop.multiByteForgeAdvantage_le_coCdhAdvantage` (`Proofs/Bls/Security/PopMultiBytes.lean`) carries it to EthLib's bytes.
 `LightClientForgery.multiForgeAdvantage_le` applies it to the light client, against `n` honest keys of the committee.
+`LightClientForgery.depositForgeAdvantage_le` (`Consensus/Proofs/LightClient/UnforgeableDeposits.lean`) applies the deposit game below to the light client, with a deposit for each signer in place of a proof.
 
 `Security.byteForgeAdvantage_le` (`Proofs/Bls/Security/Refinement.lean`) turns a forger on byte encodings into a named group-element forger with at least the same advantage.
 The byte forger receives a compressed key and compressed hash and signing answers, and returns arbitrary message and signature bytes.
@@ -6537,7 +6538,19 @@ That proof is the secret key times the hash of the key under a key tag of its ow
 The specification's deposit check, which it calls a proof of possession, gives something else.
 For a new key, `apply_deposit` of Phase 0 accepts a signature under the message hash on the signing root of the deposit message, which holds the key.
 From Electra the same check runs when the pending deposit is applied.
-So every registered key passed that check, but none carries the draft's proof, and neither theorem takes the deposit check in its place.
+So every registered key passed that check, but none carries the draft's proof, and neither of these two theorems takes the deposit check in its place.
+`LightClientForgery.depositForgeAdvantage_le` takes a deposit for each signer instead.
+Its forger gets the encoded honest keys, may ask any of them to sign messages and deposits, and gives each signer extra data and a deposit signature.
+It wins when the light client accepts the update, some honest key is among the signers and never signed the root, and every signer's deposit passes the byte deposit check.
+The bound is `n` times the bound of the deposit game for one key, for the forger that guesses the key: `n * (q * coCdh + (q + 4 * qD + 1) / r)`.
+It holds in the model of the deposit game, whose one random oracle hashes the pair of a key and its extra data.
+That oracle does not hash the signing root of a deposit message, as the specification's check does.
+The forger chooses the store, so nothing ties the committee or its deposits to a run of the chain.
+The `n` honest keys are fixed from the start, and the game has no corruption oracle.
+With no honest key no forgery wins, so `NeZero n` only lets the bound name the guess.
+The premise `0 < q` excludes `q = 0`; the game's verification always hashes the message, but no theorem states that a run needs that call.
+It also assumes `2 * qD + 1 <= r`, as the deposit game does.
+No theorem bounds the running time of its solver.
 Updates signed by corrupted members alone are still accepted, so the safety of headers also needs an honest supermajority of the committee.
 The reduction loses a factor `q`, the number of all message hash calls, and no theorem bounds its running time.
 A deposit signature cannot simply count as a proof of possession here: it is a signature under the message hash, and Ristenpart and Yilek ([ePrint 2007/264](https://eprint.iacr.org/2007/264)) show that such proofs fail when the honest key signs chosen messages.
@@ -11039,6 +11052,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   Ethereum registers keys with deposit signatures under the message tag instead, which that game does not model.
   `LightClientForgery.forgeAdvantage_le` bounds the probability that the light client accepts a forged signature of one designated honest member, when every signer carries a proof of possession that passes PopVerify, §3.3.3.
   `LightClientForgery.multiForgeAdvantage_le` bounds a forged signature of any of `n` honest keys, at a factor `n`.
+  `LightClientForgery.depositForgeAdvantage_le` gives the same for signers that carry deposit signatures, in the deposit game's model.
   The relation of real signatures relates a key held by the adversary to every message, and an honest member to the roots it signed.
   For it, the assumption says that no honest member whose bit is set was forged on the accepted call of the update.
   Given an accepted update, this is close to the conclusion; the theorems add that the client's check is that call, and the bound on participants.
