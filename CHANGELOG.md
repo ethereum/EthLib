@@ -14,7 +14,7 @@ Not yet released.
 
 - In Lean, `NoExitAtBoundary.signersWithinActive_of_pendingWellFormed` (new, `Consensus/Proofs/Transition/Totality/SignersBeforeAltair.lean`) shows that the signers of the previous epoch hold at most the active balance (`SignersWithinActive`) when each unslashed validator active in the previous epoch is still active ([#6090](https://github.com/ethereum/EthLib/pull/6090), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It assumes `NoExitAtBoundary` (new, `Consensus/Proofs/Transition/Totality/Signers.lean`): no unslashed validator that is active in the previous epoch has its exit epoch equal to the current epoch.
-  It also assumes well formed pending attestations (`PendingWellFormed`), a premise that holds trivially from Altair.
+  It also assumes well formed pending attestations (`PendingWellFormed`), a premise that every state from Altair meets, since it reads only states before Altair.
   `NoExitAtBoundary.signersWithinActive` (new, `Consensus/Proofs/Transition/Totality/Signers.lean`) is the form from Altair, which assumes `NoExitAtBoundary` only.
   `NoExitAtBoundary.isActiveValidator_currentEpoch` (new, same file) shows that, under `NoExitAtBoundary`, an unslashed validator active in the previous epoch is active in the current epoch.
   `NoExitAtBoundary.mem_getActiveValidatorIndices` (new, same file) states the same for an index, and both proofs of the bound read it.

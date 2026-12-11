@@ -27,7 +27,7 @@ It assumes that no unslashed validator active in the previous epoch exits at the
 
 It assumes that the pending attestations are well formed.
 
-From Altair that premise holds trivially, since it reads only states before Altair. -/
+Every state from Altair meets that premise, since it reads only states before Altair. -/
 theorem NoExitAtBoundary.signersWithinActive_of_pendingWellFormed
     (noExit : NoExitAtBoundary state) (wellFormed : PendingWellFormed state) :
     SignersWithinActive state := by

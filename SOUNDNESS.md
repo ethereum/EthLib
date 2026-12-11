@@ -11503,7 +11503,7 @@ That validator is the one that `SignersEarly` names: it may sign in the previous
 Under `NoExitAtBoundary`, each unslashed validator active in the previous epoch is active in the current epoch (`NoExitAtBoundary.isActiveValidator_currentEpoch`).
 `NoExitAtBoundary.signersWithinActive` shows that a state from Altair that meets `NoExitAtBoundary` meets `SignersWithinActive`.
 `NoExitAtBoundary.signersWithinActive_of_pendingWellFormed` (`Proofs/Transition/Totality/SignersBeforeAltair.lean`) shows the same at every fork, when the pending attestations are also well formed (`PendingWellFormed`).
-From Altair the premise holds trivially, since it reads only states before Altair (`PendingWellFormed.of_altair`), and `NoExitAtBoundary.signersWithinActive` states that case without it.
+Every state from Altair meets the premise, since it reads only states before Altair (`PendingWellFormed.of_altair`), and `NoExitAtBoundary.signersWithinActive` states that case without it.
 
 Before Altair the signers are the unslashed signers of the pending attestations of the previous epoch.
 `PendingWellFormed.signer_active` (`Proofs/Transition/PendingIncluders.lean`) shows that they are active in that epoch, and `NoExitAtBoundary` carries them to the current epoch.
