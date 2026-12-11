@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Run.aggregateCallList` (new, `Consensus/Proofs/DirectSafety/AttestationCalls.lean`) lists the aggregate calls of a run by replaying each of its blocks up to its operations (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Run.mem_aggregateCallList` (new, same file) shows that each aggregate call of the run is in the list, so the aggregate calls of a run are finite.
+  `Run.length_aggregateCallList_le` (new, same file) bounds the list by `Preset.largestAggregateCallsPerBlock` calls for each block of the run.
+  `Run.keyCount_aggregateCallList_le` (new, same file) bounds the keys of its calls by `Preset.largestAttesters` for each call, counting each key every time a call lists it.
+  `DirectSafety.twoRunsAggregateAnyFailProbability_le_coCdhAdvantage_of_blockCount_le` (new, `Consensus/Proofs/DirectSafety/SignedAggregateForgeryStep.lean`) discharges the list premise of the any-call bound with that list.
+  It assumes a bound `B` on the blocks of the forger's two runs, the blocks of the shared run counting once in each run.
+  `foldlMCollect` (new, `Base/Proofs/MapM.lean`) collects a value at each state that a fold visits, and stops after the first step that fails.
 - In Lean, in a run that succeeds, every frame that the observed run of a call or a creation steps is reached from its start (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `processMessageWith_inv_of_reaches` and `processCreateMessageWith_inv_of_reaches` (new, `Execution/Proofs/Evm/Call/ReachedRun.lean`) state it for a record of the run.
   `processMessageWith_inv_of_accessListWarm` and `processCreateMessageWith_inv_of_accessListWarm` (new, `Execution/Proofs/Transactions/AccessListWarm.lean`) give that the access list of a transaction is warm in each frame that the run of its first frame steps, with `AccessListWarm` (new, same file) naming that fact.

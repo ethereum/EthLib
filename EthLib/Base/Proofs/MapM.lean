@@ -560,17 +560,17 @@ theorem length_foldlMCollect_le {γ : Type} {g : β → α → Except ε β} {c 
     · exact length_foldlMCollect_le bound each _ rest
     · exact Nat.zero_le _
 
-/-- The sum over the collected values is at most the sum over `xs` of a bound at each element. -/
-theorem sum_foldlMCollect_le {γ : Type} {g : β → α → Except ε β} {c : β → α → List γ}
-    (size : γ → Nat) (bound : α → Nat) (each : ∀ b x, ((c b x).map size).sum ≤ bound x) :
-    ∀ (init : β) (xs : List α), ((foldlMCollect g c init xs).map size).sum ≤ (xs.map bound).sum
-  | _, [] => by simp [foldlMCollect]
-  | b, x :: rest => by
-    simp only [foldlMCollect, List.map_append, List.sum_append, List.map_cons, List.sum_cons]
-    refine Nat.add_le_add (each b x) ?_
-    split
-    · exact sum_foldlMCollect_le size bound each _ rest
-    · exact Nat.zero_le _
+/-- Each collected value is one that `c` gives at some value and element. -/
+theorem exists_of_mem_foldlMCollect {γ : Type} {g : β → α → Except ε β} {c : β → α → List γ}
+    {y : γ} : ∀ {init : β} {xs : List α}, y ∈ foldlMCollect g c init xs → ∃ b x, y ∈ c b x
+  | _, [], member => by simp [foldlMCollect] at member
+  | b, x :: rest, member => by
+    simp only [foldlMCollect, List.mem_append] at member
+    rcases member with here | later
+    · exact ⟨b, x, here⟩
+    · split at later
+      · exact exists_of_mem_foldlMCollect later
+      · simp at later
 
 /-- A fold keeps a property when each step from a value that the fold reaches keeps it. -/
 theorem foldlM_ok_invariant_of_visits {g : β → α → Except ε β} (P : β → Prop) :

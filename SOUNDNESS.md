@@ -11192,11 +11192,25 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The forger must hash each call, and a set of calls cannot be enumerated in its run.
   `DirectSafety.TwoRunsAggregateForgery.winsAtTable_of_wins` (same file) is the bridge: under that premise a winning aggregate call is a listed call that wins.
   Without the premise a call outside the list reads the zero scalar's hash, the identity, for its message and deposits, so that event would read junk hashes.
-  No theorem yet shows that the premise can be met: no definition in EthLib builds the list, and no theorem shows that the aggregate calls of a run are finite.
-  Such a list holds, for each attestation and each side of each attester slashing in the blocks of the runs, the keys that its check reads, the signing root and the signature.
-  Building it means replaying the operations of each block up to the check, since the check reads the registry of the state at that point.
+  `DirectSafety.TwoRunsAggregateForgery.aggregateCallList` (same file) meets the premise with a list that a replay of the runs computes.
+  `Run.aggregateCallList` (`Consensus/Proofs/DirectSafety/AttestationCalls.lean`) replays each block of a run up to its operations, since a check reads the registry of the state at that point.
+  It then walks the proposer slashings, the attester slashings and the attestations of the block in operation order.
+  It lists a call for each side of each attester slashing and for each attestation whose reads succeed.
+  Each call holds the keys that the check reads, the signing root and the signature.
+  `Run.mem_aggregateCallList` (same file) shows that each aggregate call of the run is in that list, so the aggregate calls of a run are finite.
+  `Run.length_aggregateCallList_le` (same file) bounds the list by `largestAggregateCallsPerBlock` calls for each block of the run.
+  That count is two for each attester slashing and one for each attestation, at the larger of the block limits before and from Electra.
+  `Run.keyCount_aggregateCallList_le` (same file) bounds the keys of the calls by `largestAttesters` for each call, counting each key every time a call lists it.
+  `largestAttesters` is the larger of the limits on the indices of an indexed attestation before and from Electra.
+  On the mainnet preset these are 132 calls for each block and 131072 keys for each call.
+  Before Electra an indexed attestation lists at most 2048 keys, so the key bound is loose there.
+  `DirectSafety.twoRunsAggregateAnyFailProbability_le_coCdhAdvantage_of_blockCount_le` (same file as the bound) applies the bound with that list, at `H = B * largestAggregateCallsPerBlock` and `K = H * largestAttesters`.
+  It assumes that the two runs of each output of the forger have at most `B` blocks.
+  The blocks of the shared run count once in each run.
+  No theorem bounds the blocks of the forger's runs, so `B` stays a premise.
   The solver of the bound is not an algorithm as stated.
   Its forger decides the win classically: whether a call is among the runs' aggregate calls, a set, and whether each key has an accepted deposit in the runs.
+  The list of calls is computable, so these two remain classical: the win test and the choice of each key's deposit.
   It also reads each key's deposit through a classical choice among the accepted deposits, both to hash the deposit pairs and to verify them.
   So reading the bound as the advantage of an efficient co-CDH solver needs those tests, that choice and the list to be efficient, which no theorem shows.
   The bound covers no single check of the runs and no aggregate of sync committees or payload attestations.
