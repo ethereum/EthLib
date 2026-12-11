@@ -6745,7 +6745,7 @@ The first is the stake of the validators that already exit at the current epoch 
 The second and third are one per queue.
 A queue at `x` before the epoch adds one churn and one straddling call, a queue at the epoch adds the churn left there, and a queue past it adds nothing.
 The exit churn is at most `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` before Gloas; the consolidation churn at each site where the run reads it is at most a cap `cap` that the caller supplies.
-From Gloas, `stake_sdiff_getActiveValidatorIndices_le_of_rates` (same file) reads the exit churn at a cap `exitCap` that the caller supplies, and `exitChurnLimitAtFork_le_of_total` gives it from a ceiling on the total active balance at each step.
+From Gloas, `stake_sdiff_getActiveValidatorIndices_le_of_rates` (same file) reads the exit churn at a cap `exitCap` that the caller supplies, as the slack paragraph above describes.
 The theorem does not bound the queue state at `x`: its earliest epochs and its churn left are free.
 The last is the rise of the effective balances that the run charges at the epoch, from the charge to the end of the run (`Run.departureRise`).
 A charge reads the effective balance when the exit is assigned, and that balance may still rise until the exit: by rewards below the cap, or by a pending consolidation into a validator that later exits.

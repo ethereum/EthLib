@@ -5,6 +5,7 @@ public import EthLib.Base.Proofs.MapM
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Churn
 import Batteries.Data.UInt
+import EthLib.Base.Proofs.Nat
 import EthLib.Consensus.Proofs.Time
 
 /-!
@@ -624,16 +625,6 @@ theorem toNat_roundToIncrement (preset : Preset) (amount : Gwei) :
   unfold roundToIncrement
   rw [Base.Uint64.toNat_sub_mod]
 
-/-- Rounding down to an increment keeps the order of two amounts. -/
-private theorem roundDown_mono {a b : Nat} (le : a ≤ b) :
-    a - a % preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
-      b - b % preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
-  have split := Nat.div_add_mod a preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-  have other := Nat.div_add_mod b preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-  have quotients := Nat.mul_le_mul_left preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-    (Nat.div_le_div_right (c := preset.EFFECTIVE_BALANCE_INCREMENT.toNat) le)
-  omega
-
 /-- From Gloas, a ceiling `wide` on the total active balance bounds the exit churn of a state.
 
 The bound is the exit churn of EIP-8061 at `wide`, rounded down to an increment. -/
@@ -651,7 +642,7 @@ theorem exitChurnLimitAtFork_le_of_total {config : Config} {s : BeaconState pres
   rw [toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div]
   have share :=
     Nat.div_le_div_right (c := config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat) (band total read)
-  exact roundDown_mono (by omega)
+  exact Base.rounded_mono preset.EFFECTIVE_BALANCE_INCREMENT.toNat (by omega)
 
 /-- A share of a total, raised to the least churn and rounded down to an increment, is bounded.
 

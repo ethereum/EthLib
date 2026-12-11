@@ -42,9 +42,9 @@ theorem stake_sdiff_activeSetAt_le_of_rates {x forked last : ForkedBeaconState p
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The seed lookahead is at least one epoch, so both epochs keep their activity.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat) (exitCap cap big : Nat)
-    -- The end of the run has 64-bit registry positions.
+    -- Assume the end of the run has 64-bit registry positions.
     (indexable : forked.state.RegistryIndexable)
-    -- The exit churn at the start of each step is at most `exitCap`.
+    -- Assume the exit churn at the start of each step is at most `exitCap`.
     (exitRates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → ∀ rate : Gwei,
         exitChurnLimitAtFork config u.state = .ok rate → rate.toNat ≤ exitCap)

@@ -1446,13 +1446,13 @@ Each charge of the run is at most `big`, and each exit churn it reads at most `e
 Each consolidation churn it reads is at most `cap`, and its end has 64-bit registry positions. -/
 theorem stake_sdiff_getActiveValidatorIndices_le_of_rates {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (exitCap cap big : Nat)
-    -- The end of the run has 64-bit registry positions, so each step before it does too.
+    -- Assume the end of the run has 64-bit registry positions, so each step before it does too.
     (indexable : y.state.RegistryIndexable)
-    -- The exit churn at the start of each step is at most `exitCap`.
+    -- Assume the exit churn at the start of each step is at most `exitCap`.
     (exitRates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → ∀ rate : Gwei,
         exitChurnLimitAtFork config u.state = .ok rate → rate.toNat ≤ exitCap)
-    -- The consolidation churn where each site of the run reads it is at most `cap`.
+    -- Assume the consolidation churn where each site of the run reads it is at most `cap`.
     (rates : ∀ site ∈ tail.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap)
