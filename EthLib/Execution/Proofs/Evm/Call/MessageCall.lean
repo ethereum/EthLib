@@ -190,7 +190,7 @@ theorem SameWrites.getStorage {tx snapshot : TransactionState}
 
 /-- The end of a message either rolls back a frame that failed, or keeps a frame with no error.
 
-A rollback puts back the state of the snapshot, and refills the meter only after a revert. -/
+A rollback puts back the writes of the snapshot, and after a revert it rolls back the state gas. -/
 theorem rollbackOnError_cases (snapshot : TransactionState) (evm : Evm fork Meter) :
     (evm.error.isSome = true ∧ rollbackOnError snapshot evm =
         { evm with
