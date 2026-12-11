@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, twelve more consensus rules get their contract, in three new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `Consensus/Proofs/BuilderReads.lean`: the BLS signatures of a payload envelope and of proposer preferences, down to the domain and the signer, and the leanXMSS key that a builder gets from its BLS key.
+  `Consensus/Proofs/PeerTables.lean`: the forks at which the chunks of a request protocol may carry a digest, the first of them and the fork that removes the protocol, the fork entry of a bootnode record, and when a node writes the Fulu entries of its record.
+  `Consensus/Proofs/DepositTreeParts.lean`: a push into the deposit tree, the siblings of the climb of a snapshot, the snapshot made from finalized roots and its own root check, and the genesis deposit root.
+  The estimate of the votes for the current target now states its counted validators as a plain filter of the active ones.
+
 - In Lean on the PQ branch, sixteen more consensus rules get their contract, in four new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Consensus/Proofs/ForkChoice/VoteOrder.lean`: the grouped votes and the tally of the fork choice in full, with the order of the grouped nodes and the first failure, and the test of a terminal block of proof of work.
   `Consensus/Proofs/ForkChoice/FastConfirmation/TargetScore.lean`: a sum of balances of the fast confirmation rule, and the estimate of the votes for the current target.
