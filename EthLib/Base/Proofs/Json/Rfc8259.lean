@@ -125,7 +125,7 @@ private theorem ws_append {a b : List Char} (first : Rfc8259.Ws a) (second : Rfc
   fun c mem => (List.mem_append.mp mem).elim (first c) (second c)
 
 /-- The empty list is whitespace of the model. -/
-private theorem ws_nil : Rfc8259.Ws [] := fun _ mem => nomatch mem
+theorem ws_nil : Rfc8259.Ws [] := fun _ mem => nomatch mem
 
 /-- The whitespace skipped at a position is whitespace of the model, before what is left. -/
 private theorem exists_ws_skipWhitespace (p : text.Pos) :

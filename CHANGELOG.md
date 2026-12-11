@@ -22,6 +22,15 @@ Not yet released.
   A recorded vote whose source is after its target is skipped, so the stored checks miss a surround vote with it, which the list checks on all recorded votes report.
   Double votes are not covered.
 
+- In Lean, `Base.Json.exists_jsonText_toText` (new, `Base/Proofs/Json/Document.lean`) shows that the printed text of a document is a text of the model of RFC 8259, for every document (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  No premise asks that the names of an object be distinct.
+  `Base.Json.exists_jsonText_toText` names no value that the model derives the printed text with.
+  The proof of `Base.Json.ofText_toText`, that a printed document reads back, now reads `Base.Json.read_eq_some_iff` on that text of the model.
+  That replaces the proofs of `Base/Proofs/Json/Document.lean` on the readers of a value, an array, an object and a string, and its step through `Base.Json.exists_number_eq_some_of_number`, which is new in this version.
+  `Base.Json.ws_nil` (`Base/Proofs/Json/Rfc8259.lean`) is public.
+  It was private, and its statement is unchanged.
+  `Base/Proofs/Json/Document.lean` no longer imports `Base/Proofs/Json/Escape.lean`, and now imports the model, `Base/Proofs/Models/Rfc8259.lean`.
+  No existing statement changes.
 - In Lean, `ChainHolds.of_run` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) shows that a run of slot steps and block steps keeps the facts of a chain, with its blocks counted and what they spend moved from the allowance into the start (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes the conditions of the chain, a chain that ends by the last epoch of the conditions, a step that covers the limits, a positive inclusion delay, a positive withdrawal delay and an increment at most the activation balance.
   It takes the facts at the first state and, if that state is after its latest block header, that one more block than those counted fits the slots since the first epoch of the chain.

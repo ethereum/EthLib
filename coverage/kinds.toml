@@ -73,6 +73,6 @@ refinement = [
   # The JSON reader of the specification, and its strings, against the model of RFC 8259.
   "EthLib.Base.Proofs.Json.Escape",
   "EthLib.Base.Proofs.Json.Rfc8259",
-  # The printed document reads its numbers through the number theorem of the RFC 8259 module.
+  # The printed text of a document against the model of RFC 8259.
   "EthLib.Base.Proofs.Json.Document",
 ]
