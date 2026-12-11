@@ -199,3 +199,4 @@ EthLib.Consensus.raiseEpochLimits EthLib.Consensus.foldl_raiseEpochLimits
 EthLib.Consensus.InterchangeEntry.raiseLimits EthLib.Consensus.InterchangeEntry.raiseLimits_eq
 EthLib.Consensus.BuilderEntry.serves EthLib.Consensus.BuilderEntry.serves_eq_true_iff
 EthLib.Consensus.ForkedBeaconState.toForked EthLib.Consensus.ForkedBeaconState.toForked_eq
+EthLib.Consensus.DataAvailability.collectGroups EthLib.Consensus.DataAvailability.collectGroups_eq_custodyScan
