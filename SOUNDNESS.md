@@ -1537,6 +1537,15 @@ Under that condition, the number reader reads the characters of the number rule 
 Each character that may follow a value in the model meets it: whitespace, a comma, or a closing bracket or brace.
 The proof of `Base.Json.exists_read_eq_some_of_jsonText` supplies one, or the end of the text, at each place where the model puts a value.
 
+### The JSON printer against RFC 8259
+
+`Base.Json.jsonText_toText` (`Base/Proofs/Json/Document.lean`) proves that the model of RFC 8259 §§2 to 7 derives the printed text of every document.
+It derives that text with the value of the document, `Base.Json.toValue`.
+No premise asks that the names of an object be distinct.
+`Base.Json.read_toText` then proves that the value reader, `Base.Json.read`, reads the printed text of every document as that value, a repeated name included.
+The document reader `Base.Json.ofText` refuses a repeated name.
+The section on the Keymanager API says what `Base.Json.ofText_toText` proves of the document read back.
+
 ### ERC-2335 keystores
 
 The keystore proofs show that a short intermediate key, a mismatched checksum, or a key derivation beyond the caller's limits prevents decryption (`Proofs/Keystore.lean`).
@@ -6472,8 +6481,34 @@ The module models a slasher that records only the votes whose source is in a win
 `surroundsRecorded_recent` shows that the window loses no recorded vote that a new vote in the window surrounds.
 `surroundedByRecorded_recent_iff` and `doubleVoteRecorded_recent_iff` show that it finds only the recorded votes in the window that surround a new vote or are double votes with it.
 So a vote whose source is before the window is missed in both cases.
-No theorem covers the storage of a slasher, or the rule that drops a new vote whose source is before the window.
-Spans kept as unsigned distances from their epoch cannot hold a target before that epoch, which only a vote whose source is after its target has; the rule here still reports such a vote.
+
+`Spans` (`Consensus/Proofs/Slasher.lean`) stores the two spans of one validator as vectors over a window of epochs, after the [min-max surround design](https://github.com/protolambda/eth2-surround/blob/58c6a9dacc49e243a42e6c698553a4b824f593d9/README.md#min-max-surround) of eth2-surround.
+No source fixes how a slasher stores its votes, so the spans sit with the theorems and the specification keeps only the list rule.
+It keeps each span as the unsigned distance from its epoch to the target, in 64 bits, without the 16-bit values and compression that the design suggests.
+The window has a fixed first epoch; the model does not move it forward, and it does not stop an update early where the stored value is already better.
+The design assumes that each vote has its source before its target.
+Recording skips a vote whose source is before the window or after its target, and keeps a vote whose source is its target, as a vote of epoch 0 has.
+As in the design, the greatest target of a vote is kept only at the epochs strictly between its source and its target.
+`minTarget_recordAll` shows that at each epoch of the window the stored least target is `minSpan` of the kept votes.
+The kept votes are those whose source is not before the first epoch of the window and at most their target; a source past the end of the window is kept.
+`maxTarget_recordAll` shows that the stored greatest target is `maxSpan` of the kept votes whose target is after the epoch.
+`surrounds_recordAll` follows for every new vote from the window, and `surroundedBy_recordAll` for such a vote whose source is at most its target.
+The stored checks report it exactly when `surroundsRecorded` and `surroundedByRecorded` do on the kept votes.
+A recorded vote around such a new vote has its target after the new target, so after the new source, and the greatest span keeps it.
+So the stored checks cover only a new vote whose source lies in the window.
+`surrounds_eq_false_of_outside` and `surroundedBy_eq_false_of_outside` show that they report nothing for a new vote whose source is before the window or at or after its end.
+The list rule on the kept votes may still report such a vote, on both sides of the window.
+Take a window from epoch 0 of eight epochs, a recorded vote with source 3 and target 30, and a new vote with source 9 and target 20.
+The recorded vote surrounds the new one, but the source 9 lies past the window, so the stored check misses it.
+Take instead a window from epoch 2 of eight epochs, a recorded vote with source 3 and target 5, and a new vote with source 1 and target 6.
+The new vote surrounds the recorded one, but its source 1 lies before the window, so the stored check misses it.
+`record_eq_self` shows that recording skips a vote whose source is before the window or after its target.
+The list rule on all recorded votes still pairs a skipped vote with a new vote, and the slashing check of the beacon chain accepts such a pair.
+Take a window from epoch 0 of eight epochs, a recorded vote with source 7 and target 4, and a new vote with source 5 and target 6.
+The least span at epoch 5 of all recorded votes is 4, below 6, so the list rule reports the new vote, but the spans never recorded the old one.
+`surrounds_eq_false_of_lt` and `surroundedBy_eq_false_of_lt` show that the stored checks report nothing for a new vote whose source is after its target.
+On the kept votes, only the greatest span of the list rule may still report such a vote.
+The spans cover the surround checks only: the storage of votes by target epoch, which finds double votes and fetches the slashable vote, is outside this model.
 
 ### Optimistic sync
 

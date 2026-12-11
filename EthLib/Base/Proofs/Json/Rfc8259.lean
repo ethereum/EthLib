@@ -124,9 +124,6 @@ private theorem ws_append {a b : List Char} (first : Rfc8259.Ws a) (second : Rfc
     Rfc8259.Ws (a ++ b) :=
   fun c mem => (List.mem_append.mp mem).elim (first c) (second c)
 
-/-- The empty list is whitespace of the model. -/
-private theorem ws_nil : Rfc8259.Ws [] := fun _ mem => nomatch mem
-
 /-- The whitespace skipped at a position is whitespace of the model, before what is left. -/
 private theorem exists_ws_skipWhitespace (p : text.Pos) :
     ∃ ws, Rfc8259.Ws ws ∧ after p = ws ++ after (skipWhitespace p) :=
@@ -331,7 +328,7 @@ private theorem arraySound_succ {n : Nat} (values : ValueSound text n)
       split at h
       · rename_i isEmpty
         obtain ⟨rfl, rfl⟩ : acc.reverse = items ∧ p.next notEnd = q := by simpa using h
-        refine ⟨[], [], [']'], [], ws_nil, ⟨[], [], ws_nil, ws_nil, rfl⟩, ?_, by simp,
+        refine ⟨[], [], [']'], [], Rfc8259.Ws.nil, Rfc8259.Structural.single _, ?_, by simp,
           .inl ⟨rfl, rfl, isEmpty⟩⟩
         rw [after_eq_get_cons notEnd, bracket]
         rfl
@@ -348,7 +345,7 @@ private theorem arraySound_succ {n : Nat} (values : ValueSound text n)
         · -- A closing bracket ends the array after its last value.
           rename_i bracket
           obtain ⟨rfl, rfl⟩ : (item :: acc).reverse = items ∧ _ = q := by simpa using h
-          refine ⟨ws, cs1, w1 ++ [']'], [item], space, ⟨w1, [], space1, ws_nil, rfl⟩, ?_,
+          refine ⟨ws, cs1, w1 ++ [']'], [item], space, ⟨w1, [], space1, Rfc8259.Ws.nil, rfl⟩, ?_,
             by simp, .inr (.one first)⟩
           rw [eq1, eq2, after_eq_get_cons notEnd2, bracket]
           simp
@@ -382,7 +379,7 @@ private theorem objectSound_succ {n : Nat} (values : ValueSound text n)
       split at h
       · rename_i isEmpty
         obtain ⟨rfl, rfl⟩ : acc.reverse = members ∧ p.next notEnd = q := by simpa using h
-        refine ⟨[], ['}'], [], ⟨[], [], ws_nil, ws_nil, rfl⟩, ?_, by simp,
+        refine ⟨[], ['}'], [], Rfc8259.Structural.single _, ?_, by simp,
           .inl ⟨rfl, rfl, isEmpty⟩⟩
         rw [after_eq_get_cons notEnd, brace]
         rfl
@@ -411,8 +408,8 @@ private theorem objectSound_succ {n : Nat} (values : ValueSound text n)
                 (("" ++ String.ofList name, item) :: acc).reverse = members ∧ _ = q := by
               simpa using h
             refine ⟨'"' :: ks ++ '"' :: (w1 ++ ':' :: w2) ++ cs1, w3 ++ ['}'],
-              [("" ++ String.ofList name, item)], ⟨w3, [], space3, ws_nil, rfl⟩, ?_, by simp,
-              .inr ?_⟩
+              [("" ++ String.ofList name, item)], ⟨w3, [], space3, Rfc8259.Ws.nil, rfl⟩, ?_,
+              by simp, .inr ?_⟩
             · rw [after_eq_get_cons notEnd, quote, eq1, eq2, eq3, eq4, eq5,
                 after_eq_get_cons notEnd2, brace]
               simp
@@ -464,7 +461,7 @@ private theorem valueSound_succ {n : Nat} (arrays : ArraySound text n)
         simp only [pure, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         obtain ⟨cs, closing, rest, close, eq2, rfl, more⟩ := objects readObject
-        have opening : Rfc8259.Structural '{' ('{' :: w1) := ⟨[], w1, ws_nil, space1, rfl⟩
+        have opening : Rfc8259.Structural '{' ('{' :: w1) := ⟨[], w1, Rfc8259.Ws.nil, space1, rfl⟩
         rcases more with ⟨rfl, rfl, -⟩ | more
         · refine ⟨w0, '{' :: w1 ++ closing, space0, by rw [eq0, start, brace, eq1, eq2]; simp, ?_⟩
           simpa [Value.toModel, toModelMembers] using Rfc8259.Value.emptyObject opening close
@@ -479,7 +476,7 @@ private theorem valueSound_succ {n : Nat} (arrays : ArraySound text n)
           obtain ⟨rfl, rfl⟩ := h
           obtain ⟨w2, cs, closing, rest, space2, close, eq2, rfl, more⟩ := arrays readArray
           have opening : Rfc8259.Structural '[' ('[' :: (w1 ++ w2)) :=
-            ⟨[], w1 ++ w2, ws_nil, ws_append space1 space2, rfl⟩
+            ⟨[], w1 ++ w2, Rfc8259.Ws.nil, ws_append space1 space2, rfl⟩
           rcases more with ⟨rfl, rfl, -⟩ | more
           · refine ⟨w0, '[' :: (w1 ++ w2) ++ closing, space0,
               by rw [eq0, start, bracket, eq1, eq2]; simp, ?_⟩
@@ -1034,14 +1031,14 @@ private theorem valueComplete_succ {n : Nat} (arrays : ArrayComplete text n)
     obtain ⟨q2, read2, eq2⟩ := expect_of_after eq1
     obtain ⟨q3, read3, eq3⟩ := expect_of_after eq2
     exact ⟨.null, q3, [], by simp [notEnd, letter, read1, read2, read3, bind, Option.bind], rfl,
-      ws_nil, eq3⟩
+      Rfc8259.Ws.nil, eq3⟩
   | trueName =>
     obtain ⟨notEnd, letter, eq0⟩ := after_eq_cons eq
     obtain ⟨q1, read1, eq1⟩ := expect_of_after eq0
     obtain ⟨q2, read2, eq2⟩ := expect_of_after eq1
     obtain ⟨q3, read3, eq3⟩ := expect_of_after eq2
     exact ⟨.bool true, q3, [], by simp [notEnd, letter, read1, read2, read3, bind, Option.bind],
-      rfl, ws_nil, eq3⟩
+      rfl, Rfc8259.Ws.nil, eq3⟩
   | falseName =>
     obtain ⟨notEnd, letter, eq0⟩ := after_eq_cons eq
     obtain ⟨q1, read1, eq1⟩ := expect_of_after eq0
@@ -1049,7 +1046,8 @@ private theorem valueComplete_succ {n : Nat} (arrays : ArrayComplete text n)
     obtain ⟨q3, read3, eq3⟩ := expect_of_after eq2
     obtain ⟨q4, read4, eq4⟩ := expect_of_after eq3
     exact ⟨.bool false, q4, [],
-      by simp [notEnd, letter, read1, read2, read3, read4, bind, Option.bind], rfl, ws_nil, eq4⟩
+      by simp [notEnd, letter, read1, read2, read3, read4, bind, Option.bind], rfl,
+      Rfc8259.Ws.nil, eq4⟩
   | @number _ mantissa exponent isNumber =>
     obtain ⟨c, more, rfl, start⟩ := head_number isNumber
     obtain ⟨space, quote, brace, bracket, t, f, n', -⟩ := starts_number start
@@ -1059,7 +1057,7 @@ private theorem valueComplete_succ {n : Nat} (arrays : ArrayComplete text n)
       exists_number_eq_some_of_number isNumber (by simpa using eq) follows.endsNumber
     exact ⟨.num ⟨mantissa, exponent⟩, q, [],
       by simp [notEnd, letter, quote, brace, bracket, t, f, n', read, bind, Option.bind], rfl,
-      ws_nil, eq1⟩
+      Rfc8259.Ws.nil, eq1⟩
   | @string ks chars inner =>
     rw [List.cons_append, List.cons_append, List.dropWhile_cons_of_neg (by decide)] at eq
     obtain ⟨notEnd, letter, eq0⟩ := after_eq_cons eq
@@ -1068,7 +1066,8 @@ private theorem valueComplete_succ {n : Nat} (arrays : ArrayComplete text n)
     obtain ⟨q, eq1, read⟩ := exists_string_eq_some_of_chars inner (fuel := n)
       (acc := "") (X := rest) (by omega) (by simpa using eq0)
     exact ⟨.str ("" ++ String.ofList chars), q, [],
-      by simp [notEnd, letter, read, bind, Option.bind], by simp [Value.toModel], ws_nil, eq1⟩
+      by simp [notEnd, letter, read, bind, Option.bind], by simp [Value.toModel],
+      Rfc8259.Ws.nil, eq1⟩
   | emptyArray begin finish =>
     obtain ⟨before, afterOpen, spaceBefore, spaceAfterOpen, rfl⟩ := begin
     obtain ⟨beforeClose, trailing, spaceBeforeClose, spaceTrailing, rfl⟩ := finish

@@ -23,6 +23,32 @@ Not yet released.
   `DirectSafety.TwoRunsAggregateForgery.exists_hasDeposit_of_mem_syncAggregateCalls` (new, same file) gives each key of a sync aggregate call of either run its accepted deposit.
   `DirectSafety.syncAggregateCalls_signed` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) states what the aggregate assumption on the sync aggregate calls of a run gives: each key of a call signed the message of the call.
   It assumes a run from a Phase 0 genesis of deposits under the BLS checks.
+- In Lean, `Slasher.Spans` (new, `Consensus/Proofs/Slasher.lean`) stores the least and greatest target of the recorded votes of one validator at each epoch of a fixed window, as unsigned 64-bit distances, after the min-max surround design of eth2-surround (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It skips a vote whose source is before the window or after its target.
+  It sits with the theorems, since no source fixes how a slasher stores its votes; the specification keeps only the list checks.
+  `Slasher.Spans.minTarget_recordAll` (new, same file) shows that, at each epoch of the window, the stored least target is the least span of the kept votes.
+  `Slasher.Spans.maxTarget_recordAll` (new, same file) shows that the stored greatest target is the greatest span of the kept votes whose target is after the epoch.
+  `Slasher.Spans.surrounds_recordAll` (new, same file) shows that the stored check of the least span agrees with the list check on the kept votes, for a new vote whose source is in the window.
+  `Slasher.Spans.surroundedBy_recordAll` (new, same file) shows the same for the greatest span, for such a vote whose source is at most its target.
+  `Slasher.Spans.surrounds_eq_false_of_outside` and `Slasher.Spans.surroundedBy_eq_false_of_outside` (new, same file) show that the stored checks report nothing for a new vote whose source is outside the window, while the list checks may still report it.
+  `Slasher.Spans.surrounds_eq_false_of_lt` and `Slasher.Spans.surroundedBy_eq_false_of_lt` (new, same file) show the same for a new vote whose source is after its target.
+  `Slasher.Spans.record_eq_self` (new, same file) shows that recording skips a vote whose source is before the window or after its target.
+  A recorded vote whose source is after its target is skipped, so the stored checks miss a surround vote with it, which the list checks on all recorded votes report.
+  Double votes are not covered.
+
+- In Lean, `Base.Json.exists_jsonText_toText` (new, `Base/Proofs/Json/Document.lean`) shows that the printed text of a document is a text of the model of RFC 8259, for every document (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+
+- In Lean, `Base.Json.jsonText_toText` (new, `Base/Proofs/Json/Document.lean`) shows that the model of RFC 8259 derives the printed text of every document, with the value of the document (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Base.Json.toValue` (new, same file) is that value: the value that the reader builds from the printed text.
+  `Base.Json.toValueItems` and `Base.Json.toValueMembers` (new, same file) give it for the items of an array and the members of an object.
+  `Base.Json.read_toText` (new, same file) shows that the value reader, `Base.Json.read`, reads the printed text of every document as that value.
+  `Base.Json.toValue_arr` (new, same file) states the value of an array.
+  No premise asks that the names of an object be distinct.
+  The proof of `Base.Json.ofText_toText`, that a printed document reads back, now reads `Base.Json.read_toText`.
+  The proofs of `Base/Proofs/Json/Document.lean` on the readers of a value, an array, an object, a string and a number go away.
+  `Base.Models.Rfc8259.Ws.nil` and `Base.Models.Rfc8259.Structural.single` (new, `Base/Proofs/Models/Rfc8259.lean`) show that the empty list is whitespace, and that a character with no whitespace around it is a structural text of that character in the model.
+  They replace the private `ws_nil` of `Base/Proofs/Json/Rfc8259.lean`.
+  `Base/Proofs/Json/Document.lean` no longer imports `Base/Proofs/Json/Escape.lean` and `Base/Proofs/Json/Number.lean` directly, and now imports the model, `Base/Proofs/Models/Rfc8259.lean`, and `Base/Proofs/Json/Rfc8259.lean` publicly.
   No existing statement changes.
 
 - In Lean, `ChainHolds.of_run` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) shows that a run of slot steps and block steps keeps the facts of a chain, with its blocks counted and what they spend moved from the allowance into the start (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
@@ -123,8 +149,6 @@ Not yet released.
   `Base.Json.exists_number_eq_some_of_number` (new, same file) shows that the number reader, which is greedy, reads the characters of the number rule of the model and stops after them, when the text ends there or no digit, decimal point or exponent letter comes next.
   `Base.Json.EndsNumber` (new, same file) states that condition.
   `Base.Json.Value.toModel_injective` (new, same file) shows that two values of the reader that are one value of the model are equal, with `Base.Json.toModelItems_injective` and `Base.Json.toModelMembers_injective` (new, same file) for lists of items and of members.
-  The proof that a printed document reads back (`Base/Proofs/Json/Document.lean`) now reads its numbers through `Base.Json.exists_number_eq_some_of_number`, in place of a second proof on the number reader.
-  Its statements are unchanged.
   `Base.Json.exists_string_eq_some_of_chars` (`Base/Proofs/Json/Escape.lean`) is public.
   It was the private `string_of_chars`, and its statement is unchanged.
   `Base.Json.decimal_eq_ofDigitChars` (`Base/Proofs/Json/Rfc8259.lean`) is public.
@@ -3325,6 +3349,18 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, the specification reads list prefixes and suffixes with the core functions `List.isPrefixOf?` and `List.isSuffixOf?`, so each reader has one implementation ([#6071](https://github.com/ethereum/EthLib/pull/6071)).
+  The core functions take the prefix or the suffix first, as the removed readers did, and test elements with `BEq`.
+  Each element type at the call sites is `Char`, whose `BEq` is its decidable equality, so every parser returns the same results.
+  All the names below are new since 0.3.0.
+  - `Base.dropPrefix?` and `Base.dropSuffix?` are removed: write `List.isPrefixOf?` and `List.isSuffixOf?`.
+  - `Base.dropPrefix?_append`, `Base.dropSuffix?_append` and `Base.dropPrefix?_eq` become `Base.isPrefixOf?_append`, `Base.isSuffixOf?_append` and `Base.isPrefixOf?_eq_ite` (`Base/Proofs/List.lean`).
+    They state the core functions: the first for a reflexive `BEq`, the second for any `BEq`, and the third for a lawful `BEq`.
+  - `Base.eq_append_of_dropPrefix?` and `Base.eq_append_of_dropSuffix?` are removed, since Batteries proves them.
+    Write `(List.append_eq_of_isPrefixOf?_eq_some h).symm` and `(List.append_eq_of_isSuffixOf?_eq_some h).symm`.
+  - `DnsDisc.dropPrefix_root_branch`, `dropPrefix_root_url`, `dropPrefix_branch_url`, `dropPrefix_root_enr`, `dropPrefix_branch_enr`, `dropPrefix_url_enr` and `Root.dropPrefix_toText` become `DnsDisc.isPrefixOf?_root_branch`, `isPrefixOf?_root_url`, `isPrefixOf?_branch_url`, `isPrefixOf?_root_enr`, `isPrefixOf?_branch_enr`, `isPrefixOf?_url_enr` and `Root.isPrefixOf?_toText`, and state `List.isPrefixOf?`.
+  - `Base.replaceKey`, `Base.lookup_replaceKey_self` and `Base.lookup_replaceKey_of_ne` are removed: no specification function used them.
 
 - In Lean, the string theorems of the JSON reader state their characters with `Base.Models.Rfc8259.Chars` (new, `Base/Proofs/Models/Rfc8259.lean`), the string rule of the model of RFC 8259, so the grammar of §7 is written once (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Base.Json.string_eq_some_iff` (`Base/Proofs/Json/Escape.lean`) reads it in place of `Base.Json.Unescapes`, which is removed and had the same cases.
