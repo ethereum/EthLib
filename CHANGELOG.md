@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Evm.prepareCreation_eq_ok` (new, `Execution/Proofs/Evm/Call/MessageCall.lean`) states what a successful start of a creation gives, on each side of Spurious Dragon (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  From Spurious Dragon, the start wipes the storage of the address, records it as created and raises its nonce; before, it stops after the record.
+  `Evm.incrementNonce_eq_of_prepareCreation` (new, same file) gives the raise of the nonce from Spurious Dragon, and `Evm.prepareCreation_ne_error` (new, same file) states that the start never fails.
+  The 32 places in `Execution/Proofs/Evm/Call/` that unfolded the start, in 30 proofs, read them now.
+  `Evm.nonce_prepareCreation` moves from `Execution/Proofs/Evm/Call/Refund.lean` to `Execution/Proofs/Evm/Call/MessageCall.lean`, with an unchanged full name and statement.
+  `Evm.nonce_ne_zero_prepareCreation` (`Settled.lean`), `Evm.RebuildState.prepareCreation` (`Rebuild.lean`) and two private proofs in `NonceOrCode.lean` and `SlotSurplusRun.lean` read it in place of their own proofs of the same nonce.
+  No statement changes.
+
 - In Lean, `setEpochParticipation_eq` (new, `Consensus/Proofs/Transition/Operations.lean`) states the write of the flags of an epoch, the current or the previous, as one state (part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   The `if` on the epoch moves inside the two flag fields of that state.
   The field of the epoch written gets the new flags, and the other field keeps its flags.

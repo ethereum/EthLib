@@ -402,15 +402,6 @@ private theorem depositCode_refund {snapshot : TransactionState} {evm after : Ev
   cases h
   exact .inr ⟨hnone, hnone, rfl, .inr (Base.mapError_ok_iff.mp hst)⟩
 
-/-- From Spurious Dragon, the start of a creation gives its address a nonce. -/
-theorem nonce_prepareCreation (hfork : .spuriousDragon ≤ fork) {target : Address}
-    {state prepared : TransactionState} (hp : prepareCreation fork state target = .ok prepared) :
-    1 ≤ (prepared.getAccount target).nonce := by
-  unfold prepareCreation at hp
-  simp only [show fork ≥ .spuriousDragon from hfork, ↓reduceIte] at hp
-  rw [(TransactionState.getAccount_incrementNonce (Base.mapError_ok_iff.mp hp)).1]
-  exact Nat.succ_le_of_lt (Nat.succ_pos _)
-
 /-- From Spurious Dragon, a creation ends as it should, once its init code ends as a call does. -/
 theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
     {message : Message fork} {state prepared : TransactionState} {substate : Substate}

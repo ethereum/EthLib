@@ -590,20 +590,14 @@ private theorem processMessage_state_of_gas [LawfulGasMeter Meter] (n : Nat) :
     refine ⟨call, fun message state substate meter held hn hfit hwords htarget e h => ?_⟩
     rw [processCreateMessage_unfold] at h
     rcases Base.bind_eq_error h with hp | ⟨prepared, hprep, h⟩
-    · unfold prepareCreation at hp
-      split at hp
-      · exact mapError_state_eq_error hp
-      · cases hp
+    · exact absurd hp prepareCreation_ne_error
     have marked : ((state.destroyStorage message.currentTarget).markAccountCreated
         message.currentTarget).NoncesFit :=
       NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun _ => rfl) hfit
     have ready : prepared.NoncesFit := by
-      unfold prepareCreation at hprep
-      split at hprep
-      · exact noncesFit_incrementNonce marked (Nat.ne_of_lt htarget)
-          (Base.mapError_ok_iff.mp hprep)
-      · cases hprep
-        exact marked
+      rcases prepareCreation_eq_ok hprep with ⟨-, hinc⟩ | ⟨-, rfl⟩
+      · exact noncesFit_incrementNonce marked (Nat.ne_of_lt htarget) hinc
+      · exact marked
     rcases Base.bind_eq_error h with hm | ⟨⟨evm, used⟩, -, h⟩
     · exact call message prepared substate meter held hn ready hwords e hm
     split at h

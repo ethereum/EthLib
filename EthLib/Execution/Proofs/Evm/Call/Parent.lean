@@ -33,11 +33,9 @@ theorem parent_selfdestructTransfer {tx tx' : TransactionState} {originator bene
 /-- A successful preparation of a creation keeps the block of the state. -/
 theorem parent_prepareCreation {tx tx' : TransactionState} {address : Address}
     (h : prepareCreation fork tx address = .ok tx') : tx'.parent = tx.parent := by
-  unfold prepareCreation at h
-  split at h
-  · exact (TransactionState.parent_incrementNonce (Base.mapError_ok_iff.mp h) :)
-  · cases h
-    rfl
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
+  · exact (TransactionState.parent_incrementNonce h :)
+  · rfl
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT keeps the block of the state. -/

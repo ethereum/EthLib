@@ -221,10 +221,7 @@ theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter] (n : Nat) :
       fun message state substate meter held hn address h => ?_⟩
     rw [processCreateMessage_unfold] at h
     rcases Base.bind_eq_error h with hp | ⟨prepared, hprep, h⟩
-    · unfold prepareCreation at hp
-      split at hp
-      · exact mapError_ne_of_isOk (State.TransactionState.incrementNonce_isOk _ _ _) _ hp
-      · cases hp
+    · exact absurd hp prepareCreation_ne_error
     -- A creation runs at its new address, which has an account once the creation starts.
     have ready : Hosts fork message (startState fork message prepared) := fun _ => by
       unfold startState

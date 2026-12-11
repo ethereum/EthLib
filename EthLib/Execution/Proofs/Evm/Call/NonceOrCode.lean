@@ -64,11 +64,7 @@ private theorem keepsNonceOrCode_depositCode_of_prepared (hfork : .spuriousDrago
   -- From Spurious Dragon, a creation raises the nonce of its address to 1 before it deposits code.
   --
   -- So the address of the creation has a positive nonce once prepared.
-  have hnonce : 1 ≤ (prepared.getAccount address).nonce := by
-    unfold prepareCreation at hp
-    simp only [show fork ≥ .spuriousDragon from hfork, ↓reduceIte] at hp
-    rw [(TransactionState.getAccount_incrementNonce (Base.mapError_ok_iff.mp hp)).1]
-    exact Nat.succ_le_of_lt (Nat.succ_pos _)
+  have hnonce : 1 ≤ (prepared.getAccount address).nonce := nonce_prepareCreation hfork hp
   -- So the code it deposits, even empty code, leaves a nonce at the address.
   --
   -- The frame keeps that nonce, so the deposit keeps each nonce or code of the state before.

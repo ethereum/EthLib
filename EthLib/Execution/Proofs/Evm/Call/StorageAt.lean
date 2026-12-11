@@ -51,11 +51,9 @@ theorem keptOrWiped_prepareCreation {address target : Address} {tx tx' : Transac
     (h : prepareCreation fork tx target = .ok tx') : KeptOrWiped address tx tx' := by
   have wipe : KeptOrWiped address tx ((tx.destroyStorage target).markAccountCreated target) :=
     (keptOrWiped_destroyStorage target).trans (.of_eq fun _ => rfl)
-  unfold prepareCreation at h
-  split at h
-  · exact wipe.trans (keptOrWiped_incrementNonce (Base.mapError_ok_iff.mp h))
-  · cases h
-    exact wipe
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
+  · exact wipe.trans (keptOrWiped_incrementNonce h)
+  · exact wipe
 
 /-- The state that a message enters keeps or wipes every storage of the state it is sent from. -/
 theorem keptOrWiped_entered {address : Address} {message : Message fork}

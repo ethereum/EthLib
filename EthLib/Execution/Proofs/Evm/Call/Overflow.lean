@@ -225,10 +225,7 @@ theorem processMessage_ne_balanceOverflow_of_gas [LawfulGasMeter Meter] (n : Nat
     refine ⟨call, fun message state substate meter held hn room address h => ?_⟩
     rw [processCreateMessage_unfold] at h
     rcases Base.bind_eq_error h with hp | ⟨prepared, hprep, h⟩
-    · unfold prepareCreation at hp
-      split at hp
-      · exact mapError_ne_of_isOk (State.TransactionState.incrementNonce_isOk _ _ _) _ hp
-      · cases hp
+    · exact absurd hp prepareCreation_ne_error
     rcases Base.bind_eq_error h with hm | ⟨⟨evm, used⟩, -, h⟩
     · exact call message prepared substate meter held hn
         (by rwa [supply_prepareCreation hprep]) address hm

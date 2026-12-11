@@ -3,11 +3,12 @@ module
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Execution.Evm.Call.MessageCall
 public import EthLib.Execution.Proofs.Evm.Interpreter
+public import EthLib.Execution.Proofs.State.Tracker
 
 /-!
 # Proofs: `Evm.Call.MessageCall`
 
-The theorems below state how a message and a creation end.
+The theorems below state how a creation starts, and how a message and a creation end.
 
 They cover the writes, the logs, the refunds, the touches, the gas and the errors.
 
@@ -287,6 +288,58 @@ theorem touchedOnError_of_outside {caller child : Evm fork Meter}
     cases fork <;> decide
   · rfl
 
+/-! ## The start of a creation -/
+
+/-- A successful start of a creation wipes the storage of its address and records it as created.
+
+From Spurious Dragon, it then raises the nonce of the address.
+
+Before Spurious Dragon, it stops after the record. -/
+theorem prepareCreation_eq_ok {state prepared : TransactionState} {address : Address}
+    (h : prepareCreation fork state address = .ok prepared) :
+    (.spuriousDragon ≤ fork ∧
+        ((state.destroyStorage address).markAccountCreated address).incrementNonce fork address =
+          .ok prepared) ∨
+      (fork < .spuriousDragon ∧
+        prepared = (state.destroyStorage address).markAccountCreated address) := by
+  unfold prepareCreation at h
+  split at h
+  · exact .inl ⟨‹_›, Base.mapError_ok_iff.mp h⟩
+  · cases h
+    exact .inr ⟨Nat.gt_of_not_le ‹_›, rfl⟩
+
+/-- From Spurious Dragon, the start of a creation raises the nonce of the wiped address. -/
+theorem incrementNonce_eq_of_prepareCreation (hfork : .spuriousDragon ≤ fork)
+    {state prepared : TransactionState} {address : Address}
+    (h : prepareCreation fork state address = .ok prepared) :
+    ((state.destroyStorage address).markAccountCreated address).incrementNonce fork address =
+      .ok prepared := by
+  rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨hlt, -⟩
+  · exact h
+  · exact absurd hfork (Nat.not_le_of_lt hlt)
+
+/-- From Spurious Dragon, the start of a creation gives its address a nonce. -/
+theorem nonce_prepareCreation (hfork : .spuriousDragon ≤ fork) {target : Address}
+    {state prepared : TransactionState} (hp : prepareCreation fork state target = .ok prepared) :
+    1 ≤ (prepared.getAccount target).nonce := by
+  have hinc := incrementNonce_eq_of_prepareCreation hfork hp
+  rw [(TransactionState.getAccount_incrementNonce hinc).1]
+  exact Nat.succ_le_of_lt (Nat.succ_pos _)
+
+/-- The start of a creation never fails: a raise of a nonce always succeeds. -/
+theorem prepareCreation_ne_error {state : TransactionState} {address : Address}
+    {e : EvmError} : prepareCreation fork state address ≠ .error e := by
+  unfold prepareCreation
+  dsimp only
+  split
+  · obtain ⟨_, h⟩ := TransactionState.incrementNonce_isOk fork
+      ((state.destroyStorage address).markAccountCreated address) address
+    rw [h]
+    nofun
+  · nofun
+
+/-! ## Errors that abort the run -/
+
 /-- An error of the state aborts the run. -/
 private theorem aborts_of_mapError_state {α : Type} {x : Except State.StateError α}
     {e : EvmError} (h : x.mapError EvmError.state = .error e) : e.aborts = true := by
@@ -339,10 +392,7 @@ theorem aborts_of_process_eq_error [LawfulGasMeter Meter] (n : Nat) :
     refine ⟨call, fun state substate meter held e h => ?_⟩
     rw [processCreateMessage_unfold] at h
     rcases bind_eq_error h with hp | ⟨prepared, -, h⟩
-    · unfold prepareCreation at hp
-      split at hp
-      · exact aborts_of_mapError_state hp
-      · cases hp
+    · exact absurd hp prepareCreation_ne_error
     · rcases bind_eq_error h with hm | ⟨⟨evm, used⟩, -, h⟩
       · exact call _ _ _ _ _ hm
       · split at h
