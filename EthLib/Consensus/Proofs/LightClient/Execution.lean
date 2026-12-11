@@ -832,8 +832,10 @@ omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SI
   [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] in
 /-- The generalized index at which a header from Gloas proves its block hash, for its slot.
 
-It is that of Gloas from Gloas, else that of Deneb from Deneb, else that of Capella. -/
-def blockHashGindexAt (config : Config) (slot : Slot) : Nat :=
+It is that of Gloas from Gloas, else that of Deneb from Deneb, else that of Capella.
+
+A slot before Capella also gets the index of Capella, which the check does not read there. -/
+def executionBlockHashGindexAtSlot (config : Config) (slot : Slot) : Nat :=
   if config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset slot then
     EXECUTION_BLOCK_HASH_GINDEX_GLOAS
   else if config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset slot then
@@ -844,9 +846,9 @@ omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SI
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
   [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] in
 /-- Each block hash index names a node below the root. -/
-theorem two_le_blockHashGindexAt (config : Config) (slot : Slot) :
-    2 ≤ blockHashGindexAt (preset := preset) config slot := by
-  unfold blockHashGindexAt
+theorem two_le_executionBlockHashGindexAtSlot (config : Config) (slot : Slot) :
+    2 ≤ executionBlockHashGindexAtSlot (preset := preset) config slot := by
+  unfold executionBlockHashGindexAtSlot
   split_ifs <;> decide
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
@@ -865,11 +867,11 @@ theorem isValidLightClientHeader_blockHashBranch {config : Config} (gloas : .gla
       config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot) :
     isValidNormalizedMerkleBranch (header.executionBlockHash gloas)
       (header.executionBranch (Nat.le_trans (by decide) gloas)).toList
-      (blockHashGindexAt (preset := preset) config header.beacon.slot) header.beacon.bodyRoot =
-        .ok true := by
+      (executionBlockHashGindexAtSlot (preset := preset) config header.beacon.slot)
+      header.beacon.bodyRoot = .ok true := by
   have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) gloas
   unfold isValidLightClientHeader at valid
-  unfold blockHashGindexAt
+  unfold executionBlockHashGindexAtSlot
   simp only [LightClientError.requireFork, altair, ↓reduceIte, gloas, dite_true, bind,
     Except.bind, LightClientError.liftRoot, Except.mapError] at valid
   split_ifs at valid ⊢ <;> first
@@ -904,7 +906,7 @@ theorem isValidLightClientHeader_parentBlockHash {config : Config} (gloas : .gla
         a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b := by
   have climbs := isValidLightClientHeader_blockHashBranch gloas valid (.inl gloasSlot)
-  simp only [blockHashGindexAt, gloasSlot, ↓reduceIte] at climbs
+  simp only [executionBlockHashGindexAtSlot, gloasSlot, ↓reduceIte] at climbs
   exact isValidNormalizedMerkleBranch_value (by decide) climbs body rooted
     (BeaconBlockBody.nodeRoot_parentBlockHash bodyGloas body (SszType.sized_of_hashTreeRoot rooted))
 
@@ -954,7 +956,7 @@ theorem isValidLightClientHeader_executionBlockHash {config : Config}
       (if .dencun ≤ bodyFork then EXECUTION_BLOCK_HASH_GINDEX_DENEB
         else EXECUTION_BLOCK_HASH_GINDEX) := by
     by_cases deneb : Fork.dencun ≤ bodyFork <;> simp [layout, deneb]
-  simp only [blockHashGindexAt, notGloas, ↓reduceIte, same] at climbs
+  simp only [executionBlockHashGindexAtSlot, notGloas, ↓reduceIte, same] at climbs
   exact isValidNormalizedMerkleBranch_value (by split <;> decide) climbs body rooted
     (BeaconBlockBody.nodeRoot_executionBlockHash bodyCapella bodyBefore body)
 
@@ -1064,7 +1066,7 @@ private theorem getLcExecutionRoot_climbs {config : Config} (gloas : .glamsterda
   have notGloas : ¬ config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot :=
     UInt64.not_le.mpr earlier
   have climbs := isValidLightClientHeader_blockHashBranch gloas valid (.inr (.inr started))
-  simp only [blockHashGindexAt, notGloas, ↓reduceIte] at climbs
+  simp only [executionBlockHashGindexAtSlot, notGloas, ↓reduceIte] at climbs
   rw [getLcExecutionRoot_rebuild gloas earlier (.inl started), rebuildLcExecutionRoot_eq]
   simp only [full, Bool.false_eq_true, ↓reduceIte]
   -- The joined index is that of the payload, then of the block hash in its header.

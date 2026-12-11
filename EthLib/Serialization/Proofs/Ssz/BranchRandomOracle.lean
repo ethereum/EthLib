@@ -258,7 +258,7 @@ theorem branchWins_sha256_iff {depth : Nat} {claim : BranchClaim} :
 
 /-- The claim of two normalized branches at a generalized index.
 
-Each branch keeps its last nodes, one per level below the index, as the normalized check reads. -/
+Each branch keeps its last nodes, one per level on the path from the index to the root. -/
 def normalizedClaim (gindex : Nat) (firstLeaf : Vector UInt8 32)
     (firstBranch : List (Vector UInt8 32)) (secondLeaf : Vector UInt8 32)
     (secondBranch : List (Vector UInt8 32)) : BranchClaim :=
