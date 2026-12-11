@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `ciphInv_eq_spec` (new, `Cryptography/Proofs/Aes/Block.lean`) proves that the inverse ciphers of AES-128 and AES-256 equal a model of FIPS 197 §5.3, Algorithm 3, for every key and every block (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  The model builds its inverse S-box from the inverse of the affine map (5.3) and `b^254`, with no table.
+  `invSbox_eq_spec` (new, same file) checks Table 6 against it, entry by entry, with the kernel.
+  `Spec.invSbox_sbox` (new, same file) proves that this inverse S-box undoes the S-box of the model, as FIPS 197 §5.3.2 defines INVSBOX.
+  EthLib has no AES-192, so no theorem covers it.
+
 - In Lean, ChaCha20-Poly1305 equals a model of RFC 8439 §§2.1 to 2.6 and 2.8, within its limits (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Cryptography/Proofs/Models/Rfc8439.lean` (new) holds the model, which imports nothing from the code.
   `block_eq_spec`, `poly1305_eq_spec` and `poly1305Key_eq_spec` (new, `Cryptography/Proofs/ChaCha20Poly1305/Rfc8439.lean`) tie the block, Poly1305 and the one-time key to it, with helper lemmas in the same file.
