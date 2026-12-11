@@ -216,7 +216,7 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
       continue
     | _ => pure ()
     -- The blobs, the columns and the verdict of a block serve only that block.
-    let (held, sampled) ← match step with
+    let (held, returned) ← match step with
       | .block (.withBlobs _ blobs proofs) => do
         let held ← heldBlobs blobs proofs
         pure (held, some #[])
@@ -237,7 +237,11 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
       engine := .constant invalid.isNone
       powBlock := fun hash => known.find? (·.blockHash = hash)
       blobsAndProofs := fun _ => some held
-      columns := fun _ => sampled
+      columns := fun _ => returned
+      -- The vectors give the columns that the node samples, so it samples exactly their indices.
+      --
+      -- The check of the sampled columns then passes or fails as the check of each column does.
+      sampled := fun _ => returned.elim [] fun sidecars => sidecars.toList.map (·.index)
       setup
       -- The execution layer of the vectors finds that every payload satisfies its lists.
       inclusionListSatisfied := fun _ _ => true }

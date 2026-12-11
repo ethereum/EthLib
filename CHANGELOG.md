@@ -3271,6 +3271,24 @@ Not yet released.
   `forkchoiceUpdatedParams_eq_ok_iff` (same file) now follows from `forkchoiceUpdatedParamsWithCustody_eq_ok_iff`, with its statement unchanged.
   In Python, each object that `engine.run_node` returns gains the key `custodyColumns`: the 16 bytes that the node holds after the request, as a `0x` hex string, or `None`.
 
+- In Lean, the data checks of the fork choice now require every column that the node samples (`Consensus/ForkChoice/Handlers.lean`).
+  `BlockSources` has a new field, `sampled`, which gives the indices of the columns that the node samples for a block.
+  At Fulu `isDataAvailable` runs `isSampledDataAvailable` with that list, and from Gloas `validatePayloadData` runs `isSampledPayloadDataAvailable` with it.
+  For a block or a bid with blobs, a sampled column that the source does not return now gives `columnsUnavailable`, as a source that cannot answer does.
+  So `sampledColumnsAvailable` throws that error in place of returning `false`, and `sampledColumnsAvailable_of_missing` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states it.
+  `sampledColumnsAvailable` now validates only the returned columns at sampled indices, as consensus-specs checks only the columns to sample.
+  `columnsAvailable` is replaced by `columnsValid` (new), which checks given columns and reads no source, and `columnsAvailable_ok_iff` by `columnsValid_iff` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`).
+  `sampledColumnsAvailable_ok_iff`, `validateDataAvailability_ok_of_fulu` and `validatePayloadData_ok_iff` (same file) add the condition on the sampled columns, and require only the columns at sampled indices to be valid.
+  `validateDataAvailability_ok_of_fulu` also passes the commitments of the body to the column checks; these read them only from Gloas, so that argument adds no condition at Fulu.
+  `sampledColumnsAvailable_of_no_blobs` (same file) now characterizes a pass, in place of an equation with the check without the list.
+  `sampledColumnsAvailable_sampled`, `sampledColumnsAvailable_of_indices`, `isDataAvailable_of_indices`, `validateDataAvailability_of_missing`, `validatePayloadData_of_indices`, `validatePayloadData_of_missing`, `onBlock_sampled`, `onBlock_of_missing`, `onExecutionPayloadEnvelope_sampled` and `onExecutionPayloadEnvelope_of_missing` (new, same file) state the new checks.
+  `onBlock_custody` and `onExecutionPayloadEnvelope_custody` (new, same file) show that a node whose list includes its sampling columns gets each column that it custodies, each valid, when the handler accepts a new block with blobs or a payload whose bid has blobs.
+  `custodyColumns_available_of_sampled` (same file) now takes a sampled list that includes the sampling columns, in place of a list equal to them: a caller passes the sampling columns, the list, and the proof of inclusion.
+  The replay of the fork choice vectors (`Consensus/Exports/ForkChoice.lean`) samples the indices of the columns of each step, so its outcomes do not change.
+  `emptySources` (`Consensus/Exports/BeaconApiPost.lean`) samples no column.
+
+  Migration: give `sampled` wherever a `BlockSources` is built, such as `sampled := fun _ => []` for a node that samples no column.
+
 - In Lean and Python, from Gloas the choice of a bid in block production drops each external bid that does not fit the proposer.
   The honest validator guide of consensus-specs asks this of every external bid from its release `v1.7.0-beta.6`, after the `v1.7.0-beta.5` that the tests pin.
   A bid fits when it pays the proposer's fee recipient, and its gas limit is the step from the gas limit of its parent payload toward the proposer's target (`bidEligible`, new, `Consensus/BeaconApi/Produce.lean`).

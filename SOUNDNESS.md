@@ -92,7 +92,7 @@ The report itself also prints the number of rules at each fork.
 | shapella | 1455 | 15 |
 | dencun | 1469 | 15 |
 | pectra | 1495 | 15 |
-| fusaka | 1501 | 15 |
+| fusaka | 1502 | 15 |
 | glamsterdam | 1614 | 17 |
 | hegota | 1601 | 17 |
 <!-- end generated -->
@@ -2012,14 +2012,23 @@ These theorems assume that the search for groups succeeds within its fuel, which
 The source states the sampling size and the success of sampling without a requirement keyword, and EthLib reads both as rules.
 
 The data check of the fork choice reads the columns of a block from a source that stands for the network.
-It takes on trust that the source returns every column that the node samples, as the source leaves that retrieval to the implementation.
-`sampledColumnsAvailable` (`Consensus/ForkChoice/Handlers.lean`) also takes the list of the sampled columns and the commitments of the blobs of the block.
-For a block with blobs it fails when a sampled column is missing; a block without blobs has no column to sample, but the source must still answer for it.
-`isSampledDataAvailable` passes it the commitments of the body of a block at Fulu, and `isSampledPayloadDataAvailable` those of the bid of a block from Gloas.
-The fork choice itself still runs the check without the list, so the handlers of blocks and payloads keep their behaviour.
-`sampledColumnsAvailable_ok_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`) characterizes a pass, and `sampledColumnsAvailable_of_missing` shows the failure on a missing sampled column.
-`sampledColumnsAvailable_of_no_blobs` shows that, for a block without blobs, it is the check without the list.
-`custodyColumns_available_of_sampled` shows that a node whose sampling of a block with blobs passes gets every column that it custodies, each valid.
+The same sources give the indices of the columns that the node samples for the block, since consensus-specs leaves the retrieval of the columns to the implementation.
+EthLib does not check that this list is the sampling columns of the node: the theorems hold for every list, and a node that samples no column checks no column.
+At Fulu the check of a block runs `isSampledDataAvailable` with the commitments of its body, and from Gloas the check of a payload runs `isSampledPayloadDataAvailable` with those of the bid of its block.
+Both run `sampledColumnsAvailable` (`Consensus/ForkChoice/Handlers.lean`).
+For a block with blobs, a sampled column that the source does not return makes the columns unavailable (`columnsUnavailable`), as a source that cannot answer does.
+A block without blobs has no column to sample, but the source must still answer for it, and a column that it returns at a sampled index is still checked.
+Each returned column at a sampled index must also be valid (`columnsValid`), and the check does not read the other returned columns, as consensus-specs checks only the columns to sample.
+`sampledColumnsAvailable_ok_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`) characterizes a pass, and `sampledColumnsAvailable_of_missing` gives the error on a missing sampled column.
+`sampledColumnsAvailable_sampled` shows that a pass for a block with blobs gives every sampled column, each valid, and `sampledColumnsAvailable_of_no_blobs` characterizes a pass for a block without blobs.
+`validateDataAvailability_ok_of_fulu` and `validatePayloadData_ok_iff` characterize the checks of the handlers, and `validateDataAvailability_of_missing` and `validatePayloadData_of_missing` give their error on a missing sampled column.
+`onBlock_sampled` shows that, at Fulu, a new block with blobs that the handler accepts has every sampled column among the returned columns, each valid, and `onBlock_of_missing` shows that the handler rejects it without one.
+`onExecutionPayloadEnvelope_sampled` and `onExecutionPayloadEnvelope_of_missing` state the same for the envelope of a new payload whose bid has blobs, with the exact error.
+The fork choice vectors give each block the columns that the node samples, so their replay (`Consensus/Exports/ForkChoice.lean`) samples exactly the columns that a step gives, by the construction of its sources; no theorem states that construction.
+`sampledColumnsAvailable_of_indices`, `isDataAvailable_of_indices` and `validatePayloadData_of_indices` show that, when the list is the indices of the returned columns, the checks check every returned column, so the replay gives the outcomes of checking each column.
+No vector reaches the error on a missing sampled column; only the theorems cover it.
+`custodyColumns_available_of_sampled` shows that a node whose sampling of a block with blobs passes gets every column that it custodies, each valid, when the list includes the sampling columns of the node.
+`onBlock_custody` and `onExecutionPayloadEnvelope_custody` state the same for a new block with blobs, or a payload whose bid has blobs, that the handler accepts, when the list of the sources includes the sampling columns of the node.
 
 `getDataColumnSidecars_spec` (`Consensus/Proofs/DataAvailability/Column.lean`) shows that a build of the sidecars of a block that succeeds gives one sidecar per column, or none when there is no row.
 EthLib builds none for a block with no blob, as consensus-specs does from its release `v1.7.0-beta.5`.
@@ -10074,7 +10083,7 @@ It checks that a valid block and a valid envelope get 200 at every level, and th
 It checks that the consensus levels refuse a block with a wrong state root that gossip accepts, and that the default level is the gossip level.
 It checks that the highest level refuses a valid block whose rival the store holds, and that the consensus level does not.
 The export behind it (`Consensus/Exports/BeaconApiPost.lean`) runs a node whose clock reaches the time of each request, which holds no blobs, and whose execution layer accepts every payload.
-So a block with blobs before Fulu gets 202, while from Fulu the node takes the data on trust; it never integrates the block of the merge, and from Heze every payload satisfies the inclusion lists.
+So a block with blobs before Fulu gets 202, while from Fulu the node samples no column and takes the data on trust; it never integrates the block of the merge, and from Heze every payload satisfies the inclusion lists.
 
 Points that remain open:
 
