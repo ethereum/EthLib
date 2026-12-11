@@ -21,19 +21,6 @@ open Base Cryptography.Bls Serialization.Ssz
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- The call of a check of an indexed attestation on a state, when each of its reads succeeds.
-
-It holds the keys that the check reads, the signing root as bytes, and the signature. -/
-def indexedCall {fork : Fork} (config : Config) (state : BeaconState preset fork)
-    (indexed : IndexedAttestation preset fork) :
-    Option (Array BLSPubkey × ByteArray × BLSSignature) := do
-  let keys ← (indexed.attestingIndices.data.toList.toArray.mapM fun index => do
-    return (← liftAccessor (getValidator state index)).pubkey).toOption
-  let domain ← (getDomain config state DOMAIN_BEACON_ATTESTER
-    (some indexed.data.target.epoch)).toOption
-  let root ← (computeSigningRoot indexed.data domain).toOption
-  return (keys, bytesOfVector root, indexed.signature)
-
 /-- The calls of both sides of an attester slashing, checked on the state before it. -/
 def slashingCalls {fork : Fork} (config : Config) (state : BeaconState preset fork)
     (slashing : AttesterSlashing preset fork) :
@@ -145,15 +132,7 @@ The list is built by replaying each block of the run. -/
 theorem _root_.EthLib.Consensus.Run.mem_aggregateCallList {g a : ForkedBeaconState preset}
     {run : Run config checks g a} {call : Array BLSPubkey × ByteArray × BLSSignature}
     (member : call ∈ aggregateCalls run) : call ∈ run.aggregateCallList := by
-  obtain ⟨key, c, domain, root, keysOk, domainOk, rootOk, callEq⟩ := member
-  -- The check's reads all succeed, so its call is the call of its indexed attestation there.
-  have called : indexedCall config c.checked c.indexed = some call := by
-    obtain ⟨keys, rest⟩ := call
-    simp only at keysOk callEq
-    subst callEq
-    unfold indexedCall
-    rw [keysOk, domainOk]
-    simp [Except.toOption, rootOk]
+  obtain ⟨key, c, called⟩ := member
   refine Run.mem_aggregateCallList_of_contains c.member ?_
   -- The replay of the block reaches the state at which its operations start.
   obtain ⟨inputRun, inputEq⟩ := c.started.exists_run
@@ -183,25 +162,16 @@ theorem keys_size_le_of_indexedCall {fork : Fork} {state : BeaconState preset fo
     {indexed : IndexedAttestation preset fork} {call : Array BLSPubkey × ByteArray × BLSSignature}
     (called : indexedCall config state indexed = some call) :
     call.1.size ≤ preset.largestAttesters := by
-  unfold indexedCall at called
-  simp only [Option.bind_eq_some_iff, Option.some.injEq, bind, pure] at called
-  obtain ⟨keys, keysOk, -, -, -, -, rfl⟩ := called
-  revert keysOk
-  cases mapped : (indexed.attestingIndices.data.toList.toArray.mapM fun index =>
-      (liftAccessor (getValidator state index)).bind fun v => Except.pure v.pubkey) with
-  | error e => simp [Except.toOption]
-  | ok ks =>
-    simp only [Except.toOption, Option.some.injEq]
-    rintro rfl
-    have sized := (array_mapM_ok mapped).1
-    have limit := indexed.attestingIndices.size_le_limit
-    simp only [List.size_toArray, Array.length_toList] at sized
-    unfold Preset.largestAttesters
-    by_cases electra : Fork.pectra ≤ fork
-    · have bound := maxAttesters_of_le (preset := preset) electra
-      omega
-    · have bound := maxAttesters_of_lt (preset := preset) (Nat.lt_of_not_le electra)
-      omega
+  obtain ⟨-, -, mapped, -, -, -⟩ := indexedCall_eq_some_iff.mp called
+  have sized := (array_mapM_ok mapped).1
+  have limit := indexed.attestingIndices.size_le_limit
+  simp only [List.size_toArray, Array.length_toList] at sized
+  unfold Preset.largestAttesters
+  by_cases electra : Fork.pectra ≤ fork
+  · have bound := maxAttesters_of_le (preset := preset) electra
+    omega
+  · have bound := maxAttesters_of_lt (preset := preset) (Nat.lt_of_not_le electra)
+    omega
 
 /-- Each call of a block lists at most the bound on the validators of an attestation. -/
 theorem keys_size_le_of_mem_blockAggregateCalls {fork : Fork}
