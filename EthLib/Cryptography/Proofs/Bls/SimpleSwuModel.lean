@@ -16,7 +16,7 @@ It does so for every choice of square root, since `Z` and `g(B' / (Z A'))` meet 
 
 The library's `sgn0` is the `sgn0` of §4.1 for `m = 2`, read on the coordinates in `ZMod p`.
 
-The map then the isogeny give the point of the model of Appendix E.3 at the model's point of §6.6.2.
+The map followed by the isogeny gives the model's isogeny at the model's point of §6.6.2.
 -/
 
 @[expose] public section
@@ -173,7 +173,9 @@ theorem simpleSwu_eq_map_rfc {sqrt : Fp2 → Fp2} (hsqrt : ∀ a, IsSquare a →
 
 It is the isogeny of Appendix E.3 at the point of the map of §6.6.2, as §6.6.3 composes them.
 
-The point holds for every choice of square root. -/
+The equation holds for every choice of square root.
+
+Both points are valid, since the isogeny sends every point of `E'` to a valid point. -/
 theorem toPoint_isoMapG2_simpleSwu_eq_spec {sqrt : Fp2 → Fp2}
     (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a) (u : Fp2) :
     G2.toPoint (isoMapG2 (simpleSwu u)) =

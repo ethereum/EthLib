@@ -6,13 +6,13 @@ public import EthLib.Cryptography.Proofs.Bls.HashToCurveMap
 public import EthLib.Cryptography.Proofs.Models.Rfc9380Iso
 
 /-!
-# Proofs: the 3-isogeny sends `E'` onto the twist
+# Proofs: the 3-isogeny sends `E'` to the twist
 
 Source: RFC 9380 §8.8.2 and Appendix E.3.
 
 The isogeny as written is the model of Appendix E.3 over `Fp2`, with the 13 constants as printed.
 
-Both denominators vanish only at `x = -6 + 6 * i`, and no point of `E'` has that abscissa.
+Both denominators vanish only at `x = -6 + 6 * I`, and no point of `E'` has that abscissa.
 
 So the isogeny sends every point of `E'` to a valid affine point of the twist.
 -/
@@ -57,7 +57,7 @@ local notation "I" => (Fp2.i : Fp2)
 
 /-! ## The isogeny as written is the model of Appendix E.3 -/
 
-/-- The multiple of `1` by the `p` of RFC 9380 §8.8.2 is zero in `Fp2`. -/
+/-- The `p` of RFC 9380 §8.8.2 is zero in `Fp2`. -/
 private theorem natCast_p : ((Rfc9380Iso.p : ℕ) : Fp2) = 0 := by
   rw [Fp2.natCast_eq]
   decide_eq_at_model [Rfc9380Iso.p]
@@ -145,7 +145,7 @@ private theorem yDen_eq_spec (x : Fp2) :
 
 /-- The point of `G2` that an output of the model stands for.
 
-The model's `none` is the identity point, and a pair is the affine point with those coordinates. -/
+A missing point is the identity point, and a pair is the affine point with those coordinates. -/
 def Affine.pointOfModel : Option (Fp2 × Fp2) → G2
   | none => G2.zero
   | some (a, b) => ⟨a, b, Fp2.one⟩
@@ -153,7 +153,7 @@ def Affine.pointOfModel : Option (Fp2 × Fp2) → G2
 /-- The isogeny as written is the map of the model of RFC 9380 Appendix E.3. -/
 theorem Affine.isoMapG2_eq_spec (x y : Fp2) :
     Affine.isoMapG2 x y = Affine.pointOfModel (Rfc9380Iso.isoMap I (x, y)) := by
-  -- The isogeny as written tests its denominators with `isZero`.
+  -- The isogeny as written tests its denominators with a Boolean test for zero.
   have written : Affine.isoMapG2 x y =
       if (Rfc9380Iso.xDen I x).isZero || (Rfc9380Iso.yDen I x).isZero then G2.zero
       else ⟨Rfc9380Iso.xNum I x / Rfc9380Iso.xDen I x,
@@ -163,7 +163,7 @@ theorem Affine.isoMapG2_eq_spec (x y : Fp2) :
     rw [xNum_eq_spec, xDen_eq_spec, yNum_eq_spec, yDen_eq_spec]
   rw [written, Rfc9380Iso.isoMap]
   dsimp only
-  -- The two tests agree, since `isZero` decides equality with zero.
+  -- The two tests agree, since the Boolean test decides equality with zero.
   generalize Rfc9380Iso.xNum I x = xNum
   generalize Rfc9380Iso.xDen I x = xDen
   generalize Rfc9380Iso.yNum I x = yNum

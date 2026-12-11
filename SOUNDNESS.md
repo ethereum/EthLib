@@ -641,6 +641,8 @@ There `4 (1 + I)` has the norm 32 and is not a square, which `Affine.isoMapG2_cu
 `Affine.isoMapG2_eq_spec` (same file) proves that the isogeny as written is the model's map over `Fp2`, with the point at infinity where the model returns no point.
 `toPoint_isoMapG2_simpleSwu_eq_spec` (`Proofs/Bls/SimpleSwuModel.lean`) joins the two models, for every choice of square root.
 The specification's map before cofactor clearing gives the point of the model's isogeny at the point of the model's SWU map.
+It compares the two points through `G2.toPoint`, and both points are valid.
+The left one is valid by `simpleSwu_isoMapG2_valid`, and the right one, the isogeny as written at the point of the map as written, by `Affine.simpleSwu_isoMapG2_valid` (both in `Proofs/Bls/Isogeny.lean`).
 No theorem shows that the model's map is a group homomorphism, or that its degree is 3.
 
 `sign_ok` and `popProve_ok` (`Proofs/Bls/Signatures.lean`) prove that BLS signing never fails.

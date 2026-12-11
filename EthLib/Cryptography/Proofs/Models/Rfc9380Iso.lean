@@ -12,11 +12,9 @@ The model follows [RFC 9380 Appendix E.3][iso], with the 13 constants as the RFC
 
 It imports nothing from the implementation, and it takes a point of `E'` as an affine pair.
 
-So the identity point of `E'` is not an input.
-
 In a field of the characteristic `p` of [§8.8.2][suite] with `I^2 = -1`, it sends `E'` to `E`.
 
-It does so unless a denominator is `0`, where [§6.6.3][ab] asks for the identity point.
+Where a denominator is `0`, [§6.6.3][ab] asks for the identity point instead.
 
 No theorem here shows that the map is a group homomorphism, or that its degree is 3.
 
@@ -126,7 +124,7 @@ def yDen (I x : F) : F :=
 
 `x = x_num / x_den` and `y = y' * y_num / y_den`.
 
-Where a denominator is `0`, §6.6.3 asks for the identity point of `E`, which is `none` here. -/
+Where a denominator is `0`, §6.6.3 asks for the identity point of `E`: the map returns no point. -/
 def isoMap [DecidableEq F] (I : F) (point : F × F) : Option (F × F) :=
   if xDen I point.1 = 0 ∨ yDen I point.1 = 0 then none
   else some (xNum I point.1 / xDen I point.1, point.2 * yNum I point.1 / yDen I point.1)
@@ -138,7 +136,7 @@ Each constant is a small element of the field divided by 1, 9 or 27.
 
 variable [CharP F p] {I : F}
 
-/-- A multiple of an element by `k` is `a + b * I` when its two parts are `a` and `b` modulo `p`. -/
+/-- `k` times an element is `a + b * I` when `k` times its parts is `a` and `b` modulo `p`. -/
 private theorem element_eq (I : F) {c0 c1 k : ℕ} {a b : ℤ}
     (h0 : (k * c0 : ℤ) ≡ a [ZMOD p]) (h1 : (k * c1 : ℤ) ≡ b [ZMOD p]) :
     (k : F) * element I c0 c1 = a + b * I := by
@@ -214,18 +212,18 @@ private theorem k42_eq : k42 I = 18 - 18 * I := by
   simpa [sub_eq_add_neg] using h
 
 /-- `3` is not zero in characteristic `p`. -/
-private theorem three_ne_zero : (3 : F) ≠ 0 := by
+private theorem three_ne_zero_of_charP : (3 : F) ≠ 0 := by
   have h := (CharP.cast_eq_zero_iff F p 3).not.mpr (by decide)
   exact_mod_cast h
 
 /-! ## The map sends `E'` to `E` -/
 
-/-- `x_den` is the square of `x' + 6 - 6 I`. -/
+/-- `x_den` is the square of `x' + 6 - 6 I`, in characteristic `p` with `I^2 = -1`. -/
 theorem xDen_eq (hI : I * I = -1) (x : F) : xDen I x = (x + 6 - 6 * I) ^ 2 := by
   rw [xDen, k21_eq, k20_eq]
   linear_combination -36 * hI
 
-/-- `y_den` is the cube of `x' + 6 - 6 I`. -/
+/-- `y_den` is the cube of `x' + 6 - 6 I`, in characteristic `p` with `I^2 = -1`. -/
 theorem yDen_eq (hI : I * I = -1) (x : F) : yDen I x = (x + 6 - 6 * I) ^ 3 := by
   rw [yDen, k42_eq, k41_eq, k40_eq]
   linear_combination (-108 * x - 648 + 216 * I) * hI
@@ -268,6 +266,8 @@ variable [DecidableEq F]
 
 /-- The map returns the identity point exactly at `x' = -6 + 6 I`.
 
+The field has the characteristic `p`, and `I^2 = -1`.
+
 Both denominators are `0` there, and neither is `0` elsewhere. -/
 theorem isoMap_eq_none_iff (hI : I * I = -1) (x y : F) :
     isoMap I (x, y) = none ↔ x = -6 + 6 * I := by
@@ -288,7 +288,7 @@ theorem isoMap_curve (hI : I * I = -1) {x y : F}
   · simp [isoMap, xDen_eq hI, yDen_eq hI, hd]
   · -- With the denominators cleared, the equation of `E` is the identity of polynomials.
     have key : (y * yNum I x) ^ 2 = xNum I x ^ 3 + 4 * (1 + I) * (x + 6 - 6 * I) ^ 6 := by
-      apply mul_left_cancel₀ (pow_ne_zero 6 (three_ne_zero (F := F)))
+      apply mul_left_cancel₀ (pow_ne_zero 6 (three_ne_zero_of_charP (F := F)))
       linear_combination (27 * yNum I x) ^ 2 * curve + iso_poly hI x
     have sixth : ((x + 6 - 6 * I) ^ 3) ^ 2 = (x + 6 - 6 * I) ^ 6 := by ring
     have sixth' : ((x + 6 - 6 * I) ^ 2) ^ 3 = (x + 6 - 6 * I) ^ 6 := by ring
