@@ -27,8 +27,6 @@ Not yet released.
   `getTotalBalance_le_of_subset` (`Consensus/Proofs/Transition/FfgStake.lean`) replaces a private lemma of the same name in `Consensus/Proofs/Transition/Totality/SupplyBeforeAltair.lean`, with its hypotheses in the order of `getTotalBalance_exists_of_subset`, and the proof of the private `four_mul_componentReward_le_of_subset` there now reads it.
   No public statement changes.
 
-- In Lean, `Models.Rfc9380Iso.isoMap` (new, `Cryptography/Proofs/Models/Rfc9380Iso.lean`) is a model of the 3-isogeny of RFC 9380 Appendix E.3, with the 13 constants as the RFC prints them (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-
 - In Lean, `Models.Rfc9380Iso.isoMap` (new, `Cryptography/Proofs/Models/Rfc9380Iso.lean`) is a model of the 3-isogeny of RFC 9380 Appendix E.3, with the 13 constants as the RFC prints them ([#6091](https://github.com/ethereum/EthLib/pull/6091), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The model imports nothing from the implementation, and it returns no point where a denominator is `0`, which §6.6.3 reads as the identity point.
   `Models.Rfc9380Iso.isoMap_curve` (new, same file) shows that, in a field of the characteristic `p` of §8.8.2 with `I^2 = -1`, the model sends a point of `E'` to a point of `E`, unless `x' = -6 + 6 I`.
