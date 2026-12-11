@@ -1,0 +1,8 @@
+topic: proposer_preferences
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+messages:
+- {current_time_ms: 100, message: 
+    proposer_preferences_0x4f3ca15e53196c91f101df7f4614d181a97bae8638d740e85c25eefb7377550c,
+  expected: valid}

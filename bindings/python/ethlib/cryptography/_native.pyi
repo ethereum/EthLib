@@ -1277,6 +1277,22 @@ def consensus_api_post(name: str, fork: str, anchor_state: bytes, anchor_block: 
     """Answer the requests to pool and publish endpoints in turn."""
     ...
 
+def consensus_pyspec_stark_process_operation(name: str, fork: str, handler: str, pre: bytes, operation: bytes, config: dict[str, Any] | None, verify: bool, execution_valid: bool, /) -> bytes:
+    """For the tests of the vectors: the state after a block operation, with the STARK stand-in."""
+    ...
+
+def consensus_pyspec_stark_state_transitions(name: str, fork: str, pre: bytes, blocks: list[bytes] | tuple[bytes, ...], config: dict[str, Any] | None, verify: bool, /) -> bytes:
+    """For the tests of the vectors: the state after signed blocks, with the STARK stand-in."""
+    ...
+
+def consensus_pyspec_stark_fork_choice(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None, /) -> list[list[StepRead | ForkChoiceError | None]]:
+    """For the tests of the vectors: the outcomes of a fork choice case, with the STARK stand-in."""
+    ...
+
+def consensus_pyspec_stark_gossip_validation(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, blocks: list[tuple[int, int | None, bytes] | tuple[int, int | None, bytes, bytes | None] | tuple[int, int | None, bytes, bytes | None, bool]] | tuple[tuple[int, int | None, bytes] | tuple[int, int | None, bytes, bytes | None] | tuple[int, int | None, bytes, bytes | None, bool], ...], finalized: tuple[int, bytes] | None, topic: str, messages: list[tuple[int, int, bytes] | tuple[int, int, bytes, str]] | tuple[tuple[int, int, bytes] | tuple[int, int, bytes, str], ...], config: dict[str, Any] | None, verify: bool, /) -> list[tuple[str, str | None]]:
+    """For the tests of the vectors: the outcomes of gossip messages, with the STARK stand-in."""
+    ...
+
 def consensus_api_gossip_event(name: str, fork: str, topic: str, data: bytes, /) -> tuple[str, str] | None:
     """The event that an object gives if gossip accepts it, by the name of its gossip topic."""
     ...

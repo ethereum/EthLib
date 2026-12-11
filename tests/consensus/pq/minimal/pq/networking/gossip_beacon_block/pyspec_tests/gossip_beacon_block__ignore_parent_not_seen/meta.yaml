@@ -1,0 +1,8 @@
+topic: beacon_block
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+messages:
+- {current_time_ms: 6500, message: 
+    block_0x5c5715bbc5cbea651ebf2819a5a1aa3665865d950ed2a7d3a9f728cd7658586c, 
+    expected: ignore, reason: block's parent has not been seen}

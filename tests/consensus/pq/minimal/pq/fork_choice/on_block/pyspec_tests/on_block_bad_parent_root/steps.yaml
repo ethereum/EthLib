@@ -1,0 +1,17 @@
+- {tick: 0}
+- checks:
+    time: 0
+    head:
+      slot: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      payload_status: 0
+    justified_checkpoint:
+      epoch: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+    finalized_checkpoint:
+      epoch: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+    proposer_boost_root: '0x0000000000000000000000000000000000000000000000000000000000000000'
+- {block: 
+    block_0x58032319d576607d509b9b7bb2302a4ca8c8846e321aa7f3dbf127b5c9db905f, 
+    valid: false}

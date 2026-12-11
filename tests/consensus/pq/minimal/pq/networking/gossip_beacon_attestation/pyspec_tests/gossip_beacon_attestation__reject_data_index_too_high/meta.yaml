@@ -1,0 +1,8 @@
+topic: beacon_attestation
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+messages:
+- {subnet_id: 2, current_time_ms: 6500, message: 
+    single_attestation_0x62fecb93b940b4cea9e536c14c76896a7b9bafa008b6531622d2e768528a6b56,
+  expected: reject, reason: attestation data index must be 0 or 1}

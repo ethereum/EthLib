@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fast_confirmation
+handler: is_one_confirmed
+suite: pyspec_tests
+case: empty_slot_discount_pending_and_empty_parent

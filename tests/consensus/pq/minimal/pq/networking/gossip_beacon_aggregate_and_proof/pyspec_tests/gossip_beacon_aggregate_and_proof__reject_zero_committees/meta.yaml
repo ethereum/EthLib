@@ -1,0 +1,9 @@
+topic: beacon_aggregate_and_proof
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+messages:
+- {current_time_ms: 6500, message: 
+    aggregate_0x4837b7c3d8a1a664ab3af35f16f6c2033a7ffb63d0f7d302fe17fc0121bcf1f3,
+  expected: reject, reason: aggregate committee bits must specify exactly one 
+    committee}

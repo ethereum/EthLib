@@ -1,0 +1,6 @@
+- checks:
+    genesis_time: 0
+    head:
+      slot: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      payload_status: 0

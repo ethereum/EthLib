@@ -1,0 +1,9 @@
+topic: beacon_block
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+messages:
+- {current_time_ms: 6500, message: 
+    block_0x25ffdd7a2885658d779c326ebb367905c06cdd6bd18661a0e0105e115c2f743b, 
+    expected: reject, reason: block proposer_index does not match expected 
+    proposer}

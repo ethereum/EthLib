@@ -1,0 +1,11 @@
+topic: execution_payload
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0xe159738bffdba78a67604ac03be32ef27a4dc9852595d5c734a5a87578affadd}
+messages:
+- {message: 
+    execution_payload_envelope_0x229e255cb0c9f7c65887033ea746d95a8851a421a180b9b2fea3bacc1c4d6dbb,
+  expected: reject, reason: invalid envelope signature}
+bls_setting: 1

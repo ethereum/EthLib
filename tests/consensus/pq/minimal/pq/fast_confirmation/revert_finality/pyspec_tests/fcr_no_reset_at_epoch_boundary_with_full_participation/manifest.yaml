@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fast_confirmation
+handler: revert_finality
+suite: pyspec_tests
+case: fcr_no_reset_at_epoch_boundary_with_full_participation

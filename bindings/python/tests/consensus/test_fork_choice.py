@@ -1,8 +1,9 @@
 """The fork choice of EthLib against the fork choice vectors."""
 
 import hashlib
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, TypeAlias
 
 import pytest
 from ruamel.yaml import YAML
@@ -16,7 +17,7 @@ from raising import raises
 from records import conforms
 
 from . import rejections
-from .containers import FORKS
+from .containers import CASE_FORKS
 from .test_data_column import replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork_choice"
@@ -46,6 +47,8 @@ GLOAS_HANDLERS = (
     "should_apply_proposer_boost",
 )
 SPECIFIED = ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas")
+# The forks of the cases whose store holds payloads: Gloas, and PQ in the PQ vectors.
+PAYLOAD_FORKS = ("gloas", "pq")
 
 # The suites of the fast confirmation cases, which EthLib runs at every fork above.
 FAST_CONFIRMATION = (
@@ -109,6 +112,12 @@ _FILE_STEPS: tuple[
 )
 
 _YAML = YAML(typ="safe")
+
+# A run of the steps of a case: the export of the package, or one with other signature checks.
+ForkChoiceRun: TypeAlias = Callable[
+    [str, str, bytes, bytes, list[consensus.ForkChoiceStep], bool, dict[str, Any] | None],
+    list[list[consensus.StepRead | consensus.ForkChoiceError | None]],
+]
 
 
 def runs(fork: str, runner: str, handler: str) -> bool:
@@ -267,7 +276,13 @@ def _check_store(
             raise ValueError(f"no runner for the check {key}")
 
 
-def run_case(preset: str, fork: str, case: Path, compliance: bool = False) -> None:
+def run_case(
+    preset: str,
+    fork: str,
+    case: Path,
+    compliance: bool = False,
+    run: ForkChoiceRun = consensus.fork_choice,
+) -> None:
     """Run every step of a case on one store, and compare each outcome with the case.
 
     A compliance case runs as its own runner does.
@@ -277,7 +292,7 @@ def run_case(preset: str, fork: str, case: Path, compliance: bool = False) -> No
     steps = _load(case / "steps.yaml")
     config_file = case / "config.yaml"
     config = replacements(_load(config_file), preset) if config_file.exists() else None
-    gloas = SPECIFIED.index(fork) >= SPECIFIED.index("gloas")
+    gloas = fork in PAYLOAD_FORKS
     if compliance and gloas:
         config = {"GLOAS_FORK_EPOCH": 0}
     meta = _load(case / "meta.yaml") if (case / "meta.yaml").exists() else {}
@@ -286,9 +301,9 @@ def run_case(preset: str, fork: str, case: Path, compliance: bool = False) -> No
     verify = setting == 1 if compliance else setting != 2
     inputs = [_inputs(case, step) for step in steps]
     outcomes = iter(
-        consensus.fork_choice(
+        run(
             preset,
-            FORKS[fork],
+            CASE_FORKS[fork],
             _read(case, "anchor_state"),
             _read(case, "anchor_block"),
             [one for step in inputs for one in step],

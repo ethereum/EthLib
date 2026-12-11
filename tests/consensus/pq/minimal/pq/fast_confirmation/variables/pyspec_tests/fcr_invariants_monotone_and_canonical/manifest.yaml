@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fast_confirmation
+handler: variables
+suite: pyspec_tests
+case: fcr_invariants_monotone_and_canonical

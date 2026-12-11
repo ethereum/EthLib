@@ -178,16 +178,22 @@ def importGossipBlock {preset : Preset} (fork : Fork) (config : Config)
       payloadDataAvailabilityVote := availability }, statuses)
   else return (store, statuses)
 
+/-- The topics that PQ removes: those of signed exits, the sync committee and credential changes. -/
+def gossipTopicsRemovedAtPq : List String :=
+  ["voluntary_exit", "sync_committee", "sync_committee_contribution_and_proof",
+    "bls_to_execution_change"]
+
 /-- Whether gossip validation of a topic is specified here at a fork.
 
 The sync committee has topics from Altair, and changes of BLS credentials from Capella.
 
 Blob sidecars travel at Deneb and Electra, and column sidecars from Fulu on.
 
-Gloas adds four topics. -/
+Gloas adds four topics.
+
+PQ removes four topics: the exits, the two of the sync committee, and the changes of credentials. -/
 def gossipValidationSpecified (fork : Fork) (topic : String) : Bool :=
-  -- At PQ only the attester slashings are specified here.
-  (fork < .pq || topic == "attester_slashing") &&
+  (fork < .pq || !gossipTopicsRemovedAtPq.contains topic) &&
   match topic with
   | "attester_slashing" | "proposer_slashing" | "voluntary_exit" | "beacon_block"
   | "beacon_attestation" | "beacon_aggregate_and_proof" => true
@@ -198,6 +204,19 @@ def gossipValidationSpecified (fork : Fork) (topic : String) : Bool :=
   | "proposer_preferences" | "execution_payload" | "payload_attestation_message"
   | "execution_payload_bid" => .glamsterdam ≤ fork
   | _ => false
+
+/-- Code 0 for a topic that the fork removes, from PQ. -/
+def rejectRemovedTopic (fork : Fork) (topic : String) : Result Unit := do
+  if .pq ≤ fork ∧ topic ∈ gossipTopicsRemovedAtPq then
+    rejectArgument none s!"{fork.name} removes the topic {topic}"
+
+/-- Code 0 unless gossip validation of a topic is specified here at a fork.
+
+A topic that the fork removes says so. -/
+def requireGossipTopic (fork : Fork) (topic : String) : Result Unit := do
+  if gossipValidationSpecified fork topic then return
+  rejectRemovedTopic fork topic
+  rejectArgument none s!"gossip validation of the topic {topic} at {fork.name} is not yet specified"
 
 /-- The message of a topic, decoded from its bytes, with its subnet when its topic has subnets.
 
@@ -339,7 +358,8 @@ def gossipCaseStore {preset : Preset} (fork : Fork) (config : Config) (checks : 
 
 The caller gives the block hash of the payload of an envelope.
 
-Every topic is specified here up to Heze, and the attester slashings at PQ. -/
+Every topic that the fork of the case carries is specified here up to PQ, but the light client's.
+-/
 def gossipValidationOf (checks : SignatureChecks)
     (blockHashOf : {preset : Preset} → {fork : Fork} → BlockHashOf preset fork)
     (args : String × String × ByteArray × ByteArray × List GossipBlockInput ×
@@ -351,9 +371,7 @@ def gossipValidationOf (checks : SignatureChecks)
   let fork ← forkOf fork.toUTF8 .pq
   let config ← configWithValue name replacements
   let checks := if verify then checks else SignatureChecks.acceptAll
-  unless gossipValidationSpecified fork topic do
-    rejectArgument none
-      s!"gossip validation of the topic {topic} at {fork.name} is not yet specified"
+  requireGossipTopic fork topic
   let (store, statuses) ← gossipCaseStore (preset := preset) (fork := fork) config checks
     anchorState anchorBlock blocks finalized
   if topic = "partial_data_column_sidecar" then
@@ -362,9 +380,7 @@ def gossipValidationOf (checks : SignatureChecks)
   let mut out := #[]
   for input in inputs do
     let messageTopic := if input.topic.isEmpty then topic else input.topic
-    unless gossipValidationSpecified fork messageTopic do
-      rejectArgument none s!"gossip validation of the topic {messageTopic} at {fork.name} is not \
-        yet specified"
+    requireGossipTopic fork messageTopic
     let (outcome, next) ←
       validateGossipInput (fork := fork) config checks blockHashOf store statuses messageTopic seen
         input

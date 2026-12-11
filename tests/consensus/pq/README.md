@@ -9,7 +9,7 @@ Each directory `<preset>/pq/` holds one subdirectory per runner and handler, as 
 
 ## The minimal preset
 
-The directory `minimal/pq/` holds 1,227 cases.
+The directory `minimal/pq/` holds 1,711 cases.
 
 - `fork/fork/` holds 16 upgrade cases.
   Each one gives a Heze state and the PQ state that the upgrade makes from it.
@@ -35,14 +35,15 @@ The directory `minimal/pq/` holds 1,227 cases.
   Each one gives a PQ state, a count of slots, and the state after them.
 - `rewards/` holds 46 cases.
   Each one gives a PQ state and the rewards and penalties of each kind of deltas.
-- `networking/gossip_attester_slashing/` holds 18 gossip cases of the attester slashings of PQ.
-  Each one gives a store, a message, and the outcome and reason that gossip validation gives it.
+- `networking/` holds 263 gossip cases of the 11 topics of PQ.
+  Each one gives a store, some messages, and the outcome and reason that gossip validation gives each.
+- `fork_choice/` holds 82 cases of 13 handlers, and `fast_confirmation/` 157 cases of 10 suites.
+  Each one gives an anchor state and block, then steps on one store, and checks of the store after some of them.
 - `ssz_static/` holds the first case of each of the 7 suites of each of the 62 containers of PQ, 434 cases.
   Each one keeps the files `serialized.ssz_snappy` and `roots.yaml`.
 
 The generators also write cases that these vectors leave out:
 
-- the cases of the other gossip topics, of the fork choice and of the fast confirmation rule, since the bindings run those rules only up to Heze;
 - the custody cases, which are those of Fulu byte for byte and live in `tests/consensus/networking/`;
 - every static SSZ case after the first of each suite.
 
@@ -74,13 +75,20 @@ So the test runs each case with the checks that its meta file asks for, the PQ b
 Each block case that runs with the checks on is run again with a byte of the signature of its first block flipped.
 The bindings must then reject that block.
 
-The checks accept every STARK proof, since leanVM gives no verifier of the bytes of a proof.
-So 10 minimal cases whose proof is invalid are expected to fail until the bindings hold one: 3 gossip cases and 7 attester slashings.
+The source proves no signature with a STARK.
+Its tests use a stand-in, `tests/core/pyspec/eth_consensus_specs/utils/stark.py`: a proof is the signature of each key of each statement, end to end.
+The default checks of the bindings accept every STARK proof, since leanVM gives no verifier of the bytes of a proof.
+So the test runs the operation, block, fork choice and gossip cases with that stand-in in place of the check of proofs, through the exports of `bindings/python/tests/consensus/pyspec_stark.py`.
+The stand-in is no STARK, and no function of the package uses it.
+Under the default checks, the 10 minimal cases whose proof is invalid are expected to fail until the bindings verify a STARK: 3 gossip cases and 7 attester slashings.
 
 ## How the cases were produced
 
 The cases come from the reference tests of `ethereum/consensus-specs`, branch `pq`, at commit `901d0903e7f59fba1243f9ad3bd8e2d490560360`.
 That commit signs with py-lean-pq 0.22.0, whose leanXMSS signatures are 1,556 bytes long.
+
+The commit after it, 764c4c7, moves leanXMSS to 144 bits, which EthLib does not hold yet.
+So the cases stay at this commit, and are generated again when EthLib takes the 144-bit sizes.
 
 In a checkout of that commit, with `$OUT` an empty directory, the minimal cases come from every test:
 

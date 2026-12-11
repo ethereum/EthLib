@@ -8,7 +8,7 @@ public import EthLib.Consensus.LightClient.Upgrade
 /-!
 # `Exports.LightClient`
 
-C-ABI exports of the light client sync protocol, from Altair.
+C-ABI exports of the light client sync protocol, from Altair and before PQ.
 
 A bootstrap, the updates and the blocks arrive in their SSZ encoding.
 
@@ -42,10 +42,16 @@ instance : ExportError LightClientError where
   code := LightClientError.code
   message := toString
 
-/-- The preset and a fork of the light client, from Altair. -/
+/-- A fork by name, before PQ, or code 0: PQ removes the light client. -/
+def lightClientForkOf (name : ByteArray) : Result Fork := do
+  let fork ← forkOf name .pq
+  if .pq ≤ fork then rejectArgument none s!"{fork.name} has no light client"
+  return fork
+
+/-- The preset and a fork of the light client, from Altair and before PQ. -/
 def lightClientPresetAndFork (name fork : ByteArray) : Result (Preset × Fork) := do
   let preset ← presetOf (← nameOf name)
-  let fork ← forkOf fork
+  let fork ← lightClientForkOf fork
   toResult "light client" (LightClientError.requireFork fork)
   return (preset, fork)
 
@@ -94,7 +100,7 @@ instance : LawfulPy SyncHeader where
 
 /-- A fork of the light client, by name, that is not later than the fork of a store. -/
 def dataFork (name : String) (store : Fork) : Result {fork : Fork // fork ≤ store} := do
-  let fork ← forkOf name.toUTF8
+  let fork ← lightClientForkOf name.toUTF8
   toResult "light client" (LightClientError.requireFork fork)
   if earlier : fork ≤ store then return ⟨fork, earlier⟩
   else rejectArgument none s!"data of {fork.name} is later than a store of {store.name}"
@@ -136,7 +142,7 @@ def lightClientSyncOf (args : String × String × String × Option PyValue × Ro
       store := ⟨storeFork,
         ← toResult "light client" (processLightClientStoreForceUpdate current slot)⟩
     | .upgrade forkName =>
-      let next ← forkOf forkName.toUTF8
+      let next ← lightClientForkOf forkName.toUTF8
       toResult "light client" (LightClientError.requireFork next)
       if later : storeFork ≤ next then
         store := ⟨next, ← toResult "light client" (current.upgrade config next later)⟩

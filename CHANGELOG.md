@@ -3071,6 +3071,18 @@ Not yet released.
   The match is `checkEnvelopeMatchesBlock` (new), and `checkEnvelopeMatchesBlock_ok_iff` (new) states it; `verifyExecutionPayloadEnvelope_ok_iff` keeps its statement.
   `verifyBackfilledEnvelope`, `isOriginalBuilder` and `verifyBackfilledEnvelopeSignature` (`Consensus/ReqResp/EnvelopeBackfill.lean`, new) check the envelopes that a node backfills below its checkpoint, and `Consensus/Proofs/ReqResp/EnvelopeBackfill.lean` (new) states their checks.
 
+- In Lean and Python on the PQ branch, the fork choice, gossip validation and its events, the publish and pool endpoints, whether a node is optimistic and the state root of a proposer accept PQ (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `eth_consensus_fork_choice`, `eth_consensus_is_optimistic_node`, the other optimistic sync exports, `eth_consensus_compute_new_state_root` and `eth_consensus_api_post` stopped at Heze.
+  Gossip validation at PQ took only attester slashings; it now takes every topic that PQ carries, and rejects the exit, sync committee and credential change topics that PQ removes with `pq removes the topic <topic>`, code 0.
+  `api_post` rejects the pool endpoints of those objects at PQ with `pq removes the endpoint <endpoint>`, and `eth_consensus_api_gossip_event` accepts PQ and rejects those topics.
+  The light client exports reject PQ with `pq has no light client`, code 0, where they said that PQ was not yet specified.
+  `eth_consensus_gossip_topics` gives the topics of PQ.
+  At PQ these exports verify leanXMSS signatures with leanVM, and accept every STARK proof.
+- In Lean and Python on the PQ branch, `EthLib/Engine/Exports/PyspecStark.lean` (new), a second root of `LeanVMExports`, holds four exports for the tests of the PQ vectors.
+  They run `process_operation`, `state_transitions`, `fork_choice` and `gossip_validation` with the stand-in for STARK proofs of the vectors' source in place of the check of proofs (`pyspecStarkStandIn`, `pyspecStarkChecks`).
+  The stand-in is no STARK; no function of the `ethlib` package calls these exports, and `bindings/python/tests/consensus/pyspec_stark.py` wraps them for the tests.
+  The 10 PQ cases with an invalid STARK proof now pass with the stand-in; under the default checks they stay strict xfails.
+
 - In Lean on the PQ branch, the default code of a frame transaction runs the set-delegate operation of [EIP-8141 at 4ac9c0fd](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#set-delegate-operation) (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   A `SENDER` frame to a sender with no code, whose data starts with `SET_DELEGATE_SELECTOR` (`0xca5eb5e1`, new), sets the code of the sender to `0xef0101 || delegate` (`runsSetDelegate`, `setDelegateOperation`, `SetDelegateOutcome`, new, `Execution/Transactions/FrameProcess.lean`).
   It reverts for data of other than `SET_DELEGATE_DATA_LENGTH` (24, new) bytes, a zero delegate or no secp256k1 claim of the sender; it halts when the state gas cannot pay `AUTH_BASE_STATE_GAS`, plus `NEW_ACCOUNT_STATE_GAS` for a sender that does not exist, or the execution gas cannot pay `SETSELFDELEGATE_WRITE_GAS`.

@@ -1,0 +1,14 @@
+topic: execution_payload
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0xe159738bffdba78a67604ac03be32ef27a4dc9852595d5c734a5a87578affadd}
+finalized_checkpoint:
+  epoch: 2
+  root: '0xbd1ee1ca0220929eecf236cec6b1565b2db94e86cebbeb0530a5c772ca2b6b44'
+messages:
+- {message: 
+    execution_payload_envelope_0x75ff40ebabe13d888af25e49302e3a906f429f87ba2804d17a98f76f4f3460c3,
+  expected: ignore, reason: envelope is from a slot before the latest finalized 
+    slot}

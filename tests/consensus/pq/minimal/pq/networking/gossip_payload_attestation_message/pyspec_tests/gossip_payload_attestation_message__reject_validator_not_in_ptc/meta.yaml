@@ -1,0 +1,10 @@
+topic: payload_attestation_message
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0x4b46fa1d6ed91625da30a434562f78deca23be384d485ab3124fe5e7798bec2d}
+messages:
+- {current_time_ms: 6100, message: 
+    payload_attestation_message_0xf86a1fa71edb82fd21810b5fc33050f39697ff45713419cab833164bc7be8c80,
+  expected: reject, reason: validator is not in the payload timeliness committee}

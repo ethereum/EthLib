@@ -1,0 +1,60 @@
+- checks:
+    head:
+      slot: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      payload_status: 0
+- {tick: 36}
+- checks:
+    time: 36
+    head:
+      slot: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+      payload_status: 0
+    justified_checkpoint:
+      epoch: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+    finalized_checkpoint:
+      epoch: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+    proposer_boost_root: '0x0000000000000000000000000000000000000000000000000000000000000000'
+- {block: 
+    block_0x20e0d75bc378eec43f3c905eefa36df0cb57eeb1dae39b12b228026c6c24da62, 
+    valid: true}
+- checks:
+    time: 36
+    head:
+      slot: 3
+      root: '0x20e0d75bc378eec43f3c905eefa36df0cb57eeb1dae39b12b228026c6c24da62'
+      payload_status: 0
+    justified_checkpoint:
+      epoch: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+    finalized_checkpoint:
+      epoch: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+    proposer_boost_root: '0x0000000000000000000000000000000000000000000000000000000000000000'
+- {block: 
+    block_0xe02b99dd061e9729da0c16f0d8eb68577aea90f33f1db551ac81d37632873aab, 
+    valid: true}
+- checks:
+    time: 36
+    head:
+      slot: 4
+      root: '0xe02b99dd061e9729da0c16f0d8eb68577aea90f33f1db551ac81d37632873aab'
+      payload_status: 0
+    justified_checkpoint:
+      epoch: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+    finalized_checkpoint:
+      epoch: 0
+      root: '0x99d9020215854a031e2fb4749e95a2ddd464b4789235d1f33b07cfd994bd189d'
+    proposer_boost_root: '0x0000000000000000000000000000000000000000000000000000000000000000'
+- {attestation: 
+    attestation_0xc92bf6ef87bb19cd1397503fc2b2bc69a42404f2c99eb293f48ea5dcb17afdbe}
+- {attester_slashing: 
+    attester_slashing_0xe11af71d93de4a75ac68168f3b160c5558008944a0b8986d8960021c73ac4ca6}
+- checks:
+    head:
+      slot: 4
+      root: '0xe02b99dd061e9729da0c16f0d8eb68577aea90f33f1db551ac81d37632873aab'
+      payload_status: 0

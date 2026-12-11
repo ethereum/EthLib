@@ -1,0 +1,10 @@
+topic: execution_payload
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0x7948b125b32bd54d47f07fee6b8bdf000e9468156949a4816b701bbf6794d672}
+messages:
+- {message: 
+    execution_payload_envelope_0x1ca98041010dcbf40df5797bce3073df443e61db29ec05da17c416fa3a47b118,
+  expected: valid}

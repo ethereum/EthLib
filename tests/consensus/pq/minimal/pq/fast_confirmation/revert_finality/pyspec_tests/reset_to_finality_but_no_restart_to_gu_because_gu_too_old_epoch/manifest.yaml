@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fast_confirmation
+handler: revert_finality
+suite: pyspec_tests
+case: reset_to_finality_but_no_restart_to_gu_because_gu_too_old_epoch

@@ -1,0 +1,11 @@
+topic: beacon_aggregate_and_proof
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0x4e13e11b5c2f92f21afbb0e714dba154508fced5701111c3b56e0c7e0fa99518, 
+    failed: true}
+messages:
+- {current_time_ms: 12500, message: 
+    aggregate_0xf69c0314d3913720c9cfa641806169fa782b56627d5191d25d49ab31d00571aa,
+  expected: reject, reason: block being voted for failed validation}

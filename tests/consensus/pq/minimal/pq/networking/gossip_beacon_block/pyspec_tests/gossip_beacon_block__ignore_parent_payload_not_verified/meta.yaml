@@ -1,0 +1,8 @@
+topic: beacon_block
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+messages:
+- {current_time_ms: 6500, message: 
+    block_0xce7e4ed5f6003245140ed63b888081a64b3804d667d91ca5ce8c805538168ed5, 
+    expected: ignore, reason: parent payload is not verified}

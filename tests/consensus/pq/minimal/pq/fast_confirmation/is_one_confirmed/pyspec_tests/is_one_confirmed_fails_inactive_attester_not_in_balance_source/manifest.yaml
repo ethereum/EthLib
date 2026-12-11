@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fast_confirmation
+handler: is_one_confirmed
+suite: pyspec_tests
+case: is_one_confirmed_fails_inactive_attester_not_in_balance_source

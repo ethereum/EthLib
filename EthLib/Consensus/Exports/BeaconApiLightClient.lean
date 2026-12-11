@@ -84,7 +84,7 @@ def apiLightClientBootstrapSszExport (args : PyValue) : Result PyValue :=
 def knownUpdates (preset : Preset) (known : List (UInt64 × String × ByteArray)) :
     Result (Std.TreeMap UInt64 (AnyLightClientUpdate preset)) :=
   known.foldlM (init := ∅) fun map (period, fork, data) => do
-    let fork ← forkOf fork.toUTF8
+    let fork ← lightClientForkOf fork.toUTF8
     return map.insert period ⟨fork, ← decodeInput (LightClientUpdate preset fork) data⟩
 
 /-- The arguments of an updates request: the configuration, the known updates and the range. -/

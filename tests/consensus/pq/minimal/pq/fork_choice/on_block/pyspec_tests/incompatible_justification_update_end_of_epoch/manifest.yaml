@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fork_choice
+handler: on_block
+suite: pyspec_tests
+case: incompatible_justification_update_end_of_epoch

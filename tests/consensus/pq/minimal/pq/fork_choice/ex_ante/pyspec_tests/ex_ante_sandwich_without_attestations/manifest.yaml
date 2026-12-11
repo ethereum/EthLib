@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fork_choice
+handler: ex_ante
+suite: pyspec_tests
+case: ex_ante_sandwich_without_attestations

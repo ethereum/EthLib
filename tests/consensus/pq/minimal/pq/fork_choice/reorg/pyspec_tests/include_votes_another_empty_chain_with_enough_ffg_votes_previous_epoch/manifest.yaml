@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fork_choice
+handler: reorg
+suite: pyspec_tests
+case: include_votes_another_empty_chain_with_enough_ffg_votes_previous_epoch

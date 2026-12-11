@@ -1,10 +1,11 @@
 """The PQ fork of EthLib against the vectors of the consensus-specs pq branch."""
 
 import hashlib
+import inspect
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple, TypeAlias
 
 import pytest
 
@@ -15,9 +16,14 @@ from ethlib.networking import snappy
 from json_values import as_int, as_object, as_str
 from raising import raises, raises_shape
 
-from . import rejections
+from . import (
+    pyspec_stark,
+    rejections,
+    test_fork_choice as fork_choice,
+    test_gossip_validation as gossip,
+)
 from .test_data_column import replacements
-from .test_gossip_validation import case_store, gossip_meta
+from .test_gossip_validation import gossip_meta
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "pq"
 
@@ -43,7 +49,40 @@ COUNTS = {
     ("minimal", "epoch_processing", "slashings_reset"): 1,
     ("minimal", "finality", "finality"): 5,
     ("minimal", "fork", "fork"): 16,
+    ("minimal", "fast_confirmation", "basic"): 3,
+    ("minimal", "fast_confirmation", "current_epoch"): 22,
+    ("minimal", "fast_confirmation", "empty_slots"): 5,
+    ("minimal", "fast_confirmation", "ffg"): 4,
+    ("minimal", "fast_confirmation", "is_one_confirmed"): 21,
+    ("minimal", "fast_confirmation", "previous_epoch"): 84,
+    ("minimal", "fast_confirmation", "reconfirmation"): 2,
+    ("minimal", "fast_confirmation", "restart_gu"): 2,
+    ("minimal", "fast_confirmation", "revert_finality"): 6,
+    ("minimal", "fast_confirmation", "variables"): 8,
+    ("minimal", "fork_choice", "ex_ante"): 3,
+    ("minimal", "fork_choice", "filter_node_tree_variants"): 1,
+    ("minimal", "fork_choice", "get_head"): 12,
+    ("minimal", "fork_choice", "get_parent_payload_status"): 1,
+    ("minimal", "fork_choice", "on_attestation"): 5,
+    ("minimal", "fork_choice", "on_block"): 24,
+    ("minimal", "fork_choice", "on_execution_payload_envelope"): 15,
+    ("minimal", "fork_choice", "on_payload_attestation_message"): 6,
+    ("minimal", "fork_choice", "payload_data_availability"): 3,
+    ("minimal", "fork_choice", "payload_timeliness"): 3,
+    ("minimal", "fork_choice", "reorg"): 3,
+    ("minimal", "fork_choice", "should_apply_proposer_boost"): 4,
+    ("minimal", "fork_choice", "withholding"): 2,
     ("minimal", "networking", "gossip_attester_slashing"): 18,
+    ("minimal", "networking", "gossip_beacon_aggregate_and_proof"): 39,
+    ("minimal", "networking", "gossip_beacon_attestation"): 30,
+    ("minimal", "networking", "gossip_beacon_block"): 32,
+    ("minimal", "networking", "gossip_data_column_sidecar"): 12,
+    ("minimal", "networking", "gossip_execution_payload_bid"): 49,
+    ("minimal", "networking", "gossip_execution_payload_envelope"): 29,
+    ("minimal", "networking", "gossip_partial_data_column_sidecar"): 7,
+    ("minimal", "networking", "gossip_payload_attestation_message"): 13,
+    ("minimal", "networking", "gossip_proposer_preferences"): 25,
+    ("minimal", "networking", "gossip_proposer_slashing"): 9,
     ("minimal", "operations", "attestation"): 65,
     ("minimal", "operations", "attester_slashing"): 33,
     ("minimal", "operations", "block_header"): 6,
@@ -138,6 +177,20 @@ OPERATION_FILES = {"parent_execution_payload": "block", "randao": "body", "block
 DELTAS = ("source_deltas", "target_deltas", "head_deltas", "inactivity_penalty_deltas")
 
 
+# The attester slashings whose proof is invalid, each with the attestation whose proof fails first.
+# An attestation without its signature has no valid proof.
+# So do the attestations whose indices changed after the signing.
+STARK_SLASHINGS = (
+    ("att1_bad_extra_index", 1),
+    ("att1_bad_replaced_index", 1),
+    ("att2_bad_extra_index", 2),
+    ("att2_bad_replaced_index", 2),
+    ("incorrect_sig_1", 1),
+    ("incorrect_sig_1_and_2", 1),
+    ("incorrect_sig_2", 2),
+)
+
+
 class Rejection(NamedTuple):
     """The message and the code of the error with which EthLib rejects a case."""
 
@@ -161,6 +214,14 @@ REJECTIONS = {
     "minimal/sanity/blocks/invalid_proof_without_attestations": Rejection(
         "EthLib.Consensus.TransitionError.invalidStarkProof 0", 91
     ),
+    # The proof of an attestation does not hold the signatures of its keys, in the stand-in's form.
+    # Its attester was added or replaced after the signing, or its signature is of another message.
+    **{
+        f"minimal/operations/attester_slashing/invalid_{name}": Rejection(
+            f"EthLib.Consensus.TransitionError.invalidIndexedAttestation {attestation}", 16
+        )
+        for name, attestation in STARK_SLASHINGS
+    },
     # The test of the source catches the `ValueError` of this overflow, which no other case catches.
     # The step aborts, and so does the whole epoch transition.
     "minimal/epoch_processing/registry_updates/invalid_large_withdrawable_epoch": Rejection(
@@ -170,29 +231,26 @@ REJECTIONS = {
     ),
 }
 
-# The cases that carry an invalid STARK proof, and that the bindings must reject.
-# The checks of the bindings verify leanXMSS signatures, but leanVM gives no STARK verifier.
-# So these cases fail against their expected outcome until the bindings hold one.
+# The cases that carry an invalid STARK proof.
+# The source proves signatures with a stand-in for a STARK, which these proofs break.
+# The tests of the cases run that stand-in, from `pyspec_stark`, in place of a STARK verifier.
 STARK_GOSSIP = (
     "minimal/networking/gossip_attester_slashing/gossip_attester_slashing__reject_invalid_stark_1",
     "minimal/networking/gossip_attester_slashing/"
     "gossip_attester_slashing__reject_invalid_stark_1_before_stark_2",
     "minimal/networking/gossip_attester_slashing/gossip_attester_slashing__reject_invalid_stark_2",
 )
-# In the cases of an attester slashing, an attestation without its signature has no valid proof.
-# So do the attestations whose indices changed after the signing.
 STARK_OPERATIONS = tuple(
-    f"minimal/operations/attester_slashing/invalid_{name}"
-    for name in (
-        "att1_bad_extra_index",
-        "att1_bad_replaced_index",
-        "att2_bad_extra_index",
-        "att2_bad_replaced_index",
-        "incorrect_sig_1",
-        "incorrect_sig_1_and_2",
-        "incorrect_sig_2",
-    )
+    f"minimal/operations/attester_slashing/invalid_{name}" for name, _ in STARK_SLASHINGS
 )
+
+
+# A run of a block operation: the export of the package, or its stand-in form.
+OperationRun: TypeAlias = Callable[
+    [str, str, str, bytes, bytes, bool, dict[str, Any] | None, bool], bytes
+]
+# A run of blocks in order: the export of the package, or its stand-in form.
+BlocksRun: TypeAlias = Callable[[str, str, bytes, list[bytes], bool, dict[str, Any] | None], bytes]
 
 
 class InvalidAcceptedError(AssertionError):
@@ -202,7 +260,7 @@ class InvalidAcceptedError(AssertionError):
 NO_STARK_VERIFIER = pytest.mark.xfail(
     strict=True,
     raises=InvalidAcceptedError,
-    reason="the bindings have no STARK verifier, so an invalid aggregate proof is accepted",
+    reason="the default checks have no STARK verifier, so an invalid aggregate proof is accepted",
 )
 
 # The block cases whose first block carries the leanXMSS signature of its proposer.
@@ -312,14 +370,13 @@ def _case_dirs(runner: str, handler: str = "*") -> list[Path]:
 
 
 def _params(runner: str, handler: str = "*") -> list[pytest.ParameterSet]:
-    """Every vendored case of a runner, or of one of its handlers, with the STARK cases marked."""
+    """Every vendored case of a runner, or of one of its handlers."""
     return [_param(case) for case in _case_dirs(runner, handler)]
 
 
 def _param(case: Path) -> pytest.ParameterSet:
-    """A case by its name, expected to fail when it needs a STARK verifier."""
-    stark = _name(case) in (*STARK_GOSSIP, *STARK_OPERATIONS)
-    return pytest.param(case, id=_name(case), marks=[NO_STARK_VERIFIER] if stark else [])
+    """A case by its name."""
+    return pytest.param(case, id=_name(case))
 
 
 def _case(name: str) -> Path:
@@ -331,16 +388,15 @@ def _case(name: str) -> Path:
 def _rejects(run: Callable[[], bytes], case: Path) -> None:
     """Check that a run fails as the table says, or with an error that the source also raises."""
     rejection = REJECTIONS.get(_name(case))
-    if rejection is None:
-        try:
-            run()
-        except consensus.TransitionError as error:
-            rejections.check_transition(error, _name(case))
-            return
-        raise InvalidAcceptedError(f"{_name(case)}: EthLib accepts a case that has no post state")
-    with raises(consensus.TransitionError, rejection.message) as error:
+    try:
         run()
-    assert error.value.code == rejection.code
+    except consensus.TransitionError as error:
+        if rejection is None:
+            rejections.check_transition(error, _name(case))
+        else:
+            assert (error.message, error.code) == rejection
+        return
+    raise InvalidAcceptedError(f"{_name(case)}: EthLib accepts a case that has no post state")
 
 
 def _check(run: Callable[[], bytes], case: Path, post_file: str = "post") -> None:
@@ -387,8 +443,6 @@ def test_tables_name_cases() -> None:
     # It expects a rejection of the invalid proof.
     for name in STARK_GOSSIP:
         assert _verify(_case(name)), name
-        # A failed setup check would also count as the expected failure.
-        assert "finalized_checkpoint" not in gossip_meta(_case(name)), name
         assert any(outcome != "valid" for outcome, _ in _expected(_case(name))), name
     for name in STARK_OPERATIONS:
         assert _verify(_case(name)), name
@@ -408,8 +462,8 @@ def test_upgrade(case: Path) -> None:
     assert upgraded == _read(case / "post.ssz_snappy")
 
 
-def _operation(case: Path) -> bytes:
-    """The state after the operation of a case."""
+def _operation(case: Path, *, run: OperationRun) -> bytes:
+    """The state after the operation of a case, by a run of the export or of its stand-in form."""
     handler = _handler(case)
     if handler == "withdrawals":
         # The withdrawals take no operation from Gloas on, so their cases have no operation file.
@@ -429,14 +483,12 @@ def _operation(case: Path) -> bytes:
     meta = _meta(case)
     if "parent_slot" in meta:
         assert as_int(meta, "parent_slot") == int.from_bytes(pre[64:72], "little")
-    return consensus.process_operation(
-        _preset(case), "pq", handler, pre, operation, _verify(case), _config(case), valid
-    )
+    return run(_preset(case), "pq", handler, pre, operation, _verify(case), _config(case), valid)
 
 
 @pytest.mark.parametrize("case", _params("operations"))
 def test_operation(case: Path) -> None:
-    _check(lambda: _operation(case), case)
+    _check(lambda: _operation(case, run=pyspec_stark.process_operation), case)
 
 
 @pytest.mark.parametrize("case", _params("epoch_processing"))
@@ -484,10 +536,10 @@ def test_whole_epoch(case: Path) -> None:
     _check(run, case, "post_epoch")
 
 
-def _block_run(case: Path, blocks: list[bytes], verify: bool) -> bytes:
+def _block_run(case: Path, blocks: list[bytes], verify: bool, *, run: BlocksRun) -> bytes:
     """The state after some blocks from the pre state of a case."""
     pre = _read(case / "pre.ssz_snappy")
-    return consensus.state_transitions(_preset(case), "pq", pre, blocks, verify, _config(case))
+    return run(_preset(case), "pq", pre, blocks, verify, _config(case))
 
 
 def _block_cases() -> list[Path]:
@@ -498,7 +550,9 @@ def _block_cases() -> list[Path]:
 @pytest.mark.parametrize("case", [_param(case) for case in _block_cases()])
 def test_blocks(case: Path) -> None:
     # Each block names the root of the state after it, and the transition checks it.
-    _check(lambda: _block_run(case, _blocks(case), _verify(case)), case)
+    # The STARK proofs of the blocks are checked as the source checks them.
+    run = pyspec_stark.state_transitions
+    _check(lambda: _block_run(case, _blocks(case), _verify(case), run=run), case)
 
 
 @pytest.mark.parametrize("case", _params("sanity", "slots"))
@@ -565,26 +619,6 @@ def test_no_container_dropped_at_pq(container: str) -> None:
         consensus.ssz_static("minimal", "pq", container, b"")
 
 
-def _gossip(case: Path) -> list[tuple[str, str | None]]:
-    """The outcome of each message of a gossip case, with the reason of a failure."""
-    meta = gossip_meta(case)
-    # `case_store` decodes a finalized checkpoint with a type before PQ, so no case may carry one.
-    assert "finalized_checkpoint" not in meta
-    messages = [
-        (
-            message.get("current_time_ms", 0),
-            message.get("subnet_id", 0),
-            _read(case / f"{message['message']}.ssz_snappy"),
-        )
-        for message in meta["messages"]
-    ]
-    preset = _preset(case)
-    store = case_store(preset, "pq", case, meta) | {"verify": _verify(case)}
-    return consensus.gossip_validation(
-        name=preset, fork="pq", topic=meta["topic"], messages=messages, **store
-    )
-
-
 def _expected(case: Path) -> list[tuple[str, str | None]]:
     """The outcome and the reason that a gossip case expects for each of its messages."""
     return [
@@ -592,17 +626,85 @@ def _expected(case: Path) -> list[tuple[str, str | None]]:
     ]
 
 
-@pytest.mark.parametrize("case", _params("networking", "gossip_attester_slashing"))
+@pytest.mark.parametrize("case", _params("networking"))
 def test_gossip(case: Path) -> None:
-    got = _gossip(case)
-    # A case that needs a STARK verifier fails only when each invalid proof is accepted.
-    accepted = [
-        ("valid", None) if "stark" in (reason or "") else (outcome, reason)
-        for outcome, reason in _expected(case)
-    ]
-    if _name(case) in STARK_GOSSIP and got == accepted:
-        raise InvalidAcceptedError(f"{_name(case)}: EthLib accepts an invalid STARK proof")
-    assert got == _expected(case)
+    # Every topic of PQ, each message with its time, its subnet and its topic, in turn.
+    gossip.run_case(_preset(case), "pq", case, run=pyspec_stark.gossip_validation)
+
+
+@pytest.mark.parametrize("case", [*_params("fork_choice"), *_params("fast_confirmation")])
+def test_fork_choice(case: Path) -> None:
+    # The steps of a case run on one store, which holds the blocks of every fork it meets.
+    fork_choice.run_case(_preset(case), "pq", case, run=pyspec_stark.fork_choice)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [pytest.param(name, marks=NO_STARK_VERIFIER) for name in (*STARK_GOSSIP, *STARK_OPERATIONS)],
+)
+def test_default_checks_accept_invalid_stark_proofs(name: str) -> None:
+    # The default checks of the bindings keep the check of a STARK proof abstract.
+    # They accept every proof, so these runs leave the stand-in of the source out.
+    # Each run accepts the invalid proof, so the test fails as marked until the bindings verify one.
+    case = _case(name)
+    if name in STARK_GOSSIP:
+        got, expected = gossip.gossip_outcomes(
+            _preset(case), "pq", case, run=consensus.gossip_validation
+        )
+        # The run fails as marked only when the default checks accept each invalid proof.
+        accepted = [
+            ("valid", None) if "stark" in (reason or "") else (outcome, reason)
+            for outcome, reason in expected
+        ]
+        if got == accepted:
+            raise InvalidAcceptedError(f"{name}: the default checks accept an invalid STARK proof")
+        assert got == expected
+    else:
+        _rejects(lambda: _operation(case, run=consensus.process_operation), case)
+
+
+# The four exports of `pyspec_stark` that the tests call in place of those of the package.
+STAND_IN_EXPORTS = ("process_operation", "state_transitions", "fork_choice", "gossip_validation")
+
+
+def test_no_module_of_the_package_calls_the_stand_in() -> None:
+    # The native module holds the stand-in exports, but only the tests may call them.
+    package = Path(consensus.__file__).resolve().parents[1]
+    modules = sorted(package.rglob("*.py"))
+    assert modules
+    for module in modules:
+        assert "pyspec_stark" not in module.read_text(), module
+
+
+@pytest.mark.parametrize("export", STAND_IN_EXPORTS)
+def test_stand_in_takes_the_arguments_of_the_package(export: str) -> None:
+    # Each stand-in form takes the arguments of the export of the package, in its order.
+    expected = inspect.signature(getattr(consensus, export))
+    assert inspect.signature(getattr(pyspec_stark, export)) == expected
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        pytest.param(lambda data: data + b"\x00", id="trailing_byte"),
+        pytest.param(lambda data: data[:-1], id="short_signature"),
+    ],
+)
+def test_stand_in_reads_every_byte_of_a_proof(edit: Callable[[bytes], bytes]) -> None:
+    # The last field of a slashing is the proof of its second attestation.
+    # So a byte added at its end, or its last byte removed, changes that proof alone.
+    case = _case("minimal/operations/attester_slashing/basic_double")
+    slashing = _read(case / "attester_slashing.ssz_snappy")
+    slashing = edit(slashing)
+    pre = _read(case / "pre.ssz_snappy")
+    args = ("minimal", "pq", "attester_slashing", pre, slashing, True, _config(case))
+    with raises(
+        consensus.TransitionError, "EthLib.Consensus.TransitionError.invalidIndexedAttestation 2"
+    ) as error:
+        pyspec_stark.process_operation(*args)
+    assert error.value.code == 16
+    # The default checks accept every proof, so the slashing then gives the post state of the case.
+    assert consensus.process_operation(*args) == _read(case / "post.ssz_snappy")
 
 
 # A byte in each field of a leanXMSS signature, as a byte of the signed block.
@@ -632,11 +734,13 @@ def test_pq_signatures_are_checked(name: str, at: int) -> None:
     blocks = _blocks(case)
     blocks[0] = _flip_signature(blocks[0], at)
     with raises(consensus.TransitionError, PQ_SIGNED[name].message) as error:
-        _block_run(case, blocks, verify=True)
+        _block_run(case, blocks, verify=True, run=consensus.state_transitions)
     assert error.value.code == PQ_SIGNED[name].code
     # With the checks off, the same blocks give the post state.
     # A signature is not part of the state, so it alone made the difference.
-    assert _block_run(case, blocks, verify=False) == _read(case / "post.ssz_snappy")
+    assert _block_run(case, blocks, verify=False, run=consensus.state_transitions) == _read(
+        case / "post.ssz_snappy"
+    )
 
 
 def _signed_block_cases() -> list[Path]:
@@ -664,11 +768,13 @@ def test_block_signatures_are_checked(case: Path) -> None:
     # The error names the proposer and the slot of the block.
     template = "EthLib.Consensus.TransitionError.invalidBlockSignature {n} {n}"
     with raises_shape(consensus.TransitionError, template) as error:
-        _block_run(case, blocks, verify=True)
+        _block_run(case, blocks, verify=True, run=consensus.state_transitions)
     assert str(error.value).split()[-1] == str(_slot(blocks[0]))
     assert error.value.code == 54
     # With the checks off, the same blocks give the post state.
-    assert _block_run(case, blocks, verify=False) == _read(case / "post.ssz_snappy")
+    assert _block_run(case, blocks, verify=False, run=consensus.state_transitions) == _read(
+        case / "post.ssz_snappy"
+    )
 
 
 @pytest.mark.parametrize("case", _params("transition", "core"))

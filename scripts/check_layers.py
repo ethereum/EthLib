@@ -6,7 +6,7 @@ from collections import Counter, deque
 from collections.abc import Iterable, Mapping, Sequence, Set as AbstractSet
 from functools import cache
 from pathlib import Path
-from typing import NamedTuple
+from typing import Final, NamedTuple
 
 from soundness_facts import strip_lean
 
@@ -33,6 +33,16 @@ LEANVM_EXPORTS = frozenset(
 )
 # The root of their Lake library, which imports them; only a property imports one of the three.
 LEANVM_ROOT = "EthLib.Engine.Exports.LeanVM"
+# The second root of that library, the exports with the STARK stand-in of the PQ vectors.
+# It imports the first root, and only a property imports it.
+LEANVM_TEST_ROOT = "EthLib.Engine.Exports.PyspecStark"
+# Each export that imports leanVM, and the only export that may import it, if any.
+LEANVM_SOLE_IMPORTER: Final[Mapping[str, str | None]] = {
+    module: LEANVM_ROOT for module in LEANVM_EXPORTS
+} | {
+    LEANVM_ROOT: LEANVM_TEST_ROOT,
+    LEANVM_TEST_ROOT: None,
+}
 # The first component of the modules of leanVM's statement package.
 LEANVM_STATEMENT = "Statement"
 # The only modules that may `import all` a module outside EthLib, as BUILDING.md states.
@@ -425,9 +435,13 @@ def import_problems(module: str, imported: str) -> list[str]:
         if source != "property" and not allowed:
             problems.append(f"{KIND_NAMES[source]} imports only EthLib and the toolchain")
         return problems
-    leanvm = imported == LEANVM_ROOT or imported in LEANVM_EXPORTS
-    if leanvm and source != "property" and module != LEANVM_ROOT:
-        problems.append("only a property imports an export that imports leanVM")
+    # Besides a property, only one export may import each export that imports leanVM.
+    if imported in LEANVM_SOLE_IMPORTER and source != "property":
+        importer = LEANVM_SOLE_IMPORTER[imported]
+        if importer is None:
+            problems.append("only a property imports an export that imports leanVM")
+        elif module != importer:
+            problems.append(f"only a property or {importer} imports {imported}")
     if source == "specification" and target != "specification":
         problems.append(f"a specification never imports {KIND_NAMES[target]}")
     if (

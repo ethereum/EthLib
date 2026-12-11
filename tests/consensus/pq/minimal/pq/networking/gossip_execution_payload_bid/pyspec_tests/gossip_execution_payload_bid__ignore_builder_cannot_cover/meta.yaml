@@ -1,0 +1,50 @@
+topic: execution_payload_bid
+blocks:
+- {block: 
+    block_0xc291ff5b8f4e652b09861326c7af2e1c3e553415d6e7283fc26bd1cbdf6554ce}
+- {block: 
+    block_0x1255ab01264a2f99e5de283bacd4953621c7430cb6b7aff101f3a3d166f3e3bd}
+- {block: 
+    block_0x6f64d8c0a7772a00bdd7138d3eb506f4abee7dee686d2e4e947a01c94abed65b}
+- {block: 
+    block_0x29a8a7f06ce10c80b4ce312534df853d419fd36ce60f65edb2fa36fc2115e5e2}
+- {block: 
+    block_0xf11240ba7ed30b6637baa7db864c9eee5a5f781b9b8b2b4fb88f905654aab197}
+- {block: 
+    block_0xc0ed11db34b4f2fd4715b6ba20864562db65c72a9849999f2477e39dd47317c1}
+- {block: 
+    block_0x84b7c1c7c57a677be7a32775fcf8637dd080001237b0e7df3108878ef5c91a45}
+- {block: 
+    block_0x37063a0330cfca7be01d11e899602225a43e378f3746e0977fbfbdba44ac8efc}
+- {block: 
+    block_0xe0457b9dfffd481c905fd27e3ba5352d1971a0f81ad445cb4c535c21cc3ebaa3}
+- {block: 
+    block_0xe3c8ab886a52e36520996d064d0011efdfa3ad45572c1b15239b3a3d21dcd8a9}
+- {block: 
+    block_0x2209c010ea241f7d2f352c28e16fcb3a3a1487fef0d0241bbb390c6553d3cb5f}
+- {block: 
+    block_0x9c142ccd00b01bc401c79dc1bf4ba3a83e347f2d29a4c0d52ec85fe3ea94e9af}
+- {block: 
+    block_0xe1b03006a83ee0bd82b582777e6404bc7860fe1cdcced43a1fd6de95ccd19669}
+- {block: 
+    block_0xa99d7e0e2230958b71c8c30eec5fb5c5eb7a003675c854e13bf2971462eecf3d}
+- {block: 
+    block_0xc51fcfa5197607a37586268b3a4c2e5b3d9d0abdbce41646a1a16e53da9e7f07}
+- {block: 
+    block_0x406c0756030ae3fa44cabbc8bba8ec3f515f6a9739f53be4c734bb253bede81a}
+- {block: 
+    block_0xb2f09515a85226231e6868580df32a9359381c9da7987b02a5c1a03fc4e92767, 
+    payload: 
+    execution_payload_envelope_0x5b3bd1918460b7381c1ca82b39c53192ebbe7ad876ebe5bac27f9b5eadfdb511}
+finalized_checkpoint: {epoch: 1, block: 
+    block_0xe0457b9dfffd481c905fd27e3ba5352d1971a0f81ad445cb4c535c21cc3ebaa3}
+messages:
+- {current_time_ms: 96050, message: 
+    proposer_preferences_0xb3597396b655cdc3c66361a22062ce9e91b8488c48b8939e49811ec19377ab01,
+  expected: valid}
+- {message: 
+    execution_payload_envelope_0x5b3bd1918460b7381c1ca82b39c53192ebbe7ad876ebe5bac27f9b5eadfdb511,
+  expected: valid}
+- {current_time_ms: 100540, message: 
+    execution_payload_bid_0xd44b023416bc21251c0df849cbde7838c7d799690c81f8c556c3da43fe1ceb92,
+  expected: ignore, reason: builder cannot cover bid value}

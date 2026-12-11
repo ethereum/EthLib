@@ -187,13 +187,17 @@ It is a library of its own, since a module of `Exports` loads the shared librari
 
 That would build the shared libraries of Mathlib and VCVio.
 
+A second root runs some of those exports with the stand-in for STARK proofs of the PQ vectors.
+
+Only the tests of the vectors call it.
+
 `setup.py` links its objects, and `scripts/leanvm_deps.py` archives those of the other packages. -/
 @[default_target]
 lean_lib «LeanVMExports» where
   requiresModuleSystem := true
-  roots := #[`EthLib.Engine.Exports.LeanVM]
+  roots := #[`EthLib.Engine.Exports.LeanVM, `EthLib.Engine.Exports.PyspecStark]
   globs := #[.one `EthLib.Engine.Exports.LeanVM, .one `EthLib.Execution.Exports.LeanSphincs,
-    .one `EthLib.Cryptography.Exports.LeanXmss]
+    .one `EthLib.Cryptography.Exports.LeanXmss, .one `EthLib.Engine.Exports.PyspecStark]
   libName := "EthLib_LeanVMExports"
   -- Off, so that no shared library of Mathlib or VCVio is built.
   precompileModules := false

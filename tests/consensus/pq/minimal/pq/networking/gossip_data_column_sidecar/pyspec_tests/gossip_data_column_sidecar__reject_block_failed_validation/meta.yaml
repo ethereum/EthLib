@@ -1,0 +1,12 @@
+topic: data_column_sidecar
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0x765e81ecda7d28977087b7c82f7b5659f69c6fe1f12b5270d9d75fc987b7ecfe, 
+    failed: true}
+messages:
+- {subnet_id: 0, current_time_ms: 6500, message: 
+    data_column_sidecar_0x30d88ea4817bc84feb26f1fbc3ebd555514f313256b2cce8d55d007ce0a1c814,
+  expected: reject, reason: block for sidecar's beacon block root failed 
+    validation}

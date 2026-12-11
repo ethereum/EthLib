@@ -1,0 +1,13 @@
+topic: beacon_aggregate_and_proof
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0x4b46fa1d6ed91625da30a434562f78deca23be384d485ab3124fe5e7798bec2d, 
+    payload: 
+    execution_payload_envelope_0x47e6c3d9dd7a34194b8a252e535e34cb8452afcbfa12d7c3dbdbd759a7dba74a,
+  payload_status: NOT_VALIDATED}
+messages:
+- {current_time_ms: 12500, message: 
+    aggregate_0xba5c5a638c15f889d5127c8a2f1e9262f1996d6567402183ab02f4e124119702,
+  expected: ignore, reason: attested payload is optimistic}

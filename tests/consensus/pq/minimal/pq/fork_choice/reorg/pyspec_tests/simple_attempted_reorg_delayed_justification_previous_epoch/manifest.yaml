@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fork_choice
+handler: reorg
+suite: pyspec_tests
+case: simple_attempted_reorg_delayed_justification_previous_epoch

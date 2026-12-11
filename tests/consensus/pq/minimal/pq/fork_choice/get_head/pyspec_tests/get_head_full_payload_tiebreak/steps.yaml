@@ -1,0 +1,98 @@
+- {tick: 6}
+- checks:
+    time: 6
+    head:
+      slot: 0
+      root: '0xb214912f7ae7fa840c7ae615cfa6eeb39daf070768db565e7493db2c9b438ced'
+      payload_status: 0
+    justified_checkpoint:
+      epoch: 0
+      root: '0xb214912f7ae7fa840c7ae615cfa6eeb39daf070768db565e7493db2c9b438ced'
+    finalized_checkpoint:
+      epoch: 0
+      root: '0xb214912f7ae7fa840c7ae615cfa6eeb39daf070768db565e7493db2c9b438ced'
+    proposer_boost_root: '0x0000000000000000000000000000000000000000000000000000000000000000'
+- {block: 
+    block_0x8b6e9a78e03faae74543c040091917d301c4919d97ba94239a973365ed8bbfd5, 
+    valid: true}
+- checks:
+    time: 6
+    head:
+      slot: 1
+      root: '0x8b6e9a78e03faae74543c040091917d301c4919d97ba94239a973365ed8bbfd5'
+      payload_status: 0
+    justified_checkpoint:
+      epoch: 0
+      root: '0xb214912f7ae7fa840c7ae615cfa6eeb39daf070768db565e7493db2c9b438ced'
+    finalized_checkpoint:
+      epoch: 0
+      root: '0xb214912f7ae7fa840c7ae615cfa6eeb39daf070768db565e7493db2c9b438ced'
+    proposer_boost_root: '0x8b6e9a78e03faae74543c040091917d301c4919d97ba94239a973365ed8bbfd5'
+- {execution_payload: 
+    execution_payload_envelope_0x6c3ea385ce13a2971c90d32665f1c85352dc3b650dddbb53b6d0d2724667108d,
+  valid: true}
+- checks:
+    time: 6
+    head:
+      slot: 1
+      root: '0x8b6e9a78e03faae74543c040091917d301c4919d97ba94239a973365ed8bbfd5'
+      payload_status: 1
+    justified_checkpoint:
+      epoch: 0
+      root: '0xb214912f7ae7fa840c7ae615cfa6eeb39daf070768db565e7493db2c9b438ced'
+    finalized_checkpoint:
+      epoch: 0
+      root: '0xb214912f7ae7fa840c7ae615cfa6eeb39daf070768db565e7493db2c9b438ced'
+    proposer_boost_root: '0x8b6e9a78e03faae74543c040091917d301c4919d97ba94239a973365ed8bbfd5'
+- {payload_attestation_message: 
+    payload_attestation_message_0x405a2405a7bee0d0760888cd3ff1e9fe632d844e0f19d2c836ab538c442493c8}
+- {payload_attestation_message: 
+    payload_attestation_message_0x6baa220321711b86830faa9888ddace85a0b6fedd6d67a0badb5385b60606fe7}
+- {payload_attestation_message: 
+    payload_attestation_message_0xf68aa5c7bf2fb1371d19a4d37091a12050cf75c8193b3f6361638c00c3b2aadb}
+- {payload_attestation_message: 
+    payload_attestation_message_0x0f25ffea4db0ac6467d3f39d3873f80412994734519dbfa0e39ddb9816d75728}
+- {payload_attestation_message: 
+    payload_attestation_message_0x00b5cf1d0064110b37836d7f3717a961c245de7cd7ce894dc3d1ff45e42596ae}
+- {tick: 12}
+- checks:
+    time: 12
+    head:
+      slot: 1
+      root: '0x8b6e9a78e03faae74543c040091917d301c4919d97ba94239a973365ed8bbfd5'
+      payload_status: 1
+    justified_checkpoint:
+      epoch: 0
+      root: '0xb214912f7ae7fa840c7ae615cfa6eeb39daf070768db565e7493db2c9b438ced'
+    finalized_checkpoint:
+      epoch: 0
+      root: '0xb214912f7ae7fa840c7ae615cfa6eeb39daf070768db565e7493db2c9b438ced'
+    proposer_boost_root: '0x0000000000000000000000000000000000000000000000000000000000000000'
+- {block: 
+    block_0x9062789bdfd6b8570998c67f8f853509ec86dc5513975fa30f843f4f19b5b3d7, 
+    valid: true}
+- checks:
+    time: 12
+    head:
+      slot: 1
+      root: '0x8b6e9a78e03faae74543c040091917d301c4919d97ba94239a973365ed8bbfd5'
+      payload_status: 1
+    justified_checkpoint:
+      epoch: 0
+      root: '0xb214912f7ae7fa840c7ae615cfa6eeb39daf070768db565e7493db2c9b438ced'
+    finalized_checkpoint:
+      epoch: 0
+      root: '0xb214912f7ae7fa840c7ae615cfa6eeb39daf070768db565e7493db2c9b438ced'
+    proposer_boost_root: '0x9062789bdfd6b8570998c67f8f853509ec86dc5513975fa30f843f4f19b5b3d7'
+- checks:
+    payload_timeliness_vote:
+      block_root: '0x8b6e9a78e03faae74543c040091917d301c4919d97ba94239a973365ed8bbfd5'
+      votes: [true, true, true, true, true, null, null, null]
+    payload_data_availability_vote:
+      block_root: '0x8b6e9a78e03faae74543c040091917d301c4919d97ba94239a973365ed8bbfd5'
+      votes: [true, true, true, true, true, null, null, null]
+- checks:
+    head:
+      slot: 1
+      root: '0x8b6e9a78e03faae74543c040091917d301c4919d97ba94239a973365ed8bbfd5'
+      payload_status: 1

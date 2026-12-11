@@ -1,0 +1,10 @@
+topic: beacon_attestation
+blocks:
+- {block: 
+    block_0x43af80a784999d166583685b9a6bb8bf290fd4b752ac8cc444a96a73ebbb5fbb}
+- {block: 
+    block_0x4b46fa1d6ed91625da30a434562f78deca23be384d485ab3124fe5e7798bec2d}
+messages:
+- {subnet_id: 4, current_time_ms: 12500, message: 
+    single_attestation_0xc391004f7759ab82fefddbcb23ad18731d2eb31fd517d6bba2c7107a030aeb56,
+  expected: ignore, reason: execution payload envelope has not been seen}

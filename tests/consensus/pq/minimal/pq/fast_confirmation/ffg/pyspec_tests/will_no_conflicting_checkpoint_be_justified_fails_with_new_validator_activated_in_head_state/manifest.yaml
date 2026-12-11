@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: fast_confirmation
+handler: ffg
+suite: pyspec_tests
+case: will_no_conflicting_checkpoint_be_justified_fails_with_new_validator_activated_in_head_state

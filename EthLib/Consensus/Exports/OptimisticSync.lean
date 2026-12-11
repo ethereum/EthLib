@@ -10,7 +10,7 @@ public import EthLib.Consensus.ForkChoice.OptimisticSync
 
 C-ABI exports of the optimistic sync, from Bellatrix.
 
-The preset and the fork are named, at a fork from Bellatrix.
+The preset and the fork are named, at a fork from Bellatrix up to PQ.
 
 They are named by `str` in the exports that take typed values, and in UTF-8 in the others.
 
@@ -40,7 +40,7 @@ open EthLib.Exports (Result PyValue UnreadArgument pyExport rejectArgument toRes
 
 /-- The preset and the fork, which must be from Bellatrix, or code 0. -/
 def optimisticPresetAndFork (name fork : ByteArray) : Result (Preset × Fork) := do
-  let (preset, fork) ← transitionPresetAndFork name fork
+  let (preset, fork) ← transitionPresetAndFork name fork .pq
   unless .bellatrix ≤ fork do
     rejectArgument none s!"no optimistic sync at {fork.name}"
   return (preset, fork)
