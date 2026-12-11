@@ -141,17 +141,15 @@ def byteBits (byte : UInt8) : List Bool := (List.range 8).reverse.map byte.toNat
 def messageBits (bytes : ByteArray) : List Bool := bytes.toList.flatMap byteBits
 
 /--
-The padding of a message `M` of `ℓ` bits, FIPS 180-4 §5.1, for blocks of `blockBits` bits.
+The padding of a message of `ℓ` bits, FIPS 180-4 §5.1, for blocks of `blockBits` bits.
 
-It appends the bit 1, then `k` zero bits, then the low `lengthBits` bits of `ℓ`, most significant
-first.
-
-The number `k` is the smallest non-negative solution of
-`ℓ + 1 + k ≡ blockBits - lengthBits (mod blockBits)`.
+It appends the bit 1, `k` zero bits, then the low `lengthBits` bits of `ℓ`, most significant first.
 -/
 def bitPad (blockBits lengthBits : Nat) (M : List Bool) : List Bool :=
   let ℓ := M.length
-  -- The solutions repeat every block, so the smallest one is below `blockBits`.
+  -- `k` is the least solution of `ℓ + 1 + k ≡ blockBits - lengthBits (mod blockBits)`.
+  --
+  -- The solutions repeat every block, so the least one is below `blockBits`.
   let k := ((List.range blockBits).find? fun k =>
     (ℓ + 1 + k) % blockBits = blockBits - lengthBits).getD 0
   M ++ [true] ++ List.replicate k false ++ (List.range lengthBits).reverse.map ℓ.testBit
@@ -257,8 +255,9 @@ theorem paddingZeros_whole {B : Nat} (positive : 0 < B) (L size : Nat) :
   simpa [ByteArray.size] using whole
 
 /--
-After the bit 1, `k` zero bits reach the length of FIPS 180-4 §5.1 exactly when `k` is `7` plus
-eight bits for each of a number of zero bytes that fill whole blocks.
+After the bit 1, `k` zero bits meet the congruence of FIPS 180-4 §5.1 exactly when `k = 7 + 8 z`.
+
+Here `z` is a count of zero bytes that brings the padded message to whole blocks.
 -/
 private theorem bits_congruence_iff {B L : Nat} (nonempty : 0 < L) (fits : L < B) (size k : Nat) :
     (8 * size + 1 + k) % (8 * B) = 8 * B - 8 * L ↔
@@ -314,8 +313,9 @@ theorem find_paddingBits {B L : Nat} (nonempty : 0 < L) (fits : L < B) (size : N
   rfl
 
 /--
-The padded bytes are the padded bits of FIPS 180-4 §5.1, when the length bytes are the low
-`8 L` bits of the bit length.
+The padded bytes are the padded bits of FIPS 180-4 §5.1.
+
+The length bytes must hold the low `8 L` bits of the bit length, most significant first.
 
 So the statement needs no bound on the message.
 -/

@@ -481,7 +481,7 @@ namespace Spec
 /--
 The padding of a message of `ℓ` bits, FIPS 180-4 §5.1.2: blocks of 1024 bits and 128 length bits.
 
-So the number `k` of zero bits is the smallest non-negative solution of `ℓ + 1 + k ≡ 896 (mod 1024)`.
+So the count `k` of zero bits is the least solution of `ℓ + 1 + k ≡ 896 (mod 1024)`.
 
 FIPS 180-4 §6.4 admits only `ℓ < 2^128`, where these 128 bits are `ℓ` itself.
 -/
@@ -509,8 +509,7 @@ theorem messageBits_lengthBytes (size : Nat) :
 /--
 The padded bytes are the padded bits of FIPS 180-4 §5.1.2.
 
-The 128 length bits are the low bits of the bit length, so the statement needs no bound on the
-message.
+The 128 length bits are the low bits of the bit length, so no bound on the message is needed.
 -/
 theorem pad_bits (message : ByteArray) :
     Padding.messageBits (pad message) = Spec.bitPad (Padding.messageBits message) :=
