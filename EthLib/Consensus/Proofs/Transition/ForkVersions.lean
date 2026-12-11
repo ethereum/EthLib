@@ -16,7 +16,7 @@ So a property of the fork and of the fork versions holds along a chain when each
 
 The genesis state that deposits build holds the genesis version twice, the version of Phase 0.
 
-So along a chain from it, both versions of each state are versions of forks of the config.
+So along a chain from it, each state reads the version of its fork or of the fork before it.
 -/
 
 @[expose] public section

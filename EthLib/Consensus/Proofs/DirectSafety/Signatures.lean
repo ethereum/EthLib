@@ -77,6 +77,17 @@ theorem _root_.EthLib.Consensus.Run.forkVersions_ofConfig {g a : ForkedBeaconSta
   obtain ⟨hash, time, deposits, _, initialized⟩ := genesis
   exact forkVersions_ofConfig_of_genesis_chainSteps initialized run.chainSteps
 
+/-- A run from a genesis of deposits reaches only states that read one of two versions.
+
+At each epoch it is the version of the fork, or that of the fork before it in the schedule. -/
+theorem _root_.EthLib.Consensus.Run.versionAt_of_genesis {g a : ForkedBeaconState preset}
+    (genesis : Genesis config checks g) (run : Run config checks g a) (epoch : Epoch) :
+    a.state.forkVersions.versionAt epoch = config.forkVersion a.fork ∨
+      ∃ previous first, config.nextConsensusFork previous = some (a.fork, first) ∧
+        a.state.forkVersions.versionAt epoch = config.forkVersion previous := by
+  obtain ⟨hash, time, deposits, _, initialized⟩ := genesis
+  exact versionAt_of_genesis_chainSteps initialized run.chainSteps epoch
+
 /-- The state before a block of the run has the genesis validators root of the run. -/
 theorem CheckSite.genesisValidatorsRoot {g a : ForkedBeaconState preset}
     {run : Run config checks g a} (site : CheckSite run) :
