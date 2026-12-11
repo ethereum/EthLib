@@ -24,28 +24,6 @@ open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-omit [GasMeter Meter] in
-/-- The pops of the topics take the words on top of the stack, in order, as the topics. -/
-theorem popTopics_append {evm : Evm fork Meter} {words rest : List U256}
-    (h : evm.stack.val = words ++ rest) :
-    popTopics evm words.length = .ok (words.map U256.toBeBytes, { evm with stack := ⟨rest, by
-      have := evm.stack.property; rw [h] at this; simp at this; omega⟩ }) := by
-  induction words generalizing evm with
-  | nil =>
-    simp only [List.nil_append] at h
-    simp only [popTopics, List.map_nil, List.length_nil]
-    rcases evm with ⟨pc, ⟨l, hl⟩⟩
-    simp only at h
-    subst h
-    rfl
-  | cons w words ih =>
-    simp only [List.cons_append] at h
-    have hs : evm.stack = ⟨w :: (words ++ rest), h ▸ evm.stack.property⟩ := Subtype.ext h
-    simp only [List.length_cons, popTopics, popWord, hs, Stack.pop, bind, Except.bind, pure,
-      Except.pure]
-    rw [ih (evm := { evm with stack := ⟨words ++ rest, _⟩ }) rfl]
-    rfl
-
 variable {code : ByteArray} {message : Message fork} {pc : Nat} {memory : ByteArray} {gas : Nat}
   {state : State.TransactionState} {substate : Substate}
   {returnData : ByteArray}

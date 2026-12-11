@@ -14,6 +14,8 @@ That log has the address of the current account and as many topics as the opcode
 The message, the state and the rest of the substate stay as they are.
 
 A LOG instruction never succeeds in a static frame.
+
+With its operands on the stack, it pays before it checks for a static frame, at any gas meter.
 -/
 
 @[expose] public section
@@ -158,9 +160,10 @@ theorem size_logOpStep_mod {op : Op}
   subst hstep
   exact size_logStep_mod hmod h
 
-/-! ## Exact execution with a natural gas meter -/
+/-! ## Execution from the stack operands -/
 
-private theorem popWord_stack_cons {evm : Evm fork Nat} {word : U256} {rest : List U256}
+omit [GasMeter Meter] in
+private theorem popWord_of_cons {evm : Evm fork Meter} {word : U256} {rest : List U256}
     (stack : evm.stack.val = word :: rest) :
     popWord evm = .ok (word, { evm with stack := ⟨rest, by
       have bounded := evm.stack.property
@@ -169,81 +172,140 @@ private theorem popWord_stack_cons {evm : Evm fork Nat} {word : U256} {rest : Li
   have full : evm.stack = ⟨word :: rest, stack ▸ evm.stack.property⟩ := Subtype.ext stack
   simp [popWord, full, Stack.pop, bind, Except.bind, pure, Except.pure]
 
-private theorem popTopics_append {evm : Evm fork Nat} {words rest : List U256}
-    (stack : evm.stack.val = words ++ rest) :
-    popTopics evm words.length = .ok (words.map U256.toBeBytes,
-      { evm with stack := ⟨rest, by
-        have bounded := evm.stack.property
-        rw [stack, List.length_append] at bounded
-        omega⟩ }) := by
+omit [GasMeter Meter] in
+private theorem popWord_of_nil {evm : Evm fork Meter} (stack : evm.stack.val = []) :
+    popWord evm = .error .stackUnderflow := by
+  have empty : evm.stack = ⟨[], stack ▸ evm.stack.property⟩ := Subtype.ext stack
+  simp [popWord, empty, Stack.pop, bind, Except.bind]
+
+omit [GasMeter Meter] in
+/-- The pops of the topics take the words on top of the stack, in order, as the topics. -/
+theorem popTopics_append {evm : Evm fork Meter} {words rest : List U256}
+    (h : evm.stack.val = words ++ rest) :
+    popTopics evm words.length = .ok (words.map U256.toBeBytes, { evm with stack := ⟨rest, by
+      have := evm.stack.property; rw [h] at this; simp at this; omega⟩ }) := by
   induction words generalizing evm with
   | nil =>
-    have same : evm.stack = ⟨rest, by simpa [stack] using evm.stack.property⟩ :=
-      Subtype.ext stack
-    rw [← same]
+    simp only [List.nil_append] at h
+    simp only [popTopics, List.map_nil, List.length_nil]
+    rcases evm with ⟨pc, ⟨l, hl⟩⟩
+    simp only at h
+    subst h
     rfl
-  | cons word words ih =>
-    have full : evm.stack.val = word :: (words ++ rest) := stack
-    let tail : Evm fork Nat := { evm with stack := ⟨words ++ rest, by
-      have bounded := evm.stack.property
-      rw [full, List.length_cons] at bounded
-      omega⟩ }
-    have popped : popWord evm = .ok (word, tail) := popWord_stack_cons full
-    have poppedTopics := ih (evm := tail) rfl
-    simp only [List.length_cons, popTopics, popped, bind, Except.bind, poppedTopics,
-      List.map_cons, pure, Except.pure] <;> rfl
+  | cons w words ih =>
+    simp only [List.cons_append] at h
+    have hs : evm.stack = ⟨w :: (words ++ rest), h ▸ evm.stack.property⟩ := Subtype.ext h
+    simp only [List.length_cons, popTopics, popWord, hs, Stack.pop, bind, Except.bind, pure,
+      Except.pure]
+    rw [ih (evm := { evm with stack := ⟨words ++ rest, _⟩ }) rfl]
+    rfl
 
-/-- LOGn charges gas and memory before checking whether the frame is static.
+omit [GasMeter Meter] in
+private theorem popTopics_of_length_lt {evm : Evm fork Meter} {n : Nat}
+    (short : evm.stack.val.length < n) : popTopics evm n = .error .stackUnderflow := by
+  induction n generalizing evm with
+  | zero => omega
+  | succ k ih =>
+    match full : evm.stack.val with
+    | [] => simp [popTopics, popWord_of_nil full, bind, Except.bind]
+    | word :: rest =>
+      rw [full, List.length_cons] at short
+      have short' : rest.length < k := by omega
+      rw [popTopics, popWord_of_cons full]
+      simp only [bind, Except.bind]
+      rw [ih (show rest.length < k from short')]
 
-With sufficient gas in a nonstatic frame, it consumes the named words and appends their log. -/
-theorem logStep_of_stack {evm : Evm fork Nat} {start size : U256}
+/-- LOGn fails with a stack underflow on a stack of fewer than `n + 2` words.
+
+That holds in any frame, whatever its gas. -/
+theorem logStep_of_length_lt {n : Nat} {evm : Evm fork Meter}
+    (short : evm.stack.val.length < n + 2) : logStep n evm = .error .stackUnderflow := by
+  match full : evm.stack.val with
+  | [] => simp [logStep, popWord_of_nil full, bind, Except.bind]
+  | [start] =>
+    rw [logStep, popWord_of_cons full]
+    simp only [bind, Except.bind]
+    rw [popWord_of_nil rfl]
+  | start :: size :: rest =>
+    rw [full] at short
+    simp only [List.length_cons] at short
+    have short' : rest.length < n := by omega
+    rw [logStep, popWord_of_cons full]
+    simp only [bind, Except.bind]
+    rw [popWord_of_cons rfl]
+    simp only
+    rw [popTopics_of_length_lt (show rest.length < n from short')]
+
+/-- With its operands on the stack, LOGn pays for the log and the growth of memory first.
+
+Once paid, it fails in a static frame, and otherwise consumes its operands and appends its log.
+
+The topics are the words below the range, the top word first. -/
+theorem logStep_cons {evm : Evm fork Meter} {start size : U256}
     {words rest : List U256} (stack : evm.stack.val = start :: size :: (words ++ rest)) :
-    let growth := extendMemory evm.memory.size [(start, size)]
-    let cost := logCost words.length size + growth.cost
-    let memory := memoryExtend evm.memory growth.expandBy
-    let log : Log := ⟨evm.message.currentTarget, words.map U256.toBeBytes,
-      memoryReadBytes memory start.toNat size.toNat⟩
-    logStep words.length evm =
-      if evm.gas < cost then .error .outOfGas
-      else if evm.message.isStatic then .error .writeInStaticContext
-      else .ok { evm with
-        stack := ⟨rest, by
-          have bounded := evm.stack.property
-          rw [stack, List.length_cons, List.length_cons, List.length_append] at bounded
-          omega⟩
-        gas := evm.gas - cost
-        memory
-        pc := evm.pc + 1
-        substate := { evm.substate with
-          logs := evm.substate.logs.push log
-          simulatedLogs := evm.substate.simulatedLogs.push log } } := by
-  let afterStart : Evm fork Nat := { evm with stack := ⟨size :: (words ++ rest), by
-    have bounded := evm.stack.property
-    rw [stack, List.length_cons] at bounded
-    omega⟩ }
-  let afterSize : Evm fork Nat := { afterStart with stack := ⟨words ++ rest, by
-    have bounded := afterStart.stack.property
-    change (size :: (words ++ rest)).length ≤ STACK_LIMIT at bounded
-    rw [List.length_cons] at bounded
-    omega⟩ }
-  have popStart : popWord evm = .ok (start, afterStart) := popWord_stack_cons stack
-  have popSize : popWord afterStart = .ok (size, afterSize) :=
-    popWord_stack_cons (show afterStart.stack.val = size :: (words ++ rest) from rfl)
-  have popLogTopics := popTopics_append (evm := afterSize) (words := words) (rest := rest) rfl
-  dsimp only
-  unfold logStep
-  rw [popStart]
-  dsimp only [bind, Except.bind]
-  rw [popSize]
-  dsimp only [bind, Except.bind]
-  rw [popLogTopics]
-  dsimp only [bind, Except.bind]
-  by_cases short : evm.gas < logCost words.length size +
-      (extendMemory evm.memory.size [(start, size)]).cost
-  · simp [afterSize, afterStart, chargeGasAndMemory, chargeGas, GasMeter.charge, short,
-      bind, Except.bind]
-  · cases static : evm.message.isStatic <;>
-      simp [afterSize, afterStart, chargeGasAndMemory, chargeGas, GasMeter.charge, short,
-        static, advance, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+    logStep words.length evm = (do
+      let growth := extendMemory evm.memory.size [(start, size)]
+      let gas ← GasMeter.charge evm.gas (logCost words.length size + growth.cost)
+      if evm.message.isStatic then throw .writeInStaticContext
+      else
+        let memory := memoryExtend evm.memory growth.expandBy
+        let log : Log := ⟨evm.message.currentTarget, words.map U256.toBeBytes,
+          memoryReadBytes memory start.toNat size.toNat⟩
+        return { evm with
+          stack := ⟨rest, by
+            have bounded := evm.stack.property
+            rw [stack, List.length_cons, List.length_cons, List.length_append] at bounded
+            omega⟩
+          gas
+          memory
+          pc := evm.pc + 1
+          substate := { evm.substate with
+            logs := evm.substate.logs.push log
+            simulatedLogs := evm.substate.simulatedLogs.push log } }) := by
+  rw [logStep, popWord_of_cons stack]
+  simp only [bind, Except.bind]
+  rw [popWord_of_cons rfl]
+  simp only
+  rw [popTopics_append rfl]
+  simp only [chargeGasAndMemory, chargeGas, bind, Except.bind]
+  cases charged : GasMeter.charge evm.gas
+      (logCost words.length size + (extendMemory evm.memory.size [(start, size)]).cost) <;>
+    cases static : evm.message.isStatic <;>
+    simp [static, advance, pure, Except.pure]
+
+/-- With its operands on the stack, LOGn fails with the error of a charge it cannot pay.
+
+That holds in any frame, static or not. -/
+theorem logStep_of_charge_eq_error {evm : Evm fork Meter} {start size : U256}
+    {words rest : List U256} {e : EvmError}
+    (stack : evm.stack.val = start :: size :: (words ++ rest))
+    (short : GasMeter.charge evm.gas (logCost words.length size +
+      (extendMemory evm.memory.size [(start, size)]).cost) = .error e) :
+    logStep words.length evm = .error e := by
+  rw [logStep_cons stack]
+  simp [short, bind, Except.bind]
+
+/-- With one counter of gas, LOGn fails out of gas when the frame holds less than its price.
+
+The price is 375, 375 for each topic, 8 for each byte of data, and the growth of memory.
+
+That holds in any frame, static or not. -/
+theorem logStep_of_gas_lt {evm : Evm fork Nat} {start size : U256} {words rest : List U256}
+    (stack : evm.stack.val = start :: size :: (words ++ rest))
+    (short : evm.gas <
+      logCost words.length size + (extendMemory evm.memory.size [(start, size)]).cost) :
+    logStep words.length evm = .error .outOfGas :=
+  logStep_of_charge_eq_error stack (by simp [GasMeter.charge, short])
+
+/-- Once LOGn with its operands on the stack is paid, it fails as a write in a static frame. -/
+theorem logStep_of_isStatic {evm : Evm fork Meter} {start size : U256}
+    {words rest : List U256} {gas : Meter}
+    (stack : evm.stack.val = start :: size :: (words ++ rest))
+    (paid : GasMeter.charge evm.gas (logCost words.length size +
+      (extendMemory evm.memory.size [(start, size)]).cost) = .ok gas)
+    (static : evm.message.isStatic = true) :
+    logStep words.length evm = .error .writeInStaticContext := by
+  rw [logStep_cons stack]
+  simp [paid, bind, Except.bind, static, throw, throwThe, MonadExceptOf.throw]
 
 end EthLib.Execution.Evm
