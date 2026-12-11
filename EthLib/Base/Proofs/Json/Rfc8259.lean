@@ -60,17 +60,22 @@ end
 theorem ws_iff {cs : List Char} : Rfc8259.Ws cs ↔ ∀ c ∈ cs, whitespace c = true := by
   simp [Rfc8259.Ws, whitespace, or_assoc]
 
+/-- A character of a run that a test keeps passes the test. -/
+private theorem of_mem_takeWhile {f : Char → Bool} {c : Char} :
+    ∀ {cs : List Char}, c ∈ cs.takeWhile f → f c = true
+  | [], mem => by simp at mem
+  | d :: cs, mem => by
+    rw [List.takeWhile_cons] at mem
+    split at mem
+    · rename_i holds
+      rcases List.mem_cons.mp mem with rfl | mem
+      · exact holds
+      · exact of_mem_takeWhile mem
+    · simp at mem
+
 /-- The whitespace that starts a list is whitespace of the model. -/
-theorem ws_takeWhile (cs : List Char) : Rfc8259.Ws (cs.takeWhile whitespace) := by
-  refine ws_iff.mpr ?_
-  induction cs with
-  | nil => simp
-  | cons c cs ih =>
-    rw [List.takeWhile_cons]
-    split
-    · rename_i space
-      simpa [space] using ih
-    · simp
+theorem ws_takeWhile (cs : List Char) : Rfc8259.Ws (cs.takeWhile whitespace) :=
+  ws_iff.mpr fun _ mem => of_mem_takeWhile mem
 
 /-- Whitespace of the model, then whitespace of the model, is whitespace of the model. -/
 private theorem ws_append {a b : List Char} (first : Rfc8259.Ws a) (second : Rfc8259.Ws b) :
@@ -148,32 +153,6 @@ theorem unescapes_iff_chars {cs ds : List Char} : Unescapes cs ds ↔ Rfc8259.Ch
       exact .pair (hexDigits_iff.mpr high) (hexDigits_iff.mpr low) h1 h2 h3 h4 ih
 
 /-! ## Numbers -/
-
-/-- A character of a run that a test keeps passes the test. -/
-private theorem of_mem_takeWhile {f : Char → Bool} {c : Char} :
-    ∀ {cs : List Char}, c ∈ cs.takeWhile f → f c = true
-  | [], mem => by simp at mem
-  | d :: cs, mem => by
-    rw [List.takeWhile_cons] at mem
-    split at mem
-    · rename_i holds
-      rcases List.mem_cons.mp mem with rfl | mem
-      · exact holds
-      · exact of_mem_takeWhile mem
-    · simp at mem
-
-/-- A character is read, or it does not come next. -/
-private theorem expect_cases (p : text.Pos) (c : Char) :
-    (∃ q, expect p c = some q ∧ after p = c :: after q) ∨
-      (expect p c = none ∧ (after p).head? ≠ some c) := by
-  cases found : expect p c with
-  | some q => exact .inl ⟨q, rfl, after_of_expect found⟩
-  | none =>
-    refine .inr ⟨rfl, fun head => ?_⟩
-    obtain ⟨rest, eq⟩ := List.head?_eq_some_iff.mp head
-    obtain ⟨q, read, -⟩ := expect_of_after eq
-    rw [found] at read
-    cases read
 
 /-- A character is a digit of the reader exactly when it is one of the model. -/
 private theorem digit_iff {c : Char} : digit c = true ↔ Rfc8259.Digit c := by
@@ -468,17 +447,6 @@ private theorem arraySound_succ {n : Nat} (values : ValueSound text n)
               rw [eq1, eq2, after_eq_get_cons notEnd2, comma, eq3, eq4]
               simp
           · cases h
-
-/-- A character that is read before the rest of a reader comes next in the text. -/
-private theorem expect_bind {α : Type} {p : text.Pos} {c : Char} {k : text.Pos → Option α}
-    {r : α} (h : (expect p c).bind k = some r) : ∃ q, after p = c :: after q ∧ k q = some r := by
-  cases read : expect p c with
-  | none =>
-    rw [read] at h
-    cases h
-  | some q =>
-    rw [read] at h
-    exact ⟨q, after_of_expect read, h⟩
 
 /-- One more unit of fuel keeps what the reader of an object returns in the model. -/
 private theorem objectSound_succ {n : Nat} (values : ValueSound text n)

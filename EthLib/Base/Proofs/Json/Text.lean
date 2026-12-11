@@ -130,6 +130,30 @@ theorem after_of_expect {p q : text.Pos} {c : Char} (h : expect p c = some q) :
       rw [after_eq_get_cons hp, hc]
     · simp at h
 
+/-- A character is read and comes next, or it is not read and does not come next. -/
+theorem expect_cases (p : text.Pos) (c : Char) :
+    (∃ q, expect p c = some q ∧ after p = c :: after q) ∨
+      (expect p c = none ∧ (after p).head? ≠ some c) := by
+  cases found : expect p c with
+  | some q => exact .inl ⟨q, rfl, after_of_expect found⟩
+  | none =>
+    refine .inr ⟨rfl, fun head => ?_⟩
+    obtain ⟨rest, eq⟩ := List.head?_eq_some_iff.mp head
+    obtain ⟨q, read, -⟩ := expect_of_after eq
+    rw [found] at read
+    cases read
+
+/-- A character that is read before the rest of a reader comes next in the text. -/
+theorem expect_bind {α : Type} {p : text.Pos} {c : Char} {k : text.Pos → Option α}
+    {r : α} (h : (expect p c).bind k = some r) : ∃ q, after p = c :: after q ∧ k q = some r := by
+  cases read : expect p c with
+  | none =>
+    rw [read] at h
+    cases h
+  | some q =>
+    rw [read] at h
+    exact ⟨q, after_of_expect read, h⟩
+
 /-- The characters a string holds without an escape run to the first one that needs it. -/
 theorem after_plainEnd (p : text.Pos) :
     after (plainEnd p) = (after p).dropWhile plain := by
