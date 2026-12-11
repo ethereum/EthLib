@@ -6559,6 +6559,10 @@ The theorems take the state of the weight before Gloas, at least two slots per e
 The caller supplies the run from `x`: the weights come from any chain of steps, whose blocks need not be validated, while a run takes validated blocks with no upgrade due.
 No theorem gives a run to the state of a weight, even when the chain comes from a run, since `Run.chainSteps` goes only one way; a caller with only the chain cannot yet discharge this premise.
 `exitTerm_le` is `churnTerm_le` for any two consecutive epochs, and `churnTerm_le` now follows from it.
+`slack_le_of_mem_justifyingBalances_of_rates`, `stake_sdiff_activeSetAt_le_of_rates` and `exitTerm_le_of_rates` (same files) give the same bounds at every fork, Gloas included, with a cap `exitCap` on the exit churn in place of `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
+They take that the exit churn at the start of each step of the run is at most `exitCap`, and that the end of the run has 64-bit registry positions, in place of the state before Gloas.
+Before Gloas `Run.exitChurn_le_of_lt_glamsterdam` (`Transition/DepartureQueue/Window.lean`) gives the exit cap with `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`, and the type of the registry gives its positions; the theorems before Gloas follow so.
+From Gloas the exit churn of EIP-8061 has no cap of its own and grows with the total active balance, so no theorem discharges `exitCap` there; a caller needs a ceiling on that balance along the run.
 The churn would not bound the change of weights alone: the inactivity leak, penalties and slashings lower effective balances outside any churn, so a bound over a window also needs a budget for those losses.
 
 `change_le_forkDrift_of_mem_justifyingBalances` (`Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) bounds the change term of `accountable_safety_of_change_slack` under each weight of a checkpoint along a chain, at every fork, by the drift of direct safety and two terms for slashed validators.
@@ -6696,6 +6700,7 @@ The first is the stake of the validators that already exit at the current epoch 
 The second and third are one per queue.
 A queue at `x` before the epoch adds one churn and one straddling call, a queue at the epoch adds the churn left there, and a queue past it adds nothing.
 The exit churn is at most `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` before Gloas; the consolidation churn at each site where the run reads it is at most a cap `cap` that the caller supplies.
+From Gloas, `exitTerm_le_of_rates` (same file) reads the exit churn at a cap `exitCap` that the caller supplies, which no theorem discharges there.
 The theorem does not bound the queue state at `x`: its earliest epochs and its churn left are free.
 The last is the rise of the effective balances that the run charges at the epoch, from the charge to the end of the run (`Run.departureRise`).
 A charge reads the effective balance when the exit is assigned, and that balance may still rise until the exit: by rewards below the cap, or by a pending consolidation into a validator that later exits.

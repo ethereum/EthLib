@@ -40,7 +40,9 @@ The slack is the stake of the validators active in the epoch and not in the next
 
 The sets are read at a state that a chain reaches from the end of the run.
 
-Each charge of the run must be at most `big`, and each exit churn it reads at most `exitCap`. -/
+Each charge of the run is at most `big`, and each exit churn it reads at most `exitCap`.
+
+Each consolidation churn it reads is at most `cap`, and its end has 64-bit registry positions. -/
 theorem stake_sdiff_activeSetAt_le_of_rates {x forked last : ForkedBeaconState preset}
     (toLast : Relation.ReflTransGen (ChainStep config checks) forked last)
     (tail : Run config checks x forked)
@@ -145,7 +147,9 @@ The checkpoint is of the current or the previous epoch of that state.
 
 A run from Electra to that state bounds the slack under the weight by its departures.
 
-Each charge of that run must be at most `big`, and each exit churn it reads at most `exitCap`. -/
+Each charge of that run is at most `big`, and each exit churn it reads at most `exitCap`.
+
+Each consolidation churn it reads is at most `cap`, and its end has 64-bit registry positions. -/
 theorem slack_le_of_mem_justifyingBalances_of_rates {β : Type*} {block : Root → β}
     {first last : ForkedBeaconState preset} {c : Models.Ffg.Checkpoint β}
     {weights : ValidatorIndex → ℕ}

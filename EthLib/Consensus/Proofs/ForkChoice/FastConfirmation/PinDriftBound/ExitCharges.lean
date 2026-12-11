@@ -2333,7 +2333,7 @@ theorem no_charge_of_settled {g : ForkedBeaconState preset}
       wAssigned
     have late : (getCurrentEpoch split).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
       DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable rp
-        (Internal.Run.steps_indexable rp h.pulledIndexable) c member
+        (Run.steps_indexable rp h.pulledIndexable) c member
     omega
   intro c member
   exact tailC.departure_charge_ne_of_assigned i _ oldFound assigned c member
@@ -3224,7 +3224,7 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
       obtain ⟨exitCarry, consolidationCarry⟩ := queueCarry_le_of_tail fromFin electra
         (DirectSafety.Apriori.gloasConsolidationChurn preset config (PinTerms.wide pulled))
         (PinTerms.exitChurnGloas preset config (PinTerms.wide pulled))
-        (Internal.Run.steps_indexable fromFin h.splitIndexable)
+        (Run.steps_indexable fromFin h.splitIndexable)
         (fun step contained rate computed =>
           let ⟨pre, back, up, uIn⟩ := inWindow .nil fromFin splitIn step contained
           rateE pre back up uIn rate computed)
@@ -3268,7 +3268,7 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
       split <;> omega
   have window := departure_charges_le_window_electra_cap tailC electra
     ((getCurrentEpoch counted).toNat - 1) C E
-    (Internal.Run.steps_indexable tailC h.countedIndexable) exitBound consTail
+    (Run.steps_indexable tailC h.countedIndexable) exitBound consTail
   dsimp only at window
   have depthEq : (pinTerms config pulled anc fin).depth =
       (getCurrentEpoch pulled).toNat + 2 - anc.finalizedCheckpoint.epoch.toNat := rfl
@@ -3397,7 +3397,7 @@ theorem budget_queues (h : Setting config checks g split fin pulled anc counted 
         intro c member
         have far : (getCurrentEpoch split).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
           DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable tailC
-            (Internal.Run.steps_indexable tailC h.countedIndexable) c member
+            (Run.steps_indexable tailC h.countedIndexable) c member
         simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, not_and]
         intro _
         omega
@@ -3689,7 +3689,7 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
         (by rw [lifeL.exitEpoch assigned]; exact assigned)
       have late := DirectSafety.Run.departureCharges_epoch_ge_start_of_indexable
         ((Run.nil.snoc (Step.slot ok)).append post)
-        (Internal.Run.steps_indexable _ h.countedIndexable) charge
+        (Run.steps_indexable _ h.countedIndexable) charge
         member
       omega
   · have keptM := Run.registryKept (toU.invariant h.genesis.invariant) preR

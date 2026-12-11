@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `slack_le_of_mem_justifyingBalances_of_rates` (new, `Consensus/Proofs/Transition/FfgSlackChurn.lean`) bounds the slack of a checkpoint along a chain under each of its weights by the departure queues at every fork, with a cap `exitCap` on the exit churn that the caller supplies (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `stake_sdiff_activeSetAt_le_of_rates` (new, same file) and `exitTerm_le_of_rates` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) are its steps, and the theorems before Gloas now follow from them with `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` as the cap.
+  `Run.exitChurn_le_of_lt_glamsterdam` (new, same file) gives that cap before Gloas.
+
 - In Lean, `change_le_forkDrift_of_mem_justifyingBalances` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) bounds the change term of `accountable_safety_of_change_slack` under each weight of a checkpoint along a chain by the a priori drift of the window, at every fork (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The reference is the unslashed active set of a state `x`, with its effective balances.
   Twice the reference stake slashed at the state of the weight, and the stake of the checkpoint's set slashed there, stay unbounded.
@@ -95,7 +99,7 @@ Not yet released.
   A run from a state `x` from Electra bounds it by the validators already exiting there at `x`, a term per queue (one churn and one straddling call when the queue at `x` is before that epoch, the churn left there when it is at it, nothing after), and the rise of the charged effective balances (`Run.departureRise`, new).
   `Run.departureRise` reads any set of exit epochs, and `chargedRise` (`DirectSafety/ExitCarry.lean`) is now its window case, with the same value.
   `departure_charges_at_epoch_le` (new, `DepartureQueue/Window.lean`) bounds the charges of a run at one exit epoch, through `DepartureQueueTrace.epoch_le_weighted` (new, `DepartureQueue/Trace.lean`).
-  `Run.exitingStake_le` (new, `DepartureQueue/Window.lean`) bounds the stake that exits at one epoch by those charges, and `Run.departure_origin_of_lt_glamsterdam` (new, `DepartureQueue/Charges.lean`) finds the charge of each exit.
+  `Run.exitingStake_le` (new, `DepartureQueue/Window.lean`) bounds the stake that exits at one epoch by those charges, and `Run.exit_inherited_or_charged` (new, `DepartureQueue/Charges.lean`) finds the charge of each exit.
   `Run.departureCharge_amount_le` (`DepartureQueue/Window.lean`) moves from a private lemma of `DirectSafety/ExitCarry.lean`, which reads it.
   No existing theorem statement changes; the body of `chargedRise` changes, not its value.
 
@@ -171,7 +175,7 @@ Not yet released.
 - In Lean, `PinDrift.Internal.indexable_of_early` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Keys.lean`) gives 64-bit registry positions before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
 
 - In Lean, a step leaves the validators it appends with no assigned epoch at every fork (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
-  `Step.new_validators_unassigned_any_fork` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) states it: from Gloas a block appends no validator.
+  `Step.new_validators_unassigned` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) states it: the steps of a block before its operations keep the size of the registry, also from Gloas.
   `advanceSlotAcross_new_validators_unassigned` (new, `Consensus/Proofs/Transition/RegistryLifecycle.lean`) states the slot case, which holds at every fork.
   The pin of the fast confirmation rule reads it where it read the before-Gloas form.
 
@@ -2756,6 +2760,14 @@ Not yet released.
   No statement that stays changes.
 
 ### Changes that break callers
+
+- In Lean, the departure lemmas below hold at every fork and drop their `early` argument; drop it at each call (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  - `Step.new_validators_unassigned` drops `early`.
+  - `Run.chargedExitStake_le` drops `early`.
+  - `Run.exitingStake_le` drops `early`.
+  - `Run.exit_inherited_or_charged` was `Run.departure_origin_of_lt_glamsterdam`, and drops `early`.
+  - `Step.new_validators_unassigned_any_fork` is removed; use `Step.new_validators_unassigned`.
+  - `Run.steps_indexable` was `PinDrift.Internal.Run.steps_indexable` (`ForkChoice/FastConfirmation/PinDriftBound/Band.lean`) and moves to `Transition/Trace.lean`.
 
 - In Lean, names of the consensus APIs that did not say what they hold are renamed, with the same definitions.
   The lemmas whose names embed them follow.

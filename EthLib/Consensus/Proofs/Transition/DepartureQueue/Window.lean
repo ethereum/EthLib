@@ -1420,7 +1420,9 @@ theorem _root_.EthLib.Consensus.Run.exitChurn_le_of_lt_glamsterdam {x y : Forked
 
 It is the stake, at the end of the run, of the validators active in one epoch and not the next.
 
-Each charge of the run must be at most `big`, and each exit churn it reads at most `exitCap`. -/
+Each charge of the run is at most `big`, and each exit churn it reads at most `exitCap`.
+
+Each consolidation churn it reads is at most `cap`, and its end has 64-bit registry positions. -/
 theorem exitTerm_le_of_rates {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (electra : .pectra ≤ x.fork) (cap exitCap big : Nat)
     -- The end of the run has 64-bit registry positions, so each step before it does too.

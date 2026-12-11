@@ -691,52 +691,6 @@ theorem processBlockExecution_validators {body : BeaconBlockBody preset fork}
   processBlockExecution_step_of (fun a b => b.validators = a.validators) (fun _ => rfl)
     (fun one two => two.trans one) (fun _ same => same) processWithdrawals_validators computed
 
-/-- A withdrawal request keeps the size of the registry. -/
-theorem processWithdrawalRequest_validators_size {electra : .pectra ≤ fork}
-    {request : WithdrawalRequest}
-    (computed : processWithdrawalRequest config state electra request = .ok after) :
-    after.validators.data.size = state.validators.data.size := by
-  rcases withdrawalRequest_cases computed with rfl | ⟨_, _, _, exited⟩ | ⟨_, _, _, _, withdrawn⟩
-  · rfl
-  · exact (sameSizes_initiateValidatorExit exited).1
-  · -- A partial withdrawal updates the exit churn and queues the withdrawal.
-    simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure]
-      at withdrawn
-    obtain ⟨_, _, _, _, withdrawn⟩ := withdrawn
-    split at withdrawn
-    · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at withdrawn
-      obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := withdrawn
-      exact congrArg (·.data.size) (computeExitEpochAndUpdateChurn_earliest churned).2.1
-    · cases withdrawn
-      rfl
-
-/-- A consolidation request keeps the size of the registry. -/
-theorem processConsolidationRequest_validators_size {electra : .pectra ≤ fork}
-    {request : ConsolidationRequest}
-    (computed : processConsolidationRequest config state electra request = .ok after) :
-    after.validators.data.size = state.validators.data.size := by
-  rcases consolidationRequest_cases computed with
-    rfl | ⟨_, _, _, switched⟩ | ⟨_, _, _, _, _, queued⟩
-  · rfl
-  · obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps switched
-    exact (sameSizes_queueExcessActiveBalance run.queuedOk).1.trans
-      (sameSizes_setValidator run.switchedOk).1
-  · obtain ⟨run, rfl⟩ := queueConsolidation_steps queued
-    exact (sameSizes_setValidator run.writtenOk).1.trans
-      (congrArg (·.data.size) (computeConsolidationEpochAndUpdateChurn_earliest run.churned).2.1)
-
-/-- From Gloas, the payload of the parent keeps the size of the registry.
-
-Its deposit requests queue deposits, and its other requests only rewrite records. -/
-theorem processParentExecutionPayload_validators_size {gloas : .glamsterdam ≤ fork}
-    {body : BeaconBlockBody preset fork}
-    (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
-    after.validators.data.size = state.validators.data.size :=
-  processParentExecutionPayload_step_of
-    (fun a b => b.validators.data.size = a.validators.data.size) (fun _ => rfl)
-    (fun one two => two.trans one) (fun _ same => by rw [same])
-    processWithdrawalRequest_validators_size processConsolidationRequest_validators_size computed
-
 /-- Before Gloas, the steps of a block before its operations keep the validators.
 
 From Gloas the payload of the parent runs first, and its requests can start exits. -/
@@ -750,25 +704,6 @@ theorem OperationsInput.validators_eq {block : BeaconBlock preset fork}
       obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed
       rfl)
     (fun _ executed => processBlockExecution_validators executed)
-    (fun revealed => by
-      obtain ⟨_, rfl⟩ := processRandao_eq revealed
-      rfl)
-    (fun _ voted => by
-      obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
-      rw [← rest])
-
-/-- At every fork, the steps of a block before its operations keep the size of the registry. -/
-theorem OperationsInput.validators_size {block : BeaconBlock preset fork}
-    {input : BeaconState preset fork}
-    (started : OperationsInput config checks engine state block input) :
-    input.validators.data.size = state.validators.data.size :=
-  started.step_of (fun a b => b.validators.data.size = a.validators.data.size) (fun _ => rfl)
-    (fun one two => two.trans one)
-    (fun _ paid => processParentExecutionPayload_validators_size paid)
-    (fun headed => by
-      obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed
-      rfl)
-    (fun _ executed => by rw [processBlockExecution_validators executed])
     (fun revealed => by
       obtain ⟨_, rfl⟩ := processRandao_eq revealed
       rfl)
@@ -1577,7 +1512,7 @@ private theorem newUnassigned_processBlock {block : BeaconBlock preset fork}
     UnassignedFrom state.validators.data.size after := by
   obtain ⟨run, rfl⟩ := processBlock_ok computed
   have kept : UnassignedFrom state.validators.data.size run.operated := by
-    rw [← (OperationsInput.of_run run.input).validators_size]
+    rw [← (OperationsInput.of_run run.input).validators_size_eq]
     exact processOperations_new_validator_epochs_unassigned run.operatedOk
   -- From Altair the sync aggregate follows, and it keeps the registry.
   exact run.syncedStep_of
