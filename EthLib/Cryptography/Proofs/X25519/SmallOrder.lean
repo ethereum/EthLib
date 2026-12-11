@@ -9,7 +9,7 @@ public import EthLib.Cryptography.Proofs.X25519.Ladder
 
 This module proves it for every key and every point of order dividing 8, on the curve or a twist.
 
-No theorem shows that `p - 1`, with `p = 2^255 - 19`, is the u-coordinate of such a point there.
+No theorem shows that `p - 1`, with `p = 2^255 - 19`, is a u-coordinate of the quadratic twist.
 
 This is a derived fact about the ladder, not a rule of the RFC.
 

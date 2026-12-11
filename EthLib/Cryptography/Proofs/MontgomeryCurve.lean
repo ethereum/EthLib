@@ -11,6 +11,8 @@ A pair `(X : Z)` stands for the u-coordinate `X / Z` of a point, and `(1 : 0)` f
 
 Each formula holds for every point, the point at infinity and the points of order 2 included.
 
+Both hold on each curve `B v^2 = u^3 + A u^2 + u`, and the curve itself is the case `B = 1`.
+
 [rfc]: https://www.rfc-editor.org/rfc/rfc7748#section-5
 -/
 
@@ -88,7 +90,11 @@ The curve itself is the case `B = 1`.
 
 /-- The curve `B v^2 = u^3 + A u^2 + u`, as a Weierstrass curve in `x = B u` and `y = B^2 v`.
 
-Its coefficients are `a_2 = A B` and `a_4 = B^2`, so Mathlib's group law applies to its points. -/
+Its coefficients are `a_2 = A B` and `a_4 = B^2`, so Mathlib's group law applies to its points.
+
+The change of coordinates needs `B ≠ 0`.
+
+At `B = 0` the curve is `y^2 = x^3`, which is singular. -/
 def twist (A B : F) : WeierstrassCurve.Affine F :=
   { a₁ := 0, a₂ := A * B, a₃ := 0, a₄ := B ^ 2, a₆ := 0 }
 
@@ -114,18 +120,26 @@ theorem twist_discriminant_eq (A B : F) : (twist A B).Δ = 16 * B ^ 6 * (A ^ 2 -
 
 /-- The u-coordinate `x / B` of a point, in the coordinates of the twist by `B`.
 
-It is `0` at infinity. -/
+It is `0` at infinity.
+
+It takes any curve, since the curve equals its twist by `1` but not by definition.
+
+The value is a u-coordinate only on the twist by `B`, with `B ≠ 0`. -/
 def twistUCoord (B : F) {W : WeierstrassCurve.Affine F} : W.Point → F
   | .zero => 0
   | .some x _ _ => x / B
 
 /-- `(X : Z)` is a nonzero multiple of `(x : B)` for the point `(x, y)` of the twist by `B`.
 
-At infinity, it is a nonzero multiple of `(1 : 0)`. -/
+At infinity, it is a nonzero multiple of `(1 : 0)`.
+
+It takes any curve, since the curve equals its twist by `1` but not by definition.
+
+The pair is a projective u-coordinate only on the twist by `B`, with `B ≠ 0`. -/
 def TwistRepresents (B : F) {W : WeierstrassCurve.Affine F} (X Z : F) (Q : W.Point) : Prop :=
   ∃ t : F, t ≠ 0 ∧ X = t * Q.xRep 0 ∧ Z = t * (B * Q.xRep 1)
 
-/-- On the curve, the u-coordinate of the twist by `1` is the u-coordinate. -/
+/-- On the curve, the u-coordinate read in the twist by `1` is the usual u-coordinate. -/
 theorem twistUCoord_one (Q : (curve A).Point) : twistUCoord 1 Q = uCoord Q := by
   cases Q <;> simp [twistUCoord, uCoord]
 

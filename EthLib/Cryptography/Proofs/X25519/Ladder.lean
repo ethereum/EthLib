@@ -9,17 +9,13 @@ public import EthLib.Cryptography.Proofs.MontgomeryCurve
 
 It proves that the ladder of [RFC 7748 §5][rfc] computes the u-coordinate of `[k] P` on Curve25519.
 
-This holds for a scalar `k` below `2^255` and a point `P` whose u-coordinate is not `0`.
+It needs a scalar `k` below `2^255` and a point `P` whose u-coordinate is not `0`.
 
 It holds as well on each curve `B v^2 = u^3 + 486662 u^2 + u` with `B` other than `0`.
 
+So X25519 encodes the u-coordinate of `[k] P`, for the clamped scalar `k` and every point `P`.
+
 X25519 encodes the point at infinity by the u-coordinate `0`.
-
-It also proves what X25519 returns for the input u-coordinate `0`.
-
-So X25519 of any 32 bytes that decode to the u-coordinate of a point returns that of its multiple.
-
-The multiple is by the clamped scalar, and the point may have the u-coordinate `0`.
 
 [rfc]: https://www.rfc-editor.org/rfc/rfc7748#section-5
 -/
@@ -33,6 +29,11 @@ open MontgomeryCurve
 /-- Curve25519, `v^2 = u^3 + 486662 u^2 + u`, RFC 7748 §4.1. -/
 abbrev curve25519 : WeierstrassCurve.Affine (ZMod modulus) :=
   MontgomeryCurve.curve (486662 : ZMod modulus)
+
+/-- The discriminant of Curve25519 is not `0`, by evaluation. -/
+theorem discriminant_curve25519_ne_zero : curve25519.Δ ≠ 0 := by
+  rw [discriminant_eq]
+  decide
 
 /-- Swapping by an exclusive or is swapping twice. -/
 private theorem conditionalSwap_bne (a b : Bool) (s : LadderState) :
@@ -215,7 +216,7 @@ The pending swap is applied first, as X25519 applies it.
 
 The second pair is then a projective u-coordinate of `[k + 1] Q`.
 
-It needs `B ≠ 0` and a point `Q` whose u-coordinate is not `0`. -/
+It needs `B ≠ 0`, `k` below `2^255`, and a point `Q` whose u-coordinate is not `0`. -/
 theorem ladder_twistRepresents (hB : B ≠ 0) (k : Nat) (hk : k < 2 ^ 255)
     (Q : (twist 486662 B).Point) (hQ : twistUCoord B Q ≠ 0) :
     let s := conditionalSwap (ladder k (toZMod.symm (twistUCoord B Q))).swap

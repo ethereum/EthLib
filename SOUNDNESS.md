@@ -1053,11 +1053,13 @@ For each of `1` and the two u-coordinates of order 8, `u ^ 3 + 486662 u ^ 2 + u`
 No theorem in the tree checks these values, so the theorem applies to them only through a caller's proof that `8 • P = 0`.
 The same notes count `8 ℓ` points on the curve and 4 times a prime on its quadratic twist.
 With `A = 486662`, `p - 1` lies on the twist, since `A - 2 = 486660` is not a square modulo `p`; no theorem shows either.
-So the theorem cannot apply to `p - 1`.
+So the theorem on the curve cannot apply to `p - 1`; its form on a twist below can, given a proof that `8 • Q = 0`.
+
 X25519 accepts a u-coordinate on the quadratic twist of the curve, and the theorems below cover it.
 `twist` (`Proofs/MontgomeryCurve.lean`) is the curve `B v^2 = u^3 + A u^2 + u`, as a Weierstrass curve in `x = B u` and `y = B^2 v`.
 The curve itself is the case `B = 1` (`curve_eq_twist`).
 `TwistRepresents.double` and `TwistRepresents.diffAdd` prove the two formulas of the ladder on it, since the formulas do not read `B`.
+The doubling holds for every `B`; the differential addition needs `B ≠ 0`, `2 ≠ 0` in the field and a difference whose u-coordinate is not `0`.
 `x25519_encodeUCoordinate_twist` (`Proofs/X25519/Ladder.lean`) follows, for `A = 486662` and each `B` other than `0`: X25519 of the encoded u-coordinate of a point `Q` of that curve encodes the u-coordinate of `[k] Q` for the clamped scalar `k`.
 `x25519_eq_encodeUCoordinate_of_decodeUCoordinate_eq_twist` states the same for any 32 bytes that decode to the u-coordinate of `Q`.
 The quadratic twist of Curve25519 is the case `B = 2` (`curve25519Twist`, `Proofs/X25519/Twist.lean`): `not_isSquare_two` proves that `2` is not a square modulo `p`, which is 5 modulo 8.
@@ -1065,11 +1067,11 @@ The quadratic twist of Curve25519 is the case `B = 2` (`curve25519Twist`, `Proof
 `exists_twistUCoord_eq_of_not_isSquare` proves that it is the u-coordinate of a point of the twist when that value is not a square.
 `x25519_eq_curve_or_twist` joins them, for every key and every input of 32 bytes.
 X25519 returns the encoded u-coordinate of `[k] P`, for the clamped scalar `k` and a point `P` of the curve or of the twist whose u-coordinate is the decoded input.
-The theorem does not compute that point, and it does not say on which of the two curves a given input lies.
+The point is on the curve when `u^3 + A u^2 + u` is a square at the decoded input `u`, and on the twist when it is not; the theorem does not compute the point.
 `x25519_eq_encodeUCoordinate_zero_of_eight_smul_eq_zero_twist` (`Proofs/X25519/SmallOrder.lean`) gives the all-zero output for a point of such a curve whose order divides 8, for every key and each `B` other than `0`.
 No theorem shows that `p - 1` is the u-coordinate of such a point of the twist, so that theorem applies to it only through a caller's proof that `8 • Q = 0`.
 No theorem counts the points of the curve or of the twist.
-So no theorem shows that an all-zero output comes only from an input of small order.
+No theorem shows that an all-zero output comes only from an input of small order.
 No theorem assumes or bounds the hardness of the Diffie-Hellman problem on the curve.
 
 The ChaCha20-Poly1305 proofs cover output length, counter exhaustion, rejection of a wrong tag and the round trip (`Proofs/ChaCha20Poly1305.lean`).

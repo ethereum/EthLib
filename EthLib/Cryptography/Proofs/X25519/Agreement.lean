@@ -32,14 +32,10 @@ private theorem baseV_mul_baseV :
     baseV * baseV = (9 : ZMod modulus) * 9 * 9 + 486662 * 9 * 9 + 9 := by
   decide
 
-/-- The discriminant of Curve25519 is not `0`, by evaluation. -/
-private theorem discriminant_ne_zero : (16 : ZMod modulus) * (486662 ^ 2 - 4) ≠ 0 := by
-  decide
-
 /-- The base point lies on the curve. -/
 theorem nonsingular_basePoint : curve25519.Nonsingular 9 baseV :=
   (WeierstrassCurve.Affine.equation_iff_nonsingular_of_Δ_ne_zero
-    (by rw [discriminant_eq]; exact discriminant_ne_zero)).mp
+    discriminant_curve25519_ne_zero).mp
     ((equation_iff _ _ _).mpr baseV_mul_baseV)
 
 /-- The base point `(9, v)` of RFC 7748 §4.1. -/

@@ -10,13 +10,7 @@ A value `u` is the u-coordinate of a point of Curve25519 when `u^3 + 486662 u^2 
 
 When it is not, `u` is the u-coordinate of a point of the quadratic twist of the curve.
 
-So each input of X25519 decodes to the u-coordinate of a point of one of the two curves.
-
-X25519 returns the u-coordinate of the multiple of that point by the clamped scalar.
-
-No theorem shows that `p - 1`, with `p = 2^255 - 19`, is a u-coordinate of the twist.
-
-No theorem counts the points of either curve.
+So X25519 of each input encodes the u-coordinate of a multiple of a point of either curve.
 
 [RFC 7748 §7][rfc7] says that the ladder accepts a point on the twist.
 
@@ -45,10 +39,10 @@ theorem exists_uCoord_eq_of_isSquare {u : ZMod modulus}
     (square : IsSquare (u * u * u + 486662 * u * u + u)) :
     ∃ P : curve25519.Point, uCoord P = u := by
   obtain ⟨v, eq⟩ := square
-  exact ⟨.some u v ((equation_iff_nonsingular_of_Δ_ne_zero
-    (by rw [discriminant_eq]; decide)).mp ((equation_iff _ _ _).mpr eq.symm)), rfl⟩
+  exact ⟨.some u v ((equation_iff_nonsingular_of_Δ_ne_zero discriminant_curve25519_ne_zero).mp
+    ((equation_iff _ _ _).mpr eq.symm)), rfl⟩
 
-/-- A u-coordinate at which that right side is not a square is on the twist. -/
+/-- A u-coordinate at which the right side of the curve equation is not a square is on the twist. -/
 theorem exists_twistUCoord_eq_of_not_isSquare {u : ZMod modulus}
     (notSquare : ¬IsSquare (u * u * u + 486662 * u * u + u)) :
     ∃ Q : curve25519Twist.Point, twistUCoord 2 Q = u := by
@@ -70,22 +64,28 @@ theorem exists_twistUCoord_eq_of_not_isSquare {u : ZMod modulus}
       ((twist_equation_iff zmod_two_ne_zero _ _).mpr half)),
     by simp [twistUCoord, zmod_two_ne_zero]⟩
 
-/-- X25519 of every input is the u-coordinate of a multiple of a point of the curve or the twist.
+/-- X25519 of every input encodes the u-coordinate of a multiple of a point of either curve.
+
+The point is on the curve when the right side of its equation at the decoded input is a square,
+and on the twist when it is not.
 
 The point has the decoded input as its u-coordinate, and the multiple is by the clamped scalar. -/
 theorem x25519_eq_curve_or_twist (key u : Key) :
-    (∃ P : curve25519.Point, uCoord P = toZMod (decodeUCoordinate u) ∧
-        x25519 key u = encodeUCoordinate (toZMod.symm (uCoord (decodeScalar key • P)))) ∨
-      ∃ Q : curve25519Twist.Point, twistUCoord 2 Q = toZMod (decodeUCoordinate u) ∧
-        x25519 key u =
-          encodeUCoordinate (toZMod.symm (twistUCoord 2 (decodeScalar key • Q))) := by
-  by_cases square : IsSquare (toZMod (decodeUCoordinate u) * toZMod (decodeUCoordinate u) *
-      toZMod (decodeUCoordinate u) + 486662 * toZMod (decodeUCoordinate u) *
-      toZMod (decodeUCoordinate u) + toZMod (decodeUCoordinate u))
+    let r := toZMod (decodeUCoordinate u)
+    (IsSquare (r * r * r + 486662 * r * r + r) ∧
+        ∃ P : curve25519.Point, uCoord P = r ∧
+          x25519 key u = encodeUCoordinate (toZMod.symm (uCoord (decodeScalar key • P)))) ∨
+      (¬IsSquare (r * r * r + 486662 * r * r + r) ∧
+        ∃ Q : curve25519Twist.Point, twistUCoord 2 Q = r ∧
+          x25519 key u =
+            encodeUCoordinate (toZMod.symm (twistUCoord 2 (decodeScalar key • Q)))) := by
+  intro r
+  by_cases square : IsSquare (r * r * r + 486662 * r * r + r)
   · obtain ⟨P, eq⟩ := exists_uCoord_eq_of_isSquare square
-    exact .inl ⟨P, eq, x25519_eq_encodeUCoordinate_of_decodeUCoordinate_eq key u P eq.symm⟩
+    exact .inl ⟨square, P, eq,
+      x25519_eq_encodeUCoordinate_of_decodeUCoordinate_eq key u P eq.symm⟩
   · obtain ⟨Q, eq⟩ := exists_twistUCoord_eq_of_not_isSquare square
-    exact .inr ⟨Q, eq,
+    exact .inr ⟨square, Q, eq,
       x25519_eq_encodeUCoordinate_of_decodeUCoordinate_eq_twist zmod_two_ne_zero key u Q eq.symm⟩
 
 end EthLib.Cryptography.X25519
