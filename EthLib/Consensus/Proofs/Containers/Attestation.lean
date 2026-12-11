@@ -35,6 +35,22 @@ theorem maxAttesters_of_le (after : .pectra ≤ fork) :
       preset.MAX_VALIDATORS_PER_COMMITTEE.toNat * preset.MAX_COMMITTEES_PER_SLOT.toNat := by
   simp [maxAttesters, after]
 
+/-- The bound on the attesters grows from one fork to a later one, when a slot has a committee. -/
+theorem maxAttesters_le_of_le {post : Fork} (later : fork ≤ post)
+    (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT) :
+    maxAttesters preset fork ≤ maxAttesters preset post := by
+  have positive : 0 < preset.MAX_COMMITTEES_PER_SLOT.toNat :=
+    UInt64.lt_iff_toNat_lt.mp committeesPositive
+  by_cases electra : Fork.pectra ≤ fork
+  · rw [maxAttesters_of_le electra, maxAttesters_of_le (Nat.le_trans electra later)]
+    exact Nat.le_refl _
+  · rw [maxAttesters_of_lt (Nat.lt_of_not_le electra)]
+    by_cases electraPost : Fork.pectra ≤ post
+    · rw [maxAttesters_of_le electraPost]
+      exact Nat.le_mul_of_pos_right _ positive
+    · rw [maxAttesters_of_lt (Nat.lt_of_not_le electraPost)]
+      exact Nat.le_refl _
+
 /-- The field names of an attestation are distinct at every fork. -/
 theorem Attestation.names_nodup : (Attestation.names fork).Nodup := by
   have all : (["aggregation_bits", "data", "signature", "committee_bits"] : List String).Nodup :=

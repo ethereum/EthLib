@@ -7539,12 +7539,13 @@ It fails when the slashing state holds another key at a signer's position, as a 
 On one chain the registry keeps its keys as a prefix, so the condition holds for each signer inside the registry of the later state (`isValidIndexedAttestation_of_keys`).
 `isValidIndexedAttestation_atFork_of_signerKeys` (same file) lets the other state be at another fork.
 It carries an indexed attestation valid in a state of one fork to the other fork, with `IndexedAttestation.atFork`, which keeps its indices, data and signature.
-The bound on the indices of the other fork must be at least that of the first; `maxAttesters_le_of_le` shows it for a later fork when a slot has a committee, since the bound grows at Electra.
+The signers must fit the bound on the indices of the other fork; for a later fork, `maxAttesters_le_of_le` (`Consensus/Proofs/Containers/Attestation.lean`) gives that from the bound of the first, when a slot has a committee.
 The carried attestation is valid in a state of the other fork under the same conditions on the keys of the signers, the fork version at the target epoch and the genesis validators root.
 `isValidIndexedAttestation_of_signerKeys` is its form at one fork.
-`processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys_atFork` (`DirectSafety/Includable.lean`) applies it to a slashing whose two attestations were checked in states of earlier forks.
+`processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys_atFork` (`DirectSafety/Includable.lean`) applies it to a slashing whose two attestations were checked in states of other forks.
 The condition on the fork version stays the caller's.
-A state stores two versions and reads the previous one before its fork epoch, so the condition can fail for an attestation checked two or more forks before the slashing state.
+A state reads its previous version at every epoch before its fork epoch.
+So, where the versions of the forks differ, the condition fails when the target epoch of the data lies two or more forks before the fork of the slashing state, whichever state checked the data.
 For states of runs from one genesis, `Run.genesisValidatorsRoot` gives the root, and the fork windows of the single slashing above give the fork versions at the target epochs.
 
 `processAttesterSlashing_slashed_or_slashable` (`Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) proves the converse of `processAttesterSlashing_slashed_of_slashable`.

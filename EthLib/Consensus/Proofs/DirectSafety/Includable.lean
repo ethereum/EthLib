@@ -179,9 +179,9 @@ theorem processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys {config : Confi
     (isValidIndexedAttestation_of_signerKeys valid1 keys1 version1 root1)
     (isValidIndexedAttestation_of_signerKeys valid2 keys2 version2 root2)
 
-/-- A slashing of two attestations, each valid in its own state at an earlier fork, at a state.
+/-- A slashing of two attestations, each valid in its own state at its own fork, at a state.
 
-The slashing carries each attestation to the fork of that state, with its indices and data.
+The slashing carries each attestation to the fork of that state, whose bound fits its signers.
 
 Each signer must name there the key that it named in its state.
 
@@ -193,8 +193,8 @@ theorem processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys_atFork {config 
     {two : BeaconState preset fork2} {state : BeaconState preset post}
     {attestation1 : IndexedAttestation preset fork1}
     {attestation2 : IndexedAttestation preset fork2}
-    (room1 : maxAttesters preset fork1 ≤ maxAttesters preset post)
-    (room2 : maxAttesters preset fork2 ≤ maxAttesters preset post)
+    (fits1 : attestation1.attestingIndices.data.size ≤ maxAttesters preset post)
+    (fits2 : attestation2.attestingIndices.data.size ≤ maxAttesters preset post)
     -- The two data are a double or surround vote.
     (conflict : isSlashableAttestationData attestation1.data attestation2.data = true)
     -- Each attestation is valid in its own state, as an accepted check of a run is.
@@ -216,15 +216,15 @@ theorem processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys_atFork {config 
     (root1 : state.genesisValidatorsRoot = one.genesisValidatorsRoot)
     (root2 : state.genesisValidatorsRoot = two.genesisValidatorsRoot) :
     processAttesterSlashing config checks state
-        ⟨attestation1.atFork room1, attestation2.atFork room2⟩ =
+        ⟨attestation1.atFork fits1, attestation2.atFork fits2⟩ =
         .error (.noneSlashed (slashingIndices
-          ⟨attestation1.atFork room1, attestation2.atFork room2⟩).length) ↔
-      ∀ index ∈ slashingIndices ⟨attestation1.atFork room1, attestation2.atFork room2⟩,
+          ⟨attestation1.atFork fits1, attestation2.atFork fits2⟩).length) ↔
+      ∀ index ∈ slashingIndices ⟨attestation1.atFork fits1, attestation2.atFork fits2⟩,
         ∀ validator, getValidator state index = .ok validator →
           isSlashableValidator validator (getCurrentEpoch state) = false :=
   processAttesterSlashing_eq_noneSlashed_iff conflict
-    (isValidIndexedAttestation_atFork_of_signerKeys room1 valid1 keys1 version1 root1)
-    (isValidIndexedAttestation_atFork_of_signerKeys room2 valid2 keys2 version2 root2)
+    (isValidIndexedAttestation_atFork_of_signerKeys fits1 valid1 keys1 version1 root1)
+    (isValidIndexedAttestation_atFork_of_signerKeys fits2 valid2 keys2 version2 root2)
 
 /-! ## A slashing in a block of a key activated and not yet withdrawable -/
 

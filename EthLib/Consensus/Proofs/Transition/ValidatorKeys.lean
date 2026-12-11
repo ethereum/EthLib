@@ -16,7 +16,7 @@ Keys that are distinct before a step are distinct after it.
 
 An indexed attestation valid in one state is valid in another with the same signer keys and domain.
 
-The other state may be at a later fork, with the attestation carried to that fork's form.
+The other state may be at another fork whose bound fits the signers, with the attestation carried.
 -/
 
 @[expose] public section
@@ -45,38 +45,22 @@ theorem validators_getElem?_of_validatorKeys_prefix {post : Fork}
 
 /-- An indexed attestation in the form of another fork, with the same indices, data and signature.
 
-The bound on the indices of the other fork must be at least that of the first. -/
+Its signers must fit the bound on the indices of the other fork. -/
 def IndexedAttestation.atFork {post : Fork} (indexed : IndexedAttestation preset fork)
-    (room : maxAttesters preset fork ≤ maxAttesters preset post) :
+    (fits : indexed.attestingIndices.data.size ≤ maxAttesters preset post) :
     IndexedAttestation preset post where
-  attestingIndices := ⟨indexed.attestingIndices.data,
-    withinBound_forkLimit_same (Nat.le_trans indexed.attestingIndices.size_le_limit room)⟩
+  attestingIndices := ⟨indexed.attestingIndices.data, withinBound_forkLimit_same fits⟩
   data := indexed.data
   signature := indexed.signature
 
-/-- The bound on the indices of an indexed attestation grows from one fork to a later one.
-
-It needs a committee in each slot, as the bound from Electra counts the committees of a slot. -/
-theorem maxAttesters_le_of_le {post : Fork} (later : fork ≤ post)
-    (committees : 0 < preset.MAX_COMMITTEES_PER_SLOT.toNat) :
-    maxAttesters preset fork ≤ maxAttesters preset post := by
-  unfold maxAttesters
-  by_cases electra : Fork.pectra ≤ fork
-  · have electraPost : Fork.pectra ≤ post := Nat.le_trans electra later
-    simp only [electra, electraPost, ↓reduceIte, Nat.le_refl]
-  · by_cases electraPost : Fork.pectra ≤ post
-    · simp only [electra, electraPost, ↓reduceIte]
-      exact Nat.le_mul_of_pos_right _ committees
-    · simp only [electra, electraPost, ↓reduceIte, Nat.le_refl]
-
 /-- An indexed attestation in the form of its own fork is itself. -/
 theorem IndexedAttestation.atFork_refl (indexed : IndexedAttestation preset fork) :
-    indexed.atFork (Nat.le_refl _) = indexed :=
+    indexed.atFork indexed.attestingIndices.size_le_limit = indexed :=
   rfl
 
 /-- An indexed attestation valid in one state is valid, carried, in a state of another fork.
 
-There each signer must name the key that it names in the first state.
+Its signers must fit the bound of that fork, and each must name there the key it names in the first.
 
 The other state must read the fork version of the first at the target epoch of the data.
 
@@ -84,7 +68,7 @@ It must also have the genesis validators root of the first. -/
 theorem isValidIndexedAttestation_atFork_of_signerKeys {post : Fork}
     {one : BeaconState preset fork} {other : BeaconState preset post}
     {indexed : IndexedAttestation preset fork}
-    (room : maxAttesters preset fork ≤ maxAttesters preset post)
+    (fits : indexed.attestingIndices.data.size ≤ maxAttesters preset post)
     (valid : isValidIndexedAttestation config checks one indexed = .ok true)
     -- Each signer names in the other state the key that it names in the first.
     (keys : ∀ index ∈ indexed.attestingIndices.data.toList, ∀ validator,
@@ -94,7 +78,7 @@ theorem isValidIndexedAttestation_atFork_of_signerKeys {post : Fork}
     (version : other.forkVersions.versionAt indexed.data.target.epoch =
       one.forkVersions.versionAt indexed.data.target.epoch)
     (genesisValidatorsRoot : other.genesisValidatorsRoot = one.genesisValidatorsRoot) :
-    isValidIndexedAttestation config checks other (indexed.atFork room) = .ok true := by
+    isValidIndexedAttestation config checks other (indexed.atFork fits) = .ok true := by
   -- Each signer is in the first registry, so it reads one key in either state.
   have read : ∀ index ∈ indexed.attestingIndices.data.toList,
       (Validator.pubkey <$> liftAccessor (getValidator other index)) =
@@ -132,8 +116,8 @@ theorem isValidIndexedAttestation_of_signerKeys {one other : BeaconState preset 
       one.forkVersions.versionAt indexed.data.target.epoch)
     (genesisValidatorsRoot : other.genesisValidatorsRoot = one.genesisValidatorsRoot) :
     isValidIndexedAttestation config checks other indexed = .ok true :=
-  isValidIndexedAttestation_atFork_of_signerKeys (Nat.le_refl _) valid keys version
-    genesisValidatorsRoot
+  isValidIndexedAttestation_atFork_of_signerKeys indexed.attestingIndices.size_le_limit valid keys
+    version genesisValidatorsRoot
 
 /-- An indexed attestation valid in one state is valid in another state.
 

@@ -9,10 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `isValidIndexedAttestation_atFork_of_signerKeys` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`) shows that an indexed attestation valid in a state of one fork is valid in a state of a later fork, carried to that fork's form (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `isValidIndexedAttestation_atFork_of_signerKeys` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`) shows that an indexed attestation valid in a state of one fork is valid, carried, in a state of another fork whose bound fits the signers (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes the conditions of `isValidIndexedAttestation_of_signerKeys` on the keys of the signers, the fork version at the target epoch and the genesis validators root, and that theorem now follows from it.
-  `IndexedAttestation.atFork` (new, same file) carries the attestation with its indices, data and signature, and `maxAttesters_le_of_le` (new, same file) shows that the bound on the indices grows to a later fork when a slot has a committee.
-  `processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys_atFork` (new, `Consensus/Proofs/DirectSafety/Includable.lean`) applies it to a slashing whose two attestations were checked at earlier forks.
+  `IndexedAttestation.atFork` (new, same file) carries the attestation with its indices, data and signature, and `maxAttesters_le_of_le` (new, `Consensus/Proofs/Containers/Attestation.lean`) shows that the bound on the indices grows to a later fork when a slot has a committee.
+  `processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys_atFork` (new, `Consensus/Proofs/DirectSafety/Includable.lean`) applies it to a slashing whose two attestations were checked at other forks.
   No existing statement changes.
 
 
