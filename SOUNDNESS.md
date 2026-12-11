@@ -6555,7 +6555,7 @@ With no honest key no forgery wins, so `NeZero n` only lets the bound name the g
 The premise `0 < q` excludes `q = 0`; the game's verification always hashes the message, but no theorem states that a run needs that call.
 It also assumes `2 * qD + 1 <= r`, as the deposit game does.
 The guess draws a uniform index and `n` uniform scalars, and computes the other `n - 1` public keys.
-It answers each signing or deposit request to another honest key with one hash and one scalar multiplication.
+It answers each signing request to another honest key with one hash and one scalar multiplication, and each deposit request with one hash and two, since it recomputes the key.
 The deposit game hashes no key for a proof, so the guess makes no key hash of its own.
 No theorem bounds that cost or the running time of its solver.
 Updates signed by corrupted members alone are still accepted, so the safety of headers also needs an honest supermajority of the committee.
