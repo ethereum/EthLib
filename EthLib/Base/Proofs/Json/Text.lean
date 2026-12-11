@@ -143,7 +143,9 @@ theorem expect_cases (p : text.Pos) (c : Char) :
     rw [found] at read
     cases read
 
-/-- A character that is read before the rest of a reader comes next in the text. -/
+/-- A character that is read before the rest of a reader comes next in the text.
+
+The rest of the reader returns its value from the position after that character. -/
 theorem expect_bind {α : Type} {p : text.Pos} {c : Char} {k : text.Pos → Option α}
     {r : α} (h : (expect p c).bind k = some r) : ∃ q, after p = c :: after q ∧ k q = some r := by
   cases read : expect p c with

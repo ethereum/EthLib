@@ -319,7 +319,9 @@ private theorem foldl_digitStep_append {whole fd : List Char}
     fd.foldl digitStep (whole.foldl digitStep 0) = Rfc8259.decimal (whole ++ fd) := by
   rw [foldl_digitStep fdDigits, foldl_digitStep wholeDigits, Rfc8259.decimal, List.foldl_append]
 
-/-- A number that the reader returns is a number of the model, with its mantissa and exponent. -/
+/-- The characters that the reader reads for a number are a number of the model.
+
+The model gives that number the mantissa and the exponent that the reader returns. -/
 theorem exists_number_of_number_eq_some {p q : text.Pos} {n : Number}
     (h : number p = some (n, q)) :
     ∃ cs, after p = cs ++ after q ∧ Rfc8259.Number cs n.mantissa n.exponent := by
