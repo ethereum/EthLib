@@ -628,9 +628,9 @@ def test_update_with_a_finalized_block_of_phase0() -> None:
     )
 
 
-def test_update_with_the_phase0_genesis_block_as_finalized() -> None:
+def test_update_with_a_zero_finalized_root_and_a_phase0_block() -> None:
     # Before any finalization, the checkpoint has a zero root, which names the genesis block.
-    # The finalized header of the update then stays empty.
+    # The full node then takes a Phase 0 block at the genesis slot, and the header stays empty.
     signed = consensus.api_json(
         "minimal",
         FORKS["phase0"],

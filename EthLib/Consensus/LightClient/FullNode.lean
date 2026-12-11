@@ -44,7 +44,7 @@ variable {preset : Preset} {fork : Fork}
 
 /-- The light client header of a block.
 
-A block of Phase 0 has one too, valid only once upgraded to a fork from Altair. -/
+A block of Phase 0 has one too, but the header check rejects a header of Phase 0. -/
 def blockToLightClientHeader (config : Config) (block : SignedBeaconBlock preset fork) :
     Except LightClientError (LightClientHeader preset fork) := do
   let message := block.message
