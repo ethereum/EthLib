@@ -3063,6 +3063,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, on a state at PQ the signature check of a backfilled envelope skips the envelopes of the blocks before the PQ fork, as the `pq` branch of consensus-specs does at ba67f6b (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  An envelope of the PQ fork is checked with the leanXMSS key that the state holds (`verifyBackfilledEnvelopeSignature`, `Consensus/ReqResp/EnvelopeBackfill.lean`); `verifyBackfilledEnvelopeSignature_of_before_pq` (new) states the skip.
+
+- In Lean and Python on the PQ branch, the check of a payload envelope against the state after its block checks the signature last, after the match with the block and its bid, the timestamp and the withdrawals, as consensus-specs#5771 orders it (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  An envelope that fails several checks reports the first that fails in the new order (`verifyExecutionPayloadEnvelope`, `Consensus/Transition/Payload.lean`).
+  The match is `checkEnvelopeMatchesBlock` (new), and `checkEnvelopeMatchesBlock_ok_iff` (new) states it; `verifyExecutionPayloadEnvelope_ok_iff` keeps its statement.
+  `verifyBackfilledEnvelope`, `isOriginalBuilder` and `verifyBackfilledEnvelopeSignature` (`Consensus/ReqResp/EnvelopeBackfill.lean`, new) check the envelopes that a node backfills below its checkpoint, and `Consensus/Proofs/ReqResp/EnvelopeBackfill.lean` (new) states their checks.
+
 - In Lean and Python on the PQ branch, the fork choice, gossip validation and its events, the publish and pool endpoints, whether a node is optimistic and the state root of a proposer accept PQ (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `eth_consensus_fork_choice`, `eth_consensus_is_optimistic_node`, the other optimistic sync exports, `eth_consensus_compute_new_state_root` and `eth_consensus_api_post` stopped at Heze.
   Gossip validation at PQ took only attester slashings; it now takes every topic that PQ carries, and rejects the exit, sync committee and credential change topics that PQ removes with `pq removes the topic <topic>`, code 0.
