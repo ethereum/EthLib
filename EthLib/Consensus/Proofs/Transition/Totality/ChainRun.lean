@@ -183,15 +183,19 @@ def Run.SignersAtEnds {first last : ForkedBeaconState preset}
 
 /-- The signers of a run hold at most the active balance at each epoch end.
 
-It assumes `NoExitAtBoundary`, the condition on the exits, before each slot step that ends an epoch.
+It assumes a condition on the exits in the state before each slot step that ends an epoch.
+
+There, no unslashed validator that is active in the previous epoch exits at the current epoch.
 
 It assumes well formed pending attestations at the first state, and a positive delay before Altair.
 -/
 theorem Run.signersAtEnds_of_noExitAtBoundary {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
-    -- Before Altair, a block keeps the pending attestations well formed under a positive delay.
+    -- Assume that, before Altair, the least inclusion delay is positive.
     (delay : first.fork < .altair → 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
+    -- Assume that the pending attestations of the first state are well formed.
     (wellFormed : PendingWellFormed first.state)
+    -- Assume the condition on the exits in the state before each slot step that ends an epoch.
     (noExit : ∀ {before after : ForkedBeaconState preset}
       (ok : advanceSlotAcross config checks before = .ok after), run.Contains (.slot ok) →
       (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
@@ -200,16 +204,16 @@ theorem Run.signersAtEnds_of_noExitAtBoundary {first last : ForkedBeaconState pr
   cases step with
   | slot ok =>
     intro ends cached cachedOk
-    obtain ⟨pre, -, -⟩ := run.contains_split _ member
     -- The pending attestations stay well formed up to the step, and from Altair they always are.
     have formed : PendingWellFormed before.state := by
       by_cases altair : .altair ≤ first.fork
-      · exact .of_altair (Nat.le_trans altair (run.fork_le_of_contains member)) _
-      · exact pendingWellFormed_of_chainSteps (delay (Nat.lt_of_not_le altair)) pre.chainSteps
+      · exact .of_altair (Nat.le_trans altair (run.fork_le_of_contains member)) before.state
+      · obtain ⟨pre, -, -⟩ := run.contains_split (.slot ok) member
+        exact pendingWellFormed_of_chainSteps (delay (Nat.lt_of_not_le altair)) pre.chainSteps
           wellFormed
     -- The caching of the slot keeps them, and the condition on the exits.
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-    exact NoExitAtBoundary.signersWithinActive_of_pendingWellFormed (noExit ok member ends) formed
+    exact (noExit ok member ends).signersWithinActive_of_pendingWellFormed formed
   | block engine signed due ok => trivial
 
 /-- A run keeps the facts of a chain, with its blocks counted.
