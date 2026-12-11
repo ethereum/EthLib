@@ -11,9 +11,8 @@ Not yet released.
 
 - In Lean on the PQ branch, the reveal handler admits the payload envelope of an honest builder for a fresh block exactly when five checks pass (`Consensus/Proofs/ForkChoice/HonestPayloadEnvelope.lean`).
   `Store.onExecutionPayloadEnvelope_ok_iff_of_honest_pq` (new): the bid and the envelope come from one payload, and the envelope is signed with leanXMSS from the state stored after the block.
-  The reveal may reach any later store that holds that state.
-  It is admitted exactly when the data check passes and the execution layer accepts the payload.
-  The payload must also have the block's slot, the slot's time and the expected withdrawals.
+  The reveal may reach any store that holds that state.
+  It is admitted exactly when five checks pass: the data check, the block's slot, the slot's time, the root of the expected withdrawals, and acceptance by the execution layer.
   The theorem assumes that the supplied leanXMSS check accepts the signatures of the chosen secret key and leaf.
   `Consensus/Proofs/ForkChoice/Handlers.lean`: `Store.validateParentPayload_of_onExecutionPayloadEnvelope` (new) states that after an accepted envelope, a child of its block at the same fork passes the parent payload check.
 

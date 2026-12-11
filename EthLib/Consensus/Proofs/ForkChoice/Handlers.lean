@@ -2457,7 +2457,7 @@ The store must hold that block.
 
 The child passes even when it builds on the full payload of its parent. -/
 theorem validateParentPayload_of_onExecutionPayloadEnvelope {checks : SignatureChecks}
-    {sources : BlockSources preset fork} (gloas : .glamsterdam ≤ fork)
+    {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset}
     {parent : ForkedBeaconBlock preset} {child : BeaconBlock preset fork}
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after)

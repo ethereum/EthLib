@@ -31,9 +31,9 @@ namespace Store
 
 /-- An honest envelope for a fresh PQ block is admitted exactly when five checks pass.
 
-The reveal may come to any later store that still holds the state stored after the block.
+The reveal may come to any store that holds the state stored after the block.
 
-The data check and the answer of the execution layer are outside the builder's control.
+The theorem does not show that the data check passes or that the execution layer accepts.
 
 The slot, the time and the withdrawals of the payload are the builder's to get right. -/
 theorem onExecutionPayloadEnvelope_ok_iff_of_honest_pq
@@ -53,7 +53,7 @@ theorem onExecutionPayloadEnvelope_ok_iff_of_honest_pq
     -- The block handler accepted the block and stored the state after it.
     (added : store.onBlock config checks blockSources block = .ok imported)
     (stored : imported.blockState fork root = .ok post)
-    -- A later store still holds that state.
+    -- The store that gets the reveal holds that state.
     (kept : later.blockStates[root]? = some ⟨fork, post⟩)
     -- The bid and the envelope come from one payload and one list of requests.
     (built : getExecutionPayloadBid builderState payload requests blobs block.message.slot
