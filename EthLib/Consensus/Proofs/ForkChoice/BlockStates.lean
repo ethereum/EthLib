@@ -617,10 +617,8 @@ theorem Store.Reachable.lookahead_history_ancestor_of_held
     (read : getBlockRootAtSlot advanced query = .ok readRoot)
     (later : anchorState.slot ≤ query) (status : PayloadStatus) :
     (·.root) <$> store.getAncestor ⟨root, status⟩ query = .ok readRoot := by
-  unfold lookaheadState at computed
-  split at computed
-  · have slotsOk := mapError_ok_iff.mp computed
-    by_cases old : query < state.slot
+  rcases lookaheadState_eq_ok_iff.mp computed with ⟨-, slotsOk⟩ | ⟨-, rfl⟩
+  · by_cases old : query < state.slot
     · have run := slotsOk
       simp only [processSlots, bind_ok_iff, ensure_ok_iff] at run
       obtain ⟨_, -, advancedOk⟩ := run
@@ -654,9 +652,7 @@ theorem Store.Reachable.lookahead_history_ancestor_of_held
           (Store.Reachable.slot_le_of_blockState anchorSlot reachable found stored)
           (UInt64.not_lt.mp old))]
         simp only [Functor.map, Except.map, eq]
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    subst advanced
-    exact reachable.blockState_history_ancestor anchorSlot nonzero stored read later status
+  · exact reachable.blockState_history_ancestor anchorSlot nonzero stored read later status
 
 /-- A known history root in lookahead agrees with the ancestor walk after the anchor slot. -/
 theorem Store.Reachable.lookahead_history_ancestor

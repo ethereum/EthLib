@@ -27,16 +27,28 @@ open Base Uint64 Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork}
 
+/-- A lookahead state is the state with slots processed to the start, when it is before the start.
+
+From the start on, it is the state itself. -/
+theorem lookaheadState_eq_ok_iff {config : Config} {checks : SignatureChecks}
+    {base state : BeaconState preset fork} {start : Slot} :
+    lookaheadState config checks base start = .ok state ↔
+      (base.slot < start ∧ processSlots config checks base start = .ok state) ∨
+        (start ≤ base.slot ∧ state = base) := by
+  unfold lookaheadState
+  split
+  · rename_i below
+    simp [below, mapError_ok_iff, UInt64.not_le.mpr below]
+  · rename_i notBelow
+    simp [notBelow, UInt64.not_lt.mp notBelow, pure, Except.pure, eq_comm]
+
 /-- A lookahead state from a state at or before a slot is at that slot. -/
 theorem lookaheadState_slot {config : Config} {checks : SignatureChecks}
     {base state : BeaconState preset fork} {start : Slot} (early : base.slot ≤ start)
     (computed : lookaheadState config checks base start = .ok state) : state.slot = start := by
-  unfold lookaheadState at computed
-  split at computed
-  · exact (processSlots_slot (mapError_ok_iff.mp computed)).2
-  · rename_i notBelow
-    cases computed
-    exact UInt64.le_antisymm early (UInt64.not_lt.mp notBelow)
+  rcases lookaheadState_eq_ok_iff.mp computed with ⟨-, computed⟩ | ⟨late, rfl⟩
+  · exact (processSlots_slot computed).2
+  · exact UInt64.le_antisymm early late
 
 /-- Setting the votes at some positions leaves every other position as it was. -/
 theorem setPtcVotes_get_of_not_mem {n : Nat} {votes : Vector (Option Bool) n}

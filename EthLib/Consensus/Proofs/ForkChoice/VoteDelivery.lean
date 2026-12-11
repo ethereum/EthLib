@@ -88,12 +88,9 @@ theorem VoteAt.data_head {anchor : Store preset fork}
   have stateBound : headState.slot ≤ slot :=
     states head.root headState (Store.blockState_ok_iff.mp stateOk)
   have atSlot : state.slot = slot := by
-    unfold lookaheadState at advanced
-    split at advanced
-    · exact (processSlots_slot (mapError_ok_iff.mp advanced)).2
-    · simp only [pure, Except.pure, Except.ok.injEq] at advanced
-      subst state
-      exact UInt64.le_antisymm stateBound (UInt64.not_lt.mp ‹¬ headState.slot < slot›)
+    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, advanced⟩ | ⟨late, rfl⟩
+    · exact (processSlots_slot advanced).2
+    · exact UInt64.le_antisymm stateBound late
   obtain ⟨-, -, dataSlot, dataRoot, -, epoch⟩ := getAttestationData_eq_ok_iff.mp made
   exact ⟨dataSlot.trans atSlot, by simpa [getCurrentEpoch, atSlot] using epoch,
     head, block, headOk, known, dataRoot, blocks head.root block known⟩
@@ -126,24 +123,18 @@ theorem HonestVoteData.target_read {store other : Store preset fork}
   have headLe : block.slot ≤ state.slot := by
     have le := Store.Reachable.slot_le_of_blockState
       (UInt64.le_of_eq anchorSlot) reachable found stored'
-    unfold lookaheadState at advanced
-    split at advanced
+    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, advanced⟩ | ⟨-, rfl⟩
     · exact UInt64.le_trans le (UInt64.le_of_lt (by
-        have bounds := processSlots_slot (mapError_ok_iff.mp advanced)
+        have bounds := processSlots_slot advanced
         exact bounds.2 ▸ bounds.1))
-    · simp only [pure, Except.pure, Except.ok.injEq] at advanced
-      subst state
-      exact le
+    · exact le
   have anchorLe : anchorState.slot ≤ state.slot := by
     have le := reachable.anchorSlot_le_of_blockState stored'
-    unfold lookaheadState at advanced
-    split at advanced
-    · have bounds := processSlots_slot (mapError_ok_iff.mp advanced)
+    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, advanced⟩ | ⟨-, rfl⟩
+    · have bounds := processSlots_slot advanced
       rw [bounds.2]
       exact UInt64.le_trans le (UInt64.le_of_lt bounds.1)
-    · simp only [pure, Except.pure, Except.ok.injEq] at advanced
-      subst state
-      exact le
+    · exact le
   let first := state.slot / preset.SLOTS_PER_EPOCH * preset.SLOTS_PER_EPOCH
   have firstOk : computeStartSlotAtEpoch preset data.target.epoch = .ok first := by
     rw [epoch]

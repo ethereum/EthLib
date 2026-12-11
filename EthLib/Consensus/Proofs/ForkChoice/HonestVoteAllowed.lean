@@ -80,11 +80,9 @@ theorem HonestVoteData.source_settled {store : Store preset fork}
     (forward.reachable.ordered sound).2 (Store.blockState_ok_iff.mp stateOk)
   -- The state of the vote is the head state, advanced to the slot when it is older.
   have holds : Invariant state := by
-    unfold lookaheadState at advanced
-    split at advanced
-    · exact (processSlots_invariant headHolds (mapError_ok_iff.mp advanced)).1
-    · cases advanced
-      exact headHolds
+    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, advanced⟩ | ⟨-, rfl⟩
+    · exact (processSlots_invariant headHolds advanced).1
+    · exact headHolds
   obtain ⟨-, -, -, -, source, epoch⟩ := getAttestationData_eq_ok_iff.mp made
   have settled := UInt64.le_iff_toNat_le.mp holds.settled
   rw [getPreviousEpoch_toNat] at settled

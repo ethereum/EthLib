@@ -199,7 +199,7 @@ theorem Store.ForwardReachableWith.relation_of_checkpointPrefix_with {checks : S
   swap
   · refine ⟨base, ?_, reachable.relation_of_getAncestor_with R refl trans edge'
       anchorSlot reached.blockStatesFromParents walk stateFound baseFound⟩
-    simp [lookaheadState, below, pure, Except.pure]
+    exact lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp below, rfl⟩)
   rcases Store.getAncestor_last found walk with ⟨le, rfl⟩ | ⟨child, childBlock, childFound,
       -, above, parentRoot, childWalk⟩
   · have := reachable.slot_le_of_blockState anchorSlot found baseFound
@@ -220,7 +220,7 @@ theorem Store.ForwardReachableWith.relation_of_checkpointPrefix_with {checks : S
     (fromPrefix prefixOk (message ▸ UInt64.le_of_lt above) transition)
     (reachable.relation_of_getAncestor_with R refl trans edge' anchorSlot
       reached.blockStatesFromParents childWalk stateFound childStateFound)⟩
-  simp [lookaheadState, below, prefixOk, Except.mapError]
+  exact lookaheadState_eq_ok_iff.mpr (.inl ⟨below, prefixOk⟩)
 
 /-- Construct the actual checkpoint prefix and compose a relation through its descendants. -/
 theorem Store.ForwardReachableWith.relation_of_checkpointPrefix {checks : SignatureChecks}
@@ -279,8 +279,8 @@ theorem Store.ForwardReachableWith.relation_of_checkpointState {checks : Signatu
     fromPrefix anchorSlot target found startOk atOrAfter baseFound stateFound
   have cached : lookaheadState config checks base start = .ok checkpointState := by
     rcases fromBlock with ⟨le, rfl⟩ | ⟨below, checks', rfl, slotsOk⟩
-    · simp [lookaheadState, UInt64.not_lt.mpr le, pure, Except.pure]
-    · simp [lookaheadState, below, slotsOk, Except.mapError]
+    · exact lookaheadState_eq_ok_iff.mpr (.inr ⟨le, rfl⟩)
+    · exact lookaheadState_eq_ok_iff.mpr (.inl ⟨below, slotsOk⟩)
   exact (Except.ok.inj (prefixOk.symm.trans cached)) ▸ related
 
 /-- In a store built with one setting of the checks, a checkpoint state runs on to a block state.

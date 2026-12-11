@@ -92,10 +92,9 @@ private theorem relation_of_checkpoint_lookahead {config : Config} {checks : Sig
   · obtain ⟨boundary, boundaryOk, related⟩ := reached.relation_of_checkpointPrefix R refl trans
       edge fromPrefix anchorSlot walk found startOk atBlock baseFound sourceFound
     refine ⟨boundary, boundaryOk, trans related ?_⟩
-    unfold lookaheadState at advanced
-    split at advanced
-    · exact slots (mapError_ok_iff.mp advanced)
-    · cases advanced; exact refl _
+    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, advanced⟩ | ⟨-, rfl⟩
+    · exact slots advanced
+    · exact refl _
   have below : block.slot < start := UInt64.not_le.mp atBlock
   have rootEq : root = checkpoint.root := by
     simpa [Store.getCheckpointBlock, startOk, Except.mapError,
@@ -111,17 +110,17 @@ private theorem relation_of_checkpoint_lookahead {config : Config} {checks : Sig
     exact UInt64.le_iff_toNat_le.mpr (by omega)
   by_cases before : base.slot < start
   · have advancing : base.slot < target := UInt64.lt_of_lt_of_le before targetBound
-    have slotsOk : processSlots config checks base target = .ok after := by
-      simpa [lookaheadState, advancing, mapError_ok_iff] using advanced
+    have slotsOk : processSlots config checks base target = .ok after :=
+      (lookaheadState_eq_ok_iff.mp advanced).resolve_right
+        (fun late => absurd advancing (UInt64.not_lt.mpr late.1)) |>.2
     rcases UInt64.lt_or_eq_of_le targetBound with strict | rfl
     · obtain ⟨boundary, boundaryOk, rest⟩ := processSlots_split before strict slotsOk
-      exact ⟨boundary, by simp [lookaheadState, before, boundaryOk, Except.mapError], slots rest⟩
+      exact ⟨boundary, lookaheadState_eq_ok_iff.mpr (.inl ⟨before, boundaryOk⟩), slots rest⟩
     · exact ⟨after, advanced, refl _⟩
-  · refine ⟨base, by simp [lookaheadState, before, pure, Except.pure], ?_⟩
-    unfold lookaheadState at advanced
-    split at advanced
-    · exact slots (mapError_ok_iff.mp advanced)
-    · cases advanced; exact refl _
+  · refine ⟨base, lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp before, rfl⟩), ?_⟩
+    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, advanced⟩ | ⟨-, rfl⟩
+    · exact slots advanced
+    · exact refl _
 
 /-- An uncached checkpoint prefix comes from the first actual descendant's slot processing. -/
 private theorem pendingTailRun_checkpointPrefix {config : Config} {checks : SignatureChecks}
@@ -199,18 +198,15 @@ private theorem registry_of_checkpointPrefix {config : Config} {checks : Signatu
   subst sourceBoundary
   have holds : Invariant boundary := by
     have baseInv := (reached.reachable.ordered anchorInvariant).2 boundaryBaseFound
-    unfold lookaheadState at boundaryRun
-    split at boundaryRun
-    · exact (processSlots_invariant baseInv (mapError_ok_iff.mp boundaryRun)).1
-    · cases boundaryRun; exact baseInv
+    rcases lookaheadState_eq_ok_iff.mp boundaryRun with ⟨-, boundaryRun⟩ | ⟨-, rfl⟩
+    · exact (processSlots_invariant baseInv boundaryRun).1
+    · exact baseInv
   obtain ⟨_, _, transport⟩ := related.2 holds
   have low : checkpoint.epoch ≤ getCurrentEpoch boundary := by
     have slotBound : start ≤ boundary.slot := by
-      unfold lookaheadState at boundaryRun
-      split at boundaryRun
-      · exact UInt64.le_of_eq (processSlots_slot (mapError_ok_iff.mp boundaryRun)).2.symm
-      · cases boundaryRun
-        exact UInt64.not_lt.mp ‹¬ _›
+      rcases lookaheadState_eq_ok_iff.mp boundaryRun with ⟨-, boundaryRun⟩ | ⟨late, rfl⟩
+      · exact UInt64.le_of_eq (processSlots_slot boundaryRun).2.symm
+      · exact late
     rw [← computeEpochAtSlot_computeStartSlotAtEpoch positive startOk]
     exact UInt64.le_iff_toNat_le.mpr
       (Nat.div_le_div_right (UInt64.le_iff_toNat_le.mp slotBound))
@@ -342,10 +338,9 @@ private theorem notSlashed_lookahead {config : Config} {checks : SignatureChecks
     ∀ v : ValidatorIndex, (slashedFlagAt after v.toNat).getD false = false ↔
       (slashedFlagAt state v.toNat).getD false = false := by
   intro v
-  unfold lookaheadState at run
-  split at run
-  · rw [slashedFlagAt_processSlots (mapError_ok_iff.mp run) v.toNat]
-  · cases run; rfl
+  rcases lookaheadState_eq_ok_iff.mp run with ⟨-, run⟩ | ⟨-, rfl⟩
+  · rw [slashedFlagAt_processSlots run v.toNat]
+  · rfl
 
 /-- A held block's checked predecessor is no later than the current slot's predecessor. -/
 public theorem Store.ForwardReachableWith.previousBlockSlot_le_previousCurrentSlot
@@ -1531,8 +1526,8 @@ private theorem registry_of_honest_block {store : Store preset fork}
     ∀ epoch position, isActiveAt source epoch position = true →
       ∃ validator, cached.validators.data[position]? = some validator := by
   have finalized := (reached.reachable.ordered_finalized anchorInvariant).2 sourceFound
-  have identity : lookaheadState config checks source source.slot = .ok source := by
-    simp [lookaheadState, pure, Except.pure]
+  have identity : lookaheadState config checks source source.slot = .ok source :=
+    lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.le_refl _, rfl⟩)
   have sourceStart : start ≤ max sourceBlock.slot source.slot := by
     rw [UInt64.le_iff_toNat_le, UInt64.toNat_max]
     exact Nat.le_trans (UInt64.le_iff_toNat_le.mp sourceBound) (Nat.le_max_left _ _)
@@ -1599,11 +1594,9 @@ private theorem anchor_finite_of_parentNext {store : Store preset fork}
 /-- An actual lookahead preserves the run relation in both slot branches. -/
 private theorem runKept_lookahead {state after : BeaconState preset fork} {slot : Slot}
     (run : lookaheadState config checks state slot = .ok after) : RunKept state after := by
-  unfold lookaheadState at run
-  split at run
-  · exact runKept_processSlots (mapError_ok_iff.mp run)
-  · cases run
-    exact RunKept.refl _
+  rcases lookaheadState_eq_ok_iff.mp run with ⟨-, run⟩ | ⟨-, rfl⟩
+  · exact runKept_processSlots run
+  · exact RunKept.refl _
 
 /-- A growing registry retains every index read in the earlier state. -/
 private theorem registry_of_runKept {state after : BeaconState preset fork}
@@ -1655,8 +1648,8 @@ public theorem _root_.EthLib.Consensus.Store.ForwardReachableWith.registered_of_
       have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
       rw [UInt64.lt_iff_toNat_lt, far]
       omega
-    have identity : lookaheadState config checks source source.slot = .ok source := by
-      simp [lookaheadState, pure, Except.pure]
+    have identity : lookaheadState config checks source source.slot = .ok source :=
+      lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.le_refl _, rfl⟩)
     have sourceStart : start ≤ max sourceBlock.slot source.slot := by
       rw [UInt64.le_iff_toNat_le, UInt64.toNat_max]
       exact Nat.le_trans (UInt64.le_iff_toNat_le.mp atBlock) (Nat.le_max_left _ _)
