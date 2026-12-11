@@ -4794,18 +4794,8 @@ Each position of the registry must fit 64 bits. -/
 theorem activeKey_iff_of_indexable {fork : Fork} (s : BeaconState preset fork)
     (indexable : s.RegistryIndexable) (unique : PubkeysDistinct s)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
-    v.pubkey ∈ activeKeys s ↔ isActiveValidator v (getCurrentEpoch s) = true := by
-  rw [activeKeys, mem_keysAt_epoch_of_indexable indexable]
-  constructor
-  · rintro ⟨j, w, read, sameKey, active⟩
-    obtain ⟨hi, vi⟩ := Array.getElem?_eq_some_iff.mp found
-    obtain ⟨hj, wj⟩ := Array.getElem?_eq_some_iff.mp read
-    have same : j = i := unique.eq_of_getElem_eq
-      (by simpa [validatorKeys] using hj) (by simpa [validatorKeys] using hi)
-      (by simpa [validatorKeys, vi, wj] using sameKey)
-    have equal : w = v := Option.some.inj ((same ▸ read).symm.trans found)
-    simpa [equal] using active
-  · exact fun active => ⟨i, v, found, rfl, active⟩
+    v.pubkey ∈ activeKeys s ↔ isActiveValidator v (getCurrentEpoch s) = true :=
+  mem_keysAt_epoch_iff indexable unique found _
 
 /-- With distinct keys, a registered key is active exactly when its validator is active. -/
 theorem intervalGain_active_key {fork : Fork} (s : BeaconState preset fork)

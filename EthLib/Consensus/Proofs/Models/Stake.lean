@@ -273,6 +273,28 @@ theorem stake_le_accountable_add_change [DecidableEq ν]
   dsimp only at *
   omega
 
+/-- With reference weights zero outside the reference, the change term is a gain and a loss.
+
+It counts once the gain of the set over the reference weights.
+
+It counts twice the loss of the reference against the weights of the set. -/
+theorem stake_add_weightChange_supported [DecidableEq ν] (V₀ V : Finset ν) (w₀ w : ν → ℕ) :
+    stake (supported V₀ w₀) (V \ V₀) + 2 * stake (supported V₀ w₀) (V₀ \ V) +
+        weightChange (supported V₀ w₀) w V =
+      (∑ v ∈ V, (w v - supported V₀ w₀ v)) + 2 * ∑ v ∈ V₀, (w₀ v - supported V w v) := by
+  have over (S : Finset ν) (f : ν → ℕ) (inside : S ⊆ V₀ ∪ V) :
+      ∑ v ∈ S, f v = ∑ v ∈ V₀ ∪ V, supported S f v :=
+    (sum_supported S (V₀ ∪ V) f inside).symm
+  have left : V \ V₀ ⊆ V₀ ∪ V := fun v h => Finset.mem_union_right _ (Finset.mem_sdiff.mp h).1
+  have right : V₀ \ V ⊆ V₀ ∪ V := fun v h => Finset.mem_union_left _ (Finset.mem_sdiff.mp h).1
+  unfold weightChange stake
+  rw [over _ _ left, over _ _ right, over V _ Finset.subset_union_right,
+    over V (fun v => supported V₀ w₀ v - w v) Finset.subset_union_right,
+    over V₀ _ Finset.subset_union_left]
+  simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun v _ => ?_
+  by_cases a : v ∈ V₀ <;> by_cases b : v ∈ V <;> simp [supported, a, b]
+
 /-- The Byzantine validators of `V` hold at most the fraction `num / den` of its stake.
 
 The bound is not strict, as in Assumption 2 of the fast confirmation paper.
