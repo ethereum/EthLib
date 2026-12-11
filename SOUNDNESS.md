@@ -7397,10 +7397,11 @@ The validator is slashable at the epoch of the state, and the preset allows at l
 Then `processAttesterSlashing` returns what slashing the validator returns, so it accepts the slashing exactly when the state can slash the validator (`processAttesterSlashing_eq_slashValidator_of_single`, `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`).
 This is about the operation; it does not show that a whole block with it is valid.
 Consider a state of a chain from the genesis state of deposits.
-`versionAt_of_genesis_chainSteps` (`Consensus/Proofs/Transition/ForkVersions.lean`) shows that it reads, at each epoch, the version of its fork or that of the fork before it in the schedule.
+`versionAt_of_genesis_chainSteps` (`Consensus/Proofs/Transition/ForkVersions.lean`) shows that it reads, at each epoch, the version of its fork or that of the consensus fork before it.
 `Run.versionAt_of_genesis` (`DirectSafety/Signatures.lean`) states the same for each state of a run from a genesis of deposits.
-So when the version of a signature is neither of those two, the state reads it at no epoch, and the fork window of that signature holds at no target epoch (`versionAt_ne_of_genesis_chainSteps`).
-Both theorems compare versions, not forks, and neither assumes that two forks of the config have different versions.
+So when the version of a signature is neither of those two, the state reads it at no epoch (`versionAt_ne_of_genesis_chainSteps`, for a chain).
+Then the hypothesis that the state reads the version of that signature at the target epoch of its data holds at no target epoch.
+These theorems compare versions, not forks, and none assumes that two forks of the config have different versions.
 The case of any attester slashing, with any number of validators, is in `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean` too.
 `processAttesterSlashing_slashable_of_ok` shows that any accepted attester slashing names a validator in both attestations.
 That validator was slashable at the epoch of the state before the slashing.

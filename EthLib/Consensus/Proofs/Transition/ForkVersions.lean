@@ -16,7 +16,7 @@ So a property of the fork and of the fork versions holds along a chain when each
 
 The genesis state that deposits build holds the genesis version twice, the version of Phase 0.
 
-So along a chain from it, each state reads the version of its fork or of the fork before it.
+So along a chain from it, a state reads the version of its fork or of the consensus fork before.
 -/
 
 @[expose] public section
@@ -290,20 +290,17 @@ theorem forkVersions_ofConfig_of_genesis_chainSteps {fork : Fork} {eth1BlockHash
         .ok genesis)
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, genesis⟩ last) :
     last.state.forkVersions.OfConfig config := by
-  have before := lt_altair_of_phase0 phase0
-  refine chainSteps_forkVersions (property := fun _ versions => versions.OfConfig config)
-    (fun computed _ holds => ⟨?_, _, (upgradeFrame_upgradeNext computed).currentVersion⟩)
-    steps ?_
-  · -- The previous version after an upgrade is the current version before it.
-    obtain ⟨current, same⟩ := holds.2
-    exact ⟨current, (upgradeFrame_upgradeNext computed).previousVersion.trans same⟩
-  · show genesis.forkVersions.OfConfig config
-    rw [initializeBeaconStateFromEth1_forkVersions initialized]
+  rcases forkEntry_of_genesis_chainSteps initialized steps with
+    ⟨-, same⟩ | ⟨previous, _, -, same⟩
+  · -- Before Altair both versions are the genesis version, which is that of Phase 0.
+    rw [same]
     exact ⟨⟨.phase0, rfl⟩, ⟨.phase0, rfl⟩⟩
+  · rw [same]
+    exact ⟨⟨previous, rfl⟩, ⟨last.fork, rfl⟩⟩
 
 /-- Along a chain from the genesis state of deposits, each state reads one of two versions.
 
-At each epoch it reads the version of its fork, or that of the fork before it in the schedule. -/
+At each epoch it reads the version of its fork, or that of the consensus fork before it. -/
 theorem versionAt_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
     {last : ForkedBeaconState preset}
@@ -329,7 +326,7 @@ theorem versionAt_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
 
 /-- Along a chain from the genesis state of deposits, a state reads no third version.
 
-Assume a version that is neither that of the fork of the state nor that of the fork before it.
+Assume a version other than those of the fork of the state and of the consensus fork before it.
 
 Then the state reads it at no epoch. -/
 theorem versionAt_ne_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
@@ -343,7 +340,7 @@ theorem versionAt_ne_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32
     {version : Version}
     -- Assume the version is not that of the fork of the state.
     (current : version ≠ config.forkVersion last.fork)
-    -- Assume it is not that of the fork that the fork of the state follows in the schedule.
+    -- Assume it is not that of the consensus fork that the fork of the state follows.
     (before : ∀ previous first, config.nextConsensusFork previous = some (last.fork, first) →
       version ≠ config.forkVersion previous)
     (epoch : Epoch) :

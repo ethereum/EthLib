@@ -79,7 +79,7 @@ theorem _root_.EthLib.Consensus.Run.forkVersions_ofConfig {g a : ForkedBeaconSta
 
 /-- A run from a genesis of deposits reaches only states that read one of two versions.
 
-At each epoch it is the version of the fork, or that of the fork before it in the schedule. -/
+At each epoch the state reads the version of its fork, or that of the consensus fork before it. -/
 theorem _root_.EthLib.Consensus.Run.versionAt_of_genesis {g a : ForkedBeaconState preset}
     (genesis : Genesis config checks g) (run : Run config checks g a) (epoch : Epoch) :
     a.state.forkVersions.versionAt epoch = config.forkVersion a.fork ∨
