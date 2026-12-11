@@ -113,7 +113,8 @@ private theorem number_toDigits {text : String} {p : text.Pos} (n : Nat) (tail :
   have small : Json.expect q 'e' = none := expect_eq_none (by simp [rest])
   have large : Json.expect q 'E' = none := expect_eq_none (by simp [rest])
   refine ⟨q, ?_, rest⟩
-  simp only [Json.number, minus, eq, dot]
+  simp only [Json.number, Json.fractionPart, Json.exponentPart, minus, Option.getD_none,
+    Option.isSome_none, eq, dot]
   simp [small, large, length, bind, Option.bind, pure]
   exact lead
 

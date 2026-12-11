@@ -5439,6 +5439,15 @@ touched glamsterdam EthLib.Consensus.OptimisticStore.isOptimisticCandidateBlock
 touched hegota EthLib.Consensus.OptimisticStore.isOptimisticCandidateBlock
 touched glamsterdam EthLib.Consensus.OptimisticStore.isOptimisticPayload
 touched hegota EthLib.Consensus.OptimisticStore.isOptimisticPayload
+touched phase0 EthLib.Consensus.OptimisticStore.isPendingOptimistic
+touched altair EthLib.Consensus.OptimisticStore.isPendingOptimistic
+touched bellatrix EthLib.Consensus.OptimisticStore.isPendingOptimistic
+touched shapella EthLib.Consensus.OptimisticStore.isPendingOptimistic
+touched dencun EthLib.Consensus.OptimisticStore.isPendingOptimistic
+touched pectra EthLib.Consensus.OptimisticStore.isPendingOptimistic
+touched fusaka EthLib.Consensus.OptimisticStore.isPendingOptimistic
+touched glamsterdam EthLib.Consensus.OptimisticStore.isPendingOptimistic
+touched hegota EthLib.Consensus.OptimisticStore.isPendingOptimistic
 touched glamsterdam EthLib.Consensus.OptimisticStore.knowsPayload
 touched hegota EthLib.Consensus.OptimisticStore.knowsPayload
 touched phase0 EthLib.Consensus.OptimisticStore.latestVerifiedAncestor

@@ -175,38 +175,43 @@ def string (fuel : Nat) (p : text.Pos) (acc : String) : Option (String × text.P
       -- `unescaped` excludes the control characters U+0000 to U+001F, so one fails.
       else none
 
+/-- The optional fraction of a number, its digits read after the integer part.
+
+It gives the value of the digits of both parts, the fraction digit count and the next position. -/
+def fractionPart (p : text.Pos) (whole : Nat) : Option (Nat × Nat × text.Pos) :=
+  -- RFC 8259 §6: `frac = decimal-point 1*DIGIT`.
+  --
+  -- Its digits continue the value of the integer, so the digits of both make one mantissa.
+  match expect p '.' with
+  | some q =>
+    let (value, count, q) := digits q whole 0
+    if count = 0 then none else some (value, count, q)
+  | none => some (whole, 0, p)
+
+/-- The optional exponent of a number, its value and the position after it. -/
+def exponentPart (p : text.Pos) : Option (Int × text.Pos) :=
+  -- RFC 8259 §6: `exp = e [ minus / plus ] 1*DIGIT`, with `e = %x65 / %x45`.
+  match expect p 'e' <|> expect p 'E' with
+  | some q =>
+    -- A minus sign, or else a plus sign, may come before the digits.
+    let minus := expect q '-'
+    let q := minus.getD ((expect q '+').getD q)
+    let (value, count, q) := digits q 0 0
+    if count = 0 then none else some ((if minus.isSome then -(value : Int) else value), q)
+  | none => some (0, p)
+
 /-- A JSON number and the position after it, with the grammar of RFC 8259 §6. -/
 def number (p : text.Pos) : Option (Number × text.Pos) := do
   -- RFC 8259 §6: `number = [ minus ] int [ frac ] [ exp ]`.
-  let (negative, p) := match expect p '-' with
-    | some q => (true, q)
-    | none => (false, p)
+  let minus := expect p '-'
+  let negative := minus.isSome
+  let p := minus.getD p
   -- `int = zero / ( digit1-9 *DIGIT )`: one digit at least, and a leading zero only in 0 itself.
   let zero := (expect p '0').isSome
   let (whole, wholeCount, p) := digits p 0 0
   if wholeCount = 0 || (zero && wholeCount > 1) then none else do
-  -- `frac = decimal-point 1*DIGIT`.
-  --
-  -- Its digits continue the value of the integer, so the digits of both make one mantissa.
-  let (mantissa, fractionCount, p) ← match expect p '.' with
-    | some q =>
-      let (value, count, q) := digits q whole 0
-      if count = 0 then none else some (value, count, q)
-    | none => some (whole, 0, p)
-  -- `exp = e [ minus / plus ] 1*DIGIT`, with `e = %x65 / %x45`.
-  let marker := match expect p 'e' with
-    | some q => some q
-    | none => expect p 'E'
-  let (exponent, p) ← match marker with
-    | some q =>
-      let (minus, q) := match expect q '-' with
-        | some r => (true, r)
-        | none => match expect q '+' with
-          | some r => (false, r)
-          | none => (false, q)
-      let (value, count, q) := digits q 0 0
-      if count = 0 then none else some ((if minus then -(value : Int) else value), q)
-    | none => some (0, p)
+  let (mantissa, fractionCount, p) ← fractionPart p whole
+  let (exponent, p) ← exponentPart p
   -- The value is `m * 10^(x - f)`, for `m` the digits of the integer and the fraction together.
   --
   -- `x` is the exponent and `f` the count of fraction digits, so no precision is lost.

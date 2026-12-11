@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Base.Json.jsonText_of_read` (new, `Base/Proofs/Json/Rfc8259.lean`) shows that, when the JSON reader returns a value for a text, a model of the grammar of RFC 8259 §§2 to 7 derives the text with that value (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  So the reader returns a value for no text outside that grammar; no theorem shows that it returns one for every text of the model.
+  `Base.Models.Rfc8259.JsonText` (new, `Base/Proofs/Models/Rfc8259.lean`) is that model, with its rules for whitespace, values, numbers and strings in the same file: it imports nothing from the reader, and it has no lone surrogate escape, which the grammar of §7 admits.
+  `Base.Json.Value.toModel` (new, `Base/Proofs/Json/Rfc8259.lean`) reads a value of the reader as a value of the model, with `Base.Json.toModelItems` and `Base.Json.toModelMembers` (new, same file) for the items of an array and the members of an object.
+  `Base.Json.exists_number_of_number_eq_some` (new, `Base/Proofs/Json/Rfc8259.lean`) shows that the characters that the number reader reads match the number rule of the model, with the mantissa and the exponent that the reader returns.
+  `Base.Json.ws_iff_forall_whitespace` and `Base.Json.ws_takeWhile_whitespace` (new, `Base/Proofs/Json/Rfc8259.lean`) relate the whitespace of the reader and of the model.
+  `Base.Json.expect_cases` and `Base.Json.exists_of_expect_bind_eq_some` (new, `Base/Proofs/Json/Text.lean`) state what reading one character gives: the character comes next exactly when it is read, and it is read before the rest of a reader that succeeds.
+  `Base.Json.foldl_digitStep_eq_ofDigitChars` (new, `Base/Proofs/Json/Number.lean`) gives the value that the reader gives decimal digits, and `Base.Json.foldl_digitStep_toDigits` (same file) now reads it, with its statement unchanged.
+  The number reader `Base.Json.number` (`Base/Json/Text.lean`) reads its fraction with `Base.Json.fractionPart` and its exponent with `Base.Json.exponentPart` (new, same file), and returns what it returned before.
+  The string theorems of the reader now read the string rule of the model, as listed under changes that break callers.
+
 - In Lean, a keystore that the Keymanager API decodes holds the public key of its secret in its `pubkey` field.
   `steps_of_decodeKeystore` (new, `Consensus/Proofs/KeymanagerApi/LocalKeys.lean`) gives the steps of a decoding that succeeds.
   `pubkey_eq_of_decodeKeystore` and `decodeKeystore_eq_error_of_pubkey_ne` (new, same file) give the field that a decoding reads, and the error of a field that is missing or holds another key.
@@ -3190,6 +3201,12 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, the string theorems of the JSON reader state their characters with `Base.Models.Rfc8259.Chars` (new, `Base/Proofs/Models/Rfc8259.lean`), the string rule of the model of RFC 8259, so the grammar of §7 is written once (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `Base.Json.string_eq_some_iff` (`Base/Proofs/Json/Escape.lean`) reads it in place of `Base.Json.Unescapes`, which is removed and had the same cases.
+  `Base.Json.exists_unescapes_of_string_eq_some` becomes `Base.Json.exists_chars_of_string_eq_some` (same file), with the same change.
+  `Base.Json.escapePairs` is removed, since `Base.Models.Rfc8259.escapes` (new) is the same table.
+  All four are new since 0.3.0.
 
 - `POST /eth/v1/keystores` of the Keymanager API refuses a keystore whose `pubkey` field is missing, or is not the public key of its secret.
   Such a keystore gets the status `error`, with the message "the keystore does not hold the public key of its secret", and its key is not imported.

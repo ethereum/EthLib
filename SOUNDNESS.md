@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1410 | 14 |
-| altair | 1426 | 14 |
-| bellatrix | 1437 | 14 |
-| shapella | 1447 | 14 |
-| dencun | 1461 | 14 |
-| pectra | 1487 | 14 |
-| fusaka | 1493 | 14 |
-| glamsterdam | 1605 | 16 |
-| hegota | 1592 | 16 |
+| phase0 | 1411 | 14 |
+| altair | 1427 | 14 |
+| bellatrix | 1438 | 14 |
+| shapella | 1448 | 14 |
+| dencun | 1462 | 14 |
+| pectra | 1488 | 14 |
+| fusaka | 1494 | 14 |
+| glamsterdam | 1606 | 16 |
+| hegota | 1593 | 16 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -1510,12 +1510,25 @@ The JSON reader of the tokens is the one in Base, and the Unicode escape of [RFC
 `Base.Json.unicodeEscape_eq_none_of_surrogate` proves that every other surrogate is refused: the grammar admits a lone surrogate ([§8.2](https://www.rfc-editor.org/rfc/rfc8259#section-8.2)), but this reader refuses one.
 `Base.Json.string_eq_none_of_control` proves that a string is refused when the first character in it that needs an escape is below `0x20` and unescaped.
 `Base.Json.string_eq_some_iff` proves that, with more fuel than characters after the position, a string reads exactly as what the characters before its first unescaped quotation mark stand for.
-Those characters follow the grammar of §7, with no lone surrogate escape.
+Those characters follow the string rule of the model of RFC 8259 below, which is the grammar of §7 with no lone surrogate escape.
 So each two-character escape stands for its character in the table of §7.
 That includes the escapes of the solidus, the backspace, the form feed and the tab.
 The printer of EthLib never writes those escapes, so the round trip of the printer and the reader does not cover them.
-The rest of the total JSON reader has no theorem of full agreement with RFC 8259.
 These theorems do not establish HMAC unforgeability.
+
+### The JSON reader against RFC 8259
+
+`Base.Json.jsonText_of_read` (`Base/Proofs/Json/Rfc8259.lean`) proves that, when the JSON reader returns a value for a text, a model of the grammar of RFC 8259 §§2 to 7 derives the text with that value.
+So the reader returns a value for no text outside that grammar.
+The model (`Base/Proofs/Models/Rfc8259.lean`) imports nothing from the reader, and it writes whitespace on both sides of each of the six structural characters, as §2 does.
+RFC 8259 fixes no representation of a value, so the value is a choice of the model.
+A number has the mantissa and the exponent that its digits write, an array keeps its values in order, and an object keeps every member in order, a repeated name included.
+No theorem shows that the model gives a text only one value.
+The model has no lone surrogate escape, which the grammar of §7 admits.
+A text of the model is a list of Unicode scalar values, so no surrogate code point stands unescaped in it.
+The range of `unescaped` holds those code points, and the encoding of §8 is outside the model.
+`Base.Json.exists_number_of_number_eq_some` proves that the characters that the number reader reads match the number rule of the model.
+No theorem shows that the reader returns a value for every text of the model.
 
 ### ERC-2335 keystores
 

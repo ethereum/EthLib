@@ -524,7 +524,8 @@ private theorem number_digits {s : String} (neg : Bool) (a : Nat) (hpos : neg = 
   cases neg
   all_goals first | obtain rfl := hsign.2 rfl | skip
   all_goals
-    simp only [number, hsign.1, Bool.false_eq_true, ite_false, ite_true]
+    simp only [number, fractionPart, exponentPart, hsign.1, Bool.false_eq_true, ite_false,
+      ite_true, Option.getD_none, Option.getD_some, Option.isSome_none, Option.isSome_some]
     simp only [hdigits, hlead, hlen, hdot, Bool.or_false, Bool.false_eq_true, ite_false, bind,
       Option.bind]
     rcases hX with ⟨rfl, rfl⟩ | ⟨b, hb, rfl, rfl⟩
