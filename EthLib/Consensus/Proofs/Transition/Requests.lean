@@ -501,7 +501,9 @@ theorem ConsolidationRun.churned {electra : .pectra ≤ fork} {sourceIndex : Val
 
 The error is that of the first step to fail, as an error of the transition.
 
-Each case holds the results of the steps before it. -/
+Each case holds the results of the steps before it.
+
+From Glamsterdam the queue has no limit, so the last step never fails. -/
 theorem queueConsolidation_eq_error_iff {electra : .pectra ≤ fork}
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator} {error : TransitionError} :
     queueConsolidation config state electra sourceIndex source targetIndex = .error error ↔
