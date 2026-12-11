@@ -1007,8 +1007,9 @@ A clamped scalar is a multiple of 8, so it sends `P` to the point at infinity, a
 The theorem reads the input through its decoding, so a non-canonical encoding counts as the value that it decodes to.
 Bernstein's [notes on Curve25519](https://cr.yp.to/ecdh.html) list the inputs of small order: `0`, `1`, two u-coordinates of order 8, `p - 1`, and non-canonical encodings of these such as `p` and `p + 1`.
 Each of `1` and the two u-coordinates of order 8 solves the curve equation, and three doublings of the ladder reach `Z = 0`; no theorem in the tree checks them, so the theorem applies to them only through a caller's proof that `8 • P = 0`.
-He gives the curve `8 ℓ` points and its quadratic twist 4 times a prime, and `p - 1` lies on the twist; no theorem shows either.
-So the theorem does not cover the input `p - 1`.
+He gives the curve `8 ℓ` points and its quadratic twist 4 times a prime.
+`p - 1` lies on the twist, since `A - 2 = 486660` is not a square modulo `p`; no theorem shows either.
+So the theorem cannot apply to `p - 1`.
 No theorem covers a u-coordinate on the quadratic twist of the curve, though X25519 accepts it.
 No theorem assumes or bounds the hardness of the Diffie-Hellman problem on the curve.
 
