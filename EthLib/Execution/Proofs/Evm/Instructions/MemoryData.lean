@@ -385,7 +385,9 @@ private theorem loadWord_aligned_eq_bufferRead (data : ByteArray) (m : Nat) :
       bufferRead_add]
     simp [toList_toBeBytes_loadWord]
 
-/-- Aligned word reads covering the buffer reproduce its bytes followed by zero padding. -/
+/-- Let the 32-byte reads at offsets `32 * i`, for `i < m`, cover the buffer.
+
+Their big-endian bytes, joined, are then the buffer followed by zero padding. -/
 theorem loadWord_aligned_eq_append_zeros (data : ByteArray) {m : Nat} (h : data.size ≤ 32 * m) :
     ((List.range m).map fun i => loadWord data (32 * i) 32).flatMap
         (fun w => (U256.toBeBytes w).toList) =
@@ -439,7 +441,7 @@ private theorem exists_ne_of_loadWord_aligned_short {n m : Nat} (hm : 32 * m < n
     rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
       List.getElem?_append_left (by simp; omega), getD_replicate_zero, getD_replicate_zero]
 
-/-- The first `m` aligned reads determine an `n`-byte buffer iff they cover the buffer. -/
+/-- The 32-byte reads at offsets `32 * i`, for `i < m`, fix an `n`-byte buffer iff they cover it. -/
 theorem loadWord_aligned_determine_iff (n m : Nat) :
     (∀ data data' : ByteArray, data.size = n → data'.size = n →
         (∀ i, i < m → loadWord data (32 * i) 32 = loadWord data' (32 * i) 32) →
@@ -479,15 +481,15 @@ That word is the 32 bytes of call data from the offset.
 
 On success it charges the opcode cost and advances the program counter. -/
 theorem calldataloadStep_cons_nat {evm : Evm fork Nat} {start : U256} {rest : List U256}
-    (stack : evm.stack.val = start :: rest) :
+    (h : evm.stack.val = start :: rest) :
     calldataloadStep evm =
       if evm.gas < OPCODE_CALLDATALOAD then .error .outOfGas
       else .ok { evm with
         stack := ⟨loadWord evm.message.data start.toNat 32 :: rest,
-          length_cons_le (dropped := [start]) stack (by simp)⟩
+          length_cons_le (dropped := [start]) h (by simp)⟩
         gas := evm.gas - OPCODE_CALLDATALOAD
         pc := evm.pc + 1 } := by
-  rw [calldataloadStep_cons stack]
+  rw [calldataloadStep_cons h]
   by_cases short : evm.gas < OPCODE_CALLDATALOAD <;>
     simp [GasMeter.charge, short, Except.map]
 
