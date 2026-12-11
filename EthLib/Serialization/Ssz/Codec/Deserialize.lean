@@ -158,7 +158,9 @@ The slots of a struct's fixed part, and where that part ends.
 The budget is settled first, so no slot is read past the input.
 -/
 def structSlots (fields : List Desc) (data : Bytes) : Except Err (List FixedPartSlot × Nat) := do
-  -- The reference refuses an input of `2^32` bytes or more.
+  -- [The reference][decode] refuses an input of `2^32` bytes or more.
+  --
+  -- [decode]: https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/container.py#L195-L198
   --
   -- Serialization never writes one, since four-byte offsets could not address it.
   if data.size ≥ 2 ^ (8 * bytesPerOffset) then throw (.offsetOverflow data.size)
