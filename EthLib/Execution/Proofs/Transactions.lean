@@ -19,6 +19,7 @@ public import EthLib.Execution.Proofs.Transactions.NoncesFit
 public import EthLib.Execution.Proofs.Transactions.Noninterference
 public import EthLib.Execution.Proofs.Transactions.NoninterferenceRun
 public import EthLib.Execution.Proofs.Transactions.Depth
+public import EthLib.Execution.Proofs.Transactions.MemoryBound
 public import EthLib.Execution.Proofs.Transactions.Observe
 public import EthLib.Execution.Proofs.Transactions.Overflow
 public import EthLib.Execution.Proofs.Transactions.Overrides

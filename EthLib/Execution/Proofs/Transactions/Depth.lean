@@ -13,7 +13,7 @@ A transaction starts its message at depth 0.
 
 So every frame of its run is within the depth limit, and an observer sees no deeper frame.
 
-From Fusaka, the cap of [EIP-7825][eip7825] bounds the gas of each frame by `2^24`.
+From Fusaka, the cap of [EIP-7825][eip7825] bounds by `2^24` the gas of each frame, memory included.
 
 From Berlin, each level pays at least 100 and passes on all but one 64th, by [EIP-150][eip150].
 
@@ -101,10 +101,10 @@ private theorem processMessageCallWith_inv [LawfulGasMeter Meter] {fork : Fork}
     (commit : ∀ meter : Meter, GasMeter.gasHeld (GasMeter.commit meter) ≤ GasMeter.gasHeld meter)
     (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
     (keeps : ∀ evm result s, P evm.message.depth evm.message.gas →
-      GasMeter.gasHeld evm.gas ≤ evm.message.gas → inv s → inv (f (.step evm result) s))
+      framePotential evm ≤ evm.message.gas → inv s → inv (f (.step evm result) s))
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
     (closed : ∀ (evm caller : Evm fork Meter) message resume,
-      P evm.message.depth evm.message.gas → GasMeter.gasHeld evm.gas ≤ evm.message.gas →
+      P evm.message.depth evm.message.gas → framePotential evm ≤ evm.message.gas →
       step fork evm = .ok (.child caller message resume) → P message.depth message.gas)
     (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
     (chainId : Nat) (message : Message fork) (holds : P message.depth message.gas)
@@ -153,10 +153,10 @@ private theorem runTransactionWith_inv [LawfulGasMeter Meter] {fork : Fork}
     (commit : ∀ meter : Meter, GasMeter.gasHeld (GasMeter.commit meter) ≤ GasMeter.gasHeld meter)
     (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
     (keeps : ∀ evm result s, P evm.message.depth evm.message.gas →
-      GasMeter.gasHeld evm.gas ≤ evm.message.gas → inv s → inv (f (.step evm result) s))
+      framePotential evm ≤ evm.message.gas → inv s → inv (f (.step evm result) s))
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
     (closed : ∀ (evm caller : Evm fork Meter) message resume,
-      P evm.message.depth evm.message.gas → GasMeter.gasHeld evm.gas ≤ evm.message.gas →
+      P evm.message.depth evm.message.gas → framePotential evm ≤ evm.message.gas →
       step fork evm = .ok (.child caller message resume) → P message.depth message.gas)
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules)
@@ -337,7 +337,7 @@ theorem gasAtDepth_txMax_lt : gasAtDepth TX_MAX_GAS_LIMIT 501 < 100 := by
 
 The transaction must give its message at most `G` execution gas.
 
-The record may use that a frame at depth `d` holds at most `gasAtDepth G d` gas.
+The record may use that a frame at depth `d` holds at most `gasAtDepth G d` gas, memory included.
 
 It may also use that its depth is 0, or that the bound of the level above is at least 100.
 
@@ -347,8 +347,8 @@ The record of the refund of the authorizations must keep the invariant at any re
 theorem processTransactionWith_inv_of_gasAtDepth {fork : Fork} (hfork : .berlin ≤ fork)
     {G : Nat} (inv : σ → Prop)
     (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
-    (keeps : ∀ {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) result s,
-      GasMeter.gasHeld evm.gas ≤ gasAtDepth G evm.message.depth →
+    (keeps : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] (evm : Evm fork Meter)
+      result s, framePotential evm ≤ gasAtDepth G evm.message.depth →
       (evm.message.depth = 0 ∨ 100 ≤ gasAtDepth G (evm.message.depth - 1)) →
       inv s → inv (f (.step evm result) s))
     (ends : ∀ {Meter : Type} [GasMeter Meter] (child : Evm fork Meter) s, inv s →
@@ -374,11 +374,11 @@ theorem processTransactionWith_inv_of_gasAtDepth {fork : Fork} (hfork : .berlin 
       (∀ {meter after : Meter} {amount : Nat}, GasMeter.charge meter amount = .ok after →
         amount ≤ GasMeter.gasLeft meter) →
       ∀ (evm caller : Evm fork Meter) message resume,
-        P evm.message.depth evm.message.gas → GasMeter.gasHeld evm.gas ≤ evm.message.gas →
+        P evm.message.depth evm.message.gas → framePotential evm ≤ evm.message.gas →
         step fork evm = .ok (.child caller message resume) → P message.depth message.gas := by
     intro Meter _ _ charge evm caller message resume hp held h
     obtain ⟨hundred, hgas⟩ := gas_le_of_step_eq_child hfork charge h
-    have hframe := Nat.le_trans held hp.1
+    have hframe := Nat.le_trans (gasHeld_le_framePotential evm) (Nat.le_trans held hp.1)
     rw [depth_of_step_eq_child h]
     refine ⟨Nat.le_trans hgas (maxMessageCallGas_mono (Nat.sub_le_sub_right hframe 100)), ?_⟩
     exact Or.inr (by simpa using Nat.le_trans hundred hframe)
@@ -419,7 +419,7 @@ theorem allocateGas_execution_le_txMax {fork : Fork} (hfork : .fusaka ≤ fork) 
 
 /-- From Fusaka, no frame of a transaction that runs code is deeper than 501.
 
-None holds more than `2^24` execution gas.
+None holds more than `2^24` execution gas, with the price of its memory.
 
 So the depth check of a call or a creation, at 1024, never fires.
 
@@ -435,8 +435,8 @@ The record of the refund of the authorizations must keep it at any refund. -/
 theorem processTransactionWith_inv_of_fusaka {fork : Fork} (hfork : .fusaka ≤ fork)
     (inv : σ → Prop)
     (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
-    (keeps : ∀ {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) result s,
-      evm.message.depth ≤ 501 → GasMeter.gasHeld evm.gas ≤ TX_MAX_GAS_LIMIT →
+    (keeps : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] (evm : Evm fork Meter)
+      result s, evm.message.depth ≤ 501 → framePotential evm ≤ TX_MAX_GAS_LIMIT →
       inv s → inv (f (.step evm result) s))
     (ends : ∀ {Meter : Type} [GasMeter Meter] (child : Evm fork Meter) s, inv s →
       inv (f (.ended child) s))

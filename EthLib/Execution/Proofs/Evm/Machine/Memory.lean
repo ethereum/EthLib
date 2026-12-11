@@ -248,6 +248,27 @@ theorem ceil32_add_expandBy_mod (currentSize : Nat) (extensions : List (U256 × 
         rw [ceil32_of_mod (ceil32_mod _)] at rest
         omega
 
+/-- The price of the grown size is the old price plus the price of the growth. -/
+theorem memoryGasCost_add_expandBy (currentSize : Nat) (extensions : List (U256 × U256)) :
+    memoryGasCost (currentSize + (extendMemory currentSize extensions).expandBy) =
+      memoryGasCost currentSize + (extendMemory currentSize extensions).cost := by
+  have cost := extendMemory_cost currentSize extensions
+  have aligned := ceil32_add_expandBy_mod currentSize extensions
+  have above := le_ceil32 currentSize
+  have below : ceil32 currentSize < currentSize + 32 := by
+    unfold ceil32 WORD_BYTES
+    split <;> omega
+  -- The growth is a multiple of 32, so the grown size rounds up to the rounded size plus it.
+  have round : ceil32 (currentSize + (extendMemory currentSize extensions).expandBy) =
+      ceil32 currentSize + (extendMemory currentSize extensions).expandBy := by
+    unfold ceil32 WORD_BYTES at *
+    split <;> split at * <;> omega
+  have := memoryGasCost_mono (Nat.le_add_right (ceil32 currentSize)
+    (extendMemory currentSize extensions).expandBy)
+  rw [← memoryGasCost_ceil32 (currentSize + _), round]
+  rw [memoryGasCost_ceil32 currentSize] at this
+  omega
+
 /-- Memory whose size is a multiple of 32 keeps that property when it grows for a list of ranges. -/
 theorem size_memoryExtend_mod {memory : ByteArray} (h : memory.size % 32 = 0)
     (extensions : List (U256 × U256)) :

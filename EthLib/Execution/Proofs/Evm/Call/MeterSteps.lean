@@ -70,8 +70,12 @@ variable {Q : Meter → Meter → Prop}
 theorem toChargeRules (rules : MeterRules Q) :
     ChargeRules (fork := fork) (fun a b : Evm fork Meter => Q a.gas b.gas) where
   trans := rules.trans
-  static _ gas _ := gas ▸ rules.refl _
+  static _ gas _ _ := gas ▸ rules.refl _
   charge h := rules.charge h
+  chargeMemory h := by
+    -- The charge of execution gas sets the meter, and the growth of memory leaves it alone.
+    obtain ⟨_, hm, rfl⟩ := chargeGasAndMemory_eq_ok_iff.mp h
+    exact rules.charge hm
   tstore _ _ _ _ := rules.refl _
   log _ _ := rules.refl _
 

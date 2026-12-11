@@ -170,6 +170,14 @@ theorem le_ceil32_add_expandBy (currentSize : Nat) (ranges : List (U256 × U256)
   rw [ceil32_add_expandBy]
   exact fun r hr hnz => Nat.le_trans (le_ceil32 _) ((le_grownSize _ ranges).2 r hr hnz)
 
+/-- From a size that is a multiple of 32, the size and the growth cover every range not empty. -/
+theorem le_add_expandBy_of_mod {currentSize : Nat} (hmod : currentSize % 32 = 0)
+    (ranges : List (U256 × U256)) :
+    ∀ r ∈ ranges, r.2 ≠ 0 →
+      r.1.toNat + r.2.toNat ≤ currentSize + (extendMemory currentSize ranges).expandBy := by
+  have cover := le_ceil32_add_expandBy currentSize ranges
+  rwa [ceil32_of_mod hmod] at cover
+
 /-- The grown size is at most a bound on the size and on the rounded ends of the ranges. -/
 private theorem grownSize_le {size bound : Nat} {ranges : List (U256 × U256)} (hsize : size ≤ bound)
     (hranges : ∀ r ∈ ranges, r.2 ≠ 0 → ceil32 (r.1.toNat + r.2.toNat) ≤ bound) :
