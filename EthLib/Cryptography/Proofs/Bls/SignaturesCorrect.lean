@@ -326,6 +326,19 @@ theorem represents_keyScalar {key : BLSPubkey} {P : G1}
   obtain rfl : h.choose = P := Except.ok.inj (chosen.symm.trans valid)
   exact represents
 
+/-- The public key of a representative of `s • g1` has the scalar `s`.
+
+The key must pass key validation. -/
+theorem keyScalar_pointToPubkey {R : G1} {s : Fr} (hR : G1.Represents R s) {P : G1}
+    (valid : G1.keyValidatePoint (pointToPubkey R).bytes = .ok P) :
+    keyScalar (pointToPubkey R) = s := by
+  obtain ⟨decoded, -⟩ := G1.keyValidatePoint_eq_ok_iff.mp valid
+  -- The key is the compressed form of `R`, which decodes to a representative of `s • g1`.
+  obtain ⟨Q, hQ, represents⟩ := G1.uncompress_compress_of_represents hR
+  change G1.uncompress (G1.compress R) = .ok P at decoded
+  obtain rfl : Q = P := Except.ok.inj (hQ.symm.trans decoded)
+  exact (represents_keyScalar valid).unique represents
+
 /-- The scalar of the public key of a secret key is that secret key. -/
 theorem keyScalar_skToPk (sk : SecretKey) : keyScalar (skToPk sk) = sk.val := by
   obtain ⟨P, hP, hrep⟩ := skToPk_checks sk

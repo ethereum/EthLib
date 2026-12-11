@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.Safety
 public import EthLib.Consensus.Proofs.Transition.ForkVersions
 public import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
 public import EthLib.Consensus.Proofs.SignatureChecks
+public import EthLib.Cryptography.Proofs.Bls.SignaturesCorrect
 import EthLib.Consensus.Proofs.Containers.Misc
 import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 
@@ -836,6 +837,23 @@ theorem payloadAttestationCalls_deposited {g a : ForkedBeaconState preset}
   exact block.frame_syncAggregate.pubkeysPrefix.subset
     (by rw [operated, ← checkedEq]; exact member)
 
+/-- The committee of an accepted sync check is the current one of a state that the run reaches.
+
+That state is the one before the block of the check. -/
+private theorem syncAggregateChecks_currentSyncCommittee {g a : ForkedBeaconState preset}
+    {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
+    (hpair : pair ∈ syncAggregateChecks run) :
+    ∃ (c : CheckSite run) (altair : .altair ≤ c.fork),
+      Nonempty (Run config checks g ⟨c.fork, c.before⟩) ∧
+        pair.1 = (c.before.currentSyncCommittee altair).value := by
+  obtain ⟨c, block, -, altair, rfl⟩ := hpair
+  -- The steps before the sync aggregate keep the committee of the state before the block.
+  have same : block.operated.currentSyncCommittee altair = c.before.currentSyncCommittee altair :=
+    (processOperations_currentSyncCommittee altair block.operatedOk).trans
+      (OperationsInput.currentSyncCommittee_eq altair (.of_run block.input))
+  obtain ⟨pre, -, -⟩ := run.contains_split _ c.member
+  exact ⟨c, altair, ⟨pre⟩, by rw [same]⟩
+
 /-- From Altair, take an accepted sync check in a run from genesis.
 
 Each key of the sync committee that it reads is the key of a deposit of the run.
@@ -856,14 +874,9 @@ theorem syncAggregateChecks_deposited {g a : ForkedBeaconState preset}
       data.pubkey = key ∧
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
-  obtain ⟨c, block, -, altair, rfl⟩ := hpair
-  -- The steps before the sync aggregate keep the committee of the state before the block.
-  have same : block.operated.currentSyncCommittee altair = c.before.currentSyncCommittee altair :=
-    (processOperations_currentSyncCommittee altair block.operatedOk).trans
-      (OperationsInput.currentSyncCommittee_eq altair (.of_run block.input))
+  obtain ⟨c, altair, ⟨pre⟩, same⟩ := syncAggregateChecks_currentSyncCommittee hpair
   rw [same] at hkey
   -- On a run from genesis, each key of the current sync committee is in the registry.
-  obtain ⟨pre, -, -⟩ := run.contains_split _ c.member
   have member := (pre.syncCommittee_keys
     ⟨eth1BlockHash, eth1Timestamp, deposits, phase0, initialized⟩ altair).1 key hkey
   exact c.deposited initialized member
@@ -895,6 +908,129 @@ theorem syncAggregateChecks_deposited_of_le_half [NeZero preset.SYNC_COMMITTEE_S
   -- Those keys are keys of the committee.
   syncAggregateChecks_deposited initialized hpair
     (syncParticipantPubkeys_mem_of_le_half read half hkey)
+
+/-- A sum of keys that succeeds is the key of a point of the sum of their scalars.
+
+It is private: its base file, `Consensus/Proofs/SyncCommittee.lean`, does not import the BLS proofs.
+-/
+private theorem aggregatePubkeys_represents {keys : Array BLSPubkey} {aggregate : BLSPubkey}
+    (ok : aggregatePubkeys keys = .ok aggregate) :
+    ∃ Q, Signatures.aggregatePubkeyPoint keys = .ok Q ∧ aggregate = Signatures.pointToPubkey Q ∧
+      G1.Represents Q (keys.toList.map Signatures.keyScalar).sum := by
+  simp only [aggregatePubkeys, mapError_ok_iff, Signatures.ethAggregatePubkeys, bind_ok_iff,
+    pure, Except.pure, Except.ok.injEq] at ok
+  obtain ⟨Q, summed, rfl⟩ := ok
+  exact ⟨Q, summed, rfl, Signatures.represents_of_aggregatePubkeyPoint (by simpa using summed)⟩
+
+/-- The keys that a sync check reads sum to its signers, when their key sum has a value.
+
+The aggregate key of the committee must be the aggregate of its keys. -/
+theorem syncParticipantPubkeys_represents {committee : SyncCommittee preset}
+    {bits : Bitvector preset.SYNC_COMMITTEE_SIZE.toNat}
+    (aggregated : aggregatePubkeys committee.pubkeys.toArray = .ok committee.aggregatePubkey)
+    {keys : Array BLSPubkey} (ok : syncParticipantPubkeys committee bits = .ok keys)
+    {P : G1} (summed : Signatures.aggregatePubkeyPoint keys = .ok P) :
+    -- The key sum is a point of the sum of the scalars of the members whose bit is set.
+    G1.Represents P ((((committee.pubkeys.toArray.zip bits.bits.toArray).filter (·.2)).map
+      (·.1)).toList.map Signatures.keyScalar).sum := by
+  have represents := Signatures.represents_of_aggregatePubkeyPoint (keys := keys.toList)
+    (by simpa using summed)
+  obtain ⟨Q, -, aggregateEq, all⟩ := aggregatePubkeys_represents aggregated
+  replace all : G1.Represents Q (committee.pubkeys.toList.map Signatures.keyScalar).sum := all
+  have single (key : BLSPubkey) :
+      (#[key].toList.map Signatures.keyScalar).sum = Signatures.keyScalar key := by
+    simp
+  -- The members split into those whose bit is set and the others.
+  have zipped : (committee.pubkeys.toArray.zip bits.bits.toArray).toList.map (·.1) =
+      committee.pubkeys.toList := by
+    rw [Array.toList_zip]
+    exact List.map_fst_zip (by simp)
+  have split : ((((committee.pubkeys.toArray.zip bits.bits.toArray).filter (·.2)).map
+        (·.1)).toList.map Signatures.keyScalar).sum +
+      ((((committee.pubkeys.toArray.zip bits.bits.toArray).filter (!·.2)).map
+        (·.1)).toList.map Signatures.keyScalar).sum =
+      (committee.pubkeys.toList.map Signatures.keyScalar).sum := by
+    rw [← zipped]
+    simpa [List.map_map, Function.comp_def] using List.sum_map_filter_add_sum_map_filter_not
+      (fun x : BLSPubkey × Bool => x.2 = true) (fun x => Signatures.keyScalar x.1)
+      (committee.pubkeys.toArray.zip bits.bits.toArray).toList
+  unfold syncParticipantPubkeys at ok
+  dsimp only at ok
+  split at ok
+  · -- All members signed: the check reads the aggregate key alone.
+    rename_i signedAll
+    simp only [pure, Except.pure, Except.ok.injEq] at ok
+    subst ok
+    obtain ⟨-, valid⟩ :=
+      Signatures.aggregatePubkeyPoint_iff (keys := [committee.aggregatePubkey]).mp
+        ⟨P, by simpa using summed⟩
+    obtain ⟨point, validated⟩ := valid _ (List.mem_singleton_self _)
+    rw [aggregateEq] at validated
+    -- No member is absent, so the participants are all the members.
+    have none : ((((committee.pubkeys.toArray.zip bits.bits.toArray).filter (!·.2)).map
+        (·.1)).toList.map Signatures.keyScalar).sum = 0 := by
+      have every : ∀ b ∈ bits.bits.toList, b = true := by
+        have count : bits.bits.toList.countP id = bits.bits.toList.length := by
+          simpa using signedAll
+        intro b member
+        simpa using List.countP_eq_length.mp count b member
+      have empty : (committee.pubkeys.toArray.zip bits.bits.toArray).filter (!·.2) = #[] := by
+        apply Array.toList_inj.mp
+        simp only [Array.toList_filter, Array.toList_zip, List.filter_eq_nil_iff,
+          Bool.not_eq_eq_eq_not, Bool.not_true]
+        intro pair member
+        simp [every _ (List.of_mem_zip member).2]
+      rw [empty]
+      simp
+    rw [none, add_zero] at split
+    rw [single, aggregateEq, Signatures.keyScalar_pointToPubkey all validated] at represents
+    rwa [← split] at represents
+  · split at ok
+    · -- More than half signed: the aggregate key less the sum of the absent keys.
+      simp only [bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+      obtain ⟨absentKey, absentOk, total, totalOk, absentPoint, absentPointOk, rfl⟩ := ok
+      obtain ⟨absentSum, -, rfl, absentRep⟩ := aggregatePubkeys_represents
+        (keys := ((committee.pubkeys.toArray.zip bits.bits.toArray).filter (!·.2)).map (·.1))
+        (by simp only [aggregatePubkeys, absentOk]; rfl)
+      -- Both points decode to representatives of their sums.
+      rw [aggregateEq] at totalOk
+      obtain ⟨total', totalOk', totalRep⟩ := G1.uncompress_compress_of_represents all
+      obtain rfl : total' = total := Except.ok.inj (totalOk'.symm.trans totalOk)
+      obtain ⟨absent', absentOk', absentPointRep⟩ :=
+        G1.uncompress_compress_of_represents absentRep
+      obtain rfl : absent' = absentPoint := Except.ok.inj (absentOk'.symm.trans absentPointOk)
+      obtain ⟨-, valid⟩ := Signatures.aggregatePubkeyPoint_iff.mp ⟨P, by simpa using summed⟩
+      obtain ⟨point, validated⟩ := valid _ (List.mem_singleton_self _)
+      -- Their difference is the sum of the members that signed.
+      rw [single, Signatures.keyScalar_pointToPubkey (totalRep.add absentPointRep.neg) validated,
+        ← split, add_neg_cancel_right] at represents
+      exact represents
+    · -- At most half signed: the keys of the members that signed.
+      simp only [pure, Except.pure, Except.ok.injEq] at ok
+      subst ok
+      exact represents
+
+/-- From Altair, an accepted sync check's keys sum to its signers, when their sum has a value.
+
+The check reads a state with `altair : .altair ≤` its fork, as `syncAggregateChecks` records. -/
+theorem syncAggregateChecks_represents {g a : ForkedBeaconState preset}
+    {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    {phase0 : g.fork = .phase0}
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
+    (hpair : pair ∈ syncAggregateChecks run) {keys : Array BLSPubkey}
+    (ok : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys)
+    {P : G1} (summed : Signatures.aggregatePubkeyPoint keys = .ok P) :
+    -- The key sum is a point of the sum of the scalars of the members whose bit is set.
+    G1.Represents P ((((pair.1.pubkeys.toArray.zip pair.2.syncCommitteeBits.bits.toArray).filter
+      (·.2)).map (·.1)).toList.map Signatures.keyScalar).sum := by
+  obtain ⟨c, altair, ⟨pre⟩, same⟩ := syncAggregateChecks_currentSyncCommittee hpair
+  rw [same] at ok ⊢
+  -- On a run from genesis, the aggregate key of the current committee is that of its keys.
+  exact syncParticipantPubkeys_represents (pre.syncCommittee_aggregate
+    ⟨eth1BlockHash, eth1Timestamp, deposits, phase0, initialized⟩ altair).1 ok summed
 
 /-- From Gloas, each payload attestation of a block of the run has its accepted check and its call.
 

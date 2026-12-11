@@ -10986,7 +10986,28 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   When more than half but not all sign, it reads one point, that aggregate key less the sum of the keys of the members that did not sign.
   Tying either point to the members' keys needs the aggregate key of each sync committee of the run to be the sum of its members' keys.
   `getNextSyncCommittee_eq_ok_iff` (`Consensus/Proofs/SyncCommittee.lean`) gives that sum for each committee that a draw returns.
-  No theorem carries it along a run, so for those two cases the step stays open.
+  [`get_next_sync_committee`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/altair/beacon-chain.md#get_next_sync_committee) computes the aggregate key that way, by `eth_aggregate_pubkeys` of the drawn keys.
+  `Run.syncCommittee_aggregate` (`Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) carries it to every state `x` of a run from genesis with `altair : .altair ≤ x.fork`: `aggregatePubkeys` of the keys of the current and of the next committee of `x` returns its aggregate key.
+  The upgrade to Altair draws both committees, each rotation draws the next one, and every other step keeps both; `Run.syncCommittees_of_draw` carries any such property of a draw along the run.
+  So each key of the committee passes key validation, and their sum compresses to the aggregate key.
+  No theorem proves the converse: that a committee whose aggregate key is the aggregate of its keys comes from a draw.
+  `DirectSafety.syncAggregateChecks_represents` (`Consensus/Proofs/DirectSafety/Signatures.lean`) then ties all three cases to the members that signed, for each accepted sync check of a run from a Phase 0 genesis built from deposits; the check reads a state with `altair : .altair ≤` its fork.
+  It states that a key sum of the keys that the check reads, when that sum has a value, is a point that represents the sum of the scalars of the members whose bit is set.
+  The scalar of a key is the multiple of the generator that it encodes, when it passes key validation (`Signatures.keyScalar`).
+  `DirectSafety.syncParticipantPubkeys_represents` is the same fact for one committee whose aggregate key is the sum of its keys, with no run.
+  The statement is about the scalar that the summed point represents, because it needs the premise `summed`: the key sum of the keys that the check reads has a value.
+  When the keys of the members that signed sum to the point at infinity, the all-sign and more-than-half cases read one key, the encoding of that point, which fails key validation.
+  That key leaves no point, so `summed` fails and the theorem says nothing.
+  The BLS check rejects there either way: `fastAggregateVerify` returns false on that key by its `.error _ => false` case, and over the signers' own keys it sums to the point at infinity, which `coreVerify` rejects by key validation (steps 4 and 5).
+  So the two ways differ only in whether the key sum has a value.
+  A caller discharges `summed` from the `.error _ => false` case of `fastAggregateVerify` (`Cryptography/Bls/Signatures.lean`), when the check accepts by `fastAggregateVerify` under `SignatureChecks.bls`.
+  So `summed` is assumed, and it is false in some reachable executions, of two kinds.
+  In the first, a block carries a sync aggregate with no bit set and the signature of the point at infinity, as a proposer with no sync messages builds it.
+  `Consensus/Proofs/HonestBlock.lean` shows that the block step accepts that aggregate under its premises on the state.
+  `syncAggregateVerify` accepts the empty key list by its first disjunct, and the key sum of no key is an error, so the theorem says nothing of that check.
+  In the second, the keys of the members that sign sum to the point at infinity, for example equally many seats of a key and of its negation, which both pass key validation.
+  The all-sign and more-than-half cases then read a key that fails key validation, as above.
+  The BLS check rejects that block, so this run accepts it only under other signature checks, such as `SignatureChecks.acceptAll`; the theorem does not read `checks`.
   The aggregate game itself is proved only in a stronger model than Ethereum's hash.
   A reduction on that hash must embed the challenge in the point of every adversarial deposit and not in any point the honest key signs.
   A signing root hides both its domain and its key, so a guess per point loses a factor exponential in the number of adversarial keys of the forgery.
