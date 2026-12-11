@@ -684,7 +684,7 @@ theorem stateTransitionAcross_slot {fork : Fork} {engine : ExecutionEngine prese
 
 The facts hold at that state with some count of blocks, and after the block with one more.
 
-One more block fits the slots since the first epoch of the chain.
+It assumes that one more block fits the slots since the first epoch of the chain.
 
 What the block spends is within the allowance, and moves from the allowance into the start.
 
