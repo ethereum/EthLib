@@ -222,11 +222,6 @@ theorem initiateValidatorExit_registrations {config : Config}
         rw [queuedEq, removeValidatorPqRegistration, kept]
       rw [setValidator_registrations set, queuedRegs]
 
-/-- Credentials are compounding exactly when their first byte is the prefix `0x02`. -/
-theorem isCompoundingWithdrawalCredential_iff {credentials : Bytes32} :
-    isCompoundingWithdrawalCredential credentials = true ↔ credentials[0] = 0x02 := by
-  simp [isCompoundingWithdrawalCredential, COMPOUNDING_WITHDRAWAL_PREFIX]
-
 /-- At Heze the exit of a new compounding validator undoes its PQ registration.
 
 Its deposit adds it with no registration, and its registration request appends one.
