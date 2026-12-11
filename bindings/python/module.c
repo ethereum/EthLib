@@ -389,6 +389,20 @@ parse_uint64(
   return 0;
 }
 
+int
+parse_bytes(
+  PyObject* obj,
+  const char* name,
+  lean_object** out
+) {
+  if (!PyBytes_Check(obj)) {
+    PyErr_Format(PyExc_TypeError, "%s must be bytes", name);
+    return 1;
+  }
+  *out = mk_bytearray((const uint8_t*) PyBytes_AS_STRING(obj), (size_t) PyBytes_GET_SIZE(obj));
+  return 0;
+}
+
 /* Validate that `obj` is a `bytes` of exactly `expected` length. Returns
  * a pointer to its data on success, NULL on failure (and sets an error). */
 const uint8_t*

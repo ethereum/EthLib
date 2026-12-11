@@ -34,21 +34,6 @@ eth_discv4_accept_enr_response(
 
 /* ---- Wrappers --------------------------------------------------------- */
 
-/* Copy the Python `bytes` object `obj` into a Lean `ByteArray`, or set a TypeError naming it. */
-static int
-parse_bytes(
-  PyObject* obj,
-  const char* name,
-  lean_object** out
-) {
-  if (!PyBytes_Check(obj)) {
-    PyErr_Format(PyExc_TypeError, "%s must be bytes", name);
-    return 1;
-  }
-  *out = mk_bytearray((const uint8_t*) PyBytes_AS_STRING(obj), (size_t) PyBytes_GET_SIZE(obj));
-  return 0;
-}
-
 PyObject*
 py_discv4_decode(
   PyObject* self,
