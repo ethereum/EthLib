@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `headerNumber_eq_add_of_checkHeaders` and `headerNumber_eq_sub_of_checkHeaders` (new, `Execution/Proofs/Network/Blocks.lean`) give the number of each header of an answer that passes `checkHeaders`, from the number of its first header.
+  The header at index `i` is `i * (skip + 1)` blocks after the first in a rising answer, and that many blocks before it in a falling one.
+  `mul_le_headerNumber_of_checkHeaders` (new, same file) shows that the first number of a falling answer is at least `i * (skip + 1)` for each index `i` of the answer, so the falling form subtracts exactly.
+  `headerNumber_getElem_zero_of_checkHeaders` (new, same file) gives the number of the first header when the request starts from a number.
+
 - In Lean, `LinkWithChurn.le_of_run` (new, `Consensus/Proofs/Transition/FfgSlackChurn.lean`) bounds the churn term of a link of the current or the previous epoch, at the state that caches the roots of the last slot of a run, by twice the bound of `churnTerm_le` at the end of the run (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes the link as a premise, and follows from `stake_sdiff_processSlot_le_of_run` (new, same file), which bounds that churn term with no link.
   `stake_sdiff_getActiveValidatorIndices_processSlot` (new, same file) shows that caching the roots of a slot keeps the stake of the validators active in one epoch and not in another.
