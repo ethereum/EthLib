@@ -1,5 +1,6 @@
 module
 
+import EthLib.Serialization.Proofs.Rlp.RoundTrip
 public import EthLib.Serialization.Proofs.Rlp.Encode
 
 /-!
@@ -50,20 +51,13 @@ theorem lengthPrefix_size_le (kind : PayloadKind) (length : Nat) (pre : ByteArra
 /-- A byte string encodes to at most 9 more bytes, and at most 1 more when it has under 56. -/
 theorem encode_bytes_size_le (data e : ByteArray) (h : encode (.bytes data) = .ok e) :
     e.size ≤ data.size + 9 ∧ (data.size < 56 → e.size ≤ data.size + 1) := by
-  rw [encode, encodeBytes] at h
-  cases hSingle : isSingleLowByte data
-  · cases hPre : lengthPrefix .bytes data.size with
-    | error err => simp [hSingle, hPre, bind, Except.bind] at h
-    | ok pre =>
-      simp [hSingle, hPre, bind, Except.bind, pure, Except.pure] at h
-      subst h
-      obtain ⟨h9, h1⟩ := lengthPrefix_size_le _ _ _ hPre
-      refine ⟨by simp only [ByteArray.size_append]; omega, fun hs => ?_⟩
-      have := h1 hs
-      simp only [ByteArray.size_append]; omega
-  · simp [hSingle] at h
-    subst h
-    exact ⟨by omega, fun _ => by omega⟩
+  rw [encode] at h
+  rcases encodeBytes_ok data e h with ⟨-, rfl⟩ | ⟨-, pre, hPre, rfl⟩
+  · exact ⟨by omega, fun _ => by omega⟩
+  · obtain ⟨h9, h1⟩ := lengthPrefix_size_le _ _ _ hPre
+    refine ⟨by simp only [ByteArray.size_append]; omega, fun hs => ?_⟩
+    have := h1 hs
+    simp only [ByteArray.size_append]; omega
 
 /-- The encodings of items that are each at most `c` bytes join to at most `c` bytes per item. -/
 theorem joinEncodings_size_le (c : Nat) :
@@ -75,20 +69,12 @@ theorem joinEncodings_size_le (c : Nat) :
     subst h
     simp [ByteArray.size]
   | x :: xs, payload, hc, h => by
-    rw [joinEncodings_cons] at h
-    cases hHead : encode x with
-    | error e => simp [hHead, bind, Except.bind] at h
-    | ok head =>
-      cases hTail : joinEncodings xs with
-      | error e => simp [hHead, hTail, bind, Except.bind] at h
-      | ok tail =>
-        simp [hHead, hTail, bind, Except.bind, pure, Except.pure] at h
-        subst h
-        have h1 := hc x (by simp) head hHead
-        have h2 := joinEncodings_size_le c xs tail
-          (fun i hi => hc i (List.mem_cons_of_mem _ hi)) hTail
-        simp only [ByteArray.size_append, List.length_cons]
-        rw [Nat.mul_succ]; omega
+    obtain ⟨head, tail, hHead, hTail, rfl⟩ := joinEncodings_cons_ok x xs payload h
+    have h1 := hc x (by simp) head hHead
+    have h2 := joinEncodings_size_le c xs tail
+      (fun i hi => hc i (List.mem_cons_of_mem _ hi)) hTail
+    simp only [ByteArray.size_append, List.length_cons]
+    rw [Nat.mul_succ]; omega
 
 /-- When every item encodes, joining their encodings succeeds. -/
 theorem joinEncodings_ok :
@@ -105,13 +91,11 @@ theorem joinEncodings_ok :
 theorem encode_list_size_le (items : List Item) (payload e : ByteArray)
     (hJoin : joinEncodings items = .ok payload) (h : encode (.list items) = .ok e) :
     e.size ≤ payload.size + 9 := by
-  cases hPre : lengthPrefix .list payload.size with
-  | error err => simp [encode, hJoin, hPre, bind, Except.bind] at h
-  | ok pre =>
-    simp [encode, hJoin, hPre, bind, Except.bind, pure, Except.pure] at h
-    subst h
-    have := (lengthPrefix_size_le _ _ _ hPre).1
-    simp only [ByteArray.size_append]; omega
+  obtain ⟨payload', pre, hJoin', hPre, rfl⟩ := encode_list_ok items e h
+  rw [hJoin] at hJoin'
+  cases hJoin'
+  have := (lengthPrefix_size_le _ _ _ hPre).1
+  simp only [ByteArray.size_append]; omega
 
 /-- A prefix that exists has at least 1 byte. -/
 theorem one_le_lengthPrefix_size (kind : PayloadKind) (length : Nat) (pre : ByteArray)
@@ -136,33 +120,20 @@ theorem one_le_lengthPrefix_size (kind : PayloadKind) (length : Nat) (pre : Byte
 theorem one_le_encode_size (x : Item) (e : ByteArray) (h : encode x = .ok e) : 1 ≤ e.size := by
   cases x with
   | bytes data =>
-    rw [encode, encodeBytes] at h
-    cases hSingle : isSingleLowByte data
-    · cases hPre : lengthPrefix .bytes data.size with
-      | error err => simp [hSingle, hPre, bind, Except.bind] at h
-      | ok pre =>
-        simp [hSingle, hPre, bind, Except.bind, pure, Except.pure] at h
-        subst h
-        have := one_le_lengthPrefix_size _ _ _ hPre
-        simp only [ByteArray.size_append]; omega
-    · -- A single low byte is its own encoding, of 1 byte.
-      simp only [hSingle, ↓reduceIte, Except.ok.injEq] at h
-      subst h
-      unfold isSingleLowByte at hSingle
+    rw [encode] at h
+    rcases encodeBytes_ok data e h with ⟨hSingle, rfl⟩ | ⟨-, pre, hPre, rfl⟩
+    -- A single low byte is its own encoding, of 1 byte.
+    · unfold isSingleLowByte at hSingle
       split at hSingle
       · omega
       · cases hSingle
+    -- Any other byte string takes a prefix of at least 1 byte.
+    · have := one_le_lengthPrefix_size _ _ _ hPre
+      simp only [ByteArray.size_append]; omega
   | list items =>
-    cases hJoin : joinEncodings items with
-    | error err => simp [encode, hJoin, bind, Except.bind] at h
-    | ok payload =>
-      cases hPre : lengthPrefix .list payload.size with
-      | error err => simp [encode, hJoin, hPre, bind, Except.bind] at h
-      | ok pre =>
-        simp [encode, hJoin, hPre, bind, Except.bind, pure, Except.pure] at h
-        subst h
-        have := one_le_lengthPrefix_size _ _ _ hPre
-        simp only [ByteArray.size_append]; omega
+    obtain ⟨payload, pre, -, hPre, rfl⟩ := encode_list_ok items e h
+    have := one_le_lengthPrefix_size _ _ _ hPre
+    simp only [ByteArray.size_append]; omega
 
 /-- The joined encodings of items have at least 1 byte per item.
 
@@ -173,23 +144,15 @@ theorem joinEncodings_size_ge :
       ∀ x ∈ items, ∃ e, encode x = .ok e ∧ e.size ≤ payload.size
   | [], payload, _ => ⟨Nat.zero_le _, fun _ hx => absurd hx List.not_mem_nil⟩
   | x :: xs, payload, h => by
-    rw [joinEncodings_cons] at h
-    cases hHead : encode x with
-    | error e => simp [hHead, bind, Except.bind] at h
-    | ok head =>
-      cases hTail : joinEncodings xs with
-      | error e => simp [hHead, hTail, bind, Except.bind] at h
-      | ok tail =>
-        simp [hHead, hTail, bind, Except.bind, pure, Except.pure] at h
-        subst h
-        have h1 := one_le_encode_size x head hHead
-        obtain ⟨hLen, hMem⟩ := joinEncodings_size_ge xs tail hTail
-        refine ⟨?_, fun y hy => ?_⟩
-        · simp only [ByteArray.size_append, List.length_cons]; omega
-        · rcases List.mem_cons.mp hy with rfl | hy
-          · exact ⟨head, hHead, by simp only [ByteArray.size_append]; omega⟩
-          · obtain ⟨e, he, hle⟩ := hMem y hy
-            exact ⟨e, he, by simp only [ByteArray.size_append]; omega⟩
+    obtain ⟨head, tail, hHead, hTail, rfl⟩ := joinEncodings_cons_ok x xs payload h
+    have h1 := one_le_encode_size x head hHead
+    obtain ⟨hLen, hMem⟩ := joinEncodings_size_ge xs tail hTail
+    refine ⟨?_, fun y hy => ?_⟩
+    · simp only [ByteArray.size_append, List.length_cons]; omega
+    · rcases List.mem_cons.mp hy with rfl | hy
+      · exact ⟨head, hHead, by simp only [ByteArray.size_append]; omega⟩
+      · obtain ⟨e, he, hle⟩ := hMem y hy
+        exact ⟨e, he, by simp only [ByteArray.size_append]; omega⟩
 
 /-- The encoding of a list has more bytes than the list has items.
 
@@ -197,20 +160,13 @@ Each item of the list encodes, to fewer bytes than the list. -/
 theorem encode_list_size_gt (items : List Item) (e : ByteArray)
     (h : encode (.list items) = .ok e) :
     items.length < e.size ∧ ∀ x ∈ items, ∃ ex, encode x = .ok ex ∧ ex.size < e.size := by
-  cases hJoin : joinEncodings items with
-  | error err => simp [encode, hJoin, bind, Except.bind] at h
-  | ok payload =>
-    cases hPre : lengthPrefix .list payload.size with
-    | error err => simp [encode, hJoin, hPre, bind, Except.bind] at h
-    | ok pre =>
-      simp [encode, hJoin, hPre, bind, Except.bind, pure, Except.pure] at h
-      subst h
-      -- The prefix adds at least 1 byte before the joined encodings.
-      have hpre := one_le_lengthPrefix_size _ _ _ hPre
-      obtain ⟨hLen, hMem⟩ := joinEncodings_size_ge items payload hJoin
-      refine ⟨by simp only [ByteArray.size_append]; omega, fun x hx => ?_⟩
-      obtain ⟨ex, hex, hle⟩ := hMem x hx
-      exact ⟨ex, hex, by simp only [ByteArray.size_append]; omega⟩
+  obtain ⟨payload, pre, hJoin, hPre, rfl⟩ := encode_list_ok items e h
+  -- The prefix adds at least 1 byte before the joined encodings.
+  have hpre := one_le_lengthPrefix_size _ _ _ hPre
+  obtain ⟨hLen, hMem⟩ := joinEncodings_size_ge items payload hJoin
+  refine ⟨by simp only [ByteArray.size_append]; omega, fun x hx => ?_⟩
+  obtain ⟨ex, hex, hle⟩ := hMem x hx
+  exact ⟨ex, hex, by simp only [ByteArray.size_append]; omega⟩
 
 /-- The prefix of a length fails only on a length of `2^64` or more. -/
 theorem lengthPrefix_error (kind : PayloadKind) (length : Nat) (err : RlpError)
