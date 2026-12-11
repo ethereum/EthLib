@@ -813,20 +813,15 @@ theorem activeStep_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
     simp [isActiveValidator_getValidatorFromDeposit]
   · rfl
 
-/-- Before Altair, a new validator is never active, so adding it keeps activity. -/
-private theorem keeps_addValidatorToRegistry (before : fork < .altair)
-    {pubkey : Cryptography.Bls.BLSPubkey}
+/-- A new validator is never active, so adding it keeps activity. -/
+private theorem keeps_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
     Keeps state after := by
   have step := activeStep_addValidatorToRegistry computed
-  have notAltair : ¬Fork.altair ≤ fork := Nat.not_le_of_lt before
-  unfold addValidatorToRegistry at computed
-  simp only [notAltair, ↓reduceDIte] at computed
-  split at computed
-  · cases computed
-    exact ⟨⟨rfl, rfl, rfl⟩, step.2, step.1⟩
-  · cases computed
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok computed
+  -- The result of the run keeps the mixes and the pending attestations of the state.
+  exact ⟨⟨rfl, rfl, rfl⟩, step.2, step.1⟩
 
 /-- Before Altair, a deposit is a block frame that keeps the activity and the pending attestations.
 
@@ -850,7 +845,7 @@ theorem pendingFrame_processDeposit (before : fork < .altair) {deposit : Deposit
     rcases applyPendingDeposit_cases applied with rfl | ⟨_, raised⟩ | ⟨_, added⟩
     · exact Keeps.refl _
     · exact keeps_increaseBalance raised
-    · exact keeps_addValidatorToRegistry before added
+    · exact keeps_addValidatorToRegistry added
   exact PendingFrame.of_keeps frame (kept.trans parts)
 
 private theorem pendingFrame_processVoluntaryExit {signed : SignedVoluntaryExit}

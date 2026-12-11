@@ -1292,6 +1292,13 @@ theorem AddValidatorRun.position_eq_size {pubkey : BLSPubkey} {withdrawalCredent
   · exact position
   · rw [position, holds]
 
+/-- With the position at the size of the balances, the amount is pushed onto the balances. -/
+theorem AddValidatorRun.balances_eq_push {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
+    {amount : Gwei} (run : AddValidatorRun state pubkey withdrawalCredentials amount)
+    (atEnd : run.position = state.balances.data.size) :
+    run.balances.data = state.balances.data.push amount :=
+  Array.ext_getElem? fun i => by rw [run.balancesOk, Array.getElem?_push, atEnd]
+
 /-- A new validator gives a run whose result is the state it returns. -/
 theorem addValidatorToRegistry_ok {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
     {amount : Gwei}
@@ -1404,35 +1411,31 @@ theorem addValidatorToRegistryAltair_eth1 {altair : .altair ≤ fork} {pubkey : 
     (computed : addValidatorToRegistryAltair state altair pubkey withdrawalCredentials amount =
       .ok after) :
     after.eth1DepositIndex = state.eth1DepositIndex ∧ after.eth1Data = state.eth1Data := by
-  unfold addValidatorToRegistryAltair at computed
-  simp only [liftAccessor_ok, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
+  -- From Altair the step runs the Altair step.
+  have lifted : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after :=
+    (dite_eq_left altair).trans computed
+  obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok lifted
   exact ⟨rfl, rfl⟩
-
-/-- From Altair, a new validator keeps one balance for each validator. -/
-theorem balancesMatch_addValidatorToRegistryAltair {altair : .altair ≤ fork} {pubkey : BLSPubkey}
-    {withdrawalCredentials : Bytes32} {amount : Gwei}
-    (computed : addValidatorToRegistryAltair state altair pubkey withdrawalCredentials amount =
-      .ok after) (holds : BalancesMatch state) : BalancesMatch after := by
-  unfold addValidatorToRegistryAltair at computed
-  simp only [liftAccessor_ok, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, _, validators, validatorsOk, balances, balancesOk, _, _, _, _, _, _, rfl⟩ := computed
-  unfold BalancesMatch at holds ⊢
-  rw [setOrAppendRooted_size validatorsOk, setOrAppendList_size balancesOk, holds]
 
 /-- A new validator keeps one balance for each validator. -/
 theorem balancesMatch_addValidatorToRegistry {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after)
     (holds : BalancesMatch state) : BalancesMatch after := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · exact balancesMatch_addValidatorToRegistryAltair computed holds
-  · split at computed
-    · cases computed
-      unfold BalancesMatch at holds ⊢
-      simp only [Array.size_push, RootedForkList.data_push, holds]
-    · cases computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
+  -- The new balance goes at the size of the registry, which is the size of the balances.
+  have pushed := run.balances_eq_push ((run.position_eq_size holds).trans holds.symm)
+  unfold BalancesMatch at holds ⊢
+  -- The registry and the balances each gain one entry.
+  rw [pushed, run.validatorsOk, Array.size_push, Array.size_push, holds]
+
+/-- From Altair, a new validator keeps one balance for each validator. -/
+theorem balancesMatch_addValidatorToRegistryAltair {altair : .altair ≤ fork} {pubkey : BLSPubkey}
+    {withdrawalCredentials : Bytes32} {amount : Gwei}
+    (computed : addValidatorToRegistryAltair state altair pubkey withdrawalCredentials amount =
+      .ok after) (holds : BalancesMatch state) : BalancesMatch after :=
+  -- From Altair the step runs the Altair step.
+  balancesMatch_addValidatorToRegistry ((dite_eq_left altair).trans computed) holds
 
 /-- A new validator joins the end of the registry. -/
 theorem addValidatorToRegistry_validators_eq_push {pubkey : BLSPubkey}
@@ -1482,42 +1485,43 @@ theorem addValidatorToRegistry_push {pubkey : BLSPubkey}
       after.balances.data = state.balances.data.push amount := by
   obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
   -- The balance goes at the size of the registry, which is the size of the balances.
-  have atBalances : run.position = state.balances.data.size :=
-    (run.position_eq_size holds).trans holds.symm
-  refine ⟨run.validatorsOk, Array.ext_getElem? fun i => ?_⟩
-  rw [run.balancesOk, Array.getElem?_push, atBalances]
+  exact ⟨run.validatorsOk, run.balances_eq_push ((run.position_eq_size holds).trans holds.symm)⟩
 
 /-- A new validator raises the sum of the balances by at most its amount. -/
 theorem balanceSum_addValidatorToRegistry_le {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
     balanceSum after ≤ balanceSum state + amount.toNat := by
-  unfold addValidatorToRegistry at computed
-  split at computed
-  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨index, _, _, _, balances, balancesOk, _, _, _, _, _, _, rfl⟩ := computed
-    unfold setOrAppendList at balancesOk
-    split at balancesOk
-    · simp only [appendWithinLimit] at balancesOk
-      split at balancesOk
-      · cases balancesOk
-        simp [balanceSum]
-      · cases balancesOk
-    · split at balancesOk
-      · rename_i inside
-        cases balancesOk
-        -- Overwriting one balance raises the sum by at most the amount.
-        unfold balanceSum
-        simp only [Array.toList_set, List.map_set]
-        have := sum_set_add (l := state.balances.data.toList.map (·.toNat))
-          (i := index.toNat) (by simpa using inside) amount.toNat
-        omega
-      · cases balancesOk
-  · split at computed
-    · cases computed
-      simp [balanceSum]
-    · cases computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
+  -- The sum after is the sum of the balances of the run.
+  show (run.balances.data.toList.map (·.toNat)).sum ≤
+    (state.balances.data.toList.map (·.toNat)).sum + amount.toNat
+  by_cases inside : run.position < state.balances.data.size
+  · -- Below the size of the balances, the amount replaces the balance at the position.
+    have replaced : run.balances.data = state.balances.data.set run.position amount inside :=
+      Array.ext_getElem? fun i => by
+        rw [run.balancesOk, Array.getElem?_set]
+        by_cases same : i = run.position
+        · simp [same]
+        · simp [same, Ne.symm same]
+    simp only [replaced, Array.toList_set, List.map_set]
+    -- Overwriting one balance raises the sum by at most the amount.
+    have := sum_set_add (l := state.balances.data.toList.map (·.toNat))
+      (i := run.position) (by simpa using inside) amount.toNat
+    omega
+  · have atEnd : run.position = state.balances.data.size := by
+      refine Nat.le_antisymm (Nat.le_of_not_lt fun past => ?_) (Nat.le_of_not_lt inside)
+      -- The balances after hold the amount at the position, so the position is below their size.
+      have held := run.balancesOk run.position
+      rw [ite_eq_left rfl] at held
+      have below := (Array.getElem?_eq_some_iff.mp held).1
+      -- The balances before have no entry at their size, so neither do the balances after.
+      have missing := run.balancesOk state.balances.data.size
+      rw [ite_eq_right (Nat.ne_of_lt past), Array.getElem?_eq_none (Nat.le_refl _)] at missing
+      have := Array.getElem?_eq_none_iff.mp missing
+      omega
+    -- At the size of the balances the amount is pushed, so the sum grows by the amount.
+    simp [run.balances_eq_push atEnd]
 
 /-- A new validator keeps the deposit data and the next deposit index. -/
 theorem addValidatorToRegistry_eth1 {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
@@ -1541,15 +1545,13 @@ theorem applyDeposit_new_valid {pubkey : BLSPubkey} {withdrawalCredentials : Byt
       after.balances.data = state.balances.data.push amount := by
   have notElectra : ¬Fork.pectra ≤ fork := fun le =>
     Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (Nat.lt_trans before (by decide)) le)
-  have notAltair : ¬Fork.altair ≤ fork := fun le => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le before le)
   have notHeze : ¬Fork.hegota ≤ fork := fun le =>
     Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (Nat.lt_trans before (by decide)) le)
   simp only [applyDeposit, notElectra, ↓reduceDIte, applyPendingDeposit, new, valid, bind,
-    Except.bind, ↓reduceIte, addValidatorToRegistry, notAltair, notHeze, false_and] at computed
-  split at computed
-  · cases computed
-    exact ⟨rfl, rfl⟩
-  · cases computed
+    Except.bind, ↓reduceIte, notHeze, false_and] at computed
+  obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
+  -- Before Altair the new balance goes at the size of the balances.
+  exact ⟨run.validatorsOk, run.balances_eq_push (run.positionBefore before)⟩
 
 /-- Before Electra, a deposit to a new key with an invalid signature changes nothing. -/
 theorem applyDeposit_new_invalid {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}

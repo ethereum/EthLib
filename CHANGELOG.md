@@ -3433,6 +3433,30 @@ Not yet released.
   The check then breaks the same 2 proofs of `Consensus/Proofs/Transition/Totality/PendingDeposits.lean`, against 13 before.
   No other existing statement changes.
 
+- In Lean, the last proofs that unfolded the new-validator step to read its writes now read `AddValidatorRun` instead ([#5956](https://github.com/ethereum/EthLib/issues/5956)).
+  Outside `Consensus/Proofs/Transition/Operations.lean`, 3 proofs unfolded the step and read its body.
+  `keeps_addValidatorToRegistry` (`Consensus/Proofs/Transition/Committees.lean`) and `addValidatorToRegistry_matches` (`Consensus/Proofs/Transition/Totality/PendingDeposits.lean`) now take the run with `obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed` and read its fields by name.
+  `addValidatorToRegistry_exists_ok` (`Consensus/Proofs/Transition/Totality/PendingDeposits.lean`) now builds the run that pushes the new entry onto the end of each list, and cites `addValidatorToRegistry_eq_result`.
+  In `Consensus/Proofs/Transition/Operations.lean`, `balancesMatch_addValidatorToRegistry`, `balanceSum_addValidatorToRegistry_le` and `applyDeposit_new_valid` unfolded the step, and now read the run.
+  `addValidatorToRegistryAltair_eth1` and `balancesMatch_addValidatorToRegistryAltair` unfolded the step from Altair.
+  From Altair the new-validator step runs the Altair step, so they now read the run.
+  `AddValidatorRun.balances_eq_push` states that with the position at the size of the balances, the balances after the deposit are those before with the amount pushed.
+  `addValidatorToRegistry_push`, `balancesMatch_addValidatorToRegistry`, `balanceSum_addValidatorToRegistry_le` and `applyDeposit_new_valid` cite it.
+  Only `addValidatorToRegistry_ok` and `addValidatorToRegistry_eq_result` now unfold the step, since they relate it to the run.
+  The experiments of #5988 ran again on commit `2b4190bd`, master against this change, with the same change to the step on both sides.
+  In the first, the state gains a Heze list with one number for each validator.
+  From Heze a new validator gets 0 in it, written after the inactivity scores.
+  The run gains the list and its fact as two fields.
+  It then breaks 3 proofs outside `Consensus/Proofs/Transition/Operations.lean`, against 4 on master, and 2 in it, against 5.
+  `addValidatorToRegistry_matches` no longer breaks.
+  In the second, a Heze check comes before the writes, as its own function that can fail and writes nothing.
+  The run gains its fact as a field.
+  It then breaks 1 proof outside `Consensus/Proofs/Transition/Operations.lean`, against 2 on master, and 2 in it, against 5.
+  The 2 in it are `addValidatorToRegistry_ok` and `addValidatorToRegistry_eq_result`.
+  `addValidatorToRegistry_exists_ok` still breaks in both, since a run of the changed step has a new field, which the proof must fill.
+  The private `keeps_addValidatorToRegistry` no longer takes a fork before Altair, which the run does not need.
+  No other existing statement changes.
+
 ### Changes that break callers
 
 - The block rewards of the Beacon API report what the slashings of a block pay its proposer: the whole whistleblower reward of each validator that they slash ([#6089](https://github.com/ethereum/EthLib/pull/6089)).
