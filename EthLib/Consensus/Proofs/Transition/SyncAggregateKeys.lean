@@ -28,7 +28,11 @@ variable {preset : Preset}
 
 The aggregate key of the committee must be the aggregate of its keys.
 
-Then each member key passes key validation, so each of their scalars is the one that it encodes. -/
+Then each member key passes key validation, so each of their scalars is the one that it encodes.
+
+When the signers' scalars sum to 0, the first two cases read the encoding of the point at infinity.
+
+That key fails key validation, and its scalar is the fallback 0. -/
 theorem syncParticipantPubkeys_keyScalar_sum {committee : SyncCommittee preset}
     {bits : Bitvector preset.SYNC_COMMITTEE_SIZE.toNat}
     (aggregated : aggregatePubkeys committee.pubkeys.toArray = .ok committee.aggregatePubkey)

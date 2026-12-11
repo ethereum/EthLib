@@ -911,7 +911,9 @@ theorem syncAggregateChecks_deposited_of_le_half [NeZero preset.SYNC_COMMITTEE_S
 
 /-- From Altair, take an accepted sync check in a run from genesis.
 
-The scalars of the keys that it reads sum to the scalars of the members whose bit is set. -/
+The scalars of the keys that it reads sum to the scalars of the members whose bit is set.
+
+When those sum to 0, the check may read the encoding of the point at infinity, of scalar 0. -/
 theorem syncAggregateChecks_keyScalar_sum {g a : ForkedBeaconState preset}
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
     {phase0 : g.fork = .phase0}
@@ -947,8 +949,11 @@ theorem syncAggregateChecks_represents {g a : ForkedBeaconState preset}
     {P : G1} (summed : Signatures.aggregatePubkeyPoint keys = .ok P) :
     G1.Represents P ((((pair.1.pubkeys.toArray.zip pair.2.syncCommitteeBits.bits.toArray).filter
       (·.2)).map (·.1)).toList.map Signatures.keyScalar).sum := by
-  rw [← syncAggregateChecks_keyScalar_sum initialized hpair ok]
-  exact Signatures.represents_of_aggregatePubkeyPoint (by simpa using summed)
+  obtain ⟨c, altair, ⟨pre⟩, same⟩ := syncAggregateChecks_currentSyncCommittee hpair
+  rw [same] at ok ⊢
+  -- On a run from genesis, the aggregate key of the current committee is that of its keys.
+  exact syncParticipantPubkeys_represents (pre.syncCommittee_aggregate
+    ⟨eth1BlockHash, eth1Timestamp, deposits, phase0, initialized⟩ altair).1 ok summed
 
 /-- From Gloas, each payload attestation of a block of the run has its accepted check and its call.
 
