@@ -1643,7 +1643,6 @@ theorem processAttestation_balanceDown {attestation : Attestation preset fork} {
   have kept := kept_processAttestation computed read other
   ⟨kept.1, Steady.proposer apart kept.2.1⟩
 
-
 /-! ## What a slashing pays the proposer -/
 
 /-- A slashing keeps the slot and the proposer of the slot.
@@ -1671,8 +1670,7 @@ theorem balance_slashValidator_proposer {slashedIndex proposer : ValidatorIndex}
     (other : slashedIndex.toNat ≠ proposer.toNat)
     (held : state.balances.data[proposer.toNat]? = some balance) :
     ∃ paid, after.balances.data[proposer.toNat]? = some paid ∧
-      paid.toNat = balance.toNat + (validator.effectiveBalance /
-        (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat := by
+      paid.toNat = balance.toNat + (whistleblowerReward preset fork validator).toNat := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
   -- The slashing reads the proposer of the slot, since the steps after that read keep it.
   have cancelled : Steady run.last after := by
@@ -1683,34 +1681,11 @@ theorem balance_slashValidator_proposer {slashedIndex proposer : ValidatorIndex}
     rw [Steady.proposer apart cancelled, getBeaconProposerIndex_increaseBalance run.lastOk,
       getBeaconProposerIndex_increaseBalance run.raisedOk, run.proposerOk] at kept
     exact Except.ok.inj kept
-  -- The exit keeps the balances and the effective balance of the slashed validator.
-  obtain ⟨balances, -, -, exited, exitedFound, effective⟩ :=
-    effectiveBalance_initiateValidatorExit found run.exitedOk
-  rw [run.validatorOk, Except.ok.injEq] at exitedFound
-  subst exitedFound
-  have shareOk := run.rewardOk
-  have lastOk := run.lastOk
-  have loweredOk := run.loweredOk
-  rw [effective] at shareOk lastOk loweredOk
-  have bound := UInt64.le_iff_toNat_le.mpr (proposerShare_le shareOk)
-  obtain ⟨_, markedEq⟩ := setValidator_ok run.markedOk
-  have start : ({ run.marked with slashings := run.slashings } :
-      BeaconState preset fork).balances.data[proposer.toNat]? = some balance := by
-    show run.marked.balances.data[proposer.toNat]? = _
-    rw [markedEq]
-    show run.exited.balances.data[proposer.toNat]? = _
-    rw [balances]
-    exact held
   -- The penalty falls on the slashed validator, and the proposer earns its share, then the rest.
-  obtain ⟨penalized, penalizedAt, penalizedValue⟩ := balance_decreaseBalance loweredOk start
-  obtain ⟨rewarded, rewardedAt, rewardedValue⟩ := balance_increaseBalance run.raisedOk penalizedAt
-  obtain ⟨paid, paidAt, paidValue⟩ := balance_increaseBalance lastOk rewardedAt
-  refine ⟨paid, by rw [done, run.balances_result]; exact paidAt, ?_⟩
-  rw [ite_eq_right other] at penalizedValue
-  rw [same, ite_eq_left rfl] at rewardedValue
-  rw [Option.getD_none, same, ite_eq_left rfl] at paidValue
-  rw [paidValue, rewardedValue, penalizedValue, UInt64.toNat_sub_of_le _ _ bound]
-  rw [UInt64.le_iff_toNat_le] at bound
+  have bound := proposerShare_le (run.proposerShare_ok found)
+  obtain ⟨paid, paidAt, paidValue⟩ := run.balance_result found held
+  refine ⟨paid, by rw [done]; exact paidAt, ?_⟩
+  simp only [other, Option.getD_none, same, ↓reduceIte] at paidValue
   omega
 
 end EthLib.Consensus

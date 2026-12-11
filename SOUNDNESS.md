@@ -9849,9 +9849,11 @@ From Altair the sync aggregate part is the share of the proposer that the sync a
 Each slashing part is what the slashings of its kind pay the proposer, which is the whistleblower of the slashings of its block.
 For each validator that they slash, that is the whole whistleblower reward, read in the state before its slashing.
 The reward is the effective balance of the validator over the whistleblower reward quotient of the fork.
+`whistleblowerReward` (`Consensus/Mutators.lean`) computes it, and `slashValidator` pays it with the same definition.
 `proposerSlashingReward_eq_ok_iff` shows that a proposer slashing adds that reward for the validator that it slashes, also when that validator is the proposer.
 `attesterSlashingReward_eq_ok_iff` and `attesterSlashingIndexReward_eq_ok_iff` show that an attester slashing adds it for each validator in both attestations that the state before the slashing can slash.
-A validator that an earlier slashing of the block slashed cannot be slashed again, so it adds nothing.
+A validator that an earlier slashing of the block slashed cannot be slashed again, so it adds nothing, as `attesterSlashingIndexReward_of_slashed` shows.
+`slashingIndices_nodup` shows that an attester slashing names each validator once.
 `blockRewards_slashings` shows that the two slashing parts are these sums over the slashings of the block, and `blockRewards_proposerSlashings_of_single` gives the part of a block with one proposer slashing.
 `processBlock` itself runs these steps through `stateBeforeOperations`; `processBlock_stateBeforeOperations` shows that it then runs its operations and its sync aggregate on that state.
 `stateBeforeOperations_ok_iff` shows that this state is the input that `processBlock` gives its operations, and `blockRewardsResponse_ok` that an answer is the JSON of `blockRewards`.
@@ -9859,6 +9861,7 @@ A validator that an earlier slashing of the block slashed cannot be slashed agai
 `blockRewards_syncAggregate` shows that from Altair the sync part is the share of the step times the number of signatures, and `blockRewards_of_lt_altair` that before Altair the sync and attestation parts are zero.
 `blockRewards_balance` shows that the operations and the sync aggregate raise the proposer's balance by exactly the total.
 Its proof reads each slashing exactly: by `balance_slashValidator_proposer` (`Consensus/Proofs/Transition/BalanceNotRaisedBlock.lean`), a slashing of another validator pays the proposer of the slot the whole whistleblower reward.
+That theorem and `balance_slashValidator` both read the balances from `SlashValidatorRun.balance_result` (`Consensus/Proofs/Mutators.lean`).
 It assumes that the proposer has a balance, and that the block does not slash it, holds no deposit to its key before Electra and, from Electra to Fulu, no consolidation request from its key; the last three change the balance by other amounts.
 It also assumes that the proposer holds no seat in the sync committee, whose reward or penalty its balance would add, and that the mixes span more than the seed lookahead plus two epochs, so that every step reads the same proposer.
 `blockRewards_error_of_processBlock` shows that, on a state where the block applies, the block rewards fail only with the overflow error.

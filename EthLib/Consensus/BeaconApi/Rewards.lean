@@ -450,9 +450,13 @@ structure BlockRewards where
   attestations : Gwei
   /-- What the sync aggregate of the block paid the proposer. -/
   syncAggregate : Gwei
-  /-- What the proposer slashings of the block paid the proposer. -/
+  /-- The whistleblower rewards that the proposer slashings of the block paid the proposer.
+
+  A penalty of the proposer itself is no part of them. -/
   proposerSlashings : Gwei
-  /-- What the attester slashings of the block paid the proposer. -/
+  /-- The whistleblower rewards that the attester slashings of the block paid the proposer.
+
+  A penalty of the proposer itself is no part of them. -/
   attesterSlashings : Gwei
   deriving DecidableEq, Repr
 
@@ -470,13 +474,6 @@ def balanceRise (index : ValidatorIndex) (state after : BeaconState preset fork)
   Uint64.saturatingSub (after.balances.data.getD index.toNat 0)
     (state.balances.data.getD index.toNat 0)
 
-/-- What the proposer of a block earns for a slashing of a validator, in Gwei.
-
-The proposer is the whistleblower of the slashings of its block, so it earns the whole reward. -/
-def slashingReward (preset : Preset) (fork : Fork) (validator : Validator) : Gwei :=
-  -- `floor(b / WHISTLEBLOWER_REWARD_QUOTIENT)` for the effective balance `b`, by the fork.
-  validator.effectiveBalance / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT
-
 /-- A proposer slashing of a block, with what the proposer earns for it added to a sum. -/
 def proposerSlashingReward (config : Config) (checks : SignatureChecks)
     (step : BeaconState preset fork × Gwei) (slashing : ProposerSlashing) :
@@ -487,7 +484,9 @@ def proposerSlashingReward (config : Config) (checks : SignatureChecks)
   --
   -- That validator is read in the state before the slashing.
   let validator ← liftAccessor (getValidator state slashing.signedHeader1.message.proposerIndex)
-  let earned ← liftAccessor (liftArith (addChecked earned (slashingReward preset fork validator)))
+  -- The proposer is the whistleblower of the slashings of its block, so it earns the whole reward.
+  let earned ←
+    liftAccessor (liftArith (addChecked earned (whistleblowerReward preset fork validator)))
   return (after, earned)
 
 /-- A sum of what the proposer earned, with what it earns for a validator of an attester slashing.
@@ -498,7 +497,7 @@ def attesterSlashingIndexReward (state : BeaconState preset fork) (earned : Gwei
   let validator ← liftAccessor (getValidator state index)
   -- A validator that the state cannot slash, such as one already slashed, earns nothing.
   if isSlashableValidator validator (getCurrentEpoch state) then
-    liftAccessor (liftArith (addChecked earned (slashingReward preset fork validator)))
+    liftAccessor (liftArith (addChecked earned (whistleblowerReward preset fork validator)))
   else pure earned
 
 /-- An attester slashing of a block, with what the proposer earns for it added to a sum. -/
