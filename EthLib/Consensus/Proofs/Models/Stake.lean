@@ -47,6 +47,21 @@ theorem stake_union_le [DecidableEq ν] (S T : Finset ν) :
     Finset.sum_union_inter
   omega
 
+/-- A margin beyond two thirds survives a removal when three times the removed stake fits in it.
+
+Assume the honest stake inside the removed set is at most `removed`. -/
+theorem twoThirdsMargin_sdiff [DecidableEq ν] {honest active excluded : Finset ν}
+    {margin removed : ℕ} (removedLe : stake w (honest ∩ excluded) ≤ removed)
+    -- Assume twice the active stake, the margin and three removals fit three honest stakes.
+    (strong : 2 * stake w active + margin + 3 * removed ≤ 3 * stake w honest) :
+    2 * stake w active + margin ≤ 3 * stake w (honest \ excluded) := by
+  -- The honest set splits into what stays and what the removal takes.
+  have split : stake w (honest \ excluded) + stake w (honest ∩ excluded) = stake w honest := by
+    unfold stake
+    rw [← Finset.sdiff_inter_self_right honest excluded, Finset.inter_comm excluded honest]
+    exact Finset.sum_sdiff Finset.inter_subset_left
+  omega
+
 /-- A set and what it lacks of another weigh as much as the other and what it lacks of the set. -/
 theorem stake_add_stake_sdiff [DecidableEq ν] (s t : Finset ν) :
     stake w s + stake w (t \ s) = stake w t + stake w (s \ t) := by

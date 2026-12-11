@@ -14,7 +14,13 @@ From there the honest voters can finalize the next epoch, as plausible liveness 
 
 Otherwise some epoch of the run stops leaking or raises the finalized epoch.
 
-No theorem shows that the voters meet the other premises of plausible liveness after the leak.
+The leak does not supply the other premises of plausible liveness, and two of them can fail.
+
+Each earlier vote of a voter must have a source at most the justified epoch at the end.
+
+A vote from a branch that justifies a later epoch breaks this.
+
+The last slot of each of the next two epochs must have an honest proposer.
 -/
 
 @[expose] public section
@@ -50,7 +56,7 @@ theorem finality_after_leakRun
     -- The caps of the preset are whole numbers of increments.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     {states slotted : Nat → BeaconState preset fork} {epochs threshold start : Nat}
-    {voters : List ValidatorIndex} {absents : List Nat} {cap bound : Nat}
+    {voters : List ValidatorIndex} {absents : List Nat} {removed bound : Nat}
     {keys : Nat → Cryptography.Bls.BLSPubkey}
     -- The run visits a state before each of its epoch transitions.
     --
@@ -107,8 +113,10 @@ theorem finality_after_leakRun
     (covered : ∀ j (inside : j < (states epochs).validators.data.size),
       isActiveValidator (states epochs).validators.data[j] (getCurrentEpoch (states epochs)) =
         true → j.toUInt64 ∈ voters ∨ j ∈ absents)
-    -- Assume each stake of the final state is at most the cap.
-    (capped : ∀ index : ValidatorIndex, balanceAt (states epochs) index.toNat ≤ cap)
+    -- Assume any `bound` validators hold at most `removed` of the voters' final stake.
+    (removedLe : ∀ excluded : Finset ValidatorIndex, excluded.card ≤ bound →
+      Models.stake (fun index => balanceAt (states epochs) index.toNat)
+        (voters.toFinset ∩ excluded) ≤ removed)
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (roots : preset.RootsReachPreviousEpoch)
     (periodFits :
@@ -159,7 +167,7 @@ theorem finality_after_leakRun
     -- Assume the voters' stake covers twice the absent bound, the margin and three removals.
     (strong : 2 * absents.length * threshold +
         stakeMargin config ⟨fork, states epochs⟩ ((getCurrentEpoch (states epochs)).toNat + 1) +
-        3 * (bound * cap) ≤
+        3 * removed ≤
       Models.stake (fun index => balanceAt (states epochs) index.toNat) voters.toFinset) :
     (∃ t < epochs, isInInactivityLeak (states t) ≠ .ok true ∨
       (states t).finalizedCheckpoint.epoch < (slotted t).finalizedCheckpoint.epoch) ∨
@@ -171,7 +179,7 @@ theorem finality_after_leakRun
         ∀ i ∈ voters.toFinset, ¬SlashableIn (old ∪ run.votes) i := by
   refine (twoThirdsMargin_of_leakRun altair apart bands biasPos quotientPos compounding aligned
     ends epochSlot quiet within unnamed untargeted absent started thresholdAligned wide long covered
-    capped strong).imp_right fun held => ?_
+    removedLe strong).imp_right fun held => ?_
   exact plausible_liveness_beacon parameters caps aligned roots periodFits increment scaled
     incrementLe inclusion committeesPositive lookahead shared genesis altair late guard voterActive
     unslashed (fun epoch after upTo excluded _ few => held excluded

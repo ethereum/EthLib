@@ -390,7 +390,7 @@ theorem absentLow_of_leakRun (altair : .altair ≤ fork)
 
 /-- **After a leak run, the voters hold two thirds of the active stake and a margin.**
 
-The margin survives the removal of any `bound` validators, each of stake at most `cap`.
+The margin survives removing any `bound` validators that hold at most `removed` voter stake.
 
 Otherwise some visited state does not leak, or the finalized epoch rises in the slot leaving it. -/
 theorem twoThirdsMargin_of_leakRun (altair : .altair ≤ fork)
@@ -407,7 +407,7 @@ theorem twoThirdsMargin_of_leakRun (altair : .altair ≤ fork)
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     (aligned : MaxEffectiveBalancesAligned preset)
     {states slotted : Nat → BeaconState preset fork} {epochs threshold start : Nat}
-    {voters : List ValidatorIndex} {absents : List Nat} {cap bound margin : Nat}
+    {voters : List ValidatorIndex} {absents : List Nat} {removed bound margin : Nat}
     {keys : Nat → Cryptography.Bls.BLSPubkey}
     -- The run visits a state before each of its epoch transitions.
     --
@@ -464,10 +464,12 @@ theorem twoThirdsMargin_of_leakRun (altair : .altair ≤ fork)
     (covered : ∀ j (inside : j < (states epochs).validators.data.size),
       isActiveValidator (states epochs).validators.data[j] (getCurrentEpoch (states epochs)) =
         true → j.toUInt64 ∈ voters ∨ j ∈ absents)
-    -- Assume each stake of the final state is at most the cap.
-    (capped : ∀ index : ValidatorIndex, balanceAt (states epochs) index.toNat ≤ cap)
+    -- Assume any `bound` validators hold at most `removed` of the voters' final stake.
+    (removedLe : ∀ excluded : Finset ValidatorIndex, excluded.card ≤ bound →
+      Models.stake (fun index => balanceAt (states epochs) index.toNat)
+        (voters.toFinset ∩ excluded) ≤ removed)
     -- Assume the voters' stake covers twice the absent bound, the margin and three removals.
-    (strong : 2 * absents.length * threshold + margin + 3 * (bound * cap) ≤
+    (strong : 2 * absents.length * threshold + margin + 3 * removed ≤
       Models.stake (fun index => balanceAt (states epochs) index.toNat) voters.toFinset) :
     (∃ t < epochs, isInInactivityLeak (states t) ≠ .ok true ∨
       (states t).finalizedCheckpoint.epoch < (slotted t).finalizedCheckpoint.epoch) ∨
@@ -481,7 +483,8 @@ theorem twoThirdsMargin_of_leakRun (altair : .altair ≤ fork)
     epochSlot quiet within unnamed untargeted absent started thresholdAligned wide long).imp_right
       fun low excluded few => ?_
   have active := activeStake_le_of_effectiveBalance_le (within epochs (Nat.le_refl _)) covered low
-  exact twoThirdsMargin_sdiff capped (by rw [Nat.mul_assoc] at strong; omega) few
+  exact Models.twoThirdsMargin_sdiff (removedLe excluded few)
+    (by rw [Nat.mul_assoc] at strong; omega)
 
 /-- A run of a leak stops leaking, advances finality, or ends with two thirds for the voters.
 

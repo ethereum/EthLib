@@ -4630,11 +4630,20 @@ Either some epoch of the run does not leak or raises the finalized epoch, or the
 The first case is the expected one on mainnet when the voters vote: they should reach two thirds before the bound, and finality should resume.
 It reads the balance of the voters in the final state.
 `PlausibleLivenessLeak.lean` shows that finality can then resume (`finality_after_leakRun`).
-Either some epoch of the run does not leak or raises the finalized epoch, or an honest run from its end finalizes the next epoch and no voter becomes slashable.
-It assumes that the voters' stake at the end covers twice the absent bound, the margin of plausible liveness and three removals.
-Each removal takes at most `bound` validators, and each stake at the end is at most `cap`.
-It also assumes the other premises of plausible liveness, with the voters as the honest set and their continuation conditions over the next two epochs.
-No theorem shows that the voters meet those premises after the leak.
+Either some epoch of the run does not leak or raises the finalized epoch, or an honest run from its end finalizes the next epoch.
+No voter becomes slashable in that honest run.
+It assumes that the voters' stake at the end covers twice the absent bound, the margin of plausible liveness and three times `removed`.
+Here `removed` bounds the voters' stake in any set of `bound` validators, and each removal of plausible liveness takes at most `bound` validators.
+Plausible liveness needs `bound` at least one more than the active count divided by the slots of an epoch, so `removed` must cover the `bound` largest voters.
+A cap on every balance gives `bound` times the cap as `removed`.
+With one compounding validator that cap is 2048 ETH, and then three times the product exceeds the voters' stake when most validators hold 32 ETH.
+The leak does not supply the other premises of plausible liveness, with the voters as the honest set.
+The preset premises hold for the mainnet and minimal presets.
+The voters can be active and unslashed at the end, with earlier votes that are not slashable together, but no theorem derives this from the run.
+Each earlier vote of a voter must have a source at most the justified epoch at the end, and that can fail in a reachable run.
+A voter whose head lags on a branch that justifies a later epoch, as the voters regain two thirds, votes with a later source.
+The proposer premise asks an honest proposer at the last slot of each of the next two epochs, whatever the gap.
+The continuation conditions are an assumption on the honest run after the leak, and no theorem about the leak could derive them.
 `InactivityLeakVoterRun.lean` bounds the effective balance of a voter at the end from below by values read at the start of the run, from Altair (`effectiveBalance_ge_of_voterRun`).
 It assumes that every epoch of the run leaks, that the finalized epoch does not rise, and that the registry stays within its limit.
 The voter stays unslashed and is the source of no pending consolidation.
