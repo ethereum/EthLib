@@ -504,12 +504,7 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
       refine ⟨attested, processOperations_honest honestBlock counted attestedOk
         (fun before => ?_) (fun _ => rfl), BlockFrame.refl attested,
         ParticipationKeptBelow.refl attested, rfl, ?_⟩
-      · have count := counted before
-        rw [expectedDepositCount_of_fusaka (Nat.le_trans (by decide) gloas),
-          Except.ok.injEq] at count
-        have empty : (block.body.deposits before).data.toList = [] := by
-          simpa using count.symm
-        rw [empty]
+      · rw [honestBlock.deposits_eq_empty_of_fusaka (Nat.le_trans (by decide) gloas) before]
         rfl
       · unfold BeaconState.RegistryWithinLimit
         rw [validatorsA]

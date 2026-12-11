@@ -280,6 +280,13 @@ theorem Run.steps_indexable {x y : ForkedBeaconState preset} (tail : Run config 
   let ⟨_, post, _⟩ := tail.contains_split step member
   Nat.le_trans (registryGrows_of_chainSteps (.head step.chainStep post.chainSteps)) indexable
 
+/-- Each step of a run starts at the fork of the first state of the run or a later one. -/
+theorem Run.fork_le_of_contains {x y u w : ForkedBeaconState preset}
+    (run : Run config checks x y) {step : Step config checks u w} (member : run.Contains step) :
+    x.fork ≤ u.fork :=
+  let ⟨pre, _, _⟩ := run.contains_split step member
+  fork_le_of_chainSteps pre.chainSteps
+
 namespace DirectSafety.Apriori.Internal
 
 /-- A segment of a run that starts in an epoch either stays in it or ends it with one slot.

@@ -519,13 +519,6 @@ theorem consolidationChurnLimit_le_of_forks {f h : Fork} {s : BeaconState preset
     simp only [getConsolidationChurnLimit, late, targetLate, ↓reduceIte,
       getActivationExitChurnLimit, getBalanceChurnLimit, total]
 
-/-- A step of a run starts at a fork no earlier than the run's. -/
-private theorem Run.contains_fork_ge {x y u w : ForkedBeaconState preset}
-    {tail : Run config checks x y} {step : Step config checks u w}
-    (member : tail.Contains step) : x.fork ≤ u.fork := by
-  obtain ⟨pre, -, -⟩ := tail.contains_split step member
-  exact fork_le_of_chainSteps pre.chainSteps
-
 /-- A run with a departure charge has a first step. -/
 private theorem Run.first_step {v y : ForkedBeaconState preset} (post : Run config checks v y) :
     (∃ (w : ForkedBeaconState preset) (first : Step config checks v w), post.Contains first) ∨
@@ -956,7 +949,7 @@ private theorem crossing_charges_split {g x y : ForkedBeaconState preset}
   -- Each step after the crossing starts from Electra.
   have electra {a b : ForkedBeaconState preset} {step : Step config checks a b}
       (member : post.Contains step) : .pectra ≤ a.fork :=
-    Nat.le_trans vElectra (Run.contains_fork_ge member)
+    Nat.le_trans vElectra (post.fork_le_of_contains member)
   have balance := initialized_charges_le_window post vElectra high exitCap cap
     (crossing_initialized crossing uBefore vElectra
       (fun gloas => order before (Nat.le_trans gloas (fork_le_of_chainSteps post.chainSteps))))
@@ -1056,7 +1049,7 @@ theorem departure_charges_le_window_from_cap {g x y : ForkedBeaconState preset}
   · have bound := departure_charges_le_window_electra_cap tail electra high
       consolidationCap exitCap indexable
       (fun step contained => exitRates step contained
-        (Nat.le_trans electra (Run.contains_fork_ge contained))) siteRates
+        (Nat.le_trans electra (tail.fork_le_of_contains contained))) siteRates
     have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
     -- A state from Electra is at or after the fork epoch, so the fork epoch moves no start.
     have late := reachable_electra_epoch shared genesis electra
