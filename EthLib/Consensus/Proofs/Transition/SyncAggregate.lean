@@ -16,6 +16,8 @@ The step keeps the sizes of the registry and the balances.
 A reward changes only balances, so it keeps the proposer of the slot.
 
 With the proposer read before it, each reward step equals the step that reads it after the reward.
+
+Run again on its result, the step repeats the reward fold of the first run.
 -/
 
 @[expose] public section
@@ -351,5 +353,62 @@ theorem SyncCommittee.participantKeys_eq_empty_of_syncParticipantPubkeys
       obtain ⟨_, _, _, _, _, _, one⟩ := computed
       simp at one
     · simpa [pure, Except.pure] using computed
+
+/-! ## The step run again on its result -/
+
+/-- The members of a run, each paired with its bit, are not empty.
+
+The reward divides by the committee size, so that size is not zero.
+
+The list has one entry per seat. -/
+theorem SyncAggregateRun.members_ne_nil {altair : .altair ≤ fork}
+    {aggregate : SyncAggregate preset}
+    (run : SyncAggregateRun config checks state altair aggregate) :
+    (run.members.zip aggregate.syncCommitteeBits.bits.toArray).toList ≠ [] := by
+  -- The last division of the reward is by the committee size, which is therefore not zero.
+  have nonzero : preset.SYNC_COMMITTEE_SIZE ≠ 0 := by
+    intro zero
+    have computed := run.rewardOk
+    simp only [syncParticipantReward, bind_ok_iff, liftAccessor_ok, liftArith,
+      mapError_ok_iff] at computed
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, divided⟩ := computed
+    simp [divChecked, zero] at divided
+  -- The members and the bits each have one entry per seat of the committee.
+  have members : run.members.size = preset.SYNC_COMMITTEE_SIZE.toNat := by
+    simpa using (array_mapM_ok run.membersOk).1
+  have positive : 0 < preset.SYNC_COMMITTEE_SIZE.toNat :=
+    Nat.pos_of_ne_zero fun zero => nonzero (UInt64.toNat_inj.mp zero)
+  intro empty
+  have sizes := congrArg List.length empty
+  simp [members] at sizes
+  omega
+
+/-- Run again on the result of a run, the step is the reward fold of that run, from that result.
+
+The fold keeps the reward, the share, the members and the proposer of the first run. -/
+theorem processSyncAggregate_replay {altair : .altair ≤ fork}
+    {aggregate : SyncAggregate preset}
+    (run : SyncAggregateRun config checks state altair aggregate) :
+    processSyncAggregate config checks run.result altair aggregate =
+      (run.members.zip aggregate.syncCommitteeBits.bits.toArray).foldlM
+        (applySyncReward run.reward run.proposerReward (getBeaconProposerIndex state))
+        run.result := by
+  obtain ⟨balances, written⟩ := processSyncAggregate_eq (processSyncAggregate_eq_result run)
+  -- Every value that the step reads before the fold ignores the balances.
+  have keys : validatorIndexOfPubkey {state with balances} = validatorIndexOfPubkey state :=
+    funext fun _ => rfl
+  have domain : ∀ d e, getDomain config {state with balances} d e =
+      getDomain config state d e := fun _ _ => rfl
+  have root : ∀ slot, getBlockRootAtSlot {state with balances} slot =
+      getBlockRootAtSlot state slot := fun _ => rfl
+  have reward : syncParticipantReward {state with balances} = syncParticipantReward state := rfl
+  have proposer : getBeaconProposerIndex {state with balances} =
+      getBeaconProposerIndex state := rfl
+  rw [written]
+  unfold processSyncAggregate
+  simp only [domain, root, reward, proposer, keys, run.pubkeysOk,
+    liftAccessor_ok.mpr run.domainOk, liftAccessor_ok.mpr run.rootOk,
+    liftSsz_ok.mpr run.signingRootOk, run.verified, run.rewardOk, run.proposerRewardOk,
+    run.membersOk, ensure, ↓reduceIte, bind, Except.bind]
 
 end EthLib.Consensus
