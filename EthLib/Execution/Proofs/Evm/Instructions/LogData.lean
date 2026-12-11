@@ -100,7 +100,8 @@ theorem logStep_data {n : Nat} {evm after : Evm fork Meter} {start size : U256}
     (hmod : evm.memory.size % 32 = 0) (h : logStep n evm = .ok after) :
     ∃ log : Log, after.substate.logs = evm.substate.logs.push log ∧
       log.data.size = size.toNat ∧ ∀ i,
-        byteAtOrZero log.data i = if i < size.toNat then byteAtOrZero evm.memory (start.toNat + i) else 0 := by
+        byteAtOrZero log.data i =
+          if i < size.toNat then byteAtOrZero evm.memory (start.toNat + i) else 0 := by
   obtain ⟨⟨st, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨sz, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨topics, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -117,8 +118,8 @@ theorem logStep_data {n : Nat} {evm after : Evm fork Meter} {start size : U256}
   split at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
   · cases h
-    refine ⟨⟨e4.message.currentTarget, topics, memoryReadBytes e4.memory start.toNat size.toNat⟩,
-      by simp only [advance, c.substate], ?_⟩
+    refine ⟨⟨e4.message.currentTarget, topics,
+      memoryReadBytes e4.memory start.toNat size.toNat⟩, by simp only [advance, c.substate], ?_⟩
     by_cases hz : size = 0
     · subst hz
       have he : memoryReadBytes e4.memory start.toNat (0 : U256).toNat = .empty := by
@@ -156,5 +157,93 @@ theorem size_logOpStep_mod {op : Op}
   cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hstep
   subst hstep
   exact size_logStep_mod hmod h
+
+/-! ## Exact execution with a natural gas meter -/
+
+private theorem popWord_stack_cons {evm : Evm fork Nat} {word : U256} {rest : List U256}
+    (stack : evm.stack.val = word :: rest) :
+    popWord evm = .ok (word, { evm with stack := ⟨rest, by
+      have bounded := evm.stack.property
+      rw [stack, List.length_cons] at bounded
+      omega⟩ }) := by
+  have full : evm.stack = ⟨word :: rest, stack ▸ evm.stack.property⟩ := Subtype.ext stack
+  simp [popWord, full, Stack.pop, bind, Except.bind, pure, Except.pure]
+
+private theorem popTopics_append {evm : Evm fork Nat} {words rest : List U256}
+    (stack : evm.stack.val = words ++ rest) :
+    popTopics evm words.length = .ok (words.map U256.toBeBytes,
+      { evm with stack := ⟨rest, by
+        have bounded := evm.stack.property
+        rw [stack, List.length_append] at bounded
+        omega⟩ }) := by
+  induction words generalizing evm with
+  | nil =>
+    have same : evm.stack = ⟨rest, by simpa [stack] using evm.stack.property⟩ :=
+      Subtype.ext stack
+    rw [← same]
+    rfl
+  | cons word words ih =>
+    have full : evm.stack.val = word :: (words ++ rest) := stack
+    let tail : Evm fork Nat := { evm with stack := ⟨words ++ rest, by
+      have bounded := evm.stack.property
+      rw [full, List.length_cons] at bounded
+      omega⟩ }
+    have popped : popWord evm = .ok (word, tail) := popWord_stack_cons full
+    have poppedTopics := ih (evm := tail) rfl
+    simp only [List.length_cons, popTopics, popped, bind, Except.bind, poppedTopics,
+      List.map_cons, pure, Except.pure] <;> rfl
+
+/-- LOGn charges gas and memory before checking whether the frame is static.
+
+With sufficient gas in a nonstatic frame, it consumes the named words and appends their log. -/
+theorem logStep_of_stack {evm : Evm fork Nat} {start size : U256}
+    {words rest : List U256} (stack : evm.stack.val = start :: size :: (words ++ rest)) :
+    let growth := extendMemory evm.memory.size [(start, size)]
+    let cost := logCost words.length size + growth.cost
+    let memory := memoryExtend evm.memory growth.expandBy
+    let log : Log := ⟨evm.message.currentTarget, words.map U256.toBeBytes,
+      memoryReadBytes memory start.toNat size.toNat⟩
+    logStep words.length evm =
+      if evm.gas < cost then .error .outOfGas
+      else if evm.message.isStatic then .error .writeInStaticContext
+      else .ok { evm with
+        stack := ⟨rest, by
+          have bounded := evm.stack.property
+          rw [stack, List.length_cons, List.length_cons, List.length_append] at bounded
+          omega⟩
+        gas := evm.gas - cost
+        memory
+        pc := evm.pc + 1
+        substate := { evm.substate with
+          logs := evm.substate.logs.push log
+          simulatedLogs := evm.substate.simulatedLogs.push log } } := by
+  let afterStart : Evm fork Nat := { evm with stack := ⟨size :: (words ++ rest), by
+    have bounded := evm.stack.property
+    rw [stack, List.length_cons] at bounded
+    omega⟩ }
+  let afterSize : Evm fork Nat := { afterStart with stack := ⟨words ++ rest, by
+    have bounded := afterStart.stack.property
+    change (size :: (words ++ rest)).length ≤ STACK_LIMIT at bounded
+    rw [List.length_cons] at bounded
+    omega⟩ }
+  have popStart : popWord evm = .ok (start, afterStart) := popWord_stack_cons stack
+  have popSize : popWord afterStart = .ok (size, afterSize) :=
+    popWord_stack_cons (show afterStart.stack.val = size :: (words ++ rest) from rfl)
+  have popLogTopics := popTopics_append (evm := afterSize) (words := words) (rest := rest) rfl
+  dsimp only
+  unfold logStep
+  rw [popStart]
+  dsimp only [bind, Except.bind]
+  rw [popSize]
+  dsimp only [bind, Except.bind]
+  rw [popLogTopics]
+  dsimp only [bind, Except.bind]
+  by_cases short : evm.gas < logCost words.length size +
+      (extendMemory evm.memory.size [(start, size)]).cost
+  · simp [afterSize, afterStart, chargeGasAndMemory, chargeGas, GasMeter.charge, short,
+      bind, Except.bind]
+  · cases static : evm.message.isStatic <;>
+      simp [afterSize, afterStart, chargeGasAndMemory, chargeGas, GasMeter.charge, short,
+        static, advance, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 end EthLib.Execution.Evm
