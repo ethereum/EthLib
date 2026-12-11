@@ -144,6 +144,8 @@ def messageBits (bytes : ByteArray) : List Bool := bytes.toList.flatMap byteBits
 The padding of a message of `ℓ` bits, FIPS 180-4 §5.1, for blocks of `blockBits` bits.
 
 It appends the bit 1, `k` zero bits, then the low `lengthBits` bits of `ℓ`, most significant first.
+
+It is the padding of §5.1 only when `0 < lengthBits ≤ blockBits`.
 -/
 def bitPad (blockBits lengthBits : Nat) (M : List Bool) : List Bool :=
   let ℓ := M.length

@@ -1604,6 +1604,7 @@ It needs no bound on the message, since the code also writes the low 128 bits of
 `padded_bits` proves the same of the model.
 `inputWords_bits` reads a block of 128 bytes that starts at byte `start` of a byte array, as §5.2.2 parses a block.
 It proves that bit `i` from the left of word `t` is bit `8 start + 64 t + i` of the array.
+`inputWord_bits` states the same of one word of 8 bytes, from any byte of the array.
 SHA-256 and SHA-512 read bytes as bits with one definition (`Cryptography/Proofs/Hash/Padding.lean`).
 Their padding on bits is one definition of that file, taken at their block and length sizes.
 `Padding.pad_bits` proves the padding on bits once for both hashes, given length bytes that hold the low bits of the bit length.
