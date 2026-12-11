@@ -11516,7 +11516,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The signed-call bound covers no single check other than those of slashed headers, and no aggregate of sync committees or payload attestations.
   From Gloas the aggregate check also reads each payload attestation, and its call goes into the same game.
   `DirectSafety.twoRunsAggregateAnyFailProbabilityOn_signedPayloadCalls_le_coCdhAdvantage_of_blockCount_le` (`Consensus/Proofs/DirectSafety/SignedCallsForgeryStep.lean`) bounds the aggregate, header and payload attestation calls of two runs in one deposit game, for one forger.
-  Its list replays each block through its operations and lists the call of each payload attestation that the fold checks.
+  Its list replays each block through its operations and lists the call of each payload attestation that the fold reaches and whose reads succeed.
   Here `H` also adds `B` times the limit on payload attestations of a block.
   `K` adds `B` times that limit times `PTC_SIZE`, the most keys of a payload attestation call.
   `DirectSafety.exists_winsOn_signedPayloadCalls_of_not_bls` (same file) turns a failure of the aggregate check on the aggregate or payload attestation calls, or of the header check on the header calls, into a winning call at concrete hashes.

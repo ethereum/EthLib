@@ -392,7 +392,7 @@ theorem Run.exists_of_mem_stepList {γ : Type}
       exact ⟨x, y, earlierStep, .earlier contained step, inStep⟩
     · exact ⟨_, _, step, .last pre step, last⟩
 
-/-- Each value of a run has a property, when `f` gives no value at a slot.
+/-- Each value of a run's list has a property, when `f` gives no value at a slot.
 
 This holds when each value that `f` gives at a block has it. -/
 theorem Run.of_mem_stepList {γ : Type}
