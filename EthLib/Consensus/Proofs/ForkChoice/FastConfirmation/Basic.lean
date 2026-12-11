@@ -200,7 +200,8 @@ theorem exists_offset_eq_iff {first last after slot : Slot}
 
 /-- The parameter bounds that, with a held head state, let every committee window read.
 
-The windows are those that end before a store's current slot. -/
+The windows are those that end by the end of a store's current epoch, before the last 64-bit slot.
+-/
 structure Config.CommitteeWindowsFit (config : Config) (preset : Preset) : Prop where
   /-- The registry limit is at most `2^40`, the most validators the shuffle takes. -/
   registry : preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40

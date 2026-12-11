@@ -4694,7 +4694,7 @@ Otherwise the pulled-up state is the head state advanced to the current epoch.
 Its active validators are then active in the head state in that epoch when the store's epoch is at most `MAX_SEED_LOOKAHEAD` epochs after the head state's (`Store.mem_getActiveValidatorIndices_of_getPulledUpHeadState`, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`).
 The slots in between keep the activity of each epoch up to that bound (`runKept_processSlots`).
 No theorem relates the two when the head state is further behind.
-The read of the committees still to come succeeds from a held head state, for a window that ends by the end of the current epoch and before the last 64-bit slot (`Store.getCommitteesBetweenSlots_exists_of_epoch_le`, `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`).
+The read of the committees still to come succeeds from a held head state when the parameter bounds hold, for a window that ends by the end of the current epoch and before the last 64-bit slot (`Store.getCommitteesBetweenSlots_exists_of_epoch_le`, `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`).
 `TargetCountBounds.of_committees_to_come` reads the bound, below.
 Each member of the committees must also be in the source of balances, or the rule fails; no theorem bounds the epochs between that source and the range.
 
@@ -5024,15 +5024,16 @@ A run keeps the committees of an epoch only up to `MIN_SEED_LOOKAHEAD` epochs af
 When the head state is further behind, no theorem shows that its committees still to come are those of the pulled-up state.
 Limitation: the premise then bounds the committees of the head state, and no theorem derives it from Assumption 2 on the committees that attest.
 It also asks that the latest slot of a 64-bit time in milliseconds, plus one epoch, fit in 64 bits, so that the read of the committees still to come can name the slot after its last.
-The mainnet and minimal configurations meet that, with slots of 12000 and 6000 ms.
+The mainnet and minimal configurations meet that by arithmetic, with slots of 12000 and 6000 ms; no theorem states it.
 No theorem compares its premise with that of `TargetCountBounds.of_remaining`.
 Three facts relate them where both apply, `near` and two lemmas of `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`.
 `Store.mem_getCommitteesBetweenSlots_of_not_mem` places the active validators outside the committees so far in the committees still to come, when `near` lets the pulled-up state's active validators be read in the head state.
 `Store.not_mem_getCommitteesBetweenSlots_of_mem` shows that the committees still to come hold no member of the committees so far.
-So where both apply, an active validator is outside the committees so far exactly when it is in those still to come, and the two premises are equivalent.
+Together they give that, where both apply, an active validator is outside the committees so far exactly when it is in those still to come.
+The two premises are then equivalent, by this argument; no theorem states the equivalence.
 `of_remaining` also applies when the head state is further behind.
 The rule checks none of these; they are assumptions on the run.
-The theorem takes an anchored store from an anchor state with `Invariant` and a positive slot duration, at every fork.
+`Execution.honestTargetVotes_of_byzantineStakeAtMost` takes an anchored store from an anchor state with `Invariant` and a positive slot duration, at every fork.
 It takes two seed lookaheads of at least one epoch, and a ring of mixes longer than the minimum lookahead plus one.
 It takes an increment that is a whole number of 100 Gwei, and `MaxEffectiveBalancesAligned`.
 From the second it derives the aligned balances of the head's pulled-up state.

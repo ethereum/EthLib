@@ -20,7 +20,7 @@ It adds the honest share of the slots still to come.
 
 This file derives that honest count from a bound on the Byzantine stake.
 
-It also derives the bounds of a count from Assumption 2 on the committees still to come.
+It also derives the second bound of a count from Assumption 2 on the committees still to come.
 -/
 
 @[expose] public section
@@ -352,6 +352,8 @@ theorem TargetCountBounds.of_remaining [DecidablePred (· ∈ J)] {margin : ℕ}
 Those are the committees from the current slot to the end of its epoch, read from the head.
 
 The first bound, on the committees so far, is a premise.
+
+Limitation: past the shortest seed lookahead, those committees may not be the ones that attest.
 
 Limitation: silent when the head state is more than `MAX_SEED_LOOKAHEAD` epochs behind the store. -/
 theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
