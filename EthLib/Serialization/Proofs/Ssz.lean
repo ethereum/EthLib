@@ -62,6 +62,7 @@ public import EthLib.Serialization.Proofs.Ssz.Codec.PathSelection
 public import EthLib.Serialization.Proofs.Ssz.Codec.PathSlots
 public import EthLib.Serialization.Proofs.Ssz.Codec.PathValues
 public import EthLib.Serialization.Proofs.Ssz.Codec.ProgressiveClosure
+public import EthLib.Serialization.Proofs.Ssz.Codec.ProgressiveCodec
 public import EthLib.Serialization.Proofs.Ssz.Codec.ProgressiveIndex
 public import EthLib.Serialization.Proofs.Ssz.Codec.ProgressiveProofTree
 public import EthLib.Serialization.Proofs.Ssz.Codec.Proof
