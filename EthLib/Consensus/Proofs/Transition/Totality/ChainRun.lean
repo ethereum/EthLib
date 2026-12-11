@@ -139,6 +139,18 @@ def Run.spent {first : ForkedBeaconState preset} :
   | _, .nil => 0
   | _, .snoc pre step => pre.spent + step.spent
 
+/-- A run whose steps spend nothing spends nothing. -/
+theorem Run.spent_eq_zero {first last : ForkedBeaconState preset}
+    (run : Run config checks first last)
+    (zero : ∀ {before after : ForkedBeaconState preset} (step : Step config checks before after),
+      run.Contains step → step.spent = 0) : run.spent = 0 := by
+  induction run with
+  | nil => rfl
+  | snoc pre step ih =>
+    simp only [Run.spent, ih fun other member => zero other (.earlier member _),
+      zero step (.last pre step)]
+    rfl
+
 /-- A step within the limits: the body of a block is within them, and a slot always is. -/
 def Step.BlockBounded (limits : BlockLimits) {before after : ForkedBeaconState preset} :
     Step config checks before after → Prop

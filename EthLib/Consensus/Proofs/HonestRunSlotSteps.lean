@@ -6,13 +6,9 @@ public import EthLib.Consensus.Proofs.Transition.Totality.ChainRun
 /-!
 # Proofs: the slot step after an honest run
 
-The honest block of the liveness model carries no slashing and no request.
+The honest block of the liveness model carries no slashing and no request, and from Fulu no deposit.
 
-So its body is within the limits on a block, apart from the Gwei of its deposits before Fulu.
-
-From Fulu it carries no deposit either, so it spends nothing.
-
-The slot step after an honest run from Fulu then takes no limit on the blocks of the run.
+So the slot step after an honest run from Fulu takes no limit on the blocks of the run.
 -/
 
 @[expose] public section
@@ -43,9 +39,8 @@ theorem HonestBlock.blockWithdrawalRequests_eq_nil (honest : HonestBlock config 
   unfold blockWithdrawalRequests
   split
   · rename_i gloas
-    have empty := honest.parentRequests gloas
-    simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, Array.isEmpty_iff] at empty
-    simp [empty.1.1.1.2]
+    obtain ⟨-, withdrawals, -⟩ := ExecutionRequests.isEmpty_iff.mp (honest.parentRequests gloas)
+    simp [withdrawals]
   · split
     · rename_i gloas electra
       simp [(honest.requests ⟨electra, Nat.lt_of_not_le gloas⟩).2.1]
@@ -60,19 +55,10 @@ theorem HonestBlock.blockRequestCount_eq_zero (honest : HonestBlock config state
     simp [(honest.requests electra).1, (honest.requests electra).2.2]
   · split
     · rename_i gloas
-      have empty := honest.parentRequests gloas
-      simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, Array.isEmpty_iff] at empty
-      simp [empty.1.1.1.1, empty.1.1.2]
+      obtain ⟨deposits, -, consolidations, -⟩ :=
+        ExecutionRequests.isEmpty_iff.mp (honest.parentRequests gloas)
+      simp [deposits, consolidations]
     · rfl
-
-/-- From Fulu, an honest block carries no deposit of the deposit contract. -/
-theorem HonestBlock.deposits_eq_empty_of_fusaka (honest : HonestBlock config state key block)
-    (fulu : .fusaka ≤ fork) (before : fork < .hegota) :
-    (block.body.deposits before).data = #[] := by
-  -- From Fulu the state expects no deposit, and the block carries as many as it expects.
-  have expected := honest.deposits before
-  rw [expectedDepositCount_of_fusaka fulu, Except.ok.injEq] at expected
-  exact Array.eq_empty_of_size_eq_zero expected.symm
 
 /-- From Fulu, an honest block brings in no Gwei of deposits. -/
 theorem HonestBlock.blockDepositAmount_eq_zero_of_fusaka
@@ -91,9 +77,8 @@ theorem HonestBlock.blockDepositAmount_eq_zero_of_fusaka
   -- It carries no deposit request, of its own payload or of the payload of its parent.
   split
   · rename_i gloas
-    have empty := honest.parentRequests gloas
-    simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, Array.isEmpty_iff] at empty
-    simp [empty.1.1.1.1]
+    obtain ⟨deposits, -⟩ := ExecutionRequests.isEmpty_iff.mp (honest.parentRequests gloas)
+    simp [deposits]
   · rename_i gloas
     simp [(honest.requests ⟨electra, Nat.lt_of_not_le gloas⟩).1]
 
@@ -111,21 +96,20 @@ theorem HonestBlock.blockDepositCount_eq_zero_of_fusaka
 
 It assumes that the limits bound the Gwei of its deposits and their count.
 
-It assumes that the limit on the load is at least twice that count.
+It assumes that the limit on the load is at least that count, or twice it from Electra.
 
 Its slashings and its withdrawal requests meet any limit. -/
 theorem HonestBlock.blockBounded_of_deposits (honest : HonestBlock config state key block)
     {limits : BlockLimits}
     (gwei : blockDepositAmount block.body ≤ limits.deposits)
     (joins : blockDepositCount block.body ≤ limits.joins)
-    (load : 2 * blockDepositCount block.body ≤ limits.load) :
+    (load : (if .pectra ≤ fork then 2 else 1) * blockDepositCount block.body ≤ limits.load) :
     BlockBounded limits block.body := by
   refine ⟨gwei, joins, ?_, ?_, ?_⟩
-  -- The load counts each deposit once or twice, and the block runs no request.
+  -- The load counts each deposit once, or twice from Electra, and the block runs no request.
   · unfold blockLoadBound
     rw [honest.blockRequestCount_eq_zero, Nat.add_zero]
-    refine Nat.le_trans (Nat.mul_le_mul_right _ ?_) load
-    split <;> omega
+    exact load
   · rw [honest.blockSlashingCount_eq_zero]
     exact Nat.zero_le _
   · rw [honest.blockWithdrawalRequests_eq_nil]
@@ -135,7 +119,9 @@ theorem HonestBlock.blockBounded_of_deposits (honest : HonestBlock config state 
 
 It assumes that the limits bound the Gwei of its deposits.
 
-It assumes that they allow `MAX_DEPOSITS` deposits, and a load of twice that. -/
+It assumes that they allow `MAX_DEPOSITS` deposits, and a load of twice that.
+
+The load of the block is at most twice its deposits, and before Electra it is their count. -/
 theorem HonestBlock.blockBounded (honest : HonestBlock config state key block)
     {limits : BlockLimits}
     (gwei : blockDepositAmount block.body ≤ limits.deposits)
@@ -144,7 +130,8 @@ theorem HonestBlock.blockBounded (honest : HonestBlock config state key block)
     BlockBounded limits block.body :=
   honest.blockBounded_of_deposits gwei
     (Nat.le_trans (blockDepositCount_le block.body) joins)
-    (Nat.le_trans (Nat.mul_le_mul_left _ (blockDepositCount_le block.body)) load)
+    (Nat.le_trans
+      (Nat.mul_le_mul (by split <;> decide) (blockDepositCount_le block.body)) load)
 
 /-- From Fulu, an honest block is within any limits. -/
 theorem HonestBlock.blockBounded_of_fusaka (honest : HonestBlock config state key block)
@@ -172,59 +159,56 @@ end Block
 variable {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
   {key : ValidatorIndex → Signatures.SecretKey} {first last : ForkedBeaconState preset}
 
+/-- From Fulu, a step of an honest continuation is within any limits. -/
+theorem Step.Honest.blockBounded_of_fusaka {before after : ForkedBeaconState preset}
+    {step : Step config checks before after}
+    (honestStep : step.Honest config honest payloadVote key) (fulu : .fusaka ≤ before.fork)
+    (limits : BlockLimits) : step.BlockBounded limits := by
+  cases step with
+  | slot ok => trivial
+  | block engine signed due ok => exact honestStep.2.1.blockBounded_of_fusaka fulu limits
+
+/-- From Fulu, a step of an honest continuation spends nothing. -/
+theorem Step.Honest.spent_eq_zero_of_fusaka {before after : ForkedBeaconState preset}
+    {step : Step config checks before after}
+    (honestStep : step.Honest config honest payloadVote key) (fulu : .fusaka ≤ before.fork) :
+    step.spent = 0 := by
+  cases step with
+  | slot ok => rfl
+  | block engine signed due ok => exact honestStep.2.1.blockSpend_eq_zero_of_fusaka fulu
+
 /-- The blocks of an honest run are within limits that leave room for the deposits of a block.
 
-It assumes that the limits bound the Gwei of the deposits of each block of the run.
+It assumes that the limits bound the Gwei of the deposits that each step of the run spends.
 
 It assumes that they allow `MAX_DEPOSITS` deposits, and a load of twice that. -/
 theorem Run.Honest.blocksBounded {run : Run config checks first last}
     (honestRun : run.Honest config honest payloadVote key) {limits : BlockLimits}
-    (gwei : ∀ {fork : Fork} {before after : BeaconState preset fork}
-      (engine : ExecutionEngine preset fork) (signed : SignedBeaconBlock preset fork)
-      (due : upgradeDue config ⟨fork, before⟩ = false)
-      (ok : applySignedBlock config checks engine before signed true = .ok after),
-      run.Contains (.block engine signed due ok) →
-        blockDepositAmount signed.message.body ≤ limits.deposits)
+    (gwei : ∀ {before after : ForkedBeaconState preset} (step : Step config checks before after),
+      run.Contains step → step.spent.deposits ≤ limits.deposits)
     (joins : preset.MAX_DEPOSITS.toNat ≤ limits.joins)
     (load : 2 * preset.MAX_DEPOSITS.toNat ≤ limits.load) :
     run.BlocksBounded limits := by
   intro _ _ step member
+  have spends := gwei step member
   cases step with
   | slot ok => trivial
-  | block engine signed due ok =>
-    exact (honestRun _ member).2.1.blockBounded (gwei engine signed due ok member) joins load
+  | block engine signed due ok => exact (honestRun _ member).2.1.blockBounded spends joins load
 
 /-- From Fulu, the blocks of an honest run are within any limits. -/
 theorem Run.Honest.blocksBounded_of_fusaka {run : Run config checks first last}
     (honestRun : run.Honest config honest payloadVote key) (fulu : .fusaka ≤ first.fork)
-    (limits : BlockLimits) : run.BlocksBounded limits := by
-  intro before _ step member
-  cases step with
-  | slot ok => trivial
-  | block engine signed due ok =>
-    -- A run never lowers the fork, so the block is from Fulu too.
-    obtain ⟨pre, -, -⟩ := run.contains_split _ member
-    exact (honestRun _ member).2.1.blockBounded_of_fusaka
-      (Nat.le_trans fulu (fork_le_of_chainSteps pre.chainSteps)) limits
+    (limits : BlockLimits) : run.BlocksBounded limits := fun step member =>
+  (honestRun step member).blockBounded_of_fusaka
+    (Nat.le_trans fulu (run.fork_le_of_contains member)) limits
 
 /-- From Fulu, the blocks of an honest run spend nothing. -/
 theorem Run.Honest.spent_eq_zero_of_fusaka {run : Run config checks first last}
     (honestRun : run.Honest config honest payloadVote key) (fulu : .fusaka ≤ first.fork) :
-    run.spent = 0 := by
-  induction run with
-  | nil => rfl
-  | snoc pre step ih =>
-    have earlier := ih fun other member => honestRun other (.earlier member _)
-    cases step with
-    | slot ok =>
-      simp only [Run.spent, Step.spent, earlier]
-      rfl
-    | block engine signed due ok =>
-      -- A run never lowers the fork, so the block is from Fulu too.
-      have here := (honestRun _ (.last pre _)).2.1.blockSpend_eq_zero_of_fusaka
-        (Nat.le_trans fulu (fork_le_of_chainSteps pre.chainSteps))
-      simp only [Run.spent, Step.spent, earlier, here]
-      rfl
+    run.spent = 0 :=
+  run.spent_eq_zero fun step member =>
+    (honestRun step member).spent_eq_zero_of_fusaka
+      (Nat.le_trans fulu (run.fork_le_of_contains member))
 
 /-! ## The slot step after an honest run -/
 
@@ -285,5 +269,51 @@ theorem Run.Honest.advanceSlotAcross_exists_ok
     -- A state from Fulu is not before Altair.
     (fun early => absurd (Nat.le_trans fulu (fork_le_of_chainSteps run.chainSteps))
       (Nat.not_le_of_lt (Nat.lt_trans early (by decide))))
+
+/-- On mainnet, from Fulu, the slot step from the last state of an honest run succeeds.
+
+The first state keeps the facts of a chain, with the mainnet start and step.
+
+The budget of effective balances is `2^57` Gwei, and the chain has 6500 epochs.
+
+It assumes the signers and the draws of the general theorem. -/
+theorem Run.Honest.advanceSlotAcross_exists_ok_mainnet
+    [∀ fork, Serialization.Ssz.LawfulSszType (BeaconState Preset.mainnet fork)]
+    {startEpoch blocks : Nat} {first last : ForkedBeaconState Preset.mainnet}
+    {run : Run Config.mainnet checks first last}
+    (honestRun : run.Honest Config.mainnet honest payloadVote key)
+    -- The run starts at a fork from Fulu on.
+    (fulu : .fusaka ≤ first.fork)
+    -- The first epoch of the chain is at most `2^40`.
+    (early : startEpoch ≤ 2 ^ 40)
+    (holds : ChainHolds Config.mainnet (RunStart.mainnet startEpoch) BlockStep.mainnet (2 ^ 57)
+      startEpoch blocks first.state)
+    -- Assume that one more block fits the count at a first state after its latest block header.
+    (room : first.state.latestBlockHeader.slot < first.state.slot →
+      blocks + 1 ≤
+        first.state.slot.toNat + 1 - startEpoch * Preset.mainnet.SLOTS_PER_EPOCH.toNat)
+    -- Assume that the signers hold at most the active balance at each slot step that ends an epoch.
+    (signers : run.SignersAtEnds)
+    -- From Gloas, the last state is sized, so that the slot can take its root.
+    (sized : .glamsterdam ≤ last.fork → Serialization.Ssz.SszType.Sized last.state)
+    -- The next slot is at most 6500 epochs past the first epoch of the chain.
+    (within : (last.state.slot.toNat + 1) / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤
+      startEpoch + 6500)
+    -- If the next slot ends an epoch, the signers hold at most the active balance.
+    (signersLast : (last.state.slot.toNat + 1) % Preset.mainnet.SLOTS_PER_EPOCH.toNat = 0 →
+      ∀ cached, processSlot last.state = .ok cached → SignersWithinActive cached)
+    -- If the next slot ends an epoch, the draws of the epoch transition end.
+    (draws : (last.state.slot.toNat + 1) % Preset.mainnet.SLOTS_PER_EPOCH.toNat = 0 →
+      ∀ cached, processSlot last.state = .ok cached →
+        EpochDrawsEnd Config.mainnet checks cached)
+    -- The draws of the upgrades due at the next slot end.
+    (upgradeDraws : ∀ advanced, advanceSlot Config.mainnet checks last.state = .ok advanced →
+      ∀ upgrading, UpgradesPass Config.mainnet checks ⟨last.fork, advanced⟩ upgrading →
+        upgradeDue Config.mainnet upgrading = true → UpgradeDrawsEnd upgrading) :
+    ∃ next, advanceSlotAcross Config.mainnet checks last = .ok next :=
+  -- The mainnet conditions and the mainnet cover hold, and so do the three preset conditions.
+  honestRun.advanceSlotAcross_exists_ok fulu (chainConditions_mainnet early) (Nat.le_refl _)
+    (blockStep_covers_mainnet startEpoch) (by decide) (by decide) (by decide) holds room signers
+    sized within signersLast draws upgradeDraws
 
 end EthLib.Consensus

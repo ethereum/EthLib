@@ -1053,8 +1053,8 @@ private theorem processParentExecutionPayload_fields {gloas : .glamsterdam ≤ f
     ⟨-, settled, _, _, _, _, _, _, settledOk, one, two, three, four, five, -, rfl⟩
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ member => .inl member⟩
   -- Each of the five lists of requests is empty, so each fold returns its start.
-  simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, Array.isEmpty_iff] at empty
-  obtain ⟨⟨⟨⟨deposits, withdrawals⟩, consolidations⟩, builderDeposits⟩, exits⟩ := empty
+  obtain ⟨deposits, withdrawals, consolidations, builderDeposits, exits⟩ :=
+    ExecutionRequests.isEmpty_iff.mp empty
   simp only [deposits, withdrawals, consolidations, builderDeposits, exits, Array.toList_empty,
     List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at one two three four five
   subst one two three four five

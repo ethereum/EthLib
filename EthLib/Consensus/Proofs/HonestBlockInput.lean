@@ -11,6 +11,7 @@ import EthLib.Consensus.Proofs.Transition.BalanceNotRaisedBlock
 import EthLib.Consensus.Proofs.Transition.Block
 import EthLib.Consensus.Proofs.Transition.Invariants
 import EthLib.Consensus.Proofs.Transition.MixesKept
+import EthLib.Consensus.Proofs.Transition.Operations
 import EthLib.Consensus.Proofs.Transition.PayloadInputs
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 
@@ -136,6 +137,17 @@ structure HonestBlock (config : Config) (state : BeaconState preset fork)
   /-- From Gloas it carries no payload attestation. -/
   payloadAttestations : ∀ gloas : .glamsterdam ≤ fork,
     (block.body.payloadAttestations gloas).data = #[]
+
+/-- From Fulu, an honest block carries no deposit of the deposit contract. -/
+theorem HonestBlock.deposits_eq_empty_of_fusaka {config : Config}
+    {state : BeaconState preset fork} {key : Signatures.SecretKey}
+    {block : BeaconBlock preset fork} (honest : HonestBlock config state key block)
+    (fulu : .fusaka ≤ fork) (before : fork < .hegota) :
+    (block.body.deposits before).data = #[] := by
+  -- From Fulu the state expects no deposit, and the block carries as many as it expects.
+  have expected := honest.deposits before
+  rw [expectedDepositCount_of_fusaka fulu, Except.ok.injEq] at expected
+  exact Array.eq_empty_of_size_eq_zero expected.symm
 
 /-- Two states agree on what the attestations of a block read from Altair, and on its deposits.
 
@@ -294,9 +306,8 @@ private theorem processParentExecutionPayload_honest (gloas : .glamsterdam ≤ f
     unfold readCircular at read
     simp [zero] at read
   obtain ⟨settled, settledOk⟩ := settleParentPayment_exists (state := state) (gloas := gloas) spe
-  have requests := honest.parentRequests gloas
-  simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, Array.isEmpty_iff] at requests
-  obtain ⟨⟨⟨⟨deposits, withdrawals⟩, consolidations⟩, builderDeposits⟩, exits⟩ := requests
+  obtain ⟨deposits, withdrawals, consolidations, builderDeposits, exits⟩ :=
+    ExecutionRequests.isEmpty_iff.mp (honest.parentRequests gloas)
   have settledEq := settleParentPayment_eq settledOk
   have settledInputs := payloadInputs_settleParentPayment settledOk
   refine ⟨{ settled with

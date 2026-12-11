@@ -21,6 +21,14 @@ open Base
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
   {state after : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
 
+/-- From Gloas, the requests of a payload hold no request when each of the five lists is empty. -/
+theorem ExecutionRequests.isEmpty_iff {requests : ExecutionRequests preset fork} :
+    requests.isEmpty gloas = true ↔
+      requests.deposits.data = #[] ∧ requests.withdrawals.data = #[] ∧
+        requests.consolidations.data = #[] ∧ (requests.builderDeposits gloas).data = #[] ∧
+        (requests.builderExits gloas).data = #[] := by
+  simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, Array.isEmpty_iff, and_assoc]
+
 /-- An empty parent leaves the state as it is when the block carries no request. -/
 theorem processParentExecutionPayload_of_empty {body : BeaconBlockBody preset fork}
     (empty : (body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
