@@ -5,7 +5,7 @@ import inspect
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, NamedTuple, TypeAlias
+from typing import Any, NamedTuple, TypeAlias, TypeVar
 
 import pytest
 
@@ -243,6 +243,7 @@ STARK_GOSSIP = (
 STARK_OPERATIONS = tuple(
     f"minimal/operations/attester_slashing/invalid_{name}" for name, _ in STARK_SLASHINGS
 )
+STARK_CASES = frozenset((*STARK_GOSSIP, *STARK_OPERATIONS))
 
 
 # A run of a block operation: the export of the package, or its stand-in form.
@@ -385,6 +386,21 @@ def _case(name: str) -> Path:
     return FILES / preset / "pq" / runner / handler / "pyspec_tests" / case
 
 
+Run = TypeVar("Run")
+
+
+def _run_of(case: Path, stand_in: Run, default: Run) -> Run:
+    """The stand-in form of an export, or the export of the package when the extension lacks it."""
+    if pyspec_stark.AVAILABLE:
+        return stand_in
+    pyspec_stark.fail_if_asked()
+    # The default checks accept every STARK proof, so a case with an invalid one skips here.
+    # test_default_checks_accept_invalid_stark_proofs keeps those cases as strict xfails.
+    if _name(case) in STARK_CASES:
+        pytest.skip("the extension has no STARK stand-in, and the default checks accept the proof")
+    return default
+
+
 def _rejects(run: Callable[[], bytes], case: Path) -> None:
     """Check that a run fails as the table says, or with an error that the source also raises."""
     rejection = REJECTIONS.get(_name(case))
@@ -488,7 +504,10 @@ def _operation(case: Path, *, run: OperationRun) -> bytes:
 
 @pytest.mark.parametrize("case", _params("operations"))
 def test_operation(case: Path) -> None:
-    _check(lambda: _operation(case, run=pyspec_stark.process_operation), case)
+    run: OperationRun = _run_of(
+        case, pyspec_stark.process_operation, consensus.process_operation
+    )
+    _check(lambda: _operation(case, run=run), case)
 
 
 @pytest.mark.parametrize("case", _params("epoch_processing"))
@@ -550,8 +569,8 @@ def _block_cases() -> list[Path]:
 @pytest.mark.parametrize("case", [_param(case) for case in _block_cases()])
 def test_blocks(case: Path) -> None:
     # Each block names the root of the state after it, and the transition checks it.
-    # The STARK proofs of the blocks are checked as the source checks them.
-    run = pyspec_stark.state_transitions
+    # With the module of the tests, the STARK proofs are checked as the source checks them.
+    run: BlocksRun = _run_of(case, pyspec_stark.state_transitions, consensus.state_transitions)
     _check(lambda: _block_run(case, _blocks(case), _verify(case), run=run), case)
 
 
@@ -629,13 +648,19 @@ def _expected(case: Path) -> list[tuple[str, str | None]]:
 @pytest.mark.parametrize("case", _params("networking"))
 def test_gossip(case: Path) -> None:
     # Every topic of PQ, each message with its time, its subnet and its topic, in turn.
-    gossip.run_case(_preset(case), "pq", case, run=pyspec_stark.gossip_validation)
+    run: gossip.GossipRun = _run_of(
+        case, pyspec_stark.gossip_validation, consensus.gossip_validation
+    )
+    gossip.run_case(_preset(case), "pq", case, run=run)
 
 
 @pytest.mark.parametrize("case", [*_params("fork_choice"), *_params("fast_confirmation")])
 def test_fork_choice(case: Path) -> None:
     # The steps of a case run on one store, which holds the blocks of every fork it meets.
-    fork_choice.run_case(_preset(case), "pq", case, run=pyspec_stark.fork_choice)
+    run: fork_choice.ForkChoiceRun = _run_of(
+        case, pyspec_stark.fork_choice, consensus.fork_choice
+    )
+    fork_choice.run_case(_preset(case), "pq", case, run=run)
 
 
 @pytest.mark.parametrize(
@@ -668,7 +693,7 @@ STAND_IN_EXPORTS = ("process_operation", "state_transitions", "fork_choice", "go
 
 
 def test_no_module_of_the_package_calls_the_stand_in() -> None:
-    # The native module holds the stand-in exports, but only the tests may call them.
+    # Only the extension built for the tests holds the stand-in exports, and only tests call them.
     package = Path(consensus.__file__).resolve().parents[1]
     modules = sorted(package.rglob("*.py"))
     assert modules
@@ -691,6 +716,9 @@ def test_stand_in_takes_the_arguments_of_the_package(export: str) -> None:
     ],
 )
 def test_stand_in_reads_every_byte_of_a_proof(edit: Callable[[bytes], bytes]) -> None:
+    if not pyspec_stark.AVAILABLE:
+        pyspec_stark.fail_if_asked()
+        pytest.skip("the extension has no STARK stand-in")
     # The last field of a slashing is the proof of its second attestation.
     # So a byte added at its end, or its last byte removed, changes that proof alone.
     case = _case("minimal/operations/attester_slashing/basic_double")

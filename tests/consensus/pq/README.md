@@ -80,6 +80,8 @@ Its tests use a stand-in, `tests/core/pyspec/eth_consensus_specs/utils/stark.py`
 The default checks of the bindings accept every STARK proof, since leanVM gives no verifier of the bytes of a proof.
 So the test runs the operation, block, fork choice and gossip cases with that stand-in in place of the check of proofs, through the exports of `bindings/python/tests/consensus/pyspec_stark.py`.
 The stand-in is no STARK, and no function of the package uses it.
+Its exports are in a module of the extension that only a build with `ETHLIB_TEST_EXPORTS=1` holds, as in CI; no wheel holds it.
+Without that module, the test runs the cases with the exports of the package, and skips the 10 cases below.
 Under the default checks, the 10 minimal cases whose proof is invalid are expected to fail until the bindings verify a STARK: 3 gossip cases and 7 attester slashings.
 
 ## How the cases were produced

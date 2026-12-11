@@ -20,6 +20,9 @@ include scripts/soundness_facts.py
 recursive-include EthLib *.lean
 include EthLib.lean
 
+# The stub of the module that only the tests use, which no release holds.
+exclude bindings/python/ethlib/cryptography/_test_exports.pyi
+
 # Don't ship caches or local-only state.
 prune .lake
 prune .pytest_cache

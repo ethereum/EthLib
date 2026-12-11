@@ -3073,7 +3073,10 @@ Not yet released.
 - In Lean and Python on the PQ branch, `EthLib/Engine/Exports/PyspecStark.lean` (new), a second root of `LeanVMExports`, holds four exports for the tests of the PQ vectors.
   They run `process_operation`, `state_transitions`, `fork_choice` and `gossip_validation` with the stand-in for STARK proofs of the vectors' source in place of the check of proofs (`pyspecStarkStandIn`, `pyspecStarkChecks`).
   The stand-in is no STARK; no function of the `ethlib` package calls these exports, and `bindings/python/tests/consensus/pyspec_stark.py` wraps them for the tests.
+  Only an extension built with `ETHLIB_TEST_EXPORTS=1` holds them, in the module `ethlib.cryptography._test_exports`, with the C of `bindings/python/test_exports.c`.
+  The release workflow never sets that variable, so no wheel holds them, and `contract.json` names none of them; `bindings/contract/test_exports.json` is their contract, and `_test_exports.pyi` their stub.
   The 10 PQ cases with an invalid STARK proof now pass with the stand-in; under the default checks they stay strict xfails.
+  Without the module, as in the test of a wheel, the PQ vectors run with the exports of the package, and those 10 cases skip.
 
 - In Lean on the PQ branch, the default code of a frame transaction runs the set-delegate operation of [EIP-8141 at 4ac9c0fd](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#set-delegate-operation) (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   A `SENDER` frame to a sender with no code, whose data starts with `SET_DELEGATE_SELECTOR` (`0xca5eb5e1`, new), sets the code of the sender to `0xef0101 || delegate` (`runsSetDelegate`, `setDelegateOperation`, `SetDelegateOutcome`, new, `Execution/Transactions/FrameProcess.lean`).

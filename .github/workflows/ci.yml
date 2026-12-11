@@ -538,6 +538,14 @@ jobs:
           ETHLIB_SKIP_LAKE: "1"
         run: bash scripts/build_timing_report.sh run bindings_build "$BUILD_TIMING_RESULTS" -- uv sync --frozen --extra test
 
+      # This extension holds no module of the tests, as a wheel of a release.
+      # So the PQ vectors and the binding contract run here as they run in the test of a wheel.
+      - name: suites without the module of the tests
+        if: ${{ !cancelled() && steps.bindings.outcome == 'success' }}
+        run: >-
+          uv run --no-sync pytest -n auto
+          bindings/python/tests/consensus/test_pq_vectors.py bindings/python/tests/contract
+
       # Finish the remaining unsharded umbrella modules and `EthLib.Engine.Proofs`.
       - name: proofs
         id: proofs
@@ -765,6 +773,9 @@ jobs:
       BUILD_TIMING_SOURCE_BRANCH: ${{ github.head_ref || github.ref_name }}
       # uv sync and uv run use this Python instead of the one in .python-version.
       UV_PYTHON: ${{ matrix.python }}
+      # The extension holds the module that only the tests use, and the suites require it.
+      # The release workflow never sets this variable, so no wheel holds that module.
+      ETHLIB_TEST_EXPORTS: "1"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

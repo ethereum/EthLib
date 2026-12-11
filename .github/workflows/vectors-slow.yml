@@ -28,6 +28,9 @@ jobs:
     name: ${{ matrix.suite }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    # The extension holds the module that only the tests use, as in the suites of ci.yml.
+    env:
+      ETHLIB_TEST_EXPORTS: "1"
     strategy:
       fail-fast: false
       matrix:

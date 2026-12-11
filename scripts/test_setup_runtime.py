@@ -28,9 +28,14 @@ class SetupRuntimeTests(unittest.TestCase):
             for node in tree.body
             if isinstance(node, ast.FunctionDef)
             and node.name
-            in ("_collect_lean_objects", "_should_run_lake", "_enable_parallel_compile")
+            in (
+                "_collect_lean_objects",
+                "_should_run_lake",
+                "_with_test_exports",
+                "_enable_parallel_compile",
+            )
         ]
-        self.assertEqual(len(helpers), 3)
+        self.assertEqual(len(helpers), 4)
         self.namespace: dict[str, Any] = {
             "json": json,
             "os": os,
@@ -140,6 +145,15 @@ class SetupRuntimeTests(unittest.TestCase):
             self.assertTrue(should_run())
         with patch.dict(os.environ, {"ETHLIB_SKIP_LAKE": "1"}, clear=True):
             self.assertFalse(should_run())
+
+    def test_only_the_test_flag_links_the_test_exports(self) -> None:
+        with_tests = self.namespace["_with_test_exports"]
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(with_tests())
+        with patch.dict(os.environ, {"ETHLIB_TEST_EXPORTS": "0"}, clear=True):
+            self.assertFalse(with_tests())
+        with patch.dict(os.environ, {"ETHLIB_TEST_EXPORTS": "1"}, clear=True):
+            self.assertTrue(with_tests())
 
     def test_parallel_compile_dispatches_every_source_object(self) -> None:
         compiled: list[tuple[str, str]] = []

@@ -18,6 +18,7 @@ LAKE_IR = REPO_ROOT / ".lake" / "build" / "ir"
 # The root of the exports that import leanVM, a Lake library of their own.
 LEANVM_ROOT = "EthLib.Engine.Exports.LeanVM"
 # The second root of that library: the exports with the STARK stand-in of the PQ vectors.
+# Only an extension built for the tests links it, with the module of `test_exports.c`.
 LEANVM_TEST_ROOT = "EthLib.Engine.Exports.PyspecStark"
 # The exports that import leanVM's package, where the walk of the Mathlib modules starts.
 LEANVM_SOURCES = (
@@ -83,6 +84,11 @@ def _collect_lean_objects(root: str = "EthLib.Exports") -> list[str]:
 def _should_run_lake() -> bool:
     """Whether `setup.py` runs Lake and the archive script before collecting objects."""
     return os.environ.get("ETHLIB_SKIP_LAKE") != "1"
+
+
+def _with_test_exports() -> bool:
+    """Whether ETHLIB_TEST_EXPORTS=1 asks for the module of the tests, which no release does."""
+    return os.environ.get("ETHLIB_TEST_EXPORTS") == "1"
 
 
 def _enable_parallel_compile(compiler: Any, workers: int) -> None:
@@ -218,8 +224,10 @@ class LakeThenBuild(build_ext):
         runtime_objs, library_dirs, libraries = _lean_runtime_link(sysroot)
         native_link_args = _native_link_args(Path(self.build_temp))
         deps_objs, deps_link_args = _leanvm_deps_link(LEANVM_DEPS)
-        # The EthLib objects of the three roots, each once.
-        roots = ("EthLib.Exports", LEANVM_ROOT, LEANVM_TEST_ROOT)
+        # The EthLib objects of the roots, each once.
+        roots: tuple[str, ...] = ("EthLib.Exports", LEANVM_ROOT)
+        if _with_test_exports():
+            roots += (LEANVM_TEST_ROOT,)
         lean_objs = sorted({obj for root in roots for obj in _collect_lean_objects(root)})
         for ext in self.extensions:
             if str(sysroot / "include") not in ext.include_dirs:
@@ -254,6 +262,13 @@ def _make_extension() -> Extension:
         libraries.append("pthread")
         libraries.append("dl")
         libraries.append("m")
+
+    # The module that only the tests use, whose C calls the exports of `LEANVM_TEST_ROOT`.
+    test_sources: list[str] = []
+    test_macros: list[tuple[str, str | None]] = []
+    if _with_test_exports():
+        test_sources.append("bindings/python/test_exports.c")
+        test_macros.append(("ETHLIB_TEST_EXPORTS", "1"))
 
     # `LakeThenBuild.run` appends the Lean-toolchain include dir and the `.c.o.export` objects.
     # They are not resolved here.
@@ -313,7 +328,9 @@ def _make_extension() -> Extension:
             "bindings/python/chain.c",
             "bindings/python/rpc.c",
             "bindings/python/pyvalue.c",
+            *test_sources,
         ],
+        define_macros=test_macros,
         include_dirs=["bindings/python"],
         extra_objects=[],
         libraries=libraries,

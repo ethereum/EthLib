@@ -917,18 +917,6 @@
 #define DOC_consensus_api_post \
   "Answer the requests to pool and publish endpoints in turn."
 
-#define DOC_consensus_pyspec_stark_process_operation \
-  "For the tests of the vectors: the state after a block operation, with the STARK stand-in."
-
-#define DOC_consensus_pyspec_stark_state_transitions \
-  "For the tests of the vectors: the state after signed blocks, with the STARK stand-in."
-
-#define DOC_consensus_pyspec_stark_fork_choice \
-  "For the tests of the vectors: the outcomes of a fork choice case, with the STARK stand-in."
-
-#define DOC_consensus_pyspec_stark_gossip_validation \
-  "For the tests of the vectors: the outcomes of gossip messages, with the STARK stand-in."
-
 #define DOC_consensus_api_gossip_event \
   "The event that an object gives if gossip accepts it, by the name of its gossip topic."
 

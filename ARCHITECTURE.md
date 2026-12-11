@@ -261,6 +261,7 @@ A pull request that breaks one says why in its description.
   Their root `EthLib/Engine/Exports/LeanVM.lean` imports both, with the consensus exports that check leanXMSS.
   A second root, `EthLib/Engine/Exports/PyspecStark.lean`, imports that root.
   It runs four of its exports with the stand-in for STARK proofs that the PQ vectors were made with, and only the tests of those vectors call it.
+  Only an extension built with `ETHLIB_TEST_EXPORTS=1` links it, in the module `ethlib.cryptography._test_exports`, which no release holds.
   No other module imports one of these four exports, except a property.
 - A construction shared by two modules is written once, in the lowest layer both can import.
   Keccak-256, which Ethash and the execution blocks both call from `EthLib/Cryptography/Hash/Keccak.lean`, is one example.

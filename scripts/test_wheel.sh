@@ -26,5 +26,15 @@ cp "$project/pyproject.toml" "$work_dir/pyproject.toml"
 
 cd "$work_dir"
 python -c "import ethlib, sys; print('testing', ethlib.__file__, 'with Python', sys.version)"
+# A wheel holds no module of the tests: its exports run the PQ vectors with a stand-in for STARKs.
+python - <<'EOF'
+import sys
+from pathlib import Path
+
+from ethlib.cryptography import _native
+
+assert "ethlib.cryptography._test_exports" not in sys.modules, "the wheel holds the test exports"
+assert not (Path(_native.__file__).parent / "_test_exports.pyi").exists(), "the wheel holds a stub"
+EOF
 python -m pytest -p no:cacheprovider
 python tests/cryptography/check_vectors.py

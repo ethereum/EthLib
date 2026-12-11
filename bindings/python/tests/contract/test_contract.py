@@ -2,8 +2,12 @@
 
 import ast
 import inspect
+import os
 import re
+import sys
 from pathlib import Path
+from types import ModuleType
+from typing import Final
 
 import pytest
 
@@ -13,6 +17,11 @@ from json_values import as_list, as_object, as_str, load
 
 DOCUMENT = as_object(load(Path(__file__).parents[3] / "contract" / "contract.json"))
 CONTRACT = as_list(DOCUMENT, "methods")
+# The contract of the module that only an extension built for the tests holds.
+TEST_CONTRACT = as_list(
+    as_object(load(Path(__file__).parents[3] / "contract" / "test_exports.json")), "methods"
+)
+TEST_MODULE: Final = "ethlib.cryptography._test_exports"
 
 
 # The C body of each wrapper, from its name to the closing brace at the start of a line.
@@ -70,10 +79,25 @@ def parameter_count(params: str) -> int:
     return commas + 1
 
 
-@pytest.mark.parametrize("entry", CONTRACT, ids=[as_str(m, "method") for m in CONTRACT])
-def test_method_matches_contract(entry: JsonValue) -> None:
+def _test_module() -> ModuleType:
+    """The module of the tests, or a skip when the extension was not built for the tests."""
+    module = sys.modules.get(TEST_MODULE)
+    if module is None:
+        # CI builds the extension with ETHLIB_TEST_EXPORTS=1, so there a missing module fails.
+        if os.environ.get("ETHLIB_TEST_EXPORTS") == "1":
+            pytest.fail("ETHLIB_TEST_EXPORTS=1, but the extension holds no module of the tests")
+        pytest.skip("the extension was not built for the tests")
+    return module
+
+
+@pytest.mark.parametrize(
+    ("entry", "tests"),
+    [pytest.param(m, False, id=as_str(m, "method")) for m in CONTRACT]
+    + [pytest.param(m, True, id=f"tests-{as_str(m, 'method')}") for m in TEST_CONTRACT],
+)
+def test_method_matches_contract(entry: JsonValue, tests: bool) -> None:
     name, signature = as_str(entry, "method"), as_str(entry, "signature")
-    method = getattr(_native, name)
+    method = getattr(_test_module() if tests else _native, name)
     # The method table carries the one-line docstring that the generator wrote.
     assert method.__doc__ == as_str(entry, "summary")
     assert "\n" not in method.__doc__
@@ -102,13 +126,30 @@ def test_contract_covers_every_method() -> None:
     assert methods == {as_str(m, "method") for m in CONTRACT}
 
 
+def test_test_contract_covers_every_method_of_the_tests() -> None:
+    module = _test_module()
+    methods = {name for name in dir(module) if callable(getattr(module, name))}
+    assert methods == {as_str(m, "method") for m in TEST_CONTRACT}
+
+
+def test_no_method_of_the_tests_is_in_the_contract() -> None:
+    # The public contract names no method of the module of the tests.
+    assert TEST_CONTRACT
+    assert {as_str(m, "method") for m in TEST_CONTRACT}.isdisjoint(
+        as_str(m, "method") for m in CONTRACT
+    )
+
+
 def test_contract_covers_every_constant() -> None:
     constants = {name for name in dir(_native) if type(getattr(_native, name)) is int}
     assert constants == {as_str(constant) for constant in as_list(DOCUMENT, "constants")}
 
 
-def test_stub_declares_exactly_the_module_names() -> None:
-    stub = ast.parse((Path(_native.__file__).parent / "_native.pyi").read_text())
+@pytest.mark.parametrize("tests", [False, True], ids=["extension", "tests"])
+def test_stub_declares_exactly_the_module_names(tests: bool) -> None:
+    module = _test_module() if tests else _native
+    stub_name = "_test_exports.pyi" if tests else "_native.pyi"
+    stub = ast.parse((Path(_native.__file__).parent / stub_name).read_text())
     declared = {node.name for node in stub.body if isinstance(node, ast.FunctionDef)}
     declared |= {
         node.target.id
@@ -123,4 +164,4 @@ def test_stub_declares_exactly_the_module_names() -> None:
         for alias in node.names
         if alias.asname == alias.name
     }
-    assert declared == {name for name in dir(_native) if not name.startswith("__")}
+    assert declared == {name for name in dir(module) if not name.startswith("__")}

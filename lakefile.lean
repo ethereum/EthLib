@@ -189,7 +189,7 @@ That would build the shared libraries of Mathlib and VCVio.
 
 A second root runs some of those exports with the stand-in for STARK proofs of the PQ vectors.
 
-Only the tests of the vectors call it.
+Only the tests of the vectors call it, and only an extension built for the tests links it.
 
 `setup.py` links its objects, and `scripts/leanvm_deps.py` archives those of the other packages. -/
 @[default_target]

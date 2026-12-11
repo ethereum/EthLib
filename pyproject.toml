@@ -46,6 +46,8 @@ cache-keys = [
   { file = "bindings/python/**/*.c" },
   { file = "bindings/python/**/*.h" },
   { file = "bindings/python/**/*.py" },
+  # The build for the tests links one more module, so it is another build.
+  { env = "ETHLIB_TEST_EXPORTS" },
 ]
 
 [tool.pytest.ini_options]
@@ -72,6 +74,7 @@ target-version = "py312"
 # The relay-spec documents are vendored byte for byte and pinned by their digests.
 extend-exclude = [
   "bindings/python/ethlib/cryptography/_native.pyi",
+  "bindings/python/ethlib/cryptography/_test_exports.pyi",
   "tests/consensus/large_amounts/generator/",
   "tests/consensus/relay_api/specs/",
 ]

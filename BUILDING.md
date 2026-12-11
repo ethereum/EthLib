@@ -199,6 +199,9 @@ The build therefore does not claim the platform independence that CompPoly's lib
 CI builds `EthLib`, `Exports` and `LeanVMExports` once in the `spec-exports` job and uploads their artifacts, with the archive of leanVM's packages.
 The six Python `suites` jobs and `parity-sample` download those artifacts and set `ETHLIB_SKIP_LAKE=1`.
 `setup.py` then compiles the C wrappers in parallel without running Lake again.
+The `suites` jobs also set `ETHLIB_TEST_EXPORTS=1`, so the extension holds the module that only the tests use.
+That module, `ethlib.cryptography._test_exports`, runs the PQ vectors with the stand-in for STARK proofs of their source.
+The release workflow never sets the variable, and the test of each wheel checks that the module is absent.
 In parallel, the `proofs` shards that `scripts/proof_shards.py` defines build their proof targets.
 Each proof module has one owning shard, which uploads its build files to the `build` job.
 A module that several shards import is built in each of them, but only its owner uploads it.

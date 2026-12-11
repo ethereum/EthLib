@@ -494,10 +494,6 @@ PyObject* py_consensus_state_transitions_across (PyObject* self, PyObject* args)
 PyObject* py_consensus_fork_choice (PyObject* self, PyObject* args);
 PyObject* py_consensus_gossip_validation (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_post (PyObject* self, PyObject* args);
-PyObject* py_consensus_pyspec_stark_process_operation (PyObject* self, PyObject* args);
-PyObject* py_consensus_pyspec_stark_state_transitions (PyObject* self, PyObject* args);
-PyObject* py_consensus_pyspec_stark_fork_choice (PyObject* self, PyObject* args);
-PyObject* py_consensus_pyspec_stark_gossip_validation (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_gossip_event (PyObject* self, PyObject* args);
 PyObject* py_consensus_initialize_genesis (PyObject* self, PyObject* args);
 PyObject* py_consensus_is_valid_genesis_state (PyObject* self, PyObject* args);
@@ -866,5 +862,14 @@ PyObject* py_quic_tls_client_start(PyObject* self, PyObject* args);
 PyObject* py_quic_tls_server_start(PyObject* self, PyObject* args);
 PyObject* py_quic_tls_client_step(PyObject* self, PyObject* args);
 PyObject* py_quic_tls_server_step(PyObject* self, PyObject* args);
+
+#ifdef ETHLIB_TEST_EXPORTS
+/* The module that only the tests use, in `test_exports.c`.
+ * The first runs the Lean initializers of its exports, before the end of initialization.
+ * The second adds the module to `sys.modules`, once the extension module exists.
+ * Each returns -1 with a Python exception set when it fails. */
+int test_exports_initialize(void);
+int test_exports_register(void);
+#endif
 
 #endif /* ETHCS_WRAPPERS_H */

@@ -11,13 +11,32 @@
 # EthLib keeps the check of a STARK proof abstract, and its exports accept every proof.
 # These exports put the stand-in in that place, and keep the other checks of the bindings.
 # The stand-in is no STARK and proves nothing beyond the signatures.
-# So no function of the package calls these exports: only the tests of the vectors do.
+# So they live in a module of their own, which only an extension built for the tests holds:
+# `setup.py` links it when ETHLIB_TEST_EXPORTS=1, and no release sets that variable.
 
+import importlib
+import os
+import sys
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Final
+
+import pytest
 
 from ethlib import consensus
-from ethlib.cryptography import _native
+
+# The module of the tests, which no file holds: the extension adds it when it loads.
+MODULE: Final = "ethlib.cryptography._test_exports"
+importlib.import_module("ethlib.cryptography._native")
+# Whether the extension holds that module.
+# Without it, the vectors run with the package's exports, and the cases of an invalid proof skip.
+AVAILABLE: Final = MODULE in sys.modules
+
+
+def fail_if_asked() -> None:
+    """Fail when ETHLIB_TEST_EXPORTS=1 asks for the module of the tests, and it is missing."""
+    # So a run of CI cannot pass by skipping the tests that need the module.
+    if not AVAILABLE and os.environ.get("ETHLIB_TEST_EXPORTS") == "1":
+        pytest.fail("ETHLIB_TEST_EXPORTS=1, but the extension holds no module of the tests")
 
 
 def process_operation(
@@ -32,7 +51,10 @@ def process_operation(
     execution_valid: bool = True,
 ) -> bytes:
     """`consensus.process_operation`, with the stand-in for STARK proofs."""
-    return _native.consensus_pyspec_stark_process_operation(
+    # Imported here, since only an extension built for the tests holds it.
+    from ethlib.cryptography import _test_exports
+
+    return _test_exports.consensus_pyspec_stark_process_operation(
         name, fork, handler, pre, operation, config, verify, execution_valid
     )
 
@@ -47,7 +69,10 @@ def state_transitions(
     config: dict[str, Any] | None = None,
 ) -> bytes:
     """`consensus.state_transitions`, with the stand-in for STARK proofs."""
-    return _native.consensus_pyspec_stark_state_transitions(
+    # Imported here, since only an extension built for the tests holds it.
+    from ethlib.cryptography import _test_exports
+
+    return _test_exports.consensus_pyspec_stark_state_transitions(
         name, fork, pre, list(blocks), config, verify
     )
 
@@ -63,7 +88,10 @@ def fork_choice(
     config: dict[str, Any] | None = None,
 ) -> list[list[consensus.StepRead | consensus.ForkChoiceError | None]]:
     """`consensus.fork_choice`, with the stand-in for STARK proofs."""
-    return _native.consensus_pyspec_stark_fork_choice(
+    # Imported here, since only an extension built for the tests holds it.
+    from ethlib.cryptography import _test_exports
+
+    return _test_exports.consensus_pyspec_stark_fork_choice(
         name, fork, anchor_state, anchor_block, list(steps), verify, config
     )
 
@@ -87,7 +115,10 @@ def gossip_validation(
     finalized: tuple[int, bytes] | None = None,
 ) -> list[tuple[str, str | None]]:
     """`consensus.gossip_validation`, with the stand-in for STARK proofs."""
-    return _native.consensus_pyspec_stark_gossip_validation(
+    # Imported here, since only an extension built for the tests holds it.
+    from ethlib.cryptography import _test_exports
+
+    return _test_exports.consensus_pyspec_stark_gossip_validation(
         name,
         fork,
         anchor_state,
