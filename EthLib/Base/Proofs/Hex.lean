@@ -86,14 +86,13 @@ private theorem hexDigitChar_toUpper_val (digit : Fin 16) :
   revert digit
   decide
 
-/-- A character that decodes is the lowercase digit of its value.
-
-When uppercase is allowed, it may also be the uppercase form of that digit.
-
-So the decoder accepts no character outside the digits of the letter case it is given. -/
+/-- A character that decodes is the hex digit of its value, in a letter case the read allows. -/
 theorem hexValue?_eq_some {c : Char} {upper : Bool} {n : UInt8}
+    -- The character `c` reads as the value `n`, with uppercase allowed when `upper` holds.
     (read : hexValue? c upper = some n) :
+    -- Then `n` is the value of some digit below 16.
     ∃ digit : Fin 16, digit.val.toUInt8 = n ∧
+      -- The character is that digit in lowercase, or in uppercase when uppercase is allowed.
       (c = hexDigitChar digit ∨ upper = true ∧ c = (hexDigitChar digit).toUpper) := by
   have e0 : ('0' : Char).val.toNat = 48 := rfl
   have e9 : ('9' : Char).val.toNat = 57 := rfl
