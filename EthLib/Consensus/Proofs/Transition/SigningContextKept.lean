@@ -115,14 +115,11 @@ theorem SigningContextKept.isValidIndexedAttestation {common one other : BeaconS
 
 /-- From Electra, two runs from one state within one fork carry the checks of an attestation.
 
-Each run keeps the committees and what a signature check reads.
+An attestation that passes both checks after one run passes them after the other run too.
 
-Take an attestation that passes the committee check and the indexed check after one run.
+This needs the epoch of its slot in the common state's lookahead and fixed activity.
 
-It passes both after the other run too, when the committees of the epoch of its slot agree.
-
-They agree when that epoch is in the lookahead of the common state and each run ends in time.
--/
+Each run must also end before the mix of that epoch's seed is rewritten. -/
 theorem RunKept.attestationChecks (electra : .pectra ≤ fork)
     {common one other : BeaconState preset fork}
     {attestation : Attestation preset fork}
