@@ -120,6 +120,20 @@ theorem bufferRead_zero_size (data : ByteArray) :
     simp [bufferRead_eq, EthLib.Base.byteAtOrZero_eq_getD, Array.getD_eq_getD_getElem?,
       Array.getElem?_eq_getElem hi]
 
+/-- A read that starts at or past the end of a buffer gives only zeros. -/
+theorem bufferRead_of_size_le {data : ByteArray} {start : Nat} (size : Nat)
+    (h : data.size ≤ start) :
+    bufferRead data start size = List.replicate size 0 := by
+  simp +contextual [bufferRead_eq, List.eq_replicate_iff, byteAtOrZero_of_size_le,
+    Nat.le_add_right_of_le h]
+
+/-- A read from the start of a buffer, at least as long as it, gives its bytes, then zeros. -/
+theorem bufferRead_eq_append_zeros {data : ByteArray} {size : Nat} (h : data.size ≤ size) :
+    bufferRead data 0 size = data.data.toList ++ List.replicate (size - data.size) 0 := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
+  rw [bufferRead_add, bufferRead_zero_size, Nat.zero_add, bufferRead_of_size_le _ (Nat.le_refl _),
+    Nat.add_sub_cancel_left]
+
 /-- A write is the bytes before the range, then the value, then the bytes after the range. -/
 theorem memoryWrite_eq (memory : ByteArray) (start : Nat) (value : ByteArray) :
     memoryWrite memory start value = if value.size = 0 then memory
