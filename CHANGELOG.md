@@ -2810,12 +2810,13 @@ Not yet released.
 
 - In Lean, the relation of the two Gloas removals of an invalid payload now holds past a first removal (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `onInvalidatedPayload_removeFullDescendants` (`Consensus/Proofs/ForkChoice/OptimisticSync.lean`) takes `closed : store.AncestorClosed forkChoice` in place of `same : store.blocks = forkChoice.blocks`, and a new premise `tracked` that the fork choice store knows the root.
-  `OptimisticStore.AncestorClosed` (new, same file) asks that each fork choice block be an optimistic block, unchanged, and keep each parent that the optimistic store knows.
+  `OptimisticStore.AncestorClosed` (new, same file) asks that each fork choice block be a block of the optimistic store, unchanged, and keep each parent that the optimistic store knows.
   `AncestorClosed.onInvalidatedPayload_removeFullDescendants` (new, same file) shows, from Gloas, that both removals of one invalid payload keep those premises, linked bids and `ParentsBelow`.
-  `AncestorClosed.of_eq` and `AncestorClosed.tracked_of_invalidated` (new, same file) give both premises from the same blocks, the second from Gloas and the invalidation.
-  `ParentsBelow.mono` (new, `Consensus/Proofs/ForkChoice/Ghost.lean`), `ParentsBelow.removeBlocks`, `blocks_of_removeBlocks` and `mem_of_parentRoot_mem` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) are the shared steps.
+  `AncestorClosed.of_eq` and `contains_of_onInvalidatedPayload` (new, same file) give both premises from the same blocks, the second from the invalidation, at every fork.
+  `AncestorClosed.unknown` (new, same file) says that the fork choice store does not know a root that the optimistic store lacks.
+  `ParentsBelow.mono` (new, `Consensus/Proofs/ForkChoice/Ghost.lean`), `ParentsBelow.removeBlocks`, `blocks_of_removeBlocks`, `mem_of_parentRoot_mem`, `blocks_of_removeFullDescendants` and `parent_of_removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) are the shared steps.
 
-  Migration: use `AncestorClosed.of_eq same` for `same`, and `AncestorClosed.tracked_of_invalidated gloas same invalidated root optimistic` for `tracked`.
+  Migration: use `AncestorClosed.of_eq same` for `same`, and `contains_of_onInvalidatedPayload same invalidated root optimistic` for `tracked`.
 
 - In Lean, `withdrawalMaxEffectiveBalance` (`Consensus/Credentials.lean`) becomes `maxEffectiveBalanceAtFork`, with the lemmas whose names contain it.
   It is the cap on the effective balance of a validator at a fork, which deposits and effective-balance updates read as well as withdrawals.

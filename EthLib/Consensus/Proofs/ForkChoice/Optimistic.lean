@@ -346,7 +346,7 @@ theorem removeFullDescendants_eq {gloas : .glamsterdam ≤ fork} {first : Root}
   · simp only [known, Bool.not_false, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at removed
     exact .inl ⟨Bool.eq_false_iff.mpr known, removed.symm⟩
 
-/-- The roots whose walk reaches a node take every known child of each of them.
+/-- The roots whose walk reaches a node include every known child of each of them.
 
 Each known parent must sit below its child. -/
 theorem mem_of_parentRoot_mem {roots : List Root} {node : ForkChoiceNode}
@@ -740,6 +740,38 @@ theorem LinkedBids.removeFullDescendants {gloas : .glamsterdam ≤ fork} {first 
   · exact linked
   -- The dropped votes and payloads play no part in the links.
   · exact linked.removeBlocks
+
+/-- From Gloas, each block that stays after the removal on a payload is a block of the store.
+
+The block itself is unchanged. -/
+theorem blocks_of_removeFullDescendants {gloas : .glamsterdam ≤ fork} {first : Root}
+    {after : Store preset fork} (removed : store.removeFullDescendants gloas first = .ok after)
+    {root : Root} {block : BeaconBlock preset fork} (found : after.blocks[root]? = some block) :
+    store.blocks[root]? = some block := by
+  rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
+  · exact found
+  · exact blocks_of_removeBlocks found
+
+/-- From Gloas, the removal on a payload keeps the known parent of each block that stays.
+
+Each known parent must sit below its child. -/
+theorem parent_of_removeFullDescendants {gloas : .glamsterdam ≤ fork} {first : Root}
+    {after : Store preset fork} (below : store.ParentsBelow)
+    (removed : store.removeFullDescendants gloas first = .ok after) {root : Root}
+    {block parent : BeaconBlock preset fork} (found : after.blocks[root]? = some block)
+    (parentFound : store.blocks[block.parentRoot]? = some parent) :
+    after.blocks[block.parentRoot]? = some parent := by
+  rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, members, -, rfl⟩
+  · exact parentFound
+  change (store.removeBlocks roots).blocks[root]? = some block at found
+  change (store.removeBlocks roots).blocks[block.parentRoot]? = some parent
+  have known := blocks_of_removeBlocks found
+  rw [removeBlocks_blocks] at found ⊢
+  have stays : root ∉ roots := fun member => by simp [member] at found
+  -- A dropped parent would drop the block too, since the block descends from it.
+  have parentStays : block.parentRoot ∉ roots := fun member =>
+    stays (mem_of_parentRoot_mem below members known member)
+  simp [parentStays, parentFound]
 
 /-- The store after an invalid payload keeps linked bids. -/
 theorem LinkedBids.onInvalidPayload {block : BeaconBlock preset fork}

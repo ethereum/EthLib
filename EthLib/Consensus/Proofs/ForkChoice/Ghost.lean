@@ -111,7 +111,7 @@ def ParentsBelow : Prop :=
     store.blocks[block.parentRoot]? = some parent → parent.slot < block.slot
 
 variable {store} in
-/-- A store whose known blocks all appear, unchanged, in a store with parents below has them too. -/
+/-- A store whose blocks all appear, unchanged, in a store with parents below has parents below. -/
 theorem ParentsBelow.mono {after : Store preset fork} (below : store.ParentsBelow)
     (kept : ∀ (root : Root) (block : BeaconBlock preset fork), after.blocks[root]? = some block →
       store.blocks[root]? = some block) : after.ParentsBelow :=
