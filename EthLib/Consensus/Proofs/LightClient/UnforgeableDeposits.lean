@@ -60,7 +60,8 @@ def DepositForgery.toAggregate (f : DepositForgery preset fork D) :
 
 /-- A forger against `n` honest keys, which it may place in the committee it chooses.
 
-It receives the encoded honest keys, and can ask any of them to sign messages and deposits. -/
+It receives the encoded honest keys, and can ask any of them to sign messages and its own deposits.
+-/
 structure DepositAdversary (preset : Preset) (fork : Fork) (n : ℕ) (D : Type) where
   /-- The forger's run. -/
   main : (Fin n → ByteArray) →
@@ -159,7 +160,7 @@ This holds in the random oracle model of the deposit game, which hashes a key an
 
 Ethereum's deposits sign a signing root instead, which this covers only by that idealisation.
 
-The advantage is at most `n` times the deposit game's bound for one key, for the guessing forger.
+It also assumes that honest keys sign deposits only for themselves.
 -/
 theorem depositForgeAdvantage_le [NeZero n] (adversary : DepositAdversary preset fork n D)
     -- The forger makes at most `q >= 1` message and `qD` deposit hash calls.
@@ -171,6 +172,7 @@ theorem depositForgeAdvantage_le [NeZero n] (adversary : DepositAdversary preset
     --
     -- That running time is not proved.
     depositForgeAdvantage adversary ≤
+      -- This is `n` times the deposit game's bound for one key, for the guessing forger.
       n * (q * coCdhAdvantage Scalar g1 g2
         (Pop.reduction (F := Scalar) g2
           ((adversary.toAggregate.toGroup.guess Scalar g1).toPop Scalar) q) +

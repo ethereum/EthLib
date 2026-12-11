@@ -6551,10 +6551,10 @@ The bound is `n` times the bound of the deposit game for one key, for the forger
 Against the co-CDH solver it loses a factor `n * q`, that is `log2 n + log2 q` bits.
 It holds in the model of the deposit game, whose one random oracle hashes the pair of a key and its extra data.
 That oracle does not hash the signing root of a deposit message, as the specification's check does.
-It hashes messages and deposit pairs under separate tags, so a signature on a message never passes as a deposit signature, and the rogue-key attack above does not apply in it.
+It hashes messages and deposit pairs under separate tags, so a signature on a message is not a deposit signature in the model, and the rogue-key attack above does not apply in it.
 On the chain both are signatures under the message hash, kept apart only by the deposit domain inside the signing root.
 So applying the theorem to Ethereum relies on the two assumptions of the deposit game listed in the deposit bullet of direct accountable safety in A4.
-An honest key signs a deposit message only for its own key, and the hash to `G2` of a deposit signing root is treated as the oracle on its tagged pair, which no theorem justifies.
+An honest key signs a deposit message only for its own key and signs nothing but signing roots of Ethereum domain types, and the hash to `G2` of a deposit signing root is treated as the oracle on its tagged pair, which no theorem justifies.
 The honest scalars of the game include zero, which EthLib's secret keys exclude.
 The forger chooses the store, so nothing ties the committee or its deposits to a run of the chain.
 Here `n` counts honest keys, not seats: a key that holds several seats counts once.
@@ -6567,6 +6567,7 @@ It also assumes `2 * qD + 1 <= r`, as the deposit game does.
 The guess draws a uniform index and `n` uniform scalars, and computes the other `n - 1` public keys.
 It answers each signing request to another honest key with one hash and one scalar multiplication, and each deposit request with one hash and two, since it recomputes the key.
 The deposit game hashes no key for a proof, so the guess makes no key hash of its own.
+The step to proofs of possession then makes one key hash and draws one scalar per new deposit pair, and multiplies each deposit answer and each output deposit by a scalar.
 No theorem bounds that cost or the running time of its solver.
 The header slots of the store never move back.
 `applyLightClientUpdate_finalizedSlot_le`, `processLightClientUpdate_finalizedSlot_le` and `processLightClientStoreForceUpdate_finalizedSlot_le` show that the finalized slot never decreases.
