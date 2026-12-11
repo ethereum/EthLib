@@ -24,6 +24,7 @@ Not yet released.
   `DirectSafety.syncAggregateCalls_signed` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) states what the aggregate assumption on the sync aggregate calls of a run gives: each key of a call signed the message of the call.
   It assumes a run from a Phase 0 genesis of deposits under the BLS checks.
   No existing statement changes.
+
 - In Lean, `ChainHolds.of_run` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) shows that a run of slot steps and block steps keeps the facts of a chain, with its blocks counted and what they spend moved from the allowance into the start (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It takes the conditions of the chain, a chain that ends by the last epoch of the conditions, a step that covers the limits, a positive inclusion delay, a positive withdrawal delay and an increment at most the activation balance.
   It takes the facts at the first state and, if that state is after its latest block header, that one more block than those counted fits the slots since the first epoch of the chain.
