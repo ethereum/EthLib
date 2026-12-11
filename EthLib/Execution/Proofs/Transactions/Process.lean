@@ -446,7 +446,7 @@ theorem codeAddress_transactionMessage {env : BlockEnvironment fork}
     (h : transactionMessage env txEnv sender target gas tx = .ok message)
     (create : message.target = none) : message.codeAddress = none := by
   cases transactionMessage_eq.symm.trans h
-  simp_all
+  exact create
 
 /-- With one counter of gas, a message given no reservoir hands back none. -/
 private theorem processMessageCall_reservoir {chainId : Nat} {message : Message fork}
