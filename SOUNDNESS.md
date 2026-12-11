@@ -5924,7 +5924,7 @@ From Electra, `onChainAggregate_checks_of_gossip` (`Consensus/Proofs/OnChainAggr
 Gossip may accept each network aggregate at its own time, against its own store, and the theorem asks that each of those stores give that state for the vote.
 `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) reads from the acceptance of each the checks that it passes there: the target is the epoch of the slot, the committee index is below the count, the bits have one bit per member, the aggregate has an attester, and its indexed form passes `isValidIndexedAttestation`.
 When their committees differ, the on-chain aggregate of them then passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at that state.
-The theorem also takes the registry bound of `nodup_flatten_of_distinct_committees` at that state, which gossip does not check, and which holds for every state before Gloas.
+From Gloas, the theorem also takes the registry bound of `nodup_flatten_of_distinct_committees` at that state, which gossip does not check; before Gloas the type of the state gives it.
 It takes the 64-bit bound of that theorem from the shuffle that gossip runs, which has at most `2^40` active validators, when the preset allows fewer than `2^24` committees in an epoch, as the mainnet and minimal presets do.
 No theorem relates that state to the state of the block that includes the aggregate.
 Nothing in gossip makes aggregates share one data; the proposer, not gossip, groups the aggregates by their data.

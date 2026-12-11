@@ -864,9 +864,9 @@ theorem validateAggregateInCommittee_eq_accept
 
 /-- Five checks of the attestation step that an aggregate passes in a committee at a state.
 
-Gossip reads them at the state of the voted block, advanced to the start of the target epoch.
+When gossip accepts, they hold at the state of the voted block, advanced to the target epoch.
 
-It advances that state only when the block is earlier. -/
+It advances that state only when the block is earlier than the start of that epoch. -/
 structure AggregateChecksPass (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (aggregate : Attestation preset fork)
     (index : CommitteeIndex) : Prop where

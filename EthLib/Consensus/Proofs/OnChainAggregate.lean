@@ -540,9 +540,9 @@ theorem AggregateChecksPass.length_mul_lt {config : Config} {checks : SignatureC
     _ < 2 ^ 40 * 2 ^ 24 := Nat.mul_lt_mul_of_pos_left small (by decide)
     _ = 2 ^ 64 := by norm_num
 
-/-- From Electra, aggregates that gossip accepts join into an attestation that passes two checks.
+/-- From Electra, the on-chain aggregate of accepted aggregates of one data passes two checks.
 
-Both hold at the state that gossip reads for their vote.
+Both hold at the state that gossip reads for their vote, when their committees differ.
 
 The checks are those of the committees and of the indexed form, with the BLS checks. -/
 theorem onChainAggregate_checks_of_gossip (electra : .pectra ≤ fork)
@@ -556,8 +556,8 @@ theorem onChainAggregate_checks_of_gossip (electra : .pectra ≤ fork)
       validateAggregateAndProof config .bls seen store statuses signed currentTimeMs =
         .ok .accept ∧
       store.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch = .ok state)
-    -- The registry of that state is within its limit, as it is before Gloas.
-    (within : state.RegistryWithinLimit)
+    -- From Gloas, the registry of that state is within its limit; before, its type bounds it.
+    (within : .glamsterdam ≤ fork → state.RegistryWithinLimit)
     -- The preset allows fewer than `2^24` committees in an epoch, as mainnet and minimal do.
     (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
     -- Their committees differ.
@@ -620,6 +620,10 @@ theorem onChainAggregate_checks_of_gossip (electra : .pectra ≤ fork)
   have slotEpoch : data.target.epoch = computeEpochAtSlot preset data.slot :=
     firstData ▸ firstPass.slotEpoch
   have fits := firstData ▸ firstPass.length_mul_lt small
+  have within : state.RegistryWithinLimit := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · exact within gloas
+    · exact state.validators.size_le (Nat.lt_of_not_le gloas)
   have disjoint := nodup_flatten_of_distinct_committees within fits aggregatesData slotEpoch
     checked distinct attesters
   refine ⟨checkAttestationCommittees_of_computeOnChainAggregate aggregatesData
