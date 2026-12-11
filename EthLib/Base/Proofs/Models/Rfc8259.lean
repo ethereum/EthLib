@@ -3,7 +3,7 @@ module
 /-!
 # The grammar of JSON as RFC 8259 writes it
 
-The model follows the grammar of [RFC 8259][rfc] §§2 to 7, and relates each text to a value it writes.
+The model follows the grammar of [RFC 8259][rfc] §§2 to 7, and relates a text to a value it writes.
 
 RFC 8259 gives a text no value, so the value is a choice of the model.
 
