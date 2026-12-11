@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `DirectSafety.CheckSite.syncAggregateCall_message` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) shows that the message of the sync aggregate call of a block of a run is the signing root of the parent root that the block names, as bytes.
+  The domain of that signing root has the type `DOMAIN_SYNC_COMMITTEE`, the genesis validators root of the run and the fork version that the state before the block reads at the epoch of the slot before the block.
+  It assumes a run from a Phase 0 genesis of deposits.
+  `DirectSafety.CheckSite.syncAggregateCall_signedIn` (new, same file) shows that each key of that call signed that signing root.
+  It assumes that the aggregate check accepts no forged sync aggregate call of the run, and a run from a Phase 0 genesis of deposits under the BLS checks.
+  `latestBlockHeader_recorded_of_chainSteps` (new, `Consensus/Proofs/Transition/RootLinks.lean`) shows that, along a chain, a state after the slot of its latest block header records the root of that header at the slot before its own.
+  It assumes the same of the first state of the chain.
+  No existing statement changes.
+
 - In Lean, `NoExitAtBoundary.signersWithinActive_of_pendingWellFormed` (new, `Consensus/Proofs/Transition/Totality/SignersBeforeAltair.lean`) shows that the signers of the previous epoch hold at most the active balance (`SignersWithinActive`) when each unslashed validator active in the previous epoch is still active ([#6090](https://github.com/ethereum/EthLib/pull/6090), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   It assumes `NoExitAtBoundary` (new, `Consensus/Proofs/Transition/Totality/Signers.lean`): no unslashed validator that is active in the previous epoch has its exit epoch equal to the current epoch.
   It also assumes well formed pending attestations (`PendingWellFormed`), a premise that every state from Altair meets, since it reads only states before Altair.

@@ -11936,6 +11936,12 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   A failure on a sync aggregate call is a failure on the signers' keys, not on the keys that the check of the block read.
   `DirectSafety.syncAggregateCalls_signed` (`Consensus/Proofs/DirectSafety/Signatures.lean`) states what the aggregate assumption on the sync aggregate calls of a run gives: each key of a sync aggregate call signed the message of the call.
   It holds in a run from a Phase 0 genesis built from deposits under the BLS checks, whichever keys the check of the block read.
+  `DirectSafety.CheckSite.syncAggregateCall_message` (same file) shows what that message is for the sync aggregate call of a block, in a run from a Phase 0 genesis built from deposits.
+  It is the signing root of the parent root that the block names, as bytes.
+  The domain of that signing root has the type `DOMAIN_SYNC_COMMITTEE`, the genesis validators root of the run and the fork version that the state before the block reads at the epoch of the slot before the block.
+  It rests on `latestBlockHeader_recorded_of_chainSteps` (`Consensus/Proofs/Transition/RootLinks.lean`): along a chain, a state after the slot of its latest block header records the root of that header at the slot before its own, when the first state does.
+  `DirectSafety.CheckSite.syncAggregateCall_signedIn` (`Consensus/Proofs/DirectSafety/Signatures.lean`) joins the two results, under the same aggregate assumption, in a run from a Phase 0 genesis built from deposits under the BLS checks.
+  Each key of the sync aggregate call of a block signed the signing root of the parent root that the block names, in that domain.
   The same two assumptions apply, and the Ethereum domain types they name include `DOMAIN_SYNC_COMMITTEE`, under which the members of a sync committee sign a block root.
   The same classical win test and the same classical deposit choice apply, and no theorem proves the converse.
   At `B = 3 * 2^64` on the mainnet preset its `H` is still about `2^73`, since a block adds one call to the 168 counted above.

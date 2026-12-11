@@ -6,6 +6,7 @@ public import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
 public import EthLib.Consensus.Proofs.SignatureChecks
 public import EthLib.Consensus.Proofs.Transition.SyncAggregateKeys
 import EthLib.Consensus.Proofs.Containers.Misc
+import EthLib.Consensus.Proofs.Transition.RootLinks
 import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 
 /-!
@@ -1289,6 +1290,99 @@ theorem syncAggregateCalls_complete {g a : ForkedBeaconState preset}
     syncAggregateCall_eq_some_iff.mpr ⟨sync.root, sync.domain, sync.signingRoot, sync.rootOk,
       sync.domainOk, sync.signingRootOk, rfl⟩
   exact ⟨block, result, _, ⟨c, block, result, altair, called⟩, called⟩
+
+/-- From Altair, the message of the sync aggregate call of a block of a run is over its parent root.
+
+It is the signing root of the parent root that the block names, in a sync committee domain.
+
+The run is from a genesis of deposits. -/
+theorem CheckSite.syncAggregateCall_message {g a : ForkedBeaconState preset}
+    {run : Run config checks g a} (c : CheckSite run) (genesis : Genesis config checks g)
+    (block : BlockRun config checks c.engine c.before c.signed.message) {altair : .altair ≤ c.fork}
+    {call : Array BLSPubkey × ByteArray × BLSSignature}
+    (called : syncAggregateCall config block.operated altair
+      (c.signed.message.body.syncAggregate altair) = some call) :
+    ∃ domain root,
+      -- The domain is that of the genesis validators root of the run.
+      --
+      -- The state before the block reads its version, at the epoch of the slot before the block.
+      computeDomain config DOMAIN_SYNC_COMMITTEE
+        (c.before.forkVersions.versionAt (computeEpochAtSlot preset (c.signed.message.slot - 1)))
+        g.state.genesisValidatorsRoot = .ok domain ∧
+      -- The message is the signing root of the parent root in that domain, as bytes.
+      computeSigningRoot c.signed.message.parentRoot domain = .ok root ∧
+      call.2.1 = bytesOfVector root := by
+  obtain ⟨recorded, domain, root, rootOk, domainOk, signingRootOk, rfl⟩ :=
+    syncAggregateCall_eq_some_iff.mp called
+  obtain ⟨hash, time, deposits, phase0, initialized⟩ := genesis
+  obtain ⟨pre, -, -⟩ := run.contains_split _ c.member
+  -- The block is at the slot of the state before it, after the slot of the latest block header.
+  obtain ⟨blockRun, -⟩ := applySignedBlock_steps c.applied
+  obtain ⟨atSlot, newer, parentOk⟩ := processBlock_parentRoot blockRun.processedOk
+  rw [atSlot] at newer
+  -- So that state records the root of the header at the slot before, as the genesis state is at 0.
+  obtain ⟨parent, hashed, read⟩ := latestBlockHeader_recorded_of_chainSteps pre.chainSteps
+    (fun lt => by
+      rw [(initializeBeaconStateFromEth1_checkpoints initialized).1] at lt
+      exact absurd lt (UInt64.not_lt.mpr (UInt64.zero_le)))
+    newer
+  obtain rfl : parent = c.signed.message.parentRoot :=
+    Except.ok.inj (hashed.symm.trans parentOk)
+  -- The steps before the sync aggregate keep the slot, the block roots and what a domain reads.
+  have input := frame_operationsInput (.of_run block.input)
+  have operated := frame_processOperations block.operatedOk
+  have slot : block.operated.slot = c.before.slot := operated.slot.trans input.slot
+  have roots : block.operated.blockRoots = c.before.blockRoots :=
+    (payloadInputs_processOperations block.operatedOk).blockRoots.trans input.blockRoots
+  have before : Uint64.saturatingSub block.operated.slot 1 = c.signed.message.slot - 1 := by
+    have := UInt64.lt_iff_toNat_lt.mp newer
+    rw [slot, atSlot, ← UInt64.toNat_inj, Uint64.toNat_saturatingSub,
+      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+  -- So the call reads the root that the state before the block records, the parent root.
+  rw [before, getBlockRootAtSlot_congr slot roots, atSlot] at rootOk
+  obtain rfl : recorded = c.signed.message.parentRoot :=
+    Except.ok.inj ((getBlockRootAtSlot_read rootOk).2.symm.trans read)
+  simp only [getDomain, Option.getD_some, mapError_ok_iff, before,
+    operated.forkVersions.trans input.forkVersions,
+    (operated.genesisValidatorsRoot.trans input.genesisValidatorsRoot).trans
+      c.genesisValidatorsRoot] at domainOk
+  exact ⟨domain, root, domainOk, signingRootOk, rfl⟩
+
+/-- From Altair, each key of the sync aggregate call of a block of a run signed its parent root.
+
+The key signed the signing root of the parent root that the block names.
+
+It assumes that the aggregate check accepts no forged sync aggregate call of the run.
+
+The run is from genesis under the BLS checks. -/
+theorem CheckSite.syncAggregateCall_signedIn {g a : ForkedBeaconState preset}
+    {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    {phase0 : g.fork = .phase0}
+    -- Assume that the run checks signatures with BLS.
+    (bls : checks = .bls)
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok g.state)
+    {run : Run config checks g a} (c : CheckSite run) {signed : BLSPubkey → ByteArray → Prop}
+    -- Assume that the aggregate check accepts no forged sync aggregate call of the run.
+    (sound : checks.AggregateSoundOn (· ∈ syncAggregateCalls run) signed)
+    (block : BlockRun config checks c.engine c.before c.signed.message)
+    (result : block.result = c.after) {altair : .altair ≤ c.fork}
+    {call : Array BLSPubkey × ByteArray × BLSSignature}
+    (called : syncAggregateCall config block.operated altair
+      (c.signed.message.body.syncAggregate altair) = some call)
+    {key : BLSPubkey} (hkey : key ∈ call.1) :
+    -- The domain is a sync committee domain, of the genesis validators root of the run.
+    --
+    -- The state before the block reads its version, at the epoch of the slot before the block.
+    ∃ root, SignedIn config g.state.genesisValidatorsRoot signed key DOMAIN_SYNC_COMMITTEE
+      (c.before.forkVersions.versionAt (computeEpochAtSlot preset (c.signed.message.slot - 1)))
+      c.signed.message.parentRoot root := by
+  obtain ⟨domain, root, domainOk, rootOk, message⟩ :=
+    c.syncAggregateCall_message ⟨_, _, _, _, initialized⟩ block called
+  -- The key signed the message of the call, which is that signing root as bytes.
+  exact ⟨root, domain, domainOk, rootOk, message ▸ syncAggregateCalls_signed bls initialized sound
+    ⟨c, block, result, altair, called⟩ hkey⟩
 
 /-- From Gloas, each payload attestation of a block of the run has its accepted check and its call.
 
