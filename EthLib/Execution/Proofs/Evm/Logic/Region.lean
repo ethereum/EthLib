@@ -148,13 +148,6 @@ end Holds
 Memory grows in whole words, up to the greatest end of a range that an instruction touches.
 -/
 
-/-- A range within memory grows nothing and costs nothing. -/
-theorem extendMemory_of_le {size : Nat} {start length : U256}
-    (h : start.toNat + length.toNat ≤ size) : extendMemory size [(start, length)] = ⟨0, 0⟩ :=
-  extendMemory_eq_zero size _ fun p hp => by
-    rw [List.mem_singleton.mp hp]
-    exact .inr (ceil32_le (ceil32_mod size) (Nat.le_trans h (le_ceil32 size)))
-
 /-- A range of no bytes grows nothing and costs nothing. -/
 theorem extendMemory_of_length_eq_zero (size : Nat) (start : U256) :
     extendMemory size [(start, 0)] = ⟨0, 0⟩ :=
