@@ -11,6 +11,10 @@ A block that passes its transition gives receipts with wire forms that complete 
 
 A completed list has their bytes, and is those items for types below `0xc0`, or names a collision.
 
+From eth/70, parts that carry those wire forms complete them exactly when the last list held passes.
+
+With parts before the last, it needs fewer receipts than gas limits and the EIP-7975 checks.
+
 [EIP-7642][eth69], [EIP-8141][eip-8141] and [EIP-7975][eth70] give the wire forms and partial lists.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#networking
@@ -80,6 +84,68 @@ theorem receiveReceiptsPart_of_stateTransitionWith {chain : BlockChain}
       (mapM_consensusOfItem_of_stateTransitionWith versionOk checked)).mpr
       (receiptsRoot_of_runBody (stateTransitionWith_eq_ok.mp checked).2.2.1
         (stateTransitionWith_eq_ok.mp checked).2.2.2)⟩
+
+-- Begin adapted material from using-system's Blueprints #711.
+--
+-- https://github.com/MuncleUscles/pq-evm-blueprints/pull/711
+--
+-- SPDX-SnippetBegin
+--
+-- SPDX-License-Identifier: CC0-1.0 OR MIT OR Apache-2.0
+--
+-- EthLib uses the CC0-1.0 option for this passage.
+
+/-- From eth/70, when a run of receipt parts completes for a block that passes its transition.
+
+It completes with the wire forms exactly when the list held before the last part passes.
+
+With no part before the last, that list passes unchecked.
+
+Otherwise it needs fewer receipts than gas limits and the checks of EIP-7975. -/
+theorem receiveHeldParts_receiveReceiptsPart_iff_of_stateTransitionWith {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {verifiers : ProofVerifiers}
+    {result : BodyResult fork} {version : EthVersion} (hv : .eth70 ≤ version)
+    (checked : stateTransitionWith .none chain block checkSeal (verifiers := verifiers) =
+      .ok result)
+    -- The sizes and the gas limits of the transactions and of the block are inputs.
+    --
+    -- The statement does not tie them to the block.
+    {gasLimits : List Nat} {blockGasLimit : Nat} {held finalPart retained : List (Item × Nat)}
+    {parts : List (List (Item × Nat))} {items : List Item}
+    -- The items of the held receipts, the parts and the last part are the wire forms, in order.
+    (assembled : ((held ++ parts.flatten) ++ finalPart).map Prod.fst =
+      (result.output.receipts.filterMap WireReceipt.ofConsensus).map Codec.toItem) :
+    -- The node keeps each part cut short, each asked from the index after the held receipts.
+    --
+    -- It then reads the last part with the flag clear.
+    (receiveHeldParts version fork block.header.receiptRoot gasLimits blockGasLimit held parts =
+        some retained ∧
+      receiveReceiptsPart version fork block.header.receiptRoot gasLimits blockGasLimit retained
+        retained.length finalPart false = .complete items) ↔
+      retained = held ++ parts.flatten ∧
+        items = (result.output.receipts.filterMap WireReceipt.ofConsensus).map Codec.toItem ∧
+        -- With no part before the last, the held receipts are not checked.
+        (parts = [] ∨ retained.length < gasLimits.length ∧
+          checkPartialReceipts gasLimits blockGasLimit (retained.map Prod.snd) = .ok ()) := by
+  have versionOk : version ≠ .eth68 := by
+    rintro rfl
+    exact absurd hv (by decide)
+  have continued : continuesHeld version (held ++ parts.flatten)
+      (held ++ parts.flatten).length false = true := by
+    simp [continuesHeld, hv]
+  -- The last part completes the wire forms whatever the parts before it.
+  have complete := receiveReceiptsPart_of_stateTransitionWith
+    (gasLimits := gasLimits) (blockGasLimit := blockGasLimit) versionOk checked continued assembled
+  rw [receiveHeldParts_eq_some_iff hv]
+  constructor
+  · rintro ⟨⟨rfl, last⟩, completed⟩
+    exact ⟨rfl, ReceiptsProgress.complete.inj (completed.symm.trans complete), last⟩
+  · rintro ⟨rfl, rfl, last⟩
+    exact ⟨⟨rfl, last⟩, complete⟩
+
+-- SPDX-SnippetEnd
+--
+-- End adapted material from Blueprints #711.
 
 /-- A list that completes against a block that passes its transition is bound to its bytes.
 
