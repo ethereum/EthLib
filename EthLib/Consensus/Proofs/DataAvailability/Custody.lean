@@ -293,6 +293,126 @@ theorem getCustodyGroups_mono {id : NodeID} {count count' : UInt64} {fuel fuel' 
         exact (List.mergeSort_perm _ _).mem_iff.mpr
           (hpre.subset ((List.mergeSort_perm _ _).mem_iff.mp hg))
 
+/-! ## The search as a scan of the IDs -/
+
+/-- The groups that a scan of the `fuel` IDs `id + i`, for `i < fuel`, adds to `groups`.
+
+The IDs wrap around at `2^256`.
+
+Each group joins the list at its end, unless it is there already.
+
+Unlike the search, the scan does not stop once it has enough groups. -/
+def custodyScan (config : Config) (fuel : Nat) (id : NodeID) (groups : List CustodyIndex) :
+    List CustodyIndex :=
+  ((List.range fuel).map fun i => groupOfId config (id + BitVec.ofNat 256 i)).foldl
+    (fun acc group => if group ∈ acc then acc else acc ++ [group]) groups
+
+/-- A scan of one more ID first adds the group of `id`, then scans from `id + 1`. -/
+theorem custodyScan_succ (fuel : Nat) (id : NodeID) (groups : List CustodyIndex) :
+    custodyScan config (fuel + 1) id groups =
+      custodyScan config fuel (id + 1)
+        (if groupOfId config id ∈ groups then groups else groups ++ [groupOfId config id]) := by
+  -- The ID `id + (i + 1)` is the ID `(id + 1) + i`, modulo `2^256`.
+  have shift (i : Nat) : id + BitVec.ofNat 256 (i + 1) = (id + 1) + BitVec.ofNat 256 i := by
+    rw [BitVec.add_assoc, Nat.add_comm, BitVec.ofNat_add]
+    rfl
+  unfold custodyScan
+  rw [List.range_succ_eq_map, List.map_cons, List.map_map, List.foldl_cons]
+  congr 1
+  · simp
+  · exact List.map_congr_left fun i _ => congrArg (groupOfId config) (shift i)
+
+/-- The scan keeps the groups it starts from, as a prefix. -/
+theorem prefix_custodyScan (fuel : Nat) (id : NodeID) (groups : List CustodyIndex) :
+    groups <+: custodyScan config fuel id groups := by
+  induction fuel generalizing id groups with
+  | zero => exact List.prefix_refl _
+  | succ fuel ih =>
+    rw [custodyScan_succ]
+    split
+    · exact ih (id + 1) groups
+    · exact (List.prefix_append groups [groupOfId config id]).trans (ih (id + 1) _)
+
+/-- The search succeeds exactly when the scan of all its fuel finds at least `count` groups.
+
+It then returns the starting groups if they suffice, and else the first `count` of the scan.
+
+If it fails, the error gives the number of groups that the scan finds. -/
+theorem collectGroups_eq_custodyScan {count fuel : Nat} {id : NodeID}
+    {groups : List CustodyIndex} :
+    collectGroups config count fuel id groups =
+      if count ≤ (custodyScan config fuel id groups).length then
+        .ok (if count ≤ groups.length then groups
+          else (custodyScan config fuel id groups).take count)
+      else .error (.outOfFuel (custodyScan config fuel id groups).length count) := by
+  by_cases enough : count ≤ groups.length
+  · -- The search stops at once, and the scan only adds to the groups.
+    obtain ⟨tail, appended⟩ := prefix_custodyScan (config := config) fuel id groups
+    have found : count ≤ (custodyScan config fuel id groups).length := by
+      rw [← appended, List.length_append]
+      omega
+    rw [collectGroups_of_enough enough]
+    simp only [enough, found, ↓reduceIte]
+  induction fuel generalizing id groups with
+  | zero => simp [collectGroups, custodyScan, enough]
+  | succ fuel ih =>
+    rw [collectGroups, ite_eq_right enough, custodyScan_succ]
+    simp only [enough, ↓reduceIte]
+    generalize nextDef :
+      (if groupOfId config id ∈ groups then groups else groups ++ [groupOfId config id]) = next
+    by_cases reached : count ≤ next.length
+    · -- The new group is the last one asked for, so the result is the first `count` of the scan.
+      have step : next.length ≤ groups.length + 1 := by
+        subst nextDef
+        split <;> simp
+      have exactLength : count = next.length := by omega
+      obtain ⟨tail, appended⟩ := prefix_custodyScan (config := config) fuel (id + 1) next
+      rw [collectGroups_of_enough reached]
+      simp only [← appended, List.length_append, exactLength, Nat.le_add_right, ↓reduceIte,
+        List.take_left' rfl]
+    · rw [ih reached]
+      simp only [reached, ↓reduceIte]
+
+/-- Below the number of groups, the search for `count` groups is the scan of all its fuel.
+
+It succeeds exactly when the scan finds at least `count` groups, and returns the first, sorted.
+
+Else the error gives the number of groups that the scan finds. -/
+theorem getCustodyGroups_eq_custodyScan {id : NodeID} {count : UInt64} {fuel : Nat}
+    (search : count < config.NUMBER_OF_CUSTODY_GROUPS) :
+    getCustodyGroups config id count fuel =
+      if count.toNat ≤ (custodyScan config fuel id []).length then
+        .ok (((custodyScan config fuel id []).take count.toNat).mergeSort)
+      else .error (.outOfFuel (custodyScan config fuel id []).length count.toNat) := by
+  rw [getCustodyGroups, ite_eq_right (UInt64.not_lt.mpr (UInt64.le_of_lt search)),
+    ite_eq_right (UInt64.ne_of_lt search), collectGroups_eq_custodyScan]
+  by_cases enough : count.toNat ≤ (custodyScan config fuel id []).length
+  · by_cases zero : count.toNat = 0 <;> simp [enough, zero, Except.map]
+  · simp [enough, Except.map]
+
+/-- The search for `count` groups succeeds exactly in two cases.
+
+The count is the number of groups, or it is below and the scan of all the fuel finds as many. -/
+theorem exists_getCustodyGroups_eq_ok_iff {id : NodeID} {count : UInt64} {fuel : Nat} :
+    (∃ groups, getCustodyGroups config id count fuel = .ok groups) ↔
+      count = config.NUMBER_OF_CUSTODY_GROUPS ∨
+        count < config.NUMBER_OF_CUSTODY_GROUPS ∧
+          count.toNat ≤ (custodyScan config fuel id []).length := by
+  by_cases above : config.NUMBER_OF_CUSTODY_GROUPS < count
+  · -- Above the number of groups, the search fails at once.
+    rw [getCustodyGroups_tooManyGroups above]
+    simp only [reduceCtorEq, exists_false, false_iff, not_or, not_and]
+    exact ⟨(UInt64.ne_of_lt above).symm,
+      fun below => absurd above (UInt64.not_lt.mpr (UInt64.le_of_lt below))⟩
+  by_cases every : count = config.NUMBER_OF_CUSTODY_GROUPS
+  · -- At the number of groups, the search returns every group, whatever its fuel.
+    subst every
+    exact iff_of_true ⟨_, getCustodyGroups_all id fuel⟩ (Or.inl rfl)
+  have search : count < config.NUMBER_OF_CUSTODY_GROUPS :=
+    UInt64.lt_of_le_of_ne (UInt64.not_lt.mp above) every
+  rw [getCustodyGroups_eq_custodyScan search]
+  split <;> simp_all
+
 /-! ## Columns of a group -/
 
 /-- A group out of range has no columns. -/
@@ -408,6 +528,26 @@ theorem getCustodyColumns_exists_ok {preset : Preset} {nodeId : NodeID} {count :
       rfl⟩
   exact ⟨all.flatten, by simp only [getCustodyColumns, chosen, made, bind, Except.bind, pure,
     Except.pure]⟩
+
+/-- Custody columns exist exactly when the choice of the groups succeeds. -/
+theorem exists_getCustodyColumns_eq_ok_iff {preset : Preset} {nodeId : NodeID}
+    {count : UInt64} {fuel : Nat} :
+    (∃ columns, getCustodyColumns config preset nodeId count fuel = .ok columns) ↔
+      ∃ groups, getCustodyGroups config nodeId count fuel = .ok groups :=
+  ⟨fun ⟨_, computed⟩ => getCustodyColumns_groups computed,
+    fun ⟨_, chosen⟩ => getCustodyColumns_exists_ok chosen⟩
+
+/-- The custody columns fail with exactly the error of the choice of the groups. -/
+theorem getCustodyColumns_eq_error_iff {preset : Preset} {nodeId : NodeID}
+    {count : UInt64} {fuel : Nat} {e : CustodyError} :
+    getCustodyColumns config preset nodeId count fuel = .error e ↔
+      getCustodyGroups config nodeId count fuel = .error e := by
+  cases chosen : getCustodyGroups config nodeId count fuel with
+  | error found => simp [getCustodyColumns, chosen, bind, Except.bind, eq_comm]
+  | ok groups =>
+    -- Once the groups are chosen, the columns of each group exist.
+    obtain ⟨columns, computed⟩ := getCustodyColumns_exists_ok (preset := preset) chosen
+    simp [computed]
 
 /-- A column is a custody column exactly when a group of the node has that column. -/
 theorem mem_getCustodyColumns {preset : Preset} {nodeId : NodeID} {count : UInt64}
