@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Proofs.ByteOrder
 public import EthLib.Base.Proofs.U256
 public import EthLib.Execution.Evm.Instructions.MemoryData
+public import EthLib.Execution.Proofs.Evm.Instructions.StackOnly
 public import EthLib.Execution.Proofs.Evm.Machine.Memory
 public import EthLib.Execution.Proofs.Evm.Step
 
@@ -767,5 +768,105 @@ theorem size_memoryDataStep_mod {op : Op}
         rw [ceil32_of_mod m3] at hcover
         rw [size_memoryReadBytes (Nat.le_of_not_gt inside), size_memoryExtend, m4]
         exact hcover
+
+/-! ## Hashing a copied range -/
+
+private theorem copyToMemory_read_and_fit {base : Nat} {data : ByteArray}
+    {evm copied : Evm fork Nat} {start offset size : U256} {rest : List U256}
+    (aligned : evm.memory.size % 32 = 0)
+    (stack : evm.stack.val = start :: offset :: size :: rest)
+    (copiedOk : copyToMemory base data evm = .ok copied) :
+    memoryReadBytes copied.memory start.toNat size.toNat =
+      bufferBytes data offset.toNat size.toNat ∧
+    extendMemory copied.memory.size [(start, size)] = ⟨0, 0⟩ ∧
+    copied.gas = evm.gas - (base + OPCODE_COPY_PER_WORD * wordCount size.toNat +
+      (extendMemory evm.memory.size [(start, size)]).cost) := by
+  rw [copyToMemory_cons stack] at copiedOk
+  dsimp only at copiedOk
+  generalize base + OPCODE_COPY_PER_WORD * wordCount size.toNat +
+    (extendMemory evm.memory.size [(start, size)]).cost = price at copiedOk ⊢
+  cases charged : GasMeter.charge evm.gas price with
+  | error err => simp only [charged, Except.map, reduceCtorEq] at copiedOk
+  | ok gas =>
+    simp only [charged, Except.map, Except.ok.injEq] at copiedOk
+    subst copied
+    have remaining : gas = evm.gas - price := by
+      simp only [GasMeter.charge] at charged
+      split at charged
+      · cases charged
+      · exact (Except.ok.inj charged).symm
+    have fits (nonempty : size ≠ 0) :
+        start.toNat + size.toNat ≤ (memoryExtend evm.memory
+          (extendMemory evm.memory.size [(start, size)]).expandBy).size := by
+      simpa only [size_memoryExtend, ceil32_of_mod aligned] using
+        le_ceil32_add_expandBy evm.memory.size [(start, size)] (start, size) (by simp) nonempty
+    refine ⟨?_, ?_, remaining⟩
+    · simp only [← bufferBytes_eq]
+      by_cases empty : size = 0
+      · subst size
+        change memoryReadBytes _ _ 0 = bufferBytes _ _ 0
+        simp only [memoryReadBytes, ↓reduceIte]
+        symm
+        exact ByteArray.ext (Array.eq_empty_of_size_eq_zero (size_bufferBytes _ _ 0))
+      · have read := memoryReadBytes_memoryWrite
+          (value := bufferBytes data offset.toNat size.toNat)
+          (memory := memoryExtend evm.memory
+            (extendMemory evm.memory.size [(start, size)]).expandBy)
+          (start := start.toNat) (by
+            rw [size_bufferBytes]
+            exact fits empty)
+        simpa only [size_bufferBytes] using read
+    · apply extendMemory_eq_zero
+      intro range member
+      rw [List.mem_singleton.mp member]
+      by_cases empty : size = 0
+      · exact .inl empty
+      · refine .inr (ceil32_le (ceil32_mod _) (Nat.le_trans ?_ (le_ceil32 _)))
+        simp only [← bufferBytes_eq]
+        have writeFits : start.toNat + (bufferBytes data offset.toNat size.toNat).size ≤
+            (memoryExtend evm.memory
+              (extendMemory evm.memory.size [(start, size)]).expandBy).size := by
+          rw [size_bufferBytes]
+          exact fits empty
+        rw [size_memoryWrite writeFits]
+        exact fits empty
+
+/-- After a successful copy, KECCAK256 of the same range hashes the zero-padded source window.
+
+The hash leaves memory as the copy left it and pays only its own opcode cost.
+
+The copy pays its base, its word cost and the original memory growth.
+
+Use the message data for CALLDATACOPY and the executing code for CODECOPY. -/
+theorem copyToMemory_keccak256Step {base : Nat} {data : ByteArray}
+    {evm copied hashInput hashed : Evm fork Nat} {start offset size : U256}
+    {copyRest hashRest : List U256}
+    (aligned : evm.memory.size % 32 = 0)
+    (copyStack : evm.stack.val = start :: offset :: size :: copyRest)
+    (copiedOk : copyToMemory base data evm = .ok copied)
+    (hashStack : hashInput.stack.val = start :: size :: hashRest)
+    (memory : hashInput.memory = copied.memory)
+    (hashedOk : keccak256Step hashInput = .ok hashed) :
+    hashed.stack.val = keccak (bufferBytes data offset.toNat size.toNat) :: hashRest ∧
+    extendMemory hashInput.memory.size [(start, size)] = ⟨0, 0⟩ ∧
+    hashed.memory = copied.memory ∧
+    hashed.gas = hashInput.gas - keccak256Cost size ∧
+    copied.gas = evm.gas - (base + OPCODE_COPY_PER_WORD * wordCount size.toNat +
+      (extendMemory evm.memory.size [(start, size)]).cost) := by
+  obtain ⟨read, growth, copyGas⟩ := copyToMemory_read_and_fit aligned copyStack copiedOk
+  rw [← memory] at read growth
+  rw [keccak256Step_cons hashStack, growth] at hashedOk
+  dsimp only at hashedOk
+  simp only [Nat.add_zero, memoryExtend_zero] at hashedOk
+  cases charged : GasMeter.charge hashInput.gas (keccak256Cost size) with
+  | error err => simp only [charged, Except.map, reduceCtorEq] at hashedOk
+  | ok gas =>
+    simp only [charged, Except.map, Except.ok.injEq] at hashedOk
+    subst hashed
+    refine ⟨by dsimp only; rw [read], growth, memory, ?_, copyGas⟩
+    simp only [GasMeter.charge] at charged
+    split at charged
+    · cases charged
+    · exact (Except.ok.inj charged).symm
 
 end EthLib.Execution.Evm
