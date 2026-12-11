@@ -144,6 +144,7 @@ public import EthLib.Consensus.Proofs.PlausibleLivenessPqLate
 public import EthLib.Consensus.Proofs.PlausibleLivenessSteps
 public import EthLib.Consensus.Proofs.Preset
 public import EthLib.Consensus.Proofs.Proposers
+public import EthLib.Consensus.Proofs.ProposerSlots
 public import EthLib.Consensus.Proofs.RelayApi
 public import EthLib.Consensus.Proofs.RemoteSigningApi.Endpoints
 public import EthLib.Consensus.Proofs.RemoteSigningApi.Request
@@ -218,6 +219,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.Supporters
 public import EthLib.Consensus.Proofs.ForkChoice.Store
 public import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 public import EthLib.Consensus.Proofs.ForkChoice.StoreReads
+public import EthLib.Consensus.Proofs.ForkChoice.VoteGroups
 public import EthLib.Consensus.Proofs.ForkChoice.UnrealizedCheckpoints
 public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 public import EthLib.Consensus.Proofs.ForkChoice.VoteOrigins
@@ -246,6 +248,8 @@ public import EthLib.Consensus.Proofs.Gossip.Sidecar
 public import EthLib.Consensus.Proofs.Gossip.SidecarInclusion
 public import EthLib.Consensus.Proofs.Gossip.SyncCommittee
 public import EthLib.Consensus.Proofs.Gossip.Topics
+public import EthLib.Consensus.Proofs.Gossip.ClockReads
+public import EthLib.Consensus.Proofs.Gossip.PayloadGasLimits
 public import EthLib.Consensus.Proofs.History.Era
 public import EthLib.Consensus.Proofs.HonestBuilder
 public import EthLib.Consensus.Proofs.HonestAggregation
@@ -306,6 +310,7 @@ public import EthLib.Consensus.Proofs.SigningRandomOracle
 public import EthLib.Consensus.Proofs.SlotCommitteeStake
 public import EthLib.Consensus.Proofs.StakeMovement
 public import EthLib.Consensus.Proofs.Time
+public import EthLib.Consensus.Proofs.SyncDeadlines
 public import EthLib.Consensus.Proofs.Transition.ActivationExitOrder
 public import EthLib.Consensus.Proofs.Transition.ActivationReserve
 public import EthLib.Consensus.Proofs.Transition.ActiveKept
@@ -347,6 +352,8 @@ public import EthLib.Consensus.Proofs.Transition.EpochPending
 public import EthLib.Consensus.Proofs.Transition.EpochReads
 public import EthLib.Consensus.Proofs.Transition.EpochRewards
 public import EthLib.Consensus.Proofs.Transition.EpochUpdates
+public import EthLib.Consensus.Proofs.Transition.HelperReads
+public import EthLib.Consensus.Proofs.Transition.PayloadCounts
 public import EthLib.Consensus.Proofs.Transition.Execution
 public import EthLib.Consensus.Proofs.Transition.ExitStep
 public import EthLib.Consensus.Proofs.Transition.FfgFinality
