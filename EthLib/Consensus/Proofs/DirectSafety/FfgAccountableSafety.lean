@@ -1,0 +1,167 @@
+module
+
+public import EthLib.Consensus.Proofs.DirectSafety.FfgWeightChange
+public import EthLib.Consensus.Proofs.Transition.FfgSlackChurn
+public import EthLib.Consensus.Proofs.Models.Ffg.AccountableSafety
+import EthLib.Consensus.Proofs.Transition.ChainRoots
+
+/-!
+# Proofs: Casper FFG accountable safety along a chain, at every fork
+
+Two conflicting finalized checkpoints along a chain give slashable validators, at every fork.
+
+Their stake under the effective balances of a state `x` is bounded from below.
+
+The checkpoints are those of the slack refinement of the chain.
+
+The model is Gasper §8.6 and its Theorem 8.3, with slack links.
+
+The paper is [arXiv 2003.03052v3](https://arxiv.org/abs/2003.03052v3).
+-/
+
+@[expose] public section
+
+namespace EthLib.Consensus.DirectSafety
+
+open Base Models
+
+variable {preset : Preset} {config : Config} {checks : SignatureChecks}
+
+open scoped Classical in
+/-- Two conflicting finalized checkpoints along a chain have slashable validators, at every fork.
+
+The stake of the unslashed active set of `x` is at most three times their stake, plus twice `b`.
+
+The bound `b` holds the a priori drift of the window and the queues at `x`.
+
+It also holds the bounds `left` and `slashed` of terms that no theorem bounds uniformly from `x`. -/
+theorem accountable_safety_slack_of_runs {β : Type*} [Preorder β] {block : Root → β}
+    {first last : ForkedBeaconState preset} {genesisBlock : β}
+    {votes : Set (Models.Ffg.Vote ValidatorIndex β)} {c₁ c₂ : Models.Ffg.Checkpoint β}
+    -- Take two finalized checkpoints of the refinement along a chain, whose blocks conflict.
+    (h₁ : Models.Ffg.SlackFinalized (fun c => activeSetAt last.state c.epoch)
+      (fun c => activeSetAt last.state (c.epoch + 1))
+      (justifyingBalances config checks block first last) genesisBlock votes c₁)
+    (h₂ : Models.Ffg.SlackFinalized (fun c => activeSetAt last.state c.epoch)
+      (fun c => activeSetAt last.state (c.epoch + 1))
+      (justifyingBalances config checks block first last) genesisBlock votes c₂)
+    (hc : Models.Ffg.Conflicting c₁.block c₂.block)
+    -- A run from genesis reaches a state `x` from Electra.
+    {g x : ForkedBeaconState preset} (shared : Run config checks g x)
+    (genesis : Genesis config checks g) (electra : .pectra ≤ x.fork)
+    (parameters : Parameters preset) (caps : CapOrder preset)
+    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- Assume the guard of the window through `high + 1` holds at `x`.
+    {high : Nat} (guard : Apriori.forkGuardAt config x high)
+    -- Assume both checkpoints lie from the current epoch of `x` to `high`.
+    (from_x : (getCurrentEpoch x.state).toNat ≤ min c₁.epoch c₂.epoch)
+    (to_high : max c₁.epoch c₂.epoch ≤ high)
+    -- Assume a run from `x` reaches each state of the chain whose epoch lies in that range.
+    (runTo : ∀ forked, Relation.ReflTransGen (ChainStep config checks) first forked →
+      Relation.ReflTransGen (ChainStep config checks) forked last →
+      min c₁.epoch c₂.epoch ≤ (getCurrentEpoch forked.state).toNat →
+      (getCurrentEpoch forked.state).toNat ≤ max c₁.epoch c₂.epoch + 1 →
+      Run config checks x forked)
+    -- Assume that from Gloas the registry of each such state has at most `2^40` keys.
+    (room : ∀ forked, Relation.ReflTransGen (ChainStep config checks) first forked →
+      Relation.ReflTransGen (ChainStep config checks) forked last →
+      min c₁.epoch c₂.epoch ≤ (getCurrentEpoch forked.state).toNat →
+      (getCurrentEpoch forked.state).toNat ≤ max c₁.epoch c₂.epoch + 1 →
+      .glamsterdam ≤ forked.fork → forked.state.validators.data.size ≤ 2 ^ 40)
+    -- Assume each run reads an exit churn of at most `exitCap` at the start of each step.
+    (exitCap cap big : Nat)
+    (exitRates : ∀ forked reach toLast lo hi {u w : ForkedBeaconState preset}
+      (step : Step config checks u w), (runTo forked reach toLast lo hi).Contains step →
+      ∀ rate : Gwei, exitChurnLimitAtFork config u.state = .ok rate → rate.toNat ≤ exitCap)
+    -- Assume it reads a consolidation churn of at most `cap` at each site.
+    (rates : ∀ forked reach toLast lo hi,
+      ∀ site ∈ (runTo forked reach toLast lo hi).consolidationSites,
+      ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
+        getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap)
+    -- Assume each of its charges is at most `big`.
+    (bounded : ∀ forked reach toLast lo hi,
+      ∀ charge ∈ (runTo forked reach toLast lo hi).departureCharges, charge.amount ≤ big)
+    -- Assume the exits already set at `x` and the rise of the charged balances are at most `left`.
+    (left : Nat)
+    (remaining : ∀ forked reach toLast lo hi, ∀ epoch : Epoch,
+      (epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) →
+      stake (fun i => balanceAt forked.state i.toNat)
+          (((getActiveValidatorIndices forked.state epoch).toFinset \
+            (getActiveValidatorIndices forked.state (epoch + 1)).toFinset).filter
+              fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
+                old.exitEpoch.toNat = (epoch + 1).toNat) +
+        (runTo forked reach toLast lo hi).departureRise (· = (epoch + 1).toNat) ≤ left)
+    -- Assume the two terms of the validators slashed at the state add at most `slashed`.
+    (slashed : Nat)
+    (slashedTerms : ∀ forked, Relation.ReflTransGen (ChainStep config checks) first forked →
+      ∀ epoch : Epoch,
+      (epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) →
+      2 * stake (fun i => balanceAt x.state i.toNat)
+          (slashedIn forked.state (unslashedSetAt x.state)) +
+        stake (fun i => balanceAt forked.state i.toNat)
+          (slashedIn forked.state (activeSetAt last.state epoch.toNat)) ≤ slashed) :
+    ∃ l r : Models.Ffg.Checkpoint β,
+      min c₁.epoch c₂.epoch ≤ l.epoch ∧ l.epoch ≤ max c₁.epoch c₂.epoch ∧
+      min c₁.epoch c₂.epoch ≤ r.epoch ∧ r.epoch ≤ max c₁.epoch c₂.epoch ∧
+      Models.Ffg.SlackJustified (fun c => activeSetAt last.state c.epoch)
+        (fun c => activeSetAt last.state (c.epoch + 1))
+        (justifyingBalances config checks block first last) genesisBlock votes l ∧
+      Models.Ffg.SlackJustified (fun c => activeSetAt last.state c.epoch)
+        (fun c => activeSetAt last.state (c.epoch + 1))
+        (justifyingBalances config checks block first last) genesisBlock votes r ∧
+      stake (fun i => balanceAt x.state i.toNat) (unslashedSetAt x.state) ≤
+        3 * stake (fun i => balanceAt x.state i.toNat)
+          {v ∈ activeSetAt last.state l.epoch ∩ activeSetAt last.state r.epoch |
+            Models.Ffg.Slashable votes v} +
+        2 * (Apriori.forkDrift (config := config) x high + slashed +
+          2 * (max (exitCap + big) (x.state.exitBalanceToConsume electra).toNat +
+            max (cap + big) (x.state.consolidationBalanceToConsume electra).toNat + left)) := by
+  let V₀ := unslashedSetAt x.state
+  let w₀ := supported V₀ (fun i => balanceAt x.state i.toNat)
+  obtain ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, bound⟩ :=
+    Models.Ffg.accountable_safety_of_change_slack h₁ h₂ hc V₀ w₀
+      (Apriori.forkDrift (config := config) x high + slashed +
+        2 * (max (exitCap + big) (x.state.exitBalanceToConsume electra).toNat +
+          max (cap + big) (x.state.consolidationBalanceToConsume electra).toNat + left))
+      fun c low high' _ w member => by
+      obtain ⟨forked, after, reach, step, toLast, rfl, epoch, recent, epochEq⟩ :=
+        exists_state_of_mem_justifyingBalances member
+      have previous := getPreviousEpoch_toNat forked.state
+      have current : epoch.toNat ≤ (getCurrentEpoch forked.state).toNat ∧
+          (getCurrentEpoch forked.state).toNat ≤ epoch.toNat + 1 := by
+        rcases recent with h | h <;> rw [h] <;> omega
+      have toForked : Relation.ReflTransGen (ChainStep config checks) forked last :=
+        .head step toLast
+      have lo : min c₁.epoch c₂.epoch ≤ (getCurrentEpoch forked.state).toNat := by omega
+      have hi : (getCurrentEpoch forked.state).toNat ≤ max c₁.epoch c₂.epoch + 1 := by omega
+      let tail := runTo forked reach toForked lo hi
+      have indexable :=
+        (Run.invariant (Genesis.invariant genesis) (shared.append tail)).registryIndexable
+      have change := change_le_forkDrift_of_chainSteps step toLast recent shared tail genesis
+        parameters caps aligned twoSlots (room forked reach toForked lo hi)
+        (high := high) (by omega) guard (by omega)
+      have slack := stake_sdiff_activeSetAt_le_of_rates toForked tail electra twoSlots
+        maxLookahead exitCap cap big indexable (exitRates forked reach toForked lo hi)
+        (rates forked reach toForked lo hi) (bounded forked reach toForked lo hi) recent
+      have queues := tail.departureAllowance_le electra exitCap cap big (epoch + 1).toNat
+      have rest := remaining forked reach toForked lo hi epoch recent
+      have charged := slashedTerms forked reach epoch recent
+      dsimp only [w₀, V₀, tail] at change slack queues ⊢
+      rw [epochEq]
+      omega
+  refine ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, ?_⟩
+  -- The reference weights agree with the effective balances of `x` on its unslashed set.
+  have same : stake w₀ V₀ = stake (fun i => balanceAt x.state i.toNat) V₀ :=
+    stake_congr fun v member => by simp [w₀, supported, member]
+  have slashable : stake w₀ {v ∈ activeSetAt last.state l.epoch ∩ activeSetAt last.state r.epoch |
+      Models.Ffg.Slashable votes v} ≤ stake (fun i => balanceAt x.state i.toNat)
+        {v ∈ activeSetAt last.state l.epoch ∩ activeSetAt last.state r.epoch |
+          Models.Ffg.Slashable votes v} :=
+    Finset.sum_le_sum fun v _ => by
+      simp only [w₀, supported]
+      split <;> simp
+  rw [same] at bound
+  exact bound.trans (by omega)
+
+end EthLib.Consensus.DirectSafety
