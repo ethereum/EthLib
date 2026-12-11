@@ -454,7 +454,7 @@ theorem digest_eq_spec (s : State) : digest s = Spec.digest (interpret s) := by
 /--
 SHA-256 is the hash of FIPS 180-4 §6.2, on every message shorter than 2^61 bytes.
 
-FIPS 180-4 §5.1.1 bounds a message at 2^64 bits, which is 2^61 bytes.
+FIPS 180-4 §6.2 bounds a message at 2^64 bits, which is 2^61 bytes.
 -/
 theorem hash_eq_spec (message : ByteArray) (admitted : message.size < 2 ^ 61) :
     hash message = Spec.hash message := by
