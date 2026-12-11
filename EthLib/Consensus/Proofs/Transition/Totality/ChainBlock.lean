@@ -680,6 +680,7 @@ theorem stateTransitionAcross_slot {fork : Fork} {engine : ExecutionEngine prese
   obtain ⟨advanced, later, _, advancedSlot, blockOk⟩ := stateTransitionAcross_advanced computed
   rw [(frame_processBlock blockOk).slot]
   exact ⟨later, advancedSlot⟩
+
 /-- A block within the limits keeps the facts of a chain, on a state at the slot of the block.
 
 The facts hold at that state with some count of blocks, and after the block with one more.

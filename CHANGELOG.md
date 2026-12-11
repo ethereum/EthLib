@@ -10,14 +10,14 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `ChainHolds.of_run` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) shows that a run of slot steps and block steps keeps the facts of a chain, with its blocks counted and what they spend moved from the allowance into the start (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  It takes the conditions of the chain, a step that covers the limits, a positive inclusion delay, a positive withdrawal delay and an increment at most the activation balance.
+  It takes the conditions of the chain, a chain that ends by the last epoch of the conditions, a step that covers the limits, a positive inclusion delay, a positive withdrawal delay and an increment at most the activation balance.
   It takes the facts at the first state and, if that state is after its latest block header, that one more block than those counted fits the slots since the first epoch of the chain.
-  On the run it takes `Run.Bounded` (new, same file), each block within the limits; `Run.spent` (new, same file) within the allowance; `Run.SignersAtEnds` (new, same file), the signers within the active balance at each slot step that ends an epoch; and the last slot within the epochs of the chain.
-  `Step.spent`, `Step.Bounded` and `Step.SignersAtEnd` (new, same file) state the three for one step.
+  On the run it takes `Run.BlocksBounded` (new, same file), each block within the limits; `Run.spent` (new, same file) within the allowance; `Run.SignersAtEnds` (new, same file), the signers within the active balance at each slot step that ends an epoch; and the last slot within the epochs of the chain.
+  `Step.spent`, `Step.BlockBounded` and `Step.SignersAtEnd` (new, same file) state the three for one step.
   `advanceSlotAcross_exists_ok_of_run` (new, same file) gives the slot step from the last state of such a run, under the hypotheses of `ChainHolds.advanceSlotAcross_exists_ok` at that state.
-  `ChainHolds.of_processBlock` (new, `Consensus/Proofs/Transition/Totality/ChainBlock.lean`) keeps the facts across a block within the limits, on a state at the slot of the block, when one more block fits the slots since the first epoch and the block spends within the allowance.
+  `ChainHolds.of_processBlock` (new, `Consensus/Proofs/Transition/Totality/ChainBlock.lean`) keeps the facts across a block within the limits, on a state at the slot of the block, when one more block fits the slots since the first epoch and the block spends within the allowance, under the conditions that `ChainHolds.of_stateTransitionAcross` takes of the chain, with the slot of the state within its epochs.
   `ChainHolds.of_stateTransitionAcross` keeps its statement, and its proof now reads that lemma after the slots that lead to the block.
-  `processBlock_pending` (new, `Consensus/Proofs/Transition/Totality/PendingBlock.lean`) keeps the facts on the pending attestations across such a block, and the proof of `stateTransitionAcross_pending` now reads it.
+  `processBlock_pending` (new, `Consensus/Proofs/Transition/Totality/PendingBlock.lean`) keeps the facts on the pending attestations across such a block, under the hypotheses of `stateTransitionAcross_pending`, whose proof now reads it.
   `Run.blockCount_add_le` (`Consensus/Proofs/Transition/Trace.lean`) bounds the blocks of a run by the slots that it crosses, counting the slot of a state after its latest block header as free at both ends; it was the private `Run.blockCount_le`, which counted a free slot at the last state only, and the proof of `Run.blocks_le_slots` reads it.
   No existing statement changes.
 

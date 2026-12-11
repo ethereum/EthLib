@@ -130,16 +130,16 @@ def Run.spent {first : ForkedBeaconState preset} :
   | _, .snoc pre step => pre.spent + step.spent
 
 /-- A step within the limits: the body of a block is within them, and a slot always is. -/
-def Step.Bounded (limits : BlockLimits) {before after : ForkedBeaconState preset} :
+def Step.BlockBounded (limits : BlockLimits) {before after : ForkedBeaconState preset} :
     Step config checks before after → Prop
   | .slot _ => True
-  | .block _ signed _ _ => BlockBounded limits signed.message.body
+  | .block _ signed _ _ => EthLib.Consensus.BlockBounded limits signed.message.body
 
 /-- A run whose blocks all stay within the limits. -/
-def Run.Bounded (limits : BlockLimits) {first last : ForkedBeaconState preset}
+def Run.BlocksBounded (limits : BlockLimits) {first last : ForkedBeaconState preset}
     (run : Run config checks first last) : Prop :=
   ∀ {before after : ForkedBeaconState preset} (step : Step config checks before after),
-    run.Contains step → step.Bounded limits
+    run.Contains step → step.BlockBounded limits
 
 /-- At a slot step that ends an epoch, the signers hold at most the active balance.
 
@@ -184,7 +184,7 @@ theorem ChainHolds.of_run {start : RunStart} {step : BlockStep}
       blocks + 1 ≤ first.state.slot.toNat + 1 - startEpoch * preset.SLOTS_PER_EPOCH.toNat)
     (run : Run config checks first last)
     -- Each block of the run stays within the limits.
-    (bounded : run.Bounded limits)
+    (bounded : run.BlocksBounded limits)
     -- What the blocks of the run spend is within the allowance.
     (spentLe : run.spent ≤ step.allowance)
     -- At each slot step that ends an epoch, the signers hold at most the active balance.
@@ -287,7 +287,7 @@ theorem advanceSlotAcross_exists_ok_of_run
       blocks + 1 ≤ first.state.slot.toNat + 1 - startEpoch * preset.SLOTS_PER_EPOCH.toNat)
     (run : Run config checks first last)
     -- Each block of the run stays within the limits.
-    (bounded : run.Bounded limits)
+    (bounded : run.BlocksBounded limits)
     -- What the blocks of the run spend is within the allowance.
     (spentLe : run.spent ≤ step.allowance)
     -- At each slot step that ends an epoch, the signers hold at most the active balance.
