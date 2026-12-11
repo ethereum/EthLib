@@ -8,7 +8,7 @@ import EthLib.Base.Proofs.Forall2
 
 A permutation of the keys leaves fast aggregate verification unchanged.
 
-If it accepts some keys, it accepts any keys that pass key validation with the same scalar sum.
+Fast aggregate verification that accepts some keys accepts any valid keys with the same scalar sum.
 
 Signatures that each verify on the same message aggregate to one that verifies under all keys.
 
@@ -83,7 +83,7 @@ theorem fastAggregateVerify_of_keyScalar_sum_eq {keys keys' : List BLSPubkey}
   obtain ⟨b, hb⟩ := (G2.inSubgroup_iff_exists_represents hv).mp hs
   obtain ⟨-, -, nonzero, decodes⟩ := (fastAggregateVerify_iff hQ hb).mp accepted
   rw [← sums] at nonzero decodes
-  -- The accepted sum is not zero, and no scalars sum to zero, so the other list holds a key.
+  -- The accepted sum is not zero, and the empty list sums to zero, so the other list holds a key.
   refine (fastAggregateVerify_iff hQ hb).mpr ⟨?_, valid, nonzero, decodes⟩
   rintro rfl
   exact nonzero (by simp)

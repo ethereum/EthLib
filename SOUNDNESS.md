@@ -11743,7 +11743,8 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The sync check of BLS then accepts only the signature of the point at infinity (`syncAggregateVerify_empty` with `bls_fastAggregateVerify_empty`, same file).
   A win of the deposit game names an honest key of its call (`DirectSafety.TwoRunsAggregateForgery.WinsOn`, `Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`), so a call that lists no key is never a win.
   `DirectSafety.syncAggregateCalls_fastAggregateVerify` (`Consensus/Proofs/DirectSafety/Signatures.lean`) gives the BLS fast aggregate check itself for each call that lists a key.
-  The step is a fact of BLS, which reads keys only through key validation and the sum of their scalars.
+  The step is a fact of EthLib's BLS check, which validates each key and then reads only the sum of their scalars.
+  That key validation is EthLib's addition to fast aggregate verification.
   `SignatureChecks` allows any two functions, and the step fails for checks that accept each list of one key and no other list: when all of at least 2 members sign, they accept the aggregate key and refuse the signers' keys.
   `DirectSafety.syncAggregateCalls_deposited` (same file) gives each key of a sync aggregate call its accepted deposit, in a run from a Phase 0 genesis built from deposits.
   It reads `DirectSafety.syncAggregateChecks_deposited`: each key of the call is a key of the committee of the accepted sync check of its block.

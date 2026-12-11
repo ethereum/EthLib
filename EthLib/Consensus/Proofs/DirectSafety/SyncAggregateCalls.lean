@@ -5,7 +5,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.Signatures
 /-!
 # The sync aggregate calls of a run, as a list
 
-From Altair, the sync aggregate calls of a run form a set: one call for each accepted sync check.
+From Altair, the sync aggregate calls of a run form a set, with a call for each accepted sync check.
 
 This module lists them by replaying each block of the run, and bounds the calls and their keys.
 

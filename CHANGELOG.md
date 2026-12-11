@@ -18,16 +18,16 @@ Not yet released.
   It holds when the check of the block read the aggregate key or that key less the absent keys, and when no bit is set.
   `DirectSafety.syncAggregateCalls_fastAggregateVerify` (new, same file) gives the BLS fast aggregate check for each such call that lists a key.
   `DirectSafety.syncAggregateCalls_deposited` (new, same file) gives each key of a call its accepted deposit, in a run from a Phase 0 genesis of deposits.
-  `Signatures.fastAggregateVerify_of_keyScalar_sum_eq` (new, `Cryptography/Proofs/Bls/AggregatePerm.lean`) is the fact of BLS: fast aggregate verification that accepts some keys accepts any keys that each pass key validation and whose scalars have the same sum.
+  `Signatures.fastAggregateVerify_of_keyScalar_sum_eq` (new, `Cryptography/Proofs/Bls/AggregatePerm.lean`) is a fact of EthLib's BLS check: fast aggregate verification that accepts some keys accepts any keys that each pass key validation and whose scalars have the same sum.
   `fastAggregateVerify_signers_of_syncParticipantPubkeys` and `syncAggregateVerify_signers_of_syncParticipantPubkeys` (both new, `Consensus/Proofs/Transition/SyncAggregateKeys.lean`) apply it to a committee whose aggregate key is the aggregate of its keys.
-  The BLS fast aggregate check, and the sync check of BLS, that accepts the keys that a sync check reads accepts the keys of the members whose bit is set.
+  Each of the BLS fast aggregate check and the sync check of BLS, when it accepts the keys that a sync check reads, accepts the keys of the members whose bit is set.
   `syncAggregateVerify_of_ne_empty`, `mem_pubkeys_of_mem_map_filter_zip` and `map_filter_zip_eq_empty_of_syncParticipantPubkeys` (all new, `Consensus/Proofs/Transition/SyncAggregate.lean`) are their helpers.
   With a key the sync check is the configured fast aggregate check, the key of a member whose bit is set is a key of the committee, and a sync check that reads no key has no bit set.
   The proof of `syncParticipantPubkeys_mem_of_le_half` now reads the second helper, and its statement is unchanged.
   `DirectSafety.syncAggregateChecks_aggregatePubkeys` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) states once that the committee of an accepted sync check of a run from genesis has the aggregate of its keys as its aggregate key.
   The proofs of `DirectSafety.syncAggregateChecks_keyScalar_sum` and `DirectSafety.syncAggregateChecks_represents` now read it, and their statements are unchanged.
   `DirectSafety.keyedCall` (new, same file) is the call of an aggregate check of given keys, and `DirectSafety.keyedCall_eq_some_iff` (new, same file) states its reads.
-  `DirectSafety.checkCall`, new in this version, now reads its keys and then goes through it, so a proof that unfolds `DirectSafety.checkCall` also unfolds `DirectSafety.keyedCall`.
+  `DirectSafety.checkCall`, new in this version, now reads its keys and then calls `DirectSafety.keyedCall`, so a proof that unfolds `DirectSafety.checkCall` also unfolds `DirectSafety.keyedCall`.
   The statement of `DirectSafety.checkCall_eq_some_iff` is unchanged.
   `Run.syncAggregateCallList` (new, `Consensus/Proofs/DirectSafety/SyncAggregateCalls.lean`) lists the sync aggregate calls of a run by replaying each block through its operations.
   `DirectSafety.blockSyncAggregateCalls` and `Step.syncAggregateCallList` (both new, same file) are the calls of one block and of one step.

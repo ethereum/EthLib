@@ -306,7 +306,9 @@ theorem syncAggregateCall_eq_some_iff {fork : Fork} {state : BeaconState preset 
 
 Each call holds the keys of the members whose bit is set, the signing root and the signature.
 
-A sync committee may hold a key more than once, and a call lists it once for each such member. -/
+A sync committee may hold a key in several seats.
+
+A call lists such a key once for each of its seats whose bit is set. -/
 def syncAggregateCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
     Set (Array BLSPubkey × ByteArray × BLSSignature) :=
   {call | ∃ c : CheckSite run, ∃ block : BlockRun config checks c.engine c.before c.signed.message,
