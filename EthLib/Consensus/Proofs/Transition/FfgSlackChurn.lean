@@ -7,21 +7,11 @@ import EthLib.Consensus.Proofs.Transition.Committees
 /-!
 # Proofs: the departures of a run bound the slack of a checkpoint along a chain
 
-`stake_sdiff_activeSetAt_le_of_run` bounds the slack of a checkpoint by the departure queues.
+The slack of a checkpoint is the stake of the set `E(V t, U t)` of Gasper §8.6, Definition 8.1.
 
-`slack_le_of_mem_justifyingBalances` applies it to each weight of a checkpoint along a chain.
+Along a chain, it is the stake of the validators active in its epoch and not in the next.
 
-Along a chain, a checkpoint has the active set of its epoch as its validator set.
-
-Its second set is the active set of the next epoch, and its weights are effective balances.
-
-Each weight comes from a state whose epoch step may justify the checkpoint.
-
-The slack under that weight is the stake of the validators that leave at the next epoch.
-
-Before Gloas, a run from Electra to that state bounds it by its exits and consolidations.
-
-The slack is the stake of the set `E(V t, U t)` of Gasper §8.6, Definition 8.1.
+Before Gloas, a run from Electra to the state of a weight bounds it by exits and consolidations.
 
 The paper is [arXiv 2003.03052v3](https://arxiv.org/abs/2003.03052v3).
 -/
@@ -49,6 +39,7 @@ theorem stake_sdiff_activeSetAt_le_of_run {x forked last : ForkedBeaconState pre
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The seed lookahead is at least one epoch, so both epochs keep their activity.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat) (cap big : Nat)
+    -- The consolidation churn where each site of the run reads it is at most `cap`.
     (rates : ∀ site ∈ tail.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap)
@@ -89,15 +80,11 @@ theorem stake_sdiff_activeSetAt_le_of_run {x forked last : ForkedBeaconState pre
   exact DirectSafety.exitTerm_le tail electra early cap big rates bounded next
     (fun far => by rw [far] at next; omega)
 
-/-- Before Gloas, each weight of a checkpoint along a chain bounds its slack by departures.
+/-- Before Gloas, departures bound the slack of a checkpoint along a chain under each weight.
 
-The weight is the effective balances of a state whose epoch step may justify the checkpoint.
+Each weight is the effective balances of a state whose epoch step may justify the checkpoint.
 
-The checkpoint is of the current or the previous epoch of that state.
-
-A run from Electra to that state bounds the slack under the weight by its departures.
-
-Each charge of that run must be at most `big`. -/
+Any run from Electra to that state, with each charge at most `big`, bounds the slack under it. -/
 theorem slack_le_of_mem_justifyingBalances {β : Type*} {block : Root → β}
     {first last : ForkedBeaconState preset} {c : Models.Ffg.Checkpoint β}
     {weights : ValidatorIndex → ℕ}
@@ -108,6 +95,7 @@ theorem slack_le_of_mem_justifyingBalances {β : Type*} {block : Root → β}
       weights = (fun i => balanceAt forked.state i.toNat) ∧ ∃ epoch : Epoch,
         (epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) ∧
         c.epoch = epoch.toNat ∧
+        -- The run ends at the state that membership picks; the caller cannot choose it.
         ∀ {x : ForkedBeaconState preset} (tail : Run config checks x forked)
           (electra : .pectra ≤ x.fork) (_early : forked.fork < .glamsterdam) (cap big : Nat)
           (_rates : ∀ site ∈ tail.consolidationSites,
@@ -130,7 +118,7 @@ theorem slack_le_of_mem_justifyingBalances {β : Type*} {block : Root → β}
               else if (x.state.earliestConsolidationEpoch electra).toNat = (epoch + 1).toNat then
                 (x.state.consolidationBalanceToConsume electra).toNat else 0) +
             tail.departureRise (· = (epoch + 1).toNat) := by
-  -- The weight is that of a state on a run, whose next step ends an epoch.
+  -- The weight is that of a state on the chain, whose next step ends an epoch.
   obtain ⟨forked, after, toForked, step, -, -, toLast, current, root, -, rfl, rfl⟩ := member
   refine ⟨forked, toForked, rfl,
     if current then getCurrentEpoch forked.state else getPreviousEpoch forked.state,

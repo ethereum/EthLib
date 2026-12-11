@@ -9,14 +9,15 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `LinkWithChurn.le_of_run` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the churn term of a link that the justification step after a run justifies, by the bound of `churnTerm_le` at the end of the run (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, `LinkWithChurn.le_of_run` (new, `Consensus/Proofs/Transition/DepartureQueue/Window.lean`) bounds the churn term of a link of the current or the previous epoch, at the state that caches the roots of the last slot of a run, by twice the bound of `churnTerm_le` at the end of the run (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  It takes the link as a premise.
   `churnTerm_processSlot` (new, same file) shows that caching the roots of a slot keeps that churn term.
-  `Transition/DepartureQueue/Window.lean` now imports `Transition/FfgJustification.lean` publicly, since its statement reads `LinkWithChurn`.
-  `exitTerm_le` (new, same file) bounds the stake that leaves the active set at any epoch by the departure queues, and `churnTerm_le` now follows from it.
-  `stake_sdiff_activeSetAt_le_of_run` and `slack_le_of_mem_justifyingBalances` (new, `Transition/FfgSlackChurn.lean`) bound the slack of a checkpoint along a chain, under each of its weights, by those queues.
-  `exists_exitEpoch_eq_of_mem_sdiff_active_next` (new, `Transition/FfgJustification.lean`) gives the exit of a validator active in one epoch and not the next, and the lemma for the previous and the current epoch follows from it.
+  `Consensus/Proofs/Transition/DepartureQueue/Window.lean` imports `Consensus/Proofs/Transition/FfgJustification.lean` publicly, since a statement reads `LinkWithChurn`.
+  `exitTerm_le` (new, same file) bounds the stake that leaves the active set at an epoch other than the far future by the departure queues, and `churnTerm_le` follows from it, with its statement unchanged.
+  `stake_sdiff_activeSetAt_le_of_run` and `slack_le_of_mem_justifyingBalances` (new, `Consensus/Proofs/Transition/FfgSlackChurn.lean`) bound the slack of a checkpoint along a chain, under each of its weights, by those queues, given a run from Electra to the state of the weight, which the caller supplies.
+  `exists_exitEpoch_eq_of_mem_sdiff_active_next` (new, `Consensus/Proofs/Transition/FfgJustification.lean`) gives the exit of a validator active in one epoch and not the next, and the lemma for the previous and the current epoch follows from it.
   `getPreviousEpoch_eq_of_genesis` (new, `Consensus/Proofs/Accessors.lean`) gives the previous epoch as the current one at epoch zero.
-  `le_activityFixedEpoch` moves from `ForkChoice/CommitteeAgreement.lean` to `Transition/Committees.lean`, with the same name.
+  `le_activityFixedEpoch` moves from `Consensus/Proofs/ForkChoice/CommitteeAgreement.lean` to `Consensus/Proofs/Transition/Committees.lean`, with the same name.
 
 - In Lean, `Run.syncCommittee_aggregate` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) shows that in every state `x` of a run from genesis with `altair : .altair ≤ x.fork`, the aggregate key of the current and of the next sync committee is the aggregate of its keys (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `Run.syncCommittees_of_draw` (new, same file) proves it: a property that every successful draw of a committee gives holds of both committees of each such state.

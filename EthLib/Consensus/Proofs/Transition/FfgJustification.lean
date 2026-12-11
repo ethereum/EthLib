@@ -139,7 +139,7 @@ theorem exists_exitEpoch_eq_of_mem_sdiff_active_next (indexable : state.Registry
 
 /-- A validator active in the previous epoch and not in the current one exits at the current one.
 
-The registry must stay below 2^64 validators, so that an index names one validator. -/
+The registry must stay within the limit of the preset, so that an index names one validator. -/
 theorem exists_exitEpoch_eq_of_mem_sdiff_active (within : state.RegistryWithinLimit)
     {index : ValidatorIndex}
     (member : index ∈ (getActiveValidatorIndices state (getPreviousEpoch state)).toFinset \

@@ -1430,7 +1430,7 @@ theorem exitTerm_le {x y : ForkedBeaconState preset} (tail : Run config checks x
           (getActiveValidatorIndices y.state next).toFinset).filter
             fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
               old.exitEpoch.toNat = next.toNat) +
-      -- One exit churn and one straddling call, the exit churn left at that epoch, or nothing.
+      -- The cap of the exit churn and a straddling call, the churn left at that epoch, or nothing.
       (if (x.state.earliestExitEpoch electra).toNat < next.toNat then
           config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat + big
         else if (x.state.earliestExitEpoch electra).toNat = next.toNat then
@@ -1503,7 +1503,7 @@ theorem churnTerm_le {x y : ForkedBeaconState preset} (tail : Run config checks 
   · exact exitTerm_le tail electra early cap big rates bounded (by omega)
       (getCurrentEpoch_ne_farFuture twoSlots y.state)
 
-/-- Caching the roots of a slot keeps the stake of a set outside the current active set. -/
+/-- Caching the roots of a slot keeps the stake of those active in an epoch and not the current. -/
 theorem churnTerm_processSlot {fork : Fork} {state cached : BeaconState preset fork}
     (cachedOk : processSlot state = .ok cached) (epoch : Epoch) :
     Models.stake (fun i => balanceAt cached i.toNat)
@@ -1516,17 +1516,18 @@ theorem churnTerm_processSlot {fork : Fork} {state cached : BeaconState preset f
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
   rfl
 
-/-- Before Gloas, a link that the step after a run justifies bounds its churn by the run.
+/-- Before Gloas, a run from Electra bounds the churn term of a link read after its last slot.
 
-The step runs on the state that caches the roots of the slot after the end of the run.
+The link is read at the state that caches the roots of the last slot of the run.
 
-Its churn term is at most twice the bound of the stake behind the churn term at that end.
+Its churn term is at most twice the bound of the stake behind the churn term at the end of the run.
 
-The run starts from Electra, an epoch has at least two slots, and each charge is at most `big`. -/
+An epoch has at least two slots, and each charge of the run is at most `big`. -/
 theorem _root_.EthLib.Consensus.LinkWithChurn.le_of_run {x y : ForkedBeaconState preset}
     (tail : Run config checks x y)
     (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (cap big : Nat)
+    -- The consolidation churn where each site of the run reads it is at most `cap`.
     (rates : ∀ site ∈ tail.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap)
