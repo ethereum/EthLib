@@ -49,9 +49,9 @@ A limit past `2^64 - 1` is an error. -/
 def maxGasLimitAfter (parentGasLimit : UInt64) : Except ArithError UInt64 :=
   -- Section 4.4.4 of the Yellow Paper: `H_l < p + floor(p / 1024)`, for the parent's limit `p`.
   --
-  -- So the highest is `p + floor(p / 1024) - 1` for a parent's limit of at least 1024.
+  -- So the highest under this bound is `p + floor(p / 1024) - 1` for a `p` of at least 1024.
   --
-  -- Below 1024 the bound allows no limit, and the result is `p`.
+  -- Below 1024 the two bounds of Section 4.4.4 allow no limit, and the result is `p`.
   addChecked parentGasLimit (saturatingSub (parentGasLimit / 1024) 1)
 
 end EthLib.Base
