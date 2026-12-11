@@ -187,8 +187,11 @@ It assumes a condition on the exits in the state before each slot step that ends
 
 There, no unslashed validator that is active in the previous epoch exits at the current epoch.
 
-It assumes well formed pending attestations at the first state, and a positive delay before Altair.
--/
+It assumes well formed pending attestations at the first state.
+
+Before Altair it also assumes a positive inclusion delay.
+
+A real chain fails the condition at the end of an epoch in which such a validator exits. -/
 theorem Run.signersAtEnds_of_noExitAtBoundary {first last : ForkedBeaconState preset}
     (run : Run config checks first last)
     -- Assume that, before Altair, the least inclusion delay is positive.
@@ -211,7 +214,7 @@ theorem Run.signersAtEnds_of_noExitAtBoundary {first last : ForkedBeaconState pr
       · obtain ⟨pre, -, -⟩ := run.contains_split (.slot ok) member
         exact pendingWellFormed_of_chainSteps (delay (Nat.lt_of_not_le altair)) pre.chainSteps
           wellFormed
-    -- The caching of the slot keeps them, and the condition on the exits.
+    -- The caching of the slot keeps the registry, the slot and the pending attestations.
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
     exact (noExit ok member ends).signersWithinActive_of_pendingWellFormed formed
   | block engine signed due ok => trivial

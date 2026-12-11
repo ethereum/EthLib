@@ -65,7 +65,7 @@ theorem mem_getUnslashedParticipatingIndices {state : BeaconState preset fork}
 
 /-- A list of participants of a recent epoch exists only when the active indices of that epoch do.
 
-The checked read of the active indices then succeeds, so each active index names its validator. -/
+The checked read of the active indices then succeeds and returns them. -/
 theorem getActiveValidatorIndicesChecked_of_getUnslashedParticipatingIndices
     {state : BeaconState preset fork} {altair : .altair ≤ fork} {flagIndex : UInt64}
     {epoch : Epoch} {result : List ValidatorIndex}
