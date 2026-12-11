@@ -4,7 +4,7 @@ public import EthLib.Consensus.Proofs.LightClient.Execution
 public import EthLib.Serialization.Proofs.Ssz.BranchRandomOracle
 
 /-!
-# Proofs: two execution headers of one body root in the random oracle model
+# Proofs: two execution headers or block hashes of one body root in the random oracle model
 
 An adversary wins with two different execution headers whose branches climb to one body root.
 
@@ -13,6 +13,10 @@ Each branch climbs from node 25, as the light client check does from Capella to 
 At a fork from Deneb, the check climbs so only at a slot from Deneb.
 
 Every hash of the experiment is an oracle call.
+
+From Gloas, two valid headers at one index, with one body root and different block hashes, win.
+
+They win the branch experiment, run with SHA-256 as the node hash.
 
 Source: Bellare and Rogaway, "Random Oracles are Practical", CCS 1993, section 2, "Oracles".
 
@@ -278,5 +282,44 @@ theorem executionWins_of_isValidLightClientHeader [NeZero preset.BYTES_PER_LOGS_
   rw [← sameRoot] at secondClimbs
   exact executionWins_sha256_iff.mpr ⟨differ, _, _, firstRooted, secondRooted, firstClimbs,
     secondClimbs⟩
+
+/-- Two valid headers of a fork from Gloas, with one body root and different block hashes, win.
+
+The branch experiment runs with SHA-256 as the node hash.
+
+Each slot is from Capella, and both slots give one block hash index.
+
+The claim is the two block hashes and their normalized branches, at the depth of that index. -/
+theorem branchWins_of_isValidLightClientHeader {config : Config} (gloas : .glamsterdam ≤ fork)
+    {first second : LightClientHeader preset fork}
+    (firstValid : isValidLightClientHeader config first = .ok true)
+    (secondValid : isValidLightClientHeader config second = .ok true)
+    -- Assume each slot is from Capella.
+    (firstStarted : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset first.beacon.slot)
+    (secondStarted : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset second.beacon.slot)
+    -- Assume both slots give one block hash index.
+    (sameIndex : executionBlockHashGindexAtSlot (preset := preset) config first.beacon.slot =
+      executionBlockHashGindexAtSlot (preset := preset) config second.beacon.slot)
+    -- Assume the two headers have one body root and different block hashes.
+    (sameRoot : first.beacon.bodyRoot = second.beacon.bodyRoot)
+    (differ : first.executionBlockHash gloas ≠ second.executionBlockHash gloas) :
+    BranchWins
+      (Nat.log2 (executionBlockHashGindexAtSlot (preset := preset) config first.beacon.slot))
+      (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
+        (Nat.log2 (executionBlockHashGindexAtSlot (preset := preset) config first.beacon.slot))
+        (normalizedClaim
+          (executionBlockHashGindexAtSlot (preset := preset) config first.beacon.slot)
+          (first.executionBlockHash gloas)
+          (first.executionBranch (Nat.le_trans (by decide) gloas)).toList
+          (second.executionBlockHash gloas)
+          (second.executionBranch (Nat.le_trans (by decide) gloas)).toList)).run := by
+  -- Each header passes the normalized check at the index of its slot.
+  have firstClimbs := isValidLightClientHeader_blockHashBranch gloas firstValid
+    (.inr (.inr firstStarted))
+  have secondClimbs := isValidLightClientHeader_blockHashBranch gloas secondValid
+    (.inr (.inr secondStarted))
+  rw [← sameIndex, ← sameRoot] at secondClimbs
+  exact branchWins_of_isValidNormalizedMerkleBranch
+    (two_le_executionBlockHashGindexAtSlot config _) differ firstClimbs secondClimbs
 
 end EthLib.Consensus
