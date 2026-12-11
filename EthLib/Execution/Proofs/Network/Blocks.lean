@@ -13,6 +13,8 @@ Each request reads back from its RLP item.
 
 In an answer that passes the check, each header is `skip + 1` blocks from the one before it.
 
+So the number of the first header gives the number at each index.
+
 When the request skips no block, each later block names the earlier one by its hash.
 -/
 
@@ -232,49 +234,67 @@ theorem numbers_of_checkHeaders {r : HeaderRequest} {headers : List Encoded}
       r.nextNumber na = some nb :=
   numbers_of_followsIn (followsIn_of_followAll (followAll_of_checkHeaders h) i hi)
 
-/-- A readable first number determines all the numbers in a rising answer that passes the check.
+/-- In a rising answer that passes the check, the first number gives the number at each index.
 
-At index `i`, the number is `i * (skip + 1)` blocks after the first. -/
-theorem headerNumber_forward_of_checkHeaders {r : HeaderRequest} {headers : List Encoded}
-    (h : checkHeaders r headers = .ok ()) (hr : r.reverse = false) (h0 : 0 < headers.length)
-    {n0 : Nat} (hfirst : headerNumber headers[0].item = .ok n0)
-    (i : Nat) (hi : i < headers.length) :
-    ∃ n, headerNumber headers[i].item = .ok n ∧ n = n0 + i * (r.skip + 1) := by
+The header at index `i` is `i * (skip + 1)` blocks after the first.
+
+The check reads the first number for a request by number, or for two headers or more. -/
+theorem headerNumber_eq_add_of_checkHeaders {r : HeaderRequest} {headers : List Encoded}
+    (h : checkHeaders r headers = .ok ()) (hr : r.reverse = false) (i : Nat)
+    (hi : i < headers.length) {n₀ : Nat} (hfirst : headerNumber headers[0].item = .ok n₀) :
+    headerNumber headers[i].item = .ok (n₀ + i * (r.skip + 1)) := by
   induction i with
-  | zero => exact ⟨n0, hfirst, by simp⟩
+  | zero => simpa using hfirst
   | succ i ih =>
-    obtain ⟨prev, hprev, hdist⟩ := ih (by omega)
-    obtain ⟨na, n, ha, hn, hnext⟩ := numbers_of_checkHeaders h i hi
-    have heq := Except.ok.inj (ha.symm.trans hprev)
-    subst na
-    simp [HeaderRequest.nextNumber, hr] at hnext
-    refine ⟨n, hn, ?_⟩
-    rw [Nat.succ_mul]
+    obtain ⟨na, nb, ha, hb, hnext⟩ := numbers_of_checkHeaders h i hi
+    obtain rfl : na = n₀ + i * (r.skip + 1) :=
+      Except.ok.inj (ha.symm.trans (ih (by omega) hfirst))
+    simp only [HeaderRequest.nextNumber, hr, Bool.false_eq_true, ↓reduceIte,
+      Option.some.injEq] at hnext
+    rw [hb, ← hnext, Nat.succ_mul]
+    congr 1
     omega
 
-/-- A readable first number determines all the numbers in a falling answer that passes the check.
-
-At index `i`, the number plus `i * (skip + 1)` equals the first. -/
-theorem headerNumber_reverse_of_checkHeaders {r : HeaderRequest} {headers : List Encoded}
-    (h : checkHeaders r headers = .ok ()) (hr : r.reverse = true) (h0 : 0 < headers.length)
-    {n0 : Nat} (hfirst : headerNumber headers[0].item = .ok n0)
-    (i : Nat) (hi : i < headers.length) :
-    ∃ n, headerNumber headers[i].item = .ok n ∧ n + i * (r.skip + 1) = n0 := by
+/-- In a falling answer that passes the check, each index is a bounded step below the first. -/
+private theorem headerNumber_falling_of_checkHeaders {r : HeaderRequest} {headers : List Encoded}
+    (h : checkHeaders r headers = .ok ()) (hr : r.reverse = true) (i : Nat)
+    (hi : i < headers.length) {n₀ : Nat} (hfirst : headerNumber headers[0].item = .ok n₀) :
+    i * (r.skip + 1) ≤ n₀ ∧ headerNumber headers[i].item = .ok (n₀ - i * (r.skip + 1)) := by
   induction i with
-  | zero => exact ⟨n0, hfirst, by simp⟩
+  | zero => simpa using hfirst
   | succ i ih =>
-    obtain ⟨prev, hprev, hdist⟩ := ih (by omega)
-    obtain ⟨na, n, ha, hn, hnext⟩ := numbers_of_checkHeaders h i hi
-    have heq := Except.ok.inj (ha.symm.trans hprev)
-    subst na
-    refine ⟨n, hn, ?_⟩
-    -- A next number exists only when the subtraction stays at or above block 0.
-    simp only [HeaderRequest.nextNumber, hr, ite_true] at hnext
+    obtain ⟨hle, hprev⟩ := ih (by omega) hfirst
+    obtain ⟨na, nb, ha, hb, hnext⟩ := numbers_of_checkHeaders h i hi
+    obtain rfl : na = n₀ - i * (r.skip + 1) := Except.ok.inj (ha.symm.trans hprev)
+    -- A next number exists only when the step stays at or above block 0.
+    simp only [HeaderRequest.nextNumber, hr, ↓reduceIte] at hnext
     split at hnext
-    · simp only [Option.some.injEq] at hnext
+    · cases hnext
       rw [Nat.succ_mul]
+      refine ⟨by omega, hb.trans ?_⟩
+      congr 1
       omega
-    · contradiction
+    · cases hnext
+
+/-- In a falling answer that passes the check, the first number gives the number at each index.
+
+The header at index `i` is `i * (skip + 1)` blocks before the first.
+
+The check reads the first number for a request by number, or for two headers or more. -/
+theorem headerNumber_eq_sub_of_checkHeaders {r : HeaderRequest} {headers : List Encoded}
+    (h : checkHeaders r headers = .ok ()) (hr : r.reverse = true) (i : Nat)
+    (hi : i < headers.length) {n₀ : Nat} (hfirst : headerNumber headers[0].item = .ok n₀) :
+    headerNumber headers[i].item = .ok (n₀ - i * (r.skip + 1)) :=
+  (headerNumber_falling_of_checkHeaders h hr i hi hfirst).2
+
+/-- In a falling answer that passes the check, the first number is at least `i * (skip + 1)`.
+
+So no header of the answer lies below block 0. -/
+theorem mul_le_headerNumber_of_checkHeaders {r : HeaderRequest} {headers : List Encoded}
+    (h : checkHeaders r headers = .ok ()) (hr : r.reverse = true) (i : Nat)
+    (hi : i < headers.length) {n₀ : Nat} (hfirst : headerNumber headers[0].item = .ok n₀) :
+    i * (r.skip + 1) ≤ n₀ :=
+  (headerNumber_falling_of_checkHeaders h hr i hi hfirst).1
 
 /-- An answer passes the check of a request exactly when three conditions hold.
 
@@ -315,6 +335,24 @@ theorem checkHeaders_eq_ok_iff {r : HeaderRequest} {headers : List Encoded} :
     | cons f rest =>
       have hs := hstart f (by simp)
       simp [hs, hfollow, bind, Except.bind]
+
+/-- In an answer that passes the check of a request by number, the first header has that number. -/
+theorem headerNumber_getElem_zero_of_checkHeaders {r : HeaderRequest} {headers : List Encoded}
+    (h : checkHeaders r headers = .ok ()) {s : UInt64} (hs : r.start = .number s)
+    (h0 : 0 < headers.length) : headerNumber headers[0].item = .ok s.toNat := by
+  obtain ⟨-, hstart, -⟩ := checkHeaders_eq_ok_iff.mp h
+  cases headers with
+  | nil => simp at h0
+  | cons first rest =>
+    have hf := hstart first (by simp)
+    rw [hs] at hf
+    simp only [isStart] at hf
+    cases hn : headerNumber first.item with
+    | error e => simp [hn, Except.mapError, bind, Except.bind] at hf
+    | ok n =>
+      simp only [hn, Except.mapError, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
+        decide_eq_true_eq] at hf
+      rw [List.getElem_cons_zero, hn, hf]
 
 /-- In an answer that passes the check of a request that skips no block, neighbours are linked.
 
