@@ -1643,4 +1643,49 @@ theorem processAttestation_balanceDown {attestation : Attestation preset fork} {
   have kept := kept_processAttestation computed read other
   ⟨kept.1, Steady.proposer apart kept.2.1⟩
 
+/-! ## What a slashing pays the proposer -/
+
+/-- A slashing keeps the slot and the proposer of the slot.
+
+The mixes must span more than the seed lookahead plus two epochs. -/
+theorem slashValidator_slot_proposer {slashedIndex : ValidatorIndex}
+    {whistleblowerIndex : Option ValidatorIndex}
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
+    after.slot = state.slot ∧ getBeaconProposerIndex after = getBeaconProposerIndex state :=
+  have steady := steady_slashValidator computed
+  ⟨steady.1.1, Steady.proposer apart steady⟩
+
+/-- A slashing with no whistleblower pays the proposer of the slot the whole whistleblower reward.
+
+The slashed validator must be another one.
+
+The mixes must span more than the seed lookahead plus two epochs. -/
+theorem balance_slashValidator_proposer {slashedIndex proposer : ValidatorIndex}
+    {validator : Validator} {balance : Gwei}
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (computed : slashValidator config state slashedIndex none = .ok after)
+    (read : getBeaconProposerIndex state = .ok proposer)
+    (found : getValidator state slashedIndex = .ok validator)
+    (other : slashedIndex.toNat ≠ proposer.toNat)
+    (held : state.balances.data[proposer.toNat]? = some balance) :
+    ∃ paid, after.balances.data[proposer.toNat]? = some paid ∧
+      paid.toNat = balance.toNat + (whistleblowerReward preset fork validator).toNat := by
+  obtain ⟨run, done⟩ := slashValidator_ok computed
+  -- The slashing reads the proposer of the slot, since the steps after that read keep it.
+  have cancelled : Steady run.last after := by
+    rw [done, run.result_writes]
+    exact Steady.of_validators BlockFixed.of_eq rfl
+  have same : run.proposer = proposer := by
+    have kept := (Steady.proposer apart (steady_slashValidator computed)).trans read
+    rw [Steady.proposer apart cancelled, getBeaconProposerIndex_increaseBalance run.lastOk,
+      getBeaconProposerIndex_increaseBalance run.raisedOk, run.proposerOk] at kept
+    exact Except.ok.inj kept
+  -- The penalty falls on the slashed validator, and the proposer earns its share, then the rest.
+  have bound := proposerShare_le (run.proposerShare_ok found)
+  obtain ⟨paid, paidAt, paidValue⟩ := run.balance_result found held
+  refine ⟨paid, by rw [done]; exact paidAt, ?_⟩
+  simp only [other, Option.getD_none, same, ↓reduceIte] at paidValue
+  omega
+
 end EthLib.Consensus

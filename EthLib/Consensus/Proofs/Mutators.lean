@@ -390,7 +390,8 @@ theorem slashValidator_ok {config : Config} {state after : BeaconState preset fo
     {slashedIndex : ValidatorIndex} {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
     ∃ run : SlashValidatorRun config state slashedIndex whistleblowerIndex, after = run.result := by
-  simp only [slashValidator, bind_ok_iff, liftArith, mapError_ok_iff] at computed
+  simp only [slashValidator, whistleblowerReward, bind_ok_iff, liftArith, mapError_ok_iff]
+    at computed
   obtain ⟨exited, exitedOk, validator, found, withdrawable, delay, marked, markedOk, slashed,
     slashedOk, total, totalOk, slashings, slashingsOk, lowered, loweredOk, proposer, proposerOk,
     reward, rewardOk, raised, raisedOk, last, lastOk, done⟩ := computed
@@ -1286,6 +1287,73 @@ theorem effectiveBalance_initiateValidatorExit {config : Config}
     obtain ⟨_, rfl⟩ := setValidator_ok set
     exact ⟨rfl, rfl, rfl, _, self, rfl⟩
 
+/-- The share that the proposer of a slashing earns, of the reward for the slashed validator.
+
+That validator is read in the state before the slashing. -/
+theorem SlashValidatorRun.proposerShare_ok {config : Config} {state : BeaconState preset fork}
+    {slashedIndex : ValidatorIndex} {whistleblowerIndex : Option ValidatorIndex}
+    {validator : Validator} (run : SlashValidatorRun config state slashedIndex whistleblowerIndex)
+    (found : getValidator state slashedIndex = .ok validator) :
+    proposerShare preset fork (whistleblowerReward preset fork validator) = .ok run.reward := by
+  -- The exit keeps the effective balance of the validator.
+  obtain ⟨-, -, -, exitedValidator, exitedFound, effective⟩ :=
+    effectiveBalance_initiateValidatorExit found run.exitedOk
+  rw [run.validatorOk, Except.ok.injEq] at exitedFound
+  subst exitedFound
+  rw [whistleblowerReward, ← effective]
+  exact run.rewardOk
+
+/-- The balances after a slashing, read from the values of its run.
+
+The slashed validator is read in the state before the slashing. -/
+theorem SlashValidatorRun.balance_result {config : Config} {state : BeaconState preset fork}
+    {slashedIndex : ValidatorIndex} {whistleblowerIndex : Option ValidatorIndex}
+    {validator : Validator} {j : Nat} {balance : Gwei}
+    (run : SlashValidatorRun config state slashedIndex whistleblowerIndex)
+    (found : getValidator state slashedIndex = .ok validator)
+    (held : state.balances.data[j]? = some balance) :
+    ∃ paid, run.result.balances.data[j]? = some paid ∧
+      paid.toNat =
+        -- The validator first loses its effective balance over the slashing penalty quotient.
+        --
+        -- Its balance stops at zero.
+        (if slashedIndex.toNat = j then balance.toNat -
+          (validator.effectiveBalance /
+            (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT).toNat
+        -- Every other balance stays.
+        else balance.toNat) +
+        -- The proposer of the run then gains its share of the reward.
+        (if run.proposer.toNat = j then run.reward.toNat else 0) +
+        -- The whistleblower gains the rest.
+        (if (whistleblowerIndex.getD run.proposer).toNat = j then
+          (whistleblowerReward preset fork validator).toNat - run.reward.toNat
+        else 0) := by
+  have bound := UInt64.le_iff_toNat_le.mpr (proposerShare_le (run.proposerShare_ok found))
+  rw [whistleblowerReward] at bound
+  -- The exit keeps the balances and the effective balance of the validator.
+  obtain ⟨balances, -, -, exitedValidator, exitedFound, effective⟩ :=
+    effectiveBalance_initiateValidatorExit found run.exitedOk
+  rw [run.validatorOk, Except.ok.injEq] at exitedFound
+  subst exitedFound
+  have lastOk := run.lastOk
+  have loweredOk := run.loweredOk
+  rw [effective] at lastOk loweredOk
+  obtain ⟨_, markedEq⟩ := setValidator_ok run.markedOk
+  have start : ({ run.marked with slashings := run.slashings } :
+      BeaconState preset fork).balances.data[j]? = some balance := by
+    show run.marked.balances.data[j]? = _
+    rw [markedEq]
+    show run.exited.balances.data[j]? = _
+    rw [balances]
+    exact held
+  obtain ⟨penalized, penalizedAt, penalizedValue⟩ := balance_decreaseBalance loweredOk start
+  obtain ⟨rewarded, rewardedAt, rewardedValue⟩ := balance_increaseBalance run.raisedOk penalizedAt
+  obtain ⟨paid, paidAt, paidValue⟩ := balance_increaseBalance lastOk rewardedAt
+  -- The writes after the whistleblower is paid keep the balances.
+  refine ⟨paid, by rw [run.balances_result]; exact paidAt, ?_⟩
+  rw [paidValue, rewardedValue, penalizedValue, whistleblowerReward,
+    UInt64.toNat_sub_of_le _ _ bound]
+
 /-- The balances after a slashing, with a whistleblower that is by default the proposer.
 
 From Fulu the index that gains the proposer's share is the proposer of the slot.
@@ -1321,38 +1389,15 @@ theorem balance_slashValidator {config : Config} {state after : BeaconState pres
               (validator.effectiveBalance /
                 (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat - share.toNat
             else 0) := by
-  obtain ⟨run, done⟩ := slashValidator_ok computed
-  obtain ⟨balances, slot, lookahead, exitedValidator, exitedFound, effective⟩ :=
-    effectiveBalance_initiateValidatorExit found run.exitedOk
-  rw [run.validatorOk, Except.ok.injEq] at exitedFound
-  subst exitedFound
-  have shareOk := run.rewardOk
-  have lastOk := run.lastOk
-  have loweredOk := run.loweredOk
-  rw [effective] at shareOk lastOk loweredOk
-  have bound := UInt64.le_iff_toNat_le.mpr (proposerShare_le shareOk)
-  -- The writes after the whistleblower is paid keep the balances.
-  have kept : after.balances = run.last.balances := by
-    rw [done, run.balances_result]
+  obtain ⟨run, rfl⟩ := slashValidator_ok computed
+  obtain ⟨-, slot, lookahead, -⟩ := effectiveBalance_initiateValidatorExit found run.exitedOk
   obtain ⟨_, markedEq⟩ := setValidator_ok run.markedOk
-  refine ⟨run.proposer, run.reward, fun fulu => ?_, shareOk, fun j balance held => ?_⟩
-  · obtain ⟨_, set⟩ := decreaseBalance_ok loweredOk
-    obtain ⟨_, lowered⟩ := setBalance_ok set
-    rw [← run.proposerOk, lowered]
-    simp only [getBeaconProposerIndex, fulu, ↓reduceDIte]
-    simp only [BeaconState.putBalance, markedEq, BeaconState.putValidator, slot, lookahead]
-  · have start : ({ run.marked with slashings := run.slashings } :
-        BeaconState preset fork).balances.data[j]? = some balance := by
-      show run.marked.balances.data[j]? = _
-      rw [markedEq]
-      show run.exited.balances.data[j]? = _
-      rw [balances]
-      exact held
-    obtain ⟨penalized, penalizedAt, penalizedValue⟩ := balance_decreaseBalance loweredOk start
-    obtain ⟨rewarded, rewardedAt, rewardedValue⟩ :=
-      balance_increaseBalance run.raisedOk penalizedAt
-    obtain ⟨paid, paidAt, paidValue⟩ := balance_increaseBalance lastOk rewardedAt
-    refine ⟨paid, by rw [kept]; exact paidAt, ?_⟩
-    rw [paidValue, rewardedValue, penalizedValue, UInt64.toNat_sub_of_le _ _ bound]
+  refine ⟨run.proposer, run.reward, fun fulu => ?_, run.proposerShare_ok found,
+    fun _ _ held => run.balance_result found held⟩
+  obtain ⟨_, set⟩ := decreaseBalance_ok run.loweredOk
+  obtain ⟨_, lowered⟩ := setBalance_ok set
+  rw [← run.proposerOk, lowered]
+  simp only [getBeaconProposerIndex, fulu, ↓reduceDIte]
+  simp only [BeaconState.putBalance, markedEq, BeaconState.putValidator, slot, lookahead]
 
 end EthLib.Consensus

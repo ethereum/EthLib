@@ -177,9 +177,10 @@ theorem slashValidator_total_of_room {config : Config} {state : BeaconState pres
   obtain ⟨last, lastOk⟩ : ∃ last, increaseBalance raised proposer (reward - share) = .ok last :=
     ⟨_, increaseBalance_eq_ok_iff.mpr ⟨raisedInside, secondFits, rfl⟩⟩
   refine ⟨if gloas : .glamsterdam ≤ fork then cancelProposerPayments last gloas index else last, ?_⟩
-  simp only [slashValidator, exitOk, currentOk, liftArith, windowOk, markedOk, amountOk',
-    totalOk, slashingsOk, loweredOk, proposerLowered, shareOk, raisedOk, Option.getD_none, lastOk,
-    bind, Except.bind, pure, Except.pure, Except.mapError, penalty, reward]
+  simp only [slashValidator, whistleblowerReward, exitOk, currentOk, liftArith, windowOk,
+    markedOk, amountOk', totalOk, slashingsOk, loweredOk, proposerLowered, shareOk, raisedOk,
+    Option.getD_none, lastOk, bind, Except.bind, pure, Except.pure, Except.mapError, penalty,
+    reward]
 
 /-- The steps from the operations of a block to the turn of an attester slashing keep three things.
 

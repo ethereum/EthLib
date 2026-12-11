@@ -450,9 +450,13 @@ structure BlockRewards where
   attestations : Gwei
   /-- What the sync aggregate of the block paid the proposer. -/
   syncAggregate : Gwei
-  /-- What the proposer slashings of the block paid the proposer. -/
+  /-- The whistleblower rewards that the proposer slashings of the block paid the proposer.
+
+  A penalty of the proposer itself is no part of them. -/
   proposerSlashings : Gwei
-  /-- What the attester slashings of the block paid the proposer. -/
+  /-- The whistleblower rewards that the attester slashings of the block paid the proposer.
+
+  A penalty of the proposer itself is no part of them. -/
   attesterSlashings : Gwei
   deriving DecidableEq, Repr
 
@@ -470,6 +474,44 @@ def balanceRise (index : ValidatorIndex) (state after : BeaconState preset fork)
   Uint64.saturatingSub (after.balances.data.getD index.toNat 0)
     (state.balances.data.getD index.toNat 0)
 
+/-- A proposer slashing of a block, with what the proposer earns for it added to a sum. -/
+def proposerSlashingReward (config : Config) (checks : SignatureChecks)
+    (step : BeaconState preset fork × Gwei) (slashing : ProposerSlashing) :
+    Except TransitionError (BeaconState preset fork × Gwei) := do
+  let (state, earned) := step
+  let after ← processProposerSlashing config checks state slashing
+  -- The slashing slashes the proposer of its two headers, which it found slashable.
+  --
+  -- That validator is read in the state before the slashing.
+  let validator ← liftAccessor (getValidator state slashing.signedHeader1.message.proposerIndex)
+  -- The proposer is the whistleblower of the slashings of its block, so it earns the whole reward.
+  let earned ←
+    liftAccessor (liftArith (addChecked earned (whistleblowerReward preset fork validator)))
+  return (after, earned)
+
+/-- A sum of what the proposer earned, with what it earns for a validator of an attester slashing.
+
+The state is the one before the slashing, which slashes the validator if it can. -/
+def attesterSlashingIndexReward (state : BeaconState preset fork) (earned : Gwei)
+    (index : ValidatorIndex) : Except TransitionError Gwei := do
+  let validator ← liftAccessor (getValidator state index)
+  -- A validator that the state cannot slash, such as one already slashed, earns nothing.
+  if isSlashableValidator validator (getCurrentEpoch state) then
+    liftAccessor (liftArith (addChecked earned (whistleblowerReward preset fork validator)))
+  else pure earned
+
+/-- An attester slashing of a block, with what the proposer earns for it added to a sum. -/
+def attesterSlashingReward (config : Config) (checks : SignatureChecks)
+    (step : BeaconState preset fork × Gwei) (slashing : AttesterSlashing preset fork) :
+    Except TransitionError (BeaconState preset fork × Gwei) := do
+  let (state, earned) := step
+  let after ← processAttesterSlashing config checks state slashing
+  -- The slashing slashes each validator in both attestations that it can slash, once.
+  --
+  -- Slashing one of them keeps the record of the others, so each is read in the state before.
+  let earned ← (slashingIndices slashing).foldlM (attesterSlashingIndexReward state) earned
+  return (after, earned)
+
 /-- What the proposer of a block earned in it, from the state of the slot of the block.
 
 A sum or product that overflows 64 bits is an error. -/
@@ -483,8 +525,14 @@ def blockRewards (config : Config) (checks : SignatureChecks)
   -- The steps of the block before its operations.
   let start ← stateBeforeOperations config checks engine state block
   -- Then the proposer slashings, the attester slashings and the attestations, each in block order.
-  let slashed ← body.proposerSlashings.data.foldlM (processProposerSlashing config checks) start
-  let caught ← body.attesterSlashings.data.foldlM (processAttesterSlashing config checks) slashed
+  --
+  -- Each slashing part is what the proposer earns for the validators that its slashings slash.
+  --
+  -- The penalty of a slashing of the proposer itself is no part of it.
+  let (slashed, proposerSlashings) ←
+    body.proposerSlashings.data.foldlM (proposerSlashingReward config checks) (start, 0)
+  let (caught, attesterSlashings) ←
+    body.attesterSlashings.data.foldlM (attesterSlashingReward config checks) (slashed, 0)
   let attested ←
     body.attestations.data.foldlM (processAttestation config checks · parentSlot ·) caught
   -- From Altair: the proposer's share of the participant reward times the number of signatures.
@@ -500,13 +548,11 @@ def blockRewards (config : Config) (checks : SignatureChecks)
       let signed := (body.syncAggregate altair).syncCommitteeBits.bits.toArray.countP id
       liftAccessor (liftArith (mulChecked share signed.toUInt64))
     else pure 0
-  -- Each other part is the rise of the proposer's balance over the operations of its kind.
+  -- The attestation part is the rise of the proposer's balance over the attestations.
   --
   -- EthLib's choice: before Altair the attestation part is zero.
   --
   -- The proposer's share for included votes is then paid at the epoch transition, not in the block.
-  let proposerSlashings := balanceRise proposer start slashed
-  let attesterSlashings := balanceRise proposer slashed caught
   let attestations := balanceRise proposer caught attested
   -- The types: total = attestations + sync aggregate + proposer slashings + attester slashings.
   let total ← liftAccessor (liftArith do
