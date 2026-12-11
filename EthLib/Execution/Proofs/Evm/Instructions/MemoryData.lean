@@ -25,7 +25,8 @@ They keep every other byte of memory.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Fork U256 ByteOrder.ofBE ByteOrder.toBE byteAtOrZero byteAtOrZero_append_zeros
-  byteAtOrZero_eq_getD ByteOrder.toList_toBE_add)
+  byteAtOrZero_eq_getD byteAtOrZero_mk ByteOrder.ofBE_lt ByteOrder.toList_toBE_add
+  ByteOrder.toList_toBE_ofBE_of_length)
 open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
@@ -365,20 +366,16 @@ theorem byteAtOrZero_returndatacopyStep {evm after : Evm fork Meter} {start offs
 
 /-! ## Aligned word reads -/
 
-open EthLib.Base (byteAtOrZero_of_size_le byteAtOrZero_mk)
-
 /-- Encoding a 32-byte load gives exactly the bytes read from the buffer. -/
-theorem toBeBytes_loadWord (data : ByteArray) (start : Nat) :
+theorem toList_toBeBytes_loadWord (data : ByteArray) (start : Nat) :
     (U256.toBeBytes (loadWord data start 32)).toList = bufferRead data start 32 := by
   have hlen : (bufferRead data start 32).length = 32 := bufferRead_length data start 32
-  have hlt : EthLib.Base.ByteOrder.ofBE (bufferRead data start 32) < 2 ^ 256 := by
-    have := EthLib.Base.ByteOrder.ofBE_lt (bufferRead data start 32)
-    rw [hlen] at this
-    simpa using this
+  have hlt : ByteOrder.ofBE (bufferRead data start 32) < 2 ^ 256 := by
+    simpa [hlen] using ByteOrder.ofBE_lt (bufferRead data start 32)
   rw [U256.toList_toBeBytes, loadWord, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
-  exact EthLib.Base.ByteOrder.toList_toBE_ofBE_of_length hlen
+  exact ByteOrder.toList_toBE_ofBE_of_length hlen
 
-private theorem alignedWords_eq_bufferRead (data : ByteArray) (m : Nat) :
+private theorem loadWord_aligned_eq_bufferRead (data : ByteArray) (m : Nat) :
     ((List.range m).map fun i => loadWord data (32 * i) 32).flatMap
         (fun w => (U256.toBeBytes w).toList) = bufferRead data 0 (32 * m) := by
   induction m with
@@ -386,61 +383,36 @@ private theorem alignedWords_eq_bufferRead (data : ByteArray) (m : Nat) :
   | succ m ih =>
     rw [List.range_succ, List.map_append, List.flatMap_append, ih, Nat.mul_succ,
       bufferRead_add]
-    simp [toBeBytes_loadWord]
-
-private theorem bufferRead_at_size (data : ByteArray) (k : Nat) :
-    bufferRead data data.size k = List.replicate k 0 := by
-  rw [bufferRead_eq]
-  apply List.ext_getElem
-  · simp
-  · intro i _ _
-    simp [byteAtOrZero_of_size_le (data := data) (i := data.size + i) (by omega)]
-
-private theorem bufferRead_eq_append_zeros (data : ByteArray) {L : Nat} (h : data.size ≤ L) :
-    bufferRead data 0 L = data.data.toList ++ List.replicate (L - data.size) 0 := by
-  have hL : L = data.size + (L - data.size) := by omega
-  rw [show bufferRead data 0 L = bufferRead data 0 (data.size + (L - data.size)) from
-    congrArg (bufferRead data 0) hL, bufferRead_add, bufferRead_zero_size, Nat.zero_add,
-    bufferRead_at_size]
+    simp [toList_toBeBytes_loadWord]
 
 /-- Aligned word reads covering the buffer reproduce its bytes followed by zero padding. -/
-theorem alignedWords_eq_append_zeros (data : ByteArray) {m : Nat} (h : data.size ≤ 32 * m) :
+theorem loadWord_aligned_eq_append_zeros (data : ByteArray) {m : Nat} (h : data.size ≤ 32 * m) :
     ((List.range m).map fun i => loadWord data (32 * i) 32).flatMap
         (fun w => (U256.toBeBytes w).toList) =
       data.data.toList ++ List.replicate (32 * m - data.size) 0 := by
-  rw [alignedWords_eq_bufferRead, bufferRead_eq_append_zeros data h]
+  rw [loadWord_aligned_eq_bufferRead, bufferRead_eq_append_zeros h]
 
-private theorem byteArray_eq_of_toList_eq {a b : ByteArray}
-    (h : a.data.toList = b.data.toList) : a = b := by
-  cases a with
-  | mk da =>
-    cases b with
-    | mk db =>
-      have : da = db := Array.toList_inj.mp h
-      rw [this]
-
-private theorem eq_of_alignedWords_eq {n m : Nat} (hm : n ≤ 32 * m) (data data' : ByteArray)
+private theorem eq_of_loadWord_aligned_eq {n m : Nat} (hm : n ≤ 32 * m) (data data' : ByteArray)
     (hd : data.size = n) (hd' : data'.size = n)
     (hw : ∀ i, i < m → loadWord data (32 * i) 32 = loadWord data' (32 * i) 32) :
     data = data' := by
-  have e1 := alignedWords_eq_append_zeros data (m := m) (by omega)
-  have e2 := alignedWords_eq_append_zeros data' (m := m) (by omega)
+  have e1 := loadWord_aligned_eq_append_zeros data (m := m) (by omega)
+  have e2 := loadWord_aligned_eq_append_zeros data' (m := m) (by omega)
   have hmap : ((List.range m).map fun i => loadWord data (32 * i) 32) =
-      ((List.range m).map fun i => loadWord data' (32 * i) 32) := by
-    apply List.map_congr_left
-    intro i hi
-    exact hw i (List.mem_range.mp hi)
+      ((List.range m).map fun i => loadWord data' (32 * i) 32) :=
+    List.map_congr_left fun i hi => hw i (List.mem_range.mp hi)
   rw [hmap, e2, hd, ← hd'] at e1
-  exact byteArray_eq_of_toList_eq (List.append_cancel_right e1).symm
+  exact ByteArray.ext (Array.toList_inj.mp (List.append_cancel_right e1).symm)
 
 private theorem getD_replicate_zero (n k : Nat) :
     (List.replicate n (0 : UInt8))[k]?.getD 0 = 0 := by
   rw [List.getElem?_replicate]
   split <;> rfl
 
-private theorem exists_ne_of_alignedWords_short {n m : Nat} (hm : 32 * m < n) :
+private theorem exists_ne_of_loadWord_aligned_short {n m : Nat} (hm : 32 * m < n) :
     ∃ data data' : ByteArray, data.size = n ∧ data'.size = n ∧ data ≠ data' ∧
       ∀ i, i < m → loadWord data (32 * i) 32 = loadWord data' (32 * i) 32 := by
+  -- All zeros, against all zeros but a last byte of one: only that last byte differs.
   refine ⟨⟨(List.replicate n (0 : UInt8)).toArray⟩,
     ⟨(List.replicate (n - 1) (0 : UInt8) ++ [1]).toArray⟩, ?_, ?_, ?_, ?_⟩
   · simp [ByteArray.size]
@@ -462,26 +434,27 @@ private theorem exists_ne_of_alignedWords_short {n m : Nat} (hm : 32 * m < n) :
     apply List.map_congr_left
     intro j hj
     have hj' : j < 32 := List.mem_range.mp hj
-    simp only [byteAtOrZero_mk]
     have hlt : 32 * i + j < n - 1 := by omega
+    simp only [byteAtOrZero_mk]
     rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
       List.getElem?_append_left (by simp; omega), getD_replicate_zero, getD_replicate_zero]
 
 /-- The first `m` aligned reads determine an `n`-byte buffer iff they cover the buffer. -/
-theorem alignedWords_determine_iff (n m : Nat) :
+theorem loadWord_aligned_determine_iff (n m : Nat) :
     (∀ data data' : ByteArray, data.size = n → data'.size = n →
-      (∀ i, i < m → loadWord data (32 * i) 32 = loadWord data' (32 * i) 32) → data = data') ↔
-    (n + 31) / 32 ≤ m := by
+        (∀ i, i < m → loadWord data (32 * i) 32 = loadWord data' (32 * i) 32) →
+        data = data') ↔
+      wordCount n ≤ m := by
   constructor
   · intro h
-    refine Nat.le_of_not_lt fun hc => ?_
-    obtain ⟨d, d', hd, hd', hne, hw⟩ :=
-      exists_ne_of_alignedWords_short (n := n) (m := m) (by omega)
+    refine wordCount_le (Nat.le_of_not_lt fun hc => ?_)
+    obtain ⟨d, d', hd, hd', hne, hw⟩ := exists_ne_of_loadWord_aligned_short hc
     exact hne (h d d' hd hd' hw)
   · intro hm data data' hd hd' hw
-    exact eq_of_alignedWords_eq (by omega) data data' hd hd' hw
+    have := le_wordCount n
+    exact eq_of_loadWord_aligned_eq (by omega) data data' hd hd' hw
 
-/-! ## The size of memory -/
+/-! ## CALLDATALOAD -/
 
 /-- CALLDATALOAD on an offset: pay, then put the word of call data at the offset in its place. -/
 theorem calldataloadStep_cons {evm : Evm fork Meter} {start : U256} {rest : List U256}
@@ -500,7 +473,9 @@ theorem calldataloadStep_cons {evm : Evm fork Meter} {start : U256} {rest : List
   rcases hc : GasMeter.charge evm.gas OPCODE_CALLDATALOAD with _ | _ <;>
     simp [hc, bind, Except.bind, pure, Except.pure, Except.map, room]
 
-/-- With a natural gas meter, CALLDATALOAD either runs out of gas or replaces its offset.
+/-- With one counter of gas, CALLDATALOAD runs out of gas or replaces its offset with a word.
+
+That word is the 32 bytes of call data from the offset.
 
 On success it charges the opcode cost and advances the program counter. -/
 theorem calldataloadStep_cons_nat {evm : Evm fork Nat} {start : U256} {rest : List U256}
@@ -515,6 +490,8 @@ theorem calldataloadStep_cons_nat {evm : Evm fork Nat} {start : U256} {rest : Li
   rw [calldataloadStep_cons stack]
   by_cases short : evm.gas < OPCODE_CALLDATALOAD <;>
     simp [GasMeter.charge, short, Except.map]
+
+/-! ## The size of memory -/
 
 /-- MLOAD on an offset: pay and grow memory, then put the word of memory at the offset in its place.
 
