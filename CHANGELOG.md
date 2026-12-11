@@ -3184,6 +3184,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- `POST /eth/v1/keystores` of the Keymanager API refuses a keystore whose `pubkey` field is missing, or is not the public key of its secret.
+  Such a keystore gets the status `error`, with the message "the keystore does not hold the public key of its secret", and its key is not imported.
+  ERC-2335 requires the field when the secret is a private key, so the import now runs `Keystore.checkPubkey` (`Cryptography/Keystore.lean`) after decryption.
+  In Lean, `decodeKeystore` (`Consensus/KeymanagerApi/LocalKeys.lean`) reads the keystore with `Keystore.readStore` and decrypts it with `Keystore.decryptStore`, with the errors of `Keystore.decrypt`.
+  The new theorems are `decodeKeystore_of_pubkey_ne` and `pubkey_eq_of_decodeKeystore` (`Consensus/Proofs/KeymanagerApi/LocalKeys.lean`).
+
 - In Lean, the block and payload events read an optimistic store in place of a flag per block root, so each flag reads the node that beacon-APIs#674 names from Gloas for a request for a block or an envelope.
   `blockEvent?`, `eventsOfBlockImport`, `envelopeEvent?`, `eventsOfEnvelopeImport`, `publishBlockEvents` and `publishEnvelopeEvents` (`Consensus/BeaconApi/ObjectEvents.lean`) take `optimistic : OptimisticStore preset fork` in place of `optimistic : Root → Bool`.
   The block event reads the pending node of its block through `OptimisticStore.isPendingOptimistic` (from Gloas, the payload that the block builds on), and the payload event reads the full node, the payload of the envelope, through `isNodeExecutionOptimistic`.

@@ -41,6 +41,8 @@ theorem pubkey_of_decodeKeystore {text : JsonText} {limits : Keystore.KdfLimits}
   simp only [bind, Except.bind] at h
   split at h <;> try (cases h)
   split at h <;> try (cases h)
+  split at h <;> try (cases h)
+  split at h <;> try (cases h)
   split at h <;> cases h
   rfl
 

@@ -25,6 +25,65 @@ open Lean Base Cryptography Cryptography.Bls
 
 variable {text : JsonText} {limits : Keystore.KdfLimits} {file : Option Interchange}
 
+/-! ## The public key of a keystore -/
+
+/-- A keystore whose `pubkey` field is missing, or is not the public key of its secret, is refused.
+
+The keystore reads, decrypts, and holds a BLS secret key. -/
+theorem decodeKeystore_of_pubkey_ne {keystore password : String} {document : Json}
+    {store : Keystore.Store} {secret : ByteArray} {secretKey : Signatures.SecretKey}
+    (read : readKeystore text "" (.str keystore) = .ok document)
+    (stored : Keystore.readStore document = .ok store)
+    (decrypted : Keystore.decryptStore limits store password = .ok secret)
+    (isKey : Signatures.SecretKey.fromBytes secret = .ok secretKey)
+    (other : store.metadata.pubkey ≠ some (Signatures.skToPk secretKey)) :
+    decodeKeystore text limits keystore password =
+      .error "the keystore does not hold the public key of its secret" := by
+  -- The check of the field fails: it is missing, or its key differs from that of the secret.
+  have check : Keystore.checkPubkey secret store.metadata = false := by
+    unfold Keystore.checkPubkey
+    rw [isKey]
+    cases declared : store.metadata.pubkey with
+    | none => rfl
+    | some pubkey =>
+      rw [declared] at other
+      simpa using fun same => other (congrArg some same)
+  simp [decodeKeystore, read, stored, decrypted, isKey, check, Except.mapError, bind,
+    Except.bind, throw, throwThe, MonadExceptOf.throw]
+
+/-- A keystore that decodes to a key holds the public key of that key in its `pubkey` field. -/
+theorem pubkey_eq_of_decodeKeystore {keystore password : String} {key : LocalKey}
+    (decoded : decodeKeystore text limits keystore password = .ok key) :
+    ∃ document store, readKeystore text "" (.str keystore) = .ok document ∧
+      Keystore.readStore document = .ok store ∧ store.metadata.pubkey = some key.pubkey := by
+  unfold decodeKeystore at decoded
+  split at decoded
+  · rename_i document read
+    -- Each step that fails gives an error, so each one succeeds.
+    cases stored : Keystore.readStore document with
+    | error _ => simp [stored, Except.mapError, bind, Except.bind] at decoded
+    | ok store =>
+      cases decrypted : Keystore.decryptStore limits store password with
+      | error _ => simp [stored, decrypted, Except.mapError, bind, Except.bind] at decoded
+      | ok secret =>
+        cases isKey : Signatures.SecretKey.fromBytes secret with
+        | error _ =>
+          simp [stored, decrypted, isKey, Except.mapError, bind, Except.bind] at decoded
+        | ok secretKey =>
+          cases check : Keystore.checkPubkey secret store.metadata
+          · simp [stored, decrypted, isKey, check, Except.mapError, bind, Except.bind] at decoded
+          · simp only [stored, decrypted, isKey, check, Except.mapError, bind, Except.bind,
+              ↓reduceIte, pure, Except.pure, Except.ok.injEq] at decoded
+            subst decoded
+            -- The check holds, so the field is the public key of the secret key.
+            refine ⟨document, store, read, stored, ?_⟩
+            unfold Keystore.checkPubkey at check
+            rw [isKey] at check
+            cases declared : store.metadata.pubkey with
+            | none => simp [declared] at check
+            | some pubkey => simpa [declared] using check
+  · simp [throw, throwThe, MonadExceptOf.throw] at decoded
+
 /-! ## One keystore after another -/
 
 /-- One status for each keystore. -/

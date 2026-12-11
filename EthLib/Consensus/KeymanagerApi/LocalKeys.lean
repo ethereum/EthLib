@@ -79,19 +79,27 @@ inductive ImportKeystoresError where
 
 /-- The key that a keystore holds, decrypted with its password.
 
-The public key is derived from the secret key.
-
-Decryption checks only the form of the `pubkey` field of the keystore. -/
+The public key is derived from the secret key, and the `pubkey` field of the keystore must hold it.
+-/
 def decodeKeystore (text : JsonText) (limits : Keystore.KdfLimits) (keystore password : String) :
     Except String LocalKey := do
   -- The schema: a keystore is the JSON of an ERC-2335 keystore, serialized in a string.
   let .ok document := readKeystore text "" (.str keystore) | throw "the keystore is not JSON"
   -- Flow, step 4: decode and verify the keystore and password combination, else status error.
-  let secret ← (Keystore.decrypt limits document password).mapError fun e =>
+  --
+  -- The fields of the keystore are read before its secret is decrypted, so its metadata stays.
+  let undecrypted (e : Keystore.KeystoreError) :=
     s!"the keystore did not decrypt, with code {e.code}"
+  let store ← (Keystore.readStore document).mapError undecrypted
+  let secret ← (Keystore.decryptStore limits store password).mapError undecrypted
   -- EthLib reads the verify of step 4 as: the secret is a BLS secret key, else status error.
   let secretKey ← (Signatures.SecretKey.fromBytes secret).mapError fun _ =>
     "the secret is not a BLS secret key"
+  -- ERC-2335, PubKey: a keystore of a private key holds its public key, else status error.
+  --
+  -- A field that is missing, or that holds another key, fails.
+  unless Keystore.checkPubkey secret store.metadata do
+    throw "the keystore does not hold the public key of its secret"
   -- Decryption has checked that the path is a string: an ERC-2334 path, or empty.
   let derivationPath := ((document.getObjVal? "path").bind Json.getStr?).toOption.getD ""
   -- The public key comes from the secret key; EthLib's choice: an imported key is not read-only.
