@@ -479,14 +479,12 @@ The statements below read the byte arrays as those bit strings, with the bits of
 
 namespace Spec
 
-open Sha256.Spec (byteBits messageBits)
-
 /--
 The padding of a message `M` of `ℓ` bits, FIPS 180-4 §5.1.2.
 
 It appends the bit 1, then `k` zero bits, then the low 128 bits of `ℓ`, most significant first.
 
-FIPS 180-4 §5.1.2 admits only `ℓ < 2^128`, where these 128 bits are `ℓ` itself.
+FIPS 180-4 §6.4 admits only `ℓ < 2^128`, where these 128 bits are `ℓ` itself.
 
 The number `k` is the smallest non-negative solution of `ℓ + 1 + k ≡ 896 (mod 1024)`.
 -/
@@ -520,7 +518,7 @@ theorem find_padding_bits (size : Nat) :
 
 end Spec
 
-open Sha256.Spec (byteBits messageBits messageBits_length messageBits_getElem)
+open Sha256.Spec (messageBits messageBits_length messageBits_getElem)
 
 /-- The 128 bits of the length are the low bits of the bit length, `8 size` modulo 2^128. -/
 theorem messageBits_lengthBytes (size : Nat) :
