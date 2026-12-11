@@ -8,9 +8,11 @@ import EthLib.Base.Proofs.List
 /-!
 # Proofs: ChaCha20-Poly1305 equals the model of RFC 8439
 
-The code equals the model of [RFC 8439 §§2.1 to 2.8][rfc] for every key, counter, nonce and text.
+The block, Poly1305 and the one-time key equal the model of [RFC 8439][rfc] for every input.
 
-The cipher and the AEAD equal it exactly when they accept, within the limits of §§2.3 and 2.8.
+The cipher and the AEAD accept exactly within the limits of §§2.3 and 2.8.
+
+Then they return what the model returns.
 
 A word of the code is read as its natural number, and its state as the model's state.
 
@@ -164,9 +166,9 @@ theorem toList_serializeState (w : State) :
 /-- The block of the code is the model's block, for every key, counter and nonce, RFC 8439 §2.3. -/
 theorem block_eq_spec (key : Key) (counter : UInt32) (nonce : Nonce) :
     (block key counter nonce).toList = Rfc8439.block key.toList counter.toNat nonce.toList := by
+  -- Ten double rounds of the code are ten inner blocks of the model.
   have rounds := toSpec_foldl_doubleRound (initialState key counter nonce) 10
   rw [toSpec_initialState] at rounds
-  -- Ten double rounds of the code are ten inner blocks of the model.
   unfold block Rfc8439.block
   rw [toList_serializeState]
   refine congrArg (fun g => List.flatMap g (List.finRange 16)) (funext fun j => ?_)
@@ -222,7 +224,7 @@ namespace EthLib.Cryptography.ChaCha20Poly1305
 
 /-- The cipher accepts exactly within the counter bound, and then gives the model's ciphertext.
 
-That holds for every key, counter, nonce and text, RFC 8439 §2.4. -/
+The bound is `counter + ⌈len / 64⌉ ≤ 2^32`, so no counter wraps, RFC 8439 §§2.3 and 2.4. -/
 theorem crypt_eq_ok_iff_spec (key : Key) (counter : UInt32) (nonce : Nonce)
     (input output : ByteArray) :
     crypt key counter nonce input = .ok output ↔
@@ -324,7 +326,7 @@ theorem poly1305Accumulator_eq_spec (key : Key) (message : ByteArray) :
   rw [hsize]
   simp [Nat.mul_comm]
 
-/-- Poly1305 of the code is the model's `poly1305_mac`, for every key and message. -/
+/-- Poly1305 of the code is `poly1305_mac` of RFC 8439 §2.5.1, for every key and message. -/
 theorem poly1305_eq_spec (key : Key) (message : ByteArray) :
     (poly1305 key message).toList = Rfc8439.poly1305Mac message.data.toList key.toList := by
   unfold poly1305 Rfc8439.poly1305Mac
@@ -367,7 +369,7 @@ theorem macData_eq_spec (aad ciphertext : ByteArray) :
 
 /-- The AEAD accepts exactly within the limits of RFC 8439 §2.8, and then gives the model's output.
 
-That holds for every key, nonce, AAD and plaintext: the ciphertext and the tag are the model's. -/
+The limits are `2^64 - 1` bytes of AAD and `(2^32 - 1) * 64` bytes of plaintext. -/
 theorem encrypt_eq_ok_iff_spec (key : Key) (nonce : Nonce) (aad plaintext ciphertext : ByteArray)
     (tag : Tag) :
     encrypt key nonce aad plaintext = .ok (ciphertext, tag) ↔
@@ -402,7 +404,7 @@ theorem encrypt_eq_ok_iff_spec (key : Key) (nonce : Nonce) (aad plaintext cipher
 
 /-- Decryption returns a plaintext exactly when the model returns it, within the limits of §2.8.
 
-That holds for every key, nonce, AAD, ciphertext and tag, RFC 8439 §2.8. -/
+The model returns it only when the tag matches. -/
 theorem decrypt_eq_ok_iff_spec (key : Key) (nonce : Nonce) (aad ciphertext : ByteArray)
     (tag : Tag) (plaintext : ByteArray) :
     decrypt key nonce aad ciphertext tag = .ok plaintext ↔

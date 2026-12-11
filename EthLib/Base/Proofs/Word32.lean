@@ -7,7 +7,7 @@ public import EthLib.Base.Word32
 
 Reading four bytes as a little-endian word, and writing the word back, undo each other.
 
-The value of a word read from four bytes, and of a rolled word, are stated as numbers.
+The value of a word read from four bytes, and of a rolled word, is given as a natural number.
 -/
 
 @[expose] public section

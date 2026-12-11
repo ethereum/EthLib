@@ -1050,8 +1050,9 @@ It gives the tag too: the Poly1305 tag of the MAC input of RFC 8439 §2.8, writt
 `pad16_eq_iff` proves that the padding of the MAC input is the fewest zero bytes that complete a multiple of 16, so aligned input gets none.
 `getElem_serializeState` gives each byte of the serialized state, the least significant byte of each word first.
 `stateOfBytes_serializeState` and `serializeState_stateOfBytes` prove that reading 64 bytes as a state undoes the serialization.
-The code equals a model of RFC 8439 §§2.1 to 2.8 (`Proofs/Models/Rfc8439.lean`).
-The model imports nothing from the code: its words are natural numbers below `2^32`, its state is a function of the index of a word, and it reads and writes numbers with its own little-endian functions.
+The code equals a model of RFC 8439 §§2.1 to 2.6 and 2.8 (`Proofs/Models/Rfc8439.lean`).
+The model imports nothing from the code, and it reads and writes numbers with its own little-endian functions.
+Its words are natural numbers, and its state is a function of the index of a word.
 Its Poly1305 works over natural numbers modulo `2^130 - 5`, one 16-byte chunk at a time, as the pseudocode of §2.5.1 does.
 `block_eq_spec` (`Proofs/ChaCha20Poly1305/Rfc8439.lean`) proves that the block of the code is the model's block, for every key, counter and nonce, through the quarter round (`quarterRound_eq_spec`) and the inner block of §2.3.1.
 `poly1305_eq_spec` and `poly1305Key_eq_spec` prove the same for Poly1305, for every key and message, and for the one-time key of §2.6.

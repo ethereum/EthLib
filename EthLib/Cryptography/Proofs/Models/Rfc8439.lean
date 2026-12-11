@@ -3,21 +3,9 @@ module
 /-!
 # ChaCha20 and Poly1305 as RFC 8439 writes them
 
-The source is [RFC 8439][rfc]:
-
-- sections 2.1 to 2.4 define the quarter round, the block function and the cipher;
-- section 2.5 defines Poly1305, and section 2.6 its one-time key;
-- section 2.8 defines the AEAD construction.
-
-Words are natural numbers below `2^32`, and the state is a function of the index of a word.
-
-Poly1305 works over natural numbers modulo `2^130 - 5`, one 16-byte chunk at a time.
-
-The model has no limit on the counter or on the lengths.
+The model follows [RFC 8439][rfc] §§2.1 to 2.6 and 2.8, with no limit on the counter or the lengths.
 
 It imports nothing from the implementation, and it reads and writes numbers itself.
-
-It is a model, so it lives in the proof library and no specification imports it.
 
 [rfc]: https://www.rfc-editor.org/rfc/rfc8439#section-2
 -/
@@ -62,7 +50,9 @@ def quarterRound (a b c d : Nat) : Nat × Nat × Nat × Nat :=
   let b := roll (b ^^^ c) 7
   (a, b, c, d)
 
-/-- The ChaCha state of RFC 8439 §2.2: sixteen words, word `i` at `s i`. -/
+/-- The ChaCha state of RFC 8439 §2.2: sixteen words, word `i` at `s i`.
+
+A word is a natural number, below `2^32` whenever the counter is. -/
 abbrev State := Fin 16 → Nat
 
 /-- `QUARTERROUND(x, y, z, w)` on the state, RFC 8439 §2.2.
@@ -86,7 +76,7 @@ def innerBlock (s : State) : State :=
   let s := qround s 2 7 8 13
   qround s 3 4 9 14
 
-/-- The state of RFC 8439 §2.3: `constants | key | counter | nonce`.
+/-- The state of RFC 8439 §2.3.1: `constants | key | counter | nonce`.
 
 Words 4 to 11 read the key, and words 13 to 15 the nonce, four bytes each, little-endian. -/
 def initialState (key : List UInt8) (counter : Nat) (nonce : List UInt8) : State :=
@@ -121,7 +111,9 @@ def encrypt (key : List UInt8) (counter : Nat) (nonce : List UInt8) (plaintext :
 def clamp (r : Nat) : Nat :=
   r &&& 0x0ffffffc0ffffffc0ffffffc0fffffff
 
-/-- `poly1305_mac(msg, key)` of RFC 8439 §2.5.1. -/
+/-- `poly1305_mac(msg, key)` of RFC 8439 §2.5.1.
+
+It works over natural numbers modulo `2^130 - 5`, one 16-byte chunk at a time. -/
 def poly1305Mac (msg key : List UInt8) : List UInt8 :=
   -- `r = le_bytes_to_num(key[0..15])`, clamped, and `s = le_bytes_to_num(key[16..31])`.
   let r := clamp (leNum (key.take 16))
@@ -140,7 +132,9 @@ def poly1305Mac (msg key : List UInt8) : List UInt8 :=
 def poly1305KeyGen (key nonce : List UInt8) : List UInt8 :=
   (block key 0 nonce).take 32
 
-/-- `pad16(x)` of RFC 8439 §2.8.1: no bytes for an aligned length, else zeros up to 16. -/
+/-- `pad16(x)` of RFC 8439 §2.8.1.
+
+It gives no bytes for an aligned length, else zeros up to the next multiple of 16. -/
 def pad16 (x : List UInt8) : List UInt8 :=
   if x.length % 16 = 0 then [] else List.replicate (16 - x.length % 16) 0
 
@@ -172,7 +166,7 @@ theorem length_leBytes : ∀ (n x : Nat), (leBytes n x).length = n
   | 0, _ => rfl
   | n + 1, x => by simp [leBytes, length_leBytes n]
 
-/-- Byte `k` of the encoding is the quotient by `256 ^ k`, cut to a byte. -/
+/-- Byte `k` below `n` of the encoding is the quotient by `256 ^ k`, cut to a byte. -/
 theorem getElem?_leBytes : ∀ (n x k : Nat),
     (leBytes n x)[k]? = if k < n then some (UInt8.ofNat (x / 256 ^ k)) else none
   | 0, _, k => by simp [leBytes]
