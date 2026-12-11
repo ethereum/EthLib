@@ -3436,7 +3436,7 @@ The record of an ENRResponse must be signed by the key of the response, and the 
 
 The source leaves four more points open.
 "Within the last 12 hours" counts 12 hours exactly as proven, and a Pong recorded after the current time proves nothing.
-The proof is kept for the sender's IP address and UDP port, since the amplification it guards against targets an address.
+The proof is kept for the sender's key and IP address, since the amplification it guards against targets an address.
 The closest 16 nodes take two Neighbors packets, since twelve IPv6 nodes already make a packet of 1201 bytes.
 An empty table still gets one Neighbors packet with no node, a case that the source leaves open.
 The node's own Ping after 12 hours without contact, which the source says "should be sent", is left to the caller.
