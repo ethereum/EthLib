@@ -357,7 +357,7 @@ theorem decryptAndHash_encryptAndHash {s next : SymmetricState} {plaintext messa
 
 The chaining key starts as the protocol name, and each key mix of Noise revision 34, §5.2 is HKDF.
 
-After message 3, the transport ciphers are the two HKDF outputs of the final chaining key.
+At step 3, the transport ciphers are the two HKDF outputs of the chaining key.
 -/
 
 /-- The first chaining key is the protocol name itself, Noise revision 34, §5.2.
@@ -379,9 +379,9 @@ This is `MixKey` of Noise revision 34, §5.2. -/
 theorem mixKey_cipher (s : SymmetricState) (input : Key) :
     (mixKey s input).cipher = ⟨some (hkdf2 s.chainingKey (bytesOfVector input)).2, 0⟩ := rfl
 
-/-- The transport succeeds exactly after message 3, with the two HKDF outputs at nonce 0.
+/-- The transport succeeds exactly at step 3, with the two HKDF outputs at nonce 0.
 
-They are the outputs of the final chaining key and empty input, by `Split` of §5.2.
+They are the outputs of the chaining key and empty input, by `Split` of §5.2.
 
 By §5, the initiator sends with the first and receives with the second.
 

@@ -1402,13 +1402,14 @@ That name has exactly 32 bytes, so `InitializeSymmetric` of Noise revision 34, �
 That is message 1 for the responder and message 2 for the initiator.
 `chainingKey_mixKey` and `mixKey_cipher` (same file) state what each `MixKey` of §5.2 sets.
 The chaining key is the first HKDF output of the chaining key and the mixed key, and the cipher key is the second, with nonce 0.
-`transport_eq_ok_iff` (same file) states that the transport succeeds exactly after message 3.
-Its ciphers hold the two HKDF outputs of the final chaining key and empty input, by `Split` of §5.2, both at nonce 0.
+`transport_eq_ok_iff` (same file) states that the transport succeeds exactly at step 3, which an XX run reaches after message 3.
+Its ciphers hold the two HKDF outputs of the chaining key and empty input, by `Split` of §5.2, both at nonce 0.
 By §5, the initiator sends with the first and the responder with the second.
 `transport_writeMessage_readMessage_writeMessage` and `transport_readMessage_writeMessage_readMessage` compose these with the chaining-key theorems above.
 After message 3, each peer's transport succeeds, and its keys are the HKDF outputs of the chaining key that mixes `ee`, `es` and `se`.
 In them the remote ephemeral key `re` is the first 32 bytes of message 2 for the initiator, and of message 1 for the responder.
 The remote static key `rs` is the one that the final state stores, and no theorem ties it to the ciphertext that carried it.
+For two honest peers, `handshake_complete` gives it as the other peer's static public key.
 Each theorem takes the other peer's messages as any bytes that reading accepts, so its key equation holds whoever sent them.
 It states the keys, not their secrecy.
 No theorem lifts these keys to `libp2p_complete`.
