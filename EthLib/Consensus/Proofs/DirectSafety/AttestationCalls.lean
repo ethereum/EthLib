@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.DirectSafety.Signatures
+import EthLib.Consensus.Proofs.Containers.Attestation
 
 /-!
 # The aggregate calls of a run, as a list
@@ -112,7 +113,7 @@ theorem _root_.EthLib.Consensus.Run.mem_aggregateCallList_of_contains
   | last pre step => exact List.mem_append_right _ inStep
   | earlier member next ih => exact List.mem_append_left _ (ih inStep)
 
-/-- A check of a block at the place that `AttestationSite` gives is a call of the block. -/
+/-- A check of an indexed attestation by the operations of a block is a call of the block. -/
 theorem mem_blockAggregateCalls_of_site {fork : Fork} {engine : ExecutionEngine preset fork}
     {before input checked : BeaconState preset fork} {block : BeaconBlock preset fork}
     {indexed : IndexedAttestation preset fork}
@@ -140,7 +141,7 @@ theorem mem_blockAggregateCalls_of_site {fork : Fork} {engine : ExecutionEngine 
 
 /-- Each aggregate call of a run is a call of its list.
 
-The list is built by replaying each block of the run, so the set of calls is finite. -/
+The list is built by replaying each block of the run. -/
 theorem _root_.EthLib.Consensus.Run.mem_aggregateCallList {g a : ForkedBeaconState preset}
     {run : Run config checks g a} {call : Array BLSPubkey × ByteArray × BLSSignature}
     (member : call ∈ aggregateCalls run) : call ∈ run.aggregateCallList := by
@@ -160,20 +161,24 @@ theorem _root_.EthLib.Consensus.Run.mem_aggregateCallList {g a : ForkedBeaconSta
   rw [← inputEq] at inputOk
   exact mem_blockAggregateCalls_of_site inputOk c.site called
 
+/-- The aggregate calls of a run are finite: its list holds them all. -/
+theorem _root_.EthLib.Consensus.Run.aggregateCalls_finite {g a : ForkedBeaconState preset}
+    (run : Run config checks g a) : (aggregateCalls run).Finite :=
+  run.aggregateCallList.finite_toSet.subset fun _ member => Run.mem_aggregateCallList member
 
-/-- The most calls that a block gives, at any fork.
+/-- A bound on the calls that a block gives, at any fork.
 
 A block gives two calls for each attester slashing and one for each attestation. -/
 def _root_.EthLib.Consensus.Preset.largestAggregateCallsPerBlock (preset : Preset) : Nat :=
   max (2 * preset.MAX_ATTESTER_SLASHINGS.toNat + preset.MAX_ATTESTATIONS.toNat)
     (2 * preset.MAX_ATTESTER_SLASHINGS_ELECTRA.toNat + preset.MAX_ATTESTATIONS_ELECTRA.toNat)
 
-/-- The most validators that an indexed attestation lists, at any fork. -/
+/-- A bound on the validators that an indexed attestation lists, at any fork. -/
 def _root_.EthLib.Consensus.Preset.largestAttesters (preset : Preset) : Nat :=
   max preset.MAX_VALIDATORS_PER_COMMITTEE.toNat
     (preset.MAX_VALIDATORS_PER_COMMITTEE.toNat * preset.MAX_COMMITTEES_PER_SLOT.toNat)
 
-/-- A call of an indexed attestation holds at most `largestAttesters` keys. -/
+/-- A call of an indexed attestation holds at most the bound on its validators as keys. -/
 theorem keys_size_le_of_indexedCall {fork : Fork} {state : BeaconState preset fork}
     {indexed : IndexedAttestation preset fork} {call : Array BLSPubkey × ByteArray × BLSSignature}
     (called : indexedCall config state indexed = some call) :
@@ -191,11 +196,14 @@ theorem keys_size_le_of_indexedCall {fork : Fork} {state : BeaconState preset fo
     have sized := (array_mapM_ok mapped).1
     have limit := indexed.attestingIndices.size_le_limit
     simp only [List.size_toArray, Array.length_toList] at sized
-    unfold maxAttesters at limit
     unfold Preset.largestAttesters
-    split at limit <;> omega
+    by_cases electra : Fork.pectra ≤ fork
+    · have bound := maxAttesters_of_le (preset := preset) electra
+      omega
+    · have bound := maxAttesters_of_lt (preset := preset) (Nat.lt_of_not_le electra)
+      omega
 
-/-- Each call of a block lists at most `largestAttesters` keys. -/
+/-- Each call of a block lists at most the bound on the validators of an attestation. -/
 theorem keys_size_le_of_mem_blockAggregateCalls {fork : Fork}
     {engine : ExecutionEngine preset fork} {before : BeaconState preset fork}
     {block : BeaconBlock preset fork} {call : Array BLSPubkey × ByteArray × BLSSignature}
@@ -207,18 +215,19 @@ theorem keys_size_le_of_mem_blockAggregateCalls {fork : Fork}
   split at member
   · simp at member
   rcases List.mem_append.mp member with slashing | attestation
-  · obtain ⟨state, slashing, inCalls⟩ := exists_of_mem_foldlMCollect slashing
-    rcases List.mem_append.mp inCalls with first | second <;>
-      exact keys_size_le_of_indexedCall (Option.mem_toList.mp (by assumption))
+  · obtain ⟨state, slashing, -, inCalls⟩ := exists_of_mem_foldlMCollect slashing
+    rcases List.mem_append.mp inCalls with first | second
+    · exact keys_size_le_of_indexedCall (Option.mem_toList.mp first)
+    · exact keys_size_le_of_indexedCall (Option.mem_toList.mp second)
   · split at attestation
     · simp at attestation
-    obtain ⟨state, attestation, inCall⟩ := exists_of_mem_foldlMCollect attestation
+    obtain ⟨state, attestation, -, inCall⟩ := exists_of_mem_foldlMCollect attestation
     unfold attestationCall at inCall
     simp only [Option.mem_toList, Option.bind_eq_some_iff, bind] at inCall
     obtain ⟨_, -, _, -, called⟩ := inCall
     exact keys_size_le_of_indexedCall called
 
-/-- A block gives at most `largestAggregateCallsPerBlock` calls. -/
+/-- A block gives at most the bound on the calls of a block. -/
 theorem length_blockAggregateCalls_le {fork : Fork}
     (engine : ExecutionEngine preset fork) (before : BeaconState preset fork)
     (block : BeaconBlock preset fork) :
@@ -236,13 +245,18 @@ theorem length_blockAggregateCalls_le {fork : Fork}
     (c := attestationCall (preset := preset) (fork := fork) config checks
       before.latestBlockHeader.slot) (fun _ => 1)
     (fun _ _ => by unfold attestationCall; split <;> simp [Option.length_toList_le])
-  have slashingCount := block.body.attesterSlashings.size_le_limit
-  have attestationCount := block.body.attestations.size_le_limit
+  -- The block limits of its fork give at most the bound.
+  have limit : 2 * block.body.attesterSlashings.data.size + block.body.attestations.data.size ≤
+      preset.largestAggregateCallsPerBlock := by
+    have slashingCount := block.body.attesterSlashings.size_le_limit
+    have attestationCount := block.body.attestations.size_le_limit
+    unfold Preset.largestAggregateCallsPerBlock
+    simp only [parameters] at slashingCount attestationCount
+    by_cases electra : Fork.pectra ≤ fork <;>
+      simp only [electra, ↓reduceIte] at slashingCount attestationCount <;> omega
   simp only [List.map_const', List.sum_replicate_nat]
     at slashings attestations
   unfold blockAggregateCalls
-  unfold Preset.largestAggregateCallsPerBlock
-  simp only [parameters] at slashingCount attestationCount
   split
   · simp
   split
@@ -253,17 +267,13 @@ theorem length_blockAggregateCalls_le {fork : Fork}
   simp only [Array.length_toList] at s
   split
   · simp only [List.length_nil]
-    refine Nat.le_trans s ?_
-    by_cases electra : fork ≥ .pectra <;>
-      simp only [electra, ↓reduceIte] at slashingCount attestationCount <;> omega
+    omega
   · rename_i slashingsDone _
     have a := attestations slashingsDone block.body.attestations.data.toList
     simp only [Array.length_toList] at a
-    refine Nat.le_trans (Nat.add_le_add s a) ?_
-    by_cases electra : fork ≥ .pectra <;>
-      simp only [electra, ↓reduceIte] at slashingCount attestationCount <;> omega
+    omega
 
-/-- Each call of a run lists at most `largestAttesters` keys. -/
+/-- Each call of a run lists at most the bound on the validators of an attestation. -/
 theorem _root_.EthLib.Consensus.Run.keys_size_le_of_mem_aggregateCallList
     {first : ForkedBeaconState preset} :
     ∀ {last : ForkedBeaconState preset} {run : Run config checks first last}
@@ -277,7 +287,7 @@ theorem _root_.EthLib.Consensus.Run.keys_size_le_of_mem_aggregateCallList
       | slot _ => simp [Step.aggregateCallList] at last
       | block engine signed _ _ => exact keys_size_le_of_mem_blockAggregateCalls last
 
-/-- A run gives at most `largestAggregateCallsPerBlock` calls for each of its blocks. -/
+/-- A run gives at most the bound on the calls of a block, for each of its blocks. -/
 theorem _root_.EthLib.Consensus.Run.length_aggregateCallList_le
     {first : ForkedBeaconState preset} :
     ∀ {last : ForkedBeaconState preset} (run : Run config checks first last),
@@ -294,7 +304,7 @@ theorem _root_.EthLib.Consensus.Run.length_aggregateCallList_le
         List.length_append, Nat.succ_mul]
       omega
 
-/-- The calls of a run list at most `largestAttesters` keys for each call.
+/-- The calls of a run list at most the bound on the validators of an attestation, per call.
 
 The count takes each key every time a call lists it. -/
 theorem _root_.EthLib.Consensus.Run.keyCount_aggregateCallList_le

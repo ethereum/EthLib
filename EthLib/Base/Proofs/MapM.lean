@@ -515,7 +515,26 @@ theorem foldlM_ok_invariant_of_mem {g : β → α → Except ε β} (P : β → 
 def FoldVisits (g : β → α → Except ε β) (init : β) (xs : List α) (before : β) (x : α) : Prop :=
   ∃ pre post, xs = pre ++ x :: post ∧ pre.foldlM g init = .ok before
 
-/-- What `c` gives at each element of `xs`, with the value that a fold of `g` reaches there.
+/-- A fold keeps a property when each step from a value that the fold reaches keeps it. -/
+theorem foldlM_ok_invariant_of_visits {g : β → α → Except ε β} (P : β → Prop) :
+    ∀ {xs : List α} {init b' : β},
+      (∀ b x b', FoldVisits g init xs b x → P b → g b x = .ok b' → P b') →
+      P init → xs.foldlM g init = .ok b' → P b'
+  | [], _, _, _, holds, computed => by
+    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
+    exact computed ▸ holds
+  | x :: rest, init, _, step, holds, computed => by
+    rw [List.foldlM_cons, bind_ok_iff] at computed
+    obtain ⟨middle, first, tail⟩ := computed
+    refine foldlM_ok_invariant_of_visits P (fun b y b' visits => step b y b' ?_)
+      (step init x middle ⟨[], rest, rfl, rfl⟩ holds first) tail
+    -- A value that the rest reaches, the whole fold reaches after the first step.
+    obtain ⟨pre, post, hxs, hpre⟩ := visits
+    refine ⟨x :: pre, post, by rw [hxs]; rfl, ?_⟩
+    rw [List.foldlM_cons, first]
+    exact hpre
+
+/-- What `c` gives at each element of `xs`, at the value that a fold of `g` reaches there.
 
 The collection stops at the first step of `g` that fails, after that step's own values. -/
 def foldlMCollect {γ : Type} (g : β → α → Except ε β) (c : β → α → List γ) :
@@ -548,7 +567,7 @@ theorem mem_foldlMCollect_of_visits {γ : Type} {g : β → α → Except ε β}
       rw [first]
       exact mem_foldlMCollect_of_visits ⟨pre, post, tail, rest'⟩ member
 
-/-- At most the sum over `xs` of a bound on what `c` gives at each element is collected. -/
+/-- The collection has at most the sum over `xs` of a bound on what `c` gives at each element. -/
 theorem length_foldlMCollect_le {γ : Type} {g : β → α → Except ε β} {c : β → α → List γ}
     (bound : α → Nat) (each : ∀ b x, (c b x).length ≤ bound x) :
     ∀ (init : β) (xs : List α), (foldlMCollect g c init xs).length ≤ (xs.map bound).sum
@@ -560,36 +579,19 @@ theorem length_foldlMCollect_le {γ : Type} {g : β → α → Except ε β} {c 
     · exact length_foldlMCollect_le bound each _ rest
     · exact Nat.zero_le _
 
-/-- Each collected value is one that `c` gives at some value and element. -/
+/-- Each collected value is one that `c` gives at some value and some element of `xs`. -/
 theorem exists_of_mem_foldlMCollect {γ : Type} {g : β → α → Except ε β} {c : β → α → List γ}
-    {y : γ} : ∀ {init : β} {xs : List α}, y ∈ foldlMCollect g c init xs → ∃ b x, y ∈ c b x
+    {y : γ} : ∀ {init : β} {xs : List α}, y ∈ foldlMCollect g c init xs →
+      ∃ b, ∃ x ∈ xs, y ∈ c b x
   | _, [], member => by simp [foldlMCollect] at member
   | b, x :: rest, member => by
     simp only [foldlMCollect, List.mem_append] at member
     rcases member with here | later
-    · exact ⟨b, x, here⟩
+    · exact ⟨b, x, List.mem_cons_self, here⟩
     · split at later
-      · exact exists_of_mem_foldlMCollect later
+      · obtain ⟨b', x', inRest, inCall⟩ := exists_of_mem_foldlMCollect later
+        exact ⟨b', x', List.mem_cons_of_mem _ inRest, inCall⟩
       · simp at later
-
-/-- A fold keeps a property when each step from a value that the fold reaches keeps it. -/
-theorem foldlM_ok_invariant_of_visits {g : β → α → Except ε β} (P : β → Prop) :
-    ∀ {xs : List α} {init b' : β},
-      (∀ b x b', FoldVisits g init xs b x → P b → g b x = .ok b' → P b') →
-      P init → xs.foldlM g init = .ok b' → P b'
-  | [], _, _, _, holds, computed => by
-    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ holds
-  | x :: rest, init, _, step, holds, computed => by
-    rw [List.foldlM_cons, bind_ok_iff] at computed
-    obtain ⟨middle, first, tail⟩ := computed
-    refine foldlM_ok_invariant_of_visits P (fun b y b' visits => step b y b' ?_)
-      (step init x middle ⟨[], rest, rfl, rfl⟩ holds first) tail
-    -- A value that the rest reaches, the whole fold reaches after the first step.
-    obtain ⟨pre, post, hxs, hpre⟩ := visits
-    refine ⟨x :: pre, post, by rw [hxs]; rfl, ?_⟩
-    rw [List.foldlM_cons, first]
-    exact hpre
 
 /-- A fold reads the same result when its two steps agree on every element of the list. -/
 theorem foldlM_congr_mem {α β ε : Type} {f g : β → α → Except ε β} :

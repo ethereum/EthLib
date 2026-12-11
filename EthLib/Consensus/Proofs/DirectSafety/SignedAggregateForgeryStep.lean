@@ -12,7 +12,7 @@ Unless co-CDH is easy, a listed aggregate call of two runs rarely wins at the or
 
 So does any aggregate call of the runs, when the list holds each of them.
 
-The list that replays the blocks of the runs holds them, so a bound on the blocks suffices.
+A replay of the blocks of the runs lists their aggregate calls, so a bound on the blocks suffices.
 
 Source: after the proof-of-possession scheme of draft-irtf-cfrg-bls-signature-04, §3.3:
 https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3
@@ -606,7 +606,7 @@ theorem twoRunsAggregateAnyFailProbability_le_coCdhAdvantage [NeZero n]
     (calls : TwoRunsAggregateForgery preset → List (Array BLSPubkey × ByteArray × BLSSignature))
     -- The list of each output of the forger's run holds every aggregate call of its runs.
     --
-    -- `TwoRunsAggregateForgery.aggregateCallList` is such a list.
+    -- The replay of the blocks of the runs below gives such a list.
     (hcalls : ∀ a, ∀ z ∈ support (adversary.runAt a), ∀ call,
       call ∈ aggregateCalls (z.1.shared.append z.1.left) ∪
         aggregateCalls (z.1.shared.append z.1.right) → call ∈ calls z.1)
@@ -626,18 +626,37 @@ theorem twoRunsAggregateAnyFailProbability_le_coCdhAdvantage [NeZero n]
   (twoRunsAggregateAnyFailProbability_le adversary calls hcalls).trans
     (twoRunsAggregateFailProbability_le_coCdhAdvantage adversary calls hq hH hchar)
 
+/-- The aggregate calls of the shared, left and right runs of a forger's output.
 
-/-- The aggregate calls of the shared, left and right runs of a forger's output, each listed once.
--/
+The calls of the shared run are listed once, not once for each of the two runs. -/
 def TwoRunsAggregateForgery.aggregateCallList (f : TwoRunsAggregateForgery preset) :
     List (Array BLSPubkey × ByteArray × BLSSignature) :=
   f.shared.aggregateCallList ++ f.left.aggregateCallList ++ f.right.aggregateCallList
 
-/-- **An aggregate call of two runs with at most `B` blocks rarely wins at the oracle's hashes.**
+/-- Each aggregate call of the two runs of a forger's output is in their list. -/
+theorem TwoRunsAggregateForgery.mem_aggregateCallList (f : TwoRunsAggregateForgery preset)
+    {call : Array BLSPubkey × ByteArray × BLSSignature}
+    (member : call ∈ aggregateCalls (f.shared.append f.left) ∪
+      aggregateCalls (f.shared.append f.right)) :
+    call ∈ f.aggregateCallList := by
+  unfold TwoRunsAggregateForgery.aggregateCallList
+  rcases member with left | right
+  · have listed := Run.mem_aggregateCallList left
+    rw [Run.aggregateCallList_append] at listed
+    simp only [List.mem_append] at listed ⊢
+    tauto
+  · have listed := Run.mem_aggregateCallList right
+    rw [Run.aggregateCallList_append] at listed
+    simp only [List.mem_append] at listed ⊢
+    tauto
 
-The bound is the any-call bound at `H = B * largestAggregateCallsPerBlock` calls.
+/-- **An aggregate call of the forger's runs rarely wins, when they hold at most `B` blocks.**
 
-Its keys number `K = H * largestAttesters`. -/
+The blocks are those of the shared, left and right runs, each counted once.
+
+The bound is the any-call bound at `H = B` times the bound on the calls of a block.
+
+Their keys number at most `K = H` times the bound on the validators of an attestation. -/
 theorem twoRunsAggregateAnyFailProbability_le_coCdhAdvantage_of_blockCount_le [NeZero n]
     (adversary : TwoRunsAggregateOnlyAdversary preset n)
     {q qD B : ℕ} (hq : TwoRunsAggregateOnlyHashCallBound adversary q qD)
@@ -656,39 +675,27 @@ theorem twoRunsAggregateAnyFailProbability_le_coCdhAdvantage_of_blockCount_le [N
           4 * (qD + 2 * (B * preset.largestAggregateCallsPerBlock * preset.largestAttesters)) +
             1 : ℕ) : ℝ≥0∞) * (Fr.modulus : ℝ≥0∞)⁻¹) := by
   refine twoRunsAggregateAnyFailProbability_le_coCdhAdvantage adversary _
-    (fun _ z _ call member => ?_) hq (fun a z hz => ?_) hchar
-  · unfold TwoRunsAggregateForgery.aggregateCallList
-    rcases member with left | right
-    · have listed := Run.mem_aggregateCallList left
-      rw [Run.aggregateCallList_append] at listed
-      rcases List.mem_append.mp listed with shared | left
-      · exact List.mem_append_left _ (List.mem_append_left _ shared)
-      · exact List.mem_append_left _ (List.mem_append_right _ left)
-    · have listed := Run.mem_aggregateCallList right
-      rw [Run.aggregateCallList_append] at listed
-      rcases List.mem_append.mp listed with shared | right
-      · exact List.mem_append_left _ (List.mem_append_left _ shared)
-      · exact List.mem_append_right _ right
+    (fun _ z _ _ member => z.1.mem_aggregateCallList member) hq (fun a z hz => ?_) hchar
   -- The replay lists at most `H` calls, with at most `K` keys counted each time a call lists them.
-  · have blocks := hB a z hz
-    have sharedCalls := z.1.shared.length_aggregateCallList_le
-    have leftCalls := z.1.left.length_aggregateCallList_le
-    have rightCalls := z.1.right.length_aggregateCallList_le
-    have calls : z.1.aggregateCallList.length ≤ B * preset.largestAggregateCallsPerBlock := by
-      unfold TwoRunsAggregateForgery.aggregateCallList
-      simp only [List.length_append]
-      refine Nat.le_trans (Nat.add_le_add (Nat.add_le_add sharedCalls leftCalls) rightCalls) ?_
-      rw [← Nat.add_mul, ← Nat.add_mul]
-      exact Nat.mul_le_mul_right _ blocks
-    refine ⟨calls, ?_⟩
-    have sharedKeys := z.1.shared.keyCount_aggregateCallList_le
-    have leftKeys := z.1.left.keyCount_aggregateCallList_le
-    have rightKeys := z.1.right.keyCount_aggregateCallList_le
-    unfold TwoRunsAggregateForgery.aggregateCallList at calls ⊢
-    simp only [List.map_append, List.sum_append]
-    simp only [List.length_append] at calls
-    refine Nat.le_trans (Nat.add_le_add (Nat.add_le_add sharedKeys leftKeys) rightKeys) ?_
+  have blocks := hB a z hz
+  have sharedCalls := z.1.shared.length_aggregateCallList_le
+  have leftCalls := z.1.left.length_aggregateCallList_le
+  have rightCalls := z.1.right.length_aggregateCallList_le
+  have calls : z.1.aggregateCallList.length ≤ B * preset.largestAggregateCallsPerBlock := by
+    unfold TwoRunsAggregateForgery.aggregateCallList
+    simp only [List.length_append]
+    refine Nat.le_trans (Nat.add_le_add (Nat.add_le_add sharedCalls leftCalls) rightCalls) ?_
     rw [← Nat.add_mul, ← Nat.add_mul]
-    exact Nat.mul_le_mul_right _ calls
+    exact Nat.mul_le_mul_right _ blocks
+  refine ⟨calls, ?_⟩
+  have sharedKeys := z.1.shared.keyCount_aggregateCallList_le
+  have leftKeys := z.1.left.keyCount_aggregateCallList_le
+  have rightKeys := z.1.right.keyCount_aggregateCallList_le
+  unfold TwoRunsAggregateForgery.aggregateCallList at calls ⊢
+  simp only [List.map_append, List.sum_append]
+  simp only [List.length_append] at calls
+  refine Nat.le_trans (Nat.add_le_add (Nat.add_le_add sharedKeys leftKeys) rightKeys) ?_
+  rw [← Nat.add_mul, ← Nat.add_mul]
+  exact Nat.mul_le_mul_right _ calls
 
 end EthLib.Consensus.DirectSafety
