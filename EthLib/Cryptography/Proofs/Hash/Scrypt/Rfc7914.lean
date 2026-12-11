@@ -17,7 +17,7 @@ ROMix and scrypt accept exactly within the bounds of §2, and then return what t
 
 The model's PBKDF2 runs with HMAC-SHA-256 of the code as its pseudorandom function.
 
-[rfc]: https://www.rfc-editor.org/rfc/rfc7914#section-3
+[rfc]: https://www.rfc-editor.org/rfc/rfc7914
 -/
 
 @[expose] public section
@@ -384,7 +384,9 @@ theorem romixCore_eq_spec (r : Nat) (positive : 0 < r) (n : Nat) (nonzero : 0 < 
       (Nat.repeat (blockMixCore r positive) (integerify r x % n) input).property]),
     mix, integerify_eq_model]
 
-/-- ROMix of the code accepts exactly a positive `r`, a cost `N` of RFC 7914 §2, `128 * r` octets.
+/-- ROMix of the code accepts exactly a cost `N` of RFC 7914 §2 and `128 * r` octets.
+
+The cost bound `N < 2^(16 * r)` already forces a positive `r`.
 
 It then returns the model's scryptROMix, RFC 7914 §5. -/
 theorem romix_eq_ok_iff_spec (input output : ByteArray) (n r : Nat) :
@@ -439,9 +441,7 @@ private theorem toList_blocks (password salt : ByteArray) :
     simp only [Pbkdf2.block, Pbkdf2.prf, index32, arg, hmacSha256List]
     rfl
 
-/-- The code's longest PBKDF2-HMAC-SHA-256 output is the bound of RFC 7914 §2, `(2^32 - 1) * hLen`.
-
-There `hLen` is 32. -/
+/-- The code's longest PBKDF2-HMAC-SHA-256 output is the bound of RFC 7914 §2, `(2^32 - 1) * 32`. -/
 theorem MAX_LENGTH_eq_spec : Pbkdf2.MAX_LENGTH = (2 ^ 32 - 1) * 32 := rfl
 
 /-- PBKDF2-HMAC-SHA-256 of the code with one iteration is the model's, RFC 8018 §5.2.

@@ -15,7 +15,7 @@ It reads the Salsa20/8 words little-endian, by [§8 of the Salsa20 spec][salsa],
 
 The model itself has no bound on `N`, `r`, `p` or `dkLen`; the theorems on the code carry them.
 
-[rfc]: https://www.rfc-editor.org/rfc/rfc7914#section-3
+[rfc]: https://www.rfc-editor.org/rfc/rfc7914
 [pbkdf2]: https://www.rfc-editor.org/rfc/rfc8018#section-5.2
 [salsa]: https://cr.yp.to/snuffle/spec.pdf
 -/
@@ -36,7 +36,9 @@ def block64 (b : List UInt8) (i : Nat) : List UInt8 :=
 
 /-- `R(a, b)` of §3: `((a) << (b)) | ((a) >> (32 - (b)))` on a 32-bit word.
 
-The left shift of a `uint32` keeps the low 32 bits, and the two parts fill disjoint bits.
+The left shift of a `uint32` keeps the low 32 bits.
+
+For a word `a` below `2^32` and `b` at most 32, the two parts fill disjoint bits.
 
 So their OR is their sum. -/
 def R (a b : Nat) : Nat :=
@@ -151,7 +153,7 @@ def pbkdf2One (prf : List UInt8 → List UInt8 → List UInt8) (P S : List UInt8
     List UInt8 :=
   ((List.range ((dkLen + 31) / 32)).flatMap fun k => prf P (S ++ int4 (k + 1))).take dkLen
 
-/-- scrypt of §6, with HMAC-SHA-256 as `prf`.
+/-- scrypt of §6, for a pseudorandom function `prf` of 32 octets; §6 takes HMAC-SHA-256.
 
 Step 1 expands `P` and `S` to `p` blocks of `128 * r` octets.
 
