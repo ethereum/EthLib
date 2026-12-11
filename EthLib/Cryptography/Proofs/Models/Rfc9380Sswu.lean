@@ -11,7 +11,9 @@ It covers §6.6.2, and `sgn0` of §4.1 for `m = 2`, and imports nothing from the
 
 Over a finite field, when `Z` is not a square and `g(B / (Z A))` is, it always finds a point.
 
-The RFC also asks that `A` be nonzero; at `A = 0` the model divides by zero as Lean does.
+The RFC also asks that `A` be nonzero.
+
+At `A = 0` the model divides by zero as Lean does.
 
 [sswu]: https://www.rfc-editor.org/rfc/rfc9380#section-6.6.2
 -/
@@ -56,9 +58,11 @@ noncomputable def map (sqrt : F → F) (sgn0 : F → Bool) (A B Z u : F) : F × 
 
 Each coordinate's sign is the parity of its representative below `p`. -/
 def sgn0Fp2 {p : ℕ} (x0 x1 : ZMod p) : Bool :=
-  -- Steps 1 to 3: the signs `sign_0` and `sign_1` of the coordinates, and whether `x_0` is 0.
+  -- Step 1: `sign_0 = x_0 mod 2`.
   let sign0 := x0.val % 2 == 1
+  -- Step 2: `zero_0` is true exactly when `x_0 = 0`.
   let zero0 := x0 == 0
+  -- Step 3: `sign_1 = x_1 mod 2`.
   let sign1 := x1.val % 2 == 1
   -- Steps 4 and 5: `s = sign_0 OR (zero_0 AND sign_1)`.
   sign0 || (zero0 && sign1)
