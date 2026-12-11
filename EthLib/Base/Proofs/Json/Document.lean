@@ -2,9 +2,8 @@ module
 
 public import EthLib.Base.Json.Document
 public import EthLib.Base.Proofs.Json.Object
-public import EthLib.Base.Proofs.Json.Number
 public import EthLib.Base.Proofs.Models.Rfc8259
-import EthLib.Base.Proofs.Json.Rfc8259
+public import EthLib.Base.Proofs.Json.Rfc8259
 public import Std.Data.TreeMap.Raw.Lemmas
 public import Std.Data.TreeMap.Raw.WF
 
@@ -19,7 +18,7 @@ So the document read back holds the same names and values, though a tree may dif
 
 A name looked up in a rebuilt object gives the rebuilt value that the object held under it.
 
-The printed text of every document is a text of the model of RFC 8259, so the reader reads it.
+The model of RFC 8259 derives the printed text of every document with its value, so the reader reads it.
 -/
 
 @[expose] public section
@@ -131,12 +130,6 @@ where
 private def insertAll (g : Lean.Json → Lean.Json) (l : List (String × Lean.Json))
     (acc : Std.TreeMap.Raw String Lean.Json) : Std.TreeMap.Raw String Lean.Json :=
   l.foldl (fun a p => a.insert p.1 (g p.2)) acc
-
-private theorem insertAll_wf (g : Lean.Json → Lean.Json) :
-    ∀ (l : List (String × Lean.Json)) (acc : Std.TreeMap.Raw String Lean.Json), acc.WF →
-      (insertAll g l acc).WF
-  | [], _, h => h
-  | _ :: r, _, h => insertAll_wf g r _ h.insert
 
 private theorem getElem?_insertAll_of_not_mem (g : Lean.Json → Lean.Json) {name : String} :
     ∀ (l : List (String × Lean.Json)) (acc : Std.TreeMap.Raw String Lean.Json), acc.WF →
@@ -344,11 +337,12 @@ private theorem wm_cons (k : String) (v : Lean.Json) (r : List (String × Lean.J
 
 mutual
 
-/-- The value that the reader builds from the text of a document. -/
-private def toValue (j : Lean.Json) : Value :=
+/-- The value that the reader builds from the printed text of a document. -/
+def toValue (j : Lean.Json) : Value :=
   match j with
   | .null => .null
   | .bool b => .bool b
+  -- Lean holds a number as its mantissa times ten to the power of minus its exponent.
   | .num n => .num ⟨n.mantissa, -(n.exponent : Int)⟩
   | .str s => .str s
   | .arr ⟨items⟩ => .arr (toValueItems items)
@@ -356,14 +350,14 @@ private def toValue (j : Lean.Json) : Value :=
 termination_by structural j
 
 /-- The values of the items of an array. -/
-private def toValueItems (items : List Lean.Json) : List Value :=
+def toValueItems (items : List Lean.Json) : List Value :=
   match items with
   | [] => []
   | x :: xs => toValue x :: toValueItems xs
 termination_by structural items
 
 /-- The members of an object as values, in order. -/
-private def toValueMembers (t : Std.DTreeMap.Internal.Impl String (fun _ => Lean.Json)) :
+def toValueMembers (t : Std.DTreeMap.Internal.Impl String (fun _ => Lean.Json)) :
     List (String × Value) :=
   match t with
   | .leaf => []
@@ -465,10 +459,6 @@ private theorem number_numText (n : JsonNumber) :
   · simpa [hm, decimalOf, Nat.toList_repr, Int.toNat_of_nonneg (by omega : 0 ≤ -m)] using
       Models.Rfc8259.Number.negative (isInt (-m).toNat) .none isExp
 
-/-- A character alone is a structural character of the model, with no whitespace around it. -/
-private theorem structural (c : Char) : Models.Rfc8259.Structural c [c] :=
-  ⟨[], [], ws_nil, ws_nil, rfl⟩
-
 /-- The model derives the text of a document with the value of the document. -/
 private def Derives (j : Lean.Json) : Prop :=
   Models.Rfc8259.Value (text j) (toValue j).toModel
@@ -482,7 +472,7 @@ private theorem values_writeItems :
     simpa [writeItems, toModelItems] using Models.Rfc8259.Values.one (h x (by simp))
   | y :: ys, x, h => by
     rw [writeItems_cons_false]
-    simpa [toModelItems] using Models.Rfc8259.Values.cons (h x (by simp)) (structural ',')
+    simpa [toModelItems] using Models.Rfc8259.Values.cons (h x (by simp)) (.single ',')
       (values_writeItems ys y fun z hz => h z (by simp [hz]))
 
 /-- The texts of the members of an object, with a comma between them, are members of the model. -/
@@ -494,7 +484,7 @@ private theorem members_wm :
   | [], k, v, h => by
     rw [wm_cons]
     simpa [wm, toModelMembers] using Models.Rfc8259.Members.one (chars_flatMap_esc k.toList)
-      (structural ':') (h (k, v) (by simp))
+      (.single ':') (h (k, v) (by simp))
   | (k', v') :: r, k, v, h => by
     -- The members after the first start with a comma.
     have comma : (wm ((k', v') :: r) "" false).toList =
@@ -503,7 +493,7 @@ private theorem members_wm :
       simp
     rw [wm_cons k v, comma]
     simpa [toModelMembers] using Models.Rfc8259.Members.cons (chars_flatMap_esc k.toList)
-      (structural ':') (h (k, v) (by simp)) (structural ',')
+      (.single ':') (h (k, v) (by simp)) (.single ',')
       (members_wm r k' v' fun p hp => h p (by simp [hp]))
 
 /-- The model of RFC 8259 derives the text of every document, with the value of the document. -/
@@ -525,34 +515,34 @@ private theorem derives (j : Lean.Json) : Derives j := by
     cases items with
     | nil =>
       simpa [writeItems, toModelItems] using
-        Models.Rfc8259.Value.emptyArray (structural '[') (structural ']')
+        Models.Rfc8259.Value.emptyArray (.single '[') (.single ']')
     | cons x xs =>
       rw [writeItems_cons_true]
-      simpa using Models.Rfc8259.Value.array (structural '[') (values_writeItems xs x h)
-        (structural ']')
+      simpa using Models.Rfc8259.Value.array (.single '[') (values_writeItems xs x h)
+        (.single ']')
   · intro t h
     simp only [Derives, text_obj, toValue, toValueMembers_eq, Value.toModel]
     cases members : inorder t with
     | nil =>
       simpa [wm, toModelMembers] using
-        Models.Rfc8259.Value.emptyObject (structural '{') (structural '}')
+        Models.Rfc8259.Value.emptyObject (.single '{') (.single '}')
     | cons member r =>
       obtain ⟨k, v⟩ := member
       rw [members] at h
-      simpa using Models.Rfc8259.Value.object (structural '{') (members_wm r k v h)
-        (structural '}')
+      simpa using Models.Rfc8259.Value.object (.single '{') (members_wm r k v h)
+        (.single '}')
 
-/-- The model of RFC 8259 derives the printed text of a document, with the value of the document. -/
-private theorem jsonText_toText (document : Lean.Json) :
-    Models.Rfc8259.JsonText (toText document).toList (toValue document).toModel :=
-  ⟨[], text document, [], ws_nil, derives document, ws_nil, by simp [text, toText]⟩
-
-/-- The printed text of a document is a text of the model of RFC 8259, for every document.
+/-- The model of RFC 8259 derives the printed text of a document, with the value of the document.
 
 It assumes nothing about the document: the names of an object need not be distinct. -/
-theorem exists_jsonText_toText (document : Lean.Json) :
-    ∃ m, Models.Rfc8259.JsonText (toText document).toList m :=
-  ⟨_, jsonText_toText document⟩
+theorem jsonText_toText (document : Lean.Json) :
+    Models.Rfc8259.JsonText (toText document).toList (toValue document).toModel :=
+  ⟨[], text document, [], Models.Rfc8259.Ws.nil, derives document, Models.Rfc8259.Ws.nil,
+    by simp [text, toText]⟩
+
+/-- The reader reads the printed text of a document as the value of the document. -/
+theorem read_toText (document : Lean.Json) : read (toText document) = some (toValue document) :=
+  read_eq_some_iff.2 (jsonText_toText document)
 
 /-! ## The document of the value read back -/
 
@@ -627,10 +617,7 @@ private theorem builds (j : Lean.Json) : Builds j := by
 /-- A printed document whose objects repeat no name reads back as its rebuilt document. -/
 theorem ofText_toText {document : Lean.Json} (distinct : Distinct document) :
     ofText (toText document) = .ok (canonical document) := by
-  -- The model derives the printed text with the value of the document, so the reader returns it.
-  have hr : read (toText document) = some (toValue document) :=
-    read_eq_some_iff.2 (jsonText_toText document)
-  simp only [ofText, hr]
+  simp only [ofText, read_toText]
   exact builds document distinct
 
 /-- An object built from pairs of distinct names, each value without a repeated name. -/

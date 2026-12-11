@@ -43,6 +43,12 @@ def Ws (cs : List Char) : Prop :=
 def Structural (c : Char) (cs : List Char) : Prop :=
   ∃ before after, Ws before ∧ Ws after ∧ cs = before ++ c :: after
 
+/-- The empty list is whitespace. -/
+theorem Ws.nil : Ws [] := fun _ mem => nomatch mem
+
+/-- A structural character alone, with no whitespace around it. -/
+theorem Structural.single (c : Char) : Structural c [c] := ⟨[], [], Ws.nil, Ws.nil, rfl⟩
+
 /-! ## Numbers, §6 -/
 
 /-- A decimal digit, the core rule `DIGIT = %x30-39` of RFC 5234, Appendix B.1. -/

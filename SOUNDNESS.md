@@ -1539,10 +1539,11 @@ The proof of `Base.Json.exists_read_eq_some_of_jsonText` supplies one, or the en
 
 ### The JSON printer against RFC 8259
 
-`Base.Json.exists_jsonText_toText` (`Base/Proofs/Json/Document.lean`) proves that the printed text of a document is a text of the model of the grammar of RFC 8259 §§2 to 7, for every document.
+`Base.Json.jsonText_toText` (`Base/Proofs/Json/Document.lean`) proves that the model of RFC 8259 §§2 to 7 derives the printed text of every document.
+It derives that text with the value of the document, `Base.Json.toValue`.
 No premise asks that the names of an object be distinct.
-`Base.Json.exists_jsonText_toText` names no value that the model derives the printed text with.
-`Base.Json.ofText_toText` proves that this text reads back as the rebuilt document, for a document whose objects repeat no name.
+`Base.Json.read_toText` then proves that the reader reads the printed text of every document as that value.
+The section on ERC-2335 keystores says what `Base.Json.ofText_toText` proves of the document read back.
 
 ### ERC-2335 keystores
 
