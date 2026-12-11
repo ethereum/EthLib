@@ -183,7 +183,7 @@ theorem keyed_handleRequest {state : KeyState} (keyed : state.Keyed) (text : Jso
     (config : ClientConfig) (chain : Option ChainView) (method path : String) (body : Json) :
     (handleRequest text config chain state method path body).2.Keyed :=
   -- A call that keeps the local keys keeps the client keyed.
-  KeyState.of_handleRequest keyed (fun _ locals _ k mem => keyed k (locals ▸ mem))
+  KeyState.of_handleRequest (fun _ locals _ k mem => keyed k (locals ▸ mem))
     (fun text limits body => keyed_postKeystores keyed text limits body)
     (fun text body => keyed_deleteKeystores keyed text body)
     (fun body => keyed_postRemoteKeys keyed body)

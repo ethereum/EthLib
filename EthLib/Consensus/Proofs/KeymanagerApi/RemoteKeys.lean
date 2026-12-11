@@ -269,7 +269,7 @@ theorem remoteDistinct_handleRequest {state : KeyState} (distinct : state.Remote
   -- A call that keeps the remote keys keeps them distinct.
   have kept : ∀ after : KeyState, after.remoteKeys = state.remoteKeys → after.RemoteDistinct :=
     fun after same => by rw [KeyState.RemoteDistinct, same]; exact distinct
-  refine KeyState.of_handleRequest distinct (fun after _ same => kept after same)
+  refine KeyState.of_handleRequest (fun after _ same => kept after same)
     (fun _ _ body => kept _ (remoteKeys_postKeystores state body))
     (fun text body => kept _ (remoteKeys_deleteKeystores text state body))
     (fun body => ?_) (fun body => ?_) text config chain method path body

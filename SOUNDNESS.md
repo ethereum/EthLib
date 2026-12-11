@@ -10704,7 +10704,7 @@ The source leaves six points about the import open, and EthLib takes these readi
   Loading more data would refuse more messages, so the other reading is not less safe.
 - What `duplicate` compares against: "already known to the keymanager", or "not currently active".
   EthLib compares against every key that the client knows, local or remote, as the remote import does.
-  So the keystore of a key that a remote signer holds is a `duplicate`, and no key is held both ways, as the paragraph on remote keys below shows.
+  So the keystore of a key that a remote signer holds is a `duplicate`, so no call makes a key held both ways, as the paragraph on remote keys below shows.
 - Which public key identifies a keystore.
   The schema of ERC-2335 does not list the `pubkey` field as required, but its section PubKey requires the field "if the secret being stored within the keystore is a private key".
   The import accepts only a secret that is a BLS secret key, so EthLib requires the field.
@@ -10723,7 +10723,7 @@ The source leaves six points about the import open, and EthLib takes these readi
   Both use one test, `Interchange.sameChain`.
   For example, data whose root differs from the record's in its last bit imports no key.
   A root written in upper-case hex reads as the same root.
-  Step 4 checks the key first, so a keystore that does not decrypt keeps its error, and a key already active stays a `duplicate`.
+  Step 4 checks the key first, so a keystore that does not decrypt keeps its error, and a key already known, local or remote, stays a `duplicate`.
   `importKeystore_eq_imported_iff` states the condition, `importKeystore_of_sameChain_eq_false` the status, and `eq_of_importKeystores_of_genesisValidatorsRoot_ne` that such a call leaves the state as it was.
   `genesisValidatorsRoot_importKeystorePairs` shows that the record keeps its root through a call, so every keystore of a call is checked against the same root.
   The check does not make a key carry history.
@@ -10750,9 +10750,10 @@ The source leaves three points about the delete open, and EthLib takes these rea
   So it returns no data for that key, as the source asks for a key with an `error` status.
   No call of the API makes a key read-only, so the Python suite cannot reach this case.
 - A key that the client signs with through a remote signer, which the source does not mention for this call.
-  Read literally, flow steps 2.1 and 3 find no local key, so they give `not_active` and return the data of the key while the remote signer can still sign with it.
+  Read literally, flow steps 2.1 and 3 find no local key, so they give `not_found`, or `not_active` with the data of the key when the record names it, while the remote signer can still sign with it.
   The source also requires that a deleted key can "not produce any more signature", and "only then" that its data is serialized.
-  EthLib's choice is that this call does not stop the remote signer, and the schema describes `error` as a key that was found but that the client "couldn't stop using".
+  EthLib's choice is that this call does not stop the remote signer.
+  The schema keeps `error` for an "unexpected condition" in which the key "was actually found, but we couldn't stop using it"; EthLib extends it to a remote key, as the closest status that returns no data.
   EthLib keeps the key and gives it the status `error` (`getElem?_data_deleteKeys_of_isRemote`), so it returns no data for that key, even when the record names it.
   The Python suite runs a key that is imported, deleted, then imported as a remote key, and deleted again.
 - The flow sets every status to `error` when the export of the data fails.
@@ -10837,7 +10838,7 @@ The source leaves three points about the exit open, and EthLib takes these readi
 A key moved between two clients keeps its slashing protection, by the use case "Move a key" of the source (`Consensus/Proofs/KeymanagerApi/Move.lean`).
 The old client holds the key as a local key that can be deleted, and no remote signer holds it.
 With a read-only copy, or with a remote signer that holds the key, the delete refuses the key and returns no data for it, so the statement needs both.
-A client that every run of calls reaches from one that holds no key both ways meets the second condition for each local key (`disjoint_of_run`).
+A client that a run of calls reaches from one that holds no key both ways meets the second condition for each local key (`disjoint_of_run`).
 A delete of that key alone gives data, and an import of its keystore with that data into a new client whose record has the same genesis validators root imports it.
 Then the new client accepts a block or a vote of the key only if the old client accepted it (`checkBlock_of_move`, `checkAttestation_of_move`), and the old client no longer holds the key as a local key (`isActive_of_move`).
 The scope is one key and one move.

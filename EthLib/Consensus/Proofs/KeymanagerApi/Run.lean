@@ -32,7 +32,6 @@ theorem KeyState.of_withPubkey {holds : KeyState → Prop} {state : KeyState} (s
 
 The other calls keep the local and the remote keys, so they keep the property. -/
 theorem KeyState.of_handleRequest {holds : KeyState → Prop} {state : KeyState}
-    (start : holds state)
     (kept : ∀ after : KeyState, after.localKeys = state.localKeys →
       after.remoteKeys = state.remoteKeys → holds after)
     (postLocal : ∀ text limits body, holds (postKeystores text limits state body).2)
@@ -41,6 +40,8 @@ theorem KeyState.of_handleRequest {holds : KeyState → Prop} {state : KeyState}
     (deleteRemote : ∀ body, holds (deleteRemoteKeysCall state body).2)
     (text : JsonText) (config : ClientConfig) (chain : Option ChainView) (method path : String)
     (body : Json) : holds (handleRequest text config chain state method path body).2 := by
+  -- A call that leaves the state as it was keeps the property.
+  have start : holds state := kept state rfl rfl
   -- A call on the setting of a key changes only the mappings of that setting.
   have setting : ∀ {α : Type} (calls : SettingCalls α), calls.setting.Lawful →
       ∀ method pubkey body, holds (calls.handle config state method pubkey body).2 :=

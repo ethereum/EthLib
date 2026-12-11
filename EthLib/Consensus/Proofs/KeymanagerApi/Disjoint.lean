@@ -153,7 +153,7 @@ theorem disjoint_handleRequest {state : KeyState} (disjoint : state.Disjoint)
     (text : JsonText) (config : ClientConfig) (chain : Option ChainView) (method path : String)
     (body : Json) : (handleRequest text config chain state method path body).2.Disjoint := by
   -- A call that keeps both kinds of keys keeps them disjoint.
-  refine KeyState.of_handleRequest disjoint
+  refine KeyState.of_handleRequest (holds := KeyState.Disjoint)
     (fun after locals remotes =>
       disjoint.mono (fun _ active => by simpa only [KeyState.isActive, locals] using active)
         fun _ remote => by simpa only [KeyState.isRemote, remotes] using remote)

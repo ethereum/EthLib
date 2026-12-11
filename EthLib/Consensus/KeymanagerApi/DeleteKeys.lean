@@ -101,7 +101,9 @@ def deleteLocalKey (state : KeyState) (pubkey : BLSPubkey) : DeleteStatus × Key
   --
   -- EthLib's choice: this call does not stop a remote signer, so a remote key stays.
   --
-  -- The schema: error is a key that was found, but that the client could not stop using.
+  -- The schema keeps error for an unexpected condition: a key found that could not stop signing.
+  --
+  -- EthLib extends it to a remote key, the closest status that returns no data.
   --
   -- So its data is not returned, even when the record names it.
   else if state.isRemote pubkey then (.error "the key is held by a remote signer", state)
