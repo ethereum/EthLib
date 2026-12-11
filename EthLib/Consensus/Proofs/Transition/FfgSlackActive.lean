@@ -87,6 +87,27 @@ def justifyingBalances (config : Config) (checks : SignatureChecks) (block : Roo
         (if current then getCurrentEpoch forked.state else getPreviousEpoch forked.state).toNat⟩ ∧
       weights = fun index => balanceAt forked.state index.toNat}
 
+omit [Preorder β] in
+/-- Each weight of a checkpoint is the effective balances of a state on the chain.
+
+A step of the chain follows that state toward the last one.
+
+The epoch of the checkpoint is the current or the previous epoch of that state. -/
+theorem exists_state_of_mem_justifyingBalances {block : Root → β}
+    {first last : ForkedBeaconState preset} {c : Models.Ffg.Checkpoint β}
+    {weights : ValidatorIndex → ℕ}
+    (member : weights ∈ justifyingBalances config checks block first last c) :
+    ∃ forked after, Relation.ReflTransGen (ChainStep config checks) first forked ∧
+      ChainStep config checks forked after ∧
+      Relation.ReflTransGen (ChainStep config checks) after last ∧
+      weights = (fun i => balanceAt forked.state i.toNat) ∧ ∃ epoch : Epoch,
+        (epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) ∧
+        c.epoch = epoch.toNat := by
+  obtain ⟨forked, after, toForked, step, -, -, toLast, current, root, -, rfl, rfl⟩ := member
+  exact ⟨forked, after, toForked, step, toLast, rfl,
+    if current then getCurrentEpoch forked.state else getPreviousEpoch forked.state,
+    by cases current <;> simp, rfl⟩
+
 /-- The votes that the block steps between the first and the last state cast.
 
 The step lies on any run of steps from the first state to the last one.

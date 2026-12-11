@@ -168,14 +168,13 @@ theorem slack_le_of_mem_justifyingBalances_of_rates {β : Type*} {block : Root �
                   fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
                     old.exitEpoch.toNat = (epoch + 1).toNat) +
             tail.departureAllowance electra exitCap cap big (epoch + 1).toNat := by
-  -- The weight is that of a state on the chain, whose next step ends an epoch.
-  obtain ⟨forked, after, toForked, step, -, -, toLast, current, root, -, rfl, rfl⟩ := member
-  refine ⟨forked, toForked, rfl,
-    if current then getCurrentEpoch forked.state else getPreviousEpoch forked.state,
-    by cases current <;> simp, rfl, ?_⟩
+  obtain ⟨forked, after, toForked, step, toLast, rfl, epoch, recent, epochEq⟩ :=
+    exists_state_of_mem_justifyingBalances member
+  refine ⟨forked, toForked, rfl, epoch, recent, epochEq, ?_⟩
   intro x tail electra exitCap cap big indexable exitRates rates bounded
+  rw [epochEq]
   exact stake_sdiff_activeSetAt_le_of_rates (.head step toLast) tail electra twoSlots
-    maxLookahead exitCap cap big indexable exitRates rates bounded (by cases current <;> simp)
+    maxLookahead exitCap cap big indexable exitRates rates bounded recent
 
 /-- Before Gloas, departures bound the slack of a checkpoint along a chain under each weight.
 
