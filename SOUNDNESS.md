@@ -424,6 +424,7 @@ It reads them as a win of the branch experiment at the depth of that index, with
 It assumes that each slot is from Capella and that both slots pick one index.
 The depths of the three indices are 11, 9 and 8, so `prEvent_branchWins_le_of_adversary` bounds a win by `(q + 22)^2 / 2^256`, `(q + 18)^2 / 2^256` or `(q + 16)^2 / 2^256` for an adversary of at most `q` queries.
 The leaf is the block hash itself, so no extraction of whole values runs, and no call count is left open.
+Each bound holds for an adversary of the experiment at that index; no theorem bounds an adversary that may choose the index, which the slots of its headers fix.
 No theorem bounds two headers whose slots pick different indices.
 Before Capella the check asks the block hash and each node of the branch to be zero, and no theorem covers that case.
 Carrying either bound over to SHA-256 is the idealisation of A4, not a theorem.

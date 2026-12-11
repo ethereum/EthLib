@@ -310,10 +310,6 @@ theorem branchWins_of_isValidLightClientHeader {config : Config} (gloas : .glams
     (.inr (.inr firstStarted))
   have secondClimbs := isValidLightClientHeader_blockHashBranch gloas secondValid
     (.inr (.inr secondStarted))
-  change isValidNormalizedMerkleBranch _ _ (blockHashGindexAt config first.beacon.slot) _ =
-    .ok true at firstClimbs
-  change isValidNormalizedMerkleBranch _ _ (blockHashGindexAt config second.beacon.slot) _ =
-    .ok true at secondClimbs
   rw [← sameIndex, ← sameRoot] at secondClimbs
   exact branchWins_of_isValidNormalizedMerkleBranch (two_le_blockHashGindexAt config _) differ
     firstClimbs secondClimbs
