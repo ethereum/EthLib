@@ -7278,7 +7278,15 @@ The other state reads the fork version of the first at the target epoch of the d
 `processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys` (`DirectSafety/Includable.lean`) applies it to the two attestations of a slashing, each valid in its own state, as the state of an accepted check of a run is (`AttestationCheck.valid`).
 The slashing then fails at its last check exactly when no validator in both is slashable at the slashing state.
 `processAttesterSlashing_slashed_of_slashable` (`Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) shows that an accepted slashing slashes every validator in both that was slashable before it.
-No theorem proves the converse: that each validator that an accepted slashing leaves slashed was slashable before it, or slashed already.
+`processAttesterSlashing_slashed_or_slashable` (same file) proves the converse.
+A validator that an accepted slashing leaves slashed was slashed already, or it is in both attestations and was slashable at the epoch of the state before it.
+`processProposerSlashing_slashed_or_slashable` gives the same for a proposer slashing, with the proposer of the two headers.
+Along a run, `Run.slashed_evidence` (`DirectSafety/Evidence.lean`) names the block whose slashing names a newly slashed key.
+`signedConflict_of_slashed` (`DirectSafety/Signatures.lean`) reads that slashing as signatures, as `signedConflict_of_accountable` does for accountable keys.
+Take a validator at `x` on a run from a genesis built from deposits, unslashed there, and slashed at the end of a tail from `x`.
+Its key then signed two different roots of conflicting objects, or SHA-256 collides in the signing roots of the tail's checks.
+This holds only under the two assumptions of A4 on the tail's accepted checks: an accepted check that names the key carries only objects that the key signed.
+It says nothing about a forged or rogue-key aggregate outside those assumptions.
 The condition on the keys is the caller's.
 It fails when the slashing state holds another key at a signer's position, as a branch that registered another validator there does, or when the position is past its registry.
 On one chain the registry keeps its keys as a prefix, so the condition holds for each signer inside the registry of the later state (`isValidIndexedAttestation_of_keys`).

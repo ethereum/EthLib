@@ -432,6 +432,86 @@ private theorem headerRoots_ne_or_evidence {g a b : ForkedBeaconState preset}
   · exact .inl differ
   · exact .inr (.inr ⟨_, first, _, second, m, mMember, n, nMember, collision⟩)
 
+/-- A slashing that a tail of a run applied gives the key two signed conflicting objects.
+
+Otherwise SHA-256 collides in the signing roots of two runs `one` and `two` from the genesis. -/
+theorem signedConflict_of_slashingEvidence {g x z a b : ForkedBeaconState preset}
+    -- The run reaches `x` from a genesis built from deposits.
+    (shared : Run config checks g x) (genesis : Genesis config checks g)
+    -- The key is that of a validator at `x`.
+    {signed : BLSPubkey → ByteArray → Prop} {key : BLSPubkey} {i : Nat} {v : Validator}
+    (found : x.state.validators.data[i]? = some v) (keyEq : v.pubkey = key)
+    -- A tail from `x` applied a slashing that names the key.
+    (tail : Run config checks x z) (evidence : tail.SlashingEvidence key)
+    -- The tail's accepted aggregate and header checks are sound for `signed`.
+    (votes : checks.AggregateSoundOn (· ∈ aggregateCalls (shared.append tail)) signed)
+    (headers : checks.VerifySoundOn (· ∈ verifyCalls (shared.append tail)) signed)
+    -- The signings of the tail lie among those of the two runs.
+    {one : Run config checks g a} {two : Run config checks g b}
+    (votesIn : attestationSignings (shared.append tail) ⊆
+      attestationSignings one ∪ attestationSignings two)
+    (headersIn : headerSignings (shared.append tail) ⊆ headerSignings one ∪ headerSignings two) :
+    SignedConflict config g.state.genesisValidatorsRoot x signed key ∨
+      SigningEvidence one two := by
+  rcases checked_of_slashingEvidence evidence with ⟨one, two, conflict⟩ | ⟨c, conflict⟩
+  · obtain ⟨f₁, read₁⟩ := (one.lift shared).versionAt genesis one.indexed.data.target.epoch
+    obtain ⟨f₂, read₂⟩ := (two.lift shared).versionAt genesis two.indexed.data.target.epoch
+    obtain ⟨domain₁, r₁, signing₁, rooted₁, first⟩ := (one.lift shared).signedIn votes
+    obtain ⟨domain₂, r₂, signing₂, rooted₂, second⟩ := (two.lift shared).signedIn votes
+    simp only [AttestationCheck.lift, CheckSite.lift] at first second read₁ read₂
+    simp only [AttestationCheck.lift, CheckSite.lift] at signing₁ signing₂ rooted₁ rooted₂
+    rw [read₁] at first
+    rw [read₂] at second
+    -- Equal roots of the two data would show evidence in the signings of the runs.
+    rcases attestationRoots_ne_or_evidence conflict (votesIn signing₁) (votesIn signing₂)
+      rooted₁ rooted₂ with differ | collides
+    · exact .inl (.inl ⟨_, _, f₁, f₂, r₁, r₂, conflict, differ, first, second⟩)
+    · exact .inr collides
+  · -- The two headers share a slot, so the state reads one version for both.
+    obtain ⟨f, read⟩ := (c.lift shared).versionAt genesis
+      (computeEpochAtSlot preset c.slashing.signedHeader1.message.slot)
+    obtain ⟨domain₁, r₁, signing₁, rooted₁, first⟩ :=
+      (c.lift shared).signedIn headers c.slashing.signedHeader1 (by simp [HeaderCheck.lift])
+    obtain ⟨domain₂, r₂, signing₂, rooted₂, second⟩ :=
+      (c.lift shared).signedIn headers c.slashing.signedHeader2 (by simp [HeaderCheck.lift])
+    simp only [HeaderCheck.lift, CheckSite.lift] at first second read
+    rw [read] at first
+    rw [← conflict.1, read] at second
+    -- Equal roots of the two headers would show evidence in the signings of the runs.
+    rcases headerRoots_ne_or_evidence conflict.2.2 (headersIn signing₁) (headersIn signing₂)
+      rooted₁ rooted₂ with differ | collides
+    · refine .inl (.inr ⟨_, _, f, r₁, r₂, conflict.1, conflict.2.1, conflict.2.2, differ,
+        ⟨v, ?_, keyEq⟩, first, second⟩)
+      rw [c.proposerIndex_eq shared genesis found keyEq]
+      exact found
+    · exact .inr collides
+
+/-- **A run slashes a validator only if its key signed two conflicting objects.**
+
+They are two slashable attestation data, or two headers of one slot.
+
+Otherwise SHA-256 collides in the signing roots that the tail's checks compute. -/
+theorem signedConflict_of_slashed {g x a : ForkedBeaconState preset}
+    -- A run reaches `x` from a genesis built from deposits, and a tail goes on from `x`.
+    (shared : Run config checks g x) (tail : Run config checks x a)
+    (genesis : Genesis config checks g) {signed : BLSPubkey → ByteArray → Prop}
+    -- The tail's accepted aggregate and header checks are sound for `signed`.
+    --
+    -- An accepted check that names the key then carries only objects that the key signed.
+    (votes : checks.AggregateSoundOn (· ∈ aggregateCalls (shared.append tail)) signed)
+    (headers : checks.VerifySoundOn (· ∈ verifyCalls (shared.append tail)) signed)
+    -- A validator at `x`, unslashed there, has its key slashed at the end of the tail.
+    {i : Nat} {v : Validator} (found : x.state.validators.data[i]? = some v)
+    (unslashed : ¬ SlashedAt x.state v.pubkey) (slashed : SlashedAt a.state v.pubkey) :
+    SignedConflict config g.state.genesisValidatorsRoot x signed v.pubkey ∨
+      SigningEvidence (shared.append tail) (shared.append tail) := by
+  obtain ⟨w, member, key, flag⟩ := slashed
+  rcases tail.slashed_evidence w member flag with before | evidence
+  · exact absurd (key ▸ before) unslashed
+  · rw [key] at evidence
+    exact signedConflict_of_slashingEvidence shared genesis found rfl tail evidence votes headers
+      Set.subset_union_left Set.subset_union_left
+
 /-- Every accountable key signed two different signing roots of two conflicting objects.
 
 Otherwise SHA-256 collides in the signing roots that the checks of the runs compute. -/
@@ -476,49 +556,6 @@ theorem signedConflict_of_accountable {g x a b : ForkedBeaconState preset}
       List.mem_filterMap, Option.map_eq_some_iff] at unslashed
     obtain ⟨⟨_, -, v, found, keyEq⟩, -⟩ := unslashed
     exact ⟨_, v, found, keyEq⟩
-  -- A slashing in a tail gives two checks of its own, read as checks of the run it ends.
-  have fromTail {z : ForkedBeaconState preset} (tail : Run config checks x z)
-      (evidence : tail.SlashingEvidence key)
-      (votes : checks.AggregateSoundOn (· ∈ aggregateCalls (shared.append tail)) signed)
-      (headers : checks.VerifySoundOn (· ∈ verifyCalls (shared.append tail)) signed)
-      (votesIn : attestationSignings (shared.append tail) ⊆
-        attestationSignings (shared.append left) ∪ attestationSignings (shared.append right))
-      (headersIn : headerSignings (shared.append tail) ⊆
-        headerSignings (shared.append left) ∪ headerSignings (shared.append right)) :
-      SignedConflict config g.state.genesisValidatorsRoot x signed key ∨
-        SigningEvidence (shared.append left) (shared.append right) := by
-    rcases checked_of_slashingEvidence evidence with ⟨one, two, conflict⟩ | ⟨c, conflict⟩
-    · obtain ⟨f₁, read₁⟩ := (one.lift shared).versionAt genesis one.indexed.data.target.epoch
-      obtain ⟨f₂, read₂⟩ := (two.lift shared).versionAt genesis two.indexed.data.target.epoch
-      obtain ⟨domain₁, r₁, signing₁, rooted₁, first⟩ := (one.lift shared).signedIn votes
-      obtain ⟨domain₂, r₂, signing₂, rooted₂, second⟩ := (two.lift shared).signedIn votes
-      simp only [AttestationCheck.lift, CheckSite.lift] at first second read₁ read₂
-      simp only [AttestationCheck.lift, CheckSite.lift] at signing₁ signing₂ rooted₁ rooted₂
-      rw [read₁] at first
-      rw [read₂] at second
-      -- Equal roots of the two data would show evidence in the signings of the runs.
-      rcases attestationRoots_ne_or_evidence conflict (votesIn signing₁) (votesIn signing₂)
-        rooted₁ rooted₂ with differ | collides
-      · exact .inl (.inl ⟨_, _, f₁, f₂, r₁, r₂, conflict, differ, first, second⟩)
-      · exact .inr collides
-    · -- The two headers share a slot, so the state reads one version for both.
-      obtain ⟨f, read⟩ := (c.lift shared).versionAt genesis
-        (computeEpochAtSlot preset c.slashing.signedHeader1.message.slot)
-      obtain ⟨domain₁, r₁, signing₁, rooted₁, first⟩ :=
-        (c.lift shared).signedIn headers c.slashing.signedHeader1 (by simp [HeaderCheck.lift])
-      obtain ⟨domain₂, r₂, signing₂, rooted₂, second⟩ :=
-        (c.lift shared).signedIn headers c.slashing.signedHeader2 (by simp [HeaderCheck.lift])
-      simp only [HeaderCheck.lift, CheckSite.lift] at first second read
-      rw [read] at first
-      rw [← conflict.1, read] at second
-      -- Equal roots of the two headers would show evidence in the signings of the runs.
-      rcases headerRoots_ne_or_evidence conflict.2.2 (headersIn signing₁) (headersIn signing₂)
-        rooted₁ rooted₂ with differ | collides
-      · refine .inl (.inr ⟨_, _, f, r₁, r₂, conflict.1, conflict.2.1, conflict.2.2, differ,
-          ⟨v, ?_, keyEq⟩, first, second⟩)
-        rw [c.proposerIndex_eq shared genesis found keyEq]
-        exact found
-      · exact .inr collides
   rcases accountable with ⟨d₁, d₂, first, second, conflict⟩ | evidence | evidence
   · -- Each accepted vote comes with an accepted aggregate check, so the key signed its data.
     have vote {data : AttestationData}
@@ -547,10 +584,12 @@ theorem signedConflict_of_accountable {g x a b : ForkedBeaconState preset}
       differ | collides
     · exact .inl (.inl ⟨d₁, d₂, f₁, f₂, r₁, r₂, conflict, differ, one, two⟩)
     · exact .inr collides
-  · exact fromTail left evidence (fun _ _ _ call => aggregate _ _ _ (.inl call))
+  · exact signedConflict_of_slashingEvidence shared genesis found keyEq left evidence
+      (fun _ _ _ call => aggregate _ _ _ (.inl call))
       (fun _ _ _ call => single _ _ _ (.inl call)) Set.subset_union_left
       Set.subset_union_left
-  · exact fromTail right evidence (fun _ _ _ call => aggregate _ _ _ (.inr call))
+  · exact signedConflict_of_slashingEvidence shared genesis found keyEq right evidence
+      (fun _ _ _ call => aggregate _ _ _ (.inr call))
       (fun _ _ _ call => single _ _ _ (.inr call)) Set.subset_union_right
       Set.subset_union_right
 

@@ -10,7 +10,7 @@ import EthLib.Consensus.Proofs.Transition.Block
 
 An accepted attester slashing names, in both attestations, a validator that was slashable.
 
-It slashes every such validator.
+It slashes every such validator, and no validator that was not slashable.
 
 With two conflicting valid attestations, its last check fails exactly when none is slashable.
 
@@ -263,6 +263,82 @@ theorem processAttesterSlashing_slashed_of_slashable {config : Config}
     slashedFlag after index = .ok true :=
   foldlM_slashIfSlashable_slashed (foldlM_slashIfSlashable_of_processAttesterSlashing computed)
     member found slashable
+
+/-- Steps over indices leave a validator slashed only if it was, or was named and slashable.
+
+It is slashable in the first state, at its epoch. -/
+private theorem foldlM_slashIfSlashable_slashed_or_slashable {config : Config}
+    {indices : List ValidatorIndex} {state after : BeaconState preset fork} {flag last : Bool}
+    (computed : indices.foldlM (slashIfSlashable config) (state, flag) = .ok (after, last))
+    {index : ValidatorIndex} (slashed : slashedFlag after index = .ok true) :
+    slashedFlag state index = .ok true ∨ index ∈ indices ∧ ∃ validator,
+      getValidator state index = .ok validator ∧
+        isSlashableValidator validator (getCurrentEpoch state) = true := by
+  induction indices generalizing state flag with
+  | nil =>
+    simp only [List.foldlM, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
+    obtain ⟨rfl, -⟩ := computed
+    exact .inl slashed
+  | cons first rest ih =>
+    simp only [List.foldlM, bind_ok_iff] at computed
+    obtain ⟨⟨next, nextFlag⟩, stepped, restOk⟩ := computed
+    obtain ⟨run, ⟨slashable, slashedNext, -⟩ | ⟨-, rfl, -⟩⟩ := slashIfSlashable_cases stepped
+    · by_cases same : index = first
+      · -- The step slashed this validator, which was slashable.
+        subst same
+        exact .inr ⟨List.mem_cons_self .., run.validator, run.validatorOk, slashable⟩
+      · -- Slashing another validator keeps this one's record and the epoch.
+        have kept := getValidator_slashValidator_of_ne slashedNext same
+        have epoch : getCurrentEpoch next = getCurrentEpoch state := by
+          obtain ⟨_, rfl⟩ := writesRegistry_slashValidator slashedNext
+          rfl
+        rcases ih restOk with before | ⟨member, validator, found, slashable⟩
+        · exact .inl (by rw [slashedFlag, ← kept]; exact before)
+        · exact .inr ⟨List.mem_cons_of_mem _ member, validator, kept ▸ found, epoch ▸ slashable⟩
+    · rcases ih restOk with before | ⟨member, rest⟩
+      · exact .inl before
+      · exact .inr ⟨List.mem_cons_of_mem _ member, rest⟩
+
+/-- **An accepted attester slashing slashes only validators that were slashable before it.**
+
+A validator slashed after it was slashed already, or it is in both attestations.
+
+In the second case it was slashable at the epoch of the state before the slashing. -/
+theorem processAttesterSlashing_slashed_or_slashable {config : Config}
+    {checks : SignatureChecks} {state after : BeaconState preset fork}
+    {slashing : AttesterSlashing preset fork}
+    (computed : processAttesterSlashing config checks state slashing = .ok after)
+    {index : ValidatorIndex} (slashed : slashedFlag after index = .ok true) :
+    slashedFlag state index = .ok true ∨ index ∈ slashingIndices slashing ∧ ∃ validator,
+      getValidator state index = .ok validator ∧
+        isSlashableValidator validator (getCurrentEpoch state) = true :=
+  foldlM_slashIfSlashable_slashed_or_slashable
+    (foldlM_slashIfSlashable_of_processAttesterSlashing computed) slashed
+
+/-- **An accepted proposer slashing slashes only a proposer that was slashable before it.**
+
+A validator slashed after it was slashed already, or it is the proposer of the two headers.
+
+In the second case it was slashable at the epoch of the state before the slashing. -/
+theorem processProposerSlashing_slashed_or_slashable {config : Config}
+    {checks : SignatureChecks} {state after : BeaconState preset fork} {slashing : ProposerSlashing}
+    (computed : processProposerSlashing config checks state slashing = .ok after)
+    {index : ValidatorIndex} (slashed : slashedFlag after index = .ok true) :
+    slashedFlag state index = .ok true ∨
+      index = slashing.signedHeader1.message.proposerIndex ∧ ∃ validator,
+        getValidator state index = .ok validator ∧
+          isSlashableValidator validator (getCurrentEpoch state) = true := by
+  by_cases same : index = slashing.signedHeader1.message.proposerIndex
+  · -- The slashing read the proposer and checked that it was slashable.
+    subst same
+    unfold processProposerSlashing at computed
+    simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
+    obtain ⟨-, -, -, -, -, -, proposer, found, -, slashable, -⟩ := computed
+    exact .inr ⟨rfl, proposer, found, slashable⟩
+  · -- Another validator keeps its record.
+    have kept := getValidator_slashValidator_of_ne
+      (slashValidator_of_processProposerSlashing computed) same
+    exact .inl (by rw [slashedFlag, ← kept]; exact slashed)
 
 /-- A slashing of two conflicting valid attestations fails its last check exactly in one case.
 
