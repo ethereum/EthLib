@@ -2,7 +2,6 @@ module
 
 public import Mathlib.Algebra.CharP.Basic
 public import Mathlib.Data.Int.ModEq
-public import Mathlib.Tactic.FieldSimp
 public import Mathlib.Tactic.LinearCombination
 public import Mathlib.Tactic.Ring
 
@@ -11,7 +10,9 @@ public import Mathlib.Tactic.Ring
 
 The model follows [RFC 9380 Appendix E.3][iso], with the 13 constants as the RFC prints them.
 
-It imports nothing from the implementation.
+It imports nothing from the implementation, and it takes a point of `E'` as an affine pair.
+
+So the identity point of `E'` is not an input.
 
 In a field of the characteristic `p` of [§8.8.2][suite] with `I^2 = -1`, it sends `E'` to `E`.
 

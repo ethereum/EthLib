@@ -62,9 +62,12 @@ private theorem natCast_p : ((Rfc9380Iso.p : ℕ) : Fp2) = 0 := by
   rw [Fp2.natCast_eq]
   decide_eq_at_model [Rfc9380Iso.p]
 
+/-- The prime of the implementation is the `p` that RFC 9380 §8.8.2 prints. -/
+theorem modulus_eq_spec : Fp.modulus = Rfc9380Iso.p := rfl
+
 /-- `Fp2` has the characteristic `p` of RFC 9380 §8.8.2. -/
 theorem charP_fp2 : CharP Fp2 Rfc9380Iso.p :=
-  (CharP.charP_iff_prime_eq_zero (show Nat.Prime Rfc9380Iso.p from Fp.modulus_prime)).mpr natCast_p
+  (CharP.charP_iff_prime_eq_zero (modulus_eq_spec ▸ Fp.modulus_prime)).mpr natCast_p
 
 attribute [local instance] charP_fp2
 
@@ -224,10 +227,8 @@ private theorem pole_not_on_curve (y : Fp2) : y * y ≠ 4 + 4 * I := by
 -- The equation of `E'` at a point, with the constants of RFC 9380 §8.8.2 written out.
 private theorem curve_spec {x y : Fp2} (h : y * y = swuG x) :
     y ^ 2 = x ^ 3 + 240 * I * x + 1012 * (1 + I) := by
-  have ha : Aprime = 240 * I := by decide_eq_at_model [map_Aprime]
-  have hb : Bprime = 1012 + 1012 * I := by decide_eq_at_model [map_Bprime]
   unfold swuG at h
-  rw [ha, hb] at h
+  rw [Aprime_eq_spec, Bprime_eq_spec] at h
   linear_combination h
 
 -- No point of `E'` is at the pole, since `4 (1 + I)` is not a square.
