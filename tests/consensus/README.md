@@ -241,7 +241,7 @@ It checks signed roots against the roots of their message and signature, and Glo
 It also compares a few fields with the JSON form.
 The signatures of the examples are placeholders, so the tests of the signature checks sign their own messages.
 
-The directory `beacon_api/` holds the schemas of the Beacon API, from `ethereum/beacon-APIs` at commit `9341b5ce809aeff0d62ca3bbdd3f591fe020238a`.
+The directory `beacon_api/` holds the schemas of the Beacon API, from `ethereum/beacon-APIs` at commit `64763d44e4ed09eef432c5b94d9688a444064b13`.
 A schema says how the JSON of the API spells a container: the keys of each object, and the pattern of each string.
 The files are copied byte for byte under their paths in that repository.
 `beacon_api/SHA256SUMS` records the digest of each file.

@@ -23,7 +23,7 @@ SOUNDNESS.md records how this module reads the points that the source leaves ope
 
 [`params/index.yaml`]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/params/index.yaml
 [`validator.yaml`]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/states/validator.yaml
-[`types/primitive.yaml`]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/types/primitive.yaml
+[`types/primitive.yaml`]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/types/primitive.yaml
 -/
 
 @[expose] public section
@@ -249,7 +249,7 @@ def isNodeExecutionOptimistic (optimistic : OptimisticStore preset fork) (node :
 
 /-- Whether a response that references a block references a payload not yet verified.
 
-From Gloas a request for a block resolves to its pending node, a choice of EthLib.
+From Gloas the source resolves a request for a block, a header or a state to its pending node.
 
 That node reads the payload that the block builds on, the one its state holds. -/
 def isExecutionOptimistic (optimistic : OptimisticStore preset fork) (root : Root) : Bool :=
