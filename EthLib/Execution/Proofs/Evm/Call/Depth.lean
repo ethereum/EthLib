@@ -154,11 +154,11 @@ theorem depth_le_of_step_eq_child {evm caller : Evm fork Meter} {message : Messa
 
 /-- An observed run of a frame keeps an invariant of the record at each frame with a property `G`.
 
-The record must keep the invariant at each such frame, and at the end of every message.
+Assume that the record keeps the invariant at each such frame, and at the end of every message.
 
-`G` must pass to the next frame, and to the caller that resumes after a message that ends by `E`.
+Assume that `G` passes to the next frame, and to a caller resuming after a message ending by `E`.
 
-Each message that such a frame sends must keep the invariant, and end by `E`. -/
+Assume that each message that such a frame sends keeps the invariant, and ends by `E`. -/
 private theorem runFrameWith_frames (G : Evm fork Meter → Prop)
     (E : Evm fork Meter → Message fork → Evm fork Meter → Prop) (inv : σ → Prop)
     (f : RunEvent fork Meter → σ → σ)
@@ -287,9 +287,11 @@ private theorem framePotential_processCreateMessageWith {f : RunEvent fork Meter
 
 /-- An observed run of a message or a creation keeps an invariant at each frame with a property `G`.
 
-A message starts with `L` of its message, state, substate and meter; its first frame has `G`.
+Assume that a message starts with `L` of its message, state, substate and meter.
 
-Each message that a frame with `G` sends starts with `L`, and ends by `E`. -/
+Assume that its first frame then has `G`.
+
+Assume that each message that a frame with `G` sends starts with `L`, and ends by `E`. -/
 theorem process_inv_of_frames
     (L : Message fork → TransactionState → Substate → Meter → Prop) (G : Evm fork Meter → Prop)
     (E : Evm fork Meter → Message fork → Evm fork Meter → Prop) (inv : σ → Prop)
