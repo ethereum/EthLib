@@ -11,6 +11,8 @@ Source: RFC 9380 §4.1, §6.6.2 and §8.8.2.
 
 The map of §6.6.2 as written, on `E'` with `Z = -(2 + i)`, equals the model over the field `Fp2`.
 
+The field is the library's `Fp2`, and its constants `Z`, `A'` and `B'` are those of §8.8.2.
+
 It does so for every choice of square root, since `Z` and `g(B' / (Z A'))` meet the side conditions.
 
 The library's `sgn0` is the `sgn0` of §4.1 for `m = 2`, read on the coordinates in `ZMod p`.
@@ -24,6 +26,20 @@ namespace EthLib.Cryptography.Bls.HashToCurve
 
 open EthLib.Cryptography.Bls
 open EthLib.Cryptography.Models
+
+/-! ## The constants of §8.8.2 -/
+
+/-- `Z = -(2 + I)`, RFC 9380 §8.8.2. -/
+theorem Z_eq_spec : (Z : Fp2) = -(2 + Fp2.i) := by
+  decide_eq_at_model [Z]
+
+/-- `A' = 240 * I`, RFC 9380 §8.8.2. -/
+theorem Aprime_eq_spec : (Aprime : Fp2) = 240 * Fp2.i := by
+  decide_eq_at_model [Aprime]
+
+/-- `B' = 1012 * (1 + I)`, RFC 9380 §8.8.2. -/
+theorem Bprime_eq_spec : (Bprime : Fp2) = 1012 * (1 + Fp2.i) := by
+  decide_eq_at_model [Bprime, Fp2.ofNats]
 
 /-! ## The side conditions of §6.6.2 for `E'` -/
 
@@ -72,7 +88,7 @@ private theorem sqrtOrZero_mul_self {a : Fp2} (h : IsSquare a) :
   exact Fp2.sqrt_mul_self hc
 
 /-- The first abscissa of the map as written is the model's `x1`, RFC 9380 §6.6.2 steps 1 to 3. -/
-theorem swuX1_eq (u : Fp2) : swuX1 u = Rfc9380Sswu.x1 (Aprime : Fp2) Bprime Z u := by
+theorem swuX1_eq_spec (u : Fp2) : swuX1 u = Rfc9380Sswu.x1 (Aprime : Fp2) Bprime Z u := by
   unfold swuX1
   dsimp only
   have hd : Z * (u * u) * (Z * (u * u)) + Z * (u * u) = (Z : Fp2) ^ 2 * u ^ 4 + Z * u ^ 2 := by
@@ -86,18 +102,16 @@ theorem swuX1_eq (u : Fp2) : swuX1 u = Rfc9380Sswu.x1 (Aprime : Fp2) Bprime Z u 
       Fp2.one_eq_one, ← Fp2.inv_eq_inverse]
 
 /-- The second abscissa is the model's `x2`, RFC 9380 §6.6.2 step 5. -/
-theorem swuX2_eq (u : Fp2) : swuX2 u = Rfc9380Sswu.x2 (Aprime : Fp2) Bprime Z u := by
-  rw [swuX2, swuX1_eq, Rfc9380Sswu.x2]
+theorem swuX2_eq_spec (u : Fp2) : swuX2 u = Rfc9380Sswu.x2 (Aprime : Fp2) Bprime Z u := by
+  rw [swuX2, swuX1_eq_spec, Rfc9380Sswu.x2]
   ring
 
 /-- `g` of the map as written is the model's `g`. -/
-theorem swuG_eq (x : Fp2) : swuG x = Rfc9380Sswu.g (Aprime : Fp2) Bprime x := by
+theorem swuG_eq_spec (x : Fp2) : swuG x = Rfc9380Sswu.g (Aprime : Fp2) Bprime x := by
   rw [swuG, Rfc9380Sswu.g]
   ring
 
-/-- The map of §6.6.2 as written gives the point of the model, with the library's square root.
-
-The model's point does not depend on the root, so any other choice gives the same point. -/
+/-- The map of §6.6.2 as written gives the point of the model, with the library's square root. -/
 private theorem Affine.simpleSwu_eq_map (u : Fp2) :
     Affine.simpleSwu u = .ok (Rfc9380Sswu.map sqrtOrZero Fp2.sgn0 Aprime Bprime Z u) := by
   simp only [Rfc9380Sswu.map, Rfc9380Sswu.x]
@@ -106,21 +120,21 @@ private theorem Affine.simpleSwu_eq_map (u : Fp2) :
     -- `g(x1)` has the root `y`, so both take `x1` and the root `y`.
     have square :
         IsSquare (Rfc9380Sswu.g (Aprime : Fp2) Bprime (Rfc9380Sswu.x1 Aprime Bprime Z u)) :=
-      ⟨y, by rw [← swuX1_eq, ← swuG_eq, Fp2.sqrt_mul_self h1]⟩
+      ⟨y, by rw [← swuX1_eq_spec, ← swuG_eq_spec, Fp2.sqrt_mul_self h1]⟩
     rw [affine_of_sqrt_x1 u y h1]
     simp only [square, ↓reduceIte]
-    rw [← swuX1_eq, ← swuG_eq, sqrtOrZero, h1, Option.getD_some]
+    rw [← swuX1_eq_spec, ← swuG_eq_spec, sqrtOrZero, h1, Option.getD_some]
   | none =>
     -- `g(x1)` is not a square, so both take `x2`, whose `g` has a root by completeness.
     have notSquare :
         ¬IsSquare (Rfc9380Sswu.g (Aprime : Fp2) Bprime (Rfc9380Sswu.x1 Aprime Bprime Z u)) := by
       rintro ⟨b, hb⟩
-      rw [← swuX1_eq, ← swuG_eq] at hb
+      rw [← swuX1_eq_spec, ← swuG_eq_spec] at hb
       exact Fp2.sqrt_eq_none_iff.mp h1 b hb.symm
     obtain ⟨y, h2⟩ := (simpleSwu_sqrt_complete u).resolve_left (fun ⟨_, h⟩ => by simp [h1] at h)
     rw [affine_of_sqrt_x2 u y h1 h2]
     simp only [notSquare, ↓reduceIte]
-    rw [← swuX2_eq, ← swuG_eq, sqrtOrZero, h2, Option.getD_some]
+    rw [← swuX2_eq_spec, ← swuG_eq_spec, sqrtOrZero, h2, Option.getD_some]
 
 /-- The map of §6.6.2 as written gives the point of the model, for every choice of square root.
 
@@ -140,11 +154,17 @@ theorem sgn0_eq_spec (y : Fp2) :
   simp only [Fp2.sgn0, Rfc9380Sswu.sgn0Fp2, Fp.baseField_sgn0, Fp.baseField_isZero, Fp.val_eq,
     zero]
 
-/-- The map of §6.6.2 as written gives the model's point, with `sgn0` of §4.1, for every root. -/
+/-- The map of §6.6.2 as written gives the model's point, for every root.
+
+The model has `sgn0` of §4.1.
+
+Its constants are those of §8.8.2: `A' = 240 * I`, `B' = 1012 * (1 + I)` and `Z = -(2 + I)`. -/
 theorem Affine.simpleSwu_eq_map_rfc {sqrt : Fp2 → Fp2}
     (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a) (u : Fp2) :
     Affine.simpleSwu u = .ok (Rfc9380Sswu.map sqrt
-      (fun y => Rfc9380Sswu.sgn0Fp2 (Fp.toZMod y.c0) (Fp.toZMod y.c1)) Aprime Bprime Z u) := by
-  rw [Affine.simpleSwu_eq_map_of_sqrt hsqrt, ← funext sgn0_eq_spec]
+      (fun y => Rfc9380Sswu.sgn0Fp2 (Fp.toZMod y.c0) (Fp.toZMod y.c1))
+      (240 * Fp2.i) (1012 * (1 + Fp2.i)) (-(2 + Fp2.i)) u) := by
+  rw [Affine.simpleSwu_eq_map_of_sqrt hsqrt, ← funext sgn0_eq_spec, Aprime_eq_spec, Bprime_eq_spec,
+    Z_eq_spec]
 
 end EthLib.Cryptography.Bls.HashToCurve

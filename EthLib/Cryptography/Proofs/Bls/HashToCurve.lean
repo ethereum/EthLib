@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Bls.HashToCurve
 public import EthLib.Cryptography.Proofs.Bls.SqrtRatio
+public import EthLib.Cryptography.Proofs.SignedRoot
 
 /-!
 # Proofs: the SSWU map of the hash to G2
@@ -372,17 +373,8 @@ theorem sgn0_neg_ne {y : Fp2} (hy : y ≠ 0) : Fp2.sgn0 (-y) ≠ Fp2.sgn0 y := b
 /-- Two roots of the same square give the same root once their sign is set by `sgn0(u)`. -/
 private theorem sgn0_select_eq {u y y' : Fp2} (h : y * y = y' * y') :
     (if Fp2.sgn0 u = Fp2.sgn0 y then y else -y) =
-      (if Fp2.sgn0 u = Fp2.sgn0 y' then y' else -y') := by
-  have hf : (y - y') * (y + y') = 0 := by linear_combination h
-  rcases mul_eq_zero.mp hf with h1 | h1
-  · rw [sub_eq_zero.mp h1]
-  · have hy : y = -y' := eq_neg_of_add_eq_zero_left h1
-    subst hy
-    by_cases h0 : y' = 0
-    · subst h0
-      simp
-    · rw [fp2_sgn0_neg h0]
-      cases Fp2.sgn0 u <;> cases Fp2.sgn0 y' <;> simp
+      (if Fp2.sgn0 u = Fp2.sgn0 y' then y' else -y') :=
+  SignedRoot.signed_eq_of_mul_self_eq Fp2.sgn0 (fun _ hy => sgn0_neg_ne hy) h
 
 private theorem swuZ_ne_zero : Z ≠ (0 : Fp2) := by
   decide_eq_at_model [Z]
