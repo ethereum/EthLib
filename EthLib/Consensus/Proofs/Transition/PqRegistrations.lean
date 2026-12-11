@@ -4,7 +4,6 @@ public import EthLib.Consensus.Transition.ParentPayload
 import EthLib.Base.Proofs.MapM
 import EthLib.Base.Proofs.Uint64
 import EthLib.Consensus.Proofs.Mutators
-import Mathlib.Data.List.Nodup
 
 /-!
 # Proofs: the PQ registration requests
@@ -99,7 +98,24 @@ private theorem nodup_map_set {α β : Type} [BEq β] [LawfulBEq β] {keys : α 
     (fresh : ¬(list.any fun x => keys x == keys item) = true) :
     ((list.set index item inside).toList.map keys).Nodup := by
   rw [Array.toList_set, List.map_set]
-  exact distinct.set (key_not_mem fresh)
+  let values := list.toList.map keys
+  have freshKey : keys item ∉ values := key_not_mem fresh
+  change List.Pairwise (· ≠ ·) (values.set index (keys item))
+  rw [List.pairwise_iff_getElem]
+  intro i j hi hj order
+  have hiBefore : i < values.length := by simpa using hi
+  have hjBefore : j < values.length := by simpa using hj
+  rw [List.getElem_set, List.getElem_set]
+  by_cases left : index = i
+  · have right : index ≠ j := by omega
+    rw [ite_eq_left left, ite_eq_right right]
+    exact fun equal => freshKey (equal.symm ▸ List.getElem_mem hjBefore)
+  · by_cases right : index = j
+    · rw [ite_eq_right left, ite_eq_left right]
+      exact fun equal => freshKey (equal ▸ List.getElem_mem hiBefore)
+    · rw [ite_eq_right left, ite_eq_right right]
+      exact List.pairwise_iff_getElem.mp (show List.Pairwise (· ≠ ·) values from
+        distinct) i j hiBefore hjBefore order
 
 /-- Appending an entry with a fresh key keeps the keys distinct. -/
 private theorem nodup_map_push {α β : Type} [BEq β] [LawfulBEq β] {keys : α → β}
@@ -158,9 +174,18 @@ private theorem keys_nodup_set_found {list : Array ValidatorPQRegistration}
   have same : pqKey list[j].pqData = pqKey item.pqData := by simpa using same.2
   by_cases other : list[j].validatorIndex = item.validatorIndex
   -- Two positions with one owner are one position, since the owners are distinct.
-  · have equal : j = found.val := (List.Nodup.getElem_inj_iff owners
-      (i := j) (j := found.val) (hi := by simpa using inside) (hj := by simp)).mp
-      (by simpa using other.trans own.symm)
+  · let indices := list.toList.map (·.validatorIndex)
+    have hj : j < indices.length := by simpa [indices] using inside
+    have hf : found.val < indices.length := by simp [indices]
+    have sameOwner : indices[j]'hj = indices[found.val]'hf := by
+      simpa [indices] using other.trans own.symm
+    have distinct := List.pairwise_iff_getElem.mp
+      (show List.Pairwise (· ≠ ·) indices from owners)
+    have equal : j = found.val := by
+      rcases Nat.lt_trichotomy j found.val with earlier | equal | later
+      · exact (distinct j found.val hj hf earlier sameOwner).elim
+      · exact equal
+      · exact (distinct found.val j hf hj later sameOwner.symm).elim
     subst equal
     exact kept same
   · exact pqKey_ne_of_keyFree fresh inside other same
@@ -789,5 +814,115 @@ theorem pqKey_append_pqVrfRoot (pqData : Vector UInt8 64) :
   · rfl
   · congr 1
     omega
+
+/-- One row changes to a value absent from both rows before the write. -/
+private def BuilderDataMove {Data : Type} (before after : Data × Data) : Prop :=
+  (after.2 = before.2 ∧ after.1 ≠ before.1 ∧ after.1 ≠ before.2) ∨
+  (after.1 = before.1 ∧ after.2 ≠ before.1 ∧ after.2 ≠ before.2)
+
+private theorem no_short_builderData_swap {Data : Type} {left right : Data} (h : left ≠ right) :
+    ¬ BuilderDataMove (left, right) (right, left) ∧
+    ¬ ∃ middle, BuilderDataMove (left, right) middle ∧ BuilderDataMove middle (right, left) := by
+  constructor
+  · intro hs
+    rcases hs with ⟨hq, _, _⟩ | ⟨hq, _, _⟩
+    · exact h hq
+    · exact h hq.symm
+  · rintro ⟨⟨x, y⟩, hs, ht⟩
+    rcases hs with ⟨hy, _, hxR⟩ | ⟨hx, hyL, _⟩
+    · rcases ht with ⟨hL, _, _⟩ | ⟨hR, _, _⟩
+      · exact h (hL.trans hy)
+      · exact hxR hR.symm
+    · rcases ht with ⟨hL, _, _⟩ | ⟨hR, _, _⟩
+      · exact hyL hL.symm
+      · exact h (hx.symm.trans hR.symm)
+
+private theorem builderData_move_of_two_rows {preset : Preset} {fork : Fork}
+    {state after : BeaconState preset fork} {heze : .hegota ≤ fork ∧ fork < .pq}
+    {request : BuilderPQRegistrationRequest}
+    {left right nextLeft nextRight : BuilderPQRegistration}
+    (before : (state.builderPqRegistrations heze).data = #[left, right])
+    (later : (after.builderPqRegistrations heze).data = #[nextLeft, nextRight])
+    (step : processBuilderPqRegistrationRequest state heze request = .ok after) :
+    (nextLeft.pqData, nextRight.pqData) = (left.pqData, right.pqData) ∨
+      BuilderDataMove (left.pqData, right.pqData) (nextLeft.pqData, nextRight.pqData) := by
+  let row : BuilderPQRegistration := ⟨request.builderPubkey, request.pqData⟩
+  have update :
+      (after.builderPqRegistrations heze).data = (state.builderPqRegistrations heze).data ∨
+      ((state.builderPqRegistrations heze).data.any (·.pqData == request.pqData) = false ∧
+        ((∃ slot : Fin (state.builderPqRegistrations heze).data.size,
+          (after.builderPqRegistrations heze).data =
+            (state.builderPqRegistrations heze).data.set slot row) ∨
+          (after.builderPqRegistrations heze).data =
+            (state.builderPqRegistrations heze).data.push row)) := by
+    rcases processBuilderPqRegistrationRequest_cases step with
+      rfl | ⟨free, rfl | ⟨slot, _, rfl⟩⟩
+    · exact .inl rfl
+    · exact .inr ⟨free, .inr rfl⟩
+    · exact .inr ⟨free, .inl ⟨slot, rfl⟩⟩
+  rcases update with same | ⟨notUsed, write | append⟩
+  · rw [before, later] at same
+    have rows := congrArg Array.toList same
+    change [nextLeft, nextRight] = [left, right] at rows
+    rw [(List.cons.inj rows).1, (List.cons.inj (List.cons.inj rows).2).1]
+    exact .inl rfl
+  · rw [before] at notUsed
+    have hl : request.pqData ≠ left.pqData := by
+      intro e
+      simp [e] at notUsed
+    have hr : request.pqData ≠ right.pqData := by
+      intro e
+      simp [e] at notUsed
+    have write' : ∃ index : Fin (#[left, right] : Array BuilderPQRegistration).size,
+        #[nextLeft, nextRight] = (#[left, right] : Array BuilderPQRegistration).set index row := by
+      rw [← later]
+      have transport := congrArg (fun rows : Array BuilderPQRegistration =>
+        ∃ index : Fin rows.size,
+          (after.builderPqRegistrations heze).data = rows.set index row) before
+      exact Eq.mp transport write
+    obtain ⟨index, hw⟩ := write'
+    have rows := congrArg Array.toList hw
+    have bound : index.val < 2 := index.isLt
+    have slots : index = 0 ∨ index = 1 := by
+      rcases (show index.val = 0 ∨ index.val = 1 by omega) with zero | one
+      · exact .inl (Fin.ext zero)
+      · exact .inr (Fin.ext one)
+    rcases slots with rfl | rfl
+    · change [nextLeft, nextRight] = [row, right] at rows
+      rw [(List.cons.inj rows).1, (List.cons.inj (List.cons.inj rows).2).1]
+      exact .inr (.inl ⟨rfl, hl, hr⟩)
+    · change [nextLeft, nextRight] = [left, row] at rows
+      rw [(List.cons.inj rows).1, (List.cons.inj (List.cons.inj rows).2).1]
+      exact .inr (.inr ⟨rfl, hl, hr⟩)
+  · rw [before, later] at append
+    have counts := congrArg Array.size append
+    simp at counts
+
+/-- Two successful requests cannot swap distinct PQ data while keeping exactly two rows. -/
+theorem processBuilderPqRegistrationRequest_ne_swap_of_two {preset : Preset} {fork : Fork}
+    {state mid after : BeaconState preset fork} {heze : .hegota ≤ fork ∧ fork < .pq}
+    {request₁ request₂ : BuilderPQRegistrationRequest}
+    {left right middleLeft middleRight nextLeft nextRight : BuilderPQRegistration}
+    (hDistinct : left.pqData ≠ right.pqData)
+    (before : (state.builderPqRegistrations heze).data = #[left, right])
+    (middle : (mid.builderPqRegistrations heze).data = #[middleLeft, middleRight])
+    (later : (after.builderPqRegistrations heze).data = #[nextLeft, nextRight])
+    (step₁ : processBuilderPqRegistrationRequest state heze request₁ = .ok mid)
+    (step₂ : processBuilderPqRegistrationRequest mid heze request₂ = .ok after) :
+    (nextLeft.pqData, nextRight.pqData) ≠ (right.pqData, left.pqData) := by
+  have h := no_short_builderData_swap hDistinct
+  have m := builderData_move_of_two_rows before middle step₁
+  have t := builderData_move_of_two_rows middle later step₂
+  intro swap
+  rw [swap] at t
+  rcases m with hm | hm
+  · rw [hm] at t
+    rcases t with same | t
+    · exact hDistinct (congrArg Prod.snd same)
+    · exact h.1 t
+  · rcases t with same | t
+    · rw [← same] at hm
+      exact h.1 hm
+    · exact h.2 ⟨_, hm, t⟩
 
 end EthLib.Consensus
