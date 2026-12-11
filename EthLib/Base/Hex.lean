@@ -32,14 +32,14 @@ def hexString (bytes : List UInt8) : String :=
 
 /-- A number as lowercase hex digits behind `0x`, padded with zeros to at least `width` digits. -/
 def hexNat (width value : Nat) : String :=
-  -- The digits of the number, most significant first, with no leading zero.
+  -- The digits of the number, most significant first, with no leading zero, and `0` for zero.
   let digits := Nat.toDigits 16 value
   -- Zeros fill the digits up to the width.
   --
-  -- A number with more digits than the width keeps all of them, with no zero.
+  -- A number with more digits than the width keeps all of them, with no zero added.
   "0x" ++ String.ofList (List.replicate (width - digits.length) '0' ++ digits)
 
-/-- The value of one hex digit, if the character is one. -/
+/-- The value of one hex digit, if the character is one, with uppercase only when allowed. -/
 def hexValue? (c : Char) (upper : Bool := true) : Option UInt8 :=
   -- A decimal digit is worth 0 to 9.
   if '0' ≤ c ∧ c ≤ '9' then some (c.toNat - '0'.toNat).toUInt8
@@ -50,11 +50,11 @@ def hexValue? (c : Char) (upper : Bool := true) : Option UInt8 :=
   -- Any other character is not a hex digit.
   else none
 
-/-- The bytes so far, then one byte for each pair of hex digits. -/
+/-- The bytes so far, then one byte per pair of hex digits, if all are digits and paired. -/
 def hexBytesFrom? : List Char → ByteArray → Option ByteArray
   -- No digit is left, so the bytes are complete.
   | [], out => some out
-  -- A digit without its pair means an odd count, which holds no whole byte.
+  -- A character without its pair means an odd count, which holds no whole byte.
   | [_], _ => none
   -- Two digits make one byte, and a character that is not a digit fails the read.
   | high :: low :: rest, out => do
