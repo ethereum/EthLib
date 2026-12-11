@@ -789,23 +789,6 @@ theorem getCommitteeCountPerSlot_le (state : BeaconState preset fork) (epoch : E
   all_goals simp_all [UInt64.le_iff_toNat_le]
   all_goals omega
 
-/-- The parameter bounds that let every committee of a state with at most `2^40` keys read.
-
-They bound the epoch of the latest slot, and the keys by `2^40`, not by the registry limit. -/
-structure Preset.ContinuationCommitteesFit (preset : Preset) : Prop where
-  /-- An epoch has a slot. -/
-  positive : 0 < preset.SLOTS_PER_EPOCH.toNat
-  /-- The shortest seed lookahead is shorter than the history of mixes. -/
-  lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat
-  /-- The epoch of the latest slot, plus the history of mixes, fits in 64 bits. -/
-  seeds : (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat +
-    preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64
-  /-- `2^40` keys times a bound on the committees of an epoch fit in 64 bits. -/
-  committeeRoom :
-    2 ^ 40 * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64
-  /-- The registry limit is at most `2^40`. -/
-  registry : preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40
-
 /-- The committees of an epoch fit in 64 bits, and so do the active validators times them.
 
 It needs the number of validators times a bound on the committees of an epoch to be below `2^64`.
@@ -1100,6 +1083,21 @@ theorem getBeaconCommittee_exists {state : BeaconState preset fork} {slot : Slot
   simp only [getBeaconCommittee, shuffleOk, bind, Except.bind]
   exact beaconCommitteeOf_ok_of_lt positive countFits
     (by simpa only [List.size_toArray] using activeFits) below
+
+/-- Every committee of a slot has a value, when the bounds of a single committee fit. -/
+theorem getBeaconCommittees_exists {state : BeaconState preset fork} {slot : Slot}
+    (seedRoom : (computeEpochAtSlot preset slot).toNat +
+      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
+    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (few : state.validators.data.size ≤ 2 ^ 40)
+    (committeeRoom : state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
+      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) :
+    ∃ committees, (List.range
+        (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat).mapM
+      (fun position => getBeaconCommittee state slot position.toUInt64) = .ok committees :=
+  mapM_exists_ok fun _ inside => getBeaconCommittee_exists seedRoom lookahead few committeeRoom
+    positive (toUInt64_lt_of_lt (List.mem_range.mp inside))
 
 /-- Each member of a committee is active in the epoch of its slot. -/
 theorem mem_getActiveValidatorIndices_of_getBeaconCommittee {state : BeaconState preset fork}

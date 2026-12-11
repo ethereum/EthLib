@@ -1,9 +1,9 @@
 module
 
-public import EthLib.Consensus.Proofs.Accessors
 public import EthLib.Consensus.Proofs.LivenessBlock
 public import EthLib.Consensus.Proofs.LivenessVotes
 public import EthLib.Consensus.Proofs.SlotCommitteeStake
+import EthLib.Consensus.Proofs.Accessors
 import EthLib.Consensus.Proofs.Containers.State
 import EthLib.Consensus.Proofs.PlausibleLivenessSteps
 import EthLib.Consensus.Proofs.Transition.ActiveKept
@@ -94,19 +94,34 @@ theorem ContinuationConditions.toFork {honest : Finset ValidatorIndex}
   ⟨fun gloas => absurd gloas (Nat.not_le_of_lt conditions.beforeGloas), conditions.slot,
     conditions.shuffleRoom, conditions.committees, conditions.propose⟩
 
-/-- A registry of at most `2^40` keys has room for the shuffle of its current epoch.
+/-- The bounds on the preset that let every committee of a state with at most `2^40` keys read.
 
-Every committee of each slot of that epoch then has a value. -/
+The products count `2^40` keys, not the registry limit, so they hold from Gloas too. -/
+structure Preset.ContinuationCommitteesFit (preset : Preset) : Prop where
+  /-- The epoch of the latest slot, plus the history of mixes, fits in 64 bits. -/
+  seeds : (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat +
+    preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64
+  /-- `2^40` keys times a bound on the committees of an epoch fit in 64 bits. -/
+  committeeRoom :
+    2 ^ 40 * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64
+  /-- The registry limit is at most `2^40`. -/
+  registry : preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40
+
+/-- The committees of mainnet fit. -/
+theorem Preset.continuationCommitteesFit_mainnet : Preset.mainnet.ContinuationCommitteesFit := by
+  constructor <;> decide
+
+/-- The committees of minimal fit. -/
+theorem Preset.continuationCommitteesFit_minimal : Preset.minimal.ContinuationCommitteesFit := by
+  constructor <;> decide
+
+/-- With at most `2^40` keys, the active validators times the committees of the epoch fit.
+
+Every committee of each slot of the current epoch then has a value. -/
 theorem shuffleRoom_and_committees_of_size_le {fork : Base.Fork} (state : BeaconState preset fork)
-    -- Assume an epoch has a slot, and the shortest seed lookahead is shorter than the mixes.
-    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- Assume the epoch of the latest slot, plus the history of mixes, fits in 64 bits.
-    (seeds : (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat +
-      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
-    -- Assume `2^40` keys times a bound on the committees of an epoch fit in 64 bits.
-    (committeeRoom :
-      2 ^ 40 * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- Assume the preset meets the parameters of accountable safety and the committee bounds.
+    (parameters : DirectSafety.Parameters preset) (fit : preset.ContinuationCommitteesFit)
+    -- Assume the registry has at most `2^40` keys.
     (few : state.validators.data.size ≤ 2 ^ 40) :
     (getActiveValidatorIndices state (getCurrentEpoch state)).length *
         ((getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat *
@@ -115,9 +130,10 @@ theorem shuffleRoom_and_committees_of_size_le {fork : Base.Fork} (state : Beacon
         ∃ committees : List (Array ValidatorIndex), (List.range
             (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat).mapM
           (fun position => getBeaconCommittee state slot position.toUInt64) = .ok committees := by
+  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := parameters.slots
   have room : state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
       preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ few)) committeeRoom
+    Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ few)) fit.committeeRoom
   refine ⟨(committeeCount_fits _ room).2, fun slot epochEq => ?_⟩
   -- The epoch of a slot is at most that of the latest slot, so its seed fits.
   have seedRoom : (computeEpochAtSlot preset slot).toNat +
@@ -126,13 +142,14 @@ theorem shuffleRoom_and_committees_of_size_le {fork : Base.Fork} (state : Beacon
         (2 ^ 64 - 1) / preset.SLOTS_PER_EPOCH.toNat := by
       simp only [computeEpochAtSlot, UInt64.toNat_div]
       exact Nat.div_le_div_right (by have := slot.toNat_lt; omega)
+    have := fit.seeds
     omega
-  refine Base.mapM_exists_ok fun position inside => ?_
-  have below : position.toUInt64 <
-      getCommitteeCountPerSlot state (computeEpochAtSlot preset slot) := by
-    rw [epochEq]
-    exact Base.Uint64.toUInt64_lt_of_lt (List.mem_range.mp inside)
-  exact getBeaconCommittee_exists seedRoom lookahead few room positive below
+  -- The seed lookahead of accountable safety is shorter than the history of mixes.
+  have lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat := by
+    have := parameters.lookahead
+    omega
+  rw [← epochEq]
+  exact getBeaconCommittees_exists seedRoom lookahead few room positive
 
 /-- The conditions on a state of the continuation other than its committees, before Gloas. -/
 structure ContinuationSteps (config : Config) (honest : Finset ValidatorIndex)
@@ -156,7 +173,9 @@ structure ForkContinuationSteps (config : Config) (honest : Finset ValidatorInde
     (payloadVote : Slot → UInt64)
     (key : ValidatorIndex → Signatures.SecretKey) (proposals : Set Slot) (gap : Nat)
     (w : ForkedBeaconState preset) : Prop where
-  /-- Assume that from Gloas the registry has at most `2^40` keys. -/
+  /-- Assume that from Gloas the registry has at most `2^40` keys.
+
+  Then no index carries the flag of a builder index. -/
   room : .glamsterdam ≤ w.fork → w.state.validators.data.size ≤ 2 ^ 40
   /-- The slot step from the state succeeds. -/
   slot : ∃ next, advanceSlotAcross config .bls w = .ok next
@@ -168,27 +187,28 @@ structure ForkContinuationSteps (config : Config) (honest : Finset ValidatorInde
       getBeaconProposerIndex w.state = .ok proposer ∧ proposer ∈ honest ∧
         ProposalConditions config honest payloadVote key budget scoreBound gap w.state proposer
 
-/-- Before Gloas, the steps of a state give its conditions: the registry type bounds its keys. -/
+/-- Before Gloas, the steps of a state give its conditions.
+
+The registry type bounds its keys by the registry limit, and the preset bounds that by `2^40`. -/
 theorem ContinuationSteps.toConditions {honest : Finset ValidatorIndex}
     {payloadVote : Slot → UInt64} {key : ValidatorIndex → Signatures.SecretKey}
     {proposals : Set Slot} {gap : Nat} {w : ForkedBeaconState preset}
-    -- Assume the committees of a state with at most `2^40` keys read.
-    (fit : preset.ContinuationCommitteesFit)
+    -- Assume the preset meets the parameters of accountable safety and the committee bounds.
+    (parameters : DirectSafety.Parameters preset) (fit : preset.ContinuationCommitteesFit)
     (steps : ContinuationSteps config honest payloadVote key proposals gap w) :
     ContinuationConditions config honest payloadVote key proposals gap w :=
-  have fits := shuffleRoom_and_committees_of_size_le w.state fit.positive fit.lookahead fit.seeds
-    fit.committeeRoom
+  have fits := shuffleRoom_and_committees_of_size_le w.state parameters fit
     (Nat.le_trans (BeaconState.registryWithinLimit_of_lt steps.beforeGloas w.state) fit.registry)
   ⟨steps.beforeGloas, steps.slot, fits.1, fits.2, steps.propose⟩
 
 /-- The steps of a state give its conditions at every fork.
 
-Before Gloas the registry type bounds its keys, and from Gloas the steps assume the bound. -/
+Before Gloas the registry type and the preset bound its keys, and from Gloas the steps assume it. -/
 theorem ForkContinuationSteps.toConditions {honest : Finset ValidatorIndex}
     {payloadVote : Slot → UInt64} {key : ValidatorIndex → Signatures.SecretKey}
     {proposals : Set Slot} {gap : Nat} {w : ForkedBeaconState preset}
-    -- Assume the committees of a state with at most `2^40` keys read.
-    (fit : preset.ContinuationCommitteesFit)
+    -- Assume the preset meets the parameters of accountable safety and the committee bounds.
+    (parameters : DirectSafety.Parameters preset) (fit : preset.ContinuationCommitteesFit)
     (steps : ForkContinuationSteps config honest payloadVote key proposals gap w) :
     ForkContinuationConditions config honest payloadVote key proposals gap w := by
   have few : w.state.validators.data.size ≤ 2 ^ 40 := by
@@ -196,8 +216,7 @@ theorem ForkContinuationSteps.toConditions {honest : Finset ValidatorIndex}
     · exact steps.room gloas
     · exact Nat.le_trans
         (BeaconState.registryWithinLimit_of_lt (Nat.lt_of_not_le gloas) w.state) fit.registry
-  have fits := shuffleRoom_and_committees_of_size_le w.state fit.positive fit.lookahead fit.seeds
-    fit.committeeRoom few
+  have fits := shuffleRoom_and_committees_of_size_le w.state parameters fit few
   exact ⟨steps.room, steps.slot, fits.1, fits.2, steps.propose⟩
 
 /-- An honest continuation through a later epoch, from its first state, reaches its last slot.
@@ -723,9 +742,9 @@ theorem plausible_liveness_beacon_fork
     guard active unslashed margin safe fresh covered continuation
     (fun off _ run _ _ within => fork_lt_glamsterdam_of_not_reachesGloas run within off)
 
-/-- Plausible liveness from Altair before Gloas, with no premise on the continuation's committees.
+/-- Plausible liveness from Altair before Gloas, with the committee conditions from the preset.
 
-The registry type bounds the keys of each state, so the shuffle of each epoch fits. -/
+The registry type and the preset bound the keys of each state by `2^40`, so its committees read. -/
 theorem plausible_liveness_beacon_of_steps
     [∀ fork, LawfulSszType (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
@@ -777,7 +796,7 @@ theorem plausible_liveness_beacon_of_steps
         proposal.toNat ≤ slot.toNat + gap)
     -- Assume the committees of a state with at most `2^40` keys read.
     (fit : preset.ContinuationCommitteesFit)
-    -- Assume each state of an honest run from `x` up to `e + 2` meets the continuation steps.
+    -- Assume each state of an honest run from `x` up to `e + 2` meets the other conditions.
     --
     -- The run has blocks only at the slots of proposals.
     --
@@ -795,11 +814,12 @@ theorem plausible_liveness_beacon_of_steps
     incrementLe inclusion committeesPositive lookahead shared genesis altair late
     guard active unslashed margin safe fresh covered
     (fun w run honestRun blocksRun within =>
-      (continuation w run honestRun blocksRun within).toConditions fit)
+      (continuation w run honestRun blocksRun within).toConditions parameters fit)
 
-/-- Plausible liveness from Altair at every fork, with no premise on the continuation's committees.
+/-- Plausible liveness from Altair at every fork, with the committee conditions from the preset.
 
-The keys of each state are at most `2^40`, so the shuffle of each epoch fits. -/
+Each state has at most `2^40` keys, from the registry type before Gloas and by assumption from it.
+-/
 theorem plausible_liveness_beacon_fork_of_steps
     [∀ fork, LawfulSszType (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
@@ -867,7 +887,7 @@ theorem plausible_liveness_beacon_fork_of_steps
         proposal.toNat ≤ slot.toNat + gap)
     -- Assume the committees of a state with at most `2^40` keys read.
     (fit : preset.ContinuationCommitteesFit)
-    -- Assume each state of an honest run from `x` up to `e + 2` meets the continuation steps.
+    -- Assume each state of an honest run from `x` up to `e + 2` meets the other conditions.
     --
     -- The run has blocks only at the slots of proposals.
     --
@@ -888,6 +908,6 @@ theorem plausible_liveness_beacon_fork_of_steps
     incrementLe inclusion committeesPositive lookahead shared genesis altair late gloasRoots
     guard active unslashed margin safe fresh covered
     (fun w run honestRun blocksRun within =>
-      (continuation w run honestRun blocksRun within).toConditions fit)
+      (continuation w run honestRun blocksRun within).toConditions parameters fit)
 
 end EthLib.Consensus
