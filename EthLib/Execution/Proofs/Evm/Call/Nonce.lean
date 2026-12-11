@@ -237,8 +237,7 @@ theorem nonceLe_depositCode {snapshot : TransactionState} {evm after : Evm fork 
 /-- The state that a message starts its frame from has every nonce of the state it is sent from. -/
 theorem nonceLe_startState (message : Message fork) (state : TransactionState) :
     NonceLe state (startState fork message state) := by
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · exact nonceLe_touchAccount _ _
   · exact NonceLe.refl _
 

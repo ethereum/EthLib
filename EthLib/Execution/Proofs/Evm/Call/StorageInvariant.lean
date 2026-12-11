@@ -249,8 +249,7 @@ theorem keepsAt_entered (hyp : CodeHyp code) {message : Message fork}
   -- A touch gives an account only to an address with none, and the account at `address` exists.
   have start : KeepsAt address code state (startState fork message state) := by
     intro hold
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · unfold touchAccount
       split
       · exact ⟨hold, rfl⟩

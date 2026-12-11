@@ -300,6 +300,20 @@ theorem touchedOnError_of_outside {caller child : Evm fork Meter}
     cases fork <;> decide
   · rfl
 
+/-! ## The start of a message -/
+
+/-- Before Paris, a message starts from the state with its target touched.
+
+From Paris, it starts from the state it is sent from. -/
+theorem startState_cases (message : Message fork) (state : TransactionState) :
+    (fork < .paris ∧
+        startState fork message state = state.touchAccount message.currentTarget) ∨
+      (.paris ≤ fork ∧ startState fork message state = state) := by
+  unfold startState
+  split
+  · exact .inl ⟨‹_›, rfl⟩
+  · exact .inr ⟨Nat.le_of_not_lt ‹_›, rfl⟩
+
 /-! ## The start of a creation -/
 
 /-- A successful start of a creation wipes the storage of its address and records it as created.

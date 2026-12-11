@@ -203,12 +203,10 @@ private theorem balance_startState (message : Message fork) (state : Transaction
     (other : Address) :
     ((startState fork message state).getAccount other).balance =
       (state.getAccount other).balance := by
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · by_cases same : other = message.currentTarget
     · rw [same, State.TransactionState.getAccount_touchAccount_self]
     · rw [State.TransactionState.getAccount_touchAccount same]
-  · rfl
 
 /-- The preparation of a creation keeps the balance of every account. -/
 private theorem balance_prepareCreation {state prepared : TransactionState} {address : Address}

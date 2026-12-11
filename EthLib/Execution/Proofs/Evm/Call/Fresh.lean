@@ -212,13 +212,11 @@ theorem stepRules_createsFresh :
 private theorem noNewCode_startState (message : Message fork) (state : TransactionState) :
     NoNewCode state (startState fork message state) := by
   refine .of_getAccount (createdAccounts_startState message state) fun address => ?_
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · by_cases hne : address = message.currentTarget
     · subst hne
       exact TransactionState.getAccount_touchAccount_self _ _
     · exact TransactionState.getAccount_touchAccount hne
-  · rfl
 
 /-- The state that a message enters creates nothing from the state it is sent from.
 

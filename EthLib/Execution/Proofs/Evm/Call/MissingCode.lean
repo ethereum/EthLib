@@ -534,8 +534,7 @@ theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter] (n : Nat) :
       intro message state substate meter held hn available
       refine NoMiss.of_ne fun c h => ?_
       have start : HasCodes (startState fork message state) := by
-        unfold startState
-        split
+        rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
         · exact hasCodes_touchAccount _ available
         · exact available
       rw [processMessage_unfold] at h

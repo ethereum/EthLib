@@ -152,8 +152,7 @@ theorem readsLe_entered {message : Message fork} {state entry : TransactionState
     {substate entrySubstate : Substate}
     (h : Entered fork message state substate entry entrySubstate) : state.ReadsLe entry := by
   have start : state.ReadsLe (startState fork message state) := by
-    unfold startState
-    split
+    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
     · obtain ⟨hacc, hst⟩ := TransactionState.reads_touchAccount state message.currentTarget
       exact ⟨fun x hx => hacc ▸ hx, fun x k hk => hst ▸ hk⟩
     · exact .refl _

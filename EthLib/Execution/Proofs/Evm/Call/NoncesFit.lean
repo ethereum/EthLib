@@ -115,8 +115,7 @@ private theorem nonceLe_setCode_rev {tx tx' : TransactionState} {address : Addre
 /-- The state that a message starts its frame from has the nonces of the state it is sent from. -/
 private theorem nonceLe_startState_rev (message : Message fork) (state : TransactionState) :
     NonceLe (startState fork message state) state := by
-  unfold startState
-  split
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · intro other
     by_cases hne : other = message.currentTarget
     · subst hne
