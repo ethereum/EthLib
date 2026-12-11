@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, sixteen more consensus rules get their contract, and the builders of the upgrade to PQ get a full one, mostly in four new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  Three claims use existing theorems: the VRF root of a seed, a builder registration removed from PQ, and the preregistration requests before PQ.
+  `Consensus/Proofs/Transition/UpgradePq/Contract.lean`: the upgrade of a Heze state to PQ, field by field, with the conditions under which it succeeds, and the builders it computes.
+  `Consensus/Proofs/Transition/PreregistrationContracts.lean`: the expiry of the preregistrations, a validator or builder deposit that meets one, and the preregistration requests of a payload in closed form.
+  `Consensus/Proofs/Transition/PqRegistrationRemovals.lean`: the swap-remove of a list, the removal of a PQ registration of a validator or builder, the PQ registration requests of a payload from PQ, and the count of the requests that PQ adds.
+  `Consensus/Proofs/HonestPqContracts.lean`: the VRF reveal of a slot entry by entry, the bytes that a VRF secret and the legacy keys hash, and the leanXMSS signatures that an aggregator collects.
+
 - In Lean on the PQ branch, twelve more consensus rules get their contract, in three new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Consensus/Proofs/BuilderReads.lean`: the BLS signatures of a payload envelope and of proposer preferences, down to the domain and the signer, and the leanXMSS key that a builder gets from its BLS key.
   `Consensus/Proofs/PeerTables.lean`: the forks at which the chunks of a request protocol may carry a digest, the first of them and the fork that removes the protocol, the fork entry of a bootnode record, and when a node writes the Fulu entries of its record.
