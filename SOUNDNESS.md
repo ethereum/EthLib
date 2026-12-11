@@ -614,18 +614,20 @@ It assumes a message shorter than 2^61 - 323 bytes and a DST shorter than 2^61 -
 Those references (`HashToCurve.Affine`, `MapToCurve.Affine`) are transcriptions of the RFC in the proof modules.
 The map onto `E'` equals a model of RFC 9380 §6.6.2 (`Proofs/Models/Rfc9380Sswu.lean`), which imports nothing from the implementation and works over any Mathlib field.
 Over a finite field, the model always finds a point of `y^2 = x^3 + A x + B` when `Z` is not a square and `g(B / (Z A))` is a square.
-Its point does not depend on the square root chosen, when `sgn0` tells each nonzero root from its negation, as the library's `sgn0` does on `Fp2`.
+Under the same conditions, its point does not depend on the square root chosen, when `sgn0` tells each nonzero root from its negation, as the library's `sgn0` does on `Fp2`.
 The RFC also asks that `A` and `B` be nonzero, that `Z` differ from `-1` and that `g(x) - Z` be irreducible; §6.6.2 lists the last two among the criteria for `Z` and gives no reason.
-The proofs need none of these four: the only step that needs a finite field is that two non-squares multiply to a square.
+The theorems on the point need none of these four, though the identity `g(x2) = Z^3 u^6 g(x1)` behind them needs `A ≠ 0`.
+The only step that needs a finite field is that two non-squares multiply to a square.
 In characteristic 2 every element is a square, so there the condition on `Z` never holds and the theorems say nothing.
-At `A = 0` the model divides by zero as Lean does, so there it is not the RFC's map.
+At `A = 0` the model divides by zero as Lean does, so there it is not the RFC's map; `aprime_ne_zero` and `bprime_ne_zero` (`Proofs/Bls/HashToCurve.lean`, `Proofs/Bls/SimpleSwuModel.lean`) show that `E'` meets both preconditions.
 For `E'` with `Z = -(2 + i)`, `Z` is not a square, since `-N(Z) = -5` is a square in `Fp` and `-1` is not, and `g(B' / (Z A'))` is a square, by its norm.
 `Affine.simpleSwu_eq_map_of_sqrt` (`Proofs/Bls/SimpleSwuModel.lean`) then states that the map as written gives the model's point for every choice of square root.
 The model also has `sgn0` of §4.1 for `m = 2` on pairs of `ZMod p`.
 The library's `sgn0` equals it through the map to `ZMod p` (`sgn0_eq_spec`).
 `Affine.simpleSwu_eq_map_rfc` states the map with that `sgn0` and with the constants of §8.8.2 written as the RFC writes them, `A' = 240 * I`, `B' = 1012 * (1 + I)` and `Z = -(2 + I)`.
-The field of that statement is still the library's `Fp2`, with `I` its element `(0, 1)` whose square is `-1`; no theorem maps `Fp2` onto a field built in Mathlib.
-The model does not cover the straight-line form of Appendix F.2, which the existing theorems above tie to the map as written.
+`simpleSwu_eq_map_rfc` (same file) states the same of the specification's map of Appendix F.2, read in affine coordinates, through `simpleSwu_eq_affine`.
+The field of both statements is still the library's `Fp2`, with `I` its element `(0, 1)`, whose square is `-1` by `Fp2.i_sq`; no theorem maps `Fp2` onto a field built in Mathlib.
+The model itself is the map of §6.6.2, not the straight-line form of Appendix F.2.
 No model covers the 3-isogeny of Appendix E.3.
 Its rational maps carry 13 constants of `Fp2`, and `Proofs/Bls/Isogeny.lean` checks them in the kernel only on the implementation's field.
 A model needs the same maps over a field of its own, with those constants and the curve identity proved there.

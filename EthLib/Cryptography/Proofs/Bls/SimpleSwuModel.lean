@@ -9,9 +9,7 @@ public import EthLib.Cryptography.Proofs.Models.Rfc9380Sswu
 
 Source: RFC 9380 §4.1, §6.6.2 and §8.8.2.
 
-The map of §6.6.2 as written, on `E'` with `Z = -(2 + i)`, equals the model over the field `Fp2`.
-
-The field is the library's `Fp2`, and its constants `Z`, `A'` and `B'` are those of §8.8.2.
+The map of §6.6.2 as written equals the model over the library's `Fp2`, with the §8.8.2 constants.
 
 It does so for every choice of square root, since `Z` and `g(B' / (Z A'))` meet the side conditions.
 
@@ -39,6 +37,10 @@ theorem Aprime_eq_spec : (Aprime : Fp2) = 240 * Fp2.i := by
 
 /-- `B' = 1012 * (1 + I)`, RFC 9380 §8.8.2. -/
 theorem Bprime_eq_spec : (Bprime : Fp2) = 1012 * (1 + Fp2.i) := by
+  decide_eq_at_model [Bprime, Fp2.ofNats]
+
+/-- `B' = 1012 * (1 + I)` is not zero, as §6.6.2 asks of `B`. -/
+theorem bprime_ne_zero : Bprime ≠ (0 : Fp2) := by
   decide_eq_at_model [Bprime, Fp2.ofNats]
 
 /-! ## The side conditions of §6.6.2 for `E'` -/
@@ -166,5 +168,16 @@ theorem Affine.simpleSwu_eq_map_rfc {sqrt : Fp2 → Fp2}
       (240 * Fp2.i) (1012 * (1 + Fp2.i)) (-(2 + Fp2.i)) u) := by
   rw [Affine.simpleSwu_eq_map_of_sqrt hsqrt, ← funext sgn0_eq_spec, Aprime_eq_spec, Bprime_eq_spec,
     Z_eq_spec]
+
+/-- The specification's map of §6.6.2, read in affine coordinates, is the model's point.
+
+The model has `sgn0` of §4.1 and the constants of §8.8.2, and the point holds for every root. -/
+theorem simpleSwu_eq_map_rfc {sqrt : Fp2 → Fp2} (hsqrt : ∀ a, IsSquare a → sqrt a * sqrt a = a)
+    (u : Fp2) :
+    ((simpleSwu u).1 / (simpleSwu u).2.1, (simpleSwu u).2.2) =
+      Rfc9380Sswu.map sqrt (fun y => Rfc9380Sswu.sgn0Fp2 (Fp.toZMod y.c0) (Fp.toZMod y.c1))
+        (240 * Fp2.i) (1012 * (1 + Fp2.i)) (-(2 + Fp2.i)) u :=
+  -- The specification's map gives the point of the map as written, which is the model's.
+  Except.ok.inj ((simpleSwu_eq_affine u).symm.trans (Affine.simpleSwu_eq_map_rfc hsqrt u))
 
 end EthLib.Cryptography.Bls.HashToCurve

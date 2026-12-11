@@ -83,7 +83,8 @@ def swuX1 {F : Type} [BaseField F] (u : Fp2 F) : Fp2 F :=
 def swuX2 {F : Type} [BaseField F] (u : Fp2 F) : Fp2 F :=
   Z * (u * u) * swuX1 u
 
-private theorem aprime_ne_zero : Aprime ≠ (0 : Fp2) := by
+/-- `A' = 240 * I` is not zero, as §6.6.2 asks of `A`. -/
+theorem aprime_ne_zero : Aprime ≠ (0 : Fp2) := by
   decide_eq_at_model [Aprime]
 
 private theorem swuG_x2_aux (t A B invA invD : Fp2)

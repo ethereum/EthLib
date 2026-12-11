@@ -12,7 +12,7 @@ It covers §6.6.2 and `sgn0` of §4.1 for `m = 2`, and imports nothing from the 
 
 Over a finite field, when `Z` is not a square and `g(B / (Z A))` is, it always finds a point.
 
-The RFC also asks that `A` and `B` be nonzero, and the proofs need neither.
+The RFC also asks that `A` and `B` be nonzero, and the theorems on the point need neither.
 
 At `A = 0` the model divides by zero as Lean does, so there it is not the RFC's map.
 
