@@ -1411,7 +1411,7 @@ theorem addValidatorToRegistryAltair_eth1 {altair : .altair ≤ fork} {pubkey : 
     (computed : addValidatorToRegistryAltair state altair pubkey withdrawalCredentials amount =
       .ok after) :
     after.eth1DepositIndex = state.eth1DepositIndex ∧ after.eth1Data = state.eth1Data := by
-  -- From Altair the step runs the Altair step.
+  -- From Altair the new-validator step is the Altair step, so its run applies.
   have lifted : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after :=
     (dite_eq_left altair).trans computed
   obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok lifted
@@ -1434,7 +1434,7 @@ theorem balancesMatch_addValidatorToRegistryAltair {altair : .altair ≤ fork} {
     {withdrawalCredentials : Bytes32} {amount : Gwei}
     (computed : addValidatorToRegistryAltair state altair pubkey withdrawalCredentials amount =
       .ok after) (holds : BalancesMatch state) : BalancesMatch after :=
-  -- From Altair the step runs the Altair step.
+  -- From Altair the new-validator step is the Altair step.
   balancesMatch_addValidatorToRegistry ((dite_eq_left altair).trans computed) holds
 
 /-- A new validator joins the end of the registry. -/

@@ -3440,21 +3440,27 @@ Not yet released.
   In `Consensus/Proofs/Transition/Operations.lean`, `balancesMatch_addValidatorToRegistry`, `balanceSum_addValidatorToRegistry_le` and `applyDeposit_new_valid` unfolded the step, and now read the run.
   `addValidatorToRegistryAltair_eth1` and `balancesMatch_addValidatorToRegistryAltair` unfolded the step from Altair.
   From Altair the new-validator step runs the Altair step, so they now read the run.
+  `balancesMatch_addValidatorToRegistryAltair` now follows from `balancesMatch_addValidatorToRegistry`.
   `AddValidatorRun.balances_eq_push` states that with the position at the size of the balances, the balances after the deposit are those before with the amount pushed.
   `addValidatorToRegistry_push`, `balancesMatch_addValidatorToRegistry`, `balanceSum_addValidatorToRegistry_le` and `applyDeposit_new_valid` cite it.
-  Only `addValidatorToRegistry_ok` and `addValidatorToRegistry_eq_result` now unfold the step, since they relate it to the run.
-  The experiments of #5988 ran again on commit `2b4190bd`, master against this change, with the same change to the step on both sides.
+  Only `addValidatorToRegistry_ok` and `addValidatorToRegistry_eq_result` now unfold the step to read its writes, since they relate it to the run.
+  The two readers of the step from Altair still rely on the fork test at the head of the new-validator step, which neither experiment changes.
+  The experiments of #5988 ran again on commit `2b4190bd`, once on master and once with this change.
+  Both sides made the same change to the step.
   In the first, the state gains a Heze list with one number for each validator.
   From Heze a new validator gets 0 in it, written after the inactivity scores.
   The run gains the list and its fact as two fields.
-  It then breaks 3 proofs outside `Consensus/Proofs/Transition/Operations.lean`, against 4 on master, and 2 in it, against 5.
+  It then breaks 3 proofs outside `Consensus/Proofs/Transition/Operations.lean`, against 4 on master.
+  In that file it breaks 2, against 5.
   `addValidatorToRegistry_matches` no longer breaks.
   In the second, a Heze check comes before the writes, as its own function that can fail and writes nothing.
   The run gains its fact as a field.
-  It then breaks 1 proof outside `Consensus/Proofs/Transition/Operations.lean`, against 2 on master, and 2 in it, against 5.
-  The 2 in it are `addValidatorToRegistry_ok` and `addValidatorToRegistry_eq_result`.
+  It then breaks 1 proof outside `Consensus/Proofs/Transition/Operations.lean`, against 2 on master.
+  In that file it breaks 2, against 5.
+  The 2 in that file are `addValidatorToRegistry_ok` and `addValidatorToRegistry_eq_result`.
   `addValidatorToRegistry_exists_ok` still breaks in both, since a run of the changed step has a new field, which the proof must fill.
-  The private `keeps_addValidatorToRegistry` no longer takes a fork before Altair, which the run does not need.
+  The private `keeps_addValidatorToRegistry` drops its hypothesis that the fork is before Altair, which the run does not need.
+  The private `setOrAppendList_exists_ok` had no reader left and is removed.
   No other existing statement changes.
 
 ### Changes that break callers
